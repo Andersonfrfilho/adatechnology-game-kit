@@ -45,12 +45,14 @@ export function installHouseWalls(K: Kernel, shared: Shared): void {
       if (w.id) { const face = sideL.exterior ? sideL : sideH; looks.set(w.id, { mat: face.mat, color: face.color, top: y0 + hh }); }
       colliders.push({ type: 'wall', piece: w.id, f, x0: alongU ? s0 : L - th / 2, z0: alongU ? L - th / 2 : s0, x1: alongU ? s1 : L + th / 2, z1: alongU ? L + th / 2 : s1 });
       if (w.type === 'railing') { // guardrail: glass between two rails and posts
+        const st0 = cursor.stage; if (shared.ctx.constructionStages) cursor.stage = 'openings';
         const c0 = shared.ctx.colors.metal != null ? shared.ctx.colors.metal : 0x8a8e92;
         const sx = alongU ? 1 : 0, sz = alongU ? 0 : 1, len = s1 - s0, n = Math.max(1, Math.round(len / 1.4));
         const cx_ = alongU ? (s0 + s1) / 2 : L, cz_ = alongU ? L : (s0 + s1) / 2;
         boxC('glass', cx_, y0 + 0.55, cz_, alongU ? len : 0.02, 0.85, alongU ? 0.02 : len, 0xffffff);
         boxC('metal', cx_, y0 + 1.08, cz_, alongU ? len : 0.05, 0.05, alongU ? 0.05 : len, c0); boxC('metal', cx_, y0 + 0.1, cz_, alongU ? len : 0.05, 0.04, alongU ? 0.05 : len, c0);
         for (let k = 0; k <= n; k++) { const t = s0 + len * k / n; boxC('metal', alongU ? t : L, y0 + 0.55, alongU ? L : t, 0.05, 1.1, 0.05, c0); }
+        cursor.stage = st0;
         continue;
       }
       const seg = (a: number, b: number, ya: number, yb: number): void => {
@@ -72,6 +74,7 @@ export function installHouseWalls(K: Kernel, shared: Shared): void {
   }
   // the pillars of confined masonry that stand in the walls: along them, at the corners and at the jambs of the wide doors
   const PILLAR_IN_WALL = /^(wall_column_|column_\d|jamb_column_)/;
+  const PILLAR_PROUD = 0.004;
   /** The wall a pillar stands in (its centre in the wall's plan box, on its storey). */
   const wallOf = (pillar: StructurePart, parts: readonly StructurePart[]): StructurePart | undefined => {
     const u = (pillar.aabb[0] + pillar.aabb[2]) / 2, v = (pillar.aabb[1] + pillar.aabb[3]) / 2;
@@ -87,7 +90,13 @@ export function installHouseWalls(K: Kernel, shared: Shared): void {
       const look = host && looks.get(host.id);
       if (!host || !look) continue;
       cursor.group = 'f' + e.floor; cursor.pc = structurePiece(host.id);
-      bx(look.mat, e.aabb[0], e.y0, e.aabb[1], e.aabb[2], Math.min(e.y1, look.top), e.aabb[3], sh(look.color != null ? look.color : 0xe8e2d4, 0.93));
+      // a pillar at a jamb has its face on the plane of the wall's end there: 4 mm proud into the opening, so the two never fight for the same pixels
+      // (at the wall's own ends it stays as it is: nothing stands out of the wall)
+      const alongU = host.aabb[2] - host.aabb[0] >= host.aabb[3] - host.aabb[1], k0 = alongU ? 0 : 1, k1 = alongU ? 2 : 3, box = [...e.aabb];
+      const end = (alongU ? host.aabb[3] - host.aabb[1] : host.aabb[2] - host.aabb[0]) / 2 + 0.05; // the structure's wall reaches past its drawn ends by half its thickness
+      if (e.aabb[k0] > host.aabb[k0] + end) box[k0] = e.aabb[k0] - PILLAR_PROUD;
+      if (e.aabb[k1] < host.aabb[k1] - end) box[k1] = e.aabb[k1] + PILLAR_PROUD;
+      bx(look.mat, box[0], e.y0, box[1], box[2], Math.min(e.y1, look.top), box[3], sh(look.color != null ? look.color : 0xe8e2d4, 0.93));
     }
     cursor.pc = null;
   }

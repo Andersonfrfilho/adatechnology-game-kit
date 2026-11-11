@@ -806,6 +806,12 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       if (s.max[1] <= feet + STEP_UP) floor = Math.max(floor, s.max[1])
       else if (s.min[1] < feet + BODY_HEIGHT) blocked = true
     }
+    if (floor === -Infinity && world && Number.isFinite(feet)) {
+      const downRay = world.raycast([x, feet + STEP_UP, z], [0, -1, 0], STEP_UP + 2.5, { skipLoose: true })
+      if (downRay && downRay.point && downRay.point[1] <= feet + STEP_UP) {
+        floor = Math.max(floor, downRay.point[1])
+      }
+    }
     return { floor, blocked }
   }
   /**
@@ -3568,6 +3574,17 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       case 'KeyN':
         setStrikeCombo(!comboOn)
         break
+      case 'KeyM':
+        if (e.repeat) break
+        {
+          const on = player.toggleFly()
+          say(
+            locale === 'pt-BR'
+              ? (on ? 'Modo Livre (Voo/Noclip): ATIVO [WASD: voar · Espaço: subir · C: descer · Shift: acelerar]' : 'Modo Livre: DESATIVADO')
+              : (on ? 'Free Fly Mode (Noclip): ON [WASD: fly · Space: up · C: down · Shift: boost]' : 'Free Fly Mode: OFF')
+          )
+        }
+        break
       case 'KeyH': {
         const w = (heldEntry ?? entryOf(inspectTarget()?.object ?? ''))?.item?.weapon
         if (w) equip(w)
@@ -4278,6 +4295,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     groundAt,
     // the terrain's material where the floor is the top; a table or a counter answers undefined (the module's default)
     surfaceAt: (x, z) => (Math.max(sceneryTopAt(x, z), restingTopAt(x, z)) > terrain.heightAt(x, z) ? undefined : terrain.columnAt(x, z).material),
+    setGround: (layout) => terrain.setLayout(layout),
     effects: vfx,
     particleLimit: () => options.debris?.particleLimit ?? DEFAULT_PARTICLE_LIMIT,
     lights,
@@ -4956,6 +4974,15 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     },
     get playerPosition() {
       return player.position
+    },
+    get flying() {
+      return player.flying
+    },
+    toggleFly() {
+      return player.toggleFly()
+    },
+    setFly(enabled) {
+      player.setFly(enabled)
     },
     get playerKnock() {
       return player.knocked
