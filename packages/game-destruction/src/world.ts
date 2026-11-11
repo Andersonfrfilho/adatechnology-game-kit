@@ -1,5 +1,6 @@
-import { SUPPORT_TOLERANCE, distributeLoads, restsOver, solveSupports } from '@adatechnology/game-load-path'
+import { SUPPORT_TOLERANCE, contactArea, contactCentre as planContact, distributeLoads, restsOver, solveSupports } from '@adatechnology/game-load-path'
 import type { PlanePoint, SupportEdge, SupportGraph } from '@adatechnology/game-load-path'
+import { bearingModulus, isUpright } from './bearing-modulus'
 import { chainDelayOf, drawChainDelay, FIRE_PRIME_C, shotDamageFractionOf } from './chain'
 import type { ChainTrigger } from './chain'
 import { planFragments } from './fracture'
@@ -1056,12 +1057,20 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const ok = (i: number) => parts[i].structural && !isLost(parts[i])
     const isPartition = (i: number) => parts[i].spec.structure?.role === 'partition'
     // what each part rests on through its bearing joints that hold
+    // what each part rests on through its bearing joints that hold, weighed by the contact (in plan) each gives it
+    const boxes = parts.map((p) => aabbOf(p.spec.shape, p.pos, p.q))
+    const plan = boxes.map((box) => [box.min[0], box.min[2], box.max[0], box.max[2]])
+    const bedded = new Array<boolean>(n).fill(false)
     const edges: SupportEdge[][] = parts.map((p, i) => {
       const out: SupportEdge[] = []
       for (const j of o.byPart.get(p.spec.id)!) {
         if (j.st.open || !j.bears) continue
         const k = restsOn(o, j, i)
-        if (k >= 0) out.push({ on: k, directed: directed(j) })
+        if (k >= 0 && j.spec.kind === 'mortar') bedded[i] = true
+        // (what stands on the anchored foundation bears on it with its whole footprint, as the structure that sized it counts it)
+        if (k < 0) continue
+        const under = parts[k]!.anchored ? plan[i]! : plan[k]!
+        out.push({ on: k, directed: directed(j), ...(o.spec.loadSharing === 'all' ? { weight: contactArea(plan[i]!, under), at: planContact(plan[i]!, under) } : {}) })
       }
       return out
     })
@@ -1070,6 +1079,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const graph: SupportGraph = {
       size: n, sharing: o.spec.loadSharing ?? 'nearest', anchored: (i) => parts[i].anchored, active: (i) => ok(i) && !out.has(i), partition: isPartition,
       supportsOf: (i) => edges[i],
+      // with `all`, the load goes by the stiffness of each path to the ground too (the structure that sized the building reads the same moduli)
+      ...(o.spec.loadSharing === 'all' ? {
+        stiffness: (i: number) => bearingModulus(parts[i].spec.material, { ...(parts[i].spec.units ? { units: parts[i].spec.units } : {}), bedded: bedded[i] }),
+        upright: (i: number) => isUpright(parts[i].spec.structure?.role),
+        height: (i: number) => boxes[i]!.max[1] - boxes[i]!.min[1],
+        centre: (i: number): PlanePoint => [(plan[i]![0]! + plan[i]![2]!) / 2, (plan[i]![1]! + plan[i]![3]!) / 2],
+      } : {}),
     }
     let solution = solveSupports(graph)
     const lowerOf = (i: number): readonly number[] => solution.carriers.get(i) ?? []
@@ -1107,10 +1123,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         parts[i].st.load = load
         if (parts[i].bend && lowerOf(i).length) for (const item of through[i]) if (parts[item.over]?.bend) pass(item.over, item.at, item.mass)
       },
-      share: (i, k) => {
+      share: (i, k, load) => {
         if (!parts[k].bend) return
         const bulk = parts[i].bend ? parts[i].st.mass + bending[i] : parts[i].st.load!
-        pass(k, contactCentre(parts[k], parts[i]), bulk / lowerOf(i).length)
+        pass(k, contactCentre(parts[k], parts[i]), (bulk * load) / Math.max(1e-9, parts[i].st.load!))
       },
     })
     for (let i = 0; i < n; i++) {
@@ -2885,7 +2901,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const [u, v] = planeAxes(p.thin)
     const lp = toLocal(p.pos, p.q, objectPoint)
     // a block of a member's concrete that broke off is its cover: the core between the bars is still behind it, and takes the rounds until the cut there
-    if (p.spec.reinforcement && isMember(p.dims) && !p.st.stripped) {
+    if (p.spec.reinforcement && isMember(p.dims, p.spec.structure?.role) && !p.st.stripped) {
       const along = p.dims.indexOf(Math.max(...p.dims))
       const bands = Math.max(1, Math.round(p.dims[along] / MEMBER_BAND))
       const band = clamp(Math.floor(((lp[along] + p.dims[along] / 2) / p.dims[along]) * bands), 0, bands - 1)
@@ -2900,10 +2916,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * the cut the band's concrete comes out (what is above stays on its bars), and what rested on the member no longer bears on it.
    */
   /** A member whose shots `wearMember` takes where they land (a pillar, a beam, cast with its bars): its hit points do not decide its concrete. */
-  const wornLocally = (p: PartRT): boolean => !!p.spec.reinforcement && !!p.spec.units && p.spec.units.mortar === p.spec.material && isMember(p.dims) && p.spec.shape.kind === 'box'
+  const wornLocally = (p: PartRT): boolean => !!p.spec.reinforcement && !!p.spec.units && p.spec.units.mortar === p.spec.material && isMember(p.dims, p.spec.structure?.role) && p.spec.shape.kind === 'box'
 
   const wearMember = (o: ObjRT, p: PartRT, entry: Vec3, d: Vec3, E: number, caliber: number, penMm: number | undefined, src?: string): boolean => {
-    if (!p.spec.reinforcement || !p.spec.units || !isMember(p.dims) || p.st.stripped || isLost(p) || p.spec.shape.kind !== 'box') return false
+    if (!p.spec.reinforcement || !p.spec.units || !isMember(p.dims, p.spec.structure?.role) || p.st.stripped || isLost(p) || p.spec.shape.kind !== 'box') return false
     const along = p.dims.indexOf(Math.max(...p.dims))
     const lp = toLocal(p.pos, p.q, objLocal(o, entry))
     const ld = rotateVec(quat.conjugate(p.q), objLocalDir(o, d))
@@ -3112,7 +3128,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const r = p.spec.reinforcement
     if (!r) return
     const [u, v] = planeAxes(p.thin)
-    const all = rebarBars(p.dims, p.thin, r.spacing)
+    const all = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role)
     let bars: Array<[Vec3, Vec3]>
     if (p.st.stripped) bars = all
     else {
@@ -3128,7 +3144,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const bow = clamp(((p.st.stress ?? 0) - 1) / 0.5, 0, 1)
     if (bow > 0) bars = bars.flatMap((bar, i) => bendBar(bar, p.thin, bow * BAR_BOW, i))
     // a member's stirrups show where its concrete went, around the bars they hold
-    const stirrups = memberStirrups(p.dims)
+    const stirrups = memberStirrups(p.dims, undefined, p.spec.structure?.role)
     if (stirrups.length > 0 && bars.length > 0) {
       if (p.st.stripped) bars = [...bars, ...stirrups]
       else for (const box of [...(p.st.chipped ?? []), ...(p.rt.bared ?? [])]) bars.push(...clipBarsToVolume(stirrups, box.center, box.size))
@@ -3441,7 +3457,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /** The concrete of a reinforced part is gone: the part stays as its rebar cage, with the capacity the reinforcement leaves it. */
   const stripPart = (o: ObjRT, p: PartRT, reinforcement: NonNullable<PartSpec['reinforcement']>, src?: string) => {
-    const bars = rebarBars(p.dims, p.thin, reinforcement.spacing)
+    const bars = rebarBars(p.dims, p.thin, reinforcement.spacing, p.spec.structure?.role)
     p.st.stripped = true
     p.st.hp = p.st.maxHp
     p.st.mass = rebarMass(bars, reinforcement.diameter, materials.get(reinforcement.material)?.density)
