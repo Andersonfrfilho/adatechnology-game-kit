@@ -81,6 +81,20 @@ export const STRUCTURAL_VIOLATION = {
   SLAB_UNDERSIZED: 'SLAB_UNDERSIZED',
   /** A concrete pillar whose N_d and M_d (minimum eccentricity, second order by approximate curvature, NBR 6118 15.8) ask more than its section gives: ν past 0.8 or more than 4% of steel. */
   PILLAR_OVERLOADED: 'PILLAR_OVERLOADED',
+  /** Two concrete pillars whose volumes intersect (one grown into the other). */
+  PILLARS_OVERLAPPING: 'PILLARS_OVERLAPPING',
+  /** A pillar cast in a wall that runs out of the building's outline (the box of its walls). */
+  PILLAR_OUTSIDE_FOOTPRINT: 'PILLAR_OUTSIDE_FOOTPRINT',
+  /** A pillar cast in a wall standing proud of one of its faces by more than `MAX_PILLAR_PROUD`. */
+  PILLAR_PROTRUDING: 'PILLAR_PROTRUDING',
+  /** A pillar longer than five times its width (NBR 6118 14.4.2.4): a wall pillar, which the kit does not design. */
+  WALL_PILLAR: 'WALL_PILLAR',
+  /** A slab resting on a single pillar. */
+  SLAB_ON_SINGLE_PILLAR: 'SLAB_ON_SINGLE_PILLAR',
+  /** Two slabs whose volumes intersect. */
+  SLABS_OVERLAPPING: 'SLABS_OVERLAPPING',
+  /** A slab running more than `MAX_SLAB_CANTILEVER` past its supports, or thinner than a tenth of its overhang. */
+  SLAB_CANTILEVER: 'SLAB_CANTILEVER',
   /** Two structural parts, not joined to each other, that occupy the same volume beyond a joint. */
   OVERLAPPING_PARTS: 'OVERLAPPING_PARTS',
 } as const

@@ -34,7 +34,9 @@ function ensureCeilingSlab(context: BuildContext, y: number): StructurePart {
   const carriers = builder.parts.filter(
     (part) =>
       ((part.role === 'beam' && part.id.startsWith(`plate_${top}_`)) || (part.role === 'column' && part.floor === top) || (part.role === 'wall' && part.floor === top && !part.id.startsWith('basement'))) &&
-      under.some((rect) => touches(rect, part.aabb, 0.02)),
+      under.some((rect) => touches(rect, part.aabb, 0.02)) &&
+      // (and in height: from under the slab up to it at least, never a part ending below it nor one standing over it)
+      (context.visorSections || (part.y0 <= y - 0.12 + 0.05 && part.y1 >= y - 0.12 - 0.05)),
   )
   const slab = builder.add({ id: 'slab_ceiling', role: 'slab', material: construction.frame.slabs, aabb: box, y0: y - 0.12, y1: y }, { floor: top, footprint: under })
   for (const carrier of carriers) builder.rest(slab, carrier, system.joints.slab)

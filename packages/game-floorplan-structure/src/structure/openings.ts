@@ -86,7 +86,11 @@ export function addDoorLintels(context: BuildContext): void {
     const needed = Math.max(LINTEL_DEPTH, (door.width + LINTEL_BEARING) / 10)
     const depth = course === undefined ? needed : Math.round(Math.ceil(needed / course - 1e-6) * course * 100) / 100
     const lintel = builder.add({ id: `lintel_${door.id}`, role: 'beam', material: system.timber ? construction.frame.timber : 'concrete', aabb: box, y0, y1: y0 + depth }, { floor: door.floor, ...(system.timber ? {} : { assembly: 'reinforced_concrete' }) })
-    for (const wall of beside) builder.rest(lintel, context.wallParts.get(wall.id) as StructurePart, system.joints.beam)
+    // (on the walls beside it that rise to it: a knee wall under the lintel's level carries nothing of it)
+    for (const wall of beside) {
+      const part = context.wallParts.get(wall.id) as StructurePart
+      if (context.visorSections || part.y1 >= y0 - 0.05) builder.rest(lintel, part, system.joints.beam)
+    }
     // the pillars at the jambs carry the lintel too (confined masonry: a wide door rests on the frame, not on the bricks alone)
     const jambs = (context.pillars.get(door.floor) ?? []).filter((pillar) => pillar.material === 'concrete' && overlapsInPlan(pillar.aabb, box) && pillar.y1 >= y0)
     if (construction.system === 'masonry' && !context.structural && hi - lo > WIDE_DOOR) jambs.push(...addJambPillars(context, { door, beside, from, to, cross }, jambs))
@@ -99,6 +103,8 @@ export function addDoorLintels(context: BuildContext): void {
     for (const plate of context.plates.get(door.floor) ?? []) {
       if (!overlapsInPlan(plate.aabb, box)) continue
       const onHeader = header !== null && overlapsInPlan(plate.aabb, header.aabb)
+      // (on the lintel only where it lies on it: one over a storey of masonry above the lintel stands on the walls beside, not on it)
+      if (!onHeader && !context.visorSections && plate.y0 - lintel.y1 > 0.05) continue
       builder.rest(plate, onHeader ? header : lintel, onHeader ? context.system.joints.wall : system.joints.beam)
     }
   }

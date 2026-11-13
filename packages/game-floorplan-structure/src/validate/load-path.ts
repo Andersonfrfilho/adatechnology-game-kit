@@ -30,6 +30,8 @@ const planGap = (a: readonly number[], b: readonly number[]): number => Math.hyp
 
 /** How far apart in plan a part and what it is declared to rest on may be and still touch (metres): the joint. */
 const PLAN_CONTACT = 0.02
+/** How far apart in height a part's underside and the top of what it rests on may be and still bear (metres): a bed, a shim. */
+const HEIGHT_CONTACT = 0.05
 
 /**
  * A part declared to rest on another it does not meet in plan: the load path goes through air (a pillar pushed out of a doorway beside the beam it is said
@@ -42,8 +44,22 @@ function contactViolations(part: StructurePart, supports: readonly Support[], by
     if (!under) continue
     // (a slab is where its footprint is, not all over its box: an L-shaped ceiling does not reach a post in the notch of the L)
     const gap = Math.min(...footprintOf(part).flatMap((a) => footprintOf(under).map((b) => planGap(a, b))))
-    if (gap > PLAN_CONTACT)
+    if (gap > PLAN_CONTACT) {
       out.push({ code: STRUCTURAL_VIOLATION.SUPPORT_WITHOUT_CONTACT, part: part.id, message: `${part.id} is declared on ${under.id} ${gap.toFixed(2)} m away in plan: they do not touch` })
+      continue
+    }
+    // and in height: its underside on (or into) the top of what carries it, never a storey above it, nor hung under it
+    const above = part.y0 - under.y1
+    const below = under.y0 - part.y1
+    // (a member between them that both bear on closes the gap: a rafter on a plate on the pillar under it, a bond beam on the masonry over a lintel)
+    const bridged = (): boolean =>
+      supports.some((x) => {
+        if (x.part !== part.id || x.on === under.id || x.bears === false) return false
+        const middle = byId.get(x.on)
+        return middle !== undefined && supports.some((y) => y.part === middle.id && y.on === under.id && y.bears !== false) && middle.y0 <= under.y1 + HEIGHT_CONTACT && middle.y1 >= part.y0 - HEIGHT_CONTACT
+      })
+    if ((above > HEIGHT_CONTACT || below > HEIGHT_CONTACT) && !bridged())
+      out.push({ code: STRUCTURAL_VIOLATION.SUPPORT_WITHOUT_CONTACT, part: part.id, message: `${part.id} is declared on ${under.id} ${Math.max(above, below).toFixed(2)} m ${above > 0 ? 'below' : 'above'} it: they do not touch` })
   }
   return out
 }

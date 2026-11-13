@@ -155,9 +155,11 @@ function overhangViolations(structure: Pick<Structure, 'parts' | 'supports'>): S
  * spread along it over the panels of its slab. A slab on the soil (a raft) or laid on another slab is not a spanning panel.
  */
 function slabViolations(structure: Pick<Structure, 'parts' | 'supports'>): StructuralViolation[] {
-  const slabs = new Set(structure.parts.filter((p) => p.role === 'slab').map((p) => p.id))
-  // (a slab on the soil, or one laid on another slab, a balcony's floor on the slab under it, spans nothing)
-  const onSoil = new Set(structure.supports.filter((s) => s.on === GROUND || slabs.has(s.on)).map((s) => s.part))
+  const byId = new Map(structure.parts.map((p) => [p.id, p]))
+  // (a slab on the soil, or one lying on top of another slab within it, a topping, spans nothing)
+  const lyingOn = (slab: StructurePart | undefined, under: StructurePart | undefined): boolean =>
+    slab !== undefined && under?.role === 'slab' && Math.abs(slab.y0 - under.y1) <= 0.02 && slab.aabb[0] >= under.aabb[0] - 0.02 && slab.aabb[1] >= under.aabb[1] - 0.02 && slab.aabb[2] <= under.aabb[2] + 0.02 && slab.aabb[3] <= under.aabb[3] + 0.02
+  const onSoil = new Set(structure.supports.filter((s) => s.on === GROUND || lyingOn(byId.get(s.part), byId.get(s.on))).map((s) => s.part))
   const groups = new Map<string, StructurePart[]>()
   for (const slab of structure.parts.filter((p) => p.role === 'slab' && (p.slab !== undefined || isConcreteSlab(p, 'concrete')) && !onSoil.has(p.id))) groups.set(slab.slab ?? slab.id, [...(groups.get(slab.slab ?? slab.id) ?? []), slab])
   const out: StructuralViolation[] = []

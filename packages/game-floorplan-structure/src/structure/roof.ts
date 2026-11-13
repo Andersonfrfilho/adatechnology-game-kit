@@ -12,6 +12,8 @@ import { coveringMass, rafterMass, roofMassOption, slopedArea, trussMass } from 
 const TRUSS_PITCH = 1.2
 /** How far in plan a roof member may stop from what carries it and still bear on it, metres (the joint): a carrier farther off does not carry it. */
 const BEARING_CONTACT = 0.02
+/** A member bears on what it touches in height too: the top of a carrier this far under its underside at most (a pillar under a plate carries the plate). */
+const HEIGHT_CONTACT = 0.05
 const DEFAULT_PITCH = 20
 const DEFAULT_EAVE = 0.4
 const CLOSED_ONLY: readonly string[] = [...OPEN_ROOM_TYPES, 'void']
@@ -72,7 +74,7 @@ function addTrusses(context: BuildContext, unit: RoofUnit, carriers: StructurePa
     const aabb: Rect = axis === 'u' ? [at - 0.04, box[1] - eave * 0.5, at + 0.04, box[3] + eave * 0.5] : [box[0] - eave * 0.5, at - 0.04, box[2] + eave * 0.5, at + 0.04]
     const span = axis === 'u' ? aabb[3] - aabb[1] : aabb[2] - aabb[0]
     const truss = builder.add({ id: `truss${unit.suffix}_${k}`, role: 'beam', material: construction.frame.timber, aabb, y0: eaveY, y1: eaveY + rise }, { floor: unit.floor, ...roofMassOption(context.visorSections, trussMass(construction.frame.timber, span, rise), 0.25) })
-    const touching = carriers.filter((carrier) => touches(aabb, carrier.aabb, context.visorSections ? 0.2 : BEARING_CONTACT) && carrier.role !== 'slab')
+    const touching = carriers.filter((carrier) => touches(aabb, carrier.aabb, context.visorSections ? 0.2 : BEARING_CONTACT) && carrier.role !== 'slab' && (context.visorSections || carrier.y1 >= eaveY - HEIGHT_CONTACT))
     trusses.push(truss)
     if (!touching.length && !context.visorSections) {
       bare.push(truss)
@@ -158,7 +160,7 @@ function addRafters(context: BuildContext, unit: RoofUnit, carriers: StructurePa
       const run = axis === 'u' ? aabb[3] - aabb[1] : aabb[2] - aabb[0]
       const rafter = builder.add({ id: `rafter${unit.suffix}_${side}_${k}`, role: 'beam', material: construction.frame.timber, aabb, y0: eaveY, y1: eaveY + rise }, { floor: unit.floor, ...roofMassOption(context.visorSections, rafterMass(construction.frame.timber, run, rise), 0.25) })
       // a pillar carries the rafter only where the rafter crosses it (one beside it, off its head, carries nothing)
-      const touching = carriers.filter((carrier) => touches(aabb, carrier.aabb, carrier.role === 'column' ? 0 : BEARING_CONTACT) && carrier.role !== 'slab')
+      const touching = carriers.filter((carrier) => touches(aabb, carrier.aabb, carrier.role === 'column' ? 0 : BEARING_CONTACT) && carrier.role !== 'slab' && (context.visorSections || carrier.y1 >= eaveY - HEIGHT_CONTACT))
       // nothing in reach (the roof runs on past the walls): an eave beam on posts carries it, laid below
       if (!touching.length) bare[side === 'a' ? 0 : 1].push(rafter)
       for (const carrier of touching) builder.rest(rafter, carrier, system.joints.truss)

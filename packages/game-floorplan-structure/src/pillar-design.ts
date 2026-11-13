@@ -156,9 +156,12 @@ export const pillarLoad = (flows: ReadonlyMap<string, readonly { load: number }[
 /** The axis and box of the wall `column` is cast in (its centre in the wall's plan box, over half its height), if any: the way it may grow. */
 export function wallAxisOf(column: StructurePart, parts: readonly StructurePart[]): { readonly axis: 'u' | 'v'; readonly box: Rect } | undefined {
   const [u, v] = [(column.aabb[0] + column.aabb[2]) / 2, (column.aabb[1] + column.aabb[3]) / 2]
-  const wall = parts.find(
+  const hosts = parts.filter(
     (p) => (p.role === 'wall' || p.role === 'partition') && p.id.startsWith('wall_') && u >= p.aabb[0] - 1e-3 && u <= p.aabb[2] + 1e-3 && v >= p.aabb[1] - 1e-3 && v <= p.aabb[3] + 1e-3 && Math.min(p.y1, column.y1) - Math.max(p.y0, column.y0) > (column.y1 - column.y0) / 2,
   )
+  // (at a corner or a junction, the wall its long side lies in)
+  const longU = column.aabb[2] - column.aabb[0] >= column.aabb[3] - column.aabb[1]
+  const wall = hosts.find((p) => p.aabb[2] - p.aabb[0] >= p.aabb[3] - p.aabb[1] === longU) ?? hosts[0]
   if (!wall) return undefined
   return { axis: wall.aabb[2] - wall.aabb[0] >= wall.aabb[3] - wall.aabb[1] ? 'u' : 'v', box: wall.aabb }
 }
