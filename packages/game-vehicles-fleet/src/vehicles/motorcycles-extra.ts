@@ -290,7 +290,7 @@ export function installMotorcyclesExtra(fx: FleetContext): void {
     return b
   }
   function plateMoto(c: VehicleContext, x: number, y: number, txt?: string) {
-    c.roundBox(0.02, 0.15, 0.2, 0.008, MT.trim, x + 0.009, y, 0)
+    c.roundBox(0.02, 0.15, 0.2, 0.008, MT.trim, x + 0.0085, y, 0)
     c.text(txt || kit.config.plate.slice(0, 5), 0.2, 0.135, x - 0.003, y, 0, '-x', {
       w: 300,
       h: 220,

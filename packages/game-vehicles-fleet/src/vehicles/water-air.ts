@@ -1616,7 +1616,7 @@ export function installWaterAir(fx: FleetContext): void {
           return 0.07 - Math.abs(y - (sy - 0.18))
         }),
         wht,
-        { sz: 1.006 },
+        { sz: 1.006, dy: 0.004 },
       )
       /* planks: thin lines along the flank */
       ;[1, -1].forEach(function (s) {
@@ -1647,7 +1647,7 @@ export function installWaterAir(fx: FleetContext): void {
       deck.castShadow = false
       for (let x = x0 + 0.4; x < 4.8; x += 0.18) {
         const hw = H.half(x, dk(x)) - 0.06
-        if (hw > 0.1) c.roundBox(0.012, 0.004, hw * 2, 0.002, CM('#5c4630'), x, dk(x) + 0.004, 0).castShadow = false
+        if (hw > 0.1) c.roundBox(0.012, 0.004, hw * 2, 0.002, CM('#5c4630'), x, dk(x) + 0.007, 0).castShadow = false
       }
       c.roundBox(1.4, 0.25, 1.4, 0.05, wood, 0.6, dk(0.6) + 0.12, 0)
       c.roundBox(1.2, 0.05, 1.2, 0.02, CM('#4a3a28'), 0.6, dk(0.6) + 0.27, 0)
@@ -1658,9 +1658,9 @@ export function installWaterAir(fx: FleetContext): void {
       ;[
         [1.6, -1.0],
         [1.6, -0.55],
-        [1.95, -1.0],
+        [1.95, -1.006],
       ].forEach(function (q) {
-        c.roundBox(0.42, 0.24, 0.32, 0.03, CM('#3f6fa0', { roughness: 0.6 }), q[0], dk(q[0]) + 0.128 + (q[0] > 1.9 ? 0.004 : 0), q[1])
+        c.roundBox(0.42, 0.24, 0.32, 0.03, CM('#3f6fa0', { roughness: 0.6 }), q[0], dk(q[0]) + 0.121 + (q[0] > 1.9 ? 0.004 : 0), q[1])
       })
       /* wooden house aft, hollow, with cut-out windows, door, roof and interior */
       const hx = -2.7,
@@ -3092,7 +3092,7 @@ export function installWaterAir(fx: FleetContext): void {
             return Math.min(0.007 - Math.min(Math.abs(df(x, y)), Math.abs(dr(x, y))), s * z - 0.5)
           }),
           MT.dark,
-          { k: 1.003 },
+          { k: 1.0065 },
         )
         c.text('RESGATE', 1.0, 0.22, -1.25, 1.02, s * 0.79, s > 0 ? '+z' : '-z', { fg: '#f4f2ea' })
         /* steps on the skids */

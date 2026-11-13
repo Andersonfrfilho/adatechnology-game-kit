@@ -210,6 +210,7 @@ export function installInterior(kit: Kit) {
       return o.rb + t * ((o.rt != null ? o.rt : o.rb) - o.rb) + 0.1
     }
     let x = xf
+    let panelEnd = Number.POSITIVE_INFINITY
     for (let r = 0; r < rows; r++) {
       let back = r === 0 ? 0.6 : 0.56
       const lean = r === 0 ? 0.22 : 0.15
@@ -224,7 +225,7 @@ export function installInterior(kit: Kit) {
         }
       if (r === 0) {
         if (o.front === 'bench') {
-          const wb = zi * 2 - 0.62
+          const wb = Math.min(zi * 2 - 0.62, zi + zs - 0.3)
           kit.seat(c, x, fl, drv * zs, { w: 0.5, mat: fab, back: back, lean: lean, h: seatH })
           kit.seat(c, x, fl, -drv * (zi - wb / 2 - 0.03), { w: wb, n: 2, mat: fab, back: back, lean: lean, h: seatH })
         } else {
@@ -234,8 +235,11 @@ export function installInterior(kit: Kit) {
           if (!o.noConsole) consoleBox(c, x + 0.16, fl, Math.min(0.26, seatH), trim)
         }
       } else kit.seat(c, x, fl, 0, { w: zi * 2 - 0.1, n: r === 2 ? 2 : 3, mat: fab, back: back, lean: lean, h: seatH * 0.95 })
+      const panelHigh = Math.min(x + 0.52, panelEnd)
+      const panelLow = x - 0.28
+      panelEnd = panelLow
       ;[-1, 1].forEach(function (s) {
-        c.roundBox(0.8, belt - fl - 0.08, 0.035, 0.015, trim, x + 0.12, (belt + fl) / 2 + 0.02, s * (zi + 0.02))
+        c.roundBox(panelHigh - panelLow, belt - fl - 0.08, 0.035, 0.015, trim, (panelHigh + panelLow) / 2, (belt + fl) / 2 + 0.02, s * (zi + 0.02))
         c.roundBox(0.3, 0.05, 0.07, 0.02, fab, x + 0.16, fl + seatH + 0.16, s * (zi - 0.015))
         c.roundBox(0.08, 0.025, 0.02, 0.008, MATERIALS.chrome, x + 0.36, belt - 0.11, s * (zi - 0.005))
       })

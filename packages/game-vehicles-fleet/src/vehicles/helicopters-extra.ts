@@ -134,7 +134,7 @@ export function installHelicoptersExtra(fx: FleetContext): void {
       b.castShadow = true
       p.add(b)
       if (tip) {
-        const t = new THREE.Mesh(G.roundedBox(ch * 1.02, 0.2, 0.032, 0.008), tip)
+        const t = new THREE.Mesh(G.roundedBox(ch * 1.02, 0.196, 0.032, 0.008), tip)
         t.position.y = R - 0.1
         p.add(t)
       }
@@ -275,7 +275,7 @@ export function installHelicoptersExtra(fx: FleetContext): void {
             return Math.min(0.006 - Math.abs(df(x, y)), s * z - 0.32)
           }),
           MT.dark,
-          { k: 1.003, sub: 0.04, pre: EA.keepT([-0.4, 0.8, 0.5, 1.8, 0.3]) },
+          { k: 1.0065, sub: 0.04, pre: EA.keepT([-0.4, 0.8, 0.5, 1.8, 0.3]) },
         )
         c.roundBox(0.08, 0.02, 0.03, 0.01, MT.chrome, -0.12, 1.0, s * 0.55)
         c.text('PR-ZRR', 0.6, 0.13, -2.4, 1.39, s * 0.095, s > 0 ? '+z' : '-z', { fg: '#f2efe6' })
@@ -681,7 +681,7 @@ export function installHelicoptersExtra(fx: FleetContext): void {
             return Math.min(0.006 - Math.min(Math.abs(df(x, y)), Math.abs(dr(x, y))), s * z - 0.45)
           }),
           MT.dark,
-          { k: 1.003, sub: 0.04, pre: EA.keepT([-0.5, 1.85, 0.55, 2.05, 0.4]) },
+          { k: 1.0065, sub: 0.04, pre: EA.keepT([-0.5, 1.85, 0.55, 2.05, 0.4]) },
         )
         c.roundBox(0.1, 0.02, 0.03, 0.01, MT.chrome, 0.78, 1.15, s * 0.64)
         c.roundBox(0.1, 0.02, 0.03, 0.01, MT.chrome, -0.28, 1.15, s * 0.63)
@@ -1095,7 +1095,7 @@ export function installHelicoptersExtra(fx: FleetContext): void {
             return Math.min(0.007 - Math.min(Math.abs(df(x, y)), Math.abs(dr(x, y))), s * z - 0.6)
           }),
           MT.dark,
-          { k: 1.003, sub: 0.05, pre: EA.keepT([-1.2, 2.4, 0.55, 2.35, 0.55]) },
+          { k: 1.0065, sub: 0.05, pre: EA.keepT([-1.2, 2.4, 0.55, 2.35, 0.55]) },
         )
         c.roundBox(1.9, 0.04, 0.04, 0.015, MT.steel, -0.1, 2.3, s * 0.87)
         c.text(trl('texts.police'), 1.5, 0.3, -1.95, 1.75, s * 0.866, s > 0 ? '+z' : '-z', { fg: '#1b2c52' })
@@ -1110,7 +1110,7 @@ export function installHelicoptersExtra(fx: FleetContext): void {
           return Math.min(0.007 - Math.abs(z), x + 3.25, -2.8 - x, 2.2 - y)
         }),
         MT.dark,
-        { k: 1.003, sub: 0.04, pre: EA.keepT([-3.3, -2.7, 0.6, 2.3]) },
+        { k: 1.0065, sub: 0.04, pre: EA.keepT([-3.3, -2.7, 0.6, 2.3]) },
       )
       c.tube(
         [
@@ -1580,7 +1580,7 @@ export function installHelicoptersExtra(fx: FleetContext): void {
             return Math.min(0.008 - Math.min(Math.abs(dF(x, y)), x > 0 && x < 1.9 ? Math.abs(y - 1.35) : 9), s * z - 0.5)
           }),
           MT.dark,
-          { k: 1.003, sub: 0.05, pre: EA.keepT([-0.2, 2.1, 0.8, 2.45, 0.5]) },
+          { k: 1.0065, sub: 0.05, pre: EA.keepT([-0.2, 2.1, 0.8, 2.45, 0.5]) },
         )
         for (let k = 0; k < 3; k++) c.roundBox(0.03, 0.62, 0.012, 0.01, blk, 0.5 + k * 0.5, 1.8, s * 0.86)
         c.text(trl('texts.fab_8960'), 1.2, 0.24, -5.3, 2.4, s * 0.33, s > 0 ? '+z' : '-z', { fg: '#1e2219' })

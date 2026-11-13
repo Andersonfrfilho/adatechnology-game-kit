@@ -169,7 +169,7 @@ export function installBoatsExtra(fx: FleetContext): void {
           return -0.05 - y
         }),
         c.paint('#c9ccce', { roughness: 0.45 }),
-        { sz: 1.004, dy: 0.002 },
+        { sz: 1.004, dy: 0.005 },
       )
       EA.sheerTube(c, H, x0 + 0.02, 1.46, 0.022, blk, { closeBow: true })
       /* rim (gunwale) around the footwells, boarding platform and footwell floors */
@@ -239,7 +239,7 @@ export function installBoatsExtra(fx: FleetContext): void {
           return Math.min(0.26 - y, x - 0.35)
         }),
         white,
-        { k: 1.006 },
+        { k: 1.018 },
       )
       const stST = [
         [-1.07, 0.3, 0.57, 0.5, 2.6],
@@ -460,7 +460,7 @@ export function installBoatsExtra(fx: FleetContext): void {
           return 0.035 - Math.abs(y - 0.07)
         }),
         navy,
-        { sz: 1.005 },
+        { sz: 1.005, dy: 0.003 },
       )
       EA.skinOf(
         c,

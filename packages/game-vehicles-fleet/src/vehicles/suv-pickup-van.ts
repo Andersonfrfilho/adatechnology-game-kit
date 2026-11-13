@@ -1801,7 +1801,7 @@ export function installSuvPickupVan(fx: FleetContext): void {
           c.roundBox(0.04, 0.05, 1.3, 0.02, MT.chrome, fX(s, 1.04) - 0.03, 1.04, 0)
           kit.emblem(c, gx + 0.035, gy + 0.06, 0, 0.06)
           ;[1, -1].forEach(function (sd) {
-            c.roundBox(0.05, 0.22, 0.12, 0.02, GLOSS, fX(s, 0.6) + 0.0, 0.62, sd * 0.78)
+            c.roundBox(0.05, 0.22, 0.12, 0.02, GLOSS, fX(s, 0.6) + 0.004, 0.62, sd * 0.78)
           })
           fog(c, s, 0.6, 0.78, 0.038)
           rollBar(c, -1.27, 1.2, 1.56, 0.78, MT.chrome)
@@ -2352,7 +2352,7 @@ export function installSuvPickupVan(fx: FleetContext): void {
     c.roundBox(0.03, 0.09, 0.05, 0.012, MT.trim, rx - 0.012, 1.22, 0.24)
     ;[1, -1].forEach(function (sd) {
       ;[1.8, 1.0].forEach(function (y) {
-        c.roundBox(0.035, 0.13, 0.06, 0.012, MT.trim, rx - 0.012, y, sd * (W / 2 - 0.1))
+        c.roundBox(0.05, 0.13, 0.06, 0.012, MT.trim, rx - 0.012, y, sd * (W / 2 - 0.1))
       })
     })
     const brk = c.roundBox(0.03, 0.045, 0.42, 0.012, MT.tail, rx - 0.008, P.roof - 0.05, 0)

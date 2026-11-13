@@ -347,7 +347,7 @@ export function installHeavy(fx: FleetContext): void {
       kit.grille(c, { style: 'bars', x: fx(1.16) + 0.075, y: 1.16, w: 0.92, h: 0.28, col: col, emblem: false })
       /* chrome trim at the top of the grille, from headlight to headlight, with the round badge in the middle of the black band */
       c.roundBox(0.03, 0.035, 0.96, 0.012, CHR, fx(1.3) + 0.08, 1.3, 0)
-      kit.emblem(c, fx(1.2) + 0.1, 1.2, 0, 0.1)
+      kit.emblem(c, fx(1.2) + 0.125, 1.2, 0, 0.1)
       ;[1, -1].forEach(function (s) {
         c.roundBox(0.04, 0.27, 0.52, 0.05, CHR, fx(1.16) + 0.035, 1.16, s * (W / 2 - 0.28), { rot: [0, -s * 0.28, 0] })
         kit.headlight(c, {
@@ -467,7 +467,7 @@ export function installHeavy(fx: FleetContext): void {
       wr = o.wr,
       ww = o.ww,
       m = c.meta
-    ;[0.43, -0.43].forEach(function (z) {
+    ;[0.44, -0.44].forEach(function (z) {
       c.roundBox(f - rear - 0.1, 0.24, 0.09, 0.02, MT.trim, (f + rear) / 2, ry, z)
     })
     for (let x = rear + 0.3; x < f - 0.3; x += 1.3) c.roundBox(0.1, 0.18, 0.78, 0.02, MT.trim, x, ry, 0)
@@ -574,7 +574,7 @@ export function installHeavy(fx: FleetContext): void {
     const ly = o.lightsY || ry - 0.05
     ;[1, -1].forEach(function (s) {
       c.roundBox(0.06, 0.2, 0.62, 0.02, MT.trim, rear + 0.1, ly, s * (W / 2 - 0.4))
-      kit.taillight(c, { style: 'vertical', x: rear + 0.05, y: ly, z: s * (W / 2 - 0.4), w: 0.5, h: 0.17, d: 0.06, side: s })
+      kit.taillight(c, { style: 'vertical', x: rear + 0.045, y: ly, z: s * (W / 2 - 0.4), w: 0.5, h: 0.17, d: 0.06, side: s })
       c.roundBox(0.02, 0.45, ww * 2 + 0.05, 0.01, MT.rubber, rear + 0.32, 0.38, s * (W / 2 - ww - 0.02))
     })
     c.plate(rear + 0.02, ly - 0.28, 0, '-x')
@@ -654,7 +654,7 @@ export function installHeavy(fx: FleetContext): void {
         c.roundBox(0.04, 0.1, 0.16, 0.01, MT.steel, rx - 0.03, y0 + H * t, s * (W / 2 - 0.08))
       })
     })
-    c.roundBox(0.06, 0.1, W - 0.1, 0.02, rib, rx - 0.02, y1 - 0.05, 0)
+    c.roundBox(0.06, 0.1, W - 0.1, 0.02, rib, rx - 0.025, y1 - 0.05, 0)
     ;[1, -1].forEach(function (s) {
       c.roundBox(0.03, 0.05, 0.08, 0.01, MT.tail, rx - 0.02, y1 - 0.06, s * 0.35)
     })
@@ -1209,8 +1209,8 @@ export function installHeavy(fx: FleetContext): void {
       kit.dashboard(c, { x: f - 0.05, y: 1.42, w: zi * 2, d: 0.42, h: 0.4, drv: -0.7, mat: CM('#202124'), top: CM('#2a2b2e') })
       kit.steeringWheel(c, f - 0.6, 1.48, -0.7, { r: 0.25, tilt: 1.1, col: 0.45 })
       kit.seat(c, f - 1.05, fl, -0.7, { w: 0.5, mat: CM('#2c2d30', { roughness: 0.85 }), h: 0.45 })
-      c.roundBox(0.9, 0.38, 0.5, 0.08, CM('#2a2b2d'), f - 0.6, fl + 0.19, -0.05)
-      c.rod(new V3(dx0 - 0.05, fl, zi - 0.35), new V3(dx0 - 0.05, 2.95, zi - 0.35), 0.02, MT.chrome)
+      c.roundBox(0.9, 0.38, 0.5, 0.08, CM('#2a2b2d'), f - 0.6, fl + 0.195, -0.05)
+      c.rod(new V3(dx0 - 0.05, fl + 0.005, zi - 0.35), new V3(dx0 - 0.05, 2.95, zi - 0.35), 0.02, MT.chrome)
       c.roundBox(L - 0.5, 0.02, zi * 2, 0.01, MT.headliner, 0, 2.98, 0).castShadow = false
       const m = c.meta
       Object.assign(m, {

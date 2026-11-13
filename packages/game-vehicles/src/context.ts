@@ -14,6 +14,21 @@ import { clamp, rng } from './util'
 /** A part's label: a text, or `{ key }` (the text of `parts.<key>`), or `{ key, label }` (the given text, keeping the key). */
 export type LabelArgument = string | { key?: string; label?: string }
 
+const SPOKE_THICKNESS_STEP = 0.0625
+const SPOKE_THINNEST = 0.15
+const SPOKE_CLEARANCE = 0.0015
+const SPOKE_DEPTH = 0.04
+const DISH_HALF_THICKNESS = 0.025
+
+/** True when a spoke of thickness `scale` (1 = full) sits on a plane of the dish behind it. */
+function spokeSharesPlaneWithDish(reach: number, scale: number): boolean {
+  const spokeHalf = (SPOKE_DEPTH / 2) * scale
+  const dishReach = reach * 0.9
+  const outer = Math.abs(reach + spokeHalf - (dishReach + DISH_HALF_THICKNESS))
+  const inner = Math.abs(reach - spokeHalf - (dishReach - DISH_HALF_THICKNESS))
+  return outer < SPOKE_CLEARANCE || inner < SPOKE_CLEARANCE
+}
+
 /** Where a builder puts a new mesh: its parent (default `c.vehicle`). */
 interface ParentOption {
   parent?: Object3D | null
@@ -255,8 +270,14 @@ export function installContext(kit: Kit) {
       dish.position.z = s * w * 0.36
       g.add(dish)
       const ns = o.spokes == null ? 5 : o.spokes
+      /* spokes cross at the hub: each one is a little thinner than the one before (about its own centre), so no two share a plane */
+      let spokeScale = 1 + SPOKE_THICKNESS_STEP
       for (let k = 0; k < ns; k++) {
-        const sp = new THREE.Mesh(roundedBoxGeometry(rr * 0.85, rr * 0.2, 0.04, 0.015), o.spokeMat || rimMat)
+        const reach = w * 0.4
+        spokeScale -= SPOKE_THICKNESS_STEP
+        while (spokeSharesPlaneWithDish(reach, spokeScale) && spokeScale > SPOKE_THINNEST) spokeScale -= SPOKE_THICKNESS_STEP / 2
+        spokeScale = Math.max(spokeScale, SPOKE_THINNEST)
+        const sp = new THREE.Mesh(roundedBoxGeometry(rr * 0.85, rr * 0.2, SPOKE_DEPTH * spokeScale, 0.015), o.spokeMat || rimMat)
         const a2 = (k / ns) * PI * 2
         sp.position.set(Math.cos(a2) * rr * 0.45, Math.sin(a2) * rr * 0.45, s * (w * 0.4))
         sp.rotation.z = a2

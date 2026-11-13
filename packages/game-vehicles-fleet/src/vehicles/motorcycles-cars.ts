@@ -2872,7 +2872,7 @@ export function installMotorcyclesCars(fx: FleetContext): void {
           K.skin(Gs, CM(highwayPolice ? blueP : '#b3201a', { roughness: 0.45, metalness: 0.2 }), {
             yb: 0.845,
             yt: 0.875,
-            off: 0.007,
+            off: 0.011,
             nv: 1,
             u0: 0.01,
             u1: 0.99,
@@ -2880,7 +2880,7 @@ export function installMotorcyclesCars(fx: FleetContext): void {
           if (highwayPolice) {
             /* wide blue stripe and a yellow thread just below the waist */
             const Gs2 = sideGrid(S, sd, { x0: 2.0, x1: -2.25, y0: 0.74, y1: 0.84 })
-            K.skin(Gs2, CM(blueP, { roughness: 0.45, metalness: 0.2 }), { yb: 0.775, yt: 0.83, off: 0.007, nv: 1, u0: 0.01, u1: 0.99 })
+            K.skin(Gs2, CM(blueP, { roughness: 0.45, metalness: 0.2 }), { yb: 0.775, yt: 0.83, off: 0.011, nv: 1, u0: 0.01, u1: 0.99 })
             K.skin(Gs2, CM(yellowP, { roughness: 0.45, metalness: 0.2 }), { yb: 0.746, yt: 0.77, off: 0.007, nv: 1, u0: 0.01, u1: 0.99 })
           }
           const f = sd > 0 ? '+z' : '-z',
@@ -3526,7 +3526,7 @@ export function installMotorcyclesCars(fx: FleetContext): void {
       )
       /* dark digital panel with the display lit only in the middle */
       c.roundBox(0.16, 0.02, 0.2, 0.01, CM('#121518', { roughness: 0.25, metalness: 0.3 }), 0.44, 1.08, 0, { rot: [0, 0, 0.35] })
-      c.roundBox(0.08, 0.022, 0.1, 0.006, MT.gauge, 0.445, 1.082, 0, { rot: [0, 0, 0.35] })
+      c.roundBox(0.08, 0.022, 0.1, 0.006, MT.gauge, 0.446, 1.086, 0, { rot: [0, 0, 0.35] })
       handlebar(c, 0.5, 1.03, 0.36, { rise: 0.0, back: 0.04, stalk: 0.14 })
       /* V headlight on the shield: two lenses with a reflector, projector and lit LED on the edges; central black trim on the shield */
       ;[1, -1].forEach(function (sd) {

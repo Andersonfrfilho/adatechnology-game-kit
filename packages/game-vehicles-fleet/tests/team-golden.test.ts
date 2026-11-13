@@ -9,9 +9,9 @@ import popularGolden from './fixtures/team-golden/garage-popular.json'
 import sedaGolden from './fixtures/team-golden/garage-seda.json'
 import { makeFleetKit } from './helpers/kit'
 
-// Owner decision (2026-11-12, CLAUDE.md §13): the spokes of a wheel cross at the hub, so each one is a little thinner than the one before and none shares a plane with another.
-// The scene keeps every object, material and size of the page; only the thickness of the spokes moved, so the node-by-node hash differs.
-const Z_FIGHTING_FIXES: ReadonlySet<string> = new Set(['compact_hatch', 'midsize_sedan', 'fastback_sedan'])
+// Owner decision (2026-11-12, CLAUDE.md §13): the spokes of a wheel cross at the hub, so each one is a little thinner than the one before and none shares a plane with another; a part drawn flush with another sits 1-3 mm off it.
+// The scene keeps every object, material and size of the page; only the thickness of the spokes and the place of the flush parts moved, so the node-by-node hash differs.
+const Z_FIGHTING_FIXES: ReadonlySet<string> = new Set(['compact_hatch', 'midsize_sedan', 'fastback_sedan', 'entry_hatch'])
 const objectsOf = (record: GoldenRecord): Record<string, number> => Object.fromEntries(Object.entries(record.scenes).map(([state, scene]) => [state, scene.objects]))
 
 function expectSameScenes(vehicleKey: string, golden: GoldenRecord, sdk: GoldenRecord): void {

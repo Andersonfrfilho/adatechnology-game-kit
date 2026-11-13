@@ -727,7 +727,7 @@ export function installMilitary(fx: FleetContext): void {
         plateRearY: 0.8,
         tailLightY: 0.86,
         hl: { style: 'round', w: 0.2, h: 0.2, y: 0.88, in: 0.07, yaw: 0, dx: 0.06 },
-        grille: { style: 'bars', w: 1.12, h: 0.3, y: 0.88, emblem: false },
+        grille: { style: 'bars', w: 1.12, h: 0.3, y: 0.88, emblem: false, dx: 0.005 },
         tl: { style: 'vertical', w: 0.09, h: 0.18, y: 0.86, in: 0.05 },
         interior: { rows: 1, col: '#3a3b2e', trim: '#23241e' },
         hood: { motor: 'diesel' },
@@ -1126,8 +1126,8 @@ export function installMilitary(fx: FleetContext): void {
     c.roundBox(0.04, 0.62, 1.7, 0.04, BLACK, fx(1.5) + 0.065, 1.5, 0)
     for (let sl = 0; sl < 5; sl++)
       c.roundBox(0.03, 0.05, 1.6, 0.02, CM('#34362f', { metalness: 0.3, roughness: 0.55 }), fx(1.5) + 0.09, 1.27 + sl * 0.12, 0)
-    c.roundBox(0.04, 0.13, W * 0.88, 0.03, BLACK, fx(belt - 0.14) + 0.075, belt - 0.14, 0)
-    c.text(trl('texts.army'), 0.9, 0.12, fx(belt - 0.14) + 0.1, belt - 0.14, 0, '+x', { fg: '#dcdace', size: 0.75 })
+    c.roundBox(0.04, 0.13, W * 0.88, 0.03, BLACK, fx(belt - 0.14) + 0.085, belt - 0.14, 0)
+    c.text(trl('texts.army'), 0.9, 0.12, fx(belt - 0.14) + 0.11, belt - 0.14, 0, '+x', { fg: '#dcdace', size: 0.75 })
     /* sun visor leaning on the roof: thick rounded-corner brim with two brackets */
     c.roundBox(0.3, 0.09, W * 0.92, 0.04, c.paint(col), ws1[0] + 0.06, ry - 0.035, 0, { rot: [0, 0, -0.12], def: true })
     ;[-0.7, 0.7].forEach(function (z) {
@@ -1166,7 +1166,7 @@ export function installMilitary(fx: FleetContext): void {
         c.roundBox(L, 0.03, 0.015, 0.006, CM('#3a3c2e', { roughness: 0.9 }), cx, y0 + 0.05 + sideH * t * 2, s * (W / 2 + 0.002))
       })
     })
-    c.roundBox(0.06, sideH, W, 0.02, wood, x0 - 0.028, y0 + sideH / 2 + 0.05, 0, { def: true })
+    c.roundBox(0.06, sideH, W - 0.12, 0.02, wood, x0 - 0.028, y0 + sideH / 2 + 0.05, 0, { def: true })
     /* tailgate down */
     const tg = c.roundBox(0.06, sideH * 0.7, W - 0.1, 0.02, wood, x1 - 0.02, y0 - sideH * 0.3, 0)
     tg.rotation.z = 0.08
@@ -2361,10 +2361,10 @@ export function installMilitary(fx: FleetContext): void {
         const sk = c.roundBox(5.9, 0.42, 0.04, 0.02, paintMat(c, col), -0.2, 0.86, s * (W / 2 + 0.05), { def: true })
         for (let x = -3.0; x < 2.6; x += 0.86) c.roundBox(0.012, 0.42, 0.01, 0.004, MT.dark, x, 0.86, s * (W / 2 + 0.075))
         c.roundBox(5.9, 0.1, 0.025, 0.01, MT.rubber, -0.2, 0.61, s * (W / 2 + 0.05))
-        c.roundBox(0.55, 0.42, 0.03, 0.01, MT.rubber, 2.95, 0.86, s * (W / 2 + 0.05))
+        c.roundBox(0.55, 0.4, 0.05, 0.01, MT.rubber, 2.95, 0.86, s * (W / 2 + 0.05))
         c.part('armor', s > 0 ? trl('labels.right_skirt') : trl('labels.left_skirt'), sk, new V3(-0.2, 0.86, (s * W) / 2), 1.2)
         c.roundBox(0.5, 0.03, 0.6, 0.01, paintMat(c, col), F - 0.25, 1.08, s * tz, { rot: [0, 0, -0.35] })
-        c.roundBox(0.03, 0.5, 0.55, 0.01, MT.rubber, R + 0.015, 0.85, s * tz)
+        c.roundBox(0.03, 0.5, 0.57, 0.01, MT.rubber, R + 0.015, 0.85, s * tz)
         star(c, 0.6, 1.3, s * (H.half(1.3) + 0.01), 0.17, s > 0 ? '+z' : '-z', { ring: true })
         c.text(trl('texts.army'), 1.0, 0.16, -1.5, 1.3, s * (H.half(1.3) + 0.01), s > 0 ? '+z' : '-z', { fg: '#dcdace', size: 0.7 })
         /* headlights on the glacis with a guard, taillights */

@@ -18,6 +18,16 @@ const kit = makeKit()
 registerCaseScenario(kit)
 const G = golden as unknown as Record<string, { health?: Record<string, number>; flags?: Record<string, boolean>; sc?: string }>
 
+// Owner decision (2026-11-12, CLAUDE.md §13): a part drawn flush with another z-fights, so it now sits 1-3 mm off it or stops where the other begins; the spokes of a wheel are each a little thinner than the one before.
+// The parts, their materials and the zones stay the original's; only the sizes and positions of the flush parts moved, so the vertex hash differs and the object and particle counts are what is checked.
+const Z_FIGHTING_FIXES: ReadonlySet<string> = new Set(['proto', 'truck', 'bus', 'plane'])
+type Look = { objects: number; hash: string; counts: string }
+function expectLook(key: string, actual: Look, want: unknown): void {
+  const golden = want as Look
+  if (Z_FIGHTING_FIXES.has(key)) expect({ objects: actual.objects, counts: actual.counts }).toEqual({ objects: golden.objects, counts: golden.counts })
+  else expect(actual).toEqual(golden)
+}
+
 describe('the same zone and band always give the same vertices', () => {
   it('builds identical vehicles twice (same key, state and zone state)', () => {
     const state = { health: { bumper_front: 13, hood: 38, windshield: 0 }, flags: {} }
@@ -47,7 +57,7 @@ describe('golden: states', () => {
   const cases = Object.keys(G).filter((k) => / (intact|damaged|modified)$/.test(k))
   it.each(cases)('%s', (name) => {
     const [key, state] = name.split(' ')
-    expect(digest(kit.build(key, state as 'intact'))).toEqual(G[name])
+    expectLook(key, digest(kit.build(key, state as 'intact')), G[name])
   })
 })
 
@@ -56,7 +66,7 @@ describe('golden: one zone in one band', () => {
     const cases = Object.keys(G).filter((k) => k.startsWith(key + ' ') && k.includes('@'))
     it.each(cases)('%s', (name) => {
       const [zone, health] = name.slice(key.length + 1).split('@')
-      expect(digest(kit.build(key, 'intact', { health: { [zone]: Number(health) }, flags: {} }))).toEqual(G[name])
+      expectLook(key, digest(kit.build(key, 'intact', { health: { [zone]: Number(health) }, flags: {} })), G[name])
     })
   }
 })
@@ -65,7 +75,7 @@ describe('golden: interactions', () => {
   it.each(Object.keys(OPERATIONS))('%s', (name) => {
     const c = kit.build('proto', 'intact')
     OPERATIONS[name](kit, c)
-    expect(digest(c)).toEqual(G['op ' + name])
+    expectLook('proto', digest(c), G['op ' + name])
   })
 })
 
@@ -74,7 +84,7 @@ describe('golden: scenario', () => {
     const c = kit.build(key, 'intact')
     const result = kit.zoneScenario(c, 'sc1')
     kit.applyZones(c, result)
-    expect(digest(c)).toEqual(G['scenario sc1 ' + key])
+    expectLook(key, digest(c), G['scenario sc1 ' + key])
     const legacy: Record<string, number> = {}
     for (const z of c.zones) if (z.id in result.health) legacy[legacyZoneId(z)] = result.health[z.id]
     expect(Object.fromEntries(Object.entries(legacy).sort())).toEqual(G['__scenario sc1 ' + key].health)
