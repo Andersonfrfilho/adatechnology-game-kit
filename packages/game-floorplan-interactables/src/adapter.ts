@@ -29,6 +29,7 @@ import {
 } from './tables.js'
 import type { TypeMapEntry } from './tables.js'
 import type { ContainerSpec, DeviceSpec, ObjectSpec, World } from '@adatechnology/game-interactables'
+import { WALL_PLATE } from '@adatechnology/game-interactables-household'
 import type { ContentsEntry, HouseholdItem } from '@adatechnology/game-interactables-household'
 import type {
   AdapterOptions,
@@ -664,7 +665,7 @@ export function create(options: AdapterOptions = {}): FloorplanAdapter {
       for (const t of electrical.outlets || []) {
         if (!onFloor(t.floor, false)) continue
         const c = circuits.find((x) => (x.outlets || []).indexOf(t.id) >= 0)
-        const item: EntryItem = { x: K.x(t.u), z: K.z(t.v), ry: K.ry(t.frontU, t.frontV), y: t.y, seed: seedOf(t.id) }
+        const item: EntryItem = { x: K.x(t.u), z: K.z(t.v), ry: K.ry(t.frontU, t.frontV), y: t.y - WALL_PLATE.height / 2, seed: seedOf(t.id) }
         if (c) item.circuit = c.id
         const e = entry(t.id, 'wall_socket', item, t.id, t.floor)
         e.connections.circuit = c ? c.id : null
@@ -674,7 +675,7 @@ export function create(options: AdapterOptions = {}): FloorplanAdapter {
       const lights = new Set<string>(result.lights)
       for (const s of electrical.switches || []) {
         if (!onFloor(s.floor, false)) continue
-        const item: EntryItem = { x: K.x(s.u), z: K.z(s.v), ry: K.ry(s.frontU, s.frontV), y: s.y, seed: seedOf(s.id) }
+        const item: EntryItem = { x: K.x(s.u), z: K.z(s.v), ry: K.ry(s.frontU, s.frontV), y: s.y - WALL_PLATE.height / 2, seed: seedOf(s.id) }
         // global device ids ("object:device"): each lamp is an object with the `lamp` device
         item.controls = (s.controls || []).map((id) => id + ':lamp')
         const e = entry(s.id, 'wall_switch', item, s.id, s.floor)

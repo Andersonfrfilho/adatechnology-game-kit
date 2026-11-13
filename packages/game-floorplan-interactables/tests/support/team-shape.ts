@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 
 import type { FloorplanResult } from '@adatechnology/game-floorplan'
+import { WALL_PLATE } from '@adatechnology/game-interactables-household'
 
 import { LEGACY_CONTENT, LEGACY_TYPE } from './legacy-names'
 
@@ -178,6 +179,8 @@ const KIT_TYPE = Object.fromEntries(Object.entries(LEGACY_TYPE).map(([k, v]) => 
 export function planToKit(answer: unknown): Json {
   const out = toKit(answer) as Json
   out.unmapped = Object.fromEntries(Object.entries(out.unmapped as Json).map(([k, v]) => [k.replace(/\/(.*)$/, (_m, t: string) => `/${KIT_TYPE[t] ?? t}`), v]))
+  // the one departure from the team: a 4x2 plate is centred on its box (the item's `y` is the plate's base, the point's height its centre)
+  for (const entry of out.items as Json[]) if (entry.type === 'wall_socket' || entry.type === 'wall_switch') (entry.item as Json).y = ((entry.item as Json).y as number) - WALL_PLATE.height / 2
   return out
 }
 

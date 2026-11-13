@@ -74,6 +74,8 @@ blocos do `game-floorplan-structure`. Estrutura, destruição, renderizador, ní
 mantém modelo paralelo nem decide apoio ou medida por conta própria (o renderizador lê da estrutura, não inventa pilar nem tamanho de tijolo). Achou
 um "mundo isolado" com regra própria: mova a regra para o SDK de regras e faça os dois lados usarem a mesma, com teste da regra isolada e dos consumidores.
 
+**Guarda de sobreposição (z-fighting)**: Toda geometria do kit (casas em todos os níveis, itens, armas, móveis, terreno) passa na guarda de sobreposição; nenhuma correção visual é dada como pronta sem ela verde. A guarda (`coincidentFacesOf` com `depth: GAME_DEPTH_PRECISION`, do `game-shapes-three`) acha faces no mesmo plano ou quase paralelas a menos da resolução do z-buffer a 30 m (câmera 0,05 / 140, 24 bits: cerca de 1,07 mm) e as duas faces de uma casca fina de dois lados. As casas rodam em `game-floorplan-three/tests/z-fighting-houses.test.ts` (todo template do motor, sementes 1 a 3, níveis 0 a 8), o terreno em `game-terrain-three/tests/z-fighting.test.ts` e cada catálogo em `tests/z-fighting.test.ts` do seu pacote. A dívida conhecida fica em `tests/fixtures/z-fighting-ledger.json` e só diminui (sem `.skip`). `node tools/z-fighting/coverage.mjs` falha num pacote que desenha sem guarda e roda no pre-commit e no pre-push.
+
 ## 4. Testes: contrato genérico, módulo específico por lib
 
 - `game-test-room` e `game-contracts` têm **só contratos genéricos** (`TestableModule`, `ModuleArea`, `ModuleHost`, eventos de

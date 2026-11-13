@@ -1,5 +1,5 @@
 import type * as THREE_NS from 'three'
-import { PLASTER_PER_FACE, applyPanels, pillarSectionForWidth, applySlabPanels, beamDepthFor, deepenBondBeams, resolveSlabPanels } from '@adatechnology/game-floorplan-structure'
+import { PLASTER_PER_FACE, applyPanels, pillarSectionForWidth, applySlabPanels, beamDepthFor, deepenBondBeams, resolveSlabPanels, slabThicknessFor } from '@adatechnology/game-floorplan-structure'
 import type { Outbuilding, PlanStructure, StructurePart } from '@adatechnology/game-floorplan-structure'
 import type { Three } from '../kernel-types.js'
 import { addStageBox, buildMasonryPanel, coreWidthOf, createMasonryBatches, masonryMeshes } from './masonry-stage.js'
@@ -230,7 +230,7 @@ function fitLintel(l: Solid, beams: readonly Solid[], columns: readonly Solid[],
 }
 
 /** The outbuilding's structure in the terms of the house's: footings, ground beams, corner pillars, bond beams, the slab over them, lintels, sills and walls. */
-function outbuildingParts(e: Outbuilding): { parts: StructurePart[]; openings: { readonly id: string; readonly aabb: readonly number[]; readonly y0: number; readonly y1: number }[] } {
+export function outbuildingParts(e: Outbuilding): { parts: StructurePart[]; openings: { readonly id: string; readonly aabb: readonly number[]; readonly y0: number; readonly y1: number }[] } {
   const [a0, b0, a1, b1] = e.aabb
   const ceiling = e.ceiling || 2.6
   const th = e.thickness || 0.15
@@ -258,7 +258,9 @@ function outbuildingParts(e: Outbuilding): { parts: StructurePart[]; openings: {
     const outer = u - inward * h, [s0, s1] = inward > 0 ? [outer, outer + section.along] : [outer - section.along, outer]
     parts.push(part(`column_${k}`, 'column', [s0, v - section.across / 2, s1, v + section.across / 2], 0, ceiling))
   })
-  parts.push(part('slab', 'slab', [a0 - h, b0 - h, a1 + h, b1 + h], ceiling - 0.1, ceiling))
+  // the same slab system as the house's, by the structure's rule for its span
+  const slabThickness = slabThicknessFor([{ short: Math.min(a1 - a0, b1 - b0), long: Math.max(a1 - a0, b1 - b0) }], true)
+  parts.push(part('slab', 'slab', [a0 - h, b0 - h, a1 + h, b1 + h], ceiling - slabThickness, ceiling))
   const openings: { id: string; aabb: number[]; y0: number; y1: number }[] = []
   const opening = (o: Outbuilding['doors'][number], y0: number, y1: number, sill: boolean): void => {
     const alongU = o.axis === 'u'

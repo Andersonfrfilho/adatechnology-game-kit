@@ -2,8 +2,8 @@ import type * as THREE_NS from 'three'
 import { coincidentFaces } from '@adatechnology/game-shapes'
 import type { CoincidentBatch, CoincidentFaceHit, CoincidentFacesOptions } from '@adatechnology/game-shapes'
 
-export { describeCoincidentFaces } from '@adatechnology/game-shapes'
-export type { CoincidentFaceHit } from '@adatechnology/game-shapes'
+export { GAME_DEPTH_PRECISION, depthResolution, describeCoincidentFaces } from '@adatechnology/game-shapes'
+export type { CoincidentFaceHit, DepthPrecision } from '@adatechnology/game-shapes'
 
 import { isMesh } from './guards'
 
@@ -28,10 +28,10 @@ function isDrawn(node: THREE_NS.Object3D, root: THREE_NS.Object3D): boolean {
   return true
 }
 
-/** A decal pushed forward with polygonOffset is meant to lie on its surface: the GPU orders it, it does not flicker. */
+/** A decal pushed forward with polygonOffset, or a transparent film that writes no depth (water, stains), lies on its surface by design: the GPU orders it, it does not flicker. */
 function isOffsetDecal(mesh: THREE_NS.Mesh): boolean {
   const materials = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as Material[]
-  return materials.length > 0 && materials.every((m) => m?.polygonOffset === true)
+  return materials.length > 0 && materials.every((m) => m?.polygonOffset === true || (m?.transparent === true && m.depthWrite === false))
 }
 
 function labelOf(mesh: THREE_NS.Mesh, root: THREE_NS.Object3D): string {
@@ -60,19 +60,28 @@ function worldPositions(position: THREE_NS.BufferAttribute | THREE_NS.Interleave
   return out
 }
 
+/** three's DoubleSide. */
+const DOUBLE_SIDE = 2
+
+function isDoubleSided(mesh: THREE_NS.Mesh): boolean {
+  const materials = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as THREE_NS.Material[]
+  return materials.some((m) => m?.side === DOUBLE_SIDE)
+}
+
 function batchesOfMesh(mesh: THREE_NS.Mesh, label: string): CoincidentBatch[] {
+  const doubleSided = isDoubleSided(mesh)
   const geometry = mesh.geometry as THREE_NS.BufferGeometry | undefined
   const position = geometry?.getAttribute('position')
   if (!geometry || !position) return []
   const indices = geometry.index?.array
   const instanced = mesh as THREE_NS.InstancedMesh
-  if (!instanced.isInstancedMesh) return [{ positions: worldPositions(position, mesh.matrixWorld), ...(indices ? { indices } : {}), label }]
+  if (!instanced.isInstancedMesh) return [{ positions: worldPositions(position, mesh.matrixWorld), ...(indices ? { indices } : {}), label, doubleSided }]
   const batches: CoincidentBatch[] = []
   const instance = mesh.matrixWorld.clone()
   for (let i = 0; i < instanced.count; i++) {
     instanced.getMatrixAt(i, instance)
     instance.premultiply(mesh.matrixWorld)
-    batches.push({ positions: worldPositions(position, instance), ...(indices ? { indices } : {}), label: `${label} #${i}` })
+    batches.push({ positions: worldPositions(position, instance), ...(indices ? { indices } : {}), label: `${label} #${i}`, doubleSided })
   }
   return batches
 }

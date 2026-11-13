@@ -44,16 +44,18 @@ function addFacet(batch: BoxBatch, corners: readonly (readonly [number, number, 
 
 /** How many facets a mound has along and across. */
 const MOUND_GRID = { along: 8, across: 5 } as const
+/** How far a mound's edge and ends sink under the ground, metres: the toe crosses the ground's plane at a slope instead of lying on it. */
+const MOUND_SINK = 0.04
 
 /**
- * A mound of dug earth: highest along its middle, falling off to the ground at its edges and ends as loose earth does (a bell across and along); no face
- * under it (it lies on the ground, and a face there would share the ground's plane).
+ * A mound of dug earth: highest along its middle, falling off into the ground at its edges and ends as loose earth does (a bell across and along, its toe a few
+ * centimetres under the surface so no face lies on the ground's plane); no face under it.
  */
 function addHeap(batch: BoxBatch, [x0, z0, x1, z1]: Rect, h: number): void {
   const alongX = x1 - x0 >= z1 - z0
   const length = alongX ? x1 - x0 : z1 - z0, width = alongX ? z1 - z0 : x1 - x0
   const at = (s: number, t: number): [number, number, number] => {
-    const y = h * Math.pow(Math.max(0, Math.sin((Math.PI * s) / length)), 0.6) * Math.pow(Math.max(0, Math.sin((Math.PI * t) / width)), 0.8)
+    const y = (h + MOUND_SINK) * Math.pow(Math.max(0, Math.sin((Math.PI * s) / length)), 0.6) * Math.pow(Math.max(0, Math.sin((Math.PI * t) / width)), 0.8) - MOUND_SINK
     return alongX ? [x0 + s, y, z0 + t] : [x0 + t, y, z0 + s]
   }
   const { along, across } = MOUND_GRID

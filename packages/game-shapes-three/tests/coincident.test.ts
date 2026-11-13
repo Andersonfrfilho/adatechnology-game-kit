@@ -55,3 +55,12 @@ describe('coincidentFacesOf on a LOD', () => {
     expect(coincidentFacesOf(lod)).toEqual([])
   })
 })
+
+describe('transparent films without depth write', () => {
+  it('are skipped like decals', () => {
+    const root = new THREE.Group()
+    const film = block('water', [1, 1, 1], [0, 0, 0], new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }))
+    root.add(block('ground', [1, 1, 1], [0, 0, 0]), film)
+    expect(coincidentFacesOf(root)).toEqual([])
+  })
+})
