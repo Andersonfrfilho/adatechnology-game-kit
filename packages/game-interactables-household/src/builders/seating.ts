@@ -27,7 +27,7 @@ function sofaLike(c: Ctx, n: number, lie: boolean): void {
     const x0 = s < 0 ? -hw : hw - armW
     c.b('fabric', x0, baseTop, -hd + bt, x0 + armW, armTop - armW / 2, hd, fab)
     c.rod('fabric', 'z', x0 + armW / 2, armTop - armW / 2, (-hd + bt + hd) / 2, armW / 2, hd - (-hd + bt), fab)
-    c.b('fabric', s < 0 ? x0 + armW - 0.012 : x0, baseTop + 0.02, -hd + bt, s < 0 ? x0 + armW : x0 + 0.012, armTop - armW / 2, hd - 0.02, light) // inner face, lighter
+    c.b('fabric', s < 0 ? x0 + armW - 0.012 : x0 - 0.002, baseTop + 0.02, -hd + bt, s < 0 ? x0 + armW + 0.002 : x0 + 0.012, armTop - armW / 2, hd - 0.02, light) // inner face, a breath proud of the arm body
   }
   // seat + back cushions
   const ix0 = -hw + armW
@@ -42,7 +42,7 @@ function sofaLike(c: Ctx, n: number, lie: boolean): void {
     const col = i % 2 === 0 ? light : fab
     c.b('fabric', x0, baseTop + 0.02, sz0 + 0.02, x1, seatY, sz1, col)
     c.b('fabric', x0 + 0.01, seatY, sz0 + 0.03, x1 - 0.01, seatY + 0.025, sz1 - 0.01, mix(col, 0xffffff, 0.06)) // crowned top
-    c.b('fabric', x0, baseTop + 0.02, sz1 - 0.006, x1, seatY + 0.02, sz1, shade(col, 0.75)) // piping
+    c.b('fabric', x0, baseTop + 0.02, sz1 - 0.006, x1, seatY + 0.02, sz1 + 0.004, shade(col, 0.75)) // piping, proud of the cushion face
     // back cushion, leaning back
     c.b('fabric', x0 + 0.005, seatY + 0.02, sz0 + 0.02, x1 - 0.005, h - 0.12, sz0 + 0.19, col, 0, -0.18)
     const cx = (x0 + x1) / 2

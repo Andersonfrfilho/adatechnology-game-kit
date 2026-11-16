@@ -45,7 +45,7 @@ export const DESTRUCTION: Record<string, TypeDestruction> = {
   },
   wall_socket: { body: { material: 'plastic', joint: 'screw' }, parts: [] },
   wall_switch: { body: { material: 'plastic', joint: 'screw' }, parts: [['rocker', { material: 'plastic', joint: 'clip', piece: 'rocker' }]] },
-  service_entrance: { body: { material: 'steel', joint: 'bolt' }, parts: [['meter_door', door('steel')]] },
+  service_entrance: { body: { material: 'concrete', joint: 'bolt' }, parts: [['meter_door', door('steel')]] },
   conduit_run: { body: { material: 'plastic', joint: 'clip' }, parts: [] },
   electrical_panel: {
     body: { material: 'steel', joint: 'screw' },

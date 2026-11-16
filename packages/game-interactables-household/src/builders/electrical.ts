@@ -87,16 +87,29 @@ export function serviceEntrance(c: Ctx): void {
     c.add('damage', { target: 'self', kind: 'masonry', hp: 600 })
     return
   }
-  // meter box on the pole front with a door part and a window
+  // meter box on the pole front: a recessed metal shell (open at the front for the door) with the meter and the breaker on its back plate
   const mx = 0.19
   const my = 1.45
   const mz = 0.14
-  c.b('metal', -mx, my, mz - 0.06, mx, my + 0.5, mz + 0.06, 0x8a8e92)
-  c.b('plain', -mx + 0.02, my + 0.02, mz + 0.0, mx - 0.02, my + 0.48, mz + 0.06, 0xd4d6d6) // inner liner
-  c.cyl('plain', 0, my + 0.28, mz + 0.03, 0.09, 0.02, 0xf2f2f0, 'cyl') // the meter
-  c.rod('plain', 'z', 0, my + 0.28, mz + 0.045, 0.07, 0.004, 0xe8e8e0)
-  for (let i = 0; i < 4; i++) c.b('plain', -0.06 + i * 0.03, my + 0.34, mz + 0.047, -0.04 + i * 0.03, my + 0.37, mz + 0.05, 0x2a2a2a)
-  c.b('plain', -0.06, my + 0.12, mz + 0.03, 0.06, my + 0.2, mz + 0.045, 0x4a4a4e) // breaker
+  const bt = 0.012 // shell wall thickness
+  const bx0 = -mx
+  const bx1 = mx
+  const by0 = my
+  const by1 = my + 0.5
+  const bz0 = mz - 0.06 // back face
+  const bz1 = mz + 0.06 // front opening (the door closes over it)
+  const boxc = 0x8a8e92
+  c.b('metal', bx0, by0, bz0, bx1, by1, bz0 + bt, boxc) // back
+  c.b('metal', bx0, by0, bz0 + bt, bx0 + bt, by1, bz1, boxc) // left
+  c.b('metal', bx1 - bt, by0, bz0 + bt, bx1, by1, bz1, boxc) // right
+  c.b('metal', bx0 + bt, by1 - bt, bz0 + bt, bx1 - bt, by1, bz1, boxc) // top
+  c.b('metal', bx0 + bt, by0, bz0 + bt, bx1 - bt, by0 + bt, bz1, boxc) // bottom
+  const zpanel = bz0 + bt
+  c.b('plain', bx0 + bt, by0 + bt, zpanel, bx1 - bt, by1 - bt, zpanel + 0.004, 0xd4d6d6) // back plate
+  c.cyl('plain', 0, my + 0.28, zpanel + 0.014, 0.09, 0.02, 0xf2f2f0, 'cyl') // the meter
+  c.rod('plain', 'z', 0, my + 0.28, zpanel + 0.026, 0.07, 0.004, 0xe8e8e0)
+  for (let i = 0; i < 4; i++) c.b('plain', -0.06 + i * 0.03, my + 0.34, zpanel + 0.024, -0.04 + i * 0.03, my + 0.37, zpanel + 0.027, 0x2a2a2a)
+  c.b('plain', -0.06, my + 0.12, zpanel + 0.012, 0.06, my + 0.2, zpanel + 0.026, 0x4a4a4e) // breaker
   c.part(
     'meter_door', [-mx, my + 0.25, mz + 0.062], { kind: 'hinge', axis: [0, 1, 0], angle: -1.7 },
     () => {

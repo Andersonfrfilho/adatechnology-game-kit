@@ -1185,6 +1185,9 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       fire('door', ev)
       if (ev.type === 'locked') say(t('hud.door_locked', vars))
       else if (ev.type === 'blocked') say(t('hud.door_blocked', vars))
+      else if (ev.type === 'reach') say(locale === 'pt-BR' ? (ev.opening < 0.5 ? `Abrindo ${ev.name}...` : `Fechando ${ev.name}...`) : (ev.opening < 0.5 ? `Opening ${ev.name}...` : `Closing ${ev.name}...`))
+      else if (ev.type === 'opened') say(locale === 'pt-BR' ? `${ev.name} aberto(a)` : `${ev.name} open`)
+      else if (ev.type === 'closed') say(locale === 'pt-BR' ? `${ev.name} fechado(a)` : `${ev.name} closed`)
     },
   })
 
@@ -1585,6 +1588,11 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     loose.length = 0
   }
 
+  const toggleStates = new Map<string, boolean>()
+  const fixtureTaps = new Map<string, string>()
+  let toggleUse = (): boolean => false
+  let interactPrompt = (distance?: number): string | undefined => undefined
+
   const clearEverything = (): void => releasingTogether(clearEverythingNow)
   const clearEverythingNow = (): void => {
     if (heldEntry || heldPiece) releaseHeld()
@@ -1610,6 +1618,9 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     fluidView.clear()
     film.clear()
     fluids.setTap(TAP_ID, false)
+    for (const tapId of fixtureTaps.values()) fluids.setTap(tapId, false)
+    fixtureTaps.clear()
+    toggleStates.clear()
   }
 
   const clearListeners = new Set<() => void>()
@@ -3527,7 +3538,17 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
         // a tap grabs, a hold against something that stands on the floor pushes it
         pushKeyAt = performance.now()
         pushByKey = !heldPiece && push.begin()
-        if (!pushByKey && (heldPiece || !doors.use())) grab()
+        if (!pushByKey) {
+          if (heldPiece) grab()
+          else {
+            const tg = aimedToggle()
+            const d = doors.aimed()
+            if (tg && (!d || d.open)) {
+              if (toggleUse()) break
+            }
+            if (!doors.use() && !toggleUse()) grab()
+          }
+        }
         break
       case 'KeyG':
         throwHeld()
@@ -3642,12 +3663,10 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     return rayWorld(aimO, aimD, 14)
   }
 
-  /** What E does to the leaf in reach the eye rests on (open, close, locked). */
+  /** What E does to the leaf or toggle in reach the eye rests on (open, close, locked, valve, tap, breaker). */
   const leafNote = (distance: number): string | undefined => {
     if (distance > DOOR_REACH) return undefined
-    const leaf = doors.aimed()
-    if (!leaf) return undefined
-    return t(leaf.locked ? 'hud.door_hint_locked' : leaf.open ? 'hud.door_hint_close' : 'hud.door_hint_open')
+    return interactPrompt(distance)
   }
 
   /** The floor under the aim: the profile and the layer there, read from the terrain at the point the ray reached (the floor of a crater, not the flat top). */
@@ -3978,7 +3997,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       slot: toolIndex - page * 10,
       page: page + 1,
       pages: Math.max(1, Math.ceil(loadout.length / 10)),
-      status: simTime - statusAt < 2 ? statusLine : '',
+      status: statusLine && simTime - statusAt < 2 ? statusLine : (interactPrompt() ?? ''),
       progress: progress ? { label: progress.label, value: progress.value } : null,
       held: heldEntry || heldPiece ? { name: heldName, uses: (heldEntry?.uses ?? []).map((u, i) => ({ key: ['F', crouchOnC ? 'Shift+F' : 'C', 'V'][i] ?? '', label: S.text[`use.${u}`] ?? u })), weapon: heldEntry?.item?.weapon ? arsenal.name(heldEntry.item.weapon) : undefined, using: useItemName } : null,
       inspect: inspectInfo(),
@@ -4108,8 +4127,153 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     const pl: Playing = { entry: e, clip, t: 0, fired: 0, targets }
     playing.push(pl)
     applyClip(pl)
+    if (clip.id.startsWith('on_')) toggleStates.set(`${e.so.objectId}\0${clip.id.slice(3)}`, true)
+    else if (clip.id.startsWith('off_')) toggleStates.set(`${e.so.objectId}\0${clip.id.slice(4)}`, false)
     action('animation', t('act.anim_start', { name: e.name, clip: clip.id, seconds: num(clip.duration, 1) }), { objectId: e.so.objectId, itemId: e.so.itemId, data: { clip: clip.id, duration: clip.duration } })
     return true
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------------------------------
+  // Toggle interactables (valves, taps, circuit breakers, switches)
+  // ---------------------------------------------------------------------------------------------------------------------------------------
+  interface ToggleHit {
+    objectId: string
+    part: string
+    entry: Entry
+    on: boolean
+    clipId: string
+    prompt: string
+    actionDone: string
+  }
+
+  const aimedToggle = (): ToggleHit | null => {
+    if (heldPiece) return null
+    aim()
+    const r = rayWorld([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], DOOR_REACH)
+    if (!r) return null
+    const e = entries.get(r.object)
+    if (!e || !e.item?.animations?.length) return null
+
+    const candidateParts = new Set<string>()
+    for (const c of e.item.animations) {
+      if (c.id.startsWith('on_')) candidateParts.add(c.id.slice(3))
+      else if (c.id.startsWith('off_')) candidateParts.add(c.id.slice(4))
+    }
+    if (candidateParts.size === 0) return null
+
+    let matchedPart: string | null = null
+    if (candidateParts.has(r.part)) {
+      matchedPart = r.part
+    } else {
+      const hitPt = tmpV.set(r.point[0], r.point[1], r.point[2])
+      let bestDist = 0.85
+      for (const p of candidateParts) {
+        const obj = e.so.root.getObjectByName(p)
+        if (!obj) continue
+        tmpBox.setFromObject(obj)
+        const d = tmpBox.distanceToPoint(hitPt)
+        if (d < bestDist) {
+          bestDist = d
+          matchedPart = p
+        }
+      }
+    }
+    if (!matchedPart) return null
+
+    const key = `${r.object}\0${matchedPart}`
+    const isOn = toggleStates.get(key) ?? false
+    const nextOn = !isOn
+    const clipId = nextOn ? `on_${matchedPart}` : `off_${matchedPart}`
+    if (!e.item.animations.some((c) => c.id === clipId)) return null
+
+    const isPt = locale === 'pt-BR'
+    let prompt = ''
+    let actionDone = ''
+
+    if (matchedPart === 'valve' || matchedPart.includes('valve')) {
+      if (e.so.itemId === 'gas_bottle' || e.name.toLowerCase().includes('gás') || e.name.toLowerCase().includes('gas')) {
+        prompt = isPt ? (isOn ? 'E: fechar registro do gás' : 'E: abrir registro do gás') : (isOn ? 'E: close gas valve' : 'E: open gas valve')
+        actionDone = isPt ? (nextOn ? 'Registro do gás aberto' : 'Registro do gás fechado') : (nextOn ? 'Gas valve opened' : 'Gas valve closed')
+      } else if (e.so.itemId === 'shower' || e.name.toLowerCase().includes('chuveiro') || e.name.toLowerCase().includes('shower')) {
+        prompt = isPt ? (isOn ? 'E: fechar registro (desligar chuveiro)' : 'E: abrir registro (ligar chuveiro)') : (isOn ? 'E: close shower valve' : 'E: open shower valve')
+        actionDone = isPt ? (nextOn ? 'Registro de água aberto (chuveiro ligado)' : 'Registro de água fechado (chuveiro desligado)') : (nextOn ? 'Shower valve opened' : 'Shower valve closed')
+      } else {
+        prompt = isPt ? (isOn ? 'E: fechar registro de água' : 'E: abrir registro de água') : (isOn ? 'E: close water valve' : 'E: open water valve')
+        actionDone = isPt ? (nextOn ? 'Registro de água aberto' : 'Registro de água fechado') : (nextOn ? 'Water valve opened' : 'Water valve closed')
+      }
+    } else if (matchedPart === 'tap_handle' || matchedPart.includes('tap')) {
+      prompt = isPt ? (isOn ? 'E: fechar torneira' : 'E: abrir torneira') : (isOn ? 'E: turn off tap' : 'E: turn on tap')
+      actionDone = isPt ? (nextOn ? 'Torneira aberta' : 'Torneira fechada') : (nextOn ? 'Tap turned on' : 'Tap turned off')
+    } else if (matchedPart.startsWith('breaker')) {
+      prompt = isPt ? (isOn ? 'E: desligar disjuntor' : 'E: ligar disjuntor') : (isOn ? 'E: turn off breaker' : 'E: turn on breaker')
+      actionDone = isPt ? (nextOn ? 'Disjuntor ligado' : 'Disjuntor desligado') : (nextOn ? 'Breaker switched on' : 'Breaker switched off')
+    } else if (matchedPart === 'rocker' || matchedPart.includes('switch')) {
+      prompt = isPt ? (isOn ? 'E: desligar interruptor' : 'E: ligar interruptor') : (isOn ? 'E: turn off switch' : 'E: turn on switch')
+      actionDone = isPt ? (nextOn ? 'Interruptor ligado' : 'Interruptor desligado') : (nextOn ? 'Switch turned on' : 'Switch turned off')
+    } else if (matchedPart === 'flush_button' || matchedPart.includes('flush')) {
+      prompt = isPt ? 'E: dar descarga' : 'E: flush'
+      actionDone = isPt ? 'Descarga acionada' : 'Flushed'
+    } else {
+      prompt = isPt ? (isOn ? `E: desligar (${e.name})` : `E: ligar (${e.name})`) : (isOn ? `E: turn off (${e.name})` : `E: turn on (${e.name})`)
+      actionDone = isPt ? (nextOn ? `${e.name} ligado(a)` : `${e.name} desligado(a)`) : (nextOn ? `${e.name} turned on` : `${e.name} turned off`)
+    }
+
+    return { objectId: r.object, part: matchedPart, entry: e, on: isOn, clipId, prompt, actionDone }
+  }
+
+  toggleUse = (): boolean => {
+    const hit = aimedToggle()
+    if (!hit) return false
+    const key = `${hit.objectId}\0${hit.part}`
+    const nextOn = !hit.on
+    toggleStates.set(key, nextOn)
+    playAnimation(hit.clipId, hit.objectId)
+
+    // Handle water fixture simulation for water valves and taps
+    if (hit.part === 'valve' || hit.part === 'tap_handle') {
+      if (hit.entry.so.itemId !== 'gas_bottle') {
+        const tapId = `fixture_${hit.objectId}_${hit.part}`
+        if (nextOn) {
+          const root = hit.entry.so.root
+          const partObj = root.getObjectByName(hit.part)
+          const p = partObj ? partObj.getWorldPosition(new THREE.Vector3()) : root.position
+          const isShower = hit.entry.so.itemId === 'shower' || hit.entry.name.toLowerCase().includes('chuveiro')
+          const outletY = isShower ? p.y + 0.85 : p.y + 0.05
+          const outletZ = p.z + (isShower ? 0.22 : 0.14)
+          if (!fluids.taps().some((t) => t.id === tapId)) {
+            fluids.addTap({ id: tapId, position: [p.x, outletY, outletZ], liquid: 'water', rate: 0.2, temperature: 20, on: false })
+            fixtureTaps.set(key, tapId)
+          }
+          fluids.setTap(tapId, true, 0.2)
+        } else {
+          const tapId = fixtureTaps.get(key) ?? `fixture_${hit.objectId}_${hit.part}`
+          fluids.setTap(tapId, false)
+        }
+      }
+    }
+
+    say(hit.actionDone)
+    action('interact', `${hit.entry.name} › ${hit.part}: ${hit.actionDone}`, {
+      objectId: hit.objectId,
+      itemId: hit.entry.so.itemId,
+      part: hit.part,
+      data: { on: nextOn, clip: hit.clipId },
+    })
+    return true
+  }
+
+  interactPrompt = (distance?: number): string | undefined => {
+    const tg = aimedToggle()
+    const d = doors.aimed()
+    if (tg && (!d || d.open)) return tg.prompt
+    if (d) {
+      if (distance !== undefined && distance > DOOR_REACH) return undefined
+      const base = t(d.locked ? 'hud.door_hint_locked' : d.open ? 'hud.door_hint_close' : 'hud.door_hint_open')
+      const name = nameOf(d.objectId)
+      return d.locked ? base : `${base} (${name})`
+    }
+    if (tg) return tg.prompt
+    return undefined
   }
 
   // ---------------------------------------------------------------------------------------------------------------------------------------

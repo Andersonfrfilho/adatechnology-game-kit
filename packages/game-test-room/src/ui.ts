@@ -192,7 +192,11 @@ const CSS = `
 .tr-left{position:absolute;top:8px;left:8px;bottom:70px;width:min(400px,36vw);display:flex;flex-direction:column;gap:8px}
 .tr-right{position:absolute;top:8px;right:8px;bottom:8px;width:min(310px,34vw);display:flex;flex-direction:column;gap:8px}
 .tr-panel{background:rgba(12,14,19,.82);border:1px solid #2c313b;border-radius:8px;padding:8px;pointer-events:auto;overflow:auto}
-.tr-panel h3{margin:0 0 6px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#9aa3b2;font-weight:600}
+.tr-panel h3{margin:0 0 6px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#9aa3b2;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.tr-min{flex:0 0 auto;background:transparent;border:none;color:#9aa3b2;cursor:pointer;font:inherit;font-size:13px;line-height:1;padding:0 5px;border-radius:4px}
+.tr-min:hover{background:#2d3440;color:#fff}
+.tr-panel.collapsed{overflow:hidden;flex:0 0 auto;min-height:0;max-height:none}
+.tr-panel.collapsed > :not(h3){display:none !important}
 .tr-insp{flex:0 0 auto;max-height:46%;min-height:60px}
 .tr-insp .r{display:flex;justify-content:space-between;gap:8px}.tr-insp .r span:first-child{color:#9aa3b2}
 .tr-insp .t{font-weight:600;font-size:13px;margin-bottom:3px}
@@ -276,6 +280,21 @@ export function createUi(o: UiOptions): RoomUi {
   root.appendChild(style)
   o.container.appendChild(root)
 
+  // a "−"/"+" toggle on a panel's header collapses it to its title only
+  const collapsible = (panel: HTMLElement): void => {
+    const h3 = panel.querySelector('h3')
+    if (!h3 || h3.querySelector('.tr-min')) return
+    const btn = mk('button', 'tr-min', panel.classList.contains('collapsed') ? '+' : '−')
+    btn.type = 'button'
+    btn.title = t('ui.minimize')
+    btn.onclick = () => {
+      const collapsed = panel.classList.toggle('collapsed')
+      btn.textContent = collapsed ? '+' : '−'
+      o.onResize?.()
+    }
+    h3.appendChild(btn)
+  }
+
   // crosshair, top bar
   const cross = mk('div', 'tr-cross')
   cross.appendChild(mk('i'))
@@ -334,6 +353,7 @@ export function createUi(o: UiOptions): RoomUi {
   // the test table sits between the inspector and the log (the log gives way), so the catalogue keeps its room on the right
   const tablePanel = o.testTable ? createTestTablePanel(o.testTable, t) : null
   left.append(insp, ...(tablePanel ? [tablePanel.element] : []), logPanel)
+  if (tablePanel) collapsible(tablePanel.element)
 
   // log panel
   const logTitle = mk('h3', undefined, t('ui.log'))
@@ -398,6 +418,7 @@ export function createUi(o: UiOptions): RoomUi {
     rebuildLog()
   })
   logPanel.append(logTitle, logBar, logBody)
+  collapsible(logPanel)
 
   const MAX_LINES = 200
   const nodes = new Map<number, HTMLElement>()
@@ -483,8 +504,10 @@ export function createUi(o: UiOptions): RoomUi {
   const tests = mk('div', 'tr-panel tr-tests')
   const benchPanel = createBenchPanel({ t, num: (n, d) => num(n, d), onControl: o.onControl, onLayer: o.onLayer, onAction: o.onAction })
   right.append(cat, anim, benchPanel.element, tests)
+  collapsible(benchPanel.element)
 
   cat.appendChild(mk('h3', undefined, t('ui.catalog')))
+  collapsible(cat)
   const itemSearch = mk('input', 'tr-search')
   itemSearch.type = 'search'
   itemSearch.placeholder = t('ui.search_items')
@@ -593,6 +616,7 @@ export function createUi(o: UiOptions): RoomUi {
 
   // tests
   tests.appendChild(mk('h3', undefined, t('ui.tests')))
+  collapsible(tests)
   const runAll = mk('button', 'tr-btn', t('ui.run_all'))
   runAll.type = 'button'
   const summary = mk('div', 'tr-summary')
@@ -681,6 +705,7 @@ export function createUi(o: UiOptions): RoomUi {
   const renderInspector = (i: InspectInfo | null): void => {
     insp.textContent = ''
     insp.appendChild(mk('h3', undefined, t('ui.inspector')))
+    collapsible(insp)
     if (!i) {
       insp.appendChild(mk('div', undefined, t('ui.aim_at_something')))
       return
@@ -727,6 +752,7 @@ export function createUi(o: UiOptions): RoomUi {
   const renderAnimations = (a: AnimationInfo | null): void => {
     anim.textContent = ''
     anim.appendChild(mk('h3', undefined, t('ui.animations')))
+    collapsible(anim)
     if (!a) {
       anim.appendChild(mk('div', 'sub', t('ui.animations_aim')))
       return

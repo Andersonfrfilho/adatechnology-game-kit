@@ -189,7 +189,7 @@ export const EXAMPLES = [
     controls: 'Mesmos controles da sala de testes · as armas e os acessórios da área de armas (L luz, K laser, V coronha, U lança-granada, botão direito mira) também estão aqui',
     url: 'interactables-test-area/',
     ready: 'window.__testRoom && window.__furnitureReport',
-    setup: `(() => { const r = window.__testRoom; r.openArea('furniture_area'); r.look([0, 1.6, 4.2], [0, 0.6, -1]) })()`,
+    setup: `(() => { const r = window.__testRoom; r.openArea('furniture'); r.look([0, 1.6, 4.2], [0, 0.6, -1]) })()`,
     areas: [],
   },
   {

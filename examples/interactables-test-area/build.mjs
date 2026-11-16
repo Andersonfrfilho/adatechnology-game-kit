@@ -31,7 +31,7 @@ const urban = ['game-kit-defaults', 'game-urban', 'game-urban-three']
   const crowd = ['game-crowd', 'game-crowd-three', 'game-infection']
   // the stories: casting, beats, the life simulation and the character sheet (no 3D)
   const stories = ['game-stories']
-for (const p of ['game-interactables', 'game-interactables-household', 'game-interactables-three', 'game-props3d', 'game-vfx', 'game-vfx-three', 'game-terrain', 'game-terrain-three', 'game-weapons', 'game-weapons-three', 'game-contracts', 'game-items', 'game-items-goods', 'game-items-three', 'game-audio', 'game-weather', 'game-weather-three', ...people, ...houses, ...vehicles, ...vegetation, ...urban, 'game-player', ...crowd, ...stories]) {
+for (const p of ['game-load-path', 'game-interactables', 'game-interactables-household', 'game-interactables-three', 'game-props3d', 'game-vfx', 'game-vfx-three', 'game-terrain', 'game-terrain-three', 'game-weapons', 'game-weapons-three', 'game-contracts', 'game-items', 'game-items-goods', 'game-items-three', 'game-audio', 'game-weather', 'game-weather-three', ...people, ...houses, ...vehicles, ...vegetation, ...urban, 'game-player', ...crowd, ...stories]) {
   if (!existsSync(join(pkg(p), 'dist/index.js'))) throw new Error(`${p} is not built: run pnpm -r build first`)
 }
 
@@ -59,6 +59,7 @@ const result = await esbuild.build({
     '@adatechnology/game-crowd-three/testing': join(pkg('game-crowd-three'), 'dist/testing.js'),
     '@adatechnology/game-animals-three/testing': join(pkg('game-animals-three'), 'dist/testing.js'),
     '@adatechnology/game-characters-three/testing': join(pkg('game-characters-three'), 'dist/testing.js'),
+    '@adatechnology/game-load-path': join(pkg('game-load-path'), 'dist/index.js'),
     '@adatechnology/game-interactables': join(pkg('game-interactables'), 'dist/index.js'),
     '@adatechnology/game-interactables-household': join(pkg('game-interactables-household'), 'dist/index.js'),
     '@adatechnology/game-interactables-three': join(pkg('game-interactables-three'), 'dist/index.js'),

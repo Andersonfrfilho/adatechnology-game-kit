@@ -33,7 +33,7 @@ export function fridge(c: Ctx): void {
   c.b('plain', -hw + 0.03, 0, -hd + 0.03, hw - 0.03, 0.05, zb - 0.04, 0x2c2e30)
   // divider between the compartments
   const yd = h - fh - 0.04
-  c.b('plain', sh.ix0, yd, sh.iz0, sh.ix1, yd + 0.04, zb, shade(body, 0.92))
+  c.b('plain', sh.ix0 + 0.003, yd, sh.iz0, sh.ix1 - 0.003, yd + 0.04, zb, shade(body, 0.92))
   c.b('plain', sh.ix0 + 0.003, yd - 0.003, sh.iz0 + 0.003, sh.ix1 - 0.003, yd, zb, lining)
   c.b('plain', sh.ix0 + 0.003, yd + 0.04, sh.iz0 + 0.003, sh.ix1 - 0.003, yd + 0.043, zb, lining)
   const fy0 = sh.iy0

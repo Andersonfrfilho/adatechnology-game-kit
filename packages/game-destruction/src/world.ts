@@ -3722,6 +3722,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   interface BallisticOut { penetrated: boolean; exitEnergy: number; exitPoint?: Vec3; damage: number }
 
+  /** The hole a bullet tears (metres): at least its calibre, wider for a high-energy round — a rifle rips a hole bigger than its calibre, a pistol or a pellet about its own. */
+  const bulletHole = (caliber: number, E: number): number => Math.min(0.03, Math.max(caliber / 1000, Math.sqrt(E) * 0.00035))
+
   const ballistic = (o: ObjRT, p: PartRT, entry: Vec3, n: Vec3, d: Vec3, E: number, caliber: number, pathLen: number, src?: string, round: BallisticExtras = {}): BallisticOut => {
     const mat = p.mat
     const piercing = round.piercing ?? 1
@@ -3766,7 +3769,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         ? pathLen
         : Math.min(pathLen, effM + layersThickness(p.layers, face) / slant + layersThickness(p.layers, -face) / slant)
       exitPoint = vec.madd(entry, d, exitDist)
-      const hole = addHole(o, p, entry, n, (caliber / 1000) * (mat.ductility >= 0.3 ? 1 : 1.5), true, exitPoint, src)
+      const hole = addHole(o, p, entry, n, bulletHole(caliber, E), true, exitPoint, src)
       if (p.layers.length > 0) spallOuter(o, p, exitPoint, -face, vec.scale(n, -1), Math.max(0.03, (caliber / 1000) * 4), src)
       addBreach(o, p, entry, Math.PI * (hole.diameter / 2) * (hole.diameter / 2), E, d, src)
       // a thin ductile sheet is dished around the hole it is punched through: deeper the more energy the shot carries
@@ -3785,8 +3788,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     } else if (brittle) {
       // a wall of units (brick, block) takes a round in a crater, not a star of cracks: those are glass's and a slab's
       if (!p.spec.units) addCrack(o, p, entry, n, crackLen, src)
-      if (mat.fracture !== 'shatter') addHole(o, p, entry, n, caliber / 1000, false, undefined, src)
-    } else addHole(o, p, entry, n, caliber / 1000, false, undefined, src)
+      if (mat.fracture !== 'shatter') addHole(o, p, entry, n, bulletHole(caliber, E), false, undefined, src)
+    } else addHole(o, p, entry, n, bulletHole(caliber, E), false, undefined, src)
     debris(o, p, mat.hitDebris, entry, n, clamp(Math.round(E / 60) + 2, 2, 14), clamp(Math.sqrt(E) / 6, 1, 8), src)
     // a bullet only wears the joints of the part it hits, by the energy the part absorbed (a through-and-through shot transfers little), and only along
     // the stretch of each joint it shakes

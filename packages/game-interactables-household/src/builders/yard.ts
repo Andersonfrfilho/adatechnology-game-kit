@@ -43,9 +43,9 @@ export function trashBin(c: Ctx): void {
   const { hw, hd, h } = c
   const col = c.main(0x3f6e4c)
   const rim = h - 0.04
-  const b = binBody(c, { x0: -hw, x1: hw, z0: -hd, z1: hd, y0: 0, y1: rim, t: 0.02, color: col, inner: 0xa9b0b4 })
+  const b = binBody(c, { x0: -hw, x1: hw, z0: -hd, z1: hd, y0: 0, y1: rim, t: 0.02, color: col, inner: mix(col, 0xffffff, 0.3) })
   frame(c, -hw - 0.006, -hd - 0.006, hw + 0.006, hd + 0.006, rim - 0.03, rim, 0.026, shade(col, 1.12)) // rim band, proud by 6 mm
-  c.b('plain', -hw + 0.04, 0.0, -hd + 0.04, hw - 0.04, 0.012, hd - 0.04, 0x1e2022) // base ring
+  c.b('plain', -hw + 0.04, 0.002, -hd + 0.04, hw - 0.04, 0.014, hd - 0.04, 0x1e2022) // base ring
   // lid hinged at the back
   const hy = h - 0.04
   // The hinge sits on the back edge at the lid's highest point (bounds included), so nothing of the lid is behind or above the pivot while it swings:
@@ -71,10 +71,10 @@ export function wheelieBin(c: Ctx): void {
   const col = c.main(0x2f5a8a)
   const rim = h - 0.08
   const t = 0.025
-  const b = binBody(c, { x0: -hw + 0.03, x1: hw - 0.03, z0: -hd + 0.05, z1: hd, y0: 0.08, y1: rim, t, color: col, inner: 0x7e8a92 })
-  // slightly wider upper band (rim lip) and ribs on the front
-  frame(c, -hw, -hd + 0.03, hw, hd, rim - 0.06, rim, 0.05, shade(col, 1.1))
-  for (let i = 0; i < 3; i++) c.b('plain', -hw + 0.1 + i * ((c.w - 0.2) / 2.0) - 0.01, 0.2, hd - 0.003, -hw + 0.1 + i * ((c.w - 0.2) / 2.0) + 0.01, rim - 0.1, hd, shade(col, 0.85))
+  const b = binBody(c, { x0: -hw + 0.03, x1: hw - 0.03, z0: -hd + 0.05, z1: hd, y0: 0.08, y1: rim, t, color: col, inner: mix(col, 0xffffff, 0.3) })
+  // slightly wider upper band (rim lip, proud of the body) and ribs on the front
+  frame(c, -hw, -hd + 0.03, hw, hd + 0.006, rim - 0.06, rim, 0.05, shade(col, 1.1))
+  for (let i = 0; i < 3; i++) c.b('plain', -hw + 0.1 + i * ((c.w - 0.2) / 2.0) - 0.01, 0.2, hd - 0.003, -hw + 0.1 + i * ((c.w - 0.2) / 2.0) + 0.01, rim - 0.1, hd + 0.004, shade(col, 0.85))
   // wheels on a rear axle, grab bar
   c.rod('metal', 'x', 0, 0.1, -hd + 0.1, 0.012, c.w - 0.04, 0x8a8e92)
   for (const s of [-1, 1]) {
@@ -87,11 +87,11 @@ export function wheelieBin(c: Ctx): void {
   c.part(
     'lid', [0, hy, -hd + 0.06], { kind: 'hinge', axis: [1, 0, 0], angle: -1.5 },
     () => {
-      c.b('plain', -hw, hy, -hd + 0.05, hw, hy + 0.03, hd, shade(col, 1.04))
+      c.b('plain', -hw, hy, -hd + 0.05, hw, hy + 0.03, hd + 0.002, shade(col, 1.04))
       c.b('plain', -hw + 0.04, hy + 0.03, -hd + 0.09, hw - 0.04, hy + 0.045, hd - 0.04, shade(col, 1.2))
-      c.b('plain', -hw, hy - 0.04, -hd + 0.05, -hw + 0.02, hy, hd, shade(col, 0.9)) // lid skirt
-      c.b('plain', hw - 0.02, hy - 0.04, -hd + 0.05, hw, hy, hd, shade(col, 0.9))
-      c.b('plain', -hw, hy - 0.04, hd - 0.02, hw, hy, hd, shade(col, 0.9))
+      c.b('plain', -hw - 0.002, hy - 0.04, -hd + 0.05, -hw + 0.02, hy, hd + 0.002, shade(col, 0.9)) // lid skirt, proud of the body
+      c.b('plain', hw - 0.02, hy - 0.04, -hd + 0.05, hw + 0.002, hy, hd + 0.002, shade(col, 0.9))
+      c.b('plain', -hw - 0.002, hy - 0.04, hd - 0.02, hw + 0.002, hy, hd + 0.002, shade(col, 0.9))
     },
     { label: 'prompt.bin_lid', at: [0, hy + 0.05, hd - 0.1], radius: 1.8 },
   )

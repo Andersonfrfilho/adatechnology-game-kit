@@ -297,17 +297,35 @@ function clusterStatics(type, spec, statics) {
  * @returns {PartPose}
  */
 function partMotionPose(motion, ry, GT) {
-  const pose = GT.poseOf(motion, 1)
-  const [x, y, z, w] = pose.quaternion
-  // quaternion -> Euler XYZ (the order of three's default Euler)
-  const m13 = 2 * (x * z + w * y)
-  const ey = Math.asin(Math.max(-1, Math.min(1, m13)))
-  const ex = Math.abs(m13) < 0.9999999 ? Math.atan2(-2 * (y * z - w * x), 1 - 2 * (x * x + y * y)) : Math.atan2(2 * (y * z + w * x), 1 - 2 * (x * x + z * z))
-  const ez = Math.abs(m13) < 0.9999999 ? Math.atan2(-2 * (x * y - w * z), 1 - 2 * (y * y + z * z)) : 0
-  const p = pose.position
-  const px = p[0] * Math.cos(ry) + p[2] * Math.sin(ry)
-  const pz = -p[0] * Math.sin(ry) + p[2] * Math.cos(ry)
-  return { position: [round(px), round(p[1]), round(pz)], rotation: [round(ex), round(ey), round(ez)] }
+  /** @type {Triple} */
+  let position = [0, 0, 0]
+  /** @type {Triple} */
+  let rotation = [0, 0, 0]
+  if (motion.kind === 'hinge' || motion.kind === 'knob' || motion.kind === 'rocker' || motion.kind === 'flap') {
+    const a = motion.axis ?? [0, 1, 0]
+    const ang = motion.angle ?? 0
+    // a pure single-axis turn: keep the angle on its axis so the clip interpolates in that one component (a quaternion->Euler round-trip of ~97° becomes (π, -1.44, π), which tips the door over mid-animation)
+    rotation = [round(a[0] * ang), round(a[1] * ang), round(a[2] * ang)]
+  } else if (motion.kind === 'slide') {
+    const a = motion.axis ?? [0, 0, 1]
+    const d = motion.distance ?? 0
+    position = [round(a[0] * d), round(a[1] * d), round(a[2] * d)]
+  } else if (motion.kind === 'scale') {
+    // scale is not driven by position/rotation in the clip; no delta
+  } else {
+    const pose = GT.poseOf(motion, 1)
+    const [x, y, z, w] = pose.quaternion
+    // quaternion -> Euler XYZ (the order of three's default Euler)
+    const m13 = 2 * (x * z + w * y)
+    const ey = Math.asin(Math.max(-1, Math.min(1, m13)))
+    const ex = Math.abs(m13) < 0.9999999 ? Math.atan2(-2 * (y * z - w * x), 1 - 2 * (x * x + y * y)) : Math.atan2(2 * (y * z + w * x), 1 - 2 * (x * x + z * z))
+    const ez = Math.abs(m13) < 0.9999999 ? Math.atan2(-2 * (x * y - w * z), 1 - 2 * (y * y + z * z)) : 0
+    position = [pose.position[0], pose.position[1], pose.position[2]]
+    rotation = [ex, ey, ez]
+  }
+  const px = position[0] * Math.cos(ry) + position[2] * Math.sin(ry)
+  const pz = -position[0] * Math.sin(ry) + position[2] * Math.cos(ry)
+  return { position: [round(px), round(position[1]), round(pz)], rotation: [round(rotation[0]), round(rotation[1]), round(rotation[2])] }
 }
 
 /**
@@ -619,10 +637,10 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
   }
 
   const area = {
-    id: 'furniture_area',
+    id: 'furniture',
     name: isEn(defaultLocale) ? 'Furniture and objects' : 'Móveis e objetos',
     ground: { surface: 'tile_floor' },
-    group: isEn(defaultLocale) ? 'Furniture & objects' : 'Móveis e objetos',
+    group: isEn(defaultLocale) ? 'Furniture' : 'Móveis',
     /**
      * @param {string} loc
      */
@@ -646,6 +664,44 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
         if (t.sounds) item.sounds = t.sounds
         return item
       })
+    },
+    /**
+     * Lays the whole house in walkable zones (kitchen, living room, bedroom, bathroom, electrical, yard, rural, camping), each in a row
+     * auto-spaced by width, instead of the fallback's single 64 m row. All 51 pieces stay inside the default arena, grouped by room.
+     * @param {string} loc
+     */
+    area(loc) {
+      const hh = household(loc)
+      const widthOf = new Map(hh.types.map((t) => [t.id, t.w]))
+      const depthOf = new Map(hh.types.map((t) => [t.id, t.d]))
+      // the room's target wall sits at z = -11, thickness 0.15 (wallPiece): its front face is at -10.925.
+      // A small clearance keeps the mounted pieces a breath in front of the plaster instead of intersecting the wall's face.
+      const WALL_FACE = -10.925
+      const WALL_CLEARANCE = 0.02
+      /** @type {ReadonlyArray<{ x: number; z: number; gap?: number; wall?: boolean; items: readonly string[] }>} */
+      const rooms = [
+        { x: -13, z: -8, items: ['fridge', 'fridge_compact', 'kitchen_cabinet_base', 'pantry', 'stove', 'gas_bottle', 'sink_kitchen'] }, // cozinha
+        { x: -13, z: -2, items: ['sofa', 'armchair', 'dining_chair', 'tv'] }, // sala
+        { x: -13, z: 4, items: ['bed_double', 'bed_single', 'bunk_bed', 'wardrobe', 'dresser', 'nightstand', 'bench'] }, // quarto
+        { x: -13, z: 10, items: ['sink_bathroom', 'shower', 'toilet', 'utility_sink', 'washing_machine'] }, // banheiro
+        { x: 3, z: -8, items: ['trash_bin', 'wheelie_bin', 'mailbox', 'dog_house', 'bbq'] }, // quintal
+        { x: 3, z: -2, items: ['wood_stove', 'fireplace', 'outhouse', 'well'] }, // rural
+        { x: 3, z: 4, items: ['cooler', 'campfire', 'camp_stove', 'gas_canister', 'lantern_lamp', 'camp_chair', 'camp_table', 'clothesline'] }, // camping
+        { x: 12, z: -8, items: ['service_entrance'] }, // poste de energia, fincado no chão
+        // pieces that get nailed to a wall lean on the room's target wall (front +z toward the player), spaced by width
+        { x: -4.6, z: WALL_FACE, gap: 0.4, wall: true, items: ['wall_socket', 'wall_switch', 'electrical_panel', 'power_meter', 'conduit_run', 'bathroom_cabinet', 'kitchen_cabinet_wall', 'microwave', 'blinds', 'curtain'] },
+      ]
+      /** @type {Array<{ item: string; position: [number, number, number] }>} */
+      const placements = []
+      for (const room of rooms) {
+        let x = room.x
+        for (const id of room.items) {
+          const z = room.wall ? room.z + (depthOf.get(id) ?? 0.1) / 2 + WALL_CLEARANCE : room.z
+          placements.push({ item: id, position: [x, 0, z] })
+          x += (widthOf.get(id) ?? 1) + (room.gap ?? 0.7)
+        }
+      }
+      return { placements, view: { eye: [0, 7, 18], target: [0, 0, -2] } }
     },
     scenarios: (/** @type {string} */ loc) => buildScenarios(isEn(loc) ? 'en' : 'pt-BR', (/** @type {string} */ type) => analysis(loc, type)),
   }

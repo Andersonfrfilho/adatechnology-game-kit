@@ -84,7 +84,7 @@ export function hingedDoor(c: Ctx, o: DoorOptions): string {
         c.b(mat, o.x0, o.y0 + r, o.zf - 0.003, o.x0 + r, o.y1 - r, o.zf, shade(o.color, 1.06))
         c.b(mat, o.x1 - r, o.y0 + r, o.zf - 0.003, o.x1, o.y1 - r, o.zf, shade(o.color, 1.06))
       } else {
-        c.b(mat, o.x0, o.y0, zIn, o.x1, o.y1, o.zf, o.color)
+        c.b(mat, o.x0, o.y0, zIn, o.x1, o.y1, o.zf - 0.002, o.color)
         c.b(mat, o.x0 + 0.006, o.y0 + 0.006, o.zf - 0.002, o.x1 - 0.006, o.y1 - 0.006, o.zf, shade(o.color, 1.04))
       }
       // inner lining, lighter, with a thin gasket frame around it

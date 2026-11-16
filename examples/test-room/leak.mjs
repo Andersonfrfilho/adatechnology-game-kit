@@ -29,7 +29,7 @@ const PHASES = {
   // the other areas: weapons, items, animals, effects, ground, sound, plants, the city and the vehicle proving ground
   more: { areas: ['Armas', 'Itens', 'Animais', 'effects', 'Terreno', 'Som', 'Árvores, plantas e flores', 'Cidade', 'vehicles_proving'] },
   // the rest of the room: weather, the player, the stories and the furniture
-  world: { areas: ['Clima', 'Jogador', 'Histórias', 'Móveis e objetos'] },
+  world: { areas: ['Clima', 'Jogador', 'Histórias', 'Móveis'] },
   // the hands: one weapon of each kind taken, fired and put away, in first and third person
   hands: { hands: true },
   // the floorplan bench switching houses, each one blown up and set on fire before the next replaces it: nothing of a replaced house stays

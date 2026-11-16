@@ -184,7 +184,7 @@ export function fireplace(c: Ctx): void {
   masonry(-stackHalf, breastTop, zw, stackHalf, chimneyTop - 0.08, zw + 0.4)
   c.b('plain', -stackHalf - 0.04, chimneyTop - 0.08, zw, stackHalf + 0.04, chimneyTop - 0.04, zw + 0.44, 0xcfc9bc) // cap slab
   c.b('plain', -0.13, chimneyTop - 0.04, zw + 0.07, 0.13, chimneyTop, zw + 0.33, 0x9a948a) // flue liner
-  c.b('plain', -0.1, chimneyTop - 0.002, zw + 0.1, 0.1, chimneyTop, zw + 0.3, 0x4a403a) // dark flue opening
+  c.b('plain', -0.1, chimneyTop - 0.004, zw + 0.1, 0.1, chimneyTop - 0.002, zw + 0.3, 0x4a403a) // dark flue opening, recessed below the liner rim
   // grate with andirons and logs
   const fz = zw + 0.1 + (sd - 0.1) * 0.5
   const gy = hearthY + 0.03
