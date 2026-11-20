@@ -599,7 +599,8 @@ export async function runRoomExplosion({ playwright, chrome, root }) {
   const isRendered = process.env.ROOM_EXPLOSION_RENDER === '1' || kinds.some((kind) => kind.includes('+'))
   const rounds = Number(process.env.ROOM_EXPLOSION_ROUNDS ?? 5)
   const blastSlices = Math.max(1, Math.floor(Number(process.env.ROOM_EXPLOSION_BLAST_SLICES ?? 1)) || 1)
-  if (blastSlices > 1) console.log(`room-explosion: blast sliced over ${blastSlices} ticks (ROOM_EXPLOSION_BLAST_SLICES, spec 017 D5 b prototype)`)
+  const blastSliceGap = Math.max(1, Math.floor(Number(process.env.ROOM_EXPLOSION_BLAST_SLICE_GAP ?? 1)) || 1)
+  if (blastSlices > 1) console.log(`room-explosion: blast sliced in ${blastSlices}, ${blastSliceGap} tick(s) apart (ROOM_EXPLOSION_BLAST_SLICES / _SLICE_GAP, spec 017 D5 b prototype)`)
   const frames = Number(process.env.ROOM_EXPLOSION_FRAMES ?? 660)
   const budget = { p99: Number(process.env.ROOM_EXPLOSION_P99_MS ?? 4), max: Number(process.env.ROOM_EXPLOSION_MAX_MS ?? 5) }
   if (variants.length === 0 || kinds.length === 0 || throttles.length === 0) throw new Error('room-explosion: nothing to measure (check the ROOM_EXPLOSION_* variables)')
@@ -628,7 +629,7 @@ export async function runRoomExplosion({ playwright, chrome, root }) {
       await page.waitForFunction(() => /** @type {{ __testRoom?: unknown }} */ (/** @type {unknown} */ (window)).__testRoom, null, { timeout: 600000 })
       await page.evaluate(inPage, { stage: /** @type {const} */ ('prepare'), weather: kind.split('+')[1] ?? 'none' })
       // spec 017 D5(b) prototype: the blast's per-part work over this many ticks (BlastOptions.slices)
-      if (blastSlices > 1) await page.evaluate((slices) => /** @type {{ __testRoom: { setBlast(next: { slices: number }): void } }} */ (/** @type {unknown} */ (window)).__testRoom.setBlast({ slices }), blastSlices)
+      if (blastSlices > 1) await page.evaluate(([slices, sliceGap]) => /** @type {{ __testRoom: { setBlast(next: { slices: number, sliceGap: number }): void } }} */ (/** @type {unknown} */ (window)).__testRoom.setBlast({ slices, sliceGap }), [blastSlices, blastSliceGap])
       const load = loadavg()[0] ?? 0
       const cdp = await page.context().newCDPSession(page)
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle })
@@ -638,6 +639,9 @@ export async function runRoomExplosion({ playwright, chrome, root }) {
       const groundStats = await page.evaluate(() => /** @type {{ __groundWorkerStats?: object }} */ (/** @type {unknown} */ (window)).__groundWorkerStats, undefined)
       if (groundStats) console.log(`room-explosion: ${variant} ${throttle}x ${kind}${stageLabels ? ' (stages)' : ''}${paced ? ' paced' : ''}: ground tiles ${JSON.stringify(groundStats)}`)
       if (!timings) throw new Error('no timings')
+      // spec 017 D5(b) prototype: what each slice of the blast cost in the world (BlastOptions.slices)
+      const sliceStats = blastSlices > 1 ? await page.evaluate(() => /** @type {{ __blastSliceStats?: unknown }} */ (/** @type {unknown} */ (window)).__blastSliceStats, undefined) : undefined
+      if (sliceStats) console.log(`room-explosion: slices ${variant} ${throttle}x ${kind}${stageLabels ? ' (stages)' : ''}: ${JSON.stringify(sliceStats)}`)
       const moduleIds = await page.evaluate(() => /** @type {{ __roomExplosionModules?: string[] }} */ (/** @type {unknown} */ (window)).__roomExplosionModules ?? [], undefined)
       const actions = await page.evaluate(() => /** @type {{ __roomExplosionActions?: number[] }} */ (/** @type {unknown} */ (window)).__roomExplosionActions ?? [], undefined)
       const queueIds = await page.evaluate(() => /** @type {{ __roomExplosionQueues?: string[] }} */ (/** @type {unknown} */ (window)).__roomExplosionQueues ?? [], undefined)

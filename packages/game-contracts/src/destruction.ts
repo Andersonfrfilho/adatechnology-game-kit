@@ -457,6 +457,8 @@ export interface BlastOptions {
    * slice `k` in the `k + 1`-th `update` after it). Unset or 1: the whole blast in `explode`, as before. Read by `world.explode` only; ignored with shelter, fragment hits or confinement.
    */
   slices?: number
+  /** Prototype (spec 017, D5 b): updates between two slices (default 1): slice `k` runs in the `k * sliceGap + 1`-th `update` after `explode`. */
+  sliceGap?: number
 }
 
 /**
