@@ -82,6 +82,8 @@ const STALLED_FRAMES = 8
 const IMPACT_VISUAL_EVENTS = 16
 /** Frames, the blow's frame included, a put-off visual event may wait before it is applied whatever the deadline says. */
 const VISUAL_WINDOW_FRAMES = 3
+/** Put-off visual events a frame with no spare time must still apply: the window may stretch past `VISUAL_WINDOW_FRAMES` for a backlog bigger than this drains in it. */
+const VISUAL_EVENTS_PER_FRAME = 96
 /** Fragments of a fracture spawned in one go before the frame budget is looked at, so a small break is never split over frames. */
 const MIN_FRAGMENTS_PER_SLICE = 8
 
@@ -460,7 +462,10 @@ class Renderer implements DestructionRenderer {
   private currentFrame: number | undefined
   /** The frame the visual events of the blow being applied were counted in, and how many of them were. */
   private impactFrame = -1
-  private impactCount = 0
+  private readonly impactCounts = new Map<string, number>()
+  /** true while a put-off event is applied: its hit point was noted when it was put off, so a newer note is not overwritten. */
+  private isBacklogApply = false
+  private readonly movingPieces = new Map<string, boolean>()
   /** Frames the budget has polled the backlog: a put-off event is overdue from tick `queuedAt + VISUAL_WINDOW_FRAMES`. */
   private visualTick = 0
   private visualPolledFrame: number | undefined
@@ -798,6 +803,7 @@ class Renderer implements DestructionRenderer {
     this.clipped.delete(objectId)
     this.looseToCheck.delete(objectId)
     this.splitQueue.remove((entry) => entry.objectId === objectId)
+    this.visualBacklog.remove((id) => id === objectId)
     const b = this.bounds.get(objectId)
     if (!b) return
     this.restore(objectId)
@@ -1244,31 +1250,51 @@ class Renderer implements DestructionRenderer {
     const ordered = this.eventOrder.arrange(this.queue.splice(0, this.queue.length))
     let end = ordered.length
     while (end > 0 && !isStructuralEvent(ordered[end - 1]!)) end--
-    this.requeue(ordered, end)
-    this.releaseVisualsBefore(ordered, end)
-    for (let i = 0; i < end; i++) {
-      try {
-        this.apply(ordered[i]!)
-      } catch (err) {
-        if (typeof console !== 'undefined') console.error('game-destruction-three: failed to apply', ordered[i]!.type, err)
-      }
-    }
+    this.markStructuralObjects(ordered, end)
+    // with a budget owning the backlog a visual event of an object with no structural one in the batch waits for the frame, which draws the first of each object and puts off the rest
+    const canLeave = this.canPutOffVisuals(false)
+    const left: DestructionEvent[] = []
+    const now: DestructionEvent[] = []
+    for (let i = 0; i < end; i++) (canLeave && this.isLeftForFrame(ordered[i]!) ? left : now).push(ordered[i]!)
+    this.queue = left.concat(ordered.slice(end), this.queue)
+    this.releaseVisualsBefore()
+    for (const event of now) this.applySafely(event)
   }
 
-  /** Applies the visual events put off for an object that has a structural event in `events` before `end`: its mark must land before the structural event moves the part. */
-  private releaseVisualsBefore(events: readonly DestructionEvent[], end: number): void {
-    if (this.visualBacklog.size === 0) return
+  private isLeftForFrame(event: DestructionEvent): boolean {
+    return !isStructuralEvent(event) && !this.structuralObjects.has(event.object) && !this.looseToCheck.has(event.object) && !this.isMovingPiece(event.object)
+  }
+
+  private markStructuralObjects(events: readonly DestructionEvent[], end: number): void {
     this.structuralObjects.clear()
     for (let i = 0; i < end; i++) if (isStructuralEvent(events[i]!)) this.structuralObjects.add(events[i]!.object)
-    this.visualBacklog.takeObjects(this.structuralObjects, (event) => this.applySafely(event))
+  }
+
+  /** A piece that is awake: it moves between the event and the frame that would draw its mark, so its marks are never put off. */
+  private isMovingPiece(objectId: string): boolean {
+    const body = this.bounds.get(objectId)?.piece ?? this.pieceSys.get(objectId)
+    return !!body && !body.sleeping
+  }
+
+  /** Applies the visual events put off for the objects in `structuralObjects`: their marks must land before the structural event moves the part. */
+  private releaseVisualsBefore(): void {
+    if (this.visualBacklog.size === 0) return
+    this.visualBacklog.take((objectId) => this.structuralObjects.has(objectId), (event) => this.applyBacklogged(event))
   }
 
   /** The objects about to split their loose groups draw their put-off marks first: afterwards the parts belong to pieces and `partVis` no longer finds them. */
   private releaseVisualsBeforeSplit(): void {
     if (this.visualBacklog.size === 0 || this.looseToCheck.size === 0) return
-    this.structuralObjects.clear()
-    for (const objectId of this.looseToCheck.keys()) this.structuralObjects.add(objectId)
-    this.visualBacklog.takeObjects(this.structuralObjects, (event) => this.applySafely(event))
+    this.visualBacklog.take((objectId) => this.looseToCheck.has(objectId), (event) => this.applyBacklogged(event))
+  }
+
+  private applyBacklogged(event: DestructionEvent): void {
+    this.isBacklogApply = true
+    try {
+      this.applySafely(event)
+    } finally {
+      this.isBacklogApply = false
+    }
   }
 
   private applySafely(event: DestructionEvent): void {
@@ -1293,7 +1319,7 @@ class Renderer implements DestructionRenderer {
   }
 
   private flushVisualBacklog(): void {
-    for (let event = this.visualBacklog.shift(); event; event = this.visualBacklog.shift()) this.applySafely(event)
+    for (let event = this.visualBacklog.shift(); event; event = this.visualBacklog.shift()) this.applyBacklogged(event)
   }
 
   /** Visual events are put off only with a budget owning the backlog and the structural ones applied in the tick (so none is in this drain), never in a flush. */
@@ -1301,17 +1327,19 @@ class Renderer implements DestructionRenderer {
     return this.visualAttached && this.structuralInTick && !all && this.currentFrame !== undefined && this.stalledFrames < STALLED_FRAMES
   }
 
-  /** The first `IMPACT_VISUAL_EVENTS` visual events of a blow (of a frame's drain) apply now; later ones go to the backlog. True when put off. */
+  /** The first `IMPACT_VISUAL_EVENTS` visual events of an object in a frame's drain apply now; later ones go to the backlog. True when put off. */
   private putOffVisual(event: DestructionEvent): boolean {
-    if (isStructuralEvent(event)) return false
+    if (isStructuralEvent(event) || this.looseToCheck.has(event.object) || this.isMovingPiece(event.object)) return false
     if (this.impactFrame !== this.currentFrame) {
       this.impactFrame = this.currentFrame ?? -1
-      this.impactCount = 0
+      this.impactCounts.clear()
     }
-    if (this.impactCount < IMPACT_VISUAL_EVENTS) {
-      this.impactCount++
+    const count = this.impactCounts.get(event.object) ?? 0
+    if (count < IMPACT_VISUAL_EVENTS) {
+      this.impactCounts.set(event.object, count + 1)
       return false
     }
+    this.hitPoints.note(event, this.time)
     this.visualBacklog.push(event, this.visualTick)
     return true
   }
@@ -1320,16 +1348,31 @@ class Renderer implements DestructionRenderer {
   private runVisualBacklog(deadline: number, clock: () => number): number {
     if (!this.visualPolled) this.visualTick++
     this.visualPolled = false
-    const owed = this.visualAttached ? this.visualBacklog.owed(this.visualTick, VISUAL_WINDOW_FRAMES) : 1
+    this.releaseMovingPieces()
+    const owed = this.visualAttached ? Math.min(VISUAL_EVENTS_PER_FRAME, Math.max(1, this.visualBacklog.owed(this.visualTick, VISUAL_WINDOW_FRAMES))) : 1
     let ran = 0
     while (this.visualBacklog.size > 0) {
       if (ran >= owed && !this.visualFits(deadline, clock)) break
       const started = clock()
-      this.applySafely(this.visualBacklog.shift()!)
+      this.applyBacklogged(this.visualBacklog.shift()!)
       this.lastVisualMs = clock() - started
       ran++
     }
     return ran
+  }
+
+  /** The marks put off for a piece that woke up since are drawn now, before it moves further. */
+  private releaseMovingPieces(): void {
+    if (this.visualBacklog.size === 0) return
+    this.movingPieces.clear()
+    this.visualBacklog.take(
+      (objectId) => {
+        let isMoving = this.movingPieces.get(objectId)
+        if (isMoving === undefined) this.movingPieces.set(objectId, (isMoving = this.isMovingPiece(objectId)))
+        return isMoving
+      },
+      (event) => this.applyBacklogged(event),
+    )
   }
 
   private visualFits(deadline: number, clock: () => number): boolean {
@@ -1370,7 +1413,8 @@ class Renderer implements DestructionRenderer {
     const batch = this.eventOrder.arrange(this.queue.splice(0, this.appliableEvents(all)))
     const canPutOff = this.canPutOffVisuals(all)
     if (this.stalledFrames >= STALLED_FRAMES) this.stalledFrames = 0
-    this.releaseVisualsBefore(batch, batch.length)
+    this.markStructuralObjects(batch, batch.length)
+    this.releaseVisualsBefore()
     const outerClock = this.drainClock
     this.drainClock = clock
     this.sliceDeadline = deadline
@@ -1786,7 +1830,7 @@ class Renderer implements DestructionRenderer {
   private applyEvent(ev: DestructionEvent): void {
     this.staticDirty.add(ev.object)
     this.releaseBatched(ev.object)
-    this.hitPoints.note(ev, this.time)
+    if (!this.isBacklogApply) this.hitPoints.note(ev, this.time)
     if (ev.type === 'fracture' || ev.type === 'detach' || ev.type === 'collapse' || ev.type === 'burnout' || ev.type === 'destroyed') this.broken.add(ev.object)
     switch (ev.type) {
       case 'damage':
@@ -3607,6 +3651,8 @@ class Renderer implements DestructionRenderer {
     const self = this.bounds.get(objectId)
     if (self?.isSplit) for (const pv of self.parts.values()) homes.add(pv.home)
     for (const home of homes) this.restoreHome(home)
+    // the marks are drawn again from the world, or gone with the damage that made them
+    this.visualBacklog.remove((id) => homes.has(id))
     for (const [key, a] of [...this.active]) if (homes.has(a.object)) this.active.delete(key)
     for (const [key, f] of [...this.fires]) if (homes.has(f.object)) this.stopFire(key)
     for (const [key, started] of [...this.burnSounds]) if (homes.has(started.object)) this.endBurnSound(key)
@@ -3626,6 +3672,7 @@ class Renderer implements DestructionRenderer {
     const b = this.bounds.get(objectId)
     if (!b) return
     this.restoreHome(objectId)
+    this.visualBacklog.remove((id) => id === objectId)
     b.root.updateWorldMatrix(true, false)
     for (const pv of b.parts.values()) this.drawPartState(b, pv)
     this.checkLoose(objectId)

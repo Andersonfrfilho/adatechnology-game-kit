@@ -57,3 +57,25 @@ quadro, ordem; fila visual sem orçamento: nada adiado; `flush` aplica backlog e
 - game-contracts (119) e game-runtime (61): passam.
 - `pnpm check:layers`: sem violações novas. `kit-audit --check --strict-clocks`: 0 novos, 0 relógios novos.
 - Nenhum golden/fixture mudou. `room.ts`: 5621 linhas (igual).
+
+## Revisão (código reprovou `083277451`)
+
+1. **Tique antes do quadro.** `applyStructuralEvents` agora deixa na fila, para o dreno do quadro, o visual de objeto sem estrutural no lote, sem
+   split à vista e que não é peça acordada (`isLeftForFrame`); o visual de objeto com estrutural no lote segue aplicado antes dele, no tique.
+   Só vale com o orçamento dono do backlog (`canPutOffVisuals`); sem host tudo sai no tique como antes. Testes na ordem de produção
+   (tique, depois quadro): emite `detach` + 50 marcas em `o1` e 100 em `o2`: o tique aplica as 50 de `o1` antes do `detach` e nenhuma de `o2`; o quadro
+   aplica as 16 primeiras de `o2` (mais 1 da fila, o piso do item 4) e deixa 83 no backlog. **Limite:** objeto que tem estrutural no lote (casa
+   com `chip`/`stage` num golpe) continua com todos os visuais no tique; o ganho é nos objetos sem estrutural no lote.
+2. `redraw`, `restore` e `unbind` descartam o backlog do objeto (testes dos três, mais `release` e `dispose`).
+3. Peça acordada não adia (`isMovingPiece`); `runVisualBacklog` aplica, no começo, o backlog de objeto que virou peça (`releaseMovingPieces`).
+4. `owed` no mínimo 1 com pendentes; `checkDeferredQueue` passa na fila (teste, com o prazo vencido corre uma unidade). Numa fila de quadro real,
+   as vencidas além da primeira correm de qualquer jeito (a janela), como na pintura.
+5. Teto `VISUAL_EVENTS_PER_FRAME = 96` por quadro sem folga; a janela estica além de 3 quadros quando o backlog passa do teto. 100 marcas saem
+   em até 3 quadros; 1000 saem com no máximo 96 por quadro (mais as primeiras do golpe no primeiro), todas, em ordem.
+6. O ponto de impacto (`HitPoints`) é gravado quando o evento é adiado, e a aplicação do backlog não grava de novo (`isBacklogApply`): o mais novo vence.
+7. Cota `K` por objeto por quadro (`impactCounts`).
+8. Testes por comportamento (tudo aplicado até o quadro N, ordem, monotonia, teto) em vez da fórmula 16/58/100; relógio falso que anda
+   (cada som custa 0,1 ms, `ms: 2`) exercita `visualFits`/`lastVisualMs`. 24 testes, nenhum pulado.
+
+Gates: typecheck destruction-three sem erro; destruction-three 692 testes; game-test-room 481 (inclui `step-equivalence*`); floorplan-three (golden,
+blast, breach, destruction) 125; `check:layers` e `kit-audit --strict-clocks` sem novidade; nenhum golden mudou; `room.ts` 5621. Ganho em ms não medido aqui.
