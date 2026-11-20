@@ -410,6 +410,34 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
     return pending
   }
 
+  // a sample voice waits in the same queue as a recipe's: the request is booked now, the nodes are built when the queue's turn comes (a fade of a choked voice that has not been built cancels it)
+  const deferSample = (buildSample: () => RealizedSampleVoice, voiceId: number): RealizedSampleVoice => {
+    let built: RealizedSampleVoice | null = null
+    let cancelled = false
+    ;(startQueue as ReturnType<typeof createStartQueue>).push({
+      run() {
+        if (!cancelled && context) built = buildSample()
+      },
+      drop() {
+        voices.release(voiceId)
+        active.delete(voiceId)
+      },
+    })
+    return {
+      get sources() {
+        return built?.sources ?? []
+      },
+      stop() {
+        cancelled = true
+        built?.stop()
+      },
+      fade(at, seconds) {
+        if (built) built.fade(at, seconds)
+        else cancelled = true
+      },
+    }
+  }
+
   const start = (plan: SoundPlan, store: NoiseStore, voiceId: number | undefined, delay = 0, fallbackOf?: string, urgent = false, position?: Vec3): VoiceHandle | null => {
     const route = routed(voiceId, position, plan.level, outputFor(plan.bus), chain?.wet)
     const realized = startQueue && !urgent ? deferVoice(plan, store, voiceId, delay, fallbackOf, route) : build(plan, store, delay, context?.currentTime ?? 0, fallbackOf, route)
@@ -490,21 +518,27 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
     const requestedAt = audio.currentTime
     const time = requestedAt + (playOptions.delay ?? 0)
     const chokeList = sample.choke ? choked(sample.id) : undefined
-    const realized = realizeSample(plan, { context: audio, output: sampleRoute(voiceId, sample, playOptions, plan.level, plan.bus), buffer: (url) => sampleStore.buffer(url), time })
     const sampleBank = registry.bankOf(plan.id)
-    announce({
-      id: plan.id,
-      kind: 'sample',
-      ...(sampleBank ? { bank: sampleBank } : {}),
-      requestedAt,
-      startAt: time,
-      outputLatency: latencyOf(audio),
-      level: plan.level,
-      distance: plan.distance,
-      ...(plan.pan === undefined ? {} : { pan: plan.pan }),
-      layers: plan.layers.map((layer) => ({ role: layer.role, url: layer.url, take: layer.take, rate: layer.rate })),
-      ...(plan.tier ? { tier: plan.tier } : {}),
-    })
+    const buildSample = (): RealizedSampleVoice => {
+      // a voice built late starts when it is built: its start never lies in the past
+      const startAt = Math.max(time, audio.currentTime)
+      const built = realizeSample(plan, { context: audio, output: sampleRoute(voiceId, sample, playOptions, plan.level, plan.bus), buffer: (url) => sampleStore.buffer(url), time: startAt })
+      announce({
+        id: plan.id,
+        kind: 'sample',
+        ...(sampleBank ? { bank: sampleBank } : {}),
+        requestedAt,
+        startAt,
+        outputLatency: latencyOf(audio),
+        level: plan.level,
+        distance: plan.distance,
+        ...(plan.pan === undefined ? {} : { pan: plan.pan }),
+        layers: plan.layers.map((layer) => ({ role: layer.role, url: layer.url, take: layer.take, rate: layer.rate })),
+        ...(plan.tier ? { tier: plan.tier } : {}),
+      })
+      return built
+    }
+    const realized = startQueue && !playOptions.urgent ? deferSample(buildSample, voiceId) : buildSample()
     voices.setLength(voiceId, sampleLength(plan, (url) => sampleStore.seconds(url)) + (playOptions.delay ?? 0))
     active.set(voiceId, realized)
     if (chokeList && sample.choke) {

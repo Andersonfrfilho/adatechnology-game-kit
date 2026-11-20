@@ -226,6 +226,8 @@ export type DestructionSoundOptions = {
   readonly indoorConfinement?: number
   /** Seed of the crackle timing (default 1). */
   readonly seed?: number
+  /** Most voices of one sound per frame (`update` opens the next one); the rest of that frame are not played. Default: no cap. A blast and the fire loops are never capped. */
+  readonly samePerFrame?: number
 }
 
 export type DestructionSound = {
@@ -251,6 +253,8 @@ export const DEFAULT_FIRE = { perFire: 0.08, max: 0.45 } as const
 export const FIRE_FADE_SECONDS = 0.4
 export const DEFAULT_CRACKLES = { base: 2, perSqrtFire: 3, max: 14, volume: 0.5 } as const
 export const DEFAULT_INDOOR_CONFINEMENT = 1.3
+/** What a blast frame plays of one sound before the ear stops telling the next one apart (twelve masonry impacts in one frame sound as four). */
+export const SAME_SOUND_PER_FRAME = 4
 
 /**
  * Plays the renderer's sound keys on a game-audio engine: the bank is registered in the engine, a key becomes a positional sound at the point, and
@@ -276,6 +280,14 @@ export function createDestructionSound(engine: AudioEngine, options: Destruction
   const fuelOf: Readonly<Record<string, FireFuel>> = { ...FIRE_FUEL_OF, ...options.fuels }
   const loopOf: Readonly<Record<FireFuel, string>> = { ...FIRE_LOOP_OF, ...(options.fireLoop ? { wood: fireLoop, fabric: fireLoop } : {}), ...options.fireLoops }
   const defaultFuel = options.defaultFuel ?? 'wood'
+  // voices asked of each sound in this frame; `update` clears it
+  const askedThisFrame = new Map<string, number>()
+  const hasRoomThisFrame = (sound: string): boolean => {
+    if (options.samePerFrame === undefined) return true
+    const asked = askedThisFrame.get(sound) ?? 0
+    askedThisFrame.set(sound, asked + 1)
+    return asked < options.samePerFrame
+  }
   // one loop per sound (fuels that share a loop share its level); a loop stops when nothing of its fuels burns
   const loops = new Map<string, AudioLoopHandle>()
   // where the fires are and what burns there: the crackles come from the points whose fuel crackles
@@ -333,6 +345,7 @@ export function createDestructionSound(engine: AudioEngine, options: Destruction
     for (const handle of loops.values()) fadeOut(handle)
     loops.clear()
     fires.length = 0
+    askedThisFrame.clear()
   }
   const dispose = (): void => {
     for (const handle of loops.values()) handle.stop()
@@ -382,15 +395,17 @@ export function createDestructionSound(engine: AudioEngine, options: Destruction
       if (rule === null) return
       if (!rule) {
         // a key with no rule that names a registered sound plays that sound (the foley ids: `door_wood_close`, `item_pickup_metal`...)
-        if (engine.registry.sound(key)) engine.play(key, { position: point, volume })
+        if (engine.registry.sound(key) && hasRoomThisFrame(key)) engine.play(key, { position: point, volume })
         return
       }
       const wanted = rule.above && volume >= rule.above.volume ? rule.above.sound : rule.sound
       const sound = rule.fallback && !engine.registry.sound(wanted) ? rule.fallback : wanted
+      if (!hasRoomThisFrame(sound)) return
       const params = detail?.seconds === undefined ? rule.params : { ...rule.params, seconds: detail.seconds }
       engine.play(sound, { position: point, volume: volume * (rule.volumeScale ?? 1), intensity: Math.min(1, Math.max(0, volume)), ...(params ? { params } : {}) })
     },
     update(dt) {
+      askedThisFrame.clear()
       for (let i = fading.length - 1; i >= 0; i--) {
         const entry = fading[i] as (typeof fading)[number]
         entry.left -= dt

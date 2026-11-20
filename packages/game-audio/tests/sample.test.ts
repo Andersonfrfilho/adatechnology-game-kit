@@ -118,7 +118,7 @@ describe('the manifest', () => {
 })
 
 // the recorder context of the golden tool, with a decode that makes a 0.5 s buffer of any bytes
-const engineWithFiles = (events: VoiceStartEvent[], failing: readonly string[] = []) => {
+const engineWithFiles = (events: VoiceStartEvent[], failing: readonly string[] = [], deferredStart?: NonNullable<Parameters<typeof createAudioEngine>[0]>['deferredStart']) => {
   const recorder = createAudioRecorder()
   const context = recorder.context as unknown as AudioContext & { decodeAudioData?: unknown }
   Object.assign(context, {
@@ -135,9 +135,37 @@ const engineWithFiles = (events: VoiceStartEvent[], failing: readonly string[] =
     createContext: () => context,
     samples: { loader: async (url) => (failing.includes(url) ? Promise.reject(new Error('404')) : new ArrayBuffer(8)) },
     onVoiceStart: (event) => events.push(event),
+    ...(deferredStart ? { deferredStart } : {}),
   })
   return { engine, recorder }
 }
+
+describe('a sample voice with deferredStart', () => {
+  it('is booked in play and built by the voice queue, with the same event', async () => {
+    const events: VoiceStartEvent[] = []
+    const { engine } = engineWithFiles(events, [], {})
+    await engine.loadSamples()
+    const handle = engine.play('test_shot', { distance: 0 })
+    expect(handle?.kind).toBe('sample')
+    expect(engine.stats().voices).toBe(1)
+    expect(events).toEqual([])
+    engine.deferredQueue?.()?.flush()
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({ id: 'test_shot', kind: 'sample' })
+    expect(events[0]?.layers?.map((layer) => layer.role)).toEqual(['close', 'tail'])
+  })
+
+  it('a voice stopped while it waits is never built, and urgent is built at once', async () => {
+    const events: VoiceStartEvent[] = []
+    const { engine } = engineWithFiles(events, [], {})
+    await engine.loadSamples()
+    engine.play('test_shot', { distance: 0 })?.stop()
+    engine.deferredQueue?.()?.flush()
+    expect(events).toEqual([])
+    engine.play('test_shot', { distance: 0, urgent: true })
+    expect(events).toHaveLength(1)
+  })
+})
 
 describe('the engine with sample sounds', () => {
   it('plays the fallback recipe until the files are loaded, then the files', async () => {
