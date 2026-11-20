@@ -41,3 +41,25 @@ Sem ponto único de descarga garantido antes dessas leituras, não mudei.
 
 typecheck: game-audio, game-destruction-three, game-test-room. Suítes: game-audio (279), game-destruction-three (673), game-test-room (481), game-floorplan-three só
 `blast-presentation`, `exact-golden`, `breach-*`, `destruction`, `test-area` (118). `pnpm check:layers` e `kit-audit --check --strict-clocks`: limpos.
+
+## Revisão
+
+Malha (item 1):
+- M1: `onFace` e `extract` descarregam só o host da malha lida (`host.mesh === mesh`); `flushPendingRebuilds` (todos) só em `shownArea` e `clipToDrawn`. Teste: duas malhas, marcas intercaladas com `hide`: 6 escritas contra 8 sem lote, malhas e marcas iguais.
+- M2: `afterSplit`, `measure`, `groupCentre`, `worldBox`, `localBox` de peça com host leem `host.work` (nunca a geometria reescrita): sem estado velho. Liam a caixa da geometria da malha fundida
+  (`boundingBox`, anulada só na escrita) `shownArea` (renderer.ts, no evento `explode`) e `clipToDrawn`: ganharam o descarregamento antes da leitura.
+- M3: `collapseRange`/`restoreRange` da casa (breach.ts) escrevem no array e em `userData.collapsedRanges`; a escrita do fim do lote refaz `arr.set(work)` + `collapseForeign` com a lista do momento, então o fim é o mesmo
+  do caminho sem lote; a restauração por `plainPositions` (`showCollapsedRanges`, ao pegar a peça inteira) roda em `adoptSplit` e escreve direto, sem `rebuildHost`. Não provei que a casa nunca chame isso
+  de dentro de um lote da destruição; o teste cobre o colapso/restauração direto no array no meio do lote e dá o mesmo resultado.
+- M4: cada escrita do fim do lote em try/catch; a primeira falha é relançada depois de todos os hosts, e o erro do trabalho nunca é trocado. Teste incluído.
+- M5: `extract` depois de amassado e derretimento com colapsos pendentes de outras peças: posição, normal, uv e cor iguais. Teste incluído.
+
+Som (item 2):
+- S1: `explode` (e a cauda interna), `shot_*` e as chaves `*_ballistic` saem com `urgent: true`; teste com a fila cheia e orçamento zero.
+- S2: a rota de oclusão e a posição (copiada em `routed`) voltam a ser lidas no `play`; só `realizeSample` espera a fila.
+- S3: `announce` e `requestedAt` voltaram para o `play`; a voz construída tarde começa em `max(instante pedido, currentTime)`; descartes por latência em `stats().lateDrops` (receita e amostra; `dispose` não conta).
+  `stats().voices` conta as reservadas na fila: o `maxVoices` (32) e o `maxConcurrent` são avaliados no `play` como antes, então o limite de vozes não muda.
+- S4: `samePerFrame`/`SAME_SOUND_PER_FRAME`, a opção na sala e o teste dele foram retirados; `room.ts` segue com 5621 linhas.
+- S5: testes de descarte por `maxLatencyMs`, `stop`/`choke` em voz reservada, `dispose` com pendentes e `stats().voices`.
+
+Gates: game-audio (282), game-destruction-three (675), game-test-room (481), game-floorplan-three (118, só os guardas), typecheck, `check:layers`, `kit-audit --check --strict-clocks`: limpos.

@@ -131,7 +131,7 @@ const engineWithFiles = (events: VoiceStartEvent[], failing: readonly string[] =
     },
   })
   const engine = createAudioEngine({
-    banks: [GAME_SFX_BANK, { id: 'files', samples: [SHOT] }],
+    banks: [GAME_SFX_BANK, { id: 'files', samples: [SHOT, { ...SHOT, id: 'test_choked', choke: { voices: 1 } }] }],
     createContext: () => context,
     samples: { loader: async (url) => (failing.includes(url) ? Promise.reject(new Error('404')) : new ArrayBuffer(8)) },
     onVoiceStart: (event) => events.push(event),
@@ -141,29 +141,65 @@ const engineWithFiles = (events: VoiceStartEvent[], failing: readonly string[] =
 }
 
 describe('a sample voice with deferredStart', () => {
-  it('is booked in play and built by the voice queue, with the same event', async () => {
+  const startsOf = (recorder: ReturnType<typeof engineWithFiles>['recorder']): number => JSON.stringify(recorder.trace().entries).split('"op":"start"').length - 1
+
+  it('is booked and announced in play and built by the voice queue', async () => {
     const events: VoiceStartEvent[] = []
-    const { engine } = engineWithFiles(events, [], {})
+    const { engine, recorder } = engineWithFiles(events, [], {})
     await engine.loadSamples()
+    const before = startsOf(recorder)
     const handle = engine.play('test_shot', { distance: 0 })
     expect(handle?.kind).toBe('sample')
     expect(engine.stats().voices).toBe(1)
-    expect(events).toEqual([])
-    engine.deferredQueue?.()?.flush()
     expect(events).toHaveLength(1)
     expect(events[0]).toMatchObject({ id: 'test_shot', kind: 'sample' })
     expect(events[0]?.layers?.map((layer) => layer.role)).toEqual(['close', 'tail'])
+    expect(startsOf(recorder)).toBe(before)
+    engine.deferredQueue?.()?.flush()
+    expect(startsOf(recorder)).toBe(before + 2)
   })
 
-  it('a voice stopped while it waits is never built, and urgent is built at once', async () => {
-    const events: VoiceStartEvent[] = []
-    const { engine } = engineWithFiles(events, [], {})
+  it('a voice stopped while it waits is never built and leaves the limiter; urgent is built at once', async () => {
+    const { engine, recorder } = engineWithFiles([], [], {})
     await engine.loadSamples()
+    const before = startsOf(recorder)
     engine.play('test_shot', { distance: 0 })?.stop()
+    expect(engine.stats().voices).toBe(0)
     engine.deferredQueue?.()?.flush()
-    expect(events).toEqual([])
+    expect(startsOf(recorder)).toBe(before)
     engine.play('test_shot', { distance: 0, urgent: true })
-    expect(events).toHaveLength(1)
+    expect(startsOf(recorder)).toBe(before + 2)
+  })
+
+  it('a choked voice that has not been built is cancelled by the next one of its sound', async () => {
+    const { engine, recorder } = engineWithFiles([], [], {})
+    await engine.loadSamples()
+    const before = startsOf(recorder)
+    engine.play('test_choked', { distance: 0 })
+    engine.play('test_choked', { distance: 0 })
+    engine.deferredQueue?.()?.flush()
+    expect(startsOf(recorder)).toBe(before + 2)
+  })
+
+  it('counts the voices dropped for waiting past the latency limit, and releases them', async () => {
+    const { engine, recorder } = engineWithFiles([], [], { maxLatencyMs: -1 })
+    await engine.loadSamples()
+    const before = startsOf(recorder)
+    engine.play('test_shot', { distance: 0 })
+    expect(engine.stats().voices).toBe(1)
+    engine.deferredQueue?.()?.flush()
+    expect(startsOf(recorder)).toBe(before)
+    expect(engine.stats()).toMatchObject({ voices: 0, lateDrops: 1 })
+  })
+
+  it('dispose with voices waiting builds none of them and does not count them as late', async () => {
+    const { engine, recorder } = engineWithFiles([], [], {})
+    await engine.loadSamples()
+    const before = startsOf(recorder)
+    engine.play('test_shot', { distance: 0 })
+    engine.dispose()
+    expect(startsOf(recorder)).toBe(before)
+    expect(engine.stats()).toMatchObject({ voices: 0, lateDrops: 0 })
   })
 })
 

@@ -114,6 +114,8 @@ export type AudioStats = {
   readonly voices: number
   readonly peak: number
   readonly dropped: number
+  /** Voices that waited in the deferred start queue past its latency limit and were never built (they count in `voices` while they wait). */
+  readonly lateDrops: number
   readonly maxVoices: number
   readonly loops: number
 }
@@ -272,7 +274,8 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
   // a voice with a position plays through its own lowpass and gain when the engine has an occlusion setup
   const routed = (id: number | undefined, position: Vec3 | undefined, level: number, destination: AudioNode, wet?: AudioNode): OcclusionRoute | undefined => {
     if (!occluders || id === undefined || !position) return undefined
-    return occluders.attach({ id, source: position, level, listener: listener.position }, destination, wet)
+    // the caller's array may be reused for the next sound: the route keeps its own copy
+    return occluders.attach({ id, source: [position[0], position[1], position[2]], level, listener: listener.position }, destination, wet)
   }
   const sampleRoute = (voiceId: number, sample: SampleSound, playOptions: PlayOptions, level: number, bus: BusId): AudioNode => {
     const at = playOptions.occlusion === undefined && sample.falloff?.model !== 'none' ? playOptions.position : undefined
@@ -356,6 +359,7 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
   })
 
   const startQueue = options.deferredStart ? createStartQueue(options.deferredStart) : null
+  let lateDrops = 0
 
   const build = (plan: SoundPlan, store: NoiseStore, delay: number, requestedAt: number, fallbackOf?: string, route?: OcclusionRoute): RealizedVoice => {
     const audio = context as BaseAudioContext
@@ -403,6 +407,7 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
       },
       drop() {
         if (voiceId === undefined) return
+        lateDrops++
         voices.release(voiceId)
         active.delete(voiceId)
       },
@@ -419,6 +424,7 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
         if (!cancelled && context) built = buildSample()
       },
       drop() {
+        lateDrops++
         voices.release(voiceId)
         active.delete(voiceId)
       },
@@ -519,25 +525,23 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
     const time = requestedAt + (playOptions.delay ?? 0)
     const chokeList = sample.choke ? choked(sample.id) : undefined
     const sampleBank = registry.bankOf(plan.id)
-    const buildSample = (): RealizedSampleVoice => {
-      // a voice built late starts when it is built: its start never lies in the past
-      const startAt = Math.max(time, audio.currentTime)
-      const built = realizeSample(plan, { context: audio, output: sampleRoute(voiceId, sample, playOptions, plan.level, plan.bus), buffer: (url) => sampleStore.buffer(url), time: startAt })
-      announce({
-        id: plan.id,
-        kind: 'sample',
-        ...(sampleBank ? { bank: sampleBank } : {}),
-        requestedAt,
-        startAt,
-        outputLatency: latencyOf(audio),
-        level: plan.level,
-        distance: plan.distance,
-        ...(plan.pan === undefined ? {} : { pan: plan.pan }),
-        layers: plan.layers.map((layer) => ({ role: layer.role, url: layer.url, take: layer.take, rate: layer.rate })),
-        ...(plan.tier ? { tier: plan.tier } : {}),
-      })
-      return built
-    }
+    // the route (position, occlusion) is read now, as the recipe's is: only the nodes wait for the queue
+    const output = sampleRoute(voiceId, sample, playOptions, plan.level, plan.bus)
+    announce({
+      id: plan.id,
+      kind: 'sample',
+      ...(sampleBank ? { bank: sampleBank } : {}),
+      requestedAt,
+      startAt: time,
+      outputLatency: latencyOf(audio),
+      level: plan.level,
+      distance: plan.distance,
+      ...(plan.pan === undefined ? {} : { pan: plan.pan }),
+      layers: plan.layers.map((layer) => ({ role: layer.role, url: layer.url, take: layer.take, rate: layer.rate })),
+      ...(plan.tier ? { tier: plan.tier } : {}),
+    })
+    // the instant asked while it is still ahead of the clock, else now: a burst built in different slices starts staggered, as it was asked
+    const buildSample = (): RealizedSampleVoice => realizeSample(plan, { context: audio, output, buffer: (url) => sampleStore.buffer(url), time: Math.max(time, audio.currentTime) })
     const realized = startQueue && !playOptions.urgent ? deferSample(buildSample, voiceId) : buildSample()
     voices.setLength(voiceId, sampleLength(plan, (url) => sampleStore.seconds(url)) + (playOptions.delay ?? 0))
     active.set(voiceId, realized)
@@ -775,13 +779,17 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
         voices: voiceStats.active,
         peak: voiceStats.peak,
         dropped: voiceStats.dropped,
+        lateDrops,
         maxVoices: voiceStats.maxVoices,
         loops: [...loops].filter((loop) => loop.created).length,
       }
     },
     dispose() {
       // closing the context ends every voice; they only leave the limiter
+      // cleared on purpose, not dropped for waiting too long
+      const lateBefore = lateDrops
       startQueue?.clear()
+      lateDrops = lateBefore
       for (const id of active.keys()) voices.release(id)
       for (const loop of [...loops]) loop.stop()
       occluders?.clear()
