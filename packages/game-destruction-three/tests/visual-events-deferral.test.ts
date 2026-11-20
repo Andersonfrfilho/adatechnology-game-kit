@@ -78,7 +78,7 @@ const emitHoles = (world: FakeWorld, count: number, options: { object?: string; 
   const base = (object === 'o2' ? SECOND : 0) + (options.from ?? 0)
   for (let i = 0; i < count; i++) world.emit({ type: 'hole', object, part: 'b', hole: { normal: [0, 1, 0], diameter: 0.01, through: false }, worldPoint: [base + i, 0.2, 0], blow: undefined })
 }
-const emitDetach = (world: FakeWorld, object = 'o1'): void => world.emit({ type: 'detach', object, part: 'b', by: 'force' })
+const emitDetach = (world: FakeWorld, object = 'o1'): void => world.emit({ type: 'detach', object, joint: 'j', parts: ['base', 'b'], by: 'break', groups: [['base', 'b']] })
 const shotsOf = (heard: readonly Heard[], object = 'o1'): number[] => heard.filter((h) => h.key.startsWith('shot_') && (object === 'o2') === h.x >= SECOND).map((h) => h.x - (object === 'o2' ? SECOND : 0))
 const sequence = (count: number, from = 0): number[] => Array.from({ length: count }, (_, i) => from + i)
 const visualQueueOf = (renderer: ReturnType<typeof scene>['renderer']) => renderer.deferredQueues().find((entry) => entry.queue.id === DEFERRED_QUEUE_ID.DESTRUCTION_VISUAL_EVENTS)!.queue

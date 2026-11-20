@@ -53,12 +53,12 @@ export class VisualBacklog {
     return older === 0 ? 0 : Math.ceil(older / (window - oldest))
   }
 
-  /** Applies, in order, the events whose object `matches` and takes them out: they go before a structural event of the same object, whose part may then belong to another one. */
-  take(matches: (objectId: string) => boolean, apply: (event: DestructionEvent) => void): void {
+  /** Applies, in order, the events that `matches` and takes them out: they go before a structural event of the same object, whose part may then belong to another one. */
+  take(matches: (event: DestructionEvent) => boolean, apply: (event: DestructionEvent) => void): void {
     if (this.live === 0) return
     for (let i = this.head; i < this.events.length; i++) {
       const event = this.events[i]
-      if (event === undefined || !matches(event.object)) continue
+      if (event === undefined || !matches(event)) continue
       this.events[i] = undefined
       this.live--
       apply(event)

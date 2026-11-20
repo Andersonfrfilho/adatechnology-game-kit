@@ -79,3 +79,44 @@ quadro, ordem; fila visual sem orçamento: nada adiado; `flush` aplica backlog e
 
 Gates: typecheck destruction-three sem erro; destruction-three 692 testes; game-test-room 481 (inclui `step-equivalence*`); floorplan-three (golden,
 blast, breach, destruction) 125; `check:layers` e `kit-audit --strict-clocks` sem novidade; nenhum golden mudou; `room.ts` 5621. Ganho em ms não medido aqui.
+
+## Revisão 2 — por peça
+
+A regra "objeto com estrutural no lote" mata o ganho quando a casa é um objeto só. Agora é por (objeto, peça): `TouchedParts` (`touched-parts.ts`),
+reaproveitado entre lotes (sem alocação por evento).
+
+### Levantamento: o que cada estrutural toma
+
+| Tipo | Peças que nomeia / alcance |
+|---|---|
+| `fracture` | `part` (some: `visuals.hide`); depois `splitLoose` separa TODOS os grupos soltos do mundo: as peças de `world.state(obj).groups[1..]` mudam de dono |
+| `detach` | `parts` (as 2 do junta) e `groups` (os do fim da operação); `splitLoose` igual: peças de `groups[1..]` do estado |
+| `collapse` | `parts` (a lista) e `splitLoose`: `groups[1..]` |
+| `chip` | `part`, mas `clearDecals` varre os decals de TODAS as peças do objeto dentro da caixa do chip (centro, tamanho/2 + 0,05 m, `rotation`) e `decals.clearInside` do vfx: alcance por REGIÃO do mundo, delimitável porque a caixa vem no evento (`torn` volta antes: conta mesmo assim, por cautela) |
+| `stage`, `dent`, `bend`, `burnout`, `expose`, `spall`, `drip`, `leak`, `ignite`, `primed`, `extinguish` | só a `part` (deformam, queimam ou soltam fragmento daquela peça; nenhum limpa marca de outra) |
+| `explode` | nenhuma peça: empurra peças/objetos (viram corpo, as marcas seguem a malha); o objeto em movimento já não adia (`isMovingPiece`) |
+| `settle`, `subside`, `destroyed` | o objeto inteiro (`settle`/`subside` mexem no nó do solo de todas as peças; `destroyed` encerra o objeto): regra por objeto só nesses |
+
+`adoptSplit` move para o objeto novo as peças de `world.state(newId).parts` (os grupos soltos), com seus `PartVis`, malhas e decals; o `partVis` das peças
+sai do objeto de origem: marca aplicada depois se perde. Por isso o grupo solto entra no conjunto.
+
+### O que foi implementado
+
+- Conjunto tocado = peças nomeadas + peças de `groups[1..]` (estado do mundo e `groups` do `detach`) + caixas de `chip`. Um visual vai no tique, antes
+  do estrutural, só se `touches(evento)`: peça no conjunto, caixa de chip contendo o ponto do decal (`hole`/`exitPoint`/`crack`/`ricochet`/`debris`),
+  objeto inteiro tocado, ou visual sem `part` de objeto com peça tocada. Os outros vão para o dreno (K por objeto) e o resto para o backlog.
+- `releaseVisualsBefore` (backlog antes do estrutural) e `releaseVisualsBeforeSplit` (antes de `splitChecked`, com as peças dos grupos soltos de
+  `looseToCheck`) e a decisão de não adiar passam a usar o mesmo critério por peça; `VisualBacklog.take` recebe o evento.
+- `EventOrder` não mudou (o caminho síncrono, sem host, fica idêntico; os goldens dependem dele).
+- Frequência (T2.0, 1 explosão): 11 `fracture`, 559 `damage` e 1 `explode`; `settle`/`subside`/`destroyed` não aparecem nas explosões medidas, então a
+  regra por objeto que sobra quase nunca dispara.
+
+### Teste na ordem de produção (`visual-events-per-part.test.ts`)
+
+Um muro de 100 peças, bloqueio com `chip` em 3 peças e `fracture` em 1, 301 marcas (3 por peça + 1 numa vizinha dentro da caixa do primeiro chip):
+**no tique 13 visuais** (as 12 das peças tocadas + a da vizinha dentro da caixa); **no quadro do golpe 17** (os 16 primeiros do objeto + 1 do piso da
+fila); **no backlog 271**. Depois de drenar, as marcas por peça são idênticas ao caminho síncrono sem host, e um `chip` depois de marcas que esperavam
+no backlog apaga as da sua caixa e só elas. Limite: acima de 48 marcas por malha (o teto do `Visuals`) quais são descartadas depende da ordem de aplicação.
+
+Gates: typecheck destruction-three sem erro; destruction-three 695 testes; game-test-room 481 (inclui `step-equivalence*`); floorplan-three (golden,
+exact-golden, blast, breach, destruction) 125, sem diff; `check:layers` e `kit-audit --strict-clocks` sem novidade; `room.ts` 5621. Ganho em ms não medido.

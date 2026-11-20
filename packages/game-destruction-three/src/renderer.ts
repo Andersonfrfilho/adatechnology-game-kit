@@ -12,6 +12,7 @@ import { BlastWakes, PhysicsCostMeter, chooseForPhysics, physicsPieceCount, reso
 import type { BlastWake, DebrisCostSample, ResolvedBlastDebris, WorkUnitCosts } from './blast-debris'
 import { EventOrder, isStructuralEvent } from './event-class'
 import { VisualBacklog } from './visual-backlog'
+import { CHIP_DECAL_EDGE, TouchedParts, splitsGroups } from './touched-parts'
 import { FragmentSystem } from './fragments'
 import { GroundSpots } from './ground'
 import type { Bound, HostVis, MeshVis, PartBox, PartVis, PieceBody, PieceRound } from './internal'
@@ -53,8 +54,6 @@ const COLLAPSE_CLOUD_KG = 1000
 /** Colour of bare rebar (the cages' material) and of a bar that came down; the steel of a bar weighs this much per cubic metre when the catalogue has no steel. */
 const REBAR_COLOR = 0x74665c
 const STEEL_DENSITY = 7850
-/** Metres around a unit that came out within which its decals go too: the plaster over it and the ragged edge that breaks with it. */
-const CHIP_DECAL_EDGE = 0.05
 /** Radius of the rim of torn fibres around a hole in wood, in hole diameters. */
 /**
  * A round on concrete, stone or brick knocks a cone out of the face around its hole (front-face cratering): about five calibres across (a 7.62 leaves a crater of
@@ -455,7 +454,9 @@ class Renderer implements DestructionRenderer {
   private readonly eventOrder = new EventOrder()
   /** The visual events of a blow past the first `IMPACT_VISUAL_EVENTS`, put off for the frames that follow (only while a budget owns `visualQueue`). */
   private readonly visualBacklog = new VisualBacklog()
-  private readonly structuralObjects = new Set<string>()
+  /** What the structural events of the batch take from the parts of their objects, and the parts of the loose groups about to split: a visual event of those goes before them. */
+  private readonly batchTouched = new TouchedParts()
+  private readonly looseTouched = new TouchedParts()
   /** true once a frame budget owns the backlog: only then are visual events put off. */
   private visualAttached = false
   /** The budget's frame number as the events queue last saw it; undefined with no budget polling. */
@@ -1262,12 +1263,22 @@ class Renderer implements DestructionRenderer {
   }
 
   private isLeftForFrame(event: DestructionEvent): boolean {
-    return !isStructuralEvent(event) && !this.structuralObjects.has(event.object) && !this.looseToCheck.has(event.object) && !this.isMovingPiece(event.object)
+    return !isStructuralEvent(event) && !this.batchTouched.touches(event) && !this.looseTouched.touches(event) && !this.isMovingPiece(event.object)
   }
 
   private markStructuralObjects(events: readonly DestructionEvent[], end: number): void {
-    this.structuralObjects.clear()
-    for (let i = 0; i < end; i++) if (isStructuralEvent(events[i]!)) this.structuralObjects.add(events[i]!.object)
+    this.batchTouched.clear()
+    for (let i = 0; i < end; i++) {
+      const event = events[i]!
+      if (isStructuralEvent(event)) this.batchTouched.note(event, splitsGroups(event) ? this.world.state(event.object)?.groups : undefined)
+    }
+    this.markLooseParts()
+  }
+
+  /** The parts of the loose groups the objects to check will split off (`splitChecked`). */
+  private markLooseParts(): void {
+    this.looseTouched.clear()
+    for (const objectId of this.looseToCheck.keys()) this.looseTouched.addLooseGroups(objectId, this.world.state(objectId)?.groups)
   }
 
   /** A piece that is awake: it moves between the event and the frame that would draw its mark, so its marks are never put off. */
@@ -1279,13 +1290,14 @@ class Renderer implements DestructionRenderer {
   /** Applies the visual events put off for the objects in `structuralObjects`: their marks must land before the structural event moves the part. */
   private releaseVisualsBefore(): void {
     if (this.visualBacklog.size === 0) return
-    this.visualBacklog.take((objectId) => this.structuralObjects.has(objectId), (event) => this.applyBacklogged(event))
+    this.visualBacklog.take((event) => this.batchTouched.touches(event), (event) => this.applyBacklogged(event))
   }
 
   /** The objects about to split their loose groups draw their put-off marks first: afterwards the parts belong to pieces and `partVis` no longer finds them. */
   private releaseVisualsBeforeSplit(): void {
     if (this.visualBacklog.size === 0 || this.looseToCheck.size === 0) return
-    this.visualBacklog.take((objectId) => this.looseToCheck.has(objectId), (event) => this.applyBacklogged(event))
+    this.markLooseParts()
+    this.visualBacklog.take((event) => this.looseTouched.touches(event), (event) => this.applyBacklogged(event))
   }
 
   private applyBacklogged(event: DestructionEvent): void {
@@ -1329,7 +1341,7 @@ class Renderer implements DestructionRenderer {
 
   /** The first `IMPACT_VISUAL_EVENTS` visual events of an object in a frame's drain apply now; later ones go to the backlog. True when put off. */
   private putOffVisual(event: DestructionEvent): boolean {
-    if (isStructuralEvent(event) || this.looseToCheck.has(event.object) || this.isMovingPiece(event.object)) return false
+    if (isStructuralEvent(event) || this.looseTouched.touches(event) || this.isMovingPiece(event.object)) return false
     if (this.impactFrame !== this.currentFrame) {
       this.impactFrame = this.currentFrame ?? -1
       this.impactCounts.clear()
@@ -1366,9 +1378,9 @@ class Renderer implements DestructionRenderer {
     if (this.visualBacklog.size === 0) return
     this.movingPieces.clear()
     this.visualBacklog.take(
-      (objectId) => {
-        let isMoving = this.movingPieces.get(objectId)
-        if (isMoving === undefined) this.movingPieces.set(objectId, (isMoving = this.isMovingPiece(objectId)))
+      (event) => {
+        let isMoving = this.movingPieces.get(event.object)
+        if (isMoving === undefined) this.movingPieces.set(event.object, (isMoving = this.isMovingPiece(event.object)))
         return isMoving
       },
       (event) => this.applyBacklogged(event),
