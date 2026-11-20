@@ -61,6 +61,9 @@ const jitteredAt = (hertz: number, seed: number): FrameTimes => {
 
 // spec 017 D5(b) prototype: BLAST_SLICES=3 runs the strike sliced over 3 ticks
 const BLAST_SLICES = Number(process.env.BLAST_SLICES ?? 1)
+// WAVE_SPEED=<m/s> runs the strike as a wave front (design-onda §2)
+const WAVE_SPEED = Number(process.env.WAVE_SPEED ?? 0)
+const WAVE_START = Number(process.env.WAVE_START ?? 0)
 
 type SchedulerHolder = { readonly frameParts: { readonly scheduler: Scheduler } }
 
@@ -72,7 +75,7 @@ const stateOf = (room: TestRoom, loop: PhysicsLoop | null): string => {
 
 /** The hash of every tick `0..TICKS-1`, with the frame time `frameTimes` gives: the actions are by tick index, the hash is the state when the tick ends. */
 const hashesPerTick = (variant: { readonly loop: PhysicsLoop | null; readonly hasWorkBudget?: boolean }, frameTimes: FrameTimes): string[] => {
-  const room = makeRoom({ catalog: [...demoItems('en'), SOBRADO], worldOptions: { seed: 7, ...(BLAST_SLICES > 1 ? { blast: { slices: BLAST_SLICES } } : {}) }, ...(variant.loop ? { physics: variant.loop } : {}), ...(variant.hasWorkBudget ? { debris: { workBudget: { tier: 1 } } } : {}) })
+  const room = makeRoom({ catalog: [...demoItems('en'), SOBRADO], worldOptions: { seed: 7, ...(BLAST_SLICES > 1 ? { blast: { slices: BLAST_SLICES } } : {}), ...(WAVE_SPEED > 0 ? { blast: { waveSpeed: WAVE_SPEED, waveStart: WAVE_START } } : {}) }, ...(variant.loop ? { physics: variant.loop } : {}), ...(variant.hasWorkBudget ? { debris: { workBudget: { tier: 1 } } } : {}) })
   const { scheduler } = (room as unknown as SchedulerHolder).frameParts
   const sobrado = room.spawn('sobrado', [0, 0, -9]).objectId
   const hashes: string[] = []

@@ -4742,7 +4742,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /** Slices asked by the `explode` being run; `blastPlain` takes it once, so a chained blast (`drainBlasts`) stays whole. */
   let sliceRequest = 1
   type SlicedBlast = {
-    readonly items: ReadonlyArray<{ readonly object: string; readonly part: string; readonly cls: SliceClass }>
+    readonly items: ReadonlyArray<{ readonly object: string; readonly part: string; readonly cls: SliceClass; readonly dist: number }>
     /** `bounds[k]`: the end (exclusive) of slice `k` in `items`. */
     readonly bounds: readonly number[]
     next: number
@@ -4755,12 +4755,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     readonly src: string | undefined
     readonly tnt: number
     readonly fireball: Fireball
+    /** Wave front mode (`BlastOptions.waveSpeed`): each listed part's distance, sorted, and the front's speed and start time; `bounds` is unused. */
+    readonly wave?: { readonly speed: number; readonly start: number; readonly startTime: number; readonly dists: readonly number[] }
   }
   const slicedBlasts: SlicedBlast[] = []
   type SliceClass = 'breach' | 'fail' | 'units' | 'hit' | 'plain'
   // prototype instrumentation only (wall clock, never read by the simulation): per slice, parts and ms by cost class, on `globalThis.__blastSliceStats`
-  type SliceStat = { k: number; age: number; parts: number; ms: number; byClass: Record<string, { n: number; ms: number }>; top: Array<[string, number]> }
-  const sliceStatsHost = globalThis as { __blastSliceStats?: SliceStat[] }
+  type SliceStat = { k: number; age: number; frame?: number; parts: number; ms: number; byClass: Record<string, { n: number; ms: number }>; bins: Record<number, { n: number; ms: number }>; top: Array<[string, number]> }
+  const sliceStatsHost = globalThis as { __blastSliceStats?: SliceStat[]; __gaugeFrame?: number }
+  let waveSpeedRequest = Infinity
+  let waveStartRequest = 0
   // ms per part on the room's house (gauge, plain = 0.015 ms): a laid wall the charge breaches ~9.7, a failing part ~0.4, a hit part ~0.13, a laid part ~0.08
   const SLICE_WEIGHTS: Record<SliceClass, number> = { plain: 1, hit: 9, units: 5, fail: 27, breach: 650 }
   /** Updates between two slices (`BlastOptions.sliceGap`), set by `explode`. */
@@ -4791,8 +4795,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     blastTntPerJoule = sb.tnt
     blastFireball = sb.fireball
     try {
-      const k = sb.bounds.findIndex((bound) => bound >= end)
-      const stat: SliceStat = { k, age: sb.age, parts: 0, ms: 0, byClass: {}, top: [] }
+      const k = sb.wave ? sb.age : sb.bounds.findIndex((bound) => bound >= end)
+      const stat: SliceStat = { k, age: sb.age, ...(sliceStatsHost.__gaugeFrame === undefined ? {} : { frame: sliceStatsHost.__gaugeFrame }), parts: 0, ms: 0, byClass: {}, bins: {}, top: [] }
       for (; sb.next < end; sb.next++) {
         const item = sb.items[sb.next]!
         const o = objects.get(item.object)
@@ -4806,11 +4810,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         const c = (stat.byClass[item.cls] ??= { n: 0, ms: 0 })
         c.n++
         c.ms += ms
+        const bin = (stat.bins[Math.floor(item.dist)] ??= { n: 0, ms: 0 })
+        bin.n++
+        bin.ms += ms
         stat.top.push([`${item.cls}:${item.part}`, ms])
       }
       stat.top = stat.top.sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id, ms]) => [id, Math.round(ms * 100) / 100])
       stat.ms = Math.round(stat.ms * 100) / 100
       for (const c of Object.values(stat.byClass)) c.ms = Math.round(c.ms * 100) / 100
+      for (const c of Object.values(stat.bins)) c.ms = Math.round(c.ms * 100) / 100
       ;(sliceStatsHost.__blastSliceStats ??= []).push(stat)
     } finally {
       blastTntPerJoule = outerTnt
@@ -4828,7 +4836,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         if (estimate) listed.push({ object: o.id, part: p.spec.id, order, ...estimate })
       }
     })
-    listed.sort((a, b) => a.dist - b.dist || a.order - b.order)
+    const waveSpeed = waveSpeedRequest
+    waveSpeedRequest = Infinity
+    // the wave (design-onda §2.2) orders by distance, then object id, then part id; a NaN distance is never reached
+    if (Number.isFinite(waveSpeed)) {
+      for (let i = listed.length - 1; i >= 0; i--) if (Number.isNaN(listed[i]!.dist)) listed.splice(i, 1)
+      listed.sort((a, b) => a.dist - b.dist || (a.object < b.object ? -1 : a.object > b.object ? 1 : a.part < b.part ? -1 : a.part > b.part ? 1 : 0))
+    } else listed.sort((a, b) => a.dist - b.dist || a.order - b.order)
     const total = listed.reduce((sum, item) => sum + item.weight, 0)
     const bounds = new Array<number>(slices).fill(listed.length)
     let before = 0
@@ -4837,11 +4851,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       for (let j = 0; j < k; j++) if (bounds[j] === listed.length) bounds[j] = i
       before += listed[i]!.weight
     }
-    const sb: SlicedBlast = { items: listed, bounds, next: 0, age: 0, gap: sliceGapRequest, point, energy, radius, src, tnt: blastTntPerJoule, fireball: blastFireball }
+    // the first shell is declared (`waveStart`) and always covers the fireball (design-onda §2.1)
+    const wave = Number.isFinite(waveSpeed) ? { speed: waveSpeed, start: Math.max(waveStartRequest, blastFireball.radius), startTime: time, dists: listed.map((item) => item.dist) } : undefined
+    const sb: SlicedBlast = { items: listed, bounds, next: 0, age: 0, gap: sliceGapRequest, point, energy, radius, src, tnt: blastTntPerJoule, fireball: blastFireball, ...(wave ? { wave } : {}) }
     const results = new Map<string, HitResult>()
     for (const o of reached) results.set(o.id, { object: o.id, damage: 0, penetrated: false, exitEnergy: 0, events: [] })
     const start = cur.length
-    runSlice(sb, bounds[0]!, results)
+    runSlice(sb, wave ? (wave.start + 1e-9 >= radius ? listed.length : waveEnd(wave, wave.start)) : bounds[0]!, results)
     const events = cur.slice(start)
     if (sb.next < listed.length) slicedBlasts.push(sb)
     const out: HitResult[] = []
@@ -4853,13 +4869,33 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return out
   }
 
-  /** In each update: the slices of the sliced blasts that are due. */
+  /** Wave front mode: the end (exclusive) of the listed parts the front at `front` metres has reached. */
+  const waveEnd = (wave: NonNullable<SlicedBlast['wave']>, front: number): number => {
+    let end = 0
+    while (end < wave.dists.length && wave.dists[end]! <= front) end++
+    return end
+  }
+
+  /** In each update: the slices of the sliced blasts that are due; a wave front is at `start + speed * (time - startTime)` and ends at the radius. */
   const advanceSlicedBlasts = () => {
     for (let i = 0; i < slicedBlasts.length; ) {
       const sb = slicedBlasts[i]!
       sb.age++
-      const last = Math.min(sb.bounds.length - 1, Math.floor((sb.age - 1) / sb.gap))
-      if (last >= 1) runSlice(sb, sb.bounds[last]!)
+      if (sb.wave) {
+        const front = sb.wave.start + sb.wave.speed * (time - sb.wave.startTime)
+        runSlice(sb, front + 1e-9 >= sb.radius ? sb.items.length : waveEnd(sb.wave, front))
+        // a leak opened by this shell inside the fireball lights, as in `explode` (design-onda §2.1)
+        const outerFireball = blastFireball
+        blastFireball = sb.fireball
+        try {
+          lightLeaksNear(sb.point, sb.fireball.radius)
+        } finally {
+          blastFireball = outerFireball
+        }
+      } else {
+        const last = Math.min(sb.bounds.length - 1, Math.floor((sb.age - 1) / sb.gap))
+        if (last >= 1) runSlice(sb, sb.bounds[last]!)
+      }
       if (sb.next >= sb.items.length) slicedBlasts.splice(i, 1)
       else i++
     }
@@ -4935,7 +4971,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /** The legacy blast: every part of every object, then every impl, each at full strength. */
   const blastPlain = (point: Vec3, energy: number, radius: number, src?: string, lethal?: number): HitResult[] => {
-    const slices = sliceRequest
+    const slices = Number.isFinite(waveSpeedRequest) ? Math.max(2, sliceRequest) : sliceRequest
     sliceRequest = 1
     const out: HitResult[] = []
     const reached: ObjRT[] = []
@@ -5986,14 +6022,19 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       blastProbe.partsNear = 0
       const slices = Math.max(1, Math.floor(blast?.slices ?? options.blast?.slices ?? 1))
       const gap = Math.max(1, Math.floor(blast?.sliceGap ?? options.blast?.sliceGap ?? 1))
+      const waveSpeed = blast?.waveSpeed ?? options.blast?.waveSpeed ?? Infinity
+      const waveStart = blast?.waveStart ?? options.blast?.waveStart ?? 0
       return withCollapses(
         run(() => {
           sliceRequest = slices
           sliceGapRequest = gap
+          waveSpeedRequest = waveSpeed > 0 ? waveSpeed : Infinity
+          waveStartRequest = waveStart > 0 ? waveStart : 0
           try {
             return blastWorld(point, energy, radius, source, blast)
           } finally {
             sliceRequest = 1
+            waveSpeedRequest = Infinity
           }
         }),
       )

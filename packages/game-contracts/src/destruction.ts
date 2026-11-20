@@ -459,6 +459,13 @@ export interface BlastOptions {
   slices?: number
   /** Prototype (spec 017, D5 b): updates between two slices (default 1): slice `k` runs in the `k * sliceGap + 1`-th `update` after `explode`. */
   sliceGap?: number
+  /**
+   * Prototype (spec 017, D5 b, design-onda §2.1): the plain blast as a front, `front(t) = max(waveStart, fireball radius) + waveSpeed * (time - time at explode)`, in m/s.
+   * `explode` runs the parts within the first shell, each `update` the parts the front has reached, and the rest when it reaches the radius. Unset or `Infinity`: the whole blast in `explode`.
+   */
+  waveSpeed?: number
+  /** Prototype (design-onda §2.1): metres the wave resolves inside `explode` itself (default 0; the fireball radius at least). */
+  waveStart?: number
 }
 
 /**

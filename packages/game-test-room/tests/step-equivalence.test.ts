@@ -18,6 +18,9 @@ import { makeRoom } from './helpers'
 // RECORD_STEP_BASELINE=1 writes the fixture from the code as it is (done once, before T3.3/T3.4); the test never writes it otherwise.
 // spec 017 D5(b) prototype: BLAST_SLICES=3 runs the strike sliced over 3 ticks
 const BLAST_SLICES = Number(process.env.BLAST_SLICES ?? 1)
+// WAVE_SPEED=<m/s> runs the strike as a wave front (design-onda §2)
+const WAVE_SPEED = Number(process.env.WAVE_SPEED ?? 0)
+const WAVE_START = Number(process.env.WAVE_START ?? 0)
 const FIXTURE = resolve(process.cwd(), 'tests/fixtures/step-equivalence.json')
 const FRAMES = 180
 const BLAST_JOULES = 4_000_000
@@ -94,7 +97,7 @@ const verify = (variant: string, hashes: FrameHash[]): void => {
 
 describe('the room simulates the same scene to the same bytes at 1/60 s per frame (spec 010 T3.2)', () => {
   it('on the kit own solver: a 4 MJ blast on the sobrado, a fire, spilled fuel and water, fast forward on for 20 frames', () => {
-    const room = makeRoom({ catalog: [...demoItems('en'), SOBRADO], worldOptions: { seed: 7, ...(BLAST_SLICES > 1 ? { blast: { slices: BLAST_SLICES } } : {}) } })
+    const room = makeRoom({ catalog: [...demoItems('en'), SOBRADO], worldOptions: { seed: 7, ...(BLAST_SLICES > 1 ? { blast: { slices: BLAST_SLICES } } : {}), ...(WAVE_SPEED > 0 ? { blast: { waveSpeed: WAVE_SPEED, waveStart: WAVE_START } } : {}) } })
     const hashes = record(room, null)
     expect(new Set(hashes.map((pair) => pair[1])).size).toBeGreaterThan(60)
     expect(room.log.entries({ type: 'ignite' }).length).toBeGreaterThan(0)
@@ -106,7 +109,7 @@ describe('the room simulates the same scene to the same bytes at 1/60 s per fram
     const engine = await createJoltEngine()
     const world = engine.createWorld({ ...KIT_WORLD })
     const loop = createPhysicsLoop(world)
-    const room = makeRoom({ catalog: [...demoItems('en'), SOBRADO], worldOptions: { seed: 7, ...(BLAST_SLICES > 1 ? { blast: { slices: BLAST_SLICES } } : {}) }, physics: loop })
+    const room = makeRoom({ catalog: [...demoItems('en'), SOBRADO], worldOptions: { seed: 7, ...(BLAST_SLICES > 1 ? { blast: { slices: BLAST_SLICES } } : {}), ...(WAVE_SPEED > 0 ? { blast: { waveSpeed: WAVE_SPEED, waveStart: WAVE_START } } : {}) }, physics: loop })
     const hashes = record(room, loop)
     expect(loop.frame.steps).toBeLessThanOrEqual(2)
     expect(loop.frame.time).toBeCloseTo(FRAMES / 60, 6)

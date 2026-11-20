@@ -394,6 +394,9 @@ export async function inPage(job) {
       fire()
       actionMs.push(performance.now() - lateStart)
     }
+    // spec 017 D5(b) prototype: the frame index the world's slice stats are stamped with
+    const gaugeHost = /** @type {{ __gaugeFrame?: number }} */ (/** @type {unknown} */ (window))
+    gaugeHost.__gaugeFrame = fire ? 0 : (gaugeHost.__gaugeFrame ?? -1) + 1
     const queuesBefore = frameLabels.length > 0 ? queueSpent() : []
     const started = performance.now()
     if (!(fire && job.isF0Late)) frameStartMs = started
@@ -600,6 +603,9 @@ export async function runRoomExplosion({ playwright, chrome, root }) {
   const rounds = Number(process.env.ROOM_EXPLOSION_ROUNDS ?? 5)
   const blastSlices = Math.max(1, Math.floor(Number(process.env.ROOM_EXPLOSION_BLAST_SLICES ?? 1)) || 1)
   const blastSliceGap = Math.max(1, Math.floor(Number(process.env.ROOM_EXPLOSION_BLAST_SLICE_GAP ?? 1)) || 1)
+  const blastWaveSpeed = Number(process.env.ROOM_EXPLOSION_BLAST_WAVE_SPEED) > 0 ? Number(process.env.ROOM_EXPLOSION_BLAST_WAVE_SPEED) : undefined
+  const blastWaveStart = Math.max(0, Number(process.env.ROOM_EXPLOSION_BLAST_WAVE_START ?? 0) || 0)
+  if (blastWaveSpeed !== undefined) console.log(`room-explosion: blast as a wave front at ${blastWaveSpeed} m/s from ${blastWaveStart} m (ROOM_EXPLOSION_BLAST_WAVE_SPEED / _START, spec 017 D5 b prototype)`)
   if (blastSlices > 1) console.log(`room-explosion: blast sliced in ${blastSlices}, ${blastSliceGap} tick(s) apart (ROOM_EXPLOSION_BLAST_SLICES / _SLICE_GAP, spec 017 D5 b prototype)`)
   const frames = Number(process.env.ROOM_EXPLOSION_FRAMES ?? 660)
   const budget = { p99: Number(process.env.ROOM_EXPLOSION_P99_MS ?? 4), max: Number(process.env.ROOM_EXPLOSION_MAX_MS ?? 5) }
@@ -630,6 +636,7 @@ export async function runRoomExplosion({ playwright, chrome, root }) {
       await page.evaluate(inPage, { stage: /** @type {const} */ ('prepare'), weather: kind.split('+')[1] ?? 'none' })
       // spec 017 D5(b) prototype: the blast's per-part work over this many ticks (BlastOptions.slices)
       if (blastSlices > 1) await page.evaluate(([slices, sliceGap]) => /** @type {{ __testRoom: { setBlast(next: { slices: number, sliceGap: number }): void } }} */ (/** @type {unknown} */ (window)).__testRoom.setBlast({ slices, sliceGap }), [blastSlices, blastSliceGap])
+      if (blastWaveSpeed !== undefined) await page.evaluate(([waveSpeed, waveStart]) => /** @type {{ __testRoom: { setBlast(next: { waveSpeed: number, waveStart: number }): void } }} */ (/** @type {unknown} */ (window)).__testRoom.setBlast({ waveSpeed, waveStart }), [blastWaveSpeed, blastWaveStart])
       const load = loadavg()[0] ?? 0
       const cdp = await page.context().newCDPSession(page)
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle })
@@ -640,7 +647,7 @@ export async function runRoomExplosion({ playwright, chrome, root }) {
       if (groundStats) console.log(`room-explosion: ${variant} ${throttle}x ${kind}${stageLabels ? ' (stages)' : ''}${paced ? ' paced' : ''}: ground tiles ${JSON.stringify(groundStats)}`)
       if (!timings) throw new Error('no timings')
       // spec 017 D5(b) prototype: what each slice of the blast cost in the world (BlastOptions.slices)
-      const sliceStats = blastSlices > 1 ? await page.evaluate(() => /** @type {{ __blastSliceStats?: unknown }} */ (/** @type {unknown} */ (window)).__blastSliceStats, undefined) : undefined
+      const sliceStats = blastSlices > 1 || blastWaveSpeed !== undefined ? await page.evaluate(() => /** @type {{ __blastSliceStats?: unknown }} */ (/** @type {unknown} */ (window)).__blastSliceStats, undefined) : undefined
       if (sliceStats) console.log(`room-explosion: slices ${variant} ${throttle}x ${kind}${stageLabels ? ' (stages)' : ''}: ${JSON.stringify(sliceStats)}`)
       const moduleIds = await page.evaluate(() => /** @type {{ __roomExplosionModules?: string[] }} */ (/** @type {unknown} */ (window)).__roomExplosionModules ?? [], undefined)
       const actions = await page.evaluate(() => /** @type {{ __roomExplosionActions?: number[] }} */ (/** @type {unknown} */ (window)).__roomExplosionActions ?? [], undefined)
@@ -766,7 +773,7 @@ export async function runRoomExplosion({ playwright, chrome, root }) {
   const out = process.env.ROOM_EXPLOSION_OUT
   if (out) {
     mkdirSync(dirname(out), { recursive: true })
-    writeFileSync(out, JSON.stringify({ date: new Date().toISOString(), note: PROXY_NOTE, machine, budget, rounds, frames, frameSeconds: FRAME_SECONDS, budgetMode: mode, gatedThrottles: [...gated], errors, cells, stageLabels: STAGE_LABELS, ...(hasFrameParts ? { frameLabels: FRAME_LABELS, frameExtras: FRAME_EXTRAS } : {}), frameMetrics: frameMeasure.metrics, gate: { compared: frameVerdict.compared, status: frameVerdict.status, reason: frameVerdict.reason, physicsCompared: isBaseInMode, problems: frameVerdict.problems, skipped: frameVerdict.skipped }, worstFrames: worst }, null, 1))
+    writeFileSync(out, JSON.stringify({ date: new Date().toISOString(), note: PROXY_NOTE, machine, budget, rounds, frames, frameSeconds: FRAME_SECONDS, budgetMode: mode, gatedThrottles: [...gated], errors, cells, stageLabels: STAGE_LABELS, ...(hasFrameParts ? { frameLabels: FRAME_LABELS, frameExtras: FRAME_EXTRAS } : {}), frameMetrics: frameMeasure.metrics, gate: { compared: frameVerdict.compared, status: frameVerdict.status, reason: frameVerdict.reason, physicsCompared: isBaseInMode, problems: frameVerdict.problems, skipped: frameVerdict.skipped }, worstFrames: worst, earlyFrames: stageFrames.filter((entry) => entry.frame <= 5).map((entry) => ({ kind: entry.kind, round: entry.round, frame: entry.frame, updateMs: entry.updateMs, actionMs: entry.actionMs, destrEvents: entry.parts?.destrEvents, explode: entry.parts?.explode })) }, null, 1))
     console.log(`room-explosion: report written to ${out}`)
   }
   const failed = blocked || errors.length > 0
