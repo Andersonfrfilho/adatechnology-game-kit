@@ -83,6 +83,8 @@ const IMPACT_VISUAL_EVENTS = 16
 const VISUAL_WINDOW_FRAMES = 3
 /** Put-off visual events a frame with no spare time must still apply: the window may stretch past `VISUAL_WINDOW_FRAMES` for a backlog bigger than this drains in it. */
 const VISUAL_EVENTS_PER_FRAME = 96
+/** Put-off visual events kept for one object: past it the oldest is drawn as the new one comes in, so a flush that cannot wait (a split, a settle) never draws more than this. */
+const VISUAL_BACKLOG_PER_OBJECT = 512
 /** Fragments of a fracture spawned in one go before the frame budget is looked at, so a small break is never split over frames. */
 const MIN_FRAGMENTS_PER_SLICE = 8
 
@@ -467,10 +469,6 @@ class Renderer implements DestructionRenderer {
   /** true while a put-off event is applied: its hit point was noted when it was put off, so a newer note is not overwritten. */
   private isBacklogApply = false
   private readonly movingPieces = new Map<string, boolean>()
-  /** Frames the budget has polled the backlog: a put-off event is overdue from tick `queuedAt + VISUAL_WINDOW_FRAMES`. */
-  private visualTick = 0
-  private visualPolledFrame: number | undefined
-  private visualPolled = false
   /** How long the last put-off event took to apply, by the budget's clock: an event that does not fit what is left of the deadline waits. */
   private lastVisualMs = 0
   private stalledFrames = 0
@@ -493,10 +491,7 @@ class Renderer implements DestructionRenderer {
   }
   private readonly visualQueue: DeferredQueue = {
     id: DEFERRED_QUEUE_ID.DESTRUCTION_VISUAL_EVENTS,
-    pending: (frame) => {
-      this.pollVisualFrame(frame)
-      return this.visualBacklog.size
-    },
+    pending: (frame) => this.noteFrame(frame) + this.visualBacklog.size,
     run: (deadline, clock) => this.runVisualBacklog(deadline, clock),
     flush: () => this.flushVisualBacklog(),
     attach: () => {
@@ -923,6 +918,8 @@ class Renderer implements DestructionRenderer {
   }
 
   makePiece(objectId: string, options: MakePieceOptions = {}): Piece {
+    // the marks put off for it are drawn where it stands now, before it is shoved (a blast's push may wait in the wake queue)
+    this.visualBacklog.take((event) => event.object === objectId, (event) => this.applyBacklogged(event))
     this.staticDirty.add(objectId)
     const b = this.bounds.get(objectId)
     if (!b) throw new Error(`game-destruction-three: object "${objectId}" is not bound`)
@@ -1289,7 +1286,7 @@ class Renderer implements DestructionRenderer {
 
   /** Applies the visual events put off for the objects in `structuralObjects`: their marks must land before the structural event moves the part. */
   private releaseVisualsBefore(): void {
-    if (this.visualBacklog.size === 0) return
+    if (!this.visualBacklog.hasObject((objectId) => this.batchTouched.records(objectId))) return
     this.visualBacklog.take((event) => this.batchTouched.touches(event), (event) => this.applyBacklogged(event))
   }
 
@@ -1297,6 +1294,7 @@ class Renderer implements DestructionRenderer {
   private releaseVisualsBeforeSplit(): void {
     if (this.visualBacklog.size === 0 || this.looseToCheck.size === 0) return
     this.markLooseParts()
+    if (!this.visualBacklog.hasObject((objectId) => this.looseTouched.records(objectId))) return
     this.visualBacklog.take((event) => this.looseTouched.touches(event), (event) => this.applyBacklogged(event))
   }
 
@@ -1322,14 +1320,6 @@ class Renderer implements DestructionRenderer {
     return 0
   }
 
-  private pollVisualFrame(frame: number | undefined): void {
-    if (frame === undefined) return
-    this.visualPolled = true
-    if (frame === this.visualPolledFrame) return
-    this.visualPolledFrame = frame
-    this.visualTick++
-  }
-
   private flushVisualBacklog(): void {
     for (let event = this.visualBacklog.shift(); event; event = this.visualBacklog.shift()) this.applyBacklogged(event)
   }
@@ -1352,16 +1342,16 @@ class Renderer implements DestructionRenderer {
       return false
     }
     this.hitPoints.note(event, this.time)
-    this.visualBacklog.push(event, this.visualTick)
+    // past the cap the object's oldest mark is drawn now: what must be drawn all at once (a split, a settle) is then bounded
+    if (this.visualBacklog.countOf(event.object) >= VISUAL_BACKLOG_PER_OBJECT) this.applyBacklogged(this.visualBacklog.shiftOf(event.object)!)
+    this.visualBacklog.push(event, this.currentFrame ?? 0)
     return true
   }
 
   /** The put-off visual events in order: the owed ones whatever the deadline says (the window), then while they fit the time left. Without a window (no budget) one unit. */
   private runVisualBacklog(deadline: number, clock: () => number): number {
-    if (!this.visualPolled) this.visualTick++
-    this.visualPolled = false
     this.releaseMovingPieces()
-    const owed = this.visualAttached ? Math.min(VISUAL_EVENTS_PER_FRAME, Math.max(1, this.visualBacklog.owed(this.visualTick, VISUAL_WINDOW_FRAMES))) : 1
+    const owed = this.visualAttached && this.currentFrame !== undefined ? Math.min(VISUAL_EVENTS_PER_FRAME, Math.max(1, this.visualBacklog.owed(this.currentFrame, VISUAL_WINDOW_FRAMES))) : 1
     let ran = 0
     while (this.visualBacklog.size > 0) {
       if (ran >= owed && !this.visualFits(deadline, clock)) break
@@ -1375,7 +1365,7 @@ class Renderer implements DestructionRenderer {
 
   /** The marks put off for a piece that woke up since are drawn now, before it moves further. */
   private releaseMovingPieces(): void {
-    if (this.visualBacklog.size === 0) return
+    if (!this.visualBacklog.hasObject((objectId) => this.isMovingPiece(objectId))) return
     this.movingPieces.clear()
     this.visualBacklog.take(
       (event) => {

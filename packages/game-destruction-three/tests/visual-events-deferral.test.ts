@@ -11,6 +11,7 @@ const FRAME = 1 / 60
 const IMPACT = 16
 const PER_FRAME = 96
 const WINDOW = 3
+const BACKLOG_CAP = 512
 /** The second object's marks sound at x from here up, so the two objects' sounds tell apart. */
 const SECOND = 100_000
 
@@ -141,13 +142,13 @@ describe('what is put off is drawn within the window, in order, and never more t
     expect(shotsOf(heard, 'o2')).toEqual(sequence(100))
   })
 
-  it('1000 marks with no spare time: every frame draws at most the cap (and the first marks of the blow), all drawn, in order', () => {
+  it('1000 marks with no spare time: the first frame draws the first marks and what passes the backlog cap, every later one at most the cap; all drawn, in order', () => {
     const { world, heard, tickThenFrame } = hosted(0)
     emitHoles(world, 1000, { object: 'o2' })
     const counts = framesUntil(tickThenFrame, () => shotsOf(heard, 'o2').length, 1000, 40)
     expect(counts[counts.length - 1]).toBe(1000)
     const steps = counts.map((count, i) => count - (i === 0 ? 0 : counts[i - 1]!))
-    expect(steps[0]).toBeLessThanOrEqual(IMPACT + PER_FRAME)
+    expect(steps[0]).toBeLessThanOrEqual(1000 - BACKLOG_CAP + PER_FRAME)
     for (const step of steps.slice(1)) expect(step).toBeLessThanOrEqual(PER_FRAME)
     expect(shotsOf(heard, 'o2')).toEqual(sequence(1000))
   })
@@ -222,13 +223,13 @@ describe('a put-off mark lands before the structural event of its object, and ne
     expect(shotsOf(heard, 'o2')).toEqual(sequence(60))
   })
 
-  it('marks put off for an object that becomes a piece are drawn at the next frame, before it moves on', () => {
+  it('marks put off for an object that becomes a piece are drawn when it does, before anything shoves it', () => {
     const { world, heard, frame, renderer } = hosted(0)
     emitHoles(world, 60, { object: 'o2' })
     frame()
     expect(visualQueueOf(renderer).pending()).toBeGreaterThan(0)
     renderer.makePiece('o2')
-    frame()
+    expect(visualQueueOf(renderer).pending()).toBe(0)
     expect(shotsOf(heard, 'o2')).toEqual(sequence(60))
   })
 })

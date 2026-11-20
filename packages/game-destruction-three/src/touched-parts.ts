@@ -1,6 +1,7 @@
 import type { DestructionEvent } from '@adatechnology/game-destruction'
 
 import { isStructuralEvent } from './event-class'
+import { DECAL_LIFT_MAX, DECAL_SNAP } from './visual'
 
 /** How far past the box of a unit that came out of a wall its marks are wiped (m): the ragged edge of plaster around it. */
 export const CHIP_DECAL_EDGE = 0.05
@@ -9,6 +10,8 @@ type Groups = readonly (readonly string[])[]
 type Point = readonly number[]
 
 const BOX_STRIDE = 10
+/** A mark is drawn on the face under the event's point, so it can lie this far (m) from the point the event carries; `clearDecals` wipes by where it was drawn. */
+const DECAL_REACH = DECAL_SNAP + DECAL_LIFT_MAX
 
 /** The part a visual event is about, when it has one. */
 function partOf(event: DestructionEvent): string | undefined {
@@ -26,6 +29,8 @@ export class TouchedParts {
   private readonly wholeObjects = new Set<string>()
   private readonly spare: Array<Set<string>> = []
   private readonly chipObjects: string[] = []
+  private readonly chipObjectSet = new Set<string>()
+  private readonly groupsSeen = new Set<Groups>()
   private readonly chipBoxes: number[] = []
 
   clear(): void {
@@ -36,6 +41,8 @@ export class TouchedParts {
     this.parts.clear()
     this.wholeObjects.clear()
     this.chipObjects.length = 0
+    this.chipObjectSet.clear()
+    this.groupsSeen.clear()
     this.chipBoxes.length = 0
   }
 
@@ -50,7 +57,9 @@ export class TouchedParts {
 
   /** The parts of every group but the first: the loose ones, which a split moves to objects of their own. */
   addLooseGroups(objectId: string, groups: Groups | undefined): void {
-    if (!groups) return
+    // once per list per batch: a collapse of hundreds of fractures names the same loose group in each
+    if (!groups || this.groupsSeen.has(groups)) return
+    this.groupsSeen.add(groups)
     for (let i = 1; i < groups.length; i++) for (const partId of groups[i]!) this.addPart(objectId, partId)
   }
 
@@ -99,15 +108,21 @@ export class TouchedParts {
       const partId = partOf(event)
       if (partId === undefined || set.has(partId)) return true
     }
-    return this.chipObjects.length > 0 && this.isInsideChip(event)
+    return this.chipObjectSet.has(objectId) && this.isInsideChip(event)
+  }
+
+  /** True when something is recorded for the object: a part, the whole object or a chip box. */
+  records(objectId: string): boolean {
+    return this.parts.has(objectId) || this.wholeObjects.has(objectId) || this.chipObjectSet.has(objectId)
   }
 
   private addChip(event: Extract<DestructionEvent, { type: 'chip' }>): void {
     this.chipObjects.push(event.object)
+    this.chipObjectSet.add(event.object)
     const { center, size, rotation } = event
     this.chipBoxes.push(
       center[0], center[1], center[2],
-      size[0] / 2 + CHIP_DECAL_EDGE, size[1] / 2 + CHIP_DECAL_EDGE, size[2] / 2 + CHIP_DECAL_EDGE,
+      size[0] / 2 + CHIP_DECAL_EDGE + DECAL_REACH, size[1] / 2 + CHIP_DECAL_EDGE + DECAL_REACH, size[2] / 2 + CHIP_DECAL_EDGE + DECAL_REACH,
       rotation[0], rotation[1], rotation[2], rotation[3],
     )
   }

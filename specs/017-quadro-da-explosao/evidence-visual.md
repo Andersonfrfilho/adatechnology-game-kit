@@ -120,3 +120,64 @@ no backlog apaga as da sua caixa e só elas. Limite: acima de 48 marcas por malh
 
 Gates: typecheck destruction-three sem erro; destruction-three 695 testes; game-test-room 481 (inclui `step-equivalence*`); floorplan-three (golden,
 exact-golden, blast, breach, destruction) 125, sem diff; `check:layers` e `kit-audit --strict-clocks` sem novidade; `room.ts` 5621. Ganho em ms não medido.
+
+## Revisão 3
+
+### 1. O que cada visual chama (`case` de `applyEvent`)
+
+| Tipo | O que o `case` chama | Estrutural? |
+|---|---|---|
+| `damage` | `activate(object, part)` só para `heat`/`fire`/`explosive` (mapa de apresentação) | não |
+| `hole` | `onHole`: `drawHoleMark` (decals `addCrack`/`addSpall`/`addHole` na malha), `vfx.burst` (faíscas, poeira), `sound` | não |
+| `crack` | `onCrack`: `drawCrackMark` (decals `addStairCrack`/`addCrack`) e `impactSound`. **Não** chama `onFracture`: esse é o `case 'fracture'` (a linha apontada na revisão); `hide`, `spawnFragments`, `splitLoose` e `loosenIfFootless` só saem dele | não |
+| `ricochet` | `vfx.burst('sparks')`, `partVis` (leitura), `sound` | não |
+| `debris` | `vfx.burst` com `debrisOptions` (leitura de material/cor) | não |
+| `melt` | `activate` e um chiado limitado por `throttles` (`sound`); **não** esconde a peça (`visuals.hide` só em `fracture` e em `drawPartState`, que é `redraw`) | não |
+| `disassemble_progress` | `sound` limitado por `throttles` | não |
+| `reveal`, `stress`, `sway`, `blast`, `body`, `fragment_hit` | sem `case`: só o prólogo comum (`staticDirty.add`, `releaseBatched`, `hitPoints.note`) | não |
+
+Nenhum tipo mudou de classe; `EVENT_CLASS` e o teste que lista todos os tipos ficam como estavam. Nenhum visual sorteia em `this.rng`, cria corpo, mexe em
+colisão ou escreve no `log`; portanto nenhum fixture/golden mudaria por reclassificação (e `step-equivalence*` passam).
+
+### 2. Custo do conjunto tocado
+`addLooseGroups` registra cada lista de grupos uma vez por lote (conjunto `groupsSeen`, por identidade da lista, limpo no `clear()`): um colapso de 500
+fraturas com grupo solto de 800 peças soma 800 `Set.add`, não 400 mil. `world.state(obj).groups` está atualizado quando o evento é aplicado: o
+`run` do mundo faz `settleAllStructure()` (que roda `recomputeGroups`) antes de `emitDetaches()` (`world.ts` ~729-738), e o renderer só aplica os
+eventos depois que a operação voltou (no tique, ou no dreno do quadro). Pode estar mais NOVO que o evento (outra operação no meio), nunca mais velho; é o
+mesmo estado que `splitLoose` lê.
+
+### 3. Backlog indexado por objeto
+`VisualBacklog` conta eventos por objeto: `releaseVisualsBefore`, `releaseVisualsBeforeSplit` e `releaseMovingPieces` só varrem o backlog quando algum
+objeto tocado (ou peça em movimento) tem eventos esperando; o teste de caixa de chip só roda para objetos com `chip` no lote (`chipObjectSet`).
+
+### 4. Teto do backlog por objeto
+`VISUAL_BACKLOG_PER_OBJECT = 512`: ao passar disso o evento mais antigo do objeto é aplicado na hora em que o novo entra (`shiftOf`); o pior
+descarregamento por `settle`/`subside`/`destroyed`/split fica em 512 por objeto. Teste: 3000 marcas num objeto, `pending() <= 512`, todas desenhadas.
+
+### 5. `makePiece`
+`pieceSys.create` cria o corpo acordado, e o empurrão de `loosen` pode esperar na fila `blastWakes`. `makePiece` agora aplica o backlog do objeto antes de
+medir e criar o corpo (teste com `explode` + `shoveable`, e teste direto).
+
+### 6. Caixa de chip
+`clearDecals` apaga pelo centro do decal, que `onFace` projeta até `DECAL_SNAP` (3 cm) e eleva até 2,5 mm da face. Em vez de reimplementar `clearDecals`
+(trocá-la poderia virar uma aresta de ponto flutuante nos goldens), a caixa do teste ganha essa folga (`DECAL_SNAP + DECAL_LIFT_MAX`, exportadas de `visual.ts`):
+cobre o ponto cru mais o deslocamento máximo da projeção. Limite honesto: na cena de teste (caixas finas) `onFace` não chega a projetar, então a folga
+está coberta por raciocínio e por um teste de borda, não por um caso em que a projeção a exija.
+
+### 7. Quadro por número
+O backlog guarda o número de quadro (`currentFrame`, só pelo número recebido em `pending(frame)`); a idade é `quadro - quadro de entrada`. Sem estado por
+consulta: perguntar de novo no mesmo quadro não muda nada. O `run` sem número de quadro vale 1 unidade. `checkDeferredQueue` roda de verdade, com
+preenchimento manual e com preenchimento por quadros do orçamento.
+
+### 8. Testes (ordem de produção, comparando por posição e peça)
+`visual-events-review.test.ts` (11) e `visual-wall.ts`: `fracture` no tique seguinte em peças com marcas na fila; `detach` e `collapse` com grupos reais;
+`settle` e `destroyed`; `explode` com `loosen`; duas paredes na mesma explosão; borda da caixa do chip; mais de 48 marcas numa malha (em um golpe o
+mesmo conjunto; entre golpes quais ficam acima do teto depende da ordem de aplicação: só aparência); teto do backlog; quadro idempotente. A assinatura é
+a posição local de cada marca por peça, igual no caminho síncrono e no hospedado.
+
+### Adiável depois da revisão (contagens T2.0, 1 explosão no `blast`)
+Visuais: 559 `damage` + 68 `debris` + 20 `crack` = 647; estruturais: 11 `fracture`, 21 `detach`, 10 `stage`, 7 `spall`, 2 `chip`, 2 `dent` = 53. Os 647
+continuam adiáveis; ficam no tique só os das peças tocadas (as nomeadas e as dos grupos que soltam), e no quadro os 16 primeiros por objeto.
+
+Gates: typecheck sem erro; destruction-three 706 testes; game-test-room 481; floorplan-three (golden, exact-golden, blast, breach, destruction) 125; `check:layers` e
+`kit-audit --strict-clocks` sem novidade; nenhum golden mudou; `room.ts` 5621. Ganho em ms não medido.

@@ -152,7 +152,9 @@ const sameRange = (a: ArrayLike<number>, b: ArrayLike<number>, range: readonly [
 }
 
 /** Metres along its normal a mark looks for the drawn face under it (`onFace`). */
-const DECAL_SNAP = 0.03
+export const DECAL_SNAP = 0.03
+/** The most a mark is lifted off its face (m): the hole's, the largest of the lifts. */
+export const DECAL_LIFT_MAX = 0.0025
 /** Metres a stair-step crack sits off the face, and how narrow its far end is (share of its width). */
 const STAIR_CRACK_LIFT = 0.002
 const STAIR_CRACK_TAPER = 0.35
