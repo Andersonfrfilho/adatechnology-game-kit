@@ -11,6 +11,7 @@ import { WorkBudget, WorkQueue } from '@adatechnology/game-physics'
 import { BlastWakes, PhysicsCostMeter, chooseForPhysics, physicsPieceCount, resolveBlastDebris, resolveWorkUnitCosts, splitWorkUnits } from './blast-debris'
 import type { BlastWake, DebrisCostSample, ResolvedBlastDebris, WorkUnitCosts } from './blast-debris'
 import { EventOrder, isStructuralEvent } from './event-class'
+import { VisualBacklog } from './visual-backlog'
 import { FragmentSystem } from './fragments'
 import { GroundSpots } from './ground'
 import type { Bound, HostVis, MeshVis, PartBox, PartVis, PieceBody, PieceRound } from './internal'
@@ -77,6 +78,10 @@ const TRICKLE_EVERY = 0.25
 const TRICKLE_MAX = 24
 /** Frames in a row with a structural event waiting and no tick to apply it in, after which a frame drain applies everything (a paused or skipped simulation). */
 const STALLED_FRAMES = 8
+/** The visual events of one blow that are applied in the blow's own frame, in the order of emission (a lone shot makes fewer and is drawn whole); the rest wait for the frame's spare time. */
+const IMPACT_VISUAL_EVENTS = 16
+/** Frames, the blow's frame included, a put-off visual event may wait before it is applied whatever the deadline says. */
+const VISUAL_WINDOW_FRAMES = 3
 /** Fragments of a fracture spawned in one go before the frame budget is looked at, so a small break is never split over frames. */
 const MIN_FRAGMENTS_PER_SLICE = 8
 
@@ -446,13 +451,30 @@ class Renderer implements DestructionRenderer {
   /** true while the host applies the structural events itself, at the end of each tick (`applyStructuralEvents`): a frame drain leaves them, and what waits behind them, for the next tick. */
   private structuralInTick = false
   private readonly eventOrder = new EventOrder()
+  /** The visual events of a blow past the first `IMPACT_VISUAL_EVENTS`, put off for the frames that follow (only while a budget owns `visualQueue`). */
+  private readonly visualBacklog = new VisualBacklog()
+  private readonly structuralObjects = new Set<string>()
+  /** true once a frame budget owns the backlog: only then are visual events put off. */
+  private visualAttached = false
+  /** The budget's frame number as the events queue last saw it; undefined with no budget polling. */
+  private currentFrame: number | undefined
+  /** The frame the visual events of the blow being applied were counted in, and how many of them were. */
+  private impactFrame = -1
+  private impactCount = 0
+  /** Frames the budget has polled the backlog: a put-off event is overdue from tick `queuedAt + VISUAL_WINDOW_FRAMES`. */
+  private visualTick = 0
+  private visualPolledFrame: number | undefined
+  private visualPolled = false
+  /** How long the last put-off event took to apply, by the budget's clock: an event that does not fit what is left of the deadline waits. */
+  private lastVisualMs = 0
   private stalledFrames = 0
   private watchedFrame = -1
   private readonly eventQueue: DeferredQueue = {
     id: DEFERRED_QUEUE_ID.DESTRUCTION_EVENTS,
-    pending: (frame) => this.watchStall(frame) + this.appliableEvents() + this.slices.length + this.splitQueue.size + this.looseLeft(),
+    pending: (frame) => this.noteFrame(frame) + this.watchStall(frame) + this.appliableEvents() + this.slices.length + this.splitQueue.size + this.looseLeft(),
     run: (deadline, clock) => this.runBudgeted(deadline, clock),
     flush: () => {
+      this.flushVisualBacklog()
       for (let guard = 0; guard < 16 && this.queue.length + this.slices.length + this.splitQueue.size + this.looseLeft() > 0; guard++) this.runBudgeted(Infinity, () => 0, true)
       if (!this.prefitAttached) this.prefitQueue.flush()
     },
@@ -461,6 +483,22 @@ class Renderer implements DestructionRenderer {
     },
     detach: () => {
       this.attached = false
+    },
+  }
+  private readonly visualQueue: DeferredQueue = {
+    id: DEFERRED_QUEUE_ID.DESTRUCTION_VISUAL_EVENTS,
+    pending: (frame) => {
+      this.pollVisualFrame(frame)
+      return this.visualBacklog.size
+    },
+    run: (deadline, clock) => this.runVisualBacklog(deadline, clock),
+    flush: () => this.flushVisualBacklog(),
+    attach: () => {
+      this.visualAttached = true
+    },
+    detach: () => {
+      this.visualAttached = false
+      this.flushVisualBacklog()
     },
   }
   /** true once a frame budget owns the fitting ahead: the events drain no longer does it. */
@@ -1181,6 +1219,7 @@ class Renderer implements DestructionRenderer {
   deferredQueues(): readonly DeferredQueueRegistration[] {
     return [
       { queue: this.eventQueue, options: { ...DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.DESTRUCTION_EVENTS], mustDrain: true } },
+      { queue: this.visualQueue, options: DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.DESTRUCTION_VISUAL_EVENTS] },
       { queue: this.prefitQueue, options: DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.DESTRUCTION_PREFIT] },
       { queue: this.settledBatches.queue, options: DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.SETTLED_BATCH] },
     ]
@@ -1206,6 +1245,7 @@ class Renderer implements DestructionRenderer {
     let end = ordered.length
     while (end > 0 && !isStructuralEvent(ordered[end - 1]!)) end--
     this.requeue(ordered, end)
+    this.releaseVisualsBefore(ordered, end)
     for (let i = 0; i < end; i++) {
       try {
         this.apply(ordered[i]!)
@@ -1213,6 +1253,88 @@ class Renderer implements DestructionRenderer {
         if (typeof console !== 'undefined') console.error('game-destruction-three: failed to apply', ordered[i]!.type, err)
       }
     }
+  }
+
+  /** Applies the visual events put off for an object that has a structural event in `events` before `end`: its mark must land before the structural event moves the part. */
+  private releaseVisualsBefore(events: readonly DestructionEvent[], end: number): void {
+    if (this.visualBacklog.size === 0) return
+    this.structuralObjects.clear()
+    for (let i = 0; i < end; i++) if (isStructuralEvent(events[i]!)) this.structuralObjects.add(events[i]!.object)
+    this.visualBacklog.takeObjects(this.structuralObjects, (event) => this.applySafely(event))
+  }
+
+  /** The objects about to split their loose groups draw their put-off marks first: afterwards the parts belong to pieces and `partVis` no longer finds them. */
+  private releaseVisualsBeforeSplit(): void {
+    if (this.visualBacklog.size === 0 || this.looseToCheck.size === 0) return
+    this.structuralObjects.clear()
+    for (const objectId of this.looseToCheck.keys()) this.structuralObjects.add(objectId)
+    this.visualBacklog.takeObjects(this.structuralObjects, (event) => this.applySafely(event))
+  }
+
+  private applySafely(event: DestructionEvent): void {
+    try {
+      this.apply(event)
+    } catch (err) {
+      if (typeof console !== 'undefined') console.error('game-destruction-three: failed to apply', event.type, err)
+    }
+  }
+
+  private noteFrame(frame: number | undefined): number {
+    if (frame !== undefined) this.currentFrame = frame
+    return 0
+  }
+
+  private pollVisualFrame(frame: number | undefined): void {
+    if (frame === undefined) return
+    this.visualPolled = true
+    if (frame === this.visualPolledFrame) return
+    this.visualPolledFrame = frame
+    this.visualTick++
+  }
+
+  private flushVisualBacklog(): void {
+    for (let event = this.visualBacklog.shift(); event; event = this.visualBacklog.shift()) this.applySafely(event)
+  }
+
+  /** Visual events are put off only with a budget owning the backlog and the structural ones applied in the tick (so none is in this drain), never in a flush. */
+  private canPutOffVisuals(all: boolean): boolean {
+    return this.visualAttached && this.structuralInTick && !all && this.currentFrame !== undefined && this.stalledFrames < STALLED_FRAMES
+  }
+
+  /** The first `IMPACT_VISUAL_EVENTS` visual events of a blow (of a frame's drain) apply now; later ones go to the backlog. True when put off. */
+  private putOffVisual(event: DestructionEvent): boolean {
+    if (isStructuralEvent(event)) return false
+    if (this.impactFrame !== this.currentFrame) {
+      this.impactFrame = this.currentFrame ?? -1
+      this.impactCount = 0
+    }
+    if (this.impactCount < IMPACT_VISUAL_EVENTS) {
+      this.impactCount++
+      return false
+    }
+    this.visualBacklog.push(event, this.visualTick)
+    return true
+  }
+
+  /** The put-off visual events in order: the owed ones whatever the deadline says (the window), then while they fit the time left. Without a window (no budget) one unit. */
+  private runVisualBacklog(deadline: number, clock: () => number): number {
+    if (!this.visualPolled) this.visualTick++
+    this.visualPolled = false
+    const owed = this.visualAttached ? this.visualBacklog.owed(this.visualTick, VISUAL_WINDOW_FRAMES) : 1
+    let ran = 0
+    while (this.visualBacklog.size > 0) {
+      if (ran >= owed && !this.visualFits(deadline, clock)) break
+      const started = clock()
+      this.applySafely(this.visualBacklog.shift()!)
+      this.lastVisualMs = clock() - started
+      ran++
+    }
+    return ran
+  }
+
+  private visualFits(deadline: number, clock: () => number): boolean {
+    const left = deadline - clock()
+    return left > 0 && left >= this.lastVisualMs
   }
 
   /** Puts `events` from `from` on, back at the front of the queue, in order (no spread: a blast leaves tens of thousands). */
@@ -1246,7 +1368,9 @@ class Renderer implements DestructionRenderer {
     if (this.work) return this.runWork(this.work, all)
     // events produced while applying (a hard landing calls `hit`) wait for the next frame
     const batch = this.eventOrder.arrange(this.queue.splice(0, this.appliableEvents(all)))
+    const canPutOff = this.canPutOffVisuals(all)
     if (this.stalledFrames >= STALLED_FRAMES) this.stalledFrames = 0
+    this.releaseVisualsBefore(batch, batch.length)
     const outerClock = this.drainClock
     this.drainClock = clock
     this.sliceDeadline = deadline
@@ -1258,13 +1382,11 @@ class Renderer implements DestructionRenderer {
           this.requeue(batch, i)
           return ran
         }
-        try {
-          this.apply(batch[i]!)
-        } catch (err) {
-          if (typeof console !== 'undefined') console.error('game-destruction-three: failed to apply', batch[i]!.type, err)
-        }
+        if (canPutOff && this.putOffVisual(batch[i]!)) continue
+        this.applySafely(batch[i]!)
         ran++
       }
+      this.releaseVisualsBeforeSplit()
       // after the events, as under the budget: a group a blow of this frame looses keeps the split it gets in the event
       ran += this.splitChecked(deadline, ran)
       if (this.queue.length === 0 && this.slices.length === 0 && this.looseToCheck.size === 0) ran += this.runPrefitDetached(deadline, clock, ran === 0)
@@ -1280,6 +1402,7 @@ class Renderer implements DestructionRenderer {
    * it happened; it only leaves less of the budget; the groups it looses split in it while they fit, `splitWithin`). No clock is read. `all` runs everything (a flush).
    */
   private runWork(work: WorkBudget, all: boolean): number {
+    this.flushVisualBacklog()
     const batch = this.eventOrder.arrange(this.queue.splice(0, this.queue.length))
     this.workFocus = this.o.focus?.()
     const outerDeadline = this.sliceDeadline
@@ -3549,6 +3672,7 @@ class Renderer implements DestructionRenderer {
     const ofFamily = (key: string): boolean => [...family].some((id) => key.startsWith(`${id}|`))
     // an event still waiting would bring an effect of theirs back after they left
     for (let i = this.queue.length - 1; i >= 0; i--) if (family.has(this.queue[i]!.object)) this.queue.splice(i, 1)
+    this.visualBacklog.remove((id) => family.has(id))
     this.splitQueue.remove((entry) => family.has(entry.objectId))
     for (const id of family) this.looseToCheck.delete(id)
     for (const [key, a] of [...this.active]) if (family.has(a.object)) this.active.delete(key)
@@ -3622,6 +3746,7 @@ class Renderer implements DestructionRenderer {
     // what was bound is gone: the next read measures what is left, all of it
     this.staticAll = true
     this.queue.length = 0
+    this.visualBacklog.clear()
     this.slices.length = 0
     this.splitQueue.clear()
     this.looseToCheck.clear()

@@ -114,8 +114,9 @@ describe('the renderer queues', () => {
   it('registers the events as mustDrain and the others with the kit priorities', () => {
     const { renderer } = mergedHouse()
     const byId = new Map(renderer.deferredQueues().map((entry) => [entry.queue.id, entry.options]))
-    expect([...byId.keys()].sort()).toEqual([DEFERRED_QUEUE_ID.DESTRUCTION_EVENTS, DEFERRED_QUEUE_ID.DESTRUCTION_PREFIT, DEFERRED_QUEUE_ID.SETTLED_BATCH].sort())
+    expect([...byId.keys()].sort()).toEqual([DEFERRED_QUEUE_ID.DESTRUCTION_EVENTS, DEFERRED_QUEUE_ID.DESTRUCTION_VISUAL_EVENTS, DEFERRED_QUEUE_ID.DESTRUCTION_PREFIT, DEFERRED_QUEUE_ID.SETTLED_BATCH].sort())
     expect(byId.get(DEFERRED_QUEUE_ID.DESTRUCTION_EVENTS)).toEqual({ ...DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.DESTRUCTION_EVENTS], mustDrain: true })
+    expect(byId.get(DEFERRED_QUEUE_ID.DESTRUCTION_VISUAL_EVENTS)).toEqual(DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.DESTRUCTION_VISUAL_EVENTS])
     expect(byId.get(DEFERRED_QUEUE_ID.DESTRUCTION_PREFIT)).toEqual(DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.DESTRUCTION_PREFIT])
     expect(byId.get(DEFERRED_QUEUE_ID.SETTLED_BATCH)).toEqual(DEFERRED_PRIORITY[DEFERRED_QUEUE_ID.SETTLED_BATCH])
     expect(renderer.deferredQueue()).toBe(queueOf(renderer, DEFERRED_QUEUE_ID.DESTRUCTION_EVENTS))

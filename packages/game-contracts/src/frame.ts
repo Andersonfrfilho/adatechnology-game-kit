@@ -46,6 +46,7 @@ export interface DeferredQueueOptions {
 /** The ids of the kit's queues: what `DeferredQueue.id` says and what `DEFERRED_PRIORITY` is keyed by. */
 export const DEFERRED_QUEUE_ID = {
   DESTRUCTION_EVENTS: 'destruction.events',
+  DESTRUCTION_VISUAL_EVENTS: 'destruction.visual-events',
   BREACH_PAINT: 'floorplan.breach-paint',
   BREACH_CUT: 'floorplan.breach-cut',
   AUDIO_VOICES: 'audio.voices',
@@ -64,6 +65,8 @@ export const DEFERRED_QUEUE_ID = {
 /** Default priorities and reserves of the kit's queues; a host may override any of them. */
 export const DEFERRED_PRIORITY = {
   [DEFERRED_QUEUE_ID.DESTRUCTION_EVENTS]: { priority: 300, phase: 'present' },
+  // the marks and particles of a blast past the first ones: after the walls' paint, every frame (the 3-frame window needs a poll each frame)
+  [DEFERRED_QUEUE_ID.DESTRUCTION_VISUAL_EVENTS]: { priority: 245, phase: 'present', minEveryFrames: 1 },
   // every frame: the walls cut since the last frame are painted once each, and a hole must show in the frame of the blast
   [DEFERRED_QUEUE_ID.BREACH_CUT]: { priority: 260, phase: 'present', minEveryFrames: 1 },
   [DEFERRED_QUEUE_ID.BREACH_PAINT]: { priority: 250, phase: 'present', minEveryFrames: 1 },
