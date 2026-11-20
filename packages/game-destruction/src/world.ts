@@ -4738,6 +4738,114 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return res
   }
 
+  // Spec 017 D5(b) prototype: a top-level `explode` with `slices` > 1 runs the per-part work of the plain blast over that many updates, nearest part first
+  /** Slices asked by the `explode` being run; `blastPlain` takes it once, so a chained blast (`drainBlasts`) stays whole. */
+  let sliceRequest = 1
+  type SlicedBlast = {
+    readonly items: ReadonlyArray<{ readonly object: string; readonly part: string }>
+    /** `bounds[k]`: the end (exclusive) of slice `k` in `items`. */
+    readonly bounds: readonly number[]
+    next: number
+    /** Updates seen since the explode: slice `k` runs in the update where `age` reaches `k + 1` (the room's tick runs `explode` before `world.update`). */
+    age: number
+    readonly point: Vec3
+    readonly energy: number
+    readonly radius: number
+    readonly src: string | undefined
+    readonly tnt: number
+    readonly fireball: Fireball
+  }
+  const slicedBlasts: SlicedBlast[] = []
+  const SLICE_WEIGHT_HIT = 2
+  const SLICE_WEIGHT_UNITS = 8
+  const SLICE_WEIGHT_FAIL = 40
+
+  /** How far the blast is from the part and a rough cost of its share, from the same wave `blastPart` reads (no shelter, no strength share). */
+  const blastEstimate = (o: ObjRT, p: PartRT, point: Vec3, energy: number, radius: number): { dist: number; weight: number } | null => {
+    if (isLost(p)) return null
+    const { c, q } = partXf(o, p)
+    const lp = toLocal(c, q, point)
+    const dist = distanceToShape(p.spec.shape, lp)
+    if (dist >= radius) return null
+    const mat = p.mat
+    const side = Math.hypot(lp[0], lp[1], lp[2])
+    const toward: Vec3 = side > 1e-6 ? [lp[0] / side, lp[1] / side, lp[2] / side] : [0, 1, 0]
+    const solid = p.spec.thickness === undefined ? Math.min(1, p.st.mass / Math.max(mat.density * partVolume(p.spec.shape), 1e-9)) : 1
+    const wave = waveWork({ tnt: energy * blastTntPerJoule, distance: dist, reach: 1, area: projectedArea(p.spec.shape, toward) * solid, mass: p.st.mass, thickness: p.thickness })
+    const Ein = wave.energy + wave.shock
+    let weight = 1
+    if (Ein > 20) weight += SLICE_WEIGHT_HIT
+    if (p.spec.units) weight += SLICE_WEIGHT_UNITS
+    if (Ein * DMG_PER_J * (mat.damageScale?.explosive ?? 1) >= p.st.hp) weight += SLICE_WEIGHT_FAIL
+    return { dist, weight }
+  }
+
+  /** Runs `items[sb.next, end)` of a sliced blast with its own charge and fireball; a part split off into another object since it was listed is skipped. */
+  const runSlice = (sb: SlicedBlast, end: number, results?: Map<string, HitResult>) => {
+    const outerTnt = blastTntPerJoule
+    const outerFireball = blastFireball
+    blastTntPerJoule = sb.tnt
+    blastFireball = sb.fireball
+    try {
+      for (; sb.next < end; sb.next++) {
+        const item = sb.items[sb.next]!
+        const o = objects.get(item.object)
+        const p = o?.byId.get(item.part)
+        if (!o || !p) continue
+        blastPart(o, p, sb.point, sb.energy, sb.radius, sb.src, results?.get(o.id) ?? { object: o.id, damage: 0, penetrated: false, exitEnergy: 0, events: [] })
+      }
+    } finally {
+      blastTntPerJoule = outerTnt
+      blastFireball = outerFireball
+    }
+  }
+
+  /** The plain blast over `reached`, sliced: every candidate part is listed nearest first (then object, then part order), cut into `slices` of equal estimated cost; the first runs now. */
+  const blastSliced = (reached: readonly ObjRT[], point: Vec3, energy: number, radius: number, src: string | undefined, slices: number): HitResult[] => {
+    const listed: Array<{ object: string; part: string; dist: number; order: number; weight: number }> = []
+    reached.forEach((o, order) => {
+      for (const p of blastCandidates(o, point, radius)) {
+        const estimate = blastEstimate(o, p, point, energy, radius)
+        if (estimate) listed.push({ object: o.id, part: p.spec.id, order, ...estimate })
+      }
+    })
+    listed.sort((a, b) => a.dist - b.dist || a.order - b.order)
+    const total = listed.reduce((sum, item) => sum + item.weight, 0)
+    const bounds = new Array<number>(slices).fill(listed.length)
+    let before = 0
+    for (let i = 0; i < listed.length; i++) {
+      const k = Math.min(slices - 1, Math.floor((slices * before) / total))
+      for (let j = 0; j < k; j++) if (bounds[j] === listed.length) bounds[j] = i
+      before += listed[i]!.weight
+    }
+    const sb: SlicedBlast = { items: listed, bounds, next: 0, age: 0, point, energy, radius, src, tnt: blastTntPerJoule, fireball: blastFireball }
+    const results = new Map<string, HitResult>()
+    for (const o of reached) results.set(o.id, { object: o.id, damage: 0, penetrated: false, exitEnergy: 0, events: [] })
+    const start = cur.length
+    runSlice(sb, bounds[0]!, results)
+    const events = cur.slice(start)
+    if (sb.next < listed.length) slicedBlasts.push(sb)
+    const out: HitResult[] = []
+    for (const r of results.values()) {
+      if (!r.part) continue
+      r.events = events.filter((e) => e.object === r.object)
+      out.push(r)
+    }
+    return out
+  }
+
+  /** In each update: the slices of the sliced blasts that are due. */
+  const advanceSlicedBlasts = () => {
+    for (let i = 0; i < slicedBlasts.length; ) {
+      const sb = slicedBlasts[i]!
+      sb.age++
+      const last = Math.min(sb.bounds.length - 1, sb.age - 1)
+      if (last >= 1) runSlice(sb, sb.bounds[last]!)
+      if (sb.next >= sb.items.length) slicedBlasts.splice(i, 1)
+      else i++
+    }
+  }
+
   // -------------------------------------------------------------------------------------------------------------------------------------------
   // Blast options: shelter, fragment hits, confinement (all off by default)
   // -------------------------------------------------------------------------------------------------------------------------------------------
@@ -4808,12 +4916,20 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /** The legacy blast: every part of every object, then every impl, each at full strength. */
   const blastPlain = (point: Vec3, energy: number, radius: number, src?: string, lethal?: number): HitResult[] => {
+    const slices = sliceRequest
+    sliceRequest = 1
     const out: HitResult[] = []
+    const reached: ObjRT[] = []
     for (const o of [...objects.values()]) {
       if (vec.distance(toWorld(o.st.position, o.st.rotation, o.bc), point) - o.br >= radius) continue
+      if (slices > 1) {
+        reached.push(o)
+        continue
+      }
       const r = blastObject(o, point, energy, radius, src)
       if (r.part) out.push(r)
     }
+    if (slices > 1) out.push(...blastSliced(reached, point, energy, radius, src, slices))
     for (const im of [...impls.values()]) {
       if (implInRange(im, point, radius)) out.push(implHit(im, { type: 'explosive', point, energy, radius, fireball: blastFireball, tnt: energy * blastTntPerJoule, ...(lethal !== undefined ? { lethalRadius: lethal } : {}), ...(src !== undefined ? { source: src } : {}) }))
     }
@@ -5849,7 +5965,17 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     explode(point, energy, radius, source, blast) {
       blastProbe.partsTested = 0
       blastProbe.partsNear = 0
-      return withCollapses(run(() => blastWorld(point, energy, radius, source, blast)))
+      const slices = Math.max(1, Math.floor(blast?.slices ?? options.blast?.slices ?? 1))
+      return withCollapses(
+        run(() => {
+          sliceRequest = slices
+          try {
+            return blastWorld(point, energy, radius, source, blast)
+          } finally {
+            sliceRequest = 1
+          }
+        }),
+      )
     },
     groundLoss(loss) {
       if (!(loss.radius > 0) || !(loss.depth > 0) || !Number.isFinite(loss.x) || !Number.isFinite(loss.z)) return
@@ -6040,6 +6166,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (!(dt > 0)) return []
       return run(() => {
         time += dt
+        advanceSlicedBlasts()
         applyGroundLosses()
         const sources: Array<{ o: ObjRT; p: PartRT; flame: number }> = []
         // a snapshot per pass: objects born during a pass wait for the next, ones removed are skipped
@@ -6111,6 +6238,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     load(snap) {
       if (snap.version !== 1) throw new Error(`unsupported snapshot version ${String(snap.version)}`)
       objects.clear()
+      slicedBlasts.length = 0
       time = snap.time
       rng.set(snap.rng)
       counter = snap.counter ?? 0

@@ -59,6 +59,9 @@ const jitteredAt = (hertz: number, seed: number): FrameTimes => {
   return () => (0.6 + 0.8 * next()) / hertz
 }
 
+// spec 017 D5(b) prototype: BLAST_SLICES=3 runs the strike sliced over 3 ticks
+const BLAST_SLICES = Number(process.env.BLAST_SLICES ?? 1)
+
 type SchedulerHolder = { readonly frameParts: { readonly scheduler: Scheduler } }
 
 const stateOf = (room: TestRoom, loop: PhysicsLoop | null): string => {
@@ -69,7 +72,7 @@ const stateOf = (room: TestRoom, loop: PhysicsLoop | null): string => {
 
 /** The hash of every tick `0..TICKS-1`, with the frame time `frameTimes` gives: the actions are by tick index, the hash is the state when the tick ends. */
 const hashesPerTick = (variant: { readonly loop: PhysicsLoop | null; readonly hasWorkBudget?: boolean }, frameTimes: FrameTimes): string[] => {
-  const room = makeRoom({ catalog: [...demoItems('en'), SOBRADO], worldOptions: { seed: 7 }, ...(variant.loop ? { physics: variant.loop } : {}), ...(variant.hasWorkBudget ? { debris: { workBudget: { tier: 1 } } } : {}) })
+  const room = makeRoom({ catalog: [...demoItems('en'), SOBRADO], worldOptions: { seed: 7, ...(BLAST_SLICES > 1 ? { blast: { slices: BLAST_SLICES } } : {}) }, ...(variant.loop ? { physics: variant.loop } : {}), ...(variant.hasWorkBudget ? { debris: { workBudget: { tier: 1 } } } : {}) })
   const { scheduler } = (room as unknown as SchedulerHolder).frameParts
   const sobrado = room.spawn('sobrado', [0, 0, -9]).objectId
   const hashes: string[] = []

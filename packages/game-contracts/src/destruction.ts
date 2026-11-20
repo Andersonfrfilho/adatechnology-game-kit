@@ -452,6 +452,11 @@ export interface BlastOptions {
   charge?: BlastCharge
   /** Metres of soil over the charge (a buried mine, a camouflet): the soil takes most of the wave, so only a share of it reaches the structures. Read by `world.explode`. Unset or 0: open air, and a basement or a crater floor is not soil cover. The `explode` event still reports the full charge. */
   soilCover?: number
+  /**
+   * Prototype (spec 017, D5 b): the plain blast's per-part work spread over this many world updates, nearest part first, in slices of equal estimated cost (the first in `explode`,
+   * slice `k` in the `k + 1`-th `update` after it). Unset or 1: the whole blast in `explode`, as before. Read by `world.explode` only; ignored with shelter, fragment hits or confinement.
+   */
+  slices?: number
 }
 
 /**

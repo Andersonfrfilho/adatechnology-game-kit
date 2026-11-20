@@ -598,6 +598,8 @@ export async function runRoomExplosion({ playwright, chrome, root }) {
   const hasFrameParts = process.env.ROOM_EXPLOSION_FRAME_PARTS === '1'
   const isRendered = process.env.ROOM_EXPLOSION_RENDER === '1' || kinds.some((kind) => kind.includes('+'))
   const rounds = Number(process.env.ROOM_EXPLOSION_ROUNDS ?? 5)
+  const blastSlices = Math.max(1, Math.floor(Number(process.env.ROOM_EXPLOSION_BLAST_SLICES ?? 1)) || 1)
+  if (blastSlices > 1) console.log(`room-explosion: blast sliced over ${blastSlices} ticks (ROOM_EXPLOSION_BLAST_SLICES, spec 017 D5 b prototype)`)
   const frames = Number(process.env.ROOM_EXPLOSION_FRAMES ?? 660)
   const budget = { p99: Number(process.env.ROOM_EXPLOSION_P99_MS ?? 4), max: Number(process.env.ROOM_EXPLOSION_MAX_MS ?? 5) }
   if (variants.length === 0 || kinds.length === 0 || throttles.length === 0) throw new Error('room-explosion: nothing to measure (check the ROOM_EXPLOSION_* variables)')
@@ -625,6 +627,8 @@ export async function runRoomExplosion({ playwright, chrome, root }) {
       await page.goto(`${pageUrl}?area=floorplan${VARIANTS[/** @type {keyof typeof VARIANTS} */ (variant)]}`, { timeout: 180000 })
       await page.waitForFunction(() => /** @type {{ __testRoom?: unknown }} */ (/** @type {unknown} */ (window)).__testRoom, null, { timeout: 600000 })
       await page.evaluate(inPage, { stage: /** @type {const} */ ('prepare'), weather: kind.split('+')[1] ?? 'none' })
+      // spec 017 D5(b) prototype: the blast's per-part work over this many ticks (BlastOptions.slices)
+      if (blastSlices > 1) await page.evaluate((slices) => /** @type {{ __testRoom: { setBlast(next: { slices: number }): void } }} */ (/** @type {unknown} */ (window)).__testRoom.setBlast({ slices }), blastSlices)
       const load = loadavg()[0] ?? 0
       const cdp = await page.context().newCDPSession(page)
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle })
