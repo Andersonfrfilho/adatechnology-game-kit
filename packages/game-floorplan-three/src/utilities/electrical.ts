@@ -12,6 +12,7 @@ import type { ElectricalInfo, Hex, HouseRecord, HouseRoom, Kernel, KernelUtiliti
 import { cutRun, holdersOf, solidsOf } from './segments.js';
 import { footingJointOf } from '../destruction/footing.js';
 import type { Vec3 } from './segments.js';
+import { serviceDropPoint } from './service-drop.js';
 
 /** A solid copper conductor of the given radius (m) and length (m), in kg. */
 const copperMass = (radius: number, length: number): number => DENSITY.copper! * Math.PI * radius ** 2 * length;
@@ -44,6 +45,15 @@ export function installUtilitiesElectrical(K: Kernel, shared: Shared): void {
       cursor.group = lotGroup; cursor.pc = pieceRecord('pole:' + u.toFixed(1), 'concrete', null, { tags: ['pole'], holder: 'ground', holdJoint: footingJointOf('concrete'), embedment: { depth: buried, width: 0.22 } }); cylBase('plain', u, -below, v, 0.11, h * 0.55 + below, concreteColor); cylBase('plain', u, h * 0.55, v, 0.08, h * 0.45, sh(concreteColor, 0.95));
       bx('wood', u - 0.8, h - 0.7, v - 0.04, u + 0.8, h - 0.62, v + 0.04, 0x6a4a30); for (const dx of [-0.65, -0.2, 0.25, 0.7]) cylBase('plain', u + dx, h - 0.62, v, 0.025, 0.1, 0xd0cfc8); cursor.pc = null;
     };
+    // the entrance post (poste padrão) of a street that brings its own poles: a slim concrete post with no crossarm, the drop tied to a spool on its street face (the plan's `drop[0]`),
+    // a weather head where the conduit starts under it; the conduit itself is the descent's
+    const entrancePost = (u: number, v: number, h: number, anchor: readonly number[]): void => {
+      const buried = postEmbedment(h), below = shared.ctx.visorScene ? 0 : buried, out = v - anchor[1]!, y = anchor[2]!;
+      cursor.group = lotGroup; cursor.pc = pieceRecord('pole:' + u.toFixed(1), 'concrete', null, { tags: ['pole'], holder: 'ground', holdJoint: footingJointOf('concrete'), embedment: { depth: buried, width: 0.16 } });
+      cylBase('plain', u, -below, v, 0.08, h * 0.6 + below, concreteColor); cylBase('plain', u, h * 0.6, v, 0.065, h * 0.4, sh(concreteColor, 0.95));
+      bx('metal', u - 0.02, y - 0.08, v - out + 0.02, u + 0.02, y + 0.08, v - 0.06, 0x6a6c6e); cylBase('plain', u, y - 0.035, v - out, 0.03, 0.07, 0xd0cfc8);
+      bx('metal', u - 0.035, y - 0.15, v - out + 0.02, u + 0.035, y - 0.1, v - out + 0.09, 0x7a7e84); cursor.pc = null;
+    };
     // the wiring of the lot detaches in stretches: the grid in slices at fixed stations along each span (shared by the parallel wires), the drops each in their own spans.
     // A stretch hangs from the solid it lies in (or the one beside it) at the house, else from a pole by a joint that tears: a falling pole does not carry its wires
     const wireSpans = (a: Vec3, b: Vec3, radius: number, id: string, pole: string): void => {
@@ -72,13 +82,13 @@ export function installUtilitiesElectrical(K: Kernel, shared: Shared): void {
     };
     // the street brings its own poles (`serviceFrom`): one drop sags from the street pole to where the plan's entrance takes it, held by the street (the ground) and by the house's solids
     const streetDrop = (from: Vec3, to: Vec3): void => {
-      const n = 8, sag = Math.min(0.8, 0.03 * Math.hypot(to[0] - from[0], to[2] - from[2])), at = (t: number): Vec3 => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t - sag * 4 * t * (1 - t), from[2] + (to[2] - from[2]) * t];
+      const n = 8, at = (t: number): Vec3 => serviceDropPoint(from, to, t);
       for (let i = 0; i < n; i++) wireSpans(at(i / n), at((i + 1) / n), 0.009, 'wiring:service:' + i, 'ground');
       cursor.pc = null;
     };
     if (en) {
-      const P = en.pole, from = shared.ctx.serviceFrom, kitDraws = !!(KV && KV.serviceEntrance);
-      if (P) { if (!kitDraws) pole(P.u, P.v, P.h); info.pole = { pos: [P.u, 0, P.v], h: P.h }; }
+      const P = en.pole, from = shared.ctx.serviceFrom, kitDraws = !!(KV && KV.serviceEntrance), street = !!en.street;
+      if (P) { if (street && en.drop[0]) entrancePost(P.u, P.v, P.h, en.drop[0]); else if (!kitDraws) pole(P.u, P.v, P.h); info.pole = { pos: [P.u, 0, P.v], h: P.h }; }
       const landing = en.drop[0];
       if (from && landing) {
         streetDrop(from, [landing[0], landing[2], landing[1]]);
@@ -88,7 +98,13 @@ export function installUtilitiesElectrical(K: Kernel, shared: Shared): void {
         for (const k of [-1, 1]) pole(P.u + k * 22, P.v, P.h); // neighbouring poles and the grid that follows the street
         wiringSpans(P, en.drop && en.drop.length > 1 && !kitDraws ? en.drop : null);
       }
-      if (en.descent && en.descent.length > 1 && !(KV && (KV.serviceEntrance || !P))) { // drop: steel conduit from the head to the meter box
+      if (street && !P && en.drop[0] && en.descent && en.descent.length > 1) { // no front yard: a steel mast (pontalete) up the facade from the meter's top to over the anchor, the drop tied to a spool on its street side
+        const a = en.drop[0], low = en.descent[en.descent.length - 1]![2]!; cursor.group = lotGroup;
+        cylBase('metal', a[0], low, a[1] - 0.01, 0.025, a[2] + 0.15 - low, 0x8a8e92); cylBase('plain', a[0], a[2] - 0.035, a[1] - 0.06, 0.028, 0.07, 0xd0cfc8);
+      }
+      if (street && en.descent && en.descent.length > 1 && !KV) { // the conduit from the drop's anchor down the post (or the facade's mast) into the meter box, leg by leg
+        cursor.group = lotGroup; for (let i = 1; i < en.descent.length; i++) { const a = en.descent[i - 1]!, b = en.descent[i]!; const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); if (L < 1e-3) continue; _q.setFromUnitVectors(_Y, _v3.set((b[0] - a[0]) / L, (b[2] - a[2]) / L, (b[1] - a[1]) / L)); put('metal', 'cyl', (a[0] + b[0]) / 2, (a[2] + b[2]) / 2, (a[1] + b[1]) / 2, _q, 0.036, L, 0.036, 0x8a8e92); }
+      } else if (!street && en.descent && en.descent.length > 1 && !(KV && (KV.serviceEntrance || !P))) { // drop: steel conduit from the head to the meter box
         const d0 = en.descent[0], d1 = en.descent[en.descent.length - 1]; cylBase('metal', d0[0], d1[2], d0[1], 0.02, d0[2] - d1[2] - (shared.ctx.visorScene ? 0 : 0.01), 0x8a8e92); /* (its top inside the head outside the Visor's scene, never on a wall's top) */ const hw = shared.ctx.visorScene ? 0.05 : 0.047; /* (the head 3 mm narrower each side outside the Visor's scene: its sides lay on a pillar's and a wall's faces) */ const kept = shared.ctx.keepOut; if (!shared.ctx.visorScene && shared.ctx.lotWalls.length) shared.ctx.keepOut = (kept ?? []).concat(shared.ctx.lotWalls); /* (a head on the lot's wall is laid round the railing's bars standing there) */ try { bx('metal', d0[0] - hw, d0[2] - 0.03, d0[1] - hw, d0[0] + hw, d0[2] + 0.08, d0[1] + hw, 0x7a7e84); } finally { shared.ctx.keepOut = kept; }
       }
       const M = en.meter;

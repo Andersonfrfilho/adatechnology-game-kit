@@ -8,7 +8,10 @@ import { createLightAllowance } from './budget'
 import { createTowerDrawer, DEFAULT_TOWER_PRESETS } from './tower'
 import type { TowerOptions } from './tower'
 import { DEFAULT_POLES, POLE_SHAPES } from './poles'
-import type { PoleDef, PoleOptions, PoleShapeBuilder } from './poles'
+import type { DistributionSpec, PoleDef, PoleOptions, PoleShapeBuilder } from './poles'
+import { drawPowerLines } from './power-lines'
+import type { PoleAttachments, PowerLineOptions, PowerLineWires } from './power-lines'
+import { poleAttachmentsOf } from './power-lines'
 import { drawContainer, drawFence, drawPine, drawSandbags, drawStripLabel, drawTent, drawTree, drawWatchtower, drawWires, DEFAULT_PROP_COLORS } from './props'
 import type { PropColors } from './props'
 import { composePattern, patternMarker, SAMPLE_GROUND } from './neighbourhoods/compose'
@@ -100,6 +103,18 @@ export function createUrban(options: UrbanOptions = {}) {
     },
   }
 
+  /** The power lines along the streets: where a distribution pole carries its conductors, and the spans between consecutive poles. */
+  const power = {
+    /** Where the conductors rest on the pole `id` placed with `o`; the pole must have the `distribution` shape. */
+    attachments(id: string, o: Pick<PoleOptions, 'x' | 'z' | 'ry' | 'transformer'>): PoleAttachments {
+      const def = poles.get(id).def
+      if (def.shape !== 'distribution') throw new Error(`Pole "${id}" carries no power line (its shape is "${def.shape}", not "distribution")`)
+      return poleAttachmentsOf(def.spec as DistributionSpec, o)
+    },
+    /** The spans of each run of poles (in order along its line), drawn as three parts. */
+    draw: (b: UrbanBuilder, runs: readonly (readonly PoleAttachments[])[], o?: PowerLineOptions): PowerLineWires => drawPowerLines(b, runs, o),
+  }
+
   const core: UrbanKitCore = {
     poles,
     streets: {
@@ -166,5 +181,5 @@ export function createUrban(options: UrbanOptions = {}) {
     presets: towers?.presets ?? DEFAULT_TOWER_PRESETS,
     fill: core.block.fill,
   })
-  return { ...core, poles, cities, builder, neighbourhoods, terrain, drawTerrain, towers: { enabled: towers !== null, options: towers } }
+  return { ...core, poles, power, cities, builder, neighbourhoods, terrain, drawTerrain, towers: { enabled: towers !== null, options: towers } }
 }

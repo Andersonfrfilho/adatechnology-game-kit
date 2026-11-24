@@ -7,6 +7,7 @@ export { DEFAULT_POLES, POLE_SHAPES } from './poles'
 export type {
   BarSpec,
   CrossarmSpec,
+  DistributionSpec,
   DoubleArmSpec,
   FloodTowerSpec,
   LampLightSpec,
@@ -19,6 +20,8 @@ export type {
   PoleShapeBuilder,
   SingleArmSpec,
 } from './poles'
+export { dropPointOf, drawPowerLines, poleAttachmentsOf, POWER_LINE_DEFAULTS, powerLineWiresOf, spanPoint, spanSegments } from './power-lines'
+export type { PoleAttachments, PowerLineOptions, PowerLineSag, PowerLineWires, WirePoint } from './power-lines'
 export { DEFAULT_ROAD_STYLE, DEFAULT_WALK_STYLE, drawGround, drawRoad, drawStreetGrid, drawWalk } from './streets'
 export type { RoadStyle, StreetOptions, WalkStyle } from './streets'
 export { DEFAULT_FACADES, DEFAULT_STOREY_PRESETS, drawBuilding, fillBlock } from './block'

@@ -1,6 +1,6 @@
 # @adatechnology/game-urban
 
-The urban pattern as data, with no three.js: the five street poles with a light budget, roads with a dashed centre line, sidewalks, street grids, blocks filled with city buildings, and the props of a street. A literal port of the pieces of the team's Galeria do Vale Cinzento (`poleLED`, `poleConcrete`, `poleIron`, `poleWood`, `floodTower`, `road`, `walk`, `streetGrid`, `fillBlock`, `fence`, `tent`, `pine`, `tree`, `container`, `watchtower`, `sandbags`, `stripLabel`, `wires`).
+The urban pattern as data, with no three.js: the five street poles with a light budget, the distribution pole and the spans of a street's power line, roads with a dashed centre line, sidewalks, street grids, blocks filled with city buildings, and the props of a street. A literal port of the pieces of the team's Galeria do Vale Cinzento (`poleLED`, `poleConcrete`, `poleIron`, `poleWood`, `floodTower`, `road`, `walk`, `streetGrid`, `fillBlock`, `fence`, `tent`, `pine`, `tree`, `container`, `watchtower`, `sandbags`, `stripLabel`, `wires`).
 
 Everything is a **part** on the silhouette vocabulary of `@adatechnology/game-floorplan` (boxes with the rounded edge, cylinders, prisms, lines, signs, groups), plus the few the street needs (cones, crowns, planes, labels, lights). A drawer such as `@adatechnology/game-urban-three` turns the parts into meshes. The package knows no game and no place: the named valley, the neighbourhood of the zombie checkpoint and the like belong to the game that uses it.
 
@@ -27,6 +27,11 @@ const scene = b.scene()                            // { parts, items, windows: {
 | `cast_iron` | `lantern` | 4 m iron post, lantern box and pointed cap |
 | `wood_crossarm` | `crossarm` | 7 m wooden pole with a crossarm and a hanging lamp |
 | `flood_tower` | `flood_tower` | 12 m four-legged tower with three floodlights |
+| `concrete_distribution` | `distribution` | 10.5 m concrete distribution pole of a Brazilian street: crossarm at 9.85 m with three pin insulators (13.8 kV phases), optional transformer drum on the field side, secondary rack of four spools (7.2 to 7.8 m, neutral on top), street-light arm over the road at 6.9 m, telecom clamp at 5.8 m. The hardware is instanced items; `ry` turns its +x over the road |
+
+### Power lines
+
+`urban.power.attachments(id, { x, z, ry, transformer })` says where each conductor rests on a `distribution` pole (world points: `mediumVoltage` ×3, `lowVoltage` ×4, `telecom`, the drop's eye bolts `drop.road` / `drop.field`, and the transformer's `leads`); `dropPointOf(attachments, [x, z])` picks the face turned toward a house. `urban.power.draw(b, runs, options?)` joins every conductor of each pole of a run to the same conductor of the next one, sagging as a parabola (`POWER_LINE_DEFAULTS.sag`: 0.008, 0.012 and 0.016 m per metre of span, about 25, 40 and 50 cm over 32 m), and adds them as at most three `wires` parts (separate segments of one colour, one draw call each), so a whole network costs three draws. `powerLineWiresOf` gives the same wires as data, for a test. A run is the poles of one street in order; a span is never drawn between two runs.
 
 A pole that is `on` has a glowing lens and, while the **light budget** lasts, a real point light (white LED 1.3 / 24 m, sodium 1.3 / 20 m, lantern 1 / 14 m, crossarm 0.9 / 16 m, floodlight 1.6 / 34 m). The budget is the Galeria's counter: 16 by default, `take()` is `left-- > 0`, so `left` keeps falling below zero when more lamps ask than the budget had, and the lamps that did not get a light keep their lens. `flicker: true` marks the light of a failing lamp; the drawer animates it.
 

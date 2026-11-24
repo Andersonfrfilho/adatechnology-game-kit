@@ -2911,6 +2911,16 @@
       "triangles": 1536,
       "materials": 2
     },
+    "urban/pole:distribution": {
+      "draws": 10,
+      "triangles": 3128,
+      "materials": 5
+    },
+    "urban/power-line": {
+      "draws": 31,
+      "triangles": 10252,
+      "materials": 8
+    },
     "urban/block": {
       "draws": 24,
       "triangles": 2520,

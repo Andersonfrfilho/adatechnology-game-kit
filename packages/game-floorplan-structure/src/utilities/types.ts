@@ -54,8 +54,9 @@ export interface ElectricMeter {
 }
 
 /**
- * Pole, drop, meter, descent and the run to the panel; a tap has no meter and a bare connection instead. With the street's own poles (`streetPoles`) the pole is the house's entrance post
- * inside its lot, or `null` when the house has no front yard to stand it in (the meter is on the facade); the street's drop lands at `drop[0]` either way.
+ * Pole, drop, meter, descent and the run to the panel; a tap has no meter and a bare connection instead. With the street's own poles (`streetPoles`, `street: true`) the pole is the
+ * house's entrance post (padrão) inside its lot, or `null` when the house has no front yard to stand it in (the drop is tied to a mast up the facade over the meter); the street's drop
+ * is tied at `drop[0]` either way, and the conduit (`descent`) runs from there to the meter.
  */
 export interface ServiceEntrance {
   pole: { u: number; v: number; h: number } | null
@@ -65,6 +66,8 @@ export interface ServiceEntrance {
   internalRun: Point3[] | null
   tap?: boolean
   connection?: { u: number; v: number; y: number }
+  /** The street brings its own poles: the entrance is a post (padrão) or a facade mast, never a pole with a line of its own. */
+  street?: boolean
 }
 
 export interface Circuit {

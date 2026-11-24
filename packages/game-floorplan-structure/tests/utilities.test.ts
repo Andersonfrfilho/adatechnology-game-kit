@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { registerContentState } from '../src/utilities/content'
-import { SERVICE_POLE_OUTSIDE_LOT, SERVICE_POST_INSIDE_LOT, SERVICE_POST_MIN_YARD } from '../src/utilities/electrical-entrance'
+import { SERVICE_FACADE_ANCHOR, SERVICE_POLE_OUTSIDE_LOT, SERVICE_POST_ANCHOR, SERVICE_POST_HEIGHT, SERVICE_POST_INSIDE_LOT, SERVICE_POST_MIN_YARD } from '../src/utilities/electrical-entrance'
 import { TOWER_TEMPLATES, engine } from './support'
 import type { StructuredResult } from '../src'
 import type { FindStack } from '@adatechnology/game-floorplan'
@@ -98,24 +98,38 @@ describe('electricity', () => {
     expect(plan('drugstore', 3).lot, 'a shop on a lot is checked').not.toBeNull()
   })
 
-  it('with the street\'s own poles the entrance post stands inside the lot behind its front edge, or there is none and the street\'s drop lands on the facade meter', () => {
+  it('with the street\'s own poles the entrance is a post (padrão) inside the lot, or a mast up the facade: the drop is tied high on it and the conduit runs from there into the meter', () => {
     let posts = 0
     let facades = 0
     for (const template of TEMPLATES) {
       const result = plan(template, 3, 'normal', { streetPoles: true })
       const entrance = result.utilities.electrical.serviceEntrance
       if (!entrance || !result.lot || entrance.tap) continue
+      expect(entrance.street, template).toBe(true)
+      expect(entrance.drop, `${template}: one point, where the street's drop is tied`).toHaveLength(1)
       const landing = entrance.drop[0]!
+      const descent = entrance.descent
+      expect(descent[0], `${template}: the conduit starts at the anchor`).toEqual(entrance.pole ? [entrance.pole.u, descent[0]![1], SERVICE_POST_ANCHOR] : landing)
+      const meter = entrance.meter!
+      const end = descent[descent.length - 1]!
       if (entrance.pole) {
         posts++
         expect(entrance.pole.v, template).toBeCloseTo(result.lot.rect[1] + SERVICE_POST_INSIDE_LOT)
         expect(entrance.pole.v, `${template}: clear of the facade`).toBeLessThan(0)
-        expect([landing[0], landing[1]], template).toEqual([entrance.pole.u, entrance.pole.v])
+        expect(entrance.pole.h, `${template}: a post, not a utility pole`).toBe(SERVICE_POST_HEIGHT)
+        expect(landing[2], template).toBe(SERVICE_POST_ANCHOR)
+        expect(Math.hypot(landing[0] - entrance.pole.u, landing[1] - entrance.pole.v), `${template}: tied on the post's street face`).toBeLessThan(0.3)
+        expect(landing[1], `${template}: on the street side of the post`).toBeLessThan(entrance.pole.v)
+        if (meter.place === 'gate_pillar') {
+          expect(entrance.pole.u, `${template}: right behind the meter`).toBe(meter.u)
+          expect(end, `${template}: into the meter's top`).toEqual([meter.u, meter.v, meter.y + meter.h / 2])
+        } else expect(end[2], `${template}: into the ground, to the meter further back`).toBe(0)
       } else {
         facades++
         expect(-result.lot.rect[1], template).toBeLessThan(SERVICE_POST_MIN_YARD)
-        expect(entrance.meter?.place, template).toBe('facade')
-        expect([landing[0], landing[1]], template).toEqual([entrance.meter?.u, entrance.meter?.v])
+        expect(meter.place, template).toBe('facade')
+        expect(landing, template).toEqual([meter.u, meter.v, SERVICE_FACADE_ANCHOR])
+        expect(end, template).toEqual([meter.u, meter.v, meter.y + meter.h / 2])
       }
     }
     expect(posts, 'some houses have a front yard for the post').toBeGreaterThan(0)

@@ -1,13 +1,13 @@
 import type { FloorplanResult } from '@adatechnology/game-floorplan'
 import type { StructuredResult } from '@adatechnology/game-floorplan-structure'
-import type { PlanRect } from '@adatechnology/game-urban'
+import { dropPointOf } from '@adatechnology/game-urban'
+import type { PlanRect, UrbanKit } from '@adatechnology/game-urban'
 
 import { SIDEWALK_WIDTH } from './ground'
 import type { HousePlacement } from './placement'
+import { attachmentsOf } from './power'
 import type { PolePoint } from './roads'
 
-/** The height (metres) where a house's service drop leaves the street pole: the low-voltage rack under the lamp's arm. */
-export const SERVICE_DROP_HEIGHT = 6.8
 /** The longest service drop a utility runs (metres): a lot farther than this from every street pole (one on no street of the plan) gets none. */
 export const SERVICE_DROP_MAX = 30
 /** A pole keeps this clear (metres) of each side of a door or a gate it would stand in front of. */
@@ -65,16 +65,17 @@ export function entranceRectsOf(houses: readonly PlannedHouse[]): PlanRect[] {
   })
 }
 
-/** A house's service drop: from the nearest street pole (`from`, world) to where the plan's entrance takes it (`to`, world: the post's head or the facade meter), and `from` in the house's frame. */
+/** A house's service drop: from the eye bolt under the low-voltage rack of the nearest street pole (`from`, world) to where the plan's entrance ties it (`to`, world: the post's spool or the facade's mast), and `from` in the house's frame. */
 export type ServiceDrop = { readonly from: readonly [number, number, number]; readonly to: readonly [number, number, number]; readonly fromInHouse: readonly [number, number, number] }
 
-/** The service drop of a placed house from the nearest of the street's poles; `undefined` when the plan has no entrance or no pole is within `SERVICE_DROP_MAX`. */
-export function serviceDropOf(house: PlannedHouse, poles: readonly PolePoint[]): ServiceDrop | undefined {
+/** The service drop of a placed house from the nearest of the street's poles, leaving it on the face turned toward the house; `undefined` when the plan has no entrance or no pole is within `SERVICE_DROP_MAX`. */
+export function serviceDropOf(house: PlannedHouse, poles: readonly PolePoint[], urban: UrbanKit): ServiceDrop | undefined {
   const landing = (house.plan as StructuredResult).utilities?.electrical.serviceEntrance?.drop[0]
   if (!landing) return undefined
   const [x, z] = toWorld(house.placement, landing[0], landing[1])
   const nearest = poles.reduce<PolePoint | undefined>((best, pole) => (best === undefined || Math.hypot(pole.x - x, pole.z - z) < Math.hypot(best.x - x, best.z - z) ? pole : best), undefined)
   if (!nearest || Math.hypot(nearest.x - x, nearest.z - z) > SERVICE_DROP_MAX) return undefined
-  const [u, v] = toHouseFrame(house.placement, nearest.x, nearest.z)
-  return { from: [nearest.x, SERVICE_DROP_HEIGHT, nearest.z], to: [x, landing[2], z], fromInHouse: [u, SERVICE_DROP_HEIGHT, v] }
+  const from = dropPointOf(attachmentsOf(urban, nearest), [x, z])
+  const [u, v] = toHouseFrame(house.placement, from[0], from[2])
+  return { from: [from[0], from[1], from[2]], to: [x, landing[2], z], fromInHouse: [u, from[1], v] }
 }

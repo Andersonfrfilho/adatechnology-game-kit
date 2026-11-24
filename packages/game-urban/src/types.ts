@@ -100,8 +100,11 @@ export type PlacementPart = {
   seed: number | string
 }
 
+/** Many separate straight wires of one colour, drawn in one call: `segments` holds them end to end (two points per wire). Casts no shadow. */
+export type WiresPart = { shape: 'wires'; parent: number; segments: [number, number, number][]; color: number }
+
 /** The parts of an urban scene: the silhouette vocabulary of game-floorplan plus what streets and poles need. */
-export type UrbanPart = (Styled<SilhouettePart> & Flickering) | ConePart | CrownPart | PlanePart | VaultPart | TerrainPart | LabelPart | LightPart | PlacementPart
+export type UrbanPart = (Styled<SilhouettePart> & Flickering) | ConePart | CrownPart | PlanePart | VaultPart | TerrainPart | LabelPart | LightPart | PlacementPart | WiresPart
 
 /** One small box drawn as an instance of a single mesh (dashes of a road, sandbags). `y` is the base. */
 export type ItemBox = { x: number; y: number; z: number; width: number; height: number; depth: number; color: number; rx: number; ry: number; rz: number }

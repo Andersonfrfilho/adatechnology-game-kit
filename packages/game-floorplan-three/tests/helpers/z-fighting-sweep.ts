@@ -36,6 +36,13 @@ export function describeHouseSweep(defaultSeeds: readonly number[], options: { r
       }, 1_800_000)
     }
 
+    // The street's own poles (`streetPoles` + `serviceFrom`): the entrance post, its spool and conduit, or the facade's mast, at the finished level.
+    if (options.hasFramelessCheck) {
+      it('the entrance of a street with its own poles draws no conflict either (seed 1, level 8)', () => {
+        for (const template of templates) found.push(...houseConflicts(template, 1, PER_PAIR_CAP, { street: true, levels: [8] }).conflicts)
+      }, 1_800_000)
+    }
+
     it('finds no conflict', () => {
       const groups = new Map<string, { hits: number; first: HouseConflict }>()
       for (const conflict of found) {

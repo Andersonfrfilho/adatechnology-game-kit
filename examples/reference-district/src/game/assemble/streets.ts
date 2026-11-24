@@ -7,21 +7,14 @@ import { createUrbanThree } from '@adatechnology/game-urban-three'
 import type { DrawnUrban } from '@adatechnology/game-urban-three'
 
 import { blocksToFill } from '../blocks'
+import { attachmentsOf, powerRunsOf, STREET_POLE } from '../power'
 import { roadStretchesOf } from '../roads'
 import type { PolePoint } from '../roads'
 import type { Site } from '../site'
 
 const STREET_MARGIN = 10
-/** The pole of a street that crosses districts of two patterns: the pattern of the district the pole stands in decides it. */
-const FALLBACK_POLE = 'concrete_arm'
 /** Every lamp works unless the scenario says otherwise. */
 const ALL_LAMPS_WORK: LampShares = { lit: 1, flicker: 0 }
-
-/** The pole that stands at a point: the one of the pattern of the district it stands in. */
-export function poleIdAt(urban: UrbanKit, plan: CityPlanInput, point: { readonly x: number; readonly z: number }): string {
-  const district = urban.cities.layout(plan).districtAt(point.x, point.z)
-  return (district?.pattern ? urban.neighbourhoods.get(district.pattern).pattern.pole : undefined) ?? FALLBACK_POLE
-}
 
 export type StreetsParams = {
   readonly THREE: typeof THREE_NS
@@ -44,8 +37,8 @@ export type Streets = {
 }
 
 /**
- * The roads, the poles and the blocks of the plan, built by `game-urban` and drawn by `game-urban-three`: the roads from the plan's lines (`streets.road`), the poles of the pattern of
- * each district along them, and every block of a district the site leaves free filled with the district's buildings (`cities.fillBlock`). The terrain zones under the roads come from the
+ * The roads, the poles and the blocks of the plan, built by `game-urban` and drawn by `game-urban-three`: the roads from the plan's lines (`streets.road`), the distribution poles
+ * along them with the power line's spans between consecutive poles of a street (three draw calls for the whole network), and every block of a district the site leaves free filled with the district's buildings (`cities.fillBlock`). The terrain zones under the roads come from the
  * same lines (`groundLayoutOf`); nothing here is a shape of the game.
  */
 export function drawStreets({ THREE, urban, plan, site, poles, lights, seed, isNight, lamps = ALL_LAMPS_WORK }: StreetsParams): Streets {
@@ -54,11 +47,13 @@ export function drawStreets({ THREE, urban, plan, site, poles, lights, seed, isN
   const streets = (plan.lines ?? []).filter((line) => line.kind === 'street')
   if (streets.length === 0) throw new Error(`the plan "${plan.id}" has no street to draw`)
   for (const road of roadStretchesOf(plan)) urban.streets.road(b, road.x, road.z, road.width, road.length, road.along)
-  for (const point of poles) {
-    const pole = urban.poles.get(poleIdAt(urban, plan, point))
+  const pole = urban.poles.get(STREET_POLE)
+  const runs = powerRunsOf(poles)
+  for (const point of runs.flat()) {
     const lamp = isNight ? lampStateOf({ seed, x: point.x, z: point.z, shares: lamps }) : { on: false, flicker: false }
-    pole.build(b, { x: point.x, z: point.z, on: lamp.on, flicker: lamp.flicker, ry: point.ry })
+    pole.build(b, { x: point.x, z: point.z, on: lamp.on, flicker: lamp.flicker, ry: point.ry, transformer: point.transformer })
   }
+  urban.power.draw(b, runs.map((run) => run.map((point) => attachmentsOf(urban, point))))
   const buildings: Array<{ rect: PlanRect; height: number }> = []
   for (const district of layout.districts) {
     for (const block of blocksToFill(layout.blocks(district.id, { street: STREET_MARGIN }), site)) {

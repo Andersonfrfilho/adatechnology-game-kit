@@ -24,11 +24,12 @@ const scene = b.scene()   // { parts, items, windows: { lit, dark } }
 | `createUrban({ packs?, patch?, remove?, shapes?, lights?, streets?, facades?, props? })` | o kit: `poles`, `builder`, `streets`, `block`, `props` |
 | `createUrbanBuilder(random, { budget? })` | o construtor de partes (box, cylinder, cone, prism, plane, crown, line, label, light, spot, item, fence, add) |
 | `createLightBudget(n)` | o contador do time: `take()` é `left-- > 0` e `left` fica negativo |
-| `DEFAULT_POLES`, `POLE_SHAPES` | os cinco postes e os construtores das suas formas |
+| `DEFAULT_POLES`, `POLE_SHAPES` | os seis postes e os construtores das suas formas |
+| `urban.power.attachments(id, o)`, `urban.power.draw(b, runs)`, `dropPointOf` | rede elétrica: onde cada condutor apoia no poste de distribuição e os vãos entre postes consecutivos (três draw calls para a rede toda) |
 | `drawRoad`, `drawWalk`, `drawGround`, `drawStreetGrid`, `fillBlock`, `drawBuilding`, `draw*` dos adereços | as mesmas funções soltas |
 
 ## Postes
-`led_double` (9 m, luz branca 1,3 / 24 m), `concrete_arm` (8 m, sódio 1,3 / 20 m, `dir` e `transformer`), `cast_iron` (4 m, 1 / 14 m), `wood_crossarm` (7 m, 0,9 / 16 m), `flood_tower` (12 m, 1,6 / 34 m). Poste ligado tem lente brilhante e, enquanto o orçamento dura, uma luz real.
+`led_double` (9 m, luz branca 1,3 / 24 m), `concrete_arm` (8 m, sódio 1,3 / 20 m, `dir` e `transformer`), `cast_iron` (4 m, 1 / 14 m), `wood_crossarm` (7 m, 0,9 / 16 m), `flood_tower` (12 m, 1,6 / 34 m), `concrete_distribution` (10,5 m, padrão de rede brasileira: cruzeta com três isoladores de pino da média tensão, transformador opcional, armação secundária de quatro roldanas, braço de iluminação sobre a rua, braçadeira de telecom). Poste ligado tem lente brilhante e, enquanto o orçamento dura, uma luz real.
 
 ## Padrões de bairro
 `urban.neighbourhoods`: `downtown`, `suburb`, `working_class`, `historic_street`, `industrial_port`, `railway_village`, `mountain_resort`, `stilt_village`, `military`, `rural`. Cada padrão é dado (`streetWidth`, `walkWidth`, `typologies`, `pole`, `lightColor`, `spacing`, `lit`, `marker`, `text` em pt-BR e en, `params` do compositor) mais a chave `compose` no registro de compositores. `get(id).compose(b, { x, z }, { locale?, providers? })` desenha a rua e o letreiro e devolve o plano (`houses`, `buildings`, `poles`, `vehicles`, `plants`). Provedores: `house` (padrão: silhuetas do `game-floorplan`), `vehicle` (padrão: nenhum; `createVehicleProvider()` estaciona veículos da frota do `game-vehicles-fleet`), `plant` (padrão: pinheiro e árvore dos adereços; `createPlantProvider()` sorteia espécies do `game-vegetation-species` pela tabela da região). Os dois provedores só acrescentam uma parte `placement` (`b.place`); quem desenha é o `game-urban-three` com resolvedores. A escolha vem do lugar, não de `b.random`. `composeSampleSheet(b)` desenha as dez células na ordem da página. `packs`, `patch`, `remove` e `composers` mudam o catálogo.
@@ -40,6 +41,7 @@ const scene = b.scene()   // { parts, items, windows: { lit, dark } }
 `game-floorplan` (vocabulário das silhuetas, `createCityBuilding`, `boxRadius`, gerador `createSilhouetteRandom`), `game-contracts` (`mergeById`, `applyPatches`, `removeIds`), `game-urban-three` (desenho).
 
 ## Cuidados
+- Rede elétrica: um `run` é a fileira de postes de uma rua, em ordem; os vãos ligam condutor com condutor do poste seguinte, nunca na diagonal. O ramal de cada casa sai do olhal do poste (`drop`) e é desenhado pela casa (`serviceFrom` do `game-floorplan-three`).
 - O compositor de cada padrão sorteia na ordem da página; trocar um provedor muda a sequência dali em diante.
 - O gerador é um só e é sorteado na ordem da página: pôr `b.random` em outro lugar muda o quarteirão inteiro.
 - `lights.left` fica negativo de propósito (como o `LB` da página).

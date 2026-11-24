@@ -286,6 +286,13 @@ export function createUrbanThree(THREE: Three, options: UrbanThreeOptions = {}) 
         disposables.push(geometry, mesh.material)
         return [mesh]
       }
+      case 'wires': {
+        const geometry = new THREE.BufferGeometry().setFromPoints(part.segments.map(([x, y, z]) => new THREE.Vector3(x, y, z)))
+        const mesh = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: part.color }))
+        mesh.userData.own = true
+        disposables.push(geometry, mesh.material)
+        return [mesh]
+      }
       case 'sign':
         return [textPlane(part, texture([part.text], SIGN_CANVAS.width, SIGN_CANVAS.height, part.background, part.foreground, SIGN_FONT))]
       case 'label':

@@ -4,11 +4,11 @@ import type { StructuredResult } from '@adatechnology/game-floorplan-structure'
 import type { PlanRect } from '@adatechnology/game-urban'
 
 import { planLots } from '../src/game/assemble/houses'
-import { poleIdAt } from '../src/game/assemble/streets'
 import { lineRects } from '../src/game/geometry'
 import { createReferenceUrban } from '../src/game/plan'
+import { attachmentsOf, STREET_POLE } from '../src/game/power'
 import { POLE_MIN_GAP, POLE_SPACING, polePointsOf, STREET_LIGHT_CURB_SETBACK } from '../src/game/roads'
-import { entrancePostOf, entranceRectsOf, frontOpeningsOf, keepOutOf, SERVICE_DROP_HEIGHT, SERVICE_DROP_MAX, serviceDropOf, toWorld } from '../src/game/service'
+import { entrancePostOf, entranceRectsOf, frontOpeningsOf, keepOutOf, SERVICE_DROP_MAX, serviceDropOf, toWorld } from '../src/game/service'
 import { plan, SIDEWALK_WIDTH, site } from './helpers'
 
 const lines = plan.lines ?? []
@@ -79,7 +79,7 @@ describe('the street poles stand on the sidewalk by the curb, the way a Brazilia
     const urban = createReferenceUrban()
     for (const point of poles) {
       const b = urban.builder({ seed: 1 })
-      urban.poles.get(poleIdAt(urban, plan, point)).build(b, { x: point.x, z: point.z, ry: point.ry })
+      urban.poles.get(STREET_POLE).build(b, { x: point.x, z: point.z, ry: point.ry })
       const lenses = b.parts.filter((part) => part.shape === 'box' && part.emissive)
       const band = lineRects(streets.find((line) => line.id === point.line)!)
       expect(lenses.length).toBeGreaterThan(0)
@@ -100,10 +100,11 @@ describe('each house is fed by a drop from the nearest street pole', () => {
     }
   })
 
-  it('the drop runs from the nearest street pole, high on it, to where the entrance takes it (the post\'s head or the facade meter), never to the ground', () => {
+  it('the drop runs from the nearest street pole\'s low-voltage level to where the entrance ties it (the post\'s spool or the facade\'s mast), never to the ground', () => {
+    const urban = createReferenceUrban()
     let fed = 0
     for (const house of lots) {
-      const drop = serviceDropOf(house, poles)
+      const drop = serviceDropOf(house, poles, urban)
       const entrance = (house.plan as StructuredResult).utilities.electrical.serviceEntrance
       if (!entrance) continue
       // a lot whose front is on the sidewalk of a street is fed; one on no street of the plan (the church, 70 m north) is out of every pole's reach
@@ -120,10 +121,13 @@ describe('each house is fed by a drop from the nearest street pole', () => {
       expect(drop!.to, house.lot.id).toEqual([x, landing[2], z])
       expect(drop!.to[1], `${house.lot.id}: lands high`).toBeGreaterThan(2.5)
       const nearest = Math.min(...poles.map((pole) => Math.hypot(pole.x - x, pole.z - z)))
-      expect(Math.hypot(drop!.from[0] - x, drop!.from[2] - z), house.lot.id).toBeCloseTo(nearest)
-      expect(drop!.from[1], house.lot.id).toBe(SERVICE_DROP_HEIGHT)
+      const pole = poles.find((candidate) => Math.hypot(candidate.x - x, candidate.z - z) === nearest)!
+      expect(Math.hypot(drop!.from[0] - pole.x, drop!.from[2] - pole.z), `${house.lot.id}: on the nearest pole`).toBeLessThan(0.3)
+      const bolts = attachmentsOf(urban, pole).drop
+      expect([bolts.road, bolts.field], `${house.lot.id}: leaves an eye bolt of the pole`).toContainEqual(drop!.from)
+      expect(drop!.from[1], `${house.lot.id}: at the secondary rack, under the medium voltage`).toBeLessThan(Math.min(...attachmentsOf(urban, pole).lowVoltage.map((point) => point[1])))
       expect(Math.hypot(drop!.from[0] - x, drop!.from[2] - z), `${house.lot.id}: a drop no longer than a utility allows`).toBeLessThanOrEqual(SERVICE_DROP_MAX)
-      if (entrance.pole) expect([landing[0], landing[1]], house.lot.id).toEqual([entrance.pole.u, entrance.pole.v])
+      if (entrance.pole) expect(Math.hypot(landing[0] - entrance.pole.u, landing[1] - entrance.pole.v), `${house.lot.id}: tied on the post`).toBeLessThan(0.3)
       else expect([landing[0], landing[1]], house.lot.id).toEqual([entrance.meter?.u, entrance.meter?.v])
     }
     expect(fed, 'the lots of the script street and downtown are fed').toBeGreaterThan(10)

@@ -690,7 +690,8 @@ export function create(options: AdapterOptions = {}): FloorplanAdapter {
         result.switches.push(e.id)
       }
       const ee = electrical.serviceEntrance
-      if (ee && ee.pole && onFloor(-1, true)) {
+      // on a street with its own poles the entrance is a post (padrão) the house draws, with no line of its own: no pole object with a crossarm and a second meter
+      if (ee && ee.pole && !ee.street && onFloor(-1, true)) {
         const drop: readonly (readonly number[])[] = ee.drop || []
         const end: readonly number[] = drop.length ? drop[drop.length - 1]! : [ee.pole.u, ee.pole.v, 2.6]
         const px = K.x(ee.pole.u)
@@ -709,7 +710,7 @@ export function create(options: AdapterOptions = {}): FloorplanAdapter {
         push(e)
         result.serviceEntrance = e.id
       }
-      // the descent from where the drop lands to the meter: under the post's head, or down the facade when the street's drop lands on it (no post)
+      // the descent from where the drop lands to the meter: under the post's head, down the entrance post, or up the facade's mast when the street's drop lands on it (no post)
       if (ee && ee.descent && ee.descent.length > 1 && onFloor(-1, true)) conduit('conduit_descent', ee.descent, -1)
       // distribution board: one breaker per circuit of the plan (the label is the room); against the wall (u, v is the plane of it)
       const q = electrical.panel

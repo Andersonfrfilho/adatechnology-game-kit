@@ -51,9 +51,10 @@ export async function startDistrict(THREE: typeof THREE_NS, options: DistrictOpt
 
   const lots = planLots(site)
   const poles = polePointsOf({ plan, spacing: POLE_SPACING, setback: STREET_LIGHT_CURB_SETBACK, avoid: keepOutOf(lots, POLE_MIN_GAP) })
-  const streets = drawStreets({ THREE, urban: createReferenceUrban({ hostLights: true }), plan, site, poles, lights: world.lights, seed: site.seed, isNight, ...(options.lights === undefined ? {} : { lamps: options.lights }) })
+  const urban = createReferenceUrban({ hostLights: true })
+  const streets = drawStreets({ THREE, urban, plan, site, poles, lights: world.lights, seed: site.seed, isNight, ...(options.lights === undefined ? {} : { lamps: options.lights }) })
   scene.add(streets.drawn.root)
-  const houses = createHouses({ THREE, world, scene, lots, poles })
+  const houses = createHouses({ THREE, world, scene, lots, poles, urban })
   const props = createProps({ THREE, world, scene, site })
   const missing = createMissingBoxes(THREE, site.missing)
   scene.add(missing.group)

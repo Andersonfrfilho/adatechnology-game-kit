@@ -65,6 +65,11 @@ export function createUrbanBuilder(random: RandomSource, options: UrbanBuilderOp
   const line = (points: [number, number, number][], color: number, parent = ROOT): void => {
     parts.push({ shape: 'line', parent, points, color })
   }
+  /** Separate straight wires of one colour (`segments` two points each), one part whatever their number: a street's spans cost one draw call. */
+  const wires = (segments: [number, number, number][], color: number, parent = ROOT): void => {
+    if (segments.length % 2 !== 0) throw new Error(`wires: ${segments.length} points do not pair into segments`)
+    if (segments.length > 0) parts.push({ shape: 'wires', parent, segments, color })
+  }
   const label = (lines: string[], x: number, y: number, z: number, width: number, height: number, ry: number, o: { background: string; foreground: string; font?: string; canvas?: { width: number; height: number } }, parent = ROOT): void => {
     parts.push({ shape: 'label', parent, x, y, z, width, height, ry, lines, background: o.background, foreground: o.foreground, font: o.font ?? DEFAULT_LABEL_FONT, canvas: o.canvas ?? { width: 512, height: 128 } })
   }
@@ -99,7 +104,7 @@ export function createUrbanBuilder(random: RandomSource, options: UrbanBuilderOp
     for (const window of silhouette.windows) (window.isLit ? windows.lit : windows.dark).push(window)
   }
   const scene = (): UrbanScene => ({ parts, items, windows })
-  return { random, pick, lights, parts, items, windows, group, box, cylinder, cone, prism, plane, vault, terrain, crown, line, label, light, spot, place, item, fence, add, scene }
+  return { random, pick, lights, parts, items, windows, group, box, cylinder, cone, prism, plane, vault, terrain, crown, line, wires, label, light, spot, place, item, fence, add, scene }
 }
 
 export type UrbanBuilder = ReturnType<typeof createUrbanBuilder>

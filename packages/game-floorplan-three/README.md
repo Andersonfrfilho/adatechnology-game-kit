@@ -162,5 +162,7 @@ With a `LightBudget` (`host.lights`), the room lights of `lighting({ budget })` 
 ### A street that brings its own poles (`serviceFrom`)
 
 `renderer.build(plan, { serviceFrom: [u, y, v] })`, for a plan generated with `streetPoles: true`: the point of the house's frame where the service drop leaves the street's pole. The house then draws
-no grid poles of its own (no neighbouring poles 22 m away, no grid wires): one drop sags from that point to `serviceEntrance.drop[0]` (the entrance post's head, or the facade over the meter),
-held by the ground at the street's end. Without it the house draws its own pole, the two neighbours and the grid, as before.
+no grid poles of its own (no neighbouring poles 22 m away, no grid wires): one multiplexed cable sags from that point to `serviceEntrance.drop[0]` (the spool on the entrance post's street
+face, or the top of the mast up the facade), held by the ground at the street's end, as `serviceDropPoint(from, to, t)` says (`SERVICE_DROP_SAG`: 3% of its length, at most 0.8 m; a test of
+the clearances over the road reads the same curve). The entrance post is a slim 6 m concrete padrão with a spool and a weather head, not a utility pole; the conduit runs from the anchor down
+it into the meter box (the kit's `conduit_descent` with interactives). Without it the house draws its own pole, the two neighbours and the grid, as before.

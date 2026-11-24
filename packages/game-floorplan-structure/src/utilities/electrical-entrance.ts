@@ -48,21 +48,40 @@ export function placeEntrance(layout: Layout): void {
   }
 }
 
+/** With the street's own poles, the entrance post (poste padrão) stands this tall out of the ground (metres): a slim concrete post, not a utility pole. */
+export const SERVICE_POST_HEIGHT = 6
+/** The drop's anchor on the entrance post (metres): a spool on its street face, high enough that a drop crossing the street clears the road by 5.5 m and the sidewalk by 4.5 m. */
+export const SERVICE_POST_ANCHOR = 5.7
+/** The spool the drop is tied to stands this far in front of the post's axis, toward the street (metres). */
+export const SERVICE_POST_SPOOL_OUT = 0.2
+/** The conduit runs down the post's street face this far in front of its axis (metres). */
+const SERVICE_POST_CONDUIT_OUT = 0.15
+/** A building with no front yard takes the drop on a steel mast up its facade (pontalete), anchored this high (metres) for the same clearances. */
+export const SERVICE_FACADE_ANCHOR = 5.6
+/** The conduit from the post meets the meter box this far over its top (metres), then drops into it. */
+const METER_ENTRY = 0.25
+
 /**
- * The entrance of a house on a street that brings its own poles: the post (padrão) stands inside the lot, `SERVICE_POST_INSIDE_LOT` behind its front edge, with the drop from it to the
- * meter; a house whose front yard is too shallow for it has no post, and the street's drop lands on the facade over the meter. The street's drop lands at `drop[0]` either way.
+ * The entrance of a house on a street that brings its own poles (`street: true`): the post (padrão) stands inside the lot, `SERVICE_POST_INSIDE_LOT` behind its front edge and right
+ * behind the meter when the meter is on the gate pillar; the drop from the street is tied at `SERVICE_POST_ANCHOR` on its street face (`drop[0]`, the only point of the drop) and the
+ * conduit runs from there down the post into the meter box (or into the ground, to a meter on the facade further back). A house whose front yard is too shallow for a post has none: the
+ * drop is tied to a mast up the facade over its meter (`SERVICE_FACADE_ANCHOR`) and the conduit runs down it.
  */
 function streetEntrance({ plan, meter, poleU, door }: { readonly plan: Plan; readonly meter: ElectricMeter; readonly poleU: number; readonly door: PlanDoor | undefined }): NonNullable<Layout['electrical']['serviceEntrance']> {
   const front = plan.lot?.rect[1] ?? 0
-  const head: [number, number, number] = [meter.u, meter.v, meter.place === 'facade' ? 3.2 : 2.6]
-  const descent: [number, number, number][] = [head, [meter.u, meter.v, 1.65]]
   if (-front < SERVICE_POST_MIN_YARD) {
     const facade: ElectricMeter = meter.place === 'facade' ? meter : { ...meter, place: 'facade', u: round2(door ? door.at + 1.2 : plan.w / 2), v: -0.1 }
-    const top: [number, number, number] = [facade.u, facade.v, 3.2]
-    return { pole: null, drop: [top], meter: facade, descent: [top, [facade.u, facade.v, 1.65]], internalRun: null }
+    const top: [number, number, number] = [facade.u, facade.v, SERVICE_FACADE_ANCHOR]
+    return { pole: null, drop: [top], meter: facade, descent: [top, [facade.u, facade.v, round2(facade.y + facade.h / 2)]], internalRun: null, street: true }
   }
-  const post = { u: poleU, v: round2(front + SERVICE_POST_INSIDE_LOT), h: 7.5 }
-  return { pole: post, drop: [[post.u, post.v, 6.5], head], meter, descent, internalRun: null }
+  const besideMeter = meter.place === 'gate_pillar'
+  const post = { u: besideMeter ? meter.u : poleU, v: round2(front + SERVICE_POST_INSIDE_LOT), h: SERVICE_POST_HEIGHT }
+  const face = round2(post.v - SERVICE_POST_CONDUIT_OUT)
+  const meterTop = round2(meter.y + meter.h / 2)
+  const descent: [number, number, number][] = besideMeter
+    ? [[post.u, face, SERVICE_POST_ANCHOR], [post.u, face, round2(meterTop + METER_ENTRY)], [meter.u, meter.v, round2(meterTop + METER_ENTRY)], [meter.u, meter.v, meterTop]]
+    : [[post.u, face, SERVICE_POST_ANCHOR], [post.u, face, 0]]
+  return { pole: post, drop: [[post.u, round2(post.v - SERVICE_POST_SPOOL_OUT), SERVICE_POST_ANCHOR]], meter, descent, internalRun: null, street: true }
 }
 
 /** The distribution panel in the room of the main door, on the wall nearest the meter, clear of doors and windows and of tall furniture. */

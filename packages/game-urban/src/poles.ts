@@ -28,6 +28,30 @@ export type SingleArmSpec = {
 export type LanternSpec = { mast: MastSpec; lamp: LampSpec; cap: { y: number; radius: number; height: number; color: number; segments: number }; lens: LensSpec; light: LampLightSpec }
 /** Wooden pole with a crossarm and a hanging lamp. */
 export type CrossarmSpec = { mast: MastSpec; arm: BarSpec; lamp: LampSpec; lens: LensSpec; light: LampLightSpec }
+/**
+ * Concrete distribution pole of a Brazilian street (NBR 8451 class, 10.5 m out of the ground), every number in the pole's frame: +x reaches over the road (the turned `ry`), z runs along
+ * the street. At the top a crossarm across the street with three pin insulators carrying the medium-voltage phases; under it the transformer on its bracket (when asked); lower, the
+ * low-voltage secondary on a vertical rack of spool insulators on the field side; under the rack the street light's arm over the road; lowest, the telecom clamp.
+ */
+export type DistributionSpec = {
+  mast: MastSpec
+  /** The crossarm, its centre `reach` from the mast. */
+  crossarm: BarSpec
+  /** Pin insulators on the crossarm: `at` their x, their `height` over its top; a phase rests on each one's top. */
+  insulators: { at: readonly number[]; radius: number; height: number; color: number }
+  /** The secondary rack: a strap on the mast's field face (`x`, its own `width` out of the mast) and one spool per conductor at `levels` (neutral first, at the top); a conductor rests on the spool's outer side (`x - spool.radius * 2`). */
+  rack: { x: number; width: number; depth: number; color: number; levels: readonly number[]; spool: { radius: number; height: number; color: number } }
+  /** The pole-mounted transformer: a drum on the field side (`x`), its base at `y`, with three bushings on its lid. */
+  transformer: { x: number; y: number; radius: number; height: number; color: number; segments: number; bushing: { radius: number; height: number; color: number } }
+  /** Where a drop leaves the pole for a house: on the eye bolt of the road face (`road`) or of the field face (`field`), at `y`, the lowest spool of the rack. */
+  drop: { y: number; road: number; field: number }
+  /** The telecom cable's clamp on the field face. */
+  telecom: { x: number; y: number }
+  arm: BarSpec
+  lamp: LampSpec
+  lens: LensSpec
+  light: LampLightSpec
+}
 /** Four-legged tower with a deck and a row of floodlights. */
 export type FloodTowerSpec = {
   legs: { offset: number; height: number; size: number; color: number }
@@ -128,6 +152,41 @@ const crossarm: PoleShapeBuilder = (b, spec: CrossarmSpec, o) => {
   spendLight(b, { ...spec.light, reach: spec.light.reach ?? spec.lamp.reach }, o.x, o.z, o)
 }
 
+/** The distribution pole: the mast, the transformer's drum, the light's arm and head are parts; the small hardware (crossarm, insulators, rack, spools, bracket, bushings, clamp) are instanced items, so a street of poles costs a few draws more than its masts. */
+const distribution: PoleShapeBuilder = (b, spec: DistributionSpec, o) => {
+  const ry = o.ry ?? 0
+  /** A point of the pole's frame in the world. */
+  const at = (x: number, z = 0): { x: number; z: number } => ({ x: o.x + x * Math.cos(ry) + z * Math.sin(ry), z: o.z - x * Math.sin(ry) + z * Math.cos(ry) })
+  const item = (x: number, y: number, z: number, width: number, height: number, depth: number, color: number): void => {
+    const point = at(x, z)
+    b.item(point.x, y, point.z, width, height, depth, color, ry)
+  }
+  drawMast(b, spec.mast, o.x, o.z)
+  item(spec.crossarm.reach, spec.crossarm.y, 0, spec.crossarm.width, spec.crossarm.height, spec.crossarm.depth, spec.crossarm.color)
+  const top = spec.crossarm.y + spec.crossarm.height
+  const pin = spec.insulators.radius * 2
+  for (const x of spec.insulators.at) item(x, top, 0, pin, spec.insulators.height, pin, spec.insulators.color)
+  const { rack } = spec
+  const [low, high] = [Math.min(...rack.levels), Math.max(...rack.levels)]
+  item(rack.x - rack.width / 2, low - rack.spool.height, 0, rack.width, high - low + rack.spool.height * 2, rack.depth, rack.color)
+  const spool = rack.spool.radius * 2
+  for (const level of rack.levels) item(rack.x - rack.width - rack.spool.radius, level - rack.spool.height / 2, 0, spool, rack.spool.height, spool, rack.spool.color)
+  if (o.transformer) {
+    const t = spec.transformer
+    const drum = at(t.x)
+    b.cylinder(drum.x, t.y, drum.z, t.radius, t.radius, t.height, t.color, -1, t.segments)
+    item((t.x + t.radius) / 2, t.y + t.height * 0.55, 0, Math.abs(t.x + t.radius) + 0.1, 0.08, 0.12, rack.color)
+    const bushing = t.bushing.radius * 2
+    for (const z of [-0.18, 0, 0.18]) item(t.x, t.y + t.height, z, bushing, t.bushing.height, bushing, t.bushing.color)
+  }
+  item(spec.telecom.x - 0.02, spec.telecom.y - 0.05, 0, 0.06, 0.1, 0.08, rack.color)
+  const lampArm = at(spec.arm.reach)
+  const lamp = at(spec.lamp.reach)
+  b.box(lampArm.x, spec.arm.y, lampArm.z, spec.arm.width, spec.arm.height, spec.arm.depth, spec.arm.color, { ry })
+  b.box(lamp.x, spec.lamp.y, lamp.z, spec.lamp.width, spec.lamp.height, spec.lamp.depth, on(o) ? spec.lens.lit : spec.lens.unlit, { ...lensOf(o), ry })
+  spendLight(b, { ...spec.light, reach: spec.light.reach ?? spec.lamp.reach }, o.x, o.z, o)
+}
+
 const floodTower: PoleShapeBuilder = (b, spec: FloodTowerSpec, o) => {
   for (const a of [-1, 1]) for (const c of [-1, 1]) b.box(o.x + a * spec.legs.offset, 0, o.z + c * spec.legs.offset, spec.legs.size, spec.legs.height, spec.legs.size, spec.legs.color)
   b.box(o.x + spec.deck.reach, spec.deck.y, o.z, spec.deck.width, spec.deck.height, spec.deck.depth, spec.deck.color)
@@ -138,7 +197,7 @@ const floodTower: PoleShapeBuilder = (b, spec: FloodTowerSpec, o) => {
 }
 
 /** The shape builders the five default poles use; a game adds its own through `createUrban({ shapes })`. */
-export const POLE_SHAPES: Readonly<Record<string, PoleShapeBuilder>> = { double_arm: doubleArm, single_arm: singleArm, lantern, crossarm, flood_tower: floodTower }
+export const POLE_SHAPES: Readonly<Record<string, PoleShapeBuilder>> = { double_arm: doubleArm, single_arm: singleArm, lantern, crossarm, flood_tower: floodTower, distribution }
 
 const LED: DoubleArmSpec = {
   mast: { radiusTop: 0.1, radiusBottom: 0.14, height: 9, color: 0x55595e, style: { metalness: 0.6, roughness: 0.5 } },
@@ -173,6 +232,20 @@ const WOOD: CrossarmSpec = {
   light: { color: 0xffd27a, intensity: 0.9, distance: 16, y: 6.2 },
 }
 
+const DISTRIBUTION: DistributionSpec = {
+  mast: { radiusTop: 0.1, radiusBottom: 0.17, height: 10.5, color: 0x9a9a94, segments: 4 },
+  crossarm: { reach: 0.2, y: 9.85, width: 2.0, height: 0.1, depth: 0.09, color: 0x8c8c86 },
+  insulators: { at: [-0.65, 0.45, 1.05], radius: 0.04, height: 0.16, color: 0xd8d4c8 },
+  rack: { x: -0.11, width: 0.03, depth: 0.05, color: 0x6a6c6e, levels: [7.8, 7.6, 7.4, 7.2], spool: { radius: 0.04, height: 0.08, color: 0xd8d4c8 } },
+  transformer: { x: -0.5, y: 8.35, radius: 0.3, height: 0.85, color: 0x6f7478, segments: 10, bushing: { radius: 0.025, height: 0.14, color: 0xa8b0b8 } },
+  drop: { y: 7.1, road: 0.16, field: -0.16 },
+  telecom: { x: -0.12, y: 5.8 },
+  arm: { reach: 0.85, y: 6.9, width: 1.7, height: 0.08, depth: 0.08, color: 0x6a6a66 },
+  lamp: { reach: 1.75, y: 6.78, width: 0.5, height: 0.14, depth: 0.26 },
+  lens: { lit: 0xffa040, unlit: 0x3a3a3a },
+  light: { color: 0xff9a40, intensity: 1.3, distance: 22, y: 6.6 },
+}
+
 const FLOOD: FloodTowerSpec = {
   legs: { offset: 0.4, height: 12, size: 0.12, color: 0x6a6c6e },
   deck: { reach: 0, y: 12, width: 2, height: 0.15, depth: 1.2, color: 0x6a6c6e },
@@ -182,7 +255,7 @@ const FLOOD: FloodTowerSpec = {
 }
 
 /**
- * The five poles of the neighbourhood patterns, with the numbers of the Galeria (heights, arms, lens colours, the colour,
+ * The five poles of the neighbourhood patterns and the distribution pole of a street's power line (`concrete_distribution`, see `power-lines.ts`), with the numbers of the Galeria (heights, arms, lens colours, the colour,
  * strength and reach of the real light). A game patches a number by id or adds a pole with its own shape.
  */
 export const DEFAULT_POLES: readonly PoleDef[] = [
@@ -191,4 +264,5 @@ export const DEFAULT_POLES: readonly PoleDef[] = [
   { id: 'cast_iron', shape: 'lantern', spec: IRON },
   { id: 'wood_crossarm', shape: 'crossarm', spec: WOOD },
   { id: 'flood_tower', shape: 'flood_tower', spec: FLOOD },
+  { id: 'concrete_distribution', shape: 'distribution', spec: DISTRIBUTION },
 ]

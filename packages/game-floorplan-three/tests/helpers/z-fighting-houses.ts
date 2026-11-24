@@ -65,17 +65,21 @@ export function conflictsAt(house: StagedHouse, level: number, cap: number): Coi
 }
 
 /** Builds one plan with the construction stages and walks the levels. A template that cannot be built staged returns the reason. */
+/** A street pole's eye bolt for the street-entrance variant, in the house's frame: across a 10 m street in front of the lot. */
+const STREET_POLE_EYE_BOLT = [4, 7.1, -14] as const
+
 export function houseConflicts(
   template: string,
   seed: number,
   cap: number,
-  variant: { readonly windowFrame?: WindowFrame; readonly levels?: readonly number[] } = {},
+  variant: { readonly windowFrame?: WindowFrame; readonly levels?: readonly number[]; readonly street?: boolean } = {},
 ): { conflicts: HouseConflict[]; skipped?: string } {
-  const plan = engine.generate(template, { seed, state: 'normal' }) as unknown as HousePlan
+  const plan = engine.generate(template, { seed, state: 'normal', ...(variant.street ? { streetPoles: true } : {}) }) as unknown as HousePlan
   let house: StagedHouse
   try {
     const frame = variant.windowFrame ? { windowFrame: variant.windowFrame } : {}
-    house = houseOf(plan, {}, { quality: 'game', constructionStages: true, constructionLevel: 8, ...frame }).house as StagedHouse
+    const street = variant.street ? { serviceFrom: STREET_POLE_EYE_BOLT } : {}
+    house = houseOf(plan, {}, { quality: 'game', constructionStages: true, constructionLevel: 8, ...frame, ...street }).house as StagedHouse
   } catch (error) {
     return { conflicts: [], skipped: String((error as Error).message).slice(0, 120) }
   }

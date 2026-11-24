@@ -16,7 +16,7 @@ import * as GameInteractablesThree from '@adatechnology/game-interactables-three
 import * as GameVegetation from '@adatechnology/game-vegetation'
 import * as GameVegetationThree from '@adatechnology/game-vegetation/three'
 import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
-import type { PlanRect } from '@adatechnology/game-urban'
+import type { PlanRect, UrbanKit } from '@adatechnology/game-urban'
 
 import { lotPlacement, overflowOf } from '../placement'
 import type { PolePoint } from '../roads'
@@ -105,6 +105,8 @@ export type HousesParams = {
   readonly lots: readonly PlannedLot[]
   /** The street's poles: each house's service drop leaves the nearest one. */
   readonly poles: readonly PolePoint[]
+  /** The urban kit the poles are drawn with: where a drop leaves a pole. */
+  readonly urban: UrbanKit
 }
 
 /**
@@ -112,7 +114,7 @@ export type HousesParams = {
  * interactables and the vegetation of the kit, standing on its lot facing the street and registered in the world's destruction. The distance level of detail (`planLod`) keeps only the near houses
  * complete: the others lose their interior and, far away, vanish.
  */
-export function createHouses({ THREE, world, scene, lots, poles }: HousesParams): Houses {
+export function createHouses({ THREE, world, scene, lots, poles, urban }: HousesParams): Houses {
   const options: HouseRendererOptions = {
     locale: 'pt-BR',
     quality: 'game',
@@ -125,7 +127,7 @@ export function createHouses({ THREE, world, scene, lots, poles }: HousesParams)
   const renderer = createHouseRenderer(THREE, options)
   const unregister = registerHouseQueues(renderer, world.frame.scheduler.budget)
   const list = lots.map(({ lot, plan, size, placement }): PlacedHouse => {
-    const drop = serviceDropOf({ plan, placement }, poles)
+    const drop = serviceDropOf({ plan, placement }, poles, urban)
     const house = renderer.build(plan, { quality: 'game', terrain: false, ...(drop ? { serviceFrom: drop.fromInHouse } : {}) })
     house.group.rotation.y = placement.ry
     house.group.position.set(placement.x, 0, placement.z)

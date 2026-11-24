@@ -205,6 +205,12 @@ export function benchEntries(options: EntryOptions = {}): BenchEntry[] {
   const urbanScenes: Record<string, ReturnType<UrbanBuilder['scene']>> = {
     'pole:concrete': urbanScene((b) => urbanKit.poles.get('concrete_arm').build(b, { x: 0, z: 0, dir: 1, on: true, transformer: true })),
     'pole:flood': urbanScene((b) => urbanKit.poles.get('flood_tower').build(b, { x: 0, z: 0, on: true })),
+    'pole:distribution': urbanScene((b) => urbanKit.poles.get('concrete_distribution').build(b, { x: 0, z: 0, ry: Math.PI / 2, on: true, transformer: true })),
+    'power-line': urbanScene((b) => {
+      const stations = [0, 32, 63, 95].map((x, index) => ({ x, z: 5.5, ry: Math.PI / 2, transformer: index === 1 }))
+      for (const station of stations) urbanKit.poles.get('concrete_distribution').build(b, { ...station, on: true })
+      urbanKit.power.draw(b, [stations.map((station) => urbanKit.power.attachments('concrete_distribution', station))])
+    }),
     block: urbanScene((b) => void urbanKit.block.fill(b, { cx: 30, cz: -20, size: 40, minHeight: 8, maxHeight: 20, k: 3, gap: 0.3, lit: 0.1 })),
     watchtower: urbanScene((b) => urbanKit.props.watchtower(b, 2, -3, true)),
     tent: urbanScene((b) => urbanKit.props.tent(b, 2, 3, 0.4, 6, 8)),

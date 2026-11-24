@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { houseOf, planOf } from './helpers/houses'
 
-/** Where the street's drop leaves the street pole, in the house's frame: 9 m along the facade and 6 m out over the road, 6.8 m up. */
-const FROM = [9, 6.8, -6] as const
+/** Where the street's drop leaves the street pole, in the house's frame: 9 m along the facade and 6 m out over the road, on the eye bolt under the low-voltage rack (7.1 m). */
+const FROM = [9, 7.1, -6] as const
 
 const partIds = (house: ReturnType<typeof houseOf>['house']): string[] => house.structure.parts.map((part) => part.id)
 
@@ -24,6 +24,14 @@ describe('a house on a street that brings its own poles (`serviceFrom`)', () => 
     expect(Math.min(...xs)).toBeLessThanOrEqual(Math.min(FROM[0], entrance.pole!.u) + 0.05)
     expect(Math.max(...xs)).toBeGreaterThanOrEqual(Math.max(FROM[0], entrance.pole!.u) - 0.05)
     expect(Math.min(...drop.map((part) => part.y0))).toBeGreaterThan(5)
+    // the post is a slim padrão, not a utility pole: nothing of it over its height, no crossarm (nothing wider than its spool's reach)
+    const post = house.structure.parts.filter((part) => part.id === 'pole:' + entrance.pole!.u.toFixed(1))
+    expect(Math.max(...post.map((part) => part.y1))).toBeLessThanOrEqual(entrance.pole!.h + 0.01)
+    expect(Math.max(...post.map((part) => part.aabb[2] - part.aabb[0]))).toBeLessThan(0.3)
+    // the drop ends where the plan ties it, on the post's spool
+    const landing = entrance.drop[0]!
+    const ends = drop.flatMap((part) => [[part.aabb[0], part.aabb[1]], [part.aabb[2], part.aabb[3]]])
+    expect(ends.some(([x, z]) => Math.abs(x! - landing[0]) < 0.05 && Math.abs(z! - landing[1]) < 0.05)).toBe(true)
   })
 
   it('a building with no front yard has no post: the drop lands on the facade over its meter', () => {

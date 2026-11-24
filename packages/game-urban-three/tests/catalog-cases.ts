@@ -19,6 +19,13 @@ const PARTS: Record<string, (b: UrbanBuilder) => void> = {
   iron_on: (b) => pole('cast_iron', b, { x: 0, z: 0, on: true }),
   wood_on: (b) => pole('wood_crossarm', b, { x: 0, z: 0, on: true }),
   flood_on: (b) => pole('flood_tower', b, { x: 0, z: 0, on: true }),
+  distribution_on: (b) => pole('concrete_distribution', b, { x: 0, z: 0, on: true, ry: Math.PI / 2 }),
+  distribution_transformer: (b) => pole('concrete_distribution', b, { x: 0, z: 0, on: false, ry: 0.4, transformer: true }),
+  power_line: (b) => {
+    const stations = [0, 32, 63, 95].map((x, index) => ({ x, z: 5.5, ry: Math.PI / 2, transformer: index === 2 }))
+    for (const station of stations) pole('concrete_distribution', b, { ...station, on: true })
+    kit.power.draw(b, [stations.map((station) => kit.power.attachments('concrete_distribution', station))])
+  },
   road_x: (b) => kit.streets.road(b, 0, 0, 7, 60, 'x'),
   road_z: (b) => kit.streets.road(b, 10, 5, 6, 42, 'z'),
   walk: (b) => kit.streets.walk(b, 3, 4, 60, 2),

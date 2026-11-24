@@ -188,6 +188,17 @@ describe('world', () => {
     expect(hinges).toBeGreaterThan(0)
   })
 
+  it('on a street with its own poles the entrance post is the house\'s: no pole object with its own line and meter, one meter and the conduit from the post into it', () => {
+    const adapter = create(kit)
+    const r = planOf('budget_slab_house', 3, 'normal', { streetPoles: true })
+    expect(r.utilities.electrical.serviceEntrance?.pole).not.toBeNull()
+    const planned = adapter.plan(r, { seed: r.seed })
+    expect(planned.serviceEntrance).toBeNull()
+    expect(planned.meter).toBe('meter')
+    expect(planned.items.filter((item) => item.type === 'service_entrance' || item.type === 'power_meter').map((item) => item.type)).toEqual(['power_meter'])
+    expect(planned.items.some((item) => item.id === 'conduit_descent')).toBe(true)
+  })
+
   it('a world with no grid has no sockets working (off-grid) and a house with a grid has', () => {
     const adapter = create(kit)
     const r = planOf('single_storey_a', 3)

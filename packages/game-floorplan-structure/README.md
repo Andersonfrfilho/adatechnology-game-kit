@@ -81,5 +81,8 @@ The contract of **structural** masonry exists (`MASONRY_SYSTEM.STRUCTURAL`, the 
 ### A street that brings its own poles (`streetPoles`)
 
 `engine.generate(id, { streetPoles: true })` is for a city that draws its own street poles: the service entrance's post (`serviceEntrance.pole`, the padrão) stands inside the lot,
-`SERVICE_POST_INSIDE_LOT` behind its front edge, or is `null` when the front yard is shallower than `SERVICE_POST_MIN_YARD` (the meter is then on the facade). The street's drop lands at
-`serviceEntrance.drop[0]` either way. Without the option the pole stands on the sidewalk, `SERVICE_POLE_OUTSIDE_LOT` in front of the lot, as the house's own grid pole.
+`SERVICE_POST_INSIDE_LOT` behind its front edge (right behind the meter when the meter is on the gate pillar), `SERVICE_POST_HEIGHT` (6 m) tall, or is `null` when the front yard is shallower
+than `SERVICE_POST_MIN_YARD` (the meter is then on the facade, under a mast). The street's drop is tied at `serviceEntrance.drop[0]`, its only point: the spool on the post's street face at
+`SERVICE_POST_ANCHOR` (5.7 m) or the mast's top at `SERVICE_FACADE_ANCHOR` (5.6 m), high enough for a drop across the street to clear the road by 5.5 m and the sidewalk by 4.5 m. The conduit
+(`descent`) runs from the anchor down the post into the meter's top (or into the ground, to a meter on the facade further back). `serviceEntrance.street` is `true`, and the interactables
+adapter then makes no pole object of its own. Without the option the pole stands on the sidewalk, `SERVICE_POLE_OUTSIDE_LOT` in front of the lot, as the house's own grid pole.
