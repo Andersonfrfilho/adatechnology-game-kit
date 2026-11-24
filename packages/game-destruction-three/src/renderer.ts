@@ -3725,6 +3725,8 @@ class Renderer implements DestructionRenderer {
         this.forgetBound(b.id)
       }
     }
+    // the engine's ground tiles and solids go with the world they were read from: kept, every place a piece ever went would hold its tile for ever
+    this.pieceSys.clear()
     this.fragments.clear()
     this.ground.clear()
     this.cages.clear()
