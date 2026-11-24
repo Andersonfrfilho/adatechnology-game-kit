@@ -161,14 +161,15 @@ export class GroundSchedule {
     return computeGroundTile({ ...base, samples: p.samples as Float64Array, band: p.band as Float64Array })
   }
 
-  /** Every pending job dropped (the ground is cleared); answers still on their way only give their buffers back. */
+  /**
+   * Every pending job dropped (the ground is cleared) and the pool let go: it holds as many buffers as the busiest blast asked for at once (~400 of ~115 KB), and the
+   * world they served is gone. Answers still on their way only give their buffers back.
+   */
   clear(): void {
-    for (const p of this.pending.values()) {
-      if (p.band) this.give(p.band)
-      if (p.patch) this.givePatch(p.patch.heights)
-    }
     this.pending.clear()
     this.byId.clear()
+    this.pool.clear()
+    this.freePatches.length = 0
   }
 
   dispose(): void {
