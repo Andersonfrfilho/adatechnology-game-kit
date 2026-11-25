@@ -18,6 +18,7 @@ const EXPECTED_SYSTEMS = [
   ['fixedSimulate', 2000, 'room.structural-events'],
   ['lateSimulate', -100000, 'room.pose-restore-late'],
   ['lateSimulate', -2000, 'room.blast-pacing-slice'],
+  ['lateSimulate', 50, 'kit.weather'],
   ['lateSimulate', -1000, 'room.simulate-frame'],
   ['lateSimulate', 1000, 'room.simulate-end'],
   ['present', -1000, 'room.pose-present'],
@@ -46,7 +47,7 @@ describe('the order of the host step', () => {
     const ran: string[] = []
     world.frame.scheduler.systemProbe = { enter: (id) => void ran.push(id), leave: () => undefined }
     world.frame.scheduler.frame(world.frame.tick, { exact: true })
-    expect(ran.filter((id) => id.startsWith('room.'))).toEqual(EXPECTED_SYSTEMS.map((system) => system[2]))
+    expect(ran.filter((id) => id.startsWith('room.'))).toEqual(EXPECTED_SYSTEMS.map((system) => system[2]).filter((id) => id.startsWith('room.')))
   })
 
   it('leaves the render phase to the game when the host does not draw', async () => {

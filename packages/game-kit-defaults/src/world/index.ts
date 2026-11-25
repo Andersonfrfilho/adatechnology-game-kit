@@ -29,3 +29,5 @@ export { MAX_TICKS_PER_FRAME, STEPS_PER_TICK, resolveSimulationTick } from './si
 export { createLoading, nextPaint } from './loading'
 export type { KitLoading, LoadingOptions, LoadingState } from './loading'
 export { LOADING_CLASS, LOADING_CSS, loadingMarkup } from './loading-view'
+export { MIN_SUN_SHARE, createKitWeather } from './weather'
+export type { KitWeather, KitWeatherOptions, KitWeatherParams } from './weather'

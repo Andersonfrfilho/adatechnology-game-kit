@@ -68,7 +68,10 @@ const result = await esbuild.build({
   target: 'es2020',
   minify: true,
   legalComments: 'none',
+  // the world host imports Jolt for its async `createKitWorld`, tree-shaken out here; its Node build's `node:module` must still resolve
+  external: ['node:module'],
   alias: {
+    '@adatechnology/game-kit-defaults/world': join(pkg('game-kit-defaults'), 'dist/world.js'),
     ...Object.fromEntries(packages.map((p) => [`@adatechnology/${p}`, join(pkg(p), 'dist/index.js')])),
     '@adatechnology/game-urban/networks': join(pkg('game-urban'), 'dist/networks/index.js'),
     '@adatechnology/game-vegetation/three': join(pkg('game-vegetation'), 'dist/three.js'),

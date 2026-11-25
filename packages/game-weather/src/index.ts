@@ -42,7 +42,7 @@ export type { WeatherSound, WeatherSoundOptions, WeatherSoundStyle } from './aud
 /** @deprecated import from '@adatechnology/game-weather/testing' */
 export { createWeatherTestModule } from './testing'
 /** @deprecated import from '@adatechnology/game-weather/testing' */
-export type { WeatherScenarioLike, WeatherTestModule, WeatherTestModuleOptions, WeatherVisual, WeatherVisualContext, WeatherVisualFactory } from './testing'
+export type { AdoptedWeather, WeatherScenarioLike, WeatherTestModule, WeatherTestModuleOptions, WeatherVisual, WeatherVisualContext, WeatherVisualFactory } from './testing'
 /** @deprecated import from '@adatechnology/game-weather/testing' */
 export { weatherBenchTextOf } from './testing'
 /** @deprecated import from '@adatechnology/game-weather/testing' */

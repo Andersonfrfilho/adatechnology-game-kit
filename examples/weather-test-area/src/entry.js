@@ -34,7 +34,7 @@ export function createRigVehicles(THREE, locale = 'pt-BR') {
  */
 export function loadInto(room, options = {}) {
   const locale = options.locale ?? (new URLSearchParams(globalThis.location?.search ?? '').get('lang') === 'en' ? 'en' : 'pt-BR')
-  const report = room.loadModule(createWeatherTestModule({ targets: { film: room.film, vfx: room.vfx }, visual: createWeatherVisual({ vfx: room.vfx, vehicles: (THREE) => createRigVehicles(THREE, locale) }), ...options, locale }))
+  const report = room.loadModule(createWeatherTestModule({ adopt: room.weather, targets: { film: room.film, vfx: room.vfx }, visual: createWeatherVisual({ ...(room.weather ? { adopt: room.weather } : {}), vfx: room.vfx, vehicles: (THREE) => createRigVehicles(THREE, locale) }), ...options, locale }))
   room.openArea('weather_area')
   return report
 }

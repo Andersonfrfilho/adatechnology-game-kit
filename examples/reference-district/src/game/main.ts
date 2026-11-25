@@ -128,7 +128,6 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
     world.frame.add(
       (context) => {
         player.pose(context.dt)
-        weather.update(context.dt)
         houses.update(context.dt, context.simTime, world.view.camera.position)
         streets.drawn.animate(context.simTime)
         lines.update(context.simTime, world.view.camera.position)
@@ -158,7 +157,6 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
     dispose() {
       stopLoop()
       stops.forEach((stop) => stop())
-      weather.dispose()
       street.dispose()
       hud.dispose()
       horde.dispose()

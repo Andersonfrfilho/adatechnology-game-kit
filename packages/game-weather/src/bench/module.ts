@@ -25,7 +25,15 @@ export type WeatherVisualFactory = {
   create(context: WeatherVisualContext): WeatherVisual
 }
 
+/** The weather of a world the host already advances and draws (`KitWeather` of game-kit-defaults): the bench shows and steers that one instead of making its own. */
+export type AdoptedWeather = {
+  readonly weather: Weather
+  restart(options: { readonly state: string; readonly hour: number; readonly seed: number; readonly timeScale: number }): Weather
+}
+
 export type WeatherTestModuleOptions = WeatherOptions & {
+  /** The world's own weather (`world.weather`): the bench steers it and leaves advancing and drawing it to the host's frame. */
+  adopt?: AdoptedWeather | null
   locale?: string
   /** Text of a state id in the game's words; without it the bench uses its own names, then the id. */
   translate?: (key: string, locale: string) => string | undefined
@@ -69,15 +77,16 @@ type ThreeLike = { Fog?: FogLike }
 export function createWeatherTestModule(options: WeatherTestModuleOptions = {}): WeatherTestModule {
   const locale = options.locale ?? 'pt-BR'
   const text: WeatherBenchText = weatherBenchTextOf(locale)
-  const { locale: _locale, translate, weather: given, fog: _fog, targets: _targets, sound: _sound, visual: _visual, ...weatherOptions } = options
+  const { locale: _locale, translate, weather: given, adopt: _adopt, fog: _fog, targets: _targets, sound: _sound, visual: _visual, ...weatherOptions } = options
   void _locale
+  void _adopt
   void _fog
   void _targets
   void _sound
   void _visual
   const state = {
     seed: options.seed ?? 1,
-    hour: options.startHour ?? 8,
+    hour: options.adopt?.weather.sample().hour ?? options.startHour ?? 8,
     transition: 0,
     auto: options.autoSchedule ?? false,
     environment: true,
@@ -88,7 +97,7 @@ export function createWeatherTestModule(options: WeatherTestModuleOptions = {}):
   let offStrike: (() => void) | undefined
   let bridges: WeatherBridges | undefined
   let visual: WeatherVisual | undefined
-  let weather: Weather = given ?? createWeather({ ...weatherOptions, autoSchedule: state.auto, ...(state.auto ? { timeScale: FAST_SCALE } : {}) })
+  let weather: Weather = options.adopt?.weather ?? given ?? createWeather({ ...weatherOptions, autoSchedule: state.auto, ...(state.auto ? { timeScale: FAST_SCALE } : {}) })
 
   const watch = (): void => {
     offStrike?.()
@@ -101,7 +110,11 @@ export function createWeatherTestModule(options: WeatherTestModuleOptions = {}):
   // the world restarts with the new seed or hour and keeps the weather it was in
   const rebuild = (): void => {
     const current = weather.state()
-    weather = createWeather({ ...weatherOptions, seed: state.seed, start: current, startHour: state.hour, autoSchedule: state.auto, timeScale: state.auto ? FAST_SCALE : NORMAL_SCALE })
+    const timeScale = state.auto ? FAST_SCALE : NORMAL_SCALE
+    weather = options.adopt
+      ? options.adopt.restart({ state: current, hour: state.hour, seed: state.seed, timeScale })
+      : createWeather({ ...weatherOptions, seed: state.seed, start: current, startHour: state.hour, autoSchedule: state.auto, timeScale })
+    if (options.adopt) weather.setAutoSchedule(state.auto)
     strikes = 0
     watch()
     bridges?.bind(weather)
@@ -267,10 +280,10 @@ export function createWeatherTestModule(options: WeatherTestModuleOptions = {}):
       if (visual && !state.fog) visual.setLayer('fog', false)
       publish()
       const offFrame = lent.onFrame((dt) => {
-        weather.advance(dt)
+        if (!options.adopt) weather.advance(dt)
         publish()
         bridges?.update(dt)
-        visual?.update(dt)
+        if (!options.adopt) visual?.update(dt)
       })
       return () => {
         visual?.dispose()

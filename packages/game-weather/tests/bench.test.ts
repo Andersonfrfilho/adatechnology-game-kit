@@ -2,7 +2,7 @@ import { checkBench, createEnvironmentBus } from '@adatechnology/game-contracts'
 import type { BenchChange, ModuleHost } from '@adatechnology/game-contracts'
 import { describe, expect, it } from 'vitest'
 
-import { createWeatherTestModule } from '../src'
+import { createWeather, createWeatherTestModule } from '../src'
 
 // The weather bench module against a stand-in host: it declares a valid bench, writes the environment bus and its scenarios pass.
 function fakeHost(extra: Partial<ModuleHost> = {}) {
@@ -95,6 +95,24 @@ describe('the weather bench module', () => {
     send({ kind: 'control', id: 'auto_schedule', value: true })
     send({ kind: 'control', id: 'seed', value: 9 })
     expect(module.weather.state()).toBe('heavy_rain')
+  })
+
+  it('steers the weather of the world it adopts and leaves advancing it to the host', () => {
+    let live = createWeather({ seed: 2, start: 'clear', startHour: 12, autoSchedule: false })
+    const restarts: Array<{ state: string; hour: number; seed: number }> = []
+    const module = createWeatherTestModule({
+      locale: 'en',
+      adopt: { weather: live, restart: ({ state, hour, seed }) => ((live = createWeather({ seed, start: state, startHour: hour, autoSchedule: false })), restarts.push({ state, hour, seed }), live) },
+    })
+    const { host, send, frame } = fakeHost()
+    module.attach?.(host)
+    const hour = live.sample().hour
+    frame(10)
+    expect(live.sample().hour).toBe(hour)
+    send({ kind: 'control', id: 'state', value: 'storm' })
+    send({ kind: 'control', id: 'time_of_day', value: 22 })
+    expect(restarts).toEqual([{ state: 'storm', hour: 22, seed: 1 }])
+    expect(module.weather).toBe(live)
   })
 
   it('leaves the scene without fog when the room asks for the fog layer off', () => {

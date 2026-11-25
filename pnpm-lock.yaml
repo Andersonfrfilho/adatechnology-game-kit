@@ -1542,6 +1542,12 @@ importers:
       '@adatechnology/game-vfx-three':
         specifier: workspace:^
         version: link:../game-vfx-three
+      '@adatechnology/game-weather':
+        specifier: workspace:^
+        version: link:../game-weather
+      '@adatechnology/game-weather-three':
+        specifier: workspace:^
+        version: link:../game-weather-three
       '@adatechnology/game-workers':
         specifier: workspace:^
         version: link:../game-workers

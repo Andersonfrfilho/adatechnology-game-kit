@@ -30,6 +30,8 @@ export type WeatherVisualOptions = Pick<WeatherRendererOptions, 'profile' | 'ran
   readonly rigItem?: string
   /** The host's sun the sky's disc sits in; default the first shadow-casting `DirectionalLight` of the host's scene, and the hour's own arc when there is none. */
   readonly sun?: HostSun
+  /** The renderer of the world's own weather (`world.weather`): the bench switches its layers and leaves drawing it to the host's frame, instead of making a second sky. */
+  readonly adopt?: { readonly renderer: WeatherRenderer }
   /** Which layers start on (all do by default); the room that is not about weather starts the sky and the fog off to keep its own look. */
   readonly layers?: Partial<Record<WeatherLayerId, boolean>>
 }
@@ -78,7 +80,7 @@ export function createWeatherVisual(options: WeatherVisualOptions = {}): Weather
     },
     create({ host, weather }: WeatherVisualContext): WeatherVisual {
       const THREE = host.THREE as ThreeLib
-      const renderer: WeatherRenderer = createWeatherRenderer(THREE, {
+      const renderer: WeatherRenderer = options.adopt?.renderer ?? createWeatherRenderer(THREE, {
         scene: host.scene as THREE_NS.Scene,
         camera: host.camera as THREE_NS.Camera,
         weather,
@@ -93,8 +95,9 @@ export function createWeatherVisual(options: WeatherVisualOptions = {}): Weather
         ...sunOption(options.sun ?? sunOf(host.scene as THREE_NS.Scene)),
         ...(isLightBudget(host.lights) ? { lights: host.lights } : {}),
       })
+      if (options.adopt) for (const [id, on] of Object.entries(options.layers ?? {})) renderer.setLayer(id as WeatherLayerId, on)
       const item = options.rigItem && host.addObject ? options.rigItem : undefined
-      return attachRig(THREE, host, renderer, options.rig === undefined ? RIG_DEFAULT : options.rig, item ? undefined : options.vehicles?.(THREE), options.rigVehicle ?? RIG_VEHICLE, item)
+      return attachRig(THREE, host, renderer, options.adopt !== undefined, options.rig === undefined ? RIG_DEFAULT : options.rig, item ? undefined : options.vehicles?.(THREE), options.rigVehicle ?? RIG_VEHICLE, item)
     },
   }
 }
@@ -138,6 +141,7 @@ function attachRig(
   THREE: ThreeLib,
   host: ModuleHost,
   renderer: WeatherRenderer,
+  isAdopted: boolean,
   place: readonly [number, number, number] | false,
   vehicles: RigVehicles | undefined,
   key: string,
@@ -173,7 +177,9 @@ function attachRig(
     if (!car) stopWaiting = host.onFrame(tryPlace)
   }
   return {
-    update: (dt) => renderer.update(dt),
+    update: (dt) => {
+      if (!isAdopted) renderer.update(dt)
+    },
     setLayer(id, on) {
       if ((WEATHER_IDS as readonly string[]).includes(id)) renderer.setLayer(id as WeatherLayerId, on)
     },
@@ -186,7 +192,7 @@ function attachRig(
         scene.remove(rig.group)
         rig.dispose()
       }
-      renderer.dispose()
+      if (!isAdopted) renderer.dispose()
     },
   }
 }

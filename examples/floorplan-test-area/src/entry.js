@@ -116,15 +116,15 @@ export function loadInto(room, options = {}) {
   // the sky: the weather module with only its sky dome (the room has none of its own), at the hour and weather the bench picks
   if (!room.modules().some((m) => m.id === 'weather')) {
     const rain = { far_rain: false, near_rain: false, mist: false, lightning: false, headlights: false, haze: false }
-    room.loadModule(createWeatherTestModule({ locale: lang, fog: false, visual: createWeatherVisual({ layers: rain, rig: false }) }))
+    room.loadModule(createWeatherTestModule({ locale: lang, fog: false, adopt: room.weather, visual: createWeatherVisual({ ...(room.weather ? { adopt: room.weather } : {}), layers: rain, rig: false }) }))
   }
   // ?effectlights=0: a blast lights no house surface (what the houses did before `effectLightsIndoors`), to compare with the default
   // ?street=1: the houses stand on a street with its networks, built in stages with the house (the control is the bench's construction level)
-  // the room's sun and ambient fill follow the daylight the room's weather reports (its weather module writes the environment bus, not the sun)
+  // the world's weather dims the sun and the fill itself; a room made with `weather: false` follows the daylight its weather module writes on the environment bus
   const lights = room.scene.getObjectByName('kit-world-light')?.children ?? []
   const sun = lights.find((light) => light.isDirectionalLight)
   const ambient = lights.find((light) => light.isHemisphereLight)
-  const daylight = sun && ambient ? followDaylight({ sun, ambient, daylight: () => 1 - (room.environment.get().nightFactor ?? 0) }) : undefined
+  const daylight = !room.weather && sun && ambient ? followDaylight({ sun, ambient, daylight: () => 1 - (room.environment.get().nightFactor ?? 0) }) : undefined
   const site = params.get('street') === '1' ? createStreetSite({ ...(daylight ? { daylight } : {}), vehicles: makeVehicles, vegetation: { GameVegetation: { ...GameVegetation, ...GameVegetationThree }, GameVegetationSpecies } }) : undefined
   const house = params.get('effectlights') === '0' ? { effectLightsIndoors: false, ...options.house } : options.house
   // ?template=mansion&seed=4&state=abandoned opens straight on that house

@@ -18,6 +18,7 @@ import { createReportPort } from './reports'
 import { createReset } from './reset'
 import { createSound } from './sound'
 import { createView } from './view'
+import { createKitWeather } from './weather'
 import type { ThreeNamespace } from './view'
 import { createWorkers } from './workers'
 import { createWorldRules } from './world-rules'
@@ -80,10 +81,13 @@ function assembleKitWorld<TRecord>({ THREE, options, physics }: { readonly THREE
   registerWarmupProbes({ THREE, budget, adapters: { destruction: renderer, vfx: effects, fluids: liquids.view, film: liquids.film }, effects })
   const render = createRender({ view, frame, budget, graphics, targetMs: options.frame?.targetMs, framesInFlight: options.framesInFlight })
   const reset = createReset({ world, destruction, renderer, ground, fluids, liquids, fluidView: liquids.view, water: water.water, effects, sound, pieces, frame, resetRandom: options.random ? undefined : seeded.reset })
-  const dispose = createDispose([() => render.dispose(), () => frame.scheduler.dispose(), () => sound.dispose(), () => graphics?.dispose(), () => renderer.dispose(), () => effects.dispose(), () => water.view.dispose(), () => budget.dispose(), () => liquids.view.dispose(), () => liquids.bridge.dispose(), () => liquids.film.dispose(), () => ground.view.dispose(), () => light.dispose(), () => physics.dispose(), () => workers.dispose(), () => view.dispose()])
+  // one weather per world (the sky, the rain, the wet, the daylight): on by default, `weather: false` leaves it to the game; its rain draws from a stream of its own, so the ground's stays what it was
+  const weather = options.weather === false ? null : createKitWeather({ THREE, scene, camera, vfx: effects.world, lights: budget.lights, sun: light.sun, ambient: light.ambient, terrain: ground.terrain, random: createSeededRandom().next }, options.weather)
+  const stopWeather = weather ? frame.add((context) => weather.update(context.dt), { phase: 'lateSimulate', order: 50, id: 'kit.weather' }) : undefined
+  const dispose = createDispose([() => stopWeather?.(), () => weather?.dispose(), () => render.dispose(), () => frame.scheduler.dispose(), () => sound.dispose(), () => graphics?.dispose(), () => renderer.dispose(), () => effects.dispose(), () => water.view.dispose(), () => budget.dispose(), () => liquids.view.dispose(), () => liquids.bridge.dispose(), () => liquids.film.dispose(), () => ground.view.dispose(), () => light.dispose(), () => physics.dispose(), () => workers.dispose(), () => view.dispose()])
 
   return {
-    view, sun: light.sun, ambient: light.ambient, destruction, ground, objects: createObjectRegistry<TRecord>(), reports, pieces,
+    view, weather, sun: light.sun, ambient: light.ambient, destruction, ground, objects: createObjectRegistry<TRecord>(), reports, pieces,
     liquids: { ...fluids, view: liquids.view, film: liquids.film, filmBridge: liquids.bridge, filmRandom: liquids.random, water: water.water, waterView: water.view },
     sound, effects, lights: budget.lights, warmup: budget.warmup, pools: budget.pools, staticBatchQueue: budget.staticBatchQueue, physics, workers, rules, graphics, frame,
     blastPacing: frame.blastPacing,

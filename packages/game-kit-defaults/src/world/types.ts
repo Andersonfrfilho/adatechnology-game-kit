@@ -18,6 +18,7 @@ import type { ObjectRegistry } from './objects'
 import type { GivenPhysicsChoice, KitWorldPhysics, KitWorldPhysicsInfo, PhysicsChoice } from './physics'
 import type { KitWorldPieces } from './pieces'
 import type { KitWorldRender } from './render'
+import type { KitWeather, KitWeatherOptions } from './weather'
 import type { ReportPort, WorldReport } from './reports'
 import type { KitWorldAudioOptions, KitWorldSound } from './sound'
 import type { KitWorldQuality, KitWorldView } from './view'
@@ -64,6 +65,8 @@ export type KitWorldOptions = {
   /** Drawn frames the GPU may be behind before a draw is held back (default 2). */
   readonly framesInFlight?: number
   readonly frame?: KitWorldFrameOptions
+  /** The world's one weather (sky, rain, wet ground, daylight on the sun): on by default, held at a clear noon; options set its state, hour, seed and fog, `false` leaves the sky and the light to the game. */
+  readonly weather?: false | KitWeatherOptions
   /** The stream of the ground's fire and smoke (default a generator of the host's own, the room's seeded one). */
   readonly random?: () => number
   /** Every report the world makes (a thing landed, sank, caught fire): the room writes them in its log, a game on its HUD. */
@@ -86,6 +89,8 @@ export type KitWorldInfo = {
 
 export type KitWorld<TRecord = unknown> = {
   readonly view: KitWorldView
+  /** The weather every scene of the world has (null when the game opted out with `weather: false`). The host's frame advances and draws it. */
+  readonly weather: KitWeather | null
   readonly sun: THREE_NS.DirectionalLight
   /** The ambient fill the host lit the scene with (its intensity is the clear day's: a game that holds the hour scales it). */
   readonly ambient: THREE_NS.HemisphereLight

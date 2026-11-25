@@ -8,7 +8,7 @@
  * Every action and result goes to a behaviour log shown on screen in plain words and exportable as JSON / NDJSON, and scripted scenarios run
  * from buttons (or headless in tests) and write pass/fail checks to the same log, so people and agents can verify the behaviour.
  */
-import type { BlastPacingOptions, KitLoading as RoomLoading, KitWorldGraphicsOptions } from '@adatechnology/game-kit-defaults/world'
+import type { BlastPacingOptions, KitLoading as RoomLoading, KitWeather, KitWorldGraphicsOptions, KitWorldOptions } from '@adatechnology/game-kit-defaults/world'
 import type { LightBudget } from '@adatechnology/game-render-three'
 import type * as THREE_NS from 'three'
 import type { AudioEngine } from '@adatechnology/game-audio'
@@ -361,6 +361,8 @@ export interface TestRoomOptions {
   lightSizes?: { readonly point?: number; readonly spot?: number }
   /** Drawn frames the GPU may be behind before the room holds a draw back (`createFramePacer`, default 2). */
   framesInFlight?: number
+  /** The room's one weather (the world's: sky, rain, wet ground, daylight): on by default at a clear noon, `false` for a room with a sky of its own. */
+  weather?: KitWorldOptions['weather']
   debris?: {
     fragmentLife?: number | FragmentLifeRule
     maxFragments?: number
@@ -451,6 +453,8 @@ export interface TestRoom {
   readonly audio: AudioEngine | null
   /** The environment store lent to modules as `host.environment`. */
   readonly environment: EnvironmentBus
+  /** The world's weather the room's weather module steers (null when the room was made with `weather: false`). */
+  readonly weather: KitWeather | null
   readonly world: DestructionWorld
   readonly renderer: DestructionRenderer
   readonly scene: THREE_NS.Scene

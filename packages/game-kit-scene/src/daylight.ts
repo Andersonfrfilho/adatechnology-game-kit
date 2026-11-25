@@ -1,7 +1,8 @@
 import type * as THREE_NS from 'three'
 
-/** The light of an overcast sky and of the night, as a share of the clear day's (the host's lights are the clear day's). */
-export const MIN_SUN_SHARE = 0.08
+import { MIN_SUN_SHARE } from '@adatechnology/game-kit-defaults/world'
+
+export { MIN_SUN_SHARE }
 
 /** The lights of a scene that follow the daylight a host reports (a 0..1 share of the clear day's): for a page whose weather lives elsewhere (the test room's weather module writes the environment bus, not the sun). */
 export function followDaylight({ sun, ambient, daylight }: { readonly sun: THREE_NS.DirectionalLight; readonly ambient: THREE_NS.HemisphereLight; readonly daylight: () => number }): { update(): void } {

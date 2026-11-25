@@ -282,8 +282,8 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     debris: { ...options.debris, blast: options.debris?.blast ?? false, groundWorker: options.debris?.groundWorker ?? false },
     blastPacing: options.blastPacing ?? false,
     blastShove: options.blastShove,
-    lightSizes: options.lightSizes,
-    framesInFlight: options.framesInFlight,
+    lightSizes: options.lightSizes, framesInFlight: options.framesInFlight,
+    weather: options.weather,
     frame: { budgetMs: options.frameBudgetMs ?? 8, targetMs: options.frameTargetMs, onError: (error, system) => reportFrameError(error, system) },
     random: () => rnd(),
   })
@@ -4875,7 +4875,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     effects: vfx,
     fluidRenderer: fluidView,
     audio,
-    environment,
+    environment, weather: kit.weather,
     log,
     get tool() {
       return tool

@@ -69,6 +69,8 @@
     "@adatechnology/game-vehicles-fleet": "workspace:^",
     "@adatechnology/game-vfx": "workspace:^",
     "@adatechnology/game-vfx-three": "workspace:^",
+    "@adatechnology/game-weather": "workspace:^",
+    "@adatechnology/game-weather-three": "workspace:^",
     "@adatechnology/game-workers": "workspace:^"
   },
   "peerDependencies": {
