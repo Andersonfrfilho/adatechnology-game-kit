@@ -89,7 +89,7 @@ const hashOf = (text: string): number => {
 }
 
 /**
- * A tree for each planting bed that can have one: along the bed, from its middle outward, the tallest species (a seeded turn among the species of a height) that satisfies every rule at that spot. Under the
+ * A tree for each planting bed that can have one: along the bed, from its middle outward, one of the species that satisfy every rule at that spot, by seed. Under the
  * wires that means a small species; where none of any size fits (a bed next to a pole, a hydrant, a driveway) the bed stays without a tree. Deterministic by seed.
  */
 export function planTrees({ beds, species, site, seed, rules = TREE_RULES }: { readonly beds: readonly (readonly [number, number, number, number])[]; readonly species: readonly TreeSpecies[]; readonly site: TreeSite; readonly seed: number | string; readonly rules?: typeof TREE_RULES }): { readonly trees: PlacedTree[]; readonly bare: readonly number[] } {
@@ -101,15 +101,15 @@ export function planTrees({ beds, species, site, seed, rules = TREE_RULES }: { r
     const z = (z0 + z1) / 2
     const middle = (x0 + x1) / 2
     const offsets = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2].filter((offset) => middle + offset > x0 + 0.3 && middle + offset < x1 - 0.3)
-    // the species are tried by turn within a few: the street does not become one tree
-    const turn = Math.floor(hashOf(`${seed}|${index}|turn`) * Math.min(3, tallFirst.length))
-    const order = [...tallFirst.slice(turn), ...tallFirst.slice(0, turn)]
-    for (const choice of order) {
+    // every species that fits somewhere in the bed is a candidate; one is taken by the seed, so a street of trees under the same wires is not one species repeated
+    const fits = tallFirst.flatMap((choice) => {
       const offset = offsets.find((candidate) => violationsOf({ at: [middle + candidate, z], species: choice, bed: index, site, rules }).length === 0)
-      if (offset !== undefined) {
-        trees.push({ bed: index, at: [middle + offset, z], species: choice })
-        return
-      }
+      return offset === undefined ? [] : [{ choice, offset }]
+    })
+    if (fits.length > 0) {
+      const taken = fits[Math.floor(hashOf(`${seed}|${index}|species`) * fits.length) % fits.length]!
+      trees.push({ bed: index, at: [middle + taken.offset, z], species: taken.choice })
+      return
     }
     bare.push(index)
   })
