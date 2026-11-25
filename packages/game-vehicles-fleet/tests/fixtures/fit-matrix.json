@@ -1,0 +1,2397 @@
+{
+  "compact_hatch": {
+    "category": "passenger_car",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "taxi": {
+    "category": "passenger_car",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "entry_hatch": {
+    "category": "passenger_car",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "electric_hatch": {
+    "category": "passenger_car",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "midsize_sedan": {
+    "category": "passenger_car",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "police_sedan": {
+    "category": "passenger_car",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "highway_police_sedan": {
+    "category": "passenger_car",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "bicycle": {
+    "category": "open_vehicle",
+    "primarySeatId": "rider",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rider": {
+        "fits": true
+      }
+    }
+  },
+  "scooter": {
+    "category": "open_vehicle",
+    "primarySeatId": "rider",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rider": {
+        "fits": true
+      }
+    }
+  },
+  "commuter_motorcycle": {
+    "category": "open_vehicle",
+    "primarySeatId": "rider",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rider": {
+        "fits": true
+      }
+    }
+  },
+  "trail_bike": {
+    "category": "open_vehicle",
+    "primarySeatId": "rider",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rider": {
+        "fits": true
+      }
+    }
+  },
+  "adventure_bike": {
+    "category": "open_vehicle",
+    "primarySeatId": "rider",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rider": {
+        "fits": true
+      }
+    }
+  },
+  "highway_police_bike": {
+    "category": "open_vehicle",
+    "primarySeatId": "rider",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rider": {
+        "fits": true
+      }
+    }
+  },
+  "quad_bike": {
+    "category": "open_vehicle",
+    "primarySeatId": "rider",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rider": {
+        "fits": true
+      }
+    }
+  },
+  "beetle": {
+    "category": "passenger_car",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "door"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": true
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "rear_right": {
+        "fits": true
+      }
+    }
+  },
+  "compact_suv": {
+    "category": "suv_pickup",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "hybrid_suv": {
+    "category": "suv_pickup",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": true
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "midsize_suv": {
+    "category": "suv_pickup",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": true
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "large_suv": {
+    "category": "suv_pickup",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": true
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_2": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_2": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "compact_pickup": {
+    "category": "suv_pickup",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "crossover_pickup": {
+    "category": "suv_pickup",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": true
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "midsize_pickup": {
+    "category": "suv_pickup",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": true
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "monster_truck": {
+    "category": "suv_pickup",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_center": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      }
+    }
+  },
+  "cargo_van": {
+    "category": "van",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_center": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      }
+    }
+  },
+  "ambulance": {
+    "category": "van",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_center": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      }
+    }
+  },
+  "box_truck": {
+    "category": "truck",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "front_right_2": {
+        "fits": true
+      }
+    }
+  },
+  "tanker_truck": {
+    "category": "truck",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "legs"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "front_right_2": {
+        "fits": true
+      }
+    }
+  },
+  "school_bus": {
+    "category": "bus",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rear_left": {
+        "fits": true
+      },
+      "rear_left_2": {
+        "fits": true
+      },
+      "rear_right": {
+        "fits": true
+      },
+      "rear_right_2": {
+        "fits": true
+      },
+      "rear_left_3": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_4": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_3": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_4": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_5": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_6": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_5": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_6": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_7": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_8": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_7": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_8": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_9": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_10": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_9": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_10": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_11": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_12": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_11": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_12": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_13": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_14": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_13": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_14": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_15": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_16": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_15": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_16": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_17": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_18": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_17": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_18": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "driver": {
+        "fits": true
+      }
+    }
+  },
+  "city_bus": {
+    "category": "bus",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_2": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right": {
+        "fits": true
+      },
+      "rear_right_2": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_3": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_4": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_3": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_4": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_5": {
+        "fits": true
+      },
+      "rear_left_6": {
+        "fits": true
+      },
+      "rear_right_5": {
+        "fits": true
+      },
+      "rear_right_6": {
+        "fits": true
+      },
+      "rear_left_7": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_8": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_7": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_8": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_9": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_10": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_9": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_10": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_11": {
+        "fits": true
+      },
+      "rear_left_12": {
+        "fits": true
+      },
+      "rear_right_11": {
+        "fits": true
+      },
+      "rear_right_12": {
+        "fits": true
+      },
+      "rear_left_13": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_14": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_13": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_14": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_15": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_left_16": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_15": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_right_16": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "driver": {
+        "fits": true
+      },
+      "rear_left_17": {
+        "fits": true
+      }
+    }
+  },
+  "armored_truck": {
+    "category": "truck",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "legs"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "front_right_2": {
+        "fits": true
+      }
+    }
+  },
+  "tractor": {
+    "category": "agricultural",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      }
+    }
+  },
+  "light_4x4": {
+    "category": "military_light",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      }
+    }
+  },
+  "troop_truck": {
+    "category": "truck",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "legs"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "front_right_2": {
+        "fits": true
+      }
+    }
+  },
+  "apc_6x6": {
+    "category": "military_armored",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": false,
+        "reason": "head"
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": false,
+        "reason": "head"
+      },
+      "rear_center": {
+        "fits": true
+      }
+    }
+  },
+  "armored_car_6x6": {
+    "category": "military_armored",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": false,
+        "reason": "head"
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": false,
+        "reason": "head"
+      },
+      "crew_right": {
+        "fits": false,
+        "reason": "head"
+      },
+      "crew_left": {
+        "fits": false,
+        "reason": "head"
+      }
+    }
+  },
+  "battle_tank": {
+    "category": "military_armored",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": false,
+        "reason": "head"
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": false,
+        "reason": "head"
+      },
+      "crew_right": {
+        "fits": false,
+        "reason": "head"
+      },
+      "crew_right_2": {
+        "fits": false,
+        "reason": "head"
+      },
+      "crew_left": {
+        "fits": false,
+        "reason": "head"
+      }
+    }
+  },
+  "transport_helicopter": {
+    "category": "aircraft_enclosed",
+    "primarySeatId": "pilot_right",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "pilot_right": {
+        "fits": true
+      },
+      "pilot_left": {
+        "fits": true
+      },
+      "crew_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_left_2": {
+        "fits": true
+      },
+      "crew_right": {
+        "fits": true
+      },
+      "crew_right_2": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_left_3": {
+        "fits": true
+      },
+      "crew_left_4": {
+        "fits": true
+      },
+      "crew_right_3": {
+        "fits": true
+      },
+      "crew_right_4": {
+        "fits": true
+      },
+      "crew_left_5": {
+        "fits": true
+      },
+      "crew_center": {
+        "fits": true
+      },
+      "crew_right_5": {
+        "fits": true
+      },
+      "crew_right_6": {
+        "fits": true
+      },
+      "crew_left_6": {
+        "fits": true
+      }
+    }
+  },
+  "river_skiff": {
+    "category": "open_vehicle",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rear_center": {
+        "fits": true
+      },
+      "rear_center_2": {
+        "fits": true
+      },
+      "driver": {
+        "fits": true
+      }
+    }
+  },
+  "speedboat": {
+    "category": "open_vehicle",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "front_right": {
+        "fits": true
+      },
+      "driver": {
+        "fits": true
+      }
+    }
+  },
+  "fishing_boat": {
+    "category": "boat_cabin",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "legs"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      }
+    }
+  },
+  "single_engine_plane": {
+    "category": "aircraft_enclosed",
+    "primarySeatId": "pilot_right",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "pilot_right": {
+        "fits": true
+      },
+      "pilot_left": {
+        "fits": true
+      },
+      "crew_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "crop_duster": {
+    "category": "aircraft_enclosed",
+    "primarySeatId": "pilot_center",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "door"
+      }
+    },
+    "allSeatsAt180": {
+      "pilot_center": {
+        "fits": true
+      }
+    }
+  },
+  "piston_helicopter": {
+    "category": "aircraft_enclosed",
+    "primarySeatId": "pilot_right",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "pilot_right": {
+        "fits": true
+      },
+      "pilot_left": {
+        "fits": true
+      },
+      "crew_left": {
+        "fits": false,
+        "reason": "head"
+      },
+      "crew_right": {
+        "fits": false,
+        "reason": "head"
+      }
+    }
+  },
+  "rescue_helicopter": {
+    "category": "aircraft_enclosed",
+    "primarySeatId": "pilot_right",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "pilot_right": {
+        "fits": true
+      },
+      "pilot_left": {
+        "fits": true
+      },
+      "crew_left": {
+        "fits": true
+      },
+      "crew_left_2": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "crew_right": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "crew_right_2": {
+        "fits": true
+      }
+    }
+  },
+  "step_through_scooter": {
+    "category": "open_vehicle",
+    "primarySeatId": "rider",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rider": {
+        "fits": true
+      }
+    }
+  },
+  "naked_bike": {
+    "category": "open_vehicle",
+    "primarySeatId": "rider",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rider": {
+        "fits": true
+      }
+    }
+  },
+  "sport_bike": {
+    "category": "open_vehicle",
+    "primarySeatId": "rider",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rider": {
+        "fits": true
+      }
+    }
+  },
+  "cruiser": {
+    "category": "open_vehicle",
+    "primarySeatId": "rider",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rider": {
+        "fits": true
+      }
+    }
+  },
+  "delivery_bike": {
+    "category": "open_vehicle",
+    "primarySeatId": "rider",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rider": {
+        "fits": true
+      }
+    }
+  },
+  "boxy_hatch": {
+    "category": "passenger_car",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "family_hatch": {
+    "category": "passenger_car",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "rideshare_hatch": {
+    "category": "passenger_car",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "turbo_hatch": {
+    "category": "passenger_car",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "fastback_sedan": {
+    "category": "passenger_car",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "classic_six_sedan": {
+    "category": "passenger_car",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "shoulders"
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "v8_coupe": {
+    "category": "passenger_car",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "driver": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": false,
+        "reason": "head"
+      },
+      "rear_center": {
+        "fits": false,
+        "reason": "head"
+      },
+      "rear_right": {
+        "fits": false,
+        "reason": "head"
+      }
+    }
+  },
+  "jet_ski": {
+    "category": "open_vehicle",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rear_center": {
+        "fits": true
+      },
+      "rear_center_2": {
+        "fits": true
+      },
+      "driver": {
+        "fits": true
+      }
+    }
+  },
+  "sailboat": {
+    "category": "open_vehicle",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "front_right": {
+        "fits": true
+      },
+      "driver": {
+        "fits": true
+      }
+    }
+  },
+  "rescue_dinghy": {
+    "category": "open_vehicle",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "rear_center": {
+        "fits": true
+      },
+      "front_right": {
+        "fits": true
+      },
+      "driver": {
+        "fits": true
+      },
+      "rear_right": {
+        "fits": true
+      },
+      "rear_left": {
+        "fits": true
+      }
+    }
+  },
+  "patrol_boat": {
+    "category": "boat_cabin",
+    "primarySeatId": "driver",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "front_right": {
+        "fits": true
+      },
+      "driver": {
+        "fits": true
+      }
+    }
+  },
+  "tandem_trainer": {
+    "category": "aircraft_enclosed",
+    "primarySeatId": "pilot_center",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "door"
+      }
+    },
+    "allSeatsAt180": {
+      "pilot_center": {
+        "fits": true
+      },
+      "crew_center": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "regional_turboprop": {
+    "category": "aircraft_enclosed",
+    "primarySeatId": "pilot_right",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "pilot_right": {
+        "fits": true
+      },
+      "pilot_left": {
+        "fits": true
+      },
+      "crew_right": {
+        "fits": true
+      },
+      "crew_left": {
+        "fits": true
+      },
+      "crew_right_2": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_left_2": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_right_3": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_left_3": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_right_4": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_left_4": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_right_5": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_left_5": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_right_6": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_left_6": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_right_7": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_left_7": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_right_8": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_left_8": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "amphibian_turboprop": {
+    "category": "aircraft_enclosed",
+    "primarySeatId": "pilot_right",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "pilot_right": {
+        "fits": true
+      },
+      "pilot_left": {
+        "fits": true
+      },
+      "crew_left": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_left_2": {
+        "fits": true
+      },
+      "crew_right": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_left_3": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_left_4": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_right_2": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_left_5": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_left_6": {
+        "fits": false,
+        "reason": "legs"
+      },
+      "crew_right_3": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "light_jet": {
+    "category": "aircraft_enclosed",
+    "primarySeatId": "pilot_right",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "pilot_right": {
+        "fits": true
+      },
+      "pilot_left": {
+        "fits": true
+      },
+      "crew_right": {
+        "fits": true
+      },
+      "crew_left": {
+        "fits": true
+      },
+      "crew_right_2": {
+        "fits": true
+      },
+      "crew_left_2": {
+        "fits": true
+      },
+      "cargo_left": {
+        "fits": true
+      }
+    }
+  },
+  "light_attack_turboprop": {
+    "category": "aircraft_enclosed",
+    "primarySeatId": "pilot_center",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "door"
+      }
+    },
+    "allSeatsAt180": {
+      "pilot_center": {
+        "fits": true
+      },
+      "crew_center": {
+        "fits": true
+      }
+    }
+  },
+  "trainer_helicopter": {
+    "category": "aircraft_enclosed",
+    "primarySeatId": "pilot_right",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "pilot_right": {
+        "fits": true
+      },
+      "pilot_left": {
+        "fits": true
+      }
+    }
+  },
+  "turbine_helicopter": {
+    "category": "aircraft_enclosed",
+    "primarySeatId": "pilot_right",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "pilot_right": {
+        "fits": true
+      },
+      "pilot_left": {
+        "fits": true
+      },
+      "crew_left": {
+        "fits": false,
+        "reason": "head"
+      },
+      "crew_center": {
+        "fits": false,
+        "reason": "head"
+      },
+      "crew_right": {
+        "fits": false,
+        "reason": "head"
+      }
+    }
+  },
+  "police_helicopter": {
+    "category": "aircraft_enclosed",
+    "primarySeatId": "pilot_right",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": true
+      }
+    },
+    "allSeatsAt180": {
+      "pilot_right": {
+        "fits": true
+      },
+      "pilot_left": {
+        "fits": true
+      },
+      "cargo_right": {
+        "fits": true
+      },
+      "cargo_right_2": {
+        "fits": true
+      },
+      "cargo_left": {
+        "fits": true
+      },
+      "cargo_left_2": {
+        "fits": true
+      },
+      "crew_right": {
+        "fits": true
+      },
+      "crew_left": {
+        "fits": false,
+        "reason": "legs"
+      }
+    }
+  },
+  "attack_helicopter": {
+    "category": "aircraft_enclosed",
+    "primarySeatId": "pilot_center",
+    "byHeight": {
+      "1.55": {
+        "fits": true
+      },
+      "1.80": {
+        "fits": true
+      },
+      "2.05": {
+        "fits": false,
+        "reason": "head"
+      }
+    },
+    "allSeatsAt180": {
+      "pilot_center": {
+        "fits": true
+      },
+      "pilot_center_2": {
+        "fits": true
+      },
+      "cargo_right": {
+        "fits": true
+      },
+      "cargo_left": {
+        "fits": true
+      },
+      "cargo_right_2": {
+        "fits": true
+      },
+      "cargo_left_2": {
+        "fits": true
+      },
+      "cargo_right_3": {
+        "fits": true
+      },
+      "cargo_left_3": {
+        "fits": true
+      },
+      "cargo_right_4": {
+        "fits": true
+      },
+      "cargo_left_4": {
+        "fits": true
+      }
+    }
+  }
+}
