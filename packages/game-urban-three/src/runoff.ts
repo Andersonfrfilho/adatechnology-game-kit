@@ -44,11 +44,13 @@ const PUDDLE_DEPTH = 0.03
 const GUTTER_FALL = 0.08
 const MAX_WIDTH = 1.2
 const MAX_DEPTH = 0.035
+/** How far from the kerb the water spreads where it pours into a grate: over the whole grate. */
+const GRATE_REACH = 0.55
 /** Litres in a cell below which the gutter shows no water. */
 const DRY = 0.02
 /** Of the mud of a cell, what the next one downstream still carries. */
 const MUD_CARRIED = 0.96
-const SKY_DAY = [0.42, 0.47, 0.52] as const
+const SKY_DAY = [0.24, 0.27, 0.3] as const
 const SKY_NIGHT = [0.012, 0.014, 0.02] as const
 
 // the sidewalk's sheet: a film that shimmers in tiny glints, with rivulets that wander down the fall to the kerb, brown where a bed runs over
@@ -75,10 +77,10 @@ float rnT = uClock * uSpeed * 2.0;
 float rnLine = rnQ.y * 6.0 + 0.9 * rnNoise(vec2(rnQ.x * 2.5, rnQ.y * 6.0));
 float rnRivulet = step(0.62, rnHash(vec2(floor(rnLine), 1.7))) * (1.0 - smoothstep(0.0, 0.12, abs(fract(rnLine) - 0.5)));
 float rnPulse = 0.55 + 0.45 * sin((rnQ.x - rnT) * 30.0 + rnHash(vec2(floor(rnLine), 4.0)) * 6.0);
-float rnGlint = pow(rnNoise(vFlowXZ * 38.0 + uClock * vec2(1.3, -0.9)), 7.0);
+float rnGlint = pow(rnNoise(vFlowXZ * 60.0 + uClock * vec2(1.3, -0.9)), 14.0);
 vec3 rnTint = mix(diffuseColor.rgb, vec3(0.38, 0.27, 0.16), vMud);
-diffuseColor.rgb = mix(rnTint * 0.6, vec3(0.9, 0.95, 1.0), clamp(0.6 * rnRivulet * rnPulse + 2.5 * rnGlint, 0.0, 1.0) * (1.0 - 0.6 * vMud));
-diffuseColor.a *= 0.35 + 0.65 * clamp(rnRivulet * rnPulse + 3.0 * rnGlint + vMud, 0.0, 1.0);`
+diffuseColor.rgb = mix(rnTint * 0.6, vec3(0.9, 0.95, 1.0), clamp(0.5 * rnRivulet * rnPulse + 1.5 * rnGlint, 0.0, 1.0) * (1.0 - 0.6 * vMud));
+diffuseColor.a *= 0.3 + 0.7 * clamp(0.8 * rnRivulet * rnPulse + 1.5 * rnGlint + vMud, 0.0, 1.0);`
 
 /**
  * Draws a street's runoff (`createRunoff`): the water of both gutters as one mesh (`createStream`, as wide and deep as each cell carries, hugging the kerb), the water pouring into each grate
@@ -100,7 +102,7 @@ export function drawRunoff(THREE: Three, state: RunoffState, params: RunoffDrawP
   geometries.push(box, disc)
   const { count } = state
   const total = count * 2
-  const uniforms = { uClock: { value: 0 }, uSpeed: { value: GUTTER_SPEED }, uRain: { value: 0 }, uSky: { value: new THREE.Color(...SKY_DAY) } }
+  const uniforms = { uClock: { value: 0 }, uSpeed: { value: GUTTER_SPEED }, uRain: { value: 0 }, uSky: { value: new THREE.Color(...SKY_DAY) }, uLight: { value: 1 } }
   const flowFilm = new Float32Array(total * 2)
   const flowSheet = new Float32Array(total * 2)
   for (let side = 0; side < 2; side++) {
@@ -127,7 +129,7 @@ export function drawRunoff(THREE: Three, state: RunoffState, params: RunoffDrawP
       return { x, z, from }
     }),
     downspouts: params.downspouts ?? [],
-  }, uniforms.uClock)
+  }, uniforms.uClock, uniforms.uLight)
   geometries.push(stream.geometry, cascade.geometry)
   materials.push(stream.material, cascade.material)
 
@@ -208,6 +210,7 @@ export function drawRunoff(THREE: Three, state: RunoffState, params: RunoffDrawP
       uniforms.uClock.value = seconds
       uniforms.uRain.value = rainMmPerHour
       const day = Math.max(0, Math.min(1, daylight))
+      uniforms.uLight.value = 0.15 + 0.85 * day
       uniforms.uSky.value.setRGB(SKY_NIGHT[0] + (SKY_DAY[0] - SKY_NIGHT[0]) * day, SKY_NIGHT[1] + (SKY_DAY[1] - SKY_NIGHT[1]) * day, SKY_NIGHT[2] + (SKY_DAY[2] - SKY_NIGHT[2]) * day)
     },
     update(wetness) {
@@ -243,14 +246,23 @@ export function drawRunoff(THREE: Three, state: RunoffState, params: RunoffDrawP
           }
         }
       }
+      // the grate's own cell keeps little (the grate takes it): draw there the water arriving from the cells that run into it, spread across the grate
+      inletCell.forEach((at, index) => {
+        const first = Math.floor(at / count) * count
+        let arriving = state.gutter[at]! + state.pond[index]!
+        if (at > first && state.downhill[at - 1] === at) arriving += state.gutter[at - 1]!
+        if (at < first + count - 1 && state.downhill[at + 1] === at) arriving += state.gutter[at + 1]!
+        intoInlet[index] = arriving > 0.05 ? Math.min(1, 0.35 + arriving * 0.15) : 0
+        if (arriving > DRY) {
+          width[at] = Math.max(width[at]!, GRATE_REACH)
+          depth[at] = Math.max(depth[at]!, Math.min(MAX_DEPTH, Math.sqrt((2 * arriving) / (LITRES_PER_CUBIC_METRE * state.cell * GUTTER_FALL)) * GUTTER_FALL))
+          foam[at] = 1
+        }
+      })
       carryMud()
       spoutCell.forEach((at, index) => {
         fromSpout[index] = state.gutter[at]! > 0.05 ? Math.min(1, 0.4 + state.gutter[at]! * 0.2) : 0
         if (fromSpout[index]! > 0) foam[at] = Math.max(foam[at]!, 0.8)
-      })
-      inletCell.forEach((at, index) => {
-        const water = state.gutter[at]! + state.pond[index]!
-        intoInlet[index] = water > 0.05 ? Math.min(1, 0.35 + water * 0.15) : 0
       })
       stream.write(width, depth, mudOf, foam)
       cascade.write(intoInlet, fromSpout)
