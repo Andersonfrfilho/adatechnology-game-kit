@@ -8,7 +8,7 @@ import { createDistrictGrid, createHorde } from './assemble/horde'
 import { createHouses, planLots } from './assemble/houses'
 import { createPlayerRig } from './assemble/player'
 import { createProps } from './assemble/props'
-import { buildNetworks, drawDistrictNetworks } from './assemble/networks'
+import { buildNetworks, drawDistrictNetworks, drawDistrictSewers } from './assemble/networks'
 import { drawStreets } from './assemble/streets'
 import { createDistrictWeather } from './assemble/weather'
 import { groundLayoutOf, terrainBoundsOf } from './ground'
@@ -58,6 +58,8 @@ export async function startDistrict(THREE: typeof THREE_NS, options: DistrictOpt
   scene.add(streets.drawn.root)
   const lines = drawDistrictNetworks({ THREE, urban, generated: networks, lights: world.lights, isNight, ...(options.lights === undefined ? {} : { lamps: options.lights }) })
   scene.add(lines.drawn.root)
+  const sewers = drawDistrictSewers({ THREE, generated: networks, world })
+  scene.add(sewers.surface.root, sewers.buried.root)
   const houses = createHouses({ THREE, world, scene, lots })
   const props = createProps({ THREE, world, scene, site })
   const missing = createMissingBoxes(THREE, site.missing)
@@ -93,6 +95,7 @@ export async function startDistrict(THREE: typeof THREE_NS, options: DistrictOpt
     world,
     site,
     networks: networks.networks,
+    sewers,
     houses,
     horde,
     player,
@@ -107,6 +110,7 @@ export async function startDistrict(THREE: typeof THREE_NS, options: DistrictOpt
       houses.dispose()
       streets.drawn.dispose()
       lines.drawn.dispose()
+      sewers.dispose()
       world.dispose()
     },
   }
