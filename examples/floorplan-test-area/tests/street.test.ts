@@ -272,3 +272,49 @@ describe('the water of the street flows', () => {
     expect(() => { drawn.animate(1.5); drawn.animate(1.6) }).not.toThrow()
   })
 })
+
+describe('the parking of the street of every typology', () => {
+  for (const { template } of withLot) {
+    it(`${template}: marked bays that break no rule, a lowered kerb at each vehicle gate`, () => {
+      const site = siteOf(template)
+      const parking = site.parking()!
+      expect(parking.bays.length).toBeGreaterThan(4)
+      expect(parking.violations).toEqual([])
+      const plan = site.plan()!
+      const gates = plan.lots.flatMap((lot) => (lot.house.plan.lot?.gates ?? []).filter((gate) => gate.type !== 'pedestrian' && gate.side === 'front'))
+      expect(parking.obstacles.driveways).toHaveLength(gates.length)
+      for (const way of parking.obstacles.driveways) {
+        // no bay stands in front of the driveway, and the kerb has no stone across it
+        expect(parking.bays.some((bay) => bay.side === 0 && bay.x0 < way.x1 && bay.x1 > way.x0)).toBe(false)
+      }
+      for (const bay of parking.bays) expect(bay.x1 - bay.x0).toBeCloseTo(5, 9)
+    })
+  }
+
+  it('stands cars in some bays, the same for the same plan, and none in a bay it does not have', () => {
+    const vehicles = () => ({ build: () => ({ group: new THREE.Group(), width: 1.8, length: 4.2 }) })
+    const make = (): ReturnType<typeof createStreetSite> => {
+      typologies()
+      const plan = engine.generate('budget_slab_house', { seed: 3, street: 'network' })
+      const group = new THREE.Group()
+      group.position.set(3, 0, 4.8)
+      const site = createStreetSite({ vehicles })
+      site.build({ THREE, scene: new THREE.Group(), houses: [{ group, plan, width: 6, depth: 9.6 }], locale: 'pt-BR' })
+      return site
+    }
+    const first = make().parking()!
+    expect(first.cars.length).toBeGreaterThan(0)
+    expect(first.cars.length).toBeLessThan(first.bays.length)
+    expect(make().parking()!.cars).toEqual(first.cars)
+    const ids = new Set(first.bays.map((bay) => bay.id))
+    for (const car of first.cars) expect(ids.has(car.bay)).toBe(true)
+  })
+
+  it('lays the lowered kerb as a ramp in the gap of the stone, at a garage gate', () => {
+    const site = siteOf('mansion')
+    const parking = site.parking()!
+    expect(parking.obstacles.driveways.length).toBeGreaterThan(0)
+    const ramps = parking.drawn.root.children.filter((child) => Math.abs((child as THREE.Mesh).rotation.x) > 0.01)
+    expect(ramps).toHaveLength(parking.obstacles.driveways.length)
+  })
+})
