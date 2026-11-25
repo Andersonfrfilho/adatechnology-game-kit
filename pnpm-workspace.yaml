@@ -2,6 +2,7 @@ packages:
   - 'packages/*'
   - 'tools/*'
   - 'examples/reference-district'
+  - 'examples/floorplan-test-area'
   - 'apps/*'
 
 onlyBuiltDependencies:

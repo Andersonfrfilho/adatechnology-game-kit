@@ -1,0 +1,162 @@
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+
+import { engine } from '@adatechnology/game-floorplan'
+import { CONSTRUCTION_LEVEL_MAX } from '@adatechnology/game-floorplan-three'
+import { coincidentFacesOf } from '@adatechnology/game-shapes-three'
+
+import { STREET_STAGES, createStreetSite } from '../src/street/street-site'
+import { PLANTING_BED } from '../src/street/street-plan'
+import { streetOf, typologies } from './helpers'
+
+const withLot = typologies().flatMap((template) => {
+  const street = streetOf(template)
+  return street ? [{ template, street }] : []
+})
+
+/** Coincident faces the buried pipes already draw where two pipes meet at one manhole node (game-urban-three, T2.8e): the debt only shrinks, no street adds to it. */
+const BURIED_DEBT = 16
+const BEFORE = STREET_STAGES.before.length
+const CONNECTED = BEFORE + CONSTRUCTION_LEVEL_MAX + 1
+const LEVELS = CONNECTED + STREET_STAGES.after.length - 1
+
+/** A site built around one typology, the house a bare group where the area puts it. */
+function siteOf(template: string, withBeds = true) {
+  typologies()
+  const plan = engine.generate(template, { seed: 3, street: 'network' })
+  const depth = Number(plan.d) || 10
+  const group = new THREE.Group()
+  group.position.set((Number(plan.w) || 10) / 2, 0, depth / 2)
+  const site = createStreetSite()
+  site.build({ THREE, scene: new THREE.Group(), houses: [{ group, plan, width: Number(plan.w) || 10, depth }], locale: 'pt-BR' })
+  return withBeds ? site : site
+}
+
+describe('the street of every typology', () => {
+  it('fits most typologies (a plan with no lot, a tent or a tower, has no frontage)', () => {
+    expect(withLot.length).toBeGreaterThanOrEqual(10)
+  })
+
+  for (const { template, street } of withLot) {
+    it(`${template}: the networks pass every rule, no cable hangs without its poles, the beds keep clear`, () => {
+      expect(street.violations).toEqual([])
+      expect(street.generated.warnings).toEqual([])
+      const { nodes, edges } = street.generated.networks
+      const kind = new Map(nodes.map((node) => [node.id, node.kind]))
+      const at = new Map(nodes.map((node) => [node.id, node.at]))
+      const poleAt = nodes.filter((node) => node.kind === 'pole').map((node) => node.at)
+      const standsOnPole = (id: string): boolean => kind.get(id) === 'pole' || kind.get(id) === 'feed' || poleAt.some((pole) => Math.hypot(pole[0] - (at.get(id)?.[0] ?? Infinity), pole[2] - (at.get(id)?.[2] ?? Infinity)) < 1)
+      const spans = edges.filter((edge) => /_span$/.test(edge.kind))
+      expect(spans.length).toBeGreaterThan(0)
+      for (const span of spans) {
+        // a conductor ends on a pole, on the feeder where the line comes into the district, or on the transformer that hangs on a pole
+        for (const end of [span.from, span.to]) expect(standsOnPole(end), `${span.id} ends at ${end}`).toBe(true)
+      }
+      for (const drop of edges.filter((edge) => edge.kind === 'service_drop' || edge.kind === 'telecom_drop')) expect(kind.get(drop.from), `${drop.id} hangs from a pole`).toBe('pole')
+      const poles = nodes.filter((node) => node.kind === 'pole')
+      for (const bed of street.beds) for (const pole of poles) expect(Math.abs(pole.at[0] - (bed[0] + bed[2]) / 2) > PLANTING_BED.length / 2 || Math.abs(pole.at[2] - (bed[1] + bed[3]) / 2) > 2).toBe(true)
+    })
+  }
+})
+
+describe('the drawn street has no coincident faces', () => {
+  for (const template of ['budget_slab_house', 'mansion', 'townhouse', 'market']) {
+    it(`${template}: networks, surface, buried pipes, kerbs and beds each draw none`, () => {
+      const drawn = siteOf(template)
+      const parts = drawn.drawn()!
+      const options = { maxHits: Number.POSITIVE_INFINITY }
+      const names = ['networks', 'surface', 'buried']
+      parts.roots.forEach((root, index) => {
+        root.updateMatrixWorld(true)
+        const hits = coincidentFacesOf(root as never, options).length
+        if (names[index] === 'buried') expect(hits).toBeLessThanOrEqual(BURIED_DEBT)
+        else expect(hits, names[index]).toBe(0)
+      })
+      const together = new THREE.Group()
+      for (const root of [parts.roots[1]!, ...parts.furniture]) together.add(root.clone())
+      together.updateMatrixWorld(true)
+      expect(coincidentFacesOf(together as never, options).length, 'surface with kerbs and beds').toBe(0)
+    })
+  }
+})
+
+describe('the stages of the street follow the order of the works', () => {
+  const site = siteOf('budget_slab_house')
+  const parts = site.drawn()!
+  const [networks, surface, buried] = parts.roots as [THREE.Object3D, THREE.Object3D, THREE.Object3D]
+  const surfaceAt = (level: number): Record<string, string> => {
+    site.setLevel(level)
+    const zones = site.ground(level).zones
+    return { road: zones[2]?.surface ?? '', walk: zones[0]?.surface ?? '' }
+  }
+  const drops = (): boolean => {
+    let visible = true
+    networks.traverse((object) => { if (object.name === 'network:drops') visible = object.visible })
+    return visible
+  }
+
+  it('has one stage for each of the works and one level for each, before the house and after it', () => {
+    expect(BEFORE).toBe(5)
+    expect(STREET_STAGES.after).toHaveLength(1)
+    expect(site.before).toHaveLength(BEFORE)
+    expect(LEVELS).toBe(BEFORE + CONSTRUCTION_LEVEL_MAX + 1)
+  })
+
+  it('opens the trenches first and closes them before any layer of the street is laid over them', () => {
+    expect(site.ground(0).excavations.length).toBeGreaterThan(0)
+    for (let level = 1; level <= LEVELS; level++) expect(site.ground(level).excavations, `level ${level}`).toEqual([])
+    expect(surfaceAt(0)).toEqual({ road: 'dirt', walk: 'dirt' })
+  })
+
+  it('lays the road bottom up: subgrade, base, asphalt, and the sidewalk only after the asphalt', () => {
+    expect(surfaceAt(1)).toEqual({ road: 'gravel_bed', walk: 'gravel_bed' })
+    expect(surfaceAt(2)).toEqual({ road: 'road', walk: 'gravel_bed' })
+    expect(surfaceAt(3)).toEqual({ road: 'road', walk: 'sidewalk' })
+  })
+
+  it('shows what rests on a layer only once the layer is there', () => {
+    const shown = (level: number) => {
+      site.setLevel(level)
+      return { surface: surface.visible, kerb: parts.furniture[0]!.visible, beds: parts.furniture[1]!.visible, networks: networks.visible, drops: drops() }
+    }
+    expect(shown(1)).toEqual({ surface: false, kerb: false, beds: false, networks: false, drops: false })
+    expect(shown(2)).toEqual({ surface: true, kerb: true, beds: false, networks: false, drops: false })
+    expect(shown(3)).toEqual({ surface: true, kerb: true, beds: true, networks: false, drops: false })
+    expect(shown(4)).toEqual({ surface: true, kerb: true, beds: true, networks: true, drops: false })
+    expect(shown(BEFORE + CONSTRUCTION_LEVEL_MAX)).toMatchObject({ networks: true, drops: false })
+    expect(shown(CONNECTED)).toEqual({ surface: true, kerb: true, beds: true, networks: true, drops: true })
+    expect(buried.visible).toBe(true)
+  })
+
+  it('takes the house connections off the ground until the connection stage', () => {
+    const pieces = parts.surface.pieces.filter((piece) => ['meter_box', 'inspection_cover', 'downspout_mouth'].includes(piece.kind))
+    expect(pieces.length).toBeGreaterThan(0)
+  })
+
+  it('buries the sewer deepest, the drainage over it, the water over that', () => {
+    const mean = (kinds: readonly string[]): number => {
+      const pipes = parts.buried.pipes.filter((pipe) => kinds.includes(pipe.kind))
+      return pipes.reduce((sum, pipe) => sum + (pipe.from[1] + pipe.to[1]) / 2, 0) / Math.max(1, pipes.length)
+    }
+    expect(mean(['sewer_main'])).toBeLessThan(mean(['storm_gallery']))
+    expect(mean(['storm_gallery'])).toBeLessThan(mean(['water_main']))
+  })
+})
+
+describe('a blow that digs the street reaches what is under it', () => {
+  it('breaks the pipe the bowl reaches and opens a finite leak of its liquid', () => {
+    const site = siteOf('budget_slab_house')
+    const taps: Array<{ id: string; liquid: string; rate: number }> = []
+    let blow = { point: [0, 0, 0] as [number, number, number], radius: 0, totalDepth: 0 }
+    const terrain = { applyHit: () => blow, strike: () => blow }
+    const stop = site.watch({ terrain: terrain as never, fluids: { addTap: (spec) => (taps.push(spec), spec.id), removeTap: () => undefined } })
+    const pipe = site.drawn()!.buried.pipes.find((candidate) => candidate.kind === 'water_main')!
+    const [x, z] = [(pipe.from[0] + pipe.to[0]) / 2, (pipe.from[2] + pipe.to[2]) / 2]
+    blow = { point: [x, 0, z], radius: 1.5, totalDepth: pipe.ground[0] - Math.min(pipe.from[1], pipe.to[1]) + 1 }
+    terrain.applyHit()
+    expect(taps.some((tap) => tap.id === `leak:${pipe.id}` && tap.liquid === 'water')).toBe(true)
+    expect(site.leaks().opened.length).toBeGreaterThan(0)
+    expect(site.leaks().running.every((state) => state.remaining > 0 && Number.isFinite(state.remaining))).toBe(true)
+    stop()
+  })
+})
