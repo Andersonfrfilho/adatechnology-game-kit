@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest'
 import { engine } from '@adatechnology/game-floorplan'
 import { CONSTRUCTION_LEVEL_MAX } from '@adatechnology/game-floorplan-three'
 import { coincidentFacesOf } from '@adatechnology/game-shapes-three'
+import * as GameVegetation from '@adatechnology/game-vegetation'
+import * as GameVegetationThree from '@adatechnology/game-vegetation/three'
+import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
 
 import { STREET_STAGES, createStreetSite } from '../src/street/street-site'
 import { PLANTING_BED, STREET } from '../src/street/street-plan'
@@ -21,13 +24,13 @@ const CONNECTED = BEFORE + CONSTRUCTION_LEVEL_MAX + 1
 const LEVELS = CONNECTED + STREET_STAGES.after.length - 1
 
 /** A site built around one typology, the house a bare group where the area puts it. */
-function siteOf(template: string, water?: Parameters<ReturnType<typeof createStreetSite>['build']>[0]['houses'][number]['water']) {
+function siteOf(template: string, water?: Parameters<ReturnType<typeof createStreetSite>['build']>[0]['houses'][number]['water'], withTrees = false) {
   typologies()
   const plan = engine.generate(template, { seed: 3, street: 'network' })
   const depth = Number(plan.d) || 10
   const group = new THREE.Group()
   group.position.set((Number(plan.w) || 10) / 2, 0, depth / 2)
-  const site = createStreetSite()
+  const site = createStreetSite(withTrees ? { vegetation: { GameVegetation: { ...GameVegetation, ...GameVegetationThree } as never, GameVegetationSpecies: GameVegetationSpecies as never } } : {})
   site.build({ THREE, scene: new THREE.Group(), houses: [{ group, plan, width: Number(plan.w) || 10, depth, ...(water ? { water } : {}) }], locale: 'pt-BR' })
   return site
 }
@@ -317,4 +320,17 @@ describe('the parking of the street of every typology', () => {
     const ramps = parking.drawn.root.children.filter((child) => Math.abs((child as THREE.Mesh).rotation.x) > 0.01)
     expect(ramps).toHaveLength(parking.obstacles.driveways.length)
   })
+})
+
+describe('the trees of the street live with the poles and the networks', () => {
+  for (const { template } of withLot) {
+    it(`${template}: every tree stands where the rules allow, and none is planted just to be reported`, () => {
+      const { placed, bare, violations, site: treeSite } = siteOf(template, undefined, true).trees()!
+      expect(violations).toEqual([])
+      expect(placed.length + bare.length).toBe(siteOf(template).plan()!.beds.length)
+      for (const tree of placed) {
+        for (const pole of treeSite.poles) expect(Math.hypot(tree.at[0] - pole[0], tree.at[1] - pole[1])).toBeGreaterThanOrEqual(4)
+      }
+    })
+  }
 })

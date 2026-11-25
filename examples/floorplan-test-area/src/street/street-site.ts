@@ -6,6 +6,8 @@ import type * as THREE_NS from 'three'
 import type { GroundExcavation, GroundZone } from '@adatechnology/game-contracts'
 import type { AreaSite, AreaSiteGround, AreaSiteStage } from '@adatechnology/game-floorplan-three/testing'
 import { parkedMixOf } from '@adatechnology/game-vehicles-fleet'
+import { planTrees, validateTrees } from '@adatechnology/game-urban/networks'
+import type { PlacedTree, TreeSite, TreeSpecies, TreeViolation } from '@adatechnology/game-urban/networks'
 import { breachOf, createRunoff, parkedCarsOf, planBays, validateBays, coverBodyOf, coverThrowOf, drainLeak, leaksOf, openingOf, startLeak, waterOutageOf } from '@adatechnology/game-urban/networks'
 import type { KerbObstacles, LeakState, NetworkLeak, ParkedCar, ParkingBay, ParkingViolation, RunoffState, SurfacePiece } from '@adatechnology/game-urban/networks'
 import { buriedSewerOf } from '@adatechnology/game-floorplan-three'
@@ -19,7 +21,7 @@ import { STREET, planStreet } from './street-plan'
 import type { StreetPlan } from './street-plan'
 
 type Vegetation = { readonly buildLot: (placements: unknown[], resolve: (id: string) => unknown, options: Record<string, unknown>) => unknown; readonly createLotObject: (THREE: unknown, lot: unknown) => THREE_NS.Object3D }
-type Species = { readonly toSpec: (id: string) => unknown }
+type Species = { readonly toSpec: (id: string) => unknown; readonly getSpecies: (id: string) => { readonly params: Readonly<Record<string, unknown>> } | undefined }
 
 export const STREET_STAGES = {
   before: [
@@ -47,7 +49,8 @@ const BASE = 'gravel_bed'
 const ASPHALT = 'road'
 const SIDEWALK = 'sidewalk'
 const BED_SURFACE = 'lawn'
-const TREE_SPECIES = ['yellow_ipe', 'oak_like', 'mango_tree']
+/** The street trees to choose from (`game-vegetation-species`): tall shade trees for the open sky and small fruit trees for under the wires. */
+const TREE_SPECIES = ['yellow_ipe', 'sidewalk_ficus', 'mango_tree', 'avocado_tree', 'jabuticaba_tree', 'guava_tree', 'lemon_tree', 'pitanga_bush_tree']
 
 /** What the site watches: the room's terrain (every hit that digs it comes through `applyHit`, a thrown piece's blow through `strike`) and its fluids (a severed pipe opens a tap). */
 export type StreetWorld = {
@@ -73,6 +76,8 @@ const DISTRICT_KIND = 'residential_popular'
 
 export type StreetSite = AreaSite & {
   /** The parking along the kerbs: the bays, what the rules say of them (none broken), the lowered kerbs and the cars standing in them. */
+  /** The trees planted in the beds, the site they were planned against and what the rules say of them (none broken). */
+  trees(): { readonly placed: readonly PlacedTree[]; readonly bare: readonly number[]; readonly site: TreeSite; readonly violations: readonly TreeViolation[] } | undefined
   parking(): { readonly bays: readonly ParkingBay[]; readonly violations: readonly ParkingViolation[]; readonly obstacles: KerbObstacles; readonly cars: readonly ParkedCar[]; readonly drawn: DrawnParking } | undefined
   /** Watches the room's ground: a blow that reaches a pipe or a cover breaks it and opens a leak. Returns what undoes it. */
   watch(world: StreetWorld): () => void
@@ -109,6 +114,7 @@ export function createStreetSite({ vegetation, vehicles }: { readonly vehicles?:
   let isCut = false
   let rain: { state: RunoffState; drawn: DrawnRunoff } | undefined
   let parked: ReturnType<StreetSite['parking']>
+  let treed: ReturnType<StreetSite['trees']>
   let carsRoot: THREE_NS.Object3D | undefined
   let sinceDrawn = 0
   let clockSeconds = 0
@@ -146,6 +152,7 @@ export function createStreetSite({ vegetation, vehicles }: { readonly vehicles?:
     rain?.drawn.dispose()
     parked?.drawn.dispose()
     parked = undefined
+    treed = undefined
     carsRoot?.traverse((object) => { const mesh = object as THREE_NS.Mesh; mesh.geometry?.dispose?.() })
     carsRoot?.removeFromParent()
     carsRoot = undefined
@@ -372,12 +379,43 @@ export function createStreetSite({ vegetation, vehicles }: { readonly vehicles?:
     parent.add(kerbRoot, bedRoot)
   }
 
-  const drawTrees = (THREE: unknown, plan: StreetPlan, parent: THREE_NS.Object3D): number => {
+  /** What the trees must live with: the poles, luminaires, fixtures at the kerb, the conductors, the buried pipes, the driveways and the ends of the bays. */
+  const treeSiteOf = (plan: StreetPlan, surface: DrawnSurface, buried: DrawnBuried, bays: readonly ParkingBay[]): TreeSite => {
+    const { nodes, edges } = plan.generated.networks
+    const at = new Map(nodes.map((node) => [node.id, node.at]))
+    const runs = ([0, 1] as const).flatMap((side) => {
+      const own = bays.filter((bay) => bay.side === side).sort((a, b) => a.x0 - b.x0)
+      return own.flatMap((bay, index) => [...(index === 0 || own[index - 1]!.x1 < bay.x0 - 1e-6 ? [bay.x0] : []), ...(index === own.length - 1 || own[index + 1]!.x0 > bay.x1 + 1e-6 ? [bay.x1] : [])])
+    })
+    return {
+      poles: nodes.filter((node) => node.kind === 'pole').map((node) => [node.at[0], node.at[2]] as const),
+      lamps: nodes.filter((node) => node.kind === 'light').map((node) => ({ at: [node.at[0], node.at[2]] as const, height: node.at[1] })),
+      fixtures: surface.pieces.filter((piece) => ['hydrant', 'inlet_grate', 'meter_box', 'inspection_cover'].includes(piece.kind)).map((piece) => [piece.at[0], piece.at[2]] as const),
+      wires: edges.filter((edge) => /^(lv|mv|telecom)_span$/.test(edge.kind)).flatMap((edge) => {
+        const [from, to] = [at.get(edge.from), at.get(edge.to)]
+        const heights = (edge as { heights?: readonly number[] }).heights ?? []
+        if (!from || !to || heights.length === 0) return []
+        return [{ from: [from[0], from[2]] as const, to: [to[0], to[2]] as const, height: Math.min(...heights) - ((edge as { sag?: number }).sag ?? 0) }]
+      }),
+      buried: buried.pipes.map((pipe) => ({ from: [pipe.from[0], pipe.from[2]] as const, to: [pipe.to[0], pipe.to[2]] as const, diameter: pipe.diameter })),
+      driveways: drivewaysOf(plan),
+      bayEnds: runs,
+    }
+  }
+
+  const drawTrees = (THREE: unknown, plan: StreetPlan, parent: THREE_NS.Object3D, treeSite: TreeSite): number => {
     if (!vegetation || plan.beds.length === 0) return 0
     const { GameVegetation: V, GameVegetationSpecies: S } = vegetation
-    const usable = TREE_SPECIES.filter((id) => { try { S.toSpec(id); return true } catch { return false } })
-    if (usable.length === 0) return 0
-    const placements = plan.beds.map((bed, index) => ({ species: usable[index % usable.length], x: (bed[0] + bed[2]) / 2, z: (bed[1] + bed[3]) / 2, ry: index, scale: 1, seed: index + 1 }))
+    const species: TreeSpecies[] = TREE_SPECIES.flatMap((id): TreeSpecies[] => {
+      const params = S.getSpecies(id)?.params
+      if (!params) return []
+      return [{ id, height: Number(params.height), crownRadius: Number(params.crownRadius ?? 2), trunkRadius: Number(params.trunkRadius ?? 0.2) }]
+    })
+    // the bed is a strip a metre wide: the tree is planned on its middle, with the rules of the poles and the networks
+    const { trees: placed, bare } = planTrees({ beds: plan.beds, species, site: treeSite, seed: plan.lots.length * 31 + Math.round(plan.xRange[0]) })
+    treed = { placed, bare, site: treeSite, violations: validateTrees(placed, treeSite) }
+    if (placed.length === 0) return 0
+    const placements = placed.map((tree, index) => ({ species: tree.species.id, x: tree.at[0], z: tree.at[1], ry: index, scale: 1, seed: index + 1 }))
     const lot = V.buildLot(placements, (id) => S.toSpec(id), { seed: 'street-trees', quality: 'game' })
     treeRoot = V.createLotObject(THREE, lot)
     treeRoot.name = 'street:trees'
@@ -388,7 +426,7 @@ export function createStreetSite({ vegetation, vehicles }: { readonly vehicles?:
   const site: StreetSite = {
     before: STREET_STAGES.before,
     after: STREET_STAGES.after,
-    build({ THREE, scene: parent, houses }) {
+    build({ THREE, scene: parent, houses, isNight = false }) {
       clear()
       scene = parent
       const T = THREE as typeof THREE_NS
@@ -400,15 +438,15 @@ export function createStreetSite({ vegetation, vehicles }: { readonly vehicles?:
       groups = houses.map((house) => house.group)
       houses.forEach((house, index) => house.water && waterOf.set(`street_lot_${index}`, house.water))
       const { networks, surfaceAt } = planned.generated
-      const net = urban.drawNetworks(networks, { surfaceAt, isNight: false })
+      const net = urban.drawNetworks(networks, { surfaceAt, isNight })
       const surface = urban.drawNetworkSurface(networks, { surfaceAt, roadLevel: 0 })
       const buried = urban.drawBuriedNetworks(networks, { surfaceAt, roadLevel: 0 })
       parent.add(net.root, surface.root, buried.root)
       for (const piece of surface.pieces) if (HOUSE_PIECES.has(piece.kind)) lotPieces.add(piece.id)
       drawBeds(T, planned, parent)
-      const trees = drawTrees(T, planned, parent)
       rain = runoffOf(T, planned, surface, parent)
       parked = parkOf(T, planned, surface, parent)
+      const trees = drawTrees(T, planned, parent, treeSiteOf(planned, surface, buried, parked.bays))
       drawn = { networks: net, surface, buried, roots: [net.root, surface.root, buried.root], furniture: [kerbRoot, bedRoot, ...(treeRoot ? [treeRoot] : [])].filter((root): root is THREE_NS.Object3D => root !== undefined), trees }
       setLevel(level)
     },
@@ -464,6 +502,7 @@ export function createStreetSite({ vegetation, vehicles }: { readonly vehicles?:
     },
     runoff: () => rain,
     parking: () => parked,
+    trees: () => treed,
     outages: () => ({ dryLots, lids: [...lids.keys()] }),
     leaks: () => ({ opened, running: running.map((entry) => entry.state) }),
     clear,

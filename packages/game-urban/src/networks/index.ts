@@ -63,3 +63,5 @@ export { BED_SOAK, DRY_SECONDS, GUTTER_SPEED, GUTTER_WIDTH, INLET_CAPACITY, POND
 export type { RunoffBalance, RunoffBed, RunoffDownspout, RunoffInlet, RunoffParams, RunoffState } from './runoff'
 export { PARKING_RULES, PARKING_VIOLATION, forbiddenZonesOf, parkedCarsOf, planBays, validateBays } from './parking'
 export type { KerbObstacles, KerbSide, ParkedCar, ParkedChoice, ParkingBay, ParkingViolation, ParkingViolationCode } from './parking'
+export { TREE_RULES, TREE_VIOLATION, distanceToSegment, planTrees, validateTrees, violationsOf } from './trees'
+export type { PlacedTree, TreeSite, TreeSpecies, TreeViolation, TreeViolationCode } from './trees'
