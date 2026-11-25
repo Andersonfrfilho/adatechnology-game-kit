@@ -7,15 +7,14 @@ import type { KerbObstacles, ParkedCar, ParkingBay, ParkingViolation } from '@ad
 import { drawParking } from '@adatechnology/game-urban-three'
 import type { DrawnParking } from '@adatechnology/game-urban-three'
 import { createVehicleKit } from '@adatechnology/game-vehicles'
-import { installFleet } from '@adatechnology/game-vehicles-fleet'
+import { installFleet, parkedMixOf } from '@adatechnology/game-vehicles-fleet'
 import { createVehiclesThree } from '@adatechnology/game-vehicles-three'
 
 import { SIDEWALK_WIDTH } from '../ground'
 import type { PlannedLot } from './houses'
 import type { DistrictSewers } from './networks'
 
-/** The models that stand in the bays (the fleet's ordinary cars) and the share of bays that hold one. */
-const PARKED_MODELS = ['compact_hatch', 'police_sedan'] as const
+/** The share of bays that hold a car; the models are the fleet's ordinary cars, mixed by the kind of the district the street lies in. */
 const PARKED_SHARE = 0.5
 
 /** Builds a model of the fleet by id (the district's own: `game-vehicles-three`, the lite build); a test hands in a stub. */
@@ -69,7 +68,7 @@ export function createDistrictParking({ THREE, plan, lots, sewers, scene, seed, 
       const drawn = drawParking(THREE, { bays, kerbZ: [axis - half, axis + half], lowered: obstacles.driveways })
       scene.add(drawn.root)
       roots.push(drawn.root)
-      const cars = parkedCarsOf({ bays, seed: `${seed}|${line.id}|${index}`, share: PARKED_SHARE, refs: PARKED_MODELS })
+      const cars = parkedCarsOf({ bays, seed: `${seed}|${line.id}|${index}`, share: PARKED_SHARE, refs: parkedMixOf((plan.districts ?? []).find((district) => axis >= district.rect[1] && axis <= district.rect[3])?.kind) })
       cars.forEach((car, n) => {
         const bay = bays.find((entry) => entry.id === car.bay)!
         const vehicle = vehicles.build(car.ref, { quality: 'lite', seed: n + 1 })

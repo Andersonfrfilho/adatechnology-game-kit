@@ -98,12 +98,18 @@ const hashOf = (text: string): number => {
   return (h >>> 0) / 4294967296
 }
 
-/** Some of the bays hold a car, the same ones for the same seed: `share` of them, a model each from `refs`. */
-export function parkedCarsOf({ bays, seed, share, refs }: { readonly bays: readonly ParkingBay[]; readonly seed: number | string; readonly share: number; readonly refs: readonly string[] }): ParkedCar[] {
+/** A model to park, plain or with the weight it has against the others (a mix by the kind of district). */
+export type ParkedChoice = string | { readonly ref: string; readonly weight: number }
+
+/** Some of the bays hold a car, the same ones for the same seed: `share` of them, a model each from `refs` (by weight when it has one). */
+export function parkedCarsOf({ bays, seed, share, refs }: { readonly bays: readonly ParkingBay[]; readonly seed: number | string; readonly share: number; readonly refs: readonly ParkedChoice[] }): ParkedCar[] {
   if (refs.length === 0) return []
+  const choices = refs.map((choice) => (typeof choice === 'string' ? { ref: choice, weight: 1 } : choice))
+  const total = choices.reduce((sum, choice) => sum + choice.weight, 0)
   return bays.flatMap((bay): ParkedCar[] => {
     if (hashOf(`${seed}|${bay.id}|take`) >= share) return []
-    const ref = refs[Math.floor(hashOf(`${seed}|${bay.id}|ref`) * refs.length) % refs.length] as string
+    let pick = hashOf(`${seed}|${bay.id}|ref`) * total
+    const ref = (choices.find((choice) => (pick -= choice.weight) < 0) ?? choices[choices.length - 1]!).ref
     return [{ bay: bay.id, ref, along: (hashOf(`${seed}|${bay.id}|along`) - 0.5) * 0.4, yaw: (hashOf(`${seed}|${bay.id}|yaw`) - 0.5) * 0.06 }]
   })
 }

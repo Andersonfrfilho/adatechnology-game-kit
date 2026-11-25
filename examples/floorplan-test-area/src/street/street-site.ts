@@ -5,6 +5,7 @@
 import type * as THREE_NS from 'three'
 import type { GroundExcavation, GroundZone } from '@adatechnology/game-contracts'
 import type { AreaSite, AreaSiteGround, AreaSiteStage } from '@adatechnology/game-floorplan-three/testing'
+import { parkedMixOf } from '@adatechnology/game-vehicles-fleet'
 import { breachOf, createRunoff, parkedCarsOf, planBays, validateBays, coverBodyOf, coverThrowOf, drainLeak, leaksOf, openingOf, startLeak, waterOutageOf } from '@adatechnology/game-urban/networks'
 import type { KerbObstacles, LeakState, NetworkLeak, ParkedCar, ParkingBay, ParkingViolation, RunoffState, SurfacePiece } from '@adatechnology/game-urban/networks'
 import { buriedSewerOf } from '@adatechnology/game-floorplan-three'
@@ -67,8 +68,8 @@ const LIQUID_OF = { water: 'water', sewage: 'sewage', stormwater: 'water' } as c
 /** Builds the parked cars (`game-vehicles-three`): a model of the fleet by id, with its size. Absent, the bays stay empty. */
 export type VehicleMaker = (THREE: typeof THREE_NS) => { build(ref: string, options: { quality: 'lite'; seed: number }): { readonly group: THREE_NS.Object3D; readonly width: number; readonly length: number } }
 
-/** The models parked in the bays: ordinary cars of the fleet. */
-const PARKED_MODELS = ['compact_hatch', 'police_sedan'] as const
+/** The kind of district the street stands in: the mix of cars parked in it (`game-vehicles-fleet`). */
+const DISTRICT_KIND = 'residential_popular'
 
 export type StreetSite = AreaSite & {
   /** The parking along the kerbs: the bays, what the rules say of them (none broken), the lowered kerbs and the cars standing in them. */
@@ -342,7 +343,7 @@ export function createStreetSite({ vegetation, vehicles }: { readonly vehicles?:
     const kerbA = plan.axisZ - STREET.width / 2
     const drawn = drawParking(T, { bays, kerbZ: [kerbA, kerbA + STREET.width], lowered: driveways })
     parent.add(drawn.root)
-    const cars = parkedCarsOf({ bays, seed: plan.lots.length * 1000 + Math.round(plan.xRange[0]), share: 0.55, refs: PARKED_MODELS })
+    const cars = parkedCarsOf({ bays, seed: plan.lots.length * 1000 + Math.round(plan.xRange[0]), share: 0.55, refs: parkedMixOf(DISTRICT_KIND) })
     if (vehicles && cars.length > 0) {
       const maker = vehicles(T)
       carsRoot = new T.Group()
