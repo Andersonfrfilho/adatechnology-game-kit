@@ -153,6 +153,7 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
     sewers,
     leaks,
     runoff,
+    weather,
     houses,
     horde,
     player,

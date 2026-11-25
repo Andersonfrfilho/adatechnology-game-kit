@@ -7,6 +7,7 @@ import type { ZoneFog } from '@adatechnology/game-weather-three'
 
 import type { DistrictLeaks } from './assemble/leaks'
 import type { DistrictRunoff } from './assemble/runoff'
+import type { DistrictWeather } from './assemble/weather'
 import type { DistrictSewers } from './assemble/networks'
 import type { Houses } from './assemble/houses'
 import type { DistrictHud } from './assemble/hud'
@@ -67,6 +68,8 @@ export type District = {
   readonly leaks: DistrictLeaks
   /** The rain on the streets: gutters to the inlets, the houses' downspouts, the sidewalks (`createDistrictRunoff`). */
   readonly runoff: DistrictRunoff
+  /** The weather held for the run: a probe may force another state. */
+  readonly weather: DistrictWeather
   readonly houses: Houses
   readonly horde: Horde
   readonly player: PlayerRig
