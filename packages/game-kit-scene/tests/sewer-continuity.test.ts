@@ -4,7 +4,7 @@ import { PUBLIC_SIDEWALK, buriedSewerOf, rainRunOf } from '@adatechnology/game-f
 import { SEWER_RUN } from '@adatechnology/game-floorplan-structure'
 import { DEFAULT_NETWORK_RULES } from '@adatechnology/game-urban/networks'
 
-import { streetOf, typologies } from './helpers'
+import { streetOf, typologies } from './frontage-helpers'
 
 const lots = typologies().flatMap((template) => { const street = streetOf(template); return street && street.lots[0]?.connections.length ? [{ template, street, lot: street.lots[0] }] : [] })
 const MIN_FALL = SEWER_RUN.fall.main

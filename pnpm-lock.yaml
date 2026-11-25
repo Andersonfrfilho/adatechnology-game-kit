@@ -1579,6 +1579,18 @@ importers:
 
   packages/game-kit-scene:
     dependencies:
+      '@adatechnology/game-contracts':
+        specifier: workspace:^
+        version: link:../game-contracts
+      '@adatechnology/game-floorplan':
+        specifier: workspace:^
+        version: link:../game-floorplan
+      '@adatechnology/game-floorplan-structure':
+        specifier: workspace:^
+        version: link:../game-floorplan-structure
+      '@adatechnology/game-floorplan-three':
+        specifier: workspace:^
+        version: link:../game-floorplan-three
       '@adatechnology/game-kit-defaults':
         specifier: workspace:^
         version: link:../game-kit-defaults
@@ -1613,6 +1625,18 @@ importers:
         specifier: workspace:^
         version: link:../game-weather-three
     devDependencies:
+      '@adatechnology/game-floorplan-commercial':
+        specifier: workspace:^
+        version: link:../game-floorplan-commercial
+      '@adatechnology/game-floorplan-residential':
+        specifier: workspace:^
+        version: link:../game-floorplan-residential
+      '@adatechnology/game-floorplan-rural':
+        specifier: workspace:^
+        version: link:../game-floorplan-rural
+      '@adatechnology/game-shapes-three':
+        specifier: workspace:^
+        version: link:../game-shapes-three
       '@types/three':
         specifier: ^0.160.0
         version: 0.160.0

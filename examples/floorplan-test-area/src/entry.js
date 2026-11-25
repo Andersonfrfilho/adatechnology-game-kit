@@ -15,7 +15,7 @@ import * as GameVegetation from '@adatechnology/game-vegetation'
 import * as GameVegetationThree from '@adatechnology/game-vegetation/three'
 import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
 import { defaultVehicleFleet } from '@adatechnology/game-kit-defaults'
-import { followDaylight } from '@adatechnology/game-kit-scene'
+import { createStreetSite, followDaylight } from '@adatechnology/game-kit-scene'
 import { createVehicleKit } from '@adatechnology/game-vehicles'
 import { installFleet } from '@adatechnology/game-vehicles-fleet'
 import { createVehiclesThree } from '@adatechnology/game-vehicles-three'
@@ -24,7 +24,6 @@ import { createContainedItemModel, itemModels } from '@adatechnology/game-items-
 import { createWeaponsTestModule } from '@adatechnology/game-weapons-three/testing'
 import { createWeatherTestModule } from '@adatechnology/game-weather/testing'
 import { createWeatherVisual } from '@adatechnology/game-weather-three/testing'
-import { createStreetSite } from './street/street-site.ts'
 import { FLOORPLAN_AREA_ID, createFloorplanTestModule, floorplanAreaParams } from '@adatechnology/game-floorplan-three/testing'
 
 export { FLOORPLAN_AREA_ID, createFloorplanTestModule, createWeaponsTestModule, createStreetSite }
