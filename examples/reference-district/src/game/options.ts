@@ -6,6 +6,7 @@ import type { UtilityNetworks } from '@adatechnology/game-urban/networks'
 import type { ZoneFog } from '@adatechnology/game-weather-three'
 
 import type { DistrictLeaks } from './assemble/leaks'
+import type { DistrictRunoff } from './assemble/runoff'
 import type { DistrictSewers } from './assemble/networks'
 import type { Houses } from './assemble/houses'
 import type { DistrictHud } from './assemble/hud'
@@ -64,6 +65,8 @@ export type District = {
   readonly sewers: DistrictSewers
   /** What the breaks leak, the houses that lose their water and the covers that fly off, with their events (`createDistrictLeaks`). */
   readonly leaks: DistrictLeaks
+  /** The rain on the streets: gutters to the inlets, the houses' downspouts, the sidewalks (`createDistrictRunoff`). */
+  readonly runoff: DistrictRunoff
   readonly houses: Houses
   readonly horde: Horde
   readonly player: PlayerRig
