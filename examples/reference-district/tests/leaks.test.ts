@@ -7,9 +7,9 @@ import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
 import { pipePiecesOf, surfacePiecesOf } from '@adatechnology/game-urban/networks'
 import type { PipePiece } from '@adatechnology/game-urban/networks'
 
-import { createDistrictLeaks } from '../src/game/assemble/leaks'
+import { attachStreet } from '@adatechnology/game-kit-defaults/world'
 import { planLots } from '../src/game/assemble/houses'
-import { DOWNTOWN_UNDERGROUND, buildNetworks, drawDistrictSewers, isUndergroundLot } from '../src/game/assemble/networks'
+import { DOWNTOWN_UNDERGROUND, buildNetworks, isUndergroundLot } from '../src/game/assemble/networks'
 import { groundLayoutOf, terrainBoundsOf } from '../src/game/ground'
 import { POLE_MIN_GAP } from '../src/game/roads'
 import { keepOutOf } from '../src/game/service'
@@ -50,10 +50,8 @@ async function district({ isRaining = false }: { readonly isRaining?: boolean } 
   const calls: Array<readonly [string, boolean]> = []
   const houses = { setLotWater: (lot: string, on: boolean): boolean => (calls.push([lot, on]), true), setLotGrid: (): boolean => true }
   const world = await makeDistrictWorld()
-  const sewers = drawDistrictSewers({ THREE, generated, world })
-  world.view.scene.add(sewers.surface.root, sewers.buried.root)
-  const leaks = createDistrictLeaks({ world, scene: world.view.scene, generated, sewers, isRaining: () => isRaining, houses })
-  return { world, sewers, leaks, calls }
+  const { sewers, leaks } = attachStreet(world, { THREE, generated, streets: [], houses, weather: () => ({ rain: isRaining ? 20 : 0, groundWetness: 0, sun: 1 }), seed: 1, vehicles: false })
+  return { world, sewers: sewers!, leaks: leaks!, calls }
 }
 
 function blastOver(world: KitWorld, [x, z]: readonly [number, number]): void {
@@ -214,8 +212,9 @@ describe('a blast that reaches the duct bank of an underground street', () => {
     const lamps: Array<readonly [number, boolean]> = []
     const houses = { setLotWater: (): boolean => true, setLotGrid: (lot: string, on: boolean): boolean => (grids.push([lot, on]), true) }
     const world = await makeDistrictWorld()
-    const sewers = drawDistrictSewers({ THREE, generated: underground, world })
-    const leaks = createDistrictLeaks({ world, scene: world.view.scene, generated: underground, sewers, isRaining: () => false, houses, lamps: { setLampsPowered: (ids, on) => void lamps.push([ids.length, on]) } })
+    const { sewers: madeSewers, leaks: madeLeaks } = attachStreet(world, { THREE, generated: underground, streets: [], houses, lamps: { setLampsPowered: (ids, on) => void lamps.push([ids.length, on]) }, seed: 1, vehicles: false })
+    const sewers = madeSewers!
+    const leaks = madeLeaks!
     // the medium voltage where it leaves the feed: every downtown circuit past it
     const feed = underground.networks.nodes.find((node) => node.spec === 'underground_feed')!
     const first = underground.networks.edges.find((edge) => edge.kind === 'mv_duct' && edge.from === feed.id)!

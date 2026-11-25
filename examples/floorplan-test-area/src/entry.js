@@ -14,7 +14,7 @@ import * as GameInteractablesThree from '@adatechnology/game-interactables-three
 import * as GameVegetation from '@adatechnology/game-vegetation'
 import * as GameVegetationThree from '@adatechnology/game-vegetation/three'
 import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
-import { defaultVehicleFleet } from '@adatechnology/game-kit-defaults'
+import { defaultVehicleFleet, followDaylight } from '@adatechnology/game-kit-defaults'
 import { createVehicleKit } from '@adatechnology/game-vehicles'
 import { installFleet } from '@adatechnology/game-vehicles-fleet'
 import { createVehiclesThree } from '@adatechnology/game-vehicles-three'
@@ -119,7 +119,12 @@ export function loadInto(room, options = {}) {
   }
   // ?effectlights=0: a blast lights no house surface (what the houses did before `effectLightsIndoors`), to compare with the default
   // ?street=1: the houses stand on a street with its networks, built in stages with the house (the control is the bench's construction level)
-  const site = params.get('street') === '1' ? createStreetSite({ vehicles: makeVehicles, vegetation: { GameVegetation: { ...GameVegetation, ...GameVegetationThree }, GameVegetationSpecies } }) : undefined
+  // the room's sun and ambient fill follow the daylight the room's weather reports (its weather module writes the environment bus, not the sun)
+  const lights = room.scene.getObjectByName('kit-world-light')?.children ?? []
+  const sun = lights.find((light) => light.isDirectionalLight)
+  const ambient = lights.find((light) => light.isHemisphereLight)
+  const daylight = sun && ambient ? followDaylight({ sun, ambient, daylight: () => 1 - (room.environment.get().nightFactor ?? 0) }) : undefined
+  const site = params.get('street') === '1' ? createStreetSite({ ...(daylight ? { daylight } : {}), vehicles: makeVehicles, vegetation: { GameVegetation: { ...GameVegetation, ...GameVegetationThree }, GameVegetationSpecies } }) : undefined
   const house = params.get('effectlights') === '0' ? { effectLightsIndoors: false, ...options.house } : options.house
   // ?template=mansion&seed=4&state=abandoned opens straight on that house
   const area = createModule({ world: room.world, renderer: room.renderer, arenaSize: arena >= 14 ? arena : 40, ...(site ? { site } : {}), ...floorplanAreaParams(globalThis.location?.search ?? ''), ...options, ...(house ? { house } : {}), locale: lang })

@@ -1524,18 +1524,33 @@ importers:
       '@adatechnology/game-urban':
         specifier: workspace:^
         version: link:../game-urban
+      '@adatechnology/game-urban-three':
+        specifier: workspace:^
+        version: link:../game-urban-three
       '@adatechnology/game-vegetation-species':
         specifier: workspace:^
         version: link:../game-vegetation-species
+      '@adatechnology/game-vehicles':
+        specifier: workspace:^
+        version: link:../game-vehicles
       '@adatechnology/game-vehicles-fleet':
         specifier: workspace:^
         version: link:../game-vehicles-fleet
+      '@adatechnology/game-vehicles-three':
+        specifier: workspace:^
+        version: link:../game-vehicles-three
       '@adatechnology/game-vfx':
         specifier: workspace:^
         version: link:../game-vfx
       '@adatechnology/game-vfx-three':
         specifier: workspace:^
         version: link:../game-vfx-three
+      '@adatechnology/game-weather':
+        specifier: workspace:^
+        version: link:../game-weather
+      '@adatechnology/game-weather-three':
+        specifier: workspace:^
+        version: link:../game-weather-three
       '@adatechnology/game-workers':
         specifier: workspace:^
         version: link:../game-workers

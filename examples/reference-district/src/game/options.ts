@@ -5,11 +5,9 @@ import type { LampShares } from '@adatechnology/game-urban'
 import type { UtilityNetworks } from '@adatechnology/game-urban/networks'
 import type { ZoneFog } from '@adatechnology/game-weather-three'
 
-import type { DistrictLeaks } from './assemble/leaks'
-import type { DistrictParking } from './assemble/parking'
-import type { DistrictRunoff } from './assemble/runoff'
-import type { DistrictWeather } from './assemble/weather'
-import type { DistrictSewers } from './assemble/networks'
+import type { StreetPack } from '@adatechnology/game-kit-defaults/world'
+import type { StreetLeaks, StreetSewers } from '@adatechnology/game-urban-three'
+import type { KitWeather } from '@adatechnology/game-kit-defaults/world'
 import type { Houses } from './assemble/houses'
 import type { DistrictHud } from './assemble/hud'
 import type { PlayerRig } from './assemble/player'
@@ -64,15 +62,15 @@ export type District = {
   /** The utility networks as data (`game-urban/networks`), for the drawing of T2.8d and the outages of T2.8f. */
   readonly networks: UtilityNetworks
   /** What shows of the buried networks and the pipes under the street; each blow that digs the ground is answered in `sewers.breaches`. */
-  readonly sewers: DistrictSewers
-  /** What the breaks leak, the houses that lose their water and the covers that fly off, with their events (`createDistrictLeaks`). */
-  readonly leaks: DistrictLeaks
-  /** The rain on the streets: gutters to the inlets, the houses' downspouts, the sidewalks (`createDistrictRunoff`). */
-  readonly runoff: DistrictRunoff
-  /** The marked bays along the kerbs, the lowered kerbs and the parked cars (`createDistrictParking`). */
-  readonly parking: DistrictParking
+  readonly sewers: StreetSewers
+  /** What the breaks leak, the houses that lose their water and the covers that fly off, with their events (`attachStreet`). */
+  readonly leaks: StreetLeaks
+  /** The rain on the streets: gutters to the inlets, the houses' downspouts, the sidewalks (`attachStreet`). */
+  readonly runoff: StreetPack['runoff']
+  /** The marked bays along the kerbs, the lowered kerbs and the parked cars (`attachStreet`). */
+  readonly parking: StreetPack['parking']
   /** The weather held for the run: a probe may force another state. */
-  readonly weather: DistrictWeather
+  readonly weather: KitWeather
   readonly houses: Houses
   readonly horde: Horde
   readonly player: PlayerRig
