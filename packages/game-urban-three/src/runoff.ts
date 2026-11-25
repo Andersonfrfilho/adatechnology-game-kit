@@ -1,6 +1,9 @@
 import type * as THREE_NS from 'three'
-import { GUTTER_SPEED, GUTTER_WIDTH, POND_AREA, SHEET_SPEED } from '@adatechnology/game-urban/networks'
+import { GUTTER_SPEED, POND_AREA, SHEET_SPEED } from '@adatechnology/game-urban/networks'
 import type { RunoffState } from '@adatechnology/game-urban/networks'
+
+import { createCascade } from './runoff-cascade'
+import { WATER_NOISE_GLSL, createStream } from './runoff-stream'
 
 type Three = typeof THREE_NS
 type Rect = readonly [x0: number, z0: number, x1: number, z1: number]
@@ -24,26 +27,63 @@ export type DrawnRunoff = {
   readonly root: THREE_NS.Object3D
   /** Shows the state: the film in each gutter cell, the sheet on the sidewalk, the puddles, the soaked beds, the wet of the paving (`wetness` 0..1). */
   update(wetness: number): void
-  /** One frame: the shared clock the flow ripples and the splashes read (seconds). Writes one uniform and a few scales; nothing is allocated. */
-  animate(seconds: number): void
-  /** The direction each strip's water runs, `x, z` per instance (gutter cells then sidewalk cells, by side): zero where it ends (an inlet). */
+  /** One frame: the shared clock the ripples, the rings of the rain (mm/h) and the splashes read, and the sky the water mirrors (`daylight` 0..1). Writes uniforms only; nothing is allocated. */
+  animate(seconds: number, rainMmPerHour?: number, daylight?: number): void
+  /** The direction the water runs in each cell, `x, z` (gutter cells then sidewalk cells, by side): zero where it ends (an inlet). */
   readonly flow: { readonly film: Float32Array; readonly sheet: Float32Array }
   dispose(): void
 }
 
-/** Ripples a metre apart on the water, so a speed in metres per second is a phase of this many radians per metre. */
-const RIPPLE = 4
-const WATER = 0x9cc9ea
-const MUD = 0x4a3321
 const WET = 0x15181c
-const FILM = 0.012
+const MUD = 0x4a3321
+const WATER = 0x9cc9ea
 const SHEET = 0.004
 const LITRES_PER_CUBIC_METRE = 1000
 const PUDDLE_DEPTH = 0.03
+/** The gutter's cross fall to the kerb (sarjeta, about 8 %): its water is a triangle, as deep at the kerb as it is wide times this. */
+const GUTTER_FALL = 0.08
+const MAX_WIDTH = 1.2
+const MAX_DEPTH = 0.035
+/** Litres in a cell below which the gutter shows no water. */
+const DRY = 0.02
+/** Of the mud of a cell, what the next one downstream still carries. */
+const MUD_CARRIED = 0.96
+const SKY_DAY = [0.42, 0.47, 0.52] as const
+const SKY_NIGHT = [0.012, 0.014, 0.02] as const
+
+// the sidewalk's sheet: a film that shimmers in tiny glints, with rivulets that wander down the fall to the kerb, brown where a bed runs over
+const SHEET_VERTEX_COMMON = `#include <common>
+attribute vec2 aFlow;
+attribute float aMud;
+varying vec2 vFlow;
+varying vec2 vFlowXZ;
+varying float vMud;`
+const SHEET_VERTEX_BEGIN = `#include <begin_vertex>
+vFlow = aFlow;
+vMud = aMud;
+vFlowXZ = (instanceMatrix * vec4(position, 1.0)).xz;`
+const SHEET_FRAGMENT_COMMON = `#include <common>
+uniform float uClock;
+uniform float uSpeed;
+varying vec2 vFlow;
+varying vec2 vFlowXZ;
+varying float vMud;
+${WATER_NOISE_GLSL}`
+const SHEET_FRAGMENT_COLOR = `#include <color_fragment>
+vec2 rnQ = vec2(dot(vFlowXZ, vFlow), dot(vFlowXZ, vec2(-vFlow.y, vFlow.x)));
+float rnT = uClock * uSpeed * 2.0;
+float rnLine = rnQ.y * 6.0 + 0.9 * rnNoise(vec2(rnQ.x * 2.5, rnQ.y * 6.0));
+float rnRivulet = step(0.62, rnHash(vec2(floor(rnLine), 1.7))) * (1.0 - smoothstep(0.0, 0.12, abs(fract(rnLine) - 0.5)));
+float rnPulse = 0.55 + 0.45 * sin((rnQ.x - rnT) * 30.0 + rnHash(vec2(floor(rnLine), 4.0)) * 6.0);
+float rnGlint = pow(rnNoise(vFlowXZ * 38.0 + uClock * vec2(1.3, -0.9)), 7.0);
+vec3 rnTint = mix(diffuseColor.rgb, vec3(0.38, 0.27, 0.16), vMud);
+diffuseColor.rgb = mix(rnTint * 0.6, vec3(0.9, 0.95, 1.0), clamp(0.6 * rnRivulet * rnPulse + 2.5 * rnGlint, 0.0, 1.0) * (1.0 - 0.6 * vMud));
+diffuseColor.a *= 0.35 + 0.65 * clamp(rnRivulet * rnPulse + 3.0 * rnGlint + vMud, 0.0, 1.0);`
 
 /**
- * Draws a street's runoff (`createRunoff`): one instance for each gutter cell and sidewalk cell, scaled to the water on it (a thin film in the gutter, a sheet over the sidewalk), a disc at each inlet that has ponded,
- * a darkening over each planting bed that has soaked and a faint wet over the paving. Everything is made once; an update only writes the matrices of the instances that changed.
+ * Draws a street's runoff (`createRunoff`): the water of both gutters as one mesh (`createStream`, as wide and deep as each cell carries, hugging the kerb), the water pouring into each grate
+ * and splashing at each downspout as one cloud of points (`createCascade`), the sidewalk's sheet with its rivulets, a puddle at each inlet that has ponded, a darkening over each planting bed that
+ * has soaked and a faint wet over the paving. Everything is made once; an update writes the water per cell into the attributes, and a frame writes uniforms.
  */
 export function drawRunoff(THREE: Three, state: RunoffState, params: RunoffDrawParams): DrawnRunoff {
   const root = new THREE.Group()
@@ -58,62 +98,68 @@ export function drawRunoff(THREE: Three, state: RunoffState, params: RunoffDrawP
   const box = new THREE.BoxGeometry(1, 1, 1)
   const disc = new THREE.CylinderGeometry(1, 1, 1, 20)
   geometries.push(box, disc)
-  const total = state.count * 2
-  const clock = { value: 0 }
+  const { count } = state
+  const total = count * 2
+  const uniforms = { uClock: { value: 0 }, uSpeed: { value: GUTTER_SPEED }, uRain: { value: 0 }, uSky: { value: new THREE.Color(...SKY_DAY) } }
   const flowFilm = new Float32Array(total * 2)
   const flowSheet = new Float32Array(total * 2)
   for (let side = 0; side < 2; side++) {
-    for (let cell = 0; cell < state.count; cell++) {
-      const at = side * state.count + cell
+    for (let cell = 0; cell < count; cell++) {
+      const at = side * count + cell
       flowFilm[at * 2] = Math.sign(state.downhill[at]! - at)
       // the sidewalk falls to the kerb: the kerb is at the far z of side 0's sidewalk and the near z of side 1's
       flowSheet[at * 2 + 1] = side === 0 ? 1 : -1
     }
   }
-  const flowing = (made: THREE_NS.MeshStandardMaterial, speed: number): THREE_NS.MeshStandardMaterial => {
-    made.onBeforeCompile = (shader) => {
-      shader.uniforms.uClock = clock
-      shader.uniforms.uSpeed = { value: speed }
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec2 aFlow;\nvarying vec2 vFlow;\nvarying vec2 vFlowXZ;\nvarying float vFlowH;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlow = aFlow;\nvFlowH = instanceMatrix[1][1];\nvFlowXZ = (instanceMatrix * vec4(position, 1.0)).xz;')
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uClock;\nuniform float uSpeed;\nvarying vec2 vFlow;\nvarying vec2 vFlowXZ;\nvarying float vFlowH;')
-        .replace('#include <color_fragment>', `#include <color_fragment>
-float moving = step(0.001, length(vFlow));
-float run = uSpeed * (0.6 + 0.4 * min(1.0, vFlowH / 0.012));
-float ripple = 0.5 + 0.5 * sin(dot(vFlowXZ, vFlow) * ${RIPPLE.toFixed(1)} - uClock * run * ${RIPPLE.toFixed(1)});
-float cross = 0.6 + 0.4 * sin(dot(vFlowXZ, vec2(-vFlow.y, vFlow.x)) * 11.0 + 1.3);
-float glint = ripple * cross * moving;
-diffuseColor.rgb = mix(diffuseColor.rgb * 0.7, vec3(0.92, 0.97, 1.0), 0.9 * glint);
-diffuseColor.a *= 0.45 + 0.55 * glint;`)
-    }
-    made.customProgramCacheKey = () => 'urban-runoff-flow'
-    return made
-  }
-  const filmBox = box.clone()
+  const middle = (params.road[1] + params.road[3]) / 2
+  const cellOf = (x: number, z: number): number => (z < middle ? 0 : 1) * count + Math.max(0, Math.min(count - 1, Math.floor((x - params.x0) / state.cell)))
+  const inletCell = params.inlets.map(([x, z]) => cellOf(x, z))
+  const spoutCell = (params.downspouts ?? []).map(([x, z]) => cellOf(x, z))
+
+  const stream = createStream(THREE, { x0: params.x0, cell: state.cell, count, kerbZ: [params.road[1], params.road[3]], flow: flowFilm, inlets: params.inlets.map(([x], index) => ({ x, at: inletCell[index]! })) }, uniforms)
+  const cascade = createCascade(THREE, {
+    inlets: params.inlets.map(([x, z], index) => {
+      const at = inletCell[index]!
+      const first = Math.floor(at / count) * count
+      const from: (-1 | 1)[] = []
+      if (at > first && state.downhill[at - 1] === at) from.push(-1)
+      if (at < first + count - 1 && state.downhill[at + 1] === at) from.push(1)
+      return { x, z, from }
+    }),
+    downspouts: params.downspouts ?? [],
+  }, uniforms.uClock)
+  geometries.push(stream.geometry, cascade.geometry)
+  materials.push(stream.material, cascade.material)
+
   const sheetBox = box.clone()
-  geometries.push(filmBox, sheetBox)
-  filmBox.setAttribute('aFlow', new THREE.InstancedBufferAttribute(flowFilm, 2))
+  geometries.push(sheetBox)
   sheetBox.setAttribute('aFlow', new THREE.InstancedBufferAttribute(flowSheet, 2))
-  const film = new THREE.InstancedMesh(filmBox, flowing(material(WATER, 0.88), GUTTER_SPEED), total)
-  const sheet = new THREE.InstancedMesh(sheetBox, flowing(material(WATER, 0.5), SHEET_SPEED), total)
-  film.frustumCulled = false
+  const sheetMud = new Float32Array(total)
+  const sheetMudAttribute = new THREE.InstancedBufferAttribute(sheetMud, 1)
+  sheetBox.setAttribute('aMud', sheetMudAttribute)
+  const sheetMaterial = material(WATER, 0.5)
+  sheetMaterial.onBeforeCompile = (shader) => {
+    shader.uniforms.uClock = uniforms.uClock
+    shader.uniforms.uSpeed = { value: SHEET_SPEED }
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', SHEET_VERTEX_COMMON).replace('#include <begin_vertex>', SHEET_VERTEX_BEGIN)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', SHEET_FRAGMENT_COMMON).replace('#include <color_fragment>', SHEET_FRAGMENT_COLOR)
+  }
+  sheetMaterial.customProgramCacheKey = () => 'urban-runoff-sheet'
+  const sheet = new THREE.InstancedMesh(sheetBox, sheetMaterial, total)
   sheet.frustumCulled = false
   const dummy = new THREE.Object3D()
-  const lastFilm = new Float32Array(total).fill(-1)
   const lastSheet = new Float32Array(total).fill(-1)
-  const place = (mesh: THREE_NS.InstancedMesh, index: number, x: number, z: number, width: number, height: number, length: number): void => {
+  const place = (index: number, x: number, z: number, width: number, height: number): void => {
     dummy.position.set(x, height / 2, z)
-    dummy.scale.set(length, Math.max(height, 1e-5), width)
+    dummy.scale.set(state.cell, Math.max(height, 1e-5), width)
     dummy.updateMatrix()
-    mesh.setMatrixAt(index, dummy.matrix)
+    sheet.setMatrixAt(index, dummy.matrix)
   }
   const cellX = (cell: number): number => params.x0 + (cell + 0.5) * state.cell
   const paving = new THREE.MeshStandardMaterial({ color: WET, transparent: true, opacity: 0, roughness: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
   materials.push(paving)
   const planes = new THREE.Group()
-  const span = state.count * state.cell
+  const span = count * state.cell
   for (const [z0, z1] of [[params.road[1], params.road[3]], ...params.sidewalkZ]) {
     const plane = new THREE.Mesh(box, paving)
     plane.scale.set(span, 0.001, z1 - z0)
@@ -136,83 +182,82 @@ diffuseColor.a *= 0.45 + 0.55 * glint;`)
   dummy.scale.set(0, 0, 0)
   dummy.position.set(0, 0, 0)
   dummy.updateMatrix()
-  for (let index = 0; index < total; index++) {
-    film.setMatrixAt(index, dummy.matrix)
-    sheet.setMatrixAt(index, dummy.matrix)
+  for (let index = 0; index < total; index++) sheet.setMatrixAt(index, dummy.matrix)
+  root.add(planes, stream.mesh, sheet, cascade.points, ...mud, ...puddles)
+
+  // per gutter cell, written by `update`: the stream's width and depth, its mud and its foam; per grate and downspout, how hard the water falls there
+  const width = new Float32Array(total)
+  const depth = new Float32Array(total)
+  const mudOf = new Float32Array(total)
+  const foam = new Float32Array(total)
+  const intoInlet = new Float32Array(params.inlets.length)
+  const fromSpout = new Float32Array(spoutCell.length)
+  const bedOver = new Uint8Array(total)
+  const carryMud = (): void => {
+    for (let side = 0; side < 2; side++) {
+      const first = side * count
+      for (let at = first + 1; at < first + count; at++) if (state.downhill[at - 1] === at) mudOf[at] = Math.max(mudOf[at]!, mudOf[at - 1]! * MUD_CARRIED)
+      for (let at = first + count - 2; at >= first; at--) if (state.downhill[at + 1] === at) mudOf[at] = Math.max(mudOf[at]!, mudOf[at + 1]! * MUD_CARRIED)
+    }
   }
-  // a swirl where the gutter goes down the grate, a splash where a downspout discharges: rings that breathe while there is water there
-  const ring = new THREE.RingGeometry(0.6, 1, 18)
-  ring.rotateX(-Math.PI / 2)
-  geometries.push(ring)
-  const swirls = params.inlets.map(([x, z]) => {
-    const mesh = new THREE.Mesh(ring, material(0xdfeeff, 0.6))
-    mesh.position.set(x, 0.02, z)
-    mesh.visible = false
-    return mesh
-  })
-  const spouts = (params.downspouts ?? []).map(([x, z]) => {
-    const mesh = new THREE.Mesh(ring, material(0xdfeeff, 0.65))
-    mesh.position.set(x, 0.02, z)
-    mesh.visible = false
-    return mesh
-  })
-  const inletCell = params.inlets.map(([x, z], index) => {
-    const side = z < (params.road[1] + params.road[3]) / 2 ? 0 : 1
-    void index
-    return side * state.count + Math.max(0, Math.min(state.count - 1, Math.floor((x - params.x0) / state.cell)))
-  })
-  const spoutCell = (params.downspouts ?? []).map(([x, z]) => {
-    const side = z < (params.road[1] + params.road[3]) / 2 ? 0 : 1
-    return side * state.count + Math.max(0, Math.min(state.count - 1, Math.floor((x - params.x0) / state.cell)))
-  })
-  root.add(planes, film, sheet, ...mud, ...puddles, ...swirls, ...spouts)
 
   return {
     root,
     flow: { film: flowFilm, sheet: flowSheet },
-    animate(seconds) {
-      clock.value = seconds
-      swirls.forEach((swirl, index) => {
-        const water = state.gutter[inletCell[index]!]! + state.pond[index]!
-        swirl.visible = water > 0.05
-        if (swirl.visible) swirl.scale.setScalar(0.22 + 0.06 * Math.sin(seconds * 9 + index) + Math.min(0.25, water * 0.01))
-      })
-      spouts.forEach((splash, index) => {
-        splash.visible = state.gutter[spoutCell[index]!]! > 0.05
-        if (splash.visible) splash.scale.setScalar(0.18 + 0.07 * Math.abs(Math.sin(seconds * 7 + index)))
-      })
+    animate(seconds, rainMmPerHour = 0, daylight = 1) {
+      uniforms.uClock.value = seconds
+      uniforms.uRain.value = rainMmPerHour
+      const day = Math.max(0, Math.min(1, daylight))
+      uniforms.uSky.value.setRGB(SKY_NIGHT[0] + (SKY_DAY[0] - SKY_NIGHT[0]) * day, SKY_NIGHT[1] + (SKY_DAY[1] - SKY_NIGHT[1]) * day, SKY_NIGHT[2] + (SKY_DAY[2] - SKY_NIGHT[2]) * day)
     },
     update(wetness) {
       paving.opacity = 0.28 * Math.max(0, Math.min(1, wetness))
-      let filmChanged = false
+      bedOver.fill(0)
+      state.beds.forEach((_bed, index) => {
+        const capacity = state.soilCapacity[index]!
+        const soaked = capacity > 0 ? Math.min(1, state.soil[index]! / capacity) : 0
+        ;(mud[index]!.material as THREE_NS.MeshStandardMaterial).opacity = 0.75 * soaked
+        if (soaked > 0.98) for (const at of state.cellsOfBed(index)) bedOver[at] = 1
+      })
       let sheetChanged = false
       for (let side = 0; side < 2; side++) {
-        const z = params.gutterZ[side]!
         const [z0, z1] = params.sidewalkZ[side]!
-        for (let cell = 0; cell < state.count; cell++) {
-          const index = side * state.count + cell
+        for (let cell = 0; cell < count; cell++) {
+          const index = side * count + cell
           const litres = state.gutter[index]!
-          if (Math.abs(litres - lastFilm[index]!) > 0.01 * Math.max(1, litres)) {
-            lastFilm[index] = litres
-            // the film is as wide as the water it carries: a cell's litres over its length, in a gutter that is at most a stride wide
-            const width = litres < 0.01 ? 0 : Math.min(1.6, GUTTER_WIDTH * 1.4 + litres / (LITRES_PER_CUBIC_METRE * state.cell * FILM))
-            place(film, index, cellX(cell), z, width, litres < 0.01 ? 0 : FILM, state.cell)
-            filmChanged = true
-          }
+          // the water's section is a triangle against the kerb: area = width² · fall / 2
+          const area = litres < DRY ? 0 : litres / (LITRES_PER_CUBIC_METRE * state.cell)
+          width[index] = Math.min(MAX_WIDTH, Math.sqrt((2 * area) / GUTTER_FALL))
+          depth[index] = Math.min(MAX_DEPTH, width[index]! * GUTTER_FALL)
+          const muddy = bedOver[index] === 1 && state.sheet[index]! > 0.01 ? 1 : 0
+          mudOf[index] = muddy
+          // foam where the flow gathers (more water than the cell upstream), and where a downspout lands
+          const upstream = index > side * count && state.downhill[index - 1] === index ? state.gutter[index - 1]! : index < side * count + count - 1 && state.downhill[index + 1] === index ? state.gutter[index + 1]! : litres
+          foam[index] = litres < DRY ? 0 : Math.min(1, Math.max(0, (litres - upstream) / Math.max(0.2, litres)) * 3)
           const wet = state.sheet[index]!
-          if (Math.abs(wet - lastSheet[index]!) > 0.01 * Math.max(0.5, wet)) {
+          if (Math.abs(wet - lastSheet[index]!) > 0.01 * Math.max(0.5, wet) || sheetMud[index] !== muddy) {
             lastSheet[index] = wet
-            place(sheet, index, cellX(cell), (z0 + z1) / 2, wet < 0.02 ? 0 : z1 - z0, wet < 0.02 ? 0 : SHEET, state.cell)
+            sheetMud[index] = muddy
+            place(index, cellX(cell), (z0 + z1) / 2, wet < 0.02 ? 0 : z1 - z0, wet < 0.02 ? 0 : SHEET)
             sheetChanged = true
           }
         }
       }
-      if (filmChanged) film.instanceMatrix.needsUpdate = true
-      if (sheetChanged) sheet.instanceMatrix.needsUpdate = true
-      state.beds.forEach((_bed, index) => {
-        const capacity = state.soilCapacity[index]!
-        ;(mud[index]!.material as THREE_NS.MeshStandardMaterial).opacity = capacity > 0 ? 0.75 * Math.min(1, state.soil[index]! / capacity) : 0
+      carryMud()
+      spoutCell.forEach((at, index) => {
+        fromSpout[index] = state.gutter[at]! > 0.05 ? Math.min(1, 0.4 + state.gutter[at]! * 0.2) : 0
+        if (fromSpout[index]! > 0) foam[at] = Math.max(foam[at]!, 0.8)
       })
+      inletCell.forEach((at, index) => {
+        const water = state.gutter[at]! + state.pond[index]!
+        intoInlet[index] = water > 0.05 ? Math.min(1, 0.35 + water * 0.15) : 0
+      })
+      stream.write(width, depth, mudOf, foam)
+      cascade.write(intoInlet, fromSpout)
+      if (sheetChanged) {
+        sheet.instanceMatrix.needsUpdate = true
+        sheetMudAttribute.needsUpdate = true
+      }
       puddles.forEach((puddle, index) => {
         const area = Math.min(POND_AREA * 3, state.pond[index]! / (LITRES_PER_CUBIC_METRE * PUDDLE_DEPTH))
         puddle.visible = area > 0.02
@@ -221,7 +266,6 @@ diffuseColor.a *= 0.45 + 0.55 * glint;`)
       })
     },
     dispose() {
-      film.dispose()
       sheet.dispose()
       for (const geometry of geometries) geometry.dispose()
       for (const made of materials) made.dispose()

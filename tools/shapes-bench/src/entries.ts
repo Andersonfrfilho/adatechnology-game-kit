@@ -26,7 +26,7 @@ import { defaultVehicleFleet } from '@adatechnology/game-kit-defaults'
 import { createUrban } from '@adatechnology/game-urban'
 import type { UrbanBuilder } from '@adatechnology/game-urban'
 import { generateNetworks } from '@adatechnology/game-urban/networks'
-import { createUrbanThree } from '@adatechnology/game-urban-three'
+import { createStreetRunoff, createUrbanThree } from '@adatechnology/game-urban-three'
 import * as GameVegetation from '@adatechnology/game-vegetation'
 import * as GameVegetationAdapter from '@adatechnology/game-vegetation/three'
 import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
@@ -236,6 +236,16 @@ export function benchEntries(options: EntryOptions = {}): BenchEntry[] {
   entries.push({ id: 'urban/networks-underground', run: () => urbanFlickering.drawNetworks(undergroundCut.networks, { isNight: true, lamps: { lit: 0.7, flicker: 0.3 }, surfaceAt: undergroundCut.surfaceAt }) })
   entries.push({ id: 'urban/network-surface-underground', run: () => urbanFlickering.drawNetworkSurface(undergroundCut.networks, { surfaceAt: undergroundCut.surfaceAt }) })
   entries.push({ id: 'urban/network-buried-underground', run: () => urbanFlickering.drawBuriedNetworks(undergroundCut.networks, { surfaceAt: undergroundCut.surfaceAt }) })
+
+  // the rain on an 80 m street after a minute of heavy rain: the water of both gutters (one mesh), the pour into the grates and the downspout's splash (one cloud), the sidewalk's sheet and the wet paving
+  entries.push({
+    id: 'urban/runoff',
+    run: () => {
+      const runoff = createStreetRunoff({ THREE, scene: new THREE.Group(), frame: { x0: 0, x1: 80, axisZ: 0, halfRoad: 5, sidewalk: 1.8 }, inlets: [[20.5, -5.2], [60.5, 5.2]], downspouts: [{ at: [30, -6], area: 70 }] })
+      for (let t = 0; t < 60; t += 0.25) runoff.step(0.25, 40, 1, 1)
+      return runoff.drawn.root
+    },
+  })
 
   // houses: the seven typologies of the Visor (seed 3, full quality), the plan drawn once; the bench is the house renderer
   registerResidential(floorplanEngine)
