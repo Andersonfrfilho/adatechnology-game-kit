@@ -113,7 +113,7 @@ float rnSignX = vFrame.z == 0.0 ? 1.0 : vFrame.z;
 vec3 rnN = normalize(vec3(-(rnHa - rnH0) / 0.006 * 0.012 * rnSlope * rnSignX, 1.0, -(rnHc - rnH0) / 0.006 * 0.012 * rnSlope * vFrame.y));
 // deeper by the kerb (the gutter's section is a triangle), clear and thin at the edge, brown where a bed ran over
 float rnDeep = clamp(vWater.y / 0.025, 0.0, 1.0) * smoothstep(1.0, 0.1, vFrame.x);
-vec3 rnWater = mix(vec3(0.3, 0.33, 0.35), vec3(0.11, 0.12, 0.11), rnDeep);
+vec3 rnWater = mix(vec3(0.2, 0.22, 0.23), vec3(0.09, 0.1, 0.09), rnDeep);
 rnWater = mix(rnWater, vec3(0.33, 0.23, 0.13), vWater.z * 0.85);
 // foam: streaks drawn out along the flow where it speeds up, at a joint, at a downspout and over the grate, and the crests of the wakes
 float rnStreak = rnNoise(vec2((vQ.x - rnT * 1.1) * 2.4, vQ.y * 36.0));
@@ -124,18 +124,20 @@ diffuseColor.rgb = mix(rnWater, vec3(0.92, 0.94, 0.95), rnFoam);
 float rnBorder = 1.0 - smoothstep(0.8 + 0.15 * rnNoise(vQ * vec2(14.0, 60.0)), 1.0, vFrame.x);
 // the road below shows through the thin water and wobbles with its ripples
 float rnWobble = 0.85 + 6.0 * (rnN.x * rnN.x + rnN.z * rnN.z);
-diffuseColor.a = clamp((mix(0.22, 0.8, rnDeep) * rnWobble + 0.5 * rnFoam), 0.0, 0.95) * rnBorder * step(0.008, vWater.x);`
+diffuseColor.a = clamp((mix(0.45, 0.85, rnDeep) * rnWobble + 0.5 * rnFoam), 0.0, 0.95) * rnBorder * step(0.008, vWater.x);`
 
 const FRAGMENT_NORMAL = `#include <normal_fragment_maps>
 normal = normalize((viewMatrix * vec4(rnN, 0.0)).xyz);`
 
+// rough where the ripples are steep, so the sun spreads into glints along them instead of one white disc, and a lamp's highlight stretches along the flow
 const FRAGMENT_ROUGHNESS = `#include <roughnessmap_fragment>
-roughnessFactor = mix(0.05, 0.7, rnFoam);`
+roughnessFactor = mix(clamp(0.14 + 1.4 * length(rnN.xz), 0.14, 0.4), 0.7, rnFoam);`
 
 // the sky on the water: more of it at a grazing look (Fresnel), less where it foams; at night `uSky` is near black and the lamps' highlights are what shows
 const FRAGMENT_EMISSIVE = `#include <emissivemap_fragment>
 float rnFresnel = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
-totalEmissiveRadiance += uSky * (0.05 + 0.95 * rnFresnel) * (1.0 - rnFoam);
+// the crests of the ripples catch the sky as they run: the moving light streaks are what reads as flowing water from a standing height
+totalEmissiveRadiance += uSky * (0.1 + 1.6 * rnFresnel + 0.9 * smoothstep(0.55, 0.85, rnH0)) * (1.0 - rnFoam);
 diffuseColor.a = max(diffuseColor.a, rnFresnel * 0.6 * rnBorder * step(0.008, vWater.x));`
 
 /**
