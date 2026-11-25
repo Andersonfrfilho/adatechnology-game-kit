@@ -140,6 +140,8 @@ export function drawRunoff(THREE: Three, state: RunoffState, params: RunoffDrawP
   const sheetMudAttribute = new THREE.InstancedBufferAttribute(sheetMud, 1)
   sheetBox.setAttribute('aMud', sheetMudAttribute)
   const sheetMaterial = material(WATER, 0.5)
+  // a film over rough paving: its sun highlight spreads instead of whitening a disc of the sidewalk
+  sheetMaterial.roughness = 0.4
   sheetMaterial.onBeforeCompile = (shader) => {
     shader.uniforms.uClock = uniforms.uClock
     shader.uniforms.uSpeed = { value: SHEET_SPEED }
