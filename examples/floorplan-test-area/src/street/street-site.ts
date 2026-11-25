@@ -51,7 +51,7 @@ const ASPHALT = 'road'
 const SIDEWALK = 'sidewalk'
 const BED_SURFACE = 'lawn'
 /** The street trees to choose from (`game-vegetation-species`): tall shade trees for the open sky and small fruit trees for under the wires. */
-const TREE_SPECIES = ['yellow_ipe', 'sidewalk_ficus', 'mango_tree', 'avocado_tree', 'jabuticaba_tree', 'guava_tree', 'lemon_tree', 'pitanga_bush_tree']
+const TREE_SPECIES = ['yellow_ipe', 'sidewalk_ficus', 'mango_tree', 'avocado_tree', 'jabuticaba_tree', 'guava_tree', 'lemon_tree', 'pitanga_bush_tree', 'crape_myrtle', 'ipe_mirim', 'dwarf_quaresmeira', 'myrtle']
 
 /** What the site watches: the room's terrain (every hit that digs it comes through `applyHit`, a thrown piece's blow through `strike`) and its fluids (a severed pipe opens a tap). */
 export type StreetWorld = {
