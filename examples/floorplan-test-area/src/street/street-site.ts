@@ -8,14 +8,15 @@ import type { AreaSite, AreaSiteGround, AreaSiteStage } from '@adatechnology/gam
 import { parkedMixOf } from '@adatechnology/game-vehicles-fleet'
 import { planTrees, validateTrees } from '@adatechnology/game-urban/networks'
 import type { PlacedTree, TreeSite, TreeSpecies, TreeViolation } from '@adatechnology/game-urban/networks'
-import { breachOf, createRunoff, parkedCarsOf, planBays, validateBays, coverBodyOf, coverThrowOf, drainLeak, leaksOf, openingOf, startLeak, waterOutageOf } from '@adatechnology/game-urban/networks'
+import { breachOf, coverBodyOf, coverThrowOf, drainLeak, leaksOf, openingOf, startLeak, waterOutageOf } from '@adatechnology/game-urban/networks'
 import type { KerbObstacles, LeakState, NetworkLeak, ParkedCar, ParkingBay, ParkingViolation, RunoffState, SurfacePiece } from '@adatechnology/game-urban/networks'
 import { buriedSewerOf } from '@adatechnology/game-floorplan-three'
 import type { UrbanThree } from '@adatechnology/game-urban-three'
 import { TERRAIN_SKY, TERRAIN_WET } from '@adatechnology/game-terrain-three'
 import { createWetness } from '@adatechnology/game-weather'
-import { KERB_WIDTH, createUrbanThree, drawKerbs, drawParking, drawRunoff, kerbRunsOf } from '@adatechnology/game-urban-three'
-import type { DrawnBuried, DrawnKerbs, DrawnLid, DrawnNetworks, DrawnParking, DrawnRunoff, DrawnSurface } from '@adatechnology/game-urban-three'
+import { KERB_WIDTH, createStreetParking, createStreetRunoff, createUrbanThree, drawKerbs, kerbRunsOf } from '@adatechnology/game-urban-three'
+import type { StreetFrame, StreetParking, StreetRunoff } from '@adatechnology/game-urban-three'
+import type { DrawnBuried, DrawnKerbs, DrawnLid, DrawnNetworks, DrawnSurface } from '@adatechnology/game-urban-three'
 
 import { STREET, planStreet } from './street-plan'
 import type { StreetPlan } from './street-plan'
@@ -78,13 +79,13 @@ export type StreetSite = AreaSite & {
   /** The parking along the kerbs: the bays, what the rules say of them (none broken), the lowered kerbs and the cars standing in them. */
   /** The trees planted in the beds, the site they were planned against and what the rules say of them (none broken). */
   trees(): { readonly placed: readonly PlacedTree[]; readonly bare: readonly number[]; readonly site: TreeSite; readonly violations: readonly TreeViolation[] } | undefined
-  parking(): { readonly bays: readonly ParkingBay[]; readonly violations: readonly ParkingViolation[]; readonly obstacles: KerbObstacles; readonly cars: readonly ParkedCar[]; readonly drawn: DrawnParking } | undefined
+  parking(): { readonly bays: readonly ParkingBay[]; readonly violations: readonly ParkingViolation[]; readonly obstacles: KerbObstacles; readonly cars: readonly ParkedCar[]; readonly drawn: StreetParking['drawn'] } | undefined
   /** Watches the room's ground: a blow that reaches a pipe or a cover breaks it and opens a leak. Returns what undoes it. */
   watch(world: StreetWorld): () => void
   /** Digs the street open along the house's sewer (the collector into the inspection box, the lateral out of it to the street collector) to see the pipes; the host refreshes the ground (set the level again). */
   setCut(on: boolean): void
   /** The rain on the street: where it falls, runs and goes (`createRunoff`), and what draws it. */
-  runoff(): { readonly state: RunoffState; readonly drawn: DrawnRunoff } | undefined
+  runoff(): { readonly state: RunoffState; readonly drawn: StreetRunoff['drawn'] } | undefined
   /** The lots whose water is cut (a main broke upstream), the ids of the covers thrown as loose pieces. */
   outages(): { readonly dryLots: ReadonlySet<string>; readonly lids: readonly string[] }
   /** Every leak opened so far and what still runs. */
@@ -112,12 +113,10 @@ export function createStreetSite({ vegetation, vehicles }: { readonly vehicles?:
   let urbanOf: UrbanThree | undefined
   let sceneOf: THREE_NS.Object3D | undefined
   let isCut = false
-  let rain: { state: RunoffState; drawn: DrawnRunoff } | undefined
+  let rain: StreetRunoff | undefined
   let parked: ReturnType<StreetSite['parking']>
   let treed: ReturnType<StreetSite['trees']>
   let carsRoot: THREE_NS.Object3D | undefined
-  let sinceDrawn = 0
-  let clockSeconds = 0
   const wetness = createWetness()
   let groups: readonly THREE_NS.Object3D[] = []
   const waterOf = new Map<string, NonNullable<Parameters<AreaSite['build']>[0]['houses'][number]['water']>>()
@@ -149,14 +148,13 @@ export function createStreetSite({ vegetation, vehicles }: { readonly vehicles?:
       draw.dispose()
     }
     lids.clear()
-    rain?.drawn.dispose()
+    rain?.dispose()
     parked?.drawn.dispose()
     parked = undefined
     treed = undefined
     carsRoot?.traverse((object) => { const mesh = object as THREE_NS.Mesh; mesh.geometry?.dispose?.() })
     carsRoot?.removeFromParent()
     carsRoot = undefined
-    rain?.state.reset()
     rain = undefined
     for (const lot of dryLots) setWater(lot, true)
     dryLots.clear()
@@ -307,65 +305,41 @@ export function createStreetSite({ vegetation, vehicles }: { readonly vehicles?:
     return withHouse ? [...house, ...lateral] : lateral
   }
 
-  /** The street's rain: the gutters of both kerbs run to the inlets' grates, the houses' downspouts discharge at their storm outlets, the sidewalks fall to the kerb and the beds soak first. */
-  const runoffOf = (T: typeof THREE_NS, plan: StreetPlan, surface: DrawnSurface, parent: THREE_NS.Object3D): { state: RunoffState; drawn: DrawnRunoff } => {
-    const half = STREET.width / 2
-    const sideOf = (z: number): 0 | 1 => (z < plan.axisZ ? 0 : 1)
-    const inlets = surface.pieces.filter((piece) => piece.kind === 'inlet_grate').map((piece, index) => ({ id: `${piece.id}:${index}`, x: piece.at[0], z: piece.at[2], side: sideOf(piece.at[2]) }))
-    const downspouts = plan.lots.flatMap((lot) => lot.connections.filter((connection) => connection.network === 'storm').map((connection) => ({ id: `${lot.id}:storm`, x: connection.at[0], side: sideOf(connection.at[2]), area: Math.max(20, (Number(lot.house.plan.w) || 10) * (Number(lot.house.plan.d) || 10)) })))
-    const beds = plan.beds.map((bed, index) => ({ id: `bed_${index}`, x0: bed[0], x1: bed[2], side: sideOf((bed[1] + bed[3]) / 2), depth: bed[3] - bed[1] }))
-    const state = createRunoff({ x0: plan.xRange[0], x1: plan.xRange[1], halfRoad: half, sidewalk: STREET.sidewalk, inlets, downspouts, beds })
-    const kerbA = plan.axisZ - half
-    const kerbB = plan.axisZ + half
-    const drawnRunoff = drawRunoff(T, state, {
-      x0: plan.xRange[0],
-      gutterZ: [kerbA + 0.2, kerbB - 0.2],
-      sidewalkZ: [[kerbA - STREET.sidewalk, kerbA], [kerbB, kerbB + STREET.sidewalk]],
-      road: [plan.xRange[0], kerbA, plan.xRange[1], kerbB],
+  /** The street's rain (`createStreetRunoff`): fed with the inlets the networks drew and the downspouts the houses declare. */
+  const runoffOf = (T: typeof THREE_NS, plan: StreetPlan, surface: DrawnSurface, parent: THREE_NS.Object3D): StreetRunoff =>
+    createStreetRunoff({
+      THREE: T,
+      scene: parent,
+      frame: frameOf(plan),
+      inlets: surface.pieces.filter((piece) => piece.kind === 'inlet_grate').map((piece) => [piece.at[0], piece.at[2]] as const),
+      downspouts: plan.lots.flatMap((lot) => lot.connections.filter((connection) => connection.network === 'storm').map((connection) => ({ at: [connection.at[0], connection.at[2]] as const, area: Math.max(20, (Number(lot.house.plan.w) || 10) * (Number(lot.house.plan.d) || 10)) }))),
       beds: plan.beds,
-      inlets: inlets.map((inlet) => [inlet.x, inlet.z] as const),
-      downspouts: downspouts.map((spout, index) => [spout.x, plan.lots[index]?.connections.find((connection) => connection.network === 'storm')?.at[2] ?? plan.axisZ] as const),
+      wet: TERRAIN_WET,
+      sky: TERRAIN_SKY,
     })
-    parent.add(drawnRunoff.root)
-    return { state, drawn: drawnRunoff }
-  }
+
+  const frameOf = (plan: StreetPlan): StreetFrame => ({ x0: plan.xRange[0], x1: plan.xRange[1], axisZ: plan.axisZ, halfRoad: STREET.width / 2, sidewalk: STREET.sidewalk })
 
   /** The lowered kerbs: where a lot's vehicle gate (garage, cargo) opens on the street, the kerb has no stone. */
   const drivewaysOf = (plan: StreetPlan): { readonly x0: number; readonly x1: number }[] =>
     plan.lots.flatMap((lot) => (lot.house.plan.lot?.gates ?? []).filter((gate) => gate.type !== 'pedestrian' && gate.side === 'front').map((gate) => ({ x0: lot.house.x - gate.u - gate.width / 2, x1: lot.house.x - gate.u + gate.width / 2 })))
 
-  /** Marked bays on both kerbs where the rules allow, the lowered kerbs' ramps and, in some bays, cars of the fleet (the same for the same plan). */
-  const parkOf = (T: typeof THREE_NS, plan: StreetPlan, surface: DrawnSurface, parent: THREE_NS.Object3D): NonNullable<ReturnType<StreetSite['parking']>> => {
-    const sideOf = (z: number): 0 | 1 => (z < plan.axisZ ? 0 : 1)
-    const driveways = drivewaysOf(plan).map((way) => ({ ...way, side: 0 as const }))
-    const obstacles: KerbObstacles = {
-      x0: plan.xRange[0],
-      x1: plan.xRange[1],
-      inlets: surface.pieces.filter((piece) => piece.kind === 'inlet_grate').map((piece) => ({ x: piece.at[0], side: sideOf(piece.at[2]) })),
-      hydrants: surface.pieces.filter((piece) => piece.kind === 'hydrant').map((piece) => ({ x: piece.at[0], side: sideOf(piece.at[2]) })),
-      driveways,
-      crossings: [],
-    }
-    const bays = ([0, 1] as const).flatMap((side) => planBays(obstacles, side))
-    const kerbA = plan.axisZ - STREET.width / 2
-    const drawn = drawParking(T, { bays, kerbZ: [kerbA, kerbA + STREET.width], lowered: driveways })
-    parent.add(drawn.root)
-    const cars = parkedCarsOf({ bays, seed: plan.lots.length * 1000 + Math.round(plan.xRange[0]), share: 0.55, refs: parkedMixOf(DISTRICT_KIND) })
-    if (vehicles && cars.length > 0) {
-      const maker = vehicles(T)
-      carsRoot = new T.Group()
-      carsRoot.name = 'street:parked'
-      cars.forEach((car, index) => {
-        const bay = bays.find((entry) => entry.id === car.bay)!
-        const vehicle = maker.build(car.ref, { quality: 'lite', seed: index + 1 })
-        const [x, z] = drawn.centreOf(bay)
-        vehicle.group.position.set(x + car.along, 0, z)
-        vehicle.group.rotation.y = (bay.side === 0 ? -Math.PI / 2 : Math.PI / 2) + car.yaw
-        carsRoot!.add(vehicle.group)
-      })
-      parent.add(carsRoot)
-    }
-    return { bays, violations: validateBays(bays, obstacles), obstacles, cars, drawn }
+  /** Marked bays on both kerbs where the rules allow, the lowered kerbs' ramps and cars of the fleet in some bays (`createStreetParking`). */
+  const parkOf = (T: typeof THREE_NS, plan: StreetPlan, surface: DrawnSurface, parent: THREE_NS.Object3D): StreetParking => {
+    const pointsOf = (kind: string): (readonly [number, number])[] => surface.pieces.filter((piece) => piece.kind === kind).map((piece) => [piece.at[0], piece.at[2]] as const)
+    const parking = createStreetParking({
+      THREE: T,
+      scene: parent,
+      frame: frameOf(plan),
+      inlets: pointsOf('inlet_grate'),
+      hydrants: pointsOf('hydrant'),
+      driveways: drivewaysOf(plan).map((way) => ({ ...way, side: 0 as const })),
+      ...(vehicles ? { vehicles: vehicles(T), mix: parkedMixOf(DISTRICT_KIND) } : {}),
+      share: 0.55,
+      seed: plan.lots.length * 1000 + Math.round(plan.xRange[0]),
+    })
+    carsRoot = parking.carsRoot
+    return parking
   }
 
   const drawBeds = (THREE: typeof THREE_NS, plan: StreetPlan, parent: THREE_NS.Object3D): void => {
@@ -459,18 +433,8 @@ export function createStreetSite({ vegetation, vehicles }: { readonly vehicles?:
       drawn?.networks.setFocus(focus.x, focus.z)
       if (rain && worldOf?.environment) {
         const weather = worldOf.environment.get()
-        rain.state.step(dt, weather.rain)
         // the ground wets in two minutes of rain and dries three minutes after it stops (game-weather); the terrain's paving reads it
-        const wet = wetness.update(dt, Math.min(1, weather.rain / 15))
-        TERRAIN_WET.value = Math.max(wet, weather.wetness)
-        TERRAIN_SKY.value = 1 - ((weather as { nightFactor?: number }).nightFactor ?? 0)
-        clockSeconds += dt
-        rain.drawn.animate(clockSeconds)
-        sinceDrawn += dt
-        if (sinceDrawn > 0.1) {
-          sinceDrawn = 0
-          rain.drawn.update(TERRAIN_WET.value)
-        }
+        rain.step(dt, weather.rain, Math.max(wetness.update(dt, Math.min(1, weather.rain / 15)), weather.wetness), 1 - (weather.nightFactor ?? 0))
       }
       for (let index = running.length - 1; index >= 0; index--) {
         const entry = running[index]!
