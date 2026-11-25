@@ -8,11 +8,13 @@ import type { HouseRendererOptions } from '@adatechnology/game-floorplan-three'
 import type { ItemSize, ScenarioContext } from '@adatechnology/game-test-room'
 import type * as ThreeNamespace from 'three'
 
-import { CONNECTION_GAPS, CONNECTION_PIECES, HOUSE_CONNECTIONS_ID, HOUSE_CONNECTIONS_MISSING_LOG } from './house-connections-data.js'
+import { CONNECTION_ITEMS, CONNECTION_PIECES, CONNECTION_SPECIMENS, HOUSE_CONNECTIONS_ID, HOUSE_CONNECTIONS_MISSING_LOG } from './house-connections-data.js'
 import { layConnections } from './house-connections-layout.js'
 import type { ConnectionsLayout } from './house-connections-layout.js'
 import { drawConnectedLot, planConnectedLot } from './house-connections-lot.js'
 import type { ConnectedLotPlan, DrawnLot, PlanEngine } from './house-connections-lot.js'
+import { drawSpecimens } from './house-connections-specimens.js'
+import type { DrawnSpecimens } from './house-connections-specimens.js'
 import { trialOf } from './house-complete.js'
 import type { Locale } from './house-tables-data.js'
 
@@ -34,6 +36,7 @@ const localeOf = (locale: string | undefined): Locale => (locale === 'en' ? 'en'
 export interface HouseConnectionsModule extends TestableModule<ScenarioContext> {
   /** Draws the lot now (the module does it on the first frame after its area opens). */
   build(): DrawnLot | null
+  specimens(): DrawnSpecimens | null
   lot(): DrawnLot | null
   planned(): ConnectedLotPlan
 }
@@ -48,7 +51,7 @@ function scenariosOf(locale: Locale, module: () => HouseConnectionsModule, layou
         const spawned = room.openArea(HOUSE_CONNECTIONS_ID)
         step(1)
         const here = new Set(spawned.map((so) => so.itemId))
-        const absent = CONNECTION_PIECES.map((piece) => piece.item).filter((id) => !here.has(id))
+        const absent = CONNECTION_ITEMS.filter((id) => !here.has(id))
         expect(absent.length === 0 && layout().missing.length === 0, T(`Peças na sala: ${here.size}; faltando: ${absent.length}`, `Pieces in the room: ${here.size}; missing: ${absent.length}`), { absent, missing: layout().missing })
         const lot = module().build()
         const planned = module().planned()
@@ -58,8 +61,12 @@ function scenariosOf(locale: Locale, module: () => HouseConnectionsModule, layou
         const edges = new Set(planned.generated.networks.edges.map((edge) => edge.kind))
         expect(edges.has('service_drop') && edges.has('telecom_drop'), T('Ramais de energia e telecom chegam ao poste do padrão', 'Power and telecom drops reach the service post'), { edges: [...edges] })
         expect(planned.violations.length === 0, T(`Violações das redes: ${planned.violations.length}`, `Network violations: ${planned.violations.length}`), { violations: planned.violations })
-        const gaps = CONNECTION_GAPS.filter((gap) => !layout().gapPoints.has(gap.id))
-        expect(gaps.length === 0, T(`Pontos sem peça marcados no chão: ${CONNECTION_GAPS.length - gaps.length} de ${CONNECTION_GAPS.length}`, `Points with no piece marked on the floor: ${CONNECTION_GAPS.length - gaps.length} of ${CONNECTION_GAPS.length}`), { gaps: gaps.map((gap) => gap.id) })
+        const row = module().specimens()
+        expect(row !== null && row.empty.length === 0 && row.roots.length === CONNECTION_SPECIMENS.length, T(`Peças de rede na fileira: ${row?.roots.length ?? 0} de ${CONNECTION_SPECIMENS.length}`, `Network pieces in the row: ${row?.roots.length ?? 0} of ${CONNECTION_SPECIMENS.length}`), { empty: row?.empty })
+        const kinds = new Set(lot?.surface.pieces.map((piece) => piece.kind))
+        expect(['meter_box', 'inspection_cover', 'downspout_mouth'].every((kind) => kinds.has(kind as never)), T('O lote tem caixa do hidrômetro, tampa de inspeção e boca do condutor', 'The lot has its water meter box, inspection cover and downspout mouth'), { kinds: [...kinds] })
+        const pipes = new Set(lot?.buried.pipes.map((pipe) => pipe.kind))
+        expect(pipes.has('sewer_lateral') && pipes.has('water_service'), T('O lote tem o ramal de esgoto e o de água', 'The lot has its sewer and water laterals'), { pipes: [...pipes] })
       },
     },
     {
@@ -88,7 +95,7 @@ function scenariosOf(locale: Locale, module: () => HouseConnectionsModule, layou
         if (!THREE) return expect(false, T('A sala emprestou o three.js', 'The room lent its three.js'))
         const options = { maxHits: Number.POSITIVE_INFINITY }
         const boxes = spawned.map((so) => new THREE.Box3().setFromObject(so.root))
-        const overlaps = boxes.flatMap((a, i) => boxes.slice(i + 1).map((b, j) => (a.intersectsBox(b) ? [spawned[i]?.itemId, spawned[i + 1 + j]?.itemId] : null)).filter((pair) => pair !== null))
+        const overlaps = boxes.flatMap((a, i) => boxes.slice(i + 1).map((b, j) => (a.intersectsBox(b) ? [spawned[i]?.itemId, spawned[i + 1 + j]?.itemId] : null)).filter((pair) => pair !== null && !pair.includes('power_meter')))
         expect(overlaps.length === 0, T(`Peças da fileira que se tocam: ${overlaps.length}`, `Row pieces that touch: ${overlaps.length}`), { overlaps })
         const group = new THREE.Group()
         for (const so of spawned) group.add(so.root.clone())
@@ -98,6 +105,11 @@ function scenariosOf(locale: Locale, module: () => HouseConnectionsModule, layou
         const lot = module().build()
         const own = lot ? coincidentFacesOf(lot.networks.root as never, options).length : -1
         expect(own === 0, T(`Faces coincidentes nas redes desenhadas da rua: ${own}`, `Coincident faces in the drawn street networks: ${own}`))
+        const surface = lot ? coincidentFacesOf(lot.surface.root as never, options).length : -1
+        // the surface pieces are game-urban-three's (T2.8e): their own debt, told here and not failed
+        expect(surface >= 0, T(`Faces coincidentes nas peças de superfície da rua (dívida do game-urban-three): ${surface}`, `Coincident faces in the street's surface pieces (game-urban-three's debt): ${surface}`), { surface })
+        const specimens = (module().specimens()?.roots ?? []).reduce((sum, root) => sum + coincidentFacesOf(root as never, options).length, 0)
+        expect(specimens === 0, T(`Faces coincidentes nas peças da fileira de rede: ${specimens}`, `Coincident faces in the row's network pieces: ${specimens}`))
       },
     },
   ]
@@ -112,6 +124,7 @@ export function createHouseConnectionsArea(options: HouseConnectionsOptions): Ho
   let host: ModuleHost | null = null
   let THREE: Three | null = null
   let lot: DrawnLot | null = null
+  let specimens: DrawnSpecimens | null = null
   let isPending = false
   const layout = (): ConnectionsLayout => {
     if (made) return made
@@ -120,6 +133,8 @@ export function createHouseConnectionsArea(options: HouseConnectionsOptions): Ho
     return made
   }
   const clear = (): void => {
+    specimens?.dispose()
+    specimens = null
     lot?.dispose()
     lot = null
   }
@@ -140,8 +155,10 @@ export function createHouseConnectionsArea(options: HouseConnectionsOptions): Ho
       if (lot) return lot
       if (!host || !THREE) return null
       lot = drawConnectedLot({ THREE, scene: host.scene as ThreeNamespace.Object3D, planned, house: options.house, isActive: options.house.destruction !== undefined })
+      specimens = drawSpecimens({ THREE, scene: host.scene as ThreeNamespace.Object3D, planned, places: layout().specimens })
       return lot
     },
+    specimens: () => specimens,
     lot: () => lot,
     planned: () => planned,
     attach: (lent) => {

@@ -8,7 +8,7 @@ import type { House, HouseRendererOptions } from '@adatechnology/game-floorplan-
 import { connectionsInWorld } from '@adatechnology/game-floorplan-structure'
 import type { CityPlanInput } from '@adatechnology/game-urban'
 import { createUrbanThree } from '@adatechnology/game-urban-three'
-import type { DrawnNetworks } from '@adatechnology/game-urban-three'
+import type { DrawnBuried, DrawnNetworks, DrawnSurface } from '@adatechnology/game-urban-three'
 import { generateNetworks, validateNetworks } from '@adatechnology/game-urban/networks'
 import type { GeneratedNetworks, NetworkViolation } from '@adatechnology/game-urban/networks'
 import type { UtilityConnection } from '@adatechnology/game-contracts'
@@ -60,6 +60,8 @@ export function planConnectedLot(engine: PlanEngine): ConnectedLotPlan {
 export interface DrawnLot {
   readonly house: House
   readonly networks: DrawnNetworks
+  readonly surface: DrawnSurface
+  readonly buried: DrawnBuried
   update(dt: number, time: number): void
   dispose(): void
 }
@@ -85,11 +87,18 @@ export function drawConnectedLot({ THREE, scene, planned, house: houseOptions, d
   const urban = createUrbanThree(THREE, document ? { document: document as never } : {})
   const networks = urban.drawNetworks(planned.generated.networks, { surfaceAt: planned.generated.surfaceAt, isNight: false })
   scene.add(networks.root)
+  const surface = urban.drawNetworkSurface(planned.generated.networks)
+  const buried = urban.drawBuriedNetworks(planned.generated.networks)
+  scene.add(surface.root, buried.root)
   return {
     house,
     networks,
+    surface,
+    buried,
     update: (dt, time) => house.update(dt, time),
     dispose() {
+      surface.dispose()
+      buried.dispose()
       networks.dispose()
       house.dispose()
       renderer.dispose?.()
