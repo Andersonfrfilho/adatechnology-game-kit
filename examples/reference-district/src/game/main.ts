@@ -11,6 +11,7 @@ import { createDistrictHud } from './assemble/hud'
 import { createPlayerRig } from './assemble/player'
 import { createProps } from './assemble/props'
 import { createDistrictLeaks } from './assemble/leaks'
+import { createDistrictRunoff } from './assemble/runoff'
 import { DOWNTOWN_UNDERGROUND, buildNetworks, drawDistrictNetworks, drawDistrictSewers, isUndergroundLot } from './assemble/networks'
 import { drawStreets } from './assemble/streets'
 import { createDistrictWeather } from './assemble/weather'
@@ -115,6 +116,11 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
 
   const leaks = createDistrictLeaks({ world, scene, generated: networks, sewers, houses, lamps: lines.drawn, isRaining: () => weather.weather.sample().rain > 0 })
 
+  const runoff = createDistrictRunoff({ THREE, plan, generated: networks, sewers, scene })
+  sewers.onBreach((breach) => {
+    if (breach.pipes.some((pipe) => pipe.severed && /storm/.test(pipe.id))) runoff.setGalleryBroken(true)
+  })
+
   const nightFactor = isNight ? 1 : 0
   const stops = [
     world.frame.add(
@@ -125,6 +131,7 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
       { phase: 'fixedSimulate', order: 500, id: 'district.player' },
     ),
     world.frame.add((context) => leaks.step(context.dt), { phase: 'fixedSimulate', order: 600, id: 'district.leaks' }),
+    world.frame.add((context) => runoff.step(context.dt, weather.weather.sample().rain), { phase: 'fixedSimulate', order: 650, id: 'district.runoff' }),
     world.frame.add((context) => horde.step(context.dt, { nightFactor, viewYaw: player.view.yaw }), { phase: 'fixedSimulate', order: 1500, id: 'district.horde' }),
     world.frame.add(
       (context) => {
@@ -149,6 +156,7 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
     networks: networks.networks,
     sewers,
     leaks,
+    runoff,
     houses,
     horde,
     player,
@@ -157,6 +165,7 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
       stopLoop()
       stops.forEach((stop) => stop())
       weather.dispose()
+      runoff.dispose()
       hud.dispose()
       horde.dispose()
       player.dispose()
