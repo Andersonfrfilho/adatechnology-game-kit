@@ -23,7 +23,7 @@ describe('the parking of the streets of the district', () => {
     for (const street of parking) {
       expect(street.bays.length).toBeGreaterThan(0)
       expect(street.violations).toEqual([])
-      for (const bay of street.bays) expect(bay.x1 - bay.x0).toBeCloseTo(5, 9)
+      for (const bay of street.bays.filter((entry) => entry.kind !== 'moto')) expect(bay.x1 - bay.x0).toBeCloseTo(5, 9)
     }
   })
 

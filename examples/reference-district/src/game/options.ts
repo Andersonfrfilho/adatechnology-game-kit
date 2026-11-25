@@ -46,6 +46,8 @@ export type DistrictOptions = {
   /** Fog laid over the weather's own (the zone fog of `game-weather-three`). Default the weather's fog alone. */
   readonly fog?: ZoneFog
   readonly camera: CameraChoice
+  /** `false` hides the yellow warning boxes of the pieces the cut still lacks (`?avisos=0`). Default shown. */
+  readonly warnings?: boolean
   /** Civilians fleeing the horde on the street (`?teste=fuga`): drawn and moved with the horde. Default none. */
   readonly civilians?: CivilianScene
   /** Where the player stands and which way the view looks (yaw 0 looks toward -z). Default: the main street, looking east. */

@@ -1,5 +1,5 @@
 import type * as THREE_NS from 'three'
-import { createRunoff, parkedCarsOf, planBays, validateBays } from '@adatechnology/game-urban/networks'
+import { bayKindOf, createRunoff, parkedCarsOf, planBays, validateBays, validateParked } from '@adatechnology/game-urban/networks'
 import type { KerbObstacles, ParkedCar, ParkedChoice, ParkingBay, ParkingViolation, RunoffState } from '@adatechnology/game-urban/networks'
 
 import { drawParking } from './parking'
@@ -139,14 +139,16 @@ export function createStreetParking({ THREE, scene, frame, inlets, hydrants = []
       const vehicle = vehicles.build(car.ref, { quality: 'lite', seed: index + 1 })
       const [x, z] = drawn.centreOf(bay)
       vehicle.group.position.set(x + car.along, 0, z)
-      vehicle.group.rotation.y = (bay.side === 0 ? -Math.PI / 2 : Math.PI / 2) + car.yaw
+      // a bike stands across the kerb, rear wheel to it, facing the road; a car stands along it
+      if (bayKindOf(bay) === 'moto') vehicle.group.rotation.y = (bay.side === 0 ? 0 : Math.PI) + car.yaw
+      else vehicle.group.rotation.y = (bay.side === 0 ? -Math.PI / 2 : Math.PI / 2) + car.yaw
       carsRoot!.add(vehicle.group)
     })
     scene.add(carsRoot)
   }
   return {
     bays,
-    violations: validateBays(bays, obstacles),
+    violations: [...validateBays(bays, obstacles), ...validateParked(cars, bays)],
     obstacles,
     cars,
     drawn,

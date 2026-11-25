@@ -1,5 +1,5 @@
 import type * as THREE_NS from 'three'
-import { PARKING_RULES } from '@adatechnology/game-urban/networks'
+import { PARKING_RULES, bayKindOf } from '@adatechnology/game-urban/networks'
 import type { ParkingBay } from '@adatechnology/game-urban/networks'
 
 import { KERB_HEIGHT } from './kerbs'
@@ -14,11 +14,26 @@ export type ParkingDrawParams = {
   readonly lowered: readonly { readonly x0: number; readonly x1: number; readonly side: 0 | 1 }[]
 }
 
-export type DrawnParking = { readonly root: THREE_NS.Object3D; /** The centre of a bay's lane: where a car stands (x, z). */ centreOf(bay: ParkingBay): readonly [number, number]; dispose(): void }
+export type DrawnParking = { readonly root: THREE_NS.Object3D; /** The centre of a bay's lane: where a car stands, or the middle of the moto bay's depth (x, z). */ centreOf(bay: ParkingBay): readonly [number, number]; dispose(): void }
 
 const PAINT = 0xf0f0ea
 const LINE = 0.1
 const RAMP_WIDTH = 0.5
+const GLYPH_HEIGHT = 0.5
+const GLYPH_WIDTH = 0.34
+const GLYPH_GAP = 0.12
+const STROKE = 0.08
+/** The word stands just past the bay's front line: the bikes cover the bay's whole depth, so inside it the word would be hidden. */
+const WORD_OFFSET = 0.35
+
+type Stroke = readonly [u0: number, v0: number, u1: number, v1: number]
+/** The letters of "MOTO" as strokes on a unit box (u across, v up): painted road lettering, no texture. */
+const GLYPHS: Record<'M' | 'O' | 'T', readonly Stroke[]> = {
+  M: [[0, 0, 0, 1], [1, 0, 1, 1], [0, 1, 0.5, 0.45], [0.5, 0.45, 1, 1]],
+  O: [[0, 0, 0, 1], [1, 0, 1, 1], [0, 0, 1, 0], [0, 1, 1, 1]],
+  T: [[0.5, 0, 0.5, 1], [0, 1, 1, 1]],
+}
+const MOTO_WORD = ['M', 'O', 'T', 'O'] as const
 
 /** The kerb of a stretch with gaps cut for the lowered kerbs: the runs of stone left, as footprints for `drawKerbs`. */
 export function kerbRunsOf({ x0, x1, z0, z1, gaps }: { readonly x0: number; readonly x1: number; readonly z0: number; readonly z1: number; readonly gaps: readonly { readonly x0: number; readonly x1: number }[] }): [number, number, number, number][] {
@@ -50,8 +65,35 @@ export function drawParking(THREE: Three, { bays, kerbZ, lowered }: ParkingDrawP
     mesh.position.set((x0 + x1) / 2, 0.004, (z0 + z1) / 2)
     root.add(mesh)
   }
+  const paintMotoBay = (bay: ParkingBay): void => {
+    const near = kerbZ[bay.side]
+    const far = bay.side === 0 ? near + PARKING_RULES.motoBayDepth : near - PARKING_RULES.motoBayDepth
+    const [z0, z1] = near < far ? [near, far] : [far, near]
+    paintBox(bay.x0 - LINE / 2, z0, bay.x0 + LINE / 2, z1)
+    paintBox(bay.x1 - LINE / 2, z0, bay.x1 + LINE / 2, z1)
+    paintBox(bay.x0, far - LINE / 2, bay.x1, far + LINE / 2)
+    // the word reads from the sidewalk of its side: left to right as that person sees it, its top toward the road
+    const word = MOTO_WORD.length * GLYPH_WIDTH + (MOTO_WORD.length - 1) * GLYPH_GAP
+    const sign = bay.side === 0 ? -1 : 1
+    const centre: readonly [number, number] = [(bay.x0 + bay.x1) / 2, far - sign * WORD_OFFSET]
+    MOTO_WORD.forEach((letter, index) => {
+      const start = -word / 2 + index * (GLYPH_WIDTH + GLYPH_GAP)
+      for (const [u0, v0, u1, v1] of GLYPHS[letter]) {
+        const at = (u: number, v: number): readonly [number, number] => [centre[0] + sign * (start + u * GLYPH_WIDTH), centre[1] - sign * (v - 0.5) * GLYPH_HEIGHT]
+        const [ax, az] = at(u0, v0)
+        const [bx, bz] = at(u1, v1)
+        const stroke = new THREE.Mesh(box, paint)
+        const length = Math.hypot(bx - ax, bz - az) + STROKE
+        stroke.scale.set(length, 0.006, STROKE)
+        stroke.position.set((ax + bx) / 2, 0.004, (az + bz) / 2)
+        stroke.rotation.y = -Math.atan2(bz - az, bx - ax)
+        root.add(stroke)
+      }
+    })
+  }
   for (const side of [0, 1] as const) {
-    const run = bays.filter((bay) => bay.side === side).sort((a, b) => a.x0 - b.x0)
+    for (const bay of bays) if (bay.side === side && bayKindOf(bay) === 'moto') paintMotoBay(bay)
+    const run = bays.filter((bay) => bay.side === side && bayKindOf(bay) === 'car').sort((a, b) => a.x0 - b.x0)
     const lane = [kerbZ[side] , laneEdge(side)].sort((a, b) => a - b) as [number, number]
     let runStart: ParkingBay | undefined
     let last: ParkingBay | undefined
@@ -81,7 +123,7 @@ export function drawParking(THREE: Three, { bays, kerbZ, lowered }: ParkingDrawP
   }
   return {
     root,
-    centreOf: (bay) => [(bay.x0 + bay.x1) / 2, laneMid(bay.side)],
+    centreOf: (bay) => [(bay.x0 + bay.x1) / 2, bayKindOf(bay) === 'moto' ? kerbZ[bay.side] + (bay.side === 0 ? 1 : -1) * PARKING_RULES.motoBayDepth / 2 : laneMid(bay.side)],
     dispose() {
       box.dispose()
       paint.dispose()

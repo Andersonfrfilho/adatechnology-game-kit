@@ -1,7 +1,10 @@
+import { motorcycles } from './groups'
 import type { FleetVehicleId } from './groups'
 
 /** A model parked and how often, against the others of its mix. */
 export type ParkedModel = { readonly ref: FleetVehicleId; readonly weight: number }
+/** A model of a mix with its kind: a motorcycle stands only in the street's moto bays, a car only in car bays. */
+export type ParkedChoiceOfFleet = ParkedModel & { readonly bike: boolean }
 
 /** The ordinary cars that stand in the street, never a service vehicle (police, ambulance, bus): by the kind of the district they park in. */
 export const PARKED_MIXES = {
@@ -20,5 +23,8 @@ export const PARKED_MIXES = {
 
 export type ParkedMixKind = keyof typeof PARKED_MIXES
 
+const BIKE_IDS: readonly string[] = motorcycles
+
 /** The mix of a district kind (the plan's `DistrictKind`); a kind with no mix of its own parks the mixed one. */
-export const parkedMixOf = (kind: string | undefined): readonly ParkedModel[] => (kind !== undefined && kind in PARKED_MIXES ? PARKED_MIXES[kind as ParkedMixKind] : PARKED_MIXES.mixed)
+export const parkedMixOf = (kind: string | undefined): readonly ParkedChoiceOfFleet[] =>
+  (kind !== undefined && kind in PARKED_MIXES ? PARKED_MIXES[kind as ParkedMixKind] : PARKED_MIXES.mixed).map((model) => ({ ...model, bike: BIKE_IDS.includes(model.ref) }))

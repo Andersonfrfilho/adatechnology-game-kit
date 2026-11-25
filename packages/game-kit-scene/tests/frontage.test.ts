@@ -290,7 +290,7 @@ describe('the parking of the street of every typology', () => {
         // no bay stands in front of the driveway, and the kerb has no stone across it
         expect(parking.bays.some((bay) => bay.side === 0 && bay.x0 < way.x1 && bay.x1 > way.x0)).toBe(false)
       }
-      for (const bay of parking.bays) expect(bay.x1 - bay.x0).toBeCloseTo(5, 9)
+      for (const bay of parking.bays.filter((entry) => entry.kind !== 'moto')) expect(bay.x1 - bay.x0).toBeCloseTo(5, 9)
     })
   }
 
@@ -307,7 +307,7 @@ describe('the parking of the street of every typology', () => {
     }
     const first = make().parking()!
     expect(first.cars.length).toBeGreaterThan(0)
-    expect(first.cars.length).toBeLessThan(first.bays.length)
+    expect(first.cars.filter((car) => !car.isBike).length).toBeLessThan(first.bays.filter((bay) => bay.kind !== 'moto').length)
     expect(make().parking()!.cars).toEqual(first.cars)
     const ids = new Set(first.bays.map((bay) => bay.id))
     for (const car of first.cars) expect(ids.has(car.bay)).toBe(true)
