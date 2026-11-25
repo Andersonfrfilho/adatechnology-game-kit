@@ -6,8 +6,8 @@ import type { Weather } from '@adatechnology/game-weather'
 import { createWeatherRenderer } from '@adatechnology/game-weather-three'
 import type { WeatherRenderer, ZoneFog } from '@adatechnology/game-weather-three'
 
-import { MIN_SUN_SHARE } from '../daylight'
-import type { KitWorld } from './types'
+import { MIN_SUN_SHARE } from './daylight'
+import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
 
 /** Game seconds per real second when the weather and the hour are held: the clock only creeps. */
 const HELD_TIME_SCALE = 1

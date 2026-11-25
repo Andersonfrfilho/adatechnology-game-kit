@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { generateNetworks, surfacePiecesOf } from '@adatechnology/game-urban/networks'
 import type { CityPlanInput } from '@adatechnology/game-urban'
 
-import { attachStreet } from '../src/world'
-import type { StreetSpec } from '../src/world'
+import { attachStreet } from '../src'
+import type { StreetSpec } from '../src'
 import { makeWorld } from './world-helpers'
 
 const PLAN: CityPlanInput = {

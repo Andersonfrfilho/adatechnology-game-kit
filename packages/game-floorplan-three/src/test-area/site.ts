@@ -34,7 +34,7 @@ export interface AreaSite {
   readonly before: readonly AreaSiteStage[]
   readonly after: readonly AreaSiteStage[]
   /** The houses were laid (their groups are placed in the scene): draws the site around them. */
-  build(params: { readonly THREE: unknown; readonly scene: THREE_NS.Object3D; readonly houses: readonly AreaSiteHouse[]; readonly locale: string; /** The night layer is on: the street's lamps are lit. */ readonly isNight?: boolean }): void
+  build(params: { readonly THREE: unknown; readonly scene: THREE_NS.Object3D; readonly houses: readonly AreaSiteHouse[]; readonly locale: string; /** The night layer is on: the street's lamps are lit. */ readonly isNight?: boolean; /** The host's light budget (`LightBudget` of game-render-three): the street's lamps take their lights from it. */ readonly lights?: unknown }): void
   /** Shows the site as it stands at this level of the whole sequence. */
   setLevel(level: number): void
   ground(level: number): AreaSiteGround

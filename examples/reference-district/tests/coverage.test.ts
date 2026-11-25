@@ -12,6 +12,8 @@ const PACKAGES_DIR = join(HERE, '../../../packages')
 const GAME_DIR = join(HERE, '../src/game')
 /** The host `createKitWorld` builds the world of every page with: what it imports is instantiated, unless the file is one of the optional ones below. */
 const HOST_DIR = join(PACKAGES_DIR, 'game-kit-defaults/src/world')
+/** The scene preset the assembly calls (the street, the weather): what it joins counts as used, like the host's. */
+const SCENE_DIR = join(PACKAGES_DIR, 'game-kit-scene/src')
 /** R2: the two packages the scene is not asked to use. */
 const EXCEPTIONS = ['game-test-room', 'game-vehicles-proving'] as const
 /**
@@ -45,7 +47,7 @@ const isHostFileRun = (file: string): boolean => {
   const option = OPTIONAL_HOST_FILES[basename(file)]
   return option === undefined || new RegExp(`\\b${option}\\s*:`).test(withoutComments(mainSource))
 }
-const files = [...sourcesOf(GAME_DIR), ...sourcesOf(HOST_DIR).filter(isHostFileRun)]
+const files = [...sourcesOf(GAME_DIR), ...sourcesOf(HOST_DIR).filter(isHostFileRun), ...sourcesOf(SCENE_DIR)]
 const used = new Set(files.flatMap((file) => importedPackagesOf(readFileSync(file, 'utf8'))))
 
 const packagesOnDisk = readdirSync(PACKAGES_DIR).filter((name) => existsSync(join(PACKAGES_DIR, name, 'package.json')))

@@ -12,7 +12,7 @@ import { createProps } from './assemble/props'
 import { streetSpecsOf } from './assemble/street-specs'
 import { DOWNTOWN_UNDERGROUND, buildNetworks, drawDistrictNetworks, isUndergroundLot } from './assemble/networks'
 import { drawStreets } from './assemble/streets'
-import { attachStreet, attachWeather } from '@adatechnology/game-kit-defaults/world'
+import { attachStreet, attachWeather } from '@adatechnology/game-kit-scene'
 import { groundLayoutOf, terrainBoundsOf } from './ground'
 import { DISTRICT_LOADING_TEXT, startDistrictProgress } from './loading'
 import type { DistrictStep } from './loading'
@@ -108,6 +108,7 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
     onRestart: options.onRestart ?? (() => location.reload()),
     ...(world.view.domElement ? { canvas: world.view.domElement } : {}),
   })
+  // the weather of the world (game-kit-scene): the sky, the rain, the fog, the light following the hour, held at the scenario's state
   const weather = attachWeather(THREE, world, { state: options.weather, hour: options.hour, seed: site.seed, ...(options.fog === undefined ? {} : { fog: options.fog }) })
 
   // the street of the preset: the networks' underground answering the blows, the rain running along each street, the parking (game-kit-defaults)
@@ -127,8 +128,8 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
     world.frame.add(
       (context) => {
         player.pose(context.dt)
-        houses.update(context.dt, context.simTime, world.view.camera.position)
         weather.update(context.dt)
+        houses.update(context.dt, context.simTime, world.view.camera.position)
         streets.drawn.animate(context.simTime)
         lines.update(context.simTime, world.view.camera.position)
         horde.draw(context.dt, player.view.yaw)

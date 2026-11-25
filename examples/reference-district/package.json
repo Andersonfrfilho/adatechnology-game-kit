@@ -31,6 +31,7 @@
     "@adatechnology/game-interactables-household": "workspace:*",
     "@adatechnology/game-interactables-three": "workspace:*",
     "@adatechnology/game-kit-defaults": "workspace:*",
+    "@adatechnology/game-kit-scene": "workspace:*",
     "@adatechnology/game-player": "workspace:*",
     "@adatechnology/game-props3d": "workspace:*",
     "@adatechnology/game-render-three": "workspace:*",

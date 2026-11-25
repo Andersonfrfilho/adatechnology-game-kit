@@ -342,13 +342,14 @@ export function createStreetSite({ vegetation, vehicles, daylight }: { readonly 
   const site: StreetSite = {
     before: STREET_STAGES.before,
     after: STREET_STAGES.after,
-    build({ THREE, scene: parent, houses, isNight = false }) {
+    build({ THREE, scene: parent, houses, isNight = false, lights }) {
       clear()
       scene = parent
       const T = THREE as typeof THREE_NS
       planned = planStreet({ houses: houses.map((house) => ({ plan: house.plan, x: house.group.position.x, z: house.group.position.z })), seed: 3 })
       if (!planned) return
-      const urban = createUrbanThree(T, {})
+      // the street's lamps take their lights from the host's budget (a lit lamp at night, flickering by its state)
+      const urban = createUrbanThree(T, lights ? { lights: lights as never, physicalLights: true } : {})
       sceneOf = parent
       groups = houses.map((house) => house.group)
       houses.forEach((house, index) => house.water && waterOf.set(`street_lot_${index}`, house.water))

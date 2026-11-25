@@ -1,5 +1,7 @@
 export { createUrbanThree } from './draw'
 export { KERB_HEIGHT, KERB_WIDTH, drawKerbs } from './kerbs'
+export { createStreetTrees } from './trees'
+export type { StreetTrees, StreetTreesParams, StreetVegetation } from './trees'
 export { createStreetLeaks, createStreetSewers, createStreetUnderground } from './underground'
 export type { BreachListener, GroundBlow, LeakWorld, StreetLeaks, StreetLeaksParams, StreetSewers, StreetSewersParams, StreetUndergroundParams } from './underground'
 export { createStreetParking, createStreetRunoff } from './street'

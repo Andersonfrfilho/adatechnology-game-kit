@@ -7,7 +7,7 @@ import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
 import { pipePiecesOf, surfacePiecesOf } from '@adatechnology/game-urban/networks'
 import type { PipePiece } from '@adatechnology/game-urban/networks'
 
-import { attachStreet } from '@adatechnology/game-kit-defaults/world'
+import { attachStreet } from '@adatechnology/game-kit-scene'
 import { planLots } from '../src/game/assemble/houses'
 import { DOWNTOWN_UNDERGROUND, buildNetworks, isUndergroundLot } from '../src/game/assemble/networks'
 import { groundLayoutOf, terrainBoundsOf } from '../src/game/ground'

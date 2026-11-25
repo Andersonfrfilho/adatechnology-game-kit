@@ -271,7 +271,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
       placed.push({ house, plan, seed, ...bounds(plan) })
     }
     layout()
-    options.site?.build({ THREE: THREE as Three, scene, houses: placed.map((p) => ({ group: p.house.group, plan: p.plan, width: p.width, depth: p.depth, water: p.house.water })), locale, isNight: night })
+    options.site?.build({ THREE: THREE as Three, scene, houses: placed.map((p) => ({ group: p.house.group, plan: p.plan, width: p.width, depth: p.depth, water: p.house.water })), locale, isNight: night, lights: host.lights })
     for (const p of placed) if (options.world) p.house.destruction.activate()
     showAll()
     applyLod()

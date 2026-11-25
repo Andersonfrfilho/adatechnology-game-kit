@@ -17,7 +17,7 @@ const SHARED_BUILDER_COMPAT_REEXPORTS = {
 const L4_ADAPTER_PATTERN = '-three$'
 const L4_ADAPTER_NAMES = ['game-render-three']
 const L4B_BRIDGES = ['game-floorplan-interactables']
-const L5_COMPOSITION = ['game-test-room', 'game-kit-defaults']
+const L5_COMPOSITION = ['game-test-room', 'game-kit-defaults', 'game-kit-scene']
 
 // the adapters every domain adapter may use
 const SHARED_ADAPTERS = ['game-shapes-three', 'game-render-three']
