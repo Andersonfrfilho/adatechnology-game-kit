@@ -1,4 +1,5 @@
 import type { CameraChoice, DistrictOptions } from '../game/options'
+import { fugaSceneOf } from './fuga'
 import { SCENARIO_IDS } from './scripts'
 import type { ScenarioId, Script, Scripts } from './scripts'
 
@@ -16,6 +17,8 @@ export type PageChoice = {
   /** `?estado=clear` and `?hora=21.5`: hold another weather state and hour than the scenario's (the prints of the sky). */
   readonly weather: string | undefined
   readonly hour: number | undefined
+  /** `?teste=fuga`: civilians run from the horde along the main street, drawn and moved with it (the measurement and the print of the escape). */
+  readonly test: 'fuga' | undefined
 }
 
 export const DEFAULT_SCENARIO: ScenarioId = 'tipico'
@@ -49,7 +52,9 @@ export function parsePageChoice(search: string): PageChoice {
     isScripted: query.get('roteiro') === '1',
     power: query.get('energia') === 'enterrada' ? 'underground' : 'overhead',
     weather: query.get('estado') ?? undefined,
-    hour: hourOf(query.get('hora')),  }
+    hour: hourOf(query.get('hora')),
+    test: query.get('teste') === 'fuga' ? 'fuga' : undefined,
+  }
 }
 
 /** The script a scenario runs (§5 of the spec: `tipico` and `pior` the street, `caos` the crossing). */
@@ -73,6 +78,7 @@ export function districtOptionsOf({ scripts, choice, container }: { readonly scr
   const settings = scripts.scenarios[choice.scenario]
   const script = scriptOf(scripts, choice.scenario)
   const [first, second] = script.path
+  const hour = choice.hour ?? HOUR_OF[settings.timeOfDay]
   if (!first || !second) throw new Error(`the script "${script.id}" has no path to start on`)
   return {
     container,
@@ -80,7 +86,8 @@ export function districtOptionsOf({ scripts, choice, container }: { readonly scr
     hordeReserve: choice.isScripted ? settings.zombies : 0,
     hordeZones: zonesOfScript(script),
     weather: choice.weather ?? WEATHER_OF[settings.weather],
-    hour: choice.hour ?? HOUR_OF[settings.timeOfDay],
+    hour,
+    ...(choice.test === 'fuga' ? { civilians: fugaSceneOf({ hour }) } : {}),
     ...(settings.lights === undefined ? {} : { lights: settings.lights }),
     ...(settings.fog === undefined ? {} : { fog: settings.fog }),
     camera: choice.camera,

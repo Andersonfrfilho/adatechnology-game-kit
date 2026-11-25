@@ -1,6 +1,8 @@
 import type * as THREE_NS from 'three'
 
 import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
+import type { CivilianBuilding, CivilianSpec } from '@adatechnology/game-crowd'
+import type { BakeSpec } from '@adatechnology/game-characters-three'
 import type { LampShares } from '@adatechnology/game-urban'
 import type { UtilityNetworks } from '@adatechnology/game-urban/networks'
 import type { ZoneFog } from '@adatechnology/game-weather-three'
@@ -16,6 +18,16 @@ import type { Site } from './site'
 
 /** The two views of the district: the third person over the shoulder (`?camera=third`) and the first person. There is no view from above. */
 export type CameraChoice = 'shoulder' | 'first'
+
+/** Civilians on the street with the horde on them: who they are, the places they walk between (`waypoints` gives each its points), the bodies they are drawn from and the agents set loose among them. */
+export type CivilianScene = {
+  readonly people: readonly CivilianSpec[]
+  readonly buildings: Readonly<Record<string, CivilianBuilding>>
+  readonly waypoints: (building: CivilianBuilding) => [number, number][]
+  readonly bodies: readonly BakeSpec[]
+  /** Points where an agent of the horde is released at the start. */
+  readonly agents: readonly (readonly [x: number, z: number])[]
+}
 
 export type DistrictOptions = {
   readonly container: HTMLElement
@@ -34,6 +46,8 @@ export type DistrictOptions = {
   /** Fog laid over the weather's own (the zone fog of `game-weather-three`). Default the weather's fog alone. */
   readonly fog?: ZoneFog
   readonly camera: CameraChoice
+  /** Civilians fleeing the horde on the street (`?teste=fuga`): drawn and moved with the horde. Default none. */
+  readonly civilians?: CivilianScene
   /** Where the player stands and which way the view looks (yaw 0 looks toward -z). Default: the main street, looking east. */
   readonly start?: { readonly x: number; readonly z: number; readonly yaw: number }
   /** Physics of the pieces: Jolt by default, the kit's own solver with `'own'` (the browser tests without wasm). */
