@@ -26,15 +26,15 @@ describe('the rain on the streets of the district', () => {
       for (const side of [0, 1] as const) for (let cell = 0; cell < state.count; cell++) expect(state.pathOfSidewalk(side, cell).inlet).toBeGreaterThanOrEqual(0)
     }
     for (let t = 0; t < 30; t += 0.25) runoff.step(0.25, 0)
-    for (const { state } of runoff.streets) expect(state.balance()).toEqual({ fallen: 0, taken: 0, stored: 0 })
+    for (const { state } of runoff.streets) expect(state.balance()).toEqual({ fallen: 0, taken: 0, stored: 0, evaporated: 0 })
   })
 
   it('takes the rain to the inlets, litre for litre, and stops them when the gallery is broken', () => {
     for (let t = 0; t < 200; t += 0.25) runoff.step(0.25, 40)
     for (const { state } of runoff.streets) {
-      const { fallen, taken, stored } = state.balance()
+      const { fallen, taken, stored, evaporated } = state.balance()
       expect(taken).toBeGreaterThan(0)
-      expect(taken + stored).toBeCloseTo(fallen, 0)
+      expect(taken + stored + evaporated).toBeCloseTo(fallen, 0)
     }
     runoff.reset()
     runoff.setGalleryBroken(true)

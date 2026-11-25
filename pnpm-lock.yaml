@@ -117,6 +117,9 @@ importers:
       '@adatechnology/game-terrain':
         specifier: workspace:*
         version: link:../../packages/game-terrain
+      '@adatechnology/game-terrain-three':
+        specifier: workspace:*
+        version: link:../../packages/game-terrain-three
       '@adatechnology/game-urban':
         specifier: workspace:*
         version: link:../../packages/game-urban
@@ -213,6 +216,9 @@ importers:
       '@adatechnology/game-terrain':
         specifier: workspace:*
         version: link:../../packages/game-terrain
+      '@adatechnology/game-terrain-three':
+        specifier: workspace:*
+        version: link:../../packages/game-terrain-three
       '@adatechnology/game-urban':
         specifier: workspace:*
         version: link:../../packages/game-urban
@@ -1878,6 +1884,9 @@ importers:
       '@adatechnology/game-shapes-three':
         specifier: workspace:^
         version: link:../game-shapes-three
+      '@adatechnology/game-weather':
+        specifier: workspace:*
+        version: link:../game-weather
       '@adatechnology/golden-tool':
         specifier: workspace:^
         version: link:../../tools/golden
