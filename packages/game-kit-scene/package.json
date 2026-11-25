@@ -1,0 +1,57 @@
+{
+  "name": "@adatechnology/game-kit-scene",
+  "version": "0.1.0",
+  "private": false,
+  "description": "The scene defaults of the kit (spec 011): the street of a game wired by one call (the networks' underground with leaks and outages, the rain running along the gutters, the parking with the civilian mix of the fleet, the trees that live with the poles) and the weather of a world (sky, rain, puddles, light following the hour). Composition: it joins game-urban-three, game-weather-three, game-vegetation and the fleet; the packages it joins never depend on it.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@adatechnology/game-kit-defaults": "workspace:^",
+    "@adatechnology/game-terrain-three": "workspace:^",
+    "@adatechnology/game-urban": "workspace:^",
+    "@adatechnology/game-urban-three": "workspace:^",
+    "@adatechnology/game-vegetation": "workspace:^",
+    "@adatechnology/game-vegetation-species": "workspace:^",
+    "@adatechnology/game-vehicles": "workspace:^",
+    "@adatechnology/game-vehicles-fleet": "workspace:^",
+    "@adatechnology/game-vehicles-three": "workspace:^",
+    "@adatechnology/game-weather": "workspace:^",
+    "@adatechnology/game-weather-three": "workspace:^"
+  },
+  "peerDependencies": {
+    "three": "^0.160.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.160.0",
+    "happy-dom": "^17.4.4",
+    "three": "^0.160.1",
+    "tsup": "^8.5.1",
+    "typescript": "^5.7.3",
+    "vitest": "^3.2.4"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Andersonfrfilho/adatechnology-game-kit.git",
+    "directory": "packages/game-kit-defaults"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

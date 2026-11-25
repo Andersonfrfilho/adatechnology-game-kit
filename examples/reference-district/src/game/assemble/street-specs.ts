@@ -1,7 +1,7 @@
 import type { CityPlanInput } from '@adatechnology/game-urban'
 import { surfacePiecesOf } from '@adatechnology/game-urban/networks'
 import type { GeneratedNetworks } from '@adatechnology/game-urban/networks'
-import type { StreetSpec } from '@adatechnology/game-kit-defaults/world'
+import type { StreetSpec } from '@adatechnology/game-kit-scene'
 
 import { SIDEWALK_WIDTH } from '../ground'
 import type { PlannedLot } from './houses'

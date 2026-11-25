@@ -40,6 +40,7 @@ const packages = [
   'game-props3d',
   'game-terrain-three',
   'game-kit-defaults',
+  'game-kit-scene',
   'game-urban',
   'game-urban-three',
   'game-vegetation',
