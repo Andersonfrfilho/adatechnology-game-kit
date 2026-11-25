@@ -169,3 +169,10 @@ A plan generated with `street: 'network'` (`serviceEntrance.street`) is on a str
 neighbouring pole nor the grid, with or without `serviceFrom` (give it the start of the network's `service_drop` to the lot). Its entrance is the meter post (padrão, 6 m) or, with no
 front yard, a mast up the facade; with the interactables kit the kit draws the post (`service_entrance`, one object) and the house does not. In this mode `house.electrical.pole` is
 that meter post, not the utility's pole.
+
+
+### The works around the houses in the test area (`FloorplanTestOptions.site`)
+
+`createFloorplanTestModule({ site })` takes an `AreaSite` (`@adatechnology/game-floorplan-three/testing`): the works around the houses, staged in the same sequence as the house's own nine construction levels (one control, one reveal): its
+`before` stages come first, the house's levels follow (the house is not on the lot until they come), its `after` stages end the sequence. The examples' street (`examples/floorplan-test-area/src/street`, `?street=1`) is one: trenches and buried
+networks, backfill and base, asphalt with kerb, inlets and covers, sidewalk with planting beds and trees, poles with the overhead lines; then the house; then its connections. With a site the plans are generated for a street with a utility network.

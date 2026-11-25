@@ -1,4 +1,6 @@
 export { createUrbanThree } from './draw'
+export { KERB_HEIGHT, KERB_WIDTH, drawKerbs } from './kerbs'
+export type { DrawnKerbs, KerbParams } from './kerbs'
 export type { BudgetedLamp, DrawnLight, DrawnUrban, DrawOptions, UrbanLight, UrbanThreeOptions, UrbanThree } from './draw'
 export { flickerGroupOf, flickerGroupPhase, flickerLevel, LAMP_FLICKER, physicalIntensityOf } from './lamp-light'
 export type { DrawnNetworks, NetworkDrawOptions, NetworkLight } from './networks/draw-networks'

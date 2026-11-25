@@ -2,7 +2,9 @@ import type { UtilityConnection } from '@adatechnology/game-contracts'
 import type { FloorplanResult, Plan, ResultItem } from '@adatechnology/game-floorplan'
 
 import type { Electrical } from './electrical'
+import { sewerCollectorOf } from './sewer-run'
 import { clamp, round2 } from './shared'
+import type { Plumbing } from './types'
 
 /**
  * Where the house takes one street network, in its plan: `at` is `[u, y, v]` (u along the width, y over the lot's floor, v into the depth), so `at[1]`
@@ -16,7 +18,7 @@ const LIGHT_KVA = 0.1
 /** The telecom anchor hangs this far under the power anchor, on the same post or facade. */
 const TELECOM_BELOW_POWER = 0.6
 /**
- * The inspection box (0.6 × 0.6 m) stands this far inside the lot's front edge, its outlet's bottom this deep (shallow: a lot set far back from its street still takes
+ * The inspection box (0.6 × 0.6 m) stands this far inside the lot's front edge, its outlet's bottom this deep when the house has no drain of its own (else the house collector's real outlet, `sewerCollectorOf`; shallow: a lot set far back from its street still takes
  * its lateral over the storm gallery); `facadeClear` keeps it off the front wall (the thickest wall's face and a margin).
  */
 export const INSPECTION_BOX = { inset: 1, depth: 0.4, half: 0.3, facadeClear: 0.15, gap: 0.02 } as const
@@ -51,7 +53,7 @@ export function installedKvaOf({ electrical, items }: { readonly electrical: Ele
  * the telecom anchor under it, the inspection box outlet, the downspout outlet at the lot's front edge (`connectionsInWorld` carries it out to the kerb)
  * and the water meter stand beside the electric meter. None for a house with no lot or no service entrance.
  */
-export function houseConnectionsOf({ plan, electrical, items }: { readonly plan: Plan; readonly electrical: Electrical; readonly items: readonly ResultItem[] }): HouseConnection[] {
+export function houseConnectionsOf({ plan, electrical, items, plumbing }: { readonly plan: Plan; readonly electrical: Electrical; readonly items: readonly ResultItem[]; readonly plumbing?: Plumbing }): HouseConnection[] {
   const entrance = electrical.serviceEntrance
   const anchor = entrance?.drop[0]
   const lot = plan.lot
@@ -67,7 +69,7 @@ export function houseConnectionsOf({ plan, electrical, items }: { readonly plan:
   return [
     { network: 'power', at: [anchor[0], anchor[2], anchor[1]], installedKva: installedKvaOf({ electrical, items }) },
     { network: 'telecom', at: [anchor[0], round2(anchor[2] - TELECOM_BELOW_POWER), anchor[1]] },
-    { network: 'sewer', at: [boxU, 0, boxV], invert: -INSPECTION_BOX.depth },
+    { network: 'sewer', at: [boxU, 0, boxV], invert: sewerCollectorOf({ drains: plumbing?.points ?? [], outlet: [boxU, boxV] })?.invert ?? -INSPECTION_BOX.depth },
     { network: 'storm', at: [round2(boxU - away * DOWNSPOUT_FROM_BOX), 0, front] },
     { network: 'water', at: [round2(water), 0, Math.max(meter.v, front)] },
   ]

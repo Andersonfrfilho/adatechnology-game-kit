@@ -7,7 +7,8 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test.mjs"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@adatechnology/game-contracts": "workspace:*",
@@ -20,9 +21,21 @@
     "@adatechnology/game-floorplan-rural": "workspace:*",
     "@adatechnology/game-floorplan-structure": "workspace:*",
     "@adatechnology/game-floorplan-three": "workspace:*",
+    "@adatechnology/game-fluids": "workspace:*",
     "@adatechnology/game-interactables": "workspace:*",
     "@adatechnology/game-interactables-household": "workspace:*",
     "@adatechnology/game-interactables-three": "workspace:*",
-    "@adatechnology/game-props3d": "workspace:*"
+    "@adatechnology/game-props3d": "workspace:*",
+    "@adatechnology/game-shapes-three": "workspace:*",
+    "@adatechnology/game-terrain": "workspace:*",
+    "@adatechnology/game-urban": "workspace:*",
+    "@adatechnology/game-urban-three": "workspace:*",
+    "@adatechnology/game-vegetation": "workspace:*",
+    "@adatechnology/game-vegetation-species": "workspace:*",
+    "@types/node": "^22.10.7",
+    "@types/three": "^0.160.0",
+    "three": "^0.160.1",
+    "typescript": "^5.7.3",
+    "vitest": "^3.2.4"
   }
 }

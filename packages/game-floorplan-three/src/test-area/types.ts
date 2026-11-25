@@ -3,10 +3,11 @@ import type { DestructionWorld } from '@adatechnology/game-destruction'
 import type { DestructionRenderer } from '@adatechnology/game-destruction-three'
 import type { FloorplanResult, WindowFrame } from '@adatechnology/game-floorplan'
 import type { HouseRendererOptions } from '../types.js'
+import type { AreaSite } from './site.js'
 
 /** The part of the floorplan engine (`engine` of `@adatechnology/game-floorplan`, with the content packs the page registered) the test area reads. */
 export interface FloorplanEngineLike {
-  generate(template: string, options?: { seed?: number; state?: string; floors?: number }): FloorplanResult
+  generate(template: string, options?: { seed?: number; state?: string; floors?: number; street?: 'network' | 'own' }): FloorplanResult
   listTemplates(): Array<{ id: string; name?: string; floors?: number; floorRange?: number[] | null }>
   listStates(): string[]
   translate?(namespace: string, key: string, locale?: string, vars?: Record<string, string | number>): string
@@ -59,7 +60,12 @@ export interface FloorplanTestOptions {
   windowFrame?: WindowFrame
   /** `false`: each mesh of the houses casts its own shadow (`HouseRendererOptions.shadowBatches`), to compare with the batched shadow. */
   shadowBatches?: boolean
-  /** Initial construction level (`0..8`) on the bench. */
+  /**
+   * The works around the houses (the street of the lot with its networks), staged in the same sequence as the house's levels: its `before` stages come first, the house's nine levels follow, its `after` stages end
+   * it. With a site the plans are generated for a street with a utility network (`street: 'network'`) and the lot layer is on by default.
+   */
+  site?: AreaSite
+  /** Initial construction level (`0..8`, or along the whole sequence with a site) on the bench. */
   constructionLevel?: number
   /** Specimens of the structural scenarios; default the five of the team's house area, those whose template the engine has. */
   specimens?: readonly SpecimenDef[]

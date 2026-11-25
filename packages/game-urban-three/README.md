@@ -77,3 +77,7 @@ through `shapeGeometries(THREE)` of `@adatechnology/game-shapes-three`: the same
 - Layers: the reach of every real light and the box of each sample. Metrics: samples, draw calls, triangles, real lights, instances, objects of the bench and the light budget left.
 - Eight scenarios, with no object of the room: pole heights, the light budget (the counter goes below zero as the page's), the dash every 5 m, block heights, the seed, burnt-out lamps, the terrain (vertex height, river bed, lake level) and the providers (vehicles of the fleet, species of the region).
 - The room's camera sees 140 m and the sample sheet is 240 m wide, so the module lends the camera a 600 m view while it is loaded and gives the old one back when it detaches.
+
+## Kerbs and planting beds
+
+`drawKerbs(THREE, { kerbs, beds })` lays the kerb stones along a road's edge and four round each planting bed (canteiro), standing on the road's level; the bed's lawn is the ground's own zone.

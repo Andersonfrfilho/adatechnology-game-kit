@@ -53,7 +53,7 @@ export function planUtilities(context: UtilitiesContext): Utilities {
   const solar = planSolar({ plan, rng: rngFor('solar'), ...(energy ? { energy } : {}) })
   const plumbing = planPlumbing({ plan, items, tank })
   if (context.street !== 'network') return { gas, electrical, solar, plumbing }
-  return { gas, electrical, solar, plumbing, connections: houseConnectionsOf({ plan, electrical, items }) }
+  return { gas, electrical, solar, plumbing, connections: houseConnectionsOf({ plan, electrical, items, plumbing }) }
 }
 
 const OVERHEAD = 'overhead_cabinet'

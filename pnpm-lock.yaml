@@ -64,6 +64,87 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@22.20.5)(happy-dom@17.6.3)
 
+  examples/floorplan-test-area:
+    devDependencies:
+      '@adatechnology/game-contracts':
+        specifier: workspace:*
+        version: link:../../packages/game-contracts
+      '@adatechnology/game-destruction':
+        specifier: workspace:*
+        version: link:../../packages/game-destruction
+      '@adatechnology/game-floorplan':
+        specifier: workspace:*
+        version: link:../../packages/game-floorplan
+      '@adatechnology/game-floorplan-commercial':
+        specifier: workspace:*
+        version: link:../../packages/game-floorplan-commercial
+      '@adatechnology/game-floorplan-interactables':
+        specifier: workspace:*
+        version: link:../../packages/game-floorplan-interactables
+      '@adatechnology/game-floorplan-post-apocalyptic':
+        specifier: workspace:*
+        version: link:../../packages/game-floorplan-post-apocalyptic
+      '@adatechnology/game-floorplan-residential':
+        specifier: workspace:*
+        version: link:../../packages/game-floorplan-residential
+      '@adatechnology/game-floorplan-rural':
+        specifier: workspace:*
+        version: link:../../packages/game-floorplan-rural
+      '@adatechnology/game-floorplan-structure':
+        specifier: workspace:*
+        version: link:../../packages/game-floorplan-structure
+      '@adatechnology/game-floorplan-three':
+        specifier: workspace:*
+        version: link:../../packages/game-floorplan-three
+      '@adatechnology/game-fluids':
+        specifier: workspace:*
+        version: link:../../packages/game-fluids
+      '@adatechnology/game-interactables':
+        specifier: workspace:*
+        version: link:../../packages/game-interactables
+      '@adatechnology/game-interactables-household':
+        specifier: workspace:*
+        version: link:../../packages/game-interactables-household
+      '@adatechnology/game-interactables-three':
+        specifier: workspace:*
+        version: link:../../packages/game-interactables-three
+      '@adatechnology/game-props3d':
+        specifier: workspace:*
+        version: link:../../packages/game-props3d
+      '@adatechnology/game-shapes-three':
+        specifier: workspace:*
+        version: link:../../packages/game-shapes-three
+      '@adatechnology/game-terrain':
+        specifier: workspace:*
+        version: link:../../packages/game-terrain
+      '@adatechnology/game-urban':
+        specifier: workspace:*
+        version: link:../../packages/game-urban
+      '@adatechnology/game-urban-three':
+        specifier: workspace:*
+        version: link:../../packages/game-urban-three
+      '@adatechnology/game-vegetation':
+        specifier: workspace:*
+        version: link:../../packages/game-vegetation
+      '@adatechnology/game-vegetation-species':
+        specifier: workspace:*
+        version: link:../../packages/game-vegetation-species
+      '@types/node':
+        specifier: ^22.10.7
+        version: 22.20.5
+      '@types/three':
+        specifier: ^0.160.0
+        version: 0.160.0
+      three:
+        specifier: ^0.160.1
+        version: 0.160.1
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@22.20.5)(happy-dom@17.6.3)
+
   examples/reference-district:
     devDependencies:
       '@adatechnology/game-camera':

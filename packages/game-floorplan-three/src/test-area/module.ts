@@ -3,7 +3,8 @@ import { isLightBudget } from '@adatechnology/game-render-three'
 import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ModuleScenario, TestableItem, TestableModule } from '@adatechnology/game-contracts'
 
 import { create } from '../create.js'
-import { CONSTRUCTION_LEVEL_MAX, clampConstructionLevel, constructionLevelInfo } from '../construction-stages/apply-level.js'
+import { CONSTRUCTION_LEVEL_MAX } from '../construction-stages/apply-level.js'
+import { clampSiteLevel, houseLevelAt, isHouseOnLot, levelInfoOf, siteLevelMax } from './site.js'
 import { renderBlueprintDataUrl } from '../construction-stages/blueprint.js'
 import { checkConstructionStages } from '../construction-stages/check.js'
 import { createHouseShadowQueue } from '../house/shadow-batches.js'
@@ -72,7 +73,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     template: firstTemplate,
     state: options.state && states.includes(options.state) ? options.state : states.includes('normal') ? 'normal' : (states[0] ?? 'normal'),
     seed: options.seed ?? 1,
-    constructionLevel: clampConstructionLevel(options.constructionLevel ?? CONSTRUCTION_LEVEL_MAX),
+    constructionLevel: clampSiteLevel(options.site, options.constructionLevel ?? siteLevelMax(options.site)),
     quality: 'game',
     lod: 'auto',
     houses: 1,
@@ -155,6 +156,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
   }
 
   const clearHouses = (): void => {
+    options.site?.clear()
     for (const p of placed) p.house.dispose()
     placed.length = 0
     lastSheet = ''
@@ -169,7 +171,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
       return
     }
     const doc = (options.house?.document as Document | undefined) ?? (typeof document !== 'undefined' ? document : null)
-    const stage = constructionLevelInfo(settings.constructionLevel, locale)
+    const stage = levelInfoOf({ site: options.site, level: settings.constructionLevel, locale })
     const url = renderBlueprintDataUrl(doc, first.house.r, rectsOf, stage.title)
     if (url) {
       host.cornerImage({
@@ -187,7 +189,8 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
       return
     }
     // the trenches and pits open at this construction level are dug in the room's ground itself: real holes, closed again by the backfill
-    const excavations = placed.flatMap((p) => p.house.excavations?.() ?? [])
+    const site = options.site?.ground(settings.constructionLevel)
+    const excavations = [...placed.flatMap((p) => p.house.excavations?.() ?? []), ...(site?.excavations ?? [])]
     const dug = excavations.length ? { excavations } : {}
     const lot = host.bench?.layer('lot') ?? false
     if (!lot) {
@@ -195,16 +198,14 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
       host.setGround({ surface: 'yard', ...dug })
       return
     }
-    host.setGround({
-      ...groundLayoutOfPlans(
-        placed.map((p) => ({
-          plan: p.plan,
-          offset: [p.house.group.position.x, p.house.group.position.z],
-          flipped: true,
-        })),
-      ),
-      ...dug,
-    })
+    const own = groundLayoutOfPlans(
+      placed.map((p) => ({
+        plan: p.plan,
+        offset: [p.house.group.position.x, p.house.group.position.z],
+        flipped: true,
+      })),
+    )
+    host.setGround({ ...own, ...(site ? { zones: [...(own.zones ?? []), ...site.zones] } : {}), ...dug })
   }
 
   const showAll = (): void => {
@@ -214,12 +215,14 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     const water = host?.bench?.layer('water') ?? false
     for (const p of placed) {
       p.house.show({ floor: sel, cut: !roof, lot })
-      p.house.setConstructionLevel?.(settings.constructionLevel, {
+      p.house.group.visible = isHouseOnLot(options.site, settings.constructionLevel)
+      p.house.setConstructionLevel?.(houseLevelAt(options.site, settings.constructionLevel), {
         waterLayer: water,
         roofLayer: roof && sel < 0,
         lotLayer: lot,
       })
     }
+    options.site?.setLevel(settings.constructionLevel)
     updateGround()
   }
 
@@ -253,7 +256,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     const scene = host.scene as THREE_NS.Object3D
     for (let i = 0; i < settings.houses; i++) {
       const seed = settings.seed + i
-      const plan = engine.generate(settings.template, { seed, state: settings.state })
+      const plan = engine.generate(settings.template, { seed, state: settings.state, ...(options.site ? { street: 'network' as const } : {}) })
       const house = renderer.build(plan, {
         quality: settings.quality as 'high' | 'game',
         night,
@@ -267,6 +270,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
       placed.push({ house, plan, seed, ...bounds(plan) })
     }
     layout()
+    options.site?.build({ THREE: THREE as Three, scene, houses: placed.map((p) => ({ group: p.house.group, plan: p.plan, width: p.width, depth: p.depth })), locale })
     for (const p of placed) if (options.world) p.house.destruction.activate()
     showAll()
     applyLod()
@@ -484,11 +488,11 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
       case 'state': settings.state = String(value); break
       case 'seed': settings.seed = Number(value); break
       case 'construction_level': {
-        settings.constructionLevel = clampConstructionLevel(Number(value))
+        settings.constructionLevel = clampSiteLevel(options.site, Number(value))
         if (placed.length > 0) {
           showAll()
           updateBlueprintCorner()
-          const info = constructionLevelInfo(settings.constructionLevel, locale)
+          const info = levelInfoOf({ site: options.site, level: settings.constructionLevel, locale })
           host?.log(fill(text.steps.stage_changed as string, { level: info.level, title: info.title, description: info.description }), { level: info.level })
         }
         break
@@ -547,7 +551,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     const key = sheetOf(p)
     if (key === lastSheet) return
     lastSheet = key
-    const stage = constructionLevelInfo(settings.constructionLevel, locale)
+    const stage = levelInfoOf({ site: options.site, level: settings.constructionLevel, locale })
     host.bench.sheet({
       kicker: text.sheet.kicker,
       title: templateName(settings.template),
@@ -638,7 +642,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
         { kind: 'choice', id: 'template', name: text.controls.template, hint: text.hints.template, options: (group?.templates ?? []).map((id) => ({ id, name: templateName(id) })), default: settings.template },
         choice('state', states, settings.state, text.options.state),
         { kind: 'number', id: 'seed', name: text.controls.seed, min: 1, max: 999, step: 1, default: settings.seed },
-        { kind: 'number', id: 'construction_level', name: text.controls.construction_level, hint: text.hints.construction_level, min: 0, max: CONSTRUCTION_LEVEL_MAX, step: 1, default: settings.constructionLevel },
+        { kind: 'number', id: 'construction_level', name: text.controls.construction_level, hint: text.hints.construction_level, min: 0, max: siteLevelMax(options.site), step: 1, default: settings.constructionLevel },
         choice('quality', ['game', 'high'], 'game', text.options.quality),
         choice('lod', ['auto', '0', '1', '2'], 'auto', text.options.lod),
         { kind: 'number', id: 'houses', name: text.controls.houses, hint: text.hints.houses, min: 1, max: 5, step: 1, default: 1 },
@@ -658,13 +662,13 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     },
     layers: (): ModuleLayer[] => [
       { id: 'roof', name: text.layers.roof, default: true },
-      { id: 'lot', name: text.layers.lot, default: false },
+      { id: 'lot', name: text.layers.lot, default: options.site !== undefined },
       { id: 'water', name: text.layers.water, default: false },
       { id: 'night', name: text.layers.night, default: false },
       { id: 'room_lights', name: text.layers.room_lights, default: false },
     ],
     metrics: (): ModuleMetric[] => [
-      { id: 'construction_stage', name: text.metrics.construction_stage, read: () => constructionLevelInfo(settings.constructionLevel, locale).title },
+      { id: 'construction_stage', name: text.metrics.construction_stage, read: () => levelInfoOf({ site: options.site, level: settings.constructionLevel, locale }).title },
       { id: 'houses_built', name: text.metrics.houses, read: () => placed.length },
       { id: 'parts', name: text.metrics.parts, read: () => stats().parts },
       { id: 'standing', name: text.metrics.standing, read: () => stats().standing },
@@ -696,6 +700,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
         const c = cameraWorld()
         const auto = settings.lod === 'auto'
         for (const p of placed) p.house.update(dt, time, auto && placed.length === 1 ? { x: c.x, y: c.y, z: c.z } : undefined)
+        options.site?.update?.(dt, { x: c.x, z: c.z })
         if (auto && placed.length > 1 && time - lastPlan > 0.25) {
           lastPlan = time
           planned = planLod(placed.map((p) => p.house), { x: c.x, y: c.y, z: c.z }, settings.budget).total

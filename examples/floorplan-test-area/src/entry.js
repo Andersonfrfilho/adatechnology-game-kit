@@ -16,9 +16,10 @@ import * as GameVegetationThree from '@adatechnology/game-vegetation/three'
 import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
 import { itemModels } from '@adatechnology/game-items-three'
 import { createWeaponsTestModule } from '@adatechnology/game-weapons-three/testing'
+import { createStreetSite } from './street/street-site.ts'
 import { FLOORPLAN_AREA_ID, createFloorplanTestModule, floorplanAreaParams } from '@adatechnology/game-floorplan-three/testing'
 
-export { FLOORPLAN_AREA_ID, createFloorplanTestModule, createWeaponsTestModule }
+export { FLOORPLAN_AREA_ID, createFloorplanTestModule, createWeaponsTestModule, createStreetSite }
 
 let registered = false
 /** Puts the content packs in the engine (once). The rural pack extends the residential one, so that goes before it; the structure pack gives every plan its pillars, beams and roof. */
@@ -93,14 +94,17 @@ export function loadInto(room, options = {}) {
     room.loadModule(createWeaponsTestModule({ locale: lang, thumbnailBase: '../weapon-svg/', flyRocket: false, items: itemModels }))
   }
   // ?effectlights=0: a blast lights no house surface (what the houses did before `effectLightsIndoors`), to compare with the default
+  // ?street=1: the houses stand on a street with its networks, built in stages with the house (the control is the bench's construction level)
+  const site = params.get('street') === '1' ? createStreetSite({ vegetation: { GameVegetation: { ...GameVegetation, ...GameVegetationThree }, GameVegetationSpecies } }) : undefined
   const house = params.get('effectlights') === '0' ? { effectLightsIndoors: false, ...options.house } : options.house
   // ?template=mansion&seed=4&state=abandoned opens straight on that house
-  const area = createModule({ world: room.world, renderer: room.renderer, arenaSize: arena >= 14 ? arena : 40, ...floorplanAreaParams(globalThis.location?.search ?? ''), ...options, ...(house ? { house } : {}), locale: lang })
+  const area = createModule({ world: room.world, renderer: room.renderer, arenaSize: arena >= 14 ? arena : 40, ...(site ? { site } : {}), ...floorplanAreaParams(globalThis.location?.search ?? ''), ...options, ...(house ? { house } : {}), locale: lang })
   const report = room.loadModule(area)
+  site?.watch({ terrain: room.terrain, fluids: room.fluids })
   room.openArea(FLOORPLAN_AREA_ID)
   area.build()
   if (room.tool?.def?.category === 'hand' && room.arsenal?.weapons?.has('beretta_92fs')) {
     room.setTool('beretta_92fs')
   }
-  return { ...report, area }
+  return { ...report, area, site }
 }

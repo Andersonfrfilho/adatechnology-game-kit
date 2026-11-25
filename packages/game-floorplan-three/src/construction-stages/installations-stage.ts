@@ -6,7 +6,8 @@ import type { Aabb } from '../house/solids.js'
 import { BoxBatch } from './box-batch.js'
 import { PUBLIC_SIDEWALK } from '../lot/terrain.js'
 import { SAND_BOX } from '../roof/gutters.js'
-import { BURIED_Y, FEED_EXIT_Y, FEED_Y, houseFootprint, routingPlanOf } from './installation-routes.js'
+import { SEWER_RUN, sewerCollectorOf } from '@adatechnology/game-floorplan-structure'
+import { FEED_EXIT_Y, FEED_Y, houseFootprint, routingPlanOf } from './installation-routes.js'
 import type { RoutePoint } from './installation-routes.js'
 
 /** What drains into the sewer, and the bore of its pipe (metres). */
@@ -316,37 +317,41 @@ function rainLayout(plan: HouseRecord, drains: readonly RainDrain[]): { pieces: 
   return { pieces, trenches, boxes }
 }
 
-/** The sewer runs of the plan's drains: each fixture down into the ground, a branch with its fall to the collector, the collector to the street. */
+/**
+ * The sewer runs of the plan's drains: each fixture down into the ground, a branch with its fall to the collector, the collector to the street. On a street with a network the
+ * collector ends at the connection's inspection box (`utilities.connections`), where the street's lateral takes it up at the invert the connection declares.
+ */
 function sewerLayout(plan: HouseRecord, drains: readonly Drain[]): { pieces: SewerPiece[]; trenches: Trench[]; boxes: SunkBox[] } {
   const footprint = houseFootprint(routingPlanOf(plan))
   const main = drains.find((d) => d.kind === 'flush') ?? drains[0]!
-  const collectorU = main.u
   const frontV = Math.min(footprint[1] - 1.2, (plan.lot?.rect?.[1] ?? footprint[1] - 1.8) + 0.6)
+  const declared = (plan.utilities?.connections ?? []).find((c) => c.network === 'sewer')
+  const outlet: readonly [number, number] = declared ? [declared.at[0], declared.at[2]] : [main.u, frontV]
+  const run = sewerCollectorOf({ drains, outlet })!
+  const { collectorU, farV } = run
   const pieces: SewerPiece[] = []
   const trenches: Trench[] = []
   const boxes: SunkBox[] = []
   const w = TRENCH.width / 2
-  const start = BURIED_Y + 0.1
-  let deepest = start
-  let farV = -Infinity
+  const start = SEWER_RUN.start
   for (const d of drains) {
     const length = Math.abs(d.u - collectorU)
     const end = start - FALL.branch * length
-    deepest = Math.min(deepest, end)
     const branch: RoutePoint[] = [[d.u, RISER_TOP, d.v], [d.u, start, d.v], [collectorU, end, d.v]]
     pieces.push({ points: branch, bore: d.bore })
     trenches.push(trenchAlong(branch[1]!, branch[2]!, w, d.bore / 2 + TRENCH.bed))
-    if (d.kind === 'shower' || d.kind === 'tap') boxes.push({ u: d.u, v: d.v, size: 0.25, bottom: start - 0.12, yard: false })
-    farV = Math.max(farV, d.v)
+    if (d.kind === 'shower' || d.kind === 'tap') boxes.push({ u: d.u, v: d.v, size: 0.25, bottom: start - 0.2, yard: false })
   }
-  const collectorTop = deepest - 0.02
-  const collectorEnd = collectorTop - FALL.main * (farV - frontV)
-  const collector: RoutePoint[] = [[collectorU, collectorTop, farV], [collectorU, collectorEnd, frontV]]
-  pieces.push({ points: collector, bore: 0.1 })
-  trenches.push(trenchAlong(collector[0]!, collector[1]!, w, 0.05 + TRENCH.bed))
-  const collectorAt = (v: number): number => collectorTop + ((collectorEnd - collectorTop) * (farV - v)) / (farV - frontV)
-  // the building's inspection box where the collector leaves the house, the street's at the front of the lot
-  for (const v of [footprint[1] - 0.75, frontV]) boxes.push({ u: collectorU, v, size: 0.6, bottom: collectorAt(v) - 0.12, yard: true })
+  const total = Math.max(1e-6, farV - outlet[1] + Math.abs(collectorU - outlet[0]))
+  const bendV = Math.min(farV, outlet[1])
+  const collector: RoutePoint[] = [[collectorU, run.top, farV], [collectorU, run.top + ((run.end - run.top) * (farV - bendV)) / total, bendV]]
+  if (Math.abs(collectorU - outlet[0]) > 1e-6) collector.push([outlet[0], run.end, outlet[1]])
+  for (let i = 1; i < collector.length; i++) trenches.push(trenchAlong(collector[i - 1]!, collector[i]!, w, SEWER_RUN.bore / 2 + TRENCH.bed))
+  pieces.push({ points: collector, bore: SEWER_RUN.bore })
+  const collectorAt = (v: number): number => run.top + ((run.end - run.top) * (farV - v)) / total
+  // the building's inspection box where the collector leaves the house, the street's where the connection declares it
+  boxes.push({ u: collectorU, v: footprint[1] - 0.75, size: 0.6, bottom: collectorAt(footprint[1] - 0.75) - 0.12, yard: true })
+  boxes.push({ u: outlet[0], v: outlet[1], size: 0.6, bottom: run.end - 0.12, yard: true })
   return { pieces, trenches, boxes }
 }
 

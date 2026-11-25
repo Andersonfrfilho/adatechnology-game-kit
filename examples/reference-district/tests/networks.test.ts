@@ -19,7 +19,7 @@ const { nodes, edges } = generated.networks
 /** The bytes of the recorte's networks: a change that moves anything shows here, and is recorded on purpose. */
 // re-recorded when every house declared its own connections (T2.8c: meter post or facade mast anchor, inspection box clear of the wall, downspout at the kerb, water meter)
 // re-recorded when the rules the networks carry gained `sewer.turnTolerance`, `sewer.branchMaxSkew` and `storm` (T2.8e; nodes and edges unchanged)
-const RECORDED = '5aad36774c07b22570d77a5f6515c5b8b5d0643fee90b62f6a2a4da6937cf304'
+const RECORDED = '16995da6ae7a294dcc7f3f78a999e2b5020154e4c0defff8cf7df1b84e5790af'
 
 describe('the networks of the recorte', () => {
   it('pass every rule of validateNetworks, laid with no warning', () => {
