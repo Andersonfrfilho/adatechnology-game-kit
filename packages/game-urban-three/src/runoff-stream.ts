@@ -56,7 +56,7 @@ float rnWander = 1.0 + 0.45 * (rnNoise(vec2(position.x * 2.1, uClock * 0.3)) - 0
 float rnAcrossM = aWater.x * aFrame.x * mix(1.0, rnWander, aFrame.x);
 transformed.z += aFrame.y * rnAcrossM;
 float rnRound = smoothstep(1.0, 0.75, aFrame.x);
-transformed.y = 0.0025 + aWater.y * 0.3 * rnRound - 0.07 * aInlet * rnRound;
+transformed.y = 0.0025 + aWater.y * 0.3 * rnRound - 0.06 * aInlet * smoothstep(0.06, 0.14, rnAcrossM);
 vWater = aWater;
 vFrame = aFrame;
 vInlet = aInlet;
@@ -108,12 +108,12 @@ float rnW = max(vWater.x, 0.01);
 float rnH0 = rnSurface(vQ, rnT, rnW, uClock, uRain);
 float rnHa = rnSurface(vQ + vec2(0.006, 0.0), rnT, rnW, uClock, uRain);
 float rnHc = rnSurface(vQ + vec2(0.0, 0.006), rnT, rnW, uClock, uRain);
-float rnSlope = 1.6;
+float rnSlope = 2.4;
 float rnSignX = vFrame.z == 0.0 ? 1.0 : vFrame.z;
 vec3 rnN = normalize(vec3(-(rnHa - rnH0) / 0.006 * 0.012 * rnSlope * rnSignX, 1.0, -(rnHc - rnH0) / 0.006 * 0.012 * rnSlope * vFrame.y));
 // deeper by the kerb (the gutter's section is a triangle), clear and thin at the edge, brown where a bed ran over
 float rnDeep = clamp(vWater.y / 0.025, 0.0, 1.0) * smoothstep(1.0, 0.1, vFrame.x);
-vec3 rnWater = mix(vec3(0.5, 0.56, 0.6), vec3(0.17, 0.18, 0.17), rnDeep);
+vec3 rnWater = mix(vec3(0.3, 0.33, 0.35), vec3(0.11, 0.12, 0.11), rnDeep);
 rnWater = mix(rnWater, vec3(0.33, 0.23, 0.13), vWater.z * 0.85);
 // foam: streaks drawn out along the flow where it speeds up, at a joint, at a downspout and over the grate, and the crests of the wakes
 float rnStreak = rnNoise(vec2((vQ.x - rnT * 1.1) * 2.4, vQ.y * 36.0));
@@ -124,7 +124,7 @@ diffuseColor.rgb = mix(rnWater, vec3(0.92, 0.94, 0.95), rnFoam);
 float rnBorder = 1.0 - smoothstep(0.8 + 0.15 * rnNoise(vQ * vec2(14.0, 60.0)), 1.0, vFrame.x);
 // the road below shows through the thin water and wobbles with its ripples
 float rnWobble = 0.85 + 6.0 * (rnN.x * rnN.x + rnN.z * rnN.z);
-diffuseColor.a = clamp((mix(0.3, 0.86, rnDeep) * rnWobble + 0.5 * rnFoam), 0.0, 0.95) * rnBorder * step(0.008, vWater.x);`
+diffuseColor.a = clamp((mix(0.22, 0.8, rnDeep) * rnWobble + 0.5 * rnFoam), 0.0, 0.95) * rnBorder * step(0.008, vWater.x);`
 
 const FRAGMENT_NORMAL = `#include <normal_fragment_maps>
 normal = normalize((viewMatrix * vec4(rnN, 0.0)).xyz);`
@@ -136,7 +136,7 @@ roughnessFactor = mix(0.05, 0.7, rnFoam);`
 const FRAGMENT_EMISSIVE = `#include <emissivemap_fragment>
 float rnFresnel = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
 totalEmissiveRadiance += uSky * (0.05 + 0.95 * rnFresnel) * (1.0 - rnFoam);
-diffuseColor.a = max(diffuseColor.a, rnFresnel * 0.85 * rnBorder * step(0.008, vWater.x));`
+diffuseColor.a = max(diffuseColor.a, rnFresnel * 0.6 * rnBorder * step(0.008, vWater.x));`
 
 /**
  * The water in both gutters as one mesh: rows across the stream every 12.5 cm, from the kerb's face to an edge that wanders, as wide and deep as the water the cell carries (`write`).

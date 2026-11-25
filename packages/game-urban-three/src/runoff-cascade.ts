@@ -26,6 +26,7 @@ const VERTEX = `
 attribute vec4 aSeed;
 attribute float aAmount;
 uniform float uClock;
+uniform float uLight;
 varying float vAlpha;
 varying float vFoam;
 void main() {
@@ -38,8 +39,8 @@ void main() {
     float run = 1.0 - life;
     p.x += aSeed.x * (0.15 + 0.75 * run * run);
     p.z += (aSeed.y - 0.5) * 0.3;
-    p.y = 0.012 - 0.25 * max(0.0, life - 0.75);
-    size = 0.035 + 0.03 * aSeed.y;
+    p.y = 0.02 - 0.25 * max(0.0, life - 0.75);
+    size = 0.014 + 0.012 * aSeed.y;
     vAlpha = aAmount * smoothstep(0.0, 0.15, life) * (1.0 - smoothstep(0.85, 1.0, life));
     vFoam = 1.0;
   } else {
@@ -51,7 +52,7 @@ void main() {
     p.x += cos(angle) * reach * life;
     p.z += sin(angle) * reach * life;
     p.y = 0.01 + (1.1 + 0.9 * aSeed.y) * tt - 4.9 * tt * tt;
-    size = 0.012 + 0.012 * aSeed.y;
+    size = 0.006 + 0.006 * aSeed.y;
     vAlpha = aAmount * (1.0 - life) * step(0.0, p.y);
     vFoam = 0.0;
   }
@@ -61,6 +62,7 @@ void main() {
 }`
 
 const FRAGMENT = `
+uniform float uLight;
 varying float vAlpha;
 varying float vFoam;
 void main() {
@@ -68,11 +70,12 @@ void main() {
   float r = length(c);
   if (r > 0.5) discard;
   float soft = 1.0 - smoothstep(0.2, 0.5, r);
-  gl_FragColor = vec4(mix(vec3(0.78, 0.86, 0.92), vec3(0.95, 0.96, 0.97), vFoam), vAlpha * soft * mix(0.7, 0.85, vFoam));
+  gl_FragColor = vec4(mix(vec3(0.78, 0.86, 0.92), vec3(0.95, 0.96, 0.97), vFoam) * uLight, vAlpha * soft * mix(0.7, 0.85, vFoam));
 }`
 
 /** The water pouring into each grate and splashing at each downspout, as one cloud of points moved on the GPU by the shared clock. */
-export function createCascade(THREE: Three, params: CascadeParams, clock: { value: number }): Cascade {
+/** `light`: how lit the drops are, 0..1 (the daylight; at night only what the lamps give, so they stay dim). */
+export function createCascade(THREE: Three, params: CascadeParams, clock: { value: number }, light: { value: number }): Cascade {
   const total = params.inlets.reduce((sum, inlet) => sum + (inlet.from.length > 0 ? INFLOW : 0) + LIP, 0) + params.downspouts.length * SPOUT
   const position = new Float32Array(total * 3)
   const seed = new Float32Array(total * 4)
@@ -105,7 +108,7 @@ export function createCascade(THREE: Three, params: CascadeParams, clock: { valu
   const amountAttribute = new THREE.BufferAttribute(amount, 1)
   amountAttribute.setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('aAmount', amountAttribute)
-  const material = new THREE.ShaderMaterial({ uniforms: { uClock: clock }, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false })
+  const material = new THREE.ShaderMaterial({ uniforms: { uClock: clock, uLight: light }, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false })
   const points = new THREE.Points(geometry, material)
   points.name = 'street:runoff-cascade'
   points.frustumCulled = false
