@@ -2,7 +2,7 @@
 // street with its meter box and conduit, the old own-pole padrão, the facade mast, the board, a street pole), a sign where the SDK has no piece yet (water meter box, inspection
 // box cover, downspout mouth, sewer lateral), and behind it one whole house lot connected to a short street segment (pole, power and telecom drops, padrão, water, sewer points).
 // Every piece comes from the module that owns it, by its catalogue id; the lot is the house and the networks of the SDK drawn in the room's destruction world.
-import { coincidentFacesOf } from '@adatechnology/game-shapes-three'
+import { coincidentFacesOf, describeCoincidentFaces } from '@adatechnology/game-shapes-three'
 import type { GroundLayout, ModuleArea, ModuleHost, ModuleScenario, TestableItem, TestableModule } from '@adatechnology/game-contracts'
 import type { HouseRendererOptions } from '@adatechnology/game-floorplan-three'
 import type { ItemSize, ScenarioContext } from '@adatechnology/game-test-room'
@@ -105,9 +105,9 @@ function scenariosOf(locale: Locale, module: () => HouseConnectionsModule, layou
         const lot = module().build()
         const own = lot ? coincidentFacesOf(lot.networks.root as never, options).length : -1
         expect(own === 0, T(`Faces coincidentes nas redes desenhadas da rua: ${own}`, `Coincident faces in the drawn street networks: ${own}`))
-        const surface = lot ? coincidentFacesOf(lot.surface.root as never, options).length : -1
-        // the surface pieces are game-urban-three's (T2.8e): their own debt, told here and not failed
-        expect(surface >= 0, T(`Faces coincidentes nas peças de superfície da rua (dívida do game-urban-three): ${surface}`, `Coincident faces in the street's surface pieces (game-urban-three's debt): ${surface}`), { surface })
+        lot?.surface.root.updateMatrixWorld(true)
+        const surfaceHits = lot ? coincidentFacesOf(lot.surface.root as never, options) : []
+        expect(surfaceHits.length === 0, T(`Faces coincidentes nas peças de superfície: ${surfaceHits.length} ${describeCoincidentFaces(surfaceHits.filter((hit, index) => index % 6 === 0).slice(0, 16))}`, `Coincident faces in the surface pieces: ${surfaceHits.length} ${describeCoincidentFaces(surfaceHits.filter((hit, index) => index % 6 === 0).slice(0, 16))}`))
         const specimens = (module().specimens()?.roots ?? []).reduce((sum, root) => sum + coincidentFacesOf(root as never, options).length, 0)
         expect(specimens === 0, T(`Faces coincidentes nas peças da fileira de rede: ${specimens}`, `Coincident faces in the row's network pieces: ${specimens}`))
       },

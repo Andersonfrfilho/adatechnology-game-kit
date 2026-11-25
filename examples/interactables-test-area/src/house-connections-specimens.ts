@@ -38,7 +38,7 @@ function stubOf(planned: ConnectedLotPlan, kinds: readonly string[], [x, z]: rea
 
 /** The lot's node a surface piece of this kind stands at, moved to (x, z) on the ground. */
 function nodeOf(planned: ConnectedLotPlan, kind: string, [x, z]: readonly [number, number]): NetworkNode | undefined {
-  const piece = surfacePiecesOf(planned.generated.networks).find((candidate) => candidate.kind === kind && candidate.id.includes('connections_lot'))
+  const piece = surfacePiecesOf(planned.generated.networks, { surfaceAt: planned.generated.surfaceAt }).find((candidate) => candidate.kind === kind && candidate.id.includes('connections_lot'))
   const node = planned.generated.networks.nodes.find((candidate) => candidate.id === piece?.id)
   return node ? { ...node, at: [x, 0, z] } : undefined
 }
@@ -57,7 +57,7 @@ export function drawSpecimens({ THREE, scene, planned, places, document }: { rea
         empty.push(specimen.id)
         continue
       }
-      const drawn = urban.drawNetworkSurface({ nodes: [node], edges: [] })
+      const drawn = urban.drawNetworkSurface({ nodes: [node], edges: [] }, { surfaceAt: () => 'sidewalk' })
       scene.add(drawn.root)
       roots.push(drawn.root)
       disposers.push(() => drawn.dispose())
@@ -68,7 +68,7 @@ export function drawSpecimens({ THREE, scene, planned, places, document }: { rea
       empty.push(specimen.id)
       continue
     }
-    const buried = urban.drawBuriedNetworks(stub)
+    const buried = urban.drawBuriedNetworks(stub, { surfaceAt: () => 'sidewalk' })
     scene.add(buried.root)
     roots.push(buried.root)
     disposers.push(() => buried.dispose())
