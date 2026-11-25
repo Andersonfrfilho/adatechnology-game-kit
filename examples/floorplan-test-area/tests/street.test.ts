@@ -157,7 +157,7 @@ describe('a blow that digs the street reaches what is under it', () => {
     const taps: Array<{ id: string; liquid: string; rate: number }> = []
     let blow = { point: [0, 0, 0] as [number, number, number], radius: 0, totalDepth: 0 }
     const terrain = { applyHit: () => blow, strike: () => blow }
-    const stop = site.watch({ terrain: terrain as never, fluids: { addTap: (spec) => (taps.push(spec), spec.id), removeTap: () => undefined } })
+    const stop = site.watch({ terrain: terrain as never, fluids: { addTap: (spec) => (taps.push(spec), spec.id), removeTap: () => undefined, setTap: () => undefined } })
     const pipe = site.drawn()!.buried.pipes.find((candidate) => candidate.kind === 'water_main')!
     const [x, z] = [(pipe.from[0] + pipe.to[0]) / 2, (pipe.from[2] + pipe.to[2]) / 2]
     blow = { point: [x, 0, z], radius: 1.5, totalDepth: pipe.ground[0] - Math.min(pipe.from[1], pipe.to[1]) + 1 }
@@ -177,7 +177,7 @@ describe('what a blast does beyond breaking a pipe', () => {
     const terrain = { applyHit: () => blow, strike: () => blow, open: () => void calls.opened++ }
     site.watch({
       terrain: terrain as never,
-      fluids: { addTap: (spec) => spec.id, removeTap: () => undefined },
+      fluids: { addTap: (spec) => spec.id, removeTap: () => undefined, setTap: () => undefined },
       destruction: { world: { add: (_spec, options) => void calls.added.push(options.id), remove: () => undefined }, renderer: { bind: () => undefined, unbind: () => undefined, makePiece: (id) => void calls.pieces.push(id) } },
     })
     const cover = site.drawn()!.surface.pieces.find((piece) => piece.shaft !== undefined && !piece.solid)!
@@ -195,7 +195,7 @@ describe('what a blast does beyond breaking a pipe', () => {
     const site = siteOf('budget_slab_house', water)
     let blow = { point: [0, 0, 0] as [number, number, number], radius: 0, totalDepth: 0 }
     const terrain = { applyHit: () => blow, strike: () => blow }
-    site.watch({ terrain: terrain as never, fluids: { addTap: (spec) => spec.id, removeTap: () => undefined } })
+    site.watch({ terrain: terrain as never, fluids: { addTap: (spec) => spec.id, removeTap: () => undefined, setTap: () => undefined } })
     const feed = site.drawn()!.buried.pipes.find((pipe) => pipe.kind === 'water_main' && pipe.id.endsWith(':tee:street_lot_0'))!
     blow = { point: [(feed.from[0] + feed.to[0]) / 2, 0, (feed.from[2] + feed.to[2]) / 2], radius: 1.5, totalDepth: feed.ground[0] - Math.min(feed.from[1], feed.to[1]) + 1 }
     terrain.applyHit()
