@@ -216,7 +216,7 @@ function attempt<T>(errors: string[], run: () => T, failed: T): T {
   }
 }
 
-type HandTrial = Pick<HouseItemTrial, 'item' | 'looked' | 'used' | 'picked' | 'errors'>
+export type HandTrial = Pick<HouseItemTrial, 'item' | 'looked' | 'used' | 'picked' | 'errors'>
 
 /**
  * What the hands try on every piece, as a player does, a pass at a time so no trial gets in the way of the next one: look at each piece first, then open each

@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { DIST_SUBPATHS } from '../test-room/page-packages.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '../..')
@@ -48,7 +49,10 @@ const result = await esbuild.build({
   legalComments: 'none',
   // the room's worker coordinator makes its workers from this text (examples/crowd-test-area/src/workers.js)
   define: { 'globalThis.__KIT_WORKER_SOURCE__': JSON.stringify(await kitWorkerSource(esbuild, root)) },
+  // the world host (game-kit-defaults/world, through game-kit-scene) imports Jolt for its async `createKitWorld`, tree-shaken out here; its Node build's `node:module` must still resolve
+  external: ['node:module'],
   alias: {
+    ...Object.fromEntries(Object.entries(DIST_SUBPATHS).flatMap(([p, subpaths]) => subpaths.map((subpath) => [`@adatechnology/${p}/${subpath}`, join(pkg(p), `dist/${subpath}.js`)]))),
     '@adatechnology/game-vegetation-three/testing': join(pkg('game-vegetation-three'), 'dist/testing.js'),
     '@adatechnology/game-urban-three/testing': join(pkg('game-urban-three'), 'dist/testing.js'),
     // a second entry of the package: the generic alias below would resolve it under dist/index.js
