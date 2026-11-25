@@ -87,8 +87,8 @@ export function drawConnectedLot({ THREE, scene, planned, house: houseOptions, d
   const urban = createUrbanThree(THREE, document ? { document: document as never } : {})
   const networks = urban.drawNetworks(planned.generated.networks, { surfaceAt: planned.generated.surfaceAt, isNight: false })
   scene.add(networks.root)
-  const surface = urban.drawNetworkSurface(planned.generated.networks)
-  const buried = urban.drawBuriedNetworks(planned.generated.networks)
+  const surface = urban.drawNetworkSurface(planned.generated.networks, { surfaceAt: planned.generated.surfaceAt })
+  const buried = urban.drawBuriedNetworks(planned.generated.networks, { surfaceAt: planned.generated.surfaceAt })
   scene.add(surface.root, buried.root)
   return {
     house,
