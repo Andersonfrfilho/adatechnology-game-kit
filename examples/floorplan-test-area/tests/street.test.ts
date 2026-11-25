@@ -6,7 +6,7 @@ import { CONSTRUCTION_LEVEL_MAX } from '@adatechnology/game-floorplan-three'
 import { coincidentFacesOf } from '@adatechnology/game-shapes-three'
 
 import { STREET_STAGES, createStreetSite } from '../src/street/street-site'
-import { PLANTING_BED } from '../src/street/street-plan'
+import { PLANTING_BED, STREET } from '../src/street/street-plan'
 import { streetOf, typologies } from './helpers'
 
 const withLot = typologies().flatMap((template) => {
@@ -21,15 +21,15 @@ const CONNECTED = BEFORE + CONSTRUCTION_LEVEL_MAX + 1
 const LEVELS = CONNECTED + STREET_STAGES.after.length - 1
 
 /** A site built around one typology, the house a bare group where the area puts it. */
-function siteOf(template: string, withBeds = true) {
+function siteOf(template: string, water?: Parameters<ReturnType<typeof createStreetSite>['build']>[0]['houses'][number]['water']) {
   typologies()
   const plan = engine.generate(template, { seed: 3, street: 'network' })
   const depth = Number(plan.d) || 10
   const group = new THREE.Group()
   group.position.set((Number(plan.w) || 10) / 2, 0, depth / 2)
   const site = createStreetSite()
-  site.build({ THREE, scene: new THREE.Group(), houses: [{ group, plan, width: Number(plan.w) || 10, depth }], locale: 'pt-BR' })
-  return withBeds ? site : site
+  site.build({ THREE, scene: new THREE.Group(), houses: [{ group, plan, width: Number(plan.w) || 10, depth, ...(water ? { water } : {}) }], locale: 'pt-BR' })
+  return site
 }
 
 describe('the street of every typology', () => {
@@ -104,7 +104,12 @@ describe('the stages of the street follow the order of the works', () => {
 
   it('opens the trenches first and closes them before any layer of the street is laid over them', () => {
     expect(site.ground(0).excavations.length).toBeGreaterThan(0)
-    for (let level = 1; level <= LEVELS; level++) expect(site.ground(level).excavations, `level ${level}`).toEqual([])
+    // the lateral of the house's connection is dug open at the house's own rough-in, with its collector (level 9), and closed again after
+    for (let level = 1; level <= LEVELS; level++) {
+      const open = site.ground(level).excavations
+      if (level === BEFORE + 4) expect(open.length, `level ${level}`).toBeGreaterThan(0)
+      else expect(open, `level ${level}`).toEqual([])
+    }
     expect(surfaceAt(0)).toEqual({ road: 'dirt', walk: 'dirt' })
   })
 
@@ -158,5 +163,57 @@ describe('a blow that digs the street reaches what is under it', () => {
     expect(site.leaks().opened.length).toBeGreaterThan(0)
     expect(site.leaks().running.every((state) => state.remaining > 0 && Number.isFinite(state.remaining))).toBe(true)
     stop()
+  })
+})
+
+describe('what a blast does beyond breaking a pipe', () => {
+  it('throws a manhole cover as a loose piece of cast iron and leaves its shaft open', () => {
+    const site = siteOf('budget_slab_house')
+    const calls = { opened: 0, added: [] as string[], pieces: [] as string[] }
+    let blow = { point: [0, 0, 0] as [number, number, number], radius: 0, totalDepth: 0 }
+    const terrain = { applyHit: () => blow, strike: () => blow, open: () => void calls.opened++ }
+    site.watch({
+      terrain: terrain as never,
+      fluids: { addTap: (spec) => spec.id, removeTap: () => undefined },
+      destruction: { world: { add: (_spec, options) => void calls.added.push(options.id), remove: () => undefined }, renderer: { bind: () => undefined, unbind: () => undefined, makePiece: (id) => void calls.pieces.push(id) } },
+    })
+    const cover = site.drawn()!.surface.pieces.find((piece) => piece.shaft !== undefined && !piece.solid)!
+    blow = { point: [cover.at[0], 0, cover.at[2]], radius: 1.5, totalDepth: 2.5 }
+    terrain.applyHit()
+    expect(calls.opened).toBeGreaterThan(0)
+    expect(calls.added.length).toBeGreaterThan(0)
+    expect(calls.pieces).toEqual(calls.added)
+    expect(site.outages().lids).toEqual(calls.added)
+  })
+
+  it('cuts the water of the lot downstream when its main breaks upstream, and gives it back when the site is rebuilt', () => {
+    let level = 500
+    const water = { capacity: 500, points: { tap: {} }, level: () => level, consume: (_point: string, liters: number) => { const taken = Math.min(liters, level); level -= taken; return taken }, fill: (liters: number) => { level += liters; return liters } }
+    const site = siteOf('budget_slab_house', water)
+    let blow = { point: [0, 0, 0] as [number, number, number], radius: 0, totalDepth: 0 }
+    const terrain = { applyHit: () => blow, strike: () => blow }
+    site.watch({ terrain: terrain as never, fluids: { addTap: (spec) => spec.id, removeTap: () => undefined } })
+    const feed = site.drawn()!.buried.pipes.find((pipe) => pipe.kind === 'water_main' && pipe.id.endsWith(':tee:street_lot_0'))!
+    blow = { point: [(feed.from[0] + feed.to[0]) / 2, 0, (feed.from[2] + feed.to[2]) / 2], radius: 1.5, totalDepth: feed.ground[0] - Math.min(feed.from[1], feed.to[1]) + 1 }
+    terrain.applyHit()
+    expect(site.outages().dryLots.has('street_lot_0')).toBe(true)
+    expect(level).toBe(0)
+    site.clear()
+    expect(level).toBe(500)
+  })
+
+  it('stands the front lot at the back edge of the sidewalk, with no strip of grass between them', () => {
+    for (const { street } of withLot) {
+      const front = Math.max(...street.lots.map((lot) => lot.rect[3]))
+      expect(front).toBeCloseTo(street.axisZ - STREET.width / 2 - STREET.sidewalk, 6)
+    }
+  })
+
+  it('plants beds on both sides of the road', () => {
+    const street = withLot.find((entry) => entry.template === 'budget_slab_house')!.street
+    const near = street.beds.filter((bed) => bed[3] <= street.axisZ)
+    const far = street.beds.filter((bed) => bed[1] >= street.axisZ)
+    expect(near.length).toBeGreaterThan(0)
+    expect(far.length).toBeGreaterThan(0)
   })
 })

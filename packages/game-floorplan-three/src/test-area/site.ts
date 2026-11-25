@@ -16,6 +16,8 @@ export interface AreaSiteHouse {
   readonly plan: FloorplanResult
   readonly width: number
   readonly depth: number
+  /** The house's tank (`House.water`): a dry tap is drawing it empty. */
+  readonly water?: { readonly capacity: number; readonly points: Readonly<Record<string, unknown>>; level(): number; consume(point: string, liters: number): number; fill(liters: number): number }
 }
 
 /** What the site adds to the ground at a level: zones over the houses' own lot ground, trenches and pits open. */

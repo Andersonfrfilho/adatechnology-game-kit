@@ -100,7 +100,7 @@ export function loadInto(room, options = {}) {
   // ?template=mansion&seed=4&state=abandoned opens straight on that house
   const area = createModule({ world: room.world, renderer: room.renderer, arenaSize: arena >= 14 ? arena : 40, ...(site ? { site } : {}), ...floorplanAreaParams(globalThis.location?.search ?? ''), ...options, ...(house ? { house } : {}), locale: lang })
   const report = room.loadModule(area)
-  site?.watch({ terrain: room.terrain, fluids: room.fluids })
+  site?.watch({ terrain: room.terrain, fluids: room.fluids, destruction: { world: room.world, renderer: room.renderer } })
   room.openArea(FLOORPLAN_AREA_ID)
   area.build()
   if (room.tool?.def?.category === 'hand' && room.arsenal?.weapons?.has('beretta_92fs')) {
