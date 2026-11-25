@@ -74,7 +74,7 @@ export function createStreetRunoff({ THREE, scene, frame, inlets, downspouts, be
       clock += dt
       since += dt
       state.step(dt, rainMmPerHour)
-      drawn.animate(clock)
+      drawn.animate(clock, rainMmPerHour, daylight)
       if (since >= DRAW_EVERY) {
         since = 0
         drawn.update(groundWetness)
