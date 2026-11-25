@@ -14,10 +14,35 @@ const SKIRT_QUADS = 4
 const BROKEN_DEPTH = 0.004
 const BROKEN_TONE = 0.62
 
+/** How much deeper than itself a neighbour must be for a vertex to stand on the lip of a cut (the wall falls from it): shallower is a slope, not a wall. */
+const WALL_STEP = 0.02
+
+/** The deepest dig among the eight neighbours of a vertex (a corner of a cut is on the lip too). */
+function deepestNeighbour(terrain: Terrain, column: number, row: number): number {
+  const { dug, stride, columns, rows } = terrain
+  let deepest = 0
+  for (let r = Math.max(0, row - 1); r <= Math.min(rows, row + 1); r++) for (let c = Math.max(0, column - 1); c <= Math.min(columns, column + 1); c++) deepest = Math.max(deepest, dug[r * stride + c]!)
+  return deepest
+}
+
+/** The material a profile shows at a depth under its surface (the stratum that depth falls in; the last one below them all). */
+function materialAtDepth(terrain: Terrain, profile: Terrain['profileList'][number], depth: number): ReturnType<Terrain['material']> {
+  let top = 0
+  for (const stratum of profile.strata) {
+    top += stratum.thickness
+    if (depth < top) return terrain.material(stratum.material)
+  }
+  return terrain.material(profile.strata[profile.strata.length - 1]!.material)
+}
+
 /** What a vertex shows: the colour and pattern of what is exposed or heaped on it, sharp at the edge between materials, and its light and burn, which blend. */
 function vertexLook(terrain: Terrain, column: number, row: number, base: [number, number, number], shade: [number, number]): number {
   const index = row * terrain.stride + column
   let material = terrain.vertexMaterial(column, row)
+  // the lip of a cut shows the wall that falls from it, never the turf: the lawn stops at the edge, so no grass is drawn down the wall
+  const wall = deepestNeighbour(terrain, column, row)
+  const isLip = wall > terrain.dug[index]! + WALL_STEP
+  if (isLip) material = materialAtDepth(terrain, terrain.profileList[terrain.profileIndex[index]!]!, wall)
   if (terrain.loose[index]! > LOOSE_VISIBLE) {
     const profile = terrain.profileList[terrain.profileIndex[index]!]!
     const first = profile.strata[0]!
@@ -32,7 +57,7 @@ function vertexLook(terrain: Terrain, column: number, row: number, base: [number
   shade[0] = Math.max(MIN_DEPTH_LIGHT, 1 - terrain.dug[index]! / DEPTH_SHADE)
   shade[1] = terrain.scorch[index]!
   const profile = terrain.profileList[terrain.profileIndex[index]!]!
-  const untouched = profile.surfacePattern !== undefined && terrain.dug[index]! <= BROKEN_DEPTH && terrain.loose[index]! <= LOOSE_VISIBLE
+  const untouched = profile.surfacePattern !== undefined && !isLip && terrain.dug[index]! <= BROKEN_DEPTH && terrain.loose[index]! <= LOOSE_VISIBLE
   return patternIndex(broken ? 'soil' : untouched ? profile.surfacePattern : material.pattern)
 }
 
