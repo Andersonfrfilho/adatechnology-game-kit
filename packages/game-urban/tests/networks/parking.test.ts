@@ -62,4 +62,15 @@ describe('the bays along a kerb', () => {
     expect(parkedCarsOf({ ...params, seed: 8 })).not.toEqual(first)
     expect(parkedCarsOf({ ...params, refs: [], seed: 7 })).toEqual([])
   })
+
+  it('park a mix by weight: the heavy model most often, a light one now and then', () => {
+    const bays = Array.from({ length: 400 }, (_, index): ParkingBay => ({ id: `bay:0:${index}`, side: 0, x0: index * 5, x1: index * 5 + 5 }))
+    const cars = parkedCarsOf({ bays, seed: 3, share: 1, refs: [{ ref: 'hatch', weight: 8 }, { ref: 'pickup', weight: 3 }, { ref: 'bike', weight: 1 }] })
+    const count = (ref: string): number => cars.filter((car) => car.ref === ref).length
+    expect(cars).toHaveLength(400)
+    expect(count('hatch')).toBeGreaterThan(count('pickup'))
+    expect(count('pickup')).toBeGreaterThan(count('bike'))
+    expect(count('bike')).toBeGreaterThan(5)
+    expect(count('hatch') / 400).toBeGreaterThan(0.55)
+  })
 })
