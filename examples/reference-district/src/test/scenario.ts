@@ -18,6 +18,8 @@ export type PageChoice = {
   readonly power: 'overhead' | 'underground'
   /** `?teste=fuga`: civilians run from the horde along the main street, drawn and moved with it (the measurement and the print of the escape). */
   readonly test: 'fuga' | undefined
+  /** `?avisos=0` hides the yellow warning boxes of the pieces the cut still lacks; they show by default. */
+  readonly showWarnings: boolean
 }
 
 export const DEFAULT_SCENARIO: ScenarioId = 'tipico'
@@ -52,6 +54,7 @@ export function parsePageChoice(search: string): PageChoice {
     hour: hourOf(query.get('hora')),
     power: query.get('energia') === 'enterrada' ? 'underground' : 'overhead',
     test: query.get('teste') === 'fuga' ? 'fuga' : undefined,
+    showWarnings: query.get('avisos') !== '0',
   }
 }
 
@@ -85,6 +88,7 @@ export function districtOptionsOf({ scripts, choice, container }: { readonly scr
     hordeZones: zonesOfScript(script),
     weather: choice.weather ?? WEATHER_OF[settings.weather],
     hour,
+    ...(choice.showWarnings ? {} : { warnings: false }),
     ...(choice.test === 'fuga' ? { civilians: fugaSceneOf({ hour }) } : {}),
     ...(settings.lights === undefined ? {} : { lights: settings.lights }),
     ...(settings.fog === undefined ? {} : { fog: settings.fog }),

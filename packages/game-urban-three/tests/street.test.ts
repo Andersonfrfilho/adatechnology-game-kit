@@ -42,4 +42,23 @@ describe('a street composed from its parts', () => {
     expect(createStreetParking({ ...params, scene: new THREE.Group() }).cars).toEqual(parking.cars)
     expect(createStreetParking({ THREE, scene: new THREE.Group(), frame: FRAME, inlets: [], driveways: [], seed: 4 }).cars).toEqual([])
   })
+
+  it('stands bikes across the kerb in the moto bays, the rear wheel to it, and paints the bay with its word', () => {
+    const placed: { ref: string; x: number; z: number; yaw: number }[] = []
+    const vehicles = { build: (ref: string) => { const group = new THREE.Group(); placed.push({ ref, x: 0, z: 0, yaw: 0 }); const entry = placed[placed.length - 1]!; Object.defineProperty(group, 'position', { value: { set: (x: number, _y: number, z: number) => Object.assign(entry, { x, z }) } }); return { group } } }
+    const parking = createStreetParking({ THREE, scene: new THREE.Group(), frame: FRAME, inlets: [[20.5, -5.2]], driveways: [{ x0: 40, x1: 43.6, side: 0 as const }], vehicles, mix: [{ ref: 'car', weight: 3 }, { ref: 'moto', weight: 3, bike: true }], share: 0.9, seed: 4 })
+    expect(parking.violations).toEqual([])
+    const motoBays = parking.bays.filter((bay) => bay.kind === 'moto')
+    expect(motoBays.length).toBeGreaterThan(0)
+    const bikes = parking.cars.filter((car) => car.isBike)
+    expect(bikes.length).toBeGreaterThan(motoBays.length)
+    expect(placed.filter((entry) => entry.ref === 'moto')).toHaveLength(bikes.length)
+    expect(parking.cars.every((car) => car.isBike === (parking.bays.find((bay) => bay.id === car.bay)!.kind === 'moto'))).toBe(true)
+    for (const entry of placed.filter((item) => item.ref === 'moto')) {
+      const kerb = FRAME.axisZ + (entry.z < FRAME.axisZ ? -FRAME.halfRoad : FRAME.halfRoad)
+      expect(Math.abs(entry.z - kerb)).toBeCloseTo(1, 6)
+    }
+    const painted = parking.drawn.root.children.length
+    expect(painted).toBeGreaterThan(14 * motoBays.length)
+  })
 })
