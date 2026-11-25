@@ -29,6 +29,7 @@
     "@adatechnology/game-items-goods": "workspace:*",
     "@adatechnology/game-items-three": "workspace:*",
     "@adatechnology/game-kit-defaults": "workspace:*",
+    "@adatechnology/game-kit-scene": "workspace:*",
     "@adatechnology/game-props3d": "workspace:*",
     "@adatechnology/game-shapes-three": "workspace:*",
     "@adatechnology/game-terrain": "workspace:*",

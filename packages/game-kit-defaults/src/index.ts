@@ -8,4 +8,3 @@ export type { DefaultPlantProviderOptions, DefaultVehicleProviderOptions } from 
 export { KIT_WORKER_KINDS } from './kit-kinds'
 export { createKitWorkers } from './workers'
 export type { KitWorkersOptions } from './workers'
-export { MIN_SUN_SHARE, followDaylight } from './daylight'

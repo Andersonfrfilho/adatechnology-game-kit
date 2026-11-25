@@ -2,6 +2,11 @@
 // power utilities (CEMIG, COPEL): a trunk keeps off the pole, the canopy never goes through the conductors (a small species under the lines, or the canopy pruned in a V or L round them), the luminaire's
 // light is not blocked, and roots stay clear of what is buried. `planTrees` picks the positions and species that satisfy them; `validateTrees` finds what any placement breaks.
 
+import { pipePiecesOf } from './pipes'
+import { surfacePiecesOf } from './surface'
+import type { ParkingBay } from './parking'
+import type { UtilityNetworks } from './types'
+
 export const TREE_RULES = {
   /** Trunk to pole, metres. */
   poleClear: 4,
@@ -114,4 +119,31 @@ export function planTrees({ beds, species, site, seed, rules = TREE_RULES }: { r
     bare.push(index)
   })
   return { trees, bare }
+}
+
+/**
+ * What the trees of a street must live with, read from its networks: the poles, the luminaires (their height), the hydrants, inlets and boxes at the kerb, the conductors (the lowest height of each span less its sag),
+ * the buried pipes and ducts, the driveways and the ends of the runs of bays.
+ */
+export function treeSiteOf({ networks, driveways, bays }: { readonly networks: Pick<UtilityNetworks, 'nodes' | 'edges'>; readonly driveways: readonly { readonly x0: number; readonly x1: number }[]; readonly bays: readonly ParkingBay[] }): TreeSite {
+  const { nodes, edges } = networks
+  const at = new Map(nodes.map((node) => [node.id, node.at]))
+  const runs = ([0, 1] as const).flatMap((side) => {
+    const own = bays.filter((bay) => bay.side === side).sort((a, b) => a.x0 - b.x0)
+    return own.flatMap((bay, index) => [...(index === 0 || own[index - 1]!.x1 < bay.x0 - 1e-6 ? [bay.x0] : []), ...(index === own.length - 1 || own[index + 1]!.x0 > bay.x1 + 1e-6 ? [bay.x1] : [])])
+  })
+  return {
+    poles: nodes.filter((node) => node.kind === 'pole').map((node) => [node.at[0], node.at[2]] as const),
+    lamps: nodes.filter((node) => node.kind === 'light').map((node) => ({ at: [node.at[0], node.at[2]] as const, height: node.at[1] })),
+    fixtures: surfacePiecesOf(networks).filter((piece) => ['hydrant', 'inlet_grate', 'meter_box', 'inspection_cover'].includes(piece.kind)).map((piece) => [piece.at[0], piece.at[2]] as const),
+    wires: edges.filter((edge) => /^(lv|mv|telecom)_span$/.test(edge.kind)).flatMap((edge) => {
+      const [from, to] = [at.get(edge.from), at.get(edge.to)]
+      const heights = (edge as { heights?: readonly number[] }).heights ?? []
+      if (!from || !to || heights.length === 0) return []
+      return [{ from: [from[0], from[2]] as const, to: [to[0], to[2]] as const, height: Math.min(...heights) - ((edge as { sag?: number }).sag ?? 0) }]
+    }),
+    buried: pipePiecesOf(networks).map((pipe) => ({ from: [pipe.from[0], pipe.from[2]] as const, to: [pipe.to[0], pipe.to[2]] as const, diameter: pipe.diameter })),
+    driveways,
+    bayEnds: runs,
+  }
 }
