@@ -152,7 +152,8 @@ if (uWet > 0.001) {
   tsHardK = hard ? 1.0 : 0.0;
   tsWetK = max(uWet * (hard ? 0.85 : 0.35), low);
 }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.1, 0.02, tsPuddle), tsWetK);')
+      // a wet film is rough enough to spread the sun into a soft sheen (at 0.1 it burnt a white disc) and to stretch a lamp into a streak; only a puddle is a mirror
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.28, 0.02, tsPuddle), tsWetK);')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 {
   // a wet surface mirrors the sky at a grazing angle: a rim of sky light that a puddle takes whole (the lamps' streaks come from the lights through the low roughness)
