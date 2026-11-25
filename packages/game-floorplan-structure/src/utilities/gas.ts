@@ -184,21 +184,57 @@ function crossesDoor(plan: Plan, a: readonly [number, number], b: readonly [numb
   })
 }
 
+/** How far out of the wall's planned face the exposed line runs on the facade, metres: on its clamps, over the render (NBR 15526, line run in the open). */
+const PIPE_ON_FACADE = HALF_WALL + 0.03
+/** How far past the shelter's side the line runs exposed on the facade before it goes into the wall, metres. */
+const EXPOSED_RUN = 0.35
+/** How near a wall's ends the line may go into it, metres: clear of the pillar at the corner. */
+const WALL_END_CLEAR = 0.2
+
+/** The point at `along` on the wall's line (`offset` metres out of it, inward when negative), in plan (x, z). */
+function onWall(wall: PlanWall, along: number, offset: number): [number, number] {
+  const out = outwardOf(wall)
+  return wall.axis === 'u' ? [round2(along), round2(wall.v0 + out[1]! * offset)] : [round2(wall.u0 + out[0]! * offset), round2(along)]
+}
+
 /**
- * The copper line from the shelter's outlet, through the wall and in a chase inside it at the height of the valve, to the stove's valve: points of plan (x, z)
- * and height. Where a door stands on its way, the line goes down into the subfloor and passes under the threshold (it never crosses an opening).
+ * Where the line leaves the shelter and runs exposed on the facade before it goes into the wall: the coordinate along the wall past the shelter's side, toward the
+ * valve when the facade there is clear (no door in the way, not at the wall's end), else the other side; undefined when neither side is clear.
+ */
+function exposedExit(plan: Plan, spot: Spot, valve: GasValve): number | undefined {
+  const wall = spot.wall!
+  const [low, high] = wall.axis === 'u' ? [wall.u0, wall.u1] : [wall.v0, wall.v1]
+  const start = wall.axis === 'u' ? spot.x : spot.z
+  const toward = Math.sign((wall.axis === 'u' ? valve.x : valve.z) - start) || 1
+  for (const side of [toward, -toward]) {
+    const exit = round2(start + side * (SHELTER.side / 2 + EXPOSED_RUN))
+    if (exit < low + WALL_END_CLEAR || exit > high - WALL_END_CLEAR) continue
+    if (crossesDoor(plan, onWall(wall, start, 0), onWall(wall, exit, 0), PIPE_WALL_HEIGHT)) continue
+    return exit
+  }
+  return undefined
+}
+
+/**
+ * The copper line from the shelter's outlet to the stove's valve: points of plan (x, z) and height. It leaves the shelter by its side and runs exposed on the facade,
+ * on clamps, then goes through the wall and on in a chase inside it at the height of the valve (NBR 15526); with no clear facade beside the shelter it goes into the
+ * wall straight behind it. Where a door stands on its way, the line goes down into the subfloor and passes under the threshold (it never crosses an opening).
  */
 function copperLine(plan: Plan, spot: Spot, valve: GasValve): [number, number, number][] {
   const wall = spot.wall!
-  const inward = outwardOf(wall).map((component) => -component)
   const inset = HALF_WALL - PIPE_IN_WALL
   const outlet: [number, number, number] = [round2(spot.x), round2(spot.z), CYLINDER.h]
-  const through: [number, number] = wall.axis === 'u' ? [round2(spot.x), wall.v0] : [wall.u0, round2(spot.z)]
-  const chase: [number, number] = wall.axis === 'u' ? [round2(spot.x), round2(wall.v0 + inward[1]! * inset)] : [round2(wall.u0 + inward[0]! * inset), round2(spot.z)]
+  const start = wall.axis === 'u' ? spot.x : spot.z
+  const exit = exposedExit(plan, spot, valve)
+  const line: [number, number, number][] = [outlet]
+  if (exit !== undefined) for (const [x, z] of [onWall(wall, start, PIPE_ON_FACADE), onWall(wall, exit, PIPE_ON_FACADE)]) line.push([x, z, PIPE_WALL_HEIGHT])
+  const enter = exit ?? start
+  const through = onWall(wall, enter, 0)
+  const chase = onWall(wall, enter, -inset)
   const corner: [number, number] = wall.axis === 'u' ? [valve.x, chase[1]] : [chase[0], valve.z]
   const blocked = crossesDoor(plan, chase, corner, PIPE_WALL_HEIGHT) || crossesDoor(plan, corner, [valve.x, valve.z], PIPE_WALL_HEIGHT)
   const height = blocked ? PIPE_UNDER_FLOOR : PIPE_WALL_HEIGHT
-  const line: [number, number, number][] = [outlet, [through[0], through[1], PIPE_WALL_HEIGHT], [chase[0], chase[1], PIPE_WALL_HEIGHT]]
+  line.push([through[0], through[1], PIPE_WALL_HEIGHT], [chase[0], chase[1], PIPE_WALL_HEIGHT])
   if (blocked) line.push([chase[0], chase[1], height])
   line.push([corner[0], corner[1], height])
   if (blocked) line.push([valve.x, valve.z, height])

@@ -10,8 +10,17 @@ export const PLANT_CLEAR = 0.04;
 /** The least reach (m) from the stem a potted plant needs to be drawn at all: under it there is no room for it and it is left out. */
 export const PLANT_MIN_REACH = 0.14;
 
-/** How far above its base a plant's crown is looked at against what stands round it (m): its foot stands on the floor's finish, its top under the ceiling. */
+/**
+ * How far above its base a plant's crown is looked at against what stands round it (m): from just over its foot to its own height and a hand over it (a plant
+ * of unknown height: up to under the ceiling). Up to the ceiling for every plant, a plant on a table met the ceiling over it and every table plant was left out.
+ */
 const PLANT_SPAN: readonly [number, number] = [0.03, 2.4];
+const PLANT_HEAD_ROOM = 0.1;
+
+/** The least reach a plant needs: `PLANT_MIN_REACH`, or less for a narrow pot (its crown spreads at least most of the pot's own width). */
+export function minReachOf(self: HouseItem): number {
+  return self.w ? Math.min(PLANT_MIN_REACH, (self.w / 2) * 0.7) : PLANT_MIN_REACH;
+}
 
 export interface FreeReachParams {
   /** The plant's stem, in the house's frame (m). */
@@ -42,7 +51,7 @@ const reachTo = (x: number, z: number, x0: number, z0: number, x1: number, z1: n
  * the nearest of the boxes it keeps out of and of the footprints of the plan's other items that stand within its height.
  */
 export function freeReachOf(p: FreeReachParams): number {
-  const y0 = p.y + PLANT_SPAN[0], y1 = p.y + PLANT_SPAN[1];
+  const y0 = p.y + PLANT_SPAN[0], y1 = p.y + (p.self.h ? p.self.h + PLANT_HEAD_ROOM : PLANT_SPAN[1]);
   let reach = Number.POSITIVE_INFINITY;
   for (const b of p.boxes) if (b[1] < y1 && b[4] > y0) reach = Math.min(reach, reachTo(p.x, p.z, b[0], b[2], b[3], b[5]));
   for (const m of p.items) {

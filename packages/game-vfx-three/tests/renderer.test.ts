@@ -14,14 +14,23 @@ function setup(extra: Parameters<typeof createVfx>[0] = {}) {
 }
 
 describe('shaders', () => {
-  it('keep the Lab code and use the r160 colour-space chunk', () => {
+  it('keep the Lab colours and use the r160 colour-space chunk', () => {
     for (const source of [PUFF_FRAGMENT, SPARK_FRAGMENT, GLOW_FRAGMENT]) {
       expect(source).toContain('#include <colorspace_fragment>')
       expect(source).not.toContain('encodings_fragment')
     }
-    expect(PUFF_FRAGMENT).toContain('float band=lam>.55?1.:lam>.15?.68:.42;')
     expect(PUFF_FRAGMENT).toContain('vec3 c0=L(vec3(.36,.07,.03))')
-    expect(PUFF_VERTEX).toContain('p*=0.78+0.5*n;')
+  })
+
+  it('a puff of smoke is soft: a card turned to the camera, its alpha falling to nothing at a billowed edge and as it ages, never a solid faceted ball', () => {
+    // turned to the camera by the view's right and up axes
+    expect(PUFF_VERTEX).toContain('vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);')
+    expect(PUFF_VERTEX).not.toContain('p*=0.78+0.5*n;')
+    // the body fades from the middle to a noisy edge, and the puff thins with age
+    expect(PUFF_FRAGMENT).toContain('float body=1.-smoothstep(edge*.35,edge,r);')
+    expect(PUFF_FRAGMENT).toContain('(1.-smoothstep(.45,1.,age))')
+    expect(PUFF_FRAGMENT).toContain('gl_FragColor=vec4(col,alpha);')
+    expect(PUFF_FRAGMENT).not.toContain('gl_FragColor=vec4(col,1.);')
   })
 })
 

@@ -125,9 +125,17 @@ export function installFurnitureYard(K: Kernel, shared: Shared): void {
     const copper = 0xb87333;
     for (let k = 0; k + 1 < shelter.route.length; k++) K.t('metal', local(shelter.route[k]!), local(shelter.route[k + 1]!), 0.0075, copper);
     if (shelter.hose.length > 1) {
-      const valve = local(shelter.hose[0]!);
-      K.b('metal', valve[0], valve[1] - 0.02, valve[2], 0.04, 0.04, 0.04, 0xc9a24a); // the valve (registro) where the line ends
+      const valve = valveFace(local(shelter.hose[0]!), local(shelter.hose[shelter.hose.length - 1]!));
+      K.t('metal', local(shelter.hose[0]!), valve, 0.0075, copper); // the nipple out of the chase to the valve
+      K.b('metal', valve[0], valve[1] - 0.02, valve[2], 0.04, 0.04, 0.04, 0xc9a24a); // the valve (registro) where the line ends, half out of the wall's face
     }
+  }
+  /** How far the valve stands out of the chase toward the stove, metres: its body comes out of the wall's face (the line ends in the chase). */
+  const VALVE_OUT = 0.035;
+  /** The valve's centre: out of the chase's end toward the stove, level. */
+  function valveFace(end: readonly number[], stove: readonly number[]): [number, number, number] {
+    const dx = stove[0]! - end[0]!, dz = stove[2]! - end[2]!, n = Math.hypot(dx, dz) || 1;
+    return [end[0]! + (dx / n) * VALVE_OUT, end[1]!, end[2]! + (dz / n) * VALVE_OUT];
   }
   /** The LPG hose from the valve to the stove (NBR 8613: clear PVC with a yellow stripe): it comes with the stove, so it is drawn on its own. */
   const GAS_HOSE_COLOR = 0xd9b43c;
@@ -136,7 +144,7 @@ export function installFurnitureYard(K: Kernel, shared: Shared): void {
     if (!shelter || shelter.hose.length < 2) return;
     const K = kit2(M, A);
     const local = (p: readonly number[]): [number, number, number] => [p[0]! - M.x, p[2]! - (typeof M.y === 'number' ? M.y : 0), p[1]! - M.z];
-    const valve = local(shelter.hose[0]!), stove = local(shelter.hose[shelter.hose.length - 1]!);
+    const stove = local(shelter.hose[shelter.hose.length - 1]!), valve = valveFace(local(shelter.hose[0]!), stove);
     const sag = [(valve[0] + stove[0]) / 2, Math.max(0.1, Math.min(valve[1], stove[1]) - 0.15), (valve[2] + stove[2]) / 2];
     K.t('plain', [valve[0], valve[1] - 0.02, valve[2]], sag, 0.011, GAS_HOSE_COLOR); K.t('plain', sag, stove, 0.011, GAS_HOSE_COLOR);
   };

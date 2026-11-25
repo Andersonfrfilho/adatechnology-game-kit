@@ -32,13 +32,14 @@ describe('the solid particles reuse what they were drawn with', () => {
       }
     }
     expect(layer.group.children.length).toBe(12)
-    expect(geometries.size).toBe(1)
+    // one unit sphere for the flat and flash puffs, one soft card for the smoke
+    expect(geometries.size).toBe(2)
     expect(materials.size).toBeLessThanOrEqual(24)
     layer.dispose()
   })
 
   it('draws a particle at its radius although the geometry is one unit shape', () => {
-    const pool = { particles: [particle(1, { radius: 0.5, scale: 2 })], count: 1 }
+    const pool = { particles: [particle(1, { radius: 0.5, scale: 2, lit: false })], count: 1 }
     const layer = createMeshLayer(THREE, pool as unknown as MeshPool)
     layer.sync()
     const mesh = layer.group.children[0] as THREE.Mesh
@@ -112,6 +113,29 @@ describe('a scorch lines the crater the host dug', () => {
     }
     // the grid is fine enough to reach near the bottom of a 0.8 m bowl, not a flat disc over it
     expect(deepest).toBeLessThan(-0.2)
+    layer.dispose()
+  })
+})
+
+describe('the smoke of the effects is soft', () => {
+  it('a smoke puff (a lit sphere) is a soft card turned to the camera, never a solid faceted ball', () => {
+    const pool = { particles: [particle(1, { lit: true, radius: 0.8 })], count: 1 }
+    const layer = createMeshLayer(THREE, pool as unknown as MeshPool)
+    layer.sync()
+    const mesh = layer.group.children[0] as THREE.Mesh
+    expect(mesh.geometry).toBeInstanceOf(THREE.PlaneGeometry)
+    const material = mesh.material as THREE.ShaderMaterial
+    expect(material).toBeInstanceOf(THREE.ShaderMaterial)
+    expect(material.transparent).toBe(true)
+    expect(material.depthWrite).toBe(false)
+    expect(material.uniforms.opacity!.value).toBeCloseTo(0.5)
+    const camera = new THREE.PerspectiveCamera()
+    camera.quaternion.setFromEuler(new THREE.Euler(0.3, 1.1, 0))
+    mesh.onBeforeRender({} as THREE.WebGLRenderer, new THREE.Scene(), camera, mesh.geometry, material, null as unknown as THREE.Group)
+    expect(mesh.quaternion.angleTo(camera.quaternion)).toBeLessThan(1e-6)
+    pool.particles[0] = { ...pool.particles[0]!, opacity: 0.1 }
+    layer.sync()
+    expect(material.uniforms.opacity!.value).toBeCloseTo(0.1)
     layer.dispose()
   })
 })

@@ -53,9 +53,11 @@ export function installUtilitiesWater(K: Kernel, shared: Shared): void {
    */
   function layWallRun({ id, routes, diameter, group, meta }: { id: string; routes: readonly (readonly Vec3[])[]; diameter: number; group: string; meta: Record<string, unknown> }): void {
     const limit = shared.ctx.segmentLimits.pipe;
-    const sleeve = (point: Vec3): void => { cylBase('plain', point[0], point[1] - diameter, point[2], diameter * 0.7, diameter * 2, PIPE_COLOR); };
+    // a fitting along the run is wider than the pipe; at the run's terminal the elbow stays inside the wall, no wider than the pipe: under the render, where the tap or
+    // the fixture screws in (a wider one stood out of the render's face, a brown ring behind the taps)
+    const sleeve = (point: Vec3, terminal: boolean): void => { cylBase('plain', point[0], point[1] - diameter, point[2], diameter * (terminal ? 0.5 : 0.7), diameter * 2, PIPE_COLOR); };
     if (!Number.isFinite(limit)) {
-      part('wall_pipe', [0, 0, 0], () => { for (const route of routes) { for (let i = 0; i + 1 < route.length; i++) pipe(route[i]!, route[i + 1]!, diameter, PIPE_COLOR); route.forEach(sleeve); } }, { id: 'pipe:' + id, ...meta, routes }, group);
+      part('wall_pipe', [0, 0, 0], () => { for (const route of routes) { for (let i = 0; i + 1 < route.length; i++) pipe(route[i]!, route[i + 1]!, diameter, PIPE_COLOR); route.forEach((point, k) => sleeve(point, !shared.ctx.visorScene && k === route.length - 1)); } }, { id: 'pipe:' + id, ...meta, routes }, group);
       return;
     }
     const solids = solidsOf(shared.ctx.structureIndex), cut = routes.map((route) => cutRun(route, limit, solids)), count = cut.reduce((sum, spans) => sum + spans.length, 0), total = cut.reduce((sum, spans) => sum + spans.reduce((length, span) => length + span.length, 0), 0);
@@ -68,7 +70,7 @@ export function installUtilitiesWater(K: Kernel, shared: Shared): void {
         const sleeves = [span.fromVertex, index === spans.length - 1 && span.toVertex === route.length - 1 ? span.toVertex : -1].filter((vertex) => vertex >= 0);
         const chain = [at - 1].filter((next) => index > 0 && holder !== pieceId(next) && holders[index - 1] !== pieceId(at)).map(pieceId);
         const [from, to] = drawnEnds(span, spans[index - 1], spans[index + 1]);
-        part('wall_pipe', [0, 0, 0], () => { pipe(from, to, diameter, PIPE_COLOR); for (const vertex of sleeves) sleeve(route[vertex]!); },
+        part('wall_pipe', [0, 0, 0], () => { pipe(from, to, diameter, PIPE_COLOR); for (const vertex of sleeves) sleeve(route[vertex]!, !shared.ctx.visorScene && vertex === route.length - 1); },
           { ...meta, id: pieceId(at), routes: [[[...span.a], [...span.b]]], mass: WALL_PIPE_MASS * span.length / total, chain, ...(holder ? { holder } : {}), ...(hosted ? { hostedIn: hosted } : {}) }, group);
       });
       offset += spans.length;
@@ -99,7 +101,7 @@ export function installUtilitiesWater(K: Kernel, shared: Shared): void {
     if (shared.ctx.constructionStages) { stagedWallRuns(H); for (const tr of H.visibleRuns) if (tr.exposed === 'under_sink') underSink(tr); return; }
     const groupOf = (c: { floor: number } | null | undefined): string => c && c.floor >= 0 ? 'f' + Math.min(c.floor, nA - 1) : 'lot', xyz = (p: readonly number[]): Vec3 => [p[0]!, p[2]!, p[1]!]; // plan points: [u, v, y] -> [x, y, z]
     for (const tr of H.visibleRuns) {
-      const pts = tr.points.map(xyz), d = tr.diameter || 0.025;
+      const pts = tr.exposed === 'under_sink' && !shared.ctx.visorScene ? feedUnderSink(tr.points) : tr.points.map(xyz), d = tr.diameter || 0.025;
       if (tr.exposed === 'wall') { // inside the wall: hidden parts (vanish until the wall breaks)
         const pt = H.points.find(p => p.run === tr.id), com: HouseRoom | undefined = tr.to != null ? shared.ctx.roomById[tr.to] : undefined, g = groupOf(com || (pt && { floor: pt.floor }));
         layWallRun({ id: tr.id, routes: [pts], diameter: d, group: g === 'lot' ? 'f0' : g, meta: { hidden: true, run: tr.id, to: tr.to, from: tr.from } });
@@ -125,8 +127,11 @@ export function installUtilitiesWater(K: Kernel, shared: Shared): void {
       cursor.pc = null;
     }
   }
+  /** How far (m) the feed under a sink comes out of the wall to its stop valve, and how far it rises from there to the flexible hose: under any basin. */
+  const UNDER_SINK_STUB = 0.08, UNDER_SINK_RISE = 0.1;
   function underSink(tr: NonNullable<NonNullable<HouseRecord['utilities']>['plumbing']>['visibleRuns'][number]): void {
-    const H = (shared.ctx.r as HouseRecord).utilities?.plumbing, nA = shared.ctx.r.floors.length, pt = H && H.points.find(p => p.id === tr.to), pts = tr.points.map((p) => [p[0], p[2], p[1]]), d = tr.diameter || 0.025;
+    const H = (shared.ctx.r as HouseRecord).utilities?.plumbing, nA = shared.ctx.r.floors.length, pt = H && H.points.find(p => p.id === tr.to), d = tr.diameter || 0.025;
+    const pts = shared.ctx.visorScene ? tr.points.map((p) => [p[0], p[2], p[1]]) : feedUnderSink(tr.points);
     // the feed under a sink goes in with the sink it serves (louças e metais): never standing alone where the sink will be
     const stage = cursor.stage; if (shared.ctx.constructionStages) cursor.stage = 'furniture';
     cursor.group = pt && pt.floor >= 0 ? 'f' + Math.min(pt.floor, nA - 1) : 'lot'; cursor.pc = pieceRecord('pipe:' + tr.id, 'plastic', null, { tags: ['pipe'] });
@@ -134,6 +139,15 @@ export function installUtilitiesWater(K: Kernel, shared: Shared): void {
     for (const p of pts) { cylBase('metal', p[0], p[1] - d * 0.9, p[2], d * 0.75, d * 1.8, 0xc8c8c4); }
     cursor.pc = null;
     cursor.stage = stage;
+  }
+  /**
+   * The feed of a sink as it is fitted under it: out of the wall behind the cabinet, a short stub to the stop valve and up to the flexible hose, all inside the cabinet
+   * and under the basin. The plan's run rises at the sink's middle to the tap's height: drawn there, its end stood up through the drain of the basin.
+   */
+  function feedUnderSink(points: readonly (readonly number[])[]): Vec3[] {
+    const wall = points[0]!, middle = points[1] ?? wall, dx = middle[0]! - wall[0]!, dz = middle[1]! - wall[1]!, n = Math.hypot(dx, dz) || 1, out = Math.min(UNDER_SINK_STUB, n);
+    const at = [wall[0]! + (dx / n) * out, wall[1]! + (dz / n) * out];
+    return [[wall[0]!, wall[2]!, wall[1]!], [at[0]!, wall[2]!, at[1]!], [at[0]!, wall[2]! + UNDER_SINK_RISE, at[1]!]];
   }
   const defined: KernelUtilitiesWater = { createWater, PIPE_COLOR, pipe, _v3, waterPipes };
   Object.assign(K, defined);

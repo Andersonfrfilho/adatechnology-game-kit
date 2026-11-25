@@ -50,6 +50,8 @@ export const FEED_EXIT_Y = -0.15
 /** How far the centre of the ground box at the foot of a wall stands off the wall's face, metres. */
 export const FEED_BOX_OFFSET = 0.25
 const BRICK_FACE_INSET = 0.014
+/** The diameter (m) a run in a chase is taken to have when its caller does not say: a water pipe's. */
+const CHASED_DIAMETER = 0.025
 /** How far under the top of a slab a run crosses it, metres: through the middle of its thickness. */
 export const SLAB_MIDDLE = 0.065
 /** A ceiling this close to a storey's floor (under it, or a little over it where a plan's storey is lower than the ceiling under it) hangs from that storey's slab, metres. */
@@ -137,7 +139,8 @@ export function wallDrop(plan: RoutingPlan, floor: number, u: number, v: number,
   const inward = (alongU ? (box[1] + box[3]) / 2 : (box[0] + box[2]) / 2) - line
   const side = Math.abs(across) > 1e-3 ? Math.sign(across) : inward >= 0 ? 1 : -1
   const half = (wall.thickness ?? DEFAULT_THICKNESS) / 2
-  const offset = options.surface ? half + (options.diameter ?? 0.02) / 2 : half - BRICK_FACE_INSET
+  // in a chase the run's face (not its axis) stays `BRICK_FACE_INSET` under the wall's face: its axis there stood a pipe's radius out, a line of pipe on the render
+  const offset = options.surface ? half + (options.diameter ?? 0.02) / 2 : half - BRICK_FACE_INSET - (options.diameter ?? CHASED_DIAMETER) / 2
   const at = line + side * offset
   return { u: alongU ? along : at, v: alongU ? at : along, wall }
 }

@@ -44,6 +44,7 @@ import { createPlayer, PLAYER_RADIUS } from './player'
 import type { PlayerSlam } from './player'
 import { createRoomPush, PUSH_REACH } from './furniture-push'
 import { bodySlotPose } from './carry-poses'
+import { heldStepClear } from './held-clear'
 import { createHeldHands } from './held-hands'
 import { twistTargets } from './twist-hand'
 import type { RoomPushRider, RoomPushTarget } from './furniture-push'
@@ -3207,6 +3208,14 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     return true
   }
 
+  const heldBox = new THREE.Box3()
+  /** The step the hand asks of the carried item, kept out of the scenery's walls (`heldStepClear`). */
+  const heldStep = (root: THREE_NS.Object3D, objectId: string, move: Vec3): Vec3 => {
+    root.updateMatrixWorld(true)
+    heldBox.setFromObject(root)
+    return heldStepClear({ world, objectId, box: { min: heldBox.min.toArray(), max: heldBox.max.toArray() }, move, arenaLimit: arenaSize })
+  }
+
   const gripQuat = new THREE.Quaternion()
   const followHeld = (dt: number): void => {
     const piece = heldPiece
@@ -3260,7 +3269,8 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     root.quaternion.slerp(targetQ, Math.min(1, k * 0.9))
     // the middle of the carried object follows the target; the offset uses the current rotation so it does not orbit
     const off2 = tmpV2.copy(heldLocal).applyQuaternion(root.quaternion)
-    root.position.set(root.position.x + (pos.x - off2.x - root.position.x) * k, root.position.y + (pos.y - off2.y - root.position.y) * k, root.position.z + (pos.z - off2.z - root.position.z) * k)
+    const step = heldStep(root, piece.objectId, [(pos.x - off2.x - px) * k, (pos.y - off2.y - py) * k, (pos.z - off2.z - pz) * k])
+    root.position.set(px + step[0], py + step[1], pz + step[2])
     if (dt > 0) {
       heldVel[0] = (root.position.x - px) / dt
       heldVel[1] = (root.position.y - py) / dt

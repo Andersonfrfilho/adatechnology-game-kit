@@ -3,7 +3,7 @@ import type { TankPlatform, WaterTank } from '@adatechnology/game-floorplan-stru
 import { FLOOR_OVER_GROUND } from '../house/floors.js';
 import type { Aabb } from '../house/solids.js';
 import type { Accumulator, FurnitureApi, Hex, HouseItem, Kernel, KernelFurniturePlaceItems, Mount, Rect, Shared } from '../kernel-types.js';
-import { freeReachOf, PLANT_MIN_REACH, POTTED_PLANT_TYPES } from './plant-room.js';
+import { freeReachOf, minReachOf, POTTED_PLANT_TYPES } from './plant-room.js';
 import { boundsSince, vertexMark } from './item-bounds.js';
 
 /** How far over an earlier ground cover a later one that overlaps it is laid, metres. */
@@ -54,7 +54,7 @@ export function installFurniturePlaceItems(K: Kernel, shared: Shared): void {
       // (outside the Visor's scene) a potted plant spreads its crown only as far as the walls and the furniture round it leave free, and is left out where there is no room
       if (!shared.ctx.visorScene && POTTED_PLANT_TYPES.has(m.type)) {
         const reach = freeReachOf({ x: M.x, z: M.z, y: M.base + (M.y ?? 0), boxes: (exterior ? shared.ctx.occupied : keepOut).concat((drawn.get(cursor.group) ?? []).flat()), items: list, self: m, base: M.base });
-        if (reach < PLANT_MIN_REACH) continue;
+        if (reach < minReachOf(m)) continue;
         M.reach = reach;
       }
       if (shared.ctx.veg && vegItem(m, M, exterior ? 'lot' : 'f' + f)) continue;

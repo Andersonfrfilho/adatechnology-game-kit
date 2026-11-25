@@ -31,7 +31,9 @@ export interface PuffUniforms {
 export function createPuffLayer(THREE: ThreeLib, pool: OrderedPool<Puff>, uniforms: PuffUniforms): DrawnLayer {
   const capacity = pool.capacity
   const geometry = new THREE.InstancedBufferGeometry()
-  geometry.setAttribute('position', new THREE.IcosahedronGeometry(1, 1).getAttribute('position'))
+  // a soft card per puff (the shader turns it to the camera): two triangles from -1 to 1
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3))
+  geometry.setIndex([0, 1, 2, 0, 2, 3])
   const a = new Float32Array(capacity * 4)
   const d = new Float32Array(capacity * 4)
   const c = new Float32Array(capacity * 3)
@@ -40,9 +42,10 @@ export function createPuffLayer(THREE: ThreeLib, pool: OrderedPool<Puff>, unifor
   geometry.setAttribute('aD', attributes[1])
   geometry.setAttribute('aC', attributes[2])
   geometry.instanceCount = 0
-  const material = new THREE.ShaderMaterial({ uniforms: uniforms as never, vertexShader: PUFF_VERTEX, fragmentShader: PUFF_FRAGMENT })
+  const material = new THREE.ShaderMaterial({ uniforms: uniforms as never, vertexShader: PUFF_VERTEX, fragmentShader: PUFF_FRAGMENT, transparent: true, depthWrite: false })
   const mesh = new THREE.Mesh(geometry, material)
   mesh.name = 'vfx-puffs'
+  mesh.renderOrder = 2
   mesh.frustumCulled = false
   return {
     mesh,

@@ -27,6 +27,8 @@ export function installInteractablesBridge(K: Kernel, shared: Shared): void {
   // only the moving pieces (doors, drawers, lids, keys, curtains) stay in groups of their own. house.interactives exposes the world, the E target, the seat and the block.
   const IV_MATERIAL: Record<string, string> = { plain: 'plain', metal: 'metal', wood: 'wood', glass: 'glass', fabric: 'fabric', plant: 'plant', water: 'water', emissive: 'emissive', atlas_picture: 'picture', atlas_floor: 'floor' };
   const IV_WIRE: Record<string, Hex> = { conduit: 0xcfcdc4, cable: 0x2a2724, drop: 0x151515, cord: 0x1b1b1d, earth: 0x2f7a3a, hose: 0xb0551c };
+  /** How far (m) a cord on the floor keeps from the footprint of its device: in the gap between the device and the wall it backs on. */
+  const CORD_CLEAR = 0.01;
   const IV_DOOR = /^(door|drawer)/;
   const ivGroup = (e: { floor: number }): string => (e.floor < 0 ? 'lot' : 'f' + Math.min(e.floor, shared.ctx.r.floors.length - 1));
   // accumulates a THREE geometry (position, normal, optional per-vertex colour, uv) in local coordinates of an object placed at (ox, oy, oz) with rotation ry, into the accumulator (SCENE.group, mat)
@@ -106,9 +108,11 @@ export function installInteractablesBridge(K: Kernel, shared: Shared): void {
     const spec = ik.A.household.build(type, loc, mesh.api);
     const out = mesh.finish(spec);
     for (const l of out.lights) l.removeFromParent(); // the house decides the real lights (per-room lighting)
-    const group = ivGroup(ent), g0 = cursor.group, stage0 = cursor.stage, root = new THREE.Group(); root.name = 'iv:' + ent.id;
-    // the panel, meter and entrance come with the rough-in; the plates of switches and sockets close their boxes once the walls are rendered and painted
-    const isInst = type === 'electrical_panel' || type === 'power_meter' || type === 'service_entrance' || type === 'gas_bottle';
+    // the cooking gas cylinder is the kitchen's (in its shelter backed on the house's wall): the lot layer, off by default in the room, never hides it
+    const group = type === 'gas_bottle' ? 'f0' : ivGroup(ent), g0 = cursor.group, stage0 = cursor.stage, root = new THREE.Group(); root.name = 'iv:' + ent.id;
+    // the panel, meter and entrance come with the rough-in (the gas line and its shelter too, drawn by the house); the cylinder is delivered with the stove, at the end;
+    // the plates of switches and sockets close their boxes once the walls are rendered and painted
+    const isInst = type === 'electrical_panel' || type === 'power_meter' || type === 'service_entrance';
     const isPlate = type === 'wall_switch' || type === 'wall_socket';
     const ivStage = shared.ctx.constructionStages ? (isInst ? 'installations' : isPlate ? 'finishes' : 'furniture') : undefined;
     if (ivStage) root.userData.constructionStage = ivStage;
@@ -117,7 +121,7 @@ export function installInteractablesBridge(K: Kernel, shared: Shared): void {
     let body: THREE_NS.Mesh | null = null;
     cursor.group = group; cursor.stage = ivStage; const pieceBefore = cursor.pc;
     if (type === 'gas_bottle') { // gas cylinder of the interactables kit: destruction piece (holds gas, explodes); the merged static geometry carries its range
-      cursor.pc = pieceRecord('gas_cylinder:' + ent.id, 'steel', null, { floor: ent.floor, mass: 11, form: 'cyl', thickness: 0.003, fill: 0.03, contains: { fluid: 'gas', liters: 13, pressurized: true }, explodes: { energy: 120000, radius: 5, atC: 300 }, tags: ['gas_bottle'] });
+      cursor.pc = pieceRecord('gas_cylinder:' + ent.id, 'steel', null, { floor: ent.floor, holdOn: 'floor', holdJoint: 'resting', mass: 11, form: 'cyl', thickness: 0.003, fill: 0.03, contains: { fluid: 'gas', liters: 13, pressurized: true }, explodes: { energy: 120000, radius: 5, atC: 300 }, tags: ['gas_bottle'] });
       for (const m of out.group.children) if (!m.name.startsWith('static:')) m.traverse(o => { if (isMesh(o)) { o.userData.destructionPart = (cursor.pc as { id: string }).id; o.userData.destructionMaterial = 'steel'; } });
     }
     try {
@@ -155,13 +159,30 @@ export function installInteractablesBridge(K: Kernel, shared: Shared): void {
           const sp = wl(so, sk.pos), dir = [Math.sin(so.transform.ry), Math.cos(so.transform.ry)] as const, last = pts[pts.length - 1] as Vec3;
           if (last[1] < 0.3 + E.pos[1]) {
             const foot: Vec3 = [sp[0] + dir[0] * 0.035, E.pos[1] + 0.012, sp[2] + dir[1] * 0.035];
-            pts.push([last[0] + (foot[0] - last[0]) * 0.4, E.pos[1] + 0.012, last[2] + (foot[2] - last[2]) * 0.4], [last[0] + (foot[0] - last[0]) * 0.75, E.pos[1] + 0.012, last[2] + (foot[2] - last[2]) * 0.75], foot, [foot[0], Math.max(E.pos[1] + 0.1, sp[1] - 0.04), foot[2]], [sp[0] + dir[0] * 0.012, sp[1] - 0.01, sp[2] + dir[1] * 0.012]);
+            pts.push(...cordAround(E, last, foot), foot, [foot[0], Math.max(E.pos[1] + 0.1, sp[1] - 0.04), foot[2]], [sp[0] + dir[0] * 0.012, sp[1] - 0.01, sp[2] + dir[1] * 0.012]);
           } else { const hang = ik.gfx.catenary(last, [sp[0] + dir[0] * 0.012, sp[1] - 0.01, sp[2] + dir[1] * 0.012], 0.1, 8); hang.shift(); for (const p of hang) pts.push(p); }
           shared.ctx.cordPaths?.push({ object: E.id, device: d.id, points: pts.map((p) => [p[0], p[1], p[2]] as const) });
           tube(pts, 0.006, IV_WIRE.cord as Hex, 0, 0, 0, 0);
         }
       }
     } finally { cursor.group = g0; }
+  }
+  /**
+   * The floor of a cord from its plug (at the device's back) to the foot of its socket, round the device's footprint, never under it nor through a wall it backs on:
+   * along its back to the side nearer the socket, then along that side when the socket is ahead of it. Points on the floor, in the house's frame.
+   */
+  function cordAround(E: KitEntry, from: Vec3, foot: Vec3): Vec3[] {
+    const item = E.entry.item as { w?: number; d?: number }, y = E.pos[1] + 0.012;
+    if (!item.w || !item.d) return [[from[0], y, from[2]]];
+    const hw = item.w / 2 + CORD_CLEAR, hd = item.d / 2 + CORD_CLEAR, c = Math.cos(E.ry), s = Math.sin(E.ry);
+    const local = (p: Vec3): [number, number] => { const dx = p[0] - E.pos[0], dz = p[2] - E.pos[2]; return [dx * c - dz * s, dx * s + dz * c]; };
+    const world = (u: number, v: number): Vec3 => [E.pos[0] + u * c + v * s, y, E.pos[2] - u * s + v * c];
+    const [pu] = local(from), [fu, fv] = local(foot), side = Math.sign(fu) || 1;
+    const path: Vec3[] = [world(Math.max(-hw, Math.min(hw, pu)), -hd)];
+    if (fv <= -hd) return path; // the socket is behind it: straight along the wall
+    path.push(world(side * hw, -hd));
+    if (Math.abs(fu) < hw) path.push(world(side * hw, Math.min(hd, fv))); // the socket is ahead of it: along its side
+    return path;
   }
   // 2nd phase (after closeScene): puts the moving-piece groups into the floor groups and syncs the initial pose
   function ivAssemble(IV: InteractablesState, gs: Record<string, THREE_NS.Group>): void {

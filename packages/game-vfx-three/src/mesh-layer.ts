@@ -14,8 +14,9 @@ export interface MeshLayer {
   dispose(): void
 }
 
-/** A unit shape (radius 1, height 1): the size of each particle is the mesh's scale, so one geometry serves every size. */
+/** A unit shape (radius 1, height 1): the size of each particle is the mesh's scale, so one geometry serves every size. Smoke is a soft card 2 wide (`SMOKE_SHADER`). */
 function geometryOf(THREE: ThreeLib, particle: MeshParticle): THREE_NS.BufferGeometry {
+  if (isSmoke(particle)) return new THREE.PlaneGeometry(2, 2)
   switch (particle.shape) {
     case 'cone': return new THREE.ConeGeometry(1, 1, particle.segments || undefined, particle.segments2 || 1, false)
     case 'cone_open': return new THREE.ConeGeometry(1, 1, particle.segments || undefined, particle.segments2 || 1, true)
@@ -24,12 +25,44 @@ function geometryOf(THREE: ThreeLib, particle: MeshParticle): THREE_NS.BufferGeo
   }
 }
 
+/**
+ * A lit sphere is the gallery's smoke puff. Drawn as a sphere it was a solid faceted grey ball, a rock in the air; it is drawn as a soft round card turned to the
+ * camera, dense in the middle and fading to nothing at its edge with a billowed rim, so the puffs that grow, rise and fade overlap into a cloud.
+ */
+function isSmoke(particle: Pick<MeshParticle, 'lit' | 'shape'>): boolean {
+  return particle.lit && particle.shape === 'sphere'
+}
+
+/** The soft card of a smoke puff: its colour a little darker at the rim, its alpha falling from the middle to 0 at the edge, broken by a few lobes. */
+const SMOKE_SHADER = {
+  vertex: 'varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragment: [
+    'uniform vec3 color; uniform float opacity; uniform float seed; varying vec2 vUv;',
+    'void main() {',
+    '  float r = length(vUv); float a = atan(vUv.y, vUv.x);',
+    '  float edge = 0.82 + 0.1 * sin(a * 5.0 + seed) + 0.06 * sin(a * 9.0 - seed * 1.7);',
+    '  float body = 1.0 - smoothstep(0.0, edge, r);',
+    '  if (body <= 0.0) discard;',
+    '  gl_FragColor = vec4(color * (0.78 + 0.22 * body), opacity * body * body);',
+    '}',
+  ].join('\n'),
+} as const
+
 function isCone(particle: MeshParticle): boolean {
   return particle.shape === 'cone' || particle.shape === 'cone_open'
 }
 
 /** The materials the gallery gives these: a flat, translucent colour (added to what is behind it for a flash), or a rough grey that the scene's lights shade (smoke). */
-function materialOf(THREE: ThreeLib, particle: Pick<MeshParticle, 'lit' | 'color' | 'opacity' | 'additive'>): THREE_NS.Material {
+function materialOf(THREE: ThreeLib, particle: Pick<MeshParticle, 'lit' | 'shape' | 'color' | 'opacity' | 'additive'>): THREE_NS.Material {
+  if (isSmoke(particle)) {
+    return new THREE.ShaderMaterial({
+      uniforms: { color: { value: new THREE.Color(particle.color) }, opacity: { value: particle.opacity }, seed: { value: 0 } },
+      vertexShader: SMOKE_SHADER.vertex,
+      fragmentShader: SMOKE_SHADER.fragment,
+      transparent: true,
+      depthWrite: false,
+    })
+  }
   if (particle.lit) return new THREE.MeshStandardMaterial({ color: particle.color, roughness: 1, metalness: 0, transparent: true, opacity: particle.opacity, depthWrite: false })
   return new THREE.MeshBasicMaterial({ color: particle.color, transparent: true, opacity: particle.opacity, depthWrite: false, ...(particle.additive ? { blending: THREE.AdditiveBlending } : {}) })
 }
@@ -37,7 +70,8 @@ function materialOf(THREE: ThreeLib, particle: Pick<MeshParticle, 'lit' | 'color
 /** One throwaway mesh per material the layer draws with (lit smoke, flat, additive flash), for a host to compile their shader programs before the first effect needs them. */
 export function createMeshLayerProbes(THREE: ThreeLib): THREE_NS.Mesh[] {
   const geometry = new THREE.BoxGeometry(0.001, 0.001, 0.001)
-  return [{ lit: true, additive: false }, { lit: false, additive: false }, { lit: false, additive: true }].map(
+  const kinds = [{ lit: true, shape: 'sphere' as const, additive: false }, { lit: true, shape: 'icosahedron' as const, additive: false }, { lit: false, shape: 'sphere' as const, additive: false }, { lit: false, shape: 'sphere' as const, additive: true }]
+  return kinds.map(
     (kind) => new THREE.Mesh(geometry, materialOf(THREE, { ...kind, color: 0x808080, opacity: 0.5 })),
   )
 }
@@ -49,7 +83,7 @@ interface DrawnMesh {
 }
 
 function geometryKeyOf(particle: MeshParticle): string {
-  return `${particle.shape}:${particle.segments}:${particle.segments2}`
+  return isSmoke(particle) ? 'smoke' : `${particle.shape}:${particle.segments}:${particle.segments2}`
 }
 
 /**
@@ -80,10 +114,26 @@ export function createMeshLayer(THREE: ThreeLib, pool: MeshPool): MeshLayer {
     return geometry
   }
 
+  /** A new mesh for the particle; a smoke card turns to the camera that draws it, whatever the particle's own turn. */
+  function newMesh(particle: MeshParticle): THREE_NS.Mesh {
+    const mesh = new THREE.Mesh(geometryFor(particle), materialOf(THREE, particle))
+    if (isSmoke(particle)) {
+      mesh.onBeforeRender = (_renderer, _scene, camera) => {
+        mesh.quaternion.copy(camera.quaternion)
+        mesh.updateMatrixWorld()
+      }
+    }
+    return mesh
+  }
+
   function acquire(particle: MeshParticle): DrawnMesh {
     const parkingKey = `${geometryKeyOf(particle)}|${particle.lit}|${particle.additive}`
-    const mesh = parked.get(parkingKey)?.pop() ?? new THREE.Mesh(geometryFor(particle), materialOf(THREE, particle))
-    ;(mesh.material as THREE_NS.MeshBasicMaterial).color.set(particle.color)
+    const mesh = parked.get(parkingKey)?.pop() ?? newMesh(particle)
+    if (isSmoke(particle)) {
+      const uniforms = (mesh.material as THREE_NS.ShaderMaterial).uniforms
+      ;(uniforms.color!.value as THREE_NS.Color).set(particle.color)
+      uniforms.seed!.value = (particle.id * 2.399) % (Math.PI * 2)
+    } else (mesh.material as THREE_NS.MeshBasicMaterial).color.set(particle.color)
     mesh.frustumCulled = false
     mesh.renderOrder = particle.additive ? 5 : 3
     group.add(mesh)
@@ -119,7 +169,8 @@ export function createMeshLayer(THREE: ThreeLib, pool: MeshPool): MeshLayer {
         turn.setFromEuler(euler.set(particle.rx, particle.ry, particle.rz))
         mesh.quaternion.copy(frame).multiply(turn)
         mesh.scale.set(particle.radius * particle.scale, (isCone(particle) ? particle.height : particle.radius) * particle.scale, particle.radius * particle.scale)
-        ;(mesh.material as THREE_NS.Material).opacity = particle.opacity
+        if (isSmoke(particle)) (mesh.material as THREE_NS.ShaderMaterial).uniforms.opacity!.value = particle.opacity
+        else (mesh.material as THREE_NS.Material).opacity = particle.opacity
       }
       for (const [id, entry] of drawn) {
         if (entry.stamp === stamp) continue

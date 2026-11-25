@@ -71,8 +71,9 @@ describe('the gas cylinder stands in an outdoor shelter by default; in the kitch
       expect(pipe.diameterMm).toBeGreaterThan(0)
       expect(pipe.valve).toBe(valve.id)
       expect(inside(pipe.route[0]![0], pipe.route[0]![1], shelter.aabb), `${where} starts in the shelter`).toBe(true)
-      const [through] = pipe.route.slice(1, 2)
-      expect(result.walls.some((w) => w.exterior && (w.axis === 'u' ? through![1] === w.v0 && through![0] >= w.u0 && through![0] <= w.u1 : through![0] === w.u0 && through![1] >= w.v0 && through![1] <= w.v1)), `${where} crosses an exterior wall`).toBe(true)
+      const onExteriorWall = (p: readonly number[]): boolean =>
+        result.walls.some((w) => w.exterior && (w.axis === 'u' ? Math.abs(p[1]! - w.v0) < 1e-6 && p[0]! >= w.u0 && p[0]! <= w.u1 : Math.abs(p[0]! - w.u0) < 1e-6 && p[1]! >= w.v0 && p[1]! <= w.v1))
+      expect(pipe.route.some(onExteriorWall), `${where} crosses an exterior wall`).toBe(true)
       const end = pipe.route[pipe.route.length - 1]!
       expect([end[0], end[1], end[2]], `${where} ends at the valve`).toEqual([valve.x, valve.z, valve.y])
       expect(inside(valve.x, valve.z, stove.aabb as Box, NEAR), `${where} the valve is at the stove`).toBe(true)
@@ -80,6 +81,25 @@ describe('the gas cylinder stands in an outdoor shelter by default; in the kitch
       expect(valve.y).toBeGreaterThan(0.3)
       expect(valve.y).toBeLessThan(1.2)
     }
+  })
+
+  it('the copper line leaves the shelter by its side and runs exposed on the facade before it goes into the wall, never across a door', () => {
+    let exposed = 0
+    for (const { result, cylinder } of shelters) {
+      const where = `${result.template}#${result.seed}`
+      const route = (cylinder.pipe as { route: [number, number, number][] }).route
+      const shelter = (cylinder.shelter as { aabb: Box }).aabb
+      // a stretch of the line outside the shelter and outside the house: on the facade, in the open
+      const outside = route.slice(0, -1).filter((p, k) => {
+        const q = route[k + 1]!
+        const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
+        return p[2] === q[2] && !inside(mid[0]!, mid[1]!, shelter) && !result.rooms.some((room) => room.floor === 0 && room.parts.some((r) => mid[0]! > r[0] && mid[0]! < r[2] && mid[1]! > r[1] && mid[1]! < r[3]))
+      })
+      if (outside.length === 0) continue
+      exposed++
+      for (const p of outside) expect(p[2], `${where} exposed at the line's height`).toBeGreaterThan(0.3)
+    }
+    expect(exposed, 'shelters whose line runs exposed on the facade').toBeGreaterThan(shelters.length / 2)
   })
 
   it('the kitchen variant is an explicit option: beside the stove, with a hose and no shelter or copper line', () => {

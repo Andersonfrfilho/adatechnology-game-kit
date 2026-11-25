@@ -32,6 +32,19 @@ function solidOf(mesh: THREE.Mesh): Solid {
   const scale = new THREE.Vector3()
   mesh.matrixWorld.decompose(position, rotation, scale)
   const material = mesh.material as THREE.MeshBasicMaterial
+  // a smoke puff is a soft card now (its colour and opacity in its uniforms), drawn where the gallery drew its lit sphere and as wide
+  const card = (mesh.material as THREE.ShaderMaterial).isShaderMaterial ? (mesh.material as THREE.ShaderMaterial).uniforms : null
+  if (card) {
+    return {
+      geometry: mesh.geometry.type,
+      parameters: { radius: 1 },
+      material: { type: 'smoke', color: (card.color!.value as THREE.Color).getHex(), opacity: card.opacity!.value as number, additive: false, transparent: true, depthWrite: false },
+      position: position.toArray(),
+      turn: rotation.toArray(),
+      scale: scale.x,
+      scaleY: scale.y,
+    }
+  }
   return {
     geometry: mesh.geometry.type,
     parameters: (mesh.geometry as THREE.BufferGeometry & { parameters: Record<string, unknown> }).parameters,
@@ -41,6 +54,16 @@ function solidOf(mesh: THREE.Mesh): Solid {
     scale: scale.x,
     scaleY: scale.y,
   }
+}
+
+/** A smoke puff against the gallery's lit sphere: the same place, width, colour and opacity; drawn as a soft card turned to the camera, not as a sphere. */
+function comparePuff(actual: Solid, expected: Solid, label: string): void {
+  expect(actual.material.type, label).toBe('smoke')
+  expect(actual.scale, `${label}.radius`).toBeCloseTo((expected.parameters.radius as number) * expected.scale, DIGITS)
+  expect(actual.material.color, label).toBe(expected.material.color)
+  expect(actual.material.opacity, `${label} opacity`).toBeCloseTo(expected.material.opacity, DIGITS)
+  expect(actual.material.depthWrite, label).toBe(false)
+  near(actual.position, expected.position, `${label} position`)
 }
 
 function compare(actual: Solid, expected: Solid, label: string): void {
@@ -80,11 +103,11 @@ describe(`the muzzle flash of the weapon in the hands, against fx/effects.ts at 
         const meshes = (scene.getObjectByName('workshop-meshes')?.children ?? []) as THREE.Mesh[]
         const solids = meshes.map(solidOf)
         const flash = solids.filter((solid) => solid.material.type === 'MeshBasicMaterial')
-        const puffs = solids.filter((solid) => solid.material.type === 'MeshStandardMaterial')
+        const puffs = solids.filter((solid) => solid.material.type === 'smoke')
         expect(flash.length, `${label} pieces`).toBe(sample.flash.length)
         sample.flash.forEach((expected, index) => compare(flash[index]!, expected, `${label} piece ${index}`))
         expect(puffs.length, `${label} puffs`).toBe(sample.puffs.length)
-        sample.puffs.forEach((expected, index) => compare(puffs[index]!, expected, `${label} puff ${index}`))
+        sample.puffs.forEach((expected, index) => comparePuff(puffs[index]!, expected, `${label} puff ${index}`))
         const lit: THREE.PointLight[] = []
         scene.getObjectByName('workshop')?.traverse((node) => {
           if ((node as THREE.PointLight).isPointLight && (node as THREE.PointLight).intensity > 0) lit.push(node as THREE.PointLight)
