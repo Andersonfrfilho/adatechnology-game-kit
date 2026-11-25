@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createWetness } from '@adatechnology/game-weather'
 
-import { TERRAIN_WET, puddleCover } from '../src'
+import { TERRAIN_WET, puddleCover, surfaceDip } from '../src'
 
 describe('the wet of the ground', () => {
   it('has no puddle until the ground is a third wet, then grows, and is the last thing to close as the ground dries', () => {
@@ -24,5 +24,34 @@ describe('the wet of the ground', () => {
     for (let t = 0; t < 200; t++) wetness.update(1, 0)
     expect(wetness.value()).toBe(0)
     expect(TERRAIN_WET).toBe((globalThis as { [key: symbol]: unknown })[Symbol.for('adatechnology.terrain.wet')])
+  })
+})
+
+describe('the low spots of a wet hard surface', () => {
+  const COVER = 0.34
+  const isPuddle = (x: number, z: number): boolean => surfaceDip(x * 0.31 + 7, z * 0.31 + 7) > 1 - COVER
+
+  it('open only where the surface is locally lowest: the dip is higher there than the mean of the ground round it', () => {
+    let inside = 0
+    let lower = 0
+    for (let x = -60; x < 60; x += 0.7) {
+      for (let z = -60; z < 60; z += 0.7) {
+        if (!isPuddle(x, z)) continue
+        inside++
+        let ring = 0
+        for (let k = 0; k < 8; k++) ring += surfaceDip((x + 3 * Math.cos((k * Math.PI) / 4)) * 0.31 + 7, (z + 3 * Math.sin((k * Math.PI) / 4)) * 0.31 + 7)
+        if (surfaceDip(x * 0.31 + 7, z * 0.31 + 7) > ring / 8) lower++
+      }
+    }
+    expect(inside).toBeGreaterThan(100)
+    expect(lower / inside).toBeGreaterThan(0.9)
+  })
+
+  it('cover a third of the surface at most', () => {
+    let inside = 0
+    let total = 0
+    for (let x = -80; x < 80; x += 1.1) for (let z = -80; z < 80; z += 1.1) { total++; if (isPuddle(x, z)) inside++ }
+    expect(inside / total).toBeLessThan(0.45)
+    expect(inside / total).toBeGreaterThan(0.1)
   })
 })
