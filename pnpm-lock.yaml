@@ -108,6 +108,15 @@ importers:
       '@adatechnology/game-interactables-three':
         specifier: workspace:*
         version: link:../../packages/game-interactables-three
+      '@adatechnology/game-items':
+        specifier: workspace:*
+        version: link:../../packages/game-items
+      '@adatechnology/game-items-goods':
+        specifier: workspace:*
+        version: link:../../packages/game-items-goods
+      '@adatechnology/game-items-three':
+        specifier: workspace:*
+        version: link:../../packages/game-items-three
       '@adatechnology/game-props3d':
         specifier: workspace:*
         version: link:../../packages/game-props3d
@@ -129,6 +138,12 @@ importers:
       '@adatechnology/game-vegetation-species':
         specifier: workspace:*
         version: link:../../packages/game-vegetation-species
+      '@adatechnology/game-weapons':
+        specifier: workspace:*
+        version: link:../../packages/game-weapons
+      '@adatechnology/game-weapons-three':
+        specifier: workspace:*
+        version: link:../../packages/game-weapons-three
       '@types/node':
         specifier: ^22.10.7
         version: 22.20.5

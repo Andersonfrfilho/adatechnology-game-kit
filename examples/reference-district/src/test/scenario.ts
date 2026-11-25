@@ -11,6 +11,8 @@ export type PageChoice = {
   readonly physics: 'jolt' | 'own'
   /** `?roteiro=1`: the page starts with an empty street and the script releases the horde (the determinism run). */
   readonly isScripted: boolean
+  /** `?energia=enterrada`: the power of the downtown runs under its sidewalks (the periphery keeps its poles). */
+  readonly power: 'overhead' | 'underground'
 }
 
 export const DEFAULT_SCENARIO: ScenarioId = 'tipico'
@@ -37,6 +39,7 @@ export function parsePageChoice(search: string): PageChoice {
     camera: query.get('camera') === 'first' ? 'first' : 'shoulder',
     physics: query.get('solver') === 'own' ? 'own' : 'jolt',
     isScripted: query.get('roteiro') === '1',
+    power: query.get('energia') === 'enterrada' ? 'underground' : 'overhead',
   }
 }
 
@@ -74,6 +77,7 @@ export function districtOptionsOf({ scripts, choice, container }: { readonly scr
     camera: choice.camera,
     start: { x: first.x, z: first.z, yaw: yawToward(first, second) },
     physics: choice.physics,
+    ...(choice.power === 'underground' ? { power: 'underground' as const } : {}),
     locale: choice.locale,
     title: scenarioTitleOf(choice.scenario, choice.locale),
   }

@@ -115,16 +115,20 @@ export type PlannedLot = { readonly lot: Lot; readonly plan: FloorplanResult; re
  * The plan of every lot of the site (`engine.generate`, by the lot's typology, seed and state), on a street with a utility network (`street: 'network'`: the meter post stands inside
  * the lot and the house declares its connections), placed on its lot facing the street.
  */
-export function planLots(site: Site): PlannedLot[] {
+export function planLots(site: Site, { underground }: { readonly underground?: (lot: Lot) => boolean } = {}): PlannedLot[] {
   const engine = registerPacks()
   return site.lots.map((lot): PlannedLot => {
-    const plan = engine.generate(lot.typology, { seed: seedOf(site.seed, lot.id), street: 'network', ...(stateOfLot(lot) === undefined ? {} : { state: stateOfLot(lot) }) })
+    // a lot on a street whose power runs underground takes it under the ground into a low meter box: no post
+    const street = underground?.(lot) === true ? 'network_underground' : 'network'
+    const plan = engine.generate(lot.typology, { seed: seedOf(site.seed, lot.id), street, ...(stateOfLot(lot) === undefined ? {} : { state: stateOfLot(lot) }) })
     const size = houseSizeOf(plan)
     return { lot, plan, size, placement: lotPlacement(lot.rect, lot.front, size) }
   })
 }
 
 export type HousesParams = {
+  /** Night lights the houses' rooms, windows and outside lamps (each through its own grid: an outage leaves it dark). Default day. */
+  readonly isNight?: boolean
   readonly THREE: typeof THREE_NS
   readonly world: KitWorld
   readonly scene: THREE_NS.Object3D
@@ -136,7 +140,11 @@ export type HousesParams = {
  * interactables and the vegetation of the kit, standing on its lot facing the street and registered in the world's destruction. The distance level of detail (`planLod`) keeps only the near houses
  * complete: the others lose their interior and, far away, vanish.
  */
-export function createHouses({ THREE, world, scene, lots }: HousesParams): Houses {
+/** Slots of the world's light budget the houses' rooms take at night, and how many of them may light an outside lamp (porch, facade). */
+const NIGHT_ROOM_LIGHTS = 4
+const NIGHT_OUTSIDE_LIGHTS = 2
+
+export function createHouses({ THREE, world, scene, lots, isNight }: HousesParams): Houses {
   const options: HouseRendererOptions = {
     locale: 'pt-BR',
     quality: 'game',
@@ -149,7 +157,7 @@ export function createHouses({ THREE, world, scene, lots }: HousesParams): House
   const renderer = createHouseRenderer(THREE, options)
   const unregister = registerHouseQueues(renderer, world.frame.scheduler.budget)
   const list = lots.map(({ lot, plan, size, placement }): PlacedHouse => {
-    const house = renderer.build(plan, { quality: 'game', terrain: false })
+    const house = renderer.build(plan, { quality: 'game', terrain: false, night: isNight === true })
     house.group.rotation.y = placement.ry
     house.group.position.set(placement.x, 0, placement.z)
     house.group.updateMatrixWorld(true)
@@ -158,6 +166,8 @@ export function createHouses({ THREE, world, scene, lots }: HousesParams): House
     return { lot, plan, house, placement, footprint: footprintOf(placement, size), overflow: overflowOf(lot.rect, lot.front, size) }
   })
   let sincePlan = PLAN_EVERY_SECONDS
+  // at night the rooms whose lamps are on (and whose grid is up) light their windows through a few slots of the world's light budget, near the camera
+  const rooms = isNight === true ? renderer.lighting({ scene, n: NIGHT_ROOM_LIGHTS, shadows: 0, external: NIGHT_OUTSIDE_LIGHTS, budget: world.lights }) : undefined
   return {
     list,
     renderer,
@@ -174,9 +184,11 @@ export function createHouses({ THREE, world, scene, lots }: HousesParams): House
         planLod(list.map((placed) => placed.house), focus, HOUSE_DRAW_CALL_BUDGET)
       }
       for (const placed of list) placed.house.update(dt, time)
+      rooms?.update(list.map((placed) => placed.house), { x: focus.x, y: focus.y, z: focus.z })
     },
     dispose() {
       unregister()
+      rooms?.dispose()
       for (const placed of list) placed.house.dispose()
       renderer.dispose?.()
     },

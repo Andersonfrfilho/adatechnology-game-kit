@@ -131,3 +131,64 @@ describe('a house on a street with a utility network (`street: \'network\'`)', (
     expect(other.interactives!.world.power.grid).toBe(true)
   })
 })
+
+describe('a house on a street whose power runs underground (`street: \'network_underground\'`)', () => {
+  const kit = { GameInteractables, GameInteractablesHousehold, GameInteractablesThree }
+
+  it('draws no post, no mast, no pole and no wire of the street, with or without the interactables; the meter box stays', () => {
+    for (const template of ['single_storey_a', 'drugstore', 'pharmacy', 'townhouse']) {
+      const underground = planOf(template, 3, 'normal', { street: 'network_underground' })
+      for (const options of [{}, { interactives: kit }]) {
+        const { house } = houseOf(underground, options, { quality: 'game', serviceFrom: FROM })
+        const ids = partIds(house)
+        expect(ids.filter((id) => id.startsWith('pole:') || id.startsWith('mast:') || id.startsWith('wiring:')), template).toEqual([])
+        if (house.interactives) expect([...house.interactives.entries.values()].some((entry) => entry.type === 'service_entrance' || entry.type === 'service_mast'), template).toBe(false)
+      }
+    }
+  })
+
+  it('adds no coincident face at its meter box and the conduit from the ground: none the same house on its own street does not have, with and without the interactables', () => {
+    const underground = planOf('single_storey_a', 3, 'normal', { street: 'network_underground' })
+    const own = planOf('single_storey_a', 3, 'normal')
+    const meter = underground.utilities.electrical.serviceEntrance!.meter!
+    const near = (point: readonly number[]): boolean => Math.hypot(point[0]! - meter.u, point[2]! - meter.v) < 0.4
+    const hitsOf = (plan: typeof own, options: object): string[] => {
+      const { house } = houseOf(plan, options, { quality: 'game' })
+      house.group.updateMatrixWorld(true)
+      return coincidentFacesOf(house.group, { maxHits: Number.POSITIVE_INFINITY }).filter((hit) => near(hit.point)).map((hit) => `${hit.labelA} x ${hit.labelB} @ ${hit.point.map((value) => value.toFixed(2)).join(',')}`)
+    }
+    for (const options of [{}, { interactives: kit }]) {
+      const before = new Set(hitsOf(own, options))
+      expect(hitsOf(underground, options).filter((hit) => !before.has(hit))).toEqual([])
+    }
+  })
+})
+
+describe('a house whose grid goes down at night (an outage of its street)', () => {
+  const kit = { GameInteractables, GameInteractablesHousehold, GameInteractablesThree }
+
+  it('lights no room, window or lamp while its grid is down, and lights them again when it comes back', () => {
+    const night = planOf('single_storey_a', 3, 'normal', { street: 'network_underground' })
+    const { house } = houseOf(night, { interactives: kit }, { quality: 'game', night: true })
+    const rooms = Object.keys(house.lights.byRoom)
+    const lit = (): string[] => rooms.filter((room) => house.lightOn(room))
+    const fixtures = (): Map<string, unknown> => {
+      const out = new Map<string, unknown>()
+      house.group.traverse((object) => {
+        const mesh = object as { isMesh?: boolean; name: string; uuid: string; material?: unknown }
+        if (mesh.isMesh && mesh.name.endsWith('/emissive')) out.set(mesh.uuid, mesh.material)
+      })
+      return out
+    }
+    expect(lit().length, 'lit at night').toBeGreaterThan(0)
+    const before = fixtures()
+    house.interactives!.world.power.setGrid(false)
+    house.update(0.05, 0.05)
+    expect(lit(), 'no room lit with the grid down').toEqual([])
+    const after = fixtures()
+    expect([...before].filter(([id, material]) => after.get(id) !== material).length, 'the lit fixtures go dark').toBeGreaterThan(0)
+    house.interactives!.world.power.setGrid(true)
+    house.update(0.05, 0.1)
+    expect(lit().length, 'lit again').toBeGreaterThan(0)
+  })
+})
