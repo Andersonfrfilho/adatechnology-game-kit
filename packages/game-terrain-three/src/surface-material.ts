@@ -179,3 +179,6 @@ export function surfaceDip(x: number, z: number): number {
   }
   return noise(x, z) * 0.55 + noise(x * 2.3 + 7.1, z * 2.3 + 7.1) * 0.3 + noise(x * 5.1 + 3.3, z * 5.1 + 3.3) * 0.15
 }
+
+/** Whether a point of hard paving lies in a puddle at this wetness: the same low spots the shader fills (`low` in the surface material), for the rain's ripples to land in (`puddleAt` of game-weather-three). */
+export const isPuddleSpot = (x: number, z: number, wetness: number): boolean => wetness > 0.33 && surfaceDip(x * 0.31 + 7, z * 0.31 + 7) > 1 - puddleCover(wetness)

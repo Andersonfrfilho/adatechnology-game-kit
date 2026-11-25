@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createWetness } from '@adatechnology/game-weather'
 
-import { TERRAIN_WET, puddleCover, surfaceDip } from '../src'
+import { TERRAIN_WET, isPuddleSpot, puddleCover, surfaceDip } from '../src'
 
 describe('the wet of the ground', () => {
   it('has no puddle until the ground is a third wet, then grows, and is the last thing to close as the ground dries', () => {
@@ -53,5 +53,15 @@ describe('the low spots of a wet hard surface', () => {
     for (let x = -80; x < 80; x += 1.1) for (let z = -80; z < 80; z += 1.1) { total++; if (isPuddle(x, z)) inside++ }
     expect(inside / total).toBeLessThan(0.45)
     expect(inside / total).toBeGreaterThan(0.1)
+  })
+
+  it('lets the rain ripple only in the puddles: none while the ground is under a third wet, the same spots the shader fills after', () => {
+    let spots = 0
+    for (let x = -30; x < 30; x += 0.9) for (let z = -30; z < 30; z += 0.9) {
+      expect(isPuddleSpot(x, z, 0.2)).toBe(false)
+      if (isPuddleSpot(x, z, 1)) { spots++; expect(isPuddleSpot(x, z, 1)).toBe(surfaceDip(x * 0.31 + 7, z * 0.31 + 7) > 1 - puddleCover(1)) }
+      if (isPuddleSpot(x, z, 0.5)) expect(isPuddleSpot(x, z, 1)).toBe(true)
+    }
+    expect(spots).toBeGreaterThan(50)
   })
 })
