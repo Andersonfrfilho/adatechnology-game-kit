@@ -9,12 +9,18 @@ export const patternIndex = (pattern: string | undefined): number => Math.max(0,
 /** How wet the ground is, 0..1, shared by every ground material (a game sets `.value` from its weather's ground wetness): paving darkens, its roughness falls and, as the wet passes a third, puddles open in its low spots. */
 export const TERRAIN_WET: { value: number } = ((globalThis as { [key: symbol]: { value: number } })[Symbol.for('adatechnology.terrain.wet')] ??= { value: 0 })
 
+/** How much sky (0 night, 1 clear day) a wet surface mirrors, shared like the wet: set from the weather's daylight. */
+export const TERRAIN_SKY: { value: number } = ((globalThis as { [key: symbol]: { value: number } })[Symbol.for('adatechnology.terrain.sky')] ??= { value: 1 })
+
 /** The share of the paving a puddle covers at a wetness: none under a third, growing to a third of the paving, and the last to close as the ground dries. */
 export const puddleCover = (wetness: number): number => Math.max(0, Math.min(1, (wetness - 0.33) / 0.67)) * 0.34
 
 const SURFACE_GLSL = /* glsl */ `
 uniform float uWet;
+uniform float uSky;
 float tsWetK;
+float tsPuddle;
+float tsHardK;
 bool tsIsHard(float kind) { return (kind > 3.5 && kind < 6.5) || (kind > 7.5 && kind < 8.5) || (kind > 12.5 && kind < 14.5); }
 float tsHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float tsNoise(vec2 p) {
@@ -126,6 +132,7 @@ export function createSurfaceMaterial(THREE: ThreeLib): THREE_NS.MeshStandardMat
   const material = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWet = TERRAIN_WET
+    shader.uniforms.uSky = TERRAIN_SKY
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aPattern;\nattribute vec3 aBase;\nattribute vec2 aShade;\nflat varying float vPattern;\nflat varying vec3 vBase;\nvarying vec2 vShade;\nvarying vec2 vGroundXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPattern = aPattern;\nvBase = aBase;\nvShade = aShade;\nvGroundXZ = position.xz;')
@@ -134,16 +141,41 @@ export function createSurfaceMaterial(THREE: ThreeLib): THREE_NS.MeshStandardMat
       .replace('#include <color_fragment>', `#include <color_fragment>
 diffuseColor.rgb = mix(terrainSurface(vBase, vGroundXZ, vPattern), vec3(0.012, 0.011, 0.01), vShade.y) * vShade.x;
 tsWetK = uWet;
+tsPuddle = 0.0;
+tsHardK = 0.0;
 if (uWet > 0.001) {
   bool hard = tsIsHard(vPattern);
   float cover = clamp((uWet - 0.33) / 0.67, 0.0, 1.0) * 0.34;
   float low = hard ? smoothstep(1.0 - cover - 0.04, 1.0 - cover + 0.04, tsFbm(vGroundXZ * 0.31 + 7.0)) : 0.0;
-  diffuseColor.rgb *= mix(1.0, hard ? 0.62 : 0.8, uWet) * mix(1.0, 0.55, low);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.36, 0.42), low * 0.6);
-  tsWetK = max(uWet * (hard ? 0.7 : 0.35), low);
+  diffuseColor.rgb *= mix(1.0, hard ? 0.36 : 0.7, smoothstep(0.0, 0.6, uWet));
+  tsPuddle = low;
+  tsHardK = hard ? 1.0 : 0.0;
+  tsWetK = max(uWet * (hard ? 0.85 : 0.35), low);
 }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, tsWetK);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.1, 0.02, tsPuddle), tsWetK);')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{
+  // a wet surface mirrors the sky at a grazing angle: a rim of sky light that a puddle takes whole (the lamps' streaks come from the lights through the low roughness)
+  float grazing = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 3.0);
+  totalEmissiveRadiance += vec3(0.42, 0.56, 0.78) * uSky * tsHardK * tsWetK * (0.28 * grazing + 0.3 * tsPuddle);
+}`)
   }
   material.customProgramCacheKey = () => 'game-terrain-surface'
   return material
+}
+
+/** A hash noise of the ground's plan the shader and the tests read the same way: the low spots of a hard surface are where it is high (the height of the surface is its negative). */
+export function surfaceDip(x: number, z: number): number {
+  const hash = (a: number, b: number): number => {
+    const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453
+    return v - Math.floor(v)
+  }
+  const noise = (px: number, pz: number): number => {
+    const ix = Math.floor(px), iz = Math.floor(pz)
+    const fx = px - ix, fz = pz - iz
+    const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz)
+    const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
+    return lerp(lerp(hash(ix, iz), hash(ix + 1, iz), ux), lerp(hash(ix, iz + 1), hash(ix + 1, iz + 1), ux), uz)
+  }
+  return noise(x, z) * 0.55 + noise(x * 2.3 + 7.1, z * 2.3 + 7.1) * 0.3 + noise(x * 5.1 + 3.3, z * 5.1 + 3.3) * 0.15
 }

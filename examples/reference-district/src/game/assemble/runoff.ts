@@ -3,7 +3,7 @@ import type * as THREE_NS from 'three'
 import type { CityPlanInput } from '@adatechnology/game-urban'
 import { createRunoff } from '@adatechnology/game-urban/networks'
 import type { GeneratedNetworks, RunoffState } from '@adatechnology/game-urban/networks'
-import { TERRAIN_WET } from '@adatechnology/game-terrain-three'
+import { TERRAIN_SKY, TERRAIN_WET } from '@adatechnology/game-terrain-three'
 import { drawRunoff } from '@adatechnology/game-urban-three'
 import type { DrawnRunoff } from '@adatechnology/game-urban-three'
 
@@ -21,7 +21,7 @@ export type DistrictRunoff = {
   /** The rain on each straight east-west street: where it falls, runs and goes. */
   readonly streets: readonly { readonly id: string; readonly state: RunoffState; readonly drawn: DrawnRunoff }[]
   /** Runs the rain of this step (mm/h) over every street; draws the result every tenth of a second. */
-  step(dt: number, rainMmPerHour: number, groundWetness?: number): void
+  step(dt: number, rainMmPerHour: number, groundWetness?: number, daylight?: number): void
   /** A broken storm gallery stops every inlet from taking water. */
   setGalleryBroken(isBroken: boolean): void
   reset(): void
@@ -65,8 +65,9 @@ export function createDistrictRunoff({ THREE, plan, generated, sewers, scene }: 
   let clock = 0
   return {
     streets,
-    step(dt, rainMmPerHour, groundWetness = 0) {
+    step(dt, rainMmPerHour, groundWetness = 0, daylight = 1) {
       TERRAIN_WET.value = groundWetness
+      TERRAIN_SKY.value = Math.max(0.12, daylight)
       clock += dt
       since += dt
       const draw = since >= DRAW_EVERY
