@@ -11,6 +11,7 @@ import { createDistrictHud } from './assemble/hud'
 import { createPlayerRig } from './assemble/player'
 import { createProps } from './assemble/props'
 import { createDistrictLeaks } from './assemble/leaks'
+import { createDistrictParking } from './assemble/parking'
 import { createDistrictRunoff } from './assemble/runoff'
 import { DOWNTOWN_UNDERGROUND, buildNetworks, drawDistrictNetworks, drawDistrictSewers, isUndergroundLot } from './assemble/networks'
 import { drawStreets } from './assemble/streets'
@@ -117,6 +118,7 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
   const leaks = createDistrictLeaks({ world, scene, generated: networks, sewers, houses, lamps: lines.drawn, isRaining: () => weather.weather.sample().rain > 0 })
 
   const runoff = createDistrictRunoff({ THREE, plan, generated: networks, sewers, scene })
+  const parking = createDistrictParking({ THREE, plan, lots, sewers, scene, seed: site.seed })
   sewers.onBreach((breach) => {
     if (breach.pipes.some((pipe) => pipe.severed && /storm/.test(pipe.id))) runoff.setGalleryBroken(true)
   })
@@ -157,6 +159,7 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
     sewers,
     leaks,
     runoff,
+    parking,
     weather,
     houses,
     horde,
@@ -167,6 +170,7 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
       stops.forEach((stop) => stop())
       weather.dispose()
       runoff.dispose()
+      parking.dispose()
       hud.dispose()
       horde.dispose()
       player.dispose()
