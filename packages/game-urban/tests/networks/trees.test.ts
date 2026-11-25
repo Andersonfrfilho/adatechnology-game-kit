@@ -82,4 +82,13 @@ describe('the placement of the street trees', () => {
     const first = planTrees({ beds, species: SPECIES, site: SITE, seed: 5 })
     expect(planTrees({ beds, species: SPECIES, site: SITE, seed: 5 })).toEqual(first)
   })
+
+  it('varies the species along the street: the ones that fit under the same wires are not one species repeated', () => {
+    const wires: TreeSite = { ...SITE, wires: [{ from: [0, 0], to: [200, 0], height: 7.3 }], poles: [], lamps: [], buried: [], fixtures: [], driveways: [], bayEnds: [] }
+    const small = [SMALL, { ...SMALL, id: 'small_b' }, { ...SMALL, id: 'small_c' }, { ...SMALL, id: 'small_d' }]
+    const row = Array.from({ length: 16 }, (_, index): [number, number, number, number] => [index * 10, 0.5, index * 10 + 3, 1.4])
+    const { trees } = planTrees({ beds: row, species: [TALL, MEDIUM, ...small], site: wires, seed: 9 })
+    expect(new Set(trees.map((tree) => tree.species.id)).size).toBeGreaterThanOrEqual(3)
+    expect(validateTrees(trees, wires)).toEqual([])
+  })
 })
