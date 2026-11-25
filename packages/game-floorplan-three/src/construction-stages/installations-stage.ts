@@ -14,7 +14,19 @@ import type { RoutePoint } from './installation-routes.js'
 export const DRAIN_BORE: Readonly<Record<string, number>> = { flush: 0.1, shower: 0.05, tap: 0.05, tub: 0.05, machine: 0.05 }
 /** Fall of a sewer run, metres per metre (NBR 8160: 1 % for 100 mm and up, 2 % under it). */
 const FALL = { main: 0.01, branch: 0.02 } as const
-const TRENCH = { width: 0.4, bed: 0.03, berm: { width: 0.45, height: 0.2, crest: 0.12 } } as const
+/** A trench is dug to its pipe: the sand bed under it (NBR 12266, 0.10 m) and the working room each side of it, metres. */
+const BEDDING = 0.1
+const WORKING_ROOM = 0.15
+/** Loose earth takes this much more room than it did in the ground. */
+export const SPOIL_BULKING = 1.25
+/** The heap stands this far back from the trench's lip, and rests at this angle (loose soil, 35 degrees), and is at least this wide at its crest. */
+const SPOIL_SET_BACK = 0.5
+const REPOSE = Math.tan((35 * Math.PI) / 180)
+const CREST = 0.12
+/** How many times wider than its ideal a ridge may be made where the yard leaves too little room along the trench. */
+const WIDENINGS = [1, 1.5, 2.2, 3.2] as const
+/** A heap never rises over this, metres: a trench that is deeper than the room allows leaves the rest of its earth to be carted off. */
+const SPOIL_MAX_HEIGHT = 1.2
 /** The name of the mesh of the spoil heaped by the trenches. */
 export const SPOIL_HEAP = 'excavation:heap'
 
@@ -28,7 +40,7 @@ const HUMP = { length: 0.7, vary: 0.25, overlap: 0.25 } as const
  * A heap laid as the shovel leaves it: humps one after another along it, each its own height (the same every time for the same place), running into each other.
  * One surface for the whole heap (the highest hump over each point), never two humps crossing: two slopes crossing at a shallow angle flicker along the seam.
  */
-function addHumps(batch: BoxBatch, rect: Rect): void {
+function addHumps(batch: BoxBatch, rect: Rect, peak: number): number {
   const alongX = rect[2] - rect[0] >= rect[3] - rect[1]
   const from = alongX ? rect[0] : rect[1], to = alongX ? rect[2] : rect[3]
   const count = Math.max(1, Math.round((to - from) / HUMP.length)), step = (to - from) / count
@@ -36,10 +48,10 @@ function addHumps(batch: BoxBatch, rect: Rect): void {
     const a = Math.max(from, from + k * step - (k > 0 ? HUMP.overlap / 2 : 0)), b = Math.min(to, from + (k + 1) * step + (k < count - 1 ? HUMP.overlap / 2 : 0))
     // a height of its own from where it lies: a hash of its place, not a random draw
     const seed = Math.sin((rect[0] + rect[1]) * 12.9898 + (from + k * step) * 78.233) * 43758.5453
-    return { a: a - from, b: b - from, h: TRENCH.berm.height * (1 + HUMP.vary * (2 * (seed - Math.floor(seed)) - 1)) }
+    return { a: a - from, b: b - from, h: peak * (1 + HUMP.vary * (2 * (seed - Math.floor(seed)) - 1)) }
   })
   const rise = (s: number): number => Math.max(0, ...humps.map(({ a, b, h }) => (s <= a || s >= b ? 0 : (h + MOUND_SINK) * Math.pow(Math.sin((Math.PI * (s - a)) / (b - a)), 0.6))))
-  addHeap(batch, rect, rise, count)
+  return addHeap(batch, rect, rise, count)
 }
 
 /** A face of four corners, wound and lit as it faces (its normal from its corners). */
@@ -60,7 +72,7 @@ const MOUND_SINK = 0.04
  * A mound of dug earth: highest along its middle, falling off into the ground at its edges and ends as loose earth does (a bell across and along, its toe a few
  * centimetres under the surface so no face lies on the ground's plane); no face under it.
  */
-function addHeap(batch: BoxBatch, [x0, z0, x1, z1]: Rect, rise: (s: number) => number, humps: number): void {
+function addHeap(batch: BoxBatch, [x0, z0, x1, z1]: Rect, rise: (s: number) => number, humps: number): number {
   const alongX = x1 - x0 >= z1 - z0
   const width = alongX ? z1 - z0 : x1 - x0, length = alongX ? x1 - x0 : z1 - z0
   const at = (s: number, t: number): [number, number, number] => {
@@ -68,6 +80,7 @@ function addHeap(batch: BoxBatch, [x0, z0, x1, z1]: Rect, rise: (s: number) => n
     return alongX ? [x0 + s, y, z0 + t] : [x0 + t, y, z0 + s]
   }
   const along = MOUND_GRID.along * humps, { across } = MOUND_GRID
+  let volume = 0
   for (let i = 0; i < along; i++) {
     for (let j = 0; j < across; j++) {
       const s0 = (length * i) / along, s1 = (length * (i + 1)) / along, t0 = (width * j) / across, t1 = (width * (j + 1)) / across
@@ -76,8 +89,11 @@ function addHeap(batch: BoxBatch, [x0, z0, x1, z1]: Rect, rise: (s: number) => n
       const e1 = [quad[1]![0] - quad[0]![0], quad[1]![1] - quad[0]![1], quad[1]![2] - quad[0]![2]], e2 = [quad[3]![0] - quad[0]![0], quad[3]![1] - quad[0]![1], quad[3]![2] - quad[0]![2]]
       const up = e1[2]! * e2[0]! - e1[0]! * e2[2]!
       addFacet(batch, up >= 0 ? quad : [quad[0]!, quad[3]!, quad[2]!, quad[1]!])
+      // the earth over the ground's plane: the quad's mean height over its footprint
+      volume += Math.max(0, (quad[0]![1] + quad[1]![1] + quad[2]![1] + quad[3]![1]) / 4) * (length / along) * (width / across)
     }
   }
+  return volume
 }
 /** The capped end of a fixture's drain waits just under the ground, in its pit, for the floor and the fixture. */
 export const RISER_TOP = -0.02
@@ -91,68 +107,81 @@ interface SewerPiece {
   readonly bore: number
 }
 
-/** The stretches of a rectangle's edge that no other rectangle covers: where the excavation has a wall. */
-function openEdges(rect: Rect, others: readonly Rect[], solids: readonly Rect[] = []): { readonly a: RoutePoint; readonly b: RoutePoint; readonly out: readonly [number, number] }[] {
+/** Metres a ridge's footprint of a pile is wide: the 35 degrees of repose of the height that holds the earth (a triangle's area is its height squared over the repose's tangent). */
+const ridgeWidthOf = (height: number): number => Math.max(CREST * 2, (2 * height) / REPOSE)
+
+/** The earth a trench or pit has dug out, cubic metres: its rectangle by the mean depth of its bed. */
+function dugVolumeOf(excavation: GroundExcavation): number {
+  const [x0, z0, x1, z1] = excavation.rect
+  return (x1 - x0) * (z1 - z0) * ((excavation.depth + (excavation.toDepth ?? excavation.depth)) / 2)
+}
+
+/** The part of a rectangle that lies in `bound`, or undefined when nothing is left of it. */
+function clipTo(rect: Rect, bound: Rect): Rect | undefined {
+  const clipped: Rect = [Math.max(rect[0], bound[0]), Math.max(rect[1], bound[1]), Math.min(rect[2], bound[2]), Math.min(rect[3], bound[3])]
+  return clipped[2] - clipped[0] > 0.05 && clipped[3] - clipped[1] > 0.05 ? clipped : undefined
+}
+
+/** Everything outside `bound`, as rectangles to take away from a heap (the lot's neighbours and the street: earth is never heaped on a sidewalk or the road). */
+const outsideOf = (bound: Rect): Rect[] => [[-1e4, -1e4, 1e4, bound[1]], [-1e4, bound[3], 1e4, 1e4], [-1e4, bound[1], bound[0], bound[3]], [bound[2], bound[1], 1e4, bound[3]]]
+
+type SpoilSite = { readonly solids: readonly Rect[]; readonly footprint: Rect; readonly buildings: readonly Rect[]; readonly lot?: Rect }
+
+/** The ridge of a trench on one of its four sides (`out` is the unit step away from the trench): set back from the lip, as long as the side, as wide as its repose needs. */
+function ridgeOn(rect: Rect, out: readonly [number, number], width: number): Rect {
   const [x0, z0, x1, z1] = rect
-  const edges: { fixed: number; alongX: boolean; from: number; to: number; out: [number, number] }[] = [
-    { fixed: z0, alongX: true, from: x0, to: x1, out: [0, -1] },
-    { fixed: z1, alongX: true, from: x0, to: x1, out: [0, 1] },
-    { fixed: x0, alongX: false, from: z0, to: z1, out: [-1, 0] },
-    { fixed: x1, alongX: false, from: z0, to: z1, out: [1, 0] },
-  ]
-  const result: { a: RoutePoint; b: RoutePoint; out: [number, number] }[] = []
-  for (const e of edges) {
-    let spans: [number, number][] = [[e.from, e.to]]
-    for (const o of others) {
-      const across0 = e.alongX ? o[1] : o[0], across1 = e.alongX ? o[3] : o[2]
-      // the other opening covers this edge only where the edge runs inside it (its face is then open ground on both sides)
-      if (e.fixed <= across0 + 1e-6 || e.fixed >= across1 - 1e-6) continue
-      const c0 = e.alongX ? o[0] : o[1], c1 = e.alongX ? o[2] : o[3]
-      spans = spans.flatMap(([s0, s1]): [number, number][] => {
-        if (c1 <= s0 || c0 >= s1) return [[s0, s1]]
-        return ([[s0, Math.max(s0, c0)], [Math.min(s1, c1), s1]] as [number, number][]).filter(([a, b]) => b - a > 1e-4)
-      })
-    }
-    // where a buried beam or footing runs along the edge, its own face is the hole's wall there
-    for (const o of solids) {
-      const across0 = e.alongX ? o[1] : o[0], across1 = e.alongX ? o[3] : o[2]
-      if (e.fixed < across0 - 0.02 || e.fixed > across1 + 0.02) continue
-      const c0 = e.alongX ? o[0] : o[1], c1 = e.alongX ? o[2] : o[3]
-      spans = spans.flatMap(([s0, s1]): [number, number][] => (c1 <= s0 || c0 >= s1 ? [[s0, s1]] : ([[s0, Math.max(s0, c0)], [Math.min(s1, c1), s1]] as [number, number][]).filter(([a, b]) => b - a > 1e-4)))
-    }
-    for (const [s0, s1] of spans) {
-      result.push(e.alongX ? { a: [s0, 0, e.fixed], b: [s1, 0, e.fixed], out: e.out } : { a: [e.fixed, 0, s0], b: [e.fixed, 0, s1], out: e.out })
-    }
-  }
-  return result
+  if (out[0]) return [out[0] > 0 ? x1 + SPOIL_SET_BACK : x0 - SPOIL_SET_BACK - width, z0, out[0] > 0 ? x1 + SPOIL_SET_BACK + width : x0 - SPOIL_SET_BACK, z1]
+  return [x0, out[1] > 0 ? z1 + SPOIL_SET_BACK : z0 - SPOIL_SET_BACK - width, x1, out[1] > 0 ? z1 + SPOIL_SET_BACK + width : z0 - SPOIL_SET_BACK]
 }
 
 /**
- * The dug earth of the excavation, heaped along the rim of each trench and pit in the yard. The hole itself is the ground's (`GroundExcavation`, dug by the
- * host's terrain): this draws nothing of it, only the spoil on the ground beside it.
+ * The earth each trench and pit dug out, heaped as one ridge along one side of it (the side with the most room free of other holes, buildings and the public ground), set back from the lip:
+ * as much as it dug times the bulking of loose soil, at the angle of repose. The hole itself is the ground's (`GroundExcavation`, dug by the host's terrain): this draws only the spoil.
  */
-function addSpoil(THREE: Three, parent: THREE_NS.Group, trenches: readonly Trench[], material: THREE_NS.Material, site: { readonly solids: readonly Rect[]; readonly footprint: Rect; readonly buildings: readonly Rect[] }): void {
+function addSpoil(THREE: Three, parent: THREE_NS.Group, trenches: readonly Trench[], material: THREE_NS.Material, site: SpoilSite): void {
   const heap = new BoxBatch()
   const rects = trenches.map((t) => t.rect)
-  // the heaps already laid: a piece of another edge's heap is cut off them, so no two heaps lie one through the other
+  // the heaps already laid: a piece of another trench's heap is cut off them, so no two heaps lie one through the other
   const laid: Rect[] = []
-  trenches.forEach(({ rect: r }, i) => {
-    const others = rects.filter((_, k) => k !== i)
-    for (const e of openEdges(r, others, site.solids)) {
-      const [ox, oz] = e.out
-      const x0 = Math.min(e.a[0], e.b[0]), x1 = Math.max(e.a[0], e.b[0]), z0 = Math.min(e.a[2], e.b[2]), z1 = Math.max(e.a[2], e.b[2])
-      const w = TRENCH.berm.width
-      // past the cell the ground's wall slopes in, never where a building stands (the house, an outbuilding): its frame and foundation are there
-      const heapAt: Rect = ox ? [ox > 0 ? x1 + SPOIL_CLEAR : x0 - SPOIL_CLEAR - w, z0, ox > 0 ? x1 + SPOIL_CLEAR + w : x0 - SPOIL_CLEAR, z1] : [x0, oz > 0 ? z1 + SPOIL_CLEAR : z0 - SPOIL_CLEAR - w, x1, oz > 0 ? z1 + SPOIL_CLEAR + w : z0 - SPOIL_CLEAR]
-      const onBuilding = [site.footprint, ...site.buildings].some(([bx0, bz0, bx1, bz1]) => heapAt[2] > bx0 - 0.4 && heapAt[0] < bx1 + 0.4 && heapAt[3] > bz0 - 0.4 && heapAt[1] < bz1 + 0.4)
-      // never over a hole: the pieces of the heap off every trench and pit (with the slope of its edge) are heaped, a sliver of one is not
-      if (!onBuilding) for (const piece of rectMinus(heapAt, [...rects.map((t) => [t[0] - SPOIL_CLEAR, t[1] - SPOIL_CLEAR, t[2] + SPOIL_CLEAR, t[3] + SPOIL_CLEAR] as Rect), ...laid])) {
-        if (Math.min(piece[2] - piece[0], piece[3] - piece[1]) < TRENCH.berm.crest * 2) continue
-        addHumps(heap, piece)
-        laid.push(piece)
-      }
+  const heapObstacles = [...(site.lot ? outsideOf(site.lot) : []), ...[site.footprint, ...site.buildings].map(([bx0, bz0, bx1, bz1]): Rect => [bx0 - 0.4, bz0 - 0.4, bx1 + 0.4, bz1 + 0.4]), ...rects.map((t): Rect => [t[0] - SPOIL_CLEAR, t[1] - SPOIL_CLEAR, t[2] + SPOIL_CLEAR, t[3] + SPOIL_CLEAR])]
+  const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
+  let excavated = 0, heaped = 0
+  // the long trenches choose their side first; what a trench has no room to heap (inside the house, among other holes) is carried to the next with room
+  let carried = 0
+  const loaded = trenches.map((trench) => ({ trench, earth: dugVolumeOf(excavationOf(trench)) * SPOIL_BULKING })).sort((a, b) => b.earth - a.earth)
+  for (const { trench, earth: own } of loaded) {
+    excavated += own
+    const earth = own + carried
+    carried = earth
+    // no piece steeper than the repose lets its width stand, none over the height the yard allows
+    const heightOf = (piece: Rect, peak: number): number => Math.min(peak, SPOIL_MAX_HEIGHT, (Math.min(piece[2] - piece[0], piece[3] - piece[1]) / 2) * REPOSE)
+    const options = WIDENINGS.flatMap((widening) => sides.map((out) => {
+      const length = out[0] ? trench.rect[3] - trench.rect[1] : trench.rect[2] - trench.rect[0]
+      const height = Math.min(SPOIL_MAX_HEIGHT, Math.sqrt((earth / length) * REPOSE))
+      const pieces = rectMinus(ridgeOn(trench.rect, out, ridgeWidthOf(height) * widening), [...heapObstacles, ...laid]).filter((piece) => Math.min(piece[2] - piece[0], piece[3] - piece[1]) >= CREST * 2)
+      const capacity = pieces.reduce((sum, piece) => sum + addHumps(new BoxBatch(), piece, heightOf(piece, SPOIL_MAX_HEIGHT)), 0)
+      return { pieces, capacity, height, widening }
+    }))
+    // the narrowest ridge that holds it all (the one with the most room among the sides), else the one that holds the most: the rest is carted off
+    const holds = options.filter((option) => option.capacity >= earth)
+    const narrowest = Math.min(...holds.map((option) => option.widening))
+    const best = holds.length ? holds.filter((option) => option.widening === narrowest).reduce((x, y) => (y.capacity > x.capacity ? y : x)) : options.reduce((x, y) => (y.capacity > x.capacity ? y : x))
+    if (best.pieces.length === 0) continue
+    // the height that makes the pieces hold the earth: the volume grows with it, so a few passes land on it
+    let peak = best.height
+    for (let pass = 0; pass < 4; pass++) {
+      const volume = best.pieces.reduce((sum, piece) => sum + addHumps(new BoxBatch(), piece, heightOf(piece, peak)), 0)
+      peak = Math.min(SPOIL_MAX_HEIGHT * 4, peak * (earth / Math.max(volume, 1e-6)))
     }
-  })
+    for (const piece of best.pieces) {
+      const volume = addHumps(heap, piece, heightOf(piece, peak))
+      heaped += volume
+      carried -= volume
+      laid.push(piece)
+    }
+    carried = Math.max(0, carried)
+  }
+  parent.userData.spoil = { excavated, heaped }
   const mound = heap.mesh(THREE, material, SPOIL_HEAP)
   if (mound) parent.add(mound)
 }
@@ -275,6 +304,9 @@ function trenchAlong(a: RoutePoint, b: RoutePoint, halfWidth: number, under: num
   return { rect, bed }
 }
 
+/** A trench along a straight run of a pipe of this bore: its bed the bedding under the pipe, its width the pipe and the working room on each side. */
+const trenchFor = (a: RoutePoint, b: RoutePoint, bore: number): Trench => trenchAlong(a, b, bore / 2 + WORKING_ROOM, bore / 2 + BEDDING)
+
 /** A box set in the ground: its centre, side, floor; a yard box stays after the backfill; a sand box is open (its grate is set with the sidewalk). */
 interface SunkBox {
   readonly u: number
@@ -297,6 +329,24 @@ export interface RainDrain {
   readonly z: number
 }
 
+/** How far past the lot's front edge a house's trench is dug, metres: the boxes of the connection stand just over it, the sidewalk beyond is the street's. */
+const DIG_PAST_FRONT = 0.5
+
+/** Clear metres between two pipes where one crosses the other (the street's `rules.crossing.separation`). */
+const CROSSING_CLEAR = 0.2
+/** The lateral of the street's sewer falls at most this much per metre from the inspection box to the collector, and the water service lies at its deepest this far down (cover 0.8 and its bore). */
+const LATERAL_FALL_BOUND = 0.03
+const WATER_SERVICE_BOTTOM = -0.85
+
+/** The street pipes that run across the kerb line under the sidewalk, from the house's connections: where each lies along the kerb (`x`) and how low its bottom can be there. */
+function overCrossingsOf(connections: readonly { readonly network: string; readonly at: readonly number[]; readonly invert?: number }[], kerb: number): { readonly x: number; readonly bottom: number }[] {
+  return connections.flatMap((connection) => {
+    if (connection.network === 'water') return [{ x: connection.at[0]!, bottom: WATER_SERVICE_BOTTOM }]
+    if (connection.network !== 'sewer') return []
+    return [{ x: connection.at[0]!, bottom: (connection.invert ?? -0.4) - LATERAL_FALL_BOUND * Math.max(0, connection.at[2]! - kerb) }]
+  })
+}
+
 /** The rainwater pipe (NBR 10844): its fall (0.5 % the least), how deep it leaves the sand box, its bore. */
 const RAIN = { fall: 0.01, cover: 0.3, bore: 0.1 } as const
 
@@ -307,12 +357,19 @@ const RAIN = { fall: 0.01, cover: 0.3, bore: 0.1 } as const
 export function rainRunOf(plan: HouseRecord, drain: RainDrain): RoutePoint[] {
   const footprint = houseFootprint(routingPlanOf(plan))
   const kerb = (plan.lot?.rect?.[1] ?? footprint[1] - 1.5) - PUBLIC_SIDEWALK
-  const outlet = (plan.utilities?.connections ?? []).find((c) => c.network === 'storm')?.at[0] ?? drain.x
+  const connections = plan.utilities?.connections ?? []
+  const outlet = connections.find((c) => c.network === 'storm')?.at[0] ?? drain.x
   const down = Math.max(0, drain.z - kerb)
   const across = Math.abs(outlet - drain.x)
   const first: RoutePoint = [drain.x, -RAIN.cover - RAIN.fall * down, kerb]
   const run: RoutePoint[] = [[drain.x, -RAIN.cover, drain.z], first]
-  if (across > 1e-6) run.push([outlet, first[1] - RAIN.fall * across, kerb])
+  if (across <= 1e-6) return run
+  // the pipes that cross the kerb line over the rain's way pass above it (NBR 12266 and the street's separation table): the rain goes under them, dropped at the kerb before the crossing
+  const [from, to] = [Math.min(drain.x, outlet), Math.max(drain.x, outlet)]
+  const needed = overCrossingsOf(connections, kerb).filter((crossing) => crossing.x > from - 0.2 && crossing.x < to + 0.2).map((crossing) => crossing.bottom - CROSSING_CLEAR - RAIN.bore / 2)
+  const level = Math.min(first[1], ...needed)
+  if (level < first[1] - 1e-6) run.push([drain.x, level, kerb])
+  run.push([outlet, level - RAIN.fall * across, kerb])
   return run
 }
 
@@ -325,7 +382,7 @@ function rainLayout(plan: HouseRecord, drains: readonly RainDrain[]): { pieces: 
   for (const d of drains) {
     const run = rainRunOf(plan, d)
     pieces.push({ points: run, bore: RAIN.bore })
-    for (let i = 1; i < run.length; i++) trenches.push(trenchAlong(run[i - 1]!, run[i]!, TRENCH.width / 2, RAIN.bore / 2 + TRENCH.bed))
+    for (let i = 1; i < run.length; i++) trenches.push(trenchFor(run[i - 1]!, run[i]!, RAIN.bore))
     boxes.push({ u: d.x, v: d.z, size: SAND_BOX.side, bottom: -SAND_BOX.depth, yard: false, lid: false })
   }
   return { pieces, trenches, boxes }
@@ -346,21 +403,20 @@ function sewerLayout(plan: HouseRecord, drains: readonly Drain[]): { pieces: Sew
   const pieces: SewerPiece[] = []
   const trenches: Trench[] = []
   const boxes: SunkBox[] = []
-  const w = TRENCH.width / 2
   const start = SEWER_RUN.start
   for (const d of drains) {
     const length = Math.abs(d.u - collectorU)
     const end = start - FALL.branch * length
     const branch: RoutePoint[] = [[d.u, RISER_TOP, d.v], [d.u, start, d.v], [collectorU, end, d.v]]
     pieces.push({ points: branch, bore: d.bore })
-    trenches.push(trenchAlong(branch[1]!, branch[2]!, w, d.bore / 2 + TRENCH.bed))
+    trenches.push(trenchFor(branch[1]!, branch[2]!, d.bore))
     if (d.kind === 'shower' || d.kind === 'tap') boxes.push({ u: d.u, v: d.v, size: 0.25, bottom: start - 0.2, yard: false })
   }
   const total = Math.max(1e-6, farV - outlet[1] + Math.abs(collectorU - outlet[0]))
   const bendV = Math.min(farV, outlet[1])
   const collector: RoutePoint[] = [[collectorU, run.top, farV], [collectorU, run.top + ((run.end - run.top) * (farV - bendV)) / total, bendV]]
   if (Math.abs(collectorU - outlet[0]) > 1e-6) collector.push([outlet[0], run.end, outlet[1]])
-  for (let i = 1; i < collector.length; i++) trenches.push(trenchAlong(collector[i - 1]!, collector[i]!, w, SEWER_RUN.bore / 2 + TRENCH.bed))
+  for (let i = 1; i < collector.length; i++) trenches.push(trenchFor(collector[i - 1]!, collector[i]!, SEWER_RUN.bore))
   pieces.push({ points: collector, bore: SEWER_RUN.bore })
   const collectorAt = (v: number): number => run.top + ((run.end - run.top) * (farV - v)) / total
   // the building's inspection box where the collector leaves the house, the street's where the connection declares it
@@ -382,7 +438,7 @@ export function buriedSewerOf(plan: HouseRecord): { readonly a: RoutePoint; read
 }
 
 /** The electrical feed's trench (NBR 5410): narrow, its bed a sand layer under the conduit; the warning tape laid in the backfill this far over the conduit. */
-const FEED = { width: 0.3, bed: 0.05, tape: { over: 0.3, width: 0.1, thickness: 0.002 }, box: { side: 0.3, floor: 0.1 } } as const
+const FEED = { bore: 0.032, tape: { over: 0.3, width: 0.1, thickness: 0.002 }, box: { side: 0.3, floor: 0.1 } } as const
 
 /** The buried stretches of the plan's conduits (plan points [u, v, y]): where each goes along under the ground, and where it comes up into a ground box. */
 function feedLayout(plan: HouseRecord): { readonly runs: { readonly a: RoutePoint; readonly b: RoutePoint }[]; readonly trenches: Trench[]; readonly boxes: SunkBox[] } {
@@ -395,7 +451,7 @@ function feedLayout(plan: HouseRecord): { readonly runs: { readonly a: RoutePoin
       const a = points[i]!, b = points[i + 1]!
       if (a[1] <= FEED_Y + 1e-6 && b[1] <= FEED_Y + 1e-6) {
         runs.push({ a, b })
-        trenches.push(trenchAlong(a, b, FEED.width / 2, FEED.bed))
+        trenches.push(trenchFor(a, b, FEED.bore))
         continue
       }
       // where it goes down from the wall's foot to the feed's depth stands a ground box
@@ -448,8 +504,14 @@ export function buildInstallationsStage(THREE: Three, plan: HouseRecord, rain: r
   const parts = (plan as { structure?: { parts?: readonly { id: string; beamKind?: string; aabb: readonly number[] }[] } }).structure?.parts ?? []
   const solids = parts.filter((p) => p.beamKind === 'ground_beam' || /^(ground_beam_|footing_pier_)/.test(p.id)).map((p) => p.aabb as unknown as Rect)
   // the electrical feed has a trench of its own, apart from the sewer's and the rain's
-  const dug = [...layout.trenches, ...rainwater.trenches, ...feeds.trenches, ...boxes.map(pitOf)]
-  addSpoil(THREE, group, dug, mats.heap, { solids, footprint: houseFootprint(routingPlanOf(plan)) as Rect, buildings: (plan.outbuildings ?? []).map((o) => o.aabb as unknown as Rect) })
+  const lot = plan.lot?.rect as Rect | undefined
+  // the lot's own ground is dug open; the public sidewalk and the street, already finished, are not (the connections to the network are cut there by the street's own works)
+  const diggable: Rect | undefined = lot && [lot[0], lot[1] - DIG_PAST_FRONT, lot[2], lot[3]]
+  const dug = [...layout.trenches, ...rainwater.trenches, ...feeds.trenches, ...boxes.map(pitOf)].flatMap((trench): Trench[] => {
+    const rect = diggable ? clipTo(trench.rect, diggable) : trench.rect
+    return rect ? [{ ...trench, rect }] : []
+  })
+  addSpoil(THREE, group, dug, mats.heap, { solids, footprint: houseFootprint(routingPlanOf(plan)) as Rect, buildings: (plan.outbuildings ?? []).map((o) => o.aabb as unknown as Rect), ...(lot ? { lot } : {}) })
   // the trenches and pits themselves are the ground's: the house hands them to the host's terrain (`House.excavations`), which digs them for real
   group.userData.excavations = dug.map(excavationOf)
   for (const piece of layout.pieces) addPipe(THREE, group, piece.points, piece.bore / 2, mats.pipe)
