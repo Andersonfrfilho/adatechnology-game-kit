@@ -5,12 +5,12 @@
 import type * as THREE_NS from 'three'
 import type { GroundExcavation, GroundZone } from '@adatechnology/game-contracts'
 import type { AreaSite, AreaSiteGround, AreaSiteStage } from '@adatechnology/game-floorplan-three/testing'
-import { breachOf, coverBodyOf, coverThrowOf, drainLeak, leaksOf, openingOf, startLeak, waterOutageOf } from '@adatechnology/game-urban/networks'
-import type { LeakState, NetworkLeak, SurfacePiece } from '@adatechnology/game-urban/networks'
+import { breachOf, createRunoff, coverBodyOf, coverThrowOf, drainLeak, leaksOf, openingOf, startLeak, waterOutageOf } from '@adatechnology/game-urban/networks'
+import type { LeakState, NetworkLeak, RunoffState, SurfacePiece } from '@adatechnology/game-urban/networks'
 import { buriedSewerOf } from '@adatechnology/game-floorplan-three'
 import type { UrbanThree } from '@adatechnology/game-urban-three'
-import { KERB_WIDTH, createUrbanThree, drawKerbs } from '@adatechnology/game-urban-three'
-import type { DrawnBuried, DrawnKerbs, DrawnLid, DrawnNetworks, DrawnSurface } from '@adatechnology/game-urban-three'
+import { KERB_WIDTH, createUrbanThree, drawKerbs, drawRunoff } from '@adatechnology/game-urban-three'
+import type { DrawnBuried, DrawnKerbs, DrawnLid, DrawnNetworks, DrawnRunoff, DrawnSurface } from '@adatechnology/game-urban-three'
 
 import { STREET, planStreet } from './street-plan'
 import type { StreetPlan } from './street-plan'
@@ -50,6 +50,8 @@ const TREE_SPECIES = ['yellow_ipe', 'oak_like', 'mango_tree']
 export type StreetWorld = {
   readonly terrain: { applyHit: (...args: never[]) => unknown; strike: (...args: never[]) => unknown; open?(opening: GroundExcavation): void }
   /** The room's destruction world and renderer: a cover thrown by a blast is a loose piece of cast iron in them. */
+  /** The room's weather (`EnvironmentBus`): the rain in mm/h and the wet of the ground, 0..1. */
+  readonly environment?: { get(): { readonly rain: number; readonly wetness: number } }
   readonly destruction?: {
     readonly world: { add(spec: never, options: { id: string; position: number[]; rotation: number[] }): unknown; remove(id: string): unknown }
     readonly renderer: { bind(id: string, root: THREE_NS.Object3D): void; unbind(id: string): void; makePiece(id: string, options: { mass: number; velocity: number[] }): unknown }
@@ -65,6 +67,8 @@ export type StreetSite = AreaSite & {
   watch(world: StreetWorld): () => void
   /** Digs the street open along the house's sewer (the collector into the inspection box, the lateral out of it to the street collector) to see the pipes; the host refreshes the ground (set the level again). */
   setCut(on: boolean): void
+  /** The rain on the street: where it falls, runs and goes (`createRunoff`), and what draws it. */
+  runoff(): { readonly state: RunoffState; readonly drawn: DrawnRunoff } | undefined
   /** The lots whose water is cut (a main broke upstream), the ids of the covers thrown as loose pieces. */
   outages(): { readonly dryLots: ReadonlySet<string>; readonly lids: readonly string[] }
   /** Every leak opened so far and what still runs. */
@@ -92,6 +96,8 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
   let urbanOf: UrbanThree | undefined
   let sceneOf: THREE_NS.Object3D | undefined
   let isCut = false
+  let rain: { state: RunoffState; drawn: DrawnRunoff } | undefined
+  let sinceDrawn = 0
   let groups: readonly THREE_NS.Object3D[] = []
   const waterOf = new Map<string, NonNullable<Parameters<AreaSite['build']>[0]['houses'][number]['water']>>()
   const dryLots = new Set<string>()
@@ -122,6 +128,9 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
       draw.dispose()
     }
     lids.clear()
+    rain?.drawn.dispose()
+    rain?.state.reset()
+    rain = undefined
     for (const lot of dryLots) setWater(lot, true)
     dryLots.clear()
     waterOf.clear()
@@ -171,6 +180,7 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
     const breach = breachOf({ pipes: drawn.buried.pipes, surface: drawn.surface.pieces.filter((piece) => !gone.has(piece.id)) }, crater)
     const fresh = breach.pipes.filter((pipe) => pipe.severed && !gone.has(pipe.id))
     for (const pipe of fresh) drawn.buried.sever(pipe.id, pipe.share)
+    if (rain && fresh.some((pipe) => /storm/.test(pipe.id))) rain.state.isGalleryBroken = true
     const before = [...gone]
     for (const id of breach.surface) drawn.surface.remove(id)
     for (const id of [...fresh.map((pipe) => pipe.id), ...breach.surface]) gone.add(id)
@@ -204,6 +214,7 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
     networks?.traverse((object) => {
       if (object.name === 'network:drops') object.visible = level >= CONNECTED
     })
+    if (rain) rain.drawn.root.visible = done(3)
     if (kerbRoot) kerbRoot.visible = done(2)
     if (bedRoot) bedRoot.visible = done(3)
     if (treeRoot) treeRoot.visible = done(3)
@@ -267,6 +278,28 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
     return withHouse ? [...house, ...lateral] : lateral
   }
 
+  /** The street's rain: the gutters of both kerbs run to the inlets' grates, the houses' downspouts discharge at their storm outlets, the sidewalks fall to the kerb and the beds soak first. */
+  const runoffOf = (T: typeof THREE_NS, plan: StreetPlan, surface: DrawnSurface, parent: THREE_NS.Object3D): { state: RunoffState; drawn: DrawnRunoff } => {
+    const half = STREET.width / 2
+    const sideOf = (z: number): 0 | 1 => (z < plan.axisZ ? 0 : 1)
+    const inlets = surface.pieces.filter((piece) => piece.kind === 'inlet_grate').map((piece, index) => ({ id: `${piece.id}:${index}`, x: piece.at[0], z: piece.at[2], side: sideOf(piece.at[2]) }))
+    const downspouts = plan.lots.flatMap((lot) => lot.connections.filter((connection) => connection.network === 'storm').map((connection) => ({ id: `${lot.id}:storm`, x: connection.at[0], side: sideOf(connection.at[2]), area: Math.max(20, (Number(lot.house.plan.w) || 10) * (Number(lot.house.plan.d) || 10)) })))
+    const beds = plan.beds.map((bed, index) => ({ id: `bed_${index}`, x0: bed[0], x1: bed[2], side: sideOf((bed[1] + bed[3]) / 2), depth: bed[3] - bed[1] }))
+    const state = createRunoff({ x0: plan.xRange[0], x1: plan.xRange[1], halfRoad: half, sidewalk: STREET.sidewalk, inlets, downspouts, beds })
+    const kerbA = plan.axisZ - half
+    const kerbB = plan.axisZ + half
+    const drawnRunoff = drawRunoff(T, state, {
+      x0: plan.xRange[0],
+      gutterZ: [kerbA + 0.2, kerbB - 0.2],
+      sidewalkZ: [[kerbA - STREET.sidewalk, kerbA], [kerbB, kerbB + STREET.sidewalk]],
+      road: [plan.xRange[0], kerbA, plan.xRange[1], kerbB],
+      beds: plan.beds,
+      inlets: inlets.map((inlet) => [inlet.x, inlet.z] as const),
+    })
+    parent.add(drawnRunoff.root)
+    return { state, drawn: drawnRunoff }
+  }
+
   const drawBeds = (THREE: typeof THREE_NS, plan: StreetPlan, parent: THREE_NS.Object3D): void => {
     const [x0, x1] = plan.xRange
     const road = plan.axisZ - STREET.width / 2
@@ -312,6 +345,7 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
       for (const piece of surface.pieces) if (HOUSE_PIECES.has(piece.kind)) lotPieces.add(piece.id)
       drawBeds(T, planned, parent)
       const trees = drawTrees(T, planned, parent)
+      rain = runoffOf(T, planned, surface, parent)
       drawn = { networks: net, surface, buried, roots: [net.root, surface.root, buried.root], furniture: [kerbRoot, bedRoot, ...(treeRoot ? [treeRoot] : [])].filter((root): root is THREE_NS.Object3D => root !== undefined), trees }
       setLevel(level)
     },
@@ -322,6 +356,15 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
     },
     update(dt, focus) {
       drawn?.networks.setFocus(focus.x, focus.z)
+      if (rain && worldOf?.environment) {
+        const weather = worldOf.environment.get()
+        rain.state.step(dt, weather.rain)
+        sinceDrawn += dt
+        if (sinceDrawn > 0.1) {
+          sinceDrawn = 0
+          rain.drawn.update(Math.max(weather.wetness, Math.min(1, weather.rain / 20)))
+        }
+      }
       for (let index = running.length - 1; index >= 0; index--) {
         const entry = running[index]!
         drainLeak(entry.state, dt)
@@ -350,6 +393,7 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
       isCut = on
       setLevel(level)
     },
+    runoff: () => rain,
     outages: () => ({ dryLots, lids: [...lids.keys()] }),
     leaks: () => ({ opened, running: running.map((entry) => entry.state) }),
     clear,

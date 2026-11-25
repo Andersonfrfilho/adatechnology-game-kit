@@ -217,3 +217,33 @@ describe('what a blast does beyond breaking a pipe', () => {
     expect(far.length).toBeGreaterThan(0)
   })
 })
+
+describe('the rain on the street of every typology', () => {
+  for (const { template } of withLot) {
+    it(`${template}: the water of every downspout, sidewalk cell and canteiro reaches an inlet, and none runs while it does not rain`, () => {
+      const { state } = siteOf(template).runoff()!
+      expect(state.inlets.length).toBeGreaterThan(0)
+      for (const spout of state.downspouts) expect(state.pathOfDownspout(spout.id).inlet, spout.id).toBeGreaterThanOrEqual(0)
+      for (const side of [0, 1] as const) for (let cell = 0; cell < state.count; cell++) expect(state.pathOfSidewalk(side, cell).inlet, `side ${side} cell ${cell}`).toBeGreaterThanOrEqual(0)
+      state.beds.forEach((_bed, index) => state.cellsOfBed(index).forEach((at) => expect(state.pathOfSidewalk(at >= state.count ? 1 : 0, at % state.count).inlet).toBeGreaterThanOrEqual(0)))
+      for (let t = 0; t < 60; t += 0.25) state.step(0.25, 0)
+      expect(state.balance()).toEqual({ fallen: 0, taken: 0, stored: 0 })
+      for (let t = 0; t < 240; t += 0.25) state.step(0.25, 40)
+      const { fallen, taken, stored } = state.balance()
+      expect(taken).toBeGreaterThan(0)
+      expect(taken + stored).toBeCloseTo(fallen, 0)
+      state.reset()
+      expect(state.balance()).toEqual({ fallen: 0, taken: 0, stored: 0 })
+    })
+  }
+
+  it('ponds at an inlet once the gallery is broken, and draws a puddle there', () => {
+    const site = siteOf('budget_slab_house')
+    const { state, drawn } = site.runoff()!
+    state.isGalleryBroken = true
+    for (let t = 0; t < 300; t += 0.25) state.step(0.25, 60)
+    drawn.update(1)
+    expect(state.pond.some((litres) => litres > 0)).toBe(true)
+    expect(drawn.root.children.some((child) => child.visible && (child as THREE.Mesh).geometry?.type === 'CylinderGeometry')).toBe(true)
+  })
+})
