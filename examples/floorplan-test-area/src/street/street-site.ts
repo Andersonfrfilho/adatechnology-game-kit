@@ -5,10 +5,12 @@
 import type * as THREE_NS from 'three'
 import type { GroundExcavation, GroundZone } from '@adatechnology/game-contracts'
 import type { AreaSite, AreaSiteGround, AreaSiteStage } from '@adatechnology/game-floorplan-three/testing'
-import { breachOf, drainLeak, leaksOf, startLeak } from '@adatechnology/game-urban/networks'
-import type { LeakState, NetworkLeak } from '@adatechnology/game-urban/networks'
+import { breachOf, coverBodyOf, coverThrowOf, drainLeak, leaksOf, openingOf, startLeak, waterOutageOf } from '@adatechnology/game-urban/networks'
+import type { LeakState, NetworkLeak, SurfacePiece } from '@adatechnology/game-urban/networks'
+import { buriedSewerOf } from '@adatechnology/game-floorplan-three'
+import type { UrbanThree } from '@adatechnology/game-urban-three'
 import { KERB_WIDTH, createUrbanThree, drawKerbs } from '@adatechnology/game-urban-three'
-import type { DrawnBuried, DrawnKerbs, DrawnNetworks, DrawnSurface } from '@adatechnology/game-urban-three'
+import type { DrawnBuried, DrawnKerbs, DrawnLid, DrawnNetworks, DrawnSurface } from '@adatechnology/game-urban-three'
 
 import { STREET, planStreet } from './street-plan'
 import type { StreetPlan } from './street-plan'
@@ -31,6 +33,8 @@ export const STREET_STAGES = {
 
 const BEFORE = STREET_STAGES.before.length
 const HOUSE_LEVELS = 9
+/** The house's own level of the rough-in (water, sewer, power): its collector is dug into the inspection box, and the lateral to the street collector is dug with it. */
+const HOUSE_ROUGH_IN = 4
 const CONNECTED = BEFORE + HOUSE_LEVELS
 const TRENCH = { margin: 0.45, bed: 0.1 } as const
 const HOUSE_PIECES = new Set(['meter_box', 'inspection_cover', 'downspout_mouth'])
@@ -44,7 +48,12 @@ const TREE_SPECIES = ['yellow_ipe', 'oak_like', 'mango_tree']
 
 /** What the site watches: the room's terrain (every hit that digs it comes through `applyHit`, a thrown piece's blow through `strike`) and its fluids (a severed pipe opens a tap). */
 export type StreetWorld = {
-  readonly terrain: { applyHit: (...args: never[]) => unknown; strike: (...args: never[]) => unknown }
+  readonly terrain: { applyHit: (...args: never[]) => unknown; strike: (...args: never[]) => unknown; open?(opening: GroundExcavation): void }
+  /** The room's destruction world and renderer: a cover thrown by a blast is a loose piece of cast iron in them. */
+  readonly destruction?: {
+    readonly world: { add(spec: never, options: { id: string; position: number[]; rotation: number[] }): unknown; remove(id: string): unknown }
+    readonly renderer: { bind(id: string, root: THREE_NS.Object3D): void; unbind(id: string): void; makePiece(id: string, options: { mass: number; velocity: number[] }): unknown }
+  }
   readonly fluids: { addTap(spec: { id: string; position: [number, number, number]; direction: [number, number, number]; liquid: string; rate: number }): string; removeTap(id: string): void }
 }
 
@@ -54,6 +63,10 @@ const LIQUID_OF = { water: 'water', sewage: 'sewage', stormwater: 'water' } as c
 export type StreetSite = AreaSite & {
   /** Watches the room's ground: a blow that reaches a pipe or a cover breaks it and opens a leak. Returns what undoes it. */
   watch(world: StreetWorld): () => void
+  /** Digs the street open along the house's sewer (the collector into the inspection box, the lateral out of it to the street collector) to see the pipes; the host refreshes the ground (set the level again). */
+  setCut(on: boolean): void
+  /** The lots whose water is cut (a main broke upstream), the ids of the covers thrown as loose pieces. */
+  outages(): { readonly dryLots: ReadonlySet<string>; readonly lids: readonly string[] }
   /** Every leak opened so far and what still runs. */
   leaks(): { readonly opened: readonly NetworkLeak[]; readonly running: readonly LeakState[] }
   /** The plan of the last build: lots, networks, violations. */
@@ -75,6 +88,14 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
   const opened: NetworkLeak[] = []
   const running: Array<{ readonly state: LeakState; readonly tap: string }> = []
   let fluidsOf: StreetWorld['fluids'] | undefined
+  let worldOf: StreetWorld | undefined
+  let urbanOf: UrbanThree | undefined
+  let sceneOf: THREE_NS.Object3D | undefined
+  let isCut = false
+  let groups: readonly THREE_NS.Object3D[] = []
+  const waterOf = new Map<string, NonNullable<Parameters<AreaSite['build']>[0]['houses'][number]['water']>>()
+  const dryLots = new Set<string>()
+  const lids = new Map<string, DrawnLid>()
   let level = 0
 
   const clear = (): void => {
@@ -94,6 +115,44 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
     for (const { tap } of running) fluidsOf?.removeTap(tap)
     running.length = 0
     opened.length = 0
+    for (const [id, draw] of lids) {
+      worldOf?.destruction?.renderer.unbind(id)
+      worldOf?.destruction?.world.remove(id)
+      draw.root.removeFromParent()
+      draw.dispose()
+    }
+    lids.clear()
+    for (const lot of dryLots) setWater(lot, true)
+    dryLots.clear()
+    waterOf.clear()
+  }
+
+  /** Cuts or gives back one lot's water: drawing the whole tank through one of its points runs it dry. */
+  function setWater(lot: string, on: boolean): void {
+    const water = waterOf.get(lot)
+    const point = water === undefined ? undefined : Object.keys(water.points)[0]
+    if (water === undefined || point === undefined) return
+    if (on) water.fill(water.capacity - water.level())
+    else water.consume(point, water.level())
+  }
+
+  const turnOf = (ry: number): number[] => [0, Math.sin(ry / 2), 0, Math.cos(ry / 2)]
+
+  /** A cover the blast threw: its shaft left open in the ground, its lid a loose piece of cast iron in the destruction world. */
+  function throwCover(piece: SurfacePiece, crater: { readonly x: number; readonly z: number; readonly radius: number; readonly depth: number }): void {
+    const opening = openingOf(piece)
+    const body = coverBodyOf(piece)
+    const destruction = worldOf?.destruction
+    if (!opening || !body || !destruction || !urbanOf || !sceneOf) return
+    worldOf?.terrain.open?.(opening)
+    const draw = urbanOf.drawCoverLid(piece)
+    draw.root.position.set(...body.position)
+    draw.root.rotation.y = body.ry
+    sceneOf.add(draw.root)
+    destruction.world.add(body.spec as never, { id: body.id, position: [...body.position], rotation: turnOf(body.ry) })
+    destruction.renderer.bind(body.id, draw.root)
+    destruction.renderer.makePiece(body.id, { mass: body.mass, velocity: [...coverThrowOf(piece, crater)] })
+    lids.set(body.id, draw)
   }
 
   const startLeakAt = (leak: NetworkLeak, pipe: { readonly from: readonly number[]; readonly to: readonly number[] }): void => {
@@ -112,8 +171,18 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
     const breach = breachOf({ pipes: drawn.buried.pipes, surface: drawn.surface.pieces.filter((piece) => !gone.has(piece.id)) }, crater)
     const fresh = breach.pipes.filter((pipe) => pipe.severed && !gone.has(pipe.id))
     for (const pipe of fresh) drawn.buried.sever(pipe.id, pipe.share)
+    const before = [...gone]
     for (const id of breach.surface) drawn.surface.remove(id)
     for (const id of [...fresh.map((pipe) => pipe.id), ...breach.surface]) gone.add(id)
+    for (const id of breach.surface) {
+      const piece = drawn.surface.pieces.find((entry) => entry.id === id)
+      if (piece) throwCover(piece, crater)
+    }
+    const outage = waterOutageOf(planned!.generated.networks, { before, after: [...gone] })
+    for (const lot of outage?.lots ?? []) {
+      dryLots.add(lot)
+      setWater(lot, false)
+    }
     const pipes = new Map(drawn.buried.pipes.map((pipe) => [pipe.id, pipe]))
     for (const leak of leaksOf(planned!.generated.networks, { ...breach, pipes: fresh }, { isRaining: false })) {
       const pipe = pipes.get(leak.id)
@@ -123,6 +192,8 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
 
   const setLevel = (next: number): void => {
     level = next
+    // a cut lays the house's own ground and lot walls aside: the pipes are under them
+    for (const group of groups) for (const child of group.children) if (child.name === 'lot' && isCut) child.visible = false
     if (!drawn) return
     const [networks, surface, buried] = drawn.roots
     const done = (stage: number): boolean => level >= stage
@@ -171,6 +242,31 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
     })
   }
 
+  /** The cut: the house collector into its inspection box and the lateral out of it, dug open from the box to the street (world rects, the bed falling with the pipe). */
+  const cutOf = (withHouse: boolean): GroundExcavation[] => {
+    if (!drawn || !planned) return []
+    const [lot] = planned.lots
+    if (!lot) return []
+    const plan = lot.house.plan as unknown as Parameters<typeof buriedSewerOf>[0]
+    const half = 0.35
+    const house = buriedSewerOf(plan).slice(-3).flatMap((run): GroundExcavation[] => {
+      const [ax, ay, az] = [lot.house.x - run.a[0], run.a[1], lot.house.z - run.a[2]]
+      const [bx, by, bz] = [lot.house.x - run.b[0], run.b[1], lot.house.z - run.b[2]]
+      const alongX = Math.abs(bx - ax) >= Math.abs(bz - az)
+      const ascending = alongX ? ax <= bx : az <= bz
+      const [near, far] = ascending ? [-ay + half, -by + half] : [-by + half, -ay + half]
+      return [{ rect: [Math.min(ax, bx) - half, Math.min(az, bz) - half, Math.max(ax, bx) + half, Math.max(az, bz) + half], depth: near, toDepth: far, along: alongX ? 'x' : 'z' }]
+    })
+    const lateral = drawn.buried.pipes.filter((pipe) => pipe.kind === 'sewer_lateral' && pipe.id.includes(lot.id)).flatMap((pipe): GroundExcavation[] => {
+      const alongX = Math.abs(pipe.to[0] - pipe.from[0]) >= Math.abs(pipe.to[2] - pipe.from[2])
+      const ascending = alongX ? pipe.from[0] <= pipe.to[0] : pipe.from[2] <= pipe.to[2]
+      const depth = (y: number): number => -(y - pipe.diameter / 2) + 0.1
+      const [near, far] = ascending ? [depth(pipe.from[1]), depth(pipe.to[1])] : [depth(pipe.to[1]), depth(pipe.from[1])]
+      return [{ rect: [Math.min(pipe.from[0], pipe.to[0]) - half, Math.min(pipe.from[2], pipe.to[2]) - half, Math.max(pipe.from[0], pipe.to[0]) + half, Math.max(pipe.from[2], pipe.to[2]) + half], depth: Math.max(0.2, near), toDepth: Math.max(0.2, far), along: alongX ? 'x' : 'z' }]
+    })
+    return withHouse ? [...house, ...lateral] : lateral
+  }
+
   const drawBeds = (THREE: typeof THREE_NS, plan: StreetPlan, parent: THREE_NS.Object3D): void => {
     const [x0, x1] = plan.xRange
     const road = plan.axisZ - STREET.width / 2
@@ -204,6 +300,10 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
       planned = planStreet({ houses: houses.map((house) => ({ plan: house.plan, x: house.group.position.x, z: house.group.position.z })), seed: 3 })
       if (!planned) return
       const urban = createUrbanThree(T, {})
+      urbanOf = urban
+      sceneOf = parent
+      groups = houses.map((house) => house.group)
+      houses.forEach((house, index) => house.water && waterOf.set(`street_lot_${index}`, house.water))
       const { networks, surfaceAt } = planned.generated
       const net = urban.drawNetworks(networks, { surfaceAt, isNight: false })
       const surface = urban.drawNetworkSurface(networks, { surfaceAt, roadLevel: 0 })
@@ -218,7 +318,7 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
     setLevel,
     ground(at: number): AreaSiteGround {
       if (!planned) return { zones: [], excavations: [] }
-      return { zones: zonesAt(Math.min(at, 4), planned), excavations: at === 0 ? trenchesOf() : [] }
+      return { zones: zonesAt(Math.min(at, 4), planned), excavations: at === 0 ? trenchesOf() : isCut ? cutOf(true) : at === BEFORE + HOUSE_ROUGH_IN ? cutOf(false) : [] }
     },
     update(dt, focus) {
       drawn?.networks.setFocus(focus.x, focus.z)
@@ -232,6 +332,7 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
     },
     watch(world) {
       fluidsOf = world.fluids
+      worldOf = world
       type Blow = { point: readonly [number, number, number]; radius: number; totalDepth: number }
       const terrain = world.terrain
       const original = { applyHit: terrain.applyHit, strike: terrain.strike }
@@ -245,6 +346,11 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
       }
       return () => Object.assign(terrain, original)
     },
+    setCut(on) {
+      isCut = on
+      setLevel(level)
+    },
+    outages: () => ({ dryLots, lids: [...lids.keys()] }),
     leaks: () => ({ opened, running: running.map((entry) => entry.state) }),
     clear,
     plan: () => planned,

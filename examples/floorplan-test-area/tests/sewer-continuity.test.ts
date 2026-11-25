@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buriedSewerOf } from '@adatechnology/game-floorplan-three'
+import { PUBLIC_SIDEWALK, buriedSewerOf, rainRunOf } from '@adatechnology/game-floorplan-three'
 import { SEWER_RUN } from '@adatechnology/game-floorplan-structure'
 import { DEFAULT_NETWORK_RULES } from '@adatechnology/game-urban/networks'
 
@@ -52,6 +52,28 @@ describe('the house sewer meets the street network', () => {
         expect(second.inverts![1]).toBeLessThan(drop.invert!)
         expect(joint.invert!).toBeLessThan(drop.invert!)
       })
+    })
+  }
+
+  for (const lot of lots) {
+    const plan = lot.lot.house.plan as unknown as Parameters<typeof buriedSewerOf>[0]
+    const storm = lot.lot.connections.find((connection) => connection.network === 'storm')
+    const declared = (plan.utilities?.connections ?? []).find((connection) => connection.network === 'storm')
+    if (!storm || !declared) continue
+    it(`${lot.template}: the rain pipe ends at the storm connection, under the sidewalk, falling the whole way`, () => {
+      const front = plan.lot?.rect?.[1] ?? 0
+      const run = rainRunOf(plan, { x: declared.at[0] + 2, z: front + 4 })
+      const last = run[run.length - 1]!
+      expect(last[0]).toBeCloseTo(declared.at[0], 6)
+      expect(last[2]).toBeCloseTo(front - PUBLIC_SIDEWALK, 6)
+      // the same point in the world: the plan's origin is the group's, turned half a circle
+      expect(lot.lot.house.x - last[0]).toBeCloseTo(storm.at[0], 2)
+      expect(lot.lot.house.z - last[2]).toBeCloseTo(storm.at[2], 2)
+      expect(last[1]).toBeLessThan(0)
+      for (let i = 1; i < run.length; i++) {
+        const length = Math.hypot(run[i]![0] - run[i - 1]![0], run[i]![2] - run[i - 1]![2])
+        expect(run[i - 1]![1] - run[i]![1] + EPSILON).toBeGreaterThanOrEqual(0.005 * length)
+      }
     })
   }
 })

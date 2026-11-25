@@ -2,14 +2,15 @@
 // and every lot's front edge; the networks are laid by game-urban for what each house declares (`connectionsInWorld`).
 import type { UtilityConnection } from '@adatechnology/game-contracts'
 import type { FloorplanResult } from '@adatechnology/game-floorplan'
+import { PUBLIC_SIDEWALK } from '@adatechnology/game-floorplan-three'
 import { connectionsInWorld } from '@adatechnology/game-floorplan-structure'
 import type { CityPlanInput, PlanRect } from '@adatechnology/game-urban'
 import { generateNetworks, validateNetworks } from '@adatechnology/game-urban/networks'
 import type { GeneratedNetworks, NetworkViolation } from '@adatechnology/game-urban/networks'
 
-export const STREET = { width: 10, sidewalk: 2.5, reach: 45 } as const
+export const STREET = { width: 10, sidewalk: PUBLIC_SIDEWALK, reach: 45 } as const
 /** The planting strip (canteiro) on the sidewalk: its width, how far the kerb stands off the road's edge, how often a bed comes and how long it is. */
-export const PLANTING_BED = { width: 1.0, offset: 0.2, every: 10, length: 3, clear: 2.2, kerb: 0.12 } as const
+export const PLANTING_BED = { width: 0.8, offset: 0.15, every: 10, length: 3, clear: 2.2, kerb: 0.12 } as const
 
 export type StreetHouse = {
   readonly plan: FloorplanResult
@@ -66,15 +67,22 @@ export function planStreet({ houses, seed }: { readonly houses: readonly StreetH
   return { lots, axisZ, xRange: [centre - half, centre + half], generated, violations, beds: bedsOf({ generated, axisZ, lots, from: centre - half, to: centre + half }) }
 }
 
-/** Planting beds along the road's edge on the house side, one every `every` metres, none near a pole, an inlet or a house's own connection. */
+/** Planting beds along both edges of the road, one every `every` metres, none near a pole, an inlet or a house's own connection. */
 function bedsOf({ generated, axisZ, lots, from, to }: { readonly generated: GeneratedNetworks; readonly axisZ: number; readonly lots: readonly StreetLot[]; readonly from: number; readonly to: number }): PlanRect[] {
-  const kerbZ = axisZ - STREET.width / 2
-  const near = (x: number): boolean => [...generated.networks.nodes.filter((node) => Math.abs(node.at[2] - kerbZ) < STREET.sidewalk + 1).map((node) => node.at[0]), ...lots.flatMap((lot) => lot.connections.map((connection) => connection.at[0]))].some((other) => Math.abs(other - x) < PLANTING_BED.clear + PLANTING_BED.length / 2)
+  const { width, offset, every, length, clear } = PLANTING_BED
+  const sides = [
+    { edge: axisZ - STREET.width / 2, toward: -1 },
+    { edge: axisZ + STREET.width / 2, toward: 1 },
+  ] as const
   const beds: PlanRect[] = []
-  const { width, offset, every, length } = PLANTING_BED
-  for (let x = Math.ceil(from / every) * every; x < to; x += every) {
-    if (near(x)) continue
-    beds.push([x - length / 2, kerbZ - offset - width, x + length / 2, kerbZ - offset])
+  for (const { edge, toward } of sides) {
+    const nearby = [...generated.networks.nodes.filter((node) => Math.abs(node.at[2] - edge) < STREET.sidewalk + 1).map((node) => node.at[0]), ...(toward < 0 ? lots.flatMap((lot) => lot.connections.map((connection) => connection.at[0])) : [])]
+    for (let x = Math.ceil(from / every) * every; x < to; x += every) {
+      if (nearby.some((other) => Math.abs(other - x) < clear + length / 2)) continue
+      const near = edge + toward * offset
+      const far = near + toward * width
+      beds.push([x - length / 2, Math.min(near, far), x + length / 2, Math.max(near, far)])
+    }
   }
   return beds
 }

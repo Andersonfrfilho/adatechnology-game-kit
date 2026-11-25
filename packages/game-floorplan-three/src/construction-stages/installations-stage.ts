@@ -301,17 +301,31 @@ export interface RainDrain {
 const RAIN = { fall: 0.01, cover: 0.3, bore: 0.1 } as const
 
 /**
- * The rainwater of the roof, never in the sewer (NBR 10844 and the sewer's operator): from each sand box a pipe of its own falls to the front of the lot and on
- * under the public sidewalk to the kerb, where it lets out into the street's gutter.
+ * The rain pipe of one sand box (plan points `[u, y, v]`): along v down to the kerb, then along the kerb under the public sidewalk to the outlet the plan's storm connection declares
+ * (`utilities.connections`), falling at `RAIN.fall` the whole way; with no declared outlet it ends straight under the box.
  */
-function rainLayout(plan: HouseRecord, drains: readonly RainDrain[]): { pieces: SewerPiece[]; trenches: Trench[]; boxes: SunkBox[] } {
+export function rainRunOf(plan: HouseRecord, drain: RainDrain): RoutePoint[] {
   const footprint = houseFootprint(routingPlanOf(plan))
   const kerb = (plan.lot?.rect?.[1] ?? footprint[1] - 1.5) - PUBLIC_SIDEWALK
+  const outlet = (plan.utilities?.connections ?? []).find((c) => c.network === 'storm')?.at[0] ?? drain.x
+  const down = Math.max(0, drain.z - kerb)
+  const across = Math.abs(outlet - drain.x)
+  const first: RoutePoint = [drain.x, -RAIN.cover - RAIN.fall * down, kerb]
+  const run: RoutePoint[] = [[drain.x, -RAIN.cover, drain.z], first]
+  if (across > 1e-6) run.push([outlet, first[1] - RAIN.fall * across, kerb])
+  return run
+}
+
+/**
+ * The rainwater of the roof, never in the sewer (NBR 10844 and the sewer's operator): from each sand box a pipe of its own falls to the front of the lot and on
+ * under the public sidewalk to the kerb, where it lets out into the street's gutter at the connection's outlet.
+ */
+function rainLayout(plan: HouseRecord, drains: readonly RainDrain[]): { pieces: SewerPiece[]; trenches: Trench[]; boxes: SunkBox[] } {
   const pieces: SewerPiece[] = [], trenches: Trench[] = [], boxes: SunkBox[] = []
   for (const d of drains) {
-    const run: RoutePoint[] = [[d.x, -RAIN.cover, d.z], [d.x, -RAIN.cover - RAIN.fall * Math.max(0, d.z - kerb), kerb]]
+    const run = rainRunOf(plan, d)
     pieces.push({ points: run, bore: RAIN.bore })
-    trenches.push(trenchAlong(run[0]!, run[1]!, TRENCH.width / 2, RAIN.bore / 2 + TRENCH.bed))
+    for (let i = 1; i < run.length; i++) trenches.push(trenchAlong(run[i - 1]!, run[i]!, TRENCH.width / 2, RAIN.bore / 2 + TRENCH.bed))
     boxes.push({ u: d.x, v: d.z, size: SAND_BOX.side, bottom: -SAND_BOX.depth, yard: false, lid: false })
   }
   return { pieces, trenches, boxes }
