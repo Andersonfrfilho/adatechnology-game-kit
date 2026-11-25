@@ -9,7 +9,7 @@ import { breachOf, createRunoff, coverBodyOf, coverThrowOf, drainLeak, leaksOf, 
 import type { LeakState, NetworkLeak, RunoffState, SurfacePiece } from '@adatechnology/game-urban/networks'
 import { buriedSewerOf } from '@adatechnology/game-floorplan-three'
 import type { UrbanThree } from '@adatechnology/game-urban-three'
-import { TERRAIN_WET } from '@adatechnology/game-terrain-three'
+import { TERRAIN_SKY, TERRAIN_WET } from '@adatechnology/game-terrain-three'
 import { createWetness } from '@adatechnology/game-weather'
 import { KERB_WIDTH, createUrbanThree, drawKerbs, drawRunoff } from '@adatechnology/game-urban-three'
 import type { DrawnBuried, DrawnKerbs, DrawnLid, DrawnNetworks, DrawnRunoff, DrawnSurface } from '@adatechnology/game-urban-three'
@@ -53,7 +53,7 @@ export type StreetWorld = {
   readonly terrain: { applyHit: (...args: never[]) => unknown; strike: (...args: never[]) => unknown; open?(opening: GroundExcavation): void }
   /** The room's destruction world and renderer: a cover thrown by a blast is a loose piece of cast iron in them. */
   /** The room's weather (`EnvironmentBus`): the rain in mm/h and the wet of the ground, 0..1. */
-  readonly environment?: { get(): { readonly rain: number; readonly wetness: number } }
+  readonly environment?: { get(): { readonly rain: number; readonly wetness: number; readonly nightFactor?: number } }
   readonly destruction?: {
     readonly world: { add(spec: never, options: { id: string; position: number[]; rotation: number[] }): unknown; remove(id: string): unknown }
     readonly renderer: { bind(id: string, root: THREE_NS.Object3D): void; unbind(id: string): void; makePiece(id: string, options: { mass: number; velocity: number[] }): unknown }
@@ -367,6 +367,7 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
         // the ground wets in two minutes of rain and dries three minutes after it stops (game-weather); the terrain's paving reads it
         const wet = wetness.update(dt, Math.min(1, weather.rain / 15))
         TERRAIN_WET.value = Math.max(wet, weather.wetness)
+        TERRAIN_SKY.value = 1 - ((weather as { nightFactor?: number }).nightFactor ?? 0)
         clockSeconds += dt
         rain.drawn.animate(clockSeconds)
         sinceDrawn += dt

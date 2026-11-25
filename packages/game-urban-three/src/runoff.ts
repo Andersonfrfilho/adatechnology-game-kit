@@ -33,7 +33,7 @@ export type DrawnRunoff = {
 
 /** Ripples a metre apart on the water, so a speed in metres per second is a phase of this many radians per metre. */
 const RIPPLE = 4
-const WATER = 0x5f93b8
+const WATER = 0x9cc9ea
 const MUD = 0x4a3321
 const WET = 0x15181c
 const FILM = 0.012
@@ -96,8 +96,8 @@ diffuseColor.a *= 0.45 + 0.55 * glint;`)
   geometries.push(filmBox, sheetBox)
   filmBox.setAttribute('aFlow', new THREE.InstancedBufferAttribute(flowFilm, 2))
   sheetBox.setAttribute('aFlow', new THREE.InstancedBufferAttribute(flowSheet, 2))
-  const film = new THREE.InstancedMesh(filmBox, flowing(material(WATER, 0.7), GUTTER_SPEED), total)
-  const sheet = new THREE.InstancedMesh(sheetBox, flowing(material(WATER, 0.35), SHEET_SPEED), total)
+  const film = new THREE.InstancedMesh(filmBox, flowing(material(WATER, 0.88), GUTTER_SPEED), total)
+  const sheet = new THREE.InstancedMesh(sheetBox, flowing(material(WATER, 0.5), SHEET_SPEED), total)
   film.frustumCulled = false
   sheet.frustumCulled = false
   const dummy = new THREE.Object3D()
@@ -195,7 +195,7 @@ diffuseColor.a *= 0.45 + 0.55 * glint;`)
           if (Math.abs(litres - lastFilm[index]!) > 0.01 * Math.max(1, litres)) {
             lastFilm[index] = litres
             // the film is as wide as the water it carries: a cell's litres over its length, in a gutter that is at most a stride wide
-            const width = litres < 0.01 ? 0 : Math.min(1.4, GUTTER_WIDTH * 0.8 + litres / (LITRES_PER_CUBIC_METRE * state.cell * FILM))
+            const width = litres < 0.01 ? 0 : Math.min(1.6, GUTTER_WIDTH * 1.4 + litres / (LITRES_PER_CUBIC_METRE * state.cell * FILM))
             place(film, index, cellX(cell), z, width, litres < 0.01 ? 0 : FILM, state.cell)
             filmChanged = true
           }
