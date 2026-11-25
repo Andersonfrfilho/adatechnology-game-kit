@@ -4511,7 +4511,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     log(text, data, type) {
       action(type ?? 'module_note', text, { data })
     },
-    addBlocker(blocked) {
+    prewarm: kit.prewarm, addBlocker(blocked) {
       blockers.add(blocked)
       return () => blockers.delete(blocked)
     },

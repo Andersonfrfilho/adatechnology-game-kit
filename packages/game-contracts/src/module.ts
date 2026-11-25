@@ -478,6 +478,8 @@ export interface ModuleHost {
    * player stops at them; the function is asked on every step, so it may follow a door that opens. Returns the function that takes it away. A host without a walking player leaves it out.
    */
   addBlocker?(blocked: (x: number, z: number, radius: number) => boolean): () => void
+  /** Draws these off-screen probe meshes once now, with the scene's lights and fog, so the programs of materials the module makes later are linked before play; the host releases the probes (`TestableModule.prewarm`). */
+  prewarm?(probes: readonly object[]): void
   /**
    * Puts an item of the host's catalogue (from any loaded module, by its id) in the world as part of the scenery: it stays through the clears and the openings of areas, and shots, blows, blasts
    * and fire hit it like any item (a module's lamp rig standing on a real car of the fleet). Scenarios that start from a seeded world run without it, and it comes back after them. `rotationY` turns it about the vertical axis. Returns null while no loaded module has the item; `remove`
@@ -598,4 +600,9 @@ export interface TestableModule<Context = unknown> {
   ground?: GroundLayout
   /** Called once when the module is loaded, with what the host lends. Returns the function that undoes it. */
   attach?(host: ModuleHost): () => void
+  /**
+   * Off-screen probe meshes (three.js `Mesh`es) that carry materials the module only makes later (the variant a wall gets when a blast breaches it), asked after the module's content is built. The host
+   * draws them once at load with the scene's lights and fog, so their programs are linked before play, then releases the probes.
+   */
+  prewarm?(): readonly object[]
 }

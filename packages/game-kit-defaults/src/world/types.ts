@@ -119,6 +119,8 @@ export type KitWorld<TRecord = unknown> = {
   /** The sun's shadow map and the renderer's pixel ratio for a quality level, on a renderer the host made. */
   setQuality(quality: KitWorldQuality): void
   warmUp(): void
+  /** Draws off-screen probe meshes once (the materials a module makes later), so their programs link now; see `KitWorldRenderBudget.prewarm`. */
+  prewarm(probes: readonly object[]): void
   render: KitWorldRender['render']
   start: KitWorldRender['start']
   /** The display loop of `start` runs (false before it, after its stop, and where there are no display frames). */

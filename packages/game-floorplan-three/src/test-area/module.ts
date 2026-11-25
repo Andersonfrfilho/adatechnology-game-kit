@@ -14,6 +14,7 @@ import { createHouseScenarios, SPECIMEN_AT } from './scenarios.js'
 import type { AreaContext } from './scenarios.js'
 import { DEFAULT_AREA_FURNITURE, furnitureItems } from './furniture-items.js'
 import { buildSpecimenMeshes, DEFAULT_SPECIMENS, specimenSpec } from './specimens.js'
+import { prewarmProbes } from './prewarm.js'
 import { takenItemOf } from './taken-item.js'
 import { fill, TEXT } from './text.js'
 import type { AreaText } from './text.js'
@@ -278,6 +279,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     updateBlueprintCorner()
     floorNow = 0
     const first = placed[0] as Placed
+    host.prewarm?.(prewarmOf())
     host.log(fill(text.steps.built as string, { template: templateName(settings.template), seed: settings.seed, state: stateName(settings.state), parts: first.house.structure.parts.length, floors: first.plan.floors.length }), { template: settings.template, seed: settings.seed, houses: placed.length })
     overview()
   }
@@ -619,6 +621,11 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     },
   }
 
+  /** The breach-shell materials of the houses built, as off-screen probes (`TestableModule.prewarm`): the host links their programs at load, so the first blast in a house links none. */
+  function prewarmOf(): THREE_NS.Mesh[] {
+    return THREE ? prewarmProbes({ THREE: THREE as Three, groups: placed.map((entry) => entry.house.group), ...(houseRenderer?.roomLightMask ? { mask: houseRenderer.roomLightMask } : {}) }) : []
+  }
+
   return {
     id: FLOORPLAN_AREA_ID,
     name: text.name,
@@ -630,6 +637,8 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     build,
     clear: clearHouses,
     groups: () => groups,
+    /** The breach-shell materials of the built houses, drawn once off-screen by the host so the first blast links no program. */
+    prewarm: prewarmOf,
     items: (): TestableItem[] => [
       ...(engine ? specimens.map(specimenItem) : []),
       ...furnitureItems({

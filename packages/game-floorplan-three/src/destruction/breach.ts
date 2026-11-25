@@ -131,6 +131,51 @@ export function clipToBox(unit: UnitBox, box: readonly number[]): UnitBox | null
 }
 
 /**
+ * The material of a breach shell: a clone of the wall's material that discards what the mask cuts. Its program key is `breachMask` + the wall material's own (so `|rm1` when the room-light mask is on it).
+ * The warm-up probes of the module (`prewarmProbes`) make the same material, so the program is linked at load and not at the first blast.
+ */
+export function breachShellMaterial(THREE: typeof THREE_NS, base: THREE_NS.Material, mask: Pick<WallMask, 'texture' | 'rect' | 'alongU'>, toHouse: { value: THREE_NS.Matrix4 } = { value: new THREE.Matrix4() }): THREE_NS.Material {
+  const material = base.clone()
+  material.onBeforeCompile = (sh: THREE_NS.WebGLProgramParametersWithUniforms) => {
+    (base.onBeforeCompile as ((sh: THREE_NS.WebGLProgramParametersWithUniforms) => void) | undefined)?.(sh)
+    sh.uniforms.uToHouse = toHouse
+    sh.uniforms.uMask = { value: mask.texture }
+    sh.uniforms.uMaskRect = { value: mask.rect }
+    sh.uniforms.uMaskAlongX = { value: mask.alongU ? 1 : 0 }
+    sh.vertexShader = sh.vertexShader
+      .replace('void main() {', 'uniform mat4 uToHouse;\nvarying vec3 vHousePos;\nvoid main() {')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHousePos = (uToHouse * vec4(transformed, 1.0)).xyz;')
+    sh.fragmentShader = sh.fragmentShader
+      .replace('void main() {', 'uniform sampler2D uMask;\nuniform vec4 uMaskRect;\nuniform float uMaskAlongX;\nvarying vec3 vHousePos;\nvoid main() {\n'
+        + '  vec2 mUv = vec2(((uMaskAlongX > 0.5 ? vHousePos.x : vHousePos.z) - uMaskRect.x) / uMaskRect.z, (vHousePos.y - uMaskRect.y) / uMaskRect.w);\n'
+        + '  if (mUv.x >= 0.0 && mUv.x <= 1.0 && mUv.y >= 0.0 && mUv.y <= 1.0 && texture2D(uMask, mUv).r > 0.5) discard;')
+  }
+  material.customProgramCacheKey = () => 'breachMask' + (base.customProgramCacheKey?.() ?? '')
+  return material
+}
+
+/** The material of the units laid bare in a wall (white lit by each instance's colour, cut through where shots broke the units); the probes of `prewarmProbes` make the same one. */
+export function breachUnitsMaterial(THREE: typeof THREE_NS, core: Pick<WallMask, 'texture' | 'rect' | 'alongU'>): THREE_NS.MeshLambertMaterial & { userData: Record<string, unknown> } {
+  const material = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+  material.onBeforeCompile = (sh: THREE_NS.WebGLProgramParametersWithUniforms) => {
+    sh.uniforms.uCore = { value: core.texture }
+    sh.uniforms.uCoreRect = { value: core.rect }
+    sh.uniforms.uCoreAlongX = { value: core.alongU ? 1 : 0 }
+    sh.vertexShader = sh.vertexShader
+      .replace('void main() {', 'varying vec3 vHousePos;\nvoid main() {')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\nvHousePos = (instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\nvHousePos = transformed;\n#endif')
+    sh.fragmentShader = sh.fragmentShader
+      .replace('void main() {', 'uniform sampler2D uCore;\nuniform vec4 uCoreRect;\nuniform float uCoreAlongX;\nvarying vec3 vHousePos;\nvoid main() {\n'
+        + '  vec2 cUv = vec2(((uCoreAlongX > 0.5 ? vHousePos.x : vHousePos.z) - uCoreRect.x) / uCoreRect.z, (vHousePos.y - uCoreRect.y) / uCoreRect.w);\n'
+        + '  if (cUv.x >= 0.0 && cUv.x <= 1.0 && cUv.y >= 0.0 && cUv.y <= 1.0 && texture2D(uCore, cUv).r > 0.5) discard;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb *= 0.55;')
+  }
+  material.customProgramCacheKey = () => 'breachCore'
+  material.userData.breachCore = core
+  return material as THREE_NS.MeshLambertMaterial & { userData: Record<string, unknown> }
+}
+
+/**
  * Damage of a masonry wall or a concrete member, drawn where it happened. At full detail (LOD 0) the first `chip` (a unit that came out, or a crater a
  * shot broke through one) or the opening of stage 2 moves the wall's range of the merged mesh to a mesh of its own with the same geometry, the same
  * paint and the same material, plus a mask in the plane of the wall: the face is cut only where units came out or were broken through, with a ragged
@@ -481,24 +526,8 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
         g.setIndex(new THREE.BufferAttribute(ix, 1))
       }
       g.computeBoundingBox(); g.computeBoundingSphere()
-      const base = it.mesh.material as THREE_NS.Material
-      const material = base.clone()
       const toHouse = { value: new THREE.Matrix4() }
-      material.onBeforeCompile = (sh: THREE_NS.WebGLProgramParametersWithUniforms) => {
-        (base.onBeforeCompile as ((sh: THREE_NS.WebGLProgramParametersWithUniforms) => void) | undefined)?.(sh)
-        sh.uniforms.uToHouse = toHouse
-        sh.uniforms.uMask = { value: mask.texture }
-        sh.uniforms.uMaskRect = { value: mask.rect }
-        sh.uniforms.uMaskAlongX = { value: mask.alongU ? 1 : 0 }
-        sh.vertexShader = sh.vertexShader
-          .replace('void main() {', 'uniform mat4 uToHouse;\nvarying vec3 vHousePos;\nvoid main() {')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHousePos = (uToHouse * vec4(transformed, 1.0)).xyz;')
-        sh.fragmentShader = sh.fragmentShader
-          .replace('void main() {', 'uniform sampler2D uMask;\nuniform vec4 uMaskRect;\nuniform float uMaskAlongX;\nvarying vec3 vHousePos;\nvoid main() {\n'
-            + '  vec2 mUv = vec2(((uMaskAlongX > 0.5 ? vHousePos.x : vHousePos.z) - uMaskRect.x) / uMaskRect.z, (vHousePos.y - uMaskRect.y) / uMaskRect.w);\n'
-            + '  if (mUv.x >= 0.0 && mUv.x <= 1.0 && mUv.y >= 0.0 && mUv.y <= 1.0 && texture2D(uMask, mUv).r > 0.5) discard;')
-      }
-      material.customProgramCacheKey = () => 'breachMask' + (base.customProgramCacheKey?.() ?? '')
+      const material = breachShellMaterial(THREE, it.mesh.material as THREE_NS.Material, mask, toHouse)
       const mesh = new THREE.Mesh(g, material)
       mesh.name = 'breach-shell'
       mesh.userData.breachMask = mask
@@ -527,25 +556,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       return material
     }
 
-    function unitsMaterial(core: WallMask) {
-      const material = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide })
-      material.onBeforeCompile = (sh: THREE_NS.WebGLProgramParametersWithUniforms) => {
-        sh.uniforms.uCore = { value: core.texture }
-        sh.uniforms.uCoreRect = { value: core.rect }
-        sh.uniforms.uCoreAlongX = { value: core.alongU ? 1 : 0 }
-        sh.vertexShader = sh.vertexShader
-          .replace('void main() {', 'varying vec3 vHousePos;\nvoid main() {')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\nvHousePos = (instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\nvHousePos = transformed;\n#endif')
-        sh.fragmentShader = sh.fragmentShader
-          .replace('void main() {', 'uniform sampler2D uCore;\nuniform vec4 uCoreRect;\nuniform float uCoreAlongX;\nvarying vec3 vHousePos;\nvoid main() {\n'
-            + '  vec2 cUv = vec2(((uCoreAlongX > 0.5 ? vHousePos.x : vHousePos.z) - uCoreRect.x) / uCoreRect.z, (vHousePos.y - uCoreRect.y) / uCoreRect.w);\n'
-            + '  if (cUv.x >= 0.0 && cUv.x <= 1.0 && cUv.y >= 0.0 && cUv.y <= 1.0 && texture2D(uCore, cUv).r > 0.5) discard;')
-          .replace('#include <color_fragment>', '#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb *= 0.55;')
-      }
-      material.customProgramCacheKey = () => 'breachCore'
-      material.userData.breachCore = core
-      return material
-    }
+    const unitsMaterial = (core: WallMask) => breachUnitsMaterial(THREE, core)
 
     /** The box, in the house's space, of what the merged mesh draws of a wall (its ranges, as the house built them): no unit of its damage goes past it. */
     function drawnBounds(items: StructureRangeItem[]): number[] {

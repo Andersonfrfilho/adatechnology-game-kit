@@ -33,6 +33,8 @@ export type KitWorldRenderBudget = {
   /** The warm-up has run at least once: the lights check re-runs it when the sealed state breaks. */
   readonly isWarmedUp: () => boolean
   warmUp(): void
+  /** Links the programs of these off-screen probe meshes (materials a module makes later, like the shell of a breached wall) now, with the scene's lights and fog; the probes are released after. Their materials stay as anchors so the programs stay. */
+  prewarm(probes: readonly object[]): void
   dispose(): void
 }
 
@@ -79,6 +81,20 @@ export function createRenderBudget(options: {
     warmUp() {
       warmup.warmUp(gl, scene, camera, { lights, fogStates: WARMED_FOG_STATES, materials: pools.materials.registeredMaterials?.() ?? [] })
       warmedUp = true
+    },
+    prewarm(probes) {
+      const meshes = probes as readonly THREE_NS.Mesh[]
+      if (meshes.length === 0) return
+      const group = new THREE.Group()
+      group.add(...meshes)
+      const materials = meshes.flatMap((mesh) => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]))
+      const stop = warmup.register({ id: 'prewarm', build: () => ({ group, materials, dispose: () => new Set(meshes.map((mesh) => mesh.geometry)).forEach((geometry) => geometry.dispose()) }) })
+      try {
+        warmup.warmUp(gl, scene, camera, { lights, fogStates: WARMED_FOG_STATES, materials: pools.materials.registeredMaterials?.() ?? [] })
+      } finally {
+        stop()
+        group.removeFromParent()
+      }
     },
     dispose() {
       lights.dispose()

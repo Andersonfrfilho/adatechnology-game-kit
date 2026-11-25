@@ -98,6 +98,7 @@ function assembleKitWorld<TRecord>({ THREE, options, physics }: { readonly THREE
       light.setShadowQuality(next)
     },
     warmUp: budget.warmUp,
+    prewarm: budget.prewarm,
     render: render.render,
     start: render.start,
     get isLooping() {
