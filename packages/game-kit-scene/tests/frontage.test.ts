@@ -8,9 +8,9 @@ import * as GameVegetation from '@adatechnology/game-vegetation'
 import * as GameVegetationThree from '@adatechnology/game-vegetation/three'
 import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
 
-import { STREET_STAGES, createStreetSite } from '../src/street/street-site'
-import { PLANTING_BED, STREET } from '../src/street/street-plan'
-import { streetOf, typologies } from './helpers'
+import { STREET_STAGES, createStreetSite } from '../src/frontage/street-site'
+import { PLANTING_BED, STREET } from '../src/frontage/street-plan'
+import { streetOf, typologies } from './frontage-helpers'
 
 const withLot = typologies().flatMap((template) => {
   const street = streetOf(template)
