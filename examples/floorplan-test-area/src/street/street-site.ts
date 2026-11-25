@@ -92,7 +92,7 @@ export type StreetSite = AreaSite & {
   drawn(): { readonly networks: DrawnNetworks; readonly surface: DrawnSurface; readonly buried: DrawnBuried; readonly roots: readonly THREE_NS.Object3D[]; readonly furniture: readonly THREE_NS.Object3D[]; readonly trees: number } | undefined
 }
 
-export function createStreetSite({ vegetation, vehicles }: { readonly vehicles?: VehicleMaker; readonly vegetation?: { readonly GameVegetation: Vegetation; readonly GameVegetationSpecies: Species } } = {}): StreetSite {
+export function createStreetSite({ vegetation, vehicles, daylight }: { readonly daylight?: { update(): void }; readonly vehicles?: VehicleMaker; readonly vegetation?: { readonly GameVegetation: Vegetation; readonly GameVegetationSpecies: Species } } = {}): StreetSite {
   let planned: StreetPlan | undefined
   let drawn: ReturnType<StreetSite['drawn']>
   let scene: THREE_NS.Object3D | undefined
@@ -376,6 +376,7 @@ export function createStreetSite({ vegetation, vehicles }: { readonly vehicles?:
       return { zones: zonesAt(Math.min(at, 4), planned), excavations: at === 0 ? trenchesOf() : isCut ? cutOf(true) : at === BEFORE + HOUSE_ROUGH_IN ? cutOf(false) : [] }
     },
     update(dt, focus) {
+      daylight?.update()
       drawn?.networks.setFocus(focus.x, focus.z)
       if (rain && worldOf?.environment) {
         const weather = worldOf.environment.get()

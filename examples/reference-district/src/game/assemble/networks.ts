@@ -1,13 +1,12 @@
 import type * as THREE_NS from 'three'
 
 import { connectionsInWorld } from '@adatechnology/game-floorplan-structure'
-import type { KitWorld } from '@adatechnology/game-kit-defaults/world'
 import type { LightBudget } from '@adatechnology/game-render-three'
 import type { CityPlanInput, LampShares, PlanRect, UrbanKit } from '@adatechnology/game-urban'
-import { createStreetSewers, createUrbanThree } from '@adatechnology/game-urban-three'
-import type { DrawnNetworks, StreetSewers } from '@adatechnology/game-urban-three'
+import { createUrbanThree } from '@adatechnology/game-urban-three'
+import type { DrawnNetworks } from '@adatechnology/game-urban-three'
 import { generateNetworks, validateNetworks } from '@adatechnology/game-urban/networks'
-import type { Breach, Crater, GeneratedNetworks, PowerModes } from '@adatechnology/game-urban/networks'
+import type { GeneratedNetworks, PowerModes } from '@adatechnology/game-urban/networks'
 
 import { SIDEWALK_WIDTH } from '../ground'
 import type { Site } from '../site'
@@ -89,16 +88,4 @@ export function drawDistrictNetworks({ THREE, urban, generated, lights, isNight,
       drawn.setFocus(at.x, at.z)
     },
   }
-}
-
-export type BreachListener = (breach: Breach, crater: Crater) => void
-
-export type DistrictSewers = StreetSewers
-
-/**
- * The sewer, the drainage and the water where they meet the ground (`createStreetSewers` of game-urban-three), answering each blow that digs the district's ground (`world.ground.on('blow')`): a pipe the bowl got
- * down to breaks, a cover inside it is thrown off, and the listeners are told.
- */
-export function drawDistrictSewers({ THREE, generated, world }: { readonly THREE: typeof THREE_NS; readonly generated: GeneratedNetworks; readonly world: KitWorld }): DistrictSewers {
-  return createStreetSewers({ THREE, generated, onBlow: (handler) => world.ground.on('blow', handler) })
 }

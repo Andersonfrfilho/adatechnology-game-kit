@@ -10,12 +10,10 @@ import { createHouses, planLots } from './assemble/houses'
 import { createDistrictHud } from './assemble/hud'
 import { createPlayerRig } from './assemble/player'
 import { createProps } from './assemble/props'
-import { createDistrictLeaks } from './assemble/leaks'
-import { createDistrictParking } from './assemble/parking'
-import { createDistrictRunoff } from './assemble/runoff'
-import { DOWNTOWN_UNDERGROUND, buildNetworks, drawDistrictNetworks, drawDistrictSewers, isUndergroundLot } from './assemble/networks'
+import { streetSpecsOf } from './assemble/street-specs'
+import { DOWNTOWN_UNDERGROUND, buildNetworks, drawDistrictNetworks, isUndergroundLot } from './assemble/networks'
 import { drawStreets } from './assemble/streets'
-import { createDistrictWeather } from './assemble/weather'
+import { attachStreet, attachWeather } from '@adatechnology/game-kit-defaults/world'
 import { groundLayoutOf, terrainBoundsOf } from './ground'
 import { DISTRICT_LOADING_TEXT, startDistrictProgress } from './loading'
 import type { DistrictStep } from './loading'
@@ -91,8 +89,6 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
   const removeStreetCovers = world.rainCover.add(createFixedFootprintRainCover(streets.covers))
   const lines = drawDistrictNetworks({ THREE, urban, generated: networks, lights: world.lights, isNight, ...(options.lights === undefined ? {} : { lamps: options.lights }) })
   scene.add(lines.drawn.root)
-  const sewers = drawDistrictSewers({ THREE, generated: networks, world })
-  scene.add(sewers.surface.root, sewers.buried.root)
   await step('houses')
   const houses = createHouses({ THREE, world, scene, lots, isNight })
   const props = createProps({ THREE, world, scene, site })
@@ -113,15 +109,11 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
     onRestart: options.onRestart ?? (() => location.reload()),
     ...(world.view.domElement ? { canvas: world.view.domElement } : {}),
   })
-  const weather = createDistrictWeather({ THREE, world, state: options.weather, hour: options.hour, seed: site.seed, ...(options.fog === undefined ? {} : { fog: options.fog }) })
+  const weather = attachWeather(THREE, world, { state: options.weather, hour: options.hour, seed: site.seed, ...(options.fog === undefined ? {} : { fog: options.fog }) })
 
-  const leaks = createDistrictLeaks({ world, scene, generated: networks, sewers, houses, lamps: lines.drawn, isRaining: () => weather.weather.sample().rain > 0 })
-
-  const runoff = createDistrictRunoff({ THREE, plan, generated: networks, sewers, scene })
-  const parking = createDistrictParking({ THREE, plan, lots, sewers, scene, seed: site.seed })
-  sewers.onBreach((breach) => {
-    if (breach.pipes.some((pipe) => pipe.severed && /storm/.test(pipe.id))) runoff.setGalleryBroken(true)
-  })
+  // the street of the preset: the networks' underground answering the blows, the rain running along each street, the parking (game-kit-defaults)
+  const street = attachStreet(world, { THREE, generated: networks, streets: streetSpecsOf({ plan, generated: networks, lots }), houses, lamps: lines.drawn, weather: () => weather.weather.sample(), seed: site.seed, scene })
+  const { sewers, leaks } = street as typeof street & { readonly sewers: NonNullable<typeof street.sewers>; readonly leaks: NonNullable<typeof street.leaks> }
 
   const nightFactor = isNight ? 1 : 0
   const stops = [
@@ -132,8 +124,6 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
       },
       { phase: 'fixedSimulate', order: 500, id: 'district.player' },
     ),
-    world.frame.add((context) => leaks.step(context.dt), { phase: 'fixedSimulate', order: 600, id: 'district.leaks' }),
-    world.frame.add((context) => runoff.step(context.dt, weather.weather.sample().rain, weather.weather.sample().groundWetness, weather.weather.sample().sun), { phase: 'fixedSimulate', order: 650, id: 'district.runoff' }),
     world.frame.add((context) => horde.step(context.dt, { nightFactor, viewYaw: player.view.yaw }), { phase: 'fixedSimulate', order: 1500, id: 'district.horde' }),
     world.frame.add(
       (context) => {
@@ -158,8 +148,8 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
     networks: networks.networks,
     sewers,
     leaks,
-    runoff,
-    parking,
+    runoff: street.runoff,
+    parking: street.parking,
     weather,
     houses,
     horde,
@@ -169,8 +159,7 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
       stopLoop()
       stops.forEach((stop) => stop())
       weather.dispose()
-      runoff.dispose()
-      parking.dispose()
+      street.dispose()
       hud.dispose()
       horde.dispose()
       player.dispose()
@@ -180,8 +169,6 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
       removeStreetCovers()
       streets.drawn.dispose()
       lines.drawn.dispose()
-      leaks.dispose()
-      sewers.dispose()
       world.dispose()
     },
   }
