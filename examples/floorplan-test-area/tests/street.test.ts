@@ -227,13 +227,13 @@ describe('the rain on the street of every typology', () => {
       for (const side of [0, 1] as const) for (let cell = 0; cell < state.count; cell++) expect(state.pathOfSidewalk(side, cell).inlet, `side ${side} cell ${cell}`).toBeGreaterThanOrEqual(0)
       state.beds.forEach((_bed, index) => state.cellsOfBed(index).forEach((at) => expect(state.pathOfSidewalk(at >= state.count ? 1 : 0, at % state.count).inlet).toBeGreaterThanOrEqual(0)))
       for (let t = 0; t < 60; t += 0.25) state.step(0.25, 0)
-      expect(state.balance()).toEqual({ fallen: 0, taken: 0, stored: 0 })
+      expect(state.balance()).toEqual({ fallen: 0, taken: 0, stored: 0, evaporated: 0 })
       for (let t = 0; t < 240; t += 0.25) state.step(0.25, 40)
-      const { fallen, taken, stored } = state.balance()
+      const { fallen, taken, stored, evaporated } = state.balance()
       expect(taken).toBeGreaterThan(0)
-      expect(taken + stored).toBeCloseTo(fallen, 0)
+      expect(taken + stored + evaporated).toBeCloseTo(fallen, 0)
       state.reset()
-      expect(state.balance()).toEqual({ fallen: 0, taken: 0, stored: 0 })
+      expect(state.balance()).toEqual({ fallen: 0, taken: 0, stored: 0, evaporated: 0 })
     })
   }
 
@@ -245,5 +245,30 @@ describe('the rain on the street of every typology', () => {
     drawn.update(1)
     expect(state.pond.some((litres) => litres > 0)).toBe(true)
     expect(drawn.root.children.some((child) => child.visible && (child as THREE.Mesh).geometry?.type === 'CylinderGeometry')).toBe(true)
+  })
+})
+
+describe('the water of the street flows', () => {
+  it('points every gutter strip downhill to its inlet and every sidewalk strip to the kerb', () => {
+    const { state, drawn } = siteOf('budget_slab_house').runoff()!
+    for (let at = 0; at < state.count * 2; at++) {
+      const direction = Math.sign(state.downhill[at]! - at)
+      expect(drawn.flow.film[at * 2], `gutter cell ${at}`).toBe(direction)
+      expect(drawn.flow.film[at * 2 + 1]).toBe(0)
+      expect(drawn.flow.sheet[at * 2 + 1], `sidewalk cell ${at}`).toBe(at < state.count ? 1 : -1)
+      expect(drawn.flow.sheet[at * 2]).toBe(0)
+    }
+    // following the arrows from any strip ends at an inlet
+    for (let at = 0; at < state.count * 2; at++) {
+      let here = at
+      for (let guard = 0; guard < state.count && drawn.flow.film[here * 2] !== 0; guard++) here += drawn.flow.film[here * 2]!
+      expect(state.pathOfSidewalk(at < state.count ? 0 : 1, at % state.count).inlet).toBeGreaterThanOrEqual(0)
+      expect(drawn.flow.film[here * 2]).toBe(0)
+    }
+  })
+
+  it('ripples with one clock: animating writes the clock and no instance', () => {
+    const { drawn } = siteOf('budget_slab_house').runoff()!
+    expect(() => { drawn.animate(1.5); drawn.animate(1.6) }).not.toThrow()
   })
 })

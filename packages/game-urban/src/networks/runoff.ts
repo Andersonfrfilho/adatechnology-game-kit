@@ -5,12 +5,14 @@
 export const BED_SOAK = 20
 /** The sidewalk's cross fall toward the street (NBR 9050: 2 % at most) and the sheet's speed over it, metres per second. */
 export const SIDEWALK_FALL = 0.02
-const SHEET_SPEED = 0.12
+export const SHEET_SPEED = 0.12
 /** The gutter (sarjeta): its width, metres, and how fast the water runs along it at the street's least fall (Manning, shallow). */
 export const GUTTER_WIDTH = 0.4
-const GUTTER_SPEED = 0.6
+export const GUTTER_SPEED = 0.6
 /** What an inlet's grate takes, litres per second, with its pond under it. */
 export const INLET_CAPACITY = 25
+/** Seconds for a puddle, the sheet on the sidewalk and the soil of a bed to lose most of their water once the rain stops: the puddle goes in minutes, the soil last. */
+export const DRY_SECONDS = { sheet: 60, pond: 420, soil: 900 } as const
 /** The area a puddle spreads over at an inlet, square metres. */
 export const POND_AREA = 4
 
@@ -32,7 +34,7 @@ export type RunoffParams = {
   readonly cell?: number
 }
 
-export type RunoffBalance = { readonly fallen: number; readonly taken: number; readonly stored: number }
+export type RunoffBalance = { readonly fallen: number; readonly taken: number; readonly stored: number; /** Litres the sun and the air took back (the ground dries). */ readonly evaporated: number }
 
 export type RunoffState = {
   readonly cell: number
@@ -111,6 +113,7 @@ export function createRunoff(params: RunoffParams): RunoffState {
   bedCells.forEach((cells, index) => cells.forEach((at) => (bedAt[at] = index)))
   let fallen = 0
   let taken = 0
+  let evaporated = 0
   const sum = (array: Float32Array): number => {
     let total = 0
     for (let i = 0; i < array.length; i++) total += array[i]!
@@ -135,6 +138,20 @@ export function createRunoff(params: RunoffParams): RunoffState {
     step(dt, rainMmPerHour) {
       if (!(dt > 0)) return
       const perSquareMetre = (Math.max(0, rainMmPerHour) / 3600) * dt
+      if (perSquareMetre === 0) {
+        // dry: what stands dries, the sheet first, the puddles after, the soil of the beds last
+        const lose = (array: Float32Array, seconds: number): void => {
+          const share = 1 - Math.exp(-dt / seconds)
+          for (let i = 0; i < array.length; i++) {
+            const out = array[i]! * share
+            array[i] = array[i]! - out
+            evaporated += out
+          }
+        }
+        lose(sheet, DRY_SECONDS.sheet)
+        lose(pond, DRY_SECONDS.pond)
+        lose(soil, DRY_SECONDS.soil)
+      }
       if (perSquareMetre > 0) {
         for (let side = 0; side < 2; side++) {
           for (let i = 0; i < count; i++) {
@@ -201,8 +218,9 @@ export function createRunoff(params: RunoffParams): RunoffState {
       for (const array of [gutter, sheet, soil, pond]) array.fill(0)
       fallen = 0
       taken = 0
+      evaporated = 0
     },
-    balance: () => ({ fallen, taken, stored: sum(gutter) + sum(sheet) + sum(soil) + sum(pond) }),
+    balance: () => ({ fallen, taken, stored: sum(gutter) + sum(sheet) + sum(soil) + sum(pond), evaporated }),
     pathOfDownspout(id) {
       const spout = params.downspouts.find((entry) => entry.id === id)
       if (!spout) return { cells: [], inlet: -1 }

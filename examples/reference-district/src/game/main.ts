@@ -127,7 +127,7 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
       { phase: 'fixedSimulate', order: 500, id: 'district.player' },
     ),
     world.frame.add((context) => leaks.step(context.dt), { phase: 'fixedSimulate', order: 600, id: 'district.leaks' }),
-    world.frame.add((context) => runoff.step(context.dt, weather.weather.sample().rain), { phase: 'fixedSimulate', order: 650, id: 'district.runoff' }),
+    world.frame.add((context) => runoff.step(context.dt, weather.weather.sample().rain, weather.weather.sample().groundWetness), { phase: 'fixedSimulate', order: 650, id: 'district.runoff' }),
     world.frame.add((context) => horde.step(context.dt, { nightFactor, viewYaw: player.view.yaw }), { phase: 'fixedSimulate', order: 1500, id: 'district.horde' }),
     world.frame.add(
       (context) => {

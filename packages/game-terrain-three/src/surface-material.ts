@@ -6,7 +6,16 @@ type ThreeLib = typeof THREE_NS
 /** Index of a pattern in the shader's branches. */
 export const patternIndex = (pattern: string | undefined): number => Math.max(0, TERRAIN_PATTERNS.indexOf((pattern ?? 'plain') as (typeof TERRAIN_PATTERNS)[number]))
 
+/** How wet the ground is, 0..1, shared by every ground material (a game sets `.value` from its weather's ground wetness): paving darkens, its roughness falls and, as the wet passes a third, puddles open in its low spots. */
+export const TERRAIN_WET: { value: number } = ((globalThis as { [key: symbol]: { value: number } })[Symbol.for('adatechnology.terrain.wet')] ??= { value: 0 })
+
+/** The share of the paving a puddle covers at a wetness: none under a third, growing to a third of the paving, and the last to close as the ground dries. */
+export const puddleCover = (wetness: number): number => Math.max(0, Math.min(1, (wetness - 0.33) / 0.67)) * 0.34
+
 const SURFACE_GLSL = /* glsl */ `
+uniform float uWet;
+float tsWetK;
+bool tsIsHard(float kind) { return (kind > 3.5 && kind < 6.5) || (kind > 7.5 && kind < 8.5) || (kind > 12.5 && kind < 14.5); }
 float tsHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float tsNoise(vec2 p) {
   vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -116,12 +125,24 @@ vec3 terrainSurface(vec3 base, vec2 xz, float kind) {
 export function createSurfaceMaterial(THREE: ThreeLib): THREE_NS.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 })
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uWet = TERRAIN_WET
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aPattern;\nattribute vec3 aBase;\nattribute vec2 aShade;\nflat varying float vPattern;\nflat varying vec3 vBase;\nvarying vec2 vShade;\nvarying vec2 vGroundXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPattern = aPattern;\nvBase = aBase;\nvShade = aShade;\nvGroundXZ = position.xz;')
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nflat varying float vPattern;\nflat varying vec3 vBase;\nvarying vec2 vShade;\nvarying vec2 vGroundXZ;\n${SURFACE_GLSL}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(terrainSurface(vBase, vGroundXZ, vPattern), vec3(0.012, 0.011, 0.01), vShade.y) * vShade.x;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+diffuseColor.rgb = mix(terrainSurface(vBase, vGroundXZ, vPattern), vec3(0.012, 0.011, 0.01), vShade.y) * vShade.x;
+tsWetK = uWet;
+if (uWet > 0.001) {
+  bool hard = tsIsHard(vPattern);
+  float cover = clamp((uWet - 0.33) / 0.67, 0.0, 1.0) * 0.34;
+  float low = hard ? smoothstep(1.0 - cover - 0.04, 1.0 - cover + 0.04, tsFbm(vGroundXZ * 0.31 + 7.0)) : 0.0;
+  diffuseColor.rgb *= mix(1.0, hard ? 0.62 : 0.8, uWet) * mix(1.0, 0.55, low);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.36, 0.42), low * 0.6);
+  tsWetK = max(uWet * (hard ? 0.7 : 0.35), low);
+}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, tsWetK);')
   }
   material.customProgramCacheKey = () => 'game-terrain-surface'
   return material

@@ -38,11 +38,13 @@ const packages = [
   'game-items-goods',
   'game-items-three',
   'game-props3d',
+  'game-terrain-three',
   'game-urban',
   'game-urban-three',
   'game-vegetation',
   'game-vegetation-species',
   'game-weapons',
+  'game-weather',
   'game-weapons-three',
 ]
 for (const p of packages) {

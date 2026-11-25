@@ -3,6 +3,7 @@ import type * as THREE_NS from 'three'
 import type { CityPlanInput } from '@adatechnology/game-urban'
 import { createRunoff } from '@adatechnology/game-urban/networks'
 import type { GeneratedNetworks, RunoffState } from '@adatechnology/game-urban/networks'
+import { TERRAIN_WET } from '@adatechnology/game-terrain-three'
 import { drawRunoff } from '@adatechnology/game-urban-three'
 import type { DrawnRunoff } from '@adatechnology/game-urban-three'
 
@@ -20,7 +21,7 @@ export type DistrictRunoff = {
   /** The rain on each straight east-west street: where it falls, runs and goes. */
   readonly streets: readonly { readonly id: string; readonly state: RunoffState; readonly drawn: DrawnRunoff }[]
   /** Runs the rain of this step (mm/h) over every street; draws the result every tenth of a second. */
-  step(dt: number, rainMmPerHour: number): void
+  step(dt: number, rainMmPerHour: number, groundWetness?: number): void
   /** A broken storm gallery stops every inlet from taking water. */
   setGalleryBroken(isBroken: boolean): void
   reset(): void
@@ -54,21 +55,26 @@ export function createDistrictRunoff({ THREE, plan, generated, sewers, scene }: 
         road: [x0, axis - half, x1, axis + half],
         beds: [],
         inlets: inlets.map((inlet) => [inlet.x, inlet.z] as const),
+        downspouts: storm.filter((connection) => belongs(connection.at[0], connection.at[2])).map((connection) => [connection.at[0], connection.at[2]] as const),
       })
       scene.add(drawn.root)
       return [{ id: `${line.id}:${index}`, state, drawn }]
     }),
   )
   let since = 0
+  let clock = 0
   return {
     streets,
-    step(dt, rainMmPerHour) {
+    step(dt, rainMmPerHour, groundWetness = 0) {
+      TERRAIN_WET.value = groundWetness
+      clock += dt
       since += dt
       const draw = since >= DRAW_EVERY
       if (draw) since = 0
       for (const street of streets) {
         street.state.step(dt, rainMmPerHour)
-        if (draw) street.drawn.update(Math.min(1, rainMmPerHour / 20))
+        street.drawn.animate(clock)
+        if (draw) street.drawn.update(groundWetness)
       }
     },
     setGalleryBroken(isBroken) {

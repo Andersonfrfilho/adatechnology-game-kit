@@ -36,6 +36,7 @@
     "@adatechnology/game-render-three": "workspace:*",
     "@adatechnology/game-shapes-three": "workspace:*",
     "@adatechnology/game-terrain": "workspace:*",
+    "@adatechnology/game-terrain-three": "workspace:*",
     "@adatechnology/game-urban": "workspace:*",
     "@adatechnology/game-urban-three": "workspace:*",
     "@adatechnology/game-vegetation": "workspace:*",

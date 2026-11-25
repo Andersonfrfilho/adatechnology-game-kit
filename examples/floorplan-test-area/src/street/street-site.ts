@@ -9,6 +9,8 @@ import { breachOf, createRunoff, coverBodyOf, coverThrowOf, drainLeak, leaksOf, 
 import type { LeakState, NetworkLeak, RunoffState, SurfacePiece } from '@adatechnology/game-urban/networks'
 import { buriedSewerOf } from '@adatechnology/game-floorplan-three'
 import type { UrbanThree } from '@adatechnology/game-urban-three'
+import { TERRAIN_WET } from '@adatechnology/game-terrain-three'
+import { createWetness } from '@adatechnology/game-weather'
 import { KERB_WIDTH, createUrbanThree, drawKerbs, drawRunoff } from '@adatechnology/game-urban-three'
 import type { DrawnBuried, DrawnKerbs, DrawnLid, DrawnNetworks, DrawnRunoff, DrawnSurface } from '@adatechnology/game-urban-three'
 
@@ -98,6 +100,8 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
   let isCut = false
   let rain: { state: RunoffState; drawn: DrawnRunoff } | undefined
   let sinceDrawn = 0
+  let clockSeconds = 0
+  const wetness = createWetness()
   let groups: readonly THREE_NS.Object3D[] = []
   const waterOf = new Map<string, NonNullable<Parameters<AreaSite['build']>[0]['houses'][number]['water']>>()
   const dryLots = new Set<string>()
@@ -295,6 +299,7 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
       road: [plan.xRange[0], kerbA, plan.xRange[1], kerbB],
       beds: plan.beds,
       inlets: inlets.map((inlet) => [inlet.x, inlet.z] as const),
+      downspouts: downspouts.map((spout, index) => [spout.x, plan.lots[index]?.connections.find((connection) => connection.network === 'storm')?.at[2] ?? plan.axisZ] as const),
     })
     parent.add(drawnRunoff.root)
     return { state, drawn: drawnRunoff }
@@ -359,10 +364,15 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
       if (rain && worldOf?.environment) {
         const weather = worldOf.environment.get()
         rain.state.step(dt, weather.rain)
+        // the ground wets in two minutes of rain and dries three minutes after it stops (game-weather); the terrain's paving reads it
+        const wet = wetness.update(dt, Math.min(1, weather.rain / 15))
+        TERRAIN_WET.value = Math.max(wet, weather.wetness)
+        clockSeconds += dt
+        rain.drawn.animate(clockSeconds)
         sinceDrawn += dt
         if (sinceDrawn > 0.1) {
           sinceDrawn = 0
-          rain.drawn.update(Math.max(weather.wetness, Math.min(1, weather.rain / 20)))
+          rain.drawn.update(TERRAIN_WET.value)
         }
       }
       for (let index = running.length - 1; index >= 0; index--) {
