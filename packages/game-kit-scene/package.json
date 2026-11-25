@@ -23,6 +23,10 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@adatechnology/game-contracts": "workspace:^",
+    "@adatechnology/game-floorplan": "workspace:^",
+    "@adatechnology/game-floorplan-structure": "workspace:^",
+    "@adatechnology/game-floorplan-three": "workspace:^",
     "@adatechnology/game-kit-defaults": "workspace:^",
     "@adatechnology/game-terrain-three": "workspace:^",
     "@adatechnology/game-urban": "workspace:^",
@@ -39,6 +43,10 @@
     "three": "^0.160.0"
   },
   "devDependencies": {
+    "@adatechnology/game-floorplan-commercial": "workspace:^",
+    "@adatechnology/game-floorplan-residential": "workspace:^",
+    "@adatechnology/game-floorplan-rural": "workspace:^",
+    "@adatechnology/game-shapes-three": "workspace:^",
     "@types/three": "^0.160.0",
     "happy-dom": "^17.4.4",
     "three": "^0.160.1",

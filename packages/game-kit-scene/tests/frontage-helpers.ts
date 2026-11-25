@@ -4,8 +4,8 @@ import { register as registerResidential, residentialTemplateIds } from '@adatec
 import { register as registerRural, ruralTemplateIds } from '@adatechnology/game-floorplan-rural'
 import { register as registerStructure } from '@adatechnology/game-floorplan-structure'
 
-import { planStreet } from '../src/street/street-plan'
-import type { StreetPlan } from '../src/street/street-plan'
+import { planStreet } from '../src/frontage/street-plan'
+import type { StreetPlan } from '../src/frontage/street-plan'
 
 let registered = false
 export function typologies(): readonly string[] {
