@@ -16,6 +16,7 @@ import type { ConnectedLotPlan, DrawnLot, PlanEngine } from './house-connections
 import { drawSpecimens } from './house-connections-specimens.js'
 import type { DrawnSpecimens } from './house-connections-specimens.js'
 import { damageTrialOf, handTrialsOf } from './house-complete.js'
+import type { HandTrial } from './house-complete.js'
 import type { Locale } from './house-tables-data.js'
 
 export { HOUSE_CONNECTIONS_ID }
@@ -78,9 +79,8 @@ function scenariosOf(locale: Locale, module: () => HouseConnectionsModule, layou
         const THREE = three()
         if (!THREE) return expect(false, T('A sala emprestou o three.js', 'The room lent its three.js'))
         const scenery = new Set(CONNECTION_PIECES.filter((piece) => piece.isScenery).map((piece) => piece.item))
-        const trial = { room, step, THREE }
-        const hands = handTrialsOf(trial, spawned)
-        const trials = spawned.map((so, index) => damageTrialOf(trial, so, hands[index] as (typeof hands)[number]))
+        const hands = handTrialsOf({ room, step, THREE }, spawned)
+        const trials = spawned.map((so, index) => damageTrialOf({ room, step, THREE }, so, hands[index] as HandTrial))
         const fails = (key: 'looked' | 'shot' | 'broken', only: (item: string) => boolean): string[] => trials.filter((trial) => only(trial.item) && !trial[key]).map((trial) => trial.item)
         expect(fails('looked', (item) => !scenery.has(item)).length === 0, T(`Vistas pela mira; falharam: ${fails('looked', (item) => !scenery.has(item)).join(', ') || 'nenhuma'}`, `Seen by the aim; failed: ${fails('looked', (item) => !scenery.has(item)).join(', ') || 'none'}`), { failed: fails('looked', (item) => !scenery.has(item)) })
         expect(fails('shot', (item) => !scenery.has(item)).length === 0, T(`Levaram o tiro; falharam: ${fails('shot', (item) => !scenery.has(item)).join(', ') || 'nenhuma'}`, `Took the shot; failed: ${fails('shot', (item) => !scenery.has(item)).join(', ') || 'none'}`), { failed: fails('shot', (item) => !scenery.has(item)) })
