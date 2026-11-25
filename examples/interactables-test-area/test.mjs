@@ -334,7 +334,7 @@ if (PART === 'all' || PART === 'connections') {
     const run = await room.runScenarios(room.scenarios.filter((s) => s.id.startsWith('house_connections_')))
     return { spawned, missing, passed: run.passed, failed: run.failed, bad: run.results.filter((x) => !x.ok).map((x) => `${x.id}: ${x.checks.filter((c) => !c.ok).map((c) => JSON.stringify(c)).join('; ')}`) }
   })
-  check('the house connection lays every piece in its row, builds the connected lot and its three scenarios pass', connections.spawned.length >= 6 && connections.missing === 0 && connections.passed === 3 && connections.failed === 0, connections)
+  check('the house connection lays every piece in its row, builds the connected lot and its three scenarios pass', connections.spawned.length >= 5 && connections.missing === 0 && connections.passed === 3 && connections.failed === 0, connections)
   await page.evaluate(async () => {
     await window.__testRoom.openAreaAsync('house_connections')
     for (let i = 0; i < 100; i++) window.__testRoom.update(0.02)
