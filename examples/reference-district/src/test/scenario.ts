@@ -13,6 +13,9 @@ export type PageChoice = {
   readonly isScripted: boolean
   /** `?energia=enterrada`: the power of the downtown runs under its sidewalks (the periphery keeps its poles). */
   readonly power: 'overhead' | 'underground'
+  /** `?estado=clear` and `?hora=21.5`: hold another weather state and hour than the scenario's (the prints of the sky). */
+  readonly weather: string | undefined
+  readonly hour: number | undefined
 }
 
 export const DEFAULT_SCENARIO: ScenarioId = 'tipico'
@@ -27,6 +30,11 @@ const SCENARIO_TITLE: Readonly<Record<'pt-BR' | 'en', Readonly<Record<ScenarioId
 /** The scenario's name the HUD shows, in `pt-BR` (default) or `en`. */
 export const scenarioTitleOf = (scenario: ScenarioId, locale = 'pt-BR'): string => SCENARIO_TITLE[locale.toLowerCase().startsWith('en') ? 'en' : 'pt-BR'][scenario]
 
+const hourOf = (value: string | null): number | undefined => {
+  const hour = value === null ? Number.NaN : Number(value)
+  return hour >= 0 && hour <= 24 ? hour : undefined
+}
+
 const isScenario = (value: string | null): value is ScenarioId => SCENARIO_IDS.some((id) => id === value)
 
 /** Reads the address; an unknown scenario or camera falls back to the default one (the page always opens). */
@@ -40,7 +48,8 @@ export function parsePageChoice(search: string): PageChoice {
     physics: query.get('solver') === 'own' ? 'own' : 'jolt',
     isScripted: query.get('roteiro') === '1',
     power: query.get('energia') === 'enterrada' ? 'underground' : 'overhead',
-  }
+    weather: query.get('estado') ?? undefined,
+    hour: hourOf(query.get('hora')),  }
 }
 
 /** The script a scenario runs (§5 of the spec: `tipico` and `pior` the street, `caos` the crossing). */
@@ -70,8 +79,8 @@ export function districtOptionsOf({ scripts, choice, container }: { readonly scr
     zombies: choice.isScripted ? 0 : settings.zombies,
     hordeReserve: choice.isScripted ? settings.zombies : 0,
     hordeZones: zonesOfScript(script),
-    weather: WEATHER_OF[settings.weather],
-    hour: HOUR_OF[settings.timeOfDay],
+    weather: choice.weather ?? WEATHER_OF[settings.weather],
+    hour: choice.hour ?? HOUR_OF[settings.timeOfDay],
     ...(settings.lights === undefined ? {} : { lights: settings.lights }),
     ...(settings.fog === undefined ? {} : { fog: settings.fog }),
     camera: choice.camera,

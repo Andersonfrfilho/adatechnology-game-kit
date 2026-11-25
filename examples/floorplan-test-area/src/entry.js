@@ -18,8 +18,11 @@ import { defaultVehicleFleet } from '@adatechnology/game-kit-defaults'
 import { createVehicleKit } from '@adatechnology/game-vehicles'
 import { installFleet } from '@adatechnology/game-vehicles-fleet'
 import { createVehiclesThree } from '@adatechnology/game-vehicles-three'
-import { itemModels } from '@adatechnology/game-items-three'
+import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
+import { createContainedItemModel, itemModels } from '@adatechnology/game-items-three'
 import { createWeaponsTestModule } from '@adatechnology/game-weapons-three/testing'
+import { createWeatherTestModule } from '@adatechnology/game-weather/testing'
+import { createWeatherVisual } from '@adatechnology/game-weather-three/testing'
 import { createStreetSite } from './street/street-site.ts'
 import { FLOORPLAN_AREA_ID, createFloorplanTestModule, floorplanAreaParams } from '@adatechnology/game-floorplan-three/testing'
 
@@ -77,17 +80,22 @@ export const TEST_ROOM_FURNITURE = [
 export function createModule(options = {}) {
   registerPacks()
   // the houses are drawn with the interactables kit and vegetation kit: the adapter that turns the plan into doors, drawers, appliances, sockets and lamps is the package's default (game-floorplan-interactables)
-  return createFloorplanTestModule({
+  // the console reaches the houses through `__floorplanArea.houses[i].house` (its `interactives`: world, entries, drawers and contents) for scripted checks and screenshots
+  const area = createFloorplanTestModule({
     engine,
     groups: GROUPS,
     furniture: options.furniture ?? TEST_ROOM_FURNITURE,
     ...options,
     house: {
-      interactives: { GameInteractables, GameInteractablesHousehold, GameInteractablesThree },
+      // what the furniture holds is drawn as the catalogue's real items (game-items-three), riding the drawer or door from its first frame;
+      // `destructible` tags the drawing with the item's real weight, so one taken in the hand weighs what the catalogue says
+      interactives: { GameInteractables, GameInteractablesHousehold, GameInteractablesThree, itemModel: createContainedItemModel(GOODS_ITEMS, { destructible: true }) },
       vegetation: { GameVegetation: { ...GameVegetation, ...GameVegetationThree }, GameVegetationSpecies },
       ...options.house,
     },
   })
+  Object.assign(globalThis, { __floorplanArea: area })
+  return area
 }
 
 /**
@@ -103,6 +111,11 @@ export function loadInto(room, options = {}) {
   // Load the weapons module so 1st-person arms and 3rd-person avatar hold and animate 3D weapons
   if (!room.modules().some((m) => m.id === 'weapons_area')) {
     room.loadModule(createWeaponsTestModule({ locale: lang, thumbnailBase: '../weapon-svg/', flyRocket: false, items: itemModels }))
+  }
+  // the sky: the weather module with only its sky dome (the room has none of its own), at the hour and weather the bench picks
+  if (!room.modules().some((m) => m.id === 'weather')) {
+    const rain = { far_rain: false, near_rain: false, mist: false, lightning: false, headlights: false, haze: false }
+    room.loadModule(createWeatherTestModule({ locale: lang, fog: false, visual: createWeatherVisual({ layers: rain, rig: false }) }))
   }
   // ?effectlights=0: a blast lights no house surface (what the houses did before `effectLightsIndoors`), to compare with the default
   // ?street=1: the houses stand on a street with its networks, built in stages with the house (the control is the bench's construction level)

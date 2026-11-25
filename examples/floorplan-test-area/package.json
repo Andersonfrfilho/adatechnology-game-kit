@@ -43,6 +43,7 @@
     "@adatechnology/game-weapons": "workspace:*",
     "@adatechnology/game-weapons-three": "workspace:*",
     "@adatechnology/game-weather": "workspace:*",
+    "@adatechnology/game-weather-three": "workspace:*",
     "@types/node": "^22.10.7",
     "@types/three": "^0.160.0",
     "three": "^0.160.1",
