@@ -6,6 +6,7 @@ import type { UtilityNetworks } from '@adatechnology/game-urban/networks'
 import type { ZoneFog } from '@adatechnology/game-weather-three'
 
 import type { DistrictLeaks } from './assemble/leaks'
+import type { DistrictParking } from './assemble/parking'
 import type { DistrictRunoff } from './assemble/runoff'
 import type { DistrictWeather } from './assemble/weather'
 import type { DistrictSewers } from './assemble/networks'
@@ -68,6 +69,8 @@ export type District = {
   readonly leaks: DistrictLeaks
   /** The rain on the streets: gutters to the inlets, the houses' downspouts, the sidewalks (`createDistrictRunoff`). */
   readonly runoff: DistrictRunoff
+  /** The marked bays along the kerbs, the lowered kerbs and the parked cars (`createDistrictParking`). */
+  readonly parking: DistrictParking
   /** The weather held for the run: a probe may force another state. */
   readonly weather: DistrictWeather
   readonly houses: Houses

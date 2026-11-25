@@ -61,3 +61,5 @@ export { DEFAULT_LEAK_RULES, drainLeak, leaksOf, powerOutageOf, startLeak, water
 export type { LeakRule, LeakRules, LeaksOptions, LeakState, NetworkEvent, NetworkLeak, NetworkOutage, Severed } from './leaks'
 export { BED_SOAK, DRY_SECONDS, GUTTER_SPEED, GUTTER_WIDTH, INLET_CAPACITY, POND_AREA, SHEET_SPEED, SIDEWALK_FALL, createRunoff } from './runoff'
 export type { RunoffBalance, RunoffBed, RunoffDownspout, RunoffInlet, RunoffParams, RunoffState } from './runoff'
+export { PARKING_RULES, PARKING_VIOLATION, forbiddenZonesOf, parkedCarsOf, planBays, validateBays } from './parking'
+export type { KerbObstacles, KerbSide, ParkedCar, ParkingBay, ParkingViolation, ParkingViolationCode } from './parking'

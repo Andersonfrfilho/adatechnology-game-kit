@@ -14,12 +14,23 @@ import * as GameInteractablesThree from '@adatechnology/game-interactables-three
 import * as GameVegetation from '@adatechnology/game-vegetation'
 import * as GameVegetationThree from '@adatechnology/game-vegetation/three'
 import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
+import { defaultVehicleFleet } from '@adatechnology/game-kit-defaults'
+import { createVehicleKit } from '@adatechnology/game-vehicles'
+import { installFleet } from '@adatechnology/game-vehicles-fleet'
+import { createVehiclesThree } from '@adatechnology/game-vehicles-three'
 import { itemModels } from '@adatechnology/game-items-three'
 import { createWeaponsTestModule } from '@adatechnology/game-weapons-three/testing'
 import { createStreetSite } from './street/street-site.ts'
 import { FLOORPLAN_AREA_ID, createFloorplanTestModule, floorplanAreaParams } from '@adatechnology/game-floorplan-three/testing'
 
 export { FLOORPLAN_AREA_ID, createFloorplanTestModule, createWeaponsTestModule, createStreetSite }
+
+/** The fleet's cars for the parked bays of the street (`game-vehicles-three`, the lite build: scenery until someone boards one). */
+function makeVehicles(THREE) {
+  const kit = createVehicleKit({ THREE, locale: 'pt-BR' })
+  installFleet(kit)
+  return createVehiclesThree(THREE, { kit, fleet: defaultVehicleFleet() })
+}
 
 let registered = false
 /** Puts the content packs in the engine (once). The rural pack extends the residential one, so that goes before it; the structure pack gives every plan its pillars, beams and roof. */
@@ -95,7 +106,7 @@ export function loadInto(room, options = {}) {
   }
   // ?effectlights=0: a blast lights no house surface (what the houses did before `effectLightsIndoors`), to compare with the default
   // ?street=1: the houses stand on a street with its networks, built in stages with the house (the control is the bench's construction level)
-  const site = params.get('street') === '1' ? createStreetSite({ vegetation: { GameVegetation: { ...GameVegetation, ...GameVegetationThree }, GameVegetationSpecies } }) : undefined
+  const site = params.get('street') === '1' ? createStreetSite({ vehicles: makeVehicles, vegetation: { GameVegetation: { ...GameVegetation, ...GameVegetationThree }, GameVegetationSpecies } }) : undefined
   const house = params.get('effectlights') === '0' ? { effectLightsIndoors: false, ...options.house } : options.house
   // ?template=mansion&seed=4&state=abandoned opens straight on that house
   const area = createModule({ world: room.world, renderer: room.renderer, arenaSize: arena >= 14 ? arena : 40, ...(site ? { site } : {}), ...floorplanAreaParams(globalThis.location?.search ?? ''), ...options, ...(house ? { house } : {}), locale: lang })

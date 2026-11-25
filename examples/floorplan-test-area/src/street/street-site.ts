@@ -5,14 +5,14 @@
 import type * as THREE_NS from 'three'
 import type { GroundExcavation, GroundZone } from '@adatechnology/game-contracts'
 import type { AreaSite, AreaSiteGround, AreaSiteStage } from '@adatechnology/game-floorplan-three/testing'
-import { breachOf, createRunoff, coverBodyOf, coverThrowOf, drainLeak, leaksOf, openingOf, startLeak, waterOutageOf } from '@adatechnology/game-urban/networks'
-import type { LeakState, NetworkLeak, RunoffState, SurfacePiece } from '@adatechnology/game-urban/networks'
+import { breachOf, createRunoff, parkedCarsOf, planBays, validateBays, coverBodyOf, coverThrowOf, drainLeak, leaksOf, openingOf, startLeak, waterOutageOf } from '@adatechnology/game-urban/networks'
+import type { KerbObstacles, LeakState, NetworkLeak, ParkedCar, ParkingBay, ParkingViolation, RunoffState, SurfacePiece } from '@adatechnology/game-urban/networks'
 import { buriedSewerOf } from '@adatechnology/game-floorplan-three'
 import type { UrbanThree } from '@adatechnology/game-urban-three'
 import { TERRAIN_SKY, TERRAIN_WET } from '@adatechnology/game-terrain-three'
 import { createWetness } from '@adatechnology/game-weather'
-import { KERB_WIDTH, createUrbanThree, drawKerbs, drawRunoff } from '@adatechnology/game-urban-three'
-import type { DrawnBuried, DrawnKerbs, DrawnLid, DrawnNetworks, DrawnRunoff, DrawnSurface } from '@adatechnology/game-urban-three'
+import { KERB_WIDTH, createUrbanThree, drawKerbs, drawParking, drawRunoff, kerbRunsOf } from '@adatechnology/game-urban-three'
+import type { DrawnBuried, DrawnKerbs, DrawnLid, DrawnNetworks, DrawnParking, DrawnRunoff, DrawnSurface } from '@adatechnology/game-urban-three'
 
 import { STREET, planStreet } from './street-plan'
 import type { StreetPlan } from './street-plan'
@@ -64,7 +64,15 @@ export type StreetWorld = {
 /** The liquid of `game-fluids` each content of a pipe leaks: the drainage runs clear when it rains. */
 const LIQUID_OF = { water: 'water', sewage: 'sewage', stormwater: 'water' } as const
 
+/** Builds the parked cars (`game-vehicles-three`): a model of the fleet by id, with its size. Absent, the bays stay empty. */
+export type VehicleMaker = (THREE: typeof THREE_NS) => { build(ref: string, options: { quality: 'lite'; seed: number }): { readonly group: THREE_NS.Object3D; readonly width: number; readonly length: number } }
+
+/** The models parked in the bays: ordinary cars of the fleet. */
+const PARKED_MODELS = ['compact_hatch', 'police_sedan'] as const
+
 export type StreetSite = AreaSite & {
+  /** The parking along the kerbs: the bays, what the rules say of them (none broken), the lowered kerbs and the cars standing in them. */
+  parking(): { readonly bays: readonly ParkingBay[]; readonly violations: readonly ParkingViolation[]; readonly obstacles: KerbObstacles; readonly cars: readonly ParkedCar[]; readonly drawn: DrawnParking } | undefined
   /** Watches the room's ground: a blow that reaches a pipe or a cover breaks it and opens a leak. Returns what undoes it. */
   watch(world: StreetWorld): () => void
   /** Digs the street open along the house's sewer (the collector into the inspection box, the lateral out of it to the street collector) to see the pipes; the host refreshes the ground (set the level again). */
@@ -81,7 +89,7 @@ export type StreetSite = AreaSite & {
   drawn(): { readonly networks: DrawnNetworks; readonly surface: DrawnSurface; readonly buried: DrawnBuried; readonly roots: readonly THREE_NS.Object3D[]; readonly furniture: readonly THREE_NS.Object3D[]; readonly trees: number } | undefined
 }
 
-export function createStreetSite({ vegetation }: { readonly vegetation?: { readonly GameVegetation: Vegetation; readonly GameVegetationSpecies: Species } } = {}): StreetSite {
+export function createStreetSite({ vegetation, vehicles }: { readonly vehicles?: VehicleMaker; readonly vegetation?: { readonly GameVegetation: Vegetation; readonly GameVegetationSpecies: Species } } = {}): StreetSite {
   let planned: StreetPlan | undefined
   let drawn: ReturnType<StreetSite['drawn']>
   let scene: THREE_NS.Object3D | undefined
@@ -99,6 +107,8 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
   let sceneOf: THREE_NS.Object3D | undefined
   let isCut = false
   let rain: { state: RunoffState; drawn: DrawnRunoff } | undefined
+  let parked: ReturnType<StreetSite['parking']>
+  let carsRoot: THREE_NS.Object3D | undefined
   let sinceDrawn = 0
   let clockSeconds = 0
   const wetness = createWetness()
@@ -133,6 +143,11 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
     }
     lids.clear()
     rain?.drawn.dispose()
+    parked?.drawn.dispose()
+    parked = undefined
+    carsRoot?.traverse((object) => { const mesh = object as THREE_NS.Mesh; mesh.geometry?.dispose?.() })
+    carsRoot?.removeFromParent()
+    carsRoot = undefined
     rain?.state.reset()
     rain = undefined
     for (const lot of dryLots) setWater(lot, true)
@@ -219,6 +234,8 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
       if (object.name === 'network:drops') object.visible = level >= CONNECTED
     })
     if (rain) rain.drawn.root.visible = done(3)
+    if (parked) parked.drawn.root.visible = done(2)
+    if (carsRoot) carsRoot.visible = done(4)
     if (kerbRoot) kerbRoot.visible = done(2)
     if (bedRoot) bedRoot.visible = done(3)
     if (treeRoot) treeRoot.visible = done(3)
@@ -305,11 +322,50 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
     return { state, drawn: drawnRunoff }
   }
 
+  /** The lowered kerbs: where a lot's vehicle gate (garage, cargo) opens on the street, the kerb has no stone. */
+  const drivewaysOf = (plan: StreetPlan): { readonly x0: number; readonly x1: number }[] =>
+    plan.lots.flatMap((lot) => (lot.house.plan.lot?.gates ?? []).filter((gate) => gate.type !== 'pedestrian' && gate.side === 'front').map((gate) => ({ x0: lot.house.x - gate.u - gate.width / 2, x1: lot.house.x - gate.u + gate.width / 2 })))
+
+  /** Marked bays on both kerbs where the rules allow, the lowered kerbs' ramps and, in some bays, cars of the fleet (the same for the same plan). */
+  const parkOf = (T: typeof THREE_NS, plan: StreetPlan, surface: DrawnSurface, parent: THREE_NS.Object3D): NonNullable<ReturnType<StreetSite['parking']>> => {
+    const sideOf = (z: number): 0 | 1 => (z < plan.axisZ ? 0 : 1)
+    const driveways = drivewaysOf(plan).map((way) => ({ ...way, side: 0 as const }))
+    const obstacles: KerbObstacles = {
+      x0: plan.xRange[0],
+      x1: plan.xRange[1],
+      inlets: surface.pieces.filter((piece) => piece.kind === 'inlet_grate').map((piece) => ({ x: piece.at[0], side: sideOf(piece.at[2]) })),
+      hydrants: surface.pieces.filter((piece) => piece.kind === 'hydrant').map((piece) => ({ x: piece.at[0], side: sideOf(piece.at[2]) })),
+      driveways,
+      crossings: [],
+    }
+    const bays = ([0, 1] as const).flatMap((side) => planBays(obstacles, side))
+    const kerbA = plan.axisZ - STREET.width / 2
+    const drawn = drawParking(T, { bays, kerbZ: [kerbA, kerbA + STREET.width], lowered: driveways })
+    parent.add(drawn.root)
+    const cars = parkedCarsOf({ bays, seed: plan.lots.length * 1000 + Math.round(plan.xRange[0]), share: 0.55, refs: PARKED_MODELS })
+    if (vehicles && cars.length > 0) {
+      const maker = vehicles(T)
+      carsRoot = new T.Group()
+      carsRoot.name = 'street:parked'
+      cars.forEach((car, index) => {
+        const bay = bays.find((entry) => entry.id === car.bay)!
+        const vehicle = maker.build(car.ref, { quality: 'lite', seed: index + 1 })
+        const [x, z] = drawn.centreOf(bay)
+        vehicle.group.position.set(x + car.along, 0, z)
+        vehicle.group.rotation.y = (bay.side === 0 ? -Math.PI / 2 : Math.PI / 2) + car.yaw
+        carsRoot!.add(vehicle.group)
+      })
+      parent.add(carsRoot)
+    }
+    return { bays, violations: validateBays(bays, obstacles), obstacles, cars, drawn }
+  }
+
   const drawBeds = (THREE: typeof THREE_NS, plan: StreetPlan, parent: THREE_NS.Object3D): void => {
     const [x0, x1] = plan.xRange
     const road = plan.axisZ - STREET.width / 2
     // the kerb along the road's edge on both sides; the gutter is the road's own strip beside it
-    kerbs = drawKerbs(THREE, { kerbs: [[x0, road - KERB_WIDTH, x1, road], [x0, road + STREET.width, x1, road + STREET.width + KERB_WIDTH]], beds: plan.beds })
+    const gaps = drivewaysOf(plan)
+    kerbs = drawKerbs(THREE, { kerbs: [...kerbRunsOf({ x0, x1, z0: road - KERB_WIDTH, z1: road, gaps }), [x0, road + STREET.width, x1, road + STREET.width + KERB_WIDTH]], beds: plan.beds })
     kerbRoot = kerbs.kerb
     bedRoot = kerbs.beds
     parent.add(kerbRoot, bedRoot)
@@ -351,6 +407,7 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
       drawBeds(T, planned, parent)
       const trees = drawTrees(T, planned, parent)
       rain = runoffOf(T, planned, surface, parent)
+      parked = parkOf(T, planned, surface, parent)
       drawn = { networks: net, surface, buried, roots: [net.root, surface.root, buried.root], furniture: [kerbRoot, bedRoot, ...(treeRoot ? [treeRoot] : [])].filter((root): root is THREE_NS.Object3D => root !== undefined), trees }
       setLevel(level)
     },
@@ -405,6 +462,7 @@ export function createStreetSite({ vegetation }: { readonly vegetation?: { reado
       setLevel(level)
     },
     runoff: () => rain,
+    parking: () => parked,
     outages: () => ({ dryLots, lids: [...lids.keys()] }),
     leaks: () => ({ opened, running: running.map((entry) => entry.state) }),
     clear,

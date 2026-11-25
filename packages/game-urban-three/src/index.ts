@@ -1,5 +1,7 @@
 export { createUrbanThree } from './draw'
 export { KERB_HEIGHT, KERB_WIDTH, drawKerbs } from './kerbs'
+export { drawParking, kerbRunsOf } from './parking'
+export type { DrawnParking, ParkingDrawParams } from './parking'
 export { drawRunoff } from './runoff'
 export type { DrawnRunoff, RunoffDrawParams } from './runoff'
 export type { DrawnKerbs, KerbParams } from './kerbs'

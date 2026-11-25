@@ -117,6 +117,9 @@ importers:
       '@adatechnology/game-items-three':
         specifier: workspace:*
         version: link:../../packages/game-items-three
+      '@adatechnology/game-kit-defaults':
+        specifier: workspace:*
+        version: link:../../packages/game-kit-defaults
       '@adatechnology/game-props3d':
         specifier: workspace:*
         version: link:../../packages/game-props3d
@@ -141,6 +144,15 @@ importers:
       '@adatechnology/game-vegetation-species':
         specifier: workspace:*
         version: link:../../packages/game-vegetation-species
+      '@adatechnology/game-vehicles':
+        specifier: workspace:*
+        version: link:../../packages/game-vehicles
+      '@adatechnology/game-vehicles-fleet':
+        specifier: workspace:*
+        version: link:../../packages/game-vehicles-fleet
+      '@adatechnology/game-vehicles-three':
+        specifier: workspace:*
+        version: link:../../packages/game-vehicles-three
       '@adatechnology/game-weapons':
         specifier: workspace:*
         version: link:../../packages/game-weapons
