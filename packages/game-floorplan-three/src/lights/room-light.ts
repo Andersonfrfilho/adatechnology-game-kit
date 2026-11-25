@@ -83,14 +83,16 @@ export function installLightsRoomLight(K: Kernel, shared: Shared): void {
         const lim = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
         A.invalidate = () => { if (lease) { lease.invalidateShadow(); return; } for (let i = 0; i < NS; i++) (PL[i] as THREE_NS.PointLight).shadow.needsUpdate = true; };
         // houses: [house] (or one house); focus: world THREE.Vector3 (first-person camera or orbit target); op: {maxFloor: -1 all, focusHouse, focusRoom: id of the room the camera is in}
-        A.update = function (houseOrList, focus, options) {
-          const op = options || {}, houses = (Array.isArray(houseOrList) ? houseOrList : [houseOrList]).filter((h): h is LitHouse => !!h); _f.set(focus.x, focus.y, focus.z);
-          const rooms: LampGroup[] = [], exterior: LampGroup[] = [];
-          for (const house of houses) {
-            if (house.group && !house.group.visible) continue; house.house.updateMatrixWorld(true); const M = house.house.matrixWorld, by = new Map<unknown, LampGroup>();
-            for (const l of house.lights.list) {
+        type HouseCache = { floorMax: number; on: boolean[]; matrix: Float64Array; groups: LampGroup[] };
+        const groupCache = new WeakMap<LitHouse, HouseCache>();
+        const sameMatrix = (a: Float64Array, b: ArrayLike<number>): boolean => { for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false; return true; };
+        const buildGroups = (house: LitHouse, op: { floorMax?: number }, cache: HouseCache): void => {
+          const M = house.house.matrixWorld, by = new Map<unknown, LampGroup>();
+          for (let i = 0; i < 16; i++) cache.matrix[i] = M.elements[i] as number;
+          for (const l of house.lights.list) cache.on.push(house.lightOn(l.roomId));
+          for (const l of house.lights.list) {
               if (op.floorMax != null && op.floorMax >= 0 && (l.floor as number) > op.floorMax) continue; if (!house.lightOn(l.roomId)) continue;
-              const k = l.type === 'outdoor' ? 'ext:' + (l.id || exterior.length) : (l.roomId != null ? l.roomId : l.room); let g = by.get(k); if (!g) by.set(k, g = newGroup(k, house, l.type === 'outdoor')); g.ls.push(l);
+              const k = l.type === 'outdoor' ? 'ext:' + (l.id || 0) : (l.roomId != null ? l.roomId : l.room); let g = by.get(k); if (!g) by.set(k, g = newGroup(k, house, l.type === 'outdoor')); g.ls.push(l);
             }
             for (const g of by.values()) {
               const ls = g.ls, n = ls.length; let cx = 0, cy = 0, cz = 0, range = 0; for (const l of ls) { _p.set(l.x, l.y, l.z).applyMatrix4(M); cx += _p.x; cy += _p.y; cz += _p.z; range = Math.max(range, l.range || 5); } cx /= n; cy /= n; cz /= n; g.pos = [cx, cy, cz]; g.color = (ls[0] as LightRequest).color; g.n = n; g.range = range;
@@ -103,12 +105,27 @@ export function installLightsRoomLight(K: Kernel, shared: Shared): void {
                 g.rects = rs; g.floor = c.floor; g.exclusion = null; g.roomId = c;
                 let dm = 0; for (const [a, b, c2, d] of rs) for (const [x, z] of [[a, b], [c2, b], [a, d], [c2, d]]) dm = Math.max(dm, Math.hypot(x - cx, z - cz)); g.dm = dm;
               }
+              cache.groups.push(g);
+            }
+        };
+        A.update = function (houseOrList, focus, options) {
+          const op = options || {}, houses = (Array.isArray(houseOrList) ? houseOrList : [houseOrList]).filter((h): h is LitHouse => !!h); _f.set(focus.x, focus.y, focus.z);
+          const rooms: LampGroup[] = [], exterior: LampGroup[] = [];
+          for (const house of houses) {
+            if (house.group && !house.group.visible) continue;
+            // the lamps' groups (their boxes, positions and ranges) depend on the house's structure, its place and which lamps are on: built once, again only when one of those changes
+            const floorMax = op.floorMax != null ? op.floorMax : -1, lamps = house.lights.list; let cache = groupCache.get(house);
+            if (cache && (cache.floorMax !== floorMax || cache.on.length !== lamps.length || !sameMatrix(cache.matrix, house.house.matrixWorld.elements))) cache = undefined;
+            for (let i = 0; cache && i < lamps.length; i++) if (cache.on[i] !== house.lightOn((lamps[i] as { roomId: unknown }).roomId)) cache = undefined;
+            if (!cache) { cache = { floorMax, on: [], matrix: new Float64Array(16), groups: [] }; groupCache.set(house, cache); house.house.updateMatrixWorld(true); buildGroups(house, op, cache); }
+            for (const g of cache.groups) {
               // distance from the camera to the room (box), 0 if inside it
               let dd = 1e9; for (const [a, b, c2, d] of g.rects) { const dx = Math.max(a - _f.x, 0, _f.x - c2), dz = Math.max(b - _f.z, 0, _f.z - d); dd = Math.min(dd, Math.hypot(dx, dz)); } const dy = Math.max(g.y[0] - _f.y, 0, _f.y - g.y[1]); g.d = Math.hypot(dd, dy * 2.5);
               if (op.focusRoom && house === op.focusHouse && g.k === op.focusRoom) g.d = -1;
               (g.exterior ? exterior : rooms).push(g);
             }
           }
+
           const seatedKey = (g: LampGroup): string => (g.house.group as THREE_NS.Object3D).uuid + '|' + g.k;
           for (const g of rooms.concat(exterior)) if (g.d >= 0 && seated.includes(seatedKey(g))) g.d = Math.max(0, g.d - STICKY_SLOT_BONUS);
           rooms.sort((a, b) => a.d - b.d); exterior.sort((a, b) => a.d - b.d);
@@ -133,6 +150,9 @@ export function installLightsRoomLight(K: Kernel, shared: Shared): void {
   // window the point is next to; with `effectLightsIndoors: false` they light no house surface at all (empty box). Works without `lighting()`: a game that lights its rooms some other way still gets the blast.
   const effectsByBudget = new WeakMap<LightBudget, EffectLighting>();
   const OPENING_REACH = 2.5, OPENING_SIDE = 0.6;
+  type HouseBoxes = { matrix: Float64Array; boxes: RoomBox[]; bounds: [number, number, number, number, number, number] };
+  const boxesByHouse = new WeakMap<LitHouse, HouseBoxes>();
+  const sameBoxMatrix = (a: Float64Array, b: ArrayLike<number>): boolean => { for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false; return true; };
   function effectLights(options?: { budget?: LightBudget; ours?: readonly number[] }): EffectLighting {
     const o = options || {}; const budget = o.budget; if (!budget) throw new Error('effectLights: a LightBudget is required');
     const known = effectsByBudget.get(budget); if (known && !o.ours) return known;
@@ -170,17 +190,31 @@ export function installLightsRoomLight(K: Kernel, shared: Shared): void {
     const A: EffectLighting = {
       /** Once per frame, after the budget's `present`: points the mask of every lit slot that is not the house's at the rooms its light reaches. */
       update(houses) {
-        const indoors = cfg.effectLightsIndoors !== false, list = (Array.isArray(houses) ? houses : [houses]).filter((h): h is LitHouse => !!h), cache = new Map<LitHouse, RoomBox[]>();
+        const indoors = cfg.effectLightsIndoors !== false, list = (Array.isArray(houses) ? houses : [houses]).filter((h): h is LitHouse => !!h);
+        // the room boxes of a house and the box round them all are built once and again only when the house moves; a light farther from that box than a door or window can reach lights nothing in it
+        const entries: (HouseBoxes | undefined)[] = list.map((house) => {
+          if (house.group && !house.group.visible) return undefined;
+          let entry = boxesByHouse.get(house);
+          if (!entry || !sameBoxMatrix(entry.matrix, house.house.matrixWorld.elements)) {
+            house.house.updateMatrixWorld(true);
+            const M = house.house.matrixWorld, boxes = roomBoxes(house, M); let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9;
+            for (const q of boxes) { for (const r of q.rs) { x0 = Math.min(x0, r[0]); z0 = Math.min(z0, r[1]); x1 = Math.max(x1, r[2]); z1 = Math.max(z1, r[3]); } y0 = Math.min(y0, q.y[0]); y1 = Math.max(y1, q.y[1]); }
+            entry = { matrix: Float64Array.from(M.elements), boxes, bounds: [x0, z0, x1, z1, y0, y1] }; boxesByHouse.set(house, entry);
+          }
+          return entry;
+        });
+        const reach = OPENING_REACH + OPENING_SIDE;
         for (let at = 0; at < size; at++) {
           if (ours.has(at)) continue; const light = budget.group.children[at] as THREE_NS.PointLight | undefined;
           if (!indoors || !light || !light.isPointLight || !(light.intensity > 0) || !light.visible) { clear(at); continue; }
-          const into = new Map<HouseRoom, RoomBox>(); P0.set(light.position.x, light.position.y, light.position.z);
-          for (const house of list) {
-            if (house.group && !house.group.visible) continue; house.house.updateMatrixWorld(true); const M = house.house.matrixWorld;
-            let boxes = cache.get(house); if (!boxes) cache.set(house, boxes = roomBoxes(house, M));
-            const here = boxAt(boxes, P0.x, P0.y, P0.z); if (here) into.set(here.c, here); openingSides(house, M, boxes, into);
+          P0.set(light.position.x, light.position.y, light.position.z); let into: Map<HouseRoom, RoomBox> | undefined;
+          for (let i = 0; i < list.length; i++) {
+            const entry = entries[i], house = list[i] as LitHouse; if (!entry) continue; const b = entry.bounds;
+            if (P0.x < b[0] - reach || P0.x > b[2] + reach || P0.z < b[1] - reach || P0.z > b[3] + reach || P0.y < b[4] - reach || P0.y > b[5] + reach) continue;
+            into = into || new Map<HouseRoom, RoomBox>();
+            const here = boxAt(entry.boxes, P0.x, P0.y, P0.z); if (here) into.set(here.c, here); openingSides(house, house.house.matrixWorld, entry.boxes, into);
           }
-          if (into.size) write(at, into); else clear(at);
+          if (into && into.size) write(at, into); else clear(at);
         }
       },
     };

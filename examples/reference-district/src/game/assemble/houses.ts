@@ -165,6 +165,7 @@ export function createHouses({ THREE, world, scene, lots, isNight }: HousesParam
     house.destruction.activate()
     return { lot, plan, house, placement, footprint: footprintOf(placement, size), overflow: overflowOf(lot.rect, lot.front, size) }
   })
+  const houseList = list.map((placed) => placed.house)
   let sincePlan = PLAN_EVERY_SECONDS
   // at night the rooms whose lamps are on (and whose grid is up) light their windows through a few slots of the world's light budget, near the camera
   const rooms = isNight === true ? renderer.lighting({ scene, n: NIGHT_ROOM_LIGHTS, shadows: 0, external: NIGHT_OUTSIDE_LIGHTS, budget: world.lights }) : undefined
@@ -181,10 +182,10 @@ export function createHouses({ THREE, world, scene, lots, isNight }: HousesParam
       sincePlan += dt
       if (sincePlan >= PLAN_EVERY_SECONDS) {
         sincePlan = 0
-        planLod(list.map((placed) => placed.house), focus, HOUSE_DRAW_CALL_BUDGET)
+        planLod(houseList, focus, HOUSE_DRAW_CALL_BUDGET)
       }
       for (const placed of list) placed.house.update(dt, time)
-      rooms?.update(list.map((placed) => placed.house), { x: focus.x, y: focus.y, z: focus.z })
+      rooms?.update(houseList, focus)
     },
     dispose() {
       unregister()
