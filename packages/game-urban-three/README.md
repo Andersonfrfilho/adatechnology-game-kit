@@ -81,3 +81,7 @@ through `shapeGeometries(THREE)` of `@adatechnology/game-shapes-three`: the same
 ## Kerbs and planting beds
 
 `drawKerbs(THREE, { kerbs, beds })` lays the kerb stones along a road's edge and four round each planting bed (canteiro), standing on the road's level; the bed's lawn is the ground's own zone.
+
+## Runoff
+
+`createRunoff` (`game-urban/networks`) is the rain on a street as data: downspouts, sidewalk (2 % fall to the kerb), planting beds (soak first, then run over), gutters running to the inlets (a blocked grate or a broken gallery ponds) with a balance that conserves every litre; `drawRunoff` here draws it (film in the gutter, sheet on the sidewalk, puddles, soaked beds, wet paving).
