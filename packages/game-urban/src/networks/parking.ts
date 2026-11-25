@@ -16,8 +16,9 @@ export const PARKING_RULES = {
   drivewayClear: 0.5,
   /** Before a pedestrian crossing. */
   crossingClear: 5,
-  /** A motorcycle bay (CTB/CET practice): marked "MOTO", this deep, bikes standing across the kerb with the rear wheel to it. */
-  motoBayDepth: 2,
+  /** A motorcycle bay (CTB/CET practice): bikes standing across the kerb, rear wheel to it (`bikeLength`), then the painted word "MOTO" in the front of the bay. */
+  motoBayDepth: 2.6,
+  bikeLength: 2,
   /** The shortest motorcycle bay worth marking: three bikes. Longer than a car bay is never marked. */
   motoMinLength: 2.5,
   /** Kerb length one parked bike takes (0.8 to 1.0 m once the bay is split evenly). */

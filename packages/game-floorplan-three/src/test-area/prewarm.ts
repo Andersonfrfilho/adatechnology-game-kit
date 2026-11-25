@@ -30,13 +30,13 @@ export function prewarmProbes({ THREE, groups, mask }: Params): THREE_NS.Mesh[] 
       for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (material && isLit(material)) bases.set(signatureOf(material), material)
     })
   }
-  const dummy = { texture: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1), rect: new THREE.Vector4(0, 0, 1, 1), alongU: true }
-  dummy.texture.needsUpdate = true
+  const placeholder = { texture: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1), rect: new THREE.Vector4(0, 0, 1, 1), alongU: true }
+  placeholder.texture.needsUpdate = true
   const geometry = new THREE.BoxGeometry(0.01, 0.01, 0.01)
   const probes: THREE_NS.Mesh[] = []
   for (const base of bases.values()) {
     for (const variant of mask ? [base, mask(base.clone())] : [base]) {
-      const probe = new THREE.Mesh(geometry, breachShellMaterial(THREE, variant, dummy))
+      const probe = new THREE.Mesh(geometry, breachShellMaterial(THREE, variant, placeholder))
       probe.name = 'prewarm-breach-shell'
       probe.castShadow = true
       probe.frustumCulled = false
@@ -44,7 +44,7 @@ export function prewarmProbes({ THREE, groups, mask }: Params): THREE_NS.Mesh[] 
     }
   }
   // the bricks and stones a breach lays bare: an instanced, shadow-casting mesh with a colour per instance
-  const units = new THREE.InstancedMesh(geometry, breachUnitsMaterial(THREE, dummy), 1)
+  const units = new THREE.InstancedMesh(geometry, breachUnitsMaterial(THREE, placeholder), 1)
   units.setColorAt(0, new THREE.Color(0xffffff))
   units.name = 'prewarm-breach-units'
   units.castShadow = true

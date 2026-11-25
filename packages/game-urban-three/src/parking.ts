@@ -14,7 +14,7 @@ export type ParkingDrawParams = {
   readonly lowered: readonly { readonly x0: number; readonly x1: number; readonly side: 0 | 1 }[]
 }
 
-export type DrawnParking = { readonly root: THREE_NS.Object3D; /** The centre of a bay's lane: where a car stands, or the middle of the moto bay's depth (x, z). */ centreOf(bay: ParkingBay): readonly [number, number]; dispose(): void }
+export type DrawnParking = { readonly root: THREE_NS.Object3D; /** The centre of a bay's lane: where a car stands, or the middle of a bike (x, z). */ centreOf(bay: ParkingBay): readonly [number, number]; dispose(): void }
 
 const PAINT = 0xf0f0ea
 const LINE = 0.1
@@ -23,8 +23,8 @@ const GLYPH_HEIGHT = 0.5
 const GLYPH_WIDTH = 0.34
 const GLYPH_GAP = 0.12
 const STROKE = 0.08
-/** The word stands just past the bay's front line: the bikes cover the bay's whole depth, so inside it the word would be hidden. */
-const WORD_OFFSET = 0.35
+/** The word's middle, this far inside the bay's front line: the bikes stand behind it (the bay is `bikeLength` plus the word's strip deep). */
+const WORD_OFFSET = 0.3
 
 type Stroke = readonly [u0: number, v0: number, u1: number, v1: number]
 /** The letters of "MOTO" as strokes on a unit box (u across, v up): painted road lettering, no texture. */
@@ -75,7 +75,7 @@ export function drawParking(THREE: Three, { bays, kerbZ, lowered }: ParkingDrawP
     // the word reads from the sidewalk of its side: left to right as that person sees it, its top toward the road
     const word = MOTO_WORD.length * GLYPH_WIDTH + (MOTO_WORD.length - 1) * GLYPH_GAP
     const sign = bay.side === 0 ? -1 : 1
-    const centre: readonly [number, number] = [(bay.x0 + bay.x1) / 2, far - sign * WORD_OFFSET]
+    const centre: readonly [number, number] = [(bay.x0 + bay.x1) / 2, far + sign * WORD_OFFSET]
     MOTO_WORD.forEach((letter, index) => {
       const start = -word / 2 + index * (GLYPH_WIDTH + GLYPH_GAP)
       for (const [u0, v0, u1, v1] of GLYPHS[letter]) {
@@ -123,7 +123,7 @@ export function drawParking(THREE: Three, { bays, kerbZ, lowered }: ParkingDrawP
   }
   return {
     root,
-    centreOf: (bay) => [(bay.x0 + bay.x1) / 2, bayKindOf(bay) === 'moto' ? kerbZ[bay.side] + (bay.side === 0 ? 1 : -1) * PARKING_RULES.motoBayDepth / 2 : laneMid(bay.side)],
+    centreOf: (bay) => [(bay.x0 + bay.x1) / 2, bayKindOf(bay) === 'moto' ? kerbZ[bay.side] + (bay.side === 0 ? 1 : -1) * PARKING_RULES.bikeLength / 2 : laneMid(bay.side)],
     dispose() {
       box.dispose()
       paint.dispose()
