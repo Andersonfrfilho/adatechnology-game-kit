@@ -52,4 +52,8 @@
 "networks/night_failing":{"hash":"3d987467","objects":11},
 "networks/surface":{"hash":"8460241a","objects":3},
 "networks/buried":{"hash":"f197b9dc","objects":4},
-"networks/lids":{"hash":"e9d7afd0","objects":258}}
+"networks/lids":{"hash":"e9d7afd0","objects":258},
+"networks/underground_night":{"hash":"a2c94f8b","objects":5},
+"networks/underground_surface":{"hash":"28378905","objects":3},
+"networks/underground_buried":{"hash":"20780a8c","objects":5},
+"networks/underground_lids":{"hash":"e8cebcb4","objects":81}}
