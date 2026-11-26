@@ -14,12 +14,17 @@ const LAPTOP: [number, number, number] = [0.33, 0.02, 0.23]
  */
 /** A world whose sweep meets the top a piece slides on, as the room's does (`sweepBox` against the destruction world, where the top is an object too). */
 class TopSweepWorld extends FakeWorld {
-  constructor(private readonly normal: Vec3) {
+  constructor(
+    private readonly normal: Vec3,
+    private readonly up: Vec3,
+  ) {
     super()
   }
 
-  sweepBox(_box: { min: Vec3; max: Vec3 }, _direction: Vec3, distance: number): { object: string; part: string; point: Vec3; normal: Vec3; distance: number } | null {
-    return { object: 'top', part: 'body', point: [0, 0, 0], normal: this.normal, distance: distance * 0.1 }
+  /** Meets the top at a seam of its face, under the middle of the swept box (half the laptop's thickness down along the top's normal). */
+  sweepBox(box: { min: Vec3; max: Vec3 }, _direction: Vec3, distance: number): { object: string; part: string; point: Vec3; normal: Vec3; distance: number } | null {
+    const point: Vec3 = [0, 1, 2].map((k) => (box.min[k]! + box.max[k]!) / 2 - this.up[k]! * (LAPTOP[1] / 2)) as Vec3
+    return { object: 'top', part: 'body', point, normal: this.normal, distance: distance * 0.1 }
   }
 }
 
@@ -27,7 +32,7 @@ const laptopOnTop = (degrees: number, seconds: number, sweptTop = false): number
   const scene = new THREE.Scene()
   const a0 = (degrees * Math.PI) / 180
   // the sweep meets the top's board by an edge, facing back up the slope (as the room's did, steeper than a floor): what the piece slides into
-  const world = sweptTop ? new TopSweepWorld([Math.cos(a0), Math.sin(a0) * Math.cos(a0) * 1.1, 0]) : new FakeWorld()
+  const world = sweptTop ? new TopSweepWorld([Math.cos(a0), Math.sin(a0) * Math.cos(a0) * 1.1, 0], [-Math.sin(a0), Math.cos(a0), 0]) : new FakeWorld()
   const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world: world.asWorld() })
   const add = (id: string, size: [number, number, number], material: string, mass: number): THREE.Group => {
     world.addObject(id, [partState('body', material, { mass })])

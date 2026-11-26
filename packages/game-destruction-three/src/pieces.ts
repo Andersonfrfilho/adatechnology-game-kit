@@ -180,6 +180,10 @@ const SUPPORT_CHECKS = 16
 const SUPPORT_GAP = 0.02
 /** A slope steeper than the friction holds by this much (tan over the static coefficient) makes what lies on it slide: the margin keeps a piece at the edge of holding from waking and sleeping in turn. */
 const STEEP_MARGIN = 1.1
+/** Two support normals closer than this (cosine) are one face. */
+const SAME_FACE = 0.99
+/** A point closer than this (m) to the plane of the face a piece slides down is on that face. */
+const FACE_PLANE_GAP = 0.02
 /** A piece moving faster than this (m/s) or turning faster than this (rad/s) wakes what lies asleep on it. */
 /** How often (s) the far and old rule looks at the pieces. */
 const KEEP_EVERY = 0.5
@@ -411,6 +415,8 @@ export class PieceSystem {
   /** The surface normal and the friction of what the last `supportAt` found under the point (the ground and fixed tops are level: up, and no piece). */
   private supportNormal: Vec3 = UP
   private supportFriction: PieceFriction | null = null
+  /** The piece the last `supportAt` found under the point, null for the ground or something fixed. */
+  private supportBody: PieceBody | null = null
   /** The terrain's surfaces by rolling resistance and damping (`terrainSurface`), one object each. */
   private readonly terrainSurfaces = new Map<string, PieceFriction>()
   /** The terrain's surface by ground tile (`groundTileKey`) this update, null for the default: read once per tile, not per contact per substep. */
@@ -593,10 +599,6 @@ export class PieceSystem {
     return this.list.find((b) => b.objectId === objectId) ?? null
   }
 
-  /** Whether `upper` lies on a top of `lower` (a corner of it within a step of one of its parts): what holds it up, which it slides on, not a wall in its way. */
-  liesOn(upper: PieceBody, lower: PieceBody): boolean {
-    return this.restsOn(upper, lower, false)
-  }
 
   /** Sets a piece falling over, about the world axes x and z (a unit axis): its feet are thinner than the box that stands for it, so the box alone would hold it up. */
   tip(body: PieceBody, x: number, z: number): void {
@@ -1279,6 +1281,7 @@ export class PieceSystem {
     if (fixed >= top) on = null
     this.supportNormal = on ? faceNormal(on, face) : UP
     this.supportFriction = on?.body.friction ?? null
+    this.supportBody = on?.body ?? null
     return Math.max(top, fixed)
   }
 
@@ -1724,22 +1727,48 @@ export class PieceSystem {
   }
 
   /**
-   * Whether what holds `b` up, under its lowest corner, is a face tilted past what the friction of the two holds (a laptop on a table top gone over at 42 degrees, held
-   * by 0.49 up to 26): it slides, it does not sleep there, and one asleep there wakes.
+   * Whether `b` lies on one face only, of one other piece, tilted past what the friction of the two holds (a laptop on a table top gone over at 42 degrees, held by 0.49
+   * up to 26): it slides, it does not sleep there, and one asleep there wakes. A piece held by more than that (debris in a heap, wedged between two others, a foot on the
+   * floor) is held by all of it, and is left to its contacts.
    */
-  private onSteepSupport(b: PieceBody): boolean {
+  onSteepSupport(b: PieceBody): boolean {
+    const face = this.singleFace(b)
+    if (!face || face.normal[1] >= 1 - 1e-6) return false
+    const ny = face.normal[1]
+    const holds = pairFriction(b.friction, face.body.friction ?? null).static
+    return Math.sqrt(Math.max(0, 1 - ny * ny)) / Math.max(ny, 1e-6) > holds * STEEP_MARGIN
+  }
+
+  /**
+   * Whether `point` is on the face `b` slides down (`onSteepSupport`): the sweep meets that face's own edges and seams (the boards of a top side by side) as it slides, and
+   * they are what it slides on, not a wall; a part of the same piece that stands up out of that face (a shelf's side) is not on it.
+   */
+  slidesOnFaceAt(b: PieceBody, other: PieceBody, point: Vec3): boolean {
+    if (!this.onSteepSupport(b)) return false
+    const face = this.singleFace(b)
+    if (!face || face.body !== other) return false
+    const n = face.normal
+    return Math.abs((point[0] - face.point[0]) * n[0] + (point[1] - face.point[1]) * n[1] + (point[2] - face.point[2]) * n[2]) < FACE_PLANE_GAP
+  }
+
+  /** The one face of one other piece that holds `b` up (every corner that touches touches it), with a point on it; null when the ground, two pieces or two faces do. */
+  private singleFace(b: PieceBody): { body: PieceBody; normal: Vec3; point: Vec3 } | null {
     const c = this.centerOf(b, this.p)
     const e = this.m.makeRotationFromQuaternion(b.root.quaternion).elements
-    let low: Vec3 | null = null
+    let face: { body: PieceBody; normal: Vec3; point: Vec3 } | null = null
     for (const [sx, sy, sz] of this.samples(b, false)) {
+      const x = c.x + e[0] * sx + e[4] * sy + e[8] * sz
       const y = c.y + e[1] * sx + e[5] * sy + e[9] * sz
-      if (!low || y < low[1]) low = [c.x + e[0] * sx + e[4] * sy + e[8] * sz, y, c.z + e[2] * sx + e[6] * sy + e[10] * sz]
+      const z = c.z + e[2] * sx + e[6] * sy + e[10] * sz
+      const top = this.supportAt(b, x, y, z, STEP)
+      if (top < y - SUPPORT_GAP) continue
+      const body = this.supportBody
+      const n = this.supportNormal
+      // the ground or something fixed, a second piece, or a second face: more holds it than one tilted face
+      if (!body || (face && (body !== face.body || n[0] * face.normal[0] + n[1] * face.normal[1] + n[2] * face.normal[2] < SAME_FACE))) return null
+      face ??= { body, normal: n, point: [x, top, z] }
     }
-    if (!low || this.supportAt(b, low[0], low[1], low[2], STEP) < low[1] - SUPPORT_GAP) return false
-    const ny = this.supportNormal[1]
-    if (ny >= 1 - 1e-6) return false
-    const holds = pairFriction(b.friction, this.supportFriction).static
-    return Math.sqrt(Math.max(0, 1 - ny * ny)) / Math.max(ny, 1e-6) > holds * STEEP_MARGIN
+    return face
   }
 
   /** The piece sleeps where it lies: its speeds are dropped, nothing moves it. */
