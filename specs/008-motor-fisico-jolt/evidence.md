@@ -5142,3 +5142,17 @@ Leitura: o deslize acaba no quadro 66 com a pá numa pose inclinada que o atrito
 3. Ruído de carga (a máquina estava a load 30 a 38 com outras sessões): `game-destruction-three/tests/engine-ground-inplace` (vazamento de heap em 200 trocas do chão) e quatro arquivos de `game-test-room` (`push-scenery`, `blast-pacing`, `interpolation-rates`, `launcher-terrain`) estouraram o tempo (22 a 36 s) na rodada paralela e passam sozinhos (7/7 duas vezes; 44/44).
 **Números finais.** `game-physics-jolt` 258 passam (+3 do `part-contacts`), `game-test-room` 595 passam, `game-vehicles-three` 754 passam (70 pulados), `game-kit-defaults` 73, `game-weapons-three` 2 092, `game-characters-three` 569, `game-items-three` 1 256, `game-urban-three` 155, `game-vegetation-three` 71, `game-animals-three` 72, `game-crowd-three` 66. `tsc --noEmit` limpo em `game-physics`, `-jolt`, `game-destruction-three`, `game-test-room` e `game-items-three`; `eslint` sem erro (o aviso de `max-lines` de `engine-pieces.ts` já existia). `room.ts` fica com 5259 linhas.
 **Ficaram em `own` (nada novo desta parte):** os bloqueios 1, 3, 4, 5 (menos `body-sounds`, `vessel-on-tipped-table`, `kick`, `tool-pickup` e `inventory-room`, que passaram), 6 da parte 2.
+
+**4. Golden `exact-floorplan.json`: `destruction/breach`, `spall` e `fracture` regravados (CI do #548, `game-floorplan-three/tests/exact-golden.test.ts`).**
+
+| Caso | Antes | Depois |
+|---|---|---|
+| `destruction/breach` | `7850f705`, 832 objetos | `c2dba520`, 832 |
+| `destruction/spall` | `9b140db6`, 824 | `797a85ad`, 824 |
+| `destruction/fracture` | `2837a904`, 908 | `9a4f1c9a`, 911 |
+
+**Causa provada:** com `keepPartContacts: false` em `engine-pieces.ts` (nada mais mudado, `game-destruction-three` reconstruído) os três voltam aos hashes antigos e passam; com a opção ligada os três mudam. O sobrado destruído tem peças compostas (paredes e lajes em várias caixas), cujos contatos agora não são reduzidos; as peças caem e assentam por caminhos diferentes em 1 s.
+
+**As 3 peças a mais da `fracture`:** as peças são as mesmas (29 nos dois lados, mesmos ids); o que muda são os fragmentos nascidos em quebras por impacto no 1 s: `stats().fragments` 170 -> 172, malhas +2, malha instanciada +1 (25 -> 26), partículas 1679 -> 1704. Duas peças batem de outro jeito e uma quebra a mais acontece (+2 fragmentos, +1 lote instanciado, que dá os 3 objetos). `breach` (160 fragmentos) e `spall` (160) têm contagens iguais; só as posições mudam.
+
+**§12 (altura pelo centro da peça, no segundo 1 de cada caso):** centro mais baixo de qualquer peça 0,0058 (breach), 2,51 (spall: só pedaços de laje, no ar) e 0,0044 m (fracture); nenhuma peça abaixo do chão pelo centro, nenhuma dormindo a mais de 3 cm do chão (0 em 0, 0, 0). A pior ponta da caixa de cada peça (cota loose do volume orientado) vai de -0,0548 (spall, sem a opção) para -0,0058 (com), 2 -> 2 em breach e 6 -> 5 em fracture abaixo de -1 cm (os -2,09 m são as paredes grandes, cuja caixa inteira é folgada: o mesmo nos dois lados). Não piorou: o spall melhora e os outros dois ficam iguais ou melhores.
