@@ -1,4 +1,6 @@
 export { createVehicleKit } from './kit'
+export { carDoorEdges, DIVISION_HALF, doorGlassSplits, splitSidePolys } from './door-edges'
+export type { CarDoorEdges, DoorGreenhouse, GlassSplit } from './door-edges'
 export { bulletHoleShape, holeStyleOf, GOUGE_COS, HEAVY_CALIBER_MM, RIFLE_ENERGY_DENSITY, RIFLE_SPEED } from './hole-shape'
 export type { BulletHoleInput, BulletHoleShape, HoleStyle } from './hole-shape'
 export { strikeMarkShape, CUT_ENERGY, GASH_ENERGY, PAINT_CRACK_DEPTH } from './strike-shape'
