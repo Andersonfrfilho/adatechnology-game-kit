@@ -899,7 +899,10 @@ export class FragmentSystem {
       if (other === f || other.dying) continue
       // kept until it moves again (`step`, `rouse`, `sleep` drop it)
       const box = (other.box ??= restingBox(other))
-      if (box.top > bottom + PILE_STEP || box.top < top - PILE_STEP) continue
+      // a piece moving in the same step with its centre under this one's bottom holds it too, however high its top: two pieces that fell together (or were
+      // made overlapping) come apart one on the other instead of one ending inside the other
+      const beneath = !other.asleep && other.mesh.position.y < bottom
+      if ((box.top > bottom + PILE_STEP && !beneath) || box.top < top - PILE_STEP) continue
       if (Math.abs(box.x - p.x) >= box.reachX + reachX || Math.abs(box.z - p.z) >= box.reachZ + reachZ) continue
       // the wrapping boxes touch: what counts is whether the floor areas the two really cover do (a turned or leaning box wraps far more than it covers)
       if (!shadowsOverlap(mine, box.shadow, box.x - p.x, box.z - p.z)) continue
