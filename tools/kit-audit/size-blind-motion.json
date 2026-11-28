@@ -205,20 +205,6 @@
       "reference": "10.1 #7; 10.2"
     },
     {
-      "file": "packages/game-destruction-three/src/renderer.ts",
-      "anchor": "feetOf",
-      "match": "loose.angularVelocity[0] += away.z * EDGE_NUDGE",
-      "risk": "high",
-      "reference": "10.1 #4; 10.2 (EDGE_NUDGE row)"
-    },
-    {
-      "file": "packages/game-destruction-three/src/renderer.ts",
-      "anchor": "feetOf",
-      "match": "loose.angularVelocity[2] -= away.x * EDGE_NUDGE",
-      "risk": "high",
-      "reference": "10.1 #4; 10.2 (EDGE_NUDGE row)"
-    },
-    {
       "file": "packages/game-interactables/src/engine-leaf.ts",
       "anchor": "<module>",
       "match": "const AIM_GAIN = 8",
