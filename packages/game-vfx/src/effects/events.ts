@@ -1,21 +1,23 @@
-import { rnd, scaled } from './dsl'
+import { NORMAL, rnd, scaled } from './dsl'
 import { MATERIAL_EVENT_EFFECTS } from './material-events'
 import { burst, call, debris, repeat, screen } from './steps'
 import type { EffectDef } from './types'
 
-const FACING = [0, 0, 1] as const
 const ORIGIN = [0, 0, 0] as const
 const FORWARD = [0, 0, -1] as const
 const IMPACT_MATERIALS = ['concrete', 'metal', 'wood', 'glass', 'flesh', 'water'] as const
 
-/** What a hit leaves on one material, the way the Workshop's `impact` helper does (W374-391), played once at the hit. */
+/**
+ * What a hit leaves on one material, the way the Workshop's `impact` helper does (W374-391), played once at the hit. It faces the surface's own normal (the
+ * `normal` of the request: a table top's points up, a wall's out of it), so its mark lies on the surface; a request without one faces up.
+ */
 const impactEffect = (material: (typeof IMPACT_MATERIALS)[number]): EffectDef => ({
   id: `impact_${material}`,
   pageId: `event:impact_${material}`,
   team: 'weapons',
   budget: { particles: 40, decals: 1 },
   loop: 2,
-  timeline: [call('impact', material, ORIGIN, FACING, 1, 0)],
+  timeline: [call('impact', material, ORIGIN, NORMAL, 1, 0)],
 })
 
 /** The flash of one weapon at its muzzle (W417 `muzzle`), played once: the recipe's own per-weapon sizes, petals, light and smoke. */

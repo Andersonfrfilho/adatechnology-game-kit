@@ -23,7 +23,7 @@ export interface ExitMarkDeps {
   readonly vector: (x: number, y: number, z: number) => Vector3
   readonly visuals: () => {
     holeDecal(point: Vec3, normal: Vec3, look: MarkLook, part?: PartDef, along?: Vec3): void
-    surfaceBehind(point: Vec3, dir: Vec3, reach: number): { point: Vec3; normal: Vec3; far: Vec3 } | null
+    surfaceBehind(point: Vec3, dir: Vec3, reach: number): { point: Vec3; normal: Vec3; far: Vec3; farNormal: Vec3 } | null
   } | null
 }
 
@@ -52,7 +52,9 @@ export function createExitMarker(deps: ExitMarkDeps): (at: ExitAt) => void {
     if (!next) return
     visuals.holeDecal(next.point, next.normal, { style: 'round', markDiameter: at.bore * CARD_SPREAD, elongation: 1 }, at.part, along)
     // out of the panel's far face (the card seen from the cabin), a hair off it towards the cabin
-    const out = deps.vector(...next.far).addScaledVector(at.dir, CARD_LIFT)
-    visuals.holeDecal([out.x, out.y, out.z], along, { style: 'exit', markDiameter: at.bore * EXIT_SPREAD, elongation: 1 }, at.part, along)
+    // it lies on that face (its own normal, turned the way the round goes on), never across the round's path
+    const farNormal = deps.vector(...next.farNormal)
+    const out = deps.vector(...next.far).addScaledVector(farNormal, CARD_LIFT)
+    visuals.holeDecal([out.x, out.y, out.z], next.farNormal, { style: 'exit', markDiameter: at.bore * EXIT_SPREAD, elongation: 1 }, at.part, along)
   }
 }
