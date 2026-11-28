@@ -11,7 +11,7 @@ import type { TestRoomOptions } from '@adatechnology/game-test-room'
 
 import { VEHICLES_AREA_ID, createVehiclesTestModule } from '../src'
 import { bodyMassOf } from '../src/crash-parts-math'
-import type { VehicleDestructible } from '@adatechnology/game-vehicles'
+import type { VehicleContext, VehicleDestructible, VehicleKit } from '@adatechnology/game-vehicles'
 import { framePartsOf } from '../src/test-area/physical-car'
 import type { PhysicalCar } from '../src/test-area/physical-car'
 import { planHulls } from '../src/worker-kinds'
@@ -117,6 +117,36 @@ describe('TS.4: the room car on the engine loop', () => {
     for (let step = 0; step < 600 && !scene.world.isSleeping(car.chassis()!); step++) scene.loop.stepFixed(1)
     expect(scene.world.isSleeping(car.chassis()!)).toBe(true)
     expect(Math.abs(root.localToWorld(new THREE.Vector3(...centre)).y - drawn)).toBeLessThanOrEqual(0.02)
+    scene.room.dispose()
+    scene.world.dispose()
+  }, 240000)
+
+  it('its tank blast lifts the chassis body by its own mass, and the drawing rides on the body, not on a script of its own', async () => {
+    const scene = await sceneOf('jolt')
+    const car = stepUntilBuilt(scene)
+    const root = rootOf(scene)
+    const vehicle = root.userData.vehicle as VehicleContext
+    const kit = root.userData.kit as VehicleKit
+    for (let step = 0; step < 600 && !scene.world.isSleeping(car.chassis()!); step++) scene.loop.stepFixed(1)
+    const pose = new Float64Array(7)
+    scene.world.readPose(car.chassis()!, pose, 0)
+    const rest = pose[1]!
+    const drawnRest = vehicle.vehicle.position.y
+    kit.explode(vehicle, { now: true })
+    kit.tick(vehicle, 1 / 60)
+    const lift = vehicle.blast?.lift as { readonly speed: number } | undefined
+    let peak = 0
+    for (let step = 0; step < 120; step++) {
+      scene.loop.stepFixed(1)
+      kit.tick(vehicle, 1 / 60)
+      scene.world.readPose(car.chassis()!, pose, 0)
+      peak = Math.max(peak, pose[1]! - rest)
+      expect(vehicle.vehicle.position.y).toBe(drawnRest)
+    }
+    // the compact hatch's 55 l of petrol: about 3.2 m/s off the ground, half a metre up as a free body (the engine's body is a little heavier with its wheels)
+    expect(lift?.speed ?? 0).toBeGreaterThan(2.5)
+    expect(peak).toBeGreaterThan(0.2)
+    expect(peak).toBeLessThan(0.8)
     scene.room.dispose()
     scene.world.dispose()
   }, 240000)

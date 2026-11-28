@@ -676,8 +676,10 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     out.push(ev({ type: 'explode', part: d.id, point: toWorld(d.box.center), energy: spec.energy, radius: spec.radius, ...('effect' in spec && spec.effect !== undefined ? { effect: spec.effect } : {}) }))
     tank.liters = 0
     leaks.delete(d.id)
-    if (vis) kit.explode(c, { delay: 0.6, skipBlastEffect: true })
-    else c.blast = c.blast ?? { phase: 'fire', t: 0, T: 0.6 }
+    // the wave of the tank throws the body up by its own mass (the kit's blast lift)
+    const lift = { energy: spec.energy, tank: d.box.center, mass: model.parts.reduce((sum, part) => sum + part.mass, 0) }
+    if (vis) kit.explode(c, { delay: 0.6, skipBlastEffect: true, ...lift })
+    else c.blast = c.blast ?? { phase: 'fire', t: 0, T: 0.6, ...lift }
     lose(tank, 'broken', out)
     burningBlast(centreOf(d), spec.radius, spec.energy, source, out)
     for (const q of ps.values()) if (!q.lost && q.def.ignitionC && q.def.role !== 'fuel_tank') q.temp = Math.max(q.temp, q.def.ignitionC)

@@ -1,7 +1,12 @@
 /** Fuel tank explosion, fireball, flying debris and burnt-out state. */
 import type { BufferGeometry, ColorRepresentation, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from './three-types'
 
-import type { FlyingPiece } from './api'
+import type { ExplodeOptions, FlyingPiece, VehicleContext, VehicleKit } from './api'
+import type { Vec3 } from '@adatechnology/game-contracts'
+
+import { tankBlastLift } from './blast-lift'
+import type { TankBlastLift } from './blast-lift'
+import { buildVehicleModel } from './destructible/model'
 
 import type { BuildContext, Kit, SceneNode } from './types'
 
@@ -13,7 +18,7 @@ export function installExplosion(kit: Kit) {
   const { makeMaterial, DOUBLE_SIDE, MATERIALS, paintColor, textTexture } = I
 
   /* ================= explosion ================= */
-  /* Chain: the engine catches fire with black smoke (3 to 8 s), the vehicle jumps ~1.5 m, the hood and the rear bumper fly off with a fire trail,
+  /* Chain: the engine catches fire with black smoke (3 to 8 s), the tank blast throws the vehicle up by its wave on the floor and its mass (blast-lift.ts), the hood and the rear bumper fly off with a fire trail,
      the tempered glass bursts into cubes and the laminated windshield crazes and the burnt-out shell is left with a low fire. Fuel tank explosion damage: > 200 fire, > 400 explodes in 0.6 s.
      The tanker truck (meta.bigBlast) makes a gas station tank explosion: lethal radius 12 m, injury radius 30 m, 16 m mushroom cloud. */
   const BURNT: MeshStandardMaterial[] = ['#1d1a17', '#26211c', '#171514', '#2e2620'].map(function (h, i) {
@@ -54,11 +59,11 @@ export function installExplosion(kit: Kit) {
     }
     return true
   }
-  kit.explode = function (c: BuildContext, o?: { now?: boolean; delay?: number | null; skipBlastEffect?: boolean } | null) {
+  kit.explode = function (c: BuildContext, o?: ExplodeOptions | null) {
     o = o || {}
     if (c.blast || c.exploded) return false
     const fuse = o.now ? 0 : o.delay != null ? o.delay : 3 + c.rand() * 5
-    c.blast = { phase: 'fire', t: 0, T: fuse, skipBlastEffect: !!o.skipBlastEffect }
+    c.blast = { phase: 'fire', t: 0, T: fuse, skipBlastEffect: !!o.skipBlastEffect, ...(o.energy !== undefined ? { energy: o.energy } : {}), ...(o.mass !== undefined ? { mass: o.mass } : {}), ...(o.tank ? { tank: o.tank } : {}) }
     if (fuse > 0) {
       const ep = enginePos(c)
       if (!startVehicleFire(c, ep.clone().add(new V3(0, 0.25, 0)), 0.55, fuse + 2)) {
@@ -176,18 +181,53 @@ export function installExplosion(kit: Kit) {
       c.bigFx.rings.push(ring, fill, lb)
     })
   }
+  /** The lift of the tank blast: the energy, tank and mass the caller gave (the destructible knows them), else those of the vehicle's own model; no explosive tank, no lift. */
+  function liftOf(c: BuildContext): TankBlastLift {
+    const B = c.blast
+    const m = c.meta
+    let energy: number | undefined = B.energy
+    let tank: Vec3 | undefined = B.tank
+    let mass: number | undefined = B.mass
+    if (energy === undefined || tank === undefined || mass === undefined) {
+      const model = buildVehicleModel(kit as unknown as VehicleKit, c as unknown as VehicleContext)
+      const tankPart = model.parts.find(function (p) {
+        return p.role === 'fuel_tank'
+      })
+      energy ??= tankPart?.explodes?.energy ?? 0
+      tank ??= tankPart?.box.center ?? [((m.front || 1) + (m.rear || -1)) / 2, m.clearance || 0.3, 0]
+      mass ??= model.parts.reduce(function (sum, p) {
+        return sum + p.mass
+      }, 0)
+    }
+    B.energy = energy
+    const clearance = m.clearance || 0.3
+    return tankBlastLift({
+      energy,
+      mass,
+      tank,
+      floor: { rear: m.rear || -1, front: m.front || 1, halfWidth: (m.width || 1.7) / 2, y: clearance, height: clearance + (m.bodyHeight || 0.6) },
+    })
+  }
   function detonate(c: BuildContext) {
     const m = c.meta
     const B = c.blast
     const ep = enginePos(c)
     const cen = c.toEffects(new V3(((m.front || 1) + (m.rear || -1)) / 2, (m.clearance || 0.3) + (m.bodyHeight || 0.6) * 0.5, 0))
     const big = !!m.bigBlast
-    B.phase = 'flight'
+    const lift = liftOf(c)
+    B.lift = lift
     B.t = 0
-    B.vy = Math.sqrt(2 * 9.8 * (big ? 1.0 : 1.5))
     B.y0 = c.vehicle.position.y
-    B.rx = (c.rand() - 0.5) * 0.5
-    B.rz = (c.rand() - 0.5) * 0.35
+    // a host whose engine owns the body gets the impulse at its point and moves it; alone, the kit flies it ballistically with the same speed and turn
+    if (c.onBlastImpulse) {
+      if (lift.impulse > 0) c.onBlastImpulse([0, lift.impulse, 0], lift.point)
+      B.phase = 'burnt'
+    } else {
+      B.phase = 'flight'
+      B.vy = lift.speed
+      B.rx = lift.spin.roll
+      B.rz = lift.spin.pitch
+    }
     c.exploded = true
     c.engineHealth = 0
     c.emitters = c.emitters.filter(function (e) {

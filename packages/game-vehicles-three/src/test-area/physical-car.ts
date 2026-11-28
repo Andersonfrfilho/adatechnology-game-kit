@@ -217,6 +217,17 @@ export const createPhysicalCar = ({ THREE, services, vehicle, root, colliders, r
     })
     crash.bind(chassis)
     stopRunOver = runOver?.track({ body: chassis, half: runOverHalfOf(parts) })
+    // the tank blast lifts the body at the point its wave weighs to, by the chassis' own mass: the kit stops flying the drawing on its own
+    vehicle.vehicle.onBlastImpulse = (impulse, point) => {
+      if (chassis === undefined || !world.has(chassis)) return
+      const drawn = vehicle.vehicle.vehicle as THREE_NS.Object3D
+      drawn.updateWorldMatrix(true, false)
+      const at = new THREE.Vector3(point[0], point[1], point[2]).applyMatrix4(drawn.matrixWorld)
+      const push = new THREE.Vector3(impulse[0], impulse[1], impulse[2])
+      const size = push.length()
+      push.transformDirection(drawn.matrixWorld).multiplyScalar(size)
+      world.addImpulse(chassis, [push.x, push.y, push.z], [at.x, at.y, at.z])
+    }
   }
 
   const follow = (): void => {
@@ -243,6 +254,7 @@ export const createPhysicalCar = ({ THREE, services, vehicle, root, colliders, r
     chassis: () => chassis,
     parts: () => crash,
     dispose: () => {
+      delete vehicle.vehicle.onBlastImpulse
       stopPhase()
       stopRunOver?.()
       stopRunOver = undefined

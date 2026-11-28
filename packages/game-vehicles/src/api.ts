@@ -57,6 +57,11 @@ export interface VehicleContextFields {
   scenario?: string
   /** Deterministic random generator seeded from the vehicle key and state. */
   rand: () => number
+  /**
+   * Set by a host whose physics engine owns the vehicle's body: the tank blast hands it the upward impulse (N·s) and the point it acts at, both in the vehicle's space, and the kit
+   * does not fly the drawing itself (the body carries it). Unset, the kit flies the vehicle ballistically with the same speed and turn.
+   */
+  onBlastImpulse?: (impulse: [number, number, number], point: [number, number, number]) => void
   parts: VehiclePart[]
   /** Measured seat spaces in vehicle local coordinates (Spec 012 R5). */
   seats: SeatSpace[]
@@ -449,6 +454,12 @@ export interface ExplodeOptions {
   delay?: number
   /** Skip playing the 3D blast effect in `detonate` (used when the destructible layer already emitted `explode` to the host). */
   skipBlastEffect?: boolean
+  /** Joules of the tank blast that throws the body up; without it the vehicle's own model says (0 for a diesel, electric or tankless one: no lift). */
+  energy?: number
+  /** Kilograms of the body thrown; without it the sum of the model's parts. */
+  mass?: number
+  /** Middle of the tank in the vehicle's space, where the wave starts. */
+  tank?: [number, number, number]
 }
 
 export interface OverallHealth {
