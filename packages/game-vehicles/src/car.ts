@@ -6,6 +6,7 @@ import type { LabelArgument } from './context'
 import type { CutTest, PathItem } from './geometry'
 import type { WarpFn, WarpOptions } from './warp'
 import type { BuildContext, Kit } from './types'
+import { doorGlassSplits, splitSidePolys } from './door-edges'
 
 type WheelOptions = Parameters<BuildContext['wheel']>[4] & { track?: number }
 /** A wheel of `kit.car`: [x, radius, width, options]. */
@@ -119,7 +120,8 @@ export function installCar(kit: Kit) {
       [gh.ft, gh.roof, gh.r2 || 0.2],
       [gh.fb, gh.belt - 0.1, 0],
     ]
-    const polys = I.autoWindows(gh)
+    // the window over the last door ends with the door: what the glass reaches past it is a fixed pane (or the body)
+    const polys = splitSidePolys(I.autoWindows(gh), doorGlassSplits(gh, s.wheels ?? [])).polys
     const qf = kit.quadDef([gh.fb, gh.belt], [gh.ft, gh.roof], gh.Wg, T, 'front', bev)
     const qr = kit.quadDef([gh.rb, gh.belt], [gh.rt, gh.roof], gh.Wg, T, 'rear', bev)
     const gHoles = []

@@ -55,9 +55,9 @@
     "side": 8635
   },
   "boxy_hatch": {
-    "above": 2335,
-    "below": 3567,
-    "side": 1430
+    "above": 2341,
+    "below": 3569,
+    "side": 1434
   },
   "cargo_van": {
     "above": 3464,
@@ -125,9 +125,9 @@
     "side": 1192
   },
   "family_hatch": {
-    "above": 2343,
-    "below": 5080,
-    "side": 1529
+    "above": 2334,
+    "below": 5088,
+    "side": 1533
   },
   "fastback_sedan": {
     "above": 3104,
@@ -160,9 +160,9 @@
     "side": 41
   },
   "large_suv": {
-    "above": 7116,
-    "below": 9028,
-    "side": 2968
+    "above": 7145,
+    "below": 9050,
+    "side": 2991
   },
   "light_4x4": {
     "above": 2315,
@@ -195,9 +195,9 @@
     "side": 1727
   },
   "monster_truck": {
-    "above": 11672,
-    "below": 23582,
-    "side": 10702
+    "above": 11649,
+    "below": 23563,
+    "side": 10677
   },
   "naked_bike": {
     "above": 671,
@@ -245,9 +245,9 @@
     "side": 6431
   },
   "rideshare_hatch": {
-    "above": 2400,
-    "below": 4159,
-    "side": 1777
+    "above": 2396,
+    "below": 4146,
+    "side": 1740
   },
   "river_skiff": {
     "above": 220,
@@ -335,13 +335,13 @@
     "side": 4315
   },
   "turbo_hatch": {
-    "above": 2801,
-    "below": 4118,
-    "side": 1806
+    "above": 2788,
+    "below": 4003,
+    "side": 1810
   },
   "v8_coupe": {
-    "above": 2850,
-    "below": 7393,
-    "side": 2117
+    "above": 2802,
+    "below": 7389,
+    "side": 2103
   }
 }

@@ -5,7 +5,10 @@ import { createVehicleKit, legacyZoneId } from '@adatechnology/game-vehicles'
 import { installFleet, legacyVehicleSeeds } from '@adatechnology/game-vehicles-fleet'
 import { createVehiclesThree } from '../src'
 import { fakeDocument } from './fake-dom'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import golden from './fixtures/team-golden/lite.json'
+import doorGlass from './fixtures/team-golden/lite-door-glass.json'
 
 /* the builds are long synchronous loops: let the worker report between tests */
 afterEach(() => new Promise((resolve) => setImmediate(resolve)))
@@ -51,6 +54,17 @@ const entries = Object.entries(golden.vehicles as unknown as Record<string, Gold
 // Owner decision (2026-11-12, CLAUDE.md §13): a part drawn flush with another z-fights, so it now sits 1-3 mm off it or stops where the other begins (the spokes of a wheel, one behind the other).
 // The triangles, draw calls, size, damageable boxes and the vertex and index count of every class stay the page's; only the positions of the flush parts moved, so the vertex hash differs.
 const Z_FIGHTING_FIXES: ReadonlySet<string> = new Set(['hatch', 'seda', 'picape', 'suv', 'van', 'leopardo', 'moto', 'trator', 'lancha', 'heli', 'onibus'])
+// Owner decision (2026-11-28): the window over a door ends with the door (doorGlassSplits in game-vehicles), so on these models the door's window is
+// divided at its edge and the part of it behind the door is a fixed pane or the body. Their triangles, fused classes and damageable boxes are the ones recorded
+// after that change (fixtures/team-golden/lite-door-glass.json, written by `UPDATE_DOOR_GLASS=1`); the draw calls, size and colour stay the page's.
+const DOOR_GLASS_FIXES: ReadonlySet<string> = new Set(['suv'])
+const AFTER_DOOR_GLASS = doorGlass as unknown as Record<string, { classes?: Record<string, unknown>; damageables?: unknown[]; triangles?: number }>
+const RECORD_DOOR_GLASS = process.env.UPDATE_DOOR_GLASS === '1'
+const recorded: Record<string, { classes?: Record<string, unknown>; damageables?: unknown[]; triangles?: number }> = {}
+const record = (name: string, key: 'classes' | 'damageables' | 'triangles', value: Record<string, unknown> | unknown[] | number): void => {
+  recorded[name] = { ...recorded[name], [key]: value }
+  writeFileSync(join(process.cwd(), 'tests/fixtures/team-golden/lite-door-glass.json'), `${JSON.stringify(recorded, null, 1)}\n`)
+}
 const withoutHash = (classes: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(classes).map(([cls, value]) => [cls, { ...(value as object), hash: undefined }]))
 
 describe('team golden: Frota Leve, light and high quality', () => {
@@ -58,7 +72,9 @@ describe('team golden: Frota Leve, light and high quality', () => {
     const [pageKey, quality] = name.split(':') as [string, 'lite' | 'high']
     const built = vehicles.build(idOf(pageKey), { quality, seed: golden.seed })
     expect(built.color).toBe(want.color)
-    expect(built.triangles, 'triangles').toBe(want.tris)
+    const doorGlass = DOOR_GLASS_FIXES.has(pageKey)
+    if (doorGlass && RECORD_DOOR_GLASS) record(name, 'triangles', built.triangles)
+    else expect(built.triangles, 'triangles').toBe(doorGlass && AFTER_DOOR_GLASS[name]?.triangles !== undefined ? AFTER_DOOR_GLASS[name].triangles : want.tris)
     expect(built.drawCalls, 'draw calls').toBe(want.drawCalls)
     expect([built.length, built.width, built.height]).toEqual([want.L, want.W, want.H])
     expect(built.pruned, 'pruned pieces').toBe(want.pruned)
@@ -73,7 +89,10 @@ describe('team golden: Frota Leve, light and high quality', () => {
       if (m.isMesh) got[m.name] = { vertices: m.geometry.attributes.position.count, indices: m.geometry.index!.count, hash: fnv(m.geometry.attributes.position.array) }
     })
     const expected = Object.fromEntries(Object.entries(want.classes).map(([cls, value]) => [CLASS_NAMES[cls], value]))
-    if (Z_FIGHTING_FIXES.has(name.split(':')[0] as string)) expect(withoutHash(got)).toEqual(withoutHash(expected))
+    const pageKey = name.split(':')[0] as string
+    if (DOOR_GLASS_FIXES.has(pageKey) && RECORD_DOOR_GLASS) record(name, 'classes', got)
+    else if (DOOR_GLASS_FIXES.has(pageKey)) expect(got).toEqual(AFTER_DOOR_GLASS[name]?.classes)
+    else if (Z_FIGHTING_FIXES.has(pageKey)) expect(withoutHash(got)).toEqual(withoutHash(expected))
     else expect(got).toEqual(expected)
     built.dispose()
   })
@@ -92,7 +111,9 @@ describe('team golden: Frota Leve, light and high quality', () => {
       max: [d.box.max.x, d.box.max.y, d.box.max.z].map(round),
     }))
     const expected = want.damageables.map((d) => ({ material: MATERIALS[d.material], zone: d.zone, part: PARTS[d.part], side: SIDES[d.side], min: d.min, max: d.max }))
-    expect(got).toEqual(expected)
+    if (DOOR_GLASS_FIXES.has(pageKey) && RECORD_DOOR_GLASS) record(name, 'damageables', got)
+    else if (DOOR_GLASS_FIXES.has(pageKey) && AFTER_DOOR_GLASS[name]) expect(got).toEqual(AFTER_DOOR_GLASS[name].damageables)
+    else expect(got).toEqual(expected)
     built.dispose()
   })
 })
