@@ -44,6 +44,12 @@ Decidido pelo dono em 2026-11-04, depois de latinhas paradas no ar sobre uma mes
   parte, e 8 s depois confere que nada solto ainda se mexe, nem destroço nem peça. O que já falhava quando o teste foi escrito está contado em `KNOWN` (14
   móveis em 2026-11-28, 9 depois da spec 020: 7 com lasca pequena que não para, `shower` e `shower_large` com peça que não para), e essa lista só diminui: peça nova não
   entra nela, peça consertada sai.
+- **Passos até dormir e soak.** O teste de determinismo (`game-destruction-three/tests/determinism.test.ts`, CI) grava quantos passos cada cena de quebra
+  (`tests/sleep-scenes.ts`: tampos de 1,5, 3 e 4,4 m quebrados a tiro pelo núcleo, vigas de 0,3 a 4,2 m soltas) leva até nada solto se mexer, em dois processos
+  com o mesmo resultado, e reprova a cena que passa de 1,25 vez o gravado mais 10 passos (`tests/fixtures/steps-to-sleep.json`), como o "Falling Hinges" do
+  Box2D. A rodada noturna roda `node tools/ci/soak-broken.mjs --seconds 60` (fora do CI e do pre-push, §9): o catálogo inteiro quebrado até o fim e 60 s de
+  simulação; reprova o que ainda se mexe, volta a subir mais de 30 cm depois de pousar ou fica mais de 5 cm sob o chão. O que já falhava quando ele foi escrito
+  está contado em `KNOWN` (`game-floorplan-three/tests/soak-broken.test.ts`, 13 móveis em 2026-11-28), e essa lista só diminui.
 - **O destroço grande é corpo rígido** (spec 020). O que sobra de uma quebra com 20 cm ou mais (`isBig`) e toda barra de armadura é movido por um corpo do
   motor na camada `rubble`: cai, apoia e deita como toda peça, encontrando o mundo fixo e outro destroço. A física leve do `FragmentSystem` fica só com a
   lasca. Ele não encosta em peça solta, pessoa ou carro (dívida declarada na spec). Regra nova de movimento para pedaço grande não se escreve no

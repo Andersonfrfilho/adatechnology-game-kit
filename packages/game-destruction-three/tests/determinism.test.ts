@@ -2,15 +2,24 @@ import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
 import type { DebrisCostSample } from '../src/blast-debris'
 import { Scene, runScene } from './determinism-scene'
+import { SLEEP_WINDOW, runSleepScenes } from './sleep-scenes'
+import type { SleepScene } from './sleep-scenes'
 
 const FRAMES = 150
 const SEED = 5
 const OUT = process.env.DETERMINISM_OUT
+/** The steps each scene of `sleep-scenes` took to come to rest, recorded (`STEPS_TO_SLEEP_RECORD=1` writes it again, and says what changed). */
+const STEPS_FILE = fileURLToPath(new URL('./fixtures/steps-to-sleep.json', import.meta.url))
+/** A scene that takes more than this many times its recorded steps to come to rest, plus `SLACK`, has started to settle worse: it fails. */
+const SLOWER = 1.25
+/** Steps (a sixth of a second) a scene may take beyond `SLOWER` × the record: a change in the order things land moves the count by a few. */
+const SLACK = 10
 
 interface Worker {
   readonly hashes: string[]
@@ -29,7 +38,42 @@ const inAnotherProcess = (source: 'fixed' | 'measured' | 'replay', msPerBody: nu
     child.on('exit', (code) => (code === 0 ? resolve(JSON.parse(readFileSync(file, 'utf8')) as Worker) : reject(new Error(`worker exited ${code}`))))
   })
 
-describe.skipIf(OUT === undefined)('determinism worker (run by the tests below, one per process)', () => {
+/** The steps to rest of every scene in another Node process (this file again, as the worker of the scenes). */
+const sleepInAnotherProcess = (): Promise<Record<string, SleepScene>> =>
+  new Promise((resolve, reject) => {
+    const file = join(mkdtempSync(join(tmpdir(), 'steps-to-sleep-')), 'out.json')
+    const child = spawn('npx', ['vitest', 'run', 'tests/determinism.test.ts'], { env: { ...process.env, DETERMINISM_OUT: file, DETERMINISM_SCENE: 'sleep' }, stdio: 'ignore' })
+    child.on('exit', (code) => (code === 0 ? resolve(JSON.parse(readFileSync(file, 'utf8')) as Record<string, SleepScene>) : reject(new Error(`worker exited ${code}`))))
+  })
+
+/** What of `found` settles worse than `recorded`: a scene that never came to rest in the window, or takes many more steps than it did. */
+function slower(found: Record<string, SleepScene>, recorded: Record<string, number>): string[] {
+  return Object.entries(found).flatMap(([name, scene]) => {
+    const was = recorded[name]
+    if (was === undefined) return [`${name}: not recorded (STEPS_TO_SLEEP_RECORD=1 records it)`]
+    if (scene.stepsToSleep === null) return [`${name}: still moving ${SLEEP_WINDOW} steps after the last break (recorded: ${was})`]
+    return scene.stepsToSleep > was * SLOWER + SLACK ? [`${name}: ${scene.stepsToSleep} steps to come to rest, recorded ${was}`] : []
+  })
+}
+
+describe.skipIf(OUT === undefined || process.env.DETERMINISM_SCENE !== 'sleep')('steps-to-sleep worker (run by the test below, in its own process)', () => {
+  it('writes the steps to rest and the final hash of every scene', { timeout: 120000 }, () => {
+    writeFileSync(OUT ?? '', JSON.stringify(runSleepScenes()))
+  })
+})
+
+describe.skipIf(OUT !== undefined)('steps until everything broken loose comes to rest (Box2D\'s falling hinges)', () => {
+  it('the same steps and the same final poses in two processes, and no scene takes many more steps to rest than recorded', { timeout: 240000 }, async () => {
+    const [other, here] = await Promise.all([sleepInAnotherProcess(), Promise.resolve(runSleepScenes())])
+    expect(here).toEqual(other)
+    const steps = Object.fromEntries(Object.entries(here).map(([name, scene]) => [name, scene.stepsToSleep]))
+    console.info(`steps to sleep: ${JSON.stringify(steps)}`)
+    if (process.env.STEPS_TO_SLEEP_RECORD === '1') writeFileSync(STEPS_FILE, `${JSON.stringify(steps, null, 2)}\n`)
+    expect(slower(here, JSON.parse(readFileSync(STEPS_FILE, 'utf8')) as Record<string, number>)).toEqual([])
+  })
+})
+
+describe.skipIf(OUT === undefined || process.env.DETERMINISM_SCENE === 'sleep')('determinism worker (run by the tests below, one per process)', () => {
   it('writes the hash of every frame and the cost samples it read', { timeout: 120000 }, () => {
     const source = process.env.DETERMINISM_SOURCE as 'fixed' | 'measured' | 'replay'
     const msPerBody = Number(process.env.DETERMINISM_COST)

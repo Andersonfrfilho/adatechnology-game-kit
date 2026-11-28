@@ -176,8 +176,10 @@ async function main() {
       }
     }
   }
+  // the broken catalogue left 60 s (no GPU; minutes, so never on a push): nothing still moving, rising or through the floor
+  if (results.some((result) => result.name === 'build' && result.ok)) results.push(run({ name: 'soak-broken', command: 'node', args: ['tools/ci/soak-broken.mjs', '--seconds', '60'], env: quiet }))
   const failed = results.filter((result) => !result.ok)
-  const status = failed.length ? `FAILED ${failed.map((result) => result.name).join(', ')}` : 'PASSED'
+  const status =failed.length ? `FAILED ${failed.map((result) => result.name).join(', ')}` : 'PASSED'
   writeFileSync(join(reportDir, 'STATUS'), `${status} ${sha}\n`)
   note(`\n**${status}**`)
   writeFileSync(stateFile, JSON.stringify({ ...state, baseSkipNotified, lastRun: sha, lastStatus: status, ...(failed.length ? {} : { lastPassed: sha }) }, null, 2))
