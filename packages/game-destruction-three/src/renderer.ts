@@ -667,6 +667,8 @@ class Renderer implements DestructionRenderer {
   private readonly moverTo: THREE_NS.Matrix4
   private readonly moverBox: THREE_NS.Box3
   private readonly moverBoxMoved: THREE_NS.Box3
+  /** The box of a geometry's positions, made once (`drawnBoxOf`). */
+  private readonly geometryBoxes = new WeakMap<THREE_NS.BufferGeometry, THREE_NS.Box3>()
   private readonly v1: THREE_NS.Vector3
   private readonly v2: THREE_NS.Vector3
   private readonly v3: THREE_NS.Vector3
@@ -3417,7 +3419,7 @@ class Renderer implements DestructionRenderer {
       box.fill(Infinity, 0, 3)
       box.fill(-Infinity, 3, 6)
       // what is drawn of it now, and that box where it was (its half extents are the box it stands on, not all it draws)
-      this.moverBox.setFromObject(b.root)
+      this.drawnBoxOf(b.root, this.moverBox)
       const back = this.moverFrom.fromArray(solid.delta).invert()
       // a piece the engine keeps awake but that moves no corner of what it draws by a millimetre carries nothing and comes at nothing: the debris on it sleeps
       if (this.farthestCorner(back) < MOVER_MIN_MOVE) continue
@@ -3425,6 +3427,26 @@ class Renderer implements DestructionRenderer {
       this.growBox(box, back)
       out.push(solid)
     }
+  }
+
+  /**
+   * The world box of what is drawn under `root`, from the box of each mesh's positions, kept per geometry here: never by `Box3.setFromObject`, which writes a bounding box
+   * into each geometry it reads and so changes what the piece is made of for anyone who reads it whole.
+   */
+  private drawnBoxOf(root: THREE_NS.Object3D, out: THREE_NS.Box3): void {
+    out.makeEmpty()
+    root.updateWorldMatrix(true, true)
+    root.traverseVisible((node) => {
+      const mesh = node as THREE_NS.Mesh
+      const position = mesh.isMesh ? (mesh.geometry?.getAttribute('position') as THREE_NS.BufferAttribute | undefined) : undefined
+      if (!position) return
+      let local = this.geometryBoxes.get(mesh.geometry)
+      if (!local) {
+        local = new this.THREE.Box3().setFromBufferAttribute(position)
+        this.geometryBoxes.set(mesh.geometry, local)
+      }
+      out.union(this.moverBoxMoved.copy(local).applyMatrix4(mesh.matrixWorld))
+    })
   }
 
   /** How far (m) the corner of `moverBox` that moves most goes under `matrix`. */
