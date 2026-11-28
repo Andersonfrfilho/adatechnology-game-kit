@@ -41,7 +41,7 @@ type Kind = 'climbing' | 'moving' | 'sunk'
 
 /**
  * The pieces of the catalogue that the soak found wrong when it was written (2026-11-28), and how: debt, which only goes down. A piece fixed leaves the list; a new piece,
- * or a new kind of fault on a listed one, never enters it. The showers' loose pieces never stop; a door of the china cabinet and a wall of the outbuilding sleep half under
+ * or a new kind of fault on a listed one, never enters it. (The showers' valve knob rolled for ever until it had rolling resistance; it stops in about 11 s.) A door of the china cabinet and a wall of the outbuilding sleep half under
  * the floor; splinters of the others skid metres across the floor and hop up again after they had landed.
  */
 const KNOWN: Readonly<Record<string, readonly Kind[]>> = {
@@ -53,8 +53,6 @@ const KNOWN: Readonly<Record<string, readonly Kind[]>> = {
   garden_bed: ['climbing'],
   gourmet_counter: ['climbing'],
   outbuilding: ['sunk'],
-  shower: ['moving'],
-  shower_large: ['moving'],
   swing: ['sunk'],
   tree_small: ['climbing'],
   wall_ac: ['climbing'],
