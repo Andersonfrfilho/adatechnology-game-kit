@@ -2,6 +2,7 @@ import { createRainCover } from '@adatechnology/game-contracts'
 
 import { createDestructionHost, createWorld, withEngineWarmUp } from './destruction'
 import { createDispose } from './dispose'
+import { lendEffectBodies } from './effect-bodies'
 import { createEffects } from './effects'
 import { createFrame } from './frame'
 import { createGraphicsFor } from './graphics'
@@ -68,6 +69,8 @@ function assembleKitWorld<TRecord>({ THREE, options, physics }: { readonly THREE
   lazy.fluids = fluids.fluids
   const budget = createRenderBudget({ THREE, scene, camera, gl, lightSizes: options.lightSizes })
   const effects = createEffects({ THREE, scene, lights: budget.lights, camera, container: view.container, quality, pointScale: view.pointScale, terrain: ground.terrain, groundAt: ground.at, particles: options.debris?.particles })
+  // a bonnet, a door, a slab of a collapse thrown by an effect is a body of the world: it lands, leans and meets the player as every loose thing does
+  if (physics.services) lendEffectBodies({ workshop: effects.world.workshop(), world: physics.services.world, densityOf: (id) => world.materials.get(id)?.density })
   const water = createWater({ THREE, scene, terrain: ground.terrain })
   const debris = withEngineWarmUp(options.debris, physics.engine)
   const destruction = createDestructionHost({ THREE, scene, camera, world, isWorldOwned, pristine, physics: physics.pieces, quality, pointScale: view.pointScale, ground, pieces, effects, debris, hasLoop: physics.loop !== null, ...(physics.services ? { blastQuery: physics.services.blast } : {}), groundWorker: workers.groundPort, blastShove: options.blastShove, frameBudgetMs: options.frame?.budgetMs ?? 8, playSound: sound.play })

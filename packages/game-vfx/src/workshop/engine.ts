@@ -12,7 +12,7 @@ import { MeshPool } from './meshes'
 import type { MeshParticle, Quaternion } from './meshes'
 import { SpritePool } from './sprites'
 import { StreakPool } from './streaks'
-import type { DebrisObstacle, DebrisSpawn, DecalOptions, MeshSpawn, SpriteSpawn, SpriteSystem, Vec3Tuple, WorkshopContext, WorkshopTrace } from './types'
+import type { DebrisObstacle, DebrisSpawn, DecalOptions, EffectRigidDebris, MeshSpawn, SpriteSpawn, SpriteSystem, Vec3Tuple, WorkshopContext, WorkshopTrace } from './types'
 import { FlashLightPool, WaveRingPool } from './waves'
 
 const QUALITY_MULTIPLIERS = [1, 0.5, 0.2] as const
@@ -222,8 +222,21 @@ export class WorkshopEngine {
 
   debrisPiece(recipe: DebrisSpawn): void {
     const options = this.placed(recipe)
-    this.context.trace?.('debris', [options])
+    if (this.context.trace) {
+      // what the kit adds for a host's bodies (mass, material) was never on the page: the trace stays the page's call
+      const { mass: _mass, material: _material, ...pageCall } = options
+      this.context.trace('debris', [pageCall])
+    }
     this.debris.spawn(options)
+  }
+
+  /**
+   * Lends the host's rigid bodies to the big debris pieces (`EffectRigidDebris`): a piece with a `mass` or `material` of its own, or as long as
+   * `RIGID_MIN_SIDE`, is moved by a body from then on. `null` takes them back (the pieces already moved by one keep it until they go).
+   */
+  setRigidDebris(port: EffectRigidDebris | null): void {
+    if (port) this.context.rigidDebris = port
+    else delete this.context.rigidDebris
   }
 
   decal(recipe: readonly [number, number, number, number, number, DecalOptions?]): void {

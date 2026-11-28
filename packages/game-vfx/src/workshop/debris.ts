@@ -1,8 +1,8 @@
 import type { MutableVec3 } from '../random'
 import { coneDirection, drawRange } from './direction'
-import { halfHeightOf, layOnFace, snapToQuarterTurn, spinForTipSpeed } from '../rest-pose'
+import { halfHeightOf, layOnFace, quaternionOf, setTurnFromQuaternion, snapToQuarterTurn, spinForTipSpeed } from '../rest-pose'
 import { RestingGrid, pushOutOfObstacles } from './debris-contact'
-import type { DebrisSpawn, WorkshopContext } from './types'
+import type { DebrisSpawn, EffectRigidDebris, RigidDebrisHandle, WorkshopContext } from './types'
 
 const CAPACITY = 500
 const GRAVITY = 9.8
@@ -18,6 +18,12 @@ const DEFAULT_COLOR = 0x888888
 const DEFAULT_LIFE = 8
 const DEFAULT_BOUNCE = 0.3
 const FULL_TURN_DRAWN = 6
+/** A piece this long (m) or longer is moved by the host's rigid bodies when it lends them: a bonnet, a door, a slab, not a chip. */
+const RIGID_MIN_SIDE = 0.3
+/** The most pieces moved by the host's bodies at once; one more moves by the light rules and is counted in `rigidOverflow`. */
+const RIGID_CAP = 12
+const POSE = new Float64Array(7)
+const ROTATION = [0, 0, 0, 1]
 
 export interface DebrisPiece {
   on: boolean
@@ -41,16 +47,22 @@ export interface DebrisPiece {
   bounce: number
   rest: boolean
   color: number
+  /** The host's body moving it (`EffectRigidDebris`), or null: it moves by the light rules below. */
+  body: RigidDebrisHandle | null
 }
 
 function createPiece(): DebrisPiece {
-  return { on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, sx: 0, sy: 0, sz: 0, halfHeight: 0, rx: 0, ry: 0, rz: 0, ax: 0, ay: 0, az: 0, life: 0, bounce: 0, rest: false, color: DEFAULT_COLOR }
+  return { on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, sx: 0, sy: 0, sz: 0, halfHeight: 0, rx: 0, ry: 0, rz: 0, ax: 0, ay: 0, az: 0, life: 0, bounce: 0, rest: false, color: DEFAULT_COLOR, body: null }
 }
 
 /** The Workshop's physics debris (W248-263): 500 boxes in a ring buffer, the newest overwriting the oldest, that tumble, bounce, settle on a face and shrink away. */
 export class DebrisPool {
   readonly pieces: DebrisPiece[] = Array.from({ length: CAPACITY }, createPiece)
   count = 0
+  /** Pieces moved by the host's bodies now. */
+  rigidLive = 0
+  /** Pieces that would have been moved by a body but found `RIGID_CAP` taken (they moved by the light rules instead). Only grows. */
+  rigidOverflow = 0
   private next = 0
   private readonly direction: MutableVec3 = { x: 0, y: 0, z: 0 }
   private readonly resting = new RestingGrid()
@@ -60,6 +72,7 @@ export class DebrisPool {
   spawn(options: DebrisSpawn): void {
     const random = this.context.random
     const piece = this.pieces[this.next++ % CAPACITY]!
+    if (piece.body) this.release(piece)
     coneDirection(random, options.dir, options.cone ?? 3.2, this.direction)
     const speed = drawRange(random, options.sp)
     const size = options.size ?? DEFAULT_SIZE
@@ -88,10 +101,15 @@ export class DebrisPool {
     piece.bounce = options.bounce ?? DEFAULT_BOUNCE
     piece.rest = false
     piece.color = options.c ?? DEFAULT_COLOR
+    const port = this.context.rigidDebris
+    if (port && this.wantsBody(piece, options)) this.launchBody(port, piece, options)
   }
 
   clear(): void {
-    for (const piece of this.pieces) piece.on = false
+    for (const piece of this.pieces) {
+      if (piece.body) this.release(piece)
+      piece.on = false
+    }
     this.count = 0
   }
 
@@ -103,8 +121,10 @@ export class DebrisPool {
     for (const piece of this.pieces) {
       if (!piece.on) continue
       piece.life -= dt
-      if (piece.life <= 0) piece.on = false
-      else if (!piece.rest) moving = true
+      if (piece.life <= 0) {
+        piece.on = false
+        if (piece.body) this.release(piece)
+      } else if (!piece.rest) moving = true
     }
     // what is at rest is what the moving pieces land on; with nothing moving nothing is asked
     if (moving && contacts) this.resting.rebuild(this.pieces)
@@ -113,6 +133,10 @@ export class DebrisPool {
       if (!piece.on) continue
       this.count++
       // a foot that steps into a pile pushes the pieces it meets and wakes them
+      if (piece.body) {
+        this.follow(piece, piece.body)
+        continue
+      }
       if (obstacles.length > 0 && pushOutOfObstacles(piece, obstacles)) piece.rest = false
       if (!piece.rest) this.move(piece, dt)
     }
@@ -121,6 +145,51 @@ export class DebrisPool {
   /** Scale at the end of its life, 1 until the last half second (the renderer's `sh`). */
   static fade(piece: DebrisPiece): number {
     return Math.min(1, piece.life / FADE_SECONDS)
+  }
+
+  /** A piece the recipe weighs or names a material for, or a long one: what a body should move. */
+  private wantsBody(piece: DebrisPiece, options: DebrisSpawn): boolean {
+    return options.mass !== undefined || options.material !== undefined || Math.max(piece.sx, piece.sy, piece.sz) >= RIGID_MIN_SIDE
+  }
+
+  private launchBody(port: EffectRigidDebris, piece: DebrisPiece, options: DebrisSpawn): void {
+    if (this.rigidLive >= RIGID_CAP) {
+      this.rigidOverflow++
+      return
+    }
+    quaternionOf(piece, ROTATION, 0)
+    piece.body = port.add({
+      half: [piece.sx / 2, piece.sy / 2, piece.sz / 2],
+      mass: options.mass,
+      material: options.material,
+      restitution: piece.bounce,
+      position: [piece.x, piece.y, piece.z],
+      rotation: [ROTATION[0]!, ROTATION[1]!, ROTATION[2]!, ROTATION[3]!],
+      velocity: [piece.vx, piece.vy, piece.vz],
+      spin: [piece.ax, piece.ay, piece.az],
+    })
+    this.rigidLive++
+  }
+
+  /** Copies the pose of the host's body onto the piece: where it is, how it is turned, whether it sleeps. */
+  private follow(piece: DebrisPiece, body: RigidDebrisHandle): void {
+    const port = this.context.rigidDebris
+    if (!port) return
+    port.readPose(body, POSE, 0)
+    piece.x = POSE[0]!
+    piece.y = POSE[1]!
+    piece.z = POSE[2]!
+    setTurnFromQuaternion(piece, POSE[3]!, POSE[4]!, POSE[5]!, POSE[6]!)
+    piece.halfHeight = halfHeightOf(piece)
+    piece.rest = port.asleep(body)
+  }
+
+  private release(piece: DebrisPiece): void {
+    const body = piece.body
+    piece.body = null
+    if (!body) return
+    this.context.rigidDebris?.remove(body)
+    this.rigidLive--
   }
 
   private isLab(): boolean {

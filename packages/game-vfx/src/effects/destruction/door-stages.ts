@@ -32,7 +32,7 @@ export const DOOR_STAGES: EffectDef = {
       3.3,
       ...blow(true),
       cue('door_plank_fall', { stage: 2 }),
-      repeat(3, debris({ p: [add(2, mul(sub(INDEX, 1), 0.4)), 1.1, -4.3], v: [rnd(-0.3, 0.3), 0.5, 1.2], sp: 0, size: [0.38, 0.68, 0.07], c: 0x5a3c22, spin: 4, life: 20, bounce: 0.15 })),
+      repeat(3, debris({ p: [add(2, mul(sub(INDEX, 1), 0.4)), 1.1, -4.3], v: [rnd(-0.3, 0.3), 0.5, 1.2], sp: 0, size: [0.38, 0.68, 0.07], c: 0x5a3c22, spin: 4, life: 20, bounce: 0.15, material: 'wood_soft' })),
     ),
     after(4.4, set('fall', 0), set('falling', true), cue('door_fall', { stage: 3 })),
     after(4.6, behavior('walkers', 'walk', { index: 0, to: [2, 0, -2.2], speed: 0.9 })),
