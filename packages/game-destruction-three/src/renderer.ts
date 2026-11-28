@@ -13,6 +13,7 @@ import type { BlastWake, DebrisCostSample, ResolvedBlastDebris, WorkUnitCosts } 
 import { EventOrder, isStructuralEvent } from './event-class'
 import { eventApplyWeight } from './event-weight'
 import { FragmentSystem } from './fragments'
+import type { MovingSolid } from './fragments'
 import { GroundSpots } from './ground'
 import type { Bound, HostVis, MeshVis, PartBox, PartVis, PieceBody, PieceRound } from './internal'
 import { isTurned } from './internal'
@@ -115,10 +116,15 @@ const STATIC_REFRESH = 0.5
  */
 const STATIC_REFRESH_PER_UPDATE = 8
 /** Widest mesh (m, along x or z) a piece lands on by its box: furniture and things; a wider one (a roof, a merged room) would hold it on air. */
-/** Rays down `surfaceAt` casts at most, the distance under which a hit is the part it starts inside, and how far below such a hit it looks again (m). */
+/**
+ * Rays down `surfaceAt` casts at most, the distance under which a hit is the part it starts inside, and how far below such a hit it looks again (m). The distance stays under
+ * half the thinnest fragment (3 mm): a sheet lying on a top has its middle 1.5 mm over it, and read as inside that top it fell through it.
+ */
 const SURFACE_RAYS = 4
-const SURFACE_INSIDE = 0.005
+const SURFACE_INSIDE = 0.001
 const SURFACE_STEP = 0.15
+/** Rays a moving piece's sweep casts at most to get past what else is on the way to its own parts. */
+const MOVER_RAYS = 4
 const STATIC_SPAN = 3
 /** Vertices of fixed parts measured from scratch per update for an engine (about 2 ms): a house of hundreds of parts is filled in over a few updates, not one frame. */
 const VERTICES_PER_UPDATE = 3000
@@ -646,6 +652,13 @@ class Renderer implements DestructionRenderer {
   private stopContactHits: (() => void) | null = null
   private readonly box: THREE_NS.Box3
   private readonly tmpQ: THREE_NS.Quaternion
+  /** The pieces that moved this update, as the fragments see them (`collectMovers`), and the record kept per piece. */
+  private readonly moving: MovingSolid[] = []
+  private readonly movers = new WeakMap<Bound, MovingSolid & { box: number[]; delta: number[] }>()
+  private readonly moverFrom: THREE_NS.Matrix4
+  private readonly moverTo: THREE_NS.Matrix4
+  private readonly moverBox: THREE_NS.Box3
+  private readonly moverBoxMoved: THREE_NS.Box3
   private readonly v1: THREE_NS.Vector3
   private readonly v2: THREE_NS.Vector3
   private readonly v3: THREE_NS.Vector3
@@ -672,6 +685,10 @@ class Renderer implements DestructionRenderer {
     this.workCosts = resolveWorkUnitCosts(o.workBudget?.costs)
     this.box = new THREE.Box3()
     this.tmpQ = new THREE.Quaternion()
+    this.moverFrom = new THREE.Matrix4()
+    this.moverTo = new THREE.Matrix4()
+    this.moverBox = new THREE.Box3()
+    this.moverBoxMoved = new THREE.Box3()
     this.v1 = new THREE.Vector3()
     this.v2 = new THREE.Vector3()
     this.v3 = new THREE.Vector3()
@@ -701,6 +718,8 @@ class Renderer implements DestructionRenderer {
       sweep: (from, direction, distance) => (typeof this.world.raycast === 'function' ? this.world.raycast([from[0], from[1], from[2]], [direction[0], direction[1], direction[2]], distance) : null),
       maxAwake: o.maxAwakeFragments ?? Infinity,
       ...(o.interpolate ? { interpolate: true } : {}),
+      // the loose pieces that moved: the scraps on and in them go with them, and a part coming at a scrap meets it
+      movers: () => this.moving,
       rigid: {
         add: (mesh, half, mass, velocity, angular) => {
           const body = this.pieceSys.create(`${DEBRIS_ID}${++this.debrisMade}`, mesh, [half[0], half[1], half[2]], new THREE.Vector3(), mass, [velocity[0], velocity[1], velocity[2]], [angular[0], angular[1], angular[2]])
@@ -1358,6 +1377,9 @@ class Renderer implements DestructionRenderer {
     this.pieceSys.update(dt)
     this.measureCost()
     this.updateFading(dt)
+    // the scraps ask the world what is under and in front of them: it has the pieces where they are now, and the scraps learn which moved since it last had them
+    this.collectMovers()
+    this.syncTransforms()
     this.fragments.update(dt)
     // what goes on at a part (fire, leaks, trickling grit) reads where the part is after the bodies moved this frame, not a frame behind
     this.updateActive(dt)
@@ -3012,6 +3034,8 @@ class Renderer implements DestructionRenderer {
       }
     }
     this.bounds.set(newId, nb)
+    // where the world has it: the pose it came off at, until it is told otherwise (what lies on it sees it move from there in its first update)
+    nb.lastWorld = Float64Array.from(group.matrixWorld.elements)
     for (const pv of nb.parts.values()) this.tagPart(pv, newId)
     this.followSplit(from, nb)
     const meshes = this.meshesOf(nb)
@@ -3352,6 +3376,74 @@ class Renderer implements DestructionRenderer {
       if (kind) return kind
     }
     return ''
+  }
+
+  /**
+   * The loose pieces that moved since the world was last told where they are (`FragmentSystemOptions.movers`), read before it is told: each with the box it took then and
+   * takes now, its move, and a ray through its own parts.
+   */
+  private collectMovers(): void {
+    const out = this.moving
+    out.length = 0
+    for (const b of this.bounds.values()) {
+      const piece = b.piece
+      const was = b.lastWorld
+      if (!piece || piece.sleeping || !b.sync || !was || !this.world.has(b.id)) continue
+      b.root.updateWorldMatrix(true, false)
+      const now = b.root.matrixWorld.elements
+      let same = true
+      for (let i = 0; i < 16 && same; i++) same = now[i] === was[i]
+      if (same) continue
+      let solid = this.movers.get(b)
+      if (!solid) {
+        solid = this.moverOf(b.id)
+        this.movers.set(b, solid)
+      }
+      const before = this.moverFrom.fromArray(was)
+      ;(this.moverTo.copy(b.root.matrixWorld).multiply(before.invert())).toArray(solid.delta)
+      const box = solid.box
+      box.fill(Infinity, 0, 3)
+      box.fill(-Infinity, 3, 6)
+      // what is drawn of it now, and that box where it was (its half extents are the box it stands on, not all it draws)
+      this.moverBox.setFromObject(b.root)
+      this.growBox(box)
+      this.growBox(box, this.moverFrom.fromArray(solid.delta).invert())
+      out.push(solid)
+    }
+  }
+
+  /** `box` grown by `moverBox`, under `matrix` when one is given. */
+  private growBox(box: number[], matrix?: THREE_NS.Matrix4): void {
+    if (this.moverBox.isEmpty()) return
+    const at = matrix ? this.moverBoxMoved.copy(this.moverBox).applyMatrix4(matrix) : this.moverBox
+    box[0] = Math.min(box[0]!, at.min.x)
+    box[1] = Math.min(box[1]!, at.min.y)
+    box[2] = Math.min(box[2]!, at.min.z)
+    box[3] = Math.max(box[3]!, at.max.x)
+    box[4] = Math.max(box[4]!, at.max.y)
+    box[5] = Math.max(box[5]!, at.max.z)
+  }
+
+  /** A moving piece as the fragments see it, made once per bound object: its sweep meets only its own parts, the first of them past whatever else is on the way. */
+  private moverOf(objectId: string): MovingSolid & { box: number[]; delta: number[] } {
+    return {
+      box: [0, 0, 0, 0, 0, 0],
+      delta: new Array<number>(16).fill(0),
+      sweep: (from, direction, distance) => {
+        let start: Vec3 = [from[0], from[1], from[2]]
+        let left = distance
+        for (let k = 0; k < MOVER_RAYS && left > 0; k++) {
+          const hit = this.world.raycast(start, [direction[0], direction[1], direction[2]], left)
+          if (!hit) return null
+          // the point on the ray (a part cast in another answers with the point of the member it met)
+          if (hit.object === objectId) return { point: [start[0] + direction[0] * hit.distance, start[1] + direction[1] * hit.distance, start[2] + direction[2] * hit.distance], normal: hit.normal }
+          const past = hit.distance + SURFACE_INSIDE
+          start = [start[0] + direction[0] * past, start[1] + direction[1] * past, start[2] + direction[2] * past]
+          left -= past
+        }
+        return null
+      },
+    }
   }
 
   /** The top of the ground or of a standing part of the world under (x, z), below height y: a ray straight down through the destruction world. */

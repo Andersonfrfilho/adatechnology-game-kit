@@ -62,6 +62,8 @@ export interface RestingBox {
   readonly reachX: number
   readonly reachZ: number
   readonly top: number
+  /** Its lowest point: what lies beside a fragment at the same height is not under it. */
+  readonly bottom: number
 }
 
 /** The rotation of a unit quaternion as a column-major 4×4 array, like `Matrix4.elements`. */
@@ -108,6 +110,7 @@ export function restingBox(f: Live): RestingBox {
     reachX: Math.abs(e[0]) * x + Math.abs(e[4]) * y + Math.abs(e[8]) * z,
     reachZ: Math.abs(e[2]) * x + Math.abs(e[6]) * y + Math.abs(e[10]) * z,
     top: p.y + Math.abs(e[1]) * x + Math.abs(e[5]) * y + Math.abs(e[9]) * z,
+    bottom: p.y - Math.abs(e[1]) * x - Math.abs(e[5]) * y - Math.abs(e[9]) * z,
   }
 }
 
@@ -133,7 +136,25 @@ export interface RigidDebris {
   shove(handle: RigidHandle, velocity: readonly [number, number, number], spin: readonly [number, number, number]): void
 }
 
+/**
+ * A loose piece that moved since the last update (`FragmentSystemOptions.movers`): its parts carry what lies on or in them, and a fragment it moves into meets the face
+ * that came at it, never passes through it.
+ */
+export interface MovingSolid {
+  /** The box (world: min x, y, z, max x, y, z) it took at the last update and takes now. */
+  readonly box: readonly number[]
+  /** Where a point fixed to it at the last update is now: a column-major 4×4 (`Matrix4.elements`). */
+  readonly delta: ArrayLike<number>
+  /** The first face of its parts, as they stand now, on the way from `from` along the unit `direction` within `distance`. */
+  sweep(from: readonly [number, number, number], direction: readonly [number, number, number], distance: number): { point: readonly number[]; normal: readonly number[] } | null
+}
+
 export interface FragmentSystemOptions {
+  /**
+   * The loose pieces that moved since the last update; `surfaceAt` and `sweep` already see them where they are now. What is under a fragment inside the box of one is measured
+   * each step, and its way is swept as seen from the piece: a shelf going over carries the scraps on it and a back panel coming down meets the paper under it. Default: none.
+   */
+  movers?: () => readonly MovingSolid[]
   /** The rigid bodies the big debris moves by. Default: none, and it moves by the light physics of the splinters, which knows no lever and no leaning. */
   rigid?: RigidDebris
   /** Keep the pose of the step before the last, to draw between it and the step's (`presentPose`). Default off: the meshes are always the step's. */
@@ -199,6 +220,8 @@ const PILE_STEP = 0.01
 /** Speed (m/s) across and turn (rad/s) a piece lying with its centre off what holds it gets each step it stays so: it slides and tips off the edge. */
 const TIP_SPEED = 0.6
 const TIP_TURN = 3
+/** How much lower (m) the bottom of a resting piece must be than a fragment's to be under it rather than beside it. */
+const SIDE_BY_SIDE = 1e-4
 /** No room taken: a point, for whether a centre is over a shadow. */
 const POINT: Shadow = [0, 0, 0, 0, 0, 0]
 
@@ -212,6 +235,8 @@ const SHARD_SHAPES = 6
 const SWEEP_MIN_SPEED = 1
 /** Share of the speed into a face it keeps bouncing back (brick or glass off plaster: little), and of the speed along it. */
 const WALL_RESTITUTION = 0.25
+/** Shortest way across (m) in a step that is swept: less is a fragment lying still, whose box already keeps it off what is beside it. */
+const ACROSS_MIN_STEP = 1e-4
 const WALL_GLIDE = 0.7
 
 /** The reach (m) of the debris the tumble of a landing was set for (a chip, a shard): a longer piece is turned less, so its end moves as fast as theirs. */
@@ -266,6 +291,16 @@ export class FragmentSystem {
   private supportTurn = 0
   /** The pose before the last update and after it, of the fragments that were awake (`interpolate`); null when the option is off. */
   private readonly trail: PoseTrail | null
+  /** Fragments crushed so far under a moving piece that came down on them with no room left (`meetMover`): they fade where they were. */
+  crushed = 0
+  /** The pieces moving this update (`FragmentSystemOptions.movers`). */
+  private moving: readonly MovingSolid[] = []
+  /** Where a fragment was when its step began, and that point carried by a moving piece. */
+  private readonly before: THREE_NS.Vector3
+  private readonly carried: THREE_NS.Vector3
+  /** The move of a piece since the last update, and its inverse. */
+  private readonly shift: THREE_NS.Matrix4
+  private readonly unshift: THREE_NS.Matrix4
 
   constructor(
     private readonly THREE: typeof THREE_NS,
@@ -277,6 +312,10 @@ export class FragmentSystem {
     this.m = new THREE.Matrix4()
     this.v = new THREE.Vector3()
     this.w = new THREE.Vector3()
+    this.before = new THREE.Vector3()
+    this.carried = new THREE.Vector3()
+    this.shift = new THREE.Matrix4()
+    this.unshift = new THREE.Matrix4()
     this.instances = new FragmentInstances(THREE, o.scene)
     this.trail = o.interpolate ? new PoseTrail() : null
   }
@@ -612,7 +651,9 @@ export class FragmentSystem {
   update(dt: number): void {
     this.tick++
     this.clock += dt
+    this.moving = this.o.movers?.() ?? []
     this.wakeUnsupported()
+    this.wakeMoved()
     this.wakeRigid()
     this.beginTick()
     const g = this.o.gravity
@@ -646,6 +687,26 @@ export class FragmentSystem {
   private release(f: Live): void {
     if (f.rigid) this.o.rigid?.remove(f.rigid)
     f.rigid = null
+  }
+
+  /** A fragment asleep in the box of a piece that moves wakes in the same update: what it lay on, or what lies on it, is going. */
+  private wakeMoved(): void {
+    if (this.moving.length === 0) return
+    for (const f of this.list) if (f.asleep && !f.dying && !f.rigid && this.nearAnyMover(f)) this.rouse(f)
+  }
+
+  /** Whether the fragment is in the box of the moving piece (or within its reach of it). */
+  private nearMover(f: Live, mover: MovingSolid): boolean {
+    const p = f.mesh.position
+    const reach = Math.max(f.half.x, f.half.y, f.half.z)
+    const b = mover.box
+    return p.x >= b[0]! - reach && p.x <= b[3]! + reach && p.y >= b[1]! - reach && p.y <= b[4]! + reach && p.z >= b[2]! - reach && p.z <= b[5]! + reach
+  }
+
+  /** Whether the fragment is in the box of any piece moving this update. */
+  private nearAnyMover(f: Live): boolean {
+    for (const mover of this.moving) if (this.nearMover(f, mover)) return true
+    return false
   }
 
   /** The debris moved by a rigid body that the body's world woke (something fell on it, a blast, its ground dug): it is awake here too. */
@@ -751,12 +812,14 @@ export class FragmentSystem {
     }
   }
 
-  /** What a fragment lands on: measured where it is, and again only once it moved `FLOOR_REMEASURE` m off that spot (a ray down is not free). */
+  /** What a fragment lands on: measured where it is, and again only once it moved half its size (at most `FLOOR_REMEASURE` m) off that spot (a ray down is not free). */
   private floorUnder(f: Live): number {
     const p = f.mesh.position
     if (!this.o.surfaceAt) return this.o.groundAt(p.x, p.z)
     const at = f.floor
-    if (!at || Math.abs(at.x - p.x) > FLOOR_REMEASURE || Math.abs(at.z - p.z) > FLOOR_REMEASURE || p.y < at.y - FLOOR_REMEASURE) {
+    // a chip that slid half its own size off the spot may have slid off the edge of what it was on
+    const away = Math.min(FLOOR_REMEASURE, Math.max(f.half.x, f.half.y, f.half.z))
+    if (!at || Math.abs(at.x - p.x) > away || Math.abs(at.z - p.z) > away || p.y < at.y - FLOOR_REMEASURE) {
       f.floor = { x: p.x, z: p.z, y: this.o.surfaceAt(p.x, p.y, p.z) }
     }
     return f.floor!.y
@@ -767,7 +830,11 @@ export class FragmentSystem {
     // it moves now: the box others land on is made again from where it ends up
     f.box = undefined
     f.vel.y -= g * dt
+    this.before.copy(mesh.position)
     if (!this.hitWall(f, dt)) mesh.position.addScaledVector(f.vel, dt)
+    const stirred = this.nearAnyMover(f)
+    // what is under it may be a piece that moves: measured as it stands now
+    if (stirred) f.floor = null
     const w = f.ang.length()
     if (w > 1e-5) {
       this.dq.setFromAxisAngle(this.v.copy(f.ang).multiplyScalar(1 / w), w * dt)
@@ -824,6 +891,8 @@ export class FragmentSystem {
       this.m.makeRotationFromQuaternion(mesh.quaternion)
       mesh.position.y = gy + (Math.abs(e[1]) * h.x + Math.abs(e[5]) * h.y + Math.abs(e[9]) * h.z) * sc
     }
+    // the moving piece has the last word: what lifted it (the pile, the floor) never takes it through a face that came at it
+    if (stirred) for (const mover of this.moving) if (this.nearMover(f, mover)) this.meetMover(f, mover, dt)
     f.contact = contact
     if (contact && !turning && isSlow(f)) {
       f.still += dt
@@ -840,12 +909,13 @@ export class FragmentSystem {
   private hitWall(f: Live, dt: number): boolean {
     const sweep = this.o.sweep
     if (!sweep) return false
-    const speed = f.vel.length()
-    if (speed < SWEEP_MIN_SPEED) return false
-    // one sliding or bouncing on what is under it: that is the ground contact's
-    if (f.contact && f.vel.y <= 0 && Math.hypot(f.vel.x, f.vel.z) < SWEEP_MIN_SPEED) return false
+    // a slow one, or one sliding or bouncing on what is under it: its fall is the ground contact's, but its way across still meets the side of what stands there
+    const across = f.vel.length() < SWEEP_MIN_SPEED || (f.contact && f.vel.y <= 0 && Math.hypot(f.vel.x, f.vel.z) < SWEEP_MIN_SPEED)
+    const vy = across ? 0 : f.vel.y
+    const speed = Math.hypot(f.vel.x, vy, f.vel.z)
+    if (speed * dt < ACROSS_MIN_STEP) return false
     const p = f.mesh.position
-    const dir: [number, number, number] = [f.vel.x / speed, f.vel.y / speed, f.vel.z / speed]
+    const dir: [number, number, number] = [f.vel.x / speed, vy / speed, f.vel.z / speed]
     const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
     // the fragment's reach along a direction: the half extents of its turned box projected on it
     const reach = (x: number, y: number, z: number) => (Math.abs(e[0] * x + e[1] * y + e[2] * z) * f.half.x + Math.abs(e[4] * x + e[5] * y + e[6] * z) * f.half.y + Math.abs(e[8] * x + e[9] * y + e[10] * z) * f.half.z) * (f.dying ? f.fade : 1)
@@ -868,6 +938,77 @@ export class FragmentSystem {
   }
 
   /**
+   * The fragment's way this step as the moving piece sees it: from where the piece carried the fragment's start to where the fragment got. A face of the piece on that way
+   * stops it on the face, moving as the piece moves there, with what it had across the face kept as off a wall: a panel coming down on a sheet takes it along.
+   */
+  private meetMover(f: Live, mover: MovingSolid, dt: number): void {
+    const p = f.mesh.position
+    const shift = this.shift.fromArray(mover.delta)
+    const from = this.carried.copy(this.before).applyMatrix4(shift)
+    const rx = p.x - from.x, ry = p.y - from.y, rz = p.z - from.z
+    const span = Math.hypot(rx, ry, rz)
+    if (span < 1e-6) return
+    const dir: [number, number, number] = [rx / span, ry / span, rz / span]
+    const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
+    const reach = (x: number, y: number, z: number) => (Math.abs(e[0] * x + e[1] * y + e[2] * z) * f.half.x + Math.abs(e[4] * x + e[5] * y + e[6] * z) * f.half.y + Math.abs(e[8] * x + e[9] * y + e[10] * z) * f.half.z) * (f.dying ? f.fade : 1)
+    const hit = mover.sweep([from.x, from.y, from.z], dir, span + reach(dir[0], dir[1], dir[2]))
+    if (!hit) return
+    const nx = hit.normal[0] ?? 0, ny = hit.normal[1] ?? 0, nz = hit.normal[2] ?? 0
+    // a face it is leaving does not hold it
+    if (rx * nx + ry * ny + rz * nz >= 0) return
+    const px = hit.point[0] ?? p.x, py = hit.point[1] ?? p.y, pz = hit.point[2] ?? p.z
+    // how fast the face moves where it met the fragment: from where that point of the piece was at the last update
+    const was = this.v.set(px, py, pz).applyMatrix4(this.unshift.copy(shift).invert())
+    const cx = (px - was.x) / dt, cy = (py - was.y) / dt, cz = (pz - was.z) / dt
+    // pressed on the face it lies along it, as a sheet under a panel does: on its thinnest side, whatever way it came turned
+    this.alongFace(f, nx, ny, nz)
+    const off = (Math.min(f.half.x, f.half.y, f.half.z) * (f.dying ? f.fade : 1)) + 0.002
+    const qx = px + nx * off, qy = py + ny * off, qz = pz + nz * off
+    // pushed by the face onto what holds it or into what stands there, with no room left: crushed between them, it is gone from sight
+    if (this.pinched(from, qx, qy, qz, off)) {
+      // it goes with the piece where it was pressed while it fades
+      p.copy(from)
+      f.vel.set(cx, cy, cz)
+      this.crushed++
+      f.dying = true
+      this.activate(f)
+      return
+    }
+    p.set(qx, qy, qz)
+    // as off a wall (`hitWall`), but against the face as it moves: what went into it turns back at a quarter, what runs along it keeps most of it
+    const ux = f.vel.x - cx, uy = f.vel.y - cy, uz = f.vel.z - cz
+    const inward = Math.min(0, ux * nx + uy * ny + uz * nz)
+    const tx = ux - inward * nx, ty = uy - inward * ny, tz = uz - inward * nz
+    f.vel.set(cx + tx * WALL_GLIDE - inward * WALL_RESTITUTION * nx, cy + ty * WALL_GLIDE - inward * WALL_RESTITUTION * ny, cz + tz * WALL_GLIDE - inward * WALL_RESTITUTION * nz)
+    f.ang.multiplyScalar(0.55)
+  }
+
+  /**
+   * Whether a fragment the piece carried to `p` and pushed on to (x, y, z), `off` its reach from the face, gets there through something else or ends below what is under it there.
+   */
+  private pinched(p: THREE_NS.Vector3, x: number, y: number, z: number, off: number): boolean {
+    const floor = this.o.surfaceAt ? this.o.surfaceAt(x, y, z) : this.o.groundAt(x, z)
+    if (y - off < floor) return true
+    const sweep = this.o.sweep
+    const dx = x - p.x, dy = y - p.y, dz = z - p.z
+    const length = Math.hypot(dx, dy, dz)
+    if (!sweep || length < 1e-6) return false
+    return sweep([p.x, p.y, p.z], [dx / length, dy / length, dz / length], length) !== null
+  }
+
+  /** Turns the fragment the least way that lays its thinnest side on the face of normal (nx, ny, nz). */
+  private alongFace(f: Live, nx: number, ny: number, nz: number): void {
+    const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
+    const half = [f.half.x, f.half.y, f.half.z]
+    let thin = 0
+    for (let i = 1; i < 3; i++) if (half[i]! < half[thin]!) thin = i
+    const side = e[thin * 4]! * nx + e[thin * 4 + 1]! * ny + e[thin * 4 + 2]! * nz >= 0 ? 1 : -1
+    this.v.set(e[thin * 4]! * side, e[thin * 4 + 1]! * side, e[thin * 4 + 2]! * side)
+    this.dq.setFromUnitVectors(this.v, this.w.set(nx, ny, nz))
+    f.mesh.quaternion.premultiply(this.dq).normalize()
+  }
+
+  /**
    * The top of the debris lying under a falling fragment: a piece lands on the pile, not through it, so two flat pieces never end up inside each other. Only pieces
    * below it count (a resting one keeps its box), those whose top is at or below where the faller's bottom was a step ago plus a small step.
    */
@@ -877,6 +1018,7 @@ export class FragmentSystem {
     const reachX = Math.abs(e[0]) * f.half.x + Math.abs(e[4]) * f.half.y + Math.abs(e[8]) * f.half.z
     const reachZ = Math.abs(e[2]) * f.half.x + Math.abs(e[6]) * f.half.y + Math.abs(e[10]) * f.half.z
     const mine = shadowOf(e, f.half)
+    const lowest = p.y - (Math.abs(e[1]) * f.half.x + Math.abs(e[5]) * f.half.y + Math.abs(e[9]) * f.half.z)
     let top = Number.NEGATIVE_INFINITY
     // the pieces it lies on (those whose top is the highest under it) and whether one of them is under its centre
     const under = this.under
@@ -886,6 +1028,8 @@ export class FragmentSystem {
       // kept until it moves again (`step`, `rouse`, `sleep` drop it)
       const box = (other.box ??= restingBox(other))
       if (box.top > bottom + PILE_STEP || box.top < top - PILE_STEP) continue
+      // one that reaches no lower than it lies beside it, not under it: two sheets side by side at one height would each hold the other up in the air
+      if (box.bottom >= lowest - SIDE_BY_SIDE) continue
       if (Math.abs(box.x - p.x) >= box.reachX + reachX || Math.abs(box.z - p.z) >= box.reachZ + reachZ) continue
       // the wrapping boxes touch: what counts is whether the floor areas the two really cover do (a turned or leaning box wraps far more than it covers)
       if (!shadowsOverlap(mine, box.shadow, box.x - p.x, box.z - p.z)) continue
