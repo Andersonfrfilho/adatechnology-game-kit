@@ -45,8 +45,9 @@ const breakAndMeasure = ({ material, length, section, seed }: Case): Measured =>
   const id = world.add({ parts: [{ id: 'b', material, shape: { kind: 'box', size }, position: [0, 0, 0] }] })
   const mass = densityOf(material) * size[0] * size[1] * size[2]
   const fragments: Fragment[] = []
-  const shot: Hit = { type: 'ballistic', point: [0, length * 0.3, 0.05], direction: [0, 0, -1], energy: 527, caliber: 9 }
-  let energy = shot.energy
+  const shotEnergy = 527
+  const shot: Hit = { type: 'ballistic', point: [0, length * 0.3, 0.05], direction: [0, 0, -1], energy: shotEnergy, caliber: 9 }
+  let energy = shotEnergy
   let broken = false
   for (let n = 0; n < 200 && !broken; n++) {
     const events = world.hit(id, shot).events
