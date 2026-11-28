@@ -1,5 +1,3 @@
-import type { DocumentLike } from '@adatechnology/game-props3d'
-
 /** A `document` whose canvases swallow every 2D call: the renderer only needs the textures to exist, the scene hash never reads their pixels. */
 function makeContext(): unknown {
   const gradient = { addColorStop() {} }
@@ -30,4 +28,4 @@ export const fakeDocument = {
     return { width: 0, height: 0, getContext: () => context, style: {}, addEventListener() {}, tagName: 'CANVAS' }
   },
   createElementNS: () => ({ style: {}, setAttribute() {} }),
-} as unknown as DocumentLike
+}
