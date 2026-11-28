@@ -8,6 +8,8 @@ import type { FragmentInstanceStats } from './fragment-instances'
 import { FRAGMENT_SHAPE_VARIANTS, buildBrokenBoardGeometry, buildLumpGeometry, buildRubbleGeometry, buildSliverGeometry, buildVeneerGeometry } from './fragment-shapes'
 import { clamp, createRng, hashString } from './math'
 import { PoseTrail } from './pose-trail'
+import { clipConvex, isOverSupport, planHull } from './support-hull'
+import type { PlanPoint } from './support-hull'
 import type { LooseBody } from './types'
 
 /** @internal */
@@ -82,6 +84,27 @@ function shadowOf(e: ArrayLike<number>, half: { readonly x: number; readonly y: 
 
 /** How far a shadow reaches along (nx, nz): the sum of its three half edges' projections. */
 const reachAlong = (shadow: Shadow, nx: number, nz: number): number => Math.abs(nx * shadow[0] + nz * shadow[1]) + Math.abs(nx * shadow[2] + nz * shadow[3]) + Math.abs(nx * shadow[4] + nz * shadow[5])
+
+/** The floor area a shadow covers, centred at (cx, cz): the hull of its eight corners, counter-clockwise. */
+function shadowPolygon(shadow: Shadow, cx: number, cz: number): PlanPoint[] {
+  const corners: PlanPoint[] = []
+  for (let k = 0; k < 8; k++) {
+    const a = k & 1 ? 1 : -1, b = k & 2 ? 1 : -1, c = k & 4 ? 1 : -1
+    corners.push([cx + a * shadow[0] + b * shadow[2] + c * shadow[4], cz + a * shadow[1] + b * shadow[3] + c * shadow[5]])
+  }
+  return planHull(corners)
+}
+
+/**
+ * Where a piece, with the floor shadow `mine` and its centre at the origin, touches the boxes it lies on: the corners of the areas its shadow shares with each of theirs.
+ * Its centre over the hull of these is held, as a body at rest is when its centre of mass is over its contacts (a chip across a gap between two others stands).
+ */
+function contactsOf(mine: Shadow, under: readonly RestingBox[], x: number, z: number): PlanPoint[] {
+  const own = shadowPolygon(mine, 0, 0)
+  const points: PlanPoint[] = []
+  for (const box of under) points.push(...clipConvex(own, shadowPolygon(box.shadow, box.x - x, box.z - z)))
+  return points
+}
 
 /** Whether two shadows, `dx` and `dz` apart, share floor area: the separating axis test on the normals of the six half edges (exact for shapes made of segments). */
 function shadowsOverlap(first: Shadow, second: Shadow, dx: number, dz: number): boolean {
@@ -222,6 +245,8 @@ const LAID_GAP = 0.005
 
 /** A fragment stays on a face other than its flattest only when that face is at least this fraction of its height across (it would tip past atan(0.6), 31°). */
 const STAND_RATIO = 0.6
+/** Seconds a fragment takes to shrink away once its life is over. */
+const FADE_SECONDS = 0.6
 /** Seconds a fragment stays slow on what is under it before it sleeps. */
 const SETTLE_SECONDS = 0.4
 
@@ -588,6 +613,14 @@ export class FragmentSystem {
         continue
       }
       if (this.clock > f.deadline) {
+        // a pile fades from the top down: one holding others up waits for them, or they would fall when it goes (8 s after a nightstand broke, its boards still dropping)
+        const held = this.heldUntil(f)
+        if (held > f.deadline) {
+          f.deadline = held
+          if (held < next) next = held
+          this.mortal[kept++] = f
+          continue
+        }
         f.isMortal = false
         f.dying = true
         f.mesh.matrixAutoUpdate = true
@@ -599,6 +632,30 @@ export class FragmentSystem {
     }
     this.mortal.length = kept
     this.nextDeadline = next
+  }
+
+  /**
+   * When `f` may start to fade: once every chip lying on it (light and small, its bottom on f's top, their floor areas sharing ground) has shrunk away; never while one that
+   * never fades lies on it, a settling time from now while one still moves on it, and at `f.deadline` when nothing lies on it.
+   */
+  private heldUntil(f: Live): number {
+    const box = (f.box ??= restingBox(f))
+    let until = f.deadline
+    for (const other of this.list) {
+      // only a chip holds a chip up: a big piece (moved by its body, or a loose body without one) is not this pile's to keep
+      if (other === f || other.rigid || other.body) continue
+      const on = (other.box ??= restingBox(other))
+      const e = rotationOf(other.mesh.quaternion)
+      const bottom = other.mesh.position.y - (Math.abs(e[1]!) * other.half.x + Math.abs(e[5]!) * other.half.y + Math.abs(e[9]!) * other.half.z)
+      // its bottom on f's top: above f's middle (one beside f on the same floor is not on it) and within the gap a resting one may be left over what holds it
+      if (bottom <= f.mesh.position.y || bottom > box.top + SUPPORT_GAP) continue
+      if (Math.abs(on.x - box.x) >= on.reachX + box.reachX || Math.abs(on.z - box.z) >= on.reachZ + box.reachZ) continue
+      if (!shadowsOverlap(box.shadow, on.shadow, on.x - box.x, on.z - box.z)) continue
+      // gone only once it has shrunk away, so it never drops while it shrinks
+      const gone = other.dying ? this.clock + other.fade * FADE_SECONDS : other.asleep ? other.deadline + FADE_SECONDS : this.clock + SETTLE_SECONDS
+      until = Math.max(until, gone)
+    }
+    return until
   }
 
   /** What lies inside the disc looks at the ground again: it was dug or heaped under it. */
@@ -620,7 +677,7 @@ export class FragmentSystem {
       const f = this.active[i]
       if (f.dying) {
         f.mesh.matrixAutoUpdate = true
-        f.fade -= dt / 0.6
+        f.fade -= dt / FADE_SECONDS
         if (f.fade <= 0) {
           this.instances.remove(f.mesh)
           this.o.scene.remove(f.mesh)
@@ -896,13 +953,18 @@ export class FragmentSystem {
     // a brick on a brick stays only with its centre over it: one standing out past the edge goes over, away from what is under it
     this.offEdge = null
     if (under.length > 0 && !under.some((box) => box.top >= top - PILE_STEP && shadowsOverlap(POINT, box.shadow, box.x - p.x, box.z - p.z))) {
-      let x = 0, z = 0
-      for (const box of under) {
-        x += p.x - box.x
-        z += p.z - box.z
+      // over none of them alone, it may still be over the area it touches them in (across a gap, or on three around its centre): then it stands
+      const contacts = contactsOf(mine, under, p.x, p.z)
+      if (!isOverSupport(contacts, [0, 0], 0)) {
+        // it goes over away from where it is held
+        let x = 0, z = 0
+        for (const [cx, cz] of contacts) {
+          x -= cx
+          z -= cz
+        }
+        const d = Math.hypot(x, z)
+        this.offEdge = d > 1e-6 ? { x: x / d, z: z / d } : { x: 1, z: 0 }
       }
-      const d = Math.hypot(x, z)
-      this.offEdge = d > 1e-6 ? { x: x / d, z: z / d } : { x: 1, z: 0 }
     }
     return top
   }

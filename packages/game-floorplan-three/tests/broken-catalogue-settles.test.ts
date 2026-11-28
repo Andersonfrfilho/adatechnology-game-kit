@@ -20,20 +20,14 @@ const AWAKE = 0.05
 
 /**
  * The pieces of the catalogue that still leave something moving `SETTLED` s after they were broken, and what: debt found when this test was written, which only goes down
- * (14 then; 9 since the big debris became rigid bodies, spec 020). A piece fixed leaves the list; a new piece never enters it. The 'debris' left is one defect: splinters
- * of centimetres in a pile, moved by the light physics, that slide off one another without end; which pieces show it shifts with the order the splinters are thrown in
- * (the kennel came in as five others went out), so the count is what is held, not the names.
+ * (14 then; 9 once the big debris became rigid bodies, spec 020; 2 since a chip across others stands on the hull of where it touches them and a pile fades from the top
+ * down). A piece fixed leaves the list; a new piece never enters it. The two showers: the valve knob (a cylinder of 2.4 cm, 50 g) now rolls to a stop by its rolling
+ * resistance, 0.105 m/s² on the engine's default floor (C_rr g / (1 + k)), but one leaves at 1.2 m/s and stops at about 11 s: right physics, past this window (the default
+ * floor has no rolling damping of its own, `terrain-rolling`).
  */
 const KNOWN: Readonly<Record<string, string>> = {
-  armchair: 'debris',
-  armchair_high: 'debris',
-  console_table: 'debris',
-  doghouse: 'debris',
-  nightstand: 'debris',
   shower: 'piece',
   shower_large: 'piece',
-  sofa_2seat: 'debris',
-  washbasin: 'debris',
 }
 
 const catalog = defaultFurnitureCatalog()

@@ -132,6 +132,12 @@ const TILE_KEY = 65536
 const TILE_KEY_ORIGIN = 32768
 const MU_STATIC = 0.7
 const ROLLING_RESISTANCE = 0.015
+
+/** The radius a body made only of cylinders rolls on (the widest, as `shapeOf` draws each), or undefined when one of its parts is not round. */
+const roundPartsRadius = (parts: readonly PartBox[] | undefined): number | undefined => {
+  if (!parts || parts.length === 0 || !parts.every((part) => part.round && !part.hull)) return undefined
+  return Math.max(...parts.map((part) => (part.half[0] + part.half[2]) / 2))
+}
 const MU_DYNAMIC = 0.6
 const GROUND: Material = { frictionStatic: MU_STATIC, frictionDynamic: MU_DYNAMIC, restitution: 0, rolling: ROLLING_RESISTANCE }
 
@@ -816,9 +822,13 @@ export class EnginePieces {
     return out
   }
 
-  /** A round piece rolls to a stop by its surface's rolling resistance (the adapter's rule; the engine has none). */
+  /**
+   * A round piece rolls to a stop by its surface's rolling resistance (the adapter's rule; the engine has none). Round is its shape: the `round` of the piece, or parts
+   * that are all cylinders (a valve knob cut off a shower), which roll on the widest of them; without it such a knob rolled 9 m and was still rolling 8 s later.
+   */
   private rollingOf(b: PieceBody): Rolling | undefined {
-    return b.round ? { coefficient: b.friction?.rolling ?? ROLLING_RESISTANCE, radius: b.round.radius, damping: b.friction?.rollingDamping ?? PIECE_ROLLING_DAMPING } : undefined
+    const radius = b.round?.radius ?? roundPartsRadius(b.partBoxes)
+    return radius === undefined ? undefined : { coefficient: b.friction?.rolling ?? ROLLING_RESISTANCE, radius, damping: b.friction?.rollingDamping ?? PIECE_ROLLING_DAMPING }
   }
 
   private material(b: PieceBody): Material {
