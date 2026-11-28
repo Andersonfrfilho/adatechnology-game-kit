@@ -90,9 +90,17 @@ uma placa cinza no ar ao lado da porta. Faixa de pintura (táxi, 38 cm), estribo
 - O teste da frota (`vehicle-acceptance.test.ts`) agora **reprova** peça da porta, abaixo da janela, que passa mais de 4 cm da pele dela ao longo do carro.
   Antes da correção ele reprovava 23 dos 69 modelos; depois, passa nos 69.
 
-**Pendência:** nos hatches (`boxy_hatch`, `family_hatch`, `rideshare_hatch`, `turbo_hatch`), no `large_suv` e no `monster_truck`, o vidro da porta (com a moldura) é mais
-largo que a porta, até 19 cm para trás da borda de trás: a janela segue a coluna de trás e a pele da porta é cortada reta. Aberta, a moldura passa da porta
-no alto. Correção: cortar a pele da porta com o degrau da janela (como a porta de verdade, que sobe junto com o vidro) ou dividir o vidro com um vidro fixo atrás.
+**Vidro da porta mais largo que a porta** (corrigido em 2026-11-28): nos hatches (`boxy_hatch`, `family_hatch`, `rideshare_hatch`, `turbo_hatch`), no `large_suv` e no
+`monster_truck`, a janela da porta seguia a coluna de trás e passava até 19 cm da borda de trás da porta (que termina no arco da roda); aberta, a moldura
+ficava no ar atrás da porta. Agora a janela é dividida na borda da porta (`doorGlassSplits` e `splitSidePolys`, `game-vehicles/src/door-edges.ts`, as mesmas
+bordas que as zonas de dano usam, `carDoorEdges`): a parte sobre a porta vai com ela, o que sobra atrás vira um vidro fixo da carroceria sob uma barra
+preta de 4 cm, o canal da janela (ou carroceria, quando sobra menos de 15 cm de largura). A barra é estreita de propósito: fica sobre as caixas dos dois
+vidros e colide junto com eles; a de 12 cm caía na caixa do teto e o casco do teto descia até a janela (v8_coupe: +800 bolas no livro K4). Os três
+construtores de carro (`kit.car` e os dois da frota) usam a mesma divisão. O teste da frota reprova vidro da porta que passa mais de 4 cm da pele dela:
+antes reprovava 6 modelos, depois passa nos 69. Mudam 7 modelos (os 6 e o `v8_coupe`, cuja janela de trás também cruzava a borda); as referências deles
+foram regravadas com a aprovação do dono: `golden-door-glass.json` (frota), `exact-fleet.json`, `exact-vehicles-three.json`, `team-golden/lite-door-glass.json`
+(`suv` da Frota Leve) e os livros de casco K3/K4, que somados descem em 5 dos 7 e sobem até 0,8% em `large_suv` e `boxy_hatch` (a divisão adaptativa
+redistribui os 256 cascos quando entra uma peça de vidro).
 
 ## Vidro embaçado por dentro
 

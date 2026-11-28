@@ -5,6 +5,7 @@ import { createDestructionRenderer } from '@adatechnology/game-destruction-three
 import { describe, expect, it } from 'vitest'
 
 import { furnitureSpec } from '../src'
+import { UNSETTLED_DEBT as KNOWN } from './helpers/broken-checks'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
 
@@ -17,18 +18,6 @@ const WATCH = 1
 const MOVED = 1e-3
 /** A loose piece faster than this (m/s plus rad/s) while watched is not at rest. */
 const AWAKE = 0.05
-
-/**
- * The pieces of the catalogue that still leave something moving `SETTLED` s after they were broken, and what: debt found when this test was written, which only goes down
- * (14 then; 9 once the big debris became rigid bodies, spec 020; 2 since a chip across others stands on the hull of where it touches them and a pile fades from the top
- * down). A piece fixed leaves the list; a new piece never enters it. The two showers: the valve knob (a cylinder of 2.4 cm, 50 g) now rolls to a stop by its rolling
- * resistance, 0.105 m/s² on the engine's default floor (C_rr g / (1 + k)), but one leaves at 1.2 m/s and stops at about 11 s: right physics, past this window (the default
- * floor has no rolling damping of its own, `terrain-rolling`).
- */
-const KNOWN: Readonly<Record<string, string>> = {
-  shower: 'piece',
-  shower_large: 'piece',
-}
 
 const catalog = defaultFurnitureCatalog()
 const types = [...new Set(catalog.map((entry) => entry.type))]

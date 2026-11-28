@@ -5,6 +5,7 @@ import type { DamageZone, VehicleLamp } from './api'
 import type { BuildContext, Kit, SceneNode } from './types'
 import { legacyGlassId, legacyLightId } from './legacy-seeds'
 import type { ZoneBoxInput } from './zone-core'
+import { carDoorEdges } from './door-edges'
 
 const REAR_GLASS_KEYS = ['rear_window', 'window_rear', 'quarter_glass']
 
@@ -268,16 +269,8 @@ export function installZoneAuto(kit: Kit) {
       const rb = gh && gh.rb != null ? gh.rb : R + 0.2 * L
       const xr = WH ? WH.xr : R + 0.25 * L
       const rr = WH ? WH.rr : 0.3
-      const doorF = fb - 0.03
-      const pil =
-        gh && gh.pillars
-          ? gh.pillars.slice().sort(function (a: number, b: number) {
-              return b - a
-            })
-          : []
-      const B = pil.length && pil[0] < doorF - 0.45 && pil[0] > rb + 0.2 ? pil[0] : Math.max(rb + 0.1, doorF - 1.1)
-      const rearDoor = pil.length > 0 && pil[0] < doorF - 0.45 && B - Math.max(rb, xr) > 0.5
-      const C = rearDoor ? Math.max(pil[1] != null && pil[1] < B - 0.4 ? pil[1] : rb, xr + rr * 0.2) : B
+      const { doorF, B, C, rearDoor } = carDoorEdges(fb, rb, gh && gh.pillars ? gh.pillars : [], xr, rr)
+      const pil = gh && gh.pillars ? gh.pillars : []
       const y0s = Math.max(0.03, cl - 0.12)
       const y1s = belt + 0.03
       const sideB = function (x0: number, x1: number, s: number, y0?: number | null, y1?: number | null) {

@@ -1,4 +1,5 @@
 import type { CutTest, HeadlightOptions, LabelArgument, VehicleKit, SceneNode, VehicleContext, WarpFn, WarpOptions } from '@adatechnology/game-vehicles'
+import { DIVISION_HALF, doorGlassSplits, splitSidePolys } from '@adatechnology/game-vehicles'
 import type { BufferGeometry, Material, Mesh, MeshStandardMaterial, Object3D, Vector2, Vector3 } from 'three'
 import type { AlongU, BodyOptions, CreaseOptions, SampledGrid, SideGrid, SideGridSpec, SloftOptions, CarDetailCtx, CarDetailKit, CarWarp, FleetCarSpec, LidPoint, CarGreenhouse, GridSpec, OutlineSpec, SkinSpec, SkinVertex, Surf, SurfGrid, SurfHit } from './surface-types'
 import type { FleetContext } from '../context'
@@ -979,6 +980,8 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     return K
   }
 
+  /** The lines where `car` divided a side window at a door's edge, for `details` to draw the black bar over each. */
+  const glassDivisions = new WeakMap<VehicleContext, number[]>()
   function car(c: VehicleContext, s: FleetCarSpec) {
     const W = s.W,
       gh = s.gh,
@@ -1020,6 +1023,10 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     ghItems.push([gh.ft, gh.roof, gh.r2 || 0.2], [gh.fb, gh.belt - 0.1, 0])
     let polys = windows(gh)
     if (s.dropRear) polys = polys.slice(1)
+    /* the window over the last door ends with the door: what the glass reaches past it is a fixed pane (or the body), under a black bar */
+    const divided = splitSidePolys(polys, doorGlassSplits(gh, s.wheels ?? []))
+    polys = divided.polys
+    glassDivisions.set(c, divided.used)
     const qf = kit.quadDef([gh.fb, gh.belt], [gh.ft, gh.roof], gh.Wg, T, 'front', bev),
       qr = kit.quadDef([gh.rb, gh.belt], [gh.rt, roofR], gh.Wg, T, 'rear', bev)
     const gHoles = []
@@ -1193,13 +1200,15 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     /* pillars, mirrors, trim, handles, skirts */
     const tang = Math.atan(((gh.Wg / 2) * gh.k) / (T.top - T.belt))
     ;[1, -1].forEach(function (sd) {
-      ;(s.blackPillars || []).forEach(function (px) {
+      const bar = function (px: number, width: number) {
         const ry = roofAt(gh, px),
           yc = (gh.belt + ry) / 2 + 0.005,
           hh = ry - gh.belt - 0.1
-        c.roundBox(0.118, hh, 0.003, 0.0015, GLOSS, px, yc, sd * (halfAt(gh.Wg, T, yc) + 0.004), { rot: [-sd * tang, 0, 0] }).castShadow =
-          false
-      })
+        c.roundBox(width, hh, 0.003, 0.0015, GLOSS, px, yc, sd * (halfAt(gh.Wg, T, yc) + 0.004), { rot: [-sd * tang, 0, 0] }).castShadow = false
+      }
+      ;(s.blackPillars || []).forEach((px) => bar(px, 0.118))
+      // the window channel where the door's window ends (doorGlassSplits): as wide as the gap between the two panes
+      ;(glassDivisions.get(c) ?? []).forEach((px) => bar(px, 2 * DIVISION_HALF - 0.002))
       const mx = gh.fb - 0.22,
         my = gh.belt + 0.09,
         mz0 = halfAt(gh.Wg, T, my),
