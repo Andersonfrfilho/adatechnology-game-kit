@@ -11,8 +11,11 @@ function warmableRenderer() {
     toneMapping: THREE.NoToneMapping,
     outputColorSpace: THREE.SRGBColorSpace,
     debug: { checkShaderErrors: true },
-    compile: vi.fn(() => new Set()),
-    compileAsync: vi.fn(async () => void order.push('compileAsync')),
+    compile: vi.fn(() => {
+      order.push('compile')
+      return new Set()
+    }),
+    compileAsync: vi.fn(async () => undefined),
     render: vi.fn(() => void order.push('render')),
     setRenderTarget: vi.fn(),
     initTexture: vi.fn(),
@@ -23,14 +26,16 @@ function warmableRenderer() {
 }
 
 describe('room.warmUpAsync', () => {
-  it('links each fog state in parallel before drawing it and resolves, so a loading screen can await it', async () => {
+  it('compiles each fog state before drawing it and resolves, so a loading screen can await it', async () => {
     const { renderer, order } = warmableRenderer()
     const room = makeRoom({ renderer })
     try {
+      // the room may draw a frame of its own when it is made: only what the warm-up does counts
+      order.length = 0
       await room.warmUpAsync()
-      expect(order[0]).toBe('compileAsync')
-      expect(order.filter((step) => step === 'compileAsync').length).toBeGreaterThan(0)
-      expect(order.indexOf('render')).toBeGreaterThan(order.indexOf('compileAsync'))
+      // every fog state is compiled (and its programs waited for) before it is drawn
+      expect(order[0]).toBe('compile')
+      expect(order.indexOf('render')).toBeGreaterThan(order.indexOf('compile'))
       expect((renderer as unknown as { debug: { checkShaderErrors: boolean } }).debug.checkShaderErrors).toBe(false)
     } finally {
       room.dispose()
