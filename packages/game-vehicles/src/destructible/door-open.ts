@@ -50,6 +50,8 @@ const BODY_FACING = 0.5
 const FIELDS = 4
 /** A shut line is a dark groove this thin, within this of the door's edge, and at least this share of the door's height. */
 const SEAM_THIN = 0.03
+/** A shut line follows the curve of the body side, so it spans a few centimetres across the car while still thin in the direction of the door. */
+const SEAM_DEPTH = 0.12
 const SEAM_AT_EDGE = 0.04
 const SEAM_TALL = 0.4
 /** A triangle of less area than this, square metres, is a sliver of the cut. */
@@ -265,7 +267,7 @@ export function isDoorSeam(three: unknown, params: DoorSeamParams): boolean {
   if (!dark || box.isEmpty()) return false
   const size = box.getSize(new THREE.Vector3())
   const centre = box.getCenter(new THREE.Vector3())
-  if (Math.sign(centre.z) !== Math.sign(side) || size.x > SEAM_THIN || size.z > SEAM_THIN || size.y < (zone.y1 - zone.y0) * SEAM_TALL) return false
+  if (Math.sign(centre.z) !== Math.sign(side) || size.x > SEAM_THIN || size.z > SEAM_DEPTH || size.y < (zone.y1 - zone.y0) * SEAM_TALL) return false
   if (centre.y < zone.y0 || centre.y > zone.y1) return false
   return Math.abs(centre.x - zone.x0) < SEAM_AT_EDGE || Math.abs(centre.x - zone.x1) < SEAM_AT_EDGE
 }

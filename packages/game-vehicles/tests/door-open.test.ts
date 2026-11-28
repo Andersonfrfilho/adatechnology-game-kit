@@ -73,4 +73,8 @@ describe('the shut line between two doors', () => {
     expect(isDoorSeam(THREE, { box: at(-0.88, 0.012, 0.6), zone, side: -1, dark: true })).toBe(false)
     expect(isDoorSeam(THREE, { box: at(-0.48, 0.13, 0.035), zone, side: -1, dark: true })).toBe(false)
   })
+  it('is still the seam when it follows the curve of the body side and so spans a few centimetres across the car', () => {
+    const curved = new THREE.Box3(new THREE.Vector3(-0.49, 0.35, -0.89), new THREE.Vector3(-0.47, 0.95, -0.84))
+    expect(isDoorSeam(THREE, { box: curved, zone, side: -1, dark: true })).toBe(true)
+  })
 })

@@ -6,6 +6,8 @@ import type { LabelArgument } from './context'
 import type { CutTest, PathItem } from './geometry'
 import type { WarpFn, WarpOptions } from './warp'
 import type { BuildContext, Kit } from './types'
+import { SHUT_LINE_RADIUS, shutLinePoints } from './shut-line'
+import type { SideHit } from './shut-line'
 
 type WheelOptions = Parameters<BuildContext['wheel']>[4] & { track?: number }
 /** A wheel of `kit.car`: [x, radius, width, options]. */
@@ -62,6 +64,27 @@ export function installCar(kit: Kit) {
   const PI = Math.PI
   const I = kit._
   const { makeMaterial, MATERIALS } = I
+
+  const shells = new WeakMap<BuildContext, Mesh>()
+  /* the body side of the lower shell at (x, y): the shut lines and trim lie on it, whatever its curvature */
+  function sideHitter(c: BuildContext, sd: number): (x: number, y: number) => SideHit | null {
+    const shell = shells.get(c)
+    if (!shell) return () => null
+    c.vehicle.updateMatrixWorld(true)
+    const world = c.vehicle.matrixWorld
+    const toVehicle = world.clone().invert()
+    const ray = new THREE.Raycaster()
+    const reach = c.meta.width / 2 + 1
+    return function (x: number, y: number) {
+      ray.set(new V3(x, y, sd * reach).applyMatrix4(world), new V3(0, 0, -sd).transformDirection(world))
+      const h = ray.intersectObject(shell, false)[0]
+      if (!h || !h.face) return null
+      const n = h.face.normal.clone().transformDirection(shell.matrixWorld).transformDirection(toVehicle)
+      if (n.z * sd < 0) n.negate()
+      const p = h.point.clone().applyMatrix4(toVehicle)
+      return { p, n }
+    }
+  }
 
   /* ================= generic car ================= */
   /* spec of kit.car(c, spec). Lengths in metres; +x is the front of the vehicle.
@@ -202,6 +225,7 @@ export function installCar(kit: Kit) {
           col: s.col,
         })
     }
+    shells.set(c, lowMesh)
     kit.carDetails(c, s)
     m.arches = s.arches || null
     if (s.bed) m.bed = s.bed
@@ -358,8 +382,12 @@ export function installCar(kit: Kit) {
         c.roundBox(0.02, 0.08, 0.05, 0.01, MATERIALS.chrome, mx - 0.07, my, mz)
         c.rod(new V3(mx + 0.02, my - 0.02, mz - sd * 0.04), new V3(mx + 0.04, my - 0.05, sd * (W / 2 - 0.02)), 0.015, MATERIALS.trim)
       }
+      const side = sideHitter(c, sd)
       ;(s.seams || []).forEach(function (x) {
-        c.roundBox(0.012, m.belt - by - 0.14, 0.006, 0.003, MATERIALS.dark, x, (m.belt + by) / 2 + 0.04, sd * (W / 2 + 0.002))
+        const pts = shutLinePoints(side, x, by + 0.11, m.belt - 0.03)
+        if (pts.length < 3) return
+        const seam = c.tube(pts, SHUT_LINE_RADIUS, MATERIALS.dark, { seg: 72, rs: 5 })
+        seam.castShadow = false
       })
       ;(s.handles || []).forEach(function (x) {
         c.roundBox(0.13, 0.035, 0.025, 0.012, MATERIALS.chrome, x, m.belt - 0.12, sd * (W / 2 + 0.01))
@@ -367,7 +395,9 @@ export function installCar(kit: Kit) {
       if (s.arches && s.arches.length > 1) {
         const x0 = Math.min(s.arches[0][0], s.arches[1][0]) + s.arches[0][2]
         const x1 = Math.max(s.arches[0][0], s.arches[1][0]) - s.arches[0][2]
-        c.roundBox(x1 - x0, 0.07, 0.03, 0.012, MATERIALS.trim, (x0 + x1) / 2, by + 0.06, sd * (W / 2 + 0.008))
+        let reach = 0
+        for (let k = 0; k <= 4; k++) for (let j = 0; j <= 3; j++) reach = Math.max(reach, Math.abs(side(x0 + ((x1 - x0) * k) / 4, by + 0.025 + 0.07 * (j / 3))?.p.z ?? 0))
+        c.roundBox(x1 - x0, 0.07, 0.03, 0.012, MATERIALS.trim, (x0 + x1) / 2, by + 0.06, sd * (reach || W / 2) + sd * 0.005)
       }
     })
     c.plate(bf + 0.085, bumperY + 0.01, 0, '+x')

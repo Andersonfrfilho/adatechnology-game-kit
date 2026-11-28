@@ -2,7 +2,9 @@ import type { AlongU, CarDetailCtx, CarDetailKit, CarGreenhouse, CarWarp, Crease
 import type { Material, Mesh, MeshStandardMaterial, Object3D, Vector2, Vector3 } from 'three'
 import type { LabelArgument, SceneNode, TumbleSpec, VehicleContext, VehicleKit, WarpFn, WarpOptions } from '@adatechnology/game-vehicles'
 import type { FleetContext } from '../context'
+import { SHUT_LINE_RADIUS, shutLinePoints } from '@adatechnology/game-vehicles'
 import { markSunroof, tagWiper } from './moving-parts'
+import { CREASE_FOLD_AT, CREASE_FOLD_LIFT, bodySide, creaseHeightAt, raisedOnSide } from './side-design'
 
 /* Cars added after the first batch (cars group). Uses only the kit API.
    Small hatch, compact hatches, sedan and muscle coupe (parody names).
@@ -462,7 +464,8 @@ export function installCarsExtra(fx: FleetContext): void {
         for (let j = 0; j <= nv; j++) {
           const y = b + ((t - b) * j) / nv,
             s = G.at(u, y)
-          row.push({ p: s.p.addScaledVector(s.n, of), n: s.n, uv: [(i / nu) * su, o.tile ? (y - G.y0) * sv0 : j / nv] })
+          const lift = o.ridge ? o.ridge.lift * (j / nv < o.ridge.at ? j / nv / o.ridge.at : (1 - j / nv) / (1 - o.ridge.at)) : 0
+          row.push({ p: s.p.addScaledVector(s.n, of + lift), n: s.n, uv: [(i / nu) * su, o.tile ? (y - G.y0) * sv0 : j / nv] })
         }
         Q.push(row)
       }
@@ -1091,14 +1094,6 @@ export function installCarsExtra(fx: FleetContext): void {
       c.roundBox(0.12, 0.12, 0.2, 0.05, mcol, mx, my + 0.02, sd * (mz0 + 0.14), { taper: { sx: 0.8, shift: -0.01 } })
       c.roundBox(0.02, 0.09, 0.16, 0.02, MT.chrome, mx - 0.065, my + 0.02, sd * (mz0 + 0.14))
       if (s.mirrorBlink !== false) c.roundBox(0.02, 0.012, 0.12, 0.005, MT.amber, mx + 0.03, my - 0.025, sd * (mz0 + 0.17))
-      /* door gap: x (sill to waist) or [x, y0, y1] (rear door that wraps the wheel arch: it cannot cross the wheel opening) */
-      ;(s.seams || []).forEach(function (q) {
-        const r = q as readonly number[],
-          x = r.length ? r[0] : (q as number),
-          y0 = r.length ? r[1] : by + 0.09,
-          y1 = r.length ? r[2] : gh.belt - 0.03
-        c.roundBox(0.008, y1 - y0, 0.006, 0.003, MT.dark, x, (y0 + y1) / 2, sd * (hw + 0.001))
-      })
       ;(s.handles || []).forEach(function (x) {
         c.roundBox(
           0.15,
@@ -1114,7 +1109,8 @@ export function installCarsExtra(fx: FleetContext): void {
       if (s.arches && s.arches.length > 1) {
         const x0 = s.arches[1][0] + s.arches[1][2] + 0.02,
           x1 = s.arches[0][0] - s.arches[0][2] - 0.02
-        c.roundBox(x1 - x0, 0.08, 0.035, 0.015, MT.trim, (x0 + x1) / 2, by + 0.05, sd * (hw - 0.008))
+        const mouldingG = sideGrid(S, sd, { x0: x0, x1: x1, y0: by + 0.005, y1: by + 0.12 })
+        raisedOnSide(c).push(K.skin(mouldingG, MT.trim, { yb: by + 0.01, yt: by + 0.09, off: 0.012, thick: 0.03, nv: 2, crease: 30, shadow: true }))
         if (s.clad)
           s.arches.forEach(function (a) {
             const a0 = Math.asin(clamp((by - a[1]) / a[2], -1, 1)),
@@ -1202,6 +1198,22 @@ export function installCarsExtra(fx: FleetContext): void {
     })
     underbody(c, s, I)
     if (s.extra) s.extra(c, I)
+    c.vehicle.updateMatrixWorld(true)
+    ;[1, -1].forEach(function (sd) {
+      const side = bodySide(THREE, c, S, sd)
+      /* door gap: x (sill to waist) or [x, y0, y1] (rear door that wraps the wheel arch: it cannot cross the wheel opening) */
+      ;(s.seams || []).forEach(function (q) {
+        const r = q as readonly number[],
+          x = r.length ? r[0] : (q as number),
+          y0 = r.length ? r[1] : by + 0.11,
+          y1 = r.length ? r[2] : gh.belt - 0.03
+        const pts = shutLinePoints(side, x, y0, y1)
+        if (pts.length < 3) return
+        const seam = c.tube(pts, SHUT_LINE_RADIUS, MT.dark, { seg: 72, rs: 5 })
+        seam.castShadow = false
+        c.deform.push(seam)
+      })
+    })
     if (
       !c.parts.some(function (p) {
         return p.kind === 'engine'
@@ -1345,7 +1357,8 @@ export function installCarsExtra(fx: FleetContext): void {
     ;(c.fogBulbs ??= []).push(bulb)
   }
 
-  /* body crease (character line): thin step in the car colour that follows the side through points [x, y], with a thin shadow fillet below */
+  /* body crease (character line): a stamped fold of the sheet metal, in the body's paint, that follows the side through points [x, y].
+     Both edges lie 2 mm over the panel and the ridge 7 mm: its upper facet catches the light and its lower one falls in shade, no painted line. */
   function crease(c: VehicleContext, I: CarDetailCtx, sd: number, pts: number[][], o?: CreaseOptions | null) {
     o = o || {}
     const x0 = pts[0][0],
@@ -1359,37 +1372,23 @@ export function installCarsExtra(fx: FleetContext): void {
     const h = o.h || 0.03,
       Gd = sideGrid(I.S, sd, { x0: x0, x1: x1, y0: lo - h - 0.03, y1: hi + 0.03 })
     function yAt(u: number) {
-      const x = x0 + (x1 - x0) * u
-      for (let i = 0; i < pts.length - 1; i++) {
-        const a = pts[i],
-          b = pts[i + 1]
-        if ((x - a[0]) * (x - b[0]) <= 0) {
-          const t = (x - a[0]) / (b[0] - a[0] || 1)
-          return a[1] + (b[1] - a[1]) * sm(t)
-        }
-      }
-      return pts[pts.length - 1][1]
+      return creaseHeightAt(pts, x0 + (x1 - x0) * u)
     }
-    I.K.skin(Gd, o.mat || c.paint(o.col!), {
+    const fold = I.K.skin(Gd, o.mat || c.paint(o.col!), {
       yb: function (u: number) {
         return yAt(u) - h
       },
       yt: yAt,
-      off: o.off || 0.006,
-      thick: 0.009,
-      nv: 2,
+      off: o.off || 0.002,
+      ridge: { at: CREASE_FOLD_AT, lift: CREASE_FOLD_LIFT },
+      crease: 30,
+      nv: 5,
       u0: o.u0 || 0.01,
       u1: o.u1 || 0.99,
     })
-    const l = []
-    for (let k = 0; k <= 30; k++) {
-      const u = (o.u0 || 0.01) + (k / 30) * ((o.u1 || 0.99) - (o.u0 || 0.01))
-      l.push([u, yAt(u) - h - 0.001])
-    }
-    lineOn(c, Gd, l, 0.003, o.shade || SHADE, 0.003)
+    raisedOnSide(c).push(fold)
     return Gd
   }
-  const SHADE = CM('#000000', { roughness: 1, transparent: true, opacity: 0.45, depthWrite: false })
 
   /* ================= group helpers ================= */
   const CHROMEH = CM('#c9cdd0', { metalness: 0.85, roughness: 0.25 })
