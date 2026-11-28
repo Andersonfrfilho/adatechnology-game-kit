@@ -171,6 +171,17 @@ const MASONRY_CRUMBLE_SPEED = 0.6
 /** Share of the speed at the ground of a panel turning over about its foot that its crumbled units leave with, and the lowest masonry (m) that goes over. */
 const MASONRY_TOPPLE = 0.4
 const MASONRY_TOPPLE_MIN_HEIGHT = 0.5
+/**
+ * A fragment is born spinning by how fast its tip may move, not by a fixed rate (CLAUDE.md §12): `chipSpin` is the spin per axis (rad/s) of a chip up to
+ * `SPIN_REACH` metres from its centre to its corners, so its tip moves at most `chipSpin · SPIN_REACH` per axis; a longer one keeps that tip speed and
+ * spins slower in proportion. A chip that small draws exactly what it always drew (the factor is 1), from the same three draws of `rnd`.
+ */
+const SPIN_REACH = 0.1
+const bornSpin = (size: readonly number[], chipSpin: number, rnd: () => number): Vec3 => {
+  const reach = Math.hypot(size[0] ?? 0, size[1] ?? 0, size[2] ?? 0) / 2
+  const scale = reach <= SPIN_REACH ? 1 : SPIN_REACH / reach
+  return [(rnd() - 0.5) * chipSpin * scale, (rnd() - 0.5) * chipSpin * scale, (rnd() - 0.5) * chipSpin * scale]
+}
 /** The pieces a fallen roof of tiles breaks into: a roof of 70 m² comes down as handfuls of a few tiles, not as plates. */
 const TILE_CLUMPS = 160
 /** Thickness (m) of a clay or concrete roof tile. */
@@ -3502,7 +3513,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const marks = marksInBox(cell.center, cell.size, undefined, holes)
       return {
         id: `${p.spec.id}#${tag}${i}`, part: p.spec.id, material: p.spec.material, shape, center: cw, size: [cell.size[0], cell.size[1], cell.size[2]], rotation: q,
-        velocity: [dv[0] * k, dv[1] * k + 0.5 * rnd(), dv[2] * k], angularVelocity: [(rnd() - 0.5) * 8, (rnd() - 0.5) * 8, (rnd() - 0.5) * 8],
+        velocity: [dv[0] * k, dv[1] * k + 0.5 * rnd(), dv[2] * k], angularVelocity: bornSpin(cell.size, 8, rnd),
         mass: (mass * faceArea(cell)) / total, ...(marks.length > 0 ? { marks } : {}), ...(inner && laid ? { unit: true } : inner ? { inner } : {}),
       }
     })
@@ -3537,7 +3548,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const k = speed * (0.4 + 0.9 * rnd())
       out.push({
         id: `${p.spec.id}#${tag}${i}`, part: p.spec.id, material: layer.def.material, shape: 'scrap', center: cw, size, rotation: q,
-        velocity: [out0[0] * k, out0[1] * k + 0.5 * rnd(), out0[2] * k], angularVelocity: [(rnd() - 0.5) * 12, (rnd() - 0.5) * 12, (rnd() - 0.5) * 12],
+        velocity: [out0[0] * k, out0[1] * k + 0.5 * rnd(), out0[2] * k], angularVelocity: bornSpin(size, 12, rnd),
         mass: layer.mat.density * size[0] * size[1] * size[2],
       })
     }
@@ -3934,7 +3945,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const vdir = vec.normalize(vec.add(back ? vec.scale(d, -1) : d, spread))
       out.push({
         id: `${p.spec.id}#${tag}${i}`, part: p.spec.id, material: p.spec.material, shape: 'chunk', center: toWorld(c, q, lc), size, rotation: q,
-        velocity: [vdir[0] * k, vdir[1] * k + 0.5 * rnd(), vdir[2] * k], angularVelocity: [(rnd() - 0.5) * 20, (rnd() - 0.5) * 20, (rnd() - 0.5) * 20],
+        velocity: [vdir[0] * k, vdir[1] * k + 0.5 * rnd(), vdir[2] * k], angularVelocity: bornSpin(size, 20, rnd),
         mass: mass / n, inner: true,
       })
     }
@@ -4398,7 +4409,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       return {
         id: `${p.spec.id}#${i}`, part: p.spec.id, material: p.spec.material, shape: f.shape, center: cw, size: f.size, rotation: quat.mul(q, f.q),
         velocity: [dv[0] * k, dv[1] * k + 0.5 * rnd(), dv[2] * k],
-        angularVelocity: [(rnd() - 0.5) * 12, (rnd() - 0.5) * 12, (rnd() - 0.5) * 12],
+        angularVelocity: bornSpin(f.size, 12, rnd),
         mass: (mass * f.weight) / totW, ...(marks.length > 0 ? { marks } : {}), ...(f.inner ? { inner: true } : {}),
       }
     })
@@ -4576,7 +4587,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       fragments.push({
         id: `${p.spec.id}#t${tears++}-${i}`, part: p.spec.id, material: p.spec.material, shape: fibre ? 'chunk' : 'splinter',
         center: back || !exit ? vec.madd(entry, d, -0.01) : vec.madd(exit, d, 0.01), size, rotation: q, velocity: v, inner: true,
-        angularVelocity: [(rnd() - 0.5) * 30, (rnd() - 0.5) * 30, (rnd() - 0.5) * 30], mass,
+        angularVelocity: bornSpin(size, 30, rnd), mass,
       })
     }
     const patch: Vec3 = [scale * 4, scale * 4, scale * 4]
