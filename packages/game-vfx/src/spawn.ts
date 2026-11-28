@@ -36,7 +36,7 @@ export function addGlow(core: VfxCore, init: GlowInit): Glow {
 }
 
 export function addChunk(core: VfxCore, random: RandomStream, init: ChunkInit): Chunk {
-  const chunk = spawnChunk(core.chunks, random, init)
+  const chunk = spawnChunk(core.chunks, random, { ...init, restRule: core.debrisRest })
   chunk.source = core.source
   core.spawned.chunks++
   if (chunk.hot && core.layers.shrapnel) {

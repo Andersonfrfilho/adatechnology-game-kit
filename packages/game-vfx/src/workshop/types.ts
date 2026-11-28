@@ -1,3 +1,4 @@
+import type { DebrisRest } from '../rest-pose'
 import type { Confiner } from '../enclosures'
 import type { RandomStream } from '../random'
 
@@ -115,6 +116,8 @@ export type TraceKind = 'add' | 'normal' | 'streak' | 'debris' | 'decal' | 'ring
 export type WorkshopTrace = (kind: TraceKind, args: readonly unknown[]) => void
 
 export interface WorkshopContext {
+  /** How the debris pieces come to rest (`WorkshopOptions.debrisRest`). */
+  readonly debrisRest: DebrisRest
   /** Swapped while an effect with a seed of its own runs, so a LAN client draws the same numbers. */
   random: RandomStream
   readonly groundAt: (x: number, z: number) => number

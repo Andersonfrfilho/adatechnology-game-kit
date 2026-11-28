@@ -82,7 +82,7 @@ export function createWorkshopReplay(effects: Readonly<Record<string, EffectDef>
   const trace = (kind: TraceKind, args: readonly unknown[]): void => {
     if (recording && spawns.length < MAX_SPAWNS) spawns.push(`${frame} ${kind} ${random.calls} ${JSON.stringify(clean(args))}`)
   }
-  const engine = new WorkshopEngine({ random, trace })
+  const engine = new WorkshopEngine({ random, trace, debrisRest: 'labQuarterTurn' })
   const runner = new EffectRunner({ engine, effects, ...extra })
   let elapsedMs = 0
 

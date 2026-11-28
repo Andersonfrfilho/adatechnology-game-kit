@@ -1,6 +1,6 @@
 import type { DebrisObstacle } from './types'
 
-/** What a debris piece is to its neighbours: a flat box seen as a disc of its widest half side, as thick as its thinnest side. */
+/** What a debris piece is to its neighbours: a box seen as a disc of its widest half side, as tall as the pose it has. */
 export interface ContactPiece {
   on: boolean
   x: number
@@ -11,6 +11,8 @@ export interface ContactPiece {
   sx: number
   sy: number
   sz: number
+  /** Metres from its centre down to its lowest point in the pose it has (`halfHeightOf`), kept by the pool as it turns. */
+  halfHeight: number
   rest: boolean
 }
 
@@ -20,7 +22,7 @@ const CELL = 0.12
 const OBSTACLE_BOUNCE = 0.3
 
 const radiusOf = (piece: ContactPiece): number => Math.max(piece.sx, piece.sz) * 0.5
-const thicknessOf = (piece: ContactPiece): number => Math.min(piece.sx, piece.sy, piece.sz)
+const thicknessOf = (piece: ContactPiece): number => piece.halfHeight * 2
 const cellKey = (i: number, k: number): number => (i + 4096) * 8192 + (k + 4096)
 
 /**

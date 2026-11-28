@@ -1,3 +1,4 @@
+import type { DebrisRest } from './rest-pose'
 import { AREA_CAP_GAME, createAreaCap } from './area-cap'
 import { PROFILES } from './budget'
 import { EXPLOSIONS, EXPLOSION_ALIASES } from './catalog'
@@ -50,6 +51,8 @@ export interface VfxOptions {
   readonly seed?: number
   /** `per_event` (default): every explosion draws from a stream of its own seed, so a LAN client repeats it from a few bytes. `shared`: one stream for everything, like the Lab page (the goldens). */
   readonly randomMode?: RandomMode
+  /** How chunks and workshop debris come to rest. Default `face`; `labQuarterTurn` only to compare against the recordings of the team pages. */
+  readonly debrisRest?: DebrisRest
   readonly profile?: VfxProfileName | VfxProfile
   readonly lod?: LodBands
   /** The cap on explosions in one area; `false` turns it off. Default the game's: 6 in 4 s within 40 m, the extra ones at 0.3. */
@@ -267,6 +270,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
     randomMode,
     sharedRandom,
     reducedMotion: options.reducedMotion ?? false,
+    debrisRest: options.debrisRest ?? 'face',
     gravity: options.gravity ?? DEFAULT_GRAVITY,
     trace: options.trace,
     spawned: { puffs: 0, sparks: 0, chunks: 0, lights: 0 },
@@ -304,7 +308,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
   const view = { get position(): Vec3Tuple { return [camera.x, camera.y, camera.z] }, forward: (local: readonly number[]): Vec3Tuple => [local[0] ?? 0, local[1] ?? 0, local[2] ?? 0] }
 
   function workshop(): WorkshopEngine {
-    return (engine ??= new WorkshopEngine({ random: sharedRandom, profile, groundAt, confiner: enclosures }))
+    return (engine ??= new WorkshopEngine({ random: sharedRandom, profile, groundAt, confiner: enclosures, debrisRest: core.debrisRest }))
   }
 
   function effectPlayer(): EffectPlayer {

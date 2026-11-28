@@ -91,7 +91,7 @@ describe('the Explosion Lab drawn by game-vfx-three, against the page', () => {
       const renderer = createVfxRenderer(THREE, {
         scene: threeScene,
         camera,
-        vfx: { seed: 1000 + index * 97, randomMode: 'shared', profile: 'high', lod: LOD_LAB, areaCap: false, ground: createGroundField() },
+        vfx: { seed: 1000 + index * 97, randomMode: 'shared', debrisRest: 'labQuarterTurn', profile: 'high', lod: LOD_LAB, areaCap: false, ground: createGroundField() },
         createCanvas: createFakeCanvas,
         reducedMotion: true,
       })

@@ -79,6 +79,7 @@ export function replayLabScene(key: LabKey, camera: readonly [number, number, nu
   const world = createVfx({
     seed: 1000 + index * 97,
     randomMode: 'shared',
+    debrisRest: 'labQuarterTurn',
     profile: 'high',
     lod: LOD_LAB,
     areaCap: false,

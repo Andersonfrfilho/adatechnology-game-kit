@@ -1,6 +1,8 @@
 import type { Rgb } from '../color'
 import { OrderedPool } from '../pool'
 import type { RandomStream } from '../random'
+import { spinForTipSpeed } from '../rest-pose'
+import type { DebrisRest } from '../rest-pose'
 import type { Glow } from './glows'
 
 /** Debris with embers (L366-400). The last block is what the renderer reads: the colour already blended towards the glow of a hot piece. */
@@ -33,9 +35,18 @@ export interface Chunk {
   outColor: [number, number, number]
   /** The thing it was made for: `VfxWorld.clearSource` takes it away when that thing leaves. */
   source: string | undefined
+  /** How it comes to rest (`VfxOptions.debrisRest`). */
+  restRule: DebrisRest
 }
 
-export type ChunkInit = Partial<Pick<Chunk, 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'sx' | 'sy' | 'sz' | 'color' | 'plate' | 'hot' | 'blood'>>
+export type ChunkInit = Partial<Pick<Chunk, 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'sx' | 'sy' | 'sz' | 'color' | 'plate' | 'hot' | 'blood' | 'restRule'>>
+
+/** Side of a chunk the caller gives no size (m). */
+const DEFAULT_SIDE = 0.2
+/** Speed of a chunk's tips when it is thrown (m/s): what the Lab's ±12 rad/s gave its default 20 cm chunk. */
+export const CHUNK_TIP_SPEED = 2.08
+/** The Lab's spin of every chunk (rad/s, any size), for `labQuarterTurn` only. */
+const LAB_SPIN = 12
 
 const DEFAULT_COLOR: Rgb = [0x55 / 255, 0x55 / 255, 0x55 / 255]
 
@@ -55,8 +66,8 @@ export function createChunkPool(capacity: number, placeholder: RandomStream): Or
   return new OrderedPool<Chunk>(
     capacity,
     () => ({
-      x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, ax: 0, ay: 0, az: 0, sx: 0.2, sy: 0.2, sz: 0.2, color: DEFAULT_COLOR, plate: false, hot: false, rest: false,
-      blood: false, splat: false, t: 0, trail: 0, glow: null, rng: placeholder, outColor: [0, 0, 0], source: undefined,
+      x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, ax: 0, ay: 0, az: 0, sx: DEFAULT_SIDE, sy: DEFAULT_SIDE, sz: DEFAULT_SIDE, color: DEFAULT_COLOR, plate: false, hot: false, rest: false,
+      blood: false, splat: false, t: 0, trail: 0, glow: null, rng: placeholder, outColor: [0, 0, 0], source: undefined, restRule: 'face',
     }),
     freezeFollowingGlow,
   )
@@ -67,7 +78,7 @@ function firstResting(chunks: readonly Chunk[]): number {
   return index >= 0 ? index : 0
 }
 
-/** `chunk()` (L368-376). Draws rotation and spin first (six numbers, always), then lets the caller add what it wants; a full pool drops a resting piece, else the oldest. */
+/** `chunk()` (L368-376). Draws rotation and spin first (six numbers, always; the spin is scaled to the size), then lets the caller add what it wants; a full pool drops a resting piece, else the oldest. */
 export function spawnChunk(pool: OrderedPool<Chunk>, random: RandomStream, init: ChunkInit): Chunk {
   const chunk = pool.acquire(firstResting)
   chunk.x = init.x ?? 0
@@ -79,12 +90,21 @@ export function spawnChunk(pool: OrderedPool<Chunk>, random: RandomStream, init:
   chunk.rx = random.next() * 6
   chunk.ry = random.next() * 6
   chunk.rz = random.next() * 6
-  chunk.ax = random.between(-12, 12)
-  chunk.ay = random.between(-12, 12)
-  chunk.az = random.between(-12, 12)
-  chunk.sx = init.sx ?? 0.2
-  chunk.sy = init.sy ?? 0.2
-  chunk.sz = init.sz ?? 0.2
+  chunk.sx = init.sx ?? DEFAULT_SIDE
+  chunk.sy = init.sy ?? DEFAULT_SIDE
+  chunk.sz = init.sz ?? DEFAULT_SIDE
+  chunk.restRule = init.restRule ?? 'face'
+  if (chunk.restRule === 'labQuarterTurn') {
+    chunk.ax = random.between(-LAB_SPIN, LAB_SPIN)
+    chunk.ay = random.between(-LAB_SPIN, LAB_SPIN)
+    chunk.az = random.between(-LAB_SPIN, LAB_SPIN)
+  } else {
+    // the tips move at the same speed whatever the size: a big slab turns slower than a pebble
+    const spin = spinForTipSpeed(CHUNK_TIP_SPEED, [chunk.sx, chunk.sy, chunk.sz])
+    chunk.ax = random.between(-1, 1) * spin
+    chunk.ay = random.between(-1, 1) * spin
+    chunk.az = random.between(-1, 1) * spin
+  }
   chunk.color = init.color ?? DEFAULT_COLOR
   chunk.plate = init.plate ?? false
   chunk.hot = init.hot ?? false

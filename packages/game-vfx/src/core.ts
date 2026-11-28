@@ -1,3 +1,4 @@
+import type { DebrisRest } from './rest-pose'
 import type { AreaCapTracker } from './area-cap'
 import type { Fire } from './emitters/fire'
 import type { GroundField } from './ground'
@@ -40,6 +41,8 @@ export interface VfxCore {
   /** The stream every explosion draws from in `shared` mode, and what spawns outside an event use. */
   readonly sharedRandom: RandomStream
   readonly reducedMotion: boolean
+  /** How chunks and workshop debris come to rest (`VfxOptions.debrisRest`). */
+  readonly debrisRest: DebrisRest
   readonly gravity: number
   readonly trace: VfxTrace | undefined
   /** What the last explosion made: puffs, sparks, chunks, lights (the Lab's `evCount`). */

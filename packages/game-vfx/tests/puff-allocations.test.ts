@@ -22,7 +22,8 @@ const stepBytes = (node: ProfileNode): number =>
 
 /** Every 30 frames one of the arsenal's blasts among six shut cars, under wind: the smoke of a burst pressing on the cars' walls. */
 const burst = (): { world: VfxWorld; frame: (frame: number) => void } => {
-  const world = createVfx({ seed: 7, profile: 'high', areaCap: false, lod: LOD_LAB })
+  // the smoke is what is guarded: the chunks' trails keep the pages' rest rule so their embers draw the same numbers as when the hash was taken
+  const world = createVfx({ seed: 7, profile: 'high', areaCap: false, lod: LOD_LAB, debrisRest: 'labQuarterTurn' })
   world.setCamera([10, 6.5, 14])
   world.setWind([0.5, 0, 0.2])
   for (let car = 0; car < 6; car++) world.enclose(`car${car}`, { center: [car * 3 - 6, 0.8, 2], halfSize: [2, 0.7, 0.9] })

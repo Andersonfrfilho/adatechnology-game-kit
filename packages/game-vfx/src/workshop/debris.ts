@@ -1,14 +1,19 @@
 import type { MutableVec3 } from '../random'
 import { coneDirection, drawRange } from './direction'
+import { halfHeightOf, layOnFace, snapToQuarterTurn, spinForTipSpeed } from '../rest-pose'
 import { RestingGrid, pushOutOfObstacles } from './debris-contact'
 import type { DebrisSpawn, WorkshopContext } from './types'
 
 const CAPACITY = 500
 const GRAVITY = 9.8
-const QUARTER_TURN = 1.5708
 const FADE_SECONDS = 0.5
 const DEFAULT_SIZE = [0.05, 0.05, 0.05] as const
-const DEFAULT_SPIN = 12
+/** The tips of a piece thrown without a spin of its own move at this speed (m/s): what 12 rad/s gave the recipes' default 5 cm chip, at any size. */
+const DEFAULT_TIP_SPEED = 0.52
+/** The Workshop page's default spin (rad/s, any size), for `labQuarterTurn` only. */
+const LAB_SPIN = 12
+/** The Workshop page's quarter turn, as it wrote it (`labQuarterTurn` only). */
+const LAB_QUARTER_TURN = 1.5708
 const DEFAULT_COLOR = 0x888888
 const DEFAULT_LIFE = 8
 const DEFAULT_BOUNCE = 0.3
@@ -25,6 +30,7 @@ export interface DebrisPiece {
   sx: number
   sy: number
   sz: number
+  halfHeight: number
   rx: number
   ry: number
   rz: number
@@ -38,7 +44,7 @@ export interface DebrisPiece {
 }
 
 function createPiece(): DebrisPiece {
-  return { on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, sx: 0, sy: 0, sz: 0, rx: 0, ry: 0, rz: 0, ax: 0, ay: 0, az: 0, life: 0, bounce: 0, rest: false, color: DEFAULT_COLOR }
+  return { on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, sx: 0, sy: 0, sz: 0, halfHeight: 0, rx: 0, ry: 0, rz: 0, ax: 0, ay: 0, az: 0, life: 0, bounce: 0, rest: false, color: DEFAULT_COLOR }
 }
 
 /** The Workshop's physics debris (W248-263): 500 boxes in a ring buffer, the newest overwriting the oldest, that tumble, bounce, settle on a face and shrink away. */
@@ -59,7 +65,6 @@ export class DebrisPool {
     const size = options.size ?? DEFAULT_SIZE
     const scale = options.k ? drawRange(random, options.k) : 1
     const box = options.box
-    const spin = options.spin || DEFAULT_SPIN
     piece.on = true
     piece.x = options.p[0] + (box ? random.between(-box[0], box[0]) : 0)
     piece.y = options.p[1] + (box ? random.between(-box[1], box[1]) : 0)
@@ -70,6 +75,9 @@ export class DebrisPool {
     piece.sx = (size[0] as number) * scale
     piece.sy = (size[1] as number) * scale
     piece.sz = (size[2] as number) * scale
+    piece.halfHeight = Math.min(piece.sx, piece.sy, piece.sz) * 0.5
+    // a recipe's own spin is the one its author gave that piece; the default one moves the tips at the same speed whatever the size
+    const spin = options.spin || (this.isLab() ? LAB_SPIN : spinForTipSpeed(DEFAULT_TIP_SPEED, [piece.sx, piece.sy, piece.sz]))
     piece.rx = random.between(0, FULL_TURN_DRAWN)
     piece.ry = random.between(0, FULL_TURN_DRAWN)
     piece.rz = random.between(0, FULL_TURN_DRAWN)
@@ -115,6 +123,15 @@ export class DebrisPool {
     return Math.min(1, piece.life / FADE_SECONDS)
   }
 
+  private isLab(): boolean {
+    return this.context.debrisRest === 'labQuarterTurn'
+  }
+
+  /** Where its centre sits on the ground, or on the top of the pieces already lying under it (a pile), for the pose it has. */
+  private supportHeight(piece: DebrisPiece): number {
+    return Math.max(this.context.groundAt(piece.x, piece.z) + piece.halfHeight, this.resting.supportUnder(piece))
+  }
+
   private move(piece: DebrisPiece, dt: number): void {
     piece.vy -= GRAVITY * dt
     piece.x += piece.vx * dt
@@ -123,8 +140,8 @@ export class DebrisPool {
     piece.rx += piece.ax * dt
     piece.ry += piece.ay * dt
     piece.rz += piece.az * dt
-    // the ground, or the top of the pieces already lying under it (a pile)
-    const groundHeight = Math.max(this.context.groundAt(piece.x, piece.z) + Math.min(piece.sx, piece.sy, piece.sz) * 0.5, this.resting.supportUnder(piece))
+    if (!this.isLab()) piece.halfHeight = halfHeightOf(piece)
+    const groundHeight = this.supportHeight(piece)
     if (piece.y >= groundHeight) return
     piece.y = groundHeight
     piece.vy *= -piece.bounce
@@ -135,8 +152,12 @@ export class DebrisPool {
     piece.az *= 0.5
     if (Math.abs(piece.vy) < 0.5 && Math.hypot(piece.vx, piece.vz) < 0.3) {
       piece.rest = true
-      piece.rx = Math.round(piece.rx / QUARTER_TURN) * QUARTER_TURN
-      piece.rz = Math.round(piece.rz / QUARTER_TURN) * QUARTER_TURN
+      if (this.isLab()) {
+        snapToQuarterTurn(piece, LAB_QUARTER_TURN)
+        return
+      }
+      piece.halfHeight = layOnFace(piece)
+      piece.y = this.supportHeight(piece)
     }
   }
 }
