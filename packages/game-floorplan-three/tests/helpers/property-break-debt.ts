@@ -9,6 +9,8 @@
  *
  * Since chips in a pile stand on the hull of what holds them (2026-11-28): 188 and 194 left, 3 and 18 no longer leave debris moving; 120 and 182 (rise) came in and 158
  * gained `floating`. The three were NOT looked into: the debris falls in another order, and which cases a blow throws up shifts with it. They are the owner's to accept.
+ *
+ * Since a fragment is born spinning by its reach (2026-11-28): 22 no longer rises (still `floating`).
  */
 export const KNOWN: Readonly<Record<string, string>> = {
   0: 'rise · office_desk',
@@ -23,7 +25,7 @@ export const KNOWN: Readonly<Record<string, string>> = {
   17: 'rise · tv_unit',
   18: 'floating+rise · kitchen_cabinet',
   21: 'rise · hamper',
-  22: 'floating+rise · pool_small',
+  22: 'floating · pool_small',
   30: 'rise · mirror',
   31: 'rise · breakfast_bar',
   34: 'rise · wardrobe',
