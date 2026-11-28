@@ -2422,13 +2422,13 @@ class Renderer implements DestructionRenderer {
 
   /**
    * Plays the effect the event map names for a destruction event (`data/event-effects.json` of `game-vfx`, or `RendererOptions.eventEffects`) at a point.
-   * `play` gives the family of the material (the map's `{material}`) and the colours of its debris and dust. Answers whether one played, so the caller can
-   * leave out the burst it replaces.
+   * `play` gives the family of the material (the map's `{material}`) and the colours of its debris and dust, `normal` the face it happened on (world). Answers
+   * whether one played, so the caller can leave out the burst it replaces.
    */
-  private playEvent(event: GameEvent, point: Vec3, play?: FamilyPlay): boolean {
+  private playEvent(event: GameEvent, point: Vec3, play?: FamilyPlay, normal?: Vec3): boolean {
     const id = effectForEvent(play && event.material === undefined ? { ...event, material: play.material } : event, this.o.eventEffects ?? EVENT_EFFECTS_MAP)
     if (!id) return false
-    return this.vfx.play(id, point, { seed: hashNumbers(point[0], point[1], point[2], this.time), ...(play ? { values: play.values } : {}) }) !== null
+    return this.vfx.play(id, point, { seed: hashNumbers(point[0], point[1], point[2], this.time), ...(play ? { values: play.values } : {}), ...(normal ? { normal } : {}) }) !== null
   }
 
   /** The family and colours of a part's material, for the effects of the event map. */
@@ -2452,7 +2452,8 @@ class Renderer implements DestructionRenderer {
     // masonry crumbles in the colour of what is under the coat (brick orange, concrete grey); the generic impact would throw dark grey chips, and a
     // material with no impact recipe of its own (plastic, fabric, soil) throws its own debris in its colour, not the concrete impact
     if (core !== undefined || look.impact === undefined) this.vfx.burst(look.debris, ev.point, [normal.x, normal.y, normal.z], 5, 2.5, { color: look.color })
-    else this.playEvent({ kind: 'spall', material: look.impact }, ev.point)
+    // the impact faces the face it broke: its mark lies on a floor or a table top as on a wall
+    else this.playEvent({ kind: 'spall', material: look.impact }, ev.point, undefined, [normal.x, normal.y, normal.z])
     if (core !== undefined) this.trickleFrom(ev.point, [normal.x, normal.y, normal.z], core, mv)
     // a drawing that shows the coat coming off itself (the house renderer cuts its plaster and draws the bricks under it) takes no flat patch
     if ((mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(ev.part)) return

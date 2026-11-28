@@ -1291,14 +1291,16 @@ export class VehicleVisuals implements CreaseWork {
     return changed.length > 0
   }
   /** The first drawn surface behind a point on a path (`c.vehicle` coordinates): a door's card behind its skin. */
-  surfaceBehind(point: [number, number, number], dir: [number, number, number], reach: number): { point: [number, number, number]; normal: [number, number, number]; far: [number, number, number] } | null {
+  surfaceBehind(point: [number, number, number], dir: [number, number, number], reach: number): { point: [number, number, number]; normal: [number, number, number]; far: [number, number, number]; farNormal: [number, number, number] } | null {
     const V = this.THREE.Vector3
     const found = surfaceAlong(this.THREE, this.c.vehicle, { origin: this.c.vehicle.localToWorld(new V(...point)), direction: new V(...dir).transformDirection(this.c.vehicle.matrixWorld), reach })
     if (!found) return null
     const p = this.c.vehicle.worldToLocal(found.point)
     const far = this.c.vehicle.worldToLocal(found.far)
-    const n = found.normal.transformDirection(this.c.vehicle.matrixWorld.clone().invert())
-    return { point: [p.x, p.y, p.z], normal: [n.x, n.y, n.z], far: [far.x, far.y, far.z] }
+    const inverse = this.c.vehicle.matrixWorld.clone().invert()
+    const n = found.normal.transformDirection(inverse)
+    const fn = found.farNormal.transformDirection(inverse)
+    return { point: [p.x, p.y, p.z], normal: [n.x, n.y, n.z], far: [far.x, far.y, far.z], farNormal: [fn.x, fn.y, fn.z] }
   }
   /** A new batch of marks of one material (a door full of holes still draws as one). */
   private holeBatch(material: Material): InstancedMesh {

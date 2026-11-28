@@ -164,8 +164,8 @@
     },
     {
       "file": "packages/game-destruction-three/src/fragments.ts",
-      "anchor": "settle",
-      "match": "mesh.quaternion.slerp(this.q, clamp(dt * 7, 0, 1))",
+      "anchor": "layOnDebris",
+      "match": "mesh.quaternion.slerp(this.q, Math.min(1, dt * DEBRIS_LAY_RATE))",
       "risk": "high",
       "reference": "10.1 #1, #2; 10.2 (fragments.ts rows)"
     },
