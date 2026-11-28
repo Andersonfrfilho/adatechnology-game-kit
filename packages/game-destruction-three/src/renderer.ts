@@ -321,8 +321,14 @@ const UNDERMINED_STAND = 0.4
 const UNDERMINED_KEEP = 0.6
 /** Solids of one merged mesh `solidBoxesOf` takes apart, at most; past it the mesh keeps its one box. Positions closer than this (m) are one corner. */
 const SOLIDS_MAX = 64
-/** Speed (m/s) the corner over the gap is started down with: what is balanced on the line between two feet goes the way its corner went, not stays (`checkUndermined`). */
-const UNDERMINED_PUSH = 0.6
+/**
+ * The speed the corner over the gap is started down with, as a share of sqrt(g h), h how high the centre stands over the floor of its feet: what is balanced on the line
+ * between two feet goes the way its corner went, not stays (`checkUndermined`, `goOverIfBalanced`). A fixed speed gives a small piece more than its fall (its share grows as
+ * 1 / size); a speed in sqrt(g h) (a Froude number) gives the same share at every size. 0.13 is the 0.6 m/s every piece had, at the tallest centre of the catalogue (a
+ * pergola, 2.06 m): no piece at its catalogue size is pushed harder than before.
+ */
+const UNDERMINED_FROUDE = 0.13
+const GRAVITY = 9.81
 /** The ids of the bodies the big debris moves by (`FragmentSystemOptions.rigid`) start with this: no object of the world has such an id. */
 const DEBRIS_ID = 'debris#'
 /** Slower than this (m/s) a piece lies still for `checkUndermined`. */
@@ -3218,7 +3224,7 @@ class Renderer implements DestructionRenderer {
       body.sleeping = false
       body.still = 0
       body.calmAt = null
-      if (held.length > 0 && length > 1e-6) this.pieceSys.ruleImpulse(KIT_RULE.CHECK_UNDERMINED, body, [0, -body.mass * UNDERMINED_PUSH, 0], [centre[0] + gx, floor, centre[2] + gz])
+      if (held.length > 0 && length > 1e-6) this.pieceSys.ruleImpulse(KIT_RULE.CHECK_UNDERMINED, body, [0, -body.mass * startDownSpeed(centre[1] - floor), 0], [centre[0] + gx, floor, centre[2] + gz])
       if (!was) this.o.onLoosened?.(b.id, body, 'ground')
     }
   }
@@ -3239,7 +3245,10 @@ class Renderer implements DestructionRenderer {
     // as far as the piece itself reaches the way it goes over: its longest side stood for it whichever way that was, and a table 4.4 m long going over across its
     // 46 cm was pushed 2.2 m out from its middle, ten times its own width (19.5 rad/s in one update: a table top doing a pirouette)
     const reach = this.reachAlong(body, inside.out.x, inside.out.z)
-    this.pieceSys.ruleImpulse(KIT_RULE.GO_OVER_IF_BALANCED, body, [0, -body.mass * UNDERMINED_PUSH, 0], [centre[0] + inside.out.x * reach, feet.floor, centre[2] + inside.out.z * reach])
+    // from the centre the impulse turns it about (`PieceSystem.centerOf`), where its reach is measured from: a table lying on its side has the centre of its drawn boxes a
+    // metre from that, and pushed from there it was turned with twice its own reach for an arm
+    const mid = this.pieceSys.centerOf(body, new this.THREE.Vector3())
+    this.pieceSys.ruleImpulse(KIT_RULE.GO_OVER_IF_BALANCED, body, [0, -body.mass * startDownSpeed(centre[1] - feet.floor), 0], [mid.x + inside.out.x * reach, feet.floor, mid.z + inside.out.z * reach])
   }
 
   /** How far (m) the box of a piece reaches from its middle along the level direction (x, z), turned as it is: the support of its box that way. */
@@ -4430,6 +4439,11 @@ function convexHull(points: Array<[number, number]>): Array<[number, number]> {
     return out
   }
   return [...half(sorted), ...half([...sorted].reverse())]
+}
+
+/** The speed (m/s) a rule starts a piece down with, its centre `height` (m) over the floor of its feet: `UNDERMINED_FROUDE` of sqrt(g height). */
+function startDownSpeed(height: number): number {
+  return UNDERMINED_FROUDE * Math.sqrt(GRAVITY * height)
 }
 
 /** The centre of a set of boxes weighted by their volumes (x, y, z). */
