@@ -37,41 +37,6 @@
       "reference": "10.1 #3; 10.2 (world.ts:4401 row)"
     },
     {
-      "file": "packages/game-destruction/src/world.ts",
-      "anchor": "faceArea",
-      "match": "velocity: [dv[0] * k, dv[1] * k + 0.5 * rnd(), dv[2] * k], angularVelocity: [(rnd() - 0.5) * 8, (rnd",
-      "risk": "high",
-      "reference": "10.1 #3; 10.2 (world.ts:4401 row)"
-    },
-    {
-      "file": "packages/game-destruction/src/world.ts",
-      "anchor": "plasterFlakes",
-      "match": "velocity: [out0[0] * k, out0[1] * k + 0.5 * rnd(), out0[2] * k], angularVelocity: [(rnd() - 0.5) * 1",
-      "risk": "high",
-      "reference": "10.1 #3; 10.2 (world.ts:4401 row)"
-    },
-    {
-      "file": "packages/game-destruction/src/world.ts",
-      "anchor": "craterFragments",
-      "match": "velocity: [vdir[0] * k, vdir[1] * k + 0.5 * rnd(), vdir[2] * k], angularVelocity: [(rnd() - 0.5) * 2",
-      "risk": "high",
-      "reference": "10.1 #3; 10.2 (world.ts:4401 row)"
-    },
-    {
-      "file": "packages/game-destruction/src/world.ts",
-      "anchor": "failPart",
-      "match": "angularVelocity: [(rnd() - 0.5) * 12, (rnd() - 0.5) * 12, (rnd() - 0.5) * 12],",
-      "risk": "high",
-      "reference": "10.1 #3; 10.2 (world.ts:4401 row)"
-    },
-    {
-      "file": "packages/game-destruction/src/world.ts",
-      "anchor": "tearAt",
-      "match": "angularVelocity: [(rnd() - 0.5) * 30, (rnd() - 0.5) * 30, (rnd() - 0.5) * 30], mass,",
-      "risk": "high",
-      "reference": "10.1 #3; 10.2 (world.ts:4401 row)"
-    },
-    {
       "file": "packages/game-destruction-three/src/engine-pieces.ts",
       "anchor": "<module>",
       "match": "const STILL_SPIN = 0.45",
