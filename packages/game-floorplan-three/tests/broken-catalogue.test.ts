@@ -5,40 +5,16 @@ import { createDestructionRenderer } from '@adatechnology/game-destruction-three
 import { describe, expect, it } from 'vitest'
 
 import { furnitureSpec } from '../src'
+import { type Box, floatingObjects, REST_GAP } from './helpers/broken-checks'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
 
-type Box = readonly [number, number, number, number, number, number]
 type PartLike = { readonly id: string; readonly shape: { readonly kind: string; readonly size?: readonly number[]; readonly radius?: number; readonly height?: number }; readonly position?: readonly number[] }
 
 /** Half the height of a part's shape (box, or cylinder standing up). */
 const halfHeight = (part: PartLike): number => (part.shape.size ? part.shape.size[1]! / 2 : (part.shape.height ?? 0) / 2)
-/** How far (m) over what holds it a thing may be and still count as resting there; the ground is at 0. */
-const REST_GAP = 0.05
 const STEP = 1 / 30
 const SECONDS = 5
-
-/** Whether a box rests on the ground or on another box under it (its top at the box's bottom, or reaching past it: a piece that came to rest leaning into another). */
-const rests = (box: Box, others: readonly Box[]): boolean => {
-  if (box[1] < REST_GAP) return true
-  return others.some((o) => o !== box && o[1] <= box[1] + REST_GAP && o[4] >= box[1] - REST_GAP && o[0] < box[3] && o[3] > box[0] && o[2] < box[5] && o[5] > box[2])
-}
-
-const gapOf = (a: Box, b: Box): number => Math.max(0, a[0] - b[3], b[0] - a[3], a[1] - b[4], b[1] - a[4], a[2] - b[5], b[2] - a[5])
-
-/** Whether every box of an object fixed where it was laid is held: its anchored parts' own boxes, what rests, and what touches a held box, link by link (a tap's spout on its body on the wall plate). */
-const heldByAnchor = (boxes: readonly Box[], anchors: readonly Box[], others: readonly Box[]): boolean => {
-  if (anchors.length === 0) return false
-  const held: Box[] = [...anchors]
-  let left = boxes.filter((b) => !anchors.some((a) => a.every((v, k) => Math.abs(v - b[k]!) < 1e-6)))
-  for (let grew = true; grew && left.length > 0; ) {
-    const now = left.filter((b) => rests(b, others) || held.some((h) => gapOf(b, h) <= REST_GAP))
-    grew = now.length > 0
-    held.push(...now)
-    left = left.filter((b) => !now.includes(b))
-  }
-  return left.length === 0
-}
 
 const inside = (point: readonly number[], boxes: readonly Box[], tolerance: number): boolean =>
   boxes.some((b) => point[0]! > b[0] - tolerance && point[0]! < b[3] + tolerance && point[1]! > b[1] - tolerance && point[1]! < b[4] + tolerance && point[2]! > b[2] - tolerance && point[2]! < b[5] + tolerance)
@@ -94,17 +70,8 @@ describe('every piece of furniture of the catalogue, its feet broken', () => {
       renderer.update(STEP)
     }
 
-    const drawn = new Map(world.ids().map((o) => [o, renderer.shownBoxes(o)] as const).filter(([, boxes]) => boxes.length > 0))
     // (1) what is left of it, and every piece that came off, lies on the floor or on something once it is still (a piece still rolling is not floating)
-    const floating = [...drawn].filter(([o, boxes]) => {
-      const piece = renderer.piece(o)
-      if (piece && !piece.sleeping) return false
-      const others = [...drawn].filter(([other]) => other !== o).flatMap(([, b]) => b)
-      // what is left of it held by the wall it was laid against (the tap over a laundry tub, the hood over a counter) hangs there, every box of it the anchor's, resting, or hanging from one that is, link by link: a tub hung from its tap is floating
-      if (!piece && world.fixedInPlace(o)) return !heldByAnchor(boxes, world.anchoredParts(o).flatMap((part) => renderer.shownBoxes(o, part)), others)
-      // any of its parts may be what it rests by: a tap lies on the rim of the tub by its spout, its lowest knob over the basin
-      return !boxes.some((b) => rests(b, others))
-    }).map(([o]) => o)
+    const floating = floatingObjects(world, renderer)
     expect(floating).toEqual([])
     // (2) a ray through where each broken foot stood meets only what is drawn
     for (const foot of broken) {
