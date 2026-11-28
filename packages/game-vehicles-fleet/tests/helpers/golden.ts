@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { legacyZoneId } from '@adatechnology/game-vehicles'
 import type { VehicleKit } from '@adatechnology/game-vehicles'
 import golden from '../fixtures/golden.json'
+import doorGlass from '../fixtures/golden-door-glass.json'
 import { fleetGroups } from '../../src'
 import type { FleetGroupId } from '../../src'
 import { digest } from './digest'
@@ -26,8 +27,19 @@ interface VehicleGolden {
   scenarios: Record<string, ScenarioGolden>
 }
 
-const G = golden as unknown as Record<string, VehicleGolden>
-const FLAGS: Record<string, string[]> = {
+const ORIGINAL = golden as unknown as Record<string, VehicleGolden>
+/**
+ * Owner decision (2026-11-28): the window over a door ends with the door (doorGlassSplits, game-vehicles/src/door-edges.ts). On these models the
+ * original drew the rear door's window past the door's edge, and it stood in the air behind the open door; the window is now divided at the edge,
+ * the rest a fixed pane under a black bar or the body. Their look and the scenarios' health are the ones recorded after that change
+ * (fixtures/golden-door-glass.json, `UPDATE_DOOR_GLASS=1` on tests/door-glass-golden.test.ts), and so are their zones and parts where the fixed pane behind the door is a part of its own.
+ */
+export const DOOR_GLASS_FIXES: ReadonlySet<string> = new Set(['boxy_hatch', 'family_hatch', 'rideshare_hatch', 'turbo_hatch', 'v8_coupe', 'large_suv', 'monster_truck'])
+const AFTER_DOOR_GLASS = doorGlass as unknown as Record<string, Pick<VehicleGolden, 'intact' | 'damaged' | 'modified' | 'scenarios' | 'zones' | 'parts'>>
+const G: Record<string, VehicleGolden> = Object.fromEntries(
+  Object.entries(ORIGINAL).map(([key, g]) => [key, DOOR_GLASS_FIXES.has(key) && AFTER_DOOR_GLASS[key] ? { ...g, ...AFTER_DOOR_GLASS[key] } : g]),
+)
+export const FLAGS: Record<string, string[]> = {
   front_crash: [],
   left_side_crash: [],
   rollover: ['flipped'],
@@ -46,7 +58,7 @@ function expectLook(actual: Digest, want: Digest, key: string, label?: string): 
 }
 
 const kits: Record<string, VehicleKit> = {}
-function kitFor(locale: string): VehicleKit {
+export function kitFor(locale: string): VehicleKit {
   return (kits[locale] ||= makeFleetKit(locale))
 }
 

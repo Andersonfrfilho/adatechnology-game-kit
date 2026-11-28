@@ -56,19 +56,12 @@ const FURNITURE: Record<string, readonly Box[]> = {
 }
 
 /**
- * What already made energy when this test was written (2026-11-28), by size, rule, piece and scenario, with the share of the piece's fall it gave then (given / fall,
- * rounded up). The list only shrinks and no line gets worse: a rule fixed takes its line out, and a case giving more than it did fails like a new one. Each is a decision of
- * the owner, since the fix changes how the rule looks (spec 021):
- * - three times as tall, the long table: it went over earlier and lies on its side when the next leg breaks; `goOverIfBalanced` places its push from the centre of the drawn
- *   boxes (`centreOfBoxes`), 1.08 m from the middle of the piece's box that the impulse turns it about, so the arm is 2.25 m where its reach is 1.17 m.
- * - a third of its size, the bed: `UNDERMINED_PUSH` is a speed (0.6 m/s) whatever the size, so what it gives over the fall of the piece grows as 1 / size (0.53 of the fall at
- *   full size, 1.8 at a third), in `goOverIfBalanced` and in `checkUndermined` alike.
+ * What made energy and is not fixed yet, by size, rule, piece and scenario, with the share of the piece's fall it gave (given / fall, rounded up). The list only shrinks and no
+ * line gets worse: a rule fixed takes its line out, and a case giving more than it did fails like a new one. The three found when the test was written (the long table lying
+ * on its side pushed with an arm from the centre of its drawn boxes, and the bed at a third of its size started down at a fixed 0.6 m/s) are fixed: the push is placed from the
+ * centre the impulse turns about and its speed scales with sqrt(g h).
  */
-const KNOWN: ReadonlyMap<string, number> = new Map([
-  ['three times as tall · goOverIfBalanced: long_table, a piece losing its feet one by one', 2.0],
-  ['a third of its size · goOverIfBalanced: bed, a piece losing its feet one by one', 1.98],
-  ['a third of its size · checkUndermined: bed, standing, the floor going from under one foot', 1.78],
-])
+const KNOWN: ReadonlyMap<string, number> = new Map()
 
 type Scenario = 'a piece losing its feet one by one' | 'standing, losing one foot' | 'standing, the floor going from under one foot'
 const SCENARIOS: readonly Scenario[] = ['a piece losing its feet one by one', 'standing, losing one foot', 'standing, the floor going from under one foot']

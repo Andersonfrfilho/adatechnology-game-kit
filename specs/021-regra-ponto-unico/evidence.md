@@ -38,3 +38,42 @@ três ordens abaixo de 1 mm. Com a resolução, nenhum.
 ## A4 — `room.ts`
 
 5222 linhas antes e depois.
+
+## T2.5 — dívida de `KNOWN` corrigida (autorizada pelo dono em 2026-11-28)
+
+Worktree `regra-energia-divida`, base `origin/main`. Medido com a régua (`kineticEnergyOf`/`fallEnergyOf`), Jolt, passo de 1/60.
+
+**Diagnóstico confirmado por medida.**
+- Braço: na mesa de 4,4 m três vezes mais alta, já deitada de lado, o centro das caixas desenhadas (`centreOfBoxes`) estava a 1,084 m do centro em volta do qual
+  `PieceSystem.impulse` gira a peça (`centerOf`, o meio da caixa) e a 0,059 m do `massCentre`; o alcance era 1,170 m e o braço real 2,253 m. O mesmo desvio, menor,
+  existia em outras peças (bancada no desenho: 0,348 m de braço onde o alcance é 0,559 m). `checkUndermined` não tinha o defeito: empurra no meio dos pés que
+  perderam o chão (ponto absoluto), braço medido 1,151 m = distância real.
+- Tamanho: com 0,6 m/s fixos a cama dá 0,591 da queda no desenho e 1,948 a um terço (`goOverIfBalanced`), 0,530 e 1,744 (`checkUndermined`): 1 / tamanho.
+
+**Correção.** O ponto de `goOverIfBalanced` passa a sair de `pieceSys.centerOf(body)`. A velocidade do empurrão das duas regras passa a ser
+`v = 0,13 · √(g · h)`, h a altura do centro (o mesmo que a regra usa para o equilíbrio) sobre o chão dos pés: número de Froude constante, a fração da queda fica
+igual em todo tamanho. Calibração: 0,13 = 0,6 m/s no centro mais alto do catálogo (pérgola, 2,06 m); nenhuma peça do catálogo no tamanho dele é empurrada mais
+que antes.
+
+Por que não a altura de queda da régua (`fallEnergyOf / m g`): numa cama de malha única (`undermined-feet`, "one mesh merged") a caixa em pé tem queda 0
+(a régua não vê o buraco), o empurrão vira 0 e a cama não desce. Por que não 0,3 (cama do catálogo com os mesmos 0,6 m/s): a pérgola (centro a 2,06 m) recebia
+1,35 m/s e `broken-catalogue-spin` reprovava (4,7 m/s no desenho, 6,9 três vezes mais comprida, 6,5 três vezes mais funda; limite 4,5, na main 1,7 / 2,7 / 2,5).
+
+| Caso de `KNOWN` | Antes: deu / queda (fração) | Depois |
+|---|---|---|
+| 3x mais alto, `goOverIfBalanced`, mesa 4,4 m | 199,2 / 99,9 J (1,975) | 6,9 / 99,9 J (0,068) |
+| 1/3, `goOverIfBalanced`, cama | 2,11 / 1,07 J (1,948) | 0,124 / 1,07 J (0,114) |
+| 1/3, `checkUndermined`, cama | 1,82 / 1,03 J (1,744) | 0,107 / 1,03 J (0,102) |
+
+Mesma cama, os três tamanhos (fração da queda, `goOverIfBalanced` / `checkUndermined`): desenho 0,591 / 0,530 → 0,116 / 0,103; 3x mais alto 0,110 / 0,108 → 0,064 /
+0,064; 1/3 1,948 / 1,744 → 0,114 / 0,102. Pior fração de toda a varredura: 1,975 → 0,171; giro logo depois do empurrão, o maior: 18,0 → 4,0 rad/s.
+`KNOWN` vazio.
+
+**Guardas (sem mudar limite).**
+- `game-destruction-three`: `kit-energy`, `undermined-feet`, `hold-push`, `support-lost` 32/32; `long-debris-settles`, `scale-sweep`, `fragment-analytic`,
+  `support-lost` 32/32; pacote inteiro 933 passam, 74 pulados, 1 falha `jit-warmup` por tempo (5 s, carga 30+ na máquina; sozinho 5/5).
+- `game-floorplan-three`: `broken-catalogue-spin` 5/5; `broken-catalogue`, `destruction-pieces-never-rise`, `furniture-laid-still`, `exact-golden` passam;
+  `broken-catalogue-settles` **reprova**: `dresser: 'debris'` entra na lista. É uma lasca de 6 × 1 × 5 cm no chão (y = 7 mm) que andou 1,9 cm no segundo
+  observado, o defeito já contado ("lascas que escorregam sem fim", o nome muda com a ordem em que são lançadas); a cômoda é empurrada 8 vezes por
+  `goOverIfBalanced` (0,29 a 0,33 m/s, antes 0,6) e as lascas caem em outra ordem. Determinístico (duas rodadas iguais). Lista não alterada: decisão do dono.
+- `game-test-room`: `step-equivalence`, `room` 39/39. `node tools/kit-audit/audit.mjs --check`: saída 0. Nenhum golden regravado.
