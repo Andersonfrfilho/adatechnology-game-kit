@@ -1268,9 +1268,9 @@ export class FragmentSystem {
     const square = lever.x * lever.x + lever.y * lever.y + lever.z * lever.z - along * along
     const rise = Math.max(Math.sqrt(square) - lever.y, tolerance)
     const inertia = inertiaAbout({ e, half, x: kx, y: 0, z: kz }) + square
-    const spin = Math.sqrt((2 * g * rise * (1 + NUDGE_ENERGY_SHARE)) / inertia)
-    f.ang.x = kx * spin
-    f.ang.z = kz * spin
+    const spinOfInertia = Math.sqrt((2 * g * rise * (1 + NUDGE_ENERGY_SHARE)) / inertia)
+    f.ang.x = kx * spinOfInertia
+    f.ang.z = kz * spinOfInertia
     return true
   }
 
