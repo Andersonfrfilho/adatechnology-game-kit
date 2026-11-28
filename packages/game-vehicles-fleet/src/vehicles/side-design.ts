@@ -40,6 +40,11 @@ export function raisedOnSide(c: VehicleContext): Mesh[] {
   return list
 }
 
+/** A part standing proud of the side (a fold, a moulding): the shut lines ride over it instead of sinking under. */
+export function markRaised(c: VehicleContext, mesh: Mesh): void {
+  raisedOnSide(c).push(mesh)
+}
+
 /** The outermost body side at (x, y) for the given side: the shell, or a fold or moulding lying on it. */
 export function bodySide(THREE: ThreeLib, c: VehicleContext, S: Surf, sd: number): (x: number, y: number) => SurfHit | null {
   const ray = new THREE.Raycaster()

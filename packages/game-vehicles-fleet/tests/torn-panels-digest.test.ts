@@ -19,8 +19,10 @@ const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_fron
    shorter and the dash compact, so its torn doors carry less of it (956 to 940 nodes). Retaken when the flush parts of the
    hood, lamps, grille and trims moved 1 to 3 mm apart (CLAUDE.md §13): the same 940 nodes, only those small offsets differ. Retaken when a part hung on a door
    that reaches past its edges (the cabin's trim panel, drawn per seat row and up to 27 cm longer than the door) became cut at the door's edges, the part over
-   the door going with it and the rest staying on the body: the two torn doors leave four pieces of trim behind (940 to 944 nodes). */
-const GOLDEN_DIGEST = '944:1473369245'
+   the door going with it and the rest staying on the body: the two torn doors leave four pieces of trim behind (940 to 944 nodes). Retaken when the sedan's
+   side was built as a real one (2026-11-28): the character lines are a stamped fold with no painted black line under them and the shut lines follow the
+   curve (944 to 932 nodes). */
+const GOLDEN_DIGEST = '932:2565659665'
 
 function digestOf(root: Object3D): string {
   let h = 2166136261

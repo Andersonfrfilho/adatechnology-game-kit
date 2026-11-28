@@ -4,7 +4,7 @@ import type { LabelArgument, SceneNode, TumbleSpec, VehicleContext, VehicleKit, 
 import type { FleetContext } from '../context'
 import { SHUT_LINE_RADIUS, shutLinePoints } from '@adatechnology/game-vehicles'
 import { markSunroof, tagWiper } from './moving-parts'
-import { CREASE_FOLD_AT, CREASE_FOLD_LIFT, bodySide, creaseHeightAt, raisedOnSide } from './side-design'
+import { CREASE_FOLD_AT, CREASE_FOLD_LIFT, bodySide, creaseHeightAt, markRaised } from './side-design'
 
 /* Cars added after the first batch (cars group). Uses only the kit API.
    Small hatch, compact hatches, sedan and muscle coupe (parody names).
@@ -1110,7 +1110,7 @@ export function installCarsExtra(fx: FleetContext): void {
         const x0 = s.arches[1][0] + s.arches[1][2] + 0.02,
           x1 = s.arches[0][0] - s.arches[0][2] - 0.02
         const mouldingG = sideGrid(S, sd, { x0: x0, x1: x1, y0: by + 0.005, y1: by + 0.12 })
-        raisedOnSide(c).push(K.skin(mouldingG, MT.trim, { yb: by + 0.01, yt: by + 0.09, off: 0.012, thick: 0.03, nv: 2, crease: 30, shadow: true }))
+        markRaised(c, K.skin(mouldingG, MT.trim, { yb: by + 0.01, yt: by + 0.09, off: 0.012, thick: 0.03, nv: 2, crease: 30, shadow: true }))
         if (s.clad)
           s.arches.forEach(function (a) {
             const a0 = Math.asin(clamp((by - a[1]) / a[2], -1, 1)),
@@ -1386,7 +1386,7 @@ export function installCarsExtra(fx: FleetContext): void {
       u0: o.u0 || 0.01,
       u1: o.u1 || 0.99,
     })
-    raisedOnSide(c).push(fold)
+    markRaised(c, fold)
     return Gd
   }
 

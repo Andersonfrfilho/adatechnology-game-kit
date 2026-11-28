@@ -3,7 +3,7 @@
   "vehicles": {
     "hatch:lite": {
       "color": "#17181a",
-      "tris": 19181,
+      "tris": 19061,
       "drawCalls": 6,
       "L": 4.212,
       "W": 1.919,
@@ -11,13 +11,13 @@
       "pruned": 20,
       "classes": {
         "pintura": {
-          "vertices": 27396,
-          "indices": 27432,
+          "vertices": 26700,
+          "indices": 26736,
           "hash": "ca61174a"
         },
         "acabamento": {
-          "vertices": 11104,
-          "indices": 15324,
+          "vertices": 12424,
+          "indices": 17028,
           "hash": "d131f5ad"
         },
         "metal": {
@@ -26,8 +26,8 @@
           "hash": "197e45a6"
         },
         "vidro": {
-          "vertices": 2174,
-          "indices": 3984,
+          "vertices": 1854,
+          "indices": 2616,
           "hash": "97902309"
         },
         "luz": {
@@ -446,7 +446,7 @@
     },
     "seda:lite": {
       "color": "#17181a",
-      "tris": 19286,
+      "tris": 19002,
       "drawCalls": 6,
       "L": 4.681,
       "W": 1.934,
@@ -454,13 +454,13 @@
       "pruned": 20,
       "classes": {
         "pintura": {
-          "vertices": 28485,
-          "indices": 28509,
+          "vertices": 27441,
+          "indices": 27465,
           "hash": "ecf99894"
         },
         "acabamento": {
-          "vertices": 11050,
-          "indices": 15186,
+          "vertices": 12442,
+          "indices": 16962,
           "hash": "a286b0c0"
         },
         "metal": {
@@ -469,8 +469,8 @@
           "hash": "294bdd00"
         },
         "vidro": {
-          "vertices": 1670,
-          "indices": 3648,
+          "vertices": 1302,
+          "indices": 2064,
           "hash": "b51c1d5f"
         },
         "luz": {
@@ -857,7 +857,7 @@
     },
     "picape:lite": {
       "color": "#17181a",
-      "tris": 16931,
+      "tris": 17075,
       "drawCalls": 6,
       "L": 5.339,
       "W": 2.022,
@@ -870,8 +870,8 @@
           "hash": "7ba4ad14"
         },
         "acabamento": {
-          "vertices": 11780,
-          "indices": 15720,
+          "vertices": 11804,
+          "indices": 16152,
           "hash": "ddf3de84"
         },
         "metal": {
@@ -1923,7 +1923,7 @@
     },
     "suv:lite": {
       "color": "#17181a",
-      "tris": 17490,
+      "tris": 17634,
       "drawCalls": 6,
       "L": 4.874,
       "W": 1.996,
@@ -1936,8 +1936,8 @@
           "hash": "6c783c32"
         },
         "acabamento": {
-          "vertices": 13690,
-          "indices": 18246,
+          "vertices": 13714,
+          "indices": 18678,
           "hash": "666be3f8"
         },
         "metal": {
@@ -2366,7 +2366,7 @@
     },
     "van:lite": {
       "color": "#17181a",
-      "tris": 15324,
+      "tris": 15276,
       "drawCalls": 6,
       "L": 5.936,
       "W": 2.309,
@@ -2379,8 +2379,8 @@
           "hash": "dfd56970"
         },
         "acabamento": {
-          "vertices": 10008,
-          "indices": 13572,
+          "vertices": 9912,
+          "indices": 13428,
           "hash": "bfd1f67f"
         },
         "metal": {
@@ -2901,8 +2901,8 @@
     },
     "hatch:high": {
       "color": "#17181a",
-      "tris": 193908,
-      "drawCalls": 356,
+      "tris": 188144,
+      "drawCalls": 352,
       "L": 4.213,
       "W": 1.919,
       "H": 1.473,

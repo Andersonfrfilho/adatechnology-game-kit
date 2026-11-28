@@ -10,6 +10,7 @@ import sedaGolden from './fixtures/team-golden/garage-seda.json'
 import { makeFleetKit } from './helpers/kit'
 
 // Owner decision (2026-11-12 §13 & 2026-11-24 Spec 012 R6): flush parts moved 1-3 mm to remove z-fighting and cabin cushions/headliner/dash moved to real R6 clearances.
+// 2026-11-28 (owner): the side built as a real one (seams on the curve, the character line a fold with no black line): four objects fewer per car.
 // The scene keeps every object, material, event and external dimension of the page; only interior/flush node hashes differ.
 const Z_FIGHTING_FIXES: ReadonlySet<string> = new Set(['compact_hatch', 'entry_hatch', 'midsize_sedan', 'fastback_sedan'])
 const objectsOf = (record: GoldenRecord): Record<string, number> => Object.fromEntries(Object.entries(record.scenes).map(([state, scene]) => [state, scene.objects]))
