@@ -1,5 +1,6 @@
 ---
 '@adatechnology/game-destruction-three': patch
+'@adatechnology/game-test-room': patch
 ---
 
 A lasca leve (papel, farpa, caco) passa a saber das peças soltas que se mexem. O mundo de destruição é avisado de onde cada peça está antes dos estilhaços

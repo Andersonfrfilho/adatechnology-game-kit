@@ -63,13 +63,12 @@ export const cornerSpeed = (piece: Piece): number => {
 /**
  * The pieces of the catalogue that still leave something moving seconds after they were broken to the end, and what: debt found when `broken-catalogue-settles` was
  * written, which only goes down (14 then; 9 once the big debris became rigid bodies, spec 020; 4 since a chip across others stands on the hull of where it touches them and
- * a pile fades from the top down: the two showers and two pieces whose chips still move, which were not looked into). A piece fixed leaves the list; a new piece never enters it. The two showers: the valve knob (a cylinder of 2.4 cm, 50 g) now rolls to a
+ * a pile fades from the top down; 2 since a chip no longer keeps a floor measured where it no longer lies nor rests beside another at its own height as if on it:
+ * the two showers). A piece fixed leaves the list; a new piece never enters it. The two showers: the valve knob (a cylinder of 2.4 cm, 50 g) now rolls to a
  * stop by its rolling resistance, 0.105 m/s² on the engine's default floor (C_rr g / (1 + k)), but one leaves at 1.2 m/s and stops at about 11 s: right physics, past this
  * window (the default floor has no rolling damping of its own, `terrain-rolling`).
  */
 export const UNSETTLED_DEBT: Readonly<Record<string, 'debris' | 'piece'>> = {
-  nightstand: 'debris',
   shower: 'piece',
   shower_large: 'piece',
-  sofa_3seat: 'debris',
 }

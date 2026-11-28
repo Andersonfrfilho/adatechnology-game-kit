@@ -1879,6 +1879,9 @@ importers:
         specifier: workspace:^
         version: link:../game-weapons
     devDependencies:
+      '@adatechnology/game-floorplan-three':
+        specifier: workspace:^
+        version: link:../game-floorplan-three
       '@types/node':
         specifier: ^22.10.7
         version: 22.20.5

@@ -123,6 +123,8 @@ const STATIC_REFRESH_PER_UPDATE = 8
 const SURFACE_RAYS = 4
 const SURFACE_INSIDE = 0.001
 const SURFACE_STEP = 0.15
+/** The least (m) a corner of a loose piece must move in an update for the debris to see it move: less is the engine's jitter of a piece at rest. */
+const MOVER_MIN_MOVE = 0.001
 /** Rays a moving piece's sweep casts at most to get past what else is on the way to its own parts. */
 const MOVER_RAYS = 4
 const STATIC_SPAN = 3
@@ -3415,10 +3417,27 @@ class Renderer implements DestructionRenderer {
       box.fill(-Infinity, 3, 6)
       // what is drawn of it now, and that box where it was (its half extents are the box it stands on, not all it draws)
       this.moverBox.setFromObject(b.root)
+      const back = this.moverFrom.fromArray(solid.delta).invert()
+      // a piece the engine keeps awake but that moves no corner of what it draws by a millimetre carries nothing and comes at nothing: the debris on it sleeps
+      if (this.farthestCorner(back) < MOVER_MIN_MOVE) continue
       this.growBox(box)
-      this.growBox(box, this.moverFrom.fromArray(solid.delta).invert())
+      this.growBox(box, back)
       out.push(solid)
     }
+  }
+
+  /** How far (m) the corner of `moverBox` that moves most goes under `matrix`. */
+  private farthestCorner(matrix: THREE_NS.Matrix4): number {
+    if (this.moverBox.isEmpty()) return 0
+    const { min, max } = this.moverBox
+    let most = 0
+    for (let i = 0; i < 8; i++) {
+      const corner = this.v1.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z)
+      const x = corner.x, y = corner.y, z = corner.z
+      corner.applyMatrix4(matrix)
+      most = Math.max(most, Math.hypot(corner.x - x, corner.y - y, corner.z - z))
+    }
+    return most
   }
 
   /** `box` grown by `moverBox`, under `matrix` when one is given. */

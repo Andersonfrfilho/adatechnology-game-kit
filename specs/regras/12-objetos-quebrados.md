@@ -54,10 +54,9 @@ Decidido pelo dono em 2026-11-04, depois de latinhas paradas no ar sobre uma mes
   motor na camada `rubble`: cai, apoia e deita como toda peça, encontrando o mundo fixo e outro destroço. A física leve do `FragmentSystem` fica só com a
   lasca. Ele não encosta em peça solta, pessoa ou carro (dívida declarada na spec). Regra nova de movimento para pedaço grande não se escreve no
   `FragmentSystem`.
-- **A lasca sabe da peça que se mexe.** O mundo de destruição é avisado de onde cada peça solta está antes dos estilhaços perguntarem o que há embaixo e à
-  frente, e a lasca leve dentro da caixa de uma peça que andou é varrida como a peça a vê: o painel que vem por cima leva a folha junto, nunca passa por ela;
-  a lasca sem espaço entre a peça e o que a segura é esmagada e some (`FragmentSystem.crushed`). O teste `game-floorplan-three/tests/broken-catalogue-debris.test.ts`
-  (CI, sem GPU) empurra cada móvel do catálogo, nos cinco tamanhos do `broken-catalogue-spin`, e quebra as partes enquanto ele tomba: nenhuma lasca leve fica
-  parada mais de 0,25 s sem nada desenhado a 5 cm embaixo, e nenhuma entra mais de 5 mm numa parte que se moveu sobre ela. `house-debris.test.ts` faz o mesmo
-  com os três golpes da casa. O que entra numa parte parada ou numa parte desenhada diferente do formato fica em listas de dívida contadas (`STILL`, `UNSHAPED`), que só diminuem.
-
+- **A lasca sabe da peça que se mexe e do que está de pé.** O mundo de destruição é avisado de onde cada peça solta está antes dos estilhaços perguntarem o
+  que há embaixo e à frente; a lasca leve dentro da caixa de uma peça que andou é varrida como a peça a vê (o painel que vem por cima leva a folha junto, nunca
+  passa por ela) e, sem espaço entre a peça e o que a segura, é esmagada e some (`FragmentSystem.crushed`). A lasca lenta também encontra o lado do que está de
+  pé, e o chão guardado dela é medido de novo quando ela anda metade do próprio tamanho: folha nenhuma fica parada no ar sobre uma prateleira que já caiu. O
+  teste `game-test-room/tests/bookcase-shot-sheets.test.ts` (CI, sem GPU) refaz na sala o tiroteio do dono contra a estante (AK-12, as partes atingidas na
+  ordem do log de 2026-11-28) e exige zero folhas paradas no ar por mais de 0,25 s e zero folhas entrando numa parte desenhada, parada ou em movimento.
