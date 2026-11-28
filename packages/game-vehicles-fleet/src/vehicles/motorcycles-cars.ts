@@ -1,4 +1,4 @@
-import { SHUT_LINE_RADIUS, shutLinePoints } from '@adatechnology/game-vehicles'
+import { SHUT_LINE_RADIUS, markFinishDetail, shutLinePoints } from '@adatechnology/game-vehicles'
 import { CREASE_FOLD_AT, CREASE_FOLD_LIFT, bodySide, creaseHeightAt, markRaised } from './side-design'
 import type { CutTest, HeadlightOptions, LabelArgument, VehicleKit, SceneNode, VehicleContext, WarpFn, WarpOptions } from '@adatechnology/game-vehicles'
 import type { BufferGeometry, Material, Mesh, MeshStandardMaterial, Object3D, Vector2, Vector3 } from 'three'
@@ -1295,7 +1295,7 @@ export function installMotorcyclesCars(fx: FleetContext): void {
       ;(s.seams || []).forEach(function (x) {
         const pts = shutLinePoints(side, x, by + 0.11, gh.belt - 0.03)
         if (pts.length < 3) return
-        const seam = c.tube(pts, SHUT_LINE_RADIUS, MT.dark, { seg: 72, rs: 5 })
+        const seam = markFinishDetail(c.tube(pts, SHUT_LINE_RADIUS, MT.dark, { seg: 72, rs: 5 }))
         seam.castShadow = false
         c.deform.push(seam)
       })
@@ -1472,7 +1472,8 @@ export function installMotorcyclesCars(fx: FleetContext): void {
       u0: o.u0 || 0.01,
       u1: o.u1 || 0.99,
     })
-    markRaised(c, fold)
+    /* a fold of a few millimetres is a finish of the panel: the panel under it carries the collision */
+    markRaised(c, markFinishDetail(fold))
     return Gd
   }
   /* chrome trim of the window line (DLO): follows the base of the glass and can climb the C pillar (pts [x, y] on the side of the glass) */

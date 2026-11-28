@@ -1,6 +1,6 @@
 import type * as THREE_NS from 'three'
 import type { DrawnCollider, WorkerCoordinator } from '@adatechnology/game-contracts'
-import { hullOf, hullPlanKind, leavesOf, newHullPlan, planHulls, unitsOf } from '@adatechnology/game-vehicles'
+import { hullOf, hullPlanKind, isFinishDetail, leavesOf, newHullPlan, planHulls, unitsOf } from '@adatechnology/game-vehicles'
 import type { HullPlan, HullPlanJob, HullPlanPiece, HullPlanResult, PartDef, VehicleDestructible } from '@adatechnology/game-vehicles'
 
 import { addTriangle, colliderOf, soupOf } from './collider-fit'
@@ -108,10 +108,11 @@ interface Piece {
 /**
  * Whether `mesh` is a drawn part of the vehicle under `stop` (`c.vehicle`): visibility walks only up to `stop` so `createVehicleLod` hiding the full group to draw the fused
  * copy (`vehicle-lite`) does not drop every collider and force a full rebuild when the car unfuses. Static-batch copies (`noSurfaceRay`) are skipped for the same reason as
- * `surfaceRay`: the parts they copy are already here.
+ * `surfaceRay`: the parts they copy are already here. A finish detail of the body (a shut line, a character fold, a moulding: `isFinishDetail`) is drawn but
+ * not hulled: the panel under it carries the collision.
  */
 const isDrawn = (mesh: THREE_NS.Mesh, stop: THREE_NS.Object3D): boolean => {
-  if (!mesh.isMesh || !mesh.geometry || mesh.userData.ghost || mesh.userData.helper) return false
+  if (!mesh.isMesh || !mesh.geometry || mesh.userData.ghost || mesh.userData.helper || isFinishDetail(mesh)) return false
   if (!mesh.geometry.getAttribute('position')) return false
   for (let node: THREE_NS.Object3D | null = mesh; node; node = node.parent) {
     if (node.visible === false || node.userData.noSurfaceRay) return false

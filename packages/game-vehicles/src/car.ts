@@ -6,7 +6,7 @@ import type { LabelArgument } from './context'
 import type { CutTest, PathItem } from './geometry'
 import type { WarpFn, WarpOptions } from './warp'
 import type { BuildContext, Kit } from './types'
-import { SHUT_LINE_RADIUS, shutLinePoints } from './shut-line'
+import { SHUT_LINE_RADIUS, markFinishDetail, shutLinePoints } from './shut-line'
 import type { SideHit } from './shut-line'
 
 type WheelOptions = Parameters<BuildContext['wheel']>[4] & { track?: number }
@@ -386,7 +386,7 @@ export function installCar(kit: Kit) {
       ;(s.seams || []).forEach(function (x) {
         const pts = shutLinePoints(side, x, by + 0.11, m.belt - 0.03)
         if (pts.length < 3) return
-        const seam = c.tube(pts, SHUT_LINE_RADIUS, MATERIALS.dark, { seg: 72, rs: 5 })
+        const seam = markFinishDetail(c.tube(pts, SHUT_LINE_RADIUS, MATERIALS.dark, { seg: 72, rs: 5 }))
         seam.castShadow = false
       })
       ;(s.handles || []).forEach(function (x) {

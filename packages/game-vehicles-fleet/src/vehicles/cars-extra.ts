@@ -2,7 +2,7 @@ import type { AlongU, CarDetailCtx, CarDetailKit, CarGreenhouse, CarWarp, Crease
 import type { Material, Mesh, MeshStandardMaterial, Object3D, Vector2, Vector3 } from 'three'
 import type { LabelArgument, SceneNode, TumbleSpec, VehicleContext, VehicleKit, WarpFn, WarpOptions } from '@adatechnology/game-vehicles'
 import type { FleetContext } from '../context'
-import { SHUT_LINE_RADIUS, shutLinePoints } from '@adatechnology/game-vehicles'
+import { SHUT_LINE_RADIUS, markFinishDetail, shutLinePoints } from '@adatechnology/game-vehicles'
 import { markSunroof, tagWiper } from './moving-parts'
 import { CREASE_FOLD_AT, CREASE_FOLD_LIFT, bodySide, creaseHeightAt, markRaised } from './side-design'
 
@@ -1209,7 +1209,7 @@ export function installCarsExtra(fx: FleetContext): void {
           y1 = r.length ? r[2] : gh.belt - 0.03
         const pts = shutLinePoints(side, x, y0, y1)
         if (pts.length < 3) return
-        const seam = c.tube(pts, SHUT_LINE_RADIUS, MT.dark, { seg: 72, rs: 5 })
+        const seam = markFinishDetail(c.tube(pts, SHUT_LINE_RADIUS, MT.dark, { seg: 72, rs: 5 }))
         seam.castShadow = false
         c.deform.push(seam)
       })
@@ -1386,7 +1386,8 @@ export function installCarsExtra(fx: FleetContext): void {
       u0: o.u0 || 0.01,
       u1: o.u1 || 0.99,
     })
-    markRaised(c, fold)
+    /* a fold of a few millimetres is a finish of the panel: the panel under it carries the collision */
+    markRaised(c, markFinishDetail(fold))
     return Gd
   }
 

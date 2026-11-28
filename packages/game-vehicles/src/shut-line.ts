@@ -20,3 +20,22 @@ export function shutLinePoints(hit: (x: number, y: number) => SideHit | null, x:
   const median = depths[Math.floor(depths.length / 2)]!
   return out.filter((q) => Math.abs(q[2]! - median) < SHUT_LINE_STRAY)
 }
+
+/**
+ * A finish detail of the body (a shut line, a character fold, a side moulding): drawn on the panel and a part of the drawn shell, but not a solid of its own. The
+ * colliders hull the panel under it and leave the detail out (`isFinishDetail`): hulled with the panel, a fold a few millimetres proud would bridge the panel's hollows.
+ */
+export const FINISH_DETAIL = 'finishDetail'
+
+type Flagged = { readonly userData: Record<string, unknown> }
+
+/** Marks `object` as a finish detail of the body (see {@link FINISH_DETAIL}). */
+export function markFinishDetail<T extends Flagged>(object: T): T {
+  object.userData[FINISH_DETAIL] = true
+  return object
+}
+
+/** Whether `object` is a finish detail of the body: the colliders leave it out. */
+export function isFinishDetail(object: Flagged): boolean {
+  return object.userData[FINISH_DETAIL] === true
+}
