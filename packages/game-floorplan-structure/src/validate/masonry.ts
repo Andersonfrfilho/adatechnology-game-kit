@@ -122,7 +122,7 @@ function assemblyViolations(part: StructurePart, finish: string | undefined): St
   if (!def) return []
   const out: StructuralViolation[] = []
   if (def.units && def.units.bond !== 'running') out.push({ code: STRUCTURAL_VIOLATION.UNBONDED_MASONRY, part: part.id, message: `${part.id} is laid in ${def.units.bond} bond: the joints must be staggered` })
-  const plastered = (def.layers ?? []).some((layer) => layer.material === 'plaster' && layer.faces === 'both')
+  const plastered = (def.layers ?? []).some((layer) => layer.material === 'plaster' && (layer.faces === 'both' || layer.faces === 'all'))
   if (def.core.material === 'brick' && !plastered && !EXPOSED_FINISHES.includes(finish ?? '')) out.push({ code: STRUCTURAL_VIOLATION.MISSING_PLASTER, part: part.id, message: `${part.id} is brick without plaster on both faces` })
   return out
 }

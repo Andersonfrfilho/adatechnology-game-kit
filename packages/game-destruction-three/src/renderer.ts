@@ -2486,7 +2486,8 @@ class Renderer implements DestructionRenderer {
     const mv = this.nearestMesh(pv, wp)
     if (!mv) return
     const def = this.world.materials.get(pv.material)
-    const normal = this.faceNormal(mv, wp)
+    // the face the world says the coat came off (any of the six of a part covered all round); else the guess from the drawn box
+    const normal = ev.normal ? new this.THREE.Vector3(ev.normal[0], ev.normal[1], ev.normal[2]) : this.faceNormal(mv, wp)
     const core = def?.visual?.innerColor
     const look = debrisLook(def, 'spall', { partColor: this.partColor(pv, def) ?? undefined })
     // masonry crumbles in the colour of what is under the coat (brick orange, concrete grey); the generic impact would throw dark grey chips, and a

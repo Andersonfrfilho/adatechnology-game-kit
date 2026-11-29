@@ -9,8 +9,8 @@ import { cellsOutside, cellsWithin, clumpUnits, holeInBox, marksInBox, planeAxes
 import type { LocalHole, UnitCell } from './breach'
 import { buildPartGrid, PART_GRID_MIN_PARTS } from './part-grid'
 import type { PartGrid } from './part-grid'
-import { layersEnergy, layersThickness, MAX_SPALLS, outerLayer, resolveLayer, thinAxisOf } from './layers'
-import type { LayerRT } from './layers'
+import { faceAxis, faceOfNormal, layersEnergy, layersThickness, MAX_SPALLS, outerLayer, resolveLayer, thinAxisOf, thinSidesOf, tornPatchAt } from './layers'
+import type { LayerRT, TornPatch } from './layers'
 import { bendBar, clipBarsToBox, clipBarsToDisc, clipBarsToVolume, isMember, memberStirrups, REBAR_COVER, rebarBars, rebarMass } from './rebar'
 import {
   GRAVITY, bendGeometry, blastImpulse, isReinforced, isSlender, elasticEnergy, impulseEnergy, isFlexural, lineLoad, momentOfEnergy, resolveFlexure, resolveMasonry, sectionMoments, sectionWidth,
@@ -3447,19 +3447,51 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     emit({ ...base(o, src), type: 'stage', part: p.spec.id, stage, ...extra })
   }
 
-  /** `1` when the outward normal points along the part's local +thin axis, else `-1`. */
-  const faceOf = (o: ObjRT, p: PartRT, worldNormal: Vec3): number => (rotateVec(quat.conjugate(partXf(o, p).q), worldNormal)[p.thin] >= 0 ? 1 : -1)
+  /** The face code (`faceCode`) of the face of the part a world outward normal points out of: +/-1 across the thin axis, +/-2 and +/-3 across the others. */
+  const faceOf = (o: ObjRT, p: PartRT, worldNormal: Vec3): number => faceOfNormal(p.layers, p.thin, rotateVec(quat.conjugate(partXf(o, p).q), worldNormal))
+
+  /**
+   * The `normal` a `spall` of a face across a thick axis carries (world outward normal of that face, any of the six of a part covered all round); the
+   * faces across the thin axis carry none, the renderer finds them from the drawn box.
+   */
+  const spallNormal = (o: ObjRT, p: PartRT, face: number): { normal?: Vec3 } => {
+    if (Math.abs(face) === 1) return {}
+    const local: Vec3 = [0, 0, 0]
+    local[faceAxis(p.thin, face)] = face > 0 ? 1 : -1
+    return { normal: rotateVec(partXf(o, p).q, local) }
+  }
+
+  /**
+   * A hit that lands on or at the edge of a torn patch of a coat that tears (cloth, paper) tears it further: the patch grows by the hit's own patch
+   * (areas add), reaches the hit, and stays centred where it was, never past the area of the face it is on.
+   */
+  const widenTear = (o: ObjRT, p: PartRT, torn: TornPatch, lp: Vec3, normal: Vec3, radius: number, src?: string) => {
+    const spalls = p.rt.spalls!
+    const s = spalls[torn.spall]!
+    const axis = faceAxis(p.thin, s[1])
+    const faceArea = p.dims.reduce((area, size, k) => (k === axis ? area : area * size), 1)
+    const reach = Math.hypot(lp[0] - s[2], lp[1] - s[3], lp[2] - s[4])
+    const r = Math.min(Math.sqrt(faceArea / Math.PI), Math.max(Math.sqrt(s[5] * s[5] + radius * radius), reach))
+    if (r <= s[5]) return
+    spalls[torn.spall] = [s[0], s[1], s[2], s[3], s[4], r]
+    markDamaged(p)
+    const centre = toWorld(o.st.position, o.st.rotation, [s[2], s[3], s[4]])
+    emit({ ...base(o, src), type: 'spall', part: p.spec.id, layer: torn.layer.index, point: centre, area: Math.PI * r * r, ...spallNormal(o, p, s[1]) })
+    debris(o, p, torn.layer.mat.hitDebris, toWorld(o.st.position, o.st.rotation, lp), normal, 5, 2, src, torn.layer.mat.id)
+  }
 
   const spallOuter = (o: ObjRT, p: PartRT, wp: Vec3, face: number, normal: Vec3, radius: number, src?: string) => {
     if (p.layers.length === 0) return
     const lp = objLocal(o, wp)
+    const torn = tornPatchAt(p.layers, p.rt.spalls, face, lp, radius)
+    if (torn) return widenTear(o, p, torn, lp, normal, radius, src)
     const layer = outerLayer(p.layers, p.rt.spalls, face, lp)
     if (!layer) return
     const spalls = (p.rt.spalls ??= [])
     spalls.push([layer.index, face, lp[0], lp[1], lp[2], radius])
     if (spalls.length > MAX_SPALLS) spalls.shift()
     markDamaged(p)
-    emit({ ...base(o, src), type: 'spall', part: p.spec.id, layer: layer.index, point: wp, area: Math.PI * radius * radius })
+    emit({ ...base(o, src), type: 'spall', part: p.spec.id, layer: layer.index, point: wp, area: Math.PI * radius * radius, ...spallNormal(o, p, face) })
     debris(o, p, layer.mat.hitDebris, wp, normal, 5, 2, src, layer.mat.id)
     setStage(o, p, 1, {}, src)
   }
@@ -3550,7 +3582,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (!layer || cells.length === 0) return []
     const { c, q } = partXf(o, p)
     const [u, v] = planeAxes(p.thin)
-    const faces = layer.def.faces === 'both' ? [1, -1] : [layer.def.faces === '+' ? 1 : -1]
+    const faces = thinSidesOf(layer.def)
     const area = cells.reduce((sum, cell) => sum + cell.size[u] * cell.size[v], 0) * faces.length
     const count = Math.min(MAX_PLASTER_FLAKES, Math.ceil(area / PLASTER_FLAKE_AREA))
     const out: Fragment[] = []
@@ -4893,7 +4925,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       return reach
     }
     // `q` still holds when nothing moved the object or the part since it was read; otherwise the pose is measured again
-    if (Ein > 20 && p.layers.length > 0) spallOuter(o, p, wp, o.st.rotation === objectRotation && p.q === partQuat ? (rotateVec(quat.conjugate(q), wn)[p.thin] >= 0 ? 1 : -1) : faceOf(o, p, wn), wn, clamp(0.05 + Math.sqrt(Ein) * 0.002, 0.05, 0.4), src)
+    if (Ein > 20 && p.layers.length > 0) spallOuter(o, p, wp, o.st.rotation === objectRotation && p.q === partQuat ? faceOfNormal(p.layers, p.thin, rotateVec(quat.conjugate(q), wn)) : faceOf(o, p, wn), wn, clamp(0.05 + Math.sqrt(Ein) * 0.002, 0.05, 0.4), src)
     const breachReach = BREACH_BLAST_REACH * Math.cbrt(Math.max(0, energy) / 1000)
     // a reinforced member (a pillar, a beam) is never blown away whole: its stirrups confine the core and its bars hold it, so a blast keeps its floor of hit
     // points and takes the concrete out only where it reaches (a charge at contact cuts a band a couple of sections tall, the bars and stirrups bared there)

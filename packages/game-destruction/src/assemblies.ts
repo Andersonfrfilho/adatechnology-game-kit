@@ -100,7 +100,7 @@ export const registerAssembly = (def: AssemblyDef): void => defaultAssemblies().
 /** @deprecated use `createAssemblies(...).get`. */
 export const getAssembly = (id: string): AssemblyDef | undefined => defaultAssemblies().get(id)
 
-const faceCount = (layer: SurfaceLayer): number => (layer.faces === 'both' ? 2 : 1)
+const faceCount = (layer: SurfaceLayer): number => (layer.faces === 'both' || layer.faces === 'all' ? 2 : 1)
 
 /** Physical depth of the wall in metres. */
 export const assemblyDepth = (def: AssemblyDef): number => def.depth ?? def.core.thickness + (def.layers ?? []).reduce((sum, l) => sum + l.thickness * faceCount(l), 0)

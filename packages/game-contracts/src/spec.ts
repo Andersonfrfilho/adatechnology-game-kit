@@ -21,7 +21,7 @@ const positive = (n: unknown): boolean => finite(n) && n > 0
 const vec3 = (v: unknown): boolean => Array.isArray(v) && v.length === 3 && v.every(finite)
 const nonNegative = (n: unknown): boolean => n === undefined || (finite(n) && n >= 0)
 
-const FACES = ['both', '+', '-']
+const FACES = ['both', '+', '-', 'all']
 const BONDS = ['running', 'stack']
 
 /** Layers, reinforcement, units and breach: known materials, finite positive sizes. */
