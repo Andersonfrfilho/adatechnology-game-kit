@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import * as THREE from 'three'
 import type * as THREE_NS from 'three'
-import type { ItemSeat, TestableModule } from '@adatechnology/game-contracts'
+import type { HostSeating, ItemSeat, ModuleHost, TestableModule } from '@adatechnology/game-contracts'
 import { demoItems } from './fixtures/demo-items'
 import { makeRoom } from './helpers'
-import type { TestRoomItem } from '../src'
+import type { RoomAvatar, TestRoomItem } from '../src'
+import { SEAT_LOOK, SEAT_SECONDS } from '../src/seat-motion'
 
 const SEAT_HEIGHT = 0.45
 const SEATS: ItemSeat[] = [
@@ -30,48 +32,121 @@ const roomWithBench = (rotationY = 0, seats?: ItemSeat[]) => {
   return { room, objectId: so.objectId }
 }
 
+const BED: ItemSeat[] = [{ id: 'bed', pose: 'lie', pos: [0, SEAT_HEIGHT, 0], ry: 0, exit: [0, 0, 0.9] }]
+const key = (code: string, type: 'keydown' | 'keyup' = 'keydown'): void => void window.dispatchEvent(new KeyboardEvent(type, { code }))
+const tap = (room: ReturnType<typeof makeRoom>, code: string): void => {
+  key(code)
+  room.update(1 / 60)
+  key(code, 'keyup')
+}
+/** An avatar that keeps what the room hands it each frame. */
+const recordingAvatar = (): { avatar: RoomAvatar; seats: Array<{ pose: string; surface: number; progress?: number } | null> } => {
+  const seats: Array<{ pose: string; surface: number; progress?: number } | null> = []
+  const avatar: RoomAvatar = { root: new THREE.Group(), update: (_dt, state) => void seats.push(state.seat ? { ...state.seat } : null), eye: (out = new THREE.Vector3()) => out.set(0, 1.2, 0) }
+  return { avatar, seats }
+}
+
 describe('sitting on the seats an item brings', () => {
-  it('sits on the seat nearest the player, the eye over the hips and facing the front of the item', () => {
+  it('sits down animated: the eye goes from the feet to the seat and turns to the front of the item', () => {
     const { room, objectId } = roomWithBench()
     room.look([0.6, 1.7, -0.5], [0.4, 0.5, -2])
     const seat = room.sit(objectId)
     expect(seat).toMatchObject({ objectId, seatId: 'right', pose: 'sit' })
-    run(room, 0.5)
+    // a third of the way the eye is between the feet and the seat, not on it (no teleport)
+    run(room, SEAT_SECONDS.sit / 3)
+    expect(room.camera.position.z).toBeGreaterThan(-1.9)
+    expect(room.camera.position.z).toBeLessThan(-0.55)
+    run(room, SEAT_SECONDS.sit)
     expect(room.camera.position.x).toBeCloseTo(0.4, 2)
     expect(room.camera.position.z).toBeCloseTo(-2, 2)
     expect(room.camera.position.y).toBeCloseTo(SEAT_HEIGHT + 0.62, 1)
     // the front of the bench is +z: the player looks that way
-    const look = room.camera.getWorldDirection(new (room.camera.position.constructor as typeof THREE_NS.Vector3)())
+    const look = room.camera.getWorldDirection(new THREE.Vector3())
     expect(look.z).toBeGreaterThan(0.9)
     expect(room.seat).toEqual(seat)
   })
 
-  it('a walk key gets up at the seat exit, and the keys walk again after', () => {
+  it('a walk key gets up at the seat exit, animated, and the keys walk again after', () => {
     const { room, objectId } = roomWithBench()
     room.sit(objectId, 'left')
-    run(room, 0.3)
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }))
+    run(room, 0.7)
+    key('KeyW')
     room.update(1 / 60)
+    // getting up takes a moment: still on the seat's way out, not walking off
+    expect(room.seat).not.toBeNull()
+    run(room, 0.7)
     expect(room.seat).toBeNull()
-    // on its feet at the exit; the held key has taken at most one step
     expect(room.playerPosition[0]).toBeCloseTo(-0.4, 1)
-    expect(Math.abs(room.playerPosition[2] + 1.2)).toBeLessThan(0.1)
+    expect(room.playerPosition[2]).toBeGreaterThan(-1.3)
     run(room, 0.3)
-    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }))
+    key('KeyW', 'keyup')
     expect(room.playerPosition[2]).toBeGreaterThan(-1.1)
     run(room, 0.5)
     expect(room.camera.position.y).toBeGreaterThan(1.5)
   })
 
+  it('E and Space get up at the exit; E never grabs or pushes the seat, and reaches no other listener', () => {
+    for (const code of ['KeyE', 'Space']) {
+      const { room, objectId } = roomWithBench()
+      room.look([0, 1.7, -0.5], [-0.4, 0.45, -2])
+      room.sit(objectId, 'left')
+      run(room, 0.7)
+      let heard = 0
+      const listen = (e: KeyboardEvent): void => void (e.code === code && heard++)
+      window.addEventListener('keydown', listen)
+      tap(room, code)
+      window.removeEventListener('keydown', listen)
+      expect(heard).toBe(0)
+      run(room, 0.7)
+      expect(room.seat).toBeNull()
+      expect(room.playerPosition[2]).toBeCloseTo(-1.2, 1)
+      const types = room.log.entries().map((e) => e.type)
+      expect(types).toContain('stand')
+      expect(types.filter((type) => type === 'grab' || type.startsWith('push_'))).toEqual([])
+      room.dispose()
+    }
+  })
+
   it('the seat and its exit turn with the item', () => {
     const { room, objectId } = roomWithBench(Math.PI / 2)
     room.sit(objectId, 'left')
+    run(room, 0.7)
     // turned a quarter: local -x goes to +z, the front (+z) goes to +x
     expect(room.camera.position.x).toBeCloseTo(0, 2)
     expect(room.camera.position.z).toBeCloseTo(-2 + 0.4, 2)
     expect(room.stand()).toBe(true)
+    run(room, 0.7)
     expect(room.playerPosition[0]).toBeCloseTo(0.8, 1)
     expect(room.playerPosition[2]).toBeCloseTo(-1.6, 1)
+  })
+
+  it('lying down, the view starts up over the feet, within the lie limits', () => {
+    const { room, objectId } = roomWithBench(0, BED)
+    room.sit(objectId, 'bed')
+    run(room, SEAT_SECONDS.lie + 0.1)
+    const look = room.camera.getWorldDirection(new THREE.Vector3())
+    expect(Math.asin(look.y)).toBeCloseTo(SEAT_LOOK.lie.pitch, 1)
+    expect(SEAT_LOOK.lie.pitchMin).toBeGreaterThan(0)
+  })
+
+  it('the body gets the seat eased in, keeps the seat facing while the view turns, and is let go on its feet', () => {
+    const { room, objectId } = roomWithBench()
+    const { avatar, seats } = recordingAvatar()
+    room.setAvatar(avatar)
+    room.sit(objectId, 'left')
+    run(room, SEAT_SECONDS.sit + 0.1)
+    const progress = seats.filter((seat) => seat !== null).map((seat) => seat!.progress ?? 1)
+    expect(progress[0]!).toBeLessThan(0.2)
+    expect(progress.at(-1)).toBe(1)
+    for (let i = 1; i < progress.length; i++) expect(progress[i]!).toBeGreaterThanOrEqual(progress[i - 1]!)
+    expect(seats.at(-1)).toMatchObject({ pose: 'sit', surface: expect.closeTo(SEAT_HEIGHT, 2) })
+    const facing = avatar.root.rotation.y
+    room.look([-0.4, 1.2, -2], [3, 1.2, -2])
+    room.update(1 / 60)
+    expect(Math.cos(avatar.root.rotation.y - facing)).toBeCloseTo(1, 5)
+    tap(room, 'KeyE')
+    run(room, 0.7)
+    expect(seats.at(-1)).toBeNull()
   })
 
   it('a thing without seats, an unknown seat and standing while not seated do nothing', () => {
@@ -105,5 +180,47 @@ describe('sitting on the seats an item brings', () => {
     room.loadModule(module)
     const so = room.spawn('module_bench', [0, 0, -2], 0)
     expect(room.sit(so.objectId, 'right')?.seatId).toBe('right')
+  })
+})
+
+describe('the host seating a module hands its own seats to (a house piece of furniture)', () => {
+  const withModuleSofa = () => {
+    const room = makeRoom({ scenery: { table: null, shelf: null } })
+    let host: ModuleHost | null = null
+    room.loadModule({ id: 'house_like', name: 'House', group: 'House', items: () => [], attach: (lent) => ((host = lent), () => undefined) })
+    const sofa = buildBench(THREE)
+    sofa.position.set(0, 0, -2)
+    room.scene.add(sofa)
+    const seating = (host as ModuleHost | null)?.seating as HostSeating
+    return { room, sofa, seating }
+  }
+
+  it('sits and lies on what the module hands, holds the walk, and E gets up at the exit calling the module back once', () => {
+    const { room, sofa, seating } = withModuleSofa()
+    expect(seating).toBeDefined()
+    let stood = 0
+    room.look([0, 1.7, -0.5], [-0.4, 0.45, -2])
+    expect(seating.sit({ objectId: 'house0:sofa', root: sofa, seats: [...SEATS, ...BED] }, 'bed', () => stood++)).toBe(true)
+    expect(seating.current).toEqual({ objectId: 'house0:sofa', seatId: 'bed', pose: 'lie' })
+    run(room, SEAT_SECONDS.lie + 0.1)
+    expect(room.camera.position.x).toBeCloseTo(0, 2)
+    expect(room.camera.position.z).toBeCloseTo(-2, 2)
+    // the walk is held: W gets up instead of walking off the seat with the body still lying
+    const before = room.playerPosition[2]
+    tap(room, 'KeyE')
+    expect(stood).toBe(1)
+    run(room, SEAT_SECONDS.lie + 0.1)
+    expect(seating.current).toBeNull()
+    expect(room.playerPosition[2]).toBeCloseTo(-2 + 0.9, 1)
+    expect(room.playerPosition[2]).not.toBeCloseTo(before, 1)
+    // standing again does nothing and does not call the module twice
+    expect(seating.stand()).toBe(false)
+    expect(stood).toBe(1)
+  })
+
+  it('an unknown seat is refused', () => {
+    const { sofa, seating } = withModuleSofa()
+    expect(seating.sit({ objectId: 'house0:sofa', root: sofa, seats: SEATS }, 'nope')).toBe(false)
+    expect(seating.current).toBeNull()
   })
 })

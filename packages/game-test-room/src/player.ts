@@ -83,6 +83,9 @@ export interface PlayerSlam {
   readonly direction: Vec3
 }
 
+/** How far the view may turn (`Player.setLookLimit`): a seat keeps it toward its facing, and lying down above the chest. */
+export type LookLimit = { readonly yaw: number; readonly range: number; readonly pitchMin?: number; readonly pitchMax?: number }
+
 export interface Player {
   readonly yaw: number
   readonly pitch: number
@@ -137,8 +140,8 @@ export interface Player {
   setSeated(seated: boolean): void
   /** Lowers the eye by this many metres, eased (bending over something low); 0 stands up. */
   setBend(metres: number): void
-  /** Keeps the view within `range` radians of `yaw`; null frees it. */
-  setLookLimit(limit: { readonly yaw: number; readonly range: number } | null): void
+  /** Keeps the view within `range` radians of `yaw`, and the pitch between `pitchMin` and `pitchMax` when given; null frees it. */
+  setLookLimit(limit: LookLimit | null): void
   /** The floor offset the player tried to walk (keys, `moveBy`, `walk`) since the last call, blocked or not; the call resets it. */
   takeWish(): [number, number]
   /** Walk by hand (tests): moves the player `forward` and `right` metres along its facing. */
@@ -276,14 +279,14 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   let holdTimer: ReturnType<typeof setTimeout> | null = null
 
   let walkHeld = false
-  let lookLimit: { readonly yaw: number; readonly range: number } | null = null
+  let lookLimit: LookLimit | null = null
   const look = (dx: number, dy: number): void => {
     yaw -= dx * LOOK
     if (lookLimit) {
       const off = Math.atan2(Math.sin(yaw - lookLimit.yaw), Math.cos(yaw - lookLimit.yaw))
       yaw = lookLimit.yaw + Math.max(-lookLimit.range, Math.min(lookLimit.range, off))
     }
-    pitch = Math.max(-1.5, Math.min(1.5, pitch - dy * LOOK))
+    pitch = Math.max(lookLimit?.pitchMin ?? -1.5, Math.min(lookLimit?.pitchMax ?? 1.5, pitch - dy * LOOK))
   }
   const onLockChange = (): void => {
     locked = document.pointerLockElement === o.dom

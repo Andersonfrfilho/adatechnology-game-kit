@@ -14,6 +14,7 @@ import type { AreaContext } from './scenarios.js'
 import { DEFAULT_AREA_FURNITURE, furnitureItems } from './furniture-items.js'
 import { buildSpecimenMeshes, DEFAULT_SPECIMENS, specimenSpec } from './specimens.js'
 import { takenItemOf } from './taken-item.js'
+import { createHouseSeats } from './house-seats.js'
 import { fill, TEXT } from './text.js'
 import type { AreaText } from './text.js'
 import type { FloorplanTestOptions, SpecimenDef, TemplateGroup } from './types.js'
@@ -125,6 +126,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
   // ---------------------------------------------------------------------------------------------------------------------------------------
   // Houses
   // ---------------------------------------------------------------------------------------------------------------------------------------
+  const houseSeats = createHouseSeats({ THREE: () => THREE as typeof THREE_NS | null, seating: () => host?.seating, houses: () => placed.map((p) => ({ interactives: p.house.interactives, group: p.house.group })) })
   const rendererFor = (): HouseRenderer => {
     const key = `${settings.quality}|${locale}`
     if (!houseRenderer || houseRendererKey !== key) {
@@ -138,7 +140,8 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
         breachPaintBudgetMs: 4,
         ...(options.shadowBatches === false ? { shadowBatches: false } : { shadowQueue }),
         ...options.house,
-        ...(options.house?.interactives ? { interactives: { effectSink: () => host?.effects, ...options.house.interactives } } : {}),
+        // the furniture's seats are the host's: the kit world records the seat, the host poses the body and gets it up (a page's own `onSeat` still wins)
+        ...(options.house?.interactives ? { interactives: { effectSink: () => host?.effects, onSeat: houseSeats, ...options.house.interactives } } : {}),
         quality: settings.quality as 'game',
         ...(options.world ? { destruction: options.world } : {}),
         ...(options.renderer ? { destructionRenderer: options.renderer } : {}),

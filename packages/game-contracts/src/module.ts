@@ -55,7 +55,10 @@ export interface ModuleItemUse {
 export interface ItemSeat {
   id: string
   pose: 'sit' | 'lie'
-  /** Hips (sit) or pelvis (lie). */
+  /**
+   * The point of the surface the body rests on, under the hips (sit: the top of the cushion, the H-point) or under the pelvis (lie: the top of the mattress).
+   * The host's body puts its own hip joint above it by its own build, so a seat never needs to know who sits on it.
+   */
   pos: Vec3
   /** Facing of the body, relative to the item. */
   ry: number
@@ -566,6 +569,11 @@ export interface ModuleHost {
   holdPlayer?(held: boolean): void
   /** True while a module holds the player (`holdPlayer(true)`): the keys then belong to that module, and another module's own keys (a weapon's accessories) stay out of its way. */
   playerHeld?(): boolean
+  /**
+   * The host's one way to sit or lie: a module that has seats of its own (the furniture of a house) hands them here, and the host poses the body, holds the walk,
+   * limits the look and gets the player up at the seat's exit, animated. A host without a seated player leaves it out.
+   */
+  seating?: HostSeating
   /** Lent only to a module that declares controls, layers or metrics. */
   bench?: ModuleBench
   /** The host's shared sound engine; a module that makes sound uses it when lent and stays silent (or brings its own) when not. */
@@ -609,6 +617,35 @@ export interface ModuleHost {
   shove?(objectId: string, push: HostShove): number
   /** The host's loading indicator: a module with a slow job of its own (building a house, laying a district) shows it through this instead of freezing the page. Absent when the host has none. */
   loading?: BusySink
+}
+
+/** Something a module draws that the player can sit or lie on (`HostSeating.sit`): its object, drawn in the host's scene, and its seats in the object's own frame. */
+export interface HostSeatHolder {
+  /** Unique among what the host seats on. */
+  readonly objectId: string
+  /** The drawn object (a three.js `Object3D`; `unknown` here because the contracts do not depend on three.js): the seats turn and move with it. */
+  readonly root: unknown
+  readonly seats: readonly ItemSeat[]
+}
+
+/** The seat the player is on (`HostSeating.current`). */
+export interface HostSeatState {
+  readonly objectId: string
+  readonly seatId: string
+  readonly pose: ItemSeat['pose']
+}
+
+/** The host's seating (`ModuleHost.seating`): one mechanic for every seat, the host's own items and a module's alike. */
+export interface HostSeating {
+  /**
+   * Seats the player on `seatId` of `holder`. `onStand` is called once when the player gets up (a key, the host, the object gone), so the module lets go of its own record.
+   * False when the seat is unknown or the player cannot sit now.
+   */
+  sit(holder: HostSeatHolder, seatId: string, onStand?: () => void): boolean
+  /** Gets the player up at the seat's exit; false when not seated or the exit is blocked. */
+  stand(): boolean
+  /** The seat the player is on, or null. */
+  readonly current: HostSeatState | null
 }
 
 /** A liquid running out of a fixed point (`ModuleHost.addTap`): the host's liquids (`game-fluids` ids: `water`, `sewage`...) at `rate` litres per second. */
