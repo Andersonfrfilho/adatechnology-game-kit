@@ -74,10 +74,10 @@ function liftsOf(frame: Frame, mesh: THREE.Mesh): number[] {
     .filter((lift): lift is number => lift !== undefined)
 }
 
+// a shut line is the door's seam (`userData.doorSeam`), drawn in the paint a little darker, as the other gaps
 function shutLines(frame: Frame): THREE.Mesh[] {
-  const dark = (frame.kit as unknown as { materials: { dark: THREE.Material } }).materials.dark
   return frame.meshes.filter((m) => {
-    if (m.material !== dark) return false
+    if (m.userData.doorSeam !== true) return false
     const size = sizeOf(frame, m)
     return size.y > MIN_SEAM_HEIGHT && size.x < MAX_SEAM_WIDTH
   })

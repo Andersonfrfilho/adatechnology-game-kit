@@ -190,6 +190,8 @@ export type CarGreenhouse = Greenhouse & { k: number; roofR?: number; crown?: nu
 
 /** What `details` hands the model's own front, rear and extra builders: the profile ends, widths, greenhouse, warp, sampler and kit. */
 export interface CarDetailCtx {
+  /** The material of the gaps round the panels that open (doors, lid, hood, fuel door): the paint, darker. */
+  gap?: Material
   fx(y: number): number
   rx(y: number): number
   W: number
@@ -216,6 +218,8 @@ export type CarWarp = WarpFn & { sec(y: number): number }
 
 /** The spec of the fleet's own car builder: the kit's car spec plus the model's end details and trim. */
 export type FleetCarSpec = Omit<CarSpec, 'gh' | 'warp' | 'arches'> & {
+  /** The fuel door: its centre along the car and its height, and the side it is on (1 or -1); drawn as its gap on the rear fender. */
+  fuelDoor?: readonly [number, number, number]
   gh: CarGreenhouse
   arches: number[][]
   warp?: Partial<WarpOptions>

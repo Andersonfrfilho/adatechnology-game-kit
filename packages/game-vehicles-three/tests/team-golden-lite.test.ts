@@ -56,13 +56,15 @@ const entries = Object.entries(golden.vehicles as unknown as Record<string, Gold
 const Z_FIGHTING_FIXES: ReadonlySet<string> = new Set(['hatch', 'seda', 'picape', 'suv', 'van', 'leopardo', 'moto', 'trator', 'lancha', 'heli', 'onibus'])
 // Owner decision (2026-11-28): the window over a door ends with the door (doorGlassSplits in game-vehicles), so on these models the door's window is
 // divided at its edge and the part of it behind the door is a fixed pane or the body. Their triangles, fused classes and damageable boxes are the ones recorded
-// after that change (fixtures/team-golden/lite-door-glass.json, written by `UPDATE_DOOR_GLASS=1`); the draw calls, size and colour stay the page's.
+// after that change (fixtures/team-golden/lite-door-glass.json, written by `UPDATE_DOOR_GLASS=1`); the size and colour stay the page's.
 // Same review, second round: the hatch's headliner follows its roof, which slopes down to the rear glass (it stood through it), in one bent piece.
+// Owner request (2026-11-29): the gaps round the doors, hood, lid and fuel door are thin threads a little darker than the paint, and the hood has its gap
+// on the body, so their draw calls are the ones recorded after that change too (the hatch's high quality draws one more: the hood's gap).
 const DOOR_GLASS_FIXES: ReadonlySet<string> = new Set(['hatch', 'seda', 'suv'])
-const AFTER_DOOR_GLASS = doorGlass as unknown as Record<string, { classes?: Record<string, unknown>; damageables?: unknown[]; triangles?: number }>
+const AFTER_DOOR_GLASS = doorGlass as unknown as Record<string, { classes?: Record<string, unknown>; damageables?: unknown[]; triangles?: number; drawCalls?: number }>
 const RECORD_DOOR_GLASS = process.env.UPDATE_DOOR_GLASS === '1'
-const recorded: Record<string, { classes?: Record<string, unknown>; damageables?: unknown[]; triangles?: number }> = {}
-const record = (name: string, key: 'classes' | 'damageables' | 'triangles', value: Record<string, unknown> | unknown[] | number): void => {
+const recorded: Record<string, { classes?: Record<string, unknown>; damageables?: unknown[]; triangles?: number; drawCalls?: number }> = {}
+const record = (name: string, key: 'classes' | 'damageables' | 'triangles' | 'drawCalls', value: Record<string, unknown> | unknown[] | number): void => {
   recorded[name] = { ...recorded[name], [key]: value }
   writeFileSync(join(process.cwd(), 'tests/fixtures/team-golden/lite-door-glass.json'), `${JSON.stringify(recorded, null, 1)}\n`)
 }
@@ -76,7 +78,8 @@ describe('team golden: Frota Leve, light and high quality', () => {
     const doorGlass = DOOR_GLASS_FIXES.has(pageKey)
     if (doorGlass && RECORD_DOOR_GLASS) record(name, 'triangles', built.triangles)
     else expect(built.triangles, 'triangles').toBe(doorGlass && AFTER_DOOR_GLASS[name]?.triangles !== undefined ? AFTER_DOOR_GLASS[name].triangles : want.tris)
-    expect(built.drawCalls, 'draw calls').toBe(want.drawCalls)
+    if (doorGlass && RECORD_DOOR_GLASS) record(name, 'drawCalls', built.drawCalls)
+    else expect(built.drawCalls, 'draw calls').toBe(doorGlass && AFTER_DOOR_GLASS[name]?.drawCalls !== undefined ? AFTER_DOOR_GLASS[name].drawCalls : want.drawCalls)
     expect([built.length, built.width, built.height]).toEqual([want.L, want.W, want.H])
     expect(built.pruned, 'pruned pieces').toBe(want.pruned)
     built.dispose()

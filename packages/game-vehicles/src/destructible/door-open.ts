@@ -82,7 +82,7 @@ export type DoorSeamParams = {
   readonly side: number
   /** Whether the mesh is drawn in the dark material of the body's grooves. */
   readonly dark: boolean
-  /** The model marks it as a shut line (`userData.doorSeam`): laid on a curved side it may be deeper than `SEAM_DEPTH`. */
+  /** The model marks it as a shut line (`userData.doorSeam`): laid on a curved side it may be deeper than `SEAM_DEPTH`, and in a darker paint instead of black. */
   readonly marked?: boolean
 }
 
@@ -266,7 +266,8 @@ export function isDoorSeam(three: unknown, params: DoorSeamParams): boolean {
   const THREE = three as Three
   const box = params.box as Box3
   const { zone, side, dark, marked } = params
-  if (!dark || box.isEmpty()) return false
+  // a marked shut line is in the paint, darker, not the black of a groove
+  if ((!dark && !marked) || box.isEmpty()) return false
   const size = box.getSize(new THREE.Vector3())
   const centre = box.getCenter(new THREE.Vector3())
   if (Math.sign(centre.z) !== Math.sign(side) || size.x > SEAM_THIN || (!marked && size.z > SEAM_DEPTH) || size.y < (zone.y1 - zone.y0) * SEAM_TALL) return false

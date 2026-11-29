@@ -136,6 +136,26 @@ o forro sai deles e entram as peças de vidro novas.
 Mudam 14 modelos (a linha da porta); as referências deles foram regravadas. Na régua de cascos, os 14 somam K4 -1206 e K3 -1333; 7 lados
 sobem no K4 (o maior, `taxi` de lado, +41, 1,5%) e 6 no K3 (`taxi` de lado, +28, 1,2%), pela redistribuição dos cascos sem a barra reta.
 
+**Frestas, borrachas e acabamentos** (2026-11-29, pedido do Anderson: "pelo menos os traços das portas, meio disfarçado igual as montadoras fazem", "e todas as outras peças que deveriam ter"; e prints `lanterna.png`/`ponto-preto-paralama.png`):
+
+- *Frestas*: portas, tampa traseira, capô e portinhola de combustível têm um fio de 2 mm sobre a lataria, da cor da pintura a 45% (`gapMaterial`
+  nos dois construtores, `userData.gap`, fora dos cascos). O capô ganhou o fio em volta dele na carroceria e o vão dele caiu de 22 para 8 mm
+  (`gap` em `makeHood`). A portinhola só existe onde o modelo diz onde ela fica (`fuelDoor` no `FleetCarSpec`); por enquanto, o `family_hatch`.
+- *Vidros*: a borracha em volta de cada vidro lateral era um tubo preto de 2,2 cm. Agora o vidro fixo tem borracha de 8 mm rente à lataria e o
+  da porta tem canaleta de 12 mm (`seal` em `sideWindows`).
+- *Risco preto reto*: o canal da divisão do vidro da porta ia do peitoril ao teto; agora cobre só a altura dos vidros dos dois lados (`divisionSpan`).
+- *Canto do capô e base do retrovisor*: o acabamento preto sob o para-brisa passava da faixa preta do vidro e ficava como degrau sobre os
+  para-lamas; agora para onde o topo da carroceria cai e 2 mm antes da faixa.
+- *Bloco preto na frente da roda de trás*: o friso da soleira passou a ser a faixa sobre o painel que a lateral nova do sedã (#647) já desenha.
+- As linhas das portas são as da lateral nova (#647, `shutLinePoints`); aqui elas só passam para a cor da fresta.
+- Faces sobrepostas (§13): o friso cromado da cintura ficou 4 mm mais saliente que a canaleta nova; nenhum modelo passou do registro.
+- Golden da página da garagem: a fresta do capô é o único objeto a mais (um por estado); a página leve grava as chamadas de desenho depois da
+  mudança (o `hatch` em alta desenha uma a mais).
+
+Mudam os mesmos 14 modelos; as referências deles foram regravadas. Na régua de cascos os 14 somam K4 -801 e K3 -114; sobem 11 lados no K4 e
+17 no K3, quase todos abaixo de 1% (a borracha do vidro, mais fina, deixa o casco um pouco mais à frente do desenho). Os maiores: `turbo_hatch`
+embaixo K4 +141 (2,4%) e K3 +112 (2,8%), e `classic_six_sedan` em cima K3 +10 (3,6% de 278).
+
 ## Vidro embaçado por dentro
 
 Desde 2026-11-05: `createWindshieldMist` (`game-vehicles-three`) põe uma película clara em cada vidro do `context.glass`, **filha do próprio vidro** (desce com a
