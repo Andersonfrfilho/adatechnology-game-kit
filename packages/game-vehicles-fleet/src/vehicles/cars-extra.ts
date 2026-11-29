@@ -1,6 +1,7 @@
 import type { AlongU, CarDetailCtx, CarDetailKit, CarGreenhouse, CarWarp, CreaseOptions, FleetCarSpec, GridSpec, LidPoint, OutlineSpec, SampledGrid, SideGrid, SideGridSpec, SkinSpec, SkinVertex, Surf, SurfGrid, SurfHit } from './surface-types'
 import type { Material, Mesh, MeshStandardMaterial, Object3D, Vector2, Vector3 } from 'three'
 import type { LabelArgument, SceneNode, TumbleSpec, VehicleContext, VehicleKit, WarpFn, WarpOptions } from '@adatechnology/game-vehicles'
+import { DIVISION_HALF, doorEdgesOf, doorGlassSplits, seamOnDoorEdge, splitSidePolys } from '@adatechnology/game-vehicles'
 import type { FleetContext } from '../context'
 import { SHUT_LINE_RADIUS, markFinishDetail, shutLinePoints } from '@adatechnology/game-vehicles'
 import { markSunroof, tagWiper } from './moving-parts'
@@ -853,6 +854,8 @@ export function installCarsExtra(fx: FleetContext): void {
     return K
   }
 
+  /** The lines where `car` divided a side window at a door's edge, for `details` to draw the black bar over each. */
+  const glassDivisions = new WeakMap<VehicleContext, number[]>()
   function car(c: VehicleContext, s: ExtraCarSpec) {
     const W = s.W,
       gh = s.gh,
@@ -896,6 +899,10 @@ export function installCarsExtra(fx: FleetContext): void {
     if (s.dropRear) polys = polys.slice(1)
     /* gh.polys(polys): the model swaps or adds side windows (sloped C pillar, pillar glass on fastbacks) */
     if (gh.polys) polys = gh.polys(polys)
+    /* the window over the last door ends with the door: what the glass reaches past it is a fixed pane (or the body), under a black bar */
+    const divided = splitSidePolys(polys, doorGlassSplits(gh, s.wheels ?? []))
+    polys = divided.polys
+    glassDivisions.set(c, divided.used)
     /* gh.qrSide / gh.qfSide: side margin of the rear glass / windshield (wider pillar seen from behind) */
     const qf = kit.quadDef([gh.fb, gh.belt], [gh.ft, gh.roof], gh.Wg, T, 'front', bev, { side: gh.qfSide }),
       qr = kit.quadDef([gh.rb, gh.belt], [gh.rt, roofR], gh.Wg, T, 'rear', bev, { side: gh.qrSide })
@@ -969,6 +976,8 @@ export function installCarsExtra(fx: FleetContext): void {
             rb: gh.rb,
             rt: gh.rt,
             roof: gh.roof + 0.02,
+            roofRear: (gh.roofR || gh.roof) + 0.02,
+            roofCrown: gh.crown || 0,
             belt: gh.belt,
             floor: s.bottomY + 0.02,
             seatH: 0.12,
@@ -1079,12 +1088,19 @@ export function installCarsExtra(fx: FleetContext): void {
     /* pillars, mirrors, trim, handles, skirts */
     const tang = Math.atan(((gh.Wg / 2) * gh.k) / (T.top - T.belt))
     ;[1, -1].forEach(function (sd) {
-      ;(s.blackPillars || []).forEach(function (px) {
+      const bar = function (px: number, width: number) {
         const ry = roofAt(gh, px),
           yc = (gh.belt + ry) / 2 + 0.005,
           hh = ry - gh.belt - 0.1
-        c.roundBox(0.118, hh, 0.003, 0.0015, GLOSS, px, yc, sd * (halfAt(gh.Wg, T, yc) + 0.004), { rot: [-sd * tang, 0, 0] }).castShadow =
-          false
+        const m = c.roundBox(width, hh, 0.003, 0.0015, GLOSS, px, yc, sd * (halfAt(gh.Wg, T, yc) + 0.004), { rot: [-sd * tang, 0, 0] })
+        m.castShadow = false
+        return m
+      }
+      ;(s.blackPillars || []).forEach((px) => bar(px, 0.118))
+      // the window channel where the door's window ends (doorGlassSplits): as wide as the gap between the two panes
+      // hidden while the door stands open, never left standing alone in the opening
+      ;(glassDivisions.get(c) ?? []).forEach((px) => {
+        bar(px, 2 * DIVISION_HALF - 0.002).userData.doorChannel = true
       })
       const mx = gh.fb - 0.22,
         my = gh.belt + 0.09,
@@ -1201,16 +1217,20 @@ export function installCarsExtra(fx: FleetContext): void {
     c.vehicle.updateMatrixWorld(true)
     ;[1, -1].forEach(function (sd) {
       const side = bodySide(THREE, c, S, sd)
+      // a door gap is drawn on the door's edge, where it opens
+      const edges = doorEdgesOf(gh, s.wheels ?? [])
       /* door gap: x (sill to waist) or [x, y0, y1] (rear door that wraps the wheel arch: it cannot cross the wheel opening) */
       ;(s.seams || []).forEach(function (q) {
         const r = q as readonly number[],
-          x = r.length ? r[0] : (q as number),
+          x = seamOnDoorEdge(r.length ? r[0] : (q as number), edges),
           y0 = r.length ? r[1] : by + 0.11,
           y1 = r.length ? r[2] : gh.belt - 0.03
         const pts = shutLinePoints(side, x, y0, y1)
         if (pts.length < 3) return
         const seam = markFinishDetail(c.tube(pts, SHUT_LINE_RADIUS, MT.dark, { seg: 72, rs: 5 }))
         seam.castShadow = false
+        // the door finds it at its edge and hides it while it stands open (isDoorSeam)
+        seam.userData.doorSeam = true
         c.deform.push(seam)
       })
     })
@@ -1946,7 +1966,8 @@ export function installCarsExtra(fx: FleetContext): void {
                 [1.75, 0.8],
                 [0.6, 0.82],
                 [-0.6, 0.835],
-                [-1.82, 0.85],
+                // it ends where the taillight wraps onto the side, never running into the lamp
+                [-1.6, 0.845],
               ],
               { col: hex, h: 0.024 },
             )

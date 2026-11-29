@@ -8,6 +8,7 @@ import type { WarpFn, WarpOptions } from './warp'
 import type { BuildContext, Kit } from './types'
 import { SHUT_LINE_RADIUS, markFinishDetail, shutLinePoints } from './shut-line'
 import type { SideHit } from './shut-line'
+import { doorEdgesOf, doorGlassSplits, seamOnDoorEdge, splitSidePolys } from './door-edges'
 
 type WheelOptions = Parameters<BuildContext['wheel']>[4] & { track?: number }
 /** A wheel of `kit.car`: [x, radius, width, options]. */
@@ -48,6 +49,8 @@ export type CarSpec = {
   tailLightY?: number
   tl?: LampSpec | null
   seams?: readonly number[]
+  /** The lower body shell the shut lines lie on, for a body built outside `kit.car` (which passes its own). */
+  shell?: Mesh
   handles?: readonly number[]
   plateRearY?: number
   noAntenna?: boolean
@@ -142,7 +145,8 @@ export function installCar(kit: Kit) {
       [gh.ft, gh.roof, gh.r2 || 0.2],
       [gh.fb, gh.belt - 0.1, 0],
     ]
-    const polys = I.autoWindows(gh)
+    // the window over the last door ends with the door: what the glass reaches past it is a fixed pane (or the body)
+    const polys = splitSidePolys(I.autoWindows(gh), doorGlassSplits(gh, s.wheels ?? [])).polys
     const qf = kit.quadDef([gh.fb, gh.belt], [gh.ft, gh.roof], gh.Wg, T, 'front', bev)
     const qr = kit.quadDef([gh.rb, gh.belt], [gh.rt, gh.roof], gh.Wg, T, 'rear', bev)
     const gHoles = []
@@ -326,6 +330,7 @@ export function installCar(kit: Kit) {
     return ug
   }
   kit.carDetails = function (c: BuildContext, s: CarSpec) {
+    if (s.shell) shells.set(c, s.shell)
     const m = c.meta
     const W = m.width
     const by = s.bottomY
@@ -383,11 +388,15 @@ export function installCar(kit: Kit) {
         c.rod(new V3(mx + 0.02, my - 0.02, mz - sd * 0.04), new V3(mx + 0.04, my - 0.05, sd * (W / 2 - 0.02)), 0.015, MATERIALS.trim)
       }
       const side = sideHitter(c, sd)
+      // a door gap is drawn on the door's edge, where it opens
+      const edges = m.glasshouse ? doorEdgesOf(m.glasshouse, s.wheels ?? []) : null
       ;(s.seams || []).forEach(function (x) {
-        const pts = shutLinePoints(side, x, by + 0.11, m.belt - 0.03)
+        const pts = shutLinePoints(side, seamOnDoorEdge(x, edges), by + 0.11, m.belt - 0.03)
         if (pts.length < 3) return
         const seam = markFinishDetail(c.tube(pts, SHUT_LINE_RADIUS, MATERIALS.dark, { seg: 72, rs: 5 }))
         seam.castShadow = false
+        // the door finds it at its edge and hides it while it stands open (isDoorSeam)
+        seam.userData.doorSeam = true
       })
       ;(s.handles || []).forEach(function (x) {
         c.roundBox(0.13, 0.035, 0.025, 0.012, MATERIALS.chrome, x, m.belt - 0.12, sd * (W / 2 + 0.01))

@@ -3,6 +3,8 @@ import type { RayBroadPhase, Vec3 } from '@adatechnology/game-destruction'
 import type { BodyDesc, BodyId, HeightRegion, JointId, Material, Quat, Rolling, SeamWorld, ShapeDesc } from '@adatechnology/game-physics'
 import { samePatch } from '@adatechnology/game-terrain'
 import type { HeightPatch } from '@adatechnology/game-terrain'
+import { KIT_RULE } from './kit-energy'
+import type { KitEnergyLedger } from './kit-energy'
 
 import { GROUND_CELL, buildGroundTile, flatTile, readGround, sampleCount, shapeGround } from './engine-ground'
 import type { AwakeList } from './awake-list'
@@ -59,6 +61,8 @@ export interface EnginePieceOptions {
   readonly onSlam?: (piece: PieceBody, hit: PieceSweepHit, speed: number) => void
   readonly onKnock?: (a: PieceBody, b: PieceBody, point: Vec3, speed: number) => void
   readonly onHardLanding: (piece: PieceBody, point: Vec3, speed: number) => void
+  /** Measures what `topple` gives each piece (`KitEnergyLedger`). */
+  readonly kitEnergy?: KitEnergyLedger
   /**
    * The most tiles of ground laid at a blast (`layAhead`), nearest the centre first; 0 turns it off. A blast's pieces come into being in the next update, on tiles not laid yet:
    * laying the ones the blast reaches at the blast, before any piece needs them, takes that cost out of the frame the pieces appear in, and puts it in the explosion's. Default `BLAST_TILES` (off).
@@ -128,6 +132,12 @@ const TILE_KEY = 65536
 const TILE_KEY_ORIGIN = 32768
 const MU_STATIC = 0.7
 const ROLLING_RESISTANCE = 0.015
+
+/** The radius a body made only of cylinders rolls on (the widest, as `shapeOf` draws each), or undefined when one of its parts is not round. */
+const roundPartsRadius = (parts: readonly PartBox[] | undefined): number | undefined => {
+  if (!parts || parts.length === 0 || !parts.every((part) => part.round && !part.hull)) return undefined
+  return Math.max(...parts.map((part) => (part.half[0] + part.half[2]) / 2))
+}
 const MU_DYNAMIC = 0.6
 const GROUND: Material = { frictionStatic: MU_STATIC, frictionDynamic: MU_DYNAMIC, restitution: 0, rolling: ROLLING_RESISTANCE }
 
@@ -812,9 +822,13 @@ export class EnginePieces {
     return out
   }
 
-  /** A round piece rolls to a stop by its surface's rolling resistance (the adapter's rule; the engine has none). */
+  /**
+   * A round piece rolls to a stop by its surface's rolling resistance (the adapter's rule; the engine has none). Round is its shape: the `round` of the piece, or parts
+   * that are all cylinders (a valve knob cut off a shower), which roll on the widest of them; without it such a knob rolled 9 m and was still rolling 8 s later.
+   */
   private rollingOf(b: PieceBody): Rolling | undefined {
-    return b.round ? { coefficient: b.friction?.rolling ?? ROLLING_RESISTANCE, radius: b.round.radius, damping: b.friction?.rollingDamping ?? PIECE_ROLLING_DAMPING } : undefined
+    const radius = b.round?.radius ?? roundPartsRadius(b.partBoxes)
+    return radius === undefined ? undefined : { coefficient: b.friction?.rolling ?? ROLLING_RESISTANCE, radius, damping: b.friction?.rollingDamping ?? PIECE_ROLLING_DAMPING }
   }
 
   private material(b: PieceBody): Material {
@@ -1215,20 +1229,25 @@ export class EnginePieces {
     if (wx <= wz) {
       const edge = dirX > 0 ? x1 : x0
       const dw = edge * dirX > 0 ? -dirX * this.topplePush(edge, height, isColumn && Math.abs(w[2]!) < PUSH_SPIN, this.turningOf(b, 2)) * dt : 0
+      if (dw === 0) return
       const rx = -edge
       const ry = -low
+      this.o.kitEnergy?.begin(b)
       w[2] += dw
       v[0] += -dw * ry
       v[1] += dw * rx
     } else {
       const edge = dirZ > 0 ? z1 : z0
       const dw = edge * dirZ > 0 ? dirZ * this.topplePush(edge, height, isColumn && Math.abs(w[0]!) < PUSH_SPIN, this.turningOf(b, 0)) * dt : 0
+      if (dw === 0) return
       const rz = -edge
       const ry = -low
+      this.o.kitEnergy?.begin(b)
       w[0] += dw
       v[1] += -dw * rz
       v[2] += dw * ry
     }
+    this.o.kitEnergy?.end(KIT_RULE.TOPPLE, b)
   }
 
   /** Propped pieces lose most of their friction until they move or sleep (the push only presses them into the prop: an energy-free way to end a wedge). */

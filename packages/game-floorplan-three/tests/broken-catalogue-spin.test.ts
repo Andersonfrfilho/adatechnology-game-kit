@@ -5,6 +5,7 @@ import { createDestructionRenderer, type Piece } from '@adatechnology/game-destr
 import { describe, expect, it } from 'vitest'
 
 import { furnitureSpec } from '../src'
+import { cornerSpeed } from './helpers/broken-checks'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
 
@@ -34,15 +35,6 @@ const SIZES: ReadonlyArray<readonly [string, number, number, number]> = [
 
 const catalog = defaultFurnitureCatalog()
 const types = [...new Set(catalog.map((entry) => entry.type))]
-
-/** Speed (m/s) of the fastest corner of the piece's box about its middle. */
-const cornerSpeed = (piece: Piece): number => {
-  const turn = new THREE.Vector3(piece.angularVelocity[0], piece.angularVelocity[1], piece.angularVelocity[2]).applyQuaternion((piece.root as THREE.Object3D).quaternion.clone().invert())
-  const [hx, hy, hz] = piece.halfExtents
-  let fastest = 0
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) fastest = Math.max(fastest, turn.clone().cross(new THREE.Vector3(sx * hx, sy * hy, hz)).length())
-  return fastest
-}
 
 /**
  * The piece laid loose as the room lays it, its parts broken one after the other from the floor up (a leg first, then what it held, as shots do): the most any piece that

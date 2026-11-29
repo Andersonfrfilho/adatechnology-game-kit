@@ -90,9 +90,51 @@ uma placa cinza no ar ao lado da porta. Faixa de pintura (táxi, 38 cm), estribo
 - O teste da frota (`vehicle-acceptance.test.ts`) agora **reprova** peça da porta, abaixo da janela, que passa mais de 4 cm da pele dela ao longo do carro.
   Antes da correção ele reprovava 23 dos 69 modelos; depois, passa nos 69.
 
-**Pendência:** nos hatches (`boxy_hatch`, `family_hatch`, `rideshare_hatch`, `turbo_hatch`), no `large_suv` e no `monster_truck`, o vidro da porta (com a moldura) é mais
-largo que a porta, até 19 cm para trás da borda de trás: a janela segue a coluna de trás e a pele da porta é cortada reta. Aberta, a moldura passa da porta
-no alto. Correção: cortar a pele da porta com o degrau da janela (como a porta de verdade, que sobe junto com o vidro) ou dividir o vidro com um vidro fixo atrás.
+**Vidro da porta mais largo que a porta** (corrigido em 2026-11-28): nos hatches (`boxy_hatch`, `family_hatch`, `rideshare_hatch`, `turbo_hatch`), no `large_suv` e no
+`monster_truck`, a janela da porta seguia a coluna de trás e passava até 19 cm da borda de trás da porta (que termina no arco da roda); aberta, a moldura
+ficava no ar atrás da porta. Agora a janela é dividida na borda da porta (`doorGlassSplits` e `splitSidePolys`, `game-vehicles/src/door-edges.ts`, as mesmas
+bordas que as zonas de dano usam, `carDoorEdges`): a parte sobre a porta vai com ela, o que sobra atrás vira um vidro fixo da carroceria sob uma barra
+preta de 4 cm, o canal da janela (ou carroceria, quando sobra menos de 15 cm de largura). A barra é estreita de propósito: fica sobre as caixas dos dois
+vidros e colide junto com eles; a de 12 cm caía na caixa do teto e o casco do teto descia até a janela (v8_coupe: +800 bolas no livro K4). Os três
+construtores de carro (`kit.car` e os dois da frota) usam a mesma divisão. O teste da frota reprova vidro da porta que passa mais de 4 cm da pele dela:
+antes reprovava 6 modelos, depois passa nos 69. Mudam 7 modelos (os 6 e o `v8_coupe`, cuja janela de trás também cruzava a borda); as referências deles
+foram regravadas com a aprovação do dono: `golden-door-glass.json` (frota), `exact-fleet.json`, `exact-vehicles-three.json`, `team-golden/lite-door-glass.json`
+(`suv` da Frota Leve) e os livros de casco K3/K4, que somados descem em 5 dos 7 e sobem até 0,8% em `large_suv` e `boxy_hatch` (a divisão adaptativa
+redistribui os 256 cascos quando entra uma peça de vidro).
+
+**Vão da porta aberta, segunda rodada** (2026-11-28, prints do Anderson no `family_hatch` com a porta de trás aberta):
+
+- *Risco até a roda e tracinhos ao lado do vão*: a linha da porta que os construtores desenham ficava até 9 cm fora da borda onde a porta abre
+  (`family_hatch`: 7 cm atrás) e ficava na lataria com a porta aberta. Agora ela é desenhada na borda (`seamOnDoorEdge`, `door-edges.ts`, nos três
+  construtores), 4 mm para dentro da porta de que é borda, e some quando ela abre (`isDoorSeam` aceita a linha curta sobre o arco e a que acompanha a curva da lateral).
+- *Coluna de trás lisa*: o vidro fixo atrás da porta fica a partir de 12 cm de largura e 0,008 m² (o triângulo do `family_hatch`).
+- *Aba clara embaixo da porta*: a porta levava o pedaço da lateral que dobra para baixo do carro e virava uma aba pintada de 20 cm. Agora a pele dela
+  termina onde a lateral deixa de ser face (`sideFaceBottom`, `visual.ts`); a soleira fica na carroceria.
+- *Placa flutuando no teto*: era o forro de dentro, reto na altura do teto da frente, atravessando o teto que desce até o vidro de trás. Agora ele segue
+  o teto (`roofRear` e `roofCrown` em `kit.interior`), numa peça dobrada que não é casco de colisão (`userData.liner`): quem colide ali é o teto
+  (o forro reto, sob um teto reto, continua como era).
+  O espaço para a cabeça atrás cai onde o forro passava por fora do teto (o `cabin-spaces.json` foi regravado; os 69 seguem dentro da tabela R6).
+
+Mudam 24 modelos; as referências deles e a régua de cascos K3/K4 foram regravadas com a aprovação do dono. Somando os 24, a régua desce
+(K4 -1085 bolas, K3 -1445), mas 32 lados sobem no K4 (até 9,3%) e 29 no K3 (até 22%): a divisão adaptativa redistribui os 256 cascos quando
+o forro sai deles e entram as peças de vidro novas.
+
+**Vão da porta aberta, terceira rodada** (2026-11-29, mais prints do Anderson no mesmo `family_hatch`):
+
+- *Arco da roda cortado e pneu cortado*: a faixa pintada que contorna o vão descia reta pela borda da porta de trás, por cima do arco e do
+  pneu. Agora cada ponto dela que cai sobre a roda ou sobre o forro escuro do arco sobe até onde a lataria começa (`doorEdges`, `visual.ts`),
+  e a faixa segue o arco.
+- *Pontos pretos na lataria*: a linha da porta era uma barra reta a uma largura fixa do carro; a lateral curva a escondia e só sobravam pedaços.
+  Agora ela é um fio sobre a lataria (`doorSeam` nos dois construtores, `userData.doorSeam`), contínuo de cima a baixo, e não é casco de colisão.
+- *Barra preta solta no alto do vão*: o canal onde o vidro da porta termina (`userData.doorChannel`) ficava em pé no vão; agora some enquanto a
+  porta está aberta (a moldura da própria porta fecha o vidro dela).
+- *Topo da porta repartido*: o painel de dentro da porta acompanhava a curva da lataria e cruzava o forro da porta que a cabine desenha, e os
+  frisos sobre a porta ganhavam um painel e uma dobra próprios (piscavam). Agora o painel de dentro é o plano reto logo atrás do forro
+  (`flat` em `doorShell`, pelo menos `DOOR_SHELL_MIN_DEPTH` atrás da lataria), e a casca fecha só a chapa (`DOOR_SHELL_PANEL`).
+- *Friso entrando na lanterna*: o friso do `family_hatch` termina antes da lanterna.
+
+Mudam 14 modelos (a linha da porta); as referências deles foram regravadas. Na régua de cascos, os 14 somam K4 -1206 e K3 -1333; 7 lados
+sobem no K4 (o maior, `taxi` de lado, +41, 1,5%) e 6 no K3 (`taxi` de lado, +28, 1,2%), pela redistribuição dos cascos sem a barra reta.
 
 ## Vidro embaçado por dentro
 

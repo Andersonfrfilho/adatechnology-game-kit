@@ -48,3 +48,26 @@ export function isOverSupport(points: readonly PlanPoint[], centre: PlanPoint, t
   }
   return inside || nearest <= tolerance
 }
+
+/** The part of the convex polygon `subject` inside the convex counter-clockwise polygon `window` (Sutherland–Hodgman): where two floor areas overlap. */
+export function clipConvex(subject: readonly PlanPoint[], window: readonly PlanPoint[]): PlanPoint[] {
+  let kept: PlanPoint[] = [...subject]
+  for (let e = 0; e < window.length && kept.length > 0; e++) {
+    const a = window[e]!
+    const b = window[(e + 1) % window.length]!
+    const next: PlanPoint[] = []
+    for (let i = 0; i < kept.length; i++) {
+      const p = kept[i]!
+      const q = kept[(i + 1) % kept.length]!
+      const sp = cross(a, b, p)
+      const sq = cross(a, b, q)
+      if (sp >= 0) next.push(p)
+      if (sp >= 0 !== sq >= 0) {
+        const t = sp / (sp - sq)
+        next.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])
+      }
+    }
+    kept = next
+  }
+  return kept
+}

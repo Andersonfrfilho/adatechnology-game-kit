@@ -2366,7 +2366,7 @@
     },
     "van:lite": {
       "color": "#17181a",
-      "tris": 15276,
+      "tris": 15420,
       "drawCalls": 6,
       "L": 5.936,
       "W": 2.309,
@@ -2379,8 +2379,8 @@
           "hash": "dfd56970"
         },
         "acabamento": {
-          "vertices": 9912,
-          "indices": 13428,
+          "vertices": 10024,
+          "indices": 13860,
           "hash": "bfd1f67f"
         },
         "metal": {

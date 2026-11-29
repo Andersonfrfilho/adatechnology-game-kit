@@ -13,6 +13,7 @@ import type { BlastWake, DebrisCostSample, ResolvedBlastDebris, WorkUnitCosts } 
 import { EventOrder, isStructuralEvent } from './event-class'
 import { eventApplyWeight } from './event-weight'
 import { FragmentSystem } from './fragments'
+import type { MovingSolid } from './fragments'
 import { GroundSpots } from './ground'
 import type { Bound, HostVis, MeshVis, PartBox, PartVis, PieceBody, PieceRound } from './internal'
 import { isTurned } from './internal'
@@ -29,6 +30,8 @@ import type { HostSolid } from '@adatechnology/game-contracts'
 import { sameSolids } from './engine-statics'
 import { MIN_PIECE_HALF, PieceSystem } from './pieces'
 import type { PieceSweepHit } from './pieces'
+import { KIT_RULE } from './kit-energy'
+import type { KitRuleTally } from './kit-energy'
 import { RebarCages } from './rebar'
 import { partHintOf, specFrameInverse } from './spec'
 import { surfaceOf } from './friction'
@@ -113,10 +116,17 @@ const STATIC_REFRESH = 0.5
  */
 const STATIC_REFRESH_PER_UPDATE = 8
 /** Widest mesh (m, along x or z) a piece lands on by its box: furniture and things; a wider one (a roof, a merged room) would hold it on air. */
-/** Rays down `surfaceAt` casts at most, the distance under which a hit is the part it starts inside, and how far below such a hit it looks again (m). */
+/**
+ * Rays down `surfaceAt` casts at most, the distance under which a hit is the part it starts inside, and how far below such a hit it looks again (m). The distance stays under
+ * half the thinnest fragment (3 mm): a sheet lying on a top has its middle 1.5 mm over it, and read as inside that top it fell through it.
+ */
 const SURFACE_RAYS = 4
-const SURFACE_INSIDE = 0.005
+const SURFACE_INSIDE = 0.001
 const SURFACE_STEP = 0.15
+/** The least (m) a corner of a loose piece must move in an update for the debris to see it move: less is the engine's jitter of a piece at rest. */
+const MOVER_MIN_MOVE = 0.001
+/** Rays a moving piece's sweep casts at most to get past what else is on the way to its own parts. */
+const MOVER_RAYS = 4
 const STATIC_SPAN = 3
 /** Vertices of fixed parts measured from scratch per update for an engine (about 2 ms): a house of hundreds of parts is filled in over a few updates, not one frame. */
 const VERTICES_PER_UPDATE = 3000
@@ -319,8 +329,14 @@ const UNDERMINED_STAND = 0.4
 const UNDERMINED_KEEP = 0.6
 /** Solids of one merged mesh `solidBoxesOf` takes apart, at most; past it the mesh keeps its one box. Positions closer than this (m) are one corner. */
 const SOLIDS_MAX = 64
-/** Speed (m/s) the corner over the gap is started down with: what is balanced on the line between two feet goes the way its corner went, not stays (`checkUndermined`). */
-const UNDERMINED_PUSH = 0.6
+/**
+ * The speed the corner over the gap is started down with, as a share of sqrt(g h), h how high the centre stands over the floor of its feet: what is balanced on the line
+ * between two feet goes the way its corner went, not stays (`checkUndermined`, `goOverIfBalanced`). A fixed speed gives a small piece more than its fall (its share grows as
+ * 1 / size); a speed in sqrt(g h) (a Froude number) gives the same share at every size. 0.13 is the 0.6 m/s every piece had, at the tallest centre of the catalogue (a
+ * pergola, 2.06 m): no piece at its catalogue size is pushed harder than before.
+ */
+const UNDERMINED_FROUDE = 0.13
+const GRAVITY = 9.81
 /** The ids of the bodies the big debris moves by (`FragmentSystemOptions.rigid`) start with this: no object of the world has such an id. */
 const DEBRIS_ID = 'debris#'
 /** Slower than this (m/s) a piece lies still for `checkUndermined`. */
@@ -644,6 +660,15 @@ class Renderer implements DestructionRenderer {
   private stopContactHits: (() => void) | null = null
   private readonly box: THREE_NS.Box3
   private readonly tmpQ: THREE_NS.Quaternion
+  /** The pieces that moved this update, as the fragments see them (`collectMovers`), and the record kept per piece. */
+  private readonly moving: MovingSolid[] = []
+  private readonly movers = new WeakMap<Bound, MovingSolid & { box: number[]; delta: number[] }>()
+  private readonly moverFrom: THREE_NS.Matrix4
+  private readonly moverTo: THREE_NS.Matrix4
+  private readonly moverBox: THREE_NS.Box3
+  private readonly moverBoxMoved: THREE_NS.Box3
+  /** The box of a geometry's positions, made once (`drawnBoxOf`). */
+  private readonly geometryBoxes = new WeakMap<THREE_NS.BufferGeometry, THREE_NS.Box3>()
   private readonly v1: THREE_NS.Vector3
   private readonly v2: THREE_NS.Vector3
   private readonly v3: THREE_NS.Vector3
@@ -670,6 +695,10 @@ class Renderer implements DestructionRenderer {
     this.workCosts = resolveWorkUnitCosts(o.workBudget?.costs)
     this.box = new THREE.Box3()
     this.tmpQ = new THREE.Quaternion()
+    this.moverFrom = new THREE.Matrix4()
+    this.moverTo = new THREE.Matrix4()
+    this.moverBox = new THREE.Box3()
+    this.moverBoxMoved = new THREE.Box3()
     this.v1 = new THREE.Vector3()
     this.v2 = new THREE.Vector3()
     this.v3 = new THREE.Vector3()
@@ -699,6 +728,8 @@ class Renderer implements DestructionRenderer {
       sweep: (from, direction, distance) => (typeof this.world.raycast === 'function' ? this.world.raycast([from[0], from[1], from[2]], [direction[0], direction[1], direction[2]], distance) : null),
       maxAwake: o.maxAwakeFragments ?? Infinity,
       ...(o.interpolate ? { interpolate: true } : {}),
+      // the loose pieces that moved: the scraps on and in them go with them, and a part coming at a scrap meets it
+      movers: () => this.moving,
       rigid: {
         add: (mesh, half, mass, velocity, angular) => {
           const body = this.pieceSys.create(`${DEBRIS_ID}${++this.debrisMade}`, mesh, [half[0], half[1], half[2]], new THREE.Vector3(), mass, [velocity[0], velocity[1], velocity[2]], [angular[0], angular[1], angular[2]])
@@ -754,6 +785,7 @@ class Renderer implements DestructionRenderer {
         ? { keep: { maxLive: this.blastDebris.maxLivePieces, far: this.blastDebris.far, ...(o.focus ? { focus: o.focus } : {}), onFade: (b: PieceBody) => this.fadePiece(b) } }
         : {}),
       onHardLanding: (p, point, speed) => this.hardLanding(p, point, speed),
+      ...(o.onKitEnergy ? { onKitEnergy: o.onKitEnergy } : {}),
       sweep: (p, from, to) => this.sweepPiece(p, from, to),
       onSlam: (p, hit, speed) => this.slam(p, hit, speed),
       // two pieces knocked together: each sounds as its material does (a can on a can, a bottle on a table's leg)
@@ -1240,6 +1272,11 @@ class Renderer implements DestructionRenderer {
     return piece && !piece.debris ? piece : null
   }
 
+  /** What each rule of the kit that moves a piece by itself (`KIT_RULE`) gave the pieces it pushed, against their own fall (see `RendererOptions.onKitEnergy`). */
+  kitEnergy(): KitRuleTally[] {
+    return this.pieceSys.kitEnergy.tally()
+  }
+
   impulse(objectId: string, impulse: Vec3, point?: Vec3): void {
     const p = this.pieceSys.get(objectId)
     if (p) this.pieceSys.impulse(p, impulse, point)
@@ -1350,6 +1387,9 @@ class Renderer implements DestructionRenderer {
     this.pieceSys.update(dt)
     this.measureCost()
     this.updateFading(dt)
+    // the scraps ask the world what is under and in front of them: it has the pieces where they are now, and the scraps learn which moved since it last had them
+    this.collectMovers()
+    this.syncTransforms()
     this.fragments.update(dt)
     // what goes on at a part (fire, leaks, trickling grit) reads where the part is after the bodies moved this frame, not a frame behind
     this.updateActive(dt)
@@ -2384,13 +2424,13 @@ class Renderer implements DestructionRenderer {
 
   /**
    * Plays the effect the event map names for a destruction event (`data/event-effects.json` of `game-vfx`, or `RendererOptions.eventEffects`) at a point.
-   * `play` gives the family of the material (the map's `{material}`) and the colours of its debris and dust. Answers whether one played, so the caller can
-   * leave out the burst it replaces.
+   * `play` gives the family of the material (the map's `{material}`) and the colours of its debris and dust, `normal` the face it happened on (world). Answers
+   * whether one played, so the caller can leave out the burst it replaces.
    */
-  private playEvent(event: GameEvent, point: Vec3, play?: FamilyPlay): boolean {
+  private playEvent(event: GameEvent, point: Vec3, play?: FamilyPlay, normal?: Vec3): boolean {
     const id = effectForEvent(play && event.material === undefined ? { ...event, material: play.material } : event, this.o.eventEffects ?? EVENT_EFFECTS_MAP)
     if (!id) return false
-    return this.vfx.play(id, point, { seed: hashNumbers(point[0], point[1], point[2], this.time), ...(play ? { values: play.values } : {}) }) !== null
+    return this.vfx.play(id, point, { seed: hashNumbers(point[0], point[1], point[2], this.time), ...(play ? { values: play.values } : {}), ...(normal ? { normal } : {}) }) !== null
   }
 
   /** The family and colours of a part's material, for the effects of the event map. */
@@ -2414,7 +2454,8 @@ class Renderer implements DestructionRenderer {
     // masonry crumbles in the colour of what is under the coat (brick orange, concrete grey); the generic impact would throw dark grey chips, and a
     // material with no impact recipe of its own (plastic, fabric, soil) throws its own debris in its colour, not the concrete impact
     if (core !== undefined || look.impact === undefined) this.vfx.burst(look.debris, ev.point, [normal.x, normal.y, normal.z], 5, 2.5, { color: look.color })
-    else this.playEvent({ kind: 'spall', material: look.impact }, ev.point)
+    // the impact faces the face it broke: its mark lies on a floor or a table top as on a wall
+    else this.playEvent({ kind: 'spall', material: look.impact }, ev.point, undefined, [normal.x, normal.y, normal.z])
     if (core !== undefined) this.trickleFrom(ev.point, [normal.x, normal.y, normal.z], core, mv)
     // a drawing that shows the coat coming off itself (the house renderer cuts its plaster and draws the bricks under it) takes no flat patch
     if ((mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(ev.part)) return
@@ -3004,6 +3045,8 @@ class Renderer implements DestructionRenderer {
       }
     }
     this.bounds.set(newId, nb)
+    // where the world has it: the pose it came off at, until it is told otherwise (what lies on it sees it move from there in its first update)
+    nb.lastWorld = Float64Array.from(group.matrixWorld.elements)
     for (const pv of nb.parts.values()) this.tagPart(pv, newId)
     this.followSplit(from, nb)
     const meshes = this.meshesOf(nb)
@@ -3101,9 +3144,7 @@ class Renderer implements DestructionRenderer {
     // balanced on an edge it is started over it, and gravity does the rest: turning about (z, 0, -x) moves the top toward (x, z)
     const loose = b.piece
     if (away && loose) {
-      loose.angularVelocity[0] += away.z * EDGE_NUDGE
-      loose.angularVelocity[2] -= away.x * EDGE_NUDGE
-      loose.sleeping = false
+      this.pieceSys.ruleSpin(KIT_RULE.LOOSEN_IF_FOOTLESS, loose, away.z * EDGE_NUDGE, -away.x * EDGE_NUDGE)
     } else this.tipIfTopHeavy(b)
     // the host stops keeping the footprint it had where it stood: it is a body that moves now
     this.o.onLoosened?.(objectId, piece, 'apart')
@@ -3212,7 +3253,7 @@ class Renderer implements DestructionRenderer {
       body.sleeping = false
       body.still = 0
       body.calmAt = null
-      if (held.length > 0 && length > 1e-6) this.pieceSys.impulse(body, [0, -body.mass * UNDERMINED_PUSH, 0], [centre[0] + gx, floor, centre[2] + gz])
+      if (held.length > 0 && length > 1e-6) this.pieceSys.ruleImpulse(KIT_RULE.CHECK_UNDERMINED, body, [0, -body.mass * startDownSpeed(centre[1] - floor), 0], [centre[0] + gx, floor, centre[2] + gz])
       if (!was) this.o.onLoosened?.(b.id, body, 'ground')
     }
   }
@@ -3233,7 +3274,10 @@ class Renderer implements DestructionRenderer {
     // as far as the piece itself reaches the way it goes over: its longest side stood for it whichever way that was, and a table 4.4 m long going over across its
     // 46 cm was pushed 2.2 m out from its middle, ten times its own width (19.5 rad/s in one update: a table top doing a pirouette)
     const reach = this.reachAlong(body, inside.out.x, inside.out.z)
-    this.pieceSys.impulse(body, [0, -body.mass * UNDERMINED_PUSH, 0], [centre[0] + inside.out.x * reach, feet.floor, centre[2] + inside.out.z * reach])
+    // from the centre the impulse turns it about (`PieceSystem.centerOf`), where its reach is measured from: a table lying on its side has the centre of its drawn boxes a
+    // metre from that, and pushed from there it was turned with twice its own reach for an arm
+    const mid = this.pieceSys.centerOf(body, new this.THREE.Vector3())
+    this.pieceSys.ruleImpulse(KIT_RULE.GO_OVER_IF_BALANCED, body, [0, -body.mass * startDownSpeed(centre[1] - feet.floor), 0], [mid.x + inside.out.x * reach, feet.floor, mid.z + inside.out.z * reach])
   }
 
   /** How far (m) the box of a piece reaches from its middle along the level direction (x, z), turned as it is: the support of its box that way. */
@@ -3346,6 +3390,111 @@ class Renderer implements DestructionRenderer {
       if (kind) return kind
     }
     return ''
+  }
+
+  /**
+   * The loose pieces that moved since the world was last told where they are (`FragmentSystemOptions.movers`), read before it is told: each with the box it took then and
+   * takes now, its move, and a ray through its own parts.
+   */
+  private collectMovers(): void {
+    const out = this.moving
+    out.length = 0
+    for (const b of this.bounds.values()) {
+      const piece = b.piece
+      const was = b.lastWorld
+      if (!piece || piece.sleeping || !b.sync || !was || !this.world.has(b.id)) continue
+      b.root.updateWorldMatrix(true, false)
+      const now = b.root.matrixWorld.elements
+      let same = true
+      for (let i = 0; i < 16 && same; i++) same = now[i] === was[i]
+      if (same) continue
+      let solid = this.movers.get(b)
+      if (!solid) {
+        solid = this.moverOf(b.id)
+        this.movers.set(b, solid)
+      }
+      const before = this.moverFrom.fromArray(was)
+      ;(this.moverTo.copy(b.root.matrixWorld).multiply(before.invert())).toArray(solid.delta)
+      const box = solid.box
+      box.fill(Infinity, 0, 3)
+      box.fill(-Infinity, 3, 6)
+      // what is drawn of it now, and that box where it was (its half extents are the box it stands on, not all it draws)
+      this.drawnBoxOf(b.root, this.moverBox)
+      const back = this.moverFrom.fromArray(solid.delta).invert()
+      // a piece the engine keeps awake but that moves no corner of what it draws by a millimetre carries nothing and comes at nothing: the debris on it sleeps
+      if (this.farthestCorner(back) < MOVER_MIN_MOVE) continue
+      this.growBox(box)
+      this.growBox(box, back)
+      out.push(solid)
+    }
+  }
+
+  /**
+   * The world box of what is drawn under `root`, from the box of each mesh's positions, kept per geometry here: never by `Box3.setFromObject`, which writes a bounding box
+   * into each geometry it reads and so changes what the piece is made of for anyone who reads it whole.
+   */
+  private drawnBoxOf(root: THREE_NS.Object3D, out: THREE_NS.Box3): void {
+    out.makeEmpty()
+    root.updateWorldMatrix(true, true)
+    root.traverseVisible((node) => {
+      const mesh = node as THREE_NS.Mesh
+      const position = mesh.isMesh ? (mesh.geometry?.getAttribute('position') as THREE_NS.BufferAttribute | undefined) : undefined
+      if (!position) return
+      let local = this.geometryBoxes.get(mesh.geometry)
+      if (!local) {
+        local = new this.THREE.Box3().setFromBufferAttribute(position)
+        this.geometryBoxes.set(mesh.geometry, local)
+      }
+      out.union(this.moverBoxMoved.copy(local).applyMatrix4(mesh.matrixWorld))
+    })
+  }
+
+  /** How far (m) the corner of `moverBox` that moves most goes under `matrix`. */
+  private farthestCorner(matrix: THREE_NS.Matrix4): number {
+    if (this.moverBox.isEmpty()) return 0
+    const { min, max } = this.moverBox
+    let most = 0
+    for (let i = 0; i < 8; i++) {
+      const corner = this.v1.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z)
+      const x = corner.x, y = corner.y, z = corner.z
+      corner.applyMatrix4(matrix)
+      most = Math.max(most, Math.hypot(corner.x - x, corner.y - y, corner.z - z))
+    }
+    return most
+  }
+
+  /** `box` grown by `moverBox`, under `matrix` when one is given. */
+  private growBox(box: number[], matrix?: THREE_NS.Matrix4): void {
+    if (this.moverBox.isEmpty()) return
+    const at = matrix ? this.moverBoxMoved.copy(this.moverBox).applyMatrix4(matrix) : this.moverBox
+    box[0] = Math.min(box[0]!, at.min.x)
+    box[1] = Math.min(box[1]!, at.min.y)
+    box[2] = Math.min(box[2]!, at.min.z)
+    box[3] = Math.max(box[3]!, at.max.x)
+    box[4] = Math.max(box[4]!, at.max.y)
+    box[5] = Math.max(box[5]!, at.max.z)
+  }
+
+  /** A moving piece as the fragments see it, made once per bound object: its sweep meets only its own parts, the first of them past whatever else is on the way. */
+  private moverOf(objectId: string): MovingSolid & { box: number[]; delta: number[] } {
+    return {
+      box: [0, 0, 0, 0, 0, 0],
+      delta: new Array<number>(16).fill(0),
+      sweep: (from, direction, distance) => {
+        let start: Vec3 = [from[0], from[1], from[2]]
+        let left = distance
+        for (let k = 0; k < MOVER_RAYS && left > 0; k++) {
+          const hit = this.world.raycast(start, [direction[0], direction[1], direction[2]], left)
+          if (!hit) return null
+          // the point on the ray (a part cast in another answers with the point of the member it met)
+          if (hit.object === objectId) return { point: [start[0] + direction[0] * hit.distance, start[1] + direction[1] * hit.distance, start[2] + direction[2] * hit.distance], normal: hit.normal }
+          const past = hit.distance + SURFACE_INSIDE
+          start = [start[0] + direction[0] * past, start[1] + direction[1] * past, start[2] + direction[2] * past]
+          left -= past
+        }
+        return null
+      },
+    }
   }
 
   /** The top of the ground or of a standing part of the world under (x, z), below height y: a ray straight down through the destruction world. */
@@ -4424,6 +4573,11 @@ function convexHull(points: Array<[number, number]>): Array<[number, number]> {
     return out
   }
   return [...half(sorted), ...half([...sorted].reverse())]
+}
+
+/** The speed (m/s) a rule starts a piece down with, its centre `height` (m) over the floor of its feet: `UNDERMINED_FROUDE` of sqrt(g height). */
+function startDownSpeed(height: number): number {
+  return UNDERMINED_FROUDE * Math.sqrt(GRAVITY * height)
 }
 
 /** The centre of a set of boxes weighted by their volumes (x, y, z). */

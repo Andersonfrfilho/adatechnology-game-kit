@@ -44,7 +44,19 @@ Decidido pelo dono em 2026-11-04, depois de latinhas paradas no ar sobre uma mes
   parte, e 8 s depois confere que nada solto ainda se mexe, nem destroço nem peça. O que já falhava quando o teste foi escrito está contado em `KNOWN` (14
   móveis em 2026-11-28, 9 depois da spec 020: 7 com lasca pequena que não para, `shower` e `shower_large` com peça que não para), e essa lista só diminui: peça nova não
   entra nela, peça consertada sai.
+- **Passos até dormir e soak.** O teste de determinismo (`game-destruction-three/tests/determinism.test.ts`, CI) grava quantos passos cada cena de quebra
+  (`tests/sleep-scenes.ts`: tampos de 1,5, 3 e 4,4 m quebrados a tiro pelo núcleo, vigas de 0,3 a 4,2 m soltas) leva até nada solto se mexer, em dois processos
+  com o mesmo resultado, e reprova a cena que passa de 1,25 vez o gravado mais 10 passos (`tests/fixtures/steps-to-sleep.json`), como o "Falling Hinges" do
+  Box2D. A rodada noturna roda `node tools/ci/soak-broken.mjs --seconds 60` (fora do CI e do pre-push, §9): o catálogo inteiro quebrado até o fim e 60 s de
+  simulação; reprova o que ainda se mexe, volta a subir mais de 30 cm depois de pousar ou fica mais de 5 cm sob o chão. O que já falhava quando ele foi escrito
+  está contado em `KNOWN` (`game-floorplan-three/tests/soak-broken.test.ts`, 13 móveis em 2026-11-28), e essa lista só diminui.
 - **O destroço grande é corpo rígido** (spec 020). O que sobra de uma quebra com 20 cm ou mais (`isBig`) e toda barra de armadura é movido por um corpo do
   motor na camada `rubble`: cai, apoia e deita como toda peça, encontrando o mundo fixo e outro destroço. A física leve do `FragmentSystem` fica só com a
   lasca. Ele não encosta em peça solta, pessoa ou carro (dívida declarada na spec). Regra nova de movimento para pedaço grande não se escreve no
   `FragmentSystem`.
+- **A lasca sabe da peça que se mexe e do que está de pé.** O mundo de destruição é avisado de onde cada peça solta está antes dos estilhaços perguntarem o
+  que há embaixo e à frente; a lasca leve dentro da caixa de uma peça que andou é varrida como a peça a vê (o painel que vem por cima leva a folha junto, nunca
+  passa por ela) e, sem espaço entre a peça e o que a segura, é esmagada e some (`FragmentSystem.crushed`). A lasca lenta também encontra o lado do que está de
+  pé, e o chão guardado dela é medido de novo quando ela anda metade do próprio tamanho: folha nenhuma fica parada no ar sobre uma prateleira que já caiu. O
+  teste `game-test-room/tests/bookcase-shot-sheets.test.ts` (CI, sem GPU) refaz na sala o tiroteio do dono contra a estante (AK-12, as partes atingidas na
+  ordem do log de 2026-11-28) e exige zero folhas paradas no ar por mais de 0,25 s e zero folhas entrando numa parte desenhada, parada ou em movimento.

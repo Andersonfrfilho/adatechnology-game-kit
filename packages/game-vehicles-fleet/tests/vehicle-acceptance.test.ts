@@ -187,6 +187,14 @@ function auditModel(key: string): string[] {
         const past = Math.max(skinBox.min.x - b.min.x, b.max.x - skinBox.max.x)
         if (past > DOOR_PAST_EDGE) problems.push(`${id}: a part on the door stands ${(past * 100).toFixed(0)} cm past its edge`)
       }
+    // and the door's window ends with the door: the glass the model draws past it is a fixed pane of the body (doorGlassSplits)
+    if (!skinBox.isEmpty())
+      piv.traverse((o: THREE.Object3D) => {
+        if (!(o instanceof THREE.Mesh) || !o.visible || !o.userData.glass) return
+        const b = new THREE.Box3().setFromObject(o).applyMatrix4(inverse)
+        const past = Math.max(skinBox.min.x - b.min.x, b.max.x - skinBox.max.x)
+        if (past > DOOR_PAST_EDGE) problems.push(`${id}: the door's window stands ${(past * 100).toFixed(0)} cm past its edge`)
+      })
     const midHeight = (zoneBox.y0 + zoneBox.y1) / 2
     const foot = zoneBox.y0 + DOOR_BOTTOM
     // the skin's outer face over the lower half (the mirror stands out higher up), and how deep the lowest part of what hangs reaches behind it

@@ -1,5 +1,19 @@
 # @adatechnology/game-kit-defaults
 
+## 1.1.0
+
+### Minor Changes
+
+- 8f1c8b7: As regras do kit que movem uma peça por conta própria (`goOverIfBalanced`, `checkUndermined`, `loosenIfFootless`, `topple`) passam por um ponto único com o
+  nome da regra e são medidas por uma régua de energia (`KitEnergyLedger`): o que cada uma dá é contado (`renderer.kitEnergy()`) e, quando passa da queda da
+  própria peça, avisado (`RendererOptions.onKitEnergy`, evento `kitEnergy` no `game-kit-defaults`). A sala registra `check`/`fail` com
+  `invariant: kit_energy`. Nada é cortado: o comportamento das regras não muda.
+
+### Patch Changes
+
+- Updated dependencies [8f1c8b7]
+  - @adatechnology/game-destruction-three@1.3.0
+
 ## 1.0.3
 
 ### Patch Changes

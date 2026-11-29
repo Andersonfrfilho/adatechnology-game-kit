@@ -1,5 +1,43 @@
 # @adatechnology/game-destruction-three
 
+## 1.3.2
+
+### Patch Changes
+
+- d88f78c: A lasca leve (papel, farpa, caco) passa a saber das peças soltas que se mexem. O mundo de destruição é avisado de onde cada peça está antes dos estilhaços
+  perguntarem o que há embaixo e à frente, e cada peça que andou no passo entra como `movers` do `FragmentSystem`: a lasca dentro da caixa dela mede o chão a
+  cada passo, o caminho dela é varrido como a peça o vê (o painel do fundo de uma estante que tomba encontra a folha e a leva junto, não passa por ela), a que
+  dormia ali acorda no mesmo passo, e a que fica sem espaço entre a peça e o que a segura é esmagada e some (`FragmentSystem.crushed` conta). O chão guardado de
+  uma lasca é medido de novo quando ela anda metade do próprio tamanho, duas lascas na mesma altura sobre o mesmo chão se empilham pela ordem em que nasceram (a mais nova deita na mais antiga, sem face no mesmo plano) e lado a lado no ar não seguram uma à outra, a lasca lenta ainda
+  encontra o lado do que está de pé, e `surfaceAt` não confunde mais uma folha deitada num tampo com uma lasca nascida dentro dele. A lasca que desce com o centro no fio de algo mais estreito que ela (a folha na lombada de um livro em pé) vira e escorrega para fora, em vez de ficar equilibrada no ar.
+
+## 1.3.1
+
+### Patch Changes
+
+- 1089cc5: Destroço leve deita conforme o tamanho: no chão, o tombo sai do peso sobre o pé (torque m·g × alavanca sobre a inércia em torno do pé), o quique é um impulso no ponto de contato com a inércia real do fragmento e só quica o que subiria mais que 5% da sua menor meia-espessura. Sem taxa fixa de 7/s nem limiar de 0,6 m/s no chão; sobre outro destroço (pilha) as regras continuam as de antes.
+- b875820: A lasca apoiada em várias outras fica parada quando o centro dela está sobre a área onde ela toca as outras (o polígono de apoio, como um corpo em repouso), e não só
+  quando está sobre uma delas: atravessada sobre o vão entre duas, ou sobre três em volta do centro, ela não treme mais de um lado para o outro. A pilha de lascas some de
+  cima para baixo: a de baixo espera a de cima sumir, e nada cai quando a lasca de baixo vai embora. A peça feita só de cilindros (o registro de um chuveiro) rola com
+  resistência de rolagem e para, como a peça redonda.
+- 54fe72b: O empurrão que começa a queda do que ficou sem pé ou sem chão (`goOverIfBalanced`, `checkUndermined`) não cria mais energia. O ponto do empurrão de
+  `goOverIfBalanced` é medido a partir do centro em volta do qual o impulso gira a peça (`PieceSystem.centerOf`), não do centro das caixas desenhadas: a mesa
+  de 4,4 m deitada de lado era empurrada com um braço de 2,25 m onde o alcance é 1,17 m. E a velocidade do empurrão deixa de ser 0,6 m/s fixos: é
+  0,13·√(g·h), h a altura do centro sobre o chão dos pés (número de Froude constante), então a fração da queda que ele dá é a mesma em todo tamanho. O 0,13 dá
+  os 0,6 m/s de antes no centro mais alto do catálogo (pérgola, 2,06 m): nenhuma peça no tamanho do catálogo é empurrada mais forte; as baixas, mais devagar
+  (uma cama, 0,26 m/s).
+- Updated dependencies [0ff8c0d]
+  - @adatechnology/game-destruction@0.30.3
+
+## 1.3.0
+
+### Minor Changes
+
+- 8f1c8b7: As regras do kit que movem uma peça por conta própria (`goOverIfBalanced`, `checkUndermined`, `loosenIfFootless`, `topple`) passam por um ponto único com o
+  nome da regra e são medidas por uma régua de energia (`KitEnergyLedger`): o que cada uma dá é contado (`renderer.kitEnergy()`) e, quando passa da queda da
+  própria peça, avisado (`RendererOptions.onKitEnergy`, evento `kitEnergy` no `game-kit-defaults`). A sala registra `check`/`fail` com
+  `invariant: kit_energy`. Nada é cortado: o comportamento das regras não muda.
+
 ## 1.2.0
 
 ### Minor Changes
