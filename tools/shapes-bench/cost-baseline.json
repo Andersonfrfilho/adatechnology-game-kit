@@ -437,8 +437,8 @@
       "materials": 1
     },
     "household/service_entrance": {
-      "draws": 10,
-      "triangles": 1022,
+      "draws": 12,
+      "triangles": 1082,
       "materials": 4
     },
     "household/service_mast": {
@@ -452,8 +452,8 @@
       "materials": 2
     },
     "household/power_meter": {
-      "draws": 10,
-      "triangles": 458,
+      "draws": 12,
+      "triangles": 482,
       "materials": 3
     },
     "household/conduit_run": {

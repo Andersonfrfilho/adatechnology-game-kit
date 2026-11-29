@@ -368,8 +368,8 @@ function mainBreaker(c: Ctx, at: Vec3, door: string): void {
   c.part(
     'main_breaker', [x, y, z], { kind: 'rocker', axis: [1, 0, 0], angle: 0.5 },
     () => {
-      c.b('plain', x - 0.012, y - 0.022, z, x + 0.012, y + 0.022, z + 0.014, 0xe8e8e8)
-      c.b('plain', x - 0.012, y + 0.004, z + 0.014, x + 0.012, y + 0.022, z + 0.0155, 0xd04030)
+      // one block, in the red of a main breaker's lever: a mark of another colour on it would be one more draw
+      c.b('plain', x - 0.012, y - 0.022, z, x + 0.012, y + 0.022, z + 0.014, 0xc83a2a)
     },
     { t0: 1, requires: door, at: false, noSweep: true },
   )
