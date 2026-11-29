@@ -347,8 +347,8 @@ export function utilitySink(c: Ctx): void {
 // Shower, toilet
 // ---------------------------------------------------------------------------------------------------------------------------------
 
-/** Width of the shower's door, metres: a person (the test room's body is 0.6 m across) walks in through it. */
-const SHOWER_DOOR = 0.64
+/** Width of the shower's door, metres: a person walks in through it (the test room's body is 0.6 m across, and the walker keeps 2 cm off each side). */
+const SHOWER_DOOR = 0.72
 
 export function shower(c: Ctx): void {
   const { hw, hd, h } = c
