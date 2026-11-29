@@ -181,6 +181,16 @@ Specs carry tags for the shared destruction SDK, `@adatechnology/game-destructio
 
 The host builds SDK parts from the tags and routes hits, fire and blasts to the SDK. `DamageSpec` and `world.damage` are deprecated: they keep working, but get no new features.
 
+## Controls of one object (`createObjectControls`)
+
+For a host that moves the object's parts itself (a test room plays the parts' clips): `createObjectControls({ spec, locale, strings })` gives the
+`ItemControls` of `@adatechnology/game-contracts` for one object, from its data only. Its devices, fixtures, burners and fuel run in a world of their own fed by
+the mains (a socket at each plug, a tank behind every fixture); a part the world moves (a tap's handle, a flush button) is asked of the host (`setPart`).
+`ObjectSpec.uses` add what the object does with the hand or on its own time: `program` (a wash that runs for its seconds with the door shut), `put_in` (what
+the hand holds goes in when the access is open and it fits the inside, `fitsInVolume`), `empty`, `fill` (a bowl from the hand: the food it accepts, water poured)
+and `relieve` (a basin soiled, washed by the flush whose fixture `cleans` it). `state()` says what to draw (screens on and their channel, bowl levels, soil,
+fires); `createControlsView` of game-interactables-three draws it.
+
 ## Português
 
 Runtime sem renderer para objetos interativos do mundo: portas, gavetas e tampas que se movem, recipientes com itens e loot determinístico por

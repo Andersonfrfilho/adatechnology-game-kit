@@ -13,6 +13,8 @@
 /** @typedef {import('@adatechnology/game-contracts').ModuleHost} ModuleHost */
 /** @typedef {{ node: import('three').Object3D; motion: Motion; position: import('three').Vector3; quaternion: import('three').Quaternion }} HandlePart */
 /** @typedef {{ group: import('three').Object3D; spec: ObjectSpec; driver: FixtureEmitters; handles: Map<string, HandlePart> }} Followed */
+/** @typedef {import('@adatechnology/game-interactables').ObjectControlsState} ControlsState */
+/** @typedef {{ group: import('three').Object3D; state: () => ControlsState; view: import('@adatechnology/game-interactables-three').ControlsView }} Controlled */
 
 /**
  * @param {{ createFixtureEmitters: (spec: ObjectSpec) => FixtureEmitters; createEffects: typeof import('@adatechnology/game-interactables-three').createEffects }} kit
@@ -20,6 +22,8 @@
 export function createFixtureStreams(kit) {
   /** @type {Followed[]} */
   let followed = []
+  /** @type {Controlled[]} the pieces with controls: their drawing follows their state, and their fires and smoke are drawn with the water */
+  let controlled = []
   let serial = 0
 
   /**
@@ -56,6 +60,23 @@ export function createFixtureStreams(kit) {
       }
       group.userData.fixtureStreams = ++serial
       followed.push({ group, spec, driver, handles })
+    },
+
+    /**
+     * Follows a piece with controls: its drawing (`view`) is brought to its state every frame, and the fires and smoke of its state are drawn here.
+     * @param {Controlled} piece
+     */
+    control(piece) {
+      piece.group.userData.fixtureStreams ??= ++serial
+      controlled.push(piece)
+    },
+
+    /**
+     * Stops following a piece with controls (it left the room; its drawing is released by whoever made it).
+     * @param {import('three').Object3D} group
+     */
+    forget(group) {
+      controlled = controlled.filter((c) => c.group !== group)
     },
 
     /**
@@ -104,6 +125,18 @@ export function createFixtureStreams(kit) {
             })
           }
         }
+        controlled = controlled.filter((c) => inScene(c.group))
+        for (const c of controlled) {
+          const state = c.state()
+          c.view.update(state, dt)
+          if (state.emitters.length === 0) continue
+          c.group.updateWorldMatrix(true, false)
+          for (const emitter of state.emitters) {
+            p.set(emitter.pos[0], emitter.pos[1], emitter.pos[2]).applyMatrix4(c.group.matrixWorld)
+            d.set(emitter.dir[0], emitter.dir[1], emitter.dir[2]).transformDirection(c.group.matrixWorld)
+            active.push({ ...emitter, id: `${c.group.userData.fixtureStreams}:${emitter.id}`, object: String(c.group.userData.fixtureStreams), pos: [p.x, p.y, p.z], dir: [d.x, d.y, d.z] })
+          }
+        }
         effects.update(dt, active)
       })
       const offClear = host.onClear?.(() => effects.clear())
@@ -112,6 +145,7 @@ export function createFixtureStreams(kit) {
         offClear?.()
         effects.dispose()
         followed = []
+        controlled = []
       }
     },
   }

@@ -32,7 +32,7 @@ import type { HandUseDef } from '@adatechnology/game-items'
 import type { RoomSeat } from './seating'
 import type { ToolCondition } from './shovel'
 import type { BagResult, InventorySnapshot } from './inventory-types'
-import type { AnimationClipSpec, BlastImpulseOptions, BlastShoveOptions, BusyOptions, BusyTask, ControlValue, DestructibleImpl, EnvironmentBus, HandTargets, RainCover, ItemSeat, ItemSounds, ModuleControl, ModuleItemSeal, ModuleItemUse, ModuleLayer, TestableModule, WarmUpProbes } from '@adatechnology/game-contracts'
+import type { AnimationClipSpec, BlastImpulseOptions, BlastShoveOptions, BusyOptions, BusyTask, ControlValue, DestructibleImpl, EnvironmentBus, HandTargets, RainCover, ItemControls, ItemSeat, ItemSounds, ModuleControl, ModuleItemSeal, ModuleItemUse, ModuleLayer, TestableModule, WarmUpProbes } from '@adatechnology/game-contracts'
 
 export type { InspectInfo } from './ui'
 import type { InspectInfo } from './ui'
@@ -101,6 +101,8 @@ export interface TestRoomItem {
   impl?: (root: THREE_NS.Object3D, id: string) => DestructibleImpl
   /** Use animations the item brings (see `TestRoom.playAnimation`). Part poses move the child of the built object named after the part id. */
   animations?: AnimationClipSpec[]
+  /** What the object does beyond being opened, taken, pushed or sat on (`TestableItem.controls`): listed in the action menu and offered to E. */
+  controls?: (root: THREE_NS.Object3D, objectId: string) => ItemControls
   /** Where the player can sit or lie on it (see `TestRoom.sit`). */
   seats?: readonly ItemSeat[]
   /** What it sounds like in the hand and the sound set of its doors and lids (`TestableItem.sounds`). */

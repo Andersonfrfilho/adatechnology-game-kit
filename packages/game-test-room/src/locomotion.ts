@@ -112,3 +112,31 @@ export const createBlockedTest = (o: LocomotionContext): BlockedTest => {
   }
   return { outside, blocked }
 }
+
+/** Shares of the radius tried, widest first, to measure how deep something has come into a body. */
+const CLEAR_SHARES = [1, 0.75, 0.5, 0.25] as const
+
+/** What `stepOut` asks: whether a body of `radius` cannot stand at (x, z), and whether (x, z) is off the arena. */
+export interface StepTest {
+  blocked(x: number, z: number, radius: number): boolean
+  outside(x: number, z: number): boolean
+}
+
+/**
+ * A move of the body by (dx, dz) on the floor, in steps no longer than a third of its width (a long move cannot jump a thin obstacle), each axis on its own (it
+ * slides along what stops it). A body something has come into (a door swung onto it, a piece fell on the spot) walks out of it and never deeper: it moves with
+ * the widest body that fits where it stands, so a push out of the way is never refused for the overlap it is pushing out of.
+ */
+export function stepOut(test: StepTest, from: readonly [number, number], dx: number, dz: number): [number, number] {
+  const radius = CLEAR_SHARES.map((share) => PLAYER_RADIUS * share).find((r) => !test.blocked(from[0], from[1], r)) ?? null
+  const free = (x: number, z: number): boolean => (radius === null ? !test.outside(x, z) : !test.blocked(x, z, radius))
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (PLAYER_RADIUS / 3)))
+  let x = from[0]
+  let z = from[1]
+  for (let i = 0; i < steps; i++) {
+    if (free(x + dx / steps, z)) x += dx / steps
+    if (free(x, z + dz / steps)) z += dz / steps
+  }
+  return [x, z]
+}
+

@@ -1,0 +1,193 @@
+/**
+ * What an object does with the player's hand or on its own time (`ObjectSpec.uses`), for `createObjectControls`: a device's program that runs for its seconds, what
+ * the hand holds put inside when it fits, a container emptied, a bowl filled from the hand, a basin soiled and washed by its flush. The rules are the data's: the
+ * container's inside, the bowl's capacity and what it accepts, the access part that must be open (or closed, for a program).
+ */
+import type { ControlledHand, ItemControl, ItemControlResult, ItemControlsHost } from '@adatechnology/game-contracts'
+
+import { fitsInVolume } from './fits-volume'
+import type { BowlSpec, ContainerSpec, ObjectSpec, UseSpec, World } from './types'
+
+/** What a basin holds, worst last: a flush washes it back to clean. */
+export type Soil = 'clean' | 'urine' | 'feces'
+
+export interface UsesState {
+  /** kg of food or litres of water in each bowl. */
+  readonly bowls: Readonly<Record<string, number>>
+  readonly soil: Readonly<Record<string, Soil>>
+  /** The program running, with its seconds left. */
+  readonly program: { readonly use: string; readonly device: string; readonly left: number } | null
+}
+
+export interface Uses {
+  has(id: string): boolean
+  list(host: ItemControlsHost): ItemControl[]
+  run(id: string, host: ItemControlsHost): ItemControlResult
+  update(dt: number): void
+  /** A fixture of the object ran its water: the basin it cleans is clean again. */
+  flushed(fixture: string): void
+  state(): UsesState
+}
+
+export interface UsesOptions {
+  readonly spec: ObjectSpec
+  readonly world: World
+  readonly objectId: string
+}
+
+const OPEN = 0.5
+const PREFIX = 'use.'
+const SOIL_RANK: Record<Soil, number> = { clean: 0, urine: 1, feces: 2 }
+
+const clock = (seconds: number): string => {
+  const s = Math.max(0, Math.ceil(seconds))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+/** Whether the hand's item is one the bowl accepts: its id, or a room id that ends with it (`item_dog_food` for `dog_food`). */
+const accepts = (bowl: BowlSpec, hand: ControlledHand): boolean => (bowl.accepts ?? []).some((id) => hand.itemId === id || hand.itemId.endsWith(`_${id}`))
+
+type Verdict = { readonly available: true } | { readonly available: false; readonly reason: string }
+const YES: Verdict = { available: true }
+const no = (reason: string): Verdict => ({ available: false, reason })
+
+export function createUses(options: UsesOptions): Uses {
+  const { spec, world, objectId } = options
+  const all = spec.uses ?? []
+  const containers = new Map<string, ContainerSpec>((spec.containers ?? []).map((c) => [c.id, c]))
+  const bowls = new Map<string, BowlSpec>((spec.bowls ?? []).map((b) => [b.id, b]))
+  const level = new Map<string, number>((spec.bowls ?? []).map((b) => [b.id, Math.min(b.capacity, b.level ?? 0)]))
+  const soil = new Map<string, Soil>((spec.basins ?? []).filter((b) => b.soils).map((b) => [b.id, 'clean']))
+  const cleans = new Map<string, string>((spec.fixtures ?? []).flatMap((f) => (f.cleans ? [[f.id, f.cleans] as const] : [])))
+  let program: { use: Extract<UseSpec, { do: 'program' }>; left: number } | null = null
+  let lastHost: ItemControlsHost | null = null
+
+  const typeKey = `type.${spec.type}`
+  const name = (): string => {
+    const text = world.t(typeKey)
+    return text === typeKey ? spec.type.replace(/_/g, ' ') : text.charAt(0).toLowerCase() + text.slice(1)
+  }
+  const accessOpen = (host: ItemControlsHost, part: string | undefined): boolean => !part || host.partOpening(part) >= OPEN
+
+  const verdict = (use: UseSpec, host: ItemControlsHost): Verdict => {
+    const hand = host.hand()
+    switch (use.do) {
+      case 'program':
+        if (!world.power.isPowered(objectId, use.device)) return no('no_power')
+        return use.access && host.partOpening(use.access) >= OPEN ? no('needs_closed') : YES
+      case 'put_in': {
+        const c = containers.get(use.container)
+        if (!hand) return no('hand_empty')
+        if (!c || !accessOpen(host, c.access)) return no('requires_open')
+        return fitsInVolume(hand.size, c.volume.half) ? YES : no('not_fit')
+      }
+      case 'empty':
+        return accessOpen(host, containers.get(use.container)?.access) ? YES : no('requires_open')
+      case 'fill': {
+        const bowl = bowls.get(use.bowl)
+        if (!bowl) return no('empty')
+        if ((level.get(bowl.id) ?? 0) >= bowl.capacity - 1e-6) return no('bowl_full')
+        if (!hand) return no('hand_empty')
+        const fits = bowl.holds === 'water' ? hand.liquid?.kind === 'water' && hand.liquid.litres > 0 : accepts(bowl, hand)
+        return fits ? YES : no('not_accepted')
+      }
+      case 'relieve':
+        return YES
+    }
+  }
+
+  const textVars = (use: UseSpec, host: ItemControlsHost): Record<string, string> => ({
+    name: name(),
+    item: host.hand()?.name ?? '',
+    bowl: world.t(`bowl.${use.do === 'fill' ? (bowls.get(use.bowl)?.holds ?? 'food') : 'food'}`),
+  })
+
+  const labelOf = (use: UseSpec, host: ItemControlsHost): string => world.t(use.do === 'put_in' && !host.hand() ? 'use.put_in.none' : use.label, textVars(use, host))
+
+  const runUse = (use: UseSpec, host: ItemControlsHost): ItemControlResult => {
+    const vars = textVars(use, host)
+    switch (use.do) {
+      case 'program': {
+        world.setDevice(objectId, use.device, true)
+        program = { use, left: use.seconds }
+        return { ok: true, text: world.t('done_program', { ...vars, program: world.t(use.label), time: clock(use.seconds) }) }
+      }
+      case 'put_in': {
+        const c = containers.get(use.container) as ContainerSpec
+        return host.placeHand(c.volume.center) ? { ok: true, text: world.t('done_put_in', vars) } : { ok: false, text: world.t('not_fit', vars) }
+      }
+      case 'empty': {
+        const c = containers.get(use.container) as ContainerSpec
+        const [cx, cy, cz] = c.volume.center
+        const [hx, hy, hz] = c.volume.half
+        const n = host.emptyInside([cx - hx, cy - hy, cz - hz], [cx + hx, cy + hy, cz + hz])
+        return { ok: n > 0, text: world.t(n > 0 ? 'done_empty' : 'empty', { ...vars, n }) }
+      }
+      case 'fill':
+        return fill(bowls.get(use.bowl) as BowlSpec, host, vars)
+      case 'relieve': {
+        const now = soil.get(use.basin) ?? 'clean'
+        soil.set(use.basin, SOIL_RANK[use.kind] > SOIL_RANK[now] ? use.kind : now)
+        return { ok: true, text: world.t(`done_relieve_${use.kind}`, vars) }
+      }
+    }
+  }
+
+  const fill = (bowl: BowlSpec, host: ItemControlsHost, vars: Record<string, string>): ItemControlResult => {
+    const now = level.get(bowl.id) ?? 0
+    const added = bowl.holds === 'water' ? host.pourHand(bowl.capacity - now) : bowl.capacity - now
+    level.set(bowl.id, Math.min(bowl.capacity, now + added))
+    return { ok: added > 0, text: world.t(added > 0 ? 'done_fill' : 'not_accepted', vars) }
+  }
+
+  const stopProgram = (): string => {
+    if (!program) return ''
+    world.setDevice(objectId, program.use.device, false)
+    program = null
+    return world.t('done_program_stop', { name: name() })
+  }
+
+  const visible = (use: UseSpec): boolean => use.do !== 'program' || program === null
+
+  return {
+    has: (id) => id.startsWith(PREFIX),
+    list(host) {
+      lastHost = host
+      const entries: ItemControl[] = []
+      if (program) entries.push({ id: `${PREFIX}stop`, label: world.t('use.program.stop', { name: name(), left: clock(program.left) }), available: true })
+      for (const use of all.filter(visible)) {
+        const v = verdict(use, host)
+        entries.push({ id: `${PREFIX}${use.id}`, label: labelOf(use, host), available: v.available, ...(v.available ? {} : { reason: world.t(v.reason, textVars(use, host)) }) })
+      }
+      return entries
+    },
+    run(id, host) {
+      lastHost = host
+      if (id === `${PREFIX}stop`) return { ok: program !== null, text: stopProgram() }
+      const use = all.find((u) => `${PREFIX}${u.id}` === id)
+      if (!use || !visible(use)) return { ok: false, text: '' }
+      const v = verdict(use, host)
+      return v.available ? runUse(use, host) : { ok: false, text: world.t(v.reason, textVars(use, host)) }
+    },
+    update(dt) {
+      if (!program) return
+      program.left -= dt
+      if (program.left > 0) return
+      const done = world.t('done_program_end', { name: name(), program: world.t(program.use.label) })
+      world.setDevice(objectId, program.use.device, false)
+      program = null
+      lastHost?.say(done)
+    },
+    flushed(fixture) {
+      const basin = cleans.get(fixture)
+      if (!basin || soil.get(basin) === 'clean') return
+      soil.set(basin, 'clean')
+      lastHost?.say(world.t('done_clean', { name: name() }))
+    },
+    state: () => ({
+      bowls: Object.fromEntries(level),
+      soil: Object.fromEntries(soil),
+      program: program ? { use: program.use.id, device: program.use.device, left: program.left } : null,
+    }),
+  }
+}

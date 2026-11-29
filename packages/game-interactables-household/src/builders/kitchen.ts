@@ -347,6 +347,9 @@ export function utilitySink(c: Ctx): void {
 // Shower, toilet
 // ---------------------------------------------------------------------------------------------------------------------------------
 
+/** Width of the shower's door, metres: a person (the test room's body is 0.6 m across) walks in through it. */
+const SHOWER_DOOR = 0.64
+
 export function shower(c: Ctx): void {
   const { hw, hd, h } = c
   const tile = c.main(0xe6e9ea)
@@ -383,29 +386,32 @@ export function shower(c: Ctx): void {
   c.add('emitters', { id: 'shower_water', kind: 'water', pos: outlet, dir: [0, -1, 0.15], source: 'shower', size: 0.35 })
   c.add('emitters', { id: 'shower_steam', kind: 'steam', pos: [0, 1.4, 0], dir: [0, 1, 0], source: 'shower', size: 0.8 })
   c.interact('use_shower', [0.25, 1.1, -hd + 0.08], { do: 'toggle_fixture', fixture: 'shower' }, 'prompt.shower', 1.3)
-  // glass: fixed panel at the front-left, side panel on the right, sliding door in front of it (soft, never colliders)
+  // glass: a narrow fixed panel at the front-left, the side panel on the right and a door hinged on the fixed panel's edge that swings out a body's width
+  // (SHOWER_DOOR) to walk in through (soft, never colliders)
   const gl = 0xbfdbe6
-  const zFixed = hd - 0.015
-  const zSlide = hd - 0.04
+  const zFront = hd - 0.015
   const gh = h - 0.1
   const gy = 0.075
-  c.b('glass', -hw + 0.03, gy, zFixed - 0.004, 0.02, gy + gh, zFixed + 0.004, gl)
+  const dx1 = hw - 0.034 // the door's free edge stops 2 mm short of the side panel
+  const hingeX = round3(Math.max(-hw + 0.05, dx1 - SHOWER_DOOR))
+  const dw = dx1 - hingeX
+  if (hingeX - (-hw + 0.03) > 0.02) {
+    c.b('glass', -hw + 0.03, gy, zFront - 0.004, hingeX - 0.004, gy + gh, zFront + 0.004, gl)
+    c.add('soft', { id: 'glass_fixed', kind: 'panel', anchor: [round3((-hw + 0.03 + hingeX) / 2), round3(gy + gh), zFront], size: [round3(hingeX + hw - 0.03), round3(gh), 0.01], stiffness: 18, damping: 6, maxAngle: 0.2, wind: 0 })
+  }
   c.b('glass', hw - 0.032, gy, -hd + 0.03, hw - 0.024, gy + gh, hd - 0.05, gl)
-  const dw = (hw - 0.03) * 0.55 + 0.02
-  const dx1 = hw - 0.03
   c.part(
-    'glass_door', [dx1 - dw / 2, gy, zSlide], { kind: 'slide', axis: [-1, 0, 0], distance: round3(dw - 0.06) },
+    'glass_door', [hingeX, gy, zFront], { kind: 'hinge', axis: [0, 1, 0], angle: -1.6 },
     () => {
-      // the glass sits 2 mm inside the rails at the ends and the bottom/top (CLAUDE.md §13)
-      c.b('glass', dx1 - dw + 0.002, gy + 0.002, zSlide - 0.004, dx1 - 0.002, gy + gh - 0.002, zSlide + 0.004, gl)
-      c.b('metal', dx1 - dw, gy, zSlide - 0.008, dx1, gy + 0.015, zSlide + 0.008, 0xc4c8cc)
-      c.b('metal', dx1 - dw, gy + gh - 0.015, zSlide - 0.008, dx1, gy + gh, zSlide + 0.008, 0xc4c8cc)
-      c.b('metal', dx1 - dw, gy + gh * 0.45, zSlide + 0.004, dx1 - dw + 0.02, gy + gh * 0.45 + 0.3, zSlide + 0.024, 0xc4c8cc) // grip
+      // the glass sits 2 mm inside its frame at the ends and the bottom/top (CLAUDE.md §13)
+      c.b('glass', hingeX + 0.002, gy + 0.002, zFront - 0.004, dx1 - 0.002, gy + gh - 0.002, zFront + 0.004, gl)
+      c.b('metal', hingeX, gy, zFront - 0.008, dx1, gy + 0.015, zFront + 0.008, 0xc4c8cc)
+      c.b('metal', hingeX, gy + gh - 0.015, zFront - 0.008, dx1, gy + gh, zFront + 0.008, 0xc4c8cc)
+      c.b('metal', dx1 - 0.04, gy + gh * 0.45, zFront + 0.008, dx1 - 0.02, gy + gh * 0.45 + 0.3, zFront + 0.028, 0xc4c8cc) // grip
     },
-    { label: 'prompt.glass_door', at: [dx1 - dw / 2, 1.0, zSlide + 0.03] },
+    { label: 'prompt.glass_door', at: [round3(dx1 - 0.03), 1.0, round3(zFront + 0.03)] },
   )
-  c.add('soft', { id: 'glass_door', kind: 'panel', anchor: [round3(dx1 - dw / 2), round3(gy + gh), zSlide], size: [round3(dw), round3(gh), 0.01], stiffness: 18, damping: 6, maxAngle: 0.35, wind: 0, part: 'glass_door' })
-  c.add('soft', { id: 'glass_fixed', kind: 'panel', anchor: [round3((-hw + 0.03 + 0.02) / 2), round3(gy + gh), zFixed], size: [round3(hw + 0.02 - 0.03), round3(gh), 0.01], stiffness: 18, damping: 6, maxAngle: 0.2, wind: 0 })
+  c.add('soft', { id: 'glass_door', kind: 'panel', anchor: [round3((hingeX + dx1) / 2), round3(gy + gh), zFront], size: [round3(dw), round3(gh), 0.01], stiffness: 18, damping: 6, maxAngle: 0.35, wind: 0, part: 'glass_door' })
   c.add('damage', { target: 'glass_door', kind: 'glass', hp: 25 })
   // only the tiled walls block
   c.spec.colliders = []
@@ -464,12 +470,15 @@ export function toilet(c: Ctx): void {
     },
     { label: 'prompt.flush', at: false, noSweep: true },
   )
-  c.add('fixtures', { id: 'flush', kind: 'flush', outlet: [0, 0.36, BOWL_Z], dir: [0, -1, 0], volume: 6, part: 'flush_button', tank: 'auto' })
+  c.add('fixtures', { id: 'flush', kind: 'flush', outlet: [0, 0.36, BOWL_Z], dir: [0, -1, 0], volume: 6, part: 'flush_button', tank: 'auto', cleans: 'bowl' })
   // the bowl's water: a disc in the trap, from the bottom of the bowl to below the rim, as wide as the bowl's inside at the water's level (0.12 at 0.32-0.37 m);
   // under the water's surface it runs into the porcelain, so only the water inside the bowl shows. The flush is water running down from under the rim into the
   // trap, inside the bowl
-  const bowl: BasinSpec = { id: 'bowl', from: [-0.12, 0.26, BOWL_Z - 0.12], to: [0.12, 0.36, BOWL_Z + 0.12], shape: 'round' }
+  const bowl: BasinSpec = { id: 'bowl', from: [-0.12, 0.26, BOWL_Z - 0.12], to: [0.12, 0.36, BOWL_Z + 0.12], shape: 'round', soils: true }
   c.add('basins', bowl)
+  // what a body leaves in the bowl, which the flush washes away
+  c.add('uses', { id: 'pee', do: 'relieve', basin: 'bowl', kind: 'urine', label: 'use.relieve.urine' })
+  c.add('uses', { id: 'poo', do: 'relieve', basin: 'bowl', kind: 'feces', label: 'use.relieve.feces' })
   const rim: Vec3 = [0, 0.385, BOWL_Z]
   c.add('emitters', { id: 'flush_water', kind: 'water', pos: rim, dir: [0, -1, 0], source: 'flush', size: 0.08, ...streamInto(bowl, rim) })
   c.interact('use_flush', [0, ty + th + 0.05, -hd + 0.1], { do: 'toggle_fixture', fixture: 'flush' }, 'prompt.flush')

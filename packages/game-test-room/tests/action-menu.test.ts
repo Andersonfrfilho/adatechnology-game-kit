@@ -62,12 +62,12 @@ describe('the action menu (U)', () => {
     expect(keys.slice(0, 2)).toEqual(['L', 'hold L'])
   })
 
-  it('a chair lists sit, pick up, push and put in the bag, and the number sits', () => {
+  it('a chair lists sit and pick up (it is taken, not pushed, and longer than a backpack), and the number sits', () => {
     const room = roomWith(chairWith(SEATS))
     const so = room.spawn('chair', [0, 0, -2], 0)
     room.look([0, 1.7, 0], [0, 0.42, -2])
     press('KeyU')
-    expect(listed()).toEqual(['sit', 'grab', 'push', 'store'])
+    expect(listed()).toEqual(['sit', 'grab'])
     press('Digit1')
     expect(menu()?.classList.contains('open')).toBe(false)
     expect(room.seat).toMatchObject({ objectId: so.objectId, pose: 'sit' })
@@ -85,12 +85,12 @@ describe('the action menu (U)', () => {
     expect(room.leafOpening(so.objectId)).toBe(1)
   })
 
-  it('a light piece lists pick up, push and put in the bag, and the number picks it up', () => {
+  it('a light piece lists pick up and put in the bag, and the number picks it up', () => {
     const room = roomWith()
     room.spawn('coffee_cup', [0, 0, -1.5], 0)
     room.look([0, 1.0, 0], [0, 0.06, -1.5])
     press('KeyU')
-    expect(listed()).toEqual(['grab', 'push', 'store'])
+    expect(listed()).toEqual(['grab', 'store'])
     press('Digit1')
     run(room, 2)
     expect(room.log.entries({ type: 'grab' }).length).toBeGreaterThan(0)

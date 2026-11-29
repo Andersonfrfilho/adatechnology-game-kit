@@ -196,6 +196,20 @@ describe('opening by hand', () => {
     expect(room.leafOpening(so.objectId)).toBe(1)
   })
 
+  it('a door opened over the player standing at its handle side sends the player back out of its arc and opens all the way', () => {
+    const { room, so } = setup()
+    // in front of the cabinet on the handle side, 0.4 m from its face: the free edge (0.8 m round the hinge at x -0.4, z -3.74) sweeps over the feet
+    room.look([0.3, 1.7, -3.34], [0, 1.1, -3.74])
+    room.useLeaf(so.objectId)
+    run(room, 4)
+    expect(room.log.entries({ type: 'door_blocked' })).toEqual([])
+    expect(room.leafOpening(so.objectId)).toBe(1)
+    expect(room.log.entries({ type: 'door_stepped_back' }).length).toBeGreaterThan(0)
+    // clear of the open door's arc
+    const [x, , z] = room.playerPosition
+    expect(Math.hypot(x + 0.4, z + 3.74)).toBeGreaterThan(0.8)
+  })
+
   it('a door stops at what is in its way', () => {
     const { room, so } = setup()
     // an old TV where the free edge of the door passes

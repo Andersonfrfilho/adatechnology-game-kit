@@ -577,11 +577,12 @@ function analyse(hh, type, GT) {
 // The module
 // ---------------------------------------------------------------------------------------------------------------------------------------
 /**
- * @param {{ GameInteractablesHousehold: HouseholdPack, GameInteractablesThree: InteractablesThree, fillContainers?: (THREE: ThreeLib, group: import('three').Group, spec: ObjectSpec, type: string) => void, createFixtureEmitters?: (spec: ObjectSpec) => import('@adatechnology/game-interactables').FixtureEmitters, locale?: string }} options
+ * @param {{ GameInteractablesHousehold: HouseholdPack, GameInteractablesThree: InteractablesThree, fillContainers?: (THREE: ThreeLib, group: import('three').Group, spec: ObjectSpec, type: string) => void, createFixtureEmitters?: (spec: ObjectSpec) => import('@adatechnology/game-interactables').FixtureEmitters, createObjectControls?: typeof import('@adatechnology/game-interactables').createObjectControls, locale?: string }} options
  * `fillContainers` puts the contents of the containers of a piece of furniture in its group (the entry gives the one that draws them as real items).
  * `createFixtureEmitters` (game-interactables) makes the water of the taps, the shower and the flush run while their handles are worked; without it no water runs.
+ * `createObjectControls` (game-interactables) gives each piece what its spec says it does (a TV, a tap, a washing machine, a bin): without it a piece only opens.
  */
-export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInteractablesThree: GT, fillContainers, createFixtureEmitters, locale: defaultLocale = 'en' }) {
+export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInteractablesThree: GT, fillContainers, createFixtureEmitters, createObjectControls, locale: defaultLocale = 'en' }) {
   // the water the taps, the shower and the flush run while their handles are worked (the room moves the parts; this draws the water)
   const streams = createFixtureEmitters ? createFixtureStreams({ createFixtureEmitters, createEffects: GT.createEffects }) : null
   const isEn = (/** @type {string} */ l) => (l ?? defaultLocale) === 'en'
@@ -599,6 +600,48 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
   }
   /** @type {WeakMap<ThreeLib, import('@adatechnology/game-interactables-three').ThreeAdapter>} */
   const adapters = new WeakMap()
+  /** @type {ThreeLib | null} the three.js the pieces were built with: their controls draw with it */
+  let builtWith = null
+
+  /**
+   * The controls of a piece, from its spec: the room lends its hand and its parts by the room's ids of the parts (the destruction parts the clips move), and the
+   * drawing of the state follows it every frame. A piece whose spec does nothing of its own gets none.
+   * @param {string} loc
+   * @param {string} type
+   * @returns {TestableItem['controls']}
+   */
+  const controlsOf = (loc, type) => {
+    const a = analysis(loc, type)
+    const s = a.spec
+    if (!createObjectControls || !(s.devices?.length || s.fixtures?.length || s.burners?.length || s.uses?.length || s.bowls?.length)) return undefined
+    const make = createObjectControls
+    const hh = household(loc)
+    const roomPart = (/** @type {string} */ part) => a.partIds.get(part) ?? part
+    return (root) => {
+      const controls = make({ spec: s, locale: isEn(loc) ? 'en' : 'pt-BR', strings: hh.strings })
+      /** @type {WeakMap<import('@adatechnology/game-contracts').ItemControlsHost, import('@adatechnology/game-contracts').ItemControlsHost>} */
+      const lent = new WeakMap()
+      const lend = (/** @type {import('@adatechnology/game-contracts').ItemControlsHost} */ host) => {
+        let mine = lent.get(host)
+        if (!mine) lent.set(host, (mine = { ...host, setPart: (part, open) => host.setPart(roomPart(part), open), partOpening: (part) => host.partOpening(roomPart(part)) }))
+        return mine
+      }
+      const group = /** @type {import('three').Object3D} */ (root)
+      // the drawing of the state goes with the piece: released the moment the room lets go of the piece, not a frame later
+      const view = builtWith ? GT.createControlsView(builtWith, { spec: s, root: group, document: globalThis.document }) : null
+      if (view) streams?.control({ group, state: () => controls.state(), view })
+      return {
+        list: (host) => controls.list(lend(host)),
+        run: (id, host) => controls.run(id, lend(host)),
+        update: (dt, host) => controls.update(dt, lend(host)),
+        dispose: () => {
+          controls.dispose()
+          if (view) streams?.forget(group)
+          view?.dispose()
+        },
+      }
+    }
+  }
 
   /**
      * @param {ThreeLib} THREE
@@ -607,6 +650,7 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
      */
   function build(THREE, loc, type) {
     const a = analysis(loc, type)
+    builtWith = THREE
     let gfx = adapters.get(THREE)
     if (!gfx) adapters.set(THREE, (gfx = GT.createThreeAdapter(THREE, { document: globalThis.document })))
     const mesh = gfx.createMeshApi({ quality: 'high', shadows: true })
@@ -737,6 +781,8 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
         if (!t.solid || t.group === 'window' || t.fixed) item.movable = false
         if (t.pushable) item.pushable = true
         if (t.sounds) item.sounds = t.sounds
+        const controls = controlsOf(loc, t.id)
+        if (controls) item.controls = controls
         return item
       })
     },

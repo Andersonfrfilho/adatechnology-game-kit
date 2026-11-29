@@ -5,7 +5,7 @@ import { createAudioSink } from '@adatechnology/game-audio'
 import { DEFAULT_GROUND_LAYOUT, GROUND_BURST_MAX, GROUND_ID, createKitWorldSync, createLoading, physicsHostOf, probeOf } from '@adatechnology/game-kit-defaults/world'
 import { MIN_PIECE_MASS_KG, dragSoundKey, impactKey, impactSoundKeys, specFromObject3D } from '@adatechnology/game-destruction-three'
 import { bodyMass, FIRST_PERSON_LAYER, KNOCK_CHEST, KNOCK_DOWN_SPEED, knockOf, surfaceOfMaterial } from '@adatechnology/game-contracts'
-import type { ClipSample, GaitId, SurfaceId } from '@adatechnology/game-contracts'
+import type { ClipSample, ControlledHand, GaitId, SurfaceId } from '@adatechnology/game-contracts'
 import { blowOfTool, createBodySounds, createStrideCounter, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
 import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
@@ -66,7 +66,8 @@ import type { RoomPushRider, RoomPushTarget } from './furniture-push'
 import type { CarryDrag } from './furniture-carry'
 import { createRoomShove } from './furniture-shove'
 import { stepWalkPlan } from './walk-plan'
-import { createActionMenu, listActions } from './action-menu'
+import { createAimedActions } from './aimed-actions'
+import { createRoomControls } from './controls-host'
 import { createSeatKey } from './seat-key'
 import { createSeating } from './seating'
 import type { SeatHolder } from './seating'
@@ -92,6 +93,8 @@ import { createRoomVitals } from './room-vitals'
 import { ammoText, numberFormat } from './hud-format'
 import { vehicleLeafKey } from './vehicle-leaf-key'
 import { weaponMenuGroups } from './tool-menu-groups'
+import type { BurningStain, Entry, FireZone } from './room-entry'
+import { FIXED_DT, TOOL_MENU_KEY_LABELS, MASS_SYNC_KG, WATER_DENSITY_KG_M3, NO_STATE_PIECE_KG, LITERS_PER_CUBIC_METRE, HOLDER_EDGE, HOLDER_TOP_DROP, LEFT_HAND_KEY, OFF_HAND_SEED, DEFAULT_PARTICLE_LIMIT, BATCH_MIN_MESHES, UNBATCHED_OWNERS, SHOT_REACH, LOAD_EVERY, RESTING_GAP, PLAYER_FOOTPRINT, RESTING_SPEED, GRAVITY_EARTH, SHOVE_SPEED, METRICS_INTERVAL_S, MAX_STRIDE_SPEED } from './room-constants'
 import type {
   AnimationInfo,
   ItemSize,
@@ -99,7 +102,6 @@ import type {
   RoomMetricId,
   ScenarioContext,
   ScenarioReport,
-  SceneryFollower,
   SpawnedObject,
   TestRoom,
   TestRoomItem,
@@ -109,88 +111,6 @@ import type {
 } from './types'
 
 type Vars = Record<string, string | number>
-
-interface Entry {
-  so: SpawnedObject
-  /** What draws the object's own damage on it (`SceneryObject.follow`). */
-  follower?: SceneryFollower | null
-  item?: TestRoomItem
-  name: string
-  arena: boolean
-  containerId?: string
-  fluidPart?: string
-  fluidOffset: Vec3
-  uses: string[]
-  piece: Piece | null
-  last: Vec3
-  velocity: Vec3
-  /** Heavy but not fixed (a fridge, a table): not grabbable, yet a blast that reaches it with enough speed makes it a piece and shoves it. */
-  free?: boolean
-  /** A sealed item (`TestRoomItem.seal`) was opened. */
-  opened?: boolean
-  /** Litres the container started with, and litres the player ate or drank out of it: the rest of a loss is a leak. */
-  fluidStart?: number
-  fluidUsed?: number
-  /** Kg of liquid out of the container that the piece's mass already reflects. */
-  fluidMassLost?: number
-  /** Litres in the container when the piece's mass was first weighed. */
-  fluidMassStart?: number
-  /** Litres a sealed item had lost when it was opened (`sealLoss`). */
-  sealLoss?: number
-  /** Leaning on it pushes it. */
-  pushable?: boolean
-}
-
-interface FireZone {
-  point: Vec3
-  radius: number
-  temperature: number
-  remaining: number
-  acc: number
-}
-
-interface BurningStain {
-  center: Vec3
-  remaining: number
-  acc: number
-}
-
-const FIXED_DT = 1 / 60
-/** Kg of liquid gained or lost before the piece's mass is updated (a gulp is a few cl; a drip or a slow pour does not reshape the body every frame). */
-const MASS_SYNC_KG = 0.01
-const WATER_DENSITY_KG_M3 = 1000
-const NO_STATE_PIECE_KG = 0.2
-const LITERS_PER_CUBIC_METRE = 1000
-/** Metres a holder's drawn box may fall short of a point and still hold it (the rim of a top), and how far under its declared top it may end and still be the top (a broken stand's base is not). */
-const HOLDER_EDGE = 0.02
-const HOLDER_TOP_DROP = 0.06
-// the left hand's tool (a tool in each hand): its blows wait on a key of their own and its random streams start from a seed of their own
-const LEFT_HAND_KEY = '#L'
-const OFF_HAND_SEED = 11
-// how the picker's button names its key: the one left of 1 shows as the quote it prints on a Brazilian (ABNT2) keyboard
-const TOOL_MENU_KEY_LABELS: Readonly<Record<string, string>> = { Backquote: "'" }
-/** The most loose bodies (casings, magazines) the room lets its modules keep alive at once: the cap the weapons viewmodel had on its own. */
-const DEFAULT_PARTICLE_LIMIT = 900
-/** Meshes an object needs before the room draws its still ones in batches (a bookcase, a shelf of books): fewer cost less than the batch check. */
-const BATCH_MIN_MESHES = 8
-/** Owners that draw their own batches or move every frame (a vehicle batches itself; people and animals are posed each frame). */
-const UNBATCHED_OWNERS = /vehicles|characters|animals|crowd/
-/** Metres a round is followed for the water it meets, and where its tracer ends when it hits nothing. */
-const SHOT_REACH = 40
-/** Seconds between two looks at what stands still on the ground. */
-const LOAD_EVERY = 0.2
-/** Metres over the ground a body can be and still stand on it. */
-const RESTING_GAP = 0.06
-const PLAYER_FOOTPRINT = 0.25
-/** Metres per second under which a body counts as standing still. */
-const RESTING_SPEED = 0.3
-const GRAVITY_EARTH = 9.81
-
-/** Speed (m/s) the rounds of one trigger pull must give a free-standing object to move it: a shotgun moves a bookcase, a pistol does not. */
-const SHOVE_SPEED = 0.04
-const METRICS_INTERVAL_S = 0.25
-/** Faster than this (m/s) a change of the player's position is a teleport, not walking: the avatar does not stride for it. The player runs at 6.2. */
-const MAX_STRIDE_SPEED = 10
 
 const v3 = (v: THREE_NS.Vector3): Vec3 => [v.x, v.y, v.z]
 const dist3 = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
@@ -932,10 +852,8 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     onSit: (seat) => action('sit', t(seat.pose === 'lie' ? 'act.lie' : 'act.sit', { name: nameOf(seat.objectId) }), { objectId: seat.objectId, itemId: entryOf(seat.objectId)?.so.itemId, data: { seat: seat.seatId, pose: seat.pose } }),
     onStand: (seat) => action('stand', t('act.stand', { name: nameOf(seat.objectId) }), { objectId: seat.objectId, itemId: entryOf(seat.objectId)?.so.itemId, data: { seat: seat.seatId } }),
   })
-  /** E was pressed on something that can be pushed, not by a script: letting the key go is letting the piece go. */
+  /** The player chose to push the piece (E): E again lets it go. */
   let pushByKey = false
-  /** When E went down (wall clock): a press shorter than the tap of the push rules is a tap however few frames ran in it (a slow GPU). */
-  let pushKeyAt = 0
 
   // ----- doors, lids and drawers worked by hand: a tap of E on a leaf (a part an `open_*` clip of the item moves) opens or closes it
   const leafCache = new WeakMap<object, RoomLeaf[]>()
@@ -1037,6 +955,18 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
 
   // the still meshes of an object draw in one batch per material; a mesh that is hit, moved or swung draws on its own again (createStaticBatcher)
   const batchers = new Map<string, StaticBatcher>()
+  const roomControls = createRoomControls({
+    THREE,
+    rootOf: (objectId) => entries.get(objectId)?.so.root,
+    hand: () => handOf(heldPiece && entries.held),
+    placeHeld: (point) => placeHeldAt(point),
+    decant: (litres) => (entries.held?.containerId ? fluids.decant(entries.held.containerId, litres) : 0),
+    play: (objectId, clipId) => playAnimation(clipId, objectId),
+    leafOpening: (objectId, part) => (leavesOf(objectId).some((leaf) => leaf.part === part) ? doors.opening(objectId, part) : null),
+    objects: () => [...entries.values()].map((e) => [e.so.objectId, e.so.root] as const),
+    remove: (objectId) => removeEntry(objectId),
+    say: (text) => say(text),
+  })
   const staticBatchQueue = kit.staticBatchQueue
   const batchObject = (objectId: string, root: THREE_NS.Object3D): void => {
     let meshes = 0
@@ -1065,6 +995,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     const e: Entry = { so, item, name, arena: arenaObject, fluidOffset: [0, 0, 0], uses: [], piece: null, last: [root.position.x, root.position.y, root.position.z], velocity: [0, 0, 0] }
     entries.set(objectId, e)
     batchObject(objectId, root)
+    if (item?.controls) roomControls.add(objectId, item.controls(root, objectId))
     if (movable) {
       e.piece = renderer.makePiece(objectId, { mass: pieceMassOf(objectId) })
       rendererPieces.set(objectId, e.piece)
@@ -1397,6 +1328,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     batchers.get(id)?.dispose()
     batchers.delete(id)
     doors.forget(id)
+    roomControls.forget(id)
     rendererPieces.delete(id)
     specs.delete(id)
   }
@@ -2928,6 +2860,22 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     entries.release()
     heldPiece = null; heldTilt = 0
   }
+  /** What the hand holds, as an object's controls take it (`ControlledHand`): the piece held, its size and the liquid in it. */
+  const handOf = (e: Entry | null | undefined): ControlledHand | null => {
+    const liquid = e?.containerId ? fluids.container(e.containerId) : null
+    if (!e || !heldPiece) return null
+    return { itemId: e.so.itemId, name: e.name, kg: heldPiece.mass, size: e.item?.physical?.size ?? [heldSize.x, heldSize.y, heldSize.z], ...(liquid?.liquid && liquid.liters > 0 ? { liquid: { kind: liquid.liquid, litres: liquid.liters } } : {}) }
+  }
+  /** The piece held let go still at a world point (put into a bin, a drum). */
+  const placeHeldAt = (point: Vec3): boolean => {
+    if (!heldPiece) return false
+    heldVel.fill(0)
+    heldPiece.root.position.set(point[0], point[1], point[2])
+    const q = heldPiece.root.quaternion
+    world.setTransform(heldPiece.objectId, point, [q.x, q.y, q.z, q.w])
+    releaseHeld()
+    return true
+  }
 
   /**
    * The click with bare hands: a punch (`strikeClips.hand`, the clip plays on the body and the blow lands at its impact). With something in the hands the
@@ -3039,23 +2987,39 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   if (bagEnabled) container.appendChild(bag.element)
   const seatKeys = options.seat?.keys ?? ['KeyL']
   const seatKey = createSeatKey({ keys: seatKeys, seating, ...(options.seat?.holdSeconds !== undefined ? { holdSeconds: options.seat.holdSeconds } : {}), onNothing: () => say(t('act.menu.nothing')) })
-  const actionMenu = createActionMenu({
+  const aimedObject = (): string | null => (aim(), rayWorld([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], 3.2)?.object ?? null)
+  const aimedActions = createAimedActions({
     container,
     t,
+    say,
     keys: options.actionMenu === false ? [] : (options.actionMenu?.keys ?? ['KeyU']),
+    actionKeys: { sit: seatKeys[0] ?? 'KeyL', grab: 'KeyE', store: 'KeyP', equip: 'KeyH' },
     onOpen: bagHost.onOpen,
-    onNothing: () => say(t('act.menu.nothing')),
-    entries: () => {
-      aim()
-      const r = rayWorld([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], 3.2)
-      if (!r) return null
-      const piece = rendererPieces.get(r.object)
-      const weapon = entryOf(r.object)?.item?.weapon
-      const target = { seats: seatHolder(r.object)?.seats ?? [], canGrab: !!piece && lift.verdict(piece) === 'ok', canPush: !!piece, canOpen: leavesOf(r.object).length > 0, canStore: bagEnabled && !!piece, ...(weapon && arsenal.weapons.has(weapon) ? { weaponId: weapon } : {}) }
-      const run = { sit: (pose: 'sit' | 'lie') => void seating.sit(r.object, undefined, pose), grab: () => void grab(), push: () => say(t('act.menu.push_hint')), open: () => void doors.use(), store: () => void bag.pickToBag(), equip }
-      return { title: nameOf(r.object), entries: listActions(target, run, { sit: seatKeys[0] ?? 'KeyL', grab: 'KeyE', store: 'KeyP', equip: 'KeyH' }, t) }
+    aimed: aimedObject,
+    title: nameOf,
+    target: (objectId) => {
+      const piece = rendererPieces.get(objectId)
+      const e = entryOf(objectId)
+      const weapon = e?.item?.weapon
+      const controls = roomControls.of(objectId)?.list(roomControls.hostOf(objectId))
+      // a piece is pushed when it stands on the floor to be pushed, and goes in the bag only when the bag takes it now (its weight, volume and length against what is in it)
+      return { seats: seatHolder(objectId)?.seats ?? [], canGrab: !!piece && lift.verdict(piece) === 'ok', canPush: !!e?.pushable, canOpen: leavesOf(objectId).length > 0, canStore: bagEnabled && !!piece && bag.canBag(objectId).ok, ...(controls ? { controls } : {}), ...(weapon && arsenal.weapons.has(weapon) ? { weaponId: weapon } : {}) }
     },
+    run: (objectId) => ({
+      sit: (pose: 'sit' | 'lie') => void seating.sit(objectId, undefined, pose),
+      grab: () => void grab(),
+      push: () => void (pushByKey = push.begin()),
+      open: () => void doors.use(),
+      store: () => void bag.pickToBag(),
+      equip,
+      control: (id: string) => {
+        const done = roomControls.of(objectId)?.run(id, roomControls.hostOf(objectId))
+        if (done?.text) action('control', done.text, { objectId, itemId: entryOf(objectId)?.so.itemId, data: { control: id, ok: done.ok } })
+        if (done?.text) say(done.text)
+      },
+    }),
   })
+  const actionMenu = aimedActions.menu
   const heldHands = createHeldHands({
     arsenal,
     loadout,
@@ -3546,12 +3510,6 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     if (!e.ctrlKey && !e.metaKey && seatKey.handleKey(code, down, e.repeat)) return
     if (!down) {
       if (code === 'KeyZ') tiltKey = 0
-      if (code === 'KeyE' && pushByKey) {
-        pushByKey = false
-        // a tap on a leaf opens or closes it; a hold pushed the piece
-        const quick = (performance.now() - pushKeyAt) / 1000 < (options.push?.tapSeconds ?? FURNITURE_PUSH_DEFAULTS.tapSeconds)
-        if ((push.end() || quick) && !doors.use()) grab()
-      }
       return
     }
     if (bagEnabled && !e.ctrlKey && !e.metaKey && bag.handleKey(code, { shift: e.shiftKey, repeat: e.repeat })) return
@@ -3577,10 +3535,11 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
         if (e.repeat) break
         // what the aim lands on inside an open piece (a carton on the shelf of an open fridge) is taken before the door it stands behind is worked
         if (!heldPiece && takeAimedContents()) break
-        // a tap grabs, a hold against something that stands on the floor pushes it
-        pushKeyAt = performance.now()
-        pushByKey = !heldPiece && push.begin()
-        if (!pushByKey && (heldPiece || !doors.use())) grab()
+        // E again lets go of the piece pushed; with the hand free E does what the aim allows, or offers the choice when it allows more than one thing
+        if (pushByKey) {
+          pushByKey = false
+          push.end()
+        } else if (heldPiece || !aimedActions.pressE()) grab()
         break
       case 'KeyG':
         throwHeld()
@@ -3961,14 +3920,10 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     seating.update(dt)
     seatKey.update()
     player.update(dt)
-    if (pushByKey && !player.keys.has('KeyE')) {
-      // the window lost the key without a key up
-      pushByKey = false
-      push.end()
-    }
     push.step(isPaused ? 0 : dt)
     shoves.step(isPaused ? 0 : dt)
     doors.step(isPaused ? 0 : dt)
+    roomControls.update(isPaused ? 0 : dt)
     if (!isPaused) kickLight(dt)
     if (!isPaused) pushByPlayer(dt)
     else player.takeWish()
@@ -4523,6 +4478,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
         sounds: ti.sounds,
         thumbnail: ti.thumbnail,
         thumbnailCredit: ti.thumbnailCredit,
+        controls: ti.controls as TestRoomItem['controls'],
       }
       catalogMap.set(item.id, item)
       const at = catalog.findIndex((c) => c.id === item.id)
