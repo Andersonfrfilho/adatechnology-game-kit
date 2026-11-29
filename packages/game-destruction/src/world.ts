@@ -169,6 +169,8 @@ const SEVER_ASPECT = 3
 const SEVER_BALLISTIC = 2
 /** Joules per piece a blow tears out of a material that tears (`MaterialHit.tearJoules` default): a round leaving wood tears 2 to 7 splinters. */
 const TEAR_JOULES = 150
+/** Thickest a strip of torn cloth is (m): the cloth itself, about 1.5 mm. */
+const STRIP_THICKNESS = 0.0015
 /** Running number of the torn pieces (their ids). */
 let tears = 0
 /** Unit-sized fragments of a whole wall: at most this many times `maxFragments`. A breach picks its units from a grid of up to `BREACH_GRID_CAP`. */
@@ -4589,7 +4591,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /** What a blow of `kind` tears out of the material (`MaterialDef.hits`): a round into wood tears splinters by default. */
-  const tearOf = (mat: MaterialDef, kind: DamageType): { tear: 'splinters' | 'lumps' | 'none'; joules: number } => {
+  const tearOf = (mat: MaterialDef, kind: DamageType): { tear: 'splinters' | 'lumps' | 'strips' | 'none'; joules: number } => {
     const h = mat.hits?.[kind]
     const tear = h?.tear ?? (kind === 'ballistic' && mat.penetrationClass === 'wood' ? 'splinters' : 'none')
     return { tear, joules: h?.tearJoules ?? TEAR_JOULES }
@@ -4608,6 +4610,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const n = shot ? (exit ? clamp(Math.round(E / joules), 1, 7) : 1) : clamp(Math.floor(E / joules), 0, 5)
     if (n === 0) return
     const fibre = tear === 'lumps'
+    // cloth tears in strips along the cut: long, a finger wide, as thin as the cloth
+    const strips = tear === 'strips'
     const { q } = partXf(o, p)
     const along = (p.spec.grain ? AXIS[p.spec.grain] : undefined) ?? [0, 1, 2].sort((a, b) => p.dims[b] - p.dims[a])[0]
     const fragments: Fragment[] = []
@@ -4616,7 +4620,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const back = !exit || i % 3 === 2
       // plywood tears thin flat splinters off its face veneer; solid wood thicker ones; MDF short lumps
       const plies = p.mat.splitForm === 'plies'
-      const len = scale * (fibre ? 1.2 + 1.2 * rnd() : 3 + 4 * rnd()), w = scale * (0.8 + 0.8 * rnd()), t = scale * (fibre ? 0.7 + 0.6 * rnd() : plies ? 0.15 + 0.15 * rnd() : 0.4 + 0.4 * rnd())
+      const len = scale * (fibre ? 1.2 + 1.2 * rnd() : strips ? 6 + 6 * rnd() : 3 + 4 * rnd()), w = scale * (strips ? 1 + rnd() : 0.8 + 0.8 * rnd())
+      const t = strips ? Math.min(p.thickness, STRIP_THICKNESS) : scale * (fibre ? 0.7 + 0.6 * rnd() : plies ? 0.15 + 0.15 * rnd() : 0.4 + 0.4 * rnd())
       const size: Vec3 = [w, w, w]
       size[along] = len
       size[(along + 1) % 3] = w
@@ -4626,7 +4631,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const v = vec.scale(vec.normalize(vec.add(back ? vec.scale(d, -1) : d, spread)), speed)
       const mass = size[0] * size[1] * size[2] * p.mat.density
       fragments.push({
-        id: `${p.spec.id}#t${tears++}-${i}`, part: p.spec.id, material: p.spec.material, shape: fibre ? 'chunk' : 'splinter',
+        id: `${p.spec.id}#t${tears++}-${i}`, part: p.spec.id, material: p.spec.material, shape: fibre ? 'chunk' : strips ? 'scrap' : 'splinter',
         center: back || !exit ? vec.madd(entry, d, -0.01) : vec.madd(exit, d, 0.01), size, rotation: q, velocity: v, inner: true,
         angularVelocity: bornSpin(size, 30, rnd), mass,
       })

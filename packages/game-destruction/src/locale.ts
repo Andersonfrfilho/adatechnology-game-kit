@@ -19,7 +19,7 @@ export interface DestructionStrings {
 export const locales: Record<DestructionLocale, DestructionStrings> = {
   en: {
     materialNames: {
-      steel: 'steel', cast_iron: 'cast iron', aluminium: 'aluminium', copper: 'copper', wood_soft: 'softwood', wood_hard: 'hardwood', plywood: 'plywood',
+      steel: 'steel', spring_steel: 'spring steel', cast_iron: 'cast iron', aluminium: 'aluminium', copper: 'copper', wood_soft: 'softwood', wood_hard: 'hardwood', plywood: 'plywood',
       mdf: 'MDF', glass: 'glass', tempered_glass: 'tempered glass', ceramic: 'ceramic', concrete: 'concrete', brick: 'brick', plaster: 'plaster',
       stone: 'stone', plastic: 'plastic', rubber: 'rubber', fabric: 'fabric', foam: 'foam', leather: 'leather', paper: 'paper', foliage: 'foliage',
       green_wood: 'green wood', cactus: 'cactus', flesh_fruit: 'fruit', wax: 'wax', soil: 'soil', asphalt: 'asphalt', sand: 'sand', gravel: 'gravel', turf: 'turf', mortar: 'mortar', mud: 'mud', clay: 'dry clay', laterite: 'laterite', snow: 'snow', cobble: 'cobblestone', paver: 'concrete paver',
@@ -43,7 +43,7 @@ export const locales: Record<DestructionLocale, DestructionStrings> = {
   },
   'pt-BR': {
     materialNames: {
-      steel: 'aço', cast_iron: 'ferro fundido', aluminium: 'alumínio', copper: 'cobre', wood_soft: 'madeira macia', wood_hard: 'madeira de lei',
+      steel: 'aço', spring_steel: 'aço de mola', cast_iron: 'ferro fundido', aluminium: 'alumínio', copper: 'cobre', wood_soft: 'madeira macia', wood_hard: 'madeira de lei',
       plywood: 'compensado', mdf: 'MDF', glass: 'vidro', tempered_glass: 'vidro temperado', ceramic: 'cerâmica', concrete: 'concreto', brick: 'tijolo',
       plaster: 'gesso', stone: 'pedra', plastic: 'plástico', rubber: 'borracha', fabric: 'tecido', foam: 'espuma', leather: 'couro', paper: 'papel',
       foliage: 'folhagem', green_wood: 'madeira verde', cactus: 'cacto', flesh_fruit: 'fruta', wax: 'cera', soil: 'terra', asphalt: 'asfalto', sand: 'areia', gravel: 'brita', turf: 'grama', mortar: 'argamassa', mud: 'lama', clay: 'barro seco', laterite: 'piçarra', snow: 'neve', cobble: 'paralelepípedo', paver: 'bloquete',

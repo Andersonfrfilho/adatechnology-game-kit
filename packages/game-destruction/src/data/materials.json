@@ -37,6 +37,44 @@
     "failureMPa": 250
   },
   {
+    "id": "spring_steel",
+    "density": 7850,
+    "hpPerKg": 900,
+    "penetration": 110,
+    "penetrationClass": "steel",
+    "penetrationScale": 1.3,
+    "ductility": 0.95,
+    "fracture": "none",
+    "damageScale": {
+      "slash": 0.1,
+      "blunt": 0.8
+    },
+    "hitDebris": "sparks",
+    "breakDebris": "sparks",
+    "ricochetDeg": 20,
+    "thermal": {
+      "meltC": 1450,
+      "meltRate": 0.05,
+      "conductivity": 0.5,
+      "heatCapacity": 3
+    },
+    "visual": {
+      "glows": true
+    },
+    "tags": [
+      "metal",
+      "conductive",
+      "spring"
+    ],
+    "compressive": 2000000,
+    "bending": {
+      "yieldMPa": 1200,
+      "elasticGPa": 200,
+      "absorbed": 0.2
+    },
+    "failureMPa": 1400
+  },
+  {
     "id": "cast_iron",
     "density": 7200,
     "hpPerKg": 150,
@@ -673,7 +711,17 @@
       "flammable"
     ],
     "compressive": 500,
-    "failureMPa": 20
+    "failureMPa": 20,
+    "hits": {
+      "slash": {
+        "tear": "strips",
+        "tearJoules": 30
+      },
+      "blunt": {
+        "tear": "strips",
+        "tearJoules": 150
+      }
+    }
   },
   {
     "id": "foam",
@@ -700,16 +748,29 @@
       "burnRate": 0.09,
       "conductivity": 0.02,
       "heatCapacity": 0.5,
-      "smoke": "black"
+      "smoke": "black",
+      "meltC": 200,
+      "meltRate": 0.08
     },
     "visual": {
-      "charColor": 855309
+      "charColor": 855309,
+      "innerColor": 15254346
     },
     "tags": [
       "fabric",
       "flammable"
     ],
-    "compressive": 100
+    "compressive": 100,
+    "hits": {
+      "ballistic": {
+        "tear": "lumps",
+        "tearJoules": 250
+      },
+      "slash": {
+        "tear": "lumps",
+        "tearJoules": 60
+      }
+    }
   },
   {
     "id": "leather",
