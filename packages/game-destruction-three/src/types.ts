@@ -376,6 +376,11 @@ export interface DestructionRenderer {
   makePiece(objectId: string, options?: MakePieceOptions): Piece
   /** The host moved the root of a bound object by hand (a teleport): its transform goes to the world on the next `update`, even for a piece asleep. */
   markMoved(objectId: string): void
+  /**
+   * The host moved parts of an object inside its root (a door opened by hand, a tap's handle by its clip): what the object collides as is measured again on the next look,
+   * so a door swung open no longer stops a body where it stood closed. The root's own moves are seen on their own; the moves of parts inside it are not.
+   */
+  markPartsMoved(objectId: string): void
   /** The mass of a piece changed (a liquid drunk or leaked out): the physics body follows, and a round one turns by the moment of what is left in it. */
   setPieceMass(objectId: string, mass: number): void
   pieces(): Piece[]

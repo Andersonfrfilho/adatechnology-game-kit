@@ -219,7 +219,7 @@ export function tv(c: Ctx): void {
   c.part('power', [bx, py + 0.005, -0.02 + bz], { kind: 'rocker', axis: [1, 0, 0], angle: 0.2 }, () => {
     c.b('plain', bx - 0.01, py - 0.008, -0.02 + bz - 0.004, bx + 0.01, py + 0.002, -0.02 + bz + 0.006, 0x3a3c40)
   }, { label: 'prompt.tv_power', at: false, noSweep: true, radius: 1.2 })
-  plugged(c, 'tv', 'screen', 90, [hw * 0.5, py + 0.1, -0.02 - 0.03], { part: 'power', channels: 6, on: c.M.on })
+  plugged(c, 'tv', 'screen', 90, [hw * 0.5, py + 0.1, -0.02 - 0.03], { part: 'power', channels: 6, on: c.M.on, display: { center: [0, round3(py + ph / 2), round3(-0.02 + bz + 0.005)], w: round3(w - 0.05), h: round3(ph - 0.05) } })
   c.interact('use_tv', [0, py + ph / 2, hd], { do: 'toggle_device', device: 'tv' }, 'prompt.tv', 2.5)
   c.interact('channel_tv', [hw * 0.5, py + ph * 0.5, hd], { do: 'cycle_device', device: 'tv' }, 'prompt.tv_channel', 2.5)
 }
@@ -253,6 +253,10 @@ export function microwave(c: Ctx): void {
   plugged(c, 'microwave', 'appliance', 1200, [hw * 0.5, y0 + 0.08, -hd], { part: 'dial', on: c.M.on })
   c.interact('use_microwave', [hw - 0.07, y0 + 0.07, zf + 0.03], { do: 'toggle_device', device: 'microwave' }, 'prompt.microwave', 1.2)
 }
+
+/** Seconds a wash and a spin-dry run (shortened from the real hour, so a player sees one end). */
+const WASH_SECONDS = 90
+const DRY_SECONDS = 60
 
 export function washingMachine(c: Ctx): void {
   const { hw, hd, h } = c
@@ -299,7 +303,16 @@ export function washingMachine(c: Ctx): void {
   // water inlet at the back: the hose draws 12 l/min while a cycle runs (the device drives the fixture)
   c.add('fixtures', { id: 'inlet', kind: 'hose', outlet: [round3(-hw * 0.6), 0.2, -hd], dir: [0, 0, -1], flow: 12 })
   plugged(c, 'washer', 'appliance', 500, [hw * 0.5, 0.15, -hd], { part: 'dial', on: c.M.on, fixture: 'inlet' })
+  // the dryer's heater on the washer's plug and cord: a spin-dry heats and draws no water
+  c.add('devices', { id: 'dryer', kind: 'heater', watts: 2000, socket: 'auto', plug: [hw * 0.5, 0.15, -hd] })
   c.interact('use_washer', [0.04, h - 0.07, zf + 0.03], { do: 'toggle_device', device: 'washer' }, 'prompt.washing_machine', 1.2)
+  // the drum takes what the hand holds through the open door; a program runs with the door shut
+  const drumZ = zf - 0.26
+  const inner = R - 0.02
+  c.container({ id: 'drum', access: 'door', from: [-inner, cy - inner, drumZ - 0.22], to: [inner, cy + inner, drumZ + 0.22], slots: [{ pos: [0, round3(cy - inner), round3(drumZ)], max: [round3(inner * 1.4), round3(inner * 1.4), 0.4] }] })
+  c.add('uses', { id: 'wash', do: 'program', device: 'washer', seconds: WASH_SECONDS, label: 'program.wash', access: 'door' })
+  c.add('uses', { id: 'dry', do: 'program', device: 'dryer', seconds: DRY_SECONDS, label: 'program.dry', access: 'door' })
+  c.add('uses', { id: 'load', do: 'put_in', container: 'drum', label: 'use.put_in' })
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------

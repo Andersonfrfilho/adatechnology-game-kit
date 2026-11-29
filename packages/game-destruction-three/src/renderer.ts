@@ -1738,6 +1738,10 @@ class Renderer implements DestructionRenderer {
     if (b.frozen) this.thawRoot(b)
   }
 
+  markPartsMoved(objectId: string): void {
+    if (this.bounds.has(objectId)) this.staticDirty.add(objectId)
+  }
+
   /** Push the current transform of one bound object to the world right now (used before a landing hit). */
   private syncBound(objectId: string): void {
     const b = this.bounds.get(objectId)
@@ -3168,8 +3172,16 @@ class Renderer implements DestructionRenderer {
     const out: Array<[number, number, number, number, number, number]> = []
     const pv = partId === undefined ? null : b.parts.get(partId)
     if (partId !== undefined && (!pv || pv.gone !== 'none')) return out
+    const boxes: number[] = []
     for (const mv of pv ? pv.meshes : this.meshesOf(b)) {
       if (!this.visuals.shown(mv)) continue
+      // a mesh that says what it was built from stands as those solids (an L of walls is two boards, not the box of the air between them); others as their box
+      if (!mv.host && builtSolidsOf(mv.mesh)) {
+        boxes.length = 0
+        this.visuals.fittedBoxes(mv, boxes)
+        for (let i = 0; i < boxes.length; i += 6) out.push([boxes[i]!, boxes[i + 1]!, boxes[i + 2]!, boxes[i + 3]!, boxes[i + 4]!, boxes[i + 5]!])
+        continue
+      }
       this.visuals.worldBox(mv, box)
       if (!box.isEmpty()) out.push([box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z])
     }

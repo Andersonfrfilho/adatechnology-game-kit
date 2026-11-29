@@ -5,6 +5,7 @@ import type { BusySink } from './busy'
 import type { ModuleBench, ModuleControl, ModuleLayer, ModuleMetric } from './bench'
 import type { CarryHands, DestructibleSpec, GroundLoss, Vec3 } from './destruction'
 import type { DestructibleImpl } from './impact'
+import type { ItemControls } from './item-controls'
 import type { EnvironmentBus } from './environment'
 import type { HostSolid } from './footprint'
 import type { RainCover } from './rain-cover'
@@ -109,6 +110,11 @@ export interface TestableItem {
   seal?: ModuleItemSeal
   /** The item is used up in the hand without a liquid (eaten, taken, applied): the hand use and what it gives. */
   use?: ModuleItemUse
+  /**
+   * What the object does beyond being opened, taken, pushed or sat on (a TV, a tap, a washing machine, a bin): the module's own controls of the object the host
+   * built from `build` (`root`) under `objectId`. The host lists them in its action menu and advances them every frame. Absent: the object has none.
+   */
+  controls?: (root: unknown, objectId: string) => ItemControls
   /** The item is also a weapon the player can equip: an id of the arsenal in use. */
   weapon?: string
   /** What the item is in the catalog (weight, size, volume), for a bag to weigh and fit it; without it the host measures the built object. */

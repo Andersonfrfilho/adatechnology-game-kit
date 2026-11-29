@@ -71,6 +71,8 @@ export interface TakeParams {
 export interface Inventory {
   /** Puts an item from the world into the bag. */
   take(params: TakeParams): InventoryResult<{ slotIds: readonly number[] }>
+  /** Whether `take` would put the item in the bag now (its weight, volume and length against what the bag already holds); changes nothing. */
+  canTake(params: TakeParams): InventoryResult
   /** Puts an item from the world straight into the hand (it takes no slot and no bag volume, only weight). */
   hold(params: Omit<TakeParams, 'count'>): InventoryResult<{ held: ItemStack }>
   /** Moves the item in hand back into the bag (unequip). */

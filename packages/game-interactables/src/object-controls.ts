@@ -1,0 +1,123 @@
+/**
+ * The controls of one object for a host that moves the object's parts itself (a test room plays the parts' clips, a game its own animation): what the object's spec
+ * says it does (its devices, fixtures, burners and fuel, run by an interactables world of its own fed by the mains), plus what it does with the player's hand or on
+ * its own time (`ObjectSpec.uses`: a program, putting in, emptying, filling a bowl, relieving oneself). Data-driven: nothing here knows a TV from a toilet. Pure: no
+ * three.js; the drawing of what the state shows (a screen's picture, a bowl's level, a fire) reads `state()`.
+ */
+import type { ItemControl, ItemControlResult, ItemControls, ItemControlsHost } from '@adatechnology/game-contracts'
+
+import { createUses } from './object-uses'
+import type { UsesState } from './object-uses'
+import type { Action, ActiveEmitter, Interactable, InteractablesLocale, ObjectSpec, Strings, Vec3 } from './types'
+import { createWorld } from './world'
+
+/** The id the object has in its own world. */
+export const CONTROLLED_OBJECT = 'object'
+const MAINS = 'mains'
+const MAINS_TANK = 'water'
+
+/** World interactions a host that moves the parts itself does on its own (opening, taking, reading, sitting) or that belong to a building (a breaker). */
+const HOST_KINDS: ReadonlySet<Action['do']> = new Set(['toggle_part', 'open_container', 'take', 'read', 'sit', 'toggle_breaker'])
+
+export interface ObjectControlsOptions {
+  readonly spec: ObjectSpec
+  readonly locale?: string
+  /** The content pack's strings (`Household.strings`). */
+  readonly strings?: Partial<Record<InteractablesLocale, Strings>>
+  /** Whether the mains give power and water. Default both: a piece standing on its own in a test room is plugged in and piped. */
+  readonly mains?: { readonly power?: boolean; readonly water?: boolean }
+}
+
+/** What the object shows now, for its drawing. */
+export interface ObjectControlsState extends UsesState {
+  /** Screens on and powered, with their channel. */
+  readonly screens: ReadonlyArray<{ readonly device: string; readonly channel: number }>
+  /** Fires and smoke of its burners, object-local (the water runs from the parts the host moves). */
+  readonly emitters: readonly ActiveEmitter[]
+}
+
+export interface ObjectControls extends ItemControls {
+  state(): ObjectControlsState
+}
+
+const PLUG_FALLBACK: Vec3 = [0, 0.3, 0]
+
+/** A wall socket at each plugged device's plug and one tank behind every fixture: the mains of a piece standing on its own. */
+function mainsSpec(spec: ObjectSpec): ObjectSpec {
+  const plugged = (spec.devices ?? []).filter((d) => d.socket !== undefined && !d.circuit)
+  return { type: MAINS, sockets: plugged.map((d, i) => ({ id: `socket_${i}`, pos: d.plug ?? PLUG_FALLBACK })), tanks: [{ id: MAINS_TANK, capacity: 1e9 }] }
+}
+
+export function createObjectControls(options: ObjectControlsOptions): ObjectControls {
+  const { spec } = options
+  const forwarded = new Map<string, boolean>()
+  const said: string[] = []
+  let host: ItemControlsHost | null = null
+  const world = createWorld({
+    locale: options.locale ?? 'en',
+    ...(options.strings ? { strings: options.strings } : {}),
+    grid: options.mains?.power ?? true,
+    takeContents: false,
+    onEvent: (event) => {
+      if (event.type === 'message') said.push(event.text)
+      if (event.type === 'part' && event.object === CONTROLLED_OBJECT) forwardPart(event.part, event.target >= 0.5)
+      if (event.type === 'fixture' && event.object === CONTROLLED_OBJECT && event.flowing) uses.flushed(event.fixture)
+    },
+  })
+  /** A part the world moved goes to the host, once per change of where it is headed. */
+  const forwardPart = (part: string, open: boolean): void => {
+    if (forwarded.get(part) === open) return
+    forwarded.set(part, open)
+    host?.setPart(part, open)
+  }
+  world.add(MAINS, mainsSpec(spec), { x: 0, y: 0, z: 0, ry: 0 })
+  if (options.mains?.water ?? true) world.water.setDefaultTank(`${MAINS}:${MAINS_TANK}`)
+  world.add(CONTROLLED_OBJECT, spec, { x: 0, y: 0, z: 0, ry: 0 })
+  const uses = createUses({ spec, world, objectId: CONTROLLED_OBJECT })
+  // a device a program runs (a washing machine) is started by its programs, not switched on bare
+  const programmedDevices = new Set((spec.uses ?? []).flatMap((u) => (u.do === 'program' ? [u.device] : [])))
+  const switchesOf = (device: string): string[] => [
+    `device.${device}`,
+    ...(spec.interactions ?? []).flatMap((i) => (i.action.do === 'toggle_device' && i.action.device === device ? [i.id] : [])),
+  ]
+  const programmed = new Set([...programmedDevices].flatMap(switchesOf).map((id) => `${CONTROLLED_OBJECT}:${id}`))
+  const own = (i: Interactable): boolean => i.object === CONTROLLED_OBJECT && !HOST_KINDS.has(i.kind) && !programmed.has(i.id)
+  const interactions = (): Interactable[] => world.interactables().filter(own)
+  const lend = (lent: ItemControlsHost): void => {
+    host = lent
+  }
+
+  return {
+    list(lent) {
+      lend(lent)
+      const fromWorld: ItemControl[] = interactions().map((i) => ({ id: i.id, label: i.label, available: i.available, ...(i.reason ? { reason: world.t(i.reason) } : {}) }))
+      return [...fromWorld, ...uses.list(lent)]
+    },
+    run(id, lent): ItemControlResult {
+      lend(lent)
+      if (uses.has(id)) return uses.run(id, lent)
+      const found = interactions().find((i) => i.id === id)
+      if (!found) return { ok: false, text: '' }
+      said.length = 0
+      const ok = world.act(id)
+      return { ok, text: said.length > 0 ? said.join(' · ') : found.label }
+    },
+    update(dt, lent) {
+      lend(lent)
+      world.update(dt)
+      uses.update(dt)
+    },
+    state() {
+      const screens = (spec.devices ?? [])
+        .filter((d) => d.kind === 'screen' && world.power.isOn(CONTROLLED_OBJECT, d.id) && world.power.isPowered(CONTROLLED_OBJECT, d.id))
+        .map((d) => ({ device: d.id, channel: world.power.channel(CONTROLLED_OBJECT, d.id) }))
+      const emitters = world.emitters().filter((e) => e.object === CONTROLLED_OBJECT && e.kind !== 'water')
+      return { ...uses.state(), screens, emitters }
+    },
+    dispose() {
+      host = null
+      world.remove(CONTROLLED_OBJECT)
+      world.remove(MAINS)
+    },
+  }
+}

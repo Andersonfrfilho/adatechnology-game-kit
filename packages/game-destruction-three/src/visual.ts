@@ -7,6 +7,7 @@ import { MeshRayProbe } from './mesh-ray-probe'
 import type { Decal, HostVis, MeshVis, PartVis } from './internal'
 import { clamp, createRng, lerp } from './math'
 import { shellDisplacementAt, type ShellSnapshot } from './skin-dent'
+import { builtSolidsOf } from './built-solids'
 import { pushFittedBoxes } from './fitted-boxes'
 import { stairCrackPath, stairCrackStrip } from './stair-crack'
 
@@ -171,6 +172,10 @@ export class Visuals {
   private readonly box: THREE_NS.Box3
   private readonly t: THREE_NS.Vector3
   private readonly lbox: THREE_NS.Box3
+  /** Scratch of `fittedBoxes` for a built solid: its turn, its scale (one) and its matrix in the world. */
+  private readonly solidQ: THREE_NS.Quaternion
+  private readonly solidS: THREE_NS.Vector3
+  private readonly solidM: THREE_NS.Matrix4
   /** Total live decals across meshes (kept in sync by add/remove). */
   decalCount = 0
 
@@ -191,6 +196,9 @@ export class Visuals {
     this.box = new THREE.Box3()
     this.t = tmpV(THREE)
     this.lbox = new THREE.Box3()
+    this.solidQ = new THREE.Quaternion()
+    this.solidS = new THREE.Vector3(1, 1, 1)
+    this.solidM = new THREE.Matrix4()
   }
 
   /**
@@ -363,6 +371,19 @@ export class Visuals {
   /** Appends the boxes that follow the mesh in the world (`pushFittedBoxes`) to `out`. */
   fittedBoxes(mv: MeshVis, out: number[]): void {
     const box = new this.THREE.Box3()
+    mv.mesh.updateWorldMatrix(true, false)
+    // a mesh that says what it was built from (spec 019) is the boxes of those solids, turned as drawn: an L of two walls is two boards, never the box of air between them
+    const built = mv.host ? null : builtSolidsOf(mv.mesh)
+    if (built) {
+      for (const solid of built) {
+        box.min.set(-solid.half[0], -solid.half[1], -solid.half[2])
+        box.max.set(solid.half[0], solid.half[1], solid.half[2])
+        this.solidQ.set(solid.rotation[0], solid.rotation[1], solid.rotation[2], solid.rotation[3])
+        this.solidM.compose(this.t.set(solid.center[0], solid.center[1], solid.center[2]), this.solidQ, this.solidS).premultiply(mv.mesh.matrixWorld)
+        pushFittedBoxes(box, this.solidM, out)
+      }
+      return
+    }
     if (mv.host) this.localBox(mv, box)
     else {
       const geometry = mv.mesh.geometry
@@ -371,7 +392,6 @@ export class Visuals {
       else box.makeEmpty()
     }
     if (box.isEmpty()) return
-    mv.mesh.updateWorldMatrix(true, false)
     pushFittedBoxes(box, mv.mesh.matrixWorld, out)
   }
 

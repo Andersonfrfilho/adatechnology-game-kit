@@ -229,6 +229,8 @@ export interface DeviceSpec {
    * The fixture is driven by the device: it gets no interaction of its own.
    */
   fixture?: string
+  /** For screens: the lit face, object-local (its centre, width and height; it faces +z), where a host draws the picture of the channel. */
+  display?: { center: Vec3; w: number; h: number }
 }
 
 export interface FuelSourceSpec {
@@ -283,6 +285,8 @@ export interface FixtureSpec {
   tank?: string | 'auto'
   /** Needs power too (electric shower heats; still flows cold without power). */
   heater?: string
+  /** A flush washes this basin (`BasinSpec.id`) clean once its water runs. */
+  cleans?: string
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -362,7 +366,39 @@ export interface BasinSpec {
   to: Vec3
   /** `'round'` for a round bowl (a toilet's): the liquid is the upright cylinder inside the box, as wide as its narrower side. Default `'box'`. */
   shape?: 'box' | 'round'
+  /** What a body leaves in it (a toilet's): the `relieve` uses soil it, the flush that `cleans` it washes it. */
+  soils?: boolean
 }
+
+/** A bowl of food or water (a dog's), filled from the hand. Object-local: the middle of its floor, the inside radius and depth. */
+export interface BowlSpec {
+  id: string
+  holds: 'food' | 'water'
+  /** Catalogue ids of what fills a food bowl (`dog_food`); a water bowl takes any water the hand pours. */
+  accepts?: string[]
+  /** kg of food or litres of water it holds full. */
+  capacity: number
+  /** At start. Default 0 (empty). */
+  level?: number
+  center: Vec3
+  radius: number
+  depth: number
+}
+
+/**
+ * Something the object does with the player's hand or on its own time, beyond its parts, devices, fixtures and burners (`ObjectSpec.uses`). `label` is a locale key.
+ * - `program`: the device runs on its own for `seconds` (a wash, a spin-dry), then stops; started with the `access` part closed (a washing machine's door).
+ * - `put_in`: what the hand holds goes into the container, when its access is open and the thing fits its inside.
+ * - `empty`: everything in the container goes out (a bin taken to the street).
+ * - `fill`: the bowl is filled from the hand (food it accepts, or water poured).
+ * - `relieve`: a body leaves `kind` in the basin (a toilet), which a flush washes away.
+ */
+export type UseSpec =
+  | { id: string; do: 'program'; device: string; seconds: number; label: string; access?: string }
+  | { id: string; do: 'put_in'; container: string; label: string }
+  | { id: string; do: 'empty'; container: string; label: string }
+  | { id: string; do: 'fill'; bowl: string; label: string }
+  | { id: string; do: 'relieve'; basin: string; kind: 'urine' | 'feces'; label: string }
 
 export interface MirrorSpec {
   id: string
@@ -457,6 +493,10 @@ export interface ObjectSpec {
   emitters?: EmitterSpec[]
   /** What holds water in it (a sink's basin, a toilet bowl). */
   basins?: BasinSpec[]
+  /** Bowls of food or water filled from the hand. */
+  bowls?: BowlSpec[]
+  /** What the object does with the hand or on its own time (see `UseSpec`). */
+  uses?: UseSpec[]
   mirrors?: MirrorSpec[]
   colliders?: ColliderSpec[]
   /** @deprecated Use the destruction SDK; see `DamageSpec`. */

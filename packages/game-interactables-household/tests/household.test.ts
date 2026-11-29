@@ -384,6 +384,15 @@ describe('kitchen and bathroom', () => {
     for (const c of s.colliders!) expect(c.id.startsWith('wall')).toBe(true)
   })
 
+  it('shower door swings out wider than a body (0.6 m across in the test room, 2 cm kept off each side) to walk in', () => {
+    const s = build('shower').spec
+    const door = s.parts!.find((p) => p.id === 'glass_door')!
+    expect(door.motion.kind).toBe('hinge')
+    expect(Math.abs(door.motion.angle ?? 0)).toBeGreaterThanOrEqual(Math.PI / 2)
+    const panel = s.soft!.find((x) => x.id === 'glass_door')!
+    expect(panel.size[0]).toBeGreaterThanOrEqual(0.7)
+  })
+
   it('toilet has a flush fixture and a lid part', () => {
     const s = build('toilet').spec
     expect(s.fixtures![0].kind).toBe('flush')

@@ -64,6 +64,9 @@ export function trashBin(c: Ctx): void {
   c.b('plain', -0.05, hy - 0.01, -hd - 0.004, 0.05, hy + 0.03, -hd + 0.03, 0x1e2022) // hinge block
   const slots = [...trashSlots(c, b, 2, 2, 0.28), ...trashSlots(c, { ...b, iy0: b.iy0 + 0.22 }, 2, 1, 0.2)]
   c.container({ id: 'bin', access: 'lid', from: [b.ix0, b.iy0, b.iz0], to: [b.ix1, rim, b.iz1], slots, loot: 'trash' })
+  // what the hand holds goes in (rubbish thrown away), and the whole bin can be emptied (taken out to the street)
+  c.add('uses', { id: 'throw', do: 'put_in', container: 'bin', label: 'use.put_in' })
+  c.add('uses', { id: 'empty', do: 'empty', container: 'bin', label: 'use.empty' })
   c.add('damage', { target: 'self', kind: 'plastic', hp: 40 })
 }
 
@@ -105,6 +108,9 @@ export function wheelieBin(c: Ctx): void {
   )
   const slots = [...trashSlots(c, b, 2, 3, 0.4), ...trashSlots(c, { ...b, iy0: b.iy0 + 0.3 }, 2, 2, 0.3)]
   c.container({ id: 'bin', access: 'lid', from: [b.ix0, b.iy0, b.iz0], to: [b.ix1, rim, b.iz1], slots, loot: 'trash' })
+  // what the hand holds goes in (rubbish thrown away), and the whole bin can be emptied (taken out to the street)
+  c.add('uses', { id: 'throw', do: 'put_in', container: 'bin', label: 'use.put_in' })
+  c.add('uses', { id: 'empty', do: 'empty', container: 'bin', label: 'use.empty' })
   c.add('damage', { target: 'self', kind: 'plastic', hp: 60 })
 }
 
@@ -263,10 +269,24 @@ export function dogHouse(c: Ctx): void {
   // cushion (on the grooves) + optional bowl
   c.b('fabric', x0 + t + 0.03, y0 + 0.014, z0 + t + 0.03, x1 - t - 0.03, y0 + 0.07, z1 - t - 0.2, c.accent(0x4a6a9a))
   c.b('fabric', x0 + t + 0.05, y0 + 0.07, z0 + t + 0.05, x1 - t - 0.05, y0 + 0.075, z1 - t - 0.22, mix(c.accent(0x4a6a9a), 0xffffff, 0.15))
-  if (c.M.variant !== 'no_bowl') {
-    const bx = x1 - 0.1
-    const bz = z1 + 0.11
-    c.cyl('metal', bx, 0, bz, 0.085, 0.045, 0xb4b8bc, 'cyl')
-    c.cyl('plain', bx, 0.045, bz, 0.07, 0.004, 0x7a5a30, 'cyl') // food, sitting on the rim
+  if (c.M.variant !== 'no_bowl') dogBowls(c, x0, x1, z1 + 0.11)
+}
+
+/** Size of a dog's bowl, metres, and what it holds full (kg of food, litres of water). */
+const DOG_BOWL = { radius: 0.085, height: 0.045, inner: 0.07, food: 0.3, water: 0.8 } as const
+
+/**
+ * The food bowl and the water bowl in front of the kennel, both empty: the hand fills them (`fill` uses), and the drawing shows what is in each by its level.
+ * The bowls stand clear of each other (their sides never touch, CLAUDE.md §13).
+ */
+function dogBowls(c: Ctx, x0: number, x1: number, bz: number): void {
+  const bowls = [
+    { id: 'food', holds: 'food' as const, x: x1 - 0.1, accepts: ['dog_food'], capacity: DOG_BOWL.food },
+    { id: 'water', holds: 'water' as const, x: x0 + 0.1, capacity: DOG_BOWL.water },
+  ]
+  for (const b of bowls) {
+    c.cyl('metal', b.x, 0, bz, DOG_BOWL.radius, DOG_BOWL.height, 0xb4b8bc, 'cyl')
+    c.add('bowls', { id: b.id, holds: b.holds, capacity: b.capacity, center: [round3(b.x), DOG_BOWL.height, round3(bz)], radius: DOG_BOWL.inner, depth: 0.012, ...(b.accepts ? { accepts: b.accepts } : {}) })
+    c.add('uses', { id: `fill_${b.id}`, do: 'fill', bowl: b.id, label: 'use.fill' })
   }
 }

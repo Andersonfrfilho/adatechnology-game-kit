@@ -187,11 +187,11 @@ when a body (the player, an object of the room) crosses it; whatever was already
 | WASD, Shift, Space | walk, run, jump |
 | 1-0, wheel | pick a tool from the hotbar |
 | Left button | use the tool (shoot, hit, flame, heat, throw, work a joint, extinguish, grab) |
-| E | grab / drop |
+| E | what the hand does with the aimed piece: one action (open, use, grab, push) runs at once; more than one opens the choice by priority (open or use before grab, grab before push), the first already picked (E or Enter runs it, the arrows move it). E again lets go of a piece being pushed; with something in hand E drops it |
 | R | rotate the held item |
 | Right button or G | throw |
 | L | sit on the seat aimed at (`seat.keys`, default `['KeyL']`) or get up when seated; hold it (`seat.holdSeconds`, 0.45 s) to lie down where the thing has a `lie` seat |
-| U | the action menu (`actionMenu.keys`, default `['KeyU']`; `actionMenu: false` leaves it out): everything that can be done with the aimed piece (sit, lie down, open or close, pick up, push, put in the bag, equip the weapon), each with its own key; a number or a click does it, Esc or U closes it |
+| U | the action menu (`actionMenu.keys`, default `['KeyU']`; `actionMenu: false` leaves it out): everything that can be done with the aimed piece (sit, lie down, open or close, its own controls from `TestableItem.controls` such as turning a TV on or running a wash, pick up, push only what stands on the floor to be pushed, put in the bag only when the bag takes it now, equip the weapon), each with its own key; a control that cannot run now is greyed with why; a number or a click does it, Esc or U closes it |
 | K | kick with the `kick` tool whatever is in hand (`kick.keys`, default `['KeyK']`; also the Kick button and `room.kick()`); a 250 J blunt blow, ten times the punch, that lands from the leg (`kickHeights`, every 10 cm from 0.25 to 0.85 m above the feet, level) on what stands low in front, else where the eye aims |
 | F | use a fluid item (drink); Z tilt; C fill from the tap; V pour (holding a fluid item); otherwise V toggles 1st/3rd person when a body is set (`setAvatar`), and kicks when there is none (Shift+V kicks with a body too; the `kick` tool whatever is selected) |
 | Tab | show / hide the panels |

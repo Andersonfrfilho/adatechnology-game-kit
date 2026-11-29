@@ -72,14 +72,19 @@ export const createInventory = (options: InventoryOptions): Inventory => {
   const fitsInBag = (item: ItemDef, stack: ItemStack, plan: ReturnType<typeof planSlots>, rest: { kg: number; litres: number }): TakeResult =>
     canTake(item, bag, { slots: slotList.length, loadKg: rest.kg, litres: rest.litres }, { count: stack.count, slotsNeeded: plan.newStacks.length, weightFactor: 1 - weightReduction })
 
-  const putInBag = (stack: ItemStack, rest: { kg: number; litres: number }): InventoryResult<{ slotIds: readonly number[] }> => {
+  /** Whether `stack` would go into the bag now, and the slots it would use; nothing changes. */
+  const planBag = (stack: ItemStack, rest: { kg: number; litres: number }): InventoryResult<{ plan: ReturnType<typeof planSlots> }> => {
     const item = items.get(stack.itemId)
     if (!item) return { ok: false, reason: 'unknown_item' }
     if (!Number.isInteger(stack.count) || stack.count < 1 || (stack.state !== undefined && stack.count !== 1)) return { ok: false, reason: 'bad_count' }
     const plan = planSlots(item, stack)
     const verdict = fitsInBag(item, stack, plan, rest)
-    if (verdict !== 'ok') return { ok: false, reason: verdict }
-    return { ok: true, slotIds: commit(stack, plan) }
+    return verdict === 'ok' ? { ok: true, plan } : { ok: false, reason: verdict }
+  }
+
+  const putInBag = (stack: ItemStack, rest: { kg: number; litres: number }): InventoryResult<{ slotIds: readonly number[] }> => {
+    const planned = planBag(stack, rest)
+    return planned.ok ? { ok: true, slotIds: commit(stack, planned.plan) } : planned
   }
 
   const findSlot = (slotId: number): number => slotList.findIndex((slot) => slot.slotId === slotId)
@@ -89,6 +94,11 @@ export const createInventory = (options: InventoryOptions): Inventory => {
       const stack: ItemStack = state === undefined ? { itemId, count } : { itemId, count, state }
       const now = totals()
       return putInBag(stack, { kg: now.kg, litres: now.litres })
+    },
+    canTake: ({ itemId, count = 1, state }) => {
+      const now = totals()
+      const planned = planBag(state === undefined ? { itemId, count } : { itemId, count, state }, { kg: now.kg, litres: now.litres })
+      return planned.ok ? { ok: true } : planned
     },
     hold: ({ itemId, state }) => {
       const item = items.get(itemId)

@@ -9,7 +9,7 @@ import type { GroundTileInfo } from '@adatechnology/game-destruction-three'
 
 import { createFallWatch } from './fall-watch'
 import type { FallReport } from './fall-watch'
-import { LANDING_MIN_SPEED, PLAYER_RADIUS, SLAM_MIN_SPEED, createBlockedTest } from './locomotion'
+import { LANDING_MIN_SPEED, PLAYER_RADIUS, SLAM_MIN_SPEED, createBlockedTest, stepOut } from './locomotion'
 import type { Locomotion, LocomotionContext } from './locomotion'
 
 /** What the engine path needs: the physics services of the room's loop and the numbers of the body. */
@@ -61,7 +61,7 @@ type Slam = { readonly speed: number; readonly x: number; readonly z: number }
  */
 export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine: EngineBody): Locomotion => {
   const { loop, world } = engine.services
-  const { blocked: blockedTest } = createBlockedTest(o)
+  const { blocked: blockedTest, outside } = createBlockedTest(o)
   const inVehicle: BodyId[] = []
   /** A car's bodies stop the walker's own capsule here, not the walker's sweeps (a car does not stop on its `agent` shadow, so the sweeps ignore it): the capsule at the wanted place meets one. */
   const meetsVehicle = (x: number, z: number, feet: number): boolean => world.overlapShape(STANDING_CAPSULE, [x, feet + PROBE_LIFT + STANDING_CAPSULE.halfHeight + STANDING_CAPSULE.radius, z], NO_ROTATION, inVehicle, { layers: VEHICLE_LAYER }) > 0
@@ -353,13 +353,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       wish.z += dz
       walker.read(now)
       const feet = now[1] as number
-      const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (PLAYER_RADIUS / 3)))
-      let x = now[0] as number
-      let z = now[2] as number
-      for (let i = 0; i < steps; i++) {
-        if (!blockedAt(x + dx / steps, z, PLAYER_RADIUS, feet, 'all')) x += dx / steps
-        if (!blockedAt(x, z + dz / steps, PLAYER_RADIUS, feet, 'all')) z += dz / steps
-      }
+      const [x, z] = stepOut({ blocked: (bx, bz, radius) => blockedAt(bx, bz, radius, feet, 'all'), outside }, [now[0] as number, now[2] as number], dx, dz)
       walker.teleport([x, feet, z])
       resync()
     },

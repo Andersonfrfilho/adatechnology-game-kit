@@ -360,7 +360,6 @@ const en: RoomStrings = {
     'act.menu.equip': 'Equip the weapon',
     'act.menu.hold': 'hold {key}',
     'act.menu.nothing': 'Nothing to do with this',
-    'act.menu.push_hint': 'Hold E against it and walk to push',
     'hud.cannot_grab': '{name} cannot be picked up',
     'hud.too_heavy': '{name} is too heavy ({kg} kg)',
     'hud.pinned': '{name} is pinned: {kg} kg rest on it, take that off first',
@@ -402,7 +401,7 @@ const en: RoomStrings = {
     'hud.tilt': 'tilt (hold)',
     'hud.equip': 'equip {weapon}',
 
-    'ui.help': 'Click: look · WASD: walk · Shift: run · C: crouch (tap stays, hold while pressed) · Space: jump · M: fly mode (noclip) · 1-0 / wheel: tool · ’ (key left of 1): every weapon by category · LMB: use (bare hands: punch; a melee weapon: strike) · E: grab/drop (hold against furniture: push) · F: use what is in the hand (eat, drink, take medicine, apply, use) · G or RMB: throw · R: reload · Q: fire mode · X: clear a jam · B: safety · H: weapon back to the hands from the holster or sling · Y: detonate charges set down · K: kick · L: sit/get up (hold: lie down) · U: actions of the aimed piece · N: strike combo on/off · Tab: panels · Esc: free the mouse',
+    'ui.help': 'Click: look · WASD: walk · Shift: run · C: crouch (tap stays, hold while pressed) · Space: jump · M: fly mode (noclip) · 1-0 / wheel: tool · ’ (key left of 1): every weapon by category · LMB: use (bare hands: punch; a melee weapon: strike) · E: use the aimed piece (open, use, grab, push; more than one: choose) / drop · F: use what is in the hand (eat, drink, take medicine, apply, use) · G or RMB: throw · R: reload · Q: fire mode · X: clear a jam · B: safety · H: weapon back to the hands from the holster or sling · Y: detonate charges set down · K: kick · L: sit/get up (hold: lie down) · U: actions of the aimed piece · N: strike combo on/off · Tab: panels · Esc: free the mouse',
     'ui.help.camera': 'V: 1st/3rd person (Shift+V: kick)',
     'ui.keys.title': 'Keys (F1 or ? to show and hide)',
     'ui.keys.badge': 'F1: keys',
@@ -865,7 +864,6 @@ const ptBR: RoomStrings = {
     'act.menu.equip': 'Equipar a arma',
     'act.menu.hold': 'segurar {key}',
     'act.menu.nothing': 'Nada para fazer com isto',
-    'act.menu.push_hint': 'Segure E encostado nela e ande para empurrar',
     'hud.cannot_grab': '{name} não dá para pegar',
     'hud.too_heavy': '{name} é pesado demais ({kg} kg)',
     'hud.pinned': '{name} está preso: tem {kg} kg em cima, tire isso antes',
@@ -907,7 +905,7 @@ const ptBR: RoomStrings = {
     'hud.tilt': 'inclinar (segurar)',
     'hud.equip': 'equipar {weapon}',
 
-    'ui.help': 'Clique: olhar · WASD: andar · Shift: correr · C: agachar (toque fixa, segurar só enquanto aperta) · Espaço: pular · M: modo livre / voo (noclip) · 1-0 / roda: ferramenta · ’ (tecla à esquerda do 1): todas as armas por categoria · botão esquerdo: usar (mão livre: soco; arma branca: golpear) · E: pegar/soltar (segurar encostado no móvel: empurrar) · F: usar o que está na mão (comer, beber, tomar remédio, aplicar, usar) · G ou botão direito: arremessar · R: recarregar · Q: modo de tiro · X: destravar · B: trava · H: arma do coldre/bandoleira de volta às mãos · Y: detonar cargas postas · K: chute · L: sentar/levantar (segurar: deitar) · U: ações da peça na mira · N: liga/desliga a sequência de golpes · Tab: painéis · Esc: soltar o mouse',
+    'ui.help': 'Clique: olhar · WASD: andar · Shift: correr · C: agachar (toque fixa, segurar só enquanto aperta) · Espaço: pular · M: modo livre / voo (noclip) · 1-0 / roda: ferramenta · ’ (tecla à esquerda do 1): todas as armas por categoria · botão esquerdo: usar (mão livre: soco; arma branca: golpear) · E: usar a peça na mira (abrir, usar, pegar, empurrar; mais de uma: escolher) / soltar · F: usar o que está na mão (comer, beber, tomar remédio, aplicar, usar) · G ou botão direito: arremessar · R: recarregar · Q: modo de tiro · X: destravar · B: trava · H: arma do coldre/bandoleira de volta às mãos · Y: detonar cargas postas · K: chute · L: sentar/levantar (segurar: deitar) · U: ações da peça na mira · N: liga/desliga a sequência de golpes · Tab: painéis · Esc: soltar o mouse',
     'ui.help.camera': 'V: 1ª/3ª pessoa (Shift+V: chute)',
     'ui.keys.title': 'Teclas (F1 ou ? mostra e esconde)',
     'ui.keys.badge': 'F1: teclas',
