@@ -474,7 +474,7 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     if (detonation.stunSeconds !== undefined) renderer.emit('flash', detonation.point, [0, 1, 0], 1, 1)
     // the player's share is read where they stood when it went off, not where they are when a spread blast ends
     const onPlayer = blastEffect(detonation, playerAt)
-    action('explode', translate('act.explode', { weapon: weaponName, energy: format(detonation.energy, 0), radius: format(reach, 1), n: reached }), {
+    action('explode', translate('act.explode', { weapon: weaponName, energy: format(detonation.energy, 0), radius: format(reach, 1), n: reached, x: format(detonation.point[0], 1), z: format(detonation.point[2], 1) }), {
       data: { weapon: projectile.weapon, explosive: detonation.explosive, cause: detonation.cause, energyJ: detonation.energy, radius: reach, point: detonation.point, player: onPlayer.zone, stunSeconds: onPlayer.stunSeconds },
     })
     if (onPlayer.zone !== 'none') {

@@ -39,6 +39,7 @@ export type {
   Mesh,
   MeshRange,
   Object3D,
+  GroundTileInfo,
   Piece,
   PieceLoad,
   LooseBody,

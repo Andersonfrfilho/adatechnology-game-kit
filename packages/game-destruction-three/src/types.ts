@@ -384,6 +384,8 @@ export interface DestructionRenderer {
   piece(objectId: string): Piece | null
   /** The weight resting on the piece now (kg) and what makes it, all the stack above it: the hands that take the piece take that too. Nothing for an object that is no piece. */
   loadOn(objectId: string): PieceLoad
+  /** The engine's ground tile under (x, z): what a body there stands on (`GroundTileInfo`). */
+  groundTileAt(x: number, z: number): GroundTileInfo
   /**
    * World boxes (`[minX, minY, minZ, maxX, maxY, maxZ]`) of the meshes of the object still drawn (of one part, with `partId`): what is broken, burned out or came off is not in
    * them. Empty when nothing is left.
@@ -493,3 +495,16 @@ export type { Quat, Vec3 }
 
 /** What rests on a piece (`DestructionRenderer.loadOn`): kilograms and the object ids of the stack above it, nearest first. */
 export type PieceLoad = { readonly kg: number; readonly objectIds: readonly string[] }
+
+/**
+ * The engine's ground tile under a point (`DestructionRenderer.groundTileAt`): `none` where no tile is laid (nothing to stand on), a level `slab` at `level`, or a height
+ * `field`; how many engine updates ago it was laid (null with none), whether the ground under it changed and waits to be read again (`dirty`) and whether the ground
+ * worker is making it (`pending`).
+ */
+export type GroundTileInfo = {
+  readonly kind: 'none' | 'slab' | 'field'
+  readonly level: number | null
+  readonly updatesAgo: number | null
+  readonly dirty: boolean
+  readonly pending: boolean
+}

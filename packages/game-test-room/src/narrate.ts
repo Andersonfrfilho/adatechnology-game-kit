@@ -387,7 +387,7 @@ export function createNarrator(c: NarrateContext) {
           c.log.add({
             ...base(ev, ev.part),
             type: 'explode',
-            text: t('ev.explode', { where: where(ev.object, ev.part), energy: num(ev.energy, 0), radius: num(ev.radius, 1) }),
+            text: t('ev.explode', { where: where(ev.object, ev.part), energy: num(ev.energy, 0), radius: num(ev.radius, 1), x: num(ev.point[0], 1), z: num(ev.point[2], 1) }),
             data: { energy: ev.energy, radius: ev.radius, point: ev.point },
           })
           break

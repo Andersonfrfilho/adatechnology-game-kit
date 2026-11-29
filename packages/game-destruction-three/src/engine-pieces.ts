@@ -27,6 +27,7 @@ import { EngineStatics } from './engine-statics'
 import type { StaticSolid } from './engine-statics'
 import { HINGE_RELEASE } from './internal'
 import type { PartBox, PieceBody, PieceRound, PieceSweepHit } from './internal'
+import type { GroundTileInfo } from './types'
 import { mergeFlushBoxes } from './merge-flush-boxes'
 import { PIECE_ROLLING_DAMPING } from './friction'
 
@@ -281,6 +282,8 @@ interface Tile {
   dirty: GroundRect | null
   /** The surface its bodies have (`groundMaterial`): set again on them when the ground there turns to another (a blast takes the asphalt off the soil). */
   material: Material
+  /** The update (`EnginePieces.updates`) it was last laid at. */
+  laidAt: number
 }
 
 /**
@@ -391,6 +394,15 @@ export class EnginePieces {
   /** The piece a body of the engine is, or undefined (a fixed body, someone else's). */
   pieceOfBody(body: BodyId): PieceBody | undefined {
     return this.byBody.get(body)
+  }
+
+  /** The ground tile under (x, z) as the engine has it now: none, a slab or a height field, how many updates ago it was laid, and whether it waits to be made again. */
+  groundTileAt(x: number, z: number): GroundTileInfo {
+    const key = (Math.floor(x / TILE) + TILE_KEY_ORIGIN) * TILE_KEY + (Math.floor(z / TILE) + TILE_KEY_ORIGIN)
+    const tile = this.tiles.get(key)
+    const pending = this.schedule?.pending.has(key) ?? false
+    if (!tile) return { kind: 'none', level: null, updatesAgo: null, dirty: false, pending }
+    return { kind: tile.slab ? 'slab' : 'field', level: tile.level, updatesAgo: this.updates - tile.laidAt, dirty: tile.dirty !== null, pending }
   }
 
   /** What rests on the piece now, all the stack above it (`engine-load.ts`): the hands that take it take that weight too. */
@@ -1614,7 +1626,7 @@ export class EnginePieces {
     const patch = made.patch ?? null
     // the patch the tile was made from before goes back for the next read (§8: one patch per tile, no more)
     if (tile?.patch && tile.patch !== patch) this.schedule?.givePatch(tile.patch.heights)
-    this.tiles.set(key, { ground, slab, steps, boxes: made.boxes, solid, volume, heights: made.heights, collision: made.collision, writes, samples: made.samples, patch, level: made.level, dirty, material })
+    this.tiles.set(key, { ground, slab, steps, boxes: made.boxes, solid, volume, heights: made.heights, collision: made.collision, writes, samples: made.samples, patch, level: made.level, dirty, material, laidAt: this.updates })
   }
 
   /** A tile whose ground did not change: its bodies take the surface there now (`groundMaterial`) if it is another. */
