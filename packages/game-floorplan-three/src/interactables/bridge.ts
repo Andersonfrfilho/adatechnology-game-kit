@@ -296,6 +296,7 @@ export function installInteractablesBridge(K: Kernel, shared: Shared): void {
     IV.isBlocked = ik.A.blockedOf(h.ctx.r as unknown as SourcePlan); /* the house's record is the plan's result (plus the decor items it added) */
     IV.pub = {
       active: true, world: w, plane: IV.plane, kit: ik, entries: IV.entries, circuits: IV.circuits, roomStates: IV.roomStates, warnings: IV.warnings, water: IV.water,
+      solidColliders: () => { const c = IV.collided; return c && c.size ? w.colliders().flatMap(k => { const floor = c.get(k.object); return floor === undefined ? [] : [{ ...k, floor }]; }) : []; },
       screens: IV.screens, effects: () => IV.efx || null,                              // TV screens (id -> kit screen) and the particle system (smoke), for whoever wants to inspect
       isBlocked: IV.isBlocked,                                                    // (x, z, floor) -> inside a wall (same check as the fitSweep of the furniture doors)
       furnitureObjects: (mid: string) => [...IV.entries.values()].filter(E => E.origin === mid),   // one PlantasSDK furniture can become several objects (sink = basin + cabinet + overhead)

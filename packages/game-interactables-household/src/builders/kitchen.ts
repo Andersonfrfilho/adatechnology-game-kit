@@ -413,10 +413,13 @@ export function shower(c: Ctx): void {
   )
   c.add('soft', { id: 'glass_door', kind: 'panel', anchor: [round3((hingeX + dx1) / 2), round3(gy + gh), zFront], size: [round3(dw), round3(gh), 0.01], stiffness: 18, damping: 6, maxAngle: 0.35, wind: 0, part: 'glass_door' })
   c.add('damage', { target: 'glass_door', kind: 'glass', hp: 25 })
-  // only the tiled walls block
+  // the tiled walls and the glass block a body; the door only while it is shut (open, a person walks in)
   c.spec.colliders = []
   c.collider('wall_back', -hw, 0, -hd, hw, h, -hd + 0.03)
   c.collider('wall_left', -hw, 0, -hd + 0.03, -hw + 0.03, h, hd - 0.05)
+  c.collider('glass_side', hw - 0.032, 0, -hd + 0.03, hw, h, hd)
+  if (hingeX - (-hw + 0.03) > 0.02) c.collider('glass_fixed', -hw + 0.03, 0, zFront - 0.004, hingeX - 0.004, h, zFront + 0.004)
+  c.add('colliders', { id: 'glass_door', center: [round3((hingeX + dx1) / 2), round3(h / 2), round3(zFront)], half: [round3(dw / 2), round3(h / 2), 0.004], part: 'glass_door', offWhenOpen: true })
 }
 
 /** How far the flush button goes down when pressed, metres (of its 12 mm over the lid). */

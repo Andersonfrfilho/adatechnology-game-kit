@@ -73,7 +73,7 @@ describe('runs in the engine', () => {
     expect(Math.abs(w.sway('curtain', 'panel_l').ax) + Math.abs(w.sway('curtain', 'panel_l').az)).toBeGreaterThanOrEqual(0)
   })
 
-  it('reports mirrors, clothesline poles only as colliders and the shower glass never as a collider', () => {
+  it('reports mirrors, clothesline poles only as colliders and the shower door as a collider only while it is shut', () => {
     const { w } = world()
     w.add('wardrobe', build('wardrobe').spec, { x: 0, y: 0, z: 0, ry: 0 })
     w.add('line', build('clothesline').spec, { x: 6, y: 0, z: 0, ry: 0 })
@@ -81,7 +81,11 @@ describe('runs in the engine', () => {
     expect(w.mirrors([0, 1.5, 2], 5, 3).length).toBeGreaterThan(0)
     const cols = w.colliders()
     expect(cols.filter((c) => c.object === 'line').length).toBe(2)
-    expect(cols.filter((c) => c.object === 'shower').every((c) => c.id.includes('wall'))).toBe(true)
+    const shower = (): string[] => w.colliders().filter((c) => c.object === 'shower').map((c) => c.id.split(':').at(-1) ?? c.id)
+    expect(shower()).toEqual(expect.arrayContaining(['wall_back', 'wall_left', 'glass_side', 'glass_door']))
+    w.setPart('shower', 'glass_door', 1, true)
+    expect(shower()).not.toContain('glass_door')
+    expect(shower()).toContain('glass_side')
   })
 })
 
