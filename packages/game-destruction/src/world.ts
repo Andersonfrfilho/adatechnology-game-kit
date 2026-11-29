@@ -3998,8 +3998,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * part's plane by its overload (`stress` past 1) so the cage bends under the load it carries until the part gives way. Emitted as one `expose` with
    * every bar that shows, so a renderer can replace the part's cage with it.
    */
-  const exposeRebar = (o: ObjRT, p: PartRT, src?: string) => {
-    settleStructure(o)
+  // `bowed`: the bars bow under the stress of the part (it needs the loads of the moment, `settleStructure`); a cut that let go of what stood on the part leaves them straight
+  const exposeRebar = (o: ObjRT, p: PartRT, src?: string, bowed = true) => {
+    if (bowed) settleStructure(o)
     const r = p.spec.reinforcement
     if (!r) return
     const [u, v] = planeAxes(p.thin)
@@ -4016,7 +4017,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         bars.push(...clipBarsToDisc(all, u, v, [lc[u], lc[v]], op.radius + 0.05))
       }
     }
-    const bow = clamp(((p.st.stress ?? 0) - 1) / 0.5, 0, 1)
+    const bow = bowed ? clamp(((p.st.stress ?? 0) - 1) / 0.5, 0, 1) : 0
     if (bow > 0) bars = bars.flatMap((bar, i) => bendBar(bar, p.thin, bow * BAR_BOW, i))
     // a member's stirrups show where its concrete went, around the bars they hold
     const stirrups = memberStirrups(p.dims, undefined, p.spec.structure?.role)
@@ -4272,9 +4273,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const units = cells.map((cell) => ({ center: toWorld(c, q, cell.center), size: [cell.size[0], cell.size[1], cell.size[2]] as Vec3 }))
     emit({ ...base(o, src), type: 'chip', part: p.spec.id, center, size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]], rotation: q, fragments, units })
     debris(o, p, p.mat.breakDebris, center, vec.normalize(vec.sub(center, wp), [0, 1, 0]), 14, 3, src)
-    if (p.spec.reinforcement) exposeRebar(o, p, src)
-    // a band of a member whose blocks all came out has no concrete left across its section: it is cut there (a round through the gap meets no concrete to wear any more)
-    if (wornLocally(p)) cutBandsGone(o, p, cells, d ?? vec.normalize(vec.sub(partXf(o, p).c, wp), [1, 0, 0]), src)
+    // a band of a member whose blocks all came out has no concrete left across its section: it is cut there (a round through the gap meets no concrete to wear any more);
+    // the cut bares the bars itself (`giveAtCut`), once
+    const cut = wornLocally(p) && cutBandsGone(o, p, cells, d ?? vec.normalize(vec.sub(partXf(o, p).c, wp), [1, 0, 0]), src)
+    if (p.spec.reinforcement && !cut) exposeRebar(o, p, src)
     if (p.structural && !isLost(p)) {
       solveStructure(o)
       collapseCheck(o, src)
@@ -4283,7 +4285,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /** The bands of a member (`MEMBER_BAND` along it) the `cells` that came out were in, now with no block left in them, are cut: the first one gives way there (`giveAtCut`). */
-  const cutBandsGone = (o: ObjRT, p: PartRT, cells: readonly UnitCell[], d: Vec3, src?: string) => {
+  const cutBandsGone = (o: ObjRT, p: PartRT, cells: readonly UnitCell[], d: Vec3, src?: string): boolean => {
     const along = p.dims.indexOf(Math.max(...p.dims))
     const bands = Math.max(1, Math.round(p.dims[along] / MEMBER_BAND))
     const height = p.dims[along] / bands
@@ -4296,9 +4298,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const center = -p.dims[along] / 2 + (band + 0.5) * height
       if (!grid.every((cell, i) => gone[i] === -1 || Math.abs(cell.center[along] - center) > height / 2 + 1e-6)) continue
       worn[band] = 1
-      giveAtCut(o, p, src, { at: alongAt(along, center), d })
-      return
+      return giveAtCut(o, p, src, { at: alongAt(along, center), d })
     }
+    return false
   }
 
   /**
@@ -4462,7 +4464,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // the bars still cross the cut: what stood above leans on them, it does not drop off them
     if (cut) hingeAcross(o, p, opened, { at: cut.at, d: cut.d, behind: memberSide(p) / 2 - REBAR_COVER, moment: barsMoment(p) }, src)
     loosened(o, opened, 'break', src)
-    exposeRebar(o, p, src)
+    // nothing rests on the bars at the cut any more: they show straight, the hinge bends them as what stood above leans (the host draws that)
+    exposeRebar(o, p, src, !cut)
     collapseCheck(o, src)
     return true
   }
