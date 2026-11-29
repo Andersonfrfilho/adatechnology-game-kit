@@ -1,6 +1,7 @@
 import { inferJoints } from '@adatechnology/game-destruction'
 import { structureFill } from './structure-fill.js'
 import { holdLooseGroups } from './hold-loose.js'
+import { upholster } from './upholstery.js'
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import type { DestructibleSpec, JointSpec, PartSpec } from '@adatechnology/game-contracts'
 
@@ -59,7 +60,7 @@ export interface FurnitureSpecResult {
   fixed: boolean
 }
 
-interface Drawn {
+export interface Drawn {
   id: string
   key: string
   /** Destruction material of this box when it is not the one of its key (the boards of a case: `hollowCases`). */
@@ -68,6 +69,8 @@ interface Drawn {
   position: [number, number, number]
   rotation: [number, number, number] | null
   color: number
+  /** Cloth over the part's thin faces (`PartSpec.layers`). */
+  layers?: PartSpec['layers']
   min: [number, number, number]
   max: [number, number, number]
 }
@@ -352,6 +355,7 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
   if (!drawn.length) throw new Error(`game-floorplan-three: the builder of "${name}" drew no box or cylinder`)
 
   hollowCases(drawn, name)
+  upholster(drawn, name)
   const boardsOf = splitTopsIntoBoards(drawn, materialOf, Boolean(opts.carcass))
   const parts: PartSpec[] = drawn.map((p) => {
     const thin = Math.min(...(p.shape.kind === 'box' ? p.shape.size : p.shape.kind === 'cylinder' ? [p.shape.radius * 2, p.shape.height] : [p.shape.radius * 2]))
@@ -367,6 +371,7 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
     const fill = structureFill(material, p.shape)
     if (fill < 1) part.fill = Math.round(fill * 1e4) / 1e4
     if (p.rotation) part.rotation = p.rotation
+    if (p.layers) part.layers = p.layers
     if (!LOOSE.has(material) && p.min[1] <= FLOOR_TOUCH) part.anchored = true
     // a book on a shelf is taken off it with one hand, and is called a book once it is off
     if (opts.carcass && LOOSE.has(material)) {
@@ -409,7 +414,7 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
   let top: FurnitureSpecResult['top'] = null
   for (const p of drawn) {
     const part = parts.find((x) => x.id === p.id)!
-    if (part.shape.kind === 'sphere' || part.rotation || part.material === 'fabric' || LOOSE.has(part.material)) continue
+    if (part.shape.kind === 'sphere' || part.rotation || part.material === 'fabric' || part.material === 'foam' || LOOSE.has(part.material)) continue
     const area = (p.max[0] - p.min[0]) * (p.max[2] - p.min[2])
     if (area < 0.6 * footprint || p.max[1] < 0.2) continue
     if (!top || p.max[1] > top.y + 1e-6) top = { part: p.id, y: p.max[1] }
