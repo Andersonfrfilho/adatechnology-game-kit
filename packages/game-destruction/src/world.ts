@@ -4406,6 +4406,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       style, dims: p.dims, thickness: p.thickness, grain, hit: hitLocal, fragmentSize: p.mat.fragmentSize ?? [0.04, 0.2], maxFragments, rnd: planRnd, sheet: p.mat.sheet,
       ...(p.mat.splitForm ? { form: p.mat.splitForm } : {}),
       ...(cutAt !== undefined ? { cut: { at: cutAt, gap: SEVER_BAND } } : {}),
+      ...(p.spec.solids ? { solids: p.spec.solids } : {}),
     })
     const holes = p.st.holes.length > 0 ? localHolesOf(p) : []
     const mass = p.st.mass

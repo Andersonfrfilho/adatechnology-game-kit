@@ -81,6 +81,7 @@ export type {
   PartSpec,
   PartState,
   PartStatus,
+  PartSolid,
   PartUnits,
   Quat,
   RayHit,
@@ -125,9 +126,9 @@ export interface MaterialThermal {
 }
 
 /**
- * How a wood-based material comes apart (`MaterialDef.splitForm`): `slivers` (solid wood: pointed splinters of many sizes along the grain, with
- * ragged ends), `plies` (plywood: thin splinters, and the veneer sheets peel apart in layers), `granules` (MDF, particle board: no grain, crumbly
- * lumps and dust).
+ * How a material comes apart (`MaterialDef.splitForm`): `slivers` (solid wood: pointed splinters of many sizes along the grain, with
+ * ragged ends), `plies` (plywood: thin splinters, and the veneer sheets peel apart in layers), `granules` (no grain: MDF and particle board in crumbly
+ * lumps and dust, foam torn into lumps).
  */
 export type SplitForm = 'slivers' | 'plies' | 'granules'
 

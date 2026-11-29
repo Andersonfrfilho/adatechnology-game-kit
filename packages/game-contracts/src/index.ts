@@ -42,6 +42,7 @@ export type {
   PartBreach,
   PartState,
   PartStatus,
+  PartSolid,
   PartUnits,
   Quat,
   RayHit,

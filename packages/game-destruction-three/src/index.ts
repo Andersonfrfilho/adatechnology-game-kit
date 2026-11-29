@@ -36,6 +36,7 @@ export type {
   BindOptions,
   DestructionRenderer,
   ExplodeOptions,
+  FireStyle,
   Mesh,
   MeshRange,
   Object3D,

@@ -1944,16 +1944,17 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   // ---------------------------------------------------------------------------------------------------------------------------------------
   const fireZones: FireZone[] = []
   const burningStains: BurningStain[] = []
-  // a pool of fuel burning (a molotov's zone, a fuel stain on fire): the fire sound of a liquid, from when it lights to when it goes out
+  // a pool of fuel burning (a molotov's zone, a fuel stain on fire): the fire sound of a liquid, from when it lights to when it goes out (its flames with it)
   const poolFire = (point: Vec3, burning: boolean): void => playSound(burning ? 'burn_loop' : 'burn_end', point, 0.5, { fuel: 'liquid' })
-  const dropZone = (i: number): void => {
-    const [zone] = fireZones.splice(i, 1)
-    if (zone) poolFire(zone.point, false)
+  let poolFires = 0
+  const dropFire = (list: Array<FireZone | BurningStain>, i: number): void => {
+    const [fire] = list.splice(i, 1)
+    if (!fire) return
+    renderer.stopBurn(fire.key)
+    poolFire('point' in fire ? fire.point : fire.center, false)
   }
-  const dropStain = (i: number): void => {
-    const [stain] = burningStains.splice(i, 1)
-    if (stain) poolFire(stain.center, false)
-  }
+  const dropZone = (i: number): void => dropFire(fireZones, i)
+  const dropStain = (i: number): void => dropFire(burningStains, i)
   const stainRadius = (s: StainState): number => {
     let sum = 0
     for (const r of s.front) sum += r
@@ -1970,7 +1971,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       if (fluids.liquids.get(s.liquid)?.flammable) {
         if (stainBurning(s)) continue
         const seconds = Math.max(3, Math.min(20, 4 + s.liters * 30 + stainRadius(s) * 6))
-        burningStains.push({ center: [s.center[0], s.center[1], s.center[2]], remaining: seconds, acc: 0 })
+        burningStains.push({ key: `stain#${++poolFires}`, center: [s.center[0], s.center[1], s.center[2]], remaining: seconds, acc: 0 })
         poolFire([s.center[0], s.center[1], s.center[2]], true)
         lit = true
         log.add({
@@ -2001,9 +2002,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
         igniteNear(z.point, z.radius)
         z.acc = 0
       }
-      const a = rnd() * Math.PI * 2
-      const r = Math.sqrt(rnd()) * z.radius
-      renderer.emit('fire', [z.point[0] + Math.cos(a) * r, z.point[1] + 0.05, z.point[2] + Math.sin(a) * r], [0, 1, 0], 2, 1.5)
+      renderer.burnAt(z.key, z.point, z.radius, z.remaining)
       if (z.remaining <= 0) dropZone(i)
     }
     if (burningStains.length) {
@@ -2018,10 +2017,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
           hitFireAround([b.center[0], b.center[1] + 0.1, b.center[2]], r + 0.2, 800, b.acc)
           b.acc = 0
         }
-        const a = rnd() * Math.PI * 2
-        const rr = Math.sqrt(rnd()) * r
-        renderer.emit('fire', [b.center[0] + Math.cos(a) * rr, b.center[1] + 0.05, b.center[2] + Math.sin(a) * rr], [0, 1, 0], 3, 1.8)
-        if (rnd() < 0.2) renderer.emit('smoke', [b.center[0], b.center[1] + 0.3, b.center[2]], [0, 1, 0], 1, 1)
+        renderer.burnAt(b.key, b.center, r, b.remaining)
         if (b.remaining <= 0 || !st) {
           fluids.clearStains(b.center, r + 0.1)
           log.add({ channel: 'event', type: 'stain_burned', text: t('ev.stain_burned'), data: { point: b.center } })
@@ -2583,7 +2579,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
 
   const startFire = (weapon: string, at: Vec3, fire: { temperature: number; radius: number; seconds: number }, impact: boolean): void => {
     fluids.splash('fuel', [at[0], Math.max(at[1], groundAt(at[0], at[2])), at[2]], 0.5)
-    const zone: FireZone = { point: [at[0], Math.max(0.02, groundAt(at[0], at[2])), at[2]], radius: fire.radius, temperature: fire.temperature, remaining: fire.seconds, acc: 0 }
+    const zone: FireZone = { key: `zone#${++poolFires}`, point: [at[0], Math.max(0.02, groundAt(at[0], at[2])), at[2]], radius: fire.radius, temperature: fire.temperature, remaining: fire.seconds, acc: 0 }
     fireZones.push(zone)
     poolFire(zone.point, true)
     renderer.emit('fire', at, [0, 1, 0], 24, 3)

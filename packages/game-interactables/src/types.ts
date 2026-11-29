@@ -111,6 +111,11 @@ export interface PartDestruction {
    * concrete its cage (`PartSpec.reinforcement` of the destruction SDK), so a hit chips the concrete off where it lands, the bars show there and bend under the load.
    */
   reinforcement?: { material: string; spacing: number; diameter: number }
+  /**
+   * Masonry laid in units (a brick barbecue, a fireplace): the size of one unit (length, height, depth in metres), its bond and the SDK material of the joints. A host
+   * gives the masonry its units (`PartSpec.units` of the destruction SDK), so a hit knocks bricks out where it lands and the part breaks into bricks and rubble, not into blocks.
+   */
+  units?: { size: [number, number, number]; bond: 'running' | 'stack'; mortar: string }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------

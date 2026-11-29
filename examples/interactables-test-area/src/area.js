@@ -26,8 +26,9 @@ import { createFixtureStreams } from './fixture-streams.js'
 /** @typedef {PrimShape & { fn: PrimFn; args: unknown[] }} Prim */
 /** @typedef {{ id: string; pivot: number[]; ry: number; prims: Prim[] }} PartRecord */
 /** @typedef {{ indices: number[]; box: number[]; vol: number; keys: Set<string>; area: Record<string, number> }} Cluster */
-/** @typedef {{ id: string; indices: number[]; box: number[]; vol: number; material: string; key: string; mover: false; tag?: undefined; source?: undefined }} BodyPiece */
-/** @typedef {{ id: string; source: PartSpec; indices: number[]; box: number[]; vol: number; material: string; mover: true; tag: Partial<PartDestruction>; key?: undefined }} MoverPiece */
+/** @typedef {{ id: string; indices: number[]; box: number[]; vol: number; material: string; key: string; mover: false; tag?: undefined; source?: undefined; solids?: PartSolid[] }} BodyPiece */
+/** @typedef {{ id: string; source: PartSpec; indices: number[]; box: number[]; vol: number; material: string; mover: true; tag: Partial<PartDestruction>; key?: undefined; solids?: PartSolid[] }} MoverPiece */
+/** @typedef {import('@adatechnology/game-contracts').PartSolid} PartSolid */
 /** @typedef {BodyPiece | MoverPiece} AnyPiece */
 /** @typedef {import('@adatechnology/game-contracts').PartSpec} DestructionPart */
 /** @typedef {{ explodes?: PartDestruction['explodes']; contains?: PartDestruction['contains']; mass?: number; hp?: number; thickness?: number; anchored?: boolean; reinforcement?: DestructionPart['reinforcement']; units?: DestructionPart['units']; structure?: DestructionPart['structure'] }} PartExtra */
@@ -160,6 +161,27 @@ function describePrimitive(fn, a) {
 }
 
 const unionBox = (/** @type {number[]} */ a, /** @type {number[]} */ b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])]
+/** Thickest panel that is a skin on a thicker one (`clusterStatics`), metres; how far apart they may be, and the share of the skin's face the other must cover. */
+const SKIN_MAX = 0.004
+const SKIN_GAP = 0.001
+const SKIN_COVER = 0.9
+const thinnestOf = (/** @type {number[]} */ b) => Math.min(b[3] - b[0], b[4] - b[1], b[5] - b[2])
+/**
+ * The share of the face of the thin box `skin` (across its thinnest axis) that box `under` covers.
+ * @param {number[]} skin
+ * @param {number[]} under
+ */
+const coverOf = (skin, under) => {
+  const sizes = [skin[3] - skin[0], skin[4] - skin[1], skin[5] - skin[2]]
+  const thin = sizes.indexOf(Math.min(...sizes))
+  let share = 1
+  for (let k = 0; k < 3; k++) {
+    if (k === thin) continue
+    const overlap = Math.max(0, Math.min(skin[k + 3], under[k + 3]) - Math.max(skin[k], under[k]))
+    share *= overlap / Math.max(sizes[k], 1e-9)
+  }
+  return share
+}
 const boxVolume = (/** @type {number[]} */ b) => Math.max(1e-9, (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]))
 const boxGap = (/** @type {number[]} */ a, /** @type {number[]} */ b) => {
   const dx = Math.max(0, a[0] - b[3], b[0] - a[3])
@@ -168,24 +190,56 @@ const boxGap = (/** @type {number[]} */ a, /** @type {number[]} */ b) => {
   return Math.hypot(dx, dy, dz)
 }
 const centre = (/** @type {number[]} */ b) => [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2]
+/** Thinnest side a drawn solid is given (a plane is drawn with none), metres. */
+const SOLID_MIN = 0.002
+/**
+ * The solids a piece is drawn with (each primitive's box), in the piece's own space, centred on its box: the world breaks the piece into fragments of these, never of the
+ * air the piece's box holds between them (a cabinet's boards, a sofa's cushions and frame, the courses of a barbecue). A piece of one primitive is its box and needs none.
+ * @param {ReadonlyArray<{ aabb: number[] }>} prims
+ * @param {number[]} box
+ * @returns {PartSolid[] | undefined}
+ */
+function solidsOf(prims, box) {
+  if (prims.length < 2) return undefined
+  const c = centre(box)
+  return prims.map((p) => {
+    const at = centre(p.aabb)
+    return {
+      center: /** @type {Triple} */ ([round(at[0] - c[0]), round(at[1] - c[1]), round(at[2] - c[2])]),
+      size: /** @type {Triple} */ ([0, 1, 2].map((k) => round(Math.max(SOLID_MIN, p.aabb[k + 3] - p.aabb[k])))),
+    }
+  })
+}
 
 /**
- * The part's closed-pose box in object space: the drawn boxes are relative to the pivot and turned by `ry`.
+ * The box of one primitive of a part in object space, closed pose: the drawn boxes are relative to the pivot and turned by `ry`.
+ * @param {PartRecord} rec
+ * @param {{ aabb: number[] }} p
+ * @returns {number[]}
+ */
+function primBoxInObject(rec, p) {
+  /** @type {number[] | null} */
+  let box = null
+  for (const sx of [p.aabb[0], p.aabb[3]])
+    for (const sy of [p.aabb[1], p.aabb[4]])
+      for (const sz of [p.aabb[2], p.aabb[5]]) {
+        const v = rec.ry ? rotY([sx, sy, sz], rec.ry) : [sx, sy, sz]
+        const w = [v[0] + rec.pivot[0], v[1] + rec.pivot[1], v[2] + rec.pivot[2]]
+        box = box ? unionBox(box, [...w, ...w]) : [...w, ...w]
+      }
+  return /** @type {number[]} */ (box)
+}
+
+/**
+ * The part's closed-pose box in object space.
  * @param {PartRecord} rec
  */
 function partBox(rec) {
   /** @type {number[] | null} */
   let box = null
   for (const p of rec.prims) {
-    const lo = [p.aabb[0], p.aabb[1], p.aabb[2]]
-    const hi = [p.aabb[3], p.aabb[4], p.aabb[5]]
-    for (const sx of [lo[0], hi[0]])
-      for (const sy of [lo[1], hi[1]])
-        for (const sz of [lo[2], hi[2]]) {
-          const v = rec.ry ? rotY([sx, sy, sz], rec.ry) : [sx, sy, sz]
-          const w = [v[0] + rec.pivot[0], v[1] + rec.pivot[1], v[2] + rec.pivot[2]]
-          box = box ? unionBox(box, [...w, ...w]) : [...w, ...w]
-        }
+    const b = primBoxInObject(rec, p)
+    box = box ? unionBox(box, b) : b
   }
   return box
 }
@@ -303,6 +357,17 @@ function clusterStatics(type, spec, statics) {
     merge(best, small)
     pieces = pieces.filter((/** @type {Cluster} */ p) => p !== small)
     return true
+  }
+  // 0. skins: a panel a few millimetres thin laid on the face of a thicker one (the lighter inside of a bin's wall) is that panel's face, not a piece of its own: it
+  // goes with the panel it covers and breaks with it, never stays standing as a plate once the wall is gone
+  for (const p of pieces.slice()) {
+    if (glassy(p) || pieces.length < 2) continue
+    const thin = thinnestOf(p.box)
+    if (thin > SKIN_MAX) continue
+    const host = pieces.find((q) => q !== p && !glassy(q) && thinnestOf(q.box) > thin && boxGap(p.box, q.box) <= SKIN_GAP && coverOf(p.box, q.box) >= SKIN_COVER)
+    if (!host) continue
+    merge(host, p)
+    pieces = pieces.filter((q) => q !== p)
   }
   // 1. specks (screws, hinges, handles): smaller than 2 cm in every direction
   for (const p of pieces.slice()) if (size(p) < 0.02 && pieces.length > 1 && !glassy(p)) absorb(p)
@@ -428,7 +493,8 @@ function analyse(hh, type, GT) {
     const dominant = Object.entries(c.area).sort((a, b) => b[1] - a[1])[0][0]
     const material = materialFor(type, spec, dominant, c.box)
     const base = dominant === 'emissive' ? 'screen' : material
-    pieces.push({ id: unique(base), indices: c.indices, box: c.box, vol: c.vol, material, key: dominant, mover: false })
+    const solids = solidsOf(c.indices.map((i) => rec.statics[i]), c.box)
+    pieces.push({ id: unique(base), indices: c.indices, box: c.box, vol: c.vol, material, key: dominant, mover: false, ...(solids ? { solids } : {}) })
   }
   // objects drawn only as wires (conduit runs) have no primitives: each wire is one piece, a box around its points
   if (!pieces.length) {
@@ -458,7 +524,8 @@ function analyse(hh, type, GT) {
     if (!box) continue
     const vol = r.prims.reduce((s, q) => s + q.vol, 0)
     const d = /** @type {Partial<PartDestruction>} */ (p.destruction ?? {})
-    movers.push({ id: /** @type {string} */ (partIds.get(p.id)), source: p, indices: [], box, vol, material: d.material ?? spec.destruction?.material ?? 'plastic', mover: true, tag: d })
+    const solids = solidsOf(r.prims.map((q) => ({ aabb: primBoxInObject(r, q) })), box)
+    movers.push({ id: /** @type {string} */ (partIds.get(p.id)), source: p, indices: [], box, vol, material: d.material ?? spec.destruction?.material ?? 'plastic', mover: true, tag: d, ...(solids ? { solids } : {}) })
   }
 
   const toPart = (/** @type {AnyPiece} */ pc, /** @type {PartExtra} */ extra = {}) => {
@@ -472,6 +539,7 @@ function analyse(hh, type, GT) {
       position: /** @type {Triple} */ (c.map((v) => round(v))),
       fill: round(pc.material === 'foam' || pc.material === 'fabric' ? fill * 0.5 : fill, 3),
       tags: [type, ...(pc.tag?.piece ? [pc.tag.piece] : [])],
+      ...(pc.solids ? { solids: pc.solids } : {}),
     }
     return Object.assign(part, extra)
   }
@@ -500,6 +568,10 @@ function analyse(hh, type, GT) {
       extra.units = { size: [CAGE_UNIT, CAGE_UNIT, round(side)], bond: 'stack', mortar: pc.material }
       extra.structure = { role: 'column' }
     }
+    // masonry laid in units (a brick barbecue, a fireplace): each piece of its material is laid in the body's bricks, so a hit knocks bricks out where it lands and the
+    // piece breaks into bricks and rubble, not into blocks of the piece's size
+    const laid = body.units
+    if (laid && !pc.mover && pc.material === body.material && !extra.units) extra.units = { size: [laid.size[0], laid.size[1], laid.size[2]], bond: laid.bond, mortar: laid.mortar }
     const own = pc.mover ? pc.tag : null
     if (own?.explodes) extra.explodes = { ...own.explodes }
     if (own?.contains) extra.contains = { ...own.contains }

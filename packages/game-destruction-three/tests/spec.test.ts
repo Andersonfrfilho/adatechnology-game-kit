@@ -178,10 +178,12 @@ describe.skipIf(!hasCore)('a root scaled down to metres', () => {
     const normal = new THREE.Vector3(1, 0, 0).transformDirection(root.matrixWorld)
     world.emit({ type: 'hole', object: 'can', part: 'body', worldPoint: [side.x, side.y, side.z], hole: { point: [side.x, side.y, side.z], normal: [normal.x, normal.y, normal.z], diameter: 0.01, through: false } })
     renderer.update(0.016)
-    expect(body.children).toHaveLength(1)
-    const local = body.children[0].position
-    expect(Math.hypot(local.x, local.z)).toBeCloseTo(0.33, 1)
-    expect(local.y).toBeCloseTo(0, 2)
+    // the dark hole over the ring of bare steel round it (sheet metal), both on the drawn surface
+    expect(body.children).toHaveLength(2)
+    for (const decal of body.children) {
+      expect(Math.hypot(decal.position.x, decal.position.z)).toBeCloseTo(0.33, 1)
+      expect(decal.position.y).toBeCloseTo(0, 2)
+    }
   })
 })
 

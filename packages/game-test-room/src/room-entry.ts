@@ -36,6 +36,8 @@ export interface Entry {
 }
 
 export interface FireZone {
+  /** The renderer's place on fire (`DestructionRenderer.burnAt`). */
+  key: string
   point: Vec3
   radius: number
   temperature: number
@@ -44,6 +46,7 @@ export interface FireZone {
 }
 
 export interface BurningStain {
+  key: string
   center: Vec3
   remaining: number
   acc: number

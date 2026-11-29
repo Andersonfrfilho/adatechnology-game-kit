@@ -5,7 +5,7 @@ import type { PartDestruction } from '@adatechnology/game-interactables'
  * on the SDK; the host maps the tags to the SDK's parts. `body` is the default for everything that is not a movable part.
  */
 export interface TypeDestruction {
-  body: { material: string; joint: string; reinforcement?: PartDestruction['reinforcement'] }
+  body: { material: string; joint: string; reinforcement?: PartDestruction['reinforcement']; units?: PartDestruction['units'] }
   /** First match wins. A string matches the part id exactly, a RegExp is tested against it. */
   parts: Array<[string | RegExp, PartDestruction]>
 }
@@ -22,6 +22,8 @@ const bin: TypeDestruction = { body: { material: 'plastic', joint: 'fused' }, pa
 const upholstery = { material: 'fabric', joint: 'glue' }
 /** The cage of a small concrete pole (the padrão's): 10 mm bars, 10 cm apart (`PartDestruction.reinforcement`). */
 const POLE_CAGE = { material: 'steel', spacing: 0.1, diameter: 0.01 }
+/** Solid fired-clay bricks (23 x 7.5 x 11 cm, the courses the barbecue and the fireplace are drawn in) laid in running bond on cement mortar. */
+const BRICKWORK = { size: [0.23, 0.075, 0.11] as [number, number, number], bond: 'running' as const, mortar: 'mortar' }
 
 export const DESTRUCTION: Record<string, TypeDestruction> = {
   fridge: fridgeLike,
@@ -78,13 +80,13 @@ export const DESTRUCTION: Record<string, TypeDestruction> = {
     parts: [['flap', door('steel', 'hinge', 'flap')], ['flag', { material: 'steel', joint: 'hinge', piece: 'flag' }]],
   },
   dog_house: { body: { material: 'plywood', joint: 'nail' }, parts: [] },
-  bbq: { body: { material: 'brick', joint: 'mortar' }, parts: [['counter_door', door('steel')]] },
+  bbq: { body: { material: 'brick', joint: 'mortar', units: BRICKWORK }, parts: [['counter_door', door('steel')]] },
   bunk_bed: { body: { material: 'wood_soft', joint: 'screw' }, parts: [] },
   wood_stove: {
     body: { material: 'cast_iron', joint: 'bolt' },
     parts: [['firebox_door', { material: 'cast_iron', joint: 'hinge', piece: 'door' }]],
   },
-  fireplace: { body: { material: 'brick', joint: 'mortar' }, parts: [] },
+  fireplace: { body: { material: 'brick', joint: 'mortar', units: BRICKWORK }, parts: [] },
   outhouse: {
     body: { material: 'wood_soft', joint: 'nail' },
     parts: [['door', door('wood_soft', 'hinge', 'door')], ['seat_lid', door('wood_soft', 'hinge', 'lid')]],

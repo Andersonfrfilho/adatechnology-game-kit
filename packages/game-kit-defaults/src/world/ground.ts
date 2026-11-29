@@ -25,7 +25,8 @@ export const GROUND_BURST_MAX = 28
 const GROUND_BURST_PER_METRE = 30
 const GROUND_DUST_RADIUS = 0.2
 const GROUND_FIRE_EVERY = 0.3
-const SMOKE_CHANCE = 0.25
+/** Radius of the fire of one burning cell of the terrain (half its `FIRE_CELL` of 0.5 m). */
+const GROUND_FIRE_RADIUS = 0.25
 
 /** What stands over the terrain at a point: the height of its top, 0 where there is none. */
 export type GroundProvider = (x: number, z: number) => number
@@ -138,11 +139,8 @@ export function createGround(deps: GroundDeps): KitWorldGround {
       if (fireClock < GROUND_FIRE_EVERY) return
       fireClock = 0
       const renderer = deps.renderer()
-      for (const [x, z] of terrain.burningPoints()) {
-        const y = terrain.heightAt(x, z)
-        renderer.emit('fire', [x, y + 0.05, z], [0, 1, 0], 3, 1.6)
-        if (deps.random() < SMOKE_CHANCE) renderer.emit('smoke', [x, y + 0.2, z], [0, 1, 0], 1, 1)
-      }
+      // each burning cell is a place on fire the renderer keeps lit (`burnAt`, in its fire style) while the next round still finds it burning
+      for (const [x, z] of terrain.burningPoints()) renderer.burnAt(`ground:${x.toFixed(2)},${z.toFixed(2)}`, [x, terrain.heightAt(x, z), z], GROUND_FIRE_RADIUS, GROUND_FIRE_EVERY * 2)
     },
     showBlow,
     resetFire() {

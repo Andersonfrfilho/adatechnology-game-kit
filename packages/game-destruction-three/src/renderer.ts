@@ -19,6 +19,7 @@ import type { Bound, HostVis, MeshVis, PartBox, PartVis, PieceBody, PieceRound }
 import { isTurned } from './internal'
 import { drawnSolidsOf } from './drawn-solids'
 import { builtSolidsOf, isRoundSolid } from './built-solids'
+import { PlaceFires } from './place-fires'
 import type { BuiltSolid } from './built-solids'
 import { OWN_MESH, RANGED, hollowBoxesOf } from './drawn-boxes'
 import { isRigidPose } from './rigid-pose'
@@ -41,7 +42,7 @@ import { familyPlay, HitPoints } from './debris-events'
 import type { FamilyPlay } from './debris-events'
 import type { DeferredQueue, WarmUpProbes } from '@adatechnology/game-contracts'
 import { warmUpDestructionJit } from './jit-warmup'
-import type { DeferredQueueRegistration, DestructionRenderer, BindOptions, MakePieceOptions, ExplodeOptions, Mesh, MeshRange, Object3D, GroundTileInfo, Piece, PieceLoad, RendererOptions, SolidBox, SoundDetail, ThreeNamespace } from './types'
+import type { DeferredQueueRegistration, DestructionRenderer, BindOptions, MakePieceOptions, ExplodeOptions, FireStyle, Mesh, MeshRange, Object3D, GroundTileInfo, Piece, PieceLoad, RendererOptions, SolidBox, SoundDetail, ThreeNamespace } from './types'
 import { showCollapsedRanges, Visuals } from './visual'
 import { SettlementView } from './settlement'
 import { SettledBatches } from './settled-batches'
@@ -76,6 +77,14 @@ const CRATER_RADIUS = 2.5
 const CRATER_MIN_RADIUS = 0.012
 const CRATER_LIGHTEN = 0.12
 const WOOD_RIM = 1.5
+/**
+ * A round through sheet metal (an appliance's shell, a car's body) bends the edge of its hole in and knocks the paint off round it: bare steel shows in a ring a little
+ * wider than the hole, the bright dent of the metal family (`DebrisMark` 'dent'). Radius per hole diameter, its least (m), and the colour of bare steel where the
+ * material gives none of its own (`visual.innerColor`).
+ */
+const METAL_RIM = 1.6
+const METAL_RIM_MIN = 0.005
+const BARE_STEEL = 0xc4c8cc
 
 type Ev<T extends DestructionEvent['type']> = Extract<DestructionEvent, { type: T }>
 
@@ -499,6 +508,10 @@ class Renderer implements DestructionRenderer {
   private readonly scene: THREE_NS.Scene
   private readonly quality: 'low' | 'medium' | 'high'
   private readonly low: boolean
+  /** How fire and smoke are drawn (`RendererOptions.fireStyle`). */
+  private readonly fireStyle: FireStyle
+  /** The places a host keeps on fire (`burnAt`). */
+  private readonly placeFires: PlaceFires
   private readonly groundAt: (x: number, z: number) => number
   private readonly gravity: number
   private readonly autoSplit: boolean
@@ -682,6 +695,7 @@ class Renderer implements DestructionRenderer {
     this.scene = o.scene
     this.quality = o.quality ?? 'medium'
     this.low = this.quality === 'low'
+    this.fireStyle = o.fireStyle ?? 'volumetric'
     this.groundAt = o.groundAt ?? (() => 0)
     this.gravity = o.gravity ?? 9.81
     this.autoSplit = o.autoSplit !== false
@@ -709,6 +723,7 @@ class Renderer implements DestructionRenderer {
     this.ground = new GroundSpots(THREE, o.scene, this.groundAt, 48)
     if (!o.vfx) warnOnce('game-destruction-three.own-effects-world', 'game-destruction-three made an effects world of its own because the host lent none (options.vfx); pass the host effects so the effects share one budget')
     this.vfx = stampSource(o.vfx ?? createVfx({ profile: this.quality, gravity: this.gravity, groundAt: this.groundAt, sprites: { capacity: maxParticles, density: this.low ? 0.6 : 1 } }), () => this.emitting)
+    this.placeFires = new PlaceFires(this.vfx, this.fireStyle, () => this.rng())
     this.ownVfx = o.vfx ? undefined : createVfxRenderer(THREE, { scene: o.scene, camera: o.camera ?? new THREE.PerspectiveCamera(), vfx: this.vfx, pointScale: o.pointScale ?? 700 })
     this.stopLanding = this.vfx.onLand(this.owner, (x, _y, z, color, tag) => {
       const home = this.homeTags[tag - 1] ?? ''
@@ -1384,6 +1399,7 @@ class Renderer implements DestructionRenderer {
     this.restoreStepPose()
     dt = clamp(dt, 0, 0.1)
     this.time += dt
+    this.placeFires.update(this.time)
     this.work?.beginFrame()
     if (!this.attached) this.drainQueue()
     this.checkBroken()
@@ -2371,7 +2387,7 @@ class Renderer implements DestructionRenderer {
     this.sound(shotKey(def), ev.worldPoint, 0.6, impactSoundKeys(pv.material, def, ev.blow))
   }
 
-  /** The mark of one hole on the mesh of `pv` nearest to the world `point`: a star crack in glass, a ragged rim and a dark disc elsewhere. */
+  /** The mark of one hole on the mesh of `pv` nearest to the world `point`: a star crack in glass; elsewhere a dark disc over its rim (torn wood, a masonry crater, bare steel). */
   private drawHoleMark(pv: PartVis, point: Vec3, normal: THREE_NS.Vector3, diameter: number, time: number): void {
     const def = this.world.materials.get(pv.material)
     const look = debrisLook(def, 'shot')
@@ -2389,6 +2405,8 @@ class Renderer implements DestructionRenderer {
     // masonry and concrete crater around the hole: the patch of fresh broken material under the dark hole
     const core = look.mark === 'crater' ? def?.visual?.innerColor : undefined
     if (core !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(CRATER_MIN_RADIUS, diameter * CRATER_RADIUS), lighten(core, CRATER_LIGHTEN))
+    // sheet metal shows bare bright steel round the hole, where the paint came off the bent edge
+    if (look.mark === 'dent') this.visuals.addSpall(mv, wp, normal, Math.max(METAL_RIM_MIN, diameter * METAL_RIM), def?.visual?.innerColor ?? BARE_STEEL)
     this.visuals.addHole(mv, wp, normal, diameter)
   }
 
@@ -4190,6 +4208,12 @@ class Renderer implements DestructionRenderer {
     f.follow.x = c.x
     f.follow.y = bb.min.y
     f.follow.z = c.z
+    if (this.fireStyle === 'particles') {
+      // the flat style: flames and a puff of smoke let off where the part burns, frame by frame
+      const size = bb.getSize(this.v2)
+      this.placeFires.burn(`${f.object}|part`, [c.x, bb.min.y, c.z], clamp(Math.max(size.x, size.z) * 0.5, 0.12, 1.2), 0, this.time)
+      return
+    }
     if (f.handle !== undefined) return
     const size = bb.getSize(this.v2)
     const radius = clamp(Math.max(size.x, size.z) * 0.5, 0.12, 1.2)
@@ -4255,6 +4279,14 @@ class Renderer implements DestructionRenderer {
   // ----------------------------------------------------------------------------------------------------------------------------------
   // Emit, clear, restore, stats, dispose
   // ----------------------------------------------------------------------------------------------------------------------------------
+
+  burnAt(key: string, point: Vec3, radius: number, seconds: number): void {
+    this.placeFires.burn(key, point, radius, seconds, this.time)
+  }
+
+  stopBurn(key: string): void {
+    this.placeFires.stop(key)
+  }
 
   emit(kind: DebrisKind | 'fire' | 'flash' | 'foam', point: Vec3, normal: Vec3, count: number, speed?: number): void {
     this.vfx.burst(kind, point, normal, count, speed ?? DEFAULT_SPEED[kind] ?? 1, kind === 'smoke' ? { color: SMOKE_TONES.grey } : undefined)
@@ -4416,6 +4448,7 @@ class Renderer implements DestructionRenderer {
     this.prefitting.length = 0
     this.active.clear()
     for (const key of [...this.fires.keys()]) this.stopFire(key)
+    this.placeFires.clear()
     for (const key of [...this.burnSounds.keys()]) this.endBurnSound(key)
     this.leaks.length = 0
     this.trickles.length = 0
