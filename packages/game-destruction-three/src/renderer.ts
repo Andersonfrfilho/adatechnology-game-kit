@@ -3087,11 +3087,12 @@ class Renderer implements DestructionRenderer {
 
   /**
    * Where a precise ray meets the drawn faces of a part (`DestructionWorld.setSurfaceTracer`). Only a part drawn by meshes of its own answers; one drawn as a range of a merged
-   * mesh (a house) keeps its shape as its surface, since the merged mesh holds the faces of its neighbours too.
+   * mesh (a house) keeps its shape as its surface, since the merged mesh holds the faces of its neighbours too. So does a part another drawing took over
+   * (`Visuals.drawnElsewhere`: a house wall the breach draws again with its gaps): its own mesh no longer shows it.
    */
   private traceSurface(query: PartSurfaceQuery): PartSurfaceHit | null | undefined {
     const pv = this.partVis(query.object, query.part)
-    if (!pv || pv.meshes.length === 0 || pv.meshes.some((mv) => !!mv.host && !mv.loose)) return undefined
+    if (!pv || pv.meshes.length === 0 || pv.meshes.some((mv) => (!!mv.host && !mv.loose) || this.visuals.drawnElsewhere(mv))) return undefined
     const shown = pv.meshes.filter((mv) => this.visuals.shown(mv))
     if (shown.length === 0) return undefined
     return this.visuals.traceMeshes(shown, query)
