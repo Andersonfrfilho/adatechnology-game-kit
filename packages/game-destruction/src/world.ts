@@ -4760,7 +4760,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // 3 mm plastic bin leaves 24 of its 500 J. So does a hollow shell of a material that tears (a cardboard box, a carton): the round punches through its thin wall and
     // leaves a hole, it does not shred the box. Brittle, fibrous and layered materials (glass, wood, a solid stack of paper, masonry) take the whole shock, as before.
     const hollowTear = mat.fracture === 'tear' && p.spec.fill !== undefined && p.spec.fill < 0.5
-    const absorbed = penetrated && ((mat.ductility >= 0.5 && mat.fracture !== 'tear') || hollowTear) ? Math.min(E, thr) : E
+    // a cellular material (foam: `MaterialDef.cellular`) is mostly air, as a hollow shell is: a round crosses a cushion and leaves only what it took to cross it
+    const absorbed = penetrated && ((mat.ductility >= 0.5 && mat.fracture !== 'tear') || hollowTear || mat.cellular === true) ? Math.min(E, thr) : E
     const dmg = applyDamage(o, p, absorbed * DMG_PER_J * scale, 'ballistic', entry, d, absorbed * 0.1, 12, src, weight)
     // a thin tube holed through and through in one stretch has no section left there: it gives way, and what it held comes down
     if (severs && !isLost(p)) failPart(o, p, entry, d, absorbed * 0.1, 12, src)

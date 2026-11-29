@@ -622,7 +622,7 @@ function analyse(hh, type, GT) {
     if (own?.contains) extra.contains = { ...own.contains }
     if (targetMass) extra.mass = round(Math.max(0.01, (targetMass * weight(pc)) / totalWeight), 3)
     // upholstery: a foam piece is drawn as its cloth, so the cloth is a cover over the foam (`layers`): a round makes a hole in it, rounds in one place tear it and bare the foam
-    if (pc.material === 'foam' && pc.key === 'fabric') extra.layers = [{ material: 'fabric', thickness: UPHOLSTERY_COVER, faces: 'both' }]
+    if (pc.material === 'foam' && pc.key === 'fabric') extra.layers = [{ material: 'fabric', thickness: UPHOLSTERY_COVER, faces: 'all' }]
     if (pc.material === 'glass') extra.hp = 20
     if (pc.material === 'tempered_glass') extra.hp = 40
     const thin = THICKNESS[pc.material]

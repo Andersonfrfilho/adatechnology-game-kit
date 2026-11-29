@@ -729,6 +729,7 @@
     "hpPerKg": 15,
     "penetration": 0.5,
     "ductility": 0.7,
+    "cellular": true,
     "fracture": "tear",
     "splitForm": "granules",
     "fragmentSize": [

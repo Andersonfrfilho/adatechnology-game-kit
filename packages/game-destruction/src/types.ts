@@ -204,6 +204,11 @@ export interface MaterialDef {
    */
   splitForm?: SplitForm
   /**
+   * A cellular material (foam), mostly air between its cell walls: a round that goes through a part of it leaves only the energy it took to cross it, as through a
+   * hollow shell, and does not shred the part. Default false.
+   */
+  cellular?: boolean
+  /**
    * Thickness of one sheet, in metres, for a material that comes in sheets (paper). A `tear` part much thicker than a sheet is a stack of them (a book,
    * a ream, a magazine) and comes apart as thin loose scraps (`Fragment.inner` for the pages) instead of slabs as thick as the part.
    */

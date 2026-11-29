@@ -10,7 +10,7 @@ export const COVER = 0.006
 export const SPRING = 0.003
 export const SPRING_WIDTH = 0.012
 /** The cloth over a cushion or a mattress, on the faces of its thin axis (`PartSpec.layers`). */
-export const CLOTH_COVER: readonly SurfaceLayer[] = [{ material: 'fabric', thickness: COVER, faces: 'both' }]
+export const CLOTH_COVER: readonly SurfaceLayer[] = [{ material: 'fabric', thickness: COVER, faces: 'all' }]
 
 /** A box from its corners. `key` is the builder's material key, `material` the destruction material it is made of. */
 export function piece(id: string, key: string, material: string, min: Vec3, max: Vec3, color: number): Drawn {

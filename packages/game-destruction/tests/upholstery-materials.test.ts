@@ -36,6 +36,14 @@ describe('upholstery by material (spec 022)', () => {
     }
   })
 
+  it('ten rifle rounds through a foam cushion leave holes in it, never break it: foam is mostly air (`cellular`)', () => {
+    const w = createDestruction({ seed: 3 })
+    const id = w.add({ parts: [{ id: 'cushion', material: 'foam', shape: { kind: 'box', size: [0.6, 0.15, 0.6] }, position: [0, 0.075, 0] }] })
+    for (let n = 0; n < 10; n++) w.hit(id, { type: 'ballistic', point: [0.01 * n, 0.15, 0], direction: [0, -1, 0], energy: 1800, caliber: 5.56 })
+    expect(w.part(id, 'cushion')!.status).not.toBe('broken')
+    expect(MATERIALS.find((m) => m.id === 'foam')!.cellular).toBe(true)
+  })
+
   it('foam is yellow inside, melts in a fire and smokes black; spring steel bends and does not break', () => {
     const foam = MATERIALS.find((m) => m.id === 'foam')!
     expect(foam.visual?.innerColor).toBeDefined()
