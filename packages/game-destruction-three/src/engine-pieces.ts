@@ -19,6 +19,9 @@ import type { PendingGround } from './engine-ground-schedule'
 import { SOLID_RING } from './engine-ground-ring'
 import { NO_SOLID, SOLID_STRIDE, buildSolidVolume, sameNumbers, sameSolid } from './engine-ground-solid'
 import type { SolidVolume } from './engine-ground-solid'
+import { HOLD_NEWTONS, holdDrive, holdForceOf } from './engine-hold'
+import { restingLoad } from './engine-load'
+import type { PieceSpan, RestingLoad } from './engine-load'
 import { createEngineRayBroadPhase } from './engine-rays'
 import { EngineStatics } from './engine-statics'
 import type { StaticSolid } from './engine-statics'
@@ -70,6 +73,8 @@ export interface EnginePieceOptions {
   readonly blastTiles?: number
   /** Lay the ground under each part box of a piece of several parts, not under the box around all of them (default off: the same tiles as before). */
   readonly tilesUnderParts?: boolean
+  /** The most the hand that holds a piece pulls it with (N), default `HOLD_NEWTONS`: a held piece is a body of its own mass pulled toward the hand (`engine-hold.ts`). */
+  readonly holdNewtons?: number
   /** The body a piece in a hand passes through (the holder's own): ignored while the piece is held, met again when it is let go. */
   readonly heldIgnores?: () => BodyId | undefined
   /**
@@ -388,6 +393,26 @@ export class EnginePieces {
     return this.byBody.get(body)
   }
 
+  /** What rests on the piece now, all the stack above it (`engine-load.ts`): the hands that take it take that weight too. */
+  loadOn(piece: PieceBody): RestingLoad<PieceBody> {
+    return restingLoad({
+      piece,
+      touching: (id, out) => this.world.contactBodies(id, out),
+      pieceOf: (id) => this.byBody.get(id),
+      bodyOf: (b) => this.links.get(b)?.id,
+      spanOf: (b) => this.spanOf(b),
+    })
+  }
+
+  /** The lowest, middle and highest height of the piece's box as it is turned now: the middle row of its rotation times its half sizes. */
+  private spanOf(b: PieceBody): PieceSpan {
+    const mid = this.centre(b).y
+    const { x, y, z, w } = b.root.quaternion
+    const [hx, hy, hz] = b.halfExtents
+    const reach = Math.abs(2 * (x * y + w * z)) * hx + Math.abs(1 - 2 * (x * x + z * z)) * hy + Math.abs(2 * (y * z - w * x)) * hz
+    return { low: mid - reach, mid, high: mid + reach }
+  }
+
   /** Whether the piece has a body in the engine yet (a piece made this frame has none until the next update). */
   hasBody(piece: PieceBody): boolean {
     return this.links.has(piece)
@@ -612,10 +637,37 @@ export class EnginePieces {
     each((b) => {
       const link = this.links.get(b)
       if (!link || !b.held) return
-      const c = this.centre(b)
-      const q = b.root.quaternion
-      this.world.moveKinematic(link.id, [c.x, c.y, c.z], [q.x, q.y, q.z, q.w], h)
+      this.driveHeld(b, link, h)
     })
+  }
+
+  /**
+   * The held piece pulled toward the hand by the hand's strength (`engine-hold.ts`): a body of its own mass, so what it meets on the way (the shelf it came off, what lies
+   * on it) feels that mass, never an unstoppable hand. A piece waiting for its ground when it was taken is let go of that first.
+   */
+  private driveHeld(b: PieceBody, link: Link, h: number): void {
+    if (link.frozen) {
+      link.frozen = false
+      this.world.setMotion(link.id, 'dynamic')
+    }
+    if (this.world.isSleeping(link.id)) this.world.wake(link.id)
+    link.sleeping = false
+    const c = this.centre(b)
+    const q = b.root.quaternion
+    this.world.readPose(link.id, this.pose, 0)
+    this.world.readVelocity(link.id, this.velocity, 0)
+    const drive = holdDrive({
+      pose: this.pose,
+      velocity: this.velocity,
+      target: [c.x, c.y, c.z],
+      targetRotation: [q.x, q.y, q.z, q.w],
+      step: h,
+      mass: b.mass,
+      reach: Math.max(...b.halfExtents),
+      gravity: this.o.gravity,
+      newtons: holdForceOf({ mass: b.mass, gravity: this.o.gravity, newtons: this.o.holdNewtons ?? HOLD_NEWTONS }),
+    })
+    this.world.setVelocity(link.id, drive.linear, drive.angular)
   }
 
   /** After the frame's fixed steps: each piece read back with the kit's rules on it, then the knock sounds from the frame's contact rows. */
@@ -885,7 +937,7 @@ export class EnginePieces {
     const shape = this.shapeOf(b)
     return {
       shape,
-      motion: b.held ? 'kinematic' : 'dynamic',
+      motion: 'dynamic',
       position: [c.x, c.y, c.z],
       rotation: [q.x, q.y, q.z, q.w],
       mass: b.mass,
@@ -924,11 +976,10 @@ export class EnginePieces {
     if (!this.sameFrom(b, link.shapeFrom)) this.reshape(b, link)
     if (b.held !== link.held) {
       link.held = b.held
-      this.world.setMotion(link.id, b.held ? 'kinematic' : 'dynamic')
       this.passThroughHolder(link.id, b.held)
     }
     if (b.held) {
-      this.world.moveKinematic(link.id, [c.x, c.y, c.z], [q.x, q.y, q.z, q.w], h)
+      this.driveHeld(b, link, h)
       return
     }
     // the centre comes back through the root (position minus the turned centre, then plus it again): equal within rounding is not moved
@@ -1389,7 +1440,7 @@ export class EnginePieces {
 
   /**
    * A piece held still while its ground is made (kinematic at rest: what falls on it lands on it, it does not fall), or let go when the ground is laid: dynamic again with the
-   * speeds the piece kept, awake or asleep as the piece is. A piece in a hand is never held for its ground (it is kinematic anyway).
+   * speeds the piece kept, awake or asleep as the piece is. A piece in a hand is never held for its ground (the hand pulls it, `driveHeld`).
    */
   private hold(b: PieceBody, wait: boolean): void {
     const link = this.links.get(b)

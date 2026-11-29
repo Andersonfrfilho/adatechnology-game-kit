@@ -7,8 +7,30 @@ import { createContentsHand, GRAB_REACH } from '../src/contents-take'
 const boxPiece = (size: [number, number, number], mass: number) => {
   const root = new THREE.Group()
   root.add(new THREE.Mesh(new THREE.BoxGeometry(...size)))
-  return { root, mass }
+  return { objectId: 'piece', root, mass }
 }
+
+// the owner, 2026-11-29: after a blast a chair lay under a big piece; E on the chair sent the piece on top flying (the chair went up in the hand as if nothing were on it)
+describe('the hands take what rests on the piece too', () => {
+  const chair = (): ReturnType<typeof boxPiece> => boxPiece([0.45, 0.9, 0.5], 6)
+
+  it('a 6 kg chair under a 60 kg wardrobe is pinned: the hands refuse it and say how much is on it', () => {
+    const lift = createPieceLift(THREE, 60, () => 60)
+    expect(lift.verdict(chair())).toBe('pinned')
+    expect(lift.load).toBe(60)
+    expect(lift.verdict(chair(), true)).toBe('pinned')
+  })
+
+  it('with a 2 kg box on it the chair still goes up, box and all; with nothing on it, as before', () => {
+    expect(createPieceLift(THREE, 60, () => 2).verdict(chair())).toBe('ok')
+    expect(createPieceLift(THREE, 60).verdict(chair())).toBe('ok')
+  })
+
+  it('what is too heavy or too bulky on its own keeps that reason, load or not', () => {
+    expect(createPieceLift(THREE, 60, () => 30).verdict(boxPiece([0.5, 0.5, 0.5], 80))).toBe('too_heavy')
+    expect(createPieceLift(THREE, 60, () => 30).verdict(boxPiece([2, 0.85, 0.9], 45))).toBe('too_bulky')
+  })
+})
 
 describe('the hands lift by mass and size', () => {
   const lift = createPieceLift(THREE, 60)

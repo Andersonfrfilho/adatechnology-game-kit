@@ -3101,7 +3101,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     say(t('hud.cannot_grab', { name: nameOf(r.object) }))
     return false
   }
-  const lift = createPieceLift(THREE, maxCarry)
+  const lift = createPieceLift(THREE, maxCarry, (objectId) => renderer.loadOn(objectId).kg)
   const takeAimedContents = createContentsHand({
     THREE,
     aim: () => (aim(), { origin: [aimO[0], aimO[1], aimO[2]], direction: [aimD[0], aimD[1], aimD[2]] }),
@@ -3118,9 +3118,9 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     const toolWeapon = entryOf(objectId)?.item?.weapon
     const verdict = lift.verdict(piece, hands !== undefined)
     if (verdict !== 'ok') {
-      const text = t(`hud.${verdict}`, { name: nameOf(objectId), kg: num(kg, 0) })
+      const text = t(`hud.${verdict}`, { name: nameOf(objectId), kg: num(verdict === 'pinned' ? lift.load : kg, 0) })
       say(text)
-      action('grab_refused', text, { objectId, data: { reason: verdict, massKg: Math.round(kg * 10) / 10, size: lift.size } })
+      action('grab_refused', text, { objectId, data: { reason: verdict, massKg: Math.round(kg * 10) / 10, loadKg: Math.round(lift.load * 10) / 10, size: lift.size } })
       return false
     }
     const toolEntry = entries.get(objectId)

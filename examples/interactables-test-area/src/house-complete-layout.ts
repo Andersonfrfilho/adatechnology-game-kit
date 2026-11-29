@@ -140,9 +140,16 @@ function measureOf(measure: LayHouseCompleteOptions['measure'], item: string): I
   }
 }
 
+/**
+ * The furniture of the plans drawn hung at its height (the washbasin cabinet on its wall, the condenser on its bracket): laid free on the floor it hung 6 cm in the air
+ * and the room dropped it as if its floor had gone. It goes on the target wall with the household's wall pieces.
+ */
+const HANGING_FURNITURE: readonly string[] = [`${PLAN_FURNITURE_PREFIX}washbasin`, `${PLAN_FURNITURE_PREFIX}ac_condenser`]
+const HOUSE_WALL: readonly string[] = [...ON_THE_WALL, ...HANGING_FURNITURE]
+
 /** The slots of the floor pieces: every household piece and plan furniture but what hangs on the wall; an id the room does not have goes to `missing`. */
 function slotsOf(catalogue: HouseCatalogue, measure: LayHouseCompleteOptions['measure'], missing: string[]): Slot[] {
-  const onTheWall = new Set(ON_THE_WALL)
+  const onTheWall = new Set(HOUSE_WALL)
   const slots: Slot[] = []
   for (const item of [...catalogue.household, ...catalogue.furniture]) {
     if (onTheWall.has(item) || (item in ON_TOP_OF && [...catalogue.household, ...catalogue.furniture].includes(ON_TOP_OF[item] as string))) continue
@@ -163,9 +170,9 @@ function slotsOf(catalogue: HouseCatalogue, measure: LayHouseCompleteOptions['me
 export function layHouseComplete(options: LayHouseCompleteOptions): HouseCompleteLayout {
   const { measure, nameOf, locale, plan } = options
   const catalogue = options.catalogue ?? houseCatalogue()
-  const tables = layHouseTables(measure, locale, { sections: [goodsSection()], halfX: plan.halfX, firstZ: plan.firstZ, wall: ON_THE_WALL, floorFront: plan.floorFront })
+  const tables = layHouseTables(measure, locale, { sections: [goodsSection()], halfX: plan.halfX, firstZ: plan.firstZ, wall: HOUSE_WALL, floorFront: plan.floorFront })
   const missing = [...tables.missing]
-  const onWall = new Set(ON_THE_WALL.filter((item) => tables.area.placements.some((placement) => placement.item === item)))
+  const onWall = new Set(HOUSE_WALL.filter((item) => tables.area.placements.some((placement) => placement.item === item)))
   const placements: AreaPlacement[] = [...tables.area.placements]
   const zones: GroundZone[] = [...(tables.ground.zones ?? [])]
   const onFloor = new Set<string>()

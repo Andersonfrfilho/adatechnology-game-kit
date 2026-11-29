@@ -11,6 +11,7 @@ import type { BlastQuery, BodyId, PhysicsLoop } from '@adatechnology/game-physic
 import { createEngineImpacts } from './engine-impacts'
 import type { EngineImpactsOptions } from './engine-impacts'
 import { EnginePieces } from './engine-pieces'
+import type { RestingLoad } from './engine-load'
 import { KitEnergyLedger } from './kit-energy'
 import type { KitEnergyOver, KitRule } from './kit-energy'
 import type { StaticSolid } from './engine-pieces'
@@ -800,6 +801,11 @@ export class PieceSystem {
       }
     }
     return out
+  }
+
+  /** What rests on the piece now, all the stack above it (`EnginePieces.loadOn`). */
+  loadOn(piece: PieceBody): RestingLoad<PieceBody> {
+    return this.engine.loadOn(piece)
   }
 
   /** A blast at (x, z) of `radius`: the ground within its reach is laid at the next update, before the pieces it makes need it (`EnginePieces.layAhead`). */
