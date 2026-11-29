@@ -34,6 +34,11 @@ export interface PlanInput {
   cut?: { at: number; gap: number }
   /** How the wood-based material comes apart (`MaterialDef.splitForm`): slivers of many sizes, peeling plies, or crumbly lumps. */
   form?: SplitForm
+  /**
+   * The solids the part is made of (`PartSpec.solids`), in part space: each breaks on its own, with a share of `maxFragments` by its volume, so no fragment is cut
+   * out of the air between them. Default: the one box `dims`.
+   */
+  solids?: ReadonlyArray<{ readonly center: Vec3; readonly size: Vec3 }>
 }
 
 interface Box {
@@ -179,40 +184,6 @@ const plyBreak = (inp: PlanInput, root: Box, limit: number): PlannedFragment[] =
 const granules = (inp: PlanInput, box: Box, count: number): PlannedFragment[] =>
   bsp(box, count, [0, 1, 2], inp.rnd).map((b) => ({ center: b.c, size: b.s, q: quat.identity(), shape: 'chunk' as const, weight: b.s[0] * b.s[1] * b.s[2] }))
 
-/** Least side of a slab a board breaks into round the point it was hit, metres: a hit nearer its edge than this does not cut a sliver off it. */
-const SLAB_MIN = 0.03
-
-/**
- * A board cut across its face (`axes`, the two long ones) through the point it was hit (`hit`, part space): one cut along each axis that leaves at least
- * `SLAB_MIN` each side, so the slabs meet at the hit; the biggest of them is cut again (`bsp`) until there are `count`.
- */
-const splitAtHit = (root: Box, hit: Vec3, axes: [number, number], count: number, rnd: () => number): Box[] => {
-  let pieces: Box[] = [root]
-  for (const ax of axes) {
-    const half = root.s[ax] / 2
-    if (hit[ax] - -half < SLAB_MIN || half - hit[ax] < SLAB_MIN) continue
-    const next: Box[] = []
-    for (const b of pieces) {
-      const lo = b.c[ax] - b.s[ax] / 2
-      const hi = b.c[ax] + b.s[ax] / 2
-      for (const [from, to] of [[lo, hit[ax]], [hit[ax], hi]] as const) {
-        const c: Vec3 = [b.c[0], b.c[1], b.c[2]]
-        const s: Vec3 = [b.s[0], b.s[1], b.s[2]]
-        c[ax] = (from + to) / 2
-        s[ax] = to - from
-        next.push({ c, s })
-      }
-    }
-    pieces = next
-  }
-  while (pieces.length < count) {
-    pieces.sort((a, b) => b.s[axes[0]] * b.s[axes[1]] - a.s[axes[0]] * a.s[axes[1]])
-    const [big, ...rest] = pieces
-    pieces = [...bsp(big!, 2, axes, rnd), ...rest]
-  }
-  return pieces
-}
-
 /** Lumps the broken edge of an MDF board crumbles into, besides its slabs. */
 const CRUMBS = 6
 
@@ -269,11 +240,74 @@ const tearStack = (inp: PlanInput, root: Box, t: number, u: number, v: number, n
   return out
 }
 
+/**
+ * Plates out of a sheet `th` thick (`root`, thin along `t`), cracked out from where it was hit: rings round the hit cut in sectors, each piece an irregular polygon
+ * (`shard`) no wider than `cap`. Glass shatters this way, and so does a board with no grain (MDF, a plastic wall): cracks run out from the hole, not along straight cuts.
+ */
+const radialPlates = (inp: PlanInput, root: Box, axes: { t: number; u: number; v: number }, n: number, th: number, cap: number): PlannedFragment[] => {
+  const { rnd, maxFragments } = inp
+  const { t, u, v } = axes
+  const dims = root.s
+  const out: PlannedFragment[] = []
+  const Hu = dims[u] / 2, Hv = dims[v] / 2
+  const hu = clamp(inp.hit[u] - root.c[u], -Hu * 0.95, Hu * 0.95)
+  const hv = clamp(inp.hit[v] - root.c[v], -Hv * 0.95, Hv * 0.95)
+  const R = Math.max(Math.hypot(Hu + Math.abs(hu), Hv + Math.abs(hv)), 0.02)
+  const sectors = clamp(Math.round(Math.sqrt(n * 1.6)), Math.min(5, n), 10)
+  const rings = Math.max(1, Math.ceil(n / sectors))
+  const radii: number[] = []
+  for (let k = 0; k <= rings; k++) radii.push(R * Math.pow(k / rings, 1.3))
+  for (let j = 0; j < sectors && out.length < maxFragments; j++) {
+    const theta = (j + (rnd() - 0.5) * 0.4) * ((Math.PI * 2) / sectors)
+    for (let k = 0; k < rings && out.length < maxFragments; k++) {
+      const rm = (radii[k] + radii[k + 1]) / 2
+      const cu = hu + rm * Math.cos(theta)
+      const cv = hv + rm * Math.sin(theta)
+      if (Math.abs(cu) > Hu + 0.01 || Math.abs(cv) > Hv + 0.01) continue
+      const radial = clamp(radii[k + 1] - radii[k], 0.01, cap)
+      const tang = clamp(radii[k + 1] * ((Math.PI * 2) / sectors) * 0.9, 0.01, cap)
+      const c: Vec3 = [root.c[0], root.c[1], root.c[2]]
+      c[u] = root.c[u] + clamp(cu, -Hu * 0.98, Hu * 0.98)
+      c[v] = root.c[v] + clamp(cv, -Hv * 0.98, Hv * 0.98)
+      out.push({ center: c, size: [radial, tang, th], q: frame(u, v, t, theta), shape: 'shard', weight: radial * tang })
+    }
+  }
+  if (out.length === 0) out.push({ center: [root.c[0], root.c[1], root.c[2]], size: [dims[u], dims[v], th], q: frame(u, v, t), shape: 'shard', weight: 1 })
+  return out
+}
+
 /** Metres of a stack of sheets that one layer of scraps stands for. */
 const STACK_LAYER = 0.012
 
-/** Deterministic fragment layout for a failed part, in part space. */
+/** Volume of the solids under this (m³) counts as this, so a speck still gets its fragment's share of the budget. */
+const SOLID_VOLUME_MIN = 1e-6
+
+/**
+ * Deterministic fragment layout for a failed part, in part space. A part made of several solids (`solids`: the boards of a cabinet) breaks solid by solid, each with
+ * a share of `maxFragments` by its volume (at least one: a small solid comes off whole), and the point it was hit as seen from that solid.
+ */
 export const planFragments = (inp: PlanInput): PlannedFragment[] => {
+  const solids = inp.solids
+  if (!solids || solids.length < 2) return planBox(inp)
+  const volumes = solids.map((solid) => Math.max(SOLID_VOLUME_MIN, solid.size[0] * solid.size[1] * solid.size[2]))
+  const total = volumes.reduce((sum, volume) => sum + volume, 0)
+  const out: PlannedFragment[] = []
+  solids.forEach((solid, i) => {
+    const share = Math.max(1, Math.round((inp.maxFragments * volumes[i]!) / total))
+    const hit: Vec3 = [inp.hit[0] - solid.center[0], inp.hit[1] - solid.center[1], inp.hit[2] - solid.center[2]]
+    // a long board of the part still breaks across where the part was hit only if that cut falls inside it
+    const { cut, solids: _all, ...rest } = inp
+    const along = cut ? [0, 1, 2].sort((a, b) => solid.size[b]! - solid.size[a]!)[0]! : -1
+    const inside = cut && Math.abs(cut.at - solid.center[along]!) < solid.size[along]! / 2 ? { cut: { at: cut.at - solid.center[along]!, gap: cut.gap } } : {}
+    for (const f of planBox({ ...rest, ...inside, dims: [solid.size[0], solid.size[1], solid.size[2]], hit, maxFragments: share, thickness: Math.min(inp.thickness, Math.min(...solid.size)) })) {
+      out.push({ ...f, center: [f.center[0] + solid.center[0], f.center[1] + solid.center[1], f.center[2] + solid.center[2]] })
+    }
+  })
+  return out
+}
+
+/** The fragment layout of one solid box `dims` centred on the part's origin. */
+const planBox = (inp: PlanInput): PlannedFragment[] => {
   const { style, dims, rnd, maxFragments } = inp
   const [fmin, fmax] = inp.fragmentSize
   const mean = (fmin + fmax) / 2
@@ -287,10 +321,17 @@ export const planFragments = (inp: PlanInput): PlannedFragment[] => {
   if (style === 'snap') {
     if (inp.cut) return severAt(inp, root, inp.cut.at, inp.cut.gap)
     if (inp.form === 'plies') return plyBreak(inp, root, maxFragments)
-    const n = Math.min(maxFragments, 2 + Math.floor(rnd() * 3))
-    // a board with no grain (MDF) cracks from where it was hit: its slabs meet at that point, as a panel breaks round the hole a round punched
-    const slabs = inp.form === 'granules' && dims[t] < Math.min(dims[u], dims[v]) / 4 ? splitAtHit(root, inp.hit, [u, v], n, rnd) : bsp(root, n, [0, 1, 2], rnd)
-    for (const b of slabs) out.push({ center: b.c, size: b.s, q: idq, shape: 'slab', weight: b.s[0] * b.s[1] * b.s[2] })
+    const thinBoard = dims[t] < Math.min(dims[u], dims[v]) / 4
+    if (thinBoard && inp.form !== 'slivers') {
+      // a board with no grain (MDF, a plastic wall, a sheet) cracks out from where it was hit into irregular plates, as a panel breaks round the hole a round
+      // punched: never into straight-cut rectangles. Each plate is as thick as the board and no wider than the material's pieces
+      const crumbled = inp.form === 'granules' ? CRUMBS : 0
+      const plates = clamp(Math.round((dims[u] * dims[v]) / (mean * mean)), 6, Math.max(6, maxFragments - crumbled))
+      for (const f of radialPlates(inp, root, { t, u, v }, plates, dims[t], fmax * 1.5)) out.push({ ...f, weight: f.size[0] * f.size[1] * dims[t] })
+    } else {
+      const n = Math.min(maxFragments, 2 + Math.floor(rnd() * 3))
+      for (const b of bsp(root, n, [0, 1, 2], rnd)) out.push({ center: b.c, size: b.s, q: idq, shape: 'slab', weight: b.s[0] * b.s[1] * b.s[2] })
+    }
     if (inp.form !== 'granules') return out
     // the broken edges of an MDF board crumble: lumps out of a band around the point it broke at, sharing the mass with the slabs
     const crumbs = Math.min(CRUMBS, maxFragments - out.length)
@@ -314,6 +355,8 @@ export const planFragments = (inp: PlanInput): PlannedFragment[] => {
     return out
   }
   if (style === 'tear') {
+    // a block of a material that tears in lumps (foam: `splitForm` granules) is not a sheet: it tears into lumps of its own size, not into slabs as thick as the block
+    if (inp.form === 'granules') return granules(inp, root, clamp(Math.ceil((dims[0] * dims[1] * dims[2]) / (mean * mean * mean)), 3, maxFragments))
     const n = clamp(Math.round((dims[u] * dims[v]) / (mean * mean)), 3, maxFragments)
     const sheet = inp.sheet ?? 0
     if (sheet > 0 && dims[t] > sheet * 4) return tearStack(inp, root, t, u, v, n, sheet)
@@ -324,33 +367,6 @@ export const planFragments = (inp: PlanInput): PlannedFragment[] => {
     return out
   }
   // shatter: thin shards radiating from the impact
-  const th = Math.min(inp.thickness, dims[t])
-  const Hu = dims[u] / 2, Hv = dims[v] / 2
-  const hu = clamp(inp.hit[u], -Hu * 0.95, Hu * 0.95)
-  const hv = clamp(inp.hit[v], -Hv * 0.95, Hv * 0.95)
-  const R = Math.max(Math.hypot(Hu + Math.abs(hu), Hv + Math.abs(hv)), 0.02)
   const n = clamp(Math.round((dims[u] * dims[v]) / (mean * mean)), 6, maxFragments)
-  const sectors = clamp(Math.round(Math.sqrt(n * 1.6)), 5, 10)
-  const rings = Math.max(1, Math.ceil(n / sectors))
-  const radii: number[] = []
-  for (let k = 0; k <= rings; k++) radii.push(R * Math.pow(k / rings, 1.3))
-  const cap = fmax * 1.5
-  for (let j = 0; j < sectors && out.length < maxFragments; j++) {
-    const theta = (j + (rnd() - 0.5) * 0.4) * ((Math.PI * 2) / sectors)
-    for (let k = 0; k < rings && out.length < maxFragments; k++) {
-      const rm = (radii[k] + radii[k + 1]) / 2
-      const cu = hu + rm * Math.cos(theta)
-      const cv = hv + rm * Math.sin(theta)
-      if (Math.abs(cu) > Hu + 0.01 || Math.abs(cv) > Hv + 0.01) continue
-      const radial = clamp(radii[k + 1] - radii[k], 0.01, cap)
-      const tang = clamp(radii[k + 1] * ((Math.PI * 2) / sectors) * 0.9, 0.01, cap)
-      const c: Vec3 = [0, 0, 0]
-      c[u] = clamp(cu, -Hu * 0.98, Hu * 0.98)
-      c[v] = clamp(cv, -Hv * 0.98, Hv * 0.98)
-      c[t] = 0
-      out.push({ center: c, size: [radial, tang, th], q: frame(u, v, t, theta), shape: 'shard', weight: radial * tang })
-    }
-  }
-  if (out.length === 0) out.push({ center: [0, 0, 0], size: [dims[u], dims[v], th], q: frame(u, v, t), shape: 'shard', weight: 1 })
-  return out
+  return radialPlates(inp, root, { t, u, v }, n, Math.min(inp.thickness, dims[t]), fmax * 1.5)
 }

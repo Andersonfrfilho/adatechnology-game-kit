@@ -273,7 +273,13 @@ export class Ctx {
       this.collider('body', -this.hw, this.y0, -this.hd, this.hw, this.y0 + this.h, this.hd)
     }
     const body = DESTRUCTION[this.type]?.body
-    if (body && !this.spec.destruction) this.spec.destruction = body.reinforcement ? { ...body, reinforcement: { ...body.reinforcement } } : { ...body }
+    if (body && !this.spec.destruction) {
+      this.spec.destruction = {
+        ...body,
+        ...(body.reinforcement ? { reinforcement: { ...body.reinforcement } } : {}),
+        ...(body.units ? { units: { ...body.units, size: [...body.units.size] } } : {}),
+      }
+    }
     for (const k of Object.keys(s)) if (Array.isArray(s[k]) && (s[k] as unknown[]).length === 0) delete s[k]
     return this.spec
   }

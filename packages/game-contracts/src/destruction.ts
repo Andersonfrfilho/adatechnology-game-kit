@@ -174,6 +174,11 @@ export interface PartSpec {
   /** Masonry made of units (bricks, blocks, panels): fragments of a breach or a fracture are the size of one unit, laid in `bond`. */
   units?: PartUnits
   /**
+   * The solids the part is made of, in its own space (the boards of a cabinet, the cushions and frame of a sofa, the courses of a brick barbecue), when it is more
+   * than the one box of `shape`: when it breaks, its fragments are cut out of these solids, each from its own, never out of the air between them. Default: the whole `shape`.
+   */
+  solids?: readonly PartSolid[]
+  /**
    * Opts the part into damage stages (`PartState.stage`, `stage` events). Through damage (through holes, blunt and explosive damage) within
    * `radius` metres of a point that adds up to `area` square metres opens the part: stage 2, the part stays with an opening.
    */
@@ -277,6 +282,12 @@ export interface GroundLoss {
 }
 
 /** Size of one masonry unit in the part's axes (`size[2]` is along the part's thinnest axis, clamped to it) and how rows are laid. */
+/** One solid a part is made of (`PartSpec.solids`): a box in the part's own space, along its axes. */
+export interface PartSolid {
+  center: Vec3
+  size: Vec3
+}
+
 export interface PartUnits {
   size: Vec3
   bond: 'running' | 'stack'

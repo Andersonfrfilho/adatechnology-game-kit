@@ -76,6 +76,14 @@ const CRATER_RADIUS = 2.5
 const CRATER_MIN_RADIUS = 0.012
 const CRATER_LIGHTEN = 0.12
 const WOOD_RIM = 1.5
+/**
+ * A round through sheet metal (an appliance's shell, a car's body) bends the edge of its hole in and knocks the paint off round it: bare steel shows in a ring a little
+ * wider than the hole, the bright dent of the metal family (`DebrisMark` 'dent'). Radius per hole diameter, its least (m), and the colour of bare steel where the
+ * material gives none of its own (`visual.innerColor`).
+ */
+const METAL_RIM = 1.6
+const METAL_RIM_MIN = 0.005
+const BARE_STEEL = 0xc4c8cc
 
 type Ev<T extends DestructionEvent['type']> = Extract<DestructionEvent, { type: T }>
 
@@ -2371,7 +2379,7 @@ class Renderer implements DestructionRenderer {
     this.sound(shotKey(def), ev.worldPoint, 0.6, impactSoundKeys(pv.material, def, ev.blow))
   }
 
-  /** The mark of one hole on the mesh of `pv` nearest to the world `point`: a star crack in glass, a ragged rim and a dark disc elsewhere. */
+  /** The mark of one hole on the mesh of `pv` nearest to the world `point`: a star crack in glass; elsewhere a dark disc over its rim (torn wood, a masonry crater, bare steel). */
   private drawHoleMark(pv: PartVis, point: Vec3, normal: THREE_NS.Vector3, diameter: number, time: number): void {
     const def = this.world.materials.get(pv.material)
     const look = debrisLook(def, 'shot')
@@ -2389,6 +2397,8 @@ class Renderer implements DestructionRenderer {
     // masonry and concrete crater around the hole: the patch of fresh broken material under the dark hole
     const core = look.mark === 'crater' ? def?.visual?.innerColor : undefined
     if (core !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(CRATER_MIN_RADIUS, diameter * CRATER_RADIUS), lighten(core, CRATER_LIGHTEN))
+    // sheet metal shows bare bright steel round the hole, where the paint came off the bent edge
+    if (look.mark === 'dent') this.visuals.addSpall(mv, wp, normal, Math.max(METAL_RIM_MIN, diameter * METAL_RIM), def?.visual?.innerColor ?? BARE_STEEL)
     this.visuals.addHole(mv, wp, normal, diameter)
   }
 

@@ -682,6 +682,7 @@
     "penetration": 0.5,
     "ductility": 0.7,
     "fracture": "tear",
+    "splitForm": "granules",
     "fragmentSize": [
       0.03,
       0.15

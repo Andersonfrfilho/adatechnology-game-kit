@@ -108,11 +108,15 @@ describe('holes and cracks', () => {
     world.emit({ type: 'hole', object: 'o1', part: 'top', worldPoint: [0, 2.025, 0], hole: { point: [0, 0.025, 0], normal: [0, 1, 0], diameter: 0.02, through: false } })
     world.emit({ type: 'crack', object: 'o1', part: 'top', worldPoint: [0.2, 2.025, 0], crack: { point: [0.2, 0, 0], normal: [0, 1, 0], length: 0.3, rays: 6 } })
     renderer.update(0.016)
-    expect(a.children.length).toBe(2) // entry and exit discs
-    expect(a.children[0]).toBeInstanceOf(THREE.Mesh)
+    // steel: entry and exit, each a dark disc over a ring of bare bright steel where the paint came off the bent edge (wider than the hole)
+    expect(a.children.length).toBe(4)
+    expect(a.children.every((c) => c instanceof THREE.Mesh)).toBe(true)
+    const [rim, disc] = [a.children[0] as THREE.Mesh, a.children[1] as THREE.Mesh]
+    expect(rim.scale.x).toBeGreaterThan(disc.scale.x)
+    expect(((rim.material as THREE.MeshBasicMaterial).color.getHex() >> 16) & 0xff).toBeGreaterThan(0xa0)
     expect(b.children.length).toBe(2) // glass: crack stars instead of discs
     expect(b.children.every((c) => c instanceof THREE.LineSegments)).toBe(true)
-    expect(renderer.stats().decals).toBe(4)
+    expect(renderer.stats().decals).toBe(6)
     expect(sounds.filter((k) => k.startsWith('shot_'))).toEqual(['shot_metal', 'shot_glass'])
     renderer.restore('o1')
     expect(a.children.length + b.children.length).toBe(0)
