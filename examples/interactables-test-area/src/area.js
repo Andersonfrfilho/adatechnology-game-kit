@@ -332,6 +332,25 @@ function materialFor(type, spec, key) {
   return body
 }
 
+/** Metres a collar may stand out of the member it is drawn round, each side. */
+const COLLAR_REACH = 0.03
+
+/**
+ * Whether `collar` is drawn round `member`: mostly within its height and centred on it, standing out of it by `COLLAR_REACH` at most.
+ * @param {number[]} member
+ * @param {number[]} collar
+ */
+function wraps(member, collar) {
+  // most of its height on this stretch (a band on the seam of two goes with the one it is mostly on)
+  const overlap = Math.min(collar[4], member[4]) - Math.max(collar[1], member[1])
+  if (overlap < (collar[4] - collar[1]) / 2) return false
+  for (const k of [0, 2]) {
+    if (collar[k] < member[k] - COLLAR_REACH || collar[k + 3] > member[k + 3] + COLLAR_REACH) return false
+    if (Math.abs((collar[k] + collar[k + 3]) / 2 - (member[k] + member[k + 3]) / 2) > COLLAR_REACH) return false
+  }
+  return true
+}
+
 /**
  * The piece a point of the object is fixed on: the one whose box holds it, else the nearest.
  * @param {ReadonlyArray<{ id: string; box: number[] }>} pieces
@@ -434,6 +453,15 @@ function clusterStatics(type, spec, statics) {
     const thin = thinnestOf(p.box)
     if (thin > SKIN_MAX) continue
     const host = pieces.find((q) => q !== p && !glassy(q) && thinnestOf(q.box) > thin && boxGap(p.box, q.box) <= SKIN_GAP && coverOf(p.box, q.box) >= SKIN_COVER)
+    if (!host) continue
+    merge(host, p)
+    pieces = pieces.filter((q) => q !== p)
+  }
+  // 0b. collars: a ring drawn round a stretch of a member, within its height (the bands on a pole's shaft), is cast with that stretch: one piece with it, never a ring
+  // left on the stub round what goes over at a cut below it
+  for (const p of pieces.slice()) {
+    if (p.indices.length !== 1 || statics[p.indices[0]].member !== undefined) continue
+    const host = pieces.find((q) => q !== p && q.indices.some((i) => statics[i].member !== undefined) && wraps(q.box, p.box))
     if (!host) continue
     merge(host, p)
     pieces = pieces.filter((q) => q !== p)
@@ -679,7 +707,8 @@ function analyse(hh, type, GT) {
   const find = (x) => (uf.get(x) === x ? x : (uf.set(x, find(/** @type {string} */ (uf.get(x)))), /** @type {string} */ (uf.get(x))))
   // a foam piece lies on what it joins (a cushion on its frame) and is tied to it at most, whatever the body's joint is
   // in a reinforced body the bars hold only the concrete together: what is fixed to it (a meter box, a cross arm) is bolted on
-  const memberOf = (/** @type {AnyPiece} */ pc) => (pc.indices.length === 1 ? rec.statics[pc.indices[0]].member : undefined)
+  // a stretch of a member, with the collars cast round it (`clusterStatics`): the member of its stretch
+  const memberOf = (/** @type {AnyPiece} */ pc) => pc.indices.map((i) => rec.statics[i].member).find((member) => member !== undefined)
   const kindOf = (/** @type {AnyPiece} */ a, /** @type {AnyPiece} */ b) => {
     const member = memberOf(a)
     if (member !== undefined && member === memberOf(b)) return /** @type {JointKind} */ (cage ? STRETCH_JOINT.reinforced : STRETCH_JOINT.plain)
@@ -838,10 +867,11 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
         res.group.add(wire)
         continue
       }
-      // a wire that is no piece of its own is fixed where it starts (the drop on the pole's insulator, the riser and the earth on the meter box): it is drawn with
-      // the piece there, so it goes with that piece when the pole comes down, never left in the air; it takes no part in what that piece is or meets
-      const start = (spec.wires ?? []).find((w) => w.id === wire.name)?.points[0]
-      const holder = start ? fixedOn(a.pieces, start) : undefined
+      // a wire that is no piece of its own hangs from where it is held highest (the drop and the riser from the pole's head, the earth from the meter box): it is
+      // drawn with the piece there, so it goes with that piece when the pole comes down, never left in the air; it takes no part in what that piece is or meets
+      const points = (spec.wires ?? []).find((w) => w.id === wire.name)?.points ?? []
+      const top = points.reduce((/** @type {number[] | undefined} */ high, point) => (!high || point[1] > high[1] ? point : high), undefined)
+      const holder = top ? fixedOn(a.pieces, top) : undefined
       const mesh = holder ? meshOf(res.parts[holder.id]) : undefined
       res.group.add(wire)
       if (!mesh) continue
