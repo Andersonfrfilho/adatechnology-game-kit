@@ -25,4 +25,5 @@ abre sobre ele) não é mais recusado pela sobreposição de que ele está saind
 `FluidWorld.decant` (game-fluids) despeja de um recipiente num pote que não é do mundo de líquidos.
 A porta de um objeto fixo aberta deixa de parar o jogador onde ficava fechada: a sala guardava a caixa do objeto até ele se mexer inteiro (as partes que se
 mexem dentro dele não contavam); agora a parte que se mexe (porta, tampa, registro) mede de novo o objeto na sala e no mundo físico
-(`DestructionRenderer.markPartsMoved`, novo). Com isso o jogador entra no box pela porta aberta.
+(`DestructionRenderer.markPartsMoved`, novo). Com isso o jogador entra no box pela porta aberta. O que passa por cima da cabeça (o trilho de cima da porta do box) também não soma mais com o piso baixo
+(a borda do box) numa parede da altura dos dois: o jogador sobe a borda e passa sob o trilho.

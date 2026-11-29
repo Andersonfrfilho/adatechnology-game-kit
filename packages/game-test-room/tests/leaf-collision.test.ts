@@ -48,6 +48,52 @@ const gate: TestableModule<ScenarioContext> = {
   ],
 }
 
+/** A doorway with no door: two posts, a low sill on the floor (a shower tray's edge, 7 cm) and a header over the head, all one fixed object. */
+const doorway: TestableModule<ScenarioContext> = {
+  id: 'doorways',
+  name: 'Doorways',
+  group: 'Doorways',
+  scenarios: () => [],
+  items: () => [
+    {
+      id: 'doorway',
+      name: 'Doorway',
+      movable: false,
+      build: (T) => {
+        const three = T as typeof THREE
+        const g = new three.Group()
+        const box = (w: number, h: number, d: number, x: number, y: number, name: string) => {
+          const m = new three.Mesh(new three.BoxGeometry(w, h, d), new three.MeshStandardMaterial())
+          m.position.set(x, y, 0)
+          m.name = name
+          g.add(m)
+        }
+        box(0.2, 2.1, 0.2, -0.6, 1.05, 'post_l')
+        box(0.2, 2.1, 0.2, 0.6, 1.05, 'post_r')
+        box(1, 0.07, 0.6, 0, 0.035, 'sill')
+        box(1, 0.05, 0.2, 0, 2.075, 'header')
+        return g
+      },
+      spec: {
+        name: 'doorway',
+        parts: [
+          { id: 'post_l', material: 'steel', mass: 30, shape: { kind: 'box', size: [0.2, 2.1, 0.2] }, position: [-0.6, 1.05, 0] },
+          { id: 'post_r', material: 'steel', mass: 30, shape: { kind: 'box', size: [0.2, 2.1, 0.2] }, position: [0.6, 1.05, 0] },
+          { id: 'sill', material: 'ceramic', mass: 20, shape: { kind: 'box', size: [1, 0.07, 0.6] }, position: [0, 0.035, 0] },
+          { id: 'header', material: 'steel', mass: 5, shape: { kind: 'box', size: [1, 0.05, 0.2] }, position: [0, 2.075, 0] },
+        ],
+        joints: [
+          { id: 'a', a: 'post_l', b: 'sill', kind: 'weld' },
+          { id: 'b', a: 'post_r', b: 'sill', kind: 'weld' },
+          { id: 'c', a: 'post_l', b: 'header', kind: 'weld' },
+          { id: 'd', a: 'post_r', b: 'header', kind: 'weld' },
+        ],
+        fixed: true,
+      },
+    },
+  ],
+}
+
 const run = (room: ReturnType<typeof makeRoom>, seconds: number): void => {
   for (let i = 0; i < seconds * 60; i++) room.update(1 / 60)
 }
@@ -61,6 +107,16 @@ describe('a door of a fixed object collides where it is now', () => {
     room.useLeaf(so.objectId)
     run(room, 4)
     expect(room.leafOpening(so.objectId)).toBe(1)
+    room.look([0.1, 1.7, -1.9], [0.1, 1.5, -5])
+    room.walk([0.1, 0, -4.2], 3)
+    run(room, 4)
+    expect(room.playerPosition[2]).toBeLessThan(-3.5)
+  })
+
+  it('a low sill and a header over the head make no wall: the player steps over the one and passes under the other', () => {
+    const room = makeRoom({ scenery: { table: null, shelf: null } })
+    room.loadModule(doorway)
+    room.spawn('doorway', [0, 0, -3], 0)
     room.look([0.1, 1.7, -1.9], [0.1, 1.5, -5])
     room.walk([0.1, 0, -4.2], 3)
     run(room, 4)

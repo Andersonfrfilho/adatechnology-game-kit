@@ -1233,7 +1233,8 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     let base = Infinity
     let top = -Infinity
     for (const p of b.parts) {
-      if (!(x > p[0] - r && x < p[3] + r && z > p[2] - r && z < p[5] + r)) continue
+      // what passes over the head (the header rail of a shower door, a shelf high on the wall) is no part of what stands in the way down here
+      if (p[1] > player.feet + HEADROOM || !(x > p[0] - r && x < p[3] + r && z > p[2] - r && z < p[5] + r)) continue
       base = Math.min(base, p[1])
       top = Math.max(top, p[4])
     }
