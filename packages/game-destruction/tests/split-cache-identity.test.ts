@@ -115,6 +115,6 @@ describe('split caches: the same world as measuring everything again', () => {
   it('poses, sections shot across splits, a broken bond beam and a reset half', () => {
     const { hash, log } = scenario()
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${hash}\n[LOG] ${log.filter((l) => l.startsWith('split')).join('\n')}`)
-    expect(hash).toBe('f055e10c0e694192b160f365dbc6eedca122122ad2b5a96eb059ac545b61c8ed')
+    expect(hash).toBe('63f2e08b1e34c1eb1e866bc980b51586656bf94339608c724145a379a6a2dc93')
   })
 })

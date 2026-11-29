@@ -110,8 +110,8 @@ interface Footprint {
 /** Side of a tile of ground (m); how far around an awake piece tiles are laid (m). */
 /** Turn (rad/s) that starts a piece leaning on a plastic hinge: the start of its fall only, the steel's moment and its own weight decide the rest. */
 const PLASTIC_LEAN_START = 0.05
-/** Metres round a plastic hinge where the fixed stub of the cut is: the piece leaning on the hinge passes through it (`throughCut`). */
-const CUT_REACH = 0.06
+/** Metres round a plastic hinge where the fixed stub of the cut is (up to the seam the part above stood on, a stretch of a member): the piece leaning on the hinge passes through it (`throughCut`). */
+const CUT_REACH = 0.35
 const TILE = 2
 const TILE_MARGIN = 0.5
 /** How far (m) past the disc the host names a change its ground is read again (the ground's own height is read between its grid points, so a change reaches a little past them). */
@@ -1865,6 +1865,11 @@ export class EnginePieces {
       w[i] = this.velocity[i + 3]
     }
     b.sleeping = this.world.isSleeping(link.id)
+    // what leans on a plastic hinge goes over slowly at first, slower than the engine's sleep: it stays awake while the steel bends (`wearHinges` lets it go)
+    if (b.sleeping && b.hinge?.plastic) {
+      this.world.wake(link.id)
+      b.sleeping = false
+    }
     if (!b.sleeping) b.onGround = this.world.touching(link.id)
     // the tilt it kept while asleep says nothing of the new fall, and what it stands on is judged now: the budget put a board back to sleep in the frame its step went
     if (link.sleeping && !b.sleeping) {

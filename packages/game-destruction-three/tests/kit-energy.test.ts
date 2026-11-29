@@ -187,6 +187,7 @@ describe('no rule of the kit gives a piece more energy than its own fall', () =>
     // a line of KNOWN that no longer makes energy comes out of it
     expect(new Set(known), 'KNOWN only shrinks').toEqual(new Set([...KNOWN.keys()].filter((key) => key.startsWith(`${size} · `))))
     // the cases do reach the rules they guard: a sweep that pushes nothing proves nothing
-    for (const rule of Object.values(KIT_RULE)) expect(pushed.get(rule), rule).toBeGreaterThan(0)
+    // plasticLean starts what leans on the steel left across a cut, which no furniture of the catalogue has: tests/plastic-hinge.test.ts guards it, the same way
+    for (const rule of Object.values(KIT_RULE).filter((one) => one !== KIT_RULE.PLASTIC_LEAN)) expect(pushed.get(rule), rule).toBeGreaterThan(0)
   })
 })

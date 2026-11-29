@@ -330,6 +330,39 @@ function materialFor(type, spec, key, box) {
 }
 
 /**
+ * The piece a point of the object is fixed on: the one whose box holds it, else the nearest.
+ * @param {ReadonlyArray<{ id: string; box: number[] }>} pieces
+ * @param {ReadonlyArray<number>} point
+ */
+function fixedOn(pieces, point) {
+  /** @type {{ id: string; box: number[] } | undefined} */
+  let best
+  let bestGap = Infinity
+  for (const pc of pieces) {
+    const gap = boxGap(pc.box, [point[0], point[1], point[2], point[0], point[1], point[2]])
+    if (gap < bestGap) {
+      best = pc
+      bestGap = gap
+    }
+  }
+  return best
+}
+
+/**
+ * The first mesh drawn in a piece's group: what a wire fixed on the piece hangs from.
+ * @param {import('three').Object3D | undefined} group
+ * @returns {import('three').Mesh | undefined}
+ */
+function meshOf(group) {
+  /** @type {import('three').Mesh | undefined} */
+  let found
+  group?.traverse((o) => {
+    if (!found && /** @type {Partial<import('three').Mesh>} */ (o).isMesh) found = /** @type {import('three').Mesh} */ (o)
+  })
+  return found
+}
+
+/**
  * Lays each long upright cylinder of `statics` in stretches (`STRETCH_DIAMETERS`), in place: the stretches are drawn as the cylinder was, one after the other, and share a
  * `member` number so the joints between them are the member's own.
  * @param {Prim[]} statics
@@ -791,8 +824,21 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
     // the wires (a conduit run, the clothesline's cables) are the host's to draw: the kit's tubes, a wire that is a piece of its own tagged as that piece
     for (const wire of GT.wireMeshes(THREE, spec.wires)) {
       const piece = a.pieces.find((p) => p.id === wire.name)
-      if (piece) Object.assign(wire.userData, { destructionMaterial: piece.material, destructionPart: piece.id, destructionPiece: piece.key })
+      if (piece) {
+        Object.assign(wire.userData, { destructionMaterial: piece.material, destructionPart: piece.id, destructionPiece: piece.key })
+        res.group.add(wire)
+        continue
+      }
+      // a wire that is no piece of its own is fixed where it starts (the drop on the pole's insulator, the riser and the earth on the meter box): it is drawn with
+      // the piece there, so it goes with that piece when the pole comes down, never left in the air; it takes no part in what that piece is or meets
+      const start = (spec.wires ?? []).find((w) => w.id === wire.name)?.points[0]
+      const holder = start ? fixedOn(a.pieces, start) : undefined
+      const mesh = holder ? meshOf(res.parts[holder.id]) : undefined
       res.group.add(wire)
+      if (!mesh) continue
+      Object.assign(wire.userData, { destructionIgnore: true, destructionDebris: true })
+      res.group.updateMatrixWorld(true)
+      mesh.attach(wire)
     }
     // household ids can be kebab-case; the groups were named by `finish` with the original id
     res.group.name = type

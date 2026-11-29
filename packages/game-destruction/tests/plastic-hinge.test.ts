@@ -64,13 +64,13 @@ describe('the steel left across a cut holds what stood above it as a plastic hin
     expect(events.some((e) => e.type === 'debris' && e.kind === 'sparks'), 'a bar cut through throws sparks').toBe(true)
   })
 
-  it('a pipe holed at 30 % of its height: past half its section it yields there, each hole after that leaves it less, holed all round it parts', () => {
+  it('a pipe holed at 30 % of its height: past half its section it yields there, each hole after that leaves it less, holed all round nothing holds', () => {
     const world = createDestruction({ seed: 2 })
     world.add(mast(), { id: 'mast' })
     const events: DestructionEvent[] = []
     world.on('*', (e) => events.push(e))
     const height = 30 * 0.105 * 0.3
-    for (let i = 0; i < 40 && !events.some((e) => e.type === 'fracture'); i++) {
+    for (let i = 0; i < 60 && yields(events).at(-1)?.moment !== 0; i++) {
       world.shoot([0.006 * ((i % 3) - 1), height + 0.01 * (i % 4), 5], [0, 0, -1], 2000, 7.62, 'test')
       settle(world, 0.05)
     }
