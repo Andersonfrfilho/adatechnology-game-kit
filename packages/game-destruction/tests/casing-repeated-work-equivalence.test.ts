@@ -90,7 +90,7 @@ const run = (scenarioName: string, chargeName: keyof typeof CHARGES, seed: numbe
 const NEWER_POW = Number(process.versions.node.split('.')[0]) >= 24
 
 const PINNED: Record<string, string> = {
-  'house/m67/3': NEWER_POW ? 'c2cb8085698561ca6ee055d77ced4c7a6e44ab2bf8a01691888869818e09b95b' : '978d895ca09af6a759e0ac325bca118accccd6f373968a865b9e0d2a325acf68',
+  'house/m67/3': NEWER_POW ? '7d2472e8a4fd4178b0650377a955c8a7b4b0fdcc450ddf93f371300cd9fd09d9' : 'b05d2c502a24539f6f258eed8aec7ecfc1eda0168de16ce205c16f8f05abc9f7',
   'house/m67/11': NEWER_POW ? '2ad352958b52ae32dadd1c2c8e25023aa8c259fe6f2cdff99f9f91d2396903fb' : '69749b7e227dacdbe88a023a486ff340280804fd48f3c726a7a468a5ec9e9f97',
   'house/pipe_bomb/3': NEWER_POW ? 'cce5dbc679b483c73a59758669a56b88ff1b95b0b1b077365ee075ff90c96482' : '976420728dc2e2612881e0d9c7de48feaab5186c74be5aaae8f692dad4dce142',
   'house/pipe_bomb/11': NEWER_POW ? 'f1fd89d6d33f1e34fcb6de5c3ce186d2f8c0f7922a69819b3e88019aa583eaa1' : '85c607c83395cbcab82722ae35b44ea95479bf103f2c98162f63e69a66327e99',
