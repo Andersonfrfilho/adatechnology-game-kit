@@ -5,6 +5,10 @@ import type { BodyId, Layer, PhysicsServices, Quat } from '@adatechnology/game-p
 import { PLAYER_MASS_KG, PLAYER_WALK_PUSH_NEWTONS, createWalker, footRestHeight } from '@adatechnology/game-player'
 import type { Walker, WalkerStance } from '@adatechnology/game-player'
 
+import type { GroundTileInfo } from '@adatechnology/game-destruction-three'
+
+import { createFallWatch } from './fall-watch'
+import type { FallReport } from './fall-watch'
 import { LANDING_MIN_SPEED, PLAYER_RADIUS, SLAM_MIN_SPEED, createBlockedTest } from './locomotion'
 import type { Locomotion, LocomotionContext } from './locomotion'
 
@@ -19,6 +23,17 @@ export interface EngineBody {
   readonly mass?: number
   /** The most (N) the walk pushes what is in the way with, default `PLAYER_WALK_PUSH_NEWTONS`. */
   readonly pushNewtons?: number
+  /** The watch on the feet (`fall-watch.ts`): told once when they go `FALL_WATCH_DEPTH` under the floor, with what the body stood on. */
+  readonly fall?: FallWatchHost
+}
+
+/** What the room lends the watch on the feet. */
+export interface FallWatchHost {
+  report(report: FallReport): void
+  /** The engine's ground tile under (x, z). */
+  tileAt?(x: number, z: number): GroundTileInfo | null
+  /** Fixed steps of the last frame and the seconds dropped since start. */
+  frame?(): { readonly substeps: number; readonly droppedSeconds: number }
 }
 
 const STANDING_HEIGHT = 1.8
@@ -90,6 +105,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       beforeStep: (h) => {
         if (walker.parked) return
         walker.read(now)
+        watchFeet(h)
         if (!revertIfInside(h)) observeStep(h)
         if (wantX === 0 && wantZ === 0) return walker.setIntent(0, 0)
         const feet = now[1] as number
@@ -115,6 +131,35 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
   walker.drawn(0, drawn)
   lastStep.set(now)
   lastFree.set(now)
+
+  const fallWatch = engine.fall ? createFallWatch() : null
+  const groundRead = new Float64Array(7)
+  /** The feet against the floor before the step is judged (`fall-watch.ts`): what the body stood on is read only when they went under it. */
+  const watchFeet = (h: number): void => {
+    const host = engine.fall
+    if (!host || !fallWatch) return
+    const x = now[0] as number
+    const z = now[2] as number
+    const floor = floorAt(x, z)
+    const under = floor - (now[1] as number)
+    if (!fallWatch.shouldTell(under)) return
+    const standsOn = world.readCharacterGround(walker.id, groundRead)
+    const frame = host.frame?.() ?? null
+    host.report({
+      depth: under,
+      feet: [x, now[1] as number, z],
+      floor,
+      supported: walker.supported(),
+      stance: walker.stance,
+      knocked: inKnock,
+      verticalSpeed: ((now[1] as number) - (lastStep[1] as number)) / h,
+      step: h,
+      ground: standsOn ? { user: groundRead[6] as number, normalY: groundRead[1] as number, velocityY: groundRead[4] as number } : null,
+      tile: host.tileAt?.(x, z) ?? null,
+      substeps: frame?.substeps ?? null,
+      droppedSeconds: frame?.droppedSeconds ?? null,
+    })
+  }
 
   /**
    * What the world has no body for stops the feet where they were free: a throw or a slide that ended inside it goes back (the speed that went in is a slam). True when it went back.

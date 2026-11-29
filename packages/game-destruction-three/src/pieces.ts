@@ -12,6 +12,7 @@ import { createEngineImpacts } from './engine-impacts'
 import type { EngineImpactsOptions } from './engine-impacts'
 import { EnginePieces } from './engine-pieces'
 import type { RestingLoad } from './engine-load'
+import type { GroundTileInfo } from './types'
 import { KitEnergyLedger } from './kit-energy'
 import type { KitEnergyOver, KitRule } from './kit-energy'
 import type { StaticSolid } from './engine-pieces'
@@ -801,6 +802,11 @@ export class PieceSystem {
       }
     }
     return out
+  }
+
+  /** The engine's ground tile under (x, z) (`EnginePieces.groundTileAt`). */
+  groundTileAt(x: number, z: number): GroundTileInfo {
+    return this.engine.groundTileAt(x, z)
   }
 
   /** What rests on the piece now, all the stack above it (`EnginePieces.loadOn`). */

@@ -41,7 +41,7 @@ import { familyPlay, HitPoints } from './debris-events'
 import type { FamilyPlay } from './debris-events'
 import type { DeferredQueue, WarmUpProbes } from '@adatechnology/game-contracts'
 import { warmUpDestructionJit } from './jit-warmup'
-import type { DeferredQueueRegistration, DestructionRenderer, BindOptions, MakePieceOptions, ExplodeOptions, Mesh, MeshRange, Object3D, Piece, PieceLoad, RendererOptions, SolidBox, SoundDetail, ThreeNamespace } from './types'
+import type { DeferredQueueRegistration, DestructionRenderer, BindOptions, MakePieceOptions, ExplodeOptions, Mesh, MeshRange, Object3D, GroundTileInfo, Piece, PieceLoad, RendererOptions, SolidBox, SoundDetail, ThreeNamespace } from './types'
 import { showCollapsedRanges, Visuals } from './visual'
 import { SettlementView } from './settlement'
 import { SettledBatches } from './settled-batches'
@@ -1270,6 +1270,10 @@ class Renderer implements DestructionRenderer {
   piece(objectId: string): Piece | null {
     const piece = this.pieceSys.get(objectId)
     return piece && !piece.debris ? piece : null
+  }
+
+  groundTileAt(x: number, z: number): GroundTileInfo {
+    return this.pieceSys.groundTileAt(x, z)
   }
 
   loadOn(objectId: string): PieceLoad {
