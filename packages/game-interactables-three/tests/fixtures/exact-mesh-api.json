@@ -849,19 +849,21 @@
   ]
  },
  "household/sofa:high": {
-  "hash": "a15355d8",
+  "hash": "c336274",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh dfa28390",
-   "0/1 Mesh ce47696d"
+   "0/0 Mesh 980f58d6",
+   "0/1 Mesh 749e8edd",
+   "0/2 Mesh ebcbded7"
   ]
  },
  "household/armchair:high": {
-  "hash": "b1105aa5",
+  "hash": "89de3f63",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 977ad3f",
-   "0/1 Mesh 4175d4bd"
+   "0/0 Mesh 8a9ac3bc",
+   "0/1 Mesh 215b463c",
+   "0/2 Mesh c74c9bd5"
   ]
  },
  "household/dining_chair:high": {
@@ -873,19 +875,19 @@
   ]
  },
  "household/bed_double:high": {
-  "hash": "35834f46",
+  "hash": "f4f9d2ec",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 4125e67a",
-   "0/1 Mesh 74580bcb"
+   "0/0 Mesh 66bb437d",
+   "0/1 Mesh 15ebac1e"
   ]
  },
  "household/bed_single:high": {
-  "hash": "576b6a8c",
+  "hash": "dc23c2c3",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 26e82615",
-   "0/1 Mesh 423b27be"
+   "0/0 Mesh 354bfd5d",
+   "0/1 Mesh 2b9d8d01"
   ]
  },
  "household/bench:high": {
@@ -1933,17 +1935,17 @@
   ]
  },
  "household/sofa:game": {
-  "hash": "7fb69c4a",
+  "hash": "228ef5a7",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh ed5db708"
+   "0/0 Mesh 9d6ef439"
   ]
  },
  "household/armchair:game": {
-  "hash": "65e7af67",
+  "hash": "1a7ec20c",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 76760615"
+   "0/0 Mesh 1c5c1ea6"
   ]
  },
  "household/dining_chair:game": {
@@ -1954,17 +1956,17 @@
   ]
  },
  "household/bed_double:game": {
-  "hash": "1fa22dff",
+  "hash": "c5739a03",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 5128aebd"
+   "0/0 Mesh ca9595b5"
   ]
  },
  "household/bed_single:game": {
-  "hash": "d81cbe7b",
+  "hash": "95f816d5",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 9d7465f9"
+   "0/0 Mesh d3238897"
   ]
  },
  "household/bench:game": {

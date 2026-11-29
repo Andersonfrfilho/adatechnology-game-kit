@@ -477,14 +477,14 @@
       "materials": 3
     },
     "household/sofa": {
-      "draws": 4,
-      "triangles": 420,
-      "materials": 2
+      "draws": 6,
+      "triangles": 792,
+      "materials": 3
     },
     "household/armchair": {
-      "draws": 4,
-      "triangles": 324,
-      "materials": 2
+      "draws": 6,
+      "triangles": 648,
+      "materials": 3
     },
     "household/dining_chair": {
       "draws": 4,
@@ -493,12 +493,12 @@
     },
     "household/bed_double": {
       "draws": 4,
-      "triangles": 252,
+      "triangles": 516,
       "materials": 2
     },
     "household/bed_single": {
       "draws": 4,
-      "triangles": 240,
+      "triangles": 504,
       "materials": 2
     },
     "household/bench": {

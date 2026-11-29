@@ -66,6 +66,10 @@ const KEY_OVERRIDES = {
   sink_kitchen: { wood: 'mdf' },
   sink_bathroom: { wood: 'mdf' },
   mailbox: { wood: 'steel' },
+  sofa: { metal: 'spring_steel' },
+  armchair: { metal: 'spring_steel' },
+  bed_double: { metal: 'spring_steel' },
+  bed_single: { metal: 'spring_steel' },
 }
 // a bowl filled to the brim spills over its lip at the first wobble of the load: it starts at most this much full
 const BOWL_FILL_MAX = 0.7
@@ -639,12 +643,16 @@ function analyse(hh, type, GT) {
   const uf = new Map(pieces.map((p) => [p.id, p.id]))
   /** @type {(x: string) => string} */
   const find = (x) => (uf.get(x) === x ? x : (uf.set(x, find(/** @type {string} */ (uf.get(x)))), /** @type {string} */ (uf.get(x))))
+  // a foam piece lies on what it joins (a cushion on its frame) and is tied to it at most, whatever the body's joint is
   // in a reinforced body the bars hold only the concrete together: what is fixed to it (a meter box, a cross arm) is bolted on
   const memberOf = (/** @type {AnyPiece} */ pc) => (pc.indices.length === 1 ? rec.statics[pc.indices[0]].member : undefined)
   const kindOf = (/** @type {AnyPiece} */ a, /** @type {AnyPiece} */ b) => {
     const member = memberOf(a)
     if (member !== undefined && member === memberOf(b)) return /** @type {JointKind} */ (cage ? STRETCH_JOINT.reinforced : STRETCH_JOINT.plain)
-    return a.material.includes('glass') || b.material.includes('glass') ? 'clip' : cage && (a.material !== body.material || b.material !== body.material) ? 'bolt' : bodyKind
+    if (a.material.includes('glass') || b.material.includes('glass')) return 'clip'
+    // a cushion lies on its frame, tied at most: foam joined to anything else holds by a tie
+    if ((a.material === 'foam') !== (b.material === 'foam')) return 'tie'
+    return cage && (a.material !== body.material || b.material !== body.material) ? 'bolt' : bodyKind
   }
   for (const e of edges) {
     if ((degree.get(e.a.id) ?? 0) >= 5 || (degree.get(e.b.id) ?? 0) >= 5) continue
