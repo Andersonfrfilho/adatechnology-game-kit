@@ -18,7 +18,7 @@ import type { LooseBody } from './types'
 export interface Live {
   mesh: THREE_NS.Mesh
   /** The surface under the fragment (ground or what is built), and where it was measured: measured again once the fragment moves off that spot. */
-  floor: { x: number; z: number; y: number } | null
+  floor: { x: number; z: number; y: number; ridge?: { x: number; z: number } | null } | null
   home: string
   vel: THREE_NS.Vector3
   ang: THREE_NS.Vector3
@@ -53,6 +53,8 @@ export interface Live {
   isActive: boolean
   /** In the list of the mortal sleepers (`FragmentSystem.mortal`; entries that woke are dropped at the next scan). */
   isMortal: boolean
+  /** Times it came down balanced on a ridge (`ridgeUnder`): each tries another way off it. */
+  ridgeTries: number
 }
 
 /** The floor area a box covers, seen from above: a shape built from the floor images of its three half edges (x, z of each, in turn), centred on the box. */
@@ -245,6 +247,8 @@ const PILE_STEP = 0.01
 /** Speed (m/s) across and turn (rad/s) a piece lying with its centre off what holds it gets each step it stays so: it slides and tips off the edge. */
 const TIP_SPEED = 0.6
 const TIP_TURN = 3
+/** The turn (rad) between the ways a fragment balanced on a ridge tries in turn when none of its lowest corners is over anything: the golden angle, so no two repeat. */
+const RIDGE_TURN = Math.PI * (3 - Math.sqrt(5))
 /** How much lower (m) the bottom of a resting piece must be than a fragment's to be under it rather than beside it. */
 const SIDE_BY_SIDE = 1e-4
 /** No room taken: a point, for whether a centre is over a shadow. */
@@ -333,6 +337,8 @@ export class FragmentSystem {
   private rng = createRng(FRAGMENT_SEED)
   /** The corners of the fragment being stepped (`writeCorners`), what of them it rests on, its halves at its fade, and its centre over that support: kept between calls. */
   private readonly corners = new Float64Array(24)
+  /** The corners of `corners` from the lowest (`ridgeUnder`). */
+  private readonly lowCorners: number[] = [0, 0, 0, 0, 0, 0, 0, 0]
   private readonly support: Support = createSupport()
   private readonly halves = { x: 0, y: 0, z: 0 }
   private readonly lever = { x: 0, y: 0, z: 0 }
@@ -562,6 +568,7 @@ export class FragmentSystem {
     const live: Live = {
       mesh,
       floor: null,
+      ridgeTries: 0,
       home,
       vel: new this.THREE.Vector3(f.velocity[0], f.velocity[1], f.velocity[2]),
       ang: new this.THREE.Vector3(f.angularVelocity[0], f.angularVelocity[1], f.angularVelocity[2]),
@@ -918,6 +925,44 @@ export class FragmentSystem {
     return f.floor!.y
   }
 
+  /**
+   * Whether the fragment, come down on `floor` (what is built under its centre), lies only on its centre: none of its four lowest corners is over anything that high, so it
+   * balances on an edge narrower than itself. Then the way it goes over (towards its lowest corner, or one more `RIDGE_TURN` round each time it lands so again), else null.
+   * Asked once per measure of the floor (`floorUnder`), at the first contact.
+   */
+  private ridgeUnder(f: Live, e: ArrayLike<number>, floor: number): { x: number; z: number } | null {
+    const at = f.floor
+    const surfaceAt = this.o.surfaceAt
+    if (!at || !surfaceAt) return null
+    if (at.ridge !== undefined) return at.ridge
+    at.ridge = null
+    const p = f.mesh.position
+    if (floor <= this.o.groundAt(p.x, p.z) + SUPPORT_GAP) return null
+    const c = this.corners
+    writeCorners({ e, half: f.half, corners: c })
+    const low = this.lowCorners
+    for (let i = 0; i < 8; i++) {
+      let k = i
+      while (k > 0 && c[3 * low[k - 1]! + 1]! > c[3 * i + 1]!) {
+        low[k] = low[k - 1]!
+        k--
+      }
+      low[k] = i
+    }
+    for (let k = 0; k < 4; k++) {
+      const i = low[k]!
+      if (surfaceAt(p.x + c[3 * i]!, p.y, p.z + c[3 * i + 2]!) >= floor - SUPPORT_GAP) return null
+    }
+    const lowest = low[0]!
+    const lx = c[3 * lowest]!, lz = c[3 * lowest + 2]!
+    const tilt = c[3 * low[3]! + 1]! - c[3 * lowest + 1]!
+    const d = Math.hypot(lx, lz)
+    f.ridgeTries++
+    const angle = f.seq * RIDGE_TURN + f.ridgeTries * RIDGE_TURN
+    at.ridge = tilt > SUPPORT_GAP && d > 1e-6 && f.ridgeTries === 1 ? { x: lx / d, z: lz / d } : { x: Math.cos(angle), z: Math.sin(angle) }
+    return at.ridge
+  }
+
   private step(f: Live, dt: number, g: number): void {
     const mesh = f.mesh
     // it moves now: the box others land on is made again from where it ends up
@@ -951,8 +996,19 @@ export class FragmentSystem {
     if (mesh.position.y - ext < gy) {
       contact = true
       mesh.position.y = gy + ext
+      const ridge = pile > floor ? null : this.ridgeUnder(f, e, floor)
       if (pile > floor) {
         turning = this.restOnDebris(f, { g, dt, gy, sc, tip })
+      } else if (ridge) {
+        // held up by its centre alone, on the edge of something narrower than itself (a sheet on the top of a book): it goes over, as off the edge of a pile
+        f.vel.y = 0
+        f.vel.x += ridge.x * TIP_SPEED * dt * 10
+        f.vel.z += ridge.z * TIP_SPEED * dt * 10
+        f.ang.x += ridge.z * TIP_TURN * dt * 10
+        f.ang.z -= ridge.x * TIP_TURN * dt * 10
+        // what holds it is measured again from where it slid to: off the edge, it falls
+        f.floor = null
+        turning = true
       } else {
         writeCorners({ e, half: this.scaledHalf(f, sc), corners: this.corners })
         findSupport({ corners: this.corners, reach: Math.max(h.x, h.y, h.z) * sc, support: this.support })
