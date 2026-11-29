@@ -1,4 +1,4 @@
-import type { Drawn } from './spec.js'
+import type { Drawn } from './drawn.js'
 import { CLOTH_COVER, SPRING, SPRING_WIDTH, bothSides, piece } from './upholstery-part.js'
 
 const SIDE_RAIL = 0.03

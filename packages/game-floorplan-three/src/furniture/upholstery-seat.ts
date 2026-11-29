@@ -1,4 +1,4 @@
-import type { Drawn } from './spec.js'
+import type { Drawn } from './drawn.js'
 import { CLOTH_COVER, COVER, SPRING, SPRING_WIDTH, bothSides, piece } from './upholstery-part.js'
 
 /** Where the frame of a sofa or an armchair stands, read from the blocks the builder drew (metres, origin at the centre of the footprint on the floor). */

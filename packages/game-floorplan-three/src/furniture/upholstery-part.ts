@@ -1,6 +1,6 @@
 import type { SurfaceLayer } from '@adatechnology/game-contracts'
 
-import type { Drawn } from './spec.js'
+import type { Drawn } from './drawn.js'
 
 export type Vec3 = [number, number, number]
 

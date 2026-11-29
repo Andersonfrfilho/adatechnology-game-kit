@@ -1,6 +1,7 @@
 import { inferJoints } from '@adatechnology/game-destruction'
 import { structureFill } from './structure-fill.js'
 import { holdLooseGroups } from './hold-loose.js'
+import type { Drawn } from './drawn.js'
 import { upholster } from './upholstery.js'
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import type { DestructibleSpec, JointSpec, PartSpec } from '@adatechnology/game-contracts'
@@ -60,20 +61,6 @@ export interface FurnitureSpecResult {
   fixed: boolean
 }
 
-export interface Drawn {
-  id: string
-  key: string
-  /** Destruction material of this box when it is not the one of its key (the boards of a case: `hollowCases`). */
-  material?: string
-  shape: PartSpec['shape']
-  position: [number, number, number]
-  rotation: [number, number, number] | null
-  color: number
-  /** Cloth over the part's thin faces (`PartSpec.layers`). */
-  layers?: PartSpec['layers']
-  min: [number, number, number]
-  max: [number, number, number]
-}
 
 const WOOD_THIN = 0.035
 /** A solid wooden top is boards glued edge to edge: thicker than this it is a block and stays whole; narrower than `BOARD_TOP_WIDTH` it is one board. */

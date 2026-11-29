@@ -317,7 +317,7 @@ const NOOP = { part: (_id, _pivot, _ry, draw) => draw(), box() {}, cylinder() {}
 /**
  * @param {string} type
  * @param {ObjectSpec} spec
- * @param {number[]} box
+ * @param {string} key
  */
 function materialFor(type, spec, key) {
   const body = spec.destruction?.material ?? 'plastic'

@@ -1,4 +1,4 @@
-import type { Drawn } from './spec.js'
+import type { Drawn } from './drawn.js'
 import { COVER } from './upholstery-part.js'
 import { bedParts } from './upholstery-bed.js'
 import { cushion, seatStructure } from './upholstery-seat.js'
