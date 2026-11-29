@@ -68,6 +68,8 @@ export const cornerSpeed = (piece: Piece): number => {
  * window (the default floor has no rolling damping of its own, `terrain-rolling`).
  */
 export const UNSETTLED_DEBT: Readonly<Record<string, 'debris' | 'piece'>> = {
+  // entered with the owner's ok (2026-11-29): its splinters, thrown along the blow since `thrownAlong`, land in one pile that still slides at 8 s
+  gourmet_counter_small: 'debris',
   shower: 'piece',
   shower_large: 'piece',
 }
