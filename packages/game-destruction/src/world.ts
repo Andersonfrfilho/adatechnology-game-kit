@@ -9,8 +9,8 @@ import { cellsOutside, cellsWithin, clumpUnits, holeInBox, marksInBox, planeAxes
 import type { LocalHole, UnitCell } from './breach'
 import { buildPartGrid, PART_GRID_MIN_PARTS } from './part-grid'
 import type { PartGrid } from './part-grid'
-import { layersEnergy, layersThickness, MAX_SPALLS, outerLayer, resolveLayer, thinAxisOf } from './layers'
-import type { LayerRT } from './layers'
+import { faceAxis, faceOfNormal, layersEnergy, layersThickness, MAX_SPALLS, outerLayer, resolveLayer, thinAxisOf, thinSidesOf, tornPatchAt } from './layers'
+import type { LayerRT, TornPatch } from './layers'
 import { bendBar, clipBarsToBox, clipBarsToDisc, clipBarsToVolume, isMember, memberStirrups, REBAR_COVER, rebarBars, rebarMass } from './rebar'
 import {
   GRAVITY, bendGeometry, blastImpulse, isReinforced, isSlender, elasticEnergy, impulseEnergy, isFlexural, lineLoad, momentOfEnergy, resolveFlexure, resolveMasonry, sectionMoments, sectionWidth,
@@ -169,6 +169,8 @@ const SEVER_ASPECT = 3
 const SEVER_BALLISTIC = 2
 /** Joules per piece a blow tears out of a material that tears (`MaterialHit.tearJoules` default): a round leaving wood tears 2 to 7 splinters. */
 const TEAR_JOULES = 150
+/** Thickest a strip of torn cloth is (m): the cloth itself, about 1.5 mm. */
+const STRIP_THICKNESS = 0.0015
 /** Running number of the torn pieces (their ids). */
 let tears = 0
 /** Unit-sized fragments of a whole wall: at most this many times `maxFragments`. A breach picks its units from a grid of up to `BREACH_GRID_CAP`. */
@@ -3445,19 +3447,51 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     emit({ ...base(o, src), type: 'stage', part: p.spec.id, stage, ...extra })
   }
 
-  /** `1` when the outward normal points along the part's local +thin axis, else `-1`. */
-  const faceOf = (o: ObjRT, p: PartRT, worldNormal: Vec3): number => (rotateVec(quat.conjugate(partXf(o, p).q), worldNormal)[p.thin] >= 0 ? 1 : -1)
+  /** The face code (`faceCode`) of the face of the part a world outward normal points out of: +/-1 across the thin axis, +/-2 and +/-3 across the others. */
+  const faceOf = (o: ObjRT, p: PartRT, worldNormal: Vec3): number => faceOfNormal(p.layers, p.thin, rotateVec(quat.conjugate(partXf(o, p).q), worldNormal))
+
+  /**
+   * The `normal` a `spall` of a face across a thick axis carries (world outward normal of that face, any of the six of a part covered all round); the
+   * faces across the thin axis carry none, the renderer finds them from the drawn box.
+   */
+  const spallNormal = (o: ObjRT, p: PartRT, face: number): { normal?: Vec3 } => {
+    if (Math.abs(face) === 1) return {}
+    const local: Vec3 = [0, 0, 0]
+    local[faceAxis(p.thin, face)] = face > 0 ? 1 : -1
+    return { normal: rotateVec(partXf(o, p).q, local) }
+  }
+
+  /**
+   * A hit that lands on or at the edge of a torn patch of a coat that tears (cloth, paper) tears it further: the patch grows by the hit's own patch
+   * (areas add), reaches the hit, and stays centred where it was, never past the area of the face it is on.
+   */
+  const widenTear = (o: ObjRT, p: PartRT, torn: TornPatch, lp: Vec3, normal: Vec3, radius: number, src?: string) => {
+    const spalls = p.rt.spalls!
+    const s = spalls[torn.spall]!
+    const axis = faceAxis(p.thin, s[1])
+    const faceArea = p.dims.reduce((area, size, k) => (k === axis ? area : area * size), 1)
+    const reach = Math.hypot(lp[0] - s[2], lp[1] - s[3], lp[2] - s[4])
+    const r = Math.min(Math.sqrt(faceArea / Math.PI), Math.max(Math.sqrt(s[5] * s[5] + radius * radius), reach))
+    if (r <= s[5]) return
+    spalls[torn.spall] = [s[0], s[1], s[2], s[3], s[4], r]
+    markDamaged(p)
+    const centre = toWorld(o.st.position, o.st.rotation, [s[2], s[3], s[4]])
+    emit({ ...base(o, src), type: 'spall', part: p.spec.id, layer: torn.layer.index, point: centre, area: Math.PI * r * r, ...spallNormal(o, p, s[1]) })
+    debris(o, p, torn.layer.mat.hitDebris, toWorld(o.st.position, o.st.rotation, lp), normal, 5, 2, src, torn.layer.mat.id)
+  }
 
   const spallOuter = (o: ObjRT, p: PartRT, wp: Vec3, face: number, normal: Vec3, radius: number, src?: string) => {
     if (p.layers.length === 0) return
     const lp = objLocal(o, wp)
+    const torn = tornPatchAt(p.layers, p.rt.spalls, face, lp, radius)
+    if (torn) return widenTear(o, p, torn, lp, normal, radius, src)
     const layer = outerLayer(p.layers, p.rt.spalls, face, lp)
     if (!layer) return
     const spalls = (p.rt.spalls ??= [])
     spalls.push([layer.index, face, lp[0], lp[1], lp[2], radius])
     if (spalls.length > MAX_SPALLS) spalls.shift()
     markDamaged(p)
-    emit({ ...base(o, src), type: 'spall', part: p.spec.id, layer: layer.index, point: wp, area: Math.PI * radius * radius })
+    emit({ ...base(o, src), type: 'spall', part: p.spec.id, layer: layer.index, point: wp, area: Math.PI * radius * radius, ...spallNormal(o, p, face) })
     debris(o, p, layer.mat.hitDebris, wp, normal, 5, 2, src, layer.mat.id)
     setStage(o, p, 1, {}, src)
   }
@@ -3548,7 +3582,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (!layer || cells.length === 0) return []
     const { c, q } = partXf(o, p)
     const [u, v] = planeAxes(p.thin)
-    const faces = layer.def.faces === 'both' ? [1, -1] : [layer.def.faces === '+' ? 1 : -1]
+    const faces = thinSidesOf(layer.def)
     const area = cells.reduce((sum, cell) => sum + cell.size[u] * cell.size[v], 0) * faces.length
     const count = Math.min(MAX_PLASTER_FLAKES, Math.ceil(area / PLASTER_FLAKE_AREA))
     const out: Fragment[] = []
@@ -4589,7 +4623,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /** What a blow of `kind` tears out of the material (`MaterialDef.hits`): a round into wood tears splinters by default. */
-  const tearOf = (mat: MaterialDef, kind: DamageType): { tear: 'splinters' | 'lumps' | 'none'; joules: number } => {
+  const tearOf = (mat: MaterialDef, kind: DamageType): { tear: 'splinters' | 'lumps' | 'strips' | 'none'; joules: number } => {
     const h = mat.hits?.[kind]
     const tear = h?.tear ?? (kind === 'ballistic' && mat.penetrationClass === 'wood' ? 'splinters' : 'none')
     return { tear, joules: h?.tearJoules ?? TEAR_JOULES }
@@ -4608,6 +4642,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const n = shot ? (exit ? clamp(Math.round(E / joules), 1, 7) : 1) : clamp(Math.floor(E / joules), 0, 5)
     if (n === 0) return
     const fibre = tear === 'lumps'
+    // cloth tears in strips along the cut: long, a finger wide, as thin as the cloth
+    const strips = tear === 'strips'
     const { q } = partXf(o, p)
     const along = (p.spec.grain ? AXIS[p.spec.grain] : undefined) ?? [0, 1, 2].sort((a, b) => p.dims[b] - p.dims[a])[0]
     const fragments: Fragment[] = []
@@ -4616,7 +4652,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const back = !exit || i % 3 === 2
       // plywood tears thin flat splinters off its face veneer; solid wood thicker ones; MDF short lumps
       const plies = p.mat.splitForm === 'plies'
-      const len = scale * (fibre ? 1.2 + 1.2 * rnd() : 3 + 4 * rnd()), w = scale * (0.8 + 0.8 * rnd()), t = scale * (fibre ? 0.7 + 0.6 * rnd() : plies ? 0.15 + 0.15 * rnd() : 0.4 + 0.4 * rnd())
+      const len = scale * (fibre ? 1.2 + 1.2 * rnd() : strips ? 6 + 6 * rnd() : 3 + 4 * rnd()), w = scale * (strips ? 1 + rnd() : 0.8 + 0.8 * rnd())
+      const t = strips ? Math.min(p.thickness, STRIP_THICKNESS) : scale * (fibre ? 0.7 + 0.6 * rnd() : plies ? 0.15 + 0.15 * rnd() : 0.4 + 0.4 * rnd())
       const size: Vec3 = [w, w, w]
       size[along] = len
       size[(along + 1) % 3] = w
@@ -4626,7 +4663,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const v = vec.scale(vec.normalize(vec.add(back ? vec.scale(d, -1) : d, spread)), speed)
       const mass = size[0] * size[1] * size[2] * p.mat.density
       fragments.push({
-        id: `${p.spec.id}#t${tears++}-${i}`, part: p.spec.id, material: p.spec.material, shape: fibre ? 'chunk' : 'splinter',
+        id: `${p.spec.id}#t${tears++}-${i}`, part: p.spec.id, material: p.spec.material, shape: fibre ? 'chunk' : strips ? 'scrap' : 'splinter',
         center: back || !exit ? vec.madd(entry, d, -0.01) : vec.madd(exit, d, 0.01), size, rotation: q, velocity: v, inner: true,
         angularVelocity: bornSpin(size, 30, rnd), mass,
       })
@@ -4723,7 +4760,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // 3 mm plastic bin leaves 24 of its 500 J. So does a hollow shell of a material that tears (a cardboard box, a carton): the round punches through its thin wall and
     // leaves a hole, it does not shred the box. Brittle, fibrous and layered materials (glass, wood, a solid stack of paper, masonry) take the whole shock, as before.
     const hollowTear = mat.fracture === 'tear' && p.spec.fill !== undefined && p.spec.fill < 0.5
-    const absorbed = penetrated && ((mat.ductility >= 0.5 && mat.fracture !== 'tear') || hollowTear) ? Math.min(E, thr) : E
+    // a cellular material (foam: `MaterialDef.cellular`) is mostly air, as a hollow shell is: a round crosses a cushion and leaves only what it took to cross it
+    const absorbed = penetrated && ((mat.ductility >= 0.5 && mat.fracture !== 'tear') || hollowTear || mat.cellular === true) ? Math.min(E, thr) : E
     const dmg = applyDamage(o, p, absorbed * DMG_PER_J * scale, 'ballistic', entry, d, absorbed * 0.1, 12, src, weight)
     // a thin tube holed through and through in one stretch has no section left there: it gives way, and what it held comes down
     if (severs && !isLost(p)) failPart(o, p, entry, d, absorbed * 0.1, 12, src)
@@ -4888,7 +4926,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       return reach
     }
     // `q` still holds when nothing moved the object or the part since it was read; otherwise the pose is measured again
-    if (Ein > 20 && p.layers.length > 0) spallOuter(o, p, wp, o.st.rotation === objectRotation && p.q === partQuat ? (rotateVec(quat.conjugate(q), wn)[p.thin] >= 0 ? 1 : -1) : faceOf(o, p, wn), wn, clamp(0.05 + Math.sqrt(Ein) * 0.002, 0.05, 0.4), src)
+    if (Ein > 20 && p.layers.length > 0) spallOuter(o, p, wp, o.st.rotation === objectRotation && p.q === partQuat ? faceOfNormal(p.layers, p.thin, rotateVec(quat.conjugate(q), wn)) : faceOf(o, p, wn), wn, clamp(0.05 + Math.sqrt(Ein) * 0.002, 0.05, 0.4), src)
     const breachReach = BREACH_BLAST_REACH * Math.cbrt(Math.max(0, energy) / 1000)
     // a reinforced member (a pillar, a beam) is never blown away whole: its stirrups confine the core and its bars hold it, so a blast keeps its floor of hit
     // points and takes the concrete out only where it reaches (a charge at contact cuts a band a couple of sections tall, the bars and stirrups bared there)

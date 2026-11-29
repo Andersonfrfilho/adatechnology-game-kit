@@ -1,6 +1,7 @@
 import type { Vec3 } from '@adatechnology/game-interactables'
 import type { Ctx } from '../ctx'
 import { mix, round3, shade } from '../util'
+import { SPRING_THICK, bedBase, sofaStructure } from './upholstery'
 
 const FACE = 0 // facing +z (away from the backrest at -z): the engine adds PI, so seat.ry 0 gives view yaw PI, which looks toward +z
 
@@ -14,21 +15,16 @@ function sofaLike(c: Ctx, n: number, lie: boolean): void {
   const legH = 0.12
   const seatY = 0.44
   const baseTop = 0.28
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) c.b('wood', sx * (hw - 0.07) - 0.025, 0, sz * (hd - 0.07) - 0.025, sx * (hw - 0.07) + 0.025, legH, sz * (hd - 0.07) + 0.025, 0x3a2a1e)
-  c.b('fabric', -hw, legH, -hd, hw, baseTop, hd, dark) // base frame
-  c.b('fabric', -hw + armW, baseTop - 0.01, hd - 0.02, hw - armW, baseTop + 0.02, hd + 0.004, shade(fab, 0.7)) // front rail, 4 mm proud of the frame
-  // back: a tall slab with a rounded top
   const bt = 0.2
-  c.b('fabric', -hw, baseTop, -hd, hw, h - 0.07 - bt / 2, -hd + bt, fab)
-  c.rod('fabric', 'x', 0, h - 0.07 - bt / 2, -hd + bt / 2, bt / 2, c.w - 0.004, fab) // caps 2 mm inside the slab sides
-  // arms
   const armTop = 0.62
+  const backTop = h - 0.07 - bt / 2
+  const wood = 0x5a4030 // the frame is under the cover, so the item colour does not reach it
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) c.b('wood', sx * (hw - 0.07) - 0.025, 0, sz * (hd - 0.07) - 0.025, sx * (hw - 0.07) + 0.025, legH, sz * (hd - 0.07) + 0.025, 0x3a2a1e)
+  sofaStructure(c, { legH, baseTop, armW, backDepth: bt, armTop, top: backTop, seatCount: n }, { wood, fab, dark, light })
+  c.rod('fabric', 'x', 0, backTop, -hd + bt / 2, bt / 2, c.w - 0.004, fab) // rolled top of the back, caps 2 mm inside the cover sides
   for (const s of [-1, 1]) {
     const x0 = s < 0 ? -hw : hw - armW
-    // the arm block stops 6 mm short of the lighter inner face, which caps it; the rod's caps sit 2 mm inside the block's ends
-    c.b('fabric', s < 0 ? x0 : x0 + 0.006, baseTop, -hd + bt, s < 0 ? x0 + armW - 0.006 : x0 + armW, armTop - armW / 2, hd, fab)
-    c.rod('fabric', 'z', x0 + armW / 2, armTop - armW / 2, (-hd + bt + hd) / 2, armW / 2, hd - (-hd + bt) - 0.004, fab)
-    c.b('fabric', s < 0 ? x0 + armW - 0.012 : x0, baseTop + 0.02, -hd + bt + 0.003, s < 0 ? x0 + armW : x0 + 0.012, armTop - armW / 2 + 0.003, hd - 0.02, light) // inner face, lighter
+    c.rod('fabric', 'z', x0 + armW / 2, armTop - armW / 2, (-hd + bt + hd) / 2, armW / 2, hd - (-hd + bt) - 0.004, fab) // rolled top of the arm
   }
   // seat + back cushions
   const ix0 = -hw + armW
@@ -41,11 +37,11 @@ function sofaLike(c: Ctx, n: number, lie: boolean): void {
     const x0 = ix0 + i * cw + 0.004
     const x1 = ix0 + (i + 1) * cw - 0.004
     const col = i % 2 === 0 ? light : fab
-    c.b('fabric', x0, baseTop + 0.02, sz0 + 0.02, x1, seatY, sz1, col)
+    c.b('foam', x0, baseTop + SPRING_THICK, sz0 + 0.02, x1, seatY, sz1, col) // seat cushion on the springs
     c.b('fabric', x0 + 0.01, seatY, sz0 + 0.03, x1 - 0.01, seatY + 0.025, sz1 - 0.01, mix(col, 0xffffff, 0.06)) // crowned top
     c.b('fabric', x0 + 0.003, baseTop + 0.025, sz1 - 0.006, x1 - 0.003, seatY + 0.02, sz1 + 0.003, shade(col, 0.75)) // piping, 3 mm proud of the cushion front
     // back cushion, leaning back
-    c.b('fabric', x0 + 0.005, seatY + 0.02, sz0 + 0.02, x1 - 0.005, h - 0.12, sz0 + 0.19, col, 0, -0.18)
+    c.b('foam', x0 + 0.005, seatY + 0.02, sz0 + 0.02, x1 - 0.005, h - 0.12, sz0 + 0.19, col, 0, -0.18)
     const cx = (x0 + x1) / 2
     seats.push({ id: `seat_${i + 1}`, pose: 'sit', pos: [round3(cx), round3(seatY + 0.03), round3(sz0 + (sz1 - sz0) * 0.55)], ry: FACE, exit: [round3(cx), 0, round3(hd + 0.55)] })
   }
@@ -77,7 +73,7 @@ export function diningChair(c: Ctx): void {
   c.b('wood', -hw + 0.014, seatY - 0.09, -hd + 0.04, -hw + 0.04, seatY - 0.04, hd - 0.04, shade(wood, 0.85))
   c.b('wood', hw - 0.04, seatY - 0.09, -hd + 0.04, hw - 0.014, seatY - 0.04, hd - 0.04, shade(wood, 0.85))
   c.b('wood', -hw, seatY - 0.03, -hd, hw, seatY, hd, wood) // seat board
-  c.b('fabric', -hw + 0.02, seatY, -hd + 0.05, hw - 0.02, seatY + 0.04, hd - 0.02, cush) // cushion
+  c.b('foam', -hw + 0.02, seatY, -hd + 0.05, hw - 0.02, seatY + 0.04, hd - 0.02, cush) // cushion
   c.b('fabric', -hw + 0.03, seatY + 0.04, -hd + 0.06, hw - 0.03, seatY + 0.045, hd - 0.03, mix(cush, 0xffffff, 0.1))
   // back: top rail and slats
   c.b('wood', -hw + 0.014, h - 0.1, -hd + 0.014, hw - 0.014, h - 0.03, -hd + 0.04, wood)
@@ -101,10 +97,7 @@ function bedBuild(c: Ctx, double: boolean): void {
   c.b('wood', -hw, 0.14, -hd, hw, h, -hd + 0.06, shade(wood, 0.92)) // headboard
   c.b('wood', -hw + 0.06, h - 0.08, -hd + 0.06, hw - 0.06, h - 0.02, -hd + 0.07, shade(wood, 1.12)) // panel detail
   c.b('wood', -hw + 0.06, 0.5, -hd + 0.06, hw - 0.06, h - 0.1, -hd + 0.068, shade(wood, 0.84))
-  // slats + mattress
-  c.b('wood', -hw + 0.05, frameTop - 0.04, -hd + 0.06, hw - 0.05, frameTop, hd - 0.05, shade(wood, 0.7))
-  c.b('fabric', -hw + 0.055, frameTop, -hd + 0.065, hw - 0.055, matTop, hd - 0.055, 0xeeeae0) // mattress
-  c.b('fabric', -hw + 0.052, frameTop + 0.02, -hd + 0.062, hw - 0.052, frameTop + 0.026, hd - 0.052, 0xd8d4c8) // piping line
+  bedBase(c, shade(wood, 0.7), frameTop, matTop)
   // duvet over the lower 70%, hanging a little over the sides
   c.b('fabric', -hw + 0.04, matTop - 0.01, -hd + 0.65, hw - 0.04, matTop + 0.06, hd - 0.035, sheet)
   c.b('fabric', -hw + 0.04, matTop + 0.06, -hd + 0.65, hw - 0.04, matTop + 0.066, -hd + 0.75, mix(sheet, 0xffffff, 0.4)) // folded edge
@@ -115,7 +108,7 @@ function bedBuild(c: Ctx, double: boolean): void {
   const seats: string[] = []
   for (let i = 0; i < np; i++) {
     const cx = -hw + 0.07 + (i + 0.5) * pw
-    c.b('fabric', cx - pw / 2 + 0.03, matTop, -hd + 0.09, cx + pw / 2 - 0.03, matTop + 0.13, -hd + 0.5, 0xf6f4ee, 0, 0.08)
+    c.b('foam', cx - pw / 2 + 0.03, matTop, -hd + 0.09, cx + pw / 2 - 0.03, matTop + 0.13, -hd + 0.5, 0xf6f4ee, 0, 0.08)
     const id = double ? `lie_${i + 1}` : 'lie'
     seats.push(id)
     const sx = double ? (i === 0 ? -1 : 1) : 0
@@ -182,9 +175,9 @@ export function bunkBed(c: Ctx): void {
   }
   // mattresses, pillows and blankets
   for (const [deck, top, id] of [[lowDeck, lowTop, 'lower'], [highDeck, highTop, 'upper']] as const) {
-    c.b('fabric', -hw + post + 0.035, deck + 0.004, -hd + 0.035, hw - post - 0.035, top, zEnd - 0.035, 0xeeeae0)
+    c.b('foam', -hw + post + 0.035, deck + 0.004, -hd + 0.035, hw - post - 0.035, top, zEnd - 0.035, 0xeeeae0)
     c.b('fabric', -hw + post + 0.04, top - 0.12, -hd + 0.65, hw - post - 0.04, top + 0.035, zEnd - 0.04, id === 'upper' ? mix(sheet, 0xffffff, 0.15) : sheet)
-    c.b('fabric', -hw + post + 0.1, top, -hd + 0.07, hw - post - 0.1, top + 0.1, -hd + 0.45, 0xf6f4ee, 0, 0.08)
+    c.b('foam', -hw + post + 0.1, top, -hd + 0.07, hw - post - 0.1, top + 0.1, -hd + 0.45, 0xf6f4ee, 0, 0.08)
   }
   // upper guard rails with a gap at the ladder, and the ladder on the foot end
   c.b('wood', -hw + post, highTop + 0.04, -hd + post, -hw + post + 0.03, highTop + 0.3, zEnd - post - 0.45, wood)

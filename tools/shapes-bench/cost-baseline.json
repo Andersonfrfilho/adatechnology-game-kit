@@ -477,29 +477,29 @@
       "materials": 3
     },
     "household/sofa": {
-      "draws": 4,
-      "triangles": 420,
-      "materials": 2
+      "draws": 8,
+      "triangles": 792,
+      "materials": 4
     },
     "household/armchair": {
-      "draws": 4,
-      "triangles": 324,
-      "materials": 2
+      "draws": 8,
+      "triangles": 648,
+      "materials": 4
     },
     "household/dining_chair": {
-      "draws": 4,
+      "draws": 6,
       "triangles": 180,
-      "materials": 2
+      "materials": 3
     },
     "household/bed_double": {
-      "draws": 4,
-      "triangles": 252,
-      "materials": 2
+      "draws": 6,
+      "triangles": 516,
+      "materials": 3
     },
     "household/bed_single": {
-      "draws": 4,
-      "triangles": 240,
-      "materials": 2
+      "draws": 6,
+      "triangles": 504,
+      "materials": 3
     },
     "household/bench": {
       "draws": 4,
@@ -547,9 +547,9 @@
       "materials": 3
     },
     "household/bunk_bed": {
-      "draws": 4,
+      "draws": 6,
       "triangles": 372,
-      "materials": 2
+      "materials": 3
     },
     "household/wood_stove": {
       "draws": 8,
@@ -3325,6 +3325,21 @@
       "draws": 8,
       "triangles": 16572,
       "materials": 5
+    },
+    "household/pouf": {
+      "draws": 6,
+      "triangles": 180,
+      "materials": 3
+    },
+    "household/upholstered_chair": {
+      "draws": 6,
+      "triangles": 276,
+      "materials": 3
+    },
+    "household/box_bed": {
+      "draws": 8,
+      "triangles": 432,
+      "materials": 4
     }
   }
 }

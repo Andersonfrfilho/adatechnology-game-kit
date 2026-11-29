@@ -29,7 +29,7 @@ export function installInteractablesBridge(K: Kernel, shared: Shared): void {
   // With cfg.interactives the SDK plans the house with the interactables adapter (res -> kit objects), creates the kit world, wires the water (house.water), the circuits (res.electrical),
   // the switches to the room lamps and the breaker panel. What the kit draws enters the house accumulators (one mesh per group and material, no extra draw call);
   // only the moving pieces (doors, drawers, lids, keys, curtains) stay in groups of their own. house.interactives exposes the world, the E target, the seat and the block.
-  const IV_MATERIAL: Record<string, string> = { plain: 'plain', metal: 'metal', wood: 'wood', glass: 'glass', fabric: 'fabric', plant: 'plant', water: 'water', emissive: 'emissive', atlas_picture: 'picture', atlas_floor: 'floor' };
+  const IV_MATERIAL: Record<string, string> = { plain: 'plain', metal: 'metal', wood: 'wood', glass: 'glass', fabric: 'fabric', foam: 'fabric', plant: 'plant', water: 'water', emissive: 'emissive', atlas_picture: 'picture', atlas_floor: 'floor' };
   const IV_WIRE: Record<string, Hex> = { conduit: 0xcfcdc4, cable: 0x2a2724, drop: 0x151515, cord: 0x1b1b1d, earth: 0x2f7a3a, hose: 0xb0551c };
   const IV_DOOR = /^(door|drawer)/;
   const ivGroup = (e: { floor: number }): string => (e.floor < 0 ? 'lot' : 'f' + Math.min(e.floor, shared.ctx.r.floors.length - 1));
@@ -67,7 +67,7 @@ export function installInteractablesBridge(K: Kernel, shared: Shared): void {
     const entById = new Map<string, PlanEntry>(plane.items.map(e => [e.id, e]));
     const entByItem = new Map(plane.items.map(e => [e.item, e]));
     const mats: MaterialTable = shared.mats;
-    IV.mats = { plain: mats.plain, metal: shared.mats.metal, wood: shared.mats.wood, glass: shared.mats.glass, fabric: shared.mats.fabric, plant: shared.mats.plant, water: shared.mats.water, emissive: shared.mats.emissive, atlas_picture: shared.mats.picture, atlas_floor: shared.mats.floor };
+    IV.mats = { plain: mats.plain, metal: shared.mats.metal, wood: shared.mats.wood, glass: shared.mats.glass, fabric: shared.mats.fabric, foam: shared.mats.fabric, plant: shared.mats.plant, water: shared.mats.water, emissive: shared.mats.emissive, atlas_picture: shared.mats.picture, atlas_floor: shared.mats.floor };
     const ev = (e: WorldEvent): void => ivEvent(h, e);
     const world = IV.world = A.createWorld(source, { water, seed: r.seed, onEvent: ev });
     const add0 = world.add;

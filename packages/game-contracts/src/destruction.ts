@@ -198,12 +198,15 @@ export interface TunedMassDamper {
   damping?: number
 }
 
-/** A coat over a part's core. `faces` says on which side(s) of the part's thinnest axis it lies (`'+'` and `'-'` are the local +/- directions). */
+/**
+ * A coat over a part's core. `faces` says on which side(s) of the part's thinnest axis it lies (`'+'` and `'-'` are the local +/- directions), or
+ * `'all'` for a coat over every face of the part (the cover of a cushion, the skin of a ball).
+ */
 export interface SurfaceLayer {
   material: MaterialId
   /** Metres. */
   thickness: number
-  faces: 'both' | '+' | '-'
+  faces: 'both' | '+' | '-' | 'all'
 }
 
 /** Rebar of a concrete part. Plates get two perpendicular grids at mid thickness, long members (columns, beams) bars along their length. */
@@ -936,7 +939,8 @@ export type DestructionEvent =
   /** A group with structural parts lost every anchored part (an anchored part exists in the object): it falls. Reported once per group. */
   | (EventBase & { type: 'collapse'; parts: string[]; mass: number })
   /** The outer coat of a layered part came off at `point` (`layer` indexes `PartSpec.layers`; `area` in m²); `layer` -1 is a crater in the bare core (`MaterialHit.crater`). */
-  | (EventBase & { type: 'spall'; part: string; layer: number; point: Vec3; area: number })
+  /** `normal`: world outward normal of the face the coat came off when that face is across a thick axis (a part covered all round); without it the face is one across the thin axis, found from the drawn box. */
+  | (EventBase & { type: 'spall'; part: string; layer: number; point: Vec3; area: number; normal?: Vec3 })
   /**
    * A staged part changed stage. At stage 2 `opening` is where the breach is and `fragments` the unit-sized pieces that came out (the part is not
    * removed: draw the fragments and cut the opening, do not hide the part). Stage 3 follows a `fracture` or a `collapse`.

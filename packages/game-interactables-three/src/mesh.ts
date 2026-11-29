@@ -68,7 +68,7 @@ export interface MeshApi {
   materials: Record<MaterialKey, ThreeNS.Material>
 }
 
-/** Default materials: vertex colors everywhere (in `game` quality plain, metal, wood and fabric are one shared Lambert material), glass and water transparent, emissive unlit. */
+/** Default materials: vertex colors everywhere (in `game` quality plain, metal, wood, fabric and foam are one shared Lambert material), glass and water transparent, emissive unlit. */
 export function createDefaultMaterials(THREE: ThreeLib, quality: Quality = 'high'): Record<MaterialKey, ThreeNS.Material> {
   // three warns about every parameter that is present but undefined: only pass the ones that are set
   const defined = <T extends object>(o: T): T => {
@@ -81,7 +81,7 @@ export function createDefaultMaterials(THREE: ThreeLib, quality: Quality = 'high
       ? new THREE.MeshLambertMaterial(defined({ vertexColors: true, transparent: p.transparent, opacity: p.opacity, depthWrite: p.depthWrite, side: p.side }))
       : new THREE.MeshStandardMaterial(defined({ vertexColors: true, roughness: 0.85, metalness: 0, ...p }))
   // Lambert has no roughness or metalness: in `game` quality the opaque default materials are one and the same instance, so the
-  // mesh api (which merges per material instance) draws plain, metal, wood and fabric together
+  // mesh api (which merges per material instance) draws plain, metal, wood, fabric and foam together
   const solid = quality === 'game' ? std({}) : null
   return {
     plain: solid ?? std({}),
@@ -89,6 +89,7 @@ export function createDefaultMaterials(THREE: ThreeLib, quality: Quality = 'high
     wood: solid ?? std({ roughness: 0.8 }),
     glass: std({ roughness: 0.05, transparent: true, opacity: 0.35, depthWrite: false }),
     fabric: solid ?? std({ roughness: 1 }),
+    foam: solid ?? std({ roughness: 1 }),
     plant: std({ roughness: 0.9, side: THREE.DoubleSide }),
     water: std({ roughness: 0.1, transparent: true, opacity: 0.7, depthWrite: false }),
     emissive: new THREE.MeshBasicMaterial({ vertexColors: true }),

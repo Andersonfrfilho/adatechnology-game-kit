@@ -31,7 +31,7 @@ import { createFixtureStreams } from './fixture-streams.js'
 /** @typedef {import('@adatechnology/game-contracts').PartSolid} PartSolid */
 /** @typedef {BodyPiece | MoverPiece} AnyPiece */
 /** @typedef {import('@adatechnology/game-contracts').PartSpec} DestructionPart */
-/** @typedef {{ explodes?: PartDestruction['explodes']; contains?: PartDestruction['contains']; mass?: number; hp?: number; thickness?: number; anchored?: boolean; reinforcement?: DestructionPart['reinforcement']; units?: DestructionPart['units']; structure?: DestructionPart['structure'] }} PartExtra */
+/** @typedef {{ explodes?: PartDestruction['explodes']; contains?: PartDestruction['contains']; mass?: number; hp?: number; thickness?: number; anchored?: boolean; reinforcement?: DestructionPart['reinforcement']; units?: DestructionPart['units']; structure?: DestructionPart['structure']; layers?: DestructionPart['layers'] }} PartExtra */
 /** @typedef {[number, number, number]} Triple */
 /** @typedef {NonNullable<import('@adatechnology/game-contracts').DestructibleSpec['joints']>[number]['kind']} JointKind */
 /** @typedef {{ position: Triple; rotation: Triple }} PartPose */
@@ -58,7 +58,8 @@ const STRETCH_DIAMETERS = 2.5
 const STRETCH_JOINT = { reinforced: 'rebar', plain: 'weld' }
 const WOOD_FAMILY = new Set(['wood_soft', 'wood_hard', 'mdf', 'plywood'])
 const METAL_FAMILY = new Set(['steel', 'aluminium', 'cast_iron', 'copper'])
-const UPHOLSTERED = new Set(['sofa', 'armchair', 'bed_double', 'bed_single'])
+/** Thickness of the cloth over a foam piece of upholstery (m). */
+const UPHOLSTERY_COVER = 0.002
 // render material key -> destruction material, where the type's body material is not the right answer for that key
 /** @type {Readonly<Record<string, Readonly<Record<string, string>>>>} */
 const KEY_OVERRIDES = {
@@ -66,6 +67,11 @@ const KEY_OVERRIDES = {
   sink_kitchen: { wood: 'mdf' },
   sink_bathroom: { wood: 'mdf' },
   mailbox: { wood: 'steel' },
+  sofa: { metal: 'spring_steel' },
+  armchair: { metal: 'spring_steel' },
+  bed_double: { metal: 'spring_steel' },
+  bed_single: { metal: 'spring_steel' },
+  box_bed: { metal: 'spring_steel' },
 }
 // a bowl filled to the brim spills over its lip at the first wobble of the load: it starts at most this much full
 const BOWL_FILL_MAX = 0.7
@@ -312,19 +318,16 @@ const NOOP = { part: (_id, _pivot, _ry, draw) => draw(), box() {}, cylinder() {}
  * @param {string} type
  * @param {ObjectSpec} spec
  * @param {string} key
- * @param {number[]} box
  */
-function materialFor(type, spec, key, box) {
+function materialFor(type, spec, key) {
   const body = spec.destruction?.material ?? 'plastic'
   const over = KEY_OVERRIDES[type]?.[key]
   if (over) return over
   if (key === 'glass' || key === 'emissive') return body === 'tempered_glass' ? 'tempered_glass' : 'glass'
   if (key === 'metal') return METAL_FAMILY.has(body) ? body : 'steel'
   if (key === 'wood') return WOOD_FAMILY.has(body) ? body : 'wood_soft'
-  if (key === 'fabric') {
-    const thick = Math.min(box[3] - box[0], box[4] - box[1], box[5] - box[2])
-    return UPHOLSTERED.has(type) && thick >= 0.12 ? 'foam' : 'fabric'
-  }
+  if (key === 'foam') return 'foam'
+  if (key === 'fabric') return 'fabric'
   if (key === 'plant') return 'foliage'
   return body
 }
@@ -528,7 +531,7 @@ function analyse(hh, type, GT) {
   const pieces = []
   for (const c of clusters) {
     const dominant = Object.entries(c.area).sort((a, b) => b[1] - a[1])[0][0]
-    const material = materialFor(type, spec, dominant, c.box)
+    const material = materialFor(type, spec, dominant)
     const base = dominant === 'emissive' ? 'screen' : material
     const solids = solidsOf(c.indices.map((i) => rec.statics[i]), c.box)
     pieces.push({ id: unique(base), indices: c.indices, box: c.box, vol: c.vol, material, key: dominant, mover: false, ...(solids ? { solids } : {}) })
@@ -610,6 +613,8 @@ function analyse(hh, type, GT) {
     if (own?.explodes) extra.explodes = { ...own.explodes }
     if (own?.contains) extra.contains = { ...own.contains }
     if (targetMass) extra.mass = round(Math.max(0.01, (targetMass * weight(pc)) / totalWeight), 3)
+    // upholstery: a foam piece is drawn as its cloth, so the cloth is a cover over the foam (`layers`): a round makes a hole in it, rounds in one place tear it and bare the foam
+    if (pc.key === 'foam') extra.layers = [{ material: 'fabric', thickness: UPHOLSTERY_COVER, faces: 'all' }]
     if (pc.material === 'glass') extra.hp = 20
     if (pc.material === 'tempered_glass') extra.hp = 40
     const thin = THICKNESS[pc.material]
@@ -639,12 +644,16 @@ function analyse(hh, type, GT) {
   const uf = new Map(pieces.map((p) => [p.id, p.id]))
   /** @type {(x: string) => string} */
   const find = (x) => (uf.get(x) === x ? x : (uf.set(x, find(/** @type {string} */ (uf.get(x)))), /** @type {string} */ (uf.get(x))))
+  // a foam piece lies on what it joins (a cushion on its frame) and is tied to it at most, whatever the body's joint is
   // in a reinforced body the bars hold only the concrete together: what is fixed to it (a meter box, a cross arm) is bolted on
   const memberOf = (/** @type {AnyPiece} */ pc) => (pc.indices.length === 1 ? rec.statics[pc.indices[0]].member : undefined)
   const kindOf = (/** @type {AnyPiece} */ a, /** @type {AnyPiece} */ b) => {
     const member = memberOf(a)
     if (member !== undefined && member === memberOf(b)) return /** @type {JointKind} */ (cage ? STRETCH_JOINT.reinforced : STRETCH_JOINT.plain)
-    return a.material.includes('glass') || b.material.includes('glass') ? 'clip' : cage && (a.material !== body.material || b.material !== body.material) ? 'bolt' : bodyKind
+    if (a.material.includes('glass') || b.material.includes('glass')) return 'clip'
+    // a cushion lies on its frame, tied at most: foam joined to anything else holds by a tie
+    if ((a.material === 'foam') !== (b.material === 'foam')) return 'tie'
+    return cage && (a.material !== body.material || b.material !== body.material) ? 'bolt' : bodyKind
   }
   for (const e of edges) {
     if ((degree.get(e.a.id) ?? 0) >= 5 || (degree.get(e.b.id) ?? 0) >= 5) continue

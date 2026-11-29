@@ -9,7 +9,7 @@ function world() {
 }
 
 describe('seat orientation against the engine', () => {
-  const SEATED = ['sofa', 'armchair', 'dining_chair', 'bench', 'bed_double', 'bed_single']
+  const SEATED = ['sofa', 'armchair', 'pouf', 'dining_chair', 'upholstered_chair', 'bench', 'bed_double', 'bed_single', 'box_bed']
   for (const type of SEATED) {
     for (const ry of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
       it(`${type} (ry ${ry.toFixed(2)}): the view faces the front, away from the backrest`, () => {

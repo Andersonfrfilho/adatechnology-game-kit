@@ -50,6 +50,18 @@ describe('spall', () => {
     renderer.update(0.016)
     expect((wall.children[0] as THREE.Mesh).position.z).toBeLessThan(-0.1)
   })
+
+  it('puts the patch on the face the world names, across a thick axis too (the front of a cushion covered all round), not on the thin face', () => {
+    const { world, renderer, wall } = setup()
+    world.emit({ type: 'spall', object: 'o1', part: 'wall', layer: 0, point: [1.2, 1, 0.02], area: 0.01, normal: [1, 0, 0] })
+    world.emit({ type: 'spall', object: 'o1', part: 'wall', layer: 0, point: [0.3, 2.1, -0.03], area: 0.01, normal: [0, 1, 0] })
+    renderer.update(0.016)
+    const [side, top] = wall.children as THREE.Mesh[]
+    expect(side!.position.x).toBeGreaterThan(1.2)
+    expect(Math.abs(side!.position.z - 0.02)).toBeLessThan(1e-3)
+    expect(top!.position.y).toBeGreaterThan(1.05)
+    expect(Math.abs(top!.position.z + 0.03)).toBeLessThan(1e-3)
+  })
 })
 
 describe('a mark on the face as drawn', () => {

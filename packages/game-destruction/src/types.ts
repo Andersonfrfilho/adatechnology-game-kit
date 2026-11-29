@@ -136,9 +136,10 @@ export type SplitForm = 'slivers' | 'plies' | 'granules'
 export interface MaterialHit {
   /**
    * Pieces torn out at the point hit: `splinters` (solid wood, plywood: long thin pieces along the grain), `lumps` (pressed fibre such as MDF:
-   * short crumbly pieces) or `none`. A round tears them out of the exit (and one in three out of the entry), a blow out of the face it lands on.
+   * short crumbly pieces; tufts of foam), `strips` (cloth: long thin strips torn along the cut) or `none`. A round tears them out of the exit (and one in
+   * three out of the entry), a blow out of the face it lands on.
    */
-  tear?: 'splinters' | 'lumps' | 'none'
+  tear?: 'splinters' | 'lumps' | 'strips' | 'none'
   /** Joules per torn piece (default 150). A blow weaker than one piece's worth tears nothing; a round always tears at least one. */
   tearJoules?: number
   /**
@@ -202,6 +203,11 @@ export interface MaterialDef {
    * by it. Omit for a material that is not made of wood fibre.
    */
   splitForm?: SplitForm
+  /**
+   * A cellular material (foam), mostly air between its cell walls: a round that goes through a part of it leaves only the energy it took to cross it, as through a
+   * hollow shell, and does not shred the part. Default false.
+   */
+  cellular?: boolean
   /**
    * Thickness of one sheet, in metres, for a material that comes in sheets (paper). A `tear` part much thicker than a sheet is a stack of them (a book,
    * a ream, a magazine) and comes apart as thin loose scraps (`Fragment.inner` for the pages) instead of slabs as thick as the part.

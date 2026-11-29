@@ -9,7 +9,7 @@ const byId = (id: string): MaterialDef => BY_ID.get(id)!
 
 /** The family each material of the catalogue belongs to, written out so a new material or a changed tag is a decision, not an accident. */
 const EXPECTED_FAMILY: Readonly<Record<string, DebrisFamily>> = {
-  steel: 'metal', cast_iron: 'metal', aluminium: 'metal', copper: 'metal',
+  steel: 'metal', spring_steel: 'metal', cast_iron: 'metal', aluminium: 'metal', copper: 'metal',
   wood_soft: 'wood', wood_hard: 'wood', plywood: 'wood', mdf: 'wood', green_wood: 'wood',
   glass: 'glass', tempered_glass: 'glass',
   ceramic: 'masonry', concrete: 'masonry', brick: 'masonry', plaster: 'masonry', stone: 'masonry', asphalt: 'masonry', mortar: 'masonry', cobble: 'masonry', paver: 'masonry',
