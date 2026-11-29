@@ -1,5 +1,5 @@
 import type { CutTest, HeadlightOptions, LabelArgument, VehicleKit, SceneNode, VehicleContext, WarpFn, WarpOptions } from '@adatechnology/game-vehicles'
-import { DIVISION_HALF, doorGlassSplits, splitSidePolys } from '@adatechnology/game-vehicles'
+import { DIVISION_HALF, doorEdgesOf, doorGlassSplits, seamOnDoorEdge, splitSidePolys } from '@adatechnology/game-vehicles'
 import type { BufferGeometry, Material, Mesh, MeshStandardMaterial, Object3D, Vector2, Vector3 } from 'three'
 import type { AlongU, BodyOptions, CreaseOptions, SampledGrid, SideGrid, SideGridSpec, SloftOptions, CarDetailCtx, CarDetailKit, CarWarp, FleetCarSpec, LidPoint, CarGreenhouse, GridSpec, OutlineSpec, SkinSpec, SkinVertex, Surf, SurfGrid, SurfHit } from './surface-types'
 import type { FleetContext } from '../context'
@@ -1092,6 +1092,8 @@ export function installMotorcyclesCars(fx: FleetContext): void {
             rb: gh.rb,
             rt: gh.rt,
             roof: gh.roof + 0.02,
+            roofRear: (gh.roofR || gh.roof) + 0.02,
+            roofCrown: gh.crown || 0,
             belt: gh.belt,
             floor: s.bottomY + 0.02,
             seatH: 0.12,
@@ -1217,7 +1219,10 @@ export function installMotorcyclesCars(fx: FleetContext): void {
       c.roundBox(0.12, 0.12, 0.2, 0.05, mcol, mx, my + 0.02, sd * (mz0 + 0.14), { taper: { sx: 0.8, shift: -0.01 } })
       c.roundBox(0.02, 0.09, 0.16, 0.02, MT.chrome, mx - 0.065, my + 0.02, sd * (mz0 + 0.14))
       if (s.mirrorBlink !== false) c.roundBox(0.02, 0.012, 0.12, 0.005, MT.amber, mx + 0.03, my - 0.025, sd * (mz0 + 0.17))
-      ;(s.seams || []).forEach(function (x) {
+      // a door gap is drawn on the door's edge, where it opens
+      const edges = doorEdgesOf(gh, s.wheels ?? [])
+      ;(s.seams || []).forEach(function (x0) {
+        const x = seamOnDoorEdge(x0, edges)
         c.roundBox(0.008, gh.belt - by - 0.12, 0.006, 0.003, MT.dark, x, (gh.belt + by) / 2 + 0.03, sd * (hw + 0.001))
       })
       ;(s.handles || []).forEach(function (x) {

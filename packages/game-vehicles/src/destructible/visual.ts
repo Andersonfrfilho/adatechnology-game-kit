@@ -16,7 +16,7 @@ import type { PartDef, VehicleModel } from './model'
 import { raycastIndexed, warmTriIndex } from '../tri-index'
 import type { CreaseWork } from './crease-queue'
 import { subdivideNear } from './subdivide-near'
-import { closeDoorSkin, cutStripOverDoor, isDoorSeam, leaveDeepSkinOnBody } from './door-open'
+import { closeDoorSkin, cutStripOverDoor, isDoorSeam, leaveDeepSkinOnBody, sideFaceBottom } from './door-open'
 import { buildTrunkBay } from './trunk-bay'
 import { holeMarkGeometry, holeMarkMaterial } from './hole-mark'
 import type { MarkLook } from './hole-mark'
@@ -432,7 +432,8 @@ export class VehicleVisuals implements CreaseWork {
         for (const g of I.windowsOver(this.c, z, inv) as Obj[]) glassBox.union(I.localBox(this.c, g, inv))
         const top = glassBox.isEmpty() ? B.y1 - 0.02 : Math.max(B.y1 - 0.02, glassBox.min.y + DOOR_TOP_OVER_PANE)
         this.doorTops.set(id, top)
-        const rect = [B.x0 + 0.03, B.x1 - 0.03, B.y0 + Math.min(0.08, (B.y1 - B.y0) * 0.1), top]
+        // down to where the side turns under the car: the rocker below stays on the body, or the door's edge folds 20 cm deep under it
+        const rect = [B.x0 + 0.03, B.x1 - 0.03, Math.max(B.y0 + Math.min(0.08, (B.y1 - B.y0) * 0.1), this.sideFaceBottom(z, inv)), top]
         const pcs = (I.cutPanel(this.c, z, rect, true, dirty, { anyN: true }) as Array<{ mesh?: Obj }>).map((x) => x.mesh).filter((m): m is Obj => !!m)
         // torn off by a blast, the body's normals are smoothed over the next frames, never all in the frame of the blast
         if (torn) this.mendLater(dirty)
@@ -482,6 +483,10 @@ export class VehicleVisuals implements CreaseWork {
     return objs.length > 0
   }
   /** The skin closed into a door with depth: the fold all round its real edge, in the paint, and the inner panel behind it, in the door card's grey. */
+  /** Where the body's side under a door stops being a face and turns in under the car (`sideFaceBottom`). */
+  private sideFaceBottom(z: DamageZone, inv: Matrix4): number {
+    return sideFaceBottom(this.THREE, { meshes: (this.c.deform ?? []) as Obj[], toVehicle: inv, box: z.box, side: z.side < 0 ? -1 : 1 })
+  }
   private shellOf(skin: Obj[], z: DamageZone, inv: Matrix4, outward?: readonly [number, number, number]): Obj[] {
     const paint = this.paint().clone()
     paint.side = this.THREE.DoubleSide

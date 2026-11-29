@@ -1,7 +1,7 @@
 import type { AlongU, CarDetailCtx, CarDetailKit, CarGreenhouse, CarWarp, CreaseOptions, FleetCarSpec, GridSpec, LidPoint, OutlineSpec, SampledGrid, SideGrid, SideGridSpec, SkinSpec, SkinVertex, Surf, SurfGrid, SurfHit } from './surface-types'
 import type { Material, Mesh, MeshStandardMaterial, Object3D, Vector2, Vector3 } from 'three'
 import type { LabelArgument, SceneNode, TumbleSpec, VehicleContext, VehicleKit, WarpFn, WarpOptions } from '@adatechnology/game-vehicles'
-import { DIVISION_HALF, doorGlassSplits, splitSidePolys } from '@adatechnology/game-vehicles'
+import { DIVISION_HALF, doorEdgesOf, doorGlassSplits, seamOnDoorEdge, splitSidePolys } from '@adatechnology/game-vehicles'
 import type { FleetContext } from '../context'
 import { markSunroof, tagWiper } from './moving-parts'
 
@@ -973,6 +973,8 @@ export function installCarsExtra(fx: FleetContext): void {
             rb: gh.rb,
             rt: gh.rt,
             roof: gh.roof + 0.02,
+            roofRear: (gh.roofR || gh.roof) + 0.02,
+            roofCrown: gh.crown || 0,
             belt: gh.belt,
             floor: s.bottomY + 0.02,
             seatH: 0.12,
@@ -1101,9 +1103,11 @@ export function installCarsExtra(fx: FleetContext): void {
       c.roundBox(0.02, 0.09, 0.16, 0.02, MT.chrome, mx - 0.065, my + 0.02, sd * (mz0 + 0.14))
       if (s.mirrorBlink !== false) c.roundBox(0.02, 0.012, 0.12, 0.005, MT.amber, mx + 0.03, my - 0.025, sd * (mz0 + 0.17))
       /* door gap: x (sill to waist) or [x, y0, y1] (rear door that wraps the wheel arch: it cannot cross the wheel opening) */
+      // a door gap is drawn on the door's edge, where it opens
+      const edges = doorEdgesOf(gh, s.wheels ?? [])
       ;(s.seams || []).forEach(function (q) {
         const r = q as readonly number[],
-          x = r.length ? r[0] : (q as number),
+          x = seamOnDoorEdge(r.length ? r[0] : (q as number), edges),
           y0 = r.length ? r[1] : by + 0.09,
           y1 = r.length ? r[2] : gh.belt - 0.03
         c.roundBox(0.008, y1 - y0, 0.006, 0.003, MT.dark, x, (y0 + y1) / 2, sd * (hw + 0.001))

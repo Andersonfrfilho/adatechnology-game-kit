@@ -1,4 +1,441 @@
 {
+ "hatch:lite": {
+  "triangles": 19181,
+  "classes": {
+   "paint": {
+    "vertices": 27396,
+    "indices": 27432,
+    "hash": "ca61174a"
+   },
+   "trim": {
+    "vertices": 11104,
+    "indices": 15324,
+    "hash": "9e52afa5"
+   },
+   "metal": {
+    "vertices": 3449,
+    "indices": 7641,
+    "hash": "4334430e"
+   },
+   "glass": {
+    "vertices": 2174,
+    "indices": 3984,
+    "hash": "97902309"
+   },
+   "light": {
+    "vertices": 1938,
+    "indices": 3150,
+    "hash": "158331ec"
+   },
+   "plate": {
+    "vertices": 8,
+    "indices": 12,
+    "hash": "8f016cf1"
+   }
+  },
+  "damageables": [
+   {
+    "material": "metal",
+    "zone": "parachoque_d",
+    "part": "bumper",
+    "side": "center",
+    "min": [
+     -1.065,
+     -0.02,
+     1.7042
+    ],
+    "max": [
+     1.065,
+     0.62,
+     2.2542
+    ]
+   },
+   {
+    "material": "metal",
+    "zone": "capo",
+    "part": "hood",
+    "side": "center",
+    "min": [
+     -0.7207,
+     0.7934,
+     0.8552
+    ],
+    "max": [
+     0.7207,
+     1.1917,
+     1.7732
+    ]
+   },
+   {
+    "material": "metal",
+    "zone": "porta_de",
+    "part": "door",
+    "side": "left",
+    "min": [
+     0.525,
+     0.14,
+     -0.4358
+    ],
+    "max": [
+     1.115,
+     1.03,
+     0.7542
+    ]
+   },
+   {
+    "material": "metal",
+    "zone": "porta_te",
+    "part": "door",
+    "side": "left",
+    "min": [
+     0.525,
+     0.14,
+     -1.1558
+    ],
+    "max": [
+     1.115,
+     1.03,
+     -0.4358
+    ]
+   },
+   {
+    "material": "metal",
+    "zone": "porta_dd",
+    "part": "door",
+    "side": "right",
+    "min": [
+     -1.115,
+     0.14,
+     -0.4358
+    ],
+    "max": [
+     -0.525,
+     1.03,
+     0.7542
+    ]
+   },
+   {
+    "material": "metal",
+    "zone": "porta_td",
+    "part": "door",
+    "side": "right",
+    "min": [
+     -1.115,
+     0.14,
+     -1.1558
+    ],
+    "max": [
+     -0.525,
+     1.03,
+     -0.4358
+    ]
+   },
+   {
+    "material": "metal",
+    "zone": "tampa",
+    "part": "lid",
+    "side": "center",
+    "min": [
+     -0.745,
+     0.56,
+     -2.1958
+    ],
+    "max": [
+     0.745,
+     1.22,
+     -1.6958
+    ]
+   },
+   {
+    "material": "metal",
+    "zone": "parachoque_t",
+    "part": "bumper",
+    "side": "center",
+    "min": [
+     -1.065,
+     -0.02,
+     -2.2958
+    ],
+    "max": [
+     1.065,
+     0.62,
+     -1.7458
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "vidro_lateral_traseiro_direita",
+    "part": "window",
+    "side": "right",
+    "min": [
+     -0.7781,
+     1.0636,
+     -1.6202
+    ],
+    "max": [
+     -0.6382,
+     1.3089,
+     -1.1758
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "janela_traseira_direita",
+    "part": "window",
+    "side": "right",
+    "min": [
+     -0.7859,
+     1.0393,
+     -1.1358
+    ],
+    "max": [
+     -0.6122,
+     1.3908,
+     -0.4558
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "janela_dianteira_direita",
+    "part": "window",
+    "side": "right",
+    "min": [
+     -0.798,
+     1.0018,
+     -0.4158
+    ],
+    "max": [
+     -0.6087,
+     1.4018,
+     0.6409
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "vidro_lateral_traseiro_esquerda",
+    "part": "window",
+    "side": "left",
+    "min": [
+     0.6382,
+     1.0636,
+     -1.6202
+    ],
+    "max": [
+     0.7781,
+     1.3089,
+     -1.1758
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "janela_traseira_esquerda",
+    "part": "window",
+    "side": "left",
+    "min": [
+     0.6122,
+     1.0393,
+     -1.1358
+    ],
+    "max": [
+     0.7859,
+     1.3908,
+     -0.4558
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "janela_dianteira_esquerda",
+    "part": "window",
+    "side": "left",
+    "min": [
+     0.6087,
+     1.0018,
+     -0.4158
+    ],
+    "max": [
+     0.798,
+     1.4018,
+     0.6409
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "para_brisa",
+    "part": "windshield",
+    "side": "center",
+    "min": [
+     -0.6759,
+     1.0519,
+     0.0738
+    ],
+    "max": [
+     0.6759,
+     1.4639,
+     0.7714
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "vidro_traseiro",
+    "part": "window",
+    "side": "center",
+    "min": [
+     -0.6676,
+     1.0537,
+     -1.8762
+    ],
+    "max": [
+     0.6676,
+     1.3496,
+     -1.4251
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "farol_d",
+    "part": "headlight",
+    "side": "right",
+    "min": [
+     -0.8896,
+     0.6298,
+     1.6373
+    ],
+    "max": [
+     -0.3209,
+     0.7978,
+     2.0615
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "farol_e",
+    "part": "headlight",
+    "side": "left",
+    "min": [
+     0.3209,
+     0.6298,
+     1.6373
+    ],
+    "max": [
+     0.8896,
+     0.7978,
+     2.0615
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "lanterna_d",
+    "part": "taillight",
+    "side": "right",
+    "min": [
+     -0.888,
+     0.8088,
+     -2.0602
+    ],
+    "max": [
+     -0.3113,
+     0.9998,
+     -1.6903
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "lanterna_e",
+    "part": "taillight",
+    "side": "left",
+    "min": [
+     0.3113,
+     0.8088,
+     -2.0602
+    ],
+    "max": [
+     0.888,
+     0.9998,
+     -1.6903
+    ]
+   },
+   {
+    "material": "rubber",
+    "zone": "roda_dianteira_direita",
+    "part": "wheel",
+    "side": "right",
+    "min": [
+     -0.8886,
+     -0.04,
+     0.8959
+    ],
+    "max": [
+     -0.6045,
+     0.6532,
+     1.5925
+    ]
+   },
+   {
+    "material": "rubber",
+    "zone": "roda_dianteira_esquerda",
+    "part": "wheel",
+    "side": "left",
+    "min": [
+     0.6045,
+     -0.04,
+     0.8959
+    ],
+    "max": [
+     0.8886,
+     0.6532,
+     1.5925
+    ]
+   },
+   {
+    "material": "rubber",
+    "zone": "roda_traseira_direita",
+    "part": "wheel",
+    "side": "right",
+    "min": [
+     -0.8886,
+     -0.04,
+     -1.6841
+    ],
+    "max": [
+     -0.6045,
+     0.6532,
+     -0.9875
+    ]
+   },
+   {
+    "material": "rubber",
+    "zone": "roda_traseira_esquerda",
+    "part": "wheel",
+    "side": "left",
+    "min": [
+     0.6045,
+     -0.04,
+     -1.6841
+    ],
+    "max": [
+     0.8886,
+     0.6532,
+     -0.9875
+    ]
+   },
+   {
+    "material": "fuel",
+    "zone": "tanque",
+    "part": "fuel_tank",
+    "side": "left",
+    "min": [
+     -0.0194,
+     0.23,
+     -1.5958
+    ],
+    "max": [
+     0.7806,
+     0.59,
+     -0.8958
+    ]
+   }
+  ]
+ },
  "suv:lite": {
   "triangles": 17488,
   "classes": {
@@ -10,7 +447,7 @@
    "trim": {
     "vertices": 13690,
     "indices": 18246,
-    "hash": "ed69a47b"
+    "hash": "3817bb7b"
    },
    "metal": {
     "vertices": 3202,
@@ -432,6 +869,411 @@
      0.7886,
      0.77,
      -1.1353
+    ]
+   }
+  ]
+ },
+ "hatch:high": {
+  "triangles": 194496,
+  "damageables": [
+   {
+    "material": "metal",
+    "zone": "parachoque_d",
+    "part": "bumper",
+    "side": "center",
+    "min": [
+     -1.065,
+     -0.02,
+     1.7038
+    ],
+    "max": [
+     1.065,
+     0.62,
+     2.2538
+    ]
+   },
+   {
+    "material": "metal",
+    "zone": "capo",
+    "part": "hood",
+    "side": "center",
+    "min": [
+     -0.7256,
+     0.7934,
+     0.8548
+    ],
+    "max": [
+     0.7256,
+     1.1917,
+     1.7728
+    ]
+   },
+   {
+    "material": "metal",
+    "zone": "porta_de",
+    "part": "door",
+    "side": "left",
+    "min": [
+     0.525,
+     0.14,
+     -0.4362
+    ],
+    "max": [
+     1.115,
+     1.03,
+     0.7538
+    ]
+   },
+   {
+    "material": "metal",
+    "zone": "porta_te",
+    "part": "door",
+    "side": "left",
+    "min": [
+     0.525,
+     0.14,
+     -1.1562
+    ],
+    "max": [
+     1.115,
+     1.03,
+     -0.4362
+    ]
+   },
+   {
+    "material": "metal",
+    "zone": "porta_dd",
+    "part": "door",
+    "side": "right",
+    "min": [
+     -1.115,
+     0.14,
+     -0.4362
+    ],
+    "max": [
+     -0.525,
+     1.03,
+     0.7538
+    ]
+   },
+   {
+    "material": "metal",
+    "zone": "porta_td",
+    "part": "door",
+    "side": "right",
+    "min": [
+     -1.115,
+     0.14,
+     -1.1562
+    ],
+    "max": [
+     -0.525,
+     1.03,
+     -0.4362
+    ]
+   },
+   {
+    "material": "metal",
+    "zone": "tampa",
+    "part": "lid",
+    "side": "center",
+    "min": [
+     -0.745,
+     0.56,
+     -2.1962
+    ],
+    "max": [
+     0.745,
+     1.22,
+     -1.6962
+    ]
+   },
+   {
+    "material": "metal",
+    "zone": "parachoque_t",
+    "part": "bumper",
+    "side": "center",
+    "min": [
+     -1.065,
+     -0.02,
+     -2.2962
+    ],
+    "max": [
+     1.065,
+     0.62,
+     -1.7462
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "vidro_lateral_traseiro_direita",
+    "part": "window",
+    "side": "right",
+    "min": [
+     -0.7781,
+     1.0636,
+     -1.6208
+    ],
+    "max": [
+     -0.6383,
+     1.3085,
+     -1.1762
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "janela_traseira_direita",
+    "part": "window",
+    "side": "right",
+    "min": [
+     -0.7859,
+     1.0393,
+     -1.1362
+    ],
+    "max": [
+     -0.6122,
+     1.3908,
+     -0.4562
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "janela_dianteira_direita",
+    "part": "window",
+    "side": "right",
+    "min": [
+     -0.798,
+     1.0018,
+     -0.4162
+    ],
+    "max": [
+     -0.6087,
+     1.4018,
+     0.6408
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "vidro_lateral_traseiro_esquerda",
+    "part": "window",
+    "side": "left",
+    "min": [
+     0.6383,
+     1.0636,
+     -1.6208
+    ],
+    "max": [
+     0.7781,
+     1.3085,
+     -1.1762
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "janela_traseira_esquerda",
+    "part": "window",
+    "side": "left",
+    "min": [
+     0.6122,
+     1.0393,
+     -1.1362
+    ],
+    "max": [
+     0.7859,
+     1.3908,
+     -0.4562
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "janela_dianteira_esquerda",
+    "part": "window",
+    "side": "left",
+    "min": [
+     0.6087,
+     1.0018,
+     -0.4162
+    ],
+    "max": [
+     0.798,
+     1.4018,
+     0.6408
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "para_brisa",
+    "part": "windshield",
+    "side": "center",
+    "min": [
+     -0.6759,
+     1.0519,
+     0.0734
+    ],
+    "max": [
+     0.6759,
+     1.4639,
+     0.771
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "vidro_traseiro",
+    "part": "window",
+    "side": "center",
+    "min": [
+     -0.6676,
+     1.0537,
+     -1.8766
+    ],
+    "max": [
+     0.6676,
+     1.3496,
+     -1.4255
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "farol_d",
+    "part": "headlight",
+    "side": "right",
+    "min": [
+     -0.8895,
+     0.6299,
+     1.6373
+    ],
+    "max": [
+     -0.3209,
+     0.7978,
+     2.0613
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "farol_e",
+    "part": "headlight",
+    "side": "left",
+    "min": [
+     0.3209,
+     0.6299,
+     1.6373
+    ],
+    "max": [
+     0.8895,
+     0.7978,
+     2.0613
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "lanterna_d",
+    "part": "taillight",
+    "side": "right",
+    "min": [
+     -0.8879,
+     0.8085,
+     -2.0608
+    ],
+    "max": [
+     -0.3113,
+     1,
+     -1.6908
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "lanterna_e",
+    "part": "taillight",
+    "side": "left",
+    "min": [
+     0.3113,
+     0.8085,
+     -2.0608
+    ],
+    "max": [
+     0.8879,
+     1,
+     -1.6908
+    ]
+   },
+   {
+    "material": "rubber",
+    "zone": "roda_dianteira_direita",
+    "part": "wheel",
+    "side": "right",
+    "min": [
+     -0.8891,
+     -0.04,
+     0.8955
+    ],
+    "max": [
+     -0.6045,
+     0.66,
+     1.5921
+    ]
+   },
+   {
+    "material": "rubber",
+    "zone": "roda_dianteira_esquerda",
+    "part": "wheel",
+    "side": "left",
+    "min": [
+     0.6045,
+     -0.04,
+     0.8955
+    ],
+    "max": [
+     0.8891,
+     0.66,
+     1.5921
+    ]
+   },
+   {
+    "material": "rubber",
+    "zone": "roda_traseira_direita",
+    "part": "wheel",
+    "side": "right",
+    "min": [
+     -0.8891,
+     -0.04,
+     -1.6845
+    ],
+    "max": [
+     -0.6045,
+     0.66,
+     -0.9879
+    ]
+   },
+   {
+    "material": "rubber",
+    "zone": "roda_traseira_esquerda",
+    "part": "wheel",
+    "side": "left",
+    "min": [
+     0.6045,
+     -0.04,
+     -1.6845
+    ],
+    "max": [
+     0.8891,
+     0.66,
+     -0.9879
+    ]
+   },
+   {
+    "material": "fuel",
+    "zone": "tanque",
+    "part": "fuel_tank",
+    "side": "left",
+    "min": [
+     -0.0194,
+     0.23,
+     -1.5962
+    ],
+    "max": [
+     0.7806,
+     0.59,
+     -0.8962
     ]
    }
   ]

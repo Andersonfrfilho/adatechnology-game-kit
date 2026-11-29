@@ -1,24 +1,464 @@
 {
+ "ambulance": {
+  "intact": {
+   "objects": 351,
+   "hash": "b8c5d93b",
+   "counts": "0,1,0,0,26,7,6,4"
+  },
+  "damaged": {
+   "objects": 478,
+   "hash": "2d98dbc1",
+   "counts": "63,2,0,0,26,7,6,4"
+  },
+  "modified": {
+   "objects": 555,
+   "hash": "4bf75ee2",
+   "counts": "0,1,0,0,26,7,6,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 478,
+    "hash": "9bacc031",
+    "counts": "63,2,0,0,26,7,6,4",
+    "health": {
+     "parachoque_d": 9,
+     "capo": 36,
+     "paralama_de": 44,
+     "porta_de": 80,
+     "paralama_dd": 44,
+     "porta_dd": 80,
+     "para_brisa": 42,
+     "janela_da_cabine_direita": 84,
+     "janela_da_cabine_esquerda": 84,
+     "farol_d": 12,
+     "farol_e": 12,
+     "roda_dianteira_direita": 66,
+     "roda_dianteira_esquerda": 66,
+     "motor": 36,
+     "radiador": 17,
+     "giroflex": 87
+    },
+    "overall": {
+     "health": 39,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 460,
+    "hash": "23edc056",
+    "counts": "42,1,0,0,26,7,6,4",
+    "health": {
+     "parachoque_d": 96,
+     "capo": 92,
+     "paralama_de": 56,
+     "porta_de": 14,
+     "porta_te": 69,
+     "teto": 85,
+     "assoalho": 94,
+     "para_brisa": 73,
+     "janela_da_cabine_esquerda": 6,
+     "janela_do_salao_esquerda": 56,
+     "farol_e": 83,
+     "roda_dianteira_esquerda": 56,
+     "motor": 96,
+     "radiador": 97,
+     "giroflex": 74
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "rollover": {
+    "objects": 830,
+    "hash": "e2980678",
+    "counts": "256,3,1,4,26,7,6,4",
+    "health": {
+     "capo": 69,
+     "paralama_de": 86,
+     "porta_de": 86,
+     "porta_te": 72,
+     "paralama_dd": 61,
+     "porta_dd": 61,
+     "porta_td": 47,
+     "lateral_td": 47,
+     "teto": 14,
+     "tampa": 66,
+     "assoalho": 80,
+     "para_brisa": 22,
+     "janela_da_cabine_direita": 8,
+     "janela_da_cabine_esquerda": 30,
+     "janela_da_porta_corredica_direita": 8,
+     "janela_do_salao_esquerda": 30,
+     "vidro_da_porta_traseira_direita": 8,
+     "vidro_da_porta_traseira_esquerda": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "radiador": 80,
+     "tanque": 45,
+     "giroflex": 30
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 731,
+    "hash": "97dcb456",
+    "counts": "126,2,0,0,26,7,6,4",
+    "health": {
+     "parachoque_d": 68,
+     "capo": 68,
+     "paralama_de": 57,
+     "porta_de": 59,
+     "porta_te": 67,
+     "paralama_dd": 66,
+     "porta_dd": 57,
+     "porta_td": 58,
+     "lateral_td": 65,
+     "teto": 64,
+     "tampa": 64,
+     "parachoque_t": 57,
+     "assoalho": 45,
+     "para_brisa": 40,
+     "janela_da_cabine_direita": 40,
+     "janela_da_cabine_esquerda": 40,
+     "janela_da_porta_corredica_direita": 40,
+     "janela_do_salao_esquerda": 15,
+     "vidro_da_porta_traseira_direita": 40,
+     "vidro_da_porta_traseira_esquerda": 40,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "radiador": 45,
+     "tanque": 70,
+     "giroflex": 59
+    },
+    "overall": {
+     "health": 52,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "burnt": {
+    "objects": 881,
+    "hash": "2ae5049f",
+    "counts": "330,5,3,0,26,7,6,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "tampa": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "para_brisa": 0,
+     "janela_da_cabine_direita": 0,
+     "janela_da_cabine_esquerda": 0,
+     "janela_da_porta_corredica_direita": 0,
+     "janela_do_salao_esquerda": 0,
+     "vidro_da_porta_traseira_direita": 0,
+     "vidro_da_porta_traseira_esquerda": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "radiador": 10,
+     "tanque": 4,
+     "giroflex": 22
+    },
+    "overall": {
+     "health": 17,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque dianteiro"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Lateral do baú esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta corrediça direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral do baú direita"
+   ],
+   [
+    "teto",
+    "Teto alto"
+   ],
+   [
+    "tampa",
+    "Portas traseiras"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "janela_da_cabine_direita",
+    "Janela da cabine direita"
+   ],
+   [
+    "janela_da_cabine_esquerda",
+    "Janela da cabine esquerda"
+   ],
+   [
+    "janela_da_porta_corredica_direita",
+    "Janela da porta corrediça direita"
+   ],
+   [
+    "janela_do_salao_esquerda",
+    "Janela do salão esquerda"
+   ],
+   [
+    "vidro_da_porta_traseira_direita",
+    "Vidro da porta traseira direita"
+   ],
+   [
+    "vidro_da_porta_traseira_esquerda",
+    "Vidro da porta traseira esquerda"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor"
+   ],
+   [
+    "radiador",
+    "Radiador"
+   ],
+   [
+    "tanque",
+    "Tanque de combustível"
+   ],
+   [
+    "giroflex",
+    "Giroflex e sirene"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Janela da cabine direita"
+   ],
+   [
+    "glass",
+    "Janela da cabine esquerda"
+   ],
+   [
+    "glass",
+    "Janela da porta corrediça direita"
+   ],
+   [
+    "glass",
+    "Janela do salão esquerda"
+   ],
+   [
+    "glass",
+    "Vidro da porta traseira direita"
+   ],
+   [
+    "glass",
+    "Vidro da porta traseira esquerda"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor"
+   ],
+   [
+    "radiator",
+    "Radiador"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "fuel_tank",
+    "Tanque de combustível"
+   ],
+   [
+    "headlight",
+    "Farol de neblina direito"
+   ],
+   [
+    "headlight",
+    "Farol de neblina esquerdo"
+   ],
+   [
+    "siren",
+    "Giroflex e sirene"
+   ],
+   [
+    "stretcher",
+    "Maca"
+   ],
+   [
+    "fuel_tank",
+    "Cilindro de oxigênio"
+   ]
+  ]
+ },
  "boxy_hatch": {
   "intact": {
    "objects": 339,
-   "hash": "13a1ccd",
+   "hash": "374f4a3",
    "counts": "0,1,0,0,22,8,4,4"
   },
   "damaged": {
    "objects": 450,
-   "hash": "da9639b",
+   "hash": "53a5fcc9",
    "counts": "45,2,0,0,22,8,4,4"
   },
   "modified": {
    "objects": 516,
-   "hash": "acd18f9c",
+   "hash": "c2c551fa",
    "counts": "0,1,0,0,22,8,4,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 450,
-    "hash": "83449abf",
+    "hash": "f9fb9285",
     "counts": "45,2,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 9,
@@ -41,7 +481,7 @@
    },
    "left_side_crash": {
     "objects": 443,
-    "hash": "f44d30f0",
+    "hash": "59c65d12",
     "counts": "42,1,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 97,
@@ -68,7 +508,7 @@
    },
    "rollover": {
     "objects": 938,
-    "hash": "24dec0aa",
+    "hash": "85dcb715",
     "counts": "400,4,3,13,22,8,4,4",
     "health": {
      "parachoque_d": 97,
@@ -113,7 +553,7 @@
    },
    "abandoned": {
     "objects": 798,
-    "hash": "13be134b",
+    "hash": "d82cb55f",
     "counts": "183,2,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 60,
@@ -158,7 +598,7 @@
    },
    "burnt": {
     "objects": 838,
-    "hash": "dd3d66e",
+    "hash": "b0aa6cf6",
     "counts": "299,5,3,0,22,8,4,4",
     "health": {
      "parachoque_d": 34,
@@ -427,39 +867,43 @@
    ]
   ]
  },
- "family_hatch": {
+ "cargo_van": {
   "intact": {
-   "objects": 368,
-   "hash": "7814e28",
-   "counts": "0,1,0,0,20,6,4,4"
+   "objects": 318,
+   "hash": "f0fdcdfa",
+   "counts": "0,1,0,0,20,3,6,4"
   },
   "damaged": {
-   "objects": 481,
-   "hash": "b68fd1c4",
-   "counts": "47,2,0,0,20,6,4,4"
+   "objects": 443,
+   "hash": "631e12c5",
+   "counts": "61,2,0,0,20,3,6,4"
   },
   "modified": {
-   "objects": 533,
-   "hash": "8b8920b9",
-   "counts": "0,1,0,0,20,6,4,4"
+   "objects": 502,
+   "hash": "5d60db28",
+   "counts": "0,1,0,0,20,3,6,4"
   },
   "scenarios": {
    "front_crash": {
-    "objects": 481,
-    "hash": "82513188",
-    "counts": "47,2,0,0,20,6,4,4",
+    "objects": 443,
+    "hash": "190fee45",
+    "counts": "61,2,0,0,20,3,6,4",
     "health": {
      "parachoque_d": 9,
-     "capo": 52,
-     "paralama_de": 58,
-     "paralama_dd": 58,
+     "capo": 34,
+     "paralama_de": 42,
+     "porta_de": 77,
+     "paralama_dd": 42,
+     "porta_dd": 77,
      "para_brisa": 42,
-     "farol_d": 15,
-     "farol_e": 15,
-     "roda_dianteira_direita": 69,
-     "roda_dianteira_esquerda": 69,
-     "motor": 52,
-     "radiador": 23
+     "janela_da_cabine_direita": 82,
+     "janela_da_cabine_esquerda": 82,
+     "farol_d": 11,
+     "farol_e": 11,
+     "roda_dianteira_direita": 65,
+     "roda_dianteira_esquerda": 65,
+     "motor": 34,
+     "radiador": 16
     },
     "overall": {
      "health": 39,
@@ -468,49 +912,425 @@
     }
    },
    "left_side_crash": {
-    "objects": 475,
-    "hash": "805cea12",
-    "counts": "42,1,0,0,20,6,4,4",
+    "objects": 419,
+    "hash": "1653fabf",
+    "counts": "41,1,0,0,20,3,6,4",
     "health": {
-     "parachoque_d": 97,
-     "capo": 89,
-     "paralama_de": 46,
-     "porta_de": 22,
-     "porta_te": 72,
+     "parachoque_d": 96,
+     "capo": 92,
+     "paralama_de": 59,
+     "porta_de": 18,
+     "porta_te": 67,
      "teto": 84,
      "assoalho": 94,
-     "janela_traseira_esquerda": 72,
-     "janela_dianteira_esquerda": 20,
-     "para_brisa": 67,
-     "farol_e": 85,
-     "roda_dianteira_esquerda": 57,
-     "motor": 95,
-     "radiador": 97,
-     "tanque": 96
+     "para_brisa": 74,
+     "janela_da_cabine_esquerda": 10,
+     "farol_e": 84,
+     "roda_dianteira_esquerda": 58,
+     "roda_traseira_esquerda": 98,
+     "motor": 97,
+     "radiador": 97
     },
     "overall": {
-     "health": 52,
+     "health": 48,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "rollover": {
+    "objects": 684,
+    "hash": "ab3ad144",
+    "counts": "160,3,1,4,20,3,6,4",
+    "health": {
+     "capo": 73,
+     "paralama_de": 86,
+     "porta_de": 86,
+     "porta_te": 71,
+     "paralama_dd": 61,
+     "porta_dd": 61,
+     "porta_td": 46,
+     "lateral_td": 46,
+     "teto": 14,
+     "tampa": 66,
+     "assoalho": 80,
+     "para_brisa": 22,
+     "janela_da_cabine_direita": 8,
+     "janela_da_cabine_esquerda": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "radiador": 80,
+     "tanque": 45
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 655,
+    "hash": "63590e5e",
+    "counts": "87,2,0,0,20,3,6,4",
+    "health": {
+     "parachoque_d": 67,
+     "capo": 61,
+     "paralama_de": 67,
+     "porta_de": 64,
+     "porta_te": 65,
+     "paralama_dd": 68,
+     "porta_dd": 72,
+     "porta_td": 65,
+     "lateral_td": 72,
+     "teto": 58,
+     "tampa": 59,
+     "parachoque_t": 62,
+     "assoalho": 45,
+     "para_brisa": 40,
+     "janela_da_cabine_direita": 40,
+     "janela_da_cabine_esquerda": 40,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "radiador": 45,
+     "tanque": 70
+    },
+    "overall": {
+     "health": 54,
      "band": 1,
      "name": "Arranhado"
     }
    },
-   "rollover": {
-    "objects": 887,
-    "hash": "b172a50f",
-    "counts": "327,4,3,11,20,6,4,4",
+   "burnt": {
+    "objects": 690,
+    "hash": "b968858",
+    "counts": "191,5,3,0,20,3,6,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "tampa": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "para_brisa": 0,
+     "janela_da_cabine_direita": 0,
+     "janela_da_cabine_esquerda": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "radiador": 10,
+     "tanque": 4
+    },
+    "overall": {
+     "health": 18,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque dianteiro"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Lateral do baú esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta corrediça direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral do baú direita"
+   ],
+   [
+    "teto",
+    "Teto alto"
+   ],
+   [
+    "tampa",
+    "Portas traseiras"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "janela_da_cabine_direita",
+    "Janela da cabine direita"
+   ],
+   [
+    "janela_da_cabine_esquerda",
+    "Janela da cabine esquerda"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor"
+   ],
+   [
+    "radiador",
+    "Radiador"
+   ],
+   [
+    "tanque",
+    "Tanque de combustível"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Janela da cabine direita"
+   ],
+   [
+    "glass",
+    "Janela da cabine esquerda"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor"
+   ],
+   [
+    "radiator",
+    "Radiador"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "fuel_tank",
+    "Tanque de combustível"
+   ],
+   [
+    "headlight",
+    "Farol de neblina direito"
+   ],
+   [
+    "headlight",
+    "Farol de neblina esquerdo"
+   ],
+   [
+    "cargo",
+    "Baú de carga"
+   ]
+  ]
+ },
+ "classic_six_sedan": {
+  "intact": {
+   "objects": 322,
+   "hash": "bc8b0479",
+   "counts": "0,1,0,0,22,6,6,4"
+  },
+  "damaged": {
+   "objects": 456,
+   "hash": "77469cc9",
+   "counts": "72,3,0,0,22,6,6,4"
+  },
+  "modified": {
+   "objects": 482,
+   "hash": "482ca65c",
+   "counts": "0,1,0,0,22,6,6,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 456,
+    "hash": "d271ab72",
+    "counts": "72,3,0,0,22,6,6,4",
+    "health": {
+     "parachoque_d": 9,
+     "capo": 49,
+     "paralama_de": 57,
+     "paralama_dd": 57,
+     "para_brisa": 42,
+     "farol_d": 12,
+     "farol_e": 12,
+     "roda_dianteira_direita": 71,
+     "roda_dianteira_esquerda": 71,
+     "motor": 50,
+     "radiador": 15
+    },
+    "overall": {
+     "health": 39,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 426,
+    "hash": "79b26048",
+    "counts": "41,1,0,0,22,6,6,4",
     "health": {
      "parachoque_d": 97,
-     "capo": 59,
-     "paralama_de": 82,
-     "porta_de": 82,
-     "porta_te": 82,
-     "lateral_te": 82,
-     "paralama_dd": 57,
-     "porta_dd": 57,
-     "porta_td": 57,
-     "lateral_td": 57,
+     "capo": 90,
+     "paralama_de": 47,
+     "porta_de": 17,
+     "porta_te": 55,
+     "teto": 78,
+     "assoalho": 94,
+     "janela_traseira_esquerda": 52,
+     "janela_dianteira_esquerda": 14,
+     "para_brisa": 65,
+     "vidro_traseiro": 94,
+     "farol_e": 87,
+     "roda_dianteira_esquerda": 55,
+     "roda_traseira_esquerda": 86,
+     "motor": 96,
+     "radiador": 98
+    },
+    "overall": {
+     "health": 47,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "rollover": {
+    "objects": 724,
+    "hash": "3f894016",
+    "counts": "204,3,1,7,22,6,6,4",
+    "health": {
+     "parachoque_d": 97,
+     "capo": 58,
+     "paralama_de": 83,
+     "porta_de": 83,
+     "porta_te": 83,
+     "lateral_te": 83,
+     "paralama_dd": 58,
+     "porta_dd": 58,
+     "porta_td": 58,
+     "lateral_td": 58,
      "teto": 14,
-     "tampa": 65,
+     "tampa": 64,
      "parachoque_t": 97,
      "assoalho": 80,
      "janela_traseira_direita": 8,
@@ -538,30 +1358,30 @@
     }
    },
    "abandoned": {
-    "objects": 780,
-    "hash": "32b644f7",
-    "counts": "138,3,0,0,20,6,4,4",
+    "objects": 775,
+    "hash": "da337b37",
+    "counts": "182,3,0,0,22,6,6,4",
     "health": {
-     "parachoque_d": 64,
-     "capo": 57,
-     "paralama_de": 67,
-     "porta_de": 60,
+     "parachoque_d": 67,
+     "capo": 65,
+     "paralama_de": 60,
+     "porta_de": 57,
      "porta_te": 71,
-     "lateral_te": 67,
-     "paralama_dd": 56,
-     "porta_dd": 64,
-     "porta_td": 59,
-     "lateral_td": 69,
-     "teto": 72,
-     "tampa": 66,
-     "parachoque_t": 66,
+     "lateral_te": 57,
+     "paralama_dd": 62,
+     "porta_dd": 72,
+     "porta_td": 62,
+     "lateral_td": 67,
+     "teto": 60,
+     "tampa": 57,
+     "parachoque_t": 69,
      "assoalho": 45,
-     "janela_traseira_direita": 40,
+     "janela_traseira_direita": 15,
      "janela_dianteira_direita": 15,
-     "janela_traseira_esquerda": 15,
-     "janela_dianteira_esquerda": 40,
+     "janela_traseira_esquerda": 40,
+     "janela_dianteira_esquerda": 15,
      "para_brisa": 40,
-     "vidro_traseiro": 15,
+     "vidro_traseiro": 40,
      "farol_d": 42,
      "farol_e": 42,
      "lanterna_d": 42,
@@ -575,15 +1395,1288 @@
      "tanque": 70
     },
     "overall": {
-     "health": 53,
+     "health": 52,
      "band": 1,
      "name": "Arranhado"
     }
    },
    "burnt": {
-    "objects": 810,
-    "hash": "8ad3714d",
-    "counts": "244,5,3,0,20,6,4,4",
+    "objects": 778,
+    "hash": "eca798e1",
+    "counts": "264,5,3,0,22,6,6,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "lateral_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "tampa": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "janela_traseira_direita": 0,
+     "janela_dianteira_direita": 0,
+     "janela_traseira_esquerda": 0,
+     "janela_dianteira_esquerda": 0,
+     "para_brisa": 0,
+     "vidro_traseiro": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "radiador": 10,
+     "tanque": 4
+    },
+    "overall": {
+     "health": 18,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque dianteiro"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Porta traseira esquerda"
+   ],
+   [
+    "lateral_te",
+    "Lateral traseira esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta traseira direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral traseira direita"
+   ],
+   [
+    "teto",
+    "Colunas e teto"
+   ],
+   [
+    "tampa",
+    "Tampa do porta-malas"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "janela_traseira_direita",
+    "Janela traseira direita"
+   ],
+   [
+    "janela_dianteira_direita",
+    "Janela dianteira direita"
+   ],
+   [
+    "janela_traseira_esquerda",
+    "Janela traseira esquerda"
+   ],
+   [
+    "janela_dianteira_esquerda",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "vidro_traseiro",
+    "Vidro traseiro"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor"
+   ],
+   [
+    "radiador",
+    "Radiador"
+   ],
+   [
+    "tanque",
+    "Tanque de combustível"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Janela traseira direita"
+   ],
+   [
+    "glass",
+    "Janela dianteira direita"
+   ],
+   [
+    "glass",
+    "Janela traseira esquerda"
+   ],
+   [
+    "glass",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Vidro traseiro"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor"
+   ],
+   [
+    "radiator",
+    "Radiador"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Pisca direito"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "headlight",
+    "Pisca esquerdo"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "fuel_tank",
+    "Tanque de combustível"
+   ]
+  ]
+ },
+ "compact_hatch": {
+  "intact": {
+   "objects": 368,
+   "hash": "497069d1",
+   "counts": "0,1,0,0,22,8,4,4"
+  },
+  "damaged": {
+   "objects": 480,
+   "hash": "406d9bc7",
+   "counts": "48,3,0,0,22,8,4,4"
+  },
+  "modified": {
+   "objects": 552,
+   "hash": "b4478625",
+   "counts": "0,1,0,0,22,8,4,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 480,
+    "hash": "f0f358f9",
+    "counts": "48,3,0,0,22,8,4,4",
+    "health": {
+     "parachoque_d": 9,
+     "capo": 50,
+     "paralama_de": 56,
+     "paralama_dd": 56,
+     "para_brisa": 42,
+     "farol_d": 15,
+     "farol_e": 15,
+     "roda_dianteira_direita": 69,
+     "roda_dianteira_esquerda": 69,
+     "motor": 50,
+     "radiador": 22
+    },
+    "overall": {
+     "health": 39,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 472,
+    "hash": "c0a739ea",
+    "counts": "41,1,0,0,22,8,4,4",
+    "health": {
+     "parachoque_d": 97,
+     "capo": 90,
+     "paralama_de": 48,
+     "porta_de": 17,
+     "porta_te": 63,
+     "teto": 82,
+     "assoalho": 94,
+     "janela_traseira_esquerda": 61,
+     "janela_dianteira_esquerda": 15,
+     "para_brisa": 66,
+     "farol_e": 85,
+     "roda_dianteira_esquerda": 57,
+     "motor": 96,
+     "radiador": 97
+    },
+    "overall": {
+     "health": 47,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "rollover": {
+    "objects": 979,
+    "hash": "b2be2287",
+    "counts": "400,3,1,11,22,8,4,4",
+    "health": {
+     "parachoque_d": 98,
+     "capo": 58,
+     "paralama_de": 81,
+     "porta_de": 81,
+     "porta_te": 81,
+     "lateral_te": 81,
+     "paralama_dd": 56,
+     "porta_dd": 56,
+     "porta_td": 56,
+     "lateral_td": 56,
+     "teto": 14,
+     "tampa": 64,
+     "parachoque_t": 98,
+     "assoalho": 80,
+     "vidro_lateral_traseiro_direita": 8,
+     "janela_traseira_direita": 8,
+     "janela_dianteira_direita": 8,
+     "vidro_lateral_traseiro_esquerda": 30,
+     "janela_traseira_esquerda": 30,
+     "janela_dianteira_esquerda": 30,
+     "para_brisa": 22,
+     "vidro_traseiro": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "radiador": 80,
+     "tanque": 45
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 780,
+    "hash": "34dc99db",
+    "counts": "138,3,0,0,22,8,4,4",
+    "health": {
+     "parachoque_d": 60,
+     "capo": 64,
+     "paralama_de": 57,
+     "porta_de": 61,
+     "porta_te": 68,
+     "lateral_te": 58,
+     "paralama_dd": 66,
+     "porta_dd": 59,
+     "porta_td": 66,
+     "lateral_td": 62,
+     "teto": 68,
+     "tampa": 68,
+     "parachoque_t": 65,
+     "assoalho": 45,
+     "vidro_lateral_traseiro_direita": 15,
+     "janela_traseira_direita": 40,
+     "janela_dianteira_direita": 40,
+     "vidro_lateral_traseiro_esquerda": 40,
+     "janela_traseira_esquerda": 40,
+     "janela_dianteira_esquerda": 15,
+     "para_brisa": 15,
+     "vidro_traseiro": 40,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "radiador": 45,
+     "tanque": 70
+    },
+    "overall": {
+     "health": 52,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "burnt": {
+    "objects": 867,
+    "hash": "130a3041",
+    "counts": "299,5,3,0,22,8,4,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "lateral_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "tampa": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "vidro_lateral_traseiro_direita": 0,
+     "janela_traseira_direita": 0,
+     "janela_dianteira_direita": 0,
+     "vidro_lateral_traseiro_esquerda": 0,
+     "janela_traseira_esquerda": 0,
+     "janela_dianteira_esquerda": 0,
+     "para_brisa": 0,
+     "vidro_traseiro": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "radiador": 10,
+     "tanque": 4
+    },
+    "overall": {
+     "health": 17,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque dianteiro"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Porta traseira esquerda"
+   ],
+   [
+    "lateral_te",
+    "Lateral traseira esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta traseira direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral traseira direita"
+   ],
+   [
+    "teto",
+    "Colunas e teto"
+   ],
+   [
+    "tampa",
+    "Tampa traseira"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "vidro_lateral_traseiro_direita",
+    "Vidro lateral traseiro direita"
+   ],
+   [
+    "janela_traseira_direita",
+    "Janela traseira direita"
+   ],
+   [
+    "janela_dianteira_direita",
+    "Janela dianteira direita"
+   ],
+   [
+    "vidro_lateral_traseiro_esquerda",
+    "Vidro lateral traseiro esquerda"
+   ],
+   [
+    "janela_traseira_esquerda",
+    "Janela traseira esquerda"
+   ],
+   [
+    "janela_dianteira_esquerda",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "vidro_traseiro",
+    "Vidro traseiro"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor"
+   ],
+   [
+    "radiador",
+    "Radiador"
+   ],
+   [
+    "tanque",
+    "Tanque de combustível"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Vidro lateral traseiro direita"
+   ],
+   [
+    "glass",
+    "Janela traseira direita"
+   ],
+   [
+    "glass",
+    "Janela dianteira direita"
+   ],
+   [
+    "glass",
+    "Vidro lateral traseiro esquerda"
+   ],
+   [
+    "glass",
+    "Janela traseira esquerda"
+   ],
+   [
+    "glass",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Vidro traseiro"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor"
+   ],
+   [
+    "radiator",
+    "Radiador"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "fuel_tank",
+    "Tanque de combustível"
+   ]
+  ]
+ },
+ "compact_pickup": {
+  "intact": {
+   "objects": 374,
+   "hash": "961e25c0",
+   "counts": "0,1,0,0,24,6,6,4"
+  },
+  "damaged": {
+   "objects": 500,
+   "hash": "4e05c419",
+   "counts": "62,2,0,0,24,6,6,4"
+  },
+  "modified": {
+   "objects": 567,
+   "hash": "e14a78be",
+   "counts": "0,1,0,0,24,6,6,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 500,
+    "hash": "49911ffd",
+    "counts": "62,2,0,0,24,6,6,4",
+    "health": {
+     "parachoque_d": 9,
+     "capo": 41,
+     "paralama_de": 49,
+     "porta_de": 88,
+     "paralama_dd": 49,
+     "porta_dd": 88,
+     "janela_dianteira_direita": 91,
+     "janela_dianteira_esquerda": 91,
+     "para_brisa": 42,
+     "farol_d": 8,
+     "farol_e": 8,
+     "roda_dianteira_direita": 65,
+     "roda_dianteira_esquerda": 65,
+     "motor": 41,
+     "radiador": 19
+    },
+    "overall": {
+     "health": 39,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 488,
+    "hash": "3a1d4707",
+    "counts": "41,1,0,0,24,6,6,4",
+    "health": {
+     "parachoque_d": 97,
+     "capo": 92,
+     "paralama_de": 56,
+     "porta_de": 10,
+     "porta_te": 41,
+     "teto": 71,
+     "assoalho": 94,
+     "janela_traseira_esquerda": 37,
+     "janela_dianteira_esquerda": 3,
+     "para_brisa": 70,
+     "vidro_traseiro": 87,
+     "farol_e": 93,
+     "roda_dianteira_esquerda": 62,
+     "roda_traseira_esquerda": 96,
+     "motor": 96,
+     "radiador": 97,
+     "santoantonio": 96
+    },
+    "overall": {
+     "health": 40,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "rollover": {
+    "objects": 799,
+    "hash": "89582755",
+    "counts": "253,3,1,8,24,6,6,4",
+    "health": {
+     "capo": 63,
+     "paralama_de": 84,
+     "porta_de": 84,
+     "porta_te": 84,
+     "lateral_te": 84,
+     "paralama_dd": 59,
+     "porta_dd": 59,
+     "porta_td": 59,
+     "lateral_td": 59,
+     "teto": 14,
+     "cacamba": 77,
+     "assoalho": 80,
+     "janela_traseira_direita": 8,
+     "janela_dianteira_direita": 8,
+     "janela_traseira_esquerda": 30,
+     "janela_dianteira_esquerda": 30,
+     "para_brisa": 22,
+     "vidro_traseiro": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "radiador": 80,
+     "tanque": 45,
+     "santoantonio": 54
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 788,
+    "hash": "a3d8c94c",
+    "counts": "136,2,0,0,24,6,6,4",
+    "health": {
+     "parachoque_d": 60,
+     "capo": 58,
+     "paralama_de": 67,
+     "porta_de": 68,
+     "porta_te": 58,
+     "lateral_te": 68,
+     "paralama_dd": 70,
+     "porta_dd": 59,
+     "porta_td": 71,
+     "lateral_td": 69,
+     "teto": 59,
+     "cacamba": 56,
+     "parachoque_t": 71,
+     "assoalho": 45,
+     "janela_traseira_direita": 40,
+     "janela_dianteira_direita": 40,
+     "janela_traseira_esquerda": 15,
+     "janela_dianteira_esquerda": 40,
+     "para_brisa": 15,
+     "vidro_traseiro": 15,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "radiador": 45,
+     "tanque": 70,
+     "santoantonio": 65
+    },
+    "overall": {
+     "health": 52,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "burnt": {
+    "objects": 860,
+    "hash": "d6ae56c0",
+    "counts": "271,5,3,0,24,6,6,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "lateral_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "cacamba": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "janela_traseira_direita": 0,
+     "janela_dianteira_direita": 0,
+     "janela_traseira_esquerda": 0,
+     "janela_dianteira_esquerda": 0,
+     "para_brisa": 0,
+     "vidro_traseiro": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "radiador": 10,
+     "tanque": 4,
+     "santoantonio": 22
+    },
+    "overall": {
+     "health": 18,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque dianteiro"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Porta traseira esquerda"
+   ],
+   [
+    "lateral_te",
+    "Lateral da caçamba esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta traseira direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral da caçamba direita"
+   ],
+   [
+    "teto",
+    "Colunas e teto"
+   ],
+   [
+    "cacamba",
+    "Tampa e assoalho da caçamba"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "janela_traseira_direita",
+    "Janela traseira direita"
+   ],
+   [
+    "janela_dianteira_direita",
+    "Janela dianteira direita"
+   ],
+   [
+    "janela_traseira_esquerda",
+    "Janela traseira esquerda"
+   ],
+   [
+    "janela_dianteira_esquerda",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "vidro_traseiro",
+    "Vidro traseiro"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor"
+   ],
+   [
+    "radiador",
+    "Radiador"
+   ],
+   [
+    "tanque",
+    "Tanque de combustível"
+   ],
+   [
+    "santoantonio",
+    "Santo-antônio"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Janela traseira direita"
+   ],
+   [
+    "glass",
+    "Janela dianteira direita"
+   ],
+   [
+    "glass",
+    "Janela traseira esquerda"
+   ],
+   [
+    "glass",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Vidro traseiro"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor"
+   ],
+   [
+    "radiator",
+    "Radiador"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "fuel_tank",
+    "Tanque de combustível"
+   ],
+   [
+    "cargo",
+    "Caçamba"
+   ],
+   [
+    "headlight",
+    "Farol de neblina direito"
+   ],
+   [
+    "headlight",
+    "Farol de neblina esquerdo"
+   ],
+   [
+    "roll_bar",
+    "Santo-antônio"
+   ]
+  ]
+ },
+ "compact_suv": {
+  "intact": {
+   "objects": 388,
+   "hash": "676048ca",
+   "counts": "0,1,0,0,22,6,6,4"
+  },
+  "damaged": {
+   "objects": 514,
+   "hash": "92a8910",
+   "counts": "63,2,0,0,22,6,6,4"
+  },
+  "modified": {
+   "objects": 564,
+   "hash": "daa72ba",
+   "counts": "0,1,0,0,24,6,7,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 514,
+    "hash": "8a3b10e3",
+    "counts": "63,2,0,0,22,6,6,4",
+    "health": {
+     "parachoque_d": 9,
+     "capo": 47,
+     "paralama_de": 54,
+     "paralama_dd": 54,
+     "para_brisa": 42,
+     "farol_d": 8,
+     "farol_e": 8,
+     "roda_dianteira_direita": 69,
+     "roda_dianteira_esquerda": 69,
+     "motor": 47,
+     "radiador": 21
+    },
+    "overall": {
+     "health": 39,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 490,
+    "hash": "5bcde03b",
+    "counts": "41,1,0,0,22,6,6,4",
+    "health": {
+     "parachoque_d": 97,
+     "capo": 90,
+     "paralama_de": 50,
+     "porta_de": 12,
+     "porta_te": 58,
+     "teto": 83,
+     "assoalho": 94,
+     "janela_traseira_esquerda": 55,
+     "janela_dianteira_esquerda": 10,
+     "para_brisa": 65,
+     "farol_e": 92,
+     "roda_dianteira_esquerda": 57,
+     "motor": 96,
+     "radiador": 97
+    },
+    "overall": {
+     "health": 42,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "rollover": {
+    "objects": 783,
+    "hash": "1cf7343c",
+    "counts": "197,3,1,6,22,6,6,4",
+    "health": {
+     "parachoque_d": 99,
+     "capo": 57,
+     "paralama_de": 83,
+     "porta_de": 83,
+     "porta_te": 83,
+     "lateral_te": 83,
+     "paralama_dd": 58,
+     "porta_dd": 58,
+     "porta_td": 58,
+     "lateral_td": 58,
+     "teto": 14,
+     "tampa": 65,
+     "parachoque_t": 99,
+     "assoalho": 80,
+     "janela_traseira_direita": 8,
+     "janela_dianteira_direita": 8,
+     "janela_traseira_esquerda": 30,
+     "janela_dianteira_esquerda": 30,
+     "para_brisa": 22,
+     "vidro_traseiro": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "radiador": 80,
+     "tanque": 45
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 807,
+    "hash": "fe70fdca",
+    "counts": "146,2,0,0,22,6,6,4",
+    "health": {
+     "parachoque_d": 58,
+     "capo": 59,
+     "paralama_de": 62,
+     "porta_de": 70,
+     "porta_te": 57,
+     "lateral_te": 62,
+     "paralama_dd": 63,
+     "porta_dd": 63,
+     "porta_td": 71,
+     "lateral_td": 56,
+     "teto": 69,
+     "tampa": 64,
+     "parachoque_t": 63,
+     "assoalho": 45,
+     "janela_traseira_direita": 40,
+     "janela_dianteira_direita": 40,
+     "janela_traseira_esquerda": 15,
+     "janela_dianteira_esquerda": 15,
+     "para_brisa": 40,
+     "vidro_traseiro": 40,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "radiador": 45,
+     "tanque": 70
+    },
+    "overall": {
+     "health": 52,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "burnt": {
+    "objects": 853,
+    "hash": "47516f34",
+    "counts": "267,5,3,0,22,6,6,4",
     "health": {
      "parachoque_d": 34,
      "capo": 34,
@@ -830,29 +2923,2998 @@
    [
     "fuel_tank",
     "Tanque de combustível"
+   ],
+   [
+    "headlight",
+    "Farol de neblina direito"
+   ],
+   [
+    "headlight",
+    "Farol de neblina esquerdo"
+   ]
+  ]
+ },
+ "crossover_pickup": {
+  "intact": {
+   "objects": 398,
+   "hash": "1fdcea7",
+   "counts": "0,1,0,0,23,6,6,4"
+  },
+  "damaged": {
+   "objects": 524,
+   "hash": "8883574d",
+   "counts": "62,2,0,0,23,6,6,4"
+  },
+  "modified": {
+   "objects": 606,
+   "hash": "804df224",
+   "counts": "0,1,0,0,23,6,6,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 524,
+    "hash": "23d65bb5",
+    "counts": "62,2,0,0,23,6,6,4",
+    "health": {
+     "parachoque_d": 9,
+     "capo": 43,
+     "paralama_de": 50,
+     "porta_de": 91,
+     "paralama_dd": 50,
+     "porta_dd": 91,
+     "janela_dianteira_direita": 93,
+     "janela_dianteira_esquerda": 93,
+     "para_brisa": 42,
+     "farol_d": 8,
+     "farol_e": 8,
+     "roda_dianteira_direita": 67,
+     "roda_dianteira_esquerda": 67,
+     "motor": 43,
+     "radiador": 18
+    },
+    "overall": {
+     "health": 39,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 527,
+    "hash": "7d8bd109",
+    "counts": "55,1,0,0,23,6,6,4",
+    "health": {
+     "parachoque_d": 97,
+     "capo": 91,
+     "paralama_de": 54,
+     "porta_de": 7,
+     "porta_te": 43,
+     "teto": 72,
+     "assoalho": 94,
+     "janela_traseira_esquerda": 39,
+     "janela_dianteira_esquerda": 0,
+     "para_brisa": 69,
+     "vidro_traseiro": 87,
+     "farol_e": 92,
+     "roda_dianteira_esquerda": 60,
+     "roda_traseira_esquerda": 97,
+     "motor": 96,
+     "radiador": 97
+    },
+    "overall": {
+     "health": 37,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "rollover": {
+    "objects": 761,
+    "hash": "8aab35c3",
+    "counts": "197,3,1,6,23,6,6,4",
+    "health": {
+     "capo": 60,
+     "paralama_de": 83,
+     "porta_de": 83,
+     "porta_te": 83,
+     "lateral_te": 83,
+     "paralama_dd": 58,
+     "porta_dd": 58,
+     "porta_td": 58,
+     "lateral_td": 58,
+     "teto": 14,
+     "cacamba": 77,
+     "assoalho": 80,
+     "janela_traseira_direita": 8,
+     "janela_dianteira_direita": 8,
+     "janela_traseira_esquerda": 30,
+     "janela_dianteira_esquerda": 30,
+     "para_brisa": 22,
+     "vidro_traseiro": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "radiador": 80,
+     "tanque": 45
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 827,
+    "hash": "a01f84ba",
+    "counts": "157,2,0,0,23,6,6,4",
+    "health": {
+     "parachoque_d": 66,
+     "capo": 60,
+     "paralama_de": 64,
+     "porta_de": 67,
+     "porta_te": 65,
+     "lateral_te": 64,
+     "paralama_dd": 58,
+     "porta_dd": 72,
+     "porta_td": 61,
+     "lateral_td": 66,
+     "teto": 59,
+     "cacamba": 63,
+     "parachoque_t": 63,
+     "assoalho": 45,
+     "janela_traseira_direita": 15,
+     "janela_dianteira_direita": 15,
+     "janela_traseira_esquerda": 40,
+     "janela_dianteira_esquerda": 40,
+     "para_brisa": 40,
+     "vidro_traseiro": 15,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "radiador": 45,
+     "tanque": 70
+    },
+    "overall": {
+     "health": 52,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "burnt": {
+    "objects": 865,
+    "hash": "88c783a3",
+    "counts": "269,5,3,0,23,6,6,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "lateral_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "cacamba": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "janela_traseira_direita": 0,
+     "janela_dianteira_direita": 0,
+     "janela_traseira_esquerda": 0,
+     "janela_dianteira_esquerda": 0,
+     "para_brisa": 0,
+     "vidro_traseiro": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "radiador": 10,
+     "tanque": 4
+    },
+    "overall": {
+     "health": 18,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque dianteiro"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Porta traseira esquerda"
+   ],
+   [
+    "lateral_te",
+    "Lateral da caçamba esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta traseira direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral da caçamba direita"
+   ],
+   [
+    "teto",
+    "Colunas e teto"
+   ],
+   [
+    "cacamba",
+    "Tampa e assoalho da caçamba"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "janela_traseira_direita",
+    "Janela traseira direita"
+   ],
+   [
+    "janela_dianteira_direita",
+    "Janela dianteira direita"
+   ],
+   [
+    "janela_traseira_esquerda",
+    "Janela traseira esquerda"
+   ],
+   [
+    "janela_dianteira_esquerda",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "vidro_traseiro",
+    "Vidro traseiro"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor"
+   ],
+   [
+    "radiador",
+    "Radiador"
+   ],
+   [
+    "tanque",
+    "Tanque de combustível"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Janela traseira direita"
+   ],
+   [
+    "glass",
+    "Janela dianteira direita"
+   ],
+   [
+    "glass",
+    "Janela traseira esquerda"
+   ],
+   [
+    "glass",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Vidro traseiro"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor"
+   ],
+   [
+    "radiator",
+    "Radiador"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "fuel_tank",
+    "Tanque de combustível"
+   ],
+   [
+    "cargo",
+    "Caçamba"
+   ],
+   [
+    "headlight",
+    "Farol principal direito"
+   ],
+   [
+    "headlight",
+    "Farol principal esquerdo"
+   ]
+  ]
+ },
+ "electric_hatch": {
+  "intact": {
+   "objects": 378,
+   "hash": "7e0986e7",
+   "counts": "0,0,0,0,22,8,5,4"
+  },
+  "damaged": {
+   "objects": 466,
+   "hash": "fe8f8251",
+   "counts": "24,0,0,0,22,8,5,4"
+  },
+  "modified": {
+   "objects": 570,
+   "hash": "88862804",
+   "counts": "0,0,0,0,22,8,5,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 466,
+    "hash": "dc7d6f7a",
+    "counts": "24,0,0,0,22,8,5,4",
+    "health": {
+     "parachoque_d": 9,
+     "capo": 49,
+     "paralama_de": 54,
+     "paralama_dd": 54,
+     "para_brisa": 42,
+     "farol_d": 16,
+     "farol_e": 16,
+     "roda_dianteira_direita": 69,
+     "roda_dianteira_esquerda": 69,
+     "motor": 59
+    },
+    "overall": {
+     "health": 39,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 471,
+    "hash": "38f48608",
+    "counts": "30,0,0,0,22,8,5,4",
+    "health": {
+     "parachoque_d": 97,
+     "capo": 90,
+     "paralama_de": 50,
+     "porta_de": 16,
+     "porta_te": 65,
+     "teto": 82,
+     "assoalho": 94,
+     "janela_traseira_esquerda": 64,
+     "janela_dianteira_esquerda": 14,
+     "para_brisa": 65,
+     "farol_e": 85,
+     "roda_dianteira_esquerda": 57,
+     "motor": 95,
+     "bateria": 95
+    },
+    "overall": {
+     "health": 46,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "rollover": {
+    "objects": 975,
+    "hash": "446a8ae0",
+    "counts": "400,4,0,12,22,8,5,4",
+    "health": {
+     "parachoque_d": 99,
+     "capo": 60,
+     "paralama_de": 82,
+     "porta_de": 82,
+     "porta_te": 82,
+     "lateral_te": 82,
+     "paralama_dd": 57,
+     "porta_dd": 57,
+     "porta_td": 57,
+     "lateral_td": 57,
+     "teto": 14,
+     "tampa": 66,
+     "parachoque_t": 99,
+     "assoalho": 80,
+     "vidro_lateral_traseiro_direita": 8,
+     "janela_traseira_direita": 8,
+     "janela_dianteira_direita": 8,
+     "vidro_lateral_traseiro_esquerda": 30,
+     "janela_traseira_esquerda": 30,
+     "janela_dianteira_esquerda": 30,
+     "para_brisa": 22,
+     "vidro_traseiro": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "lanterna_c": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "bateria": 80
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 868,
+    "hash": "3c155e40",
+    "counts": "213,1,0,0,22,8,5,4",
+    "health": {
+     "parachoque_d": 67,
+     "capo": 66,
+     "paralama_de": 71,
+     "porta_de": 60,
+     "porta_te": 64,
+     "lateral_te": 70,
+     "paralama_dd": 69,
+     "porta_dd": 68,
+     "porta_td": 66,
+     "lateral_td": 70,
+     "teto": 64,
+     "tampa": 62,
+     "parachoque_t": 57,
+     "assoalho": 45,
+     "vidro_lateral_traseiro_direita": 15,
+     "janela_traseira_direita": 15,
+     "janela_dianteira_direita": 15,
+     "vidro_lateral_traseiro_esquerda": 15,
+     "janela_traseira_esquerda": 40,
+     "janela_dianteira_esquerda": 15,
+     "para_brisa": 40,
+     "vidro_traseiro": 40,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "lanterna_c": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "bateria": 45
+    },
+    "overall": {
+     "health": 51,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "burnt": {
+    "objects": 884,
+    "hash": "2116541e",
+    "counts": "308,5,2,0,22,8,5,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "lateral_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "tampa": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "vidro_lateral_traseiro_direita": 0,
+     "janela_traseira_direita": 0,
+     "janela_dianteira_direita": 0,
+     "vidro_lateral_traseiro_esquerda": 0,
+     "janela_traseira_esquerda": 0,
+     "janela_dianteira_esquerda": 0,
+     "para_brisa": 0,
+     "vidro_traseiro": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "lanterna_c": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "bateria": 4
+    },
+    "overall": {
+     "health": 18,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque dianteiro"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Porta traseira esquerda"
+   ],
+   [
+    "lateral_te",
+    "Lateral traseira esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta traseira direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral traseira direita"
+   ],
+   [
+    "teto",
+    "Colunas e teto"
+   ],
+   [
+    "tampa",
+    "Tampa traseira"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "vidro_lateral_traseiro_direita",
+    "Vidro lateral traseiro direita"
+   ],
+   [
+    "janela_traseira_direita",
+    "Janela traseira direita"
+   ],
+   [
+    "janela_dianteira_direita",
+    "Janela dianteira direita"
+   ],
+   [
+    "vidro_lateral_traseiro_esquerda",
+    "Vidro lateral traseiro esquerda"
+   ],
+   [
+    "janela_traseira_esquerda",
+    "Janela traseira esquerda"
+   ],
+   [
+    "janela_dianteira_esquerda",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "vidro_traseiro",
+    "Vidro traseiro"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "lanterna_c",
+    "Barra de lanterna"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor elétrico"
+   ],
+   [
+    "bateria",
+    "Bateria"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Vidro lateral traseiro direita"
+   ],
+   [
+    "glass",
+    "Janela traseira direita"
+   ],
+   [
+    "glass",
+    "Janela dianteira direita"
+   ],
+   [
+    "glass",
+    "Vidro lateral traseiro esquerda"
+   ],
+   [
+    "glass",
+    "Janela traseira esquerda"
+   ],
+   [
+    "glass",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Vidro traseiro"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor elétrico e inversor"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "taillight",
+    "Barra de lanterna"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "battery",
+    "Bateria de tração"
+   ]
+  ]
+ },
+ "entry_hatch": {
+  "intact": {
+   "objects": 347,
+   "hash": "7aebda87",
+   "counts": "0,1,0,0,22,6,6,4"
+  },
+  "damaged": {
+   "objects": 474,
+   "hash": "ff3cfca",
+   "counts": "63,2,0,0,22,6,6,4"
+  },
+  "modified": {
+   "objects": 500,
+   "hash": "f5f21c32",
+   "counts": "0,1,0,0,22,6,6,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 474,
+    "hash": "fffc9d48",
+    "counts": "63,2,0,0,22,6,6,4",
+    "health": {
+     "parachoque_d": 9,
+     "capo": 50,
+     "paralama_de": 56,
+     "paralama_dd": 56,
+     "para_brisa": 42,
+     "farol_d": 15,
+     "farol_e": 15,
+     "roda_dianteira_direita": 68,
+     "roda_dianteira_esquerda": 68,
+     "motor": 50,
+     "radiador": 25
+    },
+    "overall": {
+     "health": 39,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 449,
+    "hash": "e23a2e92",
+    "counts": "41,1,0,0,22,6,6,4",
+    "health": {
+     "parachoque_d": 97,
+     "capo": 90,
+     "paralama_de": 48,
+     "porta_de": 18,
+     "porta_te": 73,
+     "teto": 83,
+     "assoalho": 94,
+     "janela_traseira_esquerda": 72,
+     "janela_dianteira_esquerda": 16,
+     "para_brisa": 65,
+     "farol_e": 85,
+     "roda_dianteira_esquerda": 59,
+     "motor": 96,
+     "radiador": 97,
+     "tanque": 93
+    },
+    "overall": {
+     "health": 48,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "rollover": {
+    "objects": 871,
+    "hash": "53bbe0ae",
+    "counts": "324,3,2,10,22,6,6,4",
+    "health": {
+     "parachoque_d": 99,
+     "capo": 56,
+     "paralama_de": 82,
+     "porta_de": 82,
+     "porta_te": 82,
+     "lateral_te": 82,
+     "paralama_dd": 57,
+     "porta_dd": 57,
+     "porta_td": 57,
+     "lateral_td": 57,
+     "teto": 14,
+     "tampa": 63,
+     "parachoque_t": 99,
+     "assoalho": 80,
+     "janela_traseira_direita": 8,
+     "janela_dianteira_direita": 8,
+     "janela_traseira_esquerda": 30,
+     "janela_dianteira_esquerda": 30,
+     "para_brisa": 22,
+     "vidro_traseiro": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "radiador": 80,
+     "tanque": 45
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 777,
+    "hash": "951de730",
+    "counts": "156,2,0,0,22,6,6,4",
+    "health": {
+     "parachoque_d": 63,
+     "capo": 63,
+     "paralama_de": 72,
+     "porta_de": 60,
+     "porta_te": 60,
+     "lateral_te": 59,
+     "paralama_dd": 70,
+     "porta_dd": 72,
+     "porta_td": 71,
+     "lateral_td": 65,
+     "teto": 60,
+     "tampa": 63,
+     "parachoque_t": 65,
+     "assoalho": 45,
+     "janela_traseira_direita": 15,
+     "janela_dianteira_direita": 40,
+     "janela_traseira_esquerda": 15,
+     "janela_dianteira_esquerda": 40,
+     "para_brisa": 15,
+     "vidro_traseiro": 40,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "radiador": 45,
+     "tanque": 70
+    },
+    "overall": {
+     "health": 53,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "burnt": {
+    "objects": 806,
+    "hash": "3aea7688",
+    "counts": "261,5,3,0,22,6,6,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "lateral_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "tampa": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "janela_traseira_direita": 0,
+     "janela_dianteira_direita": 0,
+     "janela_traseira_esquerda": 0,
+     "janela_dianteira_esquerda": 0,
+     "para_brisa": 0,
+     "vidro_traseiro": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "radiador": 10,
+     "tanque": 4
+    },
+    "overall": {
+     "health": 18,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque dianteiro"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Porta traseira esquerda"
+   ],
+   [
+    "lateral_te",
+    "Lateral traseira esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta traseira direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral traseira direita"
+   ],
+   [
+    "teto",
+    "Colunas e teto"
+   ],
+   [
+    "tampa",
+    "Tampa traseira"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "janela_traseira_direita",
+    "Janela traseira direita"
+   ],
+   [
+    "janela_dianteira_direita",
+    "Janela dianteira direita"
+   ],
+   [
+    "janela_traseira_esquerda",
+    "Janela traseira esquerda"
+   ],
+   [
+    "janela_dianteira_esquerda",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "vidro_traseiro",
+    "Vidro traseiro"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor"
+   ],
+   [
+    "radiador",
+    "Radiador"
+   ],
+   [
+    "tanque",
+    "Tanque de combustível"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Janela traseira direita"
+   ],
+   [
+    "glass",
+    "Janela dianteira direita"
+   ],
+   [
+    "glass",
+    "Janela traseira esquerda"
+   ],
+   [
+    "glass",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Vidro traseiro"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor"
+   ],
+   [
+    "radiator",
+    "Radiador"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Luz diurna direita"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "headlight",
+    "Luz diurna esquerda"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "fuel_tank",
+    "Tanque de combustível"
+   ]
+  ]
+ },
+ "family_hatch": {
+  "intact": {
+   "objects": 372,
+   "hash": "aaf843a5",
+   "counts": "0,1,0,0,22,8,4,4"
+  },
+  "damaged": {
+   "objects": 485,
+   "hash": "bdf4c48a",
+   "counts": "47,2,0,0,22,8,4,4"
+  },
+  "modified": {
+   "objects": 537,
+   "hash": "4521e70e",
+   "counts": "0,1,0,0,22,8,4,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 485,
+    "hash": "4b2d79ce",
+    "counts": "47,2,0,0,22,8,4,4",
+    "health": {
+     "parachoque_d": 9,
+     "capo": 52,
+     "paralama_de": 58,
+     "paralama_dd": 58,
+     "para_brisa": 42,
+     "farol_d": 15,
+     "farol_e": 15,
+     "roda_dianteira_direita": 69,
+     "roda_dianteira_esquerda": 69,
+     "motor": 52,
+     "radiador": 23
+    },
+    "overall": {
+     "health": 39,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 479,
+    "hash": "bb257cf5",
+    "counts": "42,1,0,0,22,8,4,4",
+    "health": {
+     "parachoque_d": 97,
+     "capo": 89,
+     "paralama_de": 46,
+     "porta_de": 22,
+     "porta_te": 72,
+     "teto": 84,
+     "assoalho": 94,
+     "janela_traseira_esquerda": 72,
+     "janela_dianteira_esquerda": 20,
+     "para_brisa": 67,
+     "farol_e": 85,
+     "roda_dianteira_esquerda": 57,
+     "motor": 95,
+     "radiador": 97,
+     "tanque": 96
+    },
+    "overall": {
+     "health": 52,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "rollover": {
+    "objects": 965,
+    "hash": "2800cc3e",
+    "counts": "400,4,3,13,22,8,4,4",
+    "health": {
+     "parachoque_d": 97,
+     "capo": 59,
+     "paralama_de": 82,
+     "porta_de": 82,
+     "porta_te": 82,
+     "lateral_te": 82,
+     "paralama_dd": 57,
+     "porta_dd": 57,
+     "porta_td": 57,
+     "lateral_td": 57,
+     "teto": 14,
+     "tampa": 65,
+     "parachoque_t": 97,
+     "assoalho": 80,
+     "vidro_lateral_traseiro_direita": 8,
+     "janela_traseira_direita": 8,
+     "janela_dianteira_direita": 8,
+     "vidro_lateral_traseiro_esquerda": 30,
+     "janela_traseira_esquerda": 30,
+     "janela_dianteira_esquerda": 30,
+     "para_brisa": 22,
+     "vidro_traseiro": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "radiador": 80,
+     "tanque": 45
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 814,
+    "hash": "def04a2",
+    "counts": "167,3,0,0,22,8,4,4",
+    "health": {
+     "parachoque_d": 64,
+     "capo": 57,
+     "paralama_de": 67,
+     "porta_de": 60,
+     "porta_te": 71,
+     "lateral_te": 67,
+     "paralama_dd": 56,
+     "porta_dd": 64,
+     "porta_td": 59,
+     "lateral_td": 69,
+     "teto": 72,
+     "tampa": 66,
+     "parachoque_t": 66,
+     "assoalho": 45,
+     "vidro_lateral_traseiro_direita": 40,
+     "janela_traseira_direita": 15,
+     "janela_dianteira_direita": 15,
+     "vidro_lateral_traseiro_esquerda": 40,
+     "janela_traseira_esquerda": 40,
+     "janela_dianteira_esquerda": 15,
+     "para_brisa": 40,
+     "vidro_traseiro": 15,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "radiador": 45,
+     "tanque": 70
+    },
+    "overall": {
+     "health": 52,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "burnt": {
+    "objects": 871,
+    "hash": "16812c11",
+    "counts": "299,5,3,0,22,8,4,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "lateral_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "tampa": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "vidro_lateral_traseiro_direita": 0,
+     "janela_traseira_direita": 0,
+     "janela_dianteira_direita": 0,
+     "vidro_lateral_traseiro_esquerda": 0,
+     "janela_traseira_esquerda": 0,
+     "janela_dianteira_esquerda": 0,
+     "para_brisa": 0,
+     "vidro_traseiro": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "radiador": 10,
+     "tanque": 4
+    },
+    "overall": {
+     "health": 17,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque dianteiro"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Porta traseira esquerda"
+   ],
+   [
+    "lateral_te",
+    "Lateral traseira esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta traseira direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral traseira direita"
+   ],
+   [
+    "teto",
+    "Colunas e teto"
+   ],
+   [
+    "tampa",
+    "Tampa traseira"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "vidro_lateral_traseiro_direita",
+    "Vidro lateral traseiro direita"
+   ],
+   [
+    "janela_traseira_direita",
+    "Janela traseira direita"
+   ],
+   [
+    "janela_dianteira_direita",
+    "Janela dianteira direita"
+   ],
+   [
+    "vidro_lateral_traseiro_esquerda",
+    "Vidro lateral traseiro esquerda"
+   ],
+   [
+    "janela_traseira_esquerda",
+    "Janela traseira esquerda"
+   ],
+   [
+    "janela_dianteira_esquerda",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "vidro_traseiro",
+    "Vidro traseiro"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor"
+   ],
+   [
+    "radiador",
+    "Radiador"
+   ],
+   [
+    "tanque",
+    "Tanque de combustível"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Vidro lateral traseiro direita"
+   ],
+   [
+    "glass",
+    "Janela traseira direita"
+   ],
+   [
+    "glass",
+    "Janela dianteira direita"
+   ],
+   [
+    "glass",
+    "Vidro lateral traseiro esquerda"
+   ],
+   [
+    "glass",
+    "Janela traseira esquerda"
+   ],
+   [
+    "glass",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Vidro traseiro"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor"
+   ],
+   [
+    "radiator",
+    "Radiador"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "fuel_tank",
+    "Tanque de combustível"
+   ]
+  ]
+ },
+ "fastback_sedan": {
+  "intact": {
+   "objects": 397,
+   "hash": "38d22147",
+   "counts": "0,1,0,0,22,8,4,4"
+  },
+  "damaged": {
+   "objects": 506,
+   "hash": "5985d7b8",
+   "counts": "45,2,0,0,22,8,4,4"
+  },
+  "modified": {
+   "objects": 568,
+   "hash": "ac9c80a",
+   "counts": "0,1,0,0,22,8,4,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 506,
+    "hash": "918068e8",
+    "counts": "45,2,0,0,22,8,4,4",
+    "health": {
+     "parachoque_d": 9,
+     "capo": 50,
+     "paralama_de": 56,
+     "paralama_dd": 56,
+     "para_brisa": 42,
+     "farol_d": 18,
+     "farol_e": 18,
+     "roda_dianteira_direita": 69,
+     "roda_dianteira_esquerda": 69,
+     "motor": 51,
+     "radiador": 21
+    },
+    "overall": {
+     "health": 39,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 503,
+    "hash": "91542c3f",
+    "counts": "42,1,0,0,22,8,4,4",
+    "health": {
+     "parachoque_d": 97,
+     "capo": 90,
+     "paralama_de": 48,
+     "porta_de": 17,
+     "porta_te": 58,
+     "teto": 82,
+     "assoalho": 94,
+     "vidro_lateral_traseiro_esquerda": 93,
+     "janela_traseira_esquerda": 54,
+     "janela_dianteira_esquerda": 15,
+     "para_brisa": 67,
+     "farol_e": 84,
+     "roda_dianteira_esquerda": 57,
+     "roda_traseira_esquerda": 97,
+     "motor": 96,
+     "radiador": 97
+    },
+    "overall": {
+     "health": 47,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "rollover": {
+    "objects": 1008,
+    "hash": "ebca8705",
+    "counts": "400,3,1,11,22,8,4,4",
+    "health": {
+     "parachoque_d": 96,
+     "capo": 58,
+     "paralama_de": 81,
+     "porta_de": 81,
+     "porta_te": 81,
+     "lateral_te": 81,
+     "paralama_dd": 56,
+     "porta_dd": 56,
+     "porta_td": 56,
+     "lateral_td": 56,
+     "teto": 14,
+     "tampa": 63,
+     "parachoque_t": 96,
+     "assoalho": 80,
+     "vidro_lateral_traseiro_direita": 8,
+     "janela_traseira_direita": 8,
+     "janela_dianteira_direita": 8,
+     "vidro_lateral_traseiro_esquerda": 30,
+     "janela_traseira_esquerda": 30,
+     "janela_dianteira_esquerda": 30,
+     "para_brisa": 22,
+     "vidro_traseiro": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "radiador": 80,
+     "tanque": 45
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 828,
+    "hash": "99073e32",
+    "counts": "156,3,0,0,22,8,4,4",
+    "health": {
+     "parachoque_d": 62,
+     "capo": 57,
+     "paralama_de": 66,
+     "porta_de": 63,
+     "porta_te": 59,
+     "lateral_te": 65,
+     "paralama_dd": 65,
+     "porta_dd": 65,
+     "porta_td": 70,
+     "lateral_td": 61,
+     "teto": 70,
+     "tampa": 57,
+     "parachoque_t": 61,
+     "assoalho": 45,
+     "vidro_lateral_traseiro_direita": 15,
+     "janela_traseira_direita": 15,
+     "janela_dianteira_direita": 40,
+     "vidro_lateral_traseiro_esquerda": 40,
+     "janela_traseira_esquerda": 15,
+     "janela_dianteira_esquerda": 40,
+     "para_brisa": 40,
+     "vidro_traseiro": 40,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "radiador": 45,
+     "tanque": 70
+    },
+    "overall": {
+     "health": 52,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "burnt": {
+    "objects": 892,
+    "hash": "afb8ff81",
+    "counts": "299,5,3,0,22,8,4,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "lateral_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "tampa": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "vidro_lateral_traseiro_direita": 0,
+     "janela_traseira_direita": 0,
+     "janela_dianteira_direita": 0,
+     "vidro_lateral_traseiro_esquerda": 0,
+     "janela_traseira_esquerda": 0,
+     "janela_dianteira_esquerda": 0,
+     "para_brisa": 0,
+     "vidro_traseiro": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "radiador": 10,
+     "tanque": 4
+    },
+    "overall": {
+     "health": 17,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque dianteiro"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Porta traseira esquerda"
+   ],
+   [
+    "lateral_te",
+    "Lateral traseira esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta traseira direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral traseira direita"
+   ],
+   [
+    "teto",
+    "Colunas e teto"
+   ],
+   [
+    "tampa",
+    "Tampa do porta-malas"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "vidro_lateral_traseiro_direita",
+    "Vidro lateral traseiro direita"
+   ],
+   [
+    "janela_traseira_direita",
+    "Janela traseira direita"
+   ],
+   [
+    "janela_dianteira_direita",
+    "Janela dianteira direita"
+   ],
+   [
+    "vidro_lateral_traseiro_esquerda",
+    "Vidro lateral traseiro esquerda"
+   ],
+   [
+    "janela_traseira_esquerda",
+    "Janela traseira esquerda"
+   ],
+   [
+    "janela_dianteira_esquerda",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "vidro_traseiro",
+    "Vidro traseiro"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor"
+   ],
+   [
+    "radiador",
+    "Radiador"
+   ],
+   [
+    "tanque",
+    "Tanque de combustível"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Vidro lateral traseiro direita"
+   ],
+   [
+    "glass",
+    "Janela traseira direita"
+   ],
+   [
+    "glass",
+    "Janela dianteira direita"
+   ],
+   [
+    "glass",
+    "Vidro lateral traseiro esquerda"
+   ],
+   [
+    "glass",
+    "Janela traseira esquerda"
+   ],
+   [
+    "glass",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Vidro traseiro"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor"
+   ],
+   [
+    "radiator",
+    "Radiador"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "fuel_tank",
+    "Tanque de combustível"
+   ]
+  ]
+ },
+ "highway_police_sedan": {
+  "intact": {
+   "objects": 397,
+   "hash": "f3e021cb",
+   "counts": "0,1,0,0,20,6,4,4"
+  },
+  "damaged": {
+   "objects": 511,
+   "hash": "d27f7c99",
+   "counts": "50,3,0,0,20,6,4,4"
+  },
+  "modified": {
+   "objects": 555,
+   "hash": "562f7979",
+   "counts": "0,1,0,0,20,6,4,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 511,
+    "hash": "e1719db1",
+    "counts": "50,3,0,0,20,6,4,4",
+    "health": {
+     "parachoque_d": 8,
+     "capo": 49,
+     "paralama_de": 55,
+     "paralama_dd": 55,
+     "para_brisa": 42,
+     "farol_d": 16,
+     "farol_e": 16,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "motor": 50,
+     "radiador": 21
+    },
+    "overall": {
+     "health": 38,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 502,
+    "hash": "3471e910",
+    "counts": "40,1,0,0,20,6,4,4",
+    "health": {
+     "parachoque_d": 98,
+     "capo": 90,
+     "paralama_de": 49,
+     "porta_de": 15,
+     "porta_te": 57,
+     "teto": 80,
+     "assoalho": 94,
+     "janela_traseira_esquerda": 55,
+     "janela_dianteira_esquerda": 12,
+     "para_brisa": 65,
+     "farol_e": 85,
+     "roda_dianteira_esquerda": 56,
+     "roda_traseira_esquerda": 92,
+     "motor": 96,
+     "radiador": 97
+    },
+    "overall": {
+     "health": 45,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "rollover": {
+    "objects": 940,
+    "hash": "a23005ee",
+    "counts": "333,3,1,9,20,6,4,4",
+    "health": {
+     "parachoque_d": 92,
+     "capo": 63,
+     "paralama_de": 84,
+     "porta_de": 84,
+     "porta_te": 84,
+     "lateral_te": 84,
+     "paralama_dd": 59,
+     "porta_dd": 59,
+     "porta_td": 59,
+     "lateral_td": 59,
+     "teto": 14,
+     "tampa": 68,
+     "parachoque_t": 98,
+     "assoalho": 80,
+     "janela_traseira_direita": 8,
+     "janela_dianteira_direita": 8,
+     "janela_traseira_esquerda": 30,
+     "janela_dianteira_esquerda": 30,
+     "para_brisa": 22,
+     "vidro_traseiro": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "radiador": 80,
+     "tanque": 45
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 778,
+    "hash": "2e91151d",
+    "counts": "108,3,0,0,20,6,4,4",
+    "health": {
+     "parachoque_d": 61,
+     "capo": 66,
+     "paralama_de": 65,
+     "porta_de": 68,
+     "porta_te": 70,
+     "lateral_te": 66,
+     "paralama_dd": 63,
+     "porta_dd": 68,
+     "porta_td": 60,
+     "lateral_td": 69,
+     "teto": 71,
+     "tampa": 58,
+     "parachoque_t": 70,
+     "assoalho": 45,
+     "janela_traseira_direita": 40,
+     "janela_dianteira_direita": 15,
+     "janela_traseira_esquerda": 40,
+     "janela_dianteira_esquerda": 40,
+     "para_brisa": 40,
+     "vidro_traseiro": 15,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "radiador": 45,
+     "tanque": 70
+    },
+    "overall": {
+     "health": 54,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "burnt": {
+    "objects": 825,
+    "hash": "1dfb66a3",
+    "counts": "234,5,3,0,20,6,4,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "lateral_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "tampa": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "janela_traseira_direita": 0,
+     "janela_dianteira_direita": 0,
+     "janela_traseira_esquerda": 0,
+     "janela_dianteira_esquerda": 0,
+     "para_brisa": 0,
+     "vidro_traseiro": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "radiador": 10,
+     "tanque": 4
+    },
+    "overall": {
+     "health": 18,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque e quebra-mato"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Porta traseira esquerda"
+   ],
+   [
+    "lateral_te",
+    "Lateral traseira esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta traseira direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral traseira direita"
+   ],
+   [
+    "teto",
+    "Colunas e teto"
+   ],
+   [
+    "tampa",
+    "Tampa traseira"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "janela_traseira_direita",
+    "Janela traseira direita"
+   ],
+   [
+    "janela_dianteira_direita",
+    "Janela dianteira direita"
+   ],
+   [
+    "janela_traseira_esquerda",
+    "Janela traseira esquerda"
+   ],
+   [
+    "janela_dianteira_esquerda",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "vidro_traseiro",
+    "Vidro traseiro"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor"
+   ],
+   [
+    "radiador",
+    "Radiador"
+   ],
+   [
+    "tanque",
+    "Tanque de combustível"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Janela traseira direita"
+   ],
+   [
+    "glass",
+    "Janela dianteira direita"
+   ],
+   [
+    "glass",
+    "Janela traseira esquerda"
+   ],
+   [
+    "glass",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Vidro traseiro"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor"
+   ],
+   [
+    "radiator",
+    "Radiador"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "fuel_tank",
+    "Tanque de combustível"
+   ]
+  ]
+ },
+ "hybrid_suv": {
+  "intact": {
+   "objects": 365,
+   "hash": "86be34b5",
+   "counts": "0,1,0,0,23,8,4,4"
+  },
+  "damaged": {
+   "objects": 467,
+   "hash": "40c04e56",
+   "counts": "38,2,0,0,23,8,4,4"
+  },
+  "modified": {
+   "objects": 558,
+   "hash": "9d644ed",
+   "counts": "0,1,0,0,25,8,5,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 467,
+    "hash": "1dbb3d65",
+    "counts": "38,2,0,0,23,8,4,4",
+    "health": {
+     "parachoque_d": 9,
+     "capo": 46,
+     "paralama_de": 53,
+     "paralama_dd": 53,
+     "para_brisa": 42,
+     "farol_d": 8,
+     "farol_e": 8,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "motor": 46,
+     "radiador": 20
+    },
+    "overall": {
+     "health": 39,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 469,
+    "hash": "37840623",
+    "counts": "41,1,0,0,23,8,4,4",
+    "health": {
+     "parachoque_d": 97,
+     "capo": 91,
+     "paralama_de": 51,
+     "porta_de": 11,
+     "porta_te": 59,
+     "teto": 83,
+     "assoalho": 94,
+     "janela_traseira_esquerda": 57,
+     "janela_dianteira_esquerda": 9,
+     "para_brisa": 66,
+     "farol_e": 92,
+     "roda_dianteira_esquerda": 56,
+     "motor": 96,
+     "radiador": 97,
+     "bateria": 99
+    },
+    "overall": {
+     "health": 41,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "rollover": {
+    "objects": 857,
+    "hash": "aca2c27a",
+    "counts": "309,3,2,9,23,8,4,4",
+    "health": {
+     "capo": 58,
+     "paralama_de": 83,
+     "porta_de": 83,
+     "porta_te": 83,
+     "lateral_te": 83,
+     "paralama_dd": 58,
+     "porta_dd": 58,
+     "porta_td": 58,
+     "lateral_td": 58,
+     "teto": 14,
+     "tampa": 66,
+     "assoalho": 80,
+     "vidro_lateral_traseiro_direita": 8,
+     "janela_traseira_direita": 8,
+     "janela_dianteira_direita": 8,
+     "vidro_lateral_traseiro_esquerda": 30,
+     "janela_traseira_esquerda": 30,
+     "janela_dianteira_esquerda": 30,
+     "para_brisa": 22,
+     "vidro_traseiro": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "radiador": 80,
+     "tanque": 45,
+     "bateria": 80
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 845,
+    "hash": "3f49d354",
+    "counts": "204,2,0,0,23,8,4,4",
+    "health": {
+     "parachoque_d": 66,
+     "capo": 67,
+     "paralama_de": 59,
+     "porta_de": 57,
+     "porta_te": 71,
+     "lateral_te": 70,
+     "paralama_dd": 59,
+     "porta_dd": 59,
+     "porta_td": 66,
+     "lateral_td": 71,
+     "teto": 65,
+     "tampa": 71,
+     "parachoque_t": 68,
+     "assoalho": 45,
+     "vidro_lateral_traseiro_direita": 15,
+     "janela_traseira_direita": 15,
+     "janela_dianteira_direita": 40,
+     "vidro_lateral_traseiro_esquerda": 15,
+     "janela_traseira_esquerda": 15,
+     "janela_dianteira_esquerda": 40,
+     "para_brisa": 15,
+     "vidro_traseiro": 15,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "radiador": 45,
+     "tanque": 70,
+     "bateria": 45
+    },
+    "overall": {
+     "health": 51,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "burnt": {
+    "objects": 873,
+    "hash": "f922f6ce",
+    "counts": "308,6,3,0,23,8,4,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "lateral_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "tampa": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "vidro_lateral_traseiro_direita": 0,
+     "janela_traseira_direita": 0,
+     "janela_dianteira_direita": 0,
+     "vidro_lateral_traseiro_esquerda": 0,
+     "janela_traseira_esquerda": 0,
+     "janela_dianteira_esquerda": 0,
+     "para_brisa": 0,
+     "vidro_traseiro": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "radiador": 10,
+     "tanque": 4,
+     "bateria": 4
+    },
+    "overall": {
+     "health": 17,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque dianteiro"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Porta traseira esquerda"
+   ],
+   [
+    "lateral_te",
+    "Lateral traseira esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta traseira direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral traseira direita"
+   ],
+   [
+    "teto",
+    "Colunas e teto"
+   ],
+   [
+    "tampa",
+    "Tampa traseira"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "vidro_lateral_traseiro_direita",
+    "Vidro lateral traseiro direita"
+   ],
+   [
+    "janela_traseira_direita",
+    "Janela traseira direita"
+   ],
+   [
+    "janela_dianteira_direita",
+    "Janela dianteira direita"
+   ],
+   [
+    "vidro_lateral_traseiro_esquerda",
+    "Vidro lateral traseiro esquerda"
+   ],
+   [
+    "janela_traseira_esquerda",
+    "Janela traseira esquerda"
+   ],
+   [
+    "janela_dianteira_esquerda",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "vidro_traseiro",
+    "Vidro traseiro"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor"
+   ],
+   [
+    "radiador",
+    "Radiador"
+   ],
+   [
+    "tanque",
+    "Tanque de combustível"
+   ],
+   [
+    "bateria",
+    "Bateria híbrida (alta tensão)"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Vidro lateral traseiro direita"
+   ],
+   [
+    "glass",
+    "Janela traseira direita"
+   ],
+   [
+    "glass",
+    "Janela dianteira direita"
+   ],
+   [
+    "glass",
+    "Vidro lateral traseiro esquerda"
+   ],
+   [
+    "glass",
+    "Janela traseira esquerda"
+   ],
+   [
+    "glass",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Vidro traseiro"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor"
+   ],
+   [
+    "radiator",
+    "Radiador"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "fuel_tank",
+    "Tanque de combustível"
+   ],
+   [
+    "battery",
+    "Bateria híbrida"
    ]
   ]
  },
  "large_suv": {
   "intact": {
    "objects": 427,
-   "hash": "232a0fac",
+   "hash": "283eff8",
    "counts": "0,1,0,0,25,8,6,4"
   },
   "damaged": {
    "objects": 549,
-   "hash": "685a8dee",
+   "hash": "2a1eb281",
    "counts": "62,2,0,0,25,8,6,4"
   },
   "modified": {
    "objects": 633,
-   "hash": "99c9fcd2",
+   "hash": "f0208d06",
    "counts": "0,1,0,0,27,8,7,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 549,
-    "hash": "9f25924c",
+    "hash": "b9186db7",
     "counts": "62,2,0,0,25,8,6,4",
     "health": {
      "parachoque_d": 9,
@@ -879,7 +5941,7 @@
    },
    "left_side_crash": {
     "objects": 530,
-    "hash": "b2ed4a3d",
+    "hash": "1821575a",
     "counts": "41,1,0,0,25,8,6,4",
     "health": {
      "parachoque_d": 97,
@@ -906,7 +5968,7 @@
    },
    "rollover": {
     "objects": 831,
-    "hash": "c66a72e3",
+    "hash": "bfaf5f5d",
     "counts": "217,3,1,6,25,8,6,4",
     "health": {
      "capo": 56,
@@ -949,7 +6011,7 @@
    },
    "abandoned": {
     "objects": 899,
-    "hash": "90ac71b9",
+    "hash": "1521c19f",
     "counts": "197,2,0,0,25,8,6,4",
     "health": {
      "parachoque_d": 56,
@@ -994,7 +6056,7 @@
    },
    "burnt": {
     "objects": 949,
-    "hash": "9adb34b",
+    "hash": "3e093e81",
     "counts": "322,5,3,0,25,8,6,4",
     "health": {
      "parachoque_d": 34,
@@ -1275,26 +6337,1300 @@
    ]
   ]
  },
+ "midsize_pickup": {
+  "intact": {
+   "objects": 402,
+   "hash": "a79a1f53",
+   "counts": "0,1,0,0,24,6,6,4"
+  },
+  "damaged": {
+   "objects": 537,
+   "hash": "f242afad",
+   "counts": "71,3,0,0,24,6,6,4"
+  },
+  "modified": {
+   "objects": 611,
+   "hash": "e734c80a",
+   "counts": "0,1,0,0,24,6,6,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 537,
+    "hash": "572fa1f5",
+    "counts": "71,3,0,0,24,6,6,4",
+    "health": {
+     "parachoque_d": 9,
+     "capo": 44,
+     "paralama_de": 50,
+     "porta_de": 90,
+     "paralama_dd": 50,
+     "porta_dd": 90,
+     "janela_dianteira_direita": 93,
+     "janela_dianteira_esquerda": 93,
+     "para_brisa": 42,
+     "farol_d": 8,
+     "farol_e": 8,
+     "roda_dianteira_direita": 66,
+     "roda_dianteira_esquerda": 66,
+     "motor": 44,
+     "radiador": 18
+    },
+    "overall": {
+     "health": 39,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 521,
+    "hash": "1333259c",
+    "counts": "43,1,0,0,24,6,6,4",
+    "health": {
+     "parachoque_d": 97,
+     "capo": 91,
+     "paralama_de": 54,
+     "porta_de": 7,
+     "porta_te": 40,
+     "teto": 72,
+     "assoalho": 94,
+     "janela_traseira_esquerda": 36,
+     "janela_dianteira_esquerda": 1,
+     "para_brisa": 69,
+     "vidro_traseiro": 87,
+     "farol_e": 92,
+     "roda_dianteira_esquerda": 60,
+     "roda_traseira_esquerda": 90,
+     "motor": 96,
+     "radiador": 98,
+     "santoantonio": 95
+    },
+    "overall": {
+     "health": 37,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "rollover": {
+    "objects": 906,
+    "hash": "416f35fc",
+    "counts": "326,3,1,9,24,6,6,4",
+    "health": {
+     "capo": 59,
+     "paralama_de": 83,
+     "porta_de": 83,
+     "porta_te": 83,
+     "lateral_te": 83,
+     "paralama_dd": 58,
+     "porta_dd": 58,
+     "porta_td": 58,
+     "lateral_td": 58,
+     "teto": 14,
+     "cacamba": 77,
+     "assoalho": 80,
+     "janela_traseira_direita": 8,
+     "janela_dianteira_direita": 8,
+     "janela_traseira_esquerda": 30,
+     "janela_dianteira_esquerda": 30,
+     "para_brisa": 22,
+     "vidro_traseiro": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "radiador": 80,
+     "tanque": 45,
+     "santoantonio": 52
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 813,
+    "hash": "b026a307",
+    "counts": "132,3,0,0,24,6,6,4",
+    "health": {
+     "parachoque_d": 56,
+     "capo": 64,
+     "paralama_de": 71,
+     "porta_de": 67,
+     "porta_te": 69,
+     "lateral_te": 58,
+     "paralama_dd": 61,
+     "porta_dd": 60,
+     "porta_td": 57,
+     "lateral_td": 67,
+     "teto": 70,
+     "cacamba": 66,
+     "parachoque_t": 67,
+     "assoalho": 45,
+     "janela_traseira_direita": 40,
+     "janela_dianteira_direita": 40,
+     "janela_traseira_esquerda": 15,
+     "janela_dianteira_esquerda": 40,
+     "para_brisa": 40,
+     "vidro_traseiro": 15,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "radiador": 45,
+     "tanque": 70,
+     "santoantonio": 71
+    },
+    "overall": {
+     "health": 53,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "burnt": {
+    "objects": 882,
+    "hash": "cd3c5af1",
+    "counts": "263,5,3,0,24,6,6,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "lateral_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "cacamba": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "janela_traseira_direita": 0,
+     "janela_dianteira_direita": 0,
+     "janela_traseira_esquerda": 0,
+     "janela_dianteira_esquerda": 0,
+     "para_brisa": 0,
+     "vidro_traseiro": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "radiador": 10,
+     "tanque": 4,
+     "santoantonio": 22
+    },
+    "overall": {
+     "health": 18,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque dianteiro"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Porta traseira esquerda"
+   ],
+   [
+    "lateral_te",
+    "Lateral da caçamba esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta traseira direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral da caçamba direita"
+   ],
+   [
+    "teto",
+    "Colunas e teto"
+   ],
+   [
+    "cacamba",
+    "Tampa e assoalho da caçamba"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "janela_traseira_direita",
+    "Janela traseira direita"
+   ],
+   [
+    "janela_dianteira_direita",
+    "Janela dianteira direita"
+   ],
+   [
+    "janela_traseira_esquerda",
+    "Janela traseira esquerda"
+   ],
+   [
+    "janela_dianteira_esquerda",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "vidro_traseiro",
+    "Vidro traseiro"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor"
+   ],
+   [
+    "radiador",
+    "Radiador"
+   ],
+   [
+    "tanque",
+    "Tanque de combustível"
+   ],
+   [
+    "santoantonio",
+    "Santo-antônio"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Janela traseira direita"
+   ],
+   [
+    "glass",
+    "Janela dianteira direita"
+   ],
+   [
+    "glass",
+    "Janela traseira esquerda"
+   ],
+   [
+    "glass",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Vidro traseiro"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor"
+   ],
+   [
+    "radiator",
+    "Radiador"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "fuel_tank",
+    "Tanque de combustível"
+   ],
+   [
+    "cargo",
+    "Caçamba"
+   ],
+   [
+    "headlight",
+    "Farol de neblina direito"
+   ],
+   [
+    "headlight",
+    "Farol de neblina esquerdo"
+   ],
+   [
+    "roll_bar",
+    "Santo-antônio"
+   ]
+  ]
+ },
+ "midsize_sedan": {
+  "intact": {
+   "objects": 374,
+   "hash": "5deaa0be",
+   "counts": "0,1,0,0,20,6,4,4"
+  },
+  "damaged": {
+   "objects": 486,
+   "hash": "e12521a3",
+   "counts": "48,3,0,0,20,6,4,4"
+  },
+  "modified": {
+   "objects": 528,
+   "hash": "a92c0acd",
+   "counts": "0,1,0,0,20,6,4,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 486,
+    "hash": "d228ea6f",
+    "counts": "48,3,0,0,20,6,4,4",
+    "health": {
+     "parachoque_d": 9,
+     "capo": 50,
+     "paralama_de": 56,
+     "paralama_dd": 56,
+     "para_brisa": 42,
+     "farol_d": 16,
+     "farol_e": 16,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "motor": 50,
+     "radiador": 21
+    },
+    "overall": {
+     "health": 39,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 479,
+    "hash": "3540d9e4",
+    "counts": "41,1,0,0,20,6,4,4",
+    "health": {
+     "parachoque_d": 97,
+     "capo": 90,
+     "paralama_de": 49,
+     "porta_de": 16,
+     "porta_te": 60,
+     "teto": 80,
+     "assoalho": 94,
+     "janela_traseira_esquerda": 57,
+     "janela_dianteira_esquerda": 14,
+     "para_brisa": 66,
+     "farol_e": 85,
+     "roda_dianteira_esquerda": 56,
+     "roda_traseira_esquerda": 96,
+     "motor": 96,
+     "radiador": 97
+    },
+    "overall": {
+     "health": 46,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "rollover": {
+    "objects": 776,
+    "hash": "ed4bf6fa",
+    "counts": "204,3,1,7,20,6,4,4",
+    "health": {
+     "parachoque_d": 98,
+     "capo": 59,
+     "paralama_de": 82,
+     "porta_de": 82,
+     "porta_te": 82,
+     "lateral_te": 82,
+     "paralama_dd": 57,
+     "porta_dd": 57,
+     "porta_td": 57,
+     "lateral_td": 57,
+     "teto": 14,
+     "tampa": 64,
+     "parachoque_t": 98,
+     "assoalho": 80,
+     "janela_traseira_direita": 8,
+     "janela_dianteira_direita": 8,
+     "janela_traseira_esquerda": 30,
+     "janela_dianteira_esquerda": 30,
+     "para_brisa": 22,
+     "vidro_traseiro": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "radiador": 80,
+     "tanque": 45
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 786,
+    "hash": "c1d67770",
+    "counts": "138,3,0,0,20,6,4,4",
+    "health": {
+     "parachoque_d": 70,
+     "capo": 57,
+     "paralama_de": 62,
+     "porta_de": 58,
+     "porta_te": 63,
+     "lateral_te": 70,
+     "paralama_dd": 72,
+     "porta_dd": 66,
+     "porta_td": 64,
+     "lateral_td": 61,
+     "teto": 72,
+     "tampa": 69,
+     "parachoque_t": 71,
+     "assoalho": 45,
+     "janela_traseira_direita": 40,
+     "janela_dianteira_direita": 40,
+     "janela_traseira_esquerda": 15,
+     "janela_dianteira_esquerda": 15,
+     "para_brisa": 15,
+     "vidro_traseiro": 40,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "radiador": 45,
+     "tanque": 70
+    },
+    "overall": {
+     "health": 53,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "burnt": {
+    "objects": 814,
+    "hash": "2d6b1ebf",
+    "counts": "244,5,3,0,20,6,4,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "lateral_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "tampa": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "janela_traseira_direita": 0,
+     "janela_dianteira_direita": 0,
+     "janela_traseira_esquerda": 0,
+     "janela_dianteira_esquerda": 0,
+     "para_brisa": 0,
+     "vidro_traseiro": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "radiador": 10,
+     "tanque": 4
+    },
+    "overall": {
+     "health": 18,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque dianteiro"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Porta traseira esquerda"
+   ],
+   [
+    "lateral_te",
+    "Lateral traseira esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta traseira direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral traseira direita"
+   ],
+   [
+    "teto",
+    "Colunas e teto"
+   ],
+   [
+    "tampa",
+    "Tampa traseira"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "janela_traseira_direita",
+    "Janela traseira direita"
+   ],
+   [
+    "janela_dianteira_direita",
+    "Janela dianteira direita"
+   ],
+   [
+    "janela_traseira_esquerda",
+    "Janela traseira esquerda"
+   ],
+   [
+    "janela_dianteira_esquerda",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "vidro_traseiro",
+    "Vidro traseiro"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor"
+   ],
+   [
+    "radiador",
+    "Radiador"
+   ],
+   [
+    "tanque",
+    "Tanque de combustível"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Janela traseira direita"
+   ],
+   [
+    "glass",
+    "Janela dianteira direita"
+   ],
+   [
+    "glass",
+    "Janela traseira esquerda"
+   ],
+   [
+    "glass",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Vidro traseiro"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor"
+   ],
+   [
+    "radiator",
+    "Radiador"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "fuel_tank",
+    "Tanque de combustível"
+   ]
+  ]
+ },
+ "midsize_suv": {
+  "intact": {
+   "objects": 420,
+   "hash": "7907d472",
+   "counts": "0,1,0,0,24,8,6,4"
+  },
+  "damaged": {
+   "objects": 547,
+   "hash": "a113093",
+   "counts": "63,2,0,0,24,8,6,4"
+  },
+  "modified": {
+   "objects": 623,
+   "hash": "c66de017",
+   "counts": "0,1,0,0,26,8,7,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 547,
+    "hash": "16759e9c",
+    "counts": "63,2,0,0,24,8,6,4",
+    "health": {
+     "parachoque_d": 9,
+     "capo": 46,
+     "paralama_de": 53,
+     "porta_de": 98,
+     "paralama_dd": 53,
+     "porta_dd": 98,
+     "para_brisa": 42,
+     "farol_d": 8,
+     "farol_e": 8,
+     "roda_dianteira_direita": 69,
+     "roda_dianteira_esquerda": 69,
+     "motor": 46,
+     "radiador": 20
+    },
+    "overall": {
+     "health": 39,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 524,
+    "hash": "86f36daa",
+    "counts": "41,1,0,0,24,8,6,4",
+    "health": {
+     "parachoque_d": 97,
+     "capo": 91,
+     "paralama_de": 51,
+     "porta_de": 10,
+     "porta_te": 57,
+     "teto": 82,
+     "assoalho": 94,
+     "janela_traseira_esquerda": 55,
+     "janela_dianteira_esquerda": 8,
+     "para_brisa": 66,
+     "farol_e": 92,
+     "roda_dianteira_esquerda": 57,
+     "motor": 96,
+     "radiador": 97
+    },
+    "overall": {
+     "health": 40,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "rollover": {
+    "objects": 840,
+    "hash": "ece7501a",
+    "counts": "227,3,1,6,24,8,6,4",
+    "health": {
+     "capo": 57,
+     "paralama_de": 83,
+     "porta_de": 83,
+     "porta_te": 83,
+     "lateral_te": 83,
+     "paralama_dd": 58,
+     "porta_dd": 58,
+     "porta_td": 58,
+     "lateral_td": 58,
+     "teto": 14,
+     "tampa": 65,
+     "assoalho": 80,
+     "vidro_lateral_traseiro_direita": 8,
+     "janela_traseira_direita": 8,
+     "janela_dianteira_direita": 8,
+     "vidro_lateral_traseiro_esquerda": 30,
+     "janela_traseira_esquerda": 30,
+     "janela_dianteira_esquerda": 30,
+     "para_brisa": 22,
+     "vidro_traseiro": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "radiador": 80,
+     "tanque": 45
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 852,
+    "hash": "4b62396b",
+    "counts": "158,2,0,0,24,8,6,4",
+    "health": {
+     "parachoque_d": 61,
+     "capo": 64,
+     "paralama_de": 71,
+     "porta_de": 60,
+     "porta_te": 69,
+     "lateral_te": 64,
+     "paralama_dd": 56,
+     "porta_dd": 63,
+     "porta_td": 64,
+     "lateral_td": 63,
+     "teto": 58,
+     "tampa": 57,
+     "parachoque_t": 59,
+     "assoalho": 45,
+     "vidro_lateral_traseiro_direita": 15,
+     "janela_traseira_direita": 40,
+     "janela_dianteira_direita": 40,
+     "vidro_lateral_traseiro_esquerda": 15,
+     "janela_traseira_esquerda": 40,
+     "janela_dianteira_esquerda": 40,
+     "para_brisa": 40,
+     "vidro_traseiro": 15,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "radiador": 45,
+     "tanque": 70
+    },
+    "overall": {
+     "health": 51,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "burnt": {
+    "objects": 952,
+    "hash": "e90ecc0e",
+    "counts": "332,5,3,0,24,8,6,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "lateral_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "tampa": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "vidro_lateral_traseiro_direita": 0,
+     "janela_traseira_direita": 0,
+     "janela_dianteira_direita": 0,
+     "vidro_lateral_traseiro_esquerda": 0,
+     "janela_traseira_esquerda": 0,
+     "janela_dianteira_esquerda": 0,
+     "para_brisa": 0,
+     "vidro_traseiro": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "radiador": 10,
+     "tanque": 4
+    },
+    "overall": {
+     "health": 17,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque dianteiro"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Porta traseira esquerda"
+   ],
+   [
+    "lateral_te",
+    "Lateral traseira esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta traseira direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral traseira direita"
+   ],
+   [
+    "teto",
+    "Colunas e teto"
+   ],
+   [
+    "tampa",
+    "Tampa traseira"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "vidro_lateral_traseiro_direita",
+    "Vidro lateral traseiro direita"
+   ],
+   [
+    "janela_traseira_direita",
+    "Janela traseira direita"
+   ],
+   [
+    "janela_dianteira_direita",
+    "Janela dianteira direita"
+   ],
+   [
+    "vidro_lateral_traseiro_esquerda",
+    "Vidro lateral traseiro esquerda"
+   ],
+   [
+    "janela_traseira_esquerda",
+    "Janela traseira esquerda"
+   ],
+   [
+    "janela_dianteira_esquerda",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "vidro_traseiro",
+    "Vidro traseiro"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor"
+   ],
+   [
+    "radiador",
+    "Radiador"
+   ],
+   [
+    "tanque",
+    "Tanque de combustível"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Vidro lateral traseiro direita"
+   ],
+   [
+    "glass",
+    "Janela traseira direita"
+   ],
+   [
+    "glass",
+    "Janela dianteira direita"
+   ],
+   [
+    "glass",
+    "Vidro lateral traseiro esquerda"
+   ],
+   [
+    "glass",
+    "Janela traseira esquerda"
+   ],
+   [
+    "glass",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Vidro traseiro"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor"
+   ],
+   [
+    "radiator",
+    "Radiador"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "fuel_tank",
+    "Tanque de combustível"
+   ],
+   [
+    "headlight",
+    "Farol de neblina direito"
+   ],
+   [
+    "headlight",
+    "Farol de neblina esquerdo"
+   ]
+  ]
+ },
  "monster_truck": {
   "intact": {
    "objects": 563,
-   "hash": "c6c1498c",
+   "hash": "d18a0acc",
    "counts": "0,1,0,0,27,4,8,4"
   },
   "damaged": {
    "objects": 675,
-   "hash": "9e36c1a1",
+   "hash": "8192519",
    "counts": "48,3,0,0,27,4,8,4"
   },
   "modified": {
    "objects": 720,
-   "hash": "c43182ae",
+   "hash": "ed0685ee",
    "counts": "0,1,0,0,27,4,8,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 675,
-    "hash": "ab93e37d",
+    "hash": "3f17c3d",
     "counts": "48,3,0,0,27,4,8,4",
     "health": {
      "parachoque_d": 9,
@@ -1322,7 +7658,7 @@
    },
    "left_side_crash": {
     "objects": 669,
-    "hash": "4b8bcdd4",
+    "hash": "6e0c30d6",
     "counts": "42,1,0,0,27,4,8,4",
     "health": {
      "parachoque_d": 97,
@@ -1350,7 +7686,7 @@
    },
    "rollover": {
     "objects": 912,
-    "hash": "217c6552",
+    "hash": "df3185f6",
     "counts": "214,3,1,5,27,4,8,4",
     "health": {
      "capo": 67,
@@ -1388,7 +7724,7 @@
    },
    "abandoned": {
     "objects": 948,
-    "hash": "e01c0fed",
+    "hash": "a716e46d",
     "counts": "156,3,0,0,27,4,8,4",
     "health": {
      "parachoque_d": 62,
@@ -1428,7 +7764,7 @@
    },
    "burnt": {
     "objects": 956,
-    "hash": "d79c93e3",
+    "hash": "f9ae3da0",
     "counts": "229,5,3,0,27,4,8,4",
     "health": {
      "parachoque_d": 34,
@@ -1692,26 +8028,432 @@
    ]
   ]
  },
+ "police_sedan": {
+  "intact": {
+   "objects": 395,
+   "hash": "9b2d8482",
+   "counts": "0,1,0,0,20,6,4,4"
+  },
+  "damaged": {
+   "objects": 507,
+   "hash": "22a793ce",
+   "counts": "48,3,0,0,20,6,4,4"
+  },
+  "modified": {
+   "objects": 553,
+   "hash": "840e5753",
+   "counts": "0,1,0,0,20,6,4,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 507,
+    "hash": "976d121a",
+    "counts": "48,3,0,0,20,6,4,4",
+    "health": {
+     "parachoque_d": 8,
+     "capo": 49,
+     "paralama_de": 55,
+     "paralama_dd": 55,
+     "para_brisa": 42,
+     "farol_d": 16,
+     "farol_e": 16,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "motor": 50,
+     "radiador": 21
+    },
+    "overall": {
+     "health": 38,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 502,
+    "hash": "3a47c70c",
+    "counts": "43,1,0,0,20,6,4,4",
+    "health": {
+     "parachoque_d": 98,
+     "capo": 90,
+     "paralama_de": 49,
+     "porta_de": 15,
+     "porta_te": 57,
+     "teto": 80,
+     "assoalho": 94,
+     "janela_traseira_esquerda": 55,
+     "janela_dianteira_esquerda": 12,
+     "para_brisa": 65,
+     "farol_e": 85,
+     "roda_dianteira_esquerda": 56,
+     "roda_traseira_esquerda": 92,
+     "motor": 96,
+     "radiador": 97
+    },
+    "overall": {
+     "health": 45,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "rollover": {
+    "objects": 938,
+    "hash": "58c0a279",
+    "counts": "333,3,1,9,20,6,4,4",
+    "health": {
+     "parachoque_d": 92,
+     "capo": 63,
+     "paralama_de": 84,
+     "porta_de": 84,
+     "porta_te": 84,
+     "lateral_te": 84,
+     "paralama_dd": 59,
+     "porta_dd": 59,
+     "porta_td": 59,
+     "lateral_td": 59,
+     "teto": 14,
+     "tampa": 68,
+     "parachoque_t": 98,
+     "assoalho": 80,
+     "janela_traseira_direita": 8,
+     "janela_dianteira_direita": 8,
+     "janela_traseira_esquerda": 30,
+     "janela_dianteira_esquerda": 30,
+     "para_brisa": 22,
+     "vidro_traseiro": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "radiador": 80,
+     "tanque": 45
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 784,
+    "hash": "b34daad8",
+    "counts": "116,3,0,0,20,6,4,4",
+    "health": {
+     "parachoque_d": 64,
+     "capo": 65,
+     "paralama_de": 62,
+     "porta_de": 69,
+     "porta_te": 68,
+     "lateral_te": 68,
+     "paralama_dd": 72,
+     "porta_dd": 70,
+     "porta_td": 71,
+     "lateral_td": 65,
+     "teto": 69,
+     "tampa": 72,
+     "parachoque_t": 69,
+     "assoalho": 45,
+     "janela_traseira_direita": 15,
+     "janela_dianteira_direita": 40,
+     "janela_traseira_esquerda": 40,
+     "janela_dianteira_esquerda": 40,
+     "para_brisa": 15,
+     "vidro_traseiro": 15,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "radiador": 45,
+     "tanque": 70
+    },
+    "overall": {
+     "health": 54,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "burnt": {
+    "objects": 833,
+    "hash": "420c0bc",
+    "counts": "244,5,3,0,20,6,4,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "lateral_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "tampa": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "janela_traseira_direita": 0,
+     "janela_dianteira_direita": 0,
+     "janela_traseira_esquerda": 0,
+     "janela_dianteira_esquerda": 0,
+     "para_brisa": 0,
+     "vidro_traseiro": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "radiador": 10,
+     "tanque": 4
+    },
+    "overall": {
+     "health": 18,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque e quebra-mato"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Porta traseira esquerda"
+   ],
+   [
+    "lateral_te",
+    "Lateral traseira esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta traseira direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral traseira direita"
+   ],
+   [
+    "teto",
+    "Colunas e teto"
+   ],
+   [
+    "tampa",
+    "Tampa traseira"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "janela_traseira_direita",
+    "Janela traseira direita"
+   ],
+   [
+    "janela_dianteira_direita",
+    "Janela dianteira direita"
+   ],
+   [
+    "janela_traseira_esquerda",
+    "Janela traseira esquerda"
+   ],
+   [
+    "janela_dianteira_esquerda",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "vidro_traseiro",
+    "Vidro traseiro"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor"
+   ],
+   [
+    "radiador",
+    "Radiador"
+   ],
+   [
+    "tanque",
+    "Tanque de combustível"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Janela traseira direita"
+   ],
+   [
+    "glass",
+    "Janela dianteira direita"
+   ],
+   [
+    "glass",
+    "Janela traseira esquerda"
+   ],
+   [
+    "glass",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Vidro traseiro"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor"
+   ],
+   [
+    "radiator",
+    "Radiador"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "fuel_tank",
+    "Tanque de combustível"
+   ]
+  ]
+ },
  "rideshare_hatch": {
   "intact": {
    "objects": 385,
-   "hash": "b43b1af2",
+   "hash": "34f3b4c0",
    "counts": "0,1,0,0,23,8,5,4"
   },
   "damaged": {
    "objects": 497,
-   "hash": "94df98a5",
+   "hash": "1c1069a5",
    "counts": "46,2,0,0,23,8,5,4"
   },
   "modified": {
    "objects": 547,
-   "hash": "8ba0baa8",
+   "hash": "23bb124e",
    "counts": "0,1,0,0,23,8,5,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 497,
-    "hash": "80e94389",
+    "hash": "1314c391",
     "counts": "46,2,0,0,23,8,5,4",
     "health": {
      "parachoque_d": 9,
@@ -1734,7 +8476,7 @@
    },
    "left_side_crash": {
     "objects": 491,
-    "hash": "cc513f39",
+    "hash": "5953b059",
     "counts": "41,1,0,0,23,8,5,4",
     "health": {
      "parachoque_d": 97,
@@ -1760,9 +8502,9 @@
     }
    },
    "rollover": {
-    "objects": 978,
-    "hash": "10c740ea",
-    "counts": "392,3,2,12,23,8,5,4",
+    "objects": 996,
+    "hash": "b1ae95e",
+    "counts": "400,3,1,11,23,8,5,4",
     "health": {
      "parachoque_d": 97,
      "capo": 58,
@@ -1807,7 +8549,7 @@
    },
    "abandoned": {
     "objects": 829,
-    "hash": "34a513",
+    "hash": "4505d583",
     "counts": "169,3,0,0,23,8,5,4",
     "health": {
      "parachoque_d": 56,
@@ -1853,7 +8595,7 @@
    },
    "burnt": {
     "objects": 897,
-    "hash": "4c3cd7d2",
+    "hash": "d0c30fd5",
     "counts": "312,5,3,0,23,8,5,4",
     "health": {
      "parachoque_d": 34,
@@ -2131,39 +8873,39 @@
    ]
   ]
  },
- "turbo_hatch": {
+ "taxi": {
   "intact": {
-   "objects": 363,
-   "hash": "e33c513a",
+   "objects": 355,
+   "hash": "e6ff32b9",
    "counts": "0,1,0,0,20,6,4,4"
   },
   "damaged": {
-   "objects": 474,
-   "hash": "82816465",
-   "counts": "45,2,0,0,20,6,4,4"
+   "objects": 467,
+   "hash": "b5e6f96a",
+   "counts": "48,3,0,0,20,6,4,4"
   },
   "modified": {
-   "objects": 539,
-   "hash": "192233c2",
+   "objects": 510,
+   "hash": "6cb5f7e4",
    "counts": "0,1,0,0,20,6,4,4"
   },
   "scenarios": {
    "front_crash": {
-    "objects": 474,
-    "hash": "52332fad",
-    "counts": "45,2,0,0,20,6,4,4",
+    "objects": 467,
+    "hash": "ad9d4cc5",
+    "counts": "48,3,0,0,20,6,4,4",
     "health": {
      "parachoque_d": 9,
-     "capo": 51,
-     "paralama_de": 57,
-     "paralama_dd": 57,
+     "capo": 48,
+     "paralama_de": 54,
+     "paralama_dd": 54,
      "para_brisa": 42,
-     "farol_d": 17,
-     "farol_e": 17,
-     "roda_dianteira_direita": 69,
-     "roda_dianteira_esquerda": 69,
-     "motor": 52,
-     "radiador": 23
+     "farol_d": 15,
+     "farol_e": 15,
+     "roda_dianteira_direita": 68,
+     "roda_dianteira_esquerda": 68,
+     "motor": 49,
+     "radiador": 21
     },
     "overall": {
      "health": 39,
@@ -2172,50 +8914,51 @@
     }
    },
    "left_side_crash": {
-    "objects": 469,
-    "hash": "7fdba4b3",
-    "counts": "41,1,0,0,20,6,4,4",
+    "objects": 462,
+    "hash": "8971cf33",
+    "counts": "42,1,0,0,20,6,4,4",
     "health": {
      "parachoque_d": 97,
-     "capo": 89,
-     "paralama_de": 47,
-     "porta_de": 21,
-     "porta_te": 71,
-     "teto": 84,
+     "capo": 90,
+     "paralama_de": 50,
+     "porta_de": 13,
+     "porta_te": 55,
+     "teto": 78,
      "assoalho": 94,
-     "janela_traseira_esquerda": 70,
-     "janela_dianteira_esquerda": 19,
-     "para_brisa": 67,
-     "farol_e": 84,
-     "roda_dianteira_esquerda": 57,
-     "motor": 95,
-     "radiador": 97,
-     "tanque": 99
+     "janela_traseira_esquerda": 53,
+     "janela_dianteira_esquerda": 10,
+     "para_brisa": 66,
+     "vidro_traseiro": 98,
+     "farol_e": 86,
+     "roda_dianteira_esquerda": 58,
+     "roda_traseira_esquerda": 90,
+     "motor": 96,
+     "radiador": 97
     },
     "overall": {
-     "health": 51,
-     "band": 1,
-     "name": "Arranhado"
+     "health": 43,
+     "band": 2,
+     "name": "Amassado"
     }
    },
    "rollover": {
-    "objects": 908,
-    "hash": "89d73942",
-    "counts": "333,3,2,10,20,6,4,4",
+    "objects": 802,
+    "hash": "cc8824d0",
+    "counts": "237,3,1,7,20,6,4,4",
     "health": {
-     "parachoque_d": 97,
-     "capo": 57,
-     "paralama_de": 81,
-     "porta_de": 81,
-     "porta_te": 81,
-     "lateral_te": 81,
-     "paralama_dd": 56,
-     "porta_dd": 56,
-     "porta_td": 56,
-     "lateral_td": 56,
+     "parachoque_d": 98,
+     "capo": 63,
+     "paralama_de": 84,
+     "porta_de": 84,
+     "porta_te": 84,
+     "lateral_te": 84,
+     "paralama_dd": 59,
+     "porta_dd": 59,
+     "porta_td": 59,
+     "lateral_td": 59,
      "teto": 14,
-     "tampa": 64,
-     "parachoque_t": 97,
+     "tampa": 69,
+     "parachoque_t": 98,
      "assoalho": 80,
      "janela_traseira_direita": 8,
      "janela_dianteira_direita": 8,
@@ -2242,30 +8985,30 @@
     }
    },
    "abandoned": {
-    "objects": 754,
-    "hash": "38c759d0",
-    "counts": "118,3,0,0,20,6,4,4",
+    "objects": 724,
+    "hash": "78705a75",
+    "counts": "96,3,0,0,20,6,4,4",
     "health": {
-     "parachoque_d": 67,
+     "parachoque_d": 61,
      "capo": 58,
-     "paralama_de": 60,
-     "porta_de": 56,
-     "porta_te": 61,
-     "lateral_te": 65,
-     "paralama_dd": 59,
-     "porta_dd": 71,
-     "porta_td": 65,
-     "lateral_td": 63,
-     "teto": 71,
-     "tampa": 66,
-     "parachoque_t": 56,
+     "paralama_de": 63,
+     "porta_de": 59,
+     "porta_te": 58,
+     "lateral_te": 66,
+     "paralama_dd": 62,
+     "porta_dd": 58,
+     "porta_td": 71,
+     "lateral_td": 66,
+     "teto": 60,
+     "tampa": 63,
+     "parachoque_t": 66,
      "assoalho": 45,
-     "janela_traseira_direita": 15,
+     "janela_traseira_direita": 40,
      "janela_dianteira_direita": 40,
-     "janela_traseira_esquerda": 40,
+     "janela_traseira_esquerda": 15,
      "janela_dianteira_esquerda": 40,
-     "para_brisa": 15,
-     "vidro_traseiro": 15,
+     "para_brisa": 40,
+     "vidro_traseiro": 40,
      "farol_d": 42,
      "farol_e": 42,
      "lanterna_d": 42,
@@ -2285,9 +9028,9 @@
     }
    },
    "burnt": {
-    "objects": 806,
-    "hash": "244e42e7",
-    "counts": "245,5,3,0,20,6,4,4",
+    "objects": 786,
+    "hash": "716ff3f3",
+    "counts": "233,5,3,0,20,6,4,4",
     "health": {
      "parachoque_d": 34,
      "capo": 34,
@@ -2537,26 +9280,454 @@
    ]
   ]
  },
+ "turbo_hatch": {
+  "intact": {
+   "objects": 367,
+   "hash": "1d269fc9",
+   "counts": "0,1,0,0,22,8,4,4"
+  },
+  "damaged": {
+   "objects": 478,
+   "hash": "67325436",
+   "counts": "45,2,0,0,22,8,4,4"
+  },
+  "modified": {
+   "objects": 543,
+   "hash": "65386abb",
+   "counts": "0,1,0,0,22,8,4,4"
+  },
+  "scenarios": {
+   "front_crash": {
+    "objects": 478,
+    "hash": "43079144",
+    "counts": "45,2,0,0,22,8,4,4",
+    "health": {
+     "parachoque_d": 9,
+     "capo": 51,
+     "paralama_de": 57,
+     "paralama_dd": 57,
+     "para_brisa": 42,
+     "farol_d": 17,
+     "farol_e": 17,
+     "roda_dianteira_direita": 69,
+     "roda_dianteira_esquerda": 69,
+     "motor": 52,
+     "radiador": 23
+    },
+    "overall": {
+     "health": 39,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "left_side_crash": {
+    "objects": 473,
+    "hash": "b1407655",
+    "counts": "41,1,0,0,22,8,4,4",
+    "health": {
+     "parachoque_d": 97,
+     "capo": 89,
+     "paralama_de": 47,
+     "porta_de": 21,
+     "porta_te": 71,
+     "teto": 84,
+     "assoalho": 94,
+     "janela_traseira_esquerda": 70,
+     "janela_dianteira_esquerda": 19,
+     "para_brisa": 67,
+     "farol_e": 84,
+     "roda_dianteira_esquerda": 57,
+     "motor": 95,
+     "radiador": 97,
+     "tanque": 99
+    },
+    "overall": {
+     "health": 51,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "rollover": {
+    "objects": 894,
+    "hash": "6373db6d",
+    "counts": "326,3,2,11,22,8,4,4",
+    "health": {
+     "parachoque_d": 97,
+     "capo": 57,
+     "paralama_de": 81,
+     "porta_de": 81,
+     "porta_te": 81,
+     "lateral_te": 81,
+     "paralama_dd": 56,
+     "porta_dd": 56,
+     "porta_td": 56,
+     "lateral_td": 56,
+     "teto": 14,
+     "tampa": 64,
+     "parachoque_t": 97,
+     "assoalho": 80,
+     "vidro_lateral_traseiro_direita": 8,
+     "janela_traseira_direita": 8,
+     "janela_dianteira_direita": 8,
+     "vidro_lateral_traseiro_esquerda": 30,
+     "janela_traseira_esquerda": 30,
+     "janela_dianteira_esquerda": 30,
+     "para_brisa": 22,
+     "vidro_traseiro": 30,
+     "farol_d": 55,
+     "farol_e": 55,
+     "lanterna_d": 55,
+     "lanterna_e": 55,
+     "roda_dianteira_direita": 70,
+     "roda_dianteira_esquerda": 70,
+     "roda_traseira_direita": 70,
+     "roda_traseira_esquerda": 70,
+     "motor": 50,
+     "radiador": 80,
+     "tanque": 45
+    },
+    "overall": {
+     "health": 44,
+     "band": 2,
+     "name": "Amassado"
+    }
+   },
+   "abandoned": {
+    "objects": 799,
+    "hash": "243cffaa",
+    "counts": "157,3,0,0,22,8,4,4",
+    "health": {
+     "parachoque_d": 67,
+     "capo": 58,
+     "paralama_de": 60,
+     "porta_de": 56,
+     "porta_te": 61,
+     "lateral_te": 65,
+     "paralama_dd": 59,
+     "porta_dd": 71,
+     "porta_td": 65,
+     "lateral_td": 63,
+     "teto": 71,
+     "tampa": 66,
+     "parachoque_t": 56,
+     "assoalho": 45,
+     "vidro_lateral_traseiro_direita": 15,
+     "janela_traseira_direita": 40,
+     "janela_dianteira_direita": 40,
+     "vidro_lateral_traseiro_esquerda": 40,
+     "janela_traseira_esquerda": 15,
+     "janela_dianteira_esquerda": 15,
+     "para_brisa": 40,
+     "vidro_traseiro": 40,
+     "farol_d": 42,
+     "farol_e": 42,
+     "lanterna_d": 42,
+     "lanterna_e": 42,
+     "roda_dianteira_direita": 38,
+     "roda_dianteira_esquerda": 38,
+     "roda_traseira_direita": 38,
+     "roda_traseira_esquerda": 38,
+     "motor": 32,
+     "radiador": 45,
+     "tanque": 70
+    },
+    "overall": {
+     "health": 51,
+     "band": 1,
+     "name": "Arranhado"
+    }
+   },
+   "burnt": {
+    "objects": 867,
+    "hash": "d15bebef",
+    "counts": "300,5,3,0,22,8,4,4",
+    "health": {
+     "parachoque_d": 34,
+     "capo": 34,
+     "paralama_de": 34,
+     "porta_de": 34,
+     "porta_te": 34,
+     "lateral_te": 34,
+     "paralama_dd": 34,
+     "porta_dd": 34,
+     "porta_td": 34,
+     "lateral_td": 34,
+     "teto": 34,
+     "tampa": 34,
+     "parachoque_t": 34,
+     "assoalho": 4,
+     "vidro_lateral_traseiro_direita": 0,
+     "janela_traseira_direita": 0,
+     "janela_dianteira_direita": 0,
+     "vidro_lateral_traseiro_esquerda": 0,
+     "janela_traseira_esquerda": 0,
+     "janela_dianteira_esquerda": 0,
+     "para_brisa": 0,
+     "vidro_traseiro": 0,
+     "farol_d": 0,
+     "farol_e": 0,
+     "lanterna_d": 0,
+     "lanterna_e": 0,
+     "roda_dianteira_direita": 0,
+     "roda_dianteira_esquerda": 0,
+     "roda_traseira_direita": 0,
+     "roda_traseira_esquerda": 0,
+     "motor": 4,
+     "radiador": 10,
+     "tanque": 4
+    },
+    "overall": {
+     "health": 17,
+     "band": 3,
+     "name": "Destruído"
+    }
+   }
+  },
+  "zones": [
+   [
+    "parachoque_d",
+    "Para-choque dianteiro"
+   ],
+   [
+    "capo",
+    "Capô"
+   ],
+   [
+    "paralama_de",
+    "Paralama dianteiro esquerdo"
+   ],
+   [
+    "porta_de",
+    "Porta dianteira esquerda"
+   ],
+   [
+    "porta_te",
+    "Porta traseira esquerda"
+   ],
+   [
+    "lateral_te",
+    "Lateral traseira esquerda"
+   ],
+   [
+    "paralama_dd",
+    "Paralama dianteiro direito"
+   ],
+   [
+    "porta_dd",
+    "Porta dianteira direita"
+   ],
+   [
+    "porta_td",
+    "Porta traseira direita"
+   ],
+   [
+    "lateral_td",
+    "Lateral traseira direita"
+   ],
+   [
+    "teto",
+    "Colunas e teto"
+   ],
+   [
+    "tampa",
+    "Tampa traseira"
+   ],
+   [
+    "parachoque_t",
+    "Para-choque traseiro"
+   ],
+   [
+    "assoalho",
+    "Assoalho e suspensão"
+   ],
+   [
+    "vidro_lateral_traseiro_direita",
+    "Vidro lateral traseiro direita"
+   ],
+   [
+    "janela_traseira_direita",
+    "Janela traseira direita"
+   ],
+   [
+    "janela_dianteira_direita",
+    "Janela dianteira direita"
+   ],
+   [
+    "vidro_lateral_traseiro_esquerda",
+    "Vidro lateral traseiro esquerda"
+   ],
+   [
+    "janela_traseira_esquerda",
+    "Janela traseira esquerda"
+   ],
+   [
+    "janela_dianteira_esquerda",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "para_brisa",
+    "Para-brisa"
+   ],
+   [
+    "vidro_traseiro",
+    "Vidro traseiro"
+   ],
+   [
+    "farol_d",
+    "Farol direito"
+   ],
+   [
+    "farol_e",
+    "Farol esquerdo"
+   ],
+   [
+    "lanterna_d",
+    "Lanterna direita"
+   ],
+   [
+    "lanterna_e",
+    "Lanterna esquerda"
+   ],
+   [
+    "roda_dianteira_direita",
+    "Roda dianteira direita"
+   ],
+   [
+    "roda_dianteira_esquerda",
+    "Roda dianteira esquerda"
+   ],
+   [
+    "roda_traseira_direita",
+    "Roda traseira direita"
+   ],
+   [
+    "roda_traseira_esquerda",
+    "Roda traseira esquerda"
+   ],
+   [
+    "motor",
+    "Motor"
+   ],
+   [
+    "radiador",
+    "Radiador"
+   ],
+   [
+    "tanque",
+    "Tanque de combustível"
+   ]
+  ],
+  "parts": [
+   [
+    "glass",
+    "Vidro lateral traseiro direita"
+   ],
+   [
+    "glass",
+    "Janela traseira direita"
+   ],
+   [
+    "glass",
+    "Janela dianteira direita"
+   ],
+   [
+    "glass",
+    "Vidro lateral traseiro esquerda"
+   ],
+   [
+    "glass",
+    "Janela traseira esquerda"
+   ],
+   [
+    "glass",
+    "Janela dianteira esquerda"
+   ],
+   [
+    "glass",
+    "Para-brisa"
+   ],
+   [
+    "glass",
+    "Vidro traseiro"
+   ],
+   [
+    "hood",
+    "Capô"
+   ],
+   [
+    "engine",
+    "Motor"
+   ],
+   [
+    "radiator",
+    "Radiador"
+   ],
+   [
+    "bumper",
+    "Para-choque dianteiro"
+   ],
+   [
+    "bumper",
+    "Para-choque traseiro"
+   ],
+   [
+    "headlight",
+    "Farol direito"
+   ],
+   [
+    "headlight",
+    "Farol esquerdo"
+   ],
+   [
+    "taillight",
+    "Lanterna direita"
+   ],
+   [
+    "taillight",
+    "Lanterna esquerda"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu dianteiro esquerdo"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro direito"
+   ],
+   [
+    "wheel",
+    "Pneu traseiro esquerdo"
+   ],
+   [
+    "fuel_tank",
+    "Tanque de combustível"
+   ]
+  ]
+ },
  "v8_coupe": {
   "intact": {
    "objects": 387,
-   "hash": "cdebfb3",
+   "hash": "59893e53",
    "counts": "0,1,0,0,22,8,4,4"
   },
   "damaged": {
    "objects": 497,
-   "hash": "9ab60c79",
+   "hash": "98f3e849",
    "counts": "44,2,0,0,22,8,4,4"
   },
   "modified": {
    "objects": 528,
-   "hash": "babceff6",
+   "hash": "69c77016",
    "counts": "0,1,0,0,22,8,4,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 497,
-    "hash": "b1cb1abd",
+    "hash": "a1c35a4d",
     "counts": "44,2,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 9,
@@ -2579,7 +9750,7 @@
    },
    "left_side_crash": {
     "objects": 476,
-    "hash": "e817f1ee",
+    "hash": "36e2b94",
     "counts": "41,1,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 97,
@@ -2607,7 +9778,7 @@
    },
    "rollover": {
     "objects": 872,
-    "hash": "a9cb1e0b",
+    "hash": "d6b8a4be",
     "counts": "288,4,2,9,22,8,4,4",
     "health": {
      "parachoque_d": 96,
@@ -2650,7 +9821,7 @@
    },
    "abandoned": {
     "objects": 713,
-    "hash": "9ddd42e6",
+    "hash": "6e760c08",
     "counts": "97,3,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 70,
@@ -2693,7 +9864,7 @@
    },
    "burnt": {
     "objects": 858,
-    "hash": "ccda86fc",
+    "hash": "c768eeb0",
     "counts": "303,5,3,0,22,8,4,4",
     "health": {
      "parachoque_d": 34,

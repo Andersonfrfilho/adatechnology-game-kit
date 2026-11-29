@@ -102,6 +102,23 @@ foram regravadas com a aprovação do dono: `golden-door-glass.json` (frota), `e
 (`suv` da Frota Leve) e os livros de casco K3/K4, que somados descem em 5 dos 7 e sobem até 0,8% em `large_suv` e `boxy_hatch` (a divisão adaptativa
 redistribui os 256 cascos quando entra uma peça de vidro).
 
+**Vão da porta aberta, segunda rodada** (2026-11-28, prints do Anderson no `family_hatch` com a porta de trás aberta):
+
+- *Risco até a roda e tracinhos ao lado do vão*: a linha da porta que os construtores desenham ficava até 9 cm fora da borda onde a porta abre
+  (`family_hatch`: 7 cm atrás) e ficava na lataria com a porta aberta. Agora ela é desenhada na borda (`seamOnDoorEdge`, `door-edges.ts`, nos três
+  construtores), 4 mm para dentro da porta de que é borda, e some quando ela abre (`isDoorSeam` aceita a linha curta sobre o arco e a que acompanha a curva da lateral).
+- *Coluna de trás lisa*: o vidro fixo atrás da porta fica a partir de 12 cm de largura e 0,008 m² (o triângulo do `family_hatch`).
+- *Aba clara embaixo da porta*: a porta levava o pedaço da lateral que dobra para baixo do carro e virava uma aba pintada de 20 cm. Agora a pele dela
+  termina onde a lateral deixa de ser face (`sideFaceBottom`, `visual.ts`); a soleira fica na carroceria.
+- *Placa flutuando no teto*: era o forro de dentro, reto na altura do teto da frente, atravessando o teto que desce até o vidro de trás. Agora ele segue
+  o teto (`roofRear` e `roofCrown` em `kit.interior`), numa peça dobrada que não é casco de colisão (`userData.liner`): quem colide ali é o teto
+  (o forro reto, sob um teto reto, continua como era).
+  O espaço para a cabeça atrás cai onde o forro passava por fora do teto (o `cabin-spaces.json` foi regravado; os 69 seguem dentro da tabela R6).
+
+Mudam 24 modelos; as referências deles e a régua de cascos K3/K4 foram regravadas com a aprovação do dono. Somando os 24, a régua desce
+(K4 -1085 bolas, K3 -1445), mas 32 lados sobem no K4 (até 9,3%) e 29 no K3 (até 22%): a divisão adaptativa redistribui os 256 cascos quando
+o forro sai deles e entram as peças de vidro novas.
+
 ## Vidro embaçado por dentro
 
 Desde 2026-11-05: `createWindshieldMist` (`game-vehicles-three`) põe uma película clara em cada vidro do `context.glass`, **filha do próprio vidro** (desce com a

@@ -35,6 +35,10 @@ export type InteriorOptions = {
   rb: number
   rt: number
   roof: number
+  /** The roof's height over the rear glass (`rt`) when it slopes down to it (a hatch's `roofR`): the headliner follows it, under the roof. */
+  roofRear?: number
+  /** How much the roof bows up between its two ends, over the line from `roofRear` to `roof` (a hatch's `crown`). */
+  roofCrown?: number
   belt: number
   floor: number
   zIn: number
@@ -316,7 +320,41 @@ export function installInterior(kit: Kit) {
       const hx1 = o.ft - 0.04
       const hx0 = (o.rt != null ? o.rt : xr) + 0.04
       const zr = o.zRoof || zi * 0.9
-      if (hx1 > hx0) c.roundBox(hx1 - hx0, 0.02, zr * 2, 0.01, MATERIALS.headliner, (hx0 + hx1) / 2, roof - 0.012, 0).castShadow = false
+      if (hx1 > hx0) {
+        // under the roof from end to end: a roof that slopes down to the rear glass (and bows up between, `roofCrown`) takes the headliner with it,
+        // in two panels that meet under its middle, never through it
+        const rear = o.roofRear ?? roof
+        const x0 = o.rt != null ? o.rt : xr
+        const y = (x: number): number => {
+          const t = (x - x0) / (o.ft - x0)
+          return rear + (roof - rear) * t + (rear !== roof ? (o.roofCrown ?? 0) * 4 * t * (1 - t) : 0) - 0.012
+        }
+        const panel = (a: number, b: number) => {
+          const m = c.roundBox(Math.hypot(b - a, y(b) - y(a)), 0.02, zr * 2, 0.01, MATERIALS.headliner, (a + b) / 2, (y(a) + y(b)) / 2, 0, {
+            rot: [0, 0, Math.atan2(y(b) - y(a), b - a)],
+          })
+          m.castShadow = false
+          return m
+        }
+        if (rear === roof) panel(hx0, hx1)
+        else {
+          // one bent piece: the two panels' geometry in one mesh, as one part of the cabin
+          const mid = (hx0 + hx1) / 2
+          const front = panel(mid, hx1)
+          const back = panel(hx0, mid)
+          front.updateMatrix()
+          back.updateMatrix()
+          const bent = I.mergeGeometries([front.geometry.clone().applyMatrix4(front.matrix), back.geometry.clone().applyMatrix4(back.matrix)])
+          front.geometry.dispose()
+          back.geometry.dispose()
+          back.removeFromParent()
+          front.geometry = bent
+          front.position.set(0, 0, 0)
+          front.rotation.set(0, 0, 0)
+          // bent under a sloping roof it is a lining, not a shell: what the car collides with there is the roof over it (`userData.liner`, colliders.ts)
+          front.userData.liner = true
+        }
+      }
       c.rod(new V3(o.ft - 0.1, roof - 0.02, 0), new V3(o.ft - 0.12, roof - 0.08, 0), 0.008, MATERIALS.plastic, { seg: 5 })
       c.roundBox(0.03, 0.06, 0.22, 0.02, MATERIALS.plastic, o.ft - 0.12, roof - 0.11, 0)
       ;[-1, 1].forEach(function (s) {
