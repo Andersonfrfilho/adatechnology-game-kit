@@ -1106,8 +1106,16 @@ export class EnginePieces {
     if (this.passing.size === 0 || !this.world.penetration) return
     const one = this.oneStatic
     for (const b of this.passing) {
-      // across a cut the stub meets the piece again only once the piece let go of its hinge (`throughCut`)
-      if (b.hinge?.plastic) continue
+      // across a cut the stub meets the piece again only once the piece let go of its hinge (`throughCut`); the stub made again meanwhile (a fixed thing's body is a
+      // new one when what was split off leaves it) is passed through anew
+      if (b.hinge?.plastic) {
+        const held = this.links.get(b)
+        if (held?.through?.some((id) => !this.statics.ids.has(id) && !this.bodyIds.has(id))) {
+          held.through = held.through.filter((id) => this.statics.ids.has(id) || this.bodyIds.has(id))
+          this.throughCut(b, held, b.hinge.point)
+        }
+        continue
+      }
       const link = this.links.get(b)
       const through = link?.through
       if (!link || !through) {

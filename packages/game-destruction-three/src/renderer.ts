@@ -863,11 +863,16 @@ class Renderer implements DestructionRenderer {
       }
       put(pid, { mesh: r.mesh, range: [v0, v1] })
     }
+    // what a host hangs on a part's drawing and says is no part (`destructionIgnore`: a wire fixed on it; `destructionDebris`: a mark) is drawn, never bound: matched by its
+    // box it would make a part as big as the wire, and the piece it goes with collide where nothing is (CLAUDE.md §12)
     const meshesIn = (o: Object3D): Mesh[] => {
       const out: Mesh[] = []
-      o.traverse((c) => {
+      const walk = (c: Object3D): void => {
+        if (c.userData?.destructionIgnore || c.userData?.destructionDebris) return
         if ((c as Mesh).isMesh) out.push(c as Mesh)
-      })
+        for (const child of c.children) walk(child)
+      }
+      walk(o)
       return out
     }
     if (options.parts) {
