@@ -19,6 +19,7 @@ import type { Bound, HostVis, MeshVis, PartBox, PartVis, PieceBody, PieceRound }
 import { isTurned } from './internal'
 import { drawnSolidsOf } from './drawn-solids'
 import { builtSolidsOf, isRoundSolid } from './built-solids'
+import { PlaceFires } from './place-fires'
 import type { BuiltSolid } from './built-solids'
 import { OWN_MESH, RANGED, hollowBoxesOf } from './drawn-boxes'
 import { isRigidPose } from './rigid-pose'
@@ -41,7 +42,7 @@ import { familyPlay, HitPoints } from './debris-events'
 import type { FamilyPlay } from './debris-events'
 import type { DeferredQueue, WarmUpProbes } from '@adatechnology/game-contracts'
 import { warmUpDestructionJit } from './jit-warmup'
-import type { DeferredQueueRegistration, DestructionRenderer, BindOptions, MakePieceOptions, ExplodeOptions, Mesh, MeshRange, Object3D, GroundTileInfo, Piece, PieceLoad, RendererOptions, SolidBox, SoundDetail, ThreeNamespace } from './types'
+import type { DeferredQueueRegistration, DestructionRenderer, BindOptions, MakePieceOptions, ExplodeOptions, FireStyle, Mesh, MeshRange, Object3D, GroundTileInfo, Piece, PieceLoad, RendererOptions, SolidBox, SoundDetail, ThreeNamespace } from './types'
 import { showCollapsedRanges, Visuals } from './visual'
 import { SettlementView } from './settlement'
 import { SettledBatches } from './settled-batches'
@@ -507,6 +508,10 @@ class Renderer implements DestructionRenderer {
   private readonly scene: THREE_NS.Scene
   private readonly quality: 'low' | 'medium' | 'high'
   private readonly low: boolean
+  /** How fire and smoke are drawn (`RendererOptions.fireStyle`). */
+  private readonly fireStyle: FireStyle
+  /** The places a host keeps on fire (`burnAt`). */
+  private readonly placeFires: PlaceFires
   private readonly groundAt: (x: number, z: number) => number
   private readonly gravity: number
   private readonly autoSplit: boolean
@@ -690,6 +695,7 @@ class Renderer implements DestructionRenderer {
     this.scene = o.scene
     this.quality = o.quality ?? 'medium'
     this.low = this.quality === 'low'
+    this.fireStyle = o.fireStyle ?? 'volumetric'
     this.groundAt = o.groundAt ?? (() => 0)
     this.gravity = o.gravity ?? 9.81
     this.autoSplit = o.autoSplit !== false
@@ -717,6 +723,7 @@ class Renderer implements DestructionRenderer {
     this.ground = new GroundSpots(THREE, o.scene, this.groundAt, 48)
     if (!o.vfx) warnOnce('game-destruction-three.own-effects-world', 'game-destruction-three made an effects world of its own because the host lent none (options.vfx); pass the host effects so the effects share one budget')
     this.vfx = stampSource(o.vfx ?? createVfx({ profile: this.quality, gravity: this.gravity, groundAt: this.groundAt, sprites: { capacity: maxParticles, density: this.low ? 0.6 : 1 } }), () => this.emitting)
+    this.placeFires = new PlaceFires(this.vfx, this.fireStyle, () => this.rng())
     this.ownVfx = o.vfx ? undefined : createVfxRenderer(THREE, { scene: o.scene, camera: o.camera ?? new THREE.PerspectiveCamera(), vfx: this.vfx, pointScale: o.pointScale ?? 700 })
     this.stopLanding = this.vfx.onLand(this.owner, (x, _y, z, color, tag) => {
       const home = this.homeTags[tag - 1] ?? ''
@@ -1392,6 +1399,7 @@ class Renderer implements DestructionRenderer {
     this.restoreStepPose()
     dt = clamp(dt, 0, 0.1)
     this.time += dt
+    this.placeFires.update(this.time)
     this.work?.beginFrame()
     if (!this.attached) this.drainQueue()
     this.checkBroken()
@@ -4200,6 +4208,12 @@ class Renderer implements DestructionRenderer {
     f.follow.x = c.x
     f.follow.y = bb.min.y
     f.follow.z = c.z
+    if (this.fireStyle === 'particles') {
+      // the flat style: flames and a puff of smoke let off where the part burns, frame by frame
+      const size = bb.getSize(this.v2)
+      this.placeFires.burn(`${f.object}|part`, [c.x, bb.min.y, c.z], clamp(Math.max(size.x, size.z) * 0.5, 0.12, 1.2), 0, this.time)
+      return
+    }
     if (f.handle !== undefined) return
     const size = bb.getSize(this.v2)
     const radius = clamp(Math.max(size.x, size.z) * 0.5, 0.12, 1.2)
@@ -4265,6 +4279,14 @@ class Renderer implements DestructionRenderer {
   // ----------------------------------------------------------------------------------------------------------------------------------
   // Emit, clear, restore, stats, dispose
   // ----------------------------------------------------------------------------------------------------------------------------------
+
+  burnAt(key: string, point: Vec3, radius: number, seconds: number): void {
+    this.placeFires.burn(key, point, radius, seconds, this.time)
+  }
+
+  stopBurn(key: string): void {
+    this.placeFires.stop(key)
+  }
 
   emit(kind: DebrisKind | 'fire' | 'flash' | 'foam', point: Vec3, normal: Vec3, count: number, speed?: number): void {
     this.vfx.burst(kind, point, normal, count, speed ?? DEFAULT_SPEED[kind] ?? 1, kind === 'smoke' ? { color: SMOKE_TONES.grey } : undefined)
@@ -4426,6 +4448,7 @@ class Renderer implements DestructionRenderer {
     this.prefitting.length = 0
     this.active.clear()
     for (const key of [...this.fires.keys()]) this.stopFire(key)
+    this.placeFires.clear()
     for (const key of [...this.burnSounds.keys()]) this.endBurnSound(key)
     this.leaks.length = 0
     this.trickles.length = 0

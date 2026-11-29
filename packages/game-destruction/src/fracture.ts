@@ -244,7 +244,7 @@ const tearStack = (inp: PlanInput, root: Box, t: number, u: number, v: number, n
  * Plates out of a sheet `th` thick (`root`, thin along `t`), cracked out from where it was hit: rings round the hit cut in sectors, each piece an irregular polygon
  * (`shard`) no wider than `cap`. Glass shatters this way, and so does a board with no grain (MDF, a plastic wall): cracks run out from the hole, not along straight cuts.
  */
-const radialPlates = (inp: PlanInput, root: Box, axes: { t: number; u: number; v: number }, n: number, th: number, cap: number): PlannedFragment[] => {
+const radialPlates = (inp: PlanInput, root: Box, axes: { t: number; u: number; v: number }, n: number, th: number, cap: number, fit = false): PlannedFragment[] => {
   const { rnd, maxFragments } = inp
   const { t, u, v } = axes
   const dims = root.s
@@ -269,11 +269,31 @@ const radialPlates = (inp: PlanInput, root: Box, axes: { t: number; u: number; v
       const c: Vec3 = [root.c[0], root.c[1], root.c[2]]
       c[u] = root.c[u] + clamp(cu, -Hu * 0.98, Hu * 0.98)
       c[v] = root.c[v] + clamp(cv, -Hv * 0.98, Hv * 0.98)
-      out.push({ center: c, size: [radial, tang, th], q: frame(u, v, t, theta), shape: 'shard', weight: radial * tang })
+      // a plate of a board (`fit`) stays inside the board: turned by `theta`, its box would reach past the board's edge into what the board is joined to; it moves in
+      // from the edge, and only one wider than the board is made smaller
+      const shrink = fit ? fitInside(radial, tang, theta, Hu, Hv) : 1
+      if (fit) {
+        const reach = reachOf(radial * shrink, tang * shrink, theta)
+        c[u] = root.c[u] + clamp(c[u] - root.c[u], -(Hu - reach[0]), Hu - reach[0])
+        c[v] = root.c[v] + clamp(c[v] - root.c[v], -(Hv - reach[1]), Hv - reach[1])
+      }
+      out.push({ center: c, size: [radial * shrink, tang * shrink, th], q: frame(u, v, t, theta), shape: 'shard', weight: radial * tang * shrink * shrink })
     }
   }
   if (out.length === 0) out.push({ center: [root.c[0], root.c[1], root.c[2]], size: [dims[u], dims[v], th], q: frame(u, v, t), shape: 'shard', weight: 1 })
   return out
+}
+
+/** How far a `radial` x `tang` plate turned by `theta` in its plane reaches from its centre along the plane's two axes. */
+const reachOf = (radial: number, tang: number, theta: number): [number, number] => {
+  const cos = Math.abs(Math.cos(theta)), sin = Math.abs(Math.sin(theta))
+  return [(cos * radial + sin * tang) / 2, (sin * radial + cos * tang) / 2]
+}
+
+/** The share (at most 1) a plate turned by `theta` is scaled by so that it fits across a board `2 * halfU` by `2 * halfV`. */
+const fitInside = (radial: number, tang: number, theta: number, halfU: number, halfV: number): number => {
+  const [reachU, reachV] = reachOf(radial, tang, theta)
+  return Math.min(halfU / Math.max(reachU, 1e-9), halfV / Math.max(reachV, 1e-9), 1)
 }
 
 /** Metres of a stack of sheets that one layer of scraps stands for. */
@@ -327,7 +347,7 @@ const planBox = (inp: PlanInput): PlannedFragment[] => {
       // punched: never into straight-cut rectangles. Each plate is as thick as the board and no wider than the material's pieces
       const crumbled = inp.form === 'granules' ? CRUMBS : 0
       const plates = clamp(Math.round((dims[u] * dims[v]) / (mean * mean)), 6, Math.max(6, maxFragments - crumbled))
-      for (const f of radialPlates(inp, root, { t, u, v }, plates, dims[t], fmax * 1.5)) out.push({ ...f, weight: f.size[0] * f.size[1] * dims[t] })
+      for (const f of radialPlates(inp, root, { t, u, v }, plates, dims[t], fmax * 1.5, true)) out.push({ ...f, weight: f.size[0] * f.size[1] * dims[t] })
     } else {
       const n = Math.min(maxFragments, 2 + Math.floor(rnd() * 3))
       for (const b of bsp(root, n, [0, 1, 2], rnd)) out.push({ center: b.c, size: b.s, q: idq, shape: 'slab', weight: b.s[0] * b.s[1] * b.s[2] })

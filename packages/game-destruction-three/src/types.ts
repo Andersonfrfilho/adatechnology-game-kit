@@ -50,6 +50,9 @@ export interface SoundDetail {
   readonly fuel?: 'wood' | 'fabric' | 'plastic' | 'gas' | 'liquid'
 }
 
+/** How the renderer draws fire and smoke (`RendererOptions.fireStyle`). */
+export type FireStyle = 'volumetric' | 'particles'
+
 export interface RendererOptions {
   /** What steps the loose pieces; required, so a host never ends up on the kit's solver by forgetting it. See `PieceSystemOptions.physics`. */
   physics: PiecePhysics
@@ -64,6 +67,11 @@ export interface RendererOptions {
   world: DestructionWorld
   /** `low` halves particle and fragment budgets and skips vertex dents on meshes over 20k vertices (default `medium`). */
   quality?: Quality
+  /**
+   * How fire and its smoke are drawn, for the parts that burn and the places a host keeps on fire (`burnAt`): `volumetric` (the default), the effects world's fire of
+   * rolling flames and smoke volumes; `particles`, flat flame and smoke sprites let off each frame (cheaper, for a low-end target or a stylised game).
+   */
+  fireStyle?: FireStyle
   /** Upper bound of live fragment meshes (default 160; oldest fade first). */
   maxFragments?: number
   /**
@@ -444,6 +452,13 @@ export interface DestructionRenderer {
    * `destruction.prefit` and `destruction.settled-batch`. Registering one attaches it: its work leaves `update`; unregistering gives it back. Asking changes nothing.
    */
   deferredQueues?(): readonly DeferredQueueRegistration[]
+  /**
+   * Keeps the place `key` on fire at `point` (`radius` metres) for `seconds` more: a burning fuel stain, a fire zone, a patch of burning ground. Call it again (every frame
+   * or now and then) to keep it burning; it goes out once `seconds` pass without a call, or on `stopBurn`. Drawn in `RendererOptions.fireStyle`, the volumetric fire by default.
+   */
+  burnAt(key: string, point: Vec3, radius: number, seconds: number): void
+  /** Puts out the place `key` lit by `burnAt` at once. */
+  stopBurn(key: string): void
   /** Emit particles directly (muzzle flashes, extinguisher foam, tool sparks). */
   emit(kind: DebrisKind | 'fire' | 'flash' | 'foam', point: Vec3, normal: Vec3, count: number, speed?: number): void
   /**

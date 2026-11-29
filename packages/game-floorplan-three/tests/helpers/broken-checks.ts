@@ -68,6 +68,6 @@ export const cornerSpeed = (piece: Piece): number => {
  * window (the default floor has no rolling damping of its own, `terrain-rolling`).
  */
 export const UNSETTLED_DEBT: Readonly<Record<string, 'debris' | 'piece'>> = {
-  // gourmet_counter_small and shower_large left on 2026-11-29 (measured), when a board with no grain started to crack into plates and a part into its own solids (`planFragments`)
-  shower: 'piece',
+  // gourmet_counter_small, shower_large and shower left on 2026-11-29 (measured), when a board with no grain started to crack into plates that stay inside it and a part
+  // into its own solids (`planFragments`)
 }

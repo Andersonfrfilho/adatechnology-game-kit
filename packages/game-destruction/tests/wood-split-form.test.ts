@@ -66,10 +66,15 @@ describe('wood comes apart by how it is made (MaterialDef.splitForm)', () => {
       expect(plan.filter((p) => p.shape === 'slab')).toHaveLength(0)
       for (const p of plan) expect(Math.min(...p.size)).toBeLessThanOrEqual(0.018)
       for (const p of plates) {
-        // no plate wider than the pieces MDF breaks into, and every one on the panel
+        // no plate wider than the pieces MDF breaks into, and every corner of it, turned as it lies, on the panel: none reaches into what the panel is joined to
         expect(Math.max(...p.size)).toBeLessThanOrEqual(0.35 * 1.5 + 1e-9)
-        expect(Math.abs(p.center[1]!)).toBeLessThanOrEqual(0.4)
-        expect(Math.abs(p.center[2]!)).toBeLessThanOrEqual(0.225)
+        for (const sx of [-1, 1]) {
+          for (const sy of [-1, 1]) {
+            const corner = rotateVec(p.q, [(sx * p.size[0]!) / 2, (sy * p.size[1]!) / 2, 0])
+            expect(Math.abs(p.center[1]! + corner[1]!)).toBeLessThanOrEqual(0.4 + 1e-6)
+            expect(Math.abs(p.center[2]! + corner[2]!)).toBeLessThanOrEqual(0.225 + 1e-6)
+          }
+        }
       }
       // the cracks start at the hit: the plates of the first ring lie round it
       const nearest = Math.min(...plates.map((p) => Math.hypot(p.center[1]! - hit[1]!, p.center[2]! - hit[2]!)))
