@@ -301,6 +301,18 @@ export interface KernelInteractionCollision {
   objectDistance(o: CollisionObject, x: number, z: number): number
   collideObject(x: number, z: number, fx: number, fz: number, floor: number): boolean
   collideAt(x: number, z: number, floor: number, opt?: { radius?: number; from?: readonly number[] }): boolean
+  /** A piece a person walks into collides by its panels and its door (see `WalkInSpec`), not by its footprint. */
+  walkInSolids(M: Mount, spec: WalkInSpec): void
+  /** Whether the kit object a piece of furniture became collides by its own colliders (then the footprint is not registered); notes it in `InteractablesState.collided`. */
+  kitCollides(m: HouseItem): boolean
+}
+
+/** The panels of a piece a person walks into, item-local segments `[x0, z0, x1, z1]` (m), how thick and tall they are, and its door: the part that swings and where its leaf runs closed. */
+export interface WalkInSpec {
+  readonly panels: ReadonlyArray<readonly [number, number, number, number]>
+  readonly thickness: number
+  readonly height: number
+  readonly door: { readonly part: string; readonly from: readonly [number, number]; readonly to: readonly [number, number] } | null
 }
 
 /** What `interaction/doors` puts on the kernel. */
@@ -341,6 +353,8 @@ export interface KernelInteractionItems {
 export interface KernelInteractionFittings {
   gatesInteractive(): void
   mailboxInteractive(): void
+  /** E opens and closes the door of a piece a person walks into (`walkInSolids`); the door's collider goes off while it is open. */
+  walkInInteractive(): void
   placeSwitches(): void
   /** Puts a room's light switch beside a door of it; false when no wall there takes one. */
   putSwitch(c: HouseRoom, p: HouseDoor): boolean
@@ -503,6 +517,8 @@ export interface InteractablesState {
   focus?: { x: number; y: number; z: number } | null
   isBlocked?: BlockedFn
   pub?: HouseInteractives
+  /** The kit objects that collide by their own colliders (`ObjectSpec.colliders`) instead of the footprint of their furniture: object id -> floor. */
+  collided?: Map<string, number>
 }
 
 /** What the house publishes of the interactables kit (`house.interactives`): the kit world and its tables, and the calls a game makes on it (in house coordinates). */
@@ -524,6 +540,8 @@ export interface HouseInteractives {
   isBlocked: BlockedFn
   /** The kit objects one piece of furniture became (a sink: basin, cabinet, overhead). */
   furnitureObjects(mid: string): KitEntry[]
+  /** The colliders of the kit objects that collide by their own (a shower stall: its glass, its door while shut), where they are now, in house coordinates, with their floor. */
+  solidColliders(): Array<Interactables.WorldCollider & { readonly floor: number }>
   target(eye: Eye, options?: KitTargetOptions): KitInteractionTarget | null
   interact(eye: Eye, options?: KitTargetOptions): boolean
   interactables(): { id: string; type: string; floor: number; pos: Vec3; radius: number; label: string; act: () => boolean }[]

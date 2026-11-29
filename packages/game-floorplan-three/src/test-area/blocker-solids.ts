@@ -24,10 +24,24 @@ export function houseSolids(THREE: Three, house: House, withLot: boolean): reado
   house.group.updateWorldMatrix(true, false)
   const matrix = house.group.matrixWorld.elements
   const known = made.get(house)
-  if (known && known.withLot === withLot && known.matrix.every((v, k) => v === matrix[k]) && known.offs.length === house.colliders.length && house.colliders.every((c, k) => c.off === known.offs[k])) return known.list
+  const kit = kitSolids(THREE, house)
+  if (known && known.withLot === withLot && known.matrix.every((v, k) => v === matrix[k]) && known.offs.length === house.colliders.length && house.colliders.every((c, k) => c.off === known.offs[k])) return kit.length ? [...known.list, ...kit] : known.list
   const list = measure(THREE, house, withLot)
   made.set(house, { withLot, matrix: [...matrix], offs: house.colliders.map((c) => c.off), list })
-  return list
+  return kit.length ? [...list, ...kit] : list
+}
+
+/** The kit objects that collide by their own colliders (a shower stall: its glass, its door while shut), where those are now: an open door of the kit is no box. */
+function kitSolids(THREE: Three, house: House): HostSolid[] {
+  const colliders = house.interactives?.solidColliders() ?? []
+  if (colliders.length === 0) return []
+  const turn = house.group.getWorldQuaternion(new THREE.Quaternion())
+  const at = new THREE.Vector3()
+  return colliders.map((k, index) => {
+    const q = turn.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), k.ry))
+    house.group.localToWorld(at.set(k.cx, (k.y0 + k.y1) / 2, k.cz))
+    return { center: [at.x, at.y, at.z], half: [k.hw, (k.y1 - k.y0) / 2, k.hd], rotation: [q.x, q.y, q.z, q.w], key: `kit:${k.object}:${k.id}:${index}` }
+  })
 }
 
 /** The boxes last made of a house, with what they were made at: asked every step, they are measured again only when the house moved or a door opened or closed. */

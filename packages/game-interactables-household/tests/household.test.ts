@@ -374,14 +374,15 @@ describe('kitchen and bathroom', () => {
     }
   })
 
-  it('shower has a head, a valve, a steam emitter and soft glass panels that never collide', () => {
+  it('shower has a head, a valve, a steam emitter and soft glass panels; the walls and the glass block, the door only while shut', () => {
     const s = build('shower').spec
     expect(s.fixtures![0]).toMatchObject({ kind: 'shower', part: 'valve' })
     expect(s.emitters!.some((e) => e.kind === 'steam')).toBe(true)
     expect(s.soft!.length).toBeGreaterThanOrEqual(2)
     expect(s.soft!.every((x) => x.kind === 'panel')).toBe(true)
     expect(s.soft!.some((x) => x.part)).toBe(true)
-    for (const c of s.colliders!) expect(c.id.startsWith('wall')).toBe(true)
+    expect(s.colliders!.map((c) => c.id)).toEqual(['wall_back', 'wall_left', 'glass_side', 'glass_fixed', 'glass_door'])
+    expect(s.colliders!.find((c) => c.id === 'glass_door')).toMatchObject({ part: 'glass_door', offWhenOpen: true })
   })
 
   it('shower door swings out wider than a body (0.6 m across in the test room, 2 cm kept off each side) to walk in', () => {
