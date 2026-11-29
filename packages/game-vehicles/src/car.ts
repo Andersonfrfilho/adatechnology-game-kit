@@ -9,6 +9,10 @@ import type { BuildContext, Kit } from './types'
 import { SHUT_LINE_RADIUS, markFinishDetail, shutLinePoints } from './shut-line'
 import type { SideHit } from './shut-line'
 import { doorEdgesOf, doorGlassSplits, seamOnDoorEdge, splitSidePolys } from './door-edges'
+import { raycastSlab, trianglesInSlab } from './tri-index'
+
+/** A ray whose direction in the shell's space has less than this along x stays in one slab of it (the side's rays run across the car). */
+const SLAB_STRAIGHT = 1e-12
 
 type WheelOptions = Parameters<BuildContext['wheel']>[4] & { track?: number }
 /** A wheel of `kit.car`: [x, radius, width, options]. */
@@ -78,9 +82,20 @@ export function installCar(kit: Kit) {
     const toVehicle = world.clone().invert()
     const ray = new THREE.Raycaster()
     const reach = c.meta.width / 2 + 1
+    const toShell = shell.matrixWorld.clone().invert()
+    const slabs = new Map<number, Uint32Array | undefined>()
+    // the rays of one x stay in one slab of the shell: only its triangles are tested, with the same test and order as three.js
+    const slabOf = (x: number): Uint32Array | undefined => {
+      if (slabs.has(x)) return slabs.get(x)
+      const along = ray.ray.direction.clone().transformDirection(toShell)
+      const at = ray.ray.origin.clone().applyMatrix4(toShell).x
+      const triangles = Math.abs(along.x) < SLAB_STRAIGHT ? trianglesInSlab(THREE, shell, at, at) : undefined
+      slabs.set(x, triangles)
+      return triangles
+    }
     return function (x: number, y: number) {
       ray.set(new V3(x, y, sd * reach).applyMatrix4(world), new V3(0, 0, -sd).transformDirection(world))
-      const h = ray.intersectObject(shell, false)[0]
+      const h = raycastSlab(THREE, ray, shell, slabOf(x))[0]
       if (!h || !h.face) return null
       const n = h.face.normal.clone().transformDirection(shell.matrixWorld).transformDirection(toVehicle)
       if (n.z * sd < 0) n.negate()
