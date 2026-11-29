@@ -55,6 +55,8 @@ export interface Live {
   isMortal: boolean
   /** Times it came down balanced on a ridge (`ridgeUnder`): each tries another way off it. */
   ridgeTries: number
+  /** The way it slides off the ridge it is balanced on, kept until it lies on something else; null when on none. */
+  ridgeWay: { x: number; z: number } | null
 }
 
 /** The floor area a box covers, seen from above: a shape built from the floor images of its three half edges (x, z of each, in turn), centred on the box. */
@@ -569,6 +571,7 @@ export class FragmentSystem {
       mesh,
       floor: null,
       ridgeTries: 0,
+      ridgeWay: null,
       home,
       vel: new this.THREE.Vector3(f.velocity[0], f.velocity[1], f.velocity[2]),
       ang: new this.THREE.Vector3(f.angularVelocity[0], f.angularVelocity[1], f.angularVelocity[2]),
@@ -927,7 +930,8 @@ export class FragmentSystem {
 
   /**
    * Whether the fragment, come down on `floor` (what is built under its centre), lies only on its centre: none of its four lowest corners is over anything that high, so it
-   * balances on an edge narrower than itself. Then the way it goes over (towards its lowest corner, or one more `RIDGE_TURN` round each time it lands so again), else null.
+   * balances on an edge narrower than itself. Then the way it slides off (towards its lowest corner, or one more `RIDGE_TURN` round each time it lands so again, kept while it
+   * slides), else null.
    * Asked once per measure of the floor (`floorUnder`), at the first contact.
    */
   private ridgeUnder(f: Live, e: ArrayLike<number>, floor: number): { x: number; z: number } | null {
@@ -937,7 +941,7 @@ export class FragmentSystem {
     if (at.ridge !== undefined) return at.ridge
     at.ridge = null
     const p = f.mesh.position
-    if (floor <= this.o.groundAt(p.x, p.z) + SUPPORT_GAP) return null
+    if (floor <= this.o.groundAt(p.x, p.z) + SUPPORT_GAP) return (f.ridgeWay = null)
     const c = this.corners
     writeCorners({ e, half: f.half, corners: c })
     const low = this.lowCorners
@@ -951,16 +955,18 @@ export class FragmentSystem {
     }
     for (let k = 0; k < 4; k++) {
       const i = low[k]!
-      if (surfaceAt(p.x + c[3 * i]!, p.y, p.z + c[3 * i + 2]!) >= floor - SUPPORT_GAP) return null
+      if (surfaceAt(p.x + c[3 * i]!, p.y, p.z + c[3 * i + 2]!) >= floor - SUPPORT_GAP) return (f.ridgeWay = null)
     }
+    // still sliding off the same ridge: the same way, or it would rock on it
+    if (f.ridgeWay) return (at.ridge = f.ridgeWay)
     const lowest = low[0]!
     const lx = c[3 * lowest]!, lz = c[3 * lowest + 2]!
     const tilt = c[3 * low[3]! + 1]! - c[3 * lowest + 1]!
     const d = Math.hypot(lx, lz)
     f.ridgeTries++
     const angle = f.seq * RIDGE_TURN + f.ridgeTries * RIDGE_TURN
-    at.ridge = tilt > SUPPORT_GAP && d > 1e-6 && f.ridgeTries === 1 ? { x: lx / d, z: lz / d } : { x: Math.cos(angle), z: Math.sin(angle) }
-    return at.ridge
+    f.ridgeWay = tilt > SUPPORT_GAP && d > 1e-6 && f.ridgeTries === 1 ? { x: lx / d, z: lz / d } : { x: Math.cos(angle), z: Math.sin(angle) }
+    return (at.ridge = f.ridgeWay)
   }
 
   private step(f: Live, dt: number, g: number): void {
@@ -1000,12 +1006,10 @@ export class FragmentSystem {
       if (pile > floor) {
         turning = this.restOnDebris(f, { g, dt, gy, sc, tip })
       } else if (ridge) {
-        // held up by its centre alone, on the edge of something narrower than itself (a sheet on the top of a book): it goes over, as off the edge of a pile
+        // held up by its centre alone, on the edge of something narrower than itself (a sheet on the top of a book): it slides off it (a push only, no turn: §12)
         f.vel.y = 0
         f.vel.x += ridge.x * TIP_SPEED * dt * 10
         f.vel.z += ridge.z * TIP_SPEED * dt * 10
-        f.ang.x += ridge.z * TIP_TURN * dt * 10
-        f.ang.z -= ridge.x * TIP_TURN * dt * 10
         // what holds it is measured again from where it slid to: off the edge, it falls
         f.floor = null
         turning = true
