@@ -5,7 +5,7 @@ import { shade } from '../util'
 export const COVER = 0.006
 const BOARD = 0.03
 const RAIL = 0.04
-const SPRING_WIDTH = 0.009
+export const SPRING_WIDTH = 0.009
 export const SPRING_THICK = 0.003
 
 export type SofaFrame = {
@@ -100,10 +100,14 @@ export function bedBase(c: Ctx, slatColour: number, frameTop: number, matTop: nu
   const pitch = (z1 - z0 - 0.07) / (slats - 1)
   for (let i = 0; i < slats; i++) c.b('wood', x0, frameTop - 0.02, z0 + i * pitch, x1, frameTop, z0 + i * pitch + 0.07, slatColour)
   c.b('wood', -0.03, frameTop - 0.06, z0, 0.03, frameTop - 0.02, z1, shade(slatColour, 0.8)) // centre rail under the slats
-  const m0 = -hw + 0.057
-  const m1 = hw - 0.057
-  const n0 = -hd + 0.065
-  const n1 = hd - 0.055
+  mattress(c, { x0: -hw + 0.057, x1: hw - 0.057, z0: -hd + 0.065, z1: hd - 0.055, bottom: frameTop, top: matTop })
+}
+
+export type MattressBox = { readonly x0: number; readonly x1: number; readonly z0: number; readonly z1: number; readonly bottom: number; readonly top: number }
+
+/** A foam core inside 6 mm cloth covers (underside, top, four sides) with a piping line, resting on whatever carries it at `bottom`. */
+export function mattress(c: Ctx, m: MattressBox): void {
+  const { x0: m0, x1: m1, z0: n0, z1: n1, bottom: frameTop, top: matTop } = m
   c.b('fabric', m0 + COVER, frameTop + COVER, n0 + COVER, m1 - COVER, matTop - COVER, n1 - COVER, 0xf2eee4) // foam core
   c.b('fabric', m0, frameTop, n0, m1, frameTop + COVER, n1, 0xd8d4c8) // cover, underside
   c.b('fabric', m0, matTop - COVER, n0, m1, matTop, n1, 0xeeeae0) // cover, top

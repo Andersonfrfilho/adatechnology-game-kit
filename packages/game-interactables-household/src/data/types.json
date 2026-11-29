@@ -314,6 +314,17 @@
     "massKg": 25
   },
   {
+    "id": "pouf",
+    "group": "seating",
+    "w": 0.45,
+    "d": 0.45,
+    "h": 0.42,
+    "y": 0,
+    "solid": true,
+    "pushable": true,
+    "massKg": 4
+  },
+  {
     "id": "dining_chair",
     "group": "seating",
     "w": 0.45,
@@ -322,6 +333,16 @@
     "y": 0,
     "solid": true,
     "massKg": 5
+  },
+  {
+    "id": "upholstered_chair",
+    "group": "seating",
+    "w": 0.46,
+    "d": 0.52,
+    "h": 0.92,
+    "y": 0,
+    "solid": true,
+    "massKg": 6
   },
   {
     "id": "bed_double",
@@ -344,6 +365,17 @@
     "solid": true,
     "pushable": true,
     "massKg": 30
+  },
+  {
+    "id": "box_bed",
+    "group": "seating",
+    "w": 1.38,
+    "d": 1.88,
+    "h": 0.72,
+    "y": 0,
+    "solid": true,
+    "pushable": true,
+    "massKg": 75
   },
   {
     "id": "bench",

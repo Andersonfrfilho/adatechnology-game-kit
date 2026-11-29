@@ -71,3 +71,76 @@ describe.each(['bed_double', 'bed_single'])('%s structure', (type) => {
     expect(parts.foam.filter((b) => lo(b, 'y') < 0.3 - 1e-6)).toEqual([])
   })
 })
+
+describe('pouf structure', () => {
+  const parts = of('pouf')
+  const deckTop = Math.max(...parts.wood.map((b) => hi(b, 'y')))
+  it('stands on wood feet and a plywood box that reaches them', () => {
+    const feet = parts.wood.filter((b) => lo(b, 'y') === 0)
+    expect(feet.length).toBe(4)
+    for (const foot of feet) expect(parts.wood.some((b) => lo(b, 'y') === hi(foot, 'y'))).toBe(true)
+  })
+  it('has one foam block of at least 12 cm on the deck, and no other solid cloth', () => {
+    expect(parts.foam.length).toBe(1)
+    expect(parts.foam[0]!.h).toBeGreaterThanOrEqual(FOAM_MIN)
+    expect(lo(parts.foam[0]!, 'y')).toBeCloseTo(deckTop, 6)
+    expect(parts.fabric.filter((b) => !parts.foam.includes(b)).every((b) => thinnest(b) <= 0.0061)).toBe(true)
+  })
+  it('has a seat on the top', () => {
+    expect(build('pouf').spec.seats!.length).toBe(1)
+  })
+})
+
+describe('box_bed structure', () => {
+  const parts = of('box_bed')
+  const strips = parts.metal
+  const baseTop = Math.max(...strips.map((s) => lo(s, 'y')))
+  it('has a wood box base on feet', () => {
+    expect(parts.wood.filter((b) => lo(b, 'y') === 0).length).toBeGreaterThanOrEqual(4)
+    expect(Math.max(...parts.wood.map((b) => hi(b, 'y')))).toBeCloseTo(baseTop, 6)
+  })
+  it('lays every spring strip across a head and a foot board', () => {
+    expect(strips.length).toBeGreaterThanOrEqual(8)
+    for (const strip of strips) {
+      const under = (z: number): boolean => parts.wood.some((r) => hi(r, 'y') === strip.y && lo(r, 'z') < z && hi(r, 'z') > z && lo(r, 'x') < strip.x && hi(r, 'x') > strip.x)
+      expect(under(lo(strip, 'z') + 0.001), 'board under the head end').toBe(true)
+      expect(under(hi(strip, 'z') - 0.001), 'board under the foot end').toBe(true)
+      expect(strip.h).toBeLessThan(0.005)
+    }
+  })
+  it('rests a separate foam-core mattress on the springs, with no solid cloth below it', () => {
+    const springTop = Math.max(...strips.map((s) => hi(s, 'y')))
+    expect(parts.foam.length).toBe(3)
+    const core = parts.foam.filter((b) => b.w > 1.2 && b.d > 1.7)
+    expect(core.length).toBe(1)
+    expect(core[0]!.h).toBeGreaterThanOrEqual(0.2)
+    expect(Math.min(...parts.foam.map((b) => lo(b, 'y')))).toBeGreaterThanOrEqual(springTop)
+    const cover = parts.fabric.filter((b) => thinnest(b) <= 0.0061 && b.w > 1.2 && b.d > 1.7)
+    expect(Math.min(...cover.map((b) => lo(b, 'y')))).toBeCloseTo(springTop, 6)
+  })
+  it('wraps the base in cloth covers', () => {
+    expect(parts.fabric.filter((b) => lo(b, 'y') < baseTop && thinnest(b) <= 0.0061).length).toBeGreaterThanOrEqual(4)
+  })
+})
+
+describe('upholstered_chair structure', () => {
+  const parts = of('upholstered_chair')
+  const pads = parts.fabric.filter((b) => thinnest(b) >= 0.04)
+  it('has wood legs reaching the floor, rear posts to the full height and a seat board', () => {
+    expect(parts.wood.filter((b) => lo(b, 'y') === 0).length).toBe(4)
+    expect(parts.wood.filter((b) => lo(b, 'y') === 0 && hi(b, 'y') > 0.9).length).toBe(2)
+    const board = parts.wood.find((b) => b.w > 0.4 && b.d > 0.4)!
+    expect(board).toBeDefined()
+  })
+  it('has a 5 cm seat pad on the board and a back pad, both real-thin foam under 6 mm covers', () => {
+    expect(pads.length).toBe(2)
+    for (const pad of pads) expect(thinnest(pad)).toBeLessThan(FOAM_MIN)
+    const board = parts.wood.find((b) => b.w > 0.4 && b.d > 0.4)!
+    expect(pads.some((b) => Math.abs(lo(b, 'y') - hi(board, 'y')) < 1e-6)).toBe(true)
+  })
+  it('has no solid cloth thicker than a pad and nothing under the seat board', () => {
+    expect(parts.fabric.filter((b) => thinnest(b) > 0.06)).toEqual([])
+    const board = parts.wood.find((b) => b.w > 0.4 && b.d > 0.4)!
+    expect(parts.fabric.filter((b) => lo(b, 'y') < lo(board, 'y'))).toEqual([])
+  })
+})

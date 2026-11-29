@@ -60,7 +60,11 @@ const WOOD_FAMILY = new Set(['wood_soft', 'wood_hard', 'mdf', 'plywood'])
 const METAL_FAMILY = new Set(['steel', 'aluminium', 'cast_iron', 'copper'])
 /** Thickness of the cloth over a foam piece of upholstery (m). */
 const UPHOLSTERY_COVER = 0.002
-const UPHOLSTERED = new Set(['sofa', 'armchair', 'bed_double', 'bed_single'])
+const UPHOLSTERED = new Set(['sofa', 'armchair', 'bed_double', 'bed_single', 'pouf', 'box_bed', 'upholstered_chair'])
+/** Thinnest cloth box that is foam under the cover (m): the covers are 6 mm, a cushion is 12 cm or more. */
+const FOAM_MIN = 0.12
+/** Types whose pads are real-thin (a dining chair's seat pad is 5 cm), so a thinner box is already foam. */
+const FOAM_MIN_BY_TYPE = { upholstered_chair: 0.04 }
 // render material key -> destruction material, where the type's body material is not the right answer for that key
 /** @type {Readonly<Record<string, Readonly<Record<string, string>>>>} */
 const KEY_OVERRIDES = {
@@ -72,6 +76,7 @@ const KEY_OVERRIDES = {
   armchair: { metal: 'spring_steel' },
   bed_double: { metal: 'spring_steel' },
   bed_single: { metal: 'spring_steel' },
+  box_bed: { metal: 'spring_steel' },
 }
 // a bowl filled to the brim spills over its lip at the first wobble of the load: it starts at most this much full
 const BOWL_FILL_MAX = 0.7
@@ -329,7 +334,7 @@ function materialFor(type, spec, key, box) {
   if (key === 'wood') return WOOD_FAMILY.has(body) ? body : 'wood_soft'
   if (key === 'fabric') {
     const thick = Math.min(box[3] - box[0], box[4] - box[1], box[5] - box[2])
-    return UPHOLSTERED.has(type) && thick >= 0.12 ? 'foam' : 'fabric'
+    return UPHOLSTERED.has(type) && thick >= (FOAM_MIN_BY_TYPE[type] ?? FOAM_MIN) ? 'foam' : 'fabric'
   }
   if (key === 'plant') return 'foliage'
   return body
