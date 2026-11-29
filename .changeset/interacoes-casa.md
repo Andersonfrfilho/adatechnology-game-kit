@@ -6,6 +6,7 @@
 '@adatechnology/game-interactables-household': minor
 '@adatechnology/game-interactables-three': minor
 '@adatechnology/game-test-room': minor
+'@adatechnology/game-destruction-three': minor
 ---
 
 Os objetos da casa fazem o que o spec deles diz. `TestableItem.controls` (contrato novo, `ItemControls`) dá a cada objeto os controles dele; o
@@ -22,3 +23,6 @@ empurrado (`pushable`). O E com mais de uma ação no objeto mirado abre a escol
 primeira já marcada; com uma só, faz direto. Empurrar vira escolha: E de novo solta. O passo do jogador para fora de algo que entrou no corpo (uma porta que
 abre sobre ele) não é mais recusado pela sobreposição de que ele está saindo (`stepOut`): a porta aberta sobre o jogador o faz recuar e abre inteira.
 `FluidWorld.decant` (game-fluids) despeja de um recipiente num pote que não é do mundo de líquidos.
+A porta de um objeto fixo aberta deixa de parar o jogador onde ficava fechada: a sala guardava a caixa do objeto até ele se mexer inteiro (as partes que se
+mexem dentro dele não contavam); agora a parte que se mexe (porta, tampa, registro) mede de novo o objeto na sala e no mundo físico
+(`DestructionRenderer.markPartsMoved`, novo). Com isso o jogador entra no box pela porta aberta.

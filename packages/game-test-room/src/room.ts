@@ -4056,6 +4056,9 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
    * not spin on its own centre into the body next to it.
    */
   const followPart = (e: Entry, id: string, obj: THREE_NS.Object3D, rest: { p: Vec3; r: Vec3 }): void => {
+    // what the object collides as follows the part (a door swung open no longer stops a body where it stood closed)
+    renderer.markPartsMoved(e.so.objectId)
+    bodyBoxes.delete(e.so.objectId)
     const ps = specs.get(e.so.objectId)?.parts.find((p) => p.id === id)
     if (!ps || !obj.parent || !world.part(e.so.objectId, id)) return
     const root = e.so.root
