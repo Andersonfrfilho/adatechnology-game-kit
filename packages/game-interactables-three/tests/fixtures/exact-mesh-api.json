@@ -849,45 +849,78 @@
   ]
  },
  "household/sofa:high": {
-  "hash": "c336274",
+  "hash": "ec4aef08",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 980f58d6",
    "0/1 Mesh 749e8edd",
-   "0/2 Mesh ebcbded7"
+   "0/2 Mesh 2854b6f5",
+   "0/3 Mesh 7006f0e5"
   ]
  },
  "household/armchair:high": {
-  "hash": "89de3f63",
+  "hash": "7ef00c10",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 8a9ac3bc",
    "0/1 Mesh 215b463c",
-   "0/2 Mesh c74c9bd5"
+   "0/2 Mesh 92bf6871",
+   "0/3 Mesh f7c5b0ea"
+  ]
+ },
+ "household/pouf:high": {
+  "hash": "86d5b3bc",
+  "nodes": [
+   "0 Group 99159f93",
+   "0/0 Mesh 7587e913",
+   "0/1 Mesh ab1cc0a1",
+   "0/2 Mesh 4da47820"
   ]
  },
  "household/dining_chair:high": {
-  "hash": "a3a0286b",
+  "hash": "1ae35de0",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 268cba42",
-   "0/1 Mesh f128d2d8"
+   "0/1 Mesh 3a13b4bc",
+   "0/2 Mesh 6ba643f8"
+  ]
+ },
+ "household/upholstered_chair:high": {
+  "hash": "3d7361c7",
+  "nodes": [
+   "0 Group 99159f93",
+   "0/0 Mesh 53a01482",
+   "0/1 Mesh c9bee840",
+   "0/2 Mesh 11a00a7b"
   ]
  },
  "household/bed_double:high": {
-  "hash": "f4f9d2ec",
+  "hash": "f216e738",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 66bb437d",
-   "0/1 Mesh 15ebac1e"
+   "0/1 Mesh 5e0d63fe",
+   "0/2 Mesh 1712ddb9"
   ]
  },
  "household/bed_single:high": {
-  "hash": "dc23c2c3",
+  "hash": "ed3307ad",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 354bfd5d",
-   "0/1 Mesh 2b9d8d01"
+   "0/1 Mesh 1ef77fe4",
+   "0/2 Mesh 8fc2292e"
+  ]
+ },
+ "household/box_bed:high": {
+  "hash": "59c297ce",
+  "nodes": [
+   "0 Group 99159f93",
+   "0/0 Mesh 4ef88c59",
+   "0/1 Mesh a03705f3",
+   "0/2 Mesh b03bd35b",
+   "0/3 Mesh 3dc5d60"
   ]
  },
  "household/bench:high": {
@@ -1090,11 +1123,12 @@
   ]
  },
  "household/bunk_bed:high": {
-  "hash": "adaa5af2",
+  "hash": "9875b230",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh ff3125a1",
-   "0/1 Mesh ea88f3ec"
+   "0/1 Mesh dbe78bcd",
+   "0/2 Mesh 3b1e70ea"
   ]
  },
  "household/wood_stove:high": {
@@ -1948,11 +1982,25 @@
    "0/0 Mesh 1c5c1ea6"
   ]
  },
+ "household/pouf:game": {
+  "hash": "69bb0c62",
+  "nodes": [
+   "0 Group 99159f93",
+   "0/0 Mesh 7f80f8a0"
+  ]
+ },
  "household/dining_chair:game": {
   "hash": "2310deb3",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh b8b00125"
+  ]
+ },
+ "household/upholstered_chair:game": {
+  "hash": "12c1c301",
+  "nodes": [
+   "0 Group 99159f93",
+   "0/0 Mesh 6dc83873"
   ]
  },
  "household/bed_double:game": {
@@ -1967,6 +2015,13 @@
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh d3238897"
+  ]
+ },
+ "household/box_bed:game": {
+  "hash": "1f21a922",
+  "nodes": [
+   "0 Group 99159f93",
+   "0/0 Mesh 5b96630c"
   ]
  },
  "household/bench:game": {
