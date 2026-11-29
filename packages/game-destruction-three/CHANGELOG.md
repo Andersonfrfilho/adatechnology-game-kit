@@ -1,5 +1,23 @@
 # @adatechnology/game-destruction-three
 
+## 1.3.1
+
+### Patch Changes
+
+- 1089cc5: Destroço leve deita conforme o tamanho: no chão, o tombo sai do peso sobre o pé (torque m·g × alavanca sobre a inércia em torno do pé), o quique é um impulso no ponto de contato com a inércia real do fragmento e só quica o que subiria mais que 5% da sua menor meia-espessura. Sem taxa fixa de 7/s nem limiar de 0,6 m/s no chão; sobre outro destroço (pilha) as regras continuam as de antes.
+- b875820: A lasca apoiada em várias outras fica parada quando o centro dela está sobre a área onde ela toca as outras (o polígono de apoio, como um corpo em repouso), e não só
+  quando está sobre uma delas: atravessada sobre o vão entre duas, ou sobre três em volta do centro, ela não treme mais de um lado para o outro. A pilha de lascas some de
+  cima para baixo: a de baixo espera a de cima sumir, e nada cai quando a lasca de baixo vai embora. A peça feita só de cilindros (o registro de um chuveiro) rola com
+  resistência de rolagem e para, como a peça redonda.
+- 54fe72b: O empurrão que começa a queda do que ficou sem pé ou sem chão (`goOverIfBalanced`, `checkUndermined`) não cria mais energia. O ponto do empurrão de
+  `goOverIfBalanced` é medido a partir do centro em volta do qual o impulso gira a peça (`PieceSystem.centerOf`), não do centro das caixas desenhadas: a mesa
+  de 4,4 m deitada de lado era empurrada com um braço de 2,25 m onde o alcance é 1,17 m. E a velocidade do empurrão deixa de ser 0,6 m/s fixos: é
+  0,13·√(g·h), h a altura do centro sobre o chão dos pés (número de Froude constante), então a fração da queda que ele dá é a mesma em todo tamanho. O 0,13 dá
+  os 0,6 m/s de antes no centro mais alto do catálogo (pérgola, 2,06 m): nenhuma peça no tamanho do catálogo é empurrada mais forte; as baixas, mais devagar
+  (uma cama, 0,26 m/s).
+- Updated dependencies [0ff8c0d]
+  - @adatechnology/game-destruction@0.30.3
+
 ## 1.3.0
 
 ### Minor Changes
