@@ -1089,11 +1089,16 @@ export function installCarsExtra(fx: FleetContext): void {
         const ry = roofAt(gh, px),
           yc = (gh.belt + ry) / 2 + 0.005,
           hh = ry - gh.belt - 0.1
-        c.roundBox(width, hh, 0.003, 0.0015, GLOSS, px, yc, sd * (halfAt(gh.Wg, T, yc) + 0.004), { rot: [-sd * tang, 0, 0] }).castShadow = false
+        const m = c.roundBox(width, hh, 0.003, 0.0015, GLOSS, px, yc, sd * (halfAt(gh.Wg, T, yc) + 0.004), { rot: [-sd * tang, 0, 0] })
+        m.castShadow = false
+        return m
       }
       ;(s.blackPillars || []).forEach((px) => bar(px, 0.118))
       // the window channel where the door's window ends (doorGlassSplits): as wide as the gap between the two panes
-      ;(glassDivisions.get(c) ?? []).forEach((px) => bar(px, 2 * DIVISION_HALF - 0.002))
+      // hidden while the door stands open, never left standing alone in the opening
+      ;(glassDivisions.get(c) ?? []).forEach((px) => {
+        bar(px, 2 * DIVISION_HALF - 0.002).userData.doorChannel = true
+      })
       const mx = gh.fb - 0.22,
         my = gh.belt + 0.09,
         mz0 = halfAt(gh.Wg, T, my),
@@ -1110,7 +1115,7 @@ export function installCarsExtra(fx: FleetContext): void {
           x = seamOnDoorEdge(r.length ? r[0] : (q as number), edges),
           y0 = r.length ? r[1] : by + 0.09,
           y1 = r.length ? r[2] : gh.belt - 0.03
-        c.roundBox(0.008, y1 - y0, 0.006, 0.003, MT.dark, x, (y0 + y1) / 2, sd * (hw + 0.001))
+        doorSeam(c, S, sd, x, y0, y1)
       })
       ;(s.handles || []).forEach(function (x) {
         c.roundBox(
@@ -1301,6 +1306,21 @@ export function installCarsExtra(fx: FleetContext): void {
   function roofLamp(c: VehicleContext, x: number, y: number, z: number) {
     c.cylinder(0.07, 0.055, 0.1, MT.steel, x, y, z, 'x')
     c.cylinder(0.06, 0.06, 0.012, MT.head, x + 0.055, y, z, 'x')
+  }
+  /** Pieces of a door's shut line along the side: one dark thread laid on the skin, so a curved side shows all of it, not the dashes a straight bar leaves where it dips under the skin. */
+  const SEAM_POINTS = 14
+  function doorSeam(c: VehicleContext, S: Surf, sd: number, x: number, y0: number, y1: number) {
+    const pts: Vector3[] = []
+    for (let k = 0; k <= SEAM_POINTS; k++) {
+      const y = y0 + ((y1 - y0) * k) / SEAM_POINTS,
+        h = S.hit(new V3(x, y, sd * (S.hw + 1)), new V3(0, 0, -sd), 'M')
+      pts.push(h ? h.p.clone().addScaledVector(h.n, 0.001) : new V3(x, y, sd * (S.hw + 0.001)))
+    }
+    const t = c.tube(pts, 0.003, MT.dark, { seg: SEAM_POINTS, rs: 4 })
+    t.castShadow = false
+    // the door finds it at its edge and hides it while it stands open (isDoorSeam)
+    t.userData.doorSeam = true
+    return t
   }
   function sm(t: number) {
     t = clamp(t, 0, 1)
@@ -1959,7 +1979,8 @@ export function installCarsExtra(fx: FleetContext): void {
                 [1.75, 0.8],
                 [0.6, 0.82],
                 [-0.6, 0.835],
-                [-1.82, 0.85],
+                // it ends where the taillight wraps onto the side, never running into the lamp
+                [-1.6, 0.845],
               ],
               { col: hex, h: 0.024 },
             )

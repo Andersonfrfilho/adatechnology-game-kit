@@ -21,8 +21,10 @@ const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_fron
    that reaches past its edges (the cabin's trim panel, drawn per seat row and up to 27 cm longer than the door) became cut at the door's edges, the part over
    the door going with it and the rest staying on the body: the two torn doors leave four pieces of trim behind (940 to 944 nodes). Retaken when a door's
    skin stopped where the side turns in under the car (the rocker stays on the body) and the door gaps were drawn on the door's edges: the sedan's
-   gaps moved up to 6 cm, its headliner follows its roof and one piece less is cut off the rocker (944 to 943 nodes). */
-const GOLDEN_DIGEST = '943:2489477898'
+   gaps moved up to 6 cm, its headliner follows its roof and one piece less is cut off the rocker (944 to 943 nodes). Retaken when the door gaps became
+   a thread laid on the curve of the side (a straight bar showed only in dashes) and a torn door's inner panel became the flat plane behind the cabin's
+   card, closing only the panel and not the creases on it: the same 943 nodes, other vertices. */
+const GOLDEN_DIGEST = '943:2721499711'
 
 function digestOf(root: Object3D): string {
   let h = 2166136261

@@ -119,6 +119,23 @@ Mudam 24 modelos; as referências deles e a régua de cascos K3/K4 foram regrava
 (K4 -1085 bolas, K3 -1445), mas 32 lados sobem no K4 (até 9,3%) e 29 no K3 (até 22%): a divisão adaptativa redistribui os 256 cascos quando
 o forro sai deles e entram as peças de vidro novas.
 
+**Vão da porta aberta, terceira rodada** (2026-11-29, mais prints do Anderson no mesmo `family_hatch`):
+
+- *Arco da roda cortado e pneu cortado*: a faixa pintada que contorna o vão descia reta pela borda da porta de trás, por cima do arco e do
+  pneu. Agora cada ponto dela que cai sobre a roda ou sobre o forro escuro do arco sobe até onde a lataria começa (`doorEdges`, `visual.ts`),
+  e a faixa segue o arco.
+- *Pontos pretos na lataria*: a linha da porta era uma barra reta a uma largura fixa do carro; a lateral curva a escondia e só sobravam pedaços.
+  Agora ela é um fio sobre a lataria (`doorSeam` nos dois construtores, `userData.doorSeam`), contínuo de cima a baixo, e não é casco de colisão.
+- *Barra preta solta no alto do vão*: o canal onde o vidro da porta termina (`userData.doorChannel`) ficava em pé no vão; agora some enquanto a
+  porta está aberta (a moldura da própria porta fecha o vidro dela).
+- *Topo da porta repartido*: o painel de dentro da porta acompanhava a curva da lataria e cruzava o forro da porta que a cabine desenha, e os
+  frisos sobre a porta ganhavam um painel e uma dobra próprios (piscavam). Agora o painel de dentro é o plano reto logo atrás do forro
+  (`flat` em `doorShell`, pelo menos `DOOR_SHELL_MIN_DEPTH` atrás da lataria), e a casca fecha só a chapa (`DOOR_SHELL_PANEL`).
+- *Friso entrando na lanterna*: o friso do `family_hatch` termina antes da lanterna.
+
+Mudam 14 modelos (a linha da porta); as referências deles foram regravadas. Na régua de cascos, os 14 somam K4 -1206 e K3 -1333; 7 lados
+sobem no K4 (o maior, `taxi` de lado, +41, 1,5%) e 6 no K3 (`taxi` de lado, +28, 1,2%), pela redistribuição dos cascos sem a barra reta.
+
 ## Vidro embaçado por dentro
 
 Desde 2026-11-05: `createWindshieldMist` (`game-vehicles-three`) põe uma película clara em cada vidro do `context.glass`, **filha do próprio vidro** (desce com a

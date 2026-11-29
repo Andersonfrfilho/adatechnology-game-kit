@@ -58,7 +58,7 @@ const Z_FIGHTING_FIXES: ReadonlySet<string> = new Set(['hatch', 'seda', 'picape'
 // divided at its edge and the part of it behind the door is a fixed pane or the body. Their triangles, fused classes and damageable boxes are the ones recorded
 // after that change (fixtures/team-golden/lite-door-glass.json, written by `UPDATE_DOOR_GLASS=1`); the draw calls, size and colour stay the page's.
 // Same review, second round: the hatch's headliner follows its roof, which slopes down to the rear glass (it stood through it), in one bent piece.
-const DOOR_GLASS_FIXES: ReadonlySet<string> = new Set(['hatch', 'suv'])
+const DOOR_GLASS_FIXES: ReadonlySet<string> = new Set(['hatch', 'seda', 'suv'])
 const AFTER_DOOR_GLASS = doorGlass as unknown as Record<string, { classes?: Record<string, unknown>; damageables?: unknown[]; triangles?: number }>
 const RECORD_DOOR_GLASS = process.env.UPDATE_DOOR_GLASS === '1'
 const recorded: Record<string, { classes?: Record<string, unknown>; damageables?: unknown[]; triangles?: number }> = {}
