@@ -31,7 +31,7 @@ import { createFixtureStreams } from './fixture-streams.js'
 /** @typedef {import('@adatechnology/game-contracts').PartSolid} PartSolid */
 /** @typedef {BodyPiece | MoverPiece} AnyPiece */
 /** @typedef {import('@adatechnology/game-contracts').PartSpec} DestructionPart */
-/** @typedef {{ explodes?: PartDestruction['explodes']; contains?: PartDestruction['contains']; mass?: number; hp?: number; thickness?: number; anchored?: boolean; reinforcement?: DestructionPart['reinforcement']; units?: DestructionPart['units']; structure?: DestructionPart['structure'] }} PartExtra */
+/** @typedef {{ explodes?: PartDestruction['explodes']; contains?: PartDestruction['contains']; mass?: number; hp?: number; thickness?: number; anchored?: boolean; reinforcement?: DestructionPart['reinforcement']; units?: DestructionPart['units']; structure?: DestructionPart['structure']; layers?: DestructionPart['layers'] }} PartExtra */
 /** @typedef {[number, number, number]} Triple */
 /** @typedef {NonNullable<import('@adatechnology/game-contracts').DestructibleSpec['joints']>[number]['kind']} JointKind */
 /** @typedef {{ position: Triple; rotation: Triple }} PartPose */
@@ -58,6 +58,8 @@ const STRETCH_DIAMETERS = 2.5
 const STRETCH_JOINT = { reinforced: 'rebar', plain: 'weld' }
 const WOOD_FAMILY = new Set(['wood_soft', 'wood_hard', 'mdf', 'plywood'])
 const METAL_FAMILY = new Set(['steel', 'aluminium', 'cast_iron', 'copper'])
+/** Thickness of the cloth over a foam piece of upholstery (m). */
+const UPHOLSTERY_COVER = 0.002
 const UPHOLSTERED = new Set(['sofa', 'armchair', 'bed_double', 'bed_single'])
 // render material key -> destruction material, where the type's body material is not the right answer for that key
 /** @type {Readonly<Record<string, Readonly<Record<string, string>>>>} */
@@ -614,6 +616,8 @@ function analyse(hh, type, GT) {
     if (own?.explodes) extra.explodes = { ...own.explodes }
     if (own?.contains) extra.contains = { ...own.contains }
     if (targetMass) extra.mass = round(Math.max(0.01, (targetMass * weight(pc)) / totalWeight), 3)
+    // upholstery: a foam piece is drawn as its cloth, so the cloth is a cover over the foam (`layers`): a round makes a hole in it, rounds in one place tear it and bare the foam
+    if (pc.material === 'foam' && pc.key === 'fabric') extra.layers = [{ material: 'fabric', thickness: UPHOLSTERY_COVER, faces: 'both' }]
     if (pc.material === 'glass') extra.hp = 20
     if (pc.material === 'tempered_glass') extra.hp = 40
     const thin = THICKNESS[pc.material]
