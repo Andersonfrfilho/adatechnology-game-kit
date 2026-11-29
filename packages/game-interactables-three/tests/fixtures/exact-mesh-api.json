@@ -759,15 +759,17 @@
   ]
  },
  "household/service_entrance:high": {
-  "hash": "fbcf38c8",
+  "hash": "4b0fb3b3",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 7a06c740",
    "0/1 Mesh 26e63a64",
    "0/2 Mesh 144edaa6",
-   "0/3 Group 2f4ffa5",
-   "0/3/0 Mesh cd1d42d0",
-   "0/3/1 Mesh 6d98f14e"
+   "0/3 Group 8678f9cd",
+   "0/3/0 Mesh 3e27ebbf",
+   "0/4 Group 46e036ce",
+   "0/4/0 Mesh d880835f",
+   "0/4/1 Mesh b433bbf3"
   ]
  },
  "household/service_mast:high": {
@@ -790,15 +792,17 @@
   ]
  },
  "household/power_meter:high": {
-  "hash": "f6e0c9c1",
+  "hash": "1779fff7",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh f4b1ebbb",
-   "0/1 Mesh cf2b6863",
-   "0/2 Group 20d1a0d5",
-   "0/2/0 Mesh 4e5b34ef",
-   "0/2/1 Mesh ba6b2ee9",
-   "0/2/2 Mesh 9ed2f9a9"
+   "0/1 Mesh d6e91b5c",
+   "0/2 Group f67059d2",
+   "0/2/0 Mesh 692c4059",
+   "0/3 Group d2f7cda0",
+   "0/3/0 Mesh c810a146",
+   "0/3/1 Mesh 9dc1b920",
+   "0/3/2 Mesh 49bc1f50"
   ]
  },
  "household/conduit_run:high": {
@@ -1847,13 +1851,15 @@
   ]
  },
  "household/service_entrance:game": {
-  "hash": "927eadaa",
+  "hash": "368cf65",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 7605898d",
-   "0/1 Group 5050a01f",
-   "0/1/0 Mesh 72cc9519",
-   "0/1/1 Mesh cd6a7752"
+   "0/1 Group 4b6ee42f",
+   "0/1/0 Mesh 63d0a2c9",
+   "0/2 Group 3810d0a8",
+   "0/2/0 Mesh 3c874d0",
+   "0/2/1 Mesh de7642e5"
   ]
  },
  "household/service_mast:game": {
@@ -1875,13 +1881,15 @@
   ]
  },
  "household/power_meter:game": {
-  "hash": "a6d361f6",
+  "hash": "5fa26592",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh ebc199eb",
-   "0/1 Group 6c6b0146",
-   "0/1/0 Mesh 4ddd003d",
-   "0/1/1 Mesh 207e9d29"
+   "0/0 Mesh 37c603ea",
+   "0/1 Group d3627f15",
+   "0/1/0 Mesh 63d0a2c9",
+   "0/2 Group 20d1a0d5",
+   "0/2/0 Mesh 1daf54d0",
+   "0/2/1 Mesh cf8daa74"
   ]
  },
  "household/conduit_run:game": {

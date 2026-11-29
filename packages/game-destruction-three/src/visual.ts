@@ -1,5 +1,5 @@
 import type * as THREE_NS from 'three'
-import type { Dent } from '@adatechnology/game-destruction'
+import type { Dent, Vec3 } from '@adatechnology/game-destruction'
 import { markPositionsWritten, rangesWrittenSince } from '@adatechnology/game-shapes-three'
 import { BEND_SMOOTH_RADIUS, bendPositions } from './bend'
 import { heatColor } from './heat'
@@ -28,6 +28,12 @@ function colorOf(m: THREE_NS.Material): THREE_NS.Color | null {
   const c = (m as THREE_NS.MeshStandardMaterial).color
   return c && (c as THREE_NS.Color).isColor ? c : null
 }
+
+/**
+ * Marks one mesh keeps before its oldest goes (a hole and its crater are two): the marks stay while the object exists (`docs/criterios-fisica-objetos.md`, 18), so a post
+ * that takes a hundred rounds keeps them all; the renderer's cap over every mesh (`decalCap`) still bounds the scene.
+ */
+export const MESH_DECAL_CAP = 240
 
 /** Shared resources for decals (one geometry, a few materials) created lazily and disposed together. */
 export class DecalKit {
@@ -715,6 +721,27 @@ export class Visuals {
     return best ? best.point : worldPoint
   }
 
+  /** The nearest face of `meshes` along a ray between `near` and `far` (world), with its world normal turned against the ray; null when the ray meets none of them. */
+  traceMeshes(meshes: readonly MeshVis[], query: { readonly origin: Vec3; readonly direction: Vec3; readonly near: number; readonly far: number }): { distance: number; normal: Vec3 } | null {
+    const [ox, oy, oz] = query.origin
+    const [dx, dy, dz] = query.direction
+    this.ray.set(new this.THREE.Vector3(ox, oy, oz), new this.THREE.Vector3(dx, dy, dz))
+    this.ray.near = query.near
+    this.ray.far = query.far
+    const hits: THREE_NS.Intersection[] = []
+    for (const mv of meshes) {
+      this.flushRebuilds(false, mv.mesh)
+      mv.mesh.updateWorldMatrix(true, false)
+      this.meshRays.raycast(mv.mesh, this.ray, hits)
+    }
+    let best: THREE_NS.Intersection | null = null
+    for (const h of hits) if (h.face && (!best || h.distance < best.distance)) best = h
+    if (!best?.face) return null
+    const n = best.face.normal.clone().transformDirection(best.object.matrixWorld)
+    if (n.x * dx + n.y * dy + n.z * dz > 0) n.negate()
+    return { distance: best.distance, normal: [n.x, n.y, n.z] }
+  }
+
   /** Decal pose in mesh space: position and a rotation taking +Z to the surface normal. */
   private decalPose(mesh: Mesh, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, lift: number): { s: number; pos: THREE_NS.Vector3; quat: THREE_NS.Quaternion } {
     mesh.updateWorldMatrix(true, false)
@@ -730,7 +757,7 @@ export class Visuals {
     mv.mesh.add(decal.obj)
     mv.decals.push(decal)
     this.decalCount++
-    while (mv.decals.length > 48 || this.decalCount > this.decalCap) {
+    while (mv.decals.length > MESH_DECAL_CAP || this.decalCount > this.decalCap) {
       const old = mv.decals.shift()
       if (!old) break
       this.disposeDecal(old)
@@ -790,6 +817,17 @@ export class Visuals {
     disc.quaternion.copy(quat)
     disc.scale.setScalar((Math.max(0.004, diameter) * 0.5 * 1.25) / s)
     disc.renderOrder = 2
+    this.addDecal(mv, { obj: disc })
+  }
+
+  /** The shadow in the middle of a gap a unit left (`addSpall` is its broken rim), half a millimetre over the rim so the two never fight for the same depth. */
+  addGapShadow(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, radius: number, color: number): void {
+    const { s, pos, quat } = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.002)
+    const disc = new this.THREE.Mesh(this.kit.discGeometry(), this.kit.patchMaterial(color))
+    disc.position.copy(pos)
+    disc.quaternion.copy(quat)
+    disc.scale.setScalar(Math.max(0.005, radius) / s)
+    disc.renderOrder = 1
     this.addDecal(mv, { obj: disc })
   }
 

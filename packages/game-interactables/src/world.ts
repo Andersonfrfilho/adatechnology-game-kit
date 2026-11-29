@@ -156,6 +156,8 @@ export function createWorld(options: WorldOptions = {}): World {
   let locale = options.locale ?? 'en'
   let table = resolveStrings(locale, options.strings)
   let grid = options.grid ?? true
+  // the main breaker of the service entrance, after the meter: off, nothing of the building has power whatever the grid and its circuits say
+  let main = true
   let rain = options.rain ?? 0
   let wind: [number, number] = options.wind ? [options.wind[0], options.wind[1]] : [0, 0]
   let defaultTank: string | null = null
@@ -545,7 +547,7 @@ export function createWorld(options: WorldOptions = {}): World {
 
   function devicePowered(o: ObjState, d: DeviceState): boolean {
     if (d.spec.electric === false) return true
-    if (!grid) return false
+    if (!grid || !main) return false
     if (d.spec.circuit) return breaker(d.spec.circuit)
     if (d.spec.socket === undefined) return false
     const sid = plugs.get(gid(o, d.spec.id))
@@ -1054,6 +1056,11 @@ export function createWorld(options: WorldOptions = {}): World {
         def = on ? 'prompt.breaker_off' : 'prompt.breaker_on'
         break
       }
+      case 'toggle_main': {
+        state = main ? 'on' : 'off'
+        def = main ? 'prompt.main_off' : 'prompt.main_on'
+        break
+      }
       case 'toggle_fixture': {
         const on = !!o.fixtures.get(a.fixture)?.on
         state = on ? 'on' : 'off'
@@ -1128,7 +1135,8 @@ export function createWorld(options: WorldOptions = {}): World {
         const p = c?.access ? o.parts.get(c.access) : undefined
         return p && gated(o, p) ? 'requires_open' : null
       }
-      case 'toggle_breaker': {
+      case 'toggle_breaker':
+      case 'toggle_main': {
         const rocker = a.part ? o.parts.get(a.part) : undefined
         return rocker && gated(o, rocker) ? 'requires_open' : null
       }
@@ -1346,6 +1354,14 @@ export function createWorld(options: WorldOptions = {}): World {
         const on = !breaker(a.circuit)
         if (a.part) setPartTarget(o, a.part, on ? 1 : 0)
         world.power.setBreaker(a.circuit, on)
+        return true
+      }
+      case 'toggle_main': {
+        const rocker = a.part ? o.parts.get(a.part) : undefined
+        if (rocker && gated(o, rocker)) return false
+        const on = !main
+        if (a.part) setPartTarget(o, a.part, on ? 1 : 0)
+        world.power.setMain(on)
         return true
       }
       case 'toggle_fixture':
@@ -1630,6 +1646,7 @@ export function createWorld(options: WorldOptions = {}): World {
       version: 1,
       objects,
       grid,
+      main,
       breakers: Object.fromEntries(breakers),
       seats: Object.fromEntries([...seats].map(([a, s]) => [a, { object: s.object, seat: s.seat }])),
       defaultTank,
@@ -1692,6 +1709,7 @@ export function createWorld(options: WorldOptions = {}): World {
       }
     }
     grid = state.grid
+    main = state.main ?? true
     breakers.clear()
     for (const [k, v] of Object.entries(state.breakers)) breakers.set(k, v)
     seats.clear()
@@ -1735,7 +1753,17 @@ export function createWorld(options: WorldOptions = {}): World {
         if (on === grid) return
         const before = powerSnapshot()
         grid = on
-        emit({ type: 'power', grid })
+        emit({ type: 'power', grid, main })
+        emitPowerChanges(before)
+      },
+      get main() {
+        return main
+      },
+      setMain(on) {
+        if (on === main) return
+        const before = powerSnapshot()
+        main = on
+        emit({ type: 'power', grid, main })
         emitPowerChanges(before)
       },
       setBreaker(circuit, on) {

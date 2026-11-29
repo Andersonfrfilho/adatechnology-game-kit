@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 import { MeshRayProbe } from '../src/mesh-ray-probe'
-import { Visuals } from '../src/visual'
+import { MESH_DECAL_CAP, Visuals } from '../src/visual'
 
 const SLABS = 40
 const HOLES = 120
@@ -338,7 +338,7 @@ describe('the probe gives the hits of mesh.raycast without visiting every triang
     const tested = spy.mock.calls.length
     spy.mockRestore()
     expect(tested).toBeLessThan(HOLES * 40)
-    expect(mv.decals.length).toBe(Math.min(48, HOLES))
+    expect(mv.decals.length).toBe(Math.min(MESH_DECAL_CAP, HOLES))
   })
 
   it.each([

@@ -107,6 +107,8 @@ export class FakeWorld {
   /** Objects a test says are fixed where they were laid (`DestructibleSpec.fixed`). */
   fixed = new Set<string>()
 
+  setSurfaceTracer(): void {}
+
   fixedInPlace(id: string): boolean {
     return this.fixed.has(id) && this.anchoredParts(id).length > 0
   }

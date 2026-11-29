@@ -121,6 +121,7 @@ export function serviceEntrance(c: Ctx): void {
   c.rod('plain', 'z', 0, my + 0.28, mz + 0.045, 0.07, 0.004, 0xe8e8e0)
   for (let i = 0; i < 4; i++) c.b('plain', -0.06 + i * 0.03, my + 0.34, mz + 0.047, -0.04 + i * 0.03, my + 0.37, mz + 0.05, 0x2a2a2a)
   c.b('plain', -0.06, my + 0.12, mz + 0.03, 0.06, my + 0.2, mz + 0.045, 0x4a4a4e) // breaker
+  mainBreaker(c, [0, my + 0.16, mz + 0.045], 'meter_door')
   c.part(
     'meter_door', [-mx, my + 0.25, mz + 0.062], { kind: 'hinge', axis: [0, 1, 0], angle: -1.7 },
     () => {
@@ -371,6 +372,23 @@ export function electricalPanel(c: Ctx): void {
   c.spec.colliders = []
 }
 
+/**
+ * The main breaker of a padrão (after the meter, NBR 5410): its lever is a rocker standing out of the breaker's face at `at` (object-local), reached with the box's door
+ * open (`door`), and it switches the whole building (`toggle_main`, `World.power.setMain`).
+ */
+function mainBreaker(c: Ctx, at: Vec3, door: string): void {
+  const [x, y, z] = at
+  c.part(
+    'main_breaker', [x, y, z], { kind: 'rocker', axis: [1, 0, 0], angle: 0.5 },
+    () => {
+      // one block, in the red of a main breaker's lever: a mark of another colour on it would be one more draw
+      c.b('plain', x - 0.012, y - 0.022, z, x + 0.012, y + 0.022, z + 0.014, 0xc83a2a)
+    },
+    { t0: 1, requires: door, at: false, noSweep: true },
+  )
+  c.interact('toggle_main_breaker', [round3(x), round3(y), round3(z + 0.03)], { do: 'toggle_main', part: 'main_breaker' }, 'prompt.main_breaker', 1.4)
+}
+
 /** Utility meter box: grey case, a dial meter behind a glass window in the door, a lead seal on the latch. */
 export function powerMeter(c: Ctx): void {
   const { hw, hd, h, y0 } = c
@@ -387,6 +405,8 @@ export function powerMeter(c: Ctx): void {
   for (let i = 0; i < 5; i++) c.b('plain', cx - 0.05 + i * 0.02, cy + 0.025, sh.iz0 + 0.048, cx - 0.034 + i * 0.02, cy + 0.05, sh.iz0 + 0.05, 0x2a2a2a) // digits
   c.rod('plain', 'z', cx, cy - 0.02, sh.iz0 + 0.049, 0.026, 0.002, 0xd8d0c0) // rotating disc seen through the slot
   c.b('plain', cx - 0.05, y0 + 0.025, sh.iz0, cx + 0.05, y0 + 0.07, sh.iz0 + 0.04, 0x4a4a4e) // terminal block
+  c.b('plain', cx + 0.055, y0 + 0.025, sh.iz0, cx + 0.085, y0 + 0.075, sh.iz0 + 0.03, 0x4a4a4e) // main breaker
+  mainBreaker(c, [cx + 0.07, y0 + 0.05, sh.iz0 + 0.03], 'door')
   const px = -hw + 0.004
   const f = 0.028
   const wy0 = y0 + 0.02

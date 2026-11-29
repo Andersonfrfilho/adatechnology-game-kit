@@ -23,7 +23,7 @@ import { createFixtureStreams } from './fixture-streams.js'
 /** @typedef {import('@adatechnology/game-contracts').TestableItem} TestableItem */
 /** @typedef {'box' | 'cylinder' | 'plane' | 'leaf' | 'lathe'} PrimFn */
 /** @typedef {{ key: string; aabb: number[]; vol: number }} PrimShape */
-/** @typedef {PrimShape & { fn: PrimFn; args: unknown[] }} Prim */
+/** @typedef {PrimShape & { fn: PrimFn; args: unknown[]; member?: number }} Prim */
 /** @typedef {{ id: string; pivot: number[]; ry: number; prims: Prim[] }} PartRecord */
 /** @typedef {{ indices: number[]; box: number[]; vol: number; keys: Set<string>; area: Record<string, number> }} Cluster */
 /** @typedef {{ id: string; indices: number[]; box: number[]; vol: number; material: string; key: string; mover: false; tag?: undefined; source?: undefined; solids?: PartSolid[] }} BodyPiece */
@@ -40,7 +40,7 @@ import { createFixtureStreams } from './fixture-streams.js'
 /** @typedef {ReturnType<typeof analyse>} FurnitureAnalysis */
 
 /** @type {Readonly<Record<string, number>>} */
-const MAX_PIECES = { bbq: 30, clothesline: 24, dog_house: 24, gas_bottle: 6, microwave: 10, washing_machine: 12, tv: 8, fridge_compact: 12, utility_sink: 12, wall_socket: 3, wall_switch: 3 }
+const MAX_PIECES = { service_entrance: 32, service_mast: 24, bbq: 30, clothesline: 24, dog_house: 24, gas_bottle: 6, microwave: 10, washing_machine: 12, tv: 8, fridge_compact: 12, utility_sink: 12, wall_socket: 3, wall_switch: 3 }
 const DEFAULT_MAX_PIECES = 18
 /** Metres above the floor a piece's foot may stand and still be set in the ground, for a type fixed where it is laid (a pole, a mast). */
 const GROUND_TOUCH = 0.02
@@ -48,6 +48,14 @@ const GROUND_TOUCH = 0.02
 const CAGE_UNIT = 0.1
 /** Thinnest concrete piece that holds a cage (two covers and a bar): the pole's rings, a liner or a cap are concrete without steel. */
 const CAGE_MIN = 0.1
+/**
+ * A long upright cylinder of what is set in the ground (the pole's shaft, the mast's pipe) is laid in stretches at least this many diameters long: one cast or one pipe,
+ * the bars or the steel running through them all (`STRETCH_JOINT`), so a cut at one height brings down what stands above it whole and leaves the stub. A stretch is at
+ * least twice as long as its side, as a member is (NBR 6118 22.4), so each one keeps its own bands.
+ */
+const STRETCH_DIAMETERS = 2.5
+/** The joint between two stretches of one member: the bars of reinforced concrete, the steel itself of a pipe. */
+const STRETCH_JOINT = { reinforced: 'rebar', plain: 'weld' }
 const WOOD_FAMILY = new Set(['wood_soft', 'wood_hard', 'mdf', 'plywood'])
 const METAL_FAMILY = new Set(['steel', 'aluminium', 'cast_iron', 'copper'])
 const UPHOLSTERED = new Set(['sofa', 'armchair', 'bed_double', 'bed_single'])
@@ -283,10 +291,11 @@ function createRecorder(inner) {
       } else statics.push(prim)
     }
   }
-  const flush = (/** @type {ReadonlyArray<{ id: string; indices: number[] }>} */ pieces) => {
+  // `laid`: the statics the pieces were planned on (the analysis lays a long member in stretches), drawn instead of the ones recorded now
+  const flush = (/** @type {ReadonlyArray<{ id: string; indices: number[] }>} */ pieces, /** @type {readonly Prim[]} */ laid = statics) => {
     for (const piece of pieces) {
       inner.part(piece.id, [0, 0, 0], 0, () => {
-        for (const i of piece.indices) /** @type {(...args: unknown[]) => void} */ (inner[statics[i].fn])(...statics[i].args)
+        for (const i of piece.indices) /** @type {(...args: unknown[]) => void} */ (inner[laid[i].fn])(...laid[i].args)
       })
     }
   }
@@ -318,6 +327,30 @@ function materialFor(type, spec, key, box) {
   }
   if (key === 'plant') return 'foliage'
   return body
+}
+
+/**
+ * Lays each long upright cylinder of `statics` in stretches (`STRETCH_DIAMETERS`), in place: the stretches are drawn as the cylinder was, one after the other, and share a
+ * `member` number so the joints between them are the member's own.
+ * @param {Prim[]} statics
+ */
+function layInStretches(statics) {
+  let member = 0
+  for (let i = statics.length - 1; i >= 0; i--) {
+    const prim = statics[i]
+    if (prim.fn !== 'cylinder') continue
+    const [, , , y, , r, h, , rx = 0, rz = 0, shape] = /** @type {Parameters<PropsApi['cylinder']>} */ (prim.args)
+    if (rx || rz || (shape !== undefined && shape !== 'cyl' && shape !== 'cyl6') || h < 2 * STRETCH_DIAMETERS * 2 * r) continue
+    const count = Math.floor(h / (STRETCH_DIAMETERS * 2 * r))
+    const id = member++
+    const stretches = Array.from({ length: count }, (_, k) => {
+      const args = prim.args.slice()
+      args[3] = y + (h * k) / count
+      args[6] = h / count
+      return { fn: prim.fn, args, member: id, ...describePrimitive(prim.fn, args) }
+    })
+    statics.splice(i, 1, ...stretches)
+  }
 }
 
 /**
@@ -474,6 +507,10 @@ function buildAnimations(spec, ids, GT, present) {
 function analyse(hh, type, GT) {
   const rec = createRecorder(NOOP)
   const spec = hh.build(type, { seed: 1 }, rec.api)
+  const def = hh.types.find((t) => t.id === type)
+  // what the type fixes where it is laid standing on the floor (a pole, a mast) is set in the ground: the pieces at its foot are anchored, the rest stands on them
+  const planted = def?.fixed === true && def.y <= 0
+  if (planted) layInStretches(rec.statics)
   const clusters = clusterStatics(type, spec, rec.statics)
 
   const used = new Set()
@@ -552,10 +589,7 @@ function analyse(hh, type, GT) {
   }
   const totalWeight = all.reduce((sum, pc) => sum + weight(pc), 0) || 1
   // the real mass of the object (the pack's `massKg`): the drawing is solid blocks, so the volume alone would give a fridge of two tonnes
-  const def = hh.types.find((t) => t.id === type)
   const targetMass = def?.massKg
-  // what the type fixes where it is laid standing on the floor (a pole, a mast) is set in the ground: the pieces at its foot are anchored, the rest stands on them
-  const planted = def?.fixed === true && def.y <= 0
   const cage = body.reinforcement
   const parts = all.map((pc) => {
     /** @type {PartExtra} */
@@ -606,7 +640,12 @@ function analyse(hh, type, GT) {
   /** @type {(x: string) => string} */
   const find = (x) => (uf.get(x) === x ? x : (uf.set(x, find(/** @type {string} */ (uf.get(x)))), /** @type {string} */ (uf.get(x))))
   // in a reinforced body the bars hold only the concrete together: what is fixed to it (a meter box, a cross arm) is bolted on
-  const kindOf = (/** @type {AnyPiece} */ a, /** @type {AnyPiece} */ b) => (a.material.includes('glass') || b.material.includes('glass') ? 'clip' : cage && (a.material !== body.material || b.material !== body.material) ? 'bolt' : bodyKind)
+  const memberOf = (/** @type {AnyPiece} */ pc) => (pc.indices.length === 1 ? rec.statics[pc.indices[0]].member : undefined)
+  const kindOf = (/** @type {AnyPiece} */ a, /** @type {AnyPiece} */ b) => {
+    const member = memberOf(a)
+    if (member !== undefined && member === memberOf(b)) return /** @type {JointKind} */ (cage ? STRETCH_JOINT.reinforced : STRETCH_JOINT.plain)
+    return a.material.includes('glass') || b.material.includes('glass') ? 'clip' : cage && (a.material !== body.material || b.material !== body.material) ? 'bolt' : bodyKind
+  }
   for (const e of edges) {
     if ((degree.get(e.a.id) ?? 0) >= 5 || (degree.get(e.b.id) ?? 0) >= 5) continue
     degree.set(e.a.id, (degree.get(e.a.id) ?? 0) + 1)
@@ -642,7 +681,7 @@ function analyse(hh, type, GT) {
 
   const destructible = { name: type, parts, joints, tags: ['furniture', type], ...(planted ? { fixed: true } : {}) }
   const animations = buildAnimations(spec, partIds, GT, new Set(movers.map((m) => m.source.id)))
-  return { spec, pieces, movers, partIds, destructible, animations }
+  return { spec, pieces, movers, partIds, destructible, animations, statics: rec.statics }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
@@ -728,7 +767,7 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
     const mesh = gfx.createMeshApi({ quality: 'high', shadows: true })
     const rec = createRecorder(mesh.api)
     const spec = household(loc).build(type, { seed: 1 }, rec.api)
-    rec.flush(a.pieces)
+    rec.flush(a.pieces, a.statics)
     const res = mesh.finish(spec)
     for (const l of res.lights) l.removeFromParent()
     const tagGroup = (/** @type {string} */ id, /** @type {string} */ material, /** @type {{ id: string; piece?: string; joint?: string }} */ tag) => {
