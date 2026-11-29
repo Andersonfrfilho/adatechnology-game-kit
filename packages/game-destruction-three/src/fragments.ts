@@ -990,7 +990,10 @@ export class FragmentSystem {
     const h = f.half
     const sc = f.dying ? f.fade : 1
     const ext = (Math.abs(e[1]) * h.x + Math.abs(e[5]) * h.y + Math.abs(e[9]) * h.z) * sc
-    const floor = this.floorUnder(f)
+    const was = f.floor
+    let floor = this.floorUnder(f)
+    // a top higher than its bottom that it came to sideways is the side of what stands there: it meets it as a wall, never steps onto it
+    if (was && floor > was.y + SUPPORT_GAP && mesh.position.y - ext < floor - SUPPORT_GAP) floor = this.meetSide(f, was)
     this.pileFloor = floor
     const pile = this.pileUnder(f, mesh.position.y - ext + Math.max(0, -f.vel.y) * dt)
     const gy = Math.max(floor, pile)
@@ -1037,6 +1040,20 @@ export class FragmentSystem {
     } else {
       f.still = 0
     }
+  }
+
+  /**
+   * A fragment that moved this step into the side of something whose top is above its bottom (the seat of an armchair beside the sofa its scrap was torn off): what lies
+   * under its middle there is that top, and reading it as the floor lifted the scrap onto it, top after top (0.55 m in the room). It goes back to where it was across, on
+   * the floor it had, and bounces off the side as off a wall (`WALL_RESTITUTION`); its fall is untouched. Returns that floor.
+   */
+  private meetSide(f: Live, was: NonNullable<Live['floor']>): number {
+    f.mesh.position.x = this.before.x
+    f.mesh.position.z = this.before.z
+    f.vel.x *= -WALL_RESTITUTION
+    f.vel.z *= -WALL_RESTITUTION
+    f.floor = was
+    return was.y
   }
 
   /**
