@@ -78,6 +78,8 @@ const THIN_SHEET_CRUSH = 0.0005
 /** Metres: the widest dent a blow leaves on such a sheet; the sheet folds under the fist, the shoe or the corner it lands on, not under the whole reach of the blow. */
 const THIN_SHEET_CONTACT = 0.025
 const DMG_PER_J = 0.02
+/** How far across the blow (per unit along it) the fragments of a part it broke are spread, by where each lay from the point struck. */
+const THROW_SPREAD = 0.6
 /** Most fragment rays cast by one blast when the charge does not say. */
 const FRAGMENT_RAYS = 256
 /**
@@ -4361,6 +4363,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     collapseCheck(o, src)
   }
 
+  /**
+   * Where a fragment of a part a blow or a round broke along `dir` flies: with the blow, spread sideways across it by where the fragment lay from the point struck
+   * (`out`), never back at the striker, and up or down only as the blow itself went: a slash along the floor through a cushion threw its scraps 10 m/s straight up,
+   * and thrown down instead they bounced off the floor as high.
+   */
+  const thrownAlong = (out: Vec3, dir: Vec3): Vec3 => {
+    const across = vec.madd(out, dir, -vec.dot(out, dir))
+    return vec.normalize(vec.madd(dir, [across[0], 0, across[2]], THROW_SPREAD), dir)
+  }
+
   /** Part hit points reached 0 (or it was forced to explode): fragments, debris, joints open. */
   const failPart = (o: ObjRT, p: PartRT, origin: Vec3 | null, dir: Vec3 | null, fragEnergy: number, cap: number, src?: string, force?: FractureStyle) => {
     if (isLost(p)) return
@@ -4403,7 +4415,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const fragments: Fragment[] = plan.map((f, i) => {
       const cw = toWorld(c, q, f.center)
       const out = vec.normalize(vec.sub(cw, hitW), [0, 1, 0])
-      const dv = dir ? vec.normalize(vec.madd(out, dir, 0.6)) : out
+      const dv = dir ? thrownAlong(out, dir) : out
       const k = speed * (0.6 + 0.8 * rnd())
       const marks = marksInBox(f.center, f.size, f.q, holes)
       return {
