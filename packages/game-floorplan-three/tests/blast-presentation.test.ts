@@ -37,7 +37,9 @@ const BLAST_RADIUS = 6
 // Recorded again on the merge with the moulded members, pier and pillar corners of main: both changes meet in the blast
 // Recorded again when the world came to solve the structure once per operation: every detach comes at the end of the blast, with the groups it left; every part ends as it did
 // Recorded again when the furniture kept room for its doors and drawers, the nightstands went beside the bed and the lights and curtains stopped hanging into what stands under them: the house blown up holds other pieces
-const RECORDED_BLAST_OUTCOME = 'c4fcc97bbb4760451263e094a725059bf9ef99f9'
+// Recorded again when a band of a member whose blocks a blast took out all round came to be cut there (`knockOutUnits`), letting go of what stood on it as the
+// shots' cut always did and leaving it on the steel across the cut (a `yield` hinge)
+const RECORDED_BLAST_OUTCOME = 'bc7a98e25d44193f6549ee5df268373150ee6a77'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

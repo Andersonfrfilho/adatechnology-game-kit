@@ -563,12 +563,24 @@ export class PieceSystem {
    * Hangs a piece on a hinge at `point` (world): that point of it stays where it is while the rest swings down about it, as a shelf that lost the side at one end swings on
    * the screw at the other and pours what lay on it off its free end. It lets go past `HINGE_RELEASE` or `HINGE_SECONDS`. On the engine it is a hinge joint to a fixed anchor (`EnginePieces.hang`).
    */
-  hinge(body: PieceBody, point: Vec3): void {
+  hinge(body: PieceBody, point: Vec3, plastic?: { readonly moment: number; readonly release: number; readonly toward: Vec3 }): void {
     const c = this.centerOf(body, this.p)
     const q = body.root.quaternion
     const local = this.ax.set(point[0] - c.x, point[1] - c.y, point[2] - c.z).applyQuaternion(this.dq.copy(q).invert())
-    body.hinge = { point: [point[0], point[1], point[2]], local: [local.x, local.y, local.z], from: [q.x, q.y, q.z, q.w], seconds: HINGE_SECONDS }
+    body.hinge = {
+      point: [point[0], point[1], point[2]], local: [local.x, local.y, local.z], from: [q.x, q.y, q.z, q.w], seconds: HINGE_SECONDS,
+      ...(plastic ? { plastic: { moment: plastic.moment, release: plastic.release, toward: [plastic.toward[0], plastic.toward[1], plastic.toward[2]] as Vec3 } } : {}),
+    }
     body.sleeping = false
+  }
+
+  /** The steel across a plastic hinge (`hinge` with `plastic`) holds `moment` now (N·m): a bar cut, another hole; at 0 the piece goes over freely about it until it has bent flat. */
+  setHingeMoment(body: PieceBody, moment: number): void {
+    const plastic = body.hinge?.plastic
+    if (!plastic) return
+    plastic.moment = moment
+    body.sleeping = false
+    this.engine.rehang(body)
   }
 
   create(objectId: string, root: THREE_NS.Object3D, halfExtents: Vec3, localCenter: THREE_NS.Vector3, mass: number, velocity?: Vec3, angular?: Vec3): PieceBody {
@@ -1181,7 +1193,8 @@ export class PieceSystem {
       if (b.sleeping || b.held || b.debris) continue
       // one held up at an angle never sleeps by itself (`still`), though it has come to rest: with a budget it does, whatever the count. One that has lain still for `SLEEP_AFTER`
       // sleeps whatever the count too: the engine wakes a sleeper that touches an awake body at every step, so the ones left awake under the count would never sleep by themselves
-      if (this.hasComeToRest(b) && (b.balancing || (b.still >= SLEEP_AFTER && !b.hinge && !this.onSteepSupport(b)))) this.sleepByBudget(b)
+      // what leans on a plastic hinge is going over on the steel, slowly at first: it is never at rest on the stub it passes
+      if (!b.hinge?.plastic && this.hasComeToRest(b) && (b.balancing || (b.still >= SLEEP_AFTER && !b.hinge && !this.onSteepSupport(b)))) this.sleepByBudget(b)
       else awake++
     }
     for (const b of this.list) {

@@ -402,7 +402,13 @@ export class Visuals {
   }
 
   worldBox(mv: MeshVis, out: THREE_NS.Box3): THREE_NS.Box3 {
-    if (!mv.host) return out.setFromObject(mv.mesh)
+    // the mesh's own drawing, never what hangs on it (its decals, a wire fixed on the piece): those take no part in what the part is or meets
+    if (!mv.host) {
+      const geometry = mv.mesh.geometry
+      if (!geometry.boundingBox) geometry.computeBoundingBox()
+      mv.mesh.updateWorldMatrix(true, false)
+      return out.copy(geometry.boundingBox!).applyMatrix4(mv.mesh.matrixWorld)
+    }
     this.localBox(mv, out)
     mv.mesh.updateWorldMatrix(true, false)
     return out.isEmpty() ? out : out.applyMatrix4(mv.mesh.matrixWorld)

@@ -219,6 +219,8 @@ export interface PieceHinge {
   readonly local: Vec3
   readonly from: readonly [number, number, number, number]
   seconds: number
+  /** A plastic hinge (steel bent across a cut, `yield` event): it gives way past this moment (N·m), lets go past `release` (rad), and never on a clock. */
+  plastic?: { moment: number; readonly release: number; readonly toward: Vec3; started?: boolean }
 }
 
 /** How a round piece is round (`PieceBody.round`). */

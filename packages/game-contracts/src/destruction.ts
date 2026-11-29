@@ -820,6 +820,8 @@ export interface JointState {
   openedBy?: 'break' | 'tool' | 'part_lost'
   /** The spec's `JointSpec.tears`: `a` hangs from `b` only while `b` stands. */
   tears?: boolean
+  /** Opened by a cut the steel still holds across (`yield` event): the hinge's point and lean (object frame) and the moment it holds, N·m. */
+  yields?: { point: Vec3; toward: Vec3; moment: number }
 }
 
 export interface ObjectState {
@@ -891,6 +893,12 @@ export type DestructionEvent =
   | (EventBase & { type: 'dent'; part: string; dent: Dent; worldPoint: Vec3 })
   /** A thin ductile plate bent by `angle` more radians about `hinge` (`PartState.bend` holds the total). */
   | (EventBase & { type: 'bend'; part: string; hinge: BendHinge; angle: number; worldPoint: Vec3 })
+  /**
+   * The steel still holds across a cut that let what stood above `part` go (the bars of a reinforced member, the strip left of a holed tube): a plastic hinge at `point`
+   * (world) on `joint`, giving way under more than `moment` N·m, what it holds leaning `toward` (world, horizontal). Sent again with the moment that is left each time the
+   * steel loses more (a bar shot through, another hole), and with 0 when nothing holds any more.
+   */
+  | (EventBase & { type: 'yield'; part: string; joint: string; point: Vec3; toward: Vec3; moment: number })
   /** `powder`: the part's loose dry contents (`PartSpec.powder`), which puff out of the hole. */
   | (EventBase & { type: 'hole'; part: string; hole: Hole; worldPoint: Vec3; exitPoint?: Vec3; powder?: { color: number }; /** Joules the round still carries out of the part, when the part knows. */ energyLeft?: number; /** The surface normal at `worldPoint` in world space (facing the round), when the part knows its drawn surface. */ worldNormal?: Vec3; /** Which way the round was going, in world space (unit), when the part knows. */ direction?: Vec3 })
   | (EventBase & { type: 'crack'; part: string; crack: Crack; worldPoint: Vec3 })

@@ -15,13 +15,13 @@ const mast = (): DestructibleSpec => {
 }
 
 describe('a thin steel pipe shot through in one place', () => {
-  it('each round dents it and holes it through; when the holes took half the section of a stretch it gives way there and what stands above comes down whole', () => {
+  it('each round dents it and holes it through; when the holes took half the section of a stretch it yields there and what stands above lets go of it whole, leaning on the steel left', () => {
     const world = createDestruction({ seed: 2 })
     world.add(mast(), { id: 'mast' })
     const events: DestructionEvent[] = []
     world.on('*', (e) => events.push(e))
     let rounds = 0
-    while (rounds < 20 && !events.some((e) => e.type === 'fracture')) {
+    while (rounds < 20 && !events.some((e) => e.type === 'detach')) {
       world.shoot([0.006 * ((rounds % 3) - 1), 1.6 + 0.01 * (rounds % 4), 5], [0, 0, -1], 2000, 7.62, 'test')
       for (let t = 0; t < 0.05; t += 1 / 60) world.update(1 / 60)
       rounds++
@@ -30,11 +30,11 @@ describe('a thin steel pipe shot through in one place', () => {
     expect(events.filter((e) => e.type === 'hole' && e.hole.through).length).toBeGreaterThan(0)
     expect(rounds, 'a handful of rounds in the same stretch, not one').toBeGreaterThan(2)
     const cut = Math.floor(1.6 / 0.105)
-    expect(world.part('mast', `pipe_${cut}`)!.status, 'the holed stretch gave way').toBe('broken')
-    expect(events.some((e) => e.type === 'detach'), 'what it held lets go').toBe(true)
-    // one piece below, set in the ground; one piece above, the whole rest of the mast: it comes down whole, not stretch by stretch
+    expect(world.part('mast', `pipe_${cut}`)!.status, 'the holed stretch stays, bent: it is the steel the rest leans on').not.toBe('broken')
+    expect(events.some((e) => e.type === 'yield' && e.part === `pipe_${cut}`), 'it yields there').toBe(true)
+    // one piece below, set in the ground with the holed stretch; one piece above, the whole rest of the mast: it comes down whole, not stretch by stretch
     expect(world.state('mast')!.groups).toEqual([
-      Array.from({ length: cut }, (_, i) => `pipe_${i}`),
+      Array.from({ length: cut + 1 }, (_, i) => `pipe_${i}`),
       Array.from({ length: 30 - cut - 1 }, (_, i) => `pipe_${cut + 1 + i}`),
     ])
     expect(world.fixedInPlace('mast')).toBe(true)

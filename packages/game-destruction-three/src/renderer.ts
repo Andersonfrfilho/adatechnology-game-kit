@@ -34,6 +34,7 @@ import type { PieceSweepHit } from './pieces'
 import { KIT_RULE } from './kit-energy'
 import type { KitRuleTally } from './kit-energy'
 import { RebarCages } from './rebar'
+import { HingeBars } from './hinge-bars'
 import { partHintOf, specFrameInverse } from './spec'
 import { surfaceOf } from './friction'
 import { kitOriginOf, markKitOrigin } from '@adatechnology/game-contracts'
@@ -160,6 +161,10 @@ const TIP_STANDING_FEET = 0.1
 const TIP_CENTRED = 0.15
 /** What a loose group hangs on (`hingeOf`) stands still when its piece is slower than this (m/s) and turns slower than this (rad/s). */
 const HINGE_STILL_SPEED = 0.2
+/** Turn (rad) past which the steel of a plastic hinge lets go of what leaned on it: bent flat, the bars tear out or snap. */
+const PLASTIC_RELEASE = (80 * Math.PI) / 180
+/** Where a loose group hangs on what stands (`hingeOf`): a point, and for steel bent across a cut (`yield` event) the moment it holds and the way it leans. */
+type Hinge = { readonly point: Vec3; readonly plastic?: { readonly key: string; readonly moment: number; readonly toward: Vec3; readonly bars: ReadonlyArray<readonly [Vec3, Vec3]> } }
 const HINGE_STILL_SPIN = 0.5
 /** Milliseconds the boxes fitted ahead of the blow take per events drain when no budget runs the `destruction.prefit` queue (`fitBoxesAhead`): a house is a few hundred parts, fitted over a few seconds. */
 const PREFIT_SLICE_MS = 1
@@ -648,6 +653,12 @@ class Renderer implements DestructionRenderer {
   private readonly ground: GroundSpots
   private readonly pieceSys: PieceSystem
   private readonly cages: RebarCages
+  /** The pieces hung on a plastic hinge (`hangOnHinge`), by `object|joint` of the hinge: the `yield` events that follow update them. */
+  private readonly plasticHinges = new Map<string, { readonly piece: PieceBody; readonly moment: number }>()
+  /** The bars bending across the plastic hinges (`HingeBars`). */
+  private readonly hingeBars: HingeBars
+  /** The bars each part bared last (`expose` events), by `object|part`: what bends across a hinge at a cut through it. */
+  private readonly exposed = new Map<string, ReadonlyArray<readonly [Vec3, Vec3]>>()
   /** The debris at rest drawn in batches. */
   private readonly settledBatches: SettledBatches
   private readonly hitPoints = new HitPoints()
@@ -776,6 +787,7 @@ class Renderer implements DestructionRenderer {
       },
     })
     this.cages = new RebarCages(THREE, o.scene)
+    this.hingeBars = new HingeBars(THREE, o.scene, this.cages.barRadius)
     this.settledBatches = new SettledBatches(THREE, o.scene, o.settledBatches ?? { enabled: false })
     this.pieceSys = new PieceSystem(THREE, {
       physics: o.physics,
@@ -1402,6 +1414,7 @@ class Renderer implements DestructionRenderer {
     if (this.disposed) return
     this.restoreStepPose()
     dt = clamp(dt, 0, 0.1)
+    this.followHinges()
     this.time += dt
     this.placeFires.update(this.time)
     this.work?.beginFrame()
@@ -2075,6 +2088,9 @@ class Renderer implements DestructionRenderer {
       case 'bend':
         this.onBend(ev)
         break
+      case 'yield':
+        this.onYield(ev)
+        break
       case 'hole':
         this.onHole(ev)
         break
@@ -2156,6 +2172,7 @@ class Renderer implements DestructionRenderer {
         this.onChip(ev)
         break
       case 'expose':
+        this.exposed.set(`${ev.object}|${ev.part}`, ev.bars)
         if (ev.bars.length > 0) this.cages.set(`${ev.object}|${ev.part}`, ev.bars, this.bounds.get(ev.object)?.root)
         else this.dropCage(ev.object, ev.part)
         if (ev.bars.length > 0) {
@@ -2794,7 +2811,7 @@ class Renderer implements DestructionRenderer {
     // hundreds of parts), and what comes off in a frame must not depend on how long the frame took
     this.visuals.batchRebuilds(() => {
       // the hinges are read before, while the groups still hang on what stands
-      let hinges: (Vec3 | null)[]
+      let hinges: (Hinge | null)[]
       let newIds: string[]
       try {
         hinges = Array.from({ length: loose }, (_, i) => this.hingeOf(objectId, i + 1))
@@ -3022,11 +3039,13 @@ class Renderer implements DestructionRenderer {
    * Where a loose group still hangs on what stands (a shelf that lost the side at one end, still screwed to the other): the middle of the overlap of the two parts of the
    * one joint that holds and joins it to a structural part of the object's first group, which stands, in the world. Null when it hangs on nothing, or on more than one.
    */
-  private hingeOf(objectId: string, group: number): Vec3 | null {
+  private hingeOf(objectId: string, group: number): Hinge | null {
     const st = this.world.state(objectId)
     const loose = st?.groups[group]
     const standing = st?.groups[0]
     if (!st || !loose || !standing || group === 0) return null
+    const plastic = this.plasticHingeOf(objectId, st, new Set(loose), new Set(standing))
+    if (plastic) return plastic
     // what stands must stand still: a hinge is a point fixed in the world (a case knocked over carries its shelves with it)
     const piece = this.bounds.get(objectId)?.piece
     if (piece && !piece.sleeping && (Math.hypot(...piece.velocity) > HINGE_STILL_SPEED || Math.hypot(...piece.angularVelocity) > HINGE_STILL_SPIN)) return null
@@ -3047,7 +3066,23 @@ class Renderer implements DestructionRenderer {
     if (!a || !c) return null
     const point: Vec3 = [0, 0, 0]
     for (let k = 0; k < 3; k++) point[k] = (Math.max(a[k]!, c[k]!) + Math.min(a[k + 3]!, c[k + 3]!)) / 2
-    return point
+    return { point }
+  }
+
+  /**
+   * The plastic hinge a loose group leans on (`JointState.yields`, the steel left across the cut that let it go): the one opened joint with a hinge between it and what
+   * stands, in the world. Null when there is none.
+   */
+  private plasticHingeOf(objectId: string, st: ObjectState, loose: ReadonlySet<string>, standing: ReadonlySet<string>): Hinge | null {
+    const joint = st.joints.find((j) => j.open && j.yields && j.yields.moment > 0 && ((loose.has(j.a) && standing.has(j.b)) || (loose.has(j.b) && standing.has(j.a))))
+    const held = joint?.yields
+    const root = this.bounds.get(objectId)?.root
+    if (!joint || !held || !root) return null
+    root.updateWorldMatrix(true, false)
+    const point = root.localToWorld(new this.THREE.Vector3(held.point[0], held.point[1], held.point[2]))
+    const toward = new this.THREE.Vector3(held.toward[0], held.toward[1], held.toward[2]).transformDirection(root.matrixWorld)
+    const cut = standing.has(joint.a) ? joint.a : joint.b
+    return { point: [point.x, point.y, point.z], plastic: { key: `${objectId}|${joint.id}`, moment: held.moment, toward: [toward.x, toward.y, toward.z], bars: this.exposed.get(`${objectId}|${cut}`) ?? [] } }
   }
 
   /**
@@ -3062,10 +3097,38 @@ class Renderer implements DestructionRenderer {
     return this.visuals.traceMeshes(shown, query)
   }
 
-  /** The piece of a group split off hangs on its hinge (`hingeOf`), when it had one. */
-  private hangOnHinge(newId: string, hinge: Vec3 | null): void {
+  /** The piece of a group split off hangs on its hinge (`hingeOf`), when it had one; on a plastic hinge it leans against the moment of the steel, which the `yield` events update. */
+  private hangOnHinge(newId: string, hinge: Hinge | null): void {
     const piece = hinge && this.bounds.get(newId)?.piece
-    if (piece && hinge) this.pieceSys.hinge(piece, hinge)
+    if (!piece || !hinge) return
+    if (!hinge.plastic) {
+      this.pieceSys.hinge(piece, hinge.point)
+      return
+    }
+    this.pieceSys.hinge(piece, hinge.point, { moment: hinge.plastic.moment, release: PLASTIC_RELEASE, toward: hinge.plastic.toward })
+    this.plasticHinges.set(hinge.plastic.key, { piece, moment: hinge.plastic.moment })
+    const root = this.bounds.get(newId)?.root
+    if (root) this.hingeBars.add(piece, root, hinge.plastic.bars, hinge.point)
+  }
+
+  /** The bars bending across the plastic hinges follow what leans on them; once a piece let go of its hinge (bent flat, or nothing left holding) they tore and are not drawn. */
+  private followHinges(): void {
+    if (this.plasticHinges.size === 0) return
+    for (const [key, hung] of this.plasticHinges) {
+      if (hung.piece.hinge) continue
+      this.hingeBars.remove(hung.piece)
+      this.plasticHinges.delete(key)
+    }
+    this.hingeBars.update()
+  }
+
+  /** The steel across a plastic hinge lost more (`yield` event): the piece hung on it leans against what is left; at 0 it goes. */
+  private onYield(ev: Ev<'yield'>): void {
+    const key = `${ev.object}|${ev.joint}`
+    const hung = this.plasticHinges.get(key)
+    if (!hung) return
+    this.pieceSys.setHingeMoment(hung.piece, ev.moment)
+    this.hingeBars.holding(hung.piece, hung.moment > 0 ? ev.moment / hung.moment : 0)
   }
 
   private adoptSplit(from: Bound, newId: string): void {
@@ -4487,6 +4550,8 @@ class Renderer implements DestructionRenderer {
     this.fragments.clear()
     this.ground.clear()
     this.cages.clear()
+    for (const hung of this.plasticHinges.values()) this.hingeBars.remove(hung.piece)
+    this.plasticHinges.clear()
     this.primedBurning.clear()
     this.vfx.sprites().clear()
     this.ownVfx?.world.clear()
@@ -4565,6 +4630,7 @@ class Renderer implements DestructionRenderer {
     this.fragments.dispose()
     this.ground.dispose()
     this.cages.dispose()
+    this.hingeBars.dispose()
     this.stopLanding()
     this.pieceSys.dispose()
     this.visuals.dispose()

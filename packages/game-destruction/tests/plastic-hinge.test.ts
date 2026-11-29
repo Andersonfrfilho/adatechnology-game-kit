@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest'
+import { createDestruction } from '../src'
+import type { DestructibleSpec, DestructionEvent, JointSpec, PartSpec } from '../src'
+
+type Yield = Extract<DestructionEvent, { type: 'yield' }>
+const yields = (events: readonly DestructionEvent[]): Yield[] => events.filter((e): e is Yield => e.type === 'yield')
+const settle = (world: ReturnType<typeof createDestruction>, seconds: number): void => {
+  for (let t = 0; t < seconds; t += 1 / 60) world.update(1 / 60)
+}
+
+/** A concrete pole of stretches 0.7 m long cast with one cage (10 mm bars, 10 cm apart), its foot set in the ground. */
+const pole = (): DestructibleSpec => {
+  const cage = { reinforcement: { material: 'steel', spacing: 0.1, diameter: 0.01 }, units: { size: [0.1, 0.1, 0.26] as [number, number, number], bond: 'stack' as const, mortar: 'concrete' }, structure: { role: 'column' as const } }
+  const parts: PartSpec[] = [{ id: 'foot', material: 'concrete', shape: { kind: 'box', size: [0.32, 0.3, 0.32] }, position: [0, 0.15, 0], mass: 18, anchored: true, ...cage }]
+  const joints: JointSpec[] = []
+  let below = 'foot'
+  for (let i = 0; i < 8; i++) {
+    const id = `shaft_${i}`
+    parts.push({ id, material: 'concrete', shape: { kind: 'box', size: [0.26, 0.7, 0.26] }, position: [0, 0.3 + 0.7 * (i + 0.5), 0], mass: 26, ...cage })
+    joints.push({ a: below, b: id, kind: 'rebar' })
+    below = id
+  }
+  return { name: 'pole', fixed: true, parts, joints }
+}
+
+/** A galvanised pipe (4.2 cm, 2.6 mm wall) in stretches welded to each other, the lowest set in the ground. */
+const mast = (): DestructibleSpec => {
+  const parts: PartSpec[] = []
+  const joints: JointSpec[] = []
+  for (let i = 0; i < 30; i++) {
+    parts.push({ id: `pipe_${i}`, material: 'steel', shape: { kind: 'box', size: [0.042, 0.105, 0.042] }, position: [0, 0.105 * (i + 0.5), 0], fill: 0.24, thickness: 0.0026, mass: 0.27, ...(i === 0 ? { anchored: true } : {}) })
+    if (i > 0) joints.push({ a: `pipe_${i - 1}`, b: `pipe_${i}`, kind: 'weld' })
+  }
+  return { name: 'mast', fixed: true, parts, joints }
+}
+
+describe('the steel left across a cut holds what stood above it as a plastic hinge', () => {
+  it('a pole cut by rifle rounds at 1 m: the hinge is at the height of the rounds and holds what the bars hold; rounds through the cut cut the bars one by one until nothing holds', () => {
+    const world = createDestruction({ seed: 3 })
+    world.add(pole(), { id: 'pole' })
+    const events: DestructionEvent[] = []
+    world.on('*', (e) => events.push(e))
+    for (let i = 0; i < 100 && yields(events).length === 0; i++) {
+      world.shoot([0.04 * ((i % 5) - 2), 1.0 + 0.01 * (i % 3), 6], [0, 0, -1], 2000, 7.62, 'test')
+      settle(world, 0.05)
+    }
+    const first = yields(events)[0]!
+    expect(first, 'the cut leaves a hinge').toBeDefined()
+    expect(Math.abs(first.point[1] - 1.0), 'at the height the rounds cut, not at a seam of the stretches').toBeLessThan(0.1)
+    // the cage's 8 bars (3 a face, 10 mm, 250 MPa), half of them in tension 20 cm from the others: about 16 kN·m
+    expect(first.moment).toBeGreaterThan(12000)
+    expect(first.moment).toBeLessThan(20000)
+    // the hinge is on the far row of bars: what stood above leans back toward where the rounds came from
+    expect(first.toward[2]).toBeGreaterThan(0.9)
+    expect(first.point[2]).toBeLessThan(-0.05)
+    // more rounds through the gap meet the bars
+    for (let i = 0; i < 60 && yields(events).at(-1)!.moment > 0; i++) {
+      world.shoot([-0.1 + 0.1 * (i % 3), 1.0, 6], [0, 0, -1], 2000, 7.62, 'test')
+      settle(world, 0.05)
+    }
+    const moments = yields(events).map((e) => e.moment)
+    expect(moments.at(-1), 'every bar cut through').toBe(0)
+    for (let i = 1; i < moments.length; i++) expect(moments[i]!).toBeLessThanOrEqual(moments[i - 1]!)
+    expect(events.some((e) => e.type === 'debris' && e.kind === 'sparks'), 'a bar cut through throws sparks').toBe(true)
+  })
+
+  it('a pipe holed at 30 % of its height: past half its section it yields there, each hole after that leaves it less, holed all round nothing holds', () => {
+    const world = createDestruction({ seed: 2 })
+    world.add(mast(), { id: 'mast' })
+    const events: DestructionEvent[] = []
+    world.on('*', (e) => events.push(e))
+    const height = 30 * 0.105 * 0.3
+    for (let i = 0; i < 60 && yields(events).at(-1)?.moment !== 0; i++) {
+      world.shoot([0.006 * ((i % 3) - 1), height + 0.01 * (i % 4), 5], [0, 0, -1], 2000, 7.62, 'test')
+      settle(world, 0.05)
+    }
+    const all = yields(events)
+    expect(all.length).toBeGreaterThan(1)
+    expect(Math.abs(all[0]!.point[1] - height)).toBeLessThan(0.06)
+    expect(all[0]!.moment, 'what is left of a 1¼" pipe at half its section').toBeLessThan(400)
+    expect(all.at(-1)!.moment).toBe(0)
+    for (let i = 1; i < all.length; i++) expect(all[i]!.moment).toBeLessThanOrEqual(all[i - 1]!.moment)
+    expect(world.state('mast')!.joints.find((j) => j.id === all[0]!.joint)!.yields).toBeDefined()
+  })
+
+  it('a grenade at the foot: in contact or close it cuts the pole where it went off and the bars hold the rest as a hinge; half a metre off it only chips it; two metres off nothing breaks', () => {
+    const cuts = (distance: number): Yield[] => {
+      const world = createDestruction({ seed: 3 })
+      world.add(pole(), { id: 'pole' })
+      const events: DestructionEvent[] = []
+      world.on('*', (e) => events.push(e))
+      // an M67: 0.18 kg of Composition B, 0.24 kg of TNT
+      world.explode([distance, 0.8, 0], 200000, 15, 'test')
+      settle(world, 2)
+      return yields(events)
+    }
+    const near = cuts(0.135)
+    expect(near.length, 'at contact').toBeGreaterThan(0)
+    for (const y of near) expect(Math.abs(y.point[1] - 0.8), 'at the height of the charge').toBeLessThan(0.3)
+    expect(near[0]!.moment, 'the bars still hold it: it does not drop off them').toBeGreaterThan(12000)
+    expect(cuts(0.2).length, '20 cm off').toBeGreaterThan(0)
+    expect(cuts(0.5), 'half a metre off: chips only').toEqual([])
+    expect(cuts(2)).toEqual([])
+  })
+})

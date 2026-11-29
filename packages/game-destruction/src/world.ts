@@ -46,8 +46,10 @@ import type { Fireball } from '@adatechnology/game-contracts'
 /** Hit points removed per joule (before the material's `damageScale`). */
 /** Metres: a ductile part this thin or thinner dishes around a bullet hole. */
 const THIN_SHEET_DISHING = 0.005
-/** Share of a thin tube's perimeter the holes of one stretch take before it gives way there (`wearsShell`). */
-const SHELL_SEVER_SHARE = 0.5
+/** Share of a thin tube's perimeter the holes of one stretch take before its section yields there: a plastic hinge forms and what stands above leans on it (`wearsShell`). */
+const SHELL_YIELD_SHARE = 0.5
+/** Yield of a steel whose material says none (MPa): mild steel. */
+const STEEL_YIELD_MPA = 250
 /** Rays of a box sweep start this far inside its face, so that a box touching a wall still sees it. */
 const SWEEP_BACK = 0.01
 
@@ -2738,6 +2740,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /** What the rays of one sweep can reach (`sweepScope`): objects and hosted bodies in the world's order, each with the parts it keeps in that order. */
+  /** A cut band of a member a ray went through on its way, `t` metres from its origin (`raycastInternal`'s `passed`). */
+  interface PassedCut {
+    readonly o: ObjRT
+    readonly p: PartRT
+    readonly t: number
+  }
+
   interface RayScope {
     readonly objects: readonly ObjRT[]
     readonly parts: ReadonlyMap<ObjRT, readonly PartRT[]>
@@ -2880,7 +2889,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   // `drawn`: a round, which lands where the part is drawn (`setSurfaceTracer`); every other ray (aim, reach, sight) keeps the shapes
-  const raycastInternal = (origin: Vec3, dir: Vec3, maxDist: number, ignore?: Set<string>, worldOnly = false, precise = false, skip: RaycastOptions = {}, scope?: RayScope, drawn = false): (RayHit & { pathLen: number }) | null => {
+  // `passed`: the cut bands of members the ray goes through on its way (a round meets the bars bared there, `severBars`)
+  const raycastInternal = (origin: Vec3, dir: Vec3, maxDist: number, ignore?: Set<string>, worldOnly = false, precise = false, skip: RaycastOptions = {}, scope?: RayScope, drawn = false, passed?: PassedCut[]): (RayHit & { pathLen: number }) | null => {
     const d = vec.normalize(dir)
     // the sweep's scope is its own broad phase; the engine's answers for every other ray
     const asked = rayBroad && !scope && rayBroad.begin(origin, d, maxDist) ? rayBroad : null
@@ -2912,7 +2922,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         // the hole a blow opened and the opening of a frame are in the object's frame: the ray's point goes there first
         if (p.st.opening && insideOpening(o, p, objLocal(o, vec.madd(origin, d, r.t0)))) continue
         if (p.spec.apertures && throughAperture(p, objLocal(o, vec.madd(origin, d, r.t0)))) continue
-        if (p.st.chipped && insideChip(p, objLocal(o, vec.madd(origin, d, r.t0)))) continue
+        if (p.st.chipped && insideChip(p, objLocal(o, vec.madd(origin, d, r.t0)))) {
+          passed?.push({ o, p, t: r.t0 })
+          continue
+        }
         // where a block came out of the part's face the ray goes on through the gap to the concrete that is left (or out of the part)
         const gap = p.st.chipped?.length ? pastChips(o, p, origin, d, r.t0, r.t1) : null
         if (gap === 'through') continue
@@ -3800,6 +3813,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * takes the shot unit by unit (`chipUnits`). Past the cover the bars show there; the block of concrete the craters wear breaks off (`MEMBER_UNIT_LOSS`); past
    * the cut the band's concrete comes out (what is above stays on its bars), and what rested on the member no longer bears on it.
    */
+  /** The point of a member's axis `at` metres along its `along` axis from its middle (part frame): where a band cut through it holds its hinge. */
+  const alongAt = (along: number, at: number): Vec3 => {
+    const point: Vec3 = [0, 0, 0]
+    point[along] = at
+    return point
+  }
+
   /** A member whose shots `wearMember` takes where they land (a pillar, a beam, cast with its bars): its hit points do not decide its concrete. */
   const wornLocally = (p: PartRT): boolean => !!p.spec.reinforcement && !!p.spec.units && p.spec.units.mortar === p.spec.material && isMember(p.dims, p.spec.structure?.role) && p.spec.shape.kind === 'box'
 
@@ -3839,15 +3859,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const wear = (p.rt.cellWear ??= {})
       const cell = grid[hit]!
       wear[hit] = (wear[hit] ?? 0) + volume
-      if (wear[hit]! >= MEMBER_UNIT_LOSS * cell.size[0] * cell.size[1] * cell.size[2]) {
-        knockOutUnits(o, p, entry, E, [hit], src)
-        // the blocks that came out took the whole section of the band: it is cut there as much as by the craters (the rounds now pass through the gap and would never wear it more)
-        const inBand = grid.filter((c) => Math.abs(c.center[along] - bandCenter) <= height / 2 + 1e-6)
-        if (inBand.length > 0 && grid.every((c, i) => gone[i] === -1 || Math.abs(c.center[along] - bandCenter) > height / 2 + 1e-6)) {
-          worn[band] = 1
-          giveAtCut(o, p, src)
-        }
-      }
+      if (wear[hit]! >= MEMBER_UNIT_LOSS * cell.size[0] * cell.size[1] * cell.size[2]) knockOutUnits(o, p, entry, E, [hit], src, d)
       return true
     }
     // cut through: the band's concrete goes; above it the concrete stays on its bars (they hold it, cast with the bond beam on them), only the cut is open
@@ -3856,8 +3868,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (gone[i] === -1) continue
       if (Math.abs(grid[i]!.center[along] - bandCenter) <= height / 2 + 1e-6) out.push(i)
     }
-    if (out.length > 0) knockOutUnits(o, p, entry, E, out, src)
-    giveAtCut(o, p, src)
+    worn[band] = 1
+    if (out.length > 0) knockOutUnits(o, p, entry, E, out, src, d)
+    giveAtCut(o, p, src, { at: alongAt(along, bandCenter), d })
     return true
   }
 
@@ -4019,8 +4032,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * part's plane by its overload (`stress` past 1) so the cage bends under the load it carries until the part gives way. Emitted as one `expose` with
    * every bar that shows, so a renderer can replace the part's cage with it.
    */
-  const exposeRebar = (o: ObjRT, p: PartRT, src?: string) => {
-    settleStructure(o)
+  // `bowed`: the bars bow under the stress of the part (it needs the loads of the moment, `settleStructure`); a cut that let go of what stood on the part leaves them straight
+  const exposeRebar = (o: ObjRT, p: PartRT, src?: string, bowed = true) => {
+    if (bowed) settleStructure(o)
     const r = p.spec.reinforcement
     if (!r) return
     const [u, v] = planeAxes(p.thin)
@@ -4037,7 +4051,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         bars.push(...clipBarsToDisc(all, u, v, [lc[u], lc[v]], op.radius + 0.05))
       }
     }
-    const bow = clamp(((p.st.stress ?? 0) - 1) / 0.5, 0, 1)
+    const bow = bowed ? clamp(((p.st.stress ?? 0) - 1) / 0.5, 0, 1) : 0
     if (bow > 0) bars = bars.flatMap((bar, i) => bendBar(bar, p.thin, bow * BAR_BOW, i))
     // a member's stirrups show where its concrete went, around the bars they hold
     const stirrups = memberStirrups(p.dims, undefined, p.spec.structure?.role)
@@ -4244,7 +4258,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /** Takes the units `out` (indices of the part's grid) out of a wall of units: they fly from `wp` as clumps, what they leave with nothing under it comes down, and one `chip` says so. */
-  const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string): boolean => {
+  // `d`: the way the blow came (a round's line; a blast's from its point to the part when not given)
+  const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3): boolean => {
     const [u, v] = planeAxes(p.thin)
     const op = p.st.opening ? toLocal(p.pos, p.q, p.st.opening.center) : null
     const grid = gridOf(p)
@@ -4292,12 +4307,34 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const units = cells.map((cell) => ({ center: toWorld(c, q, cell.center), size: [cell.size[0], cell.size[1], cell.size[2]] as Vec3 }))
     emit({ ...base(o, src), type: 'chip', part: p.spec.id, center, size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]], rotation: q, fragments, units })
     debris(o, p, p.mat.breakDebris, center, vec.normalize(vec.sub(center, wp), [0, 1, 0]), 14, 3, src)
-    if (p.spec.reinforcement) exposeRebar(o, p, src)
+    // a band of a member whose blocks all came out has no concrete left across its section: it is cut there (a round through the gap meets no concrete to wear any more);
+    // the cut bares the bars itself (`giveAtCut`), once
+    const cut = wornLocally(p) && cutBandsGone(o, p, cells, d ?? vec.normalize(vec.sub(partXf(o, p).c, wp), [1, 0, 0]), src)
+    if (p.spec.reinforcement && !cut) exposeRebar(o, p, src)
     if (p.structural && !isLost(p)) {
       solveStructure(o)
       collapseCheck(o, src)
     }
     return true
+  }
+
+  /** The bands of a member (`MEMBER_BAND` along it) the `cells` that came out were in, now with no block left in them, are cut: the first one gives way there (`giveAtCut`). */
+  const cutBandsGone = (o: ObjRT, p: PartRT, cells: readonly UnitCell[], d: Vec3, src?: string): boolean => {
+    const along = p.dims.indexOf(Math.max(...p.dims))
+    const bands = Math.max(1, Math.round(p.dims[along] / MEMBER_BAND))
+    const height = p.dims[along] / bands
+    const bandOf = (at: number) => clamp(Math.floor(((at + p.dims[along] / 2) / p.dims[along]) * bands), 0, bands - 1)
+    const grid = gridOf(p)
+    const gone = p.rt.chips ?? {}
+    const worn = (p.rt.bands ??= {})
+    for (const band of new Set(cells.map((cell) => bandOf(cell.center[along])))) {
+      if ((worn[band] ?? 0) >= 1) continue
+      const center = -p.dims[along] / 2 + (band + 0.5) * height
+      if (!grid.every((cell, i) => gone[i] === -1 || Math.abs(cell.center[along] - center) > height / 2 + 1e-6)) continue
+      worn[band] = 1
+      return giveAtCut(o, p, src, { at: alongAt(along, center), d })
+    }
+    return false
   }
 
   /**
@@ -4347,15 +4384,110 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * under its top goes on resting on its wall and the other pillars), and the part stays as it is, the concrete above the cut held by the cage. Returns
    * false when nothing rested on it, for the whole part to break as before.
    */
-  const giveAtCut = (o: ObjRT, p: PartRT, src?: string): boolean => {
+  /**
+   * Moment (N·m) the bars of a reinforced member still hold across a cut through its section: the ones left (`severedBars` taken off), half of them in tension, at the
+   * lever between the rows of the two faces (the side less a cover each way), at the yield of their steel.
+   */
+  const barsMoment = (p: PartRT): number => {
+    const r = p.spec.reinforcement
+    if (!r) return 0
+    const left = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).length - (p.rt.severedBars?.length ?? 0)
+    const along = p.dims.indexOf(Math.max(...p.dims))
+    const side = Math.min(...p.dims.filter((_, a) => a !== along))
+    const fy = (materials.get(r.material)?.bending?.yieldMPa ?? STEEL_YIELD_MPA) * 1e6
+    return (Math.max(0, left) / 2) * Math.PI * (r.diameter / 2) ** 2 * fy * Math.max(0, side - 2 * REBAR_COVER)
+  }
+
+  /** The smaller side of a member's section (its long axis left out): a post's width, a pipe's diameter. */
+  const memberSide = (p: PartRT): number => {
+    const along = p.dims.indexOf(Math.max(...p.dims))
+    return Math.min(...p.dims.filter((_, a) => a !== along))
+  }
+
+  /** Moment (N·m) a thin tube still holds where holes took `share` of the perimeter of its section: the plastic modulus of a thin wall (t·D²) shrinks with the square of what is left. */
+  const tubeMoment = (p: PartRT, share: number): number => {
+    const [a = 0, b = 0] = [...p.dims].sort((x, y) => x - y)
+    const fy = (p.mat.bending?.yieldMPa ?? STEEL_YIELD_MPA) * 1e6
+    return fy * p.thickness * ((a + b) / 2) ** 2 * Math.max(0, 1 - share) ** 2
+  }
+
+  /** The joints of `p` to what stands above it (by the way they bear, else by height): what a cut through `p` lets go. */
+  const holdsAbove = (o: ObjRT, p: PartRT, j: JointRT): boolean => {
+    if (j.st.open) return false
+    const other = o.parts[j.ia === o.idx.get(p.spec.id) ? j.ib : j.ia]!
+    if (j.bears === 'a_on_b') return j.spec.b === p.spec.id
+    if (j.bears === 'b_on_a') return j.spec.a === p.spec.id
+    return partXf(o, other).c[1] > partXf(o, p).c[1] + 1e-6
+  }
+
+  /**
+   * What stood above a cut through `p` goes on standing on the steel left across it: a plastic hinge on each joint `opened`, holding `moment` N·m (`yield` event). It is at
+   * the height of the cut (`at`, on the part's axis, part frame), on the steel that is left: `behind` metres past the axis along the blow `d` (the far side of a tube the
+   * rounds holed from the front; the far row of a cage), so what stood above, whose weight is on the axis, leans back toward where the blow came from once the steel gives.
+   */
+  const hingeAcross = (o: ObjRT, p: PartRT, opened: readonly JointRT[], cut: { at: Vec3; d: Vec3 | null; behind: number; moment: number }, src?: string) => {
+    const blow = cut.d ? objLocalDir(o, cut.d) : ([1, 0, 0] as Vec3)
+    const across = vec.normalize([blow[0], 0, blow[2]], [1, 0, 0])
+    const point = vec.madd(vec.add(p.pos, rotateVec(p.q, cut.at)), across, cut.behind)
+    const toward = vec.scale(across, -1)
+    const moment = cut.moment
+    const hinges = (p.rt.hinges ??= [])
+    for (const j of opened) {
+      j.st.yields = { point, toward, moment }
+      hinges.push({ joint: j.spec.id, point, toward, moment })
+    }
+    emitYields(o, p, src)
+  }
+
+  /** The hinges across a cut through `p` hold `moment` now (a bar cut through, another hole); 0 when nothing holds any more. */
+  const reyield = (o: ObjRT, p: PartRT, moment: number, src?: string) => {
+    for (const h of p.rt.hinges ?? []) h.moment = moment
+    for (const j of o.byPart.get(p.spec.id) ?? []) if (j.st.yields) j.st.yields.moment = moment
+    emitYields(o, p, src)
+  }
+
+  const emitYields = (o: ObjRT, p: PartRT, src?: string) => {
+    for (const h of p.rt.hinges ?? []) {
+      const point = toWorld(o.st.position, o.st.rotation, h.point)
+      emit({ ...base(o, src), type: 'yield', part: p.spec.id, joint: h.joint, point, toward: rotateVec(o.st.rotation, h.toward), moment: h.moment })
+    }
+  }
+
+  /**
+   * A round through a member's cut band (`insideChip`) meets the bars bared there: each one whose axis its line passes within half the bar's and half the round's diameter
+   * of is cut through, with sparks, and the hinge across the cut holds what the bars left hold (`barsMoment`).
+   */
+  const severBars = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, caliber: number, src?: string) => {
+    const r = p.spec.reinforcement
+    if (!r || isLost(p) || !isMember(p.dims, p.spec.structure?.role)) return
+    const along = p.dims.indexOf(Math.max(...p.dims))
+    const [u, v] = [0, 1, 2].filter((k) => k !== along) as [number, number]
+    const lo = toLocal(p.pos, p.q, objLocal(o, origin))
+    const ld = rotateVec(quat.conjugate(p.q), objLocalDir(o, d))
+    const across = Math.hypot(ld[u], ld[v])
+    if (across < 1e-6) return
+    const cut = (p.rt.severedBars ??= [])
+    let severed = 0
+    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).forEach(([a], i) => {
+      if (cut.includes(i)) return
+      const du = a[u] - lo[u]
+      const dv = a[v] - lo[v]
+      if (Math.abs(du * ld[v] - dv * ld[u]) / across > r.diameter / 2 + caliber / 2000) return
+      cut.push(i)
+      severed++
+      const s = (du * ld[u] + dv * ld[v]) / (across * across)
+      const at = vec.madd(origin, d, s * vec.length(d))
+      debris(o, p, 'sparks', at, vec.scale(d, -1), 6, 3, src)
+    })
+    if (severed > 0) reyield(o, p, barsMoment(p), src)
+  }
+
+  const giveAtCut = (o: ObjRT, p: PartRT, src?: string, cut?: { at: Vec3; d: Vec3 | null }): boolean => {
     if (!p.spec.reinforcement || !p.spec.units || !p.st.chipped?.length || sectionLoss(p) <= 0) return false
     const opened: JointRT[] = []
     for (const j of o.byPart.get(p.spec.id) ?? []) {
-      if (j.st.open) continue
       // a joint that bears both ways (`bears: true`, the default between two structural parts) carries down whatever stands above: what lies higher rests on the cut
-      const other = o.parts[j.ia === o.idx.get(p.spec.id) ? j.ib : j.ia]!
-      const onIt = (j.bears === 'a_on_b' && j.spec.b === p.spec.id) || (j.bears === 'b_on_a' && j.spec.a === p.spec.id) || (j.bears === true && partXf(o, other).c[1] > partXf(o, p).c[1] + 1e-6)
-      if (!onIt) continue
+      if (!j.bears || !holdsAbove(o, p, j)) continue
       j.st.open = true
       j.st.openedBy = 'break'
       opened.push(j)
@@ -4363,8 +4495,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (opened.length === 0) return false
     p.st.hp = Math.max(p.st.hp, p.st.maxHp * GIVE_AT_CUT_HP)
     markDamaged(p)
+    // the bars still cross the cut: what stood above leans on them, it does not drop off them
+    if (cut) hingeAcross(o, p, opened, { at: cut.at, d: cut.d, behind: memberSide(p) / 2 - REBAR_COVER, moment: barsMoment(p) }, src)
     loosened(o, opened, 'break', src)
-    exposeRebar(o, p, src)
+    // nothing rests on the bars at the cut any more: they show straight, the hinge bends them as what stood above leans (the host draws that)
+    exposeRebar(o, p, src, !cut)
     collapseCheck(o, src)
     return true
   }
@@ -4722,14 +4857,14 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const ratio = Ep / Math.max(thr, 1e-6)
     const crackLen = clamp(0.03 + ratio * 0.2, 0.03, 0.8)
     let exitPoint: Vec3 | undefined
-    let severs = false
+    let shellShare = 0
     if (penetrated) {
       const exitDist = (p.spec.contains || (p.spec.fill !== undefined && p.spec.fill < 0.5) || p.thickness < pathLen * 0.5)
         ? pathLen
         : Math.min(pathLen, effM + layersThickness(p.layers, face) / slant + layersThickness(p.layers, -face) / slant)
       exitPoint = vec.madd(entry, d, exitDist)
       const hole = addHole(o, p, entry, n, (caliber / 1000) * (mat.ductility >= 0.3 ? 1 : 1.5), true, exitPoint, src)
-      severs = wearsShell(p, hole.diameter * 2)
+      shellShare = wearsShell(p, hole.diameter * 2)
       if (p.layers.length > 0) spallOuter(o, p, exitPoint, -face, vec.scale(n, -1), Math.max(0.03, (caliber / 1000) * 4), src)
       addBreach(o, p, entry, Math.PI * (hole.diameter / 2) * (hole.diameter / 2), E, d, src)
       // a thin ductile sheet is dished around the hole it is punched through: deeper the more energy the shot carries
@@ -4763,8 +4898,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // a cellular material (foam: `MaterialDef.cellular`) is mostly air, as a hollow shell is: a round crosses a cushion and leaves only what it took to cross it
     const absorbed = penetrated && ((mat.ductility >= 0.5 && mat.fracture !== 'tear') || hollowTear || mat.cellular === true) ? Math.min(E, thr) : E
     const dmg = applyDamage(o, p, absorbed * DMG_PER_J * scale, 'ballistic', entry, d, absorbed * 0.1, 12, src, weight)
-    // a thin tube holed through and through in one stretch has no section left there: it gives way, and what it held comes down
-    if (severs && !isLost(p)) failPart(o, p, entry, d, absorbed * 0.1, 12, src)
+    // a thin tube holed through and through in one stretch: past half its section it yields there and what it holds leans on what is left; holed all round, nothing holds
+    // it up any more and it bends over on the last of the steel (the host lets it go once it has bent flat)
+    if (shellShare > 0 && !isLost(p)) yieldShell(o, p, shellShare, entry, d, src)
     if (!isLost(p)) tearAt(o, p, 'ballistic', entry, penetrated ? exitPoint : undefined, d, E, caliber / 1000, src)
     // a wall of units: the unit hit takes what the bullet left in it (all of it when the bullet stopped), and comes out when it took enough
     if (!wearMember(o, p, entry, d, E, caliber, penMm, src)) chipUnits(o, p, 'ballistic', entry, penetrated ? Math.min(E, Math.max(thr, E * 0.5)) : E, d, Math.max(0.05, (caliber / 1000) * 8), src)
@@ -4801,12 +4937,34 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * A round through a thin ductile tube (a pipe, a stretch of a mast: a part as long as twice its side or more, its section compact) takes `width` metres out of the
    * perimeter of its section, entry and exit; whether the holes took `SHELL_SEVER_SHARE` of it. A plate (a panel, a door) is no tube and never gives way this way.
    */
-  const wearsShell = (p: PartRT, width: number): boolean => {
-    if (p.mat.ductility < 0.5 || p.thickness > THIN_SHEET_DISHING || p.spec.shape.kind !== 'box') return false
+  const wearsShell = (p: PartRT, width: number): number => {
+    if (p.mat.ductility < 0.5 || p.thickness > THIN_SHEET_DISHING || p.spec.shape.kind !== 'box') return 0
     const [a = 0, b = 0, c = 0] = [...p.dims].sort((x, y) => x - y)
-    if (c < 2 * b || b > 3 * a) return false
+    if (c < 2 * b || b > 3 * a) return 0
     p.rt.shellCut = (p.rt.shellCut ?? 0) + width
-    return p.rt.shellCut >= SHELL_SEVER_SHARE * 2 * (a + b)
+    return Math.min(1, p.rt.shellCut / (2 * (a + b)))
+  }
+
+  /**
+   * A thin tube holed through over `share` of the perimeter of one stretch (`wearsShell`): past `SHELL_YIELD_SHARE` its section yields there, what stands above it lets go
+   * of it and leans on the steel that is left (`hingeAcross`, the moment of what is left: `tubeMoment`); every hole after that leaves less; holed all round, nothing holds.
+   */
+  const yieldShell = (o: ObjRT, p: PartRT, share: number, entry: Vec3, d: Vec3, src?: string) => {
+    if (share < SHELL_YIELD_SHARE) return
+    if (p.rt.hinges?.length) {
+      reyield(o, p, tubeMoment(p, share), src)
+      return
+    }
+    const opened = (o.byPart.get(p.spec.id) ?? []).filter((j) => holdsAbove(o, p, j))
+    if (opened.length === 0) return
+    for (const j of opened) {
+      j.st.open = true
+      j.st.openedBy = 'break'
+    }
+    const along = p.dims.indexOf(Math.max(...p.dims))
+    hingeAcross(o, p, opened, { at: alongAt(along, toLocal(p.pos, p.q, objLocal(o, entry))[along]), d, behind: memberSide(p) / 2, moment: tubeMoment(p, share) }, src)
+    loosened(o, opened, 'break', src)
+    collapseCheck(o, src)
   }
 
   const melee = (o: ObjRT, p: PartRT, kind: 'blunt' | 'slash', E: number, point: Vec3, n: Vec3, d: Vec3, contactR: number, src?: string): number => {
@@ -5382,7 +5540,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       // E exp(-2 k d) = minEnergy: the distance this leg can fly before the piece is too slow to do anything
       const reach = flight ? (E > flight.minEnergy ? Math.log(E / flight.minEnergy) / (2 * flight.drag) : 0) : Infinity
       if (!(reach > 0)) break
-      const rh = raycastInternal(org, d, reach, ignore, false, true, {}, undefined, true)
+      const crossed: PassedCut[] = []
+      const rh = raycastInternal(org, d, reach, ignore, false, true, {}, undefined, true, crossed)
+      for (const c of crossed) if (!rh || c.t < rh.distance) severBars(c.o, c.p, org, d, caliber, source)
       if (!rh) break
       if (flight) E *= Math.exp(-2 * flight.drag * vec.distance(org, rh.point))
       const im = impls.get(rh.object)
