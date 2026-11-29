@@ -1,5 +1,18 @@
 # @adatechnology/game-vehicles-three
 
+## 0.14.7
+
+### Patch Changes
+
+- Updated dependencies [573f20a]
+  - @adatechnology/game-contracts@0.45.0
+  - @adatechnology/game-audio@0.15.9
+  - @adatechnology/game-render-three@0.5.1
+  - @adatechnology/game-shapes@0.5.1
+  - @adatechnology/game-vehicles@0.8.6
+  - @adatechnology/game-vehicles-driving@0.3.7
+  - @adatechnology/game-vehicles-proving@0.4.7
+
 ## 0.14.6
 
 ### Patch Changes

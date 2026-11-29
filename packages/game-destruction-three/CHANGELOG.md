@@ -1,5 +1,26 @@
 # @adatechnology/game-destruction-three
 
+## 1.4.0
+
+### Minor Changes
+
+- db33f2b: A piece in the hand is a body of its own mass pulled toward the hand by the hand's strength (`engine-hold.ts`, `HOLD_NEWTONS`, `holdForceOf`), no longer a kinematic body: a can taken from a pantry no longer throws the pantry, and what the held piece meets feels only its weight and an arm's quickness. `DestructionRenderer.loadOn(objectId)` gives the weight resting on a piece (`engine-load.ts`), and the test room's hands count it: a chair under a wardrobe is pinned (`hud.pinned`) instead of lifting the wardrobe.
+
+### Patch Changes
+
+- e3b2b15: A lasca leve que encosta de lado em algo cujo topo fica acima da base dela (o assento de uma poltrona ao lado do sofá de onde o retalho saiu) bate na lateral e
+  quica como numa parede, em vez de ser erguida para cima daquele topo: o chão dela é medido por um raio que sai do centro, e um topo abaixo do centro e acima da
+  base era lido como chão, topo após topo (0,55 m na sala). A queda não muda, e a lasca que nasce dentro de algo continua sendo erguida para fora.
+- Updated dependencies [20d17af]
+- Updated dependencies [573f20a]
+  - @adatechnology/game-destruction@0.30.4
+  - @adatechnology/game-contracts@0.45.0
+  - @adatechnology/game-audio@0.15.9
+  - @adatechnology/game-render-three@0.5.1
+  - @adatechnology/game-shapes@0.5.1
+  - @adatechnology/game-terrain@0.9.9
+  - @adatechnology/game-vfx-three@0.10.13
+
 ## 1.3.2
 
 ### Patch Changes
