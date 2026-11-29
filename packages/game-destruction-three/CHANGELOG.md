@@ -1,5 +1,11 @@
 # @adatechnology/game-destruction-three
 
+## 1.7.1
+
+### Patch Changes
+
+- 3f79642: O tiro volta a acertar a parede depois do primeiro furo: a malha que a brecha da casa escondeu não conta mais como a superfície desenhada da parte (`Visuals.drawnElsewhere`); a forma da parte fica valendo, como antes.
+
 ## 1.7.0
 
 ### Minor Changes
