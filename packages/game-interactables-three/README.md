@@ -54,7 +54,7 @@ ones this api made with its own templates before the move (`tests/exact-golden.t
 
 - Implements `box`, `cylinder` (shapes `cyl`, `cyl6`, `cone`, `sphere`), `leaf`, `plane` (with atlas `uv`), `light` and `part`.
 - Static primitives are baked (vertex colors) into **one `BufferGeometry` per material**: the draw calls of the static body are the number
-  of materials in use (`plain`, `metal`, `wood`, `glass`, `fabric`, `plant`, `water`, `emissive`, `atlas_picture`, `atlas_floor`).
+  of materials in use (`plain`, `metal`, `wood`, `glass`, `fabric`, `foam`, `plant`, `water`, `emissive`, `atlas_picture`, `atlas_floor`).
 - `part(id, pivot, ry, draw)` routes everything drawn inside `draw` into a group of its own, merged per material as well. The group origin is
   the pivot and it is turned by `ry`, so a hinge or slide axis is expressed in the part frame. Names are `part:<id>` and `userData.part = id`
   on the group **and** its meshes, so `raycaster.intersectObject(group, true)[0].object.userData.part` gives the part that was hit.
@@ -62,7 +62,7 @@ ones this api made with its own templates before the move (`tests/exact-golden.t
 - `materials` maps keys to your materials; missing keys get defaults with `vertexColors` (`MeshStandardMaterial` for `quality: 'high'`,
   `MeshLambertMaterial` for `'game'`, which also uses fewer segments). Atlas materials are yours to provide (a `CanvasTexture` of the atlas).
 - `api.light` creates a `PointLight` inside the right group; `finish()` also returns them as `lights`.
-- **Draw calls in `game` quality.** `plain`, `metal`, `wood` and `fabric` are one shared Lambert material, so they merge into one mesh per
+- **Draw calls in `game` quality.** `plain`, `metal`, `wood`, `fabric` and `foam` are one shared Lambert material, so they merge into one mesh per
   target. `finish(spec)` (pass the spec the pack returned; option `mergeParts`, default on in `game` quality) also merges the parts of one
   `PartSpec.group` that share a motion (blind slats: a per-vertex pivot in the vertex shader, one set of uniforms, shadows follow) and the
   `cloth` soft volumes (clothes on a line: one mesh, a per-vertex cloth index and anchor, each cloth keeps its own swing). `parts[id]` then

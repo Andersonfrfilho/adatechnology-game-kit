@@ -60,11 +60,6 @@ const WOOD_FAMILY = new Set(['wood_soft', 'wood_hard', 'mdf', 'plywood'])
 const METAL_FAMILY = new Set(['steel', 'aluminium', 'cast_iron', 'copper'])
 /** Thickness of the cloth over a foam piece of upholstery (m). */
 const UPHOLSTERY_COVER = 0.002
-const UPHOLSTERED = new Set(['sofa', 'armchair', 'bed_double', 'bed_single', 'pouf', 'box_bed', 'upholstered_chair'])
-/** Thinnest cloth box that is foam under the cover (m): the covers are 6 mm, a cushion is 12 cm or more. */
-const FOAM_MIN = 0.12
-/** Types whose pads are real-thin (a dining chair's seat pad is 5 cm), so a thinner box is already foam. */
-const FOAM_MIN_BY_TYPE = { upholstered_chair: 0.04 }
 // render material key -> destruction material, where the type's body material is not the right answer for that key
 /** @type {Readonly<Record<string, Readonly<Record<string, string>>>>} */
 const KEY_OVERRIDES = {
@@ -322,20 +317,17 @@ const NOOP = { part: (_id, _pivot, _ry, draw) => draw(), box() {}, cylinder() {}
 /**
  * @param {string} type
  * @param {ObjectSpec} spec
- * @param {string} key
  * @param {number[]} box
  */
-function materialFor(type, spec, key, box) {
+function materialFor(type, spec, key) {
   const body = spec.destruction?.material ?? 'plastic'
   const over = KEY_OVERRIDES[type]?.[key]
   if (over) return over
   if (key === 'glass' || key === 'emissive') return body === 'tempered_glass' ? 'tempered_glass' : 'glass'
   if (key === 'metal') return METAL_FAMILY.has(body) ? body : 'steel'
   if (key === 'wood') return WOOD_FAMILY.has(body) ? body : 'wood_soft'
-  if (key === 'fabric') {
-    const thick = Math.min(box[3] - box[0], box[4] - box[1], box[5] - box[2])
-    return UPHOLSTERED.has(type) && thick >= (FOAM_MIN_BY_TYPE[type] ?? FOAM_MIN) ? 'foam' : 'fabric'
-  }
+  if (key === 'foam') return 'foam'
+  if (key === 'fabric') return 'fabric'
   if (key === 'plant') return 'foliage'
   return body
 }
@@ -539,7 +531,7 @@ function analyse(hh, type, GT) {
   const pieces = []
   for (const c of clusters) {
     const dominant = Object.entries(c.area).sort((a, b) => b[1] - a[1])[0][0]
-    const material = materialFor(type, spec, dominant, c.box)
+    const material = materialFor(type, spec, dominant)
     const base = dominant === 'emissive' ? 'screen' : material
     const solids = solidsOf(c.indices.map((i) => rec.statics[i]), c.box)
     pieces.push({ id: unique(base), indices: c.indices, box: c.box, vol: c.vol, material, key: dominant, mover: false, ...(solids ? { solids } : {}) })
@@ -622,7 +614,7 @@ function analyse(hh, type, GT) {
     if (own?.contains) extra.contains = { ...own.contains }
     if (targetMass) extra.mass = round(Math.max(0.01, (targetMass * weight(pc)) / totalWeight), 3)
     // upholstery: a foam piece is drawn as its cloth, so the cloth is a cover over the foam (`layers`): a round makes a hole in it, rounds in one place tear it and bare the foam
-    if (pc.material === 'foam' && pc.key === 'fabric') extra.layers = [{ material: 'fabric', thickness: UPHOLSTERY_COVER, faces: 'all' }]
+    if (pc.key === 'foam') extra.layers = [{ material: 'fabric', thickness: UPHOLSTERY_COVER, faces: 'all' }]
     if (pc.material === 'glass') extra.hp = 20
     if (pc.material === 'tempered_glass') extra.hp = 40
     const thin = THICKNESS[pc.material]

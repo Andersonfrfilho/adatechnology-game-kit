@@ -21,7 +21,7 @@ export function pouf(c: Ctx): void {
   c.b('wood', -hw + COVER, legH, -hd + COVER, hw - COVER, deckTop - wall, -hd + COVER + wall, wood) // back wall
   for (const s of [-1, 1]) c.b('wood', s < 0 ? -hw + COVER : hw - COVER - wall, legH, -hd + COVER + wall, s < 0 ? -hw + COVER + wall : hw - COVER, deckTop - wall, hd - COVER - wall, shade(wood, 0.92)) // side walls
   c.b('wood', -hw + COVER, deckTop - wall, -hd + COVER, hw - COVER, deckTop, hd - COVER, shade(wood, 0.85)) // deck board on the walls
-  c.b('fabric', -hw + COVER, deckTop, -hd + COVER, hw - COVER, foamTop, hd - COVER, fab) // foam block
+  c.b('foam', -hw + COVER, deckTop, -hd + COVER, hw - COVER, foamTop, hd - COVER, fab) // foam block
   c.b('fabric', -hw, legH, hd - COVER, hw, foamTop, hd, dark) // front cover
   c.b('fabric', -hw, legH, -hd, hw, foamTop, -hd + COVER, dark) // back cover
   for (const s of [-1, 1]) c.b('fabric', s < 0 ? -hw : hw - COVER, legH, -hd + COVER, s < 0 ? -hw + COVER : hw, foamTop, hd - COVER, dark) // side covers
@@ -66,7 +66,7 @@ export function boxBed(c: Ctx): void {
   const pw = (c.w - 0.14) / 2
   for (let i = 0; i < 2; i++) {
     const cx = -hw + 0.07 + (i + 0.5) * pw
-    c.b('fabric', cx - pw / 2 + 0.03, matTop, -hd + 0.09, cx + pw / 2 - 0.03, matTop + 0.13, -hd + 0.5, 0xf6f4ee, 0, 0.08)
+    c.b('foam', cx - pw / 2 + 0.03, matTop, -hd + 0.09, cx + pw / 2 - 0.03, matTop + 0.13, -hd + 0.5, 0xf6f4ee, 0, 0.08)
     const id = `lie_${i + 1}`
     c.add('seats', { id, pose: 'lie', pos: [round3(cx), round3(matTop), round3(-hd + 0.95)], ry: FACE, eye: 0.26, exit: [round3((i === 0 ? -1 : 1) * (hw + 0.5)), 0, round3(-hd + 1.1)] })
     c.interact(`lie_${id}`, [round3(cx), round3(matTop + 0.3), round3(-hd + 0.95)], { do: 'sit', seat: id }, 'prompt.lie', 1.8)
@@ -98,7 +98,7 @@ export function upholsteredChair(c: Ctx): void {
   const sx1 = hw - 0.012
   const sz0 = -hd + leg + 0.005
   const sz1 = hd - 0.012
-  c.b('fabric', sx0 + COVER, boardTop, sz0 + COVER, sx1 - COVER, padTop, sz1 - COVER, fab) // foam pad
+  c.b('foam', sx0 + COVER, boardTop, sz0 + COVER, sx1 - COVER, padTop, sz1 - COVER, fab) // foam pad
   c.b('fabric', sx0, boardTop, sz1 - COVER, sx1, padTop, sz1, dark) // front cover
   c.b('fabric', sx0, boardTop, sz0, sx1, padTop, sz0 + COVER, dark) // back cover
   for (const s of [-1, 1]) c.b('fabric', s < 0 ? sx0 : sx1 - COVER, boardTop, sz0 + COVER, s < 0 ? sx0 + COVER : sx1, padTop, sz1 - COVER, dark) // side covers
@@ -110,7 +110,7 @@ export function upholsteredChair(c: Ctx): void {
   c.b('wood', bx0, 0.5, -hd + 0.008, bx1, h - 0.08, -hd + 0.02, shade(wood, 1.05)) // back board
   const pz0 = -hd + 0.02
   const pz1 = -hd + 0.064
-  c.b('fabric', bx0 + COVER, 0.5 + COVER, pz0, bx1 - COVER, h - 0.08 - COVER, pz1, fab) // back pad
+  c.b('foam', bx0 + COVER, 0.5 + COVER, pz0, bx1 - COVER, h - 0.08 - COVER, pz1, fab) // back pad
   c.b('fabric', bx0 + COVER, 0.5 + COVER, pz1, bx1 - COVER, h - 0.08 - COVER, pz1 + COVER, dark) // back cover, front
   c.b('fabric', bx0 + COVER, 0.5, pz0, bx1 - COVER, 0.5 + COVER, pz1 + COVER, dark) // back cover, lower edge
   c.b('fabric', bx0 + COVER, h - 0.08 - COVER, pz0, bx1 - COVER, h - 0.08, pz1 + COVER, dark) // back cover, upper edge

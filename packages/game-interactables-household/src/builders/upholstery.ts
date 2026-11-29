@@ -59,7 +59,7 @@ function backRest(c: Ctx, f: SofaFrame, k: SofaColours): void {
   for (const s of [-1, 1]) sideBox(c, s, 'wood', hw - COVER - RAIL, hw - COVER, baseTop, z0, top, z0 + RAIL, k.wood) // stiles
   c.b('wood', -hw + COVER + RAIL, top - RAIL, z0, hw - COVER - RAIL, top, z0 + RAIL, k.wood) // top rail
   c.b('wood', -hw + COVER + RAIL, baseTop + 0.12, z0, hw - COVER - RAIL, baseTop + 0.12 + RAIL, z0 + RAIL, shade(k.wood, 0.9)) // middle rail
-  c.b('fabric', -hw + COVER, baseTop + SPRING_THICK, z0 + RAIL, hw - COVER, top, zPad, k.fab) // foam pad in front of the frame, on the same level as the cushions
+  c.b('foam', -hw + COVER, baseTop + SPRING_THICK, z0 + RAIL, hw - COVER, top, zPad, k.fab) // foam pad in front of the frame, on the same level as the cushions
   c.b('fabric', -hw, baseTop, -hd, hw, top, z0, k.dark) // back cover
   for (const s of [-1, 1]) sideBox(c, s, 'fabric', hw - COVER, hw, baseTop, z0, top, zPad, k.fab) // side cover of the back
 }
@@ -108,7 +108,7 @@ export type MattressBox = { readonly x0: number; readonly x1: number; readonly z
 /** A foam core inside 6 mm cloth covers (underside, top, four sides) with a piping line, resting on whatever carries it at `bottom`. */
 export function mattress(c: Ctx, m: MattressBox): void {
   const { x0: m0, x1: m1, z0: n0, z1: n1, bottom: frameTop, top: matTop } = m
-  c.b('fabric', m0 + COVER, frameTop + COVER, n0 + COVER, m1 - COVER, matTop - COVER, n1 - COVER, 0xf2eee4) // foam core
+  c.b('foam', m0 + COVER, frameTop + COVER, n0 + COVER, m1 - COVER, matTop - COVER, n1 - COVER, 0xf2eee4) // foam core
   c.b('fabric', m0, frameTop, n0, m1, frameTop + COVER, n1, 0xd8d4c8) // cover, underside
   c.b('fabric', m0, matTop - COVER, n0, m1, matTop, n1, 0xeeeae0) // cover, top
   c.b('fabric', m0, frameTop + COVER, n0, m0 + COVER, matTop - COVER, n1, 0xeeeae0) // cover, sides

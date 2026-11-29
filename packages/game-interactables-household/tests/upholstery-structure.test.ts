@@ -11,12 +11,11 @@ const volume = (b: Box): number => b.w * b.h * b.d
 
 function of(type: string): { wood: Box[]; metal: Box[]; fabric: Box[]; foam: Box[] } {
   const all = boxes(build(type).rec.primitives)
-  const fabric = all.filter((b) => b.material === 'fabric')
   return {
     wood: all.filter((b) => b.material === 'wood'),
     metal: all.filter((b) => b.material === 'metal'),
-    fabric,
-    foam: fabric.filter((b) => thinnest(b) >= FOAM_MIN),
+    fabric: all.filter((b) => b.material === 'fabric'),
+    foam: all.filter((b) => b.material === 'foam'),
   }
 }
 
@@ -126,7 +125,7 @@ describe('box_bed structure', () => {
 
 describe('upholstered_chair structure', () => {
   const parts = of('upholstered_chair')
-  const pads = parts.fabric.filter((b) => thinnest(b) >= 0.04)
+  const pads = parts.foam
   it('has wood legs reaching the floor, rear posts to the full height and a seat board', () => {
     expect(parts.wood.filter((b) => lo(b, 'y') === 0).length).toBe(4)
     expect(parts.wood.filter((b) => lo(b, 'y') === 0 && hi(b, 'y') > 0.9).length).toBe(2)
