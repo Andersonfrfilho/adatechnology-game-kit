@@ -1,5 +1,13 @@
 # @adatechnology/game-urban
 
+## 0.7.6
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+  - @adatechnology/game-floorplan@0.5.9
+
 ## 0.7.5
 
 ### Patch Changes

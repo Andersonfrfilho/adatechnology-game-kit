@@ -1,5 +1,13 @@
 # @adatechnology/game-floorplan-structure
 
+## 4.0.9
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+  - @adatechnology/game-destruction@0.30.5
+
 ## 4.0.8
 
 ### Patch Changes

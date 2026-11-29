@@ -1,5 +1,13 @@
 # @adatechnology/game-terrain-three
 
+## 0.6.12
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+  - @adatechnology/game-terrain@0.9.10
+
 ## 0.6.11
 
 ### Patch Changes

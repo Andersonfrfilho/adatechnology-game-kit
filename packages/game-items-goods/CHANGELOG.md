@@ -1,5 +1,14 @@
 # @adatechnology/game-items-goods
 
+## 0.6.2
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+  - @adatechnology/game-items@0.5.0
+  - @adatechnology/game-fluids@0.7.0
+
 ## 0.6.1
 
 ### Patch Changes

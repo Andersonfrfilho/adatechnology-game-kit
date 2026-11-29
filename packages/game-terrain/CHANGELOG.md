@@ -1,5 +1,12 @@
 # @adatechnology/game-terrain
 
+## 0.9.10
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+
 ## 0.9.9
 
 ### Patch Changes

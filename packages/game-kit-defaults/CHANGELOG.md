@@ -1,5 +1,27 @@
 # @adatechnology/game-kit-defaults
 
+## 1.1.2
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+  - @adatechnology/game-fluids@0.7.0
+  - @adatechnology/game-destruction-three@1.6.0
+  - @adatechnology/game-audio@0.15.10
+  - @adatechnology/game-crowd@0.8.10
+  - @adatechnology/game-destruction@0.30.5
+  - @adatechnology/game-fluids-three@0.6.10
+  - @adatechnology/game-render-three@0.5.2
+  - @adatechnology/game-runtime@0.3.10
+  - @adatechnology/game-shapes@0.5.2
+  - @adatechnology/game-terrain@0.9.10
+  - @adatechnology/game-terrain-three@0.6.12
+  - @adatechnology/game-urban@0.7.6
+  - @adatechnology/game-vehicles@0.8.7
+  - @adatechnology/game-vfx-three@0.10.14
+  - @adatechnology/game-workers@0.1.10
+
 ## 1.1.1
 
 ### Patch Changes
