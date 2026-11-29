@@ -890,12 +890,17 @@ export class FragmentSystem {
       // measured afresh: the floor kept from its landing is the top it landed on, which may have broken or been carried off since
       f.floor = null
       const bottom = f.mesh.position.y - ext
-      const pile = this.pileUnder(f, bottom)
-      const offEdge = this.offEdge
       // lying on the ground itself and on no pile above it: nothing it could lose is under it (what is built is never below the ground), so no ray is cast
       const ground = this.o.groundAt(f.mesh.position.x, f.mesh.position.z)
+      this.pileFloor = ground
+      let pile = this.pileUnder(f, bottom)
       if (bottom <= ground + SUPPORT_GAP && pile <= ground) continue
       const floor = this.floorUnder(f)
+      if (floor > ground) {
+        this.pileFloor = floor
+        pile = this.pileUnder(f, bottom)
+      }
+      const offEdge = this.offEdge
       if (bottom > Math.max(floor, pile) + SUPPORT_GAP || (pile > floor && offEdge)) this.rouse(f)
     }
   }
@@ -935,6 +940,7 @@ export class FragmentSystem {
     const sc = f.dying ? f.fade : 1
     const ext = (Math.abs(e[1]) * h.x + Math.abs(e[5]) * h.y + Math.abs(e[9]) * h.z) * sc
     const floor = this.floorUnder(f)
+    this.pileFloor = floor
     const pile = this.pileUnder(f, mesh.position.y - ext + Math.max(0, -f.vel.y) * dt)
     const gy = Math.max(floor, pile)
     // lying on the pile with its centre past the edge of what holds it: it slides and turns off that edge
@@ -1102,8 +1108,9 @@ export class FragmentSystem {
       // made overlapping) come apart one on the other instead of one ending inside the other
       const beneath = !other.asleep && other.mesh.position.y < bottom
       if ((box.top > bottom + PILE_STEP && !beneath) || box.top < top - PILE_STEP) continue
-      // one that reaches no lower than it lies beside it, not under it: two sheets side by side at one height would each hold the other up in the air
-      if (box.bottom >= lowest - SIDE_BY_SIDE) continue
+      // one at its own height holds it only when both stand on the same floor, and only if made before it: the newer lies on the older instead of in its plane, face on
+      // face; two side by side in the air, over no floor, never hold each other up
+      if (box.bottom >= lowest - SIDE_BY_SIDE && (other.seq > f.seq || box.bottom > this.pileFloor + SUPPORT_GAP)) continue
       if (Math.abs(box.x - p.x) >= box.reachX + reachX || Math.abs(box.z - p.z) >= box.reachZ + reachZ) continue
       // the wrapping boxes touch: what counts is whether the floor areas the two really cover do (a turned or leaning box wraps far more than it covers)
       if (!shadowsOverlap(mine, box.shadow, box.x - p.x, box.z - p.z)) continue
@@ -1129,6 +1136,9 @@ export class FragmentSystem {
     }
     return top
   }
+
+  /** The floor under the fragment `pileUnder` is asked about (`floorUnder`, or the ground when that is all that was measured): what two pieces at one height must both stand on. */
+  private pileFloor = 0
 
   /** Set by `pileUnder`: the way off the edge when the fragment's centre is past what it lies on, else null. */
   private offEdge: { x: number; z: number } | null = null
