@@ -14,6 +14,8 @@ export type { SceneNode } from './types'
 export { defaultDamageableKinds } from './damageables'
 export type { DamageableKind, DamageableMaterial, DamageableSide } from './damageables'
 export { hash, clamp, smooth, rng, strHash } from './util'
+export { FINISH_DETAIL, SHUT_LINE_LIFT, SHUT_LINE_RADIUS, isFinishDetail, markFinishDetail, shutLinePoints } from './shut-line'
+export type { SideHit } from './shut-line'
 export { PLUME_PUFFS, SMOKE_LOOKS, SMOKE_WIND, SmokeCause, engineBayVent, smokeCauseOfEmitter, smokePuff, smokeRate } from './engine-smoke'
 export type { BayBox, SmokeLook, SmokePuff, SmokePuffParams } from './engine-smoke'
 export type {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 
-import { hullOf } from '@adatechnology/game-vehicles'
+import { hullOf, isFinishDetail } from '@adatechnology/game-vehicles'
 
 import { FLAT_PAD, MAX_HULL_POINTS, convexFaces, createVehicleColliders, hullVolume, reducePoints, vehicleHulls } from '../src'
 import { build } from './vehicle-colliders-support'
@@ -90,6 +90,25 @@ describe('the hull of a drawn piece (design 10.1, method B)', () => {
 })
 
 describe('the hulls of a model made and kept (design 10.1, 10.2)', () => {
+  it.each(['family_hatch', 'midsize_sedan', 'hybrid_suv'])('%s: a finish detail of the side (shut line, fold, moulding) is drawn but makes no hull: taking them out gives the same hulls', (id) => {
+    const withDetails = build(id)
+    const details: THREE.Object3D[] = []
+    withDetails.frame.traverse((node) => {
+      if ((node as THREE.Mesh).isMesh && isFinishDetail(node)) details.push(node)
+    })
+    expect(details.length).toBeGreaterThan(0)
+    const hulled = vehicleHulls(THREE, withDetails.vehicle, withDetails.frame).map((hull) => [hull.id, Array.from(hull.points)])
+    withDetails.dispose()
+    const without = build(id)
+    const gone: THREE.Object3D[] = []
+    without.frame.traverse((node) => {
+      if ((node as THREE.Mesh).isMesh && isFinishDetail(node)) gone.push(node)
+    })
+    for (const node of gone) node.removeFromParent()
+    expect(vehicleHulls(THREE, without.vehicle, without.frame).map((hull) => [hull.id, Array.from(hull.points)])).toEqual(hulled)
+    without.dispose()
+  }, 120000)
+
   it('every hull belongs to a part of the model, has at most 64 points, and a wheel has none', () => {
     const { vehicle, frame, dispose } = build('naked_bike')
     const hulls = vehicleHulls(THREE, vehicle, frame)

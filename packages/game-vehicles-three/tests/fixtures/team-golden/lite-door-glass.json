@@ -1,16 +1,16 @@
 {
  "hatch:lite": {
-  "triangles": 19325,
+  "triangles": 19061,
   "classes": {
    "paint": {
-    "vertices": 27396,
-    "indices": 27432,
-    "hash": "ca61174a"
+    "vertices": 26700,
+    "indices": 26736,
+    "hash": "dfc89d38"
    },
    "trim": {
-    "vertices": 11128,
-    "indices": 15756,
-    "hash": "86620aa6"
+    "vertices": 12424,
+    "indices": 17028,
+    "hash": "d4671016"
    },
    "metal": {
     "vertices": 3449,
@@ -18,9 +18,9 @@
     "hash": "4334430e"
    },
    "glass": {
-    "vertices": 2174,
-    "indices": 3984,
-    "hash": "97902309"
+    "vertices": 1854,
+    "indices": 2616,
+    "hash": "31e9ce5"
    },
    "light": {
     "vertices": 1938,
@@ -437,17 +437,17 @@
   ]
  },
  "seda:lite": {
-  "triangles": 19430,
+  "triangles": 19002,
   "classes": {
    "paint": {
-    "vertices": 28485,
-    "indices": 28509,
-    "hash": "ecf99894"
+    "vertices": 27441,
+    "indices": 27465,
+    "hash": "68175904"
    },
    "trim": {
-    "vertices": 11074,
-    "indices": 15618,
-    "hash": "2afa8ebc"
+    "vertices": 12442,
+    "indices": 16962,
+    "hash": "9312fd91"
    },
    "metal": {
     "vertices": 3824,
@@ -455,9 +455,9 @@
     "hash": "2ea8940"
    },
    "glass": {
-    "vertices": 1670,
-    "indices": 3648,
-    "hash": "b51c1d5f"
+    "vertices": 1302,
+    "indices": 2064,
+    "hash": "6576c166"
    },
    "light": {
     "vertices": 1922,
@@ -842,7 +842,7 @@
   ]
  },
  "suv:lite": {
-  "triangles": 17488,
+  "triangles": 17632,
   "classes": {
    "paint": {
     "vertices": 22746,
@@ -850,9 +850,9 @@
     "hash": "77956a52"
    },
    "trim": {
-    "vertices": 13690,
-    "indices": 18246,
-    "hash": "3817bb7b"
+    "vertices": 13714,
+    "indices": 18678,
+    "hash": "e011e5f7"
    },
    "metal": {
     "vertices": 3202,
@@ -1279,7 +1279,7 @@
   ]
  },
  "hatch:high": {
-  "triangles": 191640,
+  "triangles": 188732,
   "damageables": [
    {
     "material": "metal",

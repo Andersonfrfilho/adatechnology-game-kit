@@ -88,6 +88,7 @@ export const FLAGS: Record<string, string[]> = {
 };
 
 // Owner decision (2026-11-12 §13 & 2026-11-24 Spec 012 R6): flush parts moved 1-3 mm to remove z-fighting and cabin cushions/headliner/dash moved to real R6 clearances.
+// 2026-11-28 (owner): the side of the cars built as a real one: shut lines follow the curve, the character line is a stamped fold with no painted black line, the moulding lies on the panel (the cars with creases draw one object less per line).
 // The parts, their materials, the zones and the external dimensions of each vehicle stay the original's; only the interior/flush vertex hashes differ.
 const Z_FIGHTING_FIXES: ReadonlySet<string> = new Set([
   "adventure_bike",

@@ -2357,6 +2357,7 @@ export function installSuvPickupVan(fx: FleetContext): void {
       tl: P.tl,
       grille: P.grille,
       seams: P.seams,
+      shell: shellM,
       handles: P.handles,
       wheels: [
         [A.xf, P.wr, 0.24, { rim: P.rim }],
