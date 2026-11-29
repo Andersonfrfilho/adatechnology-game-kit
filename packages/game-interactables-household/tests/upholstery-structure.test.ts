@@ -41,7 +41,8 @@ describe.each(['sofa', 'armchair'])('%s structure', (type) => {
   })
   it('rests separate foam seat cushions on the springs', () => {
     const springTop = Math.max(...parts.metal.map((s) => hi(s, 'y')))
-    const cushions = parts.foam.filter((b) => b.rx === 0 && Math.abs(lo(b, 'y') - springTop) < 1e-6)
+    // the back's foam pad also stands on the spring tops, against the back frame: the seat cushions are the deep ones
+    const cushions = parts.foam.filter((b) => b.rx === 0 && Math.abs(lo(b, 'y') - springTop) < 1e-6 && b.d > 0.3)
     expect(cushions.length).toBe(type === 'sofa' ? 3 : 1)
     for (const cushion of cushions) expect(cushion.h).toBeGreaterThanOrEqual(FOAM_MIN)
   })
