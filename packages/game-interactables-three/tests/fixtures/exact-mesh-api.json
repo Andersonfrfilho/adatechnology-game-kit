@@ -707,17 +707,17 @@
   ]
  },
  "household/shower:high": {
-  "hash": "fe072fd",
+  "hash": "44058ce6",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh e3e15edf",
    "0/1 Mesh a7ed54ee",
-   "0/2 Mesh 1d7ee69a",
+   "0/2 Mesh 5b979c3e",
    "0/3 Group 820fbf8",
    "0/3/0 Mesh e6cb13d0",
-   "0/4 Group 46301ff0",
-   "0/4/0 Mesh debd7060",
-   "0/4/1 Mesh 42166a1d"
+   "0/4 Group 2bf02de8",
+   "0/4/0 Mesh 270fd4aa",
+   "0/4/1 Mesh 3710c40e"
   ]
  },
  "household/toilet:high": {
@@ -1798,16 +1798,16 @@
   ]
  },
  "household/shower:game": {
-  "hash": "5e39fa83",
+  "hash": "12f84c38",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 948ed40c",
-   "0/1 Mesh 6df54a0a",
+   "0/1 Mesh 63a3a91e",
    "0/2 Group e7a6518b",
    "0/2/0 Mesh b85cfa8d",
-   "0/3 Group 5c18398d",
-   "0/3/0 Mesh 3e7ba3a2",
-   "0/3/1 Mesh 49b68fe"
+   "0/3 Group 250fe3ad",
+   "0/3/0 Mesh 4fe3cea6",
+   "0/3/1 Mesh ab66042b"
   ]
  },
  "household/toilet:game": {
