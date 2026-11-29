@@ -186,9 +186,30 @@ describe('electrical panel and power meter', () => {
     expect(new Set(b.spec.parts!.map((p) => p.id)).size).toBe(11)
   })
 
+  it('the service entrance and the power meter have the main breaker behind their door: it blacks out the building', () => {
+    for (const [type, door] of [['service_entrance', 'meter_door'], ['power_meter', 'door']] as const) {
+      const { w } = world()
+      const b = build(type)
+      const lever = b.spec.parts!.find((p) => p.id === 'main_breaker')!
+      expect(lever.motion.kind, type).toBe('rocker')
+      expect(lever.requires, type).toBe(door)
+      w.add('padrao', b.spec, { x: 0, y: 0, z: 0, ry: 0 })
+      w.add('lamp', { type: 'lamp', devices: [{ id: 'bulb', kind: 'lamp', watts: 9, circuit: 'lights', on: true }] }, { x: 3, y: 0, z: 0, ry: 0 })
+      const flip = 'padrao:toggle_main_breaker'
+      expect(w.act(flip), `${type}: door closed`).toBe(false)
+      w.setPart('padrao', door, 1, true)
+      expect(w.interactables().find((i) => i.id === flip)!.label).toBe('Desligar o disjuntor geral')
+      expect(w.act(flip)).toBe(true)
+      expect(w.power.isPowered('lamp', 'bulb'), `${type}: the house goes dark`).toBe(false)
+      expect(w.interactables().find((i) => i.id === flip)!.label).toBe('Ligar o disjuntor geral')
+      expect(w.act(flip)).toBe(true)
+      expect(w.power.isPowered('lamp', 'bulb')).toBe(true)
+    }
+  })
+
   it('power meter has a door, a glass window and a seal', () => {
     const b = build('power_meter')
-    expect(b.spec.parts!.map((p) => p.id)).toEqual(['door'])
+    expect(b.spec.parts!.map((p) => p.id)).toEqual(['main_breaker', 'door'])
     const prims = b.rec.parts.door.primitives
     expect(prims.some((p) => p.kind === 'plane' && p.material === 'glass')).toBe(true)
     expect(prims.some((p) => p.kind === 'cylinder')).toBe(true)

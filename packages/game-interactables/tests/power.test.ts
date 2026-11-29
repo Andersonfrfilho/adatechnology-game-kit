@@ -223,3 +223,44 @@ describe('toggle_breaker', () => {
     expect(w.power.breaker('c1')).toBe(false)
   })
 })
+
+describe('toggle_main', () => {
+  const entrance: ObjectSpec = {
+    type: 'entrance',
+    parts: [
+      { id: 'door', pivot: [0, 1, 0], motion: { kind: 'hinge' }, label: 'prompt.door' },
+      { id: 'main', pivot: [0, 1.5, 0], motion: { kind: 'rocker' }, t0: 1, requires: 'door' },
+    ],
+    interactions: [{ id: 'main', pos: [0, 1.5, 0], label: '', action: { do: 'toggle_main', part: 'main' } }],
+  }
+
+  it('the main breaker cuts every device of the building, whatever its circuit, and gives them back; the state survives save and load', () => {
+    const { w, events } = world()
+    w.add('e', entrance, origin)
+    w.add('l', lamp, { x: 3, y: 0, z: 0, ry: 0 })
+    w.add('c', { type: 'lamp', devices: [{ id: 'bulb', kind: 'lamp', watts: 9, circuit: 'lights', on: true }] }, { x: 5, y: 0, z: 0, ry: 0 })
+    w.setDevice('l', 'bulb', true)
+    expect(w.act('e:main'), 'the meter box is closed').toBe(false)
+    w.setPart('e', 'door', 1, true)
+    expect(w.interactables().find((i) => i.id === 'e:main')!.label).toBe('Switch off the main breaker')
+    expect(w.act('e:main')).toBe(true)
+    expect(w.power.main).toBe(false)
+    expect(w.power.isPowered('l', 'bulb')).toBe(false)
+    expect(w.power.isPowered('c', 'bulb')).toBe(false)
+    expect(w.power.breaker('lights'), 'the circuit breakers keep their own state').toBe(true)
+    expect(events.some((e) => e.type === 'power' && e.main === false)).toBe(true)
+    expect(events.some((e) => e.type === 'device' && e.object === 'c' && e.powered === false)).toBe(true)
+    for (let i = 0; i < 60; i++) w.update(1 / 30)
+    expect(w.partT('e', 'main')).toBe(0)
+    expect(w.interactables().find((i) => i.id === 'e:main')!.label).toBe('Switch on the main breaker')
+    const saved = w.serialize()
+    expect(saved.main).toBe(false)
+    expect(w.act('e:main')).toBe(true)
+    expect(w.power.isPowered('c', 'bulb')).toBe(true)
+    w.load(saved)
+    expect(w.power.main).toBe(false)
+    w.load({ ...saved, main: undefined })
+    expect(w.power.main, 'a state saved before the main breaker existed has it on').toBe(true)
+  })
+})
+

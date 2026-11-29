@@ -413,6 +413,8 @@ export type Action =
   | { do: 'toggle_switch'; switch: string }
   /** Flips the building circuit `circuit` (see `World.power.setBreaker`). `part` is a rocker of the same object that mirrors the state (t = 1 when on); while that part is gated (`PartSpec.requires`, e.g. a closed panel door) the action is refused. `name` is shown in the prompt instead of the circuit id. */
   | { do: 'toggle_breaker'; circuit: string; part?: string; name?: string }
+  /** Flips the building's main breaker (the service entrance's, after the meter: `World.power.setMain`): off, nothing of the building has power. `part` is a rocker that mirrors it (t = 1 when on), refused while gated (a closed meter box door). */
+  | { do: 'toggle_main'; part?: string }
   | { do: 'toggle_fixture'; fixture: string }
   | { do: 'toggle_burner'; burner: string }
   | { do: 'ignite'; burner: string }
@@ -540,7 +542,7 @@ export type WorldEvent =
   | { type: 'explosion'; object: string; pos: Vec3; radius: number }
   | { type: 'leak'; object: string; target: string; pos: Vec3 }
   | { type: 'message'; key: string; text: string }
-  | { type: 'power'; grid: boolean }
+  | { type: 'power'; grid: boolean; main: boolean }
   /** A container without an access part was opened (open shelf): the host may show its contents. */
   | { type: 'container'; object: string; container: string; open: boolean }
 
@@ -683,6 +685,9 @@ export interface World {
   power: {
     grid: boolean
     setGrid(on: boolean): void
+    /** The building's main breaker (the service entrance's, after the meter): off, no device of the building is powered whatever the grid and the circuits. Default on. */
+    readonly main: boolean
+    setMain(on: boolean): void
     setBreaker(circuit: string, on: boolean): void
     breaker(circuit: string): boolean
     isPowered(objectId: string, deviceId: string): boolean
@@ -744,6 +749,8 @@ export interface WorldState {
   version: 1
   objects: Record<string, { parts: Record<string, number>; contents: Record<string, Array<ItemStack | null>>; devices: Record<string, { on: boolean; channel: number }>; fuels: Record<string, { level: number; open: boolean }>; burners: Record<string, { on: boolean; lit: boolean }>; tanks: Record<string, number>; fixtures: Record<string, boolean>; hp: Record<string, number> }>
   grid: boolean
+  /** The main breaker (`World.power.main`); absent in a state saved before it existed, read as on. */
+  main?: boolean
   breakers: Record<string, boolean>
   seats: Record<string, { object: string; seat: string }>
   defaultTank: string | null
