@@ -88,6 +88,7 @@ export function createUses(options: UsesOptions): Uses {
         if (!bowl) return no('empty')
         if ((level.get(bowl.id) ?? 0) >= bowl.capacity - 1e-6) return no('bowl_full')
         if (!hand) return no('hand_empty')
+        if (bowl.holds === 'water' && hand.liquid?.kind === 'water' && hand.liquid.closed) return no('requires_open')
         const fits = bowl.holds === 'water' ? hand.liquid?.kind === 'water' && hand.liquid.litres > 0 : accepts(bowl, hand)
         return fits ? YES : no('not_accepted')
       }

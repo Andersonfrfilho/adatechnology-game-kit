@@ -13,8 +13,8 @@ export interface ControlledHand {
   readonly kg: number
   /** Width, height and depth, metres. */
   readonly size: Vec3Tuple
-  /** The liquid it holds now, when it is a container with something in it (`water`, `milk`...). */
-  readonly liquid?: { readonly kind: string; readonly litres: number }
+  /** The liquid it holds now, when it is a container with something in it (`water`, `milk`...); `closed`: shut (a capped bottle), it pours nothing until opened. */
+  readonly liquid?: { readonly kind: string; readonly litres: number; readonly closed?: boolean }
 }
 
 /** What an object's controls ask of the host. */

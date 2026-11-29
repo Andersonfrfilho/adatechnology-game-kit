@@ -158,6 +158,8 @@ describe('object controls', () => {
     const food = fakeHost({ itemId: 'item_dog_food', name: 'Dog food', kg: 1, size: [0.2, 0.3, 0.08] })
     expect(controls.run('use.feed', food.host).ok).toBe(true)
     expect(controls.run('use.water', food.host).ok).toBe(false)
+    const capped = fakeHost({ itemId: 'item_water_bottle', name: 'Water', kg: 1.5, size: [0.09, 0.3, 0.09], liquid: { kind: 'water', litres: 1.5, closed: true } })
+    expect(controls.list(capped.host).find((c) => c.id === 'use.water')).toMatchObject({ available: false, reason: 'Open it first' })
     const bottle = fakeHost({ itemId: 'item_water_bottle', name: 'Water', kg: 1.5, size: [0.09, 0.3, 0.09], liquid: { kind: 'water', litres: 1.5 } })
     expect(controls.run('use.water', bottle.host).ok).toBe(true)
     expect(controls.state().bowls).toEqual({ food: 0.3, water: 0.8 })

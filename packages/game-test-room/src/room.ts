@@ -2865,7 +2865,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   const handOf = (e: Entry | null | undefined): ControlledHand | null => {
     const liquid = e?.containerId ? fluids.container(e.containerId) : null
     if (!e || !heldPiece) return null
-    return { itemId: e.so.itemId, name: e.name, kg: heldPiece.mass, size: e.item?.physical?.size ?? [heldSize.x, heldSize.y, heldSize.z], ...(liquid?.liquid && liquid.liters > 0 ? { liquid: { kind: liquid.liquid, litres: liquid.liters } } : {}) }
+    return { itemId: e.so.itemId, name: e.name, kg: heldPiece.mass, size: e.item?.physical?.size ?? [heldSize.x, heldSize.y, heldSize.z], ...(liquid?.liquid && liquid.liters > 0 ? { liquid: { kind: liquid.liquid, litres: liquid.liters, closed: liquid.closed } } : {}) }
   }
   /** The piece held let go still at a world point (put into a bin, a drum). */
   const placeHeldAt = (point: Vec3): boolean => {
