@@ -2877,7 +2877,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return rayObjects
   }
 
-  const raycastInternal = (origin: Vec3, dir: Vec3, maxDist: number, ignore?: Set<string>, worldOnly = false, precise = false, skip: RaycastOptions = {}, scope?: RayScope): (RayHit & { pathLen: number }) | null => {
+  // `drawn`: a round, which lands where the part is drawn (`setSurfaceTracer`); every other ray (aim, reach, sight) keeps the shapes
+  const raycastInternal = (origin: Vec3, dir: Vec3, maxDist: number, ignore?: Set<string>, worldOnly = false, precise = false, skip: RaycastOptions = {}, scope?: RayScope, drawn = false): (RayHit & { pathLen: number }) | null => {
     const d = vec.normalize(dir)
     // the sweep's scope is its own broad phase; the engine's answers for every other ray
     const asked = rayBroad && !scope && rayBroad.begin(origin, d, maxDist) ? rayBroad : null
@@ -2918,7 +2919,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           r.n = gap.n
         }
         // a shot meets what is drawn, not the shape around it: the drawn surface inside the span, or nothing when the ray crosses only the shape's air
-        else if (precise && surfaceTracer) {
+        else if (drawn && surfaceTracer) {
           const drawn = surfaceTracer({ object: o.id, part: p.spec.id, origin, direction: d, near: Math.max(0, r.t0 - SURFACE_SLACK), far: r.t1 + SURFACE_SLACK })
           if (drawn === null) continue
           // a face drawn where the shape's is (a box drawn as a box) keeps the shape's: the same hit, and ties between objects go as before
@@ -5342,7 +5343,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       // E exp(-2 k d) = minEnergy: the distance this leg can fly before the piece is too slow to do anything
       const reach = flight ? (E > flight.minEnergy ? Math.log(E / flight.minEnergy) / (2 * flight.drag) : 0) : Infinity
       if (!(reach > 0)) break
-      const rh = raycastInternal(org, d, reach, ignore, false, true)
+      const rh = raycastInternal(org, d, reach, ignore, false, true, {}, undefined, true)
       if (!rh) break
       if (flight) E *= Math.exp(-2 * flight.drag * vec.distance(org, rh.point))
       const im = impls.get(rh.object)

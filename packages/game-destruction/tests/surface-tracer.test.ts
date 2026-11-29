@@ -21,7 +21,7 @@ const post = () => {
   return { world, asked, events }
 }
 
-describe('a precise ray meets the surface the host drew, not the shape around it', () => {
+describe('a round meets the surface the host drew, not the shape around it', () => {
   it('a shot beside the middle of a round post lands on its round face, with the face normal', () => {
     const { world, asked, events } = post()
     const x = 0.1
@@ -36,18 +36,28 @@ describe('a precise ray meets the surface the host drew, not the shape around it
 
   it('a shot through the box past the drawn post goes on: it hits nothing and leaves no hole', () => {
     const { world, events } = post()
-    expect(world.raycast([0.1, 1.5, 5], [0, 0, -1])?.object).toBe('pole')
-    expect(world.raycast([0.12, 1.5, 5], [0, 0, -1]), 'inside the box, outside the drawn post: only air').toBeNull()
     world.shoot([0.12, 1, 5], [0, 0, -1], 2000, 7.62, 'test')
     expect(events.filter((e) => e.type === 'hole' || e.type === 'damage')).toEqual([])
+  })
+
+  it('aim and reach (`raycast`) keep the shape: the tracer is for rounds only', () => {
+    const { world, asked } = post()
+    expect(world.raycast([0.12, 1.5, 5], [0, 0, -1])?.object, 'the box is what a hand or a sight line meets').toBe('pole')
+    expect(asked).toEqual([])
   })
 
   it('without a tracer the shape is the surface, as before', () => {
     const world = createDestruction({ seed: 1 })
     world.add({ parts: [{ id: 'post', material: 'concrete', shape: { kind: 'box', size: [0.26, 2, 0.26] }, position: [0, 1, 0], anchored: true }] }, { id: 'pole' })
-    const hit = world.raycast([0.1, 1, 5], [0, 0, -1])!
-    expect(hit.point[2]).toBeCloseTo(0.13, 5)
+    const holeAt = (): number => {
+      const events: DestructionEvent[] = []
+      const off = world.on('*', (e) => events.push(e))
+      world.shoot([0.1, 1, 5], [0, 0, -1], 300, 7.62, 'test')
+      off()
+      return events.find((e): e is Extract<DestructionEvent, { type: 'hole' }> => e.type === 'hole')!.worldPoint[2]
+    }
+    expect(holeAt()).toBeCloseTo(0.13, 5)
     world.setSurfaceTracer(() => undefined)
-    expect(world.raycast([0.1, 1, 5], [0, 0, -1])!.point[2], 'a part the host does not draw keeps its shape').toBeCloseTo(0.13, 5)
+    expect(holeAt(), 'a part the host does not draw keeps its shape').toBeCloseTo(0.13, 5)
   })
 })

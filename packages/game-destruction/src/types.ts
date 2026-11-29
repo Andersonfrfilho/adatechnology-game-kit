@@ -713,7 +713,7 @@ export interface DestructionWorld {
    */
   setRayBroadPhase(broadPhase: RayBroadPhase | null): void
   /**
-   * The drawn surface of the parts, from the host that draws them (the renderer): a precise ray (a shot, `raycast`) that meets a part's shape asks it where the drawn
+   * The drawn surface of the parts, from the host that draws them (the renderer): a round (`shoot`, and the pieces a blast throws) that meets a part's shape asks it where the drawn
    * surface is along the ray inside the shape. The shape only says where to look (a round post is a box, a pipe bent over is the box around its bend): the hit is where
    * the surface is, with its normal, and a ray that crosses only the air of the shape passes on. Null (the default) takes the shape as the surface.
    */
