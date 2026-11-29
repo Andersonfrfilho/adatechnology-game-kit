@@ -294,7 +294,7 @@ export type SeatPose = 'sit' | 'lie'
 export interface SeatSpec {
   id: string
   pose: SeatPose
-  /** Hips (sit) or pelvis (lie), object-local. */
+  /** The point of the surface the body rests on, object-local: the top of the cushion under the hips (sit) or of the mattress under the pelvis (lie). The body sets its own joints above it. */
   pos: Vec3
   /** Facing of the actor, relative to the object. */
   ry: number

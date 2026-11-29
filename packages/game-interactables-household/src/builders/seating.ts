@@ -51,7 +51,7 @@ function sofaLike(c: Ctx, n: number, lie: boolean): void {
   }
   for (const s of seats) c.add('seats', { ...s, eye: 0.62 })
   if (lie) {
-    c.add('seats', { id: 'lie', pose: 'lie', pos: [0, round3(seatY + 0.06), round3(sz0 + (sz1 - sz0) * 0.5)], ry: Math.PI / 2, exit: [0, 0, round3(hd + 0.55)] })
+    c.add('seats', { id: 'lie', pose: 'lie', pos: [0, round3(seatY + 0.03), round3(sz0 + (sz1 - sz0) * 0.5)], ry: Math.PI / 2, eye: 0.21, exit: [0, 0, round3(hd + 0.55)] })
   }
   for (const s of c.spec.seats ?? []) c.interact(`sit_${s.id}`, [s.pos[0], round3(s.pos[1] + 0.25), round3(s.pos[2] + 0.3)], { do: 'sit', seat: s.id }, s.pose === 'lie' ? 'prompt.lie' : 'prompt.sit', 1.6)
 }
@@ -119,7 +119,7 @@ function bedBuild(c: Ctx, double: boolean): void {
     const id = double ? `lie_${i + 1}` : 'lie'
     seats.push(id)
     const sx = double ? (i === 0 ? -1 : 1) : 0
-    c.add('seats', { id, pose: 'lie', pos: [round3(cx), round3(matTop + 0.06), round3(-hd + 0.95)], ry: FACE, eye: 0.2, exit: [round3(sx * (hw + 0.5) || hw + 0.5), 0, round3(-hd + 1.1)] })
+    c.add('seats', { id, pose: 'lie', pos: [round3(cx), round3(matTop), round3(-hd + 0.95)], ry: FACE, eye: 0.26, exit: [round3(sx * (hw + 0.5) || hw + 0.5), 0, round3(-hd + 1.1)] })
   }
   for (const id of seats) {
     const s = c.spec.seats!.find((x) => x.id === id)!
@@ -195,7 +195,7 @@ export function bunkBed(c: Ctx): void {
   for (let i = 0; i < 5; i++) c.b('wood', -0.2, 0.3 + i * 0.22, zEnd + 0.005, 0.2, 0.34 + i * 0.22, hd - 0.01, wood) // rungs, set into the rails' depth
   // lie seats: head at -z, same convention as the beds
   for (const [id, top, ex] of [['lie_lower', lowTop, 1], ['lie_upper', highTop, -1]] as const) {
-    c.add('seats', { id, pose: 'lie', pos: [0, round3(top + 0.06), round3(-hd + 0.95)], ry: FACE, eye: 0.2, exit: [round3(ex * (hw + 0.5)), 0, round3(-hd + 1.1)] })
+    c.add('seats', { id, pose: 'lie', pos: [0, round3(top), round3(-hd + 0.95)], ry: FACE, eye: 0.26, exit: [round3(ex * (hw + 0.5)), 0, round3(-hd + 1.1)] })
     c.interact(`lie_${id}`, [0, round3(top + 0.3), round3(-hd + 0.95)], { do: 'sit', seat: id }, 'prompt.lie', 1.8)
   }
 }

@@ -142,8 +142,10 @@ describe('the seat key (L)', () => {
     const { room, so } = stool()
     press('KeyL')
     expect(room.seat).toMatchObject({ objectId: so.objectId, pose: 'sit' })
-    run(room, 0.3)
+    run(room, 0.7)
     press('KeyL')
+    // getting up is animated: the seat lets go once the body is on its feet
+    run(room, 0.7)
     expect(room.seat).toBeNull()
   })
 

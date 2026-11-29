@@ -1641,7 +1641,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   let camDistance = Infinity
 
   const thirdPose = (dt: number): ThirdPersonPose => {
-    const pose = thirdPersonPose({ x: player.drawnX, z: player.drawnZ, feet: player.drawnFeet, yaw: player.yaw, pitch: player.pitch, crouch: avatarState.crouch }, third, (o, d, max) =>
+    const pose = thirdPersonPose({ x: player.drawnX, z: player.drawnZ, feet: player.drawnFeet, yaw: player.yaw, pitch: seating.boomPitch(player.pitch), crouch: avatarState.crouch }, third, (o, d, max) =>
       withoutHeld(() => world.raycast(o, d, max))?.distance ?? null,
     )
     // a wall pulls the camera in at once, the way back is slow (`view.cd`, line 76559 of the team game)
@@ -1713,8 +1713,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     avatarState.pitch = player.pitch
     avatarState.holding = heldPiece !== null
     avatarState.push = push.avatarState
-    const seat = seating.seat
-    avatarState.seat = seat ? { pose: seat.pose, hip: seat.hips[1] - player.feet } : null
+    avatarState.seat = seating.bodySeat(player.drawnFeet)
     avatarState.door = doors.avatarState
     avatarState.itemUse = useItemPlayer
       ? { id: useItemName, ...useItemPlayer.pose(), ...(twistHand?.gripL !== undefined ? { gripL: twistHand.gripL } : {}), ...(useItemPlayer.body ? { body: useItemPlayer.body } : {}) }
@@ -1722,7 +1721,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
         ? { id: 'tilt', position: [0.2, -0.1, -0.38], rotation: [-heldTilt, 0, 0] }
         : null
     avatar.root.position.set(x, player.drawnFeet, z)
-    avatar.root.rotation.set(0, player.yaw + Math.PI, 0) // the body's front is +z (the three.js way, as the catalogue items), the view looks down -z at yaw 0
+    avatar.root.rotation.set(0, seating.bodyYaw(player.yaw) + Math.PI, 0) // seated, the body keeps the seat's facing while the view turns; the body's front is +z (the three.js way, as the catalogue items), the view looks down -z at yaw 0
     avatarState.clipRate = scheduler.timeScale
     avatar.update(dt, avatarState)
     avatar.root.updateMatrixWorld(true)
@@ -1854,8 +1853,8 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     const turn = camera.quaternion.clone()
     const pose = thirdPose(0)
     camera.position.set(pose.position[0], pose.position[1], pose.position[2])
-    // the view of a body on the floor (turned up, rolled) is the first person's: the camera behind the body keeps the player's own look
-    if (player.knocked) camera.quaternion.setFromEuler(thirdEuler.set(player.pitch, player.yaw, 0, 'YXZ'))
+    // a body on the floor keeps the player's own look; a seated one is looked at from over it, along the boom (`Seating.boomPitch`)
+    if (player.knocked || seating.seat) camera.quaternion.setFromEuler(thirdEuler.set(seating.boomPitch(player.pitch), player.yaw, 0, 'YXZ'))
     camera.updateMatrixWorld(true)
     return () => {
       camera.position.copy(home)
@@ -3543,7 +3542,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   // Keys
   // ---------------------------------------------------------------------------------------------------------------------------------------
   const onKey = (code: string, down: boolean, e: KeyboardEvent): void => {
-    if (down && actionMenu.handleKey(code, { repeat: e.repeat, ctrl: e.ctrlKey || e.metaKey })) return
+    if (down && (seating.takesKey(code, e) || actionMenu.handleKey(code, { repeat: e.repeat, ctrl: e.ctrlKey || e.metaKey }))) return
     if (!e.ctrlKey && !e.metaKey && seatKey.handleKey(code, down, e.repeat)) return
     if (!down) {
       if (code === 'KeyZ') tiltKey = 0
@@ -3959,7 +3958,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   const updateInput = (dt: number, isPaused: boolean): void => {
     if (!ownsLoop) roomMetrics.frame(dt)
     frameStamp++
-    seating.update()
+    seating.update(dt)
     seatKey.update()
     player.update(dt)
     if (pushByKey && !player.keys.has('KeyE')) {
@@ -4368,6 +4367,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       player.hold(held)
     },
     playerHeld: () => moduleHeld,
+    seating: seating.host,
     ...(options.blastShove ? { blastShove: options.blastShove } : {}),
     blastReach: (point, target, ignore) => world.blastReach(point, target, ignore ? { ignore } : {}),
     tool: () => ({
@@ -5173,7 +5173,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     (ctx) => {
       if (directStep) return
       if (!ctx.scripted) return updateInput(ctx.dt, ctx.paused)
-      seating.update()
+      seating.update(ctx.dt)
       player.update(0)
       push.step(ctx.dt)
       doors.step(ctx.dt)

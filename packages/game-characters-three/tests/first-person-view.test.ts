@@ -23,10 +23,10 @@ describe('eye', () => {
     const stand = settle().eye()
     const crouch = settle({}, { crouch: true }).eye()
     expect(crouch.y).toBeLessThan(stand.y - 0.2)
-    const sit = settle({}, { seat: { pose: 'sit', hip: 0.48 } }).eye()
-    expect(sit.y).toBeLessThan(stand.y - 0.2)
-    expect(sit.y).toBeGreaterThan(0.48)
-    const lie = settle({}, { seat: { pose: 'lie', hip: 0.6 } }).eye()
+    const sit = settle({}, { seat: { pose: 'sit', surface: 0.48 } }).eye()
+    expect(sit.y).toBeLessThan(stand.y - 0.15)
+    expect(sit.y).toBeGreaterThan(0.48 + 0.5)
+    const lie = settle({}, { seat: { pose: 'lie', surface: 0.6 } }).eye()
     expect(lie.y).toBeLessThan(1.0)
     expect(lie.z).toBeLessThan(stand.z - 0.5)
     const down = settle({}, { down: true }, 2).eye()
@@ -230,8 +230,8 @@ describe('lens', () => {
     ['standing', {}],
     ['crouched', { crouch: true }],
     ['down', { down: true }],
-    ['seat sit', { seat: { pose: 'sit', hip: 0.48 } }],
-    ['seat lie', { seat: { pose: 'lie', hip: 0.6 } }],
+    ['seat sit', { seat: { pose: 'sit', surface: 0.48 } }],
+    ['seat lie', { seat: { pose: 'lie', surface: 0.6 } }],
     ['push', { push: { phase: 'push', progress: 1 } }],
     ['armed level', { armed: true, pitch: 0 }],
     ['armed down', { armed: true, pitch: -0.8 }],

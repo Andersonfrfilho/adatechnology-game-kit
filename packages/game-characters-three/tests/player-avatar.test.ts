@@ -58,33 +58,63 @@ describe('createPlayerAvatar', () => {
     expect(kicking.rig.legs[0]!.kn.rotation.x).not.toBeCloseTo(1.9, 1)
   })
 
-  it('sits: the hips at the seat height, the thighs forward, the feet on the floor', () => {
+  /** The thigh's own meshes (the shin hangs from it and is left out): what rests on the cushion. */
+  const thighBox = (avatar: ReturnType<typeof createPlayerAvatar>): THREE.Box3 => {
+    const leg = avatar.rig.legs[0]!
+    const thigh = leg.g as unknown as THREE.Object3D
+    const knee = leg.kn as unknown as THREE.Object3D
+    const box = new THREE.Box3()
+    avatar.root.updateMatrixWorld(true)
+    thigh.traverse((node) => {
+      if (!(node as THREE.Mesh).isMesh) return
+      for (let up: THREE.Object3D | null = node; up && up !== thigh; up = up.parent) if (up === knee) return
+      box.expandByObject(node)
+    })
+    return box
+  }
+
+  it('sits on the cushion: the thighs rest on its surface (never through it), forward, and the feet go no lower than the floor', () => {
     const avatar = createPlayerAvatar(THREE, { cascade: false })
     const standing = new THREE.Box3().setFromObject(avatar.root)
-    run(avatar, 0.2, { seat: { pose: 'sit', hip: 0.48 } })
+    run(avatar, 0.2, { seat: { pose: 'sit', surface: 0.48 } })
     const box = new THREE.Box3().setFromObject(avatar.root)
     expect(avatar.rig.legs[0]!.g.rotation.x).toBeCloseTo(-1.5, 5)
-    expect(avatar.rig.legs[0]!.kn.rotation.x).toBeGreaterThan(0.5)
-    expect(avatar.rig.legs[0]!.kn.rotation.x).toBeLessThanOrEqual(1.5)
-    // Spec 012 R3: drop is measured from the rig's actual trunk pivot (~0.818 m at 1.80 m), not hardcoded 0.95 m
-    expect(avatar.rig.fig.position.y - avatar.rig.dropBase).toBeLessThan(-0.25)
-    expect(avatar.rig.fig.position.y - avatar.rig.dropBase).toBeGreaterThan(-0.45)
-    expect(box.min.y).toBeGreaterThan(-0.06)
-    expect(box.min.y).toBeLessThan(0.1)
-    expect(box.max.y).toBeLessThan(standing.max.y - 0.28)
+    // the underside of the thigh is on the cushion: not sunk into it, not floating over it
+    expect(thighBox(avatar).min.y).toBeGreaterThan(0.48 - 0.005)
+    expect(thighBox(avatar).min.y).toBeLessThan(0.48 + 0.02)
+    expect(box.min.y).toBeGreaterThan(-0.01)
+    expect(box.max.y).toBeLessThan(standing.max.y - 0.15)
     // the knees reach out in front (+z) of where the standing body ends
     expect(box.max.z).toBeGreaterThan(standing.max.z + 0.25)
   })
 
-  it('lies face up with the pelvis at the seat height and the head behind (-z), and gets up again', () => {
+  it('sits down and gets up through the pose: half way the hips are between standing and seated', () => {
+    const avatar = createPlayerAvatar(THREE, { cascade: false })
+    const drop = (): number => avatar.rig.fig.position.y - avatar.rig.dropBase
+    run(avatar, 0.2, { seat: { pose: 'sit', surface: 0.48, progress: 1 } })
+    const seated = drop()
+    run(avatar, 0.2, { seat: { pose: 'sit', surface: 0.48, progress: 0 } })
+    expect(drop()).toBeCloseTo(0, 2)
+    avatar.update(1 / 60, { seat: { pose: 'sit', surface: 0.48, progress: 0.5 } })
+    expect(drop()).toBeLessThan(-0.02)
+    expect(drop()).toBeGreaterThan(seated + 0.02)
+  })
+
+  it('lies face up on the mattress: the back on its surface, the head behind (-z), and gets up again', () => {
     const avatar = createPlayerAvatar(THREE, { cascade: false })
     const standing = new THREE.Box3().setFromObject(avatar.root)
-    run(avatar, 0.2, { seat: { pose: 'lie', hip: 0.6 } })
+    run(avatar, 0.2, { seat: { pose: 'lie', surface: 0.6 } })
     const box = new THREE.Box3().setFromObject(avatar.root)
     expect(box.max.y - box.min.y).toBeLessThan(0.5)
-    expect(box.min.y).toBeGreaterThan(0.6 - 0.35)
+    expect(box.min.y).toBeGreaterThan(0.6 - 0.01)
+    expect(box.min.y).toBeLessThan(0.6 + 0.02)
     expect(box.min.z).toBeLessThan(-0.85)
     expect(box.max.z - box.min.z).toBeGreaterThan(1.5)
+    // half way it is still sitting up: lying down sits first and lies back after
+    run(avatar, 0.2, { seat: { pose: 'lie', surface: 0.6, progress: 0.5 } })
+    expect(avatar.root.children[0]!.rotation.x).toBeCloseTo(0, 5)
+    avatar.update(1 / 60, { seat: { pose: 'lie', surface: 0.6, progress: 0.75 } })
+    expect(avatar.root.children[0]!.rotation.x).toBeCloseTo(-Math.PI / 4, 3)
     run(avatar, 0.2, { seat: null })
     const up = new THREE.Box3().setFromObject(avatar.root)
     expect(up.max.y).toBeCloseTo(standing.max.y, 1)

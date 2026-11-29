@@ -125,8 +125,12 @@ export type AvatarUpdate = {
   itemUse?: AvatarItemUsePose | null
   /** Hands on a piece of furniture: `grip` closes on it with `progress`, `push` walks with it, `strain` strains against what does not give. */
   push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null
-  /** On a seat: `sit` folds the legs under hips `hip` metres above the feet, `lie` lays the body face up with the pelvis there, the head behind the facing. */
-  seat?: { readonly pose: 'sit' | 'lie'; readonly hip: number } | null
+  /**
+   * On a seat: `surface` is the height (metres above the feet) of what the body rests on. `sit` puts the hip joint above it by the body's own thigh, the legs forward;
+   * `lie` lays the body face up on it, the pelvis there and the head behind the facing. `progress` goes 0 (on the feet) to 1 (seated): sitting down and getting up
+   * pass through it, and lying down sits first and then lies back. Default 1.
+   */
+  seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number } | null
   /**
    * A hand on a door, lid or drawer: `reach` to the handle, `swing` with it (`pull` toward the body or pushed away), `release` back, `rattle` on a locked one.
    * `height` is the hand over the feet, metres (a fridge handle, a car door, a low drawer).
@@ -190,6 +194,18 @@ export type PlayerAvatar = {
 
 const hexOf = (value: unknown): number => (typeof value === 'string' ? Number.parseInt(value, 16) : (value as number))
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
+/** The body on its feet at rest, where sitting down starts and getting up ends. */
+const STANDING_POSE: Readonly<Record<string, number>> = { legL: 0, legR: 0, kneeL: 0, kneeR: 0, lean: 0, drop: 0, armR: 0, armL: 0, armRz: REST_ARM_Z, armLz: -REST_ARM_Z, elbR: -0.12, elbL: -0.12 }
+/** The pose `k` of the way from `from` to `to`, for the joints `to` sets. */
+const blendPose = (from: Readonly<Record<string, number>>, to: PoseTargets, k: number): PoseTargets => {
+  const out: Record<string, number> = {}
+  for (const [name, value] of Object.entries(to)) {
+    if (value === undefined) continue
+    const start = from[name] ?? value
+    out[name] = start + (value - start) * k
+  }
+  return out as PoseTargets
+}
 const fract = (value: number): number => value - Math.floor(value)
 
 type ClipRun = { clip: PoseClip; time: number; weight: number; target: 0 | 1; blend: number; onEvent?: (event: AvatarEvent) => void }
@@ -321,6 +337,27 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   let hipWithoutBob: number | null = null // the hips' cascade run again on the target with no bob, so the bob left after smoothing can be told apart
 
   const legRestX = rig.legs.map((leg) => leg.g.position.x)
+  /**
+   * How far the hip joint stands off the cushion, measured on the drawn body: the thigh's thickness under its bone, the thigh turned forward as it sits.
+   */
+  const restingClearance = (): { sitClearance: number } => {
+    const leg = rig.legs[0]!
+    const thigh = leg.g as unknown as THREE_NS.Object3D
+    const knee = leg.kn as unknown as THREE_NS.Object3D
+    const saved = thigh.rotation.x
+    thigh.rotation.x = SIT.thigh
+    root.updateMatrixWorld(true)
+    const joint = thigh.getWorldPosition(new THREE.Vector3()).y
+    const under = new THREE.Box3()
+    thigh.traverse((node) => {
+      if (!(node as THREE_NS.Mesh).isMesh) return
+      for (let up: THREE_NS.Object3D | null = node; up && up !== thigh; up = up.parent) if (up === knee) return
+      under.expandByObject(node)
+    })
+    thigh.rotation.x = saved
+    root.updateMatrixWorld(true)
+    return { sitClearance: under.isEmpty() ? 0 : Math.max(0, joint - under.min.y) }
+  }
   /** Measured once with the body upright: trunk pivot height, leg segments, shoulder height and arm reach to the palm (Spec 012 R3). */
   const rigMeasures = (() => {
     const upper = rig.upper as unknown as THREE_NS.Object3D
@@ -338,6 +375,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     const palmPos = rightHand.localToWorld(new THREE.Vector3(0, -0.042, 0))
     return {
       hipHeight,
+      ...restingClearance(),
       hipBelowTrunk: hipHeight - hipY,
       thigh: hipY - kneeY,
       shin: kneeY - new THREE.Box3().setFromObject(shin).min.y,
@@ -581,8 +619,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     }
   }
 
-  /** The knee opens until the sole reaches the floor: a low seat sends the shins forward, a high one lets them hang straight down. */
-  const sitPose = (hip: number): PoseTargets => {
+  /** The hip joint over a cushion `surface` metres above the feet; the knee opens until the sole reaches the floor: a low seat sends the shins forward, a high one lets them hang straight down. */
+  const sitPose = (surface: number): PoseTargets => {
+    const hip = surface + legLengths.sitClearance
     const knee = hip - legLengths.hipBelowTrunk - legLengths.thigh * Math.cos(SIT.thigh)
     const shinFromVertical = Math.acos(clamp(knee / legLengths.shin, 0, 1))
     const bend = -SIT.thigh - shinFromVertical
@@ -602,11 +641,40 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     }
   }
   const liePose = (): PoseTargets => ({ legL: 0, legR: 0, kneeL: LIE.knee, kneeR: LIE.knee, lean: 0, drop: 0, armR: 0, armL: 0, armRz: LIE.armZ, armLz: -LIE.armZ, elbR: LIE.elbow, elbL: LIE.elbow })
-  /** Face up, the pelvis `hip` metres above the feet: a quarter turn about the hip, head toward -z. */
-  const layBody = (hip: number): void => {
-    tilt.rotation.set(-Math.PI / 2, 0, 0, 'XYZ')
-    const pivot = new THREE.Vector3(0, hipHeight, 0).applyEuler(tilt.rotation)
-    tilt.position.set(0, hip, 0).sub(pivot)
+  /**
+   * Lying face up, how far the trunk pivot stands off the mattress: the lie pose put on the drawn body once, at build (the body still at the origin), and the
+   * lowest point of its back, the head and the heels included, measured behind the pivot.
+   */
+  const lieClearance = ((): number => {
+    const saved = readPose()
+    animator.setPose(rig, liePose())
+    root.updateMatrixWorld(true)
+    const back = new THREE.Box3().setFromObject(body)
+    animator.setPose(rig, saved as PoseTargets)
+    root.updateMatrixWorld(true)
+    return back.isEmpty() ? 0 : Math.max(0, -back.min.z)
+  })()
+  /**
+   * Face up on a mattress `surface` metres above the feet, `lay` of the way (0 still seated, 1 flat): a turn about the hip, head toward -z. The pivot is the hip where
+   * the seated pose left it, and it goes down to the pelvis over the mattress as the body lies back.
+   */
+  const layBody = (surface: number, lay: number): void => {
+    tilt.rotation.set((-Math.PI / 2) * lay, 0, 0, 'XYZ')
+    const seated = surface + legLengths.sitClearance
+    const flat = surface + lieClearance
+    const drop = (seated - hipHeight) * (1 - lay)
+    const pivot = new THREE.Vector3(0, hipHeight + drop, 0).applyEuler(tilt.rotation)
+    tilt.position.set(0, seated + (flat - seated) * lay, 0).sub(pivot)
+  }
+  /** The pose of a seat `progress` of the way from the pose the body has now (on its feet) to the seated one; lying sits for the first half and lies back in the second. */
+  const seatPose = (seat: NonNullable<AvatarUpdate['seat']>): { pose: PoseTargets; lay: number } => {
+    const progress = clamp(seat.progress ?? 1, 0, 1)
+    const sitting = sitPose(seat.surface)
+    const lay = seat.pose === 'lie' ? clamp(progress * 2 - 1, 0, 1) : 0
+    const toward = seat.pose === 'lie' ? blendPose(sitting, { ...liePose(), drop: 0 }, lay) : sitting
+    if (seat.pose === 'lie' && lay > 0) return { pose: { ...toward, drop: (sitting.drop ?? 0) * (1 - lay) }, lay }
+    const reach = seat.pose === 'lie' ? clamp(progress * 2, 0, 1) : progress
+    return { pose: blendPose(STANDING_POSE, toward, reach), lay }
   }
 
   const placeBody = (progress: number, forward?: boolean): void => {
@@ -687,7 +755,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         animator.setPose(rig, downPose())
         bob = rig.fig.position.y - rig.dropBase
       } else if (seat) {
-        animator.setPose(rig, seat.pose === 'lie' ? liePose() : sitPose(seat.hip))
+        animator.setPose(rig, seatPose(seat).pose)
         bob = 0
       }
       else {
@@ -712,7 +780,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
           })
         }
       }
-      if (seat?.pose === 'lie') layBody(seat.hip)
+      const lay = seat?.pose === 'lie' ? clamp((seat.progress ?? 1) * 2 - 1, 0, 1) : 0
+      if (seat && lay > 0) layBody(seat.surface, lay)
       else placeBody(fall, state.fallForward)
       const clipDt = dt * (state.clipRate ?? 1)
       stepClip(clipDt, down, Boolean(state.crouch || seat))
