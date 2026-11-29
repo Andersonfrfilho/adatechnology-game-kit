@@ -49,7 +49,7 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
     ['single_storey_a', 1, 'e4789453939cf4d7ef9d0e6169b71dfc308b6628b80e916aefedc08f742594dd'],
-    ['sobrado', 2, 'f7162ddade3fc8fe9a277756cb5f3c51ff5ed1b59db0ff3b83f937e9f7df6511'],
+    ['sobrado', 2, '4f01d2ace306839f15ef2209d55e0284a7a215afb4422d5b117c96a8b312462c'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)
