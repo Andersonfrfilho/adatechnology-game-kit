@@ -55,6 +55,8 @@ interface Projectile {
   burstOnImpact: boolean
   energy: number
   radius: number
+  /** Half the width of its body across its flight (the narrowest side of its mesh): it meets what that body meets, not only what its centre line does. */
+  halfWidth: number
   fire?: Fire | undefined
   age: number
   /** The explosive that flies or waits (`game-weapons`): when set, it decides the flight and the blast. */
@@ -160,6 +162,19 @@ export type Explosives = {
 
 const toArray = (vector: THREE_NS.Vector3): Vec3 => [vector.x, vector.y, vector.z]
 
+/** The four points of a flying body's rim across its flight, in its two cross directions. */
+const RIM: ReadonlyArray<readonly [number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+
+/** Two unit directions across `direction` (unit), square to it and to each other. */
+const acrossOf = (direction: Vec3): [Vec3, Vec3] => {
+  const [x, y, z] = direction
+  // across the flight and level when the flight is not straight up or down
+  const level = Math.hypot(x, z) > 1e-6
+  const side: Vec3 = level ? [-z / Math.hypot(x, z), 0, x / Math.hypot(x, z)] : [1, 0, 0]
+  const lift: Vec3 = [y * side[2] - z * side[1], z * side[0] - x * side[2], x * side[1] - y * side[0]]
+  return [side, lift]
+}
+
 /** The projectiles (grenades, molotovs, rockets) and charges set down: an `ExplosiveBody` of game-weapons flies or waits, the room only draws it and applies the blast. */
 export function createExplosives(context: ExplosivesContext): Explosives {
   const { THREE, scene, camera, world, renderer, arsenal, translate, format, action } = context
@@ -168,6 +183,15 @@ export function createExplosives(context: ExplosivesContext): Explosives {
   const random = context.random ?? Math.random
   const meshes: THREE_NS.Object3D[] = []
   const up = new THREE.Vector3(0, 1, 0)
+  const sizeBox = new THREE.Box3()
+  const size = new THREE.Vector3()
+  /** Half the narrowest side of what is drawn for a projectile (a 40 mm grenade: 2 cm; a rocket: half its calibre): the width it flies with. */
+  const crossHalfWidth = (mesh: THREE_NS.Object3D): number => {
+    mesh.updateMatrixWorld(true)
+    sizeBox.setFromObject(mesh).getSize(size)
+    const narrowest = Math.min(size.x, size.y, size.z)
+    return Number.isFinite(narrowest) ? narrowest / 2 : 0
+  }
   let smokeHiss: AudioLoopHandle | null = null
   let rocketMotor: AudioLoopHandle | null = null
 
@@ -282,6 +306,7 @@ export function createExplosives(context: ExplosivesContext): Explosives {
       burstOnImpact: isMolotov && use.fuse <= 0,
       energy: use.energy,
       radius: use.radius,
+      halfWidth: crossHalfWidth(mesh),
       fire: use.fire,
       age: 0,
       ...(use.explosive !== undefined ? { body: explosiveBody, aligned: isRocket, motor: isRocket && arsenal.explosives.get(use.explosive)?.kind === 'shaped_charge' } : {}),
@@ -343,7 +368,7 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     mesh.rotation.y = Math.atan2(use.direction[0], use.direction[2])
     const attached: THREE_NS.Object3D[] = [markerAt(at)]
     const segment = tripwireSegment(placed)
-    const projectile: Projectile = { mesh, pos: new THREE.Vector3(at[0], at[1], at[2]), vel: new THREE.Vector3(), weapon: context.toolId(), fuse: 0, burstOnImpact: false, energy: use.energy, radius: use.radius, age: 0, body, placed: true, attached }
+    const projectile: Projectile = { mesh, pos: new THREE.Vector3(at[0], at[1], at[2]), vel: new THREE.Vector3(), weapon: context.toolId(), fuse: 0, burstOnImpact: false, energy: use.energy, radius: use.radius, halfWidth: 0, age: 0, body, placed: true, attached }
     if (segment) {
       const wire = { from: segment.from, to: segment.to, letThrough: new Set<string>() }
       for (const id of touching(wire)) wire.letThrough.add(id)
@@ -365,14 +390,34 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     })
   }
 
-  const surfaceProbe: SurfaceProbe = (from, to) => {
+  /**
+   * The first thing a body `halfWidth` wide meets moving `length` along `direction` from `from`: its centre line and the four lines along its rim across the flight, so a round
+   * as wide as a 40 mm grenade does not go through a gap narrower than itself as its centre line alone would; a body of no width is its centre line. The point is where the
+   * body's centre is when it touches.
+   */
+  const meetAlong = (from: Vec3, direction: Vec3, length: number, halfWidth: number) =>
+    context.withoutHeld(() => {
+      let best = world.raycast(from, direction, length)
+      if (halfWidth <= 0) return best
+      const [side, lift] = acrossOf(direction)
+      for (const [a, b] of RIM) {
+        const origin: Vec3 = [from[0] + (side[0] * a + lift[0] * b) * halfWidth, from[1] + (side[1] * a + lift[1] * b) * halfWidth, from[2] + (side[2] * a + lift[2] * b) * halfWidth]
+        const hit = world.raycast(origin, direction, length)
+        // the rim touched first: the body is where its centre is then, not on the rim
+        if (hit && (!best || hit.distance < best.distance)) best = { ...hit, point: [from[0] + direction[0] * hit.distance, from[1] + direction[1] * hit.distance, from[2] + direction[2] * hit.distance] }
+      }
+      return best
+    })
+
+  /** What a flying body `halfWidth` wide meets on its step (`SurfaceProbe`): the world's surfaces by its swept box, and the ground. */
+  const surfaceProbeOf = (halfWidth: number): SurfaceProbe => (from, to) => {
     const dx = to[0] - from[0]
     const dy = to[1] - from[1]
     const dz = to[2] - from[2]
     const length = Math.hypot(dx, dy, dz)
     if (length < 1e-6) return null
     const direction: Vec3 = [dx / length, dy / length, dz / length]
-    const ray = context.withoutHeld(() => world.raycast(from, direction, length + 0.03))
+    const ray = meetAlong(from, direction, length + 0.03, halfWidth)
     let best: { point: Vec3; normal: Vec3; ground: boolean; at: number } | null = ray && ray.distance <= length + 0.03 ? { point: ray.point, normal: ray.normal, ground: ray.normal[1] > 0.7, at: ray.distance } : null
     // the ground is read along the whole step, not only at its end: a fast round crossing a lot, a heap or a crater rim meets it
     const ground = sweepGround(from, to, context.groundAt, { clearance: GROUND_CLEARANCE })
@@ -390,8 +435,8 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     return context.waterLevelAt(point[0], point[2]) === null ? null : point
   }
   // an impact fuze (a rocket, a 40 mm grenade) goes off on the water as on anything hard it meets
-  const impactProbe: SurfaceProbe = (from, to) => {
-    const hit = surfaceProbe(from, to)
+  const impactProbeOf = (halfWidth: number): SurfaceProbe => (from, to) => {
+    const hit = surfaceProbeOf(halfWidth)(from, to)
     const water = waterCrossing(from, to)
     if (!water) return hit
     if (hit && Math.hypot(hit.point[0] - from[0], hit.point[1] - from[1], hit.point[2] - from[2]) < Math.hypot(water[0] - from[0], water[1] - from[1], water[2] - from[2])) return hit
@@ -544,7 +589,7 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     const from: Vec3 = [body.position[0], body.position[1], body.position[2]]
     if (projectile.engine !== undefined && context.physics) followEngine(projectile.mesh, projectile.engine, body, context.physics)
     const isImpactFuzed = body.isTriggeredBy('impact')
-    const events = body.step(dt, isImpactFuzed ? impactProbe : surfaceProbe)
+    const events = body.step(dt, isImpactFuzed ? impactProbeOf(projectile.halfWidth) : surfaceProbeOf(projectile.halfWidth))
     // anything else thrown in falls through the surface with a splash and sinks
     const entry = isImpactFuzed ? null : waterCrossing(from, body.position)
     if (entry) context.splash?.(entry, body.velocity)
@@ -585,7 +630,7 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     const step = speed * dt
     if (step > 1e-6) {
       const direction: Vec3 = [projectile.vel.x / speed, projectile.vel.y / speed, projectile.vel.z / speed]
-      const hit = context.withoutHeld(() => world.raycast(toArray(projectile.pos), direction, step + 0.05))
+      const hit = meetAlong(toArray(projectile.pos), direction, step + 0.05, projectile.halfWidth)
       if (hit && hit.distance <= step + 0.04) {
         projectile.pos.set(hit.point[0] - direction[0] * 0.03, hit.point[1] - direction[1] * 0.03, hit.point[2] - direction[2] * 0.03)
         if (projectile.burstOnImpact) isBurst = true

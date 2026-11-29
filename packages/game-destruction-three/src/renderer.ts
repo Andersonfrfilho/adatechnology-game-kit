@@ -1921,13 +1921,16 @@ class Renderer implements DestructionRenderer {
     }
   }
 
-  /** Whether a part the world still lets a ray hit is not in the object's list: a loose or hidden mesh (a lost part is no hit either). */
+  /**
+   * Whether a part the world still lets a ray hit is not in the object's list: a loose or hidden mesh, or one another drawing took over (`Visuals.drawnElsewhere`: the breach
+   * of a house wall collapses it and draws the wall again with its gaps, so it measures to nothing). A lost part is no hit either.
+   */
   private hasUnlistedPart(id: string): boolean {
     const b = this.bounds.get(id)
     if (!b) return false
     for (const pv of b.parts.values()) {
       if (pv.gone !== 'none') continue
-      if (pv.meshes.some((mv) => mv.loose || !this.visuals.shown(mv))) return true
+      if (pv.meshes.some((mv) => mv.loose || !this.visuals.shown(mv) || this.visuals.drawnElsewhere(mv))) return true
     }
     return false
   }
