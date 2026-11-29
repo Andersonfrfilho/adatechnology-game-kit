@@ -1,5 +1,12 @@
 # @adatechnology/game-runtime
 
+## 0.3.11
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+
 ## 0.3.10
 
 ### Patch Changes

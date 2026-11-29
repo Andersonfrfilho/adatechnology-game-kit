@@ -1,5 +1,38 @@
 # @adatechnology/game-kit-defaults
 
+## 1.1.3
+
+### Patch Changes
+
+- dec8998: Uma peça quebra nos sólidos de que é feita, não na caixa que os envolve. `PartSpec.solids` (contrato) lista os sólidos da peça no espaço dela (as tábuas de um
+  armário, as almofadas e a estrutura de um sofá, as fiadas de uma churrasqueira); o plano de fragmentos corta cada um com a sua parte do orçamento, e nenhum
+  fragmento sai do ar entre eles. Tábua sem veio (MDF, parede de plástico, chapa) racha a partir do ponto atingido em placas irregulares (`shard`), nunca em
+  retângulos de corte reto; espuma (`splitForm: 'granules'`) rasga em pedaços do seu tamanho, não em lajes da espessura da almofada. Furo em metal mostra o anel
+  de aço nu em volta (a marca `dent` da família metal, que o renderer ignorava). `PartDestruction.units` (interactables) diz a alvenaria de uma peça; a churrasqueira
+  e a lareira da casa são de tijolo maciço assentado, e o tiro derruba tijolos onde acerta.
+
+  O fogo e a fumaça têm estilo configurável: `RendererOptions.fireStyle` (`'volumetric'`, o padrão, ou `'particles'`) vale para as partes que queimam e para os
+  lugares que um host mantém em chamas com `renderer.burnAt(key, point, radius, seconds)` / `stopBurn(key)` (mancha de combustível, zona do molotov, chão em chamas),
+  que antes a sala e o kit-defaults desenhavam com partículas por quadro. A placa de uma tábua sem veio fica dentro da tábua (girada, não invade a vizinha).
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+  - @adatechnology/game-destruction@0.31.0
+  - @adatechnology/game-destruction-three@1.7.0
+  - @adatechnology/game-audio@0.15.11
+  - @adatechnology/game-crowd@0.8.11
+  - @adatechnology/game-fluids@0.7.1
+  - @adatechnology/game-fluids-three@0.6.11
+  - @adatechnology/game-render-three@0.5.3
+  - @adatechnology/game-runtime@0.3.11
+  - @adatechnology/game-shapes@0.5.3
+  - @adatechnology/game-terrain@0.9.11
+  - @adatechnology/game-terrain-three@0.6.13
+  - @adatechnology/game-urban@0.7.7
+  - @adatechnology/game-vehicles@0.8.8
+  - @adatechnology/game-vfx-three@0.10.15
+  - @adatechnology/game-workers@0.1.11
+
 ## 1.1.2
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @adatechnology/game-vehicles
 
+## 0.8.8
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+
 ## 0.8.7
 
 ### Patch Changes

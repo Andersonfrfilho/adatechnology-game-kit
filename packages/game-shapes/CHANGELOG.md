@@ -1,5 +1,12 @@
 # @adatechnology/game-shapes
 
+## 0.5.3
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+
 ## 0.5.2
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @adatechnology/game-urban-three
 
+## 0.5.11
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+  - @adatechnology/game-render-three@0.5.3
+  - @adatechnology/game-urban@0.7.7
+
 ## 0.5.10
 
 ### Patch Changes

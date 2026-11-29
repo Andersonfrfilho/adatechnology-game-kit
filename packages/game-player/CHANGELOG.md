@@ -1,5 +1,12 @@
 # @adatechnology/game-player
 
+## 0.13.4
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+
 ## 0.13.3
 
 ### Patch Changes
