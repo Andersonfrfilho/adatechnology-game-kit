@@ -4362,6 +4362,12 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return (Math.max(0, left) / 2) * Math.PI * (r.diameter / 2) ** 2 * fy * Math.max(0, side - 2 * REBAR_COVER)
   }
 
+  /** The smaller side of a member's section (its long axis left out): a post's width, a pipe's diameter. */
+  const memberSide = (p: PartRT): number => {
+    const along = p.dims.indexOf(Math.max(...p.dims))
+    return Math.min(...p.dims.filter((_, a) => a !== along))
+  }
+
   /** Moment (N·m) a thin tube still holds where holes took `share` of the perimeter of its section: the plastic modulus of a thin wall (t·D²) shrinks with the square of what is left. */
   const tubeMoment = (p: PartRT, share: number): number => {
     const [a = 0, b = 0] = [...p.dims].sort((x, y) => x - y)
@@ -4379,30 +4385,35 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /**
-   * What stood above a cut through `p` goes on standing on the steel left across it: a plastic hinge at `at` (part frame) on each joint `opened`, holding `moment` N·m, the
-   * part above leaning along the blow `d` (`yield` event). The host hangs what came loose on it; it gives way past the moment, so it leans as the steel bends.
+   * What stood above a cut through `p` goes on standing on the steel left across it: a plastic hinge on each joint `opened`, holding `moment` N·m (`yield` event). It is at
+   * the height of the cut (`at`, on the part's axis, part frame), on the steel that is left: `behind` metres past the axis along the blow `d` (the far side of a tube the
+   * rounds holed from the front; the far row of a cage), so what stood above, whose weight is on the axis, leans back toward where the blow came from once the steel gives.
    */
-  const hingeAcross = (o: ObjRT, p: PartRT, opened: readonly JointRT[], at: Vec3, d: Vec3 | null, moment: number, src?: string) => {
-    const point = vec.add(p.pos, rotateVec(p.q, at))
-    const lean = d ? objLocalDir(o, d) : ([1, 0, 0] as Vec3)
-    const toward = vec.normalize([lean[0], 0, lean[2]], [1, 0, 0])
-    for (const j of opened) j.st.yields = { point, toward, moment }
-    emitYields(o, p, opened, src)
+  const hingeAcross = (o: ObjRT, p: PartRT, opened: readonly JointRT[], cut: { at: Vec3; d: Vec3 | null; behind: number; moment: number }, src?: string) => {
+    const blow = cut.d ? objLocalDir(o, cut.d) : ([1, 0, 0] as Vec3)
+    const across = vec.normalize([blow[0], 0, blow[2]], [1, 0, 0])
+    const point = vec.madd(vec.add(p.pos, rotateVec(p.q, cut.at)), across, cut.behind)
+    const toward = vec.scale(across, -1)
+    const moment = cut.moment
+    const hinges = (p.rt.hinges ??= [])
+    for (const j of opened) {
+      j.st.yields = { point, toward, moment }
+      hinges.push({ joint: j.spec.id, point, toward, moment })
+    }
+    emitYields(o, p, src)
   }
 
   /** The hinges across a cut through `p` hold `moment` now (a bar cut through, another hole); 0 when nothing holds any more. */
   const reyield = (o: ObjRT, p: PartRT, moment: number, src?: string) => {
-    const held = (o.byPart.get(p.spec.id) ?? []).filter((j) => j.st.yields)
-    for (const j of held) j.st.yields!.moment = moment
-    emitYields(o, p, held, src)
+    for (const h of p.rt.hinges ?? []) h.moment = moment
+    for (const j of o.byPart.get(p.spec.id) ?? []) if (j.st.yields) j.st.yields.moment = moment
+    emitYields(o, p, src)
   }
 
-  const emitYields = (o: ObjRT, p: PartRT, joints: readonly JointRT[], src?: string) => {
-    for (const j of joints) {
-      const y = j.st.yields
-      if (!y) continue
-      const point = toWorld(o.st.position, o.st.rotation, y.point)
-      emit({ ...base(o, src), type: 'yield', part: p.spec.id, joint: j.spec.id, point, toward: rotateVec(o.st.rotation, y.toward), moment: y.moment })
+  const emitYields = (o: ObjRT, p: PartRT, src?: string) => {
+    for (const h of p.rt.hinges ?? []) {
+      const point = toWorld(o.st.position, o.st.rotation, h.point)
+      emit({ ...base(o, src), type: 'yield', part: p.spec.id, joint: h.joint, point, toward: rotateVec(o.st.rotation, h.toward), moment: h.moment })
     }
   }
 
@@ -4449,7 +4460,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     p.st.hp = Math.max(p.st.hp, p.st.maxHp * GIVE_AT_CUT_HP)
     markDamaged(p)
     // the bars still cross the cut: what stood above leans on them, it does not drop off them
-    if (cut) hingeAcross(o, p, opened, cut.at, cut.d, barsMoment(p), src)
+    if (cut) hingeAcross(o, p, opened, { at: cut.at, d: cut.d, behind: memberSide(p) / 2 - REBAR_COVER, moment: barsMoment(p) }, src)
     loosened(o, opened, 'break', src)
     exposeRebar(o, p, src)
     collapseCheck(o, src)
@@ -4846,12 +4857,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const hollowTear = mat.fracture === 'tear' && p.spec.fill !== undefined && p.spec.fill < 0.5
     const absorbed = penetrated && ((mat.ductility >= 0.5 && mat.fracture !== 'tear') || hollowTear) ? Math.min(E, thr) : E
     const dmg = applyDamage(o, p, absorbed * DMG_PER_J * scale, 'ballistic', entry, d, absorbed * 0.1, 12, src, weight)
-    // a thin tube holed through and through in one stretch: past half its section it yields there and what it holds leans on what is left; holed all round, it parts
+    // a thin tube holed through and through in one stretch: past half its section it yields there and what it holds leans on what is left; holed all round, nothing holds
+    // it up any more and it bends over on the last of the steel (the host lets it go once it has bent flat)
     if (shellShare > 0 && !isLost(p)) yieldShell(o, p, shellShare, entry, d, src)
-    if (shellShare >= 1 && !isLost(p)) {
-      reyield(o, p, 0, src)
-      failPart(o, p, entry, d, absorbed * 0.1, 12, src)
-    }
     if (!isLost(p)) tearAt(o, p, 'ballistic', entry, penetrated ? exitPoint : undefined, d, E, caliber / 1000, src)
     // a wall of units: the unit hit takes what the bullet left in it (all of it when the bullet stopped), and comes out when it took enough
     if (!wearMember(o, p, entry, d, E, caliber, penMm, src)) chipUnits(o, p, 'ballistic', entry, penetrated ? Math.min(E, Math.max(thr, E * 0.5)) : E, d, Math.max(0.05, (caliber / 1000) * 8), src)
@@ -4902,8 +4910,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    */
   const yieldShell = (o: ObjRT, p: PartRT, share: number, entry: Vec3, d: Vec3, src?: string) => {
     if (share < SHELL_YIELD_SHARE) return
-    const hinged = (o.byPart.get(p.spec.id) ?? []).some((j) => j.st.yields)
-    if (hinged) {
+    if (p.rt.hinges?.length) {
       reyield(o, p, tubeMoment(p, share), src)
       return
     }
@@ -4913,7 +4920,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       j.st.open = true
       j.st.openedBy = 'break'
     }
-    hingeAcross(o, p, opened, toLocal(p.pos, p.q, objLocal(o, entry)), d, tubeMoment(p, share), src)
+    const along = p.dims.indexOf(Math.max(...p.dims))
+    hingeAcross(o, p, opened, { at: alongAt(along, toLocal(p.pos, p.q, objLocal(o, entry))[along]), d, behind: memberSide(p) / 2, moment: tubeMoment(p, share) }, src)
     loosened(o, opened, 'break', src)
     collapseCheck(o, src)
   }

@@ -842,6 +842,8 @@ export interface PartRuntime {
   cellWear?: Record<number, number>
   /** The bars of a reinforced member that rounds cut through where its section was cut (indices into its `rebarBars`): the hinge across the cut holds only the rest. */
   severedBars?: number[]
+  /** The plastic hinges across a cut through this part (`yield`): the joint each was on, its point and lean (object frame) and the moment it holds; kept on the part, which stays when what leaned on it leaves the object. */
+  hinges?: Array<{ joint: string; point: Vec3; toward: Vec3; moment: number }>
   /** Places of a reinforced member whose cover the shots took off (part space): its bars show there although no unit came out. */
   bared?: Array<{ center: Vec3; size: Vec3 }>
   /** Mass in kg that left the part in a breach. */

@@ -108,6 +108,10 @@ interface Footprint {
 }
 
 /** Side of a tile of ground (m); how far around an awake piece tiles are laid (m). */
+/** Turn (rad/s) that starts a piece leaning on a plastic hinge: the start of its fall only, the steel's moment and its own weight decide the rest. */
+const PLASTIC_LEAN_START = 0.05
+/** Metres round a plastic hinge where the fixed stub of the cut is: the piece leaning on the hinge passes through it (`throughCut`). */
+const CUT_REACH = 0.06
 const TILE = 2
 const TILE_MARGIN = 0.5
 /** How far (m) past the disc the host names a change its ground is read again (the ground's own height is read between its grid points, so a change reaches a little past them). */
@@ -702,10 +706,43 @@ export class EnginePieces {
     const dz = c.z - hinge.point[2]
     const along = Math.hypot(dx, dz)
     const axis: Vec3 = along < 1e-3 ? [0, 0, 1] : [dz / along, 0, -dx / along]
+    const plastic = hinge.plastic
+    // a plastic hinge turns the way the steel was bent (`toward`), held by the moment it still takes
+    const bend: Vec3 | null = plastic ? [plastic.toward[2], 0, -plastic.toward[0]] : null
     const anchor = this.world.createBody({ shape: { kind: 'box', half: [0.005, 0.005, 0.005] }, motion: 'static', position: hinge.point, user: 0 })
     this.world.ignorePair(anchor, link.id, true)
-    const joint = this.world.createJoint({ kind: 'hinge', a: anchor, b: link.id, point: hinge.point, axis, normal: [0, 1, 0], min: -Math.PI / 2, max: Math.PI / 2 })
+    const joint = this.world.createJoint({
+      kind: 'hinge', a: anchor, b: link.id, point: hinge.point, axis: bend ?? axis, normal: [0, 1, 0], min: -Math.PI / 2, max: Math.PI / 2,
+      ...(plastic && plastic.moment > 0 ? { friction: plastic.moment } : {}),
+    })
     this.hung.set(b, { anchor, joint })
+    // across a cut the two sides meet only through the steel left there (the hinge): the stub under it does not hold the piece up, as the holed or broken-out face it
+    // stood on is gone; once the piece is clear of it they meet again (`meetStaticsAgain`)
+    if (plastic) this.throughCut(b, link, hinge.point)
+    // only the start of the lean (CLAUDE.md §12): what the steel holds stays, what it cannot hold goes on leaning under its own weight
+    if (plastic && bend && !plastic.started) {
+      plastic.started = true
+      this.o.kitEnergy?.begin(b)
+      this.world.setVelocity(link.id, [0, 0, 0], [bend[0] * PLASTIC_LEAN_START, 0, bend[2] * PLASTIC_LEAN_START])
+      this.o.kitEnergy?.end(KIT_RULE.PLASTIC_LEAN, b)
+    }
+  }
+
+  /** A plastic hinge whose moment changed (`PieceSystem.setHingeMoment`): the joint is made again with it from where the piece is now; at 0 the piece goes free. */
+  rehang(b: PieceBody): void {
+    const held = this.hung.get(b)
+    if (held) {
+      this.world.removeJoint(held.joint)
+      this.world.removeBody(held.anchor)
+      this.hung.delete(b)
+    }
+    // with no moment left the last of the steel is still a pivot: what leaned on it goes over about it until it has bent flat (`release`)
+    if (!b.hinge?.plastic) return
+    this.hang(b)
+    // the steel just lost some of its hold: what leans on it goes on, asleep or not
+    const link = this.links.get(b)
+    if (link) this.world.wake(link.id)
+    if (process.env.DBGW && link) console.log('rehang', this.world.isSleeping(link.id), JSON.stringify(b.angularVelocity), b.hinge?.plastic?.moment)
   }
 
   /** The screw tears out: past `HINGE_RELEASE` of turn, or after `HINGE_SECONDS`, the piece falls free. */
@@ -713,11 +750,16 @@ export class EnginePieces {
     for (const [b, held] of this.hung) {
       const hinge = b.hinge
       if (hinge) {
-        hinge.seconds -= dt
         const [x, y, z, w] = hinge.from
         const q = b.root.quaternion
         const turned = 2 * Math.acos(Math.min(1, Math.abs(q.x * x + q.y * y + q.z * z + q.w * w)))
-        if (turned < HINGE_RELEASE && hinge.seconds > 0) continue
+        // the steel of a plastic hinge holds on no clock: it lets go when it has bent past what it takes
+        if (hinge.plastic) {
+          if (turned < hinge.plastic.release) continue
+        } else {
+          hinge.seconds -= dt
+          if (turned < HINGE_RELEASE && hinge.seconds > 0) continue
+        }
       }
       this.letGo(b, held)
     }
@@ -1047,11 +1089,25 @@ export class EnginePieces {
     if (link.through?.length) this.passing.add(b)
   }
 
+  /** The fixed things at a plastic hinge (`CUT_REACH` round its point): the piece that leans on the hinge passes through them until it is clear of them. */
+  private throughCut(b: PieceBody, link: Link, point: Vec3): void {
+    const found = this.overlapped
+    this.world.overlapShape({ kind: 'box', half: [CUT_REACH, CUT_REACH, CUT_REACH] }, point, [0, 0, 0, 1], found, BORN_INSIDE)
+    for (const id of found) {
+      if (id === link.id || link.through?.includes(id) || !this.statics.ids.has(id)) continue
+      this.world.ignorePair(link.id, id, true)
+      ;(link.through ??= []).push(id)
+    }
+    if (link.through?.length) this.passing.add(b)
+  }
+
   /** The debris passing through what it was made inside meets it again once it is out of it; what was made again meanwhile (a fixed thing's body is a new one) is looked at afresh. */
   private meetStaticsAgain(): void {
     if (this.passing.size === 0 || !this.world.penetration) return
     const one = this.oneStatic
     for (const b of this.passing) {
+      // across a cut the stub meets the piece again only once the piece let go of its hinge (`throughCut`)
+      if (b.hinge?.plastic) continue
       const link = this.links.get(b)
       const through = link?.through
       if (!link || !through) {

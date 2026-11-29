@@ -50,7 +50,9 @@ describe('the steel left across a cut holds what stood above it as a plastic hin
     // the cage's 8 bars (3 a face, 10 mm, 250 MPa), half of them in tension 20 cm from the others: about 16 kN·m
     expect(first.moment).toBeGreaterThan(12000)
     expect(first.moment).toBeLessThan(20000)
-    expect(first.toward[2], 'it leans along the rounds').toBeLessThan(-0.9)
+    // the hinge is on the far row of bars: what stood above leans back toward where the rounds came from
+    expect(first.toward[2]).toBeGreaterThan(0.9)
+    expect(first.point[2]).toBeLessThan(-0.05)
     // more rounds through the gap meet the bars
     for (let i = 0; i < 60 && yields(events).at(-1)!.moment > 0; i++) {
       world.shoot([-0.1 + 0.1 * (i % 3), 1.0, 6], [0, 0, -1], 2000, 7.62, 'test')

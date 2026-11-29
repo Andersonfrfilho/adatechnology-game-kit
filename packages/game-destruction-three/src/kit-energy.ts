@@ -13,6 +13,8 @@ export const KIT_RULE = {
   LOOSEN_IF_FOOTLESS: 'loosenIfFootless',
   /** A piece of the engine balanced on a narrow support is turned about its edge (`engine-pieces.ts`). */
   TOPPLE: 'topple',
+  /** What came loose over a cut leans on the steel left across it (a plastic hinge, `yield` event): started leaning, its weight against the steel's moment does the rest (`engine-pieces.ts`). */
+  PLASTIC_LEAN: 'plasticLean',
 } as const
 export type KitRule = (typeof KIT_RULE)[keyof typeof KIT_RULE]
 
