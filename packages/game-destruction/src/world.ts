@@ -174,12 +174,15 @@ const SURFACE_SAME = 5e-4
 const SEVER_ASPECT = 3
 /** A round that goes through wood tears its exit out in splinters: its damage counts this many times over in the band it crosses. */
 const SEVER_BALLISTIC = 2
+/**
+ * Width of the wood a round tears around its track, in hole diameters (the splintered exit): the share of a band's section one round takes is this width over the
+ * width of the part it crosses, times the share of the depth it got through. A leg is mostly torn through by one round; a wide board only holed.
+ */
+const SEVER_TRACK = 3
 /** Joules per piece a blow tears out of a material that tears (`MaterialHit.tearJoules` default): a round leaving wood tears 2 to 7 splinters. */
 const TEAR_JOULES = 150
 /** Thickest a strip of torn cloth is (m): the cloth itself, about 1.5 mm. */
 const STRIP_THICKNESS = 0.0015
-/** Running number of the torn pieces (their ids). */
-let tears = 0
 /** Unit-sized fragments of a whole wall: at most this many times `maxFragments`. A breach picks its units from a grid of up to `BREACH_GRID_CAP`. */
 const UNIT_FRAGMENT_FACTOR = 4
 const BREACH_GRID_CAP = 4096
@@ -701,6 +704,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   let time = 0
   let counter = 0
+  // running number of the torn pieces (their ids): the world's own, so two worlds with one seed tear the same pieces
+  let tears = 0
   const objects = new Map<string, ObjRT>()
   // the place each object holds in `objects`' iteration order (a key set again keeps its place), for a ray that visits only some of them in that same order
   const slots = new Map<string, number>()
@@ -4680,6 +4685,20 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const order = [0, 1, 2].sort((a, b) => d[b] - d[a])
     return d[order[0]] >= SEVER_ASPECT * d[order[1]] && d[order[0]] >= 3 * SEVER_BAND ? order[0] : -1
   }
+  /**
+   * The share of the section of a long part (`severAxis`) a round of `holeWidth` takes where it crosses it: the wood it tears around its track (`SEVER_TRACK` holes wide)
+   * over the width of the part across the round, times the share of the depth it got through (`depth`, 1 when it went through). 1 for a part that does not break across.
+   */
+  const roundSection = (o: ObjRT, p: PartRT, d: Vec3, holeWidth: number, depth: number): number => {
+    const axis = severAxis(p)
+    if (axis < 0) return 1
+    const local = rotateVec(quat.conjugate(partXf(o, p).q), d)
+    const [a, b] = [0, 1, 2].filter((k) => k !== axis) as [number, number]
+    // the round crosses the side it runs along most; the other is the width it holes
+    const across = Math.abs(local[a]!) >= Math.abs(local[b]!) ? p.dims[b] : p.dims[a]
+    return Math.min(1, (SEVER_TRACK * holeWidth) / Math.max(across, 1e-6)) * clamp(depth, 0, 1)
+  }
+
   const bandOf = (o: ObjRT, p: PartRT, axis: number, origin: Vec3): number => {
     const { c, q } = partXf(o, p)
     const along = toLocal(c, q, origin)[axis]
@@ -4692,7 +4711,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * when it fails (the momentum of the pieces the ray stands for). The cut where the blow lands (`cuts`, the sever band) takes one blow's worth: the pieces a ray stands for
    * land all over the part, not in one band.
    */
-  const applyDamage = (o: ObjRT, p: PartRT, amount: number, type: DamageType, origin: Vec3 | null, dir: Vec3 | null, fragEnergy: number, cap: number, src?: string, weight = 1): number => {
+  // `section`: the share of the section of a long part the blow crosses where it lands (`roundSection` for a round; a blow or a blast takes the whole of it)
+  const applyDamage = (o: ObjRT, p: PartRT, amount: number, type: DamageType, origin: Vec3 | null, dir: Vec3 | null, fragEnergy: number, cap: number, src?: string, weight = 1, section = 1): number => {
     if (isLost(p) || amount <= 0) return 0
     const prev = p.st.hp
     // the pieces a ray stands for add hit points until the part fails, not past it: a pane one piece breaks is not broken four times by a ray that stands for four
@@ -4701,7 +4721,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (axis >= 0 && p.st.hp > 0) {
       const band = bandOf(o, p, axis, origin!)
       const cuts = (p.rt.cuts ??= {})
-      cuts[band] = (cuts[band] ?? 0) + amount * (type === 'ballistic' ? SEVER_BALLISTIC : 1)
+      cuts[band] = (cuts[band] ?? 0) + amount * section * (type === 'ballistic' ? SEVER_BALLISTIC : 1)
       if (cuts[band] >= (p.st.maxHp * SEVER_BAND) / p.dims[axis]) {
         p.rt.cutAt = -p.dims[axis] / 2 + (band + 0.5) * SEVER_BAND
         p.st.hp = 0
@@ -4863,12 +4883,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const crackLen = clamp(0.03 + ratio * 0.2, 0.03, 0.8)
     let exitPoint: Vec3 | undefined
     let shellShare = 0
+    const holeWidth = (caliber / 1000) * (mat.ductility >= 0.3 ? 1 : 1.5)
     if (penetrated) {
       const exitDist = (p.spec.contains || (p.spec.fill !== undefined && p.spec.fill < 0.5) || p.thickness < pathLen * 0.5)
         ? pathLen
         : Math.min(pathLen, effM + layersThickness(p.layers, face) / slant + layersThickness(p.layers, -face) / slant)
       exitPoint = vec.madd(entry, d, exitDist)
-      const hole = addHole(o, p, entry, n, (caliber / 1000) * (mat.ductility >= 0.3 ? 1 : 1.5), true, exitPoint, src)
+      const hole = addHole(o, p, entry, n, holeWidth, true, exitPoint, src)
       shellShare = wearsShell(p, hole.diameter * 2)
       if (p.layers.length > 0) spallOuter(o, p, exitPoint, -face, vec.scale(n, -1), Math.max(0.03, (caliber / 1000) * 4), src)
       addBreach(o, p, entry, Math.PI * (hole.diameter / 2) * (hole.diameter / 2), E, d, src)
@@ -4902,7 +4923,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const hollowTear = mat.fracture === 'tear' && p.spec.fill !== undefined && p.spec.fill < 0.5
     // a cellular material (foam: `MaterialDef.cellular`) is mostly air, as a hollow shell is: a round crosses a cushion and leaves only what it took to cross it
     const absorbed = penetrated && ((mat.ductility >= 0.5 && mat.fracture !== 'tear') || hollowTear || mat.cellular === true) ? Math.min(E, thr) : E
-    const dmg = applyDamage(o, p, absorbed * DMG_PER_J * scale, 'ballistic', entry, d, absorbed * 0.1, 12, src, weight)
+    const dmg = applyDamage(o, p, absorbed * DMG_PER_J * scale, 'ballistic', entry, d, absorbed * 0.1, 12, src, weight, roundSection(o, p, d, holeWidth, penetrated ? 1 : ratio))
     // a thin tube holed through and through in one stretch: past half its section it yields there and what it holds leans on what is left; holed all round, nothing holds
     // it up any more and it bends over on the last of the steel (the host lets it go once it has bent flat)
     if (shellShare > 0 && !isLost(p)) yieldShell(o, p, shellShare, entry, d, src)
@@ -6907,6 +6928,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         time,
         rng: rng.state(),
         counter,
+        ...(tears > 0 ? { tears } : {}),
         objects: [...objects.values()].map(serializeObject),
         ...(impls.size
           ? { impls: [...impls.values()].map((im) => ({ id: im.impl.id, position: [...im.position] as Vec3, rotation: [...im.rotation] as Quat, data: im.impl.serialize?.() })) }
@@ -6934,6 +6956,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       time = snap.time
       rng.set(snap.rng)
       counter = snap.counter ?? 0
+      tears = snap.tears ?? 0
       for (const e of snap.objects) putObject(e.id, buildFromEntry(e, e.id))
       for (const e of snap.impls ?? []) {
         const im = impls.get(e.id)
