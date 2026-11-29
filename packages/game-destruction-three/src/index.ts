@@ -40,6 +40,7 @@ export type {
   MeshRange,
   Object3D,
   Piece,
+  PieceLoad,
   LooseBody,
   LoosenCause,
   DeferredQueueRegistration,

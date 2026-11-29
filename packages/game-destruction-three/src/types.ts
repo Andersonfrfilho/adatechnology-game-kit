@@ -382,6 +382,8 @@ export interface DestructionRenderer {
   /** What lies in the disc looks at the ground again (`groundAt` changed under it: a crater, a heap). */
   wakeRegion(x: number, z: number, radius: number): void
   piece(objectId: string): Piece | null
+  /** The weight resting on the piece now (kg) and what makes it, all the stack above it: the hands that take the piece take that too. Nothing for an object that is no piece. */
+  loadOn(objectId: string): PieceLoad
   /**
    * World boxes (`[minX, minY, minZ, maxX, maxY, maxZ]`) of the meshes of the object still drawn (of one part, with `partId`): what is broken, burned out or came off is not in
    * them. Empty when nothing is left.
@@ -488,3 +490,6 @@ export interface SpecFromObjectResult {
 }
 
 export type { Quat, Vec3 }
+
+/** What rests on a piece (`DestructionRenderer.loadOn`): kilograms and the object ids of the stack above it, nearest first. */
+export type PieceLoad = { readonly kg: number; readonly objectIds: readonly string[] }
