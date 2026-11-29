@@ -1,16 +1,17 @@
 {
  "hatch:lite": {
-  "triangles": 19061,
+  "triangles": 19319,
+  "drawCalls": 6,
   "classes": {
    "paint": {
     "vertices": 26700,
     "indices": 26736,
-    "hash": "dfc89d38"
+    "hash": "bce0a608"
    },
    "trim": {
-    "vertices": 12424,
-    "indices": 17028,
-    "hash": "d4671016"
+    "vertices": 12600,
+    "indices": 17802,
+    "hash": "2e926387"
    },
    "metal": {
     "vertices": 3449,
@@ -56,14 +57,14 @@
     "part": "hood",
     "side": "center",
     "min": [
-     -0.7207,
+     -0.7275,
      0.7934,
-     0.8552
+     0.8482
     ],
     "max": [
-     0.7207,
+     0.7275,
      1.1917,
-     1.7732
+     1.7802
     ]
    },
    {
@@ -437,17 +438,18 @@
   ]
  },
  "seda:lite": {
-  "triangles": 19002,
+  "triangles": 19158,
+  "drawCalls": 6,
   "classes": {
    "paint": {
     "vertices": 27441,
     "indices": 27465,
-    "hash": "68175904"
+    "hash": "ccb0629c"
    },
    "trim": {
-    "vertices": 12442,
-    "indices": 16962,
-    "hash": "9312fd91"
+    "vertices": 12550,
+    "indices": 17430,
+    "hash": "d1ea1dfc"
    },
    "metal": {
     "vertices": 3824,
@@ -493,14 +495,14 @@
     "part": "hood",
     "side": "center",
     "min": [
-     -0.7486,
+     -0.7555,
      0.7415,
-     0.941
+     0.934
     ],
     "max": [
-     0.7486,
+     0.7555,
      1.1742,
-     2.0072
+     2.0142
     ]
    },
    {
@@ -843,6 +845,7 @@
  },
  "suv:lite": {
   "triangles": 17632,
+  "drawCalls": 6,
   "classes": {
    "paint": {
     "vertices": 22746,
@@ -1279,7 +1282,8 @@
   ]
  },
  "hatch:high": {
-  "triangles": 188732,
+  "triangles": 190076,
+  "drawCalls": 353,
   "damageables": [
    {
     "material": "metal",
@@ -1303,14 +1307,14 @@
     "part": "hood",
     "side": "center",
     "min": [
-     -0.7256,
+     -0.7323,
      0.7934,
-     0.8548
+     0.8478
     ],
     "max": [
-     0.7256,
+     0.7323,
      1.1917,
-     1.7728
+     1.7798
     ]
    },
    {

@@ -179,3 +179,32 @@ export function splitSidePolys(polys: readonly Poly[], splits: readonly GlassSpl
   }
   return { polys: out, used }
 }
+
+/** Height of the side windows (points `[x, y]`) where a vertical line at `x` crosses them: lowest and highest, or null where none does. */
+function crossingAt(polys: readonly Poly[], x: number): [number, number] | null {
+  let lo = Infinity
+  let hi = -Infinity
+  for (const poly of polys) {
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!
+      const b = poly[(i + 1) % poly.length]!
+      if ((a[0]! - x) * (b[0]! - x) > 0 || a[0] === b[0]) continue
+      const y = a[1]! + ((x - a[0]!) / (b[0]! - a[0]!)) * (b[1]! - a[1]!)
+      lo = Math.min(lo, y)
+      hi = Math.max(hi, y)
+    }
+  }
+  return hi >= lo ? [lo, hi] : null
+}
+
+/**
+ * How high the bar at a division line `at` (from `splitSidePolys`) reaches: from the lowest to the highest edge of the two panes it divides,
+ * so it runs along their edges, as the frames round them do, and never on past the glass to the roof. Null where neither pane reaches the line.
+ */
+export function divisionSpan(polys: readonly Poly[], at: number): [number, number] | null {
+  const rear = crossingAt(polys, at - DIVISION_HALF)
+  const front = crossingAt(polys, at + DIVISION_HALF)
+  if (!rear) return front
+  if (!front) return rear
+  return [Math.min(rear[0], front[0]), Math.max(rear[1], front[1])]
+}
