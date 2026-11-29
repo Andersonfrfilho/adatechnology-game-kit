@@ -712,6 +712,12 @@ export interface DestructionWorld {
    * leaves objects out, so the hit is still the drawn surface the world tests. Null (the default) tries every object by its bounding sphere, as always.
    */
   setRayBroadPhase(broadPhase: RayBroadPhase | null): void
+  /**
+   * The drawn surface of the parts, from the host that draws them (the renderer): a precise ray (a shot, `raycast`) that meets a part's shape asks it where the drawn
+   * surface is along the ray inside the shape. The shape only says where to look (a round post is a box, a pipe bent over is the box around its bend): the hit is where
+   * the surface is, with its normal, and a ray that crosses only the air of the shape passes on. Null (the default) takes the shape as the surface.
+   */
+  setSurfaceTracer(tracer: PartSurfaceTracer | null): void
   /** Raycast against every part shape (world space). `options` leaves out what a query has no use for (loose pieces, small objects) before testing it. */
   raycast(origin: Vec3, direction: Vec3, maxDistance?: number, options?: RaycastOptions): RayHit | null
   /**
@@ -829,6 +835,8 @@ export interface PartRuntime {
   craters?: Record<number, number>
   /** Share of the section of a reinforced member the shots took out so far, by band along its length (`MEMBER_BAND` from its negative end). */
   bands?: Record<number, number>
+  /** Metres of the section's perimeter the holes took out of a thin tube (a pipe, a mast's stretch): past `SHELL_SEVER_SHARE` of it the tube is cut there. */
+  shellCut?: number
   /** Concrete each unit of a reinforced member lost to craters (m³), by unit index: past `MEMBER_UNIT_LOSS` of it, that piece comes out. */
   cellWear?: Record<number, number>
   /** Places of a reinforced member whose cover the shots took off (part space): its bars show there although no unit came out. */
@@ -851,6 +859,29 @@ export interface PartRuntime {
 }
 
 /** Opaque bookkeeping of an object (see `PartRuntime`). `joints` holds the last disassembly step reported per joint id. */
+/** One part along a precise ray, for the host that draws it (`DestructionWorld.setSurfaceTracer`): the ray's span inside the part's shape, `near` to `far` metres from `origin`. */
+export interface PartSurfaceQuery {
+  readonly object: string
+  readonly part: string
+  readonly origin: Vec3
+  /** Unit length. */
+  readonly direction: Vec3
+  readonly near: number
+  readonly far: number
+}
+
+/** Where a ray meets the drawn surface of a part: metres from the ray's origin, and the world normal of the face, against the ray. */
+export interface PartSurfaceHit {
+  readonly distance: number
+  readonly normal: Vec3
+}
+
+/**
+ * The drawn surface of a part along a ray (`DestructionWorld.setSurfaceTracer`): the hit inside the span, null when the drawing of the part is not there (the ray crosses
+ * only the air of its shape), undefined when the host does not draw the part by itself (the shape stands for it).
+ */
+export type PartSurfaceTracer = (query: PartSurfaceQuery) => PartSurfaceHit | null | undefined
+
 /** What the engine tells the world about one ray (`DestructionWorld.setRayBroadPhase`). */
 export interface RayBroadPhase {
   /** Prepares the answer for a ray; false when it cannot tell (an endless ray): then every object is tried. Called once per ray, before `mayMeet`. */

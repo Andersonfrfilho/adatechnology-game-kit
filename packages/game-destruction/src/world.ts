@@ -35,7 +35,7 @@ import { hostedPieces, hostedSolids } from './hosted-solids'
 import type { HostedSolid } from './hosted-solids'
 import type {
   AddOptions, Crack, DamageType, DebrisKind, DestructibleSpec, Dent, DestructionEvent, DestructionEventType, DestructionOptions, DestructionSnapshot,
-  DamageStage, DestructionWorld, RayBroadPhase, Fragment, FractureStyle, Hit, HitResult, Hole, JointSpec, JointState, MaterialDef, MaterialId, ObjectRuntime, ObjectState, PartRuntime, PartSpec, RaycastOptions,
+  DamageStage, DestructionWorld, RayBroadPhase, PartSurfaceTracer, Fragment, FractureStyle, Hit, HitResult, Hole, JointSpec, JointState, MaterialDef, MaterialId, ObjectRuntime, ObjectState, PartRuntime, PartSpec, RaycastOptions,
   PartState, Quat, RayHit, ToolKind, Vec3, SoilProfile, SoilState, WindOptions, WindState, GroundLoss, PartSettlement,
   BlastCharge, BlastOptions, BlastReport, ConfinementOptions, FragmentHitOptions, ShelterOptions,
   BallisticExtras, ExplosionJob, SweepProbe, CarryHands,
@@ -46,6 +46,8 @@ import type { Fireball } from '@adatechnology/game-contracts'
 /** Hit points removed per joule (before the material's `damageScale`). */
 /** Metres: a ductile part this thin or thinner dishes around a bullet hole. */
 const THIN_SHEET_DISHING = 0.005
+/** Share of a thin tube's perimeter the holes of one stretch take before it gives way there (`wearsShell`). */
+const SHELL_SEVER_SHARE = 0.5
 /** Rays of a box sweep start this far inside its face, so that a box touching a wall still sees it. */
 const SWEEP_BACK = 0.01
 
@@ -158,6 +160,10 @@ const BLAST_EDGE_WEAR = 0.6
 const RESIDUAL_CAPACITY = 0.15
 /** Long wooden parts break where they are hit: band length along the part (m) and how much longer than wide a part must be. */
 const SEVER_BAND = 0.1
+/** Metres either side of a part's shape along a ray where its drawn surface may still lie (a coat drawn over the box, rounding). */
+const SURFACE_SLACK = 0.01
+/** Metres within which the drawn surface is the shape's own face. */
+const SURFACE_SAME = 5e-4
 const SEVER_ASPECT = 3
 /** A round that goes through wood tears its exit out in splinters: its damage counts this many times over in the band it crosses. */
 const SEVER_BALLISTIC = 2
@@ -2837,6 +2843,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   let rayBroad: RayBroadPhase | null = null
+  let surfaceTracer: PartSurfaceTracer | null = null
   // the objects the engine does not hold every part of, in `objects`' order: rebuilt only when the engine's answer or the set of objects changed
   let uncovered: ObjRT[] = []
   let uncoveredFor: { hook: RayBroadPhase | null; coverage: number; objects: number } = { hook: null, coverage: -1, objects: -1 }
@@ -2909,6 +2916,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         if (gap) {
           r.t0 = gap.t
           r.n = gap.n
+        }
+        // a shot meets what is drawn, not the shape around it: the drawn surface inside the span, or nothing when the ray crosses only the shape's air
+        else if (precise && surfaceTracer) {
+          const drawn = surfaceTracer({ object: o.id, part: p.spec.id, origin, direction: d, near: Math.max(0, r.t0 - SURFACE_SLACK), far: r.t1 + SURFACE_SLACK })
+          if (drawn === null) continue
+          // a face drawn where the shape's is (a box drawn as a box) keeps the shape's: the same hit, and ties between objects go as before
+          if (drawn && drawn.distance <= maxDist && Math.abs(drawn.distance - r.t0) > SURFACE_SAME) {
+            r.t0 = drawn.distance
+            r.n = [drawn.normal[0], drawn.normal[1], drawn.normal[2]]
+          }
         }
         if (!best || r.t0 < best.distance) {
           const point = vec.madd(origin, d, r.t0)
@@ -3787,7 +3804,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const wear = (p.rt.cellWear ??= {})
       const cell = grid[hit]!
       wear[hit] = (wear[hit] ?? 0) + volume
-      if (wear[hit]! >= MEMBER_UNIT_LOSS * cell.size[0] * cell.size[1] * cell.size[2]) knockOutUnits(o, p, entry, E, [hit], src)
+      if (wear[hit]! >= MEMBER_UNIT_LOSS * cell.size[0] * cell.size[1] * cell.size[2]) {
+        knockOutUnits(o, p, entry, E, [hit], src)
+        // the blocks that came out took the whole section of the band: it is cut there as much as by the craters (the rounds now pass through the gap and would never wear it more)
+        const inBand = grid.filter((c) => Math.abs(c.center[along] - bandCenter) <= height / 2 + 1e-6)
+        if (inBand.length > 0 && grid.every((c, i) => gone[i] === -1 || Math.abs(c.center[along] - bandCenter) > height / 2 + 1e-6)) {
+          worn[band] = 1
+          giveAtCut(o, p, src)
+        }
+      }
       return true
     }
     // cut through: the band's concrete goes; above it the concrete stays on its bars (they hold it, cast with the bond beam on them), only the cut is open
@@ -4292,7 +4317,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const opened: JointRT[] = []
     for (const j of o.byPart.get(p.spec.id) ?? []) {
       if (j.st.open) continue
-      const onIt = (j.bears === 'a_on_b' && j.spec.b === p.spec.id) || (j.bears === 'b_on_a' && j.spec.a === p.spec.id)
+      // a joint that bears both ways (`bears: true`, the default between two structural parts) carries down whatever stands above: what lies higher rests on the cut
+      const other = o.parts[j.ia === o.idx.get(p.spec.id) ? j.ib : j.ia]!
+      const onIt = (j.bears === 'a_on_b' && j.spec.b === p.spec.id) || (j.bears === 'b_on_a' && j.spec.a === p.spec.id) || (j.bears === true && partXf(o, other).c[1] > partXf(o, p).c[1] + 1e-6)
       if (!onIt) continue
       j.st.open = true
       j.st.openedBy = 'break'
@@ -4656,12 +4683,14 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const ratio = Ep / Math.max(thr, 1e-6)
     const crackLen = clamp(0.03 + ratio * 0.2, 0.03, 0.8)
     let exitPoint: Vec3 | undefined
+    let severs = false
     if (penetrated) {
       const exitDist = (p.spec.contains || (p.spec.fill !== undefined && p.spec.fill < 0.5) || p.thickness < pathLen * 0.5)
         ? pathLen
         : Math.min(pathLen, effM + layersThickness(p.layers, face) / slant + layersThickness(p.layers, -face) / slant)
       exitPoint = vec.madd(entry, d, exitDist)
       const hole = addHole(o, p, entry, n, (caliber / 1000) * (mat.ductility >= 0.3 ? 1 : 1.5), true, exitPoint, src)
+      severs = wearsShell(p, hole.diameter * 2)
       if (p.layers.length > 0) spallOuter(o, p, exitPoint, -face, vec.scale(n, -1), Math.max(0.03, (caliber / 1000) * 4), src)
       addBreach(o, p, entry, Math.PI * (hole.diameter / 2) * (hole.diameter / 2), E, d, src)
       // a thin ductile sheet is dished around the hole it is punched through: deeper the more energy the shot carries
@@ -4694,6 +4723,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const hollowTear = mat.fracture === 'tear' && p.spec.fill !== undefined && p.spec.fill < 0.5
     const absorbed = penetrated && ((mat.ductility >= 0.5 && mat.fracture !== 'tear') || hollowTear) ? Math.min(E, thr) : E
     const dmg = applyDamage(o, p, absorbed * DMG_PER_J * scale, 'ballistic', entry, d, absorbed * 0.1, 12, src, weight)
+    // a thin tube holed through and through in one stretch has no section left there: it gives way, and what it held comes down
+    if (severs && !isLost(p)) failPart(o, p, entry, d, absorbed * 0.1, 12, src)
     if (!isLost(p)) tearAt(o, p, 'ballistic', entry, penetrated ? exitPoint : undefined, d, E, caliber / 1000, src)
     // a wall of units: the unit hit takes what the bullet left in it (all of it when the bullet stopped), and comes out when it took enough
     if (!wearMember(o, p, entry, d, E, caliber, penMm, src)) chipUnits(o, p, 'ballistic', entry, penetrated ? Math.min(E, Math.max(thr, E * 0.5)) : E, d, Math.max(0.05, (caliber / 1000) * 8), src)
@@ -4724,6 +4755,18 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (axis < 0 || snapRatio(p.dims, p.mat.bending, E, local, SEVER_ASPECT) < 1) return 0
     p.rt.cutAt = clamp(toLocal(c, q, point)[axis], -p.dims[axis] / 2, p.dims[axis] / 2)
     return Math.max(0, p.st.hp)
+  }
+
+  /**
+   * A round through a thin ductile tube (a pipe, a stretch of a mast: a part as long as twice its side or more, its section compact) takes `width` metres out of the
+   * perimeter of its section, entry and exit; whether the holes took `SHELL_SEVER_SHARE` of it. A plate (a panel, a door) is no tube and never gives way this way.
+   */
+  const wearsShell = (p: PartRT, width: number): boolean => {
+    if (p.mat.ductility < 0.5 || p.thickness > THIN_SHEET_DISHING || p.spec.shape.kind !== 'box') return false
+    const [a = 0, b = 0, c = 0] = [...p.dims].sort((x, y) => x - y)
+    if (c < 2 * b || b > 3 * a) return false
+    p.rt.shellCut = (p.rt.shellCut ?? 0) + width
+    return p.rt.shellCut >= SHELL_SEVER_SHARE * 2 * (a + b)
   }
 
   const melee = (o: ObjRT, p: PartRT, kind: 'blunt' | 'slash', E: number, point: Vec3, n: Vec3, d: Vec3, contactR: number, src?: string): number => {
@@ -6382,6 +6425,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     cancelExplosions,
     setRayBroadPhase(broadPhase) {
       rayBroad = broadPhase
+    },
+    setSurfaceTracer(tracer) {
+      surfaceTracer = tracer
     },
     groundLoss(loss) {
       if (!(loss.radius > 0) || !(loss.depth > 0) || !Number.isFinite(loss.x) || !Number.isFinite(loss.z)) return

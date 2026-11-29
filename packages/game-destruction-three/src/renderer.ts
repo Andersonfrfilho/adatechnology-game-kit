@@ -1,5 +1,5 @@
 import type * as THREE_NS from 'three'
-import type { Crack, DamageType, DebrisKind, DestructionEvent, Fragment, MaterialDef, ObjectState, PartSettlement, PartSpec, Vec3 } from '@adatechnology/game-destruction'
+import type { Crack, DamageType, DebrisKind, DestructionEvent, Fragment, MaterialDef, ObjectState, PartSettlement, PartSpec, PartSurfaceHit, PartSurfaceQuery, Vec3 } from '@adatechnology/game-destruction'
 import { breakSoundKeys, impactSoundKeys, ricochetSoundKeys } from './audio/impact-keys'
 import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID, blastShove, drainDetached, warnOnce } from '@adatechnology/game-contracts'
 import { createVfx, effectForEvent, EVENT_EFFECTS_MAP } from '@adatechnology/game-vfx'
@@ -65,6 +65,8 @@ const CHIP_DECAL_EDGE = 0.05
 const CHIP_GAP_REACH = 0.03
 /** The broken inside of a gap is darker than the material's inner colour: it is in its own shadow. */
 const CHIP_GAP_SHADE = 0.4
+/** Share of a chip's gap that lies in the shadow of its depth (the rest shows the broken material). */
+const CHIP_GAP_CORE = 0.55
 /** The gap's patch reaches a little past the unit's narrower side: its broken edge is ragged. */
 const CHIP_GAP_WIDTH = 1.15
 /** Radius of the rim of torn fibres around a hole in wood, in hole diameters. */
@@ -795,6 +797,8 @@ class Renderer implements DestructionRenderer {
       },
     })
     if (o.rayBroadPhase) this.world.setRayBroadPhase(this.pieceSys.rayBroadPhase())
+    // a shot lands where the part is drawn (a round post, a bent pipe), not on the box the world knows it by
+    this.world.setSurfaceTracer((query) => this.traceSurface(query))
     if (o.contactHits) this.stopContactHits = this.pieceSys.contactHits(this.world, o.contactHits === true ? undefined : o.contactHits)
     this.unsubscribe = this.world.on('*', (ev) => {
       if (ev.type === 'explode') this.coverWhenWentOff.set(ev, this.coverAround(ev))
@@ -2378,8 +2382,9 @@ class Renderer implements DestructionRenderer {
     // wood tears its fibres around the hole: a ragged rim of fresh wood under it
     const fresh = look.mark === 'splintered_hole' ? def?.visual?.innerColor : undefined
     if (fresh !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(0.006, diameter * WOOD_RIM), fresh)
-    // masonry and concrete crater around the hole: the patch of fresh broken material under the dark hole
-    const core = look.mark === 'crater' ? def?.visual?.innerColor : undefined
+    // masonry and concrete crater around the hole: the patch of fresh broken material under the dark hole, unless the world breaks the crater itself (its `spall`
+    // event draws it, sized by the round): two patches for one round only spent the mesh's marks
+    const core = look.mark === 'crater' && !def?.hits?.ballistic?.crater ? def?.visual?.innerColor : undefined
     if (core !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(CRATER_MIN_RADIUS, diameter * CRATER_RADIUS), lighten(core, CRATER_LIGHTEN))
     this.visuals.addHole(mv, wp, normal, diameter)
   }
@@ -2589,8 +2594,11 @@ class Renderer implements DestructionRenderer {
         const surface = normal[k] > 0 ? box.max[k] : box.min[k]
         if (Math.abs(face[k] - surface) > CHIP_GAP_REACH) continue
         face[k] = surface
-        // as wide as the narrower side of the unit's face: a round part (a pole) shows its gap on its face, not past its edges
-        this.visuals.addSpall(mv, face, normal, (Math.min(ev.size[(axis + 1) % 3]!, ev.size[(axis + 2) % 3]!) / 2) * CHIP_GAP_WIDTH, color)
+        // as wide as the narrower side of the unit's face: a round part (a pole) shows its gap on its face, not past its edges. The broken material shows in its own
+        // colour, the shadow of the depth only in the middle: one flat dark disc read as a black circle stuck on the post, not as concrete broken out to its bars
+        const radius = (Math.min(ev.size[(axis + 1) % 3]!, ev.size[(axis + 2) % 3]!) / 2) * CHIP_GAP_WIDTH
+        this.visuals.addSpall(mv, face, normal, radius, inner)
+        this.visuals.addGapShadow(mv, face, normal, radius * CHIP_GAP_CORE, color)
       }
     }
   }
@@ -3013,6 +3021,18 @@ class Renderer implements DestructionRenderer {
     const point: Vec3 = [0, 0, 0]
     for (let k = 0; k < 3; k++) point[k] = (Math.max(a[k]!, c[k]!) + Math.min(a[k + 3]!, c[k + 3]!)) / 2
     return point
+  }
+
+  /**
+   * Where a precise ray meets the drawn faces of a part (`DestructionWorld.setSurfaceTracer`). Only a part drawn by meshes of its own answers; one drawn as a range of a merged
+   * mesh (a house) keeps its shape as its surface, since the merged mesh holds the faces of its neighbours too.
+   */
+  private traceSurface(query: PartSurfaceQuery): PartSurfaceHit | null | undefined {
+    const pv = this.partVis(query.object, query.part)
+    if (!pv || pv.meshes.length === 0 || pv.meshes.some((mv) => !!mv.host && !mv.loose)) return undefined
+    const shown = pv.meshes.filter((mv) => this.visuals.shown(mv))
+    if (shown.length === 0) return undefined
+    return this.visuals.traceMeshes(shown, query)
   }
 
   /** The piece of a group split off hangs on its hinge (`hingeOf`), when it had one. */
@@ -4488,6 +4508,7 @@ class Renderer implements DestructionRenderer {
     if (this.disposed) return
     this.unsubscribe()
     if (this.o.rayBroadPhase) this.world.setRayBroadPhase(null)
+    this.world.setSurfaceTracer(null)
     this.stopContactHits?.()
     this.clear()
     for (const id of [...this.bounds.keys()]) this.unbind(id)

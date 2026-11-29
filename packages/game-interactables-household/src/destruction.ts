@@ -53,7 +53,8 @@ export const DESTRUCTION: Record<string, TypeDestruction> = {
   // a cast concrete pole (NBR 8451: CA-50 bars in the concrete), its segments held by the bars; the meter box, the cross arm and the bracket are bolted to it
   service_entrance: { body: { material: 'concrete', joint: 'rebar', reinforcement: POLE_CAGE }, parts: [['meter_door', door('steel')], ['main_breaker', mainLever]] },
   conduit_run: { body: { material: 'plastic', joint: 'clip' }, parts: [] },
-  service_mast: { body: { material: 'steel', joint: 'clip' }, parts: [] },
+  // one galvanised pipe bent over the top: its stretches are the same steel (welded, not clipped: the clamps hold it to the wall, not to itself)
+  service_mast: { body: { material: 'steel', joint: 'weld' }, parts: [] },
   electrical_panel: {
     body: { material: 'steel', joint: 'screw' },
     parts: [[/^breaker/, { material: 'plastic', joint: 'clip', piece: 'breaker' }], ['door', door('steel')]],
