@@ -260,6 +260,18 @@ export class Visuals {
     return mv.mesh.geometry.getAttribute(POS_ATTR)?.count ?? 0
   }
 
+  /**
+   * Does another drawing hide some of the part's vertices on its mesh (`userData.collapsedRanges`: the breach of a house wall collapses the plain wall and
+   * draws it again with its gaps)? Then the mesh no longer shows the part there.
+   */
+  drawnElsewhere(mv: MeshVis): boolean {
+    const collapsed = mv.mesh.userData.collapsedRanges as ReadonlyArray<readonly [number, number]> | undefined
+    if (!collapsed?.length) return false
+    if (!mv.range) return true
+    const [v0, v1] = mv.range
+    return collapsed.some(([a, b]) => a < v1 && b > v0)
+  }
+
   /** Is the part drawn? (A ranged part shares its mesh, so `mesh.visible` says nothing about it.) */
   shown(mv: MeshVis): boolean {
     return mv.host ? !mv.hidden : mv.mesh.visible
