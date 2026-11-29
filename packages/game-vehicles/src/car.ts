@@ -6,7 +6,7 @@ import type { LabelArgument } from './context'
 import type { CutTest, PathItem } from './geometry'
 import type { WarpFn, WarpOptions } from './warp'
 import type { BuildContext, Kit } from './types'
-import { doorGlassSplits, splitSidePolys } from './door-edges'
+import { doorEdgesOf, doorGlassSplits, seamOnDoorEdge, splitSidePolys } from './door-edges'
 
 type WheelOptions = Parameters<BuildContext['wheel']>[4] & { track?: number }
 /** A wheel of `kit.car`: [x, radius, width, options]. */
@@ -360,8 +360,10 @@ export function installCar(kit: Kit) {
         c.roundBox(0.02, 0.08, 0.05, 0.01, MATERIALS.chrome, mx - 0.07, my, mz)
         c.rod(new V3(mx + 0.02, my - 0.02, mz - sd * 0.04), new V3(mx + 0.04, my - 0.05, sd * (W / 2 - 0.02)), 0.015, MATERIALS.trim)
       }
+      // a door gap is drawn on the door's edge, where it opens
+      const edges = m.glasshouse ? doorEdgesOf(m.glasshouse, s.wheels ?? []) : null
       ;(s.seams || []).forEach(function (x) {
-        c.roundBox(0.012, m.belt - by - 0.14, 0.006, 0.003, MATERIALS.dark, x, (m.belt + by) / 2 + 0.04, sd * (W / 2 + 0.002))
+        c.roundBox(0.012, m.belt - by - 0.14, 0.006, 0.003, MATERIALS.dark, seamOnDoorEdge(x, edges), (m.belt + by) / 2 + 0.04, sd * (W / 2 + 0.002))
       })
       ;(s.handles || []).forEach(function (x) {
         c.roundBox(0.13, 0.035, 0.025, 0.012, MATERIALS.chrome, x, m.belt - 0.12, sd * (W / 2 + 0.01))

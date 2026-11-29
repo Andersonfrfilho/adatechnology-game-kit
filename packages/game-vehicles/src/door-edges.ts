@@ -36,9 +36,9 @@ const CUT_EPS = 1e-6
 /** A window reaching less than this behind the door's edge stays whole, metres. */
 const PAST_EDGE_MIN = 0.01
 /** A piece of glass left behind a division smaller than this, square metres, is body instead (too small for a pane). */
-const PANE_MIN_AREA = 0.012
+const PANE_MIN_AREA = 0.008
 /** Nor narrower than this, metres: a sliver of glass is body (the skin fills it), as on a real car, where a fixed pane is at least a hand wide. */
-const PANE_MIN_WIDTH = 0.15
+const PANE_MIN_WIDTH = 0.12
 
 /** The door edges of a car; `xr` and `rr` are the x and radius of its rear wheel (the rear door ends over its arch). */
 export function carDoorEdges(fb: number, rb: number, pillars: readonly number[], xr: number, rr: number): CarDoorEdges {
@@ -60,7 +60,11 @@ export function carDoorEdges(fb: number, rb: number, pillars: readonly number[],
 /** A division of the side glass: its line, and the front edge of the door it ends the window of. */
 export type GlassSplit = { readonly at: number; readonly front: number }
 
-export function doorGlassSplits(gh: DoorGreenhouse, wheels: ReadonlyArray<ArrayLike<unknown>>): GlassSplit[] {
+/**
+ * The door edges of a car from its greenhouse and its spec's wheels (`[x, radius, ...]`, the rear door ends over the rearmost one's arch); null when
+ * they cannot be known yet (no wheel in the spec and a pillar between windows: the model adds the wheels later).
+ */
+export function doorEdgesOf(gh: DoorGreenhouse, wheels: ReadonlyArray<ArrayLike<unknown>>): CarDoorEdges | null {
   let xr = Infinity
   let rr = 0.3
   for (const w of wheels) {
@@ -73,10 +77,38 @@ export function doorGlassSplits(gh: DoorGreenhouse, wheels: ReadonlyArray<ArrayL
   }
   // with no wheel in the spec (added later by the model), the edges are known only for a car with no pillar between windows: one door a side, no rear door
   if (!Number.isFinite(xr)) {
-    if (gh.pillars.length) return []
+    if (gh.pillars.length) return null
     xr = -Infinity
   }
-  const edges = carDoorEdges(gh.fb, gh.rb, gh.pillars, xr, rr)
+  return carDoorEdges(gh.fb, gh.rb, gh.pillars, xr, rr)
+}
+
+/** A seam drawn this close to a door's edge, metres, is that edge's gap: it is drawn on the edge, where the door opens. */
+const SEAM_SNAP = 0.1
+/** How far inside its door a gap on the door's outer edge is drawn, metres. */
+const SEAM_INSIDE = 0.004
+
+/**
+ * The x of a door gap the builder draws (`seams` of a spec), on the door's edge when it is within `SEAM_SNAP` of one: a gap drawn a few
+ * centimetres off the edge is left on the body when the door opens, a dark line beside the opening.
+ */
+export function seamOnDoorEdge(x: number, edges: CarDoorEdges | null): number {
+  if (!edges) return x
+  let best = x
+  let gap = SEAM_SNAP
+  // just inside the door it is the edge of, so the door finds it as its own (the rear door's back and the front door's front); the edge between
+  // two doors is both's
+  const lines = [edges.doorF - SEAM_INSIDE, edges.B, edges.C === edges.B ? edges.C : edges.C + SEAM_INSIDE]
+  for (let i = 0; i < lines.length; i++) {
+    const d = Math.abs([edges.doorF, edges.B, edges.C][i]! - x)
+    if (d <= gap) [best, gap] = [lines[i]!, d]
+  }
+  return best
+}
+
+export function doorGlassSplits(gh: DoorGreenhouse, wheels: ReadonlyArray<ArrayLike<unknown>>): GlassSplit[] {
+  const edges = doorEdgesOf(gh, wheels)
+  if (!edges) return []
   return [{ at: edges.C + GLASS_IN_FROM_EDGE - DIVISION_HALF, front: edges.rearDoor ? edges.B : edges.doorF }]
 }
 

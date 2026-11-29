@@ -50,8 +50,10 @@ const BODY_FACING = 0.5
 const FIELDS = 4
 /** A shut line is a dark groove this thin, within this of the door's edge, and at least this share of the door's height. */
 const SEAM_THIN = 0.03
+/** Across the car a shut line follows the side's curve over its height: its box is this deep at most, metres. */
+const SEAM_DEPTH = 0.06
 const SEAM_AT_EDGE = 0.04
-const SEAM_TALL = 0.4
+const SEAM_TALL = 0.25
 /** A triangle of less area than this, square metres, is a sliver of the cut. */
 const SLIVER_AREA = 1e-10
 
@@ -80,6 +82,8 @@ export type DoorSeamParams = {
   readonly side: number
   /** Whether the mesh is drawn in the dark material of the body's grooves. */
   readonly dark: boolean
+  /** The model marks it as a shut line (`userData.doorSeam`): laid on a curved side it may be deeper than `SEAM_DEPTH`. */
+  readonly marked?: boolean
 }
 
 /**
@@ -261,11 +265,11 @@ function pickTriangles(THREE: Three, geometry: Geometry, flags: boolean[], wante
 export function isDoorSeam(three: unknown, params: DoorSeamParams): boolean {
   const THREE = three as Three
   const box = params.box as Box3
-  const { zone, side, dark } = params
+  const { zone, side, dark, marked } = params
   if (!dark || box.isEmpty()) return false
   const size = box.getSize(new THREE.Vector3())
   const centre = box.getCenter(new THREE.Vector3())
-  if (Math.sign(centre.z) !== Math.sign(side) || size.x > SEAM_THIN || size.z > SEAM_THIN || size.y < (zone.y1 - zone.y0) * SEAM_TALL) return false
+  if (Math.sign(centre.z) !== Math.sign(side) || size.x > SEAM_THIN || (!marked && size.z > SEAM_DEPTH) || size.y < (zone.y1 - zone.y0) * SEAM_TALL) return false
   if (centre.y < zone.y0 || centre.y > zone.y1) return false
   return Math.abs(centre.x - zone.x0) < SEAM_AT_EDGE || Math.abs(centre.x - zone.x1) < SEAM_AT_EDGE
 }
@@ -279,6 +283,8 @@ export type DoorShellMeshParams = {
   readonly liner: unknown
   /** Outward direction of the skin when it is not across the car (a tailgate faces backwards). */
   readonly outward?: readonly [number, number, number]
+  /** A flat inner panel at this distance along the outward direction (`doorShell`'s `flat`). */
+  readonly flat?: number
 }
 
 /**
@@ -301,7 +307,7 @@ export function closeDoorSkin(three: unknown, meshes: readonly unknown[], params
     if (geometry !== mesh.geometry) geometry.dispose()
   }
   if (!positions.length) return []
-  const shell = doorShell({ positions, side: params.side, ...(params.outward ? { outward: params.outward } : {}) })
+  const shell = doorShell({ positions, side: params.side, ...(params.outward ? { outward: params.outward } : {}), ...(params.flat !== undefined ? { flat: params.flat } : {}) })
   const out: Mesh[] = []
   for (const [array, material] of [
     [shell.flange, params.paint],
@@ -316,4 +322,49 @@ export function closeDoorSkin(three: unknown, meshes: readonly unknown[], params
     out.push(new THREE.Mesh(geometry, material))
   }
   return out
+}
+
+/** A door's skin reaches down to where the side is still within this of its outermost, metres: below, the side turns in under the car (the rocker). */
+const DOOR_FACE_TUCK = 0.04
+/** That is measured over the middle of the door, this far in from its edges (metres), clear of the wheel arch. */
+const DOOR_FACE_INSET = 0.12
+/** The cut is this far over the lowest row of the face, metres: a cut along a row of vertices leaves slivers the fold cannot close. */
+const DOOR_FACE_OVER_ROW = 0.004
+
+export type SideFaceParams = {
+  /** The body's skin meshes (`c.deform`). */
+  readonly meshes: readonly unknown[]
+  /** From world coordinates to the vehicle's (a `THREE.Matrix4`). */
+  readonly toVehicle: unknown
+  /** The door's zone box, in the vehicle's frame. */
+  readonly box: { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number }
+  readonly side: number
+}
+
+/**
+ * The height where the body's side under a door stops being a face and turns in under the car: the lowest point of the skin, over the middle of
+ * the door, that stands within `DOOR_FACE_TUCK` of the side's outermost, a few millimetres over it. -Infinity when the skin has none there.
+ */
+export function sideFaceBottom(three: unknown, params: SideFaceParams): number {
+  const THREE = three as Three
+  const { box: B, side } = params
+  const x0 = B.x0 + DOOR_FACE_INSET, x1 = B.x1 - DOOR_FACE_INSET
+  const m = new THREE.Matrix4()
+  const p = new THREE.Vector3()
+  const points: number[] = []
+  let out = -Infinity
+  for (const mesh of params.meshes as Mesh[]) {
+    const pos = mesh.geometry?.attributes?.position
+    if (!pos) continue
+    m.multiplyMatrices(params.toVehicle as Matrix4, mesh.matrixWorld)
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i).applyMatrix4(m)
+      if (p.x < x0 || p.x > x1 || p.y < B.y0 || p.y > B.y1 || side * p.z <= 0) continue
+      points.push(p.y, side * p.z)
+      if (side * p.z > out) out = side * p.z
+    }
+  }
+  let bottom = Infinity
+  for (let i = 0; i < points.length; i += 2) if (points[i + 1]! >= out - DOOR_FACE_TUCK && points[i]! < bottom) bottom = points[i]!
+  return Number.isFinite(bottom) ? bottom + DOOR_FACE_OVER_ROW : -Infinity
 }

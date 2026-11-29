@@ -10,6 +10,9 @@ export const DOOR_SHELL_DEPTH = 0.09
 /** A whole door, skin to inner panel, is no deeper than this, metres: a door whose skin curves far in (a beetle's) keeps its inner panel inside it. */
 export const DOOR_SHELL_MAX_DEPTH = 0.25
 
+/** A flat inner panel stands at least this far behind every point of the skin, metres: a door's frame has depth at its thinnest. */
+export const DOOR_SHELL_MIN_DEPTH = 0.02
+
 /** Two corners closer than this, metres, are the same corner of the skin (the cut writes each triangle's corners on its own; float32 rounding of a car's coordinates is a few micrometres). */
 const WELD = 1e-5
 
@@ -22,6 +25,11 @@ export type DoorShellParams = {
   readonly depth?: number
   /** The outward direction of the skin, a unit vector (default across the car, `[0, 0, side]`); a tailgate faces backwards. */
   readonly outward?: readonly [number, number, number]
+  /**
+   * Where a flat inner panel stands, along the outward direction (the door card the cabin draws stands there): the inner panel is that plane, or
+   * `DOOR_SHELL_MIN_DEPTH` behind the skin where the skin comes closer, instead of the skin moved in, whose curve would cross the card.
+   */
+  readonly flat?: number
 }
 
 export type DoorShellResult = {
@@ -100,8 +108,11 @@ export function doorShell(params: DoorShellParams): DoorShellResult {
   for (let i = 0; i < positions.length; i += 3) outermost = Math.max(outermost, along(i))
   const floor = outermost - DOOR_SHELL_MAX_DEPTH
   // a corner moved in by the depth, but never deeper than the whole door may be
+  const { flat } = params
   const sink = (x: number, y: number, z: number): [number, number, number] => {
-    const move = Math.max(0, Math.min(depth, x * ox + y * oy + z * oz - floor))
+    const along = x * ox + y * oy + z * oz
+    const want = flat === undefined ? depth : along - Math.min(flat, along - DOOR_SHELL_MIN_DEPTH)
+    const move = Math.max(0, Math.min(want, along - floor))
     return [x - ox * move, y - oy * move, z - oz * move]
   }
   const inner = new Float32Array(positions.length)
