@@ -6,6 +6,7 @@
 //   node tools/kit-audit/audit.mjs [--check] [--json] [--package game-weather-three]... [--domain vehicles]...
 //   node tools/kit-audit/audit.mjs --check --rule size-blind-motion|own-integrator   (only that motion rule; see motion.mjs)
 //
+// --check also runs the one-assembly rule (assembly.mjs, CLAUDE.md §17) and the every-action-animated rule (actions.mjs, §18).
 // --check exits 1 when a finding is neither allowed nor a known pending one in allowlist.json, an own-frame-clock hit is not in clock-pending.json, or a `mustDrain: true` is not in must-drain-allowed.json (--strict-clocks: also when that list is not empty, the C3 gate). The owners and the words of each domain live in rules.json (see README.md).
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -13,6 +14,8 @@ import { fileURLToPath } from 'node:url'
 
 import { ownFrameClock } from './clock.mjs'
 import { mustDrainMessage, mustDrainViolations } from './must-drain.mjs'
+import { runActions } from './actions.mjs'
+import { runAssembly } from './assembly.mjs'
 import { checkOwnIntegrator, checkSizeBlind, motionHits, OWN_INTEGRATOR_MESSAGE, SIZE_BLIND_MESSAGE } from './motion.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -181,6 +184,20 @@ if (isMain) {
     for (const hit of integrators.open) console.log(`FORA  own-integrator ${hit.file}:${hit.line} [${hit.anchor}]  ${hit.code}`)
     console.log(`size-blind-motion: ${sizeBlind.open.length} novos, ${sizeBlind.size} na lista; own-integrator: ${integrators.open.length} novos, ${integrators.size} na lista (--rule <nome> mostra os detalhes)`)
   }
-  if (args.includes('--check') && (open.length > 0 || clocks.open.length > 0 || drains.length > 0 || sizeBlind.open.length + sizeBlind.stale.length + integrators.open.length + integrators.stale.length > 0)) process.exit(1)
+  // one assembly per object (CLAUDE.md §17) and an animation for every action (§18): each prints its own report and says whether it failed
+  const json = args.includes('--json')
+  const quiet = (/** @type {() => number} */ run) => {
+    if (!json) return run()
+    const log = console.log
+    console.log = () => {}
+    try {
+      return run()
+    } finally {
+      console.log = log
+    }
+  }
+  const assemblyFailed = quiet(() => runAssembly(true)) !== 0
+  const actionsFailed = quiet(() => runActions(true)) !== 0
+  if (args.includes('--check') && (open.length > 0 || clocks.open.length > 0 || drains.length > 0 || sizeBlind.open.length + sizeBlind.stale.length + integrators.open.length + integrators.stale.length > 0 || assemblyFailed || actionsFailed)) process.exit(1)
   if (args.includes('--strict-clocks') && (clocks.open.length > 0 || clocks.pending.length > 0 || clocks.stale.length > 0)) process.exit(1)
 }

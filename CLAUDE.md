@@ -2,7 +2,8 @@
 
 O kit é a base de **todo jogo** (ZombiAdA e qualquer outro). Este arquivo é o resumo que todo modelo lê; o texto completo de cada regra,
 com o histórico e os detalhes, está em [`specs/regras/`](specs/regras/). **Antes de mexer numa área, leia a regra dela** (a tabela abaixo diz
-qual). As regras valem inteiras: o resumo não tira nada do texto completo.
+qual). As regras valem inteiras: o resumo não tira nada do texto completo. As regras gerais de todo jogo do dono (§17 e §18 nasceram lá) ficam no
+repositório `ia`, em `rules/games.md` (`~/.claude/rules/games.md` na máquina dele); as daqui as detalham para o kit.
 
 ## Regras (resumo; completas em `specs/regras/`)
 
@@ -24,6 +25,8 @@ qual). As regras valem inteiras: o resumo não tira nada do texto completo.
 | 14 | **Workers** | Trabalho pesado fora do quadro passa pelo coordenador do `game-workers` como categoria com kernel puro, faixa, prioridade e prazo; nenhum pacote cria `Worker` direto; na faixa `sim` o resultado entra num quadro fixo e o fallback no quadro principal dá os mesmos bytes; teste de equivalência no CI e medição na sala. | [14](specs/regras/14-workers.md) |
 | 15 | **Quadro e desempenho** | PR de `perf` só com tabela por módulo gravada (trava, carga < 4, configuração padrão da página) e mirando o maior módulo; trabalho adiado é `DeferredQueue` no orçamento do host, nenhum pacote cria relógio próprio (`*_BUDGET_MS`); o que entra na física roda no passo fixo, um acumulador só, desenho interpolado; laço por quadro percorre só o que está acordado, recalcula uma vez por lote (marcar sujo), sem alocação por quadro; `room.ts` só diminui; otimização nova mira o caminho Jolt; a régua mede no modo de prazo (o do jogo), fila `mustDrain` nova só com decisão do dono (a auditoria barra) e evento que muda a simulação tem classe em `EVENT_CLASS`. | [15](specs/regras/15-quadro-e-desempenho.md) |
 | 16 | **Causa raiz, nunca remendo** | Toda correção atinge a causa raiz, no pacote dono dela, e vale para a classe inteira: nada de ajuste por objeto, flag, número mágico do print, esconder o sintoma ou afrouxar o teste; o PR diz, por item, a causa achada e onde estava, com teste que reprova no código antigo e print no jogo; sem causa achada, relata-se a medida em vez de remendar. | [16](specs/regras/16-causa-raiz.md) |
+| 17 | **Uma montagem por objeto** | O mesmo objeto é montado pelo mesmo caminho do SDK em toda sala (a casa, o lote, a sala de móveis, a mesa de testes, o jogo): nenhuma sala monta um objeto do catálogo por conta própria e nenhum objeto real tem dois construtores; a correção vai na montagem do SDK e o teste dela cobre todas as salas onde o objeto aparece, com print de cada uma; `tools/kit-audit/assembly.mjs` (CI) barra caminho novo e a lista dos antigos só diminui. | [17](specs/regras/17-mesma-montagem-em-todas-as-salas.md) |
+| 18 | **Toda ação tem animação** | Toda ação criada (interação de objeto, uso, ação do menu, uso de item) tem uma animação do corpo, feita no mesmo PR, no SDK do corpo e validada como no §5; `tools/kit-audit/actions.mjs` (CI) reprova ação sem animação declarada e a lista das que faltam só diminui. | [18](specs/regras/18-toda-acao-tem-animacao.md) |
 
 Seções citadas no código como `CLAUDE.md §N` ou pelo título ("Memória", "Testes de GPU e navegador") são as desta tabela.
 

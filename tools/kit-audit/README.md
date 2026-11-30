@@ -68,6 +68,36 @@ node tools/kit-audit/audit.mjs --check --rule own-integrator      # same, agains
 - Not seen: a limit written as a bare number in a comparison (the `isSlow` threshold of `fragments.ts`), a motion written without a time-step name, and any package outside `packages/*/src`.
   `audit.mjs --check` (CI) runs both rules too. Tests: `tests/motion.test.mjs`.
 
+## The one-assembly rule
+
+CLAUDE.md §17 (`specs/regras/17-mesma-montagem-em-todas-as-salas.md`): the same object is assembled by the same path of the SDK in every room, so a fix
+reaches every room the object is shown in. `assembly.mjs` (run by `audit.mjs --check`) reads `assembly.json`:
+
+- `catalogues`: for each catalogue, `raw` (regular expressions of its raw builder: the drawing of one object by type) and `assembly` (the files that may
+  call it). Any other file of `packages/*/src`, `examples/*/src` or `apps/*/src` that calls the raw builder assembles the object by a path of its own.
+- `sameObject`: a furniture type of the house plans that the house turns into a household object (`TYPE_MAP` of `game-floorplan-interactables`) and that
+  the residential catalogue also lists (`furnitureSpec` draws it with the plan's builder) has two builders.
+- `pending` and `sameObject.pending`: the cases of 2026-11-30, each with its cause. A new path fails, and so does an entry that no longer matches.
+
+```sh
+node tools/kit-audit/assembly.mjs           # report
+node tools/kit-audit/assembly.mjs --check   # exit 1 on a new path or a stale entry
+```
+
+## The every-action-animated rule
+
+CLAUDE.md §18 (`specs/regras/18-toda-acao-tem-animacao.md`): every action has a body animation. `actions.mjs` (run by `audit.mjs --check`) reads the
+actions from `Action` and `UseSpec` of `game-interactables`, the room's menu (`listActions`) and the `use.clip` of the goods catalogue, and checks them
+against `action-animations.json`: `animated` (what the body does, and the file and name of the code that does it, which must be there) or `pending` (what
+is missing). An item clip that is a hand use (`game-items`) or a liquid use (`game-fluids`) is animated by construction. A new action without animation
+fails; a pending one that is gone or got its animation fails until it leaves the list.
+
+```sh
+node tools/kit-audit/actions.mjs            # report
+node tools/kit-audit/actions.mjs --check
+node --test tools/kit-audit/tests/          # the tests of every rule (CI)
+```
+
 ## The scene check
 
 The words miss a box whose code names nothing, so `scene.mjs` reads the screen instead. Every builder of the kit marks the root it returns

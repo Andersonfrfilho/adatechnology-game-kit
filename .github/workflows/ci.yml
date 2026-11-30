@@ -33,6 +33,9 @@ jobs:
       # outside its SDK fails here; the known ones are listed in docs/pecas-fora-do-sdk.md (tools/kit-audit/README.md)
       - run: node tools/kit-audit/audit.mjs --check
 
+      # the rules of the audit itself (one assembly per object §17, every action animated §18, clocks, must-drain, motion): pure Node, no build
+      - run: node --test tools/kit-audit/tests/
+
       # motion written for one size and applied to any size, and integrators beside the rigid-body engine (regra 12): counted lists that only shrink (tools/kit-audit/motion.mjs)
       - run: node tools/kit-audit/audit.mjs --check --rule size-blind-motion
       - run: node tools/kit-audit/audit.mjs --check --rule own-integrator

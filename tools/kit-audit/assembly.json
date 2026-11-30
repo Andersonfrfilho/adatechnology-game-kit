@@ -1,0 +1,118 @@
+{
+  "$comment": "CLAUDE.md §17 (specs/regras/17-mesma-montagem-em-todas-as-salas.md): one assembly per catalogue, called by every room. `raw` are regular expressions of the raw builder of the catalogue (the drawing of one object by type); a file that calls it and is not in `assembly` is a path of its own. `pending` lists the paths that existed when the rule came, with their cause: the list only shrinks.",
+  "catalogues": {
+    "household": {
+      "owner": "game-interactables-household",
+      "raw": [
+        "\\bcreateHousehold\\s*\\(",
+        "\\bhh\\.build\\s*\\("
+      ],
+      "assembly": [],
+      "use": "uma montagem só no SDK dos interativos (tipo do catálogo → desenho, peças, materiais, juntas, vergalhão, fios e partes que se movem), chamada pela casa, pela sala de móveis e pela vitrine"
+    },
+    "furniture": {
+      "owner": "game-floorplan-three",
+      "raw": [
+        "\\brenderer\\.types\\[",
+        "\\bK\\.buildItem\\s*\\("
+      ],
+      "assembly": [
+        "packages/game-floorplan-three/src/furniture/spec.ts"
+      ],
+      "use": "furnitureSpec(THREE, type) de game-floorplan-three (o desenho do móvel com a sua peça destrutível)"
+    }
+  },
+  "pending": [
+    {
+      "catalogue": "household",
+      "file": "packages/game-floorplan-interactables/src/adapter.ts",
+      "cause": "a casa monta os interativos pelo adaptador (desenho do hh.build gravado na malha da casa) e a destruição deles pelas peças da casa (game-floorplan-three destruction/pieces.ts), um caminho diferente da sala de móveis"
+    },
+    {
+      "catalogue": "household",
+      "file": "examples/interactables-test-area/src/area.js",
+      "cause": "a sala de móveis monta cada interativo ela mesma (analyse: agrupa o desenho em peças, escolhe material, massa, juntas, vergalhão e trechos de poste): a montagem tem que subir para o SDK e a casa usar a mesma"
+    },
+    {
+      "catalogue": "household",
+      "file": "examples/interactables-showroom/src/showroom.js",
+      "cause": "a vitrine desenha cada interativo direto do hh.build, sem a montagem que as salas usam"
+    },
+    {
+      "catalogue": "furniture",
+      "file": "packages/game-floorplan-three/src/furniture/place-items.ts",
+      "cause": "a casa desenha os móveis da planta pelo kernel (K.buildItem) e os monta para a destruição pelas peças da casa, enquanto as salas usam furnitureSpec, que grava o mesmo construtor em peças com juntas próprias"
+    }
+  ],
+  "sameObject": {
+    "tables": "packages/game-floorplan-interactables/src/tables.ts",
+    "catalog": "packages/game-floorplan-residential/src/catalog.ts",
+    "use": "um construtor só por objeto: o móvel da planta que a casa troca por um interativo é desenhado pelo interativo também em furnitureSpec (ou sai do TYPE_MAP)",
+    "cause": "a casa (com o kit de interativos) troca o móvel da planta pelo objeto dos interativos (TYPE_MAP de game-floorplan-interactables), mas furnitureSpec, que a sala de teste (o tanque) e a casa completa (furniture_<tipo>) usam, desenha o mesmo tipo com o construtor da planta: o objeto tem dois desenhos e duas montagens",
+    "pending": [
+      "armchair",
+      "armchair_high",
+      "bbq_grill",
+      "bbq_simple",
+      "bench",
+      "blinds",
+      "buffet",
+      "ceiling_light",
+      "chandelier",
+      "china_cabinet",
+      "closet_wardrobe",
+      "clothesline",
+      "console_table",
+      "curtain",
+      "doghouse",
+      "double_bed",
+      "dresser",
+      "filing_cabinet",
+      "floor_lamp",
+      "fridge",
+      "fridge_large",
+      "garden_bench",
+      "gas_cylinder",
+      "king_bed",
+      "kitchen_cabinet",
+      "kitchen_cabinet_large",
+      "kitchen_cabinet_small",
+      "laundry_cabinet",
+      "laundry_tub",
+      "mailbox",
+      "microwave",
+      "nightstand",
+      "pantry",
+      "pedestal_basin",
+      "pendant",
+      "queen_bed",
+      "shower",
+      "shower_large",
+      "sideboard",
+      "single_bed",
+      "sofa_2seat",
+      "sofa_3seat",
+      "sofa_l",
+      "sofa_xl",
+      "stool",
+      "stove",
+      "stove_4burner",
+      "table_lamp",
+      "toilet",
+      "tool_shelf",
+      "track_spot",
+      "trash_bin",
+      "tv",
+      "tv_large",
+      "tv_unit",
+      "tv_unit_large",
+      "tv_unit_small",
+      "wardrobe",
+      "wardrobe_large",
+      "wardrobe_small",
+      "washbasin",
+      "washing_machine",
+      "workbench"
+    ]
+  }
+}

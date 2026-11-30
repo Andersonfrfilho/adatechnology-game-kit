@@ -1,0 +1,80 @@
+{
+  "$comment": "CLAUDE.md §18 (specs/regras/18-toda-acao-tem-animacao.md): every action has a body animation. `animated`: the action key, what the body does, and the file and name of the code that does it (actions.mjs checks the name is in the file). `pending`: the actions without one when the rule came, with what is missing: the list only shrinks.",
+  "sources": {
+    "interactions": "packages/game-interactables/src/types.ts",
+    "menu": "packages/game-test-room/src/action-menu.ts",
+    "kinds": "packages/game-items-goods/src/data/kinds.json",
+    "useEffects": "packages/game-items-goods/src/data/use-effects.json",
+    "handUses": "packages/game-items/src/data/hand-uses.json",
+    "liquidUses": "packages/game-fluids/src/data/item-uses.json"
+  },
+  "animated": {
+    "interaction:toggle_part": {
+      "animation": "a mão vai à pega e a folha segue a mão (porta, tampa, gaveta); só nas partes com clipe open_*",
+      "file": "packages/game-test-room/src/door-open.ts",
+      "symbol": "createRoomDoors"
+    },
+    "interaction:open_container": {
+      "animation": "abre pela folha de acesso, com a mão na pega",
+      "file": "packages/game-test-room/src/door-open.ts",
+      "symbol": "createRoomDoors"
+    },
+    "interaction:sit": {
+      "animation": "o corpo vai ao assento e senta ou deita",
+      "file": "packages/game-test-room/src/seating.ts",
+      "symbol": "createSeating"
+    },
+    "menu:sit": {
+      "animation": "o corpo vai ao assento e senta",
+      "file": "packages/game-test-room/src/seating.ts",
+      "symbol": "createSeating"
+    },
+    "menu:lie": {
+      "animation": "o corpo vai ao assento e deita",
+      "file": "packages/game-test-room/src/seating.ts",
+      "symbol": "createSeating"
+    },
+    "menu:open": {
+      "animation": "a mão vai à pega e a folha segue a mão",
+      "file": "packages/game-test-room/src/door-open.ts",
+      "symbol": "createRoomDoors"
+    },
+    "menu:grab": {
+      "animation": "a mão alcança, fecha e levanta a peça (planTakeSequence)",
+      "file": "packages/game-test-room/src/held-hands.ts",
+      "symbol": "planTakeSequence"
+    },
+    "menu:push": {
+      "animation": "as mãos agarram, empurram e forçam (grip, push, strain)",
+      "file": "packages/game-player/src/furniture-push.ts",
+      "symbol": "FurniturePushPhase"
+    },
+    "menu:equip": {
+      "animation": "a arma sai do coldre ou da bandoleira para a mão (planDrawSequence)",
+      "file": "packages/game-test-room/src/held-hands.ts",
+      "symbol": "planDrawSequence"
+    }
+  },
+  "pending": {
+    "interaction:take": "tirar um item de uma gaveta ou prateleira pela interação take do objeto: nenhuma animação do corpo está ligada a ela (a mão não vai ao item)",
+    "interaction:read": "ler um bilhete: só a mensagem aparece, o corpo não pega nem olha o papel",
+    "interaction:toggle_device": "ligar e desligar um aparelho (TV, micro-ondas, rádio): o estado muda sem a mão apertar o botão",
+    "interaction:cycle_device": "trocar o canal ou o modo: sem a mão no botão",
+    "interaction:toggle_switch": "interruptor: sem a mão na tecla",
+    "interaction:toggle_breaker": "disjuntor do quadro: sem a mão na alavanca",
+    "interaction:toggle_main": "chave geral: sem a mão na alavanca",
+    "interaction:toggle_fixture": "abrir e fechar torneira, chuveiro, descarga: sem a mão no registro",
+    "interaction:toggle_burner": "boca do fogão: sem a mão girar o botão",
+    "interaction:ignite": "acender o fogão ou a lareira: sem a mão com o fósforo ou no acendedor",
+    "interaction:toggle_fuel": "abrir o registro do gás: sem a mão no registro",
+    "use:program": "ligar a máquina de lavar num programa: sem a mão no painel",
+    "use:put_in": "pôr o que está na mão no recipiente (lixeira, máquina): o item some da mão sem o braço levar",
+    "use:empty": "esvaziar a lixeira: sem o corpo virar o recipiente",
+    "use:fill": "encher o pote do cachorro: sem a mão despejar",
+    "use:relieve": "usar o vaso: sem o corpo sentar ou ficar de pé diante dele",
+    "menu:store": "guardar na mochila: a peça some do mundo na hora, sem a mão levar até a mochila",
+    "menu:control": "o que a peça faz por si (TV, torneira, máquina): a sala só roda o controle e escreve o texto, sem animação do corpo",
+    "item:open_can_eat": "a lata de comida pede o clipe open_can_eat, que não existe entre os usos na mão nem nos de líquido: pelo código a sala não acha o uso (useByHand) e o corpo não faz nada; confirmar na sala ao corrigir",
+    "item:open_can_drink": "a lata de bebida pede o clipe open_can_drink, que não existe entre os usos na mão nem nos de líquido"
+  }
+}
