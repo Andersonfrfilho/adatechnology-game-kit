@@ -46,6 +46,8 @@ import type { Fireball } from '@adatechnology/game-contracts'
 /** Hit points removed per joule (before the material's `damageScale`). */
 /** Metres: a ductile part this thin or thinner dishes around a bullet hole. */
 const THIN_SHEET_DISHING = 0.005
+/** Radius of the patch a round tears out of a coat that tears (cloth, paper), in calibres: a ragged hole a little wider than the round. */
+const TEAR_CALIBERS = 1.1
 /** Share of a thin tube's perimeter the holes of one stretch take before its section yields there: a plastic hinge forms and what stands above leans on it (`wearsShell`). */
 const SHELL_YIELD_SHARE = 0.5
 /** Yield of a steel whose material says none (MPa): mild steel. */
@@ -3503,18 +3505,24 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     debris(o, p, torn.layer.mat.hitDebris, toWorld(o.st.position, o.st.rotation, lp), normal, 5, 2, src, torn.layer.mat.id)
   }
 
-  const spallOuter = (o: ObjRT, p: PartRT, wp: Vec3, face: number, normal: Vec3, radius: number, src?: string) => {
+  /**
+   * The outer coat at a hit comes off in a patch of `radius`, or tears further where it is already torn. `tearRadius` is the patch a coat that tears
+   * (cloth, paper) loses to the blow, when it is not `radius`: a round punches a hole in cloth about its own width, it does not flake off a crater of it as
+   * from plaster (a hit within `radius` of a tear still runs into the tear).
+   */
+  const spallOuter = (o: ObjRT, p: PartRT, wp: Vec3, face: number, normal: Vec3, radius: number, src?: string, tearRadius = radius) => {
     if (p.layers.length === 0) return
     const lp = objLocal(o, wp)
     const torn = tornPatchAt(p.layers, p.rt.spalls, face, lp, radius)
-    if (torn) return widenTear(o, p, torn, lp, normal, radius, src)
+    if (torn) return widenTear(o, p, torn, lp, normal, tearRadius, src)
     const layer = outerLayer(p.layers, p.rt.spalls, face, lp)
     if (!layer) return
+    const patch = layer.mat.fracture === 'tear' ? tearRadius : radius
     const spalls = (p.rt.spalls ??= [])
-    spalls.push([layer.index, face, lp[0], lp[1], lp[2], radius])
+    spalls.push([layer.index, face, lp[0], lp[1], lp[2], patch])
     if (spalls.length > MAX_SPALLS) spalls.shift()
     markDamaged(p)
-    emit({ ...base(o, src), type: 'spall', part: p.spec.id, layer: layer.index, point: wp, area: Math.PI * radius * radius, ...spallNormal(o, p, face) })
+    emit({ ...base(o, src), type: 'spall', part: p.spec.id, layer: layer.index, point: wp, area: Math.PI * patch * patch, ...spallNormal(o, p, face) })
     debris(o, p, layer.mat.hitDebris, wp, normal, 5, 2, src, layer.mat.id)
     setStage(o, p, 1, {}, src)
   }
@@ -4876,7 +4884,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const dmg = applyDamage(o, p, E * DMG_PER_J * scale * 0.2, 'ballistic', entry, d, E * 0.1, 12, src, weight)
       return { penetrated: false, exitEnergy: 0, damage: dmg }
     }
-    if (p.layers.length > 0) spallOuter(o, p, entry, face, n, Math.max(0.03, (caliber / 1000) * 4), src)
+    if (p.layers.length > 0) spallOuter(o, p, entry, face, n, Math.max(0.03, (caliber / 1000) * 4), src, (caliber / 1000) * TEAR_CALIBERS)
     else if (mat.hits?.ballistic?.crater) crater(o, p, entry, n, clamp(0.02 + Math.sqrt(E) * 0.0015, 0.02, 0.15), src)
     const brittle = mat.ductility < 0.3
     const ratio = Ep / Math.max(thr, 1e-6)
@@ -4891,7 +4899,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       exitPoint = vec.madd(entry, d, exitDist)
       const hole = addHole(o, p, entry, n, holeWidth, true, exitPoint, src)
       shellShare = wearsShell(p, hole.diameter * 2)
-      if (p.layers.length > 0) spallOuter(o, p, exitPoint, -face, vec.scale(n, -1), Math.max(0.03, (caliber / 1000) * 4), src)
+      if (p.layers.length > 0) spallOuter(o, p, exitPoint, -face, vec.scale(n, -1), Math.max(0.03, (caliber / 1000) * 4), src, (caliber / 1000) * TEAR_CALIBERS)
       addBreach(o, p, entry, Math.PI * (hole.diameter / 2) * (hole.diameter / 2), E, d, src)
       // a thin ductile sheet is dished around the hole it is punched through: deeper the more energy the shot carries
       if (mat.ductility >= 0.5 && p.thickness <= THIN_SHEET_DISHING) addDent(o, p, entry, n, Math.max((caliber * 3) / 1000, 0.012), clamp(E * 0.00002, 0.001, 0.03), src)
@@ -6892,6 +6900,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       }).events
     },
     state: (id) => objects.get(id)?.st ?? impls.get(id)?.impl.state() ?? null,
+    layers: (id, partId) => objects.get(id)?.byId.get(partId)?.spec.layers ?? [],
     anchoredParts: (id) => objects.get(id)?.parts.filter((p) => p.anchored && !isLost(p)).map((p) => p.spec.id) ?? [],
     fixedInPlace: (id) => {
       const o = objects.get(id)

@@ -1,4 +1,4 @@
-import type { DestructionEvent, DestructionWorld, Hit, MaterialDef, ObjectState, PartState, Quat, Vec3 } from '@adatechnology/game-destruction'
+import type { DestructionEvent, DestructionWorld, Hit, MaterialDef, ObjectState, PartState, Quat, SurfaceLayer, Vec3 } from '@adatechnology/game-destruction'
 
 export function mat(id: string, extra: Partial<MaterialDef> = {}): MaterialDef {
   return {
@@ -111,6 +111,13 @@ export class FakeWorld {
 
   fixedInPlace(id: string): boolean {
     return this.fixed.has(id) && this.anchoredParts(id).length > 0
+  }
+
+  /** Coats a test gives a part (`PartSpec.layers`), by `object/part`. */
+  coats = new Map<string, SurfaceLayer[]>()
+
+  layers(id: string, partId: string): readonly SurfaceLayer[] {
+    return this.coats.get(`${id}/${partId}`) ?? []
   }
 
   part(id: string, partId: string): PartState | null {

@@ -2447,7 +2447,8 @@ class Renderer implements DestructionRenderer {
     if (core !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(CRATER_MIN_RADIUS, diameter * CRATER_RADIUS), lighten(core, CRATER_LIGHTEN))
     // sheet metal shows bare bright steel round the hole, where the paint came off the bent edge
     if (look.mark === 'dent') this.visuals.addSpall(mv, wp, normal, Math.max(METAL_RIM_MIN, diameter * METAL_RIM), def?.visual?.innerColor ?? BARE_STEEL)
-    this.visuals.addHole(mv, wp, normal, diameter)
+    // a round through what tears (cloth, foam, paper) leaves a small ragged hole, not a punched disc
+    this.visuals.addHole(mv, wp, normal, diameter, def?.fracture === 'tear' ? hashNumbers(time, point[0], point[1], point[2]) : undefined)
   }
 
   private onCrack(ev: Ev<'crack'>): void {
@@ -2533,7 +2534,16 @@ class Renderer implements DestructionRenderer {
     if (core !== undefined) this.trickleFrom(ev.point, [normal.x, normal.y, normal.z], core, mv)
     // a drawing that shows the coat coming off itself (the house renderer cuts its plaster and draws the bricks under it) takes no flat patch
     if ((mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(ev.part)) return
-    this.visuals.addSpall(mv, wp, normal, Math.sqrt(ev.area / Math.PI), core ?? fallbackColor(def))
+    const radius = Math.sqrt(ev.area / Math.PI)
+    // a coat that tears (cloth, paper) does not flake off as a patch: it tears, with a ragged frayed rim of its own colour and the core showing inside it
+    const layer = ev.layer >= 0 ? this.world.layers(ev.object, ev.part)[ev.layer] : undefined
+    const coat = layer ? this.world.materials.get(layer.material) : undefined
+    if (coat?.fracture === 'tear') {
+      const cloth = this.partColor(pv, def) ?? fallbackColor(coat)
+      this.visuals.addTear(mv, wp, normal, { radius, cloth, core: core ?? fallbackColor(def), seed: hashNumbers(ev.time, ev.point[0], ev.point[1], ev.point[2], ev.area * 1e4) })
+      return
+    }
+    this.visuals.addSpall(mv, wp, normal, radius, core ?? fallbackColor(def))
   }
 
   /**
