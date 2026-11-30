@@ -201,6 +201,10 @@ straight past its length it stretches as its material does (E·A·strain, `elast
 host says: a wire never holds back a falling pole, since what it takes in before it snaps is a few joules. `hangTail` gives what is left hanging from one end
 after it snapped. `createSpanWire` of game-interactables-three draws it.
 
+A wire fixed along what it runs on (a conduit strapped up a pole, an earth cable clipped down it) is laid with `wireRuns({ points, step, holderOf })`: the
+runs of the wire by the part under each stretch of it, two runs that follow each other sharing the point at the seam. Whole they read as one wire; when the
+parts come apart each run goes with its own and the wire is broken at the seam.
+
 ## Português
 
 Runtime sem renderer para objetos interativos do mundo: portas, gavetas e tampas que se movem, recipientes com itens e loot determinístico por

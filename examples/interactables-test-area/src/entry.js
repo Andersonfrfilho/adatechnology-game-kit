@@ -12,7 +12,7 @@
 // And the stories area (game-stories): no 3D, a world of stories run to the bench's day, with one character sheet on the room's panel.
 import { createAudioTestModule, createSoundCheckModule } from '@adatechnology/game-audio/testing'
 import { MATERIALS } from '@adatechnology/game-destruction'
-import { createFixtureEmitters, createObjectControls, polylineLength, rng } from '@adatechnology/game-interactables'
+import { createFixtureEmitters, createObjectControls, polylineLength, rng, wireRuns } from '@adatechnology/game-interactables'
 import * as GameInteractablesHousehold from '@adatechnology/game-interactables-household'
 import * as GameInteractablesThree from '@adatechnology/game-interactables-three'
 import { placeFinds } from '@adatechnology/game-items'
@@ -115,7 +115,7 @@ export function createItemContents(options = {}) {
  * @param {FurnitureOptions} [options]
  */
 export function createFurnitureArea(options = {}) {
-  return create({ GameInteractablesHousehold, GameInteractablesThree, fillContainers: createItemContents(), createFixtureEmitters, createObjectControls, polylineLength, materials: MATERIALS, ...options })
+  return create({ GameInteractablesHousehold, GameInteractablesThree, fillContainers: createItemContents(), createFixtureEmitters, createObjectControls, polylineLength, wireRuns, materials: MATERIALS, ...options })
 }
 
 export { createHouseTablesAreas, createTerrainTestModule, createVfxTestModule, createWeaponsTestModule, createExplosivesTestModule, createItemsTestModule, createCharactersModule, createAnimalsModule, createAudioTestModule, createSoundCheckModule, createWeatherTestModule, createFloorplanModule, createUrbanModule, loadVehiclesTestModule, loadVegetationTestModule, createPlayerModule, createCrowdModule, createStoriesModule }

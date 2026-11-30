@@ -352,6 +352,9 @@ function wraps(member, collar) {
   return true
 }
 
+/** Longest step (m) a wire fixed along the pieces is read at for the piece under it: the seam between two stretches of a pole is found within it. */
+const WIRE_RUN_STEP = 0.02
+
 /**
  * The piece a point of the object is fixed on: the one whose box holds it, else the nearest.
  * @param {ReadonlyArray<{ id: string; box: number[] }>} pieces
@@ -760,13 +763,14 @@ function analyse(hh, type, GT) {
 // The module
 // ---------------------------------------------------------------------------------------------------------------------------------------
 /**
- * @param {{ GameInteractablesHousehold: HouseholdPack, GameInteractablesThree: InteractablesThree, fillContainers?: (THREE: ThreeLib, group: import('three').Group, spec: ObjectSpec, type: string) => void, createFixtureEmitters?: (spec: ObjectSpec) => import('@adatechnology/game-interactables').FixtureEmitters, createObjectControls?: typeof import('@adatechnology/game-interactables').createObjectControls, polylineLength?: typeof import('@adatechnology/game-interactables').polylineLength, materials?: readonly { id: string; density: number; tension?: { elasticGPa: number; ultimateMPa: number } }[], locale?: string }} options
+ * @param {{ GameInteractablesHousehold: HouseholdPack, GameInteractablesThree: InteractablesThree, fillContainers?: (THREE: ThreeLib, group: import('three').Group, spec: ObjectSpec, type: string) => void, createFixtureEmitters?: (spec: ObjectSpec) => import('@adatechnology/game-interactables').FixtureEmitters, createObjectControls?: typeof import('@adatechnology/game-interactables').createObjectControls, polylineLength?: typeof import('@adatechnology/game-interactables').polylineLength, wireRuns?: typeof import('@adatechnology/game-interactables').wireRuns, materials?: readonly { id: string; density: number; tension?: { elasticGPa: number; ultimateMPa: number } }[], locale?: string }} options
  * `fillContainers` puts the contents of the containers of a piece of furniture in its group (the entry gives the one that draws them as real items).
  * `createFixtureEmitters` (game-interactables) makes the water of the taps, the shower and the flush run while their handles are worked; without it no water runs.
  * `createObjectControls` (game-interactables) gives each piece what its spec says it does (a TV, a tap, a washing machine, a bin): without it a piece only opens.
+ * `wireRuns` (game-interactables) lays each wire fixed along the pieces on the piece under each stretch of it; without it a wire stays where it was drawn.
  * `polylineLength` (game-interactables) and `materials` (game-destruction `MATERIALS`) hang the wires strung between two points as spans of their material; without them they stay as drawn.
  */
-export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInteractablesThree: GT, fillContainers, createFixtureEmitters, createObjectControls, polylineLength, materials, locale: defaultLocale = 'en' }) {
+export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInteractablesThree: GT, fillContainers, createFixtureEmitters, createObjectControls, polylineLength, wireRuns, materials, locale: defaultLocale = 'en' }) {
   // the water the taps, the shower and the flush run while their handles are worked (the room moves the parts; this draws the water)
   const streams = createFixtureEmitters ? createFixtureStreams({ createFixtureEmitters, createEffects: GT.createEffects }) : null
   // the wires strung between two points (a drop from the pole to the house) hang between where their ends are, and snap past their material
@@ -871,8 +875,9 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
         res.group.add(wire)
         continue
       }
-      // a wire that is no piece of its own hangs from where it is held highest (the drop and the riser from the pole's head, the earth from the meter box): it is
-      // drawn with the piece there, so it goes with that piece when the pole comes down, never left in the air; it takes no part in what that piece is or meets
+      // a wire that is no piece of its own is fixed along what it runs on (the riser strapped up the pole, the earth from the meter box): each stretch of it is
+      // drawn with the piece under it, so it goes with that piece when the pole comes down and breaks at the seam between two, never drawn across the air from the
+      // top to the stub; it takes no part in what those pieces are or meet
       const wireSpec = (spec.wires ?? []).find((w) => w.id === wire.name)
       const points = wireSpec?.points ?? []
       const top = points.reduce((/** @type {number[] | undefined} */ high, point) => (!high || point[1] > high[1] ? point : high), undefined)
@@ -880,11 +885,23 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
       const mesh = holder ? meshOf(res.parts[holder.id]) : undefined
       // a span (the drop) goes from the piece its upper end is fixed on to where its other end was strung, and hangs between them as they move
       if (mesh && wireSpec && spans?.hang(THREE, { group: res.group, holder: mesh, spec: wireSpec, drawn: wire })) continue
-      res.group.add(wire)
-      if (!mesh) continue
-      Object.assign(wire.userData, { destructionIgnore: true, destructionDebris: true })
+      const runs = wireSpec && wireRuns ? wireRuns({ points: wireSpec.points, step: WIRE_RUN_STEP, holderOf: (point) => fixedOn(a.pieces, point) }) : []
+      if (!wireSpec || runs.length === 0) {
+        res.group.add(wire)
+        continue
+      }
+      /** @type {import('three').Material} */ (wire.material).dispose()
+      wire.geometry.dispose()
       res.group.updateMatrixWorld(true)
-      mesh.attach(wire)
+      runs.forEach((run, index) => {
+        const [tube] = GT.wireMeshes(THREE, [{ ...wireSpec, id: runs.length > 1 ? `${wireSpec.id}_${index}` : wireSpec.id, points: run.points }])
+        if (!tube) return
+        res.group.add(tube)
+        const on = run.holder ? meshOf(res.parts[run.holder.id]) : undefined
+        if (!on) return
+        Object.assign(tube.userData, { destructionIgnore: true, destructionDebris: true })
+        on.attach(tube)
+      })
     }
     // household ids can be kebab-case; the groups were named by `finish` with the original id
     res.group.name = type
