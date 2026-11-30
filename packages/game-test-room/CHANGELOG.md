@@ -1,5 +1,18 @@
 # @adatechnology/game-test-room
 
+## 1.9.0
+
+### Minor Changes
+
+- 0a03250: O registro diz em que GPU a sala desenha: linha `gpu` no começo da sessão (nome, tipo, WebGL e limites), o nome em toda linha de desempenho e de travada, linha
+  na BANCADA e aviso `gpu_weaker` com o comando para abrir o Chrome na placa quando a página desenha na integrada e a máquina tem uma dedicada parada (o servidor
+  de dev informa as placas em `GET /__room-gpus`). O aquecimento de shaders diz se é o da cena carregada ou uma troca de luzes durante o jogo (`KitWarmUpEvent.reason`).
+
+### Patch Changes
+
+- Updated dependencies [0a03250]
+  - @adatechnology/game-kit-defaults@1.3.0
+
 ## 1.8.0
 
 ### Minor Changes
