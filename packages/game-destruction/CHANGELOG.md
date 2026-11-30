@@ -1,5 +1,11 @@
 # @adatechnology/game-destruction
 
+## 0.32.1
+
+### Patch Changes
+
+- 08c2705: Um tiro numa peça comprida de madeira tira só a largura que rasga: a chapa larga (lateral de estante) fura e lasca em vez de partir no primeiro tiro de fuzil; pé de mesa continua quebrando. As lascas são numeradas por mundo (`DestructionSnapshot.tears`).
+
 ## 0.32.0
 
 ### Minor Changes
