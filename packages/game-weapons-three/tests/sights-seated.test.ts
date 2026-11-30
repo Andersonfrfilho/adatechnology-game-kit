@@ -8,7 +8,7 @@ import type { WeaponModel } from '../src/models'
 const FLOATING_LIMIT = 0.0003
 const SINKING_LIMIT = 0.001
 const FOOTPRINT_INSET = 0.15
-const RAY_START_ABOVE_BASE = 0.0005
+const RAY_START_ABOVE_BASE = 0.0015
 
 type Seat = { gap: number; support: THREE.Object3D }
 
