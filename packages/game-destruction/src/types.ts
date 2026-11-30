@@ -259,6 +259,19 @@ export interface MaterialDef {
    * turn on the bending model of beams and slabs (`tensileMPa`). See `MaterialStrength`.
    */
   strength?: MaterialStrength
+  /** How the material carries a pull along its length, as a wire or a cable does (`MaterialTension`). */
+  tension?: MaterialTension
+}
+
+/**
+ * Real tensile properties of a material drawn as a wire or a cable: a span hung between two points stretches by `elasticGPa` once it is pulled straight, and snaps
+ * where its stress passes `ultimateMPa`. Hard-drawn copper 117 / 250, aluminium conductor (1350-H19) 69 / 170, mild steel strand 200 / 400.
+ */
+export interface MaterialTension {
+  /** Modulus of elasticity in GPa. */
+  elasticGPa: number
+  /** Ultimate tensile strength in MPa: the stress the wire breaks at. */
+  ultimateMPa: number
 }
 
 /**

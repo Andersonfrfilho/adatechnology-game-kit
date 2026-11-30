@@ -515,7 +515,17 @@ export interface ObjectSpec {
   destruction?: Omit<PartDestruction, 'piece'>
   interactions?: InteractionSpec[]
   /** Visible wires / conduits / cords (object-local polylines) the host draws as thin tubes. */
-  wires?: Array<{ id: string; kind: 'drop' | 'conduit' | 'cord' | 'cable'; points: Vec3[]; radius?: number }>
+  wires?: Array<{
+    id: string
+    kind: 'drop' | 'conduit' | 'cord' | 'cable'
+    points: Vec3[]
+    radius?: number
+    /**
+     * A wire strung between two points (a drop from a pole to a house): it hangs as a span of its strung length (`solveSpan`) between where its ends are, and snaps
+     * past its material's strength. `material`: the conductor's (a game-destruction material with `tension`); `section`: the cross-section that carries the pull, m².
+     */
+    span?: { material: string; section: number }
+  }>
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------

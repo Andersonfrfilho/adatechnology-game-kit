@@ -76,6 +76,7 @@ Convenções: coordenadas do spec são locais, frente em `+z`, origem no centro 
 ## Motor físico nas partes (spec 008, T4.4)
 - `WorldOptions.partPhysics` (`PartPhysics`, duck-typed) + `createEnginePartPhysics(seamWorld, { frameOf, breakImpulse, leafMass })`: porta e tampa em dobradiça limitada, gaveta em corrediça, cortina/pano em correntes swing-twist, porta que quebra por impulso (evento `broke`). Só parte com `bounds` (a folha); sem `bounds` ou sem a opção, `t` anda a `Motion.speed` como antes.
 - `t` vem da junta; empurrão deixa a porta onde parou e o próximo `act` alterna dali. `leafOf(object, part)` dá o corpo da folha (desenhe a folha quebrada por ele). `buildChain` / `chainPoints` fazem um cabo; a cortina não desliza no trilho (o `part` dela segue o `t` do mundo).
+- Fio lançado entre dois pontos (`wires[].span`: material e seção do condutor): `solveSpan` dá a forma (catenária do comprimento lançado), a tração nas pontas e onde rompe (E·A·ε passando a resistência do material, `MaterialDef.tension` do game-destruction); `hangTail` dá o que sobra pendurado depois de romper.
 - O host liga: cria o `createEnginePartPhysics` com o mundo dele e o passa ao `createWorld`; `game-floorplan-three` e a sala ainda não passam. Teste: `tests/engine-parts.test.ts`.
 
 ## O que vem pela migração (spec 001)

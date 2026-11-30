@@ -156,6 +156,12 @@ point is `sag` meters below the chord.
 points or more, named by its id, in the colour of its kind (`WIRE_COLORS`, the houses' colours), radius `WIRE_RADIUS` when the wire gives none.
 Add them to the object's group; a house folds its wires into its own batches instead.
 
+`createSpanWire(THREE, { span, radius, material, ground?, onSnap? })` draws a wire strung between two points the host moves (the drop from a pole to a house,
+`spec.wires[].span`): `update(from, to)` lays the tube along the catenary of its strung length between where its ends are now (rewritten in place, nothing
+when neither end moved more than a millimetre), lying on `ground` where it would hang lower. Pulled past its length it stretches as its material does
+(`solveSpan` of game-interactables) and, past the material's strength, snaps once at the end that pulls the harder (`onSnap`); what is left hangs from the
+other end down to the ground and along it. `dispose()` takes it out and frees its geometry.
+
 ## Notes
 
 - `poseOf` converts the pose math of the interactables package (same defaults) to a quaternion, so the rendered part always matches the engine.

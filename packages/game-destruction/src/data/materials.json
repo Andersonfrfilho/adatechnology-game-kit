@@ -34,7 +34,11 @@
       "elasticGPa": 200,
       "absorbed": 0.2
     },
-    "failureMPa": 250
+    "failureMPa": 250,
+    "tension": {
+      "elasticGPa": 200,
+      "ultimateMPa": 400
+    }
   },
   {
     "id": "spring_steel",
@@ -139,7 +143,11 @@
       "conductive"
     ],
     "compressive": 800000,
-    "failureMPa": 90
+    "failureMPa": 90,
+    "tension": {
+      "elasticGPa": 69,
+      "ultimateMPa": 170
+    }
   },
   {
     "id": "copper",
@@ -170,7 +178,11 @@
       "conductive"
     ],
     "compressive": 1000000,
-    "failureMPa": 70
+    "failureMPa": 70,
+    "tension": {
+      "elasticGPa": 117,
+      "ultimateMPa": 250
+    }
   },
   {
     "id": "wood_soft",
