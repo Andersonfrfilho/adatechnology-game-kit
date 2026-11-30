@@ -1,5 +1,13 @@
 # @adatechnology/game-items
 
+## 0.5.2
+
+### Patch Changes
+
+- Updated dependencies [90056ac]
+  - @adatechnology/game-destruction@0.32.0
+  - @adatechnology/game-interactables@0.9.0
+
 ## 0.5.1
 
 ### Patch Changes

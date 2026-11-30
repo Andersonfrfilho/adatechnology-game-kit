@@ -1,5 +1,16 @@
 # @adatechnology/game-floorplan-three
 
+## 7.0.0
+
+### Patch Changes
+
+- a2bf6b3: A parede furada continua com corpo de física: a brecha da casa lista as caixas do que sobrou da parede (`userData.drawnSolids`) e o renderizador as usa no lugar da malha que a brecha escondeu. Uma granada jogada depois de um tiro não atravessa mais a parede.
+- Updated dependencies [90056ac]
+  - @adatechnology/game-destruction@0.32.0
+  - @adatechnology/game-interactables@0.9.0
+  - @adatechnology/game-floorplan-structure@4.0.11
+  - @adatechnology/game-floorplan-interactables@9.0.0
+
 ## 6.1.0
 
 ### Minor Changes
