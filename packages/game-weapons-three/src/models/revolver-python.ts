@@ -15,7 +15,7 @@ function buildPythonBarrel(kit: ModelKit, parts: ModelParts, group: Group, barre
   box(group, barrel * 0.96, 0.0058, 0.0088, M.metal, start + barrel * 0.48, 0.0218, 0)
   for (let i = 0; i < 2; i++) box(group, barrel * 0.2, 0.0062, 0.0092, M.hole, start + barrel * (0.26 + i * 0.36), 0.0218, 0)
   box(group, 0.012, 0.0036, 0.004, M.dark, start + barrel * 0.4, -0.004, 0.0094)
-  box(group, 0.009, 0.01, 0.0034, M.metal, start + barrel - 0.007, 0.0285, 0, -0.35)
+  parts.sights = [...(parts.sights ?? []), box(group, 0.009, 0.01, 0.0034, M.metal, start + barrel - 0.007, 0.0285, 0, -0.35)]
   box(group, 0.0035, 0.005, 0.0036, M.red, start + barrel - 0.0045, 0.0288, 0, -0.35)
   cylinderX(group, 0.0042, 0.005, M.hole, start + barrel + 0.0015, 0.009, 0, 12)
 }
@@ -50,7 +50,7 @@ export function buildPythonRevolver(kit: ModelKit, options: ModelOptions): Built
   box(group, 0.085, 0.056, 0.026, M.metal, 0.07, -0.004, 0)
   kit.roundness = null
   box(group, 0.056, 0.008, 0.02, M.metal, 0.075, 0.025, 0)
-  box(group, 0.016, 0.01, 0.016, M.metal, 0.044, 0.034, 0)
+  parts.sights = [box(group, 0.016, 0.01, 0.016, M.metal, 0.044, 0.034, 0)]
   box(group, 0.004, 0.008, 0.012, M.dark, 0.044, 0.04, 0)
   box(group, 0.024, 0.012, 0.004, M.dark, 0.055, 0.004, -0.013)
   box(group, 0.016, 0.018, 0.0255, M.metal, 0.099, -0.014, 0)

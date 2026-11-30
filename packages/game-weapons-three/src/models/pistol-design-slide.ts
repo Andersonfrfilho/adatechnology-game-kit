@@ -31,8 +31,7 @@ export function buildDesignSlide(kit: ModelKit, slide: THREE.Group, parts: Model
   heatify(parts.glow, cylinderX(slide, 0.0062, 0.004, M.dark, length + 0.0015, 0.002, 0, 18))
   cylinderX(slide, 0.0034, 0.005, M.hole, length + 0.0025, 0.002, 0, 12)
   const top = sh / 2
-  box(slide, 0.004, 0.007, 0.004, M.dark, length - 0.008, top + 0.0035, 0)
+  parts.sights = [box(slide, 0.004, 0.007, 0.004, M.dark, length - 0.008, top + 0.0035, 0), box(slide, 0.008, 0.007, 0.016, M.dark, 0.009, top + 0.0035, 0)]
   box(slide, 0.0022, 0.0022, 0.0046, M.white, length - 0.008, top + 0.0058, 0)
-  box(slide, 0.008, 0.007, 0.016, M.dark, 0.009, top + 0.0035, 0)
   box(slide, 0.0022, 0.0022, 0.0166, M.white, 0.009, top + 0.0058, 0)
 }
