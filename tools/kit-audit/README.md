@@ -95,7 +95,7 @@ fails; a pending one that is gone or got its animation fails until it leaves the
 ```sh
 node tools/kit-audit/actions.mjs            # report
 node tools/kit-audit/actions.mjs --check
-node --test tools/kit-audit/tests/          # the tests of every rule (CI)
+node --test tools/kit-audit/tests/*.test.mjs  # the tests of every rule (CI)
 ```
 
 ## The scene check
