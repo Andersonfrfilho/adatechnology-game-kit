@@ -723,6 +723,11 @@ export class PieceSystem {
     return out.copy(b.centerV).applyQuaternion(b.root.quaternion).add(b.root.position)
   }
 
+  /** The first piece of debris a ray meets within `length` (`EnginePieces.debrisOnRay`). */
+  debrisOnRay(from: Vec3, direction: Vec3, length: number): { readonly piece: PieceBody; readonly distance: number } | null {
+    return this.engine.debrisOnRay(from, direction, length)
+  }
+
   impulse(b: PieceBody, impulse: Vec3, point?: Vec3): void {
     const inv = 1 / b.mass
     b.velocity[0] += impulse[0] * inv

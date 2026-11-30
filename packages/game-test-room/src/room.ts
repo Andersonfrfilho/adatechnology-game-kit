@@ -38,7 +38,8 @@ import { HAND_RECORDED_IDS, leafFoleyOf, openSoundOf, pickupSoundOf, USE_SOUND_E
 import type { Arena, ArenaTop } from './arena'
 import { createBenchStore, type BenchStore } from './bench'
 import type { BenchView, MetricRow } from './bench-panel'
-import { buildFromSpec } from './build-from-spec'
+import { buildFromSpec, structuredCloneSpec } from './build-from-spec'
+import { createDebrisShot } from './debris-shot'
 import { displacedVolume } from './displaced-volume'
 import { createExplosives } from './explosives'
 import { createBlastSettings } from './blast-settings'
@@ -1861,6 +1862,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   }
 
   const rayWorld = (o: Vec3, d: Vec3, max: number): RayHit | null => withoutHeld(() => world.raycast(o, d, max))
+  const debrisShot = createDebrisShot(renderer, (o, d, max) => world.raycast(o, d, max)?.distance ?? null, SHOT_REACH)
 
   /** What the feet stand on, by its sound: the part right under them (a heap of boards, a car roof) or the ground's top layer (a slab, turf, a crater's soil). */
   const surfaceUnderFeet = (): SurfaceId => {
@@ -2209,7 +2211,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     withoutHeld(() => {
       for (const s of shots) {
         energy = Math.max(energy, s.energy)
-        const traced = traceShot(s)
+        const traced = debrisShot(s) ?? traceShot(s)
         const results = traced.results
         const r0 = results.find((r) => r.part && r.point)
         let end: Vec3 = [traced.from[0] + traced.direction[0] * SHOT_REACH, traced.from[1] + traced.direction[1] * SHOT_REACH, traced.from[2] + traced.direction[2] * SHOT_REACH]
@@ -5171,8 +5173,4 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   if (options.area) openArea(options.area)
 
   return room
-}
-
-function structuredCloneSpec(spec: DestructibleSpec): DestructibleSpec {
-  return JSON.parse(JSON.stringify(spec)) as DestructibleSpec
 }

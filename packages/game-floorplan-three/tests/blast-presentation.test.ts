@@ -42,7 +42,8 @@ const BLAST_RADIUS = 6
 // Recorded again when trim held by its back on what carries it (the outer baseboard's tiles, the floor tiles) came to break where it is struck, by the pieces
 // of its material, instead of as a whole tile: the blast takes the stretch of tile where it breaks the wall behind it
 // Recorded again when a blast came to drive the units it breaks out of the far side of the wall (not along it from the point it struck), each one without its mortar joint
-const RECORDED_BLAST_OUTCOME = 'ccfeb22eca928f04a7472d2ce943c72d850f9e07'
+// Recorded again when a ceramic covering came to shatter off the piece a round lands on, and a bonded plate to break by its own resistance (the floor's paving)
+const RECORDED_BLAST_OUTCOME = '929ba21b16509dde2560490436791cebca768ca5'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

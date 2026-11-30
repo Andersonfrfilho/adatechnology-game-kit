@@ -71,6 +71,11 @@ describe('the marks of rounds on the wall of the houses', () => {
     const hits = new THREE.Raycaster(new THREE.Vector3(target[0], target[1], -10.5), new THREE.Vector3(0, 0, -1)).intersectObject(tile!, false)
     const raysThrough = [-0.01, 0, 0.01].flatMap((dx) => [-0.01, 0, 0.01].map((dy) => new THREE.Raycaster(new THREE.Vector3(target[0] + dx, target[1] + dy, -10.5), new THREE.Vector3(0, 0, -1)).intersectObject(tile!, false).length === 0))
     expect(hits.length === 0 || raysThrough.some(Boolean), 'a ray through the hole in the tile').toBe(true)
+    // broken along cracks: the sides of the hole run every way, not along a grid of squares (a side's normal leans between the tile's two axes)
+    const normals = tile!.geometry.getAttribute('normal')
+    let leaning = 0
+    for (let i = 0; i < normals.count; i++) if (Math.abs(normals.getX(i)) > 0.2 && Math.abs(normals.getY(i)) > 0.2) leaning++
+    expect(leaning, 'sides of the hole off the grid').toBeGreaterThan(8)
     // and what is left of it collides as it is drawn
     expect((tile!.userData.solids as unknown[]).length).toBeGreaterThan(1)
   })

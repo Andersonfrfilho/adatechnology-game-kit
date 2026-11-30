@@ -230,6 +230,8 @@ const WAY_STEP_MAX = 0.1
 
 /** What a piece of debris can be made inside: the fixed things and the debris cut beside it (it meets nothing else, layer `rubble`). */
 const BORN_INSIDE = { layers: ['static', 'rubble'] } as const
+/** What a round can strike that the destruction world does not hold: the debris (`debrisOnRay`). */
+const DEBRIS_ONLY = { layers: ['rubble'] } as const
 
 interface Link {
   readonly id: BodyId
@@ -393,6 +395,13 @@ export class EnginePieces {
     if (tile.solid !== null) this.world.removeBody(tile.solid)
     if (tile.patch) this.schedule?.givePatch(tile.patch.heights)
     this.tiles.delete(key)
+  }
+
+  /** The first piece of debris (layer `rubble`: what broke off and flies or lies) a ray meets within `length`, and how far along the ray. */
+  debrisOnRay(from: Vec3, direction: Vec3, length: number): { readonly piece: PieceBody; readonly distance: number } | null {
+    const hit = this.world.rayFirst(from, direction, length, DEBRIS_ONLY)
+    const piece = hit ? this.byBody.get(hit.body) : undefined
+    return hit && piece ? { piece, distance: hit.distance } : null
   }
 
   /** The piece a body of the engine is, or undefined (a fixed body, someone else's). */

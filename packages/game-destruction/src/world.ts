@@ -219,6 +219,8 @@ const MAX_PLASTER_FLAKES = 24
 const CHIP_ENERGY = 200
 /** Share of a hit's energy the units next to the one hit take, at the edge of the unit hit (falls to 0 at the hit's radius). */
 const CHIP_SPLASH = 0.5
+/** The least and the most share of a block's side a crack across it falls at (`shardsOfCell`). */
+const SHARD_CUT: readonly [number, number] = [0.3, 0.7]
 /** Metres of mortar between two laid units (a 10 mm bed and head joint): the grid of a wall of units is unit plus joint, the unit that comes out is the unit alone. */
 const MORTAR_JOINT = 0.01
 /** The least share of a cell a laid unit keeps once its joint is taken off (a cell smaller than a joint or two is all unit). */
@@ -3478,15 +3480,6 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return sides.every((k) => face(k) >= PLATE_BACK_SHARE)
   }
 
-  /**
-   * The parts a bonded plate is held on (`bondedPlate`): the wave cannot push the plate through them, so it breaks the plate only where it would break what is behind it
-   * (`blastReachOf`): a 12 mm tile on a brick wall goes over the stretch the blast breaks the wall, not over the reach of a free 12 mm sheet.
-   */
-  const bondCarriers = (o: ObjRT, p: PartRT): PartRT[] => {
-    if (!bondedPlate(o, p)) return []
-    return (o.byPart.get(p.spec.id) ?? []).filter((j) => !j.st.open && bondsPlate(o, j)).map((j) => (o.parts[j.ia] === p ? o.parts[j.ib] : o.parts[j.ia])).filter((q) => !isLost(q))
-  }
-
   /** The share of a bonded plate still on its carrier: what the blows took out of it (`PartRuntime.removed`) is gone from its mass. */
   const bondedShareLeft = (p: PartRT): number => {
     const whole = p.st.mass + (p.rt.removed ?? 0)
@@ -3655,6 +3648,26 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   const FRAGMENT_SHAPE = { shatter: 'shard', splinter: 'splinter', tear: 'scrap' } as const
 
   /**
+   * A block of a material that shatters, split across its face into four shards at a cut a random way off its middle each way (between `SHARD_CUT` of its sides). The cuts
+   * come from the block's own place, not the world's stream: the same block breaks the same way, and what the world draws next is not moved by it.
+   */
+  const shardsOfCell = (cell: UnitCell, u: number, v: number): UnitCell[] => {
+    const own = createRng(seedOf(cell.center[0], cell.center[1], cell.center[2]))
+    const cu = SHARD_CUT[0] + (SHARD_CUT[1] - SHARD_CUT[0]) * own.next(), cv = SHARD_CUT[0] + (SHARD_CUT[1] - SHARD_CUT[0]) * own.next()
+    const out: UnitCell[] = []
+    for (const [a0, a1] of [[0, cu], [cu, 1]] as const) for (const [b0, b1] of [[0, cv], [cv, 1]] as const) {
+      const size: Vec3 = [cell.size[0], cell.size[1], cell.size[2]]
+      const center: Vec3 = [cell.center[0], cell.center[1], cell.center[2]]
+      size[u] = cell.size[u] * (a1 - a0)
+      size[v] = cell.size[v] * (b1 - b0)
+      center[u] = cell.center[u] - cell.size[u] / 2 + cell.size[u] * (a0 + a1) / 2
+      center[v] = cell.center[v] - cell.size[v] / 2 + cell.size[v] * (b0 + b1) / 2
+      out.push({ ...cell, center, size })
+    }
+    return out
+  }
+
+  /**
    * Unit-sized fragments of `cells` (part-local), thrown from `hitW`; the holes that fell on a unit stay on it as `marks`. `inner`: drawn in the colour of
    * the inside of the material (a brick knocked out of its plaster), not the part's paint.
    */
@@ -3667,7 +3680,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const shape = p.spec.units ? 'chunk' : FRAGMENT_SHAPE[p.mat.fracture as keyof typeof FRAGMENT_SHAPE] ?? 'chunk'
     // laid units come out whole at their joints: their faces are the units' own, not a broken inside (cast concrete is broken through)
     const laid = !!p.spec.units && p.spec.units.mortar !== p.spec.material
-    return cells.map((cell, i) => {
+    // a covering that shatters (a ceramic tile on its floor or wall) does not come off in the blocks the world counts it by: each breaks into shards of sizes that vary
+    const pieces = shape === 'shard' && bondedPlate(o, p) ? cells.flatMap((cell) => shardsOfCell(cell, u, v)) : cells
+    return pieces.map((cell, i) => {
       const cw = toWorld(c, q, cell.center)
       const out = vec.normalize(vec.sub(cw, hitW), [0, 1, 0])
       const dv = dir ? vec.normalize(vec.madd(out, dir, drive)) : out
@@ -4009,8 +4024,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         worn[i] = total
         continue
       }
-      if (!shot) {
-        // a blow knocks the unit out
+      // a blow knocks the unit out; so does a round on a material that shatters (a ceramic tile): it does not crater, the piece it lands on breaks off whole
+      if (!shot || p.mat.fracture === 'shatter') {
         worn[i] = -1
         out.push(cell)
         continue
@@ -4200,10 +4215,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /**
    * Metres from a blast of `energy` joules within which it breaks a wall of units through: `BREACH_BLAST_REACH` by the cube root of the kilojoules, for
-   * the reference wall, and by the cube root of how much less or more that wall resists (`BLAST_REFERENCE_RESISTANCE`).
+   * the reference wall, and by the cube root of how much less or more that wall resists (`BLAST_REFERENCE_RESISTANCE`). A plate bonded on what carries it (a tile, a
+   * paving slab) breaks by its own resistance too: the wave crushes it against its carrier, which holds it from bending, not from breaking.
    */
-  const blastReachOf = (o: ObjRT, p: PartRT, energy: number): number => {
-    const resistance = Math.max(1, ...[p, ...bondCarriers(o, p)].map((q) => (q.mat.hits?.blunt?.unitJoules ?? chipEnergy) * q.mat.density * q.thickness))
+  const blastReachOf = (p: PartRT, energy: number): number => {
+    const resistance = Math.max(1, (p.mat.hits?.blunt?.unitJoules ?? chipEnergy) * p.mat.density * p.thickness)
     return BREACH_BLAST_REACH * Math.cbrt(Math.max(0, energy) / 1000) * clamp(Math.cbrt(BLAST_REFERENCE_RESISTANCE / resistance), 0.3, 2)
   }
 
@@ -4216,11 +4232,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    */
   const blastUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, dist: number, src?: string, from?: Vec3): boolean => {
     if ((!p.staged && !bondedPlate(o, p)) || p.st.stripped || isLost(p) || chipEnergy <= 0) return false
-    const reach = blastReachOf(o, p, energy)
+    const reach = blastReachOf(p, energy)
     if (dist >= reach) return false
-    const radius = Math.sqrt(reach * reach - dist * dist)
     const [u, v] = planeAxes(p.thin)
-    const lp = toLocal(p.pos, p.q, objLocal(o, wp))
+    // the units it breaks are those within its reach of the charge: a circle round the foot of the charge on the part's plane, as wide as the reach left past the plane
+    // (a tile a metre along the wall from the charge loses at most its near edge, not all of a tile smaller than the circle; a charge on the floor in front of a wall
+    // breaks its lowest courses). Without the charge, the point of the part nearest it stands for it.
+    const charge = from ? toLocal(p.pos, p.q, objLocal(o, from)) : null
+    const lp = charge ?? toLocal(p.pos, p.q, objLocal(o, wp))
+    const off = charge ? Math.max(0, Math.abs(charge[p.thin]) - p.dims[p.thin] / 2) : dist
+    const radius = Math.sqrt(Math.max(0, reach * reach - off * off))
     const op = p.st.opening ? toLocal(p.pos, p.q, p.st.opening.center) : null
     const grid = gridOf(p)
     const worn = (p.rt.chips ??= {})

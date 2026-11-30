@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { plateBoxes, plateFrame, plateGeometry, rectsLeft } from '../src/plate-cut'
+import { fracturePieces, fracturedGeometry, piecesIn, plateBoxes, plateFrame, plateGeometry, rectsLeft } from '../src/plate-cut'
 
 /** A baseboard tile: 60 cm along x, 30 cm up, 12 mm thick, centred. */
 const TILE = { min: [-0.3, -0.15, -0.006] as const, max: [0.3, 0.15, 0.006] as const }
@@ -38,5 +38,41 @@ describe('a plate cut through by the pieces chips broke out of it', () => {
     expect(side?.point.x).toBeCloseTo(0.03, 6)
     const colors = geometry.getAttribute('color')
     expect([colors.getX(side!.face!.a), colors.getY(side!.face!.a), colors.getZ(side!.face!.a)]).toEqual([expect.closeTo(0.6), expect.closeTo(0.4), expect.closeTo(0.3)])
+  })
+})
+
+describe('a brittle plate breaking along its cracks (a ceramic tile)', () => {
+  const face = { u0: -0.3, u1: 0.3, v0: -0.15, v1: 0.15 }
+  const pieces = fracturePieces(face, 0.045, 1234)
+  const area = (o: readonly (readonly [number, number])[]) => Math.abs(o.reduce((sum, p, i) => { const q = o[(i + 1) % o.length]!; return sum + p[0] * q[1] - q[0] * p[1] }, 0)) / 2
+
+  it('splits its face into pieces that cover it once', () => {
+    expect(pieces.length).toBeGreaterThan(20)
+    expect(pieces.reduce((sum, p) => sum + area(p.outline), 0)).toBeCloseTo(0.6 * 0.3, 6)
+  })
+
+  it('loses the pieces a chip took, with a broken edge that runs every way, not along a grid', () => {
+    const gone = new Set(piecesIn(pieces, { u0: -0.06, u1: 0.06, v0: -0.06, v1: 0.06 }))
+    expect(gone.size).toBeGreaterThan(2)
+    // the edges of the hole: the sides of the pieces left that face a piece that came out
+    const angles: number[] = []
+    pieces.forEach((piece, i) => {
+      if (gone.has(i)) return
+      piece.outline.forEach((q, k) => {
+        if (!gone.has(piece.across[k]!)) return
+        const r = piece.outline[(k + 1) % piece.outline.length]!
+        angles.push(((Math.atan2(r[1] - q[1], r[0] - q[0]) * 180) / Math.PI + 180) % 90)
+      })
+    })
+    expect(angles.length).toBeGreaterThan(4)
+    // an edge on a grid is at 0 or 90 degrees: most of these are not
+    const offGrid = angles.filter((a) => a > 8 && a < 82)
+    expect(offGrid.length / angles.length).toBeGreaterThan(0.5)
+    const geometry = fracturedGeometry(THREE, TILE, { frame: plateFrame([0.6, 0.3, 0.012]), pieces, gone }, { face: () => [1, 1, 1], inside: [0.6, 0.4, 0.3] })
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial())
+    const through = (x: number, y: number) => new THREE.Raycaster(new THREE.Vector3(x, y, 1), new THREE.Vector3(0, 0, -1)).intersectObject(mesh, false).length === 0
+    const gonePiece = pieces[[...gone][0]!]!
+    expect(through(gonePiece.seed[0], gonePiece.seed[1])).toBe(true)
+    expect(through(0.25, 0.12)).toBe(false)
   })
 })

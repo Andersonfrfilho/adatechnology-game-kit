@@ -53,6 +53,8 @@ export type {
   RendererOptions,
   SpecFromObjectOptions,
   SoundDetail,
+  DebrisBlow,
+  DebrisRayHit,
   SpecFromObjectResult,
   ThreeNamespace,
   Vec3,

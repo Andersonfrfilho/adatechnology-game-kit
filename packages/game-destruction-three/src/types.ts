@@ -32,6 +32,21 @@ export type Quality = 'low' | 'medium' | 'high'
 /** Why the renderer made a bound object a piece on its own (`RendererOptions.onLoosened`). */
 export type LoosenCause = 'blast' | 'apart' | 'ground'
 
+/** A piece of debris a ray met (`DestructionRenderer.debrisOnRay`): its id (`impulse`, `strikeDebris`), the point on the ray and how far along it. */
+export interface DebrisRayHit {
+  readonly object: string
+  readonly point: Vec3
+  readonly distance: number
+}
+
+/** A round on a piece of debris (`DestructionRenderer.strikeDebris`): where and which way it went, the energy it carried (J) and the push it gave (N·s). */
+export interface DebrisBlow {
+  readonly point: Vec3
+  readonly direction: Vec3
+  readonly energy: number
+  readonly impulse: Vec3
+}
+
 /** What a sound key carries besides the point and the volume: the named explosion and its size, how enclosed it was, how long a leak lasts. */
 export interface SoundDetail {
   /** An impact or a break: the keys to try before the key itself, most specific first (material and blow, material, family and blow, family). */
@@ -418,6 +433,16 @@ export interface DestructionRenderer {
   setHostSolids(id: string, source: (() => readonly HostSolid[]) | null): void
   /** Push a piece (throws, blasts). */
   impulse(objectId: string, impulse: Vec3, point?: Vec3): void
+  /**
+   * The first piece of debris a ray meets within `maxDistance` (a brick a blast threw, flying or lying): the destruction world does not hold debris, so a round asks here what it
+   * strikes before the world. Null when the ray meets none.
+   */
+  debrisOnRay(origin: Vec3, direction: Vec3, maxDistance: number): DebrisRayHit | null
+  /**
+   * A round strikes a piece of debris (`debrisOnRay`): its push (`impulse`, N·s) moves the piece from the point, and a round with the energy to break the piece's material
+   * (`hits.ballistic.unitJoules` per kg of it) breaks it there into smaller pieces; less chips a bit off it. Returns whether it broke.
+   */
+  strikeDebris(object: string, blow: DebrisBlow): boolean
   /** What each rule of the kit that moves a piece by itself (`KIT_RULE`) gave the pieces it pushed, against their own fall (see `onKitEnergy`). */
   kitEnergy(): KitRuleTally[]
   /** Integrate fragments, pieces and particles; apply pending visual changes. Call once per frame after `world.update`. */
