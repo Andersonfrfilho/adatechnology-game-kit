@@ -106,3 +106,6 @@ Detalhes e números no README do pacote; exemplos de pilares e vigas em `tests/b
 
 ## Broad phase de fora (motor)
 `world.setRayBroadPhase({ begin, mayMeet })` deixa o jogo estreitar os objetos que um raio lê; só tira objeto, o acerto continua a superfície desenhada. O `game-destruction-three` monta uma com os corpos fixos do motor (`rayBroadPhase: true` no renderizador, desligado por padrão). Mesmo resultado que o caminho antigo: `tests/engine-rays.test.ts`.
+
+## Flexão de móveis (spec 023)
+`assemblyFlex({ parts, joints, lost, loads })` e `world.assemblyFlex(id, { lost, loads })`: o móvel como pórtico (peça = viga pelo `MaterialDef.elastic`; junta `screw`/`bolt`/`nail` = molas do fixador, EN 1995-1-1 tabela 7.1 e Blaß 2006; `glue`/`weld` rígidas; pés só empurram e seguram por atrito). Devolve `shift` (para onde o centro de massa foi), `released` (energia elástica solta) e `spin` (`rate`, `energy`, `barrier`). Material sem `elastic` (MDF, compensado, plástico): `null`, e quem chama segue a regra rígida. Não invente rigidez: cada número tem fonte na spec.

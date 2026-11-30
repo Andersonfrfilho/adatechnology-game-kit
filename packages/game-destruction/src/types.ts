@@ -10,6 +10,7 @@
  * events on every machine (a LAN host can run the world and send only the inputs, or the events).
  */
 
+import type { AssemblyFlex, FlexLoad } from './assembly-flex'
 import type {
   CarryHands,
   BallisticExtras,
@@ -262,6 +263,21 @@ export interface MaterialDef {
   strength?: MaterialStrength
   /** How the material carries a pull along its length, as a wire or a cable does (`MaterialTension`). */
   tension?: MaterialTension
+  /** How stiff the material is: what a frame of parts of it gives by under its weight (`assemblyFlex`). Without it a part of the material is taken as rigid. See `MaterialElastic`. */
+  elastic?: MaterialElastic
+}
+
+/**
+ * Elastic moduli of a material, for the give of a frame of parts (spec 023; the source of each value is in its table 1). Wood is far stiffer along the grain than across
+ * it: red oak 12 / 1.42 / 1.02, loblolly pine 12.3 / 1.17 / 1.0 (Wood Handbook, tables 5-1 and 5-3); steel 200 / 77, aluminium 69 / 26, soda-lime glass 70 / 29.
+ */
+export interface MaterialElastic {
+  /** Modulus of elasticity in GPa: of an isotropic material, or along the grain of wood. */
+  alongGPa: number
+  /** Modulus of elasticity across the grain in GPa (wood); default `alongGPa`. */
+  acrossGPa?: number
+  /** Shear modulus in GPa: what the twist of a bar or a board is held by. */
+  shearGPa: number
 }
 
 /**
@@ -794,6 +810,12 @@ export interface DestructionWorld {
   fixedInPlace(id: string): boolean
   /** The part's LIVE state (see `state`): read-only, mutated by the world. */
   part(id: string, partId: string): PartState | null
+  /**
+   * How the frame of an object's parts gives under its own weight (`assemblyFlex`, spec 023): the parts of the piece that keeps the object's id and the joints still closed
+   * between them, with `lost` (ids of parts that went just now, and the joints that opened with them) as what it stood with before. `loads` are what rests on it (object
+   * frame). Null for an unknown object or a registered impl, and when the kernel cannot tell (a material without `elastic` data, fewer than three feet holding).
+   */
+  assemblyFlex(id: string, options?: { lost?: readonly string[]; loads?: readonly FlexLoad[]; friction?: number }): AssemblyFlex | null
   /**
    * The coats over a part's core as its spec gives them (`PartSpec.layers`; a `spall` event's `layer` indexes them), so a renderer draws a coat that tears
    * (cloth) torn and one that flakes (plaster) as a patch. Empty for a part with none, an unknown part or a registered impl.

@@ -104,6 +104,11 @@ export class FakeWorld {
     return (this.objects.get(id)?.parts ?? []).filter((p) => this.anchored.has(p.id) && p.status !== 'broken').map((p) => p.id)
   }
 
+  /** The fake has no frame to solve: furniture in it settles by the balance rules. */
+  assemblyFlex(): null {
+    return null
+  }
+
   /** Objects a test says are fixed where they were laid (`DestructibleSpec.fixed`). */
   fixed = new Set<string>()
 

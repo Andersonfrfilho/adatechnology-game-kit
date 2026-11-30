@@ -96,3 +96,6 @@ Sem a opção, o blast empurra, acorda e solta tudo no próprio quadro. Com `bla
 
 ## Golpes do motor e broad phase
 `contactHits: true` no renderizador: o golpe do motor numa parte fixa desenhada vira `hitPart` blunt com a energia ≈ impulso × velocidade / 2 e a direção em que o outro corpo ia (`engine-impacts.ts`; só partes fixas, no máximo 32 por quadro). `rayBroadPhase: true`: os corpos fixos como broad phase dos raios do mundo (`engine-rays.ts`). Os dois desligados por padrão.
+
+## Móvel que perde um pé (spec 023)
+`loosenIfFootless` pergunta ao mundo como a estrutura cede (`world.assemblyFlex`, com o que está em cima como carga): a peça vira corpo com o centro de massa deslocado (`PieceBody.massShift`, que o adaptador aplica com `setMassProperties`) e o giro da energia solta (`PieceSystem.ruleTurn`, regra `frameRelease`). Não há empurrão: mesa longa ou com peso do lado do vão tomba, mesa curta ou com contrapeso fica. Sem dados elásticos vale a regra antiga (`STAND_LEAN`, `EDGE_NUDGE`). Corpo devagar que ganha velocidade a cada passo por 0,25 s (`gaining`) está começando a cair e não dorme.

@@ -225,6 +225,16 @@ steel counts) and `stress` is the larger of that and compression.
   (at most 4%, NBR 6118 17.3.5.2.4); plain concrete stays plain. `buildFrame({ rebar })` declares beams at 1% and slabs at 0.5% (`false` for
   plain concrete).
 
+### Furniture gives: the frame of a piece under its own weight
+
+`assemblyFlex({ parts, joints, lost?, loads?, friction? })` (and `world.assemblyFlex(id, { lost, loads })` for an object of the world) solves the frame a piece of
+furniture is: each part a beam along its longest side (`MaterialDef.elastic`: modulus along and across the grain, shear modulus), each screwed, bolted or nailed joint
+the springs of its fasteners (`fastenerStiffness`: EN 1995-1-1 table 7.1 across, Blass 2006 along; `JOINT_FASTENERS`), glued and welded joints rigid, the feet pushing
+only and gripping the floor by friction. Solved with the parts just `lost` and without them, it says where the centre of mass goes once it sags (`shift`), the elastic
+energy let go (`released`) and the turn that starts about the edge of its feet (`spin`: `rate`, its `energy`, and the `barrier` to go over). A table 4.4 m long that
+loses a corner leg twists 3°, its corner comes down 4 cm and it goes over; the same top 1.6 m long hardly moves. Null when a material has no `elastic` data (MDF,
+plywood, plastic) or fewer than three feet hold. Pure and deterministic; every number has its source in `specs/023-flexao-de-moveis/spec.md`.
+
 ### Soil and foundations
 
 Give the spec a `soil` (a soil class id such as `clay_soft`, or `{ layers: [{ soil, thickness }, ...], surface?, footingWidth? }`) and its foundations

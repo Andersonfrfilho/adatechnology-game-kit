@@ -801,7 +801,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     const e = this.entry(id)
     if (!e.body.IsDynamic()) throw new Error(`game-physics-jolt: body ${id} is not dynamic: it has no mass to set`)
     if (properties.centreOfMass) moveCentreOfMass(this, e, properties.centreOfMass)
-    e.kitMass = { mass: properties.mass, inertia: properties.inertia }
+    e.kitMass = properties.inertia ? { mass: properties.mass, inertia: properties.inertia } : { mass: properties.mass }
     this.putMass(e, e.body.GetShape(), e.kitMass)
   }
 

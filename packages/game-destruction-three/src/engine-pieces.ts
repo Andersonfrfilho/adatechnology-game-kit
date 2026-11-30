@@ -203,6 +203,8 @@ const BOX_FOOT = 0.02
 /** The strong push stops once it has turned a column this fast (rad/s): a 5 cm leg tips from it; measured on the bowl, 0.1 made 4.2 cm in seed 57 and 1 made 31 cm in seed 61, 0.3 is clean in all 128. */
 const PUSH_SPIN = 0.3
 /** Corners this close (m) to the lowest one are what it stands on. */
+/** Seconds a slow piece must have been, at every step, faster than ever since it was last fast or asleep to be a fall that is starting, not a piece at rest: half the time a still one takes to sleep (`SLEEP_AFTER`), so the sleep never comes first. */
+const GAINING_SECONDS = 0.25
 const STEADY_TURN = 0.1
 const STEADY_SECONDS = 1.5
 /** A piece on a narrow support that has not turned for this long (s) is propped by something its contact points do not read as support (a tent of two plates on their edges). */
@@ -241,6 +243,11 @@ interface Link {
   groundAtSleep: number
   readonly user: number
   shapeKey: readonly unknown[]
+  /** The most speed and spin squared it had since it was last fast or asleep, and for how many seconds in a row each step left it with more than that (`GAINING_SECONDS`). */
+  motion: number
+  gaining: number
+  /** The `massShift` of the piece its body has (by reference). */
+  massShift?: Vec3 | undefined
   /** What `shapeKey` was made from, by reference: the same objects need no new key (most updates). */
   shapeFrom: readonly unknown[]
   readonly pos: number[]
@@ -981,7 +988,7 @@ export class EnginePieces {
       const id = ids[i] as BodyId
       const link: Link = {
         id, groundAtSleep: NaN, user, shapeKey: this.shapeKey(b), shapeFrom: this.shapeFrom(b), pos: [c.x, c.y, c.z], quat: [q.x, q.y, q.z, q.w], vel: [...b.velocity], ang: [...b.angularVelocity],
-        held: b.held, sleeping: b.sleeping, seen: this.updates, frozen: false, before: [0, 0, 0], beforeVy: 0, stepped: false, side: [1, 1], isSlipping: false,
+        held: b.held, sleeping: b.sleeping, seen: this.updates, frozen: false, before: [0, 0, 0], beforeVy: 0, stepped: false, side: [1, 1], isSlipping: false, motion: 0, gaining: 0,
       }
       this.links.set(b, link)
       if (b.held) this.passThroughHolder(id, true)
@@ -991,7 +998,18 @@ export class EnginePieces {
       this.byObject.set(b.objectId, b)
       if (b.debris) this.throughStatics(b, link)
       else this.outOfStatics(b, link)
+      this.shiftMass(b, link)
     })
+  }
+
+  /** The body's centre of mass where the piece has it (`PieceBody.massShift`): the shape stays where it is. */
+  private shiftMass(b: PieceBody, link: Link): void {
+    if (link.massShift === b.massShift) return
+    link.massShift = b.massShift
+    const inertia = this.inertiaOf(b)
+    this.world.setMassProperties(link.id, { mass: b.mass, ...(inertia ? { inertia } : {}), centreOfMass: b.massShift ?? [0, 0, 0] })
+    // the piece's speed is its centre of mass's (the engine carried the old point's speed over to the new one)
+    this.world.setVelocity(link.id, [b.velocity[0], b.velocity[1], b.velocity[2]], [b.angularVelocity[0], b.angularVelocity[1], b.angularVelocity[2]])
   }
 
   private bodyDesc(b: PieceBody, user: number): BodyDesc {
@@ -1037,6 +1055,7 @@ export class EnginePieces {
     // by value: the renderer hands new arrays for the same boxes when it measures a piece again, and a new shape wakes the body; the same objects as last time
     // are the same shape, and are not turned into text again (it was a sixth of an update with 200 pieces)
     if (!this.sameFrom(b, link.shapeFrom)) this.reshape(b, link)
+    this.shiftMass(b, link)
     if (b.held !== link.held) {
       link.held = b.held
       this.passThroughHolder(link.id, b.held)
@@ -1247,6 +1266,9 @@ export class EnginePieces {
     this.world.setShape(link.id, this.shapeOf(b), inertia ? { mass: b.mass, inertia } : { mass: b.mass })
     this.world.setMaterial(link.id, this.material(b))
     this.world.setRolling(link.id, this.rollingOf(b))
+    // a new shape has its centre of mass at its origin again
+    link.massShift = undefined
+    this.shiftMass(b, link)
   }
 
   /** Whether the objects its shape is made from are the ones it was made from (by reference, as `shapeFrom` lists them). */
@@ -1307,8 +1329,9 @@ export class EnginePieces {
     const c = this.centre(b)
     // the weight is where the drawn parts put it, not in the middle of the box around them
     let shiftX = 0, shiftY = 0, shiftZ = 0
-    if (b.massCentre) {
-      this.w.set(b.massCentre[0], b.massCentre[1], b.massCentre[2]).applyQuaternion(q)
+    const weightAt = b.massShift ?? b.massCentre
+    if (weightAt) {
+      this.w.set(weightAt[0], weightAt[1], weightAt[2]).applyQuaternion(q)
       shiftX = this.w.x; shiftY = this.w.y; shiftZ = this.w.z
       c.add(this.w)
     }
@@ -1916,12 +1939,24 @@ export class EnginePieces {
     b.root.updateMatrixWorld(true)
     if (!b.sleeping) {
       const still = b.onGround && !b.tipping && Math.hypot(v[0], v[1], v[2]) < STILL_SPEED && Math.hypot(w[0], w[1], w[2]) < STILL_SPIN
-      b.still = still ? b.still + dt : 0
+      // slow, but at every step for `GAINING_SECONDS` faster than it has been since it was last fast or asleep: a fall that is starting (a table going over under
+      // what stands on it), not a piece coming to rest (one that rocks as it settles never passes the swing before)
+      const motion = v[0] * v[0] + v[1] * v[1] + v[2] * v[2] + w[0] * w[0] + w[1] * w[1] + w[2] * w[2]
+      if (link.stepped) {
+        link.gaining = still && motion > link.motion ? link.gaining + dt : 0
+        link.motion = still ? Math.max(link.motion, motion) : motion
+      }
+      b.gaining = link.gaining >= GAINING_SECONDS
+      b.still = still && !b.gaining ? b.still + dt : 0
     } else {
       b.still = 0
+      link.gaining = 0
+      link.motion = 0
+      b.gaining = false
     }
-    // only what the kit changed goes back: writing the pose wakes the body and starts its sleep timer again
-    if (moved) this.world.setPose(link.id, pos, [this.pose[3], this.pose[4], this.pose[5], this.pose[6]], true)
+    // only what the kit changed goes back: writing the pose wakes the body and starts its sleep timer again; so does one that is starting to fall too slowly yet for the engine
+    // to tell it from one at rest (`gaining`), which must not sleep on the way
+    if (moved || (b.gaining && !b.sleeping)) this.world.setPose(link.id, pos, [this.pose[3], this.pose[4], this.pose[5], this.pose[6]], true)
     if (moved) this.world.setVelocity(link.id, [v[0], v[1], v[2]], [w[0], w[1], w[2]])
     // what is written back is what the next update compares against: a change from outside differs from it
     link.pos[0] = pos[0]

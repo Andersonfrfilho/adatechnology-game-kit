@@ -188,6 +188,7 @@ describe('no rule of the kit gives a piece more energy than its own fall', () =>
     expect(new Set(known), 'KNOWN only shrinks').toEqual(new Set([...KNOWN.keys()].filter((key) => key.startsWith(`${size} · `))))
     // the cases do reach the rules they guard: a sweep that pushes nothing proves nothing
     // plasticLean starts what leans on the steel left across a cut, which no furniture of the catalogue has: tests/plastic-hinge.test.ts guards it, the same way
-    for (const rule of Object.values(KIT_RULE).filter((one) => one !== KIT_RULE.PLASTIC_LEAN)) expect(pushed.get(rule), rule).toBeGreaterThan(0)
+    // frameRelease is the turn a frame's own give starts, which takes a world that solves frames (this one is the fake): game-test-room's table-loses-a-leg.test.ts guards it
+    for (const rule of Object.values(KIT_RULE).filter((one) => one !== KIT_RULE.PLASTIC_LEAN && one !== KIT_RULE.FRAME_RELEASE)) expect(pushed.get(rule), rule).toBeGreaterThan(0)
   })
 })
