@@ -470,6 +470,9 @@
       "heatCapacity": 1.5,
       "thermalShockC": 200
     },
+    "visual": {
+      "innerColor": 13148794
+    },
     "tags": [
       "ceramic",
       "brittle"
