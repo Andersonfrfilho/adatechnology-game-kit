@@ -8923,7 +8923,14 @@
     ],
     "estimated": [
       "parts"
-    ]
+    ],
+    "consumable": {
+      "form": "bar",
+      "unit": "g",
+      "amount": 100,
+      "dose": 1.5,
+      "emptyKg": 0
+    }
   },
   {
     "id": "shampoo",
@@ -8941,7 +8948,15 @@
     "stack": 3,
     "shape": "bottle",
     "color": 4885200,
-    "rarity": "common"
+    "rarity": "common",
+    "consumable": {
+      "form": "liquid",
+      "unit": "ml",
+      "amount": 300,
+      "dose": 8,
+      "emptyKg": 0.044,
+      "density": 1.02
+    }
   },
   {
     "id": "toothpaste",
@@ -8959,7 +8974,14 @@
     "stack": 3,
     "shape": "tube",
     "color": 15790320,
-    "rarity": "common"
+    "rarity": "common",
+    "consumable": {
+      "form": "paste",
+      "unit": "g",
+      "amount": 90,
+      "dose": 1,
+      "emptyKg": 0.01
+    }
   },
   {
     "id": "toothbrush",

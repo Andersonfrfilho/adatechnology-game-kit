@@ -1,3 +1,4 @@
+import { consumableProblems } from './consumable'
 import type { ItemRules } from './rules-types'
 import type { CategoryDef, ContainerDef, ItemDef, PlaceDef } from './types'
 import { BODY_SLOTS, DURABILITY_KINDS, RARITIES } from './types'
@@ -35,6 +36,7 @@ const checkItem = (item: ItemDef, { categories, places }: ItemsParts): string[] 
   if (item.shelfLife !== undefined && !isPositive(item.shelfLife)) issue(`has a shelf life of ${item.shelfLife} days`)
   if (item.portions !== undefined && !(Number.isInteger(item.portions) && item.portions > 0)) issue(`has ${item.portions} portions`)
   if (item.durability && !DURABILITY_KINDS.includes(item.durability.kind)) issue(`has unknown durability kind "${item.durability.kind}"`)
+  if (item.consumable) for (const problem of consumableProblems(item.consumable)) issue(problem)
   const { protection } = item
   if (protection) {
     for (const slot of protection.slots) if (!BODY_SLOTS.includes(slot)) issue(`protects unknown body slot "${slot}"`)

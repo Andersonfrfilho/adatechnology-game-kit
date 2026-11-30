@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HAND_USES } from '@adatechnology/game-items'
+import { consumableMassKg, fullConsumable, HAND_USES } from '@adatechnology/game-items'
 import type { ItemDef } from '@adatechnology/game-items'
 
 import { LIQUIDS } from '@adatechnology/game-fluids'
@@ -49,5 +49,15 @@ describe('goods item use', () => {
       const clip = goodsItemUse(entry)?.clip
       if (clip !== undefined) expect(known.has(clip), `${entry.id}: ${clip}`).toBe(true)
     }
+  })
+
+  it('spends soap, shampoo and toothpaste a dose at a time, and new they weigh what the item weighs', () => {
+    for (const id of ['soap', 'shampoo', 'toothpaste']) {
+      const spec = item(id).consumable
+      expect(spec, id).toBeDefined()
+      expect(consumableMassKg(spec!, fullConsumable(spec!)), id).toBeCloseTo(item(id).weight, 2)
+    }
+    expect(item('soap').consumable?.form).toBe('bar')
+    expect(item('toothbrush').consumable).toBeUndefined()
   })
 })
