@@ -146,6 +146,8 @@ export interface ModelParts {
   grip?: THREE_NS.Object3D
   /** The existing selector or safety mesh; the gallery draws it but does not move it. */
   safety?: THREE_NS.Object3D
+  /** The front and rear sight blocks that stand on the weapon's top: each rests on the surface of the part it is a child of (the slide's, the barrel's, the frame's). */
+  sights?: THREE_NS.Object3D[]
   muzzle?: THREE_NS.Object3D
   eject?: THREE_NS.Object3D
   loadPort?: THREE_NS.Object3D

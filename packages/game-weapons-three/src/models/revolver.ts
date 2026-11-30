@@ -36,8 +36,7 @@ export function buildRevolver(kit: ModelKit, options: ModelOptions): BuiltModel 
   heatify(parts.glow, cylinderX(group, 0.0088, barrel, metal, 0.112 + barrel / 2, 0.009, 0, 18))
   box(group, barrel * 0.92, 0.015, 0.013, metal, 0.112 + barrel * 0.46, -0.005, 0)
   cylinderX(group, 0.004, 0.005, M.hole, 0.112 + barrel + 0.0015, 0.009, 0, 12)
-  box(group, 0.012, 0.009, 0.004, M.dark, 0.112 + barrel - 0.008, 0.021, 0, -0.3)
-  box(group, 0.012, 0.006, 0.012, M.dark, 0.105, 0.031, 0)
+  parts.sights = [box(group, 0.012, 0.009, 0.004, M.dark, 0.112 + barrel - 0.008, 0.021, 0, -0.3), box(group, 0.012, 0.006, 0.012, M.dark, 0.105, 0.031, 0)]
   const hammer = kit.pivot(group, 0.036, 0.018, 0)
   box(hammer, 0.01, 0.02, 0.008, M.dark, -0.004, 0.008, 0, 0.45)
   parts.hammer = hammer
