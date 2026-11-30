@@ -758,8 +758,11 @@ export interface LogEntry {
   seq: number
   /** Bench time in seconds. */
   t: number
-  /** `action` = something the player or a script did; `event` = a destruction event; `check` = a scenario assertion. */
-  channel: 'action' | 'event' | 'check'
+  /**
+   * `action` = something the player or a script did; `event` = a destruction event; `check` = a scenario assertion; `perf` = how the frame went (a summary
+   * per second, slow frames with the systems that took the time, long tasks, page errors, a lost WebGL context, the session's id).
+   */
+  channel: 'action' | 'event' | 'check' | 'perf'
   /** Event or action type (`dent`, `hole`, `fracture`, `ignite`, `spawn`, `shoot`, `grab`, `throw`, `disassemble`...). */
   type: string
   objectId?: string
