@@ -5,9 +5,11 @@ import { buildStructure, masonryConstruction } from '@adatechnology/game-floorpl
 import type { Construction, SourceWall, Structure } from '@adatechnology/game-floorplan-structure'
 
 import { create } from './create.js'
+import { pavingTopOf } from './paving-top.js'
 import type * as THREE from 'three'
 import type { DestructibleSpec } from '@adatechnology/game-contracts'
 import type { DestructionWorld } from '@adatechnology/game-destruction'
+import type { PavingTop } from './paving-top.js'
 import type { HouseFollow } from './destruction/types.js'
 import type { HouseRecord, Three } from './kernel-types.js'
 import type { House, HouseRendererOptions } from './types.js'
@@ -32,6 +34,8 @@ export interface WallPiece {
   readonly plan: WallPlan
   /** The destructible spec, as a house gives it (`house.structure.spec()`): the wall with its layers, units and breach on the ground, its concrete pillars (`wall_column_*`, at the ends and every 4 m at most) and the bond beam on both. */
   readonly spec: DestructibleSpec
+  /** The sidewalk's slabs at its foot as a top of boards (`pavingTopOf`): a host lays what lands there (a scorch, a puddle) on the slabs, not on the ground under them. */
+  readonly top: PavingTop | null
   /** Draws the wall with the house renderer: meshes carry `userData.destructionPart` of their part, in the space of the spec. */
   build(THREE: Three): THREE.Group
   /**
@@ -155,6 +159,7 @@ export function wallPiece(THREE: Three, options: WallPieceOptions): WallPiece {
   return {
     plan,
     spec,
+    top: pavingTopOf(spec),
     build: (T: Three) => label(draw(T, plan, houseOptions)),
     follow: (root: THREE.Object3D, world: DestructionWorld, objectId: string) => houses.get(root)?.destruction?.follow?.(world, objectId, spec) ?? null,
     warmUpProbes: (T: unknown): WarmUpProbes => {

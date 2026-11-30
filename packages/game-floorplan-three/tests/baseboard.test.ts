@@ -88,6 +88,17 @@ describe('the outer baseboard', () => {
 })
 
 describe('the sidewalk at the foot of the wall', () => {
+  it('is the top of the ground there: a top of boards, one per slab, at the slabs\' upper face (a scorch or a puddle lies on it, not on the ground under it)', () => {
+    const piece = wallPiece(THREE, { w: 10, h: 3, house: { document: fakeDocument } })
+    const slabs = (piece.spec.parts as Part[]).filter((p) => p.id.startsWith('sidewalk:'))
+    expect(piece.top).not.toBeNull()
+    expect([...piece.top!.parts].sort()).toEqual(slabs.map((p) => p.id).sort())
+    expect(piece.top!.parts).toContain(piece.top!.part)
+    // the 4.5 cm of cast concrete over the ground the wall stands on
+    expect(piece.top!.y).toBeCloseTo(0.045, 3)
+  })
+
+
   it('is cast concrete in slabs between expansion joints, resting on the ground, and a blast breaks the slabs it reaches', () => {
     const piece = wallPiece(THREE, { w: 10, h: 3, house: { document: fakeDocument } })
     const slabs = (piece.spec.parts as Part[]).filter((p) => p.id.startsWith('sidewalk:wall_0_0:1:'))
