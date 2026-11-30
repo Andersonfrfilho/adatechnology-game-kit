@@ -1,5 +1,12 @@
 # @adatechnology/game-destruction-three
 
+## 1.7.8
+
+### Patch Changes
+
+- d265c25: O que está parado em cima de um objeto que vira peça vai junto com ele: uma churrasqueira ou caixa pesada em cima de uma mesa que perdeu um pé desce com a mesa, em vez de ficar parada no ar segurando o tampo (`releaseRiders` no renderer).
+- 56c5fac: O farelo que continua caindo depois que um tijolo sai da parede vem da borda que ficou de pé em cima do vão, não do meio do buraco; e cada fio de farelo para assim que o que ele soltava não existe mais (um tiro ou granada depois levou aquele pedaço).
+
 ## 1.7.7
 
 ### Patch Changes
