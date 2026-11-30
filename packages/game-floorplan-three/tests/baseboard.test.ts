@@ -41,23 +41,28 @@ describe('the outer baseboard', () => {
     expect(glued.every((j: { kind: string; b: string }) => j.kind === 'glue' && j.b === 'wall_0_0')).toBe(true)
   })
 
-  it('takes a rifle round in the tile it hits, at the hit, and the tiles beside it stay whole', () => {
+  it('takes a rifle round in the tile it hits, at the hit: pieces of tile come off there, the tile stays on the wall and the tiles beside it stay whole', () => {
     const { world, events, state, tileAt } = setup()
     const hit = tileAt(0.3)
-    for (let i = 0; i < 2; i++) world.shoot([0.3, 0.2, 5], [0, 0, -1], 1800, 7.62, 'test')
+    world.shoot([0.3, 0.2, 5], [0, 0, -1], 1800, 7.62, 'test')
     world.update(0.1)
-    expect(state(hit.id).status).not.toBe('intact')
-    const marks = events.filter((e) => (e.type === 'hole' || e.type === 'chip' || e.type === 'crack') && e.part?.startsWith(`${FRONT}:`))
-    expect(marks.length).toBeGreaterThan(0)
-    expect(marks.every((e) => e.part === hit.id)).toBe(true)
+    const chips = events.filter((e) => e.type === 'chip' && e.part === hit.id)
+    expect(chips.length).toBeGreaterThan(0)
+    // the pieces come off where the round landed, not anywhere on the tile
+    for (const chip of chips) expect(Math.hypot(chip.center![0]! - 0.3, chip.center![1]! - 0.2)).toBeLessThan(0.15)
+    expect(state(hit.id).status).not.toBe('broken')
+    expect(state(hit.id).mass).toBeGreaterThan((hit.mass ?? 0) * 0.5)
+    expect(events.some((e) => e.type === 'fracture' && e.part === hit.id)).toBe(false)
     for (const x of [-0.5, 1.2]) expect(state(tileAt(x).id).status).toBe('intact')
   })
 
-  it('breaks tile by tile: enough shots shatter the tile they hit and leave the rest of the band, a kick cracks the one it lands on', () => {
+  it('breaks by stretches: shots all over a tile take it off piece by piece until the last of it comes off, the rest of the band stays; a kick knocks out the piece it lands on', () => {
     const { world, id, events, state, tileAt } = setup()
     const shot = tileAt(-2)
-    for (let i = 0; i < 25 && state(shot.id).status !== 'broken'; i++) world.shoot([-2 + (i % 3) * 0.1, 0.1 + (i % 4) * 0.06, 5], [0, 0, -1], 1800, 7.62, 'test')
+    const left = shot.position[0]! - shot.shape.size![0]! / 2
+    for (let i = 0; i < 40 && state(shot.id).status !== 'broken'; i++) world.shoot([left + 0.05 + (i % 6) * 0.1, 0.08 + (Math.floor(i / 6) % 3) * 0.1, 5], [0, 0, -1], 1800, 7.62, 'test')
     world.update(0.1)
+    expect(events.filter((e) => e.type === 'chip' && e.part === shot.id).length).toBeGreaterThan(1)
     expect(state(shot.id).status).toBe('broken')
     expect(state(tileAt(-1).id).status).toBe('intact')
     expect(state(tileAt(-3).id).status).toBe('intact')
@@ -65,17 +70,20 @@ describe('the outer baseboard', () => {
     world.hitPart(id, kicked.id, { type: 'blunt', point: [3, 0.15, 0.081], energy: 400, radius: 0.08, source: 'kick' })
     world.update(0.1)
     expect(events.some((e) => e.type === 'crack' && e.part === kicked.id)).toBe(true)
+    expect(state(kicked.id).status).not.toBe('broken')
   })
 
-  it('loses the tiles a blast at its foot reaches, not the whole band', () => {
+  it('loses, to a blast at its foot, the stretch of tile the blast reaches: the tiles at the edge of it keep the rest of their face, the far ones stay whole', () => {
     const { world, events, tiles, state, tileAt } = setup()
     // a charge of about 50 g of TNT 30 cm in front of the band
     world.explode([2, 0.15, 0.3], 2e5, 1.5, 'test')
     world.update(0.1)
     expect(state(tileAt(-3).id).status).toBe('intact')
-    const broken = new Set(events.filter((e) => e.type === 'fracture' && e.part?.startsWith(`${FRONT}:`)).map((e) => e.part))
-    expect(broken.size).toBeGreaterThan(0)
-    expect(broken.size).toBeLessThan(tiles.length)
+    const touched = new Set(events.filter((e) => (e.type === 'chip' || e.type === 'fracture') && e.part?.startsWith(`${FRONT}:`)).map((e) => e.part))
+    expect(touched.size).toBeGreaterThan(0)
+    expect(touched.size).toBeLessThan(tiles.length)
+    // the stretch, not whole tiles only: some tile lost pieces and still stands on the wall
+    expect([...touched].some((part) => state(part!).status !== 'broken' && events.some((e) => e.type === 'chip' && e.part === part))).toBe(true)
   })
 
   it('comes off the wall it is glued to when the wall goes', () => {
@@ -88,6 +96,17 @@ describe('the outer baseboard', () => {
 })
 
 describe('the sidewalk at the foot of the wall', () => {
+  it('is the top of the ground there: a top of boards, one per slab, at the slabs\' upper face (a scorch or a puddle lies on it, not on the ground under it)', () => {
+    const piece = wallPiece(THREE, { w: 10, h: 3, house: { document: fakeDocument } })
+    const slabs = (piece.spec.parts as Part[]).filter((p) => p.id.startsWith('sidewalk:'))
+    expect(piece.top).not.toBeNull()
+    expect([...piece.top!.parts].sort()).toEqual(slabs.map((p) => p.id).sort())
+    expect(piece.top!.parts).toContain(piece.top!.part)
+    // the 4.5 cm of cast concrete over the ground the wall stands on
+    expect(piece.top!.y).toBeCloseTo(0.045, 3)
+  })
+
+
   it('is cast concrete in slabs between expansion joints, resting on the ground, and a blast breaks the slabs it reaches', () => {
     const piece = wallPiece(THREE, { w: 10, h: 3, house: { document: fakeDocument } })
     const slabs = (piece.spec.parts as Part[]).filter((p) => p.id.startsWith('sidewalk:wall_0_0:1:'))

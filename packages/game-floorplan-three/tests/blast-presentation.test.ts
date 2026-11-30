@@ -39,7 +39,9 @@ const BLAST_RADIUS = 6
 // Recorded again when the furniture kept room for its doors and drawers, the nightstands went beside the bed and the lights and curtains stopped hanging into what stands under them: the house blown up holds other pieces
 // Recorded again when a band of a member whose blocks a blast took out all round came to be cut there (`knockOutUnits`), letting go of what stood on it as the
 // shots' cut always did and leaving it on the steel across the cut (a `yield` hinge)
-const RECORDED_BLAST_OUTCOME = 'bc7a98e25d44193f6549ee5df268373150ee6a77'
+// Recorded again when trim held by its back on what carries it (the outer baseboard's tiles, the floor tiles) came to break where it is struck, by the pieces
+// of its material, instead of as a whole tile: the blast takes the stretch of tile where it breaks the wall behind it
+const RECORDED_BLAST_OUTCOME = 'baa8076b99aad931d5d50e8206235bb865a2cd17'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })
