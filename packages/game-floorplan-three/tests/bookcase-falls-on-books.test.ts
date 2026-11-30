@@ -116,3 +116,65 @@ describe('a bookcase pushed over onto its back', () => {
     expect(deepest, where).toBeLessThanOrEqual(halfThinnestBoard())
   })
 })
+
+const GONE = new Set(['broken', 'ashes', 'melted'])
+
+/**
+ * The bookcase pushed over onto its face at `height` by `impulse` (N s) and let lie, then every part of it but its back (`wood_2`) broken where it lies, as shot from
+ * above: how high the back's lowest point is `SECONDS` later, and the pieces left with nothing of them drawn.
+ */
+function shotFromUnder(impulse: number, height: number): { backLow: number; empty: string[] } {
+  const made = furnitureSpec(THREE, 'bookcase', { catalog: defaultFurnitureCatalog(), document: fakeDocument })
+  const scene = new THREE.Scene()
+  const world = createDestruction({ seed: 1 })
+  const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })
+  const id = world.add(made.spec, { id: 'bookcase' })
+  const root = made.build(THREE)
+  scene.add(root)
+  root.updateMatrixWorld(true)
+  renderer.bind(id, root)
+  renderer.makePiece(id, { mass: MASS })
+  renderer.impulse(id, [0, 0, impulse], [0, height, 0])
+  const run = (seconds: number): void => {
+    for (let t = 0; t < seconds; t += STEP) {
+      world.update(STEP)
+      renderer.update(STEP)
+    }
+  }
+  run(SECONDS)
+  for (let pass = 0; pass < 4; pass++) {
+    for (const objectId of world.ids()) {
+      for (const part of world.state(objectId)?.parts ?? []) {
+        if (part.id === 'wood_2' || GONE.has(part.status)) continue
+        const mesh = scene.getObjectByName(part.id)
+        const at = mesh ? new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3()) : new THREE.Vector3()
+        for (let k = 0; k < 12 && !GONE.has(world.part(objectId, part.id)?.status ?? 'broken'); k++) {
+          world.hitPart(objectId, part.id, { type: 'blunt', point: [at.x, at.y, at.z], direction: [0, -1, 0], energy: 20000, radius: 0.05, source: 'test' })
+        }
+        run(0.05)
+      }
+    }
+  }
+  run(SECONDS)
+  const back = scene.getObjectByName('wood_2') as THREE.Object3D
+  const empty = renderer.pieces().filter((piece) => {
+    let drawn = false
+    piece.root.traverse((node) => {
+      if ((node as THREE.Mesh).isMesh && node.visible) drawn = true
+    })
+    return !drawn
+  })
+  return { backLow: new THREE.Box3().setFromObject(back).min.y, empty: empty.map((piece) => piece.objectId) }
+}
+
+describe('a bookcase fallen on its face, everything under its back shot away', () => {
+  // A piece whose last part broke kept its body, the box of what it had been: nothing drawn, still colliding (§12). The back lay on the books' empty boxes, 26 cm up, for ever.
+  it.each([
+    ['pushed at the top', 400, 1.8],
+    ['pushed at mid height', 300, 1.2],
+  ])('%s: the back comes down to the floor, and no piece is left with nothing drawn', (_name, impulse, height) => {
+    const { backLow, empty } = shotFromUnder(impulse, height)
+    expect(empty).toEqual([])
+    expect(backLow).toBeLessThan(halfThinnestBoard())
+  })
+})

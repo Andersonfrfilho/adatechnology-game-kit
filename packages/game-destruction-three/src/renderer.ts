@@ -3424,7 +3424,10 @@ class Renderer implements DestructionRenderer {
     const b = this.bounds.get(objectId)
     if (!b || !this.autoSplit) return
     const left = this.meshesOf(b).filter((mv) => this.visuals.shown(mv))
-    if (left.length === 0) return
+    if (left.length === 0) {
+      this.dropIfNothingDrawn(objectId)
+      return
+    }
     // a house, a wall, the ground answer to their own load path: their pieces only take the box of what is left
     const structural = UNCHECKED_KINDS.has(this.kindOf(b))
     const body = b.piece ?? this.pieceSys.get(objectId)
@@ -3483,6 +3486,20 @@ class Renderer implements DestructionRenderer {
     } else this.tipIfTopHeavy(b)
     // the host stops keeping the footprint it had where it stood: it is a body that moves now
     this.o.onLoosened?.(objectId, piece, 'apart')
+  }
+
+  /**
+   * A piece with nothing of it drawn any more (its last part broke into fragments, burnt to ashes or melted) leaves the engine: its body was the box of what it had been,
+   * an invisible collider (§12), and what lay on it stayed up there on nothing (the back of a bookcase fallen on its face, every book and board under it shot away).
+   * What lay on it is woken as the body goes (`EnginePieces.remove`) and falls.
+   */
+  private dropIfNothingDrawn(objectId: string): void {
+    const b = this.bounds.get(objectId)
+    if (!b || !(b.piece ?? this.pieceSys.get(objectId))) return
+    if (this.meshesOf(b).some((mv) => this.visuals.shown(mv))) return
+    this.pieceSys.remove(objectId)
+    b.piece = null
+    this.staticDirty.add(objectId)
   }
 
   shownBoxes(objectId: string, partId?: string): Array<[number, number, number, number, number, number]> {
@@ -4482,6 +4499,7 @@ class Renderer implements DestructionRenderer {
     const bb = new this.THREE.Box3()
     for (const mv of pv.meshes) bb.union(this.visuals.worldBox(mv, this.box))
     this.visuals.hide(pv, reason)
+    this.dropIfNothingDrawn(objectId)
     if (bb.isEmpty()) return
     const c = bb.getCenter(new this.THREE.Vector3())
     const s = bb.getSize(new this.THREE.Vector3())
