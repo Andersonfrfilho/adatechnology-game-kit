@@ -91,8 +91,8 @@ const NEWER_POW = Number(process.versions.node.split('.')[0]) >= 24
 
 // the torn pieces are numbered by each world (`DestructionSnapshot.tears`), not by one counter of the process: the hashes no longer hang on the tests run before
 const PINNED: Record<string, string> = {
-  'house/m67/3': NEWER_POW ? 'bf2bf6c9fad183d850c525cda405403a149bf487b54711dd2d4f3b5ea9616856' : 'c10119a50c25ace081d57fce3e803fd8258d9bb75c4e76187e3b2816d35c62bd',
-  'house/m67/11': NEWER_POW ? 'add4d031adf50ce07fa1b919ee0c8da25f4dae5445e045dabfe34f140b7a16f4' : '85e08722e77dc0327b41dc1ea973199dbd672cc3dd22308e11ef58d2138019da',
+  'house/m67/3': NEWER_POW ? '66d4f3c226ff8e199a5774755c0218f6a5fd01e6c91cd7ac2702c43f442c3bbf' : '4636585ef7e620ae01b61757501893f5f0295e40e7cac381b46b879621bed27e',
+  'house/m67/11': NEWER_POW ? '8ac797a74457786d3b4bfb9116fb5fa2942a5f4c96f6cd22b8a9a2c4f012dfdf' : '2b8c7c4b84f1639c83a72f4184bf0b1191bfca096331040f9da04228e44887c1',
   'house/pipe_bomb/3': NEWER_POW ? '52ded2b385cef69bc8babd3b4d5f5ec2a5a6b81ba9b9fb31093a1bcbdeeaf8f6' : '9e1f8d3552bcb3f09a78e8621ac91112f77f4208ce80f3c9a94c91fe1ebd58a1',
   'house/pipe_bomb/11': NEWER_POW ? 'a99ecbaf0b35b98795c1e1096e5b52cf6050f018392d77277cce95af9fd6feef' : 'ddb2b352160930ee79d92ab237380edd0b1931f5111cc4403050e21c66f65c96',
   'longWall/m67/3': 'bad9e5ce5208cca4b5c028f196e9fbcad5ab460958c2fba22cebe277024a70ab',

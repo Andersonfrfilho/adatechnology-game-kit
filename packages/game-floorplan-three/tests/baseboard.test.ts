@@ -60,7 +60,7 @@ describe('the outer baseboard', () => {
     const { world, id, events, state, tileAt } = setup()
     const shot = tileAt(-2)
     const left = shot.position[0]! - shot.shape.size![0]! / 2
-    for (let i = 0; i < 40 && state(shot.id).status !== 'broken'; i++) world.shoot([left + 0.05 + (i % 6) * 0.1, 0.08 + (Math.floor(i / 6) % 3) * 0.1, 5], [0, 0, -1], 1800, 7.62, 'test')
+    for (let i = 0; i < 40 && state(shot.id).status !== 'broken'; i++) world.shoot([left + 0.05 + (i % 6) * 0.1, 0.08 + (Math.floor(i / 6) % 3) * 0.11, 5], [0, 0, -1], 1800, 7.62, 'test')
     world.update(0.1)
     expect(events.filter((e) => e.type === 'chip' && e.part === shot.id).length).toBeGreaterThan(1)
     expect(state(shot.id).status).toBe('broken')

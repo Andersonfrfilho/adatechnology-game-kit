@@ -358,6 +358,11 @@ const UNDERMINED_FROUDE = 0.13
 const GRAVITY = 9.81
 /** The ids of the bodies the big debris moves by (`FragmentSystemOptions.rigid`) start with this: no object of the world has such an id. */
 const DEBRIS_ID = 'debris#'
+/** The most pieces of debris that tear a round's ray goes on through before it gives up (`debrisOnRay`), and how far (m) past each it starts again. */
+const DEBRIS_RAY_STEPS = 8
+const DEBRIS_RAY_PAST = 0.002
+/** Share of a brittle material's mean piece (`fragmentSize`) a plate of it breaks into pieces of (`fracturePieces`): the cracks of a tile cut its pieces smaller than a chunk. */
+const PLATE_PIECE_SHARE = 0.6
 /** Slower than this (m/s) a piece lies still for `checkUndermined`. */
 const UNDERMINED_STILL = 0.05
 const SOLID_WELD = 1e-4
@@ -1334,10 +1339,18 @@ class Renderer implements DestructionRenderer {
   }
 
   debrisOnRay(origin: Vec3, direction: Vec3, maxDistance: number): DebrisRayHit | null {
-    const hit = this.pieceSys.debrisOnRay(origin, direction, maxDistance)
-    if (!hit) return null
-    const d = hit.distance
-    return { object: hit.piece.objectId, point: [origin[0] + direction[0] * d, origin[1] + direction[1] * d, origin[2] + direction[2] * d], distance: d }
+    // a round goes through what tears (a page, a rag): it holds a round no more than the world's sheets do, and the ray goes on past it
+    let travelled = 0
+    for (let k = 0; k < DEBRIS_RAY_STEPS && travelled < maxDistance; k++) {
+      const from: Vec3 = [origin[0] + direction[0] * travelled, origin[1] + direction[1] * travelled, origin[2] + direction[2] * travelled]
+      const hit = this.pieceSys.debrisOnRay(from, direction, maxDistance - travelled)
+      if (!hit) return null
+      const d = travelled + hit.distance
+      const material = this.fragments.rigidPiece(hit.piece)?.material
+      if (material === undefined || this.world.materials.get(material)?.fracture !== 'tear') return { object: hit.piece.objectId, point: [origin[0] + direction[0] * d, origin[1] + direction[1] * d, origin[2] + direction[2] * d], distance: d }
+      travelled = d + DEBRIS_RAY_PAST
+    }
+    return null
   }
 
   strikeDebris(object: string, blow: DebrisBlow): boolean {
@@ -2707,7 +2720,11 @@ class Renderer implements DestructionRenderer {
     const def = this.world.materials.get(pv.material)
     const inner = def?.visual?.innerColor ?? fallbackColor(def)
     // a plate the piece went through (a tile on its wall) has the hole in it, its sides in the broken material: no patch on its face
-    if (cutPlateMesh(this.THREE, mv, { center, size: ev.size, rotation }, inner)) {
+    // a brittle one (a ceramic tile, a paving slab) breaks along cracks into pieces of the sizes its material gives, not by the world's grid of them
+    const brittle = def?.fracture === 'shatter' || def?.fracture === 'crumble'
+    const pieceSize = def?.fragmentSize ? (def.fragmentSize[0] + def.fragmentSize[1]) / 2 : 0
+    const look = brittle && pieceSize > 0 ? { inside: inner, fracture: { spacing: pieceSize * PLATE_PIECE_SHARE, seed: hashString(`${ev.object}|${ev.part}`) } } : { inside: inner }
+    if (cutPlateMesh(this.THREE, mv, { center, size: ev.size, rotation }, look)) {
       this.staticDirty.add(ev.object)
       return
     }

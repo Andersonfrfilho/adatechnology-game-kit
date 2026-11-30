@@ -91,7 +91,8 @@ describe('wallPiece', () => {
 
   // the frag grenade of the room (M67 of game-weapons: 200 kJ, out to 15 m) going off 40 cm in front of the wall, 30 cm over the floor
   const grenade = (world: ReturnType<typeof createDestruction>, x: number) => world.explode([x, 0.3, 0.4], 200000, 15, 'test')
-  const blown = (events: DestructionEvent[]) => events.flatMap((e) => (e.type === 'chip' && e.units ? e.units : []))
+  // the wall's own units: the glazed tiles and the sidewalk at its foot break by their own pieces too, and are finish, not the wall
+  const blown = (events: DestructionEvent[]) => events.flatMap((e) => (e.type === 'chip' && e.units && !e.part.startsWith('baseboard:') && !e.part.startsWith('sidewalk:') ? e.units : []))
 
   it.each([['at the end', 4.55], ['in the middle', 0]])('a grenade %s of the wall knocks out a ragged hole around it and the rest of the wall stands', (_where, x) => {
     const piece = make()

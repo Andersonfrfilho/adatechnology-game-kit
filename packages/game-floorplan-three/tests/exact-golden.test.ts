@@ -69,6 +69,7 @@ cases.push(['destruction/breach', () => destroyed(({ world, d, centre }) => worl
 cases.push(['destruction/spall', () => destroyed(({ world, d }) => world.hitPart(d.id!, 'slab_1_p0', { type: 'explosive', point: d.spec!.parts.find((p) => p.id === 'slab_1_p0')!.position, energy: 4e5, radius: 1.5 }))])
 // breach, spall and fracture once more when a blast came to drive the units it breaks out of the far side of the wall, each without its mortar joint, and the breach's body came to
 // leave out what the world took (a grenade's bricks no longer stand in the hole as a plate)
+// fracture once more when a bonded plate came to break by its own resistance (the sidewalk, the baseboard) and ceramic to shatter off the piece a round lands on
 // fracture once more when the engine stopped dropping the ghost contact at the seam of two ground tiles (spec 008 T3.5, owner's decision 2026-11-27): the debris now crosses it (13 of 908 nodes)
 cases.push(['destruction/fracture', () => destroyed(({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }))])
 // the specimens include rural typologies: their pack is registered when the first specimen is drawn (after the houses)

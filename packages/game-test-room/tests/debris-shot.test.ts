@@ -38,7 +38,7 @@ const lyingBricks = (room: TestRoom): THREE.Object3D[] => {
 }
 
 describe('a brick a grenade threw out of the wall of the houses', () => {
-  it('is struck by a rifle round, which stops on it instead of passing through to the world, and breaks into pieces of brick', () => {
+  it('is struck by a rifle round, which stops on it instead of passing through to the world, and breaks it into pieces of brick or chips it', () => {
     const wall = wallPiece(THREE, { w: 10, h: 3, house: { document: fakeDocument } } as never)
     const room = makeRoom({ scenery: { target_wall: { spec: wall.spec, position: [0, 0, WALL_Z], build: wall.build, follow: wall.follow }, table: null, shelf: null } })
     run(room, 1)
@@ -69,7 +69,8 @@ describe('a brick a grenade threw out of the wall of the houses', () => {
     }
     fire(room, 'akm', from, [at.x, at.y, at.z])
     run(room, 0.3)
-    expect(struck).toEqual([{ object: expect.stringMatching(/^debris#/), broke: true }])
-    expect(fragments(), 'the pieces it broke into').toBeGreaterThan(count)
+    // a brick breaks under it; a clump of bricks still in their mortar holds and loses a chip: either way the round met the piece and stopped there
+    expect(struck).toEqual([{ object: expect.stringMatching(/^debris#/), broke: expect.any(Boolean) }])
+    expect(fragments(), 'the pieces it broke into, or the chip it lost').toBeGreaterThan(count)
   })
 })

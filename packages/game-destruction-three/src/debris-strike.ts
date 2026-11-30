@@ -24,8 +24,19 @@ const MOST_PIECES = 4
 const SPREAD_SPEED: readonly [number, number] = [0.6, 2.2]
 /** Share of a broken piece the cut between two of its pieces wanders off the middle. */
 const CUT_WANDER = 0.25
+/** The most speed (m/s) the tip of a piece of a broken one turns at, each way: its spin is that over its half length, a small chip spins faster than a long half brick. */
+const TIP_SPEED = 1.5
 /** Full size (m) of the chip a round that does not break a piece knocks off it, at the least and at the most. */
 const CHIP_SIZE: readonly [number, number] = [0.015, 0.035]
+
+/** Half a side (m). */
+const halfOf = (side: number): number => side / 2
+
+/** A spin (rad/s each way) whose tip, `half` metres out, moves at most `TIP_SPEED`. */
+const spinOf = (half: number, random: () => number): Vec3 => {
+  const most = (2 * TIP_SPEED) / Math.max(half, 1e-3)
+  return [(random() - 0.5) * most, (random() - 0.5) * most, (random() - 0.5) * most]
+}
 
 const rotate = (q: Quat, v: Vec3): Vec3 => {
   const [x, y, z, w] = q
@@ -72,7 +83,7 @@ export const brokenPieces = (piece: StruckPiece, blow: PieceBlow, options: { rea
       size,
       rotation: [piece.rotation[0], piece.rotation[1], piece.rotation[2], piece.rotation[3]],
       velocity,
-      angularVelocity: [(random() - 0.5) * 12, (random() - 0.5) * 12, (random() - 0.5) * 12],
+      angularVelocity: spinOf(Math.max(...size) / 2, random),
       mass: piece.mass * share,
     })
   }
@@ -93,7 +104,7 @@ export const chipOff = (piece: StruckPiece, blow: PieceBlow, random: () => numbe
     size: [side, side * 0.8, side * 0.35],
     rotation: [piece.rotation[0], piece.rotation[1], piece.rotation[2], piece.rotation[3]],
     velocity: [-blow.direction[0] * speed + (random() - 0.5), -blow.direction[1] * speed + 0.8 * random(), -blow.direction[2] * speed + (random() - 0.5)],
-    angularVelocity: [(random() - 0.5) * 20, (random() - 0.5) * 20, (random() - 0.5) * 20],
+    angularVelocity: spinOf(halfOf(side), random),
     // as dense as the piece it came off
     mass: volume > 0 ? (piece.mass * side * side * 0.8 * side * 0.35) / volume : 0.001,
   }
