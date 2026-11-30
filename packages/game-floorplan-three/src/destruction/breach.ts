@@ -7,6 +7,7 @@ import type { Kernel, Shared } from '../kernel-types.js'
 import type { BreachChange, BreachViewOptions, HouseStructurePart, StructureRangeItem } from './types.js'
 import { indexSpansAlong } from './span-index.js'
 import { isCoreThrough, isPlasterGone, stampMask } from './stamp-mask.js'
+import { publishSolids, standingSolids, withdrawSolids } from './standing-solids.js'
 export type { BreachViewOptions }
 
 /**
@@ -37,6 +38,7 @@ export function restoreRange(mesh: THREE_NS.Mesh, v0: number, saved: Float32Arra
   markPositionsWritten(mesh, v0, v0 + saved.length / 3)
   const list: Array<[number, number]> | undefined = mesh.userData.collapsedRanges
   if (list) mesh.userData.collapsedRanges = list.filter((r) => r[0] !== v0)
+  withdrawSolids(mesh, v0)
 }
 
 /** Value noise in [0, 1] on a metric grid (`cell` metres), stable for a point: the ragged edge of the plaster around a hole. */
@@ -642,6 +644,24 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       const around = { pillars: pillarSpans(view), gaps: windowGaps(view) }
       for (const id of view.parts) view.kept.set(id, splitUnits(view, id, around).kept)
       view.keptStale = false
+      publishStanding(view)
+    }
+
+    /**
+     * What stands of the wall (`kept`), as the boxes an engine collides with in place of the ranges the cut collapsed: the first range lists them, the others none (they draw the
+     * same wall). Without them the collapsed range measures to nothing and the wall has no body: a thrown grenade went through it after one shot.
+     */
+    function publishStanding(view: WallView): void {
+      if (!view.saved) return
+      const { mask } = view
+      const parts = view.parts.map((id) => {
+        const part = structure.byId.get(id)!
+        const thick = mask.alongU ? part.aabb[3]! - part.aabb[1]! : part.aabb[2]! - part.aabb[0]!
+        const mid = mask.alongU ? (part.aabb[1]! + part.aabb[3]!) / 2 : (part.aabb[0]! + part.aabb[2]!) / 2
+        return { spans: view.kept.get(id) ?? [], thick, mid }
+      })
+      const line = { alongU: mask.alongU, start: mask.start, open: view.core }
+      view.items.forEach((it, k) => publishSolids(it.mesh, it.v0, it.v1, k === 0 ? standingSolids(THREE, house, it.mesh, line, parts) : []))
     }
 
     /**
@@ -766,6 +786,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       view.gone = holes.length
       view.pits = pits.length
       view.flakes = flakes.length
+      publishStanding(view)
     }
 
     /**
@@ -877,6 +898,8 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       // and what shows where it is cut: the units
       for (const m of view.shells) m.userData.behind = () => view.units
       view.saved = view.items.map((it) => ({ it, v0: it.v0, data: collapseRange(it.mesh, it.v0, it.v1) }))
+      // the wall the range drew collides as what stands of it from now on, before the paint comes
+      refreshKept(view)
     }
 
     /** Takes out of the wall of `partId` (or of the wall that draws it) the units the change removed, and draws the damage again. */
@@ -923,6 +946,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
         if (shown) restoreRange(s.it.mesh, s.v0, s.data)
         else s.data = collapseRange(s.it.mesh, s.v0, s.it.v1)
       }
+      if (!shown) publishStanding(view)
     }
 
     /** Repaints the walls whose damage changed since the last call, until the budget is spent; the rest wait for the next call. Returns how many walls wait. */

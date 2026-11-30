@@ -38,6 +38,11 @@ export interface StaticPartJob {
   readonly from: number
   /** The solids the mesh was built from (`builtSolidsOf`), in the mesh's frame: with them the part is those boxes, and nothing is measured. */
   readonly solids?: readonly BuiltSolid[]
+  /**
+   * The solids are what another drawing says stands of a range it took over (`takenOverSolidsOf`): the range itself is collapsed to a point by that drawing, so they are the
+   * part whatever its vertices are.
+   */
+  readonly taken?: boolean
 }
 
 const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1]
@@ -65,6 +70,7 @@ const turn = (vx: number, vy: number, vz: number, q: readonly [number, number, n
  */
 export function measureStaticPart(job: StaticPartJob): StaticSolid[] {
   const { points, matrix, position: pos, quaternion: quat, scale, found, from } = job
+  if (job.taken) return (job.solids ?? []).map((solid) => builtSolidIn(solid, pos, quat, scale))
   const low = [Infinity, Infinity, Infinity]
   const high = [-Infinity, -Infinity, -Infinity]
   for (let i = 0; i < points.length; i += 3) {

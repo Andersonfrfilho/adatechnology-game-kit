@@ -7,7 +7,7 @@ import { MeshRayProbe } from './mesh-ray-probe'
 import type { Decal, HostVis, MeshVis, PartVis } from './internal'
 import { clamp, createRng, lerp } from './math'
 import { shellDisplacementAt, type ShellSnapshot } from './skin-dent'
-import { builtSolidsOf } from './built-solids'
+import { builtSolidsOf, takenOverSolidsOf } from './built-solids'
 import { pushFittedBoxes } from './fitted-boxes'
 import { stairCrackPath, stairCrackStrip } from './stair-crack'
 
@@ -390,8 +390,10 @@ export class Visuals {
   fittedBoxes(mv: MeshVis, out: number[]): void {
     const box = new this.THREE.Box3()
     mv.mesh.updateWorldMatrix(true, false)
-    // a mesh that says what it was built from (spec 019) is the boxes of those solids, turned as drawn: an L of two walls is two boards, never the box of air between them
-    const built = mv.host ? null : builtSolidsOf(mv.mesh)
+    // a mesh that says what it was built from (spec 019) is the boxes of those solids, turned as drawn: an L of two walls is two boards, never the box of air between them;
+    // a range another drawing took over (the breach of a house wall) is what that drawing says stands of it
+    const range = mv.range ?? [0, mv.mesh.geometry.getAttribute(POS_ATTR)?.count ?? 0]
+    const built = (this.drawnElsewhere(mv) ? takenOverSolidsOf(mv.mesh, range[0], range[1]) : null) ?? (mv.host ? null : builtSolidsOf(mv.mesh))
     if (built) {
       for (const solid of built) {
         box.min.set(-solid.half[0], -solid.half[1], -solid.half[2])
