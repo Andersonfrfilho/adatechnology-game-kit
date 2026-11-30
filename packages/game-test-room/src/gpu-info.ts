@@ -104,3 +104,35 @@ export function unusedCardOf(info: GpuInfo, machine: readonly MachineGpu[]): Mac
   if (info.tier !== 'integrated' && info.tier !== 'software') return undefined
   return machine.find((gpu) => gpu.vendor === 'nvidia' || gpu.vendor === 'amd')
 }
+
+/**
+ * How to open Chrome on the NVIDIA card on Linux (Intel + NVIDIA laptop, PRIME offload), tested with the whole room loading on the card. Chrome on Linux ignores
+ * the page's `powerPreference` and draws on the GPU its process started on. On Wayland with the NVIDIA EGL vendor the card does give a small canvas a context,
+ * but not the room's (`BindToCurrentSequence failed`): Chrome runs on X11 (XWayland) here. Chrome must be closed first, or the launch only opens a window in
+ * the running process.
+ */
+export const NVIDIA_CHROME_COMMAND = '__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia google-chrome-stable --ozone-platform=x11'
+
+const WEBGL_CONTEXT_FAILED = /webgl context|could not create a webgl|error creating webgl/i
+
+/**
+ * The line the loading screen shows when the room could not start: the error, and when the browser could not give the page a WebGL context (a GPU the
+ * browser cannot drive, a blocked context), what to do about it instead of the stray error that follows.
+ */
+export function explainBootError(error: unknown, locale: 'en' | 'pt-BR'): string {
+  const message = error instanceof Error ? error.message : String(error)
+  if (!WEBGL_CONTEXT_FAILED.test(message)) return message
+  return locale === 'en'
+    ? `The browser could not give the room a WebGL context on this GPU (${message}). Close Chrome and open it as usual, or on the NVIDIA card with: ${NVIDIA_CHROME_COMMAND}`
+    : `O navegador não conseguiu criar o contexto WebGL da sala nesta placa (${message}). Feche o Chrome e abra como sempre, ou na NVIDIA com: ${NVIDIA_CHROME_COMMAND}`
+}
+
+/** Makes the room; when that throws, keeps the explained reason where the page's boot reads it (`__bootError`) and throws on. */
+export function explainingBootErrors<T>(locale: 'en' | 'pt-BR', make: () => T): T {
+  try {
+    return make()
+  } catch (error) {
+    ;(globalThis as { __bootError?: Error }).__bootError = new Error(explainBootError(error, locale))
+    throw error
+  }
+}

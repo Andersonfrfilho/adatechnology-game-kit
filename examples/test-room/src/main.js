@@ -22,7 +22,7 @@
 //   ?bench.<moduleId>=size=2;smoke=0   bench state of that module (the page keeps it up to date as the controls change)
 //   ?table=<group>      lay that catalogue group (its tab name, e.g. Itens, Armas) on the test table (default: the goods, Itens; ?table=0 leaves it empty)
 import * as THREE from 'three'
-import { createTestRoom } from '@adatechnology/game-test-room'
+import { createTestRoom, explainingBootErrors } from '@adatechnology/game-test-room'
 import { blastFireSampleBank, createCoordinatorGroundPort } from '@adatechnology/game-destruction-three'
 import { sourceSpawn } from '@adatechnology/game-workers'
 import { createShapePool, generate as generateShape } from '@adatechnology/game-shapes'
@@ -98,7 +98,8 @@ const scenery = isFloorplan
       sink: { spec: sink.spec, position: [6, 0, 0], build: sink.build, top: sink.top ?? undefined, spout: sink.spouts[0], label: locale === 'en' ? 'Laundry tub' : 'Tanque' },
     }
 
-const room = createTestRoom({
+// a room that cannot start (no WebGL context on this GPU) says why on the loading screen, not the error of what came after it
+const room = explainingBootErrors(locale, () => createTestRoom({
   THREE,
   // the page's boot made the world and its loop (build.mjs)
   physics: /** @type {any} */ (window).__roomPhysics,
@@ -158,7 +159,7 @@ const room = createTestRoom({
       if (url.href !== location.href) history.replaceState(null, '', url)
     },
   },
-})
+}))
 
 // the recorded blasts and fire: served next to the page in sfx/ (build.mjs copies them); each id plays its synthesized recipe until its files load,
 // and keeps it if they never do (the page opened as a file, or ?sfx=0)
