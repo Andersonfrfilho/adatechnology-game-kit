@@ -18,6 +18,7 @@ import { GroundSpots } from './ground'
 import type { Bound, HostVis, MeshVis, PartBox, PartVis, PieceBody, PieceRound } from './internal'
 import { isTurned } from './internal'
 import { drawnSolidsOf } from './drawn-solids'
+import { cutPlateMesh, uncutPlate } from './plate-cut'
 import { builtSolidsOf, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
 import { BodyFires } from './body-fires'
@@ -2444,7 +2445,9 @@ class Renderer implements DestructionRenderer {
     if (fresh !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(0.006, diameter * WOOD_RIM), fresh)
     // masonry and concrete crater around the hole: the patch of fresh broken material under the dark hole, unless the world breaks the crater itself (its `spall`
     // event draws it, sized by the round): two patches for one round only spent the mesh's marks
-    const core = look.mark === 'crater' && !def?.hits?.ballistic?.crater ? def?.visual?.innerColor : undefined
+    // (nor where the drawing breaks its own coat and units, the house's breach: `drawnSpalls`)
+    const drawnHere = (mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(pv.id) === true
+    const core = look.mark === 'crater' && !def?.hits?.ballistic?.crater && !drawnHere ? def?.visual?.innerColor : undefined
     if (core !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(CRATER_MIN_RADIUS, diameter * CRATER_RADIUS), lighten(core, CRATER_LIGHTEN))
     // sheet metal shows bare bright steel round the hole, where the paint came off the bent edge
     if (look.mark === 'dent') this.visuals.addSpall(mv, wp, normal, Math.max(METAL_RIM_MIN, diameter * METAL_RIM), def?.visual?.innerColor ?? BARE_STEEL)
@@ -2649,14 +2652,20 @@ class Renderer implements DestructionRenderer {
 
   /**
    * The gap a unit leaves in an object the renderer draws whole (a concrete pole, a block, a post): on each outer face the unit reached, the broken inside of its material,
-   * as wide as the unit there, so the bars it bared show in a hole and not on a smooth face. A drawing that cuts its own gaps (the house's breach, `drawnSpalls`) takes none.
+   * as wide as the unit there, so the bars it bared show in a hole and not on a smooth face. A plate it went through (a tile) is cut through instead (`cutPlateMesh`).
+   * A drawing that cuts its own gaps (the house's breach, `drawnSpalls`) takes none.
    */
   private drawChipGap(pv: PartVis, ev: Ev<'chip'>, center: THREE_NS.Vector3, rotation: THREE_NS.Quaternion): void {
     const mv = this.nearestMesh(pv, center)
     if (!mv || (mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(ev.part)) return
     const def = this.world.materials.get(pv.material)
-    // darkened channel by channel on the hex as drawn (a three.js Color would darken it in linear space and give it back lighter)
     const inner = def?.visual?.innerColor ?? fallbackColor(def)
+    // a plate the piece went through (a tile on its wall) has the hole in it, its sides in the broken material: no patch on its face
+    if (cutPlateMesh(this.THREE, mv, { center, size: ev.size, rotation }, inner)) {
+      this.staticDirty.add(ev.object)
+      return
+    }
+    // darkened channel by channel on the hex as drawn (a three.js Color would darken it in linear space and give it back lighter)
     const color = [16, 8, 0].reduce((hex, shift) => hex | (Math.round(((inner >> shift) & 0xff) * CHIP_GAP_SHADE) << shift), 0)
     const box = this.visuals.worldBox(mv, new this.THREE.Box3())
     for (let axis = 0; axis < 3; axis++) {
@@ -4523,6 +4532,7 @@ class Renderer implements DestructionRenderer {
       for (const [pid, pv] of [...b.parts]) {
         if (pv.home !== home) continue
         this.settlement.forget(pv)
+        for (const mv of pv.meshes) uncutPlate(mv)
         this.visuals.restorePart(pv)
         this.tagPart(pv, home)
         if (b !== homeBound && homeBound) {
@@ -4565,7 +4575,10 @@ class Renderer implements DestructionRenderer {
     // anything left of a split object whose home is gone
     for (const b of [...this.bounds.values()]) {
       if (b.isSplit) {
-        for (const pv of b.parts.values()) this.visuals.restorePart(pv)
+        for (const pv of b.parts.values()) {
+          for (const mv of pv.meshes) uncutPlate(mv)
+          this.visuals.restorePart(pv)
+        }
         this.scene.remove(b.root)
         this.pieceSys.remove(b.id)
         this.forgetBound(b.id)

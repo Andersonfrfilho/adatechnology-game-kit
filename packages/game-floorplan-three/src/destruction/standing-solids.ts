@@ -6,6 +6,8 @@ interface Span { a: number; b: number; y0: number; y1: number }
 /** The units still standing of one part of a wall, with where the part is across the wall: its thickness and the middle of it (house space). */
 export interface StandingPart {
   readonly spans: readonly Span[]
+  /** What the world took out of the part (its chips: units, and the craters shots broke through them), along the wall and up: no body stands there, whatever is drawn. */
+  readonly gone?: readonly Span[]
   readonly thick: number
   readonly mid: number
 }
@@ -57,6 +59,27 @@ const groupBy = <T>(items: readonly T[], keyOf: (item: T) => string): T[][] => {
     else groups.set(key, [item])
   }
   return [...groups.values()]
+}
+
+/** The boxes with the rectangles of `cuts` taken out: each box minus each cut leaves up to four boxes (below, above, and the two sides of the cut's height). */
+export function subtract(boxes: readonly Span[], cuts: readonly Span[]): Span[] {
+  let out: Span[] = [...boxes]
+  for (const k of cuts) {
+    const next: Span[] = []
+    for (const b of out) {
+      if (k.a >= b.b - EPSILON || k.b <= b.a + EPSILON || k.y0 >= b.y1 - EPSILON || k.y1 <= b.y0 + EPSILON) {
+        next.push(b)
+        continue
+      }
+      const y0 = Math.max(b.y0, k.y0), y1 = Math.min(b.y1, k.y1)
+      if (y0 - b.y0 > EPSILON) next.push({ a: b.a, b: b.b, y0: b.y0, y1: y0 })
+      if (b.y1 - y1 > EPSILON) next.push({ a: b.a, b: b.b, y0: y1, y1: b.y1 })
+      if (k.a - b.a > EPSILON) next.push({ a: b.a, b: k.a, y0, y1 })
+      if (b.b - k.b > EPSILON) next.push({ a: k.b, b: b.b, y0, y1 })
+    }
+    out = next
+  }
+  return out
 }
 
 /**
@@ -116,7 +139,8 @@ export function standingSolids(THREE: typeof THREE_NS, house: THREE_NS.Object3D,
   const out: MeshSolid[] = []
   for (const part of parts) {
     // the units that stand, as a few boxes; then the holes shots broke through them, texel by texel, merged again with no joints to close them
-    const boxes = mergeSpans(part.spans)
+    // the world's units and the drawn bricks do not share joints: a brick drawn over part of a unit the world took is no body where that unit was (its pieces fly from there)
+    const boxes = part.gone?.length ? subtract(mergeSpans(part.spans), part.gone) : mergeSpans(part.spans)
     for (const s of line.open ? mergeSpans(carve(boxes, line.open), 0) : boxes) {
       const along = line.start + (s.a + s.b) / 2
       point.set(line.alongU ? along : part.mid, (s.y0 + s.y1) / 2, line.alongU ? part.mid : along).applyMatrix4(toMesh)

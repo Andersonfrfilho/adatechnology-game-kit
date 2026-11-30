@@ -654,11 +654,13 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
     function publishStanding(view: WallView): void {
       if (!view.saved) return
       const { mask } = view
+      const along = (p: number[]) => (mask.alongU ? p[0]! : p[2]!) - mask.start
       const parts = view.parts.map((id) => {
         const part = structure.byId.get(id)!
         const thick = mask.alongU ? part.aabb[3]! - part.aabb[1]! : part.aabb[2]! - part.aabb[0]!
         const mid = mask.alongU ? (part.aabb[1]! + part.aabb[3]!) / 2 : (part.aabb[0]! + part.aabb[2]!) / 2
-        return { spans: view.kept.get(id) ?? [], thick, mid }
+        const gone = (view.chips.get(id) ?? []).map((k) => ({ a: along(k.center) - k.along, b: along(k.center) + k.along, y0: k.center[1]! - k.up, y1: k.center[1]! + k.up }))
+        return { spans: view.kept.get(id) ?? [], gone, thick, mid }
       })
       const line = { alongU: mask.alongU, start: mask.start, open: view.core }
       view.items.forEach((it, k) => publishSolids(it.mesh, it.v0, it.v1, k === 0 ? standingSolids(THREE, house, it.mesh, line, parts) : []))

@@ -219,6 +219,14 @@ const MAX_PLASTER_FLAKES = 24
 const CHIP_ENERGY = 200
 /** Share of a hit's energy the units next to the one hit take, at the edge of the unit hit (falls to 0 at the hit's radius). */
 const CHIP_SPLASH = 0.5
+/** Metres of mortar between two laid units (a 10 mm bed and head joint): the grid of a wall of units is unit plus joint, the unit that comes out is the unit alone. */
+const MORTAR_JOINT = 0.01
+/** The least share of a cell a laid unit keeps once its joint is taken off (a cell smaller than a joint or two is all unit). */
+const MIN_UNIT_SHARE = 0.8
+/** How much more a unit knocked out goes along the blow than out from where it struck (`cellFragments`). */
+const CHIP_DRIVE = 0.6
+/** The same for a blast's wave (`awayFromCharge`): the units of a wall breached at its face fly out of the far side, within about 20° of straight across. */
+const BLAST_DRIVE = 2.5
 /** Share of a unit's face the craters of shots take before the rest of the unit comes out. */
 const CRATER_SPENT = 0.6
 /** Joints that hold trim by its back, all along it (`bondedPlate`): a tile in its adhesive or mortar, a board nailed or screwed to the wall. */
@@ -3650,7 +3658,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * Unit-sized fragments of `cells` (part-local), thrown from `hitW`; the holes that fell on a unit stay on it as `marks`. `inner`: drawn in the colour of
    * the inside of the material (a brick knocked out of its plaster), not the part's paint.
    */
-  const cellFragments = (o: ObjRT, p: PartRT, cells: readonly UnitCell[], hitW: Vec3, dir: Vec3 | null, speed: number, mass: number, tag: string, inner = false, knownHoles?: readonly LocalHole[]): Fragment[] => {
+  const cellFragments = (o: ObjRT, p: PartRT, cells: readonly UnitCell[], hitW: Vec3, dir: Vec3 | null, speed: number, mass: number, tag: string, inner = false, knownHoles?: readonly LocalHole[], drive = CHIP_DRIVE): Fragment[] => {
     const { c, q } = partXf(o, p)
     const holes = knownHoles ?? (p.st.holes.length > 0 ? localHolesOf(p) : [])
     const [u, v] = planeAxes(p.thin)
@@ -3662,11 +3670,14 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return cells.map((cell, i) => {
       const cw = toWorld(c, q, cell.center)
       const out = vec.normalize(vec.sub(cw, hitW), [0, 1, 0])
-      const dv = dir ? vec.normalize(vec.madd(out, dir, 0.6)) : out
+      const dv = dir ? vec.normalize(vec.madd(out, dir, drive)) : out
       const k = speed * (0.6 + 0.8 * rnd())
       const marks = marksInBox(cell.center, cell.size, undefined, holes)
+      // a laid unit is its own block without the mortar around it (the joint crumbles): the units of one blow come out apart, not face to face with their neighbours
+      const size: Vec3 = [cell.size[0], cell.size[1], cell.size[2]]
+      if (laid) for (const a of [u, v]) size[a] = Math.max(size[a] * MIN_UNIT_SHARE, size[a] - MORTAR_JOINT)
       return {
-        id: `${p.spec.id}#${tag}${i}`, part: p.spec.id, material: p.spec.material, shape, center: cw, size: [cell.size[0], cell.size[1], cell.size[2]], rotation: q,
+        id: `${p.spec.id}#${tag}${i}`, part: p.spec.id, material: p.spec.material, shape, center: cw, size, rotation: q,
         velocity: [dv[0] * k, dv[1] * k + 0.5 * rnd(), dv[2] * k], angularVelocity: bornSpin(cell.size, 8, rnd),
         mass: (mass * faceArea(cell)) / total, ...(marks.length > 0 ? { marks } : {}), ...(inner && laid ? { unit: true } : inner ? { inner } : {}),
       }
@@ -4203,7 +4214,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * of the wall stands. Everything that came out is one `chip` with `units`, and it adds up in `PartState.chipped`, so later shots and blasts go on
    * cutting the same wall. Returns whether any unit came out.
    */
-  const blastUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, dist: number, src?: string): boolean => {
+  const blastUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, dist: number, src?: string, from?: Vec3): boolean => {
     if ((!p.staged && !bondedPlate(o, p)) || p.st.stripped || isLost(p) || chipEnergy <= 0) return false
     const reach = blastReachOf(o, p, energy)
     if (dist >= reach) return false
@@ -4233,7 +4244,17 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       }
     }
     if (out.length === 0) return false
-    return knockOutUnits(o, p, wp, energy, out, src)
+    return knockOutUnits(o, p, wp, energy, out, src, from ? awayFromCharge(o, p, from) : undefined, BLAST_DRIVE)
+  }
+
+  /**
+   * The way a blast drives what it breaks out of a part: across the part, out of the face away from the charge. The reflected wave presses on the face it meets, so a wall breached
+   * by a charge at its face throws its bricks out of the far side; the point the wave struck is on the part, and the way from it to each unit lies along the part.
+   */
+  const awayFromCharge = (o: ObjRT, p: PartRT, charge: Vec3): Vec3 => {
+    const axis: Vec3 = [0, 0, 0]
+    axis[p.thin] = toLocal(p.pos, p.q, objLocal(o, charge))[p.thin] >= 0 ? -1 : 1
+    return rotateVec(partXf(o, p).q, axis)
   }
 
   /**
@@ -4347,7 +4368,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /** Takes the units `out` (indices of the part's grid) out of a wall of units: they fly from `wp` as clumps, what they leave with nothing under it comes down, and one `chip` says so. */
   // `d`: the way the blow came (a round's line; a blast's from its point to the part when not given)
-  const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3): boolean => {
+  // `drive`: how much more the units go along `d` than out from `wp` (`CHIP_DRIVE`; a blast's wave, `BLAST_DRIVE`)
+  const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3, drive = CHIP_DRIVE): boolean => {
     const [u, v] = planeAxes(p.thin)
     const op = p.st.opening ? toLocal(p.pos, p.q, p.st.opening.center) : null
     const grid = gridOf(p)
@@ -4373,7 +4395,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const tag = `x${chipped.length}_`
     const holes = localHolesOf(p)
     const fragments = [
-      ...cellFragments(o, p, clumpUnits(blown, p.thin, unitSpan(p), unitClumps), wp, null, speed, blownMass, tag, true, holes),
+      ...cellFragments(o, p, clumpUnits(blown, p.thin, unitSpan(p), unitClumps), wp, d ?? null, speed, blownMass, tag, true, holes, drive),
       ...(fallen.length > 0 ? cellFragments(o, p, clumpUnits(fallen, p.thin, unitSpan(p), fallenClumps), wp, null, 0.3, fallenMass, `${tag}f`, true, holes) : []),
       ...plasterFlakes(o, p, blown, wp, speed, `${tag}p`),
     ]
@@ -5212,10 +5234,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // laid units (brick, block in their mortar) come out by the unit; a cast part (its units are of its own material) opens as one breach
     if (p.spec.units && p.spec.units.mortar !== p.spec.material) {
       blastPanel(o, p, point, energy, src)
-      if (!isLost(p)) blastUnits(o, p, wp, energy, dist, src)
+      if (!isLost(p)) blastUnits(o, p, wp, energy, dist, src, point)
     }
     // the blast takes the concrete it reaches out of a member block by block; the bars show there and the cage holds the member to what it rests on
-    else if (member || bonded) blastUnits(o, p, wp, energy, dist, src)
+    else if (member || bonded) blastUnits(o, p, wp, energy, dist, src, point)
     else if (dist <= breachReach) addBreach(o, p, wp, breachAreaOf(p, dealt, true), Ein, null, src)
     return reach
   }
