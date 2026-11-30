@@ -51,6 +51,7 @@ import { createInvariantLog } from './invariant-log'
 import { createRoomMetrics, heapMB, ROOM_METRICS } from './metrics'
 import { createMemoryWatch } from './memory-watch'
 import { createPerfChannel, perfCountsOf } from './perf-channel'
+import { gpuInfoOf } from './gpu-info'
 import { createNarrator } from './narrate'
 import { bindDebrisToPlayer } from './debris-contacts'
 import { withSweep } from './strike-sweep'
@@ -3779,7 +3780,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   }
   const roomMetricIds: readonly RoomMetricId[] = options.metrics === false ? [] : options.metrics ?? ROOM_METRICS
   const roomMetrics = createRoomMetrics({ gl, destruction: renderer, fluids: fluidView, effects: vfx.world, ids: roomMetricIds, blast: blastSettings.last })
-  const perfChannel = createPerfChannel({ log, t, scheduler, canvas: dom, programs: () => (gl as { info?: { programs?: readonly unknown[] | null } }).info?.programs?.length ?? 0, counts: () => perfCountsOf({ destruction: renderer, fluids: fluidView, effects: vfx.world, gl, ...(kit.physics.services ? { physics: kit.physics.services.world } : {}) }) })
+  const perfChannel = createPerfChannel({ log, t, scheduler, canvas: dom, gpu: typeof gl.getContext === 'function' ? gpuInfoOf(gl.getContext()) : undefined, programs: () => (gl as { info?: { programs?: readonly unknown[] | null } }).info?.programs?.length ?? 0, counts: () => perfCountsOf({ destruction: renderer, fluids: fluidView, effects: vfx.world, gl, ...(kit.physics.services ? { physics: kit.physics.services.world } : {}) }) })
   // CLAUDE.md, "Memória": after each clear the GPU counts come back to the scenery; when they keep growing clear after clear the room says so on screen
   const MEMORY_CLEARS = 4
   const memoryWatch = createMemoryWatch({
@@ -4178,6 +4179,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     // stays on the counters line until a clear finds the memory back down
     const leak = memoryWatch.last
     if (leak?.leaking) room.push({ id: 'memory_leak', name: '⚠', text: t('memory.leak_short', { geometries: leak.grew.geometries, textures: leak.grew.textures, clears: MEMORY_CLEARS }) })
+    room.push(...[perfChannel.gpuRow()].filter((row) => row !== undefined))
     const values = moduleMetrics()
     const declared = (activeBench ? benches.get(activeBench)?.metrics : undefined) ?? []
     const module = declared.map((metric) => {

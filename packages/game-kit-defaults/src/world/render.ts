@@ -41,7 +41,7 @@ export type KitWorldStartOptions = {
 
 /** A warm-up of the host's draw: `start` with the light state that set it off (`lights`, as `LightBudget.check` words it), `end` with its length. */
 export type KitWarmUpEvent =
-  | { readonly phase: 'start'; readonly lights: string; readonly expected: string; readonly strays: readonly string[] }
+  | { readonly phase: 'start'; readonly reason: 'first' | 'lights_changed'; readonly lights: string; readonly expected: string; readonly strays: readonly string[] }
   | { readonly phase: 'end'; readonly ms: number; readonly failed: boolean }
 
 export type KitWorldRender = {
@@ -103,9 +103,11 @@ export function createRender(deps: RenderDeps): KitWorldRender {
     // a failed warm-up is thrown from the next frame of this system, where the scheduler reports it like any other system error
     let failure: { readonly error: unknown } | undefined
     const warmUp = (lights: string, expected: string, strays: readonly string[]): void => {
+      // the first one links the scene as loaded; any later one means the lights' program key changed while playing
+      const reason = budget.isWarmedUp() ? 'lights_changed' : 'first'
       warming = true
       const started = performance.now()
-      onWarmUp?.({ phase: 'start', lights, expected, strays })
+      onWarmUp?.({ phase: 'start', reason, lights, expected, strays })
       void budget.warmUpAsync().then(
         () => {
           warming = false
