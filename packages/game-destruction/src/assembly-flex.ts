@@ -1,5 +1,7 @@
 import { rotateVec, vec } from './math'
-import type { JointKind, MaterialDef, Quat, Vec3 } from './types'
+import type { AssemblyFlex, FlexLoad, JointKind, MaterialDef, Quat, Vec3 } from './types'
+
+export type { AssemblyFlex, FlexLoad } from './types'
 
 /*
  * How an assembly of parts (a table, a bench, a frame of boards) gives under its own weight: spec 023.
@@ -34,11 +36,6 @@ export interface FlexJoint {
   readonly position: Vec3
 }
 
-/** Something that stands on the assembly and is no part of it (a crate on a table): its weight, where it stands. */
-export interface FlexLoad {
-  readonly position: Vec3
-  readonly mass: number
-}
 
 export interface AssemblyFlexInput {
   /** Every part that holds or held: what is left and what has just gone (`lost`). */
@@ -56,26 +53,6 @@ export interface AssemblyFlexInput {
   readonly gravity?: number
 }
 
-export interface AssemblyFlex {
-  /** Mass (kg) and centre of mass (object frame) of the parts left (not of the `loads` on them), before they sag. */
-  readonly mass: number
-  readonly centre: Vec3
-  /** How far that centre of mass moves when what is left sags under its weight and its loads (m, object frame). */
-  readonly shift: Vec3
-  /** Elastic energy (J) let go when the supports of the lost parts went: the work the frame does going from the shape it had to the one it settles in. */
-  readonly released: number
-  /**
-   * The rigid motion that energy starts: a turn of `rate` rad/s about the line through `point` along `axis` (object frame, on the floor), the edge of its feet the piece is
-   * nearest to going over; positive by the right hand takes the centre of mass outward. `energy` (J) is what that turn carries, of the parts and their loads together, and
-   * `barrier` (J) what it takes to lift their centre of mass, sagged, over that edge: with more energy than barrier it goes over. Null when nothing was lost or the frame
-   * does not move that way.
-   */
-  readonly spin: { readonly point: Vec3; readonly axis: Vec3; readonly rate: number; readonly energy: number; readonly barrier: number } | null
-  /** The points of the feet that hold what is left (object frame). */
-  readonly feet: readonly Vec3[]
-  /** Displacement (m) of the point of part `id` nearest to `point` once what is left has sagged; null when the part is not in the frame. */
-  deflection(id: string, point: Vec3): Vec3 | null
-}
 
 /** A fastener of a joint kind as the catalogue's furniture is built: its diameter (mm) and how its stiffness is taken (spec 023, table 2). */
 interface Fastener {
