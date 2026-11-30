@@ -73,3 +73,34 @@ describe('the wall of the houses, shot at one place by every kind of gun, still 
     })
   }
 })
+
+/** The pieces of the wall's units that fly (rigid debris) whose middle is still inside the wall's own slab, near the place the grenade struck. */
+const bricksInTheWall = (room: TestRoom): { inWall: number; thrown: number } => {
+  let inWall = 0, thrown = 0
+  room.scene.traverse((node) => {
+    if (node.name !== 'fragment' || !node.visible) return
+    thrown++
+    if (Math.abs(node.position.z - WALL_Z) < 0.075 && Math.abs(node.position.x - SPOT[0]) < 1.5 && node.position.y > 0.3) inWall++
+  })
+  return { inWall, thrown }
+}
+
+describe('the wall of the houses opened by a grenade at its face', () => {
+  for (const shotsFirst of [false, true]) {
+    it(`${shotsFirst ? 'after a pistol, a shotgun and a rifle at the spot, ' : ''}an M32 round throws the bricks out of the wall, not into a plate of bricks standing in the hole`, () => {
+      const { room, explosions, fire } = houseWallRoom()
+      if (shotsFirst) for (const gun of GUNS) fire(gun, SPOT, 4)
+      const before = explosions.length
+      fire('m32_mgl', SPOT, 1)
+      run(room, 4, () => explosions.length > before)
+      expect(explosions.length).toBeGreaterThan(before)
+      run(room, 3)
+      const { inWall, thrown } = bricksInTheWall(room)
+      expect(thrown).toBeGreaterThan(10)
+      // the odd one may lie in the sill of the hole; the bricks the wave broke out are gone from it
+      expect(inWall, `${inWall} of ${thrown} bricks still stand in the wall`).toBeLessThanOrEqual(Math.max(3, thrown * 0.1))
+      // and the hole is open through the wall where it struck
+      expect(room.world.raycast([SPOT[0], SPOT[1], STAND_Z], [0, 0, -1], 10)?.object).not.toBe('target_wall')
+    })
+  }
+})
