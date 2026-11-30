@@ -47,11 +47,11 @@ const buildUpper = (kit: ModelKit, group: THREE_NS.Group, slide: THREE_NS.Group,
   box(group, 0.0024, SLIDE_HEIGHT * 0.9, WIDTH + 0.0004, M.dark, slideLength, 0, 0)
   for (let i = 0; i < 9; i++) box(slide, 0.0022, SLIDE_HEIGHT * 0.66, WIDTH + 0.0012, M.dark, 0.008 + i * 0.0048, -0.003, 0)
   box(slide, length * 0.08, 0.003, WIDTH * 0.5, M.hole, length * 0.42, SLIDE_HEIGHT / 2, WIDTH * 0.12)
-  box(slide, 0.007, 0.006, 0.014, M.dark, 0.008, SLIDE_HEIGHT / 2 + 0.003, 0)
+  const rearSight = box(slide, 0.007, 0.006, 0.014, M.dark, 0.008, SLIDE_HEIGHT / 2 + 0.003, 0)
   box(slide, 0.003, 0.002, 0.004, M.hole, 0.008, SLIDE_HEIGHT / 2 + 0.005, 0)
   box(group, barrelLength * 0.9, 0.004, WIDTH * 0.42, metal, slideLength + barrelLength * 0.5, SLIDE_HEIGHT / 2 + 0.002, 0)
   for (let i = 0; i < 7; i++) box(group, 0.004, 0.0015, WIDTH * 0.43, M.hole, slideLength + 0.01 + i * 0.013, SLIDE_HEIGHT / 2 + 0.004, 0)
-  box(group, 0.004, 0.006, 0.004, M.dark, length - 0.006, SLIDE_HEIGHT / 2 + 0.006, 0)
+  parts.sights = [rearSight, box(group, 0.004, 0.006, 0.004, M.dark, length - 0.006, SLIDE_HEIGHT / 2 + 0.006, 0)]
   // the triangular nose of the barrel on the front face: narrow at the rail, wide at the frame
   const nose = plate(kit, group, [[-WIDTH / 2, -SLIDE_HEIGHT / 2 + 0.002], [WIDTH / 2, -SLIDE_HEIGHT / 2 + 0.002], [WIDTH * 0.16, SLIDE_HEIGHT / 2 - 0.002], [-WIDTH * 0.16, SLIDE_HEIGHT / 2 - 0.002]], null, 0.003, metal)
   nose.rotation.y = Math.PI / 2
