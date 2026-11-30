@@ -31,6 +31,15 @@ describe('the loop', () => {
     expect(world.start({ render: true })).toBeTypeOf('function')
   })
 
+  it('a measuring probe times the parts of the draw apart, the main pass where a new material links its program', async () => {
+    const world = await track(makeWorld())
+    const entered: string[] = []
+    world.frame.scheduler.systemProbe = { enter: (id) => void entered.push(id), leave: () => undefined }
+    world.render()
+    world.frame.scheduler.systemProbe = undefined
+    expect(entered).toEqual(['render.before', 'render.main', 'render.extra', 'render.after'])
+  })
+
   it('answers a second start while the loop runs with the same stop', async () => {
     const world = await track(makeWorld())
     const stop = world.start({ render: false })

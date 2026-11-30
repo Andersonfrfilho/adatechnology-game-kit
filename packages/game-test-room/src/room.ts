@@ -3779,7 +3779,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   }
   const roomMetricIds: readonly RoomMetricId[] = options.metrics === false ? [] : options.metrics ?? ROOM_METRICS
   const roomMetrics = createRoomMetrics({ gl, destruction: renderer, fluids: fluidView, effects: vfx.world, ids: roomMetricIds, blast: blastSettings.last })
-  const perfChannel = createPerfChannel({ log, t, scheduler, canvas: dom, counts: () => perfCountsOf({ destruction: renderer, fluids: fluidView, effects: vfx.world, gl, ...(kit.physics.services ? { physics: kit.physics.services.world } : {}) }) })
+  const perfChannel = createPerfChannel({ log, t, scheduler, canvas: dom, programs: () => (gl as { info?: { programs?: readonly unknown[] | null } }).info?.programs?.length ?? 0, counts: () => perfCountsOf({ destruction: renderer, fluids: fluidView, effects: vfx.world, gl, ...(kit.physics.services ? { physics: kit.physics.services.world } : {}) }) })
   // CLAUDE.md, "Memória": after each clear the GPU counts come back to the scenery; when they keep growing clear after clear the room says so on screen
   const MEMORY_CLEARS = 4
   const memoryWatch = createMemoryWatch({
@@ -5152,6 +5152,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   if (ownRenderer) {
     kit.start({
       onFrame: (realSeconds) => (perfChannel.frameStart(), roomMetrics.frame(realSeconds)),
+      onWarmUp: (event) => perfChannel.warmUp(event),
       skipSimulation: () => scenarioRunning,
       renderHooks: {
         beforeRender: () => {
@@ -5163,7 +5164,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
           if (view === camera && cameraMode === 'first') drawFirstPersonLayer()
           moduleViews.render(scene)
         },
-        afterRender: () => (roomMetrics.rendered(), perfChannel.frameEnd()),
+        afterRender: () => roomMetrics.rendered(),
       },
     })
     ownsLoop = kit.isLooping

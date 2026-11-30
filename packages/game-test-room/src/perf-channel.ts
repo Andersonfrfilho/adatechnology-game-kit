@@ -14,7 +14,13 @@ export interface PerfChannelOptions {
   readonly t: (key: string, vars?: Record<string, string | number>) => string
   readonly counts: () => PerfCounts
   /** The room's scheduler: its per-phase times and its per-system probe (left alone when a measuring tool already set one). */
-  readonly scheduler: { systemProbe: { enter(id: string): void; leave(id: string): void } | undefined; stats(): { readonly phaseMs: Readonly<Record<string, number>> } }
+  readonly scheduler: {
+    systemProbe: { enter(id: string): void; leave(id: string): void } | undefined
+    stats(): { readonly phaseMs: Readonly<Record<string, number>> }
+    add(system: (ctx: { readonly scripted: boolean }) => void, options: { readonly phase: 'render'; readonly order: number; readonly id: string }): () => void
+  }
+  /** WebGL programs the renderer holds now (`renderer.info.programs.length`). */
+  readonly programs?: () => number
   readonly canvas?: HTMLCanvasElement
 }
 
@@ -22,6 +28,8 @@ export interface PerfChannelOptions {
 export interface PerfChannel {
   frameStart(): void
   frameEnd(): void
+  /** A line for the host's shader warm-up (the scene's lights changed and every lit material is linked again): when, why, how long. */
+  warmUp(event: { readonly phase: 'start'; readonly lights: string; readonly expected: string; readonly strays: readonly string[] } | { readonly phase: 'end'; readonly ms: number; readonly failed: boolean }): void
   /** The earlier session that never ended (the tab froze or was killed), for the panel's download button. */
   readonly previous: PreviousSession | undefined
   dispose(): void
@@ -103,6 +111,7 @@ export function createPerfChannel(options: PerfChannelOptions): PerfChannel {
     log,
     counts: options.counts,
     phases: () => options.scheduler.stats().phaseMs,
+    ...(options.programs ? { programs: options.programs } : {}),
     texts: {
       second: (v) => t('perf.second', v),
       slowFrame: (v) => t('perf.slow_frame', v),
@@ -150,19 +159,40 @@ export function createPerfChannel(options: PerfChannelOptions): PerfChannel {
   }
   if (typeof window !== 'undefined') window.addEventListener('pagehide', onLeave)
   let lastFlush = 0
+  // the frame ends after the last system of the render phase, the draw included: its time and the programs it linked are the frame's
+  const FRAME_END_ORDER = 1_000_000
+  // only the page's own loop opens a frame (`frameStart` from its onFrame): a room stepped by a script never writes these lines
+  let frameOpen = false
+  const endFrame = (): void => {
+    if (!frameOpen) return
+    frameOpen = false
+    if (!announced) announce()
+    recorder.frameEnd()
+    const at = recorder.heartbeat().at
+    if (at - lastFlush < FLUSH_MS) return
+    lastFlush = at
+    persistence.flush()
+  }
+  const removeEnd = options.scheduler.add((ctx) => {
+    if (!ctx.scripted) endFrame()
+  }, { phase: 'render', order: FRAME_END_ORDER, id: 'room.perf-frame-end' })
   return {
-    frameStart: () => recorder.frameStart(),
-    frameEnd() {
-      if (!announced) announce()
-      recorder.frameEnd()
-      const at = recorder.heartbeat().at
-      if (at - lastFlush < FLUSH_MS) return
-      lastFlush = at
-      persistence.flush()
+    frameStart() {
+      frameOpen = true
+      recorder.frameStart()
+    },
+    frameEnd: endFrame,
+    warmUp(event) {
+      if (event.phase === 'start') {
+        log.add({ channel: 'perf', type: 'shader_warmup', text: t('perf.warmup_start', { lights: event.lights, expected: event.expected }), data: { ...event } })
+        return
+      }
+      log.add({ channel: 'perf', type: 'shader_warmup_end', text: t('perf.warmup_end', { ms: event.ms.toFixed(0) }), data: { ...event, ms: Math.round(event.ms) } })
     },
     previous,
     dispose() {
       stopObservers()
+      removeEnd()
       if (options.scheduler.systemProbe === recorder.probe) options.scheduler.systemProbe = undefined
       if (typeof window !== 'undefined') window.removeEventListener('pagehide', onLeave)
       onLeave()
