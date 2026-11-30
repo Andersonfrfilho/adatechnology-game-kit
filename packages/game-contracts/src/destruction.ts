@@ -869,6 +869,11 @@ export interface Fragment {
   inner?: boolean
   /** Whole units of a wall of laid units, come off at their joints (bricks, not a broken face): the renderer draws them in the unit's colour. */
   unit?: boolean
+  /**
+   * The fragment's own outline across its x and y, in shares of its size (-0.5 to 0.5), drawn through its z: a piece of a plate that broke along its cracks falls as
+   * the piece it was, not as a box or a shard of any shape.
+   */
+  outline?: readonly (readonly [number, number])[]
 }
 
 export interface FragmentMark {

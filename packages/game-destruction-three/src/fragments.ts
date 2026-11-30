@@ -469,6 +469,7 @@ export class FragmentSystem {
    * board ends in torn strands at +x; the rest are boxes.
    */
   private geometryOf(f: Fragment): THREE_NS.BufferGeometry {
+    if (f.outline && f.outline.length >= 3) return this.outlineGeometry(f.outline)
     const seed = hashString(f.id)
     if (f.shape === 'shard') return this.shardGeometry(seed)
     if (f.shape === 'splinter') return this.sharedGeometry('sliver', seed)
@@ -479,6 +480,20 @@ export class FragmentSystem {
     // whole bricks and blocks that came out at their joints keep their faces (a laid unit is a brick, not a broken lump); a broken face of it is rubble
     if (f.shape === 'chunk' && !f.unit && this.o.crumbles?.(f.material)) return this.sharedGeometry('rubble', seed)
     return this.box
+  }
+
+  /** A fragment's own outline drawn through its depth (`Fragment.outline`): its geometry is its own, freed when it goes (`dropOwn`), never drawn by an instance. */
+  private outlineGeometry(outline: readonly (readonly [number, number])[]): THREE_NS.BufferGeometry {
+    const shape = new this.THREE.Shape(outline.map(([x, y]) => new this.THREE.Vector2(x, y)))
+    const g = new this.THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false })
+    g.translate(0, 0, -0.5)
+    g.userData.fragmentOwn = true
+    return g
+  }
+
+  /** Frees the geometry a fragment owns (its outline's) once its mesh has left the scene for good. */
+  private dropOwn(f: Live): void {
+    if (f.mesh.geometry.userData.fragmentOwn === true) f.mesh.geometry.dispose()
   }
 
   private markGeometry: THREE_NS.CircleGeometry | null = null
@@ -771,6 +786,7 @@ export class FragmentSystem {
           this.instances.remove(f.mesh)
           this.o.scene.remove(f.mesh)
           this.release(f)
+          this.dropOwn(f)
           f.isActive = false
           this.active.splice(i, 1)
           this.list.splice(this.list.indexOf(f), 1)
@@ -802,6 +818,7 @@ export class FragmentSystem {
     this.instances.remove(f.mesh)
     this.o.scene.remove(f.mesh)
     this.release(f)
+    this.dropOwn(f)
     this.deactivate(f)
     f.deadline = Infinity
     this.list.splice(i, 1)
@@ -1553,6 +1570,7 @@ export class FragmentSystem {
         this.instances.remove(this.list[i].mesh)
         this.o.scene.remove(this.list[i].mesh)
         this.release(this.list[i])
+        this.dropOwn(this.list[i])
         this.deactivate(this.list[i])
         this.list[i].deadline = Infinity
         this.list.splice(i, 1)
@@ -1566,6 +1584,7 @@ export class FragmentSystem {
     for (const f of this.list) {
       this.o.scene.remove(f.mesh)
       this.release(f)
+      this.dropOwn(f)
     }
     this.list.length = 0
     this.active.length = 0

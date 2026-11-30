@@ -84,7 +84,7 @@ const COVERINGS = {
 
 describe('a ceramic covering bonded on what carries it (floor tile, wall tile, baseboard)', () => {
   for (const [name, c] of Object.entries(COVERINGS)) {
-    it(`${name}: a rifle round breaks off the whole piece of ceramic it lands on, in shards, not a crater a round wide`, () => {
+    it(`${name}: a rifle round breaks the ceramic out where it lands, a few centimetres across (a handful of the pieces its cracks make), not the whole piece the world counts it by`, () => {
       const world = createDestruction({ seed: 5 })
       const id = world.add({ parts: [c.carrier, c.plate], joints: [{ id: 'bond', a: 'plate', b: c.carrier.id, kind: c.joint, strength: 200 }] }, { id: 'target' })
       const events: DestructionEvent[] = []
@@ -93,12 +93,12 @@ describe('a ceramic covering bonded on what carries it (floor tile, wall tile, b
       world.update(0.1)
       const chips = events.filter((e): e is Extract<DestructionEvent, { type: 'chip' }> => e.type === 'chip' && e.part === 'plate')
       expect(chips.length).toBeGreaterThan(0)
-      // the piece is the ceramic's own size (its fragment size, about 12 cm), across the face, not the few centimetres of a crater
       const face = (chip: (typeof chips)[number]) => [...chip.size].sort((a, b) => b - a).slice(0, 2)
-      for (const chip of chips) for (const side of face(chip)) expect(side, name).toBeGreaterThan(0.1)
-      const shards = chips.flatMap((chip) => chip.fragments)
-      expect(shards.length).toBeGreaterThan(0)
-      expect(shards.every((f) => f.material === 'ceramic' && f.shape === 'shard')).toBe(true)
+      for (const chip of chips) for (const side of face(chip)) {
+        expect(side, name).toBeGreaterThan(0.03)
+        expect(side, name).toBeLessThan(0.1)
+      }
+      expect(chips.flatMap((chip) => chip.fragments).length).toBeGreaterThan(0)
       expect(world.part(id, 'plate')!.status).not.toBe('broken')
     })
   }

@@ -1,6 +1,7 @@
 import type * as THREE_NS from 'three'
 import type { MaterialId, PartSettlement, Vec3 } from '@adatechnology/game-destruction'
-import type { PlatePiece, PlateRect } from './plate-cut'
+import type { PlateRect } from './plate-cut'
+import type { PlatePiece } from './plate-fracture'
 import type { Piece } from './types'
 
 /** A box of a part of a piece: centre and half sizes in the piece's frame from its centre of mass, and how it is turned in that frame (none: square to it). */
@@ -116,7 +117,7 @@ export interface MeshVis {
   /** Counts every write of the positions the part is measured by (`Visuals.positionsOf`): the same count is the same vertices, so `drawnSolidsOf` reads none of them. */
   shapeVersion: number
   /** The holes chips broke through the plate the mesh draws (`Visuals.cutPlate`), on its face, and the solids its builder listed before them (`userData.solids`, put back on restore). */
-  plateCuts?: { readonly cuts: PlateRect[]; readonly solids: unknown; readonly pieces?: readonly PlatePiece[]; readonly gone?: Set<number> }
+  plateCuts?: { readonly cuts: PlateRect[]; readonly solids: unknown; readonly pieces?: readonly PlatePiece[]; readonly gone?: Set<number>; readonly cracked?: Set<string> }
   charK: number
   charHex: number
   glowHex: number

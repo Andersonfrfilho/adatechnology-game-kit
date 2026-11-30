@@ -19,7 +19,7 @@ import type { Bound, HostVis, MeshVis, PartBox, PartVis, PieceBody, PieceRound }
 import { isTurned } from './internal'
 import { drawnSolidsOf } from './drawn-solids'
 import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-strike'
-import { cutPlateMesh, uncutPlate } from './plate-cut'
+import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plate-cut'
 import { builtSolidsOf, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
 import { BodyFires } from './body-fires'
@@ -363,6 +363,8 @@ const DEBRIS_RAY_STEPS = 8
 const DEBRIS_RAY_PAST = 0.002
 /** Share of a brittle material's mean piece (`fragmentSize`) a plate of it breaks into pieces of (`fracturePieces`): the cracks of a tile cut its pieces smaller than a chunk. */
 const PLATE_PIECE_SHARE = 0.6
+/** Metres a second each way the pieces a plate lost spread off the way the chip went. */
+const PLATE_PIECE_SPREAD = 0.8
 /** Slower than this (m/s) a piece lies still for `checkUndermined`. */
 const UNDERMINED_STILL = 0.05
 const SOLID_WELD = 1e-4
@@ -529,6 +531,8 @@ class Renderer implements DestructionRenderer {
   private readonly gravity: number
   private readonly autoSplit: boolean
   private readonly maxFragments: number
+  /** Counts the pieces of broken plates made into fragments (`platePieces`): each fragment's id is its own. */
+  private platePiecesMade = 0
   /** The debris policy of blasts (`RendererOptions.blastDebris`), or null: a host that sets nothing wakes and loosens everything in the blast's frame, as before. */
   private readonly blastDebris: ResolvedBlastDebris | null
   private readonly blastWakes: BlastWakes | null
@@ -2681,7 +2685,13 @@ class Renderer implements DestructionRenderer {
     const def = pv ? this.world.materials.get(pv.material) : undefined
     const color = (pv ? this.partColor(pv, def) : null) ?? fallbackColor(def)
     const maxAlive = this.low ? Math.floor(this.maxFragments / 2) : this.maxFragments
-    for (const fr of ev.fragments) {
+    const T = this.THREE
+    const center = new T.Vector3(ev.center[0], ev.center[1], ev.center[2])
+    const rotation = new T.Quaternion(ev.rotation[0], ev.rotation[1], ev.rotation[2], ev.rotation[3])
+    // a brittle plate the piece went through (a tile) breaks along its cracks: what falls is the pieces it lost, as they were, in place of the world's blocks
+    const plate = pv && !ev.torn ? this.cutPlate(pv, ev, center, rotation) : null
+    const fallen = plate && plate.taken.length > 0 ? this.platePieces(plate.taken, ev, def) : ev.fragments
+    for (const fr of fallen) {
       const fdef = this.world.materials.get(fr.material)
       // the inside of the material (fresh wood) when the piece came from it, else the part's colour
       const tone = fragmentTone(fdef, fr, fdef === def ? color : fallbackColor(fdef))
@@ -2697,13 +2707,10 @@ class Renderer implements DestructionRenderer {
       return
     }
     // the holes and spalls drawn on the unit leave with it (also those on the wall a beam is drawn inside), and on the ragged edge of plaster around it
-    const T = this.THREE
-    const center = new T.Vector3(ev.center[0], ev.center[1], ev.center[2])
     const half = new T.Vector3(ev.size[0] / 2 + CHIP_DECAL_EDGE, ev.size[1] / 2 + CHIP_DECAL_EDGE, ev.size[2] / 2 + CHIP_DECAL_EDGE)
-    const rotation = new T.Quaternion(ev.rotation[0], ev.rotation[1], ev.rotation[2], ev.rotation[3])
     for (const part of this.bounds.get(ev.object)?.parts.values() ?? []) for (const mv of part.meshes) this.visuals.clearDecals(mv, center, half, rotation)
     this.vfx.peekWorkshop()?.decals.clearInside(ev.center, [half.x, half.y, half.z], ev.rotation)
-    if (pv) this.drawChipGap(pv, ev, center, rotation)
+    if (pv && !plate) this.drawChipGap(pv, ev, center, rotation)
     // a puff of the unit's own dust; not the bullet impact effect, which would leave its black mark on the hole the unit left
     this.vfx.burst('dust', ev.center, [0, 1, 0], ev.units ? Math.min(40, 8 + ev.units.length) : 8, ev.units ? 1.6 : 0.8, { color })
     this.impactSound(pv?.material ?? '', ev.center, 0.7, ev.blow)
@@ -2714,20 +2721,46 @@ class Renderer implements DestructionRenderer {
    * as wide as the unit there, so the bars it bared show in a hole and not on a smooth face. A plate it went through (a tile) is cut through instead (`cutPlateMesh`).
    * A drawing that cuts its own gaps (the house's breach, `drawnSpalls`) takes none.
    */
+  /**
+   * A plate the piece went through (a tile on its wall): the hole is cut in it, its sides in the broken material, instead of a patch on its face. A brittle one (a ceramic
+   * tile, a paving slab) breaks along cracks into pieces of the sizes its material gives, not by the world's grid. Null when the mesh is no plate this cuts.
+   */
+  private cutPlate(pv: PartVis, ev: Ev<'chip'>, center: THREE_NS.Vector3, rotation: THREE_NS.Quaternion): PlateCut | null {
+    const mv = this.nearestMesh(pv, center)
+    if (!mv || (mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(ev.part)) return null
+    const def = this.world.materials.get(pv.material)
+    const inner = def?.visual?.innerColor ?? fallbackColor(def)
+    const brittle = def?.fracture === 'shatter' || def?.fracture === 'crumble'
+    const pieceSize = def?.fragmentSize ? (def.fragmentSize[0] + def.fragmentSize[1]) / 2 : 0
+    const look = brittle && pieceSize > 0 ? { inside: inner, fracture: { spacing: pieceSize * PLATE_PIECE_SHARE, seed: hashString(`${ev.object}|${ev.part}`) } } : { inside: inner }
+    const cut = cutPlateMesh(this.THREE, mv, { center, size: ev.size, rotation }, look)
+    if (cut) this.staticDirty.add(ev.object)
+    return cut
+  }
+
+  /**
+   * The pieces a brittle plate lost (`cutPlate`) as fragments of its material, each the piece it was (`Fragment.outline`), going the way the world's own pieces of the chip
+   * went (their mean speed), a little spread, and as heavy as their share of the plate.
+   */
+  private platePieces(taken: readonly TakenPiece[], ev: Ev<'chip'>, def: MaterialDef | undefined): Fragment[] {
+    const n = Math.max(1, ev.fragments.length)
+    const mean: Vec3 = [0, 1, 2].map((k) => ev.fragments.reduce((sum, f) => sum + (f.velocity[k] ?? 0), 0) / n) as unknown as Vec3
+    const density = def?.density ?? 2000
+    return taken.map((piece, i) => {
+      const spread = (): number => (this.rng() - 0.5) * PLATE_PIECE_SPREAD
+      const area = piece.size[0] * piece.size[1] * Math.abs(piece.outline.reduce((sum, p, k) => { const q = piece.outline[(k + 1) % piece.outline.length]!; return sum + p[0] * q[1] - q[0] * p[1] }, 0)) / 2
+      return {
+        id: `${ev.object}|${ev.part}#plate${this.platePiecesMade++}_${i}`, part: ev.part, material: ev.fragments[0]?.material ?? 'ceramic', shape: 'shard', center: piece.center, size: piece.size,
+        rotation: piece.rotation, velocity: [mean[0] + spread(), mean[1] + spread(), mean[2] + spread()], angularVelocity: [0, 0, 0], mass: density * area * piece.size[2], outline: piece.outline,
+      }
+    })
+  }
+
   private drawChipGap(pv: PartVis, ev: Ev<'chip'>, center: THREE_NS.Vector3, rotation: THREE_NS.Quaternion): void {
     const mv = this.nearestMesh(pv, center)
     if (!mv || (mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(ev.part)) return
     const def = this.world.materials.get(pv.material)
     const inner = def?.visual?.innerColor ?? fallbackColor(def)
-    // a plate the piece went through (a tile on its wall) has the hole in it, its sides in the broken material: no patch on its face
-    // a brittle one (a ceramic tile, a paving slab) breaks along cracks into pieces of the sizes its material gives, not by the world's grid of them
-    const brittle = def?.fracture === 'shatter' || def?.fracture === 'crumble'
-    const pieceSize = def?.fragmentSize ? (def.fragmentSize[0] + def.fragmentSize[1]) / 2 : 0
-    const look = brittle && pieceSize > 0 ? { inside: inner, fracture: { spacing: pieceSize * PLATE_PIECE_SHARE, seed: hashString(`${ev.object}|${ev.part}`) } } : { inside: inner }
-    if (cutPlateMesh(this.THREE, mv, { center, size: ev.size, rotation }, look)) {
-      this.staticDirty.add(ev.object)
-      return
-    }
     // darkened channel by channel on the hex as drawn (a three.js Color would darken it in linear space and give it back lighter)
     const color = [16, 8, 0].reduce((hex, shift) => hex | (Math.round(((inner >> shift) & 0xff) * CHIP_GAP_SHADE) << shift), 0)
     const box = this.visuals.worldBox(mv, new this.THREE.Box3())

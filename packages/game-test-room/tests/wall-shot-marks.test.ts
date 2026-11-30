@@ -76,6 +76,14 @@ describe('the marks of rounds on the wall of the houses', () => {
     let leaning = 0
     for (let i = 0; i < normals.count; i++) if (Math.abs(normals.getX(i)) > 0.2 && Math.abs(normals.getY(i)) > 0.2) leaning++
     expect(leaning, 'sides of the hole off the grid').toBeGreaterThan(8)
+    // what fell of it is the pieces its cracks made, each its own outline (not boxes or shards of any shape): two or three a round
+    let pieces = 0
+    room.scene.traverse((node) => {
+      const mesh = node as THREE.Mesh
+      if (mesh.isMesh && node.name === 'fragment' && mesh.geometry.userData.fragmentOwn === true) pieces++
+    })
+    expect(pieces, 'pieces of the tile that fell').toBeGreaterThanOrEqual(3)
+    expect(pieces, 'pieces of the tile that fell').toBeLessThanOrEqual(3 * 4)
     // and what is left of it collides as it is drawn
     expect((tile!.userData.solids as unknown[]).length).toBeGreaterThan(1)
   })
