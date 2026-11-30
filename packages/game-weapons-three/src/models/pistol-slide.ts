@@ -51,14 +51,12 @@ export function buildSlide(kit: ModelKit, slide: THREE.Group, parts: ModelParts,
   cylinderX(slide, 0.0034, 0.005, M.hole, L + 0.0025, muzzleY, 0, 12)
   const top = slideHeight / 2
   if (style.sight === 'u' || style.sight === '3dot') {
-    box(slide, 0.004, 0.007, 0.004, M.dark, L - 0.008, top + 0.0035, 0)
+    parts.sights = [box(slide, 0.004, 0.007, 0.004, M.dark, L - 0.008, top + 0.0035, 0), box(slide, 0.008, 0.007, 0.016, M.dark, 0.009, top + 0.0035, 0)]
     box(slide, 0.0022, 0.0022, 0.0046, M.white, L - 0.008, top + 0.0058, 0)
-    box(slide, 0.008, 0.007, 0.016, M.dark, 0.009, top + 0.0035, 0)
     if (style.sight === 'u') box(slide, 0.004, 0.002, 0.0122, M.white, 0.009, top + 0.006, 0)
     else box(slide, 0.0022, 0.0022, 0.0166, M.white, 0.009, top + 0.0058, 0)
   } else {
-    box(slide, 0.006, 0.004, 0.003, M.dark, L - 0.006, top + 0.002, 0)
-    box(slide, 0.006, 0.004, 0.012, M.dark, 0.008, top + 0.002, 0)
+    parts.sights = [box(slide, 0.006, 0.004, 0.003, M.dark, L - 0.006, top + 0.002, 0), box(slide, 0.006, 0.004, 0.012, M.dark, 0.008, top + 0.002, 0)]
   }
   if (style.decock === 'slide') {
     box(slide, 0.012, 0.008, 0.004, M.dark, 0.02, slideHeight * 0.15, slideWidth / 2 + 0.002, 0.3)
