@@ -34,3 +34,37 @@ const ROUND_SIDES = 0.05
 /** Whether a solid is a straight round cylinder along its own y: drawn as one, with the two halves across it alike. */
 export const isRoundSolid = (solid: { readonly half: readonly number[]; readonly kind?: string }): boolean =>
   solid.kind === 'cylinder' && Math.abs(solid.half[0]! - solid.half[2]!) <= ROUND_SIDES * Math.max(solid.half[0]!, solid.half[2]!)
+
+/**
+ * What another drawing that took a range of a mesh over collides as (`userData.drawnSolids`): the breach of a house wall collapses the wall's range (`userData.collapsedRanges`) and
+ * draws it again with its gaps, and lists here, by the range it took (`v0` to `v1`, vertices of the mesh), the boxes of what still stands, in the mesh's space. `version`
+ * (`userData.drawnSolidsVersion`) changes whenever a list does.
+ */
+export interface TakenOverSolids {
+  readonly v0: number
+  readonly v1: number
+  readonly solids: readonly BuiltSolid[]
+}
+
+const isTakenOver = (value: unknown): value is TakenOverSolids => {
+  if (typeof value !== 'object' || value === null) return false
+  const entry = value as { v0?: unknown; v1?: unknown; solids?: unknown }
+  return typeof entry.v0 === 'number' && typeof entry.v1 === 'number' && Array.isArray(entry.solids) && entry.solids.every(isBuiltSolid)
+}
+
+/**
+ * The boxes another drawing says stand of the vertices `from` to `to` of the mesh it took over (`TakenOverSolids`), or null when no drawing took them over. An empty list is
+ * a range taken over with nothing left standing. Read as data: a list with one entry that is not one is not used.
+ */
+export const takenOverSolidsOf = (mesh: { readonly userData: Record<string, unknown> }, from: number, to: number): readonly BuiltSolid[] | null => {
+  const list = mesh.userData.drawnSolids
+  if (!Array.isArray(list) || !list.every(isTakenOver)) return null
+  const met = list.filter((entry) => entry.v0 < to && entry.v1 > from)
+  return met.length > 0 ? met.flatMap((entry) => entry.solids) : null
+}
+
+/** The version of the lists of `takenOverSolidsOf` (0 when there are none). */
+export const takenOverVersionOf = (mesh: { readonly userData: Record<string, unknown> }): number => {
+  const version = mesh.userData.drawnSolidsVersion
+  return typeof version === 'number' ? version : 0
+}

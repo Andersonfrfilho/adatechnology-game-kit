@@ -18,7 +18,7 @@ import { GroundSpots } from './ground'
 import type { Bound, HostVis, MeshVis, PartBox, PartVis, PieceBody, PieceRound } from './internal'
 import { isTurned } from './internal'
 import { drawnSolidsOf } from './drawn-solids'
-import { builtSolidsOf, isRoundSolid } from './built-solids'
+import { builtSolidsOf, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
 import type { BuiltSolid } from './built-solids'
 import { OWN_MESH, RANGED, hollowBoxesOf } from './drawn-boxes'
@@ -557,6 +557,8 @@ class Renderer implements DestructionRenderer {
   private readonly solidsOut = new Map<string, readonly StaticSolid[]>()
   /** Objects to measure again; `staticAll` measures every one. */
   private readonly staticDirty = new Set<string>()
+  /** The sum of `takenOverVersionOf` over the meshes of each fixed object at its last measure (`staticNow`). */
+  private readonly takenVersions = new Map<string, number>()
   private staticAll = true
   /** The periodic refresh: the objects still to measure again in this round, a slice per call. */
   private staticRound: string[] = []
@@ -1987,10 +1989,14 @@ class Renderer implements DestructionRenderer {
         this.staticBoxes.delete(b.id)
         this.solidStale.delete(b.id)
         this.rootMatrices.delete(b.id)
+        this.takenVersions.delete(b.id)
         return
       }
       const out: number[] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]
+      // what another drawing says stands of a range it took over (`takenOverSolidsOf`) changes without the mesh moving: its version is read too
+      let taken = 0
       for (const mv of this.meshesOf(b)) {
+        if (!mv.loose && this.visuals.shown(mv)) taken += takenOverVersionOf(mv.mesh)
         if (mv.host || mv.loose || !this.visuals.shown(mv)) continue
         this.visuals.worldBox(mv, box)
         if (box.isEmpty() || box.max.x - box.min.x > STATIC_SPAN || box.max.z - box.min.z > STATIC_SPAN) continue
@@ -2005,7 +2011,9 @@ class Renderer implements DestructionRenderer {
       b.root.updateWorldMatrix(true, false)
       const matrix = b.root.matrixWorld.elements
       const placed = this.rootMatrices.get(b.id)
-      if (force || !was || was.length !== next.length || next.some((v, k) => Math.abs(v - was[k]) > 1e-6) || !placed || matrix.some((v, k) => v !== placed[k])) this.solidStale.add(b.id)
+      const takenBefore = this.takenVersions.get(b.id) ?? 0
+      if (force || taken !== takenBefore || !was || was.length !== next.length || next.some((v, k) => Math.abs(v - was[k]) > 1e-6) || !placed || matrix.some((v, k) => v !== placed[k])) this.solidStale.add(b.id)
+      this.takenVersions.set(b.id, taken)
       this.rootMatrices.set(b.id, [...matrix])
       this.staticBoxes.set(b.id, next)
     }
@@ -2016,10 +2024,12 @@ class Renderer implements DestructionRenderer {
         this.staticBoxes.delete(id)
         this.solidStale.delete(id)
         this.rootMatrices.delete(id)
+        this.takenVersions.delete(id)
       }
     }
     if (this.staticAll) {
       this.staticBoxes.clear()
+      this.takenVersions.clear()
       for (const b of this.bounds.values()) measure(b, true)
       this.staticRound = []
     } else {

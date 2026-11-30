@@ -4,7 +4,7 @@ import type { WorkerCoordinator } from '@adatechnology/game-contracts'
 
 import type { StaticSolid } from './engine-statics'
 import type { MeshVis } from './internal'
-import { builtSolidsOf } from './built-solids'
+import { builtSolidsOf, takenOverSolidsOf, takenOverVersionOf } from './built-solids'
 import { measureStaticPart } from './static-part-job'
 import type { StaticPartJob } from './static-part-job'
 import type { Visuals } from './visual'
@@ -21,6 +21,8 @@ interface Made {
   readonly source: number
   readonly version: number
   readonly shapeVersion: number
+  /** `takenOverVersionOf` of the mesh: the boxes another drawing gives for its range changed. */
+  readonly taken: number
   readonly solids: StaticSolid[]
 }
 
@@ -92,12 +94,13 @@ export const drawnSolidsOf = (THREE: typeof THREE_NS, visuals: Visuals, mv: Mesh
     known.source === source &&
     known.version === local.version &&
     known.shapeVersion === mv.shapeVersion &&
+    known.taken === takenOverVersionOf(mv.mesh) &&
     known.from === local.from &&
     known.to === local.to &&
     known.matrix.every((v, k) => v === matrix[k])
   )
     return known.solids
-  const sig = { matrix: [...matrix], from: local.from, to: local.to, source, version: local.version, shapeVersion: mv.shapeVersion }
+  const sig = { matrix: [...matrix], from: local.from, to: local.to, source, version: local.version, shapeVersion: mv.shapeVersion, taken: takenOverVersionOf(mv.mesh) }
   const waiting = budget.workers ? pending.get(mv) : undefined
   if (waiting && sameSig(waiting, sig)) {
     budget.incomplete = true
@@ -132,7 +135,7 @@ export const drawnSolidsOf = (THREE: typeof THREE_NS, visuals: Visuals, mv: Mesh
 }
 
 const sameSig = (a: Omit<Made, 'solids'>, b: Omit<Made, 'solids'>): boolean =>
-  a.source === b.source && a.version === b.version && a.shapeVersion === b.shapeVersion && a.from === b.from && a.to === b.to && a.matrix.every((v, k) => v === b.matrix[k])
+  a.source === b.source && a.version === b.version && a.shapeVersion === b.shapeVersion && a.taken === b.taken && a.from === b.from && a.to === b.to && a.matrix.every((v, k) => v === b.matrix[k])
 
 /** The job of a part (`measureStaticPart`): its vertices, the triangles that start in its range and the mesh's world matrix with three's decomposition of it. */
 const jobOf = (THREE: typeof THREE_NS, mv: MeshVis, points: Float64Array, matrix: readonly number[], local: { readonly from: number; readonly to: number }): StaticPartJob => {
@@ -140,7 +143,9 @@ const jobOf = (THREE: typeof THREE_NS, mv: MeshVis, points: Float64Array, matrix
   const quat = new THREE.Quaternion()
   const scale = new THREE.Vector3()
   mv.mesh.matrixWorld.decompose(pos, quat, scale)
-  const built = mv.range ? null : builtSolidsOf(mv.mesh)
+  // a range another drawing took over is what that drawing says stands of it (its gaps open); else a mesh of its own that says what it was built from is held by that
+  const taken = takenOverSolidsOf(mv.mesh, local.from, local.to)
+  const built = taken ?? (mv.range ? null : builtSolidsOf(mv.mesh))
   return {
     points,
     matrix: Float64Array.from(matrix),
@@ -151,6 +156,7 @@ const jobOf = (THREE: typeof THREE_NS, mv: MeshVis, points: Float64Array, matrix
     from: local.from,
     // a mesh of its own that says what it was built from is held by that (a part of a merged mesh is only some of its mesh)
     ...(built ? { solids: built } : {}),
+    ...(taken ? { taken: true } : {}),
   }
 }
 
