@@ -43,7 +43,7 @@ import type { SpriteKind, SpriteKindDef } from './sprites/kinds'
 import type { VfxTrace } from './trace'
 import { WorkshopEngine } from './workshop/engine'
 import type { Vec3Tuple } from './workshop/types'
-import type { AreaCap, ExplosionDef, Follow, LodBands, ScreenState, VfxLayer, VfxProfile, VfxProfileName, VfxSideRequest, VfxStats, Vec3Like } from './types'
+import type { AreaCap, ExplosionDef, FireBody, Follow, LodBands, ScreenState, VfxLayer, VfxProfile, VfxProfileName, VfxSideRequest, VfxStats, Vec3Like } from './types'
 import { VFX_LAYERS } from './types'
 
 export interface VfxOptions {
@@ -92,6 +92,8 @@ export interface ExplosionOptions {
 export interface FireOptions {
   readonly point: Vec3Like
   readonly radius: number
+  /** Height of what burns (m, default 0): flames leave the whole of it and the smoke rises off its top. A `FireBody` to `follow` sets it every frame. */
+  readonly height?: number
   readonly life: number
   /** Flames per second per square-ish metre (the Lab's `rate`, default 22) and smoke puffs (default .6). */
   readonly rate?: number
@@ -101,8 +103,8 @@ export interface FireOptions {
   readonly grow?: number
   /** `0xRRGGBB` of the smoke (default soot black). */
   readonly smokeColor?: number
-  /** Moves with a thing (a burning part): the fire sits at its position plus `offset`. */
-  readonly follow?: Follow
+  /** Moves with a thing (a burning part): the fire sits at its position plus `offset`; a `FireBody` also gives it its radius and height every frame. */
+  readonly follow?: Follow | FireBody
   readonly offset?: Vec3Like
   readonly seed?: number
   /** The thing that burns (a world object's id): `clearSource` puts the fire out and takes away the flames, smoke and embers it gave off. */
@@ -360,9 +362,9 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
     },
     fire(fireOptions) {
       const handle = ++handles.next
-      const { point, offset, seed, radius, smokeColor, ...rest } = fireOptions
+      const { point, offset, seed, radius, height, smokeColor, ...rest } = fireOptions
       addFire(core, streamOf(seed), {
-        ...rest, r: radius, x: point[0], y: point[1], z: point[2], fx: offset?.[0] ?? 0, fy: offset?.[1] ?? 0, fz: offset?.[2] ?? 0,
+        ...rest, r: radius, ...(height !== undefined ? { h: height } : {}), x: point[0], y: point[1], z: point[2], fx: offset?.[0] ?? 0, fy: offset?.[1] ?? 0, fz: offset?.[2] ?? 0,
         ...(smokeColor !== undefined ? { color: hexToLinearRgb(smokeColor) } : {}),
       }, handle)
       return handle

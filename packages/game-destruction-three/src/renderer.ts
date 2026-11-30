@@ -20,6 +20,7 @@ import { isTurned } from './internal'
 import { drawnSolidsOf } from './drawn-solids'
 import { builtSolidsOf, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
+import { BodyFires } from './body-fires'
 import type { BuiltSolid } from './built-solids'
 import { OWN_MESH, RANGED, hollowBoxesOf } from './drawn-boxes'
 import { isRigidPose } from './rigid-pose'
@@ -360,8 +361,6 @@ const UNDERMINED_STILL = 0.05
 const SOLID_WELD = 1e-4
 /** Kinds of object that answer to a load path of their own (a house, a wall, the ground), not to `checkBroken`. */
 const UNCHECKED_KINDS: ReadonlySet<string> = new Set(['structure', 'room', 'ground'])
-/** A part's fire lasts until the part stops burning (`stopFire`); this is only the ceiling the effects world needs. */
-const FIRE_CEILING_SECONDS = 3600
 /** The `generic` explosion is the M67's (15 m injury radius): a blast with no effect id of its own scales with its radius. */
 const GENERIC_REFERENCE_RADIUS = 15
 /** Largest half size (m) of the core of a piece swept for what it runs into: a sofa sweeps a small box at its centre, not the whole of it. */
@@ -382,8 +381,6 @@ interface FireEmitter {
   point: Vec3
   /** The burning part's position, moved every frame; the effects world's fire follows it. */
   follow: { x: number; y: number; z: number }
-  /** Handle of the fire in the effects world, once the part's box is known. */
-  handle?: number
 }
 
 interface Leak {
@@ -519,6 +516,8 @@ class Renderer implements DestructionRenderer {
   private readonly fireStyle: FireStyle
   /** The places a host keeps on fire (`burnAt`). */
   private readonly placeFires: PlaceFires
+  /** The fires of the burning parts, one per burning body (`volumetric` style). */
+  private readonly bodyFires: BodyFires
   private readonly groundAt: (x: number, z: number) => number
   private readonly gravity: number
   private readonly autoSplit: boolean
@@ -739,6 +738,7 @@ class Renderer implements DestructionRenderer {
     if (!o.vfx) warnOnce('game-destruction-three.own-effects-world', 'game-destruction-three made an effects world of its own because the host lent none (options.vfx); pass the host effects so the effects share one budget')
     this.vfx = stampSource(o.vfx ?? createVfx({ profile: this.quality, gravity: this.gravity, groundAt: this.groundAt, sprites: { capacity: maxParticles, density: this.low ? 0.6 : 1 } }), () => this.emitting)
     this.placeFires = new PlaceFires(this.vfx, this.fireStyle, () => this.rng())
+    this.bodyFires = new BodyFires(THREE, this.vfx)
     this.ownVfx = o.vfx ? undefined : createVfxRenderer(THREE, { scene: o.scene, camera: o.camera ?? new THREE.PerspectiveCamera(), vfx: this.vfx, pointScale: o.pointScale ?? 700 })
     this.stopLanding = this.vfx.onLand(this.owner, (x, _y, z, color, tag) => {
       const home = this.homeTags[tag - 1] ?? ''
@@ -1444,6 +1444,7 @@ class Renderer implements DestructionRenderer {
     this.fragments.update(dt)
     // what goes on at a part (fire, leaks, trickling grit) reads where the part is after the bodies moved this frame, not a frame behind
     this.updateActive(dt)
+    this.bodyFires.settle()
     this.updateLeaks(dt)
     this.updateTrickles(dt)
     this.ground.update(dt)
@@ -2786,6 +2787,7 @@ class Renderer implements DestructionRenderer {
         this.fires.delete(was)
         fire.object = to.id
         this.fires.set(now, fire)
+        this.bodyFires.rename(from.id, to.id)
       }
       const sound = this.burnSounds.get(was)
       if (sound) {
@@ -4214,10 +4216,7 @@ class Renderer implements DestructionRenderer {
 
   private stopFire(key: string): void {
     const fire = this.fires.get(key)
-    if (fire) {
-      if (fire.handle !== undefined) this.vfx.stop(fire.handle)
-      this.fires.delete(key)
-    }
+    if (fire) this.fires.delete(key)
     this.endBurnSound(key)
   }
 
@@ -4313,12 +4312,8 @@ class Renderer implements DestructionRenderer {
     bb.makeEmpty()
     const tmp = new this.THREE.Box3()
     for (const mv of pv.meshes) if (this.visuals.shown(mv)) bb.union(this.visuals.worldBox(mv, tmp))
-    if (bb.isEmpty()) {
-      // nothing of the part is drawn (a roof rafter has no mesh, or the part broke or burnt away): no flame may hang where it was
-      if (f.handle !== undefined) this.vfx.stop(f.handle)
-      delete f.handle
-      return
-    }
+    // nothing of the part is drawn (a roof rafter has no mesh, or the part broke or burnt away): no flame may hang where it was
+    if (bb.isEmpty()) return
     const c = bb.getCenter(this.v1)
     f.follow.x = c.x
     f.follow.y = bb.min.y
@@ -4329,11 +4324,8 @@ class Renderer implements DestructionRenderer {
       this.placeFires.burn(`${f.object}|part`, [c.x, bb.min.y, c.z], clamp(Math.max(size.x, size.z) * 0.5, 0.12, 1.2), 0, this.time)
       return
     }
-    if (f.handle !== undefined) return
-    const size = bb.getSize(this.v2)
-    const radius = clamp(Math.max(size.x, size.z) * 0.5, 0.12, 1.2)
-    const smokeColor = SMOKE_TONES[def?.thermal.smoke ?? 'grey']
-    f.handle = this.vfx.fire({ point: [f.follow.x, f.follow.y, f.follow.z], radius, life: FIRE_CEILING_SECONDS, follow: f.follow, source: f.object, ...(smokeColor !== undefined ? { smokeColor } : {}) })
+    // the volumetric style: the part feeds the fire of the body it is part of (its object's burning parts next to it), as tall as that body
+    this.bodyFires.feed(f.object, bb, SMOKE_TONES[def?.thermal.smoke ?? 'grey'])
   }
 
   private updateLeaks(dt: number): void {
@@ -4564,6 +4556,7 @@ class Renderer implements DestructionRenderer {
     this.active.clear()
     for (const key of [...this.fires.keys()]) this.stopFire(key)
     this.placeFires.clear()
+    this.bodyFires.clear()
     for (const key of [...this.burnSounds.keys()]) this.endBurnSound(key)
     this.leaks.length = 0
     this.trickles.length = 0
