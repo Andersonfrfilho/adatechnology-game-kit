@@ -404,6 +404,63 @@ export type UseSpec =
   | { id: string; do: 'empty'; container: string; label: string }
   | { id: string; do: 'fill'; bowl: string; label: string }
   | { id: string; do: 'relieve'; basin: string; kind: 'urine' | 'feces'; label: string }
+  | WashUseSpec
+  | DrinkUseSpec
+
+/**
+ * What a use needs at hand (`WashUseSpec.needs`, `DrinkUseSpec.needs`): each entry is one thing it needs, a catalogue id or a list of ids any of which does (`['cup',
+ * 'wine_glass']`). The host finds it in the hand or within reach (`ItemControlsHost.itemAt`).
+ */
+export type UseNeed = string | readonly string[]
+
+/** The dishes a sink washes (`WashUseSpec.dishes`): the catalogue ids that are dishes, the basin they lie dirty in, and where they go clean (the drainboard). */
+export interface WashDishesSpec {
+  readonly ids: readonly string[]
+  readonly basin: string
+  /** Object-local spots on the drainboard, one per dish washed in turn (the last is reused when there are more dishes). */
+  readonly rack: readonly Vec3[]
+}
+
+/**
+ * Washing at a fixture (`do: 'wash'`): the fixture's water is opened (`opensFixture`), a dose is taken out of the consumable it needs (`dose`: detergent, soap), the
+ * thing is scrubbed into foam with the hand use `clip`, the running water rinses the foam off (as fast as the fixture runs) and the fixture is closed again. `surface`
+ * is what is washed: a part of the body (`hands`, `hair`, `body`, `mouth`) or, with `dishes`, each dirty dish in the basin, which ends clean on the rack.
+ */
+export interface WashUseSpec {
+  readonly id: string
+  readonly do: 'wash'
+  readonly fixture: string
+  readonly surface: string
+  readonly clip: string
+  readonly label: string
+  readonly needs?: readonly UseNeed[]
+  /** The need a dose is taken out of (an index into `needs`), and how much (the item's usual dose when left out). */
+  readonly dose?: { readonly need: number; readonly amount?: number }
+  /** The use opens the fixture itself and closes it at the end. Default true. */
+  readonly opensFixture?: boolean
+  readonly dishes?: WashDishesSpec
+  /** Seconds of scrubbing per thing washed. Default `WASH_SCRUB_SECONDS`. */
+  readonly scrubSeconds?: number
+}
+
+/**
+ * Drinking from a fixture (`do: 'drink'`): the hand takes the vessel it needs (a cup in the hand or within reach), holds it under the fixture while it runs until it is
+ * nearly full (`fillClip`), the fixture is closed, the vessel is drunk from (`clip`) and put back where it was.
+ */
+export interface DrinkUseSpec {
+  readonly id: string
+  readonly do: 'drink'
+  readonly fixture: string
+  readonly needs: readonly UseNeed[]
+  readonly clip: string
+  readonly label: string
+  /** The hand use while it fills. Default `fill_glass`. */
+  readonly fillClip?: string
+  /** Default true. */
+  readonly opensFixture?: boolean
+  /** Litres drunk at most (what is left stays in the vessel). Default `DRINK_LITRES`. */
+  readonly litres?: number
+}
 
 export interface MirrorSpec {
   id: string

@@ -6,6 +6,8 @@
 import type { ControlledHand, ItemControl, ItemControlResult, ItemControlsHost } from '@adatechnology/game-contracts'
 
 import { fitsInVolume } from './fits-volume'
+import { createSinkRoutines, sinkVerdict } from './sink-uses'
+import type { SinkRoutine } from './sink-uses'
 import type { BowlSpec, ContainerSpec, ObjectSpec, UseSpec, World } from './types'
 
 /** What a basin holds, worst last: a flush washes it back to clean. */
@@ -17,6 +19,8 @@ export interface UsesState {
   readonly soil: Readonly<Record<string, Soil>>
   /** The program running, with its seconds left. */
   readonly program: { readonly use: string; readonly device: string; readonly left: number } | null
+  /** The use at the water running now (`wash`, `drink`), by id. */
+  readonly routine: string | null
 }
 
 export interface Uses {
@@ -47,7 +51,7 @@ const clock = (seconds: number): string => {
 /** Whether the hand's item is one the bowl accepts: its id, or a room id that ends with it (`item_dog_food` for `dog_food`). */
 const accepts = (bowl: BowlSpec, hand: ControlledHand): boolean => (bowl.accepts ?? []).some((id) => hand.itemId === id || hand.itemId.endsWith(`_${id}`))
 
-type Verdict = { readonly available: true } | { readonly available: false; readonly reason: string }
+type Verdict = { readonly available: true } | { readonly available: false; readonly reason: string; readonly vars?: Record<string, string> }
 const YES: Verdict = { available: true }
 const no = (reason: string): Verdict => ({ available: false, reason })
 
@@ -61,6 +65,8 @@ export function createUses(options: UsesOptions): Uses {
   const cleans = new Map<string, string>((spec.fixtures ?? []).flatMap((f) => (f.cleans ? [[f.id, f.cleans] as const] : [])))
   let program: { use: Extract<UseSpec, { do: 'program' }>; left: number } | null = null
   let lastHost: ItemControlsHost | null = null
+  const sinkRoutines = createSinkRoutines({ spec, world, objectId })
+  let routine: SinkRoutine | null = null
 
   const typeKey = `type.${spec.type}`
   const name = (): string => {
@@ -94,7 +100,20 @@ export function createUses(options: UsesOptions): Uses {
       }
       case 'relieve':
         return YES
+      case 'wash':
+      case 'drink':
+        return routine ? no('busy') : sinkVerdict(use, spec, host)
     }
+  }
+
+  /** A catalogue item's name in the content pack's strings (`item.<id>`), or its id in words. */
+  const itemName = (id: string): string => {
+    const text = world.t(`item.${id}`)
+    return text === `item.${id}` ? id.replace(/_/g, ' ') : text
+  }
+  const reasonOf = (v: Extract<Verdict, { available: false }>, use: UseSpec, host: ItemControlsHost): string => {
+    const words = { ...textVars(use, host), ...v.vars }
+    return world.t(v.reason, words.need ? { ...words, need: itemName(words.need) } : words)
   }
 
   const textVars = (use: UseSpec, host: ItemControlsHost): Record<string, string> => ({
@@ -131,6 +150,10 @@ export function createUses(options: UsesOptions): Uses {
         soil.set(use.basin, SOIL_RANK[use.kind] > SOIL_RANK[now] ? use.kind : now)
         return { ok: true, text: world.t(`done_relieve_${use.kind}`, vars) }
       }
+      case 'wash':
+      case 'drink':
+        routine = sinkRoutines.start(use, host)
+        return { ok: true, text: world.t(`started_${use.do}`, { ...vars, label: world.t(use.label, vars) }) }
     }
   }
 
@@ -148,6 +171,14 @@ export function createUses(options: UsesOptions): Uses {
     return world.t('done_program_stop', { name: name() })
   }
 
+  const stepRoutine = (dt: number): void => {
+    const end = routine?.step(dt)
+    if (!end) return
+    routine = null
+    const words = end.vars?.need ? { ...end.vars, need: itemName(end.vars.need) } : end.vars
+    lastHost?.say(world.t(end.key, { name: name(), ...words }))
+  }
+
   const visible = (use: UseSpec): boolean => use.do !== 'program' || program === null
 
   return {
@@ -158,7 +189,7 @@ export function createUses(options: UsesOptions): Uses {
       if (program) entries.push({ id: `${PREFIX}stop`, label: world.t('use.program.stop', { name: name(), left: clock(program.left) }), available: true })
       for (const use of all.filter(visible)) {
         const v = verdict(use, host)
-        entries.push({ id: `${PREFIX}${use.id}`, label: labelOf(use, host), available: v.available, ...(v.available ? {} : { reason: world.t(v.reason, textVars(use, host)) }) })
+        entries.push({ id: `${PREFIX}${use.id}`, label: labelOf(use, host), available: v.available, ...(v.available ? {} : { reason: reasonOf(v, use, host) }) })
       }
       return entries
     },
@@ -168,9 +199,10 @@ export function createUses(options: UsesOptions): Uses {
       const use = all.find((u) => `${PREFIX}${u.id}` === id)
       if (!use || !visible(use)) return { ok: false, text: '' }
       const v = verdict(use, host)
-      return v.available ? runUse(use, host) : { ok: false, text: world.t(v.reason, textVars(use, host)) }
+      return v.available ? runUse(use, host) : { ok: false, text: reasonOf(v, use, host) }
     },
     update(dt) {
+      stepRoutine(dt)
       if (!program) return
       program.left -= dt
       if (program.left > 0) return
@@ -189,6 +221,7 @@ export function createUses(options: UsesOptions): Uses {
       bowls: Object.fromEntries(level),
       soil: Object.fromEntries(soil),
       program: program ? { use: program.use.id, device: program.use.device, left: program.left } : null,
+      routine: routine?.use ?? null,
     }),
   }
 }

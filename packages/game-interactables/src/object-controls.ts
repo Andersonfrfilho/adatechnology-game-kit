@@ -42,10 +42,13 @@ export interface ObjectControls extends ItemControls {
 
 const PLUG_FALLBACK: Vec3 = [0, 0.3, 0]
 
-/** A wall socket at each plugged device's plug and one tank behind every fixture: the mains of a piece standing on its own. */
-function mainsSpec(spec: ObjectSpec): ObjectSpec {
+/**
+ * A wall socket at each plugged device's plug and, when the mains give water, one tank behind every fixture: the mains of a piece standing on its own. Without water
+ * there is no tank at all, since the world takes the first tank it is given as every fixture's default.
+ */
+function mainsSpec(spec: ObjectSpec, water: boolean): ObjectSpec {
   const plugged = (spec.devices ?? []).filter((d) => d.socket !== undefined && !d.circuit)
-  return { type: MAINS, sockets: plugged.map((d, i) => ({ id: `socket_${i}`, pos: d.plug ?? PLUG_FALLBACK })), tanks: [{ id: MAINS_TANK, capacity: 1e9 }] }
+  return { type: MAINS, sockets: plugged.map((d, i) => ({ id: `socket_${i}`, pos: d.plug ?? PLUG_FALLBACK })), tanks: water ? [{ id: MAINS_TANK, capacity: 1e9 }] : [] }
 }
 
 export function createObjectControls(options: ObjectControlsOptions): ObjectControls {
@@ -70,8 +73,9 @@ export function createObjectControls(options: ObjectControlsOptions): ObjectCont
     forwarded.set(part, open)
     host?.setPart(part, open)
   }
-  world.add(MAINS, mainsSpec(spec), { x: 0, y: 0, z: 0, ry: 0 })
-  if (options.mains?.water ?? true) world.water.setDefaultTank(`${MAINS}:${MAINS_TANK}`)
+  const piped = options.mains?.water ?? true
+  world.add(MAINS, mainsSpec(spec, piped), { x: 0, y: 0, z: 0, ry: 0 })
+  if (piped) world.water.setDefaultTank(`${MAINS}:${MAINS_TANK}`)
   world.add(CONTROLLED_OBJECT, spec, { x: 0, y: 0, z: 0, ry: 0 })
   const uses = createUses({ spec, world, objectId: CONTROLLED_OBJECT })
   // a device a program runs (a washing machine) is started by its programs, not switched on bare
