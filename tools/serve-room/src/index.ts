@@ -10,6 +10,11 @@ import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { extname, join, normalize, sep } from 'node:path'
 
+import type { RoomLogSink } from './room-log'
+
+export { createRoomLogSink } from './room-log'
+export type { RoomLogPost, RoomLogSink, RoomLogSinkOptions } from './room-log'
+
 /** `off`: no isolation headers (the default, the server as it always was). The others are the `Cross-Origin-Embedder-Policy` sent with COOP `same-origin`. */
 export const ISOLATION = { OFF: 'off', REQUIRE_CORP: 'require-corp', CREDENTIALLESS: 'credentialless' } as const
 export type Isolation = (typeof ISOLATION)[keyof typeof ISOLATION]
@@ -63,7 +68,13 @@ export const fileOf = (root: string, requestUrl: string): string | undefined => 
 export type ServeRoomOptions = {
   readonly root: string
   readonly isolation?: Isolation
+  /** Where the room's log goes (`POST /__room-log`): without one the path answers 404 and the page keeps its log in the browser only. */
+  readonly logSink?: RoomLogSink
 }
+
+/** The path the test room posts its log and heartbeat to. */
+export const ROOM_LOG_PATH = '/__room-log'
+const MAX_LOG_BODY = 2 * 1024 * 1024
 
 const send = (response: ServerResponse, status: number, headers: Readonly<Record<string, string>>, body?: string): void => {
   response.writeHead(status, { ...headers, 'Cache-Control': 'no-store' })
@@ -72,6 +83,7 @@ const send = (response: ServerResponse, status: number, headers: Readonly<Record
 
 const answer = async (options: ServeRoomOptions, request: IncomingMessage, response: ServerResponse): Promise<void> => {
   const extra = isolationHeaders(options.isolation ?? ISOLATION.OFF)
+  if (request.method === 'POST' && new URL(request.url ?? '/', 'http://local').pathname === ROOM_LOG_PATH) return takeLog(options.logSink, request, response, extra)
   if (request.method !== 'GET' && request.method !== 'HEAD') return send(response, 405, extra, 'method not allowed')
   const file = fileOf(options.root, request.url ?? '/')
   if (!file) return send(response, 400, extra, 'bad path')
@@ -82,6 +94,17 @@ const answer = async (options: ServeRoomOptions, request: IncomingMessage, respo
   response.writeHead(200, { ...extra, 'Content-Type': contentTypeOf(target), 'Content-Length': String(info.size), 'Cache-Control': 'no-store' })
   if (request.method === 'HEAD') return void response.end()
   createReadStream(target).pipe(response)
+}
+
+/** A log batch from the page into the sink: 204 taken, 400 not a batch or too big, 404 when the server keeps no log. */
+const takeLog = async (sink: RoomLogSink | undefined, request: IncomingMessage, response: ServerResponse, extra: Readonly<Record<string, string>>): Promise<void> => {
+  if (!sink) return send(response, 404, extra, 'no log here')
+  let body = ''
+  for await (const chunk of request) {
+    body += String(chunk)
+    if (body.length > MAX_LOG_BODY) return send(response, 400, extra, 'too big')
+  }
+  return send(response, sink.take(body) ? 204 : 400, extra)
 }
 
 export type RoomHandler = (request: IncomingMessage, response: ServerResponse) => void

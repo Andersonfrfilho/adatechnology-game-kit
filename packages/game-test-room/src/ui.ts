@@ -94,6 +94,8 @@ export interface UiOptions {
   strings: RoomStrings
   t: (key: string, vars?: Record<string, string | number>) => string
   log: WritableLog
+  /** The NDJSON of the earlier session that froze, when there is one: the log panel offers it for download. */
+  previousLog?: () => string | undefined
   groups: () => Map<string, TestRoomItem[]>
   loadout: () => Array<{ id: string; name: string }>
   onSpawn: (itemId: string) => void
@@ -273,6 +275,19 @@ async function toggleFullscreen(): Promise<void> {
   }
 }
 
+/** Saves `text` as a file through a blob link (the frozen session's log). */
+function downloadText(filename: string, text: string): void {
+  if (typeof URL === 'undefined' || !URL.createObjectURL) return
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export function createUi(o: UiOptions): RoomUi {
   const { t } = o
   const style = mk('style')
@@ -353,10 +368,11 @@ export function createUi(o: UiOptions): RoomUi {
   const logTitle = mk('h3', undefined, t('ui.log'))
   const logBar = mk('div', 'tr-logbar')
   const logBody = mk('div', 'tr-logbody')
-  const filters: Record<LogEntry['channel'], boolean> = { action: true, event: true, check: true }
+  // the performance lines are many (one a second): kept in the log and its exports, off on screen until asked for
+  const filters: Record<LogEntry['channel'], boolean> = { action: true, event: true, check: true, perf: false }
   const filterBtns: HTMLButtonElement[] = []
-  for (const ch of ['action', 'event', 'check'] as const) {
-    const b = mk('button', 'tr-btn on', t(`ui.filter.${ch}`))
+  for (const ch of ['action', 'event', 'check', 'perf'] as const) {
+    const b = mk('button', filters[ch] ? 'tr-btn on' : 'tr-btn', t(`ui.filter.${ch}`))
     b.type = 'button'
     b.onclick = () => {
       filters[ch] = !filters[ch]
@@ -407,6 +423,8 @@ export function createUi(o: UiOptions): RoomUi {
   })
   logBtn(t('ui.download_ndjson'), () => o.log.download('ndjson'))
   logBtn(t('ui.download_txt'), () => o.log.download('txt'))
+  const previous = o.previousLog?.()
+  if (previous) logBtn(t('ui.download_previous'), () => downloadText('test-room-log-travado.ndjson', previous))
   logBtn(t('ui.clear_log'), () => {
     o.log.clear()
     rebuildLog()
