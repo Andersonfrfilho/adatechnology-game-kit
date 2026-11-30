@@ -8930,7 +8930,8 @@
       "amount": 100,
       "dose": 1.5,
       "emptyKg": 0
-    }
+    },
+    "model": "soap"
   },
   {
     "id": "shampoo",
@@ -8956,7 +8957,15 @@
       "dose": 8,
       "emptyKg": 0.044,
       "density": 1.02
-    }
+    },
+    "model": "shampoo",
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.0008
+      }
+    ]
   },
   {
     "id": "toothpaste",
@@ -8981,7 +8990,15 @@
       "amount": 90,
       "dose": 1,
       "emptyKg": 0.01
-    }
+    },
+    "model": "toothpaste",
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.0008
+      }
+    ]
   },
   {
     "id": "toothbrush",
@@ -8999,7 +9016,15 @@
     "stack": 3,
     "shape": "tool",
     "color": 3840720,
-    "rarity": "common"
+    "rarity": "common",
+    "model": "toothbrush",
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.005
+      }
+    ]
   },
   {
     "id": "deodorant",
