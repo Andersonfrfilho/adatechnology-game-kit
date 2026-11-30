@@ -313,6 +313,53 @@ export function sinkBathroom(c: Ctx): void {
     id: 'under_sink', access: 'door', from: [sh.ix0, sh.iy0, sh.iz0], to: [sh.ix1, sh.iy1, sh.iz1],
     slots: c.row(sh.ix0 + 0.15, sh.ix1 - 0.01, sh.iy0, (sh.iz0 + sh.iz1) / 2, 1, [0.3, 0.4, 0.3]), loot: 'under_sink',
   })
+  washbasinCounter(c, top, hw * 0.6)
+}
+
+/** A toothbrush mug's profile (`[r, y]` from its foot): a ceramic cup 9 cm across and 10 cm tall, walls 4 mm, open at the top. */
+const MUG_PROFILE: readonly LathePoint[] = [[0, 0], [0.045, 0], [0.045, 0.1], [0.041, 0.1], [0.041, 0.006], [0, 0.006]]
+
+/**
+ * What a washbasin always has on its counter, beside the bowl (`basinEdge`, its half width): the bar of soap on the left and a ceramic mug on the right with the
+ * toothbrush and the toothpaste standing in it. An open container with explicit contents, so every room that builds the washbasin shows the same three items,
+ * drawn by its contents view and taken with the hand like anything on a shelf.
+ */
+function washbasinCounter(c: Ctx, top: number, basinEdge: number): void {
+  const { hw } = c
+  const mugX = round3((basinEdge + hw) / 2)
+  c.lathe('plain', mugX, top, 0, MUG_PROFILE, 0xf2f2ee)
+  const floor = round3(top + 0.006)
+  c.container({
+    id: 'counter', from: [-hw, top, -0.1], to: [hw, top + 0.2, 0.1],
+    slots: [
+      { pos: [round3(-(basinEdge + hw) / 2), top, 0], max: [0.1, 0.04, 0.06] },
+      { pos: [round3(mugX - 0.018), floor, 0], max: [0.03, 0.2, 0.03] },
+      { pos: [round3(mugX + 0.018), floor, 0], max: [0.045, 0.2, 0.04] },
+    ],
+    contents: [{ type: 'soap', qty: 1 }, { type: 'toothbrush', qty: 1 }, { type: 'toothpaste', qty: 1 }],
+  })
+}
+
+/**
+ * The shower's corner shelf on the back wall, at the left, below the accent strip and between the grout rails: a tiled ledge with the bar of soap and the shampoo
+ * on it, an open container with explicit contents (the same in every room that builds the shower).
+ */
+function showerShelf(c: Ctx): void {
+  const { hw, hd } = c
+  const y = 0.85
+  const x0 = -hw + 0.033
+  const x1 = round3(x0 + 0.3)
+  const z0 = -hd + 0.033
+  const z1 = round3(z0 + 0.13)
+  c.b('plain', x0, y - 0.025, z0, x1, y, z1, 0xe6e9ea)
+  c.container({
+    id: 'shelf', from: [x0, y, z0], to: [x1, y + 0.25, z1],
+    slots: [
+      { pos: [round3(x0 + 0.07), y, round3((z0 + z1) / 2)], max: [0.1, 0.04, 0.06] },
+      { pos: [round3(x0 + 0.2), y, round3((z0 + z1) / 2)], max: [0.07, 0.21, 0.05] },
+    ],
+    contents: [{ type: 'soap', qty: 1 }, { type: 'shampoo', qty: 1 }],
+  })
 }
 
 export function utilitySink(c: Ctx): void {
@@ -386,6 +433,7 @@ export function shower(c: Ctx): void {
   c.add('emitters', { id: 'shower_water', kind: 'water', pos: outlet, dir: [0, -1, 0.15], source: 'shower', size: 0.35 })
   c.add('emitters', { id: 'shower_steam', kind: 'steam', pos: [0, 1.4, 0], dir: [0, 1, 0], source: 'shower', size: 0.8 })
   c.interact('use_shower', [0.25, 1.1, -hd + 0.08], { do: 'toggle_fixture', fixture: 'shower' }, 'prompt.shower', 1.3)
+  showerShelf(c)
   // glass: a narrow fixed panel at the front-left, the side panel on the right and a door hinged on the fixed panel's edge that swings out a body's width
   // (SHOWER_DOOR) to walk in through (soft, never colliders)
   const gl = 0xbfdbe6
