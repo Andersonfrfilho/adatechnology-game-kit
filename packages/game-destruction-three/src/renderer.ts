@@ -18,6 +18,7 @@ import { GroundSpots } from './ground'
 import type { Bound, HostVis, MeshVis, PartBox, PartVis, PieceBody, PieceRound } from './internal'
 import { isTurned } from './internal'
 import { drawnSolidsOf } from './drawn-solids'
+import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-strike'
 import { cutPlateMesh, uncutPlate } from './plate-cut'
 import { builtSolidsOf, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
@@ -45,7 +46,7 @@ import { familyPlay, HitPoints } from './debris-events'
 import type { FamilyPlay } from './debris-events'
 import type { DeferredQueue, WarmUpProbes } from '@adatechnology/game-contracts'
 import { warmUpDestructionJit } from './jit-warmup'
-import type { DeferredQueueRegistration, DestructionRenderer, BindOptions, MakePieceOptions, ExplodeOptions, FireStyle, Mesh, MeshRange, Object3D, GroundTileInfo, Piece, PieceLoad, RendererOptions, SolidBox, SoundDetail, ThreeNamespace } from './types'
+import type { DeferredQueueRegistration, DestructionRenderer, BindOptions, MakePieceOptions, ExplodeOptions, FireStyle, Mesh, MeshRange, Object3D, GroundTileInfo, Piece, PieceLoad, RendererOptions, SolidBox, SoundDetail, ThreeNamespace, DebrisBlow, DebrisRayHit } from './types'
 import { showCollapsedRanges, Visuals } from './visual'
 import { SettlementView } from './settlement'
 import { SettledBatches } from './settled-batches'
@@ -1330,6 +1331,51 @@ class Renderer implements DestructionRenderer {
   impulse(objectId: string, impulse: Vec3, point?: Vec3): void {
     const p = this.pieceSys.get(objectId)
     if (p) this.pieceSys.impulse(p, impulse, point)
+  }
+
+  debrisOnRay(origin: Vec3, direction: Vec3, maxDistance: number): DebrisRayHit | null {
+    const hit = this.pieceSys.debrisOnRay(origin, direction, maxDistance)
+    if (!hit) return null
+    const d = hit.distance
+    return { object: hit.piece.objectId, point: [origin[0] + direction[0] * d, origin[1] + direction[1] * d, origin[2] + direction[2] * d], distance: d }
+  }
+
+  strikeDebris(object: string, blow: DebrisBlow): boolean {
+    const body = this.pieceSys.get(object)
+    const held = body ? this.fragments.rigidPiece(body) : null
+    if (!body || !held) return false
+    const { mesh } = held
+    const def = this.world.materials.get(held.material)
+    const color = (materialsOf(mesh.material)[0] as THREE_NS.MeshStandardMaterial | undefined)?.color?.getHex() ?? fallbackColor(def)
+    const piece: StruckPiece = {
+      id: object,
+      material: held.material,
+      center: [mesh.position.x, mesh.position.y, mesh.position.z],
+      size: [mesh.scale.x, mesh.scale.y, mesh.scale.z],
+      rotation: [mesh.quaternion.x, mesh.quaternion.y, mesh.quaternion.z, mesh.quaternion.w],
+      velocity: [body.velocity[0], body.velocity[1], body.velocity[2]],
+      mass: held.mass,
+    }
+    const needs = (this.world.breakJoules?.(held.material, 'ballistic') ?? Infinity) * held.mass
+    const maxAlive = this.low ? Math.floor(this.maxFragments / 2) : this.maxFragments
+    const look = this.fragments.materialFor(held.material, color, false)
+    this.vfx.burst('dust', blow.point, [-blow.direction[0], -blow.direction[1], -blow.direction[2]], this.low ? 4 : 8, 0.7, { color: def?.visual?.innerColor ?? color })
+    this.impactSound(held.material, blow.point, 0.6, 'ballistic')
+    if (blow.energy < needs) {
+      // the piece holds: the round pushes it from where it landed and knocks a chip off there
+      this.pieceSys.impulse(body, blow.impulse, blow.point)
+      this.fragments.spawn(chipOff(piece, blow, () => this.rng()), look, held.home, maxAlive)
+      return false
+    }
+    // broken where it was struck: the pieces take its place, flying apart and on with the round
+    this.fragments.removeRigid(body)
+    const pieces = brokenPieces(piece, blow, { count: piecesFor(blow.energy, needs), random: () => this.rng() })
+    const kick: Vec3 = [0, 1, 2].map((k) => blow.impulse[k]! / Math.max(held.mass, 1e-6) / pieces.length) as unknown as Vec3
+    for (const fr of pieces) {
+      for (let k = 0; k < 3; k++) fr.velocity[k] = fr.velocity[k]! + kick[k]!
+      this.fragments.spawn(fr, look, held.home, maxAlive)
+    }
+    return true
   }
 
   /**

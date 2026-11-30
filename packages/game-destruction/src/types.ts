@@ -799,6 +799,11 @@ export interface DestructionWorld {
    * (cloth) torn and one that flakes (plaster) as a patch. Empty for a part with none, an unknown part or a registered impl.
    */
   layers(id: string, partId: string): readonly SurfaceLayer[]
+  /**
+   * Joules per kilogram a blow of this kind takes to break a piece of the material out of what holds it, or a loose piece of it apart (`hits[kind].unitJoules`, else the world's
+   * `breach.chipEnergy`): the rule the units of a wall break by, for a renderer that breaks the debris it holds the same way.
+   */
+  breakJoules?(material: MaterialId, kind: 'ballistic' | 'blunt'): number
   /** A deep copy of the object's state at this moment: safe to keep, compare and mutate. Null for an unknown id. */
   snapshot(id: string): ObjectState | null
   /** Repair an object to its spec (test benches use it for "reset"). */

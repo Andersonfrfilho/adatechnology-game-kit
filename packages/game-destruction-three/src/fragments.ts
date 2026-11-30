@@ -39,6 +39,9 @@ export interface Live {
   body: LooseBody | null
   /** The rigid body that moves it (`FragmentSystemOptions.rigid`), or null: it moves by the light physics. */
   rigid: RigidHandle | null
+  /** What it is made of (`Fragment.material`) and its mass (kg): a round that lands on it breaks it by them (`rigidPiece`). */
+  material: string
+  mass: number
   /** The `update` count when it was made. */
   born: number
   /** Seconds it stays at rest before it fades (0 = forever). */
@@ -589,6 +592,8 @@ export class FragmentSystem {
       air: f.shape === 'scrap' && sz[2] <= SHEET_MAX ? SHEET_AIR : 0,
       body: null,
       rigid: null,
+      material: f.material,
+      mass: f.mass,
       born: this.tick,
       life: lasting ? 0 : Math.max(0, typeof this.o.life === 'function' ? this.o.life(f, home) : this.o.life),
       seq: this.nextSeq++,
@@ -781,6 +786,25 @@ export class FragmentSystem {
     this.keepBudget()
     this.trail?.commit()
     this.drawInstanced()
+  }
+
+  /** The fragment a rigid body moves (a brick a blast threw, lying or flying): its mesh, what it is made of, its mass and the object it came from. Null for none of these. */
+  rigidPiece(handle: RigidHandle): { readonly mesh: THREE_NS.Mesh; readonly material: string; readonly mass: number; readonly home: string } | null {
+    const f = this.list.find((l) => l.rigid === handle && !l.dying)
+    return f ? { mesh: f.mesh, material: f.material, mass: f.mass, home: f.home } : null
+  }
+
+  /** Takes the fragment a rigid body moves out at once (a round broke it into smaller pieces, which take its place): its mesh leaves the scene, its body the engine. */
+  removeRigid(handle: RigidHandle): void {
+    const i = this.list.findIndex((l) => l.rigid === handle)
+    if (i < 0) return
+    const f = this.list[i]!
+    this.instances.remove(f.mesh)
+    this.o.scene.remove(f.mesh)
+    this.release(f)
+    this.deactivate(f)
+    f.deadline = Infinity
+    this.list.splice(i, 1)
   }
 
   /** Its body goes with it. */

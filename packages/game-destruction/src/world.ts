@@ -7002,6 +7002,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     },
     state: (id) => objects.get(id)?.st ?? impls.get(id)?.impl.state() ?? null,
     layers: (id, partId) => objects.get(id)?.byId.get(partId)?.spec.layers ?? [],
+    breakJoules: (material, kind) => materials.get(material)?.hits?.[kind]?.unitJoules ?? chipEnergy,
     anchoredParts: (id) => objects.get(id)?.parts.filter((p) => p.anchored && !isLost(p)).map((p) => p.spec.id) ?? [],
     fixedInPlace: (id) => {
       const o = objects.get(id)
