@@ -1,5 +1,18 @@
 # @adatechnology/game-test-room
 
+## 1.8.0
+
+### Minor Changes
+
+- 06cda47: O quadro lento diz onde foi o tempo do desenho: `render.before`, `render.main`, `render.extra` e `render.after` medidos pelo `systemProbe`, quantos programas WebGL ele
+  ligou e as fases do próprio quadro. O aquecimento de shaders que a troca de luzes da cena dispara vira linha do registro (`KitWorldStartOptions.onWarmUp`): por que
+  começou (luzes encontradas, esperadas e as fora do orçamento) e quanto durou.
+
+### Patch Changes
+
+- Updated dependencies [06cda47]
+  - @adatechnology/game-kit-defaults@1.2.0
+
 ## 1.7.0
 
 ### Minor Changes
