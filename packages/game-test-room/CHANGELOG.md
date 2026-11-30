@@ -1,5 +1,15 @@
 # @adatechnology/game-test-room
 
+## 1.6.6
+
+### Patch Changes
+
+- 5146696: O tiro acerta o destroço: um tijolo que a explosão jogou (voando ou caído) recebe o tiro no ponto, é empurrado dali e, se o tiro tem a energia que o material pede para quebrar (`world.breakJoules`, a mesma regra das unidades da parede), quebra em pedaços do material; menos que isso, lasca um caco. Antes o tiro atravessava o destroço como se ele não existisse (o mundo de destruição não guarda destroço). Novos: `DestructionRenderer.debrisOnRay` e `strikeDebris`.
+- Updated dependencies [5146696]
+- Updated dependencies [5146696]
+  - @adatechnology/game-destruction@0.33.2
+  - @adatechnology/game-destruction-three@1.7.6
+
 ## 1.6.5
 
 ### Patch Changes

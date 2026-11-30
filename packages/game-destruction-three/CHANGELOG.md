@@ -1,5 +1,15 @@
 # @adatechnology/game-destruction-three
 
+## 1.7.6
+
+### Patch Changes
+
+- 5146696: Revestimento colado (lajota de piso, rodapé, azulejo, calçada) quebra por uma regra só, pelo material: a cerâmica não faz cratera sob o tiro, o pedaço do tamanho dela onde o tiro pega sai inteiro, em cacos de tamanhos variados; a explosão quebra a placa pela resistência dela própria (o apoio a segura de dobrar, não de quebrar), e o círculo que ela quebra fica em volta do pé da carga no plano da placa. O desenho da placa quebrada segue trincas (Voronoi semeado por placa), com bordas em todo ângulo e o biscoito na espessura, não quadrados da grade.
+- 5146696: O tiro acerta o destroço: um tijolo que a explosão jogou (voando ou caído) recebe o tiro no ponto, é empurrado dali e, se o tiro tem a energia que o material pede para quebrar (`world.breakJoules`, a mesma regra das unidades da parede), quebra em pedaços do material; menos que isso, lasca um caco. Antes o tiro atravessava o destroço como se ele não existisse (o mundo de destruição não guarda destroço). Novos: `DestructionRenderer.debrisOnRay` e `strikeDebris`.
+- Updated dependencies [5146696]
+- Updated dependencies [5146696]
+  - @adatechnology/game-destruction@0.33.2
+
 ## 1.7.5
 
 ### Patch Changes
