@@ -1,4 +1,24 @@
-import type { ConfineMove, ConfineResult } from './enclosures'
+/** What a particle that was stopped at a wall ends up with: where it is now and the wall's outward... or inward normal it pressed on, in world space. */
+export interface ConfineResult {
+  x: number
+  y: number
+  z: number
+  /** Unit normal of the wall, pointing back to where the particle came from: the caller takes the velocity into it away. */
+  nx: number
+  ny: number
+  nz: number
+}
+
+/** One particle's step for {@link Confiner.confineMove}: from `(x0, y0, z0)` to `(x1, y1, z1)`, kept `pad` metres off the walls. */
+export interface ConfineMove {
+  x0: number
+  y0: number
+  z0: number
+  x1: number
+  y1: number
+  z1: number
+  pad: number
+}
 
 /**
  * The host's solid world as the air sees it (the walls, slabs and furniture of a destruction world): whether the straight step of `move` from
