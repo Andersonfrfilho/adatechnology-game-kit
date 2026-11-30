@@ -103,6 +103,11 @@ const QUEUE_CAP = 4000
 const TRICKLE_SECONDS: readonly [number, number] = [2, 5]
 const TRICKLE_EVERY = 0.25
 const TRICKLE_MAX = 24
+/** Metres off the face (or along a ray inside a part) a trickle looks for what it falls from (`standsAt`). */
+const TRICKLE_PROBE = 0.02
+/** Metres over a unit that came out its rim is looked for, and the most rims a gap crumbles from at once (`gapRims`). */
+const TRICKLE_RIM = 0.015
+const TRICKLE_RIMS = 4
 /** Frames in a row with a structural event waiting and no tick to apply it in, after which a frame drain applies everything (a paused or skipped simulation). */
 const STALLED_FRAMES = 8
 /** Fragments of a fracture spawned in one go before the frame budget is looked at, so a small break is never split over frames. */
@@ -583,7 +588,7 @@ class Renderer implements DestructionRenderer {
   /** The cover of each body around a part of the world that went off, read as the event is emitted: before the blast tore or moved anything. */
   private readonly coverWhenWentOff = new WeakMap<DestructionEvent, Map<string, number>>()
   /** Places a blow broke a hard face at: grit and dust keep coming off them for a few seconds, less and less (`TRICKLE_SECONDS`). */
-  private readonly trickles: Array<{ point: Vec3; normal: Vec3; anchor: EmitterAnchor | null; color: number | undefined; left: number; total: number; next: number; source: string | undefined }> = []
+  private readonly trickles: Array<{ point: Vec3; normal: Vec3; anchor: EmitterAnchor | null; color: number | undefined; left: number; total: number; next: number; source: string | undefined; from: { object: string } | null }> = []
   /** Presentation work an event left for later frames (fragments still to spawn, loose groups still to split), run in order within the frame budget; as data under `workBudget`. */
   private readonly slices: Array<(() => void) | FragmentSlice> = []
   /** The frame budget of work units the explosion's deferred work draws from (`RendererOptions.workBudget`), null when the clock cuts it as before. */
@@ -2598,7 +2603,7 @@ class Renderer implements DestructionRenderer {
     if (core !== undefined || look.impact === undefined) this.vfx.burst(look.debris, ev.point, [normal.x, normal.y, normal.z], 5, 2.5, { color: look.color })
     // the impact faces the face it broke: its mark lies on a floor or a table top as on a wall
     else this.playEvent({ kind: 'spall', material: look.impact }, ev.point, undefined, [normal.x, normal.y, normal.z])
-    if (core !== undefined) this.trickleFrom(ev.point, [normal.x, normal.y, normal.z], core, mv)
+    if (core !== undefined) this.trickleFrom(ev.point, [normal.x, normal.y, normal.z], core, mv, ev.object)
     // a drawing that shows the coat coming off itself (the house renderer cuts its plaster and draws the bricks under it) takes no flat patch
     if ((mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(ev.part)) return
     const radius = Math.sqrt(ev.area / Math.PI)
@@ -2617,11 +2622,43 @@ class Renderer implements DestructionRenderer {
    * Grit and dust go on falling from where a blow broke a hard face (masonry, concrete, wood) for `TRICKLE_SECONDS`, a pinch at a time and less and
    * less. The place is held on the mesh it broke on (`mv`), so it falls with the object when it tips or a piece of it comes away.
    */
-  private trickleFrom(point: Vec3, normal: Vec3, color: number | undefined, mv: MeshVis | null): void {
+  private trickleFrom(point: Vec3, normal: Vec3, color: number | undefined, mv: MeshVis | null, object?: string): void {
     if (this.trickles.length >= TRICKLE_MAX) this.trickles.shift()
     const total = TRICKLE_SECONDS[0] + (TRICKLE_SECONDS[1] - TRICKLE_SECONDS[0]) * this.rng()
     const anchor = mv ? anchorOnMesh(this.THREE, mv, point, normal) : null
-    this.trickles.push({ point: [point[0], point[1], point[2]], normal, anchor, color, left: total, total, next: TRICKLE_EVERY, source: this.emitting ?? mv?.home })
+    this.trickles.push({ point: [point[0], point[1], point[2]], normal, anchor, color, left: total, total, next: TRICKLE_EVERY, source: this.emitting ?? mv?.home, from: object === undefined ? null : { object } })
+  }
+
+  /**
+   * Whether the material a trickle falls from is still there (`object`'s, in the world): on a face (`normal`), a short ray from just off it meets the object; inside a part
+   * (no normal: the broken rim of a gap), a ray from the point meets it at once. A unit a later blow took out leaves nothing there to crumble.
+   */
+  private standsAt(object: string, point: Vec3, normal: Vec3): boolean {
+    if (typeof this.world.raycast !== 'function') return true
+    const off = Math.hypot(normal[0], normal[1], normal[2])
+    if (off < 1e-6) {
+      const hit = this.world.raycast(point, [0, -1, 0], TRICKLE_PROBE)
+      return hit !== null && hit.object === object && hit.distance <= TRICKLE_PROBE / 2
+    }
+    const n: Vec3 = [normal[0] / off, normal[1] / off, normal[2] / off]
+    const hit = this.world.raycast([point[0] + n[0] * TRICKLE_PROBE, point[1] + n[1] * TRICKLE_PROBE, point[2] + n[2] * TRICKLE_PROBE], [-n[0], -n[1], -n[2]], 3 * TRICKLE_PROBE)
+    return hit !== null && hit.object === object
+  }
+
+  /**
+   * Where the grit of a gap falls from: the broken rim over each unit that came out, just above it, where the unit over it still stands (a gap has nothing to crumble in its
+   * middle; the edge left over it does). `units`: what came out, world centres and their sizes along the axes of `rotation`.
+   */
+  private gapRims(object: string, units: readonly { readonly center: Vec3; readonly size: Vec3 }[], rotation: THREE_NS.Quaternion): Vec3[] {
+    const up = [0, 1, 2].map((k) => Math.abs(new this.THREE.Vector3(k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0).applyQuaternion(rotation).y))
+    const rims: Vec3[] = []
+    for (const unit of units) {
+      const half = (up[0]! * unit.size[0] + up[1]! * unit.size[1] + up[2]! * unit.size[2]) / 2
+      const rim: Vec3 = [unit.center[0], unit.center[1] + half + TRICKLE_RIM, unit.center[2]]
+      if (this.standsAt(object, rim, [0, 0, 0])) rims.push(rim)
+    }
+    // the highest rims first: the grit of a hole falls from its top edge
+    return rims.sort((a, b) => b[1] - a[1]).slice(0, TRICKLE_RIMS)
   }
 
   private updateTrickles(dt: number): void {
@@ -2640,8 +2677,16 @@ class Renderer implements DestructionRenderer {
           this.trickles.splice(i, 1)
           continue
         }
-        t.point = [this.v1.x, this.v1.y, this.v1.z]
-        t.normal = [this.v2.x, this.v2.y, this.v2.z]
+        // a rim inside the part keeps its own point (the mesh's face is not where it crumbles from)
+        if (t.normal[0] !== 0 || t.normal[1] !== 0 || t.normal[2] !== 0) {
+          t.point = [this.v1.x, this.v1.y, this.v1.z]
+          t.normal = [this.v2.x, this.v2.y, this.v2.z]
+        }
+      }
+      // nor when a later blow took out what it fell from
+      if (t.from && !this.standsAt(t.from.object, t.point, t.normal)) {
+        this.trickles.splice(i, 1)
+        continue
       }
       // falling off the face, slower as the loose grit runs out
       const share = t.left / t.total
@@ -2697,9 +2742,11 @@ class Renderer implements DestructionRenderer {
       const tone = fragmentTone(fdef, fr, fdef === def ? color : fallbackColor(fdef))
       this.fragments.spawn(fr as Fragment, this.fragments.materialFor(fr.material, tone, false), ev.object, maxAlive)
     }
-    // a unit knocked out of masonry or concrete leaves a broken edge that goes on crumbling
+    // a unit knocked out of masonry or concrete leaves a broken edge that goes on crumbling: the rim left over the gap, not the middle of it, where nothing is left
     if (def?.visual?.innerColor !== undefined || pv?.material === 'concrete' || pv?.material === 'brick') {
-      this.trickleFrom(ev.center, [0, 0, 0], color, pv ? this.nearestMesh(pv, new this.THREE.Vector3(ev.center[0], ev.center[1], ev.center[2])) : null)
+      for (const rim of this.gapRims(ev.object, ev.units ?? [{ center: ev.center, size: ev.size }], rotation)) {
+        this.trickleFrom(rim, [0, 0, 0], color, pv ? this.nearestMesh(pv, new this.THREE.Vector3(rim[0], rim[1], rim[2])) : null, ev.object)
+      }
     }
     // what a blow tore off a face leaves the hole it made where it is
     if (ev.torn) {
