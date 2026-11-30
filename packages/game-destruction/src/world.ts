@@ -4024,8 +4024,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         worn[i] = total
         continue
       }
-      // a blow knocks the unit out; so does a round on a material that shatters (a ceramic tile): it does not crater, the piece it lands on breaks off whole
-      if (!shot || p.mat.fracture === 'shatter') {
+      // a blow knocks the unit out
+      if (!shot) {
         worn[i] = -1
         out.push(cell)
         continue

@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { fracturePieces, fracturedGeometry, piecesIn, plateBoxes, plateFrame, plateGeometry, rectsLeft } from '../src/plate-cut'
+import { cutPlateMesh, plateBoxes, plateFrame, plateGeometry, rectsLeft } from '../src/plate-cut'
+import { Visuals } from '../src/visual'
+import { fracturePieces, fracturedGeometry, piecesIn } from '../src/plate-fracture'
 
 /** A baseboard tile: 60 cm along x, 30 cm up, 12 mm thick, centred. */
 const TILE = { min: [-0.3, -0.15, -0.006] as const, max: [0.3, 0.15, 0.006] as const }
@@ -74,5 +76,58 @@ describe('a brittle plate breaking along its cracks (a ceramic tile)', () => {
     const gonePiece = pieces[[...gone][0]!]!
     expect(through(gonePiece.seed[0], gonePiece.seed[1])).toBe(true)
     expect(through(0.25, 0.12)).toBe(false)
+  })
+})
+
+describe('a ceramic tile a rifle round goes through (cutPlateMesh with its fracture)', () => {
+  const tile = () => {
+    // one box of one material, as the house draws a tile (three's box comes in a group per face)
+    const geometry = new THREE.BoxGeometry(0.6, 0.3, 0.012)
+    geometry.clearGroups()
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial())
+    mesh.updateMatrixWorld(true)
+    const mv = new Visuals(THREE, false, 600).makeMeshVis(mesh, 'wall')
+    return { mesh, mv }
+  }
+  const LOOK = { inside: 0xc8a27a, fracture: { spacing: 0.045, seed: 77 } }
+  /** A crater a 7.62 round breaks through a ceramic tile (`craterAcross`): 7 cm across, through its 12 mm. */
+  const round = (x: number, y: number) => ({ center: new THREE.Vector3(x, y, 0), size: [0.07, 0.07, 0.012], rotation: new THREE.Quaternion() })
+
+  it('loses two or three of the pieces its cracks make round the hit, which fall as those very pieces', () => {
+    const { mv } = tile()
+    const cut = cutPlateMesh(THREE, mv, round(0.05, 0.02), LOOK)
+    expect(cut).not.toBeNull()
+    expect(cut!.taken.length).toBeGreaterThanOrEqual(1)
+    expect(cut!.taken.length).toBeLessThanOrEqual(4)
+    for (const piece of cut!.taken) {
+      // the outline of the piece itself, in shares of its own box: a polygon of at least four sides, not a box, and the piece lies round the hit
+      expect(piece.outline.length).toBeGreaterThanOrEqual(4)
+      for (const [x, y] of piece.outline) expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThanOrEqual(0.5 + 1e-9)
+      expect(Math.hypot(piece.center[0] - 0.05, piece.center[1] - 0.02)).toBeLessThan(0.08)
+      expect(piece.size[2]).toBeCloseTo(0.012, 6)
+    }
+    expect(mv.plateCuts!.gone!.size).toBe(cut!.taken.length)
+  })
+
+  it('cracks out from the hole between pieces that stay on the wall: they show the broken material along the crack and do not fall', () => {
+    const { mesh, mv } = tile()
+    cutPlateMesh(THREE, mv, round(0.05, 0.02), LOOK)
+    const cracked = mv.plateCuts!.cracked!
+    expect(cracked.size).toBeGreaterThan(2)
+    for (const key of cracked) for (const i of key.split(':').map(Number)) expect(mv.plateCuts!.gone!.has(i)).toBe(false)
+    // the sides along the cracks are drawn, in the broken material: more of the inside colour than the hole's own sides alone give
+    const colors = mesh.geometry.getAttribute('color'), normals = mesh.geometry.getAttribute('normal')
+    const inside = new THREE.Color().setHex(0xc8a27a)
+    let sides = 0
+    for (let i = 0; i < colors.count; i++) if (Math.abs(normals.getZ(i)) < 0.5 && Math.abs(colors.getX(i) - inside.r) < 1e-4) sides++
+    const { mv: plain } = tile()
+    const noCracks = cutPlateMesh(THREE, plain, round(0.05, 0.02), LOOK)!
+    plain.plateCuts!.cracked!.clear()
+    const holeOnly = fracturedGeometry(THREE, { min: [-0.3, -0.15, -0.006], max: [0.3, 0.15, 0.006] }, { frame: plateFrame([0.6, 0.3, 0.012]), pieces: plain.plateCuts!.pieces!, gone: plain.plateCuts!.gone! }, { face: () => [1, 1, 1], inside: [inside.r, inside.g, inside.b] })
+    let holeSides = 0
+    const hc = holeOnly.getAttribute('color'), hn = holeOnly.getAttribute('normal')
+    for (let i = 0; i < hc.count; i++) if (Math.abs(hn.getZ(i)) < 0.5 && Math.abs(hc.getX(i) - inside.r) < 1e-4) holeSides++
+    expect(noCracks.taken.length).toBeGreaterThan(0)
+    expect(sides).toBeGreaterThan(holeSides)
   })
 })
