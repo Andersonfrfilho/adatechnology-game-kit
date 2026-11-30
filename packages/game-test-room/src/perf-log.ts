@@ -14,6 +14,8 @@ export interface PerfCounts {
   readonly heapMB?: number
   /** WebGL programs the renderer holds (`renderer.info.programs`): a jump is a burst of shader compiles. */
   readonly programs?: number
+  /** The GPU drawing the page (`GpuInfo.name`), on every line so a freeze says what it ran on. */
+  readonly gpu?: string
 }
 
 /** The last frame the room finished: what a watchdog reports when the main thread stops answering. */
