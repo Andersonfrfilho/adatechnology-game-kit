@@ -73,7 +73,7 @@ export function createVfxRenderer(THREE: ThreeLib, options: VfxRendererOptions):
     uGlowI: { value: 0 },
     uTime: { value: 0 },
   }
-  const puffs = createPuffLayer(THREE, pools.puffs, uniforms)
+  const puffs = createPuffLayer(THREE, pools.puffs, uniforms, options.puffStyle ?? 'faceted')
   const sparks = createSparkLayer(THREE, pools.sparks)
   const glows = createGlowLayer(THREE, pools.glows)
   const rockGeometry = new THREE.DodecahedronGeometry(0.5, 0)

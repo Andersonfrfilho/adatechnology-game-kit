@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import type { Chunk, Glow, OrderedPool, Puff, Spark } from '@adatechnology/game-vfx'
 import { GLOW_FRAGMENT, GLOW_VERTEX } from './shaders/glow'
-import { PUFF_FRAGMENT, PUFF_VERTEX } from './shaders/puff'
+import { PUFF_FRAGMENT, PUFF_VERTEX, SOFT_PUFF_FRAGMENT, SOFT_PUFF_VERTEX } from './shaders/puff'
 import { SPARK_FRAGMENT, SPARK_VERTEX } from './shaders/spark'
 import type { ThreeLib } from './types'
 
@@ -28,13 +28,19 @@ export interface PuffUniforms {
   uTime: { value: number }
 }
 
-/** Subdivisions of a puff's sphere: round enough that its outline never shows facets. */
-const PUFF_DETAIL = 2
+/** How a puff is drawn (`VfxRendererOptions.puffStyle`). */
+export type PuffStyle = 'faceted' | 'soft'
 
-export function createPuffLayer(THREE: ThreeLib, pool: OrderedPool<Puff>, uniforms: PuffUniforms): DrawnLayer {
+/**
+ * Subdivisions of a puff's icosahedron. Faceted: the Lab's, whose flat faces give the flames and the smoke their solid volume. Soft: round enough that the outline never
+ * shows a facet.
+ */
+const PUFF_DETAIL: Record<PuffStyle, number> = { faceted: 1, soft: 2 }
+
+export function createPuffLayer(THREE: ThreeLib, pool: OrderedPool<Puff>, uniforms: PuffUniforms, style: PuffStyle = 'faceted'): DrawnLayer {
   const capacity = pool.capacity
   const geometry = new THREE.InstancedBufferGeometry()
-  geometry.setAttribute('position', new THREE.IcosahedronGeometry(1, PUFF_DETAIL).getAttribute('position'))
+  geometry.setAttribute('position', new THREE.IcosahedronGeometry(1, PUFF_DETAIL[style]).getAttribute('position'))
   const a = new Float32Array(capacity * 4)
   const d = new Float32Array(capacity * 4)
   const c = new Float32Array(capacity * 3)
@@ -43,7 +49,10 @@ export function createPuffLayer(THREE: ThreeLib, pool: OrderedPool<Puff>, unifor
   geometry.setAttribute('aD', attributes[1])
   geometry.setAttribute('aC', attributes[2])
   geometry.instanceCount = 0
-  const material = new THREE.ShaderMaterial({ uniforms: uniforms as never, vertexShader: PUFF_VERTEX, fragmentShader: PUFF_FRAGMENT, transparent: true, depthWrite: false })
+  // faceted puffs are solid (opaque, written to depth, dissolved by noise as they age); soft ones are seen through and sorted with the transparent effects
+  const material = style === 'faceted'
+    ? new THREE.ShaderMaterial({ uniforms: uniforms as never, vertexShader: PUFF_VERTEX, fragmentShader: PUFF_FRAGMENT })
+    : new THREE.ShaderMaterial({ uniforms: uniforms as never, vertexShader: SOFT_PUFF_VERTEX, fragmentShader: SOFT_PUFF_FRAGMENT, transparent: true, depthWrite: false })
   const mesh = new THREE.Mesh(geometry, material)
   mesh.name = 'vfx-puffs'
   mesh.frustumCulled = false
