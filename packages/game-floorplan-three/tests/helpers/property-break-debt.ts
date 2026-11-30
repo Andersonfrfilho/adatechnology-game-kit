@@ -15,11 +15,14 @@
  * Fragments of a part a blow breaks fly along the blow (`thrownAlong`, 2026-11-29, owner's ok): 102 -> 30. Entered then, with the ok: 23, 33, 69, 78, 146, 160, 170 and
  * 184 (debris of 10 cm to 1.1 m rising 0.34 to 0.65 m, against the metres before) and 47 (pool_medium, something still in the air); 10 gained a rise, 190 swapped its rise
  * for debris still moving, 129, 130 and 156 kept only `floating`.
+ *
+ * Since furniture gives by its frame, a fall that is starting does not sleep and a cylinder on its side is not pushed as a balancing act (spec 023, 2026-11-30): 18 no
+ * longer leaves something floating (still `rise`). Only the 24 cases the suite runs were measured again; the rest of the 200 were not.
  */
 export const KNOWN: Readonly<Record<string, string>> = {
   2: 'rise · filing_cabinet',
   10: 'floating+rise · gas_cylinder',
-  18: 'floating+rise · kitchen_cabinet',
+  18: 'rise · kitchen_cabinet',
   22: 'floating · pool_small',
   23: 'rise · planter_bed_small',
   33: 'rise · queen_bed',

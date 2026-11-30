@@ -1085,7 +1085,11 @@ export class EnginePieces {
     const v = b.velocity
     const w = b.angularVelocity
     const pushed = v[0] !== link.vel[0] || v[1] !== link.vel[1] || v[2] !== link.vel[2] || w[0] !== link.ang[0] || w[1] !== link.ang[1] || w[2] !== link.ang[2]
-    if (pushed) this.world.setVelocity(link.id, [v[0], v[1], v[2]], [w[0], w[1], w[2]])
+    if (pushed) {
+      this.world.setVelocity(link.id, [v[0], v[1], v[2]], [w[0], w[1], w[2]])
+      // what a rule of the kit (or a blow) gave it is no fall starting: `gaining` counts only what the engine's own step adds on top of it
+      link.motion = Math.max(link.motion, v[0] * v[0] + v[1] * v[1] + v[2] * v[2] + w[0] * w[0] + w[1] * w[1] + w[2] * w[2])
+    }
     if (b.sleeping && !link.sleeping) this.world.sleep(link.id)
     else if (!b.sleeping && link.sleeping) {
       // woken from outside (its support looked at again, a blow): the ground under it may have been dug while it slept
@@ -1362,6 +1366,15 @@ export class EnginePieces {
       }
     }
     const height = -low
+    // parts that are all cylinders (round as `rollingOf` reads them) stand on their width, not on the line they touch the floor along: lying on its side one is no
+    // balancing act however thin that line (rolling does not lower it), on its end it is one when that width is narrow for its height. Pushed on the line, a cylinder
+    // chip off a cabinet was kept rolling for good against its rolling resistance (property-break, case 18)
+    const across = roundPartsRadius(b.partBoxes)
+    if (across !== undefined && 2 * across >= NARROW * height) {
+      b.balancing = false
+      this.slip(b, link, false)
+      return
+    }
     const wx = x1 - x0
     const wz = z1 - z0
     const isNarrow = Math.min(wx, wz) < NARROW * height
