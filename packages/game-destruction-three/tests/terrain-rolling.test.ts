@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { TERRAIN_MATERIALS } from '@adatechnology/game-terrain'
 
-import { surfaceOf } from '../src/friction'
+import { GROUND_ROLLING_DAMPING, surfaceOf } from '../src/friction'
 import { createDestructionRenderer } from '../src/renderer'
 import type { PieceBody } from '../src/internal'
 import type { DestructionRenderer } from '../src/types'
@@ -167,11 +167,11 @@ describe('a round piece rolls by the ground it is on (TerrainMaterial.rolling)',
   // the engine draws every top (a table, a counter) as a body of its own with its own surface
   it('a pipe rolling on a top over sand keeps the default surface (0.015), not the sand under the top', () => {
     const top = throwRod({ ground: 'sand', radius: 0.05, speed: 3, seconds: 30, top: 0.5 })
-    // the engine's top is a box with none of the ground tiles' extra contact loss (a box top: the engine's default ground has no rolling damping of its own, the rod's 0.02 alone), so it is measured
-    // against the closed form of the default surface; sand's C_rr (a few times higher) would stop it much sooner
+    // the engine's top is a box with none of the ground tiles' extra contact loss and the default surface (a hard floor: C_rr 0.015 and its rolling damping, `GROUND_ROLLING_DAMPING`,
+    // added to the rod's), so it is measured against the closed form of the default surface; sand's C_rr (a few times higher) would stop it much sooner
     expect(top.stopAt).not.toBeNull()
     const run = top.stopAt! - top.rollFrom!.x
-    const expectedRun = rollOut(top.rollFrom!.speed, rollingOf('asphalt'))
+    const expectedRun = rollOut(top.rollFrom!.speed, rollingOf('asphalt'), DAMPING + GROUND_ROLLING_DAMPING)
     expect(run).toBeGreaterThan(expectedRun * 0.95)
     expect(run).toBeLessThan(expectedRun * 1.05)
   })
