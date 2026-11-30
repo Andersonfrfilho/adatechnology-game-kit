@@ -1,5 +1,12 @@
 # @adatechnology/game-vfx
 
+## 0.17.0
+
+### Minor Changes
+
+- af6b0b0: Fogo e fumaça voltam a ser os volumes facetados do Lab (`VfxRendererOptions.puffStyle`, padrão `faceted`; `soft` mantém as esferas translúcidas).
+  O fogo ganha altura (`FireOptions.height`, `FireBody`) e as peças de um objeto que queimam juntas são um fogo só, da altura do corpo (`BodyFires`).
+
 ## 0.16.0
 
 ### Minor Changes

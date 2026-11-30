@@ -1,5 +1,18 @@
 # @adatechnology/game-destruction-three
 
+## 1.7.5
+
+### Patch Changes
+
+- af6b0b0: Fogo e fumaça voltam a ser os volumes facetados do Lab (`VfxRendererOptions.puffStyle`, padrão `faceted`; `soft` mantém as esferas translúcidas).
+  O fogo ganha altura (`FireOptions.height`, `FireBody`) e as peças de um objeto que queimam juntas são um fogo só, da altura do corpo (`BodyFires`).
+- ba6dbbc: Tiro na lajota do rodapé abre um furo de verdade nela (a malha da placa é recortada, os lados do furo no biscoito da cerâmica, e o que sobra colide como desenhado), em vez do anel bege com centro escuro colado na face. Na parede que a brecha da casa desenha, o tiro não ganha mais o anel laranja de cratera por cima do reboco: a brecha desenha a cratera.
+- Updated dependencies [af6b0b0]
+- Updated dependencies [ba6dbbc]
+  - @adatechnology/game-vfx-three@0.11.0
+  - @adatechnology/game-vfx@0.17.0
+  - @adatechnology/game-destruction@0.33.1
+
 ## 1.7.4
 
 ### Patch Changes
