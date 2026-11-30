@@ -3362,6 +3362,8 @@ class Renderer implements DestructionRenderer {
       // lie on the ground by their whole box and the pieces find it again by themselves (`PieceSystem.wakeRegion`)
       if (this.kindOf(b) !== 'furniture' && !this.o.shoveable?.(b.id)) continue
       const was = b.piece ?? this.pieceSys.get(b.id) ?? null
+      // what is still set in the ground or fixed to a wall (a pole, a mast) stands by its own load path: the world lets go of it when its anchors are lost, not a hole beside it
+      if (!was && this.heldByWorld(b.id)) continue
       // a piece on the move finds the new ground by itself; one that lay still on it (asleep, or just woken by the same change) is looked at like what is not a piece yet
       if (was && (was.held || Math.hypot(...was.velocity) > UNDERMINED_STILL)) continue
       const meshes = this.meshesOf(b).filter((mv) => this.visuals.shown(mv))

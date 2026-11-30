@@ -9,6 +9,7 @@
 //   - scenarios (pt-BR and en) written against the test room's `ScenarioContext`.
 import { buildScenarios } from './scenarios.js'
 import { createFixtureStreams } from './fixture-streams.js'
+import { createSpanWires } from './span-wires.js'
 
 /** @typedef {typeof import('@adatechnology/game-interactables-household')} HouseholdPack */
 /** @typedef {typeof import('@adatechnology/game-interactables-three')} InteractablesThree */
@@ -759,14 +760,17 @@ function analyse(hh, type, GT) {
 // The module
 // ---------------------------------------------------------------------------------------------------------------------------------------
 /**
- * @param {{ GameInteractablesHousehold: HouseholdPack, GameInteractablesThree: InteractablesThree, fillContainers?: (THREE: ThreeLib, group: import('three').Group, spec: ObjectSpec, type: string) => void, createFixtureEmitters?: (spec: ObjectSpec) => import('@adatechnology/game-interactables').FixtureEmitters, createObjectControls?: typeof import('@adatechnology/game-interactables').createObjectControls, locale?: string }} options
+ * @param {{ GameInteractablesHousehold: HouseholdPack, GameInteractablesThree: InteractablesThree, fillContainers?: (THREE: ThreeLib, group: import('three').Group, spec: ObjectSpec, type: string) => void, createFixtureEmitters?: (spec: ObjectSpec) => import('@adatechnology/game-interactables').FixtureEmitters, createObjectControls?: typeof import('@adatechnology/game-interactables').createObjectControls, polylineLength?: typeof import('@adatechnology/game-interactables').polylineLength, materials?: readonly { id: string; density: number; tension?: { elasticGPa: number; ultimateMPa: number } }[], locale?: string }} options
  * `fillContainers` puts the contents of the containers of a piece of furniture in its group (the entry gives the one that draws them as real items).
  * `createFixtureEmitters` (game-interactables) makes the water of the taps, the shower and the flush run while their handles are worked; without it no water runs.
  * `createObjectControls` (game-interactables) gives each piece what its spec says it does (a TV, a tap, a washing machine, a bin): without it a piece only opens.
+ * `polylineLength` (game-interactables) and `materials` (game-destruction `MATERIALS`) hang the wires strung between two points as spans of their material; without them they stay as drawn.
  */
-export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInteractablesThree: GT, fillContainers, createFixtureEmitters, createObjectControls, locale: defaultLocale = 'en' }) {
+export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInteractablesThree: GT, fillContainers, createFixtureEmitters, createObjectControls, polylineLength, materials, locale: defaultLocale = 'en' }) {
   // the water the taps, the shower and the flush run while their handles are worked (the room moves the parts; this draws the water)
   const streams = createFixtureEmitters ? createFixtureStreams({ createFixtureEmitters, createEffects: GT.createEffects }) : null
+  // the wires strung between two points (a drop from the pole to the house) hang between where their ends are, and snap past their material
+  const spans = polylineLength && materials ? createSpanWires({ createSpanWire: GT.createSpanWire, polylineLength, materials }) : null
   const isEn = (/** @type {string} */ l) => (l ?? defaultLocale) === 'en'
   /** @type {Partial<Record<'en' | 'pt-BR', Household>>} */
   const households = {}
@@ -869,10 +873,13 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
       }
       // a wire that is no piece of its own hangs from where it is held highest (the drop and the riser from the pole's head, the earth from the meter box): it is
       // drawn with the piece there, so it goes with that piece when the pole comes down, never left in the air; it takes no part in what that piece is or meets
-      const points = (spec.wires ?? []).find((w) => w.id === wire.name)?.points ?? []
+      const wireSpec = (spec.wires ?? []).find((w) => w.id === wire.name)
+      const points = wireSpec?.points ?? []
       const top = points.reduce((/** @type {number[] | undefined} */ high, point) => (!high || point[1] > high[1] ? point : high), undefined)
       const holder = top ? fixedOn(a.pieces, top) : undefined
       const mesh = holder ? meshOf(res.parts[holder.id]) : undefined
+      // a span (the drop) goes from the piece its upper end is fixed on to where its other end was strung, and hangs between them as they move
+      if (mesh && wireSpec && spans?.hang(THREE, { group: res.group, holder: mesh, spec: wireSpec, drawn: wire })) continue
       res.group.add(wire)
       if (!mesh) continue
       Object.assign(wire.userData, { destructionIgnore: true, destructionDebris: true })
@@ -955,7 +962,14 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
     ground: { surface: 'tile_floor' },
     group: isEn(defaultLocale) ? 'Furniture & objects' : 'Móveis e objetos',
     /** @param {import('@adatechnology/game-contracts').ModuleHost} host */
-    attach: (host) => streams?.attach(host) ?? (() => {}),
+    attach: (host) => {
+      const water = streams?.attach(host)
+      const wires = spans?.attach(host)
+      return () => {
+        water?.()
+        wires?.()
+      }
+    },
     /**
      * @param {string} loc
      */

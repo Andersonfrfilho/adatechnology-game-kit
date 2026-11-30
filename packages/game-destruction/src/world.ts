@@ -156,6 +156,11 @@ const MEMBER_CRATER_CALIBRES = 3.4
 const MEMBER_CUT_LOSS = 0.9
 /** Share of a unit of a reinforced member (a block of its concrete between the bars) the craters in it take before it breaks off: about three rifle rounds in one place. */
 const MEMBER_UNIT_LOSS = 0.12
+/**
+ * How far into a part (metres, along the ray) the cells a ray enters are looked up (`insideChip`): the face it meets lies on the side of the cells there, so the
+ * point on it falls in or out of a cell by the rounding of where the part stands (a pole at z = 5 m, not at the origin), and a round through a cut band missed its bars.
+ */
+const CHIP_PROBE_DEPTH = 1e-4
 /** Share of a long joint's length blasts must have broken before it gives way: below it the wall stands on the rest of its bed. */
 const JOINT_OPEN_SHARE = 0.6
 const BLAST_EDGE_WEAR = 0.6
@@ -2922,7 +2927,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         // the hole a blow opened and the opening of a frame are in the object's frame: the ray's point goes there first
         if (p.st.opening && insideOpening(o, p, objLocal(o, vec.madd(origin, d, r.t0)))) continue
         if (p.spec.apertures && throughAperture(p, objLocal(o, vec.madd(origin, d, r.t0)))) continue
-        if (p.st.chipped && insideChip(p, objLocal(o, vec.madd(origin, d, r.t0)))) {
+        if (p.st.chipped && insideChip(p, objLocal(o, vec.madd(origin, d, Math.min(r.t0 + CHIP_PROBE_DEPTH, (r.t0 + r.t1) / 2))))) {
           passed?.push({ o, p, t: r.t0 })
           continue
         }
@@ -4817,7 +4822,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const weight = piece?.weight ?? 1
     const piercing = round.piercing ?? 1
     // a bare cage and an opening do not stop a bullet
-    if (p.st.stripped || (p.st.opening && insideOpening(o, p, objLocal(o, entry))) || insideChip(p, objLocal(o, entry))) {
+    if (p.st.stripped || (p.st.opening && insideOpening(o, p, objLocal(o, entry))) || insideChip(p, objLocal(o, vec.madd(entry, d, Math.min(CHIP_PROBE_DEPTH, pathLen / 2))))) {
       return { penetrated: true, exitEnergy: E, exitPoint: vec.madd(entry, d, Math.min(pathLen, p.thickness)), damage: 0 }
     }
     const sin = Math.min(1, Math.abs(vec.dot(d, n)))

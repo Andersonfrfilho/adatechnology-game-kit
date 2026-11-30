@@ -191,6 +191,16 @@ the hand holds goes in when the access is open and it fits the inside, `fitsInVo
 and `relieve` (a basin soiled, washed by the flush whose fixture `cleans` it). `state()` says what to draw (screens on and their channel, bowl levels, soil,
 fires); `createControlsView` of game-interactables-three draws it.
 
+## Wires strung between two points (`solveSpan`)
+
+A wire with a `span` (`ObjectSpec.wires[].span`: the conductor's material and the section that carries the pull) is strung between two points: the drop of a
+service entrance runs from the pole's head to the house. `solveSpan({ span, from, to, ground?, clearance? })` gives the shape it takes between where its ends
+are now, the catenary of its strung length (`polylineLength` of its points), lying on the ground where it would hang lower, and the pull at its ends. Pulled
+straight past its length it stretches as its material does (E·A·strain, `elasticGPa`), and past `ultimateMPa` it snaps at the end that pulls the harder
+(`snaps`; `spanStrength` is its breaking pull). The material numbers are those of game-destruction (`MaterialDef.tension`, `density`). The ends are where the
+host says: a wire never holds back a falling pole, since what it takes in before it snaps is a few joules. `hangTail` gives what is left hanging from one end
+after it snapped. `createSpanWire` of game-interactables-three draws it.
+
 ## Português
 
 Runtime sem renderer para objetos interativos do mundo: portas, gavetas e tampas que se movem, recipientes com itens e loot determinístico por

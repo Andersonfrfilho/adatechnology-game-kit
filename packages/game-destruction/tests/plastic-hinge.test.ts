@@ -8,15 +8,15 @@ const settle = (world: ReturnType<typeof createDestruction>, seconds: number): v
   for (let t = 0; t < seconds; t += 1 / 60) world.update(1 / 60)
 }
 
-/** A concrete pole of stretches 0.7 m long cast with one cage (10 mm bars, 10 cm apart), its foot set in the ground. */
-const pole = (): DestructibleSpec => {
-  const cage = { reinforcement: { material: 'steel', spacing: 0.1, diameter: 0.01 }, units: { size: [0.1, 0.1, 0.26] as [number, number, number], bond: 'stack' as const, mortar: 'concrete' }, structure: { role: 'column' as const } }
+/** A concrete pole of stretches 0.7 m long and `side` across (default 26 cm) cast with one cage (10 mm bars, 10 cm apart), its foot set in the ground. */
+const pole = (side = 0.26): DestructibleSpec => {
+  const cage = { reinforcement: { material: 'steel', spacing: 0.1, diameter: 0.01 }, units: { size: [0.1, 0.1, side] as [number, number, number], bond: 'stack' as const, mortar: 'concrete' }, structure: { role: 'column' as const } }
   const parts: PartSpec[] = [{ id: 'foot', material: 'concrete', shape: { kind: 'box', size: [0.32, 0.3, 0.32] }, position: [0, 0.15, 0], mass: 18, anchored: true, ...cage }]
   const joints: JointSpec[] = []
   let below = 'foot'
   for (let i = 0; i < 8; i++) {
     const id = `shaft_${i}`
-    parts.push({ id, material: 'concrete', shape: { kind: 'box', size: [0.26, 0.7, 0.26] }, position: [0, 0.3 + 0.7 * (i + 0.5), 0], mass: 26, ...cage })
+    parts.push({ id, material: 'concrete', shape: { kind: 'box', size: [side, 0.7, side] }, position: [0, 0.3 + 0.7 * (i + 0.5), 0], mass: 26, ...cage })
     joints.push({ a: below, b: id, kind: 'rebar' })
     below = id
   }
@@ -62,6 +62,28 @@ describe('the steel left across a cut holds what stood above it as a plastic hin
     expect(moments.at(-1), 'every bar cut through').toBe(0)
     for (let i = 1; i < moments.length; i++) expect(moments[i]!).toBeLessThanOrEqual(moments[i - 1]!)
     expect(events.some((e) => e.type === 'debris' && e.kind === 'sparks'), 'a bar cut through throws sparks').toBe(true)
+  })
+
+  it('a pole standing anywhere in the world: rounds through its cut band cut the bars as at the origin (the face a round enters lies on the side of the cells that came out)', () => {
+    // the room's padrão: 26.8 cm across, its last cell 6.8 cm deep, whose side is the face (at z = 5 m that face fell outside the cell by rounding)
+    for (const at of [[0, 0, 5], [0, 0, -12.3], [3.7, 0, 27.9]] as const) {
+      const world = createDestruction({ seed: 3 })
+      world.add(pole(0.268), { id: 'pole', position: [at[0], at[1], at[2]] })
+      const events: DestructionEvent[] = []
+      world.on('*', (e) => events.push(e))
+      // from the street side (-z) toward the pole, as the room fires at a post with its meter box behind it
+      for (let i = 0; i < 100 && yields(events).length === 0; i++) {
+        world.shoot([at[0] + 0.004 * ((i % 3) - 1), 1.95 + 0.006 * (i % 4), at[2] - 3], [0, 0, 1], 2000, 7.62, 'test')
+        settle(world, 0.05)
+      }
+      const cut = yields(events)[0]
+      expect(cut, `cut at ${at.join(', ')}`).toBeDefined()
+      for (let i = 0; i < 60 && yields(events).at(-1)!.moment > 0; i++) {
+        world.shoot([at[0] - 0.1 + 0.1 * (i % 3), cut!.point[1], at[2] - 3], [0, 0, 1], 2000, 7.62, 'test')
+        settle(world, 0.05)
+      }
+      expect(yields(events).at(-1)!.moment, `every bar cut through at ${at.join(', ')}`).toBe(0)
+    }
   })
 
   it('a pipe holed at 30 % of its height: past half its section it yields there, each hole after that leaves it less, holed all round nothing holds', () => {
