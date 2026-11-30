@@ -2,6 +2,7 @@ import type * as THREE_NS from 'three'
 import type { Crack, DamageType, DebrisKind, DestructionEvent, Fragment, MaterialDef, ObjectState, PartSettlement, PartSpec, PartSurfaceHit, PartSurfaceQuery, Vec3 } from '@adatechnology/game-destruction'
 import { breakSoundKeys, impactSoundKeys, ricochetSoundKeys } from './audio/impact-keys'
 import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID, blastShove, drainDetached, warnOnce } from '@adatechnology/game-contracts'
+import { worldAirSolids } from './air-solids'
 import { createVfx, effectForEvent, EVENT_EFFECTS_MAP } from '@adatechnology/game-vfx'
 import type { GameEvent } from '@adatechnology/game-vfx'
 import type { VfxWorld } from '@adatechnology/game-vfx'
@@ -758,6 +759,8 @@ class Renderer implements DestructionRenderer {
     this.placeFires = new PlaceFires(this.vfx, this.fireStyle, () => this.rng())
     this.bodyFires = new BodyFires(THREE, this.vfx)
     this.ownVfx = o.vfx ? undefined : createVfxRenderer(THREE, { scene: o.scene, camera: o.camera ?? new THREE.PerspectiveCamera(), vfx: this.vfx, pointScale: o.pointScale ?? 700 })
+    // a world with no ray (the tests' stand-in) has no solids to give the air
+    if (typeof this.world.raycast === 'function') this.vfx.solid(this.owner, worldAirSolids(this.world))
     this.stopLanding = this.vfx.onLand(this.owner, (x, _y, z, color, tag) => {
       const home = this.homeTags[tag - 1] ?? ''
       this.ground.add('puddle', x, z, 0.05 + this.rng() * 0.04, color, home)
@@ -4847,6 +4850,7 @@ class Renderer implements DestructionRenderer {
     this.cages.dispose()
     this.hingeBars.dispose()
     this.stopLanding()
+    this.vfx.solid(this.owner, null)
     this.pieceSys.dispose()
     this.visuals.dispose()
     this.ownVfx?.dispose()

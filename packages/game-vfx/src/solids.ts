@@ -1,0 +1,65 @@
+import type { ConfineMove, ConfineResult } from './enclosures'
+
+/**
+ * The host's solid world as the air sees it (the walls, slabs and furniture of a destruction world): whether the straight step of `move` from
+ * `(x0, y0, z0)` to `(x1, y1, z1)` goes into something solid. On a hit it fills `hit` with the point where the step meets the solid's surface and
+ * that surface's unit normal pointing back to where the step came from, and answers `true`. A hole in the solid is no solid: the step goes through.
+ */
+export type VfxSolidQuery = (move: Readonly<ConfineMove>, hit: ConfineResult) => boolean
+
+/** How far off a solid a stopped particle is put back, metres. */
+const SKIN = 0.005
+
+/** The solids of the hosts by id: smoke, dust and steam stop at them and slide along, and pass only where they are open. */
+export class Solids {
+  private readonly queries = new Map<string, VfxSolidQuery>()
+  private list: VfxSolidQuery[] = []
+  private readonly hit: ConfineResult = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 }
+
+  get empty(): boolean {
+    return this.list.length === 0
+  }
+
+  /** Declares or (with `null`) ends the solids `id` answers for. */
+  set(id: string, query: VfxSolidQuery | null): void {
+    if (query) this.queries.set(id, query)
+    else this.queries.delete(id)
+    this.list = [...this.queries.values()]
+  }
+
+  clear(): void {
+    this.queries.clear()
+    this.list = []
+  }
+
+  /**
+   * Stops a step that goes into a solid: `out` gets the nearest hit, put back `pad` metres off the surface (never behind where the step began) and
+   * the surface's normal. Answers whether the step was stopped.
+   */
+  stop(move: Readonly<ConfineMove>, pad: number, out: ConfineResult): boolean {
+    const dx = move.x1 - move.x0
+    const dy = move.y1 - move.y0
+    const dz = move.z1 - move.z0
+    const length = Math.hypot(dx, dy, dz)
+    if (!(length > 0)) return false
+    let nearest = Infinity
+    for (const query of this.list) {
+      if (!query(move, this.hit)) continue
+      const reached = ((this.hit.x - move.x0) * dx + (this.hit.y - move.y0) * dy + (this.hit.z - move.z0) * dz) / length
+      if (reached >= nearest) continue
+      nearest = reached
+      out.x = this.hit.x
+      out.y = this.hit.y
+      out.z = this.hit.z
+      out.nx = this.hit.nx
+      out.ny = this.hit.ny
+      out.nz = this.hit.nz
+    }
+    if (nearest === Infinity) return false
+    const back = Math.min(Math.max(pad, 0) + SKIN, Math.max(nearest, 0))
+    out.x -= (dx / length) * back
+    out.y -= (dy / length) * back
+    out.z -= (dz / length) * back
+    return true
+  }
+}

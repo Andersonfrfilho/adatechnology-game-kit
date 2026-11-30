@@ -1,5 +1,6 @@
 import type { AreaCapTracker } from './area-cap'
 import type { Fire } from './emitters/fire'
+import type { Confiner } from './enclosures'
 import type { GroundField } from './ground'
 import type { LightPool } from './lights'
 import type { MarkStore } from './marks'
@@ -19,6 +20,8 @@ export type RandomMode = 'per_event' | 'shared'
 /** What every part of the effects reads and writes: the pools, lights, screen, marks, clock and the few settings. Internal; the host sees `VfxWorld`. */
 export interface VfxCore {
   readonly profile: VfxProfile
+  /** The closed spaces and host solids what the air carries stops at (`VfxWorld.enclose`, `VfxWorld.solid`). */
+  readonly confiner: Confiner
   readonly puffs: OrderedPool<Puff>
   readonly sparks: OrderedPool<Spark>
   readonly glows: OrderedPool<Glow>

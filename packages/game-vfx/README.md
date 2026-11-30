@@ -115,6 +115,12 @@ of its size off a wall it is outside of, so its edge does not show through the g
 `enclose(id, null)` ends it, and `clear()` keeps the spaces (they are the scene, not effects). The same shape is `Enclosure` of the contracts,
 and `game-vfx-three`'s renderer forwards `EffectSink.enclose` here.
 
+`world.solid(id, query)` hands the effects the host's solid world (`VfxSolidQuery`: does this step of a particle go into something solid, and
+where, with which normal). The carried smoke, dust, steam and gas of every pool stop at it and slide along, and an explosion's smoke is born on
+the blast's side of it: a puff thrown across a wall is put back on the near face. A hole in the solid is no solid, so the smoke goes through a
+hole a blast opened and nowhere else. `game-destruction-three`'s renderer declares its destruction world here (`world.raycast`, which passes
+where units were taken out); `solid(id, null)` ends it.
+
 ## Install
 
 ```sh
