@@ -178,7 +178,7 @@ const SEVER_BALLISTIC = 2
  * Width of the wood a round tears around its track, in hole diameters (the splintered exit): the share of a band's section one round takes is this width over the
  * width of the part it crosses, times the share of the depth it got through. A leg is mostly torn through by one round; a wide board only holed.
  */
-const SEVER_TRACK = 3
+const SEVER_TRACK = 4
 /** Joules per piece a blow tears out of a material that tears (`MaterialHit.tearJoules` default): a round leaving wood tears 2 to 7 splinters. */
 const TEAR_JOULES = 150
 /** Thickest a strip of torn cloth is (m): the cloth itself, about 1.5 mm. */
