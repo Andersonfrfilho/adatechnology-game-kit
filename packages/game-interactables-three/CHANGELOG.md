@@ -1,5 +1,12 @@
 # @adatechnology/game-interactables-three
 
+## 0.6.1
+
+### Patch Changes
+
+- Updated dependencies [5594430]
+  - @adatechnology/game-interactables@0.10.0
+
 ## 0.6.0
 
 ### Minor Changes

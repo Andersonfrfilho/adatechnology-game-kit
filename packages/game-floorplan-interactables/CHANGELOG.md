@@ -1,5 +1,12 @@
 # @adatechnology/game-floorplan-interactables
 
+## 10.0.0
+
+### Patch Changes
+
+- Updated dependencies [5594430]
+  - @adatechnology/game-interactables@0.10.0
+
 ## 9.0.0
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @adatechnology/game-weapons-three
 
+## 0.29.6
+
+### Patch Changes
+
+- @adatechnology/game-floorplan-three@8.0.0
+- @adatechnology/game-items-three@0.11.6
+
 ## 0.29.5
 
 ### Patch Changes
