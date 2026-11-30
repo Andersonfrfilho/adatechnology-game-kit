@@ -91,14 +91,14 @@ const NEWER_POW = Number(process.versions.node.split('.')[0]) >= 24
 
 // the torn pieces are numbered by each world (`DestructionSnapshot.tears`), not by one counter of the process: the hashes no longer hang on the tests run before
 const PINNED: Record<string, string> = {
-  'house/m67/3': NEWER_POW ? '1b90713c9257f824536ae270117867b425a45846ed1f4fb406604a066480e6eb' : '0a7c6ffa708a0d855ae91fd6bb12557688508c9682910d51391e8fa6629a4ee7',
-  'house/m67/11': NEWER_POW ? 'e16db6cf499db9ce5ba40ef3d9daa1c97c2713dd47926c9923ceecc8ef5833c8' : '7b333ba584cab5cef4ed4e4fcaede9e41c7ebd587038be186063e3a8c483fec2',
-  'house/pipe_bomb/3': NEWER_POW ? '5d235fdad9433d5de5ba6a830d17722f50028d2ada7bc2690bb0a926524fa4a4' : 'beb6803894167e176a9efe0a172adbd6c2391d4926f720c9cbe936374faa028c',
-  'house/pipe_bomb/11': NEWER_POW ? 'fe9412f9c107ce11d807b84c895b050549b8ef83b4dc8ea2a6194320a14f9dcd' : 'c06913f453841e29efbc912229f80a2af134f04372723393d02351f94f1c3833',
-  'longWall/m67/3': '62c925e79329b7ed42b37488f5c57d3f37829f2050e4daf5198664b4e0c462aa',
-  'longWall/m67/11': 'f36ddcde8511544be9785a33efdb3aa376bd52afa9f4ef81a5c55dfdb9878536',
-  'longWall/pipe_bomb/3': '251134d9205135d826f5f3d25cecbb347d6febabc2076fb202b516b5c98b1f57',
-  'longWall/pipe_bomb/11': '96a63f8a11a01dbd43d2b3b8a431923ff4dc657c929c8708312453e89ddd68c6',
+  'house/m67/3': NEWER_POW ? 'bf2bf6c9fad183d850c525cda405403a149bf487b54711dd2d4f3b5ea9616856' : 'c10119a50c25ace081d57fce3e803fd8258d9bb75c4e76187e3b2816d35c62bd',
+  'house/m67/11': NEWER_POW ? 'add4d031adf50ce07fa1b919ee0c8da25f4dae5445e045dabfe34f140b7a16f4' : '85e08722e77dc0327b41dc1ea973199dbd672cc3dd22308e11ef58d2138019da',
+  'house/pipe_bomb/3': NEWER_POW ? '52ded2b385cef69bc8babd3b4d5f5ec2a5a6b81ba9b9fb31093a1bcbdeeaf8f6' : '9e1f8d3552bcb3f09a78e8621ac91112f77f4208ce80f3c9a94c91fe1ebd58a1',
+  'house/pipe_bomb/11': NEWER_POW ? 'a99ecbaf0b35b98795c1e1096e5b52cf6050f018392d77277cce95af9fd6feef' : 'ddb2b352160930ee79d92ab237380edd0b1931f5111cc4403050e21c66f65c96',
+  'longWall/m67/3': 'bad9e5ce5208cca4b5c028f196e9fbcad5ab460958c2fba22cebe277024a70ab',
+  'longWall/m67/11': '073e2cc4bed8f9a740b7bb200696535b7383b4eaedcd14107145a409fc73b1a3',
+  'longWall/pipe_bomb/3': 'db19067c992831dc4597132d7a9dc56445bdef4c5052dcaed840b26a2f06afea',
+  'longWall/pipe_bomb/11': '94f173fbf3e31b0aae2de9a62bcb24f4650f82e4ddb838829dcbeca4d9d80d3e',
 }
 
 describe('a casing blast measures the same as measuring everything again at every hit', () => {
