@@ -8,7 +8,8 @@ import { houseOf, planOf } from './helpers/houses'
 
 /**
  * The world's split (`splitGroup`) builds the halves from what it remembers of the specs (contacts, cast members, spans, what a part's spec gives): the
- * result is the one measuring everything again gave. The hashes were recorded on the code that measured everything at each split.
+ * result is the one measuring everything again gave. The hashes were recorded on the code that measured everything at each split, and again when trim held
+ * by its back (the baseboard's and the floors' tiles) came to break where it is struck: what a part's spec and its joints give, read again at each split.
  */
 const scenario = (template: string, seed: number): string => {
   const world = createDestruction({ seed: 5 })
@@ -48,8 +49,8 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
 
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, '26f46956e8595cd34b645bc4fcfcdfba5e15266e8f776b24526268c2b6b58d23'],
-    ['sobrado', 2, 'c4e94ba7f637f15e1479f648c7832ea1afd9875c8c5fd43ee98ef54bb74dd757'],
+    ['single_storey_a', 1, 'd7a6bee6ae1d010eba98aed2c2f123f52dca17b4c25028f7a85d800e9178e196'],
+    ['sobrado', 2, '3c72f0d94f77c0fd7a9dbabb8c11160a4b62bd66bf205861eef6c8caae61297b'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)

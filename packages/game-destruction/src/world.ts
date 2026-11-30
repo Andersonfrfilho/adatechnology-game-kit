@@ -221,6 +221,14 @@ const CHIP_ENERGY = 200
 const CHIP_SPLASH = 0.5
 /** Share of a unit's face the craters of shots take before the rest of the unit comes out. */
 const CRATER_SPENT = 0.6
+/** Joints that hold trim by its back, all along it (`bondedPlate`): a tile in its adhesive or mortar, a board nailed or screwed to the wall. */
+const BONDING_JOINTS: ReadonlySet<string> = new Set(['glue', 'mortar', 'nail', 'screw'])
+/** A plate is at most this thick for its width: thicker, it is a block, and breaks as one. */
+const PLATE_ASPECT = 0.25
+/** Share of each side of a plate's face its carrier must cover for the plate to lie on it by its back (`backOn`). */
+const PLATE_BACK_SHARE = 0.5
+/** Share of its face a bonded plate keeps on its carrier before the rest of it comes off too, broken. */
+const BONDED_REMNANT = 0.25
 /** Crater widths from a free edge of a wall (its ends, its top) within which a shot tears the corner off out to the edge. */
 const EDGE_REACH = 1.5
 /** Metres a bar of an exposed cage bows out of the part's plane at full overload (stress 1.5 and up), per metre of bar. */
@@ -3425,6 +3433,66 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /** A joint that fixes trim on a part that carries (a baseboard on a wall, a paving slab on the ground): the seams of a loose thing (a can's welds) are not one. */
   const fixesTrim = (o: ObjRT, j: JointRT): boolean => isTrim(o.parts[j.ia]) !== isTrim(o.parts[j.ib])
 
+  /**
+   * Trim held flat on a part that carries by its whole back (`BONDING_JOINTS`: a ceramic tile in its adhesive on a wall, an MDF or wood skirting board nailed to it),
+   * of a material that breaks rather than bends: the bond holds every bit of it where it is, so a blow breaks it where it lands. The pieces of the material's own
+   * size (`unitsOf`: its `fragmentSize`) around the point come off and the rest stays on the wall, as the units of a wall do; it falls as one only once its bond opens.
+   */
+  const bondedPlate = (o: ObjRT, p: PartRT): boolean => isPlateTrim(p) && (o.byPart.get(p.spec.id) ?? []).some((j) => !j.st.open && bondsPlate(o, j))
+
+  /**
+   * Trim shaped and made to break where it is struck when it is bonded (`bondedPlate`): a plate of a material that breaks rather than bends, wider than one of its
+   * pieces. Not glass: its cracks run across the whole pane, glued or not (a mirror on a wall shatters as one).
+   */
+  const isPlateTrim = (p: PartRT): boolean => {
+    if (!isTrim(p) || p.spec.units || p.spec.reinforcement || p.mat.ductility >= 0.5 || p.mat.fracture === 'none' || p.mat.tags?.includes('glass') === true || p.spec.shape.kind !== 'box') return false
+    const [u, v] = planeAxes(p.thin)
+    return p.dims[p.thin] <= PLATE_ASPECT * Math.min(p.dims[u], p.dims[v]) && gridOf(p).length >= 2
+  }
+
+  /**
+   * The bond of a plate on the part that carries it (`BONDING_JOINTS`). A blow does not wear it as a whole: the adhesive under the pieces a blow breaks goes with them
+   * (`chipUnits`), and the rest of the plate stays bonded; it opens only with its carrier (the wall going) or a tool.
+   */
+  const bondsPlate = (o: ObjRT, j: JointRT): boolean => {
+    if (!BONDING_JOINTS.has(j.spec.kind)) return false
+    const a = o.parts[j.ia], b = o.parts[j.ib]
+    return (isPlateTrim(a) && !isTrim(b) && backOn(a, b)) || (isPlateTrim(b) && !isTrim(a) && backOn(b, a))
+  }
+
+  /** Whether the plate lies with its face on the carrier (the two boxes meet over most of the face both ways), not by an edge or a foot (a pole set in the ground). */
+  const backOn = (plate: PartRT, carrier: PartRT): boolean => {
+    const A = aabbOf(plate.spec.shape, plate.spec.position, plate.q)
+    const B = aabbOf(carrier.spec.shape, carrier.spec.position, carrier.q)
+    const face = (k: number): number => (Math.min(A.max[k]!, B.max[k]!) - Math.max(A.min[k]!, B.min[k]!)) / Math.max(A.max[k]! - A.min[k]!, 1e-9)
+    // the face's two axes, in the object's frame: the box's two widest sides
+    const sides = [0, 1, 2].sort((x, y) => (A.max[y]! - A.min[y]!) - (A.max[x]! - A.min[x]!)).slice(0, 2)
+    return sides.every((k) => face(k) >= PLATE_BACK_SHARE)
+  }
+
+  /**
+   * The parts a bonded plate is held on (`bondedPlate`): the wave cannot push the plate through them, so it breaks the plate only where it would break what is behind it
+   * (`blastReachOf`): a 12 mm tile on a brick wall goes over the stretch the blast breaks the wall, not over the reach of a free 12 mm sheet.
+   */
+  const bondCarriers = (o: ObjRT, p: PartRT): PartRT[] => {
+    if (!bondedPlate(o, p)) return []
+    return (o.byPart.get(p.spec.id) ?? []).filter((j) => !j.st.open && bondsPlate(o, j)).map((j) => (o.parts[j.ia] === p ? o.parts[j.ib] : o.parts[j.ia])).filter((q) => !isLost(q))
+  }
+
+  /** The share of a bonded plate still on its carrier: what the blows took out of it (`PartRuntime.removed`) is gone from its mass. */
+  const bondedShareLeft = (p: PartRT): number => {
+    const whole = p.st.mass + (p.rt.removed ?? 0)
+    return whole > 0 ? p.st.mass / whole : 0
+  }
+
+  /** What a blow left of a bonded plate: its hit points follow the face left on the wall, and a remnant under `BONDED_REMNANT` comes off broken. */
+  const settleBonded = (o: ObjRT, p: PartRT, origin: Vec3 | null, dir: Vec3 | null, src?: string) => {
+    if (isLost(p)) return
+    const share = bondedShareLeft(p)
+    p.st.hp = Math.max(1, Math.min(p.st.hp, p.st.maxHp * share))
+    if (share < BONDED_REMNANT) failPart(o, p, origin, dir, 0, 4, src)
+  }
+
   /** The joint of an embedded part to its host, while no hole has reached the part: only that hole opens it (`revealHosted`). */
   const holdsEmbedded = (o: ObjRT, j: JointRT): boolean => {
     const a = o.parts[j.ia], b = o.parts[j.ib]
@@ -3446,6 +3514,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       // or a saw cuts it (or the part itself giving way)
       if (j.spec.kind === 'rebar' && (isReinforced(o.parts[j.ia].spec) || isReinforced(o.parts[j.ib].spec))) continue
       if (holdsEmbedded(o, j)) continue
+      if (bondsPlate(o, j)) continue
       if (near && jointReach(o, j, near) > Math.max(radius, jointReachLimit(o, j))) continue
       // a blast shakes loose the trim fixed on a part (a baseboard, a paving slab: no structure of its own) only near it, not along the whole wall
       if (blast && fixesTrim(o, j) && jointReach(o, j, blast.point) > Math.max(blast.reach, jointReachLimit(o, j))) continue
@@ -3901,7 +3970,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * close together opens the part. A reinforced part keeps its units (the cage holds them: it crumbles in a breach).
    */
   const chipUnits = (o: ObjRT, p: PartRT, kind: 'ballistic' | 'blunt', wp: Vec3, hitEnergy: number, dir: Vec3 | null, radius: number, src?: string) => {
-    if (!p.spec.units || !p.staged || chipEnergy <= 0 || p.st.stripped || isLost(p) || (p.st.stage ?? 0) >= 2) return
+    const bonded = bondedPlate(o, p)
+    if ((!bonded && (!p.spec.units || !p.staged)) || chipEnergy <= 0 || p.st.stripped || isLost(p) || (p.st.stage ?? 0) >= 2) return
     // the material says what a blow of this kind takes out of it: joules per kg of a unit, and the part of each blow that only scars the surface
     const rule = p.mat.hits?.[kind]
     const perKg = rule?.unitJoules ?? chipEnergy
@@ -3982,6 +4052,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (Object.values(worn).filter((w) => w === -1).length > wholeBefore) dropUnsupported(o, p, src)
     if (p.spec.reinforcement) exposeRebar(o, p, src)
     for (const cell of out) addBreach(o, p, toWorld(c, q, cell.center), cell.size[u] * cell.size[v], energy, dir, src)
+    if (bonded) settleBonded(o, p, wp, dir, src)
     if (p.structural && !isLost(p)) {
       solveStructure(o)
       collapseCheck(o, src)
@@ -4120,9 +4191,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * Metres from a blast of `energy` joules within which it breaks a wall of units through: `BREACH_BLAST_REACH` by the cube root of the kilojoules, for
    * the reference wall, and by the cube root of how much less or more that wall resists (`BLAST_REFERENCE_RESISTANCE`).
    */
-  const blastReachOf = (p: PartRT, energy: number): number => {
-    const perKg = p.mat.hits?.blunt?.unitJoules ?? chipEnergy
-    const resistance = Math.max(1, perKg * p.mat.density * p.thickness)
+  const blastReachOf = (o: ObjRT, p: PartRT, energy: number): number => {
+    const resistance = Math.max(1, ...[p, ...bondCarriers(o, p)].map((q) => (q.mat.hits?.blunt?.unitJoules ?? chipEnergy) * q.mat.density * q.thickness))
     return BREACH_BLAST_REACH * Math.cbrt(Math.max(0, energy) / 1000) * clamp(Math.cbrt(BLAST_REFERENCE_RESISTANCE / resistance), 0.3, 2)
   }
 
@@ -4134,8 +4204,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * cutting the same wall. Returns whether any unit came out.
    */
   const blastUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, dist: number, src?: string): boolean => {
-    if (!p.staged || p.st.stripped || isLost(p) || chipEnergy <= 0) return false
-    const reach = blastReachOf(p, energy)
+    if ((!p.staged && !bondedPlate(o, p)) || p.st.stripped || isLost(p) || chipEnergy <= 0) return false
+    const reach = blastReachOf(o, p, energy)
     if (dist >= reach) return false
     const radius = Math.sqrt(reach * reach - dist * dist)
     const [u, v] = planeAxes(p.thin)
@@ -4287,7 +4357,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (out.length === 0) return false
     for (const i of out) worn[i] = -1
     // laid units over a gap come down; cast concrete (a pillar, a beam: its units are of its own material) is one piece held by its bars, and stands
-    const cast = p.spec.units?.mortar === p.spec.material
+    const bonded = bondedPlate(o, p)
+    const cast = p.spec.units?.mortar === p.spec.material || bonded
     const loose = cast ? [] : wedgedUnder(o, p, unsupportedCells(grid, p.thin, p.dims, (i) => worn[i] !== -1 && !(op && p.st.opening && Math.hypot(grid[i]!.center[u] - op[u], grid[i]!.center[v] - op[v]) <= p.st.opening.radius))).filter((i) => !castHere.has(i))
     for (const i of loose) worn[i] = -1
     const blown = out.map((i) => grid[i]!), fallen = loose.map((i) => grid[i]!)
@@ -4329,6 +4400,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // the cut bares the bars itself (`giveAtCut`), once
     const cut = wornLocally(p) && cutBandsGone(o, p, cells, d ?? vec.normalize(vec.sub(partXf(o, p).c, wp), [1, 0, 0]), src)
     if (p.spec.reinforcement && !cut) exposeRebar(o, p, src)
+    if (bonded) settleBonded(o, p, wp, d ?? null, src)
     if (p.structural && !isLost(p)) {
       solveStructure(o)
       collapseCheck(o, src)
@@ -4743,6 +4815,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (p.st.hp <= 0 && p.mat.fracture === 'none' && !p.spec.explodes) p.st.hp = Math.min(prev, 1)
     // rounds on a reinforced member take its concrete where they land (`wearMember`), block by block, and cut it there: they never strip it whole
     if (p.st.hp <= 0 && type === 'ballistic' && wornLocally(p)) p.st.hp = Math.min(prev, 1)
+    // a round, a blow or a blast breaks a plate held by its back where it lands (`chipUnits`, `blastUnits`), the bits there: the rest of it stays on the wall
+    // until little of it is left (`settleBonded`)
+    if (p.st.hp <= 0 && type !== 'fire' && type !== 'heat' && bondedPlate(o, p)) p.st.hp = Math.min(prev, 1)
     const done = prev - p.st.hp
     if (done > 0) emit({ ...base(o, src), type: 'damage', part: p.spec.id, amount: done, hp: Math.max(0, p.st.hp), damageType: type })
     if (p.st.hp <= 0) failPart(o, p, origin, dir, fragEnergy * weight, cap, src)
@@ -5125,7 +5200,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const caged = Boolean(p.spec.reinforcement && p.spec.units)
     // a reinforced wall out of the cut reach is not severed at one band either: it keeps its floor and loses the concrete the blast reaches
     const member = caged && (isMember(p.dims, p.spec.structure?.role) || dist > MEMBER_CUT_REACH * breachReach)
-    const dealt = member
+    // a plate held by its whole back (a tile on its wall) loses the pieces the blast reaches (`blastUnits`), not all of it: what the wave leaves of its hit points is the face it keeps
+    const bonded = bondedPlate(o, p)
+    const dealt = bonded
+      ? applyDamage(o, p, Math.min(amount, Math.max(0, p.st.hp - 1)), 'explosive', null, null, Ein * 0.3, 40, src)
+      : member
       ? applyDamage(o, p, Math.min(amount, Math.max(0, p.st.hp - p.st.maxHp * FAR_MEMBER_HP_FLOOR)), 'explosive', null, null, Ein * 0.3, 40, src)
       : applyDamage(o, p, amount, 'explosive', point, null, Ein * 0.3, 40, src)
     res.damage += dealt
@@ -5136,7 +5215,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (!isLost(p)) blastUnits(o, p, wp, energy, dist, src)
     }
     // the blast takes the concrete it reaches out of a member block by block; the bars show there and the cage holds the member to what it rests on
-    else if (member) blastUnits(o, p, wp, energy, dist, src)
+    else if (member || bonded) blastUnits(o, p, wp, energy, dist, src)
     else if (dist <= breachReach) addBreach(o, p, wp, breachAreaOf(p, dealt, true), Ein, null, src)
     return reach
   }

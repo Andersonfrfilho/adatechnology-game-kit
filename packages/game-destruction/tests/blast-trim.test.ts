@@ -44,12 +44,16 @@ describe('a blast on trim and on the seams of a loose thing', () => {
     expect(joints.filter((joint) => joint.open).map((joint) => joint.id).sort()).toEqual(['weld_bottom', 'weld_top'])
   })
 
-  it('a blast at one end of a wall shakes loose the baseboard there, not the one at the other end', () => {
+  it('a blast at one end of a wall reaches the baseboard there, not the one at the other end; their glue holds them where the wall holds', () => {
     const world = createDestruction({ seed: 1 })
     const id = world.add(wallWithBaseboards(), { id: 'wall' })
     world.explode([-4.5, 0.3, 0.6], 102400, 4, 'test')
-    const joints = world.state(id)!.joints
-    expect(joints.find((joint) => joint.id === 'glue_near')!.open).toBe(true)
-    expect(joints.find((joint) => joint.id === 'glue_far')!.open).toBe(false)
+    const state = world.state(id)!
+    const part = (partId: string) => state.parts.find((p) => p.id === partId)!
+    expect(part('baseboard_near').hp).toBeLessThan(part('baseboard_near').maxHp)
+    expect(part('baseboard_far').status).toBe('intact')
+    // a board glued along its back comes off where it breaks (the wall behind it did not), not whole by the wave
+    expect(state.joints.find((joint) => joint.id === 'glue_near')!.open).toBe(false)
+    expect(state.joints.find((joint) => joint.id === 'glue_far')!.open).toBe(false)
   })
 })
