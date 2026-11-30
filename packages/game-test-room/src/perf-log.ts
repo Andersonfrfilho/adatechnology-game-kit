@@ -12,6 +12,8 @@ export interface PerfCounts {
   readonly drawCalls?: number
   readonly triangles?: number
   readonly heapMB?: number
+  /** WebGL programs the renderer holds (`renderer.info.programs`): a jump is a burst of shader compiles. */
+  readonly programs?: number
 }
 
 /** The last frame the room finished: what a watchdog reports when the main thread stops answering. */
@@ -32,8 +34,10 @@ export interface PerfTexts {
 export interface PerfRecorderOptions {
   readonly log: { add(entry: NewLogEntry): unknown }
   readonly counts: () => PerfCounts
-  /** Milliseconds per phase of the frame just run (the scheduler's `stats().phaseMs`). */
+  /** Milliseconds per phase of the last finished frame (the scheduler's `stats().phaseMs`): read at the start of the next one, when it is final. */
   readonly phases?: () => Readonly<Record<string, number>>
+  /** WebGL programs held now; a slow frame says how many it compiled. */
+  readonly programs?: () => number
   readonly texts: PerfTexts
   readonly now?: () => number
   /** A frame whose work passes this (ms), or whose gap to the last one passes twice it, is logged on its own with its systems. Default 50. */
@@ -85,6 +89,7 @@ export function createPerfRecorder(options: PerfRecorderOptions): PerfRecorder {
   const beat: { frame: number; at: number; workMs: number; counts: PerfCounts | undefined } = { frame: 0, at: 0, workMs: 0, counts: undefined }
 
   const flushSecond = (): void => {
+    writeSlow()
     if (frames === 0) return
     const span = Math.max(1, now() - secondStart)
     const fps = Math.round((frames * SECOND_MS) / span)
@@ -102,19 +107,30 @@ export function createPerfRecorder(options: PerfRecorderOptions): PerfRecorder {
     maxWork = 0
   }
 
-  const logSlow = (work: number, gap: number): void => {
-    const top = [...systemMs].filter(([, ms]) => ms >= 0.5).sort((a, b) => b[1] - a[1]).slice(0, TOP_SYSTEMS)
+  // a slow frame is written at the start of the next one: only then are the scheduler's phase times of that frame final
+  let pendingSlow: { work: number; gap: number; frame: number; top: Array<[string, number]>; programsCompiled: number } | undefined
+  let programsAtStart = 0
+  const writeSlow = (): void => {
+    if (!pendingSlow) return
+    const { work, gap, frame, top, programsCompiled } = pendingSlow
+    pendingSlow = undefined
     const counts = options.counts()
     options.log.add({
       channel: 'perf', type: 'slow_frame',
       text: options.texts.slowFrame({ ms: work.toFixed(0), gap: gap.toFixed(0), top: top.slice(0, 3).map(([id, ms]) => `${id} ${ms.toFixed(0)} ms`).join(', ') }),
-      data: { frame: beat.frame, workMs: round1(work), gapMs: round1(gap), systems: Object.fromEntries(top.map(([id, ms]) => [id, round1(ms)])), phases: options.phases?.() ?? {}, ...counts },
+      data: { frame, workMs: round1(work), gapMs: round1(gap), systems: Object.fromEntries(top.map(([id, ms]) => [id, round1(ms)])), phases: options.phases?.() ?? {}, programsCompiled, ...counts },
     })
     beat.counts = counts
+  }
+  const keepSlow = (work: number, gap: number): void => {
+    const top = [...systemMs].filter(([, ms]) => ms >= 0.5).sort((a, b) => b[1] - a[1]).slice(0, TOP_SYSTEMS)
+    pendingSlow = { work, gap, frame: beat.frame, top, programsCompiled: Math.max(0, (options.programs?.() ?? 0) - programsAtStart) }
   }
 
   return {
     frameStart() {
+      writeSlow()
+      programsAtStart = options.programs?.() ?? 0
       const at = now()
       if (secondStart < 0) secondStart = at
       if (at - secondStart >= SECOND_MS) {
@@ -139,7 +155,7 @@ export function createPerfRecorder(options: PerfRecorderOptions): PerfRecorder {
       beat.frame++
       beat.at = at
       beat.workMs = work
-      if (work >= slowMs || gap >= slowMs * 2) logSlow(work, gap)
+      if (work >= slowMs || gap >= slowMs * 2) keepSlow(work, gap)
     },
     probe: {
       enter(id) {

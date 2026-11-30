@@ -35,7 +35,14 @@ export type KitWorldStartOptions = {
   /** The host draws each frame (default: when it made the renderer). `false`: the game draws itself, from `render()` or its own pass. */
   readonly render?: boolean
   readonly renderHooks?: KitWorldRenderHooks
+  /** The shader warm-up the host runs when the scene's lights change (every lit material gets a new program): when it starts, why, and how long it took. */
+  readonly onWarmUp?: (event: KitWarmUpEvent) => void
 }
+
+/** A warm-up of the host's draw: `start` with the light state that set it off (`lights`, as `LightBudget.check` words it), `end` with its length. */
+export type KitWarmUpEvent =
+  | { readonly phase: 'start'; readonly lights: string; readonly expected: string; readonly strays: readonly string[] }
+  | { readonly phase: 'end'; readonly ms: number; readonly failed: boolean }
 
 export type KitWorldRender = {
   render(hooks?: KitWorldRenderHooks): void
@@ -62,34 +69,52 @@ export function createRender(deps: RenderDeps): KitWorldRender {
   let isLooping = false
   let isDrawRegistered = false
 
+  // the parts of the draw a measuring tool times apart (`Scheduler.systemProbe`): the main pass links a new material's program on its first draw
+  const timed = <T>(id: string, step: () => T): T => {
+    const probe = scheduler.systemProbe
+    if (!probe) return step()
+    probe.enter(id)
+    try {
+      return step()
+    } finally {
+      probe.leave(id)
+    }
+  }
   const draw = (hooks: KitWorldRenderHooks | undefined, scripted: boolean): void => {
     const context = { scripted }
-    const restore = hooks?.beforeRender?.(context)
-    graphics?.beforeRender(camera)
+    const restore = timed('render.before', () => {
+      const back = hooks?.beforeRender?.(context)
+      graphics?.beforeRender(camera)
+      return back
+    })
     const main = hooks?.view?.() ?? camera
-    gl.render(scene, main)
-    hooks?.extraPasses?.(scene, main)
+    timed('render.main', () => gl.render(scene, main))
+    timed('render.extra', () => hooks?.extraPasses?.(scene, main))
     graphics?.afterRender()
     restore?.()
-    hooks?.afterRender?.(context)
+    timed('render.after', () => hooks?.afterRender?.(context))
   }
 
-  const registerDrawSystems = (hooks: KitWorldRenderHooks | undefined): void => {
+  const registerDrawSystems = (hooks: KitWorldRenderHooks | undefined, onWarmUp: ((event: KitWarmUpEvent) => void) | undefined): void => {
     let nextLightsCheck = 0
     let warnedState = ''
     // the warm-up runs over several tasks, drawing nothing else meanwhile: in one task it froze the page for 20 s (the browser's "wait" dialog)
     let warming = false
     // a failed warm-up is thrown from the next frame of this system, where the scheduler reports it like any other system error
     let failure: { readonly error: unknown } | undefined
-    const warmUp = (): void => {
+    const warmUp = (lights: string, expected: string, strays: readonly string[]): void => {
       warming = true
+      const started = performance.now()
+      onWarmUp?.({ phase: 'start', lights, expected, strays })
       void budget.warmUpAsync().then(
         () => {
           warming = false
+          onWarmUp?.({ phase: 'end', ms: performance.now() - started, failed: false })
         },
         (error: unknown) => {
           warming = false
           failure = { error }
+          onWarmUp?.({ phase: 'end', ms: performance.now() - started, failed: true })
         },
       )
     }
@@ -107,7 +132,7 @@ export function createRender(deps: RenderDeps): KitWorldRender {
         const state = budget.lights.check(gl, scene)
         if (warming || (budget.isWarmedUp() && (state.ok || state.actual === warnedState))) return
         warnedState = state.actual
-        warmUp()
+        warmUp(state.actual, state.expected, state.strays)
         scheduler.budget.skipRenderSample()
       },
       { phase: 'render', order: -1000, id: 'room.lights-check' },
@@ -132,7 +157,7 @@ export function createRender(deps: RenderDeps): KitWorldRender {
       if (stopLoop) return stopLoop
       if ((options.render ?? view.ownsRenderer) && !isDrawRegistered) {
         isDrawRegistered = true
-        registerDrawSystems(options.renderHooks)
+        registerDrawSystems(options.renderHooks, options.onWarmUp)
       }
       let stop: () => void
       try {
