@@ -961,6 +961,8 @@ export interface DestructionSnapshot {
   rng: number
   /** Counter for generated object ids (`obj_1`...). */
   counter?: number
+  /** Running number of the torn pieces (`Fragment.id` of splinters, lumps and strips). */
+  tears?: number
   objects: Array<{ id: string; spec: DestructibleSpec; state: ObjectState; runtime?: ObjectRuntime }>
   /** Registered impls: transform and `serialize()` data. `load` restores them into impls registered under the same ids. */
   impls?: Array<{ id: string; position: Vec3; rotation: Quat; data?: unknown }>

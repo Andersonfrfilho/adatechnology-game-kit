@@ -89,11 +89,12 @@ const run = (scenarioName: string, chargeName: keyof typeof CHARGES, seed: numbe
 /** V8 changed the last bit of `Math.pow` between Node 22 and 24 (the CI's `goldens-node-24`): the house, whose materials go through it, has a hash for each. */
 const NEWER_POW = Number(process.versions.node.split('.')[0]) >= 24
 
+// the torn pieces are numbered by each world (`DestructionSnapshot.tears`), not by one counter of the process: the hashes no longer hang on the tests run before
 const PINNED: Record<string, string> = {
-  'house/m67/3': NEWER_POW ? '7d2472e8a4fd4178b0650377a955c8a7b4b0fdcc450ddf93f371300cd9fd09d9' : 'b05d2c502a24539f6f258eed8aec7ecfc1eda0168de16ce205c16f8f05abc9f7',
-  'house/m67/11': NEWER_POW ? '2ad352958b52ae32dadd1c2c8e25023aa8c259fe6f2cdff99f9f91d2396903fb' : '69749b7e227dacdbe88a023a486ff340280804fd48f3c726a7a468a5ec9e9f97',
-  'house/pipe_bomb/3': NEWER_POW ? 'cce5dbc679b483c73a59758669a56b88ff1b95b0b1b077365ee075ff90c96482' : '976420728dc2e2612881e0d9c7de48feaab5186c74be5aaae8f692dad4dce142',
-  'house/pipe_bomb/11': NEWER_POW ? 'f1fd89d6d33f1e34fcb6de5c3ce186d2f8c0f7922a69819b3e88019aa583eaa1' : '85c607c83395cbcab82722ae35b44ea95479bf103f2c98162f63e69a66327e99',
+  'house/m67/3': NEWER_POW ? '1b90713c9257f824536ae270117867b425a45846ed1f4fb406604a066480e6eb' : '0a7c6ffa708a0d855ae91fd6bb12557688508c9682910d51391e8fa6629a4ee7',
+  'house/m67/11': NEWER_POW ? 'e16db6cf499db9ce5ba40ef3d9daa1c97c2713dd47926c9923ceecc8ef5833c8' : '7b333ba584cab5cef4ed4e4fcaede9e41c7ebd587038be186063e3a8c483fec2',
+  'house/pipe_bomb/3': NEWER_POW ? '5d235fdad9433d5de5ba6a830d17722f50028d2ada7bc2690bb0a926524fa4a4' : 'beb6803894167e176a9efe0a172adbd6c2391d4926f720c9cbe936374faa028c',
+  'house/pipe_bomb/11': NEWER_POW ? 'fe9412f9c107ce11d807b84c895b050549b8ef83b4dc8ea2a6194320a14f9dcd' : 'c06913f453841e29efbc912229f80a2af134f04372723393d02351f94f1c3833',
   'longWall/m67/3': '62c925e79329b7ed42b37488f5c57d3f37829f2050e4daf5198664b4e0c462aa',
   'longWall/m67/11': 'f36ddcde8511544be9785a33efdb3aa376bd52afa9f4ef81a5c55dfdb9878536',
   'longWall/pipe_bomb/3': '251134d9205135d826f5f3d25cecbb347d6febabc2076fb202b516b5c98b1f57',
