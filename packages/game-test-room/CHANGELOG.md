@@ -1,5 +1,13 @@
 # @adatechnology/game-test-room
 
+## 1.6.2
+
+### Patch Changes
+
+- 70df74e: A granada e o foguete estouram na parede já furada: o filtro de raios do motor não dá mais a parede como coberta quando a brecha a redesenha, e o projétil voa com a largura do corpo dele (centro e borda), não como uma linha.
+- Updated dependencies [70df74e]
+  - @adatechnology/game-destruction-three@1.7.2
+
 ## 1.6.1
 
 ### Patch Changes
