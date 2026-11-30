@@ -268,6 +268,8 @@ const SWEEP_MIN_SPEED = 1
 const WALL_RESTITUTION = 0.25
 /** Shortest way across (m) in a step that is swept: less is a fragment lying still, whose box already keeps it off what is beside it. */
 const ACROSS_MIN_STEP = 1e-4
+/** How far off a face the way out of it starts (`hitWall`): past the face it was stopped on, so the sweep meets only what stands beyond it. */
+const WALL_SKIN = 1e-4
 const WALL_GLIDE = 0.7
 
 /** The reach (m) of the debris the tumble of a landing was set for (a chip, a shard): a longer piece is turned less, so its end moves as fast as theirs. */
@@ -1080,8 +1082,9 @@ export class FragmentSystem {
     const into = f.vel.x * nx + f.vel.y * ny + f.vel.z * nz
     // a face it is leaving (its normal along the way) does not hold it
     if (into >= 0) return false
-    const off = reach(nx, ny, nz) + 0.002
-    p.set((hit.point[0] ?? p.x) + nx * off, (hit.point[1] ?? p.y) + ny * off, (hit.point[2] ?? p.z) + nz * off)
+    const hx = hit.point[0] ?? p.x, hy = hit.point[1] ?? p.y, hz = hit.point[2] ?? p.z
+    const off = this.outOfFace([hx, hy, hz], [nx, ny, nz], reach(nx, ny, nz) + 0.002)
+    p.set(hx + nx * off, hy + ny * off, hz + nz * off)
     // the speed into the face turns back at a quarter; what runs along the face keeps most of it
     const tx = f.vel.x - into * nx, ty = f.vel.y - into * ny, tz = f.vel.z - into * nz
     f.vel.set(tx * WALL_GLIDE - into * WALL_RESTITUTION * nx, ty * WALL_GLIDE - into * WALL_RESTITUTION * ny, tz * WALL_GLIDE - into * WALL_RESTITUTION * nz)
@@ -1089,6 +1092,20 @@ export class FragmentSystem {
     // what it lands on is measured again from where it stopped (it was over the far side of the wall)
     f.floor = null
     return true
+  }
+
+  /**
+   * How far out of a face (at `point`, normal `normal`) a fragment that met it is put: its reach, but never through what stands on that side within it (a book against the
+   * board behind it, a standing board beside a falling panel); in a gap narrower than its reach it stays in the middle of the gap.
+   */
+  private outOfFace(point: readonly [number, number, number], normal: readonly [number, number, number], reach: number): number {
+    const sweep = this.o.sweep
+    if (!sweep) return reach
+    const [x, y, z] = point
+    const [nx, ny, nz] = normal
+    const behind = sweep([x + nx * WALL_SKIN, y + ny * WALL_SKIN, z + nz * WALL_SKIN], [nx, ny, nz], reach)
+    if (!behind) return reach
+    return Math.min(reach, Math.hypot((behind.point[0] ?? x) - x, (behind.point[1] ?? y) - y, (behind.point[2] ?? z) - z) / 2)
   }
 
   /**
@@ -1116,7 +1133,7 @@ export class FragmentSystem {
     const cx = (px - was.x) / dt, cy = (py - was.y) / dt, cz = (pz - was.z) / dt
     // pressed on the face it lies along it, as a sheet under a panel does: on its thinnest side, whatever way it came turned
     this.alongFace(f, nx, ny, nz)
-    const off = (Math.min(f.half.x, f.half.y, f.half.z) * (f.dying ? f.fade : 1)) + 0.002
+    const off = this.outOfFace([px, py, pz], [nx, ny, nz], (Math.min(f.half.x, f.half.y, f.half.z) * (f.dying ? f.fade : 1)) + 0.002)
     const qx = px + nx * off, qy = py + ny * off, qz = pz + nz * off
     // pushed by the face onto what holds it or into what stands there, with no room left: crushed between them, it is gone from sight
     if (this.pinched(from, qx, qy, qz, off)) {
