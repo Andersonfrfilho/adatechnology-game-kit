@@ -27,6 +27,7 @@ import type {
   MaterialId,
   ObjectState,
   PartState,
+  SurfaceLayer,
   Quat,
   RayHit,
   HitResult,
@@ -793,6 +794,11 @@ export interface DestructionWorld {
   fixedInPlace(id: string): boolean
   /** The part's LIVE state (see `state`): read-only, mutated by the world. */
   part(id: string, partId: string): PartState | null
+  /**
+   * The coats over a part's core as its spec gives them (`PartSpec.layers`; a `spall` event's `layer` indexes them), so a renderer draws a coat that tears
+   * (cloth) torn and one that flakes (plaster) as a patch. Empty for a part with none, an unknown part or a registered impl.
+   */
+  layers(id: string, partId: string): readonly SurfaceLayer[]
   /** A deep copy of the object's state at this moment: safe to keep, compare and mutate. Null for an unknown id. */
   snapshot(id: string): ObjectState | null
   /** Repair an object to its spec (test benches use it for "reset"). */

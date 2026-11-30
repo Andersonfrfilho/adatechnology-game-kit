@@ -40,6 +40,23 @@ describe('a cloth cover tears further where rounds land on its tear', () => {
     expect(top[0]!.area).toBeLessThan(0.01)
   })
 
+  it('a round tears the cloth about its own width, wider for a wider round, and the coat of the spall is the cloth', () => {
+    const torn = (caliber: number) => {
+      const c = cushionWorld()
+      c.world.shoot([0, 2, 0], [0, -1, 0], ROUND_556.energy, caliber)
+      const spall = coverSpallsOn(c.events, 1, TOP)[0]!
+      return { area: spall.area, coat: c.world.layers(spall.object, spall.part)[spall.layer]!.material }
+    }
+    const small = torn(5.56)
+    const big = torn(9)
+    expect(small.coat).toBe('fabric')
+    const radius = (e: { area: number }) => Math.sqrt(e.area / Math.PI)
+    // a hole a little wider than the round, not the 3 cm crater a round flakes off plaster
+    expect(radius(small)).toBeLessThan(0.01)
+    expect(radius(small)).toBeGreaterThan(0.00556 / 2)
+    expect(radius(big) / radius(small)).toBeCloseTo(9 / 5.56, 2)
+  })
+
   it('ten rounds within 3 cm grow the torn area of the cover, every round, to several times the first', () => {
     const c = cushionWorld()
     const offsets: Vec3[] = [[0, 0, 0], [0.01, 0, 0], [-0.01, 0, 0.01], [0.02, 0, -0.01], [0, 0, 0.02], [-0.02, 0, -0.02], [0.03, 0, 0], [0, 0, -0.03], [-0.03, 0, 0], [0.02, 0, 0.02]]

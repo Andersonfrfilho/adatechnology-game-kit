@@ -10,6 +10,7 @@ import { shellDisplacementAt, type ShellSnapshot } from './skin-dent'
 import { builtSolidsOf, takenOverSolidsOf } from './built-solids'
 import { pushFittedBoxes } from './fitted-boxes'
 import { stairCrackPath, stairCrackStrip } from './stair-crack'
+import { raggedHoleGeometry, sameTear, tearDecal, type TearLook } from './cloth-tear'
 
 type Mesh = THREE_NS.Mesh
 
@@ -41,6 +42,7 @@ export class DecalKit {
   private discMat: THREE_NS.MeshBasicMaterial | null = null
   private lineMats = new Map<number, THREE_NS.LineBasicMaterial>()
   private patchMats = new Map<number, THREE_NS.MeshBasicMaterial>()
+  private tearMat: THREE_NS.MeshBasicMaterial | null = null
   constructor(private readonly THREE: typeof THREE_NS) {}
 
   discGeometry(): THREE_NS.CircleGeometry {
@@ -72,6 +74,10 @@ export class DecalKit {
     return m
   }
 
+  tearMaterial(): THREE_NS.MeshBasicMaterial {
+    return (this.tearMat ??= new this.THREE.MeshBasicMaterial({ vertexColors: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))
+  }
+
   lineMaterial(color: number): THREE_NS.LineBasicMaterial {
     let m = this.lineMats.get(color)
     if (!m) {
@@ -87,6 +93,8 @@ export class DecalKit {
     for (const m of this.lineMats.values()) m.dispose()
     for (const m of this.patchMats.values()) m.dispose()
     this.patchMats.clear()
+    this.tearMat?.dispose()
+    this.tearMat = null
     this.disc = null
     this.discMat = null
     this.lineMats.clear()
@@ -809,7 +817,7 @@ export class Visuals {
     }
   }
 
-  addHole(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, diameter: number): void {
+  addHole(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, diameter: number, raggedSeed?: number): void {
     const { s, pos, quat } = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.0025)
     const work = (mv.host ? mv.host.work : mv.work) as Float32Array | undefined
     if (work && mv.touched) {
@@ -832,12 +840,13 @@ export class Visuals {
         pos.addScaledVector(ln, nearestDisp)
       }
     }
-    const disc = new this.THREE.Mesh(this.kit.discGeometry(), this.kit.discMaterial())
+    const ragged = raggedSeed === undefined ? undefined : raggedHoleGeometry(this.THREE, raggedSeed)
+    const disc = new this.THREE.Mesh(ragged ?? this.kit.discGeometry(), this.kit.discMaterial())
     disc.position.copy(pos)
     disc.quaternion.copy(quat)
     disc.scale.setScalar((Math.max(0.004, diameter) * 0.5 * 1.25) / s)
     disc.renderOrder = 2
-    this.addDecal(mv, { obj: disc })
+    this.addDecal(mv, ragged ? { obj: disc, geometry: ragged } : { obj: disc })
   }
 
   /** The shadow in the middle of a gap a unit left (`addSpall` is its broken rim), half a millimetre over the rim so the two never fight for the same depth. */
@@ -860,6 +869,16 @@ export class Visuals {
     disc.scale.setScalar(Math.max(0.01, radius) / s)
     disc.renderOrder = 1
     this.addDecal(mv, { obj: disc })
+  }
+
+  /** A tear in a coat that tears (`cloth-tear.ts`); a tear the world widened at the same place replaces the one drawn there and grows from its outline. */
+  addTear(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, look: TearLook): void {
+    const { s, pos, quat } = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.0015)
+    const i = mv.decals.findIndex((d) => sameTear(d.obj, pos, quat, 0.001 / s))
+    const previous = i < 0 ? undefined : mv.decals.splice(i, 1)[0]
+    if (previous) this.disposeDecal(previous)
+    const tear = tearDecal(this.THREE, this.kit.tearMaterial(), { look: { ...look, radius: Math.max(0.003, look.radius) / s }, pos, quat, previous: previous?.obj })
+    this.addDecal(mv, { obj: tear, geometry: tear.geometry })
   }
 
   /** A star of jagged lines: `rays` rays up to `length` metres, seeded so the same event always draws the same star. */
