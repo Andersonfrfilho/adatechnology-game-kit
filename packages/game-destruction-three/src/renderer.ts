@@ -578,6 +578,8 @@ class Renderer implements DestructionRenderer {
   private readonly broken = new Set<string>()
   /** Discs of ground that changed since the last update (`wakeRegion`): `checkUndermined` looks at what stood on them. */
   private readonly undermined: Array<{ x: number; z: number; radius: number }> = []
+  /** Objects made pieces since the last update, with their drawn boxes then: `releaseRiders` looks at what stood still on them. */
+  private readonly loosed = new Map<string, ReadonlyArray<readonly [number, number, number, number, number, number]>>()
   private staticAt = 0
   private queue: DestructionEvent[] = []
   /** The cover of each body around a part of the world that went off, read as the event is emitted: before the blast tore or moved anything. */
@@ -995,6 +997,7 @@ class Renderer implements DestructionRenderer {
       for (const pv of b.parts.values()) for (const mv of pv.meshes) this.fittedBoxes.delete(mv)
       if (b.frozen) this.thawRoot(b)
     }
+    this.loosed.delete(objectId)
     this.bounds.delete(objectId)
   }
 
@@ -1132,7 +1135,38 @@ class Renderer implements DestructionRenderer {
     b.piece = piece
     this.fitSurface(b, piece, options.inertia)
     this.fitPartBoxes(b, piece)
+    // at load what stands on it stood there already: only a piece made in play can carry something off
+    if (!this.splittingAtLoad) this.loosed.set(objectId, this.shownBoxes(objectId))
     return piece
+  }
+
+  /**
+   * What stood still on an object that became a piece rides it: nothing that stands on a body that moves is fixed in place, so a crate or a cupboard on a table whose leg was
+   * shot off goes down with the table instead of holding its top up in the air. Each object the host lets move (furniture, or what `shoveable` lets a push move), not set in
+   * place (`heldByWorld`), whose feet rest on the drawn boxes the piece had becomes a piece too, and then what stands on it in turn.
+   */
+  private releaseRiders(): void {
+    for (const [objectId, under] of this.loosed) {
+      this.loosed.delete(objectId)
+      if (under.length === 0) continue
+      for (const b of [...this.bounds.values()]) {
+        if (b.id === objectId || b.piece || this.pieceSys.get(b.id) || UNCHECKED_KINDS.has(this.kindOf(b))) continue
+        if ((this.kindOf(b) !== 'furniture' && !this.o.shoveable?.(b.id)) || this.heldByWorld(b.id) || !this.restsOn(this.shownBoxes(b.id), under)) continue
+        const piece = this.makePiece(b.id)
+        this.o.onLoosened?.(b.id, piece, 'ground')
+      }
+    }
+  }
+
+  /** Whether the lowest of `boxes` (an object's feet) rest on the top of one of `under` (the boxes of what it stood on), within `BROKEN_GAP`. */
+  private restsOn(boxes: ReadonlyArray<readonly [number, number, number, number, number, number]>, under: ReadonlyArray<readonly [number, number, number, number, number, number]>): boolean {
+    if (boxes.length === 0) return false
+    const low = Math.min(...boxes.map((one) => one[1]))
+    for (const [x0, y0, z0, x1, , z1] of boxes) {
+      if (y0 > low + FEET_BAND) continue
+      for (const [u0, , w0, u1, top, w1] of under) if (x1 > u0 && x0 < u1 && z1 > w0 && z0 < w1 && Math.abs(top - y0) <= BROKEN_GAP) return true
+    }
+    return false
   }
 
   /**
@@ -1492,6 +1526,7 @@ class Renderer implements DestructionRenderer {
     if (!this.attached) this.drainQueue()
     this.checkBroken()
     this.checkUndermined()
+    this.releaseRiders()
     for (const b of this.bounds.values()) b.onFrame?.(dt)
     // a settling object keeps moving between its (throttled) `settle` events
     for (const b of this.bounds.values()) if (b.soilNode && this.world.state(b.id)?.soil?.status === 'yielding') this.onSettle(b.id)
