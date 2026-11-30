@@ -2,6 +2,7 @@ import type * as THREE_NS from 'three'
 import type { EffectSink, WarmUpProbes } from '@adatechnology/game-contracts'
 import type { LightBudget } from '@adatechnology/game-render-three'
 import type { ScreenState, VfxOptions, VfxProfileName, VfxWorld } from '@adatechnology/game-vfx'
+import type { PuffStyle } from './instanced'
 
 /** The only three.js members the renderer needs at runtime. Pass your own `THREE` instance (the whole namespace works). */
 export type ThreeLib = Pick<
@@ -83,6 +84,11 @@ export interface VfxRendererOptions {
   reducedMotion?: boolean
   /** Canvas factory for the textures of the marks. Default `document.createElement('canvas')`. */
   createCanvas?: () => CanvasLike
+  /**
+   * How flames, fireballs and smoke puffs are drawn: `faceted` (default), the Lab's solid low-poly volumes with banded light and a heat ramp in bands, dissolved by noise as
+   * they age; `soft`, round translucent puffs that thin out at the edge and with age.
+   */
+  puffStyle?: PuffStyle
   /** Direction towards the light the puffs are shaded with. Default the Lab's moon. */
   lightDirection?: readonly [number, number, number]
   /** Pixels of point size per metre at a distance of one metre for the sprite kinds; roughly `viewportHeight / (2 * tan(fov / 2))`. Default 700. */

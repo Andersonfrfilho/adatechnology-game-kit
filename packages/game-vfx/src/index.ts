@@ -73,6 +73,7 @@ export type {
   AreaCap,
   ExplosionDef,
   FireSpec,
+  FireBody,
   Follow,
   LodBands,
   MushroomSpec,

@@ -12,6 +12,18 @@ export const VFX_LAYERS: readonly VfxLayer[] = ['flash', 'fire', 'shock', 'smoke
 /** A chain of things that move: anything with a position, or a position. */
 export type Follow = { readonly x: number; readonly y: number; readonly z: number } | { readonly position: { readonly x: number; readonly y: number; readonly z: number } }
 
+/**
+ * A burning body a fire follows (`FireOptions.follow`): its base centre (`x`, `y` the bottom, `z`), its half width and its height, all read every frame. The fire
+ * keeps the body's size as it burns away or falls apart: flames leave the whole of its height, not a layer at its foot, and the smoke rises off its top.
+ */
+export interface FireBody {
+  readonly x: number
+  readonly y: number
+  readonly z: number
+  readonly radius: number
+  readonly height: number
+}
+
 /** A residual fire left behind by an explosion (L798 `residual`), or started by `world.fire`. */
 export interface FireSpec {
   /** Offsets from the blast point. */
