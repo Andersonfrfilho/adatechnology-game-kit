@@ -12,7 +12,7 @@ export type EyeClipOptions = {
   readonly eye: THREE_NS.Object3D
   /** The object whose +z is the body's front (the upper body, so a lean or a lie turns the plane with it). */
   readonly front: THREE_NS.Object3D
-  /** Metres behind the eye the plane stands (0: at the eyes): what is in front of it shows, the shoulders and the back do not. */
+  /** Metres behind the eye the plane stands (0: at the eyes, negative: in front of them): what is in front of it shows, the shoulders and the back do not. */
   readonly behind: number
   /**
    * What only the lens cuts: the legs, whole otherwise. Any part of the body (these and the trunk) closer to the camera than its near plane plus `nearMargin` is not

@@ -316,6 +316,67 @@ describe('eye clip', () => {
   })
 })
 
+describe('trunk crust', () => {
+  /** The trunk's meshes but the arms (the shirt, the hips, the shoulders): the arms reach out in front of the eyes on purpose. */
+  const trunkMeshes = (avatar: ReturnType<typeof createPlayerAvatar>): THREE.Mesh[] => {
+    const skip = new Set(hiddenObjects(avatar))
+    for (const arm of avatar.rig.arms) (arm.g as unknown as THREE.Object3D).traverse((o) => skip.add(o))
+    const out: THREE.Mesh[] = []
+    const roots = [avatar.rig.upper as unknown as THREE.Object3D, ...(avatar.rig.fig as unknown as THREE.Object3D).children.filter((child) => (child as THREE.Mesh).isMesh)]
+    for (const root of roots) root.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.visible && !skip.has(o)) out.push(o as THREE.Mesh) })
+    return out
+  }
+  /** How far past the cut the trunk reaches where the eye's camera draws it, metres (null: none of it is drawn). */
+  const drawnDepth = (avatar: ReturnType<typeof createPlayerAvatar>, pitch: number): number | null => {
+    avatar.root.updateMatrixWorld(true)
+    const eye = avatar.eye()
+    const camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.05, 30)
+    camera.position.copy(eye)
+    camera.lookAt(eye.clone().add(new THREE.Vector3(0, -Math.sin(pitch), Math.cos(pitch)).transformDirection(avatar.root.matrixWorld)))
+    camera.updateMatrixWorld(true)
+    avatar.setView('first', camera)
+    let depth: number | null = null
+    const v = new THREE.Vector3()
+    for (const mesh of trunkMeshes(avatar)) {
+      before(mesh, camera)
+      const planes = (materialsOf(mesh)[0]!.clippingPlanes ?? []).map((plane) => plane.clone())
+      after(mesh, camera)
+      const position = mesh.geometry.getAttribute('position')
+      for (let i = 0; i < position.count; i++) {
+        v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
+        if (planes.every((plane) => plane.distanceToPoint(v) >= 0)) depth = Math.max(depth ?? 0, planes[0]?.distanceToPoint(v) ?? Infinity)
+      }
+    }
+    return depth
+  }
+  const POSES: ReadonlyArray<[string, AvatarUpdate]> = [
+    ['standing', {}],
+    ['crouched', { crouch: true }],
+    ['walking', { speed: 1.4 }],
+    ['running', { speed: 4, running: true }],
+    ['armed, aiming down', { armed: true, pitch: 0.8 }],
+    ['pushing', { push: { phase: 'push', progress: 1 } }],
+    ['seated', { seat: { pose: 'sit', surface: 0.48 } }],
+    ['holding', { holding: true }],
+  ]
+
+  for (const [pose, state] of POSES) {
+    it(`${pose}, looking down (at the foot of a wall, to the limit): no crust of the shirt front is drawn edge-on across the view`, () => {
+      for (const pitch of [0.6, 1.1, 1.5]) {
+        const depth = drawnDepth(settle({}, state), pitch)
+        // the shirt front reaches about a centimetre past the eyes: a cut there leaves a hollow crust that a look down draws as a thin blade
+        expect(depth, `${pitch} rad down: the trunk is drawn ${depth?.toFixed(3)} m past the cut`).toBeNull()
+      }
+    })
+  }
+
+  it('a body that bulges out in front of the eyes still shows it to them (a bloated belly)', () => {
+    const depth = drawnDepth(settle({ spec: { type: 'Inchado' } }), 1.1)
+    expect(depth).not.toBeNull()
+    expect(depth!).toBeGreaterThan(0.15)
+  })
+})
+
 describe('lens cut', () => {
   /** Every drawn mesh of the body below the head (the head and the neck are hidden in first person anyway). */
   const bodyMeshes = (avatar: ReturnType<typeof createPlayerAvatar>): THREE.Mesh[] => {
