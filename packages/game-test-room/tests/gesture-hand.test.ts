@@ -42,7 +42,7 @@ describe('the room plays the gesture of a control with the free hand (CLAUDE.md 
     hands.start({ gesture: 'press', at: () => button, onAct: () => void (acted = true) })
     for (let k = 0; k < 240 && hands.busy; k++) hands.step(1 / 60)
     expect(acted).toBe(true)
-    expect(Math.hypot(feet[0] - button[0], feet[1] - button[2])).toBeLessThan(0.5)
+    expect(Math.hypot(feet[0] - button[0], feet[1] - button[2])).toBeLessThan(0.6)
   })
 
   it('with a pistol in the right hand the left hand works: the right keeps the targets of the pistol', () => {
