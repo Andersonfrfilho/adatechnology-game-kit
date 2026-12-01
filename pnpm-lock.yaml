@@ -1713,6 +1713,9 @@ importers:
         specifier: workspace:^
         version: link:../game-shapes
     devDependencies:
+      '@adatechnology/game-contracts':
+        specifier: workspace:^
+        version: link:../game-contracts
       '@adatechnology/golden-tool':
         specifier: workspace:^
         version: link:../../tools/golden

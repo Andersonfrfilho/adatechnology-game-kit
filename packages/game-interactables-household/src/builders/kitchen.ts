@@ -1,4 +1,5 @@
 import type { BasinSpec, ItemStack, SlotSpec, Vec3 } from '@adatechnology/game-interactables'
+import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
 import type { LathePoint } from '@adatechnology/game-props3d'
 import type { Ctx } from '../ctx'
 import { HANDLE, dropDoor, hingedDoor, shell } from '../parts'
@@ -10,10 +11,8 @@ export const STOVE_WALL_GAP = 0.04
 const STEEL = 0xb4b8bc
 const CHROME = 0xd2d6da
 
-/** The vessels a tap's water is drunk from: a glass, a mug, a wine glass (catalogue ids of game-items-goods). */
-export const DRINKING_VESSELS: readonly string[] = ['cup', 'mug', 'wine_glass']
-/** What a sink washes as dishes: the tableware and cookware of the catalogue. */
-export const DISHES: readonly string[] = ['plate', 'bowl', 'cup', 'mug', 'wine_glass', 'cutlery', 'knife', 'pot', 'pan']
+/** What a sink washes as dishes: the tableware and cookware of the goods catalogue (game-items-goods ids). */
+export const DISHES: readonly string[] = ['plate', 'bowl', 'cup', 'wine_glass', 'cutlery', 'knife', 'pot', 'pan']
 /** Washing dishes needs detergent (a dose each wash) and a sponge at hand. */
 const DISH_NEEDS: readonly string[] = ['detergent', 'sponge']
 
@@ -22,13 +21,18 @@ const DIRTY_PLATE = 0.8
 const DIRTY_CUP = 0.5
 const DIRTY_CUTLERY = 0.6
 
-/** A thing a sink starts with and its footprint [w, h, d] (game-items-goods items.json). */
+/** A thing a sink starts with and its footprint [w, h, d]. */
 type Laid = { readonly stack: ItemStack; readonly size: Vec3 }
-const PLATE: Vec3 = [0.25, 0.03, 0.25]
-const CUP: Vec3 = [0.08, 0.09, 0.08]
-const CUTLERY: Vec3 = [0.2, 0.03, 0.08]
-const DETERGENT: Vec3 = [0.07, 0.25, 0.05]
-const SPONGE: Vec3 = [0.1, 0.03, 0.07]
+
+/** The size of a goods catalogue item, [w, h, d] metres: the catalogue's own, never a copy (an id the catalogue lacks fails here, when the pack is made). */
+function goodsSize(id: string): Vec3 {
+  const item = GOODS_ITEMS.find((candidate) => candidate.id === id)
+  if (!item) throw new Error(`game-interactables-household: the sinks lay "${id}", which the goods catalogue does not have`)
+  return [item.size[0], item.size[1], item.size[2]]
+}
+
+/** A stack of the goods catalogue laid in its own size. */
+const laid = (type: string, data?: Record<string, unknown>): Laid => ({ stack: { type, qty: 1, ...(data ? { data } : {}) }, size: goodsSize(type) })
 /** Gap kept round each thing laid on a floor, metres. */
 const LAY_GAP = 0.005
 
@@ -62,15 +66,15 @@ export function layOnFloor(area: { readonly x0: number; readonly x1: number; rea
 
 /** The dishes of a meal left in a sink's bowl, dirty. */
 const DIRTY_DISHES: readonly Laid[] = [
-  { stack: { type: 'plate', qty: 1, data: { dirt: DIRTY_PLATE } }, size: PLATE },
-  { stack: { type: 'cup', qty: 1, data: { dirt: DIRTY_CUP } }, size: CUP },
-  { stack: { type: 'cutlery', qty: 1, data: { dirt: DIRTY_CUTLERY } }, size: CUTLERY },
+  laid('plate', { dirt: DIRTY_PLATE }),
+  laid('cup', { dirt: DIRTY_CUP }),
+  laid('cutlery', { dirt: DIRTY_CUTLERY }),
 ]
 /** What washing up takes, and a clean glass to drink from. */
 const WASHING_THINGS: readonly Laid[] = [
-  { stack: { type: 'detergent', qty: 1 }, size: DETERGENT },
-  { stack: { type: 'sponge', qty: 1 }, size: SPONGE },
-  { stack: { type: 'cup', qty: 1 }, size: CUP },
+  laid('detergent'),
+  laid('sponge'),
+  laid('cup'),
 ]
 
 type FloorArea = { readonly x0: number; readonly x1: number; readonly z0: number; readonly z1: number }
@@ -119,9 +123,9 @@ function tap(c: Ctx, x: number, y: number, z: number, id: string, partId: string
   c.add('fixtures', { id, kind: 'tap', outlet, dir: [0, -1, 0], flow: 7, part: partId, tank: 'auto' })
   c.add('emitters', { id: `${id}_water`, kind: 'water', pos: outlet, dir: [0, -1, 0], source: id, size: 0.02, ...streamInto(basin, outlet) })
   c.interact(`use_${id}`, [round3(x + 0.05), round3(y + 0.126), round3(z)], { do: 'toggle_fixture', fixture: id }, 'prompt.tap', 1.3)
-  // every tap gives water to drink: in the glass the hand holds, or from the cupped hands without one
-  c.add('uses', { id: `drink_${id}`, do: 'drink', from: 'vessel', fixture: id, needs: [[...DRINKING_VESSELS]], clip: 'drink', fillClip: 'fill_cup', label: 'use.drink_water' })
-  c.add('uses', { id: `drink_hands_${id}`, do: 'drink', from: 'hands', fixture: id, vessels: [...DRINKING_VESSELS], clip: 'drink_cupped_hands', label: 'use.drink_from_hands' })
+  // every tap gives water to drink: in the vessel the hand holds, or from the cupped hands with both hands free
+  c.add('uses', { id: `drink_${id}`, do: 'drink', from: 'vessel', fixture: id, clip: 'drink', fillClip: 'fill_cup', label: 'use.drink_water' })
+  c.add('uses', { id: `drink_hands_${id}`, do: 'drink', from: 'hands', fixture: id, clip: 'drink_cupped_hands', label: 'use.drink_from_hands' })
   return outlet
 }
 

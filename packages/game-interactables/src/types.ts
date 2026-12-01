@@ -447,20 +447,16 @@ export interface WashUseSpec {
 
 /**
  * Drinking at a fixture (`do: 'drink'`), one of two ways:
- * - `from: 'vessel'`: with the glass the player holds (`needs`, in the hand: one on the counter is taken first, as anything is): the fixture is opened, the glass held
- *   under it fills nearly full (`fillClip`), the fixture is closed and the glass is drunk from (`clip`).
- * - `from: 'hands'`: with nothing to drink from in the hand (none of `vessels` held): the fixture is opened, the body bends over it and drinks the water caught in its
- *   cupped hands (`clip`), the rest running off through the fingers, and the fixture is closed.
+ * - `from: 'vessel'`: with the vessel the player holds (whatever the host says holds liquid, `ItemControlsHost.vesselAt`; one on the counter is taken first, as anything
+ *   is): the fixture is opened, the vessel held under it fills nearly full (`fillClip`), the fixture is closed and the vessel is drunk from (`clip`).
+ * - `from: 'hands'`: with both hands free: the fixture is opened, the body bends over it and drinks the water caught in its cupped hands (`clip`), the rest running off
+ *   through the fingers, and the fixture is closed.
  */
 export interface DrinkUseSpec {
   readonly id: string
   readonly do: 'drink'
   readonly from: 'vessel' | 'hands'
   readonly fixture: string
-  /** `from: 'vessel'`: what it drinks from, held in the hand. */
-  readonly needs?: readonly UseNeed[]
-  /** `from: 'hands'`: the vessels that, held, make it the other way. */
-  readonly vessels?: readonly string[]
   readonly clip: string
   readonly label: string
   /** The hand use while the vessel fills. Default `fill_cup`. */

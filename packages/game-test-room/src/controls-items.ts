@@ -21,7 +21,7 @@ import type { Entry } from './room-entry'
 import type { TestRoomItem } from './types'
 
 /** The item uses `ItemControlsHost` asks of the room beyond the hand and the parts. */
-export type ItemsHost = Required<Pick<ItemControlsHost, 'itemAt' | 'itemsInside' | 'takeDose' | 'playUse' | 'holdItem' | 'placeItem' | 'setDirt' | 'fillItem' | 'drinkItem' | 'drinkFromHands' | 'lather' | 'rinse'>>
+export type ItemsHost = Required<Pick<ItemControlsHost, 'itemAt' | 'itemsInside' | 'takeDose' | 'playUse' | 'holdItem' | 'placeItem' | 'setDirt' | 'fillItem' | 'drinkItem' | 'drinkFromHands' | 'lather' | 'rinse' | 'vesselAt' | 'handsFree' | 'approach'>>
 
 export interface RoomItemsDeps {
   readonly THREE: typeof THREE_NS
@@ -36,6 +36,10 @@ export interface RoomItemsDeps {
   heldId(): string | null
   /** The player's eye, world metres: reach is measured from it. */
   eye(): Vec3
+  /** Both hands free: nothing held, no weapon or tool in them. */
+  handsFree(): boolean
+  /** One step of the body toward a world point (`createStepToward`); true once there or stopped. */
+  stepToward(point: Vec3, dt: number): boolean
   /** The body drinks `litres` of `liquid` not held in any vessel of the world (from the cupped hands): its thirst goes down as from a glass. Returns the litres drunk. */
   quench(liquid: string, litres: number): number
   /** A world point in the frame of the eye the hand uses are keyed in (x right, y up, z back toward the eye). */
@@ -48,8 +52,11 @@ export interface RoomItemsDeps {
   grab(objectId: string, piece: Piece): boolean
   /** The piece held let go still at a world point. */
   placeHeld(point: Vec3): boolean
-  /** The body plays the hand use on the item drawn at `root`, as a pose only (no effect, nothing spent); false while another use plays. */
-  playPose(def: HandUseDef, root: THREE_NS.Object3D): boolean
+  /**
+   * The body plays the hand use on the item drawn at `root`, as a pose only (no effect, nothing spent), and answers what plays it; null while another use plays,
+   * unless the one playing is `over` (a pose these uses started gives way to the next step of the same routine: filling the glass, then drinking it).
+   */
+  playPose(def: HandUseDef, root: THREE_NS.Object3D, over: object | null): object | null
 }
 
 export interface RoomItems {
@@ -93,8 +100,8 @@ const shown = (node: THREE_NS.Object3D): boolean => {
 }
 
 const clampShare = (value: number): number => Math.min(1, Math.max(0, value))
-/** What two cupped hands hold, litres: a handful of water. */
-export const CUPPED_HANDS_LITRES = 0.04
+/** The most a vessel to drink from holds, litres: a glass, a mug or a coffee cup fits a hand; a bucket is not drunk from. */
+export const DRINKING_VESSEL_LITRES = 1
 
 export function createRoomItems(deps: RoomItemsDeps): RoomItems {
   const { THREE, entries, fluids } = deps
@@ -167,11 +174,21 @@ export function createRoomItems(deps: RoomItemsDeps): RoomItems {
   /** Whether a drawn thing stands inside the vessel drawn at `node` (a toothbrush in a mug). */
   const filled = (node: THREE_NS.Object3D, drawn: readonly Drawn[]): boolean => holdsThings(boxOf(node), drawn.filter((d) => d.node !== node).map((d) => worldOf(d.node)))
 
-  const itemAt = (objectId: string, ids: readonly string[]): ReachedItem | null => {
+  /** Which items a use asks for: the catalogue id an item answers as, or undefined when it is not one. */
+  type Match = (catalogId: string, entry: Entry | undefined, item: TestRoomItem | undefined) => string | undefined
+  const byIds = (ids: readonly string[]): Match => (catalogId) => matchItemId(catalogId, ids)
+  /** A vessel to drink from, by what it is: its container is open and fits a hand (`DRINKING_VESSEL_LITRES`). */
+  const asVessel: Match = (catalogId, entry, item) => {
+    const live = entry?.containerId ? fluids.container(entry.containerId) : null
+    const container = live ? { capacity: live.capacity, closed: live.closed } : item?.fluid?.container
+    return container && !container.closed && container.capacity <= DRINKING_VESSEL_LITRES ? catalogId : undefined
+  }
+
+  const itemAt = (objectId: string, match: Match): ReachedItem | null => {
     const asker = entries.get(objectId)?.so.root
     const heldId = deps.heldId()
     const held = heldId ? entries.get(heldId) : undefined
-    const heldItem = held ? matchItemId(catalogIdOf(held.so.itemId, held.item), ids) : undefined
+    const heldItem = held ? match(catalogIdOf(held.so.itemId, held.item), held, held.item) : undefined
     if (held && heldItem) return reachedEntry(held, heldItem, 'hand', asker)
     const eye = deps.eye()
     const eyePoint = new THREE.Vector3(eye[0], eye[1], eye[2])
@@ -180,13 +197,13 @@ export function createRoomItems(deps: RoomItemsDeps): RoomItems {
     type Candidate = { where: 'reach'; dirt: number; distance: number; reached: () => ReachedItem }
     const candidates: Candidate[] = []
     for (const e of loose()) {
-      const itemId = matchItemId(catalogIdOf(e.so.itemId, e.item), ids)
+      const itemId = match(catalogIdOf(e.so.itemId, e.item), e, e.item)
       const distance = e.so.root.getWorldPosition(point).distanceTo(eyePoint)
       if (!itemId || e.so.objectId === heldId || distance > GRAB_REACH || (isVessel(e, e.item) && filled(e.so.root, drawn))) continue
       candidates.push({ where: 'reach', dirt: dirtOf(e.so.objectId), distance, reached: () => reachedEntry(e, itemId, 'reach', asker) })
     }
     for (const d of drawn) {
-      const itemId = matchItemId(d.tag.item, ids)
+      const itemId = match(d.tag.item, undefined, catalogEntry(d.tag.item))
       const distance = d.node.getWorldPosition(point).distanceTo(eyePoint)
       if (!itemId || distance > GRAB_REACH || (isVessel(undefined, catalogEntry(d.tag.item)) && filled(d.node, drawn))) continue
       candidates.push({ where: 'reach', dirt: dirtOf(d.key, d.tag), distance, reached: () => reachedDrawn(d, itemId, 'reach', asker) })
@@ -289,6 +306,9 @@ export function createRoomItems(deps: RoomItemsDeps): RoomItems {
     return foamLeft(now)
   }
 
+  // the pose these uses started last: the next one of a routine takes its place
+  let ownPose: object | null = null
+  let lastPose: object | null = null
   let nothingHeld: THREE_NS.Object3D | null = null
   const emptyHands = (): THREE_NS.Object3D => (nothingHeld ??= new deps.THREE.Object3D())
 
@@ -302,7 +322,7 @@ export function createRoomItems(deps: RoomItemsDeps): RoomItems {
   }
 
   const hostFor = (objectId: string): ItemsHost => ({
-    itemAt: (ids) => itemAt(objectId, ids),
+    itemAt: (ids) => itemAt(objectId, byIds(ids)),
     itemsInside: (ids, from, to) => itemsInside(objectId, ids, [from[0], from[1], from[2]], [to[0], to[1], to[2]]),
     takeDose: dose,
     playUse: (clip, itemId, at) => {
@@ -314,7 +334,8 @@ export function createRoomItems(deps: RoomItemsDeps): RoomItems {
       const heldId = deps.heldId()
       // empty hands (washing them, drinking from them) play the same use on nothing in them
       const root = e?.so.root ?? (heldId ? entries.get(heldId)?.so.root : undefined) ?? emptyHands()
-      return deps.playPose(def, root)
+      ownPose = deps.playPose(def, root, ownPose) ?? ownPose
+      return ownPose !== null && lastPose !== ownPose ? ((lastPose = ownPose), true) : false
     },
     holdItem: (itemId) => {
       const e = resolve(itemId)
@@ -342,8 +363,11 @@ export function createRoomItems(deps: RoomItemsDeps): RoomItems {
       if (e) e.fluidUsed = (e.fluidUsed ?? 0) + drunk
       return drunk
     },
-    // the cupped hands hold a handful at most; the rest of the stream runs off through the fingers into the bowl
-    drinkFromHands: (liquid, litres) => deps.quench(liquid, Math.min(Math.max(0, litres), CUPPED_HANDS_LITRES)),
+    // the pace of the handfuls is the use's (DRINK_HANDS_LPS of game-interactables); the rest of the stream runs off through the fingers into the bowl
+    drinkFromHands: (liquid, litres) => deps.quench(liquid, Math.max(0, litres)),
+    vesselAt: () => itemAt(objectId, asVessel),
+    handsFree: () => deps.handsFree(),
+    approach: (at, dt) => deps.stepToward(localToWorld(objectId, at), dt),
     lather: (target, amount) => foamOn(target, (state) => addFoam(state, amount)),
     rinse: (target, flowLps, dt) => foamOn(target, (state) => rinseFoam(state, { flowLps }, dt)),
   })
