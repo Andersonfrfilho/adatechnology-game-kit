@@ -85,7 +85,7 @@ export class Enclosures implements Confiner {
   private readonly spaces = new Map<string, Space>()
   private list: Space[] = []
   private readonly random: RandomStream
-  readonly out: ConfineResult = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 }
+  readonly out: ConfineResult = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, d: 0 }
   private readonly l0 = new Float64Array(3)
   private readonly l1 = new Float64Array(3)
   private readonly q = new Float64Array(3)
@@ -168,7 +168,8 @@ export class Enclosures implements Confiner {
 
   /** Passes at `rate` per second. */
   private chance(rate: number, dt: number): boolean {
-    return rate > 0 && this.random.next() < 1 - Math.exp(-rate * dt)
+    // a probe (dt 0) never passes and draws nothing: it does not move the stream the steps of the particles draw from
+    return rate > 0 && dt > 0 && this.random.next() < 1 - Math.exp(-rate * dt)
   }
 
   /** The opening the wall point `q` (local) is in lets it through now. */
@@ -270,6 +271,8 @@ export class Enclosures implements Confiner {
       out.nx = r[axis]! * sign
       out.ny = r[3 + axis]! * sign
       out.nz = r[6 + axis]! * sign
+      // the face is the box's side on that axis: inside, the normal points in (the face is behind it); outside, out (the face is in front)
+      out.d = out.nx * s.cx + out.ny * s.cy + out.nz * s.cz + (in0 ? -h[axis]! : h[axis]!)
       return true
     }
     return false
