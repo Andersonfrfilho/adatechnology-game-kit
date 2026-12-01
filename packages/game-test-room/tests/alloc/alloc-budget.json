@@ -1,7 +1,6 @@
 {
-  "_provisional": "Still carries the cost of the air query from #675 (one raycast per puff per frame). Not the baseline: the air-query fix must bring the scenes back near #684 (Node 24: quiet ~129, m32_wall ~204, shelf_table ~828, fire ~419) and lower these numbers. See room-alloc.alloc.ts.",
   "meanKBPerFrameByNodeMajor": {
-    "22": { "quiet": 152, "m32_wall": 435, "shelf_table": 1135, "fire": 809 },
-    "24": { "quiet": 125, "m32_wall": 421, "shelf_table": 1088, "fire": 700 }
+    "22": { "quiet": 149, "m32_wall": 297, "shelf_table": 937, "fire": 618 },
+    "24": { "quiet": 126, "m32_wall": 261, "shelf_table": 892, "fire": 503 }
   }
 }
