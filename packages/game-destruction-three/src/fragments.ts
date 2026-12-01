@@ -78,6 +78,51 @@ export interface RestingBox {
   readonly top: number
   /** Its lowest point: what lies beside a fragment at the same height is not under it. */
   readonly bottom: number
+  /** Height of its centre, its turn (column-major, as `rotationOf`) and half extents: where its upper face is over a point (`surfaceOver`). */
+  readonly y: number
+  readonly turn: readonly number[]
+  readonly half: { readonly x: number; readonly y: number; readonly z: number }
+}
+
+/**
+ * The top of the turned box `box` along the upright line through (`x`, `z`), or -Infinity when the line misses it. A board leaning or on its edge is as high as its
+ * highest corner only at that corner; anywhere else its face is lower.
+ */
+/**
+ * The highest of `box`'s top over the floor area a fragment covers (its shadow `mine` about (`x`, `z`)), or -Infinity over none of it: under the fragment's middle and corners,
+ * and at the box's own corners that stand over that area (where the box's top is highest when the fragment covers its edge).
+ */
+function faceOver(box: RestingBox, mine: Shadow, x: number, z: number): number {
+  let best = surfaceOver(box, x, z)
+  const e = box.turn
+  const h = box.half
+  for (let corner = 0; corner < 8; corner++) {
+    const a = corner & 1 ? 1 : -1, b = corner & 2 ? 1 : -1, c = corner & 4 ? 1 : -1
+    best = Math.max(best, surfaceOver(box, x + a * mine[0] + b * mine[2] + c * mine[4], z + a * mine[1] + b * mine[3] + c * mine[5]))
+    const cx = box.x + a * e[0]! * h.x + b * e[4]! * h.y + c * e[8]! * h.z
+    const cz = box.z + a * e[2]! * h.x + b * e[6]! * h.y + c * e[10]! * h.z
+    if (shadowsOverlap(mine, POINT, cx - x, cz - z)) best = Math.max(best, box.y + a * e[1]! * h.x + b * e[5]! * h.y + c * e[9]! * h.z)
+  }
+  return best
+}
+
+function surfaceOver(box: RestingBox, x: number, z: number): number {
+  const e = box.turn
+  const dx = x - box.x, dz = z - box.z
+  let low = Number.NEGATIVE_INFINITY, high = Number.POSITIVE_INFINITY
+  for (let i = 0; i < 3; i++) {
+    const h = i === 0 ? box.half.x : i === 1 ? box.half.y : box.half.z
+    const across = e[i * 4]! * dx + e[i * 4 + 2]! * dz
+    const up = e[i * 4 + 1]!
+    if (Math.abs(up) < 1e-9) {
+      if (Math.abs(across) > h) return Number.NEGATIVE_INFINITY
+      continue
+    }
+    const a = (-h - across) / up, b = (h - across) / up
+    low = Math.max(low, Math.min(a, b))
+    high = Math.min(high, Math.max(a, b))
+  }
+  return low > high ? Number.NEGATIVE_INFINITY : box.y + high
 }
 
 /** The rotation of a unit quaternion as a column-major 4×4 array, like `Matrix4.elements`. */
@@ -160,6 +205,9 @@ export function restingBox(f: Live): RestingBox {
     reachZ: Math.abs(e[2]) * x + Math.abs(e[6]) * y + Math.abs(e[10]) * z,
     top: p.y + Math.abs(e[1]) * x + Math.abs(e[5]) * y + Math.abs(e[9]) * z,
     bottom: p.y - Math.abs(e[1]) * x - Math.abs(e[5]) * y - Math.abs(e[9]) * z,
+    y: p.y,
+    turn: e,
+    half: { x, y, z },
   }
 }
 
@@ -1317,15 +1365,23 @@ export class FragmentSystem {
         if (shadowsOverlap(mine, box.shadow, box.x - p.x, box.z - p.z)) this.sideOfPile = true
         continue
       }
+      // and only when it is on that piece where it stands, its middle above that piece's face over the floor it covers: beside a board leaning over it, under the board's raised end, a
+      // chip was put on the board's top, 10 to 20 cm up, and the awake debris of a wardrobe climbed one another top after top, 0.7 m up (property-break, seed 20261128,
+      // case 34)
+      let at = box.top
+      if (box.top > bottom + PILE_STEP) {
+        at = faceOver(box, mine, p.x, p.z)
+        if (at === Number.NEGATIVE_INFINITY || at >= p.y) continue
+      }
       // one at its own height holds it only when both stand on the same floor, and only if made before it: the newer lies on the older instead of in its plane, face on
       // face; two side by side in the air, over no floor, never hold each other up
       if (box.bottom >= lowest - SIDE_BY_SIDE && (other.seq > f.seq || box.bottom > this.pileFloor + SUPPORT_GAP)) continue
       if (Math.abs(box.x - p.x) >= box.reachX + reachX || Math.abs(box.z - p.z) >= box.reachZ + reachZ) continue
       // the wrapping boxes touch: what counts is whether the floor areas the two really cover do (a turned or leaning box wraps far more than it covers)
       if (!shadowsOverlap(mine, box.shadow, box.x - p.x, box.z - p.z)) continue
-      if (box.top > top + PILE_STEP) under.length = 0
+      if (at > top + PILE_STEP) under.length = 0
       under.push(box)
-      top = Math.max(top, box.top)
+      top = Math.max(top, at)
     }
     // a brick on a brick stays only with its centre over it: one standing out past the edge goes over, away from what is under it
     this.offEdge = null
