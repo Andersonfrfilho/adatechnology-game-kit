@@ -28,6 +28,12 @@ export const builtSolidsOf = (mesh: { readonly userData: Record<string, unknown>
   return list
 }
 
+/**
+ * Whether a mesh collides as the triangles it draws (`userData.collidesAsDrawn`), not as boxes: a brittle plate broken along its cracks (`cutPlateMesh`) has pieces of every
+ * shape gone from it, and only its own triangles hold what is drawn and nothing else. Its `userData.solids` still say roughly where it stands, for what asks that.
+ */
+export const collidesAsDrawn = (mesh: { readonly userData: Record<string, unknown> }): boolean => mesh.userData.collidesAsDrawn === true
+
 /** How far apart (a share of the larger) the two halves across a cylinder may be for it to be held as a round cylinder (an oval or a cone stays a box). */
 const ROUND_SIDES = 0.05
 

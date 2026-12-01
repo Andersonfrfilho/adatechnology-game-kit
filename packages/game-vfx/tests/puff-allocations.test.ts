@@ -97,8 +97,9 @@ describe('what moving the smoke makes per frame', () => {
       hash.update(new Uint8Array(state.buffer))
     }
     const message = 'this hash guards the confinement refactor: on an intended tuning change, re-record it (and the stop count) from the code before the change'
-    // re-recorded when a blast stopped throwing its smoke into a shut cabin beside it: the puffs are born on the blast's side of its walls
-    expect(stopped, message).toBe(24438)
-    expect(hash.digest('hex'), message).toBe('2ca140a31ec55bf35eef1a315e8c66179589697cccb8440dcb54d0cc2f32fbdc')
+    // re-recorded when the puffs began to look for the walls within their reach (the stops count those probes too), a probe stopped drawing from the
+    // cabins' stream, and the dust of a blast began to be born from the blast itself
+    expect(stopped, message).toBe(45759)
+    expect(hash.digest('hex'), message).toBe('6bb0da57b4557ff01376ff5310e5efb0ad7bdb0cd3926db933ca3117dce6d49a')
   })
 })

@@ -7,6 +7,8 @@ export interface ConfineResult {
   nx: number
   ny: number
   nz: number
+  /** Offset of the face the particle met (`n · p` of a point on it): the plane the face lies in. */
+  d: number
 }
 
 /** One particle's step for {@link Confiner.confineMove}: from `(x0, y0, z0)` to `(x1, y1, z1)`, kept `pad` metres off the walls. */
@@ -34,7 +36,7 @@ const SKIN = 0.005
 export class Solids {
   private readonly queries = new Map<string, VfxSolidQuery>()
   private list: VfxSolidQuery[] = []
-  private readonly hit: ConfineResult = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 }
+  private readonly hit: ConfineResult = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, d: 0 }
 
   get empty(): boolean {
     return this.list.length === 0
@@ -76,10 +78,21 @@ export class Solids {
       out.nz = this.hit.nz
     }
     if (nearest === Infinity) return false
+    const hitX = out.x
+    const hitY = out.y
+    const hitZ = out.z
+    out.d = out.nx * hitX + out.ny * hitY + out.nz * hitZ
     const back = Math.min(Math.max(pad, 0) + SKIN, Math.max(nearest, 0))
     out.x -= (dx / length) * back
     out.y -= (dy / length) * back
     out.z -= (dz / length) * back
+    // a step that began on the face ends on it: put it a skin off, or the next step starts in the face and meets nothing
+    const off = (out.x - hitX) * out.nx + (out.y - hitY) * out.ny + (out.z - hitZ) * out.nz
+    if (off < SKIN) {
+      out.x += out.nx * (SKIN - off)
+      out.y += out.ny * (SKIN - off)
+      out.z += out.nz * (SKIN - off)
+    }
     return true
   }
 }
