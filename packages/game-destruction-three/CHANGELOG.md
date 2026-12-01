@@ -1,5 +1,41 @@
 # @adatechnology/game-destruction-three
 
+## 1.10.1
+
+### Patch Changes
+
+- 950fc0c: A física dá o mesmo resultado no Node 22 e no 24:
+
+  - A energia que a estrutura do móvel solta ao perder um pé agora sai direto da mudança (½ dᵀKd + dᵀ(Ku − L)), e não da diferença de dois potenciais grandes, cujos últimos dígitos mudavam com a ordem das somas e com a versão do Node.
+  - Uma lasca que escorregaria de uma quina para dentro de uma parede encosta nela e para.
+  - Uma lasca presa num vão mais estreito que ela fica presa no meio do vão, em vez de ser jogada de um lado para o outro.
+
+- e3e0eab: A long piece is at rest only when its far end has stopped too (`isStillMotion`: each corner of its box under the same 0.12 m/s as its middle, by the speed the corner really has), and while it is on the ground, slow at its middle but still swinging, it is kept awake in the engine: a 4.4 m table rocking back on two legs was put to sleep half-way, a leg in the air (0.49 to 3.96 degrees over). A piece whose frame was counted to go over but that the engine brought back to its feet is drawn with the sag it was counted to have, once it sleeps upright.
+- fd2ae21: Móvel que cede (spec 023): o que está empilhado em cima do que está no móvel passa a pesar nele (`restingOn` só contava a peça que encosta no tampo, então cinco caixotes davam a mesma flecha que dois), e o tampo de tábuas torce como uma superfície só: `PartSettlement` ganha `turn`, o giro da seção em cada ponto, que a conta do móvel já resolvia e não entregava, e `settlementAt` o soma à distância do ponto até a linha. Antes cada tábua era desenhada reta na altura do próprio meio, em degraus de 8 mm na ponta sem pé.
+- e02f71e: Uma lasca que pousa de ponta ou de quina girando em torno da linha do pé ao centro não sai mais voando: o chão para esse giro (e o que ele não deixa virar) sem passar a velocidade dele para o centro. Uma ripa de 1,73 m da sauna saía a 60 m/s e ia a 170 m.
+
+  A peça que se mexe guarda o seu deslocamento num vetor cheio (não mais `new Array(16).fill(0)`, que o V8 guarda com buracos): o código de matriz do three.js não perde mais a otimização no meio da cena, e a estante com mesa cai de ~800 para ~700 KB por quadro.
+
+- Updated dependencies [950fc0c]
+- Updated dependencies [eda6584]
+- Updated dependencies [e3e0eab]
+- Updated dependencies [e413bdc]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [1c62d58]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-destruction@0.38.0
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-shapes-three@0.5.1
+  - @adatechnology/game-terrain@0.9.15
+  - @adatechnology/game-audio@0.15.14
+  - @adatechnology/game-render-three@0.5.6
+  - @adatechnology/game-shapes@0.5.6
+  - @adatechnology/game-vfx-three@0.11.5
+
 ## 1.10.0
 
 ### Minor Changes
