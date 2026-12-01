@@ -236,8 +236,11 @@ export function createSinkRoutines(options: SinkUsesOptions): SinkRoutines {
     }
   }
 
-  /** Scrubbing foam into one thing (dirt coming off with it), then rinsing until the foam is gone (the rest of the dirt with it). */
-  const scrubAndRinse = (use: WashUseSpec, body: WashBody, target: ReachedItem | string, fail: (end: RoutineEnd) => void): Phase[] => {
+  /**
+   * Scrubbing foam into one thing (dirt coming off with it), then rinsing until the foam is gone (the rest of the dirt with it). The hand holds the dish it scrubs,
+   * or, washing a part of the body, `tool`: what the use scrubs with (the toothbrush, the bar of soap, the bottle of shampoo).
+   */
+  const scrubAndRinse = (use: WashUseSpec, body: WashBody, target: ReachedItem | string, fail: (end: RoutineEnd) => void, tool?: ReachedItem): Phase[] => {
     const item = typeof target === 'string' ? undefined : target
     const id = item?.objectId ?? (target as string)
     const seconds = use.scrubSeconds ?? WASH_SCRUB_SECONDS
@@ -247,7 +250,7 @@ export function createSinkRoutines(options: SinkUsesOptions): SinkRoutines {
       if (scrubbed < 0) {
         scrubbed = 0
         // the body has to show the scrub (§18): with another use still playing, nothing is washed
-        if (!body.playUse(use.clip, item?.objectId, underStream(use))) {
+        if (!body.playUse(use.clip, (item ?? tool)?.objectId, underStream(use))) {
           fail({ key: 'hands_busy', ok: false })
           return true
         }
@@ -258,15 +261,30 @@ export function createSinkRoutines(options: SinkUsesOptions): SinkRoutines {
       return scrubbed >= seconds
     }
     const running = waterOf(use)
+    // the rinse is held under the stream by its own hand use, played again each time it ends (§18: the water does not rinse a dish the hands keep away from it)
+    let sinceRinsePlay = Infinity
+    let clean = false
     const rinse: Phase = (dt) => {
       const flow = running(dt)
       if (flow === null) {
         fail({ key: 'no_water', ok: false })
         return true
       }
-      if (flow <= 0 || body.rinse(id, flow, dt) > 0) return false
-      if (dirt > 0) body.setDirt?.(id, 0)
-      return true
+      if (use.rinse && !clean && sinceRinsePlay >= use.rinse.seconds) {
+        if (!body.playUse(use.rinse.clip, item?.objectId, underStream(use))) {
+          fail({ key: 'hands_busy', ok: false })
+          return true
+        }
+        sinceRinsePlay = 0
+      }
+      sinceRinsePlay += dt
+      if (!clean) {
+        if (flow <= 0 || body.rinse(id, flow, dt) > 0) return false
+        clean = true
+        if (dirt > 0) body.setDirt?.(id, 0)
+      }
+      // the hands bring the clean dish back from under the tap before it goes anywhere
+      return !use.rinse || sinceRinsePlay >= use.rinse.seconds
     }
     return [scrub, rinse]
   }
@@ -291,13 +309,17 @@ export function createSinkRoutines(options: SinkUsesOptions): SinkRoutines {
       if (dosed && body.takeDose?.(dosed.objectId, use.dose?.amount).taken === 0) fail({ key: 'item_spent', ok: false, vars: { item: dosed.name } })
       return true
     }
+    // washing the body, the hand holds the first thing the use needs (the toothbrush, the soap, the shampoo)
+    const tool = use.dishes ? undefined : items[0]
     const dishes = use.dishes ? dirtyDishes(use, spec, host) : []
     const rack = use.dishes?.rack ?? []
     const work: Phase[] = use.dishes
       ? dishes.flatMap((dish, index) => [...scrubAndRinse(use, body, dish, fail), placePhase(host, dish, rack[Math.min(index, rack.length - 1)])])
-      : scrubAndRinse(use, body, use.surface, fail)
+      : scrubAndRinse(use, body, use.surface, fail, tool)
     const guarded = work.map((phase): Phase => (dt) => end !== null || phase(dt))
-    const run = runPhases([approachPhase(use, host), tap.open, dose, ...guarded, tap.close])
+    // what the hand took from where it lay goes back there, however the wash ended
+    const giveBack = tool?.where === 'reach' ? placePhase(host, tool, tool.at) : (): boolean => true
+    const run = runPhases([approachPhase(use, host), tap.open, dose, ...guarded, tap.close, giveBack])
     const done: RoutineEnd = use.dishes ? { key: 'done_wash_dishes', ok: true, vars: { n: String(dishes.length) } } : { key: 'done_wash', ok: true, vars: { surface: use.surface } }
     return { use: use.id, step: (dt) => (run(dt) ? (end ?? done) : null) }
   }

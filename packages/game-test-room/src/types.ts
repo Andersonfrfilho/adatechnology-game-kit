@@ -649,10 +649,11 @@ export interface TestRoom {
   /** The loaded modules (`loadModule`): id, name, catalogue group and whether it lays an area of its own. */
   modules(): Array<{ id: string; name: string; group?: string; hasArea: boolean }>
   /**
-   * `openArea` with the loading indicator: shows "Opening <area>…", waits for it to be painted and then lays the area (an area with hundreds of items takes a second or more and would
-   * otherwise look frozen). Resolves with the spawned objects. Use it where a person waits for the result (a page that opens an area on load); scenarios call `openArea`, which is synchronous.
+   * `openArea` with the loading indicator: shows "Opening <area>…", waits for it to be painted and then lays the area an item at a time, awaiting `between` (default one turn of
+   * the event loop) after each: an area with hundreds of items, or a fleet of vehicles of a second each, would otherwise hold the page (and a test's worker) frozen for as long.
+   * Resolves with the spawned objects. Use it where a person or a runner waits for the result (a page that opens an area on load, a test); scenarios call `openArea`, which is synchronous.
    */
-  openAreaAsync(group: string): Promise<SpawnedObject[]>
+  openAreaAsync(group: string, between?: (itemId: string) => Promise<void>): Promise<SpawnedObject[]>
   /** The loading indicator of the room: `begin`, `busy`, `state`, `on` (see `RoomLoading`); modules get it as `ModuleHost.loading`. */
   readonly loading: RoomLoading
   /** The player's graphics settings (`options.graphics`): presets, options, the automatic mode, the calibration; null without them. */
