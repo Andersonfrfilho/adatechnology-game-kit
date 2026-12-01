@@ -17,10 +17,16 @@ export const DRINK_LITRES = 0.25
 export const FILL_SHARE = 0.85
 /** Litres a mouth drinks per second. */
 export const DRINK_LPS = 0.06
+/** Litres drunk from cupped hands under a tap: three or four handfuls of some 30 ml. */
+export const DRINK_HANDS_LITRES = 0.12
+/** Litres a mouth takes from cupped hands per second: a handful a second, slower than from a glass. */
+export const DRINK_HANDS_LPS = 0.03
 /** Seconds the hand takes to reach the tap's lever, and to put a thing down. */
 export const REACH_SECONDS = 0.6
 /** Seconds the water may take to start running after the lever opens (the fixture flows from the next step) before the tap counts as dry. */
 export const DRY_SECONDS = 0.5
+/** How far under a tap's outlet the hands hold what goes under its stream (a glass's rim, a dish, the cupped hands), metres. */
+export const UNDER_STREAM = 0.14
 /** Dirt left on a dish once scrubbed: the rest goes with the rinse. */
 const SCRUBBED_DIRT = 0.15
 
@@ -81,10 +87,23 @@ export function sinkVerdict(use: SinkUseSpec, spec: ObjectSpec, host: ItemContro
   if (use.do === 'wash' && use.requiresFlowing && !flowing) return { available: false, reason: 'needs_running' }
   const found = findNeeds(use.needs ?? [], host)
   if (found.missing) return { available: false, reason: 'needs_item', vars: { need: found.missing[0] ?? '' } }
-  if (use.do === 'drink') return YES
+  if (use.do === 'drink') return drinkVerdict(use, found.items[0], host)
   const dosed = use.dose ? found.items[use.dose.need] : undefined
   if (dosed && (dosed.remaining ?? 1) <= 0) return { available: false, reason: 'item_spent', vars: { item: dosed.name } }
   if (use.dishes && dirtyDishes(use, spec, host).length === 0) return { available: false, reason: 'no_dirty_dishes' }
+  return YES
+}
+
+/** Whether the hand holds one of `ids` (a catalogue id, or a room id that ends with it). */
+const holds = (host: ItemControlsHost, ids: readonly string[]): boolean => {
+  const held = host.hand()?.itemId
+  return held !== undefined && ids.some((id) => held === id || held.endsWith(`_${id}`))
+}
+
+/** Drinking from the glass only with the glass in the hand (one on the counter is taken first); from the hands only with no glass in them. */
+function drinkVerdict(use: DrinkUseSpec, vessel: ReachedItem | undefined, host: ItemControlsHost): SinkVerdict {
+  if (use.from === 'hands') return holds(host, use.vessels ?? []) ? { available: false, reason: 'drink_from_vessel' } : YES
+  if (vessel && vessel.where !== 'hand') return { available: false, reason: 'needs_in_hand', vars: { item: vessel.name } }
   return YES
 }
 
@@ -118,6 +137,11 @@ export function createSinkRoutines(options: SinkUsesOptions): SinkRoutines {
   const fixtureOf = (id: string): FixtureSpec | undefined => (spec.fixtures ?? []).find((f) => f.id === id)
   const flowing = (use: SinkUseSpec): boolean => world.water.isFlowing(objectId, use.fixture)
   const water = (use: SinkUseSpec): number => (flowing(use) ? fixtureFlowLps(fixtureOf(use.fixture)) : 0)
+  /** The point under the fixture's outlet the hands bring things to, object-local. */
+  const underStream = (use: SinkUseSpec): readonly [number, number, number] | undefined => {
+    const outlet = fixtureOf(use.fixture)?.outlet
+    return outlet ? [outlet[0], outlet[1] - UNDER_STREAM, outlet[2]] : undefined
+  }
   /** The water running now, litres per second; 0 while it starts; null once it stayed dry past `DRY_SECONDS`. */
   const waterOf = (use: SinkUseSpec): ((dt: number) => number | null) => {
     let dry = 0
@@ -156,7 +180,7 @@ export function createSinkRoutines(options: SinkUsesOptions): SinkRoutines {
     const scrub: Phase = (dt) => {
       if (scrubbed < 0) {
         scrubbed = 0
-        host.playUse?.(use.clip, item?.objectId)
+        host.playUse?.(use.clip, item?.objectId, underStream(use))
       }
       scrubbed = Math.min(seconds, scrubbed + dt)
       host.lather?.(id, dt / seconds)
@@ -200,20 +224,17 @@ export function createSinkRoutines(options: SinkUsesOptions): SinkRoutines {
     return { use: use.id, step: (dt) => (run(dt) ? (end ?? done) : null) }
   }
 
+  /** The glass in the hand: the water opened, the glass held under it until nearly full, the water closed, the glass drunk from. */
   const startDrink = (use: DrinkUseSpec, host: ItemControlsHost, vessel: ReachedItem): SinkRoutine => {
     const tap = tapPhases(use)
     const want = Math.min(use.litres ?? DRINK_LITRES, (vessel.liquid?.capacity ?? DRINK_LITRES) * FILL_SHARE)
     let filled = vessel.liquid?.kind === 'water' ? vessel.liquid.litres : 0
     let drunk = 0
     let end: RoutineEnd | null = null
-    const take: Phase = () => {
-      if (vessel.where !== 'hand' && host.holdItem?.(vessel.objectId) === false) end = { key: 'needs_item', ok: false, vars: { need: vessel.itemId } }
-      else host.playUse?.(use.fillClip ?? 'fill_cup', vessel.objectId)
-      return true
-    }
     const running = waterOf(use)
+    let filling = false
     const fill: Phase = (dt) => {
-      if (end) return true
+      if (!filling) filling = host.playUse?.(use.fillClip ?? 'fill_cup', vessel.objectId, underStream(use)) ?? true
       const flow = running(dt)
       if (flow === null) {
         end = { key: 'no_water', ok: false }
@@ -232,16 +253,41 @@ export function createSinkRoutines(options: SinkUsesOptions): SinkRoutines {
       drunk += sip
       return drunk >= filled - 1e-6 || sip <= 0
     }
-    const giveBack = vessel.where === 'reach' ? placePhase(host, vessel, vessel.at) : (): boolean => true
-    const run = runPhases([take, tap.open, fill, tap.close, drink, wait(REACH_SECONDS), giveBack])
+    const run = runPhases([tap.open, fill, tap.close, drink])
     return { use: use.id, step: (dt) => (run(dt) ? (end ?? { key: 'done_drink', ok: true, vars: { litres: drunk.toFixed(2) } }) : null) }
+  }
+
+  /** No glass: the water opened, the body bent over it drinking from the cupped hands while it runs, the water closed. */
+  const startDrinkHands = (use: DrinkUseSpec, host: ItemControlsHost): SinkRoutine => {
+    const tap = tapPhases(use)
+    const want = use.litres ?? DRINK_HANDS_LITRES
+    let drunk = 0
+    let end: RoutineEnd | null = null
+    const running = waterOf(use)
+    let bent = false
+    const drink: Phase = (dt) => {
+      if (!bent) bent = host.playUse?.(use.clip, undefined, underStream(use)) ?? true
+      const flow = running(dt)
+      if (flow === null) {
+        end = { key: 'no_water', ok: false }
+        return true
+      }
+      if (flow <= 0) return false
+      const sip = host.drinkFromHands?.('water', Math.min(DRINK_HANDS_LPS * dt, flow * dt, want - drunk)) ?? 0
+      drunk += sip
+      return drunk >= want - 1e-6 || sip <= 0
+    }
+    const run = runPhases([tap.open, drink, tap.close])
+    return { use: use.id, step: (dt) => (run(dt) ? (end ?? { key: 'done_drink_hands', ok: true, vars: { litres: drunk.toFixed(2) } }) : null) }
   }
 
   return {
     start(use, host) {
       if (use.do === 'wash') return startWash(use, host)
-      const vessel = findNeeds(use.needs, host).items[0]
-      if (!vessel) return { use: use.id, step: () => ({ key: 'needs_item', ok: false, vars: { need: idsOf(use.needs[0] ?? '')[0] ?? '' } }) }
+      if (use.from === 'hands') return startDrinkHands(use, host)
+      const needs = use.needs ?? []
+      const vessel = findNeeds(needs, host).items[0]
+      if (!vessel) return { use: use.id, step: () => ({ key: 'needs_item', ok: false, vars: { need: idsOf(needs[0] ?? '')[0] ?? '' } }) }
       return startDrink(use, host, vessel)
     },
   }

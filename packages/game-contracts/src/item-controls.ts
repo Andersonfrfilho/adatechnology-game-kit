@@ -42,8 +42,11 @@ export interface ItemControlsHost {
   itemsInside?(ids: readonly string[], from: Vec3Tuple, to: Vec3Tuple): readonly ReachedItem[]
   /** Takes one dose (`dose` in the item's own unit, its usual dose when left out) out of a consumable item (detergent, soap, toothpaste). */
   takeDose?(objectId: string, dose?: number): ItemDose
-  /** The player's body plays the hand use `clip` (a hand use of the host's catalogue: `wash_dishes`, `fill_cup`, `drink`), with the item `objectId` in the hand when given. */
-  playUse?(clip: string, objectId?: string): boolean
+  /**
+   * The player's body plays the hand use `clip` (a hand use of the host's catalogue: `wash_dishes`, `fill_cup`, `drink`), with the item `objectId` in the hand when given;
+   * `at` (object-local) is where the use reaches to: the hands bring the glass, the dish or themselves under the stream there (the use's `reach` keys).
+   */
+  playUse?(clip: string, objectId?: string, at?: Vec3Tuple): boolean
   /** The hand takes the item `objectId` (a cup from the counter); false when it cannot. */
   holdItem?(objectId: string): boolean
   /** The item `objectId` goes down, still, at the object-local `point` (a washed plate on the drainboard, the cup back where it was). */
@@ -54,6 +57,11 @@ export interface ItemControlsHost {
   fillItem?(objectId: string, liquid: string, litres: number): number
   /** The player drinks up to `litres` out of the item `objectId`; returns the litres drunk. */
   drinkItem?(objectId: string, litres: number): number
+  /**
+   * The player drinks up to `litres` of `liquid` caught in the cupped hands from a running fixture's stream; the hands are wet and what they do not hold runs off
+   * through the fingers. Returns the litres drunk.
+   */
+  drinkFromHands?(liquid: string, litres: number): number
   /** Scrubs `amount` (0..1 of a full layer) of foam onto `target` (an item's `objectId`, or a part of the body: `hands`, `hair`, `body`, `mouth`); returns the foam on it now, 0..1. */
   lather?(target: string, amount: number): number
   /** Runs `flowLps` litres per second of water over `target` for `dt` seconds; returns the foam left on it, 0..1. */
