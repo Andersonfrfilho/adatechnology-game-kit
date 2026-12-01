@@ -10,7 +10,7 @@ node tools/weapon-thumbnails/dist/cli.js manifest   # only the manifest and cred
 
 ## Generated silhouettes
 
-For each weapon of the arsenal (but the body actions) and each explosive that stands in the world: build the model (`buildWeaponModelById`, the borrowed archetype model, or the box prop
+For each weapon of the arsenal (the body actions too: the hotbar shows them, drawn by `buildBodyActionModel`) and each explosive that stands in the world: build the model (`buildWeaponModelById`, the borrowed archetype model, or the box prop
 the counters show; props lie flat, so they are seen from above), project it orthographically on the side plane with a software z-buffer, and trace the outline.
 
 - 800x200 viewBox (4:1), 12 units of padding, `fill="currentColor"`, one lighter path (everything, `fill-opacity=".6"`: steel and the like) under one solid path (polymer, wood, paint).

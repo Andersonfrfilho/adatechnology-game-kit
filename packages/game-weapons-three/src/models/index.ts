@@ -95,14 +95,20 @@ const fitLength = (kit: ModelKit, inner: THREE_NS.Group, lengthMetres: number): 
 
 export const hasWeaponModel = (id: string): boolean => id in MODEL_ENTRIES || id in ARCHETYPE_MODELS
 
+/** `worn: 'separate'` leaves the pack a body wears (the tanks of a flamethrower) out of the model, for the hands to hold the gun alone; the default hangs it on the gun. */
+export interface BuildWeaponModelOptions {
+  readonly worn?: 'attached' | 'separate'
+}
+
 /** The gallery model of a weapon (or of the brand weapon an archetype wears, see `ARCHETYPE_MODELS`), long axis along +x, rear at the origin; undefined for melee, throwables and what nothing drew. */
-export function buildWeaponModelById(THREE: typeof THREE_NS, id: string): WeaponModel | undefined {
+export function buildWeaponModelById(THREE: typeof THREE_NS, id: string, options: BuildWeaponModelOptions = {}): WeaponModel | undefined {
   const entry = MODEL_ENTRIES[ARCHETYPE_MODELS[id] ?? id]
   if (!entry) return undefined
   const kit = modelKit(THREE)
-  const options: ModelOptions = { L: entry.length, B: entry.barrel, cal: entry.caliber, ...entry.options }
-  if (id in ARCHETYPE_MODELS) delete options.chambers // a generic weapon holds the default six, not the brand's capacity
-  const built = BUILDERS[entry.builder](kit, options)
+  const modelOptions: ModelOptions = { L: entry.length, B: entry.barrel, cal: entry.caliber, ...entry.options }
+  if (id in ARCHETYPE_MODELS) delete modelOptions.chambers // a generic weapon holds the default six, not the brand's capacity
+  if (options.worn === 'separate') modelOptions.separateWorn = true
+  const built = BUILDERS[entry.builder](kit, modelOptions)
   nameParts(built.parts)
   let root: THREE_NS.Group
   if (entry.builder === 'launcher') {

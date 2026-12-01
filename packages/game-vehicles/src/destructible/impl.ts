@@ -26,7 +26,7 @@ import { ARMOUR_LEVELS, armourLevelOf } from './armour'
 import type { ArmourLevel, ArmourLevelId } from './armour'
 import { chargeFireball, DEFAULT_BLAST_IMPULSE, fireballDose, waveWork, ignitionChance, ignitionDose, resolveIgnitionRules, sparkTargetFactor, type IgnitionRules } from '@adatechnology/game-contracts'
 import type { VehicleContext, VehicleKit } from '../api'
-import type { KitShared, SceneNode } from '../types'
+import type { KitShared } from '../types'
 import { clamp, rng, strHash } from '../util'
 import { engineBayVent } from '../engine-smoke'
 import { buildVehicleModel, kindOf, type JointDef, type PartDef, type PartRole, type VehicleModel } from './model'
@@ -34,8 +34,9 @@ import type { CreaseQueue } from './crease-queue'
 import { VehicleVisuals } from './visual'
 import type { PartSink } from './visual'
 import { createVehicleClips } from './clips'
-import { raycastMeshesLikeThree } from '../tri-index'
+import { createSurfaceSnapshot } from '../surface-snapshot'
 import { bulletHoleShape } from '../hole-shape'
+import { CABIN_PARTS, cabinPartOf } from '../cabin-part'
 import { createMarkFitter } from './mark-fit'
 import { createStrikeMarker } from './strike-marks'
 import { createExitMarker } from './exit-marks'
@@ -185,7 +186,11 @@ interface Leak {
 }
 
 /** Joules a projectile needs to get through one layer of the material (before the role factor). */
-const RESIST: Record<string, number> = { steel: 380, aluminium: 220, glass: 90, plastic: 70, rubber: 120 }
+const RESIST: Record<string, number> = { steel: 380, aluminium: 220, glass: 90, plastic: 70, rubber: 120, fabric: 40 }
+/** Materials a round goes into without a spark (a seat: cloth over foam). */
+const SOFT: ReadonlySet<string> = new Set(['fabric', 'foam', 'leather'])
+/** The part is cabin furniture (`cabin-part.ts`): it answers by its drawn surface, never by its box. */
+const isCabin = (p: { readonly def: PartDef }): boolean => p.def.role === 'seat' || p.def.role === 'trim'
 const ROLE_RESIST: Partial<Record<PartRole, number>> = {
   frame: 6,
   engine: 10,
@@ -774,7 +779,8 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     sync()
     const M = toFrameMatrix()
     const v = toLocal(h.point)
-    const p = (h.part ? ps.get(h.part) : undefined) ?? locate(v, 0.2)
+    // a point with no part named is on the bodywork: the cabin's furniture answers only by its drawn surface (its box is the whole cabin)
+    const p = (h.part ? ps.get(h.part) : undefined) ?? locate(v, 0.2, isCabin)
     if (!p) return
     const d = p.def
     const E = h.energy ?? 0
@@ -853,7 +859,8 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
           // the round stopped in the sheet: a dimple with the paint crushed off, no bore (a shotgun's pellets leave a cluster of them)
           vis?.holeDecal([v.x, v.y, v.z], [n.x, n.y, n.z], fitMark(v, n, shapeOf(false), dir), d, [dir.x, dir.y, dir.z])
         }
-        vis?.spark([v.x, v.y, v.z], [dir.x, dir.y, dir.z], through ? 4 : 8)
+        // cloth and foam throw no sparks
+        if (!SOFT.has(d.material)) vis?.spark([v.x, v.y, v.z], [dir.x, dir.y, dir.z], through ? 4 : 8)
         let amount = through ? E * 0.6 : E * 0.25
         // a pierced battery or alternator is finished
         if (through && (d.role === 'battery' || d.role === 'alternator')) amount = Math.max(amount, p.hp * 0.65)
@@ -885,7 +892,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     const M = toFrameMatrix()
     const v = toLocal(h.point)
     const E = h.energy ?? 0
-    const first = locate(v, 0.3)
+    const first = locate(v, 0.3, isCabin)
     if (!first) return
     const big = E >= 4000
     const dirv = h.direction ? dirToLocal(h.direction).normalize() : new V3(((c.meta.front ?? 1) + (c.meta.rear ?? -1)) / 2 - v.x, 0, -v.z).normalize()
@@ -1180,33 +1187,32 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
   const partOfSurface = (o: Object3D, v: Vector3): PState | null => {
     const pane = paneParts().get(o)
     if (pane) return ps.get(pane) ?? null
+    // a seat, the dashboard, the wheel: the cabin's furniture is its own part, never the bodywork nearest to it
+    const cabin = cabinPartOf(o, c.vehicle)
+    if (cabin) return ps.get(CABIN_PARTS[cabin].id) ?? null
     for (let q: Object3D | null = o; q && q !== c.vehicle; q = q.parent) {
       if (vis?.plateIdOf(q)) return ps.get(vis.plateIdOf(q)!) ?? null
       const piece = vis?.extraIdOf(q)
       if (piece) return ps.get(piece) ?? null
     }
-    return locate(v, 0.08, (p) => p.def.role === 'glass')
+    return locate(v, 0.08, (p) => p.def.role === 'glass' || isCabin(p))
   }
   /**
    * The meshes a ray can meet: drawn ones, pruned at the first hidden, decal or ghost node, and never a copy of the parts made for drawing
    * (`userData.noSurfaceRay`: the static batches of the vehicle LOD, one merged mesh per material over the same triangles). Testing those too
    * doubled the triangles a ray reads, and the room's aim reads it every frame (perf.mjs, 2026-11-03: up to 270 ms in a frame on software GL).
    */
-  const surfaceMeshes: Object3D[] = []
-  const collectSurfaces = (o: Object3D): void => {
-    if (!o.visible || o.userData.decal || o.userData.ghost || o.userData.noSurfaceRay) return
-    if ((o as SceneNode).isMesh) surfaceMeshes.push(o)
-    for (const child of o.children) collectSurfaces(child)
-  }
+  const pruned = (o: Object3D): boolean => !o.visible || !!o.userData.decal || !!o.userData.ghost || !!o.userData.noSurfaceRay
+  const surfaces = createSurfaceSnapshot(THREE, c.vehicle, (o) => !pruned(o))
+  const rayOrigin = new V3()
+  const rayDirection = new V3()
   const surfaceRay = (ray: SurfaceRay): SurfaceRayHit | null => {
     // a ray reads only the drawn vehicle: its effects (sparks, shards, debris; hundreds of meshes after a blast) are left to the renderer
-    c.vehicle.updateWorldMatrix(true, true)
-    surfaceRays.set(new V3(ray.origin[0], ray.origin[1], ray.origin[2]), new V3(ray.direction[0], ray.direction[1], ray.direction[2]))
+    surfaceRays.set(rayOrigin.set(ray.origin[0], ray.origin[1], ray.origin[2]), rayDirection.set(ray.direction[0], ray.direction[1], ray.direction[2]))
     surfaceRays.far = ray.maxDistance
-    surfaceMeshes.length = 0
-    // the vehicle's own node is not checked for visibility (the LOD hides the full model above it; hit tests still read it)
-    for (const child of c.vehicle.children) collectSurfaces(child)
-    const hits = options.bruteForceRays ? surfaceRays.intersectObjects(surfaceMeshes, false) : raycastMeshesLikeThree(THREE, surfaceRays, surfaceMeshes)
+    // the vehicle's own node is not checked for visibility (the LOD hides the full model above it; hit tests still read it); the snapshot brings
+    // the matrices up to date as `updateWorldMatrix(true, true)` would, composing only what moved since the last ray
+    const hits = options.bruteForceRays ? surfaceRays.intersectObjects([...surfaces.refresh()], false) : surfaces.raycast(surfaceRays)
     for (const h of hits) {
       if (!h.face || !isDrawnSurface(h.object)) continue
       const p = partOfSurface(h.object, c.vehicle.worldToLocal(h.point.clone()))

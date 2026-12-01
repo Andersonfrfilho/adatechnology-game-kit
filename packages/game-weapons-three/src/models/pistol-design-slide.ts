@@ -2,6 +2,7 @@ import type * as THREE from 'three'
 import type { ModelKit } from './kit'
 import { heatify } from './kit'
 import type { DesignName, PistolDesign } from './pistol-design-config'
+import { placeSight } from './sight'
 import type { ModelParts } from './types'
 
 /** The slide of a design: body, serrations, ejection port, barrel tip, sights and the cuts that tell the pistols apart. */
@@ -30,9 +31,9 @@ export function buildDesignSlide(kit: ModelKit, slide: THREE.Group, parts: Model
   }
   heatify(parts.glow, cylinderX(slide, 0.0062, 0.004, M.dark, length + 0.0015, 0.002, 0, 18))
   cylinderX(slide, 0.0034, 0.005, M.hole, length + 0.0025, 0.002, 0, 12)
-  const top = sh / 2
-  box(slide, 0.004, 0.007, 0.004, M.dark, length - 0.008, top + 0.0035, 0)
-  box(slide, 0.0022, 0.0022, 0.0046, M.white, length - 0.008, top + 0.0058, 0)
-  box(slide, 0.008, 0.007, 0.016, M.dark, 0.009, top + 0.0035, 0)
-  box(slide, 0.0022, 0.0022, 0.0166, M.white, 0.009, top + 0.0058, 0)
+  const front = placeSight(kit, slide, slide, { length: 0.004, height: 0.007, width: 0.004, material: M.dark, x: length - 0.008 })
+  const rear = placeSight(kit, slide, slide, { length: 0.008, height: 0.007, width: 0.016, material: M.dark, x: 0.009 })
+  parts.sights = [front.mesh, rear.mesh]
+  box(slide, 0.0022, 0.0022, 0.0046, M.white, length - 0.008, front.bottom + 0.0058, 0)
+  box(slide, 0.0022, 0.0022, 0.0166, M.white, 0.009, rear.bottom + 0.0058, 0)
 }

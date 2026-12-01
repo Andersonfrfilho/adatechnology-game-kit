@@ -38,7 +38,7 @@ function shotClip(id: string, context: ClipContext, locked: boolean): AnimationC
       tweens.push(move(part, 'x', 0, 0.025, 0, travel))
       if (!locked) tweens.push(move(part, 'x', 0.025, 0.045, travel, 0))
     }
-    events.push(cue(0.012, 'eject_casing', { down: family === 'p90' || family === 'belt' }))
+    events.push(cue(0.012, 'eject_casing'))
   } else if (REVOLVING.has(family) && parts.cylinder && parts.hammer) {
     tweens.push(turn('cylinder', 'x', 0, 0.05, 0, Math.PI / 3), turn('hammer', 'z', 0, 0.05, 0, 0.5), turn('hammer', 'z', 0.05, 0.03, 0.5, -0.5), turn('hammer', 'z', 0.12, 0.08, -0.5, 0))
   }

@@ -20,21 +20,54 @@ export const ARM_JOINT_LIMITS = {
   elbowFlexion: 150 * DEGREE,
 } as const
 
-/** The angles of a wrist, radians: flexion positive toward the palm (negative is extension), deviation positive toward the little finger (negative toward the thumb). */
+/**
+ * The angles of a wrist, radians: flexion positive toward the palm (negative is extension), deviation positive toward the little finger (negative toward the thumb). They are the swing of the
+ * hand off the forearm's line split along the two axes of the wrist: the angle between the two lines times the share of each axis, so a bend in between counts on both and the edge of the range
+ * is a closed curve the limit can project onto without a search.
+ */
 export type WristAngles = { readonly flexion: number; readonly deviation: number }
 
 /** A forearm (elbow to wrist, any length) and the hand at its end (game-contracts `HandPose` frame), for one side. */
 export type WristParams = { readonly forearm: THREE_NS.Vector3; readonly hand: THREE_NS.Quaternion; readonly side: 'R' | 'L' }
+
+/** Scratch of the module: the limit runs every frame for both arms, and makes nothing per call (CLAUDE.md §15). */
+type Scratch = { readonly local: THREE_NS.Vector3; readonly allowed: THREE_NS.Vector3; readonly actual: THREE_NS.Vector3; readonly inverse: THREE_NS.Quaternion; readonly turn: THREE_NS.Quaternion }
+let scratch: Scratch | null = null
+const scratchOf = (THREE: Three): Scratch =>
+  (scratch ??= { local: new THREE.Vector3(), allowed: new THREE.Vector3(), actual: new THREE.Vector3(), inverse: new THREE.Quaternion(), turn: new THREE.Quaternion() })
+
+/** The forearm's line in the hand's frame, unit length, into `out`: x toward the knuckles, y the back of the hand, z the little finger's side for either hand (a left hand's z is mirrored). */
+const forearmInHand = (THREE: Three, params: WristParams, out: THREE_NS.Vector3): THREE_NS.Vector3 => {
+  const { inverse } = scratchOf(THREE)
+  out.copy(params.forearm).normalize().applyQuaternion(inverse.copy(params.hand).invert())
+  if (params.side === 'R') out.z = -out.z
+  return out
+}
 
 /**
  * The wrist's angles for a forearm and a hand. The hand frame is game-contracts `HandPose`: x from the wrist to the knuckles, y the back of the hand, z the little-finger side of a right hand; a left
  * hand is the right one mirrored, so its z is the thumb side. With a straight wrist the forearm runs along the hand's +x.
  */
 export function wristAnglesOf(THREE: Three, params: WristParams): WristAngles {
-  const local = new THREE.Vector3().copy(params.forearm).applyQuaternion(new THREE.Quaternion().copy(params.hand).invert())
-  const ulnar = params.side === 'R' ? -local.z : local.z
-  return { flexion: Math.atan2(local.y, local.x), deviation: Math.atan2(ulnar, local.x) }
+  const angles = anglesInto(THREE, params, { flexion: 0, deviation: 0 })
+  return { flexion: angles.flexion, deviation: angles.deviation }
 }
+
+/** `wristAnglesOf` into `out`, for the limits that run every frame. */
+const anglesInto = (THREE: Three, params: WristParams, out: { flexion: number; deviation: number }): WristAngles => {
+  const local = forearmInHand(THREE, params, scratchOf(THREE).local)
+  const across = Math.hypot(local.y, local.z)
+  if (across < 1e-12) {
+    out.flexion = local.x >= 0 ? 0 : Math.PI
+    out.deviation = 0
+    return out
+  }
+  const swing = Math.atan2(across, local.x)
+  out.flexion = (swing * local.y) / across
+  out.deviation = (swing * local.z) / across
+  return out
+}
+const frameAngles = { flexion: 0, deviation: 0 }
 
 /** How far a wrist is toward the edge of its range: 1 on the edge of the ellipse the four limits make, less inside, more outside. */
 export function wristReachOf(angles: WristAngles): number {
@@ -44,34 +77,44 @@ export function wristReachOf(angles: WristAngles): number {
   return Math.hypot(flexion, deviation)
 }
 
-/** Points tried on the edge of the wrist's range when looking for the allowed forearm nearest to a wanted one. */
-const EDGE_STEPS = 72
+/** Bisection steps of the nearest point on the edge: a fixed count, so the cost is the same every frame and the result moves smoothly with the forearm. */
+const EDGE_ITERATIONS = 40
+
+/**
+ * The nearest point to (x, y), both ≥ 0 and outside, on the quarter ellipse of semi-axes a (along x) and b (along y): the root t of
+ * (a·x/(t+a²))² + (b·y/(t+b²))² = 1 (Eberly, "Distance from a point to an ellipse"), found between 0 and hypot(a·x, b·y). Written into `edgePoint` (no array per call).
+ */
+const edgePoint = { x: 0, y: 0 }
+const nearestOnQuarterEllipse = (a: number, b: number, x: number, y: number): void => {
+  let low = 0
+  let high = Math.hypot(a * x, b * y)
+  for (let step = 0; step < EDGE_ITERATIONS; step++) {
+    const t = (low + high) / 2
+    const u = (a * x) / (t + a * a)
+    const v = (b * y) / (t + b * b)
+    if (u * u + v * v > 1) low = t
+    else high = t
+  }
+  const t = (low + high) / 2
+  edgePoint.x = (a * a * x) / (t + a * a)
+  edgePoint.y = (b * b * y) / (t + b * b)
+}
 
 /**
  * The direction nearest to the forearm that the wrist allows for the hand, unit length, in the forearm's space, into `out`: the forearm itself when the wrist is inside its range, else the
- * point of the edge of the range (the ellipse the four limits make) whose forearm makes the smallest angle with it.
+ * nearest point of the edge of the range (the ellipse the four limits make, one quarter per pair of limits). A small turn of the forearm moves the result a small turn.
  */
 export function wristAllowedForearm(THREE: Three, params: WristParams, out: THREE_NS.Vector3): THREE_NS.Vector3 {
-  const wanted = new THREE.Vector3().copy(params.forearm).normalize()
-  if (wristReachOf(wristAnglesOf(THREE, params)) <= 1) return out.copy(wanted)
-  const local = wanted.applyQuaternion(new THREE.Quaternion().copy(params.hand).invert())
+  const angles = anglesInto(THREE, params, frameAngles)
+  if (wristReachOf(angles) <= 1) return out.copy(params.forearm).normalize()
   const { wristFlexion, wristExtension, wristRadial, wristUlnar } = ARM_JOINT_LIMITS
-  const zSign = params.side === 'R' ? -1 : 1
-  const candidate = new THREE.Vector3()
-  let best = -Infinity
-  for (let step = 0; step < EDGE_STEPS; step++) {
-    const turn = (step / EDGE_STEPS) * Math.PI * 2
-    const cos = Math.cos(turn)
-    const sin = Math.sin(turn)
-    const flexion = cos * (cos >= 0 ? wristFlexion : wristExtension)
-    const deviation = sin * (sin >= 0 ? wristUlnar : wristRadial)
-    candidate.set(1, Math.tan(flexion), zSign * Math.tan(deviation)).normalize()
-    const dot = candidate.dot(local)
-    if (dot > best) {
-      best = dot
-      out.copy(candidate)
-    }
-  }
+  nearestOnQuarterEllipse(angles.flexion >= 0 ? wristFlexion : wristExtension, angles.deviation >= 0 ? wristUlnar : wristRadial, Math.abs(angles.flexion), Math.abs(angles.deviation))
+  const signedFlexion = Math.sign(angles.flexion) * edgePoint.x
+  const signedDeviation = Math.sign(angles.deviation) * edgePoint.y
+  const swing = Math.hypot(signedFlexion, signedDeviation)
+  const sideways = swing < 1e-12 ? 0 : Math.sin(swing) / swing
+  out.set(Math.cos(swing), signedFlexion * sideways, signedDeviation * sideways)
+  if (params.side === 'R') out.z = -out.z
   return out.applyQuaternion(params.hand)
 }
 
@@ -80,13 +123,14 @@ export function wristAllowedForearm(THREE: Three, params: WristParams, out: THRE
  * `out` (the hand unchanged when the wrist is inside its range).
  */
 export function limitHandToForearm(THREE: Three, params: WristParams, out: THREE_NS.Quaternion): THREE_NS.Quaternion {
+  const { allowed, actual, inverse, turn } = scratchOf(THREE)
+  wristAllowedForearm(THREE, params, allowed)
+  actual.copy(params.forearm).normalize()
   out.copy(params.hand)
-  const allowed = wristAllowedForearm(THREE, params, new THREE.Vector3())
-  const actual = new THREE.Vector3().copy(params.forearm).normalize()
   if (allowed.dot(actual) > 1 - 1e-9) return out
   // in the hand's space, the turn that takes the allowed line onto the real forearm: applied to the hand, it leaves the real forearm where the allowed line was
-  const inverse = new THREE.Quaternion().copy(params.hand).invert()
-  return out.multiply(new THREE.Quaternion().setFromUnitVectors(allowed.applyQuaternion(inverse), actual.applyQuaternion(inverse)))
+  inverse.copy(params.hand).invert()
+  return out.multiply(turn.setFromUnitVectors(allowed.applyQuaternion(inverse), actual.applyQuaternion(inverse)))
 }
 
 /** The bend of an elbow, radians: the angle between the upper arm (shoulder to elbow) and the forearm (elbow to wrist), 0 straight. */

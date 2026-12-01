@@ -799,6 +799,8 @@ export function installCarsExtra(fx: FleetContext): void {
     }
     /* lid seam line: list of points {y, z} on the rear face or {x, z, top:true} on the top of the trunk */
     K.lid = function (pts0: LidPoint[]) {
+      // the seam is the outline of the leaf that opens: whoever opens the lid cuts by it (`lidOpeningOf`)
+      c.meta.lidSeam = pts0
       /* intermediate points every 4 cm: the line follows the bodywork in straight runs (no spline belly crossing the plate or lid) */
       const pts: LidPoint[] = []
       ;(pts0 as LidXYZ[]).forEach(function (q, i) {

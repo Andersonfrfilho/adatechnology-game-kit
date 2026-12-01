@@ -1,5 +1,19 @@
 # @adatechnology/game-destruction-three
 
+## 1.9.2
+
+### Patch Changes
+
+- c090e0b: O chão queimando só redesenha o pedaço quando a queima muda um passo visível (1/64 de fuligem, 1 mm de chão comido), não todo quadro; a chama não monta objeto por célula. O pedaço do chão se preenche sem fazer nada (sem `Math.hypot`, sem caminho de geometria nova dentro do laço), e o ladrilho do chão do motor físico não refaz séries, vistas e máscara a cada ladrilho.
+- 3e98ad6: Revisão do #681: o raio que nasce dentro de um vão só encontra a peça quando é bala, estilhaço ou corpo em voo (mira e oclusão ficam como antes, e o golden de fratura volta ao da main); a peça arremessada usa o mesmo raio de corpo em voo que a granada (`flyingBodyHit`); a marca assentada na face curva testa só os triângulos sob ela (cerca de 1.400 por marca em vez de 11 mil), reaproveita os temporários e não guarda a face depois de desenhar.
+- Updated dependencies [c090e0b]
+- Updated dependencies [3e98ad6]
+- Updated dependencies [991b2e8]
+  - @adatechnology/game-terrain@0.9.13
+  - @adatechnology/game-destruction@0.36.1
+  - @adatechnology/game-vfx@0.20.0
+  - @adatechnology/game-vfx-three@0.11.3
+
 ## 1.9.1
 
 ### Patch Changes

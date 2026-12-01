@@ -48,6 +48,23 @@ describe('the padrão of the whole house under rifle fire and grenades at its ba
     expect(h.world.fixedInPlace('pole')).toBe(true)
   })
 
+  it('rifle rounds fired from a standing man 2.2 m off, down at 30 cm up its foot, cut it as well: where the blocks they broke out at the front lie under ones out at the back, no concrete stands on concrete and the pole comes down', () => {
+    const h = setUp()
+    const eye: Vec3 = [P[0], 1.6, P[2] - 2.2]
+    for (let i = 0; i < 160 && !h.events.some((e) => e.type === 'collapse'); i++) {
+      const at: Vec3 = [P[0], 0.3 + 0.006 * (i % 4), P[2]]
+      const d: Vec3 = [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]
+      const l = Math.hypot(...d)
+      h.world.shoot(eye, [d[0] / l, d[1] / l, d[2] / l], RIFLE.energy, RIFLE.caliber, 'test')
+      h.settle(0.05)
+    }
+    expect(h.yields().length, 'the foot gives where it was cut').toBeGreaterThan(0)
+    expect(Math.abs(h.yields()[0]!.point[1] - 0.3), 'at the height of the rounds').toBeLessThan(0.1)
+    expect(h.events.some((e) => e.type === 'expose'), 'the bars show').toBe(true)
+    expect(h.events.some((e) => e.type === 'collapse'), 'the pole comes down').toBe(true)
+    expect(h.world.fixedInPlace('pole')).toBe(true)
+  })
+
   it('grenades at its base cut the concrete there, their case pieces cut the bars bared at the cut, and the pole comes down', () => {
     const h = setUp()
     for (let i = 0; i < 8 && h.yields().at(-1)?.moment !== 0; i++) h.grenade(i)

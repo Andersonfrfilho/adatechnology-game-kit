@@ -45,6 +45,11 @@ export const SHIPPED_WEAPON_ITEM_MODELS: ReadonlyArray<readonly [string, WeaponI
   ['iron_pipe', { grips: { handle: -0.29, support: -0.41 } }],
   ['crowbar', { grips: { handle: -0.3, support: -0.42 } }],
   ['sledgehammer', { grips: { handle: -0.22, support: -0.42 } }],
+  // an axe and a pickaxe are swung with both hands as the shovel is (the `two_hand_swing` family): the right at the end of the haft, the left up it toward the head
+  ['axe', { grips: { handle: -0.44, support: -0.2 } }],
+  ['pickaxe', { grips: { handle: -0.44, support: -0.2 } }],
+  // a spear is thrust with both hands on the shaft, a forearm apart
+  ['improvised_spear', { grips: { handle: -0.35, support: -0.12 } }],
 ]
 
 /** The weapons whose item model has another id or turns another way, with the draw that reads them: one set, with no other set sharing it. */

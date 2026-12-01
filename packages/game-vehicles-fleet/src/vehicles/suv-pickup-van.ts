@@ -455,11 +455,11 @@ export function installSuvPickupVan(fx: FleetContext): void {
     ;[b.x0 + 0.05, (b.x0 + b.x1) / 2, b.x1 - 0.05].forEach(function (x) {
       c.tube(
         [
-          [x, m.belt, -hw],
+          [x, m.belt!, -hw],
           [x, yt - 0.05, -hw + 0.05],
           [x, yt, 0],
           [x, yt - 0.05, hw - 0.05],
-          [x, m.belt, hw],
+          [x, m.belt!, hw],
         ],
         0.03,
         kit.steelMaterial,

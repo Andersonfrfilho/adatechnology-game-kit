@@ -2,16 +2,21 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createArsenal } from '@adatechnology/game-weapons'
-import { BODY_ACTIONS, createWeaponsTestModule, DEFAULT_THUMBNAIL_BASE, WEAPON_THUMBNAILS, weaponThumbnailUrl } from '../src'
+import { createWeaponsTestModule, DEFAULT_THUMBNAIL_BASE, WEAPON_THUMBNAILS, weaponThumbnailUrl } from '../src'
 
 // vitest runs inside the package folder
 const FOLDER = join(process.cwd(), 'assets/weapon-svg')
 const arsenal = createArsenal({ locale: 'en' })
-const weaponIds = [...arsenal.weapons.keys()].filter((id) => !BODY_ACTIONS.has(id))
+const weaponIds = [...arsenal.weapons.keys()]
 
 describe('weapon thumbnails', () => {
-  it('has one for every weapon of the arsenal but the body actions', () => {
-    expect(weaponIds.filter((id) => !(id in WEAPON_THUMBNAILS))).toEqual([])
+  // every tool of the arsenal can be in the hotbar (the hand, the fists, the generic guns too): a new one with no picture fails here
+  it.each(weaponIds)('%s has a thumbnail', (id) => {
+    expect(WEAPON_THUMBNAILS[id], id).toBeDefined()
+    expect(weaponThumbnailUrl(id), id).toMatch(/\.svg$/)
+  })
+
+  it('has one for the world explosives too', () => {
     for (const id of ['fuel_barrel', 'propane_p13', 'car_fuel_tank']) expect(WEAPON_THUMBNAILS[id], id).toBeDefined()
   })
 
@@ -54,6 +59,15 @@ describe('thumbnails in the weapons module', () => {
     expect(items.find((item) => item.id === 'weapon_glock_17')?.thumbnail).toBe(weaponThumbnailUrl('glock_17'))
     expect(items.find((item) => item.id === 'world_fuel_barrel')?.thumbnail).toBe(weaponThumbnailUrl('fuel_barrel'))
     expect(items.find((item) => item.id === 'counter_weapons')?.thumbnail).toBeUndefined()
+  })
+
+  // the hotbar draws the picture of each tool of the arsenal, also of the ones no item stands for (the generic guns, the body actions)
+  it.each(weaponIds)('%s: the module names its picture for the hotbar', (id) => {
+    expect(mod.toolThumbnails?.()[id], id).toBe(weaponThumbnailUrl(id))
+  })
+
+  it('names no picture when the host gives no base for them', () => {
+    expect(createWeaponsTestModule({ locale: 'en', sound: false, thumbnailBase: false }).toolThumbnails?.()).toEqual({})
   })
 
   it('serves them from the base the host gives, or from none', () => {

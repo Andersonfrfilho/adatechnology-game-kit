@@ -9,7 +9,7 @@ export function buildLauncher(kit: ModelKit, options: ModelOptions): BuiltModel 
   const type = options.lt ?? ''
   const isFlame = type === 'flame' || type === 'flameDIY'
   const parts: ModelParts = { family: isFlame ? 'flame' : 'rocket', launcherType: type, glow: [] }
-  if (type === 'flame') buildFlamethrower(kit, group, parts)
+  if (type === 'flame') buildFlamethrower(kit, group, parts, options.separateWorn === true)
   else if (type === 'flameDIY') buildImprovisedFlamethrower(kit, group, parts)
   else ROCKET_BUILDERS[type]?.(kit, group, parts)
   parts.eject = parts.muzzle

@@ -3,9 +3,31 @@ import type { Vec3 } from '@adatechnology/game-contracts'
 /** A part as the ray sees it first: its bounding sphere in the object's frame. */
 export type PartSphere = { readonly pos: Vec3; readonly bound: number }
 
-/** The parts whose spheres a ray segment may meet, as indices into the list the grid was built from, in ascending order. */
+/**
+ * The parts whose spheres a ray segment may meet, as indices into the list the grid was built from, in ascending order: written into the first places of `out`,
+ * and the answer is how many. A count, not `out`'s length: an array set to length 0 lets its store go, and the next push allocates it again (at every ray).
+ */
 export type PartGrid = {
-  candidates(origin: Vec3, direction: Vec3, maxDistance: number, out: number[]): void
+  candidates(origin: Vec3, direction: Vec3, maxDistance: number, out: number[]): number
+}
+
+/** Writes `value` at `at` in `out`, growing it only past its end. */
+function put(out: number[], at: number, value: number): void {
+  if (at < out.length) out[at] = value
+  else out.push(value)
+}
+
+/** The first `count` of `out` in ascending order, in place: `Array.sort` allocates its work space at every call. */
+function sortFirst(out: number[], count: number): void {
+  for (let i = 1; i < count; i++) {
+    const value = out[i]!
+    let j = i - 1
+    while (j >= 0 && out[j]! > value) {
+      out[j + 1] = out[j]!
+      j--
+    }
+    out[j + 1] = value
+  }
 }
 
 /** Objects with fewer parts are scanned whole: the grid only pays off on a house of hundreds of parts. */
@@ -33,8 +55,8 @@ export function buildPartGrid(parts: readonly PartSphere[], slack: number): Part
   if (![...min, ...max].every(Number.isFinite)) {
     return {
       candidates(_origin, _direction, _maxDistance, out) {
-        out.length = 0
-        for (let index = 0; index < parts.length; index++) out.push(index)
+        for (let index = 0; index < parts.length; index++) put(out, index, index)
+        return parts.length
       },
     }
   }
@@ -77,21 +99,21 @@ export function buildPartGrid(parts: readonly PartSphere[], slack: number): Part
 
   return {
     candidates(origin, direction, maxDistance, out) {
-      out.length = 0
+      let count = 0
       // the segment clipped to the grid's box (slabs)
       let t0 = 0
       let t1 = maxDistance
       for (let k = 0; k < 3; k++) {
         const d = direction[k]!
         if (Math.abs(d) < 1e-12) {
-          if (origin[k]! < min[k]! || origin[k]! > max[k]!) return
+          if (origin[k]! < min[k]! || origin[k]! > max[k]!) return 0
           continue
         }
         const a = (min[k]! - origin[k]!) / d
         const b = (max[k]! - origin[k]!) / d
         t0 = Math.max(t0, Math.min(a, b))
         t1 = Math.min(t1, Math.max(a, b))
-        if (t0 > t1) return
+        if (t0 > t1) return 0
       }
       stamp++
       if (stamp === 0xffffffff) {
@@ -112,7 +134,7 @@ export function buildPartGrid(parts: readonly PartSphere[], slack: number): Part
           const index = items[k]!
           if (seen[index] === stamp) continue
           seen[index] = stamp
-          out.push(index)
+          put(out, count++, index)
         }
         if (nx <= ny && nx <= nz) {
           if (nx > t1) break
@@ -131,7 +153,8 @@ export function buildPartGrid(parts: readonly PartSphere[], slack: number): Part
           nz += ez
         }
       }
-      if (out.length > 1) out.sort((a, b) => a - b)
+      sortFirst(out, count)
+      return count
     },
   }
 }

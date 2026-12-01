@@ -8,6 +8,7 @@ import type { Box3, Material, Mesh, Object3D, Vector3 } from './three-types'
 
 import type { VehicleLamp } from './api'
 import type { BuildContext } from './types'
+import { cabinPartOf } from './cabin-part'
 
 /** A lamp found outside the kit's lamp units. `fog`: switched by the fog lamp switch; `aux`: lit as drawn (a running lamp), only put out by damage. */
 export type StrayLamp = VehicleLamp & { fog?: boolean; aux?: boolean; side: 'left' | 'right' | 'center' }
@@ -94,6 +95,8 @@ function findStrayLamps(c: BuildContext, THREE: Geometry): StrayLamp[] {
   vehicle.traverse((o: Object3D) => {
     const mesh = o as Mesh
     if (!mesh.isMesh || members.has(mesh) || mesh.userData.glass || mesh.userData.decal || mesh.userData.lamp === 'beacon') return
+    // the gauges and the screen of a dashboard glow inside the cabin, however near the nose the dashboard is (a bus, a van): never a lamp of the body
+    if (cabinPartOf(mesh, vehicle)) return
     if (!glowsLikeLamp(mesh.material as Material)) return
     const bb = localBox(mesh)
     const mid = bb.getCenter(new THREE.Vector3())

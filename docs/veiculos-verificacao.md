@@ -9,6 +9,7 @@ O teste automático cobre: tiro na direção de cada vidro chega no vidro; o ar 
 | Modelo | O que falta olhar |
 |---|---|
 | `beetle` | o capô fica 8 mm acima do paralama |
+| todos com capô | o forro de baixo do capô (`MATERIALS.hoodLiner`, `#1c1d1e`) lê como preto puro com o capô aberto na sala; só aparência, sem defeito de forma (visto em 2026-12-01) |
 | `apc_6x6` | o teste do capô mediu 561 mm: provável falso positivo, sem paralama ao lado |
 | `armored_truck` | pane rear_viewport: the shots land on body_rear |
 | `battle_tank` | pane commander_periscope: the shots land on turret |
@@ -155,6 +156,88 @@ sobem no K4 (o maior, `taxi` de lado, +41, 1,5%) e 6 no K3 (`taxi` de lado, +28,
 Mudam os mesmos 14 modelos; as referências deles foram regravadas. Na régua de cascos os 14 somam K4 -801 e K3 -114; sobem 11 lados no K4 e
 17 no K3, quase todos abaixo de 1% (a borracha do vidro, mais fina, deixa o casco um pouco mais à frente do desenho). Os maiores: `turbo_hatch`
 embaixo K4 +141 (2,4%) e K3 +112 (2,8%), e `classic_six_sedan` em cima K3 +10 (3,6% de 278).
+
+## Folha traseira: porta-malas, tampa do hatch e tampa da caçamba (2026-12-01)
+
+Revisão pedida pelo dono (abrir e fechar porta-malas e tampas em todos os casos). Quatro defeitos, uma causa: a folha traseira era a **caixa da zona de
+dano** do `lid`, que existe para o mapa de dano (começa 15 cm atrás da traseira, vai 22 cm acima da linha de cintura e pega quase a largura toda do carro),
+e não o que o modelo desenha.
+
+- **caixa do porta-malas saindo do carro** (24 modelos): o forro (`buildTrunkBay`) era construído do tamanho da caixa da zona, 10 cm atrás do para-choque e
+  acima do deck. Agora o espaço é medido na lataria fechada (`bayOf` em `destructible/lid-opening.ts`): atrás da pele traseira, sob o deck, entre as
+  laterais e as rodas; onde o veículo não cobre um canto (a cauda afilada do helicóptero), não há forro;
+- **tampa do sedã no ar e levando o topo dos para-lamas**: a dobradiça ficava no canto de cima da caixa (17 cm sobre o deck no sedã, até 90 cm no SUV) e o
+  corte era a caixa. Agora o corte é a linha da tampa que o modelo desenha (`K.lid` grava `VehicleMeta.lidSeam`) e a dobradiça fica no deck, na borda da
+  frente dessa linha;
+- **hatch e SUV abrindo só a chapa de baixo, com o vidro traseiro parado no ar**: um vidro traseiro que desce até a traseira está sobre uma tampa. A folha
+  é a chapa entre os montantes da linha, o vidro e a moldura dele (pelo contorno do vidro, os montantes ao lado ficam na carroceria), com a dobradiça no
+  teto. O forro vai do piso ao peitoril, até o encosto do banco de trás (`VehicleContext.seats`);
+- **caçamba da picape subindo como tampa de porta-malas** (o piso da caçamba levantava 1 m, com um forro preto dentro): a zona `cargo_bed` tem
+  `hinge: 'down'`, que a camada antiga (`lidHang`) respeitava e a nova não (§7, camada nova). A folha é a parede de trás da caçamba, com a dobradiça no
+  piso, e baixa até ficar nivelada; o piso e as laterais ficam.
+
+Testes: `packages/game-vehicles/tests/lid-opening.test.ts` (o cálculo, sem three.js) e `packages/game-vehicles-fleet/tests/rear-openings.test.ts`, que
+passa por **todo veículo da frota** sem citar nenhum: nada do que a abertura mostra fica fora da lataria fechada, a dobradiça está na carroceria (a menos
+de 10 cm de uma superfície), folha com dobradiça embaixo baixa e as outras sobem, e vidro que está sobre a folha vai com ela. No código antigo reprova 26
+dos 69 veículos; no novo passam os 69. `openings.test.ts` deixou de exigir a dobradiça no canto da caixa da zona.
+
+Prints na sala (página de veículos, `open_trunk`): sedã, hatch, SUV e picape de quatro ângulos, antes e depois, em `revisao-carro/` dos arquivos do projeto.
+
+## Vidro quebrado: o efeito é do vidro do carro, não de vitrine (2026-12-01)
+
+Um tiro no para-brisa espalhava 75 cacos azulados de 5 a 18 cm em volta do carro, com o para-brisa ainda inteiro no lugar; no vidro da porta o mesmo
+estouro tocava duas vezes. Causa: o módulo do veículo (`test-area/module.ts`) pedia `glass_burst`, a receita da **vitrine** (vidro recozido), para todo
+evento `hole` e `fracture` de vidro. Um carro não tem vidro recozido: o para-brisa é laminado (trinca e fica na moldura, preso pelo filme) e os outros
+vidros são temperados (a folha inteira vira grãos de poucos milímetros, que o próprio veículo já solta e deixa no chão).
+
+O pedido agora é por tipo de vidro e um por vidro (`glassEffectsOf`): `vehicle_glass_chip` no ponto do tiro num laminado (pó e grãos de até 4 mm, ao
+longo da normal) e `vehicle_glass_shatter` quando um temperado se desfaz (brilhos e pó, sem caco: os grãos são do veículo). As duas receitas moram em
+`game-vfx` (`effects/vehicles/game-effects.ts`). O que é vidro vem do modelo de peças (`paneIdsOf`: material vidro com o papel de vidro),
+nunca do nome da peça: a lente de um farol e uma peça chamada `window_switch` não são vidros de janela. Testes: `game-vehicles-three/tests/glass-effect.test.ts`
+(com os eventos reais de um tiro em **cada vidro dos 69 veículos**, blindados incluídos: laminado pede a lasca, temperado pede o estilhaço, uma vez) e `game-vfx/tests/vehicle-effects.test.ts` (nenhum pedaço maior que 5 mm). Print na sala: `revisao-carro/` dos arquivos
+do projeto (`antes-vidro-cacos-de-vitrine.png`, `depois-vidro-parabrisa-sem-cacos-de-vitrine.png`).
+
+## Porta aberta depois de quebrar o vidro: pontas de chapa no vão (2026-12-01)
+
+Atirando no vidro de uma porta e abrindo a porta depois, sobravam pontas de chapa da cor do carro no pé da coluna, a moldura do vidro ficava parada no ar
+e, na ambulância, dois grãos de vidro caídos no banco giravam junto com a porta. Com o vidro inteiro a mesma porta abria certo. Causa: a porta só é
+recortada da carroceria na primeira vez que abre (`takeSkin`, `destructible/visual.ts`), e o recorte **lia o vidro naquela hora** (`windowsOver`, que
+só enxerga vidro visível). Vidro quebrado está escondido, então a porta "não tinha vidro": o recorte parava no topo da zona de dano em vez da linha
+do vidro, uma faixa da pele da porta ficava na carroceria e a moldura e as borrachas do vidro não iam com a porta. O que uma folha é (onde é
+recortada, o que carrega) é um fato do modelo e não muda com o dano.
+
+Agora os vidros de cada porta, o vidro traseiro e as caixas deles são lidos uma vez, no veículo inteiro, quando a camada visual nasce (`leafGlass`,
+`leafGlassBox`, `paneBox`), e o recorte, as molduras e as faixas ao longo da lateral usam esses. Da mesma causa: peça da cabine (`userData.cabin`) e
+os grãos de vidro que caem no banco (agora marcados como da cabine em `glass-damage.ts`) nunca são seguidores de porta, pele de porta nem faixa da
+lateral (`followersIn`, `doorTrimIn`, `framesAround`, `cutStripsAcross`, `cutPanel`).
+
+Teste: `game-vehicles-fleet/tests/leaf-after-glass.test.ts`, nos 69 veículos: monta dois iguais, quebra todos os vidros de um, abre portas e tampa
+nos dois (`open_doors`, `open_trunk`) e exige a mesma chapa na carroceria e em cada folha, triângulo por triângulo. **No código antigo falha em 26
+dos 69.** Print na sala: `revisao-carro/antes-porta-apos-vidro-quebrado.png` e `depois-porta-apos-vidro-quebrado.png`.
+
+Verificação genérica, para o mesmo defeito por outro caminho: `game-vehicles-fleet/tests/leaf-after-damage.test.ts` faz três danos em cada porta dos
+69 veículos antes de abrir (dois tiros de 9 mm, um golpe de 900 J que amassa, todos os vidros quebrados) e lança uma grade de raios pelo vão, do pé
+da porta até 10 cm acima da zona: nenhum raio pode achar chapa mais perto do que acha no mesmo veículo aberto limpo. No código antigo reprova 24
+veículos (a faixa de pele que sobrava na linha do vidro); hoje passa nos 69 para os três danos.
+
+## Interior: banco, painel e volante são peças (2026-12-01)
+
+Um tiro num banco não acontecia: o raio do tiro (`surfaceRay`) chegava na malha do banco e, como nenhuma peça do modelo era o banco, procurava a caixa
+de lataria a 8 cm do ponto. Num carro não achava nenhuma e o tiro atravessava o banco sem evento, sem marca e sem perder energia; no ônibus achava a
+lateral e o banco respondia como **aço** (`body_left`: furo de chapa, faísca, som de lata). O painel e o volante tinham o mesmo defeito. Causa: o modelo
+de peças (`destructible/model.ts`) não tinha o interior, só zonas de lataria, vidros, lâmpadas e mecânica.
+
+Agora os construtores do interior marcam o que desenham (`cabin-part.ts`: `userData.cabin` em `kit.seat`, `kit.dashboard`, `kit.steeringWheel`,
+`kit.yoke` e no console) e o modelo cria uma peça por tipo com a caixa dessas malhas: `seats` (material `fabric`) e `dashboard` (`plastic`). O raio
+responde com a peça da malha atingida; um ponto sem peça nomeada continua indo para a lataria (a caixa dos bancos é a cabine inteira, então ela só
+responde pela malha desenhada). Num banco a bala passa quase inteira (40 J de 500 num 9 mm), deixa o furo com a espuma à mostra, sem faísca e sem som
+de chapa (`cabinIdsOf` no módulo). No caminho apareceu outro defeito da mesma causa: a tela do painel do ônibus urbano, por estar a menos de 45 cm do
+nariz, era contada como **farol** (`lamp_front_2`); peça de cabine nunca é lâmpada da carroceria (`stray-lamps.ts`).
+
+Teste: `game-vehicles-fleet/tests/cabin-furniture.test.ts`, nos 69 veículos: raios nas seis direções contra cada malha do interior respondem com a peça
+do interior, e o 9 mm no banco fura, não amassa, não ricocheteia e segue com mais de 80% da energia. No código antigo falha em todos os veículos com
+banco. Os goldens exatos (`exact-vehicles.json`, `exact-fleet.json`) foram regravados: o desenho é o mesmo (mesmo número de objetos), mudou a marca
+`userData.cabin` nas malhas do interior. Na sala (4280), o 9 mm atravessa a porta do sedã, fura o banco (`hole:seats`, 40 J a menos) e para amassando a porta do outro lado; o tiro pelo para-brisa responde `hole:dashboard`. Print: `revisao-carro/depois-interior-banco-furado.png`. Pendente: o estofado ainda não pega fogo (falta o ponto de ignição do tecido no modelo).
 
 ## Vidro embaçado por dentro
 
