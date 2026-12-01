@@ -46,24 +46,29 @@ for (const mode of modes) {
     return s ? { id: s.objectId, at: [s.root.position.x, s.root.position.y, s.root.position.z], ry: s.root.rotation.y } : null
   }, type)
   /** Stands in front of the sink and looks into its bowl. */
-  const faceSink = async (/** @type {{ at: number[]; ry: number }} */ sink) => {
+  const faceSink = async (/** @type {{ id: string; at: number[]; ry: number }} */ sink) => {
     const [x, , z] = sink.at
     const front = [Math.sin(sink.ry), Math.cos(sink.ry)]
     // the bowl of the sink, a little under its top (a basin is lower than a kitchen counter)
-    const top = await page.evaluate((id) => new window.__THREE.Box3().setFromObject(window.__testRoom.spawned().find((s) => s.objectId === id).root).max.y, sink.id)
-    await page.evaluate(([eye, target]) => window.__testRoom.look(eye, target), [[x + front[0] * 0.75, 1.6, z + front[1] * 0.75], [x - 0.08, Math.min(top, 1.0) - 0.12, z - 0.02]])
+    const top = await page.evaluate((id) => {
+      const root = window.__testRoom.spawned().find((s) => s.objectId === id)?.root
+      return root ? new window.__THREE.Box3().setFromObject(root).max.y : 0.9
+    }, sink.id)
+    /** @type {[Vec3, Vec3]} */
+    const sight = [[x + front[0] * 0.75, 1.6, z + front[1] * 0.75], [x - 0.08, Math.min(top, 1.0) - 0.12, z - 0.02]]
+    await page.evaluate(([eye, target]) => window.__testRoom.look(eye, target), sight)
     await page.waitForTimeout(400)
   }
   /** Opens the action menu (U) and answers its entries: label and whether it can be chosen. */
   const menu = async () => {
     await page.keyboard.press('KeyU')
     await page.waitForTimeout(300)
-    return page.evaluate(() => [...document.querySelectorAll('[data-action-menu] button')].map((b) => ({ text: b.textContent ?? '', disabled: b.disabled || b.classList.contains('unavailable') })))
+    return page.evaluate(() => [...document.querySelectorAll('[data-action-menu] button')].map((b) => ({ text: b.textContent ?? '', disabled: /** @type {HTMLButtonElement} */ (b).disabled || b.classList.contains('unavailable') })))
   }
   const closeMenu = () => page.keyboard.press('Escape')
   const choose = (/** @type {string} */ label) => page.evaluate((l) => {
     const button = [...document.querySelectorAll('[data-action-menu] button')].find((b) => (b.textContent ?? '').includes(l))
-    if (button) button.click()
+    if (button) /** @type {HTMLButtonElement} */ (button).click()
     return !!button
   }, label)
   /** The last lines of the room's log. */
@@ -72,10 +77,11 @@ for (const mode of modes) {
   const heard = (/** @type {RegExp} */ text, timeout = 90000) => page.waitForFunction((src) => window.__testRoom.log.entries().some((e) => new RegExp(src).test(e.text ?? '')), text.source, { timeout }).then(() => true, () => false)
   /** Where the running stream leaves the tap, world metres: the first ring of the drawn stream (null when no water runs). */
   const outlet = () => page.evaluate(() => {
+    /** @type {[number, number, number] | null} */
     let at = null
     window.__testRoom.scene.traverse((o) => {
       if (at || !o.visible || !/^effects:stream/.test(o.name)) return
-      const pos = o.geometry.getAttribute('position')
+      const pos = /** @type {import('three').Mesh} */ (o).geometry.getAttribute('position')
       const v = new window.__THREE.Vector3()
       let x = 0, y = 0, z = 0
       for (let i = 0; i < 9; i++) {
@@ -146,6 +152,7 @@ for (const mode of modes) {
   // the glass on the counter taken in the hand, then filled at the tap and drunk
   const cup = await page.evaluate(() => {
     const room = window.__testRoom
+    /** @type {Vec3[]} */
     const out = []
     for (const s of room.spawned()) s.root.traverse((n) => { if (n.userData.contents?.item === 'cup' && n.userData.contents.container === 'counter') { const p = n.getWorldPosition(new window.__THREE.Vector3()); out.push([p.x, p.y, p.z]) } })
     return out[0] ?? null
@@ -154,11 +161,15 @@ for (const mode of modes) {
   if (cup) {
     const [x, , z] = kitchen.at
     const front = [Math.sin(kitchen.ry), Math.cos(kitchen.ry)]
-    await page.evaluate(([eye, target]) => window.__testRoom.look(eye, target), [[x + front[0] * 0.75, 1.5, z + front[1] * 0.75], [cup[0], cup[1] + 0.04, cup[2]]])
+    /** @type {Vec3} */
+    const glassTop = [cup[0], cup[1] + 0.04, cup[2]]
+    /** @type {[Vec3, Vec3]} */
+    const toGlass = [[x + front[0] * 0.75, 1.5, z + front[1] * 0.75], glassTop]
+    await page.evaluate(([eye, target]) => window.__testRoom.look(eye, target), toGlass)
     // the body stops at the counter and the eye sits at its own height: aim again from where the camera really is
     for (let i = 0; i < 2; i++) {
       await page.waitForTimeout(300)
-      await page.evaluate((target) => { const room = window.__testRoom; const c = room.camera.position; room.look([c.x, c.y, c.z], target) }, [cup[0], cup[1] + 0.04, cup[2]])
+      await page.evaluate((target) => { const room = window.__testRoom; const c = room.camera.position; room.look([c.x, c.y, c.z], target) }, glassTop)
     }
     await page.waitForTimeout(300)
     // the hand takes from where the eye aims: in third person the aim starts at the eye too, so the take is done looking through it
