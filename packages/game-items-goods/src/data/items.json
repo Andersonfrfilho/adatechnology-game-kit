@@ -8866,6 +8866,12 @@
         "material": "glass",
         "thickness": 0.003
       }
+    ],
+    "container": {
+      "capacityLiters": 0.3
+    },
+    "estimated": [
+      "container"
     ]
   },
   {
@@ -9117,8 +9123,17 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "consumable"
+    ],
+    "consumable": {
+      "form": "liquid",
+      "unit": "ml",
+      "amount": 450,
+      "dose": 5,
+      "emptyKg": 0.03,
+      "density": 1.03
+    }
   },
   {
     "id": "bleach",
@@ -10608,8 +10623,12 @@
         "thickness": 0.002
       }
     ],
+    "container": {
+      "capacityLiters": 0.35
+    },
     "estimated": [
-      "parts"
+      "parts",
+      "container"
     ]
   },
   {

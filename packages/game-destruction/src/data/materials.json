@@ -354,7 +354,11 @@
         "tearJoules": 80
       }
     },
-    "failureMPa": 40
+    "failureMPa": 40,
+    "elastic": {
+      "alongGPa": 6.96,
+      "shearGPa": 0.44
+    }
   },
   {
     "id": "mdf",
@@ -401,7 +405,11 @@
         "tearJoules": 20
       }
     },
-    "failureMPa": 25
+    "failureMPa": 25,
+    "elastic": {
+      "alongGPa": 3.0,
+      "shearGPa": 0.8
+    }
   },
   {
     "id": "glass",

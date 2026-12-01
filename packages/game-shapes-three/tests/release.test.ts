@@ -102,3 +102,21 @@ describe('discardObject3D with a list', () => {
     expect(sharedFlag.value).toBe(false)
   })
 })
+
+describe('releaseObject3D with instanced meshes', () => {
+  it('frees the per-instance buffers of an instanced mesh it releases (its own dispose), not only its geometry and material', () => {
+    const scene = new THREE.Scene()
+    const parent = new THREE.Group()
+    const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.01), new THREE.MeshBasicMaterial(), 6)
+    parent.add(mesh)
+    scene.add(parent)
+    let instancesFreed = false
+    mesh.addEventListener('dispose', () => {
+      instancesFreed = true
+    })
+    const geometryFreed = disposed(mesh.geometry)
+    discardObject3D(parent)
+    expect(instancesFreed).toBe(true)
+    expect(geometryFreed.value).toBe(true)
+  })
+})

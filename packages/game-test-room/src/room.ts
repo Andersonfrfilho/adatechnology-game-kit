@@ -11,7 +11,7 @@ import type { Piece } from '@adatechnology/game-destruction-three'
 import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
 import { canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
 import { aimHandUse, HAND_USES } from '@adatechnology/game-items'
-import { createHandItemUse, handUseEffectText, handUsesOf, inEyeFrame, usedItemTargets } from './hand-item-use'
+import { createEmptyUseHands, createHandItemUse, handUseEffectText, handUsesOf, inEyeFrame, usedItemTargets, type RoomUsePlayer } from './hand-item-use'
 import { createHandToolEffects } from './hand-tool-use'
 import { createLeafLocks } from './leaf-locks'
 import { BODY_HEIGHT, KICK_HEIGHT, KICK_MASS, KICK_RESTITUTION, STEP_UP } from './walk-limits'
@@ -19,7 +19,6 @@ import { openingProgress } from './opening-progress'
 import { createEyePlacement } from './eye-placement'
 import { WATER_ENTRY_SPEED, WATER_SPLASH_SOUND, WAVE_GRIP, WAVE_WAKE, waterEntryAlong } from './water-entry'
 import type { WaterEntry } from './water-entry'
-import type { RoomUsePlayer } from './hand-item-use'
 import { createRoomHandWork } from './hand-work'
 import { partInspectOf } from './part-inspect'
 import type { Detonation, MountKind, Shot, TriggerResult, Use, WeaponState } from '@adatechnology/game-weapons'
@@ -77,6 +76,10 @@ import { createRoomShove } from './furniture-shove'
 import { stepWalkPlan } from './walk-plan'
 import { createAimedActions } from './aimed-actions'
 import { createRoomControls } from './controls-host'
+import { createRoomItems } from './controls-items'
+import { roomBodyOf } from './step-toward'
+import { catalogIdOf, matchItemId } from './controls-items-pick'
+import { roomItemOf } from './module-item'
 import { createSeatKey } from './seat-key'
 import { createSeating } from './seating'
 import type { SeatHolder } from './seating'
@@ -971,8 +974,21 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
 
   // the still meshes of an object draw in one batch per material; a mesh that is hit, moved or swung draws on its own again (createStaticBatcher)
   const batchers = new Map<string, StaticBatcher>()
+  const roomItems = createRoomItems({
+    THREE, entries, fluids, handUses: handUseDefs, pieces: rendererPieces, world, catalog: catalogMap,
+    heldId: () => (heldPiece ? entries.heldId : null),
+    ...roomBodyOf({ player, camera, avatar: () => avatar }),
+    handsFree: () => !heldPiece && !carriedTool && !offTool && (tool.def.id === 'hand' || tool.def.id === 'fists'), // bare hands: nothing held, no weapon or tool
+    quench: (liquid, litres) => (vitals.drank((fluids.liquids.get(liquid)?.drink?.thirst ?? 0) * litres), litres),
+    drawnOf: (root) => wrapped.get(root) ?? root,
+    spawn: (itemId, position, rotationY) => spawn(itemId, position, rotationY).objectId,
+    grab: (objectId, piece) => !heldHands.busy && grabPiece(objectId, piece, v3(piece.root.position)),
+    placeHeld: (point) => placeHeldAt(point),
+    playPose: (def, root, over) => (useItemPlayer && !useItemPlayer.done && useItemPlayer !== over ? null : ((useItemName = def.id), (useItemPlayer = createHandItemUse(def, root)))),
+  })
   const roomControls = createRoomControls({
     THREE,
+    items: roomItems.hostFor,
     rootOf: (objectId) => entries.get(objectId)?.so.root,
     hand: () => handOf(heldPiece && entries.held),
     placeHeld: (point) => placeHeldAt(point),
@@ -981,7 +997,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     leafOpening: (objectId, part) => (leavesOf(objectId).some((leaf) => leaf.part === part) ? doors.opening(objectId, part) : null),
     objects: () => [...entries.values()].map((e) => [e.so.objectId, e.so.root] as const),
     remove: (objectId) => removeEntry(objectId),
-    say: (text) => say(text),
+    say: (text) => (say(text), action('control_said', text)), // what an object did on its own time (a wash, a drink ended) goes to the behaviour log too
   })
   const staticBatchQueue = kit.staticBatchQueue
   const batchObject = (objectId: string, root: THREE_NS.Object3D): void => {
@@ -1674,6 +1690,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     avatar.root.position.set(x, player.drawnFeet, z)
     avatar.root.rotation.set(0, seating.bodyYaw(player.yaw) + Math.PI, 0) // seated, the body keeps the seat's facing while the view turns; the body's front is +z (the three.js way, as the catalogue items), the view looks down -z at yaw 0
     avatarState.clipRate = scheduler.timeScale
+    // the body foam (`roomItems.bodyFoam()`) goes here as `foam` once the avatar's state carries it (AvatarUpdate.foam of game-characters-three)
     avatar.update(dt, avatarState)
     avatar.root.updateMatrixWorld(true)
     placeEye(true)
@@ -1732,11 +1749,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     t: (key) => t(key),
   })
   const gestureHands = handWork.gestures
+  const emptyUseHands = createEmptyUseHands(THREE)
   const reachView = { camera, keepOutside: { contact: (origin: Vec3, direction: Vec3, maxDistance: number) => rayWorld(origin, direction, maxDistance)?.distance ?? null } }
   const reachAvatar = (): void => {
     const doorHand = doors.handTargets()
-    // a thing used in the weapon hand (a drink) moves the arm by its own pose
-    const carry = useItemPlayer && heldHands.hand === 'R' ? (useInView() && heldPiece ? usedItemTargets(heldPiece.root, gripQuat, useItemPlayer.body) : null) : heldHands.targets
+    // a thing used in the weapon hand (a drink) moves the arm by its own pose, and so does a use with nothing in the hands (water from the cupped hands)
+    const carry = useItemPlayer && !heldPiece ? emptyUseHands(useItemPlayer, camera, player.yaw) : useItemPlayer && heldHands.hand === 'R' ? (useInView() && heldPiece ? usedItemTargets(heldPiece.root, gripQuat, useItemPlayer.body) : null) : heldHands.targets
     // a control worked by hand (a button, a knob, a switch) puts the free hand on it over what the hands do already (CLAUDE.md §18)
     // the hand on a leaf is only the working one: the other keeps the weapon or the thing it holds
     const held = heldPiece ? (twistHand ?? carry) : (carry ?? lent.source?.() ?? null)
@@ -2964,7 +2982,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     },
   }
   const handTake = createHandTake(world, (objectId, piece, point, hands) => grabPiece(objectId, piece, point, hands))
-  const takeInHand = createTakenInHand({ catalog: catalogMap, spawn: (itemId, position) => spawn(itemId, position), pieceOf: (objectId) => rendererPieces.get(objectId), grab: (objectId, piece, point, hands) => grabPiece(objectId, piece, point, hands) })
+  /** The catalogue's own item for a goods id (`item_cup` for `cup`, by `catalogId`), else the item of that very id; never a copy the hand made. */
+  const catalogItemOf = (item: string): TestRoomItem | undefined => [...catalogMap.values()].find((entry) => entry.group !== 'taken' && matchItemId(catalogIdOf(entry.id, entry), [item]) !== undefined)
+  const takeInHand = createTakenInHand({ catalog: catalogMap, spawn: (itemId, position) => spawn(itemId, position), pieceOf: (objectId) => rendererPieces.get(objectId), grab: (objectId, piece, point, hands) => grabPiece(objectId, piece, point, hands), ownItemOf: (item) => (catalogMap.get(item)?.group === 'taken' ? undefined : catalogMap.has(item) ? item : catalogItemOf(item)?.id) })
   const bag = createRoomBag(bagHost, { maxKg: maxCarry, ...(typeof options.inventory === 'object' ? options.inventory : {}) })
   if (bagEnabled) container.appendChild(bag.element)
   const seatKeys = options.seat?.keys ?? ['KeyL']
@@ -3051,7 +3071,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       const root = r ? entries.get(r.object)?.so.root : undefined
       return r && root ? { objectId: r.object, root } : null
     },
-    entryOf: (item) => [...catalogMap.values()].find((entry) => entry.id === item || entry.id.endsWith(`_${item}`)),
+    entryOf: (item) => catalogItemOf(item),
     taken: (item, from) => (action('take_contents', t('act.take_contents', { name: item.name, from: nameOf(from) }), { objectId: from, itemId: item.itemId }), takeInHand(item)),
   })
   const grabPiece = (objectId: string, piece: Piece, point: Vec3, hands?: CarryHands): boolean => {
@@ -3112,8 +3132,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
 
   const gripQuat = new THREE.Quaternion()
-  /** In first person a thing being used goes by its use's pose before the eye (to the mouth, between the hands) and the hand follows it, instead of the hand carrying it. */
-  const useInView = (): boolean => cameraMode === 'first' && useItemPlayer !== null && heldHands.hand === 'R'
+  /** A thing being used goes by its use's pose before the eye (to the mouth, under a tap) and the hand follows it, in both views: the camera is the eye here in both (`reachAvatar`). */
+  const useInView = (): boolean => useItemPlayer !== null && heldHands.hand === 'R'
   const followHeld = (dt: number): void => {
     const piece = heldPiece
     twistHand = null
@@ -4412,28 +4432,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     for (const [id, thumbnail] of Object.entries(mod.toolThumbnails?.() ?? {})) toolThumbnails.set(id, thumbnail)
     for (const ti of added) {
       yield ti.id
-      const item: TestRoomItem = {
-        id: ti.id,
-        name: ti.name,
-        group: mod.group,
-        build: (T) => ti.build(T) as THREE_NS.Object3D,
-        spec: ti.spec as TestRoomItem['spec'],
-        movable: ti.movable,
-        pushable: ti.pushable,
-        slow: ti.slow,
-        fluid: ti.fluid,
-        seal: ti.seal,
-        use: ti.use,
-        weapon: ti.weapon,
-        physical: ti.physical as TestRoomItem['physical'],
-        impl: ti.impl as TestRoomItem['impl'],
-        animations: ti.animations,
-        seats: ti.seats,
-        sounds: ti.sounds,
-        thumbnail: ti.thumbnail,
-        thumbnailCredit: ti.thumbnailCredit,
-        controls: ti.controls as TestRoomItem['controls'],
-      }
+      const item = roomItemOf(ti, mod.group)
       catalogMap.set(item.id, item)
       const at = catalog.findIndex((c) => c.id === item.id)
       if (at >= 0) catalog[at] = item
@@ -4598,6 +4597,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         const [hx, hz] = p.surface.halfSize
         restingTops.push({ objectId: so.objectId, minX: p.position[0] - hx, maxX: p.position[0] + hx, minZ: p.position[2] - hz, maxZ: p.position[2] + hz, top: p.surface.height })
       }
+      if (p.dirt !== undefined) roomItems.setDirt(so.objectId, p.dirt)
       return { so, asleep: p.asleep === true }
     })
     for (const { so, asleep } of placed) {

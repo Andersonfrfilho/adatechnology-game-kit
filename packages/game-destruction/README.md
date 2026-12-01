@@ -233,8 +233,8 @@ the springs of its fasteners (`fastenerStiffness`: EN 1995-1-1 table 7.1 across,
 only and gripping the floor by friction. Solved with the parts just `lost` and without them, it says where the centre of mass goes once it sags (`shift`), the elastic
 energy let go (`released`) and the turn that starts about the edge of its feet (`spin`: `rate`, its `energy`, and the `barrier` to go over). A table 4.4 m long that
 loses a corner leg twists 3°, its corner comes down 4 cm and it goes over; the same top 1.6 m long hardly moves. `settlement(id)` gives how far down each part hangs, as a
-settlement line the renderer draws (a part that is only carried, a cloth tied on, goes with what carries it). Null when a material has no `elastic` data (MDF,
-plywood, plastic) or fewer than three feet hold. Pure and deterministic; every number has its source in `specs/023-flexao-de-moveis/spec.md`.
+settlement line the renderer draws (a part that is only carried, a cloth tied on, goes with what carries it). Null when a part that holds is of a material without `elastic`
+data (plastic) or fewer than three feet hold. The stiffness matrix is kept sparse (minimum degree, the feet last): the largest furniture of the catalogue costs under 20 ms. Pure and deterministic; every number has its source in `specs/023-flexao-de-moveis/spec.md`.
 
 ### Soil and foundations
 

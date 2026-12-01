@@ -3,7 +3,7 @@ import type { DestructionWorld, RayBroadPhase, Vec3 } from '@adatechnology/game-
 import { AwakeList } from './awake-list'
 import { PoseTrail } from './pose-trail'
 import type { PartBox, PieceBody, PieceFriction, PieceSweepHit } from './internal'
-import { HINGE_SECONDS, squareBoxOf } from './internal'
+import { HINGE_SECONDS, isStillMotion, squareBoxOf } from './internal'
 import { GROUND_ROLLING_DAMPING, PIECE_ROLLING_DAMPING } from './friction'
 import { boxesApartAlongGround, levelBoxesApart, shapeContact } from './piece-contacts'
 import type { ContactShape, ShapeContact } from './piece-contacts'
@@ -113,9 +113,6 @@ const ROLLING_RESISTANCE = 0.015
 /** The least half side (m) of a piece's box on the engine, however thin what is drawn of it: the box is the drawing (a 2 cm laptop is a 2 cm box); this much is only so that a face is not a plane. */
 export const MIN_PIECE_HALF = 0.001
 const SLEEP_AFTER = 0.5
-/** A piece on the ground slower than this (m/s) and turning slower than this (rad/s) is still: it sleeps after `SLEEP_AFTER`, or at once over `maxAwake`. */
-const STILL_SPEED = 0.12
-const STILL_SPIN = 0.45
 const STEADY_SECONDS = 1.5
 /** Contact tolerance in metres: corners this close to the ground count as touching, which keeps the contact set (and a resting box) stable. */
 const SLOP = 0.002
@@ -1218,7 +1215,7 @@ export class PieceSystem {
   }
 
   /**
-   * Over `maxAwake` pieces awake, the oldest that have come to rest sleep where they lie: on the ground, slower than `STILL_SPEED` and `STILL_SPIN`, not falling over (`tip`),
+   * Over `maxAwake` pieces awake, the oldest that have come to rest sleep where they lie: on the ground, still (`isStillMotion`), not falling over (`tip`),
    * and one held up at an angle (a board leaning on a seat) only once it kept its tilt for `STEADY_SECONDS`; that one sleeps then under the budget too, since nothing else puts
    * it to sleep. It keeps the points it lies on (`restPoints`) and wakes when any of them loses its support (`wakeUnsupported`): put to sleep sooner than it would have slept by
    * itself, it answers to every point that holds it.
@@ -1330,7 +1327,7 @@ export class PieceSystem {
   private hasComeToRest(b: PieceBody): boolean {
     const v = b.velocity
     const w = b.angularVelocity
-    if (!b.onGround || b.tipping || b.gaining || Math.hypot(v[0], v[1], v[2]) >= STILL_SPEED || Math.hypot(w[0], w[1], w[2]) >= STILL_SPIN) return false
+    if (!b.onGround || b.tipping || b.gaining || !isStillMotion(v, w, b.halfExtents, b.root.quaternion)) return false
     return !b.balancing || (b.steady?.seconds ?? 0) >= STEADY_SECONDS
   }
 

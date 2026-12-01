@@ -1,3 +1,5 @@
+import { createDestruction } from '@adatechnology/game-destruction'
+import { createDestructionRenderer } from '@adatechnology/game-destruction-three'
 import { engine } from '@adatechnology/game-floorplan'
 import type { WindowFrame } from '@adatechnology/game-floorplan'
 import { register as registerCommercial } from '@adatechnology/game-floorplan-commercial'
@@ -9,6 +11,7 @@ import { GAME_DEPTH_PRECISION, coincidentFacesOf } from '@adatechnology/game-sha
 import type { CoincidentFaceHit } from '@adatechnology/game-shapes-three'
 
 import { THREE, houseOf } from './houses'
+import { physicsOption } from '../setup-physics'
 import type { HousePlan } from '../../src'
 
 registerResidential(engine, { region: 'br' })
@@ -82,6 +85,34 @@ export function houseConflicts(
   if (!house.setConstructionLevel) return { conflicts: [], skipped: 'no construction stages' }
   const conflicts = (variant.levels ?? ZFIGHT_LEVELS).flatMap((level) => conflictsAt(house, level, cap).map((hit) => ({ template, seed, level, hit })))
   return { conflicts }
+}
+
+/**
+ * The house finished (level 8, no stages) with a floor slab opened by blows from under it, as a blast or a pick does: the breach view cuts the slab's
+ * shell and lays its blocks bare round the hole. Its conflicts, the same way as `conflictsAt` (CLAUDE.md §13 for what the cut adds).
+ */
+export function holedSlabConflicts(template: string, seed: number, cap: number): { conflicts: HouseConflict[]; skipped?: string } {
+  const plan = engine.generate(template, { seed, state: 'normal' }) as unknown as HousePlan
+  const world = createDestruction({ seed: 5 })
+  const scene = new THREE.Scene()
+  const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })
+  const { house } = houseOf(plan, { destruction: world, destructionRenderer: renderer }, { quality: 'game' })
+  scene.add(house.group)
+  house.destruction.activate()
+  const slab = house.structure.parts.find((p) => p.role === 'slab' && p.floor > 0 && house.structure.meshesOf(p.id).some((it) => it.mesh))
+  if (!slab || !house.destruction.id) return { conflicts: [], skipped: 'no floor slab drawn as a piece' }
+  house.group.updateMatrixWorld(true)
+  const at = house.group.localToWorld(new THREE.Vector3(slab.aabb[0] + (slab.aabb[2] - slab.aabb[0]) * 0.3, slab.y0, slab.aabb[1] + (slab.aabb[3] - slab.aabb[1]) * 0.4))
+  for (let k = 0; k < 8 && !world.part(house.destruction.id, slab.id)?.opening; k++) {
+    world.hitPart(house.destruction.id, slab.id, { type: 'blunt', point: [at.x, at.y, at.z], direction: [0, 1, 0], energy: 2e4, radius: 0.3, source: 'test' })
+  }
+  for (let t = 0; t < 1; t += 0.1) world.update(0.1)
+  house.destruction.breach.flush(Infinity)
+  if (!house.destruction.breach.has(slab.id)) return { conflicts: [], skipped: `the slab ${slab.id} was not cut` }
+  // what the cut draws: the slab's shells and its blocks and lumps laid bare (the rest of a house bound to a world is not this sweep's)
+  const cut = (label: string): boolean => label.includes('breach-shell') || label.includes(`breach:${slab.id}`)
+  const hits = coincidentFacesOf(house.group as never, { depth: GAME_DEPTH_PRECISION, maxHits: 50_000, maxPerPair: cap }).filter((hit) => cut(hit.labelA) || cut(hit.labelB))
+  return { conflicts: hits.map((hit) => ({ template, seed, level: 8, hit })) }
 }
 
 export { THREE }
