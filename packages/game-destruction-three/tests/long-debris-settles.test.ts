@@ -17,6 +17,18 @@ const RISE = 0.3
 const STEEPEST = 45
 /** How high (m) the middle of a piece at rest may be: lying on the floor or across a few others, not held up in the air. */
 const LYING = 0.5
+
+/**
+ * Whether a piece at rest is held up: its middle higher than `LYING` with no end of it on the floor. A long beam leaning from the floor onto the pile of the others
+ * (4.2 m, its foot on the floor and its middle 0.56 m up on a beam it crosses) lies across them; a piece up there with its lowest corner off the floor is held up.
+ */
+const heldUp = (mesh: THREE.Object3D): boolean => {
+  if (mesh.position.y <= LYING) return false
+  const half = [mesh.scale.x / 2, mesh.scale.y / 2, mesh.scale.z / 2]
+  const axes = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)].map((axis) => axis.applyQuaternion(mesh.quaternion))
+  const lowest = mesh.position.y - axes.reduce((sum, axis, k) => sum + Math.abs(axis.y) * half[k]!, 0)
+  return lowest > Math.min(...half)
+}
 /** Lengths (m) of what a broken thing leaves: a splinter, a stub of a chair leg, half a board, a whole board of a long table. */
 const LENGTHS = [0.1, 0.3, 0.8, 1.7, 3, 4.2]
 /** Leans (degrees from lying) the pieces start with, each with a turn of its own: debris never comes off level. */
@@ -74,7 +86,7 @@ function dropped(section: readonly [number, number]): string[] {
     const long = mesh.scale.x >= mesh.scale.y && mesh.scale.x >= mesh.scale.z ? new THREE.Vector3(1, 0, 0) : mesh.scale.y >= mesh.scale.z ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1)
     const steep = (Math.asin(Math.min(1, Math.abs(long.applyQuaternion(mesh.quaternion).y))) * 180) / Math.PI
     if (Math.max(mesh.scale.x, mesh.scale.y, mesh.scale.z) >= 0.3 && steep > STEEPEST) wrong.add(`${name(mesh)} stands ${steep.toFixed(0)} degrees up`)
-    if (mesh.position.y > LYING) wrong.add(`${name(mesh)} lies with its middle ${mesh.position.y.toFixed(2)} m up`)
+    if (heldUp(mesh)) wrong.add(`${name(mesh)} lies with its middle ${mesh.position.y.toFixed(2)} m up and no end on the floor`)
   }
   return [...wrong]
 }
@@ -197,7 +209,7 @@ function shotApart(length: number): string[] {
     const long = mesh.scale.x >= mesh.scale.y && mesh.scale.x >= mesh.scale.z ? new THREE.Vector3(1, 0, 0) : mesh.scale.y >= mesh.scale.z ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1)
     const steep = (Math.asin(Math.min(1, Math.abs(long.applyQuaternion(mesh.quaternion).y))) * 180) / Math.PI
     if (steep > STEEPEST) wrong.add(`${name(mesh)} stands ${steep.toFixed(0)} degrees up`)
-    if (mesh.position.y > LYING) wrong.add(`${name(mesh)} lies with its middle ${mesh.position.y.toFixed(2)} m up`)
+    if (heldUp(mesh)) wrong.add(`${name(mesh)} lies with its middle ${mesh.position.y.toFixed(2)} m up and no end on the floor`)
   }
   if (length >= 1.5 && big === 0) wrong.add(`no piece of 30 cm or more came off the ${length} m top: the scene tests nothing`)
   return [...wrong]
