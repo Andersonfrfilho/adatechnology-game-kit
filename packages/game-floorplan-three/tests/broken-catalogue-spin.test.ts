@@ -126,5 +126,6 @@ describe('every piece of furniture of the catalogue, broken part by part', () =>
       if (worst && worst.gain > EARLY_GAIN) spun.push(`${type}: ${worst.what}`)
     }
     expect(spun).toEqual([])
-  })
+    // over a minute at a size alone, and past the 120 s default when the machine is loaded (as `test-area`'s typologies)
+  }, 600_000)
 })
