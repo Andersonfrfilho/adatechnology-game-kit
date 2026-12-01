@@ -47,10 +47,11 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
   return out
 }
 
+// recorded again when a concrete slab came to be cast as blocks over its steel (`CAGED_ROLES`): the world holds its units
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, '0ec0d6e75522695427c017b81180beefc14d69dfcff965d4894ff85dbe276438'],
-    ['sobrado', 2, '4a61e4aa15539eca56b7c3b78f1c5b654aa34ec49f5c5ed738395b2eb782f0f8'],
+    ['single_storey_a', 1, '9f53a4571308335f429d0529bb4f1c24566211d5228107dfa33a3186992b69eb'],
+    ['sobrado', 2, '68137531aae246d5fdf9bc08df81a536ba37a93c51d6a6327586d4c6bcf9774b'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)
