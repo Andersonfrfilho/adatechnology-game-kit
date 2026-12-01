@@ -1,4 +1,4 @@
-import type { ItemModelBuilder } from './registry'
+import type { ItemModelBuilder } from './builder'
 
 /**
  * Authored in the kit from a free photo of the real knife (Wikimedia Commons, "KA-BAR.jpg"): the USMC Mk 2, 302 mm overall, a 7 in clip-point blade with its fuller, a steel crossguard,

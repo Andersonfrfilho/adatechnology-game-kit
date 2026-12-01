@@ -707,10 +707,10 @@
   ]
  },
  "household/shower:high": {
-  "hash": "44058ce6",
+  "hash": "c5d48c34",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh e3e15edf",
+   "0/0 Mesh 231de919",
    "0/1 Mesh a7ed54ee",
    "0/2 Mesh 5b979c3e",
    "0/3 Group 820fbf8",
@@ -721,14 +721,16 @@
   ]
  },
  "household/toilet:high": {
-  "hash": "ee9985aa",
+  "hash": "936b26d0",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh ea95d69e",
-   "0/1 Group 8e7aa3a6",
-   "0/1/0 Mesh 233f41ac",
-   "0/2 Group c1bc931f",
-   "0/2/0 Mesh 54faeccf"
+   "0/0 Mesh 67d94cf0",
+   "0/1 Group dd6469c5",
+   "0/1/0 Mesh 4b20fd17",
+   "0/2 Group 5b5c7801",
+   "0/2/0 Mesh 11547eb9",
+   "0/3 Group 3d055980",
+   "0/3/0 Mesh c04a66e2"
   ]
  },
  "household/utility_sink:high": {
@@ -1838,10 +1840,10 @@
   ]
  },
  "household/shower:game": {
-  "hash": "12f84c38",
+  "hash": "bd94984",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 948ed40c",
+   "0/0 Mesh 260248c4",
    "0/1 Mesh 63a3a91e",
    "0/2 Group e7a6518b",
    "0/2/0 Mesh b85cfa8d",
@@ -1851,14 +1853,16 @@
   ]
  },
  "household/toilet:game": {
-  "hash": "a7afc711",
+  "hash": "b90bf78e",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 1fabbd60",
-   "0/1 Group 8e7aa3a6",
-   "0/1/0 Mesh e35a7070",
-   "0/2 Group c1bc931f",
-   "0/2/0 Mesh c29eac62"
+   "0/0 Mesh 184ccd51",
+   "0/1 Group dd6469c5",
+   "0/1/0 Mesh cf9d9923",
+   "0/2 Group 5b5c7801",
+   "0/2/0 Mesh 706abacb",
+   "0/3 Group 3d055980",
+   "0/3/0 Mesh abd6bde3"
   ]
  },
  "household/utility_sink:game": {

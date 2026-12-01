@@ -1,5 +1,54 @@
 # @adatechnology/game-test-room
 
+## 1.12.0
+
+### Minor Changes
+
+- e413bdc: O motorista entra, senta, dirige e sai com o corpo. `game-player`: `createVehicleBoarding` (mão na maçaneta, porta abre, senta, puxa a porta; sair ao
+  contrário; porta trancada só balança) e `createDrivingHands` (mãos no aro, soltam e pegam de novo alternadas, mão na alavanca na troca).
+  `game-vehicles-three`: `driverStation` (banco do motorista como assento do host, maçaneta, puxador, aro, alavanca) e `leverGate`. `game-vehicles`: volante
+  que gira na coluna, alavanca do console inclinando por marcha, `SeatSpace.recline` e `doorGrips` em toda porta. `game-contracts`: `ItemSeat.recline`,
+  `HostSeatState.progress`, `HostReach.walkSeconds` e `onMiss`. `game-test-room`: o assento que anda leva o corpo, o corpo reclina com o encosto e, fora da
+  arena, levanta onde nada o impede.
+- aa2385b: Lavar a louça e beber água nas pias. Toda pia dá água no copo que a mão segura (enche sob a torneira, fecha e bebe) ou na mão em concha; a pia da cozinha e o tanque lavam a louça suja da cuba com detergente e esponja (abre a torneira, dose de detergente, ensaboa com espuma, enxágua pela vazão, põe no escorredor, fecha) e já vêm com louça suja, detergente, esponja e um copo. Copo e taça guardam líquido, a louça mostra sujeira e espuma, o detergente se gasta, e o corpo tem os usos de mão wash_dishes, fill_cup e drink_cupped_hands, mirando o jato da torneira. A sala de teste empresta à pia os itens ao alcance (inclusive os desenhados nas prateleiras, que viram o item real ao serem pegos) e acha os itens pelo catalogId, não pelo fim do nome.
+- aa2385b: Revisão das ações da pia. O recipiente de beber é o que guarda líquido (`vesselAt`), não um nome. Beber com a mão e lavar pedem as mãos livres (`needs_free_hand`), e um uso sem o movimento do corpo não aparece (`no_animation`) nem termina "ok" sem animação. O corpo vai até a pia (`approach`), e o alcance da mão é medido do ombro (`HAND_USE_SHOULDER`, `HAND_USE_ARM`), então o copo e o prato ficam sob o jato. A próxima pose de uma rotina substitui a anterior da mesma rotina. A pia lê os tamanhos do catálogo, e `releaseObject3D` libera os buffers de instância das malhas instanciadas.
+- 805d276: Vaso sanitário com sifão de verdade. `BasinSpec.drain` (`createBasinDrain`): a água parada fica no selo do sifão; a descarga despeja a caixa pela borda, o nível sobe, escorva o sifão, a bacia gira e desce abaixo do selo, e o tubo de enchimento traz a água de volta enquanto a caixa enche de novo (20 s). O que está na bacia (cocô, papel, objeto solto) gira com a água e desce ao sifão pelos litros que ele puxa; coisa mais larga que a passagem do sifão (5 cm) entala, e mais dejeto mole do que uma descarga leva compacta: o sifão entope e a descarga seguinte sobe além da borda e vaza no chão (`ItemControlsHost.spill`, poça de esgoto). O desentupidor (item novo `plunger`, uso `plunge`) quebra o entupimento compactado em poucos golpes e puxa o objeto entalado de volta para a bacia; a água desce. Fazer 1 e 2 (`relieve`) dependem do corpo: homem urina em pé de frente para o vaso com tampa e assento levantados (assento agora é peça com dobradiça), mulher urina sentada, os dois evacuam sentados; o que o corpo deixa cai na água ao fim. `ItemControlResult.body` diz à sala o que o corpo faz (sentar no assento, ficar em pé no ponto, bombear), `createBodyActions` da sala anima, e o avatar ganha as poses `fixture` (`relieve_stand`, `plunge`) e `sex`. A água da bacia é o recipiente do `game-fluids` da sala (`setBasin`), o objeto engolido sai pelo ralo (`swallow`).
+- 805d276: O vaso reconhece o desentupidor pelo que o item faz, não pelo nome: `ITEM_TOOLS`/`ItemTool` (game-contracts), `ItemDef.tools` no catálogo (o `plunger` do game-items-goods é `tools: ['plunger']`, validado por `createItems`), `TestableItem.tools` e `ControlledHand.tools`, que a sala passa com a mão. O uso `plunge` pede `tool: ItemTool` e confere `hand.tools`; um `foo_plunger` sem a ferramenta não desentope mais.
+- 805d276: O vaso funciona igual em qualquer sala (CLAUDE.md §17): o SDK do objeto passa a marcar o tempo do que antes só a sala de teste fazia. `createUseBody` (game-interactables) pergunta ao corpo do host se ele pode tomar a pose (`ControlledBody.blocked`: sem assento, objeto fora) antes de oferecer o uso, o põe na pose (`begin`), diz o tempo a cada passo (`step`) e o solta ao fim (`end`), também quando o objeto sai do mundo; o vaso junta o que transborda por 0,25 s antes de o host derramar (`spill`) e leva o que o sifão engoliu por 0,5 s (`swallow` com o progresso). A sala só move e desenha (`createBodyActions` vira o `ControlledBody` da sala, `Seating.has`). Um host sem `setBasin`, `spill`, `looseInside`, `swallow` ou corpo recebe o uso recusado com o motivo (`host_lacks`, `needs_body`) em vez de "ok"; fazer 1 e 2 pede as mãos livres pela mesma regra das pias (`handsAreFree`, motivo `needs_free_hand`), e um assento que não existe recusa antes de abrir a tampa (§18). `PLUNGE_STROKE_SECONDS` mora em game-contracts, um só para o vaso e o avatar.
+
+### Patch Changes
+
+- 171f730: Quando algo fica mais perto do meio do jogador do que o olho, a sala recuava a câmera em linha reta até o meio, na altura do olho, e ela podia entrar no tronco ou ficar sobre a abertura do colarinho (que o pescoço fecha e a primeira pessoa esconde), mostrando o corpo por dentro. Agora quem recua o olho é o próprio corpo (`PlayerAvatar.eyeWithin`, `RoomAvatar.eyeWithin`): primeiro o pescoço endireita, depois as costas, o olho girando em torno do quadril até no máximo ficar sobre ele. O tronco do jogador ganha tampa no colarinho e na barra (`closeTrunk`), feitas do próprio perfil do tronco.
+- 171f730: Em primeira pessoa, uma vista pedida por roteiro (`room.look`: cenários, a mesa de testes, a vista com que uma área abre) deixava a câmera no meio do corpo, acima do colarinho, e olhando para baixo aparecia um arco azul enorme: o alto da camisa com a abertura do pescoço. A vista continua exatamente onde o roteiro pede, e agora o corpo recua para que os olhos fiquem nela (`createEyePlacement`, que sai de `room.ts`). E, ao levantar depois de agachar ou sentar, o tronco volta ao repouso: a inclinação da pose ficava no corpo e o olho de pé ficava 5 cm mais baixo.
+- Updated dependencies [950fc0c]
+- Updated dependencies [eda6584]
+- Updated dependencies [e3e0eab]
+- Updated dependencies [e413bdc]
+- Updated dependencies [e3e0eab]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [1c62d58]
+- Updated dependencies [e02f71e]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-destruction@0.38.0
+  - @adatechnology/game-destruction-three@1.10.1
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-player@0.15.0
+  - @adatechnology/game-items@0.8.0
+  - @adatechnology/game-shapes-three@0.5.1
+  - @adatechnology/game-kit-defaults@1.4.7
+  - @adatechnology/game-terrain@0.9.15
+  - @adatechnology/game-audio@0.15.14
+  - @adatechnology/game-fluids@0.7.4
+  - @adatechnology/game-fluids-three@0.6.17
+  - @adatechnology/game-render-three@0.5.6
+  - @adatechnology/game-runtime@0.3.14
+  - @adatechnology/game-terrain-three@0.6.17
+  - @adatechnology/game-weapons@0.15.6
+
 ## 1.11.0
 
 ### Minor Changes

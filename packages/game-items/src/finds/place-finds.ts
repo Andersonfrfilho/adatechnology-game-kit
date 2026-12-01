@@ -1,4 +1,4 @@
-import { fitsSize } from '@adatechnology/game-interactables'
+import { fitsSize, laidSize } from '@adatechnology/game-interactables'
 import type { ItemStack, SlotSpec } from '@adatechnology/game-interactables'
 
 import type { ItemsCatalog } from '../catalog-types'
@@ -24,7 +24,7 @@ export const placeFinds = (stacks: readonly FindStack[], slots: readonly SlotSpe
     const stackMax = item.stack ?? 1
     let remaining = stack.count
     while (remaining > 0) {
-      const index = slots.findIndex((slot, position) => contents[position] === null && fitsSize(item.size, slot.max))
+      const index = slots.findIndex((slot, position) => contents[position] === null && fitsSize(laidSize(item.size, slot.lay), slot.max))
       if (index < 0) break
       const qty = Math.min(remaining, stackMax)
       contents[index] = { type: item.id, qty, ...(stack.data ? { data: { ...stack.data } } : {}) }

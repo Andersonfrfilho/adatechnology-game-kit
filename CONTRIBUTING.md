@@ -69,6 +69,10 @@ on CI or in the pre-push (`tools/check-area/`).
     Each run prints the time of each step and adds a line to `~/.cache/adatechnology-game-kit/pre-push/times.ndjson`.
   - No browser or GPU suite: they run in the daily run on `main` (below); `node tools/gpu/browser-checks.mjs` runs a branch's by hand.
   - `PRE_PUSH_NO_LOCK=1` runs without waiting for the other pushes.
+  - A push that only brings `main` in (a rebase onto `origin/main`, or `main` merged into the branch) skips the checks and CI validates it:
+    `tools/pre-push/rebase-only.mjs` compares the branch's own change (its diff from the merge base with `origin/main`) on the remote with the one
+    being pushed, ignoring only where hunks sit and blob ids. Any change of the branch's own runs the checks: a new commit, a conflict resolution
+    that touches anything outside what came from `main`, or a conflict on the lines the branch changed. New branches and `PRE_PUSH_ALL=1` run them too.
   - git opens the connection to GitHub before the hook runs, and a long hook lets it drop (`error 141`). Run `pnpm verify:push` first: the same
     checks with no push, recorded for the commit; `git push` of that same tree on the same `origin/main` then skips the checks and just sends.
 - Either hook can be skipped once with `--no-verify`.

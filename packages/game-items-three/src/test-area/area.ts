@@ -23,7 +23,7 @@ import type { ItemModelRegistry } from '../models/registry'
 import { SHIPPED_MODELS } from '../models/shipped'
 import { shapeOf } from '../shapes'
 import { setItemDirt, setItemFoam } from '../wash'
-import { setWear } from '../wear'
+import { setWear, wearOfFreshness } from '../wear'
 import type { WearStage } from '../wear'
 
 export interface ItemsTestModuleOptions {
@@ -241,8 +241,7 @@ export interface ItemsTestModule extends TestableModule {
 const stageOf = (catalog: ItemsCatalog, item: ItemDef, base: WearStage, ageDays: number, storage: string, powered: boolean): WearStage => {
   if (item.shelfLife === undefined || ageDays <= 0) return base
   const state = freshness(item, { ageDays: 0, since: 0, storage, storedAt: 0 }, ageDays, { powered, rules: catalog.rules })
-  const aged: WearStage = state === 'fresh' ? 0 : state === 'stale' ? 1 : 2
-  return Math.max(base, aged) as WearStage
+  return Math.max(base, wearOfFreshness(state)) as WearStage
 }
 
 const sizeOfModel = (modelSet: ItemModelRegistry, id: string): [number, number, number] | undefined => {
@@ -421,6 +420,7 @@ export function createItemsTestModule(options: ItemsTestModuleOptions): ItemsTes
     ...makeupSpecOf(def.model),
     // an item that is also a tool of the arsenal (a shovel) is picked up as that tool
     ...(def.weapon ? { weapon: def.weapon } : {}),
+    ...(def.tools ? { tools: def.tools } : {}),
     physical: { weightKg: def.weight, size: def.size, ...(def.volume === undefined ? {} : { litres: def.volume }) },
     build: (THREE: unknown) => {
       const T = THREE as typeof THREE_NS

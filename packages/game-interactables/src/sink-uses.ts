@@ -127,12 +127,17 @@ export function sinkVerdict(use: SinkUseSpec, spec: ObjectSpec, host: ItemContro
   return YES
 }
 
+/** Both hands are free (nothing held, no weapon or tool in them), the one rule every use that takes the hands asks; a host that cannot say (no `handsFree`) is taken at its hand alone. */
+export function handsAreFree(host: ItemControlsHost): boolean {
+  return host.handsFree?.() ?? host.hand() === null
+}
+
 /**
  * Washing takes the hands: they are free, or hold only what the wash needs (the soap, the sponge) or a dish it washes. A weapon or anything else in them is put
  * away first. A host that cannot say what the hands hold (no `handsFree`) is taken at its hand alone.
  */
 function handsFreeFor(use: WashUseSpec, needed: readonly ReachedItem[], host: ItemControlsHost): boolean {
-  if (host.handsFree?.() ?? host.hand() === null) return true
+  if (handsAreFree(host)) return true
   if (host.hand() === null) return false
   if (needed.some((item) => item.where === 'hand')) return true
   return use.dishes !== undefined && host.itemAt?.(use.dishes.ids)?.where === 'hand'
@@ -274,7 +279,15 @@ export function createSinkRoutines(options: SinkUsesOptions): SinkRoutines {
     }
     const tap = tapPhases(use)
     const dosed = use.dose ? items[use.dose.need] : undefined
-    const dose: Phase = () => {
+    // the dose comes out only once the water runs: a dry tap spends nothing and leaves no foam
+    const waterForDose = waterOf(use)
+    const dose: Phase = (dt) => {
+      const flow = waterForDose(dt)
+      if (flow === null) {
+        fail({ key: 'no_water', ok: false })
+        return true
+      }
+      if (flow <= 0) return false
       if (dosed && body.takeDose?.(dosed.objectId, use.dose?.amount).taken === 0) fail({ key: 'item_spent', ok: false, vars: { item: dosed.name } })
       return true
     }

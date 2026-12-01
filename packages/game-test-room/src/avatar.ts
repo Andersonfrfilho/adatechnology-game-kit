@@ -4,7 +4,7 @@
  */
 import type * as THREE_NS from 'three'
 import type { Vec3 } from '@adatechnology/game-destruction'
-import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
+import type { BodyFoamAmounts, HandPose, HandTargets } from '@adatechnology/game-contracts'
 import { meleeStrikeClips } from '@adatechnology/game-weapons'
 
 export interface RoomAvatarItemUse {
@@ -14,7 +14,7 @@ export interface RoomAvatarItemUse {
   /** How closed the other hand is when it works on the item (turning a cap off); the room brings it there with `reach`. */
   readonly gripL?: number
   /** Which arms a hand use takes (`HandUseDef.body` of game-items): the item to the mouth, or both hands together. Left out, the body goes by `id`. */
-  readonly body?: 'mouth' | 'two_hands' | 'hand' | 'reach'
+  readonly body?: 'mouth' | 'two_hands' | 'hand' | 'reach' | 'body' | 'scalp'
 }
 
 /** What the room tells the avatar every frame. */
@@ -39,10 +39,14 @@ export interface RoomAvatarState {
   push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null
   /** On a seat: the pose, the height of what the body rests on above the feet, and how far into the seat it is (0 on its feet, 1 seated). */
   seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null
+  /** Using a fixture standing (a toilet peed in standing, a plunger worked): the pose, the seconds since it began and 0 to 1 of its length. */
+  fixture?: { readonly pose: 'relieve_stand' | 'plunge'; readonly time: number; readonly progress: number } | null
   /** A hand on a door, lid or drawer: `reach` to the handle, `swing` with it (`pull` toward the body or pushed away), `push` (the leaf going away shoved on once the handle is out of reach), `release`, `rattle` on a locked one; `height` of the hand over the feet, metres. */
   door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null
   /** The world's time scale (slow motion): the body walks in real time, its strikes play at the world's pace, with the tools they swing and the blows they land. */
   clipRate?: number
+  /** Foam on each place of the body while washing (`bodyFoamOf` of game-contracts), 0..1. */
+  foam?: BodyFoamAmounts
 }
 
 /** What the room tells the first-person arms every frame, after the modules have placed the tool in the hands. */
@@ -65,6 +69,8 @@ export interface RoomFirstPersonState {
 /** A body the room can show. The room puts `root` at the player's feet turned to where the player looks: the body's front is +z (as the catalogue items'), so `rotation.y` is the player's yaw plus pi. */
 export interface RoomAvatar {
   root: THREE_NS.Object3D
+  /** The body's sex: the room tells the objects the body uses (how a toilet is used). */
+  readonly sex?: 'male' | 'female'
   update(dt: number, state: RoomAvatarState): void
   /** A socket at a hand: the carried item follows `hand('R')` in third person. */
   hand?(side: 'R' | 'L'): THREE_NS.Object3D

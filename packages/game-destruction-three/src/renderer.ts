@@ -4014,7 +4014,10 @@ class Renderer implements DestructionRenderer {
   private moverOf(objectId: string): MovingSolid & { box: number[]; delta: number[] } {
     return {
       box: [0, 0, 0, 0, 0, 0],
-      delta: new Array<number>(16).fill(0),
+      // written by `Matrix4.toArray` and read by `fromArray` each frame: a packed array, as every matrix's own. Made by `new Array(16).fill(0)` it was holey, and three.js's
+      // matrix code, compiled for packed arrays, was thrown back to the interpreter when it met it in the middle of a scene: every matrix of the room was multiplied and
+      // inverted unoptimized for seconds, allocating each number (the room's shelf and table shot apart: 800 KB a frame, 700 with this)
+      delta: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       sweep: (from, direction, distance) => {
         let start: Vec3 = [from[0], from[1], from[2]]
         let left = distance
