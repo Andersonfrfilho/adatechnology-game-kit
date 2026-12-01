@@ -21,9 +21,14 @@ export interface CutPuff {
   readonly size: number
   /** How far its drawn surface reaches from its middle, in sizes: `PUFF_REACH` when absent (a puff's ball); a point sprite says its own. */
   readonly reachOfSize?: number
-  readonly cuts: readonly [PuffCut, PuffCut]
+  readonly cuts: readonly [PuffCut, PuffCut, PuffCut]
 }
 
+/**
+ * The faces a puff is cut at, at most: three, the walls of a corner (two walls and the ceiling, or a wall, a door's jamb and its head). With two, a puff in a
+ * corner kept the two nearest and the third wall's other side showed it (smoke over a shut door, seen from the next room).
+ */
+export const PUFF_CUTS = 3
 /** How far a puff's drawn surface reaches from its middle, in sizes: the renderer bulges the ball by up to this much (`game-vfx-three`'s puff shader). */
 export const PUFF_REACH = 1.28
 /** The ways a puff looks for a wall within its reach, one a frame in turn: across (the walls) and up (a ceiling); the floor is the ground's. */
@@ -53,8 +58,7 @@ export function createCut(): PuffCut {
 }
 
 export function clearCuts(puff: CutPuff): void {
-  puff.cuts[0].on = false
-  puff.cuts[1].on = false
+  for (let i = 0; i < PUFF_CUTS; i++) puff.cuts[i]!.on = false
 }
 
 /** A way to look along (unit), in an object: numbers passed one by one to a call that is not inlined are boxed on the heap, a reused object is not. */
@@ -82,6 +86,13 @@ interface Face {
   readonly d: number
 }
 
+/**
+ * How far behind a face's plane a puff's middle must be to have gone round it (m). The confiner leaves a stopped puff a skin (5 mm) off a face and it slides on
+ * along it: on the plane, by a rounding behind it, the cut was dropped as passed while the puff still pressed on the wall, and a probe from the face meets
+ * nothing (`keep` looks again from back off it), so the ball showed whole through the wall (smoke above a shut door, seen from the next room).
+ */
+const PASSED = 0.02
+
 /** Whether a wall's face is within the puff's reach along `way`: when one is, it is in the confiner's `out`. */
 function probe(confiner: Confiner, puff: CutPuff, way: Way): boolean {
   const reach = puff.size * (puff.reachOfSize ?? PUFF_REACH)
@@ -97,31 +108,47 @@ function probe(confiner: Confiner, puff: CutPuff, way: Way): boolean {
 }
 
 /**
+ * `probe` for the wall a cut holds, looked at again (`keep`): the ray starts `PASSED` back from the middle, off the wall. A puff the confiner left on a face
+ * (a skin off it, or on it after a slide) starts a ray from its middle on the face, which the host's solids read as starting inside it and let out: the wall
+ * it presses on was not found and its cut was dropped. Only for that wall, ahead along `way`: behind the puff is the room it is in.
+ */
+function probeAgain(confiner: Confiner, puff: CutPuff, way: Way): boolean {
+  const reach = puff.size * (puff.reachOfSize ?? PUFF_REACH)
+  if (!(reach > 0)) return false
+  PROBE.x0 = puff.x - way.x * PASSED
+  PROBE.y0 = puff.y - way.y * PASSED
+  PROBE.z0 = puff.z - way.z * PASSED
+  PROBE.x1 = puff.x + way.x * reach
+  PROBE.y1 = puff.y + way.y * reach
+  PROBE.z1 = puff.z + way.z * reach
+  PROBE.pad = 0
+  return confiner.confineMove(PROBE, 0) && confiner.out.ny <= GROUND_FACING
+}
+
+/**
  * Whether the puff's middle is farther in front of face `a` than of face `b` (their planes). A comparison, not two distances: a number a call that is not
  * inlined gives back is boxed on the heap.
  */
 const isFartherFrom = (puff: CutPuff, a: Face, b: Face): boolean =>
   a.nx * puff.x + a.ny * puff.y + a.nz * puff.z - a.d > b.nx * puff.x + b.ny * puff.y + b.nz * puff.z - b.d
 
-/** Whether the puff's middle is behind a face (on the far side of its plane). */
-const isBehind = (puff: CutPuff, face: Face): boolean => face.nx * puff.x + face.ny * puff.y + face.nz * puff.z < face.d
+/** Whether the puff's middle is behind a face (on the far side of its plane, by more than `PASSED`). */
+const isBehind = (puff: CutPuff, face: Face): boolean => face.nx * puff.x + face.ny * puff.y + face.nz * puff.z < face.d - PASSED
 
 /** Whether a cut is on and its face is the same wall as `face`. */
 const sameWall = (cut: PuffCut, face: Face): boolean => cut.on && cut.nx * face.nx + cut.ny * face.ny + cut.nz * face.nz > SAME_WALL
 
 /**
- * The cut a newly found face goes in: the one of the same wall, else a free one, else the one whose face is farther from the puff than the new face, which
- * shows more of the ball through (a wall and the skirting in front of it: both near, the farther goes). Undefined: both cuts are nearer.
+ * The cut a newly found face goes in: the one of the same wall, else a free one, else the one whose face is farthest from the puff if it is farther than the
+ * new face, which shows more of the ball through (a wall and the skirting in front of it: both near, the farther goes). Undefined: every cut is nearer.
  */
 function cutFor(puff: CutPuff, face: Face): PuffCut | undefined {
-  const first = puff.cuts[0]
-  const second = puff.cuts[1]
-  if (sameWall(first, face)) return first
-  if (sameWall(second, face)) return second
-  if (!first.on) return first
-  if (!second.on) return second
-  const farther = isFartherFrom(puff, first, second) ? first : second
-  return isFartherFrom(puff, farther, face) ? farther : undefined
+  const cuts = puff.cuts
+  for (let i = 0; i < PUFF_CUTS; i++) if (sameWall(cuts[i]!, face)) return cuts[i]
+  for (let i = 0; i < PUFF_CUTS; i++) if (!cuts[i]!.on) return cuts[i]
+  let farthest = cuts[0]!
+  for (let i = 1; i < PUFF_CUTS; i++) if (isFartherFrom(puff, cuts[i]!, farthest)) farthest = cuts[i]!
+  return isFartherFrom(puff, farthest, face) ? farthest : undefined
 }
 
 /** Cuts the puff at `face` (a face the confiner met), unless it is ground or both cuts are nearer walls. */
@@ -168,21 +195,30 @@ function along(cut: PuffCut, sign: 1 | -1): Way {
 
 /**
  * A cut the puff went round (the wall's edge, its hole) is behind it: the puff is on the other side of the face. Through a hole it now has the wall's other
- * face at its back, where it came from: that is looked for at once (one probe, only when a puff goes through).
+ * face at its back, where it came from; into a recess of the wall (a doorway with its door shut, a window's reveal) it has the face at the recess's bottom
+ * ahead, a few centimetres on, the shut leaf or the pane. Both are looked for at once (two probes, only when a puff passes a face's plane): the face it
+ * passed was the one between it and the other side, and dropped with nothing in its place the puff shows through the leaf.
  */
 function dropPassed(confiner: Confiner, puff: CutPuff): void {
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < PUFF_CUTS; i++) {
     const cut = puff.cuts[i]!
     if (!cut.on || !isBehind(puff, cut)) continue
     cut.on = false
+    const nx = cut.nx
+    const ny = cut.ny
+    const nz = cut.nz
     cutAt(confiner, puff, along(cut, 1))
+    WAY.x = -nx
+    WAY.y = -ny
+    WAY.z = -nz
+    cutAt(confiner, puff, WAY)
   }
 }
 
 /** The cut is still a wall in front of the puff (a blast may have opened it). */
 function keep(confiner: Confiner, puff: CutPuff, cut: PuffCut): void {
   if (!cut.on) return
-  if (!probe(confiner, puff, along(cut, -1))) {
+  if (!probeAgain(confiner, puff, along(cut, -1))) {
     cut.on = false
     return
   }
@@ -203,10 +239,10 @@ export function lookForWalls(confiner: Confiner, puff: CutPuff): void {
     return
   }
   if (turn % FRAMES_PER_PROBE !== 0) return
-  const slot = (turn / FRAMES_PER_PROBE) % (PROBES.length + 3)
-  if (slot < 2) keep(confiner, puff, puff.cuts[slot]!)
-  else if (slot === 2) {
+  const slot = (turn / FRAMES_PER_PROBE) % (PROBES.length + PUFF_CUTS + 1)
+  if (slot < PUFF_CUTS) keep(confiner, puff, puff.cuts[slot]!)
+  else if (slot === PUFF_CUTS) {
     const back = backward(puff)
     if (back) cutAt(confiner, puff, back)
-  } else cutAt(confiner, puff, PROBES[slot - 3]!)
+  } else cutAt(confiner, puff, PROBES[slot - PUFF_CUTS - 1]!)
 }

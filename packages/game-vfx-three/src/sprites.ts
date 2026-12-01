@@ -19,8 +19,8 @@ interface Drawn {
 
 function drawPool(THREE: ThreeLib, pool: SpriteKindPool, additive: boolean, pointScale: number): Drawn {
   const geometry = new THREE.BufferGeometry()
-  // with the two wall faces each sprite is cut at (`SpriteKindPool.cutA`, `cutB`)
-  const attributes: [string, Float32Array, number][] = [['position', pool.position, 3], ['pcolor', pool.color, 3], ['alpha', pool.alpha, 1], ['size', pool.size, 1], ['cutA', pool.cutA, 4], ['cutB', pool.cutB, 4]]
+  // with the three wall faces each sprite is cut at (`SpriteKindPool.cutA`, `cutB`, `cutC`)
+  const attributes: [string, Float32Array, number][] = [['position', pool.position, 3], ['pcolor', pool.color, 3], ['alpha', pool.alpha, 1], ['size', pool.size, 1], ['cutA', pool.cutA, 4], ['cutB', pool.cutB, 4], ['cutC', pool.cutC, 4]]
   const buffers = attributes.map(([name, array, size]) => {
     const attribute = new THREE.BufferAttribute(array, size).setUsage(THREE.DynamicDrawUsage)
     geometry.setAttribute(name, attribute)

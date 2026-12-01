@@ -144,7 +144,7 @@ describe('the solids a host declares (`VfxWorld.solid`)', () => {
           if (z < 0.1 || deepest >= -0.1 || y > 4 - pool.size[i]! * 0.7) continue
           against++
           const x = pool.position[i * 3]!
-          const cutsIt = [pool.cutA, pool.cutB].some((c) => c[i * 4]! * x + c[i * 4 + 1]! * y + c[i * 4 + 2]! * deepest < c[i * 4 + 3]!)
+          const cutsIt = [pool.cutA, pool.cutB, pool.cutC].some((c) => c[i * 4]! * x + c[i * 4 + 1]! * y + c[i * 4 + 2]! * deepest < c[i * 4 + 3]!)
           if (!cutsIt) uncut.push(`${frame}: z ${z.toFixed(2)} size ${pool.size[i]!.toFixed(2)}`)
         }
       }

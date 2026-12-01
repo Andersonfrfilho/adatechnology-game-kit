@@ -61,7 +61,7 @@ export interface Puff {
    * The faces of the walls (host solids, closed spaces) within the puff's reach, up to two (a wall and the skirting in front of it): the drawn ball is cut at
    * them, so smoke against a wall flattens on it instead of growing through to its other side. See `puff-cuts.ts`.
    */
-  readonly cuts: readonly [PuffCut, PuffCut]
+  readonly cuts: readonly [PuffCut, PuffCut, PuffCut]
 }
 
 export type PuffInit = Partial<Omit<Puff, 'seed' | 'age' | 'heat' | 'size' | 't' | 'rng' | 'cuts'>>
@@ -83,7 +83,7 @@ export function createPuffPool(capacity: number): OrderedPool<Puff> {
   return new OrderedPool<Puff>(capacity, () => ({
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0.2, s1: 1, sg: 0.1, gk: 6, life: 3, t: 0, h0: 0, hl: 0.4, drag: 3, buoy: 0.5, grav: 0, kind: 0, seed: 0, wind: 1,
     color: SMOKE_COLORS.grey, ring: null, ph: 0, th: 0, rng: placeholder, age: 0, heat: 0, size: 0, source: undefined,
-    cuts: [createCut(), createCut()],
+    cuts: [createCut(), createCut(), createCut()],
   }))
 }
 

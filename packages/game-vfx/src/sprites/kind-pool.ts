@@ -1,7 +1,7 @@
 import type { SpriteKindDef } from './kinds'
 import { slideInto } from '../enclosures'
 import type { ConfineMove, ConfineResult, Confiner } from '../enclosures'
-import { createCut, cutFrom, lookForWalls } from '../pools/puff-cuts'
+import { PUFF_CUTS, createCut, cutFrom, lookForWalls } from '../pools/puff-cuts'
 import type { CutPuff, PuffCut } from '../pools/puff-cuts'
 
 /** A carried sprite stops this share of its size off a wall it is outside of. */
@@ -20,7 +20,7 @@ const VELOCITY = { vx: 0.5, vy: 0.5, vz: 0.5 }
  * lens, about 1.2 to 1.4 sizes across at the default scale (700) and a 60-75 degree lens, so half that from the middle; a whole size looks past the corners.
  */
 const SPRITE_REACH = 1
-/** The offset of the face a sprite with no wall is cut at (`SpriteKindPool.cutA`, `cutB`): so far below that no point of it is. */
+/** The offset of the face a sprite with no wall is cut at (`SpriteKindPool.cutA`, `cutB`, `cutC`): so far below that no point of it is. */
 export const NO_CUT = -1e9
 
 /** One sprite as the walls' cut reads it (`lookForWalls`), written in place for each carried sprite: a class with fractional fields, so writing one never boxes a number. */
@@ -34,7 +34,7 @@ class SpriteCutView implements CutPuff {
   t = 0.5
   size = 0.5
   readonly reachOfSize = SPRITE_REACH
-  readonly cuts: [PuffCut, PuffCut] = [createCut(), createCut()]
+  readonly cuts: [PuffCut, PuffCut, PuffCut] = [createCut(), createCut(), createCut()]
 }
 const VIEW = new SpriteCutView()
 
@@ -106,12 +106,13 @@ export class SpriteKindPool {
   readonly alpha: Float32Array
   readonly size: Float32Array
   /**
-   * The faces of the walls each carried sprite (smoke, steam, dust) is cut at, four numbers a sprite in each: unit normal towards the sprite and offset
+   * The faces of the walls each carried sprite (smoke, steam, dust) is cut at, three of them (`PUFF_CUTS`: a corner), four numbers a sprite in each: unit normal towards the sprite and offset
    * (`n · point`), `(0, 0, 0, NO_CUT)` for none. The renderer drops the part of the drawn square behind a face: a puff against a wall flattens on it and
    * shows nothing on the wall's other side, as a puff's ball does (`Puff.cuts`).
    */
   readonly cutA: Float32Array
   readonly cutB: Float32Array
+  readonly cutC: Float32Array
   private next = 0
   private high = 0
   private readonly velocity: Float32Array
@@ -147,6 +148,7 @@ export class SpriteKindPool {
     this.size = new Float32Array(n)
     this.cutA = new Float32Array(n * 4)
     this.cutB = new Float32Array(n * 4)
+    this.cutC = new Float32Array(n * 4)
     for (let i = 0; i < n; i++) this.uncut(i)
     this.velocity = new Float32Array(n * 3)
     this.age = new Float32Array(n)
@@ -207,6 +209,8 @@ export class SpriteKindPool {
     this.cutA[i * 4 + 3] = NO_CUT
     this.cutB.fill(0, i * 4, i * 4 + 3)
     this.cutB[i * 4 + 3] = NO_CUT
+    this.cutC.fill(0, i * 4, i * 4 + 3)
+    this.cutC[i * 4 + 3] = NO_CUT
   }
 
   /**
@@ -224,9 +228,9 @@ export class SpriteKindPool {
     VIEW.vz = this.velocity[i3 + 2]!
     VIEW.t = this.age[i]!
     VIEW.size = this.size[i]!
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < PUFF_CUTS; k++) {
       const cut = VIEW.cuts[k]!
-      const faces = k === 0 ? this.cutA : this.cutB
+      const faces = k === 0 ? this.cutA : k === 1 ? this.cutB : this.cutC
       cut.on = faces[o + 3] !== NO_CUT
       cut.nx = faces[o]!
       cut.ny = faces[o + 1]!
@@ -235,9 +239,9 @@ export class SpriteKindPool {
     }
     if (met) cutFrom(VIEW, met)
     lookForWalls(confiner, VIEW)
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < PUFF_CUTS; k++) {
       const cut = VIEW.cuts[k]!
-      const faces = k === 0 ? this.cutA : this.cutB
+      const faces = k === 0 ? this.cutA : k === 1 ? this.cutB : this.cutC
       faces[o] = cut.on ? cut.nx : 0
       faces[o + 1] = cut.on ? cut.ny : 0
       faces[o + 2] = cut.on ? cut.nz : 0
@@ -403,7 +407,7 @@ export class SpriteKindPool {
       this.size[i] = this.size0[i]! * lerp(1, def.grow, t)
       // a puff grows: its middle stays off the walls, and its square is cut at the face of one within reach (the confiner's `out` still holds the face it met)
       if (confining) this.cutAtWalls(i, confiner, met ? confiner.out : null)
-      else if (def.carried && (this.cutA[i * 4 + 3] !== NO_CUT || this.cutB[i * 4 + 3] !== NO_CUT)) this.uncut(i)
+      else if (def.carried && (this.cutA[i * 4 + 3] !== NO_CUT || this.cutB[i * 4 + 3] !== NO_CUT || this.cutC[i * 4 + 3] !== NO_CUT)) this.uncut(i)
       this.color[i3] = lerp(this.rgbStart[i3]!, this.rgbEnd[i3]!, t)
       this.color[i3 + 1] = lerp(this.rgbStart[i3 + 1]!, this.rgbEnd[i3 + 1]!, t)
       this.color[i3 + 2] = lerp(this.rgbStart[i3 + 2]!, this.rgbEnd[i3 + 2]!, t)
