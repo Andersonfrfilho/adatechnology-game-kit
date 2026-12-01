@@ -17,6 +17,8 @@ export const ARROW_FLIGHTS = {
   kept: 48,
   /** How far back along its path the shot of a struck arrow starts. */
   backOff: 0.05,
+  /** How far the aim is looked along for what it is on, metres; past it the arrow is loosed at the point this far along the aim. */
+  aimReach: 80,
 } as const
 
 export interface ArrowFlightsContext {
@@ -79,9 +81,15 @@ export const createArrowFlights = (context: ArrowFlightsContext): ArrowFlights =
       if (!custom) return false
       const axis = custom.axis ? new THREE.Vector3(custom.axis[0], custom.axis[1], custom.axis[2]).normalize() : new THREE.Vector3(1, 0, 0)
       const drag = context.dragOf(shot.caliberId)
-      const flight = new ArrowFlight({ origin: from, direction: shot.direction, speed: shot.speed, ...(drag === undefined ? {} : { dragPer100m: drag }) })
+      // the eye aims and the arrow leaves the string: it is loosed from the string at what the aim is on
+      const [ox, oy, oz] = shot.origin
+      const [ax, ay, az] = shot.direction
+      const reach = context.probe(shot.origin, shot.direction, ARROW_FLIGHTS.aimReach)?.distance ?? ARROW_FLIGHTS.aimReach
+      along.set(ox + ax * reach - from[0], oy + ay * reach - from[1], oz + az * reach - from[2]).normalize()
+      const direction: Vec3 = [along.x, along.y, along.z]
+      const flight = new ArrowFlight({ origin: from, direction, speed: shot.speed, ...(drag === undefined ? {} : { dragPer100m: drag }) })
       const item: InFlight = { shot, flight, model: custom.model, axis }
-      pose(item, from, shot.direction)
+      pose(item, from, direction)
       scene.add(custom.model)
       flying.push(item)
       return true
