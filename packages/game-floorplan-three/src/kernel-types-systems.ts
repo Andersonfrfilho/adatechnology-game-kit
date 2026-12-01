@@ -774,6 +774,13 @@ export interface BuildContext {
   lights: LightRequest[]
   unitRy?: number
   unitInverse: THREE_NS.Matrix4
+  /**
+   * The node that moves each moving piece (a door's leaf, the inner of a gate, a drawer or a cupboard door) and its pose in the house when the piece was measured: what
+   * `HouseDestruction.pose` carries onto the piece's part in the world when the node moves (`assembleStructure`).
+   */
+  pieceRest?: Map<string, { node: THREE_NS.Object3D; rest: THREE_NS.Matrix4 }>
+  /** Tells the house's destruction that a moving piece moved (`HouseDestruction.pose`), set once the destruction exists. */
+  posePiece?: (id: string) => void
   outbuildingList?: Outbuilding[]
   tBuild: number
   /** Types with no builder, and how many items of each. */
