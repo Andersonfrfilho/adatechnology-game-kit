@@ -17,7 +17,7 @@ const STEEL = 0xb4b8bc
  */
 export const HAND_WASH_SOAP_GRAMS = 0.4
 
-/** The seconds a use scrubs for: the length of the body's hand use that plays it, so the foam and the rinse follow the clip. */
+/** The seconds a washing use plays for (its scrub, its rinse): the length of the body's hand use that plays it, so the foam and the rinse follow the clip. */
 export function scrubSecondsOf(clip: string): number {
   const use = handUseOf(clip)
   if (!use) throw new Error(`No hand use for the washing clip ${clip}`)
@@ -107,7 +107,7 @@ function basinContents(c: Ctx, basin: BasinSpec, groups: ReadonlyArray<{ readonl
 function washDishes(c: Ctx, basin: BasinSpec, rack: Vec3[]): void {
   c.add('uses', {
     id: 'wash_dishes', do: 'wash', fixture: 'tap', surface: 'dishes', clip: 'wash_dishes', label: 'use.wash_dishes',
-    needs: [...DISH_NEEDS], dose: { need: 0 }, dishes: { ids: [...DISHES], basin: basin.id, rack },
+    needs: [...DISH_NEEDS], dose: { need: 0 }, dishes: { ids: [...DISHES], basin: basin.id, rack }, rinse: { clip: 'rinse_dish', seconds: scrubSecondsOf('rinse_dish') },
   })
 }
 
