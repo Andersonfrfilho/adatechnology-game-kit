@@ -1,9 +1,7 @@
 import type { DestructibleSpec, TestableItem } from '@adatechnology/game-contracts'
 
-import { residentialItems } from '@adatechnology/game-floorplan-residential'
-
 import { planFurnitureSeats } from '../furniture/plan-uses.js'
-import { furnitureSpec } from '../furniture/spec.js'
+import { furnitureCatalogEntry, furnitureSpec } from '../furniture/spec.js'
 import type { FurnitureCatalogEntry, FurnitureSpecOptions } from '../furniture/spec.js'
 import type { Three } from '../kernel-types.js'
 import type * as THREE_NS from 'three'
@@ -29,7 +27,7 @@ export type FurnitureItemsOptions = {
  */
 export const furnitureItems = (options: FurnitureItemsOptions): TestableItem[] =>
   options.types.map((type) => {
-    const entry = (options.catalog ?? (residentialItems as unknown as readonly FurnitureCatalogEntry[])).find((item) => item.type === type)
+    const entry = furnitureCatalogEntry(type, options.catalog)
     // where a body sits or lies on it (a swing, a sun lounger): the host's seating plays it (CLAUDE.md §18)
     const seats = entry ? planFurnitureSeats(type, entry) : []
     return {

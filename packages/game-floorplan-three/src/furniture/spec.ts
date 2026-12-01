@@ -468,11 +468,18 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
  * @example
  * const { spec, build, top } = furnitureSpec(THREE, 'bookcase') // 1.2 x 0.35 x 2 m, boards and books
  */
+/**
+ * The catalogue entry of a type: of the catalogue given, or of the default one (`residentialItems`, deprecated: pass the catalogue). The one place that default is read,
+ * so whoever needs the size of a piece (the spec, the seats of the test area) asks here.
+ */
+export const furnitureCatalogEntry = (type: string, catalog?: readonly FurnitureCatalogEntry[]): FurnitureCatalogEntry | undefined =>
+  (catalog ?? (residentialItems as unknown as readonly FurnitureCatalogEntry[])).find((i) => i.type === type)
+
 export function furnitureSpec(THREE: Three, type: string, opts: FurnitureSpecOptions = {}): FurnitureSpecResult {
   const renderer = rendererOf(THREE, opts.document)
   const ent = renderer.types[type]
   if (!ent) throw new Error(`game-floorplan-three: no builder for the furniture type "${type}"`)
-  const entry = (opts.catalog ?? (residentialItems as unknown as readonly FurnitureCatalogEntry[])).find((i) => i.type === type)
+  const entry = furnitureCatalogEntry(type, opts.catalog)
   const w = opts.w ?? entry?.w
   const d = opts.d ?? entry?.d
   const h = opts.h ?? entry?.h
