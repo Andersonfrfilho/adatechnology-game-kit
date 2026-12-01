@@ -106,11 +106,14 @@ function brokenPartByPart(type: string, wide: number, deep: number, tall: number
 }
 
 describe('every piece of furniture of the catalogue, broken part by part', () => {
-  it.each(SIZES)('%s: no piece at rest is spun up when a part of it breaks', (_, wide, deep, tall) => {
-    const spun = types.flatMap((type) => {
+  it.each(SIZES)('%s: no piece at rest is spun up when a part of it breaks', async (_, wide, deep, tall) => {
+    const spun: string[] = []
+    for (const type of types) {
       const worst = brokenPartByPart(type, wide, deep, tall)
-      return worst && worst.gain > EARLY_GAIN ? [`${type}: ${worst.what}`] : []
-    })
+      if (worst && worst.gain > EARLY_GAIN) spun.push(`${type}: ${worst.what}`)
+      // the catalogue takes over a minute at a size: the runner's reply to the worker is read between two pieces, before its 60 s timer fires
+      await new Promise((resolve) => setImmediate(resolve))
+    }
     expect(spun).toEqual([])
   })
 })
