@@ -76,3 +76,28 @@ describe('the perf channel: allocation per frame and per system (heap reader)', 
     expect(log.entries({ channel: 'perf', type: 'perf_second' })[0]?.data).not.toHaveProperty('allocKBAvg')
   })
 })
+
+describe('the perf channel: a collection in a slow frame names what filled the heap (gc_pause)', () => {
+  it('a slow frame a collection ran in is followed by a gc_pause line with the KB each system allocated since the collection before', () => {
+    const { frame, log } = setup()
+    for (let index = 0; index < 10; index++) frame({ 'smoke.confine': 300 * 1024, 'room.render': 10 * 1024 })
+    // the heap drops in the middle of the frame: a collection ran, and the frame took 80 ms
+    frame({ 'smoke.confine': 300 * 1024, 'physics.step': -8 * 1024 * 1024 }, 80)
+    frame({ 'room.render': 1024 })
+    const pauses = log.entries({ channel: 'perf', type: 'gc_pause' })
+    expect(pauses).toHaveLength(1)
+    const data = pauses[0]!.data as { allocatedSinceLastKB: Record<string, number>; workMs: number }
+    expect(data.workMs).toBe(80)
+    expect(Object.keys(data.allocatedSinceLastKB)[0]).toBe('smoke.confine')
+    expect(data.allocatedSinceLastKB['smoke.confine']).toBeGreaterThanOrEqual(3000)
+    expect(log.entries({ channel: 'perf', type: 'slow_frame' })[0]!.data).toMatchObject({ gc: true })
+  })
+
+  it('a quick frame a collection ran in writes no gc_pause line (collections are many; only the ones that cost a frame are named)', () => {
+    const { frame, log } = setup()
+    for (let index = 0; index < 5; index++) frame({ 'smoke.confine': 300 * 1024 })
+    frame({ 'physics.step': -8 * 1024 * 1024 }, 10)
+    frame({ 'room.render': 1024 })
+    expect(log.entries({ channel: 'perf', type: 'gc_pause' })).toHaveLength(0)
+  })
+})

@@ -148,6 +148,8 @@ const room = explainingBootErrors(locale, () => createTestRoom({
   graphics: params.get('graphics') === '1' || (params.get('graphics') !== '0' && !navigator.webdriver) ? { calibrate: deferred ? 'manual' : 'idle' } : false,
   arenaSize: arena >= 14 && arena <= 200 ? arena : undefined,
   ui: params.get('ui') !== '0',
+  // ?perf=work: the perf lines also count the rays and queries each system asks for a frame (off, nothing is counted)
+  perfWork: params.get('perf') === 'work',
   // with the SDK modules, the ids and the area exist only after the loader ran: __roomStart handles them
   initial: !deferred && items ? items.split(',').filter(Boolean) : undefined,
   area: !deferred ? (params.get('area') ?? undefined) : undefined,

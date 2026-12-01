@@ -3,42 +3,19 @@
 // needs some is listed, not skipped in silence), loads the module into a room and, for every catalogue item, spawns it, runs the frames, clears the room and checks:
 // the geometries, materials and textures the item brought are disposed (none the scene still draws), the physics world holds the bodies it held before, and the scene
 // the nodes it had. No GPU: the renderer is a stub (CLAUDE.md §9); what three.js holds on the GPU follows from `dispose`, which this checks.
-import { readdirSync, readFileSync, existsSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
-
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { KIT_WORLD, createPhysicsLoop } from '@adatechnology/game-physics'
+import { KIT_WORLD } from '@adatechnology/game-physics'
 import { createJoltEngine } from '@adatechnology/game-physics-jolt'
-import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import type { TestableModule } from '@adatechnology/game-contracts'
 
-/** The factories that need options the test cannot guess (they are checked where they are built with them): a list that only shrinks. */
-const NEEDS_OPTIONS = ['game-crowd-three createCrowdTestModule', 'game-items-three createItemsTestModule', 'game-characters-three createAvatarTestModule']
-const ROOT = resolve(import.meta.dirname, '../../..')
+import { FRAME, NEEDS_OPTIONS, factories, roomOn } from './support/modules'
+
 const FRAMES = 30
-const FRAME = 1 / 60
 
 type Resource = THREE.BufferGeometry | THREE.Material | THREE.Texture
-type Factory = { readonly pkg: string; readonly name: string; readonly create: (options: object) => TestableModule }
-
-/** Every `create…TestModule` of every package that exports `./testing`. */
-async function factories(): Promise<Factory[]> {
-  const found: Factory[] = []
-  for (const dir of readdirSync(join(ROOT, 'packages')).sort()) {
-    const manifest = join(ROOT, 'packages', dir, 'package.json')
-    if (!existsSync(manifest)) continue
-    const exports = (JSON.parse(readFileSync(manifest, 'utf8')) as { exports?: Record<string, { import?: string }> }).exports
-    const entry = exports?.['./testing']?.import
-    if (!entry) continue
-    const loaded = (await import(pathToFileURL(join(ROOT, 'packages', dir, entry)).href)) as Record<string, unknown>
-    for (const [name, value] of Object.entries(loaded)) if (/^create\w*TestModule$/.test(name) && typeof value === 'function') found.push({ pkg: dir, name, create: value as Factory['create'] })
-  }
-  return found
-}
 
 const resourcesOf = (root: THREE.Object3D): Set<Resource> => {
   const found = new Set<Resource>()
@@ -98,10 +75,7 @@ describe('cleanup of every catalogue item of every testing module (the room leav
         return
       }
       const world = engine.createWorld({ ...KIT_WORLD })
-      const container = document.createElement('div')
-      document.body.appendChild(container)
-      const renderer = { domElement: document.createElement('canvas'), shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
-      const room = createTestRoom({ THREE, container, locale: 'en', catalog: [], renderer, ui: false, physics: createPhysicsLoop(world) })
+      const room = roomOn(world)
       const failures: string[] = []
       const started = performance.now()
       const items = module.items('en')

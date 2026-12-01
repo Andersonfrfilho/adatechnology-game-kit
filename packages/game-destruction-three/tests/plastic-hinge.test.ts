@@ -157,5 +157,72 @@ describe('a pipe holed at one height bends there and comes down, leaning on what
     expect(tilt(leaning), 'it went over about the cut').toBeGreaterThan(60)
     renderer.dispose()
   })
-})
 
+  it('a pole cut low in a tall foot (the padrão: its foot is cast with the lowest stretch, 90 cm): once the rounds cut its bars it goes over about the cut, through the foot above the cut, and lies down', () => {
+    const world = createDestruction({ seed: 3 })
+    const scene = new THREE.Scene()
+    const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world, eventBudgetMs: Infinity })
+    const cage = { reinforcement: { material: 'steel', spacing: 0.1, diameter: 0.01 }, units: { size: [0.1, 0.1, 0.3] as Vec3, bond: 'stack' as const, mortar: 'concrete' }, structure: { role: 'column' as const } }
+    const parts: PartSpec[] = [{ id: 'foot', material: 'concrete', shape: { kind: 'box', size: [0.3, 0.9, 0.3] }, position: [0, 0.45, 0], mass: 190, anchored: true, ...cage }]
+    const joints: JointSpec[] = []
+    let below = 'foot'
+    for (let k = 0; k < 8; k++) {
+      const id = `shaft_${k}`
+      parts.push({ id, material: 'concrete', shape: { kind: 'box', size: [0.26, 0.7, 0.26] }, position: [0, 0.9 + 0.7 * (k + 0.5), 0], mass: 26, ...cage })
+      joints.push({ a: below, b: id, kind: 'rebar' })
+      below = id
+    }
+    world.add({ name: 'pole', fixed: true, parts, joints }, { id: 'pole', position: [0, 0, 0] })
+    const root = new THREE.Group()
+    const meshes: Record<string, THREE.Mesh | THREE.Mesh[]> = {}
+    for (const part of parts) {
+      const size = part.shape.kind === 'box' ? part.shape.size : [0.3, 0.3, 0.3]
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]))
+      mesh.position.set(...(part.position as Vec3))
+      root.add(mesh)
+      meshes[part.id] = mesh
+    }
+    // the foot is drawn as the padrão's is: its block, and the collar at the seam the stretch above stands on (each a fixed body of its own, 55 cm over the cut)
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.32))
+    collar.position.set(0, 0.87, 0)
+    root.add(collar)
+    meshes.foot = [meshes.foot as THREE.Mesh, collar]
+    scene.add(root)
+    root.updateMatrixWorld(true)
+    renderer.bind('pole', root, { parts: meshes })
+    const events: DestructionEvent[] = []
+    world.on('*', (e) => events.push(e))
+    const run = (seconds: number): void => {
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        world.update(1 / 60)
+        renderer.update(1 / 60)
+      }
+    }
+    run(0.5)
+    for (let k = 0; k < 160 && !events.some((e) => e.type === 'yield'); k++) {
+      world.shoot([0.1 * ((k % 3) - 1), 0.3 + 0.006 * (k % 4), 3], [0, 0, -1], 2000, 7.62, 'test')
+      run(0.05)
+    }
+    run(1)
+    const leaning = renderer.pieces().find((p) => p.objectId !== 'pole')!
+    expect(leaning, 'what stood above the cut came loose').toBeDefined()
+    // more of the foot above the cut is shot away while the pole leans on its bars: its fixed bodies are made again
+    const chips = events.filter((e) => e.type === 'chip').length
+    for (let k = 0; k < 60 && events.filter((e) => e.type === 'chip').length < chips + 2; k++) {
+      world.shoot([0, 0.55 + 0.1 * (k % 3), 3], [0, 0, -1], 2000, 7.62, 'test')
+      run(0.05)
+    }
+    expect(events.filter((e) => e.type === 'chip').length, 'the foot above the cut was chipped again').toBeGreaterThan(chips)
+    for (let k = 0; k < 120 && heldBy(leaning) > 0; k++) {
+      world.shoot([0.1 * ((k % 3) - 1), 0.3 + 0.006 * (k % 4), 3], [0, 0, -1], 2000, 7.62, 'test')
+      run(0.05)
+    }
+    expect(heldBy(leaning), 'every bar cut').toBe(0)
+    run(5)
+    expect(tilt(leaning), 'it went over about the cut, not propped on the foot above it').toBeGreaterThan(60)
+    // once it let go of the hinge and lies down it meets the stub again (CLAUDE.md §12: nothing goes through what is solid): it passes through none of it any more
+    const engine = (renderer as unknown as { pieceSys: { engine: { links: Map<Piece, { through?: readonly number[] }> } } }).pieceSys.engine
+    expect(engine.links.get(leaning)?.through ?? [], 'it passes through nothing once it lies down').toEqual([])
+    renderer.dispose()
+  })
+})
