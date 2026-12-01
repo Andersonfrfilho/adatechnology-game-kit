@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 
-import { toWorldLens, VIEW_HOLD } from '../src'
+import { toWorldLens } from '../src'
 import { createWeaponsTestModule } from '../src/testing'
 import { roomPhysics } from './support/room-physics'
 
@@ -65,7 +65,7 @@ describe('the shot leaves the muzzle of the model in the hands', () => {
         const mark = markOf(room.scene)
         expect(mark, weapon).not.toBeNull()
         // in first person the gun is drawn through its lens: the tracer leaves where the world sees the muzzle as drawn, through the view the shot left from (its kick turns it after)
-        const seen = view === 'first' ? toWorldLens(shotView!, mark!.clone(), shotView!.fov, VIEW_HOLD[weapon === 'glock_17' ? 'handgun' : 'long'].fov) : mark!
+        const seen = view === 'first' ? toWorldLens(shotView!, mark!.clone(), shotView!.fov, shotView!.fov) : mark!
         expect(tracerStart(room.scene)?.distanceTo(seen), `${view} ${weapon}`).toBeLessThan(0.002)
         expect(emit.mock.calls.some(([kind]) => kind === 'flash'), weapon).toBe(false)
         for (let i = 0; i < 30; i++) room.update(1 / 60)

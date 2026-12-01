@@ -14,7 +14,7 @@ import type { FxLayers } from './fx/layers'
 import type { AttachmentModelRegistry, LaserRaycast } from './models/attachments/types'
 import { IN_HAND_NODE_NAME } from './laser-raycast'
 import { BODY_HOLD, createEyeFrame, placeOnBody, placeStowed, reachScale } from './fx/body-hold'
-import { placeInView, toWorldLens, VIEW_HOLD } from './fx/view-hold'
+import { placeInView } from './fx/view-hold'
 import { holdOfProp, oneHandHold, targetsOf } from './fx/hand-hold'
 import type { Hold } from './fx/hand-hold'
 import { TOOL_MOTIONS, sampleToolMotion } from './fx/tool-motion'
@@ -230,14 +230,15 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const pointForward = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
   // the front end of the prop in its own space (x along it)
   const frontOf = new THREE.Vector3()
-  // first person: the tool and the arms are drawn on the first-person layer through the lens of a tool in one hand (`VIEW_HOLD.tool`), carried point up
+  // first person: the tool and the arms are drawn on the first-person layer through the world's lens, held as a tool in one hand (`VIEW_HOLD.tool`), carried point up
   const restBox = new THREE.Box3()
   const noMotion = new THREE.Vector3()
   const gripBefore = new THREE.Vector3()
   const gripAfter = new THREE.Vector3()
   let inLens = false
   const setLens = (on: boolean): void => {
-    if (on !== inLens) options.viewmodelFov?.(on ? VIEW_HOLD.tool.fov : null)
+    // through the world's own lens: the tool and the arms at their real size
+    if (on !== inLens) options.viewmodelFov?.(on ? ((camera as THREE_NS.PerspectiveCamera).fov ?? null) : null)
     inLens = on
     const layer = on ? FIRST_PERSON_LAYER : 0
     hand.traverse((node) => node.layers.set(layer))
@@ -311,7 +312,6 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     mesh.name = 'casing'
     hand.updateMatrixWorld(true)
     const from = model.localToWorld(new THREE.Vector3(frontOf.x - lengthMetres * 0.4, frontOf.y + 0.02, 0.015))
-    if (inLens) toWorldLens(camera, from, (camera as THREE_NS.PerspectiveCamera).fov ?? 72, VIEW_HOLD.tool.fov)
     const scatter = new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(2 * EJECT_SCATTER)
     const velocity = ejectDirection(THREE, 'right').add(scatter).normalize().multiplyScalar(1.5 + random() * 0.6).applyQuaternion(model.getWorldQuaternion(q2))
     throwBody('casing', mesh, from, velocity, radius)
@@ -394,7 +394,6 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       if (!model || !def || !SPOUTS.has(def.action.kind)) return null
       hand.updateMatrixWorld(true)
       const at = model.localToWorld(v.copy(frontOf))
-      if (inLens) toWorldLens(camera, at, (camera as THREE_NS.PerspectiveCamera).fov ?? 72, VIEW_HOLD.tool.fov)
       const along = v2.set(1, 0, 0).applyQuaternion(model.getWorldQuaternion(q2)).normalize()
       return { position: [at.x, at.y, at.z], direction: [along.x, along.y, along.z], drawsFlash: false }
     },
