@@ -35,12 +35,6 @@ const CLIP_CASCADE = 5
 const FALL_SECONDS = 0.3
 /** The builder's eyes in the head's own frame (best-builder: eyes at y 1.815, z about 0.16). */
 const BUILDER_EYE = [0, 1.815, 0.16] as const
-/**
- * Metres in front of the eyes the first-person view cuts the trunk: what is behind them (shoulders, collar, back, the top of the hips) a real head hides from its own
- * eyes, and the shirt front pokes only a centimetre past them, a crust of the hollow trunk a look down drew edge-on as a thin blade across the view. A trunk part
- * is drawn for the eye only when it reaches further out than this (a belly does).
- */
-const EYE_CLIP_AHEAD = 0.04
 const EYE_OFFSET = [0, -0.068, 0] as const // brings the measured standing eye (1.768 m) to about 1.70 m
 const EYE_BOB = 0.5
 
@@ -334,9 +328,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const headHider = createHeadHider([rig.headG as unknown as THREE_NS.Object3D, ...(rig.neck ? [rig.neck as unknown as THREE_NS.Object3D] : [])])
   // the body's arms, from the shoulders: hidden from the eye when the view draws arms of its own (`AvatarViewOptions.arms`)
   const armsHider = createHeadHider(rig.arms.map((arm) => arm.g as unknown as THREE_NS.Object3D))
-  // the trunk: the upper body and the hips drawn on the figure itself (the legs are groups of their own and stay whole)
+  // the whole body below the head: the upper body, the hips drawn on the figure itself and the legs, cut alike so they meet as one body for the eye
   const hips = (rig.fig as unknown as THREE_NS.Object3D).children.filter((child) => (child as THREE_NS.Mesh).isMesh)
-  const eyeClip = createEyeClip(THREE, { roots: [rig.upper as unknown as THREE_NS.Object3D, ...hips], lensRoots: rig.legs.map((leg) => leg.g as unknown as THREE_NS.Object3D), eye: eyeSocket, front: rig.upper as unknown as THREE_NS.Object3D, behind: -EYE_CLIP_AHEAD })
+  const eyeClip = createEyeClip(THREE, { roots: [rig.upper as unknown as THREE_NS.Object3D, ...hips, ...rig.legs.map((leg) => leg.g as unknown as THREE_NS.Object3D)], neck: rig.headG as unknown as THREE_NS.Object3D })
   const eyeLocal = new THREE.Vector3()
   let bob = 0 // the vertical bob the gait adds to the hips target, taken off the eye by `1 - eyeBob`
   let hipWithoutBob: number | null = null // the hips' cascade run again on the target with no bob, so the bob left after smoothing can be told apart
