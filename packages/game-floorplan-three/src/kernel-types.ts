@@ -300,6 +300,8 @@ export interface BuilderOptions {
   tablecloth?: boolean
   noChairs?: boolean
   oneSide?: boolean
+  /** A desk's drawer: a case under the top on the right of the knee space, its front pulled out by hand (`PLAN_FURNITURE_HAND_PARTS`). */
+  drawer?: boolean
   headboard?: boolean
   backrest?: boolean
   column?: boolean

@@ -56,6 +56,11 @@ export function installFurnitureBuilders(K: Kernel, shared: Shared): void {
       if (o.round) { lc('wood', 0, h - 0.04, 0, w / 2, 0.04, wood); lc('wood', 0, 0, 0, 0.05, h - 0.04, sh(wood, 0.7)); lc('wood', 0, 0, 0, w * 0.3, 0.03, sh(wood, 0.7)); }
       else { lb('wood', 0, h - 0.04, 0, w, 0.04, d, wood); for (const sx of [-1, 1]) for (const sz of [-1, 1]) lb('wood', sx * (w / 2 - 0.06), 0, sz * (d / 2 - 0.06), 0.05, h - 0.04, 0.05, sh(wood, 0.75)); }
       if (o.tablecloth) lb('fabric', 0, h, 0, w * 0.7, 0.005, d * 0.95, paletteColor(M, 'fabric_accent', 0xd8c8a8));
+      if (o.drawer && !o.round && !M.visorScene) { // (the Visor's scene keeps the team's plain desk) case hung under the top beside the knee space, 15 mm clear of the legs (touching one, a leg and the case pushed each other apart in the solver), its front 1 mm into the case so the two faces never share a plane
+        const cw = Math.min(0.42, w / 2 - 0.175), cx = w / 2 - 0.1 - cw / 2, ch = 0.14, cy = h - 0.04 - ch, back = -d / 2 + 0.1, front = d / 2 - 0.01;
+        lb('wood', cx, cy, (back + front) / 2, cw, ch, front - back, sh(wood, 0.9));
+        lb('wood', cx, cy + 0.015, front + 0.005, cw - 0.03, ch - 0.03, 0.012, sh(wood, 1.12)); lc('metal', cx, cy + ch / 2 - 0.015, front + 0.02, 0.015, 0.02, 0xb0a070, PE);
+      }
       if (o.noChairs) return;
       const chair = (u: number, v: number, g: number): void => { const C = { x: M.x + u * Math.cos(M.ry) + v * Math.sin(M.ry), z: M.z - u * Math.sin(M.ry) + v * Math.cos(M.ry), ry: M.ry + g, base: M.base, palette: M.palette }, k = kk(C, A);
         k.b('wood', 0, 0.44, 0, 0.42, 0.04, 0.42, chairColor); for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.b('wood', sx * 0.18, 0, sz * 0.18, 0.035, 0.44, 0.035, sh(chairColor, 0.7)); k.b('wood', 0, 0.48, -0.19, 0.42, 0.45, 0.03, chairColor); };
@@ -138,7 +143,13 @@ export function installFurnitureBuilders(K: Kernel, shared: Shared): void {
     },
     box(M, A) { const { b: lb, c: lc } = kk(M, A), w = M.w, d = M.d; lb('metal', 0, 1.95, -d / 2, 0.06, 0.06, 0.06, 0x9aa0a4); lc('metal', 0, 1.85, -d / 2 + 0.12, 0.08, 0.03, 0xb0b4b8); lb('metal', 0, 1.93, -d / 2 + 0.06, 0.02, 0.02, 0.12, 0x9aa0a4); lc('metal', 0, 0.005, 0, 0.05, 0.005, 0x4a4a4a); for (const [u, v, ww, dd] of [[-w / 2, 0, 0.02, d], [0, d / 2, w, 0.02]]) { lb('glass', u, 0.05, v, ww, 1.9, dd, 0xffffff); lb('metal', u, 1.95, v, ww + 0.01, 0.03, dd + 0.01, 0x9aa0a4); } },
     washing_machine(M, A) { const { b: lb, c: lc } = kk(M, A), w = M.w, d = M.d, h = M.h; lb('plain', 0, 0, 0, w, h, d, 0xeeeeea); lc('metal', 0, h * 0.45, d / 2 + 0.005, w * 0.32, 0.03, 0x9aa0a4, PE); lc('glass', 0, h * 0.45, d / 2 + 0.02, w * 0.26, 0.02, 0xffffff, PE); lb('plain', 0, h - 0.18, d / 2 + 0.005, w - 0.1, 0.1, 0.01, 0x3a3a40); },
-    hamper(M, A) { const { c: lc } = kk(M, A), r = M.visorScene ? M.w / 2 : Math.min(M.w, M.d) / 2; lc('plain', 0, 0, 0, r, M.h, paletteColor(M, 'fabric_accent', 0x9a8a6a)); lc('plain', 0, M.h - 0.01, 0, r - 0.03, 0.02, 0x2a2a2a); }, // (outside the Visor's scene the round basket fits its footprint's narrow side: it stood 2.5 cm in the wall behind it)
+    hamper(M, A) { // basket and its lid, hinged at the back and lifted by hand (part lid_<id>, PLAN_FURNITURE_HAND_PARTS); the Visor's scene keeps the team's basket
+      if (M.visorScene) { const { c: lc } = kk(M, A), r = M.w / 2; lc('plain', 0, 0, 0, r, M.h, paletteColor(M, 'fabric_accent', 0x9a8a6a)); lc('plain', 0, M.h - 0.01, 0, r - 0.03, 0.02, 0x2a2a2a); return; }
+      const K = kit2(M, A), r = Math.min(M.w, M.d) / 2, color = paletteColor(M, 'fabric_accent', 0x9a8a6a), rim = M.h - 0.03;
+      K.c('plain', 0, 0, 0, r, rim, color); K.c('plain', 0, rim, 0, r - 0.03, 0.002, 0x2a2a2a); // (the dark inside 2 mm over the basket's top, under the lid)
+      K.part('lid', 0, rim + 0.005, -r, () => { K.c('plain', 0, rim + 0.005, 0, r + 0.005, 0.025, sh(color, 0.9)); K.c('plain', 0, M.h, r * 0.7, 0.02, 0.012, sh(color, 0.6)); },
+        { id: 'lid_' + M.seed, lid: { hand: [0, 0.03, r * 1.7] }, opens: { type: 'swing', axis: [1, 0, 0], angle: -1.75 } });
+    }, // (outside the Visor's scene the round basket fits its footprint's narrow side: it stood 2.5 cm in the wall behind it)
     trash_bin(M, A) { const { c: lc } = kk(M, A); lc('plain', 0, 0, 0, M.w / 2, M.h, 0x6a6c6e); lc('plain', 0, M.h, 0, M.w / 2 + 0.01, 0.025, 0x4a4c4e); },
     plant(M, A) { const { b: lb, c: lc } = kk(M, A), r = Math.min(M.w, M.d) / 2, ph = Math.min(0.3, M.h * 0.4); lc('plain', 0, 0, 0, r * 0.8, ph, 0xb06a46); lc('plain', 0, ph, 0, r * 0.7, 0.02, 0x3a2a1e); const green = paletteColor(M, 'plant', 0x3a6a34); for (let k = 0; k < 5; k++) { const a = k * 1.3; A.leaf(M, Math.cos(a) * r * 0.35, (M.y || 0) + ph, Math.sin(a) * r * 0.35, r * 1.1, M.h - ph, k % 2 ? green : sh(green, 0.8), a, 0.25); } },
     floor_lamp(M, A) { const { c: lc } = kk(M, A); lc('plain', 0, 0, 0, 0.14, 0.03, 0x2a2a2a); lc('metal', 0, 0.03, 0, 0.012, M.h - 0.35, 0x8a7a5a); _q.identity(); put('fabric', 'cone', M.x, M.base + (M.y || 0) + M.h - 0.2, M.z, _q, 0.4, 0.3, 0.4, 0xe0d2a8); },

@@ -359,6 +359,8 @@ export interface KernelInteractionItems {
 export interface KernelInteractionFittings {
   gatesInteractive(): void
   mailboxInteractive(): void
+  /** E lifts and lowers the lid of a plan piece (a hamper, the hatch of a water tank): the part `lid_<id>` with `meta.lid`, the hand on `meta.lid.hand`. */
+  lidsInteractive(): void
   /** E opens and closes the door of a piece a person walks into (`walkInSolids`); the door's collider goes off while it is open. */
   walkInInteractive(): void
   placeSwitches(): void
