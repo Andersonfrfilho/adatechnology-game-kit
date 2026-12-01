@@ -121,7 +121,7 @@ window.__joltBoot = () => (() => {
     format: 'iife',
     platform: 'browser',
     target: 'es2020',
-    minify: true,
+    ...(process.env.ROOM_PROFILE === '1' ? { minify: false, keepNames: true, sourcemap: 'inline', sourcesContent: false } : { minify: true }),
     external: ['node:module'],
     alias: { '@adatechnology/game-physics-jolt': join(pkg('game-physics-jolt'), 'src/index.ts'), '@adatechnology/game-physics': join(pkg('game-physics'), 'src/index.ts') },
   })

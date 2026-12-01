@@ -70,7 +70,7 @@ export function sitesOf(head, place) {
   let total = 0
   /** @param {ProfileNode} node @param {string | undefined} site */
   const walk = (node, site) => {
-    const at = node.callFrame.lineNumber >= 0 && node.callFrame.url !== '' ? place(node.callFrame) ?? site : site
+    const at = node.callFrame.lineNumber >= 0 && node.callFrame.scriptId !== '0' ? place(node.callFrame) ?? site : site
     if (node.selfSize > 0) {
       total += node.selfSize
       const key = at ?? `(native) ${node.callFrame.functionName || '(anonymous)'}`
@@ -133,11 +133,11 @@ const sourceMapOf = async (cdp, scriptId) => {
 }
 
 /** Turns a frame into `packages/<pkg>/src/<file>.ts:<line> <function>` through its script's map, or the function and the bundle line without one. */
-const placerOf = async (/** @type {Cdp} */ cdp, /** @type {ProfileNode} */ head) => {
+const placerOf = async (/** @type {Cdp} */ cdp, /** @type {ProfileNode} */ head, /** @type {Map<string, { line: number, column: number }>} */ starts) => {
   /** @type {Set<string>} */
   const scripts = new Set()
   const gather = (/** @type {ProfileNode} */ node) => {
-    if (node.callFrame.url !== '') scripts.add(node.callFrame.scriptId)
+    if (node.callFrame.lineNumber >= 0 && node.callFrame.scriptId !== '0') scripts.add(node.callFrame.scriptId)
     node.children.forEach(gather)
   }
   gather(head)
@@ -145,7 +145,11 @@ const placerOf = async (/** @type {Cdp} */ cdp, /** @type {ProfileNode} */ head)
   const maps = new Map()
   for (const id of scripts) maps.set(id, await sourceMapOf(cdp, id).catch(() => undefined))
   return (/** @type {CallFrame} */ frame) => {
-    const entry = /** @type {{ originalSource?: string, originalLine?: number } | undefined} */ (maps.get(frame.scriptId)?.findEntry(frame.lineNumber, frame.columnNumber))
+    // a script inline in the HTML counts its lines from the document's top: the map counts from the script's
+    const start = starts.get(frame.scriptId) ?? { line: 0, column: 0 }
+    const line = frame.lineNumber - start.line
+    const column = line === 0 ? frame.columnNumber - start.column : frame.columnNumber
+    const entry = /** @type {{ originalSource?: string, originalLine?: number } | undefined} */ (maps.get(frame.scriptId)?.findEntry(line, column))
     const source = entry?.originalSource
     if (!source || entry?.originalLine === undefined) return `${frame.functionName || '(anonymous)'} (bundle:${frame.lineNumber + 1})`
     const file = source.includes('node_modules/') ? source.replace(/^.*node_modules\/(\.pnpm\/[^/]+\/node_modules\/)?/, '') : source.replace(/^.*?(packages|examples)\//, '$1/')
@@ -209,8 +213,11 @@ const measure = async (/** @type {{ browser: any, url: string, id: ScenarioId, s
     const { profile } = await cdp.send('HeapProfiler.stopSampling')
     await cdp.send('Tracing.end')
     await traced
+    /** @type {Map<string, { line: number, column: number }>} */
+    const starts = new Map()
+    cdp.on('Debugger.scriptParsed', (script) => starts.set(script.scriptId, { line: script.startLine, column: script.startColumn }))
     await cdp.send('Debugger.enable')
-    const { total, sites } = sitesOf(profile.head, await placerOf(cdp, profile.head))
+    const { total, sites } = sitesOf(profile.head, await placerOf(cdp, profile.head, starts))
     const gc = gcPausesOf(events)
     const isPrecise = seconds.some((second) => typeof second.allocKBAvg === 'number')
     const summary = summaryOf({ id: job.id, round: job.round, elapsed, intervals, seconds, gc, sampledBytes: total, isPrecise, errors })
