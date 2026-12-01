@@ -4,7 +4,7 @@
  * gave (`ModuleItemUse.effect`) is told and logged and a spent item leaves the world.
  */
 import type * as THREE_NS from 'three'
-import type { HandTargets, ModuleItemUse } from '@adatechnology/game-contracts'
+import type { HandPose, HandTargets, ModuleItemUse } from '@adatechnology/game-contracts'
 import type { ItemUsePlayer } from '@adatechnology/game-fluids'
 import { createHandUse } from '@adatechnology/game-items'
 import type { HandUseBody, HandUseDef, HandUseEvent } from '@adatechnology/game-items'
@@ -75,27 +75,54 @@ export const usedItemTargets = (root: THREE_NS.Object3D, grip: THREE_NS.Quaterni
 
 /** How far the fingers close with nothing in the hand (0 open, 1 a fist): a cup that holds water. */
 const CUPPED_GRIP = 0.35
+/** Half the gap between the middles of two palms cupped side by side, metres. */
+const CUPPED_HALF_GAP = 0.045
+/** How far the fingertips may rise toward the face as the hands come up to the mouth, radians. */
+const CUPPED_TILT_MAX = 0.7
 
 /**
- * The hands of a use with nothing in them (water drunk from the cupped hands, the hands washed): they go where the use's pose would put an item before the eye,
- * the same targets `usedItemTargets` gives for one held, so the pose moves the arms in both views. Its objects are its own and reused, frame after frame.
+ * The hands of a use with nothing in them (water drunk from the cupped hands, the hands washed): where the use's pose would put an item before the eye, the two palms
+ * side by side, facing up, the fingers ahead and rising toward the face as the pose lifts. One hand's frame (`HandPose`: +x to the knuckles, +y the back) serves both,
+ * since a left hand is its mirror. With `body` other than `two_hands` the right hand alone. Its objects are its own and reused, frame after frame.
  */
 export const createEmptyUseHands = (THREE: typeof THREE_NS): ((use: RoomUsePlayer, eye: THREE_NS.Object3D, yaw: number) => HandTargets) => {
-  const anchor = new THREE.Object3D()
-  const grip = new THREE.Quaternion()
+  const middle = new THREE.Vector3()
+  const side = new THREE.Vector3()
   const turn = new THREE.Quaternion()
   const tilt = new THREE.Quaternion()
-  const euler = new THREE.Euler()
+  const palm = new THREE.Quaternion()
+  const cupped = new THREE.Quaternion()
+  // fingers ahead (-z), back of the hand down (-y), little finger inward (-x) at yaw 0
+  cupped.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0)))
   const up = new THREE.Vector3(0, 1, 0)
+  const across = new THREE.Vector3(1, 0, 0)
+  const right: HandPose = { position: [0, 0, 0], quaternion: [0, 0, 0, 1] }
+  const left: HandPose = { position: [0, 0, 0], quaternion: [0, 0, 0, 1] }
+  const both: HandTargets = { R: right, L: left, grip: CUPPED_GRIP, gripL: CUPPED_GRIP }
+  const one: HandTargets = { R: right, grip: CUPPED_GRIP }
+  const place = (pose: HandPose, at: THREE_NS.Vector3): void => {
+    pose.position[0] = at.x
+    pose.position[1] = at.y
+    pose.position[2] = at.z
+    pose.quaternion[0] = palm.x
+    pose.quaternion[1] = palm.y
+    pose.quaternion[2] = palm.z
+    pose.quaternion[3] = palm.w
+  }
   return (use, eye, yaw) => {
     const pose = use.pose()
     // the pose is in the eye's frame turned by the body's yaw (x to the right, y up, z back toward the eye), as `followHeldTarget` reads it for a held item
     turn.setFromAxisAngle(up, yaw)
-    anchor.position.set(pose.position[0], pose.position[1], pose.position[2]).applyQuaternion(turn).add(eye.position)
-    grip.copy(turn).multiply(tilt.setFromEuler(euler.set(pose.rotation[0], pose.rotation[1], pose.rotation[2], 'XYZ')))
-    const hands = usedItemTargets(anchor, grip, use.body)
-    // nothing to close on: the fingers bend only into a cup
-    return { ...hands, grip: CUPPED_GRIP, ...(hands.L ? { gripL: CUPPED_GRIP } : {}) }
+    middle.set(pose.position[0], pose.position[1], pose.position[2]).applyQuaternion(turn).add(eye.position)
+    palm.copy(turn).multiply(tilt.setFromAxisAngle(across, Math.min(CUPPED_TILT_MAX, Math.abs(pose.rotation[0])))).multiply(cupped)
+    if (use.body !== 'two_hands') {
+      place(right, middle)
+      return one
+    }
+    side.set(CUPPED_HALF_GAP, 0, 0).applyQuaternion(turn)
+    place(right, middle.add(side))
+    place(left, middle.sub(side).sub(side))
+    return both
   }
 }
 

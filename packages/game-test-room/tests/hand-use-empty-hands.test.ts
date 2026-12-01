@@ -33,7 +33,7 @@ const basin = (): TestRoomItem => ({
 })
 
 /** Runs the cupped-hands use in `mode` and answers where the hands were sent against the use's pose point, at the moment the pose holds the hands up. */
-const handsOf = (mode: CameraMode): { right: number; left: number; use: string | undefined } => {
+const handsOf = (mode: CameraMode): { right: number; left: number; apart: number; backs: number[]; use: string | undefined } => {
   const room = makeRoom({ catalog: [...demoItems('en'), basin()], scenery: { table: null, shelf: null } })
   const body = new THREE.Group()
   const socket = new THREE.Object3D()
@@ -51,22 +51,28 @@ const handsOf = (mode: CameraMode): { right: number; left: number; use: string |
   for (let i = 0; i < 45; i++) room.update(1 / 60)
   const use = room.avatarState().itemUse
   const hands = reached as HandTargets | null
-  if (!use || !hands?.R) return { right: Infinity, left: Infinity, use: use?.id }
+  if (!use || !hands?.R || !hands.L) return { right: Infinity, left: Infinity, apart: 0, backs: [], use: use?.id }
   // the pose is in the eye's frame turned by the view's yaw: the point is the eye plus the pose turned by it
   const eye = room.camera.position
   const yaw = new THREE.Euler().setFromQuaternion(room.camera.quaternion, 'YXZ').y
   const aim = new THREE.Vector3(use.position[0], use.position[1], use.position[2]).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).add(eye)
-  const right = new THREE.Vector3(...hands.R.position).distanceTo(aim)
-  const left = hands.L ? new THREE.Vector3(...hands.L.position).distanceTo(aim) : Infinity
-  return { right, left, use: use.id }
+  const right = new THREE.Vector3(...hands.R.position)
+  const left = new THREE.Vector3(...hands.L.position)
+  // the back of each hand (+y of a hand's frame) in the world: down, the palm up holding the water
+  const backs = [hands.R, hands.L].map((hand) => new THREE.Vector3(0, 1, 0).applyQuaternion(new THREE.Quaternion(...hand.quaternion)).y)
+  return { right: right.distanceTo(aim), left: left.distanceTo(aim), apart: right.distanceTo(left), backs, use: use.id }
 }
 
 describe('a use with nothing in the hands moves the hands by its pose, in both views', () => {
   it.each(['first', 'third'] as const)('in %s person the cupped hands go where the pose of drinking from them puts them, both of them', (mode) => {
     const hands = handsOf(mode)
     expect(hands.use).toBe('drink_cupped_hands')
-    expect(hands.right).toBeLessThan(0.01)
-    // the other hand cups beside it
-    expect(hands.left).toBeLessThan(0.15)
+    // the palms side by side round the pose's point, a hand's width apart
+    expect(hands.right).toBeLessThan(0.06)
+    expect(hands.left).toBeLessThan(0.06)
+    expect(hands.apart).toBeGreaterThan(0.06)
+    expect(hands.apart).toBeLessThan(0.12)
+    // both palms up
+    for (const back of hands.backs) expect(back).toBeLessThan(-0.6)
   })
 })
