@@ -358,6 +358,15 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   eyeSocket.name = 'eye'
   eyeSocket.position.set(BUILDER_EYE[0] + eyeOffset[0], BUILDER_EYE[1] + eyeOffset[1], BUILDER_EYE[2] + eyeOffset[2])
   ;(rig.headG as unknown as THREE_NS.Object3D).children[0]!.add(eyeSocket)
+  // foam on the body goes in before the hiders and the eye clip take their drawables, so the head's foam is hidden from the eyes like the head
+  const bodyFoam = createBodyFoam(THREE, {
+    root,
+    head: rig.headG as unknown as THREE_NS.Object3D,
+    upper: rig.upper as unknown as THREE_NS.Object3D,
+    forearm: rig.arms[0]!.el as unknown as THREE_NS.Object3D,
+    handR: sockets.R,
+    handL: sockets.L,
+  })
   const headHider = createHeadHider([rig.headG as unknown as THREE_NS.Object3D, ...(rig.neck ? [rig.neck as unknown as THREE_NS.Object3D] : [])])
   // the body's arms, from the shoulders: hidden from the eye when the view draws arms of its own (`AvatarViewOptions.arms`)
   const armsHider = createHeadHider(rig.arms.map((arm) => arm.g as unknown as THREE_NS.Object3D))
@@ -789,14 +798,6 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
 
   // the places a weapon is put away, read off the body at rest before it ever moves
   const slots = createBodySlots(THREE, rig, root, heightScale)
-  const bodyFoam = createBodyFoam(THREE, {
-    root,
-    head: rig.headG as unknown as THREE_NS.Object3D,
-    upper: rig.upper as unknown as THREE_NS.Object3D,
-    forearm: rig.arms[0]!.el as unknown as THREE_NS.Object3D,
-    handR: sockets.R,
-    handL: sockets.L,
-  })
 
   return {
     root,

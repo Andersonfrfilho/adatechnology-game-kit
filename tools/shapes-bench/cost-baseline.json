@@ -3340,6 +3340,26 @@
       "draws": 8,
       "triangles": 432,
       "materials": 4
+    },
+    "items/model:soap": {
+      "draws": 1,
+      "triangles": 236,
+      "materials": 1
+    },
+    "items/model:shampoo": {
+      "draws": 4,
+      "triangles": 356,
+      "materials": 4
+    },
+    "items/model:toothpaste": {
+      "draws": 5,
+      "triangles": 228,
+      "materials": 5
+    },
+    "items/model:toothbrush": {
+      "draws": 5,
+      "triangles": 60,
+      "materials": 5
     }
   }
 }
