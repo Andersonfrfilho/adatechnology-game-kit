@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 
-import type { ItemControls, ItemControlsHost } from '@adatechnology/game-contracts'
+import type { ItemControls, ItemControlsHost, ModuleHost } from '@adatechnology/game-contracts'
 
 import type { RoomAvatar, TestRoomItem } from '../src'
 import { demoItems } from './fixtures/demo-items'
@@ -167,5 +167,24 @@ describe('eating with cutlery: the fork in the working hand, the food in the oth
     const { room } = setup(false)
     expect(room.useItem('eat_with_cutlery')).toBe(false)
     expect(room.log.entries({ type: 'used_item' })).toEqual([])
+  })
+})
+
+describe('the body steps up to a point and stops at what stands in front, never shoving it (the table the second can was on tipped over)', () => {
+  it('a hand sent to a point on the far side of a chair: the body stops at the chair and the chair stays where it was', () => {
+    const room = makeRoom({ catalog: demoItems('en'), scenery: { table: null, shelf: null } })
+    room.setAvatar(bodyWithArms())
+    let host: ModuleHost | null = null
+    room.loadModule({ id: 'probe', name: 'Probe', group: 'Probe', items: () => [], attach: (h) => ((host = h), () => undefined) })
+    const chair = room.spawn('chair', [0, 0, -1.6], 0)
+    for (let k = 0; k < 60; k++) room.update(1 / 60)
+    const at = chair.root.position.clone()
+    room.look([0, 1.65, -0.4], [0, 0.6, -2.3])
+    let acted = 0
+    expect((host as ModuleHost | null)?.gesture?.({ gesture: 'press', at: () => [0, 0.6, -2.3], onAct: () => void acted++ })).toBe(true)
+    for (let k = 0; k < 240; k++) room.update(1 / 60)
+    expect(acted).toBe(1)
+    expect(chair.root.position.distanceTo(at)).toBeLessThan(0.01)
+    expect(room.log.entries({ type: 'bump' })).toEqual([])
   })
 })

@@ -19,7 +19,7 @@ import { openingProgress } from './opening-progress'
 import { createEyePlacement } from './eye-placement'
 import { WATER_ENTRY_SPEED, WATER_SPLASH_SOUND, WAVE_GRIP, WAVE_WAKE, waterEntryAlong } from './water-entry'
 import type { WaterEntry } from './water-entry'
-import { createRoomHandWork } from './hand-work'
+import { createRoomHandWork, GESTURE_STEP_GAP } from './hand-work'
 import { partInspectOf } from './part-inspect'
 import type { Detonation, MountKind, Shot, TriggerResult, Use, WeaponState } from '@adatechnology/game-weapons'
 import { createItemUse, ITEM_USES, LIQUIDS, resolveStrings as resolveFluidStrings } from '@adatechnology/game-fluids'
@@ -1691,6 +1691,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     itemIdOf: (objectId) => entryOf(objectId)?.so.itemId,
     bag: { canBag: (objectId) => bag.canBag(objectId), pickObject: (objectId) => bag.pickObject(objectId) },
     pushing: () => push.active,
+    blocked: (x, z) => { for (const e of entries.values()) { const box = inTheWay(e, x, z, PLAYER_RADIUS + GESTURE_STEP_GAP); if (box && box.top - box.base >= STEP_OVER) return true } return false },
     action,
     say: (text) => say(text),
     t: (key) => t(key),
