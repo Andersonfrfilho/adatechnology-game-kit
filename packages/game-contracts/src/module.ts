@@ -542,8 +542,9 @@ export interface ModuleHost {
    */
   holdFrame?(hand?: ToolHand): HandPose | null
   /**
-   * Where a place on the player's body that takes a weapon put away is now (world space; `hip`, `back`): its origin just off the cloth, `quaternion` the body's turn (+z its front, -x the
-   * weapon side, y up). Null for a host with no body or a body without that place.
+   * Where a place on the player's body that takes a weapon put away is now (world space; `hip`, `back`), or where the ammunition is carried (`pouchChest`: the plate carrier's magazine row,
+   * `pouchBelt`: the pistol-magazine pouch on the belt, `pouchBag`: the dump bag at the hip; the top of what the pouch holds, where the hand closes on it): its origin just off the cloth,
+   * `quaternion` the body's turn (+z its front, -x the weapon side, y up). Null for a host with no body or a body without that place.
    */
   bodySlot?(slot: string): HandPose | null
   /**

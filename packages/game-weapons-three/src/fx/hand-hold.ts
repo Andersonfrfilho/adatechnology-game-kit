@@ -2,6 +2,7 @@ import type * as THREE_NS from 'three'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 import type { WeaponModel } from '../models'
 import type { HandWork } from './hand-work'
+import type { FeedSource } from './reload-feed'
 
 /**
  * How the hands take a tool, in metres of the model. Constants of the grip (the thickness of a palm against the thing it holds), not of any weapon: the models say where their grip is.
@@ -49,6 +50,8 @@ export interface HandAnchor {
   part: THREE_NS.Object3D
   offset: THREE_NS.Vector3
   quaternion: THREE_NS.Quaternion
+  /** The turn of `part` against the model root when the anchor was made: a hand on a part that turns (a bolt handle) turns with it. */
+  restTurn?: THREE_NS.Quaternion
 }
 
 /** Where the hands take a model. `leftMagazine` is where the supporting hand goes while the magazine is changed. */
@@ -63,6 +66,16 @@ export interface Hold {
   slideLeft?: { readonly part: THREE_NS.Object3D; readonly from: THREE_NS.Vector3; readonly to: THREE_NS.Vector3 } | null
   /** What the hands do to the parts the clips move (`handWorkOf`); empty until the viewmodel adds it. */
   works?: readonly HandWork[]
+  /** Where a reload takes what it loads from, and the place on the gun the hand brings it to (`reload-feed.ts`); absent until the viewmodel adds it. */
+  feed?: { readonly source: FeedSource; readonly receiver: HandAnchor | null } | null
+}
+
+/** The hand that is on its way to the body for the next magazine or round, and where it is now (world space). */
+export interface FeedHand {
+  readonly hand: 'L' | 'R'
+  readonly pose: HandPose
+  /** The anchor kind of the place it brings the item to: the work on that place is the trip's own. */
+  readonly receiver: string
 }
 
 type Three = typeof THREE_NS
@@ -78,7 +91,13 @@ export const handFrame = (THREE: Three, x: THREE_NS.Vector3, y: THREE_NS.Vector3
 /** The pose a `Hold` gives a hand now, in the world; `rootQuaternion` is the world rotation of the model root. */
 export const poseOf = (anchor: HandAnchor, rootQuaternion: THREE_NS.Quaternion): HandPose => {
   const position = anchor.part.localToWorld(anchor.offset.clone())
-  const q = rootQuaternion.clone().multiply(anchor.quaternion)
+  const q = rootQuaternion.clone()
+  if (anchor.restTurn) {
+    // the part's turn since the anchor was made, in the space of the model root
+    const turned = anchor.part.getWorldQuaternion(rootQuaternion.clone())
+    q.multiply(rootQuaternion.clone().invert().multiply(turned).multiply(anchor.restTurn.clone().invert()))
+  }
+  q.multiply(anchor.quaternion)
   return { position: [position.x, position.y, position.z], quaternion: [q.x, q.y, q.z, q.w] }
 }
 
@@ -92,17 +111,22 @@ export const blendPose = (THREE: Three, a: HandPose, b: HandPose, k: number): Ha
 }
 
 /** The targets of a hold: the right hand, the supporting hand (moved toward the magazine by `magazine` 0..1), the grip and the size of the hands. */
-export const targetsOf = (THREE: Three, hold: Hold, rootQuaternion: THREE_NS.Quaternion, magazine: number, weights?: readonly number[]): HandTargets => {
+export const targetsOf = (THREE: Three, hold: Hold, rootQuaternion: THREE_NS.Quaternion, magazine: number, weights?: readonly number[], feed?: FeedHand | null): HandTargets => {
   let right = hold.right ? poseOf(hold.right, rootQuaternion) : null
   let left: HandPose | null = null
   if (hold.left) {
     left = poseOf(hold.left, rootQuaternion)
     if (hold.leftMagazine && magazine > 0) left = blendPose(THREE, left, poseOf(hold.leftMagazine, rootQuaternion), magazine)
   }
+  if (feed) {
+    if (feed.hand === 'L') left = feed.pose
+    else right = feed.pose
+  }
   // the hand that works a part leaves what it was holding and goes to the part for as long as the clip moves it
   hold.works?.forEach((work, index) => {
     const k = weights?.[index] ?? 0
     if (k <= 0) return
+    if (feed && work.hand === feed.hand && work.id === feed.receiver) return
     const pose = poseOf(work.anchor, rootQuaternion)
     if (work.hand === 'R') right = right ? blendPose(THREE, right, pose, k) : pose
     else left = left ? blendPose(THREE, left, pose, k) : pose

@@ -1,5 +1,6 @@
 import { expect } from 'vitest'
 import * as THREE from 'three'
+import { createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar, TestRoom } from '@adatechnology/game-test-room'
 
@@ -40,3 +41,23 @@ export const step = (room: TestRoom, frames: number, each?: () => void): void =>
   }
 }
 export const keyR = (): boolean => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR' }))
+
+/** A room with the player's real body (its pouches, its arms): `view` is the camera the reload is watched from. */
+export function setupWithBody(view: 'first' | 'third'): { room: TestRoom; last: () => HandState; slotAt: (name: string) => THREE.Vector3 | null } {
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal })
+  rooms.push(room)
+  expect(room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal })).problems).toEqual([])
+  const avatar = createPlayerAvatar(THREE)
+  room.setAvatar(toRoomAvatar(avatar))
+  room.look([0, 1.7, 5], [0, 1.2, -11])
+  room.setCameraMode(view)
+  const slotAt = (name: string): THREE.Vector3 | null => {
+    const socket = (avatar.slot as (name: string) => THREE.Object3D | undefined)(name)
+    if (!socket) return null
+    socket.updateWorldMatrix(true, false)
+    return socket.getWorldPosition(new THREE.Vector3())
+  }
+  return { room, last: () => room.handState(), slotAt }
+}

@@ -44,6 +44,10 @@ export const sound = (t: number, id: string): AnimationEventSpec => {
   return lead ? { t, type: 'sound', data: { id }, lead } : { t, type: 'sound', data: { id } }
 }
 
+/** The trip of a hand to the body for what a reload loads (`fx/reload-feed.ts`): it leaves, closes on the item, puts it in and is back on the gun, at these times. */
+export const feedTrip = (fetch: number, grab: number, seat: number, done: number): AnimationEventSpec[] =>
+  [['fetch', fetch], ['grab', grab], ['seat', seat], ['done', done]].map(([step, t]) => ({ t: t as number, type: 'feed', data: { step } }))
+
 export const stage = (id: string, t: number): AnimationEventSpec => ({ t, type: STAGE_EVENT, data: { stage: id } })
 
 const valueAt = (tweens: readonly Tween[], t: number, includeInstants: boolean): number => {
