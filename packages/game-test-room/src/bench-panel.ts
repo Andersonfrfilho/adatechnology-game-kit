@@ -25,6 +25,8 @@ export interface BenchPanelOptions {
   onControl: (id: string, value: ControlValue) => void
   onLayer: (id: string, on: boolean) => void
   onAction: (id: string) => void
+  /** Under the room's counters, always shown with them (the room's GPU switch). */
+  readonly extra?: HTMLElement
 }
 
 export interface BenchPanel {
@@ -57,7 +59,7 @@ export function createBenchPanel(o: BenchPanelOptions): BenchPanel {
   const metricTitle = mk('div', 'sub', t('ui.metrics'))
   metricTitle.style.display = 'none'
   const metricList = mk('dl', 'tr-metrics')
-  element.append(mk('h3', undefined, t('ui.bench')), roomLine, body, metricTitle, metricList)
+  element.append(mk('h3', undefined, t('ui.bench')), roomLine, ...(o.extra ? [o.extra] : []), body, metricTitle, metricList)
 
   let shape = ''
   let hasRoom = false
