@@ -70,7 +70,9 @@ const MESH_ORIGIN: Vec3 = [0, 0, 0]
 const MESH_ROTATION: Quat = [0, 0, 0, 1]
 
 /** `top:0` is mesh 0 of the part `top`. */
-const partOfKey = (key: string): string => {
+const partOfKey = (named: string): string => {
+  // a second solid of the same mesh is named with a '+' after the key (`named`): it draws the same part
+  const key = named.replace(/\+*$/, '')
   const colon = key.lastIndexOf(':')
   // a key from a module of its own is the part id as it is: only a number after the last colon is a mesh number
   return colon < 0 || !/^\d+$/.test(key.slice(colon + 1)) ? key : key.slice(0, colon)

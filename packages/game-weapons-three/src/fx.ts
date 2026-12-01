@@ -1,4 +1,4 @@
-import type { HandTargets, HostEvent, HostTool, MuzzlePose, ToolHand } from '@adatechnology/game-contracts'
+import type { HandSeat, HandTargets, HostEvent, HostTool, MuzzlePose, ToolHand } from '@adatechnology/game-contracts'
 import { createBoxFx } from './box-fx'
 import type { WeaponFxOptions } from './box-fx'
 import { hasWeaponModel } from './models'
@@ -19,6 +19,8 @@ export interface WeaponFx {
   setCondition(condition: string): void
   /** Where the hands take the weapon (world space, read every frame after `update`): the grip and the forend of the model, or the handle of the generic prop; null with nothing in the hands. */
   handTargets(): HandTargets | null
+  /** Where the arms really took the hands (`HandSeat`): a tool rigid in the hand goes with it; a gun keeps its aim. */
+  seat(reached: Parameters<HandSeat>[0]): void
   /**
    * The muzzle of the weapon in the hands as drawn now (world space): the gallery model's mark, or the front of the generic prop; null for a tool that fires no shot. `hand: 'L'` is the
    * one of the left hand's weapon with a weapon in each hand.
@@ -73,6 +75,7 @@ const createHandFx = (options: WeaponFxOptions, layers: FxLayers, hand: ToolHand
     ...(options.physics ? { physics: options.physics } : {}),
     ...(options.contact ? { contact: options.contact } : {}),
     ...(options.bodyHold ? { bodyHold: options.bodyHold } : {}),
+    ...(options.bodySlot ? { bodySlot: options.bodySlot } : {}),
     ...(options.firstPerson ? { firstPerson: options.firstPerson } : {}),
     ...(options.viewmodelFov ? { viewmodelFov: options.viewmodelFov } : {}),
     ...(options.aim ? { aim: options.aim } : {}),
@@ -172,6 +175,10 @@ export function createWeaponFx(options: WeaponFxOptions): WeaponFx {
       if (supportL > 0.5) merged.gripL = HAND_HOLD.forend
       if (supportR > 0.5) delete merged.fingers
       return merged
+    },
+    seat: (reached) => {
+      if (model.inHand === null) box.seat(reached)
+      if (left && leftHeld() && left.model.inHand === null) left.box.seat(reached)
     },
     muzzle: (hand) => {
       const pair = hand === 'L' ? left : right

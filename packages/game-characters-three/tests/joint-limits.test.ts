@@ -75,3 +75,47 @@ describe('the first-person hand turns about its wrist joint', () => {
     hand.dispose()
   })
 })
+
+describe('the wrist limit is continuous and allocation free', () => {
+  it('a small turn of the wanted forearm moves the allowed one a small turn, with no jump, all around the edge of the range', () => {
+    const hand = new THREE.Quaternion()
+    const step = 0.2 * DEGREE
+    for (const side of ['R', 'L'] as const) {
+      // sweeps the wanted forearm around the hand's axis at 120° from it, far outside the range, and at 85°, just past the flexion edge
+      for (const cone of [120 * DEGREE, 85 * DEGREE]) {
+        let previous: THREE.Vector3 | null = null
+        let worst = 0
+        for (let turn = 0; turn <= 2 * Math.PI; turn += step) {
+          const forearm = new THREE.Vector3(Math.cos(cone), Math.sin(cone) * Math.cos(turn), Math.sin(cone) * Math.sin(turn))
+          const allowed = wristAllowedForearm(THREE, { forearm, hand, side }, new THREE.Vector3())
+          if (previous) worst = Math.max(worst, allowed.angleTo(previous))
+          previous = allowed
+        }
+        // the edge has a perimeter under 2π of turn: a step of the wanted direction moves the allowed one about as much, never a jump of several steps
+        expect(worst, `${side} ${cone}`).toBeLessThan(4 * step)
+      }
+    }
+  })
+
+  it('makes no new vectors or quaternions per call', () => {
+    const made = { vector: 0, quaternion: 0 }
+    const CountingVector = class extends THREE.Vector3 { constructor(...args: ConstructorParameters<typeof THREE.Vector3>) { super(...args); made.vector++ } }
+    const CountingQuaternion = class extends THREE.Quaternion { constructor(...args: ConstructorParameters<typeof THREE.Quaternion>) { super(...args); made.quaternion++ } }
+    const counting = { ...THREE, Vector3: CountingVector, Quaternion: CountingQuaternion } as unknown as typeof THREE
+    const params = { forearm: new THREE.Vector3(1, 0.4, -0.3), hand: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 2), side: 'R' as const }
+    const outVector = new THREE.Vector3()
+    const outQuaternion = new THREE.Quaternion()
+    // the first call may make the module's scratch
+    wristAnglesOf(counting, params)
+    wristAllowedForearm(counting, params, outVector)
+    limitHandToForearm(counting, params, outQuaternion)
+    made.vector = 0
+    made.quaternion = 0
+    for (let i = 0; i < 10; i++) {
+      wristAnglesOf(counting, params)
+      wristAllowedForearm(counting, params, outVector)
+      limitHandToForearm(counting, params, outQuaternion)
+    }
+    expect(made).toEqual({ vector: 0, quaternion: 0 })
+  })
+})

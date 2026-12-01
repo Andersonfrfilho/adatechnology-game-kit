@@ -10,7 +10,7 @@ import type { EnvironmentBus } from './environment'
 import type { HostSolid } from './footprint'
 import type { RainCover } from './rain-cover'
 import type { EffectSink } from './effects'
-import type { HandPose, HandTargetSource, MuzzleSource, ToolHand } from './hands'
+import type { HandPose, HandSeat, HandTargetSource, MuzzleSource, ToolHand } from './hands'
 import type { GaitId, SurfaceId } from './foley'
 import type { ContainerSpec } from './fluids'
 import type { DeferredQueue, DeferredQueueOptions, FramePhase } from './frame'
@@ -527,9 +527,10 @@ export interface ModuleHost {
   addObject?(itemId: string, place: { readonly position: Vec3; readonly rotationY?: number }): { readonly objectId: string; readonly root: unknown; remove(): void } | null
   /**
    * Lends the host the place of the hands for the tool in the module's hands (a weapon's grip and handguard): the host that draws the player's arms reads `source` every frame, after the
-   * frame hooks have run, and puts the hands there. Pass null (or call the returned function) to let go. A host without arms leaves it out.
+   * frame hooks have run, and puts the hands there. Pass null (or call the returned function) to let go. A host without arms leaves it out. `seat` is told where the hands ended
+   * (`HandSeat`), so a tool rigid in the hand goes with a hand the arm could not bring all the way; the host then reads `source` again for the other hand.
    */
-  setHandTargets?(source: HandTargetSource | null): () => void
+  setHandTargets?(source: HandTargetSource | null, seat?: HandSeat): () => void
   /**
    * Lends the host the muzzle of the tool the module draws in the hands: the host reads `source` at each shot and puts the tracer (and, unless the module draws one, the flash) there, at the
    * muzzle of the model and not at a guess in front of the eye. Pass null (or call the returned function) to let go. A host that draws no shot effects leaves it out.
@@ -680,6 +681,8 @@ export interface TestableModule<Context = unknown> {
   /** Catalogue tab the items go under. */
   group: string
   items(locale: string): TestableItem[]
+  /** The picture of each tool the module brings to the hotbar and the tool menu, by arsenal id (an image URL or inline `<svg…>`): also of a tool no item stands for (a fist, a generic gun). */
+  toolThumbnails?(): Readonly<Record<string, string>>
   scenarios?(locale: string): Array<ModuleScenario<Context>>
   /** How to set the area up when the host opens the module's group. Without it the host lays the items in rows. */
   area?(locale: string): ModuleArea

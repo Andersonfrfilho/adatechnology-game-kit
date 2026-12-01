@@ -1,5 +1,16 @@
 # @adatechnology/game-vehicles
 
+## 0.9.0
+
+### Minor Changes
+
+- 991b2e8: O interior de um veículo responde ao tiro como o que é. Os construtores do interior marcam as malhas (`userData.cabin`, `cabin-part.ts`) e o modelo de peças ganha `seats` (papel `seat`, material `fabric`) e `dashboard` (papel `trim`, `plastic`: painel, volante, manche e console), com as etiquetas `cabin`. Antes o banco não era peça: num carro o tiro passava sem evento e num ônibus respondia como a lateral de aço. A bala atravessa o banco perdendo pouco (resistência do `fabric`), sem faísca; o módulo de veículos não pede faísca nem som de chapa para peça de cabine (`cabinIdsOf`). A tela e os mostradores do painel deixam de ser contados como lâmpada da carroceria (`strayLampsOf`). `PartRole` ganha `seat` e `trim`; quem valida materiais das peças precisa aceitar `fabric`. Exporta `CABIN_PARTS`, `cabinPartOf` e `isCabinPartId`.
+- 991b2e8: A folha traseira de um veículo abre pelo que o modelo desenha, não pela caixa da zona de dano. `lidOpeningOf` (novo, puro) diz o tipo da folha, o recorte, a dobradiça, o ângulo e o espaço do porta-malas: tampa de sedã pela linha da tampa (`VehicleMeta.lidSeam`, gravada por `K.lid`) com a dobradiça no deck; tampa de hatch e de SUV com o vidro traseiro e a moldura dele, dobradiça no teto; tampa da caçamba (`hinge: 'down'`) com a dobradiça no piso, baixando até ficar nivelada, fechada como toda folha. O forro do porta-malas é medido dentro da lataria (atrás da pele traseira, sob o deck, entre as laterais e as rodas) e não aparece onde o veículo não cobre. `cutPanel` aceita uma região (`CutPanelOptions.region`).
+
+### Patch Changes
+
+- 991b2e8: Uma porta, tampa ou porta-malas abre igual com o vidro inteiro ou quebrado. O recorte da porta lia os vidros na hora de abrir e não achava um vidro já quebrado (escondido): parava no topo da zona de dano, deixava pontas da pele da porta na carroceria e a moldura do vidro no ar. Os vidros de cada folha e as caixas deles passam a ser lidos uma vez, no veículo inteiro. Peça da cabine (`userData.cabin`) e os grãos de vidro caídos no banco nunca são seguidores de porta, pele de porta nem faixa da lateral.
+
 ## 0.8.10
 
 ### Patch Changes

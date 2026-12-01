@@ -1,5 +1,26 @@
 # @adatechnology/game-kit-defaults
 
+## 1.4.5
+
+### Patch Changes
+
+- Updated dependencies [c090e0b]
+- Updated dependencies [991b2e8]
+- Updated dependencies [991b2e8]
+- Updated dependencies [3e98ad6]
+- Updated dependencies [991b2e8]
+- Updated dependencies [991b2e8]
+  - @adatechnology/game-terrain@0.9.13
+  - @adatechnology/game-terrain-three@0.6.15
+  - @adatechnology/game-destruction-three@1.9.2
+  - @adatechnology/game-vehicles@0.9.0
+  - @adatechnology/game-destruction@0.36.1
+  - @adatechnology/game-vehicles-fleet@12.0.0
+  - @adatechnology/game-vfx@0.20.0
+  - @adatechnology/game-urban@0.7.9
+  - @adatechnology/game-fluids-three@0.6.15
+  - @adatechnology/game-vfx-three@0.11.3
+
 ## 1.4.4
 
 ### Patch Changes

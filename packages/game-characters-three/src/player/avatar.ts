@@ -13,7 +13,7 @@ import {
   walkGait,
 } from '@adatechnology/game-characters'
 import type { GaitProfile, PoseClip, PoseClipEvent, PoseClipRegistry } from '@adatechnology/game-characters'
-import type { HandTargets } from '@adatechnology/game-contracts'
+import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import preset from '../presets/player-avatar.json'
 import { createBodySlots } from './body-slots'
@@ -187,6 +187,8 @@ export type PlayerAvatar = {
    * `view` (given on each call, as the camera moves) is for the body seen from its own eyes: the elbows keep their bend and the hands stay out of walls; without it nothing changes.
    */
   reach(targets: HandTargets | null, view?: ReachView | null): void
+  /** Where the hand is after `update` and `reach` (world space, `HandPose`): on its target, or as far as the arm took it, or where a strike's clip has it; null for a hand the last `reach` asked nothing of. */
+  reached(side: 'R' | 'L'): HandPose | null
   on(type: 'event', listener: (event: AvatarEvent) => void): () => void
   dispose(): void
 }
@@ -304,6 +306,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     const built = buildHand({ THREE, add: addMesh, hg, handM: handMaterial, s: side, detailed: true })
     hands.push({ side, hg, fingers: built.fingers as THREE_NS.Object3D[], th: built.th as THREE_NS.Object3D | null })
   })
+  // the hands the last `reach` asked for: only those hold a tool to seat
+  const asked = { R: false, L: false }
   const armReach = createArmReach(THREE, rig, { R: hands.find((hand) => hand.side < 0)!.hg, L: hands.find((hand) => hand.side > 0)!.hg })
   const closeFingers = (hand: ThirdPersonHand, grip: number): void => {
     hand.fingers.forEach((finger, j) => {
@@ -839,7 +843,10 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     hand: (side) => sockets[side],
     slot: (name) => slots[name],
     shoulder: (side) => armOf[side].g as unknown as THREE_NS.Object3D,
+    reached: (side) => (asked[side] ? armReach.handPose(side) : null),
     reach(targets, view) {
+      asked.R = !!targets?.R
+      asked.L = !!targets?.L
       // a clip that drives the arms (a punch) keeps them; one that leaves them (`body`: a shovel's dig) lets the hands stay on the tool
       if ((run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return
       root.updateMatrixWorld(true)

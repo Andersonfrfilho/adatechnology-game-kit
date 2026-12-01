@@ -216,6 +216,8 @@ export interface RoomFirstPersonArms {
   update(dt: number, state: { camera: THREE_NS.Object3D; targets?: HandTargets | null; stance?: string; speed?: number; running?: boolean; crouch?: boolean }): void
   /** Plays a strike of the arms in the view (a punch, a shove, a kick's foot: `createFirstPersonArms` with `clips`), the same id the body plays; false when it has none of that id. */
   play?(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): boolean
+  /** Where a hand is drawn now, in the space of `root` (the `HandPose` frame): a strike's clip may have it off the tool, and the room seats the tool in it (`HandSeat`). */
+  handPose?(side: 'R' | 'L'): { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
   dispose(): void
 }
 
@@ -310,6 +312,12 @@ export interface TestRoomOptions {
   environment?: EnvironmentBus
   /** Show the built-in HUD and panels (default true). */
   ui?: boolean
+  /**
+   * Count the work each system of a frame asks for (rays of the destruction world, physics queries, rays into three.js meshes, triangles tested) on the `perf`
+   * channel: every second's line says it per frame and for the systems that ask most, a slow frame what its systems asked for. The counters are put on those
+   * methods only when this is on (the room page's `?perf=work`), and taken off with the room: off, nothing is wrapped. Default false.
+   */
+  perfWork?: boolean
   /** The player's body (see `TestRoom.setAvatar`). */
   avatar?: RoomAvatar
   /**

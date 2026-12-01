@@ -1,5 +1,20 @@
 # @adatechnology/game-vehicles-three
 
+## 0.15.0
+
+### Minor Changes
+
+- 991b2e8: O vidro de um carro pede o efeito pelo tipo de vidro. `game-vfx` ganha `vehicle_glass_chip` (laminado: pó e grãos no ponto do tiro) e `vehicle_glass_shatter` (temperado: brilhos e pó, os grãos são do veículo). O módulo de veículos deixa de pedir `glass_burst` (a vitrine, 75 cacos de 5 a 18 cm) para todo `hole` e `fracture` de vidro e pede um efeito por vidro (`glassEffectsOf`); `VehicleEffectIds` ganha `glassChip` e o padrão de `glass` passa a ser `vehicle_glass_shatter`. **Quem monta `VehicleEffectIds` à mão precisa passar `glassChip`** (campo obrigatório novo). O que é vidro vem do modelo de peças (`paneIdsOf`), não do nome: `glassEffectsOf` e `isGlassEvent` recebem o conjunto de vidros do veículo.
+
+### Patch Changes
+
+- 991b2e8: O interior de um veículo responde ao tiro como o que é. Os construtores do interior marcam as malhas (`userData.cabin`, `cabin-part.ts`) e o modelo de peças ganha `seats` (papel `seat`, material `fabric`) e `dashboard` (papel `trim`, `plastic`: painel, volante, manche e console), com as etiquetas `cabin`. Antes o banco não era peça: num carro o tiro passava sem evento e num ônibus respondia como a lateral de aço. A bala atravessa o banco perdendo pouco (resistência do `fabric`), sem faísca; o módulo de veículos não pede faísca nem som de chapa para peça de cabine (`cabinIdsOf`). A tela e os mostradores do painel deixam de ser contados como lâmpada da carroceria (`strayLampsOf`). `PartRole` ganha `seat` e `trim`; quem valida materiais das peças precisa aceitar `fabric`. Exporta `CABIN_PARTS`, `cabinPartOf` e `isCabinPartId`.
+- Updated dependencies [991b2e8]
+- Updated dependencies [991b2e8]
+- Updated dependencies [991b2e8]
+  - @adatechnology/game-vehicles@0.9.0
+  - @adatechnology/game-vehicles-fleet@12.0.0
+
 ## 0.14.11
 
 ### Patch Changes

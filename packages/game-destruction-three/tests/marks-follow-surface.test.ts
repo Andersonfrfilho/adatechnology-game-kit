@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { Visuals } from '../src/visual'
+import { Visuals, conformSteps } from '../src/visual'
 
 const RADIUS = 0.13
 
@@ -44,7 +44,7 @@ describe('a mark on a curved face goes over it, never across it as a flat plate 
       expect(offAxis(p)).toBeGreaterThan(RADIUS - 0.002)
       expect(offAxis(p)).toBeLessThan(RADIUS + 0.004)
     }
-    expect(points.length, 'the marks are laid over the face by rings of points').toBeGreaterThan(3 * 16)
+    expect(points.length, 'the marks are laid over the face by rings of points').toBeGreaterThan(3 * 12)
   })
 
   it('on a flat face the mark stays the shared flat disc', () => {
@@ -56,5 +56,47 @@ describe('a mark on a curved face goes over it, never across it as a flat plate 
     const mv = visuals.makeMeshVis(mesh, 'wall')
     visuals.addSpall(mv, new THREE.Vector3(0, 0, 0.1), new THREE.Vector3(0, 0, 1), 0.08, 0xb8b4ab)
     expect((mesh.children[0] as THREE.Mesh).geometry).toBeInstanceOf(THREE.CircleGeometry)
+  })
+
+  it('a mark laid over a pole holds no reference to the face it was laid on once it is drawn (what leaves the scene is let go, CLAUDE.md "Memória")', () => {
+    const { visuals, mesh, mv } = pole()
+    visuals.addSpall(mv, new THREE.Vector3(-0.65, 0.35, 28.12 - RADIUS), new THREE.Vector3(0, 0, -1), 0.08, 0xb8b4ab)
+    const held = Object.values(visuals as unknown as Record<string, unknown>).filter((value) => typeof value === 'object' && value !== null && (value as { object?: unknown }).object === mesh)
+    expect(held).toEqual([])
+  })
+
+  it('the cost of a mark laid over a pole: a bounded number of triangles tried, the measure the PR records', () => {
+    const { visuals, mv } = pole()
+    const spy = vi.spyOn(THREE.Ray.prototype, 'intersectTriangle')
+    const started = performance.now()
+    for (let i = 0; i < 20; i++) visuals.addSpall(mv, new THREE.Vector3(-0.65, 0.2 + i * 0.02, 28.12 - RADIUS), new THREE.Vector3(0, 0, -1), 0.08, 0xb8b4ab)
+    const ms = (performance.now() - started) / 20
+    const tried = spy.mock.calls.length / 20
+    spy.mockRestore()
+    console.log(`[conform] per mark: ${tried} triangles tried, ${ms.toFixed(3)} ms`)
+    expect(tried).toBeLessThan(2000)
+  })
+
+  it('seen from close a mark laid over a pole is round: its outline stands within 0.2 mm of a true circle whatever its size (a fixed 12-sided ring showed its corners)', () => {
+    for (const radius of [0.005, 0.02, 0.08]) {
+      const { visuals, mesh, mv } = pole()
+      visuals.addSpall(mv, new THREE.Vector3(-0.65, 0.35, 28.12 - RADIUS), new THREE.Vector3(0, 0, -1), radius, 0xb8b4ab)
+      const decal = mesh.children[0] as THREE.Mesh
+      const geometry = decal.geometry as THREE.BufferGeometry & { parameters?: { thetaSegments?: number } }
+      const position = geometry.getAttribute('position')
+      // the outline: the points farthest from the middle of the disc, in the disc's own plane
+      let far = 0
+      for (let i = 0; i < position.count; i++) far = Math.max(far, Math.hypot(position.getX(i), position.getY(i)))
+      const sides = [...Array(position.count).keys()].filter((i) => Math.hypot(position.getX(i), position.getY(i)) > far * 0.999).length
+      const worldRadius = radius
+      const sagitta = worldRadius * (1 - Math.cos(Math.PI / Math.max(1, sides)))
+      expect(sagitta, `a mark ${radius * 100} cm across: ${sides} sides`).toBeLessThan(0.0002 + 1e-6)
+    }
+  })
+
+  it('its rings are close enough that the pole between two of them stands within 0.2 mm of the mark', () => {
+    const { rings } = conformSteps(0.08, 1 / RADIUS)
+    const step = 0.08 / rings
+    expect((step * step) / (8 * RADIUS)).toBeLessThanOrEqual(0.0002 + 1e-9)
   })
 })

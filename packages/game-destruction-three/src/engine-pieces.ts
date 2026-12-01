@@ -110,7 +110,10 @@ interface Footprint {
 /** Side of a tile of ground (m); how far around an awake piece tiles are laid (m). */
 /** Turn (rad/s) that starts a piece leaning on a plastic hinge: the start of its fall only, the steel's moment and its own weight decide the rest. */
 const PLASTIC_LEAN_START = 0.05
-/** Metres round a plastic hinge where the fixed stub of the cut is (up to the seam the part above stood on, a stretch of a member): the piece leaning on the hinge passes through it (`throughCut`). */
+/**
+ * Metres round a plastic hinge the piece leaning on it passes through what is fixed there (`throughCut`) when the host did not name the part the cut is in; when it did, the
+ * piece passes through every body of that part, however far the part reaches above the cut and whenever its bodies are made again.
+ */
 const CUT_REACH = 0.35
 const TILE = 2
 const TILE_MARGIN = 0.5
@@ -1162,6 +1165,9 @@ export class EnginePieces {
   private throughCut(b: PieceBody, link: Link, point: Vec3): void {
     const found = this.overlapped
     this.world.overlapShape({ kind: 'box', half: [CUT_REACH, CUT_REACH, CUT_REACH] }, point, [0, 0, 0, 1], found, BORN_INSIDE)
+    // the stub is the part the cut is in, all of it: a stretch of a member reaches up to the seam the piece above stood on, past the cut by more than any reach
+    const stub = b.hinge?.plastic?.stub
+    if (stub) for (const id of this.statics.ids) if (this.statics.ownerOf.get(id) === stub.object && this.statics.partOf.get(id) === stub.part) found.push(id)
     for (const id of found) {
       if (id === link.id || link.through?.includes(id) || !this.statics.ids.has(id)) continue
       this.world.ignorePair(link.id, id, true)
@@ -1179,8 +1185,9 @@ export class EnginePieces {
       // new one when what was split off leaves it) is passed through anew
       if (b.hinge?.plastic) {
         const held = this.links.get(b)
-        if (held?.through?.some((id) => !this.statics.ids.has(id) && !this.bodyIds.has(id))) {
-          held.through = held.through.filter((id) => this.statics.ids.has(id) || this.bodyIds.has(id))
+        // a body of the stub made again (more of it shot away) is passed through as soon as it is there
+        if (held && (held.through?.some((id) => !this.statics.ids.has(id) && !this.bodyIds.has(id)) || this.statics.changed.size > 0)) {
+          held.through = held.through?.filter((id) => this.statics.ids.has(id) || this.bodyIds.has(id))
           this.throughCut(b, held, b.hinge.point)
         }
         continue

@@ -61,7 +61,7 @@ export interface HudState {
   toolName: string
   toolId: string
   ammo: string
-  slots: string[]
+  slots: Array<{ name: string; thumbnail?: string | undefined }>
   slot: number
   page: number
   pages: number
@@ -198,6 +198,7 @@ const CSS = `
 .tr-hotbar{display:inline-flex;gap:3px;flex-wrap:wrap;justify-content:center}
 .tr-slot{pointer-events:auto;min-width:64px;max-width:92px;padding:3px 5px;background:rgba(10,12,16,.68);border:1px solid #3a404c;border-radius:5px;color:#cfd3da;cursor:pointer;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tr-slot b{color:#ffd23f;margin-right:3px}
+.tr-slot .tr-thumb{height:20px;margin:1px 0 2px}
 .tr-slot.on{border-color:#ffd23f;color:#fff;background:rgba(60,50,10,.8)}
 .tr-left{position:absolute;top:8px;left:8px;bottom:136px;width:min(400px,36vw);display:flex;flex-direction:column;gap:8px}
 .tr-root>.gp-hud .gp-hud-vitals{bottom:36px}
@@ -826,15 +827,16 @@ export function createUi(o: UiOptions): RoomUi {
           held.append(mk('kbd', undefined, k), document.createTextNode(` ${label}  `))
         }
       } else held.style.display = 'none'
-      const key = s.slots.join('|') + s.page
+      const key = s.slots.map((slot) => `${slot.name}\u0000${slot.thumbnail ?? ''}`).join('|') + s.page
       if (key !== lastSlotsKey) {
         lastSlotsKey = key
         hotbar.textContent = ''
         slotsEl.length = 0
         hudPage = s.page - 1
-        s.slots.forEach((name, i) => {
+        s.slots.forEach(({ name, thumbnail }, i) => {
           const b = mk('button', 'tr-slot')
           b.type = 'button'
+          if (thumbnail) b.append(thumb(thumbnail))
           b.append(mk('b', undefined, String((i + 1) % 10)), document.createTextNode(name))
           b.title = name
           b.onclick = () => o.onTool(hudPage * 10 + i)
