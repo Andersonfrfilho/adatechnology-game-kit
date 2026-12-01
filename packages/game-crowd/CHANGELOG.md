@@ -1,5 +1,13 @@
 # @adatechnology/game-crowd
 
+## 0.8.15
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+  - @adatechnology/game-characters@0.2.43
+
 ## 0.8.14
 
 ### Patch Changes
