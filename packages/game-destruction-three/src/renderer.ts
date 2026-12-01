@@ -3540,7 +3540,7 @@ class Renderer implements DestructionRenderer {
     const { spin } = give
     // standing on the feet it has left (the release does not take it over the edge of them) it stays as its frame gave: each part is drawn gone down by its sag, as a
     // part is whose ground went down (`SettlementView`). Going over, what it would have sagged to is no shape it ever takes
-    if (!spin || spin.energy < spin.barrier) this.settlement.follow(b.soilNode ?? b.root, this.sagOf(b, give))
+    if (!spin || spin.energy < spin.barrier) this.settlement.follow(b.soilNode ?? b.root, this.sagOf(b, give), 'sagged')
     if (!spin) return
     const frame = specFrameInverse(this.THREE, b.root).invert()
     const point = new this.THREE.Vector3(...spin.point).applyMatrix4(frame)

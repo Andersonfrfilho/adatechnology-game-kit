@@ -1,5 +1,5 @@
 import { rotateVec, vec } from './math'
-import type { AssemblyFlex, FlexLoad, JointKind, MaterialDef, Quat, Vec3 } from './types'
+import type { AssemblyFlex, FlexLinear, FlexLoad, FlexMatrixShape, JointKind, MaterialDef, Quat, Vec3 } from './types'
 
 export type { AssemblyFlex, FlexLoad } from './types'
 
@@ -51,6 +51,8 @@ export interface AssemblyFlexInput {
   readonly friction?: number
   /** m/s² (default 9.81). */
   readonly gravity?: number
+  /** @internal What the frame is solved with; default the kernel's sparse matrix. A test gives a dense one and compares. */
+  readonly linear?: FlexLinear
 }
 
 
@@ -456,14 +458,16 @@ function placeOf(shape: Sparse, i: number, j: number): number {
   const index = shape.n + shape.start[j]!
   if (other === rank) return index + i - j - 1
   let t = shape.nodeStart[rank]!
-  while (shape.below[t] !== other) t++
+  const end = shape.nodeStart[rank + 1]!
+  while (t < end && shape.below[t] !== other) t++
+  if (t === end) throw new Error(`assemblyFlex: (${i}, ${j}) is of two nodes the matrix was not made with as joined`)
   return index + 5 - (j % 6) + 6 * (t - shape.nodeStart[rank]!) + (i % 6)
 }
 
 /** Adds `value` at (i, j) and (j, i) of the symmetric matrix `k` of `shape`: only the lower half is kept, so the upper half of what is added is dropped. */
-function addAt(shape: Sparse, k: Float64Array, i: number, j: number, value: number): void {
+function addAt(shape: FlexMatrixShape, k: Float64Array, i: number, j: number, value: number): void {
   if (j > i) return
-  const index = placeOf(shape, i, j)
+  const index = shape.placeOf(i, j)
   k[index] = k[index]! + value
 }
 
@@ -533,6 +537,20 @@ function substitute(shape: Sparse, k: Float64Array, f: Float64Array): void {
 }
 
 /** The convex hull of points on the floor (x, z), counter-clockwise seen from above (y up: x to the right, z toward the viewer is clockwise in x-z, so the turn test is flipped). */
+/** The sparse matrix the frame is solved with (`sparseOf`), as the kernel uses it. */
+const sparseLinear: FlexLinear = (count, pairs, last) => {
+  const { order, shape } = sparseOf(count, pairs, last)
+  return {
+    order,
+    size: shape.size,
+    head: shape.head,
+    placeOf: (i, j) => placeOf(shape, i, j),
+    factor: (k, from, to) => factor(shape, k, from, to),
+    substitute: (k, f) => substitute(shape, k, f),
+    halfQuadratic: (k, x) => halfQuadratic(shape, k, x),
+  }
+}
+
 function hullOf(points: ReadonlyArray<readonly [number, number]>): Array<[number, number]> {
   const sorted = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1])
   const turn = (o: readonly [number, number], p: readonly [number, number], q: readonly [number, number]): number => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0])
@@ -559,7 +577,7 @@ interface Frame {
   readonly supports: Support[]
   readonly order: Int32Array
   /** The shape every stiffness matrix of the frame is kept in. */
-  readonly shape: Sparse
+  readonly shape: FlexMatrixShape
 }
 
 interface Solved {
@@ -709,15 +727,15 @@ export function assemblyFlex(input: AssemblyFlexInput): AssemblyFlex | null {
       supports.push({ part: id, node, arm: vec.sub(at, nodes[node]!.at), at })
     }
   }
-  const sparse = sparseOf(nodes.length, made.map((element) => [Math.floor(element.dofs[0]! / 6), Math.floor(element.dofs[6]! / 6)]), new Set(supports.map((s) => s.node)))
-  order.set(sparse.order)
+  const shape = (input.linear ?? sparseLinear)(nodes.length, made.map((element) => [Math.floor(element.dofs[0]! / 6), Math.floor(element.dofs[6]! / 6)]), new Set(supports.map((s) => s.node)))
+  order.set(shape.order)
   const elements: Element[] = made.map((element) => {
     const dofs = element.dofs.map((dof) => order[Math.floor(dof / 6)]! * 6 + (dof % 6))
     const places = new Int32Array(dofs.length * dofs.length)
-    for (let p = 0; p < dofs.length; p++) for (let q = 0; q < dofs.length; q++) places[p * dofs.length + q] = dofs[q]! > dofs[p]! ? -1 : placeOf(sparse.shape, dofs[p]!, dofs[q]!)
+    for (let p = 0; p < dofs.length; p++) for (let q = 0; q < dofs.length; q++) places[p * dofs.length + q] = dofs[q]! > dofs[p]! ? -1 : shape.placeOf(dofs[p]!, dofs[q]!)
     return { ...element, dofs, places }
   })
-  const frame: Frame = { nodes, beams, elements, supports, order, shape: sparse.shape }
+  const frame: Frame = { nodes, beams, elements, supports, order, shape }
 
   // whole first: what it stood on then is where the search for what it stands on now starts
   const before = lost.size > 0 ? solveFrame(frame, input, joints, structural, new Set(), g, null) : null
@@ -763,7 +781,7 @@ export function assemblyFlex(input: AssemblyFlexInput): AssemblyFlex | null {
     for (let i = 0; i < n; i++) delta[i] = after.u[i]! - before.u[i]!
     // the parts that went take their own nodes with them
     for (const beam of beams.values()) if (!after.standing.has(beam.part.id)) for (const node of beam.nodes) for (const dof of dofsOf(node)) delta[dof] = 0
-    released = halfQuadratic(frame.shape, after.k, delta)
+    released = frame.shape.halfQuadratic(after.k, delta)
     spin = spinOf({ frame, after, delta, released, centre: allCentre, mass: all, floor, g })
   }
 
@@ -915,7 +933,7 @@ function solveFrame(frame: Frame, input: AssemblyFlexInput, joints: readonly Fle
   const friction = input.friction ?? FOOT_FRICTION
   // the rows of the nodes without a foot are the same whatever the feet do: factored once, and each round only the rows of the feet
   const factored = structure.slice()
-  if (!factor(shape, factored, 0, shape.head)) return null
+  if (!shape.factor(factored, 0, shape.head)) return null
   const k = new Float64Array(shape.size)
   const u = new Float64Array(n)
   const build = (from: Float64Array): void => {
@@ -948,8 +966,8 @@ function solveFrame(frame: Frame, input: AssemblyFlexInput, joints: readonly Fle
   for (let round = 0; round < rounds; round++) {
     build(factored)
     u.set(f)
-    if (!factor(shape, k, shape.head, n)) return null
-    substitute(shape, k, u)
+    if (!shape.factor(k, shape.head, n)) return null
+    shape.substitute(k, u)
     // then one foot of each part changes per round (the one that pulls hardest, else the one deepest under the floor): changing several of a part at once goes round in
     // circles. Past half the rounds, one foot of the whole.
     const pull = 1e-12
