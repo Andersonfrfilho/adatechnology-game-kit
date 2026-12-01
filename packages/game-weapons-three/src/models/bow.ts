@@ -15,6 +15,11 @@ const BRACE = 0.18
 const DRAW = 0.52
 /** Where the arrow lies on the shelf above the grip. */
 const SHELF_Y = 0.03
+/**
+ * How far (radians) each limb bends back about its root at the riser at a full draw: a recurve's long working limbs bend more than a compound's stiff short ones, whose cams take
+ * the rest of the draw.
+ */
+const LIMB_FLEX = { recurve: 0.22, compound: 0.1 } as const
 
 type Point = readonly [number, number]
 
@@ -88,17 +93,23 @@ function buildStandingBow(kit: ModelKit, options: ModelOptions): BuiltModel {
   const sweep = compound ? 0.04 : 0.2
   const curl = compound ? 0 : 0.14
   const tipX = -sweep + curl
-  for (const sign of [1, -1] as const) {
-    chain(kit, group, limbPoints(riserHalf, half, sweep, curl, sign), compound ? 0.016 : 0.012, compound ? 0.035 : 0.03, limb, 'side')
-    if (compound) cylinderZ(group, 0.05, 0.012, M.steel, tipX - 0.02, sign * (half - 0.01), 0, 20)
-  }
+  // each limb on a pivot at its root on the riser, so the draw bends it back
+  const limbs = ([1, -1] as const).map((sign) => {
+    const root = kit.pivot(group, 0, sign * riserHalf, 0)
+    chain(kit, root, limbPoints(riserHalf, half, sweep, curl, sign).map(([x, y]) => [x, y - sign * riserHalf] as Point), compound ? 0.016 : 0.012, compound ? 0.035 : 0.03, limb, 'side')
+    if (compound) cylinderZ(root, 0.05, 0.012, M.steel, tipX - 0.02, sign * (half - 0.01 - riserHalf), 0, 20)
+    return { sign, root }
+  })
   if (compound) {
     cylinderX(group, 0.006, 0.22, M.dark, 0.11, -0.04, 0, 8)
     box(group, 0.03, 0.03, 0.03, M.rubber, 0.22, -0.04, 0)
     box(group, 0.05, 0.05, 0.01, M.dark, 0.03, 0.06, 0.03)
   }
-  const tipTop: [number, number, number] = [tipX, half - (compound ? 0.01 : 0), 0]
-  const tipBottom: [number, number, number] = [tipX, -half + (compound ? 0.01 : 0), 0]
+  // the tips where the string is tied, off each limb's root: they move with the limb's bend
+  const tipOff = half - (compound ? 0.01 : 0) - riserHalf
+  const tipTop: [number, number, number] = [tipX, riserHalf + tipOff, 0]
+  const tipBottom: [number, number, number] = [tipX, -riserHalf - tipOff, 0]
+  const flex = compound ? LIMB_FLEX.compound : LIMB_FLEX.recurve
   const string = kit.pivot(group, -BRACE, SHELF_Y, 0)
   const setString = buildString(kit, group, [tipTop, tipBottom], [-BRACE, SHELF_Y, 0])
   const nock = new kit.THREE.Vector3()
@@ -108,6 +119,13 @@ function buildStandingBow(kit: ModelKit, options: ModelOptions): BuiltModel {
   parts.holdLeft = kit.mark(group, -0.006, -0.01, 0)
   parts.muzzle = kit.mark(string, ARROW_LENGTH + ARROW_POINT, 0, 0)
   parts.draw = (amount) => {
+    for (const { sign, root } of limbs) {
+      const turn = sign * flex * amount
+      root.rotation.z = turn
+      const tip = sign > 0 ? tipTop : tipBottom
+      tip[0] = tipX * Math.cos(turn) - sign * tipOff * Math.sin(turn)
+      tip[1] = sign * riserHalf + tipX * Math.sin(turn) + sign * tipOff * Math.cos(turn)
+    }
     string.position.x = -BRACE - DRAW * amount
     setString(nock.set(string.position.x, string.position.y, 0))
   }
