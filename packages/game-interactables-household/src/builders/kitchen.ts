@@ -10,6 +10,21 @@ export const STOVE_WALL_GAP = 0.04
 const STEEL = 0xb4b8bc
 const CHROME = 0xd2d6da
 
+/** The vessels a tap's water is drunk from: a glass, a mug, a wine glass (catalogue ids of game-items-goods). */
+export const DRINKING_VESSELS: readonly string[] = ['cup', 'mug', 'wine_glass']
+/** What a sink washes as dishes: the tableware and cookware of the catalogue. */
+export const DISHES: readonly string[] = ['plate', 'bowl', 'cup', 'mug', 'wine_glass', 'cutlery', 'knife', 'pot', 'pan']
+/** Washing dishes needs detergent (a dose each wash) and a sponge at hand. */
+const DISH_NEEDS: readonly string[] = ['detergent', 'sponge']
+
+/** Washing up at the sink's tap: the dirty dishes in `basin` go clean onto the `rack` spots, one after the other. */
+function washDishes(c: Ctx, basin: BasinSpec, rack: Vec3[]): void {
+  c.add('uses', {
+    id: 'wash_dishes', do: 'wash', fixture: 'tap', surface: 'dishes', clip: 'wash_dishes', label: 'use.wash_dishes',
+    needs: [...DISH_NEEDS], dose: { need: 0 }, dishes: { ids: [...DISHES], basin: basin.id, rack },
+  })
+}
+
 /**
  * Kitchen / bathroom tap: base, stem, curved spout toward +z and a lever part. Returns the outlet position.
  * `y` is the counter top the tap stands on; `basin` the bowl under it, where its stream lands.
@@ -36,6 +51,8 @@ function tap(c: Ctx, x: number, y: number, z: number, id: string, partId: string
   c.add('fixtures', { id, kind: 'tap', outlet, dir: [0, -1, 0], flow: 7, part: partId, tank: 'auto' })
   c.add('emitters', { id: `${id}_water`, kind: 'water', pos: outlet, dir: [0, -1, 0], source: id, size: 0.02, ...streamInto(basin, outlet) })
   c.interact(`use_${id}`, [round3(x + 0.05), round3(y + 0.126), round3(z)], { do: 'toggle_fixture', fixture: id }, 'prompt.tap', 1.3)
+  // every tap gives water to drink when a glass is at hand
+  c.add('uses', { id: `drink_${id}`, do: 'drink', fixture: id, needs: [[...DRINKING_VESSELS]], clip: 'drink', fillClip: 'fill_cup', label: 'use.drink_water' })
   return outlet
 }
 
@@ -241,6 +258,13 @@ function counterWithBasin(c: Ctx, o: SinkOptions): BasinSpec {
   return basin
 }
 
+/** Spots on a flat drainboard from `x0` to `x1` and `z0` to `z1` at height `y`: two rows of three, front row first. */
+function drainboardSpots(x0: number, x1: number, z0: number, z1: number, y: number): Vec3[] {
+  const spots: Vec3[] = []
+  for (const k of [0.7, 0.3]) for (const j of [0.2, 0.5, 0.8]) spots.push([round3(x0 + (x1 - x0) * j), round3(y), round3(z0 + (z1 - z0) * k)])
+  return spots
+}
+
 /** Drain pipe from the basin down to a trap and back to the wall. `z` is where the drain leaves the basin. */
 /**
  * The drain under a basin: the tailpiece down from the drain at the middle of its bottom (`bottom`, the underside of the basin's floor), the trap and the arm back
@@ -276,9 +300,10 @@ export function sinkKitchen(c: Ctx): void {
   const bz0 = -hd * 0.65
   const bz1 = hd * 0.45
   const basin = counterWithBasin(c, { top, bx0, bx1, bz0, bz1, depth: KITCHEN_BASIN_DEPTH, counter: 0x7c7a78, steel: true })
-  // drainboard grooves on the right
+  // drainboard grooves on the right; the washed dishes go on it, one spot after the other along it
   for (let i = 0; i < 7; i++) c.b('metal', bx1 + 0.06, top, bz0 + 0.04 + i * 0.07, hw - 0.06, top + 0.004, bz0 + 0.052 + i * 0.07, 0x9a9ea2)
   tap(c, (bx0 + bx1) / 2, top, -hd + 0.07, 'tap', 'tap_handle', basin)
+  washDishes(c, basin, drainboardSpots(bx1 + 0.06, hw - 0.06, bz0 + 0.04, bz0 + 0.04 + 6 * 0.07 + 0.012, top + 0.005))
   pipes(c, (bx0 + bx1) / 2, top - KITCHEN_BASIN_DEPTH, (bz0 + bz1) / 2)
   // doors
   const mid = 0.0015
@@ -340,6 +365,8 @@ export function utilitySink(c: Ctx): void {
   const tub: BasinSpec = { id: 'basin', from: [round3(x0 + 0.03), round3(tubTop - 0.276), round3(z0 + 0.03)], to: [round3(x1 - 0.03), tubTop, round3(z1 - 0.03)] }
   c.add('basins', tub)
   tap(c, 0, tubTop + 0.08, -hd + 0.08, 'tap', 'tap_handle', tub)
+  // a laundry tub has no drainboard: the washed dishes drain standing on its floor, at the end away from the washboard
+  washDishes(c, tub, drainboardSpots(round3(x1 - 0.03 - (x1 - x0) * 0.4), round3(x1 - 0.05), round3(z0 + 0.05), round3(z1 - 0.23), round3(tubTop - 0.276 + 0.005)))
   c.add('fixtures', { id: 'basin', kind: 'utility_sink', outlet: [0, round3(tubTop - 0.1), 0], dir: [0, -1, 0], flow: 12, tank: 'auto' })
 }
 
