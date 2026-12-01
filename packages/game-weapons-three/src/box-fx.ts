@@ -13,7 +13,7 @@ import { EJECT_SCATTER, ejectDirection } from './models/eject-port'
 import type { FxLayers } from './fx/layers'
 import type { AttachmentModelRegistry, LaserRaycast } from './models/attachments/types'
 import { IN_HAND_NODE_NAME } from './laser-raycast'
-import { BODY_HOLD, createEyeFrame, placeOnBody, placeStowed } from './fx/body-hold'
+import { BODY_HOLD, createEyeFrame, placeOnBody, placeStowed, reachScale } from './fx/body-hold'
 import { placeInView, toWorldLens, VIEW_HOLD } from './fx/view-hold'
 import { holdOfProp, oneHandHold, targetsOf } from './fx/hand-hold'
 import type { Hold } from './fx/hand-hold'
@@ -23,7 +23,7 @@ import type { ItemModels } from './item-models'
 import { BODY_ACTIONS } from './props'
 import { buildWeaponModel } from './weapon-item-model'
 
-/** How far from the shoulder pocket of the body (`bodyHold`) the hand reaches with a tool in a blow, metres. */
+/** How far from the shoulder pocket of the body (`bodyHold`) the hand reaches with a tool in a blow, metres of a grown body (scaled by the body's arm reach, `reachScale`). */
 const TOOL_REACH = 0.47
 
 export interface WeaponFxOptions {
@@ -187,14 +187,16 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     hand.position.add(v.set(at.offset[0], at.offset[1], at.offset[2]).applyQuaternion(frame))
   }
   /** On the body a motion never takes the grip farther from the shoulder than the arm reaches, so the hand stays on the tool through the whole blow. */
-  const keepInReach = (shoulder: readonly [number, number, number]): void => {
+  const keepInReach = (body: HoldFrame): void => {
+    const shoulder = body.position
+    const reach = TOOL_REACH * reachScale(body)
     const anchor = heldAnchor(heldHold())
     if (!anchor) return
     hand.updateMatrixWorld(true)
     const away = anchor.part.localToWorld(gripAfter.copy(anchor.offset)).sub(gripBefore.set(shoulder[0], shoulder[1], shoulder[2]))
     const distance = away.length()
-    if (distance <= TOOL_REACH) return
-    hand.position.sub(away.multiplyScalar(1 - TOOL_REACH / distance))
+    if (distance <= reach) return
+    hand.position.sub(away.multiplyScalar(1 - reach / distance))
     hand.updateMatrixWorld(true)
   }
   let dip = 0
@@ -452,7 +454,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         hand.quaternion.multiply(q)
         const body = options.bodyHold?.() ?? eyeFrame()
         applyMotion(bodyFrame.set(body.quaternion[0], body.quaternion[1], body.quaternion[2], body.quaternion[3]))
-        if (motion) keepInReach(body.position)
+        if (motion) keepInReach(body)
       }
       stow(dt)
       for (const body of [...bodies]) {
