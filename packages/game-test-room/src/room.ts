@@ -8,7 +8,7 @@ import { bodyMass, FIRST_PERSON_LAYER, KNOCK_CHEST, KNOCK_DOWN_SPEED, knockOf, s
 import type { ClipSample, ControlledHand, GaitId, SurfaceId } from '@adatechnology/game-contracts'
 import { blowOfTool, createBodySounds, createStrideCounter, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
-import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
+import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, PLAYER_WALK_PUSH_NEWTONS, quaternionOfBasis } from '@adatechnology/game-player'
 import { canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
 import { aimHandUse, HAND_USES } from '@adatechnology/game-items'
 import { createHandItemUse, handUseEffectText, handUsesOf, inEyeFrame, usedItemTargets } from './hand-item-use'
@@ -76,6 +76,7 @@ import { createSeatKey } from './seat-key'
 import { createSeating } from './seating'
 import type { SeatHolder } from './seating'
 import { createRoomDoors, DOOR_REACH } from './door-open'
+import { createGestureHands } from './gesture-hand'
 import type { RoomLeaf } from './door-open'
 import { releaseObject3D } from '@adatechnology/game-shapes-three'
 import { createFootprints, waterLift, type TerrainLoad } from '@adatechnology/game-terrain'
@@ -1770,13 +1771,32 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     aimTurn.setFromEuler(aimEuler.set(player.pitch, player.yaw, 0, 'YXZ'))
     return { position: [pocketAt.x, pocketAt.y, pocketAt.z], quaternion: [aimTurn.x, aimTurn.y, aimTurn.z, aimTurn.w] }
   }
+  /** The hand at rest by the chest, world space: fingers along the view, thumb up (the same rest the door's hand comes back to). */
+  const GESTURE_REST: Vec3 = [0.22, -0.42, -0.32]
+  const gestureRestAt = new THREE.Vector3()
+  const gestureHands = createGestureHands({
+    shoulder: (hand) => avatar?.shoulder?.(hand).getWorldPosition(gestureRestAt).toArray() ?? null,
+    restOf: (hand) => {
+      camera.updateMatrixWorld(true)
+      camera.localToWorld(gestureRestAt.set(hand === 'L' ? -GESTURE_REST[0] : GESTURE_REST[0], GESTURE_REST[1], GESTURE_REST[2]))
+      const way: Vec3 = [-Math.sin(player.yaw), 0, -Math.cos(player.yaw)]
+      return { position: [gestureRestAt.x, gestureRestAt.y, gestureRestAt.z], quaternion: quaternionOfBasis(way, [way[2], 0, -way[0]], [0, -1, 0]) }
+    },
+    // a weapon or a thing carried in a hand keeps that hand: the other one works the control
+    holding: () => ({
+      R: toolId !== 'hand' || heldHands.hand === 'R' || heldHands.hand === 'both',
+      L: offToolId !== null || heldHands.hand === 'L' || heldHands.hand === 'both',
+    }),
+    yaw: () => player.yaw,
+  })
   const reachAvatar = (): void => {
     const doorHand = doors.handTargets()
     // a thing used in the weapon hand (a drink) moves the arm by its own pose
     const carry = useItemPlayer && heldHands.hand === 'R' ? (useInView() && heldPiece ? usedItemTargets(heldPiece.root, gripQuat, useItemPlayer.body) : null) : heldHands.targets
-    const targets = push.active ? null : (doorHand ?? (heldPiece ? (twistHand ?? carry) : (carry ?? handSource?.() ?? null)))
+    // a control worked by hand (a button, a knob, a switch) puts the free hand on it over what the hands do already (CLAUDE.md §18)
+    const targets = push.active ? null : gestureHands.targets(doorHand ?? (heldPiece ? (twistHand ?? carry) : (carry ?? handSource?.() ?? null)))
     lastHand = {
-      stance: push.active || doorHand ? 'hold' : (handStances[toolId] ?? (targets ? 'hold' : 'relaxed')),
+      stance: push.active || doorHand || gestureHands.busy ? 'hold' : (handStances[toolId] ?? (targets ? 'hold' : 'relaxed')),
       triggerFinger: targets?.fingers?.index ?? null,
       targets: push.handTargets() ?? targets,
     }
@@ -3014,16 +3034,42 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       grab: () => void grab(),
       push: () => void (pushByKey = push.begin()),
       open: () => void doors.use(),
-      store: () => void bag.pickToBag(),
+      store: () => stowAimed(objectId),
       equip,
-      control: (id: string) => {
-        const done = roomControls.of(objectId)?.run(id, roomControls.hostOf(objectId))
-        if (done?.text) action('control', done.text, { objectId, itemId: entryOf(objectId)?.so.itemId, data: { control: id, ok: done.ok } })
-        if (done?.text) say(done.text)
-      },
+      control: (id: string) => runControl(objectId, id),
     }),
   })
   const actionMenu = aimedActions.menu
+  /** World point of an object-local point of an object of the room. */
+  const worldPointOf = (objectId: string, local: readonly [number, number, number]): Vec3 => {
+    const root = entryOf(objectId)?.so.root
+    if (!root) return [local[0], local[1], local[2]]
+    root.updateMatrixWorld(true)
+    return root.localToWorld(new THREE.Vector3(local[0], local[1], local[2])).toArray()
+  }
+  /** Works a control of an object: the free hand goes to the button, knob or switch and the object reacts when the hand is there (CLAUDE.md §18). */
+  const runControl = (objectId: string, id: string): void => {
+    const controls = roomControls.of(objectId)
+    if (!controls || gestureHands.busy) return
+    const host = roomControls.hostOf(objectId)
+    const listed = controls.list(host).find((control) => control.id === id)
+    const work = (): void => {
+      const done = controls.run(id, host)
+      if (done.text) action('control', done.text, { objectId, itemId: entryOf(objectId)?.so.itemId, data: { control: id, ok: done.ok, gesture: listed?.gesture ?? null } })
+      if (done.text) say(done.text)
+    }
+    const at = listed?.at
+    if (listed?.gesture && at && gestureHands.start({ gesture: listed.gesture, at: () => worldPointOf(objectId, at), onAct: work })) return
+    work()
+  }
+  /** Stows the aimed piece in the bag: the free hand closes on it and takes it down to the bag at the hip, and the piece leaves the world as the hand gets there. */
+  const stowAimed = (objectId: string): void => {
+    const root = entryOf(objectId)?.so.root
+    if (gestureHands.busy) return
+    // what does not go in the bag is said at once, without the hand going for it
+    if (root && bag.canBag(objectId).ok && gestureHands.start({ gesture: 'stow', at: () => new THREE.Box3().setFromObject(root).getCenter(new THREE.Vector3()).toArray(), onAct: () => void bag.pickObject(objectId) })) return
+    bag.pickObject(objectId)
+  }
   const heldHands = createHeldHands({
     arsenal,
     loadout,
@@ -3929,6 +3975,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     push.step(isPaused ? 0 : dt)
     shoves.step(isPaused ? 0 : dt)
     doors.step(isPaused ? 0 : dt)
+    gestureHands.step(isPaused ? 0 : dt)
     roomControls.update(isPaused ? 0 : dt)
     if (!isPaused) kickLight(dt)
     if (!isPaused) pushByPlayer(dt)
@@ -4392,6 +4439,11 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     holdFrame: (hand) => bodyHoldFrame(hand),
     bodySlot: (slot) => (slot === 'hip' || slot === 'belt' || slot === 'back' || slot === 'sling' ? bodySlotPose(avatar?.slot?.(slot)) : null),
     reachFor: (reach) => (avatar ? doors.reachFor(reach) : reach.onGrip?.()),
+    gesture: (gesture) => {
+      if (gestureHands.busy || push.active) return false
+      if (!gestureHands.start(gesture)) gesture.onAct()
+      return true
+    },
     takeInHand: (item) => takeInHand(item),
     setHandTargets(source) {
       handSource = source
@@ -5144,6 +5196,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       player.update(0)
       push.step(ctx.dt)
       doors.step(ctx.dt)
+      gestureHands.step(ctx.dt)
       followHeld(ctx.dt)
     },
     { phase: 'input', id: 'room.input' },

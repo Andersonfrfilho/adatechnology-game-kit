@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { checkActions, clipsOf, menuActions, unionActions } from '../actions.mjs'
+import { checkActions, clipsOf, houseActions, menuActions, unionActions } from '../actions.mjs'
 import { assemblyAudit, checkAssembly, rawBuilderHits, sameObjectTypes } from '../assembly.mjs'
 import { actionsAudit } from '../actions.mjs'
 
@@ -45,6 +45,15 @@ test('every-action-animated: the actions come from the unions, the menu and the 
   assert.deepEqual(unionActions(types, 'UseSpec'), ['fill', 'relieve'])
   assert.deepEqual(menuActions("add('sit', k, a)\nadd('open', 'E', b)\nentries.push({ id: `control:${c.id}` })"), ['sit', 'open', 'control'])
   assert.deepEqual(clipsOf({ a: { use: { clip: 'drink' } }, b: [{ clip: 'eat_food' }, { clip: 'drink' }] }), ['drink', 'eat_food'])
+})
+
+test('every-action-animated: the house is read too: the doors, gates, lids, curtains, drawers and switches it registers (they escaped the rule before)', () => {
+  const doors = "const e: HouseInteractable = { id: 'door:' + fo.id, type: fo.type === 'steel' ? 'garage_door' : 'door', floor: fo.floor }"
+  const items = "I().items.push({ type: 'gate', id: g.id })\nI().items.push({ type: drawer ? 'drawer' : 'cabinet', id: m.id })\ncolliders.push({ type: 'kit', id })"
+  assert.deepEqual(houseActions([doors, items]), ['cabinet', 'door', 'drawer', 'garage_door', 'gate'])
+  const found = actionsAudit()
+  const houseKeys = [...found.animated, ...found.pending, ...found.open].filter((key) => key.startsWith('house:')).sort()
+  assert.deepEqual(houseKeys, ['house:cabinet', 'house:curtain', 'house:door', 'house:drawer', 'house:garage_door', 'house:gate', 'house:light_switch', 'house:mailbox', 'house:walk_in_door'])
 })
 
 test('every-action-animated: an action in neither list fails, a pending one that got its animation or is gone is stale, a missing symbol fails', () => {

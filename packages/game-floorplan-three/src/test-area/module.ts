@@ -1,6 +1,6 @@
 import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID } from '@adatechnology/game-contracts'
 import { isLightBudget } from '@adatechnology/game-render-three'
-import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ModuleScenario, TestableItem, TestableModule } from '@adatechnology/game-contracts'
+import type { BenchChange, BodyGesture, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ModuleScenario, TestableItem, TestableModule } from '@adatechnology/game-contracts'
 
 import { create } from '../create.js'
 import { CONSTRUCTION_LEVEL_MAX, clampConstructionLevel, constructionLevelInfo } from '../construction-stages/apply-level.js'
@@ -20,7 +20,8 @@ import type { AreaText } from './text.js'
 import type { FloorplanTestOptions, SpecimenDef, TemplateGroup } from './types.js'
 import type * as THREE_NS from 'three'
 import type { FloorplanResult } from '@adatechnology/game-floorplan'
-import type { DoorLeaf, Eye, RoomLighting, Three } from '../kernel-types.js'
+import type { DoorLeaf, Eye, RoomLighting, TargetRef, Three } from '../kernel-types.js'
+import { houseGestureOf } from '../interaction/gestures.js'
 import type { House, HouseRenderer } from '../types.js'
 import { addHouseRainCover } from '../rain-cover.js'
 import { houseSolids } from './blocker-solids.js'
@@ -402,11 +403,27 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     const taken = takenItemOf({ target, itemModel: options.house?.interactives?.itemModel, toWorld: (q) => worldOf(p, q) })
     const fo = target.target as DoorLeaf | undefined /* a door leaf when its type is swing */
     const reach = fo && host?.reachFor && fo.type === 'swing' && fo.gs?.[0] && fo.handles?.[0] ? doorReach(p, fo) : null
+    const worked = taken ? null : gestureOfTarget(target.target)
+    const eye = eyeOf(p)
     if (reach && host?.reachFor) {
       // the hand goes to the handle first; the door turns its handle and swings when the hand is on it
       host.reachFor({ ...reach, onGrip: () => void p.house.toggleDoor(fo as DoorLeaf) })
-    } else if (p.house.interact(eyeOf(p)) && taken) host?.takeInHand?.(taken)
+    } else if (worked && host?.gesture) {
+      // the free hand goes to the switch, the latch, the pull or the curtain, and the house works it when the hand is there (CLAUDE.md §18)
+      host.gesture({ gesture: worked.gesture, at: () => worldOf(p, worked.at), onAct: () => void p.house.interact(eye) })
+    } else if (p.house.interact(eye) && taken) host?.takeInHand?.(taken)
     host?.log(fill(text.steps.door as string, { text: String(target.text) }))
+  }
+  /** What the body does for a target of the house and where the hand goes (house coordinates): a leaf by its handle side, an item by its anchor, a kit object by its point. */
+  const gestureOfTarget = (ref: TargetRef): { gesture: BodyGesture; at: readonly number[] } | null => {
+    const thing = ref as TargetRef & { handleNames?: unknown; anchor?: readonly number[]; pos?: readonly number[]; item?: { gesture?: BodyGesture } }
+    if (thing.handleNames) {
+      const at = (thing.pub as { pos?: readonly number[] } | undefined)?.pos
+      return at ? { gesture: 'pull', at } : null
+    }
+    const gesture = houseGestureOf(thing.type, thing.kit ? thing.item?.gesture : undefined)
+    const at = thing.kit ? thing.pos : thing.anchor
+    return gesture && at ? { gesture, at } : null
   }
   /** The handle of a door leaf of the house in the world (on the player's side of the leaf), and whether opening brings it toward the player. */
   const doorReach = (p: Placed, fo: DoorLeaf): { handle: () => [number, number, number]; hinge: () => [number, number, number]; seconds: number; pull: boolean; locked: boolean } => {

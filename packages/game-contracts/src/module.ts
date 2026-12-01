@@ -5,7 +5,7 @@ import type { BusySink } from './busy'
 import type { ModuleBench, ModuleControl, ModuleLayer, ModuleMetric } from './bench'
 import type { CarryHands, DestructibleSpec, GroundLoss, Vec3 } from './destruction'
 import type { DestructibleImpl } from './impact'
-import type { ItemControls } from './item-controls'
+import type { BodyGesture, ItemControls } from './item-controls'
 import type { EnvironmentBus } from './environment'
 import type { HostSolid } from './footprint'
 import type { RainCover } from './rain-cover'
@@ -386,6 +386,15 @@ export interface HostTakenItem {
   readonly hands: CarryHands
 }
 
+/** A gesture of the player's hand on something a module moves itself (`ModuleHost.gesture`): a light switch, a gate's latch, a curtain, a drawer's pull. */
+export interface HostGesture {
+  readonly gesture: BodyGesture
+  /** World point the hand goes to, now (asked every frame while the hand travels). */
+  at(): Vec3
+  /** The hand got there: the module works the thing now. */
+  onAct(): void
+}
+
 /** A leaf a module moves itself, for the host's hand (`ModuleHost.reachFor`). */
 export interface HostReach {
   /** World point of the handle now. */
@@ -551,6 +560,11 @@ export interface ModuleHost {
    * `handle` answers the world point of the handle every frame. A host without a body leaves it out (the module then moves the leaf at once).
    */
   reachFor?(reach: HostReach): void
+  /**
+   * Plays a gesture of the player's free hand (the one not holding the weapon; CLAUDE.md §18) to `at()`, calls `onAct` when the hand is there and takes it back. False when the
+   * hands are busy (another gesture, a push) and nothing was done. A host without a body leaves it out (the module then works the thing at once).
+   */
+  gesture?(gesture: HostGesture): boolean
   /**
    * Puts in the player's hand an item a module's object hands over (a pair of jeans taken out of a wardrobe): the host makes it an object of the world at `position` and the hand
    * closes on it as on anything picked up, with its `hands` (one leaves the weapon in the other hand). Returns whether the hand took it. A host without hands leaves it out (the item

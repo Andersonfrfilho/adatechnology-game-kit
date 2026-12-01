@@ -174,3 +174,31 @@ describe('fitsInVolume', () => {
     expect(fitsInVolume([1, 0.68, 0.22], [0.225, 0.16, 0.1])).toBe(false)
   })
 })
+
+describe('every control says what the body does (CLAUDE.md §18)', () => {
+  it('the TV is pressed at its button, the tap turned at its handle: the gesture and the point come with the control', () => {
+    const tv = createObjectControls({ spec: TV, locale: 'pt' })
+    const { host } = fakeHost()
+    const power = tv.list(host).find((c) => c.id.endsWith('device.tv'))
+    expect(power?.gesture).toBe('press')
+    expect(power?.at).toBeDefined()
+    const sink = createObjectControls({ spec: SINK, locale: 'pt' })
+    const tap = sink.list(host).find((c) => c.id.includes('tap'))
+    expect(tap?.gesture).toBe('turn')
+  })
+
+  it('a program is pressed on the panel and what the hand holds is put inside the drum', () => {
+    const washer = createObjectControls({ spec: WASHER, locale: 'pt' })
+    const { host } = fakeHost({ itemId: 'shirt', name: 'camisa', kg: 0.2, size: [0.3, 0.05, 0.3] })
+    const list = washer.list(host)
+    expect(list.find((c) => c.id === 'use.wash')).toMatchObject({ gesture: 'press' })
+    expect(list.find((c) => c.id === 'use.load')).toMatchObject({ gesture: 'put_in', at: [0, 0.4, 0] })
+  })
+
+  it('no world interaction a host runs from the menu is left without a gesture', () => {
+    for (const spec of [TV, SINK, WASHER]) {
+      const controls = createObjectControls({ spec, locale: 'pt' })
+      for (const control of controls.list(fakeHost().host)) if (!control.id.startsWith('use.')) expect(control.gesture, control.id).toBeDefined()
+    }
+  })
+})

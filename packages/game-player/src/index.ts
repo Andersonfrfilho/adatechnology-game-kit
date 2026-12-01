@@ -33,3 +33,5 @@ export { NEEDS_DEFAULTS, advanceNeeds, createNeedsState, isStarving, needsHoursO
 export type { NeedsRules, NeedsState, Nourishment } from './needs'
 export { applyItemEffect, createBodyVitals } from './vitals'
 export type { BodyVitals, BodyVitalsOptions, BodyVitalsState, ItemEffect, ItemEffectResult, VitalsBody } from './vitals'
+export { GESTURE_ARM_REACH, GESTURE_TIMING, createGestureTimeline, gestureHandOf, gestureHandPose } from './gesture'
+export type { GestureHand, GestureHandParams, GesturePhase, GestureProgress, GestureTimeline, GestureTiming } from './gesture'
