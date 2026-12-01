@@ -792,6 +792,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       profile.arm = (running ? 0.55 : WALK_ARM) * gait
       profile.bob = (running ? RUN_BOB : WALK_BOB) * gait * heightScale
       time = cycles / (walkCadence(Math.max(speed, 0)) * (running ? 1.3 : 1))
+      // the trunk's lean starts each update at rest: the gait writes no lean, so the lean of a pose left behind (a crouch, a seat) would stay on the standing body
+      rig.upper.rotation.x = rig.leanBase
       animator.animate(body, time, { speed, height: heightScale })
       bob = rig.fig.position.y - rig.dropBase
       fall = fallSeconds <= 0 ? (down ? 1 : 0) : clamp(fall + (down ? dt : -dt) / fallSeconds, 0, 1)
