@@ -91,7 +91,7 @@ const SEEP = 0.04
 /** Radians the bowl's water turns for each litre the rim's jets pour in or the siphon pulls out (the jets are angled round the rim). */
 const TURN_PER_LITRE = 2.4
 /** Litres the siphon pulls while a thing rides the water from the surface to the trap. */
-const TRAP_LITRES = 1.1
+const TRAP_LITRES = 3.5
 /** How much of a packed clog one plunger stroke breaks, and of a lodged thing's hold. */
 const PLUNGE_PACKED = 0.34
 const PLUNGE_LODGED = 0.2
