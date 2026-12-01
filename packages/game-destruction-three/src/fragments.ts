@@ -261,6 +261,8 @@ const FRAGMENT_SEED = 0x51ed270b
 /** Fragments asleep whose ground is looked at again each update, in turn, and how far (m) over it one may lie before it falls: the table it lay on broke. */
 const SUPPORT_CHECKS = 32
 const SUPPORT_GAP = 0.02
+/** Share of its size a fragment slides on the floor it keeps before whether it lies on a ridge (`ridgeUnder`) is asked again. */
+const RIDGE_RETELL = 0.1
 /** How far (m) above a falling fragment's bottom a resting top may be and still be what it lands on: a step it slides up onto rather than sinks into. */
 const PILE_STEP = 0.01
 /** Speed (m/s) across and turn (rad/s) a piece lying with its centre off what holds it gets each step it stays so: it slides and tips off the edge. */
@@ -994,7 +996,7 @@ export class FragmentSystem {
    * Whether the fragment, come down on `floor` (what is built under its centre), lies only on its centre: none of its four lowest corners is over anything that high, so it
    * balances on an edge narrower than itself. Then the way it slides off (towards its lowest corner, or one more `RIDGE_TURN` round each time it lands so again, kept while it
    * slides), else null.
-   * Asked again whenever it has moved on the floor it keeps (`floorUnder`).
+   * Asked again whenever it has slid `RIDGE_RETELL` of its size on the floor it keeps (`floorUnder`).
    */
   private ridgeUnder(f: Live, e: ArrayLike<number>, floor: number): { x: number; z: number } | null {
     const at = f.floor
@@ -1003,7 +1005,9 @@ export class FragmentSystem {
     const p = f.mesh.position
     // told for where it lies: the floor is kept while it slides up to half its size, and a sheet that came down with a corner on a book and slid on was left balanced on
     // the book's top by its middle, every corner over nothing (the room's bookcase shot apart, 2026-12-01)
-    if (at.ridge !== undefined && at.ridgeX === p.x && at.ridgeZ === p.z) return at.ridge
+    // asked again once it has slid a tenth of its size from where it was told (each telling is four rays down)
+    const again = RIDGE_RETELL * Math.max(f.half.x, f.half.y, f.half.z)
+    if (at.ridge !== undefined && Math.abs((at.ridgeX ?? p.x) - p.x) <= again && Math.abs((at.ridgeZ ?? p.z) - p.z) <= again) return at.ridge
     at.ridge = null
     at.ridgeX = p.x
     at.ridgeZ = p.z
