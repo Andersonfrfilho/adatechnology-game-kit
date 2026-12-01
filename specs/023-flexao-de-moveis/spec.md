@@ -117,8 +117,11 @@ Nenhum desses valores foi ajustado olhando o resultado na sala.
 - **A flecha é desenhada, a colisão não cede** (fase 3): o móvel que fica em pé é desenhado com cada parte descida pela flecha dela (`AssemblyFlex.settlement`,
   pelo mesmo desenho do recalque de solo, `SettlementView`); a forma de colisão continua a do móvel reto, então um objeto pousado no canto cedido fica até 4 cm acima
   do desenho. O móvel que tomba não é desenhado cedido: a flecha estática não é uma forma que ele chega a ter.
-- **Custo**: a conta roda no quadro em que o pé quebra. Medido aqui: cerca de 10 ms para a mesa de 10 peças (300 graus de liberdade, uns 9 sistemas lineares).
-  Acontece uma vez por pé perdido, mas é um soluço. O caminho certo é uma categoria do `game-workers` (§14) ou fatorar uma vez e atualizar; fica para a fase 2.
+- **Custo**: a conta roda no quadro em que o pé quebra, uma vez por parte perdida. Com a matriz cheia custava até 207 ms (sofá grande, 1.470 graus de
+  liberdade). A causa era a matriz guardada cheia e fatorada inteira a cada rodada da busca de quais pés seguram. Agora ela é esparsa, numerada por grau mínimo
+  com os nós dos pés por último, e só as linhas dos pés são fatoradas de novo a cada rodada (`sparseOf`, `factor`). Medido no catálogo, pior de 12 chamadas:
+  sofás e poltronas 8 a 12 ms (eram 103 a 207), mesas 2 a 4 ms. Ainda é um soluço: o caminho certo continua sendo uma categoria do `game-workers` (§14), que
+  fica como dívida.
 - Estrutura com mais de 1.500 graus de liberdade não é resolvida (`MAX_DOF`).
 
 ## Resultados medidos (mesa de 4,4 m da sala, pé `wood_4` perdido)
