@@ -55,8 +55,8 @@ const SHOVEL_FILL: ToolMotion = {
 const SHOVEL_SWING: ToolMotion = {
   keys: [
     { at: 0, ...HOLD },
-    { at: 0.3, offset: [0.11, 0.06, 0.06], turn: [0.05, 0.45, 0.1] },
-    { at: 0.47, offset: [-0.025, 0, -0.16], turn: [0, -0.15, 0] },
+    { at: 0.3, offset: [0.17, 0.04, 0.06], turn: [0.05, 0.2, 0.1] },
+    { at: 0.47, offset: [-0.025, 0, -0.08], turn: [0, -0.15, 0] },
     { at: 0.67, offset: [-0.16, -0.03, -0.1], turn: [0, -0.5, -0.075] },
     { at: 1, ...HOLD },
   ],
@@ -100,7 +100,8 @@ const BAT_SWING: ToolMotion = {
   pivot: 'grip',
   keys: [
     { at: 0, ...HOLD },
-    { at: 0.29, offset: [0.12, 0.12, 0.1], turn: [1.9, -0.6, 0] },
+    { at: 0.14, offset: [0.14, 0.03, 0.05], turn: [0.7, -0.9, 0] },
+    { at: 0.29, offset: [0.24, 0.04, 0.1], turn: [1.9, -0.6, 0] },
     { at: 0.43, offset: [-0.1, 0.04, -0.07], turn: [-0.3, 1.2, 0] },
     { at: 0.64, offset: [-0.28, 0.1, 0], turn: [2, 1, 0] },
     { at: 0.8, offset: [-0.2, 0.06, 0.02], turn: [1.8, 0.8, 0] },

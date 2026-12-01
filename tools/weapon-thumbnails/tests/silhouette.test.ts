@@ -30,10 +30,10 @@ describe('silhouetteSvg', () => {
     expect((render('ak_47') ?? '').match(/<path /g)).toHaveLength(2)
   })
 
-  it('has a subject for every weapon of the arsenal but the body actions, and for the explosives that stand in the world', () => {
+  it('has a subject for every weapon of the arsenal, the body actions included (the hotbar shows them), and for the explosives that stand in the world', () => {
     expect(subjects.has('glock_17')).toBe(true)
     expect(subjects.has('fuel_barrel')).toBe(true)
-    expect(subjects.has('fists')).toBe(false)
+    for (const id of ['hand', 'kick', 'shove', 'fists']) expect(subjects.has(id), id).toBe(true)
     expect(subjects.size).toBeGreaterThan(140)
   })
 

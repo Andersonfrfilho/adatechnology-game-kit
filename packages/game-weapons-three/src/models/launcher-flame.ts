@@ -5,12 +5,30 @@ import type { ModelParts } from './types'
 
 type Point = [number, number, number]
 
-const hose = (kit: ModelKit, group: THREE.Group, points: Point[], radius: number, material: THREE.Material): void => {
+const hose = (kit: ModelKit, group: THREE.Group, points: Point[], radius: number, material: THREE.Material): THREE.Mesh => {
   const { THREE } = kit
   const curve = new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point)))
   const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, radius, 8, false), material)
   tube.castShadow = tube.receiveShadow = true
   group.add(tube)
+  return tube
+}
+
+/** The two fuel tanks with the pressure bottle, the backplate and the gauge, drawn into `target` (the gun's own group, or the pack's). Returns the gauge. */
+const fuelPack = (kit: ModelKit, target: THREE.Group): THREE.Group => {
+  const { M, box, cylinderY, sphere } = kit
+  for (const z of [-0.1, 0.1]) {
+    cylinderY(target, 0.085, 0.5, M.olive, -0.3, -0.05, z, 20)
+    sphere(target, 0.085, M.olive, -0.3, 0.2, z, 2).scale.y = 0.45
+    sphere(target, 0.085, M.olive, -0.3, -0.3, z, 2).scale.y = 0.45
+    cylinderY(target, 0.03, 0.03, M.metal, -0.3, 0.24, z, 12)
+  }
+  sphere(target, 0.075, M.olive, -0.3, 0.1, 0, 2).position.x = -0.39
+  box(target, 0.03, 0.6, 0.24, M.dark, -0.4, -0.05, 0)
+  cylinderY(target, 0.03, 0.012, M.metal, -0.39, 0.18, 0, 14)
+  const gauge = kit.pivot(target, -0.39, 0.18, 0.003)
+  box(gauge, 0.002, 0.022, 0.002, M.red, 0, 0.008, 0.012)
+  return gauge
 }
 
 /** The pilot light at the nozzle; its two flames carry `userData.flame` for the effect that flickers them. */
@@ -20,9 +38,12 @@ const pilot = (kit: ModelKit, group: THREE.Group, x: number, y: number): void =>
   cylinderX(group, 0.004, 0.022, M.fire, x + 0.012, y, 0, 6, 0).userData.flame = 1
 }
 
-/** The M2 flamethrower: nozzle gun, hose and the two fuel tanks with the pressure bottle and its gauge. */
-export function buildFlamethrower(kit: ModelKit, group: THREE.Group, parts: ModelParts): void {
-  const { M, box, cylinderX, cylinderY, sphere } = kit
+/**
+ * The M2 flamethrower: nozzle gun, hose and the two fuel tanks with the pressure bottle and its gauge. With `separate` the tanks are the body's, not the hand's: the gun keeps its own piece
+ * of hose and the pack is built apart (`parts.worn`); otherwise everything is one piece, as the gallery draws it.
+ */
+export function buildFlamethrower(kit: ModelKit, group: THREE.Group, parts: ModelParts, separate = false): void {
+  const { M, box, cylinderX } = kit
   parts.kick = 0.15
   heatify(parts.glow, cylinderX(group, 0.016, 0.62, M.steel, 0.42, 0, 0, 14))
   cylinderX(group, 0.022, 0.1, M.dark, 0.78, 0, 0, 14)
@@ -40,19 +61,15 @@ export function buildFlamethrower(kit: ModelKit, group: THREE.Group, parts: Mode
   box(rearGrip, 0.03, 0.1, 0.03, M.wood, 0, -0.05, 0)
   box(group, 0.05, 0.004, 0.012, M.metal, 0.2, -0.035, 0)
   cylinderX(group, 0.02, 0.04, M.metal, 0.1, 0, 0, 12)
-  hose(kit, group, [[0.08, 0, 0], [0, -0.04, 0], [-0.08, -0.2, 0.05], [-0.18, -0.32, 0.08], [-0.25, -0.33, 0.08]], 0.011, M.rubber)
-  for (const z of [-0.1, 0.1]) {
-    cylinderY(group, 0.085, 0.5, M.olive, -0.3, -0.05, z, 20)
-    sphere(group, 0.085, M.olive, -0.3, 0.2, z, 2).scale.y = 0.45
-    sphere(group, 0.085, M.olive, -0.3, -0.3, z, 2).scale.y = 0.45
-    cylinderY(group, 0.03, 0.03, M.metal, -0.3, 0.24, z, 12)
+  if (separate) {
+    const pack = kit.group()
+    parts.gauge = fuelPack(kit, pack)
+    hose(kit, group, [[0.08, 0, 0], [0, -0.04, 0], [-0.08, -0.2, 0.05]], 0.011, M.rubber)
+    parts.worn = { root: pack, mount: kit.pivot(pack, -0.415, -0.05, 0), port: kit.pivot(pack, -0.25, -0.33, 0.08), wandEnd: kit.pivot(group, -0.08, -0.2, 0.05), hoseMaterial: M.rubber }
+  } else {
+    hose(kit, group, [[0.08, 0, 0], [0, -0.04, 0], [-0.08, -0.2, 0.05], [-0.18, -0.32, 0.08], [-0.25, -0.33, 0.08]], 0.011, M.rubber)
+    parts.gauge = fuelPack(kit, group)
   }
-  sphere(group, 0.075, M.olive, -0.3, 0.1, 0, 2).position.x = -0.39
-  box(group, 0.03, 0.6, 0.24, M.dark, -0.4, -0.05, 0)
-  cylinderY(group, 0.03, 0.012, M.metal, -0.39, 0.18, 0, 14)
-  const gauge = kit.pivot(group, -0.39, 0.18, 0.003)
-  parts.gauge = gauge
-  box(gauge, 0.002, 0.022, 0.002, M.red, 0, 0.008, 0.012)
   parts.muzzle = kit.pivot(group, 0.94, 0, 0)
   parts.rear = kit.pivot(group, 0.1, 0, 0)
 }

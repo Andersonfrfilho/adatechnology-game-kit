@@ -2415,6 +2415,9 @@ importers:
         specifier: workspace:^
         version: link:../game-weapons
     devDependencies:
+      '@adatechnology/game-characters-people':
+        specifier: workspace:^
+        version: link:../game-characters-people
       '@adatechnology/game-characters-three':
         specifier: workspace:^
         version: link:../game-characters-three
