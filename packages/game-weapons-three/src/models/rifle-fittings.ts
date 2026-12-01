@@ -3,6 +3,9 @@ import { recordFitting } from './capture'
 import { scope } from './details'
 import type { RifleContext } from './rifle-context'
 
+/** Where a bolt's handle closes (m): at least this far into the receiver from its rear, and over the trigger, this far ahead of the pistol grip's pivot. */
+const BOLT_HANDLE = { fromRear: 0.045, overTrigger: 0.05 } as const
+
 /** The accessory each `scope` option of the page stands for. */
 const SCOPE_IDS: Readonly<Record<number, string>> = { 1: 'red_dot', 2: 'acog_4x', 3: 'scope_3_9x', 4: 'scope_6_24x' }
 
@@ -19,7 +22,9 @@ export function buildFittings(context: RifleContext, gripX: number): void {
   }
   if (o.bipod) recordFitting(parts, 'bipod', group, () => buildBipod(kit, group, x1 + (L - x1) * 0.45 + 0.04, by - 0.012))
   if (o.bolt) {
-    const handle = kit.pivot(group, x1 - 0.045, by, 0)
+    // the handle of a bolt action closes at the rear of the receiver, over the trigger just ahead of the grip, where the shooting hand works it without leaving the stock; at the
+    // front end of the receiver it was 13 to 31 cm ahead of the grip on the long actions (CheyTac M200, MRAD), out of the arm's reach on the body
+    const handle = kit.pivot(group, Math.min(x1, Math.max(x0 + BOLT_HANDLE.fromRear, gripX + BOLT_HANDLE.overTrigger)), by, 0)
     parts.boltHandle = handle
     parts.boltHandleRest = handle.position.x
     cylinderZ(handle, 0.0042, 0.05, M.steelL, 0, 0, wR / 2 + 0.022, 12)
