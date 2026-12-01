@@ -37,7 +37,10 @@ describe('the support hand under a handguard', () => {
     // the player looks down -z, so its right is +x
     expect(fingers.x, 'the fingers go to the right').toBeGreaterThan(0.85)
     expect(fingers.y, 'and rise, so the wrist is below them').toBeGreaterThan(0.35)
-    expect(back.y, 'the back of the hand is down: the palm is up').toBeLessThan(-0.8)
+    // the palm is up and rolled toward the shooter by HAND_HOLD.forendRoll (the forearm comes from under and to the left, and has no more supination): the back of the hand is down
+    // and leans ahead (-z), the palm facing up and back toward the player, never onto its side
+    expect(back.y, 'the back of the hand is down: the palm is up').toBeLessThan(-0.7)
+    expect(back.z, 'the palm rolls toward the shooter, not away from it').toBeLessThan(0)
     const muzzle = room.scene.getObjectByName('weapon-viewmodel')!.getObjectByName('muzzle')!
     muzzle.updateWorldMatrix(true, false)
     expect(left.position[1], 'under the barrel').toBeLessThan(muzzle.getWorldPosition(new THREE.Vector3()).y - 0.03)

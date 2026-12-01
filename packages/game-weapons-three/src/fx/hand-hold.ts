@@ -30,6 +30,11 @@ export const HAND_HOLD = {
   forendDrop: 0.03,
   /** How far (radians) the fingers of a support hand under a handguard rise from level. */
   forendTilt: 0.5,
+  /**
+   * How far (radians) the support hand under a handguard rolls about its fingers toward the shooter: the forearm comes from under and to the left of the gun, and a palm turned straight
+   * up asks it more supination than it has (the third-person forearm twisted 48 to 53 degrees off the grip).
+   */
+  forendRoll: 0.55,
   /** How far a handgun's support hand dips for the new magazine, along the grip. */
   magDip: 0.045,
   /** Closure of the fingers on a grip and on a forend (0 open, 1 closed). */
@@ -154,7 +159,10 @@ const gripFrame = (THREE: Three, up: THREE_NS.Vector3, side: 1 | -1): THREE_NS.Q
 }
 
 /** The palm under a forend (palm up, back of the hand down), the fingers going to the right and closing up its right side, the thumb forward along its left. `tilt` raises the fingers, so the wrist is below and to the left: the forearm comes from under the gun. */
-const forendFrame = (THREE: Three, tilt = 0): THREE_NS.Quaternion => handFrame(THREE, V(THREE, 0, Math.sin(tilt), Math.cos(tilt)), V(THREE, 0, -Math.cos(tilt), Math.sin(tilt)))
+const forendFrame = (THREE: Three, tilt = 0, roll = 0): THREE_NS.Quaternion => {
+  const fingers = V(THREE, 0, Math.sin(tilt), Math.cos(tilt))
+  return handFrame(THREE, fingers, V(THREE, 0, -Math.cos(tilt), Math.sin(tilt)).applyAxisAngle(fingers, roll))
+}
 
 /** The hold of a gallery model: the right hand on the pistol grip, the left on the forend (or wrapped under the right on a handgun), on the pump of a pump gun, on the magazine while it is changed. */
 export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: number): Hold {
@@ -197,11 +205,11 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
     const box = new THREE.Box3().setFromObject(parts.pump)
     const center = box.getCenter(new THREE.Vector3())
     const under = parts.pump.worldToLocal(V(THREE, center.x, box.min.y - HAND_HOLD.palm, center.z))
-    left = { part: parts.pump, offset: under, quaternion: forendFrame(THREE) }
+    left = { part: parts.pump, offset: under, quaternion: forendFrame(THREE, 0, HAND_HOLD.forendRoll) }
   } else if (frames) {
     const handguardHeight = frames.receiverHeight * 0.8
     const x = frames.receiverEnd + (frames.handguardEnd - frames.receiverEnd) * HAND_HOLD.forendAt
-    left = { part: root, offset: toRoot(x, frames.barrelY - handguardHeight / 2 - HAND_HOLD.palm - HAND_HOLD.forendDrop, 0), quaternion: forendFrame(THREE, HAND_HOLD.forendTilt) }
+    left = { part: root, offset: toRoot(x, frames.barrelY - handguardHeight / 2 - HAND_HOLD.palm - HAND_HOLD.forendDrop, 0), quaternion: forendFrame(THREE, HAND_HOLD.forendTilt, HAND_HOLD.forendRoll) }
   }
   if (left && parts.mag) {
     const box = new THREE.Box3().setFromObject(parts.mag)
