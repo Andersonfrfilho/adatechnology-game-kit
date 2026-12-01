@@ -863,7 +863,7 @@
   },
   {
     "id": "paper",
-    "splitForm": "plates",
+    "splitForm": "strips",
     "density": 700,
     "hpPerKg": 8,
     "penetration": 0.3,

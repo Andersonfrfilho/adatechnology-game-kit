@@ -3,7 +3,7 @@
  * hands the piece and its seats to the host, which poses the body, holds the walk and gets the player up. Getting up there lets go of the kit world's record too.
  */
 import type * as THREE_NS from 'three'
-import type { HostSeating } from '@adatechnology/game-contracts'
+import type { HostSeating, ItemSeat } from '@adatechnology/game-contracts'
 import type { WorldEvent } from '@adatechnology/game-interactables'
 import type { HouseInteractives, KitSeat } from '../kernel-types-systems.js'
 
@@ -56,4 +56,34 @@ export function createHouseSeats(o: HouseSeatsOptions): (seat: KitSeat | null, e
     }
     if (!seating.sit({ objectId: id, root: anchor, seats: entry.spec.seats ?? [] }, event.seat, leave)) leave()
   }
+}
+
+/** A piece of the house's plan a body sits or lies on (`InteractiveItem.seats`), with its frame in the house's coordinates. */
+export type PlanSeatTarget = { readonly id: string; readonly seats: readonly ItemSeat[]; readonly mount: { readonly x: number; readonly y: number; readonly z: number; readonly ry: number } }
+
+/** Whether a target of the house is a piece of its plan with seats. */
+export const isPlanSeat = (target: unknown): target is PlanSeatTarget => {
+  const t = target as Partial<PlanSeatTarget> | null
+  return !!t && typeof t.id === 'string' && Array.isArray(t.seats) && t.seats.length > 0 && !!t.mount
+}
+
+export type PlanSeatOptions = {
+  readonly THREE: typeof THREE_NS
+  readonly seating: HostSeating
+  /** The group the house is drawn in, and its index among the houses laid. */
+  readonly group: THREE_NS.Object3D
+  readonly index: number
+}
+
+/** Sits the body on a piece of the plan (a swing, a sauna, a tub, a sun lounger): the seats ride an anchor in the house's group at the piece's frame. */
+export function sitOnPlanPiece(o: PlanSeatOptions, target: PlanSeatTarget): boolean {
+  const anchor = new o.THREE.Object3D()
+  anchor.position.set(target.mount.x, target.mount.y, target.mount.z)
+  anchor.rotation.y = target.mount.ry
+  o.group.add(anchor)
+  // eslint-disable-next-line kit/no-bare-remove -- the anchor is an empty Object3D: no geometry or material on the GPU to release
+  const leave = (): void => void anchor.removeFromParent()
+  const sat = o.seating.sit({ objectId: holderId(o.index, `plan:${target.id}`), root: anchor, seats: [...target.seats] }, target.seats[0]?.id ?? '', leave)
+  if (!sat) leave()
+  return sat
 }

@@ -14,7 +14,7 @@ const spawn = (s: FragmentSystem, f: Fragment): THREE.BufferGeometry => s.spawn(
 
 describe('plastic, cloth, paper and metal come apart by their material, never as cut boxes (criterion 2)', () => {
   it('every one of them has a form of its own in the SDK materials', () => {
-    expect([formOf('plastic'), formOf('paper'), formOf('fabric'), formOf('leather'), formOf('rubber'), formOf('steel'), formOf('aluminium')]).toEqual(['plates', 'plates', 'strips', 'strips', 'strips', 'sheets', 'sheets'])
+    expect([formOf('plastic'), formOf('paper'), formOf('fabric'), formOf('leather'), formOf('rubber'), formOf('steel'), formOf('aluminium')]).toEqual(['plates', 'strips', 'strips', 'strips', 'strips', 'sheets', 'sheets'])
   })
 
   it.each([['plastic'], ['fabric'], ['steel'], ['paper']])('a %s fragment is not a box, stays in the unit box and is shared among a few shapes', (material) => {
@@ -33,6 +33,19 @@ describe('plastic, cloth, paper and metal come apart by their material, never as
     }
     expect(geometries.size).toBeGreaterThan(1)
     expect(geometries.size).toBeLessThanOrEqual(6)
+  })
+
+  it('a thick lump of steel or of solid plastic is a block, not a sheet: the form is for what is thin, whatever the material', () => {
+    const s = system()
+    for (const material of ['steel', 'plastic', 'fabric']) {
+      const lump = spawn(s, { ...fragment(`${material}#lump`, 'chunk', material), size: [0.1, 0.09, 0.08] })
+      expect(lump, material).toBeInstanceOf(THREE.BoxGeometry)
+    }
+  })
+
+  it('paper tears into ragged ribbons, never cracks straight as a plastic plate does', () => {
+    const s = system()
+    expect(spawn(s, fragment('paper#1', 'scrap', 'paper'))).not.toBeInstanceOf(THREE.ExtrudeGeometry)
   })
 
   it('a plastic plate is outlined by a few straight cracks; a ribbon of cloth sags; a piece of sheet metal is bent along a fold', () => {

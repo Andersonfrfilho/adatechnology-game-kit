@@ -195,6 +195,16 @@ describe('every control says what the body does (CLAUDE.md §18)', () => {
     expect(list.find((c) => c.id === 'use.load')).toMatchObject({ gesture: 'put_in', at: [0, 0.4, 0] })
   })
 
+  it("a program's button is found from the spec, whatever id its interaction has: the hand presses it, never a program without the hand going", () => {
+    // the machine names its own panel button (`panel_start`), not the `device.<id>` the world would give a device without one
+    const named: ObjectSpec = { ...WASHER, interactions: [{ id: 'panel_start', pos: [0.15, 0.82, 0.28], action: { do: 'toggle_device', device: 'washer' }, label: 'prompt.start' }] }
+    const washer = createObjectControls({ spec: named, locale: 'pt' })
+    expect(washer.list(fakeHost().host).find((c) => c.id === 'use.wash')).toMatchObject({ gesture: 'press', at: [0.15, 0.82, 0.28] })
+    // a device with only its button part: the hand goes to the part
+    const byPart: ObjectSpec = { ...WASHER, parts: [...(WASHER.parts ?? []), { id: 'start', pivot: [0.2, 0.8, 0.3], motion: { kind: 'knob' } }], devices: [{ ...WASHER.devices![0]!, part: 'start' }] }
+    expect(createObjectControls({ spec: byPart, locale: 'pt' }).list(fakeHost().host).find((c) => c.id === 'use.wash')).toMatchObject({ gesture: 'press', at: [0.2, 0.8, 0.3] })
+  })
+
   it('no world interaction a host runs from the menu is left without a gesture', () => {
     for (const spec of [TV, SINK, WASHER]) {
       const controls = createObjectControls({ spec, locale: 'pt' })

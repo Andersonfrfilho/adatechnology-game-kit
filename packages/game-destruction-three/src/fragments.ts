@@ -8,7 +8,7 @@ import type { BoxHalves, Support } from './fragment-support'
 import { FragmentInstances } from './fragment-instances'
 import type { FragmentInstanceStats } from './fragment-instances'
 import { FRAGMENT_SHAPE_VARIANTS, buildBrokenBoardGeometry, buildLumpGeometry, buildRubbleGeometry, buildSliverGeometry, buildVeneerGeometry } from './fragment-shapes'
-import { buildBentSheetGeometry, buildPlateGeometry, buildStripGeometry } from './fragment-shapes-thin'
+import { buildBentSheetGeometry, buildPlateGeometry, buildStripGeometry, isThinFragment } from './fragment-shapes-thin'
 import { createRng, hashString } from './math'
 import { PoseTrail } from './pose-trail'
 import { clipConvex, isOverSupport, planHull } from './support-hull'
@@ -497,10 +497,12 @@ export class FragmentSystem {
     if (f.shape === 'chunk' && form === 'granules') return this.sharedGeometry('lump', seed)
     if (f.shape === 'scrap' && form === 'plies') return this.sharedGeometry('veneer', seed)
     if (f.shape === 'slab' && (form === 'slivers' || form === 'plies')) return this.sharedGeometry('board', seed)
-    // plastic cracks into flat plates, cloth tears into ribbons, sheet metal into bent jagged pieces: never the cut box of a solid block
-    if (form === 'plates') return this.sharedGeometry('plate', seed)
-    if (form === 'strips') return this.sharedGeometry('strip', seed)
-    if (form === 'sheets') return this.sharedGeometry('sheet', seed)
+    // a thin piece of plastic cracks into flat plates, of cloth or paper tears into ribbons, of sheet metal into bent jagged pieces: never the cut box of a solid
+    // block; a thick lump of the same material (a block of steel, a chunk of solid plastic) is no sheet, and stays a block
+    const thin = isThinFragment(f.size)
+    if (thin && form === 'plates') return this.sharedGeometry('plate', seed)
+    if (thin && form === 'strips') return this.sharedGeometry('strip', seed)
+    if (thin && form === 'sheets') return this.sharedGeometry('sheet', seed)
     // whole bricks and blocks that came out at their joints keep their faces (a laid unit is a brick, not a broken lump); a broken face of it is rubble
     if (f.shape === 'chunk' && !f.unit && this.o.crumbles?.(f.material)) return this.sharedGeometry('rubble', seed)
     return this.box

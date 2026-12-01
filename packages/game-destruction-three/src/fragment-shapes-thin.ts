@@ -116,3 +116,8 @@ export function buildBentSheetGeometry(THREE: typeof THREE_NS, seed: number): TH
   geometry.computeVertexNormals()
   return geometry
 }
+
+/** The thinnest side of a piece that is a plate, a ribbon or a sheet, as a share of its longest: a 4 mm skin of a 20 cm piece is, a 8 cm lump of a 10 cm block is not. */
+const THIN_SHARE = 0.25
+/** A fragment thin enough to be a plate, a ribbon or a sheet of its material. */
+export const isThinFragment = (size: readonly number[]): boolean => Math.min(size[0], size[1], size[2]) <= THIN_SHARE * Math.max(size[0], size[1], size[2])

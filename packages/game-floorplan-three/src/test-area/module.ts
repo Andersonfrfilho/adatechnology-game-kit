@@ -14,7 +14,7 @@ import type { AreaContext } from './scenarios.js'
 import { DEFAULT_AREA_FURNITURE, furnitureItems } from './furniture-items.js'
 import { buildSpecimenMeshes, DEFAULT_SPECIMENS, specimenSpec } from './specimens.js'
 import { takenItemOf } from './taken-item.js'
-import { createHouseSeats } from './house-seats.js'
+import { createHouseSeats, isPlanSeat, sitOnPlanPiece } from './house-seats.js'
 import { fill, TEXT } from './text.js'
 import type { AreaText } from './text.js'
 import type { FloorplanTestOptions, SpecimenDef, TemplateGroup } from './types.js'
@@ -403,6 +403,12 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     const taken = takenItemOf({ target, itemModel: options.house?.interactives?.itemModel, toWorld: (q) => worldOf(p, q) })
     const fo = target.target as DoorLeaf | undefined /* a door leaf when its type is swing */
     const reach = fo && host?.reachFor && fo.type === 'swing' && fo.gs?.[0] && fo.handles?.[0] ? doorReach(p, fo) : null
+    // a piece of the plan a body sits or lies on: the host's seating takes the body there
+    if (isPlanSeat(target.target) && host?.seating && THREE) {
+      const sat = sitOnPlanPiece({ THREE: THREE as typeof THREE_NS, seating: host.seating, group: p.house.group, index: placed.indexOf(p) }, target.target)
+      host.log(fill((sat ? text.steps.door : text.steps.hands_busy) as string, { text: String(target.text) }))
+      return
+    }
     const worked = taken ? null : gestureOfHouseTarget(target.target)
     const eye = eyeOf(p)
     if (reach && host?.reachFor) {

@@ -11,6 +11,19 @@ import { createSinkRoutines, sinkVerdict } from './sink-uses'
 import type { SinkRoutine } from './sink-uses'
 import type { BowlSpec, ContainerSpec, ObjectSpec, UseSpec, Vec3, World } from './types'
 
+/**
+ * Where the hand presses to run a device's program, object-local: the interaction the spec gives the device, else the part that shows it on (its button), else its plug,
+ * the same point the world puts the device's own interaction at. Read from the spec, never from the id an interaction happens to get.
+ */
+export function devicePointOf(spec: ObjectSpec, device: string): Vec3 | undefined {
+  const own = (spec.interactions ?? []).find((i) => i.action.do === 'toggle_device' && i.action.device === device)
+  if (own) return own.pos
+  const def = (spec.devices ?? []).find((d) => d.id === device)
+  if (!def) return undefined
+  const part = def.part ? spec.parts?.find((p) => p.id === def.part)?.pivot : undefined
+  return part ?? def.plug ?? [0, 1, 0]
+}
+
 /** What a basin holds, worst last: a flush washes it back to clean. */
 export type Soil = 'clean' | 'urine' | 'feces'
 
@@ -186,7 +199,7 @@ export function createUses(options: UsesOptions): Uses {
     if (!gesture) return null
     const at =
       use.do === 'program'
-        ? world.interactables().find((i) => i.id === `${objectId}:device.${use.device}`)?.pos
+        ? devicePointOf(spec, use.device)
         : use.do === 'put_in' || use.do === 'empty'
           ? containers.get(use.container)?.volume.center
           : use.do === 'fill'
