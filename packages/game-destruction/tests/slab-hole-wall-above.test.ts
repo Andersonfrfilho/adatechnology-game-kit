@@ -26,7 +26,7 @@ const spec = (): DestructibleSpec => ({
 function openUnder(z: number) {
   const world = createDestruction({ seed: 1 })
   const chips: string[] = []
-  world.on('chip', (e) => { if (e.part === 'wall') chips.push(e.part) })
+  world.on('chip', (e) => { if (e.type === 'chip' && e.part === 'wall') chips.push(e.part) })
   const id = world.add(spec())
   for (let k = 0; k < 8 && !world.part(id, 'slab')?.opening; k++) world.hitPart(id, 'slab', { type: 'blunt', point: [0, 2.8, z], direction: [0, 1, 0], energy: 2e4, radius: 0.3, source: 'test' })
   for (let t = 0; t < 2; t += 0.1) world.update(0.1)
