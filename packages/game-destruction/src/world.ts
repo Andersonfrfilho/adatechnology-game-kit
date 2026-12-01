@@ -2481,6 +2481,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     } else emit({ ...base(o, src), type: 'stage', part: p.spec.id, stage: 2, opening: { center: worldCenter, radius: hole.radius }, fragments })
     debris(o, p, p.mat.breakDebris, worldCenter, [0, 1, 0], 14, 2, src)
     if (p.spec.reinforcement) exposeRebar(o, p, src)
+    dropOverOpening(o, p, src)
   }
 
   /**
@@ -4626,6 +4627,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     setStage(o, p, 2, { opening: { center: worldCenter, radius }, fragments }, src)
     debris(o, p, p.mat.breakDebris, worldCenter, vec.scale(dir ?? [0, 1, 0], -1), 14, 3, src)
     dropUnsupported(o, p, src)
+    dropOverOpening(o, p, src)
     const reinforcement = p.spec.reinforcement
     if (reinforcement) exposeRebar(o, p, src)
     if (p.structural) solveStructure(o)
@@ -4910,6 +4912,33 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * an island of bricks over the edge of a hole, a unit held by a corner. They come down as debris (one `chip` with `units`, the pieces clumped as they
    * fall), leave the part (`PartState.chipped`, so shots and rays pass where they were) and their marks go with them. Returns how many units fell.
    */
+  /**
+   * Whether each unit of the bottom course of a wall of units still has its bed: a unit whose bed lies over the opening of the part it bears on (a slab a blast
+   * opened under it) stands on nothing. Undefined when no part it bears on has an opening: the bottom course stands, as it always did.
+   */
+  const bedOverHoles = (o: ObjRT, p: PartRT, grid: readonly UnitCell[]): ((index: number) => boolean) | undefined => {
+    const bases = (o.byPart.get(p.spec.id) ?? []).filter((j) => j.bears === 'a_on_b' && j.spec.a === p.spec.id && !j.st.open).map((j) => o.parts[j.ib]).filter((q) => !!q.st.opening)
+    if (bases.length === 0) return undefined
+    const [, v] = planeAxes(p.thin)
+    const bed: Vec3 = [0, 0, 0]
+    return (i) => {
+      const cell = grid[i]!
+      bed[0] = cell.center[0]; bed[1] = cell.center[1]; bed[2] = cell.center[2]
+      bed[v] = cell.center[v] - cell.size[v] / 2
+      const at = toWorld(p.pos, p.q, bed)
+      return !bases.some((q) => insideOpening(o, q, at))
+    }
+  }
+
+  /** The walls of units bearing on `q` drop what of them stood over the opening it just got (their bottom course loses its bed there). */
+  const dropOverOpening = (o: ObjRT, q: PartRT, src?: string): void => {
+    for (const j of o.byPart.get(q.spec.id) ?? []) {
+      if (j.bears !== 'a_on_b' || j.spec.b !== q.spec.id || j.st.open) continue
+      const p = o.parts[j.ia]
+      if (p.spec.units && !isLost(p)) dropUnsupported(o, p, src)
+    }
+  }
+
   const dropUnsupported = (o: ObjRT, p: PartRT, src?: string): number => {
     if (!p.spec.units || p.spec.units.mortar === p.spec.material || p.st.stripped || isLost(p)) return 0
     const [u, v] = planeAxes(p.thin)
@@ -4918,7 +4947,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const op = p.st.opening ? toLocal(p.pos, p.q, p.st.opening.center) : null
     const opened = (cell: UnitCell): boolean => !!op && !!p.st.opening && Math.hypot(cell.center[u] - op[u], cell.center[v] - op[v]) <= p.st.opening.radius
     const castHere = castCells(p)
-    const loose = wedgedUnder(o, p, unsupportedCells(grid, p.thin, p.dims, (i) => worn[i] !== -1 && !opened(grid[i]!))).filter((i) => !castHere.has(i))
+    const loose = wedgedUnder(o, p, unsupportedCells(grid, p.thin, p.dims, (i) => worn[i] !== -1 && !opened(grid[i]!), bedOverHoles(o, p, grid))).filter((i) => !castHere.has(i))
     if (loose.length === 0) return 0
     for (const i of loose) worn[i] = -1
     const fallen = loose.map((i) => grid[i]!)
