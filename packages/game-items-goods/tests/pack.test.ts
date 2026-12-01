@@ -18,6 +18,11 @@ describe('the goods pack', () => {
     expect(catalog.useEffects).toHaveLength(13)
   })
 
+  it('says what an item works as by its tools, never by its id: the plunger is the only plunger', () => {
+    expect(catalog.get('plunger').tools).toEqual(['plunger'])
+    expect(catalog.list().filter((item) => item.tools?.includes('plunger')).map((item) => item.id)).toEqual(['plunger'])
+  })
+
   it('has unique, English, snake_case ids', () => {
     expect(new Set(ids).size).toBe(ids.length)
     for (const id of ids) expect(id, id).toMatch(/^[a-z][a-z0-9]*(_[a-z0-9]+)*$/)

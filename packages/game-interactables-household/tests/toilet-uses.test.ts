@@ -11,7 +11,9 @@ type ItemControlsHost = Parameters<ObjectControls['run']>[1]
 type ControlledHand = NonNullable<ReturnType<ItemControlsHost['hand']>>
 type LooseThing = ReturnType<NonNullable<ItemControlsHost['looseInside']>>[number]
 
-const PLUNGER: ControlledHand = { itemId: 'plunger', name: 'Desentupidor', kg: 0.45, size: [0.14, 0.55, 0.14] }
+const PLUNGER: ControlledHand = { itemId: 'item_plunger', name: 'Desentupidor', kg: 0.45, size: [0.14, 0.55, 0.14], tools: ['plunger'] }
+/** Named like a plunger, but the catalogue does not say it works as one. */
+const NAMED_PLUNGER: ControlledHand = { itemId: 'foo_plunger', name: 'Foo', kg: 0.45, size: [0.14, 0.55, 0.14] }
 const FLUSH = 'object:use_flush'
 
 interface FakeHost {
@@ -183,6 +185,16 @@ describe('toilet: clogged', () => {
     const controls = toilet()
     const empty = fakeHost('male')
     expect(controls.list(empty.host).find((c) => c.id === 'use.plunge')).toMatchObject({ available: false, reason: 'Segure um desentupidor' })
+  })
+
+  it('an item named like a plunger but without the plunger tool does not work the trap; the real plunger does', () => {
+    const named = fakeHost('male', NAMED_PLUNGER)
+    const real = fakeHost('male', PLUNGER)
+    const controls = toilet()
+    clogWithThreePoos(real, controls)
+    expect(controls.list(named.host).find((c) => c.id === 'use.plunge')).toMatchObject({ available: false, reason: 'Segure um desentupidor' })
+    expect(controls.run('use.plunge', named.host).ok).toBe(false)
+    expect(controls.list(real.host).find((c) => c.id === 'use.plunge')).toMatchObject({ available: true })
   })
 
   it('pumped with the plunger, the trap clears and the high water goes down', () => {

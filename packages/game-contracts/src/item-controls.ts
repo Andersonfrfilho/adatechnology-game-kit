@@ -5,6 +5,10 @@
  */
 type Vec3Tuple = readonly [number, number, number]
 
+/** What an item works as for an object's uses (`ItemDef.tools` of game-items): a `plunger` pumps a clogged trap. */
+export const ITEM_TOOLS = ['plunger'] as const
+export type ItemTool = (typeof ITEM_TOOLS)[number]
+
 /** What the player's hand holds, as an object of the world can take it. */
 export interface ControlledHand {
   /** The catalogue id of the item. */
@@ -15,6 +19,8 @@ export interface ControlledHand {
   readonly size: Vec3Tuple
   /** The liquid it holds now, when it is a container with something in it (`water`, `milk`...); `closed`: shut (a capped bottle), it pours nothing until opened. */
   readonly liquid?: { readonly kind: string; readonly litres: number; readonly closed?: boolean }
+  /** What the item works as (its catalogue `tools`): an object's use that needs a tool asks for it here, never by the item's id. */
+  readonly tools?: readonly ItemTool[]
 }
 
 /** What an object's controls ask of the host. */

@@ -11,7 +11,7 @@
  * (front = +z, origin at the center of the footprint on the floor, meters). `World` converts them with the object's `Transform`.
  */
 
-import type { BodyGesture, CarryHands, Thumbnail } from '@adatechnology/game-contracts'
+import type { BodyGesture, CarryHands, ItemTool, Thumbnail } from '@adatechnology/game-contracts'
 import type { PartPhysics } from './part-physics'
 
 export type Vec3 = [number, number, number]
@@ -419,7 +419,7 @@ export interface BowlSpec {
  * - `empty`: everything in the container goes out (a bin taken to the street).
  * - `fill`: the bowl is filled from the hand (food it accepts, or water poured).
  * - `relieve`: a body leaves `kind` in the basin (a toilet), which a flush washes away.
- * - `plunge`: the plunger in the hand (`tool`, an item id) works the basin's clogged trap from `stand` for `seconds`.
+ * - `plunge`: the plunger in the hand (`tool`, what the hand's item works as: `ControlledHand.tools`) works the basin's clogged trap from `stand` for `seconds`.
  */
 export type UseSpec =
   | { id: string; do: 'program'; device: string; seconds: number; label: string; access?: string }
@@ -443,7 +443,7 @@ export type UseSpec =
       /** Object-local point under the feet of a body peeing standing. */
       stand?: Vec3
     }
-  | { id: string; do: 'plunge'; basin: string; label: string; tool: string; seconds: number; stand: Vec3 }
+  | { id: string; do: 'plunge'; basin: string; label: string; tool: ItemTool; seconds: number; stand: Vec3 }
   | WashUseSpec
   | DrinkUseSpec
 

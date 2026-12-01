@@ -169,7 +169,7 @@ export function createDrainUses(options: DrainUsesOptions): DrainUses {
     },
     plungeBlocked(use, host) {
       const hand = host.hand()
-      if (!hand || !(hand.itemId === use.tool || hand.itemId.endsWith(`_${use.tool}`))) return 'needs_plunger'
+      if (!hand?.tools?.includes(use.tool)) return 'needs_plunger'
       const b = basins.get(use.basin)
       return b && b.drain.state().level < PLUNGER_WATER ? 'plunge_no_water' : null
     },

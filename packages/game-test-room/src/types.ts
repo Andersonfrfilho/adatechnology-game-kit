@@ -32,7 +32,7 @@ import type { HandUseDef } from '@adatechnology/game-items'
 import type { RoomSeat } from './seating'
 import type { ToolCondition } from './shovel'
 import type { BagResult, InventorySnapshot } from './inventory-types'
-import type { AnimationClipSpec, BlastImpulseOptions, BlastShoveOptions, BusyOptions, BusyTask, ControlValue, DestructibleImpl, EnvironmentBus, HandTargets, RainCover, ItemControls, ItemSeat, ItemSounds, ModuleControl, ModuleItemConsumable, ModuleItemSeal, ModuleItemUse, ModuleItemWash, ModuleLayer, TestableModule, WarmUpProbes } from '@adatechnology/game-contracts'
+import type { AnimationClipSpec, BlastImpulseOptions, BlastShoveOptions, BusyOptions, BusyTask, ControlValue, DestructibleImpl, EnvironmentBus, HandTargets, RainCover, ItemControls, ItemSeat, ItemSounds, ItemTool, ModuleControl, ModuleItemConsumable, ModuleItemSeal, ModuleItemUse, ModuleItemWash, ModuleLayer, TestableModule, WarmUpProbes } from '@adatechnology/game-contracts'
 
 export type { InspectInfo } from './ui'
 import type { InspectInfo } from './ui'
@@ -98,6 +98,8 @@ export interface TestRoomItem {
   catalogId?: string
   /** The item is also a weapon the player can equip from the catalogue (e.g. a crowbar, a knife, a pistol on the table). */
   weapon?: string
+  /** What the item works as for an object's uses (a plunger for a clogged toilet): handed on with the hand (`ControlledHand.tools`). */
+  tools?: readonly ItemTool[]
   /** Its catalog weight, size and volume: the bag weighs and fits it by these, not by the bounding box of the drawn object. */
   physical?: { weightKg: number; size: Vec3; litres?: number }
   /**

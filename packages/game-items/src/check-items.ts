@@ -1,3 +1,5 @@
+import { ITEM_TOOLS } from '@adatechnology/game-contracts'
+
 import { consumableProblems } from './consumable'
 import type { ItemRules } from './rules-types'
 import type { CategoryDef, ContainerDef, ItemDef, PlaceDef } from './types'
@@ -36,6 +38,7 @@ const checkItem = (item: ItemDef, { categories, places }: ItemsParts): string[] 
   if (item.shelfLife !== undefined && !isPositive(item.shelfLife)) issue(`has a shelf life of ${item.shelfLife} days`)
   if (item.portions !== undefined && !(Number.isInteger(item.portions) && item.portions > 0)) issue(`has ${item.portions} portions`)
   if (item.durability && !DURABILITY_KINDS.includes(item.durability.kind)) issue(`has unknown durability kind "${item.durability.kind}"`)
+  for (const tool of item.tools ?? []) if (!ITEM_TOOLS.includes(tool)) issue(`works as unknown tool "${tool}"`)
   if (item.consumable) for (const problem of consumableProblems(item.consumable)) issue(problem)
   const { protection } = item
   if (protection) {
