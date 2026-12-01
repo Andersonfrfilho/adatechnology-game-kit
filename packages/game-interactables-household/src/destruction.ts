@@ -48,7 +48,7 @@ export const DESTRUCTION: Record<string, TypeDestruction> = {
   },
   toilet: {
     body: { material: 'ceramic', joint: 'bolt' },
-    parts: [['lid', door('plastic', 'hinge', 'lid')], ['flush_button', { material: 'plastic', joint: 'clip', piece: 'button' }]],
+    parts: [['lid', door('plastic', 'hinge', 'lid')], ['seat_ring', door('plastic', 'hinge', 'lid')], ['flush_button', { material: 'plastic', joint: 'clip', piece: 'button' }]],
   },
   wall_socket: { body: { material: 'plastic', joint: 'screw' }, parts: [] },
   wall_switch: { body: { material: 'plastic', joint: 'screw' }, parts: [['rocker', { material: 'plastic', joint: 'clip', piece: 'rocker' }]] },

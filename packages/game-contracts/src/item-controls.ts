@@ -78,6 +78,16 @@ export interface ItemControlsHost {
   lather?(target: string, amount: number): number
   /** Runs `flowLps` litres per second of water over `target` for `dt` seconds; returns the foam left on it, 0..1. */
   rinse?(target: string, flowLps: number, dt: number): number
+  /** The body that uses the object (the player's): its sex decides how it uses a toilet. Left out, the host has no body to tell. */
+  body?(): ControlledBody | null
+  /** Shows `litres` of liquid in the object's basin (`BasinSpec.id` of game-interactables): the host's liquid there rises or falls to it. */
+  setBasin?(basin: string, litres: number): void
+  /** Liquid that went over the object's rim at `point` (object-local, metres), falling to the floor round it: the host spills it there as its own liquid (a puddle). */
+  spill?(point: Vec3Tuple, litres: number, liquid: string): void
+  /** The loose things of the world lying inside the object-local box from `from` to `to` (an object dropped in a toilet bowl), with their size. */
+  looseInside?(from: Vec3Tuple, to: Vec3Tuple): readonly LooseThing[]
+  /** A loose thing went down the object's drain at `point` (object-local): it leaves the world. */
+  swallow?(id: string, point: Vec3Tuple): void
 }
 
 /** An item the host lends an object's use (`ItemControlsHost.itemAt`). */
@@ -115,6 +125,34 @@ export interface ItemDose {
  */
 export type BodyGesture = 'press' | 'turn' | 'flip' | 'strike' | 'pour' | 'put_in' | 'tip' | 'stow' | 'read' | 'pull'
 
+/** The body that uses an object (`ItemControlsHost.body`). */
+export interface ControlledBody {
+  readonly sex: 'male' | 'female'
+}
+
+/** A loose thing of the world inside an object (`ItemControlsHost.looseInside`). */
+export interface LooseThing {
+  readonly id: string
+  /** Width, height and depth, metres. */
+  readonly size: Vec3Tuple
+  readonly kg: number
+}
+
+/**
+ * What the body does while a control runs (`ItemControlResult.body`), for the host to animate: `relieve_stand` stands at `at` facing `faces` (a man peeing in a
+ * toilet), `relieve_sit` sits on the object's seat `seat` (peeing or pooing seated), `plunge` stands at `at` working a plunger in the bowl at `faces`.
+ */
+export interface ControlBodyAction {
+  readonly pose: 'relieve_stand' | 'relieve_sit' | 'plunge'
+  readonly seconds: number
+  /** Object-local point under the feet (standing poses). */
+  readonly at?: Vec3Tuple
+  /** Object-local point the body faces. */
+  readonly faces?: Vec3Tuple
+  /** The object's seat the body sits on (`relieve_sit`). */
+  readonly seat?: string
+}
+
 /** One control of an object as the host lists it. */
 export interface ItemControl {
   readonly id: string
@@ -134,6 +172,8 @@ export interface ItemControl {
 export interface ItemControlResult {
   readonly ok: boolean
   readonly text: string
+  /** What the body does for it, which the host animates (CLAUDE.md §18). */
+  readonly body?: ControlBodyAction
 }
 
 /** The controls of one object in the world (`TestableItem.controls`). */

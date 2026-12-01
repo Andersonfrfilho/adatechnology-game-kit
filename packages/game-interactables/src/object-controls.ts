@@ -64,7 +64,7 @@ export function createObjectControls(options: ObjectControlsOptions): ObjectCont
     onEvent: (event) => {
       if (event.type === 'message') said.push(event.text)
       if (event.type === 'part' && event.object === CONTROLLED_OBJECT) forwardPart(event.part, event.target >= 0.5)
-      if (event.type === 'fixture' && event.object === CONTROLLED_OBJECT && event.flowing) uses.flushed(event.fixture)
+      if (event.type === 'fixture' && event.object === CONTROLLED_OBJECT && event.flowing) uses.flushed(event.fixture, host ?? undefined)
     },
   })
   /** A part the world moved goes to the host, once per change of where it is headed. */
@@ -113,7 +113,7 @@ export function createObjectControls(options: ObjectControlsOptions): ObjectCont
     update(dt, lent) {
       lend(lent)
       world.update(dt)
-      uses.update(dt)
+      uses.update(dt, lent)
     },
     state() {
       const screens = (spec.devices ?? [])

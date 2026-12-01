@@ -10408,6 +10408,41 @@
    "0/2 Group 55dd014c"
   ]
  },
+ "model/plunger": {
+  "hash": "4fae77d0",
+  "nodes": [
+   "0 Group a0e7e788",
+   "0/0 Group b72cf41b",
+   "0/0/0 Mesh e6cbeadc",
+   "0/0/1 Mesh 2561e0d2",
+   "0/0/2 Mesh a4d625c0",
+   "0/0/3 Mesh 3a099988"
+  ]
+ },
+ "model/plunger:merged": {
+  "hash": "d9d7ac6c",
+  "nodes": [
+   "0 Group a0e7e788",
+   "0/0 Mesh 42556ded",
+   "0/1 Mesh ca9d7254",
+   "0/2 Mesh 9fd2bce2"
+  ]
+ },
+ "model/plunger:lod": {
+  "hash": "2444053b",
+  "nodes": [
+   "0 LOD 9ece10c4",
+   "0/0 Group 766f6e34",
+   "0/0/0 Mesh 923ed91d",
+   "0/0/1 Mesh f6b4aeed",
+   "0/0/2 Mesh 9de44654",
+   "0/1 Group 5f72ea87",
+   "0/1/0 Mesh 26ac5815",
+   "0/1/1 Mesh b47b5a23",
+   "0/1/2 Mesh 352d011d",
+   "0/2 Group 55dd014c"
+  ]
+ },
  "shape/can": {
   "hash": "4d2dd367",
   "nodes": [

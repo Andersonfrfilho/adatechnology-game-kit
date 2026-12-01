@@ -373,6 +373,28 @@ export interface BasinSpec {
   shape?: 'box' | 'round'
   /** What a body leaves in it (a toilet's): the `relieve` uses soil it, the flush that `cleans` it washes it. */
   soils?: boolean
+  /** The trap under it (a toilet's siphon): its water stands at the weir, a flush primes the siphon that pulls it and what lies in it down, and what does not pass clogs it. */
+  drain?: DrainSpec
+}
+
+/**
+ * A basin's trap (`BasinSpec.drain`), as a real toilet's: the still water stands at the top of its weir; water over the weir runs down it, and once it rises
+ * `prime` metres over it the siphon primes and pulls the bowl down until air breaks it. What lies in the bowl goes with the siphon's water: a thing whose second
+ * size is wider than the trap lodges in it, and more soft waste than one flush carries packs in it. Either clogs it, and water then rises instead of going.
+ */
+export interface DrainSpec {
+  /** Metres over the basin's floor (`from[1]`) where the still water stands: the top of the weir. */
+  weir: number
+  /** Diameter of the trap's narrowest passage, metres (about 0.05 in a Brazilian toilet). */
+  trap: number
+  /** Kg of soft waste (feces, paper) one flush carries through the trap; more at once packs in it. */
+  carries: number
+  /** Litres a second the primed siphon pulls through a clear trap. */
+  siphon: number
+  /** Metres over the weir the water must rise to prime the siphon. */
+  prime: number
+  /** Seconds the cistern takes to fill again after a flush; a flush before that gives only the water it has. */
+  refill: number
 }
 
 /** A bowl of food or water (a dog's), filled from the hand. Object-local: the middle of its floor, the inside radius and depth. */
@@ -397,13 +419,31 @@ export interface BowlSpec {
  * - `empty`: everything in the container goes out (a bin taken to the street).
  * - `fill`: the bowl is filled from the hand (food it accepts, or water poured).
  * - `relieve`: a body leaves `kind` in the basin (a toilet), which a flush washes away.
+ * - `plunge`: the plunger in the hand (`tool`, an item id) works the basin's clogged trap from `stand` for `seconds`.
  */
 export type UseSpec =
   | { id: string; do: 'program'; device: string; seconds: number; label: string; access?: string }
   | { id: string; do: 'put_in'; container: string; label: string }
   | { id: string; do: 'empty'; container: string; label: string }
   | { id: string; do: 'fill'; bowl: string; label: string }
-  | { id: string; do: 'relieve'; basin: string; kind: 'urine' | 'feces'; label: string }
+  | {
+      id: string
+      do: 'relieve'
+      basin: string
+      kind: 'urine' | 'feces'
+      label: string
+      /** Seconds the body takes. Default 8. */
+      seconds?: number
+      /** The lid part, raised for any use. */
+      cover?: string
+      /** The seat ring part, raised to pee standing and lowered to sit. */
+      ring?: string
+      /** The seat (`SeatSpec.id`) a seated use sits on. */
+      seat?: string
+      /** Object-local point under the feet of a body peeing standing. */
+      stand?: Vec3
+    }
+  | { id: string; do: 'plunge'; basin: string; label: string; tool: string; seconds: number; stand: Vec3 }
   | WashUseSpec
   | DrinkUseSpec
 
@@ -466,6 +506,12 @@ export interface DrinkUseSpec {
   /** Litres drunk at most (what is left stays in the vessel). Default `DRINK_LITRES`, or `DRINK_HANDS_LITRES` from the hands. */
   readonly litres?: number
 }
+
+/**
+ * A body relieving itself in a toilet's basin (`UseSpec` `relieve`). A man pees standing at `stand` facing the bowl, with the lid (`cover`) and the seat ring
+ * (`ring`) raised; a woman pees, and anyone poos, sitting on `seat` with the lid up and the ring down. What it leaves lands in the basin as the body ends.
+ */
+export type RelieveUseSpec = Extract<UseSpec, { do: 'relieve' }>
 
 export interface MirrorSpec {
   id: string

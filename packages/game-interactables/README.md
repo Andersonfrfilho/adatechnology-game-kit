@@ -191,6 +191,19 @@ the hand holds goes in when the access is open and it fits the inside, `fitsInVo
 and `relieve` (a basin soiled, washed by the flush whose fixture `cleans` it). `state()` says what to draw (screens on and their channel, bowl levels, soil,
 fires); `createControlsView` of game-interactables-three draws it.
 
+### A basin with a trap (a toilet: `BasinSpec.drain`, `createBasinDrain`)
+
+A basin with a `drain` runs as a real siphon toilet. The still water stands at the `weir`; the flush pours the cistern in over `FLUSH_POUR_SECONDS`, the level
+rises over the weir and `prime` metres over it the siphon primes and pulls the bowl down, swirling, until air breaks it below the weir; the refill tube brings it
+back while the cistern fills again over `refill` seconds (a flush before that gives only what it has). What is in the bowl rides the water: round with it by
+the litres moved (`BasinDrainState.turned`), down to the trap by the litres the siphon pulls. A thing whose second size is wider than `trap` lodges there; more
+soft waste than one flush `carries` packs there. Either clogs it (`clog`, `cause`), and the next flush rises over the rim: the host spills what goes over it
+(`ItemControlsHost.spill`, sewage when the bowl is dirty). The `plunge` use (the plunger in the hand, `tool`) breaks a packed clog in a few strokes and pulls a
+lodged thing back up into the bowl. `relieve` on such a basin depends on the body (`ItemControlsHost.body`): a man pees standing at `stand` with the lid
+(`cover`) and the seat ring (`ring`) raised, a woman pees and anyone poos seated on `seat`; what the body leaves lands in the water as it ends. Each answers what
+the body does (`ItemControlResult.body`), and the host shows the bowl's litres (`setBasin`), takes the loose things in the bowl (`looseInside`) and lets go of
+what the trap swallows (`swallow`). `state().drains` says the level, phase, swirl, clog and contents of each.
+
 ## Wires strung between two points (`solveSpan`)
 
 A wire with a `span` (`ObjectSpec.wires[].span`: the conductor's material and the section that carries the pull) is strung between two points: the drop of a

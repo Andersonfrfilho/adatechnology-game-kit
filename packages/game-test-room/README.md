@@ -196,6 +196,8 @@ when a body (the player, an object of the room) crosses it; whatever was already
 | F | use a fluid item (drink); Z tilt; C fill from the tap; V pour (holding a fluid item); otherwise V toggles 1st/3rd person when a body is set (`setAvatar`), and kicks when there is none (Shift+V kicks with a body too; the `kick` tool whatever is selected) |
 | Tab | show / hide the panels |
 
+**What the body does for a control.** A control whose result says what the body does (`ItemControlResult.body`) is animated by the room (`createBodyActions`): `relieve_sit` sits the body on the object's seat by the room's seating for the control's seconds and gets it up at the seat's exit; `relieve_stand` and `plunge` put the player on its feet at the control's spot facing the object, hold the walk while it lasts and hand the pose to the body (`RoomAvatarState.fixture`). The controls' host also lends the room's liquids to an object: its basin's litres are its fluid container (`setBasin`), what goes over a rim splashes on the floor (`spill`, gathered a quarter-second at a time), the loose objects in it are listed (`looseInside`) and what a drain swallows slides down into it and leaves the room (`swallow`). The body's sex (`RoomAvatar.sex`, `?body=female` on the room's page) is told to the objects (`body()`).
+
 Panels: catalogue tabs (spawn, Clear, Reset all), slow motion 0.25x, time x10, quality select, inspector (material, state, hp, temperature, char, marks, joints, load and stress) and the behaviour log with filters.
 
 ## The player's body and the third-person camera

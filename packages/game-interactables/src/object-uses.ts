@@ -5,6 +5,8 @@
  */
 import type { BodyGesture, ControlledHand, ItemControl, ItemControlResult, ItemControlsHost } from '@adatechnology/game-contracts'
 
+import type { BasinDrainState } from './basin-drain'
+import { createDrainUses } from './drain-uses'
 import { GESTURE_OF_USE } from './gestures'
 import { fitsInVolume } from './fits-volume'
 import { createSinkRoutines, sinkVerdict } from './sink-uses'
@@ -24,13 +26,17 @@ export function devicePointOf(spec: ObjectSpec, device: string): Vec3 | undefine
   return part ?? def.plug ?? [0, 1, 0]
 }
 
+import type { Soil } from './drain-uses'
+
 /** What a basin holds, worst last: a flush washes it back to clean. */
-export type Soil = 'clean' | 'urine' | 'feces'
+export type { Soil }
 
 export interface UsesState {
   /** kg of food or litres of water in each bowl. */
   readonly bowls: Readonly<Record<string, number>>
   readonly soil: Readonly<Record<string, Soil>>
+  /** The water of each basin with a trap (a toilet's bowl): its level, swirl, clog and what is in it. */
+  readonly drains: Readonly<Record<string, BasinDrainState>>
   /** The program running, with its seconds left. */
   readonly program: { readonly use: string; readonly device: string; readonly left: number } | null
   /** The use at the water running now (`wash`, `drink`), by id. */
@@ -41,9 +47,10 @@ export interface Uses {
   has(id: string): boolean
   list(host: ItemControlsHost): ItemControl[]
   run(id: string, host: ItemControlsHost): ItemControlResult
-  update(dt: number): void
-  /** A fixture of the object ran its water: the basin it cleans is clean again. */
-  flushed(fixture: string): void
+  /** Advances the object's own time; `host` is the one that runs it now. */
+  update(dt: number, host?: ItemControlsHost): void
+  /** A fixture of the object ran its water: the basin it cleans is clean again (a toilet's: its bowl takes the flush). */
+  flushed(fixture: string, host?: ItemControlsHost): void
   state(): UsesState
 }
 
@@ -81,6 +88,7 @@ export function createUses(options: UsesOptions): Uses {
   let lastHost: ItemControlsHost | null = null
   const sinkRoutines = createSinkRoutines({ spec, world, objectId })
   let routine: SinkRoutine | null = null
+  const drains = createDrainUses({ spec, t: (key, vars) => world.t(key, vars) })
 
   const typeKey = `type.${spec.type}`
   const name = (): string => {
@@ -117,6 +125,10 @@ export function createUses(options: UsesOptions): Uses {
       case 'wash':
       case 'drink':
         return routine ? no('busy') : sinkVerdict(use, spec, host, world.water.isFlowing(objectId, use.fixture))
+      case 'plunge': {
+        const blocked = drains.plungeBlocked(use, host)
+        return blocked ? no(blocked) : YES
+      }
     }
   }
 
@@ -159,7 +171,10 @@ export function createUses(options: UsesOptions): Uses {
       }
       case 'fill':
         return fill(bowls.get(use.bowl) as BowlSpec, host, vars)
+      case 'plunge':
+        return drains.plunge(use, host)
       case 'relieve': {
+        if (drains.has(use.basin)) return drains.relieve(use, host)
         const now = soil.get(use.basin) ?? 'clean'
         soil.set(use.basin, SOIL_RANK[use.kind] > SOIL_RANK[now] ? use.kind : now)
         return { ok: true, text: world.t(`done_relieve_${use.kind}`, vars) }
@@ -231,7 +246,9 @@ export function createUses(options: UsesOptions): Uses {
       const v = verdict(use, host)
       return v.available ? runUse(use, host) : { ok: false, text: reasonOf(v, use, host) }
     },
-    update(dt) {
+    update(dt, host) {
+      if (host) lastHost = host
+      drains.update(dt, lastHost)
       stepRoutine(dt)
       if (!program) return
       program.left -= dt
@@ -241,7 +258,9 @@ export function createUses(options: UsesOptions): Uses {
       program = null
       lastHost?.say(done)
     },
-    flushed(fixture) {
+    flushed(fixture, host) {
+      if (host) lastHost = host
+      if (drains.flushed(fixture, lastHost)) return
       const basin = cleans.get(fixture)
       if (!basin || soil.get(basin) === 'clean') return
       soil.set(basin, 'clean')
@@ -249,7 +268,8 @@ export function createUses(options: UsesOptions): Uses {
     },
     state: () => ({
       bowls: Object.fromEntries(level),
-      soil: Object.fromEntries(soil),
+      soil: Object.fromEntries([...soil].map(([id, now]) => [id, drains.has(id) ? drains.soil(id) : now])),
+      drains: drains.state(),
       program: program ? { use: program.use.id, device: program.use.device, left: program.left } : null,
       routine: routine?.use ?? null,
     }),

@@ -80,6 +80,7 @@ import { createRoomItems } from './controls-items'
 import { roomBodyOf } from './step-toward'
 import { catalogIdOf, matchItemId } from './controls-items-pick'
 import { roomItemOf } from './module-item'
+import { createBodyActions } from './body-actions'
 import { createSeatKey } from './seat-key'
 import { createSeating } from './seating'
 import type { SeatHolder } from './seating'
@@ -107,20 +108,7 @@ import { vehicleLeafKey } from './vehicle-leaf-key'
 import { weaponMenuGroups } from './tool-menu-groups'
 import type { BurningStain, Entry, FireZone } from './room-entry'
 import { FIXED_DT, TOOL_MENU_KEY_LABELS, MASS_SYNC_KG, WATER_DENSITY_KG_M3, NO_STATE_PIECE_KG, LITERS_PER_CUBIC_METRE, HOLDER_EDGE, HOLDER_TOP_DROP, LEFT_HAND_KEY, OFF_HAND_SEED, DEFAULT_PARTICLE_LIMIT, BATCH_MIN_MESHES, UNBATCHED_OWNERS, SHOT_REACH, LOAD_EVERY, RESTING_GAP, PLAYER_FOOTPRINT, RESTING_SPEED, GRAVITY_EARTH, SHOVE_SPEED, METRICS_INTERVAL_S, MAX_STRIDE_SPEED } from './room-constants'
-import type {
-  AnimationInfo,
-  ItemSize,
-  ModuleReport,
-  RoomMetricId,
-  ScenarioContext,
-  ScenarioReport,
-  SpawnedObject,
-  TestRoom,
-  TestRoomItem,
-  TestRoomOptions,
-  TestRoomScenario,
-  UseStatus,
-} from './types'
+import type { AnimationInfo, ItemSize, ModuleReport, RoomMetricId, ScenarioContext, ScenarioReport, SpawnedObject, TestRoom, TestRoomItem, TestRoomOptions, TestRoomScenario, UseStatus } from './types'
 
 type Vars = Record<string, string | number>
 
@@ -869,6 +857,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     onSit: (seat) => action('sit', t(seat.pose === 'lie' ? 'act.lie' : 'act.sit', { name: nameOf(seat.objectId) }), { objectId: seat.objectId, itemId: entryOf(seat.objectId)?.so.itemId, data: { seat: seat.seatId, pose: seat.pose } }),
     onStand: (seat) => action('stand', t('act.stand', { name: nameOf(seat.objectId) }), { objectId: seat.objectId, itemId: entryOf(seat.objectId)?.so.itemId, data: { seat: seat.seatId } }),
   })
+  const bodyActions = createBodyActions({ THREE, player, seating, rootOf: (objectId) => entries.get(objectId)?.so.root, groundAt: (x, z) => groundAt(x, z) })
   /** The player chose to push the piece (E): E again lets it go. */
   let pushByKey = false
 
@@ -998,6 +987,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     objects: () => [...entries.values()].map((e) => [e.so.objectId, e.so.root] as const),
     remove: (objectId) => removeEntry(objectId),
     say: (text) => (say(text), action('control_said', text)), // what an object did on its own time (a wash, a drink ended) goes to the behaviour log too
+    fluids, containerOf: (objectId) => entries.get(objectId)?.containerId, massOf: (objectId) => pieceMassOf(objectId), bodySex: () => avatar?.sex,
   })
   const staticBatchQueue = kit.staticBatchQueue
   const batchObject = (objectId: string, root: THREE_NS.Object3D): void => {
@@ -1441,6 +1431,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /** Reset the worlds to their seeded start: used by scenarios so that each one is deterministic. */
   const hardReset = (): void => {
     seating.release()
+    bodyActions.release()
     pushByKey = false
     push.end()
     shoves.clear()
@@ -1681,6 +1672,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     avatarState.holding = heldPiece !== null
     avatarState.push = push.avatarState
     avatarState.seat = seating.bodySeat(player.drawnFeet)
+    avatarState.fixture = bodyActions.pose
     avatarState.door = doors.avatarState
     avatarState.itemUse = useItemPlayer
       ? { id: useItemName, ...useItemPlayer.pose(), ...(twistHand?.gripL !== undefined ? { gripL: twistHand.gripL } : {}), ...(useItemPlayer.body ? { body: useItemPlayer.body } : {}) }
@@ -1744,6 +1736,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     itemIdOf: (objectId) => entryOf(objectId)?.so.itemId,
     bag: { canBag: (objectId) => bag.canBag(objectId), pickObject: (objectId) => bag.pickObject(objectId) },
     pushing: () => push.active,
+    bodyAction: (objectId, body) => bodyActions.start(objectId, body),
     action,
     say: (text) => say(text),
     t: (key) => t(key),
@@ -3887,6 +3880,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (!ownsLoop) roomMetrics.frame(dt)
     frameStamp++
     seating.update(dt)
+    bodyActions.update(isPaused ? 0 : dt)
     seatKey.update()
     player.update(dt)
     push.step(isPaused ? 0 : dt)

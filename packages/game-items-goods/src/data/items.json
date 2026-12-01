@@ -9584,7 +9584,7 @@
       {
         "id": "body",
         "material": "plastic",
-        "thickness": 0.00002
+        "thickness": 2e-05
       }
     ],
     "estimated": [
@@ -10775,5 +10775,37 @@
     },
     "weapon": "brass_knuckles",
     "model": "brass_knuckles"
+  },
+  {
+    "id": "plunger",
+    "category": "tools",
+    "kind": "tool",
+    "tags": [
+      "cleaning"
+    ],
+    "size": [
+      0.14,
+      0.55,
+      0.14
+    ],
+    "weight": 0.45,
+    "stack": 1,
+    "shape": "tool",
+    "color": 11545120,
+    "rarity": "common",
+    "finds": {
+      "places": [
+        "house",
+        "apartment"
+      ]
+    },
+    "parts": [
+      {
+        "id": "body",
+        "material": "rubber",
+        "thickness": 0.004
+      }
+    ],
+    "model": "plunger"
   }
 ]

@@ -238,11 +238,20 @@
       "file": "packages/game-test-room/src/controls-items.ts",
       "symbol": "createRoomItems",
       "test": "packages/game-test-room/tests/controls-items.test.ts"
+    },
+    "use:relieve": {
+      "animation": "o homem urina em pé de frente para o vaso, com a tampa e o assento levantados, as mãos juntas diante da pélvis e a cabeça baixa (fixturePose); a mulher urina sentada e os dois evacuam sentados no assento do vaso (a sala os senta e levanta por createBodyActions)",
+      "file": "packages/game-test-room/src/body-actions.ts",
+      "symbol": "createBodyActions"
+    },
+    "use:plunge": {
+      "animation": "as duas mãos no cabo do desentupidor, o corpo inclinado sobre o vaso, bombeando para baixo e para cima a cada 0,8 s (fixturePose, PLUNGE_STROKE_SECONDS)",
+      "file": "packages/game-characters-three/src/player/avatar.ts",
+      "symbol": "fixturePose"
     }
   },
   "pending": {
     "interaction:take": "tirar um item de uma gaveta ou prateleira pela interação take do objeto: nenhuma animação do corpo está ligada a ela (a mão não vai ao item)",
-    "use:relieve": "usar o vaso: sem o corpo sentar ou ficar de pé diante dele",
     "item:open_can_eat": "a lata de comida pede o clipe open_can_eat, que não existe entre os usos na mão nem nos de líquido: pelo código a sala não acha o uso (useByHand) e o corpo não faz nada; confirmar na sala ao corrigir",
     "item:open_can_drink": "a lata de bebida pede o clipe open_can_drink, que não existe entre os usos na mão nem nos de líquido"
   }
