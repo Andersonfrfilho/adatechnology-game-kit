@@ -25,16 +25,15 @@
       "game-vegetation-three/dead_tree": 1.1,
       "game-vegetation-three/potted_fern": 5.7,
       "game-vegetation-three/potted_cactus": 6.5,
-      "game-vehicles-three/hatch": 112.6,
-      "game-vehicles-three/sedan": 99.6,
-      "game-vehicles-three/pickup": 76.6,
-      "game-vehicles-three/sport_bike": 48.8,
-      "game-vehicles-three/box_truck": 34.3,
-      "game-vehicles-three/city_bus": 54.7,
-      "game-vehicles-three/battle_tank": 80.9,
+      "game-vehicles-three/hatch": 6.7,
+      "game-vehicles-three/sedan": 5.4,
+      "game-vehicles-three/sport_bike": 9.6,
+      "game-vehicles-three/box_truck": 2.4,
+      "game-vehicles-three/city_bus": 5.7,
+      "game-vehicles-three/battle_tank": 7.2,
       "game-vehicles-three/attack_helicopter": 33.9,
-      "game-vehicles-three/sedan_burnt": 599.1,
-      "game-vehicles-three/hatch_burnt": 568.3,
+      "game-vehicles-three/sedan_burnt": 208.8,
+      "game-vehicles-three/hatch_burnt": 188.4,
       "game-weapons-three/world_propane_p13": 8.7,
       "game-weapons-three/weapon_bow_compound": 2.6,
       "game-weapons-three/weapon_crossbow": 5.1,
@@ -359,43 +358,37 @@
       "meshRays": 0,
       "triangles": 0,
       "physicsQueries": 0,
-      "worldRays": 10.1
+      "worldRays": 0
     },
     "game-vehicles-three/sedan": {
       "meshRays": 0,
       "triangles": 0,
       "physicsQueries": 0,
-      "worldRays": 10.2
-    },
-    "game-vehicles-three/pickup": {
-      "meshRays": 0,
-      "triangles": 0,
-      "physicsQueries": 0,
-      "worldRays": 10.3
+      "worldRays": 0
     },
     "game-vehicles-three/sport_bike": {
       "meshRays": 0,
-      "triangles": 1.2,
+      "triangles": 0,
       "physicsQueries": 0,
-      "worldRays": 10.1
+      "worldRays": 0
     },
     "game-vehicles-three/box_truck": {
       "meshRays": 0,
       "triangles": 0,
       "physicsQueries": 0,
-      "worldRays": 10.2
+      "worldRays": 0
     },
     "game-vehicles-three/city_bus": {
       "meshRays": 0,
       "triangles": 0,
       "physicsQueries": 0,
-      "worldRays": 10.4
+      "worldRays": 0
     },
     "game-vehicles-three/battle_tank": {
       "meshRays": 0,
       "triangles": 0,
       "physicsQueries": 0,
-      "worldRays": 10.6
+      "worldRays": 0
     },
     "game-vehicles-three/attack_helicopter": {
       "meshRays": 0,
@@ -405,15 +398,15 @@
     },
     "game-vehicles-three/sedan_burnt": {
       "meshRays": 0,
-      "triangles": 104.1,
+      "triangles": 10.4,
       "physicsQueries": 0,
-      "worldRays": 126.2
+      "worldRays": 126.1
     },
     "game-vehicles-three/hatch_burnt": {
       "meshRays": 0,
-      "triangles": 136.5,
+      "triangles": 18.9,
       "physicsQueries": 0,
-      "worldRays": 133.2
+      "worldRays": 132.9
     },
     "game-weapons-three/world_propane_p13": {
       "meshRays": 0,

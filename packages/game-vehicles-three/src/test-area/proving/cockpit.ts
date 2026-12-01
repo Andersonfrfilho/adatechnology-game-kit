@@ -366,6 +366,8 @@ export function createCockpit(o: {
       const s = controls.state
       const report = [...engine.filter((e) => e.type !== 'shift'), ...systems.step({ driver, controls: s, throttle: input.throttle, dt, radiator: cockpit.radiator })]
       for (const event of report) o.onEvent?.(event)
+      // the exhaust smokes while the engine runs, and only then
+      if (context) context.engineRunning = driver.state.engineOn
       // a flat battery with the engine off lights nothing
       const powered = driver.state.engineOn || systems.state.charge > 0
       const high = s.lamps.mode === 'high' || s.lamps.flash
@@ -485,6 +487,7 @@ export function createCockpit(o: {
       target?.removeEventListener('keyup', up, true)
       target?.removeEventListener('blur', blur)
       controls.release()
+      if (context) context.engineRunning = false
       freeHands?.()
       station?.turnWheel(0)
       station?.setLever({ along: 0, across: 0 })

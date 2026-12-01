@@ -283,6 +283,8 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
   const V3 = THREE.Vector3
   const I = (kit as unknown as { _: KitShared })._
   let c = vehicleCtx
+  // a vehicle placed in a world is parked: its exhaust smokes when who drives it says the engine runs (`engineRunning`), not from the moment it is built
+  c.engineRunning = false
   const id = options.id ?? c.key
   const headless = !!options.headless
   const armourId = armourLevelOf(c.meta, options.armour)
@@ -299,6 +301,10 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
   let vis: VehicleVisuals | null = null
   let releaseCrease: (() => void) | undefined
   const ps = new Map<string, PState>()
+  /** The parts of `ps` in a list: the frame's loops walk it by index (a map's iterator is a new object per loop per frame). */
+  const partList: PState[] = []
+  /** The mechanical status, kept until a part is touched (`status()`). */
+  let statusCache: VehicleStatus | undefined
   let js: JState[] = []
   let leaks = new Map<string, Leak>()
   let queue: DestructionEvent[] = []
@@ -374,6 +380,9 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
         fireLoss: 0,
       })
     }
+    partList.length = 0
+    for (const p of ps.values()) partList.push(p)
+    statusCache = undefined
     js = model.joints.map((d) => ({ def: d, hp: d.strength, progress: 0, open: false, reported: 0 }))
     leaks = new Map()
     queue = []
@@ -1015,8 +1024,10 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
       fuelLiters: r2(tank ? (tank.liters ?? 0) : 0),
     } as VehicleStatus
   }
+  // the status is read every frame (the lights, the engine) and only changes with the parts: kept until one is touched
+  const status = (): VehicleStatus => (statusCache ??= computeStatus())
   const applyEffects = (): void => {
-    const s = computeStatus()
+    const s = status()
     if (s.lightsOn !== wasLit) {
       wasLit = s.lightsOn
       vis?.setLights(s.lightsOn)
@@ -1153,9 +1164,17 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
   // the host reads state() per part per frame; it only changes when a hit, a tool, a fire, a leak or a blast/roll happened
   let stateCache: ObjectState | undefined
   const state = (): ObjectState => (stateCache ??= buildState())
+  /** Something the state and the mechanical status are read from changed: both are worked out again when next asked. */
+  function touched(): void {
+    stateCache = undefined
+    statusCache = undefined
+  }
   const isSimulating = (): boolean => {
     if (leaks.size > 0) return true
-    for (const p of ps.values()) if (!p.lost && (p.burning || p.temp > AMBIENT || (p.airLoss > 0 && p.air > 0))) return true
+    for (let at = 0; at < partList.length; at++) {
+      const p = partList[at]!
+      if (!p.lost && (p.burning || p.temp > AMBIENT || (p.airLoss > 0 && p.air > 0))) return true
+    }
     return false
   }
 
@@ -1225,7 +1244,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
   }
 
   const hit = (h: Hit): DestructionEvent[] => {
-    stateCache = undefined
+    touched()
     const out: DestructionEvent[] = []
     const hh: Hit = h.space === 'local' ? { ...h, space: 'world', point: toWorld(h.point as Vec3) } : h
     if (hh.space === 'local' || !hh.point) return out
@@ -1275,10 +1294,21 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     if (p.air <= TYRE_FLAT_AIR) p.flat = true
   }
   const update = (dt: number): DestructionEvent[] => {
-    for (const p of ps.values()) if (p.airLoss > 0 && p.air > 0 && !p.lost) deflate(p, p.airLoss * dt)
+    let wearing = false
+    // what is hot (a fire, or a part still cooling down): the fire steps only then
+    let hot = false
+    for (let at = 0; at < partList.length; at++) {
+      const p = partList[at]!
+      if (p.burning) wearing = true
+      if (!p.lost && (p.burning || p.temp > AMBIENT)) hot = true
+      if (p.airLoss > 0 && p.air > 0 && !p.lost) {
+        deflate(p, p.airLoss * dt)
+        wearing = true
+      }
+    }
     clock += dt
+    // the events queued since the last update; an empty queue is handed as it is and kept (a parked car makes no list a frame)
     const out: DestructionEvent[] = queue
-    queue = []
     const wasSimulating = isSimulating()
     const handledBefore = (blastHandled ? 1 : 0) + (rollHandled ? 2 : 0)
     // a clip that turns the hood drives it: the kit keeps what it is told
@@ -1293,17 +1323,21 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     }
     if (vis) kit.tick(c, dt)
     else if (c.blast) I.tickBoom?.(c, dt)
-    stepFire(dt, out)
+    // a leak by a flame, or over its own burning stain, lights with no part hot yet
+    if (hot || leaks.size > 0) stepFire(dt, out)
     for (const [pid, l] of leaks) {
       const p = ps.get(pid)!
       p.liters = Math.max(0, (p.liters ?? 0) - l.rate * dt)
       if ((p.liters ?? 0) <= 0) leaks.delete(pid)
     }
+    // a tyre losing air, a fire, a leak draining the tank: the parts change with no event
+    if (wearing || leaks.size > 0) statusCache = undefined
     afterBlast(out)
     afterRoll(out)
+    if (wasSimulating || out.length > 0 || handledBefore !== (blastHandled ? 1 : 0) + (rollHandled ? 2 : 0)) touched()
     applyEffects()
     vis?.pump()
-    if (wasSimulating || out.length > 0 || handledBefore !== (blastHandled ? 1 : 0) + (rollHandled ? 2 : 0)) stateCache = undefined
+    if (out.length > 0) queue = []
     return out
   }
 
@@ -1311,7 +1345,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     const j = js.find((x) => x.def.id === jointId)
     if (!j || !j.def.tools.includes(tool)) return -1
     if (j.open) return 1
-    stateCache = undefined
+    touched()
     j.progress = Math.min(1, j.progress + dt / j.def.seconds)
     const step = Math.floor(j.progress * 4) / 4
     if (step > j.reported && j.progress < 1) {
@@ -1328,7 +1362,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
   }
 
   const extinguish = (partId?: string): void => {
-    stateCache = undefined
+    touched()
     for (const p of ps.values()) {
       if (partId && p.def.id !== partId) continue
       if (p.burning) {
@@ -1343,7 +1377,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
   }
 
   const reset = (): void => {
-    stateCache = undefined
+    touched()
     const old = c
     const parent = old.root.parent
     const next = kit.build(old.key, old.state, old.scenario != null ? { scenario: old.scenario } : undefined)
@@ -1362,7 +1396,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
   }
 
   const rollover = (side = 1): void => {
-    stateCache = undefined
+    touched()
     if (kit.roll(c, side)) rolled = true
     void rolled
   }
@@ -1404,7 +1438,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
       sync()
       const force = clamp((depth - CRUMPLE_BASE_M) / CRUMPLE_PER_FORCE_M, CRUMPLE_MIN_FORCE, CRUMPLE_MAX_FORCE)
       kit.impact(c, toLocal(point), dirToLocal(direction).normalize(), force, { maxDepth: depth })
-      stateCache = undefined
+      touched()
     },
     rollFlat: (meters: number, speed: number): number => {
       for (const p of ps.values()) {
@@ -1424,7 +1458,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
         const [x, y, z] = rim.def.box.center
         queue.push(ev({ type: 'debris', part: rim.def.id, kind: 'sparks', point: toWorld([x, y - rim.def.box.size[1] / 2, z]), normal: [0, 1, 0], count: Math.min(30, Math.ceil(4 + speed)), speed: Math.max(2, speed * 0.4) }))
       }
-      stateCache = undefined
+      touched()
       return grinding
     },
     runEngine: (seconds: number, load: number): number => {
@@ -1450,7 +1484,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
         seized = true
         queue.push(ev({ type: 'damage', part: engine.def.id, amount: 0, hp: r2(engine.hp), damageType: 'heat' }))
       }
-      stateCache = undefined
+      touched()
       return engineHeat
     },
     driveReport: (): DriveReport => {
