@@ -1,7 +1,7 @@
 import { ATTACK_CLIPS } from '@adatechnology/game-characters-people'
 import { mirrorPoseClip } from '@adatechnology/game-characters'
 import type { PoseClip } from '@adatechnology/game-characters'
-import type { HandTargets } from '@adatechnology/game-contracts'
+import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import type { ReachView } from './arm-reach'
 import type { AvatarItemUsePose, AvatarViewOptions, PlayerAvatar } from './avatar'
@@ -23,6 +23,8 @@ export type RoomAvatarLike = {
   setView(mode: AvatarViewMode, camera: THREE_NS.Object3D | null, options?: AvatarViewOptions): void
   /** Brings the body's hands to the tool in them, in both views; `view` keeps them in the first-person view (`RoomAvatar.reach`). */
   reach(targets: HandTargets | null, view?: ReachView | null): void
+  /** Where a hand ended after `reach` (`RoomAvatar.reached`): the tool held rigid in it goes there. */
+  reached(side: 'R' | 'L'): HandPose | null
   /** Plays a strike on the body (the only source of it, in both views) and answers the seconds to its impact (`RoomAvatar.strike`). */
   strike(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): number | null
   /** The foot the walk put down since the last call (`RoomAvatar.footfall`), or null. */
@@ -153,6 +155,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
     shoulder: (side) => avatar.shoulder(side),
     slot: (name) => avatar.slot(name),
     reach: (targets, view) => avatar.reach(targets, view),
+    reached: (side) => avatar.reached(side),
     strike: (clipId, strikeOptions) => {
       const clip = strikes.get(clipId)
       if (!clip) return null

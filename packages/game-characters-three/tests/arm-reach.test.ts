@@ -210,3 +210,89 @@ describe('third-person reach: the fingers close around what the tool asks for', 
   })
 })
 
+
+describe('the elbow goes round to keep the hand on its grip, smoothly', () => {
+  // the hand's turn as the arm left it: the hand group's world turn in the HandPose frame (arm-reach.ts `handFrame`)
+  const GROUP_TO_POSE = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1)))
+  const drawnTurn = (avatar: ReturnType<typeof createPlayerAvatar>): THREE.Quaternion => handGroup(avatar, 'R').getWorldQuaternion(new THREE.Quaternion()).multiply(GROUP_TO_POSE)
+  // a pistol held at the body's own shoulder, as game-weapons-three's BODY_HOLD places it: its grip toward the middle of the chest, a little low, at the reach of bent arms
+  const pistolAtShoulder = (avatar: ReturnType<typeof createPlayerAvatar>, pitch = 0): HandPose => {
+    avatar.root.updateMatrixWorld(true)
+    const shoulder = (avatar.rig.arms[1]!.g as unknown as THREE.Object3D).getWorldPosition(new THREE.Vector3())
+    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitch)
+    const grip = new THREE.Vector3(-0.15, -0.04, -0.42).applyQuaternion(turn).add(shoulder)
+    const quaternion = new THREE.Quaternion(...HOLDS.glock_17!.R!.quaternion).premultiply(turn)
+    return { position: [grip.x, grip.y, grip.z], quaternion: [quaternion.x, quaternion.y, quaternion.z, quaternion.w] }
+  }
+
+  it('keeps the pistol grip\'s turn (thumb up, the back of the hand out) where the default elbow left the hand turned off it', () => {
+    const avatar = standing()
+    let target: HandPose | null = null
+    for (let frame = 0; frame < 10; frame++) {
+      avatar.update(1 / 60, { armed: true, pitch: 0 })
+      target = pistolAtShoulder(avatar)
+      avatar.reach({ R: target, L: null })
+    }
+    avatar.root.updateMatrixWorld(true)
+    expect(drawnTurn(avatar).angleTo(new THREE.Quaternion(...target!.quaternion))).toBeLessThan(15 * (Math.PI / 180))
+  })
+
+  it('a hand that moves a little moves the elbow and the hand a little: no jump from one frame to the next as the hold sweeps up and down', () => {
+    const avatar = standing()
+    let previous: { elbow: THREE.Vector3; turn: THREE.Quaternion } | null = null
+    let worstElbow = 0
+    let worstTurn = 0
+    for (let frame = 0; frame <= 120; frame++) {
+      const pitch = -0.5 + frame / 120
+      avatar.update(1 / 60, { armed: true, pitch: -pitch })
+      avatar.reach({ R: pistolAtShoulder(avatar, pitch), L: null })
+      avatar.root.updateMatrixWorld(true)
+      const elbow = (avatar.rig.arms[1]!.el as unknown as THREE.Object3D).getWorldPosition(new THREE.Vector3())
+      const turn = drawnTurn(avatar)
+      if (previous) {
+        worstElbow = Math.max(worstElbow, elbow.distanceTo(previous.elbow))
+        worstTurn = Math.max(worstTurn, turn.angleTo(previous.turn))
+      }
+      previous = { elbow, turn }
+    }
+    // the look sweeps 1 rad over 120 frames (0.5° a frame): the elbow moves under 2 cm and the hand under 3° a frame
+    expect(worstElbow).toBeLessThan(0.02)
+    expect(worstTurn).toBeLessThan(3 * (Math.PI / 180))
+  })
+})
+
+describe('the third-person reach makes nothing per frame (CLAUDE.md §15)', () => {
+  it('reaching both hands to a gun, frame after frame, makes no Vector3 or Quaternion once warm', () => {
+    const made = { vector: 0, quaternion: 0 }
+    let counting = false
+    let measuring = false
+    class CountingVector extends THREE.Vector3 {
+      constructor(...args: ConstructorParameters<typeof THREE.Vector3>) {
+        super(...args)
+        if (counting) made.vector++
+      }
+    }
+    class CountingQuaternion extends THREE.Quaternion {
+      constructor(...args: ConstructorParameters<typeof THREE.Quaternion>) {
+        super(...args)
+        if (counting) made.quaternion++
+      }
+    }
+    const three = { ...THREE, Vector3: CountingVector, Quaternion: CountingQuaternion } as unknown as typeof THREE
+    const avatar = createPlayerAvatar(three, { cascade: false })
+    avatar.root.rotation.set(0, Math.PI, 0)
+    const reachFrames = (frames: number): void => {
+      for (let frame = 0; frame < frames; frame++) {
+        avatar.update(1 / 60, { armed: true, pitch: 0 })
+        const targets = pitched(HOLDS.shotgun_pump_12!, Math.sin(frame / 10) * 0.3)
+        counting = measuring
+        avatar.reach(targets)
+        counting = false
+      }
+    }
+    reachFrames(10)
+    measuring = true
+    reachFrames(30)
+    expect(made).toEqual({ vector: 0, quaternion: 0 })
+  })
+})

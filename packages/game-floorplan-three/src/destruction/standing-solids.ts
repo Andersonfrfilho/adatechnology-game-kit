@@ -1,5 +1,8 @@
 import type * as THREE_NS from 'three'
 
+import { pointOf } from './plane-axes.js'
+import type { PlaneAxes } from './plane-axes.js'
+
 /** A unit of a wall along the wall (`a` to `b`, metres from its start) and up (`y0` to `y1`). */
 interface Span { a: number; b: number; y0: number; y1: number }
 
@@ -12,8 +15,8 @@ export interface StandingPart {
   readonly mid: number
 }
 
-/** How the wall lies in the house: along x (`alongU`) or z, from `start`. */
-export interface WallLine { readonly alongU: boolean; readonly start: number }
+/** How the wall (or the slab lying flat) lies in the house: its plane's axes, from `start` along `axes.along`. */
+export interface WallLine { readonly axes: PlaneAxes; readonly start: number }
 
 /** One box of what stands, in the space of a mesh (`BuiltSolid` of game-destruction-three). */
 export interface MeshSolid { center: [number, number, number]; half: [number, number, number]; rotation: [number, number, number, number]; kind: 'box' }
@@ -143,11 +146,11 @@ export function standingSolids(THREE: typeof THREE_NS, house: THREE_NS.Object3D,
     const boxes = part.gone?.length ? subtract(mergeSpans(part.spans), part.gone) : mergeSpans(part.spans)
     for (const s of line.open ? mergeSpans(carve(boxes, line.open), 0) : boxes) {
       const along = line.start + (s.a + s.b) / 2
-      point.set(line.alongU ? along : part.mid, (s.y0 + s.y1) / 2, line.alongU ? part.mid : along).applyMatrix4(toMesh)
-      const length = (s.b - s.a) / 2, up = (s.y1 - s.y0) / 2, across = part.thick / 2
+      point.set(...pointOf(line.axes, along, (s.y0 + s.y1) / 2, part.mid)).applyMatrix4(toMesh)
+      const [hx, hy, hz] = pointOf(line.axes, (s.b - s.a) / 2, (s.y1 - s.y0) / 2, part.thick / 2)
       out.push({
         center: [point.x, point.y, point.z],
-        half: [(line.alongU ? length : across) * scale.x, up * scale.y, (line.alongU ? across : length) * scale.z],
+        half: [hx * scale.x, hy * scale.y, hz * scale.z],
         rotation: [turn.x, turn.y, turn.z, turn.w],
         kind: 'box',
       })

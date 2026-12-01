@@ -4,6 +4,7 @@ import type { DestructionWorld } from '@adatechnology/game-destruction'
 import type { DestructibleSpecOptions, StructurePart, Support } from '@adatechnology/game-floorplan-structure'
 import type { BoundMeshes, HouseDestructionRenderer } from '../adapter-shapes.js'
 import type { PieceHold } from '../kernel-types.js'
+import type { PlaneAxes } from './plane-axes.js'
 
 /** The pieces of a house the destruction renderer draws; the breach view reads them from the structure the house assembled. */
 export interface BreachViewOptions {
@@ -89,7 +90,7 @@ export interface BreachView {
   release(): void
   deferredQueue(): DeferredQueue
   has(partId: string): boolean
-  standing(partId: string): { spans: readonly { a: number; b: number; y0: number; y1: number }[]; alongU: boolean; start: number } | null
+  standing(partId: string): { spans: readonly { a: number; b: number; y0: number; y1: number }[]; axes: PlaneAxes; start: number } | null
   statistics(): { walls: number; gone: number; craters: number; flakes: number; units: number }
 }
 

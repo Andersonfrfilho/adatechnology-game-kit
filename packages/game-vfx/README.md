@@ -79,6 +79,7 @@ is the recipes plus these, what a world plays by default. Texts of every recipe 
 
 ## Vehicle effects
 
+`VEHICLE_EFFECTS` hold the glass of a car by its kind (`vehicle_glass_chip`: dust and grains off a laminated pane that cracks and stays; `vehicle_glass_shatter`: the glints and dust of a tempered pane letting go, whose dice the vehicle throws itself; never `glass_burst`, the shards of a shopfront) and
 `VEHICLE_EFFECTS` write the Garagem's recipes around a car: `vehicle_fire` and `vehicle_exhaust` (`engine_smoke`), `vehicle_leak` and `vehicle_leak_ignited` (`fuel_leak`). A normal bullet through a tank only leaks, so
 `vehicle_leak` is the page's pool and drips without the fire and the explosion (`FUEL_LEAK_ONLY`: the same `decal` and `emit` steps); `vehicle_leak_ignited` is the whole sequence (the spark, the fire running along
 the pool to the tank and the blast at 7.2 s), played when the leak catches fire.

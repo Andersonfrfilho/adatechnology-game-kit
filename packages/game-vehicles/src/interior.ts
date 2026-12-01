@@ -61,6 +61,7 @@ export type InteriorOptions = {
 /** Bus rows (`kit.busRows`), see the comment above it. */
 export type BusRowsOptions = { x0: number; x1: number; pitch?: number; floor: number; zIn: number; aisle?: number; col?: ColorRepresentation; seatH?: number; ceil?: number; poles?: boolean; rails?: boolean; mat?: Material }
 import { clamp } from './util'
+import { markCabin } from './cabin-part'
 
 export function installInterior(kit: Kit) {
   const THREE = kit.THREE
@@ -232,7 +233,10 @@ export function installInterior(kit: Kit) {
     })
     if (o.drv != null) c.roundBox(0.006, 0.12, w * 0.3, 0.004, MATERIALS.dark, xb - 0.003, y - 0.2, -Math.sign(o.drv || -1) * w * 0.25)
   }
-  function consoleBox(c: BuildContext, x: number, fl: number, h: number, mat: MeshStandardMaterial) {
+  function consoleBox(c: BuildContext, x: number, fl: number, h: number, mat: MeshStandardMaterial): void {
+    markCabin(c.vehicle, 'trim', () => drawConsole(c, x, fl, h, mat))
+  }
+  function drawConsole(c: BuildContext, x: number, fl: number, h: number, mat: MeshStandardMaterial): void {
     c.roundBox(0.62, h, 0.2, 0.04, mat, x, fl + h / 2, 0)
     c.rod(new V3(x + 0.18, fl + h, 0), new V3(x + 0.13, fl + h + 0.13, 0), 0.011, MATERIALS.chrome, { seg: 6 })
     c.sphere(0.03, MATERIALS.plastic, x + 0.13, fl + h + 0.14, 0)
@@ -405,6 +409,17 @@ export function installInterior(kit: Kit) {
     c.roundBox(o.x0 - o.x1 + 1.0, 0.03, zi * 2, 0.01, MATERIALS.carpet, (o.x0 + o.x1) / 2, o.floor, 0)
     return n
   }
+
+  // what each of these draws is cabin furniture to a round (`cabin-part.ts`): the seat with its base and headrest, the wheel and its column, the dashboard
+  type WheelOptions = { r?: number; tilt?: number; col?: number; mat?: Material } | null
+  const drawSeat = kit.seat
+  kit.seat = (c: BuildContext, x: number, fl: number, z: number, o?: SeatOptions | null) => markCabin(c.vehicle, 'seat', () => drawSeat(c, x, fl, z, o))
+  const drawWheel = kit.steeringWheel
+  kit.steeringWheel = (c: BuildContext, x: number, y: number, z: number, o?: WheelOptions) => markCabin(c.vehicle, 'trim', () => drawWheel(c, x, y, z, o))
+  const drawYoke = kit.yoke
+  kit.yoke = (c: BuildContext, x: number, y: number, z: number, o?: { mat?: Material } | null) => markCabin(c.vehicle, 'trim', () => drawYoke(c, x, y, z, o))
+  const drawDashboard = kit.dashboard
+  kit.dashboard = (c: BuildContext, o: DashboardOptions) => markCabin(c.vehicle, 'trim', () => drawDashboard(c, o))
 
   const shared = { consoleBox }
 

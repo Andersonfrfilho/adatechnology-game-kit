@@ -225,6 +225,10 @@
    "source": "generated",
    "file": "generated/famas.svg"
   },
+  "fists": {
+   "source": "generated",
+   "file": "generated/fists.svg"
+  },
   "flamethrower": {
    "source": "generated",
    "file": "generated/flamethrower.svg"
@@ -320,6 +324,10 @@
   "hammer": {
    "source": "generated",
    "file": "generated/hammer.svg"
+  },
+  "hand": {
+   "source": "generated",
+   "file": "generated/hand.svg"
   },
   "hatchet": {
    "source": "generated",
@@ -420,6 +428,10 @@
   "kel_tec_ksg": {
    "source": "generated",
    "file": "generated/kel_tec_ksg.svg"
+  },
+  "kick": {
+   "source": "generated",
+   "file": "generated/kick.svg"
   },
   "knife": {
    "source": "generated",
@@ -672,6 +684,10 @@
   "shotgun_semi_12": {
    "source": "generated",
    "file": "generated/shotgun_semi_12.svg"
+  },
+  "shove": {
+   "source": "generated",
+   "file": "generated/shove.svg"
   },
   "shovel": {
    "source": "generated",

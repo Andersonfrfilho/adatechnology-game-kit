@@ -188,6 +188,10 @@
     "noZones": "This vehicle has no zones.",
     "health": "Overall health"
   },
+  "cabin": {
+    "seats": "Seats",
+    "dashboard": "Dashboard"
+  },
   "mechanics": {
     "chassis": "Chassis frame",
     "battery": "Battery",

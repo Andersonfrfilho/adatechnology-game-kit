@@ -82,8 +82,8 @@ function wallBoxes(entry: Entry): NavObstacleBox[] {
   const left = house.destruction.breach.standing(piece)
   if (!left) return whole
   const floorY = house.r.floors[0]?.y0 ?? 0
-  const s0 = left.alongU ? collider.x0 : collider.z0
-  const s1 = left.alongU ? collider.x1 : collider.z1
+  const s0 = left.axes.along === 0 ? collider.x0 : collider.z0
+  const s1 = left.axes.along === 0 ? collider.x1 : collider.z1
   const count = Math.max(1, Math.ceil((s1 - s0) / CUT_STEP))
   const heights = new Array<number>(count).fill(0)
   for (const span of left.spans) {
@@ -95,7 +95,7 @@ function wallBoxes(entry: Entry): NavObstacleBox[] {
     for (let index = Math.max(0, Math.floor((a - s0) / CUT_STEP)); index < Math.min(count, Math.ceil((b - s0) / CUT_STEP)); index++) heights[index] = Math.max(heights[index]!, height)
   }
   return runsOf(heights, s0, CUT_STEP).map((run) => ({
-    rect: worldRect(house, left.alongU ? [run.a, collider.z0, Math.min(run.b, s1), collider.z1] : [collider.x0, run.a, collider.x1, Math.min(run.b, s1)]),
+    rect: worldRect(house, left.axes.along === 0 ? [run.a, collider.z0, Math.min(run.b, s1), collider.z1] : [collider.x0, run.a, collider.x1, Math.min(run.b, s1)]),
     height: run.height,
   }))
 }
