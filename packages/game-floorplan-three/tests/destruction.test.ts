@@ -11,7 +11,7 @@ import { physicsOption } from './setup-physics'
 
 /** What the tests read of a part of the structure. */
 /** A breach mask as the shells and units carry it (`userData.breachMask`, `userData.breachCore`). */
-type WallMaskData = { data: Uint8Array; w: number; h: number; alongU: boolean; start: number; len: number; y0: number; height: number }
+type WallMaskData = { data: Uint8Array; w: number; h: number; axes: { along: number; up: number; across: number }; start: number; len: number; y0: number; height: number }
 type StageEvent = Extract<DestructionEvent, { type: 'stage' }>
 type StructurePiece = { id: string; role: string; aabb: number[]; y0: number; y1: number }
 
