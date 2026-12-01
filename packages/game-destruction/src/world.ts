@@ -4677,12 +4677,29 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const grid = gridOf(p)
     const gone = p.rt.chips ?? {}
     const worn = (p.rt.bands ??= {})
+    const [u, v] = [0, 1, 2].filter((k) => k !== along) as [number, number]
+    const standing = (band: number): UnitCell[] => grid.filter((cell, i) => gone[i] !== -1 && bandOf(cell.center[along]) === band)
+    // two blocks bear on each other across a band's end where their sections overlap
+    const bearOn = (a: UnitCell, b: UnitCell): boolean =>
+      Math.abs(a.center[u] - b.center[u]) < (a.size[u] + b.size[u]) / 2 - 1e-6 && Math.abs(a.center[v] - b.center[v]) < (a.size[v] + b.size[v]) / 2 - 1e-6
     for (const band of new Set(cells.map((cell) => bandOf(cell.center[along])))) {
       if ((worn[band] ?? 0) >= 1) continue
+      const left = standing(band)
       const center = -p.dims[along] / 2 + (band + 0.5) * height
-      if (!grid.every((cell, i) => gone[i] === -1 || Math.abs(cell.center[along] - center) > height / 2 + 1e-6)) continue
-      worn[band] = 1
-      return giveAtCut(o, p, src, { at: alongAt(along, center), d })
+      if (left.length === 0) {
+        worn[band] = 1
+        return giveAtCut(o, p, src, { at: alongAt(along, center), d })
+      }
+      // the load goes from band to band only through a block standing on a block: where none of this band's does on the next one's (a block out at the front
+      // under one out at the back, the cut gone round the bars), the member is cut at that end as if the band were gone
+      for (const next of [band - 1, band + 1]) {
+        if (next < 0 || next >= bands || (worn[next] ?? 0) >= 1) continue
+        const beyond = standing(next)
+        if (beyond.length === 0 || left.some((a) => beyond.some((b) => bearOn(a, b)))) continue
+        worn[band] = 1
+        worn[next] = 1
+        return giveAtCut(o, p, src, { at: alongAt(along, (center + (-p.dims[along] / 2 + (next + 0.5) * height)) / 2), d })
+      }
     }
     return false
   }

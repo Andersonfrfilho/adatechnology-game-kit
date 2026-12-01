@@ -171,15 +171,34 @@ const sameRange = (a: ArrayLike<number>, b: ArrayLike<number>, range: readonly [
 
 /** Metres along its normal a mark looks for the drawn face under it (`onFace`). */
 const DECAL_SNAP = 0.03
-/** Sides and rings of a mark laid over a curved face (`conformed`): enough for a hole on a 13 cm pole to follow it. */
-const CONFORM_SIDES = 12
-const CONFORM_RINGS = 3
+/**
+ * Metres the outline of a mark laid over a curved face (`conformed`) and its rings may stand off the true round and the true face between two vertices:
+ * the sides and rings follow from it and the mark's size and the face's bend (`conformSteps`), so a big mark seen from close is as round as a small one.
+ */
+const CONFORM_CHORD = 0.0002
+/** Fewest and most sides and rings of a mark laid over a curved face. */
+const CONFORM_SIDES = [12, 64] as const
+const CONFORM_RINGS = [3, 16] as const
+/** Cells a side of the grid the face's triangles under a mark are sorted into, so each vertex of the mark is tried against the few over it. */
+const CONFORM_GRID = 16
 /** Metres a vertex of a mark may stand off the face before the mark is laid over it, not drawn flat. */
 const CONFORM_FLAT = 0.0005
 /** Below this cosine between two corner normals of a face (8°) the face is drawn curved. */
 const CURVED_FACE_DOT = 0.99
 /** Shares of its way out from the middle a vertex past the face's silhouette is tried at, in turn, until it lies on the face. */
 const CONFORM_PULL_IN = [1, 0.75, 0.5, 0.25, 0] as const
+
+/**
+ * Sides and rings of a mark `radius` metres across laid over a face that bends `bend` radians a metre: enough sides for its outline to stand within
+ * `CONFORM_CHORD` of a true round, and rings close enough for the face between two of them to stand within it of the mark (a ring step `d` over a bend `k`
+ * leaves `d² k / 8`).
+ */
+export function conformSteps(radius: number, bend: number): { sides: number; rings: number } {
+  const clamp = (n: number, [lo, hi]: readonly [number, number]): number => Math.min(hi, Math.max(lo, Math.ceil(n)))
+  const sides = radius > CONFORM_CHORD ? Math.PI / Math.acos(1 - CONFORM_CHORD / radius) : 0
+  const ring = bend > 0 ? Math.sqrt((8 * CONFORM_CHORD) / bend) : Infinity
+  return { sides: clamp(sides, CONFORM_SIDES), rings: clamp(radius / ring, CONFORM_RINGS) }
+}
 /** Metres a stair-step crack sits off the face, and how narrow its far end is (share of its width). */
 const STAIR_CRACK_LIFT = 0.002
 const STAIR_CRACK_TAPER = 0.35
@@ -879,7 +898,10 @@ export class Visuals {
       ray.origin.copy(t.at).addScaledVector(t.normal, probe)
       ray.direction.copy(t.normal).negate()
       let nearest = Infinity
-      for (let k = 0; k < tris.length; k += 9) {
+      t.hit.copy(t.at).applyMatrix4(t.fromWorld)
+      const cell = grid.cells[grid.cellOf(t.hit.x, t.hit.y)]
+      if (!cell) return false
+      for (const k of cell) {
         t.a.fromArray(tris, k)
         t.b.fromArray(tris, k + 3)
         t.c.fromArray(tris, k + 6)
@@ -894,7 +916,9 @@ export class Visuals {
       t.laid.addScaledVector(t.normal, lift)
       return true
     }
-    const geometry = base ? base.clone() : new this.THREE.RingGeometry(0, 1, CONFORM_SIDES, CONFORM_RINGS)
+    const grid = this.trianglesOver(tris, t.fromWorld)
+    const steps = conformSteps(radius, this.faceBend(mesh, face))
+    const geometry = base ? base.clone() : new this.THREE.RingGeometry(0, 1, steps.sides, steps.rings)
     const position = geometry.getAttribute('position') as THREE_NS.BufferAttribute
     let bent = false
     for (let i = 0; i < position.count; i++) {
@@ -939,6 +963,54 @@ export class Visuals {
       out.push(t.a.x, t.a.y, t.a.z, t.b.x, t.b.y, t.b.z, t.c.x, t.c.y, t.c.z)
     }
     return out
+  }
+
+  /**
+   * `tris` (world corners, 9 numbers a triangle) sorted by where they lie across a mark (`fromWorld` takes the world into the mark's space, where it is the
+   * unit disc facing +z): a ray along the mark's normal through a point meets only triangles over that point's cell.
+   */
+  private trianglesOver(tris: readonly number[], fromWorld: THREE_NS.Matrix4): { cells: number[][]; cellOf: (x: number, y: number) => number } {
+    const t = this.conform
+    // the mark's vertices are laid within its unit disc (and drawn in toward its middle, never out)
+    const half = 1.05
+    const size = (2 * half) / CONFORM_GRID
+    const index = (v: number): number => Math.min(CONFORM_GRID - 1, Math.max(0, Math.floor((v + half) / size)))
+    const cells: number[][] = Array.from({ length: CONFORM_GRID * CONFORM_GRID }, () => [])
+    for (let k = 0; k < tris.length; k += 9) {
+      t.a.fromArray(tris, k).applyMatrix4(fromWorld)
+      t.b.fromArray(tris, k + 3).applyMatrix4(fromWorld)
+      t.c.fromArray(tris, k + 6).applyMatrix4(fromWorld)
+      const x0 = Math.min(t.a.x, t.b.x, t.c.x)
+      const x1 = Math.max(t.a.x, t.b.x, t.c.x)
+      const y0 = Math.min(t.a.y, t.b.y, t.c.y)
+      const y1 = Math.max(t.a.y, t.b.y, t.c.y)
+      if (x1 < -half || x0 > half || y1 < -half || y0 > half) continue
+      for (let i = index(x0); i <= index(x1); i++) for (let j = index(y0); j <= index(y1); j++) cells[j * CONFORM_GRID + i]!.push(k)
+    }
+    return { cells, cellOf: (x, y) => (Math.abs(x) > half || Math.abs(y) > half ? -1 : index(y) * CONFORM_GRID + index(x)) }
+  }
+
+  /** How much `hit`, the curved face a mark is laid on, bends: radians its drawn normal turns a metre across it (1 / its radius for a pole). */
+  private faceBend(mesh: Mesh, hit: THREE_NS.Intersection | null): number {
+    const face = hit?.object === mesh ? hit.face : null
+    const normals = mesh.geometry.getAttribute('normal') as THREE_NS.BufferAttribute | undefined
+    const position = mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute
+    if (!face || !normals) return 0
+    const t = this.conform
+    const corners = [face.a, face.b, face.c] as const
+    let bend = 0
+    for (let e = 0; e < 3; e++) {
+      const i = corners[e]!
+      const j = corners[(e + 1) % 3]!
+      t.a.fromBufferAttribute(normals, i)
+      t.b.fromBufferAttribute(normals, j)
+      const turn = Math.acos(Math.min(1, Math.max(-1, t.a.dot(t.b))))
+      t.a.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
+      t.b.fromBufferAttribute(position, j).applyMatrix4(mesh.matrixWorld)
+      const across = t.a.distanceTo(t.b)
+      if (across > 1e-6) bend = Math.max(bend, turn / across)
+    }
+    return bend
   }
 
   addHole(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, diameter: number, raggedSeed?: number): void {
