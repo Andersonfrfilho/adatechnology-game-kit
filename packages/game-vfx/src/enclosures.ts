@@ -1,5 +1,5 @@
 import { lehmer } from './random'
-import { Solids } from './solids'
+import { MAX_PAD, Solids } from './solids'
 import type { ConfineMove, ConfineResult, VfxSolidQuery } from './solids'
 import type { RandomStream } from './random'
 import type { Vec3Like } from './types'
@@ -60,8 +60,6 @@ interface Space {
 
 /** How far inside a wall a stopped particle is put back, metres. */
 const SKIN = 0.005
-/** The largest pad a particle gets: a big puff still comes up to the car. */
-const MAX_PAD = 0.45
 
 function rotation(q: readonly [number, number, number, number] | undefined): Float64Array {
   const [x, y, z, w] = q ?? [0, 0, 0, 1]
@@ -195,7 +193,7 @@ export class Enclosures implements Confiner {
 
   confineMove(move: ConfineMove, dt: number): boolean {
     if (this.confineSpaces(move, dt)) return true
-    return !this.solids.empty && this.solids.stop(move, Math.min(Math.max(0, move.pad), MAX_PAD), this.out)
+    return !this.solids.empty && this.solids.stop(move, this.out)
   }
 
   private confineSpaces(move: ConfineMove, dt: number): boolean {
