@@ -29,6 +29,8 @@ export interface Live {
   asleep: boolean
   /** It touched what is under it in its last step. */
   contact: boolean
+  /** It met a face in its last step in a gap narrower than itself: held between the two sides (`hitWall`), at rest there as on a floor. */
+  wedged: boolean
   /** Seconds at rest. */
   rest: number
   /** 1 while alive; counts down to 0 while shrinking away. */
@@ -630,6 +632,7 @@ export class FragmentSystem {
       half: sc.clone().multiplyScalar(0.5),
       baseScale: sc,
       still: 0,
+      wedged: false,
       asleep: false,
       contact: false,
       rest: 0,
@@ -1055,6 +1058,8 @@ export class FragmentSystem {
     f.box = undefined
     f.vel.y -= g * dt
     this.before.copy(mesh.position)
+    this.wallMet = null
+    f.wedged = false
     if (!this.hitWall(f, dt)) mesh.position.addScaledVector(f.vel, dt)
     const stirred = this.nearAnyMover(f)
     // what is under it may be a piece that moves: measured as it stands now
@@ -1093,7 +1098,10 @@ export class FragmentSystem {
     if (mesh.position.y - ext < gy) {
       contact = true
       mesh.position.y = gy + ext
-      const ridge = pile > floor ? null : this.ridgeUnder(f, e, floor)
+      const off = pile > floor ? null : this.ridgeUnder(f, e, floor)
+      // the way off the ridge ran into the side of what stands there this step: it leans on that side and is held by the two, as it lies (a chip on the edge of a
+      // sofa's seat, against its back, was pushed off the edge into the back, thrown out of it as off a wall and pushed in again, ten steps round for good)
+      const ridge = off && !this.leansOnWallMet(off) ? off : null
       if (pile > floor) {
         turning = this.restOnDebris(f, { g, dt, gy, sc, tip })
       } else if (ridge) {
@@ -1122,7 +1130,7 @@ export class FragmentSystem {
     // the moving piece has the last word: what lifted it (the pile, the floor) never takes it through a face that came at it
     if (stirred) for (const mover of this.moving) if (this.nearMover(f, mover)) this.meetMover(f, mover, dt)
     f.contact = contact
-    if (contact && !turning && isSlow(f)) {
+    if ((contact || f.wedged) && !turning && isSlow(f)) {
       f.still += dt
       if (f.still > SETTLE_SECONDS) this.sleep(f)
     } else {
@@ -1169,8 +1177,21 @@ export class FragmentSystem {
     // a face it is leaving (its normal along the way) does not hold it
     if (into >= 0) return false
     const hx = hit.point[0] ?? p.x, hy = hit.point[1] ?? p.y, hz = hit.point[2] ?? p.z
-    const off = this.outOfFace([hx, hy, hz], [nx, ny, nz], reach(nx, ny, nz) + 0.002)
+    const room = reach(nx, ny, nz) + 0.002
+    const off = this.outOfFace([hx, hy, hz], [nx, ny, nz], room)
     p.set(hx + nx * off, hy + ny * off, hz + nz * off)
+    // in a gap narrower than itself it touches both sides: it is wedged there, held by the two, as it lies. Bounced off one into the other, a chip of a shelf caught
+    // between two broken boards was thrown from one to the other every step, falling and never down, in the air for good (broken-catalogue-settles, the shelf unit)
+    if (off < room * (1 - SUPPORT_SHARE)) {
+      f.vel.set(0, 0, 0)
+      f.ang.set(0, 0, 0)
+      f.wedged = true
+      f.floor = null
+      return true
+    }
+    this.wall.x = nx
+    this.wall.z = nz
+    this.wallMet = this.wall
     // the speed into the face turns back at a quarter; what runs along the face keeps most of it
     const tx = f.vel.x - into * nx, ty = f.vel.y - into * ny, tz = f.vel.z - into * nz
     f.vel.set(tx * WALL_GLIDE - into * WALL_RESTITUTION * nx, ty * WALL_GLIDE - into * WALL_RESTITUTION * ny, tz * WALL_GLIDE - into * WALL_RESTITUTION * nz)
@@ -1182,14 +1203,15 @@ export class FragmentSystem {
 
   /**
    * How far out of a face (at `point`, normal `normal`) a fragment that met it is put: its reach, but never through what stands on that side within it (a book against the
-   * board behind it, a standing board beside a falling panel); in a gap narrower than its reach it stays in the middle of the gap.
+   * board behind it, a standing board beside a falling panel); in a gap narrower than it is across (twice its reach) it stays in the middle of the gap. Looked for only
+   * within its reach, a side between one and two reaches away was inside the fragment put out of the first face, and put it back out into the first every step.
    */
   private outOfFace(point: readonly [number, number, number], normal: readonly [number, number, number], reach: number): number {
     const sweep = this.o.sweep
     if (!sweep) return reach
     const [x, y, z] = point
     const [nx, ny, nz] = normal
-    const behind = sweep([x + nx * WALL_SKIN, y + ny * WALL_SKIN, z + nz * WALL_SKIN], [nx, ny, nz], reach)
+    const behind = sweep([x + nx * WALL_SKIN, y + ny * WALL_SKIN, z + nz * WALL_SKIN], [nx, ny, nz], 2 * reach)
     if (!behind) return reach
     return Math.min(reach, Math.hypot((behind.point[0] ?? x) - x, (behind.point[1] ?? y) - y, (behind.point[2] ?? z) - z) / 2)
   }
@@ -1332,6 +1354,16 @@ export class FragmentSystem {
 
   /** The floor under the fragment `pileUnder` is asked about (`floorUnder`, or the ground when that is all that was measured): what two pieces at one height must both stand on. */
   private pileFloor = 0
+
+  /** The level part of the normal of the face the fragment met this step (`hitWall`), or null when it met none. */
+  private wallMet: { x: number; z: number } | null = null
+  private readonly wall = { x: 0, z: 0 }
+
+  /** Whether the face met this step (`wallMet`) faces the level way `way`: what goes that way runs into it. */
+  private leansOnWallMet(way: { readonly x: number; readonly z: number }): boolean {
+    const wall = this.wallMet
+    return wall !== null && wall.x * way.x + wall.z * way.z < 0
+  }
 
   /** Set by `pileUnder`: the way off the edge when the fragment's centre is past what it lies on, else null. */
   private offEdge: { x: number; z: number } | null = null
