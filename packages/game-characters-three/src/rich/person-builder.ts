@@ -12,7 +12,7 @@ import type { Three, THREE_NS } from '../three'
 import { RICH_HEIGHT_NORM } from './deviations'
 
 import { FACE_FEATURES } from './accessories/face-features'
-import { buildHand } from './accessories/hands'
+import { buildHand, buildPalm } from './accessories/hands'
 import { HAND_ITEMS } from './accessories/hand-items'
 import { HATS } from './accessories/hats'
 import { EXTRAS } from './accessories/extras'
@@ -131,7 +131,7 @@ export const createPersonBuilder = (host: Three, options: PersonBuilderOptions =
     const el=new THREE.Group();el.position.y=-.31;g.add(el);
     ball(el,.06,foreM);
     mlimb(el,[.06,.067,.06,.05,.044],.29,foreM);
-    const hg=new THREE.Group();hg.position.y=-.3;el.add(hg);const handM=glove?cmat(glove[1]??0xffffff):skinM;const palm=ball(hg,.048,handM,0,-.035,0);palm.scale.set(.6,1.05,1);
+    const hg=new THREE.Group();hg.position.y=-.3;el.add(hg);const handM=glove?cmat(glove[1]??0xffffff):skinM;buildPalm({ THREE, add, hg, handM });
     const { fingers, th } = buildHand({ THREE, add, hg, handM, s, detailed });
     const mount=new THREE.Group();mount.position.set(0,-.04,.015);hg.add(mount);
     g.rotation.z=s*.07;

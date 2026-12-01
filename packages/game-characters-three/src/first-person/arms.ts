@@ -6,7 +6,7 @@ import type { HandPose } from '@adatechnology/game-contracts'
 import playerPreset from '../presets/player-avatar.json'
 import preset from '../presets/first-person-arms.json'
 import type { Three, THREE_NS } from '../three'
-import { createHandMesh } from './hand'
+import { HAND_WRIST, createHandMesh } from './hand'
 import type { HandMesh } from './hand'
 import { ARM_JOINT_LIMITS, limitHandToForearm, wristAllowedForearm, wristAnglesOf, wristReachOf } from '../joint-limits'
 import { createTwoBone, solveTwoBone } from './ik'
@@ -32,6 +32,13 @@ const ELBOW_VIEW_PASSES = 4
 type View = { tanV: number; tanH: number }
 /** How far ahead of the eye (m) a hand target must be for the arm to reach for it in the view; nearer or behind, the hand has left the view (`behindEye`). */
 const BEHIND_EYE = 0.05
+/** The length of a sleeve's cuff, metres. */
+const CUFF_LENGTH = 0.03
+/**
+ * How far short of the wrist joint the sleeve ends, metres: a bent hand swings the heel of its palm back past the joint, and a sleeve up to the joint is cut by it. The body's sleeve,
+ * 4.6 cm across at its end, ends 1 cm short (the builder's forearm of 0.29 on a hand at 0.30); this one is 2.8 cm across and the palm reaches its wall sooner.
+ */
+const SLEEVE_GAP = 0.015
 /** A foot is shown while a clip holds it by at least this much. */
 /** How far (m) the world is probed in front of the camera, the closest a hand may come to the eye, and the gap left in front of a surface. */
 const CONTACT_PROBE = 1.4
@@ -55,7 +62,8 @@ const FILL = 0.3
 /** The stances of the preset: `relaxed` and `fists` are rest poses, `hold` follows the targets of the tool in the hands. */
 export const FIRST_PERSON_STANCES = preset.stances as unknown as Readonly<Record<string, StanceDef>>
 /** The rig of the preset: shoulders, bones, elbow pole, hips and the leg of the kick. */
-export const FIRST_PERSON_RIG = preset.rig as unknown as FirstPersonRig
+// the hand is the body's: from the palm's middle back to the wrist joint as the body's hand is (`HAND_WRIST`)
+export const FIRST_PERSON_RIG = { ...preset.rig, wrist: HAND_WRIST } as unknown as FirstPersonRig
 export const FIRST_PERSON_BOB = preset.bob as FirstPersonBob
 
 const hexOf = (value: string | number): number => (typeof value === 'string' ? Number.parseInt(value, 16) : value)
@@ -213,7 +221,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     root.add(anchor)
     const upper = limb(root, rig.radius.shoulder, rig.radius.elbow, rig.upper, materials.sleeve)
     const fore = limb(root, rig.radius.elbow, rig.radius.wrist, rig.fore, materials.sleeve)
-    const cuff = limb(root, rig.radius.cuff, rig.radius.cuff, 0.03, materials.cuff)
+    const cuff = limb(root, rig.radius.cuff, rig.radius.cuff, CUFF_LENGTH, materials.cuff)
     const elbow = ball(root, rig.radius.elbow * 1.02, materials.sleeve)
     elbow.name = `first-person-elbow-${side}`
     arms[side] = { side, sign, hand, anchor, upper, fore, cuff, elbow, shown: newPose(THREE), from: newPose(THREE), mode: null, blend: 1, drawn: newPose(THREE), joints: { shoulder: new THREE.Vector3(), elbow: new THREE.Vector3(), wrist: new THREE.Vector3() }, away: options.hideWhenIdle ? 1 : 0 }
@@ -442,11 +450,12 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     arm.joints.elbow.copy(bone.joint)
     arm.joints.wrist.copy(bone.end)
     place(arm.upper, shoulder, bone.joint)
-    place(arm.fore, bone.joint, bone.end)
-    arm.elbow.position.copy(bone.joint)
-    // the cuff sits at the end of the forearm, a little onto the wrist
+    // the sleeve (forearm and cuff) ends `SLEEVE_GAP` short of the wrist joint: the hand bends at the joint, and its heel swings back past it
     const toWrist = new THREE.Vector3().subVectors(bone.end, bone.joint).normalize()
-    place(arm.cuff, new THREE.Vector3().copy(bone.end).addScaledVector(toWrist, -0.02), new THREE.Vector3().copy(bone.end).addScaledVector(toWrist, 0.012))
+    const sleeveEnd = new THREE.Vector3().copy(bone.end).addScaledVector(toWrist, -SLEEVE_GAP * pose.scale)
+    place(arm.fore, bone.joint, sleeveEnd)
+    arm.elbow.position.copy(bone.joint)
+    place(arm.cuff, new THREE.Vector3().copy(sleeveEnd).addScaledVector(toWrist, -CUFF_LENGTH), sleeveEnd)
   }
 
   const footPose = newPose(THREE)

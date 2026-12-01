@@ -18,7 +18,7 @@ import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 import preset from '../presets/player-avatar.json'
 import { createBodySlots } from './body-slots'
 import type { BodySlotName } from './body-slots'
-import { buildHand } from '../rich/accessories/hands'
+import { buildHand, buildPalm } from '../rich/accessories/hands'
 import { createBestBuilder } from '../rich/best-builder'
 import { createRigAnimator } from '../rich/animator'
 import type { PoseTargets, RichRig } from '../rich/animator'
@@ -299,10 +299,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     }
     const hg = new THREE.Group()
     hg.name = side > 0 ? 'hand_group_L' : 'hand_group_R'
-    hg.position.set(side * 0.02, -0.3, 0.01)
+    hg.position.set(0, -0.3, 0)
     el.add(hg)
-    const palm = addMesh(hg, new THREE.SphereGeometry(0.048, 14, 10), handMaterial, 0, -0.035, 0)
-    palm.scale.set(0.6, 1.05, 1)
+    buildPalm({ THREE, add: addMesh, hg, handM: handMaterial })
     const built = buildHand({ THREE, add: addMesh, hg, handM: handMaterial, s: side, detailed: true })
     hands.push({ side, hg, fingers: built.fingers as THREE_NS.Object3D[], th: built.th as THREE_NS.Object3D | null })
   })
