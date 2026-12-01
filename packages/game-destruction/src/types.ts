@@ -964,6 +964,11 @@ export interface RaycastOptions {
   readonly minObjectRadius?: number
   /** Parts the ray passes through as if absent (an impl's part too): from inside one it answers what is past it. */
   readonly ignoreParts?: readonly RaycastPartRef[]
+  /**
+   * The ray stands for a body flying (a thrown grenade, a launched round): it strikes the core behind the cover a member lost and the bars standing across
+   * a cut, where the rays of sight and aim (and a round, which cuts the bars it meets) go on through the gap.
+   */
+  readonly body?: boolean
 }
 
 /** One part of one object, as a ray hit names it. */

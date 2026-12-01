@@ -564,9 +564,36 @@ const penetrationOf = (mat: MaterialDef, table: Readonly<Record<string, number>>
 const BURIED_BLAST_REACH = 0.5
 /** Share of its hit points a part that gave at its cut keeps: it stands, as damaged as the shots left it. */
 const GIVE_AT_CUT_HP = 0.5
+/** Where the line through `o` along the unit `d` comes nearest the segment `a`-`b`: the point on the segment and the distance (null for a bar of no length). */
+const lineToSegment = (o: Vec3, d: Vec3, a: Vec3, b: Vec3): { point: Vec3; distance: number } | null => {
+  const ab = vec.sub(b, a)
+  const ao = vec.sub(a, o)
+  const abab = vec.dot(ab, ab)
+  const abd = vec.dot(ab, d)
+  const denom = abab - abd * abd
+  if (abab < 1e-12) return null
+  // a line along the bar meets it end on: the nearest of its ends
+  if (denom < 1e-12) {
+    const end = vec.dot(ao, d) <= vec.dot(vec.sub(b, o), d) ? a : b
+    return { point: end, distance: vec.distance(end, vec.madd(o, d, vec.dot(vec.sub(end, o), d))) }
+  }
+  const s = clamp((abd * vec.dot(ao, d) - vec.dot(ao, ab)) / denom, 0, 1)
+  const point = vec.madd(a, ab, s)
+  const t = vec.dot(vec.sub(point, o), d)
+  return { point, distance: vec.distance(point, vec.madd(o, d, t)) }
+}
+
+/** Share of the bars of a reinforced part not cut through (`PartRuntime.severedBars`). */
+const cageLeft = (p: PartRT): number => {
+  const r = p.spec.reinforcement
+  if (!r) return 1
+  const total = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).length
+  return total > 0 ? Math.max(0, total - (p.rt.severedBars?.length ?? 0)) / total : 1
+}
 const capacityScale = (p: PartRT, borne?: BorneAt, through?: ThroughAt): number => {
   const residual = p.spec.reinforcement?.residualCapacity ?? RESIDUAL_CAPACITY
-  if (p.st.stripped) return residual
+  // a bare cage holds by the bars it has left: each one a round or a case piece cut through takes its share (`cutCageBars`)
+  if (p.st.stripped) return residual * cageLeft(p)
   const kept = Math.min(p.rt.removed ? 1 - p.rt.removed / p.mass0 : 1, sectionKept(p, residual, borne, through))
   // the cage keeps its share where the concrete is gone
   return Math.max(p.spec.reinforcement ? residual : 0.05, kept)
@@ -2951,16 +2978,31 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           counts.shapeTested.add(o.id)
         }
         const r = rayPart(o, p, origin, d)
+        // a ray from inside the gap units left in a part (a charge gone off in the hole it made) meets the part from where it starts
+        if (r && r.t0 < 0 && r.t1 > 0 && p.st.chipped?.length && inGap(p, toLocal(p.pos, p.q, objLocal(o, origin)))) {
+          r.t0 = 0
+          r.n = vec.scale(d, -1)
+        }
         if (!r || r.t0 < 0 || r.t0 > maxDist) continue
         // the hole a blow opened and the opening of a frame are in the object's frame: the ray's point goes there first
         if (p.st.opening && insideOpening(o, p, objLocal(o, vec.madd(origin, d, r.t0)))) continue
         if (p.spec.apertures && throughAperture(p, objLocal(o, vec.madd(origin, d, r.t0)))) continue
-        if (p.st.chipped && insideChip(p, objLocal(o, vec.madd(origin, d, Math.min(r.t0 + CHIP_PROBE_DEPTH, (r.t0 + r.t1) / 2))))) {
-          passed?.push({ o, p, t: r.t0 })
-          continue
+        const cutBand = !!p.st.chipped && insideChip(p, objLocal(o, vec.madd(origin, d, Math.min(r.t0 + CHIP_PROBE_DEPTH, (r.t0 + r.t1) / 2))))
+        if (cutBand) {
+          // a round goes on, cutting the bars it meets (`severBars`); a body flying (`RaycastOptions.body`) meets the first of them, or passes between them
+          if (passed) {
+            passed.push({ o, p, t: r.t0 })
+            continue
+          }
+          const bar = skip.body ? barAlong(o, p, origin, d, r.t0, r.t1) : null
+          if (bar === null) continue
+          r.t0 = bar
+          r.n = vec.scale(d, -1)
         }
-        // where a block came out of the part's face the ray goes on through the gap to the concrete that is left (or out of the part)
-        const gap = p.st.chipped?.length ? pastChips(o, p, origin, d, r.t0, r.t1) : null
+        // where a block came out of the part's face the ray goes on through the gap to the concrete that is left (or out of the part); a body flying at a
+        // member not cut there (`RaycastOptions.body`: a grenade at a pole) meets the core behind the cover the block was (`coreStands`), never the far side of the member
+        const entry = p.st.chipped?.length && !cutBand ? toLocal(p.pos, p.q, objLocal(o, vec.madd(origin, d, Math.min(r.t0 + CHIP_PROBE_DEPTH, (r.t0 + r.t1) / 2)))) : null
+        const gap = entry ? (skip.body && coreStands(p, entry) ? coreBehind(o, p, origin, d, r.t0, r.t1) : pastChips(o, p, origin, d, r.t0, r.t1)) : null
         if (gap === 'through') continue
         if (gap) {
           r.t0 = gap.t
@@ -3908,19 +3950,37 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return { t, n: rotateVec(o.st.rotation, rotateVec(p.q, local)) }
   }
 
+  /** Where a ray into the gaps a member's cover left meets its core: through the gap as `pastChips` goes, but never past the cover's depth into the member. */
+  const coreBehind = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, t0: number, t1: number): { t: number; n: Vec3 } | null => {
+    const gap = pastChips(o, p, origin, d, t0, t1)
+    const core = Math.min(t1, t0 + REBAR_COVER)
+    if (gap === null || (gap !== 'through' && gap.t <= core)) return gap
+    return { t: core, n: vec.scale(d, -1) }
+  }
+
+  /** The point (part frame) is inside one of the units knocked out of the part. */
+  const inGap = (p: PartRT, lp: Vec3): boolean =>
+    (p.st.chipped ?? []).some((c) => Math.abs(lp[0] - c.center[0]) <= c.size[0] / 2 && Math.abs(lp[1] - c.center[1]) <= c.size[1] / 2 && Math.abs(lp[2] - c.center[2]) <= c.size[2] / 2)
+
   /** The object-local point falls in a unit that was knocked out of the part (`PartState.chipped`). */
+  /**
+   * A block of a member's concrete that broke off is its cover: the core between the bars is still behind it, and takes the rounds (and anything that flies
+   * at it) until the member is cut there. `lp`: a point in the part's frame.
+   */
+  const coreStands = (p: PartRT, lp: Vec3): boolean => {
+    if (!p.spec.reinforcement || !isMember(p.dims, p.spec.structure?.role) || p.st.stripped) return false
+    const along = p.dims.indexOf(Math.max(...p.dims))
+    const bands = Math.max(1, Math.round(p.dims[along] / MEMBER_BAND))
+    const band = clamp(Math.floor(((lp[along] + p.dims[along] / 2) / p.dims[along]) * bands), 0, bands - 1)
+    return (p.rt.bands?.[band] ?? 0) < MEMBER_CUT_LOSS
+  }
+
   const insideChip = (p: PartRT, objectPoint: Vec3): boolean => {
     const cells = p.st.chipped
     if (!cells?.length) return false
     const [u, v] = planeAxes(p.thin)
     const lp = toLocal(p.pos, p.q, objectPoint)
-    // a block of a member's concrete that broke off is its cover: the core between the bars is still behind it, and takes the rounds until the cut there
-    if (p.spec.reinforcement && isMember(p.dims, p.spec.structure?.role) && !p.st.stripped) {
-      const along = p.dims.indexOf(Math.max(...p.dims))
-      const bands = Math.max(1, Math.round(p.dims[along] / MEMBER_BAND))
-      const band = clamp(Math.floor(((lp[along] + p.dims[along] / 2) / p.dims[along]) * bands), 0, bands - 1)
-      if ((p.rt.bands?.[band] ?? 0) < MEMBER_CUT_LOSS) return false
-    }
+    if (coreStands(p, lp)) return false
     return cells.some((c) => Math.abs(lp[u] - c.center[u]) <= c.size[u] / 2 && Math.abs(lp[v] - c.center[v]) <= c.size[v] / 2)
   }
 
@@ -4593,6 +4653,65 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * A round through a member's cut band (`insideChip`) meets the bars bared there: each one whose axis its line passes within half the bar's and half the round's diameter
    * of is cut through, with sparks, and the hinge across the cut holds what the bars left hold (`barsMoment`).
    */
+  /**
+   * Where a ray through a member's cut band (`insideChip`) meets one of the bars still standing there: the distance along the ray to the bar it passes within
+   * half the bar's diameter of, or null when it passes between them. A body thrown through the gap (a grenade) strikes the steel; a round cuts it (`severBars`).
+   */
+  const barAlong = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, t0: number, t1: number): number | null => {
+    const r = p.spec.reinforcement
+    if (!r || !isMember(p.dims, p.spec.structure?.role)) return null
+    const along = p.dims.indexOf(Math.max(...p.dims))
+    const [u, v] = [0, 1, 2].filter((k) => k !== along) as [number, number]
+    const lo = toLocal(p.pos, p.q, objLocal(o, origin))
+    const ld = rotateVec(quat.conjugate(p.q), objLocalDir(o, d))
+    const across = Math.hypot(ld[u], ld[v])
+    if (across < 1e-6) return null
+    const cut = p.rt.severedBars ?? []
+    let best: number | null = null
+    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).forEach(([a], i) => {
+      if (cut.includes(i)) return
+      const du = a[u] - lo[u]
+      const dv = a[v] - lo[v]
+      if (Math.abs(du * ld[v] - dv * ld[u]) / across > r.diameter / 2) return
+      const t = (du * ld[u] + dv * ld[v]) / (across * across)
+      if (t >= t0 && t <= t1 && (best === null || t < best)) best = t
+    })
+    return best
+  }
+
+  /**
+   * A round or a piece of a case through a bare cage (`PartState.stripped`) cuts each bar its line passes within half the bar's and half its own diameter of,
+   * with sparks: the cage holds by the bars it has left (`cageLeft`); what stood on it leans on what is left of them (`reyield`) or, with every bar cut, the
+   * cage is gone and what stood on it falls.
+   */
+  const cutCageBars = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, caliber: number, src?: string) => {
+    const r = p.spec.reinforcement
+    if (!r || isLost(p)) return
+    const lo = toLocal(p.pos, p.q, objLocal(o, origin))
+    const ld = vec.normalize(rotateVec(quat.conjugate(p.q), objLocalDir(o, d)))
+    const reach = r.diameter / 2 + caliber / 2000
+    const cut = (p.rt.severedBars ??= [])
+    let severed = 0
+    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).forEach(([a, b], i) => {
+      if (cut.includes(i)) return
+      const near = lineToSegment(lo, ld, a, b)
+      if (!near || near.distance > reach) return
+      cut.push(i)
+      severed++
+      debris(o, p, 'sparks', toWorld(o.st.position, o.st.rotation, toWorld(p.pos, p.q, near.point)), vec.scale(d, -1), 6, 3, src)
+    })
+    if (severed === 0) return
+    markDamaged(p)
+    if (cageLeft(p) <= 0) {
+      if (p.rt.hinges?.length) reyield(o, p, 0, src)
+      loseCage(o, p, src)
+      return
+    }
+    if (p.rt.hinges?.length) reyield(o, p, barsMoment(p), src)
+    solveStructure(o)
+    collapseCheck(o, src)
+  }
+
   const severBars = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, caliber: number, src?: string) => {
     const r = p.spec.reinforcement
     if (!r || isLost(p) || !isMember(p.dims, p.spec.structure?.role)) return
@@ -4970,6 +5089,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const piece = round.piece
     const weight = piece?.weight ?? 1
     const piercing = round.piercing ?? 1
+    // a bare cage does not stop a round, but the round cuts the bars of it that it meets (`cutCageBars`)
+    if (p.st.stripped && p.spec.reinforcement) cutCageBars(o, p, entry, d, caliber, src)
     // a bare cage and an opening do not stop a bullet
     if (p.st.stripped || (p.st.opening && insideOpening(o, p, objLocal(o, entry))) || insideChip(p, objLocal(o, vec.madd(entry, d, Math.min(CHIP_PROBE_DEPTH, pathLen / 2))))) {
       return { penetrated: true, exitEnergy: E, exitPoint: vec.madd(entry, d, Math.min(pathLen, p.thickness)), damage: 0 }

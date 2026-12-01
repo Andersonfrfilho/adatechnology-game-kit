@@ -171,6 +171,15 @@ const sameRange = (a: ArrayLike<number>, b: ArrayLike<number>, range: readonly [
 
 /** Metres along its normal a mark looks for the drawn face under it (`onFace`). */
 const DECAL_SNAP = 0.03
+/** Sides and rings of a mark laid over a curved face (`conformed`): enough for a hole on a 13 cm pole to follow it. */
+const CONFORM_SIDES = 16
+const CONFORM_RINGS = 4
+/** Metres a vertex of a mark may stand off the face before the mark is laid over it, not drawn flat. */
+const CONFORM_FLAT = 0.0005
+/** Below this cosine between two corner normals of a face (8°) the face is drawn curved. */
+const CURVED_FACE_DOT = 0.99
+/** Shares of its way out from the middle a vertex past the face's silhouette is tried at, in turn, until it lies on the face. */
+const CONFORM_PULL_IN = [1, 0.75, 0.5, 0.25, 0] as const
 /** Metres a stair-step crack sits off the face, and how narrow its far end is (share of its width). */
 const STAIR_CRACK_LIFT = 0.002
 const STAIR_CRACK_TAPER = 0.35
@@ -183,6 +192,8 @@ export class Visuals {
   private readonly q: THREE_NS.Quaternion
   private readonly meshRays: MeshRayProbe
   private readonly ray: THREE_NS.Raycaster
+  /** The face the last mark was laid on (`onFace`), for `isCurvedFace`. */
+  private lastFace: THREE_NS.Intersection | null = null
   private readonly box: THREE_NS.Box3
   private readonly t: THREE_NS.Vector3
   private readonly lbox: THREE_NS.Box3
@@ -746,7 +757,19 @@ export class Visuals {
       if (h.face && h.face.normal.clone().transformDirection(h.object.matrixWorld).dot(n) <= 0.3) continue
       if (!best || Math.abs(h.distance - DECAL_SNAP) < Math.abs(best.distance - DECAL_SNAP)) best = h
     }
+    this.lastFace = best?.object === mesh ? best : null
     return best ? best.point : worldPoint
+  }
+
+  /** Whether the face a mark was just laid on (`onFace`) is a curved one: its corners' normals part (a pole drawn smooth), where a flat face's are one. */
+  private isCurvedFace(mesh: Mesh): boolean {
+    const face = this.lastFace?.face
+    const normals = mesh.geometry.getAttribute('normal') as THREE_NS.BufferAttribute | undefined
+    if (!face || !normals) return false
+    const a = new this.THREE.Vector3().fromBufferAttribute(normals, face.a)
+    const b = new this.THREE.Vector3().fromBufferAttribute(normals, face.b)
+    const c = new this.THREE.Vector3().fromBufferAttribute(normals, face.c)
+    return Math.min(a.dot(b), b.dot(c), c.dot(a)) < CURVED_FACE_DOT
   }
 
   /** The nearest face of `meshes` along a ray between `near` and `far` (world), with its world normal turned against the ray; null when the ray meets none of them. */
@@ -817,6 +840,60 @@ export class Visuals {
     }
   }
 
+  /**
+   * A mark laid on a curved face (a pole, a pipe) goes over it, not across it as a flat plate: each vertex of `disc` is laid on the face along the mark's
+   * normal, `lift` metres off it, and where the face turns away from under the mark (past the silhouette) the vertex is drawn in toward the middle until it
+   * is on the face. Null on a flat face, where the plate already lies on it (it keeps its shared geometry), and on a range of a merged mesh (a house's flat wall).
+   */
+  private conformed(mv: MeshVis, disc: Mesh, base: THREE_NS.BufferGeometry | undefined, lift: number): THREE_NS.BufferGeometry | null {
+    const mesh = mv.mesh
+    if ((mv.host && !mv.loose) || !(mesh as { isMesh?: boolean }).isMesh || !mesh.geometry?.attributes?.position) return null
+    this.flushRebuilds(false, mesh)
+    mesh.updateWorldMatrix(true, false)
+    disc.updateMatrix()
+    const toWorld = new this.THREE.Matrix4().multiplyMatrices(mesh.matrixWorld, disc.matrix)
+    const fromWorld = toWorld.clone().invert()
+    const normal = new this.THREE.Vector3(0, 0, 1).transformDirection(toWorld)
+    const radius = new this.THREE.Vector3(1, 0, 0).applyMatrix4(toWorld).distanceTo(new this.THREE.Vector3().applyMatrix4(toWorld))
+    const probe = Math.min(radius, DECAL_SNAP) + DECAL_SNAP
+    const centre = new this.THREE.Vector3().applyMatrix4(toWorld)
+    const at = new this.THREE.Vector3()
+    const hits: THREE_NS.Intersection[] = []
+    const onFace = (point: THREE_NS.Vector3): THREE_NS.Vector3 | null => {
+      this.ray.set(point.clone().addScaledVector(normal, probe), normal.clone().negate())
+      this.ray.near = 0
+      this.ray.far = 2 * probe
+      hits.length = 0
+      this.meshRays.raycast(mesh, this.ray, hits)
+      const hit = hits.reduce<THREE_NS.Intersection | null>((best, h) => (!best || h.distance < best.distance ? h : best), null)
+      return hit ? hit.point.clone().addScaledVector(normal, lift) : null
+    }
+    // only a curved face (a pole, a pipe drawn smooth) needs the mark laid over it: on a flat one (a wall, a slab) the plate is the mark, and nothing is read
+    if (!this.isCurvedFace(mesh)) return null
+    const geometry = base ? base.clone() : new this.THREE.RingGeometry(0, 1, CONFORM_SIDES, CONFORM_RINGS)
+    const position = geometry.getAttribute('position') as THREE_NS.BufferAttribute
+    let bent = false
+    for (let i = 0; i < position.count; i++) {
+      at.fromBufferAttribute(position, i).applyMatrix4(toWorld)
+      let laid: THREE_NS.Vector3 | null = null
+      for (const share of CONFORM_PULL_IN) {
+        laid = onFace(centre.clone().lerp(at, share))
+        if (laid) break
+      }
+      if (!laid) continue
+      if (laid.distanceTo(at) > CONFORM_FLAT) bent = true
+      laid.applyMatrix4(fromWorld)
+      position.setXYZ(i, laid.x, laid.y, laid.z)
+    }
+    if (!bent) {
+      geometry.dispose()
+      return null
+    }
+    position.needsUpdate = true
+    geometry.computeBoundingSphere()
+    return geometry
+  }
+
   addHole(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, diameter: number, raggedSeed?: number): void {
     const { s, pos, quat } = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.0025)
     const work = (mv.host ? mv.host.work : mv.work) as Float32Array | undefined
@@ -846,29 +923,39 @@ export class Visuals {
     disc.quaternion.copy(quat)
     disc.scale.setScalar((Math.max(0.004, diameter) * 0.5 * 1.25) / s)
     disc.renderOrder = 2
-    this.addDecal(mv, ragged ? { obj: disc, geometry: ragged } : { obj: disc })
+    const fitted = this.conformed(mv, disc, ragged, 0.0025)
+    if (fitted) {
+      ragged?.dispose()
+      disc.geometry = fitted
+    }
+    const own = fitted ?? ragged
+    this.addDecal(mv, own ? { obj: disc, geometry: own } : { obj: disc })
   }
 
   /** The shadow in the middle of a gap a unit left (`addSpall` is its broken rim), half a millimetre over the rim so the two never fight for the same depth. */
   addGapShadow(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, radius: number, color: number): void {
     const { s, pos, quat } = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.002)
-    const disc = new this.THREE.Mesh(this.kit.discGeometry(), this.kit.patchMaterial(color))
+    const disc: THREE_NS.Mesh = new this.THREE.Mesh(this.kit.discGeometry(), this.kit.patchMaterial(color))
     disc.position.copy(pos)
     disc.quaternion.copy(quat)
     disc.scale.setScalar(Math.max(0.005, radius) / s)
     disc.renderOrder = 1
-    this.addDecal(mv, { obj: disc })
+    const fitted = this.conformed(mv, disc, undefined, 0.002)
+    if (fitted) disc.geometry = fitted
+    this.addDecal(mv, fitted ? { obj: disc, geometry: fitted } : { obj: disc })
   }
 
   /** A patch where a surface coat came off, in the colour of the core under it; drawn under the bullet holes. */
   addSpall(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, radius: number, color: number): void {
     const { s, pos, quat } = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.0015)
-    const disc = new this.THREE.Mesh(this.kit.discGeometry(), this.kit.patchMaterial(color))
+    const disc: THREE_NS.Mesh = new this.THREE.Mesh(this.kit.discGeometry(), this.kit.patchMaterial(color))
     disc.position.copy(pos)
     disc.quaternion.copy(quat)
     disc.scale.setScalar(Math.max(0.01, radius) / s)
     disc.renderOrder = 1
-    this.addDecal(mv, { obj: disc })
+    const fitted = this.conformed(mv, disc, undefined, 0.0015)
+    if (fitted) disc.geometry = fitted
+    this.addDecal(mv, fitted ? { obj: disc, geometry: fitted } : { obj: disc })
   }
 
   /** A tear in a coat that tears (`cloth-tear.ts`); a tear the world widened at the same place replaces the one drawn there and grows from its outline. */

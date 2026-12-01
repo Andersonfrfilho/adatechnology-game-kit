@@ -39,6 +39,7 @@ import { createSpanWires } from './span-wires.js'
 /** @typedef {{ source: string; id: string; on: boolean; pose: PartPose; seconds: number; sound: string; requires: string | undefined }} AnimPart */
 /** @typedef {{ capacity: number; liters: number; size: number[]; opening: number }} FluidFixture */
 /** @typedef {ReturnType<typeof analyse>} FurnitureAnalysis */
+/** @typedef {typeof import('@adatechnology/game-interactables').castWithMember} CastWith */
 
 /** @type {Readonly<Record<string, number>>} */
 const MAX_PIECES = { service_entrance: 32, service_mast: 24, bbq: 30, clothesline: 24, dog_house: 24, gas_bottle: 6, microwave: 10, washing_machine: 12, tv: 8, fridge_compact: 12, utility_sink: 12, wall_socket: 3, wall_switch: 3 }
@@ -333,25 +334,6 @@ function materialFor(type, spec, key) {
   return body
 }
 
-/** Metres a collar may stand out of the member it is drawn round, each side. */
-const COLLAR_REACH = 0.03
-
-/**
- * Whether `collar` is drawn round `member`: mostly within its height and centred on it, standing out of it by `COLLAR_REACH` at most.
- * @param {number[]} member
- * @param {number[]} collar
- */
-function wraps(member, collar) {
-  // most of its height on this stretch (a band on the seam of two goes with the one it is mostly on)
-  const overlap = Math.min(collar[4], member[4]) - Math.max(collar[1], member[1])
-  if (overlap < (collar[4] - collar[1]) / 2) return false
-  for (const k of [0, 2]) {
-    if (collar[k] < member[k] - COLLAR_REACH || collar[k + 3] > member[k + 3] + COLLAR_REACH) return false
-    if (Math.abs((collar[k] + collar[k + 3]) / 2 - (member[k] + member[k + 3]) / 2) > COLLAR_REACH) return false
-  }
-  return true
-}
-
 /** Longest step (m) a wire fixed along the pieces is read at for the piece under it: the seam between two stretches of a pole is found within it. */
 const WIRE_RUN_STEP = 0.02
 
@@ -417,9 +399,10 @@ function layInStretches(statics) {
  * @param {string} type
  * @param {ObjectSpec} spec
  * @param {Prim[]} statics
+ * @param {CastWith | undefined} castWith what is cast with a stretch of a member (`castWithMember` of game-interactables): a collar round it, a foot or a cap on its end
  * @returns {Cluster[]}
  */
-function clusterStatics(type, spec, statics) {
+function clusterStatics(type, spec, statics, castWith) {
   const max = MAX_PIECES[type] ?? DEFAULT_MAX_PIECES
   /** @type {Cluster[]} */
   let pieces = statics.map((p, i) => ({ indices: [i], box: p.aabb.slice(), vol: p.vol, keys: new Set([p.key]), area: { [p.key]: p.vol } }))
@@ -462,10 +445,11 @@ function clusterStatics(type, spec, statics) {
     pieces = pieces.filter((q) => q !== p)
   }
   // 0b. collars: a ring drawn round a stretch of a member, within its height (the bands on a pole's shaft), is cast with that stretch: one piece with it, never a ring
-  // left on the stub round what goes over at a cut below it
+  // left on the stub round what goes over at a cut below it; so is a foot or a cap cast on an end of it (the flared base of a pole), which is the member's own
+  // concrete round its own bars, worn by the rounds as the member is, never a block of its own the rounds tunnel through
   for (const p of pieces.slice()) {
     if (p.indices.length !== 1 || statics[p.indices[0]].member !== undefined) continue
-    const host = pieces.find((q) => q !== p && q.indices.some((i) => statics[i].member !== undefined) && wraps(q.box, p.box))
+    const host = pieces.find((q) => q !== p && q.indices.some((i) => statics[i].member !== undefined) && castWith?.(q.box, p.box))
     if (!host) continue
     merge(host, p)
     pieces = pieces.filter((q) => q !== p)
@@ -571,15 +555,16 @@ function buildAnimations(spec, ids, GT, present) {
  * @param {Household} hh
  * @param {string} type
  * @param {InteractablesThree} GT
+ * @param {CastWith} [castWith]
  */
-function analyse(hh, type, GT) {
+function analyse(hh, type, GT, castWith) {
   const rec = createRecorder(NOOP)
   const spec = hh.build(type, { seed: 1 }, rec.api)
   const def = hh.types.find((t) => t.id === type)
   // what the type fixes where it is laid standing on the floor (a pole, a mast) is set in the ground: the pieces at its foot are anchored, the rest stands on them
   const planted = def?.fixed === true && def.y <= 0
   if (planted) layInStretches(rec.statics)
-  const clusters = clusterStatics(type, spec, rec.statics)
+  const clusters = clusterStatics(type, spec, rec.statics, castWith)
 
   const used = new Set()
   const unique = (/** @type {string} */ base) => {
@@ -763,14 +748,15 @@ function analyse(hh, type, GT) {
 // The module
 // ---------------------------------------------------------------------------------------------------------------------------------------
 /**
- * @param {{ GameInteractablesHousehold: HouseholdPack, GameInteractablesThree: InteractablesThree, fillContainers?: (THREE: ThreeLib, group: import('three').Group, spec: ObjectSpec, type: string) => void, createFixtureEmitters?: (spec: ObjectSpec) => import('@adatechnology/game-interactables').FixtureEmitters, createObjectControls?: typeof import('@adatechnology/game-interactables').createObjectControls, polylineLength?: typeof import('@adatechnology/game-interactables').polylineLength, wireRuns?: typeof import('@adatechnology/game-interactables').wireRuns, materials?: readonly { id: string; density: number; tension?: { elasticGPa: number; ultimateMPa: number } }[], locale?: string }} options
+ * @param {{ GameInteractablesHousehold: HouseholdPack, GameInteractablesThree: InteractablesThree, fillContainers?: (THREE: ThreeLib, group: import('three').Group, spec: ObjectSpec, type: string) => void, createFixtureEmitters?: (spec: ObjectSpec) => import('@adatechnology/game-interactables').FixtureEmitters, createObjectControls?: typeof import('@adatechnology/game-interactables').createObjectControls, polylineLength?: typeof import('@adatechnology/game-interactables').polylineLength, wireRuns?: typeof import('@adatechnology/game-interactables').wireRuns, castWithMember?: CastWith, materials?: readonly { id: string; density: number; tension?: { elasticGPa: number; ultimateMPa: number } }[], locale?: string }} options
  * `fillContainers` puts the contents of the containers of a piece of furniture in its group (the entry gives the one that draws them as real items).
  * `createFixtureEmitters` (game-interactables) makes the water of the taps, the shower and the flush run while their handles are worked; without it no water runs.
  * `createObjectControls` (game-interactables) gives each piece what its spec says it does (a TV, a tap, a washing machine, a bin): without it a piece only opens.
+ * `castWithMember` (game-interactables) casts a collar, a foot or a cap drawn on a pole's shaft with the stretch it is on; without it each is a piece of its own.
  * `wireRuns` (game-interactables) lays each wire fixed along the pieces on the piece under each stretch of it; without it a wire stays where it was drawn.
  * `polylineLength` (game-interactables) and `materials` (game-destruction `MATERIALS`) hang the wires strung between two points as spans of their material; without them they stay as drawn.
  */
-export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInteractablesThree: GT, fillContainers, createFixtureEmitters, createObjectControls, polylineLength, wireRuns, materials, locale: defaultLocale = 'en' }) {
+export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInteractablesThree: GT, fillContainers, createFixtureEmitters, createObjectControls, polylineLength, wireRuns, castWithMember, materials, locale: defaultLocale = 'en' }) {
   // the water the taps, the shower and the flush run while their handles are worked (the room moves the parts; this draws the water)
   const streams = createFixtureEmitters ? createFixtureStreams({ createFixtureEmitters, createEffects: GT.createEffects }) : null
   // the wires strung between two points (a drop from the pole to the house) hang between where their ends are, and snap past their material
@@ -786,7 +772,7 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
   const analyses = {}
   const analysis = (/** @type {string} */ loc, /** @type {string} */ type) => {
     const key = `${isEn(loc) ? 'en' : 'pt-BR'}:${type}`
-    return (analyses[key] ??= analyse(household(loc), type, GT))
+    return (analyses[key] ??= analyse(household(loc), type, GT, castWithMember))
   }
   /** @type {WeakMap<ThreeLib, import('@adatechnology/game-interactables-three').ThreeAdapter>} */
   const adapters = new WeakMap()
