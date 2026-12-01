@@ -31,6 +31,11 @@ export interface Shot {
   tracer?: boolean
   /** Chances that the round lights flammable vapour or fuel. */
   ignition?: HitIgnition
+  /**
+   * The round flies an arc that takes time to cross (an arrow, a crossbow bolt): gravity bends it down and it strikes where the arc meets something, so the host flies it (game-weapons
+   * `ArrowFlight`) instead of tracing a straight line at once.
+   */
+  flies?: boolean
 }
 
 /**

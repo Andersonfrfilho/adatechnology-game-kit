@@ -174,11 +174,11 @@ export interface SceneryObject {
   pushable?: boolean
 }
 
-/** What the room asks when something thrown or set down needs a model: the tool in the hand, the explosive it carries (an id of the arsenal) and how it is used. */
+/** What the room asks when something thrown, set down or loosed needs a model: the tool in the hand, the explosive it carries (an id of the arsenal) and how it is used (`arrow`: the round a bow or a crossbow looses). */
 export interface ProjectileQuery {
   weapon: string
   explosive?: string
-  kind: 'grenade' | 'molotov' | 'rocket' | 'charge'
+  kind: 'grenade' | 'molotov' | 'rocket' | 'charge' | 'arrow'
 }
 
 /** A model for a projectile: the object, and the axis along its length (default +y, what the room's own primitives use; a rocket points that axis along its flight). */

@@ -41,6 +41,9 @@ import type { BenchView, MetricRow } from './bench-panel'
 import { buildFromSpec, structuredCloneSpec } from './build-from-spec'
 import { createDebrisShot } from './debris-shot'
 import { displacedVolume } from './displaced-volume'
+import { createArrowFlights } from './arrow-flights'
+import { coneRays } from './cone-rays'
+import { createShotLog } from './shot-log'
 import { createExplosives, flyingBodyHit } from './explosives'
 import { createBlastSettings } from './blast-settings'
 import { createTestTable } from './test-table'
@@ -1371,6 +1374,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     useItemPlayer = null
     playing.length = 0
     explosives.clear()
+    arrows.clear()
     fireZones.length = 0
     burningStains.length = 0
     // every fire sound goes with the fires (the renderer's parts are cleared below without their burn_end)
@@ -2187,9 +2191,29 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     return { ...shootThroughWater(s, entry), entry: entry.point }
   }
 
+  /** Where one round's results land: the piece it struck takes the push of the material it met, gathered in `pushes`; answers the first part struck. */
+  const landShot = (s: Shot, results: ReturnType<typeof world.shoot>, pushes: Map<string, { impulse: Vec3; point: Vec3 }>): { object: string; part: string; point: Vec3 } | null => {
+    const r0 = results.find((r) => r.part && r.point)
+    if (!r0?.point || !r0.part) return null
+    const blow = shotPush(s, r0.object, results, r0.point)
+    if (rendererPieces.has(r0.object)) renderer.impulse(r0.object, blow.impulse, blow.point)
+    const push = pushes.get(r0.object) ?? { impulse: [0, 0, 0] as Vec3, point: blow.point }
+    for (let k = 0; k < 3; k++) push.impulse[k] += blow.impulse[k]!
+    pushes.set(r0.object, push)
+    return { object: r0.object, part: r0.part, point: r0.point }
+  }
+
+  // an arrow strikes as a shot of what it meets there, with the energy it has left after its flight
+  const arrows = createArrowFlights({ THREE, scene, projectileModel: options.projectileModel, dragOf: (caliberId) => arsenal.calibers.get(caliberId)?.dragPer100m, probe: (origin, direction, max) => withoutHeld(() => world.raycast(origin, direction, max)), strike: (s, strike) => {
+    const pushes = new Map<string, { impulse: Vec3; point: Vec3 }>()
+    const energy = s.energyAt(strike.travelled)
+    const r0 = withoutHeld(() => landShot({ ...s, origin: strike.from, direction: strike.direction }, world.shoot(strike.from, strike.direction, energy, s.caliber, 'player', shotExtras(s, strike.travelled)), pushes))
+    shoveFree(pushes)
+    logShot({ id: s.weapon, hand: 'R', shots: 1, hits: r0 ? 1 : 0, energy, first: r0 ? { ...r0, normal: [0, 1, 0], distance: strike.travelled } : null, caliber: s.caliber })
+  } })
+
   const fireShots = (shots: Shot[], recoil: [number, number], id = toolId, hand: ToolHand = 'R'): void => {
     if (shots.length === 0) return
-    const w = toolName(id)
     const { position: m, drawsFlash } = muzzlePose(hand)
     // the module that draws the weapon draws its own flash at the muzzle: a second one here would be off the barrel
     if (!drawsFlash) {
@@ -2197,25 +2221,26 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       renderer.emit('sparks', m, [aimD[0], aimD[1], aimD[2]], 4, 6)
     }
     let hits = 0
+    let flown = 0
     let first: RayHit | null = null
     let energy = 0
     const pushes = new Map<string, { impulse: Vec3; point: Vec3 }>()
     withoutHeld(() => {
       for (const s of shots) {
         energy = Math.max(energy, s.energy)
+        // an arrow or a bolt flies its arc and strikes when it gets there
+        if (s.flies && arrows.launch(s, m)) {
+          flown++
+          continue
+        }
         const traced = debrisShot(s) ?? traceShot(s)
         const results = traced.results
-        const r0 = results.find((r) => r.part && r.point)
+        const r0 = landShot(s, results, pushes)
         let end: Vec3 = [traced.from[0] + traced.direction[0] * SHOT_REACH, traced.from[1] + traced.direction[1] * SHOT_REACH, traced.from[2] + traced.direction[2] * SHOT_REACH]
-        if (r0?.point && r0.part) {
+        if (r0) {
           hits++
           end = r0.point
           if (!first) first = { object: r0.object, part: r0.part, point: r0.point, normal: [0, 1, 0], distance: dist3(s.origin, r0.point) }
-          const blow = shotPush(s, r0.object, results, r0.point)
-          if (rendererPieces.has(r0.object)) renderer.impulse(r0.object, blow.impulse, blow.point)
-          const push = pushes.get(r0.object) ?? { impulse: [0, 0, 0] as Vec3, point: blow.point }
-          for (let k = 0; k < 3; k++) push.impulse[k] += blow.impulse[k]!
-          pushes.set(r0.object, push)
         }
         const skipped = traced.entry && traced.from !== s.origin ? traced.entry : null
         if (shots.length <= 3 || rnd() < 0.34) {
@@ -2226,45 +2251,16 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     })
     shoveFree(pushes)
     player.kick(recoil[0], recoil[1])
-    const f = first as RayHit | null
-    const d = f ? num(f.distance, 1) : ''
-    let text: string
-    if (shots.length === 1) text = t(f ? 'act.shoot.hit' : 'act.shoot.miss', { weapon: w, energy: num(energy, 0), where: f ? hitWhere(f) : '', dist: d })
-    else text = t('act.shoot.pellets', { weapon: w, n: shots.length, energy: num(energy, 0), hits, where: f ? hitWhere(f) : '', dist: d })
-    action('shoot', text, {
-      objectId: f?.object,
-      itemId: f ? entryOf(f.object)?.so.itemId : undefined,
-      part: f?.part,
-      data: { weapon: id, shots: shots.length, hits, energyJ: Math.round(energy), caliberMm: shots[0].caliber, distanceM: f ? Math.round(f.distance * 100) / 100 : null, ...(hand === 'L' ? { hand } : {}) },
-    })
+    // a round in the air says where it struck when it gets there
+    if (flown < shots.length) logShot({ id, hand, shots: shots.length - flown, hits, energy, first, caliber: shots[0].caliber })
   }
 
-  const fireRays = (u: { origin: Vec3; direction: Vec3; range: number; cone: boolean; radius: number }): Array<Vec3> => {
-    const d = new THREE.Vector3(u.direction[0], u.direction[1], u.direction[2]).normalize()
-    const out: Vec3[] = [[d.x, d.y, d.z]]
-    if (u.cone) {
-      const a = Math.min(0.2, Math.atan2(u.radius, Math.max(0.1, u.range)))
-      const right = new THREE.Vector3().crossVectors(d, new THREE.Vector3(0, 1, 0))
-      if (right.lengthSq() < 1e-6) right.set(1, 0, 0)
-      right.normalize()
-      const up = new THREE.Vector3().crossVectors(right, d).normalize()
-      for (const [x, y] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ]) {
-        const r = d.clone().addScaledVector(right, x * a).addScaledVector(up, y * a).normalize()
-        out.push([r.x, r.y, r.z])
-      }
-    }
-    return out
-  }
+  const logShot = createShotLog({ name: toolName, t, num, hitWhere, itemOf: (objectId) => entryOf(objectId)?.so.itemId, action })
 
   const heatRays = (u: Extract<Use, { kind: 'flame' | 'heat' }>, type: 'fire' | 'heat'): void => {
     const w = toolName()
     const cone = u.kind === 'flame' ? u.cone : false
-    const rays = fireRays({ origin: u.origin, direction: u.direction, range: u.range, cone, radius: u.radius })
+    const rays = coneRays(THREE, { origin: u.origin, direction: u.direction, range: u.range, cone, radius: u.radius })
     let target: RayHit | null = null
     const m = muzzlePose().position
     withoutHeld(() => {
@@ -2549,7 +2545,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
 
   const extinguishUse = (u: Extract<Use, { kind: 'extinguish' }>): void => {
     const w = toolName()
-    const rays = fireRays({ origin: u.origin, direction: u.direction, range: u.range, cone: true, radius: 0.6 })
+    const rays = coneRays(THREE, { origin: u.origin, direction: u.direction, range: u.range, cone: true, radius: 0.6 })
     const m = muzzlePose().position
     renderer.emit('foam', m, [u.direction[0], u.direction[1], u.direction[2]], 8, u.range * 1.2)
     const hit = new Set<string>()
@@ -3851,6 +3847,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     updateItemUse(dt)
     vitals.update(dt, player.running)
     explosives.update(dt)
+    arrows.update(dt)
     syncContainers(dt)
   })
   kit.rules.use({
@@ -5009,6 +5006,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       bag.element.remove()
       for (const tr of tracers) tr.line.removeFromParent()
       explosives.clear()
+      arrows.clear()
       try {
         kit.dispose()
       } finally {
