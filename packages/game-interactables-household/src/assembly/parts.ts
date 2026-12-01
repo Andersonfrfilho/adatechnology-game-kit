@@ -21,7 +21,7 @@ const GLASS_HP: Readonly<Record<string, number>> = { glass: 20, tempered_glass: 
 export type AssembledPart = Omit<PartSpec, 'shape'> & { shape: { kind: 'box'; size: Triple }; tags: string[] }
 type Body = Partial<Omit<PartDestruction, 'piece'>>
 
-/** What the piece weighs before the object's real mass is shared out: a hollow shell by its walls, a solid by its volume. */
+/** What the piece weighs before the object's real mass is shared out: a hollow shell by the sheet it is made of, a solid by its volume. */
 function weightOf(piece: AssembledPiece): number {
   const [dx, dy, dz] = [piece.box[3] - piece.box[0], piece.box[4] - piece.box[1], piece.box[5] - piece.box[2]]
   const thin = THICKNESS[piece.material]
