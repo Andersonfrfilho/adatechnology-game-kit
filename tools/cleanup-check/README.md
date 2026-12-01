@@ -19,5 +19,7 @@ destruction world. The clock the frame's budgets read and `Math.random` are fixe
 the numbers move with the code and not with the machine.
 
 An item never measured must rest for free: no ray, no triangle, no query, under 2 KB a frame. The items that cost something now are in
-`tests/frame-cost.json` with what they cost (the KB per Node major, the work for all): a list whose numbers only go down. Costing more fails with the item's
+`tests/frame-cost.json` with what they cost (the KB per Node major, the work for all): a list whose numbers only go down. The counts are judged on any Node and in CI.
+The KB are logged in every run but judged only when `FRAME_COST_KB=1` asks (the daily run or by hand), and only on a Node they were recorded on (22): the same item
+moved from 3 to 30 KB between runs of the whole catalogue, so in CI they would fail on what ran before, not on the code. Costing more fails with the item's
 name; costing less is logged so the number is lowered. `FRAME_COST_RECORD=1 pnpm --filter @adatechnology/cleanup-check-tool test` writes the file from the run.
