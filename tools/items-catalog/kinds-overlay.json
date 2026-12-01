@@ -2009,12 +2009,20 @@
   },
   "yogurt": {
     "kind": "food_ready",
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.0006
+      }
+    ],
     "nutrition": {
       "satiety": 10,
       "hydration": 5
     },
     "shelfLife": 28,
     "estimated": [
+      "parts",
       "nutrition",
       "shelfLife",
       "fluid"
@@ -2064,12 +2072,20 @@
   },
   "ice_cream": {
     "kind": "food_ready",
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.0006
+      }
+    ],
     "nutrition": {
       "satiety": 10,
       "hydration": 4
     },
     "shelfLife": 180,
     "estimated": [
+      "parts",
       "nutrition",
       "shelfLife"
     ]
@@ -2427,7 +2443,7 @@
       {
         "id": "body",
         "material": "plastic",
-        "thickness": 0.00002
+        "thickness": 2e-05
       }
     ],
     "weight": 0.01,
