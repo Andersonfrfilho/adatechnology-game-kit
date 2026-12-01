@@ -1,0 +1,140 @@
+// Static primitives of a household drawing → the destruction pieces of the object (a few blocks, glass apart, skins and collars with what they cover).
+import type { HouseholdApi } from '../types'
+import { boxGap, boxVolume, coverOf, describePrimitive, thinnestOf, unionBox } from './geometry'
+import type { Box6, RecordedPrimitive } from './geometry'
+
+/** Most pieces a type is assembled in; the rest are `DEFAULT_MAX_PIECES`. */
+const MAX_PIECES: Readonly<Record<string, number>> = {
+  service_entrance: 32,
+  service_mast: 24,
+  bbq: 30,
+  clothesline: 24,
+  dog_house: 24,
+  gas_bottle: 6,
+  microwave: 10,
+  washing_machine: 12,
+  tv: 8,
+  fridge_compact: 12,
+  utility_sink: 12,
+  wall_socket: 3,
+  wall_switch: 3,
+}
+const DEFAULT_MAX_PIECES = 18
+/**
+ * A long upright cylinder of what is set in the ground (the pole's shaft, the mast's pipe) is laid in stretches at least this many diameters long: one cast or one pipe,
+ * the bars or the steel running through them all, so a cut at one height brings down what stands above it whole and leaves the stub. A stretch is at least twice as
+ * long as its side, as a member is (NBR 6118 22.4), so each one keeps its own bands.
+ */
+const STRETCH_DIAMETERS = 2.5
+/** Thickest panel that is a skin on a thicker one, metres; how far apart they may be, and the share of the skin's face the other must cover. */
+const SKIN_MAX = 0.004
+const SKIN_GAP = 0.001
+const SKIN_COVER = 0.9
+/** Smallest piece of its own (screws, hinges, handles are smaller in every direction and join the nearest piece), metres. */
+const SPECK = 0.02
+
+export interface Cluster {
+  indices: number[]
+  box: Box6
+  vol: number
+  keys: Set<string>
+  area: Record<string, number>
+}
+
+/** What is cast with a stretch of a member (`castWithMember` of game-interactables): a collar round it, a foot or a cap on its end. */
+export type CastWith = (member: Box6, other: Box6) => boolean
+
+/**
+ * Lays each long upright cylinder of `statics` in stretches (`STRETCH_DIAMETERS`), in place: the stretches are drawn as the cylinder was, one after the other, and share a
+ * `member` number so the joints between them are the member's own.
+ */
+export function layInStretches(statics: RecordedPrimitive[]): void {
+  let member = 0
+  for (let i = statics.length - 1; i >= 0; i--) {
+    const prim = statics[i]
+    if (prim.fn !== 'cylinder') continue
+    const [, , , y, , r, h, , rx = 0, rz = 0, shape] = prim.args as Parameters<HouseholdApi['cylinder']>
+    if (rx || rz || (shape !== undefined && shape !== 'cyl' && shape !== 'cyl6') || h < 2 * STRETCH_DIAMETERS * 2 * r) continue
+    const count = Math.floor(h / (STRETCH_DIAMETERS * 2 * r))
+    const id = member++
+    const stretches = Array.from({ length: count }, (_, k): RecordedPrimitive => {
+      const args = prim.args.slice()
+      args[3] = y + (h * k) / count
+      args[6] = h / count
+      return { fn: prim.fn, args, member: id, ...describePrimitive(prim.fn, args) }
+    })
+    statics.splice(i, 1, ...stretches)
+  }
+}
+
+const glassy = (p: Cluster): boolean => p.keys.has('glass') || p.keys.has('emissive')
+const sizeOf = (p: Cluster): number => Math.max(p.box[3] - p.box[0], p.box[4] - p.box[1], p.box[5] - p.box[2])
+
+function merge(into: Cluster, from: Cluster): void {
+  into.indices.push(...from.indices)
+  into.box = unionBox(into.box, from.box)
+  into.vol += from.vol
+  for (const k of from.keys) into.keys.add(k)
+  for (const [k, v] of Object.entries(from.area)) into.area[k] = (into.area[k] ?? 0) + v
+}
+
+/** The piece `small` joins: the nearest of its kind (glass with glass), the biggest at the same gap. */
+function hostOf(pieces: readonly Cluster[], small: Cluster): Cluster | undefined {
+  let best: Cluster | undefined
+  let bestScore = Infinity
+  for (const q of pieces) {
+    if (q === small || glassy(q) !== glassy(small)) continue
+    const score = boxGap(small.box, q.box) * 1000 - Math.log(boxVolume(q.box))
+    if (score < bestScore) {
+      bestScore = score
+      best = q
+    }
+  }
+  return best
+}
+
+interface ClusterParams {
+  type: string
+  statics: readonly RecordedPrimitive[]
+  castWith?: CastWith
+}
+
+/**
+ * Clusters the static primitives into at most the type's count of pieces: skins go with the panel they cover, collars with their stretch, specks with the nearest piece,
+ * then the smallest join their neighbours.
+ */
+export function clusterStatics({ type, statics, castWith }: ClusterParams): Cluster[] {
+  const max = MAX_PIECES[type] ?? DEFAULT_MAX_PIECES
+  let pieces: Cluster[] = statics.map((p, i) => ({ indices: [i], box: p.aabb.slice(), vol: p.vol, keys: new Set([p.key]), area: { [p.key]: p.vol } }))
+  const join = (host: Cluster, piece: Cluster) => {
+    merge(host, piece)
+    pieces = pieces.filter((q) => q !== piece)
+  }
+  const absorb = (small: Cluster): boolean => {
+    const host = hostOf(pieces, small)
+    if (!host) return false
+    join(host, small)
+    return true
+  }
+  // skins: a panel a few millimetres thin laid on the face of a thicker one is that panel's face, never a plate left standing once the wall is gone
+  for (const p of pieces.slice()) {
+    if (glassy(p) || pieces.length < 2) continue
+    const thin = thinnestOf(p.box)
+    if (thin > SKIN_MAX) continue
+    const host = pieces.find((q) => q !== p && !glassy(q) && thinnestOf(q.box) > thin && boxGap(p.box, q.box) <= SKIN_GAP && coverOf(p.box, q.box) >= SKIN_COVER)
+    if (host) join(host, p)
+  }
+  // collars, feet and caps cast with a stretch of a member are that stretch's concrete, never a ring left on the stub
+  for (const p of pieces.slice()) {
+    if (p.indices.length !== 1 || statics[p.indices[0]].member !== undefined) continue
+    const host = pieces.find((q) => q !== p && q.indices.some((i) => statics[i].member !== undefined) && castWith?.(q.box, p.box))
+    if (host) join(host, p)
+  }
+  for (const p of pieces.slice()) if (sizeOf(p) < SPECK && pieces.length > 1 && !glassy(p)) absorb(p)
+  while (pieces.length > max) {
+    const candidates = pieces.filter((p) => !glassy(p) || pieces.filter(glassy).length > 3)
+    const small = (candidates.length ? candidates : pieces).reduce((m, p) => (boxVolume(p.box) < boxVolume(m.box) ? p : m))
+    if (!absorb(small)) break
+  }
+  return pieces.sort((a, b) => boxVolume(b.box) - boxVolume(a.box))
+}

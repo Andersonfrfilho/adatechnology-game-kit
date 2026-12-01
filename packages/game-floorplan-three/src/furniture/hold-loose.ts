@@ -52,8 +52,9 @@ function nearestJoint(loose: readonly PartSpec[], held: readonly PartSpec[], box
     }
   }
   if (!best) return null
-  // the destruction world measures turned parts by their own box, a little wider than the drawn one
-  const [joint] = inferJoints([best.a, best.b], best.gap + 0.05)
+  // the pair is chosen by the drawn boxes: `inferJoints` only gives the kind its materials take. Asked to find the touch again by its own boxes (wider for a turned
+  // part, placed by its centre), it found none for a fruit by a leaning blob of the crown, and the fruit was left hanging by nothing
+  const [joint] = inferJoints([best.a, best.b], Infinity)
   return joint ? { ...joint, id: `${best.a.id}~${best.b.id}` } : null
 }
 

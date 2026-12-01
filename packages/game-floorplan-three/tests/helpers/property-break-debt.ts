@@ -29,6 +29,11 @@
  * Since what a piece of furniture lets go when it loses a foot leaves out the floor's springs (2026-12-01, measured on all 200): 47, 56, 79, 102, 129 and 130 no
  * longer leave something floating, 83, 160 and 176 no longer rise, 190 settles and 192 neither floats nor rises. Of the 200, 18 cases not in this list fail (rises of
  * 0.3 to 0.7 m, and 158, the sauna, 5.8 m); they were not measured since 2026-11-29 and are not entered here.
+ *
+ * Since the floating check counts the debris lying in the scene as something to rest on (2026-12-01, measured on all 200): 156 (sofa_xl) and 158 (sauna) no longer
+ * float (both still rise; the sauna's debris also keeps moving, a kind not entered here), 69 and 78 no longer rise. Nothing of the 200 floats now. 18 cases not in
+ * this list fail, all rises of 0.30 to 0.75 m of small debris but 188 (unsettled); none is a desk, a hamper or a water tank (90, a fruit tree, is its crown,
+ * a part of it in this run since the room lays the crown: 0.34 m).
  */
 export const KNOWN: Readonly<Record<string, string>> = {
   10: 'rise · gas_cylinder',
@@ -37,12 +42,10 @@ export const KNOWN: Readonly<Record<string, string>> = {
   41: 'rise · console_table',
   53: 'rise · bbq_simple',
   68: 'rise · shower',
-  69: 'rise · garden_bed',
-  78: 'rise · planter_bed',
   124: 'rise · tool_shelf',
   146: 'rise · outbuilding',
-  156: 'floating · sofa_xl',
-  158: 'floating+rise · sauna',
+  156: 'rise · sofa_xl',
+  158: 'rise · sauna',
   161: 'rise · trash_bin',
   170: 'rise · kitchen_cabinet_small',
   184: 'rise · tv_unit_large',

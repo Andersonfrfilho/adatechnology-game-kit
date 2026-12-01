@@ -267,7 +267,10 @@ describe('houses in the room', () => {
     r.set('houses', 4)
     r.frame(1)
     r.set('lod', 'auto')
-    r.set('budget', 300)
+    // a budget that holds the nearest house complete and the rest of the row only without its small pieces: the most a house draws whole and what the row draws at
+    // LOD 1, to the bench's step (a fixed 300 broke as soon as a house of the row came to draw one moving part more)
+    const stats = r.module.houses.map((h) => h.house.stats)
+    r.set('budget', Math.ceil((Math.max(...stats.map((s) => s.drawCalls)) + stats.reduce((sum, s) => sum + s.drawCallsLOD1, 0)) / 10) * 10)
     r.frame(1)
     const levels = r.module.houses.map((h) => h.house.lod)
     expect(Math.max(...levels)).toBeGreaterThan(0)
