@@ -12,7 +12,12 @@ import { extname, join, normalize, sep } from 'node:path'
 
 import type { RoomLogSink } from './room-log'
 
+import { machineGpus } from './machine-gpus'
+import type { MachineGpu } from './machine-gpus'
+
 export { createRoomLogSink } from './room-log'
+export { machineGpus } from './machine-gpus'
+export type { GpuFolders, MachineGpu } from './machine-gpus'
 export type { RoomLogPost, RoomLogSink, RoomLogSinkOptions } from './room-log'
 
 /** `off`: no isolation headers (the default, the server as it always was). The others are the `Cross-Origin-Embedder-Policy` sent with COOP `same-origin`. */
@@ -70,7 +75,12 @@ export type ServeRoomOptions = {
   readonly isolation?: Isolation
   /** Where the room's log goes (`POST /__room-log`): without one the path answers 404 and the page keeps its log in the browser only. */
   readonly logSink?: RoomLogSink
+  /** The GPUs of the machine (`GET /__room-gpus`), read once; default the Linux scan of `machineGpus`. */
+  readonly gpus?: () => readonly MachineGpu[]
 }
+
+/** The path the test room asks the machine's GPUs from. */
+export const ROOM_GPUS_PATH = '/__room-gpus'
 
 /** The path the test room posts its log and heartbeat to. */
 export const ROOM_LOG_PATH = '/__room-log'
@@ -83,7 +93,9 @@ const send = (response: ServerResponse, status: number, headers: Readonly<Record
 
 const answer = async (options: ServeRoomOptions, request: IncomingMessage, response: ServerResponse): Promise<void> => {
   const extra = isolationHeaders(options.isolation ?? ISOLATION.OFF)
-  if (request.method === 'POST' && new URL(request.url ?? '/', 'http://local').pathname === ROOM_LOG_PATH) return takeLog(options.logSink, request, response, extra)
+  const pathname = new URL(request.url ?? '/', 'http://local').pathname
+  if (request.method === 'POST' && pathname === ROOM_LOG_PATH) return takeLog(options.logSink, request, response, extra)
+  if (request.method === 'GET' && pathname === ROOM_GPUS_PATH) return send(response, 200, { ...extra, 'Content-Type': 'application/json' }, JSON.stringify({ gpus: (options.gpus ?? machineGpus)() }))
   if (request.method !== 'GET' && request.method !== 'HEAD') return send(response, 405, extra, 'method not allowed')
   const file = fileOf(options.root, request.url ?? '/')
   if (!file) return send(response, 400, extra, 'bad path')

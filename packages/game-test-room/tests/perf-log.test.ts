@@ -9,9 +9,10 @@ const COUNTS: PerfCounts = { bodies: 120, activeBodies: 30, pieces: 55, fragment
 /** A recorder on a hand clock: `frame(work, systems)` runs one frame of `work` ms in which each system takes its ms, then waits for the next 20 ms (50 fps). */
 function setup() {
   const clock = { ms: 0 }
+  const gpu = { programs: 40, phases: { fixedSimulate: 3, render: 4 } as Record<string, number> }
   const log = createLog()
   const recorder = createPerfRecorder({
-    log, counts: () => COUNTS, now: () => clock.ms, phases: () => ({ fixedSimulate: 3, render: 4 }),
+    log, counts: () => COUNTS, now: () => clock.ms, phases: () => gpu.phases, programs: () => gpu.programs,
     texts: { second: (v) => `${v.fps} fps`, slowFrame: (v) => `slow ${v.ms} (${v.top})` },
   })
   const frame = (work: number, systems: Record<string, number> = {}): void => {
@@ -27,7 +28,7 @@ function setup() {
     clock.ms = start + Math.max(work, 20)
   }
   const perf = (type: string) => log.entries({ channel: 'perf', type })
-  return { recorder, frame, perf, clock }
+  return { recorder, frame, perf, clock, gpu }
 }
 
 describe('the perf channel: frame times (createPerfRecorder)', () => {
@@ -44,17 +45,21 @@ describe('the perf channel: frame times (createPerfRecorder)', () => {
     const { frame, perf, recorder } = setup()
     frame(8)
     frame(4200, { 'physics.step': 3900, 'destruction.update': 250, 'room.present': 2 })
+    // written at the start of the next frame, when the scheduler's phase times of the slow one are final
+    expect(perf('slow_frame')).toHaveLength(0)
+    frame(8)
     const slow = perf('slow_frame')
     expect(slow).toHaveLength(1)
     expect(slow[0]!.data).toMatchObject({ workMs: 4200, systems: { 'physics.step': 3900, 'destruction.update': 250, 'room.present': 2 }, phases: { fixedSimulate: 3, render: 4 }, fragments: 450 })
     expect(slow[0]!.text).toContain('physics.step 3900 ms')
-    expect(recorder.heartbeat()).toMatchObject({ frame: 2, workMs: 4200, counts: COUNTS })
+    expect(recorder.heartbeat()).toMatchObject({ frame: 3, workMs: 8, counts: COUNTS })
   })
 
   it('a long gap between two quick frames (the page was held between them) is a slow frame too', () => {
     const { frame, perf, clock } = setup()
     frame(5)
     clock.ms += 900
+    frame(5)
     frame(5)
     const slow = perf('slow_frame')
     expect(slow).toHaveLength(1)
@@ -73,6 +78,25 @@ describe('the perf channel: frame times (createPerfRecorder)', () => {
     clock.ms += 10
     recorder.probe.leave('outer')
     recorder.frameEnd()
+    recorder.flushSecond()
     expect(perf('slow_frame')[0]!.data!.systems).toEqual({ outer: 70, inner: 60 })
+  })
+
+  it('a slow frame says how many WebGL programs it linked, and carries the phase times of that frame', () => {
+    const { frame, perf, gpu, recorder, clock } = setup()
+    frame(8)
+    // the frame that draws a new weapon links 37 programs in its main pass
+    recorder.frameStart()
+    recorder.probe.enter('render.main')
+    clock.ms += 3690
+    gpu.programs = 77
+    recorder.probe.leave('render.main')
+    clock.ms += 10
+    recorder.frameEnd()
+    // the scheduler's phase times of that frame are known once it ended, and the next frame writes the line with them
+    gpu.phases = { fixedSimulate: 1, render: 3695 }
+    clock.ms += 20
+    frame(8)
+    expect(perf('slow_frame')[0]!.data).toMatchObject({ workMs: 3700, programsCompiled: 37, systems: { 'render.main': 3690 }, phases: { render: 3695 } })
   })
 })

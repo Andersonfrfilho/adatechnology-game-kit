@@ -11,6 +11,11 @@ export const KIT_RULE = {
   CHECK_UNDERMINED: 'checkUndermined',
   /** Furniture made a piece balanced on an edge of its feet is started over it (`EDGE_NUDGE`, `renderer.ts`). */
   LOOSEN_IF_FOOTLESS: 'loosenIfFootless',
+  /**
+   * Furniture that lost a foot settles on the ones left: the elastic energy its frame lets go (`assemblyFlex`, spec 023) is the turn it starts with about the edge of its
+   * feet (`renderer.ts`).
+   */
+  FRAME_RELEASE: 'frameRelease',
   /** A piece of the engine balanced on a narrow support is turned about its edge (`engine-pieces.ts`). */
   TOPPLE: 'topple',
   /** What came loose over a cut leans on the steel left across it (a plastic hinge, `yield` event): started leaning, its weight against the steel's moment does the rest (`engine-pieces.ts`). */

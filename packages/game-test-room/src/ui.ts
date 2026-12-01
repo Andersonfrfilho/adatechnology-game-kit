@@ -96,6 +96,8 @@ export interface UiOptions {
   log: WritableLog
   /** The NDJSON of the earlier session that froze, when there is one: the log panel offers it for download. */
   previousLog?: () => string | undefined
+  /** Shown in the bench panel under the room's counters (the GPU switch). */
+  benchExtra?: HTMLElement
   groups: () => Map<string, TestRoomItem[]>
   loadout: () => Array<{ id: string; name: string }>
   onSpawn: (itemId: string) => void
@@ -513,7 +515,7 @@ export function createUi(o: UiOptions): RoomUi {
   const cat = mk('div', 'tr-panel tr-cat')
   const anim = mk('div', 'tr-panel tr-anim')
   const tests = mk('div', 'tr-panel tr-tests')
-  const benchPanel = createBenchPanel({ t, num: (n, d) => num(n, d), onControl: o.onControl, onLayer: o.onLayer, onAction: o.onAction })
+  const benchPanel = createBenchPanel({ t, num: (n, d) => num(n, d), onControl: o.onControl, onLayer: o.onLayer, onAction: o.onAction, ...(o.benchExtra ? { extra: o.benchExtra } : {}) })
   right.append(cat, anim, benchPanel.element, tests)
 
   cat.appendChild(mk('h3', undefined, t('ui.catalog')))

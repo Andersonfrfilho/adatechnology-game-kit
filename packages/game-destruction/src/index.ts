@@ -6,6 +6,8 @@ export { casingFlight, failureWork, fragmentCaliberMm, fragmentDrag, mottMass, p
 export type { FailureInput, FailureWork, WaveLoad, WaveWork, WaveWorkInput } from './blast-wave'
 export { GROUND_LOSS_DEFAULTS, resolveGroundLoss, settlementAt, undercutAt } from './ground-loss'
 export type { ChainTrigger, ExplosivePartOptions, WorldExplosive } from './chain'
+export { assemblyFlex, fastenerStiffness, torsionConstant, JOINT_FASTENERS } from './assembly-flex'
+export type { AssemblyFlex, AssemblyFlexInput, FlexJoint, FlexLoad, FlexPart } from './assembly-flex'
 export { MATERIALS, JOINT_DEFAULTS, JOINT_BY_MATERIALS, inferJoints, guessMaterial, partVolume, partMass, partThickness, partCapacity, fragility } from './materials'
 export { ASSEMBLIES, createAssemblies, defaultAssemblies, registerAssembly, getAssembly, assemblyPart, assemblyDepth } from './assemblies'
 export type { Assemblies, AssembliesOptions, AssemblyDef, AssemblyPartOptions } from './assemblies'

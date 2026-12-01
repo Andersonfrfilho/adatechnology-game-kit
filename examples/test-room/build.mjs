@@ -178,6 +178,8 @@ const boot = `(function () {
     return window.__joltBoot && window.__joltBoot()
   }).then(function () {
     run('room-bundle')
+    // the bundle's own error (thrown in its script tag, not here): the room says why it could not start
+    if (!window.__bootRoom) throw window.__bootError || new Error(lang === 'en' ? 'the room did not start (see the console)' : 'a sala não iniciou (veja o console)')
     task = window.__bootRoom.loading.begin(title, { total: 100, opaque: true })
     task.step(lang === 'en' ? 'Starting…' : 'Iniciando…', 0)
     return paint()

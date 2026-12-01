@@ -164,6 +164,11 @@ export interface PieceBody extends Piece {
   calm: number
   /** Its support in the last step was narrower than its centre of mass needs (on an edge, or held up at an angle): it does not sleep by `still`. */
   balancing?: boolean
+  /**
+   * Slow, but for a while (`GAINING_SECONDS`) faster at every step than it has been since it was last fast or asleep: a fall that is starting, not a piece coming to rest. A table going over under what stands on it takes a
+   * second to pick up speed: put to sleep in that second, it stood leaning in the air.
+   */
+  gaining?: boolean
   /** Its rotation when it last started to keep its tilt (within `STEADY_TURN`), and for how many seconds since; null after it sleeps. */
   steady?: { quaternion: [number, number, number, number]; seconds: number } | null
   /** Put to sleep by the budget (`PieceSystemOptions.maxAwake`): the points (its frame) it lay on, every one of which must keep its support, or it wakes (`wakeUnsupported`). */
@@ -200,6 +205,11 @@ export interface PieceBody extends Piece {
   apart?: boolean
   /** Where the weight of its parts is (their boxes' centres weighed by the mass of each), in its frame from the middle of its box; none when the drawing is one part. What the balancing rule reads as its centre of mass. */
   massCentre?: Vec3
+  /**
+   * Where the engine has its centre of mass, in its frame from the middle of its box; none for the middle. A frame of parts that settled on the feet it has left
+   * (`assemblyFlex`, spec 023) has it as far from there as the sag took its weight: a table on three legs has it past the line between two of them by the twist of its top.
+   */
+  massShift?: Vec3
   /** The friction of its surface (by its material); against another surface the two are mixed (geometric mean). Default 0.7 static, 0.6 dynamic. */
   friction?: PieceFriction
   /** The normal of the surface a round piece last lay on: where it touches is across it from the centre. */
@@ -265,6 +275,8 @@ export interface Bound {
   frozen?: boolean
   /** Moved by something that does not wake the piece (`DestructionRenderer.markMoved`): synced and thawed on the next `update`. */
   moved?: boolean
+  /** The parts it lost that its frame already settled without (`frameGive`). */
+  settledWithout?: Set<string>
 }
 
 /** What a moving piece ran into (`PieceSystemOptions.sweep`). */

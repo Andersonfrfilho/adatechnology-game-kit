@@ -1,5 +1,39 @@
 # @adatechnology/game-kit-defaults
 
+## 1.4.1
+
+### Patch Changes
+
+- Updated dependencies [b0a9d3a]
+  - @adatechnology/game-destruction@0.34.0
+  - @adatechnology/game-destruction-three@1.8.0
+  - @adatechnology/game-physics@0.11.1
+  - @adatechnology/game-physics-jolt@0.7.6
+
+## 1.4.0
+
+### Minor Changes
+
+- af0af77: Switch "Placa de vídeo: economia / alto desempenho" na BANCADA da sala (recarrega pedindo a GPU escolhida e mostra a que entrou de fato); o kit cria o renderer
+  pedindo alto desempenho por padrão (`KitWorldOptions.powerPreference`). Quando o navegador ignora o pedido (o Chrome no Linux), o switch diz isso e dá o comando
+  testado para abrir o Chrome na NVIDIA, com botão de copiar. Uma sala que não consegue criar o contexto WebGL diz isso na tela de carregamento (`explainingBootErrors`).
+
+## 1.3.0
+
+### Minor Changes
+
+- 0a03250: O registro diz em que GPU a sala desenha: linha `gpu` no começo da sessão (nome, tipo, WebGL e limites), o nome em toda linha de desempenho e de travada, linha
+  na BANCADA e aviso `gpu_weaker` com o comando para abrir o Chrome na placa quando a página desenha na integrada e a máquina tem uma dedicada parada (o servidor
+  de dev informa as placas em `GET /__room-gpus`). O aquecimento de shaders diz se é o da cena carregada ou uma troca de luzes durante o jogo (`KitWarmUpEvent.reason`).
+
+## 1.2.0
+
+### Minor Changes
+
+- 06cda47: O quadro lento diz onde foi o tempo do desenho: `render.before`, `render.main`, `render.extra` e `render.after` medidos pelo `systemProbe`, quantos programas WebGL ele
+  ligou e as fases do próprio quadro. O aquecimento de shaders que a troca de luzes da cena dispara vira linha do registro (`KitWorldStartOptions.onWarmUp`): por que
+  começou (luzes encontradas, esperadas e as fora do orçamento) e quanto durou.
+
 ## 1.1.6
 
 ### Patch Changes

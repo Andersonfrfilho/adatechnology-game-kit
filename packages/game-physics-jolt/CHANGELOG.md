@@ -1,5 +1,13 @@
 # @adatechnology/game-physics-jolt
 
+## 0.7.6
+
+### Patch Changes
+
+- b0a9d3a: Móvel que perde um pé cede como o material e a construção dele mandam (spec 023). `assemblyFlex` resolve a estrutura do móvel (flexão e torção das peças pelo `MaterialDef.elastic`, rigidez dos parafusos pela EN 1995-1-1) e diz para onde o peso foi e que giro a energia solta começa; o renderer usa isso no lugar do empurrão fixo de 1 rad/s. Mesa longa tomba, mesa curta balança e fica, contrapeso na ponta oposta segura. Um corpo que começa a cair devagar não é mais posto para dormir no meio da queda. `MassProperties.inertia` passa a ser opcional (os momentos da forma na massa dada).
+- Updated dependencies [b0a9d3a]
+  - @adatechnology/game-physics@0.11.1
+
 ## 0.7.5
 
 ### Patch Changes

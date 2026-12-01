@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { checkActions, clipsOf, menuActions, unionActions } from '../actions.mjs'
+import { assemblyAudit, checkAssembly, rawBuilderHits, sameObjectTypes } from '../assembly.mjs'
+import { actionsAudit } from '../actions.mjs'
+
+const CATALOGUES = {
+  household: { owner: 'game-interactables-household', raw: ['\\bcreateHousehold\\s*\\(', '\\bhh\\.build\\s*\\('], assembly: ['packages/game-interactables-household/src/assemble.ts'], use: 'the assembly' },
+}
+
+test('one-assembly: a room that calls the raw builder is a path of its own; the declared assembly, a definition and a comment are not', () => {
+  const files = [
+    { path: 'examples/some-room/src/area.js', text: 'const hh = HHP.createHousehold({})\nconst spec = hh.build(type, {}, api)' },
+    { path: 'packages/game-interactables-household/src/assemble.ts', text: 'const spec = hh.build(type, item, api)' },
+    { path: 'packages/game-interactables-household/src/create.ts', text: 'export function createHousehold(options = {}) {\n  // createHousehold() makes one\n}' },
+    { path: 'examples/other-room/src/main.js', text: "const piece = assembleHousehold(THREE, 'fridge')" },
+  ]
+  const hits = rawBuilderHits(files, CATALOGUES)
+  assert.deepEqual(hits.map((hit) => `${hit.file}:${hit.line}`), ['examples/some-room/src/area.js:1', 'examples/some-room/src/area.js:2'])
+})
+
+test('one-assembly: a new path fails, a listed one is pending, a listed one that no longer calls the builder is stale', () => {
+  const hits = [
+    { catalogue: 'household', file: 'a.js', line: 1, code: 'x' },
+    { catalogue: 'household', file: 'b.js', line: 3, code: 'y' },
+  ]
+  const config = { catalogues: CATALOGUES, pending: [{ catalogue: 'household', file: 'a.js', cause: 'c' }, { catalogue: 'household', file: 'gone.js', cause: 'c' }], sameObject: { tables: '', catalog: '', use: '', cause: '', pending: ['fridge', 'sofa'] } }
+  const result = checkAssembly(hits, ['fridge', 'stove'], config)
+  assert.deepEqual(result.open.map((path) => path.file), ['b.js'])
+  assert.deepEqual(result.known.map((path) => path.file), ['a.js'])
+  assert.deepEqual(result.stale.map((entry) => entry.file), ['gone.js'])
+  assert.deepEqual(result.sameObject, { open: ['stove'], known: ['fridge'], stale: ['sofa'] })
+})
+
+test('one-assembly: a plan type the house maps to a household object and the plan catalogue also draws has two builders', () => {
+  const tables = "export const TYPE_MAP: X = Object.freeze({\n  fridge: { type: 'fridge' }, // was\n  kitchen_cabinet: { compound: 'sink' },\n  lamp_only: { type: 'lamp' },\n  dropped: null,\n})\nexport const OTHER = {\n  stove: { type: 'stove' },\n}"
+  const catalog = "export const residentialItems = [\n  { type: 'fridge', w: 1 },\n  { type: 'kitchen_cabinet', w: 1 },\n  { type: 'dropped', w: 1 },\n  { type: 'stove', w: 1 },\n]"
+  assert.deepEqual(sameObjectTypes(tables, catalog), ['fridge', 'kitchen_cabinet'])
+})
+
+test('every-action-animated: the actions come from the unions, the menu and the item clips', () => {
+  const types = "export type UseSpec =\n  | { id: string; do: 'fill'; bowl: string }\n  | { id: string; do: 'relieve' }\n\nexport type Action =\n  | { do: 'toggle_part'; part: string }\n  | { do: 'sit'; seat: string }\n\nexport interface InteractionSpec {\n  action: { do: 'not_a_member' }\n}"
+  assert.deepEqual(unionActions(types, 'Action'), ['toggle_part', 'sit'])
+  assert.deepEqual(unionActions(types, 'UseSpec'), ['fill', 'relieve'])
+  assert.deepEqual(menuActions("add('sit', k, a)\nadd('open', 'E', b)\nentries.push({ id: `control:${c.id}` })"), ['sit', 'open', 'control'])
+  assert.deepEqual(clipsOf({ a: { use: { clip: 'drink' } }, b: [{ clip: 'eat_food' }, { clip: 'drink' }] }), ['drink', 'eat_food'])
+})
+
+test('every-action-animated: an action in neither list fails, a pending one that got its animation or is gone is stale, a missing symbol fails', () => {
+  const config = {
+    sources: {},
+    animated: { 'menu:sit': { animation: 'sits', file: 'seat.ts', symbol: 'createSeating' }, 'menu:open': { animation: 'opens', file: 'door.ts', symbol: 'createRoomDoors' } },
+    pending: { 'menu:store': 'no hand', 'menu:sit': 'old', 'menu:gone': 'old' },
+  }
+  const result = checkActions(['menu:sit', 'menu:open', 'menu:store', 'menu:new'], config, (file) => file === 'seat.ts')
+  assert.deepEqual(result.open, ['menu:new'])
+  assert.deepEqual(result.missingCode.map((entry) => entry.key), ['menu:open'])
+  assert.deepEqual(result.stale.map((entry) => entry.key).sort(), ['menu:gone', 'menu:sit'])
+  assert.deepEqual(result.pending, ['menu:store'])
+})
+
+test('the repository passes both rules with its lists (the CI runs the same through audit.mjs --check)', () => {
+  const assembly = assemblyAudit()
+  assert.deepEqual([assembly.open, assembly.stale, assembly.sameObject.open, assembly.sameObject.stale], [[], [], [], []])
+  const actions = actionsAudit()
+  assert.deepEqual([actions.open, actions.missingCode, actions.stale], [[], [], []])
+})

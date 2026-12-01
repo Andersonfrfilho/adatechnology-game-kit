@@ -19,3 +19,8 @@ A sala manda o registro (o NDJSON do painel, com o canal `perf`) duas vezes por 
 `~/.cache/adatechnology-game-kit/room-logs/<sessão>.ndjson` (`--log-dir` ou `ROOM_LOG_DIR` mudam a pasta; o caminho sai no console ao subir).
 Quando uma página visível para de mandar o heartbeat por 2 s, o servidor escreve no mesmo arquivo `main_thread_stalled` (aos 2, 4, 8, 16... s) com o
 último quadro que a página terminou e as contagens, e `main_thread_resumed` se ela voltar. Ele roda fora da página: grava mesmo com a aba congelada.
+
+## Placas da máquina
+
+`GET /__room-gpus` responde as GPUs da máquina (`/sys/class/drm` e o `/proc` do driver da NVIDIA). A sala compara com a GPU do seu contexto WebGL e, se desenha
+na integrada com uma placa dedicada parada, escreve no registro como abrir o Chrome na placa.

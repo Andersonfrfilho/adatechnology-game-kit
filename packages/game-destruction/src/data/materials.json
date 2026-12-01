@@ -38,6 +38,10 @@
     "tension": {
       "elasticGPa": 200,
       "ultimateMPa": 400
+    },
+    "elastic": {
+      "alongGPa": 200,
+      "shearGPa": 77
     }
   },
   {
@@ -76,7 +80,11 @@
       "elasticGPa": 200,
       "absorbed": 0.2
     },
-    "failureMPa": 1400
+    "failureMPa": 1400,
+    "elastic": {
+      "alongGPa": 200,
+      "shearGPa": 77
+    }
   },
   {
     "id": "cast_iron",
@@ -147,6 +155,10 @@
     "tension": {
       "elasticGPa": 69,
       "ultimateMPa": 170
+    },
+    "elastic": {
+      "alongGPa": 69,
+      "shearGPa": 26
     }
   },
   {
@@ -229,7 +241,12 @@
         "tearJoules": 60
       }
     },
-    "failureMPa": 40
+    "failureMPa": 40,
+    "elastic": {
+      "alongGPa": 12.3,
+      "acrossGPa": 1.17,
+      "shearGPa": 1.0
+    }
   },
   {
     "id": "wood_hard",
@@ -280,7 +297,12 @@
       "elasticGPa": 12,
       "absorbed": 0.3
     },
-    "failureMPa": 80
+    "failureMPa": 80,
+    "elastic": {
+      "alongGPa": 12,
+      "acrossGPa": 1.42,
+      "shearGPa": 1.02
+    }
   },
   {
     "id": "plywood",
@@ -412,7 +434,11 @@
       "brittle"
     ],
     "compressive": 100000,
-    "failureMPa": 45
+    "failureMPa": 45,
+    "elastic": {
+      "alongGPa": 70,
+      "shearGPa": 29
+    }
   },
   {
     "id": "tempered_glass",
@@ -447,7 +473,11 @@
     "damageScale": {
       "shelter": 3
     },
-    "failureMPa": 120
+    "failureMPa": 120,
+    "elastic": {
+      "alongGPa": 70,
+      "shearGPa": 29
+    }
   },
   {
     "id": "ceramic",
