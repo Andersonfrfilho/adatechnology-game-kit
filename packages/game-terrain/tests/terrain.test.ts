@@ -386,6 +386,23 @@ describe('fire', () => {
     expect(slab.heightAt(0, 0)).toBe(0)
   })
 
+  it('a flame held on the ground draws it again only when its burn moves a visible step, not every frame', () => {
+    for (const surface of ['concrete_slab', 'wood_floor'] as const) {
+      const terrain = make(surface)
+      terrain.drainDirtyChunks(Infinity)
+      let redrawnFrames = 0
+      for (let frame = 0; frame < 120; frame++) {
+        terrain.applyHit({ type: 'fire', point: [0, 0.1, 0], radius: 0.5, temperature: 900, duration: 1 / 60 })
+        if (terrain.drainDirtyChunks(Infinity).length > 0) redrawnFrames++
+      }
+      const scorch = terrain.columnAt(0, 0).scorch
+      // the burn itself is the same as ever; only the redraws follow the 64 steps of scorch it went through
+      expect(scorch).toBeGreaterThan(0.05)
+      expect(redrawnFrames, surface).toBeGreaterThan(0)
+      expect(redrawnFrames, surface).toBeLessThanOrEqual(Math.ceil(scorch * 64) + 2)
+    }
+  })
+
   it('spreads over dry grass and not over concrete, and a cold flame does nothing', () => {
     const lawn = make('lawn')
     lawn.burn({ x: 0, z: 0, radius: 0.3, temperature: 900, seconds: 2 })
