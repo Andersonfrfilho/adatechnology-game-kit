@@ -64,6 +64,7 @@
     "three": "^0.160.0"
   },
   "devDependencies": {
+    "@adatechnology/game-characters-people": "workspace:^",
     "@adatechnology/game-characters-three": "workspace:^",
     "@adatechnology/game-physics-jolt": "workspace:^",
     "@adatechnology/game-test-room": "workspace:^",

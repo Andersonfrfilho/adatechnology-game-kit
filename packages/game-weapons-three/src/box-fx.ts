@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import type { GunshotSpace } from './audio/gunshot'
 import { FIRST_PERSON_LAYER } from '@adatechnology/game-contracts'
-import type { EffectSink, HandPose, HandTargets, HostEvent, HostTool, MuzzlePose, ToolHand } from '@adatechnology/game-contracts'
+import type { EffectSink, HandPose, HandSeat, HandTargets, HostEvent, HostTool, MuzzlePose, ToolHand } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
 import type { LightBudget, RenderPools } from '@adatechnology/game-render-three'
 import { createRng, muzzleEnergy } from '@adatechnology/game-weapons'
@@ -99,6 +99,8 @@ export interface BoxFx {
   readonly inHand: string | null
   /** Where the hands take the prop now (world space): the right around its handle, the left under the barrel of a long gun; null with nothing in the hands. */
   handTargets(): HandTargets | null
+  /** The hands as the arms really took them (`HandSeat` of game-contracts): a tool rigid in the hand (a blade, a club, a spanner) goes with its hand; an aimed one keeps its aim. */
+  seat(reached: Parameters<HandSeat>[0]): void
   /** Where the other hand goes to change this tool's magazine with a tool in each hand; the props have no magazine well drawn: null. */
   supportTarget(): HandPose | null
   /** The front end of the tool in the hands (world space) where its shot, flame or foam leaves, and the way it points; null for a tool with none (a blade, a bare hand). This presentation draws no muzzle flash. */
@@ -111,6 +113,8 @@ export interface BoxFx {
   dispose(): void
 }
 
+/** Tools that sit rigid in the fist and are not aimed: the hand that holds one decides where it is, so it never turns loose in a hand the arm could not turn all the way. */
+const RIGID_IN_HAND: ReadonlySet<string> = new Set(['melee', 'tool'])
 /** Weapons that throw the spent case out on every shot. Revolvers keep them in the cylinder; break-actions open on reload. */
 const EJECTS_ON_SHOT = new Set(['pistol', 'smg', 'carbine', 'rifle', 'sniper', 'shotgun'])
 /** What leaves from the front end of the tool: a shot, a flame, a jet of heat, the foam of an extinguisher. */
@@ -202,6 +206,8 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const q = new THREE.Quaternion()
   const bodyFrame = new THREE.Quaternion()
   const q2 = new THREE.Quaternion()
+  const seatTurn = new THREE.Quaternion()
+  const seatAsked = new THREE.Quaternion()
   const pointForward = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
   // the front end of the prop in its own space (x along it)
   const frontOf = new THREE.Vector3()
@@ -381,6 +387,19 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       if (!model || !held) return null
       hand.updateMatrixWorld(true)
       return targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)
+    },
+    seat(reached) {
+      const held = heldHold()
+      const got = reached[side]
+      if (!model || !def || !held || !got || !RIGID_IN_HAND.has(def.action.kind)) return
+      hand.updateMatrixWorld(true)
+      const asked = targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)[side]
+      if (!asked) return
+      // the turn from where the grip asked the hand to be to where the hand is, about the grip: the whole tool takes it
+      seatTurn.set(...got.quaternion).multiply(seatAsked.set(...asked.quaternion).invert())
+      hand.position.sub(v.set(...asked.position)).applyQuaternion(seatTurn).add(v.set(...got.position))
+      hand.quaternion.premultiply(seatTurn)
+      hand.updateMatrixWorld(true)
     },
     handle(event, tool) {
       if (event.type === 'explosion' || event.type === 'player' || event.type === 'footfall') return

@@ -4,7 +4,7 @@
  */
 import type * as THREE_NS from 'three'
 import type { Vec3 } from '@adatechnology/game-destruction'
-import type { HandTargets } from '@adatechnology/game-contracts'
+import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 import { meleeStrikeClips } from '@adatechnology/game-weapons'
 
 export interface RoomAvatarItemUse {
@@ -94,6 +94,11 @@ export interface RoomAvatar {
    * before the render, with `view` (the eye's camera, and `contact` to keep the hands out of walls) in both views. An avatar without it keeps the hands where its own pose puts them.
    */
   reach?(targets: HandTargets | null, view?: RoomReachView): void
+  /**
+   * Where a hand ended after `reach` (world space, `HandPose`): on its target, short of it or turned from it where the arm stops as a person's does, or where a strike's clip has it; null
+   * for a hand `reach` was not asked to bring. The room tells the module (`HandSeat`), so the tool rigid in that hand goes with it.
+   */
+  reached?(side: 'R' | 'L'): HandPose | null
 }
 
 /** The first-person view the body's hands keep to: the camera, and the room's ray (`contact`) so a hand stops before a wall. */
