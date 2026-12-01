@@ -768,6 +768,28 @@ export class PieceSystem {
     this.kitEnergy.end(rule, b)
   }
 
+  /**
+   * A turn (rad/s, world) about the line through `point` (world) added by a rule of the kit, measured by its name (`kitEnergy`): the spin, and the speed of the centre that
+   * goes with it about that line.
+   */
+  ruleTurn(rule: KitRule, b: PieceBody, point: Vec3, spin: Vec3): void {
+    this.kitEnergy.begin(b)
+    const c = this.centerOf(b, this.p)
+    // its speed is that of its centre of mass, where the engine has it (`massShift`)
+    if (b.massShift) c.add(this.ax.set(b.massShift[0], b.massShift[1], b.massShift[2]).applyQuaternion(b.root.quaternion))
+    const rx = c.x - point[0]
+    const ry = c.y - point[1]
+    const rz = c.z - point[2]
+    b.velocity[0] += spin[1] * rz - spin[2] * ry
+    b.velocity[1] += spin[2] * rx - spin[0] * rz
+    b.velocity[2] += spin[0] * ry - spin[1] * rx
+    b.angularVelocity[0] += spin[0]
+    b.angularVelocity[1] += spin[1]
+    b.angularVelocity[2] += spin[2]
+    b.sleeping = false
+    this.kitEnergy.end(rule, b)
+  }
+
   /** I^-1 * (x, y, z) in world space for a box with the body's half extents and mass (needs `this.m` to hold the body's rotation). */
   private mulInvInertia(b: PieceBody, x: number, y: number, z: number): Vec3 {
     this.m.makeRotationFromQuaternion(b.root.quaternion)
@@ -1296,7 +1318,7 @@ export class PieceSystem {
   private hasComeToRest(b: PieceBody): boolean {
     const v = b.velocity
     const w = b.angularVelocity
-    if (!b.onGround || b.tipping || Math.hypot(v[0], v[1], v[2]) >= STILL_SPEED || Math.hypot(w[0], w[1], w[2]) >= STILL_SPIN) return false
+    if (!b.onGround || b.tipping || b.gaining || Math.hypot(v[0], v[1], v[2]) >= STILL_SPEED || Math.hypot(w[0], w[1], w[2]) >= STILL_SPIN) return false
     return !b.balancing || (b.steady?.seconds ?? 0) >= STEADY_SECONDS
   }
 

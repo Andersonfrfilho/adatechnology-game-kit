@@ -336,8 +336,8 @@ export const WHEEL_READ_STRIDE = 11
 /** A dynamic body's mass properties as the kit holds them: what a part that came off takes from the chassis, what a settled crash moves. */
 export interface MassProperties {
   readonly mass: number
-  /** Moments about the principal axes of the body's frame (kg m^2). */
-  readonly inertia: Vec3
+  /** Moments about the principal axes of the body's frame (kg m^2). Omit for the moments of its shape at that mass. */
+  readonly inertia?: Vec3
   /** The new centre of mass, in the body's frame (the frame of its shape): the body's shape stays where it is in the world. Omit to keep it. */
   readonly centreOfMass?: Vec3
 }

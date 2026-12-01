@@ -12,6 +12,8 @@ export type KitWorldViewOptions = {
   readonly renderer?: THREE_NS.WebGLRenderer
   readonly scene?: THREE_NS.Scene
   readonly camera?: THREE_NS.PerspectiveCamera
+  /** Which GPU the renderer the host makes asks the browser for (`WebGLContextAttributes.powerPreference`); default `high-performance`, a game wants the card. */
+  readonly powerPreference?: WebGLPowerPreference
 }
 
 /** The renderer, scene and camera of the world: the game's own when it hands them in, else made here (and then released here). */
@@ -44,7 +46,7 @@ export function createView(options: KitWorldViewOptions): KitWorldView {
   const { THREE } = options
   const container = options.container
   const ownsRenderer = !options.renderer
-  const gl: THREE_NS.WebGLRenderer = options.renderer ?? new THREE.WebGLRenderer({ antialias: true })
+  const gl: THREE_NS.WebGLRenderer = options.renderer ?? new THREE.WebGLRenderer({ antialias: true, powerPreference: options.powerPreference ?? 'high-performance' })
   const width = (): number => container.clientWidth || DEFAULT_WIDTH
   const height = (): number => container.clientHeight || DEFAULT_HEIGHT
   if (ownsRenderer) {

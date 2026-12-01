@@ -52,6 +52,7 @@ import { createRoomMetrics, heapMB, ROOM_METRICS } from './metrics'
 import { createMemoryWatch } from './memory-watch'
 import { createPerfChannel, perfCountsOf } from './perf-channel'
 import { gpuInfoOf } from './gpu-info'
+import { createRoomGpuSwitch, gpuChoiceOf } from './gpu-switch'
 import { createNarrator } from './narrate'
 import { bindDebrisToPlayer } from './debris-contacts'
 import { withSweep } from './strike-sweep'
@@ -152,9 +153,11 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   let simTime = 0
   const log = createLog({ exportCancelled: () => t('log.export_cancelled') })
   log.setClock(() => simTime)
+  const gpuChoice = gpuChoiceOf({ ...(typeof location === 'undefined' ? {} : { search: location.search }), ...(typeof localStorage === 'undefined' ? {} : { storage: localStorage }) })
   const kit = createKitWorldSync<Entry>(THREE, {
     container: options.container,
     renderer: options.renderer,
+    powerPreference: gpuChoice,
     scene: options.scene,
     camera: options.camera,
     world: options.world,
@@ -3781,6 +3784,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   const roomMetricIds: readonly RoomMetricId[] = options.metrics === false ? [] : options.metrics ?? ROOM_METRICS
   const roomMetrics = createRoomMetrics({ gl, destruction: renderer, fluids: fluidView, effects: vfx.world, ids: roomMetricIds, blast: blastSettings.last })
   const perfChannel = createPerfChannel({ log, t, scheduler, canvas: dom, gpu: typeof gl.getContext === 'function' ? gpuInfoOf(gl.getContext()) : undefined, programs: () => (gl as { info?: { programs?: readonly unknown[] | null } }).info?.programs?.length ?? 0, counts: () => perfCountsOf({ destruction: renderer, fluids: fluidView, effects: vfx.world, gl, ...(kit.physics.services ? { physics: kit.physics.services.world } : {}) }) })
+  const gpuSwitch = createRoomGpuSwitch({ t, choice: gpuChoice, gpu: typeof gl.getContext === 'function' ? gpuInfoOf(gl.getContext()) : undefined, machine: perfChannel.machineGpus })
   // CLAUDE.md, "Memória": after each clear the GPU counts come back to the scenery; when they keep growing clear after clear the room says so on screen
   const MEMORY_CLEARS = 4
   const memoryWatch = createMemoryWatch({
@@ -5060,7 +5064,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       container, locale,
       strings: S,
       t,
-      log, previousLog: () => perfChannel.previous?.ndjson,
+      log, previousLog: () => perfChannel.previous?.ndjson, benchExtra: gpuSwitch.element,
       groups,
       loadout: () => loadout.map((id) => ({ id, name: arsenal.name(id) })),
       onSpawn: (id) => {

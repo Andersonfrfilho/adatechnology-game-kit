@@ -262,6 +262,21 @@ export interface MaterialDef {
   strength?: MaterialStrength
   /** How the material carries a pull along its length, as a wire or a cable does (`MaterialTension`). */
   tension?: MaterialTension
+  /** How stiff the material is: what a frame of parts of it gives by under its weight (`assemblyFlex`). Without it a part of the material is taken as rigid. See `MaterialElastic`. */
+  elastic?: MaterialElastic
+}
+
+/**
+ * Elastic moduli of a material, for the give of a frame of parts (spec 023; the source of each value is in its table 1). Wood is far stiffer along the grain than across
+ * it: red oak 12 / 1.42 / 1.02, loblolly pine 12.3 / 1.17 / 1.0 (Wood Handbook, tables 5-1 and 5-3); steel 200 / 77, aluminium 69 / 26, soda-lime glass 70 / 29.
+ */
+export interface MaterialElastic {
+  /** Modulus of elasticity in GPa: of an isotropic material, or along the grain of wood. */
+  alongGPa: number
+  /** Modulus of elasticity across the grain in GPa (wood); default `alongGPa`. */
+  acrossGPa?: number
+  /** Shear modulus in GPa: what the twist of a bar or a board is held by. */
+  shearGPa: number
 }
 
 /**
@@ -795,6 +810,12 @@ export interface DestructionWorld {
   /** The part's LIVE state (see `state`): read-only, mutated by the world. */
   part(id: string, partId: string): PartState | null
   /**
+   * How the frame of an object's parts gives under its own weight (`assemblyFlex`, spec 023): the parts of the piece that keeps the object's id and the joints still closed
+   * between them, with `lost` (ids of parts that went just now, and the joints that opened with them) as what it stood with before. `loads` are what rests on it (object
+   * frame). Null for an unknown object or a registered impl, and when the kernel cannot tell (a material without `elastic` data, fewer than three feet holding).
+   */
+  assemblyFlex(id: string, options?: { lost?: readonly string[]; loads?: readonly FlexLoad[]; friction?: number }): AssemblyFlex | null
+  /**
    * The coats over a part's core as its spec gives them (`PartSpec.layers`; a `spall` event's `layer` indexes them), so a renderer draws a coat that tears
    * (cloth) torn and one that flakes (plaster) as a patch. Empty for a part with none, an unknown part or a registered impl.
    */
@@ -989,4 +1010,31 @@ export interface HostedSolid {
   readonly rotation: Quat
   readonly key?: string
   readonly mesh?: { readonly vertices: Float32Array; readonly indices: Uint32Array }
+}
+
+/** Something that stands on the assembly and is no part of it (a crate on a table): its weight, where it stands. */
+export interface FlexLoad {
+  readonly position: Vec3
+  readonly mass: number
+}
+
+export interface AssemblyFlex {
+  /** Mass (kg) and centre of mass (object frame) of the parts left (not of the `loads` on them), before they sag. */
+  readonly mass: number
+  readonly centre: Vec3
+  /** How far that centre of mass moves when what is left sags under its weight and its loads (m, object frame). */
+  readonly shift: Vec3
+  /** Elastic energy (J) let go when the supports of the lost parts went: the work the frame does going from the shape it had to the one it settles in. */
+  readonly released: number
+  /**
+   * The rigid motion that energy starts: a turn of `rate` rad/s about the line through `point` along `axis` (object frame, on the floor), the edge of its feet the piece is
+   * nearest to going over; positive by the right hand takes the centre of mass outward. `energy` (J) is what that turn carries, of the parts and their loads together, and
+   * `barrier` (J) what it takes to lift their centre of mass, sagged, over that edge: with more energy than barrier it goes over. Null when nothing was lost or the frame
+   * does not move that way.
+   */
+  readonly spin: { readonly point: Vec3; readonly axis: Vec3; readonly rate: number; readonly energy: number; readonly barrier: number } | null
+  /** The points of the feet that hold what is left (object frame). */
+  readonly feet: readonly Vec3[]
+  /** Displacement (m) of the point of part `id` nearest to `point` once what is left has sagged; null when the part is not in the frame. */
+  deflection(id: string, point: Vec3): Vec3 | null
 }

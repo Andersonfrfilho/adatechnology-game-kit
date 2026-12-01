@@ -1,5 +1,20 @@
 # @adatechnology/game-test-room
 
+## 1.10.0
+
+### Minor Changes
+
+- af0af77: Switch "Placa de vídeo: economia / alto desempenho" na BANCADA da sala (recarrega pedindo a GPU escolhida e mostra a que entrou de fato); o kit cria o renderer
+  pedindo alto desempenho por padrão (`KitWorldOptions.powerPreference`). Quando o navegador ignora o pedido (o Chrome no Linux), o switch diz isso e dá o comando
+  testado para abrir o Chrome na NVIDIA, com botão de copiar. Uma sala que não consegue criar o contexto WebGL diz isso na tela de carregamento (`explainingBootErrors`).
+
+### Patch Changes
+
+- Updated dependencies [1675bf9]
+- Updated dependencies [af0af77]
+  - @adatechnology/game-items@0.6.0
+  - @adatechnology/game-kit-defaults@1.4.0
+
 ## 1.9.0
 
 ### Minor Changes

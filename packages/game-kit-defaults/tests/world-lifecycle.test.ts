@@ -31,6 +31,29 @@ describe('the loop', () => {
     expect(world.start({ render: true })).toBeTypeOf('function')
   })
 
+  it('the renderer the host makes asks the browser for the card by default, and for the GPU the game names', async () => {
+    const { createView } = await import('../src/world/view')
+    const THREE = await import('three')
+    const asked: Array<WebGLPowerPreference | undefined> = []
+    class RecordingRenderer {
+      domElement = document.createElement('canvas')
+      shadowMap = { enabled: false, type: 0 }
+      toneMapping = 0
+      toneMappingExposure = 1
+      outputColorSpace = ''
+      constructor(params: { powerPreference?: WebGLPowerPreference }) {
+        asked.push(params.powerPreference)
+      }
+      setPixelRatio(): void {}
+      setSize(): void {}
+      dispose(): void {}
+    }
+    const spy = { ...THREE, WebGLRenderer: RecordingRenderer } as unknown as typeof THREE
+    createView({ THREE: spy, container: document.createElement('div') }).dispose()
+    createView({ THREE: spy, container: document.createElement('div'), powerPreference: 'low-power' }).dispose()
+    expect(asked).toEqual(['high-performance', 'low-power'])
+  })
+
   it('a measuring probe times the parts of the draw apart, the main pass where a new material links its program', async () => {
     const world = await track(makeWorld())
     const entered: string[] = []
