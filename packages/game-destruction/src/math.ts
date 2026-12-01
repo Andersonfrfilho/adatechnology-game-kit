@@ -88,6 +88,42 @@ export const rotateVec = (q: Quat, v: Vec3): Vec3 => {
   return [v[0] + qw * tx + (qy * tz - qz * ty), v[1] + qw * ty + (qz * tx - qx * tz), v[2] + qw * tz + (qx * ty - qy * tx)]
 }
 
+/** `v` rotated by `q`, written into `out`: the same arithmetic as `rotateVec(q, v)`, bit for bit, with no array made. */
+export const rotateInto = (q: Quat, vx: number, vy: number, vz: number, out: Vec3): Vec3 => {
+  const qx = q[0], qy = q[1], qz = q[2], qw = q[3]
+  const tx = 2 * (qy * vz - qz * vy)
+  const ty = 2 * (qz * vx - qx * vz)
+  const tz = 2 * (qx * vy - qy * vx)
+  out[0] = vx + qw * tx + (qy * tz - qz * ty)
+  out[1] = vy + qw * ty + (qz * tx - qx * tz)
+  out[2] = vz + qw * tz + (qx * ty - qy * tx)
+  return out
+}
+
+/** `quat.mul(a, b)` written into `out` (which may not be `a` or `b`), bit for bit. */
+export const quatMulInto = (a: Quat, b: Quat, out: Quat): Quat => {
+  out[0] = a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1]
+  out[1] = a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0]
+  out[2] = a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3]
+  out[3] = a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]
+  return out
+}
+
+/**
+ * `v` rotated by the inverse of `q` (its conjugate), written into `out`: the same arithmetic as `rotateVec(quat.conjugate(q), v)`, bit for bit, with no array made.
+ * `out` may not be `v`.
+ */
+export const unrotateInto = (q: Quat, vx: number, vy: number, vz: number, out: Vec3): Vec3 => {
+  const qx = -q[0], qy = -q[1], qz = -q[2], qw = q[3]
+  const tx = 2 * (qy * vz - qz * vy)
+  const ty = 2 * (qz * vx - qx * vz)
+  const tz = 2 * (qx * vy - qy * vx)
+  out[0] = vx + qw * tx + (qy * tz - qz * ty)
+  out[1] = vy + qw * ty + (qz * tx - qx * tz)
+  out[2] = vz + qw * tz + (qx * ty - qy * tx)
+  return out
+}
+
 /** World point to the local space of a transform (`position`, `rotation`). */
 export const toLocal = (position: Vec3, rotation: Quat, p: Vec3): Vec3 =>
   rotateVec([-rotation[0], -rotation[1], -rotation[2], rotation[3]], [p[0] - position[0], p[1] - position[1], p[2] - position[2]])

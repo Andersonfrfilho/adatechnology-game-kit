@@ -47,6 +47,8 @@ export interface JoltWorldHost {
   readonly v2: JoltNS.Vec3
   readonly r1: JoltNS.RVec3
   readonly q1: JoltNS.Quat
+  /** A transform with no rotation that the queries of a sphere move to where they ask (`SetTranslation`), so that a query makes no matrix. */
+  readonly moved: JoltNS.RMat44
   readonly ray: JoltNS.RRayCast
   readonly raySettings: JoltNS.RayCastSettings
   readonly rayCollector: JoltNS.CastRayAllHitCollisionCollector
@@ -57,14 +59,16 @@ export interface JoltWorldHost {
   /** The body filter of a query with `QueryFilter.ignore` (made on first use): cleared and loaded for each query. */
   ignoreFilter: JoltNS.IgnoreMultipleBodiesFilter | null
   readonly shapeFilter: JoltNS.ShapeFilter
-  readonly layerFilters: Map<string, JoltNS.ObjectLayerFilterJS>
+  readonly layerFilters: Map<string, JoltNS.ObjectLayerFilter>
   /** The same filters by the caller's own layer list (a constant of the caller), so a query finds its filter without building the key. */
-  readonly filtersByList: WeakMap<readonly Layer[], JoltNS.ObjectLayerFilterJS>
+  readonly filtersByList: WeakMap<readonly Layer[], JoltNS.ObjectLayerFilter>
   /** The body filter of `penetration` with `among` (made on first use), the set it lets through and the queried body it leaves out, both cleared after each query. */
   readonly among: { filter: JoltNS.BodyFilterJS | null; set: ReadonlySet<BodyId>; self: number }
   readonly collideSettings: JoltNS.CollideShapeSettings
   /** Hands each hit to `onCollide` and keeps none: a ground of thousands of triangles must not become thousands of results in the heap. */
   readonly collideCollector: JoltNS.CollideShapeCollectorJS
+  /** Jolt's own collector of every hit of a shape query (`overlapSphere`): read in JS once the query is done, not called into JS per hit. */
+  collideAll: JoltNS.CollideShapeAllHitCollisionCollector
   onCollide: (hit: JoltNS.CollideShapeResult) => void
   readonly castSettings: JoltNS.ShapeCastSettings
   readonly castCollector: JoltNS.CastShapeCollectorJS

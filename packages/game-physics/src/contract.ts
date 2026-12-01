@@ -627,7 +627,7 @@ export interface PhysicsWorld {
    * The deepest overlap is reported: a host that places a body checks it, so nothing is made or put inside what does not move. `among` counts only those bodies.
    */
   penetration(id: BodyId, out: Float64Array, among?: ReadonlySet<BodyId>): number
-  /** A sphere swept along the ray: every body it meets, nearest first. */
+  /** A sphere swept along the ray: every body it meets, nearest first. The hits may be the engine's own, filled again by its next cast: read them before casting again. */
   sphereCastAll(from: Vec3, direction: Vec3, length: number, radius: number, out: RayHit[], filter?: QueryFilter): number
   /**
    * The bounds and the horizontal speed of what moves in the world, for a host that keeps ground under it: one row of `AWAKE_BOUNDS_STRIDE` numbers per awake dynamic body

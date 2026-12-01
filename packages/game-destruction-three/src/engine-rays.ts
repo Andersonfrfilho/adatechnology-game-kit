@@ -38,47 +38,62 @@ const segmentMeetsBox = (origin: Vec3, direction: Vec3, length: number, box: Flo
 export const createEngineRayBroadPhase = (world: SeamWorld, statics: EngineStatics): RayBroadPhase => {
   const hits: RayHit[] = []
   const inside: BodyId[] = []
-  const met = new Set<string>()
+  // what the ray being asked met: an owner is met when its stamp is this ray's (a set cleared for every ray makes a new table each time)
+  const metAt = new Map<string, number>()
+  let ray = 0
+  let coverage = -1
   const metList: string[] = []
   const from: Vec3 = [0, 0, 0]
   const toward: Vec3 = [0, 0, 0]
+  // the ray being asked, for `meshMet` (one function for every ray: asking makes no closure)
+  let rayFrom: Vec3 = from
+  let rayLength = 0
+  const meet = (owner: string | undefined): void => {
+    if (owner !== undefined && metAt.get(owner) !== ray) {
+      metAt.set(owner, ray)
+      metList.push(owner)
+    }
+  }
+  const meshMet = (bounds: Float64Array, owner: string): void => {
+    if (metAt.get(owner) !== ray && segmentMeetsBox(rayFrom, toward, rayLength, bounds)) meet(owner)
+  }
   return {
     begin(origin, direction, maxDistance) {
       if (!(maxDistance <= LONGEST_RAY)) return false
-      met.clear()
+      // the owners of the fixed things change only with the statics: the stamps of owners gone are let go of then
+      if (coverage !== statics.coverageRevision) {
+        coverage = statics.coverageRevision
+        metAt.clear()
+      }
+      ray++
       metList.length = 0
-      from[0] = origin[0]
-      from[1] = origin[1]
-      from[2] = origin[2]
       toward[0] = direction[0]
       toward[1] = direction[1]
       toward[2] = direction[2]
-      const count = world.sphereCastAll(from, toward, maxDistance, RAY_MARGIN, hits, FIXED_ONLY)
-      for (let i = 0; i < count; i++) {
-        const owner = statics.ownerOf.get(hits[i]!.body)
-        if (owner !== undefined && !met.has(owner)) {
-          met.add(owner)
-          metList.push(owner)
-        }
+      if (maxDistance <= RAY_MARGIN) {
+        // a short ray (a step of smoke): the sphere round its middle holds the whole fat ray, one query instead of a cast and the sphere where it starts
+        from[0] = origin[0] + direction[0] * maxDistance * 0.5
+        from[1] = origin[1] + direction[1] * maxDistance * 0.5
+        from[2] = origin[2] + direction[2] * maxDistance * 0.5
+        const around = world.overlapSphere(from, RAY_MARGIN + maxDistance * 0.5, inside, FIXED_ONLY)
+        for (let i = 0; i < around; i++) meet(statics.ownerOf.get(inside[i]!))
+      } else {
+        from[0] = origin[0]
+        from[1] = origin[1]
+        from[2] = origin[2]
+        const count = world.sphereCastAll(from, toward, maxDistance, RAY_MARGIN, hits, FIXED_ONLY)
+        for (let i = 0; i < count; i++) meet(statics.ownerOf.get(hits[i]!.body))
+        const around = world.overlapSphere(from, RAY_MARGIN, inside, FIXED_ONLY)
+        for (let i = 0; i < around; i++) meet(statics.ownerOf.get(inside[i]!))
       }
       // a mesh is the drawn surface, which can lie well inside the volume the world tests (a crown of leaves under its box): the box around the meshes is met as well
-      for (const [owner, bounds] of statics.meshBounds) {
-        if (!met.has(owner) && segmentMeetsBox(origin, direction, maxDistance, bounds)) {
-          met.add(owner)
-          metList.push(owner)
-        }
-      }
-      const around = world.overlapSphere(from, RAY_MARGIN, inside, FIXED_ONLY)
-      for (let i = 0; i < around; i++) {
-        const owner = statics.ownerOf.get(inside[i]!)
-        if (owner !== undefined && !met.has(owner)) {
-          met.add(owner)
-          metList.push(owner)
-        }
-      }
+      rayFrom = origin
+      rayLength = maxDistance
+      statics.meshBounds.forEach(meshMet)
+      rayFrom = from
       return true
     },
-    mayMeet: (objectId) => !statics.covers(objectId) || met.has(objectId),
+    mayMeet: (objectId) => !statics.covers(objectId) || metAt.get(objectId) === ray,
     candidates: {
       met: () => metList,
       covers: (objectId) => statics.covers(objectId),

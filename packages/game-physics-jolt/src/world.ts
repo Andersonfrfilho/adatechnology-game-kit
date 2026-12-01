@@ -105,6 +105,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   readonly v2: JoltNS.Vec3
   readonly r1: JoltNS.RVec3
   readonly q1: JoltNS.Quat
+  readonly moved: JoltNS.RMat44
   readonly ray: JoltNS.RRayCast
   readonly raySettings: JoltNS.RayCastSettings
   readonly rayCollector: JoltNS.CastRayAllHitCollisionCollector
@@ -114,11 +115,12 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   readonly bodyFilter: JoltNS.BodyFilter
   ignoreFilter: JoltNS.IgnoreMultipleBodiesFilter | null = null
   readonly shapeFilter: JoltNS.ShapeFilter
-  readonly layerFilters = new Map<string, JoltNS.ObjectLayerFilterJS>()
-  readonly filtersByList = new WeakMap<readonly Layer[], JoltNS.ObjectLayerFilterJS>()
+  readonly layerFilters = new Map<string, JoltNS.ObjectLayerFilter>()
+  readonly filtersByList = new WeakMap<readonly Layer[], JoltNS.ObjectLayerFilter>()
   readonly among: { filter: JoltNS.BodyFilterJS | null; set: ReadonlySet<BodyId>; self: number } = { filter: null, set: new Set(), self: -1 }
   readonly collideSettings: JoltNS.CollideShapeSettings
   readonly collideCollector: JoltNS.CollideShapeCollectorJS
+  collideAll: JoltNS.CollideShapeAllHitCollisionCollector
   onCollide: (hit: JoltNS.CollideShapeResult) => void = NO_HIT
   readonly castSettings: JoltNS.ShapeCastSettings
   readonly castCollector: JoltNS.CastShapeCollectorJS
@@ -223,6 +225,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.v2 = new J.Vec3(0, 0, 0)
     this.r1 = new J.RVec3(0, 0, 0)
     this.q1 = new J.Quat(0, 0, 0, 1)
+    this.moved = J.RMat44.prototype.sIdentity()
     this.ray = new J.RRayCast()
     this.raySettings = new J.RayCastSettings()
     this.rayCollector = new J.CastRayAllHitCollisionCollector()
@@ -232,6 +235,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.bodyFilter = new J.BodyFilter()
     this.shapeFilter = new J.ShapeFilter()
     this.collideSettings = new J.CollideShapeSettings()
+    this.collideAll = new J.CollideShapeAllHitCollisionCollector()
     this.collideCollector = new J.CollideShapeCollectorJS()
     this.collideCollector.Reset = () => undefined
     this.collideCollector.OnBody = () => undefined
@@ -973,7 +977,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
       J.destroy(this.among.filter)
       this.among.filter = null
     }
-    for (const o of [this.v1, this.v2, this.r1, this.q1, this.ray, this.raySettings, this.rayCollector, this.rayClosest, this.bpFilter, this.objFilter, this.bodyFilter, this.shapeFilter, this.collideSettings, this.collideCollector, this.castSettings, this.castCollector, this.subShape, this.activeIds]) J.destroy(o)
+    for (const o of [this.v1, this.v2, this.r1, this.q1, this.moved, this.ray, this.raySettings, this.rayCollector, this.rayClosest, this.bpFilter, this.objFilter, this.bodyFilter, this.shapeFilter, this.collideSettings, this.collideCollector, this.collideAll, this.castSettings, this.castCollector, this.subShape, this.activeIds]) J.destroy(o)
     if (this.ignoreFilter) J.destroy(this.ignoreFilter)
     J.destroy(this.iface)
     if (this.listener) J.destroy(this.listener)
