@@ -32,7 +32,7 @@ import type { HandUseDef } from '@adatechnology/game-items'
 import type { RoomSeat } from './seating'
 import type { ToolCondition } from './shovel'
 import type { BagResult, InventorySnapshot } from './inventory-types'
-import type { AnimationClipSpec, BlastImpulseOptions, BlastShoveOptions, BusyOptions, BusyTask, ControlValue, DestructibleImpl, EnvironmentBus, HandTargets, RainCover, ItemControls, ItemSeat, ItemSounds, ItemTool, ModuleControl, ModuleItemConsumable, ModuleItemSeal, ModuleItemUse, ModuleItemWash, ModuleLayer, TestableModule, WarmUpProbes } from '@adatechnology/game-contracts'
+import type { AnimationClipSpec, BlastImpulseOptions, BodyFoamAmounts, BlastShoveOptions, BusyOptions, BusyTask, ControlValue, DestructibleImpl, EnvironmentBus, HandTargets, RainCover, ItemControls, ItemSeat, ItemSounds, ItemTool, ModuleControl, ModuleItemConsumable, ModuleItemSeal, ModuleItemUse, ModuleItemWash, ModuleLayer, TestableModule, WarmUpProbes } from '@adatechnology/game-contracts'
 
 export type { InspectInfo } from './ui'
 import type { InspectInfo } from './ui'
@@ -221,7 +221,7 @@ export interface SceneryTap {
 /** What the room needs of first-person arms: a root it puts in the scene, and the pose of each frame (the eye, the hand targets of the tool and the stance, how fast the body moves). */
 export interface RoomFirstPersonArms {
   readonly root: THREE_NS.Object3D
-  update(dt: number, state: { camera: THREE_NS.Object3D; targets?: HandTargets | null; stance?: string; speed?: number; running?: boolean; crouch?: boolean }): void
+  update(dt: number, state: { camera: THREE_NS.Object3D; targets?: HandTargets | null; stance?: string; speed?: number; running?: boolean; crouch?: boolean; foam?: BodyFoamAmounts }): void
   /** Plays a strike of the arms in the view (a punch, a shove, a kick's foot: `createFirstPersonArms` with `clips`), the same id the body plays; false when it has none of that id. */
   play?(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): boolean
   /** Where a hand is drawn now, in the space of `root` (the `HandPose` frame): a strike's clip may have it off the tool, and the room seats the tool in it (`HandSeat`). */
@@ -649,10 +649,11 @@ export interface TestRoom {
   /** The loaded modules (`loadModule`): id, name, catalogue group and whether it lays an area of its own. */
   modules(): Array<{ id: string; name: string; group?: string; hasArea: boolean }>
   /**
-   * `openArea` with the loading indicator: shows "Opening <area>…", waits for it to be painted and then lays the area (an area with hundreds of items takes a second or more and would
-   * otherwise look frozen). Resolves with the spawned objects. Use it where a person waits for the result (a page that opens an area on load); scenarios call `openArea`, which is synchronous.
+   * `openArea` with the loading indicator: shows "Opening <area>…", waits for it to be painted and then lays the area an item at a time, awaiting `between` (default one turn of
+   * the event loop) after each: an area with hundreds of items, or a fleet of vehicles of a second each, would otherwise hold the page (and a test's worker) frozen for as long.
+   * Resolves with the spawned objects. Use it where a person or a runner waits for the result (a page that opens an area on load, a test); scenarios call `openArea`, which is synchronous.
    */
-  openAreaAsync(group: string): Promise<SpawnedObject[]>
+  openAreaAsync(group: string, between?: (itemId: string) => Promise<void>): Promise<SpawnedObject[]>
   /** The loading indicator of the room: `begin`, `busy`, `state`, `on` (see `RoomLoading`); modules get it as `ModuleHost.loading`. */
   readonly loading: RoomLoading
   /** The player's graphics settings (`options.graphics`): presets, options, the automatic mode, the calibration; null without them. */

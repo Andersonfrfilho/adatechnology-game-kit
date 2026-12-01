@@ -27,6 +27,19 @@ export const PLAN_FURNITURE_SEATS: Readonly<Record<string, (size: PieceSize) => 
 /** The seats of a plan type in its own frame, none when a body does not sit or lie on it. */
 export const planFurnitureSeats = (type: string, size: PieceSize): ItemSeat[] => PLAN_FURNITURE_SEATS[type]?.(size) ?? []
 
+/** What a hand opens on a plan piece (the drawer of a desk, the lid of a hamper): the house offers it as a target and the body pulls it (`HOUSE_GESTURES`). */
+export type PlanHandPart = 'drawer' | 'lid'
+
+/** The plan types whose drawer or lid the house offers to the hand (`buildItem` of the house: `furnitureItem` for a drawer, `lidsInteractive` for a lid). */
+export const PLAN_FURNITURE_HAND_PARTS: Readonly<Record<string, PlanHandPart>> = {
+  desk: 'drawer',
+  office_desk: 'drawer',
+  office_desk_large: 'drawer',
+  vanity_table: 'drawer',
+  hamper: 'lid',
+  water_tank: 'lid',
+}
+
 /**
  * Plan types a body does nothing with but push, pick up or break (with why), or whose use is another thread's (a car, a bookcase). Debt that only shrinks: a type that
  * gets a use leaves the list.
@@ -44,10 +57,6 @@ export const PLAN_FURNITURE_WITHOUT_USE: Readonly<Record<string, string>> = {
   breakfast_bar: 'a counter: things are put on it',
   gourmet_counter: 'a counter with a sink and a grill: the grill and the tap are to come as household parts',
   gourmet_counter_small: 'a counter with a sink and a grill: the grill and the tap are to come as household parts',
-  desk: 'its drawers are drawn in one piece: to come as household parts',
-  office_desk: 'its drawers are drawn in one piece: to come as household parts',
-  office_desk_large: 'its drawers are drawn in one piece: to come as household parts',
-  vanity_table: 'its drawers are drawn in one piece: to come as household parts',
   rug: 'lies on the floor: walked on and pushed',
   rug_small: 'lies on the floor: walked on and pushed',
   shelf_unit: 'a shelf: the bookcase thread',
@@ -58,7 +67,6 @@ export const PLAN_FURNITURE_WITHOUT_USE: Readonly<Record<string, string>> = {
   mirror: 'looked into: no move of the body but standing in front of it',
   picture_small: 'hangs on the wall: taken down by hand as any piece',
   picture_large: 'hangs on the wall: taken down by hand as any piece',
-  hamper: 'its lid is drawn in one piece: to come as a household part',
   crate: 'an open crate: things are put in it',
   car: 'the vehicles thread',
   car_small: 'the vehicles thread',
@@ -79,7 +87,6 @@ export const PLAN_FURNITURE_WITHOUT_USE: Readonly<Record<string, string>> = {
   hanging_plant: 'a pot with a plant: watered by pouring',
   fountain: 'its pump has no switch of its own in the drawing: to come with the water of game-fluids',
   outbuilding: 'a small building: entered through its door, as a house',
-  water_tank: 'its lid is drawn in one piece: to come as a household part',
   pool: 'swimming is to come',
   pool_large: 'swimming is to come',
   pool_small: 'swimming is to come',

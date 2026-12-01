@@ -495,5 +495,126 @@
     "tags": [
       "brake_fluid"
     ]
+  },
+  {
+    "id": "detergent",
+    "color": 15916378,
+    "opacity": 0.6,
+    "stainColor": 14077068,
+    "viscosity": 400,
+    "density": 1030,
+    "dryTime": 1800,
+    "gloss": 0.95,
+    "leavesMark": true,
+    "drink": {
+      "thirst": 0,
+      "effects": [
+        "poison"
+      ]
+    },
+    "tags": [
+      "soap"
+    ]
+  },
+  {
+    "id": "shampoo",
+    "color": 6069216,
+    "opacity": 0.75,
+    "stainColor": 9418462,
+    "viscosity": 4000,
+    "density": 1020,
+    "dryTime": 3600,
+    "gloss": 0.9,
+    "leavesMark": true,
+    "drink": {
+      "thirst": 0,
+      "effects": [
+        "poison"
+      ]
+    },
+    "tags": [
+      "soap",
+      "sticky"
+    ]
+  },
+  {
+    "id": "fabric_softener",
+    "color": 9225452,
+    "opacity": 0.8,
+    "stainColor": 11061470,
+    "viscosity": 80,
+    "density": 1000,
+    "dryTime": 1800,
+    "gloss": 0.8,
+    "leavesMark": true,
+    "drink": {
+      "thirst": 0,
+      "effects": [
+        "poison"
+      ]
+    },
+    "tags": [
+      "soap"
+    ]
+  },
+  {
+    "id": "disinfectant",
+    "color": 14205040,
+    "opacity": 0.6,
+    "stainColor": 13154442,
+    "viscosity": 1.5,
+    "density": 1000,
+    "dryTime": 600,
+    "gloss": 0.85,
+    "leavesMark": true,
+    "drink": {
+      "thirst": 0,
+      "effects": [
+        "poison"
+      ]
+    },
+    "tags": [
+      "corrosive"
+    ]
+  },
+  {
+    "id": "yogurt",
+    "color": 15986404,
+    "opacity": 1,
+    "stainColor": 15130576,
+    "viscosity": 1500,
+    "density": 1040,
+    "dryTime": 7200,
+    "gloss": 0.5,
+    "leavesMark": true,
+    "drink": {
+      "thirst": 10,
+      "effects": []
+    },
+    "tags": [
+      "food",
+      "sticky"
+    ]
+  },
+  {
+    "id": "toothpaste",
+    "color": 16054008,
+    "opacity": 1,
+    "stainColor": 15133935,
+    "viscosity": 100000,
+    "density": 1300,
+    "dryTime": 7200,
+    "gloss": 0.6,
+    "leavesMark": true,
+    "drink": {
+      "thirst": 0,
+      "effects": [
+        "poison"
+      ]
+    },
+    "tags": [
+      "soap",
+      "paste"
+    ]
   }
 ]

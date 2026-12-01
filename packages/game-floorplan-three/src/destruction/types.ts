@@ -131,5 +131,7 @@ export interface HouseDestruction {
   reset(): void
   strike(pid: string, point: { x: number; y: number; z: number } | null | undefined, type: string | undefined, amount: number | null | undefined, d?: { hpMax?: number } | null): HitResult | null
   animate(dt: number): void
+  /** Carries the move of a moving piece's node since it was measured (a door's leaf, a gate, a drawer) onto its part in the world: called each time the node moves. */
+  pose(id: string): void
   statistics(): { hiddenPieces: number; falling: number; fragments: number; breached: ReturnType<BreachView['statistics']> }
 }

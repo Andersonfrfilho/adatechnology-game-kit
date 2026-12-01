@@ -2,6 +2,7 @@ import type { FirstPersonClip, PoseClipEvent } from '@adatechnology/game-charact
 import type { HandTargets } from '@adatechnology/game-contracts'
 
 import type { THREE_NS } from '../three'
+import type { BodyFoamAmounts, BodyFoamSurface } from '../player/body-foam'
 
 type Triple = [number, number, number]
 
@@ -100,6 +101,8 @@ export type FirstPersonArmsState = {
   speed?: number
   running?: boolean
   crouch?: boolean
+  /** Foam on the body while washing, as the avatar takes it (`AvatarUpdate.foam`): the arms draw the hands' and the forearm's, the body's own arms being hidden from the eye. */
+  foam?: BodyFoamAmounts
 }
 
 export type FirstPersonEvent = PoseClipEvent & { clip: string }
@@ -122,5 +125,7 @@ export type FirstPersonArms = {
   handPose(side: 'R' | 'L'): { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion; grip: number }
   /** Where the arm is drawn, in the camera's space: the shoulder, the elbow and the wrist (for tests of the way an arm reaches a hand). */
   joints(side: 'R' | 'L'): { shoulder: THREE_NS.Vector3; elbow: THREE_NS.Vector3; wrist: THREE_NS.Vector3 }
+  /** The foam bubbles drawn now on the arms' hands and forearm (`FirstPersonArmsState.foam`). */
+  foam(): Readonly<Record<BodyFoamSurface, number>>
   dispose(): void
 }

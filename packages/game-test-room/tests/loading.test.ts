@@ -30,6 +30,23 @@ describe('the loading indicator in the room', () => {
     }
   })
 
+  it('openAreaAsync lays the area an item at a time, the event loop free between two, and lays what openArea lays', async () => {
+    const { room } = roomOf('en', false)
+    const laid = room.openArea('furniture').map((so) => so.itemId)
+    const between: Array<{ itemId: string; laidSoFar: number }> = []
+    let timersRan = 0
+    const spawned = await room.openAreaAsync('furniture', async (itemId) => {
+      between.push({ itemId, laidSoFar: room.spawned().length })
+      // a timer set before the build of the next item runs before it: the area does not hold the thread from the first item to the last
+      await new Promise<void>((resolve) => setTimeout(() => resolve(void timersRan++), 0))
+    })
+    expect(spawned.map((so) => so.itemId)).toEqual(laid)
+    expect(between.map((step) => step.itemId)).toEqual(laid)
+    expect(between.map((step) => step.laidSoFar - between[0]!.laidSoFar)).toEqual(laid.map((_, index) => index))
+    expect(timersRan).toBe(laid.length)
+    room.dispose()
+  })
+
   it('draws no overlay when ui is false; room.busy works all the same', async () => {
     const { container, room } = roomOf('en', false)
     const states: string[] = []

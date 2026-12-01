@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import { markShared } from '@adatechnology/game-shapes-three'
 
-import type { ItemModelBuilder } from './registry'
+import type { ItemModelBuilder } from './builder'
 
 /**
  * `MODELS["pe_cabra"]` of the Itens do Vale Cinzento showcase (`armas-itens__itens-vale-cinzento.js` L153), corrected to the shape of a real crowbar as the free photo shows it
