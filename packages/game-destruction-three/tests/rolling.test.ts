@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Vec3 } from '@adatechnology/game-destruction'
-import { surfaceOf } from '../src/friction'
+import { GROUND_ROLLING_DAMPING, surfaceOf } from '../src/friction'
 import { createDestructionRenderer, MIN_PIECE_MASS_KG } from '../src/renderer'
 import type { PieceBody } from '../src/internal'
 import { FakeWorld, mat, partState } from './fake-world'
@@ -123,6 +123,26 @@ describe('a can rolls down a ramp at (g (sin t - C_rr cos t) - k d v) / (1 + k)'
   })
 })
 
+describe('a can rolls out on the plain ground (the host says nothing of it): a hard floor', () => {
+  it('slows at (g C_rr + k d v) / (1 + k), d the steel\'s rolling damping and the ground\'s own (`GROUND_ROLLING_DAMPING`) added', () => {
+    const s = scene3()
+    const { piece } = addCan(s, 'can', [0, CAN_RADIUS + 0.001, 0], { velocity: [1.5, 0, 0] })
+    const k = piece.round?.inertia ?? 0
+    // a hard floor: C_rr 0.015, softer than the steel's
+    const C_RR = 0.015
+    const damping = (surfaceOf('steel')?.rollingDamping ?? 0) + GROUND_ROLLING_DAMPING
+    // it slides first, until its spin catches up with its speed
+    run(s.renderer, 0.5)
+    const v0 = piece.velocity[0]
+    run(s.renderer, 0.5)
+    const v1 = piece.velocity[0]
+    const a = (v0 - v1) / 0.5
+    const expected = (G * C_RR + k * damping * ((v0 + v1) / 2)) / (1 + k)
+    expect(a).toBeGreaterThan(expected * 0.9)
+    expect(a).toBeLessThan(expected * 1.1)
+  })
+})
+
 describe('a standing can does not roll', () => {
   it('upright on the floor it stays where it is set down, and goes to sleep', () => {
     const s = scene3()
@@ -220,7 +240,8 @@ describe('cans knock each other', () => {
     // rolling from the start: v = w r
     a.piece.angularVelocity[2] = -2 / CAN_RADIUS
     run(s.renderer, 0.5, () => expect(b.root.position.x - a.root.position.x).toBeGreaterThan(2 * CAN_RADIUS - 0.006))
-    expect(b.root.position.x).toBeGreaterThan(0.4)
+    // knocked on, not nudged: it goes on more than two and a half cans' widths in the time left (it leaves sliding and rolls on at v / (1 + k), held back by the floor)
+    expect(b.root.position.x - 0.2).toBeGreaterThan(2.5 * 2 * CAN_RADIUS)
     expect(b.piece.velocity[0]).toBeGreaterThan(a.piece.velocity[0])
   })
 

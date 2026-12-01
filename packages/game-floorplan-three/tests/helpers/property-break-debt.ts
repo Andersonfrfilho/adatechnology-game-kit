@@ -21,7 +21,7 @@
  */
 export const KNOWN: Readonly<Record<string, string>> = {
   2: 'rise · filing_cabinet',
-  10: 'floating+rise · gas_cylinder',
+  10: 'rise · gas_cylinder',
   18: 'rise · kitchen_cabinet',
   22: 'floating · pool_small',
   23: 'rise · planter_bed_small',
