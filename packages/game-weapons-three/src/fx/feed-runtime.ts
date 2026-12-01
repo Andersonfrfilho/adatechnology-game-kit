@@ -5,7 +5,7 @@ import { discardObject3D } from '@adatechnology/game-shapes-three'
 import { buildRound } from '../models/cartridge'
 import type { FeedHand, Hold } from './hand-hold'
 import { poseOf } from './hand-hold'
-import { feedPoseOf, feedTimesOf, pouchPose } from './reload-feed'
+import { FEED_PATH, feedPoseOf, feedTimesOf, pouchPose } from './reload-feed'
 import type { FeedItem, FeedTimes } from './reload-feed'
 import type { Session } from './session'
 
@@ -152,7 +152,9 @@ export function createFeedRuntime(THREE: Three, hand: THREE_NS.Object3D): FeedRu
         placeCarried(input, source.item, result.pose, start ? { start, arrival, turn: result.carry ?? 0, upright } : null)
       } else clear()
       if (!result.phase) return null
-      return { hand: source.hand, pose: result.pose, receiver: source.receiver.anchor }
+      // the hand reaches the place by `approach` of the time before it leaves, and works it for the rest
+      const worked = Math.min(1, Math.max(0, (time - times.fetch * FEED_PATH.approach) / (times.fetch * (1 - FEED_PATH.approach))))
+      return { hand: source.hand, pose: result.pose, receiver: source.receiver.anchor, worked }
     },
   }
 }
