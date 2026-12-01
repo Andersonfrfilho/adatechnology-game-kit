@@ -89,6 +89,8 @@ export interface JoltWorldHost {
   readonly points: Map<number, { xyz: Float32Array; n: number; step: number }>
   stepCount: number
   readonly rollers: Map<number, Rolling>
+  /** The bodies the kit asked to be swept, by body key, and whether Jolt sweeps them now (`settleSweeps`). */
+  readonly sweepers: Map<number, boolean>
   readonly gravity: number
   makeShape(shape: ShapeDesc, centred?: boolean): JoltNS.Shape
   createBody(desc: BodyDesc): BodyId
