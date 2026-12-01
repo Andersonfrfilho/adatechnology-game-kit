@@ -23,6 +23,11 @@ import { arsenal, stubRenderer } from './support/reload-room'
 // (`ARM_JOINT_LIMITS`). A hand the arm cannot follow showed a wrist bent at a right angle and the forearm leaving the hand at the side (owner, 2026-11-30, HK UMP9 in first person).
 
 type Camera = 'first' | 'third'
+/** The body that holds the gun: its standing height and how long its arms are against the rig's own proportions (1). */
+type Body = { readonly name: string; readonly heightMetres?: number; readonly arm: number }
+const GROWN: Body = { name: 'grown body', arm: 1 }
+/** A shorter body with shorter arms still: the grips are where its own hand gets to, not a grown body's metres. */
+const SHORT: Body = { name: 'short body', heightMetres: 1.6, arm: 0.92 }
 type Worst = { reach: number; flexion: number; deviation: number; elbow: number; joint: number; frame: string; palm: number; palmFrame: string; steadyPalm: number; steadyPalmFrame: string; turn: number; twist: number; turnFrame: string }
 type Joints = { shoulder: THREE.Vector3; elbow: THREE.Vector3; wrist: THREE.Vector3; hand: THREE.Quaternion; joint: number; palm: THREE.Vector3; turn: THREE.Quaternion }
 
@@ -40,11 +45,22 @@ const HAND_GROUP_TO_POSE = {
   L: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1))),
 }
 
-const setupRoom = (camera: Camera): { room: TestRoom; sample: (side: 'R' | 'L') => Joints | null } => {
+/** Shortens the body's arms (upper arm and forearm) to `arm` of their length, as a body built with shorter arms. */
+const shortenArms = (avatar: ReturnType<typeof createPlayerAvatar>, arm: number): void => {
+  for (const [index, side] of [[1, 'R'], [0, 'L']] as const) {
+    const elbow = avatar.rig.arms[index]!.el as unknown as THREE.Object3D
+    elbow.position.multiplyScalar(arm)
+    elbow.getObjectByName(`hand_group_${side}`)?.position.multiplyScalar(arm)
+    elbow.getObjectByName(`hand_${side}`)?.position.multiplyScalar(arm)
+  }
+}
+
+const setupRoom = (camera: Camera, body: Body): { room: TestRoom; sample: (side: 'R' | 'L') => Joints | null } => {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const arms = createFirstPersonArms(THREE, {})
-  const avatar = createPlayerAvatar(THREE, { cascade: false })
+  const avatar = createPlayerAvatar(THREE, { cascade: false, ...(body.heightMetres ? { heightMetres: body.heightMetres } : {}) })
+  if (body.arm !== 1) shortenArms(avatar, body.arm)
   const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal, firstPersonArms: arms })
   rooms.push(room)
   expect(room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal })).problems).toEqual([])
@@ -86,8 +102,8 @@ const SETTLED = 'hold 30'
 const GRIP_HELD = 0.03
 const emptyWorst = (): Worst => ({ reach: 0, flexion: 0, deviation: 0, elbow: 0, joint: 0, frame: '', palm: 0, palmFrame: '', steadyPalm: 0, steadyPalmFrame: '', turn: 0, twist: 0, turnFrame: '' })
 
-const measure = (camera: Camera, id: string): Record<'R' | 'L', Worst> => {
-  const { room, sample } = setupRoom(camera)
+const measure = (camera: Camera, id: string, body: Body): Record<'R' | 'L', Worst> => {
+  const { room, sample } = setupRoom(camera, body)
   const worst: Record<'R' | 'L', Worst> = { R: emptyWorst(), L: emptyWorst() }
   // where each hand holds the gun, in the gun's own frame, once the hold has settled: a frame counts as holding while the hand is still there (a hand that works a bolt or a slide leaves it)
   const gripAt: Record<'R' | 'L', THREE.Vector3 | null> = { R: null, L: null }
@@ -142,9 +158,10 @@ const measure = (camera: Camera, id: string): Record<'R' | 'L', Worst> => {
 describe('arm joints with every weapon: bend at the joints, inside the human range', () => {
   it('the catalogue has them', () => expect(ids.length).toBeGreaterThan(120))
 
-  for (const camera of ['first', 'third'] as const) {
-    it.each(ids)(`${camera} person, %s: the wrist and the elbow stay in their range, the forearm ends at the hand's wrist`, (id) => {
-      const worst = measure(camera, id)
+  // the first-person arms are the view's own; the body's proportions are seen in third person
+  for (const [camera, body] of [['first', GROWN], ['third', GROWN], ['third', SHORT]] as const) {
+    it.each(ids)(`${camera} person, ${body.name}, %s: the wrist and the elbow stay in their range, the forearm ends at the hand's wrist`, (id) => {
+      const worst = measure(camera, id, body)
       for (const side of ['R', 'L'] as const) {
         const w = worst[side]
         const where = `${side} hand at ${w.frame}: flexion ${w.flexion.toFixed(0)}°, deviation ${w.deviation.toFixed(0)}°, elbow ${w.elbow.toFixed(0)}°`
@@ -154,7 +171,7 @@ describe('arm joints with every weapon: bend at the joints, inside the human ran
         // the weapon hand keeps the turn of its grip, in both views (the support hand's grip on a forend and a palm out of reach are measured, not yet held: the next pull request)
         if (side === 'R') expect(w.steadyPalm, `the weapon hand's palm is off its grip (${side} hand at ${w.steadyPalmFrame}: ${(w.steadyPalm * 100).toFixed(1)} cm)`).toBeLessThan(0.02)
         if (side === 'R') expect(w.turn, `the weapon hand turns off its grip (${side} hand at ${w.turnFrame}: ${w.turn.toFixed(0)}°, ${w.twist.toFixed(0)}° about the knuckles)`).toBeLessThanOrEqual(15)
-        if (process.env.ARM_JOINTS_REPORT) console.log(`ARMJ ${camera} ${id} ${side} palm ${(w.palm * 100).toFixed(1)} cm @${w.palmFrame} steady ${(w.steadyPalm * 100).toFixed(1)} cm @${w.steadyPalmFrame} turn ${w.turn.toFixed(0)}° (twist ${w.twist.toFixed(0)}°) @${w.turnFrame}`)
+        if (process.env.ARM_JOINTS_REPORT) console.log(`ARMJ ${camera} ${body.name} ${id} ${side} palm ${(w.palm * 100).toFixed(1)} cm @${w.palmFrame} steady ${(w.steadyPalm * 100).toFixed(1)} cm @${w.steadyPalmFrame} turn ${w.turn.toFixed(0)}° (twist ${w.twist.toFixed(0)}°) @${w.turnFrame}`)
       }
     }, 120000)
   }

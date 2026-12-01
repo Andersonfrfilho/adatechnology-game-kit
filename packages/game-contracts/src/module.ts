@@ -10,7 +10,7 @@ import type { EnvironmentBus } from './environment'
 import type { HostSolid } from './footprint'
 import type { RainCover } from './rain-cover'
 import type { EffectSink } from './effects'
-import type { HandPose, HandSeat, HandTargetSource, MuzzleSource, ToolHand } from './hands'
+import type { HandPose, HandSeat, HandTargetSource, HoldFrame, MuzzleSource, ToolHand } from './hands'
 import type { GaitId, SurfaceId } from './foley'
 import type { ContainerSpec } from './fluids'
 import type { DeferredQueue, DeferredQueueOptions, FramePhase } from './frame'
@@ -592,9 +592,10 @@ export interface ModuleHost {
   /**
    * Where the player's body holds a tool now (world space), in every view (the weapon is the body's own): `position` is the pocket of the right shoulder a stock rests on, `quaternion` turns
    * to the aim (-z the aim, x right, y up, as a camera). A module draws the tool there at its real size. Null for a host with no body (the module puts the same pocket under the camera's eye);
-   * a host without a body leaves it out. With `hand: 'L'` it is the pocket of the left shoulder (the same frame mirrored), where a tool in the left hand is held.
+   * a host without a body leaves it out. With `hand: 'L'` it is the pocket of the left shoulder (the same frame mirrored), where a tool in the left hand is held. `reach` is the length
+   * of that arm, so a module holds the tool where this body's hand gets to (a shorter arm holds it nearer).
    */
-  holdFrame?(hand?: ToolHand): HandPose | null
+  holdFrame?(hand?: ToolHand): HoldFrame | null
   /**
    * Where a place on the player's body that takes a weapon put away is now (world space; `hip`, `back`): its origin just off the cloth, `quaternion` the body's turn (+z its front, -x the
    * weapon side, y up). Null for a host with no body or a body without that place.

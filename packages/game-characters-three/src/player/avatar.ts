@@ -207,6 +207,8 @@ export type PlayerAvatar = {
   slot(name: BodySlotName): THREE_NS.Object3D
   /** The joint of a shoulder ('R' the weapon side, at -x): where a long gun's stock rests, just inside it. */
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
+  /** That arm's length from the shoulder joint to the middle of the palm, stretched, metres of the world: a shorter body (or arm) reaches less far. */
+  armLength(side: 'R' | 'L'): number
   /**
    * Brings the hands to where the tool in them asks (`HandTargets`, world space) after `update`: shoulder, elbow and wrist each bend inside the human range, the chest turns and the shoulder
    * blade slides toward a hand out of reach. Null, a strike playing (but one of `body` channels, which leaves the arms to the tool) or the body going down leave
@@ -987,6 +989,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     slot: (name) => slots[name],
     shoulder: (side) => armOf[side].g as unknown as THREE_NS.Object3D,
     reached: (side) => (asked[side] ? armReach.handPose(side) : null),
+    armLength: (side) => armReach.length(side),
     reach(targets, view) {
       asked.R = !!targets?.R
       asked.L = !!targets?.L

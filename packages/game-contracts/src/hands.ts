@@ -11,6 +11,12 @@ export interface HandPose {
   quaternion: [number, number, number, number]
 }
 
+/** Where a body holds a tool (`ModuleHost.holdFrame`): the pocket of a shoulder turned to the aim, and how far that arm reaches. */
+export interface HoldFrame extends HandPose {
+  /** The length of that arm from the shoulder joint to the middle of the palm, stretched (metres of the world). Absent, a grown body's. */
+  readonly reach?: number
+}
+
 /**
  * What a tool in the hands asks of the hands that hold it (a weapon asks for a grip on its grip and handguard, a carried item for a hand under it). A side left out or null is not held:
  * the hand stays in its rest stance. Nothing here knows what the tool is.
