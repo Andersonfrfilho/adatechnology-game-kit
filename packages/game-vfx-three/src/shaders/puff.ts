@@ -11,7 +11,7 @@ const PUFF_BASE = (PUFF_REACH - 0.5).toFixed(2)
  * lit by the sky, so it reads as a cloud and not as a flat black blob.
  */
 export const PUFF_VERTEX = `${GL_NOISE}
-attribute vec4 aP;attribute vec4 aD;attribute vec3 aC;attribute vec4 aK;attribute vec4 aK2;varying vec4 vK;varying vec4 vK2;
+attribute vec4 aP;attribute vec4 aD;attribute vec3 aC;attribute vec4 aK;attribute vec4 aK2;attribute vec4 aK3;varying vec4 vK;varying vec4 vK2;varying vec4 vK3;
 varying vec3 vWP;varying vec3 vL;varying vec4 vD;varying vec3 vC;
 void main(){
   vec3 p=position;
@@ -21,13 +21,13 @@ void main(){
   float a=s*6.2831;float c=cos(a),si=sin(a);p.xz=mat2(c,-si,si,c)*p.xz;
   vL=p;
   vec3 wp=aP.xyz+p*aP.w;
-  vWP=wp;vD=aD;vC=aC;vK=aK;vK2=aK2;
+  vWP=wp;vD=aD;vC=aC;vK=aK;vK2=aK2;vK3=aK3;
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.0);
 }`
 
 export const PUFF_FRAGMENT = `${GL_NOISE}
 uniform vec3 uLight;uniform vec3 uSky;uniform vec3 uGround;uniform vec3 uGlowPos;uniform vec3 uGlowCol;uniform float uGlowI;
-varying vec4 vK;varying vec4 vK2;varying vec3 vWP;varying vec3 vL;varying vec4 vD;varying vec3 vC;
+varying vec4 vK;varying vec4 vK2;varying vec4 vK3;varying vec3 vWP;varying vec3 vL;varying vec4 vD;varying vec3 vC;
 vec3 L(vec3 c){return pow(c,vec3(2.2));}
 vec3 ramp(float h){
   vec3 c0=L(vec3(.36,.07,.03)),c1=L(vec3(.76,.21,.1)),c2=L(vec3(1.,.54,.16)),c3=L(vec3(1.,.83,.42)),c4=L(vec3(1.,.96,.84));
@@ -38,7 +38,7 @@ vec3 ramp(float h){
 }
 void main(){
   // cut at the face of a wall within reach (Puff.cuts): smoke flattens on the wall, it does not show through on its other side
-  if(dot(vWP,vK.xyz)<vK.w||dot(vWP,vK2.xyz)<vK2.w)discard;
+  if(dot(vWP,vK.xyz)<vK.w||dot(vWP,vK2.xyz)<vK2.w||dot(vWP,vK3.xyz)<vK3.w)discard;
   vec3 N=normalize(cross(dFdx(vWP),dFdy(vWP)));
   float age=vD.x,heat=vD.y,kind=vD.w;
   float n=vn(vL*2.4+vD.z*13.0);
@@ -74,7 +74,7 @@ void main(){
  * sky, so it reads as a cloud and not as a flat black blob. The r160 colour-space chunk (`encodings_fragment` of r128 is `colorspace_fragment` now).
  */
 export const SOFT_PUFF_VERTEX = `${GL_NOISE}
-attribute vec4 aP;attribute vec4 aD;attribute vec3 aC;attribute vec4 aK;attribute vec4 aK2;varying vec4 vK;varying vec4 vK2;
+attribute vec4 aP;attribute vec4 aD;attribute vec3 aC;attribute vec4 aK;attribute vec4 aK2;attribute vec4 aK3;varying vec4 vK;varying vec4 vK2;varying vec4 vK3;
 varying vec3 vWP;varying vec3 vL;varying vec4 vD;varying vec3 vC;varying vec3 vN;
 void main(){
   vec3 p=position;
@@ -85,13 +85,13 @@ void main(){
   float a=s*6.2831;float c=cos(a),si=sin(a);p.xz=mat2(c,-si,si,c)*p.xz;q.xz=mat2(c,-si,si,c)*q.xz;
   vL=p;vN=q;
   vec3 wp=aP.xyz+p*aP.w;
-  vWP=wp;vD=aD;vC=aC;vK=aK;vK2=aK2;
+  vWP=wp;vD=aD;vC=aC;vK=aK;vK2=aK2;vK3=aK3;
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.0);
 }`
 
 export const SOFT_PUFF_FRAGMENT = `${GL_NOISE}
 uniform vec3 uLight;uniform vec3 uSky;uniform vec3 uGround;uniform vec3 uGlowPos;uniform vec3 uGlowCol;uniform float uGlowI;
-varying vec4 vK;varying vec4 vK2;varying vec3 vWP;varying vec3 vL;varying vec4 vD;varying vec3 vC;varying vec3 vN;
+varying vec4 vK;varying vec4 vK2;varying vec4 vK3;varying vec3 vWP;varying vec3 vL;varying vec4 vD;varying vec3 vC;varying vec3 vN;
 vec3 L(vec3 c){return pow(c,vec3(2.2));}
 vec3 ramp(float h){
   vec3 c0=L(vec3(.36,.07,.03)),c1=L(vec3(.76,.21,.1)),c2=L(vec3(1.,.54,.16)),c3=L(vec3(1.,.83,.42)),c4=L(vec3(1.,.96,.84));
@@ -102,7 +102,7 @@ vec3 ramp(float h){
 }
 void main(){
   // cut at the face of a wall within reach (Puff.cuts): smoke flattens on the wall, it does not show through on its other side
-  if(dot(vWP,vK.xyz)<vK.w||dot(vWP,vK2.xyz)<vK2.w)discard;
+  if(dot(vWP,vK.xyz)<vK.w||dot(vWP,vK2.xyz)<vK2.w||dot(vWP,vK3.xyz)<vK3.w)discard;
   float age=vD.x,heat=vD.y,kind=vD.w;
   float n=vn(vL*2.4+vD.z*13.0);
   // the sphere's own normal, roughened by the noise: a billowing cloud, never facets
