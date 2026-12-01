@@ -193,7 +193,7 @@ de uma medida real do objeto; para os demais é uma referência (REF) de um obje
 | [x] | Lenha | `lenha` | `firewood` | 1,5 kg | comum | 400 x 120 x 160 mm |
 | [x] | Lona (4 × 4 m) | `lona` | `tarp` | 2,0 kg | comum | 350 x 100 x 250 mm |
 | [x] | Parafusos (caixa de 50) | `parafusos` | `screws` | 0,4 kg | comum | 90 x 50 x 50 mm |
-| [x] | Pregos (caixa de 100) | `pregos` | `nails` | 0,5 kg | comum | 130 x 60 x 50 mm |
+| [x] | Pregos (caixa de 100) | `pregos` | `nails` | 0,5 kg | comum | 130 x 34 x 50 mm |
 | [x] | Saco de ráfia | `saco_areia` | `raffia_sack` | 0,2 kg | comum | 400 x 20 x 300 mm |
 | [x] | Sucata de metal | `sucata` | `scrap_metal` | 1,0 kg | comum | 200 x 80 x 150 mm |
 | [x] | Tijolos (10) | `tijolo` | `bricks` | 25,0 kg | comum | 190 x 180 x 290 mm |

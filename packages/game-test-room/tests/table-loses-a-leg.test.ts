@@ -89,6 +89,18 @@ describe('a table that loses a leg settles as its frame gives (spec 023)', () =>
     expect(dining.end).toBeLessThan(0.5)
   })
 
+  it('one crate on the far end: the long table rocks on two legs and comes back down on the third, level, drawn as it stands', () => {
+    // 11.7 kg is about where the frame's count and the engine part ways on whether it goes over: the engine has it rock 1.6 degrees and come back. Slow at its middle
+    // all the way (0.19 rad/s, though 40 cm/s at its end), it was put to sleep half-way back, 0.49 degrees over with a leg in the air
+    const rocked = shootLeg('wood_4', LONG, [['wooden_crate', -1.9]])
+    expect(rocked.peak).toBeGreaterThan(1)
+    expect(rocked.peak).toBeLessThan(5)
+    expect(rocked.end).toBeLessThan(0.05)
+    // standing in the end, its corner hangs as its frame gave, though the frame had said the release would take it over
+    expect(rocked.sag).toBeGreaterThan(0.03)
+    expect(rocked.sag).toBeLessThan(0.06)
+  })
+
   it('two crates on the far end hold the long table on three legs: their weight keeps its centre of mass inside the legs left, and the corner without a leg hangs', () => {
     const held = shootLeg('wood_4', LONG, [['wooden_crate', -1.9], ['wooden_crate', -1.5]])
     expect(held.peak).toBeLessThan(2)

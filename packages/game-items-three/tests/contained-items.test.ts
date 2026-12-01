@@ -6,7 +6,7 @@ import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { createContainedItemModel } from '../src'
+import { WASH_NAME, createContainedItemModel } from '../src'
 
 // Every piece of household furniture with a door, lid or drawer in front of its contents: the items are the catalogue's real items, there from the first frame
 // the part moves, riding it (a drawer slides them out, a door shelf swings them), and hidden only once it is shut again.
@@ -120,4 +120,20 @@ describe('contained items: real catalogue models, riding their drawer or door fr
     view.dispose()
     expect(root.getObjectByName(`contents:${type}`)).toBeUndefined()
   })
+
+  it('draws a stack left dirty (a plate in a sink) with the food on it, and a clean one without', () => {
+    const dirtyLayer = (root: THREE.Object3D | null): THREE.Object3D | undefined => root?.getObjectByName(WASH_NAME)
+    const dirty = itemModel({ type: 'plate', data: { dirt: 0.8 } }, THREE)
+    const clean = itemModel({ type: 'plate' }, THREE)
+    const shown = (node: THREE.Object3D | undefined): boolean => {
+      let any = false
+      node?.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh && child.visible) any = true
+      })
+      return any
+    }
+    expect(shown(dirtyLayer(dirty))).toBe(true)
+    expect(shown(dirtyLayer(clean))).toBe(false)
+  })
 })
+

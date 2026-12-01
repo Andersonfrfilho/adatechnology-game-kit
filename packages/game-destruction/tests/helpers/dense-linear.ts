@@ -69,6 +69,8 @@ export const denseLinear: FlexLinear = (count, _pairs, last) => {
  * order's: measured, the two agree to 1e-7 on the tables here and across the catalogue. A different foot holding, or a wrong entry, is not a matter of digits.
  */
 export const FLEX_SAME = 1e-6
+/** m/s², as the kernel has it. */
+const GRAVITY = 9.81
 
 /** How far apart the two lists of numbers are, against the largest of them (or `floor`, for what is all near nothing): an error of a solve goes with the size of what it solves. */
 const apart = (a: readonly number[], b: readonly number[], floor: number): number => {
@@ -87,9 +89,6 @@ export function flexApart(sparse: AssemblyFlex | null, dense: AssemblyFlex | nul
   // the feet that hold are a discrete answer: the same ones, or the two frames are not the same frame
   if (sparse.feet.length !== dense.feet.length || sparse.feet.some((p, i) => p.some((v, k) => v !== dense.feet[i]![k]))) return Infinity
   if ((sparse.spin === null) !== (dense.spin === null)) return Infinity
-  // a displacement is told against a micrometre, an energy against a microjoule: below that the two are the same nothing
-  let worst = Math.max(apart([sparse.mass], [dense.mass], 1e-9), apart(sparse.shift, dense.shift, 1e-6), apart(sparse.centre, dense.centre, 1e-6), apart([sparse.released], [dense.released], 1e-6))
-  if (sparse.spin && dense.spin) worst = Math.max(worst, apart([sparse.spin.rate], [dense.spin.rate], 1e-6), apart([sparse.spin.energy], [dense.spin.energy], 1e-6), apart([sparse.spin.barrier], [dense.spin.barrier], 1e-6))
   // every degree of freedom, as far as the result tells it: how far down each part hangs at five places along it, all the parts as one field
   const a: number[] = []
   const b: number[] = []
@@ -103,5 +102,12 @@ export function flexApart(sparse: AssemblyFlex | null, dense: AssemblyFlex | nul
     a.push(...one.drop)
     b.push(...other.drop)
   }
+  // what the frame lets go is a difference: the work of its weight going down less what its parts and joints store, each of the order of its weight times how far
+  // it went down. An error of the solve goes with those two, not with what is left of them (a wardrobe of 80 kg lets go 3 mJ out of 0.3 J: the two solves, the same
+  // to 1e-9 in every displacement, are 5 nJ apart in it), so an energy is told against that work, and never against less than a microjoule
+  const work = Math.max(1e-6, sparse.mass * GRAVITY * a.reduce((most, drop) => Math.max(most, Math.abs(drop)), 0))
+  // a displacement is told against a micrometre: below that the two are the same nothing
+  let worst = Math.max(apart([sparse.mass], [dense.mass], 1e-9), apart(sparse.shift, dense.shift, 1e-6), apart(sparse.centre, dense.centre, 1e-6), apart([sparse.released], [dense.released], work))
+  if (sparse.spin && dense.spin) worst = Math.max(worst, apart([sparse.spin.rate], [dense.spin.rate], 1e-6), apart([sparse.spin.energy], [dense.spin.energy], work), apart([sparse.spin.barrier], [dense.spin.barrier], 1e-6))
   return Math.max(worst, apart(a, b, 1e-6))
 }

@@ -1,4 +1,5 @@
-import type { BasinSpec, Vec3 } from '@adatechnology/game-interactables'
+import type { BasinSpec, ItemStack, SlotSpec, Vec3 } from '@adatechnology/game-interactables'
+import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
 import type { LathePoint } from '@adatechnology/game-props3d'
 import type { Ctx } from '../ctx'
 import { HANDLE, dropDoor, hingedDoor, shell } from '../parts'
@@ -9,6 +10,92 @@ export const STOVE_WALL_GAP = 0.04
 
 const STEEL = 0xb4b8bc
 const CHROME = 0xd2d6da
+
+/** What a sink washes as dishes: the tableware and cookware of the goods catalogue (game-items-goods ids). */
+export const DISHES: readonly string[] = ['plate', 'bowl', 'cup', 'wine_glass', 'cutlery', 'knife', 'pot', 'pan']
+/** Washing dishes needs detergent (a dose each wash) and a sponge at hand. */
+const DISH_NEEDS: readonly string[] = ['detergent', 'sponge']
+
+/** How dirty the dishes a sink starts with are, 0 clean to 1 caked: the plate of a meal, the cup of a coffee, the cutlery used with them. */
+const DIRTY_PLATE = 0.8
+const DIRTY_CUP = 0.5
+const DIRTY_CUTLERY = 0.6
+
+/** A thing a sink starts with and its footprint [w, h, d]. */
+type Laid = { readonly stack: ItemStack; readonly size: Vec3 }
+
+/** The size of a goods catalogue item, [w, h, d] metres: the catalogue's own, never a copy (an id the catalogue lacks fails here, when the pack is made). */
+function goodsSize(id: string): Vec3 {
+  const item = GOODS_ITEMS.find((candidate) => candidate.id === id)
+  if (!item) throw new Error(`game-interactables-household: the sinks lay "${id}", which the goods catalogue does not have`)
+  return [item.size[0], item.size[1], item.size[2]]
+}
+
+/** A stack of the goods catalogue laid in its own size. */
+const laid = (type: string, data?: Record<string, unknown>): Laid => ({ stack: { type, qty: 1, ...(data ? { data } : {}) }, size: goodsSize(type) })
+/** Gap kept round each thing laid on a floor, metres. */
+const LAY_GAP = 0.005
+
+/**
+ * Lays `things` on the flat floor from (x0, z0) to (x1, z1) at height `y`, in rows along x from the back: each in turn where it fits, the ones that do not fit
+ * answered in `left` (a small sink holds fewer things). Pure: answers the slots and the stacks, in the same order.
+ */
+export function layOnFloor(area: { readonly x0: number; readonly x1: number; readonly z0: number; readonly z1: number; readonly y: number }, things: readonly Laid[]): { slots: SlotSpec[]; contents: ItemStack[]; left: Laid[] } {
+  const slots: SlotSpec[] = []
+  const contents: ItemStack[] = []
+  const left: Laid[] = []
+  let x = area.x0
+  let z = area.z0
+  let row = 0
+  const fits = (w: number, d: number, atX: number, atZ: number): boolean => atX + w + 2 * LAY_GAP <= area.x1 + 1e-9 && atZ + d + 2 * LAY_GAP <= area.z1 + 1e-9
+  for (const thing of things) {
+    const [w, h, d] = thing.size
+    if (!fits(w, d, x, z) && fits(w, d, area.x0, z + row)) [x, z, row] = [area.x0, z + row, 0]
+    if (!fits(w, d, x, z)) {
+      left.push(thing)
+      continue
+    }
+    const { stack } = thing
+    slots.push({ pos: [round3(x + LAY_GAP + w / 2), round3(area.y), round3(z + LAY_GAP + d / 2)], max: [w, h, d] })
+    contents.push(stack)
+    x += w + 2 * LAY_GAP
+    row = Math.max(row, d + 2 * LAY_GAP)
+  }
+  return { slots, contents, left }
+}
+
+/** The dishes of a meal left in a sink's bowl, dirty. */
+const DIRTY_DISHES: readonly Laid[] = [
+  laid('plate', { dirt: DIRTY_PLATE }),
+  laid('cup', { dirt: DIRTY_CUP }),
+  laid('cutlery', { dirt: DIRTY_CUTLERY }),
+]
+/** What washing up takes, and a clean glass to drink from. */
+const WASHING_THINGS: readonly Laid[] = [
+  laid('detergent'),
+  laid('sponge'),
+  laid('cup'),
+]
+
+type FloorArea = { readonly x0: number; readonly x1: number; readonly z0: number; readonly z1: number }
+
+/**
+ * An open container over the floor of a sink's bowl (`basin`) holding what lies in it, the same things in every room that builds the sink: each group of `things`
+ * laid on its own part of the floor (the whole floor when left out).
+ */
+function basinContents(c: Ctx, basin: BasinSpec, groups: ReadonlyArray<{ readonly things: readonly Laid[]; readonly area?: FloorArea }>): Laid[] {
+  const laid = groups.map(({ things, area }) => layOnFloor({ ...(area ?? { x0: basin.from[0], x1: basin.to[0], z0: basin.from[2], z1: basin.to[2] }), y: basin.from[1] }, things))
+  c.container({ id: 'in_basin', from: [...basin.from], to: [...basin.to], slots: laid.flatMap((l) => l.slots), contents: laid.flatMap((l) => l.contents) })
+  return laid.flatMap((l) => l.left)
+}
+
+/** Washing up at the sink's tap: the dirty dishes in `basin` go clean onto the `rack` spots, one after the other. */
+function washDishes(c: Ctx, basin: BasinSpec, rack: Vec3[]): void {
+  c.add('uses', {
+    id: 'wash_dishes', do: 'wash', fixture: 'tap', surface: 'dishes', clip: 'wash_dishes', label: 'use.wash_dishes',
+    needs: [...DISH_NEEDS], dose: { need: 0 }, dishes: { ids: [...DISHES], basin: basin.id, rack },
+  })
+}
 
 /**
  * Kitchen / bathroom tap: base, stem, curved spout toward +z and a lever part. Returns the outlet position.
@@ -36,6 +123,9 @@ function tap(c: Ctx, x: number, y: number, z: number, id: string, partId: string
   c.add('fixtures', { id, kind: 'tap', outlet, dir: [0, -1, 0], flow: 7, part: partId, tank: 'auto' })
   c.add('emitters', { id: `${id}_water`, kind: 'water', pos: outlet, dir: [0, -1, 0], source: id, size: 0.02, ...streamInto(basin, outlet) })
   c.interact(`use_${id}`, [round3(x + 0.05), round3(y + 0.126), round3(z)], { do: 'toggle_fixture', fixture: id }, 'prompt.tap', 1.3)
+  // every tap gives water to drink: in the vessel the hand holds, or from the cupped hands with both hands free
+  c.add('uses', { id: `drink_${id}`, do: 'drink', from: 'vessel', fixture: id, clip: 'drink', fillClip: 'fill_cup', label: 'use.drink_water' })
+  c.add('uses', { id: `drink_hands_${id}`, do: 'drink', from: 'hands', fixture: id, clip: 'drink_cupped_hands', label: 'use.drink_from_hands' })
   return outlet
 }
 
@@ -241,6 +331,13 @@ function counterWithBasin(c: Ctx, o: SinkOptions): BasinSpec {
   return basin
 }
 
+/** Spots on a flat drainboard from `x0` to `x1` and `z0` to `z1` at height `y`: two rows of three, front row first. */
+function drainboardSpots(x0: number, x1: number, z0: number, z1: number, y: number): Vec3[] {
+  const spots: Vec3[] = []
+  for (const k of [0.7, 0.3]) for (const j of [0.2, 0.5, 0.8]) spots.push([round3(x0 + (x1 - x0) * j), round3(y), round3(z0 + (z1 - z0) * k)])
+  return spots
+}
+
 /** Drain pipe from the basin down to a trap and back to the wall. `z` is where the drain leaves the basin. */
 /**
  * The drain under a basin: the tailpiece down from the drain at the middle of its bottom (`bottom`, the underside of the basin's floor), the trap and the arm back
@@ -276,9 +373,16 @@ export function sinkKitchen(c: Ctx): void {
   const bz0 = -hd * 0.65
   const bz1 = hd * 0.45
   const basin = counterWithBasin(c, { top, bx0, bx1, bz0, bz1, depth: KITCHEN_BASIN_DEPTH, counter: 0x7c7a78, steel: true })
-  // drainboard grooves on the right
+  // drainboard grooves on the right; the washed dishes go on it, one spot after the other along it
   for (let i = 0; i < 7; i++) c.b('metal', bx1 + 0.06, top, bz0 + 0.04 + i * 0.07, hw - 0.06, top + 0.004, bz0 + 0.052 + i * 0.07, 0x9a9ea2)
   tap(c, (bx0 + bx1) / 2, top, -hd + 0.07, 'tap', 'tap_handle', basin)
+  washDishes(c, basin, drainboardSpots(bx1 + 0.06, hw - 0.06, bz0 + 0.04, bz0 + 0.04 + 6 * 0.07 + 0.012, top + 0.005))
+  // the dishes of a meal left in the bowl, and on the counter at the left the detergent, the sponge and a clean glass to drink from
+  const counter = { x0: -hw, x1: round3(bx0 - 0.01), z0: -hd, z1: zf }
+  const onCounter = layOnFloor({ ...counter, y: top }, WASHING_THINGS)
+  c.container({ id: 'counter', from: [counter.x0, top, counter.z0], to: [counter.x1, round3(top + 0.3), counter.z1], slots: onCounter.slots, contents: onCounter.contents })
+  // a counter too narrow for the sponge (a 60 cm sink) leaves it in the bowl, after the dishes
+  basinContents(c, basin, [{ things: [...DIRTY_DISHES, ...onCounter.left] }])
   pipes(c, (bx0 + bx1) / 2, top - KITCHEN_BASIN_DEPTH, (bz0 + bz1) / 2)
   // doors
   const mid = 0.0015
@@ -340,6 +444,15 @@ export function utilitySink(c: Ctx): void {
   const tub: BasinSpec = { id: 'basin', from: [round3(x0 + 0.03), round3(tubTop - 0.276), round3(z0 + 0.03)], to: [round3(x1 - 0.03), tubTop, round3(z1 - 0.03)] }
   c.add('basins', tub)
   tap(c, 0, tubTop + 0.08, -hd + 0.08, 'tap', 'tap_handle', tub)
+  // a laundry tub has no drainboard: the washed dishes drain standing on its floor, at the end away from the washboard
+  washDishes(c, tub, drainboardSpots(round3(x1 - 0.03 - (x1 - x0) * 0.4) + 0.01, round3(x1 - 0.05), round3(z0 + 0.05), round3(z1 - 0.23), round3(tubTop - 0.276 + 0.005)))
+  // no counter round a laundry tub: a plate and a cup left dirty in it at the back, the detergent, the sponge and a clean glass at its front, clear of the rack
+  const rackX = round3(x1 - 0.03 - (x1 - x0) * 0.4)
+  const washboardZ = round3(z1 - 0.2)
+  basinContents(c, tub, [
+    { things: DIRTY_DISHES.slice(0, 2), area: { x0: tub.from[0], x1: rackX, z0: tub.from[2], z1: washboardZ } },
+    { things: WASHING_THINGS, area: { x0: round3(x0 + 0.04 + (x1 - x0) * 0.4), x1: tub.to[0], z0: washboardZ, z1: tub.to[2] } },
+  ])
   c.add('fixtures', { id: 'basin', kind: 'utility_sink', outlet: [0, round3(tubTop - 0.1), 0], dir: [0, -1, 0], flow: 12, tank: 'auto' })
 }
 

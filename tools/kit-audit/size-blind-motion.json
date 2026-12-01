@@ -37,11 +37,11 @@
       "reference": "10.1 #3; 10.2 (world.ts:4401 row)"
     },
     {
-      "file": "packages/game-destruction-three/src/engine-pieces.ts",
+      "file": "packages/game-destruction-three/src/internal.ts",
       "anchor": "<module>",
-      "match": "const STILL_SPIN = 0.45",
+      "match": "export const STILL_SPIN = 0.45",
       "risk": "medium",
-      "reference": "10.1 #5; 10.2 (engine-pieces.ts rows)"
+      "reference": "10.1 #5; 10.2 (engine-pieces.ts rows); one rule for both since spec 023 (isStillMotion, with the speed of each corner beside it)"
     },
     {
       "file": "packages/game-destruction-three/src/engine-pieces.ts",
@@ -133,13 +133,6 @@
       "match": "mesh.quaternion.slerp(this.q, Math.min(1, dt * DEBRIS_LAY_RATE))",
       "risk": "high",
       "reference": "10.1 #1, #2; 10.2 (fragments.ts rows)"
-    },
-    {
-      "file": "packages/game-destruction-three/src/pieces.ts",
-      "anchor": "<module>",
-      "match": "const STILL_SPIN = 0.45",
-      "risk": "medium",
-      "reference": "10.1 #6; 10.2 (pieces.ts row)"
     },
     {
       "file": "packages/game-destruction-three/src/renderer.ts",

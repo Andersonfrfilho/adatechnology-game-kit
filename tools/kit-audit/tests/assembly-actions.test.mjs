@@ -39,6 +39,11 @@ test('one-assembly: a plan type the house maps to a household object and the pla
   assert.deepEqual(sameObjectTypes(tables, catalog), ['fridge', 'kitchen_cabinet'])
 })
 
+test('every-action-animated: a member the union names (`| WashUseSpec`) brings the `do` of its own interface, and an unrelated interface does not', () => {
+  const types = "export type UseSpec =\n  | { id: string; do: 'fill' }\n  | WashUseSpec\n  | DrinkUseSpec\n\nexport interface WashUseSpec {\n  readonly id: string\n  readonly do: 'wash'\n  readonly dishes?: { readonly ids: string[] }\n}\n\nexport interface DrinkUseSpec {\n  readonly do: 'drink'\n}\n\nexport interface Other {\n  do: 'not_a_member'\n}"
+  assert.deepEqual(unionActions(types, 'UseSpec'), ['fill', 'wash', 'drink'])
+})
+
 test('every-action-animated: the actions come from the unions, the menu and the item clips', () => {
   const types = "export type UseSpec =\n  | { id: string; do: 'fill'; bowl: string }\n  | { id: string; do: 'relieve' }\n\nexport type Action =\n  | { do: 'toggle_part'; part: string }\n  | { do: 'sit'; seat: string }\n\nexport interface InteractionSpec {\n  action: { do: 'not_a_member' }\n}"
   assert.deepEqual(unionActions(types, 'Action'), ['toggle_part', 'sit'])
