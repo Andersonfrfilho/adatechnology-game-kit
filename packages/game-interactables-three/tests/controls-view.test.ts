@@ -11,7 +11,7 @@ const SPEC: ObjectSpec = {
   bowls: [{ id: 'water', holds: 'water', capacity: 0.8, center: [0.3, 0.045, 0.5], radius: 0.07, depth: 0.012 }],
   basins: [{ id: 'bowl', from: [-0.12, 0.26, 0], to: [0.12, 0.36, 0.24], shape: 'round', soils: true }],
 }
-const IDLE: ObjectControlsState = { screens: [], emitters: [], bowls: { water: 0 }, soil: { bowl: 'clean' }, program: null }
+const IDLE: ObjectControlsState = { screens: [], emitters: [], bowls: { water: 0 }, soil: { bowl: 'clean' }, program: null, routine: null }
 
 describe('the drawing of what the controls show', () => {
   it('lights the screen on its channel, fills the bowl to its level and shows what the basin holds, then lets go of all of it', () => {

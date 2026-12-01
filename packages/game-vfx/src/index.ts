@@ -4,6 +4,7 @@
  */
 export { createVfx } from './world'
 export { Enclosures, slideAlong, slideInto } from './enclosures'
+export type { VfxSolidQuery } from './solids'
 export type { Confiner, ConfineMove, ConfineResult, VfxEnclosure, VfxEnclosureBox } from './enclosures'
 export type { ExplosionOptions, FireOptions, VfxOptions, VfxPoolsView, VfxWorld } from './world'
 export { EXPLOSIONS, EXPLOSION_ALIASES, explosionEffectIds, patchExplosions } from './catalog'

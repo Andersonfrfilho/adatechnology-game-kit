@@ -81,7 +81,6 @@ describe('what lies on a top that tips over slides as its friction says', () => 
   })
   it('a long table on its broken end (~10 degrees, under the 22-26 degrees the friction holds): an upright can stays, a can lying on its side rolls down', () => {
     const room = laid(4.4)
-    const upright = room.spawn('can', [0.6, TOP, AT[2] - 0.15], 0)
     const lying = room.spawn('can', [0.9, TOP, AT[2] + 0.15], 0)
     // on its side, its axis across the slope: it rolls down the top
     const root = lying.root as THREE.Object3D
@@ -90,8 +89,18 @@ describe('what lies on a top that tips over slides as its friction says', () => 
     room.renderer.markMoved(lying.objectId)
     run(room, 2)
     tip(room, 4.4)
-    run(room, 8)
+    // the upright can is set on the top once it lies still on its end: what holds it there is its friction on the slope, not how it rode the table's slam onto the
+    // floor (a can standing on a top that hits the floor can be thrown over by the blow, as a real one can)
+    run(room, 3)
+    const under = room.world.raycast([0.6, 2, AT[2] - 0.15], [0, -1, 0], 3)
+    expect(under?.object).toBe('table')
+    const upright = room.spawn('can', [0.6, (under?.point[1] ?? TOP) + 0.002, AT[2] - 0.15], 0)
+    const was = (upright.root as THREE.Object3D).position.clone()
+    run(room, 5)
     expect(bottom(root)).toBeLessThan(0.1)
     expect(bottom(upright.root as THREE.Object3D)).toBeGreaterThan(0.2)
+    // it neither slid down nor went over: friction holds it where it was set
+    expect((upright.root as THREE.Object3D).position.distanceTo(was)).toBeLessThan(0.02)
+    expect(new THREE.Vector3(0, 1, 0).applyQuaternion((upright.root as THREE.Object3D).quaternion).y).toBeGreaterThan(0.95)
   })
 })

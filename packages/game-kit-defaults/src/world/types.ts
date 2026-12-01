@@ -28,6 +28,11 @@ export type KitWorldOptions = {
   readonly container: HTMLElement
   /** The game's own renderer, scene and camera; omitted, the host makes (and releases) them. */
   readonly renderer?: THREE_NS.WebGLRenderer
+  /**
+   * Which GPU the renderer the host makes asks for (`powerPreference`); default `high-performance`. Windows and macOS honour it; Chrome on Linux keeps the GPU
+   * its GPU process started on, whatever the page asks.
+   */
+  readonly powerPreference?: WebGLPowerPreference
   readonly scene?: THREE_NS.Scene
   readonly camera?: THREE_NS.PerspectiveCamera
   /** An existing destruction world, or the options of the one the host makes (seed, extra materials). */

@@ -33,6 +33,58 @@ export interface ItemControlsHost {
   emptyInside(from: Vec3Tuple, to: Vec3Tuple): number
   /** Tells the player something the object did on its own time (a wash finished). */
   say(text: string): void
+  /**
+   * The first item of one of the catalogue `ids` the player can use now: the one in the hand first, then the nearest within reach of the player (a cup on the
+   * counter, the soap on the basin). Null when there is none. A host without items to lend leaves it out (the uses that need one are then unavailable).
+   */
+  itemAt?(ids: readonly string[]): ReachedItem | null
+  /** The items of one of the catalogue `ids` lying inside the object-local box from `from` to `to` (the dishes in a sink's basin). */
+  itemsInside?(ids: readonly string[], from: Vec3Tuple, to: Vec3Tuple): readonly ReachedItem[]
+  /** Takes one dose (`dose` in the item's own unit, its usual dose when left out) out of a consumable item (detergent, soap, toothpaste). */
+  takeDose?(objectId: string, dose?: number): ItemDose
+  /** The player's body plays the hand use `clip` (a hand use of the host's catalogue: `wash_dishes`, `fill_cup`, `drink`), with the item `objectId` in the hand when given. */
+  playUse?(clip: string, objectId?: string): boolean
+  /** The hand takes the item `objectId` (a cup from the counter); false when it cannot. */
+  holdItem?(objectId: string): boolean
+  /** The item `objectId` goes down, still, at the object-local `point` (a washed plate on the drainboard, the cup back where it was). */
+  placeItem?(objectId: string, point: Vec3Tuple): boolean
+  /** How dirty the item `objectId` is now, 0 clean to 1 caked (what is left of food on a plate); the host keeps and draws it. */
+  setDirt?(objectId: string, dirt: number): void
+  /** Pours up to `litres` of `liquid` into the item `objectId` (a cup under the tap); returns the litres it took. */
+  fillItem?(objectId: string, liquid: string, litres: number): number
+  /** The player drinks up to `litres` out of the item `objectId`; returns the litres drunk. */
+  drinkItem?(objectId: string, litres: number): number
+  /** Scrubs `amount` (0..1 of a full layer) of foam onto `target` (an item's `objectId`, or a part of the body: `hands`, `hair`, `body`, `mouth`); returns the foam on it now, 0..1. */
+  lather?(target: string, amount: number): number
+  /** Runs `flowLps` litres per second of water over `target` for `dt` seconds; returns the foam left on it, 0..1. */
+  rinse?(target: string, flowLps: number, dt: number): number
+}
+
+/** An item the host lends an object's use (`ItemControlsHost.itemAt`). */
+export interface ReachedItem {
+  /** The host's id of the item in the world. */
+  readonly objectId: string
+  /** Its catalogue id. */
+  readonly itemId: string
+  /** Localized. */
+  readonly name: string
+  /** In the player's hand, within the player's reach, or inside a box of the object. */
+  readonly where: 'hand' | 'reach' | 'inside'
+  /** Where it lies now, object-local metres (the place a cup goes back to). */
+  readonly at?: Vec3Tuple
+  /** 0 clean to 1 caked. */
+  readonly dirt?: number
+  /** Share of a consumable still in it, 0 (spent) to 1 (full). */
+  readonly remaining?: number
+  /** The liquid it holds now and how much it takes full, litres. */
+  readonly liquid?: { readonly kind?: string; readonly litres: number; readonly capacity: number }
+}
+
+/** What one dose taken out of a consumable did (`ItemControlsHost.takeDose`): how much came out, whether it was less than asked, and whether it is spent now. */
+export interface ItemDose {
+  readonly taken: number
+  readonly short: boolean
+  readonly empty: boolean
 }
 
 /** One control of an object as the host lists it. */

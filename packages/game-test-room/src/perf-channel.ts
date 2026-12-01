@@ -4,7 +4,7 @@ import type { LogStore, PreviousSession, RoomLogBatch } from './log-persist'
 import { createPerfRecorder } from './perf-log'
 import type { PerfCounts } from './perf-log'
 import { observePerf } from './perf-observers'
-import { unusedCardOf } from './gpu-info'
+import { NVIDIA_CHROME_COMMAND, unusedCardOf } from './gpu-info'
 import type { GpuInfo, MachineGpu } from './gpu-info'
 
 /** Where the room posts its log for the dev server to keep on disk and watch (tools/serve-room, `ROOM_LOG_PATH`). */
@@ -36,6 +36,8 @@ export interface PerfChannel {
   warmUp(event: { readonly phase: 'start'; readonly reason: 'first' | 'lights_changed'; readonly lights: string; readonly expected: string; readonly strays: readonly string[] } | { readonly phase: 'end'; readonly ms: number; readonly failed: boolean }): void
   /** The earlier session that never ended (the tab froze or was killed), for the panel's download button. */
   readonly previous: PreviousSession | undefined
+  /** The machine's GPUs, as the dev server read them (none away from it). */
+  readonly machineGpus: Promise<readonly MachineGpu[]>
   /** The bench's GPU line: the name, and a warning when a discrete card of the machine sits idle. */
   gpuRow(): { readonly id: string; readonly name: string; readonly text: string } | undefined
   dispose(): void
@@ -160,6 +162,7 @@ export function createPerfChannel(options: PerfChannelOptions): PerfChannel {
   // the session's own lines wait for the first frame the page's loop draws: a room stepped by a script (a test, a scenario) keeps the log it always had
   let announced = false
   let idleCard: MachineGpu | undefined
+  const machine = machineGpusOf()
   const announce = (): void => {
     announced = true
     if (previous) {
@@ -174,11 +177,11 @@ export function createPerfChannel(options: PerfChannelOptions): PerfChannel {
     if (options.gpu) {
       const gpu = options.gpu
       log.add({ channel: 'perf', type: 'gpu', text: t('perf.gpu', { name: gpu.name, tier: t(`perf.gpu_tier.${gpu.tier}`), webgl: gpu.webgl }), data: { ...gpu } })
-      void machineGpusOf().then((machine) => {
+      void machine.then((machine) => {
         const card = unusedCardOf(gpu, machine)
         if (!card) return
         idleCard = card
-        log.add({ channel: 'perf', type: 'gpu_weaker', text: t('perf.gpu_weaker', { name: gpu.name, card: card.name }), data: { used: gpu.name, tier: gpu.tier, idle: card, machine } })
+        log.add({ channel: 'perf', type: 'gpu_weaker', text: t('perf.gpu_weaker', { name: gpu.name, card: card.name, command: NVIDIA_CHROME_COMMAND }), data: { used: gpu.name, tier: gpu.tier, idle: card, machine } })
       })
     }
   }
@@ -220,6 +223,7 @@ export function createPerfChannel(options: PerfChannelOptions): PerfChannel {
       log.add({ channel: 'perf', type: 'shader_warmup_end', text: t('perf.warmup_end', { ms: event.ms.toFixed(0) }), data: { ...event, ms: Math.round(event.ms) } })
     },
     previous,
+    machineGpus: machine,
     gpuRow() {
       const gpu = options.gpu
       if (!gpu) return undefined

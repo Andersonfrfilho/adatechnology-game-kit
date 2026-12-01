@@ -67,7 +67,7 @@ const GROWTH_CAP_SECONDS = 3.5
 /** Puffs of these kinds are carried by the air (smoke, dust, gas); blood and bile fall. */
 const CARRIED_KINDS: readonly boolean[] = [true, true, false, true, false]
 /** A puff outside a closed space stops this share of its size off the wall. */
-const PAD_OF_SIZE = 0.35
+export const PAD_OF_SIZE = 0.35
 /** The step `updatePuffs` hands the confiner, reused for every puff. */
 const MOVE: ConfineMove = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, pad: 0 }
 

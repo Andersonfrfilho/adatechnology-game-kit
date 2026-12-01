@@ -1,6 +1,10 @@
 import { lehmer } from './random'
+import { Solids } from './solids'
+import type { ConfineMove, ConfineResult, VfxSolidQuery } from './solids'
 import type { RandomStream } from './random'
 import type { Vec3Like } from './types'
+
+export type { ConfineMove, ConfineResult } from './solids'
 
 /** A box in the frame of a {@link VfxEnclosure}: offset from its centre along its axes, half size, and how much gets through (absent: open). */
 export interface VfxEnclosureBox {
@@ -24,16 +28,6 @@ export interface VfxEnclosure {
   readonly leak?: number
 }
 
-/** What a particle that was stopped at a wall ends up with: where it is now and the wall's outward... or inward normal it pressed on, in world space. */
-export interface ConfineResult {
-  x: number
-  y: number
-  z: number
-  /** Unit normal of the wall, pointing back to where the particle came from: the caller takes the velocity into it away. */
-  nx: number
-  ny: number
-  nz: number
-}
 
 /** Stops what the air carries at the walls of the closed spaces. `confine` answers `true` and fills `out` when a step was stopped. */
 export interface Confiner {
@@ -49,16 +43,6 @@ export interface Confiner {
   readonly out: ConfineResult
 }
 
-/** One particle's step for {@link Confiner.confineMove}: from `(x0, y0, z0)` to `(x1, y1, z1)`, kept `pad` metres off the walls. */
-export interface ConfineMove {
-  x0: number
-  y0: number
-  z0: number
-  x1: number
-  y1: number
-  z1: number
-  pad: number
-}
 
 interface Space {
   readonly cx: number
@@ -94,7 +78,7 @@ function rotation(q: readonly [number, number, number, number] | undefined): Flo
 }
 
 /**
- * The closed spaces of a world by id. Each step of a carried particle that would cross a wall is tested: through an opening it passes (a hole only at
+ * The closed spaces of a world by id, and the solids its hosts declare (`solid`). Each step of a carried particle that would cross a wall is tested: through an opening it passes (a hole only at
  * its rate), through a closed wall only at the leak; otherwise it stays on its side, put back on the wall and sliding along it.
  */
 export class Enclosures implements Confiner {
@@ -107,13 +91,19 @@ export class Enclosures implements Confiner {
   private readonly q = new Float64Array(3)
   private readonly h = new Float64Array(3)
   private readonly move: ConfineMove = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, pad: 0 }
+  private readonly solids = new Solids()
 
   constructor(seed = 0x51ed) {
     this.random = lehmer(seed)
   }
 
   get empty(): boolean {
-    return this.list.length === 0
+    return this.list.length === 0 && this.solids.empty
+  }
+
+  /** Declares or (with `null`) ends the host solids `id` answers for (a destruction world's walls): what is carried stops at them and passes only their holes. */
+  solid(id: string, query: VfxSolidQuery | null): void {
+    this.solids.set(id, query)
   }
 
   get size(): number {
@@ -203,6 +193,11 @@ export class Enclosures implements Confiner {
   }
 
   confineMove(move: ConfineMove, dt: number): boolean {
+    if (this.confineSpaces(move, dt)) return true
+    return !this.solids.empty && this.solids.stop(move, Math.min(Math.max(0, move.pad), MAX_PAD), this.out)
+  }
+
+  private confineSpaces(move: ConfineMove, dt: number): boolean {
     const list = this.list
     if (list.length === 0) return false
     const { x0, y0, z0, x1, y1, z1 } = move
