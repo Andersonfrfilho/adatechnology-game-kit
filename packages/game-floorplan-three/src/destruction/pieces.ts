@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unused-vars -- port of the team's closure: dead locals and shapes stay as delivered */
 import { assemblyPart, getAssembly } from '@adatechnology/game-destruction';
-import { DENSITY, MEMBER_CAGE, cageResidualCapacity, toDestructibleSpec, withWindowApertures } from '@adatechnology/game-floorplan-structure';
+import { CAGED_ROLES, DENSITY, MEMBER_CAGE, cageResidualCapacity, toDestructibleSpec, withWindowApertures } from '@adatechnology/game-floorplan-structure';
 import type * as THREE_NS from 'three';
 import type { DestructibleSpecOptions, Opening, StructurePart, Support } from '@adatechnology/game-floorplan-structure';
 import type { PartAperture, PartSpec } from '@adatechnology/game-contracts';
@@ -193,8 +193,8 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
                 const bars = def && def.reinforcement ? (pc.role === 'column' || pc.role === 'beam' ? { ...def.reinforcement, diameter: Math.max(def.reinforcement.diameter, MEMBER_CAGE.diameter) } : def.reinforcement) : null;
                 const cage = bars ? (pc.role === 'column' && sp.shape.kind === 'box' ? { ...bars, residualCapacity: cageResidualCapacity(sp.shape.size, bars, sp.structure?.capacity) } : { ...bars }) : null;
                 const out = cage && !sp.reinforcement ? { ...sp, reinforcement: cage } : sp;
-                // a concrete beam or pillar is made of blocks a shot or a blow knocks out where it lands, showing its bars there (MEMBER_CAGE of the structure package)
-                if (out.reinforcement && !out.units && pc.material === 'concrete' && (pc.role === 'beam' || pc.role === 'column') && sp.shape.kind === 'box') {
+                // a concrete beam, pillar or slab is made of blocks a shot or a blow knocks out where it lands, showing its bars there (MEMBER_CAGE and CAGED_ROLES of the structure package)
+                if (out.reinforcement && !out.units && pc.material === 'concrete' && CAGED_ROLES.has(pc.role) && sp.shape.kind === 'box') {
                   return { ...out, units: { size: [MEMBER_CAGE.unit, MEMBER_CAGE.unit, Math.min(...sp.shape.size)], bond: 'stack', mortar: 'concrete' } };
                 }
                 return out;
