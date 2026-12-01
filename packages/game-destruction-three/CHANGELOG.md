@@ -1,5 +1,14 @@
 # @adatechnology/game-destruction-three
 
+## 1.9.1
+
+### Patch Changes
+
+- 3421cd0: A lajota partida pelas trincas colide pelos triângulos que desenha (`userData.collidesAsDrawn`). As peças que ficaram na parede colidem como são, e as que caíram não colidem mais. Antes, a colisão era recortada por caixas em volta das peças que saíram, e essas caixas tiravam pedaços das peças vizinhas que ficaram.
+- Updated dependencies [3421cd0]
+  - @adatechnology/game-vfx@0.19.0
+  - @adatechnology/game-vfx-three@0.11.2
+
 ## 1.9.0
 
 ### Minor Changes
