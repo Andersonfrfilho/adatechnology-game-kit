@@ -471,18 +471,19 @@ function addAt(shape: FlexMatrixShape, k: Float64Array, i: number, j: number, va
   k[index] = k[index]! + value
 }
 
-/** Half of xᵀ k x, of the symmetric matrix `k` of `shape`. */
-function halfQuadratic(shape: Sparse, k: Float64Array, x: Float64Array): number {
+/** k x into `out`, of the symmetric matrix `k` of `shape` (its lower half kept: each entry below the diagonal counts for (i, j) and for (j, i)). */
+function multiply(shape: Sparse, k: Float64Array, x: Float64Array, out: Float64Array): void {
   const { n, start, rows } = shape
-  let total = 0
+  for (let j = 0; j < n; j++) out[j] = k[j]! * x[j]!
   for (let j = 0; j < n; j++) {
     const xj = x[j]!
-    if (xj === 0) continue
-    let column = 0.5 * k[j]! * xj
-    for (let p = start[j]!; p < start[j + 1]!; p++) column += k[n + p]! * x[rows[p]!]!
-    total += xj * column
+    for (let p = start[j]!; p < start[j + 1]!; p++) {
+      const i = rows[p]!
+      const value = k[n + p]!
+      out[i] = out[i]! + value * xj
+      out[j] = out[j]! + value * x[i]!
+    }
   }
-  return total
 }
 
 /**
@@ -547,7 +548,7 @@ const sparseLinear: FlexLinear = (count, pairs, last) => {
     placeOf: (i, j) => placeOf(shape, i, j),
     factor: (k, from, to) => factor(shape, k, from, to),
     substitute: (k, f) => substitute(shape, k, f),
-    halfQuadratic: (k, x) => halfQuadratic(shape, k, x),
+    multiply: (k, x, out) => multiply(shape, k, x, out),
   }
 }
 
@@ -785,15 +786,19 @@ export function assemblyFlex(input: AssemblyFlexInput): AssemblyFlex | null {
     // the parts that went take their own nodes with them
     for (const beam of beams.values()) if (!after.standing.has(beam.part.id)) for (const node of beam.nodes) for (const dof of dofsOf(node)) delta[dof] = 0
     // the drop in what the frame stores and the height of its weights from the shape it had to the one it settles in; the floor only holds its feet. Measured with the
-    // floor's own springs, a foot that slid before and grips now (or one that was lifted and is held) counted a million joules of a spring that does not exist
-    const potential = (x: Float64Array): number => {
-      let height = 0
-      for (let i = 0; i < n; i++) height += after.load[i]! * x[i]!
-      return frame.shape.halfQuadratic(after.structure, x) - height
-    }
-    const had = new Float64Array(n)
-    for (let i = 0; i < n; i++) had[i] = after.u[i]! - delta[i]!
-    released = Math.max(0, potential(had) - potential(after.u))
+    // floor's own springs, a foot that slid before and grips now (or one that was lifted and is held) counted a million joules of a spring that does not exist.
+    // With d = had - u: Π(had) - Π(u) = ½ dᵀ K d + dᵀ (K u - L), the two terms told from the change itself. Told as the difference of the two potentials, each of them
+    // a joule or more against the millijoules let go, the last digits were the order of the sums': the sparse and the dense solves of a wardrobe were 5e-6 apart in it,
+    // and how fast it falls over with them, on one Node and not on another (catalogue-frame-gives, Node 24)
+    const d = new Float64Array(n)
+    for (let i = 0; i < n; i++) d[i] = -delta[i]!
+    const kd = new Float64Array(n)
+    frame.shape.multiply(after.structure, d, kd)
+    const ku = new Float64Array(n)
+    frame.shape.multiply(after.structure, after.u, ku)
+    let change = 0
+    for (let i = 0; i < n; i++) change += d[i]! * (0.5 * kd[i]! + (ku[i]! - after.load[i]!))
+    released = Math.max(0, change)
     spin = spinOf({ frame, after, delta, released, centre: allCentre, mass: all, floor, g })
   }
 
