@@ -4,18 +4,26 @@
  * as the fluid uses of game-fluids, so a host moves the hand and the item alike for both. `body` tells the body which arms take part. Engine-agnostic and pure:
  * the host reads `pose()` each frame and acts on the events (a bite shrinks the food, the end spends it). Data in `data/hand-uses.json`; a game adds its own.
  */
+import type { WashSurface } from '@adatechnology/game-contracts'
+
 import handUsesJson from './data/hand-uses.json'
 
 /**
  * What happens at a key: a bite taken, a pill or a sip swallowed, the dressing pressed on, soap rubbed; a switch pressed (a flashlight), a flame struck (a lighter), a knob
- * turned and words spoken (a radio), a key turned in its lock.
+ * turned and words spoken (a radio), a key turned in its lock. Washing: one `dose` of what the item spends taken (soap rubbed into the hands, shampoo poured in the
+ * palm, toothpaste squeezed on the brush), foam left on the key's `surface` (`lather`), the surface held under the water (`rinse`), the foam of the mouth spat out
+ * (`spit`) and the hands shaken dry (`dry`).
  */
-export type HandUseAction = 'bite' | 'swallow' | 'apply' | 'scrub' | 'switch' | 'ignite' | 'tune' | 'talk' | 'turn'
+export type HandUseAction = 'bite' | 'swallow' | 'apply' | 'scrub' | 'switch' | 'ignite' | 'tune' | 'talk' | 'turn' | 'dose' | 'lather' | 'rinse' | 'spit' | 'dry'
 /**
- * Which arms the use takes: the item to the `mouth`, both hands together in front of the body (`two_hands`), the one `hand` that holds it raised before the chest, or
- * that arm stretched out to `reach` something ahead (a lock).
+ * Which arms the use takes: the item to the `mouth`, both hands together in front of the body (`two_hands`), the one `hand` that holds it raised before the chest,
+ * that arm stretched out to `reach` something ahead (a lock), the hand that holds it going over the other forearm, the chest and the belly (`body`, soap in the
+ * shower), or both hands up rubbing the top of the head (`scalp`, shampoo).
  */
-export type HandUseBody = 'mouth' | 'two_hands' | 'hand' | 'reach'
+export type HandUseBody = 'mouth' | 'two_hands' | 'hand' | 'reach' | 'body' | 'scalp'
+
+/** Where washing leaves foam or rinses it: the hands, the forearms, the chest and belly, the hair, the mouth, or the item itself (a toothbrush); the washing vocabulary of game-contracts. */
+export type HandUseSurface = WashSurface
 
 export interface HandUseKey {
   readonly t: number
@@ -24,6 +32,8 @@ export interface HandUseKey {
   readonly action?: HandUseAction
   /** The item is at what the use reaches for at this key (a key in its lock): `aimHandUse` moves it there when the host has a target. */
   readonly reach?: boolean
+  /** The surface a `lather`, `rinse`, `spit` or `dry` acts on. */
+  readonly surface?: HandUseSurface
 }
 
 export interface HandUseDef {
@@ -38,6 +48,8 @@ export interface HandUseDef {
 export interface HandUseEvent {
   readonly action: HandUseAction
   readonly share: number
+  /** The key's surface, when it names one. */
+  readonly surface?: HandUseSurface
 }
 
 export interface HandUsePlayer {
@@ -119,7 +131,8 @@ export const createHandUse = (def: HandUseDef): HandUsePlayer => {
       const events: HandUseEvent[] = []
       while (reached < actions.length && actions[reached]!.t <= time) {
         reached++
-        events.push({ action: actions[reached - 1]!.action!, share: reached / actions.length })
+        const key = actions[reached - 1]!
+        events.push({ action: key.action!, share: reached / actions.length, ...(key.surface ? { surface: key.surface } : {}) })
       }
       done = time >= def.duration
       return events

@@ -1,4 +1,4 @@
-import type { ItemModelBuilder } from './item-model-builder'
+import type { ItemModelBuilder } from './builder'
 
 /**
  * Authored in the kit (no team model delivered); replace when the items team delivers one.

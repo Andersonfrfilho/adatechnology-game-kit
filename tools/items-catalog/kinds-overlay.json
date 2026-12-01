@@ -2152,7 +2152,17 @@
       "dose": 8,
       "emptyKg": 0.044,
       "density": 1.02
-    }
+    },
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.0008
+      }
+    ],
+    "estimated": [
+      "parts"
+    ]
   },
   "toothpaste": {
     "kind": "hygiene",
@@ -2162,10 +2172,30 @@
       "amount": 90,
       "dose": 1,
       "emptyKg": 0.01
-    }
+    },
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.0008
+      }
+    ],
+    "estimated": [
+      "parts"
+    ]
   },
   "toothbrush": {
-    "kind": "hygiene"
+    "kind": "hygiene",
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.005
+      }
+    ],
+    "estimated": [
+      "parts"
+    ]
   },
   "deodorant": {
     "kind": "hygiene",

@@ -9206,6 +9206,58 @@
       },
       "source": "kit",
       "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit. The weapon of the same id is drawn with this model."
+    },
+    "soap": {
+      "value": {
+        "teamId": "sabonete",
+        "teamBox": [
+          0.9,
+          0.3,
+          0.5
+        ],
+        "scale": 0.1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "shampoo": {
+      "value": {
+        "teamId": "shampoo",
+        "teamBox": [
+          0.6,
+          2,
+          0.4002
+        ],
+        "scale": 0.1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "toothpaste": {
+      "value": {
+        "teamId": "pasta_dente",
+        "teamBox": [
+          0.4,
+          1.8,
+          0.3
+        ],
+        "scale": 0.1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "toothbrush": {
+      "value": {
+        "teamId": "escova_dente",
+        "teamBox": [
+          0.2,
+          1.8,
+          0.2
+        ],
+        "scale": 0.1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
     }
   },
   "stackByCategory": {
