@@ -120,6 +120,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   onCollide: (hit: JoltNS.CollideShapeResult) => void = NO_HIT
   readonly castSettings: JoltNS.ShapeCastSettings
   readonly castCollector: JoltNS.CastShapeCollectorJS
+  readonly queryAt: JoltNS.RMat44
   onCast: (hit: JoltNS.ShapeCastResult) => void = NO_HIT
   readonly subShape: JoltNS.SubShapeID
   readonly sphereShapes = new Map<number, JoltNS.Shape>()
@@ -239,6 +240,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.castCollector.Reset = () => undefined
     this.castCollector.OnBody = () => undefined
     this.castCollector.AddHit = (pointer: number) => this.onCast(J.wrapPointer(pointer, J.ShapeCastResult))
+    this.queryAt = J.RMat44.prototype.sIdentity()
     this.subShape = new J.SubShapeID()
     this.activeIds = new J.BodyIDVector()
     this.listener = threading.contactCallbacks === 'js' ? makeListener(this) : null
@@ -971,7 +973,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
       J.destroy(this.among.filter)
       this.among.filter = null
     }
-    for (const o of [this.v1, this.v2, this.r1, this.q1, this.ray, this.raySettings, this.rayCollector, this.rayClosest, this.bpFilter, this.objFilter, this.bodyFilter, this.shapeFilter, this.collideSettings, this.collideCollector, this.castSettings, this.castCollector, this.subShape, this.activeIds]) J.destroy(o)
+    for (const o of [this.v1, this.v2, this.r1, this.q1, this.ray, this.raySettings, this.rayCollector, this.rayClosest, this.bpFilter, this.objFilter, this.bodyFilter, this.shapeFilter, this.collideSettings, this.collideCollector, this.castSettings, this.castCollector, this.queryAt, this.subShape, this.activeIds]) J.destroy(o)
     if (this.ignoreFilter) J.destroy(this.ignoreFilter)
     J.destroy(this.iface)
     if (this.listener) J.destroy(this.listener)
