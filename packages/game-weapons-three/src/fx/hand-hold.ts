@@ -96,7 +96,7 @@ export const poseOf = (anchor: HandAnchor, rootQuaternion: THREE_NS.Quaternion):
   const q = rootQuaternion.clone()
   if (anchor.restTurn) {
     // the part's turn since the anchor was made, in the space of the model root
-    const turned = anchor.part.getWorldQuaternion(rootQuaternion.clone())
+    const turned = anchor.part.getWorldQuaternion(rootQuaternion.clone()).normalize()
     q.multiply(rootQuaternion.clone().invert().multiply(turned).multiply(anchor.restTurn.clone().invert()))
   }
   q.multiply(anchor.quaternion)

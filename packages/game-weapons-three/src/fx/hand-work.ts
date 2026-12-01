@@ -42,8 +42,9 @@ export const anchorsOf = (THREE: Three, model: WeaponModel, right: HandAnchor | 
   root.updateWorldMatrix(true, true)
   const palm = HAND_HOLD.palm
   const anchorAt = (part: THREE_NS.Object3D, at: THREE_NS.Vector3, quaternion: THREE_NS.Quaternion): HandAnchor => {
-    const turn = part.getWorldQuaternion(new THREE.Quaternion())
-    return { part, offset: part.worldToLocal(root.localToWorld(at.clone())), quaternion, restTurn: root.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn) }
+    // a part under the model's unevenly scaled body has a sheared world matrix, and the turn read from it is not a unit quaternion: normalised, or the hand's turn drifts off a rotation as the part moves
+    const turn = part.getWorldQuaternion(new THREE.Quaternion()).normalize()
+    return { part, offset: part.worldToLocal(root.localToWorld(at.clone())), quaternion, restTurn: root.getWorldQuaternion(new THREE.Quaternion()).normalize().invert().multiply(turn) }
   }
   return (kind, partId) => {
     const part = partId ? ((parts as unknown as Record<string, THREE_NS.Object3D | undefined>)[partId] ?? null) : null
