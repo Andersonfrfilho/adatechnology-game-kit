@@ -162,8 +162,7 @@ export const cutPlateMesh = (THREE: typeof THREE_NS, mv: MeshVis, chip: PlateChi
   let geometry: THREE_NS.BufferGeometry
   const taken: TakenPiece[] = []
   if (prior.pieces && prior.gone && prior.cracked && look.fracture) {
-    // a brittle plate loses the pieces the chip took, along its cracks, and they fall as those pieces; what collides is cut by the boxes round them, so nothing unseen
-    // holds anything up; the cracks run on out of the hole between pieces that stay
+    // a brittle plate loses the pieces the chip took, along its cracks, and they fall as those pieces; the cracks run on out of the hole between pieces that stay
     for (const i of piecesIn(prior.pieces, rect).filter((k) => !prior.gone!.has(k))) {
       prior.gone.add(i)
       const o = prior.pieces[i]!.outline
@@ -173,6 +172,8 @@ export const cutPlateMesh = (THREE: typeof THREE_NS, mv: MeshVis, chip: PlateChi
     }
     for (const key of crackAround(prior.pieces, prior.gone, { u: centre[u]!, v: centre[v]!, spacing: look.fracture.spacing })) prior.cracked.add(key)
     geometry = fracturedGeometry(THREE, box, { frame, pieces: prior.pieces, gone: prior.gone, cracked: prior.cracked }, colors)
+    // the boxes round the pieces gone take slivers of the pieces that stay: what collides is the triangles drawn, the pieces exactly
+    mesh.userData.collidesAsDrawn = true
   } else {
     prior.cuts.push(rect)
     geometry = plateGeometry(THREE, box, plateBoxes(box, frame, prior.cuts), colors)
@@ -228,6 +229,7 @@ const takenPiece = (THREE: typeof THREE_NS, mesh: THREE_NS.Mesh, piece: { frame:
 /** The plate drawn whole again (the world was reset): the solids its builder listed come back; the geometry goes back with the mesh's own (`Visuals.restoreMesh`). */
 export const uncutPlate = (mv: MeshVis): void => {
   if (!mv.plateCuts) return
+  delete mv.mesh.userData.collidesAsDrawn
   if (mv.plateCuts.solids === undefined) delete mv.mesh.userData.solids
   else mv.mesh.userData.solids = mv.plateCuts.solids
   delete mv.plateCuts
