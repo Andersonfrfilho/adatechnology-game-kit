@@ -128,7 +128,11 @@ const gripFrame = (THREE: Three, up: THREE_NS.Vector3, side: 1 | -1): THREE_NS.Q
 }
 
 /** The palm under a forend (palm up, back of the hand down), the fingers going to the right and closing up its right side, the thumb forward along its left. `tilt` raises the fingers, so the wrist is below and to the left: the forearm comes from under the gun. */
-const forendFrame = (THREE: Three, tilt = 0): THREE_NS.Quaternion => handFrame(THREE, V(THREE, 0, Math.sin(tilt), Math.cos(tilt)), V(THREE, 0, -Math.cos(tilt), Math.sin(tilt)))
+const forendFrame = (THREE: Three, tilt = 0): THREE_NS.Quaternion => {
+  const fingers = V(THREE, 0, Math.sin(tilt), Math.cos(tilt))
+  const back = V(THREE, 0, -Math.cos(tilt), Math.sin(tilt)).applyAxisAngle(fingers, Number(process.env.FOREND_ROLL ?? 0))
+  return handFrame(THREE, fingers.applyAxisAngle(V(THREE, 0, 1, 0), Number(process.env.FOREND_YAW ?? 0)), back.applyAxisAngle(V(THREE, 0, 1, 0), Number(process.env.FOREND_YAW ?? 0)))
+}
 
 /** The hold of a gallery model: the right hand on the pistol grip, the left on the forend (or wrapped under the right on a handgun), on the pump of a pump gun, on the magazine while it is changed. */
 export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: number): Hold {
@@ -174,7 +178,10 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
   } else if (frames) {
     const handguardHeight = frames.receiverHeight * 0.8
     const x = frames.receiverEnd + (frames.handguardEnd - frames.receiverEnd) * HAND_HOLD.forendAt
-    left = { part: root, offset: toRoot(x, frames.barrelY - handguardHeight / 2 - HAND_HOLD.palm - HAND_HOLD.forendDrop, 0), quaternion: forendFrame(THREE, HAND_HOLD.forendTilt) }
+    const quaternion = forendFrame(THREE, HAND_HOLD.forendTilt)
+    // the palm lies against the handguard on the side it faces: under it, and toward the side the hand rolls to
+    const away = V(THREE, 0, 1, 0).applyQuaternion(quaternion).multiplyScalar(handguardHeight / 2 + HAND_HOLD.palm + HAND_HOLD.forendDrop)
+    left = { part: root, offset: toRoot(x, frames.barrelY, 0).add(away), quaternion }
   }
   if (left && parts.mag) {
     const box = new THREE.Box3().setFromObject(parts.mag)
