@@ -204,7 +204,8 @@ if (room.audio && params.get('localaudio') !== '0' && location.protocol.startsWi
 
 // the player's body (the team game's player, @adatechnology/game-characters-three): seen in third person, hidden in first. V toggles.
 // The first person stays the default; pages that load an area (`window.__THREE` is for them) may start in third.
-room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE), defaultCharacterClips()))
+// ?body=fem dresses the player in the female body of the same preset (the actions are validated on both)
+room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, params.get('body') === 'fem' ? { spec: { fem: true } } : {}), defaultCharacterClips()))
 if (params.get('cam') === 'third') room.setCameraMode('third')
 // V is the camera; say it once, in the room's language
 room.log.add({ channel: 'action', type: 'hint', text: locale === 'en' ? 'Press V for 1st/3rd person (your body shows in the 3rd).' : 'Aperte V para 1ª/3ª pessoa (seu corpo aparece na 3ª).' })

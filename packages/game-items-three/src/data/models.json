@@ -2488,5 +2488,45 @@
       0.553
     ],
     "scale": 0.092308
+  },
+  {
+    "id": "soap",
+    "teamId": "sabonete",
+    "teamBox": [
+      0.9,
+      0.3,
+      0.5
+    ],
+    "scale": 0.1
+  },
+  {
+    "id": "shampoo",
+    "teamId": "shampoo",
+    "teamBox": [
+      0.6,
+      2,
+      0.4002
+    ],
+    "scale": 0.1
+  },
+  {
+    "id": "toothpaste",
+    "teamId": "pasta_dente",
+    "teamBox": [
+      0.4,
+      1.8,
+      0.3
+    ],
+    "scale": 0.1
+  },
+  {
+    "id": "toothbrush",
+    "teamId": "escova_dente",
+    "teamBox": [
+      0.2,
+      1.8,
+      0.2
+    ],
+    "scale": 0.1
   }
 ]

@@ -1,4 +1,4 @@
-import type { ItemModelBuilder } from './registry'
+import type { ItemModelBuilder } from './builder'
 
 const SORI = 0.18
 const TIP = 9.8

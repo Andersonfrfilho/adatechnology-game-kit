@@ -80,7 +80,9 @@
         "coconut_water",
         "cooking_oil",
         "alcohol_70",
-        "fuel_jerrycan"
+        "fuel_jerrycan",
+        "shampoo",
+        "toothpaste"
       ],
       "rule": {
         "hollow": true,
@@ -215,6 +217,14 @@
     "condensed_milk": {
       "liquid": "honey",
       "fill": 0.9
+    },
+    "shampoo": {
+      "liquid": "shampoo",
+      "fill": 0.9
+    },
+    "toothpaste": {
+      "liquid": "toothpaste",
+      "fill": 0.85
     }
   },
   "shapes": {

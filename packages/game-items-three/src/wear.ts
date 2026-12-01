@@ -1,9 +1,24 @@
 import type * as THREE_NS from 'three'
 
+import { freshness } from '@adatechnology/game-items'
+import type { Freshness, ItemDef, ItemRules } from '@adatechnology/game-items'
+
 import type { ItemMaterialData } from './kit'
 
 /** 0 new, 1 used, 2 spoiled (the three stages of the showcase). */
 export type WearStage = 0 | 1 | 2
+
+/** The wear an item shows by how fresh it is: fresh is new, stale is used, spoiled and rotten are spoiled. */
+export const wearOfFreshness = (state: Freshness): WearStage => (state === 'fresh' ? 0 : state === 'stale' ? 1 : 2)
+
+/** The storage an item's age is read in when the stack says nothing else (the age a find is rolled with is already its effective age). */
+const AGED_IN = 'ambient'
+
+/** The wear of an item `ageDays` old (a find's `data.ageDays`): 0 for an item that does not spoil. */
+export function wearOfAge(item: Pick<ItemDef, 'shelfLife'>, ageDays: number, rules?: ItemRules): WearStage {
+  if (item.shelfLife === undefined || ageDays <= 0) return 0
+  return wearOfFreshness(freshness(item as ItemDef, { ageDays, since: 0, storage: AGED_IN, storedAt: 0 }, 0, rules ? { rules } : {}))
+}
 
 /** The colour each material tag turns toward as it wears (`STAGE_TARGET` of the showcase). */
 export const WEAR_TARGET: Readonly<Record<string, number>> = { food: 0x5d6b2e, metal: 0x7a3e1d, wood: 0x3f3326, cloth: 0x4a4033, plastic: 0x6b6556, paper: 0x8a7a52, glass: 0x55503a }

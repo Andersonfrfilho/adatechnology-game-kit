@@ -82,6 +82,8 @@ export type { BodySoundRule, CharacterSound, CharacterSoundOptions, CharacterSou
 export { createPlayerAvatar } from './player/avatar'
 export { BODY_SLOT_CLEARANCE, createBodySlots } from './player/body-slots'
 export type { BodySlotName } from './player/body-slots'
+export { createBodyFoam, createFoamClusters } from './player/body-foam'
+export type { BodyFoam, BodyFoamAmounts, BodyFoamAnchors, BodyFoamSurface, FoamPlace } from './player/body-foam'
 export type { AvatarEvent, AvatarItemUsePose, AvatarUpdate, PlayPoseOptions, PlayerAvatar, PlayerAvatarColors, PlayerAvatarOptions, PlayerAvatarSpec } from './player/avatar'
 export type { AvatarViewMode } from './player/head-hiding'
 export type { AvatarViewOptions } from './player/avatar'
