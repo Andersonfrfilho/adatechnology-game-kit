@@ -1,13 +1,8 @@
-import type { DestructionWorld, RayHitInto, RaycastOptions } from '@adatechnology/game-destruction'
+import type { DestructionWorld, RayHitInto } from '@adatechnology/game-destruction'
 import type { VfxSolidQuery } from '@adatechnology/game-vfx'
 
 /** A step that starts this close to a solid's surface starts inside it (smoke sunk into a slab): it is let out, not held. */
 const INSIDE = 1e-4
-/**
- * What stops the air: walls, floors, the ground and what stands (furniture, a car). A loose piece in flight or lying in the rubble (`skipLoose`: the pieces a blast or a
- * break cut off) does not: smoke goes round a falling brick, it is not held behind it.
- */
-const AIR_RAY: RaycastOptions = { skipLoose: true }
 
 /**
  * The destruction world as solids for the air (`VfxWorld.solid`): a step of smoke or dust stops where the world's ray meets a part. The world's ray
@@ -30,7 +25,7 @@ export function worldAirSolids(world: DestructionWorld): VfxSolidQuery {
     direction[0] = dx / length
     direction[1] = dy / length
     direction[2] = dz / length
-    if (!world.raycastInto(origin, direction, length, met, AIR_RAY) || met.distance < INSIDE) return false
+    if (!world.raycastInto(origin, direction, length, met) || met.distance < INSIDE) return false
     hit.x = met.point[0]
     hit.y = met.point[1]
     hit.z = met.point[2]

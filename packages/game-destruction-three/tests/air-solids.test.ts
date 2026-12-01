@@ -1,5 +1,4 @@
-// The air's solids (`worldAirSolids`): what stops a step of smoke is what stands (a wall, the ground, what a building is made of), not a loose piece a blast threw, and
-// asking costs no allocation per step (the air asks once per puff per frame: a new hit object per ask was most of the bytes of a smoky frame).
+// The air's solids (`worldAirSolids`): a step of smoke stops at a wall and on the ground, at the same point and normal as the world's ray, and asking costs no hit object per step (the air asks once per puff per frame: a new hit object per ask was most of the bytes of a smoky frame).
 import { getHeapStatistics } from 'node:v8'
 
 import { createDestruction } from '@adatechnology/game-destruction'
@@ -51,19 +50,12 @@ describe('worldAirSolids: what stops the air', () => {
     expect(hit.ny).toBeCloseTo(1, 6)
   })
 
-  it('a loose piece (one a blast or a break cut off) does not stop the air: smoke goes round it', () => {
-    const { world, loose } = scene()
-    // the back board, cut loose, stands 0.3 m behind where the boards were put (3, 1, 0): the world's ray meets it, the air passes it
-    expect(world.raycast([3, 1, -0.6], [0, 0, 1], 0.4)?.object).toBe(loose)
-    expect(worldAirSolids(world)(step(3, 1, -0.6, 3, 1, -0.2), hitOf())).toBe(false)
-  })
-
   it('a step in open air meets nothing', () => {
     const { world } = scene()
     expect(worldAirSolids(world)(step(0, 1, 2, 0, 1.01, 2), hitOf())).toBe(false)
   })
 
-  it('asking near a declared solid costs less than the plain world ray per step: no hit object, no loose piece looked at', () => {
+  it('asking near a declared solid costs less than the plain world ray per step: no hit object', () => {
     const { world } = scene()
     const solid = worldAirSolids(world)
     const hit = hitOf()
