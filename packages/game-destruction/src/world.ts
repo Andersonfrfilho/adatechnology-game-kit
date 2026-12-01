@@ -3485,8 +3485,6 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /** A part that carries nothing (`structure.role` absent or `none`): trim, or any part of a loose thing. */
   const isTrim = (p: PartRT): boolean => (p.spec.structure?.role ?? 'none') === 'none'
-  /** A joint that fixes trim on a part that carries (a baseboard on a wall, a paving slab on the ground): the seams of a loose thing (a can's welds) are not one. */
-  const fixesTrim = (o: ObjRT, j: JointRT): boolean => isTrim(o.parts[j.ia]) !== isTrim(o.parts[j.ib])
 
   /**
    * Trim held flat on a part that carries by its whole back (`BONDING_JOINTS`: a ceramic tile in its adhesive on a wall, an MDF or wood skirting board nailed to it),
@@ -3562,8 +3560,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (holdsEmbedded(o, j)) continue
       if (bondsPlate(o, j)) continue
       if (near && jointReach(o, j, near) > Math.max(radius, jointReachLimit(o, j))) continue
-      // a blast shakes loose the trim fixed on a part (a baseboard, a paving slab: no structure of its own) only near it, not along the whole wall
-      if (blast && fixesTrim(o, j) && jointReach(o, j, blast.point) > Math.max(blast.reach, jointReachLimit(o, j))) continue
+      // a blast shakes loose only the joints near it: the trim fixed on a part (a baseboard, a paving slab) and the ends of a long member alike
+      if (blast && jointReach(o, j, blast.point) > Math.max(blast.reach, jointReachLimit(o, j))) continue
       j.st.hp -= span === undefined ? amount : Math.min(amount, j.st.maxHp) * Math.min(1, span / Math.max(jointLength(o, j), 1e-6))
       // the bed of a wall on its foundation holds while most of its length is whole: blasts at a few places along it break those stretches, not the bed
       if (j.st.hp <= 0 && blast && span !== undefined && onFoundation(o, j) && wornShare(o, j, blast.point, span) < JOINT_OPEN_SHARE) j.st.hp = Math.min(j.st.maxHp, 1)
@@ -5350,10 +5348,12 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         if (share >= 1) checkIgnite(o, p, src)
       }
     }
-    // a blast loosens a long joint (the mortar bed of a wall) over the stretch it breaks, not all along it; the trim on the part only within that stretch
-    // (a grenade at a pillar's foot does not shake loose the baseboards and the paving at the other end of the wall)
+    // a blast loosens a long joint (the mortar bed of a wall) over the stretch it breaks, not all along it, and of a part longer than that stretch only the joints within
+    // it: a grenade at a pillar's foot does not shake loose the baseboards and the paving at the other end of the wall, nor one by the middle of a rafter its bolts at the
+    // eave and the ridge or the tiles it carries a few metres up the slope. A part no longer than the stretch moves whole under the wave (a cushion off its sofa)
     const stretch = 2 * BREACH_BLAST_REACH * Math.cbrt(Math.max(0, energy) / 1000)
-    wearJoints(o, p, Ein * 0.5, undefined, 0, src, false, stretch, { point, reach: stretch })
+    const longest = Math.max(p.dims[0], p.dims[1], p.dims[2])
+    wearJoints(o, p, Ein * 0.5, undefined, 0, src, false, stretch, { point, reach: longest > stretch ? stretch : Math.max(stretch, dist + longest) })
     const amount = (share !== undefined ? share * p.st.maxHp + wave.shock * DMG_PER_J : Ein * DMG_PER_J) * (mat.damageScale?.explosive ?? 1)
     if (blastFrontSpeed > 0 && dist > 0 && mat.tags?.includes('glass')) {
       frontQueue.push({ o, p, due: time + dist / blastFrontSpeed, amount, fragEnergy: Ein * 0.3, point, ...(src !== undefined ? { src } : {}) })
