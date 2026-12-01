@@ -115,3 +115,57 @@ describe('the hands free for the cupped hands count the thing in the other hand'
     expect(seen.free).toBe(false)
   })
 })
+
+/** A small box item: a fork with its use, or a bowl of food that is eaten. */
+const smallItem = (id: string, use: TestRoomItem['use']): TestRoomItem => ({
+  id,
+  name: id,
+  group: 'Test',
+  build: (T) => {
+    const root = new T.Group()
+    const body = new T.Mesh(new T.BoxGeometry(0.12, 0.04, 0.12), new T.MeshStandardMaterial())
+    body.name = 'body'
+    body.position.set(0, 0.02, 0)
+    root.add(body)
+    return root
+  },
+  spec: { name: id, parts: [{ id: 'body', material: 'plastic', mass: 0.2, shape: { kind: 'box', size: [0.12, 0.04, 0.12] }, position: [0, 0.02, 0] }], joints: [] },
+  ...(use ? { use } : {}),
+})
+const FORK = smallItem('test_fork', { clip: 'eat_with_cutlery', consumes: false, effect: { id: 'eat_with' } })
+const BOWL = smallItem('test_bowl', { clip: 'eat_food', consumes: true, effect: { id: 'consume_nutrition', satiety: 20, hydration: 0 } })
+
+describe('eating with cutlery: the fork in the working hand, the food in the other', () => {
+  const setup = (withFood: boolean) => {
+    const room = makeRoom({ catalog: [...demoItems('en'), FORK, BOWL], scenery: { table: null, shelf: null } })
+    room.spawn('test_fork', [0.25, 0, -0.9], 0)
+    const bowl = withFood ? room.spawn('test_bowl', [-0.25, 0, -0.9], 0) : null
+    for (let k = 0; k < 30; k++) room.update(1 / 60)
+    room.look([0.25, 1.0, 0], [0.25, 0.02, -0.9])
+    room.grab()
+    for (let k = 0; k < 10; k++) room.update(1 / 60)
+    if (withFood) {
+      room.look([-0.25, 1.0, 0], [-0.25, 0.02, -0.9])
+      room.grab()
+      for (let k = 0; k < 10; k++) room.update(1 / 60)
+    }
+    return { room, bowl }
+  }
+
+  it('the fork eats the food of the other hand: its effect, and the food is gone at the end; the fork stays', () => {
+    const { room, bowl } = setup(true)
+    expect(room.useItem('eat_with_cutlery')).toBe(true)
+    for (let k = 0; k < 300; k++) room.update(1 / 60)
+    const used = room.log.entries({ type: 'used_item' })
+    expect(used).toHaveLength(1)
+    expect(used[0]?.text).toContain('test_bowl')
+    expect(room.spawned().some((o) => o.objectId === bowl?.objectId)).toBe(false)
+    expect(room.spawned().some((o) => o.itemId === 'test_fork')).toBe(true)
+  })
+
+  it('without food in the other hand the fork does nothing, and the player is told', () => {
+    const { room } = setup(false)
+    expect(room.useItem('eat_with_cutlery')).toBe(false)
+    expect(room.log.entries({ type: 'used_item' })).toEqual([])
+  })
+})

@@ -67,7 +67,7 @@ import { followHeldTarget } from './held-follow'
 import { createContentsHand, GRAB_REACH } from './contents-take'
 import { createPieceLift, heaviestMaterialOf, liveMassOf, specMassOf } from './piece-lift'
 import { createHeldHands, holsterEventOf } from './held-hands'
-import { createOffHand, heldWith } from './held-items'
+import { createOffHand, CUTLERY_CLIP, heldWith } from './held-items'
 import { slamHitOf } from './slam-hit'
 import { createLentHands } from './hand-seat'
 import { createFirstPersonLayer } from './first-person-layer'
@@ -3013,6 +3013,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const lift = createPieceLift(THREE, maxCarry, (objectId) => renderer.loadOn(objectId).kg)
   const offHand = createOffHand({
     THREE,
+    camera,
+    presenting: () => useItemName === CUTLERY_CLIP && useItemPlayer !== null,
     aimed: () => (aim(), oneHandPiece(rayWorld([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], GRAB_REACH)?.object)),
     shoulder: (hand) => avatar?.shoulder?.(hand).getWorldPosition(pocketAt).toArray() ?? null,
     yaw: () => player.yaw,
@@ -3193,6 +3195,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const useByHand = (e: Entry, use: ModuleItemUse): boolean => {
     const def = handUseDefs.find((d) => d.id === use.clip)
     if (!def || (useItemPlayer && !useItemPlayer.done)) return false
+    // a fork eats what the other hand holds: that food's effect and its portion, the fork stays
+    const food = use.clip === CUTLERY_CLIP ? foodOf(offHand.piece?.objectId) : null
+    if (use.clip === CUTLERY_CLIP && !food) return (say(t('hud.food_in_other_hand')), false)
     // a key goes to the lock of the leaf in reach the eye rests on, and turns in the air without one
     const lock = def.body === 'reach' && keyLeaf() ? (aim(), rayWorld(aimO, aimD, DOOR_REACH)) : null
     let effect: string | undefined
@@ -3201,13 +3206,20 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     useItemName = def.id
     action('use_item', t('act.use_item', { name: e.name, use: S.text[`use.${def.id}`] ?? def.id }), { objectId: e.so.objectId, itemId: e.so.itemId, data: { use: def.id } })
     handUseEnd = () => {
-      const moved = vitals.used(use)
-      const told = `${t(use.consumes ? 'act.used_up' : 'act.used', { name: e.name, effect: effect ? t(effect) : handUseEffectText(use, t) })}${moved ? ` · ${moved}` : ''}`
+      const eaten = food?.item?.use ?? use
+      const moved = vitals.used(eaten)
+      const told = `${t(eaten.consumes ? 'act.used_up' : 'act.used', { name: food?.name ?? e.name, effect: effect ? t(effect) : handUseEffectText(eaten, t) })}${moved ? ` · ${moved}` : ''}`
       say(told)
       action('used_item', told, { objectId: e.so.objectId, itemId: e.so.itemId, data: { use: def.id, consumes: use.consumes, ...(use.effect ? { effect: use.effect.id, ...use.effect } : {}), hunger: vitals.body.state.hunger, thirst: vitals.body.state.thirst, health: vitals.body.state.health } })
-      if (use.consumes) removeEntry(e.so.objectId)
+      if (eaten.consumes && food) offHand.release()
+      if (eaten.consumes) removeEntry((food ?? e).so.objectId)
     }
     return true
+  }
+  /** The entry of a thing that is eaten (its use eats it), or null. */
+  const foodOf = (objectId: string | undefined): Entry | null => {
+    const entry = objectId ? entryOf(objectId) : undefined
+    return entry?.item?.use?.effect?.id === 'consume_nutrition' ? entry : null
   }
 
   const useItem = (useId: string): boolean => {

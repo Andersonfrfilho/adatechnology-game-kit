@@ -9,8 +9,13 @@ import type { BodyHand } from '@adatechnology/game-player'
 
 import { oneHandCarryPose } from './carry-poses'
 
+/** The hand use of a fork or spoon (game-items `eat_with_cutlery`): it eats the food the other hand holds. */
+export const CUTLERY_CLIP = 'eat_with_cutlery'
+
 /** How closed the fingers are on a small thing carried in one hand. */
 const CARRY_GRIP = 0.85
+/** Where the other hand holds its thing before the chest to be eaten from (a plate under the fork), camera space for the left hand; the right is its mirror. */
+const BEFORE_CHEST: readonly [number, number, number] = [-0.06, -0.34, -0.4]
 
 /** A piece of the world as this needs it. */
 export type OffHandPiece = {
@@ -21,6 +26,10 @@ export type OffHandPiece = {
 
 export type OffHandDeps = {
   readonly THREE: typeof THREE_NS
+  /** The eye: the hand holds its thing before it while the working hand eats from it (`presenting`). */
+  readonly camera: THREE_NS.Object3D
+  /** The working hand eats from this hand's thing now (a fork to the plate): the hand brings it before the chest. */
+  presenting(): boolean
   /** What the eye aims at that one hand can take now (light and short enough), or null. */
   aimed(): OffHandPiece | null
   /** The shoulder of a hand, world space; null for a body without one. */
@@ -65,9 +74,14 @@ export function createOffHand(deps: OffHandDeps): OffHand {
   const middle = new deps.THREE.Vector3()
   const point: [number, number, number] = [0, 0, 0]
 
+  const front = new deps.THREE.Vector3()
   const carryPose = (side: BodyHand): ReturnType<typeof oneHandCarryPose> | null => {
     const shoulder = deps.shoulder(side)
-    return shoulder ? oneHandCarryPose(side, shoulder, deps.yaw()) : null
+    const pose = shoulder ? oneHandCarryPose(side, shoulder, deps.yaw()) : null
+    if (!pose || !deps.presenting()) return pose
+    deps.camera.updateMatrixWorld(true)
+    deps.camera.localToWorld(front.set(side === 'L' ? BEFORE_CHEST[0] : -BEFORE_CHEST[0], BEFORE_CHEST[1], BEFORE_CHEST[2]))
+    return { position: [front.x, front.y, front.z], quaternion: pose.quaternion }
   }
   const letGo = (): OffHandPiece | null => {
     const was = piece
