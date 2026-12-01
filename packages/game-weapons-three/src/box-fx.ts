@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import type { GunshotSpace } from './audio/gunshot'
 import { FIRST_PERSON_LAYER } from '@adatechnology/game-contracts'
-import type { EffectSink, HandPose, HandSeat, HandTargets, HostEvent, HostTool, MuzzlePose, ToolHand } from '@adatechnology/game-contracts'
+import type { EffectSink, HandPose, HandSeat, HandTargets, HoldFrame, HostEvent, HostTool, MuzzlePose, ToolHand } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
 import type { LightBudget, RenderPools } from '@adatechnology/game-render-three'
 import { createRng, muzzleEnergy } from '@adatechnology/game-weapons'
@@ -64,11 +64,11 @@ export interface WeaponFxOptions {
   /** Where the world is (distance from a point along a direction to the first surface, or null): the weapon in the hands comes back from a wall it would go through. */
   contact?: LaserRaycast
   /** Where the body holds the tool (`ModuleHost.holdFrame`): third person draws it there at its real size. */
-  bodyHold?: () => HandPose | null
+  bodyHold?: () => HoldFrame | null
   /** The places of the body (`ModuleHost.bodySlot`): a pack the body wears (the tanks of a flamethrower) hangs on its `back` while the gun is in the hands. */
   bodySlot?: (slot: string) => HandPose | null
   /** Where the body holds a tool in the left hand (`ModuleHost.holdFrame('L')`), for the left hand's weapon with a weapon in each hand; without it, a body's left shoulder under the eye. */
-  leftBodyHold?: () => HandPose | null
+  leftBodyHold?: () => HoldFrame | null
   /** Whether the view is the player's own eye: the gallery's guns are then framed in the view (`VIEW_HOLD`) instead of held on the body. */
   firstPerson?: () => boolean
   /** The lens the host draws the first-person layer with (`ModuleHost.setViewmodelFov`): the gun in the hands sets the one of its family, and null when it leaves the view. */

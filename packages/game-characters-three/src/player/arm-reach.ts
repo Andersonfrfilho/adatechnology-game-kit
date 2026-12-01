@@ -84,6 +84,8 @@ export type ArmReach = {
   restore(): void
   /** Where a hand is now (world space, `HandPose`): the palm and the hand's turn, as the pose and the last `apply` left them inside the arm's range. */
   handPose(side: Side): HandPose
+  /** The arm's length from the shoulder joint to the middle of the palm, stretched, metres of the world (the rig's own bones, at the body's scale). */
+  length(side: Side): number
 }
 
 /**
@@ -384,5 +386,10 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     },
     handPose: (side) => poseOfHand(side),
     restore,
+    length(side) {
+      arms[side].g.updateWorldMatrix(true, false)
+      const { upper: up, fore, palm } = lengthsOf(arms[side])
+      return up + fore + palm
+    },
   }
 }
