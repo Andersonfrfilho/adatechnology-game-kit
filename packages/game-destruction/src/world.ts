@@ -437,6 +437,12 @@ interface ObjRT {
   anyAnchor: boolean
   /** Creation order of the object in this world: breaks ties between parts that go off at the same time. */
   order: number
+  /** The last short ray that gathered the object from the ray grid (`objectsNear`): an object in several cells is asked once. */
+  rayStamp: number
+  /** The object's place in `objects`' order (`slots`), as the ray grid last read it: what it sorts what it gathered by. */
+  raySlot: number
+  /** The object moved since the ray grid last placed it (`markMoved`). */
+  rayMoved: boolean
   /** The pose the host gave (`add`, `setTransform`); `st.position`/`st.rotation` are this with the soil's settlement and tilt on top. */
   base: { pos: Vec3; rot: Quat }
   /** The ground under the object (`DestructibleSpec.soil`), when it has foundations on it. */
@@ -775,6 +781,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       objectsRevision++
     }
   }
+  // the objects that moved (their pose, a part's pose) since the ray grid last placed them (`objectsNear`): a list and a flag, not a set, walked by index
+  const movedObjects: ObjRT[] = []
+  const markMoved = (o: ObjRT): void => {
+    if (o.rayMoved) return
+    o.rayMoved = true
+    movedObjects.push(o)
+  }
   // copy-on-write: `on`/`off` swap the array, so an `emit` walks the list it found even if a listener subscribes or leaves meanwhile
   const listeners = new Map<string, readonly ((e: DestructionEvent) => void)[]>()
   let cur: DestructionEvent[] = []
@@ -944,7 +957,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const st: ObjectState = { id, position: [pos[0], pos[1], pos[2]], rotation: [rot[0], rot[1], rot[2], rot[3]], parts: [], joints: [], groups: [], destroyed: false }
     if (spec.name !== undefined) st.name = spec.name
     const o: ObjRT = {
-      id, spec, st, parts: [], byId: new Map(), idx: new Map(), joints: [], jointMap: new Map(), byPart: new Map(), bc: [0, 0, 0], br: 0, active: false, tmp: [], hasStructure: false, dirty: false, maxStress: 0, collapsed: new Set(carry?.collapsed ?? []), unanchored: new Set(carry?.unanchored ?? []), unsup: [], anyAnchor: false, order: ++orderCounter, loose: carry?.loose ?? false, cast: new Map(),
+      id, spec, st, parts: [], byId: new Map(), idx: new Map(), joints: [], jointMap: new Map(), byPart: new Map(), bc: [0, 0, 0], br: 0, active: false, tmp: [], hasStructure: false, dirty: false, maxStress: 0, collapsed: new Set(carry?.collapsed ?? []), unanchored: new Set(carry?.unanchored ?? []), unsup: [], anyAnchor: false, order: ++orderCounter, rayStamp: 0, raySlot: 0, rayMoved: false, loose: carry?.loose ?? false, cast: new Map(),
       base: { pos: [pos[0], pos[1], pos[2]], rot: [rot[0], rot[1], rot[2], rot[3]] },
     }
     for (const ps of spec.parts) {
@@ -1819,6 +1832,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /** The settled pose: tilted about the pivot by the slopes of the base, then down by the settlement; `st.position`/`rotation` follow. */
   const applySoilPose = (o: ObjRT) => {
+    markMoved(o)
     const so = o.soil
     if (!so) {
       o.st.position = [o.base.pos[0], o.base.pos[1], o.base.pos[2]]
@@ -2946,14 +2960,20 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     partGrids.set(o, { count: o.parts.length, poses, grid })
     return grid
   }
-  /** The parts a ray in the object's frame may meet: on a big object only the ones near it (the same result: the others miss their spheres). */
-  const partsAlong = (o: ObjRT, lo: Vec3, ld: Vec3, maxDist: number): readonly PartRT[] => {
+  /**
+   * The parts a ray in the object's frame may meet, on a big object only the ones near it (the same result: the others miss their spheres): written into the
+   * first places of `gridParts`, and the answer is how many; -1 for the plain scan of `o.parts`. A count, never a truncated length (see `PartGrid`).
+   */
+  const partsAlong = (o: ObjRT, lo: Vec3, ld: Vec3, maxDist: number): number => {
     // a ray of NaN (a body that blew up) keeps the plain scan, which answers nothing without throwing
-    if (o.parts.length < PART_GRID_MIN_PARTS || !lo.every(Number.isFinite) || !ld.every(Number.isFinite)) return o.parts
-    partGridOf(o).candidates(lo, ld, maxDist, gridCandidates)
-    gridParts.length = 0
-    for (let i = 0; i < gridCandidates.length; i++) gridParts.push(o.parts[gridCandidates[i]!]!)
-    return gridParts
+    if (o.parts.length < PART_GRID_MIN_PARTS || !(Number.isFinite(lo[0]) && Number.isFinite(lo[1]) && Number.isFinite(lo[2]) && Number.isFinite(ld[0]) && Number.isFinite(ld[1]) && Number.isFinite(ld[2]))) return -1
+    const count = partGridOf(o).candidates(lo, ld, maxDist, gridCandidates)
+    for (let i = 0; i < count; i++) {
+      const p = o.parts[gridCandidates[i]!]!
+      if (i < gridParts.length) gridParts[i] = p
+      else gridParts.push(p)
+    }
+    return count
   }
 
   /**
@@ -3024,6 +3044,169 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return implList
   }
   const NO_IMPLS: readonly ImplRT[] = []
+
+  /**
+   * The ray grid: each object's bounding sphere in the cells of `RAY_CELL` metres its box covers, so a short ray (the air's step, below the engine's broad
+   * phase) asks only the objects in the cells its segment's box covers instead of every object of a house. An object bigger than `RAY_GRID_BIG` cells a side
+   * (the ground) or outside the grid's reach is always asked. Kept, not rebuilt: an object is placed again only when it moved (`markMoved`) or the set of
+   * objects changed; the cells' arrays are kept and reused, so a steady frame allocates nothing here.
+   */
+  const RAY_CELL = 2
+  const RAY_GRID_BIG = 4
+  /** Cells a side the grid reaches each way from the origin: 512 cells of 2 m, ±1 km. The cell key stays a small integer (`ix + iy·1024 + iz·1024²` < 2³⁰). */
+  const RAY_GRID_HALF = 512
+  /** A ray whose box covers more cells than this scans every object (what the grid would gather is most of them). */
+  const RAY_GRID_MAX_CELLS = 64
+  interface GridSpan {
+    x0: number
+    y0: number
+    z0: number
+    x1: number
+    y1: number
+    z1: number
+    big: boolean
+    placed: boolean
+  }
+  const gridCells = new Map<number, ObjRT[]>()
+  const gridCentre: [number, number, number] = [0, 0, 0]
+  const gridSpans = new WeakMap<ObjRT, GridSpan>()
+  const bigObjects: ObjRT[] = []
+  let gridFor = -1
+  let gridQuery = 0
+  const gridHits: ObjRT[] = []
+  // `| 0`: a whole number held as a small integer, so the key of a cell is never a heap number (a key that is one allocates at every lookup)
+  const cellOf = (v: number): number => Math.floor(v / RAY_CELL) | 0
+  const inGrid = (c: number): boolean => c >= -RAY_GRID_HALF && c < RAY_GRID_HALF
+  const cellKey = (ix: number, iy: number, iz: number): number => (ix + RAY_GRID_HALF + (iy + RAY_GRID_HALF) * 1024 + (iz + RAY_GRID_HALF) * 1048576) | 0
+  const cellAt = (key: number): ObjRT[] => {
+    let cell = gridCells.get(key)
+    if (!cell) {
+      cell = []
+      gridCells.set(key, cell)
+    }
+    return cell
+  }
+  const dropFrom = (list: ObjRT[], o: ObjRT): void => {
+    const at = list.indexOf(o)
+    if (at < 0) return
+    list[at] = list[list.length - 1]!
+    list.length--
+  }
+  const unplace = (o: ObjRT, span: GridSpan): void => {
+    if (!span.placed) return
+    span.placed = false
+    if (span.big) {
+      dropFrom(bigObjects, o)
+      return
+    }
+    for (let iz = span.z0; iz <= span.z1; iz++) for (let iy = span.y0; iy <= span.y1; iy++) for (let ix = span.x0; ix <= span.x1; ix++) dropFrom(cellAt(cellKey(ix, iy, iz)), o)
+  }
+  const place = (o: ObjRT): void => {
+    o.raySlot = slots.get(o.id) ?? 0
+    let span = gridSpans.get(o)
+    // the sphere's centre in the world, written into a kept array: an object that moves is placed again every frame
+    const c = rotateVecInto(o.st.rotation, o.bc, gridCentre)
+    c[0] += o.st.position[0]
+    c[1] += o.st.position[1]
+    c[2] += o.st.position[2]
+    const r = o.br
+    const x0 = cellOf(c[0] - r), y0 = cellOf(c[1] - r), z0 = cellOf(c[2] - r)
+    const x1 = cellOf(c[0] + r), y1 = cellOf(c[1] + r), z1 = cellOf(c[2] + r)
+    const big = !(x1 - x0 < RAY_GRID_BIG && y1 - y0 < RAY_GRID_BIG && z1 - z0 < RAY_GRID_BIG) || !(inGrid(x0) && inGrid(y0) && inGrid(z0) && inGrid(x1) && inGrid(y1) && inGrid(z1))
+    if (span?.placed && span.big === big && (big || (span.x0 === x0 && span.y0 === y0 && span.z0 === z0 && span.x1 === x1 && span.y1 === y1 && span.z1 === z1))) return
+    if (span) unplace(o, span)
+    else {
+      span = { x0, y0, z0, x1, y1, z1, big, placed: false }
+      gridSpans.set(o, span)
+    }
+    span.x0 = x0
+    span.y0 = y0
+    span.z0 = z0
+    span.x1 = x1
+    span.y1 = y1
+    span.z1 = z1
+    span.big = big
+    span.placed = true
+    if (big) {
+      bigObjects.push(o)
+      return
+    }
+    for (let iz = z0; iz <= z1; iz++) for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) cellAt(cellKey(ix, iy, iz)).push(o)
+  }
+  /** The grid brought up to date: every object placed again when the set of objects changed, else only the ones that moved. */
+  const refreshGrid = (): void => {
+    if (gridFor !== objectsRevision) {
+      for (const cell of gridCells.values()) cell.length = 0
+      bigObjects.length = 0
+      const all = objectsInOrder()
+      for (let i = 0; i < all.length; i++) {
+        const span = gridSpans.get(all[i]!)
+        if (span) span.placed = false
+        place(all[i]!)
+      }
+      for (let i = 0; i < movedObjects.length; i++) movedObjects[i]!.rayMoved = false
+      movedObjects.length = 0
+      gridFor = objectsRevision
+      return
+    }
+    for (let i = 0; i < movedObjects.length; i++) {
+      const o = movedObjects[i]!
+      o.rayMoved = false
+      // an object dropped from the world since it moved is not placed again (its cells were emptied when the set of objects changed)
+      if (objects.get(o.id) === o) place(o)
+    }
+    movedObjects.length = 0
+  }
+  /** Sorts the first `count` of what a short ray gathered into `objects`' order, in place: a handful of objects, and `Array.sort` allocates its work space at every call. */
+  const sortBySlot = (list: ObjRT[], count: number): void => {
+    for (let i = 1; i < count; i++) {
+      const o = list[i]!
+      let j = i - 1
+      while (j >= 0 && list[j]!.raySlot > o.raySlot) {
+        list[j + 1] = list[j]!
+        j--
+      }
+      list[j + 1] = o
+    }
+  }
+  /**
+   * Gathers into the first places of `gridHits` the objects whose sphere may meet the segment from `origin` along `d` for `maxDist`, in `objects`' order (a tie
+   * goes to the same object as the scan of all), and answers how many; -1 when the segment's box covers too many cells, or reaches past the grid: the scan of all
+   * then. A count, not a length: an array whose length is set to 0 lets its store go, and the next push allocates it again (at every ray).
+   */
+  const objectsNear = (origin: Vec3, d: Vec3, maxDist: number): number => {
+    if (!(maxDist < Infinity)) return -1
+    const ex = origin[0] + d[0] * maxDist, ey = origin[1] + d[1] * maxDist, ez = origin[2] + d[2] * maxDist
+    const x0 = cellOf(Math.min(origin[0], ex)), y0 = cellOf(Math.min(origin[1], ey)), z0 = cellOf(Math.min(origin[2], ez))
+    const x1 = cellOf(Math.max(origin[0], ex)), y1 = cellOf(Math.max(origin[1], ey)), z1 = cellOf(Math.max(origin[2], ez))
+    if (!(inGrid(x0) && inGrid(y0) && inGrid(z0) && inGrid(x1) && inGrid(y1) && inGrid(z1))) return -1
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > RAY_GRID_MAX_CELLS) return -1
+    refreshGrid()
+    const stamp = ++gridQuery
+    let count = 0
+    for (let i = 0; i < bigObjects.length; i++) {
+      bigObjects[i]!.rayStamp = stamp
+      if (count < gridHits.length) gridHits[count] = bigObjects[i]!
+      else gridHits.push(bigObjects[i]!)
+      count++
+    }
+    for (let iz = z0; iz <= z1; iz++)
+      for (let iy = y0; iy <= y1; iy++)
+        for (let ix = x0; ix <= x1; ix++) {
+          const cell = gridCells.get(cellKey(ix, iy, iz))
+          if (!cell) continue
+          for (let i = 0; i < cell.length; i++) {
+            const o = cell[i]!
+            if (o.rayStamp === stamp) continue
+            o.rayStamp = stamp
+            if (count < gridHits.length) gridHits[count] = o
+            else gridHits.push(o)
+            count++
+          }
+        }
+    sortBySlot(gridHits, count)
+    return count
+  }
   const NO_SKIP: RaycastOptions = {}
   // the ray's unit direction, one kept array per depth: a host's surface ray asks a ray from inside one, and the outer ray still walks its direction after it
   const rayDirections: Array<[number, number, number]> = []
@@ -3089,8 +3272,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const minRadius = skip.minObjectRadius ?? 0
     let best: (RayHit & { pathLen: number }) | null = null
     const counts = sweepCounts
-    const visited = scope ? scope.objects : (candidates ?? objectsInOrder())
-    for (let oi = 0; oi < visited.length; oi++) {
+    const near = scope || candidates ? -1 : objectsNear(origin, d, maxDist)
+    const visited = scope ? scope.objects : (candidates ?? (near >= 0 ? gridHits : objectsInOrder()))
+    const visitedCount = near >= 0 ? near : visited.length
+    for (let oi = 0; oi < visitedCount; oi++) {
       const o = visited[oi]!
       if (counts) counts.objectVisits++
       if ((skip.skipLoose && o.loose) || o.br < minRadius) continue
@@ -3108,8 +3293,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const lo = rotateVecInto(objectTurnBack, objectOrigin, objectOrigin)
       const ld = rotateVecInto(objectTurnBack, d, objectDirection)
       // the sweep's probe counts every part it visits: it keeps the plain scan
-      const along = scope?.parts.get(o) ?? (counts ? o.parts : partsAlong(o, lo, ld, maxDist))
-      for (let pi = 0; pi < along.length; pi++) {
+      const scoped = scope?.parts.get(o)
+      const gathered = scoped || counts ? -1 : partsAlong(o, lo, ld, maxDist)
+      const along = scoped ?? (gathered >= 0 ? gridParts : o.parts)
+      const alongCount = gathered >= 0 ? gathered : along.length
+      for (let pi = 0; pi < alongCount; pi++) {
         const p = along[pi]!
         if (counts) counts.partVisits++
         if (isLost(p) || ignore?.has(`${o.id}\0${p.spec.id}`)) continue
@@ -3119,8 +3307,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           counts.shapeTested.add(o.id)
         }
         const r = rayPartInto(o.st.position, o.st.rotation, p.spec, p.q, origin, d, p.pos)
-        // a ray from inside the gap units left in a part (a charge gone off in the hole it made) meets the part from where it starts
-        if (r && r.t0 < 0 && r.t1 > 0 && p.st.chipped?.length && inGap(p, toLocal(p.pos, p.q, objLocal(o, origin)))) {
+        // a round, a case piece or a body flying from inside the gap units left in a part (a charge gone off in the hole it made) meets the part from where it starts;
+        // a ray of sight or aim from there keeps seeing past it, as before
+        if ((passed || skip.body) && r && r.t0 < 0 && r.t1 > 0 && p.st.chipped?.length && inGap(p, toLocal(p.pos, p.q, objLocal(o, origin)))) {
           r.t0 = 0
           r.n = vec.scale(d, -1)
         }
@@ -4676,12 +4865,29 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const grid = gridOf(p)
     const gone = p.rt.chips ?? {}
     const worn = (p.rt.bands ??= {})
+    const [u, v] = [0, 1, 2].filter((k) => k !== along) as [number, number]
+    const standing = (band: number): UnitCell[] => grid.filter((cell, i) => gone[i] !== -1 && bandOf(cell.center[along]) === band)
+    // two blocks bear on each other across a band's end where their sections overlap
+    const bearOn = (a: UnitCell, b: UnitCell): boolean =>
+      Math.abs(a.center[u] - b.center[u]) < (a.size[u] + b.size[u]) / 2 - 1e-6 && Math.abs(a.center[v] - b.center[v]) < (a.size[v] + b.size[v]) / 2 - 1e-6
     for (const band of new Set(cells.map((cell) => bandOf(cell.center[along])))) {
       if ((worn[band] ?? 0) >= 1) continue
+      const left = standing(band)
       const center = -p.dims[along] / 2 + (band + 0.5) * height
-      if (!grid.every((cell, i) => gone[i] === -1 || Math.abs(cell.center[along] - center) > height / 2 + 1e-6)) continue
-      worn[band] = 1
-      return giveAtCut(o, p, src, { at: alongAt(along, center), d })
+      if (left.length === 0) {
+        worn[band] = 1
+        return giveAtCut(o, p, src, { at: alongAt(along, center), d })
+      }
+      // the load goes from band to band only through a block standing on a block: where none of this band's does on the next one's (a block out at the front
+      // under one out at the back, the cut gone round the bars), the member is cut at that end as if the band were gone
+      for (const next of [band - 1, band + 1]) {
+        if (next < 0 || next >= bands || (worn[next] ?? 0) >= 1) continue
+        const beyond = standing(next)
+        if (beyond.length === 0 || left.some((a) => beyond.some((b) => bearOn(a, b)))) continue
+        worn[band] = 1
+        worn[next] = 1
+        return giveAtCut(o, p, src, { at: alongAt(along, (center + (-p.dims[along] / 2 + (next + 0.5) * height)) / 2), d })
+      }
     }
     return false
   }
@@ -6928,6 +7134,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       poseVersion++
       objectPoses.set(o, (objectPoses.get(o) ?? 0) + 1)
       updateBound(o)
+      markMoved(o)
       if (o.hosted && (o.hostedHosts?.has(partId) || (p.spec.hostedIn !== undefined && p.st.exposed !== true))) dirtyHosted.add(o)
     },
     remove(id) {

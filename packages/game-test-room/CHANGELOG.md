@@ -1,5 +1,21 @@
 # @adatechnology/game-test-room
 
+## 1.10.5
+
+### Patch Changes
+
+- 3e98ad6: Revisão do #681: o raio que nasce dentro de um vão só encontra a peça quando é bala, estilhaço ou corpo em voo (mira e oclusão ficam como antes, e o golden de fratura volta ao da main); a peça arremessada usa o mesmo raio de corpo em voo que a granada (`flyingBodyHit`); a marca assentada na face curva testa só os triângulos sob ela (cerca de 1.400 por marca em vez de 11 mil), reaproveita os temporários e não guarda a face depois de desenhar.
+- Updated dependencies [c090e0b]
+- Updated dependencies [3e98ad6]
+- Updated dependencies [991b2e8]
+  - @adatechnology/game-terrain@0.9.13
+  - @adatechnology/game-terrain-three@0.6.15
+  - @adatechnology/game-destruction-three@1.9.2
+  - @adatechnology/game-destruction@0.36.1
+  - @adatechnology/game-vfx@0.20.0
+  - @adatechnology/game-kit-defaults@1.4.5
+  - @adatechnology/game-fluids-three@0.6.15
+
 ## 1.10.4
 
 ### Patch Changes
