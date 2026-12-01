@@ -260,3 +260,39 @@ describe('the elbow goes round to keep the hand on its grip, smoothly', () => {
     expect(worstTurn).toBeLessThan(3 * (Math.PI / 180))
   })
 })
+
+describe('the third-person reach makes nothing per frame (CLAUDE.md §15)', () => {
+  it('reaching both hands to a gun, frame after frame, makes no Vector3 or Quaternion once warm', () => {
+    const made = { vector: 0, quaternion: 0 }
+    let counting = false
+    let measuring = false
+    class CountingVector extends THREE.Vector3 {
+      constructor(...args: ConstructorParameters<typeof THREE.Vector3>) {
+        super(...args)
+        if (counting) made.vector++
+      }
+    }
+    class CountingQuaternion extends THREE.Quaternion {
+      constructor(...args: ConstructorParameters<typeof THREE.Quaternion>) {
+        super(...args)
+        if (counting) made.quaternion++
+      }
+    }
+    const three = { ...THREE, Vector3: CountingVector, Quaternion: CountingQuaternion } as unknown as typeof THREE
+    const avatar = createPlayerAvatar(three, { cascade: false })
+    avatar.root.rotation.set(0, Math.PI, 0)
+    const reachFrames = (frames: number): void => {
+      for (let frame = 0; frame < frames; frame++) {
+        avatar.update(1 / 60, { armed: true, pitch: 0 })
+        const targets = pitched(HOLDS.shotgun_pump_12!, Math.sin(frame / 10) * 0.3)
+        counting = measuring
+        avatar.reach(targets)
+        counting = false
+      }
+    }
+    reachFrames(10)
+    measuring = true
+    reachFrames(30)
+    expect(made).toEqual({ vector: 0, quaternion: 0 })
+  })
+})
