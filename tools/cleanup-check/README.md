@@ -18,6 +18,7 @@ what is awake): the heap bytes the item adds to the empty room's frame, and the 
 destruction world. The clock the frame's budgets read and `Math.random` are fixed, and the bytes are the middle frame of the cheapest of three windows, so
 the numbers move with the code and not with the machine.
 
-An item never measured must rest for free: no ray, no triangle, no query, under 2 KB a frame. The items that cost something now are in
-`tests/frame-cost.json` with what they cost (the KB per Node major, the work for all): a list whose numbers only go down. Costing more fails with the item's
+An item never measured must rest for free: no ray, no triangle, no query, under 4 KB a frame (an item moved by up to 1.5 KB over 4 runs of the whole
+catalogue). The items that cost something now are in `tests/frame-cost.json` with what they cost (the KB per Node major, the work for all): a list whose
+numbers only go down. The counts are judged on any Node; the KB only on a Node they were recorded on (22, the CI's), and logged on another. Costing more fails with the item's
 name; costing less is logged so the number is lowered. `FRAME_COST_RECORD=1 pnpm --filter @adatechnology/cleanup-check-tool test` writes the file from the run.
