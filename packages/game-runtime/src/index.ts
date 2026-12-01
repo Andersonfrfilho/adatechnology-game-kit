@@ -7,6 +7,8 @@ export type { DeferredQueue, DeferredQueueOptions, FramePhase } from '@adatechno
 export { createFrameBudget } from './budget'
 export type { FrameBudgetOptions } from './budget'
 export { COMMAND_SYSTEM_ORDER, createCommandBuffer } from './commands'
+export { preciseHeapReader } from './heap-reader'
+export type { HeapReader, HeapSource } from './heap-reader'
 export { startLoop } from './loop'
 export { createScheduler } from './scheduler'
 export type {

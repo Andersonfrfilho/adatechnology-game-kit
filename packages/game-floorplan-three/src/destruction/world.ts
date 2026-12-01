@@ -164,7 +164,9 @@ export function installDestructionWorld(K: Kernel, shared: Shared): void {
               const left = breach.standing(part.id);
               if (!left) return true;
               const s0 = (left.alongU ? lx : lz) - left.start;
-              if (left.spans.some(c => c.b > s0 - radius && c.a < s0 + radius && c.y1 > Math.min(ly0, ly1) && c.y0 < Math.max(ly0, ly1))) return true;
+              // a plain loop, not `spans.some(c => ...)`: the collision probes ask this many times per frame and a closure over these locals is a new object each time
+              const low1 = Math.min(ly0, ly1), high1 = Math.max(ly0, ly1);
+              for (const c of left.spans) if (c.b > s0 - radius && c.a < s0 + radius && c.y1 > low1 && c.y0 < high1) return true;
             }
             return false;
           };

@@ -1123,8 +1123,20 @@ export function createTerrain(options: TerrainOptions): Terrain {
     burning.set(key, FIRE_SECONDS)
   }
 
+  // the cells burning when the frame's fire step starts (it spreads into new ones as it goes): copied into arrays kept between frames, not a new array of entries each frame
+  const fireKeys: number[] = []
+  const fireLeft: number[] = []
+  const keepFireCell = (remaining: number, key: number): void => {
+    fireKeys.push(key)
+    fireLeft.push(remaining)
+  }
   function updateFire(dt: number): void {
-    for (const [key, remaining] of [...burning]) {
+    fireKeys.length = 0
+    fireLeft.length = 0
+    burning.forEach(keepFireCell)
+    for (let cell = 0; cell < fireKeys.length; cell++) {
+      const key = fireKeys[cell]!
+      const remaining = fireLeft[cell]!
       const cellRow = Math.floor(key / 65536)
       const cellColumn = key - cellRow * 65536
       const x = x0 + (cellColumn + 0.5) * FIRE_CELL
@@ -1403,6 +1415,9 @@ export function createTerrain(options: TerrainOptions): Terrain {
       return cracks.version
     },
     debris: () => debrisStore.list,
+    get debrisVersion() {
+      return debrisStore.version
+    },
     burningPoints: () => [...burning.keys()].map((key) => {
       const cellRow = Math.floor(key / 65536)
       const cellColumn = key - cellRow * 65536
