@@ -1,3 +1,4 @@
+import { WASH_SURFACES } from '@adatechnology/game-contracts'
 import { describe, expect, it } from 'vitest'
 
 import { aimHandUse, createHandUse, HAND_USE_REACH, HAND_USES, handUseOf } from '../src'
@@ -128,5 +129,9 @@ describe('hand uses', () => {
       expect(actions.lastIndexOf('rinse')).toBeGreaterThan(actions.lastIndexOf('lather'))
       expect(surfacesOf('wash_hands', 'lather')).toEqual(['hands'])
     })
+  })
+
+  it('names every surface of a key from the washing vocabulary of game-contracts', () => {
+    for (const def of HAND_USES) for (const key of def.keys) if (key.surface !== undefined) expect(WASH_SURFACES, `${def.id} ${key.t}`).toContain(key.surface)
   })
 })

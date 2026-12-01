@@ -945,6 +945,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     dispose() {
       run = null
       listeners.clear()
+      bodyFoam.dispose()
       body.traverse((object) => {
         const mesh = object as THREE_NS.Mesh
         mesh.geometry?.dispose()

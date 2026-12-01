@@ -4,6 +4,8 @@
  * as the fluid uses of game-fluids, so a host moves the hand and the item alike for both. `body` tells the body which arms take part. Engine-agnostic and pure:
  * the host reads `pose()` each frame and acts on the events (a bite shrinks the food, the end spends it). Data in `data/hand-uses.json`; a game adds its own.
  */
+import type { WashSurface } from '@adatechnology/game-contracts'
+
 import handUsesJson from './data/hand-uses.json'
 
 /**
@@ -20,8 +22,8 @@ export type HandUseAction = 'bite' | 'swallow' | 'apply' | 'scrub' | 'switch' | 
  */
 export type HandUseBody = 'mouth' | 'two_hands' | 'hand' | 'reach' | 'body' | 'scalp'
 
-/** Where washing leaves foam or rinses it: the hands, the forearms, the chest and belly, the hair, the mouth, or the item itself (a toothbrush). */
-export type HandUseSurface = 'hands' | 'arms' | 'torso' | 'hair' | 'mouth' | 'brush'
+/** Where washing leaves foam or rinses it: the hands, the forearms, the chest and belly, the hair, the mouth, or the item itself (a toothbrush); the washing vocabulary of game-contracts. */
+export type HandUseSurface = WashSurface
 
 export interface HandUseKey {
   readonly t: number

@@ -54,7 +54,7 @@ export interface ItemControlsHost {
   fillItem?(objectId: string, liquid: string, litres: number): number
   /** The player drinks up to `litres` out of the item `objectId`; returns the litres drunk. */
   drinkItem?(objectId: string, litres: number): number
-  /** Scrubs `amount` (0..1 of a full layer) of foam onto `target` (an item's `objectId`, or a part of the body: `hands`, `hair`, `body`, `mouth`); returns the foam on it now, 0..1. */
+  /** Scrubs `amount` (0..1 of a full layer) of foam onto `target` (an item's `objectId`, or a part of the body, `BodyWashTarget`: `hands`, `hair`, `mouth`, `body`); returns the foam on it now, 0..1. */
   lather?(target: string, amount: number): number
   /** Runs `flowLps` litres per second of water over `target` for `dt` seconds; returns the foam left on it, 0..1. */
   rinse?(target: string, flowLps: number, dt: number): number
