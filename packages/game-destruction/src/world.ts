@@ -4794,7 +4794,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /** Takes the units `out` (indices of the part's grid) out of a wall of units: they fly from `wp` as clumps, what they leave with nothing under it comes down, and one `chip` says so. */
   // `d`: the way the blow came (a round's line; a blast's from its point to the part when not given)
   // `drive`: how much more the units go along `d` than out from `wp` (`CHIP_DRIVE`; a blast's wave, `BLAST_DRIVE`)
-  const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3, drive = CHIP_DRIVE): boolean => {
+  const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3, drive = CHIP_DRIVE, severed?: { point: Vec3; normal: Vec3 }): boolean => {
     const [u, v] = planeAxes(p.thin)
     const op = p.st.opening ? toLocal(p.pos, p.q, p.st.opening.center) : null
     const grid = gridOf(p)
@@ -4841,7 +4841,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     setStage(o, p, 1, {}, src)
     const center = toWorld(c, q, [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2])
     const units = cells.map((cell) => ({ center: toWorld(c, q, cell.center), size: [cell.size[0], cell.size[1], cell.size[2]] as Vec3 }))
-    emit({ ...base(o, src), type: 'chip', part: p.spec.id, center, size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]], rotation: q, fragments, units })
+    emit({ ...base(o, src), type: 'chip', part: p.spec.id, center, size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]], rotation: q, fragments, units, ...(severed ? { severed } : {}) })
     debris(o, p, p.mat.breakDebris, center, vec.normalize(vec.sub(center, wp), [0, 1, 0]), 14, 3, src)
     // a band of a member whose blocks all came out has no concrete left across its section: it is cut there (a round through the gap meets no concrete to wear any more);
     // the cut bares the bars itself (`giveAtCut`), once
@@ -5092,7 +5092,29 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const at = vec.madd(origin, d, s * vec.length(d))
       debris(o, p, 'sparks', at, vec.scale(d, -1), 6, 3, src)
     })
-    if (severed > 0) reyield(o, p, barsMoment(p), src)
+    if (severed === 0) return
+    reyield(o, p, barsMoment(p), src)
+    if (barsMoment(p) <= 0) dropAboveCut(o, p, origin, src)
+  }
+
+  /**
+   * The last bar across a cut through a member is gone: the concrete of the member above the cut (a stretch reaches past the cut up to the seam what stood on it
+   * rested on) stood on those bars only, and has nothing under it now (CLAUDE.md §12: nothing broken stays in the air). It comes down; the stub under the cut stays.
+   */
+  const dropAboveCut = (o: ObjRT, p: PartRT, wp: Vec3, src?: string) => {
+    const cut = p.rt.hinges?.reduce((low, h) => Math.min(low, h.point[1]), Infinity) ?? Infinity
+    if (!Number.isFinite(cut)) return
+    const gone = p.rt.chips ?? {}
+    const grid = gridOf(p)
+    const above = grid.flatMap((cell, i) => (gone[i] !== -1 && vec.add(p.pos, rotateVec(p.q, cell.center))[1] > cut ? [i] : []))
+    if (above.length === 0) return
+    // the drawing goes where the concrete went (`severed`): everything of the part over the lowest face of the units that came down, so what stays drawn is the stub
+    const ax = [rotateVec(p.q, [1, 0, 0])[1], rotateVec(p.q, [0, 1, 0])[1], rotateVec(p.q, [0, 0, 1])[1]] as const
+    const floor = Math.min(...above.map((i) => {
+      const cell = grid[i]!
+      return vec.add(p.pos, rotateVec(p.q, cell.center))[1] - (Math.abs(ax[0]) * cell.size[0] + Math.abs(ax[1]) * cell.size[1] + Math.abs(ax[2]) * cell.size[2]) / 2
+    }))
+    knockOutUnits(o, p, wp, 0, above, src, [0, -1, 0], 0, { point: [p.pos[0], floor, p.pos[2]], normal: [0, 1, 0] })
   }
 
   const giveAtCut = (o: ObjRT, p: PartRT, src?: string, cut?: { at: Vec3; d: Vec3 | null }): boolean => {
@@ -5211,10 +5233,12 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const axis = style === 'splinter' || style === 'snap' ? severAxis(p) : -1
     const cutAt = axis < 0 ? undefined : p.rt.cutAt ?? (origin ? hitLocal[axis] : undefined)
     // wood plans its splinters, sheets and lumps on a stream of its own: how a board comes apart never moves the cracks and spalls the world draws after it
-    const planRnd = p.mat.splitForm ? splitStream(o.id, p.spec.id, hitLocal) : rnd
+    // the forms of the thin materials (plates, strips, sheets) are only how the renderer draws a fragment: the plan of the cut is the wood's alone
+    const woodForm = p.mat.splitForm === 'slivers' || p.mat.splitForm === 'plies' || p.mat.splitForm === 'granules' ? p.mat.splitForm : undefined
+    const planRnd = woodForm ? splitStream(o.id, p.spec.id, hitLocal) : rnd
     const plan = unitPlan.length > 0 ? unitPlan : planFragments({
       style, dims: p.dims, thickness: p.thickness, grain, hit: hitLocal, fragmentSize: p.mat.fragmentSize ?? [0.04, 0.2], maxFragments, rnd: planRnd, sheet: p.mat.sheet,
-      ...(p.mat.splitForm ? { form: p.mat.splitForm } : {}),
+      ...(woodForm ? { form: woodForm } : {}),
       ...(cutAt !== undefined ? { cut: { at: cutAt, gap: SEVER_BAND } } : {}),
       ...(p.spec.solids ? { solids: p.spec.solids } : {}),
     })

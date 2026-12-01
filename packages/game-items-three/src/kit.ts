@@ -1,3 +1,4 @@
+import { CARRY_HANDLE_TAG } from '@adatechnology/game-contracts'
 import { shapeGeometries } from '@adatechnology/game-shapes-three'
 import type * as THREE_NS from 'three'
 
@@ -42,6 +43,8 @@ export interface ItemKit {
   paper(color: number): THREE_NS.MeshStandardMaterial
   food(color: number): THREE_NS.MeshStandardMaterial
   glass(color: number, opacity: number): THREE_NS.MeshStandardMaterial
+  /** Marks a part as the thing's carry handle (`CARRY_HANDLE_TAG` of game-contracts): a hand takes the thing there and carries it hanging. */
+  carryHandle<TObject extends THREE_NS.Object3D>(part: TObject): TObject
 }
 
 /** The channels of a hex as r128 (the team's three.js) stores them: each one over 255, as given, with no conversion. */
@@ -67,6 +70,10 @@ export function createItemKit(three: Three): ItemKit {
     return object
   }
   return {
+    carryHandle: (part) => {
+      part.userData[CARRY_HANDLE_TAG] = true
+      return part
+    },
     T,
     materials,
     M,

@@ -1,3 +1,5 @@
+import type { BodyGesture } from '@adatechnology/game-contracts'
+import { GESTURE_OF_ACTION } from './gestures'
 import { FLUSH_RUN_SECONDS } from './fixture-emitters'
 import { mergeColliders } from './colliders'
 import { fitsSlot, generateLoot } from './loot'
@@ -1173,6 +1175,7 @@ export function createWorld(options: WorldOptions = {}): World {
         id,
         object: o.id,
         kind: i.action.do,
+        ...(GESTURE_OF_ACTION[i.action.do] ? { gesture: GESTURE_OF_ACTION[i.action.do] as BodyGesture } : {}),
         pos: toWorld(o, i.pos),
         radius: i.radius ?? DEFAULT_RADIUS,
         label: p.label,
