@@ -71,7 +71,7 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
       const shoulder = deps.shoulder(hand)
       if (!shoulder) return base
       const rest = base?.[hand] ?? deps.restOf(hand)
-      const worked = gestureHandPose({ gesture: start.gesture, phase: progress.phase, progress: progress.progress, shoulder, rest, at: start.at(), yaw: deps.yaw() })
+      const worked = gestureHandPose({ gesture: start.gesture, hand, phase: progress.phase, progress: progress.progress, shoulder, rest, at: start.at(), yaw: deps.yaw() })
       const [x, y, z] = worked.pose.position
       const [qx, qy, qz, qw] = worked.pose.quaternion
       const pose: HandPose = { position: [x, y, z], quaternion: [qx, qy, qz, qw] }

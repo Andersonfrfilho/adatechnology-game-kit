@@ -9,7 +9,7 @@ const REST: Pose = { position: [0.2, 1.1, -0.3], quaternion: [0, 0, 0, 1] }
 const BUTTON = [0.2, 1.2, -0.55] as const
 const distance = (a: readonly number[], b: readonly number[]): number => Math.hypot((a[0] ?? 0) - (b[0] ?? 0), (a[1] ?? 0) - (b[1] ?? 0), (a[2] ?? 0) - (b[2] ?? 0))
 const hand = (gesture: BodyGesture, phase: GesturePhase, progress: number, at: readonly [number, number, number] = BUTTON) =>
-  gestureHandPose({ gesture, phase, progress, shoulder: SHOULDER, rest: REST, at, yaw: 0 })
+  gestureHandPose({ gesture, hand: 'R', phase, progress, shoulder: SHOULDER, rest: REST, at, yaw: 0 })
 
 describe('the body works a control with the hand (CLAUDE.md §18)', () => {
   it('reach, act and back, and the thing reacts once, when the hand is on it', () => {
@@ -63,6 +63,16 @@ describe('the body works a control with the hand (CLAUDE.md §18)', () => {
     expect(hand('put_in', 'act', 1).grip).toBeLessThan(0.3)
     expect(hand('stow', 'act', 1).grip).toBeGreaterThan(0.9)
     expect(hand('stow', 'back', 1).pose.position[1]).toBeLessThan(REST.position[1] - 0.2)
+  })
+
+  it('a left hand is the mirror of a right one: the thumb up on both, the little finger on the other side', () => {
+    const at = (hand: 'R' | 'L') => gestureHandPose({ gesture: 'press', hand, phase: 'act', progress: 0, shoulder: SHOULDER, rest: REST, at: BUTTON, yaw: 0 }).pose.quaternion
+    const z = (q: readonly number[]) => {
+      const [x, y, zq, w] = q as [number, number, number, number]
+      return [2 * (x * zq + w * y), 2 * (y * zq - w * x), 1 - 2 * (x * x + y * y)]
+    }
+    expect(z(at('R'))[1]).toBeCloseTo(-1, 5)
+    expect(z(at('L'))[1]).toBeCloseTo(1, 5)
   })
 
   it('the weapon hand keeps the weapon: the free hand works the control', () => {

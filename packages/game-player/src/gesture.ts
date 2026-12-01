@@ -79,6 +79,8 @@ export interface GestureHandParams {
   readonly gesture: BodyGesture
   readonly phase: GesturePhase
   readonly progress: number
+  /** The hand that works (`gestureHandOf`): a left hand is turned the other way round, its thumb on the other side. */
+  readonly hand: BodyHand
   /** The shoulder of the hand that works, world space. */
   readonly shoulder: Vec3Tuple
   /** Where the hand is when it does nothing of this (by the chest, or on the weapon's forend). */
@@ -163,12 +165,13 @@ function frameOf(params: GestureHandParams): Frame {
   const flatZ = params.at[2] - shoulder[2]
   const flat = Math.hypot(flatX, flatZ)
   const way: Vec3Tuple = flat < 1e-4 ? [-Math.sin(params.yaw), 0, -Math.cos(params.yaw)] : [flatX / flat, 0, flatZ / flat]
-  const down: Vec3Tuple = [0, -1, 0]
-  const side = cross(down, way)
+  // the thumb up on either hand: the little finger (+z) down for a right hand, up for a left one, whose thumb is at +z
+  const little: Vec3Tuple = params.hand === 'R' ? [0, -1, 0] : [0, 1, 0]
+  const side = cross(little, way)
   const toward: Vec3Tuple = [params.at[0] - shoulder[0], params.at[1] - shoulder[1], params.at[2] - shoulder[2]]
   const reach = Math.hypot(toward[0], toward[1], toward[2])
   const at = reach > GESTURE_ARM_REACH ? add(shoulder, toward, GESTURE_ARM_REACH / reach) : params.at
-  return { at, way, side, q: quaternionOfBasis(way, side, down) }
+  return { at, way, side, q: quaternionOfBasis(way, side, little) }
 }
 
 /** The hand of a gesture now: its pose (world space, HandPose of game-contracts: +x to the knuckles, +z to the little finger) and its fingers. */
