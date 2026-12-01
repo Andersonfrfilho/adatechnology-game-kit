@@ -5,6 +5,8 @@ import { getHeapStatistics } from 'node:v8'
 export interface FrameAllocation {
   readonly meanBytes: number
   readonly p95Bytes: number
+  /** The middle frame: what a steady frame allocates, with a frame now and then that does more (a second's summary, a lazy cache) left out. */
+  readonly medianBytes: number
   /** Frames measured, and frames left out because a collection ran in them. */
   readonly frames: number
   readonly cutFrames: number
@@ -50,6 +52,7 @@ export async function measureFrames(frame: () => void, count: number): Promise<F
   return {
     meanBytes: clean.reduce((sum, bytes) => sum + bytes, 0) / Math.max(1, clean.length),
     p95Bytes: sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0,
+    medianBytes: sorted[Math.floor(sorted.length / 2)] ?? 0,
     frames: clean.length,
     cutFrames: count - clean.length,
   }

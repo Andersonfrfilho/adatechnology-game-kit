@@ -92,4 +92,34 @@ describe('the collision steps of a fixed step', () => {
     expect(whole.at).toBeGreaterThan(0)
     expect(cut.at).toBe(whole.at)
   })
+
+  // Jolt pushes overlapping bodies apart by a share of the overlap and by at most `maxPushOut` in each of its steps: in a step cut in n, everything in the world
+  // was pushed out n times as fast (debris made inside a cabinet thrown 0.4 m up, a branch cut off a tree thrown off it to break on the ground). They are set per
+  // step of h / n, so the push out is the same per second whether the step is cut or not.
+  it('a body made inside another is pushed out of it as fast whether the step is cut or not', async () => {
+    const pushedOut = async (shortestTurnStep: number): Promise<{ n: number; out: number }> => {
+      const world = (await createJoltEngine()).createWorld({ fixedStep: STEP, gravity: [0, 0, 0], maxPushOut: 0.002, shortestTurnStep }) as JoltWorld
+      world.createBody({ shape: SHELF, motion: 'dynamic', mass: 50, position: [0, 0, 0], angularVelocity: [0, 8, 0], user: 1 })
+      world.createBody({ shape: { kind: 'box', half: [0.1, 0.1, 0.02] }, motion: 'dynamic', mass: 1, position: [0.8, 0, 0.0285], user: 2 })
+      // far from the shelf, a box made 3 cm into a block of the floor
+      world.createBody({ shape: { kind: 'box', half: [0.5, 0.5, 0.5] }, motion: 'static', position: [10, -0.5, 0], user: 3 })
+      const box = world.createBody({ shape: { kind: 'box', half: [0.1, 0.1, 0.1] }, motion: 'dynamic', mass: 1, position: [10, 0.07, 0], user: 4 })
+      world.stepFixed(STEP)
+      const n = turnSteps(world, STEP, world.shortestTurnStep)
+      const pose = new Float64Array(7)
+      world.readPose(box, pose, 0)
+      const before = pose[1]!
+      world.stepFixed(STEP)
+      world.readPose(box, pose, 0)
+      const out = pose[1]! - before
+      world.dispose()
+      return { n, out }
+    }
+    const cut = await pushedOut(1 / 960)
+    const whole = await pushedOut(STEP)
+    expect(cut.n).toBeGreaterThan(1)
+    expect(whole.n).toBe(1)
+    expect(whole.out).toBeGreaterThan(0.0005)
+    expect(cut.out).toBeCloseTo(whole.out, 4)
+  })
 })
