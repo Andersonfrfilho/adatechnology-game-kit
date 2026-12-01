@@ -242,12 +242,16 @@
     "use:relieve": {
       "animation": "o homem urina em pé de frente para o vaso, com a tampa e o assento levantados, as mãos juntas diante da pélvis e a cabeça baixa (fixturePose); a mulher urina sentada e os dois evacuam sentados no assento do vaso (o vaso decide e marca o tempo do corpo em createUseBody e o move pelo ControlledBody do host; a sala só senta, levanta e desenha)",
       "file": "packages/game-interactables/src/use-body.ts",
-      "symbol": "createUseBody"
+      "symbol": "createUseBody",
+      "test": "packages/game-interactables-household/tests/toilet-uses.test.ts",
+      "calls": "begin: { pose: 'relieve_sit'"
     },
     "use:plunge": {
       "animation": "as duas mãos no cabo do desentupidor, o corpo inclinado sobre o vaso, bombeando para baixo e para cima a cada 0,8 s (fixturePose, PLUNGE_STROKE_SECONDS)",
       "file": "packages/game-characters-three/src/player/avatar.ts",
-      "symbol": "fixturePose"
+      "symbol": "fixturePose",
+      "test": "packages/game-characters-three/tests/fixture-pose.test.ts",
+      "calls": "pose: 'plunge'"
     }
   },
   "pending": {
