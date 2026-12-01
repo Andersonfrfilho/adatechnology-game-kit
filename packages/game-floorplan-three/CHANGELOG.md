@@ -1,5 +1,14 @@
 # @adatechnology/game-floorplan-three
 
+## 9.0.1
+
+### Patch Changes
+
+- Updated dependencies [ce48cb8]
+- Updated dependencies [ce48cb8]
+  - @adatechnology/game-destruction@0.36.0
+  - @adatechnology/game-floorplan-structure@4.0.15
+
 ## 9.0.0
 
 ### Patch Changes

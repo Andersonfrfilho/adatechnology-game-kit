@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { wallPiece } from '@adatechnology/game-floorplan-three'
+import { PUFF_REACH } from '@adatechnology/game-vfx'
+import type { PuffCut } from '@adatechnology/game-vfx'
 import { describe, expect, it } from 'vitest'
 import type { Vec3 } from '@adatechnology/game-destruction'
 
@@ -73,5 +75,51 @@ describe('the smoke of a grenade that opens a hole in the wall of the houses', (
     expect(crossed.slice(0, 5), `${crossed.length} steps of smoke went through the wall`).toEqual([])
     // the hole lets some of it through: the far side is not sealed either
     expect(behind, 'smoke through the hole').toBeGreaterThan(0)
+  })
+
+  it('shows no ball of it on the far side of the wall where the wall stands: a ball that reaches through is cut at the face', () => {
+    const wall = wallPiece(THREE, { w: 10, h: 3, house: { document: fakeDocument } } as never)
+    const room = makeRoom({ scenery: { target_wall: { spec: wall.spec, position: [0, 0, WALL_Z], build: wall.build, follow: wall.follow }, table: null, shelf: null } })
+    const run = (seconds: number): void => {
+      for (let t = 0; t < seconds; t += FRAME) room.update(FRAME)
+    }
+    run(1)
+    type Puff = { x: number; y: number; z: number; kind: number; size: number; cuts: readonly PuffCut[] }
+    const vfx = (room as unknown as { vfx: { pools: () => { puffs: { items: readonly Puff[] } } } }).vfx
+    const front = room.world.raycast([0, 1, -9], [0, 0, -1], 5)!.point[2]
+    const back = room.world.raycast([0, 1, -13], [0, 0, 1], 5)!.point[2]
+    /** Whether the wall stands at a height and run (a ray across it there meets it). */
+    const standsAt = (x: number, y: number): boolean => room.world.raycast([x, y, front + 0.5], [0, 0, -1], 1)?.object === 'target_wall'
+    room.setTool('m32_mgl')
+    run(0.5)
+    for (let fired = false; !fired; ) {
+      room.tool.refill()
+      room.look([0.3, 1.6, -6], SPOT)
+      fired = room.use() === 'ok'
+      room.update(FRAME)
+    }
+    const through: string[] = []
+    let near = 0
+    for (let k = 0; k < 60 * 6; k++) {
+      room.update(FRAME)
+      for (const puff of vfx.pools().puffs.items) {
+        if (puff.kind === 2 || puff.kind === 4) continue
+        // a puff in the wall's thickness is in the hole (the way through it)
+        if (puff.z <= front && puff.z >= back) continue
+        const isInFront = puff.z > front
+        // the point of its drawn ball deepest across the wall (the renderer bulges it to PUFF_REACH of its size)
+        const reach = puff.size * PUFF_REACH
+        const deepest: Vec3 = [puff.x, puff.y, isInFront ? puff.z - reach : puff.z + reach]
+        const isAcross = isInFront ? deepest[2] < back : deepest[2] > front
+        if (!isAcross || !standsAt(puff.x, puff.y)) continue
+        near++
+        const isKept = puff.cuts.every((cut) => !cut.on || cut.nx * deepest[0] + cut.ny * deepest[1] + cut.nz * deepest[2] >= cut.d)
+        if (isKept) through.push(`${(k / 60).toFixed(2)} s: ball of ${reach.toFixed(2)} m at ${[puff.x, puff.y, puff.z].map((v) => v.toFixed(3)).join(',')}`)
+      }
+    }
+    expect(near, 'balls of smoke against the wall').toBeGreaterThan(1000)
+    // what is left (9% measured): a ball centred behind the hole whose edge reaches past its rim (no face lies in front of its middle to cut it at), and a
+    // ball between two probes (one every 3 frames). With no cut, every ball against the wall shows through (2303 of 2303 with the cut taken out)
+    expect(through.length / near, through.slice(0, 5).join('\n')).toBeLessThan(0.1)
   })
 })

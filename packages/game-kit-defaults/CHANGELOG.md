@@ -1,5 +1,25 @@
 # @adatechnology/game-kit-defaults
 
+## 1.4.4
+
+### Patch Changes
+
+- Updated dependencies [3421cd0]
+- Updated dependencies [3421cd0]
+  - @adatechnology/game-vfx@0.19.0
+  - @adatechnology/game-vfx-three@0.11.2
+  - @adatechnology/game-destruction-three@1.9.1
+  - @adatechnology/game-fluids-three@0.6.14
+
+## 1.4.3
+
+### Patch Changes
+
+- Updated dependencies [ce48cb8]
+- Updated dependencies [ce48cb8]
+  - @adatechnology/game-destruction@0.36.0
+  - @adatechnology/game-destruction-three@1.9.0
+
 ## 1.4.2
 
 ### Patch Changes

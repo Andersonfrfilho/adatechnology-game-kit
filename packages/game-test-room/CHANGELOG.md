@@ -1,5 +1,28 @@
 # @adatechnology/game-test-room
 
+## 1.10.4
+
+### Patch Changes
+
+- Updated dependencies [3421cd0]
+- Updated dependencies [3421cd0]
+  - @adatechnology/game-vfx@0.19.0
+  - @adatechnology/game-destruction-three@1.9.1
+  - @adatechnology/game-fluids-three@0.6.14
+  - @adatechnology/game-kit-defaults@1.4.4
+
+## 1.10.3
+
+### Patch Changes
+
+- ce48cb8: The room's line for furniture that lost a part and became a loose piece no longer says it came apart and falls: a short table that loses a leg stands on the three left (spec 023), and the line said it fell.
+- Updated dependencies [ce48cb8]
+- Updated dependencies [ce48cb8]
+  - @adatechnology/game-destruction@0.36.0
+  - @adatechnology/game-destruction-three@1.9.0
+  - @adatechnology/game-items@0.7.1
+  - @adatechnology/game-kit-defaults@1.4.3
+
 ## 1.10.2
 
 ### Patch Changes

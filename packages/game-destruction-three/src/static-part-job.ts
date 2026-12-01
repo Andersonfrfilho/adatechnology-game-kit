@@ -43,6 +43,8 @@ export interface StaticPartJob {
    * part whatever its vertices are.
    */
   readonly taken?: boolean
+  /** The mesh collides as the triangles it draws (`collidesAsDrawn`): a brittle plate broken along its cracks. */
+  readonly asDrawn?: boolean
 }
 
 const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1]
@@ -83,6 +85,8 @@ export function measureStaticPart(job: StaticPartJob): StaticSolid[] {
   const size = [high[0] - low[0], high[1] - low[1], high[2] - low[2]]
   const s = [Math.abs(scale[0]), Math.abs(scale[1]), Math.abs(scale[2])]
   if (Math.max(size[0] * s[0], size[1] * s[1], size[2] * s[2]) < COLLAPSED) return []
+  // a plate broken along its cracks is the triangles it draws: the pieces that stay, whatever their shape, and none of those that fell
+  if (job.asDrawn) return [trimeshOf(worldOf(points, matrix), from, found)]
   // what the builder drew, box by box (spec 019): the part is that, turned and put where the mesh is
   if (job.solids && job.solids.length > 0) return job.solids.map((solid) => builtSolidIn(solid, pos, quat, scale))
   const centre = [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2]
@@ -93,17 +97,22 @@ export function measureStaticPart(job: StaticPartJob): StaticSolid[] {
     const [cx, cy, cz] = turn(centre[0] * scale[0], centre[1] * scale[1], centre[2] * scale[2], quat)
     return [{ center: [cx + pos[0], cy + pos[1], cz + pos[2]], half: [Math.max(MIN_HALF, half[0] * s[0]), Math.max(MIN_HALF, half[1] * s[1]), Math.max(MIN_HALF, half[2] * s[2])], rotation: [quat[0], quat[1], quat[2], quat[3]] }]
   }
+  const world = worldOf(points, matrix)
+  const turned = fitOrientedBox(world as unknown as number[])
+  if (turned && fitsTurned(world, turned) && fillsFaces(world, found, from, turnedBox(turned)) && fillsVolume(world, found, from, turnedBox(turned))) return [turned]
+  return [trimeshOf(world, from, found)]
+}
+
+/** The part's vertices carried into the world by the mesh's matrix. */
+const worldOf = (points: Points, e: Float64Array): Float64Array => {
   const world = new Float64Array(points.length)
-  const e = matrix
   for (let i = 0; i < points.length; i += 3) {
     const x = points[i], y = points[i + 1], z = points[i + 2]
     world[i] = e[0] * x + e[4] * y + e[8] * z + e[12]
     world[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]
     world[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]
   }
-  const turned = fitOrientedBox(world as unknown as number[])
-  if (turned && fitsTurned(world, turned) && fillsFaces(world, found, from, turnedBox(turned)) && fillsVolume(world, found, from, turnedBox(turned))) return [turned]
-  return [trimeshOf(world, from, found)]
+  return world
 }
 
 /** A solid of the mesh (its frame) as a box of the world: carried by the mesh's place, turn and scale. A turned solid keeps its shape under one scale only, so the mean of the three stands for a mesh scaled unevenly. */

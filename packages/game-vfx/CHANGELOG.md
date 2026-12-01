@@ -1,5 +1,11 @@
 # @adatechnology/game-vfx
 
+## 0.19.0
+
+### Minor Changes
+
+- 3421cd0: Cada bola de fumaça é cortada nas faces das paredes ao seu alcance (`Puff.cuts`, até duas: a parede e o rodapé), e o desenho descarta o que passa da face. A fumaça encosta e achata na parede, em vez de crescer através dela. A partícula parada fica a 5 mm da face, e a poeira de uma explosão nasce a partir da carga.
+
 ## 0.18.0
 
 ### Minor Changes
