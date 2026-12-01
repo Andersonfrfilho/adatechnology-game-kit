@@ -36,7 +36,7 @@ const feetOf = (made: ReturnType<typeof furnitureSpec>): string[] => {
  * with a foot lost under a load: the same feet hold and every number agrees.
  */
 describe('every piece of the catalogue gives the same on the sparse matrix as on the dense one', () => {
-  it('whole, each foot lost in turn, and a foot lost with 20 kg on its top: the same feet, the same shift, energy, spin and sag', () => {
+  it('whole, each foot lost in turn, and a foot lost with 20 kg on its top: the same feet, the same shift, energy, spin and sag', async () => {
     const told: string[] = []
     const apart: string[] = []
     for (const type of types) {
@@ -58,6 +58,8 @@ describe('every piece of the catalogue gives the same on the sparse matrix as on
         if (!(by < FLEX_SAME)) apart.push(`${type}, ${name}: ${by === Infinity ? 'not the same feet, or one of them cannot tell' : by.toExponential(1)}`)
       }
       if (solved) told.push(type)
+      // the dense matrix of the whole catalogue takes over a minute: the runner's reply to the worker is read between two pieces, before its 60 s timer fires
+      await new Promise((resolve) => setImmediate(resolve))
     }
     expect(apart, apart.join('\n')).toEqual([])
     // the catalogue's tables, chairs, sofas, beds and shelves of wood and steel: were this to go to a handful, the comparison above would be of nothing
