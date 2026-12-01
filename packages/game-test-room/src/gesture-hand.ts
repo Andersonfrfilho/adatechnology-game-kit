@@ -16,7 +16,22 @@ export interface GestureHandDeps {
   holding(): { readonly R: boolean; readonly L: boolean }
   /** The body's facing about the vertical, radians. */
   yaw(): number
+  /** The body on the floor, for the steps up to a point out of the arm's reach; without it the hand goes from where the body stands. */
+  readonly body?: {
+    /** Where the body's middle stands, metres on the floor (x, z). */
+    at(): readonly [number, number]
+    /** Steps by (dx, dz) metres, stopped by what is in the way. */
+    moveBy(dx: number, dz: number): void
+    /** Turns the head and the body a share `k` (0..1) of the way toward the point. */
+    face(point: Vec3, k: number): void
+  }
 }
+
+/** How far from the point the body's middle stands to work it with a bent arm, metres on the floor; how fast it steps up, m/s; the longest walk, seconds. */
+const STAND_OFF = 0.42
+const STEP_SPEED = 2.5
+const MAX_WALK_SECONDS = 1.5
+const TURN_RATE = 8
 
 export interface GestureStart {
   readonly gesture: BodyGesture
@@ -41,7 +56,27 @@ export interface GestureHands {
 }
 
 export function createGestureHands(deps: GestureHandDeps): GestureHands {
-  let going: { readonly start: GestureStart; readonly hand: BodyHand; readonly timeline: GestureTimeline; progress: GestureProgress } | null = null
+  let going: { readonly start: GestureStart; readonly hand: BodyHand; readonly timeline: GestureTimeline; progress: GestureProgress; walked: number; there: boolean } | null = null
+
+  /** The body steps up to the point until the arm reaches it (true once there, in the way, or walked too long). */
+  const stepUp = (now: NonNullable<typeof going>, dt: number): boolean => {
+    const body = deps.body
+    if (!body) return true
+    const point = now.start.at()
+    body.face(point, Math.min(1, dt * TURN_RATE))
+    const [x, z] = body.at()
+    const dx = point[0] - x
+    const dz = point[2] - z
+    const d = Math.hypot(dx, dz)
+    if (d <= STAND_OFF + 0.03 || now.walked > MAX_WALK_SECONDS) return true
+    const go = Math.min(d - STAND_OFF, STEP_SPEED * dt)
+    if (go < 1e-4) return false
+    body.moveBy((dx / d) * go, (dz / d) * go)
+    const [x1, z1] = body.at()
+    now.walked += dt
+    // something in the way: the hand goes from here
+    return Math.hypot(x1 - x, z1 - z) < go * 0.2
+  }
 
   return {
     get busy() {
@@ -55,12 +90,16 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
       const hand = gestureHandOf(deps.holding())
       if (!deps.shoulder(hand)) return false
       const timeline = createGestureTimeline(start.gesture)
-      going = { start, hand, timeline, progress: timeline.advance(0) }
+      going = { start, hand, timeline, progress: timeline.advance(0), walked: 0, there: false }
       return true
     },
     step(dt) {
       if (!going) return
       const now = going
+      if (!now.there) {
+        now.there = stepUp(now, dt)
+        if (!now.there) return
+      }
       now.progress = now.timeline.advance(dt)
       if (now.progress.acted) now.start.onAct()
       if (now.progress.done && going === now) going = null

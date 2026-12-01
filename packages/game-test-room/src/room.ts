@@ -1788,6 +1788,16 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       L: offToolId !== null || heldHands.hand === 'L' || heldHands.hand === 'both',
     }),
     yaw: () => player.yaw,
+    body: {
+      at: () => [player.x, player.z],
+      moveBy: (dx, dz) => player.moveBy(dx, dz),
+      face: (point, k) => {
+        const yaw = Math.atan2(-(point[0] - player.x), -(point[2] - player.z))
+        const turn = Math.atan2(Math.sin(yaw - player.yaw), Math.cos(yaw - player.yaw))
+        camera.updateMatrixWorld(true)
+        player.setPose([player.x, camera.getWorldPosition(gestureRestAt).y, player.z], player.yaw + turn * k, player.pitch)
+      },
+    },
   })
   const reachAvatar = (): void => {
     const doorHand = doors.handTargets()
