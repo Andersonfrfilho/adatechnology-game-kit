@@ -26,6 +26,33 @@ describe.each(BOWS)('%s', (id) => {
     expect(size.y).toBeGreaterThan(size.z * 8)
   })
 
+  it('draws: the limbs bend back from the riser and the string stays tied to their tips', () => {
+    const tipsOf = (): THREE.Vector3[] => {
+      model.root.updateMatrixWorld(true)
+      // the limbs' outermost points, up and down
+      let top = new THREE.Vector3(0, -Infinity, 0)
+      let bottom = new THREE.Vector3(0, Infinity, 0)
+      model.root.traverse((node) => {
+        const mesh = node as THREE.Mesh
+        if (!mesh.isMesh || mesh === parts.arrow) return
+        const box = new THREE.Box3().setFromObject(mesh)
+        const middle = box.getCenter(new THREE.Vector3())
+        if (box.max.y > top.y) top = new THREE.Vector3(middle.x, box.max.y, 0)
+        if (box.min.y < bottom.y) bottom = new THREE.Vector3(middle.x, box.min.y, 0)
+      })
+      return [top, bottom]
+    }
+    parts.draw!(0)
+    const [restTop, restBottom] = tipsOf()
+    parts.draw!(1)
+    const [drawnTop, drawnBottom] = tipsOf()
+    // the tips come back toward the archer (-x) and in toward the grip as the limbs bend
+    expect(restTop!.x - drawnTop!.x, 'the top limb bends back').toBeGreaterThan(id === 'recurve_bow' ? 0.06 : 0.025)
+    expect(restBottom!.x - drawnBottom!.x, 'the bottom limb bends back').toBeGreaterThan(id === 'recurve_bow' ? 0.06 : 0.025)
+    expect(drawnTop!.y, 'and in toward the grip').toBeLessThan(restTop!.y)
+    parts.draw!(0)
+  })
+
   it('draws: the string and the hand on it go back by the draw length while the riser stays', () => {
     model.root.updateMatrixWorld(true)
     parts.draw!(0)
