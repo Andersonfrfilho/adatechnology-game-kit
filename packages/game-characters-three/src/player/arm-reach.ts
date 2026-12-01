@@ -1,6 +1,7 @@
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import { createTwoBone, solveTwoBone } from '../first-person/ik'
+import { limitHandToForearm, wristAllowedForearm, wristAnglesOf, wristReachOf } from '../joint-limits'
 import type { RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
 
@@ -13,8 +14,6 @@ export const ARM_REACH = {
   elbowMin: 0.12,
   /** Full flexion of the elbow. */
   elbowMax: 2.5,
-  /** The wrist bends (flexion, extension, deviation) up to this angle from the line of the forearm (flexion reaches about 80 degrees). */
-  wristBend: 1.3,
   /** The forearm turns (pronation and supination) up to this angle about its own axis. */
   wristTwist: 1.6,
   /** The most the chest turns to bring the support shoulder toward a far hand. */
@@ -48,6 +47,8 @@ export const ARM_REACH = {
 } as const
 
 type Side = 'R' | 'L'
+/** Radians: a hand turned less than this by the wrist's range is reached in one pass. */
+const WRIST_SETTLED = 0.01
 type Vec3Tuple = [number, number, number]
 type ReachArm = { readonly g: THREE_NS.Object3D; readonly el: THREE_NS.Object3D; readonly hand: THREE_NS.Object3D; readonly outward: 1 | -1 }
 
@@ -92,6 +93,8 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     R: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1))).invert(),
     L: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1))).invert(),
   }
+  // and back: the hand group's world turn times this is the HandPose frame
+  const handFrame = { R: handBasis.R.clone().invert(), L: handBasis.L.clone().invert() }
   const saved = {
     twist: 0,
     arms: { R: { position: new THREE.Vector3(), g: new THREE.Quaternion(), el: new THREE.Quaternion(), hand: new THREE.Quaternion() }, L: { position: new THREE.Vector3(), g: new THREE.Quaternion(), el: new THREE.Quaternion(), hand: new THREE.Quaternion() } },
@@ -99,7 +102,7 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   let applied = false
   const bone = createTwoBone(THREE)
   const v = { shoulder: new THREE.Vector3(), elbow: new THREE.Vector3(), wrist: new THREE.Vector3(), palm: new THREE.Vector3(), target: new THREE.Vector3(), pole: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3() }
-  const q = { hand: new THREE.Quaternion(), parent: new THREE.Quaternion(), body: new THREE.Quaternion(), local: new THREE.Quaternion(), swing: new THREE.Quaternion(), twist: new THREE.Quaternion(), rest: new THREE.Quaternion() }
+  const q = { target: new THREE.Quaternion(), pose: new THREE.Quaternion(), hand: new THREE.Quaternion(), parent: new THREE.Quaternion(), body: new THREE.Quaternion(), local: new THREE.Quaternion(), swing: new THREE.Quaternion(), twist: new THREE.Quaternion(), rest: new THREE.Quaternion() }
   const basis = new THREE.Matrix4()
   const camera = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), inverse: new THREE.Quaternion(), probe: new THREE.Vector3(), forward: new THREE.Vector3(), fingers: new THREE.Vector3(), hand: new THREE.Quaternion() }
   let bendLimit: readonly [number, number] | null = null
@@ -145,20 +148,19 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     arm.g.updateMatrixWorld(true)
   }
 
-  /** Keeps the hand group inside the wrist's range: the bend off the forearm line and the turn about it. */
-  const limitWrist = (local: THREE_NS.Quaternion): THREE_NS.Quaternion => {
+  /** Keeps the forearm's turn about its own axis inside its range (the wrist's bend is kept by `limitHandToForearm` before). */
+  const limitTwist = (local: THREE_NS.Quaternion): THREE_NS.Quaternion => {
     // swing-twist about the forearm axis (y): the twist is the forearm turning, the swing the wrist bending
     const projection = v.c.set(local.x, local.y, local.z).projectOnVector(yAxis)
     q.twist.set(projection.x, projection.y, projection.z, local.w).normalize()
     const twistAngle = 2 * Math.atan2(q.twist.y, q.twist.w)
     const swing = q.swing.copy(local).multiply(q.twist.invert())
-    const swingAngle = 2 * Math.acos(Math.min(1, Math.abs(swing.w)))
-    if (swingAngle > ARM_REACH.wristBend) swing.slerp(q.rest.identity(), 1 - ARM_REACH.wristBend / swingAngle)
     const clampedTwist = Math.max(-ARM_REACH.wristTwist, Math.min(ARM_REACH.wristTwist, Math.atan2(Math.sin(twistAngle), Math.cos(twistAngle))))
     return local.copy(swing).multiply(q.twist.setFromAxisAngle(yAxis, clampedTwist))
   }
 
-  const reach = (side: Side, pose: HandPose): void => {
+  /** One pass of the reach; answers the hand's turn as the wrist's range left it (the target's own turn when it was inside). */
+  const reachOnce = (side: Side, pose: HandPose): THREE_NS.Quaternion => {
     const arm = arms[side]
     const { upper: up, fore, palm } = lengthsOf(arm)
     wristOf(side, pose, palm)
@@ -176,6 +178,14 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     const distance = Math.min(most, Math.max(least, line.length()))
     v.target.copy(v.shoulder).addScaledVector(line.normalize(), distance)
     solveTwoBone(v.shoulder, v.target, up, fore, v.pole, bone)
+    // the elbow goes round its circle toward where the forearm meets the hand within the wrist's range, when the pole's side bends the wrist past it
+    q.pose.copy(q.hand).multiply(handFrame[side])
+    const solved = v.b.copy(bone.end).sub(bone.joint)
+    if (wristReachOf(wristAnglesOf(THREE, { forearm: solved, hand: q.pose, side })) > 1) {
+      wristAllowedForearm(THREE, { forearm: solved, hand: q.pose, side }, v.b)
+      v.pole.copy(bone.end).addScaledVector(v.b, -fore).sub(v.shoulder)
+      solveTwoBone(v.shoulder, v.target, up, fore, v.pole, bone)
+    }
     // upper arm: local -y runs to the elbow, local +z is the side the forearm folds toward (the elbow bends about local x, negative forward)
     const along = v.a.copy(bone.joint).sub(v.shoulder).normalize()
     const forearm = v.b.copy(bone.end).sub(bone.joint).normalize()
@@ -195,8 +205,23 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     arm.g.quaternion.premultiply(q.parent).premultiply(q.swing).premultiply(q.parent.invert())
     arm.g.updateMatrixWorld(true)
     // wrist: the hand group turns to the grip, inside the wrist's range
+    // the forearm's turn first, then the bend: the bend is measured off the forearm's line, so it is kept last
     arm.el.getWorldQuaternion(q.parent)
-    arm.hand.quaternion.copy(limitWrist(q.local.copy(q.parent.invert()).multiply(q.hand)))
+    limitTwist(q.local.copy(q.parent).invert().multiply(q.hand))
+    q.hand.copy(q.parent).multiply(q.local)
+    arm.hand.getWorldPosition(v.wrist)
+    limitHandToForearm(THREE, { forearm: v.b.copy(v.wrist).sub(arm.el.getWorldPosition(v.elbow)), hand: q.pose.copy(q.hand).multiply(handFrame[side]), side }, q.pose)
+    q.hand.copy(q.pose).multiply(handBasis[side])
+    arm.hand.quaternion.copy(q.parent.invert().multiply(q.hand))
+    return q.pose
+  }
+
+  /** A hand the wrist could not turn all the way is reached again with the turn it has, so its palm lands on the grip and not a wrist's swing away from it. */
+  const reach = (side: Side, pose: HandPose): void => {
+    const kept = reachOnce(side, pose)
+    q.target.set(...pose.quaternion)
+    if (kept.angleTo(q.target) < WRIST_SETTLED) return
+    reachOnce(side, { position: pose.position, quaternion: [kept.x, kept.y, kept.z, kept.w] })
   }
 
   /** Pulls a hand back, along the camera's forward, to the surface in front of it minus what the hand reaches forward and a margin; never nearer than `nearest` to the eye. */
