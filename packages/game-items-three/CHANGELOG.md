@@ -1,5 +1,12 @@
 # @adatechnology/game-items-three
 
+## 0.11.7
+
+### Patch Changes
+
+- Updated dependencies [1675bf9]
+  - @adatechnology/game-items@0.6.0
+
 ## 0.11.6
 
 ### Patch Changes
