@@ -106,7 +106,7 @@ export class WorkshopEngine {
     const profile = options.profile ?? PROFILES.high
     this.context = { random: options.random, groundAt: options.groundAt ?? workshopGround, quality: { level: 0, mult: 1 }, trace: options.trace, ...(options.confiner ? { confiner: options.confiner } : {}) }
     this.add = new SpritePool(profile.sprites.add, this.context)
-    this.normal = new SpritePool(profile.sprites.normal, this.context, true)
+    this.normal = new SpritePool(profile.sprites.normal, this.context)
     this.streaks = new StreakPool(profile.streaks, this.context)
     this.debris = new DebrisPool(this.context)
     this.decals = new DecalPool(this.context)

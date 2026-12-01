@@ -61,6 +61,12 @@ export interface Enclosure {
   readonly openings?: readonly EnclosureBox[]
   /** Share per second of what presses on a closed wall that seeps through it (a shut car: about 0.02). Default 0: sealed. */
   readonly leak?: number
+  /**
+   * The roof when it is not flat: its height over the centre (metres, at most `halfSize[1]`) at equal steps along the box's own x, from `-halfSize[0]`
+   * to `+halfSize[0]`, a straight line between two samples (a car's roof coming down to the windshield, a hood to its nose). What is in the box over it
+   * is outside the space. Default: flat, at the top of the box.
+   */
+  readonly ceiling?: readonly number[]
 }
 
 /** Identifies a running effect so it can be stopped. */

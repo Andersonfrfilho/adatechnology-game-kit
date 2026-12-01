@@ -42,7 +42,7 @@ const GROUND_FACING = 0.7
 /** Two faces whose normals agree this much are the same wall (the cut found again). */
 const SAME_WALL = 0.9
 /** The step a probe hands the confiner, reused. */
-const PROBE: ConfineMove = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5, pad: 0.5 }
+const PROBE: ConfineMove = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5, pad: 0.5, inner: -0.5 }
 
 /** A cut as the pool keeps it: a class with fractional fields from the start, so writing a face into it never boxes a number. */
 class KeptCut implements PuffCut {
