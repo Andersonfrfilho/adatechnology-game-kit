@@ -32,7 +32,7 @@ export const PUFF_CUTS = 3
 /** How far a puff's drawn surface reaches from its middle, in sizes: the renderer bulges the ball by up to this much (`game-vfx-three`'s puff shader). */
 export const PUFF_REACH = 1.28
 /** The ways a puff looks for a wall within its reach, one a frame in turn: across (the walls) and up (a ceiling); the floor is the ground's. */
-const PROBES: readonly Way[] = [{ x: 1, y: 0, z: 0 }, { x: -1, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, { x: 0, y: 0, z: -1 }, { x: 0, y: 1, z: 0 }]
+const PROBES: readonly Way[] = [Float64Array.of(1, 0, 0), Float64Array.of(-1, 0, 0), Float64Array.of(0, 0, 1), Float64Array.of(0, 0, -1), Float64Array.of(0, 1, 0)]
 /** A puff's turns per second of its life: one a frame at 60 Hz, counted from its own age so a run repeats. */
 const PROBES_PER_SECOND = 60
 /** Frames between two probes of one puff: the walls it is near change slowly (it drifts a few centimetres a frame), and a probe is a ray in the world. */
@@ -61,22 +61,15 @@ export function clearCuts(puff: CutPuff): void {
   for (let i = 0; i < PUFF_CUTS; i++) puff.cuts[i]!.on = false
 }
 
-/** A way to look along (unit), in an object: numbers passed one by one to a call that is not inlined are boxed on the heap, a reused object is not. */
-interface Way {
-  x: number
-  y: number
-  z: number
-}
-
-/** A way written as the puff looks (a class: its own shape, its fields always fractions, never the shape of the fixed ways' whole numbers). */
-class WrittenWay implements Way {
-  x = 0.5
-  y = 0.5
-  z = 0.5
-}
+/**
+ * A way to look along (unit): x, y and z in a typed array. Not an object's fields: a field once holding something other than a fraction in an object of
+ * that shape keeps every fraction written to it as a new number on the heap, and the way is written at each probe (`backward`, `along`), three numbers
+ * a probe of every puff; a typed array holds them in place. Not passed one by one either: numbers passed to a call that is not inlined are boxed.
+ */
+type Way = Float64Array
 
 /** The way a probe looks this time, reused. */
-const WAY: Way = new WrittenWay()
+const WAY: Way = new Float64Array(3)
 
 /** A face: unit normal towards the puff and offset (`n · point`). Both a cut and the confiner's `out` are one. */
 interface Face {
@@ -100,9 +93,9 @@ function probe(confiner: Confiner, puff: CutPuff, way: Way): boolean {
   PROBE.x0 = puff.x
   PROBE.y0 = puff.y
   PROBE.z0 = puff.z
-  PROBE.x1 = puff.x + way.x * reach
-  PROBE.y1 = puff.y + way.y * reach
-  PROBE.z1 = puff.z + way.z * reach
+  PROBE.x1 = puff.x + way[0]! * reach
+  PROBE.y1 = puff.y + way[1]! * reach
+  PROBE.z1 = puff.z + way[2]! * reach
   PROBE.pad = 0
   return confiner.confineMove(PROBE, 0) && confiner.out.ny <= GROUND_FACING
 }
@@ -115,12 +108,12 @@ function probe(confiner: Confiner, puff: CutPuff, way: Way): boolean {
 function probeAgain(confiner: Confiner, puff: CutPuff, way: Way): boolean {
   const reach = puff.size * (puff.reachOfSize ?? PUFF_REACH)
   if (!(reach > 0)) return false
-  PROBE.x0 = puff.x - way.x * PASSED
-  PROBE.y0 = puff.y - way.y * PASSED
-  PROBE.z0 = puff.z - way.z * PASSED
-  PROBE.x1 = puff.x + way.x * reach
-  PROBE.y1 = puff.y + way.y * reach
-  PROBE.z1 = puff.z + way.z * reach
+  PROBE.x0 = puff.x - way[0]! * PASSED
+  PROBE.y0 = puff.y - way[1]! * PASSED
+  PROBE.z0 = puff.z - way[2]! * PASSED
+  PROBE.x1 = puff.x + way[0]! * reach
+  PROBE.y1 = puff.y + way[1]! * reach
+  PROBE.z1 = puff.z + way[2]! * reach
   PROBE.pad = 0
   return confiner.confineMove(PROBE, 0) && confiner.out.ny <= GROUND_FACING
 }
@@ -175,21 +168,31 @@ function cutAt(confiner: Confiner, puff: CutPuff, way: Way): boolean {
   return true
 }
 
+/** Cuts the puff at the wall ahead of it, along its velocity, if there is one within its reach (a still puff looks nowhere). */
+function lookAhead(confiner: Confiner, puff: CutPuff): void {
+  const speed = Math.sqrt(puff.vx * puff.vx + puff.vy * puff.vy + puff.vz * puff.vz)
+  if (!(speed > 0)) return
+  WAY[0] = puff.vx / speed
+  WAY[1] = puff.vy / speed
+  WAY[2] = puff.vz / speed
+  cutAt(confiner, puff, WAY)
+}
+
 /** Points `WAY` back along the puff's velocity, where it came from (a still puff: nowhere, `null`). Written in place: numbers passed to a call are boxed on the heap. */
 function backward(puff: CutPuff): Way | null {
   const speed = Math.sqrt(puff.vx * puff.vx + puff.vy * puff.vy + puff.vz * puff.vz)
   if (!(speed > 0)) return null
-  WAY.x = -puff.vx / speed
-  WAY.y = -puff.vy / speed
-  WAY.z = -puff.vz / speed
+  WAY[0] = -puff.vx / speed
+  WAY[1] = -puff.vy / speed
+  WAY[2] = -puff.vz / speed
   return WAY
 }
 
 /** Points `WAY` along a cut's normal (`sign` 1, away from its wall) or against it (`sign` -1, into its wall). */
 function along(cut: PuffCut, sign: 1 | -1): Way {
-  WAY.x = sign * cut.nx
-  WAY.y = sign * cut.ny
-  WAY.z = sign * cut.nz
+  WAY[0] = sign * cut.nx
+  WAY[1] = sign * cut.ny
+  WAY[2] = sign * cut.nz
   return WAY
 }
 
@@ -208,9 +211,9 @@ function dropPassed(confiner: Confiner, puff: CutPuff): void {
     const ny = cut.ny
     const nz = cut.nz
     cutAt(confiner, puff, along(cut, 1))
-    WAY.x = -nx
-    WAY.y = -ny
-    WAY.z = -nz
+    WAY[0] = -nx
+    WAY[1] = -ny
+    WAY[2] = -nz
     cutAt(confiner, puff, WAY)
   }
 }
@@ -239,7 +242,16 @@ export function lookForWalls(confiner: Confiner, puff: CutPuff): void {
     return
   }
   if (turn % FRAMES_PER_PROBE !== 0) return
-  const slot = (turn / FRAMES_PER_PROBE) % (PROBES.length + PUFF_CUTS + 1)
+  // whole numbers (`| 0`, `& 1`, `>> 1`): the turn divided as a float made the step of every puff box a number on the heap once the probe ahead came in
+  const probeTurn = (turn / FRAMES_PER_PROBE) | 0
+  // every other probe ahead, where it goes: a puff drifting at a wall reaches it with its square long before its middle is stopped there, and waiting for the
+  // turn of that way (each way in turn) drew the square through the wall meanwhile (smoke on a shut door, seen from the next room). The other probes go round
+  // the cuts and the ways as before, half as often: still one probe a turn, each a ray in the host's world
+  if ((probeTurn & 1) === 0) {
+    lookAhead(confiner, puff)
+    return
+  }
+  const slot = (probeTurn >> 1) % (PROBES.length + PUFF_CUTS + 1)
   if (slot < PUFF_CUTS) keep(confiner, puff, puff.cuts[slot]!)
   else if (slot === PUFF_CUTS) {
     const back = backward(puff)
