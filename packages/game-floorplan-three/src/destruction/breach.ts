@@ -1,4 +1,5 @@
 import { DEFERRED_QUEUE_ID, drainDetached } from '@adatechnology/game-contracts'
+import { BREACH_GRID_CAP } from '@adatechnology/game-destruction'
 import { markPositionsWritten } from '@adatechnology/game-shapes-three'
 import type * as THREE_NS from 'three'
 import type { DeferredQueue, DestructionEvent, PartUnits } from '@adatechnology/game-contracts'
@@ -57,6 +58,8 @@ const MASK_TEXEL = 0.02
 /** Plaster (or concrete cover) that breaks off around a hole: the least and the extra a ragged edge adds, in metres. */
 const SPALL_MIN = 0.025, SPALL_RAGGED = 0.045
 const PLASTER_REACH = { least: SPALL_MIN, band: SPALL_RAGGED } as const
+/** Gap between two blocks of cast concrete laid bare (metres): drawn touching, their faces lay back to back in one plane. */
+const CAST_GAP = 0.002
 /** Depth of the plaster over the units: what is seen inside the edge of a hole is the units this far behind the face. */
 const COVER = 0.015
 /** The lumps of concrete left on a member's bars where its blocks broke off: how far in from its faces the bars run, how many a block can leave on each bar, the chance of each and their size (m). */
@@ -347,7 +350,10 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       const [a0, a1] = extentOf(part, mask.axes.along), [up0, up1] = extentOf(part, mask.axes.up)
       const len = a1 - a0
       const offset = a0 - mask.start
-      const [ul, uh] = units.size
+      // a part with more units than the world's grid takes is laid, as the world lays it (`unitGrid`), in merged units: a whole floor slab in blocks of 10 cm was
+      // tens of thousands of cells a hit
+      const merge = Math.max(1, Math.ceil(Math.sqrt((Math.max(1, Math.round((up1 - up0) / units.size[1])) * Math.max(1, Math.round(len / units.size[0]))) / BREACH_GRID_CAP)))
+      const ul = units.size[0] * merge, uh = units.size[1] * merge
       const rows = Math.max(1, Math.round((up1 - up0) / uh))
       const rowH = (up1 - up0) / rows
       const per = Math.max(1, Math.round(len / ul))
@@ -802,8 +808,9 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
         const base = fragmentMaterial(part.material).color.getHex()
         const n = noise2(centre * 3.1, y * 2.7, 0.07)
         if (units.mortar === 'concrete') {
-          // cast concrete: one face with no joints (the cells only cut it where a shot went through), its grey a little uneven
-          at(len, h, thick - 2 * COVER, tone(base, 0.9 + 0.04 * n))
+          // cast concrete: one face with no joints (the cells only cut it where a shot went through), its grey a little uneven; each block 2 mm short of the next,
+          // or the two faces where they meet lie in one plane back to back and fight (CLAUDE.md §13)
+          at(len - CAST_GAP, h - CAST_GAP, thick - 2 * COVER, tone(base, 0.9 + 0.04 * n))
         } else {
           // brick in its mortar: the joint behind, the unit a little smaller and standing out of it
           at(len, h, thick - 2 * COVER - 0.012, 0x9d978c)
