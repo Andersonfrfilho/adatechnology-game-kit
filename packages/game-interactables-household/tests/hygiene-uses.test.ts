@@ -23,6 +23,9 @@ function fakeRoom(things: Thing[]) {
   const parts = new Map<string, number>()
   const said: string[] = []
   const clips: string[] = []
+  /** What the hand held for each use it played, and where things were put down. */
+  const inHand: Array<string | undefined> = []
+  const placed: Array<{ objectId: string; at: readonly number[] }> = []
   const foam = new Map<string, number>()
   let maxFoam = new Map<string, number>()
   const host: Host = {
@@ -38,7 +41,7 @@ function fakeRoom(things: Thing[]) {
     say: (text) => void said.push(text),
     itemAt: (ids) => {
       const thing = things.find((t) => ids.includes(t.itemId))
-      return thing ? { objectId: thing.objectId, itemId: thing.itemId, name: thing.itemId, where: 'reach', remaining: thing.remaining } : null
+      return thing ? { objectId: thing.objectId, itemId: thing.itemId, name: thing.itemId, where: 'reach', at: [0.2, 0.85, 0.1], remaining: thing.remaining } : null
     },
     takeDose: (objectId, dose) => {
       const thing = things.find((t) => t.objectId === objectId)!
@@ -47,8 +50,13 @@ function fakeRoom(things: Thing[]) {
       return { taken, short: taken < (dose ?? 0.1), empty: thing.remaining <= 0 }
     },
     // the body plays only the hand uses it has
-    playUse: (clip) => {
+    placeItem: (objectId, at) => {
+      placed.push({ objectId, at })
+      return true
+    },
+    playUse: (clip, objectId) => {
       clips.push(clip)
+      inHand.push(objectId)
       return handUseOf(clip) !== undefined
     },
     lather: (target, amount) => {
@@ -61,7 +69,7 @@ function fakeRoom(things: Thing[]) {
       return foam.get(target)!
     },
   }
-  return { host, parts, said, clips, foam, maxFoam: () => maxFoam, reset: () => (maxFoam = new Map()) }
+  return { host, parts, said, clips, inHand, placed, foam, maxFoam: () => maxFoam, reset: () => (maxFoam = new Map()) }
 }
 
 const controlsOf = (type: string, dry = false): Controls =>
@@ -202,5 +210,21 @@ describe('washing needs the body to show it and the hands to do it', () => {
       expect(entry(controls, room.host, use)?.available, `${type} ${use}`).toBe(true)
     }
   })
+})
+
+describe('washing the body with the thing in the hand', () => {
+  for (const [type, use, needs] of [['shower', 'lather_body', ['soap']], ['shower', 'shampoo_hair', ['shampoo']], ['sink_bathroom', 'wash_hands', ['soap']], ['sink_bathroom', 'brush_teeth', ['toothbrush', 'toothpaste']]] as const) {
+    it(`${use}: the hand takes the ${needs[0]} from where it lies for the use, and puts it back there at the end`, () => {
+      const controls = controlsOf(type)
+      const things = needs.map((itemId, index) => ({ objectId: `t${index}`, itemId, remaining: 1 }))
+      const room = fakeRoom(things)
+      if (type === 'shower') expect(controls.run('object:use_shower', room.host).ok).toBe(true)
+      expect(controls.run(`use.${use}`, room.host).ok).toBe(true)
+      runOut(controls, room.host)
+      expect(room.clips).toEqual([use])
+      expect(room.inHand).toEqual(['t0'])
+      expect(room.placed).toEqual([{ objectId: 't0', at: [0.2, 0.85, 0.1] }])
+    })
+  }
 })
 
