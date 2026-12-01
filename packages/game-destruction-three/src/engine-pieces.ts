@@ -29,7 +29,7 @@ import { HINGE_RELEASE } from './internal'
 import type { PartBox, PieceBody, PieceRound, PieceSweepHit } from './internal'
 import type { GroundTileInfo } from './types'
 import { mergeFlushBoxes } from './merge-flush-boxes'
-import { PIECE_ROLLING_DAMPING } from './friction'
+import { GROUND_ROLLING_DAMPING, PIECE_ROLLING_DAMPING } from './friction'
 
 export type { StaticSolid } from './engine-statics'
 
@@ -149,7 +149,11 @@ const roundPartsRadius = (parts: readonly PartBox[] | undefined): number | undef
   return Math.max(...parts.map((part) => (part.half[0] + part.half[2]) / 2))
 }
 const MU_DYNAMIC = 0.6
-const GROUND: Material = { frictionStatic: MU_STATIC, frictionDynamic: MU_DYNAMIC, restitution: 0, rolling: ROLLING_RESISTANCE }
+/**
+ * The ground where the host says nothing: a hard floor, its rolling resistance and its rolling damping (`GROUND_ROLLING_DAMPING`, as the light solver's and as
+ * `RendererOptions.terrainRollingDampingAt` promises). Without its damping a steel tube cut off a shower kept rolling past 8 s on a hard floor, held back only by its own.
+ */
+const GROUND: Material = { frictionStatic: MU_STATIC, frictionDynamic: MU_DYNAMIC, restitution: 0, rolling: ROLLING_RESISTANCE, rollingDamping: GROUND_ROLLING_DAMPING }
 
 /**
  * The rolling resistance of the ground at (x, z) as the engine reads it: the surface at the middle of the tile it falls in (the engine's ground is one body a tile), so
@@ -162,6 +166,13 @@ const STILL_SPIN = 0.45
 const HARD_LANDING = 3
 const SLAM_MIN_SPEED = 2
 const SLAM_BOUNCE = 0.2
+/**
+ * The share of its own thickness (the half of the box of the piece across its thinnest way) a piece of several solids moves in one fixed step past which the engine sweeps
+ * it: the engine's own threshold (Jolt's `mLinearCastThreshold`). The engine measures a body of several solids by the thinnest of them (a compound's inner radius is its
+ * thinnest child's): a bookcase of 2 cm boards was swept as if it were 2 cm thick at every step it fell, and between two swept bodies that touch (the case and the books in
+ * it) Jolt moves one to the hit and gives it no response. The case stopped going where it fell while it went on turning, and its boards turned through the books.
+ */
+const SWEEP_SHARE = 0.75
 /** Slower than this (m/s) into a wall the engine does not have, a piece does not bounce off it: the engine's own threshold (Jolt's `mMinVelocityForRestitution`). */
 const BOUNCE_SPEED = 1
 const SLAM_FLOOR_NORMAL = 0.7
@@ -267,6 +278,8 @@ interface Link {
   /** The side (x, z) the balancing push goes to: kept while the support is centred under the piece, where the contact points only flicker either way (`topple`). */
   readonly side: [number, number]
   isSlipping: boolean
+  /** The engine sweeps it now (`sweeps`): it moves more than `SWEEP_SHARE` of its own thickness in a fixed step. */
+  swept: boolean
 }
 
 /** A walk over the pieces an update looks at: the awake ones, or all of them. */
@@ -989,6 +1002,7 @@ export class EnginePieces {
       const link: Link = {
         id, groundAtSleep: NaN, user, shapeKey: this.shapeKey(b), shapeFrom: this.shapeFrom(b), pos: [c.x, c.y, c.z], quat: [q.x, q.y, q.z, q.w], vel: [...b.velocity], ang: [...b.angularVelocity],
         held: b.held, sleeping: b.sleeping, seen: this.updates, frozen: false, before: [0, 0, 0], beforeVy: 0, stepped: false, side: [1, 1], isSlipping: false, motion: 0, gaining: 0,
+        swept: descs[i]!.continuous === true,
       }
       this.links.set(b, link)
       if (b.held) this.passThroughHolder(id, true)
@@ -1000,6 +1014,19 @@ export class EnginePieces {
       else this.outOfStatics(b, link)
       this.shiftMass(b, link)
     })
+  }
+
+  /**
+   * Whether the engine may sweep the piece. One solid (a book, a knob, a board, a chip) is measured by the engine as it is, and the engine sweeps it when it moves more than
+   * most of its thickness in a step. A piece of several solids is swept only while, in one of the engine's fixed steps, its speed takes it further than `SWEEP_SHARE` of
+   * the thickness of the whole of it, the half of its box across its thinnest way (a bookcase 35 cm deep past 16 m/s at 120 Hz: never as it falls over); at rest, never.
+   */
+  private sweeps(b: PieceBody): boolean {
+    // one solid (a book, a knob, a chip): the engine's own measure of its thickness is the piece's, and the engine decides when to cast it
+    if (b.round || !b.partBoxes || b.partBoxes.length < 2) return true
+    if (b.sleeping) return false
+    const v = b.velocity
+    return Math.hypot(v[0], v[1], v[2]) * this.world.fixedStep > SWEEP_SHARE * Math.min(b.halfExtents[0], b.halfExtents[1], b.halfExtents[2])
   }
 
   /** The body's centre of mass where the piece has it (`PieceBody.massShift`): the shape stays where it is. */
@@ -1030,9 +1057,9 @@ export class EnginePieces {
       // no air drag: the kit's pieces never had any (a round piece's rolling resistance is the adapter's, `rolling`)
       angularDamping: 0,
       linearDamping: 0,
-      // swept (Jolt's linear cast) so nothing the engine has is passed through, now that the kit's sweep no longer sets a piece back from it (`sweepOn`); the
-      // engine casts only a body that moves more than most of its own thickness in a step, so one at rest costs nothing more
-      continuous: true,
+      // swept (Jolt's linear cast) so nothing the engine has is passed through, now that the kit's sweep no longer sets a piece back from it (`sweepOn`), while it moves
+      // more than most of its own thickness in a step (`sweeps`)
+      continuous: this.sweeps(b),
       rolling: this.rollingOf(b),
       sleeping: b.sleeping,
       user,
@@ -1089,6 +1116,11 @@ export class EnginePieces {
       this.world.setVelocity(link.id, [v[0], v[1], v[2]], [w[0], w[1], w[2]])
       // what a rule of the kit (or a blow) gave it is no fall starting: `gaining` counts only what the engine's own step adds on top of it
       link.motion = Math.max(link.motion, v[0] * v[0] + v[1] * v[1] + v[2] * v[2] + w[0] * w[0] + w[1] * w[1] + w[2] * w[2])
+    }
+    const swept = this.sweeps(b)
+    if (swept !== link.swept) {
+      link.swept = swept
+      this.world.setMotionQuality(link.id, swept ? 'linearCast' : 'discrete')
     }
     if (b.sleeping && !link.sleeping) this.world.sleep(link.id)
     else if (!b.sleeping && link.sleeping) {
@@ -1752,11 +1784,11 @@ export class EnginePieces {
   private groundMaterial(ix: number, iz: number): Material {
     const rolling = this.o.groundRollingAt ? tileRollingAt(this.o.groundRollingAt, ix * TILE, iz * TILE) : undefined
     const damping = this.o.groundRollingDampingAt ? tileRollingAt(this.o.groundRollingDampingAt, ix * TILE, iz * TILE) : undefined
-    if ((rolling === undefined || rolling === ROLLING_RESISTANCE) && damping === undefined) return GROUND
-    const key = `${rolling ?? ROLLING_RESISTANCE}|${damping ?? ''}`
+    if ((rolling === undefined || rolling === ROLLING_RESISTANCE) && (damping === undefined || damping === GROUND_ROLLING_DAMPING)) return GROUND
+    const key = `${rolling ?? ROLLING_RESISTANCE}|${damping ?? GROUND_ROLLING_DAMPING}`
     let material = this.groundMaterials.get(key)
     if (!material) {
-      material = { ...GROUND, rolling: rolling ?? ROLLING_RESISTANCE, ...(damping === undefined ? {} : { rollingDamping: damping }) }
+      material = { ...GROUND, rolling: rolling ?? ROLLING_RESISTANCE, rollingDamping: damping ?? GROUND_ROLLING_DAMPING }
       this.groundMaterials.set(key, material)
     }
     return material
