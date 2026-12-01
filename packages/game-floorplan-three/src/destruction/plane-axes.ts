@@ -1,3 +1,5 @@
+import { thinAxisOf } from '@adatechnology/game-destruction'
+
 /** An axis of the house's space: 0 is u (x), 1 is up (y), 2 is v (z). */
 export type Axis = 0 | 1 | 2
 
@@ -28,11 +30,10 @@ export function extentOf(part: PlanBox, axis: Axis): [number, number] {
   return axis === 0 ? [part.aabb[0]!, part.aabb[2]!] : [part.aabb[1]!, part.aabb[3]!]
 }
 
-/** The plane of a part: a slab (thinner up than across its plan) lies flat, a wall or a pillar stands along the longer side of its plan. */
+/** The plane of a part, by the same rule the world lays its units by (`thinAxisOf`): thinnest up, it lies flat (a slab); else it stands along the longer side of its plan. */
 export function planeAxesOf(part: PlanBox): PlaneAxes {
   const [u0, v0, u1, v1] = part.aabb as [number, number, number, number]
-  const height = part.y1 - part.y0
-  if (height < Math.min(u1 - u0, v1 - v0)) return LYING
+  if (thinAxisOf([u1 - u0, part.y1 - part.y0, v1 - v0]) === 1) return LYING
   return u1 - u0 >= v1 - v0 ? WALL_ALONG_U : WALL_ALONG_V
 }
 
