@@ -17,8 +17,11 @@ import { buildStructuralStageGroups } from '../construction-stages/structural-st
 import type { EmbeddedRun } from '../construction-stages/structural-stages.js';
 import { ROOF_TIMBER_MATERIAL, bareBoxesOf, buildRoofFramingStage } from '../construction-stages/roof-framing-stage.js';
 
-/** Metres a stretch of the roof's timber reaches for the wall (or the slab) that carries it: up to the ridge over the ceiling slab. */
-const ROOF_TIMBER_REACH = 3;
+/**
+ * Metres a stretch of the roof's timber that rests on no other timber (the wall plate on its wall) reaches for the wall under it: it lies on it. The rest of the frame
+ * is held by the timber it rests on (`RoofTimberPiece.rests`), never by a wall metres away.
+ */
+const ROOF_TIMBER_REACH = 0.3;
 import { gutterKeepOut } from '../roof/gutters.js';
 import { createHouseShadowBatches } from '../house/shadow-batches.js';
 import { WALL_BOX, wallBehindOf, wallBoxExtent } from '../utilities/wall-box.js';
@@ -253,7 +256,7 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
           const stGroups = buildStructuralStageGroups(THREE, r0.structure as Structure | undefined, (r.outbuildings || []) as readonly Outbuilding[], [...embeddedRunsOf(house), ...wallBoxRunsOf(r, shared.ctx.wallBoxShifts)], shared.ctx.blockLaid ?? []);
           const instGroup = buildInstallationsStage(THREE, r, shared.ctx.gutterInfo?.drains ?? [], shared.ctx.paving ?? []);
           // (its rafters clear of the faces of the slabs' edges they pass, finished or bare (the roof goes on before the render), its timbers cut around the water tank standing in the attic and the gutters hung on the eaves)
-          const roofFraming = buildRoofFramingStage(THREE, shared.ctx.roofRects || [], undefined, [...(shared.ctx.occupied ?? []), ...bareBoxesOf(THREE, [stGroups.frame, stGroups.masonry])], [...atticKeepOut(THREE, house, Object.values(parts)), ...gutterKeepOut(shared.ctx.gutterInfo?.gutters ?? [])], (t) => { pieceRecord(t.id, ROOF_TIMBER_MATERIAL, null, { holdOn: t.kind === 'post' ? 'floor' : 'wall', holdReach: ROOF_TIMBER_REACH, holdJoint: 'nail', mass: t.mass, tags: ['roof_timber', t.kind], ...(t.chain.length ? { chain: t.chain } : {}) }); });
+          const roofFraming = buildRoofFramingStage(THREE, shared.ctx.roofRects || [], undefined, [...(shared.ctx.occupied ?? []), ...bareBoxesOf(THREE, [stGroups.frame, stGroups.masonry])], [...atticKeepOut(THREE, house, Object.values(parts)), ...gutterKeepOut(shared.ctx.gutterInfo?.gutters ?? [])], (t) => { pieceRecord(t.id, ROOF_TIMBER_MATERIAL, null, { holdOn: t.kind === 'post' ? 'floor' : 'wall', holdReach: ROOF_TIMBER_REACH, holdJoint: 'nail', restsOn: t.rests, mass: t.mass, tags: ['roof_timber', t.kind], ...(t.chain.length ? { chain: t.chain } : {}) }); });
           const yardBoxes = instGroup.userData.yardBoxes as THREE_NS.Group | undefined; // a plan with no drains digs no sewer
           for (const sg of [bp, stGroups.foundation, stGroups.starterBars, stGroups.frame, stGroups.masonry, instGroup, ...(yardBoxes ? [yardBoxes] : []), roofFraming]) {
             gs[sg.name] = sg;
