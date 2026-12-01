@@ -76,6 +76,7 @@ export function createFeedRuntime(THREE: Three, hand: THREE_NS.Object3D): FeedRu
     if (item === 'magazine' && parts.mag) return { object: parts.mag.clone(true), owned: false }
     if (item === 'rocket' && parts.round) return { object: parts.round.clone(true), owned: false }
     if (item === 'rocket' && parts.makeRound) return { object: parts.makeRound(), owned: true }
+    if (item === 'arrow' && parts.arrow) return { object: parts.arrow.clone(true), owned: false }
     if (item === 'loader') return { object: ringOf(session), owned: true }
     if (item === 'round' && session.cartridge) return { object: buildRound(kit, session.cartridge.dims, session.cartridge.shape).group, owned: true }
     if (item === 'box') return { object: new THREE.Mesh(new THREE.BoxGeometry(...BOX_SIZE), kit.M.olive), owned: true }
