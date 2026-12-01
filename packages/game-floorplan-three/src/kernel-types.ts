@@ -58,8 +58,8 @@ export interface PieceAperture {
   bars?: { spacing: number; width: number }
 }
 
-/** What a piece the house adds stands or hangs on (`assembleStructure`): the floor under it, or the wall beside it. */
-export type HoldOn = 'floor' | 'wall'
+/** What a piece the house adds stands or hangs on (`assembleStructure`): the floor under it, the wall beside it, or the ceiling over it. */
+export type HoldOn = 'floor' | 'wall' | 'ceiling'
 
 /** How a piece is held where it stands, as its maker declares it: by `holder` (a part id, or `'ground'`), or by what `holdOn` finds. */
 export interface PieceHold {
@@ -67,7 +67,7 @@ export interface PieceHold {
   holdOn?: HoldOn
   /** The joint that holds it (default `clip`). */
   holdJoint?: JointKind
-  /** Metres a `holdOn: 'wall'` piece reaches for its wall (default `HOLD_REACH`). */
+  /** Metres a `holdOn: 'wall'` or `'ceiling'` piece reaches for what holds it (default `HOLD_REACH`). */
   holdReach?: number
   /** The base it has in the ground below what is drawn (a pole drawn from the surface up): set in the ground, it holds as that base does. */
   embedment?: Embedment
