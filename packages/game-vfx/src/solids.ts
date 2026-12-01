@@ -7,6 +7,8 @@ export interface ConfineResult {
   nx: number
   ny: number
   nz: number
+  /** Offset of the face the particle met (`n · p` of a point on it): the plane the face lies in. */
+  d: number
 }
 
 /** One particle's step for {@link Confiner.confineMove}: from `(x0, y0, z0)` to `(x1, y1, z1)`, kept `pad` metres off the walls. */
@@ -27,6 +29,8 @@ export interface ConfineMove {
  */
 export type VfxSolidQuery = (move: Readonly<ConfineMove>, hit: ConfineResult) => boolean
 
+/** The largest pad a particle gets: a big puff still comes up to the car. */
+export const MAX_PAD = 0.45
 /** How far off a solid a stopped particle is put back, metres. */
 const SKIN = 0.005
 
@@ -34,7 +38,8 @@ const SKIN = 0.005
 export class Solids {
   private readonly queries = new Map<string, VfxSolidQuery>()
   private list: VfxSolidQuery[] = []
-  private readonly hit: ConfineResult = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 }
+  // fractions from the start: the fields hold fractions, and a field that held a whole number first boxes each fraction written to it
+  private readonly hit: ConfineResult = { x: 0.5, y: 0.5, z: 0.5, nx: 0.5, ny: 0.5, nz: 0.5, d: 0.5 }
 
   get empty(): boolean {
     return this.list.length === 0
@@ -53,18 +58,21 @@ export class Solids {
   }
 
   /**
-   * Stops a step that goes into a solid: `out` gets the nearest hit, put back `pad` metres off the surface (never behind where the step began) and
+   * Stops a step that goes into a solid: `out` gets the nearest hit, put back the step's `pad` metres (at most `MAX_PAD`) off the surface (never behind where the step began) and
    * the surface's normal. Answers whether the step was stopped.
    */
-  stop(move: Readonly<ConfineMove>, pad: number, out: ConfineResult): boolean {
+  stop(move: Readonly<ConfineMove>, out: ConfineResult): boolean {
     const dx = move.x1 - move.x0
     const dy = move.y1 - move.y0
     const dz = move.z1 - move.z0
-    const length = Math.hypot(dx, dy, dz)
+    // the square root of the sum, not `Math.hypot`: called per particle a frame, hypot boxes its arguments
+    const length = Math.sqrt(dx * dx + dy * dy + dz * dz)
     if (!(length > 0)) return false
     let nearest = Infinity
-    for (const query of this.list) {
-      if (!query(move, this.hit)) continue
+    // indexed, not `for...of`: the loop calls the host's query, which is not inlined, and an iterator kept across that call is a new object each step
+    const list = this.list
+    for (let index = 0; index < list.length; index++) {
+      if (!list[index]!(move, this.hit)) continue
       const reached = ((this.hit.x - move.x0) * dx + (this.hit.y - move.y0) * dy + (this.hit.z - move.z0) * dz) / length
       if (reached >= nearest) continue
       nearest = reached
@@ -76,10 +84,22 @@ export class Solids {
       out.nz = this.hit.nz
     }
     if (nearest === Infinity) return false
-    const back = Math.min(Math.max(pad, 0) + SKIN, Math.max(nearest, 0))
+    const hitX = out.x
+    const hitY = out.y
+    const hitZ = out.z
+    out.d = out.nx * hitX + out.ny * hitY + out.nz * hitZ
+    // the pad is read from the step, not passed: a number passed to a call that is not inlined is boxed on the heap
+    const back = Math.min(Math.min(Math.max(move.pad, 0), MAX_PAD) + SKIN, Math.max(nearest, 0))
     out.x -= (dx / length) * back
     out.y -= (dy / length) * back
     out.z -= (dz / length) * back
+    // a step that began on the face ends on it: put it a skin off, or the next step starts in the face and meets nothing
+    const off = (out.x - hitX) * out.nx + (out.y - hitY) * out.ny + (out.z - hitZ) * out.nz
+    if (off < SKIN) {
+      out.x += out.nx * (SKIN - off)
+      out.y += out.ny * (SKIN - off)
+      out.z += out.nz * (SKIN - off)
+    }
     return true
   }
 }

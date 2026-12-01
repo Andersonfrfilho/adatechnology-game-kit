@@ -20,7 +20,7 @@ const boards = (): DestructibleSpec => ({
 })
 
 const step = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => ({ x0, y0, z0, x1, y1, z1, pad: 0 })
-const hitOf = () => ({ x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 })
+const hitOf = () => ({ x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, d: 0 })
 
 function scene(): { world: DestructionWorld; loose: string } {
   const world = createDestruction({ seed: 1 })

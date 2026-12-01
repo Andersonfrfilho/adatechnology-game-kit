@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest'
 
 import { cutPlateMesh, plateBoxes, plateFrame, plateGeometry, rectsLeft } from '../src/plate-cut'
 import { Visuals } from '../src/visual'
+import { builtSolidsOf, collidesAsDrawn } from '../src/built-solids'
+import { measureStaticPart } from '../src/static-part-job'
+import type { StaticSolid } from '../src/engine-statics'
 import { fracturePieces, fracturedGeometry, piecesIn } from '../src/plate-fracture'
 
 /** A baseboard tile: 60 cm along x, 30 cm up, 12 mm thick, centred. */
@@ -131,3 +134,90 @@ describe('a ceramic tile a rifle round goes through (cutPlateMesh with its fract
     expect(sides).toBeGreaterThan(holeSides)
   })
 })
+
+describe('what is left of a ceramic tile a round broke pieces out of, as the engine holds it', () => {
+  const tile = () => {
+    const geometry = new THREE.BoxGeometry(0.6, 0.3, 0.012)
+    geometry.clearGroups()
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial())
+    mesh.updateMatrixWorld(true)
+    return { mesh, mv: new Visuals(THREE, false, 600).makeMeshVis(mesh, 'wall') }
+  }
+  /** What the engine holds of the tile: the static part measured as `drawn-solids` measures it (vertices, triangles, solids, how it collides). */
+  const held = (mesh: THREE.Mesh): StaticSolid[] => {
+    const position = mesh.geometry.getAttribute('position')
+    const index = mesh.geometry.getIndex()
+    const found = index ? Uint32Array.from(index.array as ArrayLike<number>) : Uint32Array.from({ length: position.count }, (_, i) => i)
+    const built = builtSolidsOf(mesh)
+    return measureStaticPart({
+      points: Float64Array.from(position.array as ArrayLike<number>),
+      matrix: Float64Array.from(mesh.matrixWorld.elements),
+      position: [0, 0, 0], quaternion: [0, 0, 0, 1], scale: [1, 1, 1],
+      found, from: 0,
+      ...(built ? { solids: built } : {}),
+      ...(collidesAsDrawn(mesh) ? { asDrawn: true } : {}),
+    })
+  }
+  /** Whether what the engine holds is at a point of the face: inside a box, or under a triangle of a mesh (a ray across the tile meets it). */
+  const holds = (solids: readonly StaticSolid[], u: number, v: number): boolean => {
+    const ray = new THREE.Ray(new THREE.Vector3(u, v, 1), new THREE.Vector3(0, 0, -1))
+    const hit = new THREE.Vector3()
+    for (const solid of solids) {
+      if (solid.mesh) {
+        const { vertices: p, indices: t } = solid.mesh
+        for (let i = 0; i < t.length; i += 3) {
+          const at = (k: number) => new THREE.Vector3(p[t[i + k]! * 3]!, p[t[i + k]! * 3 + 1]!, p[t[i + k]! * 3 + 2]!)
+          if (ray.intersectTriangle(at(0), at(1), at(2), false, hit)) return true
+        }
+        continue
+      }
+      if (Math.abs(u - solid.center[0]) <= solid.half[0] && Math.abs(v - solid.center[1]) <= solid.half[1]) return true
+    }
+    return false
+  }
+
+  it('holds the pieces that stay, whatever their shape, and none of those that fell: not the boxes round the fallen ones', () => {
+    const { mesh, mv } = tile()
+    cutPlateMesh(THREE, mv, { center: new THREE.Vector3(0.05, 0.02, 0), size: [0.07, 0.07, 0.012], rotation: new THREE.Quaternion() }, { inside: 0xc8a27a, fracture: { spacing: 0.045, seed: 77 } })
+    const { pieces, gone } = mv.plateCuts!
+    const solids = held(mesh)
+    const missing: string[] = []
+    const extra: string[] = []
+    // points across the face round the hole, each in one piece: held where its piece stays, not held where its piece fell
+    for (let u = -0.1; u <= 0.2; u += 0.004) {
+      for (let v = -0.08; v <= 0.12; v += 0.004) {
+        const piece = pieces!.findIndex((p) => inside(p.outline, u, v))
+        if (piece < 0 || nearEdge(pieces![piece]!.outline, u, v)) continue
+        const isHeld = holds(solids, u, v)
+        if (gone!.has(piece) && isHeld) extra.push(`${u.toFixed(3)},${v.toFixed(3)}`)
+        if (!gone!.has(piece) && !isHeld) missing.push(`${u.toFixed(3)},${v.toFixed(3)}`)
+      }
+    }
+    expect(gone!.size).toBeGreaterThan(0)
+    expect(extra.slice(0, 5)).toEqual([])
+    expect(missing.slice(0, 5), `${missing.length} points of pieces that stay on the wall hold nothing`).toEqual([])
+  })
+})
+
+/** Whether a point is inside a polygon (even-odd). */
+function inside(outline: readonly (readonly [number, number])[], u: number, v: number): boolean {
+  let isIn = false
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [ui, vi] = outline[i]!
+    const [uj, vj] = outline[j]!
+    if (vi > v !== vj > v && u < ((uj - ui) * (v - vi)) / (vj - vi) + ui) isIn = !isIn
+  }
+  return isIn
+}
+
+/** Whether a point lies within 2 mm of a polygon's edge (where the crack's gap or a rounding makes it either side). */
+function nearEdge(outline: readonly (readonly [number, number])[], u: number, v: number): boolean {
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [ax, ay] = outline[j]!
+    const [bx, by] = outline[i]!
+    const dx = bx - ax, dy = by - ay
+    const t = Math.max(0, Math.min(1, ((u - ax) * dx + (v - ay) * dy) / (dx * dx + dy * dy || 1)))
+    if (Math.hypot(u - (ax + t * dx), v - (ay + t * dy)) < 0.002) return true
+  }
+  return false
+}
