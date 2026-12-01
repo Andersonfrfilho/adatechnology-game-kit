@@ -3,13 +3,14 @@
 //   interaction  the `do` of the `Action` union of game-interactables (what an object offers: open a part, turn a device on, sit, take...)
 //   use          the `do` of the `UseSpec` union of game-interactables (what an object does with the hand: put in, fill, relieve, run a program...)
 //   menu         the actions of the room's menu (`listActions` of game-test-room: sit, open, grab, push, store, equip...)
+//   house        what the house of game-floorplan-three lets the hand work (its doors, gates, lids, curtains, drawers, switches: the `type` of each interactable it registers)
 // Each is in `animated` (with the file and the name of the code that moves the body, which must be in that file) or in `pending` (with what is missing).
 //   item use     every `use.clip` of the goods catalogue (kinds.json, use-effects.json) must be a hand use (game-items hand-uses.json) or a liquid use
 //                (game-fluids item-uses.json), or be pending.
 // A new action in neither list fails; a pending one that is not found any more, or that got a body animation (it is in `animated` too), fails until it leaves the list.
 //   node tools/kit-audit/actions.mjs            report
 //   node tools/kit-audit/actions.mjs --check    exit 1 on a new action without animation or a stale entry (audit.mjs --check runs it)
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -17,7 +18,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '../..')
 
 /** @typedef {{ animation: string, file: string, symbol: string }} Animated */
-/** @typedef {{ sources: Record<string, string>, animated: Record<string, Animated>, pending: Record<string, string> }} ActionConfig */
+/** @typedef {{ sources: Record<string, string> & { house: string[] }, animated: Record<string, Animated>, pending: Record<string, string> }} ActionConfig */
 
 /**
  * The `do` values of a union type `name` in a TypeScript source: the members up to the next declaration. Pure.
@@ -39,6 +40,24 @@ export function menuActions(text) {
   const ids = [...text.matchAll(/\badd\('(\w+)'/g)].map((match) => match[1])
   if (/id:\s*`control:/.test(text)) ids.push('control')
   return [...new Set(ids)]
+}
+
+/**
+ * The types of the things the house registers as interactable: every quoted name in the `type:` of an `items.push({ type: ... })` of its interaction files and of a
+ * `HouseInteractable` it builds (the doors). Pure.
+ * @param {string[]} texts
+ * @returns {string[]}
+ */
+export function houseActions(texts) {
+  const out = new Set()
+  for (const text of texts) {
+    for (const match of text.matchAll(/(?:items\.push\(\{\s*|HouseInteractable = \{[^}]*?)type:\s*([^,]+),/g)) {
+      // a choice (`fo.type === 'steel' ? 'garage_door' : 'door'`) names what it gives after the `?`
+      const given = match[1].includes('?') ? match[1].slice(match[1].indexOf('?')) : match[1]
+      for (const name of given.matchAll(/'(\w+)'/g)) out.add(name[1])
+    }
+  }
+  return [...out].sort()
 }
 
 /** Every `clip` named in a JSON value. Pure. @param {unknown} value @returns {string[]} */
@@ -88,8 +107,10 @@ export function actionsAudit() {
   const handUses = new Set(json(config.sources.handUses).map((/** @type {{ id: string }} */ use) => use.id))
   const liquidUses = new Set(json(config.sources.liquidUses).map((/** @type {{ id: string }} */ use) => use.id))
   const itemClips = [...new Set([...clipsOf(json(config.sources.kinds)), ...clipsOf(json(config.sources.useEffects))])]
+  const houseFiles = config.sources.house.flatMap((/** @type {string} */ dir) => readdirSync(join(root, dir)).filter((name) => name.endsWith('.ts')).map((name) => read(join(dir, name))))
   const found = [
     ...unionActions(types, 'Action').map((id) => `interaction:${id}`),
+    ...houseActions(houseFiles).map((id) => `house:${id}`),
     ...unionActions(types, 'UseSpec').map((id) => `use:${id}`),
     ...menuActions(read(config.sources.menu)).map((id) => `menu:${id}`),
     // an item use whose clip is a hand use or a liquid use has its animation by construction; the others are actions without one

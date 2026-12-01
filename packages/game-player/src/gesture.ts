@@ -1,0 +1,187 @@
+/**
+ * The body works a control with one hand (CLAUDE.md §18, owner 2026-11-30: every action has a body animation): the free hand `reach`es the point, does the `act` of the gesture
+ * (presses a button, turns a knob, flips a rocker, strikes a match, pours, lets go inside, tips over, closes on the thing to stow it, holds the paper up to read) and goes `back`.
+ * The thing reacts at the act's moment (`GestureProgress.acted`), so the TV goes on when the finger is on the button. One gesture serves every control of its kind: a press is
+ * the TV, the microwave and the radio alike. Pure and clock-free: the host advances it by its own frame's `dt`, says where the shoulder, the hand at rest and the point are,
+ * and puts the hand where `gestureHandPose` says.
+ */
+import type { BodyGesture } from '@adatechnology/game-contracts'
+
+import type { BodyHand } from './hands'
+import { blendPoses, easeInOut, multiplyQuaternions, quaternionOfBasis } from './hand-math'
+import type { Pose, QuatTuple, Vec3Tuple } from './hand-math'
+
+export type GesturePhase = 'reach' | 'act' | 'back'
+
+export interface GestureTiming {
+  readonly reach: number
+  readonly back: number
+  /** Seconds the act of each gesture takes. */
+  readonly act: Readonly<Record<BodyGesture, number>>
+}
+
+export const GESTURE_TIMING: GestureTiming = {
+  reach: 0.32,
+  back: 0.3,
+  act: { press: 0.22, turn: 0.4, flip: 0.2, strike: 0.35, pour: 0.7, put_in: 0.3, tip: 0.7, stow: 0.25, read: 1.2, pull: 0.45 },
+}
+
+/** The gestures whose thing reacts as the act begins (the words of a paper are read while it is held up); the others react once the act is done. */
+const ACTS_AT_START: ReadonlySet<BodyGesture> = new Set<BodyGesture>(['read'])
+
+/** How far a hand reaches from its shoulder, metres: a point farther than that is touched at the end of the arm, never with the arm stretched past it. */
+export const GESTURE_ARM_REACH = 0.62
+
+export interface GestureProgress {
+  readonly phase: GesturePhase
+  /** How far into the phase, 0..1, eased. */
+  readonly progress: number
+  /** True on the advance during which the hand got to the act's moment: the host works the thing now. */
+  readonly acted: boolean
+  readonly done: boolean
+}
+
+export interface GestureTimeline {
+  readonly gesture: BodyGesture
+  readonly duration: number
+  /** Moves it on by `dt` seconds (the host's frame). */
+  advance(dt: number): GestureProgress
+}
+
+export function createGestureTimeline(gesture: BodyGesture, timing: GestureTiming = GESTURE_TIMING): GestureTimeline {
+  const reach = timing.reach
+  const act = timing.act[gesture]
+  const duration = reach + act + timing.back
+  const actsAt = ACTS_AT_START.has(gesture) ? reach : reach + act
+  let time = 0
+  let fired = false
+  return {
+    gesture,
+    duration,
+    advance(dt) {
+      time = Math.min(duration, time + Math.max(0, dt))
+      const acted = !fired && time >= actsAt
+      if (acted) fired = true
+      const phase: GesturePhase = time < reach ? 'reach' : time < reach + act ? 'act' : 'back'
+      const start = phase === 'reach' ? 0 : phase === 'act' ? reach : reach + act
+      const length = phase === 'reach' ? reach : phase === 'act' ? act : timing.back
+      return { phase, progress: easeInOut((time - start) / Math.max(1e-6, length)), acted, done: time >= duration }
+    },
+  }
+}
+
+/** The hand that works a control: the weapon hand only when it holds nothing, else the off hand (it leaves the forend, or keeps its thing a moment). */
+export function gestureHandOf(busy: { readonly R: boolean; readonly L: boolean }): BodyHand {
+  return busy.R ? 'L' : 'R'
+}
+
+export interface GestureHandParams {
+  readonly gesture: BodyGesture
+  readonly phase: GesturePhase
+  readonly progress: number
+  /** The shoulder of the hand that works, world space. */
+  readonly shoulder: Vec3Tuple
+  /** Where the hand is when it does nothing of this (by the chest, or on the weapon's forend). */
+  readonly rest: Pose
+  /** The point the hand works, world space. */
+  readonly at: Vec3Tuple
+  /** The body's facing about the vertical (radians, 0 looks down -z): the way the hand goes when the point is right over the shoulder. */
+  readonly yaw: number
+}
+
+export interface GestureHand {
+  readonly pose: Pose
+  /** How closed the fingers are, 0 open to 1 closed. */
+  readonly grip: number
+  /** The index finger alone, 0 straight (a finger that presses) to 1 curled. */
+  readonly index: number
+}
+
+const add = (a: Vec3Tuple, b: Vec3Tuple, k = 1): [number, number, number] => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
+const cross = (a: Vec3Tuple, b: Vec3Tuple): [number, number, number] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const axisTurn = (axis: Vec3Tuple, angle: number): QuatTuple => {
+  const s = Math.sin(angle / 2)
+  return [axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(angle / 2)]
+}
+const UP: Vec3Tuple = [0, 1, 0]
+
+type Frame = { readonly at: Vec3Tuple; readonly way: Vec3Tuple; readonly side: Vec3Tuple; readonly q: QuatTuple }
+
+/** Where the hand is and how it is turned `k` (0..1) into the act, from the point it works (`at`), the way to it (`way`), the side (`side`) and the hand's turn there (`q`). */
+const actPose = (gesture: BodyGesture, frame: Frame, k: number): Pose => {
+  const { at, way, side, q } = frame
+  switch (gesture) {
+    case 'press':
+      // the finger goes in onto the button and comes off it
+      return { position: add(at, way, -0.06 + 0.05 * Math.sin(Math.PI * k)), quaternion: q }
+    case 'turn':
+      // the hand round the knob turns a quarter about the way it came
+      return { position: add(at, way, -0.02), quaternion: multiplyQuaternions(axisTurn(way, -k * Math.PI * 0.5), q) }
+    case 'flip':
+      // the fingers on the rocker push it down
+      return { position: add(add(at, way, -0.02), UP, -0.03 * k), quaternion: q }
+    case 'strike':
+      // the match is struck across the side of the box, by the burner
+      return { position: add(add(at, way, -0.04), side, 0.08 * (k - 0.5)), quaternion: q }
+    case 'pour':
+      // over the bowl, the hand tips what it holds forward
+      return { position: add(at, UP, 0.15), quaternion: multiplyQuaternions(axisTurn(side, -k * Math.PI * 0.4), q) }
+    case 'tip':
+      // the hand on the rim turns the container over
+      return { position: add(at, UP, 0.05 * k), quaternion: multiplyQuaternions(axisTurn(side, -k * Math.PI * 0.55), q) }
+    case 'pull':
+      // the fingers closed on the pull bring it toward the body
+      return { position: add(at, way, -0.02 - 0.15 * k), quaternion: q }
+    case 'put_in':
+    case 'stow':
+      return { position: [at[0], at[1], at[2]], quaternion: q }
+    case 'read':
+      // the paper held up, the palm toward the eyes
+      return { position: [at[0], at[1], at[2]], quaternion: multiplyQuaternions(axisTurn(way, Math.PI * 0.5), q) }
+  }
+}
+
+/** The fingers as the act begins and as it ends: a hand that lets go inside opens, one that stows closes on the thing. */
+const GRIP: Readonly<Record<BodyGesture, readonly [number, number]>> = {
+  press: [0.85, 0.85],
+  turn: [0.9, 0.9],
+  flip: [0.55, 0.55],
+  strike: [0.95, 0.95],
+  pour: [1, 1],
+  tip: [1, 1],
+  put_in: [1, 0.15],
+  stow: [0.2, 0.95],
+  read: [0.7, 0.7],
+  pull: [0.9, 0.9],
+}
+const OPEN_HAND = 0.2
+
+/** The frame of the act: the point (at the end of the arm when it is out of reach), the way to it on the ground, the side, and a hand turned to it with the thumb up. */
+function frameOf(params: GestureHandParams): Frame {
+  const { shoulder } = params
+  const flatX = params.at[0] - shoulder[0]
+  const flatZ = params.at[2] - shoulder[2]
+  const flat = Math.hypot(flatX, flatZ)
+  const way: Vec3Tuple = flat < 1e-4 ? [-Math.sin(params.yaw), 0, -Math.cos(params.yaw)] : [flatX / flat, 0, flatZ / flat]
+  const down: Vec3Tuple = [0, -1, 0]
+  const side = cross(down, way)
+  const toward: Vec3Tuple = [params.at[0] - shoulder[0], params.at[1] - shoulder[1], params.at[2] - shoulder[2]]
+  const reach = Math.hypot(toward[0], toward[1], toward[2])
+  const at = reach > GESTURE_ARM_REACH ? add(shoulder, toward, GESTURE_ARM_REACH / reach) : params.at
+  return { at, way, side, q: quaternionOfBasis(way, side, down) }
+}
+
+/** The hand of a gesture now: its pose (world space, HandPose of game-contracts: +x to the knuckles, +z to the little finger) and its fingers. */
+export function gestureHandPose(params: GestureHandParams): GestureHand {
+  const { rest, phase, progress, gesture } = params
+  const frame = frameOf(params)
+  const [gripIn, gripOut] = GRIP[gesture]
+  const index = gesture === 'press' ? 0 : gesture === 'flip' ? 0.2 : 1
+  if (phase === 'reach') return { pose: blendPoses(rest, actPose(gesture, frame, 0), progress), grip: OPEN_HAND + (gripIn - OPEN_HAND) * progress, index: 1 + (index - 1) * progress }
+  if (phase === 'act') return { pose: actPose(gesture, frame, progress), grip: gripIn + (gripOut - gripIn) * progress, index }
+  // a thing stowed goes down to the bag at the hip, closed in the hand, not back to the chest
+  const stowed = gesture === 'stow'
+  const home: Pose = stowed ? { position: add(rest.position, UP, -0.3), quaternion: rest.quaternion } : rest
+  const grip = stowed ? gripOut : gripOut + (OPEN_HAND - gripOut) * progress
+  return { pose: blendPoses(actPose(gesture, frame, 1), home, progress), grip, index: index + (1 - index) * progress }
+}

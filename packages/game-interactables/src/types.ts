@@ -11,7 +11,7 @@
  * (front = +z, origin at the center of the footprint on the floor, meters). `World` converts them with the object's `Transform`.
  */
 
-import type { CarryHands, Thumbnail } from '@adatechnology/game-contracts'
+import type { BodyGesture, CarryHands, Thumbnail } from '@adatechnology/game-contracts'
 import type { PartPhysics } from './part-physics'
 
 export type Vec3 = [number, number, number]
@@ -666,6 +666,8 @@ export interface Interactable {
   id: string
   object: string
   kind: Action['do']
+  /** What the body does to work it (`GESTURE_OF_ACTION`; CLAUDE.md §18): absent when the host does it with a move of its own (a leaf, a seat, a take). */
+  gesture?: BodyGesture
   pos: Vec3
   radius: number
   /** Current localized prompt as one phrase (`verb` + `object`). It never contains a key hint such as "E:"; the host adds its own. */

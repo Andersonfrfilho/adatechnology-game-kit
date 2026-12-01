@@ -6,7 +6,11 @@
     "kinds": "packages/game-items-goods/src/data/kinds.json",
     "useEffects": "packages/game-items-goods/src/data/use-effects.json",
     "handUses": "packages/game-items/src/data/hand-uses.json",
-    "liquidUses": "packages/game-fluids/src/data/item-uses.json"
+    "liquidUses": "packages/game-fluids/src/data/item-uses.json",
+    "house": [
+      "packages/game-floorplan-three/src/interaction",
+      "packages/game-floorplan-three/src/build"
+    ]
   },
   "animated": {
     "interaction:toggle_part": {
@@ -53,27 +57,136 @@
       "animation": "a arma sai do coldre ou da bandoleira para a mão (planDrawSequence)",
       "file": "packages/game-test-room/src/held-hands.ts",
       "symbol": "planDrawSequence"
+    },
+    "interaction:read": {
+      "animation": "a mão leva o papel diante dos olhos (gesto read)",
+      "file": "packages/game-interactables/src/gestures.ts",
+      "symbol": "GESTURE_OF_ACTION"
+    },
+    "interaction:toggle_device": {
+      "animation": "a mão vai ao botão e aperta (gesto press)",
+      "file": "packages/game-interactables/src/gestures.ts",
+      "symbol": "GESTURE_OF_ACTION"
+    },
+    "interaction:cycle_device": {
+      "animation": "a mão aperta o botão de canal ou modo (press)",
+      "file": "packages/game-interactables/src/gestures.ts",
+      "symbol": "GESTURE_OF_ACTION"
+    },
+    "interaction:toggle_switch": {
+      "animation": "os dedos viram a tecla (flip)",
+      "file": "packages/game-interactables/src/gestures.ts",
+      "symbol": "GESTURE_OF_ACTION"
+    },
+    "interaction:toggle_breaker": {
+      "animation": "os dedos viram a alavanca do disjuntor (flip)",
+      "file": "packages/game-interactables/src/gestures.ts",
+      "symbol": "GESTURE_OF_ACTION"
+    },
+    "interaction:toggle_main": {
+      "animation": "os dedos viram a chave geral (flip)",
+      "file": "packages/game-interactables/src/gestures.ts",
+      "symbol": "GESTURE_OF_ACTION"
+    },
+    "interaction:toggle_fixture": {
+      "animation": "a mão gira o registro (turn)",
+      "file": "packages/game-interactables/src/gestures.ts",
+      "symbol": "GESTURE_OF_ACTION"
+    },
+    "interaction:toggle_burner": {
+      "animation": "a mão gira o botão da boca (turn)",
+      "file": "packages/game-interactables/src/gestures.ts",
+      "symbol": "GESTURE_OF_ACTION"
+    },
+    "interaction:ignite": {
+      "animation": "a mão risca o fósforo junto à boca (strike)",
+      "file": "packages/game-interactables/src/gestures.ts",
+      "symbol": "GESTURE_OF_ACTION"
+    },
+    "interaction:toggle_fuel": {
+      "animation": "a mão gira o registro do gás (turn)",
+      "file": "packages/game-interactables/src/gestures.ts",
+      "symbol": "GESTURE_OF_ACTION"
+    },
+    "use:program": {
+      "animation": "a mão aperta o painel (press)",
+      "file": "packages/game-interactables/src/gestures.ts",
+      "symbol": "GESTURE_OF_USE"
+    },
+    "use:put_in": {
+      "animation": "a mão leva o que segura para dentro e solta (put_in)",
+      "file": "packages/game-interactables/src/gestures.ts",
+      "symbol": "GESTURE_OF_USE"
+    },
+    "use:empty": {
+      "animation": "a mão vira o recipiente (tip)",
+      "file": "packages/game-interactables/src/gestures.ts",
+      "symbol": "GESTURE_OF_USE"
+    },
+    "use:fill": {
+      "animation": "a mão despeja sobre o pote (pour)",
+      "file": "packages/game-interactables/src/gestures.ts",
+      "symbol": "GESTURE_OF_USE"
+    },
+    "menu:store": {
+      "animation": "a mão fecha na peça e a leva até a mochila no quadril (gesto stow)",
+      "file": "packages/game-test-room/src/room.ts",
+      "symbol": "stowAimed"
+    },
+    "menu:control": {
+      "animation": "a mão livre faz o gesto do controle (ItemControl.gesture) e o objeto reage quando ela chega",
+      "file": "packages/game-test-room/src/room.ts",
+      "symbol": "runControl"
+    },
+    "house:door": {
+      "animation": "porta de abrir: a mão na maçaneta e a folha segue a mão (reachFor); de correr, sanfona e basculante: a mão puxa (pull)",
+      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
+      "symbol": "HOUSE_GESTURES"
+    },
+    "house:garage_door": {
+      "animation": "a mão fecha no puxador, trinco, tampa ou borda e puxa (pull)",
+      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
+      "symbol": "HOUSE_GESTURES"
+    },
+    "house:gate": {
+      "animation": "a mão fecha no puxador, trinco, tampa ou borda e puxa (pull)",
+      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
+      "symbol": "HOUSE_GESTURES"
+    },
+    "house:walk_in_door": {
+      "animation": "a mão fecha no puxador, trinco, tampa ou borda e puxa (pull)",
+      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
+      "symbol": "HOUSE_GESTURES"
+    },
+    "house:mailbox": {
+      "animation": "a mão fecha no puxador, trinco, tampa ou borda e puxa (pull)",
+      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
+      "symbol": "HOUSE_GESTURES"
+    },
+    "house:curtain": {
+      "animation": "a mão fecha no puxador, trinco, tampa ou borda e puxa (pull)",
+      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
+      "symbol": "HOUSE_GESTURES"
+    },
+    "house:drawer": {
+      "animation": "a mão fecha no puxador, trinco, tampa ou borda e puxa (pull)",
+      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
+      "symbol": "HOUSE_GESTURES"
+    },
+    "house:cabinet": {
+      "animation": "a mão fecha no puxador, trinco, tampa ou borda e puxa (pull)",
+      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
+      "symbol": "HOUSE_GESTURES"
+    },
+    "house:light_switch": {
+      "animation": "os dedos viram a tecla (flip)",
+      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
+      "symbol": "HOUSE_GESTURES"
     }
   },
   "pending": {
     "interaction:take": "tirar um item de uma gaveta ou prateleira pela interação take do objeto: nenhuma animação do corpo está ligada a ela (a mão não vai ao item)",
-    "interaction:read": "ler um bilhete: só a mensagem aparece, o corpo não pega nem olha o papel",
-    "interaction:toggle_device": "ligar e desligar um aparelho (TV, micro-ondas, rádio): o estado muda sem a mão apertar o botão",
-    "interaction:cycle_device": "trocar o canal ou o modo: sem a mão no botão",
-    "interaction:toggle_switch": "interruptor: sem a mão na tecla",
-    "interaction:toggle_breaker": "disjuntor do quadro: sem a mão na alavanca",
-    "interaction:toggle_main": "chave geral: sem a mão na alavanca",
-    "interaction:toggle_fixture": "abrir e fechar torneira, chuveiro, descarga: sem a mão no registro",
-    "interaction:toggle_burner": "boca do fogão: sem a mão girar o botão",
-    "interaction:ignite": "acender o fogão ou a lareira: sem a mão com o fósforo ou no acendedor",
-    "interaction:toggle_fuel": "abrir o registro do gás: sem a mão no registro",
-    "use:program": "ligar a máquina de lavar num programa: sem a mão no painel",
-    "use:put_in": "pôr o que está na mão no recipiente (lixeira, máquina): o item some da mão sem o braço levar",
-    "use:empty": "esvaziar a lixeira: sem o corpo virar o recipiente",
-    "use:fill": "encher o pote do cachorro: sem a mão despejar",
     "use:relieve": "usar o vaso: sem o corpo sentar ou ficar de pé diante dele",
-    "menu:store": "guardar na mochila: a peça some do mundo na hora, sem a mão levar até a mochila",
-    "menu:control": "o que a peça faz por si (TV, torneira, máquina): a sala só roda o controle e escreve o texto, sem animação do corpo",
     "item:open_can_eat": "a lata de comida pede o clipe open_can_eat, que não existe entre os usos na mão nem nos de líquido: pelo código a sala não acha o uso (useByHand) e o corpo não faz nada; confirmar na sala ao corrigir",
     "item:open_can_drink": "a lata de bebida pede o clipe open_can_drink, que não existe entre os usos na mão nem nos de líquido"
   }

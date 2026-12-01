@@ -3,12 +3,13 @@
  * the hand holds put inside when it fits, a container emptied, a bowl filled from the hand, a basin soiled and washed by its flush. The rules are the data's: the
  * container's inside, the bowl's capacity and what it accepts, the access part that must be open (or closed, for a program).
  */
-import type { ControlledHand, ItemControl, ItemControlResult, ItemControlsHost } from '@adatechnology/game-contracts'
+import type { BodyGesture, ControlledHand, ItemControl, ItemControlResult, ItemControlsHost } from '@adatechnology/game-contracts'
 
+import { GESTURE_OF_USE } from './gestures'
 import { fitsInVolume } from './fits-volume'
 import { createSinkRoutines, sinkVerdict } from './sink-uses'
 import type { SinkRoutine } from './sink-uses'
-import type { BowlSpec, ContainerSpec, ObjectSpec, UseSpec, World } from './types'
+import type { BowlSpec, ContainerSpec, ObjectSpec, UseSpec, Vec3, World } from './types'
 
 /** What a basin holds, worst last: a flush washes it back to clean. */
 export type Soil = 'clean' | 'urine' | 'feces'
@@ -179,6 +180,21 @@ export function createUses(options: UsesOptions): Uses {
     lastHost?.say(world.t(end.key, { name: name(), ...words }))
   }
 
+  /** The gesture of the body for a use and the object-local point the hand goes to: the program's button, the inside of the bin, the bowl. */
+  const gestureOf = (use: UseSpec): { gesture: BodyGesture; at: Vec3 } | null => {
+    const gesture = GESTURE_OF_USE[use.do]
+    if (!gesture) return null
+    const at =
+      use.do === 'program'
+        ? world.interactables().find((i) => i.id === `${objectId}:device.${use.device}`)?.pos
+        : use.do === 'put_in' || use.do === 'empty'
+          ? containers.get(use.container)?.volume.center
+          : use.do === 'fill'
+            ? bowls.get(use.bowl)?.center
+            : undefined
+    return at ? { gesture, at: [at[0], at[1], at[2]] } : null
+  }
+
   const visible = (use: UseSpec): boolean => use.do !== 'program' || program === null
 
   return {
@@ -189,7 +205,8 @@ export function createUses(options: UsesOptions): Uses {
       if (program) entries.push({ id: `${PREFIX}stop`, label: world.t('use.program.stop', { name: name(), left: clock(program.left) }), available: true })
       for (const use of all.filter(visible)) {
         const v = verdict(use, host)
-        entries.push({ id: `${PREFIX}${use.id}`, label: labelOf(use, host), available: v.available, ...(v.available ? {} : { reason: reasonOf(v, use, host) }) })
+        const body = gestureOf(use)
+        entries.push({ id: `${PREFIX}${use.id}`, label: labelOf(use, host), available: v.available, ...(v.available ? {} : { reason: reasonOf(v, use, host) }), ...(body ?? {}) })
       }
       return entries
     },

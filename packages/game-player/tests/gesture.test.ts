@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import type { BodyGesture } from '@adatechnology/game-contracts'
+
+import { GESTURE_ARM_REACH, GESTURE_TIMING, createGestureTimeline, gestureHandOf, gestureHandPose } from '../src'
+import type { GesturePhase, Pose } from '../src'
+
+const SHOULDER = [0.2, 1.45, 0] as const
+const REST: Pose = { position: [0.2, 1.1, -0.3], quaternion: [0, 0, 0, 1] }
+const BUTTON = [0.2, 1.2, -0.55] as const
+const distance = (a: readonly number[], b: readonly number[]): number => Math.hypot((a[0] ?? 0) - (b[0] ?? 0), (a[1] ?? 0) - (b[1] ?? 0), (a[2] ?? 0) - (b[2] ?? 0))
+const hand = (gesture: BodyGesture, phase: GesturePhase, progress: number, at: readonly [number, number, number] = BUTTON) =>
+  gestureHandPose({ gesture, phase, progress, shoulder: SHOULDER, rest: REST, at, yaw: 0 })
+
+describe('the body works a control with the hand (CLAUDE.md §18)', () => {
+  it('reach, act and back, and the thing reacts once, when the hand is on it', () => {
+    const timeline = createGestureTimeline('press')
+    expect(timeline.duration).toBeCloseTo(GESTURE_TIMING.reach + GESTURE_TIMING.act.press + GESTURE_TIMING.back)
+    const seen: string[] = []
+    let acted = 0
+    for (let k = 0; k < 120; k++) {
+      const step = timeline.advance(1 / 60)
+      if (seen.at(-1) !== step.phase) seen.push(step.phase)
+      if (step.acted) {
+        acted++
+        expect(step.phase).not.toBe('reach')
+      }
+      if (step.done) break
+    }
+    expect(seen).toEqual(['reach', 'act', 'back'])
+    expect(acted).toBe(1)
+  })
+
+  it('a paper is read as it is held up, not after it is lowered', () => {
+    const timeline = createGestureTimeline('read')
+    let at = -1
+    for (let k = 0; k < 200 && at < 0; k++) if (timeline.advance(1 / 60).acted) at = (k + 1) / 60
+    expect(at).toBeLessThan(GESTURE_TIMING.reach + 0.05)
+  })
+
+  it('the hand leaves the rest, gets to the button with the finger straight and comes back', () => {
+    expect(distance(hand('press', 'reach', 0).pose.position, REST.position)).toBeLessThan(1e-6)
+    const pressing = hand('press', 'act', 0.5)
+    expect(distance(pressing.pose.position, BUTTON)).toBeLessThan(0.02)
+    expect(pressing.index).toBe(0)
+    expect(distance(hand('press', 'back', 1).pose.position, REST.position)).toBeLessThan(1e-6)
+  })
+
+  it('a knob is turned a quarter in the hand, and the hand ends where it began the turn', () => {
+    const begin = hand('turn', 'act', 0).pose
+    const end = hand('turn', 'act', 1).pose
+    expect(distance(begin.position, end.position)).toBeLessThan(1e-6)
+    const dot = Math.abs(begin.quaternion.reduce((sum, value, i) => sum + value * (end.quaternion[i] ?? 0), 0))
+    expect(2 * Math.acos(Math.min(1, dot))).toBeCloseTo(Math.PI / 2, 3)
+  })
+
+  it('a point out of reach is touched at the end of the arm, never with the arm stretched past it', () => {
+    const far = [0.2, 1.2, -3] as const
+    for (const phase of ['act', 'back'] as const) expect(distance(hand('press', phase, 0).pose.position, SHOULDER)).toBeLessThanOrEqual(GESTURE_ARM_REACH + 1e-6)
+    expect(distance(hand('turn', 'act', 0.5, far).pose.position, SHOULDER)).toBeLessThanOrEqual(GESTURE_ARM_REACH + 1e-6)
+  })
+
+  it('a hand puts in by letting go, and stows by closing on the thing and going down to the hip', () => {
+    expect(hand('put_in', 'act', 1).grip).toBeLessThan(0.3)
+    expect(hand('stow', 'act', 1).grip).toBeGreaterThan(0.9)
+    expect(hand('stow', 'back', 1).pose.position[1]).toBeLessThan(REST.position[1] - 0.2)
+  })
+
+  it('the weapon hand keeps the weapon: the free hand works the control', () => {
+    expect(gestureHandOf({ R: false, L: false })).toBe('R')
+    expect(gestureHandOf({ R: true, L: false })).toBe('L')
+    expect(gestureHandOf({ R: true, L: true })).toBe('L')
+  })
+})
