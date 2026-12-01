@@ -43,6 +43,8 @@ A referência de qualidade é a **latinha** (`item_canned_*` de `game-items-good
 
 | Objeto | Pacote | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | Observações |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Desentupidor (`plunger`) | game-items-goods, game-items-three | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | – | – | – | – | – | – | – | – | – | ✓ | – | – | 2026-12-01: borracha (`rubber`) no copo e madeira no cabo; tiro, soco, faca, fogo e explosão pela mesa de testes, pegar e bombear no vaso com print (`vaso-prints/desentupidor-*`); custo 4 chamadas gravado. Os demais critérios ainda sem print próprio. |
+| Vaso sanitário (`toilet`) | game-interactables-household | – | – | – | – | – | – | ✓ | – | – | – | – | – | – | – | – | ✓ | – | – | ✓ | – | – | 2026-12-01: usar (fazer 1 e 2 por sexo, descarga, desentupir) e água (sifão, entupimento, transbordo em poça) com print; assento virou peça com dobradiça (custo 6 → 8 chamadas, aceito). Os demais critérios não foram refeitos neste trabalho. |
 
 ## Revisão: empurrar móveis (2026-11-07)
 

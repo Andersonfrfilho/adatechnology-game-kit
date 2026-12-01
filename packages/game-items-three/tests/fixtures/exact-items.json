@@ -10429,12 +10429,12 @@
   ]
  },
  "model/plunger:lod": {
-  "hash": "2444053b",
+  "hash": "8545c118",
   "nodes": [
    "0 LOD 9ece10c4",
    "0/0 Group 766f6e34",
-   "0/0/0 Mesh 923ed91d",
-   "0/0/1 Mesh f6b4aeed",
+   "0/0/0 Mesh aa63a7d",
+   "0/0/1 Mesh d213e0ee",
    "0/0/2 Mesh 9de44654",
    "0/1 Group 5f72ea87",
    "0/1/0 Mesh 26ac5815",
