@@ -33,6 +33,11 @@ export interface FurnitureDef {
   /** Keep-out margin around the item (pools). */
   rim: number
   decor?: boolean
+  /**
+   * What its body is really made of (a `game-destruction` material id), when the drawing paints it plain: a fountain is concrete, a shrub foliage, a mirror glass. Left out, a
+   * plain body is moulded plastic. The drawing's metal, wood, glass and cloth keep their own.
+   */
+  material?: string
   /** Hangs a wall cabinet over the counter (y 1.55 to 2.15 m): it blocks a window unless the fill dropped the cabinet. */
   overhead?: boolean
   /** Depth in front of the item that its doors or drawers sweep, with the reach to use them (metres): the fill keeps it clear of walls and of other items, even for a low item. */

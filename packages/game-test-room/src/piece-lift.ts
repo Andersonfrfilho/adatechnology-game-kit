@@ -3,6 +3,7 @@
  * its size makes it. A sofa is pushed or dragged; a gas bottle goes up. The size is the piece's box in its own space, unrotated.
  */
 import type * as THREE_NS from 'three'
+import { CARRY_HANDLE_TAG } from '@adatechnology/game-contracts'
 import type { DestructibleSpec } from '@adatechnology/game-contracts'
 import { liftCheckFor } from '@adatechnology/game-player'
 import type { LiftVerdict } from '@adatechnology/game-player'
@@ -18,6 +19,11 @@ export type LoadOf = (objectId: string) => number
 export interface PieceLift {
   /** Centre (into `centre`, from the root) and unrotated size (into `size`) of the piece's box in its own space, to hold it by its middle or cylindrical side. */
   measure(piece: Measured, centre: THREE_NS.Vector3, size: THREE_NS.Vector3): void
+  /**
+   * The middle of the piece's carry handle (the part its model flags with `CARRY_HANDLE_TAG`: a bucket's bail) from the piece's middle `centre` (as `measure` gives it), in the
+   * piece's own frame; null when it has none.
+   */
+  handle(piece: Measured, centre: THREE_NS.Vector3): [number, number, number] | null
   /**
    * The verdict of the hands on the piece, with the weight that rests on it: taking a chair from under a wardrobe takes the wardrobe too. A part taken off by hand (`byHand`)
    * is the size of a grip, and only its weight counts.
@@ -43,8 +49,23 @@ export function createPieceLift(THREE: typeof THREE_NS, maxKg: number, loadOf: L
     piece.root.quaternion.copy(saved)
     piece.root.updateMatrixWorld(true)
   }
+  const handle: PieceLift['handle'] = (piece, middle) => {
+    let part: THREE_NS.Object3D | null = null
+    piece.root.traverse((node) => {
+      if (!part && node.userData[CARRY_HANDLE_TAG] === true) part = node
+    })
+    if (!part) return null
+    const saved = piece.root.quaternion.clone()
+    piece.root.quaternion.identity()
+    piece.root.updateMatrixWorld(true)
+    const at = new THREE.Box3().setFromObject(part).getCenter(new THREE.Vector3()).sub(piece.root.position).sub(middle)
+    piece.root.quaternion.copy(saved)
+    piece.root.updateMatrixWorld(true)
+    return [at.x, at.y, at.z]
+  }
   return {
     measure,
+    handle,
     verdict(piece, byHand = false) {
       load = loadOf(piece.objectId)
       if (byHand) return piece.mass > maxKg ? 'too_heavy' : piece.mass + load > maxKg ? 'pinned' : 'ok'
