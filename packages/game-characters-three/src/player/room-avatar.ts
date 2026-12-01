@@ -12,7 +12,7 @@ import type { THREE_NS } from '../three'
 /** What `@adatechnology/game-test-room` calls a `RoomAvatar`, restated here so this package does not depend on the room. */
 export type RoomAvatarLike = {
   root: THREE_NS.Object3D
-  update(dt: number, state: { speed: number; running: boolean; crouch: boolean; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null; fixture?: AvatarFixturePose | null; clipRate?: number }): void
+  update(dt: number, state: { speed: number; running: boolean; crouch: boolean; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; aim?: number; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null; fixture?: AvatarFixturePose | null; clipRate?: number }): void
   hand(side: 'R' | 'L'): THREE_NS.Object3D
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
   armLength(side: 'R' | 'L'): number
@@ -143,6 +143,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
         down: state.down,
         armed: state.armed,
         pitch: -state.pitch,
+        ...(state.aim !== undefined ? { aim: state.aim } : {}),
         ...(state.holding !== undefined ? { holding: state.holding } : {}),
         ...(state.itemUse !== undefined ? { itemUse: state.itemUse } : {}),
         ...(state.push !== undefined ? { push: state.push } : {}),

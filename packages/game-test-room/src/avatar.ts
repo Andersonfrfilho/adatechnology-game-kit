@@ -31,6 +31,8 @@ export interface RoomAvatarState {
   armed: boolean
   /** Camera pitch, radians, positive looking up (the room's own convention). */
   pitch: number
+  /** How far the tool is brought to the eye (`HandTargets.aim`), 0 held ready to 1 aimed. */
+  aim?: number
   /** Whether the player is carrying an item in hand. */
   holding?: boolean
   /** Active scripted item use (`drink`, `sip`, `chug`, `pour`, `open`, `close`, `tilt`). */

@@ -507,6 +507,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     holder.position.lerpVectors(stowFrom.holder, holder.position, k)
     hand.updateMatrixWorld(true)
   }
+  /** How far the gun in the hands is brought to the eye: a gun carried at the hip or one of two in the hands has no sights to bring there. */
+  const bodyAim = (): number => (!session || isOneHand() || session.model.parts.carry === 'hip' ? 0 : (options.aim?.() ?? 0))
   const placeHeld = (dt = 0): void => {
     if (!session) return
     const family = session.model.parts.family
@@ -526,7 +528,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     setLens(null)
     hand.scale.set(1, 1, 1)
     if (oneHand) placeOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: session.lengthMetres, handgun: true, right: heldAnchor(held), left: null, grip: BODY_HOLD.dualGrip, ...(side === 'L' ? { mirror: true } : {}) })
-    else placeOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: session.lengthMetres, handgun: family === 'pistol' || family === 'revolver', hip: session.model.parts.carry === 'hip', right: hold?.right ?? null, left: hold?.left ?? null })
+    else placeOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: session.lengthMetres, handgun: family === 'pistol' || family === 'revolver', hip: session.model.parts.carry === 'hip', right: hold?.right ?? null, left: hold?.left ?? null, aim: bodyAim(), sightTop: restBox.max.y })
     hand.updateMatrixWorld(true)
     // a body holds the gun on itself (its shoulder, its hands): only a gun with no body under it is raised into the eye's view
     lift += ((options.bodyHold?.() ? 0 : liftToKeepInView()) - lift) * Math.min(1, dt * HAND_IN_VIEW.rate)
@@ -691,6 +693,9 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
         if (side === 'R') targets.fingers = index
         else targets.fingersL = index
       }
+      // the body raises the shoulder under a stock brought to the eye and lays the cheek on it
+      const aim = bodyAim()
+      if (aim > 0) targets.aim = aim
       return limitSupportSpan(targets)
     },
     supportTarget() {

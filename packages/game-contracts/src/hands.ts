@@ -15,6 +15,8 @@ export interface HandPose {
 export interface HoldFrame extends HandPose {
   /** The length of that arm from the shoulder joint to the middle of the palm, stretched (metres of the world). Absent, a grown body's. */
   readonly reach?: number
+  /** Where the body's eye is (world space): a gun brought to the eye is held with its sights on the eye's line, so its height comes from the eye and not from the shoulder. */
+  readonly eye?: Vec3
 }
 
 /**
@@ -29,6 +31,8 @@ export interface HandTargets {
    * this segment the hand reaches, the hand still closed on the shaft, as one shortens the grip on a handle. Absent, the left hand goes to `L` or stops short of it.
    */
   slideL?: { readonly from: Vec3; readonly to: Vec3 } | null
+  /** How far the tool is brought to the eye, 0 held ready to 1 aimed: the body raises the shoulder under the stock and lays the cheek on it. Default 0. */
+  aim?: number
   /** How closed the fingers are, 0 open to 1 closed on a grip. Default 1. */
   grip?: number
   /** The same for the left hand, when it differs from `grip` (a hand laid on a forend is looser than the one on the trigger). */

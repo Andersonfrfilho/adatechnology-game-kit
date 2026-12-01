@@ -50,6 +50,11 @@ const RUN_LEAN = 0.16
 const RUN_BOB = 0.05
 const REST_ARM_Z = 0.18 // outward carrying angle: clears hips and pelvis comfortably
 const CROUCH = { thigh: -0.95, thighWalk: 0.3, shin: 1.9, lean: 0.25, drop: -0.35 } // :29, :66, :71
+/**
+ * A gun brought to the eye (`AvatarUpdate.aim` 1): the weapon side's shoulder rises under the stock (metres of a grown body) and the head comes down and over onto it, the cheek on
+ * the comb (radians of the head's nod and lean), so the eye looks along the sights.
+ */
+const AIM_POSE = { shoulderRise: 0.05, headDown: 0.35, headLean: 0.2 } as const
 const AIMED = { shoulder: -1.42, perAim: 0.85, swing: 0.02, zRight: -0.54, zLeft: 0.36, elbowRight: -0.04, elbowLeft: -0.12 } // :45, :47
 /** Hands together before the pelvis, the head down (peeing standing); bent over the bowl with both hands on a plunger's handle, low enough for its cup to reach the bowl's water, pumping. */
 const RELIEVE = { arm: -0.1, armZ: -0.55, elbow: -0.6, head: 0.32, lean: 0.05 }
@@ -128,6 +133,8 @@ export type AvatarUpdate = {
   armed?: boolean
   /** The camera pitch the game's `playerArmCode()` reads (`view.pitch`). */
   pitch?: number
+  /** How far the gun is brought to the eye, 0 held ready to 1 aimed (`AIM_POSE`): the shoulder rises under the stock and the cheek comes down on it. Default 0. */
+  aim?: number
   /** Leg yaw toward the step while armed (the game's `P.hip`, radians). */
   hip?: number
   /** Whether the player is carrying an item in the right hand. */
@@ -297,6 +304,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const sockets = { R: new THREE.Object3D(), L: new THREE.Object3D() }
   // arms[0] is at +x (the puppet's left), arms[1] at -x: the weapon hand of the game (`playerHand`: shoulder at -x)
   const armOf = { R: rig.arms[1]!, L: rig.arms[0]! }
+  // the weapon side's shoulder at rest in its parent, and a scratch for the parent's scale: a gun brought to the eye raises it (`AIM_POSE.shoulderRise`)
+  const shoulderRestY = (armOf.R.g as unknown as THREE_NS.Object3D).position.y
+  const shoulderScale = new THREE.Vector3()
   for (const side of ['R', 'L'] as const) {
     sockets[side].name = `hand_${side}`
     sockets[side].position.set(HAND_OFFSET.x, HAND_OFFSET.y, HAND_OFFSET.z)
@@ -483,7 +493,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   })
 
   /** Arms and legs of the armed human (`:45`, `:47`, `:53`): both hands on the weapon, the arms follow the aim. */
-  const armed = (pitch: number, gait: number, hip: number): PoseTargets => {
+  const armed = (pitch: number, gait: number, hip: number, aimed: number): PoseTargets => {
     const aim = clamp((pitch + 1) / 3, 0, 0.99) * 3 - 1 // `(playerArmCode() - 2) * 3 - 1`
     const shoulder = AIMED.shoulder + aim * AIMED.perAim + AIMED.swing * Math.sin(cycles * TWO_PI) * gait
     rig.legs.forEach((leg, index) => {
@@ -493,7 +503,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       leg.g.position.z = -x * Math.sin(hip)
     })
     // arms[0] is the support hand (+x), arms[1] the weapon hand (-x)
-    return { armR: shoulder, armL: shoulder, armRz: AIMED.zRight, armLz: AIMED.zLeft, elbR: AIMED.elbowRight, elbL: AIMED.elbowLeft }
+    return { armR: shoulder, armL: shoulder, armRz: AIMED.zRight, armLz: AIMED.zLeft, elbR: AIMED.elbowRight, elbL: AIMED.elbowLeft, headX: AIM_POSE.headDown * aimed, headZ: AIM_POSE.headLean * aimed }
   }
 
   /** The stretched arms of `shove_two_hands` (attack clips) held on the piece, the body leaning into it; straining, the legs brace and the arms shake. */
@@ -875,7 +885,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         if (state.fixture) animator.setPose(rig, fixturePose(state.fixture))
         else if (state.push) animator.setPose(rig, pushingPose(state.push))
         else if (state.door) animator.setPose(rig, doorPose(state.door))
-        else if (state.armed) animator.setPose(rig, armed(state.pitch ?? 0, gait, state.hip ?? 0))
+        else if (state.armed) animator.setPose(rig, armed(state.pitch ?? 0, gait, state.hip ?? 0, clamp(state.aim ?? 0, 0, 1)))
         else if (state.holding || state.itemUse) animator.setPose(rig, holdingPose(gait, state.itemUse))
         else if (!running) {
           animator.setPose(rig, {
@@ -886,6 +896,11 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
           })
         }
       }
+      // the shoulder rises under a stock brought to the eye: only while armed on the feet, back down at once otherwise
+      const aimed = state.armed && !down && !seat && !running ? clamp(state.aim ?? 0, 0, 1) : 0
+      const shoulderR = armOf.R.g as unknown as THREE_NS.Object3D
+      shoulderR.parent?.getWorldScale(shoulderScale)
+      shoulderR.position.y = shoulderRestY + (AIM_POSE.shoulderRise * heightScale * aimed) / Math.max(1e-6, shoulderScale.y)
       const lay = seat?.pose === 'lie' ? clamp((seat.progress ?? 1) * 2 - 1, 0, 1) : 0
       if (seat && lay > 0) layBody(seat.surface, lay)
       else placeBody(fall, state.fallForward)

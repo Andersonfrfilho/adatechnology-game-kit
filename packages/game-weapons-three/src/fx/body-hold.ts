@@ -28,6 +28,10 @@ export const BODY_HOLD = {
   shoulderGripMin: 0.25,
   /** Where such a grip is brought to, ahead of the pocket. */
   shoulderGripTo: 0.34,
+  /** Held ready, a shouldered gun's sights this far under the eye's line (the stock still in the shoulder, the head up): one move from the aim, not down at the chest. */
+  readyUnderSights: 0.06,
+  /** Aimed, a handgun's (or a short gun's) grip this far ahead of the pocket: the arms out, nearly straight, the sights before the eye. */
+  aimedHandgunAhead: 0.5,
   /** The farthest apart two hands hold a long gun (a support hand past it slides back along the gun, toward the grip). */
   supportSpan: 0.5,
   /** A gun carried at the hip (`carry: 'hip'`): its rear grip low at the right hip, a little ahead of it. */
@@ -59,26 +63,73 @@ export type BodyHoldPlacement = {
   readonly grip?: readonly [number, number, number]
   /** The tool in the left hand, in the frame of the left shoulder: the grip is at the mirror of the right hand's (`right` is then the anchor the left hand holds). */
   readonly mirror?: boolean
+  /** How far the gun is brought to the eye, 0 held ready to 1 aimed (its sights on the eye's line, `boreUnderEye`). Default 0. */
+  readonly aim?: number
+  /** The top of the gun's sights above its bore (model y), metres. */
+  readonly sightTop?: number
+}
+
+/** Aimed, the sights run this far under the eye's line (the eye looks over the rear sight onto the front one), metres of a grown body. */
+export const SIGHT_UNDER_EYE = 0.02
+
+/** How far under the eye's line a gun's bore runs once aimed: its sights `SIGHT_UNDER_EYE` under the eye, the bore `sightTop` under its sights. */
+export const boreUnderEye = (params: { readonly sightTop: number; readonly scale: number }): number => params.sightTop + SIGHT_UNDER_EYE * params.scale
+
+export type ShoulderedBoreParams = {
+  /** The eye over the shoulder pocket, metres (the frame's y). */
+  readonly eyeHeight: number
+  readonly sightTop: number
+  /** The body against a grown one (`reachScale`). */
+  readonly scale: number
+  /** 0 held ready to 1 aimed. */
+  readonly aim: number
+}
+
+/**
+ * Where a shouldered gun's bore runs over the shoulder pocket: aimed, its sights on the eye's line (`boreUnderEye`); held ready, `readyUnderSights` lower, but never under the stock's own
+ * rest in the pocket (`boreAbove`). The eased blend between the two as the gun comes up.
+ */
+export const shoulderedBoreHeight = (params: ShoulderedBoreParams): number => {
+  const aimed = params.eyeHeight - boreUnderEye(params)
+  const ready = Math.max(BODY_HOLD.boreAbove * params.scale, aimed - BODY_HOLD.readyUnderSights * params.scale)
+  return ready + (aimed - ready) * aimEase(params.aim)
+}
+
+function aimEase(aim: number): number {
+  const k = Math.max(0, Math.min(1, aim))
+  return k * k * (3 - 2 * k)
+}
+
+
+/** The body's eye in the frame (pocket at the origin, -z the aim, y up), into `out`; with no eye lent, a grown body's eye over the pocket (`eyeToPocket`) scaled by its reach. */
+const eyeInFrame = (THREE: typeof THREE_NS, frame: HoldFrame, out: THREE_NS.Vector3): THREE_NS.Vector3 => {
+  if (!frame.eye) return out.set(-BODY_HOLD.eyeToPocket[0], -BODY_HOLD.eyeToPocket[1], -BODY_HOLD.eyeToPocket[2]).multiplyScalar(reachScale(frame))
+  scratch.turn ??= new THREE.Quaternion()
+  return out.set(...frame.eye).sub(scratch.c!.set(...frame.position)).applyQuaternion(scratch.turn.set(...frame.quaternion).invert())
 }
 
 /** How much nearer (or farther) than a grown body's this body holds a grip: its arm's reach against the one the grips are measured on. */
 export const reachScale = (frame: HoldFrame): number => (frame.reach ?? BODY_HOLD.reach) / BODY_HOLD.reach
 
-const scratch = { a: null as THREE_NS.Vector3 | null, b: null as THREE_NS.Vector3 | null, euler: null as THREE_NS.Euler | null }
+const scratch = { a: null as THREE_NS.Vector3 | null, b: null as THREE_NS.Vector3 | null, c: null as THREE_NS.Vector3 | null, eye: null as THREE_NS.Vector3 | null, euler: null as THREE_NS.Euler | null, turn: null as THREE_NS.Quaternion | null }
 
 /** Puts the tool on the body at its real size: a long two-hand gun with its stock in the shoulder pocket, anything else with its grip where a hand holds it ready. */
 export const placeOnBody = (placement: BodyHoldPlacement): void => {
   const { THREE, hand, holder, frame } = placement
   scratch.a ??= new THREE.Vector3()
   scratch.b ??= new THREE.Vector3()
+  scratch.c ??= new THREE.Vector3()
+  scratch.eye ??= new THREE.Vector3()
   holder.scale.setScalar(1)
   hand.position.set(...frame.position)
   hand.quaternion.set(...frame.quaternion)
   if (placement.hip) return placeAtHip(placement)
   const shouldered = !placement.handgun && placement.left !== null && placement.lengthMetres >= BODY_HOLD.shoulderedFrom
   if (shouldered) {
-    // the model's barrel (x) runs down the aim (-z) by the holder's quarter turn: the rear end at the pocket
-    holder.position.set(0, BODY_HOLD.boreAbove, placement.rear)
+    // the model's barrel (x) runs down the aim (-z) by the holder's quarter turn: the rear end at the pocket; brought to the eye, the bore rises to the eye's line less the sights
+    // (the body raises the shoulder under the stock and lays the cheek on it, game-characters-three `AIM_POSE`)
+    const bore = shoulderedBoreHeight({ eyeHeight: eyeInFrame(THREE, frame, scratch.eye).y, sightTop: placement.sightTop ?? 0, scale: reachScale(frame), aim: placement.aim ?? 0 })
+    holder.position.set(0, bore, placement.rear)
     hand.updateMatrixWorld(true)
     if (!placement.right) return
     const grip = hand.worldToLocal(placement.right.part.localToWorld(scratch.a.copy(placement.right.offset)))
@@ -88,10 +139,12 @@ export const placeOnBody = (placement: BodyHoldPlacement): void => {
     hand.updateMatrixWorld(true)
     return
   }
-  // a tool held low in one hand follows the aim's pitch only partly, so a look down does not fold the wrist into the shoulder
+  // a tool held low in one hand follows the aim's pitch only partly, so a look down does not fold the wrist into the shoulder; a handgun brought to the eye follows it all
+  // a handgun or a short gun with a support hand comes to the eye; a gun in each hand (`grip` given) and a tool in one hand do not
+  const k = (placement.handgun || placement.left) && !placement.grip && !placement.mirror ? aimEase(placement.aim ?? 0) : 0
   scratch.euler ??= new THREE.Euler()
   const turn = scratch.euler.setFromQuaternion(hand.quaternion, 'YXZ')
-  hand.quaternion.setFromEuler(turn.set(turn.x * BODY_HOLD.toolPitch, turn.y, 0, 'YXZ'))
+  hand.quaternion.setFromEuler(turn.set(turn.x * (BODY_HOLD.toolPitch + (1 - BODY_HOLD.toolPitch) * k), turn.y, 0, 'YXZ'))
   holder.position.set(0, 0, 0)
   hand.updateMatrixWorld(true)
   if (!placement.right) return
@@ -100,6 +153,23 @@ export const placeOnBody = (placement: BodyHoldPlacement): void => {
   const want = scratch.a.set(placement.mirror ? -grip[0] : grip[0], grip[1], grip[2]).multiplyScalar(reachScale(frame)).applyQuaternion(hand.quaternion).add(hand.position)
   const now = placement.right.part.localToWorld(scratch.b.copy(placement.right.offset))
   hand.position.add(want.sub(now))
+  hand.updateMatrixWorld(true)
+  if (k > 0) raiseToEye(placement, k)
+}
+
+/** A handgun brought to the eye: its bore (through the hand group's origin) moved, by `k`, onto the eye's line less its sights, in front of the eye. */
+const raiseToEye = (placement: BodyHoldPlacement, k: number): void => {
+  const { THREE, hand, frame } = placement
+  const eye = eyeInFrame(THREE, frame, scratch.eye!)
+  scratch.turn ??= new THREE.Quaternion()
+  const bore = scratch.a!.copy(hand.position).sub(scratch.c!.set(...frame.position)).applyQuaternion(scratch.turn.set(...frame.quaternion).invert())
+  const frameTurn = scratch.turn.set(...frame.quaternion)
+  const scale = reachScale(frame)
+  const lift = scratch.b!.set(eye.x - bore.x, eye.y - boreUnderEye({ sightTop: placement.sightTop ?? 0, scale }) - bore.y, 0).multiplyScalar(k)
+  // the arms go out, nearly straight: the grip `aimedHandgunAhead` ahead of the pocket
+  const grip = placement.right ? hand.worldToLocal(placement.right.part.localToWorld(scratch.c!.copy(placement.right.offset))) : null
+  if (grip) lift.z = (-BODY_HOLD.aimedHandgunAhead * scale - (bore.z + grip.z)) * k
+  hand.position.add(lift.applyQuaternion(frameTurn))
   hand.updateMatrixWorld(true)
 }
 

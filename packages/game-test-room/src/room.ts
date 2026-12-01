@@ -1669,6 +1669,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     avatarState.fallForward = downForced ? undefined : player.knockedForward
     avatarState.armed = armedForced ?? tool.def.action.kind === 'firearm'
     avatarState.pitch = player.pitch
+    // a gun brought to the eye (the tool's last hand targets): the body raises the shoulder under the stock and lays the cheek on it
+    avatarState.aim = lastHand.targets?.aim ?? 0
     avatarState.holding = heldPiece !== null
     avatarState.push = push.avatarState
     avatarState.seat = seating.bodySeat(player.drawnFeet)
@@ -1707,6 +1709,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /** How far inside the right shoulder joint, toward the middle of the chest, the pocket a stock rests in sits (m). */
   const SHOULDER_POCKET_IN = 0.1
   const pocketAt = new THREE.Vector3()
+  const holdEyeAt = new THREE.Vector3()
   const aimTurn = new THREE.Quaternion()
   const aimEuler = new THREE.Euler(0, 0, 0, 'YXZ')
   /** The pocket of the body's right shoulder, turned to the aim, in both views (`ModuleHost.holdFrame`); null for no body or a body that names no shoulder. */
@@ -1721,7 +1724,13 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     aimTurn.setFromEuler(aimEuler.set(player.pitch, player.yaw, 0, 'YXZ'))
     const position: [number, number, number] = [pocketAt.x, pocketAt.y, pocketAt.z]
     const quaternion: [number, number, number, number] = [aimTurn.x, aimTurn.y, aimTurn.z, aimTurn.w]
-    return avatar?.armLength ? { position, quaternion, reach: avatar.armLength(hand) } : { position, quaternion }
+    const eye = avatar?.eye?.(holdEyeAt)
+    return {
+      position,
+      quaternion,
+      ...(avatar?.armLength ? { reach: avatar.armLength(hand) } : {}),
+      ...(eye ? { eye: [eye.x, eye.y, eye.z] as [number, number, number] } : {}),
+    }
   }
   const handWork = createRoomHandWork({
     THREE,
