@@ -103,8 +103,8 @@ export const placeOnBody = (placement: BodyHoldPlacement): void => {
   hand.updateMatrixWorld(true)
 }
 
-/** A gun carried at the hip: level-ish ahead (the aim's pitch partly), its rear grip at `BODY_HOLD.hipGrip`. */
-const placeAtHip = (placement: BodyHoldPlacement): void => {
+/** A gun carried at the hip: level-ish ahead (the aim's pitch partly), its rear grip at `grip` (by default `BODY_HOLD.hipGrip`), scaled by the body's arm reach. */
+const placeAtHip = (placement: BodyHoldPlacement, grip: readonly [number, number, number] = BODY_HOLD.hipGrip): void => {
   const { THREE, hand, holder, frame } = placement
   scratch.a ??= new THREE.Vector3()
   scratch.b ??= new THREE.Vector3()
@@ -114,7 +114,7 @@ const placeAtHip = (placement: BodyHoldPlacement): void => {
   holder.position.set(0, 0, 0)
   hand.updateMatrixWorld(true)
   if (!placement.right) return
-  const want = scratch.a.set(...BODY_HOLD.hipGrip).multiplyScalar(reachScale(frame)).applyQuaternion(hand.quaternion).add(hand.position)
+  const want = scratch.a.set(...grip).multiplyScalar(reachScale(frame)).applyQuaternion(hand.quaternion).add(hand.position)
   const now = placement.right.part.localToWorld(scratch.b.copy(placement.right.offset))
   hand.position.add(want.sub(now))
   hand.updateMatrixWorld(true)
