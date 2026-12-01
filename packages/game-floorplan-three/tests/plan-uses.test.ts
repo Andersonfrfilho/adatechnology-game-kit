@@ -2,16 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { TYPE_MAP } from '@adatechnology/game-floorplan-interactables'
 import { residentialItems } from '@adatechnology/game-floorplan-residential'
 
-import { PLAN_FURNITURE_SEATS, PLAN_FURNITURE_WITHOUT_USE } from '../src'
+import { PLAN_FURNITURE_HAND_PARTS, PLAN_FURNITURE_SEATS, PLAN_FURNITURE_WITHOUT_USE } from '../src'
 import { furnitureItems } from '../src/test-area/furniture-items'
 
 const types = [...new Set(residentialItems.map((entry) => entry.type))]
 
 describe('every type of the plans has a use for the body, or says why not (CLAUDE.md §18)', () => {
-  it('a type is a household object, has a seat of its own, or is declared; no type is left out and none declared twice', () => {
-    const left = types.filter((type) => !(type in TYPE_MAP) && !(type in PLAN_FURNITURE_SEATS) && !(type in PLAN_FURNITURE_WITHOUT_USE))
+  it('a type is a household object, has a seat or a hand part (drawer, lid) of its own, or is declared; no type is left out and none declared twice', () => {
+    const left = types.filter((type) => !(type in TYPE_MAP) && !(type in PLAN_FURNITURE_SEATS) && !(type in PLAN_FURNITURE_HAND_PARTS) && !(type in PLAN_FURNITURE_WITHOUT_USE))
     expect(left).toEqual([])
-    const twice = Object.keys(PLAN_FURNITURE_WITHOUT_USE).filter((type) => type in TYPE_MAP || type in PLAN_FURNITURE_SEATS || !types.includes(type))
+    const twice = Object.keys(PLAN_FURNITURE_WITHOUT_USE).filter((type) => type in TYPE_MAP || type in PLAN_FURNITURE_SEATS || type in PLAN_FURNITURE_HAND_PARTS || !types.includes(type))
     expect(twice).toEqual([])
   })
 

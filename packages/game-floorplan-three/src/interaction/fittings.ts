@@ -56,6 +56,19 @@ export function installInteractionFittings(K: Kernel, shared: Shared): void {
       applyPiece(def);
     }
   }
+  // ---------- lids of plan pieces (a hamper, the hatch of a water tank): a part with meta.lid; E lifts and lowers it, the hand on the point the lid names ----------
+  function lidsInteractive(): void {
+    const parts = shared.ctx.parts; if (!parts) return;
+    for (const m of house().items) {
+      const g = parts['lid_' + m.id]; if (!g) continue;
+      const lid = g.userData.lid as { hand?: readonly number[] } | undefined, hand = lid?.hand ?? [0, 0, 0];
+      const def = definePiece('ix:lid:' + m.id, { kind: 'part', pivot: [0, 0, 0], ry: 0, parent: 'lot' }); def.inner = g;
+      g.updateWorldMatrix(true, false);
+      const at = g.localToWorld(new K.THREE.Vector3(hand[0], hand[1], hand[2]));
+      I().items.push({ type: 'lid', id: m.id, floor: (m.floor ?? 0) as number, anchor: [at.x, at.y, at.z], range: 1.6, angle: 0.9, pieces: [def], text: () => t(def.target > 0.5 ? 'prompt.close' : 'prompt.open', { what: t('what.' + (m.type === 'water_tank' ? 'tankLid' : 'lid')) }), action: () => togglePiece(def) });
+      applyPiece(def);
+    }
+  }
   // ---------- switches ----------
   function placeSwitches(): void {
     const R = house(), used = new Set<string>();
@@ -106,6 +119,6 @@ export function installInteractionFittings(K: Kernel, shared: Shared): void {
     }
     return false;
   }
-  const defined: KernelInteractionFittings = { walkInInteractive, gatesInteractive, mailboxInteractive, placeSwitches, putSwitch };
+  const defined: KernelInteractionFittings = { walkInInteractive, gatesInteractive, mailboxInteractive, lidsInteractive, placeSwitches, putSwitch };
   Object.assign(K, defined);
 }

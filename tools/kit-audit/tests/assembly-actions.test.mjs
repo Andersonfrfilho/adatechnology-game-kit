@@ -58,7 +58,7 @@ test('every-action-animated: the house is read too: the doors, gates, lids, curt
   assert.deepEqual(houseActions([doors, items]), ['cabinet', 'door', 'drawer', 'garage_door', 'gate'])
   const found = actionsAudit()
   const houseKeys = [...found.animated, ...found.pending, ...found.open].filter((key) => key.startsWith('house:')).sort()
-  assert.deepEqual(houseKeys, ['house:cabinet', 'house:curtain', 'house:door', 'house:drawer', 'house:garage_door', 'house:gate', 'house:light_switch', 'house:mailbox', 'house:seat', 'house:walk_in_door'])
+  assert.deepEqual(houseKeys, ['house:cabinet', 'house:curtain', 'house:door', 'house:drawer', 'house:garage_door', 'house:gate', 'house:lid', 'house:light_switch', 'house:mailbox', 'house:seat', 'house:walk_in_door'])
 })
 
 test('every-action-animated: an action in neither list fails, a pending one that got its animation or is gone is stale, a missing symbol fails', () => {

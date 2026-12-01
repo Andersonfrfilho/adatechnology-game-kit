@@ -72,9 +72,8 @@
         "shed": false
       },
       "use": {
-        "clip": "open_can_eat",
+        "clip": "eat_food",
         "sounds": [
-          "can_open",
           "chew"
         ]
       },
@@ -242,9 +241,8 @@
         "shed": false
       },
       "use": {
-        "clip": "open_can_drink",
+        "clip": "drink",
         "sounds": [
-          "can_open",
           "gulp"
         ]
       },

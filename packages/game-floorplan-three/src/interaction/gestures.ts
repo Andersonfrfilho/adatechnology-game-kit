@@ -15,6 +15,7 @@ export const HOUSE_GESTURES = {
   gate: 'pull',
   walk_in_door: 'pull',
   mailbox: 'pull',
+  lid: 'pull',
   light_switch: 'flip',
   curtain: 'pull',
   drawer: 'pull',

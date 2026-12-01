@@ -57,12 +57,14 @@ export function createPuffLayer(THREE: ThreeLib, pool: OrderedPool<Puff>, unifor
   const c = new Float32Array(capacity * 3)
   const k = new Float32Array(capacity * 4)
   const k2 = new Float32Array(capacity * 4)
-  const attributes = [dynamic(THREE, a, 4), dynamic(THREE, d, 4), dynamic(THREE, c, 3), dynamic(THREE, k, 4), dynamic(THREE, k2, 4)] as const
+  const k3 = new Float32Array(capacity * 4)
+  const attributes = [dynamic(THREE, a, 4), dynamic(THREE, d, 4), dynamic(THREE, c, 3), dynamic(THREE, k, 4), dynamic(THREE, k2, 4), dynamic(THREE, k3, 4)] as const
   geometry.setAttribute('aP', attributes[0])
   geometry.setAttribute('aD', attributes[1])
   geometry.setAttribute('aC', attributes[2])
   geometry.setAttribute('aK', attributes[3])
   geometry.setAttribute('aK2', attributes[4])
+  geometry.setAttribute('aK3', attributes[5])
   geometry.instanceCount = 0
   // faceted puffs are solid (opaque, written to depth, dissolved by noise as they age); soft ones are seen through and sorted with the transparent effects
   const material = style === 'faceted'
@@ -89,6 +91,7 @@ export function createPuffLayer(THREE: ThreeLib, pool: OrderedPool<Puff>, unifor
         c[n * 3 + 2] = p.color[2]
         writeCut(k, n, p.cuts[0])
         writeCut(k2, n, p.cuts[1])
+        writeCut(k3, n, p.cuts[2])
         n++
       }
       geometry.instanceCount = n

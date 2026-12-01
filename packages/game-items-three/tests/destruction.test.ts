@@ -144,6 +144,35 @@ describe('families of models', () => {
 })
 
 describe('what a container holds', () => {
+  it('a product of the catalogue the family table does not know holds what its data says, on its body, and leaks it (detergent, shampoo, yogurt, paint)', () => {
+    const want: Record<string, string> = { detergent: 'detergent', fabric_softener: 'fabric_softener', shampoo: 'shampoo', yogurt: 'yogurt', paint_can: 'paint', bleach: 'bleach', disinfectant: 'disinfectant' }
+    for (const [id, liquid] of Object.entries(want)) {
+      const def = goodsPack.items!.find((one) => one.id === id)!
+      expect(def.fluid?.liquid, id).toBe(liquid)
+      const { root } = buildItem(THREE, def, { destructible: true })
+      const shell = meshesOf(root).filter((mesh) => (mesh.userData.destructionPart as { id: string } | undefined)?.id === 'shell')
+      expect(shell, id).toHaveLength(1)
+      const held = shell[0]!.userData.destructionContains as { fluid: string; liters: number }
+      expect(held.fluid, id).toBe(liquid)
+      // what it is sold with, unless the drawn body is smaller (then as much as fits)
+      expect(held.liters, id).toBeGreaterThan(0)
+      expect(held.liters, id).toBeLessThanOrEqual(def.fluid!.liters + 1e-9)
+      expect(shell[0]!.userData.hollow, id).toBe(true)
+    }
+  })
+
+  it('the shell says how thick its liquid runs: shampoo oozes out of a hole slower than water runs (the world reads `contains.viscosity`)', () => {
+    const viscosityOf = (id: string): number => {
+      const def = goodsPack.items!.find((one) => one.id === id)!
+      const { root } = buildItem(THREE, def, { destructible: true })
+      const shell = meshesOf(root).find((mesh) => (mesh.userData.destructionPart as { id: string } | undefined)?.id === 'shell')!
+      return (shell.userData.destructionContains as { viscosity: number }).viscosity
+    }
+    expect(viscosityOf('water_bottle')).toBe(1)
+    expect(viscosityOf('shampoo')).toBeGreaterThan(1000)
+    expect(viscosityOf('detergent')).toBeGreaterThan(viscosityOf('water_bottle'))
+  })
+
   it('fills a soda can with soda, no more than the shell or the weight allow', () => {
     const contents = itemContents({ model: 'soda_can', size: [0.066, 0.12, 0.066], weight: 0.37 })
     expect(contents?.liquid).toBe('soda')
