@@ -168,16 +168,6 @@ function cutAt(confiner: Confiner, puff: CutPuff, way: Way): boolean {
   return true
 }
 
-/** Cuts the puff at the wall ahead of it, along its velocity, if there is one within its reach (a still puff looks nowhere). */
-function lookAhead(confiner: Confiner, puff: CutPuff): void {
-  const speed = Math.sqrt(puff.vx * puff.vx + puff.vy * puff.vy + puff.vz * puff.vz)
-  if (!(speed > 0)) return
-  WAY[0] = puff.vx / speed
-  WAY[1] = puff.vy / speed
-  WAY[2] = puff.vz / speed
-  cutAt(confiner, puff, WAY)
-}
-
 /** Points `WAY` back along the puff's velocity, where it came from (a still puff: nowhere, `null`). Written in place: numbers passed to a call are boxed on the heap. */
 function backward(puff: CutPuff): Way | null {
   const speed = Math.sqrt(puff.vx * puff.vx + puff.vy * puff.vy + puff.vz * puff.vz)
@@ -242,16 +232,8 @@ export function lookForWalls(confiner: Confiner, puff: CutPuff): void {
     return
   }
   if (turn % FRAMES_PER_PROBE !== 0) return
-  // whole numbers (`| 0`, `& 1`, `>> 1`): the turn divided as a float made the step of every puff box a number on the heap once the probe ahead came in
-  const probeTurn = (turn / FRAMES_PER_PROBE) | 0
-  // every other probe ahead, where it goes: a puff drifting at a wall reaches it with its square long before its middle is stopped there, and waiting for the
-  // turn of that way (each way in turn) drew the square through the wall meanwhile (smoke on a shut door, seen from the next room). The other probes go round
-  // the cuts and the ways as before, half as often: still one probe a turn, each a ray in the host's world
-  if ((probeTurn & 1) === 0) {
-    lookAhead(confiner, puff)
-    return
-  }
-  const slot = (probeTurn >> 1) % (PROBES.length + PUFF_CUTS + 1)
+  // whole numbers (`| 0`): the turn divided as a float made the step of every puff box a number on the heap
+  const slot = ((turn / FRAMES_PER_PROBE) | 0) % (PROBES.length + PUFF_CUTS + 1)
   if (slot < PUFF_CUTS) keep(confiner, puff, puff.cuts[slot]!)
   else if (slot === PUFF_CUTS) {
     const back = backward(puff)
