@@ -276,7 +276,7 @@ export function createSeating(o: SeatingOptions): Seating {
       sit: (holder, seatId, onStand) => seating.sitOn(holder, seatId, onStand) !== null,
       stand: () => seating.stand(),
       get current() {
-        return current ? { objectId: current.objectId, seatId: current.seatId, pose: current.pose } : null
+        return current ? { objectId: current.objectId, seatId: current.seatId, pose: current.pose, progress: seating.motion?.progress ?? 1 } : null
       },
     },
   }

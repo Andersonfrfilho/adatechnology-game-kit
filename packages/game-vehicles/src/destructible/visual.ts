@@ -1226,6 +1226,8 @@ export class VehicleVisuals implements CreaseWork {
         if (!isHandle || Math.sign(at.z) !== Math.sign(z.side) || at.x < B.x0 || at.x > B.x1 || at.y < B.y0 || at.y > B.y1) continue
         // the pull inside the cabin stays where it is: only what stands at the outer side is the outer handle
         if (Math.abs(at.z) < outerHalf - DOOR_HANDLE_OUTSIDE) continue
+        // the hand that opens this door from outside goes here
+        o.userData.doorHandle = p.id
         const skin = this.surface('z', z.side < 0 ? -1 : 1, B, [[free, at.y]])
         o.position.x += free - at.x
         if (skin != null) o.position.z += skin + (z.side < 0 ? -1 : 1) * (size.z / 2) - at.z

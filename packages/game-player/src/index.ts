@@ -33,3 +33,7 @@ export { NEEDS_DEFAULTS, advanceNeeds, createNeedsState, isStarving, needsHoursO
 export type { NeedsRules, NeedsState, Nourishment } from './needs'
 export { applyItemEffect, createBodyVitals } from './vitals'
 export type { BodyVitals, BodyVitalsOptions, BodyVitalsState, ItemEffect, ItemEffectResult, VitalsBody } from './vitals'
+export { createVehicleBoarding, VEHICLE_BOARDING_DEFAULTS } from './vehicle-boarding'
+export type { VehicleBoarding, VehicleBoardingEvent, VehicleBoardingPhase, VehicleBoardingPorts, VehicleBoardingRules, VehicleHandleReach } from './vehicle-boarding'
+export { createDrivingHands, DRIVING_HANDS_DEFAULTS } from './driving-hands'
+export type { DrivingHand, DrivingHands, DrivingHandsRules } from './driving-hands'

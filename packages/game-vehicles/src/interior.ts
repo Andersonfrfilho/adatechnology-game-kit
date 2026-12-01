@@ -65,6 +65,9 @@ import { markCabin } from './cabin-part'
 
 /** Rim radius of a car's steering wheel, metres (360 mm across), when the model does not give its own. */
 const STEERING_WHEEL_RADIUS = 0.18
+/** The floor gear lever of a car's console: how far its top leans back from its foot and how tall it stands, metres; and its knob. */
+const GEAR_LEVER = { lean: -0.05, length: 0.13 }
+const GEAR_KNOB_RADIUS = 0.03
 
 export function installInterior(kit: Kit) {
   const THREE = kit.THREE
@@ -244,8 +247,14 @@ export function installInterior(kit: Kit) {
   }
   function drawConsole(c: BuildContext, x: number, fl: number, h: number, mat: MeshStandardMaterial): void {
     c.roundBox(0.62, h, 0.2, 0.04, mat, x, fl + h / 2, 0)
-    c.rod(new V3(x + 0.18, fl + h, 0), new V3(x + 0.13, fl + h + 0.13, 0), 0.011, MATERIALS.chrome, { seg: 6 })
-    c.sphere(0.03, MATERIALS.plastic, x + 0.13, fl + h + 0.14, 0)
+    // the gear lever, on a group at its foot (where it pivots in the boot): the hand that changes gear holds the knob, and the lever leans by the gear
+    const lever = new THREE.Group()
+    lever.position.set(x + 0.18, fl + h, 0)
+    lever.userData.rigid = true
+    lever.userData.gearLever = { knob: [GEAR_LEVER.lean, GEAR_LEVER.length + GEAR_KNOB_RADIUS / 3, 0] }
+    c.vehicle.add(lever)
+    c.rod(new V3(0, 0, 0), new V3(GEAR_LEVER.lean, GEAR_LEVER.length, 0), 0.011, MATERIALS.chrome, { seg: 6, parent: lever })
+    c.sphere(GEAR_KNOB_RADIUS, MATERIALS.plastic, GEAR_LEVER.lean, GEAR_LEVER.length + GEAR_KNOB_RADIUS / 3, 0, 1, 1, 1, { parent: lever })
     c.roundBox(0.1, 0.03, 0.1, 0.02, MATERIALS.dark, x + 0.18, fl + h + 0.01, 0)
     c.rod(new V3(x - 0.06, fl + h, 0.0), new V3(x - 0.26, fl + h + 0.08, 0), 0.016, MATERIALS.plastic, { seg: 8 })
   }
