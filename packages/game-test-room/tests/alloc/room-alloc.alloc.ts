@@ -1,7 +1,11 @@
 // Allocation budget of the room's frame (CLAUDE.md §15: no allocation per frame), in Node without a GPU: the same scenes as `pnpm check:gc` (tools/gpu/room-gc.mjs),
 // stepped by `room.update`, measured in exact heap bytes per frame once the scene is steady. The render is a stub here: what three.js allocates to draw is the GPU
-// check's to see. A budget is the mean of 10 runs on the branch that set it plus 10% (10 runs varied 0.2–2.3%; 100 `new Vector3` per frame added 13–16 KB to the
-// blast and fire scenes, 1000 failed every scene): a change that allocates more per frame fails here and says which scene. A change that allocates less lowers it.
+// check's to see. The bytes are the same run after run on one Node, but each V8 allocates its own way (the quiet room: 113 KB a frame on Node 24, 137 on Node 22),
+// so the budget is kept per Node major, the one CI runs included: the mean of 3 runs plus 10% (10 runs varied 0.2–2.3%). A Node with no budget fails and says so.
+// A change that allocates more per frame fails here and says which scene; one that allocates less lowers the numbers.
+// PROVISIONAL: the numbers in alloc-budget.json still carry the cost of the air query added in #675 (one world.raycast per puff per frame, no broad-phase),
+// so they are NOT the baseline. The baseline is #684's (Node 24: quiet ~129, m32_wall ~204, shelf_table ~828, fire ~419); the fix of the air query
+// (ray options and broad-phase) must bring the scenes back near it and lower alloc-budget.json in the same PR.
 import { describe, expect, it } from 'vitest'
 
 import { makeRoom } from '../helpers'
@@ -39,13 +43,20 @@ export async function sceneAllocation(id: AllocScene): Promise<{ meanKB: number;
   }
 }
 
+const NODE_MAJOR = process.versions.node.split('.')[0] ?? ''
+const budgets = (budget.meanKBPerFrameByNodeMajor as Record<string, Record<AllocScene, number> | undefined>)[NODE_MAJOR]
+
 describe('allocation per frame of the room, by scene (budget)', () => {
+  it(`has a budget for this Node (${NODE_MAJOR}): record one in alloc-budget.json, measured on it`, () => {
+    expect(budgets).toBeDefined()
+  })
   for (const id of Object.keys(ALLOC_SCENES) as AllocScene[]) {
-    it(`${id}: a steady frame allocates no more than ${budget.meanKBPerFrame[id]} KB`, async () => {
+    it(`${id}: a steady frame allocates no more than its budget on Node ${NODE_MAJOR} (${budgets?.[id] ?? 'none'} KB)`, async () => {
+      if (!budgets) return
       const result = await sceneAllocation(id)
       console.info(`alloc ${id}: ${result.meanKB.toFixed(1)} KB/frame (p95 ${result.p95KB.toFixed(1)}), ${result.frames} frames, ${result.cutFrames} cut by a collection`)
       expect(result.frames, 'too many frames met a collection to read the scene').toBeGreaterThan(ALLOC_SCENES[id].measure / 2)
-      expect(result.meanKB).toBeLessThanOrEqual(budget.meanKBPerFrame[id])
+      expect(result.meanKB).toBeLessThanOrEqual(budgets[id])
     })
   }
 })
