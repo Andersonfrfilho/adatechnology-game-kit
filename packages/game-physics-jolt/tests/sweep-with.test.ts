@@ -66,4 +66,14 @@ describe('a swept body and the bodies it touches', () => {
     for (let i = 0; i < 6; i++) s.world.stepFixed(STEP)
     expect(s.swept()).toBe(false)
   })
+
+  it('a board that falls asleep carried is swept again, so that a blow that wakes it finds it swept', async () => {
+    const s = await scene([0, 0, 0], [0, 0, 0])
+    s.world.stepFixed(STEP)
+    s.world.stepFixed(STEP)
+    expect(s.swept()).toBe(false)
+    s.world.sleep(s.board)
+    s.world.stepFixed(STEP)
+    expect(s.swept()).toBe(true)
+  })
 })

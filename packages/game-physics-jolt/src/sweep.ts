@@ -45,8 +45,9 @@ const movesWithUnswept = (w: JoltWorldHost, key: number, h: number): boolean => 
 const settle = (casting: boolean, key: number): void => {
   const w = at.w as JoltWorldHost
   const e = w.bodies.get(key)
-  if (!e || !e.body.IsActive()) return
-  const cast = !movesWithUnswept(w, key, at.h)
+  if (!e) return
+  // asleep, it carries nothing and is carried by nothing: it is swept again, so that a fast blow that wakes it in the middle of a step finds it swept
+  const cast = e.body.IsActive() ? !movesWithUnswept(w, key, at.h) : true
   if (cast === casting) return
   w.bi.SetMotionQuality(e.id, cast ? w.J.EMotionQuality_LinearCast : w.J.EMotionQuality_Discrete)
   w.sweepers.set(key, cast)
