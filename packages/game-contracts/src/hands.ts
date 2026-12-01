@@ -67,3 +67,9 @@ export type MuzzleSource = (hand?: ToolHand) => MuzzlePose | null
  * it never goes into a wall, and the gun and the arms are framed by the lens chosen for them. Seen from outside (third person) nothing is on it.
  */
 export const FIRST_PERSON_LAYER = 9
+
+/**
+ * The `userData` flag of the part of a drawn thing that is its carry handle (a bucket's bail, a jerrycan's or a toolbox's handle): a hand takes the thing there and carries it
+ * hanging (`gripOnHandle` of game-player). The model that draws the thing sets it; the host finds it in the drawing.
+ */
+export const CARRY_HANDLE_TAG = 'carryHandle'

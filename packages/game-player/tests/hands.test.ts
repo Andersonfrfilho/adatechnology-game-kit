@@ -64,7 +64,13 @@ describe('hands and holster', () => {
     expect(interactionHandsFor({ massKg: 0.4, size: [0.07, 0.12, 0.07] })).toBe(1)
     expect(interactionHandsFor({ massKg: 12, size: [0.4, 0.4, 0.4] })).toBe(2)
     expect(interactionHandsFor({ massKg: 2, size: [1.2, 0.1, 0.1] })).toBe(2)
-    expect(interactionHandsFor({ massKg: 3 }, { oneHand: { maxKg: 2, maxLength: 1 } })).toBe(2)
+    expect(interactionHandsFor({ massKg: 3 }, { oneHand: { maxKg: 2, maxLength: 1 }, byHandle: { maxKg: 25 } })).toBe(2)
+  })
+
+  it('a bucket of water hangs from one hand by its bail: a handle carries far more than a thing held round its body', () => {
+    expect(interactionHandsFor({ massKg: 10.5, size: [0.28, 0.27, 0.28] })).toBe(2)
+    expect(interactionHandsFor({ massKg: 10.5, size: [0.28, 0.27, 0.28], handle: true })).toBe(1)
+    expect(interactionHandsFor({ massKg: 30, size: [0.4, 0.5, 0.3], handle: true })).toBe(2)
   })
 })
 

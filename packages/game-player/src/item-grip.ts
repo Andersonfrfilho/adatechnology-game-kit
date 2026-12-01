@@ -26,6 +26,8 @@ export interface ItemGrip {
   readonly local: Pose
   /** How closed the fingers are on it (`HandTargets.grip`). */
   readonly grip: number
+  /** The hand holds it by a carry handle (a bucket's bail) and it hangs under the hand, upright: carried with the arm down at the side, not in front of the chest. */
+  readonly hanging?: boolean
 }
 
 const AXES: readonly Vec3Tuple[] = [
@@ -37,8 +39,24 @@ const AXES: readonly Vec3Tuple[] = [
 const cross = (a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const scaled = (v: Vec3Tuple, k: number): Vec3Tuple => [v[0] * k, v[1] * k, v[2] * k]
 
-/** The grip of a hand on a thing of box `size` (its own frame, metres). */
-export function gripOfItem(size: readonly number[], hand: BodyHand): ItemGrip {
+/**
+ * The grip of a hand on the carry handle of a thing (a bucket's bail, a jerrycan's or a toolbox's handle), `handle` the middle of the handle in the thing's own frame (metres from its
+ * middle): the fist closes round the handle, the thing upright (its +y up, along the thumb) and hanging under the hand, its handle along the fingers.
+ */
+export function gripOnHandle(handle: readonly number[], hand: BodyHand): ItemGrip {
+  // the thing's +y goes up the hand (-z of a right hand, the thumb side; +z of a left one), its +x along the fingers, +z the third axis of a right-handed frame
+  const up: Vec3Tuple = hand === 'R' ? [0, 0, -1] : [0, 0, 1]
+  const along: Vec3Tuple = [1, 0, 0]
+  const quaternion = quaternionOfBasis(along, up, cross(along, up))
+  const local: Pose = { position: [0, 0, 0], quaternion }
+  // the middle of the thing sits so that its handle is in the palm
+  const handleInHand = composePose(local, { position: [handle[0] ?? 0, handle[1] ?? 0, handle[2] ?? 0], quaternion: [0, 0, 0, 1] }).position
+  return { local: { position: [-handleInHand[0], -handleInHand[1] - ITEM_GRIP.palm, -handleInHand[2]], quaternion }, grip: ITEM_GRIP.closed, hanging: true }
+}
+
+/** The grip of a hand on a thing of box `size` (its own frame, metres); by its carry handle when it has one (`gripOnHandle`). */
+export function gripOfItem(size: readonly number[], hand: BodyHand, handle?: readonly number[] | null): ItemGrip {
+  if (handle) return gripOnHandle(handle, hand)
   const sides = [0, 1, 2].map((axis) => ({ axis, length: Math.max(0, size[axis] ?? 0) })).sort((a, b) => b.length - a.length)
   const [long, mid, thin] = sides as [(typeof sides)[0], (typeof sides)[0], (typeof sides)[0]]
   const thumb: Vec3Tuple = hand === 'R' ? [0, 0, -1] : [0, 0, 1]

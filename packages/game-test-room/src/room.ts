@@ -8,7 +8,7 @@ import { bodyMass, FIRST_PERSON_LAYER, KNOCK_CHEST, KNOCK_DOWN_SPEED, knockOf, s
 import type { ClipSample, ControlledHand, GaitId, SurfaceId } from '@adatechnology/game-contracts'
 import { blowOfTool, createBodySounds, createStrideCounter, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
-import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, PLAYER_WALK_PUSH_NEWTONS, quaternionOfBasis } from '@adatechnology/game-player'
+import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, gestureHandOf, PLAYER_WALK_PUSH_NEWTONS, quaternionOfBasis } from '@adatechnology/game-player'
 import { canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
 import { aimHandUse, HAND_USES } from '@adatechnology/game-items'
 import { createHandItemUse, handUseEffectText, handUsesOf, inEyeFrame, usedItemTargets } from './hand-item-use'
@@ -904,12 +904,14 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     camera,
     arena: { limit: arenaSize, colliders: standingColliders, ids: standingIds },
     ...(options.doors ? { rules: options.doors } : {}),
-    shoulder: () => {
-      const joint = avatar?.shoulder?.('R')
+    shoulder: (hand) => {
+      const joint = avatar?.shoulder?.(hand)
       if (!joint) return null
       joint.getWorldPosition(doorShoulder)
       return [doorShoulder.x, doorShoulder.y, doorShoulder.z]
     },
+    // the free hand opens the leaf: a weapon or a thing held stays in its hand (owner, 2026-11-24)
+    hand: () => gestureHandOf(handsHolding()),
     pick: () => {
       if (heldPiece && !keyReach) return []
       aim()
@@ -1782,11 +1784,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       const way: Vec3 = [-Math.sin(player.yaw), 0, -Math.cos(player.yaw)]
       return { position: [gestureRestAt.x, gestureRestAt.y, gestureRestAt.z], quaternion: quaternionOfBasis(way, [way[2], 0, -way[0]], [0, -1, 0]) }
     },
-    // a weapon or a thing carried in a hand keeps that hand: the other one works the control
-    holding: () => ({
-      R: toolId !== 'hand' || heldHands.hand === 'R' || heldHands.hand === 'both',
-      L: offToolId !== null || heldHands.hand === 'L' || heldHands.hand === 'both',
-    }),
+    holding: () => handsHolding(),
     yaw: () => player.yaw,
     body: {
       at: () => [player.x, player.z],
@@ -1800,12 +1798,18 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       },
     },
   })
+  /** What each hand holds now: a weapon or a thing carried keeps its hand, and the other one works a leaf or a control. */
+  function handsHolding(): { R: boolean; L: boolean } {
+    return { R: toolId !== 'hand' || heldHands.hand === 'R' || heldHands.hand === 'both', L: offToolId !== null || heldHands.hand === 'L' || heldHands.hand === 'both' }
+  }
   const reachAvatar = (): void => {
     const doorHand = doors.handTargets()
     // a thing used in the weapon hand (a drink) moves the arm by its own pose
     const carry = useItemPlayer && heldHands.hand === 'R' ? (useInView() && heldPiece ? usedItemTargets(heldPiece.root, gripQuat, useItemPlayer.body) : null) : heldHands.targets
     // a control worked by hand (a button, a knob, a switch) puts the free hand on it over what the hands do already (CLAUDE.md §18)
-    const targets = push.active ? null : gestureHands.targets(doorHand ?? (heldPiece ? (twistHand ?? carry) : (carry ?? handSource?.() ?? null)))
+    // the hand on a leaf is only the working one: the other keeps the weapon or the thing it holds
+    const held = heldPiece ? (twistHand ?? carry) : (carry ?? handSource?.() ?? null)
+    const targets = push.active ? null : gestureHands.targets(doorHand ? { ...(held ?? {}), ...doorHand } : held)
     lastHand = {
       stance: push.active || doorHand || gestureHands.busy ? 'hold' : (handStances[toolId] ?? (targets ? 'hold' : 'relaxed')),
       triggerFinger: targets?.fingers?.index ?? null,
@@ -3154,8 +3158,10 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       return picked
     }
     lift.measure(piece, heldLocal, heldSize)
+    // a thing with a carry handle (a bucket) is taken by it and hangs from the hand
+    const handle = lift.handle(piece, heldLocal)
     // the weapons go off the hands, the hand reaches the thing and closes on it: only then is it held
-    heldHands.begin(hands ?? { massKg: kg, size: [heldSize.x, heldSize.y, heldSize.z] }, { size: [heldSize.x, heldSize.y, heldSize.z], item: () => itemPoseOf(piece.root, heldLocal), taken: () => holdPiece(objectId, piece, point, hands) })
+    heldHands.begin(hands ?? { massKg: kg, size: [heldSize.x, heldSize.y, heldSize.z] }, { size: [heldSize.x, heldSize.y, heldSize.z], handle, item: () => itemPoseOf(piece.root, heldLocal), taken: () => holdPiece(objectId, piece, point, hands) })
     return true
   }
   const holdPiece = (objectId: string, piece: Piece, point: Vec3, hands?: CarryHands): void => {
@@ -3213,7 +3219,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       targetQ.set(placed.quaternion[0], placed.quaternion[1], placed.quaternion[2], placed.quaternion[3])
       gripQuat.copy(targetQ)
       tmpV.set(placed.position[0], placed.position[1], placed.position[2])
-    } else followHeldTarget({ THREE, hand: useInView() ? null : (hand ?? null), carried: heldHands.hand === 'R' ? null : (heldHands.item?.position ?? null), use: useItemPlayer?.pose() ?? null, isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera }, { position: tmpV, target: targetQ, grip: gripQuat })
+    } else followHeldTarget({ THREE, hand: useInView() ? null : (hand ?? null), carried: heldHands.hand === 'R' && !heldHands.hanging ? null : (heldHands.item?.position ?? null), use: useItemPlayer?.pose() ?? null, isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera }, { position: tmpV, target: targetQ, grip: gripQuat })
     const pos = tmpV
     const k = placed ? 1 : Math.min(1, (useItemPlayer ? 30 : 16) * dt)
     const px = root.position.x
