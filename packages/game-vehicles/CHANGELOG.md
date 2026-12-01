@@ -1,5 +1,20 @@
 # @adatechnology/game-vehicles
 
+## 0.9.1
+
+### Patch Changes
+
+- 9a185c8: O raio do carro (`surfaceRay`) não refaz mais todas as matrizes do carro a cada raio: só as dos nós cujo transform (ou o do pai) mudou desde o último, e cada malha guarda a esfera no mundo, de modo que o raio descarta as malhas que não alcança sem tocar nas matrizes delas. Os acertos são os mesmos do three.js depois de `updateWorldMatrix(true, true)`. A fumaça de um fogo ao lado do carro pede uns cem raios curtos por quadro: o cenário "derreter" da sala de veículos caiu de 53 s para 33 s, e o trecho síncrono que estourava os 60 s do vitest no CI some.
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [a476260]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-shapes-three@0.5.0
+
 ## 0.9.0
 
 ### Minor Changes

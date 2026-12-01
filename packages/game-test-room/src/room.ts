@@ -16,6 +16,7 @@ import { createHandToolEffects } from './hand-tool-use'
 import { createLeafLocks } from './leaf-locks'
 import { BODY_HEIGHT, KICK_HEIGHT, KICK_MASS, KICK_RESTITUTION, STEP_UP } from './walk-limits'
 import { openingProgress } from './opening-progress'
+import { createEyePlacement } from './eye-placement'
 import { WATER_ENTRY_SPEED, WATER_SPLASH_SOUND, WAVE_GRIP, WAVE_WAKE, waterEntryAlong } from './water-entry'
 import type { WaterEntry } from './water-entry'
 import type { RoomUsePlayer } from './hand-item-use'
@@ -1675,47 +1676,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     avatarState.clipRate = scheduler.timeScale
     avatar.update(dt, avatarState)
     avatar.root.updateMatrixWorld(true)
-    placeEye()
+    placeEye(true)
     if (dt > 0 && thirdActive()) thirdPose(dt) // the boom eases back out only here: the render and the aim read it with dt 0
   }
-  /**
-   * A view a script asked for (`room.look`: scenarios, the test table, the view an area opens on) is kept exactly until the player moves: the body's eye stands ahead and at the
-   * body's own height, and a scripted aim (an axe on a trunk, a punch at a can on the table) is measured from the point it asked for.
-   */
-  let scriptedAt: [number, number] | null = null
-  const lookAt = (eye: Vec3, target: Vec3): void => {
-    player.look(eye, target)
-    scriptedAt = [player.x, player.z]
-  }
-  /** How far short of what stands between the player's middle and the body's eyes (a wall, a wardrobe) the eye stops, metres. */
-  const EYE_CLEARANCE = 0.1
-  const eyeAt = new THREE.Vector3()
-  /**
-   * The body's eyes are the camera of the first-person view and where the room aims, shoots and reaches from in both views; they are ahead of the player's middle (0.2 m standing,
-   * more crouched or down), so they are pulled back toward it out of whatever stands in between.
-   */
-  const placeEye = (): void => {
-    if (!avatar?.eye) return
-    if (scriptedAt) {
-      const [walkX, walkZ] = player.walkIntent
-      if (!walkX && !walkZ && Math.hypot(player.x - scriptedAt[0], player.z - scriptedAt[1]) < 1e-6) return
-      scriptedAt = null
-    }
-    avatar.eye(eyeAt)
-    const dx = eyeAt.x - player.x
-    const dz = eyeAt.z - player.z
-    const ahead = Math.hypot(dx, dz)
-    if (ahead > 1e-4) {
-      const dir: Vec3 = [dx / ahead, 0, dz / ahead]
-      const hit = rayWorld([player.x, eyeAt.y, player.z], dir, ahead + EYE_CLEARANCE)
-      if (hit) {
-        const keep = Math.max(0, hit.distance - EYE_CLEARANCE)
-        eyeAt.set(player.x + dir[0] * keep, eyeAt.y, player.z + dir[2] * keep)
-      }
-    }
-    camera.position.copy(eyeAt)
-    camera.updateMatrixWorld(true)
-  }
+  const { lookAt, placeEye } = createEyePlacement({ THREE, player, avatar: () => avatar, rayWorld: (origin, direction, max) => rayWorld(origin, direction, max), camera })
   // ----- the first-person arms: where the tool in the hands asks them to be (a module lends it), else the carried item, else nothing
   const lent = createLentHands(THREE)
   // the muzzle of the weapon a module draws in the hands (`setMuzzleSource`): the shots' tracers and flash leave from there
