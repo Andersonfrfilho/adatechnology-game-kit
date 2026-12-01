@@ -93,6 +93,17 @@ function shadowOf(e: ArrayLike<number>, half: { readonly x: number; readonly y: 
   return [e[0]! * half.x, e[2]! * half.x, e[4]! * half.y, e[6]! * half.y, e[8]! * half.z, e[10]! * half.z]
 }
 
+/** `shadowOf` written into `out`: the moving fragment asks for its own every step, against every other one. */
+function shadowInto(e: ArrayLike<number>, half: { readonly x: number; readonly y: number; readonly z: number }, out: [number, number, number, number, number, number]): Shadow {
+  out[0] = e[0]! * half.x
+  out[1] = e[2]! * half.x
+  out[2] = e[4]! * half.y
+  out[3] = e[6]! * half.y
+  out[4] = e[8]! * half.z
+  out[5] = e[10]! * half.z
+  return out
+}
+
 /** How far a shadow reaches along (nx, nz): the sum of its three half edges' projections. */
 const reachAlong = (shadow: Shadow, nx: number, nz: number): number => Math.abs(nx * shadow[0] + nz * shadow[1]) + Math.abs(nx * shadow[2] + nz * shadow[3]) + Math.abs(nx * shadow[4] + nz * shadow[5])
 
@@ -119,15 +130,18 @@ function contactsOf(mine: Shadow, under: readonly RestingBox[], x: number, z: nu
 
 /** Whether two shadows, `dx` and `dz` apart, share floor area: the separating axis test on the normals of the six half edges (exact for shapes made of segments). */
 function shadowsOverlap(first: Shadow, second: Shadow, dx: number, dz: number): boolean {
-  for (const shadow of [first, second]) {
-    for (let g = 0; g < 6; g += 2) {
-      const nx = -shadow[g + 1]!
-      const nz = shadow[g]!
-      if (nx * nx + nz * nz < 1e-12) continue
-      if (Math.abs(dx * nx + dz * nz) > reachAlong(first, nx, nz) + reachAlong(second, nx, nz)) return false
-    }
+  return !separatesAlongEdgesOf(first, first, second, dx, dz) && !separatesAlongEdgesOf(second, first, second, dx, dz)
+}
+
+/** Whether a normal of one of `axes`' half edges separates the two shadows (the half of `shadowsOverlap` for one shadow's axes; called per pair of fragments, so no array of the two). */
+function separatesAlongEdgesOf(axes: Shadow, first: Shadow, second: Shadow, dx: number, dz: number): boolean {
+  for (let g = 0; g < 6; g += 2) {
+    const nx = -axes[g + 1]!
+    const nz = axes[g]!
+    if (nx * nx + nz * nz < 1e-12) continue
+    if (Math.abs(dx * nx + dz * nz) > reachAlong(first, nx, nz) + reachAlong(second, nx, nz)) return true
   }
-  return true
+  return false
 }
 
 /** The world box of a resting fragment: its centre, how far it reaches along x and z, its top, and the floor area it really covers. Exported for tests. */
@@ -353,6 +367,8 @@ export class FragmentSystem {
   private readonly instances: FragmentInstances
   /** The instanced probe of the last `warmMeshes` (a new one each call, as the other probes are new meshes), freed by the next call or by `dispose`. */
   private warmInstanced: THREE_NS.InstancedMesh | null = null
+  /** The floor shadow of the fragment `pileUnder` asks about, kept between calls. */
+  private readonly mine: [number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0]
   /** The pieces a fragment lies on (`pileUnder`), kept between calls. */
   private readonly under: RestingBox[] = []
   /** Count of `update` calls: what makes the fragments of one burst tell apart from older ones. */
@@ -1229,7 +1245,7 @@ export class FragmentSystem {
     const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
     const reachX = Math.abs(e[0]) * f.half.x + Math.abs(e[4]) * f.half.y + Math.abs(e[8]) * f.half.z
     const reachZ = Math.abs(e[2]) * f.half.x + Math.abs(e[6]) * f.half.y + Math.abs(e[10]) * f.half.z
-    const mine = shadowOf(e, f.half)
+    const mine = shadowInto(e, f.half, this.mine)
     const lowest = p.y - (Math.abs(e[1]) * f.half.x + Math.abs(e[5]) * f.half.y + Math.abs(e[9]) * f.half.z)
     let top = Number.NEGATIVE_INFINITY
     // the pieces it lies on (those whose top is the highest under it) and whether one of them is under its centre
@@ -1255,7 +1271,7 @@ export class FragmentSystem {
     }
     // a brick on a brick stays only with its centre over it: one standing out past the edge goes over, away from what is under it
     this.offEdge = null
-    if (under.length > 0 && !under.some((box) => box.top >= top - PILE_STEP && shadowsOverlap(POINT, box.shadow, box.x - p.x, box.z - p.z))) {
+    if (under.length > 0 && !this.isCentreOverOne(under, top, p.x, p.z)) {
       // over none of them alone, it may still be over the area it touches them in (across a gap, or on three around its centre): then it stands
       const contacts = contactsOf(mine, under, p.x, p.z)
       if (!isOverSupport(contacts, [0, 0], 0)) {
@@ -1270,6 +1286,12 @@ export class FragmentSystem {
       }
     }
     return top
+  }
+
+  /** Whether the centre (`x`, `z`) is over one of the topmost boxes `under` it (`top` high). */
+  private isCentreOverOne(under: readonly RestingBox[], top: number, x: number, z: number): boolean {
+    for (const box of under) if (box.top >= top - PILE_STEP && shadowsOverlap(POINT, box.shadow, box.x - x, box.z - z)) return true
+    return false
   }
 
   /** The floor under the fragment `pileUnder` is asked about (`floorUnder`, or the ground when that is all that was measured): what two pieces at one height must both stand on. */

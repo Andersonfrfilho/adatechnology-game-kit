@@ -108,9 +108,13 @@ export function createDebrisLayer(THREE: ThreeLib, terrain: Terrain): { mesh: TH
   const quaternion = new THREE.Quaternion()
   const euler = new THREE.Euler()
   const colour = new THREE.Color()
+  let seenVersion = -1
   return {
     mesh,
     sync() {
+      // a pile at rest is written once: only a thrown, moving or removed piece rewrites the instances
+      if (terrain.debrisVersion === seenVersion) return
+      seenVersion = terrain.debrisVersion
       const pieces = terrain.debris()
       let count = 0
       for (const piece of pieces) {

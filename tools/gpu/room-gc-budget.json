@@ -1,0 +1,3 @@
+{
+  "allocKBPerFrame": { "quiet": 100000, "m32_wall": 100000, "shelf_table": 100000, "fire": 100000 }
+}

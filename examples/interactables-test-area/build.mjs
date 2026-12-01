@@ -46,7 +46,8 @@ const result = await esbuild.build({
   globalName: 'FurnitureArea',
   platform: 'browser',
   target: 'es2020',
-  minify: true,
+  // ROOM_PROFILE=1 (tools/gpu/room-gc.mjs): readable names and an inline source map back to the packages' src, for the allocation profile
+  ...(process.env.ROOM_PROFILE === '1' ? { minify: false, keepNames: true, sourcemap: 'inline', sourcesContent: false } : { minify: true }),
   legalComments: 'none',
   // the room's worker coordinator makes its workers from this text (examples/crowd-test-area/src/workers.js)
   define: { 'globalThis.__KIT_WORKER_SOURCE__': JSON.stringify(await kitWorkerSource(esbuild, root)) },

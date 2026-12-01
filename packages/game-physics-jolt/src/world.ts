@@ -11,6 +11,7 @@ import type {
   HeightRegion,
   JointDesc,
   JointId,
+  Layer,
   MassProperties,
   Material,
   PhysicsWorld,
@@ -113,6 +114,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   ignoreFilter: JoltNS.IgnoreMultipleBodiesFilter | null = null
   readonly shapeFilter: JoltNS.ShapeFilter
   readonly layerFilters = new Map<string, JoltNS.ObjectLayerFilterJS>()
+  readonly filtersByList = new WeakMap<readonly Layer[], JoltNS.ObjectLayerFilterJS>()
   readonly among: { filter: JoltNS.BodyFilterJS | null; set: ReadonlySet<BodyId>; self: number } = { filter: null, set: new Set(), self: -1 }
   readonly collideSettings: JoltNS.CollideShapeSettings
   readonly collideCollector: JoltNS.CollideShapeCollectorJS

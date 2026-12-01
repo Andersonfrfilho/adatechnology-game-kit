@@ -21,5 +21,9 @@ Decidido pelo dono em 2026-11-02, depois da medição que achou vazamento em tod
   corpos do adaptador, os corpos do próprio Jolt e a memória WASM em uso (alocada menos livre); a rodada diária roda as fases de explosão, tiro,
   cratera e casas assim. Pacote novo que cria e remove coisas na cena ganha teste de
   `dispose` próprio, e uma área nova entra numa fase do `leak.mjs`.
+- **Limpeza de todo o catálogo, no CI** (dono, 2026-12-01): `tools/cleanup-check` acha sozinho todo pacote que exporta `./testing`, chama cada
+  `create…TestModule`, e para cada item do catálogo cria, roda 30 quadros e limpa duas vezes: o que o segundo ciclo deixa (geometria, material ou textura
+  sem `dispose`, corpo no mundo físico, nó na cena) reprova. Item ou módulo novo entra sem ninguém lembrar; fábrica que não monta sem opções vai em
+  `NEEDS_OPTIONS`, lista que só diminui.
 - **Aviso na tela**: a sala mostra geometrias, texturas e heap no painel da bancada e, quando a memória sobe a cada limpeza (quatro seguidas na mesma
   área, acima do orçamento), põe uma faixa vermelha sob a ferramenta e um evento `memory_leak` no registro. Faixa vermelha na sala é vazamento a corrigir.
