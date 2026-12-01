@@ -1,4 +1,5 @@
 import type * as THREE_NS from 'three'
+import type { PortSide } from './eject-port'
 
 /** How the gallery builders describe a weapon: the short keys of `data/models.json` (the page's own option names), all optional. */
 export interface ModelOptions {
@@ -46,6 +47,8 @@ export interface ModelOptions {
   scope?: number
   brake?: number
   ejectBack?: number
+  /** Which way the ejection port throws the case when it is not the right side (`down`: under the receiver, `up`). */
+  eject?: PortSide
   round?: number
   ar?: number
   ak?: number
@@ -150,6 +153,8 @@ export interface ModelParts {
   sights?: THREE_NS.Object3D[]
   muzzle?: THREE_NS.Object3D
   eject?: THREE_NS.Object3D
+  /** The side the ejection port faces (default `right`). */
+  ejectSide?: PortSide
   loadPort?: THREE_NS.Object3D
   topLoad?: THREE_NS.Object3D
   /** Parts that glow with barrel heat; each owns a clone of its material. */

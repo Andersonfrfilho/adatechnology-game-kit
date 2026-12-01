@@ -4,12 +4,16 @@ import type { AnimationEventSpec } from '@adatechnology/game-contracts'
 import { muzzleSmokeOf } from '@adatechnology/game-weapons'
 import { casingCollider } from '../engine-loose'
 import { buildCasing, buildRound } from '../models/cartridge'
+import { EJECT_SCATTER, ejectDirection } from '../models/eject-port'
+import type { EjectSide } from '../models/eject-port'
 import { FLASH_BY_CASE } from './effects'
 import type { MuzzleTrack } from './effects'
 import { toWorld, worldPositionOf } from './session'
 import type { FxWorld, Session } from './session'
 
 const PI = Math.PI
+// a case that drops out of a port under the weapon is let go, not thrown
+const DROP_SPEED = 0.4
 // the flash of a 40 mm launcher, a little under the one of a rocket tube
 const UGL_FLASH = 1.6
 
@@ -36,10 +40,18 @@ export function createClipEventHandler(world: FxWorld, session: Session): (event
     particles.spawn(casing.group, velocity, { kind: 'casing', life: 25, radius: casing.radius, bounce: 0.35, spin, onRest: restFlat, ownsGeometry: true, collider: casingCollider(casing.radius, casing.length) })
   }
 
-  const ejectFromPort = (down: boolean): void => {
+  /** A direction of the weapon's own axes with a little scatter, as fast as the weapon is long (a short gun throws the case less far). */
+  const scattered = (side: EjectSide, speed: number): THREE_NS.Vector3 => {
+    const direction = ejectDirection(THREE, side)
+    const jitter = vector(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(2 * EJECT_SCATTER)
+    return direction.add(jitter).normalize().multiplyScalar(speed)
+  }
+
+  const ejectFromPort = (): void => {
     if (!parts.eject) return
-    const local = down ? vector((random() - 0.5) * 0.3, -0.4, (random() - 0.5) * 0.3) : vector(-0.2 - random() * 0.4, (0.9 + random() * 0.5) * reach, (1 + random() * 0.6) * reach)
-    throwCase(parts.eject, toWorld(session, local), vector(random() * 30, random() * 30, random() * 30))
+    const side = parts.ejectSide ?? 'right'
+    const speed = side === 'down' ? DROP_SPEED : (1.5 + random() * 0.6) * reach
+    throwCase(parts.eject, toWorld(session, scattered(side, speed)), vector(random() * 30, random() * 30, random() * 30))
   }
 
   const ejectAll = (marks: THREE_NS.Object3D[] | undefined, spent: (index: number) => { velocity: THREE_NS.Vector3; spin: THREE_NS.Vector3; tilt: number }): void => {
@@ -121,7 +133,7 @@ export function createClipEventHandler(world: FxWorld, session: Session): (event
       const round = buildRound(kit, session.cartridge.dims, session.cartridge.shape)
       round.group.position.copy(positionOf(parts.eject))
       particles.spawn(round.group, toWorld(session, vector(-0.2, 1.1, 1.2)), { kind: 'round', life: 25, radius: round.radius, bounce: 0.3, spin: vector(8, 12, 6), onRest: restFlat, ownsGeometry: true })
-    } else ejectFromPort(false)
+    } else ejectFromPort()
   }
 
   // the flash stays on the muzzle while it burns, as long as the gun is in the hands
@@ -142,9 +154,9 @@ export function createClipEventHandler(world: FxWorld, session: Session): (event
         }
         break
       case 'eject_casing':
-        if (data.from === 'chambers') ejectAll(parts.chambers, () => ({ velocity: vector(-0.5 - random() * 0.3, -0.1 + random() * 0.3, (random() - 0.5) * 0.25), spin: vector(10, 20, 5), tilt: 0 }))
-        else if (data.from === 'breech') ejectAll(parts.breech, () => ({ velocity: vector(-1, 0.9, (random() - 0.5) * 0.2), spin: vector(3, 8, 12), tilt: -0.5 }))
-        else ejectFromPort(data.down === true)
+        if (data.from === 'chambers') ejectAll(parts.chambers, () => ({ velocity: scattered('back', 0.5 + random() * 0.3), spin: vector(10, 20, 5), tilt: 0 }))
+        else if (data.from === 'breech') ejectAll(parts.breech, () => ({ velocity: scattered('backUp', 1.3), spin: vector(3, 8, 12), tilt: -0.5 }))
+        else ejectFromPort()
         break
       case 'drop_magazine':
         dropMagazine(data.up === true)

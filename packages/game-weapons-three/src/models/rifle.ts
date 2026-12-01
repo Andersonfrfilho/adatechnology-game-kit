@@ -157,7 +157,10 @@ export function buildRifle(kit: ModelKit, options: ModelOptions): BuiltModel {
   const ejectX = receiverEnd - (options.ejectBack || 0.07)
   const ejectY = options.ar ? receiverHeight * 0.2 : by
   parts.muzzle = kit.mark(group, length + 0.01, by, 0)
-  parts.eject = kit.mark(group, ejectX, ejectY, wR / 2 + 0.006)
+  const ejectsDown = options.eject === 'down'
+  if (ejectsDown) kit.box(group, 0.05, 0.002, wR * 0.5, M.hole, ejectX, -receiverHeight / 2 - 0.001, 0)
+  parts.eject = ejectsDown ? kit.mark(group, ejectX, -receiverHeight / 2 - 0.004, 0) : kit.mark(group, ejectX, ejectY, wR / 2 + 0.006)
+  if (options.eject) parts.ejectSide = options.eject
   parts.loadPort = kit.mark(group, receiverEnd - 0.05, -receiverHeight / 2 - 0.004, 0)
   parts.topLoad = kit.mark(group, ejectX, receiverHeight / 2 + 0.004, 0)
   parts.family = familyOf(options)

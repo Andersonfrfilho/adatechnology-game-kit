@@ -61,7 +61,7 @@ function magazineReload(context: ClipContext, kind: ReloadKind): Draft {
 
 /** Revolver: crane opens, spent cases fall, rounds go in (all at once with a speed loader), crane closes: 1.3 s. */
 function revolverReload(kind: ReloadKind): Draft {
-  const events = [sound(0, 'cylinder_open'), cue(0.32, 'eject_casing', { from: 'chambers', down: false }), sound(0.32, 'cylinder_eject'), sound(1.2, 'cylinder_close')]
+  const events = [sound(0, 'cylinder_open'), cue(0.32, 'eject_casing', { from: 'chambers' }), sound(0.32, 'cylinder_eject'), sound(1.2, 'cylinder_close')]
   if (kind !== 'one_by_one') events.push(cue(0.7, 'move_in', { from: 'chambers' }), sound(0.7, 'speedloader'))
   return { tweens: [turn('crane', 'x', 0, 0.22, 0, -1.25), turn('crane', 'x', 1.05, 0.2, -1.25, 0)], events, end: 1.3 }
 }
@@ -71,7 +71,7 @@ const breakReload = (chambers: number): Draft => ({
   tweens: [turn('barrels', 'z', 0, 0.2, 0, -0.5), turn('barrels', 'z', 1.0, 0.15, -0.5, 0)],
   events: [
     sound(0, 'barrels_open'),
-    cue(0.25, 'eject_casing', { from: 'breech', down: false }),
+    cue(0.25, 'eject_casing', { from: 'breech' }),
     sound(0.25, 'casings_eject'),
     cue(0.65, 'move_in', { from: 'breech' }),
     sound(0.65, 'shell_insert'),
