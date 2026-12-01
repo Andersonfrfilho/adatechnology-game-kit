@@ -2960,14 +2960,20 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     partGrids.set(o, { count: o.parts.length, poses, grid })
     return grid
   }
-  /** The parts a ray in the object's frame may meet: on a big object only the ones near it (the same result: the others miss their spheres). */
-  const partsAlong = (o: ObjRT, lo: Vec3, ld: Vec3, maxDist: number): readonly PartRT[] => {
+  /**
+   * The parts a ray in the object's frame may meet, on a big object only the ones near it (the same result: the others miss their spheres): written into the
+   * first places of `gridParts`, and the answer is how many; -1 for the plain scan of `o.parts`. A count, never a truncated length (see `PartGrid`).
+   */
+  const partsAlong = (o: ObjRT, lo: Vec3, ld: Vec3, maxDist: number): number => {
     // a ray of NaN (a body that blew up) keeps the plain scan, which answers nothing without throwing
-    if (o.parts.length < PART_GRID_MIN_PARTS || !lo.every(Number.isFinite) || !ld.every(Number.isFinite)) return o.parts
-    partGridOf(o).candidates(lo, ld, maxDist, gridCandidates)
-    gridParts.length = 0
-    for (let i = 0; i < gridCandidates.length; i++) gridParts.push(o.parts[gridCandidates[i]!]!)
-    return gridParts
+    if (o.parts.length < PART_GRID_MIN_PARTS || !(Number.isFinite(lo[0]) && Number.isFinite(lo[1]) && Number.isFinite(lo[2]) && Number.isFinite(ld[0]) && Number.isFinite(ld[1]) && Number.isFinite(ld[2]))) return -1
+    const count = partGridOf(o).candidates(lo, ld, maxDist, gridCandidates)
+    for (let i = 0; i < count; i++) {
+      const p = o.parts[gridCandidates[i]!]!
+      if (i < gridParts.length) gridParts[i] = p
+      else gridParts.push(p)
+    }
+    return count
   }
 
   /**
@@ -3287,8 +3293,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const lo = rotateVecInto(objectTurnBack, objectOrigin, objectOrigin)
       const ld = rotateVecInto(objectTurnBack, d, objectDirection)
       // the sweep's probe counts every part it visits: it keeps the plain scan
-      const along = scope?.parts.get(o) ?? (counts ? o.parts : partsAlong(o, lo, ld, maxDist))
-      for (let pi = 0; pi < along.length; pi++) {
+      const scoped = scope?.parts.get(o)
+      const gathered = scoped || counts ? -1 : partsAlong(o, lo, ld, maxDist)
+      const along = scoped ?? (gathered >= 0 ? gridParts : o.parts)
+      const alongCount = gathered >= 0 ? gathered : along.length
+      for (let pi = 0; pi < alongCount; pi++) {
         const p = along[pi]!
         if (counts) counts.partVisits++
         if (isLost(p) || ignore?.has(`${o.id}\0${p.spec.id}`)) continue
