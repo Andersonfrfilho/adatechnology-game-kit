@@ -12,6 +12,7 @@ import type { EffectPlayer, PlayOptions } from './effects/player'
 import type { EffectDef } from './effects/types'
 import { Enclosures } from './enclosures'
 import type { VfxEnclosure } from './enclosures'
+import type { VfxSolidQuery } from './solids'
 import { composeExplosion } from './explosion'
 import type { GroundField } from './ground'
 import { createLightPool, resetLightPool, updateLights } from './lights'
@@ -160,6 +161,11 @@ export interface VfxWorld {
    * round it and cross its walls only through its openings, or seep at its leak. Call again whenever it moves or opens. `clear` keeps the spaces.
    */
   enclose(id: string, enclosure: VfxEnclosure | null): void
+  /**
+   * Declares or (with `null`) ends the solids `id` answers for (a destruction world's walls and slabs): the smoke, dust, steam and gas of every pool,
+   * and the smoke an explosion throws out, stop at them and slide along, passing only through their holes. See {@link VfxSolidQuery}.
+   */
+  solid(id: string, query: VfxSolidQuery | null): void
   /** The closed spaces declared now. */
   enclosures(): Enclosures
   stop(handle: number): void
@@ -249,6 +255,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
   })
   const core: VfxCore = {
     profile,
+    confiner: enclosures,
     puffs: createPuffPool(profile.puffs),
     sparks: createSparkPool(profile.sparks),
     glows: createGlowPool(profile.glows),
@@ -385,6 +392,9 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
     },
     enclose(id, enclosure) {
       enclosures.set(id, enclosure)
+    },
+    solid(id, query) {
+      enclosures.solid(id, query)
     },
     enclosures: () => enclosures,
     stop(handle) {
