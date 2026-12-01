@@ -531,7 +531,12 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
         holstered?.update(dt)
       })
       // a weapon on its way between the hand and the body takes the right hand with it
-      const offHands = lent.setHandTargets?.(() => holstered?.handTargets() ?? created.handTargets())
+      const offHands = lent.setHandTargets?.(
+        () => holstered?.handTargets() ?? created.handTargets(),
+        (reached) => {
+          if (!holstered?.handTargets()) created.seat(reached)
+        },
+      )
       const offMuzzle = lent.setMuzzleSource?.((hand) => created.muzzle(hand))
       const offClear = lent.onClear?.(() => created.clearLoose())
       created.handle({ type: 'tool', weapon: lent.tool().weapon }, lent.tool())

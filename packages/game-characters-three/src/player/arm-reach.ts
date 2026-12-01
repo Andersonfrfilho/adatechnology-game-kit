@@ -75,6 +75,8 @@ export type ArmReach = {
   apply(targets: HandTargets | null, view?: ReachView | null): void
   /** Puts back what the last `apply` changed, so the pose and its smoothing see only their own numbers next frame. */
   restore(): void
+  /** Where a hand is now (world space, `HandPose`): the palm and the hand's turn, as the pose and the last `apply` left them inside the arm's range. */
+  handPose(side: Side): HandPose
 }
 
 /**
@@ -266,6 +268,39 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     return best ? { ...pose, position: best.at } : pose
   }
 
+  const toPose = { R: handBasis.R.clone().invert(), L: handBasis.L.clone().invert() }
+  // read every frame: one pose per hand, written in place
+  const handPoses: Record<Side, HandPose> = { R: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] }, L: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] } }
+  /** The palm and the turn of a hand as the arm left it, in the frame of `HandPose` (the same object each call, written in place). */
+  const poseOfHand = (side: Side): HandPose => {
+    const arm = arms[side]
+    arm.hand.updateWorldMatrix(true, false)
+    arm.hand.getWorldQuaternion(q.rest)
+    const { palm } = lengthsOf(arm)
+    const at = arm.hand.getWorldPosition(v.a).addScaledVector(v.b.set(0, -1, 0).applyQuaternion(q.rest), palm)
+    q.rest.multiply(toPose[side])
+    const out = handPoses[side]
+    out.position[0] = at.x
+    out.position[1] = at.y
+    out.position[2] = at.z
+    q.rest.toArray(out.quaternion)
+    return out
+  }
+
+  const restore = (): void => {
+    if (!applied) return
+    applied = false
+    upper.rotation.y = saved.twist
+    for (const side of ['R', 'L'] as const) {
+      const arm = arms[side]
+      const from = saved.arms[side]
+      arm.g.position.copy(from.position)
+      arm.g.quaternion.copy(from.g)
+      arm.el.quaternion.copy(from.el)
+      arm.hand.quaternion.copy(from.hand)
+    }
+  }
+
   const save = (): void => {
     saved.twist = upper.rotation.y
     for (const side of ['R', 'L'] as const) {
@@ -281,6 +316,8 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   return {
     apply(targets, view) {
       if (!targets || (!targets.R && !targets.L)) return
+      // a second reach in the same frame (the tool moved with the hand it could not bring all the way) starts again from the pose, not from the first reach
+      restore()
       save()
       applied = true
       upper.updateWorldMatrix(true, true)
@@ -300,18 +337,7 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       if (L) reach('L', L)
       bendLimit = null
     },
-    restore() {
-      if (!applied) return
-      applied = false
-      upper.rotation.y = saved.twist
-      for (const side of ['R', 'L'] as const) {
-        const arm = arms[side]
-        const from = saved.arms[side]
-        arm.g.position.copy(from.position)
-        arm.g.quaternion.copy(from.g)
-        arm.el.quaternion.copy(from.el)
-        arm.hand.quaternion.copy(from.hand)
-      }
-    },
+    handPose: (side) => poseOfHand(side),
+    restore,
   }
 }
