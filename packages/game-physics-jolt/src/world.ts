@@ -51,6 +51,7 @@ import { checkVec3Layout, vec3At } from './vec3'
 import { SINGLE_THREAD } from './threading'
 import type { JoltThreading } from './threading'
 import type { JoltWorldHost } from './world-host'
+import { settleSweeps } from './sweep'
 import { moveCentreOfMass, createSharedShape, releaseSharedShape, setChildShape } from './shared-shapes'
 import { applyBuoyancy } from './buoyancy'
 import { createVehicle, driveVehicle, rebuildVehicle, removeVehicle, settleVehicles, vehicleBody, vehicleWheels, wheelContacts } from './vehicles'
@@ -152,6 +153,8 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   stepCount = 0
   /** Bodies with rolling resistance (`BodyDesc.rolling`), by body key. */
   readonly rollers = new Map<number, Rolling>()
+  /** The bodies the kit asked to be swept (`BodyDesc.continuous`), by body key, and whether Jolt sweeps them now: only while they touch nothing that moves (`settleSweeps`). */
+  readonly sweepers = new Map<number, boolean>()
   readonly gravity: number
 
   constructor(J: Jolt, desc: WorldDesc, threading: JoltThreading = SINGLE_THREAD, onDispose?: () => void) {
@@ -327,6 +330,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     const id = body.GetID()
     const key = id.GetIndexAndSequenceNumber()
     if (desc.rolling && desc.motion === 'dynamic') this.rollers.set(key, desc.rolling)
+    if (desc.continuous && desc.motion === 'dynamic') this.sweepers.set(key, true)
     const mp = desc.motion === 'dynamic' ? body.GetMotionProperties().GetInverseMass() : 0
     const entry: BodyEntry = {
       body,
@@ -462,6 +466,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.partners.delete(id)
     this.points.delete(id)
     this.rollers.delete(id)
+    this.sweepers.delete(id)
   }
 
   /**
@@ -647,7 +652,10 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   }
 
   setContinuous(id: BodyId, continuous: boolean): void {
-    this.bi.SetMotionQuality(this.entry(id).id, continuous ? this.J.EMotionQuality_LinearCast : this.J.EMotionQuality_Discrete)
+    const e = this.entry(id)
+    if (continuous) this.sweepers.set(e.key, true)
+    else this.sweepers.delete(e.key)
+    this.bi.SetMotionQuality(e.id, continuous ? this.J.EMotionQuality_LinearCast : this.J.EMotionQuality_Discrete)
   }
 
   contactPoints(id: BodyId, out: Float32Array): number {
@@ -909,6 +917,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   /** One step of `h` with no accumulator and no clearing: the loop's (`createPhysicsLoop`) calls this once per fixed step and `clearEvents` once per frame. */
   stepFixed(h: number): void {
     this.stepCount++
+    if (this.sweepers.size > 0) settleSweeps(this, h)
     this.iface.Step(h, 1)
     // by fixed step, not by call (the result does not depend on how the caller cuts its time), on the solver's speeds, before the rolling impulse
     updateFriction(this)
