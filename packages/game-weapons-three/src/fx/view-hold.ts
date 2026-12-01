@@ -1,8 +1,11 @@
 import type * as THREE_NS from 'three'
 
 import type { ModelParts } from '../models/types'
+import type { HandPose } from '@adatechnology/game-contracts'
+
 import { BODY_HOLD } from './body-hold'
-import type { HandAnchor } from './hand-hold'
+import type { BodyHoldPlacement } from './body-hold'
+import type { HandAnchor, Hold as HandHold } from './hand-hold'
 
 /**
  * How a tool is held in the first-person view: a pistol or a revolver, a rocket launcher, a long gun, a tool in one hand (a blade, a bat, a grenade, a lighter), a gun carried
@@ -20,9 +23,9 @@ type Hold = {
 }
 
 /**
- * The first-person viewmodel: the gun in the arms of the view with the barrel parallel to the aim (its line runs into the crosshair), the grip where the right hand reaches; aimed, the
- * sights come to the eye. It is drawn over the world on a layer of its own with the depth cleared (it never goes into a wall), through the world's own lens: the gun and the arms are
- * at their real size, as the body holds them. A long gun is shouldered as on the body (`shoulder`): its stock in the pocket of the shoulder, the support hand ahead on the handguard.
+ * The first-person viewmodel aimed down the sights: the sights on the line of the eye. Unaimed, the eye sees the gun where the body holds it (`placeOnBody`, the same pose as the third
+ * person); the viewmodel eases from that pose to this one. `grip` is where the right hand holds a gun the view frames on its own (a tool held point up, `box-fx`). It is drawn over the
+ * world on a layer of its own with the depth cleared (it never goes into a wall), through the world's own lens: the gun and the arms at their real size.
  */
 export const VIEW_HOLD: Readonly<Record<ViewHoldKind, Hold>> = {
   long: { grip: [0.2, -0.28, -0.38], sights: { distance: 0.34, fromRear: 0.3 } },
@@ -41,9 +44,6 @@ export const VIEW_HOLD: Readonly<Record<ViewHoldKind, Hold>> = {
 
 /** How a model is held in the view: two weapons in the hands, or a model of another family, a rocket launcher or a gun carried at the hip, each have a hold of their own. */
 export const viewKindOf = (parts: Pick<ModelParts, 'family' | 'carry'>, oneHand: boolean): ViewHoldKind => (oneHand ? 'dual' : parts.carry === 'hip' ? 'hip' : parts.carry === 'mounted' ? 'mounted' : parts.family === 'pistol' || parts.family === 'revolver' ? 'handgun' : parts.family === 'rocket' ? 'launcher' : 'long')
-
-/** Whether a gun is shouldered in the view as on the body (`placeOnBody`): a long gun held by both hands, long enough to have its stock at the shoulder. */
-export const isShoulderedInView = (kind: ViewHoldKind, lengthMetres: number, supported: boolean): boolean => kind === 'long' && supported && lengthMetres >= BODY_HOLD.shoulderedFrom
 
 /** A gun with no grip anchor: the rear of its bore, from the eye. */
 const NO_GRIP_REAR = [0.2, -0.24, -0.12] as const
@@ -67,8 +67,6 @@ export type ViewHoldPlacement = {
   readonly offset: THREE_NS.Vector3
   /** The tool in the left hand: the grip is at the mirror of the right hand's, across the middle of the view (`right` is then the anchor the left hand holds). */
   readonly mirror?: boolean
-  /** A long gun held by both hands: its stock in the pocket of the shoulder (`BODY_HOLD.eyeToPocket`), as the body holds it, instead of at `grip`. */
-  readonly shoulder?: boolean
 }
 
 const scratch = { grip: null as THREE_NS.Vector3 | null, hip: null as THREE_NS.Vector3 | null, aimed: null as THREE_NS.Vector3 | null, tilt: null as THREE_NS.Quaternion | null }
@@ -91,11 +89,11 @@ export function placeInView(placement: ViewHoldPlacement): void {
   scratch.hip ??= new THREE.Vector3()
   const hip = scratch.hip
   const side = placement.mirror ? -1 : 1
-  scratch.grip ??= new THREE.Vector3()
-  const grip = right ? hand.worldToLocal(right.part.localToWorld(scratch.grip.copy(right.offset))) : null
-  if (placement.shoulder) shoulderInView(hip, box, grip, side)
-  else if (grip) hip.set(side * hold.grip[0] - grip.x, hold.grip[1] - grip.y, hold.grip[2] - grip.z)
-  else hip.set(side * NO_GRIP_REAR[0], NO_GRIP_REAR[1], NO_GRIP_REAR[2] + box.min.x)
+  if (right) {
+    scratch.grip ??= new THREE.Vector3()
+    const grip = hand.worldToLocal(right.part.localToWorld(scratch.grip.copy(right.offset)))
+    hip.set(side * hold.grip[0] - grip.x, hold.grip[1] - grip.y, hold.grip[2] - grip.z)
+  } else hip.set(side * NO_GRIP_REAR[0], NO_GRIP_REAR[1], NO_GRIP_REAR[2] + box.min.x)
   // aimed: the top of the gun (its sights) on the line of the eye, `fromRear` along it at `distance` ahead; the holder turns model (x, y, z) to the eye's (z, y, -x)
   const k = ease(Math.max(0, Math.min(1, placement.aim)))
   if (k > 0) {
@@ -105,20 +103,6 @@ export function placeInView(placement: ViewHoldPlacement): void {
   }
   holder.position.copy(hip).add(placement.offset)
   hand.updateMatrixWorld(true)
-}
-
-/**
- * A shouldered long gun from the eye, as `placeOnBody` holds it on the body: the rear of the gun in the pocket of the shoulder (`BODY_HOLD.eyeToPocket`, the bore `boreAbove` it); a
- * grip farther or nearer than the shoulder allows (a gun with no stock) slides to `shoulderGripTo` ahead of the pocket. `grip` is the right hand's grip with the holder at the eye.
- */
-function shoulderInView(out: THREE_NS.Vector3, box: THREE_NS.Box3, grip: THREE_NS.Vector3 | null, side: number): void {
-  const [x, y, z] = BODY_HOLD.eyeToPocket
-  // the holder turns the model's x down the aim: its rear (`box.min.x`) at the pocket
-  out.set(side * x, y + BODY_HOLD.boreAbove, z + box.min.x)
-  if (!grip) return
-  const ahead = z - (out.z + grip.z)
-  if (ahead <= BODY_HOLD.shoulderGripMax && ahead >= BODY_HOLD.shoulderGripMin) return
-  out.z += ahead - BODY_HOLD.shoulderGripTo
 }
 
 /**
@@ -132,4 +116,34 @@ export function toWorldLens(camera: THREE_NS.Camera, point: THREE_NS.Vector3, wo
   point.x *= k
   point.y *= k
   return camera.localToWorld(point)
+}
+
+/** What `heldOnBody` needs to say how the body holds a gun. */
+export type HeldOnBody = {
+  readonly THREE: typeof THREE_NS
+  readonly hand: THREE_NS.Object3D
+  readonly holder: THREE_NS.Object3D
+  /** Where the body holds the tool (`ModuleHost.holdFrame`), or the frame of a shoulder under the eye with no body. */
+  readonly frame: HandPose
+  /** The model's rear end along its barrel and its length, metres. */
+  readonly rear: number
+  readonly lengthMetres: number
+  readonly parts: Pick<ModelParts, 'family' | 'carry'>
+  /** The hold of the gun; with a gun in each hand, the anchor that hand holds is `right`. */
+  readonly hold: HandHold | null
+  readonly oneHand: boolean
+  readonly mirror: boolean
+}
+
+/**
+ * How the body holds a gun (`placeOnBody`), in both cameras: the third person draws it there and the first person sees it there from the eye (and eases it to the sights when aimed).
+ * One gun in one hand beside another is held out as `dualGrip`; a bow by its riser; a gun at the hip or on its tripod by its rear grips.
+ */
+export const heldOnBody = ({ THREE, hand, holder, frame, rear, lengthMetres, parts, hold, oneHand, mirror }: HeldOnBody): BodyHoldPlacement => {
+  const handgun = parts.family === 'pistol' || parts.family === 'revolver'
+  if (oneHand) {
+    const anchor = hold?.place ?? (mirror ? (hold?.left ?? null) : (hold?.right ?? null))
+    return { THREE, hand, holder, frame, rear, lengthMetres, handgun: true, right: anchor, left: null, grip: BODY_HOLD.dualGrip, ...(mirror ? { mirror: true } : {}) }
+  }
+  return { THREE, hand, holder, frame, rear, lengthMetres, handgun, hip: parts.carry === 'hip', mounted: parts.carry === 'mounted', right: hold?.place ?? hold?.right ?? null, left: hold?.left ?? null, ...(hold?.place ? { bow: true } : {}) }
 }

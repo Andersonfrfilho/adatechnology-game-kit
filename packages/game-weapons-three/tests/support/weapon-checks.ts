@@ -47,8 +47,6 @@ const stubRenderer = (): THREE.WebGLRenderer => {
 
 const WALL_DISTANCE = 0.5
 const NEAR = 0.12
-/** A hand nearer than this to the eye (along the view) is beside it, not in front of it. */
-const BESIDE_THE_EYE = 0.3
 
 /** The hand work each family needs in an empty reload (the hand and the anchor kinds that may do it); null: nothing to work. */
 const EMPTY_WORK: Record<string, string[] | null> = {
@@ -168,7 +166,8 @@ export const checkWeapons = async (): Promise<WeaponChecks[]> => {
       continue
     }
 
-    // the hands: both there, in front of the eye, in view, and on or near the weapon; in first person the gun and the arms are drawn through the world's own lens
+    // the hands: both there and on or near the weapon. Where the gun is in the view is the body's hold seen from the eye (first-person-real-size): a hand under the foot of the view
+    // is where a real one is, so only a hand behind the eye is wrong
     const onLens = held.layers.mask === 1 << FIRST_PERSON_LAYER
     const camera = (room.camera as THREE.PerspectiveCamera).clone()
     camera.updateMatrixWorld(true)
@@ -184,8 +183,7 @@ export const checkWeapons = async (): Promise<WeaponChecks[]> => {
       const at = new THREE.Vector3(...target.position)
       const projected = at.clone().project(camera)
       // the weapon is the body's, at its real size: the grip hand of a shouldered long gun sits beside the eye, out of the view as in life, so only a hand ahead of BESIDE_THE_EYE has to be seen
-      const beside = camera.worldToLocal(at.clone()).z > -BESIDE_THE_EYE
-      if (projected.z < -1 || projected.z > 1 || (!beside && (Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1))) problems.push(`mão ${side} fora da vista (${projected.x.toFixed(2)}, ${projected.y.toFixed(2)}, ${projected.z.toFixed(2)})`)
+      if (projected.z < -1 || projected.z > 1) problems.push(`mão ${side} atrás do olho (${projected.z.toFixed(2)})`)
       const away = box.distanceToPoint(at)
       distances.push(`${side} ${(away * 100).toFixed(0)} cm`)
       if (away > NEAR) problems.push(`mão ${side} a ${(away * 100).toFixed(0)} cm da arma`)

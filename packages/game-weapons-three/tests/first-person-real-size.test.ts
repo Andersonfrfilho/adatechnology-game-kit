@@ -3,17 +3,16 @@ import * as THREE from 'three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import type { TestableModule } from '@adatechnology/game-contracts'
-import { createFirstPersonArms } from '@adatechnology/game-characters-three'
+import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
 
 import { createWeaponsTestModule } from '../src'
 import { hasWeaponModel } from '../src/models'
-import { palmPoints } from './support/palm-clearance'
 import { roomPhysics } from './support/room-physics'
 import { arsenal, stubRenderer } from './support/reload-room'
 
-// The gun and the arms in first person are at their real size, as the body holds them (CLAUDE.md §5: what the body holds is drawn at its real size in both cameras, at the scale of the
-// hands and arms; a gun drawn smaller "looked like a toy"): the layer they are drawn on is seen through the world's own lens, and the support hand of a gun held by two hands is in view.
-// A lens of 84 degrees (76 for a handgun) drew them a fifth smaller than the world, a long gun was held at the hip with its support hand at the foot of the view (owner, 2026-12-01).
+// The gun in first person is the gun the body holds, at its real size (CLAUDE.md §5: what the body holds is drawn at its real size in both cameras, at the scale of the hands and the
+// arms; a gun drawn smaller "looked like a toy"): the layer it is drawn on is seen through the world's own lens, and unaimed the eye sees it where the third person draws it, the same
+// body seen from its eye. A lens of 84 degrees (76 for a handgun) drew it a fifth smaller than the world, and a hold of its own put a long gun at the hip (owner, 2026-12-01).
 
 const rooms: TestRoom[] = []
 afterEach(() => {
@@ -38,36 +37,33 @@ const recording = (lenses: Array<number | null>): TestableModule => {
   }
 }
 
-describe('first person: the gun and the arms at their real size', () => {
+/** Where the gun is after the body settles with it, in the world, in one camera. */
+const heldPose = (camera: 'first' | 'third', id: string, lenses: Array<number | null>): { position: THREE.Vector3; turn: THREE.Quaternion; fov: number } => {
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal, firstPersonArms: createFirstPersonArms(THREE, {}) })
+  rooms.push(room)
+  expect(room.loadModule(recording(lenses)).problems).toEqual([])
+  room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { cascade: false })))
+  room.setCameraMode(camera)
+  room.look([0, 1.7, 5], [0, 1.6, -11])
+  room.setTool(id)
+  for (let frame = 0; frame < 60; frame++) room.update(1 / 60)
+  const gun = room.scene.getObjectByName('weapon-viewmodel')?.getObjectByName(id)
+  if (!gun) throw new Error(`${id}: no gun in the hands`)
+  gun.updateWorldMatrix(true, false)
+  return { position: gun.getWorldPosition(new THREE.Vector3()), turn: gun.getWorldQuaternion(new THREE.Quaternion()), fov: (room.camera as THREE.PerspectiveCamera).fov }
+}
+
+describe('first person: the gun at its real size, where the body holds it', () => {
   it('the catalogue has them', () => expect(ids.length).toBeGreaterThan(120))
 
-  it.each(ids)('%s: drawn through the world\'s lens, the support hand in view', (id) => {
-    const container = document.createElement('div')
-    document.body.appendChild(container)
+  it.each(ids)('%s: the eye sees it where the third person draws it, through the world\'s lens', (id) => {
     const lenses: Array<number | null> = []
-    const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal, firstPersonArms: createFirstPersonArms(THREE, {}) })
-    rooms.push(room)
-    expect(room.loadModule(recording(lenses)).problems).toEqual([])
-    room.setCameraMode('first')
-    room.look([0, 1.7, 5], [0, 1.6, -11])
-    room.setTool(id)
-    let outside = 0
-    let supported = 0
-    for (let frame = 0; frame < 90; frame++) {
-      room.update(1 / 60)
-      const left = room.handState().targets?.L
-      if (frame < 40 || !left || room.handState().stance !== 'hold') continue
-      supported++
-      room.camera.updateMatrixWorld(true)
-      // the hand is seen when any of its palm and the base of its fingers is in the view
-      const seen = palmPoints(left).some((point) => {
-        point.project(room.camera)
-        return Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1 && point.z <= 1
-      })
-      if (!seen) outside++
-    }
-    const fov = (room.camera as THREE.PerspectiveCamera).fov
-    expect(lenses.filter((lens) => lens !== null && lens !== fov), `lenses lent: ${lenses.join(', ')}; the world's is ${fov}`).toEqual([])
-    expect(outside, `the support hand is out of the view in ${outside} of ${supported} frames`).toBe(0)
+    const first = heldPose('first', id, lenses)
+    const third = heldPose('third', id, [])
+    expect(lenses.filter((lens) => lens !== null && lens !== first.fov), `lenses lent: ${lenses.join(', ')}; the world's is ${first.fov}`).toEqual([])
+    expect(first.position.distanceTo(third.position), 'the gun in first person is not where the body holds it').toBeLessThan(0.01)
+    expect(first.turn.angleTo(third.turn), 'the gun in first person is turned from how the body holds it').toBeLessThan(0.02)
   }, 60000)
 })
