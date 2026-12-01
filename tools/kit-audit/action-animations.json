@@ -219,6 +219,13 @@
       "file": "packages/game-player/src/gesture-hands.ts",
       "symbol": "createGestureHands",
       "test": "packages/game-player/tests/gesture-hands.test.ts"
+    },
+    "house:seat": {
+      "animation": "o corpo vai ao assento da peça da planta (balanço, sauna, banheira, espreguiçadeira) e senta ou deita",
+      "file": "packages/game-test-room/src/seating.ts",
+      "symbol": "createSeating",
+      "test": "packages/game-test-room/tests/seating.test.ts",
+      "calls": "seating.sit"
     }
   },
   "pending": {
