@@ -72,16 +72,18 @@ const runOut = (controls: Controls, host: Host): number => {
 }
 
 describe('washing in the shower', () => {
-  it('offers soaping and shampooing with the soap and the shampoo, says what is missing, and that an empty bottle is spent', () => {
+  it('offers soaping and shampooing only under the running shower, with the soap and the shampoo, and says what is missing or spent', () => {
     const shower = controlsOf('shower')
+    const stocked = fakeRoom([{ objectId: 'b', itemId: 'soap', remaining: 1 }, { objectId: 's', itemId: 'shampoo', remaining: 1 }])
+    expect(entry(shower, stocked.host, 'lather_body')).toMatchObject({ available: false, label: 'Ensaboar-se', reason: 'Abra a água primeiro' })
+    expect(shower.run('object:use_shower', stocked.host).ok).toBe(true)
+    expect(entry(shower, stocked.host, 'lather_body')?.available).toBe(true)
+    expect(entry(shower, stocked.host, 'shampoo_hair')).toMatchObject({ available: true, label: 'Passar shampoo' })
     const none = fakeRoom([])
-    expect(entry(shower, none.host, 'lather_body')).toMatchObject({ available: false, label: 'Ensaboar-se', reason: 'Precisa de Sabonete' })
-    expect(entry(shower, none.host, 'shampoo_hair')).toMatchObject({ available: false, label: 'Passar shampoo', reason: 'Precisa de Shampoo' })
+    expect(entry(shower, none.host, 'lather_body')?.reason).toBe('Precisa de Sabonete')
+    expect(entry(shower, none.host, 'shampoo_hair')?.reason).toBe('Precisa de Shampoo')
     const empty = fakeRoom([{ objectId: 's', itemId: 'shampoo', remaining: 0 }])
     expect(entry(shower, empty.host, 'shampoo_hair')).toMatchObject({ available: false, reason: 'shampoo acabou' })
-    const stocked = fakeRoom([{ objectId: 'b', itemId: 'soap', remaining: 1 }, { objectId: 's', itemId: 'shampoo', remaining: 1 }])
-    expect(entry(shower, stocked.host, 'lather_body')?.available).toBe(true)
-    expect(entry(shower, stocked.host, 'shampoo_hair')?.available).toBe(true)
   })
 
   for (const [use, surface, item] of [['lather_body', 'body', 'soap'], ['shampoo_hair', 'hair', 'shampoo']] as const) {
@@ -91,6 +93,8 @@ describe('washing in the shower', () => {
       const room = fakeRoom([bottle])
       // the player turned the shower on: washing does not turn it off
       expect(shower.run('object:use_shower', room.host).ok).toBe(true)
+      const onLabel = shower.list(room.host).find((c) => c.id === 'object:use_shower')?.label
+      expect(onLabel).not.toBe('Ligar o chuveiro')
       expect(shower.run(`use.${use}`, room.host).ok).toBe(true)
       runOut(shower, room.host)
       expect(room.clips).toEqual([use])
@@ -98,6 +102,8 @@ describe('washing in the shower', () => {
       expect(room.maxFoam().get(surface)).toBeGreaterThan(0.9)
       expect(room.foam.get(surface)).toBe(0)
       expect(room.said.at(-1)).toBe('Lavado e enxaguado')
+      // the shower runs on as the player left it
+      expect(shower.list(room.host).find((c) => c.id === 'object:use_shower')?.label).toBe(onLabel)
     })
   }
 })

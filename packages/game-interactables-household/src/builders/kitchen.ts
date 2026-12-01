@@ -438,8 +438,8 @@ export function shower(c: Ctx): void {
   c.interact('use_shower', [0.25, 1.1, -hd + 0.08], { do: 'toggle_fixture', fixture: 'shower' }, 'prompt.shower', 1.3)
   showerShelf(c)
   // washing under the running shower, with the soap and the shampoo of the shelf (or the hand); the shower stays as the player left it
-  c.add('uses', { id: 'lather_body', do: 'wash', fixture: 'shower', surface: 'body', clip: 'lather_body', label: 'use.lather_body', needs: ['soap'], dose: { need: 0 }, opensFixture: false, scrubSeconds: 6.4 })
-  c.add('uses', { id: 'shampoo_hair', do: 'wash', fixture: 'shower', surface: 'hair', clip: 'shampoo_hair', label: 'use.shampoo_hair', needs: ['shampoo'], dose: { need: 0 }, opensFixture: false, scrubSeconds: 4.5 })
+  c.add('uses', { id: 'lather_body', do: 'wash', fixture: 'shower', surface: 'body', clip: 'lather_body', label: 'use.lather_body', needs: ['soap'], dose: { need: 0 }, opensFixture: false, requiresFlowing: true, scrubSeconds: 6.4 })
+  c.add('uses', { id: 'shampoo_hair', do: 'wash', fixture: 'shower', surface: 'hair', clip: 'shampoo_hair', label: 'use.shampoo_hair', needs: ['shampoo'], dose: { need: 0 }, opensFixture: false, requiresFlowing: true, scrubSeconds: 4.5 })
   // glass: a narrow fixed panel at the front-left, the side panel on the right and a door hinged on the fixed panel's edge that swings out a body's width
   // (SHOWER_DOOR) to walk in through (soft, never colliders)
   const gl = 0xbfdbe6
