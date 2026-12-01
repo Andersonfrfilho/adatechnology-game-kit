@@ -222,6 +222,8 @@ const measure = async (/** @type {{ browser: any, url: string, id: ScenarioId, s
     const isPrecise = seconds.some((second) => typeof second.allocKBAvg === 'number')
     const summary = summaryOf({ id: job.id, round: job.round, elapsed, intervals, seconds, gc, sampledBytes: total, isPrecise, errors })
     const text = captionOf(summary)
+    // the key legend opens over the scene on load: F1 closes it for the print
+    await page.keyboard.press('F1')
     await page.evaluate(label, text)
     await page.screenshot({ path: join(job.outDir, `${job.id}-r${job.round}.png`) })
     const tag = { scenario: job.id, round: job.round }
