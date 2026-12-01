@@ -14,3 +14,6 @@ export async function runStepsAsync<TStep, TResult>(steps: Generator<TStep, TRes
     await between(step.value)
   }
 }
+
+/** One turn of the event loop (a macrotask): what `openAreaAsync` waits between two items by default, so the page paints and timers and messages are read. */
+export const nextTurn = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0))
