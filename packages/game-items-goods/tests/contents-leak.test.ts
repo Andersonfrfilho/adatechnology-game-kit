@@ -1,7 +1,8 @@
-import { LIQUIDS } from '@adatechnology/game-fluids'
+import { ITEM_USES, LIQUIDS } from '@adatechnology/game-fluids'
+import { HAND_USES } from '@adatechnology/game-items'
 import { describe, expect, it } from 'vitest'
 
-import { GOODS_ITEMS } from '../src'
+import { GOODS_ITEMS, GOODS_KINDS } from '../src'
 
 /**
  * What a house keeps in a bottle, a jug or a pot and runs out of a hole shot in it (criterion 5: liquid leaks), with the volume it is sold in. The leak comes from
@@ -40,5 +41,14 @@ describe('the household products hold what they are sold with, and it runs out o
     expect(of('yogurt').viscosity).toBeGreaterThan(of('milk').viscosity * 100)
     for (const id of ['detergent', 'shampoo', 'fabric_softener', 'disinfectant', 'yogurt']) expect(of(id).density).toBeGreaterThanOrEqual(water.density)
     for (const id of ['detergent', 'shampoo', 'fabric_softener', 'disinfectant']) expect(of(id).drink?.effects).toContain('poison')
+  })
+})
+
+describe('every use a kind of item names is a use the body knows how to play (CLAUDE.md §18)', () => {
+  it('the clip of each kind is a use in the hand or a use of a liquid: a can is opened by its seal, then eaten from or drunk from', () => {
+    const known = new Set([...HAND_USES.map((use) => use.id), ...ITEM_USES.map((use) => use.id)])
+    const kinds = GOODS_KINDS as readonly { readonly id: string; readonly defaults?: { readonly use?: { readonly clip?: string } } }[]
+    const unknown = kinds.filter((kind) => kind.defaults?.use?.clip !== undefined && !known.has(kind.defaults.use.clip)).map((kind) => `${kind.id}: ${kind.defaults?.use?.clip}`)
+    expect(unknown).toEqual([])
   })
 })

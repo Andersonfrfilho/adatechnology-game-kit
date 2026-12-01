@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
+import { HANDS_TIMING } from '@adatechnology/game-player'
 import type { HostTakenItem, ModuleHost, Vec3 } from '@adatechnology/game-contracts'
 
 import { makeRoom } from './helpers'
@@ -52,6 +53,23 @@ describe('an item a module hands over goes to the hand', () => {
     expect(room.log.entries({ type: 'hands_drop' })).toEqual([])
     expect(room.tool.def.id).toBe('pistol_9mm')
     // it is held: it can be thrown
+    expect(room.throwHeld()).toBe(true)
+  })
+
+  it('the hand goes to it first: it is held only once the hand got there and closed on it (CLAUDE.md §18: taking from a drawer or a shelf is seen)', () => {
+    const take = (): { room: ReturnType<typeof makeRoom>; host: ModuleHost } => {
+      const made = roomWithHost()
+      // a body with shoulders, as the room's player has: without one the hands do everything at once (a room with no body to show)
+      made.room.setAvatar({ root: new THREE.Group(), update: () => undefined, hand: () => new THREE.Object3D(), shoulder: (side) => new THREE.Object3D().translateX(side === 'R' ? -0.2 : 0.2).translateY(1.4) })
+      made.room.look([AT[0], AT[1] + 0.4, AT[2] + 0.9], AT)
+      expect(made.host.takeInHand?.(jeans())).toBe(true)
+      return made
+    }
+    // at once, the hand is on its way: nothing is held yet, nothing to throw
+    expect(take().room.throwHeld()).toBe(false)
+    // once the hand has reached it and closed on it (createHeldHands: reach, then close), it is in the hand
+    const { room } = take()
+    for (let t = 0; t < HANDS_TIMING.reach + HANDS_TIMING.close + 0.1; t += 1 / 60) room.update(1 / 60)
     expect(room.throwHeld()).toBe(true)
   })
 

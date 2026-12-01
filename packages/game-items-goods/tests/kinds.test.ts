@@ -113,7 +113,7 @@ describe('the kinds of the goods catalog', () => {
     const tuned = createGoodsKinds({ patches: { metal_can: { defaults: { parts: [{ id: 'body', material: 'copper', thickness: 0.0005 }] } } } })
     expect(tuned.defaults('metal_can').parts).toEqual([{ id: 'body', material: 'copper', thickness: 0.0005 }])
     expect(kinds.defaults('metal_can').parts).toEqual([{ id: 'body', material: 'steel', thickness: 0.0002 }])
-    expect(kinds.defaults('canned_food')).toMatchObject({ use: { clip: 'open_can_eat' }, leftover: { item: 'empty_can', despawnSeconds: 600 } })
+    expect(kinds.defaults('canned_food')).toMatchObject({ use: { clip: 'eat_food' }, leftover: { item: 'empty_can', despawnSeconds: 600 } })
   })
 
   it('seals the tins and the drink cans: a tin opens with a tool of the catalog, a drink can and the sardines by hand, and a hole spoils them', () => {
