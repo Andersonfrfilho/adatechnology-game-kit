@@ -114,7 +114,9 @@ Nenhum desses valores foi ajustado olhando o resultado na sala.
 - **Altura do peso**: o motor guarda o centro de massa de toda peça na meia altura da caixa dela, e a mesa tem o peso no tampo. Aqui só entra o deslocamento da
   flecha a partir desse ponto. Com o peso na altura real a conta e o motor concordam na margem, mas a mesa capota de cabeça para baixo no quique do canto
   (restituição 0,5 da madeira, medida para corpo pequeno). Fica para quando a restituição de peça grande tiver fonte.
-- **A flecha não é desenhada**: o tampo continua reto na tela; só o centro de massa e o giro mudam.
+- **A flecha é desenhada, a colisão não cede** (fase 3): o móvel que fica em pé é desenhado com cada parte descida pela flecha dela (`AssemblyFlex.settlement`,
+  pelo mesmo desenho do recalque de solo, `SettlementView`); a forma de colisão continua a do móvel reto, então um objeto pousado no canto cedido fica até 4 cm acima
+  do desenho. O móvel que tomba não é desenhado cedido: a flecha estática não é uma forma que ele chega a ter.
 - **Custo**: a conta roda no quadro em que o pé quebra. Medido aqui: cerca de 10 ms para a mesa de 10 peças (300 graus de liberdade, uns 9 sistemas lineares).
   Acontece uma vez por pé perdido, mas é um soluço. O caminho certo é uma categoria do `game-workers` (§14) ou fatorar uma vez e atualizar; fica para a fase 2.
 - Estrutura com mais de 1.500 graus de liberdade não é resolvida (`MAX_DOF`).
@@ -173,4 +175,5 @@ ruptura da junta não foi implementada. Na mesa de 1,6 m a tração máxima é 0
 
 - **Fase 1 (este PR)**: dados, kernel, mundo, renderer, testes, print.
 - **Fase 2**: dados elásticos de MDF, compensado e plástico com fonte; conta fora do quadro; folga do parafuso passante; ruptura da junta pelo momento.
-- **Fase 3**: desenhar a flecha (o canto que desce). É o que falta para a mesa em três pés com contrapeso parecer o que é: torta, com o canto 4 cm mais baixo.
+- **Fase 3 (feita)**: a flecha desenhada. A mesa de 4,4 m em três pés com dois caixotes na ponta oposta aparece com o canto sem pé 4,0 cm mais baixo (medido no
+  desenho, `table-loses-a-leg.test.ts`; a conta dá 4,1 cm); a de 1,6 m, 3,7 mm. Falta a colisão ceder junto.

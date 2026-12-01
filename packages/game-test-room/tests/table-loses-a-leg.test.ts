@@ -11,13 +11,33 @@ const AT: [number, number, number] = [-8, 0, 3]
  * The room's test table (`gourmet_table_small`, six boards on four legs screwed under the corners) with `load` on its top (item id and where along the table, from its
  * middle), one leg shot off: how far it leant at most and how it ended, in degrees.
  */
-const shootLeg = (leg: string, size: { w: number; d: number }, load: ReadonlyArray<readonly [string, number]>, type = 'gourmet_table_small'): { peak: number; end: number; isPiece: boolean } => {
+/** The lowest drawn point of the table's top (above half its height) within `reach` of the corner over `at` (world x, z): where the corner of the top is drawn. */
+const drawnCorner = (root: THREE.Object3D, at: readonly [number, number], reach: number): number => {
+  let low = Infinity
+  const v = new THREE.Vector3()
+  root.updateWorldMatrix(true, true)
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh
+    const position = mesh.isMesh && mesh.visible ? mesh.geometry.getAttribute('position') : undefined
+    if (!position) return
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
+      if (v.y > 0.5 && Math.hypot(v.x - at[0], v.z - at[1]) < reach) low = Math.min(low, v.y)
+    }
+  })
+  return low
+}
+
+const shootLeg = (leg: string, size: { w: number; d: number }, load: ReadonlyArray<readonly [string, number]>, type = 'gourmet_table_small'): { peak: number; end: number; isPiece: boolean; sag: number } => {
   const table = furnitureSpec(THREE, type, { ...size, h: 0.78, options: { chairs: false }, document: fakeDocument })
   const room = makeRoom({ scenery: { target_wall: null, table: null, shelf: null, test_table: { spec: table.spec, position: AT, build: table.build, top: table.top ?? undefined } } as never })
   for (const [item, x] of load) room.spawn(item, [AT[0] + x, 0.78, AT[2]])
   for (let t = 0; t < 1; t += STEP) room.update(STEP)
   const part = table.spec.parts.find((p) => p.id === leg)!
   const aim: [number, number, number] = [AT[0] + part.position[0], 0.35, AT[2] + part.position[2]]
+  const scene = room.scene
+  const corner: [number, number] = [AT[0] + part.position[0], AT[2] + part.position[2]]
+  const before = drawnCorner(scene, corner, 0.15)
   room.equip('pistol_9mm')
   for (let shots = 0; shots < 20 && room.world.part('test_table', leg)?.status !== 'broken'; shots++) {
     room.look([aim[0] + 0.3, 1.5, aim[2] + 2.5], aim)
@@ -34,7 +54,7 @@ const shootLeg = (leg: string, size: { w: number; d: number }, load: ReadonlyArr
     room.update(STEP)
     peak = Math.max(peak, lean())
   }
-  return { peak, end: lean(), isPiece: room.renderer.pieces().some((p) => p.objectId === 'test_table') }
+  return { peak, end: lean(), isPiece: room.renderer.pieces().some((p) => p.objectId === 'test_table'), sag: before - drawnCorner(scene, corner, 0.15) }
 }
 
 const LONG = { w: 4.4, d: 0.9 }
@@ -58,6 +78,8 @@ describe('a table that loses a leg settles as its frame gives (spec 023)', () =>
     expect(short.isPiece).toBe(true)
     expect(short.peak).toBeLessThan(2)
     expect(short.end).toBeLessThan(0.5)
+    // short as it is, its corner hangs by millimetres (3.7 measured), not by the centimetres of the long one
+    expect(Math.abs(short.sag)).toBeLessThan(0.01)
   })
 
   it('so does the room\'s dining table of 1.6 m, with its cloth tied over the top: the cloth is carried, it does not keep the frame from being told', () => {
@@ -67,9 +89,12 @@ describe('a table that loses a leg settles as its frame gives (spec 023)', () =>
     expect(dining.end).toBeLessThan(0.5)
   })
 
-  it('two crates on the far end hold the long table on three legs, level: their weight keeps its centre of mass inside the legs left', () => {
+  it('two crates on the far end hold the long table on three legs: their weight keeps its centre of mass inside the legs left, and the corner without a leg hangs', () => {
     const held = shootLeg('wood_4', LONG, [['wooden_crate', -1.9], ['wooden_crate', -1.5]])
     expect(held.peak).toBeLessThan(2)
     expect(held.end).toBeLessThan(0.5)
+    // and it is drawn as it stands: the corner that lost its leg hangs by what the frame gives there (4.1 cm by the frame's own count, spec 023)
+    expect(held.sag).toBeGreaterThan(0.03)
+    expect(held.sag).toBeLessThan(0.05)
   })
 })
