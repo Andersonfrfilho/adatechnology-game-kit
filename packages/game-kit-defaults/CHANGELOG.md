@@ -1,5 +1,13 @@
 # @adatechnology/game-kit-defaults
 
+## 1.4.9
+
+### Patch Changes
+
+- Updated dependencies [ba73da5]
+  - @adatechnology/game-floorplan-residential@10.0.0
+  - @adatechnology/game-urban@0.7.13
+
 ## 1.4.8
 
 ### Patch Changes

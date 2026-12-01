@@ -1,5 +1,21 @@
 # @adatechnology/game-test-room
 
+## 1.14.0
+
+### Minor Changes
+
+- ba73da5: Comer com talher: o uso de mão `eat_with_cutlery` (o garfo vai à comida que a outra mão segura diante do peito e à boca, três vezes) e o efeito do talher; na sala, o talher na mão que trabalha come a comida da outra mão (o efeito e a porção são da comida; o talher fica). Talheres na gaveta da cozinha (pool `pia`).
+- ba73da5: Duas mãos: com uma coisa na mão que trabalha, E pega a segunda com a outra mão (a mão vai até ela e fecha, gesto `stow`) e a leva ao lado do corpo; G joga primeiro a da mão que mira e depois a outra; o gesto de um botão com as duas ocupadas diz "mãos cheias". `held-items.ts` guarda a coisa da outra mão. O impacto do corpo arremessado sai do room.ts para `slam-hit.ts`.
+
+### Patch Changes
+
+- ba73da5: Em 1ª pessoa, o que a mão direita livre segura é desenhado com as mãos (camada de 1ª pessoa), como já era o da esquerda: a lata no gole aparece na mão em vez de ficar escondida atrás do punho e da gola.
+- ba73da5: O corpo que anda até o ponto de um gesto (pegar com a outra mão, apertar um botão) para antes do que está na frente em vez de empurrá-lo: a mesinha onde estava a lata não tomba mais.
+- Updated dependencies [ba73da5]
+- Updated dependencies [ba73da5]
+  - @adatechnology/game-items@0.10.0
+  - @adatechnology/game-kit-defaults@1.4.9
+
 ## 1.13.0
 
 ### Minor Changes

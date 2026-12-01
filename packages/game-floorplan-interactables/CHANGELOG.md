@@ -1,5 +1,13 @@
 # @adatechnology/game-floorplan-interactables
 
+## 16.0.0
+
+### Patch Changes
+
+- Updated dependencies [ba73da5]
+  - @adatechnology/game-floorplan@0.7.0
+  - @adatechnology/game-floorplan-structure@6.0.0
+
 ## 15.0.0
 
 ### Patch Changes

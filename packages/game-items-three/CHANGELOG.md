@@ -1,5 +1,16 @@
 # @adatechnology/game-items-three
 
+## 0.14.1
+
+### Patch Changes
+
+- ba73da5: O volume do líquido de um item vem de uma fonte só: item que gasta o líquido (consumable de forma liquid) diz os litros no consumable, e `itemFluid` os lê de lá; o catálogo recusa item que diz o volume duas vezes ou líquido sem volume.
+- Updated dependencies [ba73da5]
+- Updated dependencies [ba73da5]
+- Updated dependencies [ba73da5]
+  - @adatechnology/game-items@0.10.0
+  - @adatechnology/game-floorplan-three@13.0.0
+
 ## 0.14.0
 
 ### Minor Changes
