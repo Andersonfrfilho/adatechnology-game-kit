@@ -203,3 +203,32 @@ describe('first person: looking down the neck bends and the eye sees the legs', 
     expect(Math.abs(after.distanceTo(toBody(down, neckBase(down))) - before.distanceTo(toBody(level, neckBase(level))))).toBeLessThan(0.01)
   })
 })
+
+describe('first person: the eye drawn back out of what stands in front of it', () => {
+  // the room draws the eye back when something stands closer to the body's middle than the eye (`RoomAvatar.eyeWithin`), as far as the middle itself; the body
+  // draws it back no further than over its hips
+  for (const [pose, state] of [['standing', {}], ['walking', { speed: 1.4 }], ['crouched', { crouch: true }]] as const) {
+    it(`${pose}: drawn back any amount, down to the most the body allows (over the hips), looking anywhere down, the body is seen only from outside`, () => {
+      for (const pitch of [0, 0.6, 1.1, 1.5]) {
+        const avatar = settle({ ...state, pitch })
+        const toBody = new THREE.Matrix4().copy(avatar.root.matrixWorld).invert()
+        const eye = avatar.eye().applyMatrix4(toBody)
+        const ahead = Math.hypot(eye.x, eye.z)
+        // as close as the body lets the eye come: over the hips
+        const closest = avatar.eyeWithin(0).applyMatrix4(toBody)
+        for (const share of [0.75, 0.5, 0.25, 0]) {
+          const keep = ahead * share
+          const camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.05, 500)
+          avatar.eyeWithin(keep, camera.position)
+          const drawnBack = camera.position.clone().applyMatrix4(toBody)
+          expect(Math.hypot(drawnBack.x, drawnBack.z)).toBeLessThanOrEqual(Math.max(keep, Math.hypot(closest.x, closest.z)) + 1e-6)
+          const look = new THREE.Vector3(0, -Math.sin(pitch), Math.cos(pitch)).transformDirection(avatar.root.matrixWorld)
+          camera.lookAt(camera.position.clone().add(look))
+          camera.updateMatrixWorld(true)
+          const problems = insideSeen(avatar, camera)
+          expect(problems.slice(0, 3), `${pitch} rad down, drawn back to ${keep.toFixed(3)} m ahead of the middle: ${problems.length} rays see the body from inside`).toEqual([])
+        }
+      }
+    })
+  }
+})
