@@ -234,6 +234,11 @@ describe('a pipe holed at one height bends there and comes down, leaning on what
     expect(drawn.max.y, 'the block of the foot is drawn up to the cut, no higher').toBeLessThanOrEqual(plane + 1e-4)
     expect(drawn.min.y, 'and still from the ground').toBeLessThan(0.01)
     expect(collar.visible, 'the collar over the cut is not drawn').toBe(false)
+    // and its cage too: the bars over the cut went with what stood on them, none stands bare in the air over the stub
+    const bared = events.filter((e) => e.type === 'expose' && e.part === 'foot').pop()
+    expect(bared?.type === 'expose' && bared.bars.length > 0, 'the stub shows its bars').toBe(true)
+    const top = bared?.type === 'expose' ? Math.max(...bared.bars.flatMap(([a, b]) => [a[1], b[1]])) : Infinity
+    expect(top, 'no bar of the foot is drawn above the cut').toBeLessThanOrEqual(plane + 1e-6)
     renderer.dispose()
   })
 })
