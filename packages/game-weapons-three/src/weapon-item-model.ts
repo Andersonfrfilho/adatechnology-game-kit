@@ -39,12 +39,13 @@ export const SHIPPED_WEAPON_ITEM_MODELS: ReadonlyArray<readonly [string, WeaponI
   ['kabar', { flip: true }],
   ['katana', { flip: true, grips: { handle: -0.35, support: -0.4622 } }],
   ['brass_knuckles', { turn: 1, roll: 1, grips: { handle: -0.35, handleAt: [-0.045, 0.03] } }],
-  // a club is swung with both hands at the knob end as a batter holds it: the left hand below at the knob, the right just above it (a sledgehammer's right hand higher up the haft)
+  // a club is swung with both hands at the knob end as a batter holds it: the left hand below at the knob, the right just above it. A sledgehammer swung level is held the same way:
+  // with the right hand 20 cm up the haft, the 20 cm below it went through the hips on the backswing
   ['baseball_bat', { grips: { handle: -0.3, support: -0.41 } }],
   ['nail_bat', { grips: { handle: -0.3, support: -0.41 } }],
   ['iron_pipe', { grips: { handle: -0.29, support: -0.41 } }],
   ['crowbar', { grips: { handle: -0.3, support: -0.42 } }],
-  ['sledgehammer', { grips: { handle: -0.22, support: -0.42 } }],
+  ['sledgehammer', { grips: { handle: -0.31, support: -0.42 } }],
   // an axe and a pickaxe are swung with both hands as the shovel is (the `two_hand_swing` family): the right at the end of the haft, the left up it toward the head
   ['axe', { grips: { handle: -0.44, support: -0.2 } }],
   ['pickaxe', { grips: { handle: -0.44, support: -0.2 } }],
