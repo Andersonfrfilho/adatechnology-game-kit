@@ -43,7 +43,8 @@ const BLAST_RADIUS = 6
 // of its material, instead of as a whole tile: the blast takes the stretch of tile where it breaks the wall behind it
 // Recorded again when a blast came to drive the units it breaks out of the far side of the wall (not along it from the point it struck), each one without its mortar joint
 // Recorded again when a ceramic covering came to shatter off the piece a round lands on, and a bonded plate to break by its own resistance (the floor's paving)
-const RECORDED_BLAST_OUTCOME = '929ba21b16509dde2560490436791cebca768ca5'
+// Recorded again when a concrete slab came to be cast as blocks over its steel (`CAGED_ROLES`), so the blast opens it where it reaches instead of wearing the whole panel
+const RECORDED_BLAST_OUTCOME = 'c8da454ed387a2fd4c7f8a4b2523882ffd4f8bb8'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })
