@@ -5,9 +5,9 @@
  */
 import type * as THREE_NS from 'three'
 import type { DestructionWorld, Vec3 } from '@adatechnology/game-destruction'
-import type { AnimationClipSpec, HandTargets, HostReach } from '@adatechnology/game-contracts'
+import type { AnimationClipSpec, HandPose, HandTargets, HostReach } from '@adatechnology/game-contracts'
 import { createDoorUse, DOOR_ARM_REACH, DOOR_SHOULDER_HEIGHT, DOOR_USE_DEFAULTS } from '@adatechnology/game-player'
-import type { DoorUsePhase, DoorUseRules } from '@adatechnology/game-player'
+import type { BodyHand, DoorUsePhase, DoorUseRules } from '@adatechnology/game-player'
 import type { LeafFoley } from '@adatechnology/game-audio'
 import { PLAYER_RADIUS } from './player'
 import type { Player } from './player'
@@ -57,8 +57,10 @@ export type RoomDoorOptions = {
   readonly camera: THREE_NS.Object3D
   readonly arena: { readonly limit: number; readonly colliders: ReadonlyArray<readonly [number, number, number, number]>; readonly ids: ReadonlyArray<string | null> }
   readonly rules?: Partial<DoorUseRules>
-  /** The world position of the body's right shoulder (the arm reach is measured from it); without one the shoulder is taken at the standard height over the feet. */
-  shoulder?(): Vec3 | null
+  /** The world position of a shoulder of the body (the arm reach is measured from it); without one the shoulder is taken at the standard height over the feet. */
+  shoulder?(hand: BodyHand): Vec3 | null
+  /** The hand that works the leaf, asked as the hand goes: the free one (a weapon stays in its hand); null when both hold something and the leaf is not worked. Default the right. */
+  hand?(): BodyHand | null
   /** What the eye rests on within reach, best first (the crosshair, then what the eye faces over the shoulder). */
   pick(): ReadonlyArray<{ readonly objectId: string; readonly part: string; readonly point: Vec3 }>
   /** The leaves of an object (none when it has nothing to open). */
@@ -120,8 +122,8 @@ export interface RoomDoors {
   opening(objectId: string, part: string): number
   step(dt: number): void
   handTargets(): HandTargets | null
-  /** Puts the hand on a leaf a module moves itself (`ModuleHost.reachFor`): reach, grip (`onGrip`), hold it while it moves, let go. */
-  reachFor(reach: HostReach): void
+  /** Puts the hand on a leaf a module moves itself (`ModuleHost.reachFor`): reach, grip (`onGrip`), hold it while it moves, let go. False when no hand is free. */
+  reachFor(reach: HostReach): boolean
   /** Forgets an object (it was removed). */
   forget(objectId: string): void
 }
@@ -179,9 +181,13 @@ export function createRoomDoors(options: RoomDoorOptions): RoomDoors {
   const lastHold = new THREE.Vector3()
   const shoulderAt = new THREE.Vector3()
   /** The body's shoulder now. */
+  /** The hand that works the leaf going now (taken when the hand goes for it), and which way its shoulder is from the body's middle (+1 right, -1 left). */
+  let workHand: BodyHand = 'R'
+  const sideOf = (): number => (workHand === 'R' ? 1 : -1)
   const shoulderPoint = (): THREE_NS.Vector3 => {
-    const s = options.shoulder?.()
-    return s ? shoulderAt.set(s[0], s[1], s[2]) : shoulderAt.set(player.x + Math.cos(player.yaw) * SHOULDER_SIDE, player.feet + DOOR_SHOULDER_HEIGHT, player.z - Math.sin(player.yaw) * SHOULDER_SIDE)
+    const s = options.shoulder?.(workHand)
+    const side = SHOULDER_SIDE * sideOf()
+    return s ? shoulderAt.set(s[0], s[1], s[2]) : shoulderAt.set(player.x + Math.cos(player.yaw) * side, player.feet + DOOR_SHOULDER_HEIGHT, player.z - Math.sin(player.yaw) * side)
   }
   /** Whether a point is within the arm's reach. */
   const withinReach = (p: THREE_NS.Vector3): boolean => shoulderPoint().distanceTo(p) <= DOOR_ARM_REACH
@@ -245,9 +251,9 @@ export function createRoomDoors(options: RoomDoorOptions): RoomDoors {
     // in front of the face as far as the arm needs, and for a leaf that comes toward the body as far along past the arc as that leaves room for
     const out = pushed ? inFront : Math.min(OUT_IN_FRONT, inFront)
     const along = pushed ? 0 : Math.min(CLEAR_OF_ARC, Math.sqrt(Math.max(0, inFront * inFront - out * out)))
-    // the right shoulder, not the body's middle, is the one in front of the handle: the body stands a shoulder's width to the left of it
-    const x = handle.x + ax * along + nx * out - nz * SHOULDER_SIDE
-    const z = handle.z + az * along + nz * out + nx * SHOULDER_SIDE
+    // the working hand's shoulder, not the body's middle, is the one in front of the handle: the body stands a shoulder's width to the other side of it
+    const x = handle.x + ax * along + nx * out - nz * SHOULDER_SIDE * sideOf()
+    const z = handle.z + az * along + nz * out + nx * SHOULDER_SIDE * sideOf()
     // something stands there (the next cabinet, a nightstand): in front of the handle, and the leaf will make the player step back
     return player.canStand(x, z) ? [x, z] : standFor(handle, null, false, pushed)
   }
@@ -451,6 +457,9 @@ export function createRoomDoors(options: RoomDoorOptions): RoomDoors {
   }
 
   const start = (objectId: string, leaf: RoomLeaf, point: Vec3 | null): boolean => {
+    // both hands hold something: no hand goes to the leaf, and nothing opens behind the body
+    const hand = options.hand ? options.hand() : 'R'
+    if (hand === null) return false
     reaching = null
     const obj = options.objectOf(objectId, leaf.part)
     if (!obj) return false
@@ -480,6 +489,7 @@ export function createRoomDoors(options: RoomDoorOptions): RoomDoors {
       pull = goal === 1 ? dOpen <= dShut : dShut <= dOpen
       goalAt = goal === 1 ? openAt : shutAt
     }
+    workHand = hand
     using = { objectId, leaf, obj, grip, pull, goalAt, phase: control.phase, progress: 0, walked: 0, there: goal === null }
     const at = obj.localToWorld(grip.clone())
     if (goal === null) {
@@ -635,7 +645,7 @@ export function createRoomDoors(options: RoomDoorOptions): RoomDoors {
       const shove = phase === 'push' ? pushPoint(at, h.hinge) : null
       if (shove) at = shove
       camera.updateMatrixWorld(true)
-      const rest = camera.localToWorld(new THREE.Vector3(HAND_REST[0], HAND_REST[1], HAND_REST[2]))
+      const rest = camera.localToWorld(new THREE.Vector3(HAND_REST[0] * sideOf(), HAND_REST[1], HAND_REST[2]))
       // reach: the hand travels to the handle; release: back to the chest from where it was (a handle out of reach is never the way back)
       const k = phase === 'reach' ? progress : phase === 'release' ? 1 - progress : phase === 'push' && !shove ? 0 : 1
       const ease = k * k * (3 - 2 * k)
@@ -649,18 +659,25 @@ export function createRoomDoors(options: RoomDoorOptions): RoomDoors {
       const way = new THREE.Vector3(at.x - player.x, 0, at.z - player.z)
       if (way.lengthSq() < 1e-6) way.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw))
       way.normalize()
-      const down = new THREE.Vector3(0, -1, 0)
-      const back = new THREE.Vector3().crossVectors(down, way)
-      const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(way, back, down))
+      // the little finger down on a right hand, up on a left one (its thumb is at +z): the thumb up on both
+      const little = new THREE.Vector3(0, workHand === 'R' ? -1 : 1, 0)
+      const back = new THREE.Vector3().crossVectors(little, way)
+      const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(way, back, little))
       const grip = phase === 'reach' ? 0.15 + 0.75 * progress : phase === 'release' ? 0.9 * (1 - progress) : phase === 'push' ? 0.9 - 0.6 * progress : 0.9
-      return { R: { position: [pos.x, pos.y, pos.z], quaternion: [q.x, q.y, q.z, q.w] }, L: null, grip }
+      // only the working hand: the other one keeps what it holds (the weapon, a cup), the room puts both together
+      const hand: HandPose = { position: [pos.x, pos.y, pos.z], quaternion: [q.x, q.y, q.z, q.w] }
+      return workHand === 'R' ? { R: hand, grip } : { L: hand, gripL: grip, slideL: null }
     },
     reachFor(reach) {
       if (using) {
         control.cancel()
         using = null
       }
+      const hand = options.hand ? options.hand() : 'R'
+      if (hand === null) return false
+      workHand = hand
       reaching = { reach, phase: 'reach', time: 0, progress: 0, walked: 0, there: false }
+      return true
     },
     forget(objectId) {
       for (const k of [...openings.keys()]) if (k.startsWith(`${objectId}\0`)) openings.delete(k)
