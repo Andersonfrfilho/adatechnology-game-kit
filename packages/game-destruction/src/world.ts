@@ -4578,7 +4578,21 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (p.st.stripped) bars = [...bars, ...stirrups]
       else for (const box of [...(p.st.chipped ?? []), ...(p.rt.bared ?? [])]) bars.push(...clipBarsToVolume(stirrups, box.center, box.size))
     }
-    emit({ ...base(o, src), type: 'expose', part: p.spec.id, bars: worldBars(o, p, bars) })
+    emit({ ...base(o, src), type: 'expose', part: p.spec.id, bars: worldBars(o, p, belowCut(p, bars)) })
+  }
+
+  /** The bars (part space) as far as they still stand: up to the cut through the member whose last bar went (`PartRuntime.cutThrough`), all of them while it has none. */
+  const belowCut = (p: PartRT, bars: ReadonlyArray<readonly [Vec3, Vec3]>): Array<[Vec3, Vec3]> => {
+    const cut = p.rt.cutThrough
+    if (cut === undefined) return bars.map(([a, b]) => [a, b])
+    const height = (x: Vec3) => p.pos[1] + rotateVec(p.q, x)[1]
+    return bars.flatMap(([a, b]): Array<[Vec3, Vec3]> => {
+      const ha = height(a) - cut, hb = height(b) - cut
+      if (ha <= 0 && hb <= 0) return [[a, b]]
+      if (ha > 0 && hb > 0) return []
+      const at = vec.add(a, vec.scale(vec.sub(b, a), ha / (ha - hb)))
+      return [ha <= 0 ? [a, at] : [at, b]]
+    })
   }
 
   /**
@@ -5114,7 +5128,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const cell = grid[i]!
       return vec.add(p.pos, rotateVec(p.q, cell.center))[1] - (Math.abs(ax[0]) * cell.size[0] + Math.abs(ax[1]) * cell.size[1] + Math.abs(ax[2]) * cell.size[2]) / 2
     }))
-    knockOutUnits(o, p, wp, 0, above, src, [0, -1, 0], 0, { point: [p.pos[0], floor, p.pos[2]], normal: [0, 1, 0] })
+    // the bars above the cut went with what stood on them: the cage drawn is the stub's (`exposeRebar`), cut there as the concrete is
+    p.rt.cutThrough = floor
+    const severed = { point: toWorld(o.st.position, o.st.rotation, [p.pos[0], floor, p.pos[2]]), normal: rotateVec(o.st.rotation, [0, 1, 0]) }
+    knockOutUnits(o, p, wp, 0, above, src, [0, -1, 0], 0, severed)
+    exposeRebar(o, p, src)
   }
 
   const giveAtCut = (o: ObjRT, p: PartRT, src?: string, cut?: { at: Vec3; d: Vec3 | null }): boolean => {
