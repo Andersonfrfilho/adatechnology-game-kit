@@ -50,6 +50,8 @@ import type { Fireball } from '@adatechnology/game-contracts'
 /** Hit points removed per joule (before the material's `damageScale`). */
 /** Metres: a ductile part this thin or thinner dishes around a bullet hole. */
 const THIN_SHEET_DISHING = 0.005
+/** Viscosity (mPa·s) past which the flow out of a small hole is laminar and falls with the viscosity (Reynolds of a 9 mm jet about 10): honey and shampoo ooze, oil still runs. */
+const LAMINAR_VISCOSITY = 800
 /** Radius of the patch a round tears out of a coat that tears (cloth, paper), in calibres: a ragged hole a little wider than the round. */
 const TEAR_CALIBERS = 1.1
 /** Share of a thin tube's perimeter the holes of one stretch take before its section yields there: a plastic hinge forms and what stands above leans on it (`wearsShell`). */
@@ -3551,7 +3553,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   const debris = (o: ObjRT, p: PartRT, kind: DebrisKind, point: Vec3, normal: Vec3, count: number, speed: number, src?: string, material?: MaterialId) =>
     emit({ ...base(o, src), type: 'debris', part: p.spec.id, kind, point, normal, count, speed, ...(material && material !== p.spec.material ? { material } : {}) })
 
-  const holeRate = (hole: Hole, pressurized: boolean) => (pressurized ? 0.5 : 0.1) * (hole.diameter / 0.009)
+  /** Litres per second out of a hole: 0.1 through a 9 mm hole, 0.5 under pressure, less for a thick liquid once the flow through it turns laminar (about 800 mPa·s). */
+  const holeRate = (hole: Hole, pressurized: boolean, viscosity = 1) => ((pressurized ? 0.5 : 0.1) * (hole.diameter / 0.009)) / (1 + Math.max(0, viscosity - 1) / LAMINAR_VISCOSITY)
 
   // -------------------------------------------------------------------------------------------------------------------------------------------
   // Failure, joints
@@ -5623,7 +5626,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         o.active = true
         emit({
           ...base(o, src), type: 'leak', part: id, fluid: p.spec.contains.fluid, point: entry,
-          direction: p.spec.contains.outflow ? vec.normalize(rotateVec(o.st.rotation, rotateVec(p.q, p.spec.contains.outflow))) : n, rate: holeRate(hole, !!p.spec.contains.pressurized),
+          direction: p.spec.contains.outflow ? vec.normalize(rotateVec(o.st.rotation, rotateVec(p.q, p.spec.contains.outflow))) : n, rate: holeRate(hole, !!p.spec.contains.pressurized, p.spec.contains.viscosity),
           pressurized: !!p.spec.contains.pressurized,
         })
         rollIgnition(o, p, round)
@@ -7011,7 +7014,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const cont = p.spec.contains
       if (cont && (s.liters ?? 0) > 0) {
         let rate = 0
-        for (const h of s.holes) if (h.through) rate += holeRate(h, !!cont.pressurized)
+        for (const h of s.holes) if (h.through) rate += holeRate(h, !!cont.pressurized, cont.viscosity)
         if (rate > 0) {
           s.liters = Math.max(0, (s.liters ?? 0) - rate * dt)
           hot = true
@@ -7628,7 +7631,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         o.active = true
         emit({
           ...base(o), type: 'leak', part: partId, fluid: c.fluid, point: wp,
-          direction: c.outflow ? vec.normalize(rotateVec(o.st.rotation, rotateVec(p.q, c.outflow))) : wn, rate: holeRate(hole, !!c.pressurized), pressurized: !!c.pressurized,
+          direction: c.outflow ? vec.normalize(rotateVec(o.st.rotation, rotateVec(p.q, c.outflow))) : wn, rate: holeRate(hole, !!c.pressurized, c.viscosity), pressurized: !!c.pressurized,
         })
         return true
       }).value

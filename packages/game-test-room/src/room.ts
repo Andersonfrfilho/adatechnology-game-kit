@@ -29,7 +29,7 @@ import { createStaticBatcher } from '@adatechnology/game-render-three'
 import type { StaticBatcher } from '@adatechnology/game-render-three'
 import type { FluidRenderer } from '@adatechnology/game-fluids-three'
 import { checkAnimation, checkBench, sampleClip, checkDestructible, checkSpec, createEnvironmentBus, createRainCover, sealBlock, sealOpener, shotExtras, useToHit } from '@adatechnology/game-contracts'
-import type { AnimationClipSpec, HandPose, HandTargets, MuzzleSource, HostEvent, HostTool, ToolHand, ModuleItemUse, TwistStroke, ModuleArea, ModuleBench, HostMovable, ModuleHost, TestableModule, ToolCommand, ToolCommandResult } from '@adatechnology/game-contracts'
+import type { AnimationClipSpec, HandPose, HandTargets, MuzzleSource, HostEvent, HostTool, ToolHand, ModuleItemUse, TwistStroke, ModuleBench, HostMovable, ModuleHost, TestableModule, ToolCommand, ToolCommandResult } from '@adatechnology/game-contracts'
 import { preciseHeapReader, type Scheduler } from '@adatechnology/game-runtime'
 import { createArena } from './arena'
 import { requireRoomPhysics } from './room-physics'
@@ -101,7 +101,8 @@ import { createHandTake, createTakenInHand, partNameOf } from './hand-take'
 import type { BagHost } from './inventory-room'
 import { createModuleViews } from './module-views'
 import type { HudState, InspectInfo, RoomUi } from './ui'
-import { runSteps, runStepsAsync } from './steps'
+import { nextTurn, runSteps, runStepsAsync } from './steps'
+import { layAreaSteps, layRowsSteps, type AreaHost } from './area-steps'
 import { createRoomVitals } from './room-vitals'
 import { ammoText, numberFormat } from './hud-format'
 import { vehicleLeafKey } from './vehicle-leaf-key'
@@ -4573,33 +4574,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   // ---------------------------------------------------------------------------------------------------------------------------------------
   // The room object
   // ---------------------------------------------------------------------------------------------------------------------------------------
-  // lays a module area: things that hold others first, so what goes on them finds their top
-  const layArea = (layout: ModuleArea): SpawnedObject[] => {
-    // an area may place items of other modules (a kitchen of the household module around a cylinder): the ones this room did not load are left out and said
-    const known = layout.placements.filter((p) => {
-      if (catalogMap.has(p.item)) return true
-      action('area_skip', t('act.area_skip', { item: p.item }), { itemId: p.item })
-      return false
-    })
-    const holders = known.filter((p) => p.surface)
-    const rest = known.filter((p) => !p.surface)
-    const placed = [...holders, ...rest].map((p) => {
-      const so = spawnPiece(p.item, { position: p.position, rotationY: p.rotationY ?? 0, fixed: p.fixed === true })
-      if (p.surface) {
-        const [hx, hz] = p.surface.halfSize
-        restingTops.push({ objectId: so.objectId, minX: p.position[0] - hx, maxX: p.position[0] + hx, minZ: p.position[2] - hz, maxZ: p.position[2] + hz, top: p.surface.height })
-      }
-      if (p.dirt !== undefined) roomItems.setDirt(so.objectId, p.dirt)
-      return { so, asleep: p.asleep === true }
-    })
-    for (const { so, asleep } of placed) {
-      const piece = asleep ? rendererPieces.get(so.objectId) : undefined
-      if (piece) piece.sleeping = true
-    }
-    if (layout.view) room.look(layout.view.eye, layout.view.target)
-    return placed.map(({ so }) => so)
-  }
-
   /** The name an area is shown with: its module's group, a demo group, or the id. */
   const areaLabel = (area: string): string => {
     const mod = [...modules.values()].find((m) => m.id === area || m.group === area)
@@ -4608,7 +4582,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
 
   // a test environment per catalogue group, the way the demo site links each area of the index: a loaded module brings its own area,
   // any other group is laid in rows (small things in front, fixed big ones behind)
-  const openArea = (area: string): SpawnedObject[] => {
+  function* openAreaSteps(area: string): Generator<string, SpawnedObject[]> {
     clear()
     const mod = [...modules.values()].find((m) => m.id === area || m.group === area)
     terrain.setLayout(mod?.ground ?? DEFAULT_GROUND_LAYOUT)
@@ -4617,12 +4591,20 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     activeBench = mod && benches.has(mod.id) ? mod.id : lastBench()
     showBench()
     const layout = mod?.area?.(locale)
-    if (layout) return layArea(layout)
-    const items = catalog.filter((item) => item.group === label)
-    const front = items.filter((item) => item.movable !== false)
-    const back = items.filter((item) => item.movable === false)
-    const row = (list: TestRoomItem[], gap: number, z: number): SpawnedObject[] => list.map((item, index) => spawn(item.id, [(index - (list.length - 1) / 2) * gap, 0, z], 0))
-    return [...row(front, 1.6, 1.5), ...row(back, 4.5, -4)]
+    if (layout) return yield* layAreaSteps(layout, areaHost)
+    return yield* layRowsSteps(catalog.filter((item) => item.group === label), (itemId, position) => spawn(itemId, position, 0))
+  }
+  const openArea = (area: string): SpawnedObject[] => runSteps(openAreaSteps(area))
+  const areaHost: AreaHost = {
+    known: (itemId) => catalogMap.has(itemId),
+    skipped: (itemId) => void action('area_skip', t('act.area_skip', { item: itemId }), { itemId }),
+    spawnPiece,
+    addTop: (top) => void restingTops.push(top),
+    sleep: (objectId) => {
+      const piece = rendererPieces.get(objectId)
+      if (piece) piece.sleeping = true
+    },
+    look: (eye, target) => room.look(eye, target),
   }
 
   // ----- the test table: a group of the catalogue laid on the `test_table` piece a page at a time, and the trials on one of its items
@@ -4852,7 +4834,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     terrain,
     openArea,
     modules: () => [...modules.values()].map((m) => ({ id: m.id, name: m.name, group: m.group, hasArea: typeof m.area === 'function' })),
-    openAreaAsync: (area) => loading.busy(t('loading.open_area', { area: areaLabel(area) }), () => openArea(area)),
+    openAreaAsync: (area, between = nextTurn) => loading.busy(t('loading.open_area', { area: areaLabel(area) }), () => runStepsAsync(openAreaSteps(area), between)),
     loading,
     graphics: graphics?.controller ?? null,
     graphicsScreen: graphics?.screen ?? null,

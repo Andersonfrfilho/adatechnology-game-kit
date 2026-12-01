@@ -15,3 +15,9 @@ export type {
   HouseholdTypeDef,
   Region,
 } from './types'
+export { assembleHouseholdType, createHouseholdAssemblies, drawHouseholdAssembly } from './assembly/assemble'
+export type { AssembledDestructible, HouseholdAssemblies, HouseholdAssembly, HouseholdLocale } from './assembly/assemble'
+export type { AssembledPart } from './assembly/parts'
+export type { AssembledJoint } from './assembly/joints'
+export type { AssembledPiece, BodyPiece, MoverPiece } from './assembly/pieces'
+export type { CastWith } from './assembly/cluster'

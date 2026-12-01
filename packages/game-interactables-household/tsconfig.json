@@ -3,6 +3,7 @@
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
+      "@adatechnology/game-contracts": ["../game-contracts/src/index.ts"],
       "@adatechnology/game-interactables": ["../game-interactables/src/index.ts"],
       "@adatechnology/game-props3d": ["../game-props3d/src/index.ts"]
     }

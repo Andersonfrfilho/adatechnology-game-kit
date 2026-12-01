@@ -13,16 +13,16 @@ import {
   wristReachOf,
 } from '@adatechnology/game-characters-three'
 
-import { createWeaponsTestModule } from '../src'
-import { hasWeaponModel } from '../src/models'
-import { VIEWMODEL_NODE_NAME } from '../src/laser-raycast'
-import { roomPhysics } from './support/room-physics'
-import { arsenal, stubRenderer } from './support/reload-room'
+import { createWeaponsTestModule } from '../../src'
+import { hasWeaponModel } from '../../src/models'
+import { VIEWMODEL_NODE_NAME } from '../../src/laser-raycast'
+import { roomPhysics } from './room-physics'
+import { arsenal, stubRenderer } from './reload-room'
 
-// Every weapon of the catalogue, in both cameras, held, fired and reloaded empty: each arm bends at its joints (shoulder, elbow, wrist) and only as far as a human arm does
+// Every weapon of the catalogue, in each camera, held, fired and reloaded empty: each arm bends at its joints (shoulder, elbow, wrist) and only as far as a human arm does
 // (`ARM_JOINT_LIMITS`). A hand the arm cannot follow showed a wrist bent at a right angle and the forearm leaving the hand at the side (owner, 2026-11-30, HK UMP9 in first person).
 
-type Camera = 'first' | 'third'
+export type Camera = 'first' | 'third'
 type Worst = { reach: number; flexion: number; deviation: number; elbow: number; joint: number; frame: string; palm: number; palmFrame: string; steadyPalm: number; steadyPalmFrame: string; turn: number; twist: number; turnFrame: string }
 type Joints = { shoulder: THREE.Vector3; elbow: THREE.Vector3; wrist: THREE.Vector3; hand: THREE.Quaternion; joint: number; palm: THREE.Vector3; turn: THREE.Quaternion }
 
@@ -33,7 +33,7 @@ afterEach(() => {
 })
 
 const DEGREES = 180 / Math.PI
-const ids = [...arsenal.weapons.values()].filter((def) => def.action.kind === 'firearm' || def.category === 'launcher' || def.category === 'flame').filter((def) => hasWeaponModel(def.id)).map((def) => def.id)
+export const ids = [...arsenal.weapons.values()].filter((def) => def.action.kind === 'firearm' || def.category === 'launcher' || def.category === 'flame').filter((def) => hasWeaponModel(def.id)).map((def) => def.id)
 // the third person's hand group: HandPose's axes in its space (game-characters-three player/arm-reach.ts `handBasis`)
 const HAND_GROUP_TO_POSE = {
   R: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1))),
@@ -86,6 +86,10 @@ const SETTLED = 'hold 30'
 const GRIP_HELD = 0.03
 const emptyWorst = (): Worst => ({ reach: 0, flexion: 0, deviation: 0, elbow: 0, joint: 0, frame: '', palm: 0, palmFrame: '', steadyPalm: 0, steadyPalmFrame: '', turn: 0, twist: 0, turnFrame: '' })
 
+/** The longest reload of the catalogue (frames), and the frames watched after a reload ends while the hand goes back to its grip. */
+const RELOAD_FRAMES = 60 * 9
+const AFTER_RELOAD = 60
+
 const measure = (camera: Camera, id: string): Record<'R' | 'L', Worst> => {
   const { room, sample } = setupRoom(camera)
   const worst: Record<'R' | 'L', Worst> = { R: emptyWorst(), L: emptyWorst() }
@@ -135,14 +139,24 @@ const measure = (camera: Camera, id: string): Record<'R' | 'L', Worst> => {
   }
   step(30, 'after the shots')
   room.reload()
-  step(60 * 9, 'reload')
+  // watched to the end of the reload and the hand back on its grip (the hold blends in half a second), not for the nine seconds of the longest reload whatever the weapon:
+  // most end in two to four, and the measures of every weapon came out the same
+  for (let frame = 0, done = -1; frame < RELOAD_FRAMES && (done < 0 || frame < done + AFTER_RELOAD); frame++) {
+    room.update(1 / 60)
+    if (frame % 2 === 0) track(`reload ${frame}`)
+    if (done < 0 && !room.tool.reloading) done = frame
+  }
   return worst
 }
 
-describe('arm joints with every weapon: bend at the joints, inside the human range', () => {
-  it('the catalogue has them', () => expect(ids.length).toBeGreaterThan(120))
+/**
+ * The test of one camera (`arm-joints-first.test.ts`, `arm-joints-third.test.ts`): a file for each camera, so CI deals them to two shards (one file over the whole
+ * arsenal in both cameras took 11 minutes alone).
+ */
+export function describeArmJoints(camera: Camera): void {
+  describe(`arm joints with every weapon, ${camera} person: bend at the joints, inside the human range`, () => {
+    it('the catalogue has them', () => expect(ids.length).toBeGreaterThan(120))
 
-  for (const camera of ['first', 'third'] as const) {
     it.each(ids)(`${camera} person, %s: the wrist and the elbow stay in their range, the forearm ends at the hand's wrist`, (id) => {
       const worst = measure(camera, id)
       for (const side of ['R', 'L'] as const) {
@@ -157,5 +171,5 @@ describe('arm joints with every weapon: bend at the joints, inside the human ran
         if (process.env.ARM_JOINTS_REPORT) console.log(`ARMJ ${camera} ${id} ${side} palm ${(w.palm * 100).toFixed(1)} cm @${w.palmFrame} steady ${(w.steadyPalm * 100).toFixed(1)} cm @${w.steadyPalmFrame} turn ${w.turn.toFixed(0)}° (twist ${w.twist.toFixed(0)}°) @${w.turnFrame}`)
       }
     }, 120000)
-  }
-})
+  })
+}

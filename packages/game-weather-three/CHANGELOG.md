@@ -1,5 +1,14 @@
 # @adatechnology/game-weather-three
 
+## 0.6.17
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+  - @adatechnology/game-render-three@0.5.7
+  - @adatechnology/game-weather@0.3.36
+
 ## 0.6.16
 
 ### Patch Changes

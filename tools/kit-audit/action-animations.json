@@ -196,6 +196,12 @@
       "symbol": "createGestureHands",
       "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
+    "house:lid": {
+      "animation": "a mão fecha no puxador, trinco, tampa ou borda e puxa (pull)",
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
+    },
     "house:curtain": {
       "animation": "a mão fecha no puxador, trinco, tampa ou borda e puxa (pull)",
       "file": "packages/game-player/src/gesture-hands.ts",
@@ -255,8 +261,6 @@
     }
   },
   "pending": {
-    "interaction:take": "tirar um item de uma gaveta ou prateleira pela interação take do objeto: nenhuma animação do corpo está ligada a ela (a mão não vai ao item)",
-    "item:open_can_eat": "a lata de comida pede o clipe open_can_eat, que não existe entre os usos na mão nem nos de líquido: pelo código a sala não acha o uso (useByHand) e o corpo não faz nada; confirmar na sala ao corrigir",
-    "item:open_can_drink": "a lata de bebida pede o clipe open_can_drink, que não existe entre os usos na mão nem nos de líquido"
+    "interaction:take": "tirar um item de uma gaveta ou prateleira pela interação take do objeto: nenhuma animação do corpo está ligada a ela (a mão não vai ao item)"
   }
 }

@@ -32,17 +32,32 @@ const heldByAnchor = (boxes: readonly Box[], anchors: readonly Box[], others: re
   return left.length === 0
 }
 
+/** The boxes of the debris lying in the scene (each fragment a mesh of its own, named 'fragment'): what a piece may come to rest on as well as on another piece. */
+const debrisBoxes = (scene: THREE.Object3D): Box[] => {
+  const out: Box[] = []
+  const box = new THREE.Box3()
+  scene.updateMatrixWorld(true)
+  scene.traverse((node) => {
+    if (node.name !== 'fragment' || (node as THREE.InstancedMesh).isInstancedMesh) return
+    box.setFromObject(node)
+    if (!box.isEmpty()) out.push([box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z])
+  })
+  return out
+}
+
 /**
- * The objects of the world that are still and held by nothing: what is left of a broken piece, and every piece that came off, lies on the floor or on something once it
- * is still (a piece still rolling is not floating); what is fixed where it was laid hangs by its anchored parts, link by link.
+ * The objects of the world that are still and held by nothing: what is left of a broken piece, and every piece that came off, lies on the floor, on something or on the
+ * debris of what broke under it once it is still (a piece still rolling is not floating; a ladder's rail lying on the chunks of the coping that broke under it rests, as it
+ * would in the world); what is fixed where it was laid hangs by its anchored parts, link by link.
  */
-export const floatingObjects = (world: World, renderer: DestructionRenderer): string[] => {
+export const floatingObjects = (world: World, renderer: DestructionRenderer, scene: THREE.Object3D): string[] => {
   const drawn = new Map(world.ids().map((o) => [o, renderer.shownBoxes(o)] as const).filter(([, boxes]) => boxes.length > 0))
+  const debris = debrisBoxes(scene)
   return [...drawn]
     .filter(([o, boxes]) => {
       const piece = renderer.piece(o)
       if (piece && !piece.sleeping) return false
-      const others = [...drawn].filter(([other]) => other !== o).flatMap(([, b]) => b)
+      const others = [...[...drawn].filter(([other]) => other !== o).flatMap(([, b]) => b), ...debris]
       // what is left of it held by the wall it was laid against (the tap over a laundry tub, the hood over a counter) hangs there, every box of it the anchor's, resting, or hanging from one that is, link by link: a tub hung from its tap is floating
       if (!piece && world.fixedInPlace(o)) return !heldByAnchor(boxes, world.anchoredParts(o).flatMap((part) => renderer.shownBoxes(o, part)), others)
       // any of its parts may be what it rests by: a tap lies on the rim of the tub by its spout, its lowest knob over the basin
