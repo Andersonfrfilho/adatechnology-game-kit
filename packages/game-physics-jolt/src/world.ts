@@ -50,7 +50,7 @@ import { checkVec3Layout, vec3At } from './vec3'
 import { SINGLE_THREAD } from './threading'
 import type { JoltThreading } from './threading'
 import type { JoltWorldHost } from './world-host'
-import { DEFAULT_MAX_TURN_STEPS, settleSweeps, turnSteps } from './sweep'
+import { SHORTEST_TURN_STEP, settleSweeps, turnSteps } from './sweep'
 import { moveCentreOfMass, createSharedShape, releaseSharedShape, setChildShape } from './shared-shapes'
 import { applyBuoyancy } from './buoyancy'
 import { createVehicle, driveVehicle, rebuildVehicle, removeVehicle, settleVehicles, vehicleBody, vehicleWheels, wheelContacts } from './vehicles'
@@ -154,8 +154,8 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   readonly rollers = new Map<number, Rolling>()
   /** The bodies the kit asked to be swept (`BodyDesc.continuous`), by body key, and whether Jolt sweeps them now: only while they touch nothing that moves (`settleSweeps`). */
   readonly sweepers = new Map<number, boolean>()
-  /** `WorldDesc.maxTurnSteps`. */
-  readonly maxTurnSteps: number
+  /** `WorldDesc.shortestTurnStep`. */
+  readonly shortestTurnStep: number
   readonly gravity: number
 
   constructor(J: Jolt, desc: WorldDesc, threading: JoltThreading = SINGLE_THREAD, onDispose?: () => void) {
@@ -163,7 +163,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.onDispose = onDispose
     this.threading = threading
     this.fixedStep = desc.fixedStep ?? 1 / 60
-    this.maxTurnSteps = Math.max(1, Math.floor(desc.maxTurnSteps ?? DEFAULT_MAX_TURN_STEPS))
+    this.shortestTurnStep = desc.shortestTurnStep ?? SHORTEST_TURN_STEP
     this.slipSpeed = desc.slipSpeed ?? 0.02
     this.sleepSpeed = desc.sleepSpeed ?? DEFAULT_SLEEP_SPEED
     this.sleepAfter = desc.sleepAfter ?? DEFAULT_SLEEP_AFTER
@@ -920,13 +920,13 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   /** One step of `h` with no accumulator and no clearing: the loop's (`createPhysicsLoop`) calls this once per fixed step and `clearEvents` once per frame. */
   stepFixed(h: number): void {
     this.stepCount++
+    // which bodies are swept is settled once, for the fixed step: by step h, as without the cut (a cut step would let a body move n times faster along with
+    // what carries it before it is swept again); Jolt then sweeps a swept body in each step it moves its cast share in
+    if (this.sweepers.size > 0) settleSweeps(this, h)
     // cut while a body turns into a moving body it touches (`turnSteps`), as steps of their own: Jolt's collision steps (`Step(h, n)`) check whether a body may
     // sleep on the last one only and by its time, h / n, so a body at rest anywhere slept n times later
-    const n = turnSteps(this, h, this.maxTurnSteps)
-    for (let i = 0; i < n; i++) {
-      if (this.sweepers.size > 0) settleSweeps(this, h / n)
-      this.iface.Step(h / n, 1)
-    }
+    const n = turnSteps(this, h, this.shortestTurnStep)
+    for (let i = 0; i < n; i++) this.iface.Step(h / n, 1)
     // by fixed step, not by call (the result does not depend on how the caller cuts its time), on the solver's speeds, before the rolling impulse
     updateFriction(this)
     if (this.rollers.size > 0) roll(this, h)

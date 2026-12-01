@@ -11,7 +11,7 @@ const SHELF: BodyDesc['shape'] = { kind: 'box', half: [1, 0.15, 0.009] }
 
 /** The collision steps `turnSteps` gives the world's next step, the world then let go. */
 const stepsOf = (world: JoltWorld): number => {
-  const n = turnSteps(world, STEP, world.maxTurnSteps)
+  const n = turnSteps(world, STEP, world.shortestTurnStep)
   world.dispose()
   return n
 }
@@ -20,8 +20,8 @@ const stepsOf = (world: JoltWorld): number => {
  * A body of `shape` turning at `spin` rad/s about its own `axis`, no gravity, with a book pressed on its face near its far end that moves (`dynamic`) or is fixed,
  * stepped once so that the contact is known.
  */
-const turning = async (o: { shape: BodyDesc['shape']; spin: number; axis: 0 | 1 | 2; book: 'dynamic' | 'static' | 'none'; maxTurnSteps?: number }): Promise<JoltWorld> => {
-  const world = (await createJoltEngine()).createWorld({ fixedStep: STEP, gravity: [0, 0, 0], ...(o.maxTurnSteps === undefined ? {} : { maxTurnSteps: o.maxTurnSteps }) }) as JoltWorld
+const turning = async (o: { shape: BodyDesc['shape']; spin: number; axis: 0 | 1 | 2; book: 'dynamic' | 'static' | 'none'; shortestTurnStep?: number }): Promise<JoltWorld> => {
+  const world = (await createJoltEngine()).createWorld({ fixedStep: STEP, gravity: [0, 0, 0], ...(o.shortestTurnStep === undefined ? {} : { shortestTurnStep: o.shortestTurnStep }) }) as JoltWorld
   const spin: [number, number, number] = [0, 0, 0]
   spin[o.axis] = o.spin
   world.createBody({ shape: o.shape, motion: 'dynamic', mass: 50, position: [0, 0, 0], angularVelocity: spin, user: 1 })
@@ -35,11 +35,13 @@ const turning = async (o: { shape: BodyDesc['shape']; spin: number; axis: 0 | 1 
 describe('the collision steps of a fixed step', () => {
   // Jolt solves a contact where the bodies stood at the start of the step: a book pressed on the shelf of a bookcase going over at 8 m/s was held where the shelf had
   // been, 7 to 15 cm into it over the fall. The step is cut while a body turns into a moving body it touches by more than Jolt's cast share of its thinnest part.
-  it('a shelf turning end over end into a book it carries is stepped in several, `maxTurnSteps` at most', async () => {
-    const world = await turning({ shape: SHELF, spin: 8, axis: 1, book: 'dynamic' })
-    expect(stepsOf(world)).toBe(4)
-    const one = await turning({ shape: SHELF, spin: 8, axis: 1, book: 'dynamic', maxTurnSteps: 1 })
-    expect(stepsOf(one)).toBe(1)
+  it('a shelf turning end over end into a book it carries is stepped in as many steps as its turn asks, none shorter than `shortestTurnStep`', async () => {
+    // a turn of 2 rad/s carries the far end of the 2 m shelf (1 m from the axis, 0.9 cm of it inside the inner sphere) 1.65 cm in a step of 1/120 s, against
+    // Jolt's cast share of the shelf (0.75 x 0.9 cm): 2.45 of it, so 3 steps
+    expect(stepsOf(await turning({ shape: SHELF, spin: 2, axis: 1, book: 'dynamic' }))).toBe(3)
+    // 8 rad/s asks for 10; the shortest step, 1/960 s, makes 8 of 1/120
+    expect(stepsOf(await turning({ shape: SHELF, spin: 8, axis: 1, book: 'dynamic' }))).toBe(8)
+    expect(stepsOf(await turning({ shape: SHELF, spin: 8, axis: 1, book: 'dynamic', shortestTurnStep: STEP }))).toBe(1)
   })
 
   it('a shelf turning slowly, or at rest, is stepped whole', async () => {
@@ -69,12 +71,12 @@ describe('the collision steps of a fixed step', () => {
   // Jolt's own collision steps check whether a body may sleep on the last one only, by that collision step's time: cut in four, a body at rest went to sleep four
   // times later (0.5 s became 2 s), wherever the turning body was. The fixed step is stepped as that many steps of its own instead.
   it('a body at rest elsewhere goes to sleep at the same step while the step is cut', async () => {
-    const sleepsAt = async (maxTurnSteps: number): Promise<{ at: number; cut: number }> => {
-      const world = await turning({ shape: SHELF, spin: 8, axis: 1, book: 'dynamic', maxTurnSteps })
+    const sleepsAt = async (shortestTurnStep: number): Promise<{ at: number; cut: number }> => {
+      const world = await turning({ shape: SHELF, spin: 8, axis: 1, book: 'dynamic', shortestTurnStep })
       const still = world.createBody({ shape: { kind: 'box', half: [0.2, 0.2, 0.2] }, motion: 'dynamic', mass: 1, position: [10, 0, 0], user: 3 })
       let cut = 0
       for (let i = 1; i <= 600; i++) {
-        if (turnSteps(world, STEP, world.maxTurnSteps) > 1) cut++
+        if (turnSteps(world, STEP, world.shortestTurnStep) > 1) cut++
         world.stepFixed(STEP)
         if (world.isSleeping(still)) {
           world.dispose()
@@ -84,8 +86,8 @@ describe('the collision steps of a fixed step', () => {
       world.dispose()
       return { at: -1, cut }
     }
-    const whole = await sleepsAt(1)
-    const cut = await sleepsAt(4)
+    const whole = await sleepsAt(STEP)
+    const cut = await sleepsAt(STEP / 4)
     expect(cut.cut).toBeGreaterThan(2)
     expect(whole.at).toBeGreaterThan(0)
     expect(cut.at).toBe(whole.at)

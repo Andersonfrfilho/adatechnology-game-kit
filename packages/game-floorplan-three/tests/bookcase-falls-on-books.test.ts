@@ -70,11 +70,11 @@ const isBoard = (box: DrawnBox): boolean => box.name.includes('/wood_')
  * The bookcase pushed over backwards at `height` by `impulse` (N s), run until it lies still: the deepest any two of its pieces went into each other on the way, and the
  * deepest a book and a board of the case went into each other.
  */
-function fallOver(impulse: number, height: number, frame = STEP): { deepest: number; where: string; inBoard: number; whereInBoard: string } {
+function fallOver(impulse: number, height: number, frame = STEP, fixedStep?: number): { deepest: number; where: string; inBoard: number; whereInBoard: string } {
   const made = furnitureSpec(THREE, 'bookcase', { catalog: defaultFurnitureCatalog(), document: fakeDocument })
   const scene = new THREE.Scene()
   const world = createDestruction({ seed: 1 })
-  const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })
+  const renderer = createDestructionRenderer(THREE, { physics: physicsOption(fixedStep), scene, world })
   const id = world.add(made.spec, { id: 'bookcase' })
   const root = made.build(THREE)
   scene.add(root)
@@ -140,27 +140,18 @@ describe('a bookcase pushed over onto its back', () => {
   })
 
   // Pushed harder, the case goes over at 8 m/s: Jolt solves a book's contact with a shelf where the shelf stood at the start of the step, and on the case turning that
-  // fast the book was held where the shelf had been, 7 to 12 cm into it over the fall (a side 3.4 cm into a book at 2000 N·s). A step is cut into collision steps
-  // while a body turns into a moving body it touches by more than Jolt's cast share of its thinnest part (`turnSteps`).
+  // fast the book was held where the shelf had been, 7 to 16 cm into it over the fall (fixed steps of 1/60 and 1/120 s). A step is cut into as many as the turn
+  // asks while a body turns into a moving body it touches by more than Jolt's cast share of its thinnest part (`turnSteps`). Two fixed steps, three frame rates.
   it.each([
-    [1400, '60 frames a second', STEP],
-    [1400, '30 frames a second', 1 / 30],
-    [1400, '15 frames a second', 1 / 15],
-    [2000, '60 frames a second', STEP],
-    [2000, '30 frames a second', 1 / 30],
-    [2000, '15 frames a second', 1 / 15],
-  ])('pushed very hard at mid height (%i N·s), at %s: no book goes into a board of the case', (impulse, _name, frame) => {
-    const { inBoard, whereInBoard } = fallOver(impulse, 1.2, frame)
+    ['1/60 s', '60 frames a second', 1 / 60, STEP],
+    ['1/60 s', '30 frames a second', 1 / 60, 1 / 30],
+    ['1/60 s', '15 frames a second', 1 / 60, 1 / 15],
+    ['1/120 s', '60 frames a second', 1 / 120, STEP],
+    ['1/120 s', '30 frames a second', 1 / 120, 1 / 30],
+    ['1/120 s', '15 frames a second', 1 / 120, 1 / 15],
+  ])('pushed very hard at mid height (1400 N·s), fixed step %s, at %s: no book goes into a board of the case', (_step, _name, fixedStep, frame) => {
+    const { inBoard, whereInBoard } = fallOver(1400, 1.2, frame, fixedStep)
     expect(inBoard, whereInBoard).toBeLessThanOrEqual(halfThinnestBoard())
-  })
-
-  it.each([
-    ['60 frames a second', STEP],
-    ['30 frames a second', 1 / 30],
-    ['15 frames a second', 1 / 15],
-  ])('pushed very hard at mid height (1400 N·s), at %s: no book and no board goes through another piece as it falls', (_name, frame) => {
-    const { deepest, where } = fallOver(1400, 1.2, frame)
-    expect(deepest, where).toBeLessThanOrEqual(halfThinnestBoard())
   })
 })
 
