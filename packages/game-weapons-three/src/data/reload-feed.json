@@ -1,5 +1,5 @@
 {
-  "source": "Authored in the kit (owner, 2026-11-30): a reload takes the new magazine, round or loader from a real place on the body and carries it to the gun; the old magazine drops. `slot` is a place of the body (`ModuleHost.bodySlot`: pouchChest the plate carrier's magazine row, pouchBelt the pistol-magazine pouch on the belt, pouchBag the dump bag at the supporting hip); `hand` is the hand that goes there; `item` is what it brings back (magazine: a copy of the weapon's own); `receiver` is where the hand brings it (an anchor kind of hand-work.ts and the part it is on).",
+  "source": "Authored in the kit (owner, 2026-11-30): a reload takes the new magazine, round or loader from a real place on the body and carries it to the gun; the old magazine drops. `slot` is a place of the body (`ModuleHost.bodySlot`: pouchChest the plate carrier's magazine row, pouchBelt the pistol-magazine pouch on the belt, pouchBag the dump bag at the supporting hip, quiver the hip quiver on the drawing hand's side); `hand` is the hand that goes there; `item` is what it brings back (magazine: a copy of the weapon's own); `receiver` is where the hand brings it (an anchor kind of hand-work.ts and the part it is on).",
   "families": {
     "pistol": {
       "slot": "pouchBelt",
@@ -131,6 +131,15 @@
       "slot": "pouchBag",
       "hand": "L",
       "item": "canister",
+      "receiver": {
+        "anchor": "base",
+        "part": null
+      }
+    },
+    "bow": {
+      "slot": "quiver",
+      "hand": "R",
+      "item": "arrow",
       "receiver": {
         "anchor": "base",
         "part": null
