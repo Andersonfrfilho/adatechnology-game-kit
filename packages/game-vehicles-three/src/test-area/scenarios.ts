@@ -165,14 +165,19 @@ export const createScenarios = (deps: ScenarioDeps): ModuleScenario<VehiclesCont
       expect(!!v.d.vehicle.flipped, say('rolled_over', !!v.d.vehicle.flipped))
       expect(roof.hp < maxRoof && roof.dents.length >= 1, say('roof', Math.round(roof.hp), maxRoof, roof.dents.length))
     }),
-    scenario('vehicles_melt', ({ room, step, expect }) => {
+    scenario('vehicles_melt', async ({ room, step, expect }) => {
       const v = put(room, 'hatch')
       const c = v.d.partWorldCenter('tyre_front_left')
       for (let i = 0; i < 60; i++) {
         room.world.hit(v.id, { type: 'fire', point: c, temperature: 900, radius: 0.7, duration: 0.1, source: 'teste' })
         step(0.1)
       }
-      step(30)
+      // the 30 s of burning, a quarter at a time (each over 6 s, so the same 1/30 s frames as one step of 30): between two the event loop is given back, so the page
+      // draws and a test worker answers its runner (held the whole time, the scenario ran past vitest's 60 s RPC timeout on CI)
+      for (let quarter = 0; quarter < 4; quarter++) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0))
+        step(7.5)
+      }
       const t = part(room, v, 'tyre_front_left')
       expect(events(room, 'melt', v) >= 1 && (t.status === 'melted' || t.melt > 0.5), say('tyre_melt', t.status, Math.round(t.melt * 100), events(room, 'melt', v)))
     }),
