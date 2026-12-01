@@ -1,6 +1,6 @@
 import { asLid } from '../opening'
 
-import type { ItemModelBuilder } from './registry'
+import type { ItemModelBuilder } from './builder'
 
 /**
  * Authored in the kit (no team model delivered); replace when the items team delivers one.

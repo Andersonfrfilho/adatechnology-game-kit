@@ -1,4 +1,4 @@
-import type { ItemModelBuilder } from './registry'
+import type { ItemModelBuilder } from './builder'
 
 /** A rounded rectangle centred on the origin, `corner` the radius, `steps` points per quarter. */
 const roundedRect = (width: number, depth: number, corner: number, steps = 4): Array<[number, number]> => {

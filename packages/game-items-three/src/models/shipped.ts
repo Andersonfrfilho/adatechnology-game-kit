@@ -253,7 +253,7 @@ import { tshirt } from './tshirt'
 import { wateringCan } from './watering-can'
 import { wheelbarrow } from './wheelbarrow'
 import { windupAlarmClock } from './windup-alarm-clock'
-import type { ItemModelBuilder, ItemModelEntry } from './registry'
+import type { ItemModelBuilder, ItemModelEntry } from './builder'
 
 /** The builder of each model of the showcase, by catalog id. */
 const BUILDERS: Readonly<Record<string, ItemModelBuilder>> = {

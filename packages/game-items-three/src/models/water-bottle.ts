@@ -1,6 +1,6 @@
 import { asLid } from '../opening'
 
-import type { ItemModelBuilder } from './registry'
+import type { ItemModelBuilder } from './builder'
 
 /**
  * `MODELS["agua_500"]` of the Itens do Vale Cinzento showcase (`armas-itens__itens-vale-cinzento.js` L146), ported as it is: same units, same parts, same order, same materials by tag.
