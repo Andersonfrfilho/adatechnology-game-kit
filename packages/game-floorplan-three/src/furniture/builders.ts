@@ -62,7 +62,7 @@ export function installFurnitureBuilders(K: Kernel, shared: Shared): void {
         lb('wood', cx, cy + 0.015, front + 0.005, cw - 0.03, ch - 0.03, 0.012, sh(wood, 1.12)); lc('metal', cx, cy + ch / 2 - 0.015, front + 0.02, 0.015, 0.02, 0xb0a070, PE);
       }
       if (o.noChairs) return;
-      const chair = (u: number, v: number, g: number): void => { const C = { x: M.x + u * Math.cos(M.ry) + v * Math.sin(M.ry), z: M.z - u * Math.sin(M.ry) + v * Math.cos(M.ry), ry: M.ry + g, base: M.base, palette: M.palette }, k = kk(C, A);
+      const chair = (u: number, v: number, g: number): void => { const C = { x: M.x + u * Math.cos(M.ry) + v * Math.sin(M.ry), z: M.z - u * Math.sin(M.ry) + v * Math.cos(M.ry), ry: M.ry + g, base: M.base, palette: M.palette, chair: true }, k = kk(C, A);
         k.b('wood', 0, 0.44, 0, 0.42, 0.04, 0.42, chairColor); for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.b('wood', sx * 0.18, 0, sz * 0.18, 0.035, 0.44, 0.035, sh(chairColor, 0.7)); k.b('wood', 0, 0.48, -0.19, 0.42, 0.45, 0.03, chairColor); };
       if (o.round) { const n = Math.max(3, Math.round(w / 0.3)); for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; chair(Math.sin(a) * (w / 2 + 0.2), Math.cos(a) * (w / 2 + 0.2), a + Math.PI); } }
       else if (o.oneSide) { chair(0, d / 2 + 0.28, Math.PI); }

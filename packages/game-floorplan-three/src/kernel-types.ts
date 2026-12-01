@@ -208,6 +208,8 @@ export interface Frame {
   room?: string | null
   lampId?: string
   palette?: Record<string, Hex>
+  /** A chair a table draws around itself (`FURNITURE.table`): what `furnitureSpec` leaves out with `chairs: false`. */
+  chair?: boolean
 }
 
 /**
