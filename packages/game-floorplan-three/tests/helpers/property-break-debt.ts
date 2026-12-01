@@ -30,6 +30,11 @@
  * longer leave something floating, 83, 160 and 176 no longer rise, 190 settles and 192 neither floats nor rises. Of the 200, 18 cases not in this list fail (rises of
  * 0.3 to 0.7 m, and 158, the sauna, 5.8 m); they were not measured since 2026-11-29 and are not entered here.
  *
+ * Since the floating check counts the debris lying in the scene as something to rest on (2026-12-01, measured on all 200): 156 (sofa_xl) and 158 (sauna) no longer
+ * float (both still rise; the sauna's debris also keeps moving, a kind not entered here), 69 and 78 no longer rise. Nothing of the 200 floats now. 18 cases not in
+ * this list fail, all rises of 0.30 to 0.75 m of small debris but 188 (unsettled); none is a desk, a hamper or a water tank (90, a fruit tree, is its crown,
+ * a part of it in this run since the room lays the crown: 0.34 m).
+ *
  * Since a fragment is lifted onto awake debris only where it is over that piece's face, a sliver meets the side of a chip higher than it as a wall and a wedged chip
  * stays held (2026-12-01, measured on all 200 on main 950fc0c, 30 failing before and 16 after, none new): 37, 41, 62, 68, 70, 109, 124, 145, 146, 153, 170, 171, 182
  * and 184 keep the invariants (`MENDED`; 69 and 78 already did on 950fc0c). 156 and 158 were measured as they fail on 950fc0c, before the change: 156 rises (a scrap of
@@ -41,7 +46,7 @@ export const KNOWN: Readonly<Record<string, string>> = {
   34: 'rise · wardrobe',
   53: 'rise · bbq_simple',
   156: 'rise · sofa_xl',
-  158: 'unsettled · sauna',
+  158: 'rise · sauna',
   161: 'rise · trash_bin',
 }
 

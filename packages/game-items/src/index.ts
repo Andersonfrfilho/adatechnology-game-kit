@@ -35,7 +35,7 @@ export type { FindData, FindsProvider, FindsQuery, FindStack, Rng } from './find
 export { ARSENAL_CATEGORIES, itemsFromArsenal } from './arsenal-items'
 export type { ArsenalCaliberLike, ArsenalItemRecord, ArsenalItemsOptions, ArsenalLike, ArsenalWeaponLike } from './arsenal-items'
 export { aimHandUse, createHandUse, HAND_USE_ARM, HAND_USE_SHOULDER, HAND_USES, handUseOf } from './hand-use'
-export type { HandUseAction, HandUseBody, HandUseDef, HandUseEvent, HandUseKey, HandUsePlayer } from './hand-use'
+export type { HandUseAction, HandUseBody, HandUseDef, HandUseEvent, HandUseKey, HandUsePlayer, HandUseSurface } from './hand-use'
 export { barScale, consumableMassKg, consumableOf, consumableProblems, fullConsumable, isSpent, remainingShare, takeDose } from './consumable'
 export type { DoseResult } from './consumable'
 export { FOAM_GONE, FOAM_RINSE_LITRES, addFoam, emptyFoam, foamLeft, rinseFoam } from './foam'

@@ -1,5 +1,41 @@
 # @adatechnology/game-destruction
 
+## 0.38.1
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+
+## 0.38.0
+
+### Minor Changes
+
+- e3e0eab: MDF and plywood say how stiff they are (`MaterialDef.elastic`: MDF 3.0 GPa and 0.8 GPa in shear, EN 12369-1; plywood 6.96 GPa, Wood Handbook table 12-1, and 0.44 GPa in shear, EN 12369-2), so wardrobes, dressers, bookcases and the rest of the board furniture that loses a foot settle as their frame gives (`assemblyFlex`, spec 023) and no longer by the old nudge rule. The frame's stiffness matrix is now kept sparse and only the rows of the feet are factored again as the feet that hold are searched: the largest furniture of the catalogue went from 207 ms to under 20 ms a call.
+- fd2ae21: Móvel que cede (spec 023): o que está empilhado em cima do que está no móvel passa a pesar nele (`restingOn` só contava a peça que encosta no tampo, então cinco caixotes davam a mesma flecha que dois), e o tampo de tábuas torce como uma superfície só: `PartSettlement` ganha `turn`, o giro da seção em cada ponto, que a conta do móvel já resolvia e não entregava, e `settlementAt` o soma à distância do ponto até a linha. Antes cada tábua era desenhada reta na altura do próprio meio, em degraus de 8 mm na ponta sem pé.
+
+### Patch Changes
+
+- 950fc0c: A física dá o mesmo resultado no Node 22 e no 24:
+
+  - A energia que a estrutura do móvel solta ao perder um pé agora sai direto da mudança (½ dᵀKd + dᵀ(Ku − L)), e não da diferença de dois potenciais grandes, cujos últimos dígitos mudavam com a ordem das somas e com a versão do Node.
+  - Uma lasca que escorregaria de uma quina para dentro de uma parede encosta nela e para.
+  - Uma lasca presa num vão mais estreito que ela fica presa no meio do vão, em vez de ser jogada de um lado para o outro.
+
+- eda6584: A wall of units standing on a slab loses the units that stood over the hole opened under it, by their bed alone (`unsupportedCells` takes `bears`, the world
+  reads it from the opening of the part each bottom unit bears on, and runs it for every wall on a slab that opens): before, the wall stood whole over the hole
+  while its bed joint held. In the house's breach view the units laid bare stop under both faces of the part as drawn (a balcony slab drawn thinner than its box
+  had them in the plane of its own faces), and a broken stone of concrete cut to a sliver by the part's faces, or one landing on another, is left out.
+- 1c62d58: Os vergalhões de um pilar cortado de lado a lado (o último vergalhão do corte foi cortado) aparecem só até o corte, como o concreto: antes, a gaiola do pé do padrão continuava desenhada de pé até 90 cm sobre o toco. O plano do corte do evento `chip` (`severed`) também passa a ser dado no mundo, não no referencial do objeto.
+- Updated dependencies [e413bdc]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-contracts@0.50.0
+
 ## 0.37.0
 
 ### Minor Changes

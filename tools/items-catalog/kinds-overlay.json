@@ -2016,8 +2016,13 @@
     "shelfLife": 28,
     "estimated": [
       "nutrition",
-      "shelfLife"
-    ]
+      "shelfLife",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "yogurt",
+      "liters": 0.17
+    }
   },
   "apple": {
     "kind": "food_ready",
@@ -2145,6 +2150,13 @@
   },
   "shampoo": {
     "kind": "hygiene",
+    "fluid": {
+      "liquid": "shampoo",
+      "liters": 0.3
+    },
+    "estimated": [
+      "fluid"
+    ],
     "consumable": {
       "form": "liquid",
       "unit": "ml",
@@ -2152,7 +2164,17 @@
       "dose": 8,
       "emptyKg": 0.044,
       "density": 1.02
-    }
+    },
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.0008
+      }
+    ],
+    "estimated": [
+      "parts"
+    ]
   },
   "toothpaste": {
     "kind": "hygiene",
@@ -2162,10 +2184,30 @@
       "amount": 90,
       "dose": 1,
       "emptyKg": 0.01
-    }
+    },
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.0008
+      }
+    ],
+    "estimated": [
+      "parts"
+    ]
   },
   "toothbrush": {
-    "kind": "hygiene"
+    "kind": "hygiene",
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.005
+      }
+    ],
+    "estimated": [
+      "parts"
+    ]
   },
   "deodorant": {
     "kind": "hygiene",
@@ -2217,8 +2259,13 @@
     ],
     "estimated": [
       "parts",
+      "fluid",
       "consumable"
     ],
+    "fluid": {
+      "liquid": "detergent",
+      "liters": 0.45
+    },
     "consumable": {
       "form": "liquid",
       "unit": "ml",
@@ -2238,8 +2285,13 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "bleach",
+      "liters": 1
+    }
   },
   "sponge": {
     "kind": "material",
@@ -2407,7 +2459,7 @@
       {
         "id": "body",
         "material": "plastic",
-        "thickness": 2e-05
+        "thickness": 0.00002
       }
     ],
     "weight": 0.01,
@@ -2468,7 +2520,14 @@
     ]
   },
   "paint_can": {
-    "kind": "metal_can"
+    "kind": "metal_can",
+    "fluid": {
+      "liquid": "paint",
+      "liters": 3.6
+    },
+    "estimated": [
+      "fluid"
+    ]
   },
   "ice_pack": {
     "kind": "camping",
@@ -2591,8 +2650,13 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "disinfectant",
+      "liters": 0.5
+    }
   },
   "seasoning": {
     "kind": "ingredient",
@@ -2667,8 +2731,12 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "powder"
+    ],
+    "powder": {
+      "color": 15659508
+    }
   },
   "broom": {
     "kind": "tool",
@@ -2715,8 +2783,13 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "fabric_softener",
+      "liters": 2
+    }
   },
   "clothespins": {
     "kind": "tool",

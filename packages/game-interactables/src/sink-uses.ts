@@ -258,15 +258,30 @@ export function createSinkRoutines(options: SinkUsesOptions): SinkRoutines {
       return scrubbed >= seconds
     }
     const running = waterOf(use)
+    // the rinse is held under the stream by its own hand use, played again each time it ends (§18: the water does not rinse a dish the hands keep away from it)
+    let sinceRinsePlay = Infinity
+    let clean = false
     const rinse: Phase = (dt) => {
       const flow = running(dt)
       if (flow === null) {
         fail({ key: 'no_water', ok: false })
         return true
       }
-      if (flow <= 0 || body.rinse(id, flow, dt) > 0) return false
-      if (dirt > 0) body.setDirt?.(id, 0)
-      return true
+      if (use.rinse && !clean && sinceRinsePlay >= use.rinse.seconds) {
+        if (!body.playUse(use.rinse.clip, item?.objectId, underStream(use))) {
+          fail({ key: 'hands_busy', ok: false })
+          return true
+        }
+        sinceRinsePlay = 0
+      }
+      sinceRinsePlay += dt
+      if (!clean) {
+        if (flow <= 0 || body.rinse(id, flow, dt) > 0) return false
+        clean = true
+        if (dirt > 0) body.setDirt?.(id, 0)
+      }
+      // the hands bring the clean dish back from under the tap before it goes anywhere
+      return !use.rinse || sinceRinsePlay >= use.rinse.seconds
     }
     return [scrub, rinse]
   }
@@ -279,7 +294,15 @@ export function createSinkRoutines(options: SinkUsesOptions): SinkRoutines {
     }
     const tap = tapPhases(use)
     const dosed = use.dose ? items[use.dose.need] : undefined
-    const dose: Phase = () => {
+    // the dose comes out only once the water runs: a dry tap spends nothing and leaves no foam
+    const waterForDose = waterOf(use)
+    const dose: Phase = (dt) => {
+      const flow = waterForDose(dt)
+      if (flow === null) {
+        fail({ key: 'no_water', ok: false })
+        return true
+      }
+      if (flow <= 0) return false
       if (dosed && body.takeDose?.(dosed.objectId, use.dose?.amount).taken === 0) fail({ key: 'item_spent', ok: false, vars: { item: dosed.name } })
       return true
     }

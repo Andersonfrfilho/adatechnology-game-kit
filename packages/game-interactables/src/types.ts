@@ -155,11 +155,14 @@ export type ItemCatalog = Record<string, ItemDef>
 
 /** A spot where one stack sits, in object-local coordinates (bottom center of the stack). */
 export interface SlotSpec {
+  /** Where the item stands: the middle of its base. */
   pos: Vec3
-  /** Largest item [w, h, d] the slot holds. */
+  /** Largest item [w, h, d] the slot holds, as it lies in the slot. */
   max: Vec3
   /** The slot moves with this part (a drawer or a door shelf). */
   part?: string
+  /** The item lies on its side, its height along `x` or `z` (a toothbrush or a tube laid on a counter); left out, it stands up. */
+  lay?: 'x' | 'z'
 }
 
 export interface ContainerSpec {
@@ -484,6 +487,11 @@ export interface WashUseSpec {
   readonly dishes?: WashDishesSpec
   /** Seconds of scrubbing per thing washed. Default `WASH_SCRUB_SECONDS`. */
   readonly scrubSeconds?: number
+  /**
+   * The hand use the rinse plays while the water takes the foam off a thing held in the hands (a dish under the tap), and its length in seconds: played as the rinse
+   * starts and again each time it ends, until the thing is clean. Left out, the rinse has no hold of its own (the scrubbing clip already rinses, as washing the hands).
+   */
+  readonly rinse?: { readonly clip: string; readonly seconds: number }
 }
 
 /**

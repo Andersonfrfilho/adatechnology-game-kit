@@ -17,7 +17,7 @@ repositório `ia`, em `rules/games.md` (`~/.claude/rules/games.md` na máquina d
 | 6 | **Física: 21 critérios** | Nenhum objeto pronto sem os 21 critérios testados na sala com print. | [docs/criterios-fisica-objetos.md](docs/criterios-fisica-objetos.md) |
 | 7 | **Veículos** | O tiro acerta o desenhado; marca é filha da peça; todo vidro é peça de vidro; teste de aceitação na frota inteira. | [07](specs/regras/07-veiculos.md) |
 | 8 | **Memória** | O que sai da cena para sempre passa por `discardObject3D`/`releaseObject3D` (`game-shapes-three`); listas esquecem o que saiu; `leak.mjs` barra a volta. | [08](specs/regras/08-memoria.md) |
-| 9 | **Testes de GPU e navegador** | Nunca no CI nem no pre-push; rodam na rodada diária da main (`tools/gpu/nightly-gpu.mjs`) ou à mão (`browser-checks.mjs`, `pnpm check:<área>`). | [09](specs/regras/09-gpu-e-ci.md) |
+| 9 | **Testes de GPU e navegador** | Nunca no CI nem no pre-push; rodam na rodada diária da main (`tools/gpu/nightly-gpu.mjs`) ou à mão (`browser-checks.mjs`, `pnpm check:<área>`). Push só de rebase ou merge da main pula o pre-push (o CI valida). | [09](specs/regras/09-gpu-e-ci.md) |
 | 10 | **Tudo tipado** | TypeScript `strict`, sem `any`, sem `@ts-nocheck`/`@ts-ignore`; o legado contado só diminui. | [10](specs/regras/10-tudo-tipado.md) |
 | 11 | **Construção** | Estrutura real (alvenaria confinada, NBR 6118, caminho de carga até o chão); agente `engenheiro-estrutural` e testes de construção do SDK antes do PR. | [11](specs/regras/11-construcao.md) e [T10](specs/001-migracao-entregas-dos-times/design/T10-estrutura-real.md) |
 | 12 | **Objetos quebrados** | Nada quebrado fica no ar; nada invisível colide; nenhuma caixa guarda ar (a peça colide pelos sólidos que o construtor desenhou, `userData.solids`); nenhuma regra do kit gira uma peça (o empurrão só começa a queda); testes de catálogo no CI. | [12](specs/regras/12-objetos-quebrados.md) |
@@ -65,7 +65,7 @@ de peça: `tools/kit-audit/rules.json` (MCP `game-kit`: `kit_owner`, `kit_origin
 
 ## Comandos
 
-- Antes do push: `pnpm build && pnpm test && pnpm typecheck && pnpm lint` (o pre-push roda a metade de CPU só do que mudou; ver `CONTRIBUTING.md`).
+- Antes do push: `pnpm build && pnpm test && pnpm typecheck && pnpm lint` (o pre-push roda a metade de CPU só do que mudou e pula o push que só traz a main; ver `CONTRIBUTING.md`).
 - **Uma sala de teste de ponta a ponta**: `pnpm check:<área>` builda o que a página carrega, roda os testes unitários desses pacotes e abre a
   página no navegador, que grava os prints em `examples/<pasta>/shots/` (lista os novos no fim; só `vehicles-proving` não grava; as folhas do catálogo de `animals`, `characters`, `urban`, `vegetation`, `vehicles` e `weapons` ficam fora do git, só o `shots/index.json` entra). Áreas: `pnpm check:area --list`
   (`floorplan`, `interactables`, `room`, `vehicles`, `weapons`, ...). `--no-browser` pula o navegador, `--no-unit` os testes, `--room` refaz a página da sala.

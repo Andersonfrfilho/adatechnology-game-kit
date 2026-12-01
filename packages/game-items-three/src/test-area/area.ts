@@ -23,7 +23,7 @@ import type { ItemModelRegistry } from '../models/registry'
 import { SHIPPED_MODELS } from '../models/shipped'
 import { shapeOf } from '../shapes'
 import { setItemDirt, setItemFoam } from '../wash'
-import { setWear } from '../wear'
+import { setWear, wearOfFreshness } from '../wear'
 import type { WearStage } from '../wear'
 
 export interface ItemsTestModuleOptions {
@@ -241,8 +241,7 @@ export interface ItemsTestModule extends TestableModule {
 const stageOf = (catalog: ItemsCatalog, item: ItemDef, base: WearStage, ageDays: number, storage: string, powered: boolean): WearStage => {
   if (item.shelfLife === undefined || ageDays <= 0) return base
   const state = freshness(item, { ageDays: 0, since: 0, storage, storedAt: 0 }, ageDays, { powered, rules: catalog.rules })
-  const aged: WearStage = state === 'fresh' ? 0 : state === 'stale' ? 1 : 2
-  return Math.max(base, aged) as WearStage
+  return Math.max(base, wearOfFreshness(state)) as WearStage
 }
 
 const sizeOfModel = (modelSet: ItemModelRegistry, id: string): [number, number, number] | undefined => {
@@ -400,7 +399,7 @@ export function createItemsTestModule(options: ItemsTestModuleOptions): ItemsTes
   /** The hand use of an item and its liquid: what is not food or drink (alcohol on a wound) is poured, never drunk. */
   const usesOf = (def: ItemDef): Pick<TestableItem, 'fluid' | 'seal' | 'use'> => {
     const use = options.itemUse?.(def)
-    const contents = fluidOf({ ...(def.model === undefined ? {} : { model: def.model }), size: def.size, weight: def.weight })
+    const contents = fluidOf({ ...(def.model === undefined ? {} : { model: def.model }), size: def.size, weight: def.weight, ...(def.fluid ? { fluid: def.fluid } : {}) })
     const liquid = sealOf(def, contents.fluid ? contents : vesselOf(def))
     if (!use) return liquid
     const edible = def.category === 'food' || def.category === 'drink'

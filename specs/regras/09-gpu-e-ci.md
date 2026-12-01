@@ -13,6 +13,12 @@ fica só com build, typecheck, lint e testes que não precisam de GPU.
   build com cache por conteúdo compartilhado entre os worktrees, lint dos arquivos alterados, typecheck e testes só dos pacotes alterados, em
   paralelo) roda sob `cpu.lock`, em `~/.cache/adatechnology-game-kit`.
   Os dependentes dos pacotes alterados ficam para o CI, que roda tudo no PR. Detalhes e variáveis no `CONTRIBUTING.md` (Git hooks).
+- **Push só de rebase ou merge da main não passa pelo pre-push** (dono, 2026-12-01: esses pushes levavam 30 min ou mais checando trabalho que já
+  tinha passado). `tools/pre-push/rebase-only.mjs` compara, para cada ref do push, a mudança própria da branch (o diff da base comum com a
+  `origin/main` até a ponta) do que já está no remoto com a do que vai subir, ignorando só a posição dos trechos e os ids dos blobs; iguais, o hook
+  pula as checagens com o aviso `pre-push: only origin/main came in ...` e o CI valida. Qualquer mudança própria roda o pre-push normal: commit novo,
+  resolução de conflito que mexe em arquivo fora do que veio da main, ou conflito nas próprias linhas que a branch mudou. Branch nova no remoto e
+  `PRE_PUSH_ALL=1` também rodam. Testes em `tools/pre-push/tests/rebase-only.test.mjs` (no CI).
 - **Rodada diária na main** (dono, 2026-11-06: com várias sessões na mesma trava de GPU, a bateria inteira em cada push deixava os pushes horas na fila).
   As suítes que abrem a sala inteira (`test-room`, `scene.mjs` e `cost.mjs` do `tools/kit-audit`, `examples/test-room/leak.mjs`) e o
   `tools/gpu/perf-gate.mjs` (`examples/test-room/perf.mjs`) saíram do push e rodam uma vez por dia, às 04:30, por `tools/gpu/nightly-gpu.mjs`: num worktree

@@ -74,6 +74,8 @@ export function installInteractionState(K: Kernel, shared: Shared): void {
       case 'part': applyPart(n, p.t); return; // moving part of the part:<id>:<n> contract (mailbox): pose by userData.opens
     }
     n.updateMatrix();
+    // a gate, a drawer or a cupboard door that is a part of the house's world takes its part along
+    shared.ctx.posePiece?.(p.name);
   }
   const DURATION: Record<string, number> = { swing: 0.55, drawer: 0.4, curtain: 0.9, gate_swing: 0.9, gate_tilt: 1.4, gate_slide: 1.6, lightSwitch: 0.12, part: 0.4 };
   function animateInteractive(dt: number): void {

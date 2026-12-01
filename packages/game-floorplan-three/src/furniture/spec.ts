@@ -33,7 +33,7 @@ export interface FurnitureSpecOptions {
   options?: {
     /** Material of the destruction world per builder material key (`wood`, `metal`, `plain`, `fabric`, `glass`...), overriding the defaults. */
     materials?: Record<string, string>
-    /** Keep the chairs a table draws (default true). Chairs are drawn by the builder in a frame of their own, so this drops everything drawn in another frame than the piece's. */
+    /** Keep the chairs a table draws (default true): the frames the builder marks `chair`. */
     chairs?: boolean
     /** Colour roles of the builder (`wood`, `fabric_main`, `fabric_accent`, `metal`...) as `0xRRGGBB`. */
     palette?: Record<string, number>
@@ -303,7 +303,8 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
     return [M.x + lx * c + lz * s, M.z - lx * s + lz * c]
   }
   const record = (M: Frame, key: string, shape: PartSpec['shape'], px: number, py: number, pz: number, rx: number, ry: number, rz: number, color: number): void => {
-    if ((o.chairs === false && M !== root) || key === 'water') return // water is not a solid
+    // a chair says it is one: another frame is no chair (each blob of a tree's crown is drawn in a frame of its own, turned)
+    if ((o.chairs === false && M.chair === true) || key === 'water') return // water is not a solid
     q.setFromEuler(eul.set(rx, ry, rz, 'YXZ'))
     const turned = rx !== 0 || ry !== 0 || rz !== 0
     const size: [number, number, number] = shape.kind === 'box' ? shape.size : shape.kind === 'cylinder' ? [shape.radius * 2, shape.height, shape.radius * 2] : [shape.radius * 2, shape.radius * 2, shape.radius * 2]

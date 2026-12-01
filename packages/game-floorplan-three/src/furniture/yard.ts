@@ -69,7 +69,11 @@ export function installFurnitureYard(K: Kernel, shared: Shared): void {
     const H = Math.max(0.7, (M.h || 1.8) - (onGround ? 1.12 : 0.1) - 0.0), th = Math.min(0.95, H * 0.88);
     K.part('water_tank', 0, y0, 0, () => {
       K.c('plain', 0, y0, 0, r, th, color); for (const f of [0.18, 0.5, 0.82]) K.c('plain', 0, y0 + th * f - 0.025, 0, r * 1.028, 0.05, sh(color, 0.88));
-      K.e('plain', 0, y0 + th + 0.03, 0, r * 1.0, 0.16, sh(color, 0.95)); K.c('plain', 0, y0 + th + 0.09, 0, r * 0.5, 0.05, sh(color, 0.8)); K.c('plain', 0, y0 + th + 0.14, 0, r * 0.18, 0.035, 0x1d3d66);
+      K.e('plain', 0, y0 + th + 0.03, 0, r * 1.0, 0.16, sh(color, 0.95));
+      // the hatch lid, hinged at its back and lifted by hand: a part inside the tank's, so it goes where the tank goes (PLAN_FURNITURE_HAND_PARTS)
+      const hatch = (): void => { K.c('plain', 0, y0 + th + 0.09, 0, r * 0.5, 0.05, sh(color, 0.8)); K.c('plain', 0, y0 + th + 0.14, 0, r * 0.18, 0.035, 0x1d3d66); };
+      if (shared.ctx.visorScene) hatch(); // (the Visor's scene keeps the team's tank in one piece)
+      else K.part('lid', 0, y0 + th + 0.09, -r * 0.5, hatch, { id: 'lid_' + M.seed, lid: { hand: [0, 0.06, r * 0.9] }, opens: { type: 'swing', axis: [1, 0, 0], angle: -1.75 } });
     }, { id: 'tank_' + M.seed, breakable: true, fluid: 'water', volume: Math.PI * r * r * th, radius: r, height: th });
     K.t('metal', [r * 0.7, y0 + th * 0.25, 0.0], [r * 0.7, y0 + 0.03, 0], 0.02, 0x303438); K.t('metal', [r * 0.7, y0 + 0.03, 0], [r * 0.7 + 0.2, y0 + 0.03, 0], 0.02, 0x303438);
     K.t('metal', [-r * 0.5, y0 + th + 0.08, 0], [-r * 0.5, y0 + th + 0.35, 0], 0.014, 0x2a2a2a); K.t('metal', [-r * 0.5, y0 + th + 0.35, 0], [-r * 0.2, y0 + th + 0.35, 0], 0.014, 0x2a2a2a);

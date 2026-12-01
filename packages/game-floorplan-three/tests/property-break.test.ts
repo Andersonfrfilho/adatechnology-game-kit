@@ -127,7 +127,7 @@ function violationsOf(c: Case): string[] {
   })
   run(SETTLED, null)
   if (rose.what) found.push(`rise: ${rose.what}, ${rose.by.toFixed(2)} m above where it was first seen`)
-  for (const floating of floatingObjects(world, renderer)) found.push(`floating: ${floating} is still and held by nothing`)
+  for (const floating of floatingObjects(world, renderer, scene)) found.push(`floating: ${floating} is still and held by nothing`)
   const restless = unsettled(scene, renderer, () => run(WATCH, null))
   if (restless && UNSETTLED_DEBT[c.type] !== restless) found.push(`unsettled: its ${restless} still moves ${SETTLED} s after the last part broke`)
   return found

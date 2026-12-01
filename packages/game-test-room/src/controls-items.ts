@@ -5,7 +5,8 @@
  * offered like a loose item and becomes one, at its place, the first time a use acts on it.
  */
 import type * as THREE_NS from 'three'
-import type { ItemControlsHost, ItemDose, ReachedItem, Vec3 } from '@adatechnology/game-contracts'
+import { bodyFoamOf, isBodyWashTarget } from '@adatechnology/game-contracts'
+import type { BodyFoamAmounts, BodyWashTarget, ItemControlsHost, ItemDose, ReachedItem, Vec3 } from '@adatechnology/game-contracts'
 import type { DestructionWorld } from '@adatechnology/game-destruction'
 import type { Piece } from '@adatechnology/game-destruction-three'
 import type { FluidWorld } from '@adatechnology/game-fluids'
@@ -15,8 +16,7 @@ import type { ObjectRegistry } from '@adatechnology/game-kit-defaults/world'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import { GRAB_REACH } from './contents-take'
-import { bodyFoamOf, catalogIdOf, holdsThings, isBodySurface, matchItemId, pickReached } from './controls-items-pick'
-import type { BodyFoam, BodySurface } from './controls-items-pick'
+import { catalogIdOf, holdsThings, matchItemId, pickReached } from './controls-items-pick'
 import type { Entry } from './room-entry'
 import type { TestRoomItem } from './types'
 
@@ -65,7 +65,7 @@ export interface RoomItems {
   /** The item `objectId` is this dirty now (an area's placement, a use's scrub). */
   setDirt(objectId: string, dirt: number): void
   /** The foam on the body, by the regions the avatar draws. */
-  bodyFoam(): BodyFoam
+  bodyFoam(): BodyFoamAmounts
 }
 
 /** What `userData.contents` of a drawn stack says (game-interactables-three `contents.ts`). */
@@ -111,7 +111,7 @@ export function createRoomItems(deps: RoomItemsDeps): RoomItems {
   const sizes = new Map<string, number>()
   /** A drawn content made an object of the world: its content id to the object's id. */
   const materialized = new Map<string, string>()
-  const bodyFoam = new Map<BodySurface, FoamState>()
+  const bodyFoam = new Map<BodyWashTarget, FoamState>()
   const point = new THREE.Vector3()
   const box = new THREE.Box3()
 
@@ -293,7 +293,7 @@ export function createRoomItems(deps: RoomItemsDeps): RoomItems {
   }
 
   const foamOn = (target: string, change: (state: FoamState) => FoamState): number => {
-    if (isBodySurface(target)) {
+    if (isBodyWashTarget(target)) {
       const now = change(bodyFoam.get(target) ?? emptyFoam())
       bodyFoam.set(target, now)
       return foamLeft(now)
@@ -375,6 +375,6 @@ export function createRoomItems(deps: RoomItemsDeps): RoomItems {
   return {
     hostFor,
     setDirt,
-    bodyFoam: () => bodyFoamOf((surface) => foamLeft(bodyFoam.get(surface) ?? emptyFoam())),
+    bodyFoam: () => bodyFoamOf((target) => foamLeft(bodyFoam.get(target) ?? emptyFoam())),
   }
 }

@@ -4,7 +4,7 @@
  */
 import type * as THREE_NS from 'three'
 import type { Vec3 } from '@adatechnology/game-destruction'
-import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
+import type { BodyFoamAmounts, HandPose, HandTargets } from '@adatechnology/game-contracts'
 import { meleeStrikeClips } from '@adatechnology/game-weapons'
 
 export interface RoomAvatarItemUse {
@@ -14,7 +14,7 @@ export interface RoomAvatarItemUse {
   /** How closed the other hand is when it works on the item (turning a cap off); the room brings it there with `reach`. */
   readonly gripL?: number
   /** Which arms a hand use takes (`HandUseDef.body` of game-items): the item to the mouth, or both hands together. Left out, the body goes by `id`. */
-  readonly body?: 'mouth' | 'two_hands' | 'hand' | 'reach'
+  readonly body?: 'mouth' | 'two_hands' | 'hand' | 'reach' | 'body' | 'scalp'
 }
 
 /** What the room tells the avatar every frame. */
@@ -45,6 +45,8 @@ export interface RoomAvatarState {
   door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null
   /** The world's time scale (slow motion): the body walks in real time, its strikes play at the world's pace, with the tools they swing and the blows they land. */
   clipRate?: number
+  /** Foam on each place of the body while washing (`bodyFoamOf` of game-contracts), 0..1. */
+  foam?: BodyFoamAmounts
 }
 
 /** What the room tells the first-person arms every frame, after the modules have placed the tool in the hands. */
