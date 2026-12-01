@@ -23,6 +23,10 @@
  * 22 no longer leaves something floating.
  *
  * Since a fragment is lifted only onto a piece it was already in, not onto one it came to sideways (2026-12-01): 2 no longer rises.
+ *
+ * Since what a piece of furniture lets go when it loses a foot leaves out the floor's springs (2026-12-01, measured on all 200): 47, 56, 79, 102, 129 and 130 no
+ * longer leave something floating, 83, 160 and 176 no longer rise, 190 settles and 192 neither floats nor rises. Of the 200, 18 cases not in this list fail (rises of
+ * 0.3 to 0.7 m, and 158, the sauna, 5.8 m); they were not measured since 2026-11-29 and are not entered here.
  */
 export const KNOWN: Readonly<Record<string, string>> = {
   10: 'rise · gas_cylinder',
@@ -30,26 +34,15 @@ export const KNOWN: Readonly<Record<string, string>> = {
   33: 'rise · queen_bed',
   34: 'rise · wardrobe',
   41: 'rise · console_table',
-  47: 'floating · pool_medium',
   53: 'rise · bbq_simple',
-  56: 'floating · stove_4burner',
   68: 'rise · shower',
   69: 'rise · garden_bed',
   78: 'rise · planter_bed',
-  79: 'floating · outdoor_pot',
-  83: 'rise · blinds',
-  102: 'floating · floor_plant',
   124: 'rise · tool_shelf',
-  129: 'floating · single_bed',
-  130: 'floating · water_tank',
   146: 'rise · outbuilding',
   156: 'floating · sofa_xl',
   158: 'floating+rise · sauna',
-  160: 'rise · outbuilding',
   161: 'rise · trash_bin',
   170: 'rise · kitchen_cabinet_small',
-  176: 'rise · car',
   184: 'rise · tv_unit_large',
-  190: 'unsettled · pool_medium',
-  192: 'floating+rise · sofa_l',
 }
