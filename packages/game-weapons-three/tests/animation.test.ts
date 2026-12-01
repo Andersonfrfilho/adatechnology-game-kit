@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { checkToolClips, createToolClipPlayer } from '@adatechnology/game-contracts'
 import type { AnimationPose } from '@adatechnology/game-contracts'
 import { createArsenal } from '@adatechnology/game-weapons'
+import { MAGAZINE_INSERT_FROM } from '../src/animation/magazine-clips'
 import { buildToolClips } from '../src/animation/clip-set'
 import { MODEL_ENTRIES, buildWeaponModelById } from '../src/models'
 import { partRegistry } from '../src/models/part-registry'
@@ -56,7 +57,7 @@ describe('clips of the gallery models', () => {
     player.apply({ type: 'play', clip: 'reload', duration: 1.64 })
     for (let frame = 0; frame < 100; frame++) player.update(0.02)
     const lowest = Math.min(...poses.map((pose) => pose.position?.[1] ?? 0))
-    expect(lowest).toBeCloseTo(-(model.parts.magDrop ?? 0) * 2.2, 3)
+    expect(lowest).toBeCloseTo(-(model.parts.magDrop ?? 0) * MAGAZINE_INSERT_FROM, 3)
     expect(poses.at(-1)?.position?.[1]).toBeCloseTo(0, 5)
   })
 })

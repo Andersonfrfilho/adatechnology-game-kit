@@ -1,7 +1,7 @@
 import type { AnimationClipSpec, AnimationEventSpec } from '@adatechnology/game-contracts'
 import { RELOAD_STAGES } from '@adatechnology/game-weapons'
 import type { ReloadKind } from '@adatechnology/game-weapons'
-import { ROOT, composeClip, cue, move, renamed, sound, stage, turn } from './clip-builder'
+import { ROOT, composeClip, cue, feedTrip, move, renamed, sound, stage, turn } from './clip-builder'
 import type { Tween } from './clip-builder'
 import { BOLT_TRAVEL, BOLT_TURN, LEVER_TURN, PUMP_TRAVEL, REVOLVING, strokeOf } from './context'
 import type { ClipContext } from './context'
@@ -62,7 +62,7 @@ function magazineReload(context: ClipContext, kind: ReloadKind): Draft {
 /** Revolver: crane opens, spent cases fall, rounds go in (all at once with a speed loader), crane closes: 1.3 s. */
 function revolverReload(kind: ReloadKind): Draft {
   const events = [sound(0, 'cylinder_open'), cue(0.32, 'eject_casing', { from: 'chambers' }), sound(0.32, 'cylinder_eject'), sound(1.2, 'cylinder_close')]
-  if (kind !== 'one_by_one') events.push(cue(0.7, 'move_in', { from: 'chambers' }), sound(0.7, 'speedloader'))
+  if (kind !== 'one_by_one') events.push(cue(0.7, 'move_in', { from: 'chambers' }), sound(0.7, 'speedloader'), ...feedTrip(0.34, 0.5, 0.7, 1.0))
   return { tweens: [turn('crane', 'x', 0, 0.22, 0, -1.25), turn('crane', 'x', 1.05, 0.2, -1.25, 0)], events, end: 1.3 }
 }
 
@@ -77,6 +77,7 @@ const breakReload = (chambers: number): Draft => ({
     sound(0.65, 'shell_insert'),
     ...(chambers > 1 ? [sound(0.8, 'shell_insert')] : []),
     sound(1.13, 'barrels_close'),
+    ...feedTrip(0.3, 0.42, 0.65, 1.0),
   ],
   end: 1.2,
 })
@@ -84,7 +85,7 @@ const breakReload = (chambers: number): Draft => ({
 /** Belt: the cover lifts, the belt box swaps, the cover closes and the bolt is charged: 1.55 s. */
 const beltReload = (context: ClipContext): Draft => ({
   tweens: [turn('cover', 'z', 0, 0.2, 0, 0.9), move('belt', 'z', 0.2, 0.25, 0, -0.3), move('belt', 'z', 0.55, 0.3, -0.3, 0), turn('cover', 'z', 0.9, 0.18, 0.9, 0), ...charge(context, 1.15)],
-  events: [sound(0, 'belt_cover_open'), sound(0.8, 'belt_insert'), sound(1.05, 'belt_cover_close'), ...chargeSounds(1.15)],
+  events: [sound(0, 'belt_cover_open'), sound(0.8, 'belt_insert'), sound(1.05, 'belt_cover_close'), ...chargeSounds(1.15), ...feedTrip(0.3, 0.42, 0.55, 1.0)],
   end: 1.55,
 })
 
@@ -122,7 +123,7 @@ function boltReload(context: ClipContext): Draft {
       move('bolt', 'x', 0.86, 0.07, BOLT_TRAVEL, 0),
       turn('boltHandle', 'x', 0.93, 0.05, BOLT_TURN, 0),
     ],
-    events: [sound(0, 'bolt_lift'), sound(0.05, 'bolt_pull'), sound(0.86, 'bolt_push'), sound(0.95, 'bolt_lock')],
+    events: [sound(0, 'bolt_lift'), sound(0.05, 'bolt_pull'), sound(0.86, 'bolt_push'), sound(0.95, 'bolt_lock'), ...feedTrip(0.14, 0.3, 0.55, 0.84)],
     end: UNIT,
   }
 }
@@ -130,30 +131,31 @@ function boltReload(context: ClipContext): Draft {
 /** A semi-automatic with an internal magazine: the bolt back, rounds in from the top, the bolt forward. */
 function internalMagazineReload(context: ClipContext): Draft {
   const travel = strokeOf(context.parts)
-  return { tweens: context.parts.bolt ? [move('bolt', 'x', 0, 0.04, 0, travel), move('bolt', 'x', 0.89, 0.04, travel, 0)] : [], events: context.parts.bolt ? [sound(0.04, 'charging_handle_pull'), sound(0.89, 'charging_handle_release')] : [], end: UNIT }
+  return { tweens: context.parts.bolt ? [move('bolt', 'x', 0, 0.04, 0, travel), move('bolt', 'x', 0.89, 0.04, travel, 0)] : [], events: [...(context.parts.bolt ? [sound(0.04, 'charging_handle_pull'), sound(0.89, 'charging_handle_release')] : []), ...feedTrip(0.12, 0.3, 0.55, 0.84)], end: UNIT }
 }
 
 /** The rocket launchers and flamethrowers: a round slid in, a disposable tube dropped and a new one seated, a hinged breech, or a tank swapped (needle sweeps). */
 function heavyReload(context: ClipContext): Draft {
   const { parts, family } = context
-  if (family === 'flame') return { tweens: parts.gauge ? [turn('gauge', 'z', 0, 1, -2.4, 0)] : [], events: [], end: 1.1 }
+  if (family === 'flame') return { tweens: parts.gauge ? [turn('gauge', 'z', 0, 1, -2.4, 0)] : [], events: feedTrip(0.1, 0.35, 0.7, 1.05), end: 1.1 }
   if (parts.disposable) {
     return {
       tweens: [move(ROOT, 'y', 0.6, 0, 0, -0.6), move(ROOT, 'y', 0.6, 0.5, -0.6, 0)],
-      events: [cue(0, 'drop_tube'), sound(0, 'tube_drop'), cue(0.6, 'seat_tube'), sound(1.08, 'tube_seat')],
+      events: [cue(0, 'drop_tube'), sound(0, 'tube_drop'), cue(0.6, 'seat_tube'), sound(1.08, 'tube_seat'), ...feedTrip(0.05, 0.3, 0.6, 1.05)],
       end: 1.15,
     }
   }
   if (parts.round) {
     return {
-      tweens: [move('round', 'x', 0, 0.55, 0.45, 0), move('round', 'y', 0, 0.55, 0.12, 0)],
-      events: [cue(0, 'show_round'), sound(0, 'rocket_load'), sound(0.55, 'rocket_seat')],
-      end: 0.6,
+      // the rocket comes out of the bag and is slid into the tube from the front
+      tweens: [move('round', 'x', 0.45, 0, 0, 0.45), move('round', 'y', 0.45, 0, 0, 0.12), move('round', 'x', 0.45, 0.55, 0.45, 0), move('round', 'y', 0.45, 0.55, 0.12, 0)],
+      events: [cue(0.45, 'show_round'), sound(0.45, 'rocket_load'), sound(1.0, 'rocket_seat'), ...feedTrip(0.05, 0.22, 0.45, 1.05)],
+      end: 1.1,
     }
   }
   return {
     tweens: [turn('breech_0', 'y', 0, 0.25, 0, -1.6), turn('breech_0', 'y', 0.76, 0.22, -1.6, 0)],
-    events: [sound(0, 'breech_open'), cue(0.3, 'breech_round'), sound(0.3, 'grenade_load'), sound(0.96, 'breech_close')],
+    events: [sound(0, 'breech_open'), cue(0.3, 'breech_round'), sound(0.3, 'grenade_load'), sound(0.96, 'breech_close'), ...feedTrip(0.08, 0.18, 0.3, 0.96)],
     end: 1.05,
   }
 }
@@ -198,8 +200,8 @@ export const FEED_SECONDS = 0.4
 /** One more round goes in while a tube, a top-loaded or a revolver loads round by round. */
 export function feedClip(context: ClipContext): AnimationClipSpec | undefined {
   const { family } = context
-  if (REVOLVING.has(family)) return composeClip('feed', [], [cue(0, 'move_in', { from: 'chambers', next: true }), sound(0.1, 'shell_insert')], 0.24)
-  if (family === 'bolt' || family === 'semiint') return composeClip('feed', [], [cue(0, 'move_in', { from: 'topLoad' }), sound(0.2, 'shell_insert')], FEED_SECONDS)
-  if (isTube(context)) return composeClip('feed', [], [cue(0, 'move_in', { from: 'loadPort' }), sound(0.2, 'shell_insert')], FEED_SECONDS)
+  if (REVOLVING.has(family)) return composeClip('feed', [], [cue(0.16, 'move_in', { from: 'chambers', next: true }), sound(0.16, 'shell_insert'), ...feedTrip(0, 0.08, 0.16, 0.24)], 0.24)
+  if (family === 'bolt' || family === 'semiint') return composeClip('feed', [], [cue(0.26, 'move_in', { from: 'topLoad' }), sound(0.26, 'shell_insert'), ...feedTrip(0, 0.12, 0.26, FEED_SECONDS)], FEED_SECONDS)
+  if (isTube(context)) return composeClip('feed', [], [cue(0.26, 'move_in', { from: 'loadPort' }), sound(0.26, 'shell_insert'), ...feedTrip(0, 0.12, 0.26, FEED_SECONDS)], FEED_SECONDS)
   return undefined
 }
