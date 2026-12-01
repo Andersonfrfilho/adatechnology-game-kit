@@ -319,6 +319,11 @@ const SUPPORT_GAP = 0.02
 const RIDGE_RETELL = 0.1
 /** How far (m) above a falling fragment's bottom a resting top may be and still be what it lands on: a step it slides up onto rather than sinks into. */
 const PILE_STEP = 0.01
+/**
+ * How far (m) above its bottom the top of a piece it came to sideways may be and still be ridden up onto: what it slides into higher than that is the side of it, met as a
+ * wall. A sliver sliding off a chip into the next one rode up the 2 mm of its side, slid off it back onto the first, and went from one to the other for good.
+ */
+const SIDE_STEP = 0.001
 /** Speed (m/s) across and turn (rad/s) a piece lying with its centre off what holds it gets each step it stays so: it slides and tips off the edge. */
 const TIP_SPEED = 0.6
 const TIP_TURN = 3
@@ -761,6 +766,7 @@ export class FragmentSystem {
   /** A fragment that came to rest stops having its matrix recomputed on every frame; whatever moves it again calls this first. */
   private rouse(f: Live): void {
     f.asleep = false
+    f.wedged = false
     f.box = undefined
     f.rest = 0
     f.deadline = Infinity
@@ -1102,12 +1108,20 @@ export class FragmentSystem {
 
   private step(f: Live, dt: number, g: number): void {
     const mesh = f.mesh
+    // wedged in a gap narrower than itself (`hitWall`), it stays held by the two sides as it lies until something moves it (`rouse`, a piece coming at it): let go
+    // each step, it was laid flat on the floor, turned into a side and wedged again, its turn thrown away each time, and crept along the gap for good (property-break,
+    // seed 20261128, a bookcase and an office desk)
+    if (f.wedged && !this.nearAnyMover(f)) {
+      f.still += dt
+      if (f.still > SETTLE_SECONDS) this.sleep(f)
+      return
+    }
+    f.wedged = false
     // it moves now: the box others land on is made again from where it ends up
     f.box = undefined
     f.vel.y -= g * dt
     this.before.copy(mesh.position)
     this.wallMet = null
-    f.wedged = false
     if (!this.hitWall(f, dt)) mesh.position.addScaledVector(f.vel, dt)
     const stirred = this.nearAnyMover(f)
     // what is under it may be a piece that moves: measured as it stands now
@@ -1143,7 +1157,10 @@ export class FragmentSystem {
     let contact = false
     // still being laid flat (`settle` turns it without a spin): it is not at rest yet, however slow
     let turning = false
-    if (mesh.position.y - ext < gy) {
+    // wedged in a gap this step (`hitWall`), it is held by the two sides as it lies, not by what is under it
+    if (f.wedged) {
+      // held where the sides put it
+    } else if (mesh.position.y - ext < gy) {
       contact = true
       mesh.position.y = gy + ext
       const off = pile > floor ? null : this.ridgeUnder(f, e, floor)
@@ -1361,7 +1378,7 @@ export class FragmentSystem {
       if ((box.top > bottom + PILE_STEP && !beneath) || box.top < top - PILE_STEP) continue
       // but only one it was in already: one it came to sideways in this step (`from`, where it was) is the side of it, and lifted onto its top a scrap falling past
       // the awake debris of a sofa climbed it top after top, 0.3 to 1.3 m up (property-break, seed 20261128); it meets that side as a wall (`hitWall`) or the next step
-      if (from && box.top > bottom + PILE_STEP && !shadowsOverlap(mine, box.shadow, box.x - from.x, box.z - from.z)) {
+      if (from && box.top > lowest + SIDE_STEP && !shadowsOverlap(mine, box.shadow, box.x - from.x, box.z - from.z)) {
         if (shadowsOverlap(mine, box.shadow, box.x - p.x, box.z - p.z)) this.sideOfPile = true
         continue
       }
