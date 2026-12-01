@@ -74,6 +74,8 @@ cases.push(['destruction/spall', () => destroyed(({ world, d }) => world.hitPart
 // fracture once more when the engine stopped dropping the ghost contact at the seam of two ground tiles (spec 008 T3.5, owner's decision 2026-11-27): the debris now crosses it (13 of 908 nodes)
 // breach, spall and fracture once more when a chip came to be lifted only onto a piece it was already over, not onto one it reached sideways (#719): the chips that
 // climbed the side of an awake piece now bounce off it; the same objects, only where the chips rest changes
+// breach, spall and fracture once more when a resting fragment's spin about the line from its foot to its centre stopped going into the speed of its centre (the floor
+// stops it): the chips that came down on an edge or a corner spinning lie down where they land; the same objects
 // breach, spall and fracture once more when a door's frame came to declare its doorway as its aperture (the part's box had filled the whole opening): the wave, the
 // chips and the debris now go through an open doorway instead of meeting an invisible frame in it; the same objects, only where what flies lands changes
 cases.push(['destruction/fracture', () => destroyed(({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }))])

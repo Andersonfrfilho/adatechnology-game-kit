@@ -5,7 +5,7 @@ import type { BusySink } from './busy'
 import type { ModuleBench, ModuleControl, ModuleLayer, ModuleMetric } from './bench'
 import type { CarryHands, DestructibleSpec, GroundLoss, Vec3 } from './destruction'
 import type { DestructibleImpl } from './impact'
-import type { BodyGesture, ItemControls } from './item-controls'
+import type { BodyGesture, ItemControls, ItemTool } from './item-controls'
 import type { EnvironmentBus } from './environment'
 import type { HostSolid } from './footprint'
 import type { RainCover } from './rain-cover'
@@ -154,6 +154,8 @@ export interface TestableItem {
   controls?: (root: unknown, objectId: string) => ItemControls
   /** The item is also a weapon the player can equip: an id of the arsenal in use. */
   weapon?: string
+  /** What the item works as for an object's uses (a plunger for a clogged toilet): the host hands it on with the hand (`ControlledHand.tools`). */
+  tools?: readonly ItemTool[]
   /** What the item is in the catalog (weight, size, volume), for a bag to weigh and fit it; without it the host measures the built object. */
   physical?: { weightKg: number; size: readonly [number, number, number]; litres?: number }
   /** Use animations this item brings (a pistol `reload` moves `mag`; a car door `open` rotates `door_l`). */

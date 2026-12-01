@@ -191,6 +191,23 @@ the hand holds goes in when the access is open and it fits the inside, `fitsInVo
 and `relieve` (a basin soiled, washed by the flush whose fixture `cleans` it). `state()` says what to draw (screens on and their channel, bowl levels, soil,
 fires); `createControlsView` of game-interactables-three draws it.
 
+### A basin with a trap (a toilet: `BasinSpec.drain`, `createBasinDrain`)
+
+A basin with a `drain` runs as a real siphon toilet. The still water stands at the `weir`; the flush pours the cistern in over `FLUSH_POUR_SECONDS`, the level
+rises over the weir and `prime` metres over it the siphon primes and pulls the bowl down, swirling, until air breaks it below the weir; the refill tube brings it
+back while the cistern fills again over `refill` seconds (a flush before that gives only what it has). What is in the bowl rides the water: round with it by
+the litres moved (`BasinDrainState.turned`), down to the trap by the litres the siphon pulls. A thing whose second size is wider than `trap` lodges there; more
+soft waste than one flush `carries` packs there. Either clogs it (`clog`, `cause`), and the next flush rises over the rim: the host spills what goes over it
+(`ItemControlsHost.spill`, sewage when the bowl is dirty). The world keeps each drain (`World.drain`), so `serialize` and `load` keep the water, the clog and what is in the trap. The `plunge` use (an item in the hand that works as `tool`, by its catalogue `tools` handed on in `ControlledHand.tools`, never by its id) breaks a packed clog in a few strokes and pulls a
+lodged thing back up into the bowl. `relieve` on such a basin depends on the body (`ItemControlsHost.body`): a man pees standing at `stand` with the lid
+(`cover`) and the seat ring (`ring`) raised, a woman pees and anyone poos seated on `seat`; what the body leaves lands in the water as it ends. Each answers what
+the body does (`ItemControlResult.body`). The object runs the body's time itself (`createUseBody`): it asks the host's body whether it can take the pose
+(`ControlledBody.blocked`) before it offers the use, takes it (`begin`), tells it the time each step (`step`) and lets it go (`end`), also when the object leaves
+the world; relieving oneself needs free hands, by the rule the sinks ask (`handsAreFree`: `ItemControlsHost.handsFree`, else an empty hand). The times of the drain run here too: what goes over the rim is gathered a quarter-second before the host spills it,
+and what the trap swallows goes down over half a second (`swallow` with its progress, at 1 out of the world). The host only shows: the bowl's litres
+(`setBasin`), the loose things in the bowl (`looseInside`), the spill and the swallow. A host that lacks one of them, or lends no body, gets the uses refused with
+the reason (`host_lacks`, `needs_body`), never answered as done. `state().drains` says the level, phase, swirl, clog and contents of each, `state().body` the pose running.
+
 ## Wires strung between two points (`solveSpan`)
 
 A wire with a `span` (`ObjectSpec.wires[].span`: the conductor's material and the section that carries the pull) is strung between two points: the drop of a
