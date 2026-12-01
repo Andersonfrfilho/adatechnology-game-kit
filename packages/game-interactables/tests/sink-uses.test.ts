@@ -207,6 +207,26 @@ describe('sink uses: wash the dishes and drink water', () => {
     expect(room.said.at(-1)).toBe('Louça lavada: 2 no escorredor')
   })
 
+  it('holds each dish under the running tap through the rinse: its rinse use plays from the end of the scrub, again each time it ends, until the dish is clean', () => {
+    const RINSE = { clip: 'rinse_dish', seconds: 3 }
+    const spec: ObjectSpec = { ...KITCHEN_SINK, uses: [{ ...WASH_DISHES, rinse: RINSE }, DRINK, DRINK_HANDS] }
+    const room = fakeRoom([thing('d', 'detergent', [0.5, 0.92, 0]), thing('s', 'sponge', [0.5, 0.92, 0.1]), thing('p', 'plate', [0, 0.75, 0], { dirt: 0.5 })])
+    const controls = createObjectControls({ spec })
+    controls.run('use.wash_dishes', room.host)
+    let rinsing = 0
+    while (controls.state().routine && rinsing < 60) {
+      const foamed = (room.foam.get('p') ?? 0) > 0 && room.clips.includes('rinse_dish')
+      controls.update(0.1, room.host)
+      if (foamed) rinsing += 0.1
+    }
+    const rinses = room.clips.filter((clip) => clip === 'rinse_dish').length
+    // scrubbed once, then held under the water for every stretch of the rinse
+    expect(room.clips.slice(0, 2)).toEqual(['wash_dishes', 'rinse_dish'])
+    expect(rinses).toBeGreaterThanOrEqual(Math.floor(rinsing / RINSE.seconds))
+    expect(rinses).toBeGreaterThanOrEqual(1)
+    expect(room.foam.get('p')).toBe(0)
+  })
+
   it('rinses as fast as the tap runs: about a litre of water per foamed dish', () => {
     const room = fakeRoom([thing('d', 'detergent', [0.5, 0.92, 0]), thing('s', 'sponge', [0.5, 0.92, 0.1]), thing('p', 'plate', [0, 0.75, 0], { dirt: 0.5 })])
     const controls = createObjectControls({ spec: KITCHEN_SINK })

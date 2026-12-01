@@ -63,6 +63,11 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
         const opened = [...shared.inter.defs.values()].filter(def => def.t !== 0 && def.inner).map(def => ({ def, t: def.t }));
         for (const { def } of opened) { def.t = 0; K.applyPiece(def); }
         root.updateMatrixWorld(true);
+        // the node each moving piece turns or slides by, as it stands now that the piece is measured: when it moves, its part in the world goes with it (`HouseDestruction.pose`)
+        const rest = new Map<string, { node: THREE_NS.Object3D; rest: THREE_NS.Matrix4 }>(), restOf = (id: string, node: THREE_NS.Object3D | null | undefined): void => { if (node && shared.ctx.pieceObjects.has(id)) rest.set(id, { node, rest: shared.ctx.unitInverse.clone().multiply(node.matrixWorld) }); };
+        for (const fo of shared.ctx.leaves) restOf('door:' + fo.id, fo.gs[0] as THREE_NS.Object3D | undefined);
+        for (const def of shared.inter.defs.values()) if (def.outer && def.inner) restOf(def.name, def.inner);
+        shared.ctx.pieceRest = rest;
         root.traverse(o0 => { const o = o0 as THREE_NS.Mesh; if (o.isMesh && o.userData.ranges) { const nv = o.geometry.attributes.position.count; for (const f of o.userData.ranges) add(f.id, { mesh: o, v0: f.v0, v1: f.v1, i0: f.i0, i1: f.i1, whole: f.v0 === 0 && f.v1 === nv }); } });
         for (const [id, objs] of shared.ctx.pieceObjects) for (const o of objs) add(id, { obj: o });
         const box3 = (id: string) => { const b = new THREE.Box3(), v = new THREE.Vector3();

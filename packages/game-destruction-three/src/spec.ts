@@ -15,7 +15,7 @@ interface Entry {
   skin: boolean
   tags?: string[]
   /** `userData.destructionContains`: the fluid the part holds (a hole in it makes it leak). */
-  contains?: { fluid: string; liters: number }
+  contains?: { fluid: string; liters: number; viscosity?: number }
   /** `userData.destructionPowder`: the loose dry contents the part holds (`PartSpec.powder`). */
   powder?: { color: number }
   /** `userData.destructionThickness`: the real wall thickness in metres (a can is a tenth of a millimetre, far less than its box says). */
@@ -36,11 +36,12 @@ export interface PartHint {
   kind?: string
 }
 
-/** Read `userData.destructionContains` (`{ fluid, liters }`); undefined when it holds nothing. */
-function containsOf(value: unknown): { fluid: string; liters: number } | undefined {
+/** Read `userData.destructionContains` (`{ fluid, liters, viscosity? }`); undefined when it holds nothing. */
+function containsOf(value: unknown): { fluid: string; liters: number; viscosity?: number } | undefined {
   if (!value || typeof value !== 'object') return undefined
   const v = value as Record<string, unknown>
-  return typeof v.fluid === 'string' && typeof v.liters === 'number' && v.liters > 0 ? { fluid: v.fluid, liters: v.liters } : undefined
+  if (typeof v.fluid !== 'string' || typeof v.liters !== 'number' || v.liters <= 0) return undefined
+  return { fluid: v.fluid, liters: v.liters, ...(typeof v.viscosity === 'number' && v.viscosity > 0 ? { viscosity: v.viscosity } : {}) }
 }
 
 /** Read `userData.destructionPart` (string or object with an `id`); null when it names no part. */

@@ -1,5 +1,19 @@
 # @adatechnology/game-floorplan-three
 
+## 12.0.0
+
+### Patch Changes
+
+- cffadf9: A porta aberta deixa passar fumaça, tiro e corpos: o batente declara o vão como abertura (como o caixilho da janela declara o vidro) e a folha da porta e as peças móveis seguem a pose do desenho no mundo de destruição (`HouseDestruction.pose`). Antes o batente fechava o vão com a caixa dele e a folha ficava fechada no mundo depois de aberta no desenho.
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+  - @adatechnology/game-interactables@0.14.0
+  - @adatechnology/game-destruction@0.38.1
+  - @adatechnology/game-floorplan-structure@5.0.2
+  - @adatechnology/game-render-three@0.5.7
+  - @adatechnology/game-urban@0.7.12
+  - @adatechnology/game-floorplan-interactables@14.0.0
+
 ## 11.0.0
 
 ### Patch Changes

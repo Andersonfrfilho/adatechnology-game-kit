@@ -44,7 +44,8 @@ describe('goods item use', () => {
   })
 
   it('names a hand use of game-items or a fluid drink for every item that has one', () => {
-    const known = new Set([...HAND_USES.map((use) => use.id), 'open_can_eat', 'open_can_drink'])
+    // (the cans named open_can_eat and open_can_drink, which no body plays: they were let through here and the room did nothing)
+    const known = new Set(HAND_USES.map((use) => use.id))
     for (const entry of GOODS_ITEMS) {
       const clip = goodsItemUse(entry)?.clip
       if (clip !== undefined) expect(known.has(clip), `${entry.id}: ${clip}`).toBe(true)

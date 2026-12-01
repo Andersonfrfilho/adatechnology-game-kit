@@ -46,6 +46,7 @@ export function installInteractionDoors(K: Kernel, shared: Shared): void {
   const doorText = (fo: DoorLeaf): string => (fo.blockedFlag || fo.locked ? t('prompt.lockedDoor') : t(fo.open ? 'prompt.close' : 'prompt.open', { what: t('what.door') }));
   function applyLeaf(fo: DoorLeaf): void {
     for (const g of fo.gs) { if (fo.type === 'steel') g.scale.y = 1 - fo.t * (1 - (fo.minScale as number)); else g.rotation.y = fo.t * (fo.rot as number); g.updateMatrix(); }
+    shared.ctx.posePiece?.('door:' + fo.id);
   }
   const defined: KernelInteractionDoors = { linkDoorLeaves, handleApply, toggleDoor, animateDoors, wallBlocks, doorText, applyLeaf };
   Object.assign(K, defined);
