@@ -7,6 +7,12 @@ import type { EngineStatics } from './engine-statics'
 const RAY_MARGIN = 0.25
 /** A ray longer than this (m) is not asked of the engine: the world tries every object. */
 const LONGEST_RAY = 2000
+/**
+ * Nor is a ray shorter than the margin the engine looks around it with: the engine's fat ray (a sphere cast and a sphere at its start, with a call into JavaScript for
+ * every triangle of the ground they touch) costs far more than the world's own test of each object's bounding sphere, which a ray this short passes for the few objects
+ * near it. The air asks one per puff of smoke per frame, 4 mm to 2 cm long (measured: 62 a frame after an M32 blast in the test room).
+ */
+const SHORTEST_RAY = RAY_MARGIN
 const FIXED_ONLY: QueryFilter = { layers: ['static'] }
 
 /** Whether the segment (origin, unit direction, length) comes within `RAY_MARGIN` of the box (min x, y, z then max x, y, z): the slab test on the box grown by the margin. */
@@ -44,7 +50,7 @@ export const createEngineRayBroadPhase = (world: SeamWorld, statics: EngineStati
   const toward: Vec3 = [0, 0, 0]
   return {
     begin(origin, direction, maxDistance) {
-      if (!(maxDistance <= LONGEST_RAY)) return false
+      if (!(maxDistance <= LONGEST_RAY) || maxDistance < SHORTEST_RAY) return false
       met.clear()
       metList.length = 0
       from[0] = origin[0]

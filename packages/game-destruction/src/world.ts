@@ -2751,6 +2751,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return turn
   }
   const copyOf = (v: Vec3): Vec3 => [v[0], v[1], v[2]]
+  /** Whether a hit's part is the ground (`RayHit.terrain`), without a closure per ask. */
+  const isTerrainPart = (objectId: string, partId: string): boolean => {
+    const parts = objects.get(objectId)?.parts
+    if (!parts) return false
+    for (const p of parts) if (p.spec.id === partId) return p.spec.tags?.includes('terrain') === true
+    return false
+  }
   // the ray in an object's frame (`raycastInternal`), kept between rays
   const objectTurnBack: [number, number, number, number] = [0, 0, 0, 1]
   const objectOrigin: [number, number, number] = [0, 0, 0]
@@ -6980,6 +6987,23 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (!r) return null
       const terrain = objects.get(r.object)?.parts.find((p) => p.spec.id === r.part)?.spec.tags?.includes('terrain') === true
       return { object: r.object, part: r.part, point: r.point, normal: r.normal, distance: r.distance, ...(terrain ? { terrain: true as const } : {}) }
+    },
+    raycastInto(origin, direction, maxDistance, out, options) {
+      const ignoredParts = options?.ignoreParts
+      const ignore = ignoredParts?.length ? new Set(ignoredParts.map((ignored) => `${ignored.object}\0${ignored.part}`)) : undefined
+      const r = raycastInternal(origin, direction, maxDistance, ignore, false, true, options)
+      if (!r) return false
+      out.object = r.object
+      out.part = r.part
+      out.point[0] = r.point[0]
+      out.point[1] = r.point[1]
+      out.point[2] = r.point[2]
+      out.normal[0] = r.normal[0]
+      out.normal[1] = r.normal[1]
+      out.normal[2] = r.normal[2]
+      out.distance = r.distance
+      out.terrain = isTerrainPart(r.object, r.part)
+      return true
     },
     sweepBox(box, direction, distance, options = {}) {
       const d = vec.normalize(direction)
