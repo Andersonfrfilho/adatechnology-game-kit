@@ -101,6 +101,11 @@ export interface PartSpec {
     liters: number
     pressurized?: boolean
     /**
+     * Dynamic viscosity of the fluid, mPa·s (water 1, shampoo about 5000): a thick liquid runs out of a hole slower, the flow turning laminar past about 800
+     * (`holeRate`). Default 1.
+     */
+    viscosity?: number
+    /**
      * Object-local direction the fluid leaves through a hole (the `leak` event's `direction`), for a fluid that does not spray back out of the hole
      * but runs down through it: the water on a roof membrane goes `[0, -1, 0]` into the floor below. Default: out of the hole (its normal).
      */

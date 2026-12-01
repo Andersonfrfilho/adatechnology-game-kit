@@ -379,7 +379,7 @@ export function createItemsTestModule(options: ItemsTestModuleOptions): ItemsTes
   /** The hand use of an item and its liquid: what is not food or drink (alcohol on a wound) is poured, never drunk. */
   const usesOf = (def: ItemDef): Pick<TestableItem, 'fluid' | 'seal' | 'use'> => {
     const use = options.itemUse?.(def)
-    const liquid = sealOf(def, fluidOf({ ...(def.model === undefined ? {} : { model: def.model }), size: def.size, weight: def.weight }))
+    const liquid = sealOf(def, fluidOf({ ...(def.model === undefined ? {} : { model: def.model }), size: def.size, weight: def.weight, ...(def.fluid ? { fluid: def.fluid } : {}) }))
     if (!use) return liquid
     const edible = def.category === 'food' || def.category === 'drink'
     return { ...liquid, ...(liquid.fluid && !edible ? { fluid: { ...liquid.fluid, uses: ['pour', 'pour_out'] } } : {}), use }

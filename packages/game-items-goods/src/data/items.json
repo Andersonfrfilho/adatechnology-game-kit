@@ -8638,8 +8638,13 @@
     "shelfLife": 28,
     "estimated": [
       "nutrition",
-      "shelfLife"
-    ]
+      "shelfLife",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "yogurt",
+      "liters": 0.17
+    }
   },
   {
     "id": "apple",
@@ -8963,6 +8968,13 @@
       "dose": 8,
       "emptyKg": 0.044,
       "density": 1.02
+    },
+    "estimated": [
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "shampoo",
+      "liters": 0.35
     }
   },
   {
@@ -9117,8 +9129,13 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "detergent",
+      "liters": 0.5
+    }
   },
   {
     "id": "bleach",
@@ -9145,8 +9162,13 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "bleach",
+      "liters": 1
+    }
   },
   {
     "id": "sponge",
@@ -9749,7 +9771,14 @@
     "stack": 1,
     "shape": "can",
     "color": 15261904,
-    "rarity": "common"
+    "rarity": "common",
+    "estimated": [
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "paint",
+      "liters": 3.6
+    }
   },
   {
     "id": "ice_pack",
@@ -10109,8 +10138,13 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "disinfectant",
+      "liters": 0.5
+    }
   },
   {
     "id": "seasoning",
@@ -10330,8 +10364,12 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "powder"
+    ],
+    "powder": {
+      "color": 15659508
+    }
   },
   {
     "id": "broom",
@@ -10443,8 +10481,13 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "fabric_softener",
+      "liters": 2
+    }
   },
   {
     "id": "clothespins",
