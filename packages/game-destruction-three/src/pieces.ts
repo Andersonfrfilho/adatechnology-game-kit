@@ -563,13 +563,13 @@ export class PieceSystem {
    * Hangs a piece on a hinge at `point` (world): that point of it stays where it is while the rest swings down about it, as a shelf that lost the side at one end swings on
    * the screw at the other and pours what lay on it off its free end. It lets go past `HINGE_RELEASE` or `HINGE_SECONDS`. On the engine it is a hinge joint to a fixed anchor (`EnginePieces.hang`).
    */
-  hinge(body: PieceBody, point: Vec3, plastic?: { readonly moment: number; readonly release: number; readonly toward: Vec3 }): void {
+  hinge(body: PieceBody, point: Vec3, plastic?: { readonly moment: number; readonly release: number; readonly toward: Vec3; readonly stub?: { readonly object: string; readonly part: string } }): void {
     const c = this.centerOf(body, this.p)
     const q = body.root.quaternion
     const local = this.ax.set(point[0] - c.x, point[1] - c.y, point[2] - c.z).applyQuaternion(this.dq.copy(q).invert())
     body.hinge = {
       point: [point[0], point[1], point[2]], local: [local.x, local.y, local.z], from: [q.x, q.y, q.z, q.w], seconds: HINGE_SECONDS,
-      ...(plastic ? { plastic: { moment: plastic.moment, release: plastic.release, toward: [plastic.toward[0], plastic.toward[1], plastic.toward[2]] as Vec3 } } : {}),
+      ...(plastic ? { plastic: { moment: plastic.moment, release: plastic.release, toward: [plastic.toward[0], plastic.toward[1], plastic.toward[2]] as Vec3, ...(plastic.stub ? { stub: { ...plastic.stub } } : {}) } } : {}),
     }
     body.sleeping = false
   }
