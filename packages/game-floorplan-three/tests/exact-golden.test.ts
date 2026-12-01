@@ -72,9 +72,11 @@ cases.push(['destruction/spall', () => destroyed(({ world, d }) => world.hitPart
 // fracture once more when a bonded plate came to break by its own resistance (the sidewalk, the baseboard) and ceramic to shatter off the piece a round lands on
 // breach and fracture once more when the grit of a gap came to fall from the rim left over it, not from its middle (fewer trickles draw fewer random numbers)
 // fracture once more when the engine stopped dropping the ghost contact at the seam of two ground tiles (spec 008 T3.5, owner's decision 2026-11-27): the debris now crosses it (13 of 908 nodes)
-// breach, spall and fracture once more when debris on its first way through the air stopped holding what crosses it (`pileUnder`): the same objects, the chips that
-// were stood on one another in the air lying on the floor. That change alone moves the three (each cause was put on main by itself: the rule of rest and the
-// elastic data of MDF and plywood leave every house as recorded)
+// breach, spall and fracture once more when a chip came to be lifted only onto a piece it was already over, not onto one it reached sideways (#719): the chips that
+// climbed the side of an awake piece now bounce off it; the same objects, only where the chips rest changes
+// breach, spall and fracture once more when debris on its first way through the air stopped holding what crosses it (`pileUnder`, spec 023): the same objects, the
+// chips that were stood on one another in the air lying on the floor. That change alone moves the three (each cause was put on main by itself: the rule of rest and
+// the elastic data of MDF and plywood leave every house as recorded)
 cases.push(['destruction/fracture', () => destroyed(({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }))])
 // the specimens include rural typologies: their pack is registered when the first specimen is drawn (after the houses)
 let rural = false

@@ -582,7 +582,10 @@ interface Frame {
 
 interface Solved {
   readonly u: Float64Array
-  readonly k: Float64Array
+  /** The frame's own stiffness, without the floor: the floor holds the feet and stores nothing (`released`). */
+  readonly structure: Float64Array
+  /** The weights on its nodes. */
+  readonly load: Float64Array
   readonly holding: Support[]
   readonly masses: MassPoint[]
   readonly standing: ReadonlySet<string>
@@ -781,7 +784,16 @@ export function assemblyFlex(input: AssemblyFlexInput): AssemblyFlex | null {
     for (let i = 0; i < n; i++) delta[i] = after.u[i]! - before.u[i]!
     // the parts that went take their own nodes with them
     for (const beam of beams.values()) if (!after.standing.has(beam.part.id)) for (const node of beam.nodes) for (const dof of dofsOf(node)) delta[dof] = 0
-    released = frame.shape.halfQuadratic(after.k, delta)
+    // the drop in what the frame stores and the height of its weights from the shape it had to the one it settles in; the floor only holds its feet. Measured with the
+    // floor's own springs, a foot that slid before and grips now (or one that was lifted and is held) counted a million joules of a spring that does not exist
+    const potential = (x: Float64Array): number => {
+      let height = 0
+      for (let i = 0; i < n; i++) height += after.load[i]! * x[i]!
+      return frame.shape.halfQuadratic(after.structure, x) - height
+    }
+    const had = new Float64Array(n)
+    for (let i = 0; i < n; i++) had[i] = after.u[i]! - delta[i]!
+    released = Math.max(0, potential(had) - potential(after.u))
     spin = spinOf({ frame, after, delta, released, centre: allCentre, mass: all, floor, g })
   }
 
@@ -1026,8 +1038,7 @@ function solveFrame(frame: Frame, input: AssemblyFlexInput, joints: readonly Fle
     if (worst > MECHANISM) return null
     const holding = feet.filter((_, index) => holds[index])
     if (holding.length < 3) return null
-    build(structure)
-    return { u: u.slice(), k: k.slice(), holding, masses, standing }
+    return { u: u.slice(), structure, load: f, holding, masses, standing }
   }
   return null
 }

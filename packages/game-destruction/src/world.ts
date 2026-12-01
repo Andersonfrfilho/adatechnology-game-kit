@@ -5,7 +5,7 @@ import { chainDelayOf, drawChainDelay, FIRE_PRIME_C, shotDamageFractionOf } from
 import type { ChainTrigger } from './chain'
 import { planFragments } from './fracture'
 import type { PlannedFragment } from './fracture'
-import { cellsOutside, cellsWithin, clumpUnits, holeInBox, marksInBox, planeAxes, unitGrid, unitRowsWithin, unsupportedCells } from './breach'
+import { BREACH_GRID_CAP, cellsOutside, cellsWithin, clumpUnits, holeInBox, marksInBox, planeAxes, unitGrid, unitRowsWithin, unsupportedCells } from './breach'
 import type { LocalHole, UnitCell } from './breach'
 import { buildPartGrid, PART_GRID_MIN_PARTS } from './part-grid'
 import type { PartGrid } from './part-grid'
@@ -191,7 +191,6 @@ const TEAR_JOULES = 150
 const STRIP_THICKNESS = 0.0015
 /** Unit-sized fragments of a whole wall: at most this many times `maxFragments`. A breach picks its units from a grid of up to `BREACH_GRID_CAP`. */
 const UNIT_FRAGMENT_FACTOR = 4
-const BREACH_GRID_CAP = 4096
 /** How fast (m/s) the bricks of a wall that lost its support leave it: they come down where they stand, not thrown. */
 const MASONRY_CRUMBLE_SPEED = 0.6
 /** Share of the speed at the ground of a panel turning over about its foot that its crumbled units leave with, and the lowest masonry (m) that goes over. */

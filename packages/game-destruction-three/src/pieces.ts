@@ -322,6 +322,11 @@ export class PieceSystem {
   private measures = 0
   /** `apartDeep`'s marked pairs, kept from one update to the next, and the pieces it has already looked at when they were born. */
   private readonly apartKeys = new Set<string>()
+  /**
+   * The pieces of each marked pair (`apartKeys`) that were born in it: only they are put apart. One that stood there already (a book riding a falling bookcase, a splinter
+   * of a shelf made inside it) is where the engine has it; moved out of the splinter by the kit, it was moved 4 cm into the side of the case beside it.
+   */
+  private readonly apartBorn = new Map<string, readonly PieceBody[]>()
   /** Pieces torn apart by a joint that tears (a wire and the pole it hung from): the engine leaves each pair alone for good, by `apartKey`. */
   private readonly tethered = new Set<string>()
   /** The object ids alive in this update (`apartAll`), kept to make no set per frame. */
@@ -493,7 +498,10 @@ export class PieceSystem {
     for (const b of born) {
       for (const o of this.list) {
         if (o === b || (born.includes(o) && o.objectId < b.objectId)) continue
-        if (this.bornApart(b, o)) keys.add(apartKey(b.objectId, o.objectId))
+        if (!this.bornApart(b, o)) continue
+        const key = apartKey(b.objectId, o.objectId)
+        keys.add(key)
+        this.apartBorn.set(key, born.includes(o) ? [b, o] : [b])
       }
     }
     if (keys.size === 0) return keys
@@ -506,11 +514,13 @@ export class PieceSystem {
       const hit = a && b ? this.deepContact(a, b) : null
       if (!a || !b || !hit) {
         keys.delete(key)
+        this.apartBorn.delete(key)
         continue
       }
-      const ima = a.held || a.sleeping ? 0 : 1 / a.mass
-      const imb = b.held || b.sleeping ? 0 : 1 / b.mass
-      this.slideApart(a, b, ima, imb, hit)
+      const bornIn = this.apartBorn.get(key)
+      const ima = a.held || a.sleeping || (bornIn && !bornIn.includes(a)) ? 0 : 1 / a.mass
+      const imb = b.held || b.sleeping || (bornIn && !bornIn.includes(b)) ? 0 : 1 / b.mass
+      if (ima + imb > 0) this.slideApart(a, b, ima, imb, hit)
     }
     this.applyPushes(dt, this.apartSteps)
     return keys
@@ -560,13 +570,13 @@ export class PieceSystem {
    * Hangs a piece on a hinge at `point` (world): that point of it stays where it is while the rest swings down about it, as a shelf that lost the side at one end swings on
    * the screw at the other and pours what lay on it off its free end. It lets go past `HINGE_RELEASE` or `HINGE_SECONDS`. On the engine it is a hinge joint to a fixed anchor (`EnginePieces.hang`).
    */
-  hinge(body: PieceBody, point: Vec3, plastic?: { readonly moment: number; readonly release: number; readonly toward: Vec3 }): void {
+  hinge(body: PieceBody, point: Vec3, plastic?: { readonly moment: number; readonly release: number; readonly toward: Vec3; readonly stub?: { readonly object: string; readonly part: string } }): void {
     const c = this.centerOf(body, this.p)
     const q = body.root.quaternion
     const local = this.ax.set(point[0] - c.x, point[1] - c.y, point[2] - c.z).applyQuaternion(this.dq.copy(q).invert())
     body.hinge = {
       point: [point[0], point[1], point[2]], local: [local.x, local.y, local.z], from: [q.x, q.y, q.z, q.w], seconds: HINGE_SECONDS,
-      ...(plastic ? { plastic: { moment: plastic.moment, release: plastic.release, toward: [plastic.toward[0], plastic.toward[1], plastic.toward[2]] as Vec3 } } : {}),
+      ...(plastic ? { plastic: { moment: plastic.moment, release: plastic.release, toward: [plastic.toward[0], plastic.toward[1], plastic.toward[2]] as Vec3, ...(plastic.stub ? { stub: { ...plastic.stub } } : {}) } } : {}),
     }
     body.sleeping = false
   }
@@ -681,6 +691,8 @@ export class PieceSystem {
     this.surfacesOf.clear()
     this.collideSteps.clear()
     this.apartSteps.clear()
+    this.apartKeys.clear()
+    this.apartBorn.clear()
     this.surfaceGrid.clear()
     this.cellIndex.clear()
     this.cellLists.length = 0

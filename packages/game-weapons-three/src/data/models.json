@@ -268,7 +268,8 @@
       "hgFrac": 0.9,
       "rail": 1,
       "scope": 1,
-      "rpm": 1100
+      "rpm": 1100,
+      "eject": "down"
     }
   },
   "thompson_m1a1": {
@@ -419,7 +420,8 @@
     "length": 660,
     "barrel": 470,
     "options": {
-      "shot": 1
+      "shot": 1,
+      "eject": "down"
     }
   },
   "saiga_12": {
@@ -1609,7 +1611,8 @@
       "fore": 0.55,
       "gas": 1,
       "charge": 1,
-      "bayo": 1
+      "bayo": 1,
+      "eject": "up"
     },
     "variantOf": "sks"
   },
@@ -1797,7 +1800,8 @@
       "fore": 0,
       "bands": 1,
       "br": 0.012,
-      "m1887": 1
+      "m1887": 1,
+      "eject": "up"
     },
     "variantOf": "winchester_1894"
   },

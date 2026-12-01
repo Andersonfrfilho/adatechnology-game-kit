@@ -83,8 +83,8 @@ describe('every piece of furniture of the catalogue, broken to the end', () => {
     for (const type of types) {
       const what = unsettled(type)
       if (what) found[type] = what
-      // the catalogue takes a minute in one stretch: the runner's reply to the worker is read between two pieces, before its 60 s timer fires
-      await new Promise((resolve) => setImmediate(resolve))
+      // the whole catalogue is a minute of steps: the worker reads vitest's replies between two pieces, or vitest gives up on it after 60 s
+      await new Promise<void>((resolve) => setImmediate(resolve))
     }
     expect(found).toEqual(KNOWN)
   })

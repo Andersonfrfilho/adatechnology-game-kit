@@ -10,6 +10,9 @@ export interface UnitCell {
 /** The two axes a wall spreads along: height is local y unless the part is thin along y (a slab), then x and z. */
 export const planeAxes = (thin: number): [number, number] => (thin === 1 ? [0, 2] : [thin === 0 ? 2 : 0, 1])
 
+/** Most units a breach picks from in one part (`unitGrid`'s `cap`): a larger part is laid in merged units, so a whole floor slab stays a drawable number of them. */
+export const BREACH_GRID_CAP = 4096
+
 /**
  * Every unit of the wall laid in `bond`: rows along the plane's second axis, running bond shifts odd rows by half a unit, edge units are cut to
  * the wall. More than `cap` units are merged into bigger ones (the same bond) so a whole wall stays a drawable number of fragments.
@@ -144,10 +147,10 @@ const MIN_BEARING_SHARE = 0.25
  * above it comes down, as it does over an opening without a lintel; at the free end of a wall, all that hangs over the hole. A unit that keeps only a
  * corner of its bed (less than `MIN_BEARING_SHARE` of a unit) does not bear: the mortar of a joint does not hold its moment. A unit between two standing
  * units of its course is wedged by its head joints, so a gap of two units does not drop the one over it. A slab (thin along y)
- * has no bottom row: none.
+ * has no bottom row: it is held at its edges, and its blocks hang from them by the steel through them (`unheldSlabCells`).
  */
 export const unsupportedCells = (cells: readonly UnitCell[], thin: number, dims: Vec3, standing: (index: number) => boolean): number[] => {
-  if (thin === 1) return []
+  if (thin === 1) return unheldSlabCells(cells, dims, standing)
   const [u, v] = planeAxes(thin)
   const bottom = -dims[v] / 2
   const layout = rowLayoutOf(cells, thin, bottom)
@@ -201,6 +204,56 @@ export const unsupportedCells = (cells: readonly UnitCell[], thin: number, dims:
   const loose: number[] = []
   for (const row of rows.values()) for (const i of row) if (!held.has(i)) loose.push(i)
   return loose
+}
+
+const slabGrids = new WeakMap<readonly UnitCell[], { readonly columns: number; readonly rows: number; readonly place: Int32Array }>()
+/** The column and row of each block of a slab's grid (`place[2i]`, `place[2i + 1]`), kept for the grid: numbered by their centres rounded to 0.1 mm. */
+function slabGridOf(cells: readonly UnitCell[]): { readonly columns: number; readonly rows: number; readonly place: Int32Array } {
+  const known = slabGrids.get(cells)
+  if (known && known.place.length === cells.length * 2) return known
+  const [u, v] = planeAxes(1)
+  const round = (x: number): number => Math.round(x * 1e4)
+  const columns = [...new Set(cells.map((cell) => round(cell.center[u])))].sort((a, b) => a - b)
+  const rows = [...new Set(cells.map((cell) => round(cell.center[v])))].sort((a, b) => a - b)
+  const columnOf = new Map(columns.map((c, k) => [c, k])), rowOf = new Map(rows.map((r, k) => [r, k]))
+  const place = new Int32Array(cells.length * 2)
+  cells.forEach((cell, i) => { place[i * 2] = columnOf.get(round(cell.center[u]))!; place[i * 2 + 1] = rowOf.get(round(cell.center[v]))! })
+  const grid = { columns: columns.length, rows: rows.length, place }
+  slabGrids.set(cells, grid)
+  return grid
+}
+
+/**
+ * The blocks of a slab (thin along y) still standing that no longer hang from its edges: a slab rests on the beams or walls round it, and a block stays while
+ * a path of standing blocks, each beside the next across a face (the mesh of steel runs through them both ways), reaches one at its edge. A ring of
+ * blocks knocked out round an island drops the island; a hole at a corner or by an edge drops nothing that still has a way round it.
+ */
+export const unheldSlabCells = (cells: readonly UnitCell[], dims: Vec3, standing: (index: number) => boolean): number[] => {
+  const [u, v] = planeAxes(1)
+  const edge = (cell: UnitCell): boolean =>
+    cell.center[u] - cell.size[u] / 2 <= -dims[u] / 2 + JOINT_GAP || cell.center[u] + cell.size[u] / 2 >= dims[u] / 2 - JOINT_GAP
+    || cell.center[v] - cell.size[v] / 2 <= -dims[v] / 2 + JOINT_GAP || cell.center[v] + cell.size[v] / 2 >= dims[v] / 2 - JOINT_GAP
+  // the grid is stack bond on the slab: a block's neighbours across a face are the next column or row of its own (the edge ones are cut narrower)
+  const { columns, rows, place } = slabGridOf(cells)
+  const at = new Map<number, number>()
+  for (let i = 0; i < cells.length; i++) if (standing(i)) at.set(place[i * 2 + 1]! * columns + place[i * 2]!, i)
+  const held = new Uint8Array(cells.length)
+  const queue: number[] = []
+  for (const i of at.values()) if (edge(cells[i]!)) { held[i] = 1; queue.push(i) }
+  while (queue.length > 0) {
+    const i = queue.pop()!
+    const c = place[i * 2]!, r = place[i * 2 + 1]!
+    for (const [nc, nr] of [[c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1]] as const) {
+      if (nc < 0 || nr < 0 || nc >= columns || nr >= rows) continue
+      const j = at.get(nr * columns + nc)
+      if (j === undefined || held[j] === 1) continue
+      held[j] = 1
+      queue.push(j)
+    }
+  }
+  const loose: number[] = []
+  for (const i of at.values()) if (held[i] !== 1) loose.push(i)
+  return loose.sort((a, b) => a - b)
 }
 
 /**

@@ -1,5 +1,6 @@
 import type * as THREE_NS from 'three'
 
+import type { ModelParts } from '../models/types'
 import type { HandAnchor } from './hand-hold'
 
 /**
@@ -34,6 +35,9 @@ export const VIEW_HOLD: Readonly<Record<ViewHoldKind, Hold>> = {
   // the lens of the long guns and the tools: a gun beside a blade in the other hand is drawn through the same one
   dual: { grip: [0.19, -0.2, -0.4], fov: 84, sights: { distance: 0.42, fromRear: 0.02 } },
 }
+
+/** How a model is held in the view: two weapons in the hands, or a model of another family, a rocket launcher or a gun carried at the hip, each have a hold of their own. */
+export const viewKindOf = (parts: Pick<ModelParts, 'family' | 'carry'>, oneHand: boolean): ViewHoldKind => (oneHand ? 'dual' : parts.carry === 'hip' ? 'hip' : parts.family === 'pistol' || parts.family === 'revolver' ? 'handgun' : parts.family === 'rocket' ? 'launcher' : 'long')
 
 /** A gun with no grip anchor: the rear of its bore, from the eye. */
 const NO_GRIP_REAR = [0.2, -0.24, -0.12] as const

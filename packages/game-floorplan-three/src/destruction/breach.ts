@@ -1,4 +1,5 @@
 import { DEFERRED_QUEUE_ID, drainDetached } from '@adatechnology/game-contracts'
+import { BREACH_GRID_CAP } from '@adatechnology/game-destruction'
 import { markPositionsWritten } from '@adatechnology/game-shapes-three'
 import type * as THREE_NS from 'three'
 import type { DeferredQueue, DestructionEvent, PartUnits } from '@adatechnology/game-contracts'
@@ -8,6 +9,8 @@ import type { BreachChange, BreachViewOptions, HouseStructurePart, StructureRang
 import { indexSpansAlong } from './span-index.js'
 import { isCoreThrough, isPlasterGone, stampMask } from './stamp-mask.js'
 import { publishSolids, standingSolids, withdrawSolids } from './standing-solids.js'
+import { extentOf, planeAxesOf, pointOf } from './plane-axes.js'
+import type { PlaneAxes } from './plane-axes.js'
 export type { BreachViewOptions }
 
 /**
@@ -55,6 +58,8 @@ const MASK_TEXEL = 0.02
 /** Plaster (or concrete cover) that breaks off around a hole: the least and the extra a ragged edge adds, in metres. */
 const SPALL_MIN = 0.025, SPALL_RAGGED = 0.045
 const PLASTER_REACH = { least: SPALL_MIN, band: SPALL_RAGGED } as const
+/** Gap between two blocks of cast concrete laid bare (metres): drawn touching, their faces lay back to back in one plane. */
+const CAST_GAP = 0.002
 /** Depth of the plaster over the units: what is seen inside the edge of a hole is the units this far behind the face. */
 const COVER = 0.015
 /** The lumps of concrete left on a member's bars where its blocks broke off: how far in from its faces the bars run, how many a block can leave on each bar, the chance of each and their size (m). */
@@ -93,7 +98,8 @@ interface WallMask {
   texture: THREE_NS.DataTexture
   w: number
   h: number
-  alongU: boolean
+  /** The plane of the mask: `along` from `start` over `len`, `up` from `y0` over `height` (up the wall, or across a slab lying flat). */
+  axes: PlaneAxes
   start: number
   len: number
   y0: number
@@ -143,6 +149,28 @@ export function clipToBox(unit: UnitBox, box: readonly number[]): UnitBox | null
  * units are missing or broken. The rest of the wall stays exactly as the house painted it. At LOD 1 and 2 the wall goes back to its box (the
  * renderer's patch marks the damage). Fragments, spalling and the rebar cage belong to the destruction renderer.
  */
+/** The unit vector of an axis, for a shader that reads a coordinate as `dot(position, axis)`. */
+const axisVector = (axis: number): [number, number, number] => [axis === 0 ? 1 : 0, axis === 1 ? 1 : 0, axis === 2 ? 1 : 0]
+
+/** A unit box from its centre and size along the plane's axes (along, up, across). */
+function unitBoxOf(axes: PlaneAxes, centre: readonly [number, number, number], size: readonly [number, number, number], colour: number): UnitBox {
+  const [x, y, z] = pointOf(axes, centre[0], centre[1], centre[2]), [sx, sy, sz] = pointOf(axes, size[0], size[1], size[2])
+  return { x, y, z, sx, sy, sz, colour }
+}
+
+/**
+ * Inside the coat of a part drawn by a view (`bounds`, house space): the coat closes a wall at its two ends and over its top, a slab lying flat at its four edges, so a
+ * unit laid bare stops under it there as it does under the faces (`COVER`), or its face lies in the plane of the coat's and the two fight (CLAUDE.md §13).
+ */
+function coatedInside(bounds: readonly number[], axes: PlaneAxes): number[] {
+  const inner = [...bounds]
+  inner[axes.along] = bounds[axes.along]! + COVER
+  inner[axes.along + 3] = bounds[axes.along + 3]! - COVER
+  inner[axes.up + 3] = bounds[axes.up + 3]! - COVER
+  if (axes.up !== 1) inner[axes.up] = bounds[axes.up]! + COVER
+  return inner
+}
+
 export function installDestructionBreach(K: Kernel, _shared: Shared): void {
   const { THREE, fragmentMaterial, invalidate, invalidateShadow } = K
 
@@ -318,14 +346,16 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
      * The units of a part: one cell per unit of its courses (running or stack bond), up from `y0`, along the host wall (`mask`) from the wall's start: a beam
      * on the wall starts where the wall does, a pillar in the wall where it stands along it.
      */
-    function cells(part: HouseStructurePart, units: PartUnits, mask: { alongU: boolean; start: number }) {
-      const [u0, v0, u1, v1] = part.aabb
-      const alongU = mask.alongU
-      const len = alongU ? u1 - u0 : v1 - v0
-      const offset = (alongU ? u0 : v0) - mask.start
-      const [ul, uh] = units.size
-      const rows = Math.max(1, Math.round((part.y1 - part.y0) / uh))
-      const rowH = (part.y1 - part.y0) / rows
+    function cells(part: HouseStructurePart, units: PartUnits, mask: { axes: PlaneAxes; start: number }) {
+      const [a0, a1] = extentOf(part, mask.axes.along), [up0, up1] = extentOf(part, mask.axes.up)
+      const len = a1 - a0
+      const offset = a0 - mask.start
+      // a part with more units than the world's grid takes is laid, as the world lays it (`unitGrid`), in merged units: a whole floor slab in blocks of 10 cm was
+      // tens of thousands of cells a hit
+      const merge = Math.max(1, Math.ceil(Math.sqrt((Math.max(1, Math.round((up1 - up0) / units.size[1])) * Math.max(1, Math.round(len / units.size[0]))) / BREACH_GRID_CAP)))
+      const ul = units.size[0] * merge, uh = units.size[1] * merge
+      const rows = Math.max(1, Math.round((up1 - up0) / uh))
+      const rowH = (up1 - up0) / rows
       const per = Math.max(1, Math.round(len / ul))
       const w = len / per
       const out: { a: number; b: number; y0: number; y1: number; r: number; i: number }[] = []
@@ -333,7 +363,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
         const shift = units.bond === 'running' && (r & 1) ? w / 2 : 0
         for (let i = 0; i < per + (shift ? 1 : 0); i++) {
           const a = Math.max(0, i * w - shift), b = Math.min(len, i * w - shift + w)
-          if (b - a > 1e-3) out.push({ a: offset + a, b: offset + b, y0: part.y0 + r * rowH, y1: part.y0 + (r + 1) * rowH, r, i })
+          if (b - a > 1e-3) out.push({ a: offset + a, b: offset + b, y0: up0 + r * rowH, y1: up0 + (r + 1) * rowH, r, i })
         }
       }
       return out
@@ -425,10 +455,10 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
      * The along range of the host wall (from its start) where pillars stand in it, drawn by the wall or by their own mesh: no brick of the wall is drawn
      * there, even once the pillar's concrete is gone (its cage is left).
      */
-    const pillarSpans = (view: { host: string; mask: { alongU: boolean; start: number } }): { a: number; b: number; y0: number; y1: number }[] =>
+    const pillarSpans = (view: { host: string; mask: { axes: PlaneAxes; start: number } }): { a: number; b: number; y0: number; y1: number }[] =>
       structure.parts.filter((q: { id: string; role: string; aabb: number[]; y0: number; y1: number }) => q.role === 'column' && wallsAround(q).includes(view.host)).map((q: { aabb: number[]; y0: number; y1: number }) => {
-        const a = (view.mask.alongU ? q.aabb[0] : q.aabb[1]) - view.mask.start, b = (view.mask.alongU ? q.aabb[2] : q.aabb[3]) - view.mask.start
-        return { a, b, y0: q.y0, y1: q.y1 }
+        const [from, to] = extentOf(q, view.mask.axes.along), [y0, y1] = extentOf(q, view.mask.axes.up)
+        return { a: from - view.mask.start, b: to - view.mask.start, y0, y1 }
       })
 
     /**
@@ -493,13 +523,14 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
         sh.uniforms.uToHouse = toHouse
         sh.uniforms.uMask = { value: mask.texture }
         sh.uniforms.uMaskRect = { value: mask.rect }
-        sh.uniforms.uMaskAlongX = { value: mask.alongU ? 1 : 0 }
+        sh.uniforms.uMaskAlong = { value: axisVector(mask.axes.along) }
+        sh.uniforms.uMaskUp = { value: axisVector(mask.axes.up) }
         sh.vertexShader = sh.vertexShader
           .replace('void main() {', 'uniform mat4 uToHouse;\nvarying vec3 vHousePos;\nvoid main() {')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHousePos = (uToHouse * vec4(transformed, 1.0)).xyz;')
         sh.fragmentShader = sh.fragmentShader
-          .replace('void main() {', 'uniform sampler2D uMask;\nuniform vec4 uMaskRect;\nuniform float uMaskAlongX;\nvarying vec3 vHousePos;\nvoid main() {\n'
-            + '  vec2 mUv = vec2(((uMaskAlongX > 0.5 ? vHousePos.x : vHousePos.z) - uMaskRect.x) / uMaskRect.z, (vHousePos.y - uMaskRect.y) / uMaskRect.w);\n'
+          .replace('void main() {', 'uniform sampler2D uMask;\nuniform vec4 uMaskRect;\nuniform vec3 uMaskAlong;\nuniform vec3 uMaskUp;\nvarying vec3 vHousePos;\nvoid main() {\n'
+            + '  vec2 mUv = vec2((dot(vHousePos, uMaskAlong) - uMaskRect.x) / uMaskRect.z, (dot(vHousePos, uMaskUp) - uMaskRect.y) / uMaskRect.w);\n'
             + '  if (mUv.x >= 0.0 && mUv.x <= 1.0 && mUv.y >= 0.0 && mUv.y <= 1.0 && texture2D(uMask, mUv).r > 0.5) discard;')
       }
       material.customProgramCacheKey = () => 'breachMask' + (base.customProgramCacheKey?.() ?? '')
@@ -509,7 +540,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       // a mark that lands on the wall where it is cut goes on what is behind (the decals of the destruction renderer ask this)
       mesh.userData.cutAt = (p: { x: number; y: number; z: number }) => {
         const v = local([p.x, p.y, p.z])
-        const i = Math.floor(((mask.alongU ? v[0] : v[2]) - mask.start) / mask.len * mask.w), j = Math.floor((v[1] - mask.y0) / mask.height * mask.h)
+        const i = Math.floor((v[mask.axes.along]! - mask.start) / mask.len * mask.w), j = Math.floor((v[mask.axes.up]! - mask.y0) / mask.height * mask.h)
         return i >= 0 && i < mask.w && j >= 0 && j < mask.h && mask.data[j * mask.w + i] > 127
       }
       mesh.position.copy(it.mesh.position); mesh.quaternion.copy(it.mesh.quaternion); mesh.scale.copy(it.mesh.scale)
@@ -536,13 +567,14 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       material.onBeforeCompile = (sh: THREE_NS.WebGLProgramParametersWithUniforms) => {
         sh.uniforms.uCore = { value: core.texture }
         sh.uniforms.uCoreRect = { value: core.rect }
-        sh.uniforms.uCoreAlongX = { value: core.alongU ? 1 : 0 }
+        sh.uniforms.uCoreAlong = { value: axisVector(core.axes.along) }
+        sh.uniforms.uCoreUp = { value: axisVector(core.axes.up) }
         sh.vertexShader = sh.vertexShader
           .replace('void main() {', 'varying vec3 vHousePos;\nvoid main() {')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\nvHousePos = (instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\nvHousePos = transformed;\n#endif')
         sh.fragmentShader = sh.fragmentShader
-          .replace('void main() {', 'uniform sampler2D uCore;\nuniform vec4 uCoreRect;\nuniform float uCoreAlongX;\nvarying vec3 vHousePos;\nvoid main() {\n'
-            + '  vec2 cUv = vec2(((uCoreAlongX > 0.5 ? vHousePos.x : vHousePos.z) - uCoreRect.x) / uCoreRect.z, (vHousePos.y - uCoreRect.y) / uCoreRect.w);\n'
+          .replace('void main() {', 'uniform sampler2D uCore;\nuniform vec4 uCoreRect;\nuniform vec3 uCoreAlong;\nuniform vec3 uCoreUp;\nvarying vec3 vHousePos;\nvoid main() {\n'
+            + '  vec2 cUv = vec2((dot(vHousePos, uCoreAlong) - uCoreRect.x) / uCoreRect.z, (dot(vHousePos, uCoreUp) - uCoreRect.y) / uCoreRect.w);\n'
             + '  if (cUv.x >= 0.0 && cUv.x <= 1.0 && cUv.y >= 0.0 && cUv.y <= 1.0 && texture2D(uCore, cUv).r > 0.5) discard;')
           .replace('#include <color_fragment>', '#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb *= 0.55;')
       }
@@ -568,15 +600,15 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
     /** The mask in the plane of the host wall (along the wall × height), spanning the host and the beams it draws. */
     function maskOf(hostId: string, parts: string[]): WallMask {
       const host = structure.byId.get(hostId)!
-      const [u0, v0, u1, v1] = host.aabb
-      const alongU = u1 - u0 >= v1 - v0
-      const y0 = Math.min(...parts.map((id) => structure.byId.get(id)!.y0)), y1 = Math.max(...parts.map((id) => structure.byId.get(id)!.y1))
-      const len = alongU ? u1 - u0 : v1 - v0
+      const axes = planeAxesOf(host)
+      const [start, end] = extentOf(host, axes.along)
+      const y0 = Math.min(...parts.map((id) => extentOf(structure.byId.get(id)!, axes.up)[0])), y1 = Math.max(...parts.map((id) => extentOf(structure.byId.get(id)!, axes.up)[1]))
+      const len = end - start
       const w = Math.max(2, Math.min(2048, Math.ceil(len / MASK_TEXEL))), h = Math.max(2, Math.min(1024, Math.ceil((y1 - y0) / MASK_TEXEL)))
       const data = new Uint8Array(w * h)
       const texture = new THREE.DataTexture(data, w, h, THREE.RedFormat)
       texture.magFilter = THREE.LinearFilter; texture.minFilter = THREE.LinearFilter; texture.needsUpdate = true
-      return { data, texture, w, h, alongU, start: alongU ? u0 : v0, len, y0, height: y1 - y0, rect: new THREE.Vector4(alongU ? u0 : v0, y0, len, y1 - y0) }
+      return { data, texture, w, h, axes, start, len, y0, height: y1 - y0, rect: new THREE.Vector4(start, y0, len, y1 - y0) }
     }
 
     /** A brick cut at the faces of the pillars it meets (the wall is laid against the pillar); nothing when it lies inside one. */
@@ -619,14 +651,15 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
      */
     function splitUnits(view: WallView, id: string, around: { pillars: readonly { a: number; b: number; y0: number; y1: number }[]; gaps: readonly Span[] }) {
       const { mask } = view
-      const along = (p: number[]) => (mask.alongU ? p[0]! : p[2]!) - mask.start
+      const along = (p: number[]) => p[mask.axes.along]! - mask.start
+      const upOf = (p: number[]) => p[mask.axes.up]!
       const part = structure.byId.get(id)!, units = specOf(id)!.units!, chips = view.chips.get(id)!, opening = view.openings.get(id)
       // the bricks stop at the pillars standing in the wall (the concrete is cast between them); a part that broke or fell has none left
       const own = cells(part, units, mask)
       const all = (id === view.host ? own.flatMap((c) => besidePillars(c, around.pillars)) : own).flatMap((c) => outsideGaps(c, around.gaps))
       const holes: typeof all = [], kept: typeof all = []
       if (view.fallen.has(id)) return { all, kept, holes: all, boxes: [] }
-      const boxes = chips.map((k) => ({ s0: along(k.center) - k.along, s1: along(k.center) + k.along, y0: k.center[1]! - k.up, y1: k.center[1]! + k.up }))
+      const boxes = chips.map((k) => ({ s0: along(k.center) - k.along, s1: along(k.center) + k.along, y0: upOf(k.center) - k.up, y1: upOf(k.center) + k.up }))
       // the world's units and the drawn bricks do not share joints (its units are merged and shifted by bond): a brick goes when the world took most
       // of it and the unit under its middle, or it is drawn hanging where the world has nothing
       const gone = (c: Span) => {
@@ -636,7 +669,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
         const s = (c.a + c.b) / 2, y = (c.y0 + c.y1) / 2
         return share >= 0.5 && over.some((k) => s >= k.s0 && s <= k.s1 && y >= k.y0 && y <= k.y1)
       }
-      const open = (c: Span) => gone(c) || (opening !== undefined && Math.hypot((c.a + c.b) / 2 - along(opening.center), (c.y0 + c.y1) / 2 - opening.center[1]!) < opening.radius)
+      const open = (c: Span) => gone(c) || (opening !== undefined && Math.hypot((c.a + c.b) / 2 - along(opening.center), (c.y0 + c.y1) / 2 - upOf(opening.center)) < opening.radius)
       for (const c of all) (open(c) ? holes : kept).push(c)
       return { all, kept, holes, boxes }
     }
@@ -656,15 +689,16 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
     function publishStanding(view: WallView): void {
       if (!view.saved) return
       const { mask } = view
-      const along = (p: number[]) => (mask.alongU ? p[0]! : p[2]!) - mask.start
+      const along = (p: number[]) => p[mask.axes.along]! - mask.start
+      const upOf = (p: number[]) => p[mask.axes.up]!
       const parts = view.parts.map((id) => {
         const part = structure.byId.get(id)!
-        const thick = mask.alongU ? part.aabb[3]! - part.aabb[1]! : part.aabb[2]! - part.aabb[0]!
-        const mid = mask.alongU ? (part.aabb[1]! + part.aabb[3]!) / 2 : (part.aabb[0]! + part.aabb[2]!) / 2
-        const gone = (view.chips.get(id) ?? []).map((k) => ({ a: along(k.center) - k.along, b: along(k.center) + k.along, y0: k.center[1]! - k.up, y1: k.center[1]! + k.up }))
+        const [across0, across1] = extentOf(part, mask.axes.across)
+        const thick = across1 - across0, mid = (across0 + across1) / 2
+        const gone = (view.chips.get(id) ?? []).map((k) => ({ a: along(k.center) - k.along, b: along(k.center) + k.along, y0: upOf(k.center) - k.up, y1: upOf(k.center) + k.up }))
         return { spans: view.kept.get(id) ?? [], gone, thick, mid }
       })
-      const line = { alongU: mask.alongU, start: mask.start, open: view.core }
+      const line = { axes: mask.axes, start: mask.start, open: view.core }
       view.items.forEach((it, k) => publishSolids(it.mesh, it.v0, it.v1, k === 0 ? standingSolids(THREE, house, it.mesh, line, parts) : []))
     }
 
@@ -675,7 +709,8 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
      */
     function paint(view: WallView) {
       const { mask, core } = view
-      const along = (p: number[]) => (mask.alongU ? p[0]! : p[2]!) - mask.start
+      const along = (p: number[]) => p[mask.axes.along]! - mask.start
+      const upOf = (p: number[]) => p[mask.axes.up]!
       const holes: { a: number; b: number; y0: number; y1: number }[] = []
       const pits: { s: number; y: number; rs: number; ry: number }[] = []
       const discs: { s: number; y: number; r: number }[] = []
@@ -689,10 +724,10 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
         const part = structure.byId.get(id)!, units = specOf(id)!.units!, opening = view.openings.get(id), spalls = view.spalls.get(id)!
         const { all, kept, holes: lost, boxes } = splitUnits(view, id, { pillars, gaps })
         if (view.fallen.has(id)) { holes.push(...all); view.kept.set(id, []); continue }
-        const thick = mask.alongU ? part.aabb[3]! - part.aabb[1]! : part.aabb[2]! - part.aabb[0]!
-        const mid = mask.alongU ? (part.aabb[1]! + part.aabb[3]!) / 2 : (part.aabb[0]! + part.aabb[2]!) / 2
-        if (opening) discs.push({ s: along(opening.center), y: opening.center[1]!, r: opening.radius })
-        for (const k of spalls) flakes.push({ s: along(k.center), y: k.center[1]!, r: k.radius })
+        const [across0, across1] = extentOf(part, mask.axes.across)
+        const thick = across1 - across0, mid = (across0 + across1) / 2
+        if (opening) discs.push({ s: along(opening.center), y: upOf(opening.center), r: opening.radius })
+        for (const k of spalls) flakes.push({ s: along(k.center), y: upOf(k.center), r: k.radius })
         holes.push(...lost)
         view.kept.set(id, kept)
         if (units.mortar === part.material) for (const c of all) if (!kept.includes(c)) castGone.push({ c, part, thick, mid })
@@ -760,21 +795,22 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       // the coat closes the wall at its ends and over its top too: a unit stops under it there, as it does under the faces (`COVER`), or its face lies in
       // the plane of the coat's and the two fight (the grey of a pillar's block over the plaster of the wall's end, CLAUDE.md §13)
       const b = view.bounds
-      const inner = mask.alongU ? [b[0]! + COVER, b[1]!, b[2]!, b[3]! - COVER, b[4]! - COVER, b[5]!] : [b[0]!, b[1]!, b[2]! + COVER, b[3]!, b[4]! - COVER, b[5]! - COVER]
+      const inner = coatedInside(b, mask.axes)
       for (const { c, part, units, thick, mid } of shown) {
         if (!near(c)) continue
         const centre = mask.start + (c.a + c.b) / 2, y = (c.y0 + c.y1) / 2, len = c.b - c.a, h = c.y1 - c.y0
         // the structure's part reaches past the drawn wall (half the thickness at each end, to close a corner): a unit is drawn only inside the wall drawn
         const at = (s: number, dy: number, d: number, colour: number) => {
-          const unit = clipToBox({ x: mask.alongU ? centre : mid, y, z: mask.alongU ? mid : centre, sx: mask.alongU ? s : d, sy: dy, sz: mask.alongU ? d : s, colour }, inner)
+          const unit = clipToBox(unitBoxOf(mask.axes, [centre, y, mid], [s, dy, d], colour), inner)
           // cut to the wall drawn, what is left of a unit at the edge of a breach may have its middle in the breach: it went with it
-          if (unit && !discs.some((k) => Math.hypot((mask.alongU ? unit.x : unit.z) - mask.start - k.s, unit.y - k.y) < k.r)) list.push(unit)
+          if (unit && !discs.some((k) => { const p = [unit.x, unit.y, unit.z]; return Math.hypot(p[mask.axes.along]! - mask.start - k.s, p[mask.axes.up]! - k.y) < k.r })) list.push(unit)
         }
         const base = fragmentMaterial(part.material).color.getHex()
         const n = noise2(centre * 3.1, y * 2.7, 0.07)
         if (units.mortar === 'concrete') {
-          // cast concrete: one face with no joints (the cells only cut it where a shot went through), its grey a little uneven
-          at(len, h, thick - 2 * COVER, tone(base, 0.9 + 0.04 * n))
+          // cast concrete: one face with no joints (the cells only cut it where a shot went through), its grey a little uneven; each block 2 mm short of the next,
+          // or the two faces where they meet lie in one plane back to back and fight (CLAUDE.md §13)
+          at(len - CAST_GAP, h - CAST_GAP, thick - 2 * COVER, tone(base, 0.9 + 0.04 * n))
         } else {
           // brick in its mortar: the joint behind, the unit a little smaller and standing out of it
           at(len, h, thick - 2 * COVER - 0.012, 0x9d978c)
@@ -810,14 +846,14 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
      * What a `chip` took out, in the house's space: its centre, and its half extents along the wall (`along`) and up (`up`) from its box in the part's
      * axes turned by its world rotation.
      */
-    function chipBox(chip: { center: number[]; size: number[]; rotation: number[] }, alongU: boolean) {
+    function chipBox(chip: { center: number[]; size: number[]; rotation: number[] }, axes: PlaneAxes) {
       house.updateWorldMatrix(true, false)
       const q = tmp.q.set(chip.rotation[0]!, chip.rotation[1]!, chip.rotation[2]!, chip.rotation[3]!).premultiply(house.getWorldQuaternion(new THREE.Quaternion()).invert())
       let a = 0, u = 0
       for (let k = 0; k < 3; k++) {
         const axis = tmp.p.set(k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0).applyQuaternion(q)
-        a += Math.abs(alongU ? axis.x : axis.z) * chip.size[k]! / 2
-        u += Math.abs(axis.y) * chip.size[k]! / 2
+        a += Math.abs(axis.getComponent(axes.along)) * chip.size[k]! / 2
+        u += Math.abs(axis.getComponent(axes.up)) * chip.size[k]! / 2
       }
       return { center: local(chip.center), along: a, up: u }
     }
@@ -843,13 +879,14 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       const grey = fragmentMaterial('concrete').color.getHex()
       const stone = (s: number, y: number, d: number, size: [number, number, number], r: (n: number) => number): void => {
         const centre = mask.start + s
-        const unit = clipToBox({ x: mask.alongU ? centre : d, y, z: mask.alongU ? d : centre, sx: mask.alongU ? size[0] : size[2], sy: size[1], sz: mask.alongU ? size[2] : size[0], colour: tmp.c.setHex(grey).multiplyScalar(0.85 + 0.2 * r(7)).getHex() }, bounds)
+        const unit = clipToBox(unitBoxOf(mask.axes, [centre, y, d], size, tmp.c.setHex(grey).multiplyScalar(0.85 + 0.2 * r(7)).getHex()), bounds)
         if (unit) out.push(unit)
       }
       for (const { c, part, thick, mid } of gone) {
-        const p0 = (mask.alongU ? part.aabb[0]! : part.aabb[1]!) - mask.start, p1 = (mask.alongU ? part.aabb[2]! : part.aabb[3]!) - mask.start
+        const [from, to] = extentOf(part, mask.axes.along), [up0, up1] = extentOf(part, mask.axes.up)
+        const p0 = from - mask.start, p1 = to - mask.start
         // a beam (a bond beam, a lintel) runs along the wall: its bars run along it at its bottom and top; a pillar's stand at its two sides
-        const lying = p1 - p0 > part.y1 - part.y0
+        const lying = p1 - p0 > up1 - up0
         const random = (seed: number) => (n: number) => { const x = Math.sin(seed + n * 3.3) * 43758.5453; return x - Math.floor(x) }
         // the faces of the break: not flat, broken stones sit on them half in the concrete
         const faces: Array<[number, number]> = lying ? [[c.a, 1], [c.b, 2]] : [[c.y0, 1], [c.y1, 2]]
@@ -867,7 +904,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
           }
         }
         // and lumps of it on the bars that ran through the block
-        const bars = lying ? [part.y0 + LUMP_BAR_INSET, part.y1 - LUMP_BAR_INSET].filter((y) => y >= c.y0 - 1e-6 && y <= c.y1 + 1e-6) : [p0 + LUMP_BAR_INSET, p1 - LUMP_BAR_INSET].filter((s) => s >= c.a - 1e-6 && s <= c.b + 1e-6)
+        const bars = lying ? [up0 + LUMP_BAR_INSET, up1 - LUMP_BAR_INSET].filter((y) => y >= c.y0 - 1e-6 && y <= c.y1 + 1e-6) : [p0 + LUMP_BAR_INSET, p1 - LUMP_BAR_INSET].filter((s) => s >= c.a - 1e-6 && s <= c.b + 1e-6)
         for (const bar of bars) {
           for (const side of [-1, 1]) {
             const d = mid + side * (thick / 2 - LUMP_BAR_INSET)
@@ -936,8 +973,8 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
         if (view.openings.has(partId)) return false
         view.openings.set(partId, { center: local(change.opening.center), radius: change.opening.radius })
       }
-      if (change.chip) view.chips.get(partId)!.push(chipBox(change.chip, view.mask.alongU))
-      for (const chip of change.chips ?? []) view.chips.get(partId)!.push(chipBox(chip, view.mask.alongU))
+      if (change.chip) view.chips.get(partId)!.push(chipBox(change.chip, view.mask.axes))
+      for (const chip of change.chips ?? []) view.chips.get(partId)!.push(chipBox(chip, view.mask.axes))
       if (change.spall) {
         const list = view.spalls.get(partId)!
         list.push({ center: local(change.spall.center), radius: change.spall.radius })
@@ -1022,13 +1059,13 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       hosts(partId: string): string[] { return [...hostsOf(partId)] },
       /**
        * What still stands of the units of `partId` once its wall is cut, as drawn: spans along the wall from `start` (in the house's space, along u when
-       * `alongU`) and up. Null while the wall is whole (all of the part stands).
+       * `axes.along`) and up `axes.up`. Null while the wall is whole (all of the part stands).
        */
-      standing(partId: string): { spans: readonly Span[]; alongU: boolean; start: number } | null {
+      standing(partId: string): { spans: readonly Span[]; axes: PlaneAxes; start: number } | null {
         const hostId = hostOf(partId), view = hostId ? views.get(hostId) : undefined
         if (view?.keptStale) refreshKept(view)
         const spans = view?.saved ? view.kept.get(partId) : undefined
-        return view && spans ? { spans, alongU: view.mask.alongU, start: view.mask.start } : null
+        return view && spans ? { spans, axes: view.mask.axes, start: view.mask.start } : null
       },
       /** Handles a `stage` event of the house's object. Returns true when the wall was cut. */
       stage(event: Extract<DestructionEvent, { type: 'stage' }>): boolean { return event.stage === 2 && !!event.opening ? draw(event.part, { opening: event.opening }) : false },

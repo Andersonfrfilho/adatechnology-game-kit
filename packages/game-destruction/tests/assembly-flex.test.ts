@@ -137,6 +137,26 @@ describe('a frame of parts sags as its material and its section say', () => {
     expect(short.released).toBeLessThan(0.2 * long.released)
   })
 
+  it('what a table lets go when it loses a leg is the fall of its weight: the floor stores nothing, whether its feet grip or slide, through either corner', () => {
+    for (const [length, depth] of [[4.4, 0.9], [2.4, 1.53]] as const) {
+      const released: number[] = []
+      for (const friction of [0.05, 0.2, 0.5, 1]) {
+        for (const lost of ['leg_1', 'leg_4']) {
+          const flex = assemblyFlex({ ...longTable(length, depth), lost: [lost], friction })!
+          // nothing of it comes down further than the corner that lost its leg: the frame cannot let go more than all its weight falling that far
+          const x = lost === 'leg_1' ? -length / 2 : length / 2
+          const z = lost === 'leg_1' ? -depth / 2 : depth / 2
+          const corner = flex.deflection(lost === 'leg_1' ? 'board_0' : 'board_5', [x, 0.76, z])!
+          expect(flex.released).toBeLessThan(flex.mass * 9.81 * -corner[1])
+          if (flex.spin) expect(flex.spin.energy).toBeLessThanOrEqual(flex.released * (1 + 1e-9))
+          released.push(flex.released)
+        }
+      }
+      // the two corners are the same table turned round
+      for (let i = 0; i < released.length; i += 2) expect(Math.abs(released[i + 1]! - released[i]!)).toBeLessThan(1e-3 * released[i]!)
+    }
+  })
+
   it('whole furniture stands: a stool on three legs and one on four let nothing go and start no turn', () => {
     for (const legs of [3, 4]) {
       const parts: FlexPart[] = [part('seat', OAK, [0.36, 0.03, 0.36], [0, 0.435, 0])]

@@ -1057,7 +1057,15 @@ export class FragmentSystem {
     // a top higher than its bottom that it came to sideways is the side of what stands there: it meets it as a wall, never steps onto it
     if (was && floor > was.y + SUPPORT_GAP && mesh.position.y - ext < floor - SUPPORT_GAP) floor = this.meetSide(f, was)
     this.pileFloor = floor
-    const pile = this.pileUnder(f, mesh.position.y - ext + Math.max(0, -f.vel.y) * dt)
+    let pile = this.pileUnder(f, mesh.position.y - ext + Math.max(0, -f.vel.y) * dt, this.before)
+    // it came sideways into the side of a piece of the pile: it meets it as a wall, back where it was across, as it meets the side of what stands there (`meetSide`)
+    if (this.sideOfPile) {
+      mesh.position.x = this.before.x
+      mesh.position.z = this.before.z
+      f.vel.x *= -WALL_RESTITUTION
+      f.vel.z *= -WALL_RESTITUTION
+      pile = this.pileUnder(f, mesh.position.y - ext + Math.max(0, -f.vel.y) * dt, this.before)
+    }
     const gy = Math.max(floor, pile)
     // lying on the pile with its centre past the edge of what holds it: it slides and turns off that edge
     const tip = pile > floor ? this.offEdge : null
@@ -1244,7 +1252,7 @@ export class FragmentSystem {
    * The top of the debris lying under a falling fragment: a piece lands on the pile, not through it, so two flat pieces never end up inside each other. Only pieces
    * below it count (a resting one keeps its box), those whose top is at or below where the faller's bottom was a step ago plus a small step.
    */
-  private pileUnder(f: Live, bottom: number): number {
+  private pileUnder(f: Live, bottom: number, from?: THREE_NS.Vector3): number {
     const p = f.mesh.position
     const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
     const reachX = Math.abs(e[0]) * f.half.x + Math.abs(e[4]) * f.half.y + Math.abs(e[8]) * f.half.z
@@ -1252,6 +1260,7 @@ export class FragmentSystem {
     const mine = shadowInto(e, f.half, this.mine)
     const lowest = p.y - (Math.abs(e[1]) * f.half.x + Math.abs(e[5]) * f.half.y + Math.abs(e[9]) * f.half.z)
     let top = Number.NEGATIVE_INFINITY
+    this.sideOfPile = false
     // the pieces it lies on (those whose top is the highest under it) and whether one of them is under its centre
     const under = this.under
     under.length = 0
@@ -1266,6 +1275,12 @@ export class FragmentSystem {
       // in a step, 30 cm in all, nothing under any of them)
       const beneath = !other.asleep && other.mesh.position.y < bottom && (other.landed || Math.hypot(f.vel.x - other.vel.x, f.vel.z - other.vel.z) <= Math.max(0, other.vel.y - f.vel.y))
       if ((box.top > bottom + PILE_STEP && !beneath) || box.top < top - PILE_STEP) continue
+      // but only one it was in already: one it came to sideways in this step (`from`, where it was) is the side of it, and lifted onto its top a scrap falling past
+      // the awake debris of a sofa climbed it top after top, 0.3 to 1.3 m up (property-break, seed 20261128); it meets that side as a wall (`hitWall`) or the next step
+      if (from && box.top > bottom + PILE_STEP && !shadowsOverlap(mine, box.shadow, box.x - from.x, box.z - from.z)) {
+        if (shadowsOverlap(mine, box.shadow, box.x - p.x, box.z - p.z)) this.sideOfPile = true
+        continue
+      }
       // one at its own height holds it only when both stand on the same floor, and only if made before it: the newer lies on the older instead of in its plane, face on
       // face; two side by side in the air, over no floor, never hold each other up
       if (box.bottom >= lowest - SIDE_BY_SIDE && (other.seq > f.seq || box.bottom > this.pileFloor + SUPPORT_GAP)) continue
@@ -1306,6 +1321,8 @@ export class FragmentSystem {
 
   /** Set by `pileUnder`: the way off the edge when the fragment's centre is past what it lies on, else null. */
   private offEdge: { x: number; z: number } | null = null
+  /** Whether `pileUnder`, given where the fragment was, found it came sideways into a piece whose top is above its bottom: the side of that piece. */
+  private sideOfPile = false
 
   /** A sheet in the air: drag slows it to a slow fall, and it sways and turns over as it goes. */
   private flutter(f: Live, dt: number): void {

@@ -6,13 +6,13 @@ import { createJoltEngine } from '@adatechnology/game-physics-jolt'
 const engine = await createJoltEngine()
 const alive: PhysicsWorld[] = []
 
-const newWorld = (): PhysicsWorld => {
+const newWorld = (fixedStep?: number): PhysicsWorld => {
   // the wasm heap holds about six worlds (a fixed 128 MB, ~18 MB each): a test uses at most a few renderers at once, so the oldest of four goes when a fifth is made
   if (alive.length >= 4) alive.shift()?.dispose()
   const world = engine.createWorld({
     ...KIT_WORLD,
     // the robustness sweep (C6) turns these: JOLT_STEP (Hz), JOLT_ITERATIONS (velocity), JOLT_SLOP (m), JOLT_PUSHOUT (m per position iteration)
-    fixedStep: 1 / Number(process.env.JOLT_STEP ?? 120),
+    fixedStep: fixedStep ?? 1 / Number(process.env.JOLT_STEP ?? 120),
     velocityIterations: Number(process.env.JOLT_ITERATIONS ?? KIT_WORLD.velocityIterations),
     positionIterations: Number(process.env.JOLT_POSITION_ITERATIONS ?? KIT_WORLD.positionIterations),
     penetrationSlop: Number(process.env.JOLT_SLOP ?? KIT_WORLD.penetrationSlop),
@@ -22,8 +22,8 @@ const newWorld = (): PhysicsWorld => {
   return world
 }
 
-/** A new world each call: what a seam is handed to step itself (the one-system mode). */
-export const physicsOption = (): SeamWorld => newWorld()
+/** A new world each call: what a seam is handed to step itself (the one-system mode), stepped by `fixedStep` (s) when given. */
+export const physicsOption = (fixedStep?: number): SeamWorld => newWorld(fixedStep)
 
 /** The game's mode: a new world and its loop; step it with `tick`. */
 export const physicsLoop = (): PhysicsLoop => createPhysicsLoop(newWorld())

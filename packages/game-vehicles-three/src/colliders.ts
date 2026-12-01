@@ -26,6 +26,10 @@ const PART_SPAN = 2 ** 30
 const JOB_NUMBERS_PER_CALL = 200_000
 /** Triangles of work a call may do (placing triangles in pieces, gathering a piece); what is left waits for the next call. */
 const DEFAULT_BUDGET = Infinity
+/** Metres a drawn vertex moves before the colliders take its shape again (they are coarsened to a centimetre: `createVehicleColliders`). */
+const FOLLOW_TOLERANCE = 0.001
+/** Of a pose matrix (rotation terms and metres alike): a ten-thousandth of a radian, a tenth of a millimetre. */
+const MATRIX_TOLERANCE = 1e-4
 
 type Three = typeof THREE_NS
 
@@ -161,8 +165,12 @@ const pieceOfJob = (key: string, piece: Piece): HullPlanPiece => ({ key, vertice
 /** What the one hull of a solid part was made from: its pieces and how many times each was made. */
 const signatureOfSolid = (members: readonly Piece[]): string => members.map((piece) => `${piece.key}.${piece.version}`).join(',')
 
+/**
+ * Whether a mesh's pose is still the one its pieces were made from, within `MATRIX_TOLERANCE`: a hood easing to its stop never lands (it creeps by 1e-14 a frame, forever),
+ * and the pieces, coarsened to a centimetre, would be made again every call for nothing. The pose they were made from is kept, so a slow creep adds up and is taken.
+ */
 const sameMatrix = (a: readonly number[], b: ArrayLike<number>): boolean => {
-  for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false
+  for (let i = 0; i < 16; i++) if (Math.abs(a[i]! - (b[i] as number)) > MATRIX_TOLERANCE) return false
   return true
 }
 
@@ -261,24 +269,39 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
     return true
   }
 
-  /** What a dent changed: the pieces holding a triangle with a vertex that moved. */
+  // what `follow` works with, kept between calls: a lamp that melts or a tyre that sags moves its vertices a little every frame
+  const movedPieces = new Set<number>()
+  let changedVertices = new Uint8Array(0)
+  /**
+   * What a dent changed: the pieces holding a triangle with a vertex that moved more than `FOLLOW_TOLERANCE` since the colliders last took it. A shape that creeps (a lamp
+   * melting by micrometres a frame) is taken again each millimetre it adds up, not every frame.
+   */
   const follow = (entry: MeshEntry, position: THREE_NS.BufferAttribute | THREE_NS.InterleavedBufferAttribute): void => {
     const array = entry.positions
-    const moved = new Set<number>()
-    const changed = new Uint8Array(array.length / 3)
-    for (let i = 0; i < array.length; i++) {
-      if (array[i] === entry.snapshot[i]) continue
-      isDamaged = true
-      changed[Math.floor(i / 3)] = 1
+    const vertices = array.length / 3
+    if (changedVertices.length < vertices) changedVertices = new Uint8Array(vertices)
+    const changed = changedVertices
+    changed.fill(0, 0, vertices)
+    let any = false
+    for (let v = 0; v < vertices; v++) {
+      const i = v * 3
+      if (Math.abs((array[i] as number) - entry.snapshot[i]!) <= FOLLOW_TOLERANCE && Math.abs((array[i + 1] as number) - entry.snapshot[i + 1]!) <= FOLLOW_TOLERANCE && Math.abs((array[i + 2] as number) - entry.snapshot[i + 2]!) <= FOLLOW_TOLERANCE) continue
+      changed[v] = 1
+      any = true
       entry.snapshot[i] = array[i] as number
+      entry.snapshot[i + 1] = array[i + 1] as number
+      entry.snapshot[i + 2] = array[i + 2] as number
     }
+    entry.version = (position as THREE_NS.BufferAttribute).version
+    if (!any) return
+    isDamaged = true
+    movedPieces.clear()
     const index = entry.indexArray
     for (let t = 0; t < entry.triangles; t++) {
       const a = index ? (index[t * 3] as number) : t * 3, b = index ? (index[t * 3 + 1] as number) : t * 3 + 1, c = index ? (index[t * 3 + 2] as number) : t * 3 + 2
-      if (changed[a] || changed[b] || changed[c]) moved.add(entry.pieceOf[t] as number)
+      if (changed[a] || changed[b] || changed[c]) movedPieces.add(entry.pieceOf[t] as number)
     }
-    entry.version = (position as THREE_NS.BufferAttribute).version
-    touch(entry, moved)
+    touch(entry, movedPieces)
   }
 
   const read = (mesh: THREE_NS.Mesh, owner: string | null, budget: { left: number }): void => {

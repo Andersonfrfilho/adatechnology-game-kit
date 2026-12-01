@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { BodyId, Material, Vec3 } from '@adatechnology/game-physics'
 import { createJoltEngine } from '../src/index'
 import type { JoltWorld } from '../src/index'
+import { turnSteps } from '../src/sweep'
 
 const WOOD: Material = { frictionStatic: 0.5, frictionDynamic: 0.4, restitution: 0 }
 /** Half the thickness of a board: 2 cm, what the kit sweeps (`continuous`) so that nothing passes through it. */
@@ -73,6 +74,20 @@ describe('a swept body and the bodies it touches', () => {
     s.world.stepFixed(STEP)
     expect(s.swept()).toBe(false)
     s.world.sleep(s.board)
+    s.world.stepFixed(STEP)
+    expect(s.swept()).toBe(true)
+  })
+
+  // The step is cut while something elsewhere turns fast (`turnSteps`): which bodies are swept is still settled by the fixed step. Settled by the cut step, a board
+  // could move along with what it touches n times faster before it is swept again (3 m/s across the case, 0.9 m/s the most at 1/120 s, 7.2 m/s at 1/960 s).
+  it('a board moving across a moving body is still swept while a turn elsewhere cuts the step', async () => {
+    const s = await scene([0, -6, 0], [0, -6, 3])
+    // a 2 m shelf turning at 8 rad/s with a book pressed on it, far from the board: it cuts the step into 8
+    s.world.createBody({ shape: { kind: 'box', half: [1, 0.15, 0.009] }, motion: 'dynamic', mass: 50, position: [20, 0, 0], angularVelocity: [0, 8, 0], user: 3 })
+    s.world.createBody({ shape: { kind: 'box', half: [0.1, 0.1, 0.02] }, motion: 'dynamic', mass: 1, position: [20.8, 0, 0.0285], user: 4 })
+    s.world.stepFixed(STEP)
+    expect(turnSteps(s.world, STEP, s.world.shortestTurnStep)).toBeGreaterThan(1)
+    // the cut step: the board stays swept through it
     s.world.stepFixed(STEP)
     expect(s.swept()).toBe(true)
   })

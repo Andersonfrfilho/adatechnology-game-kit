@@ -1,4 +1,5 @@
 import type * as THREE_NS from 'three'
+import type { PortSide } from './eject-port'
 
 /** How the gallery builders describe a weapon: the short keys of `data/models.json` (the page's own option names), all optional. */
 export interface ModelOptions {
@@ -46,6 +47,8 @@ export interface ModelOptions {
   scope?: number
   brake?: number
   ejectBack?: number
+  /** Which way the ejection port throws the case when it is not the right side (`down`: under the receiver, `up`). */
+  eject?: PortSide
   round?: number
   ar?: number
   ak?: number
@@ -82,6 +85,8 @@ export interface ModelOptions {
   m1887?: number
   /** Launcher type: `rpg`, `m72`, `at4`, `carl`, `flame`, `flameDIY`. */
   lt?: string
+  /** A pack the body wears (the tanks of a flamethrower) is built apart from the gun (`ModelParts.worn`) instead of as part of it. */
+  separateWorn?: boolean
 }
 
 /**
@@ -146,8 +151,12 @@ export interface ModelParts {
   grip?: THREE_NS.Object3D
   /** The existing selector or safety mesh; the gallery draws it but does not move it. */
   safety?: THREE_NS.Object3D
+  /** The front and rear sight blocks that stand on the weapon's top: each rests on the surface of the part it is a child of (the slide's, the barrel's, the frame's). */
+  sights?: THREE_NS.Object3D[]
   muzzle?: THREE_NS.Object3D
   eject?: THREE_NS.Object3D
+  /** The side the ejection port faces (default `right`). */
+  ejectSide?: PortSide
   loadPort?: THREE_NS.Object3D
   topLoad?: THREE_NS.Object3D
   /** Parts that glow with barrel heat; each owns a clone of its material. */
@@ -172,6 +181,25 @@ export interface ModelParts {
   /** The pivot a launcher under the barrel sits in (made by `rigUnderbarrel`), and its muzzle mark once one is fitted. */
   ugl?: THREE_NS.Object3D
   uglMuzzle?: THREE_NS.Object3D
+  /** What the body wears and the hand does not hold (the fuel tanks of a flamethrower); see `WornPack`. */
+  worn?: WornPack
+}
+
+/**
+ * A pack the body wears on its back, joined to the hand-held part by a hose. Built apart from the weapon (`buildWeaponModelById(id, { worn: 'separate' })`): the gun in the hands is the wand
+ * alone and the viewmodel hangs the pack on the body's `back` slot, drawing the hose between the two ends. Without the option the gun is one piece, as the gallery draws it.
+ */
+export interface WornPack {
+  /** The pack's own group (+x points away from the body when worn, +y up). */
+  root: THREE_NS.Group
+  /** Where the pack rests on the back, in `root`. */
+  mount: THREE_NS.Object3D
+  /** The end of the hose on the pack, in `root`. */
+  port: THREE_NS.Object3D
+  /** The end of the hose on the wand, in the model of the gun. */
+  wandEnd: THREE_NS.Object3D
+  /** The material of the hose. */
+  hoseMaterial: THREE_NS.Material
 }
 
 /** How the stock moves when it collapses: a slide of `travel` metres along the weapon (in `inner` units), or a half turn about `axis` (`foldAxis` of the rule). */

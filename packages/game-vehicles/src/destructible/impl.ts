@@ -26,7 +26,7 @@ import { ARMOUR_LEVELS, armourLevelOf } from './armour'
 import type { ArmourLevel, ArmourLevelId } from './armour'
 import { chargeFireball, DEFAULT_BLAST_IMPULSE, fireballDose, waveWork, ignitionChance, ignitionDose, resolveIgnitionRules, sparkTargetFactor, type IgnitionRules } from '@adatechnology/game-contracts'
 import type { VehicleContext, VehicleKit } from '../api'
-import type { KitShared, SceneNode } from '../types'
+import type { KitShared } from '../types'
 import { clamp, rng, strHash } from '../util'
 import { engineBayVent } from '../engine-smoke'
 import { buildVehicleModel, kindOf, type JointDef, type PartDef, type PartRole, type VehicleModel } from './model'
@@ -34,7 +34,7 @@ import type { CreaseQueue } from './crease-queue'
 import { VehicleVisuals } from './visual'
 import type { PartSink } from './visual'
 import { createVehicleClips } from './clips'
-import { raycastMeshesLikeThree } from '../tri-index'
+import { createSurfaceSnapshot } from '../surface-snapshot'
 import { bulletHoleShape } from '../hole-shape'
 import { CABIN_PARTS, cabinPartOf } from '../cabin-part'
 import { createMarkFitter } from './mark-fit'
@@ -1202,21 +1202,17 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
    * (`userData.noSurfaceRay`: the static batches of the vehicle LOD, one merged mesh per material over the same triangles). Testing those too
    * doubled the triangles a ray reads, and the room's aim reads it every frame (perf.mjs, 2026-11-03: up to 270 ms in a frame on software GL).
    */
-  const surfaceMeshes: Object3D[] = []
-  const collectSurfaces = (o: Object3D): void => {
-    if (!o.visible || o.userData.decal || o.userData.ghost || o.userData.noSurfaceRay) return
-    if ((o as SceneNode).isMesh) surfaceMeshes.push(o)
-    for (const child of o.children) collectSurfaces(child)
-  }
+  const pruned = (o: Object3D): boolean => !o.visible || !!o.userData.decal || !!o.userData.ghost || !!o.userData.noSurfaceRay
+  const surfaces = createSurfaceSnapshot(THREE, c.vehicle, (o) => !pruned(o))
+  const rayOrigin = new V3()
+  const rayDirection = new V3()
   const surfaceRay = (ray: SurfaceRay): SurfaceRayHit | null => {
     // a ray reads only the drawn vehicle: its effects (sparks, shards, debris; hundreds of meshes after a blast) are left to the renderer
-    c.vehicle.updateWorldMatrix(true, true)
-    surfaceRays.set(new V3(ray.origin[0], ray.origin[1], ray.origin[2]), new V3(ray.direction[0], ray.direction[1], ray.direction[2]))
+    surfaceRays.set(rayOrigin.set(ray.origin[0], ray.origin[1], ray.origin[2]), rayDirection.set(ray.direction[0], ray.direction[1], ray.direction[2]))
     surfaceRays.far = ray.maxDistance
-    surfaceMeshes.length = 0
-    // the vehicle's own node is not checked for visibility (the LOD hides the full model above it; hit tests still read it)
-    for (const child of c.vehicle.children) collectSurfaces(child)
-    const hits = options.bruteForceRays ? surfaceRays.intersectObjects(surfaceMeshes, false) : raycastMeshesLikeThree(THREE, surfaceRays, surfaceMeshes)
+    // the vehicle's own node is not checked for visibility (the LOD hides the full model above it; hit tests still read it); the snapshot brings
+    // the matrices up to date as `updateWorldMatrix(true, true)` would, composing only what moved since the last ray
+    const hits = options.bruteForceRays ? surfaceRays.intersectObjects([...surfaces.refresh()], false) : surfaces.raycast(surfaceRays)
     for (const h of hits) {
       if (!h.face || !isDrawnSurface(h.object)) continue
       const p = partOfSurface(h.object, c.vehicle.worldToLocal(h.point.clone()))

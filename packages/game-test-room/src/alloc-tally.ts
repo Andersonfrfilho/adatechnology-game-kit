@@ -29,6 +29,11 @@ export interface AllocTally {
   frameTop(): Readonly<Record<string, number>>
   /** The second's numbers, and a new second. Undefined when no frame ended in it. */
   takeSecond(): AllocSecond | undefined
+  /**
+   * When a collection ran in the frame now closing: the KB each system allocated since the collection before it (what filled the heap that had to be
+   * collected), the most first; undefined when none ran in it.
+   */
+  collectedTop(): Readonly<Record<string, number>> | undefined
 }
 
 const p95Of = (values: Float64Array, count: number): number => {
@@ -59,12 +64,27 @@ export function createAllocTally(heap: HeapReader): AllocTally {
   let frameHeap = 0
   let frameReads = 0
   let lastEnd = -1
+  // what each system allocated since the last collection, and that tally as it stood when one ran in this frame
+  const sinceGc = new Map<string, number>()
+  let collectedInFrame = false
+  let collected: Record<string, number> | undefined
+  const collect = (): void => {
+    if (collectedInFrame) return
+    collectedInFrame = true
+    collected = topOf(sinceGc, 1)
+    sinceGc.clear()
+  }
 
   return {
     frameStart() {
       frameHeap = read()
       frameReads = reads
-      if (lastEnd >= 0 && frameHeap < lastEnd) gcs++
+      collectedInFrame = false
+      collected = undefined
+      if (lastEnd >= 0 && frameHeap < lastEnd) {
+        gcs++
+        collect()
+      }
       isCut = false
       frameBytes.clear()
     },
@@ -72,10 +92,13 @@ export function createAllocTally(heap: HeapReader): AllocTally {
       const end = read()
       lastEnd = end
       const bytes = spanBytes(frameHeap, frameReads, end)
+      for (const [id, value] of frameBytes) sinceGc.set(id, (sinceGc.get(id) ?? 0) + value)
       if (bytes < 0) {
         gcs++
+        collect()
         return
       }
+      if (isCut) collect()
       if (isCut || frames >= MAX_FRAMES_PER_SECOND) return
       perFrame[frames++] = bytes
       for (const [id, value] of frameBytes) secondBytes.set(id, (secondBytes.get(id) ?? 0) + value)
@@ -95,6 +118,7 @@ export function createAllocTally(heap: HeapReader): AllocTally {
       frameBytes.set(id, (frameBytes.get(id) ?? 0) + bytes)
     },
     frameTop: () => topOf(frameBytes, 1),
+    collectedTop: () => collected,
     takeSecond() {
       if (frames === 0 && gcs === 0) return undefined
       let sum = 0

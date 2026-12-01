@@ -58,6 +58,7 @@ export function buildLeverShotgun(kit: ModelKit, options: ModelOptions): BuiltMo
   kit.torus(lever, ring as unknown as THREE_NS.TorusGeometry, M.metal, 0, 0, 0)
   parts.muzzle = kit.mark(group, length + 0.01, 0, 0)
   parts.eject = kit.mark(group, middle + 0.02, 0.012, 0.01)
+  if (options.eject) parts.ejectSide = options.eject
   parts.loadPort = kit.mark(group, middle + 0.03, -0.035, 0.02)
   parts.topLoad = parts.eject
   parts.frames = {
