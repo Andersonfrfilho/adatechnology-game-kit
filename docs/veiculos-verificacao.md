@@ -239,6 +239,82 @@ do interior, e o 9 mm no banco fura, não amassa, não ricocheteia e segue com m
 banco. Os goldens exatos (`exact-vehicles.json`, `exact-fleet.json`) foram regravados: o desenho é o mesmo (mesmo número de objetos), mudou a marca
 `userData.cabin` nas malhas do interior. Na sala (4280), o 9 mm atravessa a porta do sedã, fura o banco (`hole:seats`, 40 J a menos) e para amassando a porta do outro lado; o tiro pelo para-brisa responde `hole:dashboard`. Print: `revisao-carro/depois-interior-banco-furado.png`. Pendente: o estofado ainda não pega fogo (falta o ponto de ignição do tecido no modelo).
 
+## Motorista: entrar, sentar, dirigir e sair com o corpo (2026-12-01)
+
+Antes, "dirigir" na pista de provas só pulava a câmera para dentro: não havia corpo no banco, as mãos não iam ao volante, a porta não abria e a troca de
+marcha não tinha gesto. Tranca, chave, ligação direta, alarme e câmbio (manual e automático) já existiam em `game-vehicles-driving`, só pelo teclado.
+
+O que cada pacote dono faz agora:
+
+- **`game-vehicles`**: o volante gira sobre a própria coluna (`userData.steeringWheel`, raio do aro), a alavanca do console é um grupo que inclina pela
+  marcha (`userData.gearLever`), o assento registra o encosto (`SeatSpace.recline`) e toda porta tem o ponto onde a mão pega por fora
+  (`vehicle.userData.doorGrips`), com maçaneta desenhada ou não: na borda livre, na pele, na altura das maçanetas da frota (0,84 da altura da porta).
+- **`game-vehicles-three`** (`driverStation`): o banco do motorista como assento da sala (o mesmo caminho de toda cadeira, §17), a maçaneta e a dobradiça da
+  porta dele, o puxador de dentro, os pontos do aro para as duas mãos, o pomo da alavanca e a posição da alavanca por marcha (`leverGate`: duplo H no manual,
+  fila R N D no automático).
+- **`game-player`** (o tempo e as fases, §18): `createVehicleBoarding` (mão na maçaneta, porta abre, senta, puxa a porta; sair ao contrário; porta trancada
+  só balança; sem lugar para levantar a porta volta a fechar) e `createDrivingHands` (as mãos giram com o aro, a que desce solta primeiro e pega de novo
+  adiante, nunca as duas soltas; na troca a mão do lado da alavanca vai ao pomo, move a alavanca e volta).
+- **`game-test-room`**: o assento que anda leva o corpo sentado (posição, altura e direção), o corpo reclina com o encosto (`ItemSeat.recline`),
+  `HostSeatState.progress` diz quanto do sentar já foi, `HostReach.walkSeconds`/`onMiss` (a mão que não chega não agarra de longe) e, fora da arena, o
+  corpo levanta onde nada o impede (a pista de provas fica fora da arena e a sala recusava todo lugar de saída).
+
+Causas achadas no caminho: a cabeça passava do teto porque o corpo sentava reto e sobre a espuma cheia (agora reclina com o encosto desenhado e afunda
+4 cm); 4 carros (`taxi`, `electric_hatch`, `light_4x4`, `classic_six_sedan`) não tinham maçaneta reconhecida na porta do motorista, e o ponto de pega passou
+a vir da porta, não do desenho da maçaneta; numa curva rápida as duas mãos soltavam o aro juntas (o teste achou), agora alternam.
+
+Testes: `game-player/tests/vehicle-boarding.test.ts` (9) e `driving-hands.test.ts` (5); `game-vehicles-three/tests/driver-station.test.ts` (os 69
+veículos: aro ao alcance das duas mãos, a mão acompanha o giro, maçaneta do lado do banco e por fora, puxador ao alcance e girando com a porta, pomo na
+outra mão, alavanca inclinando por marcha); `game-test-room/tests/seating.test.ts` (assento que anda, encosto, progresso).
+
+| Pendência | Onde |
+|---|---|
+| 13 veículos com volante sem alavanca desenhada (caminhões, ônibus, vans, fusca, 4x4): a mão não sai do aro na troca | `game-vehicles` (interior de cada família) |
+| Opção de interação pelo menu da sala (entrar, sair, trancar, destrancar, alarme); hoje é o botão Dirigir e as teclas da pista de provas | `game-vehicles-three/test-area` |
+| De longe ou do outro lado do carro o botão Dirigir ainda põe o corpo direto no banco (sem caminho em volta do carro) | `game-test-room` (`reachFor`) |
+| Moto, barco e aeronave: senta e sai, sem gesto próprio no guidão ou no manche | `driverStation` |
+
+## Fumaça do motor presa pelo capô (2026-12-01)
+
+Com o capô fechado, a fumaça e o vapor do motor avariado atravessavam a chapa. Causa: a fonte nascia acima da tampa (o ponto do motor mais uma altura
+fixa) e o cofre do motor não existia para os efeitos do host, só a cabine. Agora o cofre é um espaço fechado igual à cabine (`bayEnclosure`,
+`trackBayEnclosure`, declarado como `<id>/bay` pelo `cabin-smoke` de `game-vehicles-three`): com a tampa fechada a fumaça nasce embaixo dela
+(`underLid`) e só sai pelas frestas de verdade (grade junto ao para-brisa, frestas dos para-lamas e grade da frente, cada uma com a sua vazão); com a
+tampa aberta ou arrancada o topo inteiro abre e ela sobe direto. Vale para a frota inteira (lê o `meta.bay` que o kit já gravava).
+
+A chama do motor tinha duas causas a mais, achadas no print da sala: nascia no tamanho cheio com o meio embaixo da tampa e a metade de cima para
+fora (agora nasce inteira embaixo e não é maior que o cofre), e a abertura da grade da frente subia até a tampa (agora é só a metade de baixo da
+parede da frente).
+
+Testes: `game-vehicles/tests/bay-smoke.test.ts` (4, reprovam no código antigo) e `game-vehicles-three/tests/vehicles-area.test.ts` (o cofre declarado
+junto com a cabine). Prints da sala (sedã, motor em chamas): capô fechado, a fumaça sai pela grade junto ao para-brisa; capô aberto, sobe direto.
+
+| Pendência | Onde |
+|---|---|
+| No bico do capô ainda aparece uma ponta de chama: o cofre é uma caixa reta na altura máxima e o capô desce para a frente, então perto do bico a caixa fica acima da chapa | `game-vehicles` (`bayBoxOf`: inclinar a caixa pela chapa do capô) |
+| Dentro de um espaço fechado o efeito é segurado pelo centro, sem a folga do tamanho dele: uma baforada grande encostada na parede passa metade para fora | `game-vfx` (`enclosures.ts`, ramo de dentro) |
+
+## Carro parado custa zero e a carcaça queimada apaga (2026-12-01)
+
+O teste de custo por componente (`tools/cleanup-check/tests/frame-cost.test.ts`) achou que todo carro parado pedia raios e gerava lixo a cada quadro, e
+que a carcaça queimada queimava para sempre. Causas, todas em `game-vehicles`:
+
+- o escapamento soltava fumaça com o motor desligado, e cada baforada pedia um raio do ar ao mundo: `engineRunning` no contexto (o kit monta o
+  veículo em marcha lenta, `createVehicleDestructible` o estaciona, quem dirige liga);
+- `update` recalculava o estado mecânico, criava uma lista de eventos nova e andava por todas as peças a cada quadro: agora guarda o estado até uma
+  peça mudar, devolve a mesma lista vazia e só chama o fogo quando há peça quente ou vazando;
+- o raio do carro refazia a lista de malhas a cada raio (`surface-snapshot`), e a fumaça da cabine e a cobertura de chuva refaziam a conta com o
+  carro parado: agora só quando o carro se move ou uma peça muda;
+- o raio curto (o passo de uma baforada) testava os triângulos ao longo da linha inteira em que está, não só do trecho que anda (`tri-index`): agora a
+  caixa em que o raio só entra depois do `far` não é lida, com o mesmo resultado do three.js;
+- os três emissores da carcaça queimada não tinham fim. Decisão do dono: o fogo queima e apaga. `SHELL_FIRE`: cabine 150 s, motor 180 s, fumaça
+  300 s, baixando nos últimos 30 s (`burnShare`); depois a carcaça não emite nada.
+
+Medido no livro de custo (`frame-cost.json`, KB por 120 quadros no Node 22): hatch 113 para 6,7; sedã para 5,4; picape para 0; carcaça do hatch 568
+para 188 enquanto queima, e de 137 para 19 triângulos testados por quadro (sedã 104 para 10). O que sobra no carro parado é da sala (pé e obstáculo do jogador perto do carro), não do veículo.
+
+Testes: `game-vehicles/tests/parked-cost.test.ts` (5), `shell-fire.test.ts` (3) e `tri-index.test.ts` (raio curto igual ao three.js, com menos triângulos).
+
 ## Vidro embaçado por dentro
 
 Desde 2026-11-05: `createWindshieldMist` (`game-vehicles-three`) põe uma película clara em cada vidro do `context.glass`, **filha do próprio vidro** (desce com a

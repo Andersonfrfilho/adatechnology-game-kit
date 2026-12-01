@@ -145,11 +145,11 @@ const MIN_BEARING_SHARE = 0.25
  * overlaps a standing unit of the row below (the bottom row stands on what holds the wall). Masonry carries by bearing, and the mortar of a head
  * joint holds next to nothing in tension, so over a hole the courses step in by the bond (half a unit a course in running bond) and the triangle
  * above it comes down, as it does over an opening without a lintel; at the free end of a wall, all that hangs over the hole. A unit that keeps only a
- * corner of its bed (less than `MIN_BEARING_SHARE` of a unit) does not bear: the mortar of a joint does not hold its moment. A unit between two standing
+ * corner of its bed (less than `MIN_BEARING_SHARE` of a unit) does not bear (nor does a unit of the bottom course `bears` says lost its bed): the mortar of a joint does not hold its moment. A unit between two standing
  * units of its course is wedged by its head joints, so a gap of two units does not drop the one over it. A slab (thin along y)
  * has no bottom row: it is held at its edges, and its blocks hang from them by the steel through them (`unheldSlabCells`).
  */
-export const unsupportedCells = (cells: readonly UnitCell[], thin: number, dims: Vec3, standing: (index: number) => boolean): number[] => {
+export const unsupportedCells = (cells: readonly UnitCell[], thin: number, dims: Vec3, standing: (index: number) => boolean, bears?: (index: number) => boolean): number[] => {
   if (thin === 1) return unheldSlabCells(cells, dims, standing)
   const [u, v] = planeAxes(thin)
   const bottom = -dims[v] / 2
@@ -167,7 +167,9 @@ export const unsupportedCells = (cells: readonly UnitCell[], thin: number, dims:
   const rowOf = (y: number): number => Math.round((y - bottom) * 1e4)
   const held = new Set<number>()
   const queue: number[] = []
+  // the bottom course stands on what holds the wall, where that is still there (`bears`: not over a hole of the slab under it)
   for (const i of rows.get(0) ?? []) {
+    if (bears && !bears(i)) continue
     held.add(i)
     queue.push(i)
   }

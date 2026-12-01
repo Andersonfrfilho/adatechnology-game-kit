@@ -152,6 +152,17 @@ export function clipToBox(unit: UnitBox, box: readonly number[]): UnitBox | null
 /** The unit vector of an axis, for a shader that reads a coordinate as `dot(position, axis)`. */
 const axisVector = (axis: number): [number, number, number] => [axis === 0 ? 1 : 0, axis === 1 ? 1 : 0, axis === 2 ? 1 : 0]
 
+/** Whether a stone `unit` was cut by the part's box to less than half of what it was laid as (`size`, along, up, across) on some side. */
+function isSliver(unit: UnitBox, size: readonly [number, number, number]): boolean {
+  return Math.min(unit.sx, unit.sy, unit.sz) < 0.5 * Math.min(...size)
+}
+
+/** Whether two broken stones (drawn as icosahedra a little over half their box across, turned any way) can meet: their centres closer than their reach. */
+function overlapsStone(a: UnitBox, b: UnitBox): boolean {
+  const reach = 0.62 * (Math.max(a.sx, a.sy, a.sz) + Math.max(b.sx, b.sy, b.sz))
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < reach
+}
+
 /** A unit box from its centre and size along the plane's axes (along, up, across). */
 function unitBoxOf(axes: PlaneAxes, centre: readonly [number, number, number], size: readonly [number, number, number], colour: number): UnitBox {
   const [x, y, z] = pointOf(axes, centre[0], centre[1], centre[2]), [sx, sy, sz] = pointOf(axes, size[0], size[1], size[2])
@@ -159,7 +170,7 @@ function unitBoxOf(axes: PlaneAxes, centre: readonly [number, number, number], s
 }
 
 /**
- * Inside the coat of a part drawn by a view (`bounds`, house space): the coat closes a wall at its two ends and over its top, a slab lying flat at its four edges, so a
+ * Inside the coat of a part drawn by a view (`bounds`, house space): the coat covers its two faces and closes a wall at its two ends and over its top, a slab lying flat at its four edges, so a
  * unit laid bare stops under it there as it does under the faces (`COVER`), or its face lies in the plane of the coat's and the two fight (CLAUDE.md §13).
  */
 function coatedInside(bounds: readonly number[], axes: PlaneAxes): number[] {
@@ -168,6 +179,9 @@ function coatedInside(bounds: readonly number[], axes: PlaneAxes): number[] {
   inner[axes.along + 3] = bounds[axes.along + 3]! - COVER
   inner[axes.up + 3] = bounds[axes.up + 3]! - COVER
   if (axes.up !== 1) inner[axes.up] = bounds[axes.up]! + COVER
+  // and under its faces: a part drawn thinner than the structure's box (a balcony's slab) would have the units' faces in the plane of its own
+  inner[axes.across] = bounds[axes.across]! + COVER
+  inner[axes.across + 3] = bounds[axes.across + 3]! - COVER
   return inner
 }
 
@@ -880,7 +894,9 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       const stone = (s: number, y: number, d: number, size: [number, number, number], r: (n: number) => number): void => {
         const centre = mask.start + s
         const unit = clipToBox(unitBoxOf(mask.axes, [centre, y, d], size, tmp.c.setHex(grey).multiplyScalar(0.85 + 0.2 * r(7)).getHex()), bounds)
-        if (unit) out.push(unit)
+        // a stone cut by the part's faces to a sliver is no stone (squashed, its two sides lie back to back); two stones of two blocks side by side may fall on one
+        // place, the second inside the first (CLAUDE.md §13)
+        if (unit && !isSliver(unit, size) && !out.some((k) => overlapsStone(k, unit))) out.push(unit)
       }
       for (const { c, part, thick, mid } of gone) {
         const [from, to] = extentOf(part, mask.axes.along), [up0, up1] = extentOf(part, mask.axes.up)

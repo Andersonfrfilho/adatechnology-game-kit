@@ -1,5 +1,19 @@
 # @adatechnology/game-physics-jolt
 
+## 0.7.8
+
+### Patch Changes
+
+- 9dab642: Com o passo cortado no giro, o Jolt empurrava para fora de uma sobreposição n vezes mais rápido (a fração dele é por passo): um destroço feito dentro de um armário subia 0,4 m e
+  um galho cortado era jogado da árvore e quebrava no chão. A fração agora é dividida pelo corte, e o empurrão por segundo é o mesmo com ou sem ele. Uma peça dormindo
+  que perde uma parte (a porta de um armário) acorda o que estava sobre essa parte, que antes ficava dormindo no ar.
+- 7a446c4: Um passo fixo é cortado em quantos passos o giro pede (nenhum menor que 1/960 s) enquanto um corpo gira contra um corpo que se move e que ele toca mais do que a parte mais fina dele num passo: os livros
+  de uma estante empurrada com força não entram mais nas prateleiras (7 a 16 cm antes, até 0,6 cm agora a 1400 N·s, com passo fixo de 1/60 e 1/120 s e a 60, 30 e 15 quadros por segundo). O
+  corte é feito com passos do próprio adaptador, não com os passos de colisão do Jolt, que contavam o tempo para dormir só pelo último deles: com eles um corpo parado
+  em qualquer lugar do mundo dormia quatro vezes mais tarde.
+- Updated dependencies [7a446c4]
+  - @adatechnology/game-physics@0.11.2
+
 ## 0.7.7
 
 ### Patch Changes

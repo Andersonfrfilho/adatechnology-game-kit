@@ -35,7 +35,22 @@ export function unionActions(text, name) {
   const rest = text.slice(start + 1)
   const next = rest.search(/\n(export |interface |type |const |function )/)
   const body = next < 0 ? rest : rest.slice(0, next)
-  return [...new Set([...body.matchAll(/\bdo:\s*'(\w+)'/g)].map((match) => match[1]))]
+  // a member named in the union (`| WashUseSpec`) declares its `do` in its own interface
+  const named = [...body.matchAll(/\|\s*([A-Z]\w*)\s*(?=\||$)/gm)].map((match) => memberBody(text, match[1]))
+  return [...new Set([body, ...named].flatMap((part) => [...part.matchAll(/\bdo:\s*'(\w+)'/g)].map((match) => match[1])))]
+}
+
+/** The body of `interface <name> { ... }` (or `type <name> = { ... }`) in `text`, empty when there is none. Pure. @param {string} text @param {string} name @returns {string} */
+function memberBody(text, name) {
+  const start = text.search(new RegExp(`(interface\\s+${name}\\b|type\\s+${name}\\s*=)`))
+  if (start < 0) return ''
+  const open = text.indexOf('{', start)
+  let depth = 0
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '{') depth++
+    else if (text[i] === '}' && --depth === 0) return text.slice(open, i + 1)
+  }
+  return ''
 }
 
 /** The ids the room's menu lists (`add('<id>'` in `listActions`, and `control:` for what the piece does itself). Pure. @param {string} text @returns {string[]} */

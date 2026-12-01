@@ -1,0 +1,34 @@
+/** A module's item (`TestableItem`) as an entry of the room's catalogue (`TestRoomItem`): the same item, its builders narrowed to three.js. */
+import type * as THREE_NS from 'three'
+import type { TestableItem } from '@adatechnology/game-contracts'
+
+import type { TestRoomItem } from './types'
+
+/** The catalogue entry of the module item `item`, shown under the module's `group`. */
+export function roomItemOf(item: TestableItem, group: string): TestRoomItem {
+  return {
+    id: item.id,
+    name: item.name,
+    group,
+    build: (T) => item.build(T) as THREE_NS.Object3D,
+    spec: item.spec as TestRoomItem['spec'],
+    movable: item.movable,
+    pushable: item.pushable,
+    slow: item.slow,
+    fluid: item.fluid,
+    seal: item.seal,
+    use: item.use,
+    wash: item.wash,
+    consumable: item.consumable,
+    catalogId: item.catalogId,
+    weapon: item.weapon,
+    physical: item.physical as TestRoomItem['physical'],
+    impl: item.impl as TestRoomItem['impl'],
+    animations: item.animations,
+    seats: item.seats,
+    sounds: item.sounds,
+    thumbnail: item.thumbnail,
+    thumbnailCredit: item.thumbnailCredit,
+    controls: item.controls as TestRoomItem['controls'],
+  }
+}

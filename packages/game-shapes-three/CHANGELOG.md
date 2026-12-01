@@ -1,5 +1,15 @@
 # @adatechnology/game-shapes-three
 
+## 0.5.0
+
+### Minor Changes
+
+- a476260: `createHangingCord`: a cord between two moving ends, hung again in place every frame on one geometry. The hose of the M2's tanks uses it instead of building and freeing a tube every frame.
+
+### Patch Changes
+
+- @adatechnology/game-shapes@0.5.5
+
 ## 0.4.2
 
 ### Patch Changes

@@ -38,7 +38,7 @@ export interface RoomAvatarState {
   /** Hands on a piece of furniture: `grip` while the hold timer fills (`progress`), `push` walking with it, `strain` straining against what does not give. */
   push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null
   /** On a seat: the pose, the height of what the body rests on above the feet, and how far into the seat it is (0 on its feet, 1 seated). */
-  seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number } | null
+  seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null
   /** A hand on a door, lid or drawer: `reach` to the handle, `swing` with it (`pull` toward the body or pushed away), `push` (the leaf going away shoved on once the handle is out of reach), `release`, `rattle` on a locked one; `height` of the hand over the feet, metres. */
   door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null
   /** The world's time scale (slow motion): the body walks in real time, its strikes play at the world's pace, with the tools they swing and the blows they land. */
@@ -77,6 +77,11 @@ export interface RoomAvatar {
    * walls) and shoots, aims and reaches from there in both views. Without it the room keeps the player's own eye.
    */
   eye?(out?: THREE_NS.Vector3): THREE_NS.Vector3
+  /**
+   * The eye drawn back to no more than `ahead` metres in front of the body's middle, as the body would draw it (the neck straightening first): the room asks
+   * for it when something stands closer to the middle than the eye. Without it the room slides the eye straight back toward the middle at its height.
+   */
+  eyeWithin?(ahead: number, out?: THREE_NS.Vector3): THREE_NS.Vector3
   /** Hides the head and neck from `camera` while the view is `first` (shadows, mirrors and other cameras keep seeing them). */
   setView?(mode: CameraMode, camera: THREE_NS.Object3D | null, options?: { readonly arms?: boolean }): void
   /**

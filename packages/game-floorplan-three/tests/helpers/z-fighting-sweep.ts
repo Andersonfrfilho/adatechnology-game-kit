@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
-import { describeConflict, houseConflicts, houseTemplates, pairKey, selectedTemplates } from './z-fighting-houses'
+import { describeConflict, holedSlabConflicts, houseConflicts, houseTemplates, pairKey, selectedTemplates } from './z-fighting-houses'
 import type { HouseConflict } from './z-fighting-houses'
 
 const PER_PAIR_CAP = 3
@@ -34,6 +34,15 @@ export function describeHouseSweep(defaultSeeds: readonly number[], options: { r
       it('the frameless windows draw no conflict either (seed 1, levels 6 and 8)', () => {
         for (const template of templates) found.push(...houseConflicts(template, 1, PER_PAIR_CAP, { windowFrame: 'frameless', levels: [6, 8] }).conflicts)
       }, 1_800_000)
+    }
+
+    // a floor slab opened under it (the breach view cuts its shell and lays its blocks bare round the hole): checked once, on the two-storey house
+    if (options.hasFramelessCheck) {
+      it('a floor slab opened by blows from under it draws no conflict either (townhouse, seed 1)', () => {
+        const result = holedSlabConflicts('townhouse', 1, PER_PAIR_CAP)
+        expect(result.skipped).toBeUndefined()
+        found.push(...result.conflicts)
+      }, 600_000)
     }
 
     it('finds no conflict', () => {

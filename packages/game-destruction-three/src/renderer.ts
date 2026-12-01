@@ -674,6 +674,8 @@ class Renderer implements DestructionRenderer {
   private readonly visuals: Visuals
   /** The parts the ground went down under, drawn going down (`subside`). */
   private readonly settlement: SettlementView
+  /** The furniture whose frame said it would go over, watched until it comes to rest (`Bound.sagAtRest`). */
+  private readonly sagging: Bound[] = []
   private readonly fragments: FragmentSystem
   /** Count of the bodies made for big debris: each gets an id of its own. */
   private debrisMade = 0
@@ -1548,6 +1550,7 @@ class Renderer implements DestructionRenderer {
     for (const b of this.bounds.values()) b.onFrame?.(dt)
     // a settling object keeps moving between its (throttled) `settle` events
     for (const b of this.bounds.values()) if (b.soilNode && this.world.state(b.id)?.soil?.status === 'yielding') this.onSettle(b.id)
+    if (this.sagging.length > 0) this.drawSagAtRest()
     this.settlement.update(dt)
     this.cost = this.sampleCost()
     this.advanceWakes(dt)
@@ -3584,12 +3587,32 @@ class Renderer implements DestructionRenderer {
     const { spin } = give
     // standing on the feet it has left (the release does not take it over the edge of them) it stays as its frame gave: each part is drawn gone down by its sag, as a
     // part is whose ground went down (`SettlementView`). Going over, what it would have sagged to is no shape it ever takes
-    if (!spin || spin.energy < spin.barrier) this.settlement.follow(b.soilNode ?? b.root, this.sagOf(b, give), 'sagged')
+    // going over, what it would have sagged to is no shape it takes on the way; but whether it goes over is the engine's to say (near the edge the two differ), so the
+    // sag is kept for when it comes to rest still standing
+    if (!spin || spin.energy < spin.barrier) {
+      delete b.sagAtRest
+      this.settlement.follow(b.soilNode ?? b.root, this.sagOf(b, give), 'sagged')
+    } else {
+      if (!b.sagAtRest) this.sagging.push(b)
+      b.sagAtRest = this.sagOf(b, give)
+    }
     if (!spin) return
     const frame = specFrameInverse(this.THREE, b.root).invert()
     const point = new this.THREE.Vector3(...spin.point).applyMatrix4(frame)
     const axis = new this.THREE.Vector3(...spin.axis).transformDirection(frame)
     this.pieceSys.ruleTurn(KIT_RULE.FRAME_RELEASE, body, [point.x, point.y, point.z], [axis.x * spin.rate, axis.y * spin.rate, axis.z * spin.rate])
+  }
+
+  /** The furniture that was to go over and came to rest: still standing on its feet, it is drawn as its frame gave; lying, or gone, it is forgotten. */
+  private drawSagAtRest(): void {
+    for (let i = this.sagging.length - 1; i >= 0; i--) {
+      const b = this.sagging[i]!
+      const sag = b.sagAtRest
+      if (sag && b.piece && !b.piece.sleeping && this.bounds.get(b.id) === b) continue
+      this.sagging.splice(i, 1)
+      delete b.sagAtRest
+      if (sag && b.piece?.sleeping && this.bounds.get(b.id) === b && this.upright(b)) this.settlement.follow(b.soilNode ?? b.root, sag, 'sagged')
+    }
   }
 
   /** The parts of `b` still drawn, each with how far down the frame's sag takes it (`AssemblyFlex.settlement`). */
@@ -3616,18 +3639,31 @@ class Renderer implements DestructionRenderer {
     return this.world.assemblyFlex(b.id, { lost, loads })
   }
 
-  /** What rests on the drawn boxes of an object (pieces, and objects still fixed that stand on it), each as its mass and where its middle is (world). */
+  /**
+   * What rests on the drawn boxes of an object (pieces, what is piled on those in turn, and objects still fixed that stand on it), each as its mass and where its middle is
+   * (world): a crate on a crate on a table bears on the table with the weight of both, and a pile's weight comes down under the middle of each thing in it.
+   */
   private restingOn(objectId: string): Array<{ at: Vec3; mass: number }> {
     const under = this.shownBoxes(objectId)
     const out: Array<{ at: Vec3; mass: number }> = []
     if (under.length === 0) return out
     const centre = new this.THREE.Vector3()
+    const counted = new Set<PieceBody>()
+    const count = (body: PieceBody): void => {
+      if (counted.has(body)) return
+      counted.add(body)
+      this.pieceSys.centerOf(body, centre)
+      out.push({ at: [centre.x, centre.y, centre.z], mass: body.mass })
+    }
     for (const body of this.pieceSys.list) {
       if (body.objectId === objectId || body.held) continue
       this.pieceSys.centerOf(body, centre)
       const reach = Math.max(...body.halfExtents)
       // its middle is over a top of the object, no higher than its own reach above it
-      if (under.some(([x0, , z0, x1, top, z1]) => centre.x >= x0 && centre.x <= x1 && centre.z >= z0 && centre.z <= z1 && centre.y >= top && centre.y - top <= reach + BROKEN_GAP)) out.push({ at: [centre.x, centre.y, centre.z], mass: body.mass })
+      if (!under.some(([x0, , z0, x1, top, z1]) => centre.x >= x0 && centre.x <= x1 && centre.z >= z0 && centre.z <= z1 && centre.y >= top && centre.y - top <= reach + BROKEN_GAP)) continue
+      count(body)
+      // and what is piled on it, as the engine has them touching (`restingLoad`)
+      for (const upper of this.pieceSys.loadOn(body).pieces) if (upper.objectId !== objectId && !upper.held) count(upper)
     }
     for (const other of this.bounds.values()) {
       if (other.id === objectId || other.piece || this.pieceSys.get(other.id)) continue

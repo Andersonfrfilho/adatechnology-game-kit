@@ -201,7 +201,8 @@ describe('the host seating a module hands its own seats to (a house piece of fur
     let stood = 0
     room.look([0, 1.7, -0.5], [-0.4, 0.45, -2])
     expect(seating.sit({ objectId: 'house0:sofa', root: sofa, seats: [...SEATS, ...BED] }, 'bed', () => stood++)).toBe(true)
-    expect(seating.current).toEqual({ objectId: 'house0:sofa', seatId: 'bed', pose: 'lie' })
+    // on its feet still: the body has not started into the seat
+    expect(seating.current).toEqual({ objectId: 'house0:sofa', seatId: 'bed', pose: 'lie', progress: 0 })
     run(room, SEAT_SECONDS.lie + 0.1)
     expect(room.camera.position.x).toBeCloseTo(0, 2)
     expect(room.camera.position.z).toBeCloseTo(-2, 2)
@@ -216,6 +217,52 @@ describe('the host seating a module hands its own seats to (a house piece of fur
     // standing again does nothing and does not call the module twice
     expect(seating.stand()).toBe(false)
     expect(stood).toBe(1)
+  })
+
+  it('tells how far into the seat the body is, from its feet to seated', () => {
+    const { room, sofa, seating } = withModuleSofa()
+    seating.sit({ objectId: 'house0:sofa', root: sofa, seats: SEATS }, 'left')
+    run(room, SEAT_SECONDS.sit / 2)
+    expect(seating.current?.progress).toBeGreaterThan(0.2)
+    expect(seating.current?.progress).toBeLessThan(0.8)
+    run(room, SEAT_SECONDS.sit)
+    expect(seating.current?.progress).toBe(1)
+  })
+
+  it('a seat that moves takes the seated body with it (the seat of a vehicle driven): the place, the height and the way it faces', () => {
+    const { room, sofa, seating } = withModuleSofa()
+    seating.sit({ objectId: 'house0:sofa', root: sofa, seats: SEATS }, 'left')
+    run(room, SEAT_SECONDS.sit + 0.1)
+    const eyeBefore = room.camera.position.y
+    const yawBefore = room.seat!.facing
+    // the holder drives off: 3 m along x, 0.2 m up a ramp, a quarter turn
+    for (let i = 0; i < 60; i++) {
+      sofa.position.x += 3 / 60
+      sofa.position.y += 0.2 / 60
+      sofa.rotation.y += Math.PI / 2 / 60
+      sofa.updateMatrixWorld(true)
+      room.update(1 / 60)
+    }
+    const hips = sofa.localToWorld(new THREE.Vector3(...SEATS[0]!.pos))
+    expect(room.seat!.hips[0]).toBeCloseTo(hips.x, 3)
+    expect(room.seat!.hips[1]).toBeCloseTo(hips.y, 3)
+    expect(room.seat!.hips[2]).toBeCloseTo(hips.z, 3)
+    expect(room.playerPosition[0]).toBeCloseTo(hips.x, 2)
+    expect(room.playerPosition[2]).toBeCloseTo(hips.z, 2)
+    expect(room.camera.position.y - eyeBefore).toBeCloseTo(0.2, 2)
+    expect(room.seat!.facing - yawBefore).toBeCloseTo(Math.PI / 2, 3)
+    // still seated: carried, not got up
+    expect(seating.current?.seatId).toBe('left')
+  })
+
+  it("hands the body the lean of the seat's backrest", () => {
+    const seats: Array<{ recline?: number } | null> = []
+    const avatar: RoomAvatar = { root: new THREE.Group(), update: (_dt, state) => void seats.push(state.seat ? { ...state.seat } : null), eye: (out = new THREE.Vector3()) => out.set(0, 1.2, 0) }
+    const { room, sofa, seating } = withModuleSofa()
+    room.setAvatar(avatar)
+    seating.sit({ objectId: 'house0:sofa', root: sofa, seats: [{ ...SEATS[0]!, recline: 0.22 }] }, 'left')
+    run(room, SEAT_SECONDS.sit + 0.1)
+    expect(seats[seats.length - 1]?.recline).toBe(0.22)
   })
 
   it('an unknown seat is refused', () => {
