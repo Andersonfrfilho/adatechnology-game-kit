@@ -66,6 +66,13 @@ export interface RoomFirstPersonState {
   contact(origin: [number, number, number], direction: [number, number, number], maxDistance: number): number | null
 }
 
+/** The places of the body a module asks for (`ModuleHost.bodySlot`): where a weapon is put away (`hip`, `belt`, `back`, `sling`) and where the ammunition is carried (`pouchChest`, `pouchBelt`, `pouchBag`). */
+export type RoomBodySlot = 'hip' | 'belt' | 'back' | 'sling' | 'pouchChest' | 'pouchBelt' | 'pouchBag'
+
+const ROOM_BODY_SLOTS: ReadonlySet<string> = new Set<RoomBodySlot>(['hip', 'belt', 'back', 'sling', 'pouchChest', 'pouchBelt', 'pouchBag'])
+
+export const isRoomBodySlot = (name: string): name is RoomBodySlot => ROOM_BODY_SLOTS.has(name)
+
 /** A body the room can show. The room puts `root` at the player's feet turned to where the player looks: the body's front is +z (as the catalogue items'), so `rotation.y` is the player's yaw plus pi. */
 export interface RoomAvatar {
   root: THREE_NS.Object3D
@@ -79,7 +86,7 @@ export interface RoomAvatar {
   /** That arm's length from the shoulder joint to the middle of the palm, stretched (world metres): the room lends it with `holdFrame` so a tool is held where this body's hand gets to. */
   armLength?(side: 'R' | 'L'): number
   /** A place on the body that takes a weapon put away (`hip`, `back`): the room answers `ModuleHost.bodySlot` from it. */
-  slot?(name: 'hip' | 'belt' | 'back' | 'sling'): THREE_NS.Object3D
+  slot?(name: RoomBodySlot): THREE_NS.Object3D
   /**
    * Where the body's eyes are after its pose (world space), sampled before `reach`: with it the room draws the body in both views, puts the first-person camera there (pulled back out of
    * walls) and shoots, aims and reaches from there in both views. Without it the room keeps the player's own eye.
