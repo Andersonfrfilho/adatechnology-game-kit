@@ -21,9 +21,10 @@
  *
  * Since a sleeping piece that loses a part wakes what lay on that part, and a piece born inside another is put apart alone (2026-12-01): 18 no longer rises and
  * 22 no longer leaves something floating.
+ *
+ * Since a fragment is lifted only onto a piece it was already in, not onto one it came to sideways (2026-12-01): 2 no longer rises.
  */
 export const KNOWN: Readonly<Record<string, string>> = {
-  2: 'rise · filing_cabinet',
   10: 'rise · gas_cylinder',
   23: 'rise · planter_bed_small',
   33: 'rise · queen_bed',
