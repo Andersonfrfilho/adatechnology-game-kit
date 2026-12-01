@@ -48,9 +48,10 @@ test('judgePush: new refs, missing objects and no lines run the checks; deletion
 })
 
 // End to end on a real repository: main, a branch with its own change pushed once, then main moves and the branch is pushed again.
+const config = ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=main']
 /** @param {string} dir @param {string[]} args */
 const git = (dir, args) =>
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=main', ...args], {
+  execFileSync('git', [...config, ...args], {
     cwd: dir,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -150,7 +151,9 @@ test('a conflict on the lines the branch changed runs the checks, whichever side
       git(dir, ['checkout', '-q', 'main'])
       commit(dir, { 'a.txt': 'one\ntheirs\n' }, 'main')
       git(dir, ['checkout', '-q', 'feat'])
-      spawnSync('git', ['merge', '--no-edit', 'main'], { cwd: dir, stdio: 'ignore' })
+      // the merge stops on the conflict (exit 1); the identity must come with it, or a machine without one (CI) refuses before merging
+      const merge = spawnSync('git', [...config, 'merge', '--no-edit', 'main'], { cwd: dir, stdio: 'ignore' })
+      assert.equal(merge.status, 1)
       writeFileSync(join(dir, 'a.txt'), `one\n${resolution}`)
       git(dir, ['add', '-A'])
       git(dir, ['commit', '-q', '--no-edit'])
