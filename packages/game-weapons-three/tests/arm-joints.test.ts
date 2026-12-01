@@ -101,7 +101,7 @@ const measure = (camera: Camera, id: string): Record<'R' | 'L', Worst> => {
       const residual = new THREE.Quaternion(...target.quaternion).invert().multiply(joints.turn)
       const turn = 2 * Math.acos(Math.min(1, Math.abs(residual.w))) * DEGREES
       const twist = 2 * Math.atan2(Math.abs(residual.x), Math.abs(residual.w)) * DEGREES
-      if (turn > w.turn && !/^hold [0-2]?\d$/.test(frame)) Object.assign(w, { turn, twist, turnFrame: frame })
+      if (turn > w.turn && !/^hold [0-2]?\d$/.test(frame) && (!process.env.ARM_JOINTS_STEADY || /^(hold|shot)/.test(frame))) Object.assign(w, { turn, twist, turnFrame: frame })
     }
   }
   const step = (frames: number, label: string): void => {
