@@ -49,7 +49,9 @@ async function bundleMain(full) {
     format: 'iife',
     platform: 'browser',
     target: 'es2020',
-    minify: process.env.ROOM_MINIFY !== '0',
+    minify: process.env.ROOM_MINIFY !== '0' && process.env.ROOM_PROFILE !== '1',
+    // ROOM_PROFILE=1 (tools/gpu/room-gc.mjs): readable names and an inline source map back to the packages' src, for the allocation profile
+    ...(process.env.ROOM_PROFILE === '1' ? { keepNames: true, sourcemap: 'inline', sourcesContent: false } : {}),
     legalComments: 'none',
     define: { __ROOM_FULL__: String(full), 'globalThis.__KIT_WORKER_SOURCE__': JSON.stringify(kitWorkerSource) },
     // the world host (game-kit-defaults/world) imports Jolt for its async `createKitWorld`; the room takes the page's loop through `createKitWorldSync`, so Jolt is

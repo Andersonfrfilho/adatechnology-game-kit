@@ -1,3 +1,5 @@
+import type { HeapReader } from '@adatechnology/game-runtime'
+
 import type { WritableLog } from './log'
 import { createLogPersistence } from './log-persist'
 import type { LogStore, PreviousSession, RoomLogBatch } from './log-persist'
@@ -26,6 +28,8 @@ export interface PerfChannelOptions {
   readonly canvas?: HTMLCanvasElement
   /** The GPU the page's WebGL context runs on (`readGpuInfo`): the session's first line, and its name on every perf line. */
   readonly gpu?: GpuInfo | undefined
+  /** A precise heap reader: the perf lines then also carry the allocation per frame and per system (`PerfRecorderOptions.heap`). */
+  readonly heap?: HeapReader | undefined
 }
 
 /** The room's `perf` channel: frame times, slow frames by system, long tasks, errors, the log kept across a freeze, and the session that froze before. */
@@ -132,6 +136,7 @@ export function createPerfChannel(options: PerfChannelOptions): PerfChannel {
     counts: () => ({ ...options.counts(), ...(options.gpu ? { gpu: options.gpu.name } : {}) }),
     phases: () => options.scheduler.stats().phaseMs,
     ...(options.programs ? { programs: options.programs } : {}),
+    ...(options.heap ? { heap: options.heap } : {}),
     texts: {
       second: (v) => t('perf.second', v),
       slowFrame: (v) => t('perf.slow_frame', v),
