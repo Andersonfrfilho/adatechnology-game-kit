@@ -43,8 +43,7 @@ import { createClipEventHandler } from './viewmodel-events'
 import { anchorsOf, handWorkOf, workWeights } from './hand-work'
 import { createFeedRuntime } from './feed-runtime'
 import { feedSourceOf } from './reload-feed'
-import { clearOfSolids, solidsOf } from './hand-clearance'
-import type { Solid } from './hand-clearance'
+import { seatOnModel } from './hand-clearance'
 import { HAND_HOLD, holdOfModel, mirrorAnchor, oneHandHold, poseOf, targetsOf } from './hand-hold'
 import type { FeedHand, HandAnchor, Hold } from './hand-hold'
 
@@ -253,12 +252,12 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   let smokeDebt = 0
   let secondsSinceShot = Number.POSITIVE_INFINITY
   let hold: Hold | null = null
+  // the hold as the model and the hand's constants make it, before it is seated on the solids of the gun with its accessories (`seatHold`)
+  let madeHold: Hold | null = null
   let reloading = false
   let magazineHand = 0
   const feedRuntime = createFeedRuntime(THREE, hand)
   let feedHand: FeedHand | null = null
-  // what each hand keeps out of while it goes to a part of the gun: every solid but the parts that hand works
-  let handSolids: { R: Solid[]; L: Solid[] } = { R: [], L: [] }
   // the trigger finger: the seconds since the last shot and the turn of the trigger part at rest
   let clock = 0
   let lastShot = -Infinity
@@ -307,6 +306,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     stockRig = null
     tasks = []
     hold = null
+    madeHold = null
     feedRuntime.clear()
     feedHand = null
   }
@@ -334,6 +334,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     if (!def || !model) return false
     release()
     hold = null
+    madeHold = null
     reloading = false
     magazineHand = 0
     reach = 0
@@ -400,20 +401,16 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     hold = holdOfModel(THREE, model, 1)
     const source = feedSourceOf(model, weapon)
     const receiver = source && source.receiver.anchor !== 'base' ? anchorsOf(THREE, model, hold.right)(source.receiver.anchor, source.receiver.part) : null
-    hold = { ...hold, works: handWorkOf(THREE, model, weapon, hold.right), feed: source ? { source, receiver } : null }
-    // the fingers close on what a hand works and on what it holds (the safety lever, the pistol grip, the foregrip, the pump); a thumb that reaches a lever rides the grip hand's anchor on the model root: the root is no part worked
-    rebuildSolids(model, source?.hand ?? null, receiver?.part ?? null)
+    madeHold = { ...hold, works: handWorkOf(THREE, model, weapon, hold.right), feed: source ? { source, receiver } : null }
+    seatHands(model)
     triggerRest = model.parts.trigger?.rotation.z ?? 0
     lastShot = -Infinity
     return true
   }
 
-  /** What each hand keeps out of while it goes to a part of the gun: every solid of the model (accessories included) but the parts that hand works. */
-  const rebuildSolids = (model: WeaponModel, feedHandSide: 'R' | 'L' | null, receiverPart: THREE_NS.Object3D | null): void => {
-    // the fingers close on what a hand works and on what it holds (the safety lever, the pistol grip, the foregrip, the pump); a thumb that reaches a lever rides the grip hand's anchor on the model root: the root is no part worked
-    const worked = (hand: 'R' | 'L'): THREE_NS.Object3D[] => [...(hold?.works ?? []).filter((work) => work.hand === hand).map((work) => work.anchor.part), ...(feedHandSide === hand && receiverPart ? [receiverPart] : []), ...(hand === 'R' ? [model.parts.safety, model.parts.grip] : [model.parts.foreGrip, model.parts.pump]).flatMap((held) => (held ? [held] : []))].filter((part) => part !== model.root)
-    model.root.updateWorldMatrix(true, true)
-    handSolids = { R: solidsOf(model.root, worked('R')), L: solidsOf(model.root, worked('L')) }
+  /** Seats the places of the hands on the gun as it is now, accessories included (`seatOnModel`). */
+  const seatHands = (model: WeaponModel): void => {
+    if (madeHold) hold = seatOnModel(THREE, model, madeHold)
   }
   const syncAttachments = (current: Session, tool: HostTool | undefined): void => {
     if (!current.attachments || tool?.weapon !== current.id) return
@@ -425,7 +422,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const fitted = fittedOf(tool.attachments)
     if (tool.suppressed === undefined) current.suppressed = hasSuppressor(fitted)
     current.attachments.sync(fitted)
-    rebuildSolids(current.model, hold?.feed?.source.hand ?? null, hold?.feed?.receiver?.part ?? null)
+    seatHands(current.model)
   }
 
   // the weapon against a wall: how far it reaches in front of the eye (measured once, with no pull) and how far it is pulled back now
@@ -492,15 +489,6 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   const eyeFrame = createEyeFrame(THREE, camera, side)
   // with a tool in each hand this one is held in its own hand alone; the left hand's is always so
   const isOneHand = (): boolean => side === 'L' || options.oneHand?.() === true
-  /** The hands keep out of the gun: the palm of a hand that goes to a part of the gun comes to it from outside and holds it on its surface, pushed out of every solid of the gun but the part it works. */
-  const keepOutOfGun = (targets: HandTargets): HandTargets => {
-    const out: HandTargets = { ...targets }
-    for (const hand of ['R', 'L'] as const) {
-      const pose = targets[hand]
-      if (pose) out[hand] = clearOfSolids(THREE, pose, handSolids[hand])
-    }
-    return out
-  }
   const heldHold = (): Hold | null => (hold && isOneHand() ? oneHandHold(hold, side) : hold)
   /** The anchor the hand that holds the tool takes: the right grip, or for the left hand its mirror. */
   const heldAnchor = (current: Hold | null): HandAnchor | null => current?.place ?? (side === 'L' ? (current?.left ?? null) : (current?.right ?? null))
@@ -744,7 +732,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       const reined = session.model.parts.draw ? targets : limitSupportSpan(targets)
       // the span only keeps a hand on the gun within reach of the grip: a hand that goes to the body for a magazine goes where the body is
       const placed = feedHand ? { ...reined, [feedHand.hand]: feedHand.pose } : reined
-      return keepOutOfGun(placed)
+      return placed
     },
     supportTarget() {
       // the other hand on the magazine well: the place the supporting hand of a two-hand hold takes for a new magazine (mirrored for the left hand's gun)
