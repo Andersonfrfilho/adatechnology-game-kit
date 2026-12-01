@@ -28,7 +28,7 @@ export interface GestureHandDeps {
 }
 
 /** How far from the point the body's middle stands to work it with a bent arm, metres on the floor; how fast it steps up, m/s; the longest walk, seconds. */
-const STAND_OFF = 0.42
+const STAND_OFF = 0.5
 const STEP_SPEED = 2.5
 const MAX_WALK_SECONDS = 1.5
 const TURN_RATE = 8
