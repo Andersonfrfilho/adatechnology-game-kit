@@ -168,3 +168,17 @@ describe('a basin drain in the world', () => {
     expect(run(drain, 6).spilled).toBeGreaterThan(0)
   })
 })
+
+describe('a still basin drain read every frame', () => {
+  it('builds nothing while nothing changes: the same state and the same step come back', () => {
+    const drain = createBasinDrain(BOWL, DRAIN)
+    drain.add({ kind: 'feces', kg: 0.2, size: [0.12, 0.035, 0.035] })
+    run(drain, 2)
+    const state = drain.state()
+    const step = drain.update(DT)
+    expect(drain.update(DT)).toBe(step)
+    expect(drain.state()).toBe(state)
+    drain.flush(6)
+    expect(drain.state()).not.toBe(state)
+  })
+})

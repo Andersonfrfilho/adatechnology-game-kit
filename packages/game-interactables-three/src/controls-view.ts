@@ -3,7 +3,7 @@
  * bowl, to its level; what a body left in a basin. Everything is drawn from the spec's data (`DeviceSpec.display`, `BowlSpec`, `BasinSpec.soils`), as children of
  * the object's drawing, a few millimetres off the faces they stand on (CLAUDE.md §13), and released with `discardObject3D` when the object goes.
  */
-import type { BasinContent, BasinSpec, ObjectControlsState, ObjectSpec } from '@adatechnology/game-interactables'
+import type { BasinContent, BasinDrainState, BasinSpec, ObjectControlsState, ObjectSpec } from '@adatechnology/game-interactables'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import { createScreen } from './screen'
@@ -148,20 +148,27 @@ function drainOf(THREE: ThreeLib, basin: BasinSpec): Drawn {
     group.add(streak)
     return streak
   })
+  /** Meshes of each kind used by this drawing, and the state drawn last: the drain hands the same state back while its water is still. */
+  const used = new Map<BasinContent['kind'], number>()
+  let drawn: BasinDrainState | undefined
   const apply = (state: ObjectControlsState): void => {
     const drain = state.drains?.[basin.id]
+    if (drain === drawn) return
+    drawn = drain
     for (const list of pool.values()) for (const mesh of list) mesh.visible = false
     if (!drain) return
     const surface = basin.from[1] + drain.level
     streakMaterial.opacity = Math.min(0.55, drain.swirl * 0.7)
-    streaks.forEach((streak, i) => {
+    for (let i = 0; i < streaks.length; i++) {
+      const streak = streaks[i] as ThreeNS.Mesh
       streak.visible = drain.swirl > 0.05
       streak.position.set(cx, surface + LIFT, cz)
       // the inner streaks turn faster, as water closing in on the trap does
       streak.rotation.z = drain.turned * (1 + (SWIRL_STREAKS - 1 - i) * 0.3) + (i * Math.PI * 2) / SWIRL_STREAKS
-    })
-    const used = new Map<BasinContent['kind'], number>()
-    for (const c of drain.contents.slice(0, MAX_CONTENTS)) {
+    }
+    used.clear()
+    for (let i = 0; i < Math.min(MAX_CONTENTS, drain.contents.length); i++) {
+      const c = drain.contents[i] as BasinContent
       if (c.kind === 'object') continue
       const mesh = take(c.kind, used)
       // from the surface down to the trap's mouth at the bottom of the bowl, closing in on the axis as it goes

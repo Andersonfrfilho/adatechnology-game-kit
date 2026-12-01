@@ -109,6 +109,9 @@ export function createDrainUses(options: DrainUsesOptions): DrainUses {
   const flushes = new Map<string, { basin: string; litres: number }>(
     (spec.fixtures ?? []).flatMap((f) => (f.cleans && basins.has(f.cleans) ? [[f.id, { basin: f.cleans, litres: f.volume ?? FLUSH_LITRES }] as const] : [])),
   )
+  const list = [...basins.values()]
+  /** The drains' states as last handed out: built again only when one of them changed (the drawing reads it every frame). */
+  let states: Readonly<Record<string, BasinDrainState>> = {}
   const pending: Pending[] = []
   const swallowing: Swallowing[] = []
   let plunging: Plunging | null = null
@@ -241,7 +244,7 @@ export function createDrainUses(options: DrainUsesOptions): DrainUses {
       stepPending(dt)
       stepPlunge(dt, host)
       stepSwallowing(dt, host)
-      for (const b of basins.values()) stepBasin(b, dt, host)
+      for (const b of list) stepBasin(b, dt, host)
     },
     dispose(host) {
       for (const s of swallowing) host?.swallow?.(s.id, s.point, 1)
@@ -254,6 +257,13 @@ export function createDrainUses(options: DrainUsesOptions): DrainUses {
       if (contents.some((c) => c.kind === 'feces' || c.kind === 'paper')) return 'feces'
       return contents.some((c) => c.kind === 'urine') ? 'urine' : 'clean'
     },
-    state: () => Object.fromEntries([...basins].map(([id, b]) => [id, b.drain.state()])),
+    state() {
+      for (const b of list) {
+        if (states[b.spec.id] === b.drain.state()) continue
+        states = Object.fromEntries(list.map((each) => [each.spec.id, each.drain.state()]))
+        break
+      }
+      return states
+    },
   }
 }

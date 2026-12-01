@@ -50,7 +50,7 @@ export interface BasinDrainState {
   readonly contents: readonly BasinContent[]
 }
 
-/** What one step did beyond the state: litres that went over the rim and the loose things that went down the trap. */
+/** What one step did beyond the state: litres that went over the rim and the loose things that went down the trap. The drain reuses it: read it before the next step. */
 export interface BasinDrainStep {
   readonly spilled: number
   readonly swallowed: readonly string[]
@@ -142,6 +142,8 @@ const PLUNGE_LODGED = 0.2
 export const PLUNGER_WATER = 0.03
 /** A soft lump this much wider than the trap does not pass it (it squeezes, a hard thing does not). */
 const SOFT_SQUEEZE = 1.6
+/** How close the swirl gets to where it is headed before it is there (it eases in for ever otherwise, and the water would never be still). */
+const SWIRL_SETTLED = 1e-4
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v))
 /** The second size of a thing: what must pass the trap's round passage when it goes in lengthwise. */
@@ -162,6 +164,9 @@ export function createBasinDrain(basin: BasinSpec, drain: DrainSpec): BasinDrain
   const water: BasinWater = { litres: still, phase: 'still', swirl: 0, turned: 0, clog: 0, cause: 'none', cistern: 1, pouring: 0, pourRate: 0, carried: 0 }
   let serial = 0
   let contents: Content[] = []
+  /** The state built once and kept while nothing changes (a still bowl is read every frame). */
+  let shown: BasinDrainState | null = null
+  const step: { spilled: number; swallowed: string[] } = { spilled: 0, swallowed: [] }
 
   const open = (): number => Math.max(SEEP, 1 - water.clog)
 
@@ -173,20 +178,27 @@ export function createBasinDrain(basin: BasinSpec, drain: DrainSpec): BasinDrain
     water.cause = water.cause === 'object' || !packed ? 'object' : 'packed'
   }
 
-  /** A thing reaches the trap: it passes when it fits and the flush still carries, else it lodges. */
-  const reachTrap = (c: Content, swallowed: string[]): void => {
+  /** A thing reaches the trap: it passes when it fits and the flush still carries (true), else it lodges. */
+  const reachTrap = (c: Content, swallowed: string[]): boolean => {
     const hard = c.kind === 'object'
-    if (passingSize(c.size) > drain.trap * (hard ? 1 : SOFT_SQUEEZE)) return lodge(c, !hard)
-    if (!hard && water.carried + c.kg > drain.carries) return lodge(c, true)
+    if (passingSize(c.size) > drain.trap * (hard ? 1 : SOFT_SQUEEZE) || (!hard && water.carried + c.kg > drain.carries)) {
+      lodge(c, !hard)
+      return false
+    }
     if (!hard) water.carried += c.kg
     c.stage = 'gone'
     if (c.objectId) swallowed.push(c.objectId)
+    return true
   }
 
   /** What is in the bowl rides the water: round with it by the litres moved, and down to the trap by the litres the siphon pulls. */
   const stepContents = (moved: number, pulled: number, swallowed: string[]): void => {
     water.turned += moved * TURN_PER_LITRE
+    // urine is in the water itself: the siphon's water takes it
+    const takesUrine = water.phase === 'siphon' && water.swirl > 0.3
+    let leaving = false
     for (const c of contents) {
+      if (c.kind === 'urine' && takesUrine) leaving = true
       if (c.stage === 'gone' || c.stage === 'lodged') continue
       c.angle = c.start + water.turned
       if (water.phase !== 'siphon' || c.kind === 'urine') continue
@@ -194,10 +206,9 @@ export function createBasinDrain(basin: BasinSpec, drain: DrainSpec): BasinDrain
       c.travel = clamp01(c.travel + pulled / TRAP_LITRES)
       c.depth = Math.max(c.depth, c.travel)
       c.radius = c.startRadius * (1 - c.travel)
-      if (c.travel >= 1) reachTrap(c, swallowed)
+      if (c.travel >= 1 && reachTrap(c, swallowed)) leaving = true
     }
-    // urine is in the water itself: the siphon's water takes it
-    contents = contents.filter((c) => c.stage !== 'gone' && !(c.kind === 'urine' && water.phase === 'siphon' && water.swirl > 0.3))
+    if (leaving) contents = contents.filter((c) => c.stage !== 'gone' && !(c.kind === 'urine' && takesUrine))
   }
 
   /** The water that leaves down the trap in `dt`: over the weir, or pulled by the primed siphon. */
@@ -233,6 +244,7 @@ export function createBasinDrain(basin: BasinSpec, drain: DrainSpec): BasinDrain
 
   return {
     flush(asked) {
+      shown = null
       const litresIn = asked * water.cistern
       water.cistern = 0
       if (litresIn <= 0) return 0
@@ -242,6 +254,7 @@ export function createBasinDrain(basin: BasinSpec, drain: DrainSpec): BasinDrain
       return litresIn
     },
     add(content) {
+      shown = null
       water.litres += content.litres ?? 0
       const k = serial++
       const start = k * 2.39996
@@ -262,6 +275,7 @@ export function createBasinDrain(basin: BasinSpec, drain: DrainSpec): BasinDrain
       })
     },
     plunge() {
+      shown = null
       if (levelOf(water.litres) < PLUNGER_WATER) return false
       if (water.clog <= 0) return true
       const lodged = contents.filter((c) => c.stage === 'lodged')
@@ -279,8 +293,11 @@ export function createBasinDrain(basin: BasinSpec, drain: DrainSpec): BasinDrain
       return true
     },
     update(dt) {
-      if (dt <= 0) return { spilled: 0, swallowed: [] }
-      const swallowed: string[] = []
+      step.spilled = 0
+      step.swallowed.length = 0
+      if (dt <= 0) return step
+      const { litres, swirl, cistern, phase, clog } = water
+      const count = contents.length
       water.cistern = clamp01(water.cistern + dt / drain.refill)
       const poured = stepInflow(dt)
       const out = Math.min(water.litres, outflow(dt))
@@ -288,23 +305,30 @@ export function createBasinDrain(basin: BasinSpec, drain: DrainSpec): BasinDrain
       stepPhase()
       const pull = water.phase === 'siphon' ? clamp01(out / (drain.siphon * dt)) : 0
       const jets = poured > 0 ? 0.35 : 0
-      water.swirl += (Math.max(pull, jets) - water.swirl) * clamp01(dt * 6)
-      stepContents(poured + out, water.phase === 'siphon' ? out : 0, swallowed)
-      const spilled = Math.max(0, water.litres - capacity)
-      water.litres -= spilled
-      return { spilled, swallowed }
+      const swirlTo = Math.max(pull, jets)
+      water.swirl = Math.abs(swirlTo - water.swirl) < SWIRL_SETTLED ? swirlTo : water.swirl + (swirlTo - water.swirl) * clamp01(dt * 6)
+      const moved = poured + out
+      stepContents(moved, water.phase === 'siphon' ? out : 0, step.swallowed)
+      step.spilled = Math.max(0, water.litres - capacity)
+      water.litres -= step.spilled
+      const changed = moved > 0 || water.litres !== litres || water.swirl !== swirl || water.cistern !== cistern || water.phase !== phase || water.clog !== clog || contents.length !== count
+      if (changed) shown = null
+      return step
     },
-    state: () => ({
-      litres: water.litres,
-      level: levelOf(water.litres),
-      phase: water.phase,
-      swirl: water.swirl,
-      turned: water.turned,
-      clog: water.clog,
-      cause: water.cause,
-      cistern: water.cistern,
-      contents: contents.map(({ start: _start, startRadius: _startRadius, travel: _travel, ...c }) => c),
-    }),
+    state() {
+      shown ??= {
+        litres: water.litres,
+        level: levelOf(water.litres),
+        phase: water.phase,
+        swirl: water.swirl,
+        turned: water.turned,
+        clog: water.clog,
+        cause: water.cause,
+        cistern: water.cistern,
+        contents: contents.map(({ start: _start, startRadius: _startRadius, travel: _travel, ...c }) => c),
+      }
+      return shown
+    },
     litres: () => water.litres,
     level: () => levelOf(water.litres),
     clog: () => water.clog,
@@ -312,6 +336,7 @@ export function createBasinDrain(basin: BasinSpec, drain: DrainSpec): BasinDrain
     dirty: () => contents.some((c) => c.kind !== 'object'),
     save: () => ({ water: { ...water }, serial, contents: contents.map((c) => ({ ...c })) }),
     restore(saved) {
+      shown = null
       Object.assign(water, saved.water)
       serial = saved.serial
       contents = saved.contents.map((c) => ({ ...c }))
