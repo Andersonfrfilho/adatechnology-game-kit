@@ -1686,10 +1686,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /** How far short of what stands between the player's middle and the body's eyes (a wall, a wardrobe) the eye stops, metres. */
   const EYE_CLEARANCE = 0.1
   const eyeAt = new THREE.Vector3()
-  /**
-   * The body's eyes are the camera of the first-person view and where the room aims, shoots and reaches from in both views; they are ahead of the player's middle (0.2 m standing,
-   * more crouched or down), so they are pulled back toward it out of whatever stands in between.
-   */
+  /** The body's eyes are the camera of the first-person view and where the room aims, shoots and reaches from in both views; they are ahead of the player's middle
+   * (0.2 m standing, more crouched or down), so they are pulled back out of whatever stands in between: by the body itself when it can (`RoomAvatar.eyeWithin`). */
   const placeEye = (): void => {
     if (!avatar?.eye) return
     if (scriptedAt) {
@@ -1706,7 +1704,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       const hit = rayWorld([player.x, eyeAt.y, player.z], dir, ahead + EYE_CLEARANCE)
       if (hit) {
         const keep = Math.max(0, hit.distance - EYE_CLEARANCE)
-        eyeAt.set(player.x + dir[0] * keep, eyeAt.y, player.z + dir[2] * keep)
+        if (avatar.eyeWithin) avatar.eyeWithin(keep, eyeAt) // the neck straightens first, the way back never goes into the trunk
+        else eyeAt.set(player.x + dir[0] * keep, eyeAt.y, player.z + dir[2] * keep)
       }
     }
     camera.position.copy(eyeAt)

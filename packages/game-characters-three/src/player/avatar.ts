@@ -24,6 +24,7 @@ import { createRigAnimator } from '../rich/animator'
 import type { PoseTargets, RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
 import { createArmReach, type ReachView } from './arm-reach'
+import { closeTrunk } from './close-trunk'
 import { createEyeClip } from './eye-clip'
 import { neckBendFor } from './gaze-nod'
 import { createHeadHider } from './head-hiding'
@@ -170,6 +171,13 @@ export type PlayerAvatar = {
    * body's own frame so it stays right when the host moves `root` afterwards. With `out` it fills that vector instead of making one.
    */
   eye(out?: THREE_NS.Vector3): THREE_NS.Vector3
+  /**
+   * The eye drawn back until it stands no more than `ahead` metres in front of the body's middle (across the ground), as a person whose face meets something
+   * does: first the neck straightens (the bend of a look down comes off), then the back straightens, the eye turning back about the hips, at most until it
+   * stands over them (as close as the body lets it come). The way back stays in the head and the neck, never in the trunk. The eye itself when it is already that close. With `out`
+   * it fills that vector.
+   */
+  eyeWithin(ahead: number, out?: THREE_NS.Vector3): THREE_NS.Vector3
   /** In 'first' with a camera, the head and neck are not drawn for that camera only (shadows, mirrors and every other camera still see them); 'third' draws them. */
   setView(mode: AvatarViewMode, camera: THREE_NS.Object3D | null, options?: AvatarViewOptions): void
   play(clip: string | PoseClip, options?: PlayPoseOptions): void
@@ -330,6 +338,12 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   eyeSocket.name = 'eye'
   eyeSocket.position.set(BUILDER_EYE[0] + eyeOffset[0], BUILDER_EYE[1] + eyeOffset[1], BUILDER_EYE[2] + eyeOffset[2])
   ;(rig.headG as unknown as THREE_NS.Object3D).children[0]!.add(eyeSocket)
+  // the neck closes the trunk's collar on a whole body and the hips its hem; the first-person view hides the neck and looks under a leaning trunk, so both are closed
+  if (rig.neck) {
+    const trunks: THREE_NS.Mesh[] = []
+    for (const child of (rig.neck as unknown as THREE_NS.Object3D).parent?.children ?? []) if ((child as THREE_NS.Mesh).isMesh && (child as THREE_NS.Mesh).geometry.type === 'LatheGeometry') trunks.push(child as THREE_NS.Mesh)
+    for (const trunk of trunks) closeTrunk(THREE, trunk)
+  }
   const headHider = createHeadHider([rig.headG as unknown as THREE_NS.Object3D, ...(rig.neck ? [rig.neck as unknown as THREE_NS.Object3D] : [])])
   // the body's arms, from the shoulders: hidden from the eye when the view draws arms of its own (`AvatarViewOptions.arms`)
   const armsHider = createHeadHider(rig.arms.map((arm) => arm.g as unknown as THREE_NS.Object3D))
@@ -337,6 +351,14 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const hips = (rig.fig as unknown as THREE_NS.Object3D).children.filter((child) => (child as THREE_NS.Mesh).isMesh)
   const eyeClip = createEyeClip(THREE, { roots: [rig.upper as unknown as THREE_NS.Object3D, ...hips, ...rig.legs.map((leg) => leg.g as unknown as THREE_NS.Object3D)], neck: rig.headG as unknown as THREE_NS.Object3D })
   const eyeLocal = new THREE.Vector3()
+  const baseLocal = new THREE.Vector3() // the base of the neck in the body's frame, as `update` left it (`eyeWithin`)
+  const bendAxisLocal = new THREE.Vector3(1, 0, 0) // the axis the neck bends about, in the body's frame
+  const rootInverse = new THREE.Matrix4()
+  const drawn = new THREE.Vector3()
+  const hipLocal = new THREE.Vector3() // the joint the trunk turns on (the hips), in the body's frame, as `update` left it
+  /** The eye with the neck's bend eased off by `ease` radians, in the body's frame. */
+  const easedEye = (ease: number, out: THREE_NS.Vector3): THREE_NS.Vector3 => out.copy(eyeLocal).sub(baseLocal).applyAxisAngle(bendAxisLocal, -ease).add(baseLocal)
+  const across = (point: THREE_NS.Vector3): number => Math.hypot(point.x, point.z)
   let bob = 0 // the vertical bob the gait adds to the hips target, taken off the eye by `1 - eyeBob`
   let hipWithoutBob: number | null = null // the hips' cascade run again on the target with no bob, so the bob left after smoothing can be told apart
 
@@ -846,10 +868,45 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       root.updateMatrixWorld(true)
       root.worldToLocal(eyeSocket.getWorldPosition(eyeLocal))
       eyeLocal.y -= (1 - eyeBob) * bob
+      // what `eyeWithin` draws the eye back along: the base of the neck and the axis it bends about, in the body's frame
+      if (neckBend) {
+        root.worldToLocal(neckBend.frame.localToWorld(baseLocal.copy(neckBend.base))).y -= (1 - eyeBob) * bob
+        bendAxisLocal.set(1, 0, 0).transformDirection(neckBend.frame.matrixWorld).transformDirection(rootInverse.copy(root.matrixWorld).invert())
+      }
+      root.worldToLocal((rig.upper as unknown as THREE_NS.Object3D).getWorldPosition(hipLocal))
     },
     eye(out = new THREE.Vector3()) {
       root.updateWorldMatrix(true, false)
       return root.localToWorld(out.copy(eyeLocal))
+    },
+    eyeWithin(ahead, out = new THREE.Vector3()) {
+      root.updateWorldMatrix(true, false)
+      if (across(eyeLocal) <= ahead) return root.localToWorld(out.copy(eyeLocal))
+      const bent = neckBend ? nod : 0
+      const straight = easedEye(bent, drawn)
+      if (across(straight) <= ahead) {
+        // part of the bend comes off: the least that brings the eye that close
+        let low = 0
+        let high = bent
+        for (let i = 0; i < 24; i++) {
+          const middle = (low + high) / 2
+          if (across(easedEye(middle, drawn)) <= ahead) high = middle
+          else low = middle
+        }
+        return root.localToWorld(easedEye(high, out))
+      }
+      // the neck straight, the back straightens: the eye turns back about the hips, keeping its height over the trunk, at most until it stands over them
+      const lean = Math.atan2(straight.z - hipLocal.z, straight.y - hipLocal.y)
+      const leanedBack = (angle: number, into: THREE_NS.Vector3): THREE_NS.Vector3 => into.copy(straight).sub(hipLocal).applyAxisAngle(bendAxisLocal, -angle).add(hipLocal)
+      if (lean <= 0 || across(leanedBack(lean, out)) >= ahead) return root.localToWorld(leanedBack(Math.max(0, lean), out))
+      let low = 0
+      let high = lean
+      for (let i = 0; i < 24; i++) {
+        const middle = (low + high) / 2
+        if (across(leanedBack(middle, out)) <= ahead) high = middle
+        else low = middle
+      }
+      return root.localToWorld(leanedBack(high, out))
     },
     setView: (mode, camera, viewOptions) => {
       headHider.setView(mode, camera)
