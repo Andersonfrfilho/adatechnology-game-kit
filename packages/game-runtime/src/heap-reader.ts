@@ -13,6 +13,7 @@ export interface HeapSource {
 
 const PROBE_OBJECTS = 4096
 const PROBE_ROUNDS = 3
+const PROBE_ATTEMPTS = 8
 const COST_ROUNDS = 33
 // what PROBE_OBJECTS small arrays take on the heap at least, and the most a precise reader may add on top of it
 const PROBE_MIN_BYTES = PROBE_OBJECTS * 16
@@ -20,16 +21,20 @@ const PROBE_MAX_BYTES = PROBE_OBJECTS * 256
 
 const medianOf = (values: number[]): number => values.sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0
 
-/** True when the source moves by about what was just allocated: Chrome gives a bucketed, rarely updated value unless started with `--enable-precise-memory-info`. */
+/**
+ * True when the source moves by about what was just allocated: Chrome gives a bucketed, rarely updated value unless started with `--enable-precise-memory-info`.
+ * A round a collection cut, or a young page opened in, proves nothing: three rounds of eight must show the allocation (a bucketed value never moves by it).
+ */
 const tracksAllocation = (memory: () => HeapSource): boolean => {
-  for (let round = 0; round < PROBE_ROUNDS; round++) {
+  let proven = 0
+  for (let round = 0; round < PROBE_ATTEMPTS && proven < PROBE_ROUNDS; round++) {
     const before = memory().usedJSHeapSize
     const kept: number[][] = new Array<number[]>(PROBE_OBJECTS)
     for (let index = 0; index < PROBE_OBJECTS; index++) kept[index] = [index, index]
     const grown = memory().usedJSHeapSize - before
-    if (kept.length !== PROBE_OBJECTS || grown < PROBE_MIN_BYTES || grown > PROBE_MAX_BYTES) return false
+    if (kept.length === PROBE_OBJECTS && grown >= PROBE_MIN_BYTES && grown <= PROBE_MAX_BYTES) proven++
   }
-  return true
+  return proven === PROBE_ROUNDS
 }
 
 /**
