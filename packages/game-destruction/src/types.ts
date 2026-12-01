@@ -1054,8 +1054,8 @@ export interface FlexMatrixShape {
   factor(k: Float64Array, from: number, to: number): boolean
   /** Solves k x = f in place of `f`, `k` factored. */
   substitute(k: Float64Array, f: Float64Array): void
-  /** Half of xᵀ k x, `k` not factored. */
-  halfQuadratic(k: Float64Array, x: Float64Array): number
+  /** k x into `out`, `k` not factored. */
+  multiply(k: Float64Array, x: Float64Array, out: Float64Array): void
 }
 
 /**
