@@ -28,6 +28,8 @@ import { analyzeWind, damperTuning, exposureOf, gustAt, makeGust, meanHeightFact
 import type { Gust, ResolvedWind, SwayState, SwaySystem, WindAnalysis, WindCase, WindPartInput } from './wind'
 import { JOINT_DEFAULTS, inferJoints, MATERIALS, partCapacity, partMass, partThickness, partVolume, fragility } from './materials'
 import { aabbOf, createRng, distanceToShape, quat, quatFromEuler, rayShape, rotateVec, shapeArea, shapeBound, shapeDims, surfacePoint, toLocal, toWorld, vec } from './math'
+import { rayShapeInto, rotateVecInto } from './ray-into'
+import type { ShapeRayInto } from './ray-into'
 import type { DestructibleImpl } from './contracts'
 import { assemblyFlex } from './assembly-flex'
 import type { FlexJoint, FlexPart } from './assembly-flex'
@@ -2704,12 +2706,62 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
   const rayPart = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3): PartRay | null => rayPartRaw(o.st.position, o.st.rotation, p.spec, p.q, origin, d, p.pos)
 
+  // `rayPartRaw` writing into kept arrays, for `raycastInternal` (the air asks it once per puff per frame): the same arithmetic in the same order. `rayHit.n` points at
+  // `rayHitNormal` after each call; the caller may point it elsewhere (a gap, a bar) and copies it into what it keeps
+  const rayCentre: [number, number, number] = [0, 0, 0]
+  const rayTurn: [number, number, number, number] = [0, 0, 0, 1]
+  const rayTurnBack: [number, number, number, number] = [0, 0, 0, 1]
+  const rayOrigin: [number, number, number] = [0, 0, 0]
+  const rayDirection: [number, number, number] = [0, 0, 0]
+  const rayShapeHit: ShapeRayInto = { t0: 0, t1: 0, n0: [0, 0, 0] }
+  const rayHitNormal: [number, number, number] = [0, 0, 0]
+  const rayHit: PartRay = { t0: 0, t1: 0, n: rayHitNormal }
+  const rayPartInto = (pos: Vec3, rot: Quat, spec: PartSpec, pq: Quat, origin: Vec3, d: Vec3, lp: Vec3): PartRay | null => {
+    rotateVecInto(rot, lp, rayCentre)
+    rayCentre[0] += pos[0]
+    rayCentre[1] += pos[1]
+    rayCentre[2] += pos[2]
+    rayTurn[0] = rot[3] * pq[0] + rot[0] * pq[3] + rot[1] * pq[2] - rot[2] * pq[1]
+    rayTurn[1] = rot[3] * pq[1] - rot[0] * pq[2] + rot[1] * pq[3] + rot[2] * pq[0]
+    rayTurn[2] = rot[3] * pq[2] + rot[0] * pq[1] - rot[1] * pq[0] + rot[2] * pq[3]
+    rayTurn[3] = rot[3] * pq[3] - rot[0] * pq[0] - rot[1] * pq[1] - rot[2] * pq[2]
+    rayTurnBack[0] = -rayTurn[0]
+    rayTurnBack[1] = -rayTurn[1]
+    rayTurnBack[2] = -rayTurn[2]
+    rayTurnBack[3] = rayTurn[3]
+    rayOrigin[0] = origin[0] - rayCentre[0]
+    rayOrigin[1] = origin[1] - rayCentre[1]
+    rayOrigin[2] = origin[2] - rayCentre[2]
+    rotateVecInto(rayTurnBack, rayOrigin, rayOrigin)
+    rotateVecInto(rayTurnBack, d, rayDirection)
+    if (!rayShapeInto(spec.shape, rayOrigin, rayDirection, rayShapeHit)) return null
+    rayHit.t0 = rayShapeHit.t0
+    rayHit.t1 = rayShapeHit.t1
+    rayHit.n = rotateVecInto(rayTurn, rayShapeHit.n0, rayHitNormal)
+    return rayHit
+  }
+  /** The part rotation of a hosted body's spec without a pose (`quatFromEuler` of its `rotation`), worked out once per spec. */
+  const specTurns = new WeakMap<PartSpec, Quat>()
+  const specTurnOf = (ps: PartSpec): Quat => {
+    let turn = specTurns.get(ps)
+    if (!turn) {
+      turn = quatFromEuler(...(ps.rotation ?? [0, 0, 0]))
+      specTurns.set(ps, turn)
+    }
+    return turn
+  }
+  const copyOf = (v: Vec3): Vec3 => [v[0], v[1], v[2]]
+  // the ray in an object's frame (`raycastInternal`), kept between rays
+  const objectTurnBack: [number, number, number, number] = [0, 0, 0, 1]
+  const objectOrigin: [number, number, number] = [0, 0, 0]
+  const objectDirection: [number, number, number] = [0, 0, 0]
+
   /** Metres added to a part's bounding sphere before a ray is tried against it, so a ray grazing a box's corner is never culled by rounding. */
   const PART_BOUND_SLACK = 1e-6
   const raySphereMiss = (origin: Vec3, d: Vec3, c: Vec3, r: number, maxDist: number): boolean => {
-    const oc = vec.sub(origin, c)
-    const b = vec.dot(oc, d)
-    const cc = vec.dot(oc, oc) - r * r
+    const ox = origin[0] - c[0], oy = origin[1] - c[1], oz = origin[2] - c[2]
+    const b = ox * d[0] + oy * d[1] + oz * d[2]
+    const cc = ox * ox + oy * oy + oz * oz - r * r
     if (cc > 0 && b > 0) return true
     const disc = b * b - cc
     if (disc < 0) return true
@@ -2965,9 +3017,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (outside && !outside.mayMeet(o.id)) continue
       if (raySphereMiss(origin, d, worldCentreOf(o), o.br, best ? Math.min(maxDist, best.distance) : maxDist)) continue
       // the ray in the object's frame, so each part is first tried against its bounding sphere there: a house of a thousand bricks turns a handful
-      const qi = quat.conjugate(o.st.rotation)
-      const lo = rotateVec(qi, vec.sub(origin, o.st.position))
-      const ld = rotateVec(qi, d)
+      const turn = o.st.rotation
+      objectTurnBack[0] = -turn[0]
+      objectTurnBack[1] = -turn[1]
+      objectTurnBack[2] = -turn[2]
+      objectTurnBack[3] = turn[3]
+      objectOrigin[0] = origin[0] - o.st.position[0]
+      objectOrigin[1] = origin[1] - o.st.position[1]
+      objectOrigin[2] = origin[2] - o.st.position[2]
+      const lo = rotateVecInto(objectTurnBack, objectOrigin, objectOrigin)
+      const ld = rotateVecInto(objectTurnBack, d, objectDirection)
       // the sweep's probe counts every part it visits: it keeps the plain scan
       for (const p of scope?.parts.get(o) ?? (counts ? o.parts : partsAlong(o, lo, ld, maxDist))) {
         if (counts) counts.partVisits++
@@ -2977,7 +3036,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           counts.shapeTests++
           counts.shapeTested.add(o.id)
         }
-        const r = rayPart(o, p, origin, d)
+        const r = rayPartInto(o.st.position, o.st.rotation, p.spec, p.q, origin, d, p.pos)
         // a ray from inside the gap units left in a part (a charge gone off in the hole it made) meets the part from where it starts
         if (r && r.t0 < 0 && r.t1 > 0 && p.st.chipped?.length && inGap(p, toLocal(p.pos, p.q, objLocal(o, origin)))) {
           r.t0 = 0
@@ -3021,8 +3080,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         if (!best || r.t0 < best.distance) {
           const point = vec.madd(origin, d, r.t0)
           // on a member cast in the wall the ray meets the member (`castIn`)
-          const member = p.castIn ? castMemberAt(o, { p, point, normal: r.n, dir: d, pathLen: r.t1 - r.t0 }, origin, d) : null
-          best = member ? { object: o.id, part: member.p.spec.id, point: member.point, normal: member.normal, distance: r.t0, pathLen: member.pathLen } : { object: o.id, part: p.spec.id, point, normal: r.n, distance: r.t0, pathLen: r.t1 - r.t0 }
+          const normal = copyOf(r.n)
+          const member = p.castIn ? castMemberAt(o, { p, point, normal, dir: d, pathLen: r.t1 - r.t0 }, origin, d) : null
+          best = member ? { object: o.id, part: member.p.spec.id, point: member.point, normal: member.normal, distance: r.t0, pathLen: member.pathLen } : { object: o.id, part: p.spec.id, point, normal, distance: r.t0, pathLen: r.t1 - r.t0 }
         }
       }
     }
@@ -3039,14 +3099,14 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           counts.shapeTested.add(im.impl.id)
         }
         const ov = im.poses.get(ps.id)
-        const r = rayPartRaw(im.position, im.rotation, ps, ov?.q ?? quatFromEuler(...(ps.rotation ?? [0, 0, 0])), origin, d, ov?.pos)
+        const r = rayPartInto(im.position, im.rotation, ps, ov?.q ?? specTurnOf(ps), origin, d, ov?.pos ?? ps.position)
         if (!r || r.t1 < 0 || r.t0 > maxDist) continue
         if (r.t0 < 0) {
           // from inside a box (a round in the cabin): only the impl's own surface says what it meets
-          if (precise && im.impl.surfaceRay) boxHit = boxHit ?? { object: im.impl.id, part: ps.id, point: origin, normal: r.n, distance: 0, pathLen: r.t1 }
+          if (precise && im.impl.surfaceRay) boxHit = boxHit ?? { object: im.impl.id, part: ps.id, point: origin, normal: copyOf(r.n), distance: 0, pathLen: r.t1 }
           continue
         }
-        if (!boxHit || r.t0 < boxHit.distance) boxHit = { object: im.impl.id, part: ps.id, point: vec.madd(origin, d, r.t0), normal: r.n, distance: r.t0, pathLen: r.t1 - r.t0 }
+        if (!boxHit || r.t0 < boxHit.distance) boxHit = { object: im.impl.id, part: ps.id, point: vec.madd(origin, d, r.t0), normal: copyOf(r.n), distance: r.t0, pathLen: r.t1 - r.t0 }
       }
       if (!boxHit) continue
       if (precise && im.impl.surfaceRay) {
