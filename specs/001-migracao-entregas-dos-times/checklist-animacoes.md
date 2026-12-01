@@ -1,6 +1,6 @@
 # Checklist das animações por arma
 
-Gerado por `packages/game-weapons-three/tests/support/checklist-doc.ts` a partir de `tests/checklist.test.ts` (rode `WRITE_DOCS=1 pnpm --filter @adatechnology/game-weapons-three exec vitest run tests/docs.test.ts`); `tests/docs.test.ts` falha se este arquivo ficar diferente do que o teste mede. Cada ✓ ou ✗ vem de um teste automático que passa por **todas** as armas com modelo (137):
+Gerado por `packages/game-weapons-three/tests/support/checklist-doc.ts` a partir de `tests/checklist.test.ts` (rode `WRITE_DOCS=1 pnpm --filter @adatechnology/game-weapons-three exec vitest run tests/docs.test.ts`); `tests/docs.test.ts` falha se este arquivo ficar diferente do que o teste mede. Cada ✓ ou ✗ vem de um teste automático que passa por **todas** as armas com modelo (144):
 
 - **mão de apoio**: as duas mãos existem, ficam na frente do olho, dentro da vista e a até 12 cm do modelo na mão.
 - **dedo no gatilho**: com peça de gatilho no modelo, o indicador direito repousa estendido, vai ao gatilho e puxa a cada tiro (metralhadora e lança-chamas seguram o gatilho), e volta; sem peça de gatilho a empunhadura é a normal (—).
@@ -14,6 +14,7 @@ Gerado por `packages/game-weapons-three/tests/support/checklist-doc.ts` a partir
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 9 mm service pistol (`pistol_9mm`) | ✓ | ✓ | ✓ | ✓ | ✓ 2,00 s / 2,00 s | ✓ | n/a | ✓ |
 | .45 ACP pistol (`pistol_45`) | ✓ | ✓ | ✓ | ✓ | ✓ 2,20 s / 2,20 s | ✓ | n/a | ✓ |
+| .22 LR pistol (`pistol_22`) | ✓ | ✓ | ✓ | ✓ | ✓ 1,80 s / 1,80 s | ✓ | n/a | ✓ |
 | .357 Magnum revolver (`revolver_357`) | ✓ | ✓ | ✓ | ✓ | ✓ 4,00 s / 4,00 s | ✓ | n/a | ✓ |
 | .38 Special revolver (`revolver_38`) | ✓ | ✓ | ✓ | ✓ | ✓ 3,80 s / 3,80 s | ✓ | n/a | ✓ |
 | 9 mm submachine gun (`smg_9mm`) | ✓ | ✓ | ✓ | ✓ | ✓ 2,40 s / 2,40 s | ✓ | n/a | ✓ |
@@ -26,6 +27,8 @@ Gerado por `packages/game-weapons-three/tests/support/checklist-doc.ts` a partir
 | 12 gauge pump-action shotgun (`shotgun_pump_12`) | ✓ | ✓ | ✓ | ✓ | ✓ 0,60 s / 4,77 s | ✓ | n/a | ✓ |
 | 12 gauge double-barrel shotgun (`shotgun_double_12`) | ✓ | ✓ | ✓ | ✓ | ✓ 3,50 s / 3,50 s | ✓ | n/a | ✓ |
 | 12 gauge semi-automatic shotgun (`shotgun_semi_12`) | ✓ | ✓ | ✓ | ✓ | ✓ 0,70 s / 3,50 s | ✓ | n/a | ✓ |
+| Compound bow (`bow_compound`) | ✓ | — | ✓ | — | ✓ 1,50 s / — | ✓ | n/a | ✓ |
+| Crossbow (`crossbow`) | ✓ | ✓ | ✓ | — | ✓ 4,00 s / — | ✓ | n/a | ✓ |
 | Flamethrower (`flamethrower`) | ✓ | ✓ | — | — | — | ✓ | n/a | — |
 | Glock 17 (`glock_17`) | ✓ | ✓ | ✓ | ✓ | ✓ 1,80 s / 1,80 s | ✓ | n/a | ✓ |
 | Glock 18 (`glock_18`) | ✓ | ✓ | ✓ | ✓ | ✓ 1,80 s / 1,80 s | ✓ | n/a | ✓ |
@@ -148,11 +151,15 @@ Gerado por `packages/game-weapons-three/tests/support/checklist-doc.ts` a partir
 | Carl Gustaf M4 (`carl_gustaf_m4`) | ✓ | ✓ | ✓ | — | ✓ 1,05 s / — | ✓ | n/a | ✓ |
 | M2 flamethrower (`m2_flamethrower`) | ✓ | ✓ | — | — | — | ✓ | n/a | — |
 | Improvised flamethrower (`improvised_flamethrower`) | ✓ | ✓ | — | — | — | ✓ | n/a | — |
+| M203 grenade launcher (`m203`) | ✓ | — | ✓ | — | ✓ 2,00 s / — | ✓ | n/a | ✓ |
+| GP-25 grenade launcher (`gp_25`) | ✓ | — | ✓ | — | ✓ 2,00 s / — | ✓ | n/a | ✓ |
+| AG36 grenade launcher (`ag36`) | ✓ | — | ✓ | — | ✓ 2,00 s / — | ✓ | n/a | ✓ |
 | M32 multiple grenade launcher (Milkor MGL) (`m32_mgl`) | ✓ | ✓ | ✓ | — | ✓ 9,20 s / — | ✓ | n/a | ✓ |
+| Recurve bow (`recurve_bow`) | ✓ | — | ✓ | — | ✓ 1,50 s / — | ✓ | n/a | ✓ |
 
 ## Sem gatilho no modelo
 
-Mantêm a empunhadura normal (sem o indicador estendido): `browning_m2`.
+Mantêm a empunhadura normal (sem o indicador estendido): `bow_compound`, `browning_m2`, `m203`, `gp_25`, `ag36`, `recurve_bow`.
 
 ## Continuam ✗
 
@@ -165,9 +172,6 @@ O kit mostra estas armas com o prop genérico da categoria (`props.ts`), não co
 - Hand (`hand`): hand, hand
 - Kick (`kick`): melee_blunt, melee
 - Shove (`shove`): melee_blunt, melee
-- .22 LR pistol (`pistol_22`): pistol, firearm
-- Compound bow (`bow_compound`): bow, firearm
-- Crossbow (`crossbow`): crossbow, firearm
 - Hammer (`hammer`): melee_blunt, melee
 - Sledgehammer (`sledgehammer`): melee_blunt, melee
 - Shovel (`shovel`): melee_blunt, melee
@@ -190,9 +194,6 @@ O kit mostra estas armas com o prop genérico da categoria (`props.ts`), não co
 - Utility knife (`utility_knife`): tool, tool
 - Claw hammer (`claw_hammer`): tool, tool
 - Fire extinguisher (`extinguisher`): extinguisher, extinguisher
-- M203 grenade launcher (`m203`): launcher, launcher
-- GP-25 grenade launcher (`gp_25`): launcher, launcher
-- AG36 grenade launcher (`ag36`): launcher, launcher
 - Flashbang (`flashbang`): throwable, throwable
 - Dynamite (`dynamite`): throwable, throwable
 - C4 charge (`c4`): throwable, throwable
@@ -210,7 +211,6 @@ O kit mostra estas armas com o prop genérico da categoria (`props.ts`), não co
 - Cast iron skillet (`cast_iron_skillet`): melee_blunt, melee
 - Improvised spear (`improvised_spear`): melee_blade, melee
 - Chainsaw (`chainsaw`): melee_blade, melee
-- Recurve bow (`recurve_bow`): bow, firearm
 - KA-BAR combat knife (`kabar`): melee_blade, melee
 - Katana (`katana`): melee_blade, melee
 - Brass knuckles (`brass_knuckles`): melee_blunt, melee

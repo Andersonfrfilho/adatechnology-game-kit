@@ -32,11 +32,15 @@ export const BODY_HOLD = {
   supportSpan: 0.5,
   /** A gun carried at the hip (`carry: 'hip'`): its rear grip low at the right hip, a little ahead of it. */
   hipGrip: [0.2, -0.4, -0.24],
+  /** A gun on its tripod (`carry: 'mounted'`): the spade grips ahead of the middle of the chest, at the height of the waist, a forearm and a half from the body. */
+  mountedGrip: [-0.2, -0.38, -0.5],
   /**
    * A tool put away against the body to free its hand (a magazine changed with a tool in each hand): tucked in the front of the belt on its own side, muzzle down and grip forward, its
    * grip here in the frame of the shoulder pocket (the left one mirrored).
    */
   stowGrip: [-0.07, -0.5, -0.17],
+  /** A bow held out at arm's length in the left hand: its grip ahead of the left shoulder, in the frame of the right shoulder's pocket (the string hand is drawn to the face by the string itself). */
+  bowGrip: [-0.4, 0.03, -0.55],
   /** How much of the aim's pitch a tool held low in one hand follows. */
   toolPitch: 0.5,
 } as const
@@ -55,6 +59,10 @@ export type BodyHoldPlacement = {
   readonly left: HandAnchor | null
   /** Carried at the hip (`ModelParts.carry`): the rear grip at `BODY_HOLD.hipGrip`, following the aim's pitch partly. */
   readonly hip?: boolean
+  /** On its tripod (`ModelParts.carry`): the grips at `BODY_HOLD.mountedGrip`. */
+  readonly mounted?: boolean
+  /** A bow: `right` is the anchor of the hand that holds it out (the riser), at `BODY_HOLD.bowGrip`, turned fully with the aim. */
+  readonly bow?: boolean
   /** Where the held grip goes in the frame, instead of the one of its kind (a gun in each hand: `dualGrip`). */
   readonly grip?: readonly [number, number, number]
   /** The tool in the left hand, in the frame of the left shoulder: the grip is at the mirror of the right hand's (`right` is then the anchor the left hand holds). */
@@ -74,7 +82,8 @@ export const placeOnBody = (placement: BodyHoldPlacement): void => {
   holder.scale.setScalar(1)
   hand.position.set(...frame.position)
   hand.quaternion.set(...frame.quaternion)
-  if (placement.hip) return placeAtHip(placement)
+  if (placement.hip || placement.mounted) return placeAtHip(placement, placement.mounted ? BODY_HOLD.mountedGrip : BODY_HOLD.hipGrip)
+  if (placement.bow) return placeBow(placement)
   const shouldered = !placement.handgun && placement.left !== null && placement.lengthMetres >= BODY_HOLD.shoulderedFrom
   if (shouldered) {
     // the model's barrel (x) runs down the aim (-z) by the holder's quarter turn: the rear end at the pocket
@@ -98,6 +107,20 @@ export const placeOnBody = (placement: BodyHoldPlacement): void => {
   // a short gun with a support hand is held like a handgun, in the middle of the chest, not low like a one-hand tool
   const grip = placement.grip ?? (placement.handgun || placement.left ? BODY_HOLD.handgunGrip : BODY_HOLD.toolGrip)
   const want = scratch.a.set(placement.mirror ? -grip[0] : grip[0], grip[1], grip[2]).multiplyScalar(reachScale(frame)).applyQuaternion(hand.quaternion).add(hand.position)
+  const now = placement.right.part.localToWorld(scratch.b.copy(placement.right.offset))
+  hand.position.add(want.sub(now))
+  hand.updateMatrixWorld(true)
+}
+
+/** A bow held out: the riser at the arm's length ahead of the left shoulder, the whole bow turned with the aim (it points where the archer looks). */
+const placeBow = (placement: BodyHoldPlacement): void => {
+  const { THREE, hand, holder, frame } = placement
+  scratch.a ??= new THREE.Vector3()
+  scratch.b ??= new THREE.Vector3()
+  holder.position.set(0, 0, 0)
+  hand.updateMatrixWorld(true)
+  if (!placement.right) return
+  const want = scratch.a.set(...BODY_HOLD.bowGrip).multiplyScalar(reachScale(frame)).applyQuaternion(hand.quaternion).add(hand.position)
   const now = placement.right.part.localToWorld(scratch.b.copy(placement.right.offset))
   hand.position.add(want.sub(now))
   hand.updateMatrixWorld(true)
