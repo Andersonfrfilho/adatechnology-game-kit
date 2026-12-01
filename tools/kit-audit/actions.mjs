@@ -18,7 +18,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '../..')
 
 /** @typedef {{ animation: string, file: string, symbol: string }} Animated */
-/** @typedef {{ sources: Record<string, string> & { house: string[] }, animated: Record<string, Animated>, pending: Record<string, string> }} ActionConfig */
+/** @typedef {{ sources: { interactions: string, handUses: string, liquidUses: string, kinds: string, useEffects: string, menu: string, house: string[] }, animated: Record<string, Animated>, pending: Record<string, string> }} ActionConfig */
 
 /**
  * The `do` values of a union type `name` in a TypeScript source: the members up to the next declaration. Pure.
@@ -81,7 +81,7 @@ export function clipsOf(value) {
  * The verdict against the config. `found` maps each action key (`interaction:sit`, `menu:store`, `item:open_can_eat`) to true; `has(file, symbol)` says whether
  * the code named by an `animated` entry is there.
  * @param {string[]} found
- * @param {ActionConfig} config
+ * @param {Pick<ActionConfig, 'animated' | 'pending'>} config
  * @param {(file: string, symbol: string) => boolean} has
  */
 export function checkActions(found, config, has) {
