@@ -247,14 +247,13 @@ export function installInterior(kit: Kit) {
   }
   function drawConsole(c: BuildContext, x: number, fl: number, h: number, mat: MeshStandardMaterial): void {
     c.roundBox(0.62, h, 0.2, 0.04, mat, x, fl + h / 2, 0)
-    // the gear lever, on a group at its foot (where it pivots in the boot): the hand that changes gear holds the knob, and the lever leans by the gear
-    const lever = new THREE.Group()
-    lever.position.set(x + 0.18, fl + h, 0)
-    lever.userData.rigid = true
-    lever.userData.gearLever = { knob: [GEAR_LEVER.lean, GEAR_LEVER.length + GEAR_KNOB_RADIUS / 3, 0] }
-    c.vehicle.add(lever)
-    c.rod(new V3(0, 0, 0), new V3(GEAR_LEVER.lean, GEAR_LEVER.length, 0), 0.011, MATERIALS.chrome, { seg: 6, parent: lever })
-    c.sphere(GEAR_KNOB_RADIUS, MATERIALS.plastic, GEAR_LEVER.lean, GEAR_LEVER.length + GEAR_KNOB_RADIUS / 3, 0, 1, 1, 1, { parent: lever })
+    // the gear lever: the stick out of its boot and the knob the hand holds. They are told apart from the rest of the console (`gearLever` with the
+    // foot the lever pivots at, in the vehicle's frame, and `gearKnob`), so who seats a driver leans the two about the foot by the gear
+    const foot: [number, number, number] = [x + 0.18, fl + h, 0]
+    const stick = c.rod(new V3(foot[0], foot[1], foot[2]), new V3(foot[0] + GEAR_LEVER.lean, foot[1] + GEAR_LEVER.length, 0), 0.011, MATERIALS.chrome, { seg: 6 })
+    stick.userData.gearLever = { foot }
+    const knob = c.sphere(GEAR_KNOB_RADIUS, MATERIALS.plastic, foot[0] + GEAR_LEVER.lean, foot[1] + GEAR_LEVER.length + GEAR_KNOB_RADIUS / 3, 0)
+    knob.userData.gearKnob = true
     c.roundBox(0.1, 0.03, 0.1, 0.02, MATERIALS.dark, x + 0.18, fl + h + 0.01, 0)
     c.rod(new V3(x - 0.06, fl + h, 0.0), new V3(x - 0.26, fl + h + 0.08, 0), 0.016, MATERIALS.plastic, { seg: 8 })
   }

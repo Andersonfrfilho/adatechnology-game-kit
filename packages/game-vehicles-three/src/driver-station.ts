@@ -5,11 +5,11 @@
  * hands go to the grips this gives.
  */
 import type { HandPose, ItemSeat } from '@adatechnology/game-contracts'
-import type { Box3, Matrix4, Object3D, Quaternion, Vector3 } from 'three'
+import type { Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three'
 
 import type { BuiltVehicle } from './build'
 
-export type StationThree = { Vector3: new (x?: number, y?: number, z?: number) => Vector3; Quaternion: new () => Quaternion; Matrix4: new () => Matrix4; Box3: new () => Box3 }
+export type StationThree = { Vector3: new (x?: number, y?: number, z?: number) => Vector3; Quaternion: new () => Quaternion; Matrix4: new () => Matrix4; Euler: new () => Euler }
 
 /** The seat id the station hands the host. */
 export const DRIVER_SEAT_ID = 'driver'
@@ -111,25 +111,33 @@ export function driverStation(THREE: StationThree, built: BuiltVehicle): DriverS
       wheelRadius = tag.radius
     }
   })
-  let lever: Object3D | null = null
+  // the stick and the knob of the gear lever, as the kit drew them at rest, and the foot they lean about (all in the frame the kit drew them in)
+  let stick: Object3D | null = null
+  let knob: Object3D | null = null
   context.vehicle.traverse((node) => {
-    if (!lever && node.userData.gearLever) lever = node
+    if (!stick && node.userData.gearLever) stick = node
+    if (!knob && node.userData.gearKnob) knob = node
   })
-  const leverNode = (): Object3D | null => lever
+  const leverParts: readonly Object3D[] = stick && knob && (stick as Object3D).parent === (knob as Object3D).parent ? [stick, knob] : []
+  const lever = leverParts[1] ?? null
+  const leverFoot = new THREE.Vector3()
+  if (stick) leverFoot.fromArray(((stick as Object3D).userData.gearLever as { foot: [number, number, number] }).foot)
+  const leverRest = leverParts.map((part) => ({ part, position: part.position.clone(), quaternion: part.quaternion.clone() }))
+  const lean = new THREE.Quaternion()
+  const leanBy = new THREE.Euler()
   const doorId = driver.doorId ?? null
-  const handleNode = (): Object3D | null => {
-    let found: Object3D | null = null
-    if (doorId) context.vehicle.traverse((node) => {
-      if (!found && node.userData.doorHandle === doorId) found = node
-    })
-    return found
+  // where the hand takes the driver's door from outside (the kit's `doorGrips`, the door shut), kept in the frame of the door's hinge so it swings with the door
+  const doorPivot = doorId ? (context.vehicle.getObjectByName(doorId) ?? null) : null
+  const shutGrip = doorId ? (context.vehicle.userData.doorGrips as Record<string, [number, number, number]> | undefined)?.[doorId] : undefined
+  const gripLocal = doorPivot && shutGrip ? doorPivot.worldToLocal(context.vehicle.localToWorld(new THREE.Vector3(shutGrip[0], shutGrip[1], shutGrip[2]))) : null
+  // into the vehicle from the door's skin, in the hinge's frame too
+  const inwardLocal = doorPivot && shutGrip ? new THREE.Vector3(0, 0, shutGrip[2] > 0 ? -1 : 1).transformDirection(context.vehicle.matrixWorld).transformDirection(doorPivot.matrixWorld.clone().invert()) : null
+  const gripNow = (): Vector3 | null => {
+    if (!doorPivot || !gripLocal) return null
+    doorPivot.updateWorldMatrix(true, false)
+    return doorPivot.localToWorld(v.copy(gripLocal))
   }
-  const box = new THREE.Box3()
   const up = new THREE.Vector3()
-  const centreOf = (node: Object3D): Vector3 => {
-    node.updateWorldMatrix(true, false)
-    return box.setFromObject(node).getCenter(v)
-  }
   // the driver's right is the vehicle's right (-x in the group's frame): the door is on the side the seat is off the centre line
   const doorHand = side > 0 ? 'L' : 'R'
   const axis = new THREE.Vector3()
@@ -145,15 +153,13 @@ export function driverStation(THREE: StationThree, built: BuiltVehicle): DriverS
     leverHand: doorHand === 'L' ? 'R' : 'L',
     lever,
     doorHandle() {
-      const node = handleNode()
-      if (!node) return null
-      const c = centreOf(node)
-      return [c.x, c.y, c.z]
+      const c = gripNow()
+      return c ? [c.x, c.y, c.z] : null
     },
     clearWayToDoor(point, reach) {
-      const node = handleNode()
-      if (!node) return false
-      const handle = centreOf(node).clone()
+      const grip = gripNow()
+      if (!grip) return false
+      const handle = grip.clone()
       group.updateWorldMatrix(true, false)
       const local = group.worldToLocal(up.set(point[0], point[1], point[2]))
       const at = group.worldToLocal(handle.clone())
@@ -168,11 +174,9 @@ export function driverStation(THREE: StationThree, built: BuiltVehicle): DriverS
       return [v.x, v.y, v.z]
     },
     doorPull() {
-      const node = handleNode()
-      if (!node) return null
-      // through the door from the outer handle, in the door's own frame (the kit's z runs across the vehicle), so the pull swings with the door
-      centreOf(node)
-      across.set(0, 0, hips[0] >= 0 ? 1 : -1).transformDirection(node.matrixWorld)
+      if (!doorPivot || !inwardLocal || !gripNow()) return null
+      // through the door from where it is taken outside, in the frame of the door's hinge, so the pull swings with the door
+      across.copy(inwardLocal).transformDirection(doorPivot.matrixWorld)
       v.addScaledVector(across, DOOR_PULL_INSIDE)
       // the hand closed on the pull: the fingers to the door, the back of the hand up
       axis.copy(across).negate()
@@ -182,17 +186,18 @@ export function driverStation(THREE: StationThree, built: BuiltVehicle): DriverS
       return { position: [v.x, v.y, v.z], quaternion: [q.x, q.y, q.z, q.w] }
     },
     setLever(gate) {
-      const node = leverNode()
-      if (!node) return
       // the kit's frame: +x to the front, +z to the right. Forward leans the top to +x (a turn of -z), to the right leans it to +z (a turn of +x).
-      node.rotation.set(gate.across * LEVER_THROW.across, 0, -gate.along * LEVER_THROW.along)
+      lean.setFromEuler(leanBy.set(gate.across * LEVER_THROW.across, 0, -gate.along * LEVER_THROW.along))
+      for (const rest of leverRest) {
+        rest.part.position.copy(rest.position).sub(leverFoot).applyQuaternion(lean).add(leverFoot)
+        rest.part.quaternion.copy(lean).multiply(rest.quaternion)
+      }
     },
     leverGrip() {
-      const node = leverNode()
-      if (!node) return null
-      const knob = (node.userData.gearLever as { knob: [number, number, number] }).knob
-      node.updateWorldMatrix(true, false)
-      node.localToWorld(v.set(knob[0], knob[1] + PALM_OVER_KNOB, knob[2]))
+      if (!lever) return null
+      lever.updateWorldMatrix(true, false)
+      lever.getWorldPosition(v)
+      v.y += PALM_OVER_KNOB
       // the palm on the knob: the fingers to the front of the vehicle, the back of the hand up
       context.vehicle.updateWorldMatrix(true, false)
       axis.set(1, 0, 0).transformDirection(context.vehicle.matrixWorld)

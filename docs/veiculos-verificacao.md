@@ -239,6 +239,41 @@ do interior, e o 9 mm no banco fura, não amassa, não ricocheteia e segue com m
 banco. Os goldens exatos (`exact-vehicles.json`, `exact-fleet.json`) foram regravados: o desenho é o mesmo (mesmo número de objetos), mudou a marca
 `userData.cabin` nas malhas do interior. Na sala (4280), o 9 mm atravessa a porta do sedã, fura o banco (`hole:seats`, 40 J a menos) e para amassando a porta do outro lado; o tiro pelo para-brisa responde `hole:dashboard`. Print: `revisao-carro/depois-interior-banco-furado.png`. Pendente: o estofado ainda não pega fogo (falta o ponto de ignição do tecido no modelo).
 
+## Motorista: entrar, sentar, dirigir e sair com o corpo (2026-12-01)
+
+Antes, "dirigir" na pista de provas só pulava a câmera para dentro: não havia corpo no banco, as mãos não iam ao volante, a porta não abria e a troca de
+marcha não tinha gesto. Tranca, chave, ligação direta, alarme e câmbio (manual e automático) já existiam em `game-vehicles-driving`, só pelo teclado.
+
+O que cada pacote dono faz agora:
+
+- **`game-vehicles`**: o volante gira sobre a própria coluna (`userData.steeringWheel`, raio do aro), a alavanca do console é um grupo que inclina pela
+  marcha (`userData.gearLever`), o assento registra o encosto (`SeatSpace.recline`) e toda porta tem o ponto onde a mão pega por fora
+  (`vehicle.userData.doorGrips`), com maçaneta desenhada ou não: na borda livre, na pele, na altura das maçanetas da frota (0,84 da altura da porta).
+- **`game-vehicles-three`** (`driverStation`): o banco do motorista como assento da sala (o mesmo caminho de toda cadeira, §17), a maçaneta e a dobradiça da
+  porta dele, o puxador de dentro, os pontos do aro para as duas mãos, o pomo da alavanca e a posição da alavanca por marcha (`leverGate`: duplo H no manual,
+  fila R N D no automático).
+- **`game-player`** (o tempo e as fases, §18): `createVehicleBoarding` (mão na maçaneta, porta abre, senta, puxa a porta; sair ao contrário; porta trancada
+  só balança; sem lugar para levantar a porta volta a fechar) e `createDrivingHands` (as mãos giram com o aro, a que desce solta primeiro e pega de novo
+  adiante, nunca as duas soltas; na troca a mão do lado da alavanca vai ao pomo, move a alavanca e volta).
+- **`game-test-room`**: o assento que anda leva o corpo sentado (posição, altura e direção), o corpo reclina com o encosto (`ItemSeat.recline`),
+  `HostSeatState.progress` diz quanto do sentar já foi, `HostReach.walkSeconds`/`onMiss` (a mão que não chega não agarra de longe) e, fora da arena, o
+  corpo levanta onde nada o impede (a pista de provas fica fora da arena e a sala recusava todo lugar de saída).
+
+Causas achadas no caminho: a cabeça passava do teto porque o corpo sentava reto e sobre a espuma cheia (agora reclina com o encosto desenhado e afunda
+4 cm); 4 carros (`taxi`, `electric_hatch`, `light_4x4`, `classic_six_sedan`) não tinham maçaneta reconhecida na porta do motorista, e o ponto de pega passou
+a vir da porta, não do desenho da maçaneta; numa curva rápida as duas mãos soltavam o aro juntas (o teste achou), agora alternam.
+
+Testes: `game-player/tests/vehicle-boarding.test.ts` (9) e `driving-hands.test.ts` (5); `game-vehicles-three/tests/driver-station.test.ts` (os 69
+veículos: aro ao alcance das duas mãos, a mão acompanha o giro, maçaneta do lado do banco e por fora, puxador ao alcance e girando com a porta, pomo na
+outra mão, alavanca inclinando por marcha); `game-test-room/tests/seating.test.ts` (assento que anda, encosto, progresso).
+
+| Pendência | Onde |
+|---|---|
+| 13 veículos com volante sem alavanca desenhada (caminhões, ônibus, vans, fusca, 4x4): a mão não sai do aro na troca | `game-vehicles` (interior de cada família) |
+| Opção de interação pelo menu da sala (entrar, sair, trancar, destrancar, alarme); hoje é o botão Dirigir e as teclas da pista de provas | `game-vehicles-three/test-area` |
+| De longe ou do outro lado do carro o botão Dirigir ainda põe o corpo direto no banco (sem caminho em volta do carro) | `game-test-room` (`reachFor`) |
+| Moto, barco e aeronave: senta e sai, sem gesto próprio no guidão ou no manche | `driverStation` |
+
 ## Vidro embaçado por dentro
 
 Desde 2026-11-05: `createWindshieldMist` (`game-vehicles-three`) põe uma película clara em cada vidro do `context.glass`, **filha do próprio vidro** (desce com a

@@ -229,8 +229,12 @@ export function createCockpit(o: {
       e.stopImmediatePropagation()
       return
     }
-    // the controls are the driver's once seated with the door shut
-    if (!boarding.driving) return
+    // the controls are the driver's once seated with the door shut; on the way in and out the body is busy with the door and the seat, and a driving key
+    // moves neither the car nor the body
+    if (!boarding.driving) {
+      if (boarding.phase !== 'out' && controls.owns(e.code)) e.stopImmediatePropagation()
+      return
+    }
     if (!controls.key(e.code, true)) return
     // the room listens on the window too: a driving key stops here
     e.stopImmediatePropagation()

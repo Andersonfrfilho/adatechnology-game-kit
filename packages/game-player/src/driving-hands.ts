@@ -8,6 +8,14 @@
 export interface DrivingHandsRules {
   /** A hand carried this far round from its own place lets go to hold again, radians (a quarter turn and a little). */
   readonly regripAt: number
+  /** The hand on the side the wheel turns to goes down the rim and lets go sooner, radians: it is the one that reaches back up for more wheel. */
+  readonly firstAt: number
+  /** While the wheel keeps turning, a hand takes the rim again this far before its own place, radians, so it has wheel to pull. */
+  readonly lead: number
+  /** Under this the wheel is held still, radians a second: a hand left off its own place goes back to it. */
+  readonly stillRate: number
+  /** A hand at rest this far from its own place goes back to it, radians. */
+  readonly settleAt: number
   /** Past this a hand cannot stay on the rim whatever the other one does, radians. */
   readonly reachLimit: number
   /** Letting go, coming back and holding again, seconds. */
@@ -18,7 +26,7 @@ export interface DrivingHandsRules {
   readonly leverHoldSeconds: number
 }
 
-export const DRIVING_HANDS_DEFAULTS: DrivingHandsRules = { regripAt: 1.75, reachLimit: 2.3, regripSeconds: 0.24, leverReachSeconds: 0.22, leverHoldSeconds: 0.26 }
+export const DRIVING_HANDS_DEFAULTS: DrivingHandsRules = { regripAt: 1.75, firstAt: 0.7, lead: 0.9, stillRate: 0.3, settleAt: 0.25, reachLimit: 2.3, regripSeconds: 0.24, leverReachSeconds: 0.22, leverHoldSeconds: 0.26 }
 
 export interface DrivingHand {
   /** Where on the rim the hand is, radians from its own place at rest, the way the wheel turns (positive to the left). */
@@ -42,13 +50,13 @@ export interface DrivingHands {
   reset(wheel: number): void
 }
 
-type Hand = { at: number; hold: number; toLever: number; regrip: number; from: number }
+type Hand = { at: number; hold: number; toLever: number; regrip: number; from: number; to: number }
 
 const smooth = (k: number): number => k * k * (3 - 2 * k)
 
 export function createDrivingHands(rules: Partial<DrivingHandsRules> = {}): DrivingHands {
   const r = { ...DRIVING_HANDS_DEFAULTS, ...rules }
-  const hands: Record<'left' | 'right', Hand> = { left: { at: 0, hold: 1, toLever: 0, regrip: -1, from: 0 }, right: { at: 0, hold: 1, toLever: 0, regrip: -1, from: 0 } }
+  const hands: Record<'left' | 'right', Hand> = { left: { at: 0, hold: 1, toLever: 0, regrip: -1, from: 0, to: 0 }, right: { at: 0, hold: 1, toLever: 0, regrip: -1, from: 0, to: 0 } }
   let last = 0
   let shifting: { hand: 'left' | 'right'; clock: number } | null = null
   const busy = (h: Hand): boolean => h.regrip >= 0 || h.toLever > 0
@@ -68,7 +76,7 @@ export function createDrivingHands(rules: Partial<DrivingHandsRules> = {}): Driv
     reset(wheel) {
       last = wheel
       shifting = null
-      for (const h of [hands.left, hands.right]) Object.assign(h, { at: 0, hold: 1, toLever: 0, regrip: -1, from: 0 })
+      for (const h of [hands.left, hands.right]) Object.assign(h, { at: 0, hold: 1, toLever: 0, regrip: -1, from: 0, to: 0 })
     },
     update(dt, wheel) {
       const turned = wheel - last
@@ -96,20 +104,26 @@ export function createDrivingHands(rules: Partial<DrivingHandsRules> = {}): Driv
         if (h.regrip >= 0) {
           h.regrip += dt
           const k = Math.min(1, h.regrip / r.regripSeconds)
-          h.at = h.from * (1 - smooth(k))
+          h.at = h.from + (h.to - h.from) * smooth(k)
           h.hold = Math.abs(2 * k - 1)
           if (k >= 1) {
             h.regrip = -1
-            h.at = 0
+            h.at = h.to
             h.hold = 1
           }
           continue
         }
         h.at += turned
         const far = Math.abs(h.at)
-        if ((far > r.regripAt && !busy(other)) || far > r.reachLimit) {
+        const rate = dt > 0 ? turned / dt : 0
+        const turning = Math.abs(rate) > r.stillRate
+        // turning to the left the left hand goes down the rim (to the right, the right one): that hand lets go first and reaches back for more wheel
+        const goesDown = turning && (side === 'left') === rate > 0 && Math.sign(h.at) === Math.sign(rate)
+        const wants = far > (goesDown ? r.firstAt : r.regripAt) || (!turning && far > r.settleAt)
+        if ((wants && !busy(other)) || far > r.reachLimit) {
           h.regrip = 0
           h.from = h.at
+          h.to = turning ? -Math.sign(rate) * r.lead : 0
         }
       }
     },
