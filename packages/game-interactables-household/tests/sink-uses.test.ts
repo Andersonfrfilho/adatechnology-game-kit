@@ -24,14 +24,17 @@ function standsOn(type: string, spot: Vec3): boolean {
 
 describe('sinks: drink water and wash the dishes', () => {
   for (const type of SINKS) {
-    it(`${type}: offers water to drink from its tap, with a glass, a mug or a wine glass`, () => {
+    it(`${type}: offers water from its tap in the glass held, or from the cupped hands`, () => {
       const b = build(type)
-      const drink = (b.spec.uses ?? []).find((u) => u.do === 'drink')
-      expect(drink).toBeDefined()
-      if (drink?.do !== 'drink') return
-      expect(b.spec.fixtures?.some((f) => f.id === drink.fixture && f.kind === 'tap')).toBe(true)
-      expect(drink.needs).toEqual([DRINKING_VESSELS])
-      expect([drink.clip, drink.fillClip]).toEqual(['drink', 'fill_cup'])
+      const drinks = (b.spec.uses ?? []).filter((u) => u.do === 'drink')
+      const vessel = drinks.find((u) => u.do === 'drink' && u.from === 'vessel')
+      const hands = drinks.find((u) => u.do === 'drink' && u.from === 'hands')
+      if (vessel?.do !== 'drink' || hands?.do !== 'drink') throw new Error(`${type} has no drink uses`)
+      for (const use of [vessel, hands]) expect(b.spec.fixtures?.some((f) => f.id === use.fixture && f.kind === 'tap')).toBe(true)
+      expect(vessel.needs).toEqual([DRINKING_VESSELS])
+      expect([vessel.clip, vessel.fillClip]).toEqual(['drink', 'fill_cup'])
+      expect(hands.vessels).toEqual(DRINKING_VESSELS)
+      expect(hands.clip).toBe('drink_cupped_hands')
     })
   }
 
@@ -62,4 +65,54 @@ describe('sinks: drink water and wash the dishes', () => {
     if (!basin) throw new Error('no basin')
     for (const spot of rack) expect(spot[0] > basin.to[0] || spot[0] < basin.from[0] || spot[2] > basin.to[2] || spot[2] < basin.from[2]).toBe(true)
   })
+})
+
+/** Catalogue footprints [w, h, d] of what the sinks start with (game-items-goods items.json). */
+const FOOTPRINT: Readonly<Record<string, readonly [number, number, number]>> = {
+  plate: [0.25, 0.03, 0.25], cup: [0.08, 0.09, 0.08], cutlery: [0.2, 0.03, 0.08], detergent: [0.07, 0.25, 0.05], sponge: [0.1, 0.03, 0.07],
+}
+
+describe('sinks: what they start with, the same in every room that builds them', () => {
+  // the house builds its kitchen sink from 0.6 to 1 m wide (game-floorplan-interactables adapter), the furniture room at 1.2 m
+  const SIZES: ReadonlyArray<readonly [string, { w?: number; d?: number }]> = [
+    ['sink_kitchen', {}], ['sink_kitchen', { w: 0.6, d: 0.55 }], ['sink_kitchen', { w: 0.8, d: 0.6 }], ['sink_kitchen', { w: 1, d: 0.6 }], ['utility_sink', {}],
+  ]
+  for (const [type, size] of SIZES) {
+    it(`${type} ${JSON.stringify(size)}: dirty dishes lie in the bowl, detergent, sponge and a clean glass at hand, each inside its container, on nothing else and off the rack`, () => {
+      const b = build(type, size)
+      const containers = b.spec.containers ?? []
+      const all = containers.flatMap((c) => (c.contents ?? []).map((stack, i) => ({ c, stack, slot: c.slots[i] })).filter((x) => x.stack !== null))
+      const types = all.map((x) => x.stack?.type)
+      for (const need of ['detergent', 'sponge', 'cup']) expect(types).toContain(need)
+      const dirty = all.filter((x) => typeof x.stack?.data?.dirt === 'number' && (x.stack.data.dirt as number) > 0)
+      expect(dirty.length).toBeGreaterThanOrEqual(1)
+      const basin = b.spec.basins?.[0]
+      if (!basin) throw new Error('no basin')
+      for (const x of dirty) {
+        expect(DISHES).toContain(x.stack?.type)
+        const p = x.slot?.pos ?? [0, 0, 0]
+        expect(p[0] >= basin.from[0] && p[0] <= basin.to[0] && p[2] >= basin.from[2] && p[2] <= basin.to[2]).toBe(true)
+      }
+      // every thing within its container's walls, and no two things lying in each other on the same floor
+      const placed = all.map((x) => {
+        // the slot holds the thing as it was laid (turned or not); its footprint is the catalogue's, either way round
+        const [w, , d] = x.slot?.max ?? [0, 0, 0]
+        const real = FOOTPRINT[x.stack?.type ?? ''] ?? [0, 0, 0]
+        expect([w, d].sort()).toEqual([real[0], real[2]].sort())
+        const p = x.slot?.pos ?? [0, 0, 0]
+        return { type: x.stack?.type, y: p[1], x0: p[0] - w / 2, x1: p[0] + w / 2, z0: p[2] - d / 2, z1: p[2] + d / 2, c: x.c }
+      })
+      for (const t of placed) {
+        expect(t.x0 >= t.c.volume.center[0] - t.c.volume.half[0] - 1e-6 && t.x1 <= t.c.volume.center[0] + t.c.volume.half[0] + 1e-6, `${type} ${t.type} x`).toBe(true)
+        expect(t.z0 >= t.c.volume.center[2] - t.c.volume.half[2] - 1e-6 && t.z1 <= t.c.volume.center[2] + t.c.volume.half[2] + 1e-6, `${type} ${t.type} z`).toBe(true)
+      }
+      const rack = (b.spec.uses ?? []).flatMap((u) => (u.do === 'wash' ? (u.dishes?.rack ?? []) : []))
+      for (const spot of rack) for (const t of placed) expect(spot[0] < t.x0 || spot[0] > t.x1 || spot[2] < t.z0 || spot[2] > t.z1, `${type}: rack spot on ${t.type}`).toBe(true)
+      for (const [i, a] of placed.entries()) for (const o of placed.slice(i + 1)) {
+        if (Math.abs(a.y - o.y) > 1e-6) continue
+        const apart = a.x1 <= o.x0 || o.x1 <= a.x0 || a.z1 <= o.z0 || o.z1 <= a.z0
+        expect(apart, `${type}: ${a.type} and ${o.type} overlap`).toBe(true)
+      }
+    })
+  }
 })
