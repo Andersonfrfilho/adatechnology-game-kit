@@ -127,14 +127,16 @@ const blowWeight = (t: number): number => {
 }
 /** A hand this close to its grip (m, radians) is on it: the tool stays and the arms are not asked again. */
 const SEAT_STILL = { distance: 1e-4, angle: 1e-4 } as const
-/** Weapons that throw the spent case out on every shot. Revolvers keep them in the cylinder; break-actions open on reload. */
+/** Weapons that throw the spent case out on every shot, unless they keep it in the chamber until opened (`keepsCasesUntilOpened`). */
 const EJECTS_ON_SHOT = new Set(['pistol', 'smg', 'carbine', 'rifle', 'sniper', 'shotgun'])
+/** A revolver keeps its spent cases in the cylinder and a break action in its chambers until the reload opens them: then they fall out. */
+const keepsCasesUntilOpened = (weapon: WeaponDef): boolean => weapon.category === 'revolver' || (weapon.action.kind === 'firearm' && weapon.action.modes.includes('break'))
+/** A manual action worked after each shot (a pump, a bolt, a lever): the sound of the cycle. */
+const cyclesByHand = (weapon: WeaponDef): boolean => weapon.action.kind === 'firearm' && weapon.action.modes.some((mode) => mode === 'pump' || mode === 'bolt' || mode === 'lever')
 /** What leaves from the front end of the tool: a shot, a flame, a jet of heat, the foam of an extinguisher. */
 const SPOUTS: ReadonlySet<string> = new Set(['firearm', 'flame', 'heat', 'extinguisher'])
 /** Weapons whose reload drops a magazine. */
 const DROPS_MAGAZINE = new Set(['pistol', 'smg', 'carbine', 'rifle', 'sniper'])
-/** Manual actions that cycle (pump, bolt) after each shot: the sound of the cycle. */
-const CYCLES = new Set(['shotgun_pump_12', 'rifle_bolt_308'])
 // a bow, a crossbow or a tool has no calibre: about a small handgun round
 const FALLBACK_ENERGY = 300
 const MAX_CASINGS = 120
@@ -343,13 +345,17 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     const caliber = weapon.action.kind === 'firearm' ? arsenal.calibers.get(weapon.action.caliber) : undefined
     const energy = caliber ? muzzleEnergy(caliber) * (caliber.pellets ?? 1) : FALLBACK_ENERGY
     audio?.shot(energy, weapon.category, { ...(caliber ? { caliber } : {}), distance: options.soundDistance?.() ?? 0, space: options.soundSpace?.() ?? 'outdoor' })
-    if (CYCLES.has(weapon.id)) audio?.cycle()
-    if (EJECTS_ON_SHOT.has(weapon.category) && weapon.id !== 'shotgun_double_12') ejectCasing(caliberOf(weapon), weapon.category === 'shotgun')
+    if (cyclesByHand(weapon)) audio?.cycle()
+    if (EJECTS_ON_SHOT.has(weapon.category) && !keepsCasesUntilOpened(weapon)) ejectCasing(caliberOf(weapon), weapon.category === 'shotgun')
   }
 
-  const onReloadStart = (weapon: WeaponDef): void => {
+  const onReloadStart = (weapon: WeaponDef, tool: HostTool): void => {
     if (DROPS_MAGAZINE.has(weapon.category)) dropMagazine(weapon.category)
     else audio?.reloadStart(weapon.category)
+    if (!keepsCasesUntilOpened(weapon)) return
+    // opened, the cylinder or the chambers let the spent cases fall
+    const spent = Math.max(1, tool.capacity - tool.ammo)
+    for (let i = 0; i < spent; i++) ejectCasing(caliberOf(weapon), weapon.category === 'shotgun')
   }
 
   const stepBody = (body: Body, dt: number): void => {
@@ -440,7 +446,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       }
       if (event.type === 'shot') onShot(weapon)
       else if (event.type === 'empty') audio?.click()
-      else if (event.type === 'reload' && event.phase === 'start') onReloadStart(weapon)
+      else if (event.type === 'reload' && event.phase === 'start') onReloadStart(weapon, tool)
       else if (event.type === 'reload' && event.phase === 'end') audio?.reloadEnd(weapon.category)
       reloading = tool.reloading
     },
