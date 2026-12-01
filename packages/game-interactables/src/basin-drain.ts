@@ -74,6 +74,13 @@ export interface BasinDrain {
   plunge(): boolean
   update(dt: number): BasinDrainStep
   state(): BasinDrainState
+  /** What a step reads of the state without building it: the litres, the level in metres, the clog and its cause. */
+  litres(): number
+  level(): number
+  clog(): number
+  cause(): ClogCause
+  /** Whether the water holds waste (urine, feces, paper), not only loose things: what goes over the rim is sewage. */
+  dirty(): boolean
   /** Everything the drain is now, as plain JSON (`WorldState`): the water, the cistern, the clog and what is in the bowl or stuck in the trap. */
   save(): BasinDrainSave
   /** Puts the drain back where `save` found it. */
@@ -298,6 +305,11 @@ export function createBasinDrain(basin: BasinSpec, drain: DrainSpec): BasinDrain
       cistern: water.cistern,
       contents: contents.map(({ start: _start, startRadius: _startRadius, travel: _travel, ...c }) => c),
     }),
+    litres: () => water.litres,
+    level: () => levelOf(water.litres),
+    clog: () => water.clog,
+    cause: () => water.cause,
+    dirty: () => contents.some((c) => c.kind !== 'object'),
     save: () => ({ water: { ...water }, serial, contents: contents.map((c) => ({ ...c })) }),
     restore(saved) {
       Object.assign(water, saved.water)

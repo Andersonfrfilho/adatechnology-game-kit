@@ -987,7 +987,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     objects: () => [...entries.values()].map((e) => [e.so.objectId, e.so.root] as const),
     remove: (objectId) => removeEntry(objectId),
     say: (text) => (say(text), action('control_said', text)), // what an object did on its own time (a wash, a drink ended) goes to the behaviour log too
-    fluids, containerOf: (objectId) => entries.get(objectId)?.containerId, massOf: (objectId) => pieceMassOf(objectId), bodySex: () => avatar?.sex,
+    fluids, containerOf: (objectId) => entries.get(objectId)?.containerId, massOf: (objectId) => pieceMassOf(objectId), bodyOf: (objectId) => bodyActions.bodyOf(objectId, avatar?.sex),
   })
   const staticBatchQueue = kit.staticBatchQueue
   const batchObject = (objectId: string, root: THREE_NS.Object3D): void => {
@@ -1736,7 +1736,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     itemIdOf: (objectId) => entryOf(objectId)?.so.itemId,
     bag: { canBag: (objectId) => bag.canBag(objectId), pickObject: (objectId) => bag.pickObject(objectId) },
     pushing: () => push.active,
-    bodyAction: (objectId, body) => bodyActions.start(objectId, body),
     action,
     say: (text) => say(text),
     t: (key) => t(key),
@@ -3880,7 +3879,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (!ownsLoop) roomMetrics.frame(dt)
     frameStamp++
     seating.update(dt)
-    bodyActions.update(isPaused ? 0 : dt)
     seatKey.update()
     player.update(dt)
     push.step(isPaused ? 0 : dt)

@@ -1,8 +1,9 @@
-// What the body does while a control of a piece runs (`ItemControlResult.body`, CLAUDE.md §18): standing at the piece's spot facing it with the walk held
-// (a man peeing in a toilet, a plunger worked), or seated on the piece's seat and up again after its seconds; and the body's sex told to the piece.
+// The player's body as a piece's control moves it (`ControlledBody`, CLAUDE.md §18): the piece times the use (here a fixture that does what the SDK of the
+// object does), the room moves and draws the body: standing at the piece's spot facing it with the walk held (a man peeing in a toilet, a plunger worked), or
+// seated on the piece's seat and up again when the piece says the seconds are over; and the body's sex told to the piece.
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import type { ControlBodyAction, ItemControls, ItemControlsHost, ItemSeat } from '@adatechnology/game-contracts'
+import type { ControlBodyAction, ControlledBody, ItemControls, ItemControlsHost, ItemSeat } from '@adatechnology/game-contracts'
 
 import { demoItems } from './fixtures/demo-items'
 import { makeRoom } from './helpers'
@@ -20,7 +21,7 @@ const SEAT: ItemSeat = { id: 'seat', pose: 'sit', pos: [0, 0.42, 0.06], ry: 0, e
 const STAND: ControlBodyAction = { pose: 'relieve_stand', seconds: 2, at: [0, 0, 0.62], faces: [0, 0.3, 0.12] }
 const SIT: ControlBodyAction = { pose: 'relieve_sit', seconds: 2, seat: 'seat' }
 
-/** A low block with a seat, whose one control answers `body` and keeps the sex the host told it. */
+/** A low block with a seat, whose one control runs `body` on the host's body for its seconds and keeps the sex the host told it and what the body refused. */
 const fixture = (body: ControlBodyAction, told: Array<string | null>): TestRoomItem => ({
   id: 'fixture',
   name: 'fixture',
@@ -35,15 +36,30 @@ const fixture = (body: ControlBodyAction, told: Array<string | null>): TestRoomI
   spec: { name: 'fixture', parts: [{ id: 'body', material: 'ceramic', mass: 30, shape: { kind: 'box', size: [0.4, 0.4, 0.5] }, position: [0, 0.2, 0] }], joints: [] },
   movable: false,
   seats: [SEAT],
-  controls: (): ItemControls => ({
-    list: () => [{ id: 'use', label: 'Use it', available: true }],
-    run: (_id, host: ItemControlsHost) => {
-      told.push(host.body?.()?.sex ?? null)
-      return { ok: true, text: 'used', body }
-    },
-    update: () => undefined,
-    dispose: () => undefined,
-  }),
+  controls: (): ItemControls => {
+    let running: { body: ControlledBody; time: number } | null = null
+    return {
+      list: () => [{ id: 'use', label: 'Use it', available: true }],
+      run: (_id, host: ItemControlsHost) => {
+        const lent = host.body?.() ?? null
+        told.push(lent?.sex ?? null)
+        const why = lent ? lent.blocked(body) : 'no body'
+        if (why || !lent?.begin(body)) return { ok: false, text: why ?? 'refused' }
+        running = { body: lent, time: 0 }
+        return { ok: true, text: 'used', body }
+      },
+      update: (dt) => {
+        if (!running) return
+        running.time += dt
+        if (!running.body.step(running.time, Math.min(1, running.time / body.seconds))) running = null
+        else if (running.time >= body.seconds) {
+          running.body.end()
+          running = null
+        }
+      },
+      dispose: () => undefined,
+    }
+  },
 })
 
 /** A body that keeps what the room hands it each frame. */
@@ -103,6 +119,14 @@ describe('what the body does while a control runs', () => {
     expect(states.at(-1)?.seat).toMatchObject({ pose: 'sit' })
     expect(states.at(-1)?.fixture ?? null).toBeNull()
     run(room, 3)
+    expect(room.seat).toBeNull()
+  })
+
+  it('a seat the piece does not have is refused before the body moves', () => {
+    const { room, told } = roomWith({ pose: 'relieve_sit', seconds: 2, seat: 'throne' }, 'male')
+    useIt()
+    expect(told).toEqual(['male'])
+    run(room, 1)
     expect(room.seat).toBeNull()
   })
 })

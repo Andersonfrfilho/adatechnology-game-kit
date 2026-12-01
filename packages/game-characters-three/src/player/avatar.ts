@@ -13,6 +13,7 @@ import {
   walkGait,
 } from '@adatechnology/game-characters'
 import type { GaitProfile, PoseClip, PoseClipEvent, PoseClipRegistry } from '@adatechnology/game-characters'
+import { PLUNGE_STROKE_SECONDS } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import preset from '../presets/player-avatar.json'
@@ -92,8 +93,8 @@ export type AvatarEvent = PoseClipEvent & { clip: string }
 /** A body using a fixture standing (`AvatarUpdate.fixture`). */
 export type AvatarFixturePose = { readonly pose: 'relieve_stand' | 'plunge'; readonly time: number; readonly progress: number }
 
-/** Seconds of one push and pull of a plunger (the interactables' plunge use strokes at the same pace). */
-export const PLUNGE_STROKE_SECONDS = 0.8
+/** Seconds of one push and pull of a plunger, the contracts' own: the strokes drawn are the ones the toilet counts. */
+export { PLUNGE_STROKE_SECONDS }
 
 export type AvatarItemUsePose = {
   readonly id: string

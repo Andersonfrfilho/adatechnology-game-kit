@@ -84,16 +84,24 @@ export interface ItemControlsHost {
   lather?(target: string, amount: number): number
   /** Runs `flowLps` litres per second of water over `target` for `dt` seconds; returns the foam left on it, 0..1. */
   rinse?(target: string, flowLps: number, dt: number): number
-  /** The body that uses the object (the player's): its sex decides how it uses a toilet. Left out, the host has no body to tell. */
+  /**
+   * The body that uses the object (the player's): its sex decides how it uses a toilet, and it takes the pose of a use that has one (`ItemControlResult.body`). The
+   * object runs the use's time and tells the body; the host only moves and draws it. A host without a body leaves it out: the uses that need one are then refused,
+   * with the reason, never answered as done. This and the four below are optional for a host whose objects have no such use; an object that needs them refuses
+   * its uses without them.
+   */
   body?(): ControlledBody | null
   /** Shows `litres` of liquid in the object's basin (`BasinSpec.id` of game-interactables): the host's liquid there rises or falls to it. */
   setBasin?(basin: string, litres: number): void
-  /** Liquid that went over the object's rim at `point` (object-local, metres), falling to the floor round it: the host spills it there as its own liquid (a puddle). */
+  /** Liquid that went over the object's rim at `point` (object-local, metres), gathered by the object over a short while: the host spills it there as its own liquid (a puddle). */
   spill?(point: Vec3Tuple, litres: number, liquid: string): void
   /** The loose things of the world lying inside the object-local box from `from` to `to` (an object dropped in a toilet bowl), with their size. */
   looseInside?(from: Vec3Tuple, to: Vec3Tuple): readonly LooseThing[]
-  /** A loose thing went down the object's drain at `point` (object-local): it leaves the world. */
-  swallow?(id: string, point: Vec3Tuple): void
+  /**
+   * The loose thing `id` goes down the object's drain toward `point` (object-local): `progress` runs from 0 where it lay to 1, once a step while it goes (the object
+   * runs the time). At 1 it leaves the world; the host draws the way down.
+   */
+  swallow?(id: string, point: Vec3Tuple, progress: number): void
 }
 
 /** An item the host lends an object's use (`ItemControlsHost.itemAt`). */
@@ -131,10 +139,27 @@ export interface ItemDose {
  */
 export type BodyGesture = 'press' | 'turn' | 'flip' | 'strike' | 'pour' | 'put_in' | 'tip' | 'stow' | 'read' | 'pull'
 
-/** The body that uses an object (`ItemControlsHost.body`). */
+/** Why a body cannot take a use's pose (`ControlledBody.blocked`): the object has no such seat, the object is not there, the body is busy with another. */
+export type ControlBodyBlock = 'no_seat' | 'object_gone' | 'busy'
+
+/**
+ * The body that uses an object (`ItemControlsHost.body`). The object decides and times what the body does for a use (`ControlBodyAction`): it asks `blocked` before
+ * it answers the use is available, `begin` when it runs, `step` once a step with the time, and `end` when the seconds are over; the host moves and draws the body.
+ */
 export interface ControlledBody {
   readonly sex: 'male' | 'female'
+  /** Why the body cannot take `action` now, or null when it can. */
+  blocked(action: ControlBodyAction): ControlBodyBlock | null
+  /** The body takes the action's pose: seated on its seat, or on its feet at its spot facing the object with the walk held. False when it could not. */
+  begin(action: ControlBodyAction): boolean
+  /** While it lasts: `time` seconds since it began and `progress` 0 to 1 of its length, for the host to draw the pose. False when the body has left it (got up, walked off). */
+  step(time: number, progress: number): boolean
+  /** Its seconds are over (or the object left the world): up from the seat at its exit, or the walk let go. */
+  end(): void
 }
+
+/** Seconds of one push and pull of a plunger: the strokes the object counts (the clog it breaks) and the ones the body draws are the same. */
+export const PLUNGE_STROKE_SECONDS = 0.8
 
 /** A loose thing of the world inside an object (`ItemControlsHost.looseInside`). */
 export interface LooseThing {

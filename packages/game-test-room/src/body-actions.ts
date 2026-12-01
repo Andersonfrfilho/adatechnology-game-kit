@@ -1,10 +1,10 @@
 /**
- * What the body does while an object's control runs (`ItemControlResult.body` of game-contracts, CLAUDE.md §18): seated on the object's seat for the control's seconds
- * (peeing or pooing on a toilet, by the room's own seating, then up at the seat's exit), or standing at the control's spot facing the object (peeing standing,
- * working a plunger), with the walk held while it lasts and the pose handed to the body (`RoomAvatarState.fixture`).
+ * The player's body as an object's use moves it (`ControlledBody` of game-contracts, CLAUDE.md §18). The object decides and times the use (the SDK of the object);
+ * the room only moves and draws the body: seated on the object's seat by the room's own seating, then up at the seat's exit, or standing at the use's spot facing
+ * the object with the walk held, the pose handed to the body (`RoomAvatarState.fixture`).
  */
 import type * as THREE_NS from 'three'
-import type { ControlBodyAction } from '@adatechnology/game-contracts'
+import type { ControlBodyAction, ControlledBody } from '@adatechnology/game-contracts'
 
 import type { RoomAvatarState } from './avatar'
 import type { Player } from './player'
@@ -25,9 +25,8 @@ export type BodyActionsDeps = {
 }
 
 export type BodyActions = {
-  /** Starts what the body does for a control of `objectId`. */
-  start(objectId: string, action: ControlBodyAction): void
-  update(dt: number): void
+  /** The body an object's use moves, of the sex the room's avatar has; null when the room draws no body. */
+  bodyOf(objectId: string, sex: 'male' | 'female' | undefined): ControlledBody | null
   /** The standing pose for the body, or null. */
   readonly pose: NonNullable<RoomAvatarState['fixture']> | null
   /** Ends it at once (the room is reset). */
@@ -35,9 +34,11 @@ export type BodyActions = {
 }
 
 type Running = {
+  readonly objectId: string
   readonly action: ControlBodyAction
   readonly seated: boolean
   time: number
+  progress: number
 }
 
 export function createBodyActions(deps: BodyActionsDeps): BodyActions {
@@ -46,7 +47,7 @@ export function createBodyActions(deps: BodyActionsDeps): BodyActions {
   const target = new THREE.Vector3()
   let running: Running | null = null
 
-  /** Puts the player on its feet at the control's spot, facing the object's point. */
+  /** Puts the player on its feet at the use's spot, facing the object's point. */
   const standAt = (root: THREE_NS.Object3D, action: ControlBodyAction): void => {
     root.updateWorldMatrix(true, false)
     const at = action.at ?? [0, 0, 0]
@@ -66,31 +67,49 @@ export function createBodyActions(deps: BodyActionsDeps): BodyActions {
     running = null
   }
 
-  return {
-    start(objectId, action) {
+  const bodyFor = (objectId: string, sex: 'male' | 'female'): ControlledBody => ({
+    sex,
+    blocked(action) {
+      if (!deps.rootOf(objectId)) return 'object_gone'
+      if (action.pose === 'relieve_sit' && !seating.has(objectId, action.seat)) return 'no_seat'
+      return null
+    },
+    begin(action) {
       const root = deps.rootOf(objectId)
-      if (!root) return
+      if (!root) return false
       end()
       if (action.pose === 'relieve_sit') {
-        if (!seating.sit(objectId, action.seat, 'sit')) return
-        running = { action, seated: true, time: 0 }
-        return
+        if (!seating.sit(objectId, action.seat, 'sit')) return false
+        running = { objectId, action, seated: true, time: 0, progress: 0 }
+        return true
       }
       standAt(root, action)
-      running = { action, seated: false, time: 0 }
+      running = { objectId, action, seated: false, time: 0, progress: 0 }
+      return true
     },
-    update(dt) {
-      if (!running) return
-      running.time += dt
+    step(time, progress) {
+      if (running?.objectId !== objectId) return false
       // getting up from the seat early (a walk key) ends it
-      if (running.seated && !seating.seat) running = null
-      else if (running.time >= running.action.seconds) end()
+      if (running.seated && !seating.seat) {
+        running = null
+        return false
+      }
+      running.time = time
+      running.progress = progress
+      return true
     },
+    end() {
+      if (running?.objectId === objectId) end()
+    },
+  })
+
+  return {
+    bodyOf: (objectId, sex) => (sex ? bodyFor(objectId, sex) : null),
     get pose() {
       if (!running || running.seated) return null
-      const { action, time } = running
+      const { action, time, progress } = running
       const pose: NonNullable<RoomAvatarState['fixture']>['pose'] = action.pose === 'plunge' ? 'plunge' : 'relieve_stand'
-      return { pose, time, progress: Math.min(1, time / action.seconds) }
+      return { pose, time, progress }
     },
     release() {
       if (running && !running.seated) player.setWalkHeld(false)

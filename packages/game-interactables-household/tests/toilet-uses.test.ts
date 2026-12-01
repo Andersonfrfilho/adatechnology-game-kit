@@ -9,6 +9,8 @@ import { build } from './helpers'
 
 type ItemControlsHost = Parameters<ObjectControls['run']>[1]
 type ControlledHand = NonNullable<ReturnType<ItemControlsHost['hand']>>
+type ControlledBody = NonNullable<ReturnType<NonNullable<ItemControlsHost['body']>>>
+type ControlBodyAction = Parameters<ControlledBody['begin']>[0]
 type LooseThing = ReturnType<NonNullable<ItemControlsHost['looseInside']>>[number]
 
 const PLUNGER: ControlledHand = { itemId: 'item_plunger', name: 'Desentupidor', kg: 0.45, size: [0.14, 0.55, 0.14], tools: ['plunger'] }
@@ -23,6 +25,15 @@ interface FakeHost {
   readonly basin: number[]
   readonly spills: Array<{ litres: number; liquid: string }>
   readonly swallowed: string[]
+  /** Every progress the host was told of a thing going down the trap. */
+  readonly sinking: number[]
+  /** What the body was told: the pose it took, the steps and the end. */
+  readonly bodyLog: Array<{ begin: ControlBodyAction } | { step: number } | 'end'>
+  /** What the body answers when asked whether it can take a pose (a seat taken). */
+  blocked: ReturnType<ControlledBody['blocked']>
+  /** The body left the pose on its own (the player got up). */
+  left: boolean
+  hand: ControlledHand | null
   loose: LooseThing[]
 }
 
@@ -34,9 +45,14 @@ function fakeHost(sex: 'male' | 'female', hand: ControlledHand | null = null): F
     basin: [],
     spills: [],
     swallowed: [],
+    sinking: [],
+    bodyLog: [],
+    blocked: null,
+    left: false,
+    hand,
     loose: [],
     host: {
-      hand: () => hand,
+      hand: () => fake.hand,
       placeHand: () => false,
       pourHand: () => 0,
       setPart: (part, open) => {
@@ -46,11 +62,19 @@ function fakeHost(sex: 'male' | 'female', hand: ControlledHand | null = null): F
       partOpening: (part) => parts.get(part) ?? 0,
       emptyInside: () => 0,
       say: (text) => void fake.said.push(text),
-      body: () => ({ sex }),
+      body: () => ({
+        sex,
+        blocked: () => fake.blocked,
+        begin: (action) => fake.blocked === null && fake.bodyLog.push({ begin: action }) > 0,
+        step: (_time, progress) => !fake.left && fake.bodyLog.push({ step: progress }) > 0,
+        end: () => void fake.bodyLog.push('end'),
+      }),
       setBasin: (_basin, litres) => void fake.basin.push(litres),
       spill: (_point, litres, liquid) => void fake.spills.push({ litres, liquid }),
       looseInside: () => fake.loose,
-      swallow: (id) => {
+      swallow: (id, _point, progress) => {
+        fake.sinking.push(progress)
+        if (progress < 1) return
         fake.swallowed.push(id)
         fake.loose = fake.loose.filter((thing) => thing.id !== id)
       },
@@ -205,9 +229,10 @@ describe('toilet: clogged', () => {
 
   it('an item named like a plunger but without the plunger tool does not work the trap; the real plunger does', () => {
     const named = fakeHost('male', NAMED_PLUNGER)
-    const real = fakeHost('male', PLUNGER)
+    const real = fakeHost('male')
     const controls = toilet()
     clogWithThreePoos(real, controls)
+    real.hand = PLUNGER
     expect(controls.list(named.host).find((c) => c.id === 'use.plunge')).toMatchObject({ available: false, reason: 'Segure um desentupidor' })
     expect(controls.run('use.plunge', named.host).ok).toBe(false)
     expect(controls.list(real.host).find((c) => c.id === 'use.plunge')).toMatchObject({ available: true })
@@ -215,8 +240,9 @@ describe('toilet: clogged', () => {
 
   it('pumped with the plunger, the trap clears and the high water goes down', () => {
     const controls = toilet()
-    const man = fakeHost('male', PLUNGER)
+    const man = fakeHost('male')
     clogWithThreePoos(man, controls)
+    man.hand = PLUNGER
     controls.run(FLUSH, man.host)
     run(controls, man.host, 4)
     const high = bowl(controls).level
@@ -228,5 +254,126 @@ describe('toilet: clogged', () => {
     expect(man.said, JSON.stringify(man.said)).toContainEqual(expect.stringContaining('desentupido'))
     run(controls, man.host, 20)
     expect(bowl(controls).level).toBeLessThan(high - 0.02)
+  })
+})
+
+// A host made here, outside the test room: the toilet runs the body's time, the swallow and the overflow itself, and refuses what the host cannot do.
+describe('toilet: what any host gets from it', () => {
+  const steps = (body: FakeHost): number[] => body.bodyLog.flatMap((entry) => (typeof entry === 'object' && 'step' in entry ? [entry.step] : []))
+
+  it('takes the body into the pose, tells it the time and lets it go when the seconds end', () => {
+    const controls = toilet()
+    const woman = fakeHost('female')
+    expect(controls.run('use.pee', woman.host).ok).toBe(true)
+    expect(woman.bodyLog[0]).toEqual({ begin: { pose: 'relieve_sit', seconds: 8, seat: 'seat' } })
+    run(controls, woman.host, 4)
+    expect(controls.state().body).toMatchObject({ pose: 'relieve_sit' })
+    expect(controls.state().body?.progress).toBeGreaterThan(0.4)
+    run(controls, woman.host, 5)
+    const told = steps(woman)
+    expect(told.every((progress, i) => i === 0 || progress >= (told[i - 1] as number))).toBe(true)
+    expect(woman.bodyLog.at(-1)).toBe('end')
+    expect(woman.bodyLog.filter((entry) => entry === 'end')).toHaveLength(1)
+    expect(controls.state().body).toBeNull()
+  })
+
+  it('a body that gets up early is not let go again', () => {
+    const controls = toilet()
+    const woman = fakeHost('female')
+    controls.run('use.poo', woman.host)
+    run(controls, woman.host, 1)
+    woman.left = true
+    run(controls, woman.host, 9)
+    expect(woman.bodyLog).not.toContain('end')
+    expect(controls.state().body).toBeNull()
+  })
+
+  it('a body that cannot sit refuses the use with the reason, and nothing of it happens', () => {
+    const controls = toilet()
+    const woman = fakeHost('female')
+    woman.blocked = 'no_seat'
+    expect(controls.list(woman.host).find((c) => c.id === 'use.pee')).toMatchObject({ available: false, reason: expect.stringContaining('assento') })
+    const done = controls.run('use.pee', woman.host)
+    expect(done.ok).toBe(false)
+    expect(done.text).toContain('assento')
+    expect(woman.parts.get('lid')).toBeUndefined()
+    expect(woman.bodyLog).toEqual([])
+    run(controls, woman.host, 9)
+    expect(bowl(controls).contents).toHaveLength(0)
+  })
+
+  it('relieving oneself needs a free hand', () => {
+    const controls = toilet()
+    const man = fakeHost('male', PLUNGER)
+    expect(controls.list(man.host).find((c) => c.id === 'use.pee')).toMatchObject({ available: false, reason: 'Largue o que está segurando primeiro' })
+    expect(controls.run('use.pee', man.host).ok).toBe(false)
+    expect(man.bodyLog).toEqual([])
+  })
+
+  it.each(['setBasin', 'spill', 'looseInside', 'swallow', 'body'] as const)('a host without %s refuses the toilet’s uses instead of answering them as done', (capability) => {
+    const controls = toilet()
+    const man = fakeHost('male')
+    const { [capability]: _left, ...lacking } = man.host
+    const host: ItemControlsHost = lacking
+    const pee = controls.list(host).find((c) => c.id === 'use.pee')
+    expect(pee?.available).toBe(false)
+    expect(pee?.reason).toContain(capability === 'body' ? 'corpo' : capability)
+    expect(controls.run('use.pee', host).ok).toBe(false)
+    expect(man.parts.get('lid')).toBeUndefined()
+  })
+
+  it('a thing going down the trap sinks over its seconds, and the toilet taken out of the world meanwhile lets it go at once', () => {
+    const controls = toilet()
+    const man = fakeHost('male')
+    man.loose = [{ id: 'coin', size: [0.025, 0.002, 0.025], kg: 0.007 }]
+    controls.run(FLUSH, man.host)
+    for (let i = 0; i < 30 * 8 && man.sinking.length < 3; i++) controls.update(1 / 30, man.host)
+    expect(man.sinking.length).toBeGreaterThanOrEqual(3)
+    expect(man.sinking.every((progress) => progress > 0 && progress < 1)).toBe(true)
+    expect(man.swallowed).toEqual([])
+    controls.dispose()
+    expect(man.sinking.at(-1)).toBe(1)
+    expect(man.swallowed).toEqual(['coin'])
+  })
+
+  it('the toilet taken out of the world in the middle of a use lets the body go', () => {
+    const controls = toilet()
+    const man = fakeHost('male')
+    controls.run('use.pee', man.host)
+    run(controls, man.host, 2)
+    controls.dispose()
+    expect(man.bodyLog.at(-1)).toBe('end')
+  })
+
+  it('gathers what goes over the rim before the host spills it', () => {
+    const controls = toilet()
+    const man = fakeHost('male')
+    for (let i = 0; i < 3; i++) {
+      controls.run('use.poo', man.host)
+      run(controls, man.host, 12)
+    }
+    controls.run(FLUSH, man.host)
+    run(controls, man.host, 25)
+    man.spills.length = 0
+    controls.run(FLUSH, man.host)
+    run(controls, man.host, 6)
+    expect(man.spills.length).toBeGreaterThan(0)
+    // one spill a quarter of a second at most, not one a step
+    expect(man.spills.length).toBeLessThanOrEqual(6 * 4 + 1)
+  })
+
+  it('the plunger moves the body too', () => {
+    const controls = toilet()
+    const man = fakeHost('male')
+    for (let i = 0; i < 3; i++) {
+      controls.run('use.poo', man.host)
+      run(controls, man.host, 12)
+    }
+    controls.run(FLUSH, man.host)
+    run(controls, man.host, 25)
+    man.hand = PLUNGER
+    man.bodyLog.length = 0
+    expect(controls.run('use.plunge', man.host).ok).toBe(true)
+    expect(man.bodyLog[0]).toMatchObject({ begin: { pose: 'plunge', seconds: 4 } })
   })
 })

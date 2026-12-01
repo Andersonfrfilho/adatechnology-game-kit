@@ -4,7 +4,7 @@
  * start is said to the player and logged (`hands_refused`), never done behind the body; a body without an arm works the thing at once.
  */
 import type * as THREE_NS from 'three'
-import type { ControlBodyAction, HostGesture, ItemControlResult, ItemControls, ItemControlsHost, Vec3 } from '@adatechnology/game-contracts'
+import type { HostGesture, ItemControls, ItemControlsHost, Vec3 } from '@adatechnology/game-contracts'
 import { createGestureHands, freeHandOf, quaternionOfBasis } from '@adatechnology/game-player'
 import type { BodyHand, GestureHands, GestureRefusal } from '@adatechnology/game-player'
 
@@ -30,8 +30,6 @@ export interface HandWorkDeps {
   readonly bag: { canBag(objectId: string): { readonly ok: boolean }; pickObject(objectId: string): unknown }
   /** The hands push a piece now. */
   pushing(): boolean
-  /** A control asked the body for a pose of its own (`ItemControlResult.body`: sitting on a toilet, working a plunger): the room plays it at the object. */
-  bodyAction(objectId: string, body: ControlBodyAction): void
   action(type: string, text: string, extra?: { objectId?: string; itemId?: string; data?: Record<string, unknown> }): void
   say(text: string): void
   t(key: string): string
@@ -134,8 +132,7 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
       if (!found) return
       const { controls, host } = found
       const listed = controls.list(host).find((control) => control.id === id)
-      const tell = (done: ItemControlResult): void => {
-        if (done.body) deps.bodyAction(objectId, done.body)
+      const tell = (done: { readonly ok: boolean; readonly text: string }): void => {
         if (!done.text) return
         deps.action('control', done.text, { objectId, itemId: deps.itemIdOf(objectId), data: { control: id, ok: done.ok, gesture: listed?.gesture ?? null } })
         deps.say(done.text)

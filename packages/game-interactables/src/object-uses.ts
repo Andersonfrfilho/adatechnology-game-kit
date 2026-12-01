@@ -3,13 +3,15 @@
  * the hand holds put inside when it fits, a container emptied, a bowl filled from the hand, a basin soiled and washed by its flush. The rules are the data's: the
  * container's inside, the bowl's capacity and what it accepts, the access part that must be open (or closed, for a program).
  */
-import type { BodyGesture, ControlledHand, ItemControl, ItemControlResult, ItemControlsHost } from '@adatechnology/game-contracts'
+import type { BodyGesture, ControlBodyAction, ControlledHand, ItemControl, ItemControlResult, ItemControlsHost } from '@adatechnology/game-contracts'
 
 import type { BasinDrainState } from './basin-drain'
 import { createDrainUses } from './drain-uses'
 import { GESTURE_OF_USE } from './gestures'
 import { fitsInVolume } from './fits-volume'
 import { createSinkRoutines, sinkVerdict } from './sink-uses'
+import { createUseBody } from './use-body'
+import type { UseBodyPose } from './use-body'
 import type { SinkRoutine } from './sink-uses'
 import type { BowlSpec, ContainerSpec, ObjectSpec, UseSpec, Vec3, World } from './types'
 
@@ -41,6 +43,8 @@ export interface UsesState {
   readonly program: { readonly use: string; readonly device: string; readonly left: number } | null
   /** The use at the water running now (`wash`, `drink`), by id. */
   readonly routine: string | null
+  /** What the body does for the use running now (seated on a toilet, working a plunger), with its time; null when nothing. */
+  readonly body: UseBodyPose | null
 }
 
 export interface Uses {
@@ -51,6 +55,8 @@ export interface Uses {
   update(dt: number, host?: ItemControlsHost): void
   /** A fixture of the object ran its water: the basin it cleans is clean again (a toilet's: its bowl takes the flush). */
   flushed(fixture: string, host?: ItemControlsHost): void
+  /** The object leaves the world: the body is let go and what was going down its drain is gone. */
+  dispose(host?: ItemControlsHost): void
   state(): UsesState
 }
 
@@ -74,7 +80,7 @@ const accepts = (bowl: BowlSpec, hand: ControlledHand): boolean => (bowl.accepts
 
 type Verdict = { readonly available: true } | { readonly available: false; readonly reason: string; readonly vars?: Record<string, string> }
 const YES: Verdict = { available: true }
-const no = (reason: string): Verdict => ({ available: false, reason })
+const no = (reason: string, vars?: Record<string, string>): Verdict => ({ available: false, reason, ...(vars ? { vars } : {}) })
 
 export function createUses(options: UsesOptions): Uses {
   const { spec, world, objectId } = options
@@ -89,6 +95,7 @@ export function createUses(options: UsesOptions): Uses {
   const sinkRoutines = createSinkRoutines({ spec, world, objectId })
   let routine: SinkRoutine | null = null
   const drains = createDrainUses({ spec, world, objectId, t: (key, vars) => world.t(key, vars) })
+  const useBody = createUseBody()
 
   const typeKey = `type.${spec.type}`
   const name = (): string => {
@@ -121,15 +128,31 @@ export function createUses(options: UsesOptions): Uses {
         return fits ? YES : no('not_accepted')
       }
       case 'relieve':
-        return YES
+        return drains.has(use.basin) ? drainVerdict(host, () => (hand ? 'hand_full' : null), () => drains.relieveBody(use, host)) : YES
       case 'wash':
       case 'drink':
         return routine ? no('busy') : sinkVerdict(use, spec, host, world.water.isFlowing(objectId, use.fixture))
-      case 'plunge': {
-        const blocked = drains.plungeBlocked(use, host)
-        return blocked ? no(blocked) : YES
-      }
+      case 'plunge':
+        return drainVerdict(host, () => drains.plungeBlocked(use, host), () => drains.plungeBody(use))
     }
+  }
+
+  /** A use of a basin with a trap: the host must lend what the drain needs, the use's own rule must hold, and the body must be able to take its pose. */
+  const drainVerdict = (host: ItemControlsHost, rule: () => string | null, body: () => ControlBodyAction | null): Verdict => {
+    const missing = drains.hostBlocked(host)
+    if (missing) return no('host_lacks', { capability: missing })
+    const broken = rule()
+    if (broken) return no(broken)
+    const action = body()
+    if (!action) return no('needs_body')
+    const why = useBody.blocked(action, host)
+    return why ? no(why) : YES
+  }
+
+  /** The body takes the use's pose, then the use runs; when the body cannot, nothing of the use happens. */
+  const withBody = (action: ControlBodyAction | null, host: ItemControlsHost, vars: Record<string, string>, run: (action: ControlBodyAction) => ItemControlResult): ItemControlResult => {
+    if (!action) return { ok: false, text: world.t('needs_body', vars) }
+    return useBody.begin(action, host) ? run(action) : { ok: false, text: world.t('body_busy', vars) }
   }
 
   /** A catalogue item's name in the content pack's strings (`item.<id>`), or its id in words. */
@@ -172,9 +195,9 @@ export function createUses(options: UsesOptions): Uses {
       case 'fill':
         return fill(bowls.get(use.bowl) as BowlSpec, host, vars)
       case 'plunge':
-        return drains.plunge(use, host)
+        return withBody(drains.plungeBody(use), host, vars, (action) => drains.plunge(use, action))
       case 'relieve': {
-        if (drains.has(use.basin)) return drains.relieve(use, host)
+        if (drains.has(use.basin)) return withBody(drains.relieveBody(use, host), host, vars, (action) => drains.relieve(use, host, action))
         const now = soil.get(use.basin) ?? 'clean'
         soil.set(use.basin, SOIL_RANK[use.kind] > SOIL_RANK[now] ? use.kind : now)
         return { ok: true, text: world.t(`done_relieve_${use.kind}`, vars) }
@@ -249,6 +272,7 @@ export function createUses(options: UsesOptions): Uses {
     update(dt, host) {
       if (host) lastHost = host
       drains.update(dt, lastHost)
+      useBody.update(dt)
       stepRoutine(dt)
       if (!program) return
       program.left -= dt
@@ -266,12 +290,17 @@ export function createUses(options: UsesOptions): Uses {
       soil.set(basin, 'clean')
       lastHost?.say(world.t('done_clean', { name: name() }))
     },
+    dispose(host) {
+      drains.dispose(host ?? lastHost)
+      useBody.end()
+    },
     state: () => ({
       bowls: Object.fromEntries(level),
       soil: Object.fromEntries([...soil].map(([id, now]) => [id, drains.has(id) ? drains.soil(id) : now])),
       drains: drains.state(),
       program: program ? { use: program.use.id, device: program.use.device, left: program.left } : null,
       routine: routine?.use ?? null,
+      body: useBody.pose,
     }),
   }
 }

@@ -129,6 +129,7 @@ export function createObjectControls(options: ObjectControlsOptions): ObjectCont
     serialize: () => world.serialize(),
     load: (state) => world.load(state),
     dispose() {
+      uses.dispose(host ?? undefined)
       host = null
       world.remove(CONTROLLED_OBJECT)
       world.remove(MAINS)

@@ -85,6 +85,12 @@ export const locales: Record<InteractablesLocale, Strings> = {
     plunge_still: '{name} is still clogged',
     clogged: '{name} is clogged',
     overflow: '{name} is overflowing',
+    hand_full: 'Put down what you hold first',
+    needs_body: 'There is no body here to use {name}',
+    host_lacks: 'This place cannot run {name} (it lacks {capability})',
+    body_no_seat: '{name} has no seat to sit on',
+    body_object_gone: '{name} is not here',
+    body_busy: 'You are busy with something else',
   },
   'pt-BR': {
     'prompt.open': 'Abrir {name}',
@@ -169,6 +175,12 @@ export const locales: Record<InteractablesLocale, Strings> = {
     plunge_still: '{name} ainda está entupido',
     clogged: '{name} entupiu',
     overflow: '{name} está transbordando',
+    hand_full: 'Largue o que está segurando primeiro',
+    needs_body: 'Não há corpo aqui para usar {name}',
+    host_lacks: 'Este lugar não sabe usar {name} (falta {capability})',
+    body_no_seat: '{name} não tem assento para sentar',
+    body_object_gone: '{name} não está aqui',
+    body_busy: 'Você está ocupado com outra coisa',
   },
 }
 
