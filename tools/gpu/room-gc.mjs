@@ -208,7 +208,7 @@ const measure = async (/** @type {{ browser: any, url: string, id: ScenarioId, s
     const startedAt = Date.now()
     await page.evaluate(fire, scene)
     await page.waitForTimeout(job.seconds * 1000)
-    const { intervals, seconds } = await page.evaluate(collect)
+    const { intervals, seconds } = /** @type {{ intervals: number[], seconds: Second[] }} */ (await page.evaluate(collect))
     const elapsed = (Date.now() - startedAt) / 1000
     const { profile } = await cdp.send('HeapProfiler.stopSampling')
     await cdp.send('Tracing.end')
