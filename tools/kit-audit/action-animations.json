@@ -1,5 +1,5 @@
 {
-  "$comment": "CLAUDE.md §18 (specs/regras/18-toda-acao-tem-animacao.md): every action has a body animation. `animated`: the action key, what the body does, and the file and name of the code that does it (actions.mjs checks the name is in the file). `pending`: the actions without one when the rule came, with what is missing: the list only shrinks.",
+  "$comment": "CLAUDE.md §18 (specs/regras/18-toda-acao-tem-animacao.md): every action has a body animation. `animated`: the action key, what the body does, the function that moves the body (`symbol` declared in `file`: a data table or a type does not count) and the test that calls it (`test`, naming `calls` or the symbol). `pending`: the actions without one when the rule came, with what is missing: the list only shrinks.",
   "sources": {
     "interactions": "packages/game-interactables/src/types.ts",
     "menu": "packages/game-test-room/src/action-menu.ts",
@@ -15,173 +15,210 @@
   "animated": {
     "interaction:toggle_part": {
       "animation": "a mão vai à pega e a folha segue a mão (porta, tampa, gaveta); só nas partes com clipe open_*",
-      "file": "packages/game-test-room/src/door-open.ts",
-      "symbol": "createRoomDoors"
+      "file": "packages/game-player/src/door-use.ts",
+      "symbol": "createDoorUse",
+      "test": "packages/game-player/tests/door-use.test.ts"
     },
     "interaction:open_container": {
       "animation": "abre pela folha de acesso, com a mão na pega",
-      "file": "packages/game-test-room/src/door-open.ts",
-      "symbol": "createRoomDoors"
+      "file": "packages/game-player/src/door-use.ts",
+      "symbol": "createDoorUse",
+      "test": "packages/game-player/tests/door-use.test.ts"
     },
     "interaction:sit": {
       "animation": "o corpo vai ao assento e senta ou deita",
       "file": "packages/game-test-room/src/seating.ts",
-      "symbol": "createSeating"
+      "symbol": "createSeating",
+      "test": "packages/game-test-room/tests/seating.test.ts",
+      "calls": "seating.sit"
     },
     "menu:sit": {
       "animation": "o corpo vai ao assento e senta",
       "file": "packages/game-test-room/src/seating.ts",
-      "symbol": "createSeating"
+      "symbol": "createSeating",
+      "test": "packages/game-test-room/tests/seating.test.ts",
+      "calls": "seating.sit"
     },
     "menu:lie": {
       "animation": "o corpo vai ao assento e deita",
       "file": "packages/game-test-room/src/seating.ts",
-      "symbol": "createSeating"
+      "symbol": "createSeating",
+      "test": "packages/game-test-room/tests/seating.test.ts",
+      "calls": "seating.sit"
     },
     "menu:open": {
       "animation": "a mão vai à pega e a folha segue a mão",
-      "file": "packages/game-test-room/src/door-open.ts",
-      "symbol": "createRoomDoors"
+      "file": "packages/game-player/src/door-use.ts",
+      "symbol": "createDoorUse",
+      "test": "packages/game-player/tests/door-use.test.ts"
     },
     "menu:grab": {
       "animation": "a mão alcança, fecha e levanta a peça (planTakeSequence)",
-      "file": "packages/game-test-room/src/held-hands.ts",
-      "symbol": "planTakeSequence"
+      "file": "packages/game-player/src/take-sequence.ts",
+      "symbol": "planTakeSequence",
+      "test": "packages/game-player/tests/take-sequence.test.ts"
     },
     "menu:push": {
       "animation": "as mãos agarram, empurram e forçam (grip, push, strain)",
       "file": "packages/game-player/src/furniture-push.ts",
-      "symbol": "FurniturePushPhase"
+      "symbol": "createFurniturePush",
+      "test": "packages/game-player/tests/furniture-push.test.ts"
     },
     "menu:equip": {
       "animation": "a arma sai do coldre ou da bandoleira para a mão (planDrawSequence)",
-      "file": "packages/game-test-room/src/held-hands.ts",
-      "symbol": "planDrawSequence"
+      "file": "packages/game-player/src/take-sequence.ts",
+      "symbol": "planDrawSequence",
+      "test": "packages/game-player/tests/take-sequence.test.ts"
     },
     "interaction:read": {
       "animation": "a mão leva o papel diante dos olhos (gesto read)",
-      "file": "packages/game-interactables/src/gestures.ts",
-      "symbol": "GESTURE_OF_ACTION"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "interaction:toggle_device": {
       "animation": "a mão vai ao botão e aperta (gesto press)",
-      "file": "packages/game-interactables/src/gestures.ts",
-      "symbol": "GESTURE_OF_ACTION"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "interaction:cycle_device": {
       "animation": "a mão aperta o botão de canal ou modo (press)",
-      "file": "packages/game-interactables/src/gestures.ts",
-      "symbol": "GESTURE_OF_ACTION"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "interaction:toggle_switch": {
       "animation": "os dedos viram a tecla (flip)",
-      "file": "packages/game-interactables/src/gestures.ts",
-      "symbol": "GESTURE_OF_ACTION"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "interaction:toggle_breaker": {
       "animation": "os dedos viram a alavanca do disjuntor (flip)",
-      "file": "packages/game-interactables/src/gestures.ts",
-      "symbol": "GESTURE_OF_ACTION"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "interaction:toggle_main": {
       "animation": "os dedos viram a chave geral (flip)",
-      "file": "packages/game-interactables/src/gestures.ts",
-      "symbol": "GESTURE_OF_ACTION"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "interaction:toggle_fixture": {
       "animation": "a mão gira o registro (turn)",
-      "file": "packages/game-interactables/src/gestures.ts",
-      "symbol": "GESTURE_OF_ACTION"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "interaction:toggle_burner": {
       "animation": "a mão gira o botão da boca (turn)",
-      "file": "packages/game-interactables/src/gestures.ts",
-      "symbol": "GESTURE_OF_ACTION"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "interaction:ignite": {
       "animation": "a mão risca o fósforo junto à boca (strike)",
-      "file": "packages/game-interactables/src/gestures.ts",
-      "symbol": "GESTURE_OF_ACTION"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "interaction:toggle_fuel": {
       "animation": "a mão gira o registro do gás (turn)",
-      "file": "packages/game-interactables/src/gestures.ts",
-      "symbol": "GESTURE_OF_ACTION"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "use:program": {
       "animation": "a mão aperta o painel (press)",
-      "file": "packages/game-interactables/src/gestures.ts",
-      "symbol": "GESTURE_OF_USE"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "use:put_in": {
       "animation": "a mão leva o que segura para dentro e solta (put_in)",
-      "file": "packages/game-interactables/src/gestures.ts",
-      "symbol": "GESTURE_OF_USE"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "use:empty": {
       "animation": "a mão vira o recipiente (tip)",
-      "file": "packages/game-interactables/src/gestures.ts",
-      "symbol": "GESTURE_OF_USE"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "use:fill": {
       "animation": "a mão despeja sobre o pote (pour)",
-      "file": "packages/game-interactables/src/gestures.ts",
-      "symbol": "GESTURE_OF_USE"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "menu:store": {
       "animation": "a mão fecha na peça e a leva até a mochila no quadril (gesto stow)",
-      "file": "packages/game-test-room/src/room.ts",
-      "symbol": "stowAimed"
+      "file": "packages/game-test-room/src/hand-work.ts",
+      "symbol": "stowAimed",
+      "test": "packages/game-test-room/tests/host-gesture.test.ts"
     },
     "menu:control": {
       "animation": "a mão livre faz o gesto do controle (ItemControl.gesture) e o objeto reage quando ela chega",
-      "file": "packages/game-test-room/src/room.ts",
-      "symbol": "runControl"
+      "file": "packages/game-test-room/src/hand-work.ts",
+      "symbol": "runControl",
+      "test": "packages/game-test-room/tests/host-gesture.test.ts"
     },
     "house:door": {
       "animation": "porta de abrir: a mão na maçaneta e a folha segue a mão (reachFor); de correr, sanfona e basculante: a mão puxa (pull)",
-      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
-      "symbol": "HOUSE_GESTURES"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "house:garage_door": {
       "animation": "a mão fecha no puxador, trinco, tampa ou borda e puxa (pull)",
-      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
-      "symbol": "HOUSE_GESTURES"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "house:gate": {
       "animation": "a mão fecha no puxador, trinco, tampa ou borda e puxa (pull)",
-      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
-      "symbol": "HOUSE_GESTURES"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "house:walk_in_door": {
       "animation": "a mão fecha no puxador, trinco, tampa ou borda e puxa (pull)",
-      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
-      "symbol": "HOUSE_GESTURES"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "house:mailbox": {
       "animation": "a mão fecha no puxador, trinco, tampa ou borda e puxa (pull)",
-      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
-      "symbol": "HOUSE_GESTURES"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "house:curtain": {
       "animation": "a mão fecha no puxador, trinco, tampa ou borda e puxa (pull)",
-      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
-      "symbol": "HOUSE_GESTURES"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "house:drawer": {
       "animation": "a mão fecha no puxador, trinco, tampa ou borda e puxa (pull)",
-      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
-      "symbol": "HOUSE_GESTURES"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "house:cabinet": {
       "animation": "a mão fecha no puxador, trinco, tampa ou borda e puxa (pull)",
-      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
-      "symbol": "HOUSE_GESTURES"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
     "house:light_switch": {
       "animation": "os dedos viram a tecla (flip)",
-      "file": "packages/game-floorplan-three/src/interaction/gestures.ts",
-      "symbol": "HOUSE_GESTURES"
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
     }
   },
   "pending": {

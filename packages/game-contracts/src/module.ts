@@ -561,8 +561,10 @@ export interface ModuleHost {
    */
   reachFor?(reach: HostReach): void
   /**
-   * Plays a gesture of the player's free hand (the one not holding the weapon; CLAUDE.md §18) to `at()`, calls `onAct` when the hand is there and takes it back. False when the
-   * hands are busy (another gesture, a push) and nothing was done. A host without a body leaves it out (the module then works the thing at once).
+   * Plays a gesture of the player's hand (the free one, or the one that holds the thing for a `put_in` or a `pour`; CLAUDE.md §18) to `at()`, calls `onAct` when the hand is
+   * there and takes it back. False when nothing was done: the hands are busy (another gesture, a push), no hand can (both hold something) or the body is down; the host has
+   * told the player why, and the module does not work the thing. A host without a body leaves it out (the module then works the thing at once). A host with a body plays it with
+   * `createGestureHands` of game-player.
    */
   gesture?(gesture: HostGesture): boolean
   /**

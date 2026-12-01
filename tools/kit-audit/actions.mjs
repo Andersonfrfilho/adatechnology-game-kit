@@ -4,7 +4,9 @@
 //   use          the `do` of the `UseSpec` union of game-interactables (what an object does with the hand: put in, fill, relieve, run a program...)
 //   menu         the actions of the room's menu (`listActions` of game-test-room: sit, open, grab, push, store, equip...)
 //   house        what the house of game-floorplan-three lets the hand work (its doors, gates, lids, curtains, drawers, switches: the `type` of each interactable it registers)
-// Each is in `animated` (with the file and the name of the code that moves the body, which must be in that file) or in `pending` (with what is missing).
+// Each is in `animated` or in `pending` (with what is missing). An `animated` entry names the code that moves the body: `symbol`, a function declared in `file` (a
+// data table or a type is not code that moves anything), and `test`, a test file that calls it (it names `calls`, the symbol by default, or the host's door it is
+// reached through, such as `host.gesture`).
 //   item use     every `use.clip` of the goods catalogue (kinds.json, use-effects.json) must be a hand use (game-items hand-uses.json) or a liquid use
 //                (game-fluids item-uses.json), or be pending.
 // A new action in neither list fails; a pending one that is not found any more, or that got a body animation (it is in `animated` too), fails until it leaves the list.
@@ -17,7 +19,8 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '../..')
 
-/** @typedef {{ animation: string, file: string, symbol: string }} Animated */
+/** @typedef {{ animation: string, file: string, symbol: string, test: string, calls?: string }} Animated */
+/** @typedef {'missing' | 'not_code' | 'untested'} CodeProblem */
 /** @typedef {{ sources: { interactions: string, handUses: string, liquidUses: string, kinds: string, useEffects: string, menu: string, house: string[] }, animated: Record<string, Animated>, pending: Record<string, string> }} ActionConfig */
 
 /**
@@ -78,16 +81,37 @@ export function clipsOf(value) {
 }
 
 /**
- * The verdict against the config. `found` maps each action key (`interaction:sit`, `menu:store`, `item:open_can_eat`) to true; `has(file, symbol)` says whether
- * the code named by an `animated` entry is there.
+ * What is wrong with the code an `animated` entry names, from the texts of its file and its test (null when one is missing): the symbol is not there, it is there
+ * but is not a function (a data table, a type), or the test does not call it. Pure.
+ * @param {Animated} entry
+ * @param {string | null} fileText
+ * @param {string | null} testText
+ * @returns {CodeProblem | null}
+ */
+export function codeProblemOf(entry, fileText, testText) {
+  const name = entry.symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (fileText === null || !new RegExp(`\\b${name}\\b`).test(fileText)) return 'missing'
+  // a function, an arrow function bound to a name, or a method of the object a factory returns (`runControl(objectId, id) {`)
+  const declared = new RegExp(`(?:function\\s+${name}\\b|(?:const|let)\\s+${name}\\s*(?::[^=]+)?=\\s*(?:async\\s*)?(?:\\(|function\\b|[A-Za-z_$][\\w$]*\\s*=>)|^\\s*${name}\\s*\\([^)]*\\)\\s*(?::[^{]+)?\\{)`, 'm')
+  if (!declared.test(fileText)) return 'not_code'
+  const calls = entry.calls ?? entry.symbol
+  return testText !== null && testText.includes(calls) ? null : 'untested'
+}
+
+/**
+ * The verdict against the config. `found` maps each action key (`interaction:sit`, `menu:store`, `item:open_can_eat`) to true; `problemOf(entry)` says what is wrong
+ * with the code an `animated` entry names (`codeProblemOf`), null when nothing is.
  * @param {string[]} found
  * @param {Pick<ActionConfig, 'animated' | 'pending'>} config
- * @param {(file: string, symbol: string) => boolean} has
+ * @param {(entry: Animated) => CodeProblem | null} problemOf
  */
-export function checkActions(found, config, has) {
+export function checkActions(found, config, problemOf) {
   const set = new Set(found)
   const open = found.filter((key) => !config.animated[key] && config.pending[key] === undefined)
-  const missingCode = Object.entries(config.animated).filter(([key, entry]) => set.has(key) && !has(entry.file, entry.symbol)).map(([key, entry]) => ({ key, ...entry }))
+  const missingCode = Object.entries(config.animated)
+    .filter(([key]) => set.has(key))
+    .map(([key, entry]) => ({ key, ...entry, problem: problemOf(entry) }))
+    .filter((entry) => entry.problem !== null)
   const stale = [
     ...Object.keys(config.pending).filter((key) => !set.has(key)).map((key) => ({ key, why: 'a ação não existe mais' })),
     ...Object.keys(config.pending).filter((key) => config.animated[key]).map((key) => ({ key, why: 'está também em animated' })),
@@ -116,21 +140,24 @@ export function actionsAudit() {
     // an item use whose clip is a hand use or a liquid use has its animation by construction; the others are actions without one
     ...itemClips.filter((clip) => !handUses.has(clip) && !liquidUses.has(clip)).map((clip) => `item:${clip}`),
   ]
-  const has = (/** @type {string} */ file, /** @type {string} */ symbol) => {
+  const textOf = (/** @type {string | undefined} */ path) => {
+    if (!path) return null
     try {
-      return new RegExp(`\\b${symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(read(file))
+      return read(path)
     } catch {
-      return false
+      return null
     }
   }
-  return { config, itemClips, ...checkActions(found, config, has) }
+  const problemOf = (/** @type {Animated} */ entry) => codeProblemOf(entry, textOf(entry.file), textOf(entry.test))
+  return { config, itemClips, ...checkActions(found, config, problemOf) }
 }
 
 /** Prints the report; the exit code under --check. @param {boolean} isCheck @returns {number} */
 export function runActions(isCheck) {
   const result = actionsAudit()
   for (const key of result.open) console.log(`FORA  every-action-animated ${key}: ação sem animação do corpo (ponha a animação em animated de action-animations.json, CLAUDE.md §18)`)
-  for (const entry of result.missingCode) console.log(`FORA  every-action-animated ${entry.key}: ${entry.symbol} não está em ${entry.file}`)
+  const why = { missing: 'não está em', not_code: 'não é uma função (tabela de dados ou tipo não move o corpo) em', untested: 'não é chamado pelo teste' }
+  for (const entry of result.missingCode) console.log(`FORA  every-action-animated ${entry.key}: ${entry.symbol} ${why[entry.problem ?? 'missing']} ${entry.problem === 'untested' ? (entry.test ?? '(sem teste)') : entry.file}`)
   for (const key of result.pending) console.log(`PEND  every-action-animated ${key}: ${result.config.pending[key]}`)
   for (const entry of result.stale) console.log(`VELHA every-action-animated ${entry.key}: ${entry.why}, tire da lista`)
   console.log(`every-action-animated: ${result.animated.length} ações com animação, ${result.open.length + result.missingCode.length} novas sem animação, ${result.pending.length} pendentes na lista, ${result.stale.length} entradas velhas (CLAUDE.md §18)`)

@@ -76,8 +76,22 @@ describe('the body works a control with the hand (CLAUDE.md §18)', () => {
   })
 
   it('the weapon hand keeps the weapon: the free hand works the control', () => {
-    expect(gestureHandOf({ R: false, L: false })).toBe('R')
-    expect(gestureHandOf({ R: true, L: false })).toBe('L')
-    expect(gestureHandOf({ R: true, L: true })).toBe('L')
+    expect(gestureHandOf({ busy: { R: false, L: false }, gesture: 'press' })).toBe('R')
+    expect(gestureHandOf({ busy: { R: true, L: false }, gesture: 'press' })).toBe('L')
+    expect(gestureHandOf({ busy: { R: false, L: true }, gesture: 'flip' })).toBe('R')
+  })
+
+  it('a pistol in one hand and a torch in the other: no hand is free, the gesture never steps on a hand that holds something', () => {
+    expect(gestureHandOf({ busy: { R: true, L: true }, gesture: 'press' })).toBeNull()
+    expect(gestureHandOf({ busy: { R: true, L: true }, gesture: 'turn' })).toBeNull()
+  })
+
+  it('what is put in a bin or poured goes with the hand that holds it, never the free one', () => {
+    // a cup in the left hand, the right free: the left hand puts it in, the left hand pours it
+    expect(gestureHandOf({ busy: { R: false, L: true }, gesture: 'put_in', carrying: 'L' })).toBe('L')
+    expect(gestureHandOf({ busy: { R: true, L: true }, gesture: 'pour', carrying: 'L' })).toBe('L')
+    expect(gestureHandOf({ busy: { R: true, L: false }, gesture: 'put_in', carrying: 'R' })).toBe('R')
+    // nothing carried: nothing to put in
+    expect(gestureHandOf({ busy: { R: false, L: false }, gesture: 'put_in', carrying: null })).toBeNull()
   })
 })

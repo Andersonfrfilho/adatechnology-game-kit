@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { checkActions, clipsOf, houseActions, menuActions, unionActions } from '../actions.mjs'
+import { checkActions, clipsOf, codeProblemOf, houseActions, menuActions, unionActions } from '../actions.mjs'
 import { assemblyAudit, checkAssembly, rawBuilderHits, sameObjectTypes } from '../assembly.mjs'
 import { actionsAudit } from '../actions.mjs'
 
@@ -59,14 +59,28 @@ test('every-action-animated: the house is read too: the doors, gates, lids, curt
 test('every-action-animated: an action in neither list fails, a pending one that got its animation or is gone is stale, a missing symbol fails', () => {
   const config = {
     sources: {},
-    animated: { 'menu:sit': { animation: 'sits', file: 'seat.ts', symbol: 'createSeating' }, 'menu:open': { animation: 'opens', file: 'door.ts', symbol: 'createRoomDoors' } },
+    animated: { 'menu:sit': { animation: 'sits', file: 'seat.ts', symbol: 'createSeating', test: 'seat.test.ts' }, 'menu:open': { animation: 'opens', file: 'door.ts', symbol: 'createRoomDoors', test: 'door.test.ts' } },
     pending: { 'menu:store': 'no hand', 'menu:sit': 'old', 'menu:gone': 'old' },
   }
-  const result = checkActions(['menu:sit', 'menu:open', 'menu:store', 'menu:new'], config, (file) => file === 'seat.ts')
+  const result = checkActions(['menu:sit', 'menu:open', 'menu:store', 'menu:new'], config, (entry) => (entry.file === 'seat.ts' ? null : 'missing'))
   assert.deepEqual(result.open, ['menu:new'])
   assert.deepEqual(result.missingCode.map((entry) => entry.key), ['menu:open'])
   assert.deepEqual(result.stale.map((entry) => entry.key).sort(), ['menu:gone', 'menu:sit'])
   assert.deepEqual(result.pending, ['menu:store'])
+})
+
+test('every-action-animated: the entry names a function that moves the body and a test that calls it, never a data table or a type', () => {
+  const entry = { animation: 'presses', file: 'gestures.ts', symbol: 'GESTURE_OF_ACTION', test: 'gestures.test.ts' }
+  assert.equal(codeProblemOf(entry, "export const GESTURE_OF_ACTION: Readonly<Record<string, string>> = { toggle_device: 'press' }", 'GESTURE_OF_ACTION'), 'not_code')
+  assert.equal(codeProblemOf({ ...entry, symbol: 'Phase' }, "export type Phase = 'idle' | 'push'", 'Phase'), 'not_code')
+  const hands = { animation: 'presses', file: 'gesture-hands.ts', symbol: 'createGestureHands', test: 'gesture-hands.test.ts' }
+  assert.equal(codeProblemOf(hands, 'export function createGestureHands(deps) {}', 'createGestureHands({ shoulder })'), null)
+  assert.equal(codeProblemOf(hands, 'export function createGestureHands(deps) {}', 'nothing here'), 'untested')
+  assert.equal(codeProblemOf(hands, 'export function other() {}', 'createGestureHands'), 'missing')
+  assert.equal(codeProblemOf({ ...hands, symbol: 'runControl', calls: 'host.gesture' }, 'const runControl = (objectId, id) => {}', 'host.gesture?.({})'), null)
+  assert.equal(codeProblemOf({ ...hands, symbol: 'stowAimed' }, 'const stowAimed = (objectId: string): void => {}', 'stowAimed of the room'), null)
+  assert.equal(codeProblemOf({ ...hands, symbol: 'runControl' }, '  return {\n    runControl(objectId, id) {\n    },\n  }', 'runControl of the room'), null)
+  assert.equal(codeProblemOf({ ...hands, symbol: 'runControl' }, 'const x = { label: "runControl" }', 'runControl'), 'not_code')
 })
 
 test('the repository passes both rules with its lists (the CI runs the same through audit.mjs --check)', () => {

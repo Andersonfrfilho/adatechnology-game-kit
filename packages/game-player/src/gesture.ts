@@ -70,9 +70,27 @@ export function createGestureTimeline(gesture: BodyGesture, timing: GestureTimin
   }
 }
 
-/** The hand that works a control: the weapon hand only when it holds nothing, else the off hand (it leaves the forend, or keeps its thing a moment). */
-export function gestureHandOf(busy: { readonly R: boolean; readonly L: boolean }): BodyHand {
-  return busy.R ? 'L' : 'R'
+/** The gestures done with what the hand holds (the thing put in a bin, the jug poured into a bowl): the hand that carries it does them, never the free one. */
+const WITH_THE_HELD_THING: ReadonlySet<BodyGesture> = new Set<BodyGesture>(['put_in', 'pour'])
+
+/** The free hand: the weapon hand only when it holds nothing, else the off hand; null when both hold something (a pistol in one, a torch in the other). */
+export function freeHandOf(busy: { readonly R: boolean; readonly L: boolean }): BodyHand | null {
+  if (!busy.R) return 'R'
+  return busy.L ? null : 'L'
+}
+
+export interface GestureHandChoice {
+  /** Whether each hand holds something (a weapon, a carried thing). */
+  readonly busy: { readonly R: boolean; readonly L: boolean }
+  readonly gesture: BodyGesture
+  /** The hand that carries the thing a `put_in` or a `pour` is done with, null when none does. */
+  readonly carrying?: BodyHand | null
+}
+
+/** The hand that works a control: the one that carries the thing for a gesture done with it, the free one for the rest; null when no hand can (the hands are full). */
+export function gestureHandOf(choice: GestureHandChoice): BodyHand | null {
+  if (WITH_THE_HELD_THING.has(choice.gesture)) return choice.carrying ?? null
+  return freeHandOf(choice.busy)
 }
 
 export interface GestureHandParams {

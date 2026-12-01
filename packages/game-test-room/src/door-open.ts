@@ -57,8 +57,8 @@ export type RoomDoorOptions = {
   readonly rules?: Partial<DoorUseRules>
   /** The world position of a shoulder of the body (the arm reach is measured from it); without one the shoulder is taken at the standard height over the feet. */
   shoulder?(hand: BodyHand): Vec3 | null
-  /** The hand that works the leaf, asked as the hand goes: the free one (a weapon stays in its hand). Default the right. */
-  hand?(): BodyHand
+  /** The hand that works the leaf, asked as the hand goes: the free one (a weapon stays in its hand); null when both hold something and the leaf is not worked. Default the right. */
+  hand?(): BodyHand | null
   /** What the eye rests on within reach, best first (the crosshair, then what the eye faces over the shoulder). */
   pick(): ReadonlyArray<{ readonly objectId: string; readonly part: string; readonly point: Vec3 }>
   /** The leaves of an object (none when it has nothing to open). */
@@ -120,8 +120,8 @@ export interface RoomDoors {
   opening(objectId: string, part: string): number
   step(dt: number): void
   handTargets(): HandTargets | null
-  /** Puts the hand on a leaf a module moves itself (`ModuleHost.reachFor`): reach, grip (`onGrip`), hold it while it moves, let go. */
-  reachFor(reach: HostReach): void
+  /** Puts the hand on a leaf a module moves itself (`ModuleHost.reachFor`): reach, grip (`onGrip`), hold it while it moves, let go. False when no hand is free. */
+  reachFor(reach: HostReach): boolean
   /** Forgets an object (it was removed). */
   forget(objectId: string): void
 }
@@ -455,6 +455,9 @@ export function createRoomDoors(options: RoomDoorOptions): RoomDoors {
   }
 
   const start = (objectId: string, leaf: RoomLeaf, point: Vec3 | null): boolean => {
+    // both hands hold something: no hand goes to the leaf, and nothing opens behind the body
+    const hand = options.hand ? options.hand() : 'R'
+    if (hand === null) return false
     reaching = null
     const obj = options.objectOf(objectId, leaf.part)
     if (!obj) return false
@@ -484,7 +487,7 @@ export function createRoomDoors(options: RoomDoorOptions): RoomDoors {
       pull = goal === 1 ? dOpen <= dShut : dShut <= dOpen
       goalAt = goal === 1 ? openAt : shutAt
     }
-    workHand = options.hand?.() ?? 'R'
+    workHand = hand
     using = { objectId, leaf, obj, grip, pull, goalAt, phase: control.phase, progress: 0, walked: 0, there: goal === null }
     const at = obj.localToWorld(grip.clone())
     if (goal === null) {
@@ -660,8 +663,11 @@ export function createRoomDoors(options: RoomDoorOptions): RoomDoors {
         control.cancel()
         using = null
       }
-      workHand = options.hand?.() ?? 'R'
+      const hand = options.hand ? options.hand() : 'R'
+      if (hand === null) return false
+      workHand = hand
       reaching = { reach, phase: 'reach', time: 0, progress: 0, walked: 0, there: false }
+      return true
     },
     forget(objectId) {
       for (const k of [...openings.keys()]) if (k.startsWith(`${objectId}\0`)) openings.delete(k)

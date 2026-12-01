@@ -1,21 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import type { HandTargets, Vec3 } from '@adatechnology/game-contracts'
 
-import { createGestureHands } from '../src/gesture-hand'
+import { createGestureHands } from '../src/gesture-hands'
+import type { BodyHand } from '../src'
 
 const REST = { position: [0, 1.1, -0.3] as [number, number, number], quaternion: [0, 0, 0, 1] as [number, number, number, number] }
 
-function setup(holding = { R: false, L: false }, start: [number, number] = [0, 0]) {
+function setup(holding = { R: false, L: false }, start: [number, number] = [0, 0], carrying: BodyHand | null = null) {
   const feet: [number, number] = [...start]
   const stoops: boolean[] = []
+  const state = { able: true }
   const hands = createGestureHands({
     shoulder: (hand) => [feet[0] + (hand === 'R' ? 0.2 : -0.2), 1.45, feet[1]],
     restOf: () => REST,
     holding: () => holding,
+    carrying: () => carrying,
     yaw: () => 0,
-    body: { at: () => feet, moveBy: (dx, dz) => ((feet[0] += dx), (feet[1] += dz)), face: () => undefined, stoop: (on) => void stoops.push(on) },
+    body: { at: () => feet, moveBy: (dx, dz) => ((feet[0] += dx), (feet[1] += dz)), face: () => undefined, stoop: (on) => void stoops.push(on), able: () => state.able },
   })
-  return { hands, feet, stoops }
+  return { hands, feet, stoops, state }
 }
 
 describe('the room plays the gesture of a control with the free hand (CLAUDE.md §18)', () => {
@@ -23,7 +26,7 @@ describe('the room plays the gesture of a control with the free hand (CLAUDE.md 
     const { hands } = setup()
     const button: Vec3 = [0.2, 1.2, -0.4]
     let acted = 0
-    expect(hands.start({ gesture: 'press', at: () => button, onAct: () => void acted++ })).toBe(true)
+    expect(hands.start({ gesture: 'press', at: () => button, onAct: () => void acted++ })).toEqual({ ok: true, hand: 'R' })
     hands.step(0)
     expect(acted).toBe(0)
     let nearest = Infinity
@@ -70,7 +73,41 @@ describe('the room plays the gesture of a control with the free hand (CLAUDE.md 
 
   it('one gesture at a time', () => {
     const { hands } = setup()
-    expect(hands.start({ gesture: 'press', at: () => [0, 1, -0.4], onAct: () => undefined })).toBe(true)
-    expect(hands.start({ gesture: 'flip', at: () => [0, 1, -0.4], onAct: () => undefined })).toBe(false)
+    expect(hands.start({ gesture: 'press', at: () => [0, 1, -0.4], onAct: () => undefined }).ok).toBe(true)
+    expect(hands.start({ gesture: 'flip', at: () => [0, 1, -0.4], onAct: () => undefined })).toEqual({ ok: false, reason: 'busy' })
+  })
+
+  it('both hands full: refused with the reason, and nothing is worked', () => {
+    const { hands } = setup({ R: true, L: true })
+    let acted = false
+    expect(hands.start({ gesture: 'press', at: () => [0, 1, -0.4], onAct: () => void (acted = true) })).toEqual({ ok: false, reason: 'hands_full' })
+    for (let k = 0; k < 120; k++) hands.step(1 / 60)
+    expect(acted).toBe(false)
+    expect(hands.busy).toBe(false)
+  })
+
+  it('a body without an arm (no avatar): refused, never worked at once behind the body', () => {
+    const hands = createGestureHands({ shoulder: () => null, restOf: () => REST, holding: () => ({ R: false, L: false }), yaw: () => 0 })
+    let acted = false
+    expect(hands.start({ gesture: 'flip', at: () => [0, 1, -0.4], onAct: () => void (acted = true) })).toEqual({ ok: false, reason: 'no_body' })
+    expect(acted).toBe(false)
+  })
+
+  it('a cup in the left hand is put in the bin by the left hand, while the right keeps the pistol', () => {
+    const { hands } = setup({ R: true, L: true }, [0, 0], 'L')
+    expect(hands.start({ gesture: 'put_in', at: () => [0, 0.8, -0.5], onAct: () => undefined })).toEqual({ ok: true, hand: 'L' })
+  })
+
+  it('the body knocked down in the middle of the gesture: it stops, the thing is not worked and the body stands up from the stoop', () => {
+    const { hands, stoops, state } = setup()
+    let acted = false
+    hands.start({ gesture: 'turn', at: () => [0.2, 0.81, -0.45], onAct: () => void (acted = true) })
+    hands.step(1 / 60)
+    state.able = false
+    hands.step(1 / 60)
+    expect(hands.busy).toBe(false)
+    for (let k = 0; k < 120; k++) hands.step(1 / 60)
+    expect(acted).toBe(false)
+    expect(stoops).toEqual([true, false])
   })
 })
