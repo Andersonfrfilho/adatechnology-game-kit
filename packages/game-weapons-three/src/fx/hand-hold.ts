@@ -78,6 +78,8 @@ export interface FeedHand {
   readonly pose: HandPose
   /** The anchor kind of the place it brings the item to: the work on that place is the trip's own. */
   readonly receiver: string
+  /** How far the hand has worked that place before it leaves for the item, 0..1: a crossbow's string pulled back to its latch, while the hand holds it, before the bolt is fetched. */
+  readonly worked: number
 }
 
 type Three = typeof THREE_NS

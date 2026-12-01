@@ -160,15 +160,21 @@ function heavyReload(context: ClipContext): Draft {
   }
 }
 
-/** A bow: the drawing hand takes a new arrow from the quiver at the hip and nocks it (the viewmodel draws it on the string once the reload ends); a crossbow is cocked meanwhile. */
+/** A bow: the drawing hand takes a new arrow from the quiver at the hip and nocks it (the viewmodel draws it on the string once the reload ends). */
 const nockReload = (): Draft => ({ tweens: [], events: [sound(0.75, 'shell_insert'), ...feedTrip(0.05, 0.35, 0.75, 1)], end: 1 })
+
+/**
+ * A crossbow (`ModelParts.drawn` `loaded`): the right hand takes the string at the front and pulls it back to its latch (the viewmodel moves the string with the hand while it works it,
+ * up to `fetch`), then fetches a bolt from the quiver and lays it on the rail.
+ */
+const cockReload = (): Draft => ({ tweens: [], events: [sound(0.45, 'bolt_lock'), sound(0.85, 'shell_insert'), ...feedTrip(0.45, 0.62, 0.85, 1)], end: 1 })
 
 const isTube = (context: ClipContext): boolean => ['pump', 'semi12', 'lever'].includes(context.family)
 
 function draftFor(context: ClipContext, kind: ReloadKind): Draft | undefined {
   const { parts, family } = context
   if (family === 'rocket' || family === 'flame') return heavyReload(context)
-  if (family === 'bow') return nockReload()
+  if (family === 'bow') return context.parts.drawn === 'loaded' ? cockReload() : nockReload()
   if (parts.mag) return magazineReload(context, kind)
   if (REVOLVING.has(family) && parts.crane) return revolverReload(kind)
   if (family === 'break' && parts.barrels) return breakReload(parts.breech?.length ?? 2)

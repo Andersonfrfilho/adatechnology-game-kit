@@ -72,6 +72,11 @@ export const anchorsOf = (THREE: Three, model: WeaponModel, right: HandAnchor | 
       const x = parts.trigger ? root.worldToLocal(parts.trigger.getWorldPosition(V(THREE, 0, 0, 0))).x : b.min.x
       return anchorAt(receiver, V(THREE, x, b.getCenter(V(THREE, 0, 0, 0)).y, b.max.z + palm), handFrame(THREE, V(THREE, 1, 0, 0), V(THREE, 0, 0, 1)))
     }
+    if (kind === 'nock') {
+      // the middle of a crossbow's string, hooked from above by the fingers and pulled back to its latch: the palm down on it, the fingers ahead along the rail
+      if (!part) return null
+      return anchorAt(part, root.worldToLocal(part.getWorldPosition(V(THREE, 0, 0, 0))).add(V(THREE, -palm, palm, 0)), handFrame(THREE, V(THREE, 1, 0, 0), V(THREE, 0, 1, 0)))
+    }
     if (!part) return null
     const b = boxIn(THREE, root, part)
     const c = b.getCenter(V(THREE, 0, 0, 0))

@@ -545,8 +545,10 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const { draw, drawn, arrow } = current.model.parts
     if (!draw) return
     const loaded = (options.tool?.().ammo ?? 1) > 0
-    const want = !loaded ? 0 : drawn === 'loaded' ? 1 : (options.aim?.() ?? 0)
-    drawAmount += (want - drawAmount) * Math.min(1, dt * (drawn === 'loaded' ? BOW_DRAW.cockRate : BOW_DRAW.aimRate))
+    // a crossbow is cocked by the hand of its reload: the string goes back with the hand that pulls it
+    const cocking = drawn === 'loaded' && !loaded && feedHand ? feedHand.worked : null
+    const want = cocking ?? (!loaded ? 0 : drawn === 'loaded' ? 1 : (options.aim?.() ?? 0))
+    drawAmount = cocking ?? drawAmount + (want - drawAmount) * Math.min(1, dt * (drawn === 'loaded' ? BOW_DRAW.cockRate : BOW_DRAW.aimRate))
     draw(drawAmount)
     if (arrow) arrow.visible = loaded
   }

@@ -146,5 +146,12 @@
       }
     }
   },
-  "weapons": {}
+  "weapons": {
+    "crossbow": {
+      "receiver": {
+        "anchor": "nock",
+        "part": "string"
+      }
+    }
+  }
 }
