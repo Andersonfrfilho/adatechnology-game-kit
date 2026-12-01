@@ -197,12 +197,12 @@ describe('windshield fog', () => {
 describe('two-way radio', () => {
   it('an ordinary car has none; an emergency vehicle turns the set on and transmits while the button is held, only with the set on', () => {
     const events: ControlEvent[] = []
-    const car = createVehicleControls({ fourWheelDrive: false, onEvent: (e) => events.push(e) })
+    const car = createVehicleControls({ gears: 5, fourWheelDrive: false, onEvent: (e) => events.push(e) })
     car.command('comm')
     expect(car.state.comm).toEqual({ on: false, talking: false })
     expect(events.filter((e) => e.type === 'refused').map((e) => (e as { reason: string }).reason)).toEqual(['no_comm_radio'])
     const sent: boolean[] = []
-    const patrol = createVehicleControls({ fourWheelDrive: false, emergency: true, onEvent: (e) => void (e.type === 'transmit' && sent.push(e.on)) })
+    const patrol = createVehicleControls({ gears: 5, fourWheelDrive: false, emergency: true, onEvent: (e) => void (e.type === 'transmit' && sent.push(e.on)) })
     const talk = patrol.keys.talk[0]!
     // the button with the set off does nothing
     patrol.key(talk, true)
@@ -225,7 +225,7 @@ describe('two-way radio', () => {
     // each press and each end of a transmission is told once
     expect(sent).toEqual([true, false, true, false])
     // a vehicle may carry the set without the siren (a taxi, a tow truck)
-    const taxi = createVehicleControls({ fourWheelDrive: false, commRadio: true })
+    const taxi = createVehicleControls({ gears: 5, fourWheelDrive: false, commRadio: true })
     taxi.command('comm')
     expect(taxi.state.comm.on).toBe(true)
   })
