@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 
-import type { RoomAvatar } from '../src'
+import type { ItemControls, ItemControlsHost } from '@adatechnology/game-contracts'
+
+import type { RoomAvatar, TestRoomItem } from '../src'
 import { demoItems } from './fixtures/demo-items'
 import { makeRoom } from './helpers'
 
@@ -63,5 +65,53 @@ describe('two hands (CLAUDE.md §5, §18): a thing in each hand', () => {
     expect(room.grab()).toBe(true)
     expect(room.log.entries({ type: 'drop' })).toHaveLength(1)
     expect(room.throwHeld()).toBe(true)
+  })
+})
+
+/** A basin that only says whether the hands are free for the cupped hands (`ItemControlsHost.handsFree`), as a sink asks before offering it. */
+const basin = (seen: { free: boolean | null }): TestRoomItem => ({
+  id: 'test_basin',
+  name: 'test_basin',
+  group: 'Furniture',
+  build: (T) => {
+    const root = new T.Group()
+    const body = new T.Mesh(new T.BoxGeometry(0.6, 0.9, 0.5), new T.MeshStandardMaterial())
+    body.position.set(0, 0.45, 0)
+    root.add(body)
+    return root
+  },
+  movable: false,
+  controls: (): ItemControls => ({
+    list: (host: ItemControlsHost) => {
+      seen.free = host.handsFree?.() ?? null
+      return [{ id: 'drink_hands', label: 'Drink from the hands', available: seen.free === true }]
+    },
+    run: () => ({ ok: true, text: '' }),
+    update: () => undefined,
+    dispose: () => undefined,
+  }),
+})
+
+describe('the hands free for the cupped hands count the thing in the other hand', () => {
+  it('with the working hand empty and a cup in the other, the hands are not free', () => {
+    const seen = { free: null as boolean | null }
+    const room = makeRoom({ catalog: [...demoItems('en'), basin(seen)], scenery: { table: null, shelf: null } })
+    room.spawn('coffee_cup', [0.25, 0, -0.9], 0)
+    room.spawn('coffee_cup', [-0.25, 0, -0.9], 0)
+    const sink = room.spawn('test_basin', [0, 0, -2.5], 0)
+    for (let k = 0; k < 30; k++) room.update(1 / 60)
+    room.look([0.25, 1.0, 0], [0.25, 0.05, -0.9])
+    room.grab()
+    for (let k = 0; k < 10; k++) room.update(1 / 60)
+    room.look([-0.25, 1.0, 0], [-0.25, 0.05, -0.9])
+    room.grab()
+    for (let k = 0; k < 10; k++) room.update(1 / 60)
+    // the working hand's cup thrown: one cup left, in the other hand
+    expect(room.throwHeld()).toBe(true)
+    room.look([0, 1.6, -1.6], [0, 0.6, -2.5])
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyU' }))
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyU' }))
+    expect(sink.objectId).toBeTruthy()
+    expect(seen.free).toBe(false)
   })
 })

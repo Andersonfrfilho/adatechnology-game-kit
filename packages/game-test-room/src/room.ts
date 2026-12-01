@@ -969,7 +969,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     THREE, entries, fluids, handUses: handUseDefs, pieces: rendererPieces, world, catalog: catalogMap,
     heldId: () => (heldPiece ? entries.heldId : null),
     ...roomBodyOf({ player, camera, avatar: () => avatar }),
-    handsFree: () => !heldPiece && !carriedTool && !offTool && (tool.def.id === 'hand' || tool.def.id === 'fists'), // bare hands: nothing held, no weapon or tool
+    handsFree: () => !heldPiece && !offHand.piece && !carriedTool && !offTool && (tool.def.id === 'hand' || tool.def.id === 'fists'), // bare hands: nothing held, no weapon or tool
     quench: (liquid, litres) => (vitals.drank((fluids.liquids.get(liquid)?.drink?.thirst ?? 0) * litres), litres),
     drawnOf: (root) => wrapped.get(root) ?? root,
     spawn: (itemId, position, rotationY) => spawn(itemId, position, rotationY).objectId,
