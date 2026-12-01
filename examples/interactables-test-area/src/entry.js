@@ -17,7 +17,7 @@ import * as GameInteractablesHousehold from '@adatechnology/game-interactables-h
 import * as GameInteractablesThree from '@adatechnology/game-interactables-three'
 import { placeFinds } from '@adatechnology/game-items'
 import { createGoodsFindsProvider, createGoodsItems, goodsItemUse, goodsText } from '@adatechnology/game-items-goods'
-import { buildItem, itemModels } from '@adatechnology/game-items-three'
+import { buildItem, createContainedItemModel, itemModels } from '@adatechnology/game-items-three'
 import { createItemsTestModule } from '@adatechnology/game-items-three/testing'
 import { createWeatherTestModule } from '@adatechnology/game-weather/testing'
 import { createWeatherVisual } from '@adatechnology/game-weather-three/testing'
@@ -77,8 +77,6 @@ const CONTENT_KEYS = {
   cooler: 'cooler',
 }
 
-/** The wear an item shows by how far it is through its shelf life. */
-const wearOf = (/** @type {{ shelfLife?: number }} */ item, /** @type {{ ageDays?: number } | undefined} */ data) => (item.shelfLife && data?.ageDays !== undefined ? (data.ageDays >= item.shelfLife ? 2 : data.ageDays >= item.shelfLife * 0.5 ? 1 : 0) : 0)
 
 /**
  * `fillContainers` for the furniture area: rolls what the piece holds with the goods catalog, puts the stacks in its slots and draws each as the real item (the model of the team
@@ -88,12 +86,8 @@ const wearOf = (/** @type {{ shelfLife?: number }} */ item, /** @type {{ ageDays
 export function createItemContents(options = {}) {
   const catalog = options.catalog ?? createGoodsItems()
   const provider = createGoodsFindsProvider(catalog)
-  /** The real item of a stack, worn by how far it is through its shelf life; null for an id the catalogue does not have. */
-  const drawItem = (/** @type {{ type: string; data?: unknown }} */ stack, /** @type {typeof import('three')} */ THREE) => {
-    if (!catalog.has(stack.type)) return null
-    const item = catalog.get(stack.type)
-    return buildItem(THREE, item, { wear: wearOf(item, /** @type {{ ageDays?: number } | undefined} */ (stack.data)) }).root
-  }
+  // the real item of a stack, built the way the houses build what their furniture holds (`interactives.itemModel` of the floorplan area)
+  const drawItem = createContainedItemModel(catalog.list(), { destructible: true })
   return /** @type {NonNullable<FurnitureOptions['fillContainers']>} */ ((THREE, group, spec, type) => {
     const key = CONTENT_KEYS[type]
     // what the piece always comes with first (its explicit contents), then the pool of its kind in the slots left free: the same drawing every room does
