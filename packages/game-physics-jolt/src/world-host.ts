@@ -65,6 +65,8 @@ export interface JoltWorldHost {
   /** Hands each hit to `onCollide` and keeps none: a ground of thousands of triangles must not become thousands of results in the heap. */
   readonly collideCollector: JoltNS.CollideShapeCollectorJS
   onCollide: (hit: JoltNS.CollideShapeResult) => void
+  /** A translation matrix (rotation identity) the queries move to where they ask, instead of making one per query. */
+  readonly queryAt: JoltNS.RMat44
   readonly castSettings: JoltNS.ShapeCastSettings
   readonly castCollector: JoltNS.CastShapeCollectorJS
   onCast: (hit: JoltNS.ShapeCastResult) => void
@@ -89,6 +91,8 @@ export interface JoltWorldHost {
   readonly points: Map<number, { xyz: Float32Array; n: number; step: number }>
   stepCount: number
   readonly rollers: Map<number, Rolling>
+  /** The bodies the kit asked to be swept, by body key, and whether Jolt sweeps them now (`settleSweeps`). */
+  readonly sweepers: Map<number, boolean>
   readonly gravity: number
   makeShape(shape: ShapeDesc, centred?: boolean): JoltNS.Shape
   createBody(desc: BodyDesc): BodyId

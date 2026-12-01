@@ -777,7 +777,6 @@ export class EnginePieces {
     // the steel just lost some of its hold: what leans on it goes on, asleep or not
     const link = this.links.get(b)
     if (link) this.world.wake(link.id)
-    if (process.env.DBGW && link) console.log('rehang', this.world.isSleeping(link.id), JSON.stringify(b.angularVelocity), b.hinge?.plastic?.moment)
   }
 
   /** The screw tears out: past `HINGE_RELEASE` of turn, or after `HINGE_SECONDS`, the piece falls free. */

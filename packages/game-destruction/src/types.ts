@@ -758,6 +758,11 @@ export interface DestructionWorld {
   /** Raycast against every part shape (world space). `options` leaves out what a query has no use for (loose pieces, small objects) before testing it. */
   raycast(origin: Vec3, direction: Vec3, maxDistance?: number, options?: RaycastOptions): RayHit | null
   /**
+   * `raycast` writing its hit into `out` (arrays the caller keeps) instead of a new object: for a query asked many times a frame (the air asks once per puff of smoke).
+   * True with a hit; false leaves `out` as it was.
+   */
+  raycastInto(origin: Vec3, direction: Vec3, maxDistance: number, out: RayHitInto, options?: RaycastOptions): boolean
+  /**
    * The first thing a world-axis box meets moving `distance` metres along `direction`, or null: a grid of rays leaves its leading faces, no gap wider than `spacing`
    * (default 0.2 m). `ignore` is the object that is moving. What the box already overlaps does not stop it, so it can always back out.
    */
@@ -958,6 +963,16 @@ export interface RayBroadPhase {
 }
 
 /** What a `DestructionWorld.raycast` leaves out before testing it, so the ray never reads its shapes. Nothing by default. */
+/** What `raycastInto` writes: the first hit of a ray, in arrays the caller keeps. `terrain` as `RayHit.terrain`. */
+export interface RayHitInto {
+  object: string
+  part: string
+  readonly point: [number, number, number]
+  readonly normal: [number, number, number]
+  distance: number
+  terrain: boolean
+}
+
 export interface RaycastOptions {
   /** Leaves out the loose pieces: the objects `splitGroup` made of what came off, whatever their size. A part that fell but is still part of its object (`collapsed`) still counts. */
   readonly skipLoose?: boolean
