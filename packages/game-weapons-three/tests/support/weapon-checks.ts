@@ -6,7 +6,7 @@ import type { RoomAvatar, TestRoom } from '@adatechnology/game-test-room'
 type HandState = ReturnType<TestRoom['handState']>
 import { createArsenal } from '@adatechnology/game-weapons'
 import { roomPhysics } from './room-physics'
-import { createWeaponsTestModule, VIEW_HOLD } from '../../src'
+import { createWeaponsTestModule } from '../../src'
 import { TRIGGER_FINGER } from '../../src/fx/viewmodel'
 import { buildWeaponModelById } from '../../src/models'
 import { auditWeapons } from './weapon-audit'
@@ -168,13 +168,9 @@ export const checkWeapons = async (): Promise<WeaponChecks[]> => {
       continue
     }
 
-    // the hands: both there, in front of the eye, in view, and on or near the weapon; in first person the gun and the arms are drawn through the lens of the gun's kind
+    // the hands: both there, in front of the eye, in view, and on or near the weapon; in first person the gun and the arms are drawn through the world's own lens
     const onLens = held.layers.mask === 1 << FIRST_PERSON_LAYER
     const camera = (room.camera as THREE.PerspectiveCamera).clone()
-    if (onLens) {
-      camera.fov = VIEW_HOLD[row.carry === 'hip' ? 'hip' : row.modelFamily === 'pistol' || row.modelFamily === 'revolver' ? 'handgun' : row.modelFamily === 'rocket' ? 'launcher' : 'long'].fov
-      camera.updateProjectionMatrix()
-    }
     camera.updateMatrixWorld(true)
     const box = new THREE.Box3().setFromObject(held)
     const problems: string[] = []

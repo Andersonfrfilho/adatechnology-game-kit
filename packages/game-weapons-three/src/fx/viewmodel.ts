@@ -28,7 +28,7 @@ import type { VfxRenderer } from '@adatechnology/game-vfx-three'
 import { createEffects } from './effects'
 import { createLayers } from './layers'
 import { BODY_HOLD, createEyeFrame, limitSupportSpan, placeOnBody, placeStowed } from './body-hold'
-import { placeInView, toWorldLens, viewKindOf, VIEW_HOLD } from './view-hold'
+import { isShoulderedInView, placeInView, toWorldLens, viewKindOf } from './view-hold'
 import type { ViewHoldKind } from './view-hold'
 import { createWornPackRig } from './worn-pack-rig'
 import type { WornPackRig } from './worn-pack-rig'
@@ -438,7 +438,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   const trackPoint = new THREE.Vector3()
   const worldFovOf = (): number => (camera as THREE_NS.PerspectiveCamera).fov ?? 72
   const setLens = (kind: ViewHoldKind | null): void => {
-    const fov = kind ? VIEW_HOLD[kind].fov : null
+    // the layer is drawn through the world's own lens: the gun and the arms at their real size
+    const fov = kind ? worldFovOf() : null
     if ((lens?.fov ?? null) !== fov) options.viewmodelFov?.(fov)
     lens = kind && fov !== null ? { kind, fov } : null
     const layer = lens ? FIRST_PERSON_LAYER : 0
@@ -550,9 +551,17 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       const kind: ViewHoldKind = held?.place ? 'bow' : viewKindOf(session.model.parts, oneHand)
       // two weapons, or a gun carried at the hip: no sights to bring to the eye
       const aim = oneHand || kind === 'hip' || kind === 'mounted' || kind === 'bow' ? 0 : (options.aim?.() ?? 0)
-      placeInView({ THREE, hand, holder, camera, right: heldAnchor(held), box: restBox, kind, aim, offset: viewMotion(dt, aim), ...(side === 'L' ? { mirror: true } : {}) })
+      // a long gun held by both hands is shouldered as on the body (`placeOnBody`): long enough and with a hand on its handguard
+      const shoulder = !oneHand && isShoulderedInView(kind, session.lengthMetres, (held?.left ?? null) !== null)
+      placeInView({ THREE, hand, holder, camera, right: heldAnchor(held), box: restBox, kind, aim, offset: viewMotion(dt, aim), ...(side === 'L' ? { mirror: true } : {}), ...(shoulder ? { shoulder } : {}) })
       setLens(kind)
-      lift = 0
+      // at its real size, the hands on a gun held low are under the foot of the view: the gun rises until both grips are in it (`HAND_IN_VIEW`), less as it comes to the eye
+      hand.updateMatrixWorld(true)
+      lift += (liftToKeepInView() * (1 - aim) - lift) * Math.min(1, dt * HAND_IN_VIEW.rate)
+      if (lift > 1e-4) {
+        hand.position.addScaledVector(up.set(0, 1, 0).applyQuaternion(camera.quaternion), lift)
+        hand.updateMatrixWorld(true)
+      }
       pull = 0
       return
     }
