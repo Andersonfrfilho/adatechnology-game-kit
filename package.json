@@ -16,6 +16,7 @@
     "typecheck:scripts": "tsc -p tsconfig.scripts.json",
     "check:items": "pnpm --filter \"@adatechnology/game-items-goods...\" build && node packages/game-items-goods/scripts/check-items.mjs",
     "check:area": "node tools/check-area/check-area.mjs",
+    "check:gc": "node tools/gpu/room-gc.mjs",
     "check:animals": "node tools/check-area/check-area.mjs animals",
     "check:audio": "node tools/check-area/check-area.mjs audio",
     "check:characters": "node tools/check-area/check-area.mjs characters",

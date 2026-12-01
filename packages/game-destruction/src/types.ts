@@ -11,6 +11,7 @@
  */
 
 import type {
+  PartSettlement,
   CarryHands,
   BallisticExtras,
   ShelterOptions,
@@ -1042,4 +1043,9 @@ export interface AssemblyFlex {
   readonly feet: readonly Vec3[]
   /** Displacement (m) of the point of part `id` nearest to `point` once what is left has sagged; null when the part is not in the frame. */
   deflection(id: string, point: Vec3): Vec3 | null
+  /**
+   * How far down each point of part `id` is once what is left has sagged, as a settlement line along the part (`PartSettlement`: what the renderer draws a part gone down
+   * by); a part that is carried goes with what carries it. Null when the part is not in what is left.
+   */
+  settlement(id: string): PartSettlement | null
 }

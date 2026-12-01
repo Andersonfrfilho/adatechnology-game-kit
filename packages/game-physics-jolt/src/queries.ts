@@ -16,6 +16,9 @@ export interface Cast {
 
 const filterFor = (w: JoltWorldHost, filter?: QueryFilter): JoltNS.ObjectLayerFilter => {
   if (!filter?.layers) return w.objFilter
+  // callers keep their layer lists as constants: the list itself finds its filter, without the sorted key every ray of a frame built
+  const known = w.filtersByList.get(filter.layers)
+  if (known) return known
   const key = [...filter.layers].sort().join(',')
   let f = w.layerFilters.get(key)
   if (!f) {
@@ -24,6 +27,7 @@ const filterFor = (w: JoltWorldHost, filter?: QueryFilter): JoltNS.ObjectLayerFi
     f.ShouldCollide = (layer: number) => allowed.has(layer)
     w.layerFilters.set(key, f)
   }
+  w.filtersByList.set(filter.layers, f)
   return f
 }
 

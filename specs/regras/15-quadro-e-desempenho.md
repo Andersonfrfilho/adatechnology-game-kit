@@ -78,6 +78,15 @@ dessas causas é a [spec 010](../010-quadro-com-prazo/spec.md); esta regra imped
   desliga o modo tique e ainda lê a pose desenhada.
 - Código novo de simulação testa o mesmo hash de estado a 60, 120 e 144 Hz.
 
+## Lixo por quadro (dono, 2026-12-01)
+
+- **Orçamento de alocação no CI:** `packages/game-test-room/tests/alloc/` (`vitest.alloc.config.ts`, roda no `pnpm test` do pacote) mede em bytes exatos o que
+  um quadro da sala aloca em regime (sala parada, M32 na parede, estante e mesa, fogo) e reprova acima de `alloc-budget.json`. Bytes não mudam com a carga
+  da máquina; o orçamento é a média de 10 rodadas + 10% e só desce.
+- **Na sala real (GPU, fora do CI):** `pnpm check:gc` (`tools/gpu/room-gc.mjs`) mede KB por quadro e por sistema (o canal `perf` lê o heap com
+  `preciseHeapReader`), coletas e pausas de GC (trace CDP) e os pontos de alocação por arquivo:linha (perfil por amostragem com o source map da página de
+  perfil, `ROOM_PROFILE=1`); grava NDJSON e prints e reprova acima de `tools/gpu/room-gc-budget.json`.
+
 ## Custo pelo que se mexe
 
 - **Laço por quadro percorre o que está acordado**, não o que existe. Peça, objeto ou fragmento dormindo custa zero por quadro: nenhuma

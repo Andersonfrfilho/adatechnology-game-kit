@@ -5,6 +5,7 @@ export interface ScreenOverlay {
   dispose(): void
 }
 
+const SHOWN_FIELDS = 6
 const clamp = (value: number, min: number, max: number): number => (value < min ? min : value > max ? max : value)
 
 function layer(container: HTMLElement, name: string, blend?: string): HTMLDivElement {
@@ -28,8 +29,21 @@ export function createScreenOverlay(container: HTMLElement): ScreenOverlay {
   const sides = layer(container, 'sides')
   const gas = layer(container, 'gas')
   const elements = [flash, white, red, sides, gas]
+  // the state the overlays show now: a frame with the same numbers writes no style (at rest, every frame; each write builds strings and restyles the page)
+  const shown = new Float64Array(SHOWN_FIELDS).fill(Number.NaN)
+  const isShown = (state: Readonly<ScreenState>): boolean => {
+    const same = shown[0] === state.flash && shown[1] === state.white && shown[2] === state.red && shown[3] === state.directionLeft && shown[4] === state.directionRight && shown[5] === state.gas
+    shown[0] = state.flash
+    shown[1] = state.white
+    shown[2] = state.red
+    shown[3] = state.directionLeft
+    shown[4] = state.directionRight
+    shown[5] = state.gas
+    return same
+  }
   return {
     update(state) {
+      if (isShown(state)) return
       flash.style.opacity = clamp(state.flash, 0, 1).toFixed(3)
       white.style.opacity = '1'
       white.style.background = `rgba(235,240,255,${clamp(state.white, 0, 1).toFixed(2)})`

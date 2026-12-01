@@ -1,3 +1,6 @@
+import type { HeapReader } from '@adatechnology/game-runtime'
+
+import { createAllocTally } from './alloc-tally'
 import type { NewLogEntry } from './types'
 
 /** What the room holds now, logged with every second's summary and every slow frame. Undefined: not measurable here. */
@@ -44,6 +47,11 @@ export interface PerfRecorderOptions {
   readonly now?: () => number
   /** A frame whose work passes this (ms), or whose gap to the last one passes twice it, is logged on its own with its systems. Default 50. */
   readonly slowFrameMs?: number
+  /**
+   * A precise heap reader (`preciseHeapReader` of `game-runtime`): with it every second's line also says the KB a frame allocates (average and p95), the collections
+   * seen and the systems that allocate most, and a slow frame says what its systems allocated. Reading the heap costs time: hosts give it only to measure.
+   */
+  readonly heap?: HeapReader
 }
 
 /** The frame-time side of the `perf` channel: a summary per second, every slow frame with what took its time, and the heartbeat. */
@@ -77,6 +85,7 @@ export function createPerfRecorder(options: PerfRecorderOptions): PerfRecorder {
   const now = options.now ?? (() => performance.now())
   const slowMs = options.slowFrameMs ?? SLOW_FRAME_MS
   const works = new Float64Array(MAX_FRAMES_PER_SECOND)
+  const alloc = options.heap ? createAllocTally(options.heap) : undefined
   const systemMs = new Map<string, number>()
   // the systems open now (a system may run another): ids and start times, kept without allocating per frame
   const openIds: string[] = new Array<string>(MAX_DEPTH).fill('')
@@ -98,10 +107,11 @@ export function createPerfRecorder(options: PerfRecorderOptions): PerfRecorder {
     const avg = sumWork / frames
     const p95 = p95Of(works, Math.min(frames, MAX_FRAMES_PER_SECOND))
     const counts = options.counts()
+    const allocSecond = alloc?.takeSecond()
     options.log.add({
       channel: 'perf', type: 'perf_second',
       text: options.texts.second({ fps, avg: avg.toFixed(1), p95: p95.toFixed(1), max: maxWork.toFixed(1) }),
-      data: { frames, fps, avgMs: round1(avg), p95Ms: round1(p95), maxMs: round1(maxWork), ...counts },
+      data: { frames, fps, avgMs: round1(avg), p95Ms: round1(p95), maxMs: round1(maxWork), ...counts, ...allocSecond },
     })
     beat.counts = counts
     frames = 0
@@ -110,23 +120,23 @@ export function createPerfRecorder(options: PerfRecorderOptions): PerfRecorder {
   }
 
   // a slow frame is written at the start of the next one: only then are the scheduler's phase times of that frame final
-  let pendingSlow: { work: number; gap: number; frame: number; top: Array<[string, number]>; programsCompiled: number } | undefined
+  let pendingSlow: { work: number; gap: number; frame: number; top: Array<[string, number]>; programsCompiled: number; allocKB: Readonly<Record<string, number>> | undefined } | undefined
   let programsAtStart = 0
   const writeSlow = (): void => {
     if (!pendingSlow) return
-    const { work, gap, frame, top, programsCompiled } = pendingSlow
+    const { work, gap, frame, top, programsCompiled, allocKB } = pendingSlow
     pendingSlow = undefined
     const counts = options.counts()
     options.log.add({
       channel: 'perf', type: 'slow_frame',
       text: options.texts.slowFrame({ ms: work.toFixed(0), gap: gap.toFixed(0), top: top.slice(0, 3).map(([id, ms]) => `${id} ${ms.toFixed(0)} ms`).join(', ') }),
-      data: { frame, workMs: round1(work), gapMs: round1(gap), systems: Object.fromEntries(top.map(([id, ms]) => [id, round1(ms)])), phases: options.phases?.() ?? {}, programsCompiled, ...counts },
+      data: { frame, workMs: round1(work), gapMs: round1(gap), systems: Object.fromEntries(top.map(([id, ms]) => [id, round1(ms)])), phases: options.phases?.() ?? {}, programsCompiled, ...counts, ...(allocKB ? { allocKB } : {}) },
     })
     beat.counts = counts
   }
   const keepSlow = (work: number, gap: number): void => {
     const top = [...systemMs].filter(([, ms]) => ms >= 0.5).sort((a, b) => b[1] - a[1]).slice(0, TOP_SYSTEMS)
-    pendingSlow = { work, gap, frame: beat.frame, top, programsCompiled: Math.max(0, (options.programs?.() ?? 0) - programsAtStart) }
+    pendingSlow = { work, gap, frame: beat.frame, top, programsCompiled: Math.max(0, (options.programs?.() ?? 0) - programsAtStart), allocKB: alloc?.frameTop() }
   }
 
   return {
@@ -142,9 +152,11 @@ export function createPerfRecorder(options: PerfRecorderOptions): PerfRecorder {
       frameStartAt = at
       systemMs.clear()
       depth = 0
+      alloc?.frameStart()
     },
     frameEnd() {
       if (frameStartAt < 0) return
+      alloc?.frameEnd()
       const at = now()
       const work = at - frameStartAt
       const gap = lastStartAt < 0 ? 0 : frameStartAt - lastStartAt
@@ -163,6 +175,7 @@ export function createPerfRecorder(options: PerfRecorderOptions): PerfRecorder {
       enter(id) {
         if (depth >= MAX_DEPTH) return
         openIds[depth] = id
+        alloc?.enter(depth)
         openAt[depth] = now()
         depth++
       },
@@ -170,6 +183,7 @@ export function createPerfRecorder(options: PerfRecorderOptions): PerfRecorder {
         if (depth === 0 || openIds[depth - 1] !== id) return
         depth--
         systemMs.set(id, (systemMs.get(id) ?? 0) + now() - (openAt[depth] ?? 0))
+        alloc?.leave(id, depth)
       },
     },
     heartbeat: () => beat,

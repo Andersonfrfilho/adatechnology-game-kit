@@ -83,6 +83,8 @@ const FOOT_BAND = 0.03
 const SEAM_STATIONS = 5
 /** Pieces a beam at least `SLENDER` times as long as it is wide is cut into at least, so that its weight is spread along it. */
 const BEAM_PIECES = 4
+/** Points along a part its sag is told at (`AssemblyFlex.settlement`): its ends and the cuts of a slender beam (`BEAM_PIECES`), between which the drawing goes straight. */
+const SAG_STATIONS = BEAM_PIECES + 1
 const SLENDER = 4
 /** Degrees of freedom past which the frame is not solved (a piece of hundreds of parts): the caller keeps the rigid answer. */
 const MAX_DOF = 1500
@@ -638,6 +640,22 @@ export function assemblyFlex(input: AssemblyFlexInput): AssemblyFlex | null {
       if (!beam || !after.standing.has(id)) return null
       const node = nearest(beam, point)
       return moved(after, { part: id, node, arm: vec.sub(point, nodes[node]!.at), mass: 0 })
+    },
+    settlement(id) {
+      const beam = beams.get(id)
+      if (!beam) return null
+      // a part of the frame goes down as its own sections do; one that is carried, as the section of what carries it
+      const carrier = after.standing.has(id) ? null : after.masses.find((p) => p.part === id)
+      if (!after.standing.has(id) && !carrier) return null
+      const from = vec.madd(beam.part.position, beam.axis, -beam.length / 2)
+      const to = vec.madd(beam.part.position, beam.axis, beam.length / 2)
+      const drop: number[] = []
+      for (let i = 0; i < SAG_STATIONS; i++) {
+        const point = vec.madd(from, beam.axis, (beam.length * i) / (SAG_STATIONS - 1))
+        const node = carrier ? carrier.node : nearest(beam, point)
+        drop.push(-moved(after, { part: id, node, arm: vec.sub(point, nodes[node]!.at), mass: 0 })[1])
+      }
+      return { from, to, drop }
     },
   }
 }
