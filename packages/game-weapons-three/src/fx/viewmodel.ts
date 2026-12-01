@@ -28,7 +28,7 @@ import type { VfxRenderer } from '@adatechnology/game-vfx-three'
 import { createEffects } from './effects'
 import { createLayers } from './layers'
 import { createEyeFrame, limitSupportSpan, placeOnBody, placeStowed } from './body-hold'
-import { heldOnBody, placeInView, toWorldLens, viewKindOf } from './view-hold'
+import { BOW_ANCHOR, heldOnBody, placeInView, toWorldLens, viewKindOf } from './view-hold'
 import type { ViewHoldKind } from './view-hold'
 import { createWornPackRig } from './worn-pack-rig'
 import type { WornPackRig } from './worn-pack-rig'
@@ -579,6 +579,13 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
         hand.position.lerpVectors(bodyAt, hand.position, k)
         hand.quaternion.slerpQuaternions(bodyTurn, hand.quaternion.clone(), k)
         holder.position.lerpVectors(bodyHolder, holder.position, k)
+      }
+      // a bow comes up as its string is drawn, until the nock is at the anchor under the eye: the arrow on the string lies along the eye's aim
+      const string = kind === 'bow' ? session.model.parts.string : undefined
+      if (string && drawAmount > 0) {
+        hand.updateMatrixWorld(true)
+        const nock = string.getWorldPosition(bodyAt)
+        hand.position.addScaledVector(camera.localToWorld(bodyHolder.set(...BOW_ANCHOR)).sub(nock), easeAim(drawAmount))
       }
       // the step's bob and the sway behind the turn of the view, in the eye's frame
       hand.position.add(motionOffset.applyQuaternion(camera.quaternion))

@@ -45,6 +45,12 @@ export const VIEW_HOLD: Readonly<Record<ViewHoldKind, Hold>> = {
 /** How a model is held in the view: two weapons in the hands, or a model of another family, a rocket launcher or a gun carried at the hip, each have a hold of their own. */
 export const viewKindOf = (parts: Pick<ModelParts, 'family' | 'carry'>, oneHand: boolean): ViewHoldKind => (oneHand ? 'dual' : parts.carry === 'hip' ? 'hip' : parts.carry === 'mounted' ? 'mounted' : parts.family === 'pistol' || parts.family === 'revolver' ? 'handgun' : parts.family === 'rocket' ? 'launcher' : 'long')
 
+/**
+ * A bow drawn, from the eye (x right, y up, -z ahead, metres): the string's nock at the corner of the mouth, under the eye and a little ahead of it, so the arrow on it lies along the line
+ * of the eye's aim (an archer's anchor).
+ */
+export const BOW_ANCHOR = [0, -0.08, -0.07] as const
+
 /** A gun with no grip anchor: the rear of its bore, from the eye. */
 const NO_GRIP_REAR = [0.2, -0.24, -0.12] as const
 /** Aimed, the sights sit this far under the line of the eye (the eye looks over the rear sight onto the front one). */
