@@ -2151,8 +2151,7 @@
   "shampoo": {
     "kind": "hygiene",
     "fluid": {
-      "liquid": "shampoo",
-      "liters": 0.3
+      "liquid": "shampoo"
     },
     "estimated": [
       "fluid"
@@ -2263,8 +2262,7 @@
       "consumable"
     ],
     "fluid": {
-      "liquid": "detergent",
-      "liters": 0.45
+      "liquid": "detergent"
     },
     "consumable": {
       "form": "liquid",

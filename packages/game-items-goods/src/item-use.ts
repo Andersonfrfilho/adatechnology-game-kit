@@ -8,7 +8,7 @@ import { resolveEntry } from '@adatechnology/game-contracts'
 import type { CategoryRegistry, ModuleItemUse } from '@adatechnology/game-contracts'
 import { LIQUIDS } from '@adatechnology/game-fluids'
 import type { LiquidDef } from '@adatechnology/game-fluids'
-import { resolveUse } from '@adatechnology/game-items'
+import { itemFluid, resolveUse } from '@adatechnology/game-items'
 import type { ItemDef, UseEffectDef } from '@adatechnology/game-items'
 
 import { GOODS_USE_EFFECTS } from './data'
@@ -23,7 +23,7 @@ export interface GoodsItemUseOptions {
 
 /** What one use of the item's liquid quenches: thirst per litre of the liquid times the litres of a use; undefined when it holds no drinkable liquid. */
 export const drinkHydrationOf = (item: ItemDef, liquids: readonly LiquidDef[] = LIQUIDS): number | undefined => {
-  const fluid = item.fluid
+  const fluid = itemFluid(item)
   const drink = fluid ? liquids.find((liquid) => liquid.id === fluid.liquid)?.drink : undefined
   if (!fluid || !drink) return undefined
   const doses = item.durability?.kind === 'doses' ? Math.max(1, item.durability.amount ?? 1) : 1

@@ -1,4 +1,6 @@
 import { markKitOrigin } from '@adatechnology/game-contracts'
+import { itemFluid } from '@adatechnology/game-items'
+import type { ConsumableSpec } from '@adatechnology/game-items'
 import type * as THREE_NS from 'three'
 
 import { tagForDestruction } from './destruction'
@@ -24,7 +26,9 @@ export interface DrawableItem extends ShapeSubject {
   /** The parts the catalogue declares (`{ id, material, thickness? }`): with `destructible`, an item of one part is all of its material (`tagForDestruction`). */
   parts?: readonly { readonly id: string; readonly material: string; readonly thickness?: number }[]
   /** What the item holds (`ItemDef.fluid`): with `destructible`, its body holds it and a hole through it leaks (`tagForDestruction`). */
-  fluid?: { readonly liquid: string; readonly liters: number }
+  fluid?: { readonly liquid: string; readonly liters?: number }
+  /** What it spends at each use (`ItemDef.consumable`): a liquid one says the litres the item holds (`itemFluid`). */
+  consumable?: ConsumableSpec
 }
 
 export interface BuildItemOptions {
@@ -94,7 +98,8 @@ export function buildItem(T: typeof THREE_NS, item: DrawableItem, options: Build
   const materials = kit.materials.slice(first)
   if (options.wear) setWear(materials, options.wear)
   root.userData.wear = options.wear ?? 0
-  if (options.destructible) tagForDestruction(root, { ...(kind === 'model' && item.model !== undefined ? { modelId: item.model } : {}), ...(shape === undefined ? {} : { shapeId: shape }), ...(item.weight === undefined ? {} : { weight: item.weight }), size: item.size, ...(item.powder ? { powder: item.powder } : {}), ...(item.parts ? { parts: item.parts } : {}), ...(item.fluid ? { fluid: item.fluid } : {}), three: T })
+  const held = itemFluid(item)
+  if (options.destructible) tagForDestruction(root, { ...(kind === 'model' && item.model !== undefined ? { modelId: item.model } : {}), ...(shape === undefined ? {} : { shapeId: shape }), ...(item.weight === undefined ? {} : { weight: item.weight }), size: item.size, ...(item.powder ? { powder: item.powder } : {}), ...(item.parts ? { parts: item.parts } : {}), ...(held ? { fluid: held } : {}), three: T })
   markKitOrigin(root, { owner: 'game-items-three', kind: 'item', id: item.id, ...(kind === 'shape' ? { standIn: true } : {}) })
   return { root, kind, ...(shape ? { shape } : {}), size: item.size, materials }
 }

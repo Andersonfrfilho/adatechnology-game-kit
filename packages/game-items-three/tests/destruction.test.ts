@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { goodsPack } from '@adatechnology/game-items-goods'
+import { itemFluid } from '@adatechnology/game-items'
 
 import { buildItem, DESTRUCTION_MATERIAL_BY_TAG, ITEM_FAMILIES, itemContents, itemDestruction, itemFamily, itemMakeup } from '../src'
 import { listItemModels } from '../src/models/registry'
@@ -156,7 +157,7 @@ describe('what a container holds', () => {
       expect(held.fluid, id).toBe(liquid)
       // what it is sold with, unless the drawn body is smaller (then as much as fits)
       expect(held.liters, id).toBeGreaterThan(0)
-      expect(held.liters, id).toBeLessThanOrEqual(def.fluid!.liters + 1e-9)
+      expect(held.liters, id).toBeLessThanOrEqual(itemFluid(def)!.liters + 1e-9)
       expect(shell[0]!.userData.hollow, id).toBe(true)
     }
   })
