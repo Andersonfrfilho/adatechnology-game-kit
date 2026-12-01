@@ -5,6 +5,7 @@
 // A change that allocates more per frame fails here and says which scene; one that allocates less lowers the numbers.
 // The air query of #675 (one ray per puff per frame) no longer asks the engine for a short ray nor allocates its hit (`raycastInto`); the blast and fire scenes are still
 // 30-75 KB a frame over #684's (Node 24: quiet ~117, m32_wall ~185, shelf_table ~752, fire ~381): what is left is the world ray's own fixed cost per ray.
+// The world ray now walks its objects by index and keeps its direction (#689): Node 24 quiet ~112, m32_wall ~227, shelf_table ~680, fire ~405.
 import { describe, expect, it } from 'vitest'
 
 import { makeRoom } from '../helpers'
