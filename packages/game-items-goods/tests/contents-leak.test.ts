@@ -3,6 +3,7 @@ import { HAND_USES } from '@adatechnology/game-items'
 import { describe, expect, it } from 'vitest'
 
 import { GOODS_ITEMS, GOODS_KINDS } from '../src'
+import type { KindedItem } from '../src'
 
 /**
  * What a house keeps in a bottle, a jug or a pot and runs out of a hole shot in it (criterion 5: liquid leaks), with the volume it is sold in. The leak comes from
@@ -29,7 +30,8 @@ describe('the household products hold what they are sold with, and it runs out o
   }
 
   it('a box of washing powder holds its powder, which puffs out of a hole as flour and sugar do', () => {
-    expect(GOODS_ITEMS.find((one) => one.id === 'laundry_powder')?.powder?.color).toBeTypeOf('number')
+    const box = GOODS_ITEMS.find((one) => one.id === 'laundry_powder') as KindedItem | undefined
+    expect(box?.powder?.color).toBeTypeOf('number')
   })
 
   it('the new liquids are as thick and as heavy as the real ones: soap and shampoo run slowly, softener and disinfectant like water', () => {
