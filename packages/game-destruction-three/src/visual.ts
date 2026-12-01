@@ -553,7 +553,10 @@ export class Visuals {
   // ------------------------------------------------------------------------------------------------------------------------------------
 
   /**
-   * Push the vertices of the mesh within `dent.radius` of `worldPoint` inwards along `worldNormal` by `depth * (1 - (d/r)^2)^2`.
+   * Push the vertices of the mesh within `dent.radius` of `worldPoint` inwards along `worldNormal` by `depth * (1 - (d/r)^2)^2`: the struck surface and what lies
+   * less deep behind it than the dent (the back of a thin sheet, which dishes with it). What lies deeper behind the struck surface goes nowhere: the far face of a
+   * book stays where it is, as its near face goes in. Moved with it, a dent widened to reach the corners of a box (`dentReach`) pushed its far face out, the drawn
+   * book grew 2.2 cm past its body and sank into the case lying on it.
    * Returns false when nothing was changed (too far, low quality on a heavy mesh, or no editable positions).
    */
   applyDent(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, dent: Dent, reachWorld = 0): boolean {
@@ -587,8 +590,11 @@ export class Visuals {
       const dz = work[i + 2] - lp.z
       const d2 = dx * dx + dy * dy + dz * dz
       if (d2 >= reach2) continue
+      // how far behind the struck surface the vertex lies (along the normal); deeper than the dent it does not move
+      const behind = -(dx * ln.x + dy * ln.y + dz * ln.z)
+      if (behind >= depth) continue
       const f = 1 - d2 / reach2
-      const k = depth * f * f
+      const k = depth * f * f * (behind > 0 ? 1 - behind / depth : 1)
       work[i] -= ln.x * k
       work[i + 1] -= ln.y * k
       work[i + 2] -= ln.z * k

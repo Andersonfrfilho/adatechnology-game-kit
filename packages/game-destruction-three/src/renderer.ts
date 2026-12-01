@@ -175,7 +175,7 @@ const HINGE_STILL_SPEED = 0.2
 /** Turn (rad) past which the steel of a plastic hinge lets go of what leaned on it: bent flat, the bars tear out or snap. */
 const PLASTIC_RELEASE = (80 * Math.PI) / 180
 /** Where a loose group hangs on what stands (`hingeOf`): a point, and for steel bent across a cut (`yield` event) the moment it holds and the way it leans. */
-type Hinge = { readonly point: Vec3; readonly plastic?: { readonly key: string; readonly moment: number; readonly toward: Vec3; readonly bars: ReadonlyArray<readonly [Vec3, Vec3]> } }
+type Hinge = { readonly point: Vec3; readonly plastic?: { readonly key: string; readonly moment: number; readonly toward: Vec3; readonly bars: ReadonlyArray<readonly [Vec3, Vec3]>; readonly stub: { readonly object: string; readonly part: string } } }
 const HINGE_STILL_SPIN = 0.5
 /** Milliseconds the boxes fitted ahead of the blow take per events drain when no budget runs the `destruction.prefit` queue (`fitBoxesAhead`): a house is a few hundred parts, fitted over a few seconds. */
 const PREFIT_SLICE_MS = 1
@@ -592,6 +592,10 @@ class Renderer implements DestructionRenderer {
   private queue: DestructionEvent[] = []
   /** The cover of each body around a part of the world that went off, read as the event is emitted: before the blast tore or moved anything. */
   private readonly coverWhenWentOff = new WeakMap<DestructionEvent, Map<string, number>>()
+  /** The pose (world matrix) the object of a mark was drawn at when the world made the mark (`poseWhenMarked`). */
+  private readonly markPoses = new WeakMap<DestructionEvent, Float64Array>()
+  private readonly markMatrix: THREE_NS.Matrix4
+  private readonly markVector: THREE_NS.Vector3
   /** Places a blow broke a hard face at: grit and dust keep coming off them for a few seconds, less and less (`TRICKLE_SECONDS`). */
   private readonly trickles: Array<{ point: Vec3; normal: Vec3; anchor: EmitterAnchor | null; color: number | undefined; left: number; total: number; next: number; source: string | undefined; from: { object: string } | null }> = []
   /** Presentation work an event left for later frames (fragments still to spawn, loose groups still to split), run in order within the frame budget; as data under `workBudget`. */
@@ -749,6 +753,8 @@ class Renderer implements DestructionRenderer {
     this.moverBox = new THREE.Box3()
     this.moverBoxMoved = new THREE.Box3()
     this.v1 = new THREE.Vector3()
+    this.markMatrix = new THREE.Matrix4()
+    this.markVector = new THREE.Vector3()
     this.v2 = new THREE.Vector3()
     this.v3 = new THREE.Vector3()
     this.q1 = new THREE.Quaternion()
@@ -854,6 +860,7 @@ class Renderer implements DestructionRenderer {
     if (o.contactHits) this.stopContactHits = this.pieceSys.contactHits(this.world, o.contactHits === true ? undefined : o.contactHits)
     this.unsubscribe = this.world.on('*', (ev) => {
       if (ev.type === 'explode') this.coverWhenWentOff.set(ev, this.coverAround(ev))
+      if (ev.type === 'dent' || ev.type === 'hole' || ev.type === 'crack') this.poseWhenMarked(ev)
       // past the cap only what changes the simulation is kept: a blast floods the queue with damage and marks, and a dropped collapse leaves a fallen wall drawn standing
       if (this.queue.length < QUEUE_CAP || isStructuralEvent(ev)) this.queue.push(ev)
     })
@@ -2502,18 +2509,41 @@ class Renderer implements DestructionRenderer {
     for (const mv of pv.meshes) if (this.visuals.shown(mv)) this.visuals.applyBend(mv, point, axis, side, ev.angle)
   }
 
+  /**
+   * Where the object was drawn when the world put a mark on it (a dent, a hole, a crack): the mark waits in the queue for a later frame, and an object that moves
+   * meanwhile (a book thrown off a falling bookcase, 30 cm in a frame) took it at the world point it no longer stood at, on the face it had turned to, and a dent there
+   * pushed its far face 2 cm out of its body. Kept by event; `markedPoint` carries the point along with the object.
+   */
+  private poseWhenMarked(ev: Ev<'dent'> | Ev<'hole'> | Ev<'crack'>): void {
+    const b = this.bounds.get(ev.object)
+    if (!b) return
+    b.root.updateWorldMatrix(true, false)
+    this.markPoses.set(ev, Float64Array.from(b.root.matrixWorld.elements))
+  }
+
+  /** A world point of a mark (`poseWhenMarked`) where it is on the object now: its place on the object then, through the object's pose now. */
+  private markedPoint(ev: Ev<'dent'> | Ev<'hole'> | Ev<'crack'>, b: Bound, point: Vec3): Vec3 {
+    const then = this.markPoses.get(ev)
+    if (!then) return point
+    b.root.updateWorldMatrix(true, false)
+    const m = this.markMatrix.fromArray(then).invert().premultiply(b.root.matrixWorld)
+    const v = this.markVector.set(point[0], point[1], point[2]).applyMatrix4(m)
+    return [v.x, v.y, v.z]
+  }
+
   private onDent(ev: Ev<'dent'>): void {
     const b = this.bounds.get(ev.object)
     const pv = b?.parts.get(ev.part)
     if (!b || !pv) return
     const def = this.world.materials.get(pv.material)
-    const wp = new this.THREE.Vector3(ev.worldPoint[0], ev.worldPoint[1], ev.worldPoint[2])
+    const at = this.markedPoint(ev, b, ev.worldPoint)
+    const wp = new this.THREE.Vector3(at[0], at[1], at[2])
     const wn = this.worldDir(b, ev.dent.normal)
     const shown = pv.meshes.filter((mv) => this.visuals.shown(mv))
     const reach = shown.reduce((widest, mv) => Math.max(widest, this.visuals.dentReach(mv, wp, ev.dent)), ev.dent.radius)
     this.visuals.applyPartDent(shown, wp, wn, ev.dent, reach)
-    if (def?.tags?.includes('metal')) this.vfx.burst('sparks', ev.worldPoint, [wn.x, wn.y, wn.z], 4 + Math.min(8, ev.dent.depth * 150), 3.2)
-    this.impactSound(pv.material, ev.worldPoint, clamp(0.3 + ev.dent.depth * 12, 0.3, 1), ev.blow)
+    if (def?.tags?.includes('metal')) this.vfx.burst('sparks', at, [wn.x, wn.y, wn.z], 4 + Math.min(8, ev.dent.depth * 150), 3.2)
+    this.impactSound(pv.material, at, clamp(0.3 + ev.dent.depth * 12, 0.3, 1), ev.blow)
   }
 
   private onHole(ev: Ev<'hole'>): void {
@@ -2523,17 +2553,19 @@ class Renderer implements DestructionRenderer {
     const def = this.world.materials.get(pv.material)
     const n = this.worldDir(b, ev.hole.normal)
     const look = debrisLook(def, 'shot')
-    this.drawHoleMark(pv, ev.worldPoint, n, ev.hole.diameter, ev.time)
-    if (ev.hole.through && ev.exitPoint) this.drawHoleMark(pv, ev.exitPoint, n.clone().negate(), ev.hole.diameter, ev.time)
-    if (look.sparks) this.vfx.burst('sparks', ev.worldPoint, [n.x, n.y, n.z], 6, 3.5)
+    const at = this.markedPoint(ev, b, ev.worldPoint)
+    const exit = ev.exitPoint ? this.markedPoint(ev, b, ev.exitPoint) : undefined
+    this.drawHoleMark(pv, at, n, ev.hole.diameter, ev.time)
+    if (ev.hole.through && exit) this.drawHoleMark(pv, exit, n.clone().negate(), ev.hole.diameter, ev.time)
+    if (look.sparks) this.vfx.burst('sparks', at, [n.x, n.y, n.z], 6, 3.5)
     if (ev.powder) {
       // what the part holds loose (flakes, flour) puffs out: a little back out of the entry, most out of the exit along the shot
       const puff = { color: ev.powder.color, size: 0.6, life: 1.6, alpha: 1.3 }
-      this.vfx.burst('dust', ev.worldPoint, [n.x, n.y, n.z], this.low ? 5 : 10, 0.7, puff)
-      if (ev.hole.through && ev.exitPoint) this.vfx.burst('dust', ev.exitPoint, [-n.x, -n.y, -n.z], this.low ? 10 : 20, 1.3, puff)
+      this.vfx.burst('dust', at, [n.x, n.y, n.z], this.low ? 5 : 10, 0.7, puff)
+      if (ev.hole.through && exit) this.vfx.burst('dust', exit, [-n.x, -n.y, -n.z], this.low ? 10 : 20, 1.3, puff)
     }
     // the blow's own keys first (`impact_steel_ballistic`...), then the round's per-family key (`shot_metal`), which falls back to the plain impact
-    this.sound(shotKey(def), ev.worldPoint, 0.6, impactSoundKeys(pv.material, def, ev.blow))
+    this.sound(shotKey(def), at, 0.6, impactSoundKeys(pv.material, def, ev.blow))
   }
 
   /** The mark of one hole on the mesh of `pv` nearest to the world `point`: a star crack in glass; elsewhere a dark disc over its rim (torn wood, a masonry crater, bare steel). */
@@ -2567,8 +2599,9 @@ class Renderer implements DestructionRenderer {
     const b = this.bounds.get(ev.object)
     const pv = b?.parts.get(ev.part)
     if (!b || !pv) return
-    this.drawCrackMark(b, pv, ev.crack, ev.worldPoint, ev.time)
-    this.impactSound(pv.material, ev.worldPoint, 0.5, ev.blow)
+    const at = this.markedPoint(ev, b, ev.worldPoint)
+    this.drawCrackMark(b, pv, ev.crack, at, ev.time)
+    this.impactSound(pv.material, at, 0.5, ev.blow)
   }
 
   /** The mark of one crack: the mortar gap of a settlement crack on both faces of a wall, or the star lines of glass; an opaque body shows chips, holes and dents instead. */
@@ -3304,7 +3337,7 @@ class Renderer implements DestructionRenderer {
     const point = root.localToWorld(new this.THREE.Vector3(held.point[0], held.point[1], held.point[2]))
     const toward = new this.THREE.Vector3(held.toward[0], held.toward[1], held.toward[2]).transformDirection(root.matrixWorld)
     const cut = standing.has(joint.a) ? joint.a : joint.b
-    return { point: [point.x, point.y, point.z], plastic: { key: `${objectId}|${joint.id}`, moment: held.moment, toward: [toward.x, toward.y, toward.z], bars: this.exposed.get(`${objectId}|${cut}`) ?? [] } }
+    return { point: [point.x, point.y, point.z], plastic: { key: `${objectId}|${joint.id}`, moment: held.moment, toward: [toward.x, toward.y, toward.z], bars: this.exposed.get(`${objectId}|${cut}`) ?? [], stub: { object: objectId, part: cut } } }
   }
 
   /**
@@ -3328,7 +3361,7 @@ class Renderer implements DestructionRenderer {
       this.pieceSys.hinge(piece, hinge.point)
       return
     }
-    this.pieceSys.hinge(piece, hinge.point, { moment: hinge.plastic.moment, release: PLASTIC_RELEASE, toward: hinge.plastic.toward })
+    this.pieceSys.hinge(piece, hinge.point, { moment: hinge.plastic.moment, release: PLASTIC_RELEASE, toward: hinge.plastic.toward, stub: hinge.plastic.stub })
     this.plasticHinges.set(hinge.plastic.key, { piece, moment: hinge.plastic.moment })
     const root = this.bounds.get(newId)?.root
     if (root) this.hingeBars.add(piece, root, hinge.plastic.bars, hinge.point)

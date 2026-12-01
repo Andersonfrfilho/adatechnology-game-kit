@@ -50,7 +50,7 @@ import { checkVec3Layout, vec3At } from './vec3'
 import { SINGLE_THREAD } from './threading'
 import type { JoltThreading } from './threading'
 import type { JoltWorldHost } from './world-host'
-import { settleSweeps } from './sweep'
+import { SHORTEST_TURN_STEP, settleSweeps, turnSteps } from './sweep'
 import { moveCentreOfMass, createSharedShape, releaseSharedShape, setChildShape } from './shared-shapes'
 import { applyBuoyancy } from './buoyancy'
 import { createVehicle, driveVehicle, rebuildVehicle, removeVehicle, settleVehicles, vehicleBody, vehicleWheels, wheelContacts } from './vehicles'
@@ -154,6 +154,10 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   readonly rollers = new Map<number, Rolling>()
   /** The bodies the kit asked to be swept (`BodyDesc.continuous`), by body key, and whether Jolt sweeps them now: only while they touch nothing that moves (`settleSweeps`). */
   readonly sweepers = new Map<number, boolean>()
+  /** `WorldDesc.shortestTurnStep`. */
+  readonly shortestTurnStep: number
+  /** Jolt's share of an overlap it pushes out in a step (`perStep`), as the world was made with it. */
+  private baumgarte = 0.2
   readonly gravity: number
 
   constructor(J: Jolt, desc: WorldDesc, threading: JoltThreading = SINGLE_THREAD, onDispose?: () => void) {
@@ -161,6 +165,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.onDispose = onDispose
     this.threading = threading
     this.fixedStep = desc.fixedStep ?? 1 / 60
+    this.shortestTurnStep = desc.shortestTurnStep ?? SHORTEST_TURN_STEP
     this.slipSpeed = desc.slipSpeed ?? 0.02
     this.sleepSpeed = desc.sleepSpeed ?? DEFAULT_SLEEP_SPEED
     this.sleepAfter = desc.sleepAfter ?? DEFAULT_SLEEP_AFTER
@@ -219,6 +224,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     if (desc.penetrationSlop !== undefined) ps.mPenetrationSlop = desc.penetrationSlop
     if (desc.maxPushOut !== undefined) ps.mMaxPenetrationDistance = desc.maxPushOut
     this.system.SetPhysicsSettings(ps)
+    this.baumgarte = ps.mBaumgarte
     this.v2 = new J.Vec3(0, 0, 0)
     this.r1 = new J.RVec3(0, 0, 0)
     this.q1 = new J.Quat(0, 0, 0, 1)
@@ -914,11 +920,29 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     }
   }
 
+  /**
+   * Jolt's push out of an overlap, set for steps of h / n (`n` 1 puts it back): each of its steps moves overlapping bodies apart by `mBaumgarte` times the overlap,
+   * the overlap taken at most `maxPushOut`. Left as it is, a step cut in n pushed everything in the world out n times as fast (debris made inside a cabinet thrown
+   * 0.4 m up, a branch cut off a tree thrown off it to break on the ground); a share of it in each, the push out is the same per second, cut or not.
+   */
+  private perStep(n: number): void {
+    const ps = this.system.GetPhysicsSettings()
+    ps.mBaumgarte = this.baumgarte / n
+    this.system.SetPhysicsSettings(ps)
+  }
+
   /** One step of `h` with no accumulator and no clearing: the loop's (`createPhysicsLoop`) calls this once per fixed step and `clearEvents` once per frame. */
   stepFixed(h: number): void {
     this.stepCount++
+    // which bodies are swept is settled once, for the fixed step: by step h, as without the cut (a cut step would let a body move n times faster along with
+    // what carries it before it is swept again); Jolt then sweeps a swept body in each step it moves its cast share in
     if (this.sweepers.size > 0) settleSweeps(this, h)
-    this.iface.Step(h, 1)
+    // cut while a body turns into a moving body it touches (`turnSteps`), as steps of their own: Jolt's collision steps (`Step(h, n)`) check whether a body may
+    // sleep on the last one only and by its time, h / n, so a body at rest anywhere slept n times later
+    const n = turnSteps(this, h, this.shortestTurnStep)
+    if (n > 1) this.perStep(n)
+    for (let i = 0; i < n; i++) this.iface.Step(h / n, 1)
+    if (n > 1) this.perStep(1)
     // by fixed step, not by call (the result does not depend on how the caller cuts its time), on the solver's speeds, before the rolling impulse
     updateFriction(this)
     if (this.rollers.size > 0) roll(this, h)

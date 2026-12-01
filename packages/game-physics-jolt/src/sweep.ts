@@ -1,3 +1,4 @@
+import type { BodyEntry, TurnShape } from './entries'
 import type { JoltWorldHost } from './world-host'
 import { vec3At } from './vec3'
 
@@ -70,4 +71,114 @@ export const settleSweeps = (w: JoltWorldHost, h: number): void => {
   // setting a key already in the map while it is walked is allowed and visits nothing twice
   w.sweepers.forEach(settle)
   at.w = null
+}
+
+/**
+ * The shortest step (s) a fixed step is cut into while a body turns fast (`WorldDesc.shortestTurnStep`): what the cut costs at most, as time, so that it does not
+ * depend on the fixed step (1/60 is cut into 16 at most, 1/120 into 8). A bookcase pushed over at 2000 N·s asks for 14 steps of 1/60 at its fastest.
+ */
+export const SHORTEST_TURN_STEP = 1 / 960
+
+/** Farthest any corner of `[ax..bx]×[ay..by]×[az..bz]` stands from the line through the origin along the unit `(ux, uy, uz)`. */
+const farthestFromAxis = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, ux: number, uy: number, uz: number): number => {
+  let most = 0
+  for (let k = 0; k < 8; k++) {
+    const x = k & 1 ? bx : ax, y = k & 2 ? by : ay, z = k & 4 ? bz : az
+    const along = x * ux + y * uy + z * uz
+    const d2 = x * x + y * y + z * z - along * along
+    if (d2 > most) most = d2
+  }
+  return Math.sqrt(most)
+}
+
+/** What `turnSteps` looks at while it walks a body's partners, kept here so that it makes no closure. */
+const turning = { w: null as JoltWorldHost | null, moving: false }
+
+/** One body the turning body touched: whether it moves (a fixed or a kinematic one is where it was). */
+const movingPartner = (_: number, other: number): void => {
+  if (turning.moving) return
+  const o = (turning.w as JoltWorldHost).bodies.get(other)
+  if (o && o.invMass > 0) turning.moving = true
+}
+
+/** Whether the body touched, in the last step, a body that moves. */
+const touchesMoving = (w: JoltWorldHost, key: number): boolean => {
+  const others = w.partners.get(key)
+  if (!others) return false
+  turning.w = w
+  turning.moving = false
+  others.forEach(movingPartner)
+  turning.w = null
+  return turning.moving
+}
+
+/**
+ * What a body's turn sweeps, by its shape, kept on its entry while the shape is the same (`BodyEntry.turn`): its inner radius and its bounds from its centre of
+ * mass. Read from Jolt once per shape, not per step.
+ */
+const turnShapeOf = (w: JoltWorldHost, e: BodyEntry): TurnShape => {
+  const J = w.J
+  const shape = e.body.GetShape()
+  const at = J.getPointer(shape)
+  const known = e.turn
+  if (known && known.shape === at) return known
+  const heap = J.HEAPF32
+  let p = vec3At(J, shape.GetCenterOfMass())
+  const cx = heap[p] as number, cy = heap[p + 1] as number, cz = heap[p + 2] as number
+  const bounds = shape.GetLocalBounds()
+  const box = known?.box ?? new Float64Array(6)
+  p = vec3At(J, bounds.mMin)
+  box[0] = (heap[p] as number) - cx
+  box[1] = (heap[p + 1] as number) - cy
+  box[2] = (heap[p + 2] as number) - cz
+  p = vec3At(J, bounds.mMax)
+  box[3] = (heap[p] as number) - cx
+  box[4] = (heap[p + 1] as number) - cy
+  box[5] = (heap[p + 2] as number) - cz
+  const made: TurnShape = { shape: at, thin: shape.GetInnerRadius(), box }
+  e.turn = made
+  return made
+}
+
+/**
+ * How many steps the next fixed step needs so that no awake body's turn carries its surface past Jolt's cast share of its thinnest part in one, none shorter
+ * than `shortest` (s). Jolt sweeps a body along a straight line only, and solves a contact where it stood at the start of the step: a body that turns fast (a
+ * bookcase going over at 8 m/s, its shelves 1.8 cm thick) had its far boards go 12 cm in a step, through the books they turned into. Cut into collision steps, the
+ * boards meet the books as they turn. What a turn sweeps is what lies outside the body's inner sphere, at its distance from the axis it turns about: a casing that
+ * rolls on its own axis or a ball that spins sweeps nothing new and cuts nothing, a board that turns end over end does. Only against a body that moves too: a
+ * contact with a fixed body is solved against a surface that stays where it was, and the turning body is pushed back out of it the way it came (a grenade rolling on
+ * its spoon stays on the floor); a moving body the turn carries along (a book on the shelf) is solved where the shelf stood and is held there, inside it. Reads the
+ * heap in place: nothing is made.
+ */
+export const turnSteps = (w: JoltWorldHost, h: number, shortest: number): number => {
+  const most = Math.max(1, Math.floor(h / shortest + 1e-9))
+  if (most <= 1) return 1
+  const J = w.J
+  const ids = w.activeIds
+  w.system.GetActiveBodies(J.EBodyType_RigidBody, ids)
+  const heap = J.HEAPF32
+  let need = 1
+  for (let i = 0, n = ids.size(); i < n; i++) {
+    const key = ids.at(i).GetIndexAndSequenceNumber()
+    const e = w.bodies.get(key)
+    if (!e || e.invMass === 0) continue
+    let p = vec3At(J, e.body.GetAngularVelocity())
+    const wx = heap[p] as number, wy = heap[p + 1] as number, wz = heap[p + 2] as number
+    const spin = Math.sqrt(wx * wx + wy * wy + wz * wz)
+    if (spin === 0 || !touchesMoving(w, key)) continue
+    const { thin, box } = turnShapeOf(w, e)
+    if (!(thin > 0)) continue
+    // the axis in the body's own frame: the conjugate of its rotation turns the world axis back
+    p = vec3At(J, e.body.GetRotation())
+    const qx = -(heap[p] as number), qy = -(heap[p + 1] as number), qz = -(heap[p + 2] as number), qw = heap[p + 3] as number
+    const vx = wx / spin, vy = wy / spin, vz = wz / spin
+    const tx = 2 * (qy * vz - qz * vy), ty = 2 * (qz * vx - qx * vz), tz = 2 * (qx * vy - qy * vx)
+    const ux = vx + qw * tx + (qy * tz - qz * ty), uy = vy + qw * ty + (qz * tx - qx * tz), uz = vz + qw * tz + (qx * ty - qy * tx)
+    const reach = farthestFromAxis(box[0] as number, box[1] as number, box[2] as number, box[3] as number, box[4] as number, box[5] as number, ux, uy, uz)
+    const sweep = spin * (reach - thin) * h
+    if (sweep <= LINEAR_CAST_THRESHOLD * thin) continue
+    need = Math.max(need, Math.ceil(sweep / (LINEAR_CAST_THRESHOLD * thin)))
+    if (need >= most) return most
+  }
+  return need
 }
