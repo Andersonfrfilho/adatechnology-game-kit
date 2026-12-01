@@ -1,6 +1,7 @@
 /**
  * What the room lends an object's controls (`TestableItem.controls`): the hand (the piece held, with the liquid in it), the parts the room moves itself (a leaf by
- * the door code, a knob or a rocker by its `on_*` / `off_*` clip), a place inside the object for what the hand puts in, and the emptying of what lies inside it.
+ * the door code, a knob or a rocker by its `on_*` / `off_*` clip), a place inside the object for what the hand puts in, the emptying of what lies inside it, and the
+ * items its uses take (`RoomControlsDeps.items`).
  * Object-local points of the controls become world points through the object's drawing.
  */
 import type * as THREE_NS from 'three'
@@ -25,6 +26,8 @@ export interface RoomControlsDeps {
   objects(): Iterable<readonly [string, THREE_NS.Object3D]>
   remove(objectId: string): void
   say(text: string): void
+  /** The item uses lent to the object (`createRoomItems`): the items it finds, holds, fills, washes. */
+  items?(objectId: string): Partial<ItemControlsHost>
 }
 
 /** The controls of the room's objects and the host each one is lent. */
@@ -84,6 +87,7 @@ export function createRoomControls(deps: RoomControlsDeps): RoomControls {
     partOpening: (part) => deps.leafOpening(objectId, part) ?? clipped.get(`${objectId}:${part}`) ?? 0,
     emptyInside: (from, to) => emptyInside(objectId, [from[0], from[1], from[2]], [to[0], to[1], to[2]]),
     say: deps.say,
+    ...deps.items?.(objectId),
   })
 
   const hostOf = (objectId: string): ItemControlsHost => {
