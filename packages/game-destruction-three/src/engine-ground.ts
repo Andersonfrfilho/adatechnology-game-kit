@@ -47,6 +47,8 @@ export interface GroundTile {
 const NO_HEIGHTS = new Float32Array(0)
 /** One cell's nine samples, for `holdsStep`. */
 const cellSamples = new Float64Array(9)
+// the cells of the tile being shaped that hold a step, kept between tiles (one is shaped at a time)
+let stepMask = new Uint8Array(0)
 
 /** The tile of a level `size` at `level`, laid without a sample read: the caller has proved, from the ground's own data, that every sample there is `level` (to 1e-9, as `shapeGround` calls level). */
 export const flatTile = (level: number, size: number): GroundTile => ({ heights: NO_HEIGHTS, cells: Math.round(size / GROUND_CELL), collision: NO_HEIGHTS, collisionCells: 0, boxes: [], solid: NO_SOLID, level, samples: null })
@@ -63,14 +65,27 @@ export interface GroundRect {
  * The four series of samples of a tile, one after the other in `samples`: the corners, the cells' centres, the middles of the edges along x and those along z.
  * `ox` and `oz` are where the series sits in a cell (0 or half), `width` and `rows` how many samples it has along x and along z.
  */
-const seriesOf = (n: number): ReadonlyArray<{ offset: number; width: number; rows: number; ox: number; oz: number }> => {
+interface SampleSeries {
+  readonly offset: number
+  readonly width: number
+  readonly rows: number
+  readonly ox: number
+  readonly oz: number
+}
+// a tile's series depend only on its cell count, and a world has one or two of those: made once each, not every tile read and shaped
+const seriesByCells = new Map<number, readonly [SampleSeries, SampleSeries, SampleSeries, SampleSeries]>()
+const seriesOf = (n: number): readonly [SampleSeries, SampleSeries, SampleSeries, SampleSeries] => {
+  const known = seriesByCells.get(n)
+  if (known) return known
   const m = n + 1
-  return [
+  const series = [
     { offset: 0, width: m, rows: m, ox: 0, oz: 0 },
     { offset: m * m, width: n, rows: n, ox: 0.5, oz: 0.5 },
     { offset: m * m + n * n, width: n, rows: m, ox: 0.5, oz: 0 },
     { offset: m * m + n * n + n * m, width: m, rows: n, ox: 0, oz: 0.5 },
-  ]
+  ] as const
+  seriesByCells.set(n, series)
+  return series
 }
 
 /** The `samples` array of a tile of `n` cells. */
@@ -83,9 +98,18 @@ export const sampleCount = (n: number): number => (n + 1) * (n + 1) + n * n + 2 
 export type GroundGrid = (xs: ArrayLike<number>, zs: ArrayLike<number>, out: Float64Array) => void
 
 // the points a grid read asks for and what it answers, kept between reads (one at a time) so a read does not make them again
-let seriesX = new Float64Array(0)
-let seriesZ = new Float64Array(0)
+// (the points along x and along z by how many there are, at most one array per length up to a tile's width: a read takes the one of its length, never a new view)
+const seriesX = new Map<number, Float64Array>()
+const seriesZ = new Map<number, Float64Array>()
 let seriesHeights = new Float64Array(0)
+const seriesPoints = (byLength: Map<number, Float64Array>, length: number): Float64Array => {
+  let points = byLength.get(length)
+  if (!points) {
+    points = new Float64Array(length)
+    byLength.set(length, points)
+  }
+  return points
+}
 
 /**
  * Reads the ground of the tile at (x0, z0) into `samples`: every sample, or only those a rectangle reaches (a sample a cell outside it is read too, so what the
@@ -115,12 +139,12 @@ export const readGround = (groundAt: (x: number, z: number) => number, samples: 
     }
     const across = i1 - i0 + 1
     const along = j1 - j0 + 1
-    if (seriesX.length < across) seriesX = new Float64Array(across)
-    if (seriesZ.length < along) seriesZ = new Float64Array(along)
+    const xs = seriesPoints(seriesX, across)
+    const zs = seriesPoints(seriesZ, along)
     if (seriesHeights.length < across * along) seriesHeights = new Float64Array(across * along)
-    for (let i = 0; i < across; i++) seriesX[i] = x0 + (i0 + i + ox) * c
-    for (let j = 0; j < along; j++) seriesZ[j] = z0 + (j0 + j + oz) * c
-    grid(seriesX.subarray(0, across), seriesZ.subarray(0, along), seriesHeights)
+    for (let i = 0; i < across; i++) xs[i] = x0 + (i0 + i + ox) * c
+    for (let j = 0; j < along; j++) zs[j] = z0 + (j0 + j + oz) * c
+    grid(xs, zs, seriesHeights)
     for (let j = 0; j < along; j++) {
       const from = j * across
       const to = offset + (j0 + j) * width + i0
@@ -132,7 +156,7 @@ export const readGround = (groundAt: (x: number, z: number) => number, samples: 
           }
         }
       }
-      samples.set(seriesHeights.subarray(from, from + across), to)
+      for (let i = 0; i < across; i++) samples[to + i] = seriesHeights[from + i]!
     }
   }
   return changed
@@ -153,32 +177,34 @@ export const shapeGround = (samples: Float64Array, x0: number, z0: number, size:
   const n = Math.round(size / GROUND_CELL)
   const c = size / n
   const m = n + 1
-  const [cornerSeries, centreSeries, midXSeries, midZSeries] = seriesOf(n)
-  const corners = samples.subarray(cornerSeries!.offset, centreSeries!.offset)
-  const centres = samples.subarray(centreSeries!.offset, midXSeries!.offset)
-  const midX = samples.subarray(midXSeries!.offset, midZSeries!.offset)
-  const midZ = samples.subarray(midZSeries!.offset)
+  // the series are read where they lie in `samples` (corners first, at 0), not through views of it made for each tile
+  const [, centreSeries, midXSeries, midZSeries] = seriesOf(n)
+  const centres = centreSeries.offset
+  const midX = midXSeries.offset
+  const midZ = midZSeries.offset
   let low = Infinity
   let high = -Infinity
-  for (const h of samples) {
-    low = Math.min(low, h)
-    high = Math.max(high, h)
+  for (let index = 0; index < samples.length; index++) {
+    low = Math.min(low, samples[index]!)
+    high = Math.max(high, samples[index]!)
   }
   if (high - low < 1e-9) return { heights: new Float32Array(0), cells: n, collision: NO_HEIGHTS, collisionCells: 0, boxes: [], solid: NO_SOLID, level: high, samples }
-  const corner = (i: number, j: number): number => corners[j * m + i]
+  const corner = (i: number, j: number): number => samples[j * m + i]!
   // a cell whose centre or an edge's middle leaves its corners holds a step; it and the cells around it become boxes
-  const mask = new Uint8Array(n * n)
+  if (stepMask.length < n * n) stepMask = new Uint8Array(n * n)
+  const mask = stepMask
+  mask.fill(0, 0, n * n)
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       cellSamples[0] = corner(i, j)
       cellSamples[1] = corner(i + 1, j)
       cellSamples[2] = corner(i, j + 1)
       cellSamples[3] = corner(i + 1, j + 1)
-      cellSamples[4] = centres[j * n + i]
-      cellSamples[5] = midX[j * n + i]
-      cellSamples[6] = midX[(j + 1) * n + i]
-      cellSamples[7] = midZ[j * m + i]
-      cellSamples[8] = midZ[j * m + i + 1]
+      cellSamples[4] = samples[centres + j * n + i]!
+      cellSamples[5] = samples[midX + j * n + i]!
+      cellSamples[6] = samples[midX + (j + 1) * n + i]!
+      cellSamples[7] = samples[midZ + j * m + i]!
+      cellSamples[8] = samples[midZ + j * m + i + 1]!
       if (!holdsStep(cellSamples)) continue
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (i + di >= 0 && j + dj >= 0 && i + di < n && j + dj < n) mask[(j + dj) * n + i + di] = 1
     }
@@ -195,7 +221,7 @@ export const shapeGround = (samples: Float64Array, x0: number, z0: number, size:
           inside = false
           break
         }
-        least = Math.min(least, centres[jj * n + ii], corner(ii, jj), corner(ii + 1, jj), corner(ii, jj + 1), corner(ii + 1, jj + 1))
+        least = Math.min(least, samples[centres + jj * n + ii]!, corner(ii, jj), corner(ii + 1, jj), corner(ii, jj + 1), corner(ii + 1, jj + 1))
       }
       heights[j * m + i] = inside ? least - UNDER_BOX : corner(i, j)
     }
@@ -209,9 +235,9 @@ export const shapeGround = (samples: Float64Array, x0: number, z0: number, size:
         i++
         continue
       }
-      const top = centres[j * n + i]
+      const top = samples[centres + j * n + i]!
       let end = i + 1
-      while (end < n && mask[j * n + end] && Math.abs(centres[j * n + end] - top) < 0.001) end++
+      while (end < n && mask[j * n + end] && Math.abs(samples[centres + j * n + end]! - top) < 0.001) end++
       let bottom = top
       for (let k = Math.max(0, i - 1); k <= Math.min(n, end + 1); k++) for (let jj = Math.max(0, j - 1); jj <= Math.min(n, j + 2); jj++) bottom = Math.min(bottom, corner(k, jj))
       bottom -= BOX_DEPTH
