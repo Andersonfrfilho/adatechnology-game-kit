@@ -166,6 +166,7 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
 
   // the right hand: on the pivot of the drawn pistol grip, else under the receiver at the grip's x
   if (parts.holdRight || parts.holdLeft) return namedHold(THREE, model, holderScale)
+  if (parts.spadeGrips) return spadeHold(THREE, model, holderScale)
   let gripAt: THREE_NS.Vector3
   let up: THREE_NS.Vector3
   if (parts.grip) {
@@ -218,6 +219,23 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
     scale: holderScale,
     grip: HAND_HOLD.closed,
     gripLeft: HAND_HOLD.forend,
+  }
+}
+
+/** Both hands on the spade grips at the rear of a mounted gun (`ModelParts.spadeGrips`): each round its handle from the outside, as on a pistol grip, palms facing in. */
+function spadeHold(THREE: Three, model: WeaponModel, holderScale: number): Hold {
+  const { inner, parts } = model
+  const spades = parts.spadeGrips
+  const up = V(THREE, 0, 1, 0)
+  const side = HAND_HOLD.gripHalfWidth + HAND_HOLD.palm
+  const on = (at: readonly [number, number, number], outward: 1 | -1): HandAnchor => ({ part: inner, offset: V(THREE, at[0], at[1] + HAND_HOLD.gripUp, at[2] + outward * side), quaternion: gripFrame(THREE, up, outward) })
+  return {
+    right: spades ? on(spades.right, 1) : null,
+    left: spades ? on(spades.left, -1) : null,
+    leftMagazine: null,
+    scale: holderScale,
+    grip: HAND_HOLD.closed,
+    gripLeft: HAND_HOLD.closed,
   }
 }
 

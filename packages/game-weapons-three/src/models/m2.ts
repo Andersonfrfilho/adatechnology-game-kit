@@ -15,6 +15,9 @@ export function buildM2(kit: ModelKit): BuiltModel {
   cylinderX(group, 0.022, 0.05, M.dark, 1.69, 0.01, 0, 16)
   box(group, 0.04, 0.09, 0.03, M.wood, 0.05, -0.02, 0.05)
   box(group, 0.04, 0.09, 0.03, M.wood, 0.05, -0.02, -0.05)
+  parts.spadeGrips = { right: [0.05, -0.02, 0.05], left: [0.05, -0.02, -0.05] }
+  // worked from its tripod by the spade grips: the gunner stands behind it, both hands ahead of the body (`carry: 'mounted'`), never with a stock at the shoulder
+  parts.carry = 'mounted'
   box(group, 0.06, 0.02, 0.12, M.metal, 0.09, -0.02, 0)
   const belt = kit.pivot(group, 0.38, -0.05, -0.12)
   parts.belt = belt

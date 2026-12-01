@@ -119,6 +119,11 @@ export type ModelFamily = 'pistol' | 'revolver' | 'rifle' | 'semiint' | 'semi12'
 export interface ModelParts {
   family: ModelFamily
   /** Where the right hand takes a gun that names it (a rotary gun's rear spade grip, a horizontal handle along z): the top of the handle. */
+  /**
+   * The two spade grips at the rear of a gun worked from a mount (the Browning M2's), in the space of the model's own group: each hand closes round its handle from the outside, the
+   * thumbs on the trigger between them. Points, not nodes: the gallery's model is kept node for node.
+   */
+  spadeGrips?: { readonly right: readonly [number, number, number]; readonly left: readonly [number, number, number] }
   holdRight?: THREE_NS.Object3D
   /** Where the supporting hand takes a gun that names it (the carry handle on top): the top of the handle, the palm on it. */
   holdLeft?: THREE_NS.Object3D
