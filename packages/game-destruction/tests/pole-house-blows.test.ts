@@ -42,6 +42,12 @@ describe('the padrão of the whole house under rifle fire and grenades at its ba
     const moments = h.yields().map((y) => y.moment)
     expect(moments.length, 'the foot is cut and what stands above it leans on its bars').toBeGreaterThan(1)
     expect(moments.at(-1), 'every bar cut through').toBe(0)
+    // the foot above the cut stood on those bars only: it comes down with what stood on it, never left standing over the cut (CLAUDE.md §12)
+    const cut = h.yields()[0]!.point[1]
+    for (const y of [cut + 0.2, 0.7]) {
+      const sight = h.world.raycast([P[0], y, P[2] - 3], [0, 0, 1], 6)
+      expect(sight?.object === 'pole' && sight.part === 'concrete' ? sight.point : null, `nothing of the foot left at ${y.toFixed(2)} m`).toBeNull()
+    }
     expect(Math.abs(h.yields()[0]!.point[1] - 0.12), 'at the height of the rounds').toBeLessThan(0.1)
     expect(h.events.some((e) => e.type === 'expose'), 'the bars show').toBe(true)
     expect(h.events.some((e) => e.type === 'collapse'), 'the pole comes down').toBe(true)

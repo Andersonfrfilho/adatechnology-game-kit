@@ -1,5 +1,13 @@
 # @adatechnology/game-props3d
 
+## 0.3.7
+
+### Patch Changes
+
+- Updated dependencies [a476260]
+  - @adatechnology/game-shapes-three@0.5.0
+  - @adatechnology/game-shapes@0.5.5
+
 ## 0.3.6
 
 ### Patch Changes

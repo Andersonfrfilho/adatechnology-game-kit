@@ -12,7 +12,7 @@ export type LentHands = {
   readonly source: HandTargetSource | null
   /** `ModuleHost.setHandTargets`: lends the source (and the seat) until the returned function is called. */
   lend(source: HandTargetSource | null, seat?: HandSeat): () => void
-  /** Tells the module where the hands ended and answers its targets read again; undefined when it lends no seat (nothing to read again). */
+  /** Tells the module where the hands ended and answers its targets read again when the tool moved; undefined when it did not or lends no seat (nothing to read again). */
   reseat(reached: Parameters<HandSeat>[0]): HandTargets | null | undefined
   /** The hand the first-person arms draw now, in world space and in the frame of `HandPose` (the same object each call); null for arms that do not say. */
   drawnHand(arms: RoomFirstPersonArms | null, side: 'R' | 'L'): HandPose | null
@@ -39,8 +39,7 @@ export const createLentHands = (THREE: typeof THREE_NS): LentHands => {
       }
     },
     reseat(reached) {
-      if (!seat || !source) return undefined
-      seat(reached)
+      if (!seat || !source || !seat(reached)) return undefined
       return source()
     },
     drawnHand(arms, side) {
