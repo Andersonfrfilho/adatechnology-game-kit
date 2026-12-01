@@ -34,6 +34,18 @@ export const oneHandCarryPose = (hand: ToolHand, shoulder: readonly number[], ya
   return sideGrip(hand, [at(0), (shoulder[1] ?? 0) - OFF_HAND.down, at(2)], yaw)
 }
 
+/** A thing carried by its handle (a bucket): the arm hangs at the side, the hand by the hip a little out from the leg and a little ahead (m). */
+const HANGING = { down: 0.6, out: 0.1, ahead: 0.05 } as const
+
+/** Where a hand holds a thing it carries hanging from its handle: the arm down at the side of the body, the hand by the hip. */
+export const hangingCarryPose = (hand: ToolHand, shoulder: readonly number[], yaw: number): HandPose => {
+  const forward = forwardOf(yaw)
+  const right = rightOf(yaw)
+  const out = hand === 'R' ? HANGING.out : -HANGING.out
+  const at = (i: 0 | 2): number => (shoulder[i] ?? 0) + forward[i] * HANGING.ahead + right[i] * out
+  return sideGrip(hand, [at(0), (shoulder[1] ?? 0) - HANGING.down, at(2)], yaw)
+}
+
 /** Where the left hand holds a thing it carries alone: low and ahead of the left shoulder. */
 export const offHandCarryPose = (shoulder: readonly number[], yaw: number): HandPose => oneHandCarryPose('L', shoulder, yaw)
 

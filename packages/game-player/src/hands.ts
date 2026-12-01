@@ -23,9 +23,17 @@ export interface HandWeapon {
 export interface HandsRules {
   /** A thing up to `maxKg` whose longest side is up to `maxLength` metres goes in one hand; anything bigger or heavier takes both. */
   readonly oneHand: { readonly maxKg: number; readonly maxLength: number }
+  /**
+   * A thing with a carry handle (a bucket of water, a jerrycan, a toolbox) hangs from one hand by it up to `maxKg`, whatever its size. Optional, so rules written
+   * before it keep working: without it the default (`HANDS_BY_HANDLE`) holds.
+   */
+  readonly byHandle?: { readonly maxKg: number }
 }
 
-export const HANDS_DEFAULTS: HandsRules = { oneHand: { maxKg: 4, maxLength: 0.7 } }
+/** How much a hand carries by a handle when the rules say nothing of it: a 20 L jerrycan full, a bucket of water. */
+export const HANDS_BY_HANDLE = { maxKg: 25 } as const
+
+export const HANDS_DEFAULTS: HandsRules = { oneHand: { maxKg: 4, maxLength: 0.7 }, byHandle: HANDS_BY_HANDLE }
 
 /** The slot a weapon goes to when the body wears none of its own (or it is taken): a long gun with no sling goes across the back, a second handgun or knife into the belt. */
 export const SLOT_FALLBACKS: Readonly<Record<string, readonly string[]>> = { sling: ['back'], hip: ['belt'] }
@@ -67,8 +75,9 @@ export interface PlanHandsParams {
   readonly fallbacks?: Readonly<Record<string, readonly string[]>>
 }
 
-/** How many hands it takes to carry a thing of `massKg` and `size` (metres, any order). */
-export function interactionHandsFor(thing: { readonly massKg: number; readonly size?: readonly number[] }, rules: HandsRules = HANDS_DEFAULTS): 1 | 2 {
+/** How many hands it takes to carry a thing of `massKg` and `size` (metres, any order); by its carry handle (`handle`), one up to `byHandle.maxKg`. */
+export function interactionHandsFor(thing: { readonly massKg: number; readonly size?: readonly number[]; readonly handle?: boolean }, rules: HandsRules = HANDS_DEFAULTS): 1 | 2 {
+  if (thing.handle) return thing.massKg > (rules.byHandle ?? HANDS_BY_HANDLE).maxKg ? 2 : 1
   const longest = Math.max(0, ...(thing.size ?? []))
   return thing.massKg > rules.oneHand.maxKg || longest > rules.oneHand.maxLength ? 2 : 1
 }

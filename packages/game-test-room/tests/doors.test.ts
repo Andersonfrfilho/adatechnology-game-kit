@@ -145,6 +145,21 @@ describe('opening by hand', () => {
     expect(poses.some((pose) => pose !== null && pose !== undefined)).toBe(true)
   })
 
+  it('with a pistol in the right hand the left hand opens the door: the pistol stays in its hand (owner, 2026-11-24: the free hand works)', () => {
+    const { room, so } = setup()
+    const shoulders = { R: new THREE.Object3D(), L: new THREE.Object3D() }
+    room.setAvatar({ root: new THREE.Group(), update: () => undefined, reach: () => undefined, shoulder: (side: 'R' | 'L') => shoulders[side] })
+    room.setTool('glock_17')
+    const gun = { R: { position: [0.2, 1.4, -2.9] as [number, number, number], quaternion: [0, 0, 0, 1] as [number, number, number, number] }, grip: 1 }
+    room.loadModule({ id: 'gun', name: 'Gun', group: 'Test', items: () => [], attach: (lent) => lent.setHandTargets?.(() => gun) ?? (() => undefined) })
+    room.look([0.2, 1.7, -2.6], [0.2, 1.1, -3.74])
+    expect(room.useLeaf(so.objectId)).toBe(true)
+    run(room, 0.6)
+    const targets = room.handState().targets
+    expect(targets?.L).toBeTruthy()
+    expect(targets?.R).toEqual(gun.R)
+  })
+
   it.each([['open', 'pull'], ['close', 'push']] as const)('the hand never stretches off the handle: %s (the leaf is %sed), it lets go or shoves at the reach limit and the leaf still gets to its goal', (way, kind) => {
     const { room, so, door } = setup()
     room.setAvatar({ root: new THREE.Group(), update: () => undefined, reach: () => undefined })

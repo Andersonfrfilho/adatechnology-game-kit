@@ -8,6 +8,7 @@ import type { BoxHalves, Support } from './fragment-support'
 import { FragmentInstances } from './fragment-instances'
 import type { FragmentInstanceStats } from './fragment-instances'
 import { FRAGMENT_SHAPE_VARIANTS, buildBrokenBoardGeometry, buildLumpGeometry, buildRubbleGeometry, buildSliverGeometry, buildVeneerGeometry } from './fragment-shapes'
+import { buildBentSheetGeometry, buildPlateGeometry, buildStripGeometry, isThinFragment } from './fragment-shapes-thin'
 import { createRng, hashString } from './math'
 import { PoseTrail } from './pose-trail'
 import { clipConvex, isOverSupport, planHull } from './support-hull'
@@ -239,10 +240,13 @@ const BUILDERS: Record<Exclude<SharedShape, 'shard'>, (THREE: typeof THREE_NS, s
   veneer: buildVeneerGeometry,
   board: buildBrokenBoardGeometry,
   rubble: buildRubbleGeometry,
+  plate: buildPlateGeometry,
+  strip: buildStripGeometry,
+  sheet: buildBentSheetGeometry,
 }
 
 /** The shared shapes a fragment can take besides the box: glass shards, wood splinters, MDF lumps, plywood veneer and the torn stub of a broken board. */
-type SharedShape = 'shard' | 'sliver' | 'lump' | 'veneer' | 'board' | 'rubble'
+type SharedShape = 'shard' | 'sliver' | 'lump' | 'veneer' | 'board' | 'rubble' | 'plate' | 'strip' | 'sheet'
 
 /** How far (m) a fragment moves before what is under it is measured again. */
 const FLOOR_REMEASURE = 0.5
@@ -498,6 +502,12 @@ export class FragmentSystem {
     if (f.shape === 'chunk' && form === 'granules') return this.sharedGeometry('lump', seed)
     if (f.shape === 'scrap' && form === 'plies') return this.sharedGeometry('veneer', seed)
     if (f.shape === 'slab' && (form === 'slivers' || form === 'plies')) return this.sharedGeometry('board', seed)
+    // a thin piece of plastic cracks into flat plates, of cloth or paper tears into ribbons, of sheet metal into bent jagged pieces: never the cut box of a solid
+    // block; a thick lump of the same material (a block of steel, a chunk of solid plastic) is no sheet, and stays a block
+    const thin = isThinFragment(f.size)
+    if (thin && form === 'plates') return this.sharedGeometry('plate', seed)
+    if (thin && form === 'strips') return this.sharedGeometry('strip', seed)
+    if (thin && form === 'sheets') return this.sharedGeometry('sheet', seed)
     // whole bricks and blocks that came out at their joints keep their faces (a laid unit is a brick, not a broken lump); a broken face of it is rubble
     if (f.shape === 'chunk' && !f.unit && this.o.crumbles?.(f.material)) return this.sharedGeometry('rubble', seed)
     return this.box
@@ -534,7 +544,7 @@ export class FragmentSystem {
     const opaque = this.materialFor('warm', 0x808080, false)
     const glass = this.materialFor('warm', 0x808080, true)
     const geometries = [this.box, ...Array.from({ length: SHARD_SHAPES }, (_, index) => this.shardGeometry(index))]
-    const shaped = (['sliver', 'lump', 'veneer', 'board', 'rubble'] as const).flatMap((shape) => Array.from({ length: FRAGMENT_SHAPE_VARIANTS }, (_, index) => this.sharedGeometry(shape, index)))
+    const shaped = (['sliver', 'lump', 'veneer', 'board', 'rubble', 'plate', 'strip', 'sheet'] as const).flatMap((shape) => Array.from({ length: FRAGMENT_SHAPE_VARIANTS }, (_, index) => this.sharedGeometry(shape, index)))
     const { geometry, material } = this.markParts()
     // the fragments in flight draw instanced: that program (and its shadow's) is made at load too
     this.warmInstanced?.dispose()
