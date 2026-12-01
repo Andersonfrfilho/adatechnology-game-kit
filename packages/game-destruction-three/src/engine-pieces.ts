@@ -145,8 +145,14 @@ const ROLLING_RESISTANCE = 0.015
 
 /** The radius a body made only of cylinders rolls on (the widest, as `shapeOf` draws each), or undefined when one of its parts is not round. */
 const roundPartsRadius = (parts: readonly PartBox[] | undefined): number | undefined => {
-  if (!parts || parts.length === 0 || !parts.every((part) => part.round && !part.hull)) return undefined
-  return Math.max(...parts.map((part) => (part.half[0] + part.half[2]) / 2))
+  if (!parts || parts.length === 0) return undefined
+  // a plain loop: `topple` asks at every update of every piece awake, and must leave no garbage (§15)
+  let radius = 0
+  for (const part of parts) {
+    if (!part.round || part.hull) return undefined
+    radius = Math.max(radius, (part.half[0] + part.half[2]) / 2)
+  }
+  return radius
 }
 const MU_DYNAMIC = 0.6
 /**
