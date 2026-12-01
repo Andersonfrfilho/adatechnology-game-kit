@@ -220,6 +220,9 @@ describe('a pipe holed at one height bends there and comes down, leaning on what
     expect(heldBy(leaning), 'every bar cut').toBe(0)
     run(5)
     expect(tilt(leaning), 'it went over about the cut, not propped on the foot above it').toBeGreaterThan(60)
+    // once it let go of the hinge and lies down it meets the stub again (CLAUDE.md §12: nothing goes through what is solid): it passes through none of it any more
+    const engine = (renderer as unknown as { pieceSys: { engine: { links: Map<Piece, { through?: readonly number[] }> } } }).pieceSys.engine
+    expect(engine.links.get(leaning)?.through ?? [], 'it passes through nothing once it lies down').toEqual([])
     renderer.dispose()
   })
 })
