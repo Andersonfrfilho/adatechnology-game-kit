@@ -93,4 +93,34 @@ describe('the solids a host declares (`VfxWorld.solid`)', () => {
     expect(against, 'balls of smoke against the wall').toBeGreaterThan(100)
     expect(uncut.length / against, uncut.slice(0, 5).join(', ')).toBeLessThan(0.1)
   })
+
+  it('stop the stones a blast throws at the wall: they bounce off its face, and only the hole lets one through', () => {
+    // a blast 15 cm in front of the wall throws its stones every way: where each comes out of the wall's back face (z = -0.1) to behind it
+    const crossings = (world: VfxWorld): Array<{ x: number; y: number }> => {
+      world.explosion('c4', [0.2, 1.4, 0.15])
+      const last = new Map<object, { x: number; y: number; z: number }>()
+      const crossed: Array<{ x: number; y: number }> = []
+      for (let frame = 0; frame < 180; frame++) {
+        world.update(1 / 60)
+        for (const chunk of world.pools().chunks.items) {
+          const from = last.get(chunk) ?? { x: 0.2, y: 1.4, z: 0.15 }
+          if (from.z >= -0.1 && chunk.z < -0.1) {
+            const t = (from.z + 0.1) / (from.z - chunk.z)
+            const y = from.y + (chunk.y - from.y) * t
+            if (y < 4) crossed.push({ x: from.x + (chunk.x - from.x) * t, y })
+          }
+          last.set(chunk, { x: chunk.x, y: chunk.y, z: chunk.z })
+        }
+      }
+      return crossed
+    }
+    const free = createVfx({ seed: 5, profile: 'high' })
+    expect(crossings(free).length, 'without the wall the stones fly behind it').toBeGreaterThan(0)
+    const walled = createVfx({ seed: 5, profile: 'high' })
+    walled.solid('wall', wall(false))
+    expect(crossings(walled)).toEqual([])
+    const holed = createVfx({ seed: 5, profile: 'high' })
+    holed.solid('wall', wall(true))
+    expect(crossings(holed).filter((at) => !(Math.abs(at.x) < 0.5 && at.y > 1 && at.y < 2))).toEqual([])
+  })
 })
