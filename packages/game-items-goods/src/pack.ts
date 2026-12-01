@@ -8,17 +8,27 @@ import { GOODS_CATEGORIES, GOODS_CONTAINERS, GOODS_HOUSE_POOLS, GOODS_ITEMS, GOO
 
 const KINDS = createGoodsKinds()
 
-/** The item with the seal of its kind underneath (a food tin opens with a can opener or a knife, a drink can by its tab); the item's own seal wins. */
-const withSeal = (item: ItemDef): ItemDef => {
+type PartsOf = { readonly parts?: readonly { readonly id: string; readonly material: string; readonly thickness?: number }[] }
+
+/**
+ * The item with the seal and the parts of its kind underneath: a food tin opens with a can opener or a knife, a drink can by its tab; a plate of the `tableware` kind is
+ * ceramic, a can of the `metal_can` kind steel. The item's own seal wins over the kind's, and its own parts replace the kind's. The parts are what the item breaks as
+ * (`tagForDestruction` of game-items-three reads them), so a kind's material reaches every item drawn from the pack.
+ */
+const withKind = (item: ItemDef): ItemDef => {
   const kind = (item as ItemDef & { kind?: string }).kind
-  const seal = kind && KINDS.has(kind) ? (KINDS.defaults(kind).seal as SealSpec | undefined) : undefined
-  return seal ? { ...item, seal: { ...seal, ...item.seal } } : item
+  if (!kind || !KINDS.has(kind)) return item
+  const defaults = KINDS.defaults(kind)
+  const seal = defaults.seal as SealSpec | undefined
+  const parts = (defaults as PartsOf).parts
+  const own = (item as ItemDef & PartsOf).parts
+  return { ...item, ...(seal ? { seal: { ...seal, ...item.seal } } : {}), ...(!own && parts ? { parts } : {}) } as ItemDef
 }
 
 /** The pack for `createItems({ packs })`: items, the three categories the game adds, 24 places, 17 containers, house pools, use effects and recipes. */
 export const goodsPack: ItemPack = {
   id: 'goods',
-  items: GOODS_ITEMS.map(withSeal),
+  items: GOODS_ITEMS.map(withKind),
   categories: GOODS_CATEGORIES,
   places: GOODS_PLACES,
   containers: GOODS_CONTAINERS,

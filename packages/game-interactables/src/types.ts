@@ -11,7 +11,7 @@
  * (front = +z, origin at the center of the footprint on the floor, meters). `World` converts them with the object's `Transform`.
  */
 
-import type { CarryHands, Thumbnail } from '@adatechnology/game-contracts'
+import type { BodyGesture, CarryHands, Thumbnail } from '@adatechnology/game-contracts'
 import type { PartPhysics } from './part-physics'
 
 export type Vec3 = [number, number, number]
@@ -449,21 +449,24 @@ export interface WashUseSpec {
 }
 
 /**
- * Drinking from a fixture (`do: 'drink'`): the hand takes the vessel it needs (a cup in the hand or within reach), holds it under the fixture while it runs until it is
- * nearly full (`fillClip`), the fixture is closed, the vessel is drunk from (`clip`) and put back where it was.
+ * Drinking at a fixture (`do: 'drink'`), one of two ways:
+ * - `from: 'vessel'`: with the vessel the player holds (whatever the host says holds liquid, `ItemControlsHost.vesselAt`; one on the counter is taken first, as anything
+ *   is): the fixture is opened, the vessel held under it fills nearly full (`fillClip`), the fixture is closed and the vessel is drunk from (`clip`).
+ * - `from: 'hands'`: with both hands free: the fixture is opened, the body bends over it and drinks the water caught in its cupped hands (`clip`), the rest running off
+ *   through the fingers, and the fixture is closed.
  */
 export interface DrinkUseSpec {
   readonly id: string
   readonly do: 'drink'
+  readonly from: 'vessel' | 'hands'
   readonly fixture: string
-  readonly needs: readonly UseNeed[]
   readonly clip: string
   readonly label: string
-  /** The hand use while it fills. Default `fill_cup`. */
+  /** The hand use while the vessel fills. Default `fill_cup`. */
   readonly fillClip?: string
   /** Default true. */
   readonly opensFixture?: boolean
-  /** Litres drunk at most (what is left stays in the vessel). Default `DRINK_LITRES`. */
+  /** Litres drunk at most (what is left stays in the vessel). Default `DRINK_LITRES`, or `DRINK_HANDS_LITRES` from the hands. */
   readonly litres?: number
 }
 
@@ -669,6 +672,8 @@ export interface Interactable {
   id: string
   object: string
   kind: Action['do']
+  /** What the body does to work it (`GESTURE_OF_ACTION`; CLAUDE.md §18): absent when the host does it with a move of its own (a leaf, a seat, a take). */
+  gesture?: BodyGesture
   pos: Vec3
   radius: number
   /** Current localized prompt as one phrase (`verb` + `object`). It never contains a key hint such as "E:"; the host adds its own. */

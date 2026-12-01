@@ -116,8 +116,10 @@ export interface Player {
   readonly engine: boolean
   toggleFly(): boolean
   setFly(enabled: boolean): void
-  /** Whether the player is crouched (a crouch key tapped or held): the eye sinks and the walk slows. */
+  /** Whether the player is crouched (a crouch key tapped or held, or the body stoops to work something low): the eye sinks and the walk slows. */
   readonly crouching: boolean
+  /** The body stoops (crouches) while `on`, to reach something low with the hand (a stove's knob, a washing machine's panel), and stands up again after. */
+  stoop(on: boolean): void
   /** Held keys, by `KeyboardEvent.code`. */
   keys: ReadonlySet<string>
   update(dt: number): void
@@ -213,7 +215,8 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   const isCrouchHeld = (): boolean => crouchKeys.some((code) => keys.has(code))
   let crouchLatched = false
   let crouchPress: { held: number; latched: boolean } | null = null
-  const isCrouched = (): boolean => crouchLatched || isCrouchHeld()
+  let stooping = false
+  const isCrouched = (): boolean => crouchLatched || isCrouchHeld() || stooping
   const pressCrouch = (code: string): void => {
     if (crouchKeys.includes(code) && !isCrouchHeld()) crouchPress = { held: 0, latched: crouchLatched }
   }
@@ -499,6 +502,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     get crouching() {
       return isCrouched()
     },
+    stoop: (on) => void (stooping = on),
     keys,
     knock(next) {
       if (locomotion.seated) return

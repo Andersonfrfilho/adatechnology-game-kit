@@ -42,7 +42,30 @@ describe('the padrão of the whole house under rifle fire and grenades at its ba
     const moments = h.yields().map((y) => y.moment)
     expect(moments.length, 'the foot is cut and what stands above it leans on its bars').toBeGreaterThan(1)
     expect(moments.at(-1), 'every bar cut through').toBe(0)
+    // the foot above the cut stood on those bars only: it comes down with what stood on it, never left standing over the cut (CLAUDE.md §12)
+    const cut = h.yields()[0]!.point[1]
+    for (const y of [cut + 0.2, 0.7]) {
+      const sight = h.world.raycast([P[0], y, P[2] - 3], [0, 0, 1], 6)
+      expect(sight?.object === 'pole' && sight.part === 'concrete' ? sight.point : null, `nothing of the foot left at ${y.toFixed(2)} m`).toBeNull()
+    }
     expect(Math.abs(h.yields()[0]!.point[1] - 0.12), 'at the height of the rounds').toBeLessThan(0.1)
+    expect(h.events.some((e) => e.type === 'expose'), 'the bars show').toBe(true)
+    expect(h.events.some((e) => e.type === 'collapse'), 'the pole comes down').toBe(true)
+    expect(h.world.fixedInPlace('pole')).toBe(true)
+  })
+
+  it('rifle rounds fired from a standing man 2.2 m off, down at 30 cm up its foot, cut it as well: where the blocks they broke out at the front lie under ones out at the back, no concrete stands on concrete and the pole comes down', () => {
+    const h = setUp()
+    const eye: Vec3 = [P[0], 1.6, P[2] - 2.2]
+    for (let i = 0; i < 160 && !h.events.some((e) => e.type === 'collapse'); i++) {
+      const at: Vec3 = [P[0], 0.3 + 0.006 * (i % 4), P[2]]
+      const d: Vec3 = [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]
+      const l = Math.hypot(...d)
+      h.world.shoot(eye, [d[0] / l, d[1] / l, d[2] / l], RIFLE.energy, RIFLE.caliber, 'test')
+      h.settle(0.05)
+    }
+    expect(h.yields().length, 'the foot gives where it was cut').toBeGreaterThan(0)
+    expect(Math.abs(h.yields()[0]!.point[1] - 0.3), 'at the height of the rounds').toBeLessThan(0.1)
     expect(h.events.some((e) => e.type === 'expose'), 'the bars show').toBe(true)
     expect(h.events.some((e) => e.type === 'collapse'), 'the pole comes down').toBe(true)
     expect(h.world.fixedInPlace('pole')).toBe(true)

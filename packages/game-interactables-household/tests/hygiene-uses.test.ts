@@ -177,3 +177,30 @@ describe('washing follows the body and the catalogue', () => {
     expect(room.parts.get('tap_handle')).toBe(0)
   })
 })
+
+describe('washing needs the body to show it and the hands to do it', () => {
+  const stocked = () => fakeRoom([{ objectId: 'b', itemId: 'soap', remaining: 1 }, { objectId: 's', itemId: 'shampoo', remaining: 1 }, { objectId: 'e', itemId: 'toothbrush', remaining: 1 }, { objectId: 't', itemId: 'toothpaste', remaining: 1 }])
+  const hygiene = [['shower', 'lather_body'], ['shower', 'shampoo_hair'], ['sink_bathroom', 'wash_hands'], ['sink_bathroom', 'brush_teeth']] as const
+
+  it('offers no washing to a body that cannot play it (no hand uses): the action would end with nothing moving', () => {
+    for (const [type, use] of hygiene) {
+      const controls = controlsOf(type)
+      const room = stocked()
+      if (type === 'shower') expect(controls.run('object:use_shower', room.host).ok).toBe(true)
+      const { playUse: _, ...withoutBody } = room.host
+      expect(entry(controls, withoutBody, use), `${type} ${use}`).toMatchObject({ available: false, reason: 'Não dá para fazer isso aqui: o corpo não tem o movimento' })
+    }
+  })
+
+  it('asks for free hands while a weapon is in them', () => {
+    for (const [type, use] of hygiene) {
+      const controls = controlsOf(type)
+      const room = stocked()
+      if (type === 'shower') expect(controls.run('object:use_shower', room.host).ok).toBe(true)
+      const armed: Host = { ...room.host, hand: () => ({ id: 'pistol_1', name: 'pistola' }) as unknown as ReturnType<Host['hand']>, handsFree: () => false }
+      expect(entry(controls, armed, use), `${type} ${use}`).toMatchObject({ available: false, reason: 'Precisa das mãos livres' })
+      expect(entry(controls, room.host, use)?.available, `${type} ${use}`).toBe(true)
+    }
+  })
+})
+

@@ -25,7 +25,7 @@ import type { PieceSpan, RestingLoad } from './engine-load'
 import { createEngineRayBroadPhase } from './engine-rays'
 import { EngineStatics } from './engine-statics'
 import type { StaticSolid } from './engine-statics'
-import { HINGE_RELEASE } from './internal'
+import { HINGE_RELEASE, isStillMotion } from './internal'
 import type { PartBox, PieceBody, PieceRound, PieceSweepHit } from './internal'
 import type { GroundTileInfo } from './types'
 import { mergeFlushBoxes } from './merge-flush-boxes'
@@ -110,7 +110,10 @@ interface Footprint {
 /** Side of a tile of ground (m); how far around an awake piece tiles are laid (m). */
 /** Turn (rad/s) that starts a piece leaning on a plastic hinge: the start of its fall only, the steel's moment and its own weight decide the rest. */
 const PLASTIC_LEAN_START = 0.05
-/** Metres round a plastic hinge where the fixed stub of the cut is (up to the seam the part above stood on, a stretch of a member): the piece leaning on the hinge passes through it (`throughCut`). */
+/**
+ * Metres round a plastic hinge the piece leaning on it passes through what is fixed there (`throughCut`) when the host did not name the part the cut is in; when it did, the
+ * piece passes through every body of that part, however far the part reaches above the cut and whenever its bodies are made again.
+ */
 const CUT_REACH = 0.35
 const TILE = 2
 const TILE_MARGIN = 0.5
@@ -167,8 +170,6 @@ const GROUND: Material = { frictionStatic: MU_STATIC, frictionDynamic: MU_DYNAMI
  */
 const tileRollingAt = (rollingAt: (x: number, z: number) => number | undefined, x: number, z: number): number | undefined =>
   rollingAt((Math.floor(x / TILE) + 0.5) * TILE, (Math.floor(z / TILE) + 0.5) * TILE)
-const STILL_SPEED = 0.12
-const STILL_SPIN = 0.45
 const HARD_LANDING = 3
 const SLAM_MIN_SPEED = 2
 const SLAM_BOUNCE = 0.2
@@ -222,6 +223,8 @@ const PUSH_SPIN = 0.3
 /** Corners this close (m) to the lowest one are what it stands on. */
 /** Seconds a slow piece must have been, at every step, faster than ever since it was last fast or asleep to be a fall that is starting, not a piece at rest: half the time a still one takes to sleep (`SLEEP_AFTER`), so the sleep never comes first. */
 const GAINING_SECONDS = 0.25
+/** A piece taken as a point: `isStillMotion` then reads its middle and its turn alone. */
+const NO_REACH: readonly number[] = [0, 0, 0]
 const STEADY_TURN = 0.1
 const STEADY_SECONDS = 1.5
 /** A piece on a narrow support that has not turned for this long (s) is propped by something its contact points do not read as support (a tent of two plates on their edges). */
@@ -510,8 +513,8 @@ export class EnginePieces {
   }
 
   /** What lay on a piece that went is awake again (a sleeping body holds no contact with what is no longer there). */
-  private wakeAround(b: PieceBody, at: readonly number[]): void {
-    const boxes: readonly PartBox[] = b.partBoxes && b.partBoxes.length > 0 ? b.partBoxes : [{ center: [0, 0, 0], half: b.halfExtents }]
+  private wakeAround(b: PieceBody, at: readonly number[], partBoxes: readonly PartBox[] | undefined = b.partBoxes, halfExtents: Vec3 = b.halfExtents): void {
+    const boxes: readonly PartBox[] = partBoxes && partBoxes.length > 0 ? partBoxes : [{ center: [0, 0, 0], half: halfExtents }]
     let reach = 0
     for (const box of boxes) reach = Math.max(reach, Math.hypot(...box.center) + Math.hypot(...box.half))
     reach += WAKE_MARGIN
@@ -1162,6 +1165,9 @@ export class EnginePieces {
   private throughCut(b: PieceBody, link: Link, point: Vec3): void {
     const found = this.overlapped
     this.world.overlapShape({ kind: 'box', half: [CUT_REACH, CUT_REACH, CUT_REACH] }, point, [0, 0, 0, 1], found, BORN_INSIDE)
+    // the stub is the part the cut is in, all of it: a stretch of a member reaches up to the seam the piece above stood on, past the cut by more than any reach
+    const stub = b.hinge?.plastic?.stub
+    if (stub) for (const id of this.statics.ids) if (this.statics.ownerOf.get(id) === stub.object && this.statics.partOf.get(id) === stub.part) found.push(id)
     for (const id of found) {
       if (id === link.id || link.through?.includes(id) || !this.statics.ids.has(id)) continue
       this.world.ignorePair(link.id, id, true)
@@ -1179,8 +1185,9 @@ export class EnginePieces {
       // new one when what was split off leaves it) is passed through anew
       if (b.hinge?.plastic) {
         const held = this.links.get(b)
-        if (held?.through?.some((id) => !this.statics.ids.has(id) && !this.bodyIds.has(id))) {
-          held.through = held.through.filter((id) => this.statics.ids.has(id) || this.bodyIds.has(id))
+        // a body of the stub made again (more of it shot away) is passed through as soon as it is there
+        if (held && (held.through?.some((id) => !this.statics.ids.has(id) && !this.bodyIds.has(id)) || this.statics.changed.size > 0)) {
+          held.through = held.through?.filter((id) => this.statics.ids.has(id) || this.bodyIds.has(id))
           this.throughCut(b, held, b.hinge.point)
         }
         continue
@@ -1297,11 +1304,15 @@ export class EnginePieces {
    * body; the same objects as last time are the same shape, and are not turned into text again: it was a sixth of an update with 200 pieces).
    */
   private reshape(b: PieceBody, link: Link): void {
+    const before = link.shapeFrom
     const from = this.shapeFrom(b)
     link.shapeFrom = from
     const shapeKey = this.shapeKey(b)
     if (!shapeKey.some((x, i) => x !== link.shapeKey[i])) return
     link.shapeKey = shapeKey
+    // a sleeping piece that lost a part (a door of a cabinet broken off) leaves asleep what lay on that part: the engine wakes the piece with its new shape, which
+    // no longer touches it, so nothing wakes it and it hangs in the air (CLAUDE.md §12). What lay where the old shape was wakes, as when a piece goes (`remove`)
+    if (b.sleeping || link.sleeping) this.wakeAround(b, link.pos, before[1] as readonly PartBox[] | undefined, before[0] as Vec3)
     // the piece's mass and moments go with its new shape: left to the engine, they would be the new shape's volume at 1000 kg/m^3
     const inertia = this.inertiaOf(b)
     this.world.setShape(link.id, this.shapeOf(b), inertia ? { mass: b.mass, inertia } : { mass: b.mass })
@@ -1987,8 +1998,12 @@ export class EnginePieces {
     const off = this.v.copy(b.centerV).applyQuaternion(b.root.quaternion)
     b.root.position.set(pos[0] - off.x, pos[1] - off.y, pos[2] - off.z)
     b.root.updateMatrixWorld(true)
+    let swinging = false
     if (!b.sleeping) {
-      const still = b.onGround && !b.tipping && Math.hypot(v[0], v[1], v[2]) < STILL_SPEED && Math.hypot(w[0], w[1], w[2]) < STILL_SPIN
+      const still = b.onGround && !b.tipping && isStillMotion(v, w, b.halfExtents, b.root.quaternion)
+      // slow at its middle while its ends still move: the engine reads three points near the middle of a piece and puts a long one to sleep half-way through a slow
+      // rock (a table 4.4 m long on two legs, 4 cm of sway at its end in half a second), a leg in the air. It is kept awake as a fall that is starting is
+      swinging = b.onGround && !b.tipping && !still && isStillMotion(v, w, NO_REACH)
       // slow, but at every step for `GAINING_SECONDS` faster than it has been since it was last fast or asleep: a fall that is starting (a table going over under
       // what stands on it), not a piece coming to rest (one that rocks as it settles never passes the swing before)
       const motion = v[0] * v[0] + v[1] * v[1] + v[2] * v[2] + w[0] * w[0] + w[1] * w[1] + w[2] * w[2]
@@ -2006,7 +2021,7 @@ export class EnginePieces {
     }
     // only what the kit changed goes back: writing the pose wakes the body and starts its sleep timer again; so does one that is starting to fall too slowly yet for the engine
     // to tell it from one at rest (`gaining`), which must not sleep on the way
-    if (moved || (b.gaining && !b.sleeping)) this.world.setPose(link.id, pos, [this.pose[3], this.pose[4], this.pose[5], this.pose[6]], true)
+    if (moved || ((b.gaining || swinging) && !b.sleeping)) this.world.setPose(link.id, pos, [this.pose[3], this.pose[4], this.pose[5], this.pose[6]], true)
     if (moved) this.world.setVelocity(link.id, [v[0], v[1], v[2]], [w[0], w[1], w[2]])
     // what is written back is what the next update compares against: a change from outside differs from it
     link.pos[0] = pos[0]

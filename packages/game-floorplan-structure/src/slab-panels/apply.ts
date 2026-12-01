@@ -383,6 +383,19 @@ const restThickness = (slab: StructurePart, thickness: number, roof: boolean): v
   slab.mass = Math.max(1, Math.round((slab.aabb[2] - slab.aabb[0]) * (slab.aabb[3] - slab.aabb[1]) * (slab.y1 - slab.y0) * densityOf(slab.material)))
 }
 
+/**
+ * The part of the slab's footprint a panel covers: its rectangle cut to each rectangle of the footprint. A panel is only its own share of the slab (it drew the whole
+ * slab's ceiling when it kept the slab's footprint, one copy per panel, and a hole a panel opened was covered by the copies of the others).
+ */
+function footprintWithin(leaf: Rect, footprint: readonly Rect[]): Rect[] {
+  const out: Rect[] = []
+  for (const r of footprint) {
+    const cut: Rect = [Math.max(leaf[0], r[0]), Math.max(leaf[1], r[1]), Math.min(leaf[2], r[2]), Math.min(leaf[3], r[3])]
+    if (cut[2] - cut[0] > 1e-6 && cut[3] - cut[1] > 1e-6) out.push(cut)
+  }
+  return out
+}
+
 /** Cuts one slab into panels, adds the beams under their edges and the pillars those need; re-points what rested on the slab. */
 function cutSlab(context: Context, slab: StructurePart, wallBoxes: readonly Rect[]): void {
   const { options } = context
@@ -404,7 +417,7 @@ function cutSlab(context: Context, slab: StructurePart, wallBoxes: readonly Rect
   const panels = leaves.map((leaf, k) =>
     make({
       id: `${slab.id}_p${k}`, role: 'slab', material: slab.material, aabb: leaf, y0, y1, floor: slab.floor, ...(slab.cover ? { cover: true } : {}), slab: slab.id,
-      ...(slab.footprint ? { footprint: slab.footprint } : {}),
+      ...(slab.footprint ? { footprint: footprintWithin(leaf, slab.footprint) } : {}),
     }),
   )
   context.parts.splice(context.parts.indexOf(slab), 1, ...panels)

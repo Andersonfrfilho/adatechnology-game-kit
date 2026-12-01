@@ -1,5 +1,39 @@
 # @adatechnology/game-characters-three
 
+## 0.18.0
+
+### Minor Changes
+
+- dfd7dd2: A blade, a club or a tool now stays closed in the fist through the whole blow, in both cameras. The arm stops where a person's does (the wrist turns only so far), and the
+  tool used to keep the turn the arm could not follow, so it spun loose in the hand (30 to 96 degrees in third person) and the brass knuckles stayed behind the punch (25 to 48 cm).
+  `HandSeat` (game-contracts, the second argument of `ModuleHost.setHandTargets`) tells the module where the hands really ended; the room reads it from the body
+  (`RoomAvatar.reached`, from `createPlayerAvatar`'s new `reached`) in third person and from the first-person arms (`RoomFirstPersonArms.handPose`) in first person,
+  the weapons module moves a tool rigid in the hand (`melee`, `tool`) with it, and the body reaches again for the other hand. Aimed weapons keep their aim.
+  The axe, the pickaxe and the spear are held with both hands; the bat's windup goes back over the right shoulder instead of through the face, and the shovel's swing
+  stays within the left arm's reach. `game-test-room` takes the first-person layer pass out of `room.ts` (`first-person-layer.ts`).
+
+### Patch Changes
+
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [a476260]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-shapes-three@0.5.0
+  - @adatechnology/game-characters@0.2.41
+  - @adatechnology/game-audio@0.15.13
+  - @adatechnology/game-render-three@0.5.5
+
+## 0.17.1
+
+### Patch Changes
+
+- dcdac05: In third person the weapon hand keeps the turn of its grip. The gun a body holds stays at the pocket of its shoulder: the first person's rule that raises a gun until its grips are in the eye's view no longer applies with a body holding it (it raised the gun 13 to 19 cm over the shoulder). The body's arm turns its elbow round the line from the shoulder to the wrist to where the forearm's turn and the wrist's bend keep the hand on its grip, instead of giving up the turn: a few steps from where the elbow was the frame before, nothing made per frame. The weapon hand's turn off its grip, held and fired, over the 137 weapons: median 70° to 0°, at most 14°.
+- c790ae1: The wrist limit (`wristAllowedForearm`, `limitHandToForearm`) finds the edge of the wrist's range as the nearest point of the ellipse of the four limits by a fixed bisection instead of a search over 72 points, so the hand no longer jumps along the edge (a sweep of the forearm made jumps of 2.59 rad); `wristAnglesOf` measures the bend as the swing of the hand off the forearm split along the two axes. The limit makes no `Vector3`/`Quaternion` per call (module scratch).
+
 ## 0.17.0
 
 ### Minor Changes

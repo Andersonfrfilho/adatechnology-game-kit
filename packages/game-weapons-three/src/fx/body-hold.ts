@@ -13,7 +13,7 @@ export const BODY_HOLD = {
   /** A shouldered gun's bore runs this far above the shoulder pocket (the cheek on the comb). */
   boreAbove: 0.05,
   /** A handgun's (or a short two-hand gun's) grip: toward the middle of the chest, a little low, at the reach of bent arms. */
-  handgunGrip: [-0.15, -0.04, -0.42],
+  handgunGrip: [-0.13, -0.05, -0.4],
   /** A one-hand tool's grip: low in front of the body, the elbow bent. */
   toolGrip: [0.02, -0.34, -0.3],
   /** A gun in each hand: each grip ahead of its own shoulder, a little in and low, the arms out at the aim (the left one is the mirror, in the left shoulder's frame). */
@@ -29,7 +29,7 @@ export const BODY_HOLD = {
   /** The farthest apart two hands hold a long gun (a support hand past it slides back along the gun, toward the grip). */
   supportSpan: 0.5,
   /** A gun carried at the hip (`carry: 'hip'`): its rear grip low at the right hip, a little ahead of it. */
-  hipGrip: [0.25, -0.5, -0.24],
+  hipGrip: [0.2, -0.4, -0.24],
   /**
    * A tool put away against the body to free its hand (a magazine changed with a tool in each hand): tucked in the front of the belt on its own side, muzzle down and grip forward, its
    * grip here in the frame of the shoulder pocket (the left one mirrored).

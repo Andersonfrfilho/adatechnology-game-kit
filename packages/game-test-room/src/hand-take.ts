@@ -90,12 +90,17 @@ export interface TakenInHandHost {
   pieceOf(objectId: string): Piece | undefined
   /** Closes the hand on the piece with `hands` (the hands and holster rule). */
   grab(objectId: string, piece: Piece, point: Vec3, hands: CarryHands): boolean
+  /**
+   * The id of the catalogue's own item for a goods id (`item_cup` for `cup`), when a loaded module has it: taken, it is that item, with what its module gives it (the
+   * liquid it holds, how it shows dirt, what it spends), not a copy of its drawing.
+   */
+  ownItemOf?(itemId: string): string | undefined
 }
 
 /** `ModuleHost.takeInHand`: the item handed over becomes an object at the place it was taken from, and the hand closes on it. */
 export function createTakenInHand(host: TakenInHandHost): (item: HostTakenItem) => boolean {
   return (item) => {
-    const id = `${TAKEN_ITEM_PREFIX}${item.itemId}`
+    const id = host.ownItemOf?.(item.itemId) ?? `${TAKEN_ITEM_PREFIX}${item.itemId}`
     if (!host.catalog.has(id)) {
       const entry: TestRoomItem = {
         id,

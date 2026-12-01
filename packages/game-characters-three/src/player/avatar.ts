@@ -13,7 +13,7 @@ import {
   walkGait,
 } from '@adatechnology/game-characters'
 import type { GaitProfile, PoseClip, PoseClipEvent, PoseClipRegistry } from '@adatechnology/game-characters'
-import type { HandTargets } from '@adatechnology/game-contracts'
+import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import preset from '../presets/player-avatar.json'
 import { createBodyFoam } from './body-foam'
@@ -26,7 +26,9 @@ import { createRigAnimator } from '../rich/animator'
 import type { PoseTargets, RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
 import { createArmReach, type ReachView } from './arm-reach'
+import { closeTrunk } from './close-trunk'
 import { createEyeClip } from './eye-clip'
+import { neckBendFor } from './gaze-nod'
 import { createHeadHider } from './head-hiding'
 import type { AvatarViewMode } from './head-hiding'
 
@@ -200,6 +202,13 @@ export type PlayerAvatar = {
    * body's own frame so it stays right when the host moves `root` afterwards. With `out` it fills that vector instead of making one.
    */
   eye(out?: THREE_NS.Vector3): THREE_NS.Vector3
+  /**
+   * The eye drawn back until it stands no more than `ahead` metres in front of the body's middle (across the ground), as a person whose face meets something
+   * does: first the neck straightens (the bend of a look down comes off), then the back straightens, the eye turning back about the hips, at most until it
+   * stands over them (as close as the body lets it come). The way back stays in the head and the neck, never in the trunk. The eye itself when it is already that close. With `out`
+   * it fills that vector.
+   */
+  eyeWithin(ahead: number, out?: THREE_NS.Vector3): THREE_NS.Vector3
   /** In 'first' with a camera, the head and neck are not drawn for that camera only (shadows, mirrors and every other camera still see them); 'third' draws them. */
   setView(mode: AvatarViewMode, camera: THREE_NS.Object3D | null, options?: AvatarViewOptions): void
   play(clip: string | PoseClip, options?: PlayPoseOptions): void
@@ -218,6 +227,8 @@ export type PlayerAvatar = {
    * `view` (given on each call, as the camera moves) is for the body seen from its own eyes: the elbows keep their bend and the hands stay out of walls; without it nothing changes.
    */
   reach(targets: HandTargets | null, view?: ReachView | null): void
+  /** Where the hand is after `update` and `reach` (world space, `HandPose`): on its target, or as far as the arm took it, or where a strike's clip has it; null for a hand the last `reach` asked nothing of. */
+  reached(side: 'R' | 'L'): HandPose | null
   /** The foam bubbles drawn now on each surface (`AvatarUpdate.foam`). */
   foam(): Readonly<Record<BodyFoamSurface, number>>
   on(type: 'event', listener: (event: AvatarEvent) => void): () => void
@@ -337,6 +348,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     const built = buildHand({ THREE, add: addMesh, hg, handM: handMaterial, s: side, detailed: true })
     hands.push({ side, hg, fingers: built.fingers as THREE_NS.Object3D[], th: built.th as THREE_NS.Object3D | null })
   })
+  // the hands the last `reach` asked for: only those hold a tool to seat
+  const asked = { R: false, L: false }
   const armReach = createArmReach(THREE, rig, { R: hands.find((hand) => hand.side < 0)!.hg, L: hands.find((hand) => hand.side > 0)!.hg })
   const closeFingers = (hand: ThirdPersonHand, grip: number): void => {
     hand.fingers.forEach((finger, j) => {
@@ -358,6 +371,12 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   eyeSocket.name = 'eye'
   eyeSocket.position.set(BUILDER_EYE[0] + eyeOffset[0], BUILDER_EYE[1] + eyeOffset[1], BUILDER_EYE[2] + eyeOffset[2])
   ;(rig.headG as unknown as THREE_NS.Object3D).children[0]!.add(eyeSocket)
+  // the neck closes the trunk's collar on a whole body and the hips its hem; the first-person view hides the neck and looks under a leaning trunk, so both are closed
+  if (rig.neck) {
+    const trunks: THREE_NS.Mesh[] = []
+    for (const child of (rig.neck as unknown as THREE_NS.Object3D).parent?.children ?? []) if ((child as THREE_NS.Mesh).isMesh && (child as THREE_NS.Mesh).geometry.type === 'LatheGeometry') trunks.push(child as THREE_NS.Mesh)
+    for (const trunk of trunks) closeTrunk(THREE, trunk)
+  }
   // foam on the body goes in before the hiders and the eye clip take their drawables, so the head's foam is hidden from the eyes like the head
   const bodyFoam = createBodyFoam(THREE, {
     root,
@@ -374,6 +393,14 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const hips = (rig.fig as unknown as THREE_NS.Object3D).children.filter((child) => (child as THREE_NS.Mesh).isMesh)
   const eyeClip = createEyeClip(THREE, { roots: [rig.upper as unknown as THREE_NS.Object3D, ...hips, ...rig.legs.map((leg) => leg.g as unknown as THREE_NS.Object3D)], neck: rig.headG as unknown as THREE_NS.Object3D })
   const eyeLocal = new THREE.Vector3()
+  const baseLocal = new THREE.Vector3() // the base of the neck in the body's frame, as `update` left it (`eyeWithin`)
+  const bendAxisLocal = new THREE.Vector3(1, 0, 0) // the axis the neck bends about, in the body's frame
+  const rootInverse = new THREE.Matrix4()
+  const drawn = new THREE.Vector3()
+  const hipLocal = new THREE.Vector3() // the joint the trunk turns on (the hips), in the body's frame, as `update` left it
+  /** The eye with the neck's bend eased off by `ease` radians, in the body's frame. */
+  const easedEye = (ease: number, out: THREE_NS.Vector3): THREE_NS.Vector3 => out.copy(eyeLocal).sub(baseLocal).applyAxisAngle(bendAxisLocal, -ease).add(baseLocal)
+  const across = (point: THREE_NS.Vector3): number => Math.hypot(point.x, point.z)
   let bob = 0 // the vertical bob the gait adds to the hips target, taken off the eye by `1 - eyeBob`
   let hipWithoutBob: number | null = null // the hips' cascade run again on the target with no bob, so the bob left after smoothing can be told apart
 
@@ -425,9 +452,28 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     }
   })()
   const hipHeight = rigMeasures.hipHeight
+  const bendAxis = new THREE.Vector3(1, 0, 0)
+  /** Turns the head and the neck by `angle` about the base of the neck (positive bends forward); the next call with `-angle` takes it back off. */
+  const bendNeck = (angle: number): void => {
+    if (!neckBend || angle === 0) return
+    for (const part of [neckBend.head, neckBend.neck]) {
+      part.position.sub(neckBend.base).applyAxisAngle(bendAxis, angle).add(neckBend.base)
+      part.rotation.x += angle
+    }
+  }
+  // the neck bends at its base, where it meets the trunk (the cervical spine): the head and the neck turn about it, in the frame they both hang from
+  const neckBend = (() => {
+    const neck = rig.neck as unknown as THREE_NS.Mesh | undefined
+    const head = rig.headG as unknown as THREE_NS.Object3D
+    if (!neck || !neck.parent || neck.parent !== head.parent) return null
+    neck.geometry.computeBoundingBox()
+    const base = neck.parent.worldToLocal(neck.localToWorld(new THREE.Vector3(0, neck.geometry.boundingBox!.min.y, 0)))
+    return { base, neck, head, frame: neck.parent }
+  })()
   const legLengths = rigMeasures
   const legSide = (index: number): number => (index === 0 ? 1 : -1) // the shader's `legS`: +1 for the leg at -x (legs[0])
   let cycles = 0 // the game's `player.ph`: gait cycles
+  let nod = 0 // radians the head is bent forward on top of the pose to look down (`neckBendFor`)
   let time = 0
   let fall = 0
   let run: ClipRun | null = null
@@ -811,6 +857,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     update(dt, state = {}) {
       armReach.restore()
       bodyFoam.update(state.foam)
+      bendNeck(-nod)
       const speed = state.speed ?? 0
       const moving = speed >= 0.05 // the game: `spd < 0.05 ? 0 : walkCad(spd)`
       const down = !!state.down
@@ -820,6 +867,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       profile.arm = (running ? 0.55 : WALK_ARM) * gait
       profile.bob = (running ? RUN_BOB : WALK_BOB) * gait * heightScale
       time = cycles / (walkCadence(Math.max(speed, 0)) * (running ? 1.3 : 1))
+      // the trunk's lean starts each update at rest: the gait writes no lean, so the lean of a pose left behind (a crouch, a seat) would stay on the standing body
+      rig.upper.rotation.x = rig.leanBase
       animator.animate(body, time, { speed, height: heightScale })
       bob = rig.fig.position.y - rig.dropBase
       fall = fallSeconds <= 0 ? (down ? 1 : 0) : clamp(fall + (down ? dt : -dt) / fallSeconds, 0, 1)
@@ -862,6 +911,11 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       const cascadeDt = run && !run.clip.loop ? clipDt * clipCascade : dt
       const targetWithoutBob = rig.fig.position.y - bob
       if (smooth) animator.cascade(rig, cascadeDt)
+      // looking down the head bends forward on the neck, as a person's does to see their own body: on top of the pose, smoothed like the head, taken off again
+      // at the start of the next update so the pose and its smoothing never carry it
+      const nodTarget = neckBend && !down && lay === 0 ? neckBendFor(state.pitch ?? 0) : 0
+      nod = smooth ? stepCascade(nod, nodTarget, dt, 'head') : nodTarget
+      bendNeck(nod)
       hipWithoutBob = smooth && hipWithoutBob !== null ? stepCascade(hipWithoutBob, targetWithoutBob, cascadeDt, 'hip') : targetWithoutBob
       bob = rig.fig.position.y - hipWithoutBob
       // the hands close for a punch and open for a shove, whatever the clip is called (a combo has a jab, a cross, a hook, an uppercut); a clip with no impact,
@@ -891,10 +945,45 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       root.updateMatrixWorld(true)
       root.worldToLocal(eyeSocket.getWorldPosition(eyeLocal))
       eyeLocal.y -= (1 - eyeBob) * bob
+      // what `eyeWithin` draws the eye back along: the base of the neck and the axis it bends about, in the body's frame
+      if (neckBend) {
+        root.worldToLocal(neckBend.frame.localToWorld(baseLocal.copy(neckBend.base))).y -= (1 - eyeBob) * bob
+        bendAxisLocal.set(1, 0, 0).transformDirection(neckBend.frame.matrixWorld).transformDirection(rootInverse.copy(root.matrixWorld).invert())
+      }
+      root.worldToLocal((rig.upper as unknown as THREE_NS.Object3D).getWorldPosition(hipLocal))
     },
     eye(out = new THREE.Vector3()) {
       root.updateWorldMatrix(true, false)
       return root.localToWorld(out.copy(eyeLocal))
+    },
+    eyeWithin(ahead, out = new THREE.Vector3()) {
+      root.updateWorldMatrix(true, false)
+      if (across(eyeLocal) <= ahead) return root.localToWorld(out.copy(eyeLocal))
+      const bent = neckBend ? nod : 0
+      const straight = easedEye(bent, drawn)
+      if (across(straight) <= ahead) {
+        // part of the bend comes off: the least that brings the eye that close
+        let low = 0
+        let high = bent
+        for (let i = 0; i < 24; i++) {
+          const middle = (low + high) / 2
+          if (across(easedEye(middle, drawn)) <= ahead) high = middle
+          else low = middle
+        }
+        return root.localToWorld(easedEye(high, out))
+      }
+      // the neck straight, the back straightens: the eye turns back about the hips, keeping its height over the trunk, at most until it stands over them
+      const lean = Math.atan2(straight.z - hipLocal.z, straight.y - hipLocal.y)
+      const leanedBack = (angle: number, into: THREE_NS.Vector3): THREE_NS.Vector3 => into.copy(straight).sub(hipLocal).applyAxisAngle(bendAxisLocal, -angle).add(hipLocal)
+      if (lean <= 0 || across(leanedBack(lean, out)) >= ahead) return root.localToWorld(leanedBack(Math.max(0, lean), out))
+      let low = 0
+      let high = lean
+      for (let i = 0; i < 24; i++) {
+        const middle = (low + high) / 2
+        if (across(leanedBack(middle, out)) <= ahead) high = middle
+        else low = middle
+      }
+      return root.localToWorld(leanedBack(high, out))
     },
     setView: (mode, camera, viewOptions) => {
       headHider.setView(mode, camera)
@@ -914,7 +1003,10 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     hand: (side) => sockets[side],
     slot: (name) => slots[name],
     shoulder: (side) => armOf[side].g as unknown as THREE_NS.Object3D,
+    reached: (side) => (asked[side] ? armReach.handPose(side) : null),
     reach(targets, view) {
+      asked.R = !!targets?.R
+      asked.L = !!targets?.L
       // a clip that drives the arms (a punch) keeps them; one that leaves them (`body`: a shovel's dig) lets the hands stay on the tool
       if ((run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return
       root.updateMatrixWorld(true)

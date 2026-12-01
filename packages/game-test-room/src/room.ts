@@ -11,14 +11,16 @@ import type { Piece } from '@adatechnology/game-destruction-three'
 import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
 import { canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
 import { aimHandUse, HAND_USES } from '@adatechnology/game-items'
-import { createHandItemUse, handUseEffectText, handUsesOf, inEyeFrame, usedItemTargets } from './hand-item-use'
+import { createEmptyUseHands, createHandItemUse, handUseEffectText, handUsesOf, inEyeFrame, usedItemTargets, type RoomUsePlayer } from './hand-item-use'
 import { createHandToolEffects } from './hand-tool-use'
 import { createLeafLocks } from './leaf-locks'
 import { BODY_HEIGHT, KICK_HEIGHT, KICK_MASS, KICK_RESTITUTION, STEP_UP } from './walk-limits'
 import { openingProgress } from './opening-progress'
+import { createEyePlacement } from './eye-placement'
 import { WATER_ENTRY_SPEED, WATER_SPLASH_SOUND, WAVE_GRIP, WAVE_WAKE, waterEntryAlong } from './water-entry'
 import type { WaterEntry } from './water-entry'
-import type { RoomUsePlayer } from './hand-item-use'
+import { createRoomHandWork } from './hand-work'
+import { partInspectOf } from './part-inspect'
 import type { Detonation, MountKind, Shot, TriggerResult, Use, WeaponState } from '@adatechnology/game-weapons'
 import { createItemUse, ITEM_USES, LIQUIDS, resolveStrings as resolveFluidStrings } from '@adatechnology/game-fluids'
 import type { FluidEvent, StainState } from '@adatechnology/game-fluids'
@@ -27,7 +29,7 @@ import { createStaticBatcher } from '@adatechnology/game-render-three'
 import type { StaticBatcher } from '@adatechnology/game-render-three'
 import type { FluidRenderer } from '@adatechnology/game-fluids-three'
 import { checkAnimation, checkBench, sampleClip, checkDestructible, checkSpec, createEnvironmentBus, createRainCover, sealBlock, sealOpener, shotExtras, useToHit } from '@adatechnology/game-contracts'
-import type { AnimationClipSpec, HandPose, HandTargetSource, HandTargets, MuzzleSource, HostEvent, HostTool, ToolHand, ModuleItemUse, TwistStroke, ModuleArea, ModuleBench, HostMovable, ModuleHost, TestableModule, ToolCommand, ToolCommandResult } from '@adatechnology/game-contracts'
+import type { AnimationClipSpec, HandPose, HandTargets, MuzzleSource, HostEvent, HostTool, ToolHand, ModuleItemUse, TwistStroke, ModuleArea, ModuleBench, HostMovable, ModuleHost, TestableModule, ToolCommand, ToolCommandResult } from '@adatechnology/game-contracts'
 import { preciseHeapReader, type Scheduler } from '@adatechnology/game-runtime'
 import { createArena } from './arena'
 import { requireRoomPhysics } from './room-physics'
@@ -65,6 +67,8 @@ import { followHeldTarget } from './held-follow'
 import { createContentsHand, GRAB_REACH } from './contents-take'
 import { createPieceLift, heaviestMaterialOf, liveMassOf, specMassOf } from './piece-lift'
 import { createHeldHands, holsterEventOf } from './held-hands'
+import { createLentHands } from './hand-seat'
+import { createFirstPersonLayer } from './first-person-layer'
 import { twistTargets } from './twist-hand'
 import type { RoomPushRider, RoomPushTarget } from './furniture-push'
 import type { CarryDrag } from './furniture-carry'
@@ -72,6 +76,10 @@ import { createRoomShove } from './furniture-shove'
 import { stepWalkPlan } from './walk-plan'
 import { createAimedActions } from './aimed-actions'
 import { createRoomControls } from './controls-host'
+import { createRoomItems } from './controls-items'
+import { roomBodyOf } from './step-toward'
+import { catalogIdOf, matchItemId } from './controls-items-pick'
+import { roomItemOf } from './module-item'
 import { createSeatKey } from './seat-key'
 import { createSeating } from './seating'
 import type { SeatHolder } from './seating'
@@ -380,6 +388,9 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   const catalogMap = new Map<string, TestRoomItem>()
   for (const i of options.catalog) catalogMap.set(i.id, i)
   const catalog = [...options.catalog]
+// the picture of each tool of the hotbar, by arsenal id: what the modules name (`TestableModule.toolThumbnails`), else the silhouette of the catalogue item that equips it
+const toolThumbnails = new Map<string, string>()
+const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(id) ?? catalog.find((item) => item.weapon === id && item.thumbnail)?.thumbnail
 
   // ---------------------------------------------------------------------------------------------------------------------------------------
   // Names and narration
@@ -903,12 +914,14 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     camera,
     arena: { limit: arenaSize, colliders: standingColliders, ids: standingIds },
     ...(options.doors ? { rules: options.doors } : {}),
-    shoulder: () => {
-      const joint = avatar?.shoulder?.('R')
+    shoulder: (hand) => {
+      const joint = avatar?.shoulder?.(hand)
       if (!joint) return null
       joint.getWorldPosition(doorShoulder)
       return [doorShoulder.x, doorShoulder.y, doorShoulder.z]
     },
+    // the free hand opens the leaf: a weapon or a thing held stays in its hand (owner, 2026-11-24); with both full nothing opens, and the player is told
+    hand: () => handWork.freeHand(),
     pick: () => {
       if (heldPiece && !keyReach) return []
       aim()
@@ -961,8 +974,21 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
 
   // the still meshes of an object draw in one batch per material; a mesh that is hit, moved or swung draws on its own again (createStaticBatcher)
   const batchers = new Map<string, StaticBatcher>()
+  const roomItems = createRoomItems({
+    THREE, entries, fluids, handUses: handUseDefs, pieces: rendererPieces, world, catalog: catalogMap,
+    heldId: () => (heldPiece ? entries.heldId : null),
+    ...roomBodyOf({ player, camera, avatar: () => avatar }),
+    handsFree: () => !heldPiece && !carriedTool && !offTool && (tool.def.id === 'hand' || tool.def.id === 'fists'), // bare hands: nothing held, no weapon or tool
+    quench: (liquid, litres) => (vitals.drank((fluids.liquids.get(liquid)?.drink?.thirst ?? 0) * litres), litres),
+    drawnOf: (root) => wrapped.get(root) ?? root,
+    spawn: (itemId, position, rotationY) => spawn(itemId, position, rotationY).objectId,
+    grab: (objectId, piece) => !heldHands.busy && grabPiece(objectId, piece, v3(piece.root.position)),
+    placeHeld: (point) => placeHeldAt(point),
+    playPose: (def, root, over) => (useItemPlayer && !useItemPlayer.done && useItemPlayer !== over ? null : ((useItemName = def.id), (useItemPlayer = createHandItemUse(def, root)))),
+  })
   const roomControls = createRoomControls({
     THREE,
+    items: roomItems.hostFor,
     rootOf: (objectId) => entries.get(objectId)?.so.root,
     hand: () => handOf(heldPiece && entries.held),
     placeHeld: (point) => placeHeldAt(point),
@@ -971,7 +997,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     leafOpening: (objectId, part) => (leavesOf(objectId).some((leaf) => leaf.part === part) ? doors.opening(objectId, part) : null),
     objects: () => [...entries.values()].map((e) => [e.so.objectId, e.so.root] as const),
     remove: (objectId) => removeEntry(objectId),
-    say: (text) => say(text),
+    say: (text) => (say(text), action('control_said', text)), // what an object did on its own time (a wash, a drink ended) goes to the behaviour log too
   })
   const staticBatchQueue = kit.staticBatchQueue
   const batchObject = (objectId: string, root: THREE_NS.Object3D): void => {
@@ -1604,7 +1630,9 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   /** The first-person arms take the hands of the tool, on the first-person layer, every frame the eye is the view. */
   const updateFirstPersonArms = (dt: number): void => {
     if (!firstPersonArms || cameraMode !== 'first') return
-    firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch })
+    firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch, foam: roomItems.bodyFoam() })
+    // a strike's clip carries the drawn hand (a punch with brass knuckles): the tool goes with it; read after the arms are drawn, never the last frame's hand
+    if (lastHand.stance === 'hold') reseat(lastHand.targets, lent.drawnHand(firstPersonArms, 'R'))
     firstPersonArms.root.traverse((node) => node.layers.set(FIRST_PERSON_LAYER))
   }
   const setCameraMode = (mode: CameraMode): void => {
@@ -1662,91 +1690,22 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     avatar.root.position.set(x, player.drawnFeet, z)
     avatar.root.rotation.set(0, seating.bodyYaw(player.yaw) + Math.PI, 0) // seated, the body keeps the seat's facing while the view turns; the body's front is +z (the three.js way, as the catalogue items), the view looks down -z at yaw 0
     avatarState.clipRate = scheduler.timeScale
+    avatarState.foam = roomItems.bodyFoam()
     avatar.update(dt, avatarState)
     avatar.root.updateMatrixWorld(true)
-    placeEye()
+    placeEye(true)
     if (dt > 0 && thirdActive()) thirdPose(dt) // the boom eases back out only here: the render and the aim read it with dt 0
   }
-  /**
-   * A view a script asked for (`room.look`: scenarios, the test table, the view an area opens on) is kept exactly until the player moves: the body's eye stands ahead and at the
-   * body's own height, and a scripted aim (an axe on a trunk, a punch at a can on the table) is measured from the point it asked for.
-   */
-  let scriptedAt: [number, number] | null = null
-  const lookAt = (eye: Vec3, target: Vec3): void => {
-    player.look(eye, target)
-    scriptedAt = [player.x, player.z]
-  }
-  /** How far short of what stands between the player's middle and the body's eyes (a wall, a wardrobe) the eye stops, metres. */
-  const EYE_CLEARANCE = 0.1
-  const eyeAt = new THREE.Vector3()
-  /**
-   * The body's eyes are the camera of the first-person view and where the room aims, shoots and reaches from in both views; they are ahead of the player's middle (0.2 m standing,
-   * more crouched or down), so they are pulled back toward it out of whatever stands in between.
-   */
-  const placeEye = (): void => {
-    if (!avatar?.eye) return
-    if (scriptedAt) {
-      const [walkX, walkZ] = player.walkIntent
-      if (!walkX && !walkZ && Math.hypot(player.x - scriptedAt[0], player.z - scriptedAt[1]) < 1e-6) return
-      scriptedAt = null
-    }
-    avatar.eye(eyeAt)
-    const dx = eyeAt.x - player.x
-    const dz = eyeAt.z - player.z
-    const ahead = Math.hypot(dx, dz)
-    if (ahead > 1e-4) {
-      const dir: Vec3 = [dx / ahead, 0, dz / ahead]
-      const hit = rayWorld([player.x, eyeAt.y, player.z], dir, ahead + EYE_CLEARANCE)
-      if (hit) {
-        const keep = Math.max(0, hit.distance - EYE_CLEARANCE)
-        eyeAt.set(player.x + dir[0] * keep, eyeAt.y, player.z + dir[2] * keep)
-      }
-    }
-    camera.position.copy(eyeAt)
-    camera.updateMatrixWorld(true)
-  }
+  const { lookAt, placeEye } = createEyePlacement({ THREE, player, avatar: () => avatar, rayWorld: (origin, direction, max) => rayWorld(origin, direction, max), camera })
   // ----- the first-person arms: where the tool in the hands asks them to be (a module lends it), else the carried item, else nothing
-  let handSource: HandTargetSource | null = null
+  const lent = createLentHands(THREE)
   // the muzzle of the weapon a module draws in the hands (`setMuzzleSource`): the shots' tracers and flash leave from there
   let muzzleSource: MuzzleSource | null = null
   // the lens of the tool in the hands (`ModuleHost.setViewmodelFov`): null is the view's own
   let viewmodelFov: number | null = null
-  const firstPersonCamera = new THREE.PerspectiveCamera(72, 1, 0.01, 30)
-  firstPersonCamera.layers.set(FIRST_PERSON_LAYER)
-  let firstPersonPasses = 0
-  /**
-   * The first-person layer over the world: the depth cleared and the lens of the tool, so the gun and its arms never go into a wall and are framed for the eye. Drawn only while
-   * something is on it (first-person arms, or a module that set its lens). The lights are put on the layer now and then, so one added later lights it too.
-   */
-  const drawFirstPersonLayer = (): void => {
-    if (!firstPersonArms && viewmodelFov === null) return
-    const renderer = gl as Partial<THREE_NS.WebGLRenderer>
-    if (typeof renderer.clearDepth !== 'function' || typeof renderer.render !== 'function') return
-    if (firstPersonPasses++ % 60 === 0) {
-      scene.traverse((node) => {
-        if ((node as THREE_NS.Light).isLight) node.layers.enable(FIRST_PERSON_LAYER)
-      })
-    }
-    firstPersonCamera.position.copy(camera.position)
-    firstPersonCamera.quaternion.copy(camera.quaternion)
-    const fov = viewmodelFov ?? camera.fov
-    if (firstPersonCamera.fov !== fov || firstPersonCamera.aspect !== camera.aspect) {
-      firstPersonCamera.fov = fov
-      firstPersonCamera.aspect = camera.aspect
-      firstPersonCamera.updateProjectionMatrix()
-    }
-    firstPersonCamera.updateMatrixWorld()
-    const { autoClear } = renderer
-    const { background, fog } = scene
-    renderer.autoClear = false
-    scene.background = null
-    scene.fog = null
-    renderer.clearDepth()
-    renderer.render(scene, firstPersonCamera)
-    scene.background = background
-    scene.fog = fog
-    renderer.autoClear = autoClear ?? true
-  }
+  // the first-person layer, drawn only while something is on it (first-person arms, or a module that set its lens)
+  const drawLayer = createFirstPersonLayer({ THREE, gl, scene })
+  const drawFirstPersonLayer = (): void => void ((firstPersonArms || viewmodelFov !== null) && drawLayer(camera, viewmodelFov ?? camera.fov))
   // a second camera the room can be drawn from without moving the player's: the arms stay where the player's eye puts them
   let debugView: THREE_NS.PerspectiveCamera | null = null
   let lastHand: { stance: string; triggerFinger: number | null; targets: HandTargets | null } = { stance: 'relaxed', triggerFinger: null, targets: null }
@@ -1770,19 +1729,56 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     aimTurn.setFromEuler(aimEuler.set(player.pitch, player.yaw, 0, 'YXZ'))
     return { position: [pocketAt.x, pocketAt.y, pocketAt.z], quaternion: [aimTurn.x, aimTurn.y, aimTurn.z, aimTurn.w] }
   }
+  const handWork = createRoomHandWork({
+    THREE,
+    camera,
+    player,
+    avatar: () => avatar,
+    down: () => Boolean(player.knocked) || avatarState.down,
+    hands: () => ({ weapon: toolId !== 'hand', offTool: offToolId !== null, held: heldHands.hand, piece: heldPiece !== null }),
+    controlsOf: (objectId) => {
+      const controls = roomControls.of(objectId)
+      return controls ? { controls, host: roomControls.hostOf(objectId) } : null
+    },
+    rootOf: (objectId) => entryOf(objectId)?.so.root,
+    itemIdOf: (objectId) => entryOf(objectId)?.so.itemId,
+    bag: { canBag: (objectId) => bag.canBag(objectId), pickObject: (objectId) => bag.pickObject(objectId) },
+    pushing: () => push.active,
+    action,
+    say: (text) => say(text),
+    t: (key) => t(key),
+  })
+  const gestureHands = handWork.gestures
+  const emptyUseHands = createEmptyUseHands(THREE)
+  const reachView = { camera, keepOutside: { contact: (origin: Vec3, direction: Vec3, maxDistance: number) => rayWorld(origin, direction, maxDistance)?.distance ?? null } }
   const reachAvatar = (): void => {
     const doorHand = doors.handTargets()
-    // a thing used in the weapon hand (a drink) moves the arm by its own pose
-    const carry = useItemPlayer && heldHands.hand === 'R' ? (useInView() && heldPiece ? usedItemTargets(heldPiece.root, gripQuat, useItemPlayer.body) : null) : heldHands.targets
-    const targets = push.active ? null : (doorHand ?? (heldPiece ? (twistHand ?? carry) : (carry ?? handSource?.() ?? null)))
+    // a thing used in the weapon hand (a drink) moves the arm by its own pose, and so does a use with nothing in the hands (water from the cupped hands)
+    const carry = useItemPlayer && !heldPiece ? emptyUseHands(useItemPlayer, camera, player.yaw) : useItemPlayer && heldHands.hand === 'R' ? (useInView() && heldPiece ? usedItemTargets(heldPiece.root, gripQuat, useItemPlayer.body) : null) : heldHands.targets
+    // a control worked by hand (a button, a knob, a switch) puts the free hand on it over what the hands do already (CLAUDE.md §18)
+    // the hand on a leaf is only the working one: the other keeps the weapon or the thing it holds
+    const held = heldPiece ? (twistHand ?? carry) : (carry ?? lent.source?.() ?? null)
+    const targets = push.active ? null : gestureHands.targets(doorHand ? { ...(held ?? {}), ...doorHand } : held)
     lastHand = {
-      stance: push.active || doorHand ? 'hold' : (handStances[toolId] ?? (targets ? 'hold' : 'relaxed')),
+      stance: push.active || doorHand || gestureHands.busy ? 'hold' : (handStances[toolId] ?? (targets ? 'hold' : 'relaxed')),
       triggerFinger: targets?.fingers?.index ?? null,
       targets: push.handTargets() ?? targets,
     }
     if (!avatar?.reach) return
     // the camera is the eye here in both views (the shoulder view only moves it for the render): the same reach in both, so switching views moves no hand
-    avatar.reach(targets, { camera, keepOutside: { contact: (origin, direction, maxDistance) => rayWorld(origin, direction, maxDistance)?.distance ?? null } })
+    avatar.reach(targets, reachView)
+    // in third person the body's hands are the ones seen: the tool rigid in a hand the arm could not bring all the way goes with it, and the hands come to it again
+    if (cameraMode === 'third' && avatar.reached && reseat(targets, avatar.reached('R'))) avatar.reach(lastHand.targets, reachView)
+  }
+  /** Tells the module where the drawn right hand is when its tool is what the hands hold, and takes its targets read again when the tool moved with the hand: true when they were. */
+  const seated: { R: HandPose | null } = { R: null }
+  const reseat = (targets: HandTargets | null, right: HandPose | null): boolean => {
+    seated.R = right
+    const again = !targets || push.active || heldPiece || useItemPlayer || doors.handTargets() ? undefined : lent.reseat(seated)
+    if (again === undefined) return false
+    lastHand.targets = again
+    lastHand.triggerFinger = again?.fingers?.index ?? null
+    return true
   }
   /** Moves the camera to the shoulder view for the render that follows, and answers the function that puts it back. */
   const thirdEuler = new THREE.Euler(0, 0, 0, 'YXZ')
@@ -2986,7 +2982,9 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     },
   }
   const handTake = createHandTake(world, (objectId, piece, point, hands) => grabPiece(objectId, piece, point, hands))
-  const takeInHand = createTakenInHand({ catalog: catalogMap, spawn: (itemId, position) => spawn(itemId, position), pieceOf: (objectId) => rendererPieces.get(objectId), grab: (objectId, piece, point, hands) => grabPiece(objectId, piece, point, hands) })
+  /** The catalogue's own item for a goods id (`item_cup` for `cup`, by `catalogId`), else the item of that very id; never a copy the hand made. */
+  const catalogItemOf = (item: string): TestRoomItem | undefined => [...catalogMap.values()].find((entry) => entry.group !== 'taken' && matchItemId(catalogIdOf(entry.id, entry), [item]) !== undefined)
+  const takeInHand = createTakenInHand({ catalog: catalogMap, spawn: (itemId, position) => spawn(itemId, position), pieceOf: (objectId) => rendererPieces.get(objectId), grab: (objectId, piece, point, hands) => grabPiece(objectId, piece, point, hands), ownItemOf: (item) => (catalogMap.get(item)?.group === 'taken' ? undefined : catalogMap.has(item) ? item : catalogItemOf(item)?.id) })
   const bag = createRoomBag(bagHost, { maxKg: maxCarry, ...(typeof options.inventory === 'object' ? options.inventory : {}) })
   if (bagEnabled) container.appendChild(bag.element)
   const seatKeys = options.seat?.keys ?? ['KeyL']
@@ -3014,13 +3012,9 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       grab: () => void grab(),
       push: () => void (pushByKey = push.begin()),
       open: () => void doors.use(),
-      store: () => void bag.pickToBag(),
+      store: () => handWork.stowAimed(objectId),
       equip,
-      control: (id: string) => {
-        const done = roomControls.of(objectId)?.run(id, roomControls.hostOf(objectId))
-        if (done?.text) action('control', done.text, { objectId, itemId: entryOf(objectId)?.so.itemId, data: { control: id, ok: done.ok } })
-        if (done?.text) say(done.text)
-      },
+      control: (id: string) => handWork.runControl(objectId, id),
     }),
   })
   const actionMenu = aimedActions.menu
@@ -3030,7 +3024,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     catalog,
     inHand: () => ({ R: toolId, L: offToolId }),
     equip: (hand, weapon) => (hand === 'L' ? setOffTool(weapon) : equip(weapon ?? 'hand')),
-    handPose: (hand) => handSource?.()?.[hand] ?? null,
+    handPose: (hand) => lent.source?.()?.[hand] ?? null,
     instant: () => !avatar?.shoulder,
     carried: { get: () => carriedTool, set: (carried) => (carriedTool = carried), putDown: () => putDownTool() },
     place: (item) => bagHost.placeBack({ ...item, state: {} }),
@@ -3077,7 +3071,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       const root = r ? entries.get(r.object)?.so.root : undefined
       return r && root ? { objectId: r.object, root } : null
     },
-    entryOf: (item) => [...catalogMap.values()].find((entry) => entry.id === item || entry.id.endsWith(`_${item}`)),
+    entryOf: (item) => catalogItemOf(item),
     taken: (item, from) => (action('take_contents', t('act.take_contents', { name: item.name, from: nameOf(from) }), { objectId: from, itemId: item.itemId }), takeInHand(item)),
   })
   const grabPiece = (objectId: string, piece: Piece, point: Vec3, hands?: CarryHands): boolean => {
@@ -3097,8 +3091,10 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       return picked
     }
     lift.measure(piece, heldLocal, heldSize)
+    // a thing with a carry handle (a bucket) is taken by it and hangs from the hand
+    const handle = lift.handle(piece, heldLocal)
     // the weapons go off the hands, the hand reaches the thing and closes on it: only then is it held
-    heldHands.begin(hands ?? { massKg: kg, size: [heldSize.x, heldSize.y, heldSize.z] }, { size: [heldSize.x, heldSize.y, heldSize.z], item: () => itemPoseOf(piece.root, heldLocal), taken: () => holdPiece(objectId, piece, point, hands) })
+    heldHands.begin(hands ?? { massKg: kg, size: [heldSize.x, heldSize.y, heldSize.z] }, { size: [heldSize.x, heldSize.y, heldSize.z], handle, item: () => itemPoseOf(piece.root, heldLocal), taken: () => holdPiece(objectId, piece, point, hands) })
     return true
   }
   const holdPiece = (objectId: string, piece: Piece, point: Vec3, hands?: CarryHands): void => {
@@ -3136,13 +3132,13 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   }
 
   const gripQuat = new THREE.Quaternion()
-  /** In first person a thing being used goes by its use's pose before the eye (to the mouth, between the hands) and the hand follows it, instead of the hand carrying it. */
-  const useInView = (): boolean => cameraMode === 'first' && useItemPlayer !== null && heldHands.hand === 'R'
+  /** A thing being used goes by its use's pose before the eye (to the mouth, under a tap) and the hand follows it, in both views: the camera is the eye here in both (`reachAvatar`). */
+  const useInView = (): boolean => useItemPlayer !== null && heldHands.hand === 'R'
   const followHeld = (dt: number): void => {
     const piece = heldPiece
     twistHand = null
     heldHands.update(dt)
-    heldHands.carry({ shoulder: (side) => avatar?.shoulder?.(side).getWorldPosition(pocketAt).toArray() ?? null, yaw: player.yaw, tool: () => handSource?.() ?? null, turn: { yaw: heldYaw, tilt: heldTilt } })
+    heldHands.carry({ shoulder: (side) => avatar?.shoulder?.(side).getWorldPosition(pocketAt).toArray() ?? null, yaw: player.yaw, tool: () => lent.source?.() ?? null, turn: { yaw: heldYaw, tilt: heldTilt } })
     if (!piece) return
     camera.updateMatrixWorld(true)
     const root = piece.root
@@ -3156,7 +3152,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       targetQ.set(placed.quaternion[0], placed.quaternion[1], placed.quaternion[2], placed.quaternion[3])
       gripQuat.copy(targetQ)
       tmpV.set(placed.position[0], placed.position[1], placed.position[2])
-    } else followHeldTarget({ THREE, hand: useInView() ? null : (hand ?? null), carried: heldHands.hand === 'R' ? null : (heldHands.item?.position ?? null), use: useItemPlayer?.pose() ?? null, isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera }, { position: tmpV, target: targetQ, grip: gripQuat })
+    } else followHeldTarget({ THREE, hand: useInView() ? null : (hand ?? null), carried: heldHands.hand === 'R' && !heldHands.hanging ? null : (heldHands.item?.position ?? null), use: useItemPlayer?.pose() ?? null, isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera }, { position: tmpV, target: targetQ, grip: gripQuat })
     const pos = tmpV
     const k = placed ? 1 : Math.min(1, (useItemPlayer ? 30 : 16) * dt)
     const px = root.position.x
@@ -3698,45 +3694,12 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     const r = inspectTarget()
     if (!r) return null
     if (r.object === GROUND_ID) return groundInspect(r)
-    const st = world.state(r.object)
-    const p = world.part(r.object, r.part)
-    if (!st || !p) return null
+    const state = world.state(r.object)
+    const part = world.part(r.object, r.part)
+    if (!state || !part) return null
     const e = entryOf(r.object)
-    const joints = st.joints
-      .filter((j) => j.a === r.part || j.b === r.part)
-      .map((j) => ({
-        id: j.id,
-        kind: dStrings.jointKinds[j.kind] ?? j.kind,
-        tools: JOINT_DEFAULTS[j.kind].tools.map((k) => dStrings.toolKinds[k] ?? k),
-        open: j.open,
-        progress: j.progress,
-      }))
-    const ext = p as unknown as { load?: number; stress?: number }
-    return {
-      object: nameOf(r.object),
-      objectId: r.object,
-      part: r.part,
-      material: S.text[`material.${p.material}`] ?? dStrings.materialNames[p.material] ?? p.material,
-      status: dStrings.partStatus[p.status] ?? p.status,
-      hp: p.hp,
-      maxHp: p.maxHp,
-      temperature: p.temperature,
-      burning: p.burning,
-      char: p.char,
-      melt: p.melt,
-      liters: p.liters,
-      dents: p.dents.length,
-      holes: p.holes.length,
-      cracks: p.cracks.length,
-      mass: p.mass,
-      load: ext.load,
-      stress: ext.stress,
-      joints,
-      note: leafNote(r.distance) ?? e?.item?.note,
-      thumbnail: e?.item?.thumbnail,
-      thumbnailCredit: e?.item?.thumbnailCredit,
-      distance: r.distance,
-    }
+    const info = partInspectOf({ state, part, partId: r.part, strings: dStrings, materialName: (material) => S.text[`material.${material}`] })
+    return { ...info, object: nameOf(r.object), objectId: r.object, note: leafNote(r.distance) ?? e?.item?.note, thumbnail: e?.item?.thumbnail, thumbnailCredit: e?.item?.thumbnailCredit, distance: r.distance }
   }
 
   // ---------------------------------------------------------------------------------------------------------------------------------------
@@ -3783,7 +3746,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   }
   const roomMetricIds: readonly RoomMetricId[] = options.metrics === false ? [] : options.metrics ?? ROOM_METRICS
   const roomMetrics = createRoomMetrics({ gl, destruction: renderer, fluids: fluidView, effects: vfx.world, ids: roomMetricIds, blast: blastSettings.last })
-  const perfChannel = createPerfChannel({ log, t, scheduler, canvas: dom, heap: preciseHeapReader(), gpu: typeof gl.getContext === 'function' ? gpuInfoOf(gl.getContext()) : undefined, programs: () => (gl as { info?: { programs?: readonly unknown[] | null } }).info?.programs?.length ?? 0, counts: () => perfCountsOf({ destruction: renderer, fluids: fluidView, effects: vfx.world, gl, ...(kit.physics.services ? { physics: kit.physics.services.world } : {}) }) })
+  const perfChannel = createPerfChannel({ log, t, scheduler, canvas: dom, heap: preciseHeapReader(), ...(options.perfWork ? { work: { world, THREE, ...(kit.physics.services ? { physics: kit.physics.services.world } : {}) } } : {}), gpu: typeof gl.getContext === 'function' ? gpuInfoOf(gl.getContext()) : undefined, programs: () => (gl as { info?: { programs?: readonly unknown[] | null } }).info?.programs?.length ?? 0, counts: () => perfCountsOf({ destruction: renderer, fluids: fluidView, effects: vfx.world, gl, ...(kit.physics.services ? { physics: kit.physics.services.world } : {}) }) })
   const gpuSwitch = createRoomGpuSwitch({ t, choice: gpuChoice, gpu: typeof gl.getContext === 'function' ? gpuInfoOf(gl.getContext()) : undefined, machine: perfChannel.machineGpus })
   // CLAUDE.md, "Memória": after each clear the GPU counts come back to the scenery; when they keep growing clear after clear the room says so on screen
   const MEMORY_CLEARS = 4
@@ -3929,6 +3892,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     push.step(isPaused ? 0 : dt)
     shoves.step(isPaused ? 0 : dt)
     doors.step(isPaused ? 0 : dt)
+    gestureHands.step(isPaused ? 0 : dt)
     roomControls.update(isPaused ? 0 : dt)
     if (!isPaused) kickLight(dt)
     if (!isPaused) pushByPlayer(dt)
@@ -3982,7 +3946,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   }
   const readHudState = (): HudState => {
     const page = Math.floor(toolIndex / 10)
-    const slots = loadout.slice(page * 10, page * 10 + 10).map((id) => arsenal.name(id))
+    const slots = loadout.slice(page * 10, page * 10 + 10).map((id) => ({ name: arsenal.name(id), thumbnail: thumbnailOfTool(id) }))
     const left = offTool ? ammoText(offTool, num) : ''
     const ammo = `${ammoText(tool, num)}${left ? ` | ${t('hud.left')} ${left}` : ''}`
     return {
@@ -4391,14 +4355,13 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     },
     holdFrame: (hand) => bodyHoldFrame(hand),
     bodySlot: (slot) => (slot === 'hip' || slot === 'belt' || slot === 'back' || slot === 'sling' ? bodySlotPose(avatar?.slot?.(slot)) : null),
-    reachFor: (reach) => (avatar ? doors.reachFor(reach) : reach.onGrip?.()),
-    takeInHand: (item) => takeInHand(item),
-    setHandTargets(source) {
-      handSource = source
-      return () => {
-        if (handSource === source) handSource = null
-      }
+    reachFor: (reach) => void (avatar ? doors.reachFor(reach) : reach.onGrip?.()),
+    // a host without a body leaves the gesture out (ModuleHost.gesture): the module then works the thing at once; with a body, false (and the reason said) when nothing was done
+    get gesture() {
+      return avatar?.shoulder ? handWork.hostGesture : undefined
     },
+    takeInHand: (item) => takeInHand(item),
+    setHandTargets: (source, seat) => lent.lend(source, seat),
     setViewmodelFov(degrees) {
       viewmodelFov = degrees
     },
@@ -4466,30 +4429,10 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       report.problems.push(problem)
     }
     const added = mod.items(locale)
+    for (const [id, thumbnail] of Object.entries(mod.toolThumbnails?.() ?? {})) toolThumbnails.set(id, thumbnail)
     for (const ti of added) {
       yield ti.id
-      const item: TestRoomItem = {
-        id: ti.id,
-        name: ti.name,
-        group: mod.group,
-        build: (T) => ti.build(T) as THREE_NS.Object3D,
-        spec: ti.spec as TestRoomItem['spec'],
-        movable: ti.movable,
-        pushable: ti.pushable,
-        slow: ti.slow,
-        fluid: ti.fluid,
-        seal: ti.seal,
-        use: ti.use,
-        weapon: ti.weapon,
-        physical: ti.physical as TestRoomItem['physical'],
-        impl: ti.impl as TestRoomItem['impl'],
-        animations: ti.animations,
-        seats: ti.seats,
-        sounds: ti.sounds,
-        thumbnail: ti.thumbnail,
-        thumbnailCredit: ti.thumbnailCredit,
-        controls: ti.controls as TestRoomItem['controls'],
-      }
+      const item = roomItemOf(ti, mod.group)
       catalogMap.set(item.id, item)
       const at = catalog.findIndex((c) => c.id === item.id)
       if (at >= 0) catalog[at] = item
@@ -4654,6 +4597,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
         const [hx, hz] = p.surface.halfSize
         restingTops.push({ objectId: so.objectId, minX: p.position[0] - hx, maxX: p.position[0] + hx, minZ: p.position[2] - hz, maxZ: p.position[2] + hz, top: p.surface.height })
       }
+      if (p.dirt !== undefined) roomItems.setDirt(so.objectId, p.dirt)
       return { so, asleep: p.asleep === true }
     })
     for (const { so, asleep } of placed) {
@@ -5144,6 +5088,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       player.update(0)
       push.step(ctx.dt)
       doors.step(ctx.dt)
+      gestureHands.step(ctx.dt)
       followHeld(ctx.dt)
     },
     { phase: 'input', id: 'room.input' },

@@ -4,6 +4,7 @@ import { LIQUIDS } from '@adatechnology/game-fluids'
 
 import data from './data/destruction.json'
 import { itemMakeup, tagMakeupParts } from './makeup'
+import { CUP_FLOOR_SHARE } from './shapes'
 
 /** The destruction material (`game-destruction` id) of each material tag of the kit, for a mesh whose model says nothing else. */
 export const DESTRUCTION_MATERIAL_BY_TAG: Readonly<Record<string, string>> = {
@@ -116,6 +117,34 @@ export function itemContents(subject: ContentsSubject): { readonly container: Co
   return { container, liquid: contents.liquid, liters }
 }
 
+/** The subject of `itemVessel`: an open item drawn as a simple shape, with what it holds to the brim. */
+export interface VesselSubject {
+  /** Metres. */
+  readonly size: readonly [number, number, number]
+  /** Litres to the brim (`container.capacityLiters` of the catalogue). */
+  readonly capacityLiters?: number
+  /** The simple shape it is drawn as (`shapeOf`); undefined when a model is drawn, whose inside floor is not known. */
+  readonly shape?: string
+}
+
+/** Height of the inside floor of each simple shape that is open on top, as a share of its height. */
+const VESSEL_FLOORS: Readonly<Record<string, number>> = { cup: CUP_FLOOR_SHARE }
+
+/**
+ * The empty, open container a vessel is (a cup, a wine glass: `TestableItem.fluid` of the test room), so a tap fills it and the player drinks from it: the capacity
+ * of the catalogue in a cylinder of the item's size less its walls, open as wide as that cylinder. `offset` is the inside floor in the frame `buildItem` draws
+ * (origin at the bottom centre), the point the fluid renderer binds as the container's origin. Undefined for an item that holds nothing or has no inside.
+ */
+export function itemVessel(subject: VesselSubject): { readonly container: ContainerSpec; readonly offset: [number, number, number] } | undefined {
+  const capacity = subject.capacityLiters
+  const floor = subject.shape === undefined ? undefined : VESSEL_FLOORS[subject.shape]
+  if (capacity === undefined || !(capacity > 0) || floor === undefined) return undefined
+  const [width, height, depth] = subject.size
+  const radius = (Math.min(width, depth) / 2) * WALL_SHARE
+  const container: ContainerSpec = { capacity, liters: 0, shape: { kind: 'cylinder', radius, height: height * WALL_SHARE }, opening: radius, closed: false }
+  return { container, offset: [0, height * floor, 0] }
+}
+
 function tagOf(mesh: THREE_NS.Mesh): string | undefined {
   const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material
   const tag = (material?.userData as { tag?: unknown } | undefined)?.tag
@@ -142,6 +171,11 @@ export interface DestructionTagOptions {
   readonly powder?: { readonly color: number }
   /** three.js, for the shapes three only makes from scratch (a cylinder with rings on its ends: `tessellate.cylinder.capRings`). */
   readonly three?: typeof THREE_NS
+  /**
+   * The parts the item's data declares (`{ id, material, thickness? }` of the catalogue): an item of one part (`body`) is all of that material (a wine glass is glass, a
+   * detergent bottle plastic, a sponge foam), whatever tag the model or the simple shape was painted with. The data is the item's truth; the paint is only its look.
+   */
+  readonly parts?: readonly { readonly id: string; readonly material: string; readonly thickness?: number }[]
 }
 
 type CylinderParameters = { radiusTop: number; radiusBottom: number; height: number; openEnded: boolean; thetaStart: number; thetaLength: number }
@@ -255,6 +289,7 @@ export function tagForDestruction(root: THREE_NS.Object3D, options: DestructionT
     return
   }
   const rule = modelId !== undefined ? itemDestruction(modelId) : shapeId !== undefined ? shapeDestruction(shapeId) : undefined
+  const body = options.parts?.length === 1 ? options.parts[0] : undefined
   if (rule?.tessellate) tessellateShapes(root, rule.tessellate, three)
   const solid: THREE_NS.Mesh[] = []
   root.traverse((object) => {
@@ -267,6 +302,10 @@ export function tagForDestruction(root: THREE_NS.Object3D, options: DestructionT
     if (rule?.skinTags?.includes(tag)) {
       mesh.userData.destructionSkin = true
       return
+    }
+    if (body) {
+      mesh.userData.destructionMaterial = body.material
+      if (body.thickness !== undefined) mesh.userData.destructionThickness = body.thickness
     }
     if (rule?.hollow) mesh.userData.hollow = true
     if (powder) mesh.userData.destructionPowder = { color: powder.color }

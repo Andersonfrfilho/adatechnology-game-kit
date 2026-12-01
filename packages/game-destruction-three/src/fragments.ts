@@ -8,6 +8,7 @@ import type { BoxHalves, Support } from './fragment-support'
 import { FragmentInstances } from './fragment-instances'
 import type { FragmentInstanceStats } from './fragment-instances'
 import { FRAGMENT_SHAPE_VARIANTS, buildBrokenBoardGeometry, buildLumpGeometry, buildRubbleGeometry, buildSliverGeometry, buildVeneerGeometry } from './fragment-shapes'
+import { buildBentSheetGeometry, buildPlateGeometry, buildStripGeometry, isThinFragment } from './fragment-shapes-thin'
 import { createRng, hashString } from './math'
 import { PoseTrail } from './pose-trail'
 import { clipConvex, isOverSupport, planHull } from './support-hull'
@@ -239,10 +240,13 @@ const BUILDERS: Record<Exclude<SharedShape, 'shard'>, (THREE: typeof THREE_NS, s
   veneer: buildVeneerGeometry,
   board: buildBrokenBoardGeometry,
   rubble: buildRubbleGeometry,
+  plate: buildPlateGeometry,
+  strip: buildStripGeometry,
+  sheet: buildBentSheetGeometry,
 }
 
 /** The shared shapes a fragment can take besides the box: glass shards, wood splinters, MDF lumps, plywood veneer and the torn stub of a broken board. */
-type SharedShape = 'shard' | 'sliver' | 'lump' | 'veneer' | 'board' | 'rubble'
+type SharedShape = 'shard' | 'sliver' | 'lump' | 'veneer' | 'board' | 'rubble' | 'plate' | 'strip' | 'sheet'
 
 /** How far (m) a fragment moves before what is under it is measured again. */
 const FLOOR_REMEASURE = 0.5
@@ -493,6 +497,12 @@ export class FragmentSystem {
     if (f.shape === 'chunk' && form === 'granules') return this.sharedGeometry('lump', seed)
     if (f.shape === 'scrap' && form === 'plies') return this.sharedGeometry('veneer', seed)
     if (f.shape === 'slab' && (form === 'slivers' || form === 'plies')) return this.sharedGeometry('board', seed)
+    // a thin piece of plastic cracks into flat plates, of cloth or paper tears into ribbons, of sheet metal into bent jagged pieces: never the cut box of a solid
+    // block; a thick lump of the same material (a block of steel, a chunk of solid plastic) is no sheet, and stays a block
+    const thin = isThinFragment(f.size)
+    if (thin && form === 'plates') return this.sharedGeometry('plate', seed)
+    if (thin && form === 'strips') return this.sharedGeometry('strip', seed)
+    if (thin && form === 'sheets') return this.sharedGeometry('sheet', seed)
     // whole bricks and blocks that came out at their joints keep their faces (a laid unit is a brick, not a broken lump); a broken face of it is rubble
     if (f.shape === 'chunk' && !f.unit && this.o.crumbles?.(f.material)) return this.sharedGeometry('rubble', seed)
     return this.box
@@ -529,7 +539,7 @@ export class FragmentSystem {
     const opaque = this.materialFor('warm', 0x808080, false)
     const glass = this.materialFor('warm', 0x808080, true)
     const geometries = [this.box, ...Array.from({ length: SHARD_SHAPES }, (_, index) => this.shardGeometry(index))]
-    const shaped = (['sliver', 'lump', 'veneer', 'board', 'rubble'] as const).flatMap((shape) => Array.from({ length: FRAGMENT_SHAPE_VARIANTS }, (_, index) => this.sharedGeometry(shape, index)))
+    const shaped = (['sliver', 'lump', 'veneer', 'board', 'rubble', 'plate', 'strip', 'sheet'] as const).flatMap((shape) => Array.from({ length: FRAGMENT_SHAPE_VARIANTS }, (_, index) => this.sharedGeometry(shape, index)))
     const { geometry, material } = this.markParts()
     // the fragments in flight draw instanced: that program (and its shadow's) is made at load too
     this.warmInstanced?.dispose()
@@ -1054,7 +1064,15 @@ export class FragmentSystem {
     // a top higher than its bottom that it came to sideways is the side of what stands there: it meets it as a wall, never steps onto it
     if (was && floor > was.y + SUPPORT_GAP && mesh.position.y - ext < floor - SUPPORT_GAP) floor = this.meetSide(f, was)
     this.pileFloor = floor
-    const pile = this.pileUnder(f, mesh.position.y - ext + Math.max(0, -f.vel.y) * dt)
+    let pile = this.pileUnder(f, mesh.position.y - ext + Math.max(0, -f.vel.y) * dt, this.before)
+    // it came sideways into the side of a piece of the pile: it meets it as a wall, back where it was across, as it meets the side of what stands there (`meetSide`)
+    if (this.sideOfPile) {
+      mesh.position.x = this.before.x
+      mesh.position.z = this.before.z
+      f.vel.x *= -WALL_RESTITUTION
+      f.vel.z *= -WALL_RESTITUTION
+      pile = this.pileUnder(f, mesh.position.y - ext + Math.max(0, -f.vel.y) * dt, this.before)
+    }
     const gy = Math.max(floor, pile)
     // lying on the pile with its centre past the edge of what holds it: it slides and turns off that edge
     const tip = pile > floor ? this.offEdge : null
@@ -1240,7 +1258,7 @@ export class FragmentSystem {
    * The top of the debris lying under a falling fragment: a piece lands on the pile, not through it, so two flat pieces never end up inside each other. Only pieces
    * below it count (a resting one keeps its box), those whose top is at or below where the faller's bottom was a step ago plus a small step.
    */
-  private pileUnder(f: Live, bottom: number): number {
+  private pileUnder(f: Live, bottom: number, from?: THREE_NS.Vector3): number {
     const p = f.mesh.position
     const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
     const reachX = Math.abs(e[0]) * f.half.x + Math.abs(e[4]) * f.half.y + Math.abs(e[8]) * f.half.z
@@ -1248,6 +1266,7 @@ export class FragmentSystem {
     const mine = shadowInto(e, f.half, this.mine)
     const lowest = p.y - (Math.abs(e[1]) * f.half.x + Math.abs(e[5]) * f.half.y + Math.abs(e[9]) * f.half.z)
     let top = Number.NEGATIVE_INFINITY
+    this.sideOfPile = false
     // the pieces it lies on (those whose top is the highest under it) and whether one of them is under its centre
     const under = this.under
     under.length = 0
@@ -1259,6 +1278,12 @@ export class FragmentSystem {
       // made overlapping) come apart one on the other instead of one ending inside the other
       const beneath = !other.asleep && other.mesh.position.y < bottom
       if ((box.top > bottom + PILE_STEP && !beneath) || box.top < top - PILE_STEP) continue
+      // but only one it was in already: one it came to sideways in this step (`from`, where it was) is the side of it, and lifted onto its top a scrap falling past
+      // the awake debris of a sofa climbed it top after top, 0.3 to 1.3 m up (property-break, seed 20261128); it meets that side as a wall (`hitWall`) or the next step
+      if (from && box.top > bottom + PILE_STEP && !shadowsOverlap(mine, box.shadow, box.x - from.x, box.z - from.z)) {
+        if (shadowsOverlap(mine, box.shadow, box.x - p.x, box.z - p.z)) this.sideOfPile = true
+        continue
+      }
       // one at its own height holds it only when both stand on the same floor, and only if made before it: the newer lies on the older instead of in its plane, face on
       // face; two side by side in the air, over no floor, never hold each other up
       if (box.bottom >= lowest - SIDE_BY_SIDE && (other.seq > f.seq || box.bottom > this.pileFloor + SUPPORT_GAP)) continue
@@ -1299,6 +1324,8 @@ export class FragmentSystem {
 
   /** Set by `pileUnder`: the way off the edge when the fragment's centre is past what it lies on, else null. */
   private offEdge: { x: number; z: number } | null = null
+  /** Whether `pileUnder`, given where the fragment was, found it came sideways into a piece whose top is above its bottom: the side of that piece. */
+  private sideOfPile = false
 
   /** A sheet in the air: drag slows it to a slow fall, and it sways and turns over as it goes. */
   private flutter(f: Live, dt: number): void {

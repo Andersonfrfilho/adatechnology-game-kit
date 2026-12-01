@@ -74,6 +74,8 @@ export const INSTANT_HANDS: HandsTiming = { stow: 0, sling: 0, drop: 0, reach: 0
 export type TakeRequest = {
   readonly item: () => Pose | null
   readonly size: readonly [number, number, number]
+  /** The middle of its carry handle in its own frame, from its middle (metres): the hand takes it there and it hangs (`gripOnHandle` of game-player). */
+  readonly handle?: readonly [number, number, number] | null
   readonly taken: () => void
 }
 
@@ -108,6 +110,8 @@ export type HeldHands = {
   readonly targets: HandTargets | null
   /** Where the middle of the thing held goes and its turn, from the last `carry`; null while it is not in the hands. */
   readonly item: Pose | null
+  /** The thing is held by its carry handle and hangs from the hand (a bucket): it goes where `item` says in either hand, not at the hand's socket. */
+  readonly hanging: boolean
   /** Draws the carried thing on `layer` (the first-person layer in first person: framed with the arms that hold it), and back on the world's when the hands let go. */
   drawOn(root: THREE_NS.Object3D, layer: number): void
 }
@@ -223,17 +227,20 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
     get item() {
       return item
     },
+    get hanging() {
+      return taking?.grip.hanging === true
+    },
     begin(what, take) {
       if (plan) held.end()
       finishDraws()
-      const hands = typeof what === 'number' ? what : interactionHandsFor(what)
+      const hands = typeof what === 'number' ? what : interactionHandsFor({ ...what, handle: !!take?.handle })
       const now = host.inHand()
       const weaponOf = (id: string | null) => (id ? { id, ...weaponHandsOf(host.arsenal, id) } : null)
       // a slot already holding a weapon takes no other
       const free = held.slots.filter((slot) => ![...away.values()].some((move) => move.slot === slot))
       const next = planHands({ hands, weapons: { R: weaponOf(now.R), L: weaponOf(now.L) }, slots: free })
       plan = next
-      taking = take ? { request: take, grip: gripOfItem(take.size, next.hand === 'L' ? 'L' : 'R'), held: false, from: null } : null
+      taking = take ? { request: take, grip: gripOfItem(take.size, next.hand === 'L' ? 'L' : 'R', take.handle), held: false, from: null } : null
       const timing = timingNow()
       timeline = createTakeTimeline(planTakeSequence(next, { ...(timing ? { timing } : {}), take: take !== undefined }))
       progress = null

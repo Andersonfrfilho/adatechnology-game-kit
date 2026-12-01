@@ -1,5 +1,26 @@
 # @adatechnology/game-urban
 
+## 0.7.10
+
+### Patch Changes
+
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-floorplan@0.6.0
+
+## 0.7.9
+
+### Patch Changes
+
+- Updated dependencies [991b2e8]
+  - @adatechnology/game-vehicles-fleet@12.0.0
+
 ## 0.7.8
 
 ### Patch Changes

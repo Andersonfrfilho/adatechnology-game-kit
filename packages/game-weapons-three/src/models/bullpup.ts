@@ -63,6 +63,10 @@ export function buildBullpup(kit: ModelKit, options: ModelOptions): BuiltModel {
     box(group, 0.026, 0.075, 0.026, body, bodyLength + 0.05, -0.05, 0, 0.1)
   }
   parts.muzzle = kit.mark(group, L + 0.01, 0.012, 0)
-  parts.eject = kit.mark(group, bodyLength * 0.25, 0.005, 0.03)
+  if (options.eject === 'down') {
+    box(group, 0.05, 0.002, 0.024, M.hole, bodyLength * 0.25, -0.0385, 0)
+    parts.eject = kit.mark(group, bodyLength * 0.25, -0.042, 0)
+    parts.ejectSide = 'down'
+  } else parts.eject = kit.mark(group, bodyLength * 0.25, 0.005, 0.03)
   return { group, parts }
 }

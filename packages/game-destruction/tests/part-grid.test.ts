@@ -36,7 +36,7 @@ describe('the grid over the part spheres of a big object', () => {
       const length = Math.hypot(...raw)
       const direction: Vec3 = [raw[0] / length, raw[1] / length, raw[2] / length]
       const maxDistance = ray % 3 === 0 ? Infinity : next() * 10
-      grid.candidates(origin, direction, maxDistance, out)
+      out.length = grid.candidates(origin, direction, maxDistance, out)
       const met = parts.flatMap((part, index) => (sphereMiss(origin, direction, part, maxDistance, 1e-6) ? [] : [index]))
       expect(met.every((index) => out.includes(index))).toBe(true)
       expect([...out].sort((a, b) => a - b)).toEqual(out)
@@ -47,7 +47,7 @@ describe('the grid over the part spheres of a big object', () => {
     const parts: PartSphere[] = []
     for (let i = 0; i < 100; i++) for (let j = 0; j < 30; j++) parts.push({ pos: [i * 0.2, j * 0.06, 0], bound: 0.11 })
     const out: number[] = []
-    buildPartGrid(parts, 1e-6).candidates([5, 0.9, -3], [0, 0, 1], 6, out)
+    out.length = buildPartGrid(parts, 1e-6).candidates([5, 0.9, -3], [0, 0, 1], 6, out)
     expect(out.length).toBeGreaterThan(0)
     expect(out.length).toBeLessThan(parts.length / 10)
   })
@@ -66,7 +66,7 @@ describe('the grid over a wall one brick thick', () => {
       const length = Math.hypot(...raw)
       const direction: Vec3 = [raw[0] / length, raw[1] / length, raw[2] / length]
       const maxDistance = ray % 3 === 0 ? Infinity : next() * 10
-      grid.candidates(origin, direction, maxDistance, out)
+      out.length = grid.candidates(origin, direction, maxDistance, out)
       const met = parts.flatMap((part, index) => (sphereMiss(origin, direction, part, maxDistance, 1e-6) ? [] : [index]))
       expect(met.every((index) => out.includes(index))).toBe(true)
       expect([...out].sort((a, b) => a - b)).toEqual(out)
@@ -77,7 +77,7 @@ describe('the grid over a wall one brick thick', () => {
     const parts: PartSphere[] = []
     for (let i = 0; i < 100; i++) for (let j = 0; j < 80; j++) parts.push({ pos: [i * 0.2, j * 0.06, 0], bound: 0.12 })
     const out: number[] = []
-    buildPartGrid(parts, 1e-6).candidates([10, 2, -3], [0, 0, 1], 6, out)
+    out.length = buildPartGrid(parts, 1e-6).candidates([10, 2, -3], [0, 0, 1], 6, out)
     expect(out.length).toBeGreaterThan(0)
     expect(out.length).toBeLessThan(parts.length / 10)
   })
@@ -97,7 +97,7 @@ describe('the grid in the world', () => {
     const parts: PartSphere[] = Array.from({ length: 70 }, (_, k) => ({ pos: [k * 0.2, 0, 0] as Vec3, bound: 0.1 }))
     parts[5] = { pos: [Number.NaN, 0, 0], bound: 0.1 }
     const out: number[] = []
-    buildPartGrid(parts, 1e-6).candidates([1, 0, -1], [0, 0, 1], 5, out)
+    out.length = buildPartGrid(parts, 1e-6).candidates([1, 0, -1], [0, 0, 1], 5, out)
     expect(out).toEqual(parts.map((_, index) => index))
   })
 })

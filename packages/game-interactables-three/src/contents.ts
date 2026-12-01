@@ -132,7 +132,7 @@ export function createContentsView(THREE: ThreeLib, options: ContentsViewOptions
           const object = buildItem(stack, THREE)
           if (!object) return
           object.name = `contents_${c.id}_${i}`
-          object.userData.contents = { object: objectId, container: c.id, slot: i, item: stack.type, qty: stack.qty }
+          object.userData.contents = { object: objectId, container: c.id, slot: i, item: stack.type, qty: stack.qty, ...(stack.data ? { data: stack.data } : {}) }
           place(object, carrierOf(slot.part), slot, slot.part === undefined ? undefined : partsById.get(slot.part))
           now = { type: stack.type, object }
           drawn.set(key, now)

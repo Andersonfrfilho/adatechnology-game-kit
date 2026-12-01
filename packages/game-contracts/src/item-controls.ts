@@ -38,12 +38,27 @@ export interface ItemControlsHost {
    * counter, the soap on the basin). Null when there is none. A host without items to lend leaves it out (the uses that need one are then unavailable).
    */
   itemAt?(ids: readonly string[]): ReachedItem | null
+  /**
+   * The vessel the player can drink from now: an item whose container is open, takes liquid and holds no things (a glass, a mug, a coffee cup; not a mug with a
+   * toothbrush in it), the one in the hand first, then the nearest clean one within reach. Known by what the item is, never by its name.
+   */
+  vesselAt?(): ReachedItem | null
+  /**
+   * The body steps toward the object-local point `at` for `dt` seconds (up to the sink, to reach under its tap) and turns the eye to it; answers true once it stands
+   * there or the object stops it. A host whose player does not walk leaves it out (the use then reaches from where the body is).
+   */
+  approach?(at: Vec3Tuple, dt: number): boolean
+  /** Both hands are free: nothing held, no weapon or tool in them (what drinking from the cupped hands needs). */
+  handsFree?(): boolean
   /** The items of one of the catalogue `ids` lying inside the object-local box from `from` to `to` (the dishes in a sink's basin). */
   itemsInside?(ids: readonly string[], from: Vec3Tuple, to: Vec3Tuple): readonly ReachedItem[]
   /** Takes one dose (`dose` in the item's own unit, its usual dose when left out) out of a consumable item (detergent, soap, toothpaste). */
   takeDose?(objectId: string, dose?: number): ItemDose
-  /** The player's body plays the hand use `clip` (a hand use of the host's catalogue: `wash_dishes`, `fill_cup`, `drink`), with the item `objectId` in the hand when given. */
-  playUse?(clip: string, objectId?: string): boolean
+  /**
+   * The player's body plays the hand use `clip` (a hand use of the host's catalogue: `wash_dishes`, `fill_cup`, `drink`), with the item `objectId` in the hand when given;
+   * `at` (object-local) is where the use reaches to: the hands bring the glass, the dish or themselves under the stream there (the use's `reach` keys).
+   */
+  playUse?(clip: string, objectId?: string, at?: Vec3Tuple): boolean
   /** The hand takes the item `objectId` (a cup from the counter); false when it cannot. */
   holdItem?(objectId: string): boolean
   /** The item `objectId` goes down, still, at the object-local `point` (a washed plate on the drainboard, the cup back where it was). */
@@ -54,6 +69,11 @@ export interface ItemControlsHost {
   fillItem?(objectId: string, liquid: string, litres: number): number
   /** The player drinks up to `litres` out of the item `objectId`; returns the litres drunk. */
   drinkItem?(objectId: string, litres: number): number
+  /**
+   * The player drinks up to `litres` of `liquid` caught in the cupped hands from a running fixture's stream; the hands are wet and what they do not hold runs off
+   * through the fingers. Returns the litres drunk.
+   */
+  drinkFromHands?(liquid: string, litres: number): number
   /** Scrubs `amount` (0..1 of a full layer) of foam onto `target` (an item's `objectId`, or a part of the body, `BodyWashTarget`: `hands`, `hair`, `mouth`, `body`); returns the foam on it now, 0..1. */
   lather?(target: string, amount: number): number
   /** Runs `flowLps` litres per second of water over `target` for `dt` seconds; returns the foam left on it, 0..1. */
@@ -87,9 +107,21 @@ export interface ItemDose {
   readonly empty: boolean
 }
 
+/**
+ * What the body does to work a control (CLAUDE.md §18: every action has a body animation): the hand reaches the point and `press`es a button, `turn`s a knob or a tap's
+ * handle, `flip`s a rocker or a lever, `strike`s a match at a burner, `pour`s what it holds over a bowl, `put_in` lets what it holds go inside a container, `tip`s a
+ * container over to empty it, `stow`s the thing aimed at into the bag on the body, holds a paper up to the eyes to `read` it, or closes on a pull, a latch or a curtain's edge and
+ * `pull`s it toward the body (a drawer, a cabinet's door, a gate, a curtain drawn).
+ */
+export type BodyGesture = 'press' | 'turn' | 'flip' | 'strike' | 'pour' | 'put_in' | 'tip' | 'stow' | 'read' | 'pull'
+
 /** One control of an object as the host lists it. */
 export interface ItemControl {
   readonly id: string
+  /** What the body does to work it; with `at`, the host's body plays it and runs the control when the hand gets there. Absent: the host runs it at once. */
+  readonly gesture?: BodyGesture
+  /** Where the hand goes, object-local metres (the button, the knob, the inside of the bin). */
+  readonly at?: Vec3Tuple
   /** Localized, the verb first (`Ligar a TV`, `Trocar de canal`). */
   readonly label: string
   /** False when it cannot be used now: the host still lists it, greyed, with `reason`. */

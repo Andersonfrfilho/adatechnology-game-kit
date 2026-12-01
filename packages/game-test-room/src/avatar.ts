@@ -4,7 +4,7 @@
  */
 import type * as THREE_NS from 'three'
 import type { Vec3 } from '@adatechnology/game-destruction'
-import type { HandTargets } from '@adatechnology/game-contracts'
+import type { BodyFoamAmounts, HandPose, HandTargets } from '@adatechnology/game-contracts'
 import { meleeStrikeClips } from '@adatechnology/game-weapons'
 
 export interface RoomAvatarItemUse {
@@ -43,6 +43,8 @@ export interface RoomAvatarState {
   door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null
   /** The world's time scale (slow motion): the body walks in real time, its strikes play at the world's pace, with the tools they swing and the blows they land. */
   clipRate?: number
+  /** Foam on each place of the body while washing (`bodyFoamOf` of game-contracts), 0..1. */
+  foam?: BodyFoamAmounts
 }
 
 /** What the room tells the first-person arms every frame, after the modules have placed the tool in the hands. */
@@ -77,6 +79,11 @@ export interface RoomAvatar {
    * walls) and shoots, aims and reaches from there in both views. Without it the room keeps the player's own eye.
    */
   eye?(out?: THREE_NS.Vector3): THREE_NS.Vector3
+  /**
+   * The eye drawn back to no more than `ahead` metres in front of the body's middle, as the body would draw it (the neck straightening first): the room asks
+   * for it when something stands closer to the middle than the eye. Without it the room slides the eye straight back toward the middle at its height.
+   */
+  eyeWithin?(ahead: number, out?: THREE_NS.Vector3): THREE_NS.Vector3
   /** Hides the head and neck from `camera` while the view is `first` (shadows, mirrors and other cameras keep seeing them). */
   setView?(mode: CameraMode, camera: THREE_NS.Object3D | null, options?: { readonly arms?: boolean }): void
   /**
@@ -94,6 +101,11 @@ export interface RoomAvatar {
    * before the render, with `view` (the eye's camera, and `contact` to keep the hands out of walls) in both views. An avatar without it keeps the hands where its own pose puts them.
    */
   reach?(targets: HandTargets | null, view?: RoomReachView): void
+  /**
+   * Where a hand ended after `reach` (world space, `HandPose`): on its target, short of it or turned from it where the arm stops as a person's does, or where a strike's clip has it; null
+   * for a hand `reach` was not asked to bring. The room tells the module (`HandSeat`), so the tool rigid in that hand goes with it.
+   */
+  reached?(side: 'R' | 'L'): HandPose | null
 }
 
 /** The first-person view the body's hands keep to: the camera, and the room's ray (`contact`) so a hand stops before a wall. */

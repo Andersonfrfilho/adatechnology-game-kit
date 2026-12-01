@@ -936,6 +936,9 @@ importers:
       '@adatechnology/game-items-goods':
         specifier: workspace:^
         version: link:../game-items-goods
+      '@adatechnology/game-weapons':
+        specifier: workspace:^
+        version: link:../game-weapons
       '@adatechnology/golden-tool':
         specifier: workspace:^
         version: link:../../tools/golden
@@ -1024,6 +1027,9 @@ importers:
       '@adatechnology/game-vegetation-species':
         specifier: workspace:^
         version: link:../game-vegetation-species
+      '@adatechnology/game-weapons':
+        specifier: workspace:^
+        version: link:../game-weapons
       '@adatechnology/golden-tool':
         specifier: workspace:^
         version: link:../../tools/golden
@@ -2415,6 +2421,9 @@ importers:
         specifier: workspace:^
         version: link:../game-weapons
     devDependencies:
+      '@adatechnology/game-characters-people':
+        specifier: workspace:^
+        version: link:../game-characters-people
       '@adatechnology/game-characters-three':
         specifier: workspace:^
         version: link:../game-characters-three

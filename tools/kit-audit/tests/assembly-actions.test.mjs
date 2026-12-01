@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { checkActions, clipsOf, menuActions, unionActions } from '../actions.mjs'
+import { checkActions, clipsOf, codeProblemOf, houseActions, menuActions, unionActions } from '../actions.mjs'
 import { assemblyAudit, checkAssembly, rawBuilderHits, sameObjectTypes } from '../assembly.mjs'
 import { actionsAudit } from '../actions.mjs'
 
@@ -39,6 +39,11 @@ test('one-assembly: a plan type the house maps to a household object and the pla
   assert.deepEqual(sameObjectTypes(tables, catalog), ['fridge', 'kitchen_cabinet'])
 })
 
+test('every-action-animated: a member the union names (`| WashUseSpec`) brings the `do` of its own interface, and an unrelated interface does not', () => {
+  const types = "export type UseSpec =\n  | { id: string; do: 'fill' }\n  | WashUseSpec\n  | DrinkUseSpec\n\nexport interface WashUseSpec {\n  readonly id: string\n  readonly do: 'wash'\n  readonly dishes?: { readonly ids: string[] }\n}\n\nexport interface DrinkUseSpec {\n  readonly do: 'drink'\n}\n\nexport interface Other {\n  do: 'not_a_member'\n}"
+  assert.deepEqual(unionActions(types, 'UseSpec'), ['fill', 'wash', 'drink'])
+})
+
 test('every-action-animated: the actions come from the unions, the menu and the item clips', () => {
   const types = "export type UseSpec =\n  | { id: string; do: 'fill'; bowl: string }\n  | { id: string; do: 'relieve' }\n\nexport type Action =\n  | { do: 'toggle_part'; part: string }\n  | { do: 'sit'; seat: string }\n\nexport interface InteractionSpec {\n  action: { do: 'not_a_member' }\n}"
   assert.deepEqual(unionActions(types, 'Action'), ['toggle_part', 'sit'])
@@ -47,17 +52,40 @@ test('every-action-animated: the actions come from the unions, the menu and the 
   assert.deepEqual(clipsOf({ a: { use: { clip: 'drink' } }, b: [{ clip: 'eat_food' }, { clip: 'drink' }] }), ['drink', 'eat_food'])
 })
 
+test('every-action-animated: the house is read too: the doors, gates, lids, curtains, drawers and switches it registers (they escaped the rule before)', () => {
+  const doors = "const e: HouseInteractable = { id: 'door:' + fo.id, type: fo.type === 'steel' ? 'garage_door' : 'door', floor: fo.floor }"
+  const items = "I().items.push({ type: 'gate', id: g.id })\nI().items.push({ type: drawer ? 'drawer' : 'cabinet', id: m.id })\ncolliders.push({ type: 'kit', id })"
+  assert.deepEqual(houseActions([doors, items]), ['cabinet', 'door', 'drawer', 'garage_door', 'gate'])
+  const found = actionsAudit()
+  const houseKeys = [...found.animated, ...found.pending, ...found.open].filter((key) => key.startsWith('house:')).sort()
+  assert.deepEqual(houseKeys, ['house:cabinet', 'house:curtain', 'house:door', 'house:drawer', 'house:garage_door', 'house:gate', 'house:light_switch', 'house:mailbox', 'house:seat', 'house:walk_in_door'])
+})
+
 test('every-action-animated: an action in neither list fails, a pending one that got its animation or is gone is stale, a missing symbol fails', () => {
   const config = {
     sources: {},
-    animated: { 'menu:sit': { animation: 'sits', file: 'seat.ts', symbol: 'createSeating' }, 'menu:open': { animation: 'opens', file: 'door.ts', symbol: 'createRoomDoors' } },
+    animated: { 'menu:sit': { animation: 'sits', file: 'seat.ts', symbol: 'createSeating', test: 'seat.test.ts' }, 'menu:open': { animation: 'opens', file: 'door.ts', symbol: 'createRoomDoors', test: 'door.test.ts' } },
     pending: { 'menu:store': 'no hand', 'menu:sit': 'old', 'menu:gone': 'old' },
   }
-  const result = checkActions(['menu:sit', 'menu:open', 'menu:store', 'menu:new'], config, (file) => file === 'seat.ts')
+  const result = checkActions(['menu:sit', 'menu:open', 'menu:store', 'menu:new'], config, (entry) => (entry.file === 'seat.ts' ? null : 'missing'))
   assert.deepEqual(result.open, ['menu:new'])
   assert.deepEqual(result.missingCode.map((entry) => entry.key), ['menu:open'])
   assert.deepEqual(result.stale.map((entry) => entry.key).sort(), ['menu:gone', 'menu:sit'])
   assert.deepEqual(result.pending, ['menu:store'])
+})
+
+test('every-action-animated: the entry names a function that moves the body and a test that calls it, never a data table or a type', () => {
+  const entry = { animation: 'presses', file: 'gestures.ts', symbol: 'GESTURE_OF_ACTION', test: 'gestures.test.ts' }
+  assert.equal(codeProblemOf(entry, "export const GESTURE_OF_ACTION: Readonly<Record<string, string>> = { toggle_device: 'press' }", 'GESTURE_OF_ACTION'), 'not_code')
+  assert.equal(codeProblemOf({ ...entry, symbol: 'Phase' }, "export type Phase = 'idle' | 'push'", 'Phase'), 'not_code')
+  const hands = { animation: 'presses', file: 'gesture-hands.ts', symbol: 'createGestureHands', test: 'gesture-hands.test.ts' }
+  assert.equal(codeProblemOf(hands, 'export function createGestureHands(deps) {}', 'createGestureHands({ shoulder })'), null)
+  assert.equal(codeProblemOf(hands, 'export function createGestureHands(deps) {}', 'nothing here'), 'untested')
+  assert.equal(codeProblemOf(hands, 'export function other() {}', 'createGestureHands'), 'missing')
+  assert.equal(codeProblemOf({ ...hands, symbol: 'runControl', calls: 'host.gesture' }, 'const runControl = (objectId, id) => {}', 'host.gesture?.({})'), null)
+  assert.equal(codeProblemOf({ ...hands, symbol: 'stowAimed' }, 'const stowAimed = (objectId: string): void => {}', 'stowAimed of the room'), null)
+  assert.equal(codeProblemOf({ ...hands, symbol: 'runControl' }, '  return {\n    runControl(objectId, id) {\n    },\n  }', 'runControl of the room'), null)
+  assert.equal(codeProblemOf({ ...hands, symbol: 'runControl' }, 'const x = { label: "runControl" }', 'runControl'), 'not_code')
 })
 
 test('the repository passes both rules with its lists (the CI runs the same through audit.mjs --check)', () => {

@@ -1,5 +1,63 @@
 # @adatechnology/game-destruction-three
 
+## 1.10.0
+
+### Minor Changes
+
+- c418774: Plástico, papel, tecido, couro, borracha e chapa de metal quebram pela forma do material e não mais em caixas lisas: `SplitForm` ganha `plates` (plástico: placas de trincas retas e cantos vivos), `strips` (tecido, couro, borracha, papel: tiras rasgadas, com as pontas desfiadas e caídas) e `sheets` (aço, alumínio, cobre: pedaço de bordas rasgadas, dobrado num vinco), e o `FragmentSystem` desenha cada uma com formas compartilhadas (`fragment-shapes-thin.ts`). A forma vale só para o fragmento fino (o lado mais fino até um quarto do mais longo, `isThinFragment`): um bloco grosso de aço ou de plástico maciço continua bloco.
+
+### Patch Changes
+
+- 9dab642: Com o passo cortado no giro, o Jolt empurrava para fora de uma sobreposição n vezes mais rápido (a fração dele é por passo): um destroço feito dentro de um armário subia 0,4 m e
+  um galho cortado era jogado da árvore e quebrava no chão. A fração agora é dividida pelo corte, e o empurrão por segundo é o mesmo com ou sem ele. Uma peça dormindo
+  que perde uma parte (a porta de um armário) acorda o que estava sobre essa parte, que antes ficava dormindo no ar.
+- 9dab642: Uma lasca que chega de lado a um destroço acordado encontra o lado dele, como uma parede, e não é mais posta em cima do topo dele. Antes, uma lasca caindo ao lado dos destroços de
+  um sofá quebrado subia de topo em topo, de 0,3 a 1,3 m.
+- 7a446c4: Uma peça nascida dentro de outra (uma lasca de prateleira feita dentro de um livro, destroços soltos numa pilha) é afastada só ela: a que já estava ali fica onde a física a deixou.
+  Antes as duas eram afastadas, e o livro que viajava na estante caindo era empurrado 4 cm para dentro da lateral dela. Um amassado afunda a face atingida e não empurra mais
+  a face de trás para fora do corpo (o livro desenhado crescia 2 cm e entrava na estante deitada sobre ele), e amassado, furo e trinca são desenhados onde foram feitos no objeto,
+  não no ponto do mundo onde ele estava quando o mundo os fez (o livro já tinha voado dali quando o quadro os desenhava). Com isso, a 2000 N·s nenhum livro entra mais numa tábua
+  da estante (até 2,9 cm antes).
+- da7db57: O pilar armado é cortado quando nenhum bloco de uma faixa fica apoiado num bloco da faixa vizinha (tiros de cima tiram um bloco na frente e outro atrás, em alturas seguidas, e o concreto não passa mais a carga), não só quando a faixa inteira sai: o poste de entrada cai com tiros de fuzil disparados de pé na base. A marca assentada numa face curva tem os lados e os anéis calculados pelo tamanho dela e pela curva da face (contorno a menos de 0,2 mm de um círculo), com os triângulos da face separados numa grade para cada vértice testar só os que estão sob ele.
+- 61122e9: The drawing of a part cut through (a pole whose bars were all cut) ends where the world cut it: the `chip` event carries `severed` (the plane), and the renderer cuts the meshes and their solids there (`severGeometry`, `severSolids`), the section closed.
+- 9b4aa81: O que se apoia numa dobradiça plástica passa por todo o toco da parte cortada (todos os corpos fixos dela, mesmo os refeitos depois), não só pelo que está a 35 cm do corte: o poste com os vergalhões cortados no pé de 90 cm tomba em vez de ficar escorado no anel do topo do pé. O corpo fixo de um segundo sólido da mesma malha (chave com '+') responde pela parte que desenha.
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [a476260]
+- Updated dependencies [cde4203]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [7a446c4]
+- Updated dependencies [c418774]
+- Updated dependencies [9dab642]
+- Updated dependencies [da7db57]
+- Updated dependencies [61122e9]
+- Updated dependencies [b9a1ce3]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-destruction@0.37.0
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-shapes-three@0.5.0
+  - @adatechnology/game-physics@0.11.2
+  - @adatechnology/game-terrain@0.9.14
+  - @adatechnology/game-audio@0.15.13
+  - @adatechnology/game-render-three@0.5.5
+  - @adatechnology/game-shapes@0.5.5
+  - @adatechnology/game-vfx-three@0.11.4
+
+## 1.9.2
+
+### Patch Changes
+
+- c090e0b: O chão queimando só redesenha o pedaço quando a queima muda um passo visível (1/64 de fuligem, 1 mm de chão comido), não todo quadro; a chama não monta objeto por célula. O pedaço do chão se preenche sem fazer nada (sem `Math.hypot`, sem caminho de geometria nova dentro do laço), e o ladrilho do chão do motor físico não refaz séries, vistas e máscara a cada ladrilho.
+- 3e98ad6: Revisão do #681: o raio que nasce dentro de um vão só encontra a peça quando é bala, estilhaço ou corpo em voo (mira e oclusão ficam como antes, e o golden de fratura volta ao da main); a peça arremessada usa o mesmo raio de corpo em voo que a granada (`flyingBodyHit`); a marca assentada na face curva testa só os triângulos sob ela (cerca de 1.400 por marca em vez de 11 mil), reaproveita os temporários e não guarda a face depois de desenhar.
+- Updated dependencies [c090e0b]
+- Updated dependencies [3e98ad6]
+- Updated dependencies [991b2e8]
+  - @adatechnology/game-terrain@0.9.13
+  - @adatechnology/game-destruction@0.36.1
+  - @adatechnology/game-vfx@0.20.0
+  - @adatechnology/game-vfx-three@0.11.3
+
 ## 1.9.1
 
 ### Patch Changes
