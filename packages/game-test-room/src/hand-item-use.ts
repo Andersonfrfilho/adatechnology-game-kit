@@ -73,6 +73,32 @@ export const usedItemTargets = (root: THREE_NS.Object3D, grip: THREE_NS.Quaterni
   return { R: right, L: { position: [side.x, side.y, side.z], quaternion }, grip: 1, gripL: 0.6 }
 }
 
+/** How far the fingers close with nothing in the hand (0 open, 1 a fist): a cup that holds water. */
+const CUPPED_GRIP = 0.35
+
+/**
+ * The hands of a use with nothing in them (water drunk from the cupped hands, the hands washed): they go where the use's pose would put an item before the eye,
+ * the same targets `usedItemTargets` gives for one held, so the pose moves the arms in both views. Its objects are its own and reused, frame after frame.
+ */
+export const createEmptyUseHands = (THREE: typeof THREE_NS): ((use: RoomUsePlayer, eye: THREE_NS.Object3D, yaw: number) => HandTargets) => {
+  const anchor = new THREE.Object3D()
+  const grip = new THREE.Quaternion()
+  const turn = new THREE.Quaternion()
+  const tilt = new THREE.Quaternion()
+  const euler = new THREE.Euler()
+  const up = new THREE.Vector3(0, 1, 0)
+  return (use, eye, yaw) => {
+    const pose = use.pose()
+    // the pose is in the eye's frame turned by the body's yaw (x to the right, y up, z back toward the eye), as `followHeldTarget` reads it for a held item
+    turn.setFromAxisAngle(up, yaw)
+    anchor.position.set(pose.position[0], pose.position[1], pose.position[2]).applyQuaternion(turn).add(eye.position)
+    grip.copy(turn).multiply(tilt.setFromEuler(euler.set(pose.rotation[0], pose.rotation[1], pose.rotation[2], 'XYZ')))
+    const hands = usedItemTargets(anchor, grip, use.body)
+    // nothing to close on: the fingers bend only into a cup
+    return { ...hands, grip: CUPPED_GRIP, ...(hands.L ? { gripL: CUPPED_GRIP } : {}) }
+  }
+}
+
 /** The hand use an item offers first (a pill, an apple, soap), unless its liquid is what is eaten or drunk: then the liquid's uses alone. */
 export const handUsesOf = (item: TestRoomItem | undefined, defs: readonly HandUseDef[]): string[] => {
   const clip = item?.use?.clip
