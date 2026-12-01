@@ -65,6 +65,8 @@ export interface WeaponFxOptions {
   contact?: LaserRaycast
   /** Where the body holds the tool (`ModuleHost.holdFrame`): third person draws it there at its real size. */
   bodyHold?: () => HandPose | null
+  /** The places of the body (`ModuleHost.bodySlot`): a pack the body wears (the tanks of a flamethrower) hangs on its `back` while the gun is in the hands. */
+  bodySlot?: (slot: string) => HandPose | null
   /** Where the body holds a tool in the left hand (`ModuleHost.holdFrame('L')`), for the left hand's weapon with a weapon in each hand; without it, a body's left shoulder under the eye. */
   leftBodyHold?: () => HandPose | null
   /** Whether the view is the player's own eye: the gallery's guns are then framed in the view (`VIEW_HOLD`) instead of held on the body. */

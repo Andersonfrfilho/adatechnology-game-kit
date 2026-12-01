@@ -382,6 +382,9 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   const catalogMap = new Map<string, TestRoomItem>()
   for (const i of options.catalog) catalogMap.set(i.id, i)
   const catalog = [...options.catalog]
+// the picture of each tool of the hotbar, by arsenal id: what the modules name (`TestableModule.toolThumbnails`), else the silhouette of the catalogue item that equips it
+const toolThumbnails = new Map<string, string>()
+const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(id) ?? catalog.find((item) => item.weapon === id && item.thumbnail)?.thumbnail
 
   // ---------------------------------------------------------------------------------------------------------------------------------------
   // Names and narration
@@ -3966,7 +3969,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   }
   const readHudState = (): HudState => {
     const page = Math.floor(toolIndex / 10)
-    const slots = loadout.slice(page * 10, page * 10 + 10).map((id) => arsenal.name(id))
+    const slots = loadout.slice(page * 10, page * 10 + 10).map((id) => ({ name: arsenal.name(id), thumbnail: thumbnailOfTool(id) }))
     const left = offTool ? ammoText(offTool, num) : ''
     const ammo = `${ammoText(tool, num)}${left ? ` | ${t('hud.left')} ${left}` : ''}`
     return {
@@ -4445,6 +4448,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       report.problems.push(problem)
     }
     const added = mod.items(locale)
+    for (const [id, thumbnail] of Object.entries(mod.toolThumbnails?.() ?? {})) toolThumbnails.set(id, thumbnail)
     for (const ti of added) {
       yield ti.id
       const item: TestRoomItem = {
