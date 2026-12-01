@@ -182,6 +182,19 @@ dos 69 veículos; no novo passam os 69. `openings.test.ts` deixou de exigir a do
 
 Prints na sala (página de veículos, `open_trunk`): sedã, hatch, SUV e picape de quatro ângulos, antes e depois, em `revisao-carro/` dos arquivos do projeto.
 
+## Vidro quebrado: o efeito é do vidro do carro, não de vitrine (2026-12-01)
+
+Um tiro no para-brisa espalhava 75 cacos azulados de 5 a 18 cm em volta do carro, com o para-brisa ainda inteiro no lugar; no vidro da porta o mesmo
+estouro tocava duas vezes. Causa: o módulo do veículo (`test-area/module.ts`) pedia `glass_burst`, a receita da **vitrine** (vidro recozido), para todo
+evento `hole` e `fracture` de vidro. Um carro não tem vidro recozido: o para-brisa é laminado (trinca e fica na moldura, preso pelo filme) e os outros
+vidros são temperados (a folha inteira vira grãos de poucos milímetros, que o próprio veículo já solta e deixa no chão).
+
+O pedido agora é por tipo de vidro e um por vidro (`glassEffectsOf`): `vehicle_glass_chip` no ponto do tiro num laminado (pó e grãos de até 4 mm, ao
+longo da normal) e `vehicle_glass_shatter` quando um temperado se desfaz (brilhos e pó, sem caco: os grãos são do veículo). As duas receitas moram em
+`game-vfx` (`effects/vehicles/game-effects.ts`). Testes: `game-vehicles-three/tests/glass-effect.test.ts` (com os eventos reais de um tiro no para-brisa
+e na janela do `midsize_sedan`) e `game-vfx/tests/vehicle-effects.test.ts` (nenhum pedaço maior que 5 mm). Print na sala: `revisao-carro/` dos arquivos
+do projeto (`antes-vidro-cacos-de-vitrine.png`, `depois-vidro-parabrisa-sem-cacos-de-vitrine.png`).
+
 ## Vidro embaçado por dentro
 
 Desde 2026-11-05: `createWindshieldMist` (`game-vehicles-three`) põe uma película clara em cada vidro do `context.glass`, **filha do próprio vidro** (desce com a

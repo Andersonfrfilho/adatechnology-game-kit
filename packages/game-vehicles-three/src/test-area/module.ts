@@ -18,6 +18,7 @@ import { createCabinSmoke } from '../cabin-smoke'
 import { createVehicleRainCovers } from '../rain-cover'
 import { bodyworkValues, skinHitSound } from './bodywork-effect'
 import type { VehicleEffectEvent } from './bodywork-effect'
+import { glassEffectsOf, isGlassEvent } from './glass-effect'
 import { createLaneDamage, LANE_DAMAGE } from './lane-damage'
 import type { LaneDamage } from './lane-damage'
 import { createPhysicalCar, physicalCarColliders, physicsServicesOf } from './physical-car'
@@ -264,6 +265,7 @@ export function createVehiclesTestModule(options: VehiclesTestOptions = {}): Tes
     const request = (events: unknown[], ballistic = false): void => {
       const fx = effects()
       if (!fx) return
+      for (const glass of glassEffectsOf(events as VehicleEffectEvent[], effectIds)) fx.play(glass)
       for (const e of events as VehicleEffectEvent[]) {
         const position = e.point ?? e.worldPoint
         if (!position) continue
@@ -271,8 +273,8 @@ export function createVehiclesTestModule(options: VehiclesTestOptions = {}): Tes
         if (e.type === 'ignite') fx.play({ effect: /fuel_tank|tank/.test(e.part ?? '') ? effectIds.leakIgnited : effectIds.ignite, point: position })
         else if (e.type === 'explode') fx.play({ effect: effectIds.explode, point: position })
         else if (e.type === 'leak') fx.play({ effect: effectIds.leak, point: position })
-        else if (e.type === 'fracture' && /glass|window|windshield/.test(e.part ?? '')) fx.play({ effect: effectIds.glass, point: position })
-        else if (e.type === 'hole' && /glass|window|windshield/.test(e.part ?? '')) fx.play({ effect: effectIds.glass, point: position })
+        // glass asks by its kind, once a pane (below): a hole in a windshield is not a window letting go
+        else if (isGlassEvent(e)) continue
         // the round into the skin: sparks off the panel, paint flakes and slivers, sized by the hole; the hole itself is the vehicle's, on the panel
         else if (e.type === 'hole') {
           fx.play({ effect: effectIds.sparks, point: position, ...(e.worldNormal ? { normal: e.worldNormal } : {}), values: bodyworkValues(e, paint()) })
