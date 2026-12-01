@@ -127,12 +127,17 @@ export function sinkVerdict(use: SinkUseSpec, spec: ObjectSpec, host: ItemContro
   return YES
 }
 
+/** Both hands are free (nothing held, no weapon or tool in them), the one rule every use that takes the hands asks; a host that cannot say (no `handsFree`) is taken at its hand alone. */
+export function handsAreFree(host: ItemControlsHost): boolean {
+  return host.handsFree?.() ?? host.hand() === null
+}
+
 /**
  * Washing takes the hands: they are free, or hold only what the wash needs (the soap, the sponge) or a dish it washes. A weapon or anything else in them is put
  * away first. A host that cannot say what the hands hold (no `handsFree`) is taken at its hand alone.
  */
 function handsFreeFor(use: WashUseSpec, needed: readonly ReachedItem[], host: ItemControlsHost): boolean {
-  if (host.handsFree?.() ?? host.hand() === null) return true
+  if (handsAreFree(host)) return true
   if (host.hand() === null) return false
   if (needed.some((item) => item.where === 'hand')) return true
   return use.dishes !== undefined && host.itemAt?.(use.dishes.ids)?.where === 'hand'

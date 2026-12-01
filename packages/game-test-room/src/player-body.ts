@@ -61,7 +61,7 @@ type Slam = { readonly speed: number; readonly x: number; readonly z: number }
  */
 export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine: EngineBody): Locomotion => {
   const { loop, world } = engine.services
-  const { blocked: blockedTest, outside } = createBlockedTest(o)
+  const { blocked: blockedTest, obstructed: obstructedTest, outside } = createBlockedTest(o)
   const inVehicle: BodyId[] = []
   /** A car's bodies stop the walker's own capsule here, not the walker's sweeps (a car does not stop on its `agent` shadow, so the sweeps ignore it): the capsule at the wanted place meets one. */
   const meetsVehicle = (x: number, z: number, feet: number): boolean => world.overlapShape(STANDING_CAPSULE, [x, feet + PROBE_LIFT + STANDING_CAPSULE.halfHeight + STANDING_CAPSULE.radius, z], NO_ROTATION, inVehicle, { layers: VEHICLE_LAYER }) > 0
@@ -342,7 +342,12 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       held = value
       sync()
     },
-    canStand: (x, z) => !blockedAt(x, z, PLAYER_RADIUS, feetNow()[1] as number, 'all'),
+    // the arena's edge keeps a body inside the arena: one that stands beyond it already (an area laid outside: a proving ground) is held by what is in its way only
+    canStand: (x, z) => {
+      const feet = feetNow()[1] as number
+      if (outside(x, z) && !outside(now[0] as number, now[2] as number)) return false
+      return !(obstructedTest(x, z, PLAYER_RADIUS, feet, 'all') || meetsVehicle(x, z, feet))
+    },
     moveBy(dx, dz) {
       if (dx === 0 && dz === 0) return
       if (walker.parked) {

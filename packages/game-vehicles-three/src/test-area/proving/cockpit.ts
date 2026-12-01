@@ -8,7 +8,8 @@
  * not also walk and F gets the driver out instead of the room's own use. Everything is removed by `stop`.
  */
 import { RADIO_TRACKS } from '@adatechnology/game-audio'
-import type { ModuleHost } from '@adatechnology/game-contracts'
+import type { HandPose, HandTargets, ModuleHost } from '@adatechnology/game-contracts'
+import { createDrivingHands, createVehicleBoarding } from '@adatechnology/game-player'
 import { bumperDistance, createSemiSimDriver, createVehicleControls, createVehicleStorage, createVehicleSystems, createWindshieldFog, GLOVEBOX, parkingBeepInterval, trunkFor } from '@adatechnology/game-vehicles-driving'
 import type { CompartmentSpec, ControlEvent, SemiDriver, SemiEvent, StorageAccess, StorageStack, SystemsEvent, VehicleControls, VehicleStorage, VehicleSystems, WindshieldFog } from '@adatechnology/game-vehicles-driving'
 import { subjectSpec } from '@adatechnology/game-vehicles-proving'
@@ -21,6 +22,8 @@ import { createVehicleBody } from '../../body'
 import type { BodyEvent, BodyThree, VehicleBody, WindowId } from '../../body'
 import type { BuiltVehicle } from '../../build'
 import { createVehicleDashboard } from '../../dashboard'
+import { DRIVER_SEAT_ID, driverStation, leverGate } from '../../driver-station'
+import type { LeverGate, StationThree } from '../../driver-station'
 import type { VehicleDashboard } from '../../dashboard'
 import { createVehicleLamps } from '../../lamps'
 import type { VehicleLamps } from '../../lamps'
@@ -65,6 +68,13 @@ export const BODY_KEYS: Readonly<Record<string, string>> = {
 }
 const WINDOW_KEYS: Readonly<Record<string, WindowId>> = { Digit1: 'front_left', Digit2: 'front_right', Digit3: 'rear_left', Digit4: 'rear_right' }
 const LOCK_KEY = 'KeyV'
+/** Turns of the steering wheel per turn of the road wheels (a car's rack: about 15 to 1). */
+const STEERING_RATIO = 15
+/** Seconds the hand stays on a door's handle as it swings (the body's doors: `createVehicleBody`'s default swing). */
+const DOOR_SWING_SECONDS = 1.2
+/** From how far the driver walks to the door, metres, and how long that walk may take, seconds. */
+const DOOR_WALK_REACH = 8
+const DOOR_WALK_SECONDS = 6
 /** Sweeps a second of the wiper blades in each mode (intermittent sweeps once every four seconds or so). */
 const WIPE_RATE: Readonly<Record<string, number>> = { off: 0, intermittent: 0.25, slow: 0.7, fast: 1.4 }
 
@@ -100,7 +110,7 @@ export interface Cockpit {
 }
 
 export function createCockpit(o: {
-  THREE: Parameters<typeof createVehicleLamps>[0] & Parameters<typeof createVehicleDashboard>[0] & BodyThree & MistThree
+  THREE: Parameters<typeof createVehicleLamps>[0] & Parameters<typeof createVehicleDashboard>[0] & BodyThree & MistThree & StationThree
   /** World points (x, z) the parking sensors see: obstacles near the bumpers. */
   obstacles?: () => ReadonlyArray<readonly [number, number]>
   /** The vehicle kit: with it the car gets its damage model, whose hinges the doors, hood and lid open on. */
@@ -145,6 +155,7 @@ export function createCockpit(o: {
   let beepAgain = 0
   let bar = 0
   let exitAsked = false
+  let exitDone = false
   let sirenAgain = 0
   let sparkAgain = 0
   let wiresBefore = 0
@@ -218,6 +229,12 @@ export function createCockpit(o: {
       e.stopImmediatePropagation()
       return
     }
+    // the controls are the driver's once seated with the door shut; on the way in and out the body is busy with the door and the seat, and a driving key
+    // moves neither the car nor the body
+    if (!boarding.driving) {
+      if (boarding.phase !== 'out' && controls.owns(e.code)) e.stopImmediatePropagation()
+      return
+    }
     if (!controls.key(e.code, true)) return
     // the room listens on the window too: a driving key stops here
     e.stopImmediatePropagation()
@@ -230,6 +247,77 @@ export function createCockpit(o: {
   target?.addEventListener('keydown', down, true)
   target?.addEventListener('keyup', up, true)
   target?.addEventListener('blur', blur)
+
+  // the driver's body (`driver-station.ts`): it gets in by the door (the hand on the handle, the door open, the body to the seat by the host's one way to sit, the
+  // door pulled shut), holds the rim that turns with the steering, takes the lever to change gear, and gets out the same way backwards. The timing and the
+  // phases are the body's (`game-player`); a host without a body or a seat puts the driver at the controls at once.
+  const station = driverStation(o.THREE, o.built)
+  const door = station?.door && body?.parts.includes(station.door) ? station.door : null
+  const seatHolder = station ? { objectId: `vehicle:${o.built.key}`, root: o.built.group, seats: [station.seat] } : null
+  const seating = seatHolder ? o.host.seating : undefined
+  let seatTaken = false
+  const boarding = createVehicleBoarding({
+    hasDoor: !!door,
+    doorLocked: () => !!body?.locked,
+    doorOpenness: () => (door && body ? body.openness(door) : 0),
+    swingDoor: (open) => {
+      if (!door || !body) return
+      // the driver opens a locked door from inside by its own latch
+      if (open && body.locked) bodyEvents(body.lock(false))
+      if (body.openness(door) >= 0.5 !== open) bodyEvents(body.toggle(door))
+    },
+    reachHandle: (reach) => {
+      const handle = station?.doorHandle()
+      if (!handle || !o.host.reachFor) return reach.onGrip()
+      const hinge = station?.doorHinge()
+      o.host.reachFor({ handle: () => station?.doorHandle() ?? handle, ...(hinge ? { hinge: () => station?.doorHinge() ?? hinge } : {}), seconds: DOOR_SWING_SECONDS, pull: reach.pull, locked: reach.locked, onGrip: reach.onGrip, onMiss: reach.onMiss, walkSeconds: DOOR_WALK_SECONDS })
+    },
+    sit: () => {
+      if (!seating || !seatHolder) return true
+      seatTaken = seating.sit(seatHolder, DRIVER_SEAT_ID, () => {
+        seatTaken = false
+      })
+      return seatTaken
+    },
+    stand: () => (seating && seatTaken ? seating.stand() : true),
+    seated: () => (!seating ? (boarding.phase === 'stand' ? 0 : 1) : seatTaken ? (seating.current?.progress ?? 1) : 0),
+  })
+  const hands = createDrivingHands()
+  const lerpPose = (a: HandPose, b: HandPose | null, k: number): HandPose => {
+    if (!b || k <= 0) return a
+    const p = a.position.map((x, i) => x + (b.position[i]! - x) * k) as [number, number, number]
+    // the hand turns from one grip to the other with the way: the shorter turn, normalised
+    const dot = a.quaternion.reduce((sum, x, i) => sum + x * b.quaternion[i]!, 0)
+    const q = a.quaternion.map((x, i) => x + ((dot < 0 ? -1 : 1) * b.quaternion[i]! - x) * k)
+    const length = Math.hypot(...q) || 1
+    return { position: p, quaternion: q.map((x) => x / length) as [number, number, number, number] }
+  }
+  const handTargets = (): HandTargets | null => {
+    if (!station || (!boarding.driving && !boarding.handOnDoor)) return null
+    const grip = (side: 'L' | 'R'): HandPose | null => {
+      const hand = side === 'L' ? hands.left : hands.right
+      if (boarding.handOnDoor && side === station.doorHand) return station.doorPull() ?? station.rimGrip(side)
+      const rim = station.rimGrip(side, hand.at, 1 - hand.hold)
+      return rim && hand.toLever > 0 ? lerpPose(rim, station.leverGrip(), hand.toLever) : rim
+    }
+    return { L: grip('L'), R: grip('R'), grip: 1, elbows: 'body' }
+  }
+  const freeHands = station ? o.host.setHandTargets?.(handTargets) : undefined
+  // the lever stands at the gate of the gear in; a change leans it from the gate it was at as the hand moves it
+  let gateFrom: LeverGate = leverGate(controls.state.gearbox, driver.state.gear)
+  let gateTo = gateFrom
+  const shiftLever = (): void => {
+    const gate = leverGate(controls.state.gearbox, driver.state.gear)
+    if (gate.along === gateTo.along && gate.across === gateTo.across) return
+    const k = hands.leverThrow
+    gateFrom = { along: gateFrom.along + (gateTo.along - gateFrom.along) * k, across: gateFrom.across + (gateTo.across - gateFrom.across) * k }
+    gateTo = gate
+    if (station?.lever && boarding.driving) hands.shift(station.leverHand === 'L' ? 'left' : 'right')
+  }
+  // from the door's side the driver walks to the handle and gets in by the door; from anywhere else (the bench's button pressed across the apron, the car
+  // between the body and the door) the body is put at the seat, as the bench did before
+  const feet = o.host.player().position
+  if (!(door && station?.clearWayToDoor(feet, DOOR_WALK_REACH) && boarding.enter())) boarding.takeSeat()
 
   const cockpit: Cockpit = {
     radiator: 1,
@@ -253,6 +341,22 @@ export function createCockpit(o: {
       return pedal
     },
     step(dt) {
+      for (const event of boarding.update(dt)) {
+        if (event.type === 'out') exitDone = true
+        else if (event.type === 'in') hands.reset(driver.state.steerAngle * STEERING_RATIO)
+        else if (event.reason === 'locked') {
+          // a locked door shaken from outside: with the alarm armed, it goes off; the driver stays out
+          if (controls.state.alarm === 'armed') controls.state.alarm = 'ringing'
+          o.onEvent?.({ type: 'refused', part: door ?? 'door', reason: 'locked' })
+          exitDone = true
+        } else {
+          o.onEvent?.({ type: 'refused', part: door ?? 'door', reason: 'missing' })
+          exitDone = boarding.phase === 'out'
+        }
+      }
+      // the body left the seat by the host's own way (a key of the room): out, the door as it is
+      if (boarding.driving && seating && !seatTaken) boarding.dropped()
+      if (!boarding.driving) controls.release()
       const input = controls.input(dt, driver)
       gas = input.throttle
       pedal = input.brake
@@ -262,6 +366,8 @@ export function createCockpit(o: {
       const s = controls.state
       const report = [...engine.filter((e) => e.type !== 'shift'), ...systems.step({ driver, controls: s, throttle: input.throttle, dt, radiator: cockpit.radiator })]
       for (const event of report) o.onEvent?.(event)
+      // the exhaust smokes while the engine runs, and only then
+      if (context) context.engineRunning = driver.state.engineOn
       // a flat battery with the engine off lights nothing
       const powered = driver.state.engineOn || systems.state.charge > 0
       const high = s.lamps.mode === 'high' || s.lamps.flash
@@ -360,8 +466,19 @@ export function createCockpit(o: {
         if (s.radio.source === 'radio') play(sounds.radio, 0.12)
         radioAgain = song?.barSeconds ?? 2
       }
+      const wheelTurn = driver.state.steerAngle * STEERING_RATIO
+      station?.turnWheel(wheelTurn)
+      shiftLever()
+      hands.update(dt, wheelTurn)
+      const k = hands.leverThrow
+      station?.setLever({ along: gateFrom.along + (gateTo.along - gateFrom.along) * k, across: gateFrom.across + (gateTo.across - gateFrom.across) * k })
       if (exitAsked) {
         exitAsked = false
+        // out by the door; a driver still getting in or already getting out goes on
+        if (!boarding.leave() && boarding.phase === 'out') exitDone = true
+      }
+      if (exitDone) {
+        exitDone = false
         o.onExit()
       }
     },
@@ -370,6 +487,11 @@ export function createCockpit(o: {
       target?.removeEventListener('keyup', up, true)
       target?.removeEventListener('blur', blur)
       controls.release()
+      if (context) context.engineRunning = false
+      freeHands?.()
+      station?.turnWheel(0)
+      station?.setLever({ along: 0, across: 0 })
+      if (seatTaken) seating?.stand()
       lamps.dispose()
       mist.dispose()
       storage.clear()

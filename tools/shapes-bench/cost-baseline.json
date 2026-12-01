@@ -417,7 +417,7 @@
       "materials": 3
     },
     "household/toilet": {
-      "draws": 6,
+      "draws": 8,
       "triangles": 648,
       "materials": 2
     },
@@ -3360,6 +3360,11 @@
       "draws": 5,
       "triangles": 60,
       "materials": 5
+    },
+    "items/model:plunger": {
+      "draws": 4,
+      "triangles": 216,
+      "materials": 3
     }
   }
 }

@@ -30,7 +30,8 @@ interface Settling {
 
 const dropOf = (line: PartSettlement | undefined, point: Vec3): number => (line ? settlementAt(line, point) : 0)
 const sameLine = (a: PartSettlement | undefined, b: PartSettlement): boolean =>
-  !!a && a.drop.length === b.drop.length && a.drop.every((v, k) => v === b.drop[k]) && a.from.every((v, k) => v === b.from[k]) && a.to.every((v, k) => v === b.to[k])
+  !!a && a.drop.length === b.drop.length && a.drop.every((v, k) => v === b.drop[k]) && a.from.every((v, k) => v === b.from[k]) && a.to.every((v, k) => v === b.to[k]) &&
+  (a.turn?.length ?? 0) === (b.turn?.length ?? 0) && (a.turn ?? []).every((v, k) => v.every((w, c) => w === b.turn![k]![c]))
 
 /**
  * Draws the settlement of the parts the ground went down under (`PartState.settlement`): each point of a part goes down by the drop at its place along

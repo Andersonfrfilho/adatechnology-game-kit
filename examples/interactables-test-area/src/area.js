@@ -310,8 +310,8 @@ function createRecorder(inner) {
   return { api, statics, parts, flush }
 }
 
-/** @type {HouseholdApi} */
-const NOOP = { part: (_id, _pivot, _ry, draw) => draw(), box() {}, cylinder() {}, plane() {}, leaf() {}, light() {} }
+/** An api that draws nothing, for the analysis: it takes every primitive the recorder hands on (`FNS`), a lathe drawn inside a moving part (a toilet's seat ring) too. @type {HouseholdApi} */
+const NOOP = { part: (_id, _pivot, _ry, draw) => draw(), box() {}, cylinder() {}, plane() {}, leaf() {}, lathe() {}, light() {} }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
 // Analysis: object spec -> destruction pieces, joints, animations

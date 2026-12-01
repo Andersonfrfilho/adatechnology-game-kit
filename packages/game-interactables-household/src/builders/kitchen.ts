@@ -627,10 +627,17 @@ export function toilet(c: Ctx): void {
   c.b('plain', -0.19, ty, -hd, 0.19, ty + th, -hd + 0.2, w)
   c.b('plain', -0.195, ty + th, -hd - 0.0, 0.195, ty + th + 0.025, -hd + 0.205, sh) // lid
   c.b('plain', -0.185, ty + 0.01, -hd + 0.2, 0.185, ty + 0.03, -hd + 0.215, sh)
-  // seat ring: a hollow ring over the rim, open over the bowl
+  // seat ring: a hollow ring over the rim, open over the bowl, hinged at the back with the lid; raised (a man peeing standing) it stands just inside the raised lid
   const seatY = 0.4
-  c.lathe('plain', 0, 0, BOWL_Z, SEAT_PROFILE, 0xeef0f0)
-  c.b('plain', -0.17, seatY + 0.002, -0.07, 0.17, seatY + 0.023, -0.03, 0xeef0f0)
+  c.part(
+    'seat_ring', [0, seatY, -0.05], { kind: 'hinge', axis: [1, 0, 0], angle: -1.55 },
+    () => {
+      c.lathe('plain', 0, 0, BOWL_Z, SEAT_PROFILE, 0xeef0f0)
+      // its hinge block stops 5 mm inside the back block's ends: raised, its ends would turn through their planes (CLAUDE.md §13)
+      c.b('plain', -0.165, seatY + 0.002, -0.07, 0.165, seatY + 0.023, -0.03, 0xeef0f0)
+    },
+    { label: 'prompt.toilet_seat', at: [0.16, seatY + 0.02, 0.2] },
+  )
   // lid, hinged at the back of the seat
   c.part(
     'lid', [0, seatY + 0.025, -0.06], { kind: 'hinge', axis: [1, 0, 0], angle: -1.65 },
@@ -655,11 +662,18 @@ export function toilet(c: Ctx): void {
   // the bowl's water: a disc in the trap, from the bottom of the bowl to below the rim, as wide as the bowl's inside at the water's level (0.12 at 0.32-0.37 m);
   // under the water's surface it runs into the porcelain, so only the water inside the bowl shows. The flush is water running down from under the rim into the
   // trap, inside the bowl
-  const bowl: BasinSpec = { id: 'bowl', from: [-0.12, 0.26, BOWL_Z - 0.12], to: [0.12, 0.36, BOWL_Z + 0.12], shape: 'round', soils: true }
+  // the trap is a Brazilian siphon toilet's: the still water stands 6 cm over the bottom of the trap, 2 cm more primes the siphon, a 5 cm passage, a 6-litre
+  // cistern that fills again in 20 s
+  const drain = { weir: 0.06, trap: 0.05, carries: 0.5, siphon: 3, prime: 0.02, refill: 20 }
+  const bowl: BasinSpec = { id: 'bowl', from: [-0.12, 0.26, BOWL_Z - 0.12], to: [0.12, 0.36, BOWL_Z + 0.12], shape: 'round', soils: true, drain }
   c.add('basins', bowl)
-  // what a body leaves in the bowl, which the flush washes away
-  c.add('uses', { id: 'pee', do: 'relieve', basin: 'bowl', kind: 'urine', label: 'use.relieve.urine' })
-  c.add('uses', { id: 'poo', do: 'relieve', basin: 'bowl', kind: 'feces', label: 'use.relieve.feces' })
+  // sitting on it: the hips over the back of the ring, facing out; up in front of it
+  c.add('seats', { id: 'seat', pose: 'sit', pos: [0, round3(seatY + 0.025), 0.06], ry: 0, exit: [0, 0, round3(hd + 0.3)] })
+  // what a body leaves in the bowl, which the flush takes down the trap: a man pees standing a step in front of it, the rest sitting on the seat
+  const parts = { cover: 'lid', ring: 'seat_ring', seat: 'seat' }
+  c.add('uses', { id: 'pee', do: 'relieve', basin: 'bowl', kind: 'urine', label: 'use.relieve.urine', seconds: 8, ...parts, stand: [0, 0, round3(BOWL_Z + 0.5)] })
+  c.add('uses', { id: 'poo', do: 'relieve', basin: 'bowl', kind: 'feces', label: 'use.relieve.feces', seconds: 12, ...parts })
+  c.add('uses', { id: 'plunge', do: 'plunge', basin: 'bowl', label: 'use.plunge', tool: 'plunger', seconds: 4, stand: [0, 0, round3(BOWL_Z + 0.55)] })
   const rim: Vec3 = [0, 0.385, BOWL_Z]
   c.add('emitters', { id: 'flush_water', kind: 'water', pos: rim, dir: [0, -1, 0], source: 'flush', size: 0.08, ...streamInto(bowl, rim) })
   c.interact('use_flush', [0, ty + th + 0.05, -hd + 0.1], { do: 'toggle_fixture', fixture: 'flush' }, 'prompt.flush')

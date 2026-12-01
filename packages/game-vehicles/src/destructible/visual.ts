@@ -111,6 +111,8 @@ const DOOR_HANDLE_MIN = 0.07
 const DOOR_HANDLE_MAX = 0.24
 const DOOR_HANDLE_THIN = 0.07
 const DOOR_HANDLE_OUTSIDE = 0.15
+/** A door without a handle drawn is taken at this share of its height, where the fleet's drawn handles are (just under the belt line: 0.81 to 0.94, median 0.84). */
+const DOOR_GRIP_HEIGHT = 0.84
 /** Seating a pane on the shell: how far past its edge to look, how far along its normal the shell may be, how many of its vertices to sample, how proud of the shell it stays, metres. */
 const PANE_SEAT_OUT = 0.05
 const PANE_SEAT_IN = -0.05
@@ -1211,12 +1213,14 @@ export class VehicleVisuals implements CreaseWork {
     const bodyBox = new THREE.Box3()
     for (const o of c.deform as Obj[]) if (o.isMesh && !o.userData.glass && c.paints?.has(o.material)) bodyBox.union(this.I.localBox(c, o, inv))
     const outerHalf = Math.max(Math.abs(bodyBox.min.z), Math.abs(bodyBox.max.z))
+    const grips: Record<string, [number, number, number]> = {}
     for (const p of this.model.parts) {
       if (p.role !== 'door') continue
       const z = this.zone(p)
       if (!z) continue
       const B = z.box
       const free = z.hinge === 'rear' ? B.x1 - DOOR_HANDLE_INSET : B.x0 + DOOR_HANDLE_INSET
+      let handleY: number | null = null
       for (const o of c.vehicle.children as Obj[]) {
         if (!o.isMesh || o.material !== this.I.MATERIALS.chrome || o.userData.glass) continue
         const box = this.I.localBox(c, o, inv)
@@ -1226,11 +1230,17 @@ export class VehicleVisuals implements CreaseWork {
         if (!isHandle || Math.sign(at.z) !== Math.sign(z.side) || at.x < B.x0 || at.x > B.x1 || at.y < B.y0 || at.y > B.y1) continue
         // the pull inside the cabin stays where it is: only what stands at the outer side is the outer handle
         if (Math.abs(at.z) < outerHalf - DOOR_HANDLE_OUTSIDE) continue
+        handleY = at.y
         const skin = this.surface('z', z.side < 0 ? -1 : 1, B, [[free, at.y]])
         o.position.x += free - at.x
         if (skin != null) o.position.z += skin + (z.side < 0 ? -1 : 1) * (size.z / 2) - at.z
       }
+      // where a hand takes the door from outside, drawn handle or not (a flush one, a pull under the edge): at the free edge, on the skin, at the handle's height
+      const gripY = handleY ?? B.y0 + (B.y1 - B.y0) * DOOR_GRIP_HEIGHT
+      const outer = this.surface('z', z.side < 0 ? -1 : 1, B, [[free, gripY]]) ?? (z.side < 0 ? -outerHalf : outerHalf)
+      grips[p.id] = [free, gripY, outer]
     }
+    c.vehicle.userData.doorGrips = grips
     c.root.updateMatrixWorld(true)
   }
   /** The glass of a drawn mirror sits inside its rounded housing, without corners standing past it. */

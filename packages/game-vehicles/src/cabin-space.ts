@@ -21,6 +21,8 @@ export type RawSeatEntry = {
   readonly headroomMetres?: number
   readonly legroomMetres?: number
   readonly widthMetres?: number
+  /** The lean of the backrest drawn, radians back from upright. */
+  readonly recline?: number
   readonly parent?: Object3D | null
 }
 
@@ -309,7 +311,7 @@ export function installCabinSpace(kit: Kit) {
         doorId !== undefined
           ? { id: raw.id ?? defaultId, role, hipPoint, headroomMetres, legroomMetres, widthMetres, doorId }
           : { id: raw.id ?? defaultId, role, hipPoint, headroomMetres, legroomMetres, widthMetres }
-      pushSeat(seatSpace)
+      pushSeat(raw.recline ? { ...seatSpace, recline: round4(raw.recline) } : seatSpace)
     }
 
     const kind = c.meta?.kind

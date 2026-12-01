@@ -693,6 +693,14 @@
       "alicate"
     ]
   },
+  "plunger": {
+    "created": true,
+    "idSource": "decision",
+    "sizeSource": "REF",
+    "vc3": [
+      "desentupidor"
+    ]
+  },
   "adjustable_wrench": {
     "ite": "chave_inglesa",
     "idSource": "decision",

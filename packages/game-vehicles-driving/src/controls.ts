@@ -210,6 +210,8 @@ export interface ControlledDriver {
 export interface VehicleControls {
   /** A key went down or up. True when it is a driving key (the host keeps it from its own bindings). */
   key(code: string, down: boolean): boolean
+  /** Whether `code` is a driving key, without pressing it (a host keeps it from its own bindings while the driver is getting in or out). */
+  owns(code: string): boolean
   /** Runs a command as its key would (a button of a panel). */
   command(command: ControlCommand): void
   /** The input for this step, pedals and wheel eased over `dt` seconds. */
@@ -415,6 +417,7 @@ export function createVehicleControls(options: VehicleControlOptions): VehicleCo
   return {
     keys,
     state,
+    owns: (code) => driving.has(code),
     key(code, down) {
       if (!driving.has(code)) return false
       const was = held.has(code)

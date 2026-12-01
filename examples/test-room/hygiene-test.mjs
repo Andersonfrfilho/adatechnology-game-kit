@@ -54,13 +54,15 @@ for (const mode of modes) {
     const s = window.__testRoom.spawned().find((x) => x.itemId === t)
     if (!s) return null
     const box = new window.__THREE.Box3().setFromObject(s.root)
-    return { id: s.objectId, at: [s.root.position.x, s.root.position.y, s.root.position.z], ry: s.root.rotation.y, top: box.max.y }
+    return { id: s.objectId, at: /** @type {[number, number, number]} */ ([s.root.position.x, s.root.position.y, s.root.position.z]), ry: s.root.rotation.y, top: box.max.y }
   }, type)
   /** Stands in front of the fixture, `back` metres out, and looks at `height` over it (the shelf, the bowl). */
-  const face = async (/** @type {{ at: number[]; ry: number }} */ f, /** @type {number} */ height, back = 0.75) => {
+  const face = async (/** @type {{ at: [number, number, number]; ry: number }} */ f, /** @type {number} */ height, back = 0.75) => {
     const [x, , z] = f.at
     const front = [Math.sin(f.ry), Math.cos(f.ry)]
-    await page.evaluate(([eye, target]) => window.__testRoom.look(eye, target), [[x + front[0] * back, 1.6, z + front[1] * back], [x, height, z - 0.05]])
+    /** @type {[[number, number, number], [number, number, number]]} */
+    const view = [[x + front[0] * back, 1.6, z + front[1] * back], [x, height, z - 0.05]]
+    await page.evaluate(([eye, target]) => window.__testRoom.look(eye, target), view)
     await page.waitForTimeout(400)
   }
   const menu = async () => {
@@ -76,10 +78,10 @@ for (const mode of modes) {
   }, label)
   const logSize = () => page.evaluate(() => window.__testRoom.log.entries().length)
   const heardSince = (/** @type {number} */ from, /** @type {RegExp} */ text, timeout = 90000) =>
-    page.waitForFunction(([n, src]) => window.__testRoom.log.entries().slice(n).some((e) => new RegExp(src).test(e.text ?? '')), [from, text.source], { timeout }).then(() => true, () => false)
+    page.waitForFunction(([n, src]) => window.__testRoom.log.entries().slice(n).some((e) => new RegExp(src).test(e.text ?? '')), /** @type {[number, string]} */ ([from, text.source]), { timeout }).then(() => true, () => false)
   const said = () => page.evaluate(() => window.__testRoom.log.entries().slice(-4).map((e) => e.text))
-  /** The bubbles the body draws now on each place (`PlayerAvatar.foam`). */
-  const foam = () => page.evaluate(() => window.__testRoom.avatar?.avatar?.foam?.() ?? null)
+  /** The foam the room gives the body now on each place (`RoomAvatarState.foam`, what the avatar draws as bubbles). */
+  const foam = () => page.evaluate(() => window.__testRoom.avatarState().foam ?? null)
   /** The most foam each place showed while `seconds` pass. */
   const foamPeak = async (/** @type {number} */ seconds) => {
     /** @type {Record<string, number>} */
@@ -92,6 +94,7 @@ for (const mode of modes) {
   }
   /** The drawn size of the items of an id (a bar of soap shrinks as it is used). */
   const sizeOf = (/** @type {string} */ itemId) => page.evaluate((id) => {
+    /** @type {number[][]} */
     const out = []
     window.__testRoom.scene.traverse((n) => {
       const tag = n.userData.contents?.item ?? n.userData.item?.id

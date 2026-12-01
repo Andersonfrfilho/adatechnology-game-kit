@@ -438,6 +438,9 @@ export function createVehiclesTestModule(options: VehiclesTestOptions = {}): Tes
     carSound = createVehicleSound(audio(), { sounds: soundIds })
     // the key is turned before the car moves: the starter, then the engine catches
     carSound.start([driver.state.x, 0.5, driver.state.z])
+    // the lane car's engine runs from the turn of the key to the end of the run: its exhaust smokes for as long
+    const laneContext = built.context as VehicleContext | null
+    if (laneContext) laneContext.engineRunning = true
     const log = (key: 'crash' | 'end', value: number): void => host?.log(fill(text, locale, text.lane[key], value.toFixed(1)))
     lane = {
       car: built,
@@ -455,6 +458,7 @@ export function createVehiclesTestModule(options: VehiclesTestOptions = {}): Tes
           // stopped at the wall or against it: ignition off, the loops run down to silence
           const at: Vec3 = [driver.state.x, 0.5, driver.state.z]
           if (carSound?.reading.running) carSound.stop(at)
+          if (laneContext) laneContext.engineRunning = false
           carSound?.update({ dt, position: at, speed: 0, throttle: 0 })
           return
         }

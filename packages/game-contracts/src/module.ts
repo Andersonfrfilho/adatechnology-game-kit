@@ -5,7 +5,7 @@ import type { BusySink } from './busy'
 import type { ModuleBench, ModuleControl, ModuleLayer, ModuleMetric } from './bench'
 import type { CarryHands, DestructibleSpec, GroundLoss, Vec3 } from './destruction'
 import type { DestructibleImpl } from './impact'
-import type { BodyGesture, ItemControls } from './item-controls'
+import type { BodyGesture, ItemControls, ItemTool } from './item-controls'
 import type { EnvironmentBus } from './environment'
 import type { HostSolid } from './footprint'
 import type { RainCover } from './rain-cover'
@@ -89,6 +89,8 @@ export interface ItemSeat {
   pos: Vec3
   /** Facing of the body, relative to the item. */
   ry: number
+  /** How far the backrest leans back from upright, radians (a car seat): the seated body leans back with it. Default 0, upright. */
+  recline?: number
   /** Eye height above `pos`. Default 0.62 sitting, 0.18 lying. */
   eye?: number
   /** Where the body stands when it gets up. */
@@ -152,6 +154,8 @@ export interface TestableItem {
   controls?: (root: unknown, objectId: string) => ItemControls
   /** The item is also a weapon the player can equip: an id of the arsenal in use. */
   weapon?: string
+  /** What the item works as for an object's uses (a plunger for a clogged toilet): the host hands it on with the hand (`ControlledHand.tools`). */
+  tools?: readonly ItemTool[]
   /** What the item is in the catalog (weight, size, volume), for a bag to weigh and fit it; without it the host measures the built object. */
   physical?: { weightKg: number; size: readonly [number, number, number]; litres?: number }
   /** Use animations this item brings (a pistol `reload` moves `mag`; a car door `open` rotates `door_l`). */
@@ -446,6 +450,10 @@ export interface HostReach {
   readonly locked?: boolean
   /** The hand is on the handle. */
   onGrip?(): void
+  /** How long the body may walk to the handle, seconds. Default the host's short step to a handle already at hand (a module that sends the body to a door from across its area gives more). */
+  readonly walkSeconds?: number
+  /** The body could not get to where the handle is taken from (something in the way, or the walk ran out): nothing was gripped. Without it the host grips from where the body stopped. */
+  onMiss?(): void
 }
 
 export interface FrameOptions {
@@ -693,6 +701,8 @@ export interface HostSeatState {
   readonly objectId: string
   readonly seatId: string
   readonly pose: ItemSeat['pose']
+  /** How far into the seat the body is: 0 on its feet, 1 seated (sitting down and getting up go between). Absent: seated. */
+  readonly progress?: number
 }
 
 /** The host's seating (`ModuleHost.seating`): one mechanic for every seat, the host's own items and a module's alike. */

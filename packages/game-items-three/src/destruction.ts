@@ -14,6 +14,7 @@ export const DESTRUCTION_MATERIAL_BY_TAG: Readonly<Record<string, string>> = {
   paper: 'paper',
   plastic: 'plastic',
   cloth: 'fabric',
+  rubber: 'rubber',
   food: 'flesh_fruit',
 }
 

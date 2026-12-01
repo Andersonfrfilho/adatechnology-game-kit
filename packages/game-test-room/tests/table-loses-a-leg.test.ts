@@ -28,10 +28,42 @@ const drawnCorner = (root: THREE.Object3D, at: readonly [number, number], reach:
   return low
 }
 
-const shootLeg = (leg: string, size: { w: number; d: number }, load: ReadonlyArray<readonly [string, number]>, type = 'gourmet_table_small'): { peak: number; end: number; isPiece: boolean; sag: number } => {
+/**
+ * How the boards of the top are drawn at the end of the table on the side `sign` of `x`: the largest step between two boards at an edge they share, and how far the
+ * lowest corner there is below the highest (metres).
+ */
+const drawnEdges = (root: THREE.Object3D, x: number, sign: number): { step: number; twist: number } => {
+  const edges = new Map<number, number[]>()
+  const v = new THREE.Vector3()
+  root.updateWorldMatrix(true, true)
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh
+    if (!mesh.isMesh || !mesh.visible || !/^wood_0_b\d+$/.test(mesh.name)) return
+    const position = mesh.geometry.getAttribute('position')
+    const tops = new Map<number, number>()
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
+      if ((v.x - x) * sign <= 0) continue
+      const z = Math.round(v.z * 1000)
+      tops.set(z, Math.max(tops.get(z) ?? -Infinity, v.y))
+    }
+    for (const [z, y] of tops) edges.set(z, [...(edges.get(z) ?? []), y])
+  })
+  let step = 0
+  let low = Infinity
+  let high = -Infinity
+  for (const heights of edges.values()) {
+    step = Math.max(step, Math.max(...heights) - Math.min(...heights))
+    low = Math.min(low, ...heights)
+    high = Math.max(high, ...heights)
+  }
+  return { step, twist: high - low }
+}
+
+const shootLeg = (leg: string, size: { w: number; d: number }, load: ReadonlyArray<readonly [string, number, number?]>, type = 'gourmet_table_small'): { peak: number; end: number; isPiece: boolean; sag: number; step: number; twist: number } => {
   const table = furnitureSpec(THREE, type, { ...size, h: 0.78, options: { chairs: false }, document: fakeDocument })
   const room = makeRoom({ scenery: { target_wall: null, table: null, shelf: null, test_table: { spec: table.spec, position: AT, build: table.build, top: table.top ?? undefined } } as never })
-  for (const [item, x] of load) room.spawn(item, [AT[0] + x, 0.78, AT[2]])
+  for (const [item, x, up] of load) room.spawn(item, [AT[0] + x, 0.78 + (up ?? 0), AT[2]])
   for (let t = 0; t < 1; t += STEP) room.update(STEP)
   const part = table.spec.parts.find((p) => p.id === leg)!
   const aim: [number, number, number] = [AT[0] + part.position[0], 0.35, AT[2] + part.position[2]]
@@ -54,7 +86,7 @@ const shootLeg = (leg: string, size: { w: number; d: number }, load: ReadonlyArr
     room.update(STEP)
     peak = Math.max(peak, lean())
   }
-  return { peak, end: lean(), isPiece: room.renderer.pieces().some((p) => p.objectId === 'test_table'), sag: before - drawnCorner(scene, corner, 0.15) }
+  return { peak, end: lean(), isPiece: room.renderer.pieces().some((p) => p.objectId === 'test_table'), sag: before - drawnCorner(scene, corner, 0.15), ...drawnEdges(scene, AT[0], Math.sign(part.position[0])) }
 }
 
 const LONG = { w: 4.4, d: 0.9 }
@@ -108,5 +140,27 @@ describe('a table that loses a leg settles as its frame gives (spec 023)', () =>
     // and it is drawn as it stands: the corner that lost its leg hangs by what the frame gives there (4.1 cm by the frame's own count, spec 023)
     expect(held.sag).toBeGreaterThan(0.03)
     expect(held.sag).toBeLessThan(0.05)
+    // the top twists as one surface: across the end that lost its leg one corner is centimetres below the other, and each board is drawn turned with it, its edge
+    // where the edge of the next one is (flat at the height of its own middle, every board was a step of 8 mm below the one before)
+    console.info(`[table-loses-a-leg] end of the top without a leg: ${(held.twist * 1000).toFixed(1)} mm from corner to corner, largest step between boards ${(held.step * 1000).toFixed(2)} mm`)
+    expect(held.twist).toBeGreaterThan(0.03)
+    expect(held.step).toBeLessThan(0.0005)
+  })
+
+  it('what is piled on what stands on the table weighs on it too: a second crate on the first sags the corner as much again', () => {
+    const bare = shootLeg('wood_4', SHORT, [])
+    const one = shootLeg('wood_4', SHORT, [['wooden_crate', 0]])
+    const two = shootLeg('wood_4', SHORT, [['wooden_crate', 0], ['wooden_crate', 0, 0.45]])
+    for (const run of [bare, one, two]) expect(run.end).toBeLessThan(0.05)
+    const first = one.sag - bare.sag
+    const second = two.sag - one.sag
+    console.info(`[table-loses-a-leg] corner sag: bare ${(bare.sag * 1000).toFixed(2)} mm, one crate ${(one.sag * 1000).toFixed(2)} mm, two piled ${(two.sag * 1000).toFixed(2)} mm`)
+    // 11.7 kg in the middle of the top brings the corner without a leg a millimetre further down
+    expect(first).toBeGreaterThan(0.0008)
+    // and the same weight on top of it as much again (it gave a third of that while only what touched the top was counted). The frame is linear in the weight and
+    // blind to how high it is (double the mass, or the same mass 45 cm up: twice the sag), but 5 cm toward the corner is a fifth more: the crate on top comes to
+    // rest a few centimetres off the one under it
+    expect(second).toBeGreaterThan(0.8 * first)
+    expect(second).toBeLessThan(1.5 * first)
   })
 })
