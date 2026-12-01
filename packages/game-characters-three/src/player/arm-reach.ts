@@ -9,6 +9,15 @@ import type { Three, THREE_NS } from '../three'
  * Limits of the human arm the reach respects, radians and metres. A hand farther than the arm stretches turns the chest (the support shoulder forward, as a shooter blades the body to a long
  * gun) and then protracts the shoulder blade, before the elbow is allowed to lock.
  */
+/**
+ * The axes of `HandPose` (x the fingers' way, y the back of the hand, z across) in the space of the body's hand group, for each hand: the fingers hang along its -y, the palm faces the
+ * body (+x for the right hand, -x for the left), the thumb is in front.
+ */
+export const HAND_GROUP_BASIS = {
+  R: { x: [0, -1, 0], y: [-1, 0, 0], z: [0, 0, -1] },
+  L: { x: [0, -1, 0], y: [1, 0, 0], z: [0, 0, 1] },
+} as const
+
 export const ARM_REACH = {
   /** The elbow never straightens past this bend (a locked elbow reads as a stick). */
   elbowMin: 0.12,
@@ -98,10 +107,11 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   }
   const upper = rig.upper as unknown as THREE_NS.Object3D
   // hand-local axes of `HandPose` in the hand group's space: the fingers hang along -y, the palm faces the body (+x for the right hand, -x for the left), the thumb is in front (+z)
-  const handBasis = {
-    R: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1))).invert(),
-    L: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1))).invert(),
+  const basisOf = (side: Side): THREE_NS.Quaternion => {
+    const { x, y, z } = HAND_GROUP_BASIS[side]
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...x), new THREE.Vector3(...y), new THREE.Vector3(...z))).invert()
   }
+  const handBasis = { R: basisOf('R'), L: basisOf('L') }
   // and back: the hand group's world turn times this is the HandPose frame
   const handFrame = { R: handBasis.R.clone().invert(), L: handBasis.L.clone().invert() }
   const saved = {
