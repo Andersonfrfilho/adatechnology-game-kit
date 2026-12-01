@@ -1,0 +1,135 @@
+// The washing the shower and the washbasin offer (`ObjectSpec.uses`, `do: 'wash'`): soaping and shampooing under the running shower with what is on its shelf, and
+// washing the hands and brushing the teeth at the washbasin's tap with what is on its counter. Run through the object's own controls with a host that lends the items,
+// as every room does.
+import { createObjectControls } from '@adatechnology/game-interactables'
+import { describe, expect, it } from 'vitest'
+
+import { build, pack } from './helpers'
+
+type Controls = ReturnType<typeof createObjectControls>
+type Host = Parameters<Controls['list']>[0]
+
+interface Thing {
+  readonly objectId: string
+  readonly itemId: string
+  remaining: number
+}
+
+/** A room that lends the things at hand and keeps the foam on each part of the body. */
+function fakeRoom(things: Thing[]) {
+  const parts = new Map<string, number>()
+  const said: string[] = []
+  const clips: string[] = []
+  const foam = new Map<string, number>()
+  let maxFoam = new Map<string, number>()
+  const host: Host = {
+    hand: () => null,
+    placeHand: () => false,
+    pourHand: () => 0,
+    setPart: (part, open) => {
+      parts.set(part, open ? 1 : 0)
+      return true
+    },
+    partOpening: (part) => parts.get(part) ?? 0,
+    emptyInside: () => 0,
+    say: (text) => void said.push(text),
+    itemAt: (ids) => {
+      const thing = things.find((t) => ids.includes(t.itemId))
+      return thing ? { objectId: thing.objectId, itemId: thing.itemId, name: thing.itemId, where: 'reach', remaining: thing.remaining } : null
+    },
+    takeDose: (objectId, dose) => {
+      const thing = things.find((t) => t.objectId === objectId)!
+      const taken = Math.min(thing.remaining, dose ?? 0.1)
+      thing.remaining -= taken
+      return { taken, short: taken < (dose ?? 0.1), empty: thing.remaining <= 0 }
+    },
+    playUse: (clip) => {
+      clips.push(clip)
+      return true
+    },
+    lather: (target, amount) => {
+      foam.set(target, Math.min(1, (foam.get(target) ?? 0) + amount))
+      maxFoam.set(target, Math.max(maxFoam.get(target) ?? 0, foam.get(target)!))
+      return foam.get(target)!
+    },
+    rinse: (target, flowLps, dt) => {
+      foam.set(target, Math.max(0, (foam.get(target) ?? 0) - flowLps * dt))
+      return foam.get(target)!
+    },
+  }
+  return { host, parts, said, clips, foam, maxFoam: () => maxFoam, reset: () => (maxFoam = new Map()) }
+}
+
+const controlsOf = (type: string): Controls => createObjectControls({ spec: build(type).spec, locale: 'pt-BR', strings: pack('br', 'pt-BR').strings })
+const entry = (controls: Controls, host: Host, id: string) => controls.list(host).find((c) => c.id === `use.${id}`)
+const runOut = (controls: Controls, host: Host): number => {
+  let seconds = 0
+  while (controls.state().routine && seconds < 60) {
+    controls.update(0.1, host)
+    seconds += 0.1
+  }
+  return seconds
+}
+
+describe('washing in the shower', () => {
+  it('offers soaping and shampooing with the soap and the shampoo, says what is missing, and that an empty bottle is spent', () => {
+    const shower = controlsOf('shower')
+    const none = fakeRoom([])
+    expect(entry(shower, none.host, 'lather_body')).toMatchObject({ available: false, label: 'Ensaboar-se', reason: 'Precisa de Sabonete' })
+    expect(entry(shower, none.host, 'shampoo_hair')).toMatchObject({ available: false, label: 'Passar shampoo', reason: 'Precisa de Shampoo' })
+    const empty = fakeRoom([{ objectId: 's', itemId: 'shampoo', remaining: 0 }])
+    expect(entry(shower, empty.host, 'shampoo_hair')).toMatchObject({ available: false, reason: 'shampoo acabou' })
+    const stocked = fakeRoom([{ objectId: 'b', itemId: 'soap', remaining: 1 }, { objectId: 's', itemId: 'shampoo', remaining: 1 }])
+    expect(entry(shower, stocked.host, 'lather_body')?.available).toBe(true)
+    expect(entry(shower, stocked.host, 'shampoo_hair')?.available).toBe(true)
+  })
+
+  for (const [use, surface, item] of [['lather_body', 'body', 'soap'], ['shampoo_hair', 'hair', 'shampoo']] as const) {
+    it(`${use}: a dose of ${item}, foam on the ${surface} that the shower's water rinses off`, () => {
+      const shower = controlsOf('shower')
+      const bottle = { objectId: 'x', itemId: item, remaining: 1 }
+      const room = fakeRoom([bottle])
+      // the player turned the shower on: washing does not turn it off
+      expect(shower.run('object:use_shower', room.host).ok).toBe(true)
+      expect(shower.run(`use.${use}`, room.host).ok).toBe(true)
+      runOut(shower, room.host)
+      expect(room.clips).toEqual([use])
+      expect(bottle.remaining).toBeLessThan(1)
+      expect(room.maxFoam().get(surface)).toBeGreaterThan(0.9)
+      expect(room.foam.get(surface)).toBe(0)
+      expect(room.said.at(-1)).toBe('Lavado e enxaguado')
+    })
+  }
+})
+
+describe('washing at the washbasin', () => {
+  it('offers washing the hands with soap and brushing the teeth with a toothbrush and toothpaste', () => {
+    const sink = controlsOf('sink_bathroom')
+    const none = fakeRoom([])
+    expect(entry(sink, none.host, 'wash_hands')).toMatchObject({ available: false, label: 'Lavar as mãos', reason: 'Precisa de Sabonete' })
+    expect(entry(sink, none.host, 'brush_teeth')).toMatchObject({ available: false, label: 'Escovar os dentes' })
+    expect(entry(sink, none.host, 'brush_teeth')?.reason).toMatch(/^Precisa de escova/i)
+    const brushOnly = fakeRoom([{ objectId: 'b', itemId: 'toothbrush', remaining: 1 }])
+    expect(entry(sink, brushOnly.host, 'brush_teeth')?.reason).toMatch(/^Precisa de (creme|pasta)/i)
+    const emptyTube = fakeRoom([{ objectId: 'b', itemId: 'toothbrush', remaining: 1 }, { objectId: 't', itemId: 'toothpaste', remaining: 0 }])
+    expect(entry(sink, emptyTube.host, 'brush_teeth')?.reason).toBe('toothpaste acabou')
+  })
+
+  for (const [use, surface, needs] of [['wash_hands', 'hands', ['soap']], ['brush_teeth', 'mouth', ['toothbrush', 'toothpaste']]] as const) {
+    it(`${use}: the tap opened, a dose taken, foam on the ${surface} rinsed off, the tap closed`, () => {
+      const sink = controlsOf('sink_bathroom')
+      const things = needs.map((itemId, index) => ({ objectId: `t${index}`, itemId, remaining: 1 }))
+      const room = fakeRoom(things)
+      expect(sink.run(`use.${use}`, room.host).ok).toBe(true)
+      for (let t = 0; t < 1.5; t += 0.1) sink.update(0.1, room.host)
+      expect(room.parts.get('tap_handle')).toBe(1)
+      runOut(sink, room.host)
+      expect(room.clips).toEqual([use])
+      expect(things.at(-1)!.remaining).toBeLessThan(1)
+      if (use === 'brush_teeth') expect(things[0]!.remaining).toBe(1)
+      expect(room.maxFoam().get(surface)).toBeGreaterThan(0.9)
+      expect(room.foam.get(surface)).toBe(0)
+      expect(room.parts.get('tap_handle')).toBe(0)
+    })
+  }
+})
