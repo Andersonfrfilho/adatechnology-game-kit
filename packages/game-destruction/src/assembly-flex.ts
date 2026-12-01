@@ -819,12 +819,16 @@ export function assemblyFlex(input: AssemblyFlexInput): AssemblyFlex | null {
       const from = vec.madd(beam.part.position, beam.axis, -beam.length / 2)
       const to = vec.madd(beam.part.position, beam.axis, beam.length / 2)
       const drop: number[] = []
+      // and its sections turn as the node they are of did: a board twisted along its length has one edge lower than the other
+      const turn: Vec3[] = []
       for (let i = 0; i < SAG_STATIONS; i++) {
         const point = vec.madd(from, beam.axis, (beam.length * i) / (SAG_STATIONS - 1))
         const node = carrier ? carrier.node : nearest(beam, point)
         drop.push(-moved(after, { part: id, node, arm: vec.sub(point, nodes[node]!.at), mass: 0 })[1])
+        const base = order[node]! * 6
+        turn.push([after.u[base + 3]!, after.u[base + 4]!, after.u[base + 5]!])
       }
-      return { from, to, drop }
+      return { from, to, drop, turn }
     },
   }
 }
