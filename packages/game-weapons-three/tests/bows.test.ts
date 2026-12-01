@@ -98,3 +98,20 @@ describe.each(['bow_compound', 'recurve_bow', 'crossbow'])('%s in the hands', (i
     expect(apart).toBeLessThan(0.8)
   })
 })
+
+describe.each(BOWS)('%s: the drawing hand', (id) => {
+  it('hooks the string with the fingers toward the bow and the forearm back along the arrow, in both views (the elbow behind the hand, not above it)', () => {
+    for (const view of ['first', 'third'] as const) {
+      const room = roomOf()
+      room.setCameraMode(view)
+      room.setTool(id)
+      for (let t = 0; t < 0.6; t += 0.02) room.update(0.02)
+      const [x, y, z, w] = room.handState().targets!.R!.quaternion
+      const fingers = new THREE.Vector3(1, 0, 0).applyQuaternion(new THREE.Quaternion(x, y, z, w))
+      const aim = new THREE.Vector3(0, 1.2 - 1.7, -16).normalize()
+      expect(fingers.dot(aim), view).toBeGreaterThan(0.7)
+      expect(Math.abs(fingers.y), view).toBeLessThan(0.5)
+      room.dispose()
+    }
+  })
+})
