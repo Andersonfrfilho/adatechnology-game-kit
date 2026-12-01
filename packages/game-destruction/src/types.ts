@@ -130,9 +130,10 @@ export interface MaterialThermal {
 /**
  * How a material comes apart (`MaterialDef.splitForm`): `slivers` (solid wood: pointed splinters of many sizes along the grain, with
  * ragged ends), `plies` (plywood: thin splinters, and the veneer sheets peel apart in layers), `granules` (no grain: MDF and particle board in crumbly
- * lumps and dust, foam torn into lumps).
+ * lumps and dust, foam torn into lumps), `plates` (rigid plastic and paper: flat pieces cut by straight cracks with sharp corners), `strips` (cloth, leather,
+ * rubber: ribbons torn along the threads, frayed at the ends and sagging), `sheets` (sheet metal: jagged pieces bent along a fold, never broken flat).
  */
-export type SplitForm = 'slivers' | 'plies' | 'granules'
+export type SplitForm = 'slivers' | 'plies' | 'granules' | 'plates' | 'strips' | 'sheets'
 
 /** What one kind of blow does to a material where it lands (`MaterialDef.hits`). */
 export interface MaterialHit {

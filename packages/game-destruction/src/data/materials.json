@@ -1,6 +1,7 @@
 [
   {
     "id": "steel",
+    "splitForm": "sheets",
     "density": 7850,
     "hpPerKg": 400,
     "penetration": 110,
@@ -124,6 +125,7 @@
   },
   {
     "id": "aluminium",
+    "splitForm": "sheets",
     "density": 2700,
     "hpPerKg": 250,
     "penetration": 60,
@@ -163,6 +165,7 @@
   },
   {
     "id": "copper",
+    "splitForm": "sheets",
     "density": 8960,
     "hpPerKg": 300,
     "penetration": 70,
@@ -657,6 +660,7 @@
   },
   {
     "id": "plastic",
+    "splitForm": "plates",
     "density": 1100,
     "hpPerKg": 60,
     "penetration": 8,
@@ -691,6 +695,7 @@
   },
   {
     "id": "rubber",
+    "splitForm": "strips",
     "density": 1100,
     "hpPerKg": 80,
     "penetration": 12,
@@ -723,6 +728,7 @@
   },
   {
     "id": "fabric",
+    "splitForm": "strips",
     "density": 400,
     "hpPerKg": 20,
     "penetration": 0.8,
@@ -820,6 +826,7 @@
   },
   {
     "id": "leather",
+    "splitForm": "strips",
     "density": 900,
     "hpPerKg": 50,
     "penetration": 4,
@@ -856,6 +863,7 @@
   },
   {
     "id": "paper",
+    "splitForm": "plates",
     "density": 700,
     "hpPerKg": 8,
     "penetration": 0.3,
