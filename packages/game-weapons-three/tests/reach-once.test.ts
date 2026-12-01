@@ -49,11 +49,11 @@ describe('the arms reach once a frame while a tool is held still', () => {
       expect(new Set(reachesPerFrame(camera, tool))).toEqual(new Set([1]))
     })
   }
-  // a blade the arm cannot bring to its grip is seated in the hand and the arms reach once more for the other hand, never a third time; in first person the seat comes before the arms
-  it.each(['knife', 'machete'])('third person, %s: at most two reaches in a frame', (tool) => {
-    expect(Math.max(...reachesPerFrame('third', tool))).toBeLessThanOrEqual(2)
+  // a blade rests where the hand the arm brought to it rests (its pose kept in the body's frame): seated once, then asked for where it already is
+  it.each(['knife', 'machete', 'baseball_bat', 'axe', 'shovel'])('third person, %s: one reach in every frame', (tool) => {
+    expect(new Set(reachesPerFrame('third', tool))).toEqual(new Set([1]))
   })
-  it.each(['knife', 'machete'])('first person, %s: one reach in every frame', (tool) => {
+  it.each(['knife', 'machete', 'baseball_bat', 'axe', 'shovel'])('first person, %s: one reach in every frame', (tool) => {
     expect(new Set(reachesPerFrame('first', tool))).toEqual(new Set([1]))
   })
 })

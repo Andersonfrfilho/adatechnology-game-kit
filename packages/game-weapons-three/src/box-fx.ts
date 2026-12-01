@@ -118,6 +118,13 @@ export interface BoxFx {
 
 /** Tools that sit rigid in the fist and are not aimed: the hand that holds one decides where it is, so it never turns loose in a hand the arm could not turn all the way. */
 const RIGID_IN_HAND: ReadonlySet<string> = new Set(['melee', 'tool'])
+/** The share of a blow at its start and its end in which the tool goes from the hand's rest to the ready placement of the clip and back. */
+const BLOW_EASE = 0.2
+/** How much of the ready placement a blow uses at `t` (0..1 of its time): 0 at the ends, 1 through its middle, eased. */
+const blowWeight = (t: number): number => {
+  const k = Math.max(0, Math.min(1, Math.min(t, 1 - t) / BLOW_EASE))
+  return k * k * (3 - 2 * k)
+}
 /** A hand this close to its grip (m, radians) is on it: the tool stays and the arms are not asked again. */
 const SEAT_STILL = { distance: 1e-4, angle: 1e-4 } as const
 /** Weapons that throw the spent case out on every shot. Revolvers keep them in the cylinder; break-actions open on reload. */
@@ -215,6 +222,11 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const q2 = new THREE.Quaternion()
   const seatTurn = new THREE.Quaternion()
   const seatAsked = new THREE.Quaternion()
+  // in third person, a tool rigid in the hand rests where the hand rests: its pose in the body's frame once the arm brought the hand to it (`seat`), null until then
+  let restSeat: { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion } | null = null
+  const frameTurn = new THREE.Quaternion()
+  // where the body placed the tool this frame (its grip ready, the aim's pitch taken partly): the rest is kept against it, not against the shoulder the arms move as they reach
+  const placedFrom = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
   const pointForward = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
   // the front end of the prop in its own space (x along it)
   const frontOf = new THREE.Vector3()
@@ -245,6 +257,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     lengthMetres = length
     frontOf.copy(new THREE.Box3().setFromObject(model).getCenter(v)).setX(rear + length)
     model.quaternion.copy(pointForward)
+    restSeat = null
     hand.add(model)
     inHand = def.id
     hold = holdOfProp(THREE, model, def.category, 1)
@@ -405,6 +418,13 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       hand.position.sub(v.set(...asked.position)).applyQuaternion(seatTurn).add(v.set(...got.position))
       hand.quaternion.premultiply(seatTurn)
       hand.updateMatrixWorld(true)
+      // at rest the hand's own place is the tool's rest from now on, in the body's frame: the next frames ask the hand for where it already is
+      if (!motion && !options.firstPerson?.()) {
+        frameTurn.copy(placedFrom.quaternion).invert()
+        restSeat ??= { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+        restSeat.position.copy(hand.position).sub(placedFrom.position).applyQuaternion(frameTurn)
+        restSeat.quaternion.copy(frameTurn).multiply(hand.quaternion)
+      }
       return true
     },
     handle(event, tool) {
@@ -449,6 +469,14 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
           const grip = def?.action.kind === 'firearm' ? BODY_HOLD.dualGrip : BODY_HOLD.toolGrip
           placeOnBody({ THREE, hand, holder: model, frame: options.bodyHold?.() ?? eyeFrame(), rear, lengthMetres, handgun: true, right: heldAnchor(held), left: null, grip, ...(side === 'L' ? { mirror: true } : {}) })
         } else placeOnBody({ THREE, hand, holder: model, frame: options.bodyHold?.() ?? eyeFrame(), rear, lengthMetres, handgun, right: hold?.right ?? null, left: hold?.left ?? null })
+        placedFrom.position.copy(hand.position)
+        placedFrom.quaternion.copy(hand.quaternion)
+        if (restSeat && def && RIGID_IN_HAND.has(def.action.kind)) {
+          // a blow is drawn from the ready placement its clip was made for: the tool leaves the hand's rest for it at the start and comes back at the end
+          const rest = 1 - (motion ? blowWeight(motion.elapsed / motion.duration) : 0)
+          hand.position.lerp(v.copy(restSeat.position).applyQuaternion(placedFrom.quaternion).add(placedFrom.position), rest)
+          hand.quaternion.slerp(q2.copy(placedFrom.quaternion).multiply(restSeat.quaternion), rest)
+        }
         hand.position.add(v.set(0, -0.12 * dip, 0.05 * kick).applyQuaternion(camera.quaternion))
         q.setFromEuler(new THREE.Euler(0.14 * kick - 0.25 * dip, 0, 0.6 * dip))
         hand.quaternion.multiply(q)
