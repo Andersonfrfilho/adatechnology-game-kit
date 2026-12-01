@@ -8,7 +8,7 @@ import { bodyMass, FIRST_PERSON_LAYER, KNOCK_CHEST, KNOCK_DOWN_SPEED, knockOf, s
 import type { ClipSample, ControlledHand, GaitId, SurfaceId } from '@adatechnology/game-contracts'
 import { blowOfTool, createBodySounds, createStrideCounter, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
-import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
+import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
 import { canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
 import { aimHandUse, HAND_USES } from '@adatechnology/game-items'
 import { createEmptyUseHands, createHandItemUse, handUseEffectText, handUsesOf, inEyeFrame, usedItemTargets, type RoomUsePlayer } from './hand-item-use'
@@ -67,6 +67,8 @@ import { followHeldTarget } from './held-follow'
 import { createContentsHand, GRAB_REACH } from './contents-take'
 import { createPieceLift, heaviestMaterialOf, liveMassOf, specMassOf } from './piece-lift'
 import { createHeldHands, holsterEventOf } from './held-hands'
+import { createOffHand, heldWith } from './held-items'
+import { slamHitOf } from './slam-hit'
 import { createLentHands } from './hand-seat'
 import { createFirstPersonLayer } from './first-person-layer'
 import { twistTargets } from './twist-hand'
@@ -1377,6 +1379,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const clearEverything = (): void => releasingTogether(clearEverythingNow)
   const clearEverythingNow = (): void => {
     if (entries.held || heldPiece) releaseHeld()
+    offHand.release()
     carriedTool = null
     bag.releaseHand()
     useItemPlayer = null
@@ -1497,56 +1500,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
    * A blast shoves the player the way it shoves the people of the modules (`knockOf`, the host's `blastShove`), cut by the cover between the centre and the chest: strong
    * enough, it takes the player off its feet, and the body lies a while and gets up.
    */
-  /** How far ahead of the body (m, from its axis) a wall it slammed into is looked for, and the heights over the feet it is looked for at (standing: shoulder first; lying: hip first). */
-  const SLAM_REACH = PLAYER_RADIUS + 0.35
-  const SLAM_SHOULDER = 1.3
-  /** A blocked step stops the body up to one step (a third of its width) short of what stopped it: the probe looks that far ahead, and a hair more. */
-  const SLAM_PROBE = PLAYER_RADIUS / 3 + 0.03
-  /** How far inside the top and the base of what stopped the body the rays run, so they never graze an edge; and how far apart the rays that sweep its height are. */
-  const SLAM_INSET = 0.05
-  const SLAM_SWEEP = 0.2
-  /**
-   * What a body thrown along `direction` (horizontal, unit) slammed into: a ray from the shoulder (the hip when lying), as far as a wall a step away.
-   * The walk stops the body by the footprint of what stands in its way, which can be deeper than the part the ray must meet (a steel sheet on its stand), can float above
-   * the hip (the same sheet once the blast took its posts) and can still be the stand's while the blast's work catches up: the nearest footprint just ahead sets the reach
-   * (its far side), and when the first ray misses, rays across its height find the part.
-   */
-  const slamHit = (feet: Vec3, direction: Vec3): RayHit | null => {
-    const [x, y, z] = feet
-    const [dx, , dz] = direction
-    const height = y + ((player.knocked?.lying ?? 0) > 0.5 ? 0.3 : SLAM_SHOULDER)
-    let nearest: { box: BodyBox; exit: number; entry: number } | null = null
-    for (const e of entries.values()) {
-      const box = inTheWay(e, x + dx * SLAM_PROBE, z + dz * SLAM_PROBE, PLAYER_RADIUS)
-      if (!box || box.top - box.base < STEP_OVER) continue
-      const [enterX, exitX] = slab(x, dx, box.minX, box.maxX)
-      const [enterZ, exitZ] = slab(z, dz, box.minZ, box.maxZ)
-      const entry = Math.max(0, enterX, enterZ)
-      const exit = Math.min(exitX, exitZ)
-      if (exit < entry || (nearest && entry >= nearest.entry)) continue
-      nearest = { box, exit, entry }
-    }
-    if (!nearest) return rayWorld([x, height, z], direction, SLAM_REACH)
-    const { box, exit } = nearest
-    const reach = Math.max(SLAM_REACH, exit)
-    const low = box.base + SLAM_INSET
-    const high = Math.max(low, box.top - SLAM_INSET)
-    const first = Math.min(Math.max(height, low), high)
-    const hit = rayWorld([x, first, z], direction, reach)
-    if (hit) return hit
-    for (let h = low; h <= high; h += SLAM_SWEEP) {
-      const swept = rayWorld([x, h, z], direction, reach)
-      if (swept) return swept
-    }
-    return null
-  }
-  /** Where a line from `origin` along `step` enters and leaves the band [min, max] of one axis (the whole line when it runs along the band). */
-  const slab = (origin: number, step: number, min: number, max: number): readonly [number, number] => {
-    if (Math.abs(step) < 1e-9) return origin > min && origin < max ? [-Infinity, Infinity] : [Infinity, -Infinity]
-    const a = (min - origin) / step
-    const b = (max - origin) / step
-    return a < b ? [a, b] : [b, a]
-  }
+  const slamHit = (feet: Vec3, direction: Vec3): RayHit | null =>
+    slamHitOf({ feet, direction, lying: (player.knocked?.lying ?? 0) > 0.5, radius: PLAYER_RADIUS, stepOver: STEP_OVER, boxes: (x, z, r) => [...entries.values()].map((e) => inTheWay(e, x, z, r)), ray: rayWorld })
   /**
    * A body thrown into something firm: what it hit takes the blow of its weight (`½ m v²`, blunt, across the shoulder) and answers as its material does (drywall or a board
    * cracks or breaks, brick holds); the body falls with a thud and, when it was hard, cries out.
@@ -1727,7 +1682,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     player,
     avatar: () => avatar,
     down: () => Boolean(player.knocked) || avatarState.down,
-    hands: () => ({ weapon: toolId !== 'hand', offTool: offToolId !== null, held: heldHands.hand, piece: heldPiece !== null }),
+    hands: () => ({ weapon: toolId !== 'hand', offTool: offToolId !== null, held: heldWith(heldHands.hand, offHand.hand), piece: heldPiece !== null }),
     controlsOf: (objectId) => {
       const controls = roomControls.of(objectId)
       return controls ? { controls, host: roomControls.hostOf(objectId) } : null
@@ -1750,7 +1705,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // a control worked by hand (a button, a knob, a switch) puts the free hand on it over what the hands do already (CLAUDE.md §18)
     // the hand on a leaf is only the working one: the other keeps the weapon or the thing it holds
     const held = heldPiece ? (twistHand ?? carry) : (carry ?? lent.source?.() ?? null)
-    const targets = push.active ? null : gestureHands.targets(doorHand ? { ...(held ?? {}), ...doorHand } : held)
+    const targets = push.active ? null : gestureHands.targets(offHand.targets(doorHand ? { ...(held ?? {}), ...doorHand } : held))
     lastHand = {
       stance: push.active || doorHand || gestureHands.busy ? 'hold' : (handStances[toolId] ?? (targets ? 'hold' : 'relaxed')),
       triggerFinger: targets?.fingers?.index ?? null,
@@ -3034,6 +2989,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       fire('grab', { held: false })
       return true
     }
+    if (heldPiece && offHand.takeAimed()) return true
     if (heldPiece) {
       const name = heldName
       releaseHeld()
@@ -3055,6 +3011,22 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     return false
   }
   const lift = createPieceLift(THREE, maxCarry, (objectId) => renderer.loadOn(objectId).kg)
+  const offHand = createOffHand({
+    THREE,
+    aimed: () => (aim(), oneHandPiece(rayWorld([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], GRAB_REACH)?.object)),
+    shoulder: (hand) => avatar?.shoulder?.(hand).getWorldPosition(pocketAt).toArray() ?? null,
+    yaw: () => player.yaw,
+    freeHand: () => handWork.freeHand(),
+    gesture: (gesture) => (avatar?.shoulder ? handWork.hostGesture(gesture) : (gesture.onAct(), true)), // a body without arms takes it at once
+    hold: (piece, on) => void Object.assign(piece, { held: on, sleeping: false, velocity: [0, 0, 0] }),
+    impulse: (piece, d, speed) => renderer.impulse(piece.objectId, [d[0] * speed * piece.mass, (d[1] * speed + 1.2) * piece.mass, d[2] * speed * piece.mass]),
+    action: (type, piece, data) => action(type, t(`act.${type}`, { name: nameOf(piece.objectId), kg: num(piece.mass, 1), speed: num(Number(data.speedMs ?? 0), 1) }), { objectId: piece.objectId, itemId: entryOf(piece.objectId)?.so.itemId, data }),
+  })
+  /** A piece one hand takes: light and short enough, and the lift lets it go. */
+  const oneHandPiece = (objectId: string | undefined): Piece | null => {
+    const piece = objectId ? rendererPieces.get(objectId) : undefined
+    return piece && lift.verdict(piece) === 'ok' && interactionHandsFor({ massKg: piece.mass, size: lift.size }) === 1 ? piece : null
+  }
   const takeAimedContents = createContentsHand({
     THREE,
     aim: () => (aim(), { origin: [aimO[0], aimO[1], aimO[2]], direction: [aimD[0], aimD[1], aimD[2]] }),
@@ -3109,7 +3081,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       putDownTool(speed)
       return true
     }
-    if (!heldPiece) return false
+    if (!heldPiece) return (aim(), offHand.throw([aimD[0], aimD[1], aimD[2]], speed))
     const piece = heldPiece
     const name = heldName
     const id = piece.objectId
@@ -3130,6 +3102,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const piece = heldPiece
     twistHand = null
     heldHands.update(dt)
+    offHand.follow()
     heldHands.carry({ shoulder: (side) => avatar?.shoulder?.(side).getWorldPosition(pocketAt).toArray() ?? null, yaw: player.yaw, tool: () => lent.source?.() ?? null, turn: { yaw: heldYaw, tilt: heldTilt } })
     if (!piece) return
     camera.updateMatrixWorld(true)
