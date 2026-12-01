@@ -16,8 +16,8 @@ export const BODY_HOLD = {
   boreAbove: 0.05,
   /** A handgun's (or a short two-hand gun's) grip: toward the middle of the chest, a little low, at the reach of bent arms. */
   handgunGrip: [-0.13, -0.05, -0.4],
-  /** A one-hand tool's grip: low in front of the body, the elbow bent. */
-  toolGrip: [0.02, -0.34, -0.3],
+  /** A one-hand tool's grip: its guard ahead of the body and out of the right hip (a blade at the hip went into it), the elbow bent. */
+  toolGrip: [0.06, -0.26, -0.38],
   /** A gun in each hand: each grip ahead of its own shoulder, a little in and low, the arms out at the aim (the left one is the mirror, in the left shoulder's frame). */
   dualGrip: [0, -0.06, -0.44],
   /** A tool at least this long, held by two hands, is shouldered (its stock in the pocket). */
@@ -62,7 +62,7 @@ export type BodyHoldPlacement = {
 }
 
 /** How much nearer (or farther) than a grown body's this body holds a grip: its arm's reach against the one the grips are measured on. */
-const reachScale = (frame: HoldFrame): number => (frame.reach ?? BODY_HOLD.reach) / BODY_HOLD.reach
+export const reachScale = (frame: HoldFrame): number => (frame.reach ?? BODY_HOLD.reach) / BODY_HOLD.reach
 
 const scratch = { a: null as THREE_NS.Vector3 | null, b: null as THREE_NS.Vector3 | null, euler: null as THREE_NS.Euler | null }
 
