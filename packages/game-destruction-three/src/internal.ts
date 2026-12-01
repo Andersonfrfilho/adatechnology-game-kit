@@ -279,6 +279,11 @@ export interface Bound {
   moved?: boolean
   /** The parts it lost that its frame already settled without (`frameGive`). */
   settledWithout?: Set<string>
+  /**
+   * How its parts hang if it ends on the feet it has left, kept while its frame says the release takes it over the edge of them: the engine has the last word, and
+   * when the piece comes to rest still standing it is drawn so (`drawSagAtRest`).
+   */
+  sagAtRest?: Array<readonly [PartVis, PartSettlement | undefined]>
 }
 
 /** What a moving piece ran into (`PieceSystemOptions.sweep`). */
@@ -291,4 +296,18 @@ export interface PieceSweepHit {
   readonly normal: Vec3
   /** Coefficient of restitution of what it met (by its material); mixed with the piece's (geometric mean). */
   readonly restitution?: number
+}
+
+/** A piece on the ground no point of which moves faster than this (m/s), and that turns slower than `STILL_SPIN` (rad/s), is still (`isStillMotion`). */
+export const STILL_SPEED = 0.12
+export const STILL_SPIN = 0.45
+
+/**
+ * Whether a piece moving at `v` (m/s) and turning at `w` (rad/s) is still: its middle slower than `STILL_SPEED`, its turn slower than `STILL_SPIN`, and no point of
+ * it (as far as its half diagonal from the middle) moved by that turn faster than `STILL_SPEED`. The turn alone, in rad/s whatever the size, read a table 4.4 m long
+ * as still through the whole of a slow rock on two legs (0.19 rad/s: 40 cm/s at its end) and put it to sleep on the way back, a leg in the air.
+ */
+export function isStillMotion(v: ArrayLike<number>, w: ArrayLike<number>, halfExtents: ArrayLike<number>): boolean {
+  const turn = Math.hypot(w[0]!, w[1]!, w[2]!)
+  return Math.hypot(v[0]!, v[1]!, v[2]!) < STILL_SPEED && turn < STILL_SPIN && turn * Math.hypot(halfExtents[0]!, halfExtents[1]!, halfExtents[2]!) < STILL_SPEED
 }

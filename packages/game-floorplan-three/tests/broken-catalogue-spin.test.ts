@@ -21,6 +21,8 @@ const AT_REST = 0.3
  * down the kit gives what stands on too little under 4 across the catalogue at every size below; the push with the wrong arm gave 8 to 15.
  */
 const EARLY_GAIN = 4.5
+/** Two pieces this close (m, their boxes) are touching. */
+const TOUCH = 0.02
 /**
  * Each piece as the catalogue has it, then stretched each way and shrunk: how far a start down throws a piece grows with how long it is for how wide, how hard a nudge
  * turns it with how tall it is, and a rule written for a metre misbehaves at 30 cm.
@@ -40,6 +42,18 @@ const types = [...new Set(catalog.map((entry) => entry.type))]
  * The piece laid loose as the room lays it, its parts broken one after the other from the floor up (a leg first, then what it held, as shots do): the most any piece that
  * was at rest when a part broke gained at its fastest corner right after, and what it was.
  */
+const boxA = new THREE.Box3()
+const boxB = new THREE.Box3()
+
+/**
+ * Another piece already in motion (still coming down from a part broken before) is on `piece`: what it gains then is the blow, not the break. A panel of 103 kg of
+ * the sauna landing flat at 2.9 m/s on a slat of 0.4 kg on the floor flips it, 4.6 m/s at its corner, five updates after the next part breaks.
+ */
+function struck(piece: Piece, pieces: readonly Piece[]): boolean {
+  boxA.setFromObject(piece.root).expandByScalar(TOUCH)
+  return pieces.some((other) => other !== piece && Math.max(Math.hypot(...other.velocity), cornerSpeed(other)) >= AT_REST && boxA.intersectsBox(boxB.setFromObject(other.root)))
+}
+
 function brokenPartByPart(type: string, wide: number, deep: number, tall: number): { gain: number; what: string } | null {
   const entry = catalog.find((one) => one.type === type)
   let made: ReturnType<typeof furnitureSpec>
@@ -66,7 +80,12 @@ function brokenPartByPart(type: string, wide: number, deep: number, tall: number
       world.update(STEP)
       renderer.update(STEP)
       if (++step > EARLY_STEPS) continue
+      const pieces = renderer.pieces()
       for (const [piece, before] of rested) {
+        if (struck(piece, pieces)) {
+          rested.delete(piece)
+          continue
+        }
         const gain = cornerSpeed(piece) - before
         if (gain > worst.gain) Object.assign(worst, { gain, what: `${piece.objectId} (${piece.mass.toFixed(1)} kg) ${gain.toFixed(1)} m/s after ${part}` })
       }

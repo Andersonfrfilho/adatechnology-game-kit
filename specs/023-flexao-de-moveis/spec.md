@@ -173,8 +173,33 @@ ruptura da junta não foi implementada. Na mesa de 1,6 m a tração máxima é 0
 | Mesa de 4,4 m vazia, pé de trás | tomba (42,5°) | tomba (42,5°) |
 | 4,4 m, caixa de 11,7 kg ao lado do pé que saiu | tomba | tomba |
 | 4,4 m, duas caixas (23,4 kg) na ponta oposta | para inclinada 3,3° | fica em pé, nivelada |
-| 4,4 m, uma caixa (11,7 kg) na ponta oposta | tomba | fica (a conta dá queda por margem pequena; ver dívida da altura do peso) |
+| 4,4 m, uma caixa (11,7 kg) na ponta oposta | tomba | balança 1,6° em dois pés e volta nivelada (0,00°), com o canto desenhado 3,8 cm mais baixo (a conta dá queda por margem pequena; ver dívida da altura do peso e "Quando a peça comprida descansa") |
 | 1,6 m vazia | tomba (48°), pelo empurrão de 1 rad/s | balança 0,2° e fica |
+
+### Quando a peça comprida descansa
+
+No jogo (4280, main `ce48cb8dc`), a mesa de 4,4 m com dois caixotes leves na ponta oposta ficou em pé mas **parada inclinada 3,96°**, com um pé no ar. A causa
+não estava na conta do móvel: estava em quem decide que uma peça parou.
+
+- **Onde**: `game-destruction-three`, `EnginePieces.readBack` (`engine-pieces.ts`) e `hasComeToRest` (`pieces.ts`). O motor (Jolt) põe o corpo para dormir
+  quando três pontos perto do meio dele ficam 0,5 s dentro de uma esfera de 4 cm (`sleepSpeed` 0,08 e `sleepAfter` 0,5 do `KIT_WORLD`); a regra do kit dava a
+  peça por parada com o meio abaixo de 0,12 m/s e o giro abaixo de 0,45 rad/s, **qualquer que fosse o tamanho dela**.
+- **Por que errava**: uma mesa de 4,4 m que balança devagar sobre dois pés gira a 0,19 rad/s. O meio quase não anda, mas a ponta anda a 0,4 m/s. As duas
+  regras olhavam o meio, e a mesa dormia no meio da volta, 0,49° inclinada (uma caixa) ou 3,96° (duas, no jogo).
+- **Correção (vale para toda peça)**: `isStillMotion` (`internal.ts`) é a única regra de "parou" das duas casas, e passa a exigir também que o ponto mais
+  distante do meio ande abaixo de 0,12 m/s (giro × meia diagonal). Enquanto a peça está no chão, devagar no meio mas com a ponta andando, o kit a mantém
+  acordada no motor (o mesmo `setPose` que já mantinha a que ganha velocidade). Nenhum número novo: é o mesmo 0,12 m/s, medido onde a peça mais anda.
+- **O desenho da flecha**: quando a conta previu queda e o motor mostrou que a peça voltou a ficar em pé, a flecha calculada é guardada (`sagAtRest`) e
+  desenhada quando a peça dorme em pé (até 2,5° do prumo, o `UPRIGHT_COS` que já existia). Antes, nesse caso a mesa ficava em pé com o tampo reto.
+- **Outra peça da mesma classe**: no cenário gravado das vigas de 0,3 a 4,2 m jogadas (`tests/sleep-scenes.ts`), uma viga de 4,2 m atravessada sobre as outras
+  era congelada com o meio a 0,22 m/s caindo e a ponta a 0,6 m/s, 2,3 cm acima de onde ela para. Agora ela termina de assentar; o cenário leva 282 passos
+  em vez de 207 (1,25 s a mais de simulação de três vigas), e o registro `steps-to-sleep.json` foi regravado com esse motivo.
+- **Registros regravados, com o motivo**: `exact-floorplan.json` (breach, spall e fracture: os mesmos objetos, deitados onde terminam de assentar) e
+  `step-equivalence.json` da sala (a cena diverge no quadro 85, quando a primeira peça comprida deixa de ser dormida no meio do movimento; gravada duas vezes, mesmos bytes).
+- **Sauna quebrada parte a parte** (`broken-catalogue-spin.test.ts`): com os painéis terminando de cair, um de 103 kg cai deitado a 2,9 m/s em cima de uma ripa de
+  0,4 kg no chão, cinco quadros depois da quebra seguinte, e a ripa vira (4,6 m/s na ponta). É pancada, não giro dado pela quebra: o teste agora deixa de medir a
+  peça parada no quadro em que outra em movimento encosta nela. O limite de 4,5 m/s não mudou.
+- **Teste que reprova no código antigo**: `table-loses-a-leg.test.ts`, "one crate on the far end" (antes: 0,49° no fim; agora 0,00° e flecha de 3,8 cm).
 
 ## Critérios de aceite
 

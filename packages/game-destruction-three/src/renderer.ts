@@ -669,6 +669,8 @@ class Renderer implements DestructionRenderer {
   private readonly visuals: Visuals
   /** The parts the ground went down under, drawn going down (`subside`). */
   private readonly settlement: SettlementView
+  /** The furniture whose frame said it would go over, watched until it comes to rest (`Bound.sagAtRest`). */
+  private readonly sagging: Bound[] = []
   private readonly fragments: FragmentSystem
   /** Count of the bodies made for big debris: each gets an id of its own. */
   private debrisMade = 0
@@ -1540,6 +1542,7 @@ class Renderer implements DestructionRenderer {
     for (const b of this.bounds.values()) b.onFrame?.(dt)
     // a settling object keeps moving between its (throttled) `settle` events
     for (const b of this.bounds.values()) if (b.soilNode && this.world.state(b.id)?.soil?.status === 'yielding') this.onSettle(b.id)
+    if (this.sagging.length > 0) this.drawSagAtRest()
     this.settlement.update(dt)
     this.cost = this.sampleCost()
     this.advanceWakes(dt)
@@ -3540,12 +3543,32 @@ class Renderer implements DestructionRenderer {
     const { spin } = give
     // standing on the feet it has left (the release does not take it over the edge of them) it stays as its frame gave: each part is drawn gone down by its sag, as a
     // part is whose ground went down (`SettlementView`). Going over, what it would have sagged to is no shape it ever takes
-    if (!spin || spin.energy < spin.barrier) this.settlement.follow(b.soilNode ?? b.root, this.sagOf(b, give), 'sagged')
+    // going over, what it would have sagged to is no shape it takes on the way; but whether it goes over is the engine's to say (near the edge the two differ), so the
+    // sag is kept for when it comes to rest still standing
+    if (!spin || spin.energy < spin.barrier) {
+      delete b.sagAtRest
+      this.settlement.follow(b.soilNode ?? b.root, this.sagOf(b, give), 'sagged')
+    } else {
+      if (!b.sagAtRest) this.sagging.push(b)
+      b.sagAtRest = this.sagOf(b, give)
+    }
     if (!spin) return
     const frame = specFrameInverse(this.THREE, b.root).invert()
     const point = new this.THREE.Vector3(...spin.point).applyMatrix4(frame)
     const axis = new this.THREE.Vector3(...spin.axis).transformDirection(frame)
     this.pieceSys.ruleTurn(KIT_RULE.FRAME_RELEASE, body, [point.x, point.y, point.z], [axis.x * spin.rate, axis.y * spin.rate, axis.z * spin.rate])
+  }
+
+  /** The furniture that was to go over and came to rest: still standing on its feet, it is drawn as its frame gave; lying, or gone, it is forgotten. */
+  private drawSagAtRest(): void {
+    for (let i = this.sagging.length - 1; i >= 0; i--) {
+      const b = this.sagging[i]!
+      const sag = b.sagAtRest
+      if (sag && b.piece && !b.piece.sleeping && this.bounds.get(b.id) === b) continue
+      this.sagging.splice(i, 1)
+      delete b.sagAtRest
+      if (sag && b.piece?.sleeping && this.bounds.get(b.id) === b && this.upright(b)) this.settlement.follow(b.soilNode ?? b.root, sag, 'sagged')
+    }
   }
 
   /** The parts of `b` still drawn, each with how far down the frame's sag takes it (`AssemblyFlex.settlement`). */
