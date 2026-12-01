@@ -109,3 +109,60 @@ export function engineBayVent(box: BayBox): [number, number, number] {
   const [sx, sy] = box.size
   return [cx + sx * 0.15, cy + sy / 2 + VENT_CLEARANCE, cz]
 }
+
+/** The engine bay a vehicle with a hood records (`meta.bay` of `kit.engineBay`), in the vehicle's own space: x along it (`x0` the firewall, `x1` the front), the floor and the free height under the hood, `zw` the inner half width. */
+export interface EngineBay {
+  readonly x0: number
+  readonly x1: number
+  readonly floor: number
+  readonly top: number
+  readonly zw: number
+}
+
+/** How far under the hood the smoke and the flames of the bay are born, metres: a puff's own scatter (`smokePuff`: 5 cm up) stays under the lid. */
+export const UNDER_LID = 0.08
+/** How far over the lid a source still belongs to the bay (the kit puts the smoke of an engine fire up to 0.9 m over the engine), metres. */
+const OVER_LID = 1.2
+/** How far ahead of the bay's front a source is still the bay's (the radiator's steam, which the kit gives off at the nose), metres. */
+const NOSE = 0.45
+/** How far a puff of a plume is born from its source at most, sideways, metres: the spread over the vent and the emitter's own. */
+const PLUME_SCATTER = VENT_SPREAD + 0.08
+
+/**
+ * Where a source of smoke or fire at `point` (vehicle space) gives it off: a source over the engine bay, or over the nose just ahead of it, is the
+ * engine's, and what the engine gives off is born under the hood, never over it (it leaves the bay by the gaps, or straight up once the hood is open or
+ * gone: `bayEnclosure`). Writes the place to give it off at into `out` and answers `true`, or answers `false` when the source is not the bay's (it stays
+ * where it is). `body` is the size the thing is born with, metres across.
+ */
+export function underLid(
+  bay: EngineBay | null | undefined,
+  point: { readonly x: number; readonly y: number; readonly z: number },
+  out: { x: number; y: number; z: number },
+  body = 0,
+): boolean {
+  if (!bay || !(bay.x1 > bay.x0) || !(bay.top > bay.floor)) return false
+  if (point.x < bay.x0 || point.x > bay.x1 + NOSE || Math.abs(point.z) > bay.zw) return false
+  // what is born with a body (a flame is born at its full size; smoke is born small and grows) is born with all of it under the lid
+  const lid = bay.top - UNDER_LID - body / 2
+  if (point.y <= lid || point.y > bay.top + OVER_LID) return false
+  // off the bay's walls by the scatter of a plume (`smokePuff`, and the emitter's own), so every puff of it is born inside
+  const alongRoom = Math.max(0, (bay.x1 - bay.x0) / 2 - PLUME_SCATTER)
+  const acrossRoom = Math.max(0, bay.zw - PLUME_SCATTER)
+  const middle = (bay.x0 + bay.x1) / 2
+  out.x = Math.min(middle + alongRoom, Math.max(middle - alongRoom, point.x))
+  out.y = Math.max(bay.floor, lid)
+  out.z = Math.min(acrossRoom, Math.max(-acrossRoom, point.z))
+  return true
+}
+
+/**
+ * How long a burnt-out shell keeps burning, seconds: what is left of the fuel, the oil and the trim goes on as a low fire for a few minutes (the one over
+ * the engine a little longer than the one in the cabin), dies down over its last half minute, and the shell smoulders some minutes more. A fire burns
+ * what it has and goes out: a wreck that burnt for ever was smoke, flames and their cost for ever (owner's decision, 2026-12-01).
+ */
+export const SHELL_FIRE = { engineSeconds: 180, cabinSeconds: 150, smokeSeconds: 300, dieDownSeconds: 30 } as const
+
+/** The share of its full rate a source with `left` seconds of fuel gives off: all of it, then less and less over the last `SHELL_FIRE.dieDownSeconds`. */
+export function burnShare(left: number): number {
+  return Math.min(1, Math.max(0, left / SHELL_FIRE.dieDownSeconds))
+}

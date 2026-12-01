@@ -127,11 +127,11 @@ export type AvatarUpdate = {
   /** Hands on a piece of furniture: `grip` closes on it with `progress`, `push` walks with it, `strain` strains against what does not give. */
   push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null
   /**
-   * On a seat: `surface` is the height (metres above the feet) of what the body rests on. `sit` puts the hip joint above it by the body's own thigh, the legs forward;
+   * On a seat (`recline`: the backrest's lean back from upright, radians, which the trunk takes): `surface` is the height (metres above the feet) of what the body rests on. `sit` puts the hip joint above it by the body's own thigh, the legs forward;
    * `lie` lays the body face up on it, the pelvis there and the head behind the facing. `progress` goes 0 (on the feet) to 1 (seated): sitting down and getting up
    * pass through it, and lying down sits first and then lies back. Default 1.
    */
-  seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number } | null
+  seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null
   /**
    * A hand on a door, lid or drawer: `reach` to the handle, `swing` with it (`pull` toward the body or pushed away), `release` back, `rattle` on a locked one.
    * `height` is the hand over the feet, metres (a fridge handle, a car door, a low drawer).
@@ -665,7 +665,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   }
 
   /** The hip joint over a cushion `surface` metres above the feet; the knee opens until the sole reaches the floor: a low seat sends the shins forward, a high one lets them hang straight down. */
-  const sitPose = (surface: number): PoseTargets => {
+  const sitPose = (surface: number, recline = 0): PoseTargets => {
     const hip = surface + legLengths.sitClearance
     const knee = hip - legLengths.hipBelowTrunk - legLengths.thigh * Math.cos(SIT.thigh)
     const shinFromVertical = Math.acos(clamp(knee / legLengths.shin, 0, 1))
@@ -675,7 +675,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     legR: SIT.thigh,
     kneeL: bend,
     kneeR: bend,
-    lean: SIT.lean,
+    lean: SIT.lean - recline,
     drop: hip - hipHeight,
     armR: SIT.arm,
     armL: SIT.arm,
@@ -714,7 +714,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   /** The pose of a seat `progress` of the way from the pose the body has now (on its feet) to the seated one; lying sits for the first half and lies back in the second. */
   const seatPose = (seat: NonNullable<AvatarUpdate['seat']>): { pose: PoseTargets; lay: number } => {
     const progress = clamp(seat.progress ?? 1, 0, 1)
-    const sitting = sitPose(seat.surface)
+    const sitting = sitPose(seat.surface, seat.recline)
     const lay = seat.pose === 'lie' ? clamp(progress * 2 - 1, 0, 1) : 0
     const toward = seat.pose === 'lie' ? blendPose(sitting, { ...liePose(), drop: 0 }, lay) : sitting
     if (seat.pose === 'lie' && lay > 0) return { pose: { ...toward, drop: (sitting.drop ?? 0) * (1 - lay) }, lay }

@@ -35,6 +35,28 @@ export function createVehicleRainCovers(): VehicleRainCovers {
     tracked.get(id)?.remove?.()
     tracked.delete(id)
   }
+  // one function for every frame's walk (written inside `sync`, each frame made a new one and the map's iterator a list per vehicle)
+  let syncing: RainCover | undefined
+  let step = 0
+  const syncOne = (entry: Tracked, id: string): void => {
+    const cover = syncing
+    if (!cover) return
+    if (!entry.frame.parent) {
+      // not placed yet (built, not added): wait; taken out of the scene: forget it
+      if (entry.remove) end(id)
+      return
+    }
+    if (!entry.remove) {
+      entry.remove = cover.add(entry.rain.source)
+      entry.rain.refreshShell()
+    }
+    entry.untilShell -= step
+    if (entry.untilShell <= 0) {
+      entry.untilShell = RAIN_SHELL_INTERVAL
+      entry.rain.refreshShell()
+    }
+    entry.rain.place()
+  }
   return {
     track(id, source, frame) {
       tracked.set(id, { rain: createVehicleRainCover(source, { frame }), frame, remove: undefined, untilShell: (counter++ % 8) * (RAIN_SHELL_INTERVAL / 8) })
@@ -42,23 +64,10 @@ export function createVehicleRainCovers(): VehicleRainCovers {
     untrack: end,
     sync(cover, dt) {
       if (!cover) return
-      for (const [id, entry] of tracked) {
-        if (!entry.frame.parent) {
-          // not placed yet (built, not added): wait; taken out of the scene: forget it
-          if (entry.remove) end(id)
-          continue
-        }
-        if (!entry.remove) {
-          entry.remove = cover.add(entry.rain.source)
-          entry.rain.refreshShell()
-        }
-        entry.untilShell -= dt
-        if (entry.untilShell <= 0) {
-          entry.untilShell = RAIN_SHELL_INTERVAL
-          entry.rain.refreshShell()
-        }
-        entry.rain.place()
-      }
+      syncing = cover
+      step = dt
+      tracked.forEach(syncOne)
+      syncing = undefined
     },
     clear() {
       for (const id of [...tracked.keys()]) end(id)

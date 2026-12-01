@@ -55,6 +55,7 @@ export function createSurfaceSnapshot(THREE: Three, root: Object3D, keep: (o: Ob
   let sphereSrc: Array<Sphere | null> = []
   let sphereNums = new Float64Array(0)
   const passing: Mesh[] = []
+  let passingHeld = 0
   const sphere = new THREE.Sphere()
   const meshRaycast = THREE.Mesh.prototype.raycast
 
@@ -174,8 +175,8 @@ export function createSurfaceSnapshot(THREE: Three, root: Object3D, keep: (o: Ob
       }
       hasParentWorld = true
     }
-    meshes.length = 0
-    meshIndex.length = 0
+    // written over in place: a list emptied and filled again for every ray is a new backing store for every ray
+    let listedMeshes = 0
     for (let i = 0; i < nodes.length; i++) {
       const o = nodes[i]!
       const pi = parentOf[i]!
@@ -197,9 +198,14 @@ export function createSurfaceSnapshot(THREE: Three, root: Object3D, keep: (o: Ob
       const listed = pi < 0 ? true : listedOf[pi] === 1 && keep(o)
       listedOf[i] = listed ? 1 : 0
       if (listed && pi >= 0 && (o as Mesh).isMesh) {
-        meshes.push(o as Mesh)
-        meshIndex.push(i)
+        meshes[listedMeshes] = o as Mesh
+        meshIndex[listedMeshes] = i
+        listedMeshes++
       }
+    }
+    if (meshes.length !== listedMeshes) {
+      meshes.length = listedMeshes
+      meshIndex.length = listedMeshes
     }
     return meshes
   }
@@ -237,7 +243,7 @@ export function createSurfaceSnapshot(THREE: Three, root: Object3D, keep: (o: Ob
 
   const raycast = (raycaster: Raycaster): IndexedHit[] => {
     const list = refresh()
-    passing.length = 0
+    let reached = 0
     const { origin: o, direction: d } = raycaster.ray
     // the stretch of the ray `Mesh.raycast` reads: near..far along it
     const near = raycaster.near
@@ -250,7 +256,7 @@ export function createSurfaceSnapshot(THREE: Three, root: Object3D, keep: (o: Ob
       const mesh = list[m]!
       // a mesh with a raycast of its own (a decal, a sprite) answers for itself: never skipped here
       if (mesh.raycast !== meshRaycast || !mesh.geometry) {
-        passing.push(mesh)
+        passing[reached++] = mesh
         continue
       }
       const j = worldSphereOf(meshIndex[m]!, mesh)
@@ -268,9 +274,12 @@ export function createSurfaceSnapshot(THREE: Three, root: Object3D, keep: (o: Ob
       const ey = cy - d.y * t
       const ez = cz - d.z * t
       const reach = r * (1 + SLACK) + SLACK
-      if (ex * ex + ey * ey + ez * ez <= reach * reach) passing.push(mesh)
+      if (ex * ex + ey * ey + ez * ez <= reach * reach) passing[reached++] = mesh
     }
-    return raycastMeshesLikeThree(THREE, raycaster, passing)
+    // the meshes of an earlier ray past `reached` are let go of: the list holds nothing the ray did not reach
+    for (let rest = reached; rest < passingHeld; rest++) passing[rest] = undefined as unknown as Mesh
+    passingHeld = reached
+    return raycastMeshesLikeThree(THREE, raycaster, passing, reached)
   }
 
   return { refresh, raycast }

@@ -191,6 +191,8 @@ export interface VehicleEmitter {
   gap: number
   /** How wrecked the source is (0 intact, 1 wrecked): smoke thickens with it (`smokeRate` of `engine-smoke.ts`). */
   damage?: () => number
+  /** Seconds of fuel left: the source dies down and ends when it is spent (`burnShare`). Absent: it gives off for as long as who made it leaves it. */
+  left?: number
 }
 
 /** A lamp the kit drew (`c.lights`): its group, the lens and the inner meshes (bulb, reflector), its tint and what happened to it. */

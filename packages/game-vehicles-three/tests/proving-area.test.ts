@@ -32,6 +32,10 @@ const setUp = () => {
 }
 const named = (room: ReturnType<typeof createTestRoom>, name: string) => room.scene.getObjectByName(name)
 
+/** The longest the driver takes to walk to the door, open it, sit and pull it shut, and to open it, stand up beside the car and shut it, seconds. */
+const GET_IN_SECONDS = 12
+const GET_OUT_SECONDS = 6
+
 describe('proving ground area', () => {
   it('costs nothing until its area opens, then lays the track and the car', () => {
     const { room } = setUp()
@@ -150,6 +154,14 @@ describe('proving ground area', () => {
     window.addEventListener('keydown', listen)
     bench.act('drive')
     room.update(1 / 30)
+    // on the way to the seat the body is busy: a driving key moves neither the car nor the body
+    press('KeyI')
+    key('KeyW', true)
+    key('KeyW', false)
+    room.update(1 / 30)
+    expect(heard).not.toContain('KeyW')
+    expect(module.metrics!('en').find((m) => m.id === 'rpm')!.read()).toBe(0)
+    for (let i = 0; i < GET_IN_SECONDS * 30; i++) room.update(1 / 30)
     press('KeyI')
     key('KeyW', true)
     for (let i = 0; i < 90; i++) room.update(1 / 30)
@@ -166,7 +178,7 @@ describe('proving ground area', () => {
     if (before >= 0) expect(lit()).toBe(before + 2)
     expect(room.log.entries().some((e) => String(e.text).includes('low beam'))).toBe(true)
     press('KeyF')
-    room.update(1 / 30)
+    for (let i = 0; i < GET_OUT_SECONDS * 30; i++) room.update(1 / 30)
     if (before >= 0) expect(lit()).toBe(before)
     // out of the car, W is the room's again
     key('KeyW', true)
@@ -199,7 +211,8 @@ describe('proving ground area', () => {
     const logged = (type: string): Array<{ text: string; data: Record<string, unknown> }> => room.log.entries().filter((e) => e.type === type) as never
     // no key: I refuses, held it strips and joins the wires and the engine turns over
     bench.act('take_key')
-    room.update(1 / 30)
+    // the driver gets in again without the key: by the door, as always
+    for (let i = 0; i < GET_IN_SECONDS * 30; i++) room.update(1 / 30)
     press('KeyI')
     expect(room.log.entries().some((e) => String(e.text).includes('hold I to hotwire'))).toBe(true)
     key('KeyI', true)
@@ -250,11 +263,11 @@ describe('proving ground area', () => {
     press('Semicolon')
     expect(room.log.entries().some((e) => String(e.text).includes('no siren'))).toBe(true)
     press('KeyF')
-    room.update(1 / 30)
+    for (let i = 0; i < GET_OUT_SECONDS * 30; i++) room.update(1 / 30)
     bench.set('vehicle', 'police_sedan')
     room.update(1 / 30)
     bench.act('drive')
-    room.update(1 / 30)
+    for (let i = 0; i < GET_IN_SECONDS * 30; i++) room.update(1 / 30)
     const glow = (side: number): number => {
       let sum = 0
       room.scene.traverse((o) => {
