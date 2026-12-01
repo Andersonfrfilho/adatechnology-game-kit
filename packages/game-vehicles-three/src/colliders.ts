@@ -308,13 +308,17 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
     if ((position as THREE_NS.BufferAttribute).version !== entry.version) follow(entry, position)
   }
 
+  // the corners of the triangle `rebuild` is adding (addTriangle reads them and keeps none): one tuple for all, not one per triangle
+  const corners: [number, number, number] = [0, 0, 0]
   const rebuild = (piece: Piece, budget: { left: number }): void => {
     const soup = soupOf()
     for (const entry of piece.entries) {
       for (const t of entry.chunks.get(piece.key) ?? []) {
         const index = entry.indexArray
         budget.left--
-        const corners: [number, number, number] = index ? [index[t * 3] as number, index[t * 3 + 1] as number, index[t * 3 + 2] as number] : [t * 3, t * 3 + 1, t * 3 + 2]
+        corners[0] = index ? (index[t * 3] as number) : t * 3
+        corners[1] = index ? (index[t * 3 + 1] as number) : t * 3 + 1
+        corners[2] = index ? (index[t * 3 + 2] as number) : t * 3 + 2
         if (isNotDrawn(entry.positions, corners)) continue
         addTriangle(soup, entry, entry.positions, corners, entry.matrix)
       }
@@ -325,6 +329,65 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
     piece.dirty = false
   }
 
+  // what `make` works with on every call, kept between calls: a car whose state changes every update (burning) asks for its pieces every update, and building these
+  // maps and sets anew for each of its hundreds of meshes was most of what a call allocated, with nothing to make again
+  const partState = new Map<string, Readonly<{ status: string; group: number }>>()
+  /** The call that last saw each mesh claimed by a part, and last found it drawn: a stamp instead of a set built per call. */
+  const claimedAt = new WeakMap<THREE_NS.Mesh, number>()
+  const liveAt = new WeakMap<THREE_NS.Mesh, number>()
+  const liveMeshes: THREE_NS.Mesh[] = []
+  const liveOwners: (string | null)[] = []
+  let liveCount = 0
+  let stamp = 0
+  let walkedPart = ''
+  let walkRoot: THREE_NS.Object3D = frame
+  const isGone = (id: string): boolean => {
+    const part = partState.get(id)
+    const isOff = part !== undefined && (GONE.has(part.status) || part.group !== 0)
+    if (isOff) isDamaged = true
+    return isOff
+  }
+  const addLive = (mesh: THREE_NS.Mesh, owner: string | null): void => {
+    liveAt.set(mesh, stamp)
+    liveMeshes[liveCount] = mesh
+    liveOwners[liveCount] = owner
+    liveCount++
+  }
+  // the traversal callbacks are made once: `walkedPart` and `walkRoot` say what the walk is of
+  const claimPartMesh = (node: THREE_NS.Object3D): void => {
+    const mesh = node as THREE_NS.Mesh
+    if (claimedAt.get(mesh) === stamp) return
+    claimedAt.set(mesh, stamp)
+    if (!isGone(walkedPart) && isDrawn(mesh, walkRoot)) addLive(mesh, walkedPart)
+  }
+  const claimShellMesh = (node: THREE_NS.Object3D): void => {
+    const mesh = node as THREE_NS.Mesh
+    if (claimedAt.get(mesh) !== stamp && isDrawn(mesh, walkRoot)) addLive(mesh, null)
+  }
+  const dropUnseen = (entry: MeshEntry, mesh: THREE_NS.Mesh): void => {
+    if (liveAt.get(mesh) === stamp) return
+    release(entry)
+    entries.delete(mesh)
+  }
+
+  // the pieces of one `make` call, walked with `forEach` and one callback (a `for of` over the map's entries made an array per piece in every call)
+  let made: DrawnCollider[] = []
+  let makeBudget = { left: 0 }
+  const collectPiece = (piece: Piece, key: number): void => {
+    if (piece.entries.size === 0) {
+      pieces.delete(key)
+      return
+    }
+    if (piece.dirty) {
+      if (makeBudget.left <= 0) pending = true
+      else rebuild(piece, makeBudget)
+    }
+    if (piece.collider && !(isGone(piece.part) && isShown.get(piece.part))) {
+      made.push(piece.collider)
+      shown.push(piece)
+    }
+  }
+
   const make = (): DrawnCollider[] => {
     // `vehicle.vehicle` is replaced on `reset()`: reading it each call follows the live vehicle instead of the disposed one
     const root = vehicle.vehicle.vehicle as THREE_NS.Object3D
@@ -332,54 +395,28 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
     root.updateWorldMatrix(true, true)
     toFrame.copy(frame.matrixWorld).invert()
     toVehicle.copy(root.matrixWorld).invert()
-    const state = new Map(vehicle.state().parts.map((part) => [part.id, part]))
-    const isGone = (id: string): boolean => {
-      const part = state.get(id)
-      const isOff = part !== undefined && (GONE.has(part.status) || part.group !== 0)
-      if (isOff) isDamaged = true
-      return isOff
-    }
+    // the model's parts are fixed: each call writes over the same keys
+    for (const part of vehicle.state().parts) partState.set(part.id, part)
     const budget = { left: options.budget ?? DEFAULT_BUDGET }
     pending = false
-    const live = new Map<THREE_NS.Mesh, string | null>()
-    const claimed = new Set<THREE_NS.Mesh>()
+    stamp++
+    liveCount = 0
+    walkRoot = root
     for (const part of vehicle.model.parts) {
-      for (const object of vehicle.objectsOf(part.id)) {
-        object.traverse((node) => {
-          const mesh = node as THREE_NS.Mesh
-          if (claimed.has(mesh)) return
-          claimed.add(mesh)
-          if (!isGone(part.id) && isDrawn(mesh, root)) live.set(mesh, part.id)
-        })
-      }
+      walkedPart = part.id
+      for (const object of vehicle.objectsOf(part.id)) object.traverse(claimPartMesh)
     }
-    root.traverse((node) => {
-      const mesh = node as THREE_NS.Mesh
-      if (!claimed.has(mesh) && isDrawn(mesh, root)) live.set(mesh, null)
-    })
-    for (const [mesh, entry] of entries) {
-      if (live.has(mesh)) continue
-      release(entry)
-      entries.delete(mesh)
-    }
-    for (const [mesh, owner] of live) read(mesh, owner, budget)
-    const out: DrawnCollider[] = []
+    root.traverse(claimShellMesh)
+    entries.forEach(dropUnseen)
+    for (let index = 0; index < liveCount; index++) read(liveMeshes[index]!, liveOwners[index]!, budget)
+    // the meshes this call held: let go of them past the count, so a mesh that left the car is not kept alive by the list
+    liveMeshes.length = liveCount
+    liveOwners.length = liveCount
+    made = []
     shown = []
-    for (const [key, piece] of pieces) {
-      if (piece.entries.size === 0) {
-        pieces.delete(key)
-        continue
-      }
-      if (piece.dirty) {
-        if (budget.left <= 0) pending = true
-        else rebuild(piece, budget)
-      }
-      if (piece.collider && !(isGone(piece.part) && isShown.get(piece.part))) {
-        out.push(piece.collider)
-        shown.push(piece)
-      }
-    }
-    return out
+    makeBudget = budget
+    pieces.forEach(collectPiece)
+    return made
   }
 
   const nameOf = (piece: Piece): string => `${piece.part}#${piece.key % PART_SPAN}`

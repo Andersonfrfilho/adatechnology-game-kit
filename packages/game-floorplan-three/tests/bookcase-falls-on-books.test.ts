@@ -64,7 +64,7 @@ function depthOf(a: DrawnBox, b: DrawnBox): number {
 }
 
 /** The bookcase pushed over backwards at `height` by `impulse` (N s), run until it lies still: the deepest any two of its pieces went into each other on the way. */
-function fallOver(impulse: number, height: number): { deepest: number; where: string } {
+function fallOver(impulse: number, height: number, frame = STEP): { deepest: number; where: string } {
   const made = furnitureSpec(THREE, 'bookcase', { catalog: defaultFurnitureCatalog(), document: fakeDocument })
   const scene = new THREE.Scene()
   const world = createDestruction({ seed: 1 })
@@ -78,9 +78,9 @@ function fallOver(impulse: number, height: number): { deepest: number; where: st
   renderer.impulse(id, [0, 0, -impulse], [0, height, 0])
   let deepest = 0
   let where = ''
-  for (let t = 0; t < SECONDS; t += STEP) {
-    world.update(STEP)
-    renderer.update(STEP)
+  for (let t = 0; t < SECONDS; t += frame) {
+    world.update(frame)
+    renderer.update(frame)
     const pieces = renderer.pieces().map((piece) => drawnBoxes(piece.root, piece.objectId))
     for (let i = 0; i < pieces.length; i++) {
       for (let j = i + 1; j < pieces.length; j++) {
@@ -113,6 +113,17 @@ describe('a bookcase pushed over onto its back', () => {
     ['pushed at mid height', 300, 1.2],
   ])('%s: no book and no board goes through another piece as it falls', (_name, impulse, height) => {
     const { deepest, where } = fallOver(impulse, height)
+    expect(deepest, where).toBeLessThanOrEqual(halfThinnestBoard())
+  })
+
+  // The back torn off as the case falls onto it was swept by the engine (one 2 cm board), and the engine sweeps a body against the others where they already are at
+  // the end of the step: the case falling onto it with it was met where it had already come to, the back stopped there and the case came on into it. A shelf went 14 cm
+  // into the back (30 frames a second) and the back was left 35 cm up with a book in it. The adapter sweeps a body only while it touches no moving body it does not sweep.
+  it.each([
+    ['30 frames a second', 1 / 30],
+    ['15 frames a second', 1 / 15],
+  ])('pushed hard at mid height, at %s: nothing goes through the back torn off it', (_name, frame) => {
+    const { deepest, where } = fallOver(900, 1.2, frame)
     expect(deepest, where).toBeLessThanOrEqual(halfThinnestBoard())
   })
 })
