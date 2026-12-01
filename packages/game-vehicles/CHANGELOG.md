@@ -1,5 +1,60 @@
 # @adatechnology/game-vehicles
 
+## 0.10.1
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+
+## 0.10.0
+
+### Minor Changes
+
+- e413bdc: Carro parado custa zero e o carro queimado apaga. `game-vehicles`: `engineRunning` no contexto do veículo (o escapamento só solta fumaça com o motor
+  ligado; `createVehicleDestructible` estaciona o veículo, quem dirige liga); o estado mecânico, a lista de eventos e a lista de malhas do raio são
+  guardados e só refeitos quando uma peça muda; o laço do quadro anda só pelo que queima, vaza ou desgasta. Emissor com tempo de queima
+  (`EmitterOptions.burns`, `VehicleEmitter.left`, `SHELL_FIRE`, `burnShare`): o fogo da carcaça queimada baixa e apaga em minutos (cabine 150 s, motor
+  180 s), a fumaça some aos 300 s e a carcaça fria não emite mais nada. `game-vehicles-three`: a fumaça da cabine e a cobertura de chuva só refazem a conta
+  quando o carro se move ou uma peça muda; o carro físico parado não refaz as matrizes. O raio curto lê só os triângulos do próprio trecho (`tri-index`).
+- e413bdc: A fumaça do motor não atravessa mais o capô fechado. O cofre do motor é um espaço fechado para os efeitos do host, como a cabine: `bayEnclosure`,
+  `trackBayEnclosure`, `bayBoxOf` e `BAY_LEAK` (`game-vehicles`) e a declaração `<id>/bay` em `game-vehicles-three` (`cabin-smoke`). Com o capô fechado a
+  fumaça e o vapor nascem embaixo da tampa (`underLid`, `UNDER_LID`) e saem pelas frestas de verdade: a grade de ventilação junto ao para-brisa, as
+  frestas dos para-lamas e a grade da frente. Com o capô aberto ou arrancado, sobem direto. A causa era a fonte nascer acima da chapa do capô.
+- e413bdc: O motorista entra, senta, dirige e sai com o corpo. `game-player`: `createVehicleBoarding` (mão na maçaneta, porta abre, senta, puxa a porta; sair ao
+  contrário; porta trancada só balança) e `createDrivingHands` (mãos no aro, soltam e pegam de novo alternadas, mão na alavanca na troca).
+  `game-vehicles-three`: `driverStation` (banco do motorista como assento do host, maçaneta, puxador, aro, alavanca) e `leverGate`. `game-vehicles`: volante
+  que gira na coluna, alavanca do console inclinando por marcha, `SeatSpace.recline` e `doorGrips` em toda porta. `game-contracts`: `ItemSeat.recline`,
+  `HostSeatState.progress`, `HostReach.walkSeconds` e `onMiss`. `game-test-room`: o assento que anda leva o corpo, o corpo reclina com o encosto e, fora da
+  arena, levanta onde nada o impede.
+
+### Patch Changes
+
+- Updated dependencies [e413bdc]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-shapes-three@0.5.1
+
+## 0.9.1
+
+### Patch Changes
+
+- 9a185c8: O raio do carro (`surfaceRay`) não refaz mais todas as matrizes do carro a cada raio: só as dos nós cujo transform (ou o do pai) mudou desde o último, e cada malha guarda a esfera no mundo, de modo que o raio descarta as malhas que não alcança sem tocar nas matrizes delas. Os acertos são os mesmos do three.js depois de `updateWorldMatrix(true, true)`. A fumaça de um fogo ao lado do carro pede uns cem raios curtos por quadro: o cenário "derreter" da sala de veículos caiu de 53 s para 33 s, e o trecho síncrono que estourava os 60 s do vitest no CI some.
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [a476260]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-shapes-three@0.5.0
+
 ## 0.9.0
 
 ### Minor Changes

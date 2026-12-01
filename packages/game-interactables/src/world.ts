@@ -1,3 +1,7 @@
+import type { BodyGesture } from '@adatechnology/game-contracts'
+import { createBasinDrain } from './basin-drain'
+import type { BasinDrain } from './basin-drain'
+import { GESTURE_OF_ACTION } from './gestures'
 import { FLUSH_RUN_SECONDS } from './fixture-emitters'
 import { mergeColliders } from './colliders'
 import { fitsSlot, generateLoot } from './loot'
@@ -129,6 +133,8 @@ interface ObjState {
   burners: Map<string, BurnerState>
   tanks: Map<string, TankState>
   fixtures: Map<string, FixtureState>
+  /** The water of each basin with a trap (a toilet's bowl), by the basin's id. */
+  drains: Map<string, BasinDrain>
   soft: Map<string, SoftState>
   hp: Map<string, DamageState>
   interactions: InteractionSpec[]
@@ -1173,6 +1179,7 @@ export function createWorld(options: WorldOptions = {}): World {
         id,
         object: o.id,
         kind: i.action.do,
+        ...(GESTURE_OF_ACTION[i.action.do] ? { gesture: GESTURE_OF_ACTION[i.action.do] as BodyGesture } : {}),
         pos: toWorld(o, i.pos),
         radius: i.radius ?? DEFAULT_RADIUS,
         label: p.label,
@@ -1572,6 +1579,7 @@ export function createWorld(options: WorldOptions = {}): World {
       burners: new Map(),
       tanks: new Map(),
       fixtures: new Map(),
+      drains: new Map(),
       soft: new Map(),
       hp: new Map(),
       interactions: spec.interactions ?? deriveInteractions(spec),
@@ -1604,6 +1612,7 @@ export function createWorld(options: WorldOptions = {}): World {
     for (const b of spec.burners ?? []) o.burners.set(b.id, { spec: b, on: false, lit: false, smoke: 0 })
     for (const tk of spec.tanks ?? []) o.tanks.set(tk.id, { spec: tk, level: clamp(tk.level ?? tk.capacity, 0, tk.capacity) })
     for (const f of spec.fixtures ?? []) o.fixtures.set(f.id, { spec: f, on: false, flowing: false, frac: 0, timer: 0 })
+    for (const b of spec.basins ?? []) if (b.drain) o.drains.set(b.id, createBasinDrain(b, b.drain))
     let n = 0
     for (const s of spec.soft ?? []) {
       const driver = options.partPhysics?.attachSoft?.(id, s, pub.transform)
@@ -1640,6 +1649,7 @@ export function createWorld(options: WorldOptions = {}): World {
         tanks: Object.fromEntries([...o.tanks].map(([k, tk]) => [k, tk.level])),
         fixtures: Object.fromEntries([...o.fixtures].map(([k, f]) => [k, f.on])),
         hp: Object.fromEntries([...o.hp].map(([k, h]) => [k, h.hp])),
+        drains: Object.fromEntries([...o.drains].map(([k, d]) => [k, d.save()])),
       }
     }
     return {
@@ -1707,6 +1717,7 @@ export function createWorld(options: WorldOptions = {}): World {
         const h = o.hp.get(k)
         if (h) h.hp = v
       }
+      for (const [k, v] of Object.entries(st.drains ?? {})) o.drains.get(k)?.restore(v)
     }
     grid = state.grid
     main = state.main ?? true
@@ -1833,6 +1844,7 @@ export function createWorld(options: WorldOptions = {}): World {
       locale = l
       table = resolveStrings(locale, options.strings)
     },
+    drain: (objectId, basin) => objs.get(objectId)?.drains.get(basin),
     serialize,
     load,
   }

@@ -50,6 +50,8 @@ import type { Fireball } from '@adatechnology/game-contracts'
 /** Hit points removed per joule (before the material's `damageScale`). */
 /** Metres: a ductile part this thin or thinner dishes around a bullet hole. */
 const THIN_SHEET_DISHING = 0.005
+/** Viscosity (mPa·s) past which the flow out of a small hole is laminar and falls with the viscosity (Reynolds of a 9 mm jet about 10): honey and shampoo ooze, oil still runs. */
+const LAMINAR_VISCOSITY = 800
 /** Radius of the patch a round tears out of a coat that tears (cloth, paper), in calibres: a ragged hole a little wider than the round. */
 const TEAR_CALIBERS = 1.1
 /** Share of a thin tube's perimeter the holes of one stretch take before its section yields there: a plastic hinge forms and what stands above leans on it (`wearsShell`). */
@@ -2481,6 +2483,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     } else emit({ ...base(o, src), type: 'stage', part: p.spec.id, stage: 2, opening: { center: worldCenter, radius: hole.radius }, fragments })
     debris(o, p, p.mat.breakDebris, worldCenter, [0, 1, 0], 14, 2, src)
     if (p.spec.reinforcement) exposeRebar(o, p, src)
+    dropOverOpening(o, p, src)
   }
 
   /**
@@ -3543,7 +3546,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   const debris = (o: ObjRT, p: PartRT, kind: DebrisKind, point: Vec3, normal: Vec3, count: number, speed: number, src?: string, material?: MaterialId) =>
     emit({ ...base(o, src), type: 'debris', part: p.spec.id, kind, point, normal, count, speed, ...(material && material !== p.spec.material ? { material } : {}) })
 
-  const holeRate = (hole: Hole, pressurized: boolean) => (pressurized ? 0.5 : 0.1) * (hole.diameter / 0.009)
+  /** Litres per second out of a hole: 0.1 through a 9 mm hole, 0.5 under pressure, less for a thick liquid once the flow through it turns laminar (about 800 mPa·s). */
+  const holeRate = (hole: Hole, pressurized: boolean, viscosity = 1) => ((pressurized ? 0.5 : 0.1) * (hole.diameter / 0.009)) / (1 + Math.max(0, viscosity - 1) / LAMINAR_VISCOSITY)
 
   // -------------------------------------------------------------------------------------------------------------------------------------------
   // Failure, joints
@@ -4578,7 +4582,21 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (p.st.stripped) bars = [...bars, ...stirrups]
       else for (const box of [...(p.st.chipped ?? []), ...(p.rt.bared ?? [])]) bars.push(...clipBarsToVolume(stirrups, box.center, box.size))
     }
-    emit({ ...base(o, src), type: 'expose', part: p.spec.id, bars: worldBars(o, p, bars) })
+    emit({ ...base(o, src), type: 'expose', part: p.spec.id, bars: worldBars(o, p, belowCut(p, bars)) })
+  }
+
+  /** The bars (part space) as far as they still stand: up to the cut through the member whose last bar went (`PartRuntime.cutThrough`), all of them while it has none. */
+  const belowCut = (p: PartRT, bars: ReadonlyArray<readonly [Vec3, Vec3]>): Array<[Vec3, Vec3]> => {
+    const cut = p.rt.cutThrough
+    if (cut === undefined) return bars.map(([a, b]) => [a, b])
+    const height = (x: Vec3) => p.pos[1] + rotateVec(p.q, x)[1]
+    return bars.flatMap(([a, b]): Array<[Vec3, Vec3]> => {
+      const ha = height(a) - cut, hb = height(b) - cut
+      if (ha <= 0 && hb <= 0) return [[a, b]]
+      if (ha > 0 && hb > 0) return []
+      const at = vec.add(a, vec.scale(vec.sub(b, a), ha / (ha - hb)))
+      return [ha <= 0 ? [a, at] : [at, b]]
+    })
   }
 
   /**
@@ -4612,6 +4630,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     setStage(o, p, 2, { opening: { center: worldCenter, radius }, fragments }, src)
     debris(o, p, p.mat.breakDebris, worldCenter, vec.scale(dir ?? [0, 1, 0], -1), 14, 3, src)
     dropUnsupported(o, p, src)
+    dropOverOpening(o, p, src)
     const reinforcement = p.spec.reinforcement
     if (reinforcement) exposeRebar(o, p, src)
     if (p.structural) solveStructure(o)
@@ -4794,7 +4813,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /** Takes the units `out` (indices of the part's grid) out of a wall of units: they fly from `wp` as clumps, what they leave with nothing under it comes down, and one `chip` says so. */
   // `d`: the way the blow came (a round's line; a blast's from its point to the part when not given)
   // `drive`: how much more the units go along `d` than out from `wp` (`CHIP_DRIVE`; a blast's wave, `BLAST_DRIVE`)
-  const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3, drive = CHIP_DRIVE): boolean => {
+  const knockOutUnits = (o: ObjRT, p: PartRT, wp: Vec3, energy: number, out: readonly number[], src?: string, d?: Vec3, drive = CHIP_DRIVE, severed?: { point: Vec3; normal: Vec3 }): boolean => {
     const [u, v] = planeAxes(p.thin)
     const op = p.st.opening ? toLocal(p.pos, p.q, p.st.opening.center) : null
     const grid = gridOf(p)
@@ -4841,7 +4860,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     setStage(o, p, 1, {}, src)
     const center = toWorld(c, q, [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2])
     const units = cells.map((cell) => ({ center: toWorld(c, q, cell.center), size: [cell.size[0], cell.size[1], cell.size[2]] as Vec3 }))
-    emit({ ...base(o, src), type: 'chip', part: p.spec.id, center, size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]], rotation: q, fragments, units })
+    emit({ ...base(o, src), type: 'chip', part: p.spec.id, center, size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]], rotation: q, fragments, units, ...(severed ? { severed } : {}) })
     debris(o, p, p.mat.breakDebris, center, vec.normalize(vec.sub(center, wp), [0, 1, 0]), 14, 3, src)
     // a band of a member whose blocks all came out has no concrete left across its section: it is cut there (a round through the gap meets no concrete to wear any more);
     // the cut bares the bars itself (`giveAtCut`), once
@@ -4896,6 +4915,33 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * an island of bricks over the edge of a hole, a unit held by a corner. They come down as debris (one `chip` with `units`, the pieces clumped as they
    * fall), leave the part (`PartState.chipped`, so shots and rays pass where they were) and their marks go with them. Returns how many units fell.
    */
+  /**
+   * Whether each unit of the bottom course of a wall of units still has its bed: a unit whose bed lies over the opening of the part it bears on (a slab a blast
+   * opened under it) stands on nothing. Undefined when no part it bears on has an opening: the bottom course stands, as it always did.
+   */
+  const bedOverHoles = (o: ObjRT, p: PartRT, grid: readonly UnitCell[]): ((index: number) => boolean) | undefined => {
+    const bases = (o.byPart.get(p.spec.id) ?? []).filter((j) => j.bears === 'a_on_b' && j.spec.a === p.spec.id && !j.st.open).map((j) => o.parts[j.ib]).filter((q) => !!q.st.opening)
+    if (bases.length === 0) return undefined
+    const [, v] = planeAxes(p.thin)
+    const bed: Vec3 = [0, 0, 0]
+    return (i) => {
+      const cell = grid[i]!
+      bed[0] = cell.center[0]; bed[1] = cell.center[1]; bed[2] = cell.center[2]
+      bed[v] = cell.center[v] - cell.size[v] / 2
+      const at = toWorld(p.pos, p.q, bed)
+      return !bases.some((q) => insideOpening(o, q, at))
+    }
+  }
+
+  /** The walls of units bearing on `q` drop what of them stood over the opening it just got (their bottom course loses its bed there). */
+  const dropOverOpening = (o: ObjRT, q: PartRT, src?: string): void => {
+    for (const j of o.byPart.get(q.spec.id) ?? []) {
+      if (j.bears !== 'a_on_b' || j.spec.b !== q.spec.id || j.st.open) continue
+      const p = o.parts[j.ia]
+      if (p.spec.units && !isLost(p)) dropUnsupported(o, p, src)
+    }
+  }
+
   const dropUnsupported = (o: ObjRT, p: PartRT, src?: string): number => {
     if (!p.spec.units || p.spec.units.mortar === p.spec.material || p.st.stripped || isLost(p)) return 0
     const [u, v] = planeAxes(p.thin)
@@ -4904,7 +4950,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const op = p.st.opening ? toLocal(p.pos, p.q, p.st.opening.center) : null
     const opened = (cell: UnitCell): boolean => !!op && !!p.st.opening && Math.hypot(cell.center[u] - op[u], cell.center[v] - op[v]) <= p.st.opening.radius
     const castHere = castCells(p)
-    const loose = wedgedUnder(o, p, unsupportedCells(grid, p.thin, p.dims, (i) => worn[i] !== -1 && !opened(grid[i]!))).filter((i) => !castHere.has(i))
+    const loose = wedgedUnder(o, p, unsupportedCells(grid, p.thin, p.dims, (i) => worn[i] !== -1 && !opened(grid[i]!), bedOverHoles(o, p, grid))).filter((i) => !castHere.has(i))
     if (loose.length === 0) return 0
     for (const i of loose) worn[i] = -1
     const fallen = loose.map((i) => grid[i]!)
@@ -5092,7 +5138,33 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const at = vec.madd(origin, d, s * vec.length(d))
       debris(o, p, 'sparks', at, vec.scale(d, -1), 6, 3, src)
     })
-    if (severed > 0) reyield(o, p, barsMoment(p), src)
+    if (severed === 0) return
+    reyield(o, p, barsMoment(p), src)
+    if (barsMoment(p) <= 0) dropAboveCut(o, p, origin, src)
+  }
+
+  /**
+   * The last bar across a cut through a member is gone: the concrete of the member above the cut (a stretch reaches past the cut up to the seam what stood on it
+   * rested on) stood on those bars only, and has nothing under it now (CLAUDE.md §12: nothing broken stays in the air). It comes down; the stub under the cut stays.
+   */
+  const dropAboveCut = (o: ObjRT, p: PartRT, wp: Vec3, src?: string) => {
+    const cut = p.rt.hinges?.reduce((low, h) => Math.min(low, h.point[1]), Infinity) ?? Infinity
+    if (!Number.isFinite(cut)) return
+    const gone = p.rt.chips ?? {}
+    const grid = gridOf(p)
+    const above = grid.flatMap((cell, i) => (gone[i] !== -1 && vec.add(p.pos, rotateVec(p.q, cell.center))[1] > cut ? [i] : []))
+    if (above.length === 0) return
+    // the drawing goes where the concrete went (`severed`): everything of the part over the lowest face of the units that came down, so what stays drawn is the stub
+    const ax = [rotateVec(p.q, [1, 0, 0])[1], rotateVec(p.q, [0, 1, 0])[1], rotateVec(p.q, [0, 0, 1])[1]] as const
+    const floor = Math.min(...above.map((i) => {
+      const cell = grid[i]!
+      return vec.add(p.pos, rotateVec(p.q, cell.center))[1] - (Math.abs(ax[0]) * cell.size[0] + Math.abs(ax[1]) * cell.size[1] + Math.abs(ax[2]) * cell.size[2]) / 2
+    }))
+    // the bars above the cut went with what stood on them: the cage drawn is the stub's (`exposeRebar`), cut there as the concrete is
+    p.rt.cutThrough = floor
+    const severed = { point: toWorld(o.st.position, o.st.rotation, [p.pos[0], floor, p.pos[2]]), normal: rotateVec(o.st.rotation, [0, 1, 0]) }
+    knockOutUnits(o, p, wp, 0, above, src, [0, -1, 0], 0, severed)
+    exposeRebar(o, p, src)
   }
 
   const giveAtCut = (o: ObjRT, p: PartRT, src?: string, cut?: { at: Vec3; d: Vec3 | null }): boolean => {
@@ -5211,10 +5283,12 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const axis = style === 'splinter' || style === 'snap' ? severAxis(p) : -1
     const cutAt = axis < 0 ? undefined : p.rt.cutAt ?? (origin ? hitLocal[axis] : undefined)
     // wood plans its splinters, sheets and lumps on a stream of its own: how a board comes apart never moves the cracks and spalls the world draws after it
-    const planRnd = p.mat.splitForm ? splitStream(o.id, p.spec.id, hitLocal) : rnd
+    // the forms of the thin materials (plates, strips, sheets) are only how the renderer draws a fragment: the plan of the cut is the wood's alone
+    const woodForm = p.mat.splitForm === 'slivers' || p.mat.splitForm === 'plies' || p.mat.splitForm === 'granules' ? p.mat.splitForm : undefined
+    const planRnd = woodForm ? splitStream(o.id, p.spec.id, hitLocal) : rnd
     const plan = unitPlan.length > 0 ? unitPlan : planFragments({
       style, dims: p.dims, thickness: p.thickness, grain, hit: hitLocal, fragmentSize: p.mat.fragmentSize ?? [0.04, 0.2], maxFragments, rnd: planRnd, sheet: p.mat.sheet,
-      ...(p.mat.splitForm ? { form: p.mat.splitForm } : {}),
+      ...(woodForm ? { form: woodForm } : {}),
       ...(cutAt !== undefined ? { cut: { at: cutAt, gap: SEVER_BAND } } : {}),
       ...(p.spec.solids ? { solids: p.spec.solids } : {}),
     })
@@ -5509,7 +5583,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         o.active = true
         emit({
           ...base(o, src), type: 'leak', part: id, fluid: p.spec.contains.fluid, point: entry,
-          direction: p.spec.contains.outflow ? vec.normalize(rotateVec(o.st.rotation, rotateVec(p.q, p.spec.contains.outflow))) : n, rate: holeRate(hole, !!p.spec.contains.pressurized),
+          direction: p.spec.contains.outflow ? vec.normalize(rotateVec(o.st.rotation, rotateVec(p.q, p.spec.contains.outflow))) : n, rate: holeRate(hole, !!p.spec.contains.pressurized, p.spec.contains.viscosity),
           pressurized: !!p.spec.contains.pressurized,
         })
         rollIgnition(o, p, round)
@@ -6861,7 +6935,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const cont = p.spec.contains
       if (cont && (s.liters ?? 0) > 0) {
         let rate = 0
-        for (const h of s.holes) if (h.through) rate += holeRate(h, !!cont.pressurized)
+        for (const h of s.holes) if (h.through) rate += holeRate(h, !!cont.pressurized, cont.viscosity)
         if (rate > 0) {
           s.liters = Math.max(0, (s.liters ?? 0) - rate * dt)
           hot = true
@@ -7478,7 +7552,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         o.active = true
         emit({
           ...base(o), type: 'leak', part: partId, fluid: c.fluid, point: wp,
-          direction: c.outflow ? vec.normalize(rotateVec(o.st.rotation, rotateVec(p.q, c.outflow))) : wn, rate: holeRate(hole, !!c.pressurized), pressurized: !!c.pressurized,
+          direction: c.outflow ? vec.normalize(rotateVec(o.st.rotation, rotateVec(p.q, c.outflow))) : wn, rate: holeRate(hole, !!c.pressurized, c.viscosity), pressurized: !!c.pressurized,
         })
         return true
       }).value

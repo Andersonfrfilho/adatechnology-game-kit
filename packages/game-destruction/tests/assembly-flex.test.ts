@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { assemblyFlex, fastenerStiffness, MATERIALS, torsionConstant } from '../src'
+import { assemblyFlex, fastenerStiffness, MATERIALS, settlementAt, torsionConstant } from '../src'
 import type { FlexJoint, FlexPart, MaterialDef } from '../src'
 
 const material = (id: string): MaterialDef => MATERIALS.find((m) => m.id === id)!
@@ -72,6 +72,28 @@ describe('a frame of parts sags as its material and its section say', () => {
     expect(own).toBeLessThan(1.1 * weight)
   })
 
+  it.each([
+    ['mdf', 3.0e9, 0.8],
+    ['plywood', 6.96e9, 0.44],
+  ])('a shelf of %s on two blocks sags by the modulus of its source (spec 023, table 1): P L³ / 48 E I', (id, modulus, shearGPa) => {
+    const board = material(id)
+    expect(board.elastic?.alongGPa).toBe(modulus / 1e9)
+    expect(board.elastic?.shearGPa).toBe(shearGPa)
+    const span = 0.9
+    const shelf = part('shelf', board, [span + 0.02, 0.018, 0.2], [0, 0.109, 0])
+    const blocks = [-1, 1].map((s) => part(`block_${s}`, STEEL, [0.02, 0.1, 0.2], [(s * span) / 2, 0.05, 0]))
+    const joints = blocks.map((b) => joint(b.id, 'shelf', 'glue'))
+    const bare = assemblyFlex({ parts: [shelf, ...blocks], joints })
+    const loaded = assemblyFlex({ parts: [shelf, ...blocks], joints, loads: [{ position: [0, 0.118, 0], mass: 20 }] })
+    // a count, where there was none
+    expect(bare).not.toBeNull()
+    expect(loaded).not.toBeNull()
+    const sag = bare!.deflection('shelf', [0, 0.109, 0])![1] - loaded!.deflection('shelf', [0, 0.109, 0])![1]
+    const expected = (20 * 9.81 * span ** 3) / (48 * modulus * ((0.2 * 0.018 ** 3) / 12))
+    expect(sag).toBeGreaterThan(0.9 * expected)
+    expect(sag).toBeLessThan(1.05 * expected)
+  })
+
   it('a whole table stands level: its centre of mass does not move sideways and nothing starts it turning', () => {
     const table = longTable()
     const flex = assemblyFlex(table)!
@@ -113,6 +135,26 @@ describe('a frame of parts sags as its material and its section say', () => {
     const short = assemblyFlex({ ...longTable(1.6, 0.8), lost: ['leg_4'] })!
     expect(Math.hypot(short.shift[0], short.shift[2])).toBeLessThan(0.2 * Math.hypot(long.shift[0], long.shift[2]))
     expect(short.released).toBeLessThan(0.2 * long.released)
+  })
+
+  it('what a table lets go when it loses a leg is the fall of its weight: the floor stores nothing, whether its feet grip or slide, through either corner', () => {
+    for (const [length, depth] of [[4.4, 0.9], [2.4, 1.53]] as const) {
+      const released: number[] = []
+      for (const friction of [0.05, 0.2, 0.5, 1]) {
+        for (const lost of ['leg_1', 'leg_4']) {
+          const flex = assemblyFlex({ ...longTable(length, depth), lost: [lost], friction })!
+          // nothing of it comes down further than the corner that lost its leg: the frame cannot let go more than all its weight falling that far
+          const x = lost === 'leg_1' ? -length / 2 : length / 2
+          const z = lost === 'leg_1' ? -depth / 2 : depth / 2
+          const corner = flex.deflection(lost === 'leg_1' ? 'board_0' : 'board_5', [x, 0.76, z])!
+          expect(flex.released).toBeLessThan(flex.mass * 9.81 * -corner[1])
+          if (flex.spin) expect(flex.spin.energy).toBeLessThanOrEqual(flex.released * (1 + 1e-9))
+          released.push(flex.released)
+        }
+      }
+      // the two corners are the same table turned round
+      for (let i = 0; i < released.length; i += 2) expect(Math.abs(released[i + 1]! - released[i]!)).toBeLessThan(1e-3 * released[i]!)
+    }
   })
 
   it('whole furniture stands: a stool on three legs and one on four let nothing go and start no turn', () => {
@@ -174,10 +216,33 @@ describe('a frame of parts sags as its material and its section say', () => {
     expect(Math.max(...far.settlement('cloth')!.drop)).toBeGreaterThan(0.005)
   })
 
-  it('says nothing of a frame it cannot tell: a material without stiffness data, or two legs only', () => {
-    const mdf = material('mdf')
+  it('the boards of a top that twists meet at their edges: each one goes down with the turn of its own section, not flat at the height of its middle', () => {
     const table = longTable()
-    expect(assemblyFlex({ parts: table.parts.map((p) => ({ ...p, material: mdf })), joints: table.joints })).toBeNull()
+    const far = assemblyFlex({ ...table, lost: ['leg_4'], loads: [{ position: [-1.9, 0.8, 0], mass: 40 }] })!
+    const width = 0.9 / 6
+    let across = 0
+    for (let b = 0; b + 1 < 6; b++) {
+      const near = far.settlement(`board_${b}`)!
+      const next = far.settlement(`board_${b + 1}`)!
+      // the edge the two share, at the end over the leg that went
+      const edge: [number, number, number] = [2.2, 0.76, -0.45 + (b + 1) * width]
+      const step = Math.abs(settlementAt(near, edge) - settlementAt(next, edge))
+      const middles = Math.abs(settlementAt(next, [2.2, 0.76, edge[2] + width / 2]) - settlementAt(near, [2.2, 0.76, edge[2] - width / 2]))
+      // the screws between two boards give tenths of a millimetre; one board's middle is millimetres below the other's
+      expect(step).toBeLessThan(0.0005)
+      expect(middles).toBeGreaterThan(0.004)
+      across += middles
+    }
+    expect(across).toBeGreaterThan(0.03)
+    // and the same as `deflection` says at that edge
+    const last = far.settlement('board_5')!
+    expect(settlementAt(last, [2.2, 0.76, 0.45])).toBeCloseTo(-far.deflection('board_5', [2.2, 0.76, 0.45])![1], 9)
+  })
+
+  it('says nothing of a frame it cannot tell: a material without stiffness data, or two legs only', () => {
+    const plastic = material('plastic')
+    const table = longTable()
+    expect(assemblyFlex({ parts: table.parts.map((p) => ({ ...p, material: plastic })), joints: table.joints })).toBeNull()
     expect(assemblyFlex({ ...table, lost: ['leg_3', 'leg_4'] })).toBeNull()
   })
 })

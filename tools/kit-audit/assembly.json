@@ -7,7 +7,9 @@
         "\\bcreateHousehold\\s*\\(",
         "\\bhh\\.build\\s*\\("
       ],
-      "assembly": [],
+      "assembly": [
+        "packages/game-interactables-household/src/assembly/assemble.ts"
+      ],
       "use": "uma montagem só no SDK dos interativos (tipo do catálogo → desenho, peças, materiais, juntas, vergalhão, fios e partes que se movem), chamada pela casa, pela sala de móveis e pela vitrine"
     },
     "furniture": {
@@ -27,11 +29,6 @@
       "catalogue": "household",
       "file": "packages/game-floorplan-interactables/src/adapter.ts",
       "cause": "a casa monta os interativos pelo adaptador (desenho do hh.build gravado na malha da casa) e a destruição deles pelas peças da casa (game-floorplan-three destruction/pieces.ts), um caminho diferente da sala de móveis"
-    },
-    {
-      "catalogue": "household",
-      "file": "examples/interactables-test-area/src/area.js",
-      "cause": "a sala de móveis monta cada interativo ela mesma (analyse: agrupa o desenho em peças, escolhe material, massa, juntas, vergalhão e trechos de poste): a montagem tem que subir para o SDK e a casa usar a mesma"
     },
     {
       "catalogue": "household",

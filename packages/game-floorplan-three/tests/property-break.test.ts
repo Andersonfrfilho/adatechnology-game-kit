@@ -127,7 +127,7 @@ function violationsOf(c: Case): string[] {
   })
   run(SETTLED, null)
   if (rose.what) found.push(`rise: ${rose.what}, ${rose.by.toFixed(2)} m above where it was first seen`)
-  for (const floating of floatingObjects(world, renderer)) found.push(`floating: ${floating} is still and held by nothing`)
+  for (const floating of floatingObjects(world, renderer, scene)) found.push(`floating: ${floating} is still and held by nothing`)
   const restless = unsettled(scene, renderer, () => run(WATCH, null))
   if (restless && UNSETTLED_DEBT[c.type] !== restless) found.push(`unsettled: its ${restless} still moves ${SETTLED} s after the last part broke`)
   return found
@@ -174,7 +174,7 @@ function shrunk(path: string, kinds: readonly string[]): string {
 const CASE_SECONDS = 15
 
 describe('the catalogue broken with nobody choosing the case (seeded, shrunk)', () => {
-  it(`${RUNS} cases of seed ${SEED}: nothing floats, nothing at rest is spun up, nothing rises, everything settles (but the debt counted)`, () => {
+  it(`${RUNS} cases of seed ${SEED}: nothing floats, nothing at rest is spun up, nothing rises, everything settles (but the debt counted)`, async () => {
     console.info(`[property-break] seed ${SEED}, ${RUNS} runs (FC_SEED, FC_NUM_RUNS; FC_PATH replays and shrinks one case, FC_KINDS the invariants it shrinks on)`)
     const path = process.env.FC_PATH
     if (path !== undefined) {
@@ -186,12 +186,14 @@ describe('the catalogue broken with nobody choosing the case (seeded, shrunk)', 
     }
     const failed: Record<number, string> = {}
     const lines: Record<number, string> = {}
-    fc.sample(caseOf, { seed: SEED, numRuns: RUNS }).forEach((c, index) => {
+    for (const [index, c] of fc.sample(caseOf, { seed: SEED, numRuns: RUNS }).entries()) {
+      // the cases take minutes together: between two, the worker answers the runner (a run that held it the whole time failed with a timeout of vitest's RPC)
+      await new Promise<void>((resolve) => setImmediate(resolve))
       const found = violationsOf(c)
-      if (found.length === 0) return
+      if (found.length === 0) continue
       failed[index] = `${kindsOf(found)} · ${c.type}`
       lines[index] = found.join('; ')
-    })
+    }
     const known = SEED === DEFAULT_SEED ? Object.fromEntries(Object.entries(KNOWN).filter(([index]) => Number(index) < RUNS)) : {}
     for (const [index, what] of Object.entries(failed)) {
       const fresh = what.split(' · ')[0]!.split('+').filter((kind) => !(known[index] ?? '').split(' · ')[0]!.split('+').includes(kind))

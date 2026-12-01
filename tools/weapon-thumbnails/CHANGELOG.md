@@ -1,5 +1,46 @@
 # @adatechnology/weapon-thumbnails-tool
 
+## 0.0.82
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-items-three@0.14.0
+  - @adatechnology/game-weapons@0.15.7
+  - @adatechnology/game-weapons-three@0.30.2
+
+## 0.0.81
+
+### Patch Changes
+
+- Updated dependencies [aa2385b]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-items-three@0.13.0
+  - @adatechnology/game-weapons@0.15.6
+  - @adatechnology/game-weapons-three@0.30.1
+
+## 0.0.80
+
+### Patch Changes
+
+- dfd7dd2: Lança-chamas M2: os tanques de combustível são do corpo, não da mão. O modelo na mão é só a lança (`ModelParts.worn`, `buildWeaponModelById(id, { worn: 'separate' })`); em terceira pessoa o corpo carrega os tanques no slot `back` com a mangueira ligada à lança, e em primeira pessoa o jogador não os vê (antes ficavam 2 a 22 cm à frente do olho e a tela inteira ficava verde: 52% dos pixels). A moldura da visão (`viewKindOf`) passa a ter teste de cobertura da tela para todo o catálogo.
+
+  Barra de armas: cada slot mostra o ícone da arma. O módulo diz o ícone de cada ferramenta do arsenal (`TestableModule.toolThumbnails`, contrato novo e opcional), inclusive das que nenhum item representa (armas genéricas, mão, chute, empurrão, punhos); os quatro que faltavam são gerados pelo gerador de miniaturas (`buildBodyActionModel`).
+
+- Updated dependencies [a476260]
+- Updated dependencies [a476260]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [3ff15c5]
+- Updated dependencies [2dd22cc]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-weapons-three@0.30.0
+  - @adatechnology/game-items-three@0.12.0
+  - @adatechnology/game-weapons@0.15.5
+
 ## 0.0.79
 
 ### Patch Changes

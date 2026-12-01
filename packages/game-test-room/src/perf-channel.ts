@@ -6,6 +6,8 @@ import type { LogStore, PreviousSession, RoomLogBatch } from './log-persist'
 import { createPerfRecorder } from './perf-log'
 import type { PerfCounts } from './perf-log'
 import { observePerf } from './perf-observers'
+import { countWork, createWorkTally } from './work-tally'
+import type { WorkSources } from './work-tally'
 import { NVIDIA_CHROME_COMMAND, unusedCardOf } from './gpu-info'
 import type { GpuInfo, MachineGpu } from './gpu-info'
 
@@ -30,6 +32,8 @@ export interface PerfChannelOptions {
   readonly gpu?: GpuInfo | undefined
   /** A precise heap reader: the perf lines then also carry the allocation per frame and per system (`PerfRecorderOptions.heap`). */
   readonly heap?: HeapReader | undefined
+  /** Where to count the work each system asks for (`TestRoomOptions.perfWork`): the perf lines then also carry the rays and queries per frame and per system. */
+  readonly work?: WorkSources | undefined
 }
 
 /** The room's `perf` channel: frame times, slow frames by system, long tasks, errors, the log kept across a freeze, and the session that froze before. */
@@ -131,15 +135,19 @@ const postBatch = async (batch: RoomLogBatch): Promise<boolean> => {
 
 export function createPerfChannel(options: PerfChannelOptions): PerfChannel {
   const { log, t } = options
+  const workTally = options.work ? createWorkTally() : undefined
+  const stopCounting = workTally && options.work ? countWork(workTally, options.work) : undefined
   const recorder = createPerfRecorder({
     log,
     counts: () => ({ ...options.counts(), ...(options.gpu ? { gpu: options.gpu.name } : {}) }),
     phases: () => options.scheduler.stats().phaseMs,
     ...(options.programs ? { programs: options.programs } : {}),
     ...(options.heap ? { heap: options.heap } : {}),
+    ...(workTally ? { work: workTally } : {}),
     texts: {
       second: (v) => t('perf.second', v),
       slowFrame: (v) => t('perf.slow_frame', v),
+      gcPause: (v) => t('perf.gc_pause', v),
     },
   })
   if (!options.scheduler.systemProbe) options.scheduler.systemProbe = recorder.probe
@@ -236,6 +244,7 @@ export function createPerfChannel(options: PerfChannelOptions): PerfChannel {
     },
     dispose() {
       stopObservers()
+      stopCounting?.()
       removeEnd()
       if (options.scheduler.systemProbe === recorder.probe) options.scheduler.systemProbe = undefined
       if (typeof window !== 'undefined') window.removeEventListener('pagehide', onLeave)

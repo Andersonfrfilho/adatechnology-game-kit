@@ -1,4 +1,4 @@
-import type { ItemModelBuilder } from './registry'
+import type { ItemModelBuilder } from './builder'
 
 /**
  * `MODELS["machado"]` of the Itens do Vale Cinzento showcase (`armas-itens__itens-vale-cinzento.js` L156), ported as it is: same units, same parts, same order, same materials by tag.

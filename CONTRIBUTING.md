@@ -69,6 +69,10 @@ on CI or in the pre-push (`tools/check-area/`).
     Each run prints the time of each step and adds a line to `~/.cache/adatechnology-game-kit/pre-push/times.ndjson`.
   - No browser or GPU suite: they run in the daily run on `main` (below); `node tools/gpu/browser-checks.mjs` runs a branch's by hand.
   - `PRE_PUSH_NO_LOCK=1` runs without waiting for the other pushes.
+  - A push that only brings `main` in (a rebase onto `origin/main`, or `main` merged into the branch) skips the checks and CI validates it:
+    `tools/pre-push/rebase-only.mjs` compares the branch's own change (its diff from the merge base with `origin/main`) on the remote with the one
+    being pushed, ignoring only where hunks sit and blob ids. Any change of the branch's own runs the checks: a new commit, a conflict resolution
+    that touches anything outside what came from `main`, or a conflict on the lines the branch changed. New branches and `PRE_PUSH_ALL=1` run them too.
   - git opens the connection to GitHub before the hook runs, and a long hook lets it drop (`error 141`). Run `pnpm verify:push` first: the same
     checks with no push, recorded for the commit; `git push` of that same tree on the same `origin/main` then skips the checks and just sends.
 - Either hook can be skipped once with `--no-verify`.
@@ -108,12 +112,12 @@ with the minutes of each step, also printed at the end.
 
 - CI runs `lint`, `typecheck`, the `test` jobs and a few more checks in parallel; the `ci-ok` job aggregates them into a single required check, and Release starts only after the whole workflow succeeds.
 - The `test` jobs come from the `matrix` job in `.github/workflows/ci.yml`: packages in `SHARDS` run as N `vitest --shard` jobs, all the others are packed into `GROUPS` jobs balanced by `WEIGHTS` (seconds of `vitest run` measured on CI; 10 for a package not listed).
-- If a package's tests get slow, split them: add it to the `SHARDS` map (for example `{"@adatechnology/game-vehicles-fleet":13}`). Vitest shards by file: it sorts the files by the hash of their path and deals them out in consecutive blocks of `ceil(files / shards)` files, so **a single heavy file sets the floor**, and with the blocks fixed by the hash, more shards do not always mean a lower maximum. Check the layout before picking the count: sum the per-file times of each block (`--files` below lists the slowest files). A file that is one big `it.each` over the fleet splits into several files, one slice each, with the test names unchanged (see `packages/game-vehicles-three/tests/vehicle-colliders-surface-<n>.test.ts`).
+- If a package's tests get slow, split them: add it to the `SHARDS` map (for example `{"@adatechnology/game-vehicles-fleet":13}`). A sharded package's `vitest.config.ts` deals its files by the seconds each took on CI (`test-support/test-durations.json`, read by `test-support/weighted-sequencer.mjs`): the slowest first, each into the shard with the least time so far. Vitest's own `--shard` sorted the files by the hash of their path and cut them into blocks of the same number of files, whatever they cost: three of the heaviest files of `game-floorplan-three` fell in one shard (11 min) while another took 1. A file not in the list counts 5 s. **A single heavy file still sets the floor**: a file that is one big `it.each` over the fleet or the arsenal splits into several files, one slice each (see `packages/game-vehicles-three/tests/vehicle-colliders-surface-<n>.test.ts`, or `packages/game-weapons-three/tests/arm-joints-first.test.ts` and `-third.test.ts`, one per camera).
 - Re-balance from what CI measured, after a run on a branch:
 
 ```bash
 node tools/ci/weights.mjs --files <run-id> [<run-id> ...]   # job times, the slowest test files and the WEIGHTS map; nothing is written
-node tools/ci/weights.mjs --update <run-id> [<run-id> ...]  # also rewrites WEIGHTS in ci.yml (packages in SHARDS are left out)
+node tools/ci/weights.mjs --update <run-id> [<run-id> ...]  # also rewrites WEIGHTS in ci.yml (packages in SHARDS are left out) and the file times of the sharded packages
 ```
 
   It needs `gh` logged in, reads the job logs of the runs given (the median over the runs; failed jobs are skipped) and prints the map. Give it two or three runs: a runner's speed varies by up to 1.5x between runs. A package that still shows up over about 5 minutes in a `group` job, or a shard over 5 minutes, goes into `SHARDS` or is split as above.

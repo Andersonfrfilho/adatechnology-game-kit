@@ -8638,8 +8638,13 @@
     "shelfLife": 28,
     "estimated": [
       "nutrition",
-      "shelfLife"
-    ]
+      "shelfLife",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "yogurt",
+      "liters": 0.17
+    }
   },
   {
     "id": "apple",
@@ -8859,7 +8864,20 @@
     "stack": 6,
     "shape": "cup",
     "color": 14215408,
-    "rarity": "common"
+    "rarity": "common",
+    "parts": [
+      {
+        "id": "body",
+        "material": "glass",
+        "thickness": 0.003
+      }
+    ],
+    "container": {
+      "capacityLiters": 0.3
+    },
+    "estimated": [
+      "container"
+    ]
   },
   {
     "id": "cutlery",
@@ -8914,6 +8932,7 @@
     "shape": "box",
     "color": 15790304,
     "rarity": "common",
+    "model": "soap",
     "parts": [
       {
         "id": "body",
@@ -8949,6 +8968,7 @@
     "shape": "bottle",
     "color": 4885200,
     "rarity": "common",
+    "model": "shampoo",
     "consumable": {
       "form": "liquid",
       "unit": "ml",
@@ -8956,6 +8976,21 @@
       "dose": 8,
       "emptyKg": 0.044,
       "density": 1.02
+    },
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.0008
+      }
+    ],
+    "estimated": [
+      "fluid",
+      "parts"
+    ],
+    "fluid": {
+      "liquid": "shampoo",
+      "liters": 0.3
     }
   },
   {
@@ -8975,13 +9010,24 @@
     "shape": "tube",
     "color": 15790320,
     "rarity": "common",
+    "model": "toothpaste",
     "consumable": {
       "form": "paste",
       "unit": "g",
       "amount": 90,
       "dose": 1,
       "emptyKg": 0.01
-    }
+    },
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.0008
+      }
+    ],
+    "estimated": [
+      "parts"
+    ]
   },
   {
     "id": "toothbrush",
@@ -8999,7 +9045,18 @@
     "stack": 3,
     "shape": "tool",
     "color": 3840720,
-    "rarity": "common"
+    "rarity": "common",
+    "model": "toothbrush",
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.005
+      }
+    ],
+    "estimated": [
+      "parts"
+    ]
   },
   {
     "id": "deodorant",
@@ -9110,8 +9167,22 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "fluid",
+      "consumable"
+    ],
+    "fluid": {
+      "liquid": "detergent",
+      "liters": 0.45
+    },
+    "consumable": {
+      "form": "liquid",
+      "unit": "ml",
+      "amount": 450,
+      "dose": 5,
+      "emptyKg": 0.03,
+      "density": 1.03
+    }
   },
   {
     "id": "bleach",
@@ -9138,8 +9209,13 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "bleach",
+      "liters": 1
+    }
   },
   {
     "id": "sponge",
@@ -9562,7 +9638,7 @@
       {
         "id": "body",
         "material": "plastic",
-        "thickness": 0.00002
+        "thickness": 2e-05
       }
     ],
     "estimated": [
@@ -9742,7 +9818,14 @@
     "stack": 1,
     "shape": "can",
     "color": 15261904,
-    "rarity": "common"
+    "rarity": "common",
+    "estimated": [
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "paint",
+      "liters": 3.6
+    }
   },
   {
     "id": "ice_pack",
@@ -10102,8 +10185,13 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "disinfectant",
+      "liters": 0.5
+    }
   },
   {
     "id": "seasoning",
@@ -10323,8 +10411,12 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "powder"
+    ],
+    "powder": {
+      "color": 15659508
+    }
   },
   {
     "id": "broom",
@@ -10436,8 +10528,13 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "fabric_softener",
+      "liters": 2
+    }
   },
   {
     "id": "clothespins",
@@ -10601,8 +10698,12 @@
         "thickness": 0.002
       }
     ],
+    "container": {
+      "capacityLiters": 0.35
+    },
     "estimated": [
-      "parts"
+      "parts",
+      "container"
     ]
   },
   {
@@ -10749,5 +10850,40 @@
     },
     "weapon": "brass_knuckles",
     "model": "brass_knuckles"
+  },
+  {
+    "id": "plunger",
+    "category": "tools",
+    "kind": "tool",
+    "tags": [
+      "cleaning"
+    ],
+    "tools": [
+      "plunger"
+    ],
+    "size": [
+      0.14,
+      0.55,
+      0.14
+    ],
+    "weight": 0.45,
+    "stack": 1,
+    "shape": "tool",
+    "color": 11545120,
+    "rarity": "common",
+    "finds": {
+      "places": [
+        "house",
+        "apartment"
+      ]
+    },
+    "parts": [
+      {
+        "id": "body",
+        "material": "rubber",
+        "thickness": 0.004
+      }
+    ],
+    "model": "plunger"
   }
 ]

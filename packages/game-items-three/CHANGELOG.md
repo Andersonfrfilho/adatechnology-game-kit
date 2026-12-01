@@ -1,5 +1,86 @@
 # @adatechnology/game-items-three
 
+## 0.14.0
+
+### Minor Changes
+
+- 6b6498c: Higiene no banheiro. Modelos do sabonete (barra de cera), shampoo (frasco de plástico que fura e vaza), pasta de dente (tubo) e escova; líquidos `shampoo` e
+  `toothpaste`. Usos na mão `lather_body`, `shampoo_hair`, `brush_teeth` e `wash_hands`, com as ações `dose`, `lather`, `rinse`, `spit`, `dry` e a superfície de cada
+  uma. O corpo ganha as poses `body` (ensaboar antebraço, peito e barriga) e `scalp` (as duas mãos no alto da cabeça) e a espuma por superfície (`AvatarUpdate.foam`).
+  O box vem com sabonete e shampoo na prateleira e a pia do banheiro com sabonete, escova e pasta deitadas e um copo, como conteúdo explícito do construtor
+  (`ctx.container({ contents })`, que a lista de uma planta só substitui nas posições que preenche). Item deitado num encaixe (`SlotSpec.lay`, `laidSize`,
+  `placeOnSlot`). Usos `wash` no box (`lather_body`, `shampoo_hair`, só com o chuveiro ligado) e na pia (`wash_hands`, `brush_teeth`).
+
+  Um só vocabulário de lavar o corpo em game-contracts (`WASH_SURFACES`, `BODY_FOAM_SURFACES`, `BODY_WASH_TARGETS`, `bodyFoamOf`): `HandUseSurface` e a espuma do corpo
+  derivam dele, e `body` (o que o uso do chuveiro lava) chega a `arms` e `torso`. Os braços de primeira pessoa desenham a espuma das mãos e do antebraço
+  (`FirstPersonArmsState.foam`, `createFoamClusters`); a espuma sai com o corpo (`dispose`). A dose de um uso de lavar só sai com a água correndo. O tempo de
+  esfregar vem da duração do clipe (`scrubSecondsOf`); lavar as mãos gasta `HAND_WASH_SOAP_GRAMS` (0,4 g) da barra, a dose do catálogo (1,5 g) é a do corpo.
+  `createContainedItemModel` desenha o desgaste pela idade da pilha (`data.ageDays`, `wearOfAge`, `wearOfFreshness`).
+
+### Patch Changes
+
+- Updated dependencies [cffadf9]
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-floorplan-three@12.0.0
+  - @adatechnology/game-contracts@0.51.0
+  - @adatechnology/game-items@0.9.0
+  - @adatechnology/game-fluids@0.8.0
+  - @adatechnology/game-interactables@0.14.0
+
+## 0.13.0
+
+### Minor Changes
+
+- aa2385b: Lavar a louça e beber água nas pias. Toda pia dá água no copo que a mão segura (enche sob a torneira, fecha e bebe) ou na mão em concha; a pia da cozinha e o tanque lavam a louça suja da cuba com detergente e esponja (abre a torneira, dose de detergente, ensaboa com espuma, enxágua pela vazão, põe no escorredor, fecha) e já vêm com louça suja, detergente, esponja e um copo. Copo e taça guardam líquido, a louça mostra sujeira e espuma, o detergente se gasta, e o corpo tem os usos de mão wash_dishes, fill_cup e drink_cupped_hands, mirando o jato da torneira. A sala de teste empresta à pia os itens ao alcance (inclusive os desenhados nas prateleiras, que viram o item real ao serem pegos) e acha os itens pelo catalogId, não pelo fim do nome.
+- 805d276: Vaso sanitário com sifão de verdade. `BasinSpec.drain` (`createBasinDrain`): a água parada fica no selo do sifão; a descarga despeja a caixa pela borda, o nível sobe, escorva o sifão, a bacia gira e desce abaixo do selo, e o tubo de enchimento traz a água de volta enquanto a caixa enche de novo (20 s). O que está na bacia (cocô, papel, objeto solto) gira com a água e desce ao sifão pelos litros que ele puxa; coisa mais larga que a passagem do sifão (5 cm) entala, e mais dejeto mole do que uma descarga leva compacta: o sifão entope e a descarga seguinte sobe além da borda e vaza no chão (`ItemControlsHost.spill`, poça de esgoto). O desentupidor (item novo `plunger`, uso `plunge`) quebra o entupimento compactado em poucos golpes e puxa o objeto entalado de volta para a bacia; a água desce. Fazer 1 e 2 (`relieve`) dependem do corpo: homem urina em pé de frente para o vaso com tampa e assento levantados (assento agora é peça com dobradiça), mulher urina sentada, os dois evacuam sentados; o que o corpo deixa cai na água ao fim. `ItemControlResult.body` diz à sala o que o corpo faz (sentar no assento, ficar em pé no ponto, bombear), `createBodyActions` da sala anima, e o avatar ganha as poses `fixture` (`relieve_stand`, `plunge`) e `sex`. A água da bacia é o recipiente do `game-fluids` da sala (`setBasin`), o objeto engolido sai pelo ralo (`swallow`).
+- 805d276: O vaso reconhece o desentupidor pelo que o item faz, não pelo nome: `ITEM_TOOLS`/`ItemTool` (game-contracts), `ItemDef.tools` no catálogo (o `plunger` do game-items-goods é `tools: ['plunger']`, validado por `createItems`), `TestableItem.tools` e `ControlledHand.tools`, que a sala passa com a mão. O uso `plunge` pede `tool: ItemTool` e confere `hand.tools`; um `foo_plunger` sem a ferramenta não desentope mais.
+
+### Patch Changes
+
+- Updated dependencies [eda6584]
+- Updated dependencies [e413bdc]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-floorplan-three@11.0.0
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-interactables@0.13.0
+  - @adatechnology/game-items@0.8.0
+  - @adatechnology/game-shapes-three@0.5.1
+  - @adatechnology/game-fluids@0.7.4
+
+## 0.12.0
+
+### Minor Changes
+
+- c418774: A mão livre abre a porta (a pistola ou o copo ficam na outra mão, `RoomDoorOptions.hand`), e o que tem alça vai pendurado pela alça: `CARRY_HANDLE_TAG` marca a alça no modelo (o balde marca a sua), `gripOnHandle`/`gripOfItem(size, hand, handle)` e `HANDS_DEFAULTS.byHandle` (um balde de 10 kg vai numa mão só, pela alça), `hangingCarryPose` leva o braço ao lado do corpo.
+- c418774: O material que o catálogo declara é o material com que o item quebra: `tagForDestruction` lê as partes do item (`DrawableItem.parts`, `DestructionTagOptions.parts`) e um item de uma parte só é todo daquele material, seja qual for a tinta do modelo ou da forma simples (a taça e o copo são vidro, o frasco de detergente plástico, a esponja espuma, o chinelo borracha, o prato louça). O pacote de bens põe por baixo do item as partes do seu tipo (`tableware` é louça, `metal_can` aço), como já fazia com o lacre; o copo passa a ser de vidro.
+
+### Patch Changes
+
+- Updated dependencies [3ff15c5]
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [a476260]
+- Updated dependencies [cde4203]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+  - @adatechnology/game-floorplan-three@10.0.0
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-interactables@0.12.0
+  - @adatechnology/game-shapes-three@0.5.0
+  - @adatechnology/game-items@0.7.2
+  - @adatechnology/game-fluids@0.7.3
+
 ## 0.11.8
 
 ### Patch Changes

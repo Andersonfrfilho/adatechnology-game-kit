@@ -1202,9 +1202,15 @@ importers:
 
   packages/game-interactables-household:
     dependencies:
+      '@adatechnology/game-contracts':
+        specifier: workspace:^
+        version: link:../game-contracts
       '@adatechnology/game-interactables':
         specifier: workspace:^
         version: link:../game-interactables
+      '@adatechnology/game-items':
+        specifier: workspace:^
+        version: link:../game-items
       '@adatechnology/game-items-goods':
         specifier: workspace:^
         version: link:../game-items-goods
@@ -1212,9 +1218,6 @@ importers:
         specifier: workspace:^
         version: link:../game-props3d
     devDependencies:
-      '@adatechnology/game-items':
-        specifier: workspace:^
-        version: link:../game-items
       '@types/node':
         specifier: ^22.10.7
         version: 22.20.5
@@ -2246,6 +2249,9 @@ importers:
       '@adatechnology/game-physics':
         specifier: workspace:^
         version: link:../game-physics
+      '@adatechnology/game-player':
+        specifier: workspace:^
+        version: link:../game-player
       '@adatechnology/game-render-three':
         specifier: workspace:^
         version: link:../game-render-three

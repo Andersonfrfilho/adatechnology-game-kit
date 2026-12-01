@@ -1,0 +1,118 @@
+// The one assembly of a household object (CLAUDE.md §17): type of the catalogue → drawing, destruction pieces, materials, real mass, joints, cage or bricks, clips,
+// water. Every room that shows a household object (the furniture room, the house complete, the showroom) takes it from here.
+import type { DestructibleSpec, ModuleItemFluid } from '@adatechnology/game-contracts'
+import { castWithMember } from '@adatechnology/game-interactables'
+import type { ObjectSpec } from '@adatechnology/game-interactables'
+
+import { createHousehold } from '../create'
+import type { Household, HouseholdApi, HouseholdItem } from '../types'
+import { buildAnimations } from './animations'
+import type { AssembledClip } from './animations'
+import { clusterStatics, layInStretches } from './cluster'
+import type { CastWith } from './cluster'
+import { createDrawRecorder, NOOP_API } from './draw-recorder'
+import type { RecordedPrimitive } from './geometry'
+import { fluidOf } from './fluid'
+import { jointsOf } from './joints'
+import type { AssembledJoint } from './joints'
+import { partsOf } from './parts'
+import type { AssembledPart } from './parts'
+import { bodyPiecesOf, createIds, moverPiecesOf, partIdsOf } from './pieces'
+import type { BodyPiece, MoverPiece } from './pieces'
+
+/** The seed every room draws a household object with, so the furniture room and the house complete show the same object. */
+const ASSEMBLY_SEED = 1
+
+export type AssembledDestructible = Omit<DestructibleSpec, 'parts' | 'joints'> & { name: string; parts: AssembledPart[]; joints: AssembledJoint[]; tags: string[] }
+
+/** One household type assembled: what the rooms build the object from. */
+export interface HouseholdAssembly {
+  type: string
+  spec: ObjectSpec
+  /** The pieces of the static body (drawn as one `part` group each by `draw`). */
+  pieces: BodyPiece[]
+  /** The movable parts (doors, drawers, lids, knobs), each a piece of its own. */
+  movers: MoverPiece[]
+  /** The assembly's id of each part of the spec. */
+  partIds: Map<string, string>
+  destructible: AssembledDestructible
+  /** Clips that open and close the doors, turn the knobs. */
+  animations: AssembledClip[]
+  /** The water a fixture holds (sinks, toilet), or none. */
+  fluid: ModuleItemFluid | undefined
+  /** The static primitives the pieces were planned on (a member laid in stretches). */
+  statics: RecordedPrimitive[]
+}
+
+interface AssembleParams {
+  household: Household
+  type: string
+  castWith?: CastWith
+}
+
+/** Assembles one household type: the drawing is measured, never drawn. */
+export function assembleHouseholdType({ household, type, castWith = castWithMember }: AssembleParams): HouseholdAssembly {
+  const recorder = createDrawRecorder(NOOP_API)
+  const spec = household.build(type, { seed: ASSEMBLY_SEED }, recorder.api)
+  const def = household.types.find((t) => t.id === type)
+  // what the type fixes where it is laid standing on the floor (a pole, a mast) is set in the ground: the pieces at its foot are anchored, the rest stands on them
+  const planted = def?.fixed === true && def.y <= 0
+  if (planted) layInStretches(recorder.statics)
+  const clusters = clusterStatics({ type, statics: recorder.statics, castWith })
+  const unique = createIds()
+  const partIds = partIdsOf(spec, unique)
+  const pieces = bodyPiecesOf({ type, spec, clusters, statics: recorder.statics, unique })
+  const movers = moverPiecesOf({ spec, recorded: recorder.movers, partIds })
+  const parts = partsOf({ type, spec, pieces, all: [...pieces, ...movers], massKg: def?.massKg, planted })
+  const joints = jointsOf({ spec, pieces, movers, statics: recorder.statics })
+  const destructible: AssembledDestructible = { name: type, parts, joints, tags: ['furniture', type], ...(planted ? { fixed: true } : {}) }
+  const animations = buildAnimations({ spec, ids: partIds, present: new Set(movers.map((m) => m.source.id)) })
+  const basinPiece = (pieces.find((p) => p.material === 'ceramic') ?? pieces[0])?.id
+  const fluid = fluidOf({ type, basin: spec.basins?.[0], parts, basinPiece })
+  return { type, spec, pieces, movers, partIds, destructible, animations, fluid, statics: recorder.statics }
+}
+
+/**
+ * Draws an assembled object through `api` (the host's mesh api): the movable parts as the builder draws them, the static body as one `part` group per piece of the
+ * assembly, so the drawing and the destruction share the same pieces. Returns the spec the builder gave.
+ */
+export function drawHouseholdAssembly(params: { household: Household; assembly: HouseholdAssembly; api: HouseholdApi }): ObjectSpec {
+  const { household, assembly, api } = params
+  const recorder = createDrawRecorder(api)
+  const item: HouseholdItem = { seed: ASSEMBLY_SEED }
+  const spec = household.build(assembly.type, item, recorder.api)
+  recorder.flush(assembly.pieces, assembly.statics)
+  return spec
+}
+
+export type HouseholdLocale = 'en' | 'pt-BR'
+
+export interface HouseholdAssemblies {
+  /** The household of the locale (names, strings), made once. */
+  household(locale: HouseholdLocale): Household
+  /** The assembly of a type in the locale, made once. */
+  assemble(locale: HouseholdLocale, type: string): HouseholdAssembly
+  /** Draws the type through `api` as it was assembled (see `drawHouseholdAssembly`). */
+  draw(locale: HouseholdLocale, type: string, api: HouseholdApi): ObjectSpec
+}
+
+/** The region each locale's household is drawn for (sockets, plugs, labels). */
+const REGION_OF: Readonly<Record<HouseholdLocale, string>> = { en: 'us', 'pt-BR': 'br' }
+
+/** The assemblies of the whole catalogue, by locale, each made once: what a room holds to show household objects. */
+export function createHouseholdAssemblies(options: { castWith?: CastWith } = {}): HouseholdAssemblies {
+  const households: Partial<Record<HouseholdLocale, Household>> = {}
+  const assemblies = new Map<string, HouseholdAssembly>()
+  const household = (locale: HouseholdLocale): Household => (households[locale] ??= createHousehold({ locale, region: REGION_OF[locale] }))
+  const assemble = (locale: HouseholdLocale, type: string): HouseholdAssembly => {
+    const key = `${locale}:${type}`
+    let assembly = assemblies.get(key)
+    if (!assembly) assemblies.set(key, (assembly = assembleHouseholdType({ household: household(locale), type, ...(options.castWith ? { castWith: options.castWith } : {}) })))
+    return assembly
+  }
+  return {
+    household,
+    assemble,
+    draw: (locale, type, api) => drawHouseholdAssembly({ household: household(locale), assembly: assemble(locale, type), api }),
+  }
+}

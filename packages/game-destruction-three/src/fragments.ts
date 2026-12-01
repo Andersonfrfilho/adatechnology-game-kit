@@ -8,6 +8,7 @@ import type { BoxHalves, Support } from './fragment-support'
 import { FragmentInstances } from './fragment-instances'
 import type { FragmentInstanceStats } from './fragment-instances'
 import { FRAGMENT_SHAPE_VARIANTS, buildBrokenBoardGeometry, buildLumpGeometry, buildRubbleGeometry, buildSliverGeometry, buildVeneerGeometry } from './fragment-shapes'
+import { buildBentSheetGeometry, buildPlateGeometry, buildStripGeometry, isThinFragment } from './fragment-shapes-thin'
 import { createRng, hashString } from './math'
 import { PoseTrail } from './pose-trail'
 import { clipConvex, isOverSupport, planHull } from './support-hull'
@@ -18,7 +19,7 @@ import type { LooseBody } from './types'
 export interface Live {
   mesh: THREE_NS.Mesh
   /** The surface under the fragment (ground or what is built), and where it was measured: measured again once the fragment moves off that spot. */
-  floor: { x: number; z: number; y: number; ridge?: { x: number; z: number } | null } | null
+  floor: { x: number; z: number; y: number; ridge?: { x: number; z: number } | null; ridgeX?: number; ridgeZ?: number } | null
   home: string
   vel: THREE_NS.Vector3
   ang: THREE_NS.Vector3
@@ -28,6 +29,8 @@ export interface Live {
   asleep: boolean
   /** It touched what is under it in its last step. */
   contact: boolean
+  /** It met a face in its last step in a gap narrower than itself: held between the two sides (`hitWall`), at rest there as on a floor. */
+  wedged: boolean
   /** Seconds at rest. */
   rest: number
   /** 1 while alive; counts down to 0 while shrinking away. */
@@ -239,10 +242,13 @@ const BUILDERS: Record<Exclude<SharedShape, 'shard'>, (THREE: typeof THREE_NS, s
   veneer: buildVeneerGeometry,
   board: buildBrokenBoardGeometry,
   rubble: buildRubbleGeometry,
+  plate: buildPlateGeometry,
+  strip: buildStripGeometry,
+  sheet: buildBentSheetGeometry,
 }
 
 /** The shared shapes a fragment can take besides the box: glass shards, wood splinters, MDF lumps, plywood veneer and the torn stub of a broken board. */
-type SharedShape = 'shard' | 'sliver' | 'lump' | 'veneer' | 'board' | 'rubble'
+type SharedShape = 'shard' | 'sliver' | 'lump' | 'veneer' | 'board' | 'rubble' | 'plate' | 'strip' | 'sheet'
 
 /** How far (m) a fragment moves before what is under it is measured again. */
 const FLOOR_REMEASURE = 0.5
@@ -261,6 +267,8 @@ const FRAGMENT_SEED = 0x51ed270b
 /** Fragments asleep whose ground is looked at again each update, in turn, and how far (m) over it one may lie before it falls: the table it lay on broke. */
 const SUPPORT_CHECKS = 32
 const SUPPORT_GAP = 0.02
+/** Share of its size a fragment slides on the floor it keeps before whether it lies on a ridge (`ridgeUnder`) is asked again. */
+const RIDGE_RETELL = 0.1
 /** How far (m) above a falling fragment's bottom a resting top may be and still be what it lands on: a step it slides up onto rather than sinks into. */
 const PILE_STEP = 0.01
 /** Speed (m/s) across and turn (rad/s) a piece lying with its centre off what holds it gets each step it stays so: it slides and tips off the edge. */
@@ -383,6 +391,8 @@ export class FragmentSystem {
   /** Where a fragment was when its step began, and that point carried by a moving piece. */
   private readonly before: THREE_NS.Vector3
   private readonly carried: THREE_NS.Vector3
+  /** The share of a resting fragment's spin about the line from its foot to its centre (`restOn`). */
+  private readonly twist: THREE_NS.Vector3
   /** The move of a piece since the last update, and its inverse. */
   private readonly shift: THREE_NS.Matrix4
   private readonly unshift: THREE_NS.Matrix4
@@ -399,6 +409,7 @@ export class FragmentSystem {
     this.w = new THREE.Vector3()
     this.before = new THREE.Vector3()
     this.carried = new THREE.Vector3()
+    this.twist = new THREE.Vector3()
     this.shift = new THREE.Matrix4()
     this.unshift = new THREE.Matrix4()
     this.instances = new FragmentInstances(THREE, o.scene)
@@ -493,6 +504,12 @@ export class FragmentSystem {
     if (f.shape === 'chunk' && form === 'granules') return this.sharedGeometry('lump', seed)
     if (f.shape === 'scrap' && form === 'plies') return this.sharedGeometry('veneer', seed)
     if (f.shape === 'slab' && (form === 'slivers' || form === 'plies')) return this.sharedGeometry('board', seed)
+    // a thin piece of plastic cracks into flat plates, of cloth or paper tears into ribbons, of sheet metal into bent jagged pieces: never the cut box of a solid
+    // block; a thick lump of the same material (a block of steel, a chunk of solid plastic) is no sheet, and stays a block
+    const thin = isThinFragment(f.size)
+    if (thin && form === 'plates') return this.sharedGeometry('plate', seed)
+    if (thin && form === 'strips') return this.sharedGeometry('strip', seed)
+    if (thin && form === 'sheets') return this.sharedGeometry('sheet', seed)
     // whole bricks and blocks that came out at their joints keep their faces (a laid unit is a brick, not a broken lump); a broken face of it is rubble
     if (f.shape === 'chunk' && !f.unit && this.o.crumbles?.(f.material)) return this.sharedGeometry('rubble', seed)
     return this.box
@@ -529,7 +546,7 @@ export class FragmentSystem {
     const opaque = this.materialFor('warm', 0x808080, false)
     const glass = this.materialFor('warm', 0x808080, true)
     const geometries = [this.box, ...Array.from({ length: SHARD_SHAPES }, (_, index) => this.shardGeometry(index))]
-    const shaped = (['sliver', 'lump', 'veneer', 'board', 'rubble'] as const).flatMap((shape) => Array.from({ length: FRAGMENT_SHAPE_VARIANTS }, (_, index) => this.sharedGeometry(shape, index)))
+    const shaped = (['sliver', 'lump', 'veneer', 'board', 'rubble', 'plate', 'strip', 'sheet'] as const).flatMap((shape) => Array.from({ length: FRAGMENT_SHAPE_VARIANTS }, (_, index) => this.sharedGeometry(shape, index)))
     const { geometry, material } = this.markParts()
     // the fragments in flight draw instanced: that program (and its shadow's) is made at load too
     this.warmInstanced?.dispose()
@@ -615,6 +632,7 @@ export class FragmentSystem {
       half: sc.clone().multiplyScalar(0.5),
       baseScale: sc,
       still: 0,
+      wedged: false,
       asleep: false,
       contact: false,
       rest: 0,
@@ -991,15 +1009,21 @@ export class FragmentSystem {
    * Whether the fragment, come down on `floor` (what is built under its centre), lies only on its centre: none of its four lowest corners is over anything that high, so it
    * balances on an edge narrower than itself. Then the way it slides off (towards its lowest corner, or one more `RIDGE_TURN` round each time it lands so again, kept while it
    * slides), else null.
-   * Asked once per measure of the floor (`floorUnder`), at the first contact.
+   * Asked again whenever it has slid `RIDGE_RETELL` of its size on the floor it keeps (`floorUnder`).
    */
   private ridgeUnder(f: Live, e: ArrayLike<number>, floor: number): { x: number; z: number } | null {
     const at = f.floor
     const surfaceAt = this.o.surfaceAt
     if (!at || !surfaceAt) return null
-    if (at.ridge !== undefined) return at.ridge
-    at.ridge = null
     const p = f.mesh.position
+    // told for where it lies: the floor is kept while it slides up to half its size, and a sheet that came down with a corner on a book and slid on was left balanced on
+    // the book's top by its middle, every corner over nothing (the room's bookcase shot apart, 2026-12-01)
+    // asked again once it has slid a tenth of its size from where it was told (each telling is four rays down)
+    const again = RIDGE_RETELL * Math.max(f.half.x, f.half.y, f.half.z)
+    if (at.ridge !== undefined && Math.abs((at.ridgeX ?? p.x) - p.x) <= again && Math.abs((at.ridgeZ ?? p.z) - p.z) <= again) return at.ridge
+    at.ridge = null
+    at.ridgeX = p.x
+    at.ridgeZ = p.z
     if (floor <= this.o.groundAt(p.x, p.z) + SUPPORT_GAP) return (f.ridgeWay = null)
     const c = this.corners
     writeCorners({ e, half: f.half, corners: c })
@@ -1034,6 +1058,8 @@ export class FragmentSystem {
     f.box = undefined
     f.vel.y -= g * dt
     this.before.copy(mesh.position)
+    this.wallMet = null
+    f.wedged = false
     if (!this.hitWall(f, dt)) mesh.position.addScaledVector(f.vel, dt)
     const stirred = this.nearAnyMover(f)
     // what is under it may be a piece that moves: measured as it stands now
@@ -1054,7 +1080,15 @@ export class FragmentSystem {
     // a top higher than its bottom that it came to sideways is the side of what stands there: it meets it as a wall, never steps onto it
     if (was && floor > was.y + SUPPORT_GAP && mesh.position.y - ext < floor - SUPPORT_GAP) floor = this.meetSide(f, was)
     this.pileFloor = floor
-    const pile = this.pileUnder(f, mesh.position.y - ext + Math.max(0, -f.vel.y) * dt)
+    let pile = this.pileUnder(f, mesh.position.y - ext + Math.max(0, -f.vel.y) * dt, this.before)
+    // it came sideways into the side of a piece of the pile: it meets it as a wall, back where it was across, as it meets the side of what stands there (`meetSide`)
+    if (this.sideOfPile) {
+      mesh.position.x = this.before.x
+      mesh.position.z = this.before.z
+      f.vel.x *= -WALL_RESTITUTION
+      f.vel.z *= -WALL_RESTITUTION
+      pile = this.pileUnder(f, mesh.position.y - ext + Math.max(0, -f.vel.y) * dt, this.before)
+    }
     const gy = Math.max(floor, pile)
     // lying on the pile with its centre past the edge of what holds it: it slides and turns off that edge
     const tip = pile > floor ? this.offEdge : null
@@ -1064,7 +1098,10 @@ export class FragmentSystem {
     if (mesh.position.y - ext < gy) {
       contact = true
       mesh.position.y = gy + ext
-      const ridge = pile > floor ? null : this.ridgeUnder(f, e, floor)
+      const off = pile > floor ? null : this.ridgeUnder(f, e, floor)
+      // the way off the ridge ran into the side of what stands there this step: it leans on that side and is held by the two, as it lies (a chip on the edge of a
+      // sofa's seat, against its back, was pushed off the edge into the back, thrown out of it as off a wall and pushed in again, ten steps round for good)
+      const ridge = off && !this.leansOnWallMet(off) ? off : null
       if (pile > floor) {
         turning = this.restOnDebris(f, { g, dt, gy, sc, tip })
       } else if (ridge) {
@@ -1093,7 +1130,7 @@ export class FragmentSystem {
     // the moving piece has the last word: what lifted it (the pile, the floor) never takes it through a face that came at it
     if (stirred) for (const mover of this.moving) if (this.nearMover(f, mover)) this.meetMover(f, mover, dt)
     f.contact = contact
-    if (contact && !turning && isSlow(f)) {
+    if ((contact || f.wedged) && !turning && isSlow(f)) {
       f.still += dt
       if (f.still > SETTLE_SECONDS) this.sleep(f)
     } else {
@@ -1140,8 +1177,21 @@ export class FragmentSystem {
     // a face it is leaving (its normal along the way) does not hold it
     if (into >= 0) return false
     const hx = hit.point[0] ?? p.x, hy = hit.point[1] ?? p.y, hz = hit.point[2] ?? p.z
-    const off = this.outOfFace([hx, hy, hz], [nx, ny, nz], reach(nx, ny, nz) + 0.002)
+    const room = reach(nx, ny, nz) + 0.002
+    const off = this.outOfFace([hx, hy, hz], [nx, ny, nz], room)
     p.set(hx + nx * off, hy + ny * off, hz + nz * off)
+    // in a gap narrower than itself it touches both sides: it is wedged there, held by the two, as it lies. Bounced off one into the other, a chip of a shelf caught
+    // between two broken boards was thrown from one to the other every step, falling and never down, in the air for good (broken-catalogue-settles, the shelf unit)
+    if (off < room * (1 - SUPPORT_SHARE)) {
+      f.vel.set(0, 0, 0)
+      f.ang.set(0, 0, 0)
+      f.wedged = true
+      f.floor = null
+      return true
+    }
+    this.wall.x = nx
+    this.wall.z = nz
+    this.wallMet = this.wall
     // the speed into the face turns back at a quarter; what runs along the face keeps most of it
     const tx = f.vel.x - into * nx, ty = f.vel.y - into * ny, tz = f.vel.z - into * nz
     f.vel.set(tx * WALL_GLIDE - into * WALL_RESTITUTION * nx, ty * WALL_GLIDE - into * WALL_RESTITUTION * ny, tz * WALL_GLIDE - into * WALL_RESTITUTION * nz)
@@ -1153,14 +1203,15 @@ export class FragmentSystem {
 
   /**
    * How far out of a face (at `point`, normal `normal`) a fragment that met it is put: its reach, but never through what stands on that side within it (a book against the
-   * board behind it, a standing board beside a falling panel); in a gap narrower than its reach it stays in the middle of the gap.
+   * board behind it, a standing board beside a falling panel); in a gap narrower than it is across (twice its reach) it stays in the middle of the gap. Looked for only
+   * within its reach, a side between one and two reaches away was inside the fragment put out of the first face, and put it back out into the first every step.
    */
   private outOfFace(point: readonly [number, number, number], normal: readonly [number, number, number], reach: number): number {
     const sweep = this.o.sweep
     if (!sweep) return reach
     const [x, y, z] = point
     const [nx, ny, nz] = normal
-    const behind = sweep([x + nx * WALL_SKIN, y + ny * WALL_SKIN, z + nz * WALL_SKIN], [nx, ny, nz], reach)
+    const behind = sweep([x + nx * WALL_SKIN, y + ny * WALL_SKIN, z + nz * WALL_SKIN], [nx, ny, nz], 2 * reach)
     if (!behind) return reach
     return Math.min(reach, Math.hypot((behind.point[0] ?? x) - x, (behind.point[1] ?? y) - y, (behind.point[2] ?? z) - z) / 2)
   }
@@ -1240,7 +1291,7 @@ export class FragmentSystem {
    * The top of the debris lying under a falling fragment: a piece lands on the pile, not through it, so two flat pieces never end up inside each other. Only pieces
    * below it count (a resting one keeps its box), those whose top is at or below where the faller's bottom was a step ago plus a small step.
    */
-  private pileUnder(f: Live, bottom: number): number {
+  private pileUnder(f: Live, bottom: number, from?: THREE_NS.Vector3): number {
     const p = f.mesh.position
     const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
     const reachX = Math.abs(e[0]) * f.half.x + Math.abs(e[4]) * f.half.y + Math.abs(e[8]) * f.half.z
@@ -1248,6 +1299,7 @@ export class FragmentSystem {
     const mine = shadowInto(e, f.half, this.mine)
     const lowest = p.y - (Math.abs(e[1]) * f.half.x + Math.abs(e[5]) * f.half.y + Math.abs(e[9]) * f.half.z)
     let top = Number.NEGATIVE_INFINITY
+    this.sideOfPile = false
     // the pieces it lies on (those whose top is the highest under it) and whether one of them is under its centre
     const under = this.under
     under.length = 0
@@ -1259,6 +1311,12 @@ export class FragmentSystem {
       // made overlapping) come apart one on the other instead of one ending inside the other
       const beneath = !other.asleep && other.mesh.position.y < bottom
       if ((box.top > bottom + PILE_STEP && !beneath) || box.top < top - PILE_STEP) continue
+      // but only one it was in already: one it came to sideways in this step (`from`, where it was) is the side of it, and lifted onto its top a scrap falling past
+      // the awake debris of a sofa climbed it top after top, 0.3 to 1.3 m up (property-break, seed 20261128); it meets that side as a wall (`hitWall`) or the next step
+      if (from && box.top > bottom + PILE_STEP && !shadowsOverlap(mine, box.shadow, box.x - from.x, box.z - from.z)) {
+        if (shadowsOverlap(mine, box.shadow, box.x - p.x, box.z - p.z)) this.sideOfPile = true
+        continue
+      }
       // one at its own height holds it only when both stand on the same floor, and only if made before it: the newer lies on the older instead of in its plane, face on
       // face; two side by side in the air, over no floor, never hold each other up
       if (box.bottom >= lowest - SIDE_BY_SIDE && (other.seq > f.seq || box.bottom > this.pileFloor + SUPPORT_GAP)) continue
@@ -1297,8 +1355,20 @@ export class FragmentSystem {
   /** The floor under the fragment `pileUnder` is asked about (`floorUnder`, or the ground when that is all that was measured): what two pieces at one height must both stand on. */
   private pileFloor = 0
 
+  /** The level part of the normal of the face the fragment met this step (`hitWall`), or null when it met none. */
+  private wallMet: { x: number; z: number } | null = null
+  private readonly wall = { x: 0, z: 0 }
+
+  /** Whether the face met this step (`wallMet`) faces the level way `way`: what goes that way runs into it. */
+  private leansOnWallMet(way: { readonly x: number; readonly z: number }): boolean {
+    const wall = this.wallMet
+    return wall !== null && wall.x * way.x + wall.z * way.z < 0
+  }
+
   /** Set by `pileUnder`: the way off the edge when the fragment's centre is past what it lies on, else null. */
   private offEdge: { x: number; z: number } | null = null
+  /** Whether `pileUnder`, given where the fragment was, found it came sideways into a piece whose top is above its bottom: the side of that piece. */
+  private sideOfPile = false
 
   /** A sheet in the air: drag slows it to a slow fall, and it sways and turns over as it goes. */
   private flutter(f: Live, dt: number): void {
@@ -1440,36 +1510,63 @@ export class FragmentSystem {
     const { g, dt, sc } = params
     const s = this.support
     const ang = f.ang
-    // the foot's speed along the floor: the centre's less what its turn about the centre moves the foot by
     const dx = -s.x, dy = -s.y, dz = -s.z
+    // its spin about the line from its foot to its centre (`twist`) moves neither: a slat on its end spinning about its own length. The rest is the turn over the foot,
+    // and only that is what the floor lets or stops below. Read as one, the horizontal share of a twist was taken for a turn over the foot, stopped by what it rests on
+    // and by the face it would land on, and what was stopped went into the speed of the centre through the whole lever: a sauna's bench slat 1.73 m long that came down
+    // on its end spinning about its length left the floor at 60 m/s and went 170 m (property-break, seed 20261128, case 158)
+    const reach2 = dx * dx + dy * dy + dz * dz
+    const along = reach2 > 0 ? (ang.x * dx + ang.y * dy + ang.z * dz) / reach2 : 0
+    const twist = this.twist.set(dx * along, dy * along, dz * along)
+    ang.sub(twist)
+    // the friction under it slows that twist: a torque mu g r over an inertia r² (r its radius of gyration about the line), into the floor
+    const half = this.scaledHalf(f, sc)
+    const spun = twist.length()
+    if (spun > 0) {
+      const gyration = Math.sqrt(inertiaAbout({ e: this.m.elements, half, x: twist.x / spun, y: twist.y / spun, z: twist.z / spun }))
+      twist.multiplyScalar(gyration > 0 ? Math.max(0, spun - (DEBRIS_FRICTION * g * dt) / gyration) / spun : 0)
+    }
+    // and the spin about the vertical that is left, as a torque mu g r over its inertia about the vertical
+    const upright = Math.sqrt(inertiaAbout({ e: this.m.elements, half, x: 0, y: 1, z: 0 }))
+    if (upright > 0) ang.y = Math.sign(ang.y) * Math.max(0, Math.abs(ang.y) - (DEBRIS_FRICTION * g * dt) / upright)
+    // it turns over its foot only as what it rests on lets it; what that stops goes into the floor, not into the speed of its centre (taken off after the foot's speed
+    // was read, the foot kept the speed of the turn it no longer had and the centre took it)
+    this.heldTurn(ang)
+    // the foot's speed along the floor: the centre's less what its turn about the centre moves the foot by
     f.vel.x -= ang.y * dz - ang.z * dy
     f.vel.z -= ang.x * dy - ang.y * dx
     this.slide(f, g, dt)
     const footX = f.vel.x
     const footZ = f.vel.z
-    // the friction under it slows its spin about the vertical: a torque mu g r over an inertia r² (r the radius of gyration about the vertical)
-    const half = this.scaledHalf(f, sc)
-    const gyration = Math.sqrt(inertiaAbout({ e: this.m.elements, half, x: 0, y: 1, z: 0 }))
-    if (gyration > 0) ang.y = Math.sign(ang.y) * Math.max(0, Math.abs(ang.y) - (DEBRIS_FRICTION * g * dt) / gyration)
-    if (s.count >= 3) {
-      ang.x = 0
-      ang.z = 0
-    } else if (s.count === 2) {
-      const along = ang.x * s.edgeX + ang.z * s.edgeZ
-      ang.x = along * s.edgeX
-      ang.z = along * s.edgeZ
-    }
     const lever = this.lever
     lever.x = dx
     lever.y = dy
     lever.z = dz
     const slow = footX * footX + footZ * footZ < 2 * g * SETTLE_FALL_HALVES * Math.max(half.x, half.y, half.z)
     const turning = slow && this.settle(f, g, dt)
-    // the centre moves as the foot does and as the turn over the foot carries it
+    // the centre moves as the foot does and as the turn over the foot carries it; the twist turns it about that line
     f.vel.x = footX + (ang.y * lever.z - ang.z * lever.y)
     f.vel.y = ang.z * lever.x - ang.x * lever.z
     f.vel.z = footZ + (ang.x * lever.y - ang.y * lever.x)
+    // and the twist turns it only as what it rests on lets it too: a chip lying on its face, its foot off its middle, kept the level share of its twist and rocked on
+    // its face for good. Only the twist is held here: the turn `settle` just gave it over an edge is the one that lays it down (held too, the centre kept the speed
+    // that turn gave it and slid on for good)
+    this.heldTurn(twist)
+    ang.add(twist)
     return turning
+  }
+
+  /** What of the spin `ang` the support lets turn it over its foot: nothing level on a face, only about the edge on an edge; what it stops goes into the floor. */
+  private heldTurn(ang: THREE_NS.Vector3): void {
+    const s = this.support
+    if (s.count >= 3) {
+      ang.x = 0
+      ang.z = 0
+    } else if (s.count === 2) {
+      const onEdge = ang.x * s.edgeX + ang.z * s.edgeZ
+      ang.x = onEdge * s.edgeX
+      ang.z = onEdge * s.edgeZ
+    }
   }
 
   /**

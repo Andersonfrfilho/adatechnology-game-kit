@@ -16,7 +16,7 @@ import type { AdapterPlan, AddResult, BlockedFn, FloorplanAdapter, HouseholdKit,
 import type { LightBudget, LightHandle } from '@adatechnology/game-render-three'
 import type { BuildOptions, Damageable, House, HouseFleetDamageable, HousePart, HouseRenderer, HouseInteractable, LightingOptions } from './types.js'
 import type { BreachView, BreachViewOptions, DestructionCollider, HouseDestruction, HouseStructure } from './destruction/types.js'
-import type { DeferredQueue } from '@adatechnology/game-contracts'
+import type { DeferredQueue, ItemSeat } from '@adatechnology/game-contracts'
 import type { BoxCollider, DoorLeaf, ElectricalInfo, Flight, FurnitureApi, GutterConfig, Hex, HouseDoor, HouseItem, HouseRecord, HouseRoom, ItemRef, LightRequest, MirrorRecord, Mount, PieceRecord, RoofRect, SolarInfo, StairRecord, Three, TypeEntry, TypeTable, Vec3, WaterApi, WaterState } from './kernel-types.js'
 
 /** The procedural textures (`materials/textures`): what `cfg.textures` can replace. */
@@ -215,6 +215,12 @@ export interface InteractiveItem {
   noWall?: boolean
   /** Its public view (`house.interactables`). */
   pub?: HouseInteractable
+  /**
+   * Where a body sits or lies on it (a swing, a sauna's bench, a tub, a sun lounger: `planFurnitureSeats`), in the piece's own frame, with the frame in house
+   * coordinates (`mount`): the house only offers them, the host's seating (`ModuleHost.seating`) poses the body.
+   */
+  seats?: ItemSeat[]
+  mount?: { x: number; y: number; z: number; ry: number }
 }
 
 /** A piece of furniture that blocks walking: rotated rectangle on a floor (`-1`: the lot). */
@@ -353,6 +359,8 @@ export interface KernelInteractionItems {
 export interface KernelInteractionFittings {
   gatesInteractive(): void
   mailboxInteractive(): void
+  /** E lifts and lowers the lid of a plan piece (a hamper, the hatch of a water tank): the part `lid_<id>` with `meta.lid`, the hand on `meta.lid.hand`. */
+  lidsInteractive(): void
   /** E opens and closes the door of a piece a person walks into (`walkInSolids`); the door's collider goes off while it is open. */
   walkInInteractive(): void
   placeSwitches(): void
@@ -766,6 +774,13 @@ export interface BuildContext {
   lights: LightRequest[]
   unitRy?: number
   unitInverse: THREE_NS.Matrix4
+  /**
+   * The node that moves each moving piece (a door's leaf, the inner of a gate, a drawer or a cupboard door) and its pose in the house when the piece was measured: what
+   * `HouseDestruction.pose` carries onto the piece's part in the world when the node moves (`assembleStructure`).
+   */
+  pieceRest?: Map<string, { node: THREE_NS.Object3D; rest: THREE_NS.Matrix4 }>
+  /** Tells the house's destruction that a moving piece moved (`HouseDestruction.pose`), set once the destruction exists. */
+  posePiece?: (id: string) => void
   outbuildingList?: Outbuilding[]
   tBuild: number
   /** Types with no builder, and how many items of each. */

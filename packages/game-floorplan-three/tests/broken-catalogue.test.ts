@@ -71,7 +71,7 @@ describe('every piece of furniture of the catalogue, its feet broken', () => {
     }
 
     // (1) what is left of it, and every piece that came off, lies on the floor or on something once it is still (a piece still rolling is not floating)
-    const floating = floatingObjects(world, renderer)
+    const floating = floatingObjects(world, renderer, scene)
     expect(floating).toEqual([])
     // (2) a ray through where each broken foot stood meets only what is drawn
     for (const foot of broken) {

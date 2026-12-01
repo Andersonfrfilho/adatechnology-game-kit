@@ -1,0 +1,1450 @@
+{
+  "kbByNodeMajor": {
+    "22": {
+      "game-floorplan-three/furniture_dining_table": 5.1,
+      "game-floorplan-three/furniture_desk": 29.5,
+      "game-terrain-three/terrain_weight": 2.3,
+      "game-urban-three/pole_led_double": 2.3,
+      "game-urban-three/pole_cast_iron": 2.8,
+      "game-urban-three/pole_wood_crossarm": 3.9,
+      "game-urban-three/pole_flood_tower": 3.6,
+      "game-urban-three/pole_concrete_distribution": 5.2,
+      "game-urban-three/street_grid": 21.4,
+      "game-urban-three/downtown": 19.9,
+      "game-urban-three/suburb": 10.3,
+      "game-urban-three/working_class": 1.6,
+      "game-urban-three/historic_street": 3.1,
+      "game-urban-three/industrial_port": 9.8,
+      "game-urban-three/railway_village": 10.5,
+      "game-urban-three/mountain_resort": 10.9,
+      "game-urban-three/stilt_village": 10.4,
+      "game-urban-three/military": 4.9,
+      "game-urban-three/rural": 11.3,
+      "game-vegetation-three/coconut_palm": 1.9,
+      "game-vegetation-three/araucaria": 1.1,
+      "game-vegetation-three/dead_tree": 1.1,
+      "game-vegetation-three/potted_fern": 5.7,
+      "game-vegetation-three/potted_cactus": 6.5,
+      "game-vehicles-three/hatch": 6.7,
+      "game-vehicles-three/sedan": 5.4,
+      "game-vehicles-three/sport_bike": 9.6,
+      "game-vehicles-three/box_truck": 2.4,
+      "game-vehicles-three/city_bus": 5.7,
+      "game-vehicles-three/battle_tank": 7.2,
+      "game-vehicles-three/attack_helicopter": 33.9,
+      "game-vehicles-three/sedan_burnt": 208.8,
+      "game-vehicles-three/hatch_burnt": 188.4,
+      "game-weapons-three/world_propane_p13": 8.7,
+      "game-weapons-three/weapon_bow_compound": 2.6,
+      "game-weapons-three/weapon_crossbow": 5.1,
+      "game-weapons-three/weapon_hammer": 7.2,
+      "game-weapons-three/weapon_sledgehammer": 5.4,
+      "game-weapons-three/weapon_shovel": 4.7,
+      "game-weapons-three/weapon_baseball_bat": 8.3,
+      "game-weapons-three/weapon_crowbar": 4.1,
+      "game-weapons-three/weapon_machete": 4.3,
+      "game-weapons-three/weapon_axe": 4.4,
+      "game-weapons-three/weapon_knife": 4.1,
+      "game-weapons-three/weapon_lighter": 4.1,
+      "game-weapons-three/weapon_molotov": 3.5,
+      "game-weapons-three/weapon_cutting_torch": 3.4,
+      "game-weapons-three/weapon_blowtorch": 3.8,
+      "game-weapons-three/weapon_frag_grenade": 3.4,
+      "game-weapons-three/weapon_pipe_bomb": 3.4,
+      "game-weapons-three/weapon_screwdriver": 3.5,
+      "game-weapons-three/weapon_wrench": 3.4,
+      "game-weapons-three/weapon_pry_bar": 3.2,
+      "game-weapons-three/weapon_hacksaw": 2.5,
+      "game-weapons-three/weapon_utility_knife": 2.3,
+      "game-weapons-three/weapon_claw_hammer": 2.7,
+      "game-weapons-three/weapon_extinguisher": 3.5,
+      "game-weapons-three/weapon_glock_17": 2.8,
+      "game-weapons-three/weapon_glock_18": 2.8,
+      "game-weapons-three/weapon_glock_19": 2.8,
+      "game-weapons-three/weapon_taurus_g2c": 2.9,
+      "game-weapons-three/weapon_taurus_ts9": 2.9,
+      "game-weapons-three/weapon_beretta_92fs": 3.4,
+      "game-weapons-three/weapon_sig_sauer_p226": 2.9,
+      "game-weapons-three/weapon_cz_75": 2.9,
+      "game-weapons-three/weapon_taurus_pt100": 2.8,
+      "game-weapons-three/weapon_colt_m1911": 3.4,
+      "game-weapons-three/weapon_makarov_pm": 2.8,
+      "game-weapons-three/weapon_fn_five_seven": 2.9,
+      "game-weapons-three/weapon_desert_eagle_mark_xix": 2.7,
+      "game-weapons-three/weapon_taurus_82": 2.9,
+      "game-weapons-three/weapon_sw_686": 2.7,
+      "game-weapons-three/weapon_sw_model_29": 2.9,
+      "game-weapons-three/weapon_hk_mp5a3": 2.9,
+      "game-weapons-three/weapon_taurus_smt9": 2.9,
+      "game-weapons-three/weapon_hk_ump_45": 2.9,
+      "game-weapons-three/weapon_uzi": 2.8,
+      "game-weapons-three/weapon_fn_p90": 2.8,
+      "game-weapons-three/weapon_kriss_vector": 3.3,
+      "game-weapons-three/weapon_thompson_m1a1": 3.7,
+      "game-weapons-three/weapon_cz_scorpion_evo_3": 2.9,
+      "game-weapons-three/weapon_mac_10": 2.7,
+      "game-weapons-three/weapon_remington_870": 2.8,
+      "game-weapons-three/weapon_mossberg_500": 2.8,
+      "game-weapons-three/weapon_cbc_pump_military_3_0": 2.8,
+      "game-weapons-three/weapon_benelli_m4": 2.9,
+      "game-weapons-three/weapon_franchi_spas_12": 2.7,
+      "game-weapons-three/weapon_kel_tec_ksg": 2.8,
+      "game-weapons-three/weapon_saiga_12": 3,
+      "game-weapons-three/weapon_aa_12": 2.9,
+      "game-weapons-three/weapon_boito_double_barrel": 3.3,
+      "game-weapons-three/weapon_ak_47": 2.9,
+      "game-weapons-three/weapon_akm": 4.1,
+      "game-weapons-three/weapon_ak_74": 4.1,
+      "game-weapons-three/weapon_ak_12": 4.2,
+      "game-weapons-three/weapon_imbel_ia2": 3.6,
+      "game-weapons-three/weapon_taurus_t4": 3.3,
+      "game-weapons-three/weapon_colt_m4a1": 3.3,
+      "game-weapons-three/weapon_colt_m16a2": 2.9,
+      "game-weapons-three/weapon_hk416": 3.3,
+      "game-weapons-three/weapon_steyr_aug_a1": 3.4,
+      "game-weapons-three/weapon_fn_fal": 3.7,
+      "game-weapons-three/weapon_hk_g3a3": 2.9,
+      "game-weapons-three/weapon_sks": 2.9,
+      "game-weapons-three/weapon_m14_ebr": 3.3,
+      "game-weapons-three/weapon_svd_dragunov": 3.3,
+      "game-weapons-three/weapon_fn_scar_h": 2.9,
+      "game-weapons-three/weapon_knights_sr_25_mk11": 3.3,
+      "game-weapons-three/weapon_hk_psg_1": 3.3,
+      "game-weapons-three/weapon_steyr_ssg_69": 4.2,
+      "game-weapons-three/weapon_barrett_mrad": 3.4,
+      "game-weapons-three/weapon_cheytac_m200": 3.4,
+      "game-weapons-three/weapon_remington_700": 4.2,
+      "game-weapons-three/weapon_m24_sws": 3.4,
+      "game-weapons-three/weapon_mosin_nagant_91_30": 4.1,
+      "game-weapons-three/weapon_accuracy_awm": 3.4,
+      "game-weapons-three/weapon_sako_trg_42": 3.4,
+      "game-weapons-three/weapon_barrett_m82a1": 3.3,
+      "game-weapons-three/weapon_ruger_10_22": 2.9,
+      "game-weapons-three/weapon_cbc_7022": 2.9,
+      "game-weapons-three/weapon_cbc_122": 4.1,
+      "game-weapons-three/weapon_winchester_1894": 2.9,
+      "game-weapons-three/weapon_rossi_puma": 2.9,
+      "game-weapons-three/weapon_hunting_rifle_30_06": 4.2,
+      "game-weapons-three/weapon_fn_minimi": 3.4,
+      "game-weapons-three/weapon_pkm": 3.4,
+      "game-weapons-three/weapon_m60": 3.4,
+      "game-weapons-three/weapon_browning_m2": 2.9,
+      "game-weapons-three/weapon_remington_700_300wm": 4.2,
+      "game-weapons-three/weapon_m79": 2.9,
+      "game-weapons-three/weapon_hk_mp5sd3": 2.8,
+      "game-weapons-three/weapon_fn_parafal": 3.6,
+      "game-weapons-three/weapon_taurus_t4_civil": 3.3,
+      "game-weapons-three/weapon_taurus_th380": 2.9,
+      "game-weapons-three/weapon_mossberg_500_cruiser": 2.7,
+      "game-weapons-three/weapon_hk_mp5k": 2.8,
+      "game-weapons-three/weapon_hk_ump9": 2.9,
+      "game-weapons-three/weapon_mini_uzi": 2.8,
+      "game-weapons-three/weapon_hk_mp7a1": 2.9,
+      "game-weapons-three/weapon_hk_g36": 3.7,
+      "game-weapons-three/weapon_hk_g36k": 3.5,
+      "game-weapons-three/weapon_hk_g36c": 3.4,
+      "game-weapons-three/weapon_fn_m249": 3.4,
+      "game-weapons-three/weapon_fn_minimi_para": 3.4,
+      "game-weapons-three/weapon_fn_mag": 3.4,
+      "game-weapons-three/weapon_rpk": 3.3,
+      "game-weapons-three/weapon_sig_mpx": 2.9,
+      "game-weapons-three/weapon_mg3": 3.4,
+      "game-weapons-three/weapon_pp19_bizon": 2.8,
+      "game-weapons-three/weapon_vz61": 2.8,
+      "game-weapons-three/weapon_m134": 4.1,
+      "game-weapons-three/weapon_aks_74u": 4.1,
+      "game-weapons-three/weapon_fn_scar_l": 2.9,
+      "game-weapons-three/weapon_m1_garand": 2.9,
+      "game-weapons-three/weapon_accuracy_l96a1": 3.4,
+      "game-weapons-three/weapon_mossberg_590": 2.8,
+      "game-weapons-three/weapon_fn_m240b": 3.4,
+      "game-weapons-three/weapon_sig_sauer_p320": 3.3,
+      "game-weapons-three/weapon_hk_usp": 2.9,
+      "game-weapons-three/weapon_walther_p99": 2.9,
+      "game-weapons-three/weapon_colt_python": 3.3,
+      "game-weapons-three/weapon_fn_ps90": 2.9,
+      "game-weapons-three/weapon_bt_mp9": 2.7,
+      "game-weapons-three/weapon_mp40": 2.8,
+      "game-weapons-three/weapon_famas": 3.4,
+      "game-weapons-three/weapon_iwi_tavor": 3.4,
+      "game-weapons-three/weapon_l85a2": 3.6,
+      "game-weapons-three/weapon_winchester_1887": 3.3,
+      "game-weapons-three/weapon_ppsh_41": 2.8,
+      "game-weapons-three/weapon_mauser_kar98k": 2.8,
+      "game-weapons-three/weapon_mg42": 3.3,
+      "game-weapons-three/weapon_vss_vintorez": 2.9,
+      "game-weapons-three/weapon_rpg_7": 3,
+      "game-weapons-three/weapon_m72_law": 2.8,
+      "game-weapons-three/weapon_at4": 2.6,
+      "game-weapons-three/weapon_carl_gustaf_m4": 2.6,
+      "game-weapons-three/weapon_m2_flamethrower": 3.4,
+      "game-weapons-three/weapon_improvised_flamethrower": 3.5,
+      "game-weapons-three/weapon_m203": 2.4,
+      "game-weapons-three/weapon_gp_25": 2.4,
+      "game-weapons-three/weapon_ag36": 2.4,
+      "game-weapons-three/weapon_m32_mgl": 2.8,
+      "game-weapons-three/weapon_flashbang": 2.4,
+      "game-weapons-three/weapon_dynamite": 2.4,
+      "game-weapons-three/weapon_c4": 2.5,
+      "game-weapons-three/weapon_claymore": 2.4,
+      "game-weapons-three/weapon_semtex": 2.7,
+      "game-weapons-three/weapon_smoke_grenade": 2.6,
+      "game-weapons-three/weapon_tactical_knife": 2.6,
+      "game-weapons-three/weapon_meat_cleaver": 2.6,
+      "game-weapons-three/weapon_hatchet": 2.6,
+      "game-weapons-three/weapon_nail_bat": 2.9,
+      "game-weapons-three/weapon_iron_pipe": 2.4,
+      "game-weapons-three/weapon_pickaxe": 2.8,
+      "game-weapons-three/weapon_sickle": 2.5,
+      "game-weapons-three/weapon_police_baton": 2.8,
+      "game-weapons-three/weapon_cast_iron_skillet": 2.4,
+      "game-weapons-three/weapon_improvised_spear": 2.6,
+      "game-weapons-three/weapon_chainsaw": 2.6,
+      "game-weapons-three/weapon_recurve_bow": 2.5,
+      "game-weapons-three/weapon_kabar": 2.5,
+      "game-weapons-three/weapon_katana": 3.7,
+      "game-weapons-three/weapon_brass_knuckles": 2.3,
+      "game-weapons-three/world_fuel_barrel": 1.5,
+      "game-weapons-three/world_car_fuel_tank": 3.9,
+      "game-weapons-three/m134_tripod": 1.5
+    }
+  },
+  "work": {
+    "game-floorplan-three/furniture_dining_table": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-floorplan-three/furniture_desk": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-terrain-three/terrain_weight": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-urban-three/pole_led_double": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-urban-three/pole_cast_iron": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-urban-three/pole_wood_crossarm": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-urban-three/pole_flood_tower": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-urban-three/pole_concrete_distribution": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-urban-three/street_grid": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-urban-three/downtown": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-urban-three/suburb": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-urban-three/working_class": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-urban-three/historic_street": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-urban-three/industrial_port": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-urban-three/railway_village": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-urban-three/mountain_resort": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-urban-three/stilt_village": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-urban-three/military": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-urban-three/rural": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-vegetation-three/coconut_palm": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-vegetation-three/araucaria": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-vegetation-three/dead_tree": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-vegetation-three/potted_fern": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-vegetation-three/potted_cactus": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-vehicles-three/hatch": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-vehicles-three/sedan": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-vehicles-three/sport_bike": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-vehicles-three/box_truck": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-vehicles-three/city_bus": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-vehicles-three/battle_tank": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-vehicles-three/attack_helicopter": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 6,
+      "worldRays": 2
+    },
+    "game-vehicles-three/sedan_burnt": {
+      "meshRays": 0,
+      "triangles": 10.5,
+      "physicsQueries": 0,
+      "worldRays": 126.2
+    },
+    "game-vehicles-three/hatch_burnt": {
+      "meshRays": 0,
+      "triangles": 19,
+      "physicsQueries": 0,
+      "worldRays": 133.2
+    },
+    "game-weapons-three/world_propane_p13": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_bow_compound": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_crossbow": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hammer": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_sledgehammer": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_shovel": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_baseball_bat": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_crowbar": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_machete": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_axe": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_knife": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_lighter": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_molotov": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_cutting_torch": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_blowtorch": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_frag_grenade": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_pipe_bomb": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_screwdriver": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_wrench": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_pry_bar": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hacksaw": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_utility_knife": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_claw_hammer": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_extinguisher": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_glock_17": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_glock_18": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_glock_19": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_taurus_g2c": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_taurus_ts9": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_beretta_92fs": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_sig_sauer_p226": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_cz_75": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_taurus_pt100": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_colt_m1911": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_makarov_pm": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_fn_five_seven": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_desert_eagle_mark_xix": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_taurus_82": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_sw_686": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_sw_model_29": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hk_mp5a3": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_taurus_smt9": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hk_ump_45": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_uzi": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_fn_p90": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_kriss_vector": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_thompson_m1a1": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_cz_scorpion_evo_3": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_mac_10": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_remington_870": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_mossberg_500": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_cbc_pump_military_3_0": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_benelli_m4": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_franchi_spas_12": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_kel_tec_ksg": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_saiga_12": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_aa_12": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_boito_double_barrel": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_ak_47": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_akm": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_ak_74": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_ak_12": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_imbel_ia2": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_taurus_t4": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_colt_m4a1": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_colt_m16a2": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hk416": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_steyr_aug_a1": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_fn_fal": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hk_g3a3": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_sks": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_m14_ebr": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_svd_dragunov": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_fn_scar_h": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_knights_sr_25_mk11": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hk_psg_1": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_steyr_ssg_69": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_barrett_mrad": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_cheytac_m200": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_remington_700": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_m24_sws": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_mosin_nagant_91_30": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_accuracy_awm": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_sako_trg_42": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_barrett_m82a1": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_ruger_10_22": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_cbc_7022": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_cbc_122": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_winchester_1894": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_rossi_puma": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hunting_rifle_30_06": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_fn_minimi": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_pkm": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_m60": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_browning_m2": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_remington_700_300wm": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_m79": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hk_mp5sd3": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_fn_parafal": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_taurus_t4_civil": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_taurus_th380": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_mossberg_500_cruiser": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hk_mp5k": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hk_ump9": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_mini_uzi": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hk_mp7a1": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hk_g36": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hk_g36k": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hk_g36c": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_fn_m249": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_fn_minimi_para": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_fn_mag": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_rpk": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_sig_mpx": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_mg3": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_pp19_bizon": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_vz61": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_m134": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_aks_74u": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_fn_scar_l": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_m1_garand": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_accuracy_l96a1": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_mossberg_590": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_fn_m240b": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_sig_sauer_p320": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hk_usp": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_walther_p99": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_colt_python": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_fn_ps90": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_bt_mp9": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_mp40": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_famas": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_iwi_tavor": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_l85a2": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_winchester_1887": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_ppsh_41": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_mauser_kar98k": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_mg42": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_vss_vintorez": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_rpg_7": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_m72_law": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_at4": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_carl_gustaf_m4": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_m2_flamethrower": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_improvised_flamethrower": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_m203": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_gp_25": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_ag36": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_m32_mgl": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_flashbang": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_dynamite": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_c4": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_claymore": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_semtex": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_smoke_grenade": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_tactical_knife": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_meat_cleaver": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_hatchet": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_nail_bat": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_iron_pipe": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_pickaxe": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_sickle": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_police_baton": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_cast_iron_skillet": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_improvised_spear": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_chainsaw": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_recurve_bow": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_kabar": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_katana": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/weapon_brass_knuckles": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/world_fuel_barrel": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/world_car_fuel_tank": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    },
+    "game-weapons-three/m134_tripod": {
+      "meshRays": 0,
+      "triangles": 0,
+      "physicsQueries": 0,
+      "worldRays": 0
+    }
+  }
+}

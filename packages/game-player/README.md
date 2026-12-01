@@ -109,6 +109,18 @@ The walk with the piece speeds up and brakes like a person's (`accel`: the force
 
 `createDoorUse(rules?)` is the logic of working a door, lid or drawer by hand: `begin({ opening, massKg, locked })` answers where the leaf goes (1 open, 0 closed; a second `begin` in the middle of a swing turns it round) or null for a locked leaf, which only rattles. `step(dt, isFree, hand?)` then goes through `reach` (the hand to the handle), `swing` (the leaf follows the hand, a little at a time so it stops at the first thing in its way, `block: 'obstacle'`) and `release`. The player does not follow the leaf: when `hand.reaches()` says the handle left the arm (`DOOR_ARM_REACH` from the shoulder), a leaf that goes away gets a shove (`push`, `hand.pull` false) and one that comes toward the body is let go (`release`), and the leaf finishes on its own to its goal. A heavier leaf swings slower (`swingSecondsFor`); every number is in `DoorUseRules` (`DOOR_USE_DEFAULTS`).
 
+## Getting into a vehicle and driving it
+
+`createVehicleBoarding(ports)` is the body getting into a vehicle and out of it: the hand to the door's handle, the door open, the body seated, the door
+pulled shut, and only then `driving`; `leave()` runs it backwards (the door opened from the seat, the body up at the sill, the door shut from outside). A
+locked door is only shaken (`refused`), a hand that cannot get to the handle grips nothing, an exit with nowhere to stand brings the door back shut, and a
+vehicle without a door is sat on and got off. `takeSeat()` puts the body at the seat without the door. The host owns the door, the seat and the hand
+(`VehicleBoardingPorts`).
+
+`createDrivingHands()` is the driver's hands: both on the rim, going round with the wheel; the hand that goes down the rim lets go first and takes it again
+ahead of its place, the other after it, never both off the wheel; `shift(hand)` sends the hand on the lever's side to the knob, moves the lever
+(`leverThrow`) and brings it back. Angles on the rim and shares of the way to the lever: the host turns them into places in its world.
+
 ## The hands and the weapon
 
 `planHands({ hands, weapons: { R, L }, slots })` is the owner's rule (2026-11-24): an interaction of one hand (a small thing picked up, a door, a switch) takes the free hand, not the

@@ -41,6 +41,7 @@
     "./examples/**/*.ts",
     "./tools/**/*.js",
     "./tools/**/*.mjs",
+    "./test-support/*.mjs",
     "./types/scripts-globals.d.ts",
     "./site/*.js",
     "./site/*.mjs"

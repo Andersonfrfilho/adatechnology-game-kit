@@ -21,6 +21,7 @@ import { isTurned } from './internal'
 import { drawnSolidsOf } from './drawn-solids'
 import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-strike'
 import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plate-cut'
+import { severMesh, unsever } from './sever-mesh'
 import { builtSolidsOf, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
 import { BodyFires } from './body-fires'
@@ -175,7 +176,7 @@ const HINGE_STILL_SPEED = 0.2
 /** Turn (rad) past which the steel of a plastic hinge lets go of what leaned on it: bent flat, the bars tear out or snap. */
 const PLASTIC_RELEASE = (80 * Math.PI) / 180
 /** Where a loose group hangs on what stands (`hingeOf`): a point, and for steel bent across a cut (`yield` event) the moment it holds and the way it leans. */
-type Hinge = { readonly point: Vec3; readonly plastic?: { readonly key: string; readonly moment: number; readonly toward: Vec3; readonly bars: ReadonlyArray<readonly [Vec3, Vec3]> } }
+type Hinge = { readonly point: Vec3; readonly plastic?: { readonly key: string; readonly moment: number; readonly toward: Vec3; readonly bars: ReadonlyArray<readonly [Vec3, Vec3]>; readonly stub: { readonly object: string; readonly part: string } } }
 const HINGE_STILL_SPIN = 0.5
 /** Milliseconds the boxes fitted ahead of the blow take per events drain when no budget runs the `destruction.prefit` queue (`fitBoxesAhead`): a house is a few hundred parts, fitted over a few seconds. */
 const PREFIT_SLICE_MS = 1
@@ -673,6 +674,8 @@ class Renderer implements DestructionRenderer {
   private readonly visuals: Visuals
   /** The parts the ground went down under, drawn going down (`subside`). */
   private readonly settlement: SettlementView
+  /** The furniture whose frame said it would go over, watched until it comes to rest (`Bound.sagAtRest`). */
+  private readonly sagging: Bound[] = []
   private readonly fragments: FragmentSystem
   /** Count of the bodies made for big debris: each gets an id of its own. */
   private debrisMade = 0
@@ -1547,6 +1550,7 @@ class Renderer implements DestructionRenderer {
     for (const b of this.bounds.values()) b.onFrame?.(dt)
     // a settling object keeps moving between its (throttled) `settle` events
     for (const b of this.bounds.values()) if (b.soilNode && this.world.state(b.id)?.soil?.status === 'yielding') this.onSettle(b.id)
+    if (this.sagging.length > 0) this.drawSagAtRest()
     this.settlement.update(dt)
     this.cost = this.sampleCost()
     this.advanceWakes(dt)
@@ -2830,7 +2834,10 @@ class Renderer implements DestructionRenderer {
     const half = new T.Vector3(ev.size[0] / 2 + CHIP_DECAL_EDGE, ev.size[1] / 2 + CHIP_DECAL_EDGE, ev.size[2] / 2 + CHIP_DECAL_EDGE)
     for (const part of this.bounds.get(ev.object)?.parts.values() ?? []) for (const mv of part.meshes) this.visuals.clearDecals(mv, center, half, rotation)
     this.vfx.peekWorkshop()?.decals.clearInside(ev.center, [half.x, half.y, half.z], ev.rotation)
-    if (pv && !plate) this.drawChipGap(pv, ev, center, rotation)
+    // a part cut through (its bars gone under what stood on them): the drawing goes where the concrete went, down to the stub, and collides so; the gap of what
+    // came down is not drawn, there is nothing left there to draw it on
+    if (pv && ev.severed) this.sever(pv, ev.object, ev.severed)
+    else if (pv && !plate) this.drawChipGap(pv, ev, center, rotation)
     // a puff of the unit's own dust; not the bullet impact effect, which would leave its black mark on the hole the unit left
     this.vfx.burst('dust', ev.center, [0, 1, 0], ev.units ? Math.min(40, 8 + ev.units.length) : 8, ev.units ? 1.6 : 0.8, { color })
     this.impactSound(pv?.material ?? '', ev.center, 0.7, ev.blow)
@@ -2874,6 +2881,13 @@ class Renderer implements DestructionRenderer {
         rotation: piece.rotation, velocity: [mean[0] + spread(), mean[1] + spread(), mean[2] + spread()], angularVelocity: [0, 0, 0], mass: density * area * piece.size[2], outline: piece.outline,
       }
     })
+  }
+
+  /** The part drawn cut through at the plane the world cut it (`severed` of a chip): each of its meshes ends there (`severMesh`), and the statics follow the drawing. */
+  private sever(pv: PartVis, object: string, severed: { readonly point: Vec3; readonly normal: Vec3 }): void {
+    let changed = false
+    for (const mv of pv.meshes) if (severMesh(this.THREE, mv, severed.point, severed.normal)) changed = true
+    if (changed) this.staticDirty.add(object)
   }
 
   private drawChipGap(pv: PartVis, ev: Ev<'chip'>, center: THREE_NS.Vector3, rotation: THREE_NS.Quaternion): void {
@@ -3337,7 +3351,7 @@ class Renderer implements DestructionRenderer {
     const point = root.localToWorld(new this.THREE.Vector3(held.point[0], held.point[1], held.point[2]))
     const toward = new this.THREE.Vector3(held.toward[0], held.toward[1], held.toward[2]).transformDirection(root.matrixWorld)
     const cut = standing.has(joint.a) ? joint.a : joint.b
-    return { point: [point.x, point.y, point.z], plastic: { key: `${objectId}|${joint.id}`, moment: held.moment, toward: [toward.x, toward.y, toward.z], bars: this.exposed.get(`${objectId}|${cut}`) ?? [] } }
+    return { point: [point.x, point.y, point.z], plastic: { key: `${objectId}|${joint.id}`, moment: held.moment, toward: [toward.x, toward.y, toward.z], bars: this.exposed.get(`${objectId}|${cut}`) ?? [], stub: { object: objectId, part: cut } } }
   }
 
   /**
@@ -3361,7 +3375,7 @@ class Renderer implements DestructionRenderer {
       this.pieceSys.hinge(piece, hinge.point)
       return
     }
-    this.pieceSys.hinge(piece, hinge.point, { moment: hinge.plastic.moment, release: PLASTIC_RELEASE, toward: hinge.plastic.toward })
+    this.pieceSys.hinge(piece, hinge.point, { moment: hinge.plastic.moment, release: PLASTIC_RELEASE, toward: hinge.plastic.toward, stub: hinge.plastic.stub })
     this.plasticHinges.set(hinge.plastic.key, { piece, moment: hinge.plastic.moment })
     const root = this.bounds.get(newId)?.root
     if (root) this.hingeBars.add(piece, root, hinge.plastic.bars, hinge.point)
@@ -3573,12 +3587,32 @@ class Renderer implements DestructionRenderer {
     const { spin } = give
     // standing on the feet it has left (the release does not take it over the edge of them) it stays as its frame gave: each part is drawn gone down by its sag, as a
     // part is whose ground went down (`SettlementView`). Going over, what it would have sagged to is no shape it ever takes
-    if (!spin || spin.energy < spin.barrier) this.settlement.follow(b.soilNode ?? b.root, this.sagOf(b, give), 'sagged')
+    // going over, what it would have sagged to is no shape it takes on the way; but whether it goes over is the engine's to say (near the edge the two differ), so the
+    // sag is kept for when it comes to rest still standing
+    if (!spin || spin.energy < spin.barrier) {
+      delete b.sagAtRest
+      this.settlement.follow(b.soilNode ?? b.root, this.sagOf(b, give), 'sagged')
+    } else {
+      if (!b.sagAtRest) this.sagging.push(b)
+      b.sagAtRest = this.sagOf(b, give)
+    }
     if (!spin) return
     const frame = specFrameInverse(this.THREE, b.root).invert()
     const point = new this.THREE.Vector3(...spin.point).applyMatrix4(frame)
     const axis = new this.THREE.Vector3(...spin.axis).transformDirection(frame)
     this.pieceSys.ruleTurn(KIT_RULE.FRAME_RELEASE, body, [point.x, point.y, point.z], [axis.x * spin.rate, axis.y * spin.rate, axis.z * spin.rate])
+  }
+
+  /** The furniture that was to go over and came to rest: still standing on its feet, it is drawn as its frame gave; lying, or gone, it is forgotten. */
+  private drawSagAtRest(): void {
+    for (let i = this.sagging.length - 1; i >= 0; i--) {
+      const b = this.sagging[i]!
+      const sag = b.sagAtRest
+      if (sag && b.piece && !b.piece.sleeping && this.bounds.get(b.id) === b) continue
+      this.sagging.splice(i, 1)
+      delete b.sagAtRest
+      if (sag && b.piece?.sleeping && this.bounds.get(b.id) === b && this.upright(b)) this.settlement.follow(b.soilNode ?? b.root, sag, 'sagged')
+    }
   }
 
   /** The parts of `b` still drawn, each with how far down the frame's sag takes it (`AssemblyFlex.settlement`). */
@@ -3605,18 +3639,31 @@ class Renderer implements DestructionRenderer {
     return this.world.assemblyFlex(b.id, { lost, loads })
   }
 
-  /** What rests on the drawn boxes of an object (pieces, and objects still fixed that stand on it), each as its mass and where its middle is (world). */
+  /**
+   * What rests on the drawn boxes of an object (pieces, what is piled on those in turn, and objects still fixed that stand on it), each as its mass and where its middle is
+   * (world): a crate on a crate on a table bears on the table with the weight of both, and a pile's weight comes down under the middle of each thing in it.
+   */
   private restingOn(objectId: string): Array<{ at: Vec3; mass: number }> {
     const under = this.shownBoxes(objectId)
     const out: Array<{ at: Vec3; mass: number }> = []
     if (under.length === 0) return out
     const centre = new this.THREE.Vector3()
+    const counted = new Set<PieceBody>()
+    const count = (body: PieceBody): void => {
+      if (counted.has(body)) return
+      counted.add(body)
+      this.pieceSys.centerOf(body, centre)
+      out.push({ at: [centre.x, centre.y, centre.z], mass: body.mass })
+    }
     for (const body of this.pieceSys.list) {
       if (body.objectId === objectId || body.held) continue
       this.pieceSys.centerOf(body, centre)
       const reach = Math.max(...body.halfExtents)
       // its middle is over a top of the object, no higher than its own reach above it
-      if (under.some(([x0, , z0, x1, top, z1]) => centre.x >= x0 && centre.x <= x1 && centre.z >= z0 && centre.z <= z1 && centre.y >= top && centre.y - top <= reach + BROKEN_GAP)) out.push({ at: [centre.x, centre.y, centre.z], mass: body.mass })
+      if (!under.some(([x0, , z0, x1, top, z1]) => centre.x >= x0 && centre.x <= x1 && centre.z >= z0 && centre.z <= z1 && centre.y >= top && centre.y - top <= reach + BROKEN_GAP)) continue
+      count(body)
+      // and what is piled on it, as the engine has them touching (`restingLoad`)
+      for (const upper of this.pieceSys.loadOn(body).pieces) if (upper.objectId !== objectId && !upper.held) count(upper)
     }
     for (const other of this.bounds.values()) {
       if (other.id === objectId || other.piece || this.pieceSys.get(other.id)) continue
@@ -3967,7 +4014,10 @@ class Renderer implements DestructionRenderer {
   private moverOf(objectId: string): MovingSolid & { box: number[]; delta: number[] } {
     return {
       box: [0, 0, 0, 0, 0, 0],
-      delta: new Array<number>(16).fill(0),
+      // written by `Matrix4.toArray` and read by `fromArray` each frame: a packed array, as every matrix's own. Made by `new Array(16).fill(0)` it was holey, and three.js's
+      // matrix code, compiled for packed arrays, was thrown back to the interpreter when it met it in the middle of a scene: every matrix of the room was multiplied and
+      // inverted unoptimized for seconds, allocating each number (the room's shelf and table shot apart: 800 KB a frame, 700 with this)
+      delta: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       sweep: (from, direction, distance) => {
         let start: Vec3 = [from[0], from[1], from[2]]
         let left = distance
@@ -4854,7 +4904,10 @@ class Renderer implements DestructionRenderer {
       for (const [pid, pv] of [...b.parts]) {
         if (pv.home !== home) continue
         this.settlement.forget(pv)
-        for (const mv of pv.meshes) uncutPlate(mv)
+        for (const mv of pv.meshes) {
+          uncutPlate(mv)
+          unsever(mv)
+        }
         this.visuals.restorePart(pv)
         this.tagPart(pv, home)
         if (b !== homeBound && homeBound) {
@@ -4898,7 +4951,10 @@ class Renderer implements DestructionRenderer {
     for (const b of [...this.bounds.values()]) {
       if (b.isSplit) {
         for (const pv of b.parts.values()) {
-          for (const mv of pv.meshes) uncutPlate(mv)
+          for (const mv of pv.meshes) {
+            uncutPlate(mv)
+            unsever(mv)
+          }
           this.visuals.restorePart(pv)
         }
         this.scene.remove(b.root)

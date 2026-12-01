@@ -1,5 +1,106 @@
 # @adatechnology/game-kit-defaults
 
+## 1.4.8
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+  - @adatechnology/game-fluids@0.8.0
+  - @adatechnology/game-audio@0.15.15
+  - @adatechnology/game-crowd@0.8.15
+  - @adatechnology/game-destruction@0.38.1
+  - @adatechnology/game-destruction-three@1.10.2
+  - @adatechnology/game-fluids-three@0.6.18
+  - @adatechnology/game-render-three@0.5.7
+  - @adatechnology/game-runtime@0.3.15
+  - @adatechnology/game-shapes@0.5.7
+  - @adatechnology/game-terrain@0.9.16
+  - @adatechnology/game-terrain-three@0.6.18
+  - @adatechnology/game-urban@0.7.12
+  - @adatechnology/game-vehicles@0.10.1
+  - @adatechnology/game-vfx-three@0.11.6
+  - @adatechnology/game-workers@0.1.15
+
+## 1.4.7
+
+### Patch Changes
+
+- Updated dependencies [e413bdc]
+- Updated dependencies [950fc0c]
+- Updated dependencies [e413bdc]
+- Updated dependencies [eda6584]
+- Updated dependencies [e3e0eab]
+- Updated dependencies [e413bdc]
+- Updated dependencies [e3e0eab]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [1c62d58]
+- Updated dependencies [e02f71e]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-vehicles@0.10.0
+  - @adatechnology/game-destruction@0.38.0
+  - @adatechnology/game-destruction-three@1.10.1
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-vehicles-fleet@13.0.0
+  - @adatechnology/game-terrain@0.9.15
+  - @adatechnology/game-audio@0.15.14
+  - @adatechnology/game-crowd@0.8.14
+  - @adatechnology/game-fluids@0.7.4
+  - @adatechnology/game-fluids-three@0.6.17
+  - @adatechnology/game-render-three@0.5.6
+  - @adatechnology/game-runtime@0.3.14
+  - @adatechnology/game-shapes@0.5.6
+  - @adatechnology/game-terrain-three@0.6.17
+  - @adatechnology/game-urban@0.7.11
+  - @adatechnology/game-vfx-three@0.11.5
+  - @adatechnology/game-workers@0.1.14
+
+## 1.4.6
+
+### Patch Changes
+
+- Updated dependencies [9dab642]
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [cde4203]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [9dab642]
+- Updated dependencies [7a446c4]
+- Updated dependencies [7a446c4]
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [9dab642]
+- Updated dependencies [da7db57]
+- Updated dependencies [61122e9]
+- Updated dependencies [9b4aa81]
+- Updated dependencies [b9a1ce3]
+- Updated dependencies [9a185c8]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-physics-jolt@0.7.8
+  - @adatechnology/game-destruction-three@1.10.0
+  - @adatechnology/game-destruction@0.37.0
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-physics@0.11.2
+  - @adatechnology/game-floorplan-residential@9.0.0
+  - @adatechnology/game-vehicles@0.9.1
+  - @adatechnology/game-terrain@0.9.14
+  - @adatechnology/game-audio@0.15.13
+  - @adatechnology/game-crowd@0.8.13
+  - @adatechnology/game-fluids@0.7.3
+  - @adatechnology/game-fluids-three@0.6.16
+  - @adatechnology/game-render-three@0.5.5
+  - @adatechnology/game-runtime@0.3.13
+  - @adatechnology/game-shapes@0.5.5
+  - @adatechnology/game-terrain-three@0.6.16
+  - @adatechnology/game-urban@0.7.10
+  - @adatechnology/game-vfx-three@0.11.4
+  - @adatechnology/game-workers@0.1.13
+
 ## 1.4.5
 
 ### Patch Changes

@@ -36,7 +36,7 @@ const feetOf = (made: ReturnType<typeof furnitureSpec>): string[] => {
  * with a foot lost under a load: the same feet hold and every number agrees.
  */
 describe('every piece of the catalogue gives the same on the sparse matrix as on the dense one', () => {
-  it('whole, each foot lost in turn, and a foot lost with 20 kg on its top: the same feet, the same shift, energy, spin and sag', () => {
+  it('whole, each foot lost in turn, and a foot lost with 20 kg on its top: the same feet, the same shift, energy, spin and sag', async () => {
     const told: string[] = []
     const apart: string[] = []
     for (const type of types) {
@@ -58,6 +58,8 @@ describe('every piece of the catalogue gives the same on the sparse matrix as on
         if (!(by < FLEX_SAME)) apart.push(`${type}, ${name}: ${by === Infinity ? 'not the same feet, or one of them cannot tell' : by.toExponential(1)}`)
       }
       if (solved) told.push(type)
+      // the dense matrix of the whole catalogue takes over a minute: the runner's reply to the worker is read between two pieces, before its 60 s timer fires
+      await new Promise((resolve) => setImmediate(resolve))
     }
     expect(apart, apart.join('\n')).toEqual([])
     // the catalogue's tables, chairs, sofas, beds and shelves of wood and steel: were this to go to a handful, the comparison above would be of nothing
@@ -106,7 +108,13 @@ describe('every piece of the catalogue that stands on the feet it has left is dr
       const give = world.assemblyFlex(id, { lost: [foot] })
       // what the frame says: it stays (nothing turns it, or not past the edge of its feet), and some part of it hangs low enough to show
       let most = 0
-      if (give && (!give.spin || give.spin.energy < give.spin.barrier)) for (const part of made.spec.parts) for (const drop of give.settlement(part.id)?.drop ?? []) most = Math.max(most, drop)
+      // at the ends of each part, where its mesh has its points: a board is drawn straight between them, so what a shelf sags by in its middle does not show
+      if (give && (!give.spin || give.spin.energy < give.spin.barrier)) {
+        for (const part of made.spec.parts) {
+          const drop = give.settlement(part.id)?.drop
+          if (drop) most = Math.max(most, drop[0]!, drop[drop.length - 1]!)
+        }
+      }
       if (most < SHOWS) continue
       const root = made.build(THREE)
       scene.add(root)
@@ -139,6 +147,6 @@ describe('every piece of the catalogue that stands on the feet it has left is dr
     }
     console.info(`[catalogue-frame-gives] drawn sagging: ${seen.join(', ')}`)
     expect(wrong, wrong.join('\n')).toEqual([])
-    expect(seen.length).toBeGreaterThanOrEqual(5)
+    expect(seen.length).toBeGreaterThanOrEqual(19)
   }, 900_000)
 })

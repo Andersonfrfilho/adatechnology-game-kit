@@ -4,21 +4,24 @@ import type { PoseClip } from '@adatechnology/game-characters'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import type { ReachView } from './arm-reach'
-import type { AvatarItemUsePose, AvatarViewOptions, PlayerAvatar } from './avatar'
+import type { AvatarFixturePose, AvatarItemUsePose, AvatarViewOptions, PlayerAvatar } from './avatar'
 import type { BodySlotName } from './body-slots'
 import type { AvatarViewMode } from './head-hiding'
 import type { THREE_NS } from '../three'
+import type { BodyFoamAmounts } from './body-foam'
 
 /** What `@adatechnology/game-test-room` calls a `RoomAvatar`, restated here so this package does not depend on the room. */
 export type RoomAvatarLike = {
   root: THREE_NS.Object3D
-  update(dt: number, state: { speed: number; running: boolean; crouch: boolean; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number } | null; clipRate?: number }): void
+  update(dt: number, state: { speed: number; running: boolean; crouch: boolean; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null; fixture?: AvatarFixturePose | null; clipRate?: number; foam?: BodyFoamAmounts }): void
   hand(side: 'R' | 'L'): THREE_NS.Object3D
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
   /** A place on the body that takes a weapon put away (`PlayerAvatar.slot`): the room answers `ModuleHost.bodySlot` from it. */
   slot(name: BodySlotName): THREE_NS.Object3D
   /** Where the body's eyes are after its pose (`RoomAvatar.eye`): the room draws the body in both views and puts the first-person camera there. */
   eye(out?: THREE_NS.Vector3): THREE_NS.Vector3
+  /** The eye drawn back to no more than `ahead` metres in front of the body's middle, the neck straightening first (`PlayerAvatar.eyeWithin`, `RoomAvatar.eyeWithin`). */
+  eyeWithin(ahead: number, out?: THREE_NS.Vector3): THREE_NS.Vector3
   /** Hides the head and neck from `camera` in first person, and the arms with `arms` (`RoomAvatar.setView`). */
   setView(mode: AvatarViewMode, camera: THREE_NS.Object3D | null, options?: AvatarViewOptions): void
   /** Brings the body's hands to the tool in them, in both views; `view` keeps them in the first-person view (`RoomAvatar.reach`). */
@@ -31,6 +34,8 @@ export type RoomAvatarLike = {
   footfall(): 'left' | 'right' | null
   /** The avatar it wraps. */
   readonly avatar: PlayerAvatar
+  /** The body's sex (`RoomAvatar.sex`): the room tells the objects a body uses (a toilet). */
+  readonly sex: 'male' | 'female'
 }
 
 export type ToRoomAvatarOptions = {
@@ -124,7 +129,9 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
   return {
     root: avatar.root,
     avatar,
+    sex: avatar.sex,
     eye: (out) => avatar.eye(out),
+    eyeWithin: (ahead, out) => avatar.eyeWithin(ahead, out),
     setView: (mode, camera, options) => avatar.setView(mode, camera, options),
     update: (dt, state) => {
       stepGuard(dt * (state.clipRate ?? 1), state)
@@ -140,9 +147,11 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
         ...(state.itemUse !== undefined ? { itemUse: state.itemUse } : {}),
         ...(state.push !== undefined ? { push: state.push } : {}),
         ...(state.seat !== undefined ? { seat: state.seat } : {}),
+        ...(state.fixture !== undefined ? { fixture: state.fixture } : {}),
         ...(state.door !== undefined ? { door: state.door } : {}),
         ...(state.fallForward !== undefined ? { fallForward: state.fallForward } : {}),
         ...(state.clipRate !== undefined ? { clipRate: state.clipRate } : {}),
+        ...(state.foam !== undefined ? { foam: state.foam } : {}),
       })
       readFeet()
     },

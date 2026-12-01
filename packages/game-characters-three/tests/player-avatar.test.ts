@@ -264,3 +264,19 @@ describe('createPlayerAvatar', () => {
     expect(avatar.rig).toBeDefined()
   })
 })
+
+describe('standing up again', () => {
+  // a pose that leans the trunk (crouched forward, seated back) must not leave its lean on the body that stands up: the eye would stay low
+  for (const [pose, state] of [['crouched', { crouch: true }], ['seated', { seat: { pose: 'sit' as const, surface: 0.48 } }]] as const) {
+    it(`after ${pose}, the trunk is back at rest and the eye at the standing height`, () => {
+      const avatar = createPlayerAvatar(THREE, {})
+      for (let i = 0; i < 90; i++) avatar.update(1 / 60, {})
+      const lean = avatar.rig.upper.rotation.x
+      const eye = avatar.eye().y
+      for (let i = 0; i < 90; i++) avatar.update(1 / 60, state)
+      for (let i = 0; i < 120; i++) avatar.update(1 / 60, {})
+      expect(avatar.rig.upper.rotation.x).toBeCloseTo(lean, 3)
+      expect(avatar.eye().y).toBeCloseTo(eye, 3)
+    })
+  }
+})
