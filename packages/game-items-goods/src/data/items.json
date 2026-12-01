@@ -8914,6 +8914,7 @@
     "shape": "box",
     "color": 15790304,
     "rarity": "common",
+    "model": "soap",
     "parts": [
       {
         "id": "body",
@@ -8930,8 +8931,7 @@
       "amount": 100,
       "dose": 1.5,
       "emptyKg": 0
-    },
-    "model": "soap"
+    }
   },
   {
     "id": "shampoo",
@@ -8950,6 +8950,7 @@
     "shape": "bottle",
     "color": 4885200,
     "rarity": "common",
+    "model": "shampoo",
     "consumable": {
       "form": "liquid",
       "unit": "ml",
@@ -8958,13 +8959,15 @@
       "emptyKg": 0.044,
       "density": 1.02
     },
-    "model": "shampoo",
     "parts": [
       {
         "id": "body",
         "material": "plastic",
         "thickness": 0.0008
       }
+    ],
+    "estimated": [
+      "parts"
     ]
   },
   {
@@ -8984,6 +8987,7 @@
     "shape": "tube",
     "color": 15790320,
     "rarity": "common",
+    "model": "toothpaste",
     "consumable": {
       "form": "paste",
       "unit": "g",
@@ -8991,13 +8995,15 @@
       "dose": 1,
       "emptyKg": 0.01
     },
-    "model": "toothpaste",
     "parts": [
       {
         "id": "body",
         "material": "plastic",
         "thickness": 0.0008
       }
+    ],
+    "estimated": [
+      "parts"
     ]
   },
   {
@@ -9024,6 +9030,9 @@
         "material": "plastic",
         "thickness": 0.005
       }
+    ],
+    "estimated": [
+      "parts"
     ]
   },
   {
