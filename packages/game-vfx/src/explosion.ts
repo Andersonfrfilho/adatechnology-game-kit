@@ -159,7 +159,7 @@ function composeShock(context: Context): void {
 }
 
 function composeDust(context: Context): void {
-  const { core, def, random, x, z, size, scale } = context
+  const { core, def, random, x, y, z, size, scale } = context
   if (!core.layers.smoke || !def.dust.count || !(scale > 0.15)) return
   const count = Math.round(def.dust.count * scale)
   const color = hexToLinearRgb(def.dust.color)
@@ -176,7 +176,7 @@ function composeDust(context: Context): void {
       x: x + Math.cos(angle) * 0.3, y: 0.15, z: z + Math.sin(angle) * 0.3,
       vx: Math.cos(angle) * speed, vy, vz: Math.sin(angle) * speed, s0: size * 0.2, s1, sg, gk: 5, life, drag: 3.6, buoy: 0.2, color, kind: 1,
     })
-    bornFrom(core, dust, x, 0.15, z)
+    bornFrom(core, dust, x, y, z)
   }
 }
 
