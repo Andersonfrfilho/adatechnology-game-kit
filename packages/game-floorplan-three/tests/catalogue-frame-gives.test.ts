@@ -106,7 +106,13 @@ describe('every piece of the catalogue that stands on the feet it has left is dr
       const give = world.assemblyFlex(id, { lost: [foot] })
       // what the frame says: it stays (nothing turns it, or not past the edge of its feet), and some part of it hangs low enough to show
       let most = 0
-      if (give && (!give.spin || give.spin.energy < give.spin.barrier)) for (const part of made.spec.parts) for (const drop of give.settlement(part.id)?.drop ?? []) most = Math.max(most, drop)
+      // at the ends of each part, where its mesh has its points: a board is drawn straight between them, so what a shelf sags by in its middle does not show
+      if (give && (!give.spin || give.spin.energy < give.spin.barrier)) {
+        for (const part of made.spec.parts) {
+          const drop = give.settlement(part.id)?.drop
+          if (drop) most = Math.max(most, drop[0]!, drop[drop.length - 1]!)
+        }
+      }
       if (most < SHOWS) continue
       const root = made.build(THREE)
       scene.add(root)
