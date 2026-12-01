@@ -38,3 +38,5 @@ export { aimHandUse, createHandUse, HAND_USE_REACH, HAND_USES, handUseOf } from 
 export type { HandUseAction, HandUseBody, HandUseDef, HandUseEvent, HandUseKey, HandUsePlayer } from './hand-use'
 export { barScale, consumableMassKg, consumableOf, consumableProblems, fullConsumable, isSpent, remainingShare, takeDose } from './consumable'
 export type { DoseResult } from './consumable'
+export { FOAM_GONE, FOAM_RINSE_LITRES, addFoam, emptyFoam, foamLeft, rinseFoam } from './foam'
+export type { FoamRinse, FoamState } from './foam'

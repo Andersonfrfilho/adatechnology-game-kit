@@ -48,7 +48,7 @@ const FLUSH_SECONDS = FLUSH_RUN_SECONDS
 const ACTOR_HEIGHT = 1.7
 const PUSH_GAIN = 1.2
 const SWEEP_STEPS = 24
-const FLOW_DEFAULTS: Record<string, number> = { tap: 6, shower: 8, utility_sink: 6, flush: 0, hose: 10, filter: 1 }
+export const FLOW_DEFAULTS: Readonly<Record<string, number>> = { tap: 6, shower: 8, utility_sink: 6, flush: 0, hose: 10, filter: 1 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Internal state
