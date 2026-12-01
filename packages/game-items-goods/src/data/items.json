@@ -8967,6 +8967,12 @@
     "shape": "bottle",
     "color": 4885200,
     "rarity": "common",
+    "fluid": {
+      "liquid": "shampoo"
+    },
+    "estimated": [
+      "fluid"
+    ],
     "consumable": {
       "form": "liquid",
       "unit": "ml",
@@ -8974,13 +8980,6 @@
       "dose": 8,
       "emptyKg": 0.044,
       "density": 1.02
-    },
-    "estimated": [
-      "fluid"
-    ],
-    "fluid": {
-      "liquid": "shampoo",
-      "liters": 0.3
     }
   },
   {
@@ -9140,8 +9139,7 @@
       "consumable"
     ],
     "fluid": {
-      "liquid": "detergent",
-      "liters": 0.45
+      "liquid": "detergent"
     },
     "consumable": {
       "form": "liquid",
@@ -9787,13 +9785,13 @@
     "shape": "can",
     "color": 15261904,
     "rarity": "common",
-    "estimated": [
-      "fluid"
-    ],
     "fluid": {
       "liquid": "paint",
       "liters": 3.6
-    }
+    },
+    "estimated": [
+      "fluid"
+    ]
   },
   {
     "id": "ice_pack",

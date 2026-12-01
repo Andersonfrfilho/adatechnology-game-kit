@@ -124,8 +124,11 @@ export interface ItemDef extends BaseItemDef {
   carry?: { capacityKg: number; weightReduction: number; quickSlots: number; wheels?: boolean }
   /** Id of the weapon in the arsenal when the item is also one. */
   weapon?: string
-  /** Id of the liquid (`game-fluids`) when the item holds one. */
-  fluid?: { liquid: string; liters: number }
+  /**
+   * Id of the liquid (`game-fluids`) when the item holds one, and how much. An item that spends its liquid (`consumable` of form `liquid`, a bottle of detergent) says
+   * the volume once, in the consumable: `liters` is left out and `itemFluid` reads it from there.
+   */
+  fluid?: { liquid: string; liters?: number }
   /** What it holds to the brim when it is a vessel (a bucket, a cup); `fluid` is what it holds now. */
   container?: { readonly capacityLiters?: number }
   uses?: readonly string[]
