@@ -86,3 +86,19 @@ describe('hand uses', () => {
     expect(player.update(1)).toEqual([])
   })
 })
+
+describe('eating with cutlery (the owner\'s two hands of 2026-12-01)', () => {
+  it('the fork goes to the food the other hand holds before the chest and to the mouth, three times', async () => {
+    const { HAND_USES } = await import('../src')
+    const use = HAND_USES.find((one) => one.id === 'eat_with_cutlery')
+    expect(use?.body).toBe('mouth')
+    const bites = use?.keys.filter((key) => key.action === 'bite') ?? []
+    expect(bites).toHaveLength(3)
+    // before each bite the fork is over the plate: left of the working hand's rest and low before the chest
+    for (const bite of bites) {
+      const before = use?.keys[(use?.keys.indexOf(bite) ?? 1) - 1]
+      expect(before?.position[0]).toBeLessThan(0)
+      expect(before?.position[1]).toBeLessThan(-0.2)
+    }
+  })
+})
