@@ -241,17 +241,17 @@ export function lookForWalls(confiner: Confiner, puff: CutPuff): void {
     for (let i = 0; i < PROBES.length; i++) cutAt(confiner, puff, PROBES[i]!)
     return
   }
-  if (turn % FRAMES_PER_PROBE !== 0) return
-  // whole numbers (`| 0`, `& 1`, `>> 1`): the turn divided as a float made the step of every puff box a number on the heap once the probe ahead came in
-  const probeTurn = (turn / FRAMES_PER_PROBE) | 0
-  // every other probe ahead, where it goes: a puff drifting at a wall reaches it with its square long before its middle is stopped there, and waiting for the
-  // turn of that way (each way in turn) drew the square through the wall meanwhile (smoke on a shut door, seen from the next room). The other probes go round
-  // the cuts and the ways as before, half as often: still one probe a turn, each a ray in the host's world
-  if ((probeTurn & 1) === 0) {
+  // the frame after each probe it looks ahead, where it goes: a puff drifting at a wall reaches it with its square long before its middle is stopped there, and
+  // waiting for the turn of that way (each way in turn) drew the square through the wall meanwhile (smoke on a shut door, seen from the next room). Taken from the
+  // turns of the other probes, those came half as often and a ball blown at the wall by a blast reached through before its turn: it has its own frame
+  const phase = turn % FRAMES_PER_PROBE
+  if (phase === 1) {
     lookAhead(confiner, puff)
     return
   }
-  const slot = (probeTurn >> 1) % (PROBES.length + PUFF_CUTS + 1)
+  if (phase !== 0) return
+  // whole numbers (`| 0`): the turn divided as a float made the step of every puff box a number on the heap
+  const slot = ((turn / FRAMES_PER_PROBE) | 0) % (PROBES.length + PUFF_CUTS + 1)
   if (slot < PUFF_CUTS) keep(confiner, puff, puff.cuts[slot]!)
   else if (slot === PUFF_CUTS) {
     const back = backward(puff)
