@@ -970,8 +970,10 @@ export type DestructionEvent =
    * With `torn`, nothing left the part but what a blow tore off its face (splinters of wood, lumps of MDF): the hole and the marks around it stay drawn.
    * With `units`, a blast knocked many units out at once: each one's box (`center` in world space, `size` in the part's axes, turned by `rotation`), and
    * `center` and `size` are the box around them all.
+   * With `severed`, the part is cut through: nothing of it is left on the side of the plane through `point` (world space) that `normal` (world space) faces;
+   * draw it cut there (the drawn part past the plane goes, the section is closed), as its solids are.
    */
-  | (EventBase & { type: 'chip'; part: string; center: Vec3; size: Vec3; rotation: Quat; fragments: readonly Fragment[]; torn?: true; units?: readonly { center: Vec3; size: Vec3 }[] })
+  | (EventBase & { type: 'chip'; part: string; center: Vec3; size: Vec3; rotation: Quat; fragments: readonly Fragment[]; torn?: true; units?: readonly { center: Vec3; size: Vec3 }[]; severed?: { point: Vec3; normal: Vec3 } })
   /** A part embedded in `host` (`PartSpec.hostedIn`) lies in a hole of it now: it shows (once per part). */
   | (EventBase & { type: 'reveal'; part: string; host: string })
   /** Rebar of a reinforced part is bare: segments in world space. Empty `bars` means the cage is gone. */
