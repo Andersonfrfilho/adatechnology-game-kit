@@ -29,6 +29,8 @@ import type { Gust, ResolvedWind, SwayState, SwaySystem, WindAnalysis, WindCase,
 import { JOINT_DEFAULTS, inferJoints, MATERIALS, partCapacity, partMass, partThickness, partVolume, fragility } from './materials'
 import { aabbOf, createRng, distanceToShape, quat, quatFromEuler, rayShape, rotateVec, shapeArea, shapeBound, shapeDims, surfacePoint, toLocal, toWorld, vec } from './math'
 import type { DestructibleImpl } from './contracts'
+import { assemblyFlex } from './assembly-flex'
+import type { FlexJoint, FlexPart } from './assembly-flex'
 import { boundsInFrame, boundsTouch, rayMissesBounds, sphereTouchesBounds, SWEEP_BROAD_SLACK, sweptBounds } from './sweep-broad-phase'
 import type { SweepBounds } from './sweep-broad-phase'
 import { hostedPieces, hostedSolids } from './hosted-solids'
@@ -673,6 +675,7 @@ const HOSTED_TOLERANCE = 0.02
 /** How far (m) past the edge of a hole a hosted part still counts as in it: a pipe clamped a few centimetres off the wall is reached by the hole in the wall behind it. */
 const HOLE_SLACK = 0.05
 
+const GRAIN_AXIS = { x: 0, y: 1, z: 2 } as const
 const isLost = (p: PartRT) => p.st.status === 'broken' || p.st.status === 'melted' || p.st.status === 'ashes'
 const clone = <T>(v: T): T => structuredClone(v)
 /**
@@ -7033,6 +7036,30 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       return st ? clone(st) : null
     },
     part: (id, partId) => objects.get(id)?.byId.get(partId)?.st ?? impls.get(id)?.impl.state().parts.find((p) => p.id === partId) ?? null,
+    assemblyFlex(id, options) {
+      const o = objects.get(id)
+      if (!o) return null
+      const lost = new Set(options?.lost ?? [])
+      // the piece that keeps the object's id, and the parts that just went from it
+      const kept = new Set(o.st.groups[0] ?? [])
+      const framed = o.parts.filter((p) => lost.has(p.spec.id) || (kept.has(p.spec.id) && !isLost(p)))
+      const ids = new Set(framed.map((p) => p.spec.id))
+      const parts: FlexPart[] = framed.map((p) => ({
+        id: p.spec.id,
+        material: p.mat,
+        dims: p.dims,
+        position: p.pos,
+        rotation: p.q,
+        // a part that went is taken whole, as it was while it held
+        mass: lost.has(p.spec.id) ? p.mass0 : p.st.mass,
+        ...(p.spec.grain ? { grain: GRAIN_AXIS[p.spec.grain] } : {}),
+        ...(p.spec.shape.kind === 'cylinder' ? { round: true } : {}),
+      }))
+      const joints: FlexJoint[] = o.joints
+        .filter((j) => ids.has(j.spec.a) && ids.has(j.spec.b) && (!j.st.open || lost.has(j.spec.a) || lost.has(j.spec.b)))
+        .map((j) => ({ a: j.spec.a, b: j.spec.b, kind: j.spec.kind, position: j.pos }))
+      return assemblyFlex({ parts, joints, lost: [...lost], ...(options?.loads ? { loads: options.loads } : {}), ...(options?.friction !== undefined ? { friction: options.friction } : {}) })
+    },
     reset(id) {
       finishExplosions()
       const im = impls.get(id)

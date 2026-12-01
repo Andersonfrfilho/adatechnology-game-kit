@@ -1,5 +1,5 @@
 import type * as THREE_NS from 'three'
-import type { Crack, DamageType, DebrisKind, DestructionEvent, Fragment, MaterialDef, ObjectState, PartSettlement, PartSpec, PartSurfaceHit, PartSurfaceQuery, Vec3 } from '@adatechnology/game-destruction'
+import type { AssemblyFlex, Crack, DamageType, DebrisKind, DestructionEvent, Fragment, MaterialDef, ObjectState, PartSettlement, PartSpec, PartSurfaceHit, PartSurfaceQuery, Vec3 } from '@adatechnology/game-destruction'
 import { breakSoundKeys, impactSoundKeys, ricochetSoundKeys } from './audio/impact-keys'
 import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID, blastShove, drainDetached, warnOnce } from '@adatechnology/game-contracts'
 import { createVfx, effectForEvent, EVENT_EFFECTS_MAP } from '@adatechnology/game-vfx'
@@ -159,6 +159,8 @@ const FEET_BAND = 0.03
 const STAND_LEAN = 0.1
 /** The spin (rad/s) a piece of furniture balanced on an edge of its feet is started over it with. */
 const EDGE_NUDGE = 1
+/** Cosine of the lean (2.5°) up to which a piece of furniture still stands as built for its frame to be solved (`frameGive`): the 1:40 (1.4°) out of plumb a floor may have and the play of a foot on it. */
+const UPRIGHT_COS = 0.999
 const TIP_MIN_HEIGHT = 0.3
 const TIP_NARROW = 0.3
 /**
@@ -3442,7 +3444,12 @@ class Renderer implements DestructionRenderer {
       }
       body.sleeping = false
       // furniture lying still on what is left of its legs (a bed with one shot off) is on the line between the two beside the gap: it goes down that way
-      if (!structural && !body.round && !body.held && kitOriginOf(b.root)?.kind === 'furniture' && Math.hypot(...body.velocity) <= UNDERMINED_STILL) this.goOverIfBalanced(b, body, left)
+      if (!structural && !body.round && !body.held && kitOriginOf(b.root)?.kind === 'furniture' && Math.hypot(...body.velocity) <= UNDERMINED_STILL) {
+        // standing upright its frame says how it settles on the legs left (spec 023); lying, or of a material that does not say how stiff it is, the balance rule
+        const give = this.upright(b) ? this.frameGive(b) : null
+        if (give) this.settleFrame(b, body, give)
+        else this.goOverIfBalanced(b, body, left)
+      }
       return
     }
     // what is still set in the ground or fixed to a wall (a pole, a mast) stands by its own load path too, however little of its foot is drawn
@@ -3462,6 +3469,21 @@ class Renderer implements DestructionRenderer {
     const same = !now.isEmpty() && now.min.x <= was.min.x + FEET_BAND && now.max.x >= was.max.x - FEET_BAND && now.min.z <= was.min.z + FEET_BAND && now.max.z >= was.max.z - FEET_BAND
     // what is not furniture (a frame, a stand) keeps standing while its feet still span the same floor: its own load path answers for it
     if (same && kitOriginOf(b.root)?.kind !== 'furniture') return
+    // furniture whose materials say how stiff they are settles on the feet it has left as its frame gives (spec 023): it is a body from here on, with its weight where the
+    // sag put it and the turn the frame's own release starts, and the engine says whether that takes it over
+    const isFoot = (one: THREE_NS.Box3): boolean => one.min.y < floor + FEET_BAND
+    const lostFoot = leftBoxes.filter(isFoot).length < whole.filter(isFoot).length
+    const give = lostFoot && kitOriginOf(b.root)?.kind === 'furniture' ? this.frameGive(b) : null
+    if (give) {
+      const piece = this.makePiece(objectId)
+      const loose = b.piece ?? (piece as PieceBody)
+      loose.apart = true
+      this.setContacts(b, loose, left)
+      loose.sleeping = false
+      this.settleFrame(b, loose, give)
+      this.o.onLoosened?.(objectId, piece, 'apart')
+      return
+    }
     if (!now.isEmpty()) {
       const feet = leftBoxes.filter((one) => one.min.y < floor + FEET_BAND)
       const hull = convexHull(feet.flatMap((one) => [[one.min.x, one.min.z], [one.max.x, one.min.z], [one.max.x, one.max.z], [one.min.x, one.max.z]] as Array<[number, number]>))
@@ -3483,6 +3505,64 @@ class Renderer implements DestructionRenderer {
     } else this.tipIfTopHeavy(b)
     // the host stops keeping the footprint it had where it stood: it is a body that moves now
     this.o.onLoosened?.(objectId, piece, 'apart')
+  }
+
+  /** Whether `b` stands as it was built, within `UPRIGHT_COS` of the vertical: its frame is solved standing on its lowest parts. */
+  private upright(b: Bound): boolean {
+    const { x, z } = b.root.getWorldQuaternion(new this.THREE.Quaternion())
+    return 1 - 2 * (x * x + z * z) >= UPRIGHT_COS
+  }
+
+  /** The piece of `b` takes what its frame gave (`frameGive`): its weight where the sag put it, and the turn the frame's release starts about the edge of its feet. */
+  private settleFrame(b: Bound, body: PieceBody, give: AssemblyFlex): void {
+    // from the middle of its box, where the engine has the weight of every piece: how far the sag took it (spec 023, "Dívida declarada": the height of the weight)
+    body.massShift = [give.shift[0], give.shift[1], give.shift[2]]
+    const { spin } = give
+    if (!spin) return
+    const frame = specFrameInverse(this.THREE, b.root).invert()
+    const point = new this.THREE.Vector3(...spin.point).applyMatrix4(frame)
+    const axis = new this.THREE.Vector3(...spin.axis).transformDirection(frame)
+    this.pieceSys.ruleTurn(KIT_RULE.FRAME_RELEASE, body, [point.x, point.y, point.z], [axis.x * spin.rate, axis.y * spin.rate, axis.z * spin.rate])
+  }
+
+  /**
+   * How the frame of `b`'s parts gives on the feet it has left (`DestructionWorld.assemblyFlex`), with the parts it lost since it last settled as what it stood with and what
+   * rests on it as loads; null when the world cannot tell (see there).
+   */
+  private frameGive(b: Bound): AssemblyFlex | null {
+    const settled = (b.settledWithout ??= new Set())
+    const lost = (this.world.state(b.id)?.parts ?? []).filter((p) => (p.status === 'broken' || p.status === 'melted' || p.status === 'ashes') && !settled.has(p.id)).map((p) => p.id)
+    for (const id of lost) settled.add(id)
+    const inverse = specFrameInverse(this.THREE, b.root)
+    const at = new this.THREE.Vector3()
+    const loads = this.restingOn(b.id).map((load) => {
+      at.set(load.at[0], load.at[1], load.at[2]).applyMatrix4(inverse)
+      return { position: [at.x, at.y, at.z] as Vec3, mass: load.mass }
+    })
+    return this.world.assemblyFlex(b.id, { lost, loads })
+  }
+
+  /** What rests on the drawn boxes of an object (pieces, and objects still fixed that stand on it), each as its mass and where its middle is (world). */
+  private restingOn(objectId: string): Array<{ at: Vec3; mass: number }> {
+    const under = this.shownBoxes(objectId)
+    const out: Array<{ at: Vec3; mass: number }> = []
+    if (under.length === 0) return out
+    const centre = new this.THREE.Vector3()
+    for (const body of this.pieceSys.list) {
+      if (body.objectId === objectId || body.held) continue
+      this.pieceSys.centerOf(body, centre)
+      const reach = Math.max(...body.halfExtents)
+      // its middle is over a top of the object, no higher than its own reach above it
+      if (under.some(([x0, , z0, x1, top, z1]) => centre.x >= x0 && centre.x <= x1 && centre.z >= z0 && centre.z <= z1 && centre.y >= top && centre.y - top <= reach + BROKEN_GAP)) out.push({ at: [centre.x, centre.y, centre.z], mass: body.mass })
+    }
+    for (const other of this.bounds.values()) {
+      if (other.id === objectId || other.piece || this.pieceSys.get(other.id)) continue
+      const boxes = this.shownBoxes(other.id)
+      if (!this.restsOn(boxes, under)) continue
+      const middle = centreOfBoxes(boxes.map(([x0, y0, z0, x1, y1, z1]) => new this.THREE.Box3(new this.THREE.Vector3(x0, y0, z0), new this.THREE.Vector3(x1, y1, z1))))
+      out.push({ at: [middle[0], middle[1], middle[2]], mass: this.massOf(other.id) })
+    }
+    return out
   }
 
   shownBoxes(objectId: string, partId?: string): Array<[number, number, number, number, number, number]> {
