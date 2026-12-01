@@ -153,6 +153,26 @@ describe('a bookcase pushed over onto its back', () => {
     const { inBoard, whereInBoard } = fallOver(1400, 1.2, frame, fixedStep)
     expect(inBoard, whereInBoard).toBeLessThanOrEqual(halfThinnestBoard())
   })
+
+  // At 2000 N·s a book still ends 1 to 3 cm in a board in some runs, with the step cut or not (on main 1.1 to 18.5 cm, mostly the turn). Its cause is not found
+  // yet (§16): these fail, with what they measured, until it is; the runs that came under the half board stand as tests.
+  it.each([
+    ['1/60 s', '60 frames a second', 1 / 60, STEP],
+    ['1/60 s', '15 frames a second', 1 / 60, 1 / 15],
+    ['1/120 s', '15 frames a second', 1 / 120, 1 / 15],
+  ])('pushed at 2000 N·s at mid height, fixed step %s, at %s: no book goes into a board of the case', (_step, _name, fixedStep, frame) => {
+    const { inBoard, whereInBoard } = fallOver(2000, 1.2, frame, fixedStep)
+    expect(inBoard, whereInBoard).toBeLessThanOrEqual(halfThinnestBoard())
+  })
+
+  it.fails.each([
+    ['1/60 s', '30 frames a second (2.4 cm)', 1 / 60, 1 / 30],
+    ['1/120 s', '60 frames a second (1.1 cm)', 1 / 120, STEP],
+    ['1/120 s', '30 frames a second (2.9 cm)', 1 / 120, 1 / 30],
+  ])('pending, cause not found: pushed at 2000 N·s, fixed step %s, at %s, a book goes into a board of the case', (_step, _name, fixedStep, frame) => {
+    const { inBoard, whereInBoard } = fallOver(2000, 1.2, frame, fixedStep)
+    expect(inBoard, whereInBoard).toBeLessThanOrEqual(halfThinnestBoard())
+  })
 })
 
 const GONE = new Set(['broken', 'ashes', 'melted'])
