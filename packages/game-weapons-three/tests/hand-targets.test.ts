@@ -165,17 +165,18 @@ describe('hand targets of the weapon in the hands', () => {
     expect(Math.hypot(back[0] - rest[0], back[1] - rest[1], back[2] - rest[2])).toBeLessThan(0.02)
   })
 
-  it('both hands of a pistol are inside the view, in front of the camera and not at the bottom edge', () => {
+  it('both hands of a pistol hold it together ahead of the eye, where the body holds it', () => {
     const { room, last } = roomWithRecorder()
     equip(room, 'glock_17')
     const eye = room.camera
-    for (const side of ['R', 'L'] as const) {
-      const local = eye.worldToLocal(new THREE.Vector3(...last()!.targets![side]!.position))
-      // the pistol is the body's, at its real size: the grip is 0.25 m ahead of the eye
+    const hands = (['R', 'L'] as const).map((side) => eye.worldToLocal(new THREE.Vector3(...last()!.targets![side]!.position)))
+    // the pistol is the body's, at its real size and where the body holds it in both cameras (first-person-real-size): ahead of the eye, the support hand wrapped under the grip hand;
+    // seen from the eye it may sit low, as a pistol held at the chest does
+    for (const local of hands) {
       expect(local.z).toBeLessThan(-0.2)
-      expect(Math.atan2(-local.y, -local.z)).toBeLessThan(0.58)
       expect(Math.abs(Math.atan2(local.x, -local.z))).toBeLessThan(0.5)
     }
+    expect(hands[0]!.distanceTo(hands[1]!)).toBeLessThan(0.08)
   })
 
   it.each(['colt_m4a1', 'ak_47'])('%s: the left hand is under the handguard, past the receiver, about 60 percent of the way to its end', (weapon) => {
