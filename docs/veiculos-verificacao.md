@@ -215,6 +215,11 @@ Teste: `game-vehicles-fleet/tests/leaf-after-glass.test.ts`, nos 69 veículos: m
 nos dois (`open_doors`, `open_trunk`) e exige a mesma chapa na carroceria e em cada folha, triângulo por triângulo. **No código antigo falha em 26
 dos 69.** Print na sala: `revisao-carro/antes-porta-apos-vidro-quebrado.png` e `depois-porta-apos-vidro-quebrado.png`.
 
+Verificação genérica, para o mesmo defeito por outro caminho: `game-vehicles-fleet/tests/leaf-after-damage.test.ts` faz três danos em cada porta dos
+69 veículos antes de abrir (dois tiros de 9 mm, um golpe de 900 J que amassa, todos os vidros quebrados) e lança uma grade de raios pelo vão, do pé
+da porta até 10 cm acima da zona: nenhum raio pode achar chapa mais perto do que acha no mesmo veículo aberto limpo. No código antigo reprova 24
+veículos (a faixa de pele que sobrava na linha do vidro); hoje passa nos 69 para os três danos.
+
 ## Interior: banco, painel e volante são peças (2026-12-01)
 
 Um tiro num banco não acontecia: o raio do tiro (`surfaceRay`) chegava na malha do banco e, como nenhuma peça do modelo era o banco, procurava a caixa
