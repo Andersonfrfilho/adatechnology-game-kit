@@ -33,6 +33,11 @@ const LEDGER_FILE = join(import.meta.dirname, 'frame-cost.json')
 const ledger = JSON.parse(readFileSync(LEDGER_FILE, 'utf8')) as Ledger
 const NODE_MAJOR = process.versions.node.split('.')[0] ?? ''
 const RECORD = process.env.FRAME_COST_RECORD === '1'
+/**
+ * Whether the KB fail the run: only when asked (FRAME_COST_KB=1, the daily run or by hand). The same item at rest reads 3 KB in one run of the whole catalogue and 30 in
+ * another, so a KB limit in CI fails on what ran before, not on the code (the owner's choice: CI judges the counts, which are exact; the KB are logged until they are).
+ */
+const JUDGE_KB = process.env.FRAME_COST_KB === '1'
 const recorded: Ledger = { kbByNodeMajor: { ...ledger.kbByNodeMajor, [NODE_MAJOR]: {} }, work: {} }
 
 /** A clock that moves a microsecond each time it is read: work is never cut by the time it took, and every run reads the same times. */
@@ -70,7 +75,7 @@ function overBudget(key: string, cost: Cost): string[] {
   const listedWork = ledger.work[key]
   const out: string[] = []
   const kbLimit = listedKb === undefined ? NEW_ITEM.kb : listedKb * KB_SLACK.factor + KB_SLACK.plus
-  if (cost.kb > kbLimit) out.push(`${round(cost.kb)} KB a frame at rest (limit ${round(kbLimit)})`)
+  if (JUDGE_KB && cost.kb > kbLimit) out.push(`${round(cost.kb)} KB a frame at rest (limit ${round(kbLimit)})`)
   for (const name of ['meshRays', 'triangles', 'physicsQueries', 'worldRays'] as const) {
     const limit = listedWork?.[name] ?? NEW_ITEM[name]
     if (cost[name] > limit) out.push(`${round(cost[name])} ${name} a frame at rest (limit ${limit})`)
