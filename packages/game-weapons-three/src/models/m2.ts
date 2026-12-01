@@ -36,5 +36,6 @@ export function buildM2(kit: ModelKit): BuiltModel {
   box(tripod, 0.012, 0.62, 0.012, M.metal, 0.22, -0.25, -0.16, -0.75, 0, -0.3)
   parts.muzzle = kit.mark(group, 1.72, 0.01, 0)
   parts.eject = kit.mark(group, 0.3, -0.07, 0)
+  parts.ejectSide = 'down'
   return { group, parts }
 }

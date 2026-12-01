@@ -27,5 +27,6 @@ export function buildP90(kit: ModelKit): BuiltModel {
   parts.trigger = box(group, 0.004, 0.016, 0.004, M.dark, 0.24, -0.045, 0)
   parts.muzzle = kit.mark(group, 0.48, 0, 0)
   parts.eject = kit.mark(group, 0.2, -0.07, 0)
+  parts.ejectSide = 'down'
   return { group, parts }
 }

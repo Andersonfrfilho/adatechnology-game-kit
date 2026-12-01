@@ -24,11 +24,14 @@ function surfaceUnder(kit: ModelKit, support: THREE_NS.Object3D, parent: Parent,
     return top
   })()
   root.updateMatrixWorld(true)
-  const meshes: THREE_NS.Mesh[] = []
+  const everyMesh: THREE_NS.Mesh[] = []
   support.traverse((child) => {
     const mesh = child as THREE_NS.Mesh
-    if (mesh.isMesh && mesh.userData['sight'] !== true) meshes.push(mesh)
+    if (mesh.isMesh) everyMesh.push(mesh)
   })
+  const meshes = everyMesh.filter((mesh) => mesh.userData['sight'] !== true)
+  // the geometries are shared by every model of the kit: measuring must not leave bounds on them that a model built later would carry
+  const geometries = [...new Set(everyMesh.map((mesh) => mesh.geometry))].map((geometry) => ({ geometry, hadBox: geometry.boundingBox !== null, hadSphere: geometry.boundingSphere !== null }))
   const start = new THREE.Box3().setFromObject(support).max.y + RAY_CLEARANCE
   const raycaster = new THREE.Raycaster()
   const down = new THREE.Vector3(0, -1, 0)
@@ -41,6 +44,10 @@ function surfaceUnder(kit: ModelKit, support: THREE_NS.Object3D, parent: Parent,
     raycaster.set(origin, down)
     const hit = raycaster.intersectObjects(meshes, false)[0]
     if (hit) highest = Math.max(highest, parent.worldToLocal(hit.point.clone()).y)
+  }
+  for (const { geometry, hadBox, hadSphere } of geometries) {
+    if (!hadBox) geometry.boundingBox = null
+    if (!hadSphere) geometry.boundingSphere = null
   }
   if (highest === -Infinity) throw new Error('a sight with nothing under it')
   return highest
