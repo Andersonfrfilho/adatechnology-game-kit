@@ -1,7 +1,8 @@
 // Washing the dishes and drinking water at the sinks, in the real room through the action menu (U), in first and third person: the kitchen sink starts with dirty
 // dishes, detergent, a sponge and a glass; "Lavar a louça" opens the tap, scrubs foam onto each dish, rinses it under the running water and sets it clean on the
 // drainboard; "Beber água" takes the glass, fills it under the tap, closes the tap and drinks; a sink with no glass at hand offers no water. Prints what happened and
-// saves shots/sink-*.png. Run: node build.mjs && node sink-uses-test.mjs [url] [first|third]   (default dist/test-room.html, both views)
+// saves shots/sink-<room>-<camera>-*.png. Run: node build.mjs && node sink-uses-test.mjs [url] [first|third|-] [area=house_complete]   (default dist/test-room.html, both
+// views, the three sinks on their own); the held glass and dish are measured against the drawn stream of the tap (CLAUDE.md §5).
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -12,8 +13,13 @@ const { chromium } = /** @type {typeof import('playwright')} */ (createRequire(i
 const shots = join(here, 'shots')
 mkdirSync(shots, { recursive: true })
 const base = process.argv[2] && process.argv[2] !== '-' ? process.argv[2] : pathToFileURL(join(here, 'dist/test-room.html')).href
-const modes = /** @type {import('@adatechnology/game-test-room').CameraMode[]} */ (process.argv[3] ? [process.argv[3]] : ['first', 'third'])
+const modes = /** @type {import('@adatechnology/game-test-room').CameraMode[]} */ (process.argv[3] && process.argv[3] !== '-' ? [process.argv[3]] : ['first', 'third'])
+/** The room to open (`area=house_complete`, the whole house); default the three sinks on their own in the furniture room. */
+const room = process.argv[4] ?? `items=${['sink_kitchen', 'utility_sink', 'sink_bathroom'].join(',')}&table=0`
+const roomName = /area=(\w+)/.exec(room)?.[1] ?? 'furniture'
 const SINKS = ['sink_kitchen', 'utility_sink', 'sink_bathroom']
+/** How far, on the floor plane, the held glass or dish may be from the tap's stream while it fills or rinses, metres: the stream lands in it. */
+const UNDER_STREAM_XZ = 0.07
 
 // the room draws on the machine's GPU, as the browser suites of tools/gpu do (§9: never in CI)
 const chrome = existsSync('/usr/bin/google-chrome-stable') ? '/usr/bin/google-chrome-stable' : undefined
@@ -29,11 +35,11 @@ for (const mode of modes) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
   page.on('pageerror', (e) => failures.push(`${mode}: page error ${e.message}`))
   page.on('crash', () => failures.push(`${mode}: the page crashed`))
-  await page.goto(`${base}?items=${SINKS.join(',')}&table=0&cam=${mode}`, { timeout: 180000 })
+  await page.goto(`${base}?${room}&cam=${mode}`, { timeout: 180000 })
   await page.waitForFunction(() => window.__testRoom, null, { timeout: 420000 })
   await page.waitForFunction((ids) => ids.every((id) => window.__testRoom.spawned().some((s) => s.itemId === id)), SINKS, { timeout: 60000 })
   await page.waitForTimeout(2000)
-  const shot = (/** @type {string} */ name) => page.screenshot({ path: join(shots, `sink-${mode}-${name}.png`), timeout: 180000 })
+  const shot = (/** @type {string} */ name) => page.screenshot({ path: join(shots, `sink-${roomName}-${mode}-${name}.png`), timeout: 180000 })
   /** The sink of that type: its id and where it stands. */
   const sinkOf = (/** @type {string} */ type) => page.evaluate((t) => {
     const s = window.__testRoom.spawned().find((x) => x.itemId === t)
@@ -64,6 +70,44 @@ for (const mode of modes) {
   const said = () => page.evaluate(() => window.__testRoom.log.entries().slice(-6).map((e) => e.text))
   const items = (/** @type {string} */ itemId) => page.evaluate((id) => window.__testRoom.spawned().filter((s) => s.itemId.endsWith(id)).map((s) => ({ id: s.objectId, x: s.root.position.x, y: s.root.position.y, z: s.root.position.z })), itemId)
   const heard = (/** @type {RegExp} */ text, timeout = 90000) => page.waitForFunction((src) => window.__testRoom.log.entries().some((e) => new RegExp(src).test(e.text ?? '')), text.source, { timeout }).then(() => true, () => false)
+  /** Where the running stream leaves the tap, world metres: the first ring of the drawn stream (null when no water runs). */
+  const outlet = () => page.evaluate(() => {
+    let at = null
+    window.__testRoom.scene.traverse((o) => {
+      if (at || !o.visible || !/^effects:stream/.test(o.name)) return
+      const pos = o.geometry.getAttribute('position')
+      const v = new window.__THREE.Vector3()
+      let x = 0, y = 0, z = 0
+      for (let i = 0; i < 9; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld)
+        x += v.x; y += v.y; z += v.z
+      }
+      if (Number.isFinite(x) && Math.abs(x) + Math.abs(z) > 0) at = [x / 9, y / 9, z / 9]
+    })
+    return at
+  })
+  /** The centre of the thing the hand holds now (by its catalogue id), world metres. */
+  const heldAt = (/** @type {string} */ itemId) => page.evaluate((id) => {
+    const room = window.__testRoom
+    if (!room.avatarState().holding) return null
+    const s = room.spawned().find((x) => x.itemId.endsWith(id) && x.root.parent)
+    if (!s) return null
+    const c = new window.__THREE.Box3().setFromObject(s.root).getCenter(new window.__THREE.Vector3())
+    return [c.x, c.y, c.z]
+  }, itemId)
+  /** Samples the held thing against the stream for `seconds`: the nearest it came, on the floor plane, and whether it was then under the outlet. */
+  const underStream = async (/** @type {string} */ itemId, seconds = 2.5) => {
+    let best = null
+    for (let t = 0; t < seconds; t += 0.1) {
+      const [o, h] = [await outlet(), await heldAt(itemId)]
+      if (o && h) {
+        const xz = Math.hypot(h[0] - o[0], h[2] - o[2])
+        if (!best || xz < best.xz) best = { xz, below: o[1] - h[1] }
+      }
+      await page.waitForTimeout(100)
+    }
+    return best
+  }
 
   // the keys panel opens on a first visit: closed, so the shots show the room
   if (await page.evaluate(() => [...document.querySelectorAll('h3')].some((h) => /Teclas/.test(h.textContent ?? '') && h.offsetParent !== null))) await page.keyboard.press('F1')
@@ -80,7 +124,9 @@ for (const mode of modes) {
   check(entries.some((e) => e.text.includes('Beber água no copo') && e.disabled), `${mode}: "Beber água no copo" waits for the glass in the hand`)
   await shot('kitchen-menu')
   check(await choose('Lavar a louça'), `${mode}: wash chosen`)
-  await page.waitForTimeout(2600)
+  const plateUnder = await underStream('plate', 4)
+  console.log(`${mode}: plate vs stream`, JSON.stringify(plateUnder))
+  check(plateUnder && plateUnder.xz <= UNDER_STREAM_XZ && plateUnder.below > 0, `${mode}: the dish is held under the running tap (${plateUnder?.xz.toFixed(3)} m from the stream, ${plateUnder?.below.toFixed(3)} m below the outlet)`)
   await shot('washing-foam')
   await page.waitForTimeout(3000)
   await shot('washing-rinse')
@@ -127,7 +173,9 @@ for (const mode of modes) {
     check(withGlass.some((e) => e.text.includes('Beber água no copo') && !e.disabled), `${mode}: "Beber água no copo" offered with the glass in the hand`)
     check(withGlass.some((e) => e.text.includes('Beber água com a mão') && e.disabled), `${mode}: no drinking from the hands with a glass in them`)
     check(await choose('Beber água no copo'), `${mode}: drink from the glass chosen`)
-    await page.waitForTimeout(1600)
+    const glassUnder = await underStream('cup', 2)
+    console.log(`${mode}: glass vs stream`, JSON.stringify(glassUnder))
+    check(glassUnder && glassUnder.xz <= UNDER_STREAM_XZ && glassUnder.below > 0, `${mode}: the glass is held under the running tap (${glassUnder?.xz.toFixed(3)} m from the stream, ${glassUnder?.below.toFixed(3)} m below the outlet)`)
     await shot('filling-glass')
     const glassWater = () => page.evaluate(() => window.__testRoom.fluids.containers().filter((c) => c.liters > 0.05 && c.capacity < 1).map((c) => ({ id: c.id, liters: c.liters, liquid: c.liquid })))
     let full = await glassWater()
@@ -161,8 +209,21 @@ for (const mode of modes) {
   }
   const utility = await sinkOf('utility_sink')
   if (utility) {
+    // the laundry tub washes its dirty plate too, with its own detergent and sponge; the glass in the hand is put down first
+    await page.evaluate(() => window.__testRoom.avatarState().holding && window.__testRoom.grab())
+    await page.waitForTimeout(400)
+    await page.evaluate(() => window.__testRoom.setCameraMode('first'))
     await faceSink(utility)
     await shot('utility-sink-objects')
+    const tub = await menu()
+    await page.evaluate((m) => window.__testRoom.setCameraMode(m), mode)
+    console.log(`${mode}: tub menu`, JSON.stringify(tub))
+    check(tub.some((e) => e.text.includes('Lavar a louça') && !e.disabled), `${mode}: the laundry tub offers to wash its dirty dishes`)
+    const before = await page.evaluate(() => window.__testRoom.log.entries().length)
+    check(await choose('Lavar a louça'), `${mode}: tub wash chosen`)
+    await page.waitForTimeout(2600)
+    await shot('utility-sink-washing')
+    check(await page.waitForFunction((n) => window.__testRoom.log.entries().slice(n).some((e) => /Louça lavada/.test(e.text ?? '')), before, { timeout: 90000 }).then(() => true, () => false), `${mode}: the laundry tub washed its dishes`)
   }
   await page.close()
 }

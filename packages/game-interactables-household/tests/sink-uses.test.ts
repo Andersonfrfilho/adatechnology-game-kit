@@ -2,7 +2,8 @@
 // washed dishes go down on a real flat top of the piece (the drainboard, the tub's floor), never in the air, inside a wall or back in the bowl of the kitchen sink.
 import { describe, expect, it } from 'vitest'
 import type { UseSpec, Vec3, WashUseSpec } from '@adatechnology/game-interactables'
-import { DISHES, DRINKING_VESSELS } from '../src/builders/kitchen'
+import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
+import { DISHES } from '../src/builders/kitchen'
 import { boxes, build, localPrims } from './helpers'
 
 const SINKS = ['sink_kitchen', 'sink_bathroom', 'utility_sink'] as const
@@ -31,9 +32,8 @@ describe('sinks: drink water and wash the dishes', () => {
       const hands = drinks.find((u) => u.do === 'drink' && u.from === 'hands')
       if (vessel?.do !== 'drink' || hands?.do !== 'drink') throw new Error(`${type} has no drink uses`)
       for (const use of [vessel, hands]) expect(b.spec.fixtures?.some((f) => f.id === use.fixture && f.kind === 'tap')).toBe(true)
-      expect(vessel.needs).toEqual([DRINKING_VESSELS])
+      // the vessel is the host's to know by what it holds (`vesselAt`), never a list of names here
       expect([vessel.clip, vessel.fillClip]).toEqual(['drink', 'fill_cup'])
-      expect(hands.vessels).toEqual(DRINKING_VESSELS)
       expect(hands.clip).toBe('drink_cupped_hands')
     })
   }
@@ -67,10 +67,24 @@ describe('sinks: drink water and wash the dishes', () => {
   })
 })
 
-/** Catalogue footprints [w, h, d] of what the sinks start with (game-items-goods items.json). */
-const FOOTPRINT: Readonly<Record<string, readonly [number, number, number]>> = {
-  plate: [0.25, 0.03, 0.25], cup: [0.08, 0.09, 0.08], cutlery: [0.2, 0.03, 0.08], detergent: [0.07, 0.25, 0.05], sponge: [0.1, 0.03, 0.07],
-}
+/** The catalogue footprint [w, h, d] of a goods item, from the catalogue itself. */
+const FOOTPRINT: Readonly<Record<string, readonly [number, number, number]>> = Object.fromEntries(GOODS_ITEMS.map((item) => [item.id, [item.size[0], item.size[1], item.size[2]] as const]))
+
+describe('sinks: every item they name is an item of the goods catalogue', () => {
+  it('the dishes they wash and what they start with are catalogue ids, laid in the catalogue size', () => {
+    for (const id of DISHES) expect(FOOTPRINT[id], id).toBeDefined()
+    for (const type of WASHERS) {
+      for (const c of build(type).spec.containers ?? []) {
+        for (const [i, stack] of (c.contents ?? []).entries()) {
+          if (!stack) continue
+          const size = FOOTPRINT[stack.type]
+          expect(size, `${type} ${stack.type}`).toBeDefined()
+          expect(c.slots[i]?.max).toEqual([size?.[0], size?.[1], size?.[2]])
+        }
+      }
+    }
+  })
+})
 
 describe('sinks: what they start with, the same in every room that builds them', () => {
   // the house builds its kitchen sink from 0.6 to 1 m wide (game-floorplan-interactables adapter), the furniture room at 1.2 m

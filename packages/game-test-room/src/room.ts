@@ -78,6 +78,7 @@ import { stepWalkPlan } from './walk-plan'
 import { createAimedActions } from './aimed-actions'
 import { createRoomControls } from './controls-host'
 import { createRoomItems } from './controls-items'
+import { roomBodyOf } from './step-toward'
 import { catalogIdOf, matchItemId } from './controls-items-pick'
 import { roomItemOf } from './module-item'
 import { createSeatKey } from './seat-key'
@@ -977,14 +978,14 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const roomItems = createRoomItems({
     THREE, entries, fluids, handUses: handUseDefs, pieces: rendererPieces, world, catalog: catalogMap,
     heldId: () => (heldPiece ? entries.heldId : null),
-    eye: () => v3(camera.position),
-    eyeFrame: (point) => inEyeFrame(point, v3(camera.position), player.yaw),
+    ...roomBodyOf({ player, camera, avatar: () => avatar }),
+    handsFree: () => !heldPiece && !carriedTool && !offTool && (tool.def.id === 'hand' || tool.def.id === 'fists'), // bare hands: nothing held, no weapon or tool
     quench: (liquid, litres) => (vitals.drank((fluids.liquids.get(liquid)?.drink?.thirst ?? 0) * litres), litres),
     drawnOf: (root) => wrapped.get(root) ?? root,
     spawn: (itemId, position, rotationY) => spawn(itemId, position, rotationY).objectId,
     grab: (objectId, piece) => !heldHands.busy && grabPiece(objectId, piece, v3(piece.root.position)),
     placeHeld: (point) => placeHeldAt(point),
-    playPose: (def, root) => !(useItemPlayer && !useItemPlayer.done) && ((useItemPlayer = createHandItemUse(def, root)), (useItemName = def.id), true),
+    playPose: (def, root, over) => (useItemPlayer && !useItemPlayer.done && useItemPlayer !== over ? null : ((useItemName = def.id), (useItemPlayer = createHandItemUse(def, root)))),
   })
   const roomControls = createRoomControls({
     THREE,

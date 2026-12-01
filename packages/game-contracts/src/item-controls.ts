@@ -38,6 +38,18 @@ export interface ItemControlsHost {
    * counter, the soap on the basin). Null when there is none. A host without items to lend leaves it out (the uses that need one are then unavailable).
    */
   itemAt?(ids: readonly string[]): ReachedItem | null
+  /**
+   * The vessel the player can drink from now: an item whose container is open, takes liquid and holds no things (a glass, a mug, a coffee cup; not a mug with a
+   * toothbrush in it), the one in the hand first, then the nearest clean one within reach. Known by what the item is, never by its name.
+   */
+  vesselAt?(): ReachedItem | null
+  /**
+   * The body steps toward the object-local point `at` for `dt` seconds (up to the sink, to reach under its tap) and turns the eye to it; answers true once it stands
+   * there or the object stops it. A host whose player does not walk leaves it out (the use then reaches from where the body is).
+   */
+  approach?(at: Vec3Tuple, dt: number): boolean
+  /** Both hands are free: nothing held, no weapon or tool in them (what drinking from the cupped hands needs). */
+  handsFree?(): boolean
   /** The items of one of the catalogue `ids` lying inside the object-local box from `from` to `to` (the dishes in a sink's basin). */
   itemsInside?(ids: readonly string[], from: Vec3Tuple, to: Vec3Tuple): readonly ReachedItem[]
   /** Takes one dose (`dose` in the item's own unit, its usual dose when left out) out of a consumable item (detergent, soap, toothpaste). */

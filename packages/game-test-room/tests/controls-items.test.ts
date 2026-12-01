@@ -7,7 +7,7 @@ import type { FluidEvent } from '@adatechnology/game-fluids'
 import { HAND_USES } from '@adatechnology/game-items'
 import { createObjectRegistry } from '@adatechnology/game-kit-defaults/world'
 
-import { CONTENTS_ID_PREFIX, CUPPED_HANDS_LITRES, createRoomItems } from '../src/controls-items'
+import { CONTENTS_ID_PREFIX, DRINKING_VESSEL_LITRES, createRoomItems } from '../src/controls-items'
 import type { RoomItemsDeps } from '../src/controls-items'
 import { bodyFoamOf, catalogIdOf, holdsThings, matchItemId, pickReached } from '../src/controls-items-pick'
 import type { Entry } from '../src/room-entry'
@@ -76,6 +76,8 @@ function fixture(): Fixture {
       eye: () => [0, 1.6, 0],
       eyeFrame: (point) => [point[0], point[1] - 1.6, point[2]],
       quench: vi.fn((_liquid: string, litres: number) => litres),
+      handsFree: () => state.held === null,
+      stepToward: vi.fn(() => true),
       drawnOf: (root) => root,
       spawn: (catalogId, position) => {
         const id = `${catalogId}_${++spawned}`
@@ -90,7 +92,7 @@ function fixture(): Fixture {
         state.held = null
         return true
       }),
-      playPose: vi.fn(() => true),
+      playPose: vi.fn(() => ({})),
     },
   }
   return state
@@ -222,14 +224,46 @@ describe('createRoomItems', () => {
     expect(host.fillItem('nothing', 'water', 1)).toBe(0)
   })
 
-  it('drinks from the cupped hands a handful at a time, and plays a use with nothing in the hands', () => {
+  it('drinks from the cupped hands what the use paces, and plays a use with nothing in the hands', () => {
     const f = fixture()
     const host = createRoomItems(f.deps).hostFor('sink')
     expect(host.drinkFromHands('water', 0.03)).toBeCloseTo(0.03)
-    expect(host.drinkFromHands('water', 1)).toBeCloseTo(CUPPED_HANDS_LITRES)
-    expect(vi.mocked(f.deps.quench).mock.calls).toEqual([['water', 0.03], ['water', CUPPED_HANDS_LITRES]])
+    expect(host.drinkFromHands('water', -1)).toBe(0)
+    expect(vi.mocked(f.deps.quench).mock.calls).toEqual([['water', 0.03], ['water', 0]])
+    expect(host.handsFree()).toBe(true)
     expect(host.playUse('wash_dishes')).toBe(true)
     expect(host.playUse('no_such_clip')).toBe(false)
+  })
+
+  it('knows a vessel by its open container that fits a hand, whatever its name: a coffee cup is one, a closed bottle or a bucket is not', () => {
+    const f = fixture()
+    f.add('sink', [0, 0, -1], itemOf('sink'), { loose: false })
+    f.add('bottle', [0.1, 1, -1], itemOf('water_bottle', { fluid: { container: { ...CUP_SPEC, closed: true } } }))
+    f.add('bucket', [0.2, 1, -1], itemOf('bucket', { fluid: { container: { ...CUP_SPEC, capacity: 10 } } }))
+    const host = createRoomItems(f.deps).hostFor('sink')
+    expect(host.vesselAt()).toBeNull()
+    f.add('coffee', [0.3, 1, -1], itemOf('coffee_cup', { fluid: { container: CUP_SPEC } }))
+    expect(host.vesselAt()).toMatchObject({ objectId: 'coffee', where: 'reach', liquid: { capacity: CUP_SPEC.capacity } })
+    f.held = 'coffee'
+    expect(host.vesselAt()?.where).toBe('hand')
+    expect(host.handsFree()).toBe(false)
+    expect(CUP_SPEC.capacity).toBeLessThanOrEqual(DRINKING_VESSEL_LITRES)
+  })
+
+  it("gives the next step of a routine the body (fill the glass, then drink it), and never takes it from another use", () => {
+    const f = fixture()
+    const playing: { by: object | null } = { by: null }
+    // a body that plays one use at a time: busy until the one playing gives way
+    vi.mocked(f.deps.playPose).mockImplementation((_def, _root, over) => {
+      if (playing.by !== null && playing.by !== over) return null
+      playing.by = {}
+      return playing.by
+    })
+    const host = createRoomItems(f.deps).hostFor('sink')
+    expect(host.playUse('fill_cup')).toBe(true)
+    expect(host.playUse('drink')).toBe(true)
+    playing.by = {}
+    expect(host.playUse('wash_dishes')).toBe(false)
   })
 
   it('brings the hands to where the use reaches: the glass held under the stream of the tap', () => {
@@ -245,7 +279,8 @@ describe('createRoomItems', () => {
     expect(reaching[0]?.position[0]).toBeCloseTo(0, 3)
     expect(reaching[0]?.position[1]).toBeCloseTo(1.2 - 1.6, 3)
     expect(reaching[0]?.position[2]).toBeCloseTo(-0.2, 3)
-    expect(cup.so.root).toBeDefined()
+    // and it plays on the glass itself, the one the hand holds under the stream
+    expect(vi.mocked(f.deps.playPose).mock.calls.at(-1)?.[1]).toBe(cup.so.root)
   })
 
   it('makes a drawn content an object of the world the first time a use acts on it, and keeps acting on that one', () => {
@@ -266,7 +301,7 @@ describe('createRoomItems', () => {
     expect(dirtHook).toHaveBeenCalledWith(expect.anything(), 0.9)
     expect(f.entries.get(made ?? '')?.so.root.position.y).toBeCloseTo(0.7)
     expect(host.playUse('wash_dishes', key)).toBe(true)
-    expect(f.deps.playPose).toHaveBeenCalledWith(expect.objectContaining({ id: 'wash_dishes' }), f.entries.get(made ?? '')?.so.root)
+    expect(f.deps.playPose).toHaveBeenCalledWith(expect.objectContaining({ id: 'wash_dishes' }), f.entries.get(made ?? '')?.so.root, null)
     expect(host.placeItem(key, [0.5, 0.9, 0])).toBe(true)
     expect(f.deps.placeHeld).toHaveBeenCalledWith([0.5, 0.9, -1])
     expect(host.playUse('no_such_use')).toBe(false)

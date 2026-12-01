@@ -100,8 +100,12 @@ describe('dirt and foam on an item', () => {
       const group = root.getObjectByName(WASH_NAME)
       expect(group?.userData.destructionIgnore).toBe(true)
       group?.traverse((o) => (o as THREE.Mesh).isMesh && expect(o.userData.destructionDebris).toBe(true))
+      let instancesFreed = 0
+      group?.traverse((o) => (o as THREE.InstancedMesh).isInstancedMesh && o.addEventListener('dispose', () => void instancesFreed++))
       const report = discardObject3D(root)
-      expect(report).toBeDefined()
+      // the dirt and the foam leave with the item: their geometry and their per-instance buffers are freed
+      expect(report.geometries, id).toBeGreaterThan(0)
+      expect(instancesFreed, id).toBe(2)
     }
   })
 })
