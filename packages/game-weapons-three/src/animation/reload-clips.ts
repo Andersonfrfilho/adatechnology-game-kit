@@ -160,8 +160,8 @@ function heavyReload(context: ClipContext): Draft {
   }
 }
 
-/** A bow: a new arrow is taken from the quiver and nocked (the viewmodel draws it on the string once the reload ends); a crossbow is cocked meanwhile. */
-const nockReload = (): Draft => ({ tweens: [], events: [sound(0.3, 'shell_insert')], end: 1 })
+/** A bow: the drawing hand takes a new arrow from the quiver at the hip and nocks it (the viewmodel draws it on the string once the reload ends); a crossbow is cocked meanwhile. */
+const nockReload = (): Draft => ({ tweens: [], events: [sound(0.75, 'shell_insert'), ...feedTrip(0.05, 0.35, 0.75, 1)], end: 1 })
 
 const isTube = (context: ClipContext): boolean => ['pump', 'semi12', 'lever'].includes(context.family)
 
