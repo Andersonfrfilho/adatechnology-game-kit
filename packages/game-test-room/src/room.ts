@@ -3132,8 +3132,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
 
   const gripQuat = new THREE.Quaternion()
-  /** In first person a thing being used goes by its use's pose before the eye (to the mouth, between the hands) and the hand follows it, instead of the hand carrying it. */
-  const useInView = (): boolean => cameraMode === 'first' && useItemPlayer !== null && heldHands.hand === 'R'
+  /** A thing being used goes by its use's pose before the eye (to the mouth, under a tap) and the hand follows it, in both views: the camera is the eye here in both (`reachAvatar`). */
+  const useInView = (): boolean => useItemPlayer !== null && heldHands.hand === 'R'
   const followHeld = (dt: number): void => {
     const piece = heldPiece
     twistHand = null
