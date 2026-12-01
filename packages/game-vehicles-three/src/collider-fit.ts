@@ -30,7 +30,8 @@ export const soupOf = (): Soup => ({ vertices: [], indices: [], placed: new Map(
 export const addTriangle = (soup: Soup, source: object, positions: ArrayLike<number>, corners: readonly [number, number, number], matrix: ArrayLike<number>): void => {
   let placed = soup.placed.get(source)
   if (!placed) soup.placed.set(source, (placed = new Map()))
-  for (const corner of corners) {
+  for (let k = 0; k < 3; k++) {
+    const corner = corners[k]
     let at = placed.get(corner)
     if (at === undefined) {
       const x = positions[corner * 3] as number, y = positions[corner * 3 + 1] as number, z = positions[corner * 3 + 2] as number

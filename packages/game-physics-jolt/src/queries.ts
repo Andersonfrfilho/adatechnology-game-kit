@@ -77,10 +77,19 @@ export const rayFirst = (w: JoltWorldHost, c: Cast, filter?: QueryFilter): RayHi
 
 const NO_HIT = (): void => undefined
 
-/** A collide sink that adds each body once, however many of its triangles or sub shapes the query met (a ground heightfield is thousands): nothing is kept per hit. */
-const collectBodies = (out: BodyId[]): ((hit: JoltNS.CollideShapeResult) => void) => (hit) => {
+/**
+ * A collide sink that adds each body once, however many of its triangles or sub shapes the query met (a ground heightfield is thousands): nothing is kept per hit, in the
+ * engine or here (the engine's all-hit collector held a result per triangle, megabytes after a blast on the ground). One handler per world, made once: the query names
+ * the list it fills in `collectInto` instead of making a closure over it.
+ */
+let collectInto: BodyId[] = []
+const collectBody = (hit: JoltNS.CollideShapeResult): void => {
   const body = hit.mBodyID2.GetIndexAndSequenceNumber() as BodyId
-  if (!out.includes(body)) out.push(body)
+  if (!collectInto.includes(body)) collectInto.push(body)
+}
+const collectBodies = (w: JoltWorldHost, out: BodyId[]): void => {
+  collectInto = out
+  w.onCollide = collectBody
 }
 
 const sphere = (w: JoltWorldHost, radius: number): JoltNS.Shape => {
@@ -94,21 +103,20 @@ const sphere = (w: JoltWorldHost, radius: number): JoltNS.Shape => {
 }
 
 export const overlapSphere = (w: JoltWorldHost, at: { readonly center: Vec3; readonly radius: number }, out: BodyId[], filter?: QueryFilter): number => {
-  const J = w.J
   const shape = sphere(w, at.radius)
   w.r1.Set(at.center[0], at.center[1], at.center[2])
-  const m = J.RMat44.prototype.sTranslation(w.r1)
+  // the world's own translation matrix (rotation identity), moved: not a new one in the engine's heap and its wrapper per query
+  w.queryAt.SetTranslation(w.r1)
   w.v2.Set(1, 1, 1)
   const c = w.collideCollector
   c.Reset()
   w.r1.Set(0, 0, 0)
   out.length = 0
-  w.onCollide = collectBodies(out)
+  collectBodies(w, out)
   try {
-    w.system.GetNarrowPhaseQuery().CollideShape(shape, w.v2, m, w.collideSettings, w.r1, c, w.bpFilter, filterFor(w, filter), bodiesFor(w, filter), w.shapeFilter)
+    w.system.GetNarrowPhaseQuery().CollideShape(shape, w.v2, w.queryAt, w.collideSettings, w.r1, c, w.bpFilter, filterFor(w, filter), bodiesFor(w, filter), w.shapeFilter)
   } finally {
     w.onCollide = NO_HIT
-    J.destroy(m)
   }
   return out.length
 }
@@ -162,7 +170,7 @@ export const overlapShape = (w: JoltWorldHost, at: { readonly shape: ShapeDesc; 
   c.Reset()
   w.r1.Set(0, 0, 0)
   out.length = 0
-  w.onCollide = collectBodies(out)
+  collectBodies(w, out)
   try {
     w.system.GetNarrowPhaseQuery().CollideShape(shape, w.v2, m, w.collideSettings, w.r1, c, w.bpFilter, filterFor(w, filter), bodiesFor(w, filter), w.shapeFilter)
   } finally {
@@ -176,9 +184,15 @@ export const overlapShape = (w: JoltWorldHost, at: { readonly shape: ShapeDesc; 
 const TOUCH_MARGIN = 0.01
 
 /** The layers a body of `layer` meets, without sensors (they are overlapped, never touched): what its touching partners are looked for among. */
-const touchableBy = (layer: Layer): QueryFilter => ({
-  layers: LAYERS.filter((other) => other !== 'sensor' && LAYER_PAIRS.some(([a, b]) => (a === layer && b === other) || (b === layer && a === other))),
-})
+const touchable = new Map<Layer, QueryFilter>()
+const touchableBy = (layer: Layer): QueryFilter => {
+  let filter = touchable.get(layer)
+  if (!filter) {
+    filter = { layers: LAYERS.filter((other) => other !== 'sensor' && LAYER_PAIRS.some(([a, b]) => (a === layer && b === other) || (b === layer && a === other))) }
+    touchable.set(layer, filter)
+  }
+  return filter
+}
 
 /**
  * The bodies a body touches now (`PhysicsWorld.contactBodies`). A body that sleeps has no contacts in the engine (they are dropped as it falls asleep), so its touching
@@ -196,7 +210,7 @@ export const contactBodies = (w: JoltWorldHost, id: BodyId, out: BodyId[]): numb
     const was = w.collideSettings.mMaxSeparationDistance
     w.collideSettings.mMaxSeparationDistance = TOUCH_MARGIN
     const self = new J.IgnoreSingleBodyFilter(e.id)
-    w.onCollide = collectBodies(out)
+    collectBodies(w, out)
     try {
       w.system.GetNarrowPhaseQuery().CollideShape(e.body.GetShape(), w.v2, e.body.GetCenterOfMassTransform(), w.collideSettings, w.r1, c, w.bpFilter, filterFor(w, touchableBy(e.layer)), self, w.shapeFilter)
     } finally {
@@ -211,40 +225,56 @@ export const contactBodies = (w: JoltWorldHost, id: BodyId, out: BodyId[]): numb
   return out.length
 }
 
+// the nearest hit of each body of one `sphereCastAll`, in the order the engine met the bodies: arrays kept between queries (a query is done before the next starts),
+// filled by one handler made once (a Map and an object per body, and a closure per query, were what the query allocated besides the engine's own call per hit)
+const castBodies: number[] = []
+const castFractions: number[] = []
+const castSubs: number[] = []
+const keepNearest = (hit: JoltNS.ShapeCastResult): void => {
+  const body = hit.mBodyID2.GetIndexAndSequenceNumber()
+  const held = castBodies.indexOf(body)
+  if (held < 0) {
+    castBodies.push(body)
+    castFractions.push(hit.mFraction)
+    castSubs.push(hit.mSubShapeID2.GetValue())
+  } else if (castFractions[held]! > hit.mFraction) {
+    castFractions[held] = hit.mFraction
+    castSubs[held] = hit.mSubShapeID2.GetValue()
+  }
+}
+
 export const sphereCastAll = (w: JoltWorldHost, c: Cast & { readonly radius: number }, out: RayHit[], filter?: QueryFilter): number => {
   const J = w.J
   const shape = sphere(w, c.radius)
   w.r1.Set(c.from[0], c.from[1], c.from[2])
-  const m = J.RMat44.prototype.sTranslation(w.r1)
+  w.queryAt.SetTranslation(w.r1)
   w.v1.Set(c.direction[0] * c.length, c.direction[1] * c.length, c.direction[2] * c.length)
   w.v2.Set(1, 1, 1)
-  const cast = new J.RShapeCast(shape, w.v2, m, w.v1)
+  const cast = new J.RShapeCast(shape, w.v2, w.queryAt, w.v1)
   const col = w.castCollector
   col.Reset()
   w.r1.Set(0, 0, 0)
-  // one hit per body (the nearest): a body of thousands of triangles must not become thousands of results in the heap
-  const nearest = new Map<number, { fraction: number; sub: number }>()
-  w.onCast = (hit) => {
-    const body = hit.mBodyID2.GetIndexAndSequenceNumber()
-    const held = nearest.get(body)
-    if (held && held.fraction <= hit.mFraction) return
-    nearest.set(body, { fraction: hit.mFraction, sub: hit.mSubShapeID2.GetValue() })
-  }
+  // one hit per body (the nearest): a body of thousands of triangles must not become thousands of results
+  castBodies.length = 0
+  castFractions.length = 0
+  castSubs.length = 0
+  w.onCast = keepNearest
   try {
     w.system.GetNarrowPhaseQuery().CastShape(cast, w.castSettings, w.r1, col, w.bpFilter, filterFor(w, filter), bodiesFor(w, filter), w.shapeFilter)
   } finally {
     w.onCast = NO_HIT
     J.destroy(cast)
-    J.destroy(m)
   }
   out.length = 0
-  for (const [body, h] of nearest) {
-    w.subShape.SetValue(h.sub)
-    out.push(hitOf(w, body, w.subShape, h.fraction * c.length))
+  for (let index = 0; index < castBodies.length; index++) {
+    w.subShape.SetValue(castSubs[index]!)
+    out.push(hitOf(w, castBodies[index]!, w.subShape, castFractions[index]! * c.length))
   }
-  out.sort((a, b) => a.distance - b.distance)
+  out.sort(byDistance)
   return out.length
 }
+
+const byDistance = (a: RayHit, b: RayHit): number => a.distance - b.distance
 
 /** The deepest overlap of a body with the fixed bodies where it stands, and the way out of it (`PhysicsWorld.penetration`). */
 export const penetration = (w: JoltWorldHost, id: BodyId, out: Float64Array, among?: ReadonlySet<BodyId>): number => {

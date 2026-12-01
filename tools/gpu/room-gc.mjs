@@ -68,17 +68,20 @@ export function sitesOf(head, place) {
   /** @type {Map<string, number>} */
   const bytes = new Map()
   let total = 0
-  /** @param {ProfileNode} node @param {string | undefined} site */
-  const walk = (node, site) => {
+  /** @param {ProfileNode} node @param {string | undefined} site @param {string | undefined} kit the nearest frame in the kit's own code (`packages/`) */
+  const walk = (node, site, kit) => {
     const at = node.callFrame.lineNumber >= 0 && node.callFrame.scriptId !== '0' ? place(node.callFrame) ?? site : site
+    const ownKit = at?.startsWith('packages/') ? at : kit
     if (node.selfSize > 0) {
       total += node.selfSize
-      const key = at ?? `(native) ${node.callFrame.functionName || '(anonymous)'}`
+      // a site in a library (three.js, Jolt's glue) is named with the kit's line that called into it: that line is what a fix changes
+      const named = at ?? `(native) ${node.callFrame.functionName || '(anonymous)'}`
+      const key = named.startsWith('packages/') || !ownKit ? named : `${named} <= ${ownKit}`
       bytes.set(key, (bytes.get(key) ?? 0) + node.selfSize)
     }
-    for (const child of node.children) walk(child, at)
+    for (const child of node.children) walk(child, at, ownKit)
   }
-  walk(head, undefined)
+  walk(head, undefined, undefined)
   return { total, sites: [...bytes].sort((a, b) => b[1] - a[1]).map(([site, size]) => ({ site, bytes: size, share: size / Math.max(1, total) })) }
 }
 
