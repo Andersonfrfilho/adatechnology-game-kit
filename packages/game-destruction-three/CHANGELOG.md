@@ -1,5 +1,36 @@
 # @adatechnology/game-destruction-three
 
+## 1.8.1
+
+### Patch Changes
+
+- 033113e: Peça de várias partes (estante, armário, box de chuveiro) só é varrida pelo motor (linear cast do Jolt) enquanto anda num passo fixo mais que três quartos da espessura dela inteira. Antes toda peça era varrida o tempo todo, e o Jolt mede um corpo composto pela parte mais fina: a estante de tábuas de 2 cm era varrida como se tivesse 2 cm a cada passo da queda, e entre dois corpos varridos que se tocam (a estante e os livros nela) o Jolt leva um até o encontro sem resposta. A estante parava de ir para onde caía e seguia girando, e o fundo e as tábuas passavam pelos livros (14 a 17 cm). Peça de uma parte só (livro, puxador, lasca) continua varrida sempre, como antes.
+
+  O chão padrão do motor (onde o host não diz a superfície) passa a ter o amortecimento de rolamento que o kit promete para um piso duro (`GROUND_ROLLING_DAMPING`, 0,3/s), como no solver leve. Antes só o amortecimento da própria peça a freava: um cano de aço solto do chuveiro rolava mais de 8 s no piso.
+
+  Peça cuja última parte desenhada se foi (quebrou, virou cinza ou derreteu) sai do motor. Antes ela mantinha o corpo, a caixa do que tinha sido, sem nada desenhado: o fundo da estante caída de frente ficava 26 cm no ar sobre os livros já quebrados.
+
+- 872bbaa: A fumaça, o pó e o vapor param nos sólidos do host e passam só pelos furos: `VfxWorld.solid(id, query)` recebe o mundo sólido, e a fumaça de uma explosão nasce do lado da carga. O renderizador de destruição declara o mundo de destruição (`world.raycast`, que passa onde as unidades saíram).
+- dfd7de2: Padrão de entrada sob AK e M32 na casa completa: o pé do poste é o próprio pilar, a granada não atravessa mais o poste, os estilhaços de uma granada que explode no buraco cortam o aço, e as marcas seguem a superfície curva.
+
+  - game-interactables: `castWithMember` (com `wrapsMember` e `endsMember`): o colar e o pé ou o topo desenhados num trecho de pilar são a mesma concretagem dele.
+  - game-destruction: balas e estilhaços que cruzam uma gaiola nua (`stripped`) cortam as barras que atingem; ela segura pelo que sobra e, sem barras, cai o que estava sobre ela. `RaycastOptions.body` — o raio de um corpo em voo bate no miolo atrás do cobrimento que saiu e nos vergalhões de pé na faixa cortada; o raio que começa dentro de um buraco (uma carga que explode ali) encontra a peça a partir de onde sai.
+  - game-destruction-three: a marca (furo, lasca, sombra do vão) numa face curva é assentada sobre ela, sem sair da silhueta.
+  - game-test-room: o voo das granadas e foguetes usa `body: true`.
+
+- Updated dependencies [872bbaa]
+- Updated dependencies [1a70d56]
+- Updated dependencies [dfd7de2]
+- Updated dependencies [ab8be54]
+  - @adatechnology/game-vfx@0.18.0
+  - @adatechnology/game-contracts@0.48.0
+  - @adatechnology/game-destruction@0.35.0
+  - @adatechnology/game-vfx-three@0.11.1
+  - @adatechnology/game-audio@0.15.12
+  - @adatechnology/game-render-three@0.5.4
+  - @adatechnology/game-shapes@0.5.4
+  - @adatechnology/game-terrain@0.9.12
+
 ## 1.8.0
 
 ### Minor Changes
