@@ -38,12 +38,27 @@ export interface ItemControlsHost {
    * counter, the soap on the basin). Null when there is none. A host without items to lend leaves it out (the uses that need one are then unavailable).
    */
   itemAt?(ids: readonly string[]): ReachedItem | null
+  /**
+   * The vessel the player can drink from now: an item whose container is open, takes liquid and holds no things (a glass, a mug, a coffee cup; not a mug with a
+   * toothbrush in it), the one in the hand first, then the nearest clean one within reach. Known by what the item is, never by its name.
+   */
+  vesselAt?(): ReachedItem | null
+  /**
+   * The body steps toward the object-local point `at` for `dt` seconds (up to the sink, to reach under its tap) and turns the eye to it; answers true once it stands
+   * there or the object stops it. A host whose player does not walk leaves it out (the use then reaches from where the body is).
+   */
+  approach?(at: Vec3Tuple, dt: number): boolean
+  /** Both hands are free: nothing held, no weapon or tool in them (what drinking from the cupped hands needs). */
+  handsFree?(): boolean
   /** The items of one of the catalogue `ids` lying inside the object-local box from `from` to `to` (the dishes in a sink's basin). */
   itemsInside?(ids: readonly string[], from: Vec3Tuple, to: Vec3Tuple): readonly ReachedItem[]
   /** Takes one dose (`dose` in the item's own unit, its usual dose when left out) out of a consumable item (detergent, soap, toothpaste). */
   takeDose?(objectId: string, dose?: number): ItemDose
-  /** The player's body plays the hand use `clip` (a hand use of the host's catalogue: `wash_dishes`, `fill_cup`, `drink`), with the item `objectId` in the hand when given. */
-  playUse?(clip: string, objectId?: string): boolean
+  /**
+   * The player's body plays the hand use `clip` (a hand use of the host's catalogue: `wash_dishes`, `fill_cup`, `drink`), with the item `objectId` in the hand when given;
+   * `at` (object-local) is where the use reaches to: the hands bring the glass, the dish or themselves under the stream there (the use's `reach` keys).
+   */
+  playUse?(clip: string, objectId?: string, at?: Vec3Tuple): boolean
   /** The hand takes the item `objectId` (a cup from the counter); false when it cannot. */
   holdItem?(objectId: string): boolean
   /** The item `objectId` goes down, still, at the object-local `point` (a washed plate on the drainboard, the cup back where it was). */
@@ -54,6 +69,11 @@ export interface ItemControlsHost {
   fillItem?(objectId: string, liquid: string, litres: number): number
   /** The player drinks up to `litres` out of the item `objectId`; returns the litres drunk. */
   drinkItem?(objectId: string, litres: number): number
+  /**
+   * The player drinks up to `litres` of `liquid` caught in the cupped hands from a running fixture's stream; the hands are wet and what they do not hold runs off
+   * through the fingers. Returns the litres drunk.
+   */
+  drinkFromHands?(liquid: string, litres: number): number
   /** Scrubs `amount` (0..1 of a full layer) of foam onto `target` (an item's `objectId`, or a part of the body, `BodyWashTarget`: `hands`, `hair`, `mouth`, `body`); returns the foam on it now, 0..1. */
   lather?(target: string, amount: number): number
   /** Runs `flowLps` litres per second of water over `target` for `dt` seconds; returns the foam left on it, 0..1. */

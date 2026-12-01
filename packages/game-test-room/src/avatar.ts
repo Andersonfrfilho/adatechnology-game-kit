@@ -4,7 +4,7 @@
  */
 import type * as THREE_NS from 'three'
 import type { Vec3 } from '@adatechnology/game-destruction'
-import type { HandTargets } from '@adatechnology/game-contracts'
+import type { BodyFoamAmounts, HandTargets } from '@adatechnology/game-contracts'
 import { meleeStrikeClips } from '@adatechnology/game-weapons'
 
 export interface RoomAvatarItemUse {
@@ -43,6 +43,8 @@ export interface RoomAvatarState {
   door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null
   /** The world's time scale (slow motion): the body walks in real time, its strikes play at the world's pace, with the tools they swing and the blows they land. */
   clipRate?: number
+  /** Foam on each place of the body while washing (`bodyFoamOf` of game-contracts), 0..1. */
+  foam?: BodyFoamAmounts
 }
 
 /** What the room tells the first-person arms every frame, after the modules have placed the tool in the hands. */

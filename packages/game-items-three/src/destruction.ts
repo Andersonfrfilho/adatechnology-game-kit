@@ -4,6 +4,7 @@ import { LIQUIDS } from '@adatechnology/game-fluids'
 
 import data from './data/destruction.json'
 import { itemMakeup, tagMakeupParts } from './makeup'
+import { CUP_FLOOR_SHARE } from './shapes'
 
 /** The destruction material (`game-destruction` id) of each material tag of the kit, for a mesh whose model says nothing else. */
 export const DESTRUCTION_MATERIAL_BY_TAG: Readonly<Record<string, string>> = {
@@ -114,6 +115,34 @@ export function itemContents(subject: ContentsSubject): { readonly container: Co
     closed: true,
   }
   return { container, liquid: contents.liquid, liters }
+}
+
+/** The subject of `itemVessel`: an open item drawn as a simple shape, with what it holds to the brim. */
+export interface VesselSubject {
+  /** Metres. */
+  readonly size: readonly [number, number, number]
+  /** Litres to the brim (`container.capacityLiters` of the catalogue). */
+  readonly capacityLiters?: number
+  /** The simple shape it is drawn as (`shapeOf`); undefined when a model is drawn, whose inside floor is not known. */
+  readonly shape?: string
+}
+
+/** Height of the inside floor of each simple shape that is open on top, as a share of its height. */
+const VESSEL_FLOORS: Readonly<Record<string, number>> = { cup: CUP_FLOOR_SHARE }
+
+/**
+ * The empty, open container a vessel is (a cup, a wine glass: `TestableItem.fluid` of the test room), so a tap fills it and the player drinks from it: the capacity
+ * of the catalogue in a cylinder of the item's size less its walls, open as wide as that cylinder. `offset` is the inside floor in the frame `buildItem` draws
+ * (origin at the bottom centre), the point the fluid renderer binds as the container's origin. Undefined for an item that holds nothing or has no inside.
+ */
+export function itemVessel(subject: VesselSubject): { readonly container: ContainerSpec; readonly offset: [number, number, number] } | undefined {
+  const capacity = subject.capacityLiters
+  const floor = subject.shape === undefined ? undefined : VESSEL_FLOORS[subject.shape]
+  if (capacity === undefined || !(capacity > 0) || floor === undefined) return undefined
+  const [width, height, depth] = subject.size
+  const radius = (Math.min(width, depth) / 2) * WALL_SHARE
+  const container: ContainerSpec = { capacity, liters: 0, shape: { kind: 'cylinder', radius, height: height * WALL_SHARE }, opening: radius, closed: false }
+  return { container, offset: [0, height * floor, 0] }
 }
 
 function tagOf(mesh: THREE_NS.Mesh): string | undefined {

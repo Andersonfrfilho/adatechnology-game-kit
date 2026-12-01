@@ -126,6 +126,8 @@ export interface ItemDef extends BaseItemDef {
   weapon?: string
   /** Id of the liquid (`game-fluids`) when the item holds one. */
   fluid?: { liquid: string; liters: number }
+  /** What it holds to the brim when it is a vessel (a bucket, a cup); `fluid` is what it holds now. */
+  container?: { readonly capacityLiters?: number }
   uses?: readonly string[]
   finds?: { places: readonly PlaceTag[] }
   /** Battery-like items: share of the charge lost per month. */

@@ -367,7 +367,7 @@ describe('kitchen and bathroom', () => {
       const s = build(t).spec
       expect(s.fixtures![0]).toMatchObject({ kind: 'tap', part: 'tap_handle' })
       expect(s.parts!.some((p) => p.id === 'tap_handle')).toBe(true)
-      expect(s.containers![0].id).toBe('under_sink')
+      expect(s.containers!.some((c) => c.id === 'under_sink')).toBe(true)
       expect(s.emitters!.some((e) => e.kind === 'water')).toBe(true)
       // the tap stream ends in the basin, not on the floor
       expect(s.emitters!.find((e) => e.kind === 'water')!.reach).toBeGreaterThan(0.1)

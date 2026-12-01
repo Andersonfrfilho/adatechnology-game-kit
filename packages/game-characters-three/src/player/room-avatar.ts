@@ -8,11 +8,12 @@ import type { AvatarItemUsePose, AvatarViewOptions, PlayerAvatar } from './avata
 import type { BodySlotName } from './body-slots'
 import type { AvatarViewMode } from './head-hiding'
 import type { THREE_NS } from '../three'
+import type { BodyFoamAmounts } from './body-foam'
 
 /** What `@adatechnology/game-test-room` calls a `RoomAvatar`, restated here so this package does not depend on the room. */
 export type RoomAvatarLike = {
   root: THREE_NS.Object3D
-  update(dt: number, state: { speed: number; running: boolean; crouch: boolean; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number } | null; clipRate?: number }): void
+  update(dt: number, state: { speed: number; running: boolean; crouch: boolean; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number } | null; clipRate?: number; foam?: BodyFoamAmounts }): void
   hand(side: 'R' | 'L'): THREE_NS.Object3D
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
   /** A place on the body that takes a weapon put away (`PlayerAvatar.slot`): the room answers `ModuleHost.bodySlot` from it. */
@@ -141,6 +142,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
         ...(state.door !== undefined ? { door: state.door } : {}),
         ...(state.fallForward !== undefined ? { fallForward: state.fallForward } : {}),
         ...(state.clipRate !== undefined ? { clipRate: state.clipRate } : {}),
+        ...(state.foam !== undefined ? { foam: state.foam } : {}),
       })
       readFeet()
     },

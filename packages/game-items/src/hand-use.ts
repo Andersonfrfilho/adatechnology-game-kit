@@ -68,19 +68,27 @@ export const HAND_USES: readonly HandUseDef[] = handUsesJson as unknown as reado
 /** The hand use with that id, among `defs`. */
 export const handUseOf = (id: string, defs: readonly HandUseDef[] = HAND_USES): HandUseDef | undefined => defs.find((def) => def.id === id)
 
-/** Farthest the hand carries an item from the eye (metres): an arm's length. */
-export const HAND_USE_REACH = 0.62
+/**
+ * Where the shoulder of the hand that reaches sits, in the eye's frame (x right, y up, z back toward the eye), metres: an adult's right shoulder is some 17 cm to the
+ * side of the eyes, 24 cm under them and a little behind. The reach is measured from it, not from the eye: a hand reaches farther forward and down than up.
+ */
+export const HAND_USE_SHOULDER: readonly [number, number, number] = [0.17, -0.24, 0.04]
+/** The arm's length from the shoulder to the middle of what the hand grips, metres (an adult's arm, the hand closed round a handle). */
+export const HAND_USE_ARM = 0.66
 
 /**
- * The use with its `reach` keys moved onto `target` (a point in the eye's frame, as the keys are: a lock seen ahead), kept within `HAND_USE_REACH` of the eye; the keys keep
- * how they lay around the first reach key, so a key still goes in, turns and comes out. Without reach keys the use is returned as it is.
+ * The use with its `reach` keys moved onto `target` (a point in the eye's frame, as the keys are: a lock seen ahead, the stream under a tap), kept within the arm's
+ * length of the shoulder (`HAND_USE_SHOULDER`, `HAND_USE_ARM`); the keys keep how they lay around the first reach key, so a key still goes in, turns and comes out.
+ * Without reach keys the use is returned as it is.
  */
 export const aimHandUse = (def: HandUseDef, target: readonly [number, number, number]): HandUseDef => {
   const anchor = def.keys.find((key) => key.reach)
   if (!anchor) return def
-  const length = Math.hypot(target[0], target[1], target[2])
-  const k = length > HAND_USE_REACH ? HAND_USE_REACH / length : 1
-  const shift = [target[0] * k - anchor.position[0], target[1] * k - anchor.position[1], target[2] * k - anchor.position[2]] as const
+  const [sx, sy, sz] = HAND_USE_SHOULDER
+  const length = Math.hypot(target[0] - sx, target[1] - sy, target[2] - sz)
+  const k = length > HAND_USE_ARM ? HAND_USE_ARM / length : 1
+  const reached = [sx + (target[0] - sx) * k, sy + (target[1] - sy) * k, sz + (target[2] - sz) * k] as const
+  const shift = [reached[0] - anchor.position[0], reached[1] - anchor.position[1], reached[2] - anchor.position[2]] as const
   const moved = (key: HandUseKey): HandUseKey => ({ ...key, position: [key.position[0] + shift[0], key.position[1] + shift[1], key.position[2] + shift[2]] })
   return { ...def, keys: def.keys.map((key) => (key.reach ? moved(key) : key)) }
 }

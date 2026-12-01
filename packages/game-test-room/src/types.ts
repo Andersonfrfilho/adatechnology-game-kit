@@ -32,7 +32,7 @@ import type { HandUseDef } from '@adatechnology/game-items'
 import type { RoomSeat } from './seating'
 import type { ToolCondition } from './shovel'
 import type { BagResult, InventorySnapshot } from './inventory-types'
-import type { AnimationClipSpec, BlastImpulseOptions, BlastShoveOptions, BusyOptions, BusyTask, ControlValue, DestructibleImpl, EnvironmentBus, HandTargets, RainCover, ItemControls, ItemSeat, ItemSounds, ModuleControl, ModuleItemSeal, ModuleItemUse, ModuleLayer, TestableModule, WarmUpProbes } from '@adatechnology/game-contracts'
+import type { AnimationClipSpec, BlastImpulseOptions, BodyFoamAmounts, BlastShoveOptions, BusyOptions, BusyTask, ControlValue, DestructibleImpl, EnvironmentBus, HandTargets, RainCover, ItemControls, ItemSeat, ItemSounds, ModuleControl, ModuleItemConsumable, ModuleItemSeal, ModuleItemUse, ModuleItemWash, ModuleLayer, TestableModule, WarmUpProbes } from '@adatechnology/game-contracts'
 
 export type { InspectInfo } from './ui'
 import type { InspectInfo } from './ui'
@@ -90,6 +90,12 @@ export interface TestRoomItem {
   seal?: ModuleItemSeal
   /** Used up in the hand without a liquid (eaten, taken, applied, `ModuleItemUse`): F plays its hand use and the effect is applied at the end. */
   use?: ModuleItemUse
+  /** How it shows being washed: the food left on it and the foam scrubbed onto it (`TestableItem.wash`). */
+  wash?: ModuleItemWash
+  /** What one use spends of it (`TestableItem.consumable`): the room keeps what is left. */
+  consumable?: ModuleItemConsumable
+  /** The goods catalogue id it stands for (`TestableItem.catalogId`). */
+  catalogId?: string
   /** The item is also a weapon the player can equip from the catalogue (e.g. a crowbar, a knife, a pistol on the table). */
   weapon?: string
   /** Its catalog weight, size and volume: the bag weighs and fits it by these, not by the bounding box of the drawn object. */
@@ -213,7 +219,7 @@ export interface SceneryTap {
 /** What the room needs of first-person arms: a root it puts in the scene, and the pose of each frame (the eye, the hand targets of the tool and the stance, how fast the body moves). */
 export interface RoomFirstPersonArms {
   readonly root: THREE_NS.Object3D
-  update(dt: number, state: { camera: THREE_NS.Object3D; targets?: HandTargets | null; stance?: string; speed?: number; running?: boolean; crouch?: boolean }): void
+  update(dt: number, state: { camera: THREE_NS.Object3D; targets?: HandTargets | null; stance?: string; speed?: number; running?: boolean; crouch?: boolean; foam?: BodyFoamAmounts }): void
   /** Plays a strike of the arms in the view (a punch, a shove, a kick's foot: `createFirstPersonArms` with `clips`), the same id the body plays; false when it has none of that id. */
   play?(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): boolean
   dispose(): void
