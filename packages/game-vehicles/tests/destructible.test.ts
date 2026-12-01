@@ -5,7 +5,7 @@ import { buildVehicleItem, createVehicleDestructible, type VehicleDestructible }
 import { makeKit } from './helpers/kit'
 import { SAMPLE_KEYS } from './helpers/sample-fleet'
 
-const MATERIALS = ['steel', 'aluminium', 'glass', 'plastic', 'rubber']
+const MATERIALS = ['steel', 'aluminium', 'glass', 'plastic', 'rubber', 'fabric']
 
 function make(key: string, locale = 'en') {
   const kit = makeKit({ locale })

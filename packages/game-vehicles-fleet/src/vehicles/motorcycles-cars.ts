@@ -945,6 +945,8 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     }
     /* lid seam line: list of points {y, z} on the rear face or {x, z, top:true} on the top of the trunk */
     K.lid = function (pts) {
+      // the seam is the outline of the leaf that opens: whoever opens the lid cuts by it (`lidOpeningOf`)
+      c.meta.lidSeam = pts
       const P = pts
         .map(function (q: LidPoint) {
           const h = q.top

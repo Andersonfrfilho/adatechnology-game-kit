@@ -1,5 +1,80 @@
 # @adatechnology/game-destruction-three
 
+## 1.9.2
+
+### Patch Changes
+
+- c090e0b: O chão queimando só redesenha o pedaço quando a queima muda um passo visível (1/64 de fuligem, 1 mm de chão comido), não todo quadro; a chama não monta objeto por célula. O pedaço do chão se preenche sem fazer nada (sem `Math.hypot`, sem caminho de geometria nova dentro do laço), e o ladrilho do chão do motor físico não refaz séries, vistas e máscara a cada ladrilho.
+- 3e98ad6: Revisão do #681: o raio que nasce dentro de um vão só encontra a peça quando é bala, estilhaço ou corpo em voo (mira e oclusão ficam como antes, e o golden de fratura volta ao da main); a peça arremessada usa o mesmo raio de corpo em voo que a granada (`flyingBodyHit`); a marca assentada na face curva testa só os triângulos sob ela (cerca de 1.400 por marca em vez de 11 mil), reaproveita os temporários e não guarda a face depois de desenhar.
+- Updated dependencies [c090e0b]
+- Updated dependencies [3e98ad6]
+- Updated dependencies [991b2e8]
+  - @adatechnology/game-terrain@0.9.13
+  - @adatechnology/game-destruction@0.36.1
+  - @adatechnology/game-vfx@0.20.0
+  - @adatechnology/game-vfx-three@0.11.3
+
+## 1.9.1
+
+### Patch Changes
+
+- 3421cd0: A lajota partida pelas trincas colide pelos triângulos que desenha (`userData.collidesAsDrawn`). As peças que ficaram na parede colidem como são, e as que caíram não colidem mais. Antes, a colisão era recortada por caixas em volta das peças que saíram, e essas caixas tiravam pedaços das peças vizinhas que ficaram.
+- Updated dependencies [3421cd0]
+  - @adatechnology/game-vfx@0.19.0
+  - @adatechnology/game-vfx-three@0.11.2
+
+## 1.9.0
+
+### Minor Changes
+
+- ce48cb8: Furniture that loses a foot and stands on the ones left is drawn as its frame gives (spec 023, phase 3): `AssemblyFlex.settlement(id)` tells how far down each part hangs as a settlement line, and the renderer draws it through `SettlementView`, as it draws a part whose ground went down. The 4.4 m table held on three legs by two crates on its far end shows its legless corner 4 cm lower. The collision shape does not give yet. Only furniture whose frame can be told is drawn sagging: one with a part that holds of a material without `elastic` data (MDF, plywood, plastic: wardrobes, dressers, bookcases of board) still goes by the old rule and is drawn straight. What the ground took a part down by (`PartVis.settled`) and what its frame sagged by (`PartVis.sagged`) are drawn one over the other.
+
+### Patch Changes
+
+- Updated dependencies [ce48cb8]
+- Updated dependencies [ce48cb8]
+  - @adatechnology/game-destruction@0.36.0
+
+## 1.8.2
+
+### Patch Changes
+
+- 8a77a12: A body the kit asked to be swept (`continuous`) is not swept, before each fixed step, while it moves along with a moving body that is not swept and that it touches
+  (`settleSweeps`): Jolt sweeps a body against the others where they already are at the end of the step, so a thin board carried by the body it lies on (the back of a
+  bookcase torn off as the case falls onto it) was stopped where that body had already come to, and the body came on into it (a shelf 14 cm into the 2 cm back at 30
+  frames a second, the back left 35 cm up with a book in it). What moves across what it touches is still swept. Removes a debug line left in the plastic hinge.
+
+## 1.8.1
+
+### Patch Changes
+
+- 033113e: Peça de várias partes (estante, armário, box de chuveiro) só é varrida pelo motor (linear cast do Jolt) enquanto anda num passo fixo mais que três quartos da espessura dela inteira. Antes toda peça era varrida o tempo todo, e o Jolt mede um corpo composto pela parte mais fina: a estante de tábuas de 2 cm era varrida como se tivesse 2 cm a cada passo da queda, e entre dois corpos varridos que se tocam (a estante e os livros nela) o Jolt leva um até o encontro sem resposta. A estante parava de ir para onde caía e seguia girando, e o fundo e as tábuas passavam pelos livros (14 a 17 cm). Peça de uma parte só (livro, puxador, lasca) continua varrida sempre, como antes.
+
+  O chão padrão do motor (onde o host não diz a superfície) passa a ter o amortecimento de rolamento que o kit promete para um piso duro (`GROUND_ROLLING_DAMPING`, 0,3/s), como no solver leve. Antes só o amortecimento da própria peça a freava: um cano de aço solto do chuveiro rolava mais de 8 s no piso.
+
+  Peça cuja última parte desenhada se foi (quebrou, virou cinza ou derreteu) sai do motor. Antes ela mantinha o corpo, a caixa do que tinha sido, sem nada desenhado: o fundo da estante caída de frente ficava 26 cm no ar sobre os livros já quebrados.
+
+- 872bbaa: A fumaça, o pó e o vapor param nos sólidos do host e passam só pelos furos: `VfxWorld.solid(id, query)` recebe o mundo sólido, e a fumaça de uma explosão nasce do lado da carga. O renderizador de destruição declara o mundo de destruição (`world.raycast`, que passa onde as unidades saíram).
+- dfd7de2: Padrão de entrada sob AK e M32 na casa completa: o pé do poste é o próprio pilar, a granada não atravessa mais o poste, os estilhaços de uma granada que explode no buraco cortam o aço, e as marcas seguem a superfície curva.
+
+  - game-interactables: `castWithMember` (com `wrapsMember` e `endsMember`): o colar e o pé ou o topo desenhados num trecho de pilar são a mesma concretagem dele.
+  - game-destruction: balas e estilhaços que cruzam uma gaiola nua (`stripped`) cortam as barras que atingem; ela segura pelo que sobra e, sem barras, cai o que estava sobre ela. `RaycastOptions.body` — o raio de um corpo em voo bate no miolo atrás do cobrimento que saiu e nos vergalhões de pé na faixa cortada; o raio que começa dentro de um buraco (uma carga que explode ali) encontra a peça a partir de onde sai.
+  - game-destruction-three: a marca (furo, lasca, sombra do vão) numa face curva é assentada sobre ela, sem sair da silhueta.
+  - game-test-room: o voo das granadas e foguetes usa `body: true`.
+
+- Updated dependencies [872bbaa]
+- Updated dependencies [1a70d56]
+- Updated dependencies [dfd7de2]
+- Updated dependencies [ab8be54]
+  - @adatechnology/game-vfx@0.18.0
+  - @adatechnology/game-contracts@0.48.0
+  - @adatechnology/game-destruction@0.35.0
+  - @adatechnology/game-vfx-three@0.11.1
+  - @adatechnology/game-audio@0.15.12
+  - @adatechnology/game-render-three@0.5.4
+  - @adatechnology/game-shapes@0.5.4
+  - @adatechnology/game-terrain@0.9.12
+
 ## 1.8.0
 
 ### Minor Changes

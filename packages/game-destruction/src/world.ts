@@ -28,6 +28,8 @@ import { analyzeWind, damperTuning, exposureOf, gustAt, makeGust, meanHeightFact
 import type { Gust, ResolvedWind, SwayState, SwaySystem, WindAnalysis, WindCase, WindPartInput } from './wind'
 import { JOINT_DEFAULTS, inferJoints, MATERIALS, partCapacity, partMass, partThickness, partVolume, fragility } from './materials'
 import { aabbOf, createRng, distanceToShape, quat, quatFromEuler, rayShape, rotateVec, shapeArea, shapeBound, shapeDims, surfacePoint, toLocal, toWorld, vec } from './math'
+import { rayShapeInto, rotateVecInto } from './ray-into'
+import type { ShapeRayInto } from './ray-into'
 import type { DestructibleImpl } from './contracts'
 import { assemblyFlex } from './assembly-flex'
 import type { FlexJoint, FlexPart } from './assembly-flex'
@@ -435,6 +437,12 @@ interface ObjRT {
   anyAnchor: boolean
   /** Creation order of the object in this world: breaks ties between parts that go off at the same time. */
   order: number
+  /** The last short ray that gathered the object from the ray grid (`objectsNear`): an object in several cells is asked once. */
+  rayStamp: number
+  /** The object's place in `objects`' order (`slots`), as the ray grid last read it: what it sorts what it gathered by. */
+  raySlot: number
+  /** The object moved since the ray grid last placed it (`markMoved`). */
+  rayMoved: boolean
   /** The pose the host gave (`add`, `setTransform`); `st.position`/`st.rotation` are this with the soil's settlement and tilt on top. */
   base: { pos: Vec3; rot: Quat }
   /** The ground under the object (`DestructibleSpec.soil`), when it has foundations on it. */
@@ -773,6 +781,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       objectsRevision++
     }
   }
+  // the objects that moved (their pose, a part's pose) since the ray grid last placed them (`objectsNear`): a list and a flag, not a set, walked by index
+  const movedObjects: ObjRT[] = []
+  const markMoved = (o: ObjRT): void => {
+    if (o.rayMoved) return
+    o.rayMoved = true
+    movedObjects.push(o)
+  }
   // copy-on-write: `on`/`off` swap the array, so an `emit` walks the list it found even if a listener subscribes or leaves meanwhile
   const listeners = new Map<string, readonly ((e: DestructionEvent) => void)[]>()
   let cur: DestructionEvent[] = []
@@ -784,6 +799,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   const primed = new Map<PartRT, ObjRT>()
   let orderCounter = 0
   const impls = new Map<string, ImplRT>()
+  let implsRevision = 0
   const taken = (id: string) => objects.has(id) || impls.has(id)
 
   // -------------------------------------------------------------------------------------------------------------------------------------------
@@ -941,7 +957,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const st: ObjectState = { id, position: [pos[0], pos[1], pos[2]], rotation: [rot[0], rot[1], rot[2], rot[3]], parts: [], joints: [], groups: [], destroyed: false }
     if (spec.name !== undefined) st.name = spec.name
     const o: ObjRT = {
-      id, spec, st, parts: [], byId: new Map(), idx: new Map(), joints: [], jointMap: new Map(), byPart: new Map(), bc: [0, 0, 0], br: 0, active: false, tmp: [], hasStructure: false, dirty: false, maxStress: 0, collapsed: new Set(carry?.collapsed ?? []), unanchored: new Set(carry?.unanchored ?? []), unsup: [], anyAnchor: false, order: ++orderCounter, loose: carry?.loose ?? false, cast: new Map(),
+      id, spec, st, parts: [], byId: new Map(), idx: new Map(), joints: [], jointMap: new Map(), byPart: new Map(), bc: [0, 0, 0], br: 0, active: false, tmp: [], hasStructure: false, dirty: false, maxStress: 0, collapsed: new Set(carry?.collapsed ?? []), unanchored: new Set(carry?.unanchored ?? []), unsup: [], anyAnchor: false, order: ++orderCounter, rayStamp: 0, raySlot: 0, rayMoved: false, loose: carry?.loose ?? false, cast: new Map(),
       base: { pos: [pos[0], pos[1], pos[2]], rot: [rot[0], rot[1], rot[2], rot[3]] },
     }
     for (const ps of spec.parts) {
@@ -1816,6 +1832,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /** The settled pose: tilted about the pivot by the slopes of the base, then down by the settlement; `st.position`/`rotation` follow. */
   const applySoilPose = (o: ObjRT) => {
+    markMoved(o)
     const so = o.soil
     if (!so) {
       o.st.position = [o.base.pos[0], o.base.pos[1], o.base.pos[2]]
@@ -2704,12 +2721,92 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
   const rayPart = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3): PartRay | null => rayPartRaw(o.st.position, o.st.rotation, p.spec, p.q, origin, d, p.pos)
 
+  // `rayPartRaw` writing into kept arrays, for `raycastInternal` (the air asks it once per puff per frame): the same arithmetic in the same order. `rayHit.n` points at
+  // `rayHitNormal` after each call; the caller may point it elsewhere (a gap, a bar) and copies it into what it keeps
+  const rayCentre: [number, number, number] = [0, 0, 0]
+  const rayTurn: [number, number, number, number] = [0, 0, 0, 1]
+  const rayTurnBack: [number, number, number, number] = [0, 0, 0, 1]
+  const rayOrigin: [number, number, number] = [0, 0, 0]
+  const rayDirection: [number, number, number] = [0, 0, 0]
+  const rayShapeHit: ShapeRayInto = { t0: 0, t1: 0, n0: [0, 0, 0] }
+  const rayHitNormal: [number, number, number] = [0, 0, 0]
+  const rayHit: PartRay = { t0: 0, t1: 0, n: rayHitNormal }
+  const rayPartInto = (pos: Vec3, rot: Quat, spec: PartSpec, pq: Quat, origin: Vec3, d: Vec3, lp: Vec3): PartRay | null => {
+    rotateVecInto(rot, lp, rayCentre)
+    rayCentre[0] += pos[0]
+    rayCentre[1] += pos[1]
+    rayCentre[2] += pos[2]
+    rayTurn[0] = rot[3] * pq[0] + rot[0] * pq[3] + rot[1] * pq[2] - rot[2] * pq[1]
+    rayTurn[1] = rot[3] * pq[1] - rot[0] * pq[2] + rot[1] * pq[3] + rot[2] * pq[0]
+    rayTurn[2] = rot[3] * pq[2] + rot[0] * pq[1] - rot[1] * pq[0] + rot[2] * pq[3]
+    rayTurn[3] = rot[3] * pq[3] - rot[0] * pq[0] - rot[1] * pq[1] - rot[2] * pq[2]
+    rayTurnBack[0] = -rayTurn[0]
+    rayTurnBack[1] = -rayTurn[1]
+    rayTurnBack[2] = -rayTurn[2]
+    rayTurnBack[3] = rayTurn[3]
+    rayOrigin[0] = origin[0] - rayCentre[0]
+    rayOrigin[1] = origin[1] - rayCentre[1]
+    rayOrigin[2] = origin[2] - rayCentre[2]
+    rotateVecInto(rayTurnBack, rayOrigin, rayOrigin)
+    rotateVecInto(rayTurnBack, d, rayDirection)
+    if (!rayShapeInto(spec.shape, rayOrigin, rayDirection, rayShapeHit)) return null
+    rayHit.t0 = rayShapeHit.t0
+    rayHit.t1 = rayShapeHit.t1
+    rayHit.n = rotateVecInto(rayTurn, rayShapeHit.n0, rayHitNormal)
+    return rayHit
+  }
+  /** The part rotation of a hosted body's spec without a pose (`quatFromEuler` of its `rotation`), worked out once per spec. */
+  const specTurns = new WeakMap<PartSpec, Quat>()
+  const specTurnOf = (ps: PartSpec): Quat => {
+    let turn = specTurns.get(ps)
+    if (!turn) {
+      turn = quatFromEuler(...(ps.rotation ?? [0, 0, 0]))
+      specTurns.set(ps, turn)
+    }
+    return turn
+  }
+  const copyOf = (v: Vec3): Vec3 => [v[0], v[1], v[2]]
+  /**
+   * The best hit of a ray so far: a new object, or, while `raycastInto` asks (`bestInto` set), the one it lends, written over (the air asks once per puff per frame, and
+   * near a wall most of its steps hit). The point and normal are copied: what is passed may be a kept array of the ray.
+   */
+  type BestHit = RayHit & { pathLen: number }
+  interface BestInto { object: string; part: string; point: [number, number, number]; normal: [number, number, number]; distance: number; pathLen: number }
+  let bestInto: BestInto | null = null
+  const rayPoint: [number, number, number] = [0, 0, 0]
+  const keepBest = (into: BestInto | null, object: string, part: string, point: Vec3, normal: Vec3, distance: number, pathLen: number): BestHit => {
+    if (!into) return { object, part, point: copyOf(point), normal: copyOf(normal), distance, pathLen }
+    into.object = object
+    into.part = part
+    into.point[0] = point[0]
+    into.point[1] = point[1]
+    into.point[2] = point[2]
+    into.normal[0] = normal[0]
+    into.normal[1] = normal[1]
+    into.normal[2] = normal[2]
+    into.distance = distance
+    into.pathLen = pathLen
+    return into
+  }
+  const bestScratch: BestInto = { object: '', part: '', point: [0, 0, 0], normal: [0, 0, 0], distance: 0, pathLen: 0 }
+  /** Whether a hit's part is the ground (`RayHit.terrain`), without a closure per ask. */
+  const isTerrainPart = (objectId: string, partId: string): boolean => {
+    const parts = objects.get(objectId)?.parts
+    if (!parts) return false
+    for (const p of parts) if (p.spec.id === partId) return p.spec.tags?.includes('terrain') === true
+    return false
+  }
+  // the ray in an object's frame (`raycastInternal`), kept between rays
+  const objectTurnBack: [number, number, number, number] = [0, 0, 0, 1]
+  const objectOrigin: [number, number, number] = [0, 0, 0]
+  const objectDirection: [number, number, number] = [0, 0, 0]
+
   /** Metres added to a part's bounding sphere before a ray is tried against it, so a ray grazing a box's corner is never culled by rounding. */
   const PART_BOUND_SLACK = 1e-6
   const raySphereMiss = (origin: Vec3, d: Vec3, c: Vec3, r: number, maxDist: number): boolean => {
-    const oc = vec.sub(origin, c)
-    const b = vec.dot(oc, d)
-    const cc = vec.dot(oc, oc) - r * r
+    const ox = origin[0] - c[0], oy = origin[1] - c[1], oz = origin[2] - c[2]
+    const b = ox * d[0] + oy * d[1] + oz * d[2]
+    const cc = ox * ox + oy * oy + oz * oz - r * r
     if (cc > 0 && b > 0) return true
     const disc = b * b - cc
     if (disc < 0) return true
@@ -2863,14 +2960,20 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     partGrids.set(o, { count: o.parts.length, poses, grid })
     return grid
   }
-  /** The parts a ray in the object's frame may meet: on a big object only the ones near it (the same result: the others miss their spheres). */
-  const partsAlong = (o: ObjRT, lo: Vec3, ld: Vec3, maxDist: number): readonly PartRT[] => {
+  /**
+   * The parts a ray in the object's frame may meet, on a big object only the ones near it (the same result: the others miss their spheres): written into the
+   * first places of `gridParts`, and the answer is how many; -1 for the plain scan of `o.parts`. A count, never a truncated length (see `PartGrid`).
+   */
+  const partsAlong = (o: ObjRT, lo: Vec3, ld: Vec3, maxDist: number): number => {
     // a ray of NaN (a body that blew up) keeps the plain scan, which answers nothing without throwing
-    if (o.parts.length < PART_GRID_MIN_PARTS || !lo.every(Number.isFinite) || !ld.every(Number.isFinite)) return o.parts
-    partGridOf(o).candidates(lo, ld, maxDist, gridCandidates)
-    gridParts.length = 0
-    for (const index of gridCandidates) gridParts.push(o.parts[index]!)
-    return gridParts
+    if (o.parts.length < PART_GRID_MIN_PARTS || !(Number.isFinite(lo[0]) && Number.isFinite(lo[1]) && Number.isFinite(lo[2]) && Number.isFinite(ld[0]) && Number.isFinite(ld[1]) && Number.isFinite(ld[2]))) return -1
+    const count = partGridOf(o).candidates(lo, ld, maxDist, gridCandidates)
+    for (let i = 0; i < count; i++) {
+      const p = o.parts[gridCandidates[i]!]!
+      if (i < gridParts.length) gridParts[i] = p
+      else gridParts.push(p)
+    }
+    return count
   }
 
   /**
@@ -2920,6 +3023,194 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   let uncoveredFor: { hook: RayBroadPhase | null; coverage: number; objects: number } = { hook: null, coverage: -1, objects: -1 }
   const metObjects: ObjRT[] = []
   const rayObjects: ObjRT[] = []
+  // `objects` and `impls` as arrays in their order, kept until one is added or dropped: a ray walks them by index, and walking the maps made an iterator and a step
+  // result per object for every ray (the air asks one per puff per frame, most of them short and asked of every object)
+  let objectList: ObjRT[] = []
+  let objectListFor = -1
+  const objectsInOrder = (): readonly ObjRT[] => {
+    if (objectListFor !== objectsRevision) {
+      objectList = [...objects.values()]
+      objectListFor = objectsRevision
+    }
+    return objectList
+  }
+  let implList: ImplRT[] = []
+  let implListFor = -1
+  const implsInOrder = (): readonly ImplRT[] => {
+    if (implListFor !== implsRevision) {
+      implList = [...impls.values()]
+      implListFor = implsRevision
+    }
+    return implList
+  }
+  const NO_IMPLS: readonly ImplRT[] = []
+
+  /**
+   * The ray grid: each object's bounding sphere in the cells of `RAY_CELL` metres its box covers, so a short ray (the air's step, below the engine's broad
+   * phase) asks only the objects in the cells its segment's box covers instead of every object of a house. An object bigger than `RAY_GRID_BIG` cells a side
+   * (the ground) or outside the grid's reach is always asked. Kept, not rebuilt: an object is placed again only when it moved (`markMoved`) or the set of
+   * objects changed; the cells' arrays are kept and reused, so a steady frame allocates nothing here.
+   */
+  const RAY_CELL = 2
+  const RAY_GRID_BIG = 4
+  /** Cells a side the grid reaches each way from the origin: 512 cells of 2 m, ±1 km. The cell key stays a small integer (`ix + iy·1024 + iz·1024²` < 2³⁰). */
+  const RAY_GRID_HALF = 512
+  /** A ray whose box covers more cells than this scans every object (what the grid would gather is most of them). */
+  const RAY_GRID_MAX_CELLS = 64
+  interface GridSpan {
+    x0: number
+    y0: number
+    z0: number
+    x1: number
+    y1: number
+    z1: number
+    big: boolean
+    placed: boolean
+  }
+  const gridCells = new Map<number, ObjRT[]>()
+  const gridCentre: [number, number, number] = [0, 0, 0]
+  const gridSpans = new WeakMap<ObjRT, GridSpan>()
+  const bigObjects: ObjRT[] = []
+  let gridFor = -1
+  let gridQuery = 0
+  const gridHits: ObjRT[] = []
+  // `| 0`: a whole number held as a small integer, so the key of a cell is never a heap number (a key that is one allocates at every lookup)
+  const cellOf = (v: number): number => Math.floor(v / RAY_CELL) | 0
+  const inGrid = (c: number): boolean => c >= -RAY_GRID_HALF && c < RAY_GRID_HALF
+  const cellKey = (ix: number, iy: number, iz: number): number => (ix + RAY_GRID_HALF + (iy + RAY_GRID_HALF) * 1024 + (iz + RAY_GRID_HALF) * 1048576) | 0
+  const cellAt = (key: number): ObjRT[] => {
+    let cell = gridCells.get(key)
+    if (!cell) {
+      cell = []
+      gridCells.set(key, cell)
+    }
+    return cell
+  }
+  const dropFrom = (list: ObjRT[], o: ObjRT): void => {
+    const at = list.indexOf(o)
+    if (at < 0) return
+    list[at] = list[list.length - 1]!
+    list.length--
+  }
+  const unplace = (o: ObjRT, span: GridSpan): void => {
+    if (!span.placed) return
+    span.placed = false
+    if (span.big) {
+      dropFrom(bigObjects, o)
+      return
+    }
+    for (let iz = span.z0; iz <= span.z1; iz++) for (let iy = span.y0; iy <= span.y1; iy++) for (let ix = span.x0; ix <= span.x1; ix++) dropFrom(cellAt(cellKey(ix, iy, iz)), o)
+  }
+  const place = (o: ObjRT): void => {
+    o.raySlot = slots.get(o.id) ?? 0
+    let span = gridSpans.get(o)
+    // the sphere's centre in the world, written into a kept array: an object that moves is placed again every frame
+    const c = rotateVecInto(o.st.rotation, o.bc, gridCentre)
+    c[0] += o.st.position[0]
+    c[1] += o.st.position[1]
+    c[2] += o.st.position[2]
+    const r = o.br
+    const x0 = cellOf(c[0] - r), y0 = cellOf(c[1] - r), z0 = cellOf(c[2] - r)
+    const x1 = cellOf(c[0] + r), y1 = cellOf(c[1] + r), z1 = cellOf(c[2] + r)
+    const big = !(x1 - x0 < RAY_GRID_BIG && y1 - y0 < RAY_GRID_BIG && z1 - z0 < RAY_GRID_BIG) || !(inGrid(x0) && inGrid(y0) && inGrid(z0) && inGrid(x1) && inGrid(y1) && inGrid(z1))
+    if (span?.placed && span.big === big && (big || (span.x0 === x0 && span.y0 === y0 && span.z0 === z0 && span.x1 === x1 && span.y1 === y1 && span.z1 === z1))) return
+    if (span) unplace(o, span)
+    else {
+      span = { x0, y0, z0, x1, y1, z1, big, placed: false }
+      gridSpans.set(o, span)
+    }
+    span.x0 = x0
+    span.y0 = y0
+    span.z0 = z0
+    span.x1 = x1
+    span.y1 = y1
+    span.z1 = z1
+    span.big = big
+    span.placed = true
+    if (big) {
+      bigObjects.push(o)
+      return
+    }
+    for (let iz = z0; iz <= z1; iz++) for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) cellAt(cellKey(ix, iy, iz)).push(o)
+  }
+  /** The grid brought up to date: every object placed again when the set of objects changed, else only the ones that moved. */
+  const refreshGrid = (): void => {
+    if (gridFor !== objectsRevision) {
+      for (const cell of gridCells.values()) cell.length = 0
+      bigObjects.length = 0
+      const all = objectsInOrder()
+      for (let i = 0; i < all.length; i++) {
+        const span = gridSpans.get(all[i]!)
+        if (span) span.placed = false
+        place(all[i]!)
+      }
+      for (let i = 0; i < movedObjects.length; i++) movedObjects[i]!.rayMoved = false
+      movedObjects.length = 0
+      gridFor = objectsRevision
+      return
+    }
+    for (let i = 0; i < movedObjects.length; i++) {
+      const o = movedObjects[i]!
+      o.rayMoved = false
+      // an object dropped from the world since it moved is not placed again (its cells were emptied when the set of objects changed)
+      if (objects.get(o.id) === o) place(o)
+    }
+    movedObjects.length = 0
+  }
+  /** Sorts the first `count` of what a short ray gathered into `objects`' order, in place: a handful of objects, and `Array.sort` allocates its work space at every call. */
+  const sortBySlot = (list: ObjRT[], count: number): void => {
+    for (let i = 1; i < count; i++) {
+      const o = list[i]!
+      let j = i - 1
+      while (j >= 0 && list[j]!.raySlot > o.raySlot) {
+        list[j + 1] = list[j]!
+        j--
+      }
+      list[j + 1] = o
+    }
+  }
+  /**
+   * Gathers into the first places of `gridHits` the objects whose sphere may meet the segment from `origin` along `d` for `maxDist`, in `objects`' order (a tie
+   * goes to the same object as the scan of all), and answers how many; -1 when the segment's box covers too many cells, or reaches past the grid: the scan of all
+   * then. A count, not a length: an array whose length is set to 0 lets its store go, and the next push allocates it again (at every ray).
+   */
+  const objectsNear = (origin: Vec3, d: Vec3, maxDist: number): number => {
+    if (!(maxDist < Infinity)) return -1
+    const ex = origin[0] + d[0] * maxDist, ey = origin[1] + d[1] * maxDist, ez = origin[2] + d[2] * maxDist
+    const x0 = cellOf(Math.min(origin[0], ex)), y0 = cellOf(Math.min(origin[1], ey)), z0 = cellOf(Math.min(origin[2], ez))
+    const x1 = cellOf(Math.max(origin[0], ex)), y1 = cellOf(Math.max(origin[1], ey)), z1 = cellOf(Math.max(origin[2], ez))
+    if (!(inGrid(x0) && inGrid(y0) && inGrid(z0) && inGrid(x1) && inGrid(y1) && inGrid(z1))) return -1
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > RAY_GRID_MAX_CELLS) return -1
+    refreshGrid()
+    const stamp = ++gridQuery
+    let count = 0
+    for (let i = 0; i < bigObjects.length; i++) {
+      bigObjects[i]!.rayStamp = stamp
+      if (count < gridHits.length) gridHits[count] = bigObjects[i]!
+      else gridHits.push(bigObjects[i]!)
+      count++
+    }
+    for (let iz = z0; iz <= z1; iz++)
+      for (let iy = y0; iy <= y1; iy++)
+        for (let ix = x0; ix <= x1; ix++) {
+          const cell = gridCells.get(cellKey(ix, iy, iz))
+          if (!cell) continue
+          for (let i = 0; i < cell.length; i++) {
+            const o = cell[i]!
+            if (o.rayStamp === stamp) continue
+            o.rayStamp = stamp
+            if (count < gridHits.length) gridHits[count] = o
+            else gridHits.push(o)
+            count++
+          }
+        }
+    sortBySlot(gridHits, count)
+    return count
+  }
+  const NO_SKIP: RaycastOptions = {}
+  // the ray's unit direction, one kept array per depth: a host's surface ray asks a ray from inside one, and the outer ray still walks its direction after it
+  const rayDirections: Array<[number, number, number]> = []
+  let rayDepth = 0
 
   /** The objects a ray may meet, in the order `objects` holds them, so a tie goes to the same object as the scan of all of them; null when the scan of all is the cheaper way. */
   const candidatesOf = (hook: RayBroadPhase): ObjRT[] | null => {
@@ -2950,8 +3241,30 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   // `drawn`: a round, which lands where the part is drawn (`setSurfaceTracer`); every other ray (aim, reach, sight) keeps the shapes
   // `passed`: the cut bands of members the ray goes through on its way (a round meets the bars bared there, `severBars`)
-  const raycastInternal = (origin: Vec3, dir: Vec3, maxDist: number, ignore?: Set<string>, worldOnly = false, precise = false, skip: RaycastOptions = {}, scope?: RayScope, drawn = false, passed?: PassedCut[]): (RayHit & { pathLen: number }) | null => {
-    const d = vec.normalize(dir)
+  const raycastInternal = (origin: Vec3, dir: Vec3, maxDist: number, ignore?: Set<string>, worldOnly = false, precise = false, skip: RaycastOptions = NO_SKIP, scope?: RayScope, drawn = false, passed?: PassedCut[]): (RayHit & { pathLen: number }) | null => {
+    // the result `raycastInto` lends is this ray's only: a ray asked from inside this one (a host's surface ray) makes its own
+    const into = bestInto
+    bestInto = null
+    const d = rayDirections[rayDepth] ?? (rayDirections[rayDepth] = [0, 0, 0])
+    const length = Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2])
+    // `vec.normalize`'s answer, written over: the same arithmetic, the same fallback
+    if (length < 1e-9) {
+      d[0] = 0
+      d[1] = 1
+      d[2] = 0
+    } else {
+      d[0] = dir[0] / length
+      d[1] = dir[1] / length
+      d[2] = dir[2] / length
+    }
+    rayDepth++
+    try {
+      return rayFrom(origin, d, maxDist, into, ignore, worldOnly, precise, skip, scope, drawn, passed)
+    } finally {
+      rayDepth--
+    }
+  }
+  const rayFrom = (origin: Vec3, d: Vec3, maxDist: number, into: BestInto | null, ignore: Set<string> | undefined, worldOnly: boolean, precise: boolean, skip: RaycastOptions, scope: RayScope | undefined, drawn: boolean, passed: PassedCut[] | undefined): (RayHit & { pathLen: number }) | null => {
     // the sweep's scope is its own broad phase; the engine's answers for every other ray
     const asked = rayBroad && !scope && rayBroad.begin(origin, d, maxDist) ? rayBroad : null
     const candidates = asked ? candidatesOf(asked) : null
@@ -2959,17 +3272,33 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const minRadius = skip.minObjectRadius ?? 0
     let best: (RayHit & { pathLen: number }) | null = null
     const counts = sweepCounts
-    for (const o of scope ? scope.objects : (candidates ?? objects.values())) {
+    const near = scope || candidates ? -1 : objectsNear(origin, d, maxDist)
+    const visited = scope ? scope.objects : (candidates ?? (near >= 0 ? gridHits : objectsInOrder()))
+    const visitedCount = near >= 0 ? near : visited.length
+    for (let oi = 0; oi < visitedCount; oi++) {
+      const o = visited[oi]!
       if (counts) counts.objectVisits++
       if ((skip.skipLoose && o.loose) || o.br < minRadius) continue
       if (outside && !outside.mayMeet(o.id)) continue
       if (raySphereMiss(origin, d, worldCentreOf(o), o.br, best ? Math.min(maxDist, best.distance) : maxDist)) continue
       // the ray in the object's frame, so each part is first tried against its bounding sphere there: a house of a thousand bricks turns a handful
-      const qi = quat.conjugate(o.st.rotation)
-      const lo = rotateVec(qi, vec.sub(origin, o.st.position))
-      const ld = rotateVec(qi, d)
+      const turn = o.st.rotation
+      objectTurnBack[0] = -turn[0]
+      objectTurnBack[1] = -turn[1]
+      objectTurnBack[2] = -turn[2]
+      objectTurnBack[3] = turn[3]
+      objectOrigin[0] = origin[0] - o.st.position[0]
+      objectOrigin[1] = origin[1] - o.st.position[1]
+      objectOrigin[2] = origin[2] - o.st.position[2]
+      const lo = rotateVecInto(objectTurnBack, objectOrigin, objectOrigin)
+      const ld = rotateVecInto(objectTurnBack, d, objectDirection)
       // the sweep's probe counts every part it visits: it keeps the plain scan
-      for (const p of scope?.parts.get(o) ?? (counts ? o.parts : partsAlong(o, lo, ld, maxDist))) {
+      const scoped = scope?.parts.get(o)
+      const gathered = scoped || counts ? -1 : partsAlong(o, lo, ld, maxDist)
+      const along = scoped ?? (gathered >= 0 ? gridParts : o.parts)
+      const alongCount = gathered >= 0 ? gathered : along.length
+      for (let pi = 0; pi < alongCount; pi++) {
+        const p = along[pi]!
         if (counts) counts.partVisits++
         if (isLost(p) || ignore?.has(`${o.id}\0${p.spec.id}`)) continue
         if (partSphereMiss(lo, ld, p, maxDist)) continue
@@ -2977,9 +3306,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           counts.shapeTests++
           counts.shapeTested.add(o.id)
         }
-        const r = rayPart(o, p, origin, d)
-        // a ray from inside the gap units left in a part (a charge gone off in the hole it made) meets the part from where it starts
-        if (r && r.t0 < 0 && r.t1 > 0 && p.st.chipped?.length && inGap(p, toLocal(p.pos, p.q, objLocal(o, origin)))) {
+        const r = rayPartInto(o.st.position, o.st.rotation, p.spec, p.q, origin, d, p.pos)
+        // a round, a case piece or a body flying from inside the gap units left in a part (a charge gone off in the hole it made) meets the part from where it starts;
+        // a ray of sight or aim from there keeps seeing past it, as before
+        if ((passed || skip.body) && r && r.t0 < 0 && r.t1 > 0 && p.st.chipped?.length && inGap(p, toLocal(p.pos, p.q, objLocal(o, origin)))) {
           r.t0 = 0
           r.n = vec.scale(d, -1)
         }
@@ -3019,19 +3349,31 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           }
         }
         if (!best || r.t0 < best.distance) {
-          const point = vec.madd(origin, d, r.t0)
           // on a member cast in the wall the ray meets the member (`castIn`)
-          const member = p.castIn ? castMemberAt(o, { p, point, normal: r.n, dir: d, pathLen: r.t1 - r.t0 }, origin, d) : null
-          best = member ? { object: o.id, part: member.p.spec.id, point: member.point, normal: member.normal, distance: r.t0, pathLen: member.pathLen } : { object: o.id, part: p.spec.id, point, normal: r.n, distance: r.t0, pathLen: r.t1 - r.t0 }
+          if (p.castIn) {
+            const point = vec.madd(origin, d, r.t0)
+            const normal = copyOf(r.n)
+            const member = castMemberAt(o, { p, point, normal, dir: d, pathLen: r.t1 - r.t0 }, origin, d)
+            best = member ? keepBest(into, o.id, member.p.spec.id, member.point, member.normal, r.t0, member.pathLen) : keepBest(into, o.id, p.spec.id, point, normal, r.t0, r.t1 - r.t0)
+          } else {
+            rayPoint[0] = origin[0] + d[0] * r.t0
+            rayPoint[1] = origin[1] + d[1] * r.t0
+            rayPoint[2] = origin[2] + d[2] * r.t0
+            best = keepBest(into, o.id, p.spec.id, rayPoint, r.n, r.t0, r.t1 - r.t0)
+          }
         }
       }
     }
-    for (const im of worldOnly ? [] : scope ? scope.impls : impls.values()) {
+    const hosted = worldOnly ? NO_IMPLS : scope ? scope.impls : implsInOrder()
+    for (let ii = 0; ii < hosted.length; ii++) {
+      const im = hosted[ii]!
       if (counts) counts.objectVisits++
       // a ray that misses the box around the whole body meets none of its parts (and never pays for its surface): the sweep's scope already culled it
       if (!scope && broadPhase && rayMissesBounds(origin, d, maxDist, implBoundsOf(im))) continue
       let boxHit: (RayHit & { pathLen: number }) | null = null
-      for (const ps of scope?.implParts.get(im) ?? im.impl.describe().parts) {
+      const implParts = scope?.implParts.get(im) ?? im.impl.describe().parts
+      for (let si = 0; si < implParts.length; si++) {
+        const ps = implParts[si]!
         if (counts) counts.partVisits++
         if (ignore?.has(`${im.impl.id}\0${ps.id}`)) continue
         if (counts) {
@@ -3039,22 +3381,22 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           counts.shapeTested.add(im.impl.id)
         }
         const ov = im.poses.get(ps.id)
-        const r = rayPartRaw(im.position, im.rotation, ps, ov?.q ?? quatFromEuler(...(ps.rotation ?? [0, 0, 0])), origin, d, ov?.pos)
+        const r = rayPartInto(im.position, im.rotation, ps, ov?.q ?? specTurnOf(ps), origin, d, ov?.pos ?? ps.position)
         if (!r || r.t1 < 0 || r.t0 > maxDist) continue
         if (r.t0 < 0) {
           // from inside a box (a round in the cabin): only the impl's own surface says what it meets
-          if (precise && im.impl.surfaceRay) boxHit = boxHit ?? { object: im.impl.id, part: ps.id, point: origin, normal: r.n, distance: 0, pathLen: r.t1 }
+          if (precise && im.impl.surfaceRay) boxHit = boxHit ?? { object: im.impl.id, part: ps.id, point: origin, normal: copyOf(r.n), distance: 0, pathLen: r.t1 }
           continue
         }
-        if (!boxHit || r.t0 < boxHit.distance) boxHit = { object: im.impl.id, part: ps.id, point: vec.madd(origin, d, r.t0), normal: r.n, distance: r.t0, pathLen: r.t1 - r.t0 }
+        if (!boxHit || r.t0 < boxHit.distance) boxHit = { object: im.impl.id, part: ps.id, point: vec.madd(origin, d, r.t0), normal: copyOf(r.n), distance: r.t0, pathLen: r.t1 - r.t0 }
       }
       if (!boxHit) continue
       if (precise && im.impl.surfaceRay) {
         const far = best ? Math.min(maxDist, best.distance) : maxDist
         const implId = im.impl.id
         const s = im.impl.surfaceRay({ origin, direction: d, maxDistance: far, ...(ignore ? { ignored: (part: string) => ignore.has(`${implId}\0${part}`) } : {}) })
-        if (s && (!best || s.distance < best.distance)) best = { object: implId, part: s.part, point: s.point, normal: s.normal, distance: s.distance, pathLen: s.pathLen }
-      } else if (!best || boxHit.distance < best.distance) best = boxHit
+        if (s && (!best || s.distance < best.distance)) best = keepBest(into, implId, s.part, s.point, s.normal, s.distance, s.pathLen)
+      } else if (!best || boxHit.distance < best.distance) best = into ? keepBest(into, boxHit.object, boxHit.part, boxHit.point, boxHit.normal, boxHit.distance, boxHit.pathLen) : boxHit
     }
     return best
   }
@@ -4523,12 +4865,29 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const grid = gridOf(p)
     const gone = p.rt.chips ?? {}
     const worn = (p.rt.bands ??= {})
+    const [u, v] = [0, 1, 2].filter((k) => k !== along) as [number, number]
+    const standing = (band: number): UnitCell[] => grid.filter((cell, i) => gone[i] !== -1 && bandOf(cell.center[along]) === band)
+    // two blocks bear on each other across a band's end where their sections overlap
+    const bearOn = (a: UnitCell, b: UnitCell): boolean =>
+      Math.abs(a.center[u] - b.center[u]) < (a.size[u] + b.size[u]) / 2 - 1e-6 && Math.abs(a.center[v] - b.center[v]) < (a.size[v] + b.size[v]) / 2 - 1e-6
     for (const band of new Set(cells.map((cell) => bandOf(cell.center[along])))) {
       if ((worn[band] ?? 0) >= 1) continue
+      const left = standing(band)
       const center = -p.dims[along] / 2 + (band + 0.5) * height
-      if (!grid.every((cell, i) => gone[i] === -1 || Math.abs(cell.center[along] - center) > height / 2 + 1e-6)) continue
-      worn[band] = 1
-      return giveAtCut(o, p, src, { at: alongAt(along, center), d })
+      if (left.length === 0) {
+        worn[band] = 1
+        return giveAtCut(o, p, src, { at: alongAt(along, center), d })
+      }
+      // the load goes from band to band only through a block standing on a block: where none of this band's does on the next one's (a block out at the front
+      // under one out at the back, the cut gone round the bars), the member is cut at that end as if the band were gone
+      for (const next of [band - 1, band + 1]) {
+        if (next < 0 || next >= bands || (worn[next] ?? 0) >= 1) continue
+        const beyond = standing(next)
+        if (beyond.length === 0 || left.some((a) => beyond.some((b) => bearOn(a, b)))) continue
+        worn[band] = 1
+        worn[next] = 1
+        return giveAtCut(o, p, src, { at: alongAt(along, (center + (-p.dims[along] / 2 + (next + 0.5) * height)) / 2), d })
+      }
     }
     return false
   }
@@ -6753,6 +7112,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       finishExplosions()
       const id = opts.id ?? impl.id
       if (taken(id)) throw new Error(`object "${id}" already exists`)
+      implsRevision++
       impls.set(id, { impl, position: opts.position ?? [0, 0, 0], rotation: opts.rotation ?? [0, 0, 0, 1], poses: new Map(), posesVersion: 0 })
       return id
     },
@@ -6774,6 +7134,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       poseVersion++
       objectPoses.set(o, (objectPoses.get(o) ?? 0) + 1)
       updateBound(o)
+      markMoved(o)
       if (o.hosted && (o.hostedHosts?.has(partId) || (p.spec.hostedIn !== undefined && p.st.exposed !== true))) dirtyHosted.add(o)
     },
     remove(id) {
@@ -6783,6 +7144,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (existing) dirtyHosted.delete(existing)
       dropObject(id)
       impls.delete(id)
+      implsRevision++
     },
     has: (id) => taken(id),
     ids: () => [...objects.keys(), ...impls.keys()],
@@ -6920,6 +7282,29 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (!r) return null
       const terrain = objects.get(r.object)?.parts.find((p) => p.spec.id === r.part)?.spec.tags?.includes('terrain') === true
       return { object: r.object, part: r.part, point: r.point, normal: r.normal, distance: r.distance, ...(terrain ? { terrain: true as const } : {}) }
+    },
+    raycastInto(origin, direction, maxDistance, out, options) {
+      const ignoredParts = options?.ignoreParts
+      const ignore = ignoredParts?.length ? new Set(ignoredParts.map((ignored) => `${ignored.object}\0${ignored.part}`)) : undefined
+      bestInto = bestScratch
+      let r: BestHit | null
+      try {
+        r = raycastInternal(origin, direction, maxDistance, ignore, false, true, options)
+      } finally {
+        bestInto = null
+      }
+      if (!r) return false
+      out.object = r.object
+      out.part = r.part
+      out.point[0] = r.point[0]
+      out.point[1] = r.point[1]
+      out.point[2] = r.point[2]
+      out.normal[0] = r.normal[0]
+      out.normal[1] = r.normal[1]
+      out.normal[2] = r.normal[2]
+      out.distance = r.distance
+      out.terrain = isTerrainPart(r.object, r.part)
+      return true
     },
     sweepBox(box, direction, distance, options = {}) {
       const d = vec.normalize(direction)
@@ -7179,7 +7564,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const joints: FlexJoint[] = o.joints
         .filter((j) => ids.has(j.spec.a) && ids.has(j.spec.b) && (!j.st.open || lost.has(j.spec.a) || lost.has(j.spec.b)))
         .map((j) => ({ a: j.spec.a, b: j.spec.b, kind: j.spec.kind, position: j.pos }))
-      return assemblyFlex({ parts, joints, lost: [...lost], ...(options?.loads ? { loads: options.loads } : {}), ...(options?.friction !== undefined ? { friction: options.friction } : {}) })
+      return assemblyFlex({ parts, joints, lost: [...lost], ...(options?.loads ? { loads: options.loads } : {}), ...(options?.friction !== undefined ? { friction: options.friction } : {}), ...(options?.linear ? { linear: options.linear } : {}) })
     },
     reset(id) {
       finishExplosions()

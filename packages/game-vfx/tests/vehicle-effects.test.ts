@@ -16,7 +16,7 @@ describe('vehicle effects', () => {
     expect(GAME_EFFECTS.engine_smoke?.anchor).toBeUndefined()
     const vfx = world()
     expect(vfx.catalog()).toContain('car_fuel_tank')
-    for (const id of ['impact_metal', 'glass_burst']) expect(vfx.effectIds()).toContain(id)
+    for (const id of ['impact_metal', 'vehicle_glass_chip', 'vehicle_glass_shatter']) expect(vfx.effectIds()).toContain(id)
   })
 
   it('plays the engine fire where the vehicle stands, and its light follows', () => {
@@ -161,4 +161,25 @@ describe('the mark of an impact lies on the surface it was played on, whatever w
       expect(Math.abs(decal.y - 0.75)).toBeLessThan(0.01)
     })
   }
+
+  // a car has no annealed glass: nothing it breaks leaves a shard. The shopfront's `glass_burst` throws 75 pieces of 5 to 18 cm
+  it('breaks car glass by its kind: grains and dust off a laminated pane, glints and dust off a tempered one, never a shard', () => {
+    const largest = (pieces: readonly { on: boolean; sx: number; sy: number; sz: number }[]): number => Math.max(0, ...pieces.filter((p) => p.on).map((p) => Math.max(p.sx, p.sy, p.sz)))
+    const played = (id: string) => {
+      const vfx = world()
+      expect(vfx.play(id, [2, 1.2, 3], { normal: [0, 0.5, 0.87] }), id).not.toBeNull()
+      for (let frame = 0; frame < 4; frame++) vfx.update(1 / 60)
+      return vfx.workshop()
+    }
+    const chip = played('vehicle_glass_chip')
+    expect(chip.debris.count).toBeGreaterThan(0)
+    expect(largest(chip.debris.pieces)).toBeLessThanOrEqual(0.005)
+    expect(chip.normal.count + chip.add.count).toBeGreaterThan(0)
+    // the dice of a tempered pane are the vehicle's own: the effect adds the glints and the dust only
+    const shatter = played('vehicle_glass_shatter')
+    expect(shatter.debris.count).toBe(0)
+    expect(shatter.add.count).toBeGreaterThan(0)
+    expect(shatter.normal.count).toBeGreaterThan(0)
+    expect(largest(played('glass_burst').debris.pieces)).toBeGreaterThan(0.05)
+  })
 })

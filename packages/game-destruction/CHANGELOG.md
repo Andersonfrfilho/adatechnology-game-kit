@@ -1,5 +1,38 @@
 # @adatechnology/game-destruction
 
+## 0.36.1
+
+### Patch Changes
+
+- 3e98ad6: Revisão do #681: o raio que nasce dentro de um vão só encontra a peça quando é bala, estilhaço ou corpo em voo (mira e oclusão ficam como antes, e o golden de fratura volta ao da main); a peça arremessada usa o mesmo raio de corpo em voo que a granada (`flyingBodyHit`); a marca assentada na face curva testa só os triângulos sob ela (cerca de 1.400 por marca em vez de 11 mil), reaproveita os temporários e não guarda a face depois de desenhar.
+
+## 0.36.0
+
+### Minor Changes
+
+- ce48cb8: Furniture that loses a foot and stands on the ones left is drawn as its frame gives (spec 023, phase 3): `AssemblyFlex.settlement(id)` tells how far down each part hangs as a settlement line, and the renderer draws it through `SettlementView`, as it draws a part whose ground went down. The 4.4 m table held on three legs by two crates on its far end shows its legless corner 4 cm lower. The collision shape does not give yet. Only furniture whose frame can be told is drawn sagging: one with a part that holds of a material without `elastic` data (MDF, plywood, plastic: wardrobes, dressers, bookcases of board) still goes by the old rule and is drawn straight. What the ground took a part down by (`PartVis.settled`) and what its frame sagged by (`PartVis.sagged`) are drawn one over the other.
+
+### Patch Changes
+
+- ce48cb8: `assemblyFlex` keeps the frame's stiffness matrix sparse (minimum degree, the nodes of the feet last) and factors only the rows of the feet again as it searches which feet hold: a large sofa went from 207 ms to about 10 ms a call, with the same results.
+
+## 0.35.0
+
+### Minor Changes
+
+- dfd7de2: Padrão de entrada sob AK e M32 na casa completa: o pé do poste é o próprio pilar, a granada não atravessa mais o poste, os estilhaços de uma granada que explode no buraco cortam o aço, e as marcas seguem a superfície curva.
+
+  - game-interactables: `castWithMember` (com `wrapsMember` e `endsMember`): o colar e o pé ou o topo desenhados num trecho de pilar são a mesma concretagem dele.
+  - game-destruction: balas e estilhaços que cruzam uma gaiola nua (`stripped`) cortam as barras que atingem; ela segura pelo que sobra e, sem barras, cai o que estava sobre ela. `RaycastOptions.body` — o raio de um corpo em voo bate no miolo atrás do cobrimento que saiu e nos vergalhões de pé na faixa cortada; o raio que começa dentro de um buraco (uma carga que explode ali) encontra a peça a partir de onde sai.
+  - game-destruction-three: a marca (furo, lasca, sombra do vão) numa face curva é assentada sobre ela, sem sair da silhueta.
+  - game-test-room: o voo das granadas e foguetes usa `body: true`.
+
+### Patch Changes
+
+- ab8be54: `assemblyFlex`: a part of a material without stiffness data that is only carried (a cloth tied over a table top) weighs on what carries it instead of making the whole frame untellable. The test room's dining table (1.6 m, cloth tied on) went over by the old nudge when it lost a leg; it now rocks and stands, as its frame says.
+- Updated dependencies [1a70d56]
+  - @adatechnology/game-contracts@0.48.0
+
 ## 0.34.0
 
 ### Minor Changes

@@ -27,8 +27,8 @@ const DISC_SPOKES = 24
 /** How far the normals of the disc lean in towards the middle (the sheet pushed in), and the radius (of the disc's 1) the bowl reaches. */
 const BOWL_LEAN = 0.85
 const BOWL_REACH = 0.9
-/** Per material: the bare metal (or the broken face) the round leaves around the bore. */
-const BARE: Readonly<Record<string, string>> = { steel: '#a9aeb2', aluminium: '#cfd3d6', plastic: '#d9d6cc', rubber: '#141414', glass: '#eef3f5' }
+/** Per material: the bare metal (or the broken face, or the foam under a seat's cloth) the round leaves around the bore. */
+const BARE: Readonly<Record<string, string>> = { steel: '#a9aeb2', aluminium: '#cfd3d6', plastic: '#d9d6cc', rubber: '#141414', glass: '#eef3f5', fabric: '#cdbf96' }
 const STEEL_BARE = '#a9aeb2'
 /** The grey primer under a car's paint, seen where the paint flaked off around the bare ring. */
 const PRIMER = '#7d8285'

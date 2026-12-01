@@ -1,5 +1,73 @@
 # @adatechnology/game-kit-defaults
 
+## 1.4.5
+
+### Patch Changes
+
+- Updated dependencies [c090e0b]
+- Updated dependencies [991b2e8]
+- Updated dependencies [991b2e8]
+- Updated dependencies [3e98ad6]
+- Updated dependencies [991b2e8]
+- Updated dependencies [991b2e8]
+  - @adatechnology/game-terrain@0.9.13
+  - @adatechnology/game-terrain-three@0.6.15
+  - @adatechnology/game-destruction-three@1.9.2
+  - @adatechnology/game-vehicles@0.9.0
+  - @adatechnology/game-destruction@0.36.1
+  - @adatechnology/game-vehicles-fleet@12.0.0
+  - @adatechnology/game-vfx@0.20.0
+  - @adatechnology/game-urban@0.7.9
+  - @adatechnology/game-fluids-three@0.6.15
+  - @adatechnology/game-vfx-three@0.11.3
+
+## 1.4.4
+
+### Patch Changes
+
+- Updated dependencies [3421cd0]
+- Updated dependencies [3421cd0]
+  - @adatechnology/game-vfx@0.19.0
+  - @adatechnology/game-vfx-three@0.11.2
+  - @adatechnology/game-destruction-three@1.9.1
+  - @adatechnology/game-fluids-three@0.6.14
+
+## 1.4.3
+
+### Patch Changes
+
+- Updated dependencies [ce48cb8]
+- Updated dependencies [ce48cb8]
+  - @adatechnology/game-destruction@0.36.0
+  - @adatechnology/game-destruction-three@1.9.0
+
+## 1.4.2
+
+### Patch Changes
+
+- Updated dependencies [033113e]
+- Updated dependencies [872bbaa]
+- Updated dependencies [1a70d56]
+- Updated dependencies [dfd7de2]
+- Updated dependencies [ab8be54]
+  - @adatechnology/game-destruction-three@1.8.1
+  - @adatechnology/game-vfx@0.18.0
+  - @adatechnology/game-contracts@0.48.0
+  - @adatechnology/game-destruction@0.35.0
+  - @adatechnology/game-fluids-three@0.6.13
+  - @adatechnology/game-vfx-three@0.11.1
+  - @adatechnology/game-audio@0.15.12
+  - @adatechnology/game-crowd@0.8.12
+  - @adatechnology/game-fluids@0.7.2
+  - @adatechnology/game-render-three@0.5.4
+  - @adatechnology/game-runtime@0.3.12
+  - @adatechnology/game-shapes@0.5.4
+  - @adatechnology/game-terrain@0.9.12
+  - @adatechnology/game-terrain-three@0.6.14
+  - @adatechnology/game-urban@0.7.8
+  - @adatechnology/game-vehicles@0.8.10
+  - @adatechnology/game-workers@0.1.12
+
 ## 1.4.1
 
 ### Patch Changes

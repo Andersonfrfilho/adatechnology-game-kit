@@ -1,5 +1,23 @@
 # @adatechnology/game-vfx
 
+## 0.20.0
+
+### Minor Changes
+
+- 991b2e8: O vidro de um carro pede o efeito pelo tipo de vidro. `game-vfx` ganha `vehicle_glass_chip` (laminado: pó e grãos no ponto do tiro) e `vehicle_glass_shatter` (temperado: brilhos e pó, os grãos são do veículo). O módulo de veículos deixa de pedir `glass_burst` (a vitrine, 75 cacos de 5 a 18 cm) para todo `hole` e `fracture` de vidro e pede um efeito por vidro (`glassEffectsOf`); `VehicleEffectIds` ganha `glassChip` e o padrão de `glass` passa a ser `vehicle_glass_shatter`. **Quem monta `VehicleEffectIds` à mão precisa passar `glassChip`** (campo obrigatório novo). O que é vidro vem do modelo de peças (`paneIdsOf`), não do nome: `glassEffectsOf` e `isGlassEvent` recebem o conjunto de vidros do veículo.
+
+## 0.19.0
+
+### Minor Changes
+
+- 3421cd0: Cada bola de fumaça é cortada nas faces das paredes ao seu alcance (`Puff.cuts`, até duas: a parede e o rodapé), e o desenho descarta o que passa da face. A fumaça encosta e achata na parede, em vez de crescer através dela. A partícula parada fica a 5 mm da face, e a poeira de uma explosão nasce a partir da carga.
+
+## 0.18.0
+
+### Minor Changes
+
+- 872bbaa: A fumaça, o pó e o vapor param nos sólidos do host e passam só pelos furos: `VfxWorld.solid(id, query)` recebe o mundo sólido, e a fumaça de uma explosão nasce do lado da carga. O renderizador de destruição declara o mundo de destruição (`world.raycast`, que passa onde as unidades saíram).
+
 ## 0.17.0
 
 ### Minor Changes

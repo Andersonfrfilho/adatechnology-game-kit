@@ -201,6 +201,8 @@ export function installDamagePanels(kit: Kit) {
     const out: Object3D[] = []
     c.vehicle.children.forEach(function (o: SceneNode) {
       if (dset.has(o) || o.userData.decal || o.isSprite || o.userData.glass || !o.visible) return
+      // a seat, the dashboard, the wheel: the cabin's furniture stands on the floor, however thin a piece of it is and however near a door
+      if (o.userData.cabin) return
       if (!(o.isMesh || (o.isGroup && o.userData.rigid))) return
       const ow = I.ownerOf(c, o)
       if (ow && ow !== z) return
