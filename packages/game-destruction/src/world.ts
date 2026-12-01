@@ -5006,10 +5006,12 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const axis = style === 'splinter' || style === 'snap' ? severAxis(p) : -1
     const cutAt = axis < 0 ? undefined : p.rt.cutAt ?? (origin ? hitLocal[axis] : undefined)
     // wood plans its splinters, sheets and lumps on a stream of its own: how a board comes apart never moves the cracks and spalls the world draws after it
-    const planRnd = p.mat.splitForm ? splitStream(o.id, p.spec.id, hitLocal) : rnd
+    // the forms of the thin materials (plates, strips, sheets) are only how the renderer draws a fragment: the plan of the cut is the wood's alone
+    const woodForm = p.mat.splitForm === 'slivers' || p.mat.splitForm === 'plies' || p.mat.splitForm === 'granules' ? p.mat.splitForm : undefined
+    const planRnd = woodForm ? splitStream(o.id, p.spec.id, hitLocal) : rnd
     const plan = unitPlan.length > 0 ? unitPlan : planFragments({
       style, dims: p.dims, thickness: p.thickness, grain, hit: hitLocal, fragmentSize: p.mat.fragmentSize ?? [0.04, 0.2], maxFragments, rnd: planRnd, sheet: p.mat.sheet,
-      ...(p.mat.splitForm ? { form: p.mat.splitForm } : {}),
+      ...(woodForm ? { form: woodForm } : {}),
       ...(cutAt !== undefined ? { cut: { at: cutAt, gap: SEVER_BAND } } : {}),
       ...(p.spec.solids ? { solids: p.spec.solids } : {}),
     })
