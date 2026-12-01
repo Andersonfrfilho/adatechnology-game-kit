@@ -86,8 +86,8 @@ const CONTENT_KEYS = {
 export function createItemContents(options = {}) {
   const catalog = options.catalog ?? createGoodsItems()
   const provider = createGoodsFindsProvider(catalog)
-  // the real item of a stack, built the way the houses build what their furniture holds (`interactives.itemModel` of the floorplan area)
-  const drawItem = createContainedItemModel(catalog.list(), { destructible: true })
+  // the real item of a stack, built the way the houses build what their furniture holds (`interactives.itemModel` of the floorplan area), worn by the stack's age
+  const drawItem = createContainedItemModel(catalog.list(), { destructible: true, rules: catalog.rules })
   return /** @type {NonNullable<FurnitureOptions['fillContainers']>} */ ((THREE, group, spec, type) => {
     const key = CONTENT_KEYS[type]
     // what the piece always comes with first (its explicit contents), then the pool of its kind in the slots left free: the same drawing every room does

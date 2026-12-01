@@ -21,7 +21,7 @@ import { itemThumbnailSvg } from '../thumbnails'
 import { defaultItemModels } from '../models/registry'
 import type { ItemModelRegistry } from '../models/registry'
 import { SHIPPED_MODELS } from '../models/shipped'
-import { setWear } from '../wear'
+import { setWear, wearOfFreshness } from '../wear'
 import type { WearStage } from '../wear'
 
 export interface ItemsTestModuleOptions {
@@ -237,8 +237,7 @@ export interface ItemsTestModule extends TestableModule {
 const stageOf = (catalog: ItemsCatalog, item: ItemDef, base: WearStage, ageDays: number, storage: string, powered: boolean): WearStage => {
   if (item.shelfLife === undefined || ageDays <= 0) return base
   const state = freshness(item, { ageDays: 0, since: 0, storage, storedAt: 0 }, ageDays, { powered, rules: catalog.rules })
-  const aged: WearStage = state === 'fresh' ? 0 : state === 'stale' ? 1 : 2
-  return Math.max(base, aged) as WearStage
+  return Math.max(base, wearOfFreshness(state)) as WearStage
 }
 
 const sizeOfModel = (modelSet: ItemModelRegistry, id: string): [number, number, number] | undefined => {

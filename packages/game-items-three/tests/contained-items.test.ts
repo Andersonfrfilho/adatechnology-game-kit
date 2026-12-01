@@ -121,3 +121,17 @@ describe('contained items: real catalogue models, riding their drawer or door fr
     expect(root.getObjectByName(`contents:${type}`)).toBeUndefined()
   })
 })
+
+describe('the wear of a contained item', () => {
+  it('shows how old the stack is: a food past its shelf life drawn spoiled, one halfway used, a fresh one and a thing that does not spoil new', () => {
+    const food = GOODS_ITEMS.find((item) => item.shelfLife !== undefined && item.shelfLife > 0)!
+    const lasting = GOODS_ITEMS.find((item) => item.shelfLife === undefined)!
+    const wearOf = (type: string, ageDays?: number): unknown => itemModel({ type, ...(ageDays === undefined ? {} : { data: { ageDays } }) }, THREE)?.userData.wear
+    const life = food.shelfLife as number
+    expect(wearOf(food.id)).toBe(0)
+    expect(wearOf(food.id, life * 0.1)).toBe(0)
+    expect(wearOf(food.id, life * 0.7)).toBe(1)
+    expect(wearOf(food.id, life * 1.6)).toBe(2)
+    expect(wearOf(lasting.id, 9999)).toBe(0)
+  })
+})
