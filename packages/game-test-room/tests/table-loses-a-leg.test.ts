@@ -11,8 +11,8 @@ const AT: [number, number, number] = [-8, 0, 3]
  * The room's test table (`gourmet_table_small`, six boards on four legs screwed under the corners) with `load` on its top (item id and where along the table, from its
  * middle), one leg shot off: how far it leant at most and how it ended, in degrees.
  */
-const shootLeg = (leg: string, size: { w: number; d: number }, load: ReadonlyArray<readonly [string, number]>): { peak: number; end: number; isPiece: boolean } => {
-  const table = furnitureSpec(THREE, 'gourmet_table_small', { ...size, h: 0.78, options: { chairs: false }, document: fakeDocument })
+const shootLeg = (leg: string, size: { w: number; d: number }, load: ReadonlyArray<readonly [string, number]>, type = 'gourmet_table_small'): { peak: number; end: number; isPiece: boolean } => {
+  const table = furnitureSpec(THREE, type, { ...size, h: 0.78, options: { chairs: false }, document: fakeDocument })
   const room = makeRoom({ scenery: { target_wall: null, table: null, shelf: null, test_table: { spec: table.spec, position: AT, build: table.build, top: table.top ?? undefined } } as never })
   for (const [item, x] of load) room.spawn(item, [AT[0] + x, 0.78, AT[2]])
   for (let t = 0; t < 1; t += STEP) room.update(STEP)
@@ -58,6 +58,13 @@ describe('a table that loses a leg settles as its frame gives (spec 023)', () =>
     expect(short.isPiece).toBe(true)
     expect(short.peak).toBeLessThan(2)
     expect(short.end).toBeLessThan(0.5)
+  })
+
+  it('so does the room\'s dining table of 1.6 m, with its cloth tied over the top: the cloth is carried, it does not keep the frame from being told', () => {
+    const dining = shootLeg('wood_4', SHORT, [], 'dining_table')
+    expect(dining.isPiece).toBe(true)
+    expect(dining.peak).toBeLessThan(2)
+    expect(dining.end).toBeLessThan(0.5)
   })
 
   it('two crates on the far end hold the long table on three legs, level: their weight keeps its centre of mass inside the legs left', () => {
