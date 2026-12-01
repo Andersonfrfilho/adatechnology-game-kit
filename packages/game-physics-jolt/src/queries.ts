@@ -16,18 +16,17 @@ export interface Cast {
 
 const filterFor = (w: JoltWorldHost, filter?: QueryFilter): JoltNS.ObjectLayerFilter => {
   if (!filter?.layers) return w.objFilter
-  // callers keep their layer lists as constants: the list itself finds its filter, without the sorted key every ray of a frame built
-  const known = w.filtersByList.get(filter.layers)
-  if (known) return known
-  const key = [...filter.layers].sort().join(',')
-  let f = w.layerFilters.get(key)
+  // the filter is found by the layers it lets through, as a bit mask: the same for a constant list and for a list written inline at the call, and nothing allocated
+  const layers = filter.layers
+  let mask = 0
+  for (let index = 0; index < layers.length; index++) mask |= 1 << layerOf(layers[index]!)
+  let f = w.layerFilters.get(mask)
   if (!f) {
-    const allowed = new Set(filter.layers.map((l) => layerOf(l)))
+    const allowed = new Set(layers.map((l) => layerOf(l)))
     f = new w.J.ObjectLayerFilterJS()
     f.ShouldCollide = (layer: number) => allowed.has(layer)
-    w.layerFilters.set(key, f)
+    w.layerFilters.set(mask, f)
   }
-  w.filtersByList.set(filter.layers, f)
   return f
 }
 

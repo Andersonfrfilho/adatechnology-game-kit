@@ -60,12 +60,13 @@ const nodesOf = (root: THREE.Object3D): number => {
   return count
 }
 
-/** One spawn of the item, its frames and a clear: what it brought and what of that was disposed; undefined when the room cannot spawn it alone. */
+/** One spawn of the item, its frames and a clear: what it brought and what of that was disposed; undefined (and the item named in `spawnFailures`) when it cannot spawn. */
 function cycle(room: TestRoom, itemId: string): { brought: Set<Resource>; disposed: Set<Resource> } | undefined {
   let root: THREE.Object3D
   try {
     root = room.spawn(itemId, [0, 0, -4], 0).root
-  } catch {
+  } catch (error) {
+    spawnFailures.push(`${itemId}: ${error instanceof Error ? error.message : String(error)}`)
     return undefined
   }
   const brought = resourcesOf(root)
@@ -77,6 +78,7 @@ function cycle(room: TestRoom, itemId: string): { brought: Set<Resource>; dispos
   return { brought, disposed }
 }
 
+const spawnFailures: string[] = []
 const engine = await createJoltEngine()
 const all = await factories()
 
@@ -130,8 +132,12 @@ describe('cleanup of every catalogue item of every testing module (the room leav
         room.dispose()
         world.dispose()
       }
+      const unspawned = spawnFailures.splice(0)
+      if (unspawned.length) console.info(`cleanup: ${key} could not spawn: ${unspawned.join('; ')}`)
       console.info(`cleanup: ${factory.pkg} ${factory.name}: ${items.length} items in ${Math.round(performance.now() - started)} ms, ${failures.length} failures${failures.length ? `: ${failures.slice(0, 4).join('; ')}` : ''}`)
       expect(failures).toEqual([])
+      // an item that cannot spawn in the room is not left out in silence: it fails here by name
+      expect(unspawned, `${key}: items that could not spawn`).toEqual([])
     }, 600000)
   }
 })
