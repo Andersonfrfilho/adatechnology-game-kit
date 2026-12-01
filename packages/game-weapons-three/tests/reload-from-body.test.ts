@@ -34,6 +34,7 @@ const SOURCE_BY_FAMILY: Readonly<Record<string, Source>> = {
   belt: { hand: 'L', slot: 'pouchBag' },
   rocket: { hand: 'L', slot: 'pouchBag' },
   flame: { hand: 'L', slot: 'pouchBag' },
+  bow: { hand: 'R', slot: 'quiver' },
 }
 const SOURCE_BY_WEAPON: Readonly<Record<string, Source>> = {}
 const REACH = 0.06
@@ -80,7 +81,8 @@ function watchReload(id: string, view: 'first' | 'third', source: Source): Trip 
     const carried = gun?.getObjectByName('reload-carried')
     if (carried && target) {
       trip.carriedFrames++
-      trip.carriedAway = Math.max(trip.carriedAway, new THREE.Box3().setFromObject(carried).getCenter(new THREE.Vector3()).distanceTo(new THREE.Vector3(...target.position)))
+      // how far the hand is from the item it carries (its nearest point: a hand holds a long arrow by one end, a magazine by its body)
+      trip.carriedAway = Math.max(trip.carriedAway, new THREE.Box3().setFromObject(carried).distanceToPoint(new THREE.Vector3(...target.position)))
     } else if (trip.carriedFrames > 0 && trip.carriedGoneAt === null) trip.carriedGoneAt = frame
   }
   return trip
@@ -104,7 +106,7 @@ describe('every reload takes what it loads from a place of the body', () => {
     expect(trip.slotFound, `the body has the place ${source!.slot}`).toBe(true)
     expect(trip.reached, `the ${source!.hand} hand reaches ${source!.slot} (closest ${trip.closest.toFixed(3)} m)`).not.toBeNull()
     expect(trip.carriedFrames, 'the item is seen in the hand on the way').toBeGreaterThan(2)
-    expect(trip.carriedAway, 'the item rides the hand').toBeLessThan(0.25)
+    expect(trip.carriedAway, 'the item rides the hand').toBeLessThan(0.2)
     expect(trip.carriedGoneAt, 'the hand put it in').not.toBeNull()
     expect(trip.overhead, 'the hand never goes up over the gun').toBeLessThan(0.2)
   })

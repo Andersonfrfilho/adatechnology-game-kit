@@ -5,13 +5,14 @@
  *
  * The three pouches are where the ammunition is carried and a hand reaches to reload (owner, 2026-11-30): `pouchChest` the row of magazine pouches on the front of a plate carrier, over the chest
  * on the supporting hand's side (rifle, SMG and machine-gun magazines, grenades); `pouchBelt` the double pistol-magazine pouch (and the speed loaders and shells) on the front of the belt, on the
- * supporting hand's side; `pouchBag` the dump bag at the supporting hip (rockets, ammunition belts, a fuel valve). Each socket is the top of what the pouch holds, where the hand closes on it.
+ * supporting hand's side; `pouchBag` the dump bag at the supporting hip (rockets, ammunition belts, a fuel valve); `quiver` the hip quiver behind the holster on the drawing hand's side, where the
+ * arrows are. Each socket is the top of what the pouch holds, where the hand closes on it.
  */
 import type * as THREE_NS from 'three'
 
 import type { RichRig } from '../rich/animator'
 
-export type BodySlotName = 'hip' | 'belt' | 'back' | 'sling' | 'pouchChest' | 'pouchBelt' | 'pouchBag'
+export type BodySlotName = 'hip' | 'belt' | 'back' | 'sling' | 'pouchChest' | 'pouchBelt' | 'pouchBag' | 'quiver'
 
 /** How far off the surface (m) a socket sits, so what is drawn there never shares a plane with the cloth. */
 export const BODY_SLOT_CLEARANCE = 0.006
@@ -78,5 +79,6 @@ export const createBodySlots = (THREE: typeof THREE_NS, rig: RichRig, root: THRE
     pouchChest: place('pouchChest', rig.upper as unknown as THREE_NS.Object3D, new THREE.Vector3(POUCH.chest.x * scale, POUCH.chest.y * scale, chest.maxZ + BODY_SLOT_CLEARANCE)),
     pouchBelt: place('pouchBelt', rig.fig as unknown as THREE_NS.Object3D, new THREE.Vector3(POUCH.belt.x * scale, POUCH.belt.y * scale, belt.maxZ + BODY_SLOT_CLEARANCE)),
     pouchBag: place('pouchBag', rig.fig as unknown as THREE_NS.Object3D, new THREE.Vector3(belt.maxX + BODY_SLOT_CLEARANCE, POUCH.bag.y * scale, POUCH.bag.z * scale)),
+    quiver: place('quiver', rig.fig as unknown as THREE_NS.Object3D, new THREE.Vector3(-(belt.maxX + BODY_SLOT_CLEARANCE), POUCH.bag.y * scale, POUCH.bag.z * scale)),
   }
 }
