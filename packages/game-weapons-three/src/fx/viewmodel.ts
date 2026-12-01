@@ -520,7 +520,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     if (oneHand) placeOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: session.lengthMetres, handgun: true, right: heldAnchor(held), left: null, grip: BODY_HOLD.dualGrip, ...(side === 'L' ? { mirror: true } : {}) })
     else placeOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: session.lengthMetres, handgun: family === 'pistol' || family === 'revolver', hip: session.model.parts.carry === 'hip', right: hold?.right ?? null, left: hold?.left ?? null })
     hand.updateMatrixWorld(true)
-    lift += (liftToKeepInView() - lift) * Math.min(1, dt * HAND_IN_VIEW.rate)
+    // a body holds the gun on itself (its shoulder, its hands): only a gun with no body under it is raised into the eye's view
+    lift += ((options.bodyHold?.() ? 0 : liftToKeepInView()) - lift) * Math.min(1, dt * HAND_IN_VIEW.rate)
     if (lift > 1e-4) hand.position.addScaledVector(up.set(0, 1, 0).applyQuaternion(camera.quaternion), lift)
     hand.updateMatrixWorld(true)
     pullFromWall(dt)

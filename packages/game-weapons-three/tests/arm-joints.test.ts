@@ -22,8 +22,8 @@ import { arsenal, stubRenderer } from './support/reload-room'
 // (`ARM_JOINT_LIMITS`). A hand the arm cannot follow showed a wrist bent at a right angle and the forearm leaving the hand at the side (owner, 2026-11-30, HK UMP9 in first person).
 
 type Camera = 'first' | 'third'
-type Worst = { reach: number; flexion: number; deviation: number; elbow: number; joint: number; frame: string }
-type Joints = { shoulder: THREE.Vector3; elbow: THREE.Vector3; wrist: THREE.Vector3; hand: THREE.Quaternion; joint: number }
+type Worst = { reach: number; flexion: number; deviation: number; elbow: number; joint: number; frame: string; palm: number; palmFrame: string; turn: number; twist: number; turnFrame: string }
+type Joints = { shoulder: THREE.Vector3; elbow: THREE.Vector3; wrist: THREE.Vector3; hand: THREE.Quaternion; joint: number; palm: THREE.Vector3; turn: THREE.Quaternion }
 
 const rooms: TestRoom[] = []
 afterEach(() => {
@@ -58,7 +58,11 @@ const setupRoom = (camera: Camera): { room: TestRoom; sample: (side: 'R' | 'L') 
       // the forearm must end where the hand's wrist is: the palm a wrist's length behind along the hand's own fingers
       fingers.set(1, 0, 0).applyQuaternion(hand.quaternion)
       const wristOfHand = hand.position.clone().addScaledVector(fingers, -FIRST_PERSON_RIG.wrist * (room.handState().targets?.scale ?? 1))
-      return { ...joints, hand: hand.quaternion, joint: wristOfHand.distanceTo(joints.wrist) }
+      // the arms are drawn in the camera's space; the targets are in the world
+      room.camera.updateMatrixWorld(true)
+      const palm = hand.position.clone().applyMatrix4(room.camera.matrixWorld)
+      const turn = room.camera.getWorldQuaternion(new THREE.Quaternion()).multiply(hand.quaternion)
+      return { ...joints, hand: hand.quaternion, joint: wristOfHand.distanceTo(joints.wrist), palm, turn }
     }
     const arm = side === 'R' ? avatar.rig.arms[1]! : avatar.rig.arms[0]!
     const upper = arm.g as unknown as THREE.Object3D
@@ -67,12 +71,14 @@ const setupRoom = (camera: Camera): { room: TestRoom; sample: (side: 'R' | 'L') 
     if (!group) return null
     avatar.root.updateMatrixWorld(true)
     const hand = group.getWorldQuaternion(new THREE.Quaternion()).multiply(HAND_GROUP_TO_POSE[side])
-    return { shoulder: upper.getWorldPosition(new THREE.Vector3()), elbow: elbow.getWorldPosition(new THREE.Vector3()), wrist: group.getWorldPosition(new THREE.Vector3()), hand, joint: 0 }
+    // the palm, where the target puts it: a palm's depth under the hand group (game-characters-three arm-reach `wristOf`)
+    const palm = group.localToWorld(new THREE.Vector3(0, -0.042, 0))
+    return { shoulder: upper.getWorldPosition(new THREE.Vector3()), elbow: elbow.getWorldPosition(new THREE.Vector3()), wrist: group.getWorldPosition(new THREE.Vector3()), hand, joint: 0, palm, turn: hand }
   }
   return { room, sample }
 }
 
-const emptyWorst = (): Worst => ({ reach: 0, flexion: 0, deviation: 0, elbow: 0, joint: 0, frame: '' })
+const emptyWorst = (): Worst => ({ reach: 0, flexion: 0, deviation: 0, elbow: 0, joint: 0, frame: '', palm: 0, palmFrame: '', turn: 0, twist: 0, turnFrame: '' })
 
 const measure = (camera: Camera, id: string): Record<'R' | 'L', Worst> => {
   const { room, sample } = setupRoom(camera)
@@ -88,6 +94,15 @@ const measure = (camera: Camera, id: string): Record<'R' | 'L', Worst> => {
       if (reach > w.reach) Object.assign(w, { reach, flexion: angles.flexion * DEGREES, deviation: angles.deviation * DEGREES, frame })
       w.elbow = Math.max(w.elbow, elbowFlexionOf(joints.shoulder, joints.elbow, joints.wrist) * DEGREES)
       w.joint = Math.max(w.joint, joints.joint)
+      const target = room.handState().targets![side]!
+      const palm = joints.palm.distanceTo(new THREE.Vector3(...target.position))
+      if (palm > w.palm) Object.assign(w, { palm, palmFrame: frame })
+      // the residual turn of the hand off the grip's, and its part about the forearm's axis (the hand's x)
+      const residual = new THREE.Quaternion(...target.quaternion).invert().multiply(joints.turn)
+      const turn = 2 * Math.acos(Math.min(1, Math.abs(residual.w))) * DEGREES
+      const twist = 2 * Math.atan2(Math.abs(residual.x), Math.abs(residual.w)) * DEGREES
+      // the turn is held to its grip once the hold has settled (the first half second blends from the hand's last place), while held and fired
+      if (turn > w.turn && /^(hold ([3-9]\d|\d{3,})|shot )/.test(frame)) Object.assign(w, { turn, twist, turnFrame: frame })
     }
   }
   const step = (frames: number, label: string): void => {
@@ -120,6 +135,9 @@ describe('arm joints with every weapon: bend at the joints, inside the human ran
         expect(w.reach, `the wrist bends past its range (${where})`).toBeLessThanOrEqual(1.001)
         expect(w.elbow, `the elbow folds past its range (${where})`).toBeLessThanOrEqual(ARM_JOINT_LIMITS.elbowFlexion * DEGREES + 0.1)
         expect(w.joint, `the forearm does not end at the hand's wrist (${where})`).toBeLessThan(0.002)
+        // the weapon hand keeps the turn of its grip, in both views (the support hand's grip on a forend and a palm out of reach are measured, not yet held: the next pull request)
+        if (side === 'R') expect(w.turn, `the weapon hand turns off its grip (${side} hand at ${w.turnFrame}: ${w.turn.toFixed(0)}°, ${w.twist.toFixed(0)}° about the knuckles)`).toBeLessThanOrEqual(15)
+        if (process.env.ARM_JOINTS_REPORT) console.log(`ARMJ ${camera} ${id} ${side} palm ${(w.palm * 100).toFixed(1)} cm @${w.palmFrame} turn ${w.turn.toFixed(0)}° (twist ${w.twist.toFixed(0)}°) @${w.turnFrame}`)
       }
     }, 120000)
   }
