@@ -112,7 +112,22 @@ export function installDestructionWorld(K: Kernel, shared: Shared): void {
           const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(); house.matrixWorld.decompose(p, q, sc);
           D.specOptions = specOptions || null; D.spec = structure.spec(specOptions); D.id = D.world.add(D.spec, { id: 'house3d:' + (++shared.destructionSeq), position: [p.x, p.y, p.z], rotation: [q.x, q.y, q.z, q.w] });
           breach.claim(); if (R) R.bind(D.id, house, { parts: rangesOf(), marksOn: marksOn(), onFrame: () => breach.flush() });
-          off = D.world.on('*', handleEvent); D.active = true; return D;
+          off = D.world.on('*', handleEvent); D.active = true;
+          // a door or gate left open when the house was built is already where its part was measured; one moved since is posed now
+          for (const id of shared.ctx.pieceRest?.keys() ?? []) D.pose(id);
+          return D;
+        };
+        // a moving piece (a door's leaf, a gate, a drawer, a cupboard door) is measured where it stood when the house was built: when its node turns or slides, its part
+        // in the world goes with it, or the air, a round and a body meet a shut leaf in an open doorway (CLAUDE.md §12: nothing invisible collides)
+        const poseRest = new THREE.Matrix4(), poseNow = new THREE.Matrix4(), posePart = new THREE.Matrix4(), poseP = new THREE.Vector3(), poseQ = new THREE.Quaternion(), poseS = new THREE.Vector3(), poseE = new THREE.Euler(), poseHouse = new THREE.Matrix4();
+        D.pose = (id: string): void => {
+          if (!D.active || !D.spec) return; const moving = shared.ctx.pieceRest?.get(id), part = D.spec.parts.find(p => p.id === id); if (!moving || !part) return;
+          const node = moving.node; node.updateMatrix(); house.updateMatrixWorld(); poseHouse.copy(house.matrixWorld).invert();
+          // the node now in the house's frame (its parent stands still; the node's own matrix is what moved), the move since it was measured, carried onto the part
+          poseNow.copy(node.parent ? node.parent.matrixWorld : poseHouse.identity()).multiply(node.matrix); if (node.parent) poseNow.premultiply(poseHouse);
+          poseRest.copy(moving.rest).invert(); poseNow.multiply(poseRest);
+          const r = part.rotation ?? [0, 0, 0]; posePart.compose(poseP.set(part.position[0], part.position[1], part.position[2]), poseQ.setFromEuler(poseE.set(r[0], r[1], r[2])), poseS.set(1, 1, 1)).premultiply(poseNow).decompose(poseP, poseQ, poseS);
+          poseE.setFromQuaternion(poseQ); D.world.setPartPose(D.id, id, [poseP.x, poseP.y, poseP.z], [poseE.x, poseE.y, poseE.z]);
         };
         // the pieces that came off it and every effect of them go with the house, not left burning and colliding where it stood
         D.deactivate = () => { if (off) off(); off = null; if (R && D.id && D.active) R.release?.(D.id); D.restore(); if (R && D.id && D.active) R.unbind(D.id); if (D.active && D.world.has(D.id)) D.world.remove(D.id); D.active = false; breach.release(); };

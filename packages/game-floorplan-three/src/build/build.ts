@@ -261,7 +261,7 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
           }
         }
         markGroups(r, root, parts);
-        const structure = assembleStructure(r0, root), destruction = createHouseDestruction(root, house, structure, parts, colliders, water); h.destruction = destruction; destruction.breach.setLod(h.lodCurrent);
+        const structure = assembleStructure(r0, root), destruction = createHouseDestruction(root, house, structure, parts, colliders, water); h.destruction = destruction; shared.ctx.posePiece = (id: string) => destruction.pose(id); destruction.breach.setLod(h.lodCurrent);
         if (cs) {
           currentConstructionLevel = applyConstructionLevel(house, opts.constructionLevel ?? CONSTRUCTION_LEVEL_MAX);
           partStages = partStagesOf(house);
