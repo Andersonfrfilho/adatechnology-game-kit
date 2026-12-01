@@ -6,7 +6,7 @@ import type { ItemMaterialData } from './kit'
 export type WearStage = 0 | 1 | 2
 
 /** The colour each material tag turns toward as it wears (`STAGE_TARGET` of the showcase). */
-export const WEAR_TARGET: Readonly<Record<string, number>> = { food: 0x5d6b2e, metal: 0x7a3e1d, wood: 0x3f3326, cloth: 0x4a4033, plastic: 0x6b6556, paper: 0x8a7a52, glass: 0x55503a }
+export const WEAR_TARGET: Readonly<Record<string, number>> = { food: 0x5d6b2e, metal: 0x7a3e1d, wood: 0x3f3326, cloth: 0x4a4033, plastic: 0x6b6556, paper: 0x8a7a52, glass: 0x55503a, rubber: 0x4a2a24 }
 
 /** How far toward the target colour each stage goes (`AMT`). */
 export const WEAR_AMOUNT: readonly [number, number, number] = [0, 0.3, 0.62]

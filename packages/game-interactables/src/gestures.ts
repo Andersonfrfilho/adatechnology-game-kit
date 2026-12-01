@@ -1,7 +1,7 @@
 /**
  * What the player's body does for each interaction and use of an object (CLAUDE.md §18: every action has a body animation): the gesture the host plays with the free hand
  * (`ItemControl.gesture`, `createGestureTimeline` of game-player) before the object reacts. Null: the host plays the action with a body move of its own (a leaf opened by
- * the door code, a seat sat on, an item taken by the take sequence) or the use plays a hand use clip of its own (washing, drinking, relieving oneself).
+ * the door code, a seat sat on, an item taken by the take sequence) or the use plays a hand use clip or a body pose of its own (washing, drinking, relieving oneself, working a plunger).
  */
 import type { BodyGesture } from '@adatechnology/game-contracts'
 
@@ -30,6 +30,7 @@ export const GESTURE_OF_USE: Readonly<Record<UseSpec['do'], BodyGesture | null>>
   empty: 'tip',
   fill: 'pour',
   relieve: null,
+  plunge: null,
   wash: null,
   drink: null,
 }
