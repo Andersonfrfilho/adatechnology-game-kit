@@ -206,6 +206,7 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
 
   /** Where each elbow last went round the line from its shoulder to its wrist (radians): the next frame starts there. */
   const swivel: Record<Side, number> = { R: 0, L: 0 }
+  let diagFirstPass = false
   /** The hand's turn off its grip with the elbow `turn` round from its default side, plus a little per radian of that swivel so the default side wins a tie. */
   const swivelError = (side: Side, arm: ReachArm, up: number, fore: number, turn: number): number => {
     v.pole.copy(v.base).applyAxisAngle(v.axis, turn)
@@ -280,6 +281,20 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
         }
       }
     }
+    const diag = (globalThis as { __armDiag?: Record<string, unknown> }).__armDiag
+    if (diag && side === 'L' && diagFirstPass) {
+      let freeBest = best
+      let freeError = Infinity
+      for (let k = -180; k < 180; k++) {
+        const turn = (k * Math.PI) / 180
+        const error = swivelError(side, arm, up, fore, turn) - ARM_REACH.swivelCost * Math.abs(turn)
+        if (error < freeError) {
+          freeError = error
+          freeBest = turn
+        }
+      }
+      diag.L = { chosen: best, chosenError: bestError - ARM_REACH.swivelCost * Math.abs(best), freeBest, freeError, clamp: ARM_REACH.elbowSwivel }
+    }
     swivel[side] = best
     v.pole.copy(v.base).applyAxisAngle(v.axis, best)
     q.hand.copy(q.wanted)
@@ -289,7 +304,9 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
 
   /** A hand the wrist could not turn all the way is reached again with the turn it has, so its palm lands on the grip and not a wrist's swing away from it. */
   const reach = (side: Side, pose: HandPose): void => {
+    diagFirstPass = true
     const kept = reachOnce(side, pose)
+    diagFirstPass = false
     q.target.set(...pose.quaternion)
     if (kept.angleTo(q.target) < WRIST_SETTLED) return
     reachOnce(side, { position: pose.position, quaternion: [kept.x, kept.y, kept.z, kept.w] })

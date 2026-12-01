@@ -28,7 +28,7 @@ type Body = { readonly name: string; readonly heightMetres?: number; readonly ar
 const GROWN: Body = { name: 'grown body', arm: 1 }
 /** A shorter body with shorter arms still: the grips are where its own hand gets to, not a grown body's metres. */
 const SHORT: Body = { name: 'short body', heightMetres: 1.6, arm: 0.92 }
-type Worst = { reach: number; flexion: number; deviation: number; elbow: number; joint: number; frame: string; palm: number; palmFrame: string; steadyPalm: number; steadyPalmFrame: string; turn: number; twist: number; turnFrame: string }
+type Worst = { reach: number; flexion: number; deviation: number; elbow: number; joint: number; frame: string; palm: number; palmFrame: string; steadyPalm: number; steadyPalmFrame: string; turn: number; twist: number; turnFrame: string; diag?: string }
 type Joints = { shoulder: THREE.Vector3; elbow: THREE.Vector3; wrist: THREE.Vector3; hand: THREE.Quaternion; joint: number; palm: THREE.Vector3; turn: THREE.Quaternion }
 
 const rooms: TestRoom[] = []
@@ -98,6 +98,7 @@ const setupRoom = (camera: Camera, body: Body): { room: TestRoom; sample: (side:
 /** The frames the hold has settled in (the first half second blends from the hand's last place): held and fired, not the reload's hand trips. */
 const STEADY = /^(hold ([3-9]\d|\d{3,})|shot )/
 /** The frame the grips are read at, and how far (m, in the gun's frame) a hand may be from its grip and still be holding it. */
+if (process.env.ARM_JOINTS_REPORT) (globalThis as { __armDiag?: Record<string, unknown> }).__armDiag = {}
 const SETTLED = 'hold 30'
 const GRIP_HELD = 0.03
 const emptyWorst = (): Worst => ({ reach: 0, flexion: 0, deviation: 0, elbow: 0, joint: 0, frame: '', palm: 0, palmFrame: '', steadyPalm: 0, steadyPalmFrame: '', turn: 0, twist: 0, turnFrame: '' })
@@ -134,7 +135,7 @@ const measure = (camera: Camera, id: string, body: Body): Record<'R' | 'L', Wors
       const turn = 2 * Math.acos(Math.min(1, Math.abs(residual.w))) * DEGREES
       const twist = 2 * Math.atan2(Math.abs(residual.x), Math.abs(residual.w)) * DEGREES
       // the turn is held to its grip once the hold has settled (the first half second blends from the hand's last place), while held and fired
-      if (turn > w.turn && STEADY.test(frame)) Object.assign(w, { turn, twist, turnFrame: frame })
+      if (turn > w.turn && STEADY.test(frame)) Object.assign(w, { turn, twist, turnFrame: frame, diag: side === 'L' ? JSON.stringify((globalThis as { __armDiag?: Record<string, unknown> }).__armDiag?.L ?? null) : '' })
     }
   }
   const step = (frames: number, label: string): void => {
@@ -165,7 +166,7 @@ describe('arm joints with every weapon: bend at the joints, inside the human ran
       for (const side of ['R', 'L'] as const) {
         const w = worst[side]
         const where = `${side} hand at ${w.frame}: flexion ${w.flexion.toFixed(0)}°, deviation ${w.deviation.toFixed(0)}°, elbow ${w.elbow.toFixed(0)}°`
-        if (process.env.ARM_JOINTS_REPORT) console.log(`ARMJ ${camera} ${body.name} ${id} ${side} palm ${(w.palm * 100).toFixed(1)} cm @${w.palmFrame} steady ${(w.steadyPalm * 100).toFixed(1)} cm @${w.steadyPalmFrame} turn ${w.turn.toFixed(0)}° (twist ${w.twist.toFixed(0)}°) @${w.turnFrame}`)
+        if (process.env.ARM_JOINTS_REPORT) console.log(`ARMJ ${camera} ${body.name} ${id} ${side} palm ${(w.palm * 100).toFixed(1)} cm @${w.palmFrame} steady ${(w.steadyPalm * 100).toFixed(1)} cm @${w.steadyPalmFrame} turn ${w.turn.toFixed(0)}° (twist ${w.twist.toFixed(0)}°) @${w.turnFrame} diag ${w.diag ?? ''}`)
         expect(w.reach, `the wrist bends past its range (${where})`).toBeLessThanOrEqual(1.001)
         expect(w.elbow, `the elbow folds past its range (${where})`).toBeLessThanOrEqual(ARM_JOINT_LIMITS.elbowFlexion * DEGREES + 0.1)
         expect(w.joint, `the forearm does not end at the hand's wrist (${where})`).toBeLessThan(0.002)
