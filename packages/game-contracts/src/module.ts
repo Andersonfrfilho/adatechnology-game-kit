@@ -63,6 +63,8 @@ export interface ItemSeat {
   pos: Vec3
   /** Facing of the body, relative to the item. */
   ry: number
+  /** How far the backrest leans back from upright, radians (a car seat): the seated body leans back with it. Default 0, upright. */
+  recline?: number
   /** Eye height above `pos`. Default 0.62 sitting, 0.18 lying. */
   eye?: number
   /** Where the body stands when it gets up. */

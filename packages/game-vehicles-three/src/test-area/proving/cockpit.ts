@@ -21,6 +21,8 @@ import { createVehicleBody } from '../../body'
 import type { BodyEvent, BodyThree, VehicleBody, WindowId } from '../../body'
 import type { BuiltVehicle } from '../../build'
 import { createVehicleDashboard } from '../../dashboard'
+import { DRIVER_SEAT_ID, driverStation } from '../../driver-station'
+import type { StationThree } from '../../driver-station'
 import type { VehicleDashboard } from '../../dashboard'
 import { createVehicleLamps } from '../../lamps'
 import type { VehicleLamps } from '../../lamps'
@@ -65,6 +67,8 @@ export const BODY_KEYS: Readonly<Record<string, string>> = {
 }
 const WINDOW_KEYS: Readonly<Record<string, WindowId>> = { Digit1: 'front_left', Digit2: 'front_right', Digit3: 'rear_left', Digit4: 'rear_right' }
 const LOCK_KEY = 'KeyV'
+/** Turns of the steering wheel per turn of the road wheels (a car's rack: about 15 to 1). */
+const STEERING_RATIO = 15
 /** Sweeps a second of the wiper blades in each mode (intermittent sweeps once every four seconds or so). */
 const WIPE_RATE: Readonly<Record<string, number>> = { off: 0, intermittent: 0.25, slow: 0.7, fast: 1.4 }
 
@@ -100,7 +104,7 @@ export interface Cockpit {
 }
 
 export function createCockpit(o: {
-  THREE: Parameters<typeof createVehicleLamps>[0] & Parameters<typeof createVehicleDashboard>[0] & BodyThree & MistThree
+  THREE: Parameters<typeof createVehicleLamps>[0] & Parameters<typeof createVehicleDashboard>[0] & BodyThree & MistThree & StationThree
   /** World points (x, z) the parking sensors see: obstacles near the bumpers. */
   obstacles?: () => ReadonlyArray<readonly [number, number]>
   /** The vehicle kit: with it the car gets its damage model, whose hinges the doors, hood and lid open on. */
@@ -231,6 +235,17 @@ export function createCockpit(o: {
   target?.addEventListener('keyup', up, true)
   target?.addEventListener('blur', blur)
 
+  // the driver's body: seated on the driver's seat (the host's one way to sit), the hands on the rim, the wheel turning with the steering
+  const station = driverStation(o.THREE, o.built)
+  let seated = false
+  if (station) {
+    seated = !!o.host.seating?.sit({ objectId: `vehicle:${o.built.key}`, root: o.built.group, seats: [station.seat] }, DRIVER_SEAT_ID, () => {
+      if (seated) exitAsked = true
+      seated = false
+    })
+  }
+  const freeHands = station?.wheel ? o.host.setHandTargets?.(() => ({ L: station.rimGrip('L'), R: station.rimGrip('R'), grip: 1, elbows: 'body' })) : undefined
+
   const cockpit: Cockpit = {
     radiator: 1,
     storage,
@@ -360,6 +375,7 @@ export function createCockpit(o: {
         if (s.radio.source === 'radio') play(sounds.radio, 0.12)
         radioAgain = song?.barSeconds ?? 2
       }
+      station?.turnWheel(driver.state.steerAngle * STEERING_RATIO)
       if (exitAsked) {
         exitAsked = false
         o.onExit()
@@ -370,6 +386,12 @@ export function createCockpit(o: {
       target?.removeEventListener('keyup', up, true)
       target?.removeEventListener('blur', blur)
       controls.release()
+      freeHands?.()
+      station?.turnWheel(0)
+      if (seated) {
+        seated = false
+        o.host.seating?.stand()
+      }
       lamps.dispose()
       mist.dispose()
       storage.clear()

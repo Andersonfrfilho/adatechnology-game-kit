@@ -63,6 +63,9 @@ export type BusRowsOptions = { x0: number; x1: number; pitch?: number; floor: nu
 import { clamp } from './util'
 import { markCabin } from './cabin-part'
 
+/** Rim radius of a car's steering wheel, metres (360 mm across), when the model does not give its own. */
+const STEERING_WHEEL_RADIUS = 0.18
+
 export function installInterior(kit: Kit) {
   const THREE = kit.THREE
   const V3 = THREE.Vector3
@@ -153,6 +156,7 @@ export function installInterior(kit: Kit) {
         seatWidth: pw,
         seatLen: cl,
         facing: [dir >= 0 ? 1 : -1, 0, 0],
+        recline: lean,
         isBench: n > 1,
         benchIndex: j,
         benchCount: n,
@@ -168,10 +172,12 @@ export function installInterior(kit: Kit) {
   /* 3-spoke steering wheel with column. o: { r, tilt (rad), col (column length), mat } */
   kit.steeringWheel = function (c: BuildContext, x: number, y: number, z: number, o?: { r?: number; tilt?: number; col?: number; mat?: Material } | null) {
     o = o || {}
-    const r = o.r || 0.18
+    const r = o.r || STEERING_WHEEL_RADIUS
     const mat = o.mat || MATERIALS.plastic
     const g = new THREE.Group()
     g.position.set(x, y, z)
+    // the rake first, then the turn about the column: the rim spins about the group's own x (`rotation.x`), whatever the rake
+    g.rotation.order = 'ZYX'
     g.rotation.z = -(o.tilt == null ? 0.42 : o.tilt)
     g.userData.rigid = true
     c.vehicle.add(g)
@@ -415,7 +421,13 @@ export function installInterior(kit: Kit) {
   const drawSeat = kit.seat
   kit.seat = (c: BuildContext, x: number, fl: number, z: number, o?: SeatOptions | null) => markCabin(c.vehicle, 'seat', () => drawSeat(c, x, fl, z, o))
   const drawWheel = kit.steeringWheel
-  kit.steeringWheel = (c: BuildContext, x: number, y: number, z: number, o?: WheelOptions) => markCabin(c.vehicle, 'trim', () => drawWheel(c, x, y, z, o))
+  kit.steeringWheel = (c: BuildContext, x: number, y: number, z: number, o?: WheelOptions) =>
+    markCabin(c.vehicle, 'trim', () => {
+      const wheel = drawWheel(c, x, y, z, o)
+      // what a driver's hands hold and what the steering turns: the rim's radius, the rim turning about the group's own x (the column)
+      wheel.userData.steeringWheel = { radius: o?.r || STEERING_WHEEL_RADIUS }
+      return wheel
+    })
   const drawYoke = kit.yoke
   kit.yoke = (c: BuildContext, x: number, y: number, z: number, o?: { mat?: Material } | null) => markCabin(c.vehicle, 'trim', () => drawYoke(c, x, y, z, o))
   const drawDashboard = kit.dashboard

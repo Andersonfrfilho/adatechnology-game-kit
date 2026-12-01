@@ -40,6 +40,8 @@ export type SeatSpace = {
   readonly widthMetres: number
   /** Id of the door opening that serves this seat (matches `DoorOpening.id`); `undefined` for open entry. */
   readonly doorId?: string
+  /** How far the seat's backrest leans back from upright, radians, when the seat has one drawn. */
+  readonly recline?: number
 }
 
 /** Clear opening of a vehicle door or hatch, in metres. */
