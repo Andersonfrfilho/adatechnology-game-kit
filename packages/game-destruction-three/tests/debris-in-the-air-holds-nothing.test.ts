@@ -7,8 +7,8 @@ import type { Fragment } from '@adatechnology/game-destruction'
 /**
  * A wardrobe's side broken by a blow along the floor: its scraps fly off together, and a chip of 15 cm thrown at 3 m/s across the others was stood on the top of each
  * one whose middle it passed over, 20 cm up in a step and 30 cm in all, with nothing under any of them (`property-break`, case 13 of seed 20261128 once the wardrobe's
- * boards give by their frame). The rule that stands a piece on another whose middle is under it is for two that come down one on the other; one that is come to across,
- * both still on their first way through the air, is met by its side.
+ * boards give by their frame). A fragment is lifted only onto a piece it was already over (#719): one it comes to sideways is the side of it. These cases hold both
+ * sides of that rule on debris that is all still in the air.
  */
 const STEP = 1 / 60
 const FLAT: [number, number, number, number] = [0, 0, 0, 1]
@@ -32,7 +32,7 @@ function stage(): { system: FragmentSystem; throwIn: (fragment: Pick<Fragment, '
 }
 
 describe('debris still in the air holds nothing that comes across it', () => {
-  it('a chip thrown across four boards falling beside one another goes on falling: it is never stood on the top of one', () => {
+  it('a chip thrown at four boards falling beside one another meets the side of the first: it is never stood on the top of one', () => {
     const { throwIn, run } = stage()
     // four boards half a metre long leaning 60 degrees, their middles 1 m up and their tops over 1.2 m, let go in the air
     for (let i = 0; i < 4; i++) throwIn({ id: `board${i}`, shape: 'slab', center: [0.15 + i * 0.15, 1, 0], rotation: [0, 0, 0.5, Math.sqrt(0.75)], size: [0.5, 0.02, 0.3], mass: 1.5 })
@@ -46,8 +46,8 @@ describe('debris still in the air holds nothing that comes across it', () => {
       last = chip.position.y
       top = Math.max(top, chip.position.y)
     })
-    // it crossed them all
-    expect(chip.position.x).toBeLessThan(0.1)
+    // it met the side of the first board (the nearest stands from x 0.48 to 0.72) and did not go through it
+    expect(chip.position.x).toBeGreaterThan(0.6)
     // thrown level, it only falls: no step takes it up, and it is never above where it was thrown from
     expect(rose).toBeLessThan(1e-3)
     expect(top).toBeLessThan(1.06)

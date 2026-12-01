@@ -28,8 +28,6 @@ export interface Live {
   asleep: boolean
   /** It touched what is under it in its last step. */
   contact: boolean
-  /** It has come down on something since it was made (it may be in the air again, on a bounce). */
-  landed: boolean
   /** Seconds at rest. */
   rest: number
   /** 1 while alive; counts down to 0 while shrinking away. */
@@ -619,7 +617,6 @@ export class FragmentSystem {
       still: 0,
       asleep: false,
       contact: false,
-      landed: false,
       rest: 0,
       fade: 1,
       dying: false,
@@ -1104,7 +1101,6 @@ export class FragmentSystem {
     // the moving piece has the last word: what lifted it (the pile, the floor) never takes it through a face that came at it
     if (stirred) for (const mover of this.moving) if (this.nearMover(f, mover)) this.meetMover(f, mover, dt)
     f.contact = contact
-    if (contact) f.landed = true
     if (contact && !turning && isSlow(f)) {
       f.still += dt
       if (f.still > SETTLE_SECONDS) this.sleep(f)
@@ -1269,11 +1265,8 @@ export class FragmentSystem {
       // kept until it moves again (`step`, `rouse`, `sleep` drop it)
       const box = (other.box ??= restingBox(other))
       // a piece moving in the same step with its centre under this one's bottom holds it too, however high its top: two pieces that fell together (or were
-      // made overlapping) come apart one on the other instead of one ending inside the other. One still on its first way through the air holds only what comes
-      // down on it at least as fast as it comes across it (as the two move, one against the other): come to across, it is the side of the other, not its top. A
-      // chip thrown at 3 m/s across the scraps of the board it came off, all still flying, was stood on the top of each one whose middle it passed over (20 cm up
-      // in a step, 30 cm in all, nothing under any of them)
-      const beneath = !other.asleep && other.mesh.position.y < bottom && (other.landed || Math.hypot(f.vel.x - other.vel.x, f.vel.z - other.vel.z) <= Math.max(0, other.vel.y - f.vel.y))
+      // made overlapping) come apart one on the other instead of one ending inside the other
+      const beneath = !other.asleep && other.mesh.position.y < bottom
       if ((box.top > bottom + PILE_STEP && !beneath) || box.top < top - PILE_STEP) continue
       // but only one it was in already: one it came to sideways in this step (`from`, where it was) is the side of it, and lifted onto its top a scrap falling past
       // the awake debris of a sofa climbed it top after top, 0.3 to 1.3 m up (property-break, seed 20261128); it meets that side as a wall (`hitWall`) or the next step

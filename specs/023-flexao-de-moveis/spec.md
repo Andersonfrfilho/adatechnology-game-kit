@@ -201,18 +201,18 @@ não estava na conta do móvel: estava em quem decide que uma peça parou.
 - **O desenho da flecha**: quando a conta previu queda e o motor mostrou que a peça voltou a ficar em pé, a flecha calculada é guardada (`sagAtRest`) e
   desenhada quando a peça dorme em pé (até 2,5° do prumo, o `UPRIGHT_COS` que já existia). Antes, nesse caso a mesa ficava em pé com o tampo reto.
 - **Outra peça da mesma classe**: no cenário gravado das vigas de 0,3 a 4,2 m jogadas (`tests/sleep-scenes.ts`), uma viga de 4,2 m atravessada sobre as outras
-  era congelada com o meio a 0,22 m/s caindo e a ponta a 0,6 m/s, 2,3 cm acima de onde ela para. Agora ela termina de assentar; o cenário leva 282 passos
-  em vez de 207 (1,25 s a mais de simulação de três vigas), e o registro `steps-to-sleep.json` foi regravado com esse motivo.
+  era congelada com o meio a 0,22 m/s caindo e a ponta a 0,6 m/s, 2,3 cm acima de onde ela para. Agora ela termina de assentar. Medido na main daquela hora o cenário passou de 207 para 282 passos; na
+  main de agora (depois do #718) passa de 153 para 193, 0,7 s a mais de simulação de três vigas, e o `steps-to-sleep.json` foi regravado com o que cada cenário leva hoje.
 - **Registros regravados, causa por causa** (cada causa foi posta sozinha em cima da main e os registros da main rodados):
 
   | Causa sozinha | `steps-to-sleep` | `exact-floorplan` (casas) | `step-equivalence` (sala) |
   |---|---|---|---|
-  | Regra de repouso | vigas 207 → 282; mesas iguais | igual | muda (primeiro quadro diferente: 85) |
-  | Lasca no ar (`pileUnder`) | mesa de 1,5 m 102 → 119; vigas iguais | breach, spall e fracture mudam | igual |
+  | Regra de repouso | vigas 153 → 193 na main de agora (o registro ainda dizia 207); mesas iguais (93, 139, 144) | igual | muda |
   | Dados de MDF e compensado | igual | igual | igual |
 
-  A mesa de 1,5 m leva 17 passos a mais porque as lascas que eram postas em cima das vizinhas ainda no ar agora caem até o chão. Nas casas os objetos são os
-  mesmos (844, 819 e 991), só mudam de lugar as lascas.
+  A lasca que subia nas vizinhas ainda no ar (achada no caso 13 da varredura, o guarda-roupa, quando o MDF entrou na conta) saiu deste PR: a main a corrigiu
+  no #719 (a lasca só sobe na peça em que já estava em cima) e a regra que eu tinha escrito ficou sobrando. Ficaram os testes dos dois lados da regra
+  (`debris-in-the-air-holds-nothing.test.ts`). Os registros das casas são os da main, sem regravar.
 - **Sauna quebrada parte a parte** (`broken-catalogue-spin.test.ts`): com os painéis terminando de cair, um de 103 kg cai deitado a 2,9 m/s em cima de uma ripa de
   0,4 kg no chão, cinco quadros depois da quebra seguinte, e a ripa vira (4,6 m/s na ponta). É pancada, não giro dado pela quebra: o teste deixa de medir a
   peça parada no quadro em que encosta nela uma peça que **já estava em movimento antes da quebra** (a lista é tirada ao montar as paradas; peça que a quebra
