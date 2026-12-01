@@ -1,5 +1,56 @@
 # @adatechnology/game-floorplan-three
 
+## 10.0.0
+
+### Minor Changes
+
+- c418774: Toda ação de controle tem o gesto do corpo (CLAUDE.md §18): `BodyGesture` (apertar, girar, virar a tecla, riscar o fósforo, despejar, pôr dentro, virar o recipiente, guardar na mochila, ler, puxar) no contrato, com `ItemControl.gesture`/`at` e `ModuleHost.gesture`; tempo, fases e pose da mão no `game-player` (`createGestureTimeline`, `gestureHandPose`, `gestureHandOf`: a mão livre trabalha e a arma fica na outra); `GESTURE_OF_ACTION` e `GESTURE_OF_USE` no `game-interactables` (TV, interruptor, disjuntor, torneira, fogão, gás, máquina, lixeira, pote); a casa (`HOUSE_GESTURES`: portas de correr, portão, caixa de correio, cortina, gaveta, armário, interruptor) e a sala tocam o gesto e só então mexem na coisa. O kit-audit §18 passa a ler as interações da casa.
+
+  Quem toca o gesto é o `game-player` (`createGestureHands`: o corpo anda até o ponto, se abaixa, a mão vai e a coisa reage quando ela chega; para se o corpo cai), usado pela sala e por qualquer jogo com corpo. `gestureHandOf` escolhe a mão que segura a coisa para `put_in` e `pour` e a livre para o resto, e devolve `null` com as duas mãos ocupadas (`freeHandOf`); `start` diz por que recusou (`busy`, `hands_full`, `no_body`). `ModuleHost.gesture` devolve `false`, e o host diz o motivo, quando nada foi feito; um host sem corpo o deixa de fora. A casa entrega o gesto de cada alvo (`gestureOfHouseTarget`). `HandsRules.byHandle` é opcional (`HANDS_BY_HANDLE`), para regras escritas antes da alça. O botão de um programa (máquina de lavar) é lido do spec (`devicePointOf`: a interação do aparelho, a peça que mostra que está ligado ou a tomada), nunca pelo id que a interação recebeu.
+
+- cde4203: A blast under or on a concrete slab opens a hole in it, as it does in a wall. The slab is cast as blocks over its steel, like a beam or a pillar
+  (`CAGED_ROLES`, now exported and read by the house's own spec too): before, it was one box, and a C4 charge 10 cm under a floor took 2% of the whole
+  panel's hit points and left no mark. The breach view draws parts lying flat (`PlaneAxes`: its mask runs along u and v for a slab, along the wall and up
+  for a wall), so the hole is cut where the world opened it, with the slab's mesh and its bars showing at the edge. Each slab panel now covers only its own
+  share of the slab (`footprint` cut to its rectangle): it kept the whole slab's footprint, so every panel drew the whole ceiling, seven copies stacked in
+  the townhouse (z-fighting, seven times the triangles), and the copies of the other panels covered the hole one of them opened.
+
+  The blocks of a slab hang from its edges by its steel (`unheldSlabCells`, read by `unsupportedCells` for a part thin along y): a block that has no path of
+  standing blocks to the slab's edge comes down, a hole at a corner drops nothing that still has a way round it. `BREACH_GRID_CAP` and `thinAxisOf` are
+  exported so the house's breach view lays a large slab in the same merged units the world does, and decides that a part lies flat by the same rule. Blocks
+  of cast concrete laid bare stand 2 mm apart (`CAST_GAP`): drawn touching, their faces lay back to back in one plane.
+
+- c418774: Todo tipo de móvel da planta tem um uso do corpo ou diz por que não (`PLAN_FURNITURE_SEATS`, `PLAN_FURNITURE_WITHOUT_USE`, dívida que só diminui): o balanço e a sauna são para sentar, a espreguiçadeira para deitar, a banheira de imersão para sentar dentro, e `furnitureItems` entrega esses assentos ao host. A casa montada da planta também os oferece: o balanço, a sauna, a banheira e a espreguiçadeira viram alvo da casa (`InteractiveItem.seats` com o quadro da peça em `mount`, aviso "E: sentar"/"E: deitar"), e a área de teste leva o corpo pelo `ModuleHost.seating`.
+
+### Patch Changes
+
+- 3ff15c5: Os cenários que constroem toda tipologia (`floorplan_typologies`, `floorplan_construction_stages`) cedem o laço de eventos entre uma casa e a seguinte: a página não congela por minutos e o worker de teste responde ao vitest.
+- c418774: `FurnitureDef.material`: o corpo de um móvel da planta desenhado como "plain" passa a ser do material real que o catálogo diz (arbusto e árvore frutífera de folhagem, fonte, piscinas, jardineiras e canteiro de concreto, vaso de cerâmica, espelho de vidro, condensadora de aço), e não plástico moldado; `furnitureSpec` lê o material da entrada do catálogo.
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [a476260]
+- Updated dependencies [cde4203]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [9dab642]
+- Updated dependencies [da7db57]
+- Updated dependencies [61122e9]
+- Updated dependencies [b9a1ce3]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-destruction@0.37.0
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-interactables@0.12.0
+  - @adatechnology/game-shapes-three@0.5.0
+  - @adatechnology/game-floorplan-structure@5.0.0
+  - @adatechnology/game-floorplan@0.6.0
+  - @adatechnology/game-floorplan-residential@9.0.0
+  - @adatechnology/game-render-three@0.5.5
+  - @adatechnology/game-urban@0.7.10
+  - @adatechnology/game-floorplan-interactables@12.0.0
+  - @adatechnology/game-props3d@0.3.7
+
 ## 9.0.1
 
 ### Patch Changes

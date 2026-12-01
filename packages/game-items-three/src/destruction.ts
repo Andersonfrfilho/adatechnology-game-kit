@@ -142,6 +142,11 @@ export interface DestructionTagOptions {
   readonly powder?: { readonly color: number }
   /** three.js, for the shapes three only makes from scratch (a cylinder with rings on its ends: `tessellate.cylinder.capRings`). */
   readonly three?: typeof THREE_NS
+  /**
+   * The parts the item's data declares (`{ id, material, thickness? }` of the catalogue): an item of one part (`body`) is all of that material (a wine glass is glass, a
+   * detergent bottle plastic, a sponge foam), whatever tag the model or the simple shape was painted with. The data is the item's truth; the paint is only its look.
+   */
+  readonly parts?: readonly { readonly id: string; readonly material: string; readonly thickness?: number }[]
 }
 
 type CylinderParameters = { radiusTop: number; radiusBottom: number; height: number; openEnded: boolean; thetaStart: number; thetaLength: number }
@@ -255,6 +260,7 @@ export function tagForDestruction(root: THREE_NS.Object3D, options: DestructionT
     return
   }
   const rule = modelId !== undefined ? itemDestruction(modelId) : shapeId !== undefined ? shapeDestruction(shapeId) : undefined
+  const body = options.parts?.length === 1 ? options.parts[0] : undefined
   if (rule?.tessellate) tessellateShapes(root, rule.tessellate, three)
   const solid: THREE_NS.Mesh[] = []
   root.traverse((object) => {
@@ -267,6 +273,10 @@ export function tagForDestruction(root: THREE_NS.Object3D, options: DestructionT
     if (rule?.skinTags?.includes(tag)) {
       mesh.userData.destructionSkin = true
       return
+    }
+    if (body) {
+      mesh.userData.destructionMaterial = body.material
+      if (body.thickness !== undefined) mesh.userData.destructionThickness = body.thickness
     }
     if (rule?.hollow) mesh.userData.hollow = true
     if (powder) mesh.userData.destructionPowder = { color: powder.color }

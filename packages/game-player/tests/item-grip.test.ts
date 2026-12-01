@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { ITEM_GRIP, composePose, gripOfItem, handPoseOnItem, itemPoseInHand, rotateVector } from '../src'
+import { ITEM_GRIP, composePose, gripOfItem, handPoseOnItem, itemPoseInHand, quaternionOfBasis, rotateVector } from '../src'
 import type { Pose } from '../src'
 
 const close = (a: readonly number[], b: readonly number[], digits = 6): void => a.forEach((value, i) => expect(value).toBeCloseTo(b[i] ?? 0, digits))
@@ -54,5 +54,26 @@ describe('a hand closing on a thing', () => {
     close(composePose(back, grip.local).position, item.position)
     const dot = back.quaternion.reduce((sum, value, i) => sum + value * (HAND.quaternion[i] ?? 0), 0)
     expect(Math.abs(dot)).toBeCloseTo(1, 9)
+  })
+})
+
+describe('a thing with a carry handle hangs from the hand', () => {
+  it('a bucket taken by its bail hangs under the fist, upright, its bail in the palm', () => {
+    const handle = [0, 0.15, 0] as const
+    for (const hand of ['R', 'L'] as const) {
+      const grip = gripOfItem([0.28, 0.27, 0.28], hand, handle)
+      expect(grip.hanging).toBe(true)
+      // the hand as carried at the side: fingers ahead (-z), back of the hand out, the little finger down on the right (up on the left)
+      const fist = { position: [0, 0.8, 0] as [number, number, number], quaternion: quaternionOfBasis([0, 0, -1], hand === 'R' ? [1, 0, 0] : [-1, 0, 0], [0, hand === 'R' ? -1 : 1, 0]) }
+      const bucket = itemPoseInHand(fist, grip)
+      // the middle is under the hand by the height of the bail, and the bucket's own up is the world's up
+      expect(bucket.position[1]).toBeLessThan(0.8 - 0.13)
+      const [x, , z] = bucket.quaternion
+      expect(1 - 2 * (x * x + z * z)).toBeCloseTo(1, 5)
+    }
+  })
+
+  it('a thing with no handle is held round its body as before', () => {
+    expect(gripOfItem([0.07, 0.2, 0.07], 'R').hanging).toBeUndefined()
   })
 })

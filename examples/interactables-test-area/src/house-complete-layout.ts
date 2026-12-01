@@ -1,6 +1,7 @@
 // The layout of the whole-house area: every catalogue id of what a house of the kit can hold, each with its name on the floor in front of it. The goods the house
 // keeps (the pools of game-items-goods) lie on the items area's tables at the front; the household pieces and the furniture of the house plans stand in labelled
 // slots, line after line behind them; what hangs on a wall hangs on the room's target wall. Pure given the room's `measure` and names.
+import { TYPE_MAP } from '@adatechnology/game-floorplan-interactables'
 import { HOUSEHOLD_TYPES } from '@adatechnology/game-interactables-household'
 import { GOODS_HOUSE_POOLS } from '@adatechnology/game-items-goods'
 import { FINDS_TABLE_ID, ITEM_PREFIX } from '@adatechnology/game-items-three'
@@ -40,10 +41,17 @@ export const planCatalogueTypes = (): string[] => [...new Set(defaultFurnitureCa
 /** The furniture types of the house plans that draw as a piece of their own: the catalogue but the declared ones. */
 export const planFurnitureTypes = (): string[] => planCatalogueTypes().filter((type) => !(type in PLAN_FURNITURE_WITHOUT_PIECE))
 
+/**
+ * The furniture types the whole house lays as a piece of the plan: the ones a house draws as such. A type a house turns into an object of the household pack
+ * (`TYPE_MAP` of game-floorplan-interactables: a plan's fridge is the household fridge, with its doors and shelves) stands in the area as that household object,
+ * as the house builds it (CLAUDE.md §17), never as a second drawing of the same thing that opens nothing.
+ */
+export const houseFurnitureTypes = (): string[] => planFurnitureTypes().filter((type) => !(type in TYPE_MAP))
+
 export function houseCatalogue(): HouseCatalogue {
   const goods = new Set<string>()
   for (const pool of Object.values(GOODS_HOUSE_POOLS.pools)) for (const entry of pool) goods.add(`${ITEM_PREFIX}${entry.item}`)
-  return { household: [...HOUSEHOLD_TYPES], furniture: planFurnitureTypes().map((type) => `${PLAN_FURNITURE_PREFIX}${type}`), goods: [...goods] }
+  return { household: [...HOUSEHOLD_TYPES], furniture: houseFurnitureTypes().map((type) => `${PLAN_FURNITURE_PREFIX}${type}`), goods: [...goods] }
 }
 
 /** Every id of the catalogue, once. */

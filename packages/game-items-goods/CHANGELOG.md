@@ -1,5 +1,20 @@
 # @adatechnology/game-items-goods
 
+## 0.7.2
+
+### Patch Changes
+
+- c418774: O material que o catálogo declara é o material com que o item quebra: `tagForDestruction` lê as partes do item (`DrawableItem.parts`, `DestructionTagOptions.parts`) e um item de uma parte só é todo daquele material, seja qual for a tinta do modelo ou da forma simples (a taça e o copo são vidro, o frasco de detergente plástico, a esponja espuma, o chinelo borracha, o prato louça). O pacote de bens põe por baixo do item as partes do seu tipo (`tableware` é louça, `metal_can` aço), como já fazia com o lacre; o copo passa a ser de vidro.
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-items@0.7.2
+  - @adatechnology/game-fluids@0.7.3
+
 ## 0.7.1
 
 ### Patch Changes

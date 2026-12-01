@@ -16,7 +16,7 @@ import type { AdapterPlan, AddResult, BlockedFn, FloorplanAdapter, HouseholdKit,
 import type { LightBudget, LightHandle } from '@adatechnology/game-render-three'
 import type { BuildOptions, Damageable, House, HouseFleetDamageable, HousePart, HouseRenderer, HouseInteractable, LightingOptions } from './types.js'
 import type { BreachView, BreachViewOptions, DestructionCollider, HouseDestruction, HouseStructure } from './destruction/types.js'
-import type { DeferredQueue } from '@adatechnology/game-contracts'
+import type { DeferredQueue, ItemSeat } from '@adatechnology/game-contracts'
 import type { BoxCollider, DoorLeaf, ElectricalInfo, Flight, FurnitureApi, GutterConfig, Hex, HouseDoor, HouseItem, HouseRecord, HouseRoom, ItemRef, LightRequest, MirrorRecord, Mount, PieceRecord, RoofRect, SolarInfo, StairRecord, Three, TypeEntry, TypeTable, Vec3, WaterApi, WaterState } from './kernel-types.js'
 
 /** The procedural textures (`materials/textures`): what `cfg.textures` can replace. */
@@ -215,6 +215,12 @@ export interface InteractiveItem {
   noWall?: boolean
   /** Its public view (`house.interactables`). */
   pub?: HouseInteractable
+  /**
+   * Where a body sits or lies on it (a swing, a sauna's bench, a tub, a sun lounger: `planFurnitureSeats`), in the piece's own frame, with the frame in house
+   * coordinates (`mount`): the house only offers them, the host's seating (`ModuleHost.seating`) poses the body.
+   */
+  seats?: ItemSeat[]
+  mount?: { x: number; y: number; z: number; ry: number }
 }
 
 /** A piece of furniture that blocks walking: rotated rectangle on a floor (`-1`: the lot). */
