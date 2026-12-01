@@ -61,6 +61,8 @@ const isUnder = (o: THREE.Object3D, root: THREE.Object3D): boolean => {
 function partsInside(vehicle: THREE.Object3D, piv: THREE.Object3D, B: ZoneBox): THREE.Mesh[] {
   return meshesUnder(vehicle).filter((m) => {
     if (isUnder(m, piv) || m.userData.decal || m.userData.glass) return false
+    // the end of the dashboard (an air vent, its chrome ring) reaches into the box of a front door's zone: it is the cabin's, and stays on the dashboard
+    if (m.userData.cabin) return false
     const box = boxIn(m, vehicle)
     const c = box.getCenter(new THREE.Vector3())
     const s = box.getSize(new THREE.Vector3())

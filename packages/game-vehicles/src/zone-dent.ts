@@ -326,7 +326,8 @@ export function installZoneDent(kit: Kit) {
     const reach: DamageZone = region ? { ...z, box: region.bounds } : z
     const B = reach.box
     const T = dentTargets(c, reach, inv).filter(function (t) {
-      return !t.o.userData.glass && (t.deform || z.cutAll || z.anyMesh || (c.paints && c.paints.has(t.o.material as Material)))
+      // the cabin's furniture (and the glass grains lying on it) is no sheet of the body, even in a zone that cuts every mesh (`cutAll`, `anyMesh`)
+      return !t.o.userData.glass && !t.o.userData.cabin && (t.deform || z.cutAll || z.anyMesh || (c.paints && c.paints.has(t.o.material as Material)))
     })
     const pieces: PanelPiece[] = []
     const rel = new THREE.Matrix4()

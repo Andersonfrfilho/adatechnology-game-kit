@@ -197,6 +197,24 @@ nunca do nome da peça: a lente de um farol e uma peça chamada `window_switch` 
 (com os eventos reais de um tiro em **cada vidro dos 69 veículos**, blindados incluídos: laminado pede a lasca, temperado pede o estilhaço, uma vez) e `game-vfx/tests/vehicle-effects.test.ts` (nenhum pedaço maior que 5 mm). Print na sala: `revisao-carro/` dos arquivos
 do projeto (`antes-vidro-cacos-de-vitrine.png`, `depois-vidro-parabrisa-sem-cacos-de-vitrine.png`).
 
+## Porta aberta depois de quebrar o vidro: pontas de chapa no vão (2026-12-01)
+
+Atirando no vidro de uma porta e abrindo a porta depois, sobravam pontas de chapa da cor do carro no pé da coluna, a moldura do vidro ficava parada no ar
+e, na ambulância, dois grãos de vidro caídos no banco giravam junto com a porta. Com o vidro inteiro a mesma porta abria certo. Causa: a porta só é
+recortada da carroceria na primeira vez que abre (`takeSkin`, `destructible/visual.ts`), e o recorte **lia o vidro naquela hora** (`windowsOver`, que
+só enxerga vidro visível). Vidro quebrado está escondido, então a porta "não tinha vidro": o recorte parava no topo da zona de dano em vez da linha
+do vidro, uma faixa da pele da porta ficava na carroceria e a moldura e as borrachas do vidro não iam com a porta. O que uma folha é (onde é
+recortada, o que carrega) é um fato do modelo e não muda com o dano.
+
+Agora os vidros de cada porta, o vidro traseiro e as caixas deles são lidos uma vez, no veículo inteiro, quando a camada visual nasce (`leafGlass`,
+`leafGlassBox`, `paneBox`), e o recorte, as molduras e as faixas ao longo da lateral usam esses. Da mesma causa: peça da cabine (`userData.cabin`) e
+os grãos de vidro que caem no banco (agora marcados como da cabine em `glass-damage.ts`) nunca são seguidores de porta, pele de porta nem faixa da
+lateral (`followersIn`, `doorTrimIn`, `framesAround`, `cutStripsAcross`, `cutPanel`).
+
+Teste: `game-vehicles-fleet/tests/leaf-after-glass.test.ts`, nos 69 veículos: monta dois iguais, quebra todos os vidros de um, abre portas e tampa
+nos dois (`open_doors`, `open_trunk`) e exige a mesma chapa na carroceria e em cada folha, triângulo por triângulo. **No código antigo falha em 26
+dos 69.** Print na sala: `revisao-carro/antes-porta-apos-vidro-quebrado.png` e `depois-porta-apos-vidro-quebrado.png`.
+
 ## Interior: banco, painel e volante são peças (2026-12-01)
 
 Um tiro num banco não acontecia: o raio do tiro (`surfaceRay`) chegava na malha do banco e, como nenhuma peça do modelo era o banco, procurava a caixa

@@ -142,7 +142,7 @@
 "trainer_helicopter/intact":{"hash":"c31ecddf","objects":143},
 "trainer_helicopter/damaged":{"hash":"d8c33c37","objects":217},
 "turbine_helicopter/intact":{"hash":"e36b7c52","objects":169},
-"turbine_helicopter/damaged":{"hash":"444513e6","objects":270},
+"turbine_helicopter/damaged":{"hash":"d3ee0ece","objects":270},
 "police_helicopter/intact":{"hash":"8e41b14b","objects":250},
-"police_helicopter/damaged":{"hash":"53010c27","objects":363},
+"police_helicopter/damaged":{"hash":"e5f416f5","objects":363},
 "single_engine_plane/front_crash":{"hash":"fdf037ac","objects":216}}
