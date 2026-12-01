@@ -83,7 +83,7 @@ export class Enclosures implements Confiner {
   private readonly spaces = new Map<string, Space>()
   private list: Space[] = []
   private readonly random: RandomStream
-  readonly out: ConfineResult = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, d: 0 }
+  readonly out: ConfineResult = { x: 0.5, y: 0.5, z: 0.5, nx: 0.5, ny: 0.5, nz: 0.5, d: 0.5 }
   private readonly l0 = new Float64Array(3)
   private readonly l1 = new Float64Array(3)
   private readonly q = new Float64Array(3)

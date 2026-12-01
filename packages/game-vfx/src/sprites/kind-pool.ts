@@ -6,6 +6,11 @@ import type { ConfineMove, Confiner } from '../enclosures'
 const PAD_OF_SIZE = 0.35
 /** The step handed to the confiner, reused: eight numbers passed to a call are boxed on the heap, one object is not. */
 const STEP: ConfineMove = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5, pad: 0.5 }
+/**
+ * How far (m, across) a sprite goes before the ground under it is asked again: the host's `groundAt` takes and gives numbers across a call that is not inlined,
+ * each boxed on the heap, and the dust of a blast is hundreds of sprites drifting a few millimetres a frame over ground that changes over metres.
+ */
+const GROUND_RESAMPLE = 0.1
 /** A sprite's velocity as `slideInto` writes it, reused. */
 const VELOCITY = { vx: 0.5, vy: 0.5, vz: 0.5 }
 
@@ -95,6 +100,8 @@ export class SpriteKindPool {
   private readonly bounced: Uint8Array
   private readonly floor: Float32Array
   private readonly riseMul: Float32Array
+  /** The ground under each sprite as last asked (`GROUND_RESAMPLE`): x and z where it was asked, and its height. NaN x: not asked yet. */
+  private readonly ground: Float32Array
 
   constructor(
     readonly capacity: number,
@@ -124,6 +131,7 @@ export class SpriteKindPool {
     this.bounced = new Uint8Array(n)
     this.floor = new Float32Array(n)
     this.riseMul = new Float32Array(n)
+    this.ground = new Float32Array(n * 3)
   }
 
   spawn(kind: number, p: readonly number[], v: readonly number[], random: () => number, options?: SpriteSpawnOptions): void {
@@ -152,6 +160,7 @@ export class SpriteKindPool {
     this.bounced[i] = 0
     this.floor[i] = options?.floor ?? Number.NaN
     this.riseMul[i] = options?.rise ?? 1
+    this.ground[i * 3] = Number.NaN
     this.size[i] = this.size0[i]!
     this.alpha[i] = 0
   }
@@ -258,7 +267,7 @@ export class SpriteKindPool {
         STEP.x1 = x
         STEP.y1 = y
         STEP.z1 = z
-        STEP.pad = this.size0[i]! * lerp(1, def.grow, t) * PAD_OF_SIZE
+        STEP.pad = this.size0[i]! * (1 + (def.grow - 1) * t) * PAD_OF_SIZE
         if (confiner.confineMove(STEP, dt)) {
           const out = confiner.out
           x = out.x
@@ -275,7 +284,14 @@ export class SpriteKindPool {
       }
       if (def.ground !== 'none') {
         const own = this.floor[i]!
-        const gy = Number.isNaN(own) ? host.groundAt(x, z) + 0.005 : own
+        // the ground under it as last asked, asked again only once it went `GROUND_RESAMPLE` from there (written here, not in a method: numbers given back are boxed)
+        const ground = this.ground
+        if (Number.isNaN(own) && !(Math.abs(x - ground[i3]!) < GROUND_RESAMPLE && Math.abs(z - ground[i3 + 1]!) < GROUND_RESAMPLE)) {
+          ground[i3] = x
+          ground[i3 + 1] = z
+          ground[i3 + 2] = host.groundAt(x, z)
+        }
+        const gy = Number.isNaN(own) ? ground[i3 + 2]! + 0.005 : own
         if (y < gy) {
           if (def.ground === 'land') {
             const tag = this.tag[i]!

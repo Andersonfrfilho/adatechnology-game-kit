@@ -38,7 +38,8 @@ const SKIN = 0.005
 export class Solids {
   private readonly queries = new Map<string, VfxSolidQuery>()
   private list: VfxSolidQuery[] = []
-  private readonly hit: ConfineResult = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, d: 0 }
+  // fractions from the start: the fields hold fractions, and a field that held a whole number first boxes each fraction written to it
+  private readonly hit: ConfineResult = { x: 0.5, y: 0.5, z: 0.5, nx: 0.5, ny: 0.5, nz: 0.5, d: 0.5 }
 
   get empty(): boolean {
     return this.list.length === 0
@@ -68,8 +69,10 @@ export class Solids {
     const length = Math.sqrt(dx * dx + dy * dy + dz * dz)
     if (!(length > 0)) return false
     let nearest = Infinity
-    for (const query of this.list) {
-      if (!query(move, this.hit)) continue
+    // indexed, not `for...of`: the loop calls the host's query, which is not inlined, and an iterator kept across that call is a new object each step
+    const list = this.list
+    for (let index = 0; index < list.length; index++) {
+      if (!list[index]!(move, this.hit)) continue
       const reached = ((this.hit.x - move.x0) * dx + (this.hit.y - move.y0) * dy + (this.hit.z - move.z0) * dz) / length
       if (reached >= nearest) continue
       nearest = reached
