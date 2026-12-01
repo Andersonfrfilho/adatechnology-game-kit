@@ -27,7 +27,7 @@ import { BEAM_SPREAD, DISTORTION_BASE, distortionOf, FOOTPRINT_MAX_SAMPLES, FOOT
 import { analyzeWind, damperTuning, exposureOf, gustAt, makeGust, meanHeightFactor, resolveWind, shapeAt, stepSway, tensionCapacity } from './wind'
 import type { Gust, ResolvedWind, SwayState, SwaySystem, WindAnalysis, WindCase, WindPartInput } from './wind'
 import { JOINT_DEFAULTS, inferJoints, MATERIALS, partCapacity, partMass, partThickness, partVolume, fragility } from './materials'
-import { aabbOf, createRng, distanceToShape, quat, quatFromEuler, rayShape, rotateVec, shapeArea, shapeBound, shapeDims, surfacePoint, toLocal, toWorld, unrotateInto, rotateInto, quatMulInto, vec } from './math'
+import { aabbOf, createRng, distanceToShape, quat, quatFromEuler, rayShape, rotateVec, shapeArea, shapeBound, shapeDims, surfacePoint, toLocal, toWorld, vec } from './math'
 import type { DestructibleImpl } from './contracts'
 import { assemblyFlex } from './assembly-flex'
 import type { FlexJoint, FlexPart } from './assembly-flex'
@@ -56,8 +56,6 @@ const SHELL_YIELD_SHARE = 0.5
 const STEEL_YIELD_MPA = 250
 /** Rays of a box sweep start this far inside its face, so that a box touching a wall still sees it. */
 const SWEEP_BACK = 0.01
-/** The options of a ray that names none: one object for every such ray (rays run by the hundred per frame). */
-const NO_RAY_OPTIONS: RaycastOptions = Object.freeze({})
 
 /** Where the rays of a box sweep leave from: a grid on each face the box moves toward. */
 function sweepOrigins(box: { readonly min: Vec3; readonly max: Vec3 }, d: Vec3, spacing: number): Vec3[] {
@@ -2697,28 +2695,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   interface PartRay { t0: number; t1: number; n: Vec3 }
-  /** A part spec's rotation as a quaternion, made once per spec (part specs are never written after `add`): a ray tries every part of a hosted body it nears. */
-  const specTurns = new WeakMap<PartSpec, Quat>()
-  const specTurn = (ps: PartSpec): Quat => {
-    let q = specTurns.get(ps)
-    if (!q) {
-      q = quatFromEuler(...(ps.rotation ?? [0, 0, 0]))
-      specTurns.set(ps, q)
-    }
-    return q
-  }
-
-  // the part's frame for `rayPartRaw`, written over by each part tried (a ray tries hundreds a frame and meets few): read only during the call
-  const partCentre: Vec3 = [0, 0, 0]
-  const partTurn: Quat = [0, 0, 0, 1]
-  const partFrom: Vec3 = [0, 0, 0]
-  const partAlong: Vec3 = [0, 0, 0]
   const rayPartRaw = (pos: Vec3, rot: Quat, spec: PartSpec, pq: Quat, origin: Vec3, d: Vec3, lp: Vec3 = spec.position): PartRay | null => {
-    // the same arithmetic as toWorld, quat.mul, quat.conjugate and rotateVec, into the arrays above: nothing is made for a part the ray misses
-    const r0 = rotateInto(rot, lp[0], lp[1], lp[2], partCentre)
-    const cx = r0[0] + pos[0], cy = r0[1] + pos[1], cz = r0[2] + pos[2]
-    const q = quatMulInto(rot, pq, partTurn)
-    const r = rayShape(spec.shape, unrotateInto(q, origin[0] - cx, origin[1] - cy, origin[2] - cz, partFrom), unrotateInto(q, d[0], d[1], d[2], partAlong))
+    const c = toWorld(pos, rot, lp)
+    const q = quat.mul(rot, pq)
+    const qi = quat.conjugate(q)
+    const r = rayShape(spec.shape, rotateVec(qi, vec.sub(origin, c)), rotateVec(qi, d))
     return r ? { t0: r.t0, t1: r.t1, n: rotateVec(q, r.n0) } : null
   }
   const rayPart = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3): PartRay | null => rayPartRaw(o.st.position, o.st.rotation, p.spec, p.q, origin, d, p.pos)
@@ -2726,10 +2707,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /** Metres added to a part's bounding sphere before a ray is tried against it, so a ray grazing a box's corner is never culled by rounding. */
   const PART_BOUND_SLACK = 1e-6
   const raySphereMiss = (origin: Vec3, d: Vec3, c: Vec3, r: number, maxDist: number): boolean => {
-    // without allocating: it runs for every object a ray may meet
-    const x = origin[0] - c[0], y = origin[1] - c[1], z = origin[2] - c[2]
-    const b = x * d[0] + y * d[1] + z * d[2]
-    const cc = x * x + y * y + z * z - r * r
+    const oc = vec.sub(origin, c)
+    const b = vec.dot(oc, d)
+    const cc = vec.dot(oc, oc) - r * r
     if (cc > 0 && b > 0) return true
     const disc = b * b - cc
     if (disc < 0) return true
@@ -2765,7 +2745,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /** The world box of a part of a hosted body, as `rayPartRaw` places it (its pose override, else the spec's position and rotation). */
   const implPartBox = (im: ImplRT, ps: PartSpec): SweepBounds => {
     const ov = im.poses.get(ps.id)
-    return aabbOf(ps.shape, toWorld(im.position, im.rotation, ov?.pos ?? ps.position), quat.mul(im.rotation, ov?.q ?? specTurn(ps)))
+    return aabbOf(ps.shape, toWorld(im.position, im.rotation, ov?.pos ?? ps.position), quat.mul(im.rotation, ov?.q ?? quatFromEuler(...(ps.rotation ?? [0, 0, 0]))))
   }
 
   /**
@@ -2941,13 +2921,6 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   const metObjects: ObjRT[] = []
   const rayObjects: ObjRT[] = []
 
-  const bySlot = (a: ObjRT, b: ObjRT): number => slots.get(a.id)! - slots.get(b.id)!
-  /** The part of an object by id, without a closure. */
-  const partOf = (o: ObjRT | undefined, part: string): PartRT | undefined => {
-    if (o) for (const p of o.parts) if (p.spec.id === part) return p
-    return undefined
-  }
-
   /** The objects a ray may meet, in the order `objects` holds them, so a tie goes to the same object as the scan of all of them; null when the scan of all is the cheaper way. */
   const candidatesOf = (hook: RayBroadPhase): ObjRT[] | null => {
     const asked = hook.candidates
@@ -2964,7 +2937,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const o = objects.get(id)
       if (o && asked.covers(id)) metObjects.push(o)
     }
-    metObjects.sort(bySlot)
+    metObjects.sort((a, b) => slots.get(a.id)! - slots.get(b.id)!)
     rayObjects.length = 0
     let m = 0
     let u = 0
@@ -2977,7 +2950,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   // `drawn`: a round, which lands where the part is drawn (`setSurfaceTracer`); every other ray (aim, reach, sight) keeps the shapes
   // `passed`: the cut bands of members the ray goes through on its way (a round meets the bars bared there, `severBars`)
-  const raycastInternal = (origin: Vec3, dir: Vec3, maxDist: number, ignore?: Set<string>, worldOnly = false, precise = false, skip: RaycastOptions = NO_RAY_OPTIONS, scope?: RayScope, drawn = false, passed?: PassedCut[]): (RayHit & { pathLen: number }) | null => {
+  const raycastInternal = (origin: Vec3, dir: Vec3, maxDist: number, ignore?: Set<string>, worldOnly = false, precise = false, skip: RaycastOptions = {}, scope?: RayScope, drawn = false, passed?: PassedCut[]): (RayHit & { pathLen: number }) | null => {
     const d = vec.normalize(dir)
     // the sweep's scope is its own broad phase; the engine's answers for every other ray
     const asked = rayBroad && !scope && rayBroad.begin(origin, d, maxDist) ? rayBroad : null
@@ -2986,18 +2959,15 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const minRadius = skip.minObjectRadius ?? 0
     let best: (RayHit & { pathLen: number }) | null = null
     const counts = sweepCounts
-    const rayLo: Vec3 = [0, 0, 0]
-    const rayLd: Vec3 = [0, 0, 0]
     for (const o of scope ? scope.objects : (candidates ?? objects.values())) {
       if (counts) counts.objectVisits++
       if ((skip.skipLoose && o.loose) || o.br < minRadius) continue
       if (outside && !outside.mayMeet(o.id)) continue
       if (raySphereMiss(origin, d, worldCentreOf(o), o.br, best ? Math.min(maxDist, best.distance) : maxDist)) continue
       // the ray in the object's frame, so each part is first tried against its bounding sphere there: a house of a thousand bricks turns a handful
-      // into the ray's own two arrays (made once per ray, not per object): read only while this object's parts are tried
-      const q = o.st.rotation, at = o.st.position
-      const lo = unrotateInto(q, origin[0] - at[0], origin[1] - at[1], origin[2] - at[2], rayLo)
-      const ld = unrotateInto(q, d[0], d[1], d[2], rayLd)
+      const qi = quat.conjugate(o.st.rotation)
+      const lo = rotateVec(qi, vec.sub(origin, o.st.position))
+      const ld = rotateVec(qi, d)
       // the sweep's probe counts every part it visits: it keeps the plain scan
       for (const p of scope?.parts.get(o) ?? (counts ? o.parts : partsAlong(o, lo, ld, maxDist))) {
         if (counts) counts.partVisits++
@@ -3069,7 +3039,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           counts.shapeTested.add(im.impl.id)
         }
         const ov = im.poses.get(ps.id)
-        const r = rayPartRaw(im.position, im.rotation, ps, ov?.q ?? specTurn(ps), origin, d, ov?.pos)
+        const r = rayPartRaw(im.position, im.rotation, ps, ov?.q ?? quatFromEuler(...(ps.rotation ?? [0, 0, 0])), origin, d, ov?.pos)
         if (!r || r.t1 < 0 || r.t0 > maxDist) continue
         if (r.t0 < 0) {
           // from inside a box (a round in the cabin): only the impl's own surface says what it meets
@@ -6948,7 +6918,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const ignore = ignoredParts?.length ? new Set(ignoredParts.map((ignored) => `${ignored.object}\0${ignored.part}`)) : undefined
       const r = raycastInternal(origin, direction, maxDistance, ignore, false, true, options)
       if (!r) return null
-      const terrain = partOf(objects.get(r.object), r.part)?.spec.tags?.includes('terrain') === true
+      const terrain = objects.get(r.object)?.parts.find((p) => p.spec.id === r.part)?.spec.tags?.includes('terrain') === true
       return { object: r.object, part: r.part, point: r.point, normal: r.normal, distance: r.distance, ...(terrain ? { terrain: true as const } : {}) }
     },
     sweepBox(box, direction, distance, options = {}) {

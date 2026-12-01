@@ -1,8 +1,6 @@
 import type { Vec3 } from '@adatechnology/game-contracts'
 
 /** A part as the ray sees it first: its bounding sphere in the object's frame. */
-const ascending = (a: number, b: number): number => a - b
-
 export type PartSphere = { readonly pos: Vec3; readonly bound: number }
 
 /** The parts whose spheres a ray segment may meet, as indices into the list the grid was built from, in ascending order. */
@@ -133,7 +131,7 @@ export function buildPartGrid(parts: readonly PartSphere[], slack: number): Part
           nz += ez
         }
       }
-      if (out.length > 1) out.sort(ascending)
+      if (out.length > 1) out.sort((a, b) => a - b)
     },
   }
 }
