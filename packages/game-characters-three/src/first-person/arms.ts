@@ -6,6 +6,7 @@ import type { HandPose } from '@adatechnology/game-contracts'
 import playerPreset from '../presets/player-avatar.json'
 import preset from '../presets/first-person-arms.json'
 import type { Three, THREE_NS } from '../three'
+import { createFoamClusters } from '../player/body-foam'
 import { createHandMesh } from './hand'
 import type { HandMesh } from './hand'
 import { ARM_JOINT_LIMITS, limitHandToForearm, wristAllowedForearm, wristAnglesOf, wristReachOf } from '../joint-limits'
@@ -41,6 +42,9 @@ const FOOT_LENGTH = 0.24
 
 const FOOT_SHOWN = 0.001
 
+/** The forearm's foam, back from the middle of the palm toward the elbow along the hand's x (wrist to knuckles), and its spread along the forearm (m). */
+const FOREARM_FOAM_BACK = 0.15
+const FOREARM_FOAM_SPREAD = [0.09, 0.03, 0.03] as const
 /** An idle hand drops this far (m) below its rest place and is not drawn once it is out of the view; it goes at `AWAY_OUT` per second and comes back at `AWAY_IN`. */
 const AWAY_DROP = 0.55
 const AWAY_OUT = 7
@@ -216,6 +220,13 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     elbow.name = `first-person-elbow-${side}`
     arms[side] = { side, sign, hand, anchor, upper, fore, cuff, elbow, shown: newPose(THREE), from: newPose(THREE), mode: null, blend: 1, drawn: newPose(THREE), joints: { shoulder: new THREE.Vector3(), elbow: new THREE.Vector3(), wrist: new THREE.Vector3() }, away: options.hideWhenIdle ? 1 : 0 }
   }
+
+  // foam while washing, on the hands and on the left forearm (the arm that does not hold the soap), like the body's: the body's own arms are hidden from the eye
+  const foam = createFoamClusters(THREE, [
+    { surface: 'hands', anchor: arms.R.anchor, centre: new THREE.Vector3(0, 0, 0) },
+    { surface: 'hands', anchor: arms.L.anchor, centre: new THREE.Vector3(0, 0, 0) },
+    { surface: 'arms', anchor: arms.L.anchor, centre: new THREE.Vector3(-FOREARM_FOAM_BACK, 0, 0), spread: FOREARM_FOAM_SPREAD },
+  ])
 
   // the right leg, shown only while a kick holds it: a trouser, a knee, a trouser, a shoe
   const leg = new THREE.Group()
@@ -490,6 +501,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     },
     update(dt, state) {
       const { camera } = state
+      foam.update(state.foam)
       contact = state.contact
       camera.updateWorldMatrix(true, false)
       camera.matrixWorld.decompose(camPosition, camQuaternion, camScale)
@@ -586,9 +598,11 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
       const pose = arms[side].drawn
       return { position: pose.p.clone(), quaternion: pose.q.clone(), grip: pose.grip }
     },
+    foam: () => foam.shown(),
     dispose() {
       run = null
       listeners.clear()
+      foam.dispose()
       for (const arm of Object.values(arms)) arm.hand.dispose()
       for (const geometry of geometries) geometry.dispose()
       for (const material of Object.values(materials)) material.dispose()

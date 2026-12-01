@@ -1621,7 +1621,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /** The first-person arms take the hands of the tool, on the first-person layer, every frame the eye is the view. */
   const updateFirstPersonArms = (dt: number): void => {
     if (!firstPersonArms || cameraMode !== 'first') return
-    firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch })
+    firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch, foam: roomItems.bodyFoam() })
     // a strike's clip carries the drawn hand (a punch with brass knuckles): the tool goes with it; read after the arms are drawn, never the last frame's hand
     if (lastHand.stance === 'hold') reseat(lastHand.targets, lent.drawnHand(firstPersonArms, 'R'))
     firstPersonArms.root.traverse((node) => node.layers.set(FIRST_PERSON_LAYER))
@@ -1682,7 +1682,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     avatar.root.position.set(x, player.drawnFeet, z)
     avatar.root.rotation.set(0, seating.bodyYaw(player.yaw) + Math.PI, 0) // seated, the body keeps the seat's facing while the view turns; the body's front is +z (the three.js way, as the catalogue items), the view looks down -z at yaw 0
     avatarState.clipRate = scheduler.timeScale
-    // the body foam (`roomItems.bodyFoam()`) goes here as `foam` once the avatar's state carries it (AvatarUpdate.foam of game-characters-three)
+    avatarState.foam = roomItems.bodyFoam()
     avatar.update(dt, avatarState)
     avatar.root.updateMatrixWorld(true)
     placeEye(true)

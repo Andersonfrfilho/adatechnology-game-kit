@@ -12,7 +12,8 @@ const WASHERS = ['sink_kitchen', 'utility_sink'] as const
 const REST = 0.008
 
 const usesOf = (type: string): UseSpec[] => build(type).spec.uses ?? []
-const washOf = (type: string): WashUseSpec | undefined => usesOf(type).find((u): u is WashUseSpec => u.do === 'wash')
+// the dish wash of a sink (a washbasin also washes the hands and the teeth, which wash no dishes)
+const washOf = (type: string): WashUseSpec | undefined => usesOf(type).find((u): u is WashUseSpec => u.do === 'wash' && u.dishes !== undefined)
 
 /** The drawn box whose top the point stands on (its top just under the point, the point over it), if any. */
 function standsOn(type: string, spot: Vec3): boolean {

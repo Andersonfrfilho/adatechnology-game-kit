@@ -40,6 +40,8 @@ export const locales: Record<FluidLocale, FluidStrings> = {
       mud: 'mud',
       coolant: 'coolant',
       brake_fluid: 'brake fluid',
+      shampoo: 'shampoo',
+      toothpaste: 'toothpaste',
     },
     events: {
       fill: 'filled',
@@ -86,6 +88,8 @@ export const locales: Record<FluidLocale, FluidStrings> = {
       mud: 'lama',
       coolant: 'líquido de arrefecimento',
       brake_fluid: 'fluido de freio',
+      shampoo: 'xampu',
+      toothpaste: 'pasta de dente',
     },
     events: {
       fill: 'encheu',

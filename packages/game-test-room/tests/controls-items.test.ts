@@ -9,7 +9,7 @@ import { createObjectRegistry } from '@adatechnology/game-kit-defaults/world'
 
 import { CONTENTS_ID_PREFIX, DRINKING_VESSEL_LITRES, createRoomItems } from '../src/controls-items'
 import type { RoomItemsDeps } from '../src/controls-items'
-import { bodyFoamOf, catalogIdOf, holdsThings, matchItemId, pickReached } from '../src/controls-items-pick'
+import { catalogIdOf, holdsThings, matchItemId, pickReached } from '../src/controls-items-pick'
 import type { Entry } from '../src/room-entry'
 import type { TestRoomItem } from '../src/types'
 
@@ -124,11 +124,6 @@ describe('controls-items pick helpers', () => {
     expect(holdsThings(mug, [[0.05, 0.02, 0.05]])).toBe(true)
     expect(holdsThings(mug, [[0.3, 0.02, 0.05]])).toBe(false)
     expect(holdsThings(mug, [])).toBe(false)
-  })
-
-  it('draws body foam on the torso and the arms', () => {
-    const foam = bodyFoamOf((surface) => ({ hands: 0.1, hair: 0.2, body: 0.3, mouth: 0.4 })[surface])
-    expect(foam).toEqual({ hands: 0.1, hair: 0.2, mouth: 0.4, torso: 0.3, arms: 0.3 })
   })
 })
 

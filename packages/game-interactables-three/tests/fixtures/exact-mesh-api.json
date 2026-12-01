@@ -707,10 +707,10 @@
   ]
  },
  "household/shower:high": {
-  "hash": "44058ce6",
+  "hash": "c5d48c34",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh e3e15edf",
+   "0/0 Mesh 231de919",
    "0/1 Mesh a7ed54ee",
    "0/2 Mesh 5b979c3e",
    "0/3 Group 820fbf8",
@@ -1840,10 +1840,10 @@
   ]
  },
  "household/shower:game": {
-  "hash": "12f84c38",
+  "hash": "bd94984",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 948ed40c",
+   "0/0 Mesh 260248c4",
    "0/1 Mesh 63a3a91e",
    "0/2 Group e7a6518b",
    "0/2/0 Mesh b85cfa8d",

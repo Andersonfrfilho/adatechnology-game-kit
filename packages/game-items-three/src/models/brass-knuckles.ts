@@ -1,4 +1,4 @@
-import type { ItemModelBuilder } from './registry'
+import type { ItemModelBuilder } from './builder'
 
 const RINGS = [-0.455, -0.155, 0.155, 0.455]
 
