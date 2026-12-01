@@ -7,14 +7,15 @@ const REST = { position: [0, 1.1, -0.3] as [number, number, number], quaternion:
 
 function setup(holding = { R: false, L: false }, start: [number, number] = [0, 0]) {
   const feet: [number, number] = [...start]
+  const stoops: boolean[] = []
   const hands = createGestureHands({
     shoulder: (hand) => [feet[0] + (hand === 'R' ? 0.2 : -0.2), 1.45, feet[1]],
     restOf: () => REST,
     holding: () => holding,
     yaw: () => 0,
-    body: { at: () => feet, moveBy: (dx, dz) => ((feet[0] += dx), (feet[1] += dz)), face: () => undefined },
+    body: { at: () => feet, moveBy: (dx, dz) => ((feet[0] += dx), (feet[1] += dz)), face: () => undefined, stoop: (on) => void stoops.push(on) },
   })
-  return { hands, feet }
+  return { hands, feet, stoops }
 }
 
 describe('the room plays the gesture of a control with the free hand (CLAUDE.md §18)', () => {
@@ -54,6 +55,17 @@ describe('the room plays the gesture of a control with the free hand (CLAUDE.md 
     expect(hands.hand).toBe('L')
     expect(merged?.R).toBe(gun.R)
     expect(merged?.L).toBeTruthy()
+  })
+
+  it("a stove's knob low on its front: the body stoops for it and stands up again after; a switch at the shoulder's height does not", () => {
+    const low = setup()
+    low.hands.start({ gesture: 'turn', at: () => [0.2, 0.81, -0.45], onAct: () => undefined })
+    for (let k = 0; k < 120 && low.hands.busy; k++) low.hands.step(1 / 60)
+    expect(low.stoops).toEqual([true, false])
+    const high = setup()
+    high.hands.start({ gesture: 'flip', at: () => [0.2, 1.3, -0.45], onAct: () => undefined })
+    for (let k = 0; k < 120 && high.hands.busy; k++) high.hands.step(1 / 60)
+    expect(high.stoops.filter(Boolean)).toEqual([])
   })
 
   it('one gesture at a time', () => {

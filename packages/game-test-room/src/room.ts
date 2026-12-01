@@ -1791,6 +1791,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     body: {
       at: () => [player.x, player.z],
       moveBy: (dx, dz) => player.moveBy(dx, dz),
+      stoop: (on) => player.stoop(on),
       face: (point, k) => {
         const yaw = Math.atan2(-(point[0] - player.x), -(point[2] - player.z))
         const turn = Math.atan2(Math.sin(yaw - player.yaw), Math.cos(yaw - player.yaw))

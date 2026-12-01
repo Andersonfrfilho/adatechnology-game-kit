@@ -24,6 +24,8 @@ export interface GestureHandDeps {
     moveBy(dx: number, dz: number): void
     /** Turns the head and the body a share `k` (0..1) of the way toward the point. */
     face(point: Vec3, k: number): void
+    /** Stoops while `on`: the hand reaches something lower than the arm reaches standing (a stove's knob). */
+    stoop?(on: boolean): void
   }
 }
 
@@ -32,6 +34,8 @@ const STAND_OFF = 0.5
 const STEP_SPEED = 2.5
 const MAX_WALK_SECONDS = 1.5
 const TURN_RATE = 8
+/** How far under the shoulder a point is before the body stoops to reach it, metres (an arm hanging down and a little forward reaches about this low). */
+const STOOP_BELOW = 0.5
 
 export interface GestureStart {
   readonly gesture: BodyGesture
@@ -91,6 +95,9 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
       if (!deps.shoulder(hand)) return false
       const timeline = createGestureTimeline(start.gesture)
       going = { start, hand, timeline, progress: timeline.advance(0), walked: 0, there: false }
+      // a point under the reach of the arm hanging from the shoulder standing: the body stoops for it
+      const shoulder = deps.shoulder(hand)
+      if (shoulder && shoulder[1] - start.at()[1] > STOOP_BELOW) deps.body?.stoop?.(true)
       return true
     },
     step(dt) {
@@ -102,7 +109,10 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
       }
       now.progress = now.timeline.advance(dt)
       if (now.progress.acted) now.start.onAct()
-      if (now.progress.done && going === now) going = null
+      if (now.progress.done && going === now) {
+        going = null
+        deps.body?.stoop?.(false)
+      }
     },
     targets(base) {
       if (!going) return base
@@ -120,6 +130,7 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
     },
     cancel() {
       going = null
+      deps.body?.stoop?.(false)
     },
   }
 }
