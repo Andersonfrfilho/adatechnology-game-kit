@@ -2102,7 +2102,13 @@
     "kind": "tableware"
   },
   "cup": {
-    "kind": "tableware"
+    "kind": "tableware",
+    "container": {
+      "capacityLiters": 0.3
+    },
+    "estimated": [
+      "container"
+    ]
   },
   "cutlery": {
     "kind": "tool"
@@ -2735,8 +2741,12 @@
         "thickness": 0.002
       }
     ],
+    "container": {
+      "capacityLiters": 0.35
+    },
     "estimated": [
-      "parts"
+      "parts",
+      "container"
     ]
   },
   "book": {
