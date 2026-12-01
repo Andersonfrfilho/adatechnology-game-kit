@@ -25,7 +25,7 @@ import type { PieceSpan, RestingLoad } from './engine-load'
 import { createEngineRayBroadPhase } from './engine-rays'
 import { EngineStatics } from './engine-statics'
 import type { StaticSolid } from './engine-statics'
-import { HINGE_RELEASE } from './internal'
+import { HINGE_RELEASE, isStillMotion } from './internal'
 import type { PartBox, PieceBody, PieceRound, PieceSweepHit } from './internal'
 import type { GroundTileInfo } from './types'
 import { mergeFlushBoxes } from './merge-flush-boxes'
@@ -170,8 +170,6 @@ const GROUND: Material = { frictionStatic: MU_STATIC, frictionDynamic: MU_DYNAMI
  */
 const tileRollingAt = (rollingAt: (x: number, z: number) => number | undefined, x: number, z: number): number | undefined =>
   rollingAt((Math.floor(x / TILE) + 0.5) * TILE, (Math.floor(z / TILE) + 0.5) * TILE)
-const STILL_SPEED = 0.12
-const STILL_SPIN = 0.45
 const HARD_LANDING = 3
 const SLAM_MIN_SPEED = 2
 const SLAM_BOUNCE = 0.2
@@ -225,6 +223,8 @@ const PUSH_SPIN = 0.3
 /** Corners this close (m) to the lowest one are what it stands on. */
 /** Seconds a slow piece must have been, at every step, faster than ever since it was last fast or asleep to be a fall that is starting, not a piece at rest: half the time a still one takes to sleep (`SLEEP_AFTER`), so the sleep never comes first. */
 const GAINING_SECONDS = 0.25
+/** A piece taken as a point: `isStillMotion` then reads its middle and its turn alone. */
+const NO_REACH: readonly number[] = [0, 0, 0]
 const STEADY_TURN = 0.1
 const STEADY_SECONDS = 1.5
 /** A piece on a narrow support that has not turned for this long (s) is propped by something its contact points do not read as support (a tent of two plates on their edges). */
@@ -1998,8 +1998,12 @@ export class EnginePieces {
     const off = this.v.copy(b.centerV).applyQuaternion(b.root.quaternion)
     b.root.position.set(pos[0] - off.x, pos[1] - off.y, pos[2] - off.z)
     b.root.updateMatrixWorld(true)
+    let swinging = false
     if (!b.sleeping) {
-      const still = b.onGround && !b.tipping && Math.hypot(v[0], v[1], v[2]) < STILL_SPEED && Math.hypot(w[0], w[1], w[2]) < STILL_SPIN
+      const still = b.onGround && !b.tipping && isStillMotion(v, w, b.halfExtents, b.root.quaternion)
+      // slow at its middle while its ends still move: the engine reads three points near the middle of a piece and puts a long one to sleep half-way through a slow
+      // rock (a table 4.4 m long on two legs, 4 cm of sway at its end in half a second), a leg in the air. It is kept awake as a fall that is starting is
+      swinging = b.onGround && !b.tipping && !still && isStillMotion(v, w, NO_REACH)
       // slow, but at every step for `GAINING_SECONDS` faster than it has been since it was last fast or asleep: a fall that is starting (a table going over under
       // what stands on it), not a piece coming to rest (one that rocks as it settles never passes the swing before)
       const motion = v[0] * v[0] + v[1] * v[1] + v[2] * v[2] + w[0] * w[0] + w[1] * w[1] + w[2] * w[2]
@@ -2017,7 +2021,7 @@ export class EnginePieces {
     }
     // only what the kit changed goes back: writing the pose wakes the body and starts its sleep timer again; so does one that is starting to fall too slowly yet for the engine
     // to tell it from one at rest (`gaining`), which must not sleep on the way
-    if (moved || (b.gaining && !b.sleeping)) this.world.setPose(link.id, pos, [this.pose[3], this.pose[4], this.pose[5], this.pose[6]], true)
+    if (moved || ((b.gaining || swinging) && !b.sleeping)) this.world.setPose(link.id, pos, [this.pose[3], this.pose[4], this.pose[5], this.pose[6]], true)
     if (moved) this.world.setVelocity(link.id, [v[0], v[1], v[2]], [w[0], w[1], w[2]])
     // what is written back is what the next update compares against: a change from outside differs from it
     link.pos[0] = pos[0]

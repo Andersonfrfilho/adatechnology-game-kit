@@ -18,7 +18,8 @@ export type { DamageableKind, DamageableMaterial, DamageableSide } from './damag
 export { hash, clamp, smooth, rng, strHash } from './util'
 export { FINISH_DETAIL, SHUT_LINE_LIFT, SHUT_LINE_RADIUS, isFinishDetail, markFinishDetail, shutLinePoints } from './shut-line'
 export type { SideHit } from './shut-line'
-export { PLUME_PUFFS, SMOKE_LOOKS, SMOKE_WIND, SmokeCause, engineBayVent, smokeCauseOfEmitter, smokePuff, smokeRate } from './engine-smoke'
+export { PLUME_PUFFS, SHELL_FIRE, SMOKE_LOOKS, SMOKE_WIND, SmokeCause, UNDER_LID, burnShare, engineBayVent, smokeCauseOfEmitter, smokePuff, smokeRate, underLid } from './engine-smoke'
+export type { EngineBay } from './engine-smoke'
 export type { BayBox, SmokeLook, SmokePuff, SmokePuffParams } from './engine-smoke'
 export type {
   Band,
@@ -68,7 +69,7 @@ export type { StrayLamp } from './stray-lamps'
 export { strayLampsOf } from './stray-lamps'
 export { DOOR_SHELL_DEPTH, DOOR_SHELL_MAX_DEPTH, DOOR_SHELL_MIN_DEPTH, doorShell, openEdgeCount } from './destructible/door-shell'
 export type { DoorShellParams, DoorShellResult } from './destructible/door-shell'
-export { ARMOUR_LEVELS, armourLevelOf, CRASH_RULES, crashDeltaV, crashVehicle, createCreaseQueue, createVehicleDestructible, buildVehicleItem, buildVehicleModel, JOINT_RULES, cabinEnclosure, cabinBoxOf, swingOf, CABIN_LEAK, createVehicleRainCover, RAIN_MOVE_STEP, RAIN_OPENING_DIAMETER, RAIN_TURN_STEP } from './destructible'
+export { ARMOUR_LEVELS, armourLevelOf, CRASH_RULES, crashDeltaV, crashVehicle, createCreaseQueue, createVehicleDestructible, buildVehicleItem, buildVehicleModel, JOINT_RULES, trackCabinEnclosure, trackBayEnclosure, bayEnclosure, bayBoxOf, BAY_LEAK, cabinEnclosure, cabinBoxOf, swingOf, CABIN_LEAK, createVehicleRainCover, RAIN_MOVE_STEP, RAIN_OPENING_DIAMETER, RAIN_TURN_STEP } from './destructible'
 export type {
   DriveReport,
   ArmourLevel,
@@ -79,6 +80,7 @@ export type {
   CabinBox,
   CabinEnclosureOptions,
   CabinSource,
+  TrackedCabin,
   VehicleRainCover,
   VehicleRainCoverOptions,
   CreaseQueue,

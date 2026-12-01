@@ -8871,6 +8871,12 @@
         "material": "glass",
         "thickness": 0.003
       }
+    ],
+    "container": {
+      "capacityLiters": 0.3
+    },
+    "estimated": [
+      "container"
     ]
   },
   {
@@ -8974,7 +8980,7 @@
     ],
     "fluid": {
       "liquid": "shampoo",
-      "liters": 0.35
+      "liters": 0.3
     }
   },
   {
@@ -9130,11 +9136,20 @@
     ],
     "estimated": [
       "parts",
-      "fluid"
+      "fluid",
+      "consumable"
     ],
     "fluid": {
       "liquid": "detergent",
-      "liters": 0.5
+      "liters": 0.45
+    },
+    "consumable": {
+      "form": "liquid",
+      "unit": "ml",
+      "amount": 450,
+      "dose": 5,
+      "emptyKg": 0.03,
+      "density": 1.03
     }
   },
   {
@@ -10651,8 +10666,12 @@
         "thickness": 0.002
       }
     ],
+    "container": {
+      "capacityLiters": 0.35
+    },
     "estimated": [
-      "parts"
+      "parts",
+      "container"
     ]
   },
   {

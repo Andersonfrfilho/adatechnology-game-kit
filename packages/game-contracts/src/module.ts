@@ -26,6 +26,32 @@ export interface ModuleItemFluid {
   offset?: Vec3
 }
 
+/**
+ * How an item shows being washed (`TestableItem.wash`): `dirt` draws the food left on it (0 clean to 1 caked), `foam` the foam scrubbed onto it (0 none to 1
+ * covered). The host keeps both numbers and calls these on each change; the item draws them on the root its `build` returned.
+ */
+export interface ModuleItemWash {
+  dirt?(root: unknown, dirt: number): void
+  foam?(root: unknown, amount: number): void
+}
+
+/**
+ * What an item spends a little of at each use (a bottle of dish soap, a bar of soap, a tube of toothpaste), the same shape as `ConsumableSpec` of game-items: the
+ * host keeps what is left per item and takes a dose at each use (`ItemControlsHost.takeDose`).
+ */
+export interface ModuleItemConsumable {
+  readonly form: 'bar' | 'liquid' | 'paste'
+  readonly unit: 'g' | 'ml'
+  /** What it holds when new, in `unit`. */
+  readonly amount: number
+  /** What one use takes, in `unit`. */
+  readonly dose: number
+  /** Kilograms of the packaging with nothing left; 0 for a bar. */
+  readonly emptyKg: number
+  /** Kilograms per litre of a liquid or paste; water's 1 when missing. */
+  readonly density?: number
+}
+
 /** A closed container the player opens before eating or drinking it (a food tin, a drink can): the seal, and how the item looks open. */
 export interface ModuleItemSeal extends SealSpec {
   /** Draws the item opened: gets the root `build` returned (the cut lid of a tin, the mouth of a can). */
@@ -63,6 +89,8 @@ export interface ItemSeat {
   pos: Vec3
   /** Facing of the body, relative to the item. */
   ry: number
+  /** How far the backrest leans back from upright, radians (a car seat): the seated body leans back with it. Default 0, upright. */
+  recline?: number
   /** Eye height above `pos`. Default 0.62 sitting, 0.18 lying. */
   eye?: number
   /** Where the body stands when it gets up. */
@@ -110,6 +138,15 @@ export interface TestableItem {
   seal?: ModuleItemSeal
   /** The item is used up in the hand without a liquid (eaten, taken, applied): the hand use and what it gives. */
   use?: ModuleItemUse
+  /** How the item shows being washed (`ModuleItemWash`): the food left on it and the foam scrubbed onto it. */
+  wash?: ModuleItemWash
+  /**
+   * The goods catalogue id the item stands for (`cup` for the items module's `item_cup`): the host finds the item by it when a piece hands one over or a use asks
+   * for one, so two items whose names end the same (`coffee_cup`, `target_steel_plate`) are never taken for it.
+   */
+  catalogId?: string
+  /** What one use spends of it (`ModuleItemConsumable`): dish soap out of the bottle at each wash. Absent: using it spends nothing (a sponge). */
+  consumable?: ModuleItemConsumable
   /**
    * What the object does beyond being opened, taken, pushed or sat on (a TV, a tap, a washing machine, a bin): the module's own controls of the object the host
    * built from `build` (`root`) under `objectId`. The host lists them in its action menu and advances them every frame. Absent: the object has none.
@@ -164,6 +201,8 @@ export interface AreaPlacement {
    * free). It still takes hits and breaks; what breaks off it falls.
    */
   fixed?: boolean
+  /** Starts this dirty, 0 clean to 1 caked: a plate left in the sink with food on it (`TestableItem.wash`). */
+  dirt?: number
 }
 
 /** A rectangle of the floor made of something else: `rect` is `[x0, z0, x1, z1]` in world metres, `surface` a ground profile id of the host. */
@@ -409,6 +448,10 @@ export interface HostReach {
   readonly locked?: boolean
   /** The hand is on the handle. */
   onGrip?(): void
+  /** How long the body may walk to the handle, seconds. Default the host's short step to a handle already at hand (a module that sends the body to a door from across its area gives more). */
+  readonly walkSeconds?: number
+  /** The body could not get to where the handle is taken from (something in the way, or the walk ran out): nothing was gripped. Without it the host grips from where the body stopped. */
+  onMiss?(): void
 }
 
 export interface FrameOptions {
@@ -656,6 +699,8 @@ export interface HostSeatState {
   readonly objectId: string
   readonly seatId: string
   readonly pose: ItemSeat['pose']
+  /** How far into the seat the body is: 0 on its feet, 1 seated (sitting down and getting up go between). Absent: seated. */
+  readonly progress?: number
 }
 
 /** The host's seating (`ModuleHost.seating`): one mechanic for every seat, the host's own items and a module's alike. */

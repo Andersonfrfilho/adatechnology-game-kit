@@ -3,6 +3,7 @@ import type { HSL, Material, Mesh, MeshStandardMaterial, Object3D, Vector3 } fro
 
 import type { DamageZone } from './api'
 import type { BuildContext, Kit, SceneNode } from './types'
+import { SHELL_FIRE } from './engine-smoke'
 import { clamp, rng, strHash } from './util'
 import { SEED_SALTS, legacyZoneId } from './legacy-seeds'
 
@@ -46,9 +47,9 @@ export function installZoneApply(kit: Kit) {
     const m = c.meta
     const ep = I.enginePos(c)
     I.hurtEngine(c, 0)
-    kit.addEmitter(c, ep.clone().add(new V3(0, 0.15, 0)), 'fire', { rate: 5, s: 0.6 })
-    kit.addEmitter(c, new V3(((m.front || 1) + (m.rear || -1)) / 2, (m.clearance || 0.3) + 0.35, 0), 'fire', { rate: 4, s: 0.55 })
-    kit.addEmitter(c, ep.clone().add(new V3(0, 0.9, 0)), 'black', { rate: 3, s: 1.3 })
+    kit.addEmitter(c, ep.clone().add(new V3(0, 0.15, 0)), 'fire', { rate: 5, s: 0.6, burns: SHELL_FIRE.engineSeconds })
+    kit.addEmitter(c, new V3(((m.front || 1) + (m.rear || -1)) / 2, (m.clearance || 0.3) + 0.35, 0), 'fire', { rate: 4, s: 0.55, burns: SHELL_FIRE.cabinSeconds })
+    kit.addEmitter(c, ep.clone().add(new V3(0, 0.9, 0)), 'black', { rate: 3, s: 1.3, burns: SHELL_FIRE.smokeSeconds })
     c.emitters = c.emitters.filter(function (e) {
       return e.kind !== 'exhaust'
     })

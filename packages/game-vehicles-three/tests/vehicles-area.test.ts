@@ -50,7 +50,8 @@ describe('vehicles test area', () => {
     const sedan = room.spawn('sedan', [0, 0, -4], 0)
     room.update(1 / 60)
     const spaces = room.vfx.enclosures()
-    expect(spaces.ids()).toEqual([sedan.objectId])
+    // the cabin under the car's own id, and the engine bay under the hood next to it
+    expect([...spaces.ids()].sort()).toEqual([sedan.objectId, `${sedan.objectId}/bay`])
     const cabin = spaces.get(sedan.objectId)!
     expect(cabin.openings).toEqual([])
     // smoke thrown at the car from each side for 3 s: none of it inside the cabin

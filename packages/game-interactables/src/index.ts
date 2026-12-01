@@ -25,7 +25,7 @@ export type { ObjectControls, ObjectControlsOptions, ObjectControlsState } from 
 export { devicePointOf } from './object-uses'
 export type { Soil, UsesState } from './object-uses'
 export { fitsInVolume } from './fits-volume'
-export { DRINK_LITRES, DRINK_LPS, DRY_SECONDS, FILL_SHARE, REACH_SECONDS, WASH_SCRUB_SECONDS, createSinkRoutines, dirtyDishes, findNeeds, fixtureFlowLps, sinkVerdict } from './sink-uses'
+export { DRINK_HANDS_LITRES, DRINK_HANDS_LPS, DRINK_LITRES, DRINK_LPS, DRY_SECONDS, FILL_SHARE, REACH_SECONDS, WASH_SCRUB_SECONDS, createSinkRoutines, dirtyDishes, findNeeds, fixtureFlowLps, sinkVerdict } from './sink-uses'
 export type { RoutineEnd, SinkRoutine, SinkRoutines, SinkUseSpec, SinkUsesOptions, SinkVerdict } from './sink-uses'
 export { FLOW_DEFAULTS } from './world'
 export { GESTURE_OF_ACTION, GESTURE_OF_USE } from './gestures'

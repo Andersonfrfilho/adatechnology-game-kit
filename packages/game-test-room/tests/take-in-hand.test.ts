@@ -83,4 +83,30 @@ describe('an item a module hands over goes to the hand', () => {
     expect(new Set(spawned.map((e) => e.itemId))).toEqual(new Set(['taken_jeans']))
     expect(new Set(spawned.map((e) => e.objectId)).size).toBe(2)
   })
+
+  it('an item a loaded module has in its catalogue is taken as that item, with its liquid, not as a copy of its drawing', () => {
+    const room = makeRoom()
+    let lent: ModuleHost | null = null
+    const cupBox = (T: unknown): unknown => new (T as typeof THREE).Group().add(new (T as typeof THREE).Mesh(new (T as typeof THREE).BoxGeometry(0.08, 0.09, 0.08), new (T as typeof THREE).MeshStandardMaterial()))
+    const container = { capacity: 0.3, shape: { kind: 'cylinder' as const, radius: 0.036, height: 0.08 }, opening: 0.036 }
+    room.loadModule({
+      id: 'goods', name: 'Goods', group: 'Test',
+      // the room's own coffee cup and a steel target whose names end the same are other items; the goods cup comes with the liquid it holds
+      items: () => [
+        { id: 'target_steel_plate', name: 'Chapa', build: cupBox, movable: true },
+        { id: 'item_cup', catalogId: 'cup', name: 'Copo', build: cupBox, movable: true, fluid: { container, uses: ['drink'] } },
+      ],
+      attach: (host) => {
+        lent = host
+        return () => undefined
+      },
+    })
+    const host = lent as ModuleHost | null
+    if (!host) throw new Error('the module was not attached')
+    room.look([AT[0], AT[1] + 0.4, AT[2] + 1], AT)
+    expect(host.takeInHand?.({ ...jeans(), itemId: 'cup', name: 'Copo' })).toBe(true)
+    const spawned = room.log.entries({ type: 'spawn' })
+    expect(spawned.map((e) => e.itemId)).toEqual(['item_cup'])
+    expect(room.fluids.containers().some((c) => c.capacity === 0.3)).toBe(true)
+  })
 })

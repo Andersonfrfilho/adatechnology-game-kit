@@ -10,11 +10,11 @@ import type { KindedItem } from '../src'
  * `fluid` (game-items-three sizes the container the shell holds from it): an item without one keeps its contents however it is holed.
  */
 const BOTTLED: Readonly<Record<string, { liquid: string; liters: number }>> = {
-  detergent: { liquid: 'detergent', liters: 0.5 },
+  detergent: { liquid: 'detergent', liters: 0.45 },
   bleach: { liquid: 'bleach', liters: 1 },
   fabric_softener: { liquid: 'fabric_softener', liters: 2 },
   disinfectant: { liquid: 'disinfectant', liters: 0.5 },
-  shampoo: { liquid: 'shampoo', liters: 0.35 },
+  shampoo: { liquid: 'shampoo', liters: 0.3 },
   yogurt: { liquid: 'yogurt', liters: 0.17 },
   paint_can: { liquid: 'paint', liters: 3.6 },
 }
