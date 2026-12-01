@@ -305,9 +305,19 @@ describe('toilet: what any host gets from it', () => {
   it('relieving oneself needs a free hand', () => {
     const controls = toilet()
     const man = fakeHost('male', PLUNGER)
-    expect(controls.list(man.host).find((c) => c.id === 'use.pee')).toMatchObject({ available: false, reason: 'Largue o que está segurando primeiro' })
+    expect(controls.list(man.host).find((c) => c.id === 'use.pee')).toMatchObject({ available: false, reason: 'Precisa das mãos livres' })
     expect(controls.run('use.pee', man.host).ok).toBe(false)
     expect(man.bodyLog).toEqual([])
+  })
+
+  it('relieving oneself asks the same free hands the sinks ask: a weapon in the hand, with nothing held, refuses it too', () => {
+    const controls = toilet()
+    const man = fakeHost('male')
+    const armed = { ...man.host, handsFree: () => false }
+    expect(controls.list(armed).find((c) => c.id === 'use.pee')).toMatchObject({ available: false, reason: 'Precisa das mãos livres' })
+    expect(controls.run('use.pee', armed).ok).toBe(false)
+    expect(man.bodyLog).toEqual([])
+    expect(controls.list({ ...man.host, handsFree: () => true }).find((c) => c.id === 'use.pee')).toMatchObject({ available: true })
   })
 
   it.each(['setBasin', 'spill', 'looseInside', 'swallow', 'body'] as const)('a host without %s refuses the toilet’s uses instead of answering them as done', (capability) => {

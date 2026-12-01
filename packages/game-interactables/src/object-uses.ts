@@ -9,7 +9,7 @@ import type { BasinDrainState } from './basin-drain'
 import { createDrainUses } from './drain-uses'
 import { GESTURE_OF_USE } from './gestures'
 import { fitsInVolume } from './fits-volume'
-import { createSinkRoutines, sinkVerdict } from './sink-uses'
+import { createSinkRoutines, handsAreFree, sinkVerdict } from './sink-uses'
 import { createUseBody } from './use-body'
 import type { UseBodyPose } from './use-body'
 import type { SinkRoutine } from './sink-uses'
@@ -128,7 +128,7 @@ export function createUses(options: UsesOptions): Uses {
         return fits ? YES : no('not_accepted')
       }
       case 'relieve':
-        return drains.has(use.basin) ? drainVerdict(host, () => (hand ? 'hand_full' : null), () => drains.relieveBody(use, host)) : YES
+        return drains.has(use.basin) ? drainVerdict(host, () => (handsAreFree(host) ? null : 'needs_free_hand'), () => drains.relieveBody(use, host)) : YES
       case 'wash':
       case 'drink':
         return routine ? no('busy') : sinkVerdict(use, spec, host, world.water.isFlowing(objectId, use.fixture))
