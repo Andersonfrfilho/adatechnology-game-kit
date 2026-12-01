@@ -196,6 +196,11 @@
       "range": 40
     },
     "mass": 1.2,
+    "dimensions": {
+      "length": 1.62,
+      "barrel": 0.7,
+      "emptyMass": 1.1
+    },
     "tags": [
       "silent"
     ]
