@@ -119,6 +119,36 @@ describe('the pieces a vehicle collides with, on the whole fleet', () => {
     dispose()
   }, 60000)
 
+  it('a hood creeping by rounding and a lamp melting by micrometres do not make the pieces again every call; a millimetre added up does', () => {
+    const { vehicle, frame, dispose } = build('midsize_sedan')
+    const colliders = createVehicleColliders(THREE, vehicle, frame)
+    const first = colliders.pieces()
+    const isSame = (): boolean => colliders.pieces().every((piece) => first.includes(piece))
+    const hood = vehicle.objectsOf('hood')[0]!
+    // an easing that never lands turns the hood by 1e-14 rad a frame, forever
+    for (let call = 0; call < 20; call++) {
+      hood.rotation.z += 1e-14
+      frame.updateMatrixWorld(true)
+      expect(isSame()).toBe(true)
+    }
+    let mesh: THREE.Mesh | undefined
+    hood.traverse((node) => {
+      if (!mesh && (node as THREE.Mesh).isMesh) mesh = node as THREE.Mesh
+    })
+    const position = mesh!.geometry.getAttribute('position') as THREE.BufferAttribute
+    const creep = (): boolean => {
+      position.setY(0, position.getY(0) + 0.00002)
+      position.needsUpdate = true
+      return isSame()
+    }
+    for (let call = 0; call < 20; call++) expect(creep()).toBe(true)
+    let remadeAt = -1
+    for (let call = 20; call < 80 && remadeAt < 0; call++) if (!creep()) remadeAt = call
+    // 20 µm a call: the shape is taken again once it has moved a millimetre, about the 50th call
+    expect(remadeAt).toBeGreaterThanOrEqual(45)
+    dispose()
+  }, 60000)
+
   it('a crumple moves the pieces with the drawing', () => {
     const { vehicle, frame, dispose } = build('midsize_sedan')
     const colliders = createVehicleColliders(THREE, vehicle, frame)
