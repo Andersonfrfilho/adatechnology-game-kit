@@ -157,9 +157,8 @@ describe('what moving the smoke makes per frame', () => {
     const message = 'this hash guards the confinement refactor: on an intended tuning change, re-record it (and the stop count) from the code before the change'
     // re-recorded when the puffs began to look for the walls within their reach (the stops count those probes too, not the step that meets a wall), a probe stopped drawing from the
     // cabins' stream, and the dust of a blast began to be born from the blast itself; the blast's stones stop at the walls too (546 more stops, and the trail a hot stone leaves follows it off the wall); and when a puff came to keep three
-    // cuts, a corner's walls (one probe a turn more for the third cut, each way looked along less often, and the wall a cut holds looked at again from off its face: 1774 fewer stops, the puffs moved as before); and when every other probe turn looked ahead along
-    // the puff's way (the wall it goes into, cut before its edge reaches it: 2718 fewer stops, the other directions looked along half as often; the puffs moved as before)
-    expect(stopped, message).toBe(36280)
+    // cuts, a corner's walls (one probe a turn more for the third cut, each way looked along less often, and the wall a cut holds looked at again from off its face: 1774 fewer stops, the puffs moved as before))
+    expect(stopped, message).toBe(38998)
     expect(hash.digest('hex'), message).toBe('02647b5f80ceaf47a86c7542777b0cf53fec3336165580b7693bc9d603c99c43')
   })
 })
