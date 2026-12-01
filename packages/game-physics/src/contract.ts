@@ -445,6 +445,12 @@ export interface WorldDesc {
   readonly penetrationSlop?: number
   /** Most (m) the position solver moves two bodies apart per iteration: how fast what was made inside something comes out of it (a launch is that speed at most). */
   readonly maxPushOut?: number
+  /**
+   * Most steps a fixed step is cut into while an awake body turns into a moving body it touches by more than its thinnest part in one (`DEFAULT_MAX_TURN_STEPS`): a
+   * contact is solved where the bodies stood at the start of the step, so a book on the shelf of a bookcase going over was held where the shelf had been, inside it.
+   * 1 turns it off.
+   */
+  readonly maxTurnSteps?: number
   /** Coulomb static/dynamic friction per body (§12): a body whose foot moves against what it touches slower than this (m/s) holds with the static coefficient. */
   readonly slipSpeed?: number
   /** Report only contacts that closed faster than this (m/s), and at most `maxContacts` per step. */
