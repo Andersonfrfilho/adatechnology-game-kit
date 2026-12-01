@@ -3139,8 +3139,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const isDrink = useItemName === 'drink' || useItemName === 'sip' || useItemName === 'chug'
     // held in the palm (`HeldHands.item`): exactly where the hand's grip puts it; a thing being used rides the hand by its own pose
     const placed = useItemPlayer || twisting ? null : heldHands.item
-    // in first person the hands are drawn over the world (the first-person layer): what either hand holds goes with them, or the hand closed on it covers it
-    if (hand) heldHands.drawOn(root, cameraMode === 'first' ? FIRST_PERSON_LAYER : 0)
+    if (hand) heldHands.drawOn(root, cameraMode === 'first' ? FIRST_PERSON_LAYER : 0) // in first person what a hand holds goes with the hands, or the hand covers it
     if (hand && placed) {
       targetQ.set(placed.quaternion[0], placed.quaternion[1], placed.quaternion[2], placed.quaternion[3])
       gripQuat.copy(targetQ)
