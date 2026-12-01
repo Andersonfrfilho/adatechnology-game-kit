@@ -2,7 +2,8 @@
 // @ts-check
 // Regenerates the WEIGHTS map of the `matrix` job in .github/workflows/ci.yml from what CI measured.
 //   node tools/ci/weights.mjs <run-id> [<run-id> ...]   (needs `gh` logged in; the median over the runs, failed jobs skipped)
-//   node tools/ci/weights.mjs --update <run-id> ...     also writes the map into ci.yml
+//   node tools/ci/weights.mjs --update <run-id> ...     also writes the map into ci.yml, and the seconds of each test file of the packages in SHARDS into
+//                                                      test-support/test-durations.json (what `test-support/weighted-sequencer.mjs` deals the shards by)
 //   node tools/ci/weights.mjs --files <run-id> ...      also lists the 10 slowest test files of the runs (what to split or shard)
 // Weight = seconds of `vitest run` for a package that runs inside a `group` job; a package in SHARDS is left out (each shard is a job of its own).
 // Packages under 10 s keep the default weight of 10 and are left out. Shard and job times go to stderr, the JSON map to stdout.
@@ -11,6 +12,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 
 const REPO = 'Andersonfrfilho/adatechnology-game-kit'
 const WORKFLOW = new URL('../../.github/workflows/ci.yml', import.meta.url)
+const DURATIONS = new URL('../../test-support/test-durations.json', import.meta.url)
 const MIN_WEIGHT = 10
 
 const args = process.argv.slice(2)
@@ -36,7 +38,7 @@ const median = (values) => {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
 }
 
-/** Per `##[group]<pkg>@<version> : test` block of a log, the vitest `Duration` it printed, and every `✓ tests/<file> (n tests) <time>` line. */
+/** Per `##[group]<pkg>@<version> : test` block of a log, the vitest `Duration`s it printed (summed), and every `✓ tests/<file> (n tests) <time>` line. */
 /** @param {string} log */
 const readLog = (log) => {
   const packages = new Map()
@@ -46,7 +48,8 @@ const readLog = (log) => {
     const group = line.match(/##\[group\](@[^@\s]+\/[^@\s]+)@\S+ : test/)
     if (group) current = group[1]
     const duration = line.match(/^\S+\s+Duration\s+([\d.]+)(ms|s)\b/)
-    if (duration) packages.set(current, seconds(duration[1], duration[2]))
+    // a package whose test script runs vitest more than once (game-test-room: the room, then its pages) prints a Duration for each run: they add up
+    if (duration) packages.set(current, (packages.get(current) ?? 0) + seconds(duration[1], duration[2]))
     const file = line.match(/^\S+\s+✓ (\S+\.test\.\w+) \(\d+ tests?\)(?: \d+ skipped)? (\d+)ms/)
     if (file) files.push({ file: `${current}:${file[1]}`, seconds: Number(file[2]) / 1000 })
   }
@@ -100,4 +103,13 @@ if (shouldUpdate) {
   if (next === text && !text.includes(json)) throw new Error('the WEIGHTS line was not found in ci.yml')
   writeFileSync(WORKFLOW, next)
   console.error('ci.yml updated')
+  // the files of a sharded package, by the seconds they took (a package measured in none of the runs keeps what the file had)
+  /** @type {Record<string, Record<string, number>>} */
+  const durations = JSON.parse(readFileSync(DURATIONS, 'utf8'))
+  for (const pkg of Object.keys(sharded).sort()) {
+    const files = [...slowFiles].filter(([key]) => key.startsWith(`${pkg}:`)).map(([key, values]) => /** @type {[string, number]} */ ([key.slice(pkg.length + 1), Math.round(median(values) * 10) / 10]))
+    if (files.length) durations[pkg] = Object.fromEntries(files.sort((a, b) => a[0].localeCompare(b[0])))
+  }
+  writeFileSync(DURATIONS, `${JSON.stringify(Object.fromEntries(Object.entries(durations).sort((a, b) => a[0].localeCompare(b[0]))), null, 2)}\n`)
+  console.error('test-support/test-durations.json updated')
 }
