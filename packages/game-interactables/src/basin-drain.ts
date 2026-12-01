@@ -74,6 +74,42 @@ export interface BasinDrain {
   plunge(): boolean
   update(dt: number): BasinDrainStep
   state(): BasinDrainState
+  /** Everything the drain is now, as plain JSON (`WorldState`): the water, the cistern, the clog and what is in the bowl or stuck in the trap. */
+  save(): BasinDrainSave
+  /** Puts the drain back where `save` found it. */
+  restore(saved: BasinDrainSave): void
+}
+
+/** The water of a basin with a trap as a save keeps it (`BasinDrain.save`). */
+export interface BasinWater {
+  litres: number
+  phase: DrainPhase
+  swirl: number
+  turned: number
+  clog: number
+  cause: ClogCause
+  cistern: number
+  /** Seconds the flush still pours, and its litres a second. */
+  pouring: number
+  pourRate: number
+  /** Kg of soft waste the siphon of this flush has carried through. */
+  carried: number
+}
+
+/** A thing in the bowl as a save keeps it: what the state shows plus where it came in and how far down the siphon has taken it. */
+export type BasinContentSave = BasinContent & {
+  /** Where it was round the axis when it came, and out from it. */
+  readonly start: number
+  readonly startRadius: number
+  /** 0 at the surface to 1 at the trap: the share of `TRAP_LITRES` the siphon has pulled since it took the thing. */
+  readonly travel: number
+}
+
+export interface BasinDrainSave {
+  readonly water: Readonly<BasinWater>
+  /** How many things have come into the bowl: the next one's id and place. */
+  readonly serial: number
+  readonly contents: readonly BasinContentSave[]
 }
 
 /** Seconds a flush pours its water in. */
@@ -104,27 +140,7 @@ const clamp01 = (v: number): number => Math.min(1, Math.max(0, v))
 /** The second size of a thing: what must pass the trap's round passage when it goes in lengthwise. */
 const passingSize = (size: readonly [number, number, number]): number => [...size].sort((a, b) => b - a)[1] ?? 0
 
-type Content = { -readonly [K in keyof BasinContent]: BasinContent[K] } & {
-  /** Where it was round the axis when it came, and out from it. */
-  start: number
-  startRadius: number
-  /** 0 at the surface to 1 at the trap: the share of `TRAP_LITRES` the siphon has pulled since it took the thing. */
-  travel: number
-}
-
-interface Water {
-  litres: number
-  phase: DrainPhase
-  swirl: number
-  turned: number
-  clog: number
-  cause: ClogCause
-  cistern: number
-  pouring: number
-  pourRate: number
-  /** Kg of soft waste the siphon of this flush has carried through. */
-  carried: number
-}
+type Content = { -readonly [K in keyof BasinContentSave]: BasinContentSave[K] }
 
 export function createBasinDrain(basin: BasinSpec, drain: DrainSpec): BasinDrain {
   const width = basin.to[0] - basin.from[0]
@@ -136,7 +152,7 @@ export function createBasinDrain(basin: BasinSpec, drain: DrainSpec): BasinDrain
   const levelOf = (litres: number): number => litres / (area * 1000)
   const capacity = litresAt(basin.to[1] - basin.from[1])
   const still = litresAt(drain.weir)
-  const water: Water = { litres: still, phase: 'still', swirl: 0, turned: 0, clog: 0, cause: 'none', cistern: 1, pouring: 0, pourRate: 0, carried: 0 }
+  const water: BasinWater = { litres: still, phase: 'still', swirl: 0, turned: 0, clog: 0, cause: 'none', cistern: 1, pouring: 0, pourRate: 0, carried: 0 }
   let serial = 0
   let contents: Content[] = []
 
@@ -282,5 +298,11 @@ export function createBasinDrain(basin: BasinSpec, drain: DrainSpec): BasinDrain
       cistern: water.cistern,
       contents: contents.map(({ start: _start, startRadius: _startRadius, travel: _travel, ...c }) => c),
     }),
+    save: () => ({ water: { ...water }, serial, contents: contents.map((c) => ({ ...c })) }),
+    restore(saved) {
+      Object.assign(water, saved.water)
+      serial = saved.serial
+      contents = saved.contents.map((c) => ({ ...c }))
+    },
   }
 }

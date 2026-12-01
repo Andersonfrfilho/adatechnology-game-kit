@@ -171,6 +171,22 @@ describe('toilet: clogged', () => {
     expect(man.said.some((text) => text.endsWith('transbordando'))).toBe(true)
   })
 
+  it('a save keeps the clog: serialized and loaded into a new toilet, the water, the clog and what is in the trap come back', () => {
+    const controls = toilet()
+    const woman = fakeHost('female')
+    clogWithThreePoos(woman, controls)
+    woman.loose = [{ id: 'phone_case', size: [0.15, 0.08, 0.07], kg: 0.3 }]
+    controls.run(FLUSH, woman.host)
+    run(controls, woman.host, 6)
+    const before = bowl(controls)
+    expect(before.clog).toBeGreaterThanOrEqual(CLOGGED)
+    const saved = JSON.parse(JSON.stringify(controls.serialize())) as ReturnType<ObjectControls['serialize']>
+    const loaded = toilet()
+    loaded.load(saved)
+    expect(bowl(loaded)).toEqual(before)
+    expect(loaded.state().soil.bowl).toBe(controls.state().soil.bowl)
+  })
+
   it('a thing too wide for the trap lodges in it', () => {
     const controls = toilet()
     const woman = fakeHost('female')

@@ -6,9 +6,9 @@
  */
 import type { ControlBodyAction, ItemControlResult, ItemControlsHost } from '@adatechnology/game-contracts'
 
-import { CLOGGED, PLUNGER_WATER, createBasinDrain } from './basin-drain'
+import { CLOGGED, PLUNGER_WATER } from './basin-drain'
 import type { BasinContentInput, BasinDrain, BasinDrainState } from './basin-drain'
-import type { BasinSpec, ObjectSpec, RelieveUseSpec, UseSpec, Vec3 } from './types'
+import type { BasinSpec, ObjectSpec, RelieveUseSpec, UseSpec, Vec3, World } from './types'
 
 export type PlungeUseSpec = Extract<UseSpec, { do: 'plunge' }>
 
@@ -31,6 +31,9 @@ export interface DrainUses {
 
 export interface DrainUsesOptions {
   readonly spec: ObjectSpec
+  /** The world that keeps the basins' water (`World.drain`), so a save keeps it, and the object's id there. */
+  readonly world: World
+  readonly objectId: string
   readonly t: (key: string, vars?: Record<string, string | number>) => string
 }
 
@@ -51,8 +54,6 @@ const PAPER_WADS = 2
 interface Basin {
   readonly spec: BasinSpec
   readonly drain: BasinDrain
-  /** Loose things already in the water, by the world's id. */
-  readonly tracked: Set<string>
   clogged: boolean
   overflowing: boolean
 }
@@ -74,9 +75,12 @@ const centre = (b: BasinSpec): Vec3 => [(b.from[0] + b.to[0]) / 2, b.from[1], (b
 const frontRim = (b: BasinSpec): Vec3 => [(b.from[0] + b.to[0]) / 2, b.to[1], b.to[2]]
 
 export function createDrainUses(options: DrainUsesOptions): DrainUses {
-  const { spec, t } = options
+  const { spec, t, world, objectId } = options
   const basins = new Map<string, Basin>()
-  for (const b of spec.basins ?? []) if (b.drain) basins.set(b.id, { spec: b, drain: createBasinDrain(b, b.drain), tracked: new Set(), clogged: false, overflowing: false })
+  for (const b of spec.basins ?? []) {
+    const drain = world.drain(objectId, b.id)
+    if (drain) basins.set(b.id, { spec: b, drain, clogged: false, overflowing: false })
+  }
   const flushes = new Map<string, { basin: string; litres: number }>(
     (spec.fixtures ?? []).flatMap((f) => (f.cleans && basins.has(f.cleans) ? [[f.id, { basin: f.cleans, litres: f.volume ?? FLUSH_LITRES }] as const] : [])),
   )
@@ -94,9 +98,10 @@ export function createDrainUses(options: DrainUsesOptions): DrainUses {
   /** The loose things lying in the bowl go into its water, to ride the next siphon. */
   const takeLoose = (b: Basin, host: ItemControlsHost | null): void => {
     const top: Vec3 = [b.spec.to[0], b.spec.to[1] + 0.08, b.spec.to[2]]
+    // what the water already holds is known by the drain itself, so a loaded save does not take it twice
+    const inWater = new Set(b.drain.state().contents.flatMap((c) => (c.objectId ? [c.objectId] : [])))
     for (const thing of host?.looseInside?.(b.spec.from, top) ?? []) {
-      if (b.tracked.has(thing.id)) continue
-      b.tracked.add(thing.id)
+      if (inWater.has(thing.id)) continue
       b.drain.add({ kind: 'object', kg: thing.kg, size: thing.size, objectId: thing.id })
     }
   }
@@ -139,7 +144,6 @@ export function createDrainUses(options: DrainUsesOptions): DrainUses {
   const stepBasin = (b: Basin, dt: number, host: ItemControlsHost | null): void => {
     const step = b.drain.update(dt)
     for (const id of step.swallowed) {
-      b.tracked.delete(id)
       host?.swallow?.(id, centre(b.spec))
     }
     if (step.spilled > 0) {

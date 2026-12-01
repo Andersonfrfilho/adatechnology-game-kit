@@ -25,7 +25,7 @@ export type { ObjectControls, ObjectControlsOptions, ObjectControlsState } from 
 export { devicePointOf } from './object-uses'
 export type { Soil, UsesState } from './object-uses'
 export { CLOGGED, FLUSH_POUR_SECONDS, createBasinDrain } from './basin-drain'
-export type { BasinContent, BasinContentInput, BasinContentKind, BasinContentStage, BasinDrain, BasinDrainState, BasinDrainStep, ClogCause, DrainPhase } from './basin-drain'
+export type { BasinContent, BasinContentInput, BasinContentKind, BasinContentSave, BasinContentStage, BasinDrain, BasinDrainSave, BasinDrainState, BasinDrainStep, BasinWater, ClogCause, DrainPhase } from './basin-drain'
 export { createDrainUses } from './drain-uses'
 export type { DrainUses, DrainUsesOptions, PlungeUseSpec } from './drain-uses'
 export { fitsInVolume } from './fits-volume'

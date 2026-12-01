@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { CLOGGED, createBasinDrain } from '../src/basin-drain'
 import type { BasinDrain, BasinDrainState } from '../src/basin-drain'
-import type { BasinSpec, DrainSpec } from '../src/types'
+import type { BasinSpec, DrainSpec, ObjectSpec, World, WorldState } from '../src/types'
+import { createWorld } from '../src/world'
 
 const DRAIN: DrainSpec = { weir: 0.06, trap: 0.05, carries: 0.5, siphon: 3, prime: 0.02, refill: 20 }
 const BOWL: BasinSpec = { id: 'bowl', from: [-0.12, 0.26, 0], to: [0.12, 0.36, 0.24], shape: 'round', soils: true, drain: DRAIN }
@@ -132,5 +133,38 @@ describe('createBasinDrain', () => {
     expect(drain.flush(6)).toBeCloseTo(6)
     run(drain, 5)
     expect(drain.flush(6)).toBeCloseTo(6 * (5 / DRAIN.refill), 1)
+  })
+})
+
+describe('a basin drain in the world', () => {
+  const TOILET: ObjectSpec = { type: 'toilet', basins: [BOWL] }
+  const clogged = (world: World): void => {
+    const drain = world.drain('toilet', 'bowl')
+    if (!drain) throw new Error('the world keeps no drain for the bowl')
+    drain.add({ kind: 'object', kg: 0.3, size: [0.15, 0.08, 0.07], objectId: 'phone_case' })
+    drain.add({ kind: 'feces', kg: 0.2, size: [0.12, 0.035, 0.035] })
+    drain.flush(6)
+    run(drain, 25)
+  }
+
+  it('is kept by the world: a clogged bowl saved and loaded comes back clogged, with its water and what is in it and stuck in the trap', () => {
+    const world = createWorld({ locale: 'en' })
+    world.add('toilet', TOILET, { x: 0, y: 0, z: 0, ry: 0 })
+    clogged(world)
+    const before = world.drain('toilet', 'bowl')?.state()
+    expect(before?.clog).toBeGreaterThanOrEqual(CLOGGED)
+    expect(before?.contents.some((c) => c.objectId === 'phone_case' && c.stage === 'lodged')).toBe(true)
+
+    const saved = JSON.parse(JSON.stringify(world.serialize())) as WorldState
+    const loaded = createWorld({ locale: 'en' })
+    loaded.add('toilet', TOILET, { x: 0, y: 0, z: 0, ry: 0 })
+    expect(loaded.drain('toilet', 'bowl')?.state().clog).toBe(0)
+    loaded.load(saved)
+    expect(loaded.drain('toilet', 'bowl')?.state()).toEqual(before)
+
+    // it goes on from there: the next flush rises over the rim, as the saved one would have
+    const drain = loaded.drain('toilet', 'bowl') as BasinDrain
+    drain.flush(6)
+    expect(run(drain, 6).spilled).toBeGreaterThan(0)
   })
 })

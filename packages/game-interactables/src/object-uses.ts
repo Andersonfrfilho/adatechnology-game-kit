@@ -88,7 +88,7 @@ export function createUses(options: UsesOptions): Uses {
   let lastHost: ItemControlsHost | null = null
   const sinkRoutines = createSinkRoutines({ spec, world, objectId })
   let routine: SinkRoutine | null = null
-  const drains = createDrainUses({ spec, t: (key, vars) => world.t(key, vars) })
+  const drains = createDrainUses({ spec, world, objectId, t: (key, vars) => world.t(key, vars) })
 
   const typeKey = `type.${spec.type}`
   const name = (): string => {

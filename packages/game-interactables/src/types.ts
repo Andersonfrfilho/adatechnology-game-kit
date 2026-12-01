@@ -12,6 +12,7 @@
  */
 
 import type { BodyGesture, CarryHands, ItemTool, Thumbnail } from '@adatechnology/game-contracts'
+import type { BasinDrain, BasinDrainSave } from './basin-drain'
 import type { PartPhysics } from './part-physics'
 
 export type Vec3 = [number, number, number]
@@ -905,14 +906,17 @@ export interface World {
   t(key: string, vars?: Record<string, string | number>): string
   setLocale(locale: string): void
 
-  /** Plain JSON state (parts, contents, power, fuel, water, seats) for saves and LAN sync. */
+  /** The water of a basin with a trap (`BasinSpec.drain`, a toilet's bowl) of an object: the world keeps it, so a save keeps the clog and what is in the bowl. */
+  drain(objectId: string, basin: string): BasinDrain | undefined
+
+  /** Plain JSON state (parts, contents, power, fuel, water, seats, the basins' drains) for saves and LAN sync. */
   serialize(): WorldState
   load(state: WorldState): void
 }
 
 export interface WorldState {
   version: 1
-  objects: Record<string, { parts: Record<string, number>; contents: Record<string, Array<ItemStack | null>>; devices: Record<string, { on: boolean; channel: number }>; fuels: Record<string, { level: number; open: boolean }>; burners: Record<string, { on: boolean; lit: boolean }>; tanks: Record<string, number>; fixtures: Record<string, boolean>; hp: Record<string, number> }>
+  objects: Record<string, { parts: Record<string, number>; contents: Record<string, Array<ItemStack | null>>; devices: Record<string, { on: boolean; channel: number }>; fuels: Record<string, { level: number; open: boolean }>; burners: Record<string, { on: boolean; lit: boolean }>; tanks: Record<string, number>; fixtures: Record<string, boolean>; hp: Record<string, number>; drains?: Record<string, BasinDrainSave> }>
   grid: boolean
   /** The main breaker (`World.power.main`); absent in a state saved before it existed, read as on. */
   main?: boolean
