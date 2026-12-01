@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { assemblyFlex, fastenerStiffness, MATERIALS, torsionConstant } from '../src'
+import { assemblyFlex, fastenerStiffness, MATERIALS, settlementAt, torsionConstant } from '../src'
 import type { FlexJoint, FlexPart, MaterialDef } from '../src'
 
 const material = (id: string): MaterialDef => MATERIALS.find((m) => m.id === id)!
@@ -214,6 +214,29 @@ describe('a frame of parts sags as its material and its section say', () => {
     // the part that went is told nothing, and the cloth hangs with the board it is tied to
     expect(far.settlement('leg_4')).toBeNull()
     expect(Math.max(...far.settlement('cloth')!.drop)).toBeGreaterThan(0.005)
+  })
+
+  it('the boards of a top that twists meet at their edges: each one goes down with the turn of its own section, not flat at the height of its middle', () => {
+    const table = longTable()
+    const far = assemblyFlex({ ...table, lost: ['leg_4'], loads: [{ position: [-1.9, 0.8, 0], mass: 40 }] })!
+    const width = 0.9 / 6
+    let across = 0
+    for (let b = 0; b + 1 < 6; b++) {
+      const near = far.settlement(`board_${b}`)!
+      const next = far.settlement(`board_${b + 1}`)!
+      // the edge the two share, at the end over the leg that went
+      const edge: [number, number, number] = [2.2, 0.76, -0.45 + (b + 1) * width]
+      const step = Math.abs(settlementAt(near, edge) - settlementAt(next, edge))
+      const middles = Math.abs(settlementAt(next, [2.2, 0.76, edge[2] + width / 2]) - settlementAt(near, [2.2, 0.76, edge[2] - width / 2]))
+      // the screws between two boards give tenths of a millimetre; one board's middle is millimetres below the other's
+      expect(step).toBeLessThan(0.0005)
+      expect(middles).toBeGreaterThan(0.004)
+      across += middles
+    }
+    expect(across).toBeGreaterThan(0.03)
+    // and the same as `deflection` says at that edge
+    const last = far.settlement('board_5')!
+    expect(settlementAt(last, [2.2, 0.76, 0.45])).toBeCloseTo(-far.deflection('board_5', [2.2, 0.76, 0.45])![1], 9)
   })
 
   it('says nothing of a frame it cannot tell: a material without stiffness data, or two legs only', () => {

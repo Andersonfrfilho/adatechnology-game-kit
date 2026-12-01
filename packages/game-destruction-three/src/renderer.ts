@@ -3639,18 +3639,31 @@ class Renderer implements DestructionRenderer {
     return this.world.assemblyFlex(b.id, { lost, loads })
   }
 
-  /** What rests on the drawn boxes of an object (pieces, and objects still fixed that stand on it), each as its mass and where its middle is (world). */
+  /**
+   * What rests on the drawn boxes of an object (pieces, what is piled on those in turn, and objects still fixed that stand on it), each as its mass and where its middle is
+   * (world): a crate on a crate on a table bears on the table with the weight of both, and a pile's weight comes down under the middle of each thing in it.
+   */
   private restingOn(objectId: string): Array<{ at: Vec3; mass: number }> {
     const under = this.shownBoxes(objectId)
     const out: Array<{ at: Vec3; mass: number }> = []
     if (under.length === 0) return out
     const centre = new this.THREE.Vector3()
+    const counted = new Set<PieceBody>()
+    const count = (body: PieceBody): void => {
+      if (counted.has(body)) return
+      counted.add(body)
+      this.pieceSys.centerOf(body, centre)
+      out.push({ at: [centre.x, centre.y, centre.z], mass: body.mass })
+    }
     for (const body of this.pieceSys.list) {
       if (body.objectId === objectId || body.held) continue
       this.pieceSys.centerOf(body, centre)
       const reach = Math.max(...body.halfExtents)
       // its middle is over a top of the object, no higher than its own reach above it
-      if (under.some(([x0, , z0, x1, top, z1]) => centre.x >= x0 && centre.x <= x1 && centre.z >= z0 && centre.z <= z1 && centre.y >= top && centre.y - top <= reach + BROKEN_GAP)) out.push({ at: [centre.x, centre.y, centre.z], mass: body.mass })
+      if (!under.some(([x0, , z0, x1, top, z1]) => centre.x >= x0 && centre.x <= x1 && centre.z >= z0 && centre.z <= z1 && centre.y >= top && centre.y - top <= reach + BROKEN_GAP)) continue
+      count(body)
+      // and what is piled on it, as the engine has them touching (`restingLoad`)
+      for (const upper of this.pieceSys.loadOn(body).pieces) if (upper.objectId !== objectId && !upper.held) count(upper)
     }
     for (const other of this.bounds.values()) {
       if (other.id === objectId || other.piece || this.pieceSys.get(other.id)) continue

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createDestruction, GROUND_LOSS_DEFAULTS, undercutAt } from '../src'
+import { createDestruction, GROUND_LOSS_DEFAULTS, settlementAt, undercutAt } from '../src'
 import { judgeBeam, mergeRuns, voidRuns } from '../src/foundation-span'
 import type { BeamCheck } from '../src/foundation-span'
 import { distortionOf, relativeToChord } from '../src/ground-loss'
@@ -427,5 +427,21 @@ describe('the structural re-review: arches and slabs over a void', () => {
     expect(slab.status).not.toBe('collapsed')
     const drops = slab.settlement?.drop ?? [0]
     expect(Math.max(...drops) - Math.min(...drops)).toBeLessThan(1e-9)
+  })
+})
+
+describe('the drop of a settlement at a point', () => {
+  it('beside the line a point goes down by what the turn of the section adds at its distance, and past the ends as the end does', () => {
+    const flat = { from: [-1, 0, 0] as [number, number, number], to: [1, 0, 0] as [number, number, number], drop: [0.01, 0.03] }
+    expect(settlementAt(flat, [0, 0, 0.2])).toBeCloseTo(0.02, 12)
+    // turned 0.1 rad about its own line at the far end, none at the near one: the side toward +z goes down there, the other comes up
+    const twisted = { ...flat, turn: [[0, 0, 0], [0.1, 0, 0]] as Array<[number, number, number]> }
+    expect(settlementAt(twisted, [1, 0, 0])).toBeCloseTo(0.03, 12)
+    expect(settlementAt(twisted, [1, 0, 0.2])).toBeCloseTo(0.03 + 0.1 * 0.2, 12)
+    expect(settlementAt(twisted, [1, 0, -0.2])).toBeCloseTo(0.03 - 0.1 * 0.2, 12)
+    expect(settlementAt(twisted, [0, 0, 0.2])).toBeCloseTo(0.02 + 0.05 * 0.2, 12)
+    expect(settlementAt(twisted, [-1, 0, 0.2])).toBeCloseTo(0.01, 12)
+    // past the end the section is the end's: the distance along the line adds nothing
+    expect(settlementAt(twisted, [3, 0, 0.2])).toBeCloseTo(0.03 + 0.1 * 0.2, 12)
   })
 })
