@@ -18,6 +18,8 @@ export interface FurnitureCatalogEntry {
   w: number
   d: number
   h: number
+  /** What its plain-painted body is made of (`FurnitureDef.material` of game-floorplan); left out, moulded plastic. */
+  material?: string
 }
 
 export interface FurnitureSpecOptions {
@@ -477,7 +479,8 @@ export function furnitureSpec(THREE: Three, type: string, opts: FurnitureSpecOpt
   if (w === undefined || d === undefined || h === undefined) throw new Error(`game-floorplan-three: furniture type "${type}" is not in the catalogue, so give w, d and h`)
   const o = opts.options ?? {}
   const seed = Math.round(opts.seed ?? 1)
-  const plain = SHELVING.test(type) ? 'paper' : 'plastic'
+  // the body painted plain is what the catalogue says it is made of (a fountain is concrete, a shrub foliage); left out, books on a shelf are paper, the rest moulded plastic
+  const plain = entry?.material ?? (SHELVING.test(type) ? 'paper' : 'plastic')
   const root: Mount = { x: seed, z: 0, ry: 0, w, d, h, y: 0, base: 0, palette: o.palette, seed: `furniture_${type}_${seed}` }
   const { K, shared } = renderer.internals
   const before = K.PARTS.length

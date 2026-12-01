@@ -135,3 +135,21 @@ describe('furnitureSpec of a piece with a tap', () => {
     expect(furnitureSpec(THREE, 'bookcase', { catalog: defaultFurnitureCatalog(), document: fakeDocument }).spouts).toEqual([])
   })
 })
+
+describe('a body painted plain is what the catalogue says it is made of (criterion 1)', () => {
+  it.each([
+    ['shrub', 'foliage'],
+    ['fountain', 'concrete'],
+    ['outdoor_pot', 'ceramic'],
+    ['mirror', 'glass'],
+    ['planter_bed', 'concrete'],
+  ])('%s is %s, not moulded plastic', (type, material) => {
+    const materials = new Set(make(type).spec.parts.map((part) => part.material))
+    expect(materials.has('plastic')).toBe(false)
+    expect(materials.has(material)).toBe(true)
+  })
+
+  it('a piece the catalogue says nothing of keeps moulded plastic (a crate)', () => {
+    expect(make('crate').spec.parts.some((part) => part.material === 'plastic')).toBe(true)
+  })
+})
