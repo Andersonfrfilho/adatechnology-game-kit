@@ -59,6 +59,8 @@ Não há empurrão, flag nem número por móvel: a mesma conta vale para toda pe
 | `steel`, `spring_steel` | 200 | — | 77 | ANSI/AISC 360-16: E = 200 GPa, G = 77,2 GPa |
 | `aluminium` | 69 | — | 26 | Aluminum Design Manual (Aluminum Association): E = 69,6 GPa, G = 26 GPa |
 | `glass`, `tempered_glass` | 70 | — | 29 | EN 572-1: E = 70 GPa, ν = 0,2; G = E / 2(1 + ν) |
+| `mdf` | 3,0 | — | 0,8 | EN 12369-1:2001, MDF.LA de mais de 12 a 19 mm (a chapa de móvel): E_m médio 3000 MPa, G_v médio 800 MPa, como transcritos em Swedish Wood, *Design of timber structures*, vol. 2 (2022), tabela 3.8. Confere com o Wood Handbook, tabela 12-1: MOE do MDF 3,59 GPa |
+| `plywood` | 6,96 | — | 0,44 | Wood Handbook (FPL-GTR-190), tabela 12-1: MOE do compensado 6,96 a 8,55 GPa (fica o menor); cisalhamento de painel G_v 440 MPa do compensado de 600 kg/m³ pela EN 12369-2:2011, como transcrito em Swedish Wood, vol. 2, tabela 3.13 |
 
 ## Tabela 2 — Rigidez dos fixadores
 
@@ -105,9 +107,9 @@ Nenhum desses valores foi ajustado olhando o resultado na sala.
 
 ## Dívida declarada
 
-- **MDF, compensado, aglomerado e plástico** não têm G publicado numa fonte que eu tenha conferido (o Wood Handbook, tabela 12-1, dá só o MOE). Sem `elastic`,
+- **Plástico** não tem E e G publicados numa fonte que eu tenha conferido para o plástico de móvel do kit. Sem `elastic`,
   `assemblyFlex` devolve `null` e o móvel segue pela regra antiga (`STAND_LEAN`, `EDGE_NUDGE`). Esses dois números continuam no código só para esse caso e saem
-  quando os dados entrarem.
+  quando o dado entrar. MDF e compensado entraram na fase 2 (tabela 1); o kit não tem material de aglomerado.
   Isso vale para a peça que sustenta (tem pé no chão ou está parafusada, colada ou soldada). A peça sem dado que só é carregada (a toalha amarrada no
   tampo da mesa de jantar) entra na conta só com o peso dela, em cima do que a carrega; antes ela fazia o móvel inteiro voltar à regra antiga (achado no print do PR 674).
 - **Primeira ordem**: pequenos deslocamentos, sem P-Δ e sem ruptura da junta por excesso de momento.
@@ -117,11 +119,12 @@ Nenhum desses valores foi ajustado olhando o resultado na sala.
 - **A flecha é desenhada, a colisão não cede** (fase 3): o móvel que fica em pé é desenhado com cada parte descida pela flecha dela (`AssemblyFlex.settlement`,
   pelo mesmo desenho do recalque de solo, `SettlementView`); a forma de colisão continua a do móvel reto, então um objeto pousado no canto cedido fica até 4 cm acima
   do desenho. O móvel que tomba não é desenhado cedido: a flecha estática não é uma forma que ele chega a ter.
-- **Custo**: a conta roda no quadro em que o pé quebra, uma vez por parte perdida. Com a matriz cheia custava até 207 ms (sofá grande, 1.470 graus de
-  liberdade). A causa era a matriz guardada cheia e fatorada inteira a cada rodada da busca de quais pés seguram. Agora ela é esparsa, numerada por grau mínimo
-  com os nós dos pés por último, e só as linhas dos pés são fatoradas de novo a cada rodada (`sparseOf`, `factor`). Medido no catálogo, pior de 12 chamadas:
-  sofás e poltronas 8 a 12 ms (eram 103 a 207), mesas 2 a 4 ms. Ainda é um soluço: o caminho certo continua sendo uma categoria do `game-workers` (§14), que
-  fica como dívida.
+- **Custo**: a conta roda no quadro em que o pé quebra, uma vez por parte perdida. Com MDF e compensado na conta, quase todo móvel do catálogo passa por ela, e
+  a matriz cheia custava até 207 ms (sofá grande, 1.470 graus de liberdade). A causa era a matriz guardada cheia e fatorada inteira a cada rodada da busca de
+  quais pés seguram. Agora ela é esparsa, numerada por grau mínimo com os nós dos pés por último, e só as linhas dos pés são fatoradas de novo a cada rodada
+  (`sparseOf`, `factor`). Medido no catálogo inteiro, pior de 12 chamadas: penteadeira 18 ms (era 173), cômoda e aparador 15 ms (eram 89 e 122), sofás e
+  poltronas 8 a 12 ms (eram 103 a 207), guarda-roupas 7 a 8 ms, mesas 2 a 4 ms. Ainda é um quadro perdido no pior móvel: o caminho certo continua sendo uma
+  categoria do `game-workers` (§14), que fica como dívida.
 - Estrutura com mais de 1.500 graus de liberdade não é resolvida (`MAX_DOF`).
 
 ## Resultados medidos (mesa de 4,4 m da sala, pé `wood_4` perdido)
@@ -177,6 +180,6 @@ ruptura da junta não foi implementada. Na mesa de 1,6 m a tração máxima é 0
 ## Fases
 
 - **Fase 1 (este PR)**: dados, kernel, mundo, renderer, testes, print.
-- **Fase 2**: dados elásticos de MDF, compensado e plástico com fonte; conta fora do quadro; folga do parafuso passante; ruptura da junta pelo momento.
+- **Fase 2 (em parte feita)**: dados elásticos de MDF e compensado com fonte (tabela 1) e a conta dez vezes mais barata (ver "Custo"). Falta: plástico com fonte; conta fora do quadro; folga do parafuso passante; ruptura da junta pelo momento.
 - **Fase 3 (feita)**: a flecha desenhada. A mesa de 4,4 m em três pés com dois caixotes na ponta oposta aparece com o canto sem pé 4,0 cm mais baixo (medido no
   desenho, `table-loses-a-leg.test.ts`; a conta dá 4,1 cm); a de 1,6 m, 3,7 mm. Falta a colisão ceder junto.

@@ -1256,8 +1256,10 @@ export class FragmentSystem {
       // kept until it moves again (`step`, `rouse`, `sleep` drop it)
       const box = (other.box ??= restingBox(other))
       // a piece moving in the same step with its centre under this one's bottom holds it too, however high its top: two pieces that fell together (or were
-      // made overlapping) come apart one on the other instead of one ending inside the other
-      const beneath = !other.asleep && other.mesh.position.y < bottom
+      // made overlapping) come apart one on the other instead of one ending inside the other. Only when this one comes down on it at least as fast as it comes
+      // across it (as the two move, one against the other): come to across, it is the side of the other, not its top. A chip thrown at 3 m/s across the scraps of
+      // the board it came off, all still flying, was stood on the top of each one whose middle it passed over (20 cm up in a step, 30 cm in all, nothing under any)
+      const beneath = !other.asleep && other.mesh.position.y < bottom && Math.hypot(f.vel.x - other.vel.x, f.vel.z - other.vel.z) <= Math.max(0, other.vel.y - f.vel.y)
       if ((box.top > bottom + PILE_STEP && !beneath) || box.top < top - PILE_STEP) continue
       // one at its own height holds it only when both stand on the same floor, and only if made before it: the newer lies on the older instead of in its plane, face on
       // face; two side by side in the air, over no floor, never hold each other up

@@ -175,9 +175,9 @@ describe('a frame of parts sags as its material and its section say', () => {
   })
 
   it('says nothing of a frame it cannot tell: a material without stiffness data, or two legs only', () => {
-    const mdf = material('mdf')
+    const plastic = material('plastic')
     const table = longTable()
-    expect(assemblyFlex({ parts: table.parts.map((p) => ({ ...p, material: mdf })), joints: table.joints })).toBeNull()
+    expect(assemblyFlex({ parts: table.parts.map((p) => ({ ...p, material: plastic })), joints: table.joints })).toBeNull()
     expect(assemblyFlex({ ...table, lost: ['leg_3', 'leg_4'] })).toBeNull()
   })
 })
