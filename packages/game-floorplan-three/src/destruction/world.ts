@@ -163,9 +163,11 @@ export function installDestructionWorld(K: Kernel, shared: Shared): void {
               if (du * du + dv * dv >= radius * radius) continue;
               const left = breach.standing(part.id);
               if (!left) return true;
-              const s0 = (left.alongU ? lx : lz) - left.start;
+              const probe = [lx, 0, lz], s0 = probe[left.axes.along]! - left.start;
               // a plain loop, not `spans.some(c => ...)`: the collision probes ask this many times per frame and a closure over these locals is a new object each time
-              const low1 = Math.min(ly0, ly1), high1 = Math.max(ly0, ly1);
+              // (up a wall the probe's height; across a slab lying flat, the probe's place in it give or take its radius: the height was checked against the slab's above)
+              const flat = left.axes.up !== 1, t0 = probe[left.axes.up]!;
+              const low1 = flat ? t0 - radius : Math.min(ly0, ly1), high1 = flat ? t0 + radius : Math.max(ly0, ly1);
               for (const c of left.spans) if (c.b > s0 - radius && c.a < s0 + radius && c.y1 > low1 && c.y0 < high1) return true;
             }
             return false;
