@@ -17,7 +17,7 @@ export type AreaText = {
   specimens: Record<string, string>
   furniture: Record<string, string>
   scenarios: Record<string, string>
-  steps: Record<'built' | 'stage_changed' | 'no_engine' | 'entered' | 'floor' | 'no_floor' | 'door' | 'no_door' | 'strike' | 'no_aim' | 'cleared' | 'reset'
+  steps: Record<'built' | 'stage_changed' | 'no_engine' | 'entered' | 'floor' | 'no_floor' | 'door' | 'hands_busy' | 'no_door' | 'strike' | 'no_aim' | 'cleared' | 'reset'
     | 'one_pillar_broke' | 'slabs_whole' | 'no_slab_fell' | 'two_slab_fell' | 'two_roof_fell' | 'partition_broke' | 'slab_stayed' | 'glass_hole' | 'glass_broke' | 'walls_whole' | 'tank_hole' | 'tank_leaked' | 'gas_exploded' | 'gas_damaged', string>
 }
 
@@ -196,6 +196,7 @@ export const TEXT: Record<string, AreaText> = {
       no_floor: 'No floor {floor} here',
       door: 'Door used: {text}',
       no_door: 'No door or fixture within reach',
+      hands_busy: 'The hands could not work it: {text}',
       strike: '{hit} on {part}',
       no_aim: 'Nothing to hit where you aim',
       cleared: 'Houses taken away',
@@ -390,6 +391,7 @@ export const TEXT: Record<string, AreaText> = {
       no_floor: 'Não há o andar {floor} aqui',
       door: 'Porta usada: {text}',
       no_door: 'Nenhuma porta ou peça ao alcance',
+      hands_busy: 'As mãos não puderam: {text}',
       strike: '{hit} em {part}',
       no_aim: 'Nada para golpear onde você mira',
       cleared: 'Casas retiradas',

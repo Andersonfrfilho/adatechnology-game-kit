@@ -87,9 +87,21 @@ export interface ItemDose {
   readonly empty: boolean
 }
 
+/**
+ * What the body does to work a control (CLAUDE.md §18: every action has a body animation): the hand reaches the point and `press`es a button, `turn`s a knob or a tap's
+ * handle, `flip`s a rocker or a lever, `strike`s a match at a burner, `pour`s what it holds over a bowl, `put_in` lets what it holds go inside a container, `tip`s a
+ * container over to empty it, `stow`s the thing aimed at into the bag on the body, holds a paper up to the eyes to `read` it, or closes on a pull, a latch or a curtain's edge and
+ * `pull`s it toward the body (a drawer, a cabinet's door, a gate, a curtain drawn).
+ */
+export type BodyGesture = 'press' | 'turn' | 'flip' | 'strike' | 'pour' | 'put_in' | 'tip' | 'stow' | 'read' | 'pull'
+
 /** One control of an object as the host lists it. */
 export interface ItemControl {
   readonly id: string
+  /** What the body does to work it; with `at`, the host's body plays it and runs the control when the hand gets there. Absent: the host runs it at once. */
+  readonly gesture?: BodyGesture
+  /** Where the hand goes, object-local metres (the button, the knob, the inside of the bin). */
+  readonly at?: Vec3Tuple
   /** Localized, the verb first (`Ligar a TV`, `Trocar de canal`). */
   readonly label: string
   /** False when it cannot be used now: the host still lists it, greyed, with `reason`. */

@@ -20,7 +20,7 @@ export interface WeaponFx {
   /** Where the hands take the weapon (world space, read every frame after `update`): the grip and the forend of the model, or the handle of the generic prop; null with nothing in the hands. */
   handTargets(): HandTargets | null
   /** Where the arms really took the hands (`HandSeat`): a tool rigid in the hand goes with it; a gun keeps its aim. */
-  seat(reached: Parameters<HandSeat>[0]): void
+  seat(reached: Parameters<HandSeat>[0]): boolean
   /**
    * The muzzle of the weapon in the hands as drawn now (world space): the gallery model's mark, or the front of the generic prop; null for a tool that fires no shot. `hand: 'L'` is the
    * one of the left hand's weapon with a weapon in each hand.
@@ -177,8 +177,9 @@ export function createWeaponFx(options: WeaponFxOptions): WeaponFx {
       return merged
     },
     seat: (reached) => {
-      if (model.inHand === null) box.seat(reached)
-      if (left && leftHeld() && left.model.inHand === null) left.box.seat(reached)
+      const moved = model.inHand === null && box.seat(reached)
+      const movedLeft = left !== null && leftHeld() && left.model.inHand === null && left.box.seat(reached)
+      return moved || movedLeft
     },
     muzzle: (hand) => {
       const pair = hand === 'L' ? left : right

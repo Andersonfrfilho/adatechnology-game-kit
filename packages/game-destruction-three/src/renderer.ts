@@ -21,6 +21,7 @@ import { isTurned } from './internal'
 import { drawnSolidsOf } from './drawn-solids'
 import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-strike'
 import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plate-cut'
+import { severMesh, unsever } from './sever-mesh'
 import { builtSolidsOf, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
 import { BodyFires } from './body-fires'
@@ -175,7 +176,7 @@ const HINGE_STILL_SPEED = 0.2
 /** Turn (rad) past which the steel of a plastic hinge lets go of what leaned on it: bent flat, the bars tear out or snap. */
 const PLASTIC_RELEASE = (80 * Math.PI) / 180
 /** Where a loose group hangs on what stands (`hingeOf`): a point, and for steel bent across a cut (`yield` event) the moment it holds and the way it leans. */
-type Hinge = { readonly point: Vec3; readonly plastic?: { readonly key: string; readonly moment: number; readonly toward: Vec3; readonly bars: ReadonlyArray<readonly [Vec3, Vec3]> } }
+type Hinge = { readonly point: Vec3; readonly plastic?: { readonly key: string; readonly moment: number; readonly toward: Vec3; readonly bars: ReadonlyArray<readonly [Vec3, Vec3]>; readonly stub: { readonly object: string; readonly part: string } } }
 const HINGE_STILL_SPIN = 0.5
 /** Milliseconds the boxes fitted ahead of the blow take per events drain when no budget runs the `destruction.prefit` queue (`fitBoxesAhead`): a house is a few hundred parts, fitted over a few seconds. */
 const PREFIT_SLICE_MS = 1
@@ -2830,7 +2831,10 @@ class Renderer implements DestructionRenderer {
     const half = new T.Vector3(ev.size[0] / 2 + CHIP_DECAL_EDGE, ev.size[1] / 2 + CHIP_DECAL_EDGE, ev.size[2] / 2 + CHIP_DECAL_EDGE)
     for (const part of this.bounds.get(ev.object)?.parts.values() ?? []) for (const mv of part.meshes) this.visuals.clearDecals(mv, center, half, rotation)
     this.vfx.peekWorkshop()?.decals.clearInside(ev.center, [half.x, half.y, half.z], ev.rotation)
-    if (pv && !plate) this.drawChipGap(pv, ev, center, rotation)
+    // a part cut through (its bars gone under what stood on them): the drawing goes where the concrete went, down to the stub, and collides so; the gap of what
+    // came down is not drawn, there is nothing left there to draw it on
+    if (pv && ev.severed) this.sever(pv, ev.object, ev.severed)
+    else if (pv && !plate) this.drawChipGap(pv, ev, center, rotation)
     // a puff of the unit's own dust; not the bullet impact effect, which would leave its black mark on the hole the unit left
     this.vfx.burst('dust', ev.center, [0, 1, 0], ev.units ? Math.min(40, 8 + ev.units.length) : 8, ev.units ? 1.6 : 0.8, { color })
     this.impactSound(pv?.material ?? '', ev.center, 0.7, ev.blow)
@@ -2874,6 +2878,13 @@ class Renderer implements DestructionRenderer {
         rotation: piece.rotation, velocity: [mean[0] + spread(), mean[1] + spread(), mean[2] + spread()], angularVelocity: [0, 0, 0], mass: density * area * piece.size[2], outline: piece.outline,
       }
     })
+  }
+
+  /** The part drawn cut through at the plane the world cut it (`severed` of a chip): each of its meshes ends there (`severMesh`), and the statics follow the drawing. */
+  private sever(pv: PartVis, object: string, severed: { readonly point: Vec3; readonly normal: Vec3 }): void {
+    let changed = false
+    for (const mv of pv.meshes) if (severMesh(this.THREE, mv, severed.point, severed.normal)) changed = true
+    if (changed) this.staticDirty.add(object)
   }
 
   private drawChipGap(pv: PartVis, ev: Ev<'chip'>, center: THREE_NS.Vector3, rotation: THREE_NS.Quaternion): void {
@@ -3337,7 +3348,7 @@ class Renderer implements DestructionRenderer {
     const point = root.localToWorld(new this.THREE.Vector3(held.point[0], held.point[1], held.point[2]))
     const toward = new this.THREE.Vector3(held.toward[0], held.toward[1], held.toward[2]).transformDirection(root.matrixWorld)
     const cut = standing.has(joint.a) ? joint.a : joint.b
-    return { point: [point.x, point.y, point.z], plastic: { key: `${objectId}|${joint.id}`, moment: held.moment, toward: [toward.x, toward.y, toward.z], bars: this.exposed.get(`${objectId}|${cut}`) ?? [] } }
+    return { point: [point.x, point.y, point.z], plastic: { key: `${objectId}|${joint.id}`, moment: held.moment, toward: [toward.x, toward.y, toward.z], bars: this.exposed.get(`${objectId}|${cut}`) ?? [], stub: { object: objectId, part: cut } } }
   }
 
   /**
@@ -3361,7 +3372,7 @@ class Renderer implements DestructionRenderer {
       this.pieceSys.hinge(piece, hinge.point)
       return
     }
-    this.pieceSys.hinge(piece, hinge.point, { moment: hinge.plastic.moment, release: PLASTIC_RELEASE, toward: hinge.plastic.toward })
+    this.pieceSys.hinge(piece, hinge.point, { moment: hinge.plastic.moment, release: PLASTIC_RELEASE, toward: hinge.plastic.toward, stub: hinge.plastic.stub })
     this.plasticHinges.set(hinge.plastic.key, { piece, moment: hinge.plastic.moment })
     const root = this.bounds.get(newId)?.root
     if (root) this.hingeBars.add(piece, root, hinge.plastic.bars, hinge.point)
@@ -4854,7 +4865,10 @@ class Renderer implements DestructionRenderer {
       for (const [pid, pv] of [...b.parts]) {
         if (pv.home !== home) continue
         this.settlement.forget(pv)
-        for (const mv of pv.meshes) uncutPlate(mv)
+        for (const mv of pv.meshes) {
+          uncutPlate(mv)
+          unsever(mv)
+        }
         this.visuals.restorePart(pv)
         this.tagPart(pv, home)
         if (b !== homeBound && homeBound) {
@@ -4898,7 +4912,10 @@ class Renderer implements DestructionRenderer {
     for (const b of [...this.bounds.values()]) {
       if (b.isSplit) {
         for (const pv of b.parts.values()) {
-          for (const mv of pv.meshes) uncutPlate(mv)
+          for (const mv of pv.meshes) {
+            uncutPlate(mv)
+            unsever(mv)
+          }
           this.visuals.restorePart(pv)
         }
         this.scene.remove(b.root)

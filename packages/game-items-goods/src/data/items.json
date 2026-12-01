@@ -8859,7 +8859,14 @@
     "stack": 6,
     "shape": "cup",
     "color": 14215408,
-    "rarity": "common"
+    "rarity": "common",
+    "parts": [
+      {
+        "id": "body",
+        "material": "glass",
+        "thickness": 0.003
+      }
+    ]
   },
   {
     "id": "cutlery",

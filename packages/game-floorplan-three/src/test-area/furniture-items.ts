@@ -1,6 +1,7 @@
 import type { DestructibleSpec, TestableItem } from '@adatechnology/game-contracts'
 
-import { furnitureSpec } from '../furniture/spec.js'
+import { planFurnitureSeats } from '../furniture/plan-uses.js'
+import { furnitureCatalogEntry, furnitureSpec } from '../furniture/spec.js'
 import type { FurnitureCatalogEntry, FurnitureSpecOptions } from '../furniture/spec.js'
 import type { Three } from '../kernel-types.js'
 import type * as THREE_NS from 'three'
@@ -25,10 +26,15 @@ export type FurnitureItemsOptions = {
  * are left out: in a house they are objects of their own. A piece fixed where it is laid (`DestructibleSpec.fixed`: on a wall, set in the ground, a tree) the room keeps where it is laid.
  */
 export const furnitureItems = (options: FurnitureItemsOptions): TestableItem[] =>
-  options.types.map((type) => ({
+  options.types.map((type) => {
+    const entry = furnitureCatalogEntry(type, options.catalog)
+    // where a body sits or lies on it (a swing, a sun lounger): the host's seating plays it (CLAUDE.md §18)
+    const seats = entry ? planFurnitureSeats(type, entry) : []
+    return {
     id: `${FURNITURE_ITEM_PREFIX}${type}`,
     name: options.nameOf(type),
     movable: true,
+    ...(seats.length > 0 ? { seats } : {}),
     build: (T: unknown) => {
       const made = furnitureSpec(T as Three, type, { ...(options.catalog ? { catalog: options.catalog } : {}), ...(options.document ? { document: options.document } : {}), options: { chairs: false } })
       const root = made.build(T as Three)
@@ -36,4 +42,5 @@ export const furnitureItems = (options: FurnitureItemsOptions): TestableItem[] =
       return root
     },
     spec: (root: unknown): DestructibleSpec => JSON.parse(JSON.stringify((root as THREE_NS.Object3D).userData.furnitureSpec)) as DestructibleSpec,
-  }))
+    }
+  })

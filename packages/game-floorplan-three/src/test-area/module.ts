@@ -14,13 +14,14 @@ import type { AreaContext } from './scenarios.js'
 import { DEFAULT_AREA_FURNITURE, furnitureItems } from './furniture-items.js'
 import { buildSpecimenMeshes, DEFAULT_SPECIMENS, specimenSpec } from './specimens.js'
 import { takenItemOf } from './taken-item.js'
-import { createHouseSeats } from './house-seats.js'
+import { createHouseSeats, isPlanSeat, sitOnPlanPiece } from './house-seats.js'
 import { fill, TEXT } from './text.js'
 import type { AreaText } from './text.js'
 import type { FloorplanTestOptions, SpecimenDef, TemplateGroup } from './types.js'
 import type * as THREE_NS from 'three'
 import type { FloorplanResult } from '@adatechnology/game-floorplan'
 import type { DoorLeaf, Eye, RoomLighting, Three } from '../kernel-types.js'
+import { gestureOfHouseTarget } from '../interaction/gestures.js'
 import type { House, HouseRenderer } from '../types.js'
 import { addHouseRainCover } from '../rain-cover.js'
 import { houseSolids } from './blocker-solids.js'
@@ -402,10 +403,24 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     const taken = takenItemOf({ target, itemModel: options.house?.interactives?.itemModel, toWorld: (q) => worldOf(p, q) })
     const fo = target.target as DoorLeaf | undefined /* a door leaf when its type is swing */
     const reach = fo && host?.reachFor && fo.type === 'swing' && fo.gs?.[0] && fo.handles?.[0] ? doorReach(p, fo) : null
+    // a piece of the plan a body sits or lies on: the host's seating takes the body there
+    if (isPlanSeat(target.target) && host?.seating && THREE) {
+      const sat = sitOnPlanPiece({ THREE: THREE as typeof THREE_NS, seating: host.seating, group: p.house.group, index: placed.indexOf(p) }, target.target)
+      host.log(fill((sat ? text.steps.door : text.steps.hands_busy) as string, { text: String(target.text) }))
+      return
+    }
+    const worked = taken ? null : gestureOfHouseTarget(target.target)
+    const eye = eyeOf(p)
     if (reach && host?.reachFor) {
       // the hand goes to the handle first; the door turns its handle and swings when the hand is on it
       host.reachFor({ ...reach, onGrip: () => void p.house.toggleDoor(fo as DoorLeaf) })
-    } else if (p.house.interact(eyeOf(p)) && taken) host?.takeInHand?.(taken)
+    } else if (worked && host?.gesture) {
+      // the free hand goes to the switch, the latch, the pull or the curtain, and the house works it when the hand is there (CLAUDE.md §18); refused, nothing is worked
+      if (!host.gesture({ gesture: worked.gesture, at: () => worldOf(p, worked.at), onAct: () => void p.house.interact(eye) })) {
+        host.log(fill(text.steps.hands_busy as string, { text: String(target.text) }))
+        return
+      }
+    } else if (p.house.interact(eye) && taken) host?.takeInHand?.(taken)
     host?.log(fill(text.steps.door as string, { text: String(target.text) }))
   }
   /** The handle of a door leaf of the house in the world (on the player's side of the leaf), and whether opening brings it toward the player. */
@@ -587,10 +602,12 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
   }
 
   const scenarios = createHouseScenarios(text, options.specimenAt ?? SPECIMEN_AT)
+  // a scenario that builds every typology runs for minutes: between two houses it gives the event loop back (the page draws, a test worker answers its runner)
+  const breathe = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
   const typologyScenario: ModuleScenario<AreaContext> = {
     id: 'floorplan_typologies',
     name: locale === 'en' ? 'every typology of every package builds, with structure and floors' : 'toda tipologia de todo pacote constrói, com estrutura e andares',
-    run({ expect }) {
+    async run({ expect }) {
       const templates = engine?.listTemplates() ?? []
       // a skyscraper (20 storeys at least) is built at its lowest storey count: the scenario checks that the typology builds, not how tall it can get
       const shortest = (id: string): { floors?: number } => {
@@ -599,6 +616,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
       }
       for (const group of groups) {
         for (const id of group.templates) {
+          await breathe()
           const plan = (engine as NonNullable<typeof engine>).generate(id, { seed: 1, ...shortest(id) })
           const house = create(THREE ?? (host?.THREE as Three), { locale, ...options.house, destruction: undefined, destructionRenderer: undefined, interactives: undefined, vegetation: undefined, fleet: null }).build(plan, { quality: 'game', terrain: false, noPerimeter: true })
           const ok = house.structure.parts.length > 0 && house.floors.length >= 1 && house.colliders.length > 0
@@ -615,12 +633,13 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
   const stagesScenario: ModuleScenario<AreaContext> = {
     id: 'floorplan_construction_stages',
     name: locale === 'en' ? 'every typology, level by level from 0 to 8, passes the construction tests of its stages' : 'toda tipologia, nível a nível de 0 a 8, passa nos testes de construção das etapas',
-    run({ expect }) {
+    async run({ expect }) {
       const templates = engine?.listTemplates() ?? []
       for (const group of groups) {
         for (const id of group.templates) {
           const range = templates.find((t) => t.id === id)?.floorRange
           if (range && range[0] >= TALL_STOREYS) continue // a tower is checked by its own scenario: its stages are the house's, storey after storey
+          await breathe()
           const plan = (engine as NonNullable<typeof engine>).generate(id, { seed: 1 })
           const house = create(THREE ?? (host?.THREE as Three), { locale, ...options.house, destruction: undefined, destructionRenderer: undefined, interactives: undefined, vegetation: undefined, fleet: null }).build(plan, { quality: 'game', terrain: false, noPerimeter: true, constructionStages: true, constructionLevel: CONSTRUCTION_LEVEL_MAX })
           const problems = checkConstructionStages(THREE ?? (host?.THREE as Three), house)

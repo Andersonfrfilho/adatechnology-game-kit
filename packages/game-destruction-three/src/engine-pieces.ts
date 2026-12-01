@@ -110,7 +110,10 @@ interface Footprint {
 /** Side of a tile of ground (m); how far around an awake piece tiles are laid (m). */
 /** Turn (rad/s) that starts a piece leaning on a plastic hinge: the start of its fall only, the steel's moment and its own weight decide the rest. */
 const PLASTIC_LEAN_START = 0.05
-/** Metres round a plastic hinge where the fixed stub of the cut is (up to the seam the part above stood on, a stretch of a member): the piece leaning on the hinge passes through it (`throughCut`). */
+/**
+ * Metres round a plastic hinge the piece leaning on it passes through what is fixed there (`throughCut`) when the host did not name the part the cut is in; when it did, the
+ * piece passes through every body of that part, however far the part reaches above the cut and whenever its bodies are made again.
+ */
 const CUT_REACH = 0.35
 const TILE = 2
 const TILE_MARGIN = 0.5
@@ -510,8 +513,8 @@ export class EnginePieces {
   }
 
   /** What lay on a piece that went is awake again (a sleeping body holds no contact with what is no longer there). */
-  private wakeAround(b: PieceBody, at: readonly number[]): void {
-    const boxes: readonly PartBox[] = b.partBoxes && b.partBoxes.length > 0 ? b.partBoxes : [{ center: [0, 0, 0], half: b.halfExtents }]
+  private wakeAround(b: PieceBody, at: readonly number[], partBoxes: readonly PartBox[] | undefined = b.partBoxes, halfExtents: Vec3 = b.halfExtents): void {
+    const boxes: readonly PartBox[] = partBoxes && partBoxes.length > 0 ? partBoxes : [{ center: [0, 0, 0], half: halfExtents }]
     let reach = 0
     for (const box of boxes) reach = Math.max(reach, Math.hypot(...box.center) + Math.hypot(...box.half))
     reach += WAKE_MARGIN
@@ -1162,6 +1165,9 @@ export class EnginePieces {
   private throughCut(b: PieceBody, link: Link, point: Vec3): void {
     const found = this.overlapped
     this.world.overlapShape({ kind: 'box', half: [CUT_REACH, CUT_REACH, CUT_REACH] }, point, [0, 0, 0, 1], found, BORN_INSIDE)
+    // the stub is the part the cut is in, all of it: a stretch of a member reaches up to the seam the piece above stood on, past the cut by more than any reach
+    const stub = b.hinge?.plastic?.stub
+    if (stub) for (const id of this.statics.ids) if (this.statics.ownerOf.get(id) === stub.object && this.statics.partOf.get(id) === stub.part) found.push(id)
     for (const id of found) {
       if (id === link.id || link.through?.includes(id) || !this.statics.ids.has(id)) continue
       this.world.ignorePair(link.id, id, true)
@@ -1179,8 +1185,9 @@ export class EnginePieces {
       // new one when what was split off leaves it) is passed through anew
       if (b.hinge?.plastic) {
         const held = this.links.get(b)
-        if (held?.through?.some((id) => !this.statics.ids.has(id) && !this.bodyIds.has(id))) {
-          held.through = held.through.filter((id) => this.statics.ids.has(id) || this.bodyIds.has(id))
+        // a body of the stub made again (more of it shot away) is passed through as soon as it is there
+        if (held && (held.through?.some((id) => !this.statics.ids.has(id) && !this.bodyIds.has(id)) || this.statics.changed.size > 0)) {
+          held.through = held.through?.filter((id) => this.statics.ids.has(id) || this.bodyIds.has(id))
           this.throughCut(b, held, b.hinge.point)
         }
         continue
@@ -1297,11 +1304,15 @@ export class EnginePieces {
    * body; the same objects as last time are the same shape, and are not turned into text again: it was a sixth of an update with 200 pieces).
    */
   private reshape(b: PieceBody, link: Link): void {
+    const before = link.shapeFrom
     const from = this.shapeFrom(b)
     link.shapeFrom = from
     const shapeKey = this.shapeKey(b)
     if (!shapeKey.some((x, i) => x !== link.shapeKey[i])) return
     link.shapeKey = shapeKey
+    // a sleeping piece that lost a part (a door of a cabinet broken off) leaves asleep what lay on that part: the engine wakes the piece with its new shape, which
+    // no longer touches it, so nothing wakes it and it hangs in the air (CLAUDE.md §12). What lay where the old shape was wakes, as when a piece goes (`remove`)
+    if (b.sleeping || link.sleeping) this.wakeAround(b, link.pos, before[1] as readonly PartBox[] | undefined, before[0] as Vec3)
     // the piece's mass and moments go with its new shape: left to the engine, they would be the new shape's volume at 1000 kg/m^3
     const inertia = this.inertiaOf(b)
     this.world.setShape(link.id, this.shapeOf(b), inertia ? { mass: b.mass, inertia } : { mass: b.mass })
