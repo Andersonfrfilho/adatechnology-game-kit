@@ -229,15 +229,15 @@
     },
     "use:wash": {
       "animation": "a rotina toca o uso de mão do clipe (wash_dishes, lavar as mãos, escovar os dentes, ensaboar, shampoo): as mãos descem à cuba e esfregam em círculos, com o item na mão",
-      "file": "packages/game-test-room/src/hand-item-use.ts",
-      "symbol": "createHandItemUse",
-      "test": "packages/game-test-room/tests/hand-use.test.ts"
+      "file": "packages/game-test-room/src/controls-items.ts",
+      "symbol": "createRoomItems",
+      "test": "packages/game-test-room/tests/controls-items.test.ts"
     },
     "use:drink": {
       "animation": "com o copo na mão: segura sob a torneira (fill_cup) e leva à boca e inclina (drink); sem copo: curva-se e bebe da mão em concha, três punhados (drink_cupped_hands)",
-      "file": "packages/game-test-room/src/hand-item-use.ts",
-      "symbol": "createHandItemUse",
-      "test": "packages/game-test-room/tests/hand-use-third-person.test.ts"
+      "file": "packages/game-test-room/src/controls-items.ts",
+      "symbol": "createRoomItems",
+      "test": "packages/game-test-room/tests/controls-items.test.ts"
     }
   },
   "pending": {

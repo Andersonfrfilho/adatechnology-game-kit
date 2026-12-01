@@ -2103,6 +2103,13 @@
   },
   "cup": {
     "kind": "tableware",
+    "parts": [
+      {
+        "id": "body",
+        "material": "glass",
+        "thickness": 0.003
+      }
+    ],
     "container": {
       "capacityLiters": 0.3
     },
