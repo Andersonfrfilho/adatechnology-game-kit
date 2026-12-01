@@ -1,0 +1,1725 @@
+{
+ "note": "The padrão de entrada as the furniture area lays it in ?area=house_complete (its foot cast with the first stretch), and where it stands there.",
+ "position": [
+  -0.6499999999999928,
+  0,
+  28.124148837725322
+ ],
+ "spec": {
+  "name": "service_entrance",
+  "parts": [
+   {
+    "id": "concrete",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.3,
+      0.954,
+      0.3
+     ]
+    },
+    "position": [
+     0,
+     0.477,
+     0
+    ],
+    "fill": 0.651,
+    "tags": [
+     "service_entrance"
+    ],
+    "solids": [
+     {
+      "center": [
+       0,
+       0.125,
+       0
+      ],
+      "size": [
+       0.26,
+       0.704,
+       0.26
+      ]
+     },
+     {
+      "center": [
+       0,
+       -0.352,
+       0
+      ],
+      "size": [
+       0.3,
+       0.25,
+       0.3
+      ]
+     },
+     {
+      "center": [
+       0,
+       0.4305,
+       0
+      ],
+      "size": [
+       0.268,
+       0.015,
+       0.268
+      ]
+     }
+    ],
+    "anchored": true,
+    "reinforcement": {
+     "material": "steel",
+     "spacing": 0.1,
+     "diameter": 0.01
+    },
+    "units": {
+     "size": [
+      0.1,
+      0.1,
+      0.3
+     ],
+     "bond": "stack",
+     "mortar": "concrete"
+    },
+    "structure": {
+     "role": "column"
+    },
+    "mass": 55.742
+   },
+   {
+    "id": "concrete_2",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.268,
+      0.704,
+      0.268
+     ]
+    },
+    "position": [
+     0,
+     2.01,
+     0
+    ],
+    "fill": 0.756,
+    "tags": [
+     "service_entrance"
+    ],
+    "solids": [
+     {
+      "center": [
+       0,
+       0,
+       0
+      ],
+      "size": [
+       0.26,
+       0.704,
+       0.26
+      ]
+     },
+     {
+      "center": [
+       0,
+       -0.2025,
+       0
+      ],
+      "size": [
+       0.268,
+       0.015,
+       0.268
+      ]
+     }
+    ],
+    "reinforcement": {
+     "material": "steel",
+     "spacing": 0.1,
+     "diameter": 0.01
+    },
+    "units": {
+     "size": [
+      0.1,
+      0.1,
+      0.268
+     ],
+     "bond": "stack",
+     "mortar": "concrete"
+    },
+    "structure": {
+     "role": "column"
+    },
+    "mass": 38.119
+   },
+   {
+    "id": "concrete_3",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.268,
+      0.704,
+      0.268
+     ]
+    },
+    "position": [
+     0,
+     2.714,
+     0
+    ],
+    "fill": 0.756,
+    "tags": [
+     "service_entrance"
+    ],
+    "solids": [
+     {
+      "center": [
+       0,
+       0,
+       0
+      ],
+      "size": [
+       0.26,
+       0.704,
+       0.26
+      ]
+     },
+     {
+      "center": [
+       0,
+       -0.0065,
+       0
+      ],
+      "size": [
+       0.268,
+       0.015,
+       0.268
+      ]
+     }
+    ],
+    "reinforcement": {
+     "material": "steel",
+     "spacing": 0.1,
+     "diameter": 0.01
+    },
+    "units": {
+     "size": [
+      0.1,
+      0.1,
+      0.268
+     ],
+     "bond": "stack",
+     "mortar": "concrete"
+    },
+    "structure": {
+     "role": "column"
+    },
+    "mass": 38.119
+   },
+   {
+    "id": "concrete_4",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.26,
+      0.704,
+      0.26
+     ]
+    },
+    "position": [
+     0,
+     1.306,
+     0
+    ],
+    "fill": 0.785,
+    "tags": [
+     "service_entrance"
+    ],
+    "reinforcement": {
+     "material": "steel",
+     "spacing": 0.1,
+     "diameter": 0.01
+    },
+    "units": {
+     "size": [
+      0.1,
+      0.1,
+      0.26
+     ],
+     "bond": "stack",
+     "mortar": "concrete"
+    },
+    "structure": {
+     "role": "column"
+    },
+    "mass": 37.275
+   },
+   {
+    "id": "concrete_5",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.26,
+      0.704,
+      0.26
+     ]
+    },
+    "position": [
+     0,
+     3.418,
+     0
+    ],
+    "fill": 0.798,
+    "tags": [
+     "service_entrance"
+    ],
+    "solids": [
+     {
+      "center": [
+       0,
+       0,
+       0
+      ],
+      "size": [
+       0.26,
+       0.704,
+       0.26
+      ]
+     },
+     {
+      "center": [
+       0,
+       0.1895,
+       0
+      ],
+      "size": [
+       0.228,
+       0.015,
+       0.228
+      ]
+     }
+    ],
+    "reinforcement": {
+     "material": "steel",
+     "spacing": 0.1,
+     "diameter": 0.01
+    },
+    "units": {
+     "size": [
+      0.1,
+      0.1,
+      0.26
+     ],
+     "bond": "stack",
+     "mortar": "concrete"
+    },
+    "structure": {
+     "role": "column"
+    },
+    "mass": 37.886
+   },
+   {
+    "id": "concrete_6",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.228,
+      0.6825,
+      0.228
+     ]
+    },
+    "position": [
+     0,
+     4.7938,
+     0
+    ],
+    "fill": 0.749,
+    "tags": [
+     "service_entrance"
+    ],
+    "solids": [
+     {
+      "center": [
+       0,
+       0,
+       0
+      ],
+      "size": [
+       0.22,
+       0.6825,
+       0.22
+      ]
+     },
+     {
+      "center": [
+       0,
+       -0.2863,
+       0
+      ],
+      "size": [
+       0.228,
+       0.015,
+       0.228
+      ]
+     }
+    ],
+    "reinforcement": {
+     "material": "steel",
+     "spacing": 0.1,
+     "diameter": 0.01
+    },
+    "units": {
+     "size": [
+      0.1,
+      0.1,
+      0.228
+     ],
+     "bond": "stack",
+     "mortar": "concrete"
+    },
+    "structure": {
+     "role": "column"
+    },
+    "mass": 26.484
+   },
+   {
+    "id": "concrete_7",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.228,
+      0.6825,
+      0.228
+     ]
+    },
+    "position": [
+     0,
+     5.4763,
+     0
+    ],
+    "fill": 0.749,
+    "tags": [
+     "service_entrance"
+    ],
+    "solids": [
+     {
+      "center": [
+       0,
+       0,
+       0
+      ],
+      "size": [
+       0.22,
+       0.6825,
+       0.22
+      ]
+     },
+     {
+      "center": [
+       0,
+       -0.0687,
+       0
+      ],
+      "size": [
+       0.228,
+       0.015,
+       0.228
+      ]
+     }
+    ],
+    "reinforcement": {
+     "material": "steel",
+     "spacing": 0.1,
+     "diameter": 0.01
+    },
+    "units": {
+     "size": [
+      0.1,
+      0.1,
+      0.228
+     ],
+     "bond": "stack",
+     "mortar": "concrete"
+    },
+    "structure": {
+     "role": "column"
+    },
+    "mass": 26.484
+   },
+   {
+    "id": "concrete_8",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.228,
+      0.6825,
+      0.228
+     ]
+    },
+    "position": [
+     0,
+     6.1588,
+     0
+    ],
+    "fill": 0.764,
+    "tags": [
+     "service_entrance"
+    ],
+    "solids": [
+     {
+      "center": [
+       0,
+       0,
+       0
+      ],
+      "size": [
+       0.22,
+       0.6825,
+       0.22
+      ]
+     },
+     {
+      "center": [
+       0,
+       0.1487,
+       0
+      ],
+      "size": [
+       0.228,
+       0.015,
+       0.228
+      ]
+     },
+     {
+      "center": [
+       0,
+       -0.0688,
+       0
+      ],
+      "size": [
+       0.08,
+       0.12,
+       0.04
+      ]
+     },
+     {
+      "center": [
+       0,
+       0.1062,
+       0
+      ],
+      "size": [
+       0.044,
+       0.05,
+       0.044
+      ]
+     },
+     {
+      "center": [
+       0,
+       0.1462,
+       0
+      ],
+      "size": [
+       0.06,
+       0.03,
+       0.06
+      ]
+     }
+    ],
+    "reinforcement": {
+     "material": "steel",
+     "spacing": 0.1,
+     "diameter": 0.01
+    },
+    "units": {
+     "size": [
+      0.1,
+      0.1,
+      0.228
+     ],
+     "bond": "stack",
+     "mortar": "concrete"
+    },
+    "structure": {
+     "role": "column"
+    },
+    "mass": 27.027
+   },
+   {
+    "id": "concrete_9",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.22,
+      0.6825,
+      0.22
+     ]
+    },
+    "position": [
+     0,
+     4.1113,
+     0
+    ],
+    "fill": 0.785,
+    "tags": [
+     "service_entrance"
+    ],
+    "reinforcement": {
+     "material": "steel",
+     "spacing": 0.1,
+     "diameter": 0.01
+    },
+    "units": {
+     "size": [
+      0.1,
+      0.1,
+      0.22
+     ],
+     "bond": "stack",
+     "mortar": "concrete"
+    },
+    "structure": {
+     "role": "column"
+    },
+    "mass": 25.873
+   },
+   {
+    "id": "steel",
+    "material": "steel",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.38,
+      0.5,
+      0.063
+     ]
+    },
+    "position": [
+     0,
+     1.7,
+     0.1115
+    ],
+    "fill": 0.992,
+    "tags": [
+     "service_entrance"
+    ],
+    "solids": [
+     {
+      "center": [
+       0,
+       0,
+       -0.0015
+      ],
+      "size": [
+       0.38,
+       0.5,
+       0.06
+      ]
+     },
+     {
+      "center": [
+       0,
+       0,
+       0.03
+      ],
+      "size": [
+       0.34,
+       0.46,
+       0.003
+      ]
+     }
+    ],
+    "mass": 1.921,
+    "thickness": 0.0012
+   },
+   {
+    "id": "wood_soft",
+    "material": "wood_soft",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.56,
+      0.09,
+      0.09
+     ]
+    },
+    "position": [
+     0,
+     6.195,
+     0
+    ],
+    "fill": 1,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 1.037
+   },
+   {
+    "id": "concrete_10",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.18,
+      0.02,
+      0.18
+     ]
+    },
+    "position": [
+     0,
+     1.74,
+     0.17
+    ],
+    "fill": 0.785,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.508
+   },
+   {
+    "id": "steel_2",
+    "material": "steel",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.02,
+      0.46,
+      0.06
+     ]
+    },
+    "position": [
+     -0.18,
+     1.7,
+     0.17
+    ],
+    "fill": 1,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.297,
+    "thickness": 0.0012
+   },
+   {
+    "id": "steel_3",
+    "material": "steel",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.02,
+      0.46,
+      0.06
+     ]
+    },
+    "position": [
+     0.18,
+     1.7,
+     0.17
+    ],
+    "fill": 1,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.297,
+    "thickness": 0.0012
+   },
+   {
+    "id": "steel_4",
+    "material": "steel",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.38,
+      0.02,
+      0.06
+     ]
+    },
+    "position": [
+     0,
+     1.46,
+     0.17
+    ],
+    "fill": 1,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.247,
+    "thickness": 0.0012
+   },
+   {
+    "id": "steel_5",
+    "material": "steel",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.38,
+      0.02,
+      0.06
+     ]
+    },
+    "position": [
+     0,
+     1.94,
+     0.17
+    ],
+    "fill": 1,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.247,
+    "thickness": 0.0012
+   },
+   {
+    "id": "concrete_11",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.12,
+      0.08,
+      0.015
+     ]
+    },
+    "position": [
+     0,
+     1.61,
+     0.1775
+    ],
+    "fill": 1,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.144
+   },
+   {
+    "id": "concrete_12",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.06,
+      0.03,
+      0.06
+     ]
+    },
+    "position": [
+     -0.22,
+     6.305,
+     0
+    ],
+    "fill": 0.785,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.085
+   },
+   {
+    "id": "concrete_13",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.06,
+      0.03,
+      0.06
+     ]
+    },
+    "position": [
+     0.22,
+     6.305,
+     0
+    ],
+    "fill": 0.785,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.085
+   },
+   {
+    "id": "concrete_14",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.044,
+      0.05,
+      0.044
+     ]
+    },
+    "position": [
+     -0.22,
+     6.265,
+     0
+    ],
+    "fill": 0.785,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.076
+   },
+   {
+    "id": "concrete_15",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.044,
+      0.05,
+      0.044
+     ]
+    },
+    "position": [
+     0.22,
+     6.265,
+     0
+    ],
+    "fill": 0.785,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.076
+   },
+   {
+    "id": "concrete_16",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.14,
+      0.14,
+      0.004
+     ]
+    },
+    "position": [
+     0,
+     1.73,
+     0.185
+    ],
+    "fill": 0.785,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.061
+   },
+   {
+    "id": "steel_6",
+    "material": "steel",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.02,
+      0.06,
+      0.02
+     ]
+    },
+    "position": [
+     -0.16,
+     0.271,
+     0.18
+    ],
+    "fill": 0.785,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.022,
+    "thickness": 0.0012
+   },
+   {
+    "id": "steel_7",
+    "material": "steel",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.02,
+      0.06,
+      0.02
+     ]
+    },
+    "position": [
+     -0.16,
+     0.031,
+     0.18
+    ],
+    "fill": 0.785,
+    "tags": [
+     "service_entrance"
+    ],
+    "anchored": true,
+    "mass": 0.022,
+    "thickness": 0.0012
+   },
+   {
+    "id": "steel_8",
+    "material": "steel",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.02,
+      0.06,
+      0.02
+     ]
+    },
+    "position": [
+     -0.16,
+     0.091,
+     0.18
+    ],
+    "fill": 0.785,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.022,
+    "thickness": 0.0012
+   },
+   {
+    "id": "steel_9",
+    "material": "steel",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.02,
+      0.06,
+      0.02
+     ]
+    },
+    "position": [
+     -0.16,
+     0.151,
+     0.18
+    ],
+    "fill": 0.785,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.022,
+    "thickness": 0.0012
+   },
+   {
+    "id": "steel_10",
+    "material": "steel",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.02,
+      0.06,
+      0.02
+     ]
+    },
+    "position": [
+     -0.16,
+     0.211,
+     0.18
+    ],
+    "fill": 0.785,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.022,
+    "thickness": 0.0012
+   },
+   {
+    "id": "concrete_17",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.02,
+      0.03,
+      0.004
+     ]
+    },
+    "position": [
+     -0.02,
+     1.805,
+     0.1885
+    ],
+    "fill": 0.75,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.01
+   },
+   {
+    "id": "concrete_18",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.02,
+      0.03,
+      0.004
+     ]
+    },
+    "position": [
+     0.01,
+     1.805,
+     0.1885
+    ],
+    "fill": 0.75,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.01
+   },
+   {
+    "id": "concrete_19",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.02,
+      0.03,
+      0.004
+     ]
+    },
+    "position": [
+     0.04,
+     1.805,
+     0.1885
+    ],
+    "fill": 0.75,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.01
+   },
+   {
+    "id": "concrete_20",
+    "material": "concrete",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.02,
+      0.03,
+      0.004
+     ]
+    },
+    "position": [
+     -0.05,
+     1.805,
+     0.1885
+    ],
+    "fill": 0.75,
+    "tags": [
+     "service_entrance"
+    ],
+    "mass": 0.01
+   },
+   {
+    "id": "main_breaker",
+    "material": "plastic",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.024,
+      0.044,
+      0.014
+     ]
+    },
+    "position": [
+     0,
+     1.61,
+     0.192
+    ],
+    "fill": 1,
+    "tags": [
+     "service_entrance",
+     "breaker"
+    ],
+    "mass": 0.01,
+    "thickness": 0.003
+   },
+   {
+    "id": "meter_door",
+    "material": "steel",
+    "shape": {
+     "kind": "box",
+     "size": [
+      0.4,
+      0.52,
+      0.022
+     ]
+    },
+    "position": [
+     0,
+     1.7,
+     0.211
+    ],
+    "fill": 0.656,
+    "tags": [
+     "service_entrance",
+     "door"
+    ],
+    "solids": [
+     {
+      "center": [
+       0,
+       0,
+       -0.005
+      ],
+      "size": [
+       0.4,
+       0.52,
+       0.012
+      ]
+     },
+     {
+      "center": [
+       0,
+       0.03,
+       0.0025
+      ],
+      "size": [
+       0.2,
+       0.2,
+       0.012
+      ]
+     },
+     {
+      "center": [
+       0.1625,
+       0,
+       0.006
+      ],
+      "size": [
+       0.025,
+       0.1,
+       0.01
+      ]
+     }
+    ],
+    "mass": 1.787,
+    "thickness": 0.0012
+   }
+  ],
+  "joints": [
+   {
+    "id": "concrete~concrete_4",
+    "a": "concrete",
+    "b": "concrete_4",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": true,
+    "tears": false
+   },
+   {
+    "id": "concrete_2~concrete_4",
+    "a": "concrete_2",
+    "b": "concrete_4",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": true,
+    "tears": false
+   },
+   {
+    "id": "concrete_3~concrete_5",
+    "a": "concrete_3",
+    "b": "concrete_5",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": true,
+    "tears": false
+   },
+   {
+    "id": "concrete_6~concrete_7",
+    "a": "concrete_6",
+    "b": "concrete_7",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": true,
+    "tears": false
+   },
+   {
+    "id": "concrete_7~concrete_8",
+    "a": "concrete_7",
+    "b": "concrete_8",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": true,
+    "tears": false
+   },
+   {
+    "id": "concrete_5~concrete_9",
+    "a": "concrete_5",
+    "b": "concrete_9",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": true,
+    "tears": false
+   },
+   {
+    "id": "concrete_6~concrete_9",
+    "a": "concrete_6",
+    "b": "concrete_9",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": true,
+    "tears": false
+   },
+   {
+    "id": "concrete_2~steel",
+    "a": "concrete_2",
+    "b": "steel",
+    "kind": "bolt",
+    "strength": 200,
+    "tools": [
+     "wrench"
+    ],
+    "seconds": 4,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "concrete_4~steel",
+    "a": "concrete_4",
+    "b": "steel",
+    "kind": "bolt",
+    "strength": 200,
+    "tools": [
+     "wrench"
+    ],
+    "seconds": 4,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "concrete_8~wood_soft",
+    "a": "concrete_8",
+    "b": "wood_soft",
+    "kind": "bolt",
+    "strength": 200,
+    "tools": [
+     "wrench"
+    ],
+    "seconds": 4,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "concrete_2~concrete_10",
+    "a": "concrete_2",
+    "b": "concrete_10",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "steel~concrete_10",
+    "a": "steel",
+    "b": "concrete_10",
+    "kind": "bolt",
+    "strength": 200,
+    "tools": [
+     "wrench"
+    ],
+    "seconds": 4,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "steel~steel_2",
+    "a": "steel",
+    "b": "steel_2",
+    "kind": "bolt",
+    "strength": 200,
+    "tools": [
+     "wrench"
+    ],
+    "seconds": 4,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "steel~steel_3",
+    "a": "steel",
+    "b": "steel_3",
+    "kind": "bolt",
+    "strength": 200,
+    "tools": [
+     "wrench"
+    ],
+    "seconds": 4,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "steel_2~steel_4",
+    "a": "steel_2",
+    "b": "steel_4",
+    "kind": "bolt",
+    "strength": 200,
+    "tools": [
+     "wrench"
+    ],
+    "seconds": 4,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "steel_2~steel_5",
+    "a": "steel_2",
+    "b": "steel_5",
+    "kind": "bolt",
+    "strength": 200,
+    "tools": [
+     "wrench"
+    ],
+    "seconds": 4,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "steel_3~steel_4",
+    "a": "steel_3",
+    "b": "steel_4",
+    "kind": "bolt",
+    "strength": 200,
+    "tools": [
+     "wrench"
+    ],
+    "seconds": 4,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "steel_3~steel_5",
+    "a": "steel_3",
+    "b": "steel_5",
+    "kind": "bolt",
+    "strength": 200,
+    "tools": [
+     "wrench"
+    ],
+    "seconds": 4,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "wood_soft~concrete_14",
+    "a": "wood_soft",
+    "b": "concrete_14",
+    "kind": "bolt",
+    "strength": 200,
+    "tools": [
+     "wrench"
+    ],
+    "seconds": 4,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "wood_soft~concrete_15",
+    "a": "wood_soft",
+    "b": "concrete_15",
+    "kind": "bolt",
+    "strength": 200,
+    "tools": [
+     "wrench"
+    ],
+    "seconds": 4,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "concrete_12~concrete_14",
+    "a": "concrete_12",
+    "b": "concrete_14",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "concrete_13~concrete_15",
+    "a": "concrete_13",
+    "b": "concrete_15",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "concrete_10~concrete_16",
+    "a": "concrete_10",
+    "b": "concrete_16",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "steel_7~steel_8",
+    "a": "steel_7",
+    "b": "steel_8",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "steel_8~steel_9",
+    "a": "steel_8",
+    "b": "steel_9",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "steel_9~steel_10",
+    "a": "steel_9",
+    "b": "steel_10",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "concrete_16~concrete_17",
+    "a": "concrete_16",
+    "b": "concrete_17",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "concrete_16~concrete_18",
+    "a": "concrete_16",
+    "b": "concrete_18",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "concrete_16~concrete_19",
+    "a": "concrete_16",
+    "b": "concrete_19",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "concrete_16~concrete_20",
+    "a": "concrete_16",
+    "b": "concrete_20",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "steel_6~steel_10",
+    "a": "steel_6",
+    "b": "steel_10",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "concrete_2~concrete_3",
+    "a": "concrete_2",
+    "b": "concrete_3",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": true,
+    "tears": false
+   },
+   {
+    "id": "concrete_2~steel_5",
+    "a": "concrete_2",
+    "b": "steel_5",
+    "kind": "bolt",
+    "strength": 200,
+    "tools": [
+     "wrench"
+    ],
+    "seconds": 4,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "concrete_18~concrete_19",
+    "a": "concrete_18",
+    "b": "concrete_19",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "concrete_11~concrete_16",
+    "a": "concrete_11",
+    "b": "concrete_16",
+    "kind": "rebar",
+    "strength": 1500,
+    "tools": [
+     "cutting_torch",
+     "saw"
+    ],
+    "seconds": 20,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "concrete~steel_6",
+    "a": "concrete",
+    "b": "steel_6",
+    "kind": "bolt",
+    "strength": 200,
+    "tools": [
+     "wrench"
+    ],
+    "seconds": 4,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "main_breaker~concrete_11",
+    "a": "main_breaker",
+    "b": "concrete_11",
+    "kind": "clip",
+    "strength": 20,
+    "tools": [
+     "hand"
+    ],
+    "seconds": 0.6,
+    "bears": false,
+    "tears": false
+   },
+   {
+    "id": "meter_door~concrete_10",
+    "a": "meter_door",
+    "b": "concrete_10",
+    "kind": "hinge",
+    "strength": 120,
+    "tools": [
+     "screwdriver"
+    ],
+    "seconds": 3,
+    "bears": false,
+    "tears": false
+   }
+  ],
+  "tags": [
+   "furniture",
+   "service_entrance"
+  ],
+  "fixed": true
+ }
+}

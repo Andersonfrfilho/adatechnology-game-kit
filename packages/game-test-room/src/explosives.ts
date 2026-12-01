@@ -160,6 +160,8 @@ export type Explosives = {
   clear: () => void
 }
 
+/** The rays of a flying body (`RaycastOptions.body`). */
+const BODY_RAY = { body: true } as const
 const toArray = (vector: THREE_NS.Vector3): Vec3 => [vector.x, vector.y, vector.z]
 
 /** The four points of a flying body's rim across its flight, in its two cross directions. */
@@ -397,12 +399,13 @@ export function createExplosives(context: ExplosivesContext): Explosives {
    */
   const meetAlong = (from: Vec3, direction: Vec3, length: number, halfWidth: number) =>
     context.withoutHeld(() => {
-      let best = world.raycast(from, direction, length)
+      // a flying body strikes the core behind a pole's lost cover and the bars across its cut, where a ray of sight goes on through the gap
+      let best = world.raycast(from, direction, length, BODY_RAY)
       if (halfWidth <= 0) return best
       const [side, lift] = acrossOf(direction)
       for (const [a, b] of RIM) {
         const origin: Vec3 = [from[0] + (side[0] * a + lift[0] * b) * halfWidth, from[1] + (side[1] * a + lift[1] * b) * halfWidth, from[2] + (side[2] * a + lift[2] * b) * halfWidth]
-        const hit = world.raycast(origin, direction, length)
+        const hit = world.raycast(origin, direction, length, BODY_RAY)
         // the rim touched first: the body is where its centre is then, not on the rim
         if (hit && (!best || hit.distance < best.distance)) best = { ...hit, point: [from[0] + direction[0] * hit.distance, from[1] + direction[1] * hit.distance, from[2] + direction[2] * hit.distance] }
       }
