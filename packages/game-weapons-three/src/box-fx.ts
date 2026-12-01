@@ -9,6 +9,7 @@ import type { Arsenal, WeaponDef } from '@adatechnology/game-weapons'
 import type { CuePlayed, WeaponAudio } from './audio'
 import type { SoundProfile } from './audio/reload-sounds'
 import { createLayers } from './fx/layers'
+import { EJECT_SCATTER, ejectDirection } from './models/eject-port'
 import type { FxLayers } from './fx/layers'
 import type { AttachmentModelRegistry, LaserRaycast } from './models/attachments/types'
 import { IN_HAND_NODE_NAME } from './laser-raycast'
@@ -276,17 +277,18 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     bodies.push({ mesh, velocity, spin: new THREE.Vector3(random() * 20 - 10, random() * 30 - 15, random() * 20 - 10), radius, age: 0, resting: false, bounces: 0, kind })
   }
 
-  const ejectCasing = (caliberMm: number, isShell: boolean, downward: boolean): void => {
+  /** The case leaves the port of the prop, on its own right side: where the prop points, not where the camera does. */
+  const ejectCasing = (caliberMm: number, isShell: boolean): void => {
+    if (!model) return
     const radius = isShell ? 0.0105 : Math.max(0.003, (caliberMm / 1000) * 0.6)
     const length = isShell ? 0.068 : Math.min(0.07, Math.max(0.015, (caliberMm / 1000) * 2.6))
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 8), isShell ? shell : brass)
     mesh.name = 'casing'
-    const from = handPoint(0.03, 0.03, 0.05, new THREE.Vector3())
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion)
-    const up = new THREE.Vector3(0, 1, 0)
-    const velocity = downward
-      ? up.clone().multiplyScalar(-0.5).addScaledVector(right, (random() - 0.5) * 0.4)
-      : right.multiplyScalar(1.6 + random() * 0.8).addScaledVector(up, 1.4 + random() * 0.8)
+    hand.updateMatrixWorld(true)
+    const from = model.localToWorld(new THREE.Vector3(frontOf.x - lengthMetres * 0.4, frontOf.y + 0.02, 0.015))
+    if (inLens) toWorldLens(camera, from, (camera as THREE_NS.PerspectiveCamera).fov ?? 72, VIEW_HOLD.tool.fov)
+    const scatter = new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(2 * EJECT_SCATTER)
+    const velocity = ejectDirection(THREE, 'right').add(scatter).normalize().multiplyScalar(1.5 + random() * 0.6).applyQuaternion(model.getWorldQuaternion(q2))
     throwBody('casing', mesh, from, velocity, radius)
   }
 
@@ -317,17 +319,12 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     const energy = caliber ? muzzleEnergy(caliber) * (caliber.pellets ?? 1) : FALLBACK_ENERGY
     audio?.shot(energy, weapon.category, { ...(caliber ? { caliber } : {}), distance: options.soundDistance?.() ?? 0, space: options.soundSpace?.() ?? 'outdoor' })
     if (CYCLES.has(weapon.id)) audio?.cycle()
-    if (EJECTS_ON_SHOT.has(weapon.category) && weapon.id !== 'shotgun_double_12') ejectCasing(caliberOf(weapon), weapon.category === 'shotgun', false)
+    if (EJECTS_ON_SHOT.has(weapon.category) && weapon.id !== 'shotgun_double_12') ejectCasing(caliberOf(weapon), weapon.category === 'shotgun')
   }
 
-  const onReloadStart = (weapon: WeaponDef, tool: HostTool): void => {
+  const onReloadStart = (weapon: WeaponDef): void => {
     if (DROPS_MAGAZINE.has(weapon.category)) dropMagazine(weapon.category)
     else audio?.reloadStart(weapon.category)
-    // revolvers and break-action shotguns dump their spent cases when opened
-    if (weapon.category === 'revolver' || weapon.id === 'shotgun_double_12') {
-      const spent = Math.max(1, tool.capacity - tool.ammo)
-      for (let i = 0; i < spent; i++) ejectCasing(caliberOf(weapon), weapon.category === 'shotgun', true)
-    }
   }
 
   const stepBody = (body: Body, dt: number): void => {
@@ -396,7 +393,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       }
       if (event.type === 'shot') onShot(weapon)
       else if (event.type === 'empty') audio?.click()
-      else if (event.type === 'reload' && event.phase === 'start') onReloadStart(weapon, tool)
+      else if (event.type === 'reload' && event.phase === 'start') onReloadStart(weapon)
       else if (event.type === 'reload' && event.phase === 'end') audio?.reloadEnd(weapon.category)
       reloading = tool.reloading
     },
