@@ -11,6 +11,7 @@
  */
 
 import type {
+  PartSettlement,
   CarryHands,
   BallisticExtras,
   ShelterOptions,
@@ -819,7 +820,7 @@ export interface DestructionWorld {
    * between them, with `lost` (ids of parts that went just now, and the joints that opened with them) as what it stood with before. `loads` are what rests on it (object
    * frame). Null for an unknown object or a registered impl, and when the kernel cannot tell (a material without `elastic` data, fewer than three feet holding).
    */
-  assemblyFlex(id: string, options?: { lost?: readonly string[]; loads?: readonly FlexLoad[]; friction?: number }): AssemblyFlex | null
+  assemblyFlex(id: string, options?: { lost?: readonly string[]; loads?: readonly FlexLoad[]; friction?: number; /** @internal What the frame is solved with (a test's dense matrix). */ linear?: FlexLinear }): AssemblyFlex | null
   /**
    * The coats over a part's core as its spec gives them (`PartSpec.layers`; a `spall` event's `layer` indexes them), so a renderer draws a coat that tears
    * (cloth) torn and one that flakes (plaster) as a patch. Empty for a part with none, an unknown part or a registered impl.
@@ -1032,6 +1033,34 @@ export interface HostedSolid {
   readonly mesh?: { readonly vertices: Float32Array; readonly indices: Uint32Array }
 }
 
+/**
+ * A symmetric positive matrix of a frame as `assemblyFlex` keeps it: only its lower half, the diagonal entry `i` at index `i` of the values. The kernel has one of its own
+ * (sparse); this is what a test gives it to solve the same frame with a dense one and compare.
+ * @internal
+ */
+export interface FlexMatrixShape {
+  /** The rank each node is numbered with: its six degrees of freedom are `6 * rank` to `6 * rank + 5`. */
+  readonly order: Int32Array
+  /** Numbers a matrix of this shape takes. */
+  readonly size: number
+  /** The rows from here on are the only ones the feet change: the rows before are factored once (`factor(k, 0, head)`), these every time the feet that hold change. */
+  readonly head: number
+  /** Where the entry (i, j) of the lower half (j not past i) is kept. */
+  placeOf(i: number, j: number): number
+  /** Cholesky in place of the rows `from` (0 or `head`) to `to`, the rows before `from` factored already. False when the matrix is not positive. */
+  factor(k: Float64Array, from: number, to: number): boolean
+  /** Solves k x = f in place of `f`, `k` factored. */
+  substitute(k: Float64Array, f: Float64Array): void
+  /** Half of xᵀ k x, `k` not factored. */
+  halfQuadratic(k: Float64Array, x: Float64Array): number
+}
+
+/**
+ * Makes the shape of the matrix of a frame of `count` nodes joined in `pairs`, the nodes in `last` being the ones with a foot.
+ * @internal
+ */
+export type FlexLinear = (count: number, pairs: ReadonlyArray<readonly [number, number]>, last: ReadonlySet<number>) => FlexMatrixShape
+
 /** Something that stands on the assembly and is no part of it (a crate on a table): its weight, where it stands. */
 export interface FlexLoad {
   readonly position: Vec3
@@ -1057,4 +1086,9 @@ export interface AssemblyFlex {
   readonly feet: readonly Vec3[]
   /** Displacement (m) of the point of part `id` nearest to `point` once what is left has sagged; null when the part is not in the frame. */
   deflection(id: string, point: Vec3): Vec3 | null
+  /**
+   * How far down each point of part `id` is once what is left has sagged, as a settlement line along the part (`PartSettlement`: what the renderer draws a part gone down
+   * by); a part that is carried goes with what carries it. Null when the part is not in what is left.
+   */
+  settlement(id: string): PartSettlement | null
 }

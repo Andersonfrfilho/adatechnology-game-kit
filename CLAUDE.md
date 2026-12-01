@@ -72,7 +72,7 @@ de peça: `tools/kit-audit/rules.json` (MCP `game-kit`: `kit_owner`, `kit_origin
 - **Custo de desenho de uma peça nova ou alterada** (CI, sem navegador): `node tools/shapes-bench/dist/cli.js --cost-check` reprova a peça sem custo gravado, mais cara que o gravado ou acima do limite do grupo;
   peça nova se grava com `--cost-update`, que recusa piora e só a aceita por nome (`--cost-accept <id>`); a lista que ele imprime vai no PR (`tools/shapes-bench/README.md`).
 - Suítes de navegador da branch: `node tools/gpu/browser-checks.mjs`; desempenho: `node tools/gpu/perf-gate.mjs` (§9).
-- **4280 e app de desktop**: `pnpm serve:room [--isolate]` serve a sala (com `--isolate`, COOP/COEP e `crossOriginIsolated`); `pnpm desktop [--area=<id>]`
+- **4280 e app de desktop**: `pnpm serve:room [--isolate]` refaz a página da sala (`examples/test-room/build.mjs`, que o `pnpm build` não roda: a pasta fica fora do workspace) e a serve (com `--isolate`, COOP/COEP e `crossOriginIsolated`); `pnpm desktop [--area=<id>]`
   abre as salas no app Electron (`apps/desktop`, AppImage com `pnpm desktop:package`); `pnpm check:desktop` e `pnpm check:<área> --target=desktop` testam no app (fora do CI, §9).
 
 ## Buscas

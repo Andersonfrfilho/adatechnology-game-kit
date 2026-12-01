@@ -1575,6 +1575,7 @@ export class Visuals {
   restorePart(pv: PartVis): void {
     for (const mv of pv.meshes) this.restoreMesh(mv)
     delete pv.settled
+    delete pv.sagged
     pv.charApplied = 0
     pv.glowApplied = 0
     pv.meltApplied = 0

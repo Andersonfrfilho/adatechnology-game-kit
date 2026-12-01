@@ -156,6 +156,24 @@ describe('a frame of parts sags as its material and its section say', () => {
     expect(far.mass).toBeCloseTo(bare.mass, 6)
   })
 
+  it('tells how far down each part hangs: the corner over the leg that went goes down by centimetres, the far end by none, and a cloth tied on goes with the top', () => {
+    const table = longTable()
+    const cloth: FlexPart = part('cloth', material('fabric'), [0.6, 0.005, 0.6], [1.8, 0.8, 0])
+    const far = assemblyFlex({ parts: [...table.parts, cloth], joints: [...table.joints, joint('cloth', table.parts[0]!.id, 'tie')], lost: ['leg_4'], loads: [{ position: [-1.9, 0.8, 0], mass: 40 }] })!
+    const lost = table.parts.find((p) => p.id === 'leg_4')!
+    const worst = Math.max(...table.parts.filter((p) => p.id !== 'leg_4').map((p) => Math.max(...far.settlement(p.id)!.drop)))
+    expect(worst).toBeGreaterThan(0.01)
+    expect(worst).toBeLessThan(0.1)
+    // the same as `deflection` says at the corner of the top over that leg
+    const top = table.parts.filter((p) => p.id !== 'leg_4' && p.position[1] > 0.5).sort((a, b) => Math.hypot(a.position[0] - lost.position[0], a.position[2] - lost.position[2]) - Math.hypot(b.position[0] - lost.position[0], b.position[2] - lost.position[2]))[0]!
+    const line = far.settlement(top.id)!
+    const end = Math.hypot(line.from[0] - lost.position[0], line.from[2] - lost.position[2]) < Math.hypot(line.to[0] - lost.position[0], line.to[2] - lost.position[2]) ? { at: line.from, drop: line.drop[0]! } : { at: line.to, drop: line.drop[line.drop.length - 1]! }
+    expect(end.drop).toBeCloseTo(-far.deflection(top.id, end.at)![1], 9)
+    // the part that went is told nothing, and the cloth hangs with the board it is tied to
+    expect(far.settlement('leg_4')).toBeNull()
+    expect(Math.max(...far.settlement('cloth')!.drop)).toBeGreaterThan(0.005)
+  })
+
   it('says nothing of a frame it cannot tell: a material without stiffness data, or two legs only', () => {
     const mdf = material('mdf')
     const table = longTable()

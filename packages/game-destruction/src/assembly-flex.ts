@@ -1,5 +1,5 @@
 import { rotateVec, vec } from './math'
-import type { AssemblyFlex, FlexLoad, JointKind, MaterialDef, Quat, Vec3 } from './types'
+import type { AssemblyFlex, FlexLinear, FlexLoad, FlexMatrixShape, JointKind, MaterialDef, Quat, Vec3 } from './types'
 
 export type { AssemblyFlex, FlexLoad } from './types'
 
@@ -51,6 +51,8 @@ export interface AssemblyFlexInput {
   readonly friction?: number
   /** m/s² (default 9.81). */
   readonly gravity?: number
+  /** @internal What the frame is solved with; default the kernel's sparse matrix. A test gives a dense one and compares. */
+  readonly linear?: FlexLinear
 }
 
 
@@ -83,6 +85,8 @@ const FOOT_BAND = 0.03
 const SEAM_STATIONS = 5
 /** Pieces a beam at least `SLENDER` times as long as it is wide is cut into at least, so that its weight is spread along it. */
 const BEAM_PIECES = 4
+/** Points along a part its sag is told at (`AssemblyFlex.settlement`): its ends and the cuts of a slender beam (`BEAM_PIECES`), between which the drawing goes straight. */
+const SAG_STATIONS = BEAM_PIECES + 1
 const SLENDER = 4
 /** Degrees of freedom past which the frame is not solved (a piece of hundreds of parts): the caller keeps the rigid answer. */
 const MAX_DOF = 1500
@@ -141,7 +145,11 @@ interface Element {
   readonly k: Float64Array
   /** Parts it needs: a beam its own, a joint both. */
   readonly parts: readonly string[]
+  /** Where each number of `k` goes in a matrix of the frame's shape (`placeOf`); -1 for the upper half, which is not kept. */
+  readonly places: Int32Array
 }
+/** The places of an element not yet numbered. */
+const NO_PLACES = new Int32Array(0)
 interface Support {
   readonly part: string
   readonly node: number
@@ -351,41 +359,198 @@ function stationsOf(joint: FlexJoint, a: Beam, b: Beam): Station[] {
   return out
 }
 
-/** Skyline Cholesky of a symmetric positive matrix kept dense (`k`, n x n): solves k x = f in place of `f`. False when it is not positive (a mechanism). */
-function solve(k: Float64Array, f: Float64Array, n: number): boolean {
-  const first = new Int32Array(n)
-  for (let i = 0; i < n; i++) {
-    let j = 0
-    while (j < i && k[i * n + j] === 0) j++
-    first[i] = j
+/**
+ * The shape of a frame's stiffness matrix, kept sparse: of each column, the diagonal and only the rows below it that the factoring ever fills. A frame joins a node to
+ * the few nodes it touches, so a column holds some tens of numbers where the dense matrix held over a thousand: what makes a wardrobe of sixty parts cost little more
+ * than a table. The values of a matrix of this shape are one array: the diagonal first (entry j), then the entries below it column by column (`n + p`).
+ */
+interface Sparse {
+  /** Degrees of freedom: six per node. */
+  readonly n: number
+  /** Where the entries below the diagonal of each column start (one more than the columns: the end). */
+  readonly start: Int32Array
+  /** The row of each entry below the diagonal, ascending down a column. */
+  readonly rows: Int32Array
+  /** Where the nodes below each node start in `below` (one more than the nodes). */
+  readonly nodeStart: Int32Array
+  /** The nodes whose rows each node's columns hold, ascending. */
+  readonly below: Int32Array
+  /** Where the nodes before each node start in `before` (one more than the nodes). */
+  readonly beforeStart: Int32Array
+  /** The nodes whose columns hold each node's rows, ascending. */
+  readonly before: Int32Array
+  /** Numbers a matrix of this shape takes. */
+  readonly size: number
+  /** The rows from here on are of the nodes numbered last (the ones with a foot): what changes of the matrix as a foot lets go is all in them. */
+  readonly head: number
+  /** Of each column, where its rows from `head` on start. */
+  readonly tail: Int32Array
+}
+
+/**
+ * The rank of each node and the shape of the matrix in that numbering. The nodes are taken one at a time, the one joined to the fewest still left first (minimum degree,
+ * the first made among equals), and the ones it was joined to become joined to one another: that is what factoring fills, and taking the least joined first keeps it
+ * small. Numbered along the longest side of the assembly, a dressing table had rows seven hundred wide and cost thirty times what it does this way. The nodes in `last`
+ * (the ones with a foot) are taken after all the others: which feet hold is found by solving again and again, and only their rows are factored again each time.
+ */
+function sparseOf(count: number, pairs: ReadonlyArray<readonly [number, number]>, last: ReadonlySet<number>): { order: Int32Array; shape: Sparse } {
+  const joined: Array<Set<number>> = Array.from({ length: count }, () => new Set<number>())
+  for (const [a, b] of pairs) {
+    if (a === b) continue
+    joined[a]!.add(b)
+    joined[b]!.add(a)
   }
-  // k = L Lᵀ, L kept in the lower triangle inside each row's skyline
-  for (let i = 0; i < n; i++) {
-    const fi = first[i]!
-    for (let j = fi; j <= i; j++) {
-      let sum = k[i * n + j]!
-      const from = Math.max(fi, first[j]!)
-      for (let m = from; m < j; m++) sum -= k[i * n + m]! * k[j * n + m]!
-      if (j === i) {
-        if (!(sum > 0)) return false
-        k[i * n + i] = Math.sqrt(sum)
-      } else k[i * n + j] = sum / k[j * n + j]!
+  const order = new Int32Array(count).fill(-1)
+  /** Of each rank, the nodes (as made) its columns hold. */
+  const held: number[][] = []
+  for (let rank = 0; rank < count; rank++) {
+    const feet = rank >= count - last.size
+    let least = -1
+    for (let i = 0; i < count; i++) if (order[i] === -1 && last.has(i) === feet && (least === -1 || joined[i]!.size < joined[least]!.size)) least = i
+    order[least] = rank
+    const others = [...joined[least]!]
+    held.push(others)
+    for (const a of others) {
+      joined[a]!.delete(least)
+      for (const b of others) if (a !== b) joined[a]!.add(b)
     }
   }
-  for (let i = 0; i < n; i++) {
-    let sum = f[i]!
-    for (let m = first[i]!; m < i; m++) sum -= k[i * n + m]! * f[m]!
-    f[i] = sum / k[i * n + i]!
+  const nodeStart = new Int32Array(count + 1)
+  for (let rank = 0; rank < count; rank++) nodeStart[rank + 1] = nodeStart[rank]! + held[rank]!.length
+  const below = new Int32Array(nodeStart[count]!)
+  const beforeStart = new Int32Array(count + 1)
+  for (let rank = 0; rank < count; rank++) {
+    const ranks = held[rank]!.map((node) => order[node]!).sort((p, q) => p - q)
+    below.set(ranks, nodeStart[rank]!)
+    for (const other of ranks) beforeStart[other + 1] = beforeStart[other + 1]! + 1
   }
-  for (let i = n - 1; i >= 0; i--) {
-    const x = f[i]! / k[i * n + i]!
-    f[i] = x
-    for (let m = first[i]!; m < i; m++) f[m] = f[m]! - k[i * n + m]! * x
+  for (let rank = 0; rank < count; rank++) beforeStart[rank + 1] = beforeStart[rank + 1]! + beforeStart[rank]!
+  const before = new Int32Array(beforeStart[count]!)
+  const filled = beforeStart.slice(0, count)
+  for (let rank = 0; rank < count; rank++) for (let t = nodeStart[rank]!; t < nodeStart[rank + 1]!; t++) before[filled[below[t]!]!++] = rank
+  const n = count * 6
+  const start = new Int32Array(n + 1)
+  for (let j = 0; j < n; j++) {
+    const rank = Math.floor(j / 6)
+    start[j + 1] = start[j]! + (5 - (j % 6)) + 6 * (nodeStart[rank + 1]! - nodeStart[rank]!)
+  }
+  const rows = new Int32Array(start[n]!)
+  for (let j = 0; j < n; j++) {
+    const rank = Math.floor(j / 6)
+    let p = start[j]!
+    for (let i = j + 1; i < rank * 6 + 6; i++) rows[p++] = i
+    for (let t = nodeStart[rank]!; t < nodeStart[rank + 1]!; t++) for (let c = 0; c < 6; c++) rows[p++] = below[t]! * 6 + c
+  }
+  const head = (count - last.size) * 6
+  const tail = start.slice(0, n)
+  for (let j = 0; j < head; j++) while (tail[j]! < start[j + 1]! && rows[tail[j]!]! < head) tail[j] = tail[j]! + 1
+  return { order, shape: { n, start, rows, nodeStart, below, beforeStart, before, size: n + rows.length, head, tail } }
+}
+
+/**
+ * Where the entry (i, j) of the lower half (j not past i) of a matrix of `shape` is kept. The two must be of the same node or of nodes the shape was made with as
+ * joined.
+ */
+function placeOf(shape: Sparse, i: number, j: number): number {
+  if (i === j) return i
+  const rank = Math.floor(j / 6)
+  const other = Math.floor(i / 6)
+  const index = shape.n + shape.start[j]!
+  if (other === rank) return index + i - j - 1
+  let t = shape.nodeStart[rank]!
+  const end = shape.nodeStart[rank + 1]!
+  while (t < end && shape.below[t] !== other) t++
+  if (t === end) throw new Error(`assemblyFlex: (${i}, ${j}) is of two nodes the matrix was not made with as joined`)
+  return index + 5 - (j % 6) + 6 * (t - shape.nodeStart[rank]!) + (i % 6)
+}
+
+/** Adds `value` at (i, j) and (j, i) of the symmetric matrix `k` of `shape`: only the lower half is kept, so the upper half of what is added is dropped. */
+function addAt(shape: FlexMatrixShape, k: Float64Array, i: number, j: number, value: number): void {
+  if (j > i) return
+  const index = shape.placeOf(i, j)
+  k[index] = k[index]! + value
+}
+
+/** Half of xᵀ k x, of the symmetric matrix `k` of `shape`. */
+function halfQuadratic(shape: Sparse, k: Float64Array, x: Float64Array): number {
+  const { n, start, rows } = shape
+  let total = 0
+  for (let j = 0; j < n; j++) {
+    const xj = x[j]!
+    if (xj === 0) continue
+    let column = 0.5 * k[j]! * xj
+    for (let p = start[j]!; p < start[j + 1]!; p++) column += k[n + p]! * x[rows[p]!]!
+    total += xj * column
+  }
+  return total
+}
+
+/**
+ * Cholesky of a symmetric positive matrix (`k` of `shape`), in place: k = L Lᵀ row by row, the row of L being what solves the rows above it against the row of k, column
+ * by column from the left. Only the rows `from` (0, or the shape's `head` with the rows before it factored already) to `to` are factored. False when it is not positive
+ * (a mechanism).
+ */
+function factor(shape: Sparse, k: Float64Array, from: number, to: number): boolean {
+  const { n, start, rows, beforeStart, before } = shape
+  const next = from === 0 ? start.slice(0, n) : shape.tail.slice()
+  const x = new Float64Array(n)
+  const columns = new Int32Array(n)
+  for (let i = from; i < to; i++) {
+    const rank = Math.floor(i / 6)
+    let count = 0
+    for (let t = beforeStart[rank]!; t < beforeStart[rank + 1]!; t++) for (let c = 0; c < 6; c++) columns[count++] = before[t]! * 6 + c
+    for (let j = rank * 6; j < i; j++) columns[count++] = j
+    for (let c = 0; c < count; c++) {
+      const j = columns[c]!
+      x[j] = k[n + next[j]!]!
+    }
+    let diagonal = k[i]!
+    for (let c = 0; c < count; c++) {
+      const j = columns[c]!
+      const value = x[j]! / k[j]!
+      x[j] = 0
+      const end = next[j]!
+      for (let p = start[j]!; p < end; p++) x[rows[p]!] = x[rows[p]!]! - k[n + p]! * value
+      diagonal -= value * value
+      k[n + end] = value
+      next[j] = end + 1
+    }
+    if (!(diagonal > 0)) return false
+    k[i] = Math.sqrt(diagonal)
   }
   return true
 }
 
+/** Solves k x = f in place of `f`, with `k` factored (`factor`). */
+function substitute(shape: Sparse, k: Float64Array, f: Float64Array): void {
+  const { n, start, rows } = shape
+  for (let j = 0; j < n; j++) {
+    const value = f[j]! / k[j]!
+    f[j] = value
+    for (let p = start[j]!; p < start[j + 1]!; p++) f[rows[p]!] = f[rows[p]!]! - k[n + p]! * value
+  }
+  for (let j = n - 1; j >= 0; j--) {
+    let sum = f[j]!
+    for (let p = start[j]!; p < start[j + 1]!; p++) sum -= k[n + p]! * f[rows[p]!]!
+    f[j] = sum / k[j]!
+  }
+}
+
 /** The convex hull of points on the floor (x, z), counter-clockwise seen from above (y up: x to the right, z toward the viewer is clockwise in x-z, so the turn test is flipped). */
+/** The sparse matrix the frame is solved with (`sparseOf`), as the kernel uses it. */
+const sparseLinear: FlexLinear = (count, pairs, last) => {
+  const { order, shape } = sparseOf(count, pairs, last)
+  return {
+    order,
+    size: shape.size,
+    head: shape.head,
+    placeOf: (i, j) => placeOf(shape, i, j),
+    factor: (k, from, to) => factor(shape, k, from, to),
+    substitute: (k, f) => substitute(shape, k, f),
+    halfQuadratic: (k, x) => halfQuadratic(shape, k, x),
+  }
+}
+
 function hullOf(points: ReadonlyArray<readonly [number, number]>): Array<[number, number]> {
   const sorted = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1])
   const turn = (o: readonly [number, number], p: readonly [number, number], q: readonly [number, number]): number => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0])
@@ -411,6 +576,8 @@ interface Frame {
   readonly elements: Element[]
   readonly supports: Support[]
   readonly order: Int32Array
+  /** The shape every stiffness matrix of the frame is kept in. */
+  readonly shape: FlexMatrixShape
 }
 
 interface Solved {
@@ -493,20 +660,9 @@ export function assemblyFlex(input: AssemblyFlexInput): AssemblyFlex | null {
     beam.nodes = kept.map((s) => nodes.push({ at: vec.madd(beam.part.position, beam.axis, s) }) - 1)
   }
   if (nodes.length * 6 > MAX_DOF) return null
-  const lo: Vec3 = [Infinity, Infinity, Infinity]
-  const hi: Vec3 = [-Infinity, -Infinity, -Infinity]
-  for (const node of nodes) for (let k = 0; k < 3; k++) {
-    lo[k] = Math.min(lo[k]!, node.at[k]!)
-    hi[k] = Math.max(hi[k]!, node.at[k]!)
-  }
-  let main = 0
-  if (hi[1] - lo[1] > hi[main]! - lo[main]!) main = 1
-  if (hi[2] - lo[2] > hi[main]! - lo[main]!) main = 2
-  const ranked = nodes.map((_, i) => i).sort((p, q) => nodes[p]!.at[main]! - nodes[q]!.at[main]! || p - q)
+  // numbered as made while the elements are told; then renumbered so that factoring the matrix fills little (`sparseOf`)
   const order = new Int32Array(nodes.length)
-  ranked.forEach((node, rank) => {
-    order[node] = rank
-  })
+  for (let i = 0; i < nodes.length; i++) order[i] = i
   const dofsOf = (node: number): number[] => [0, 1, 2, 3, 4, 5].map((i) => order[node]! * 6 + i)
   const nearest = (beam: Beam, p: Vec3): number => {
     const t = along(beam, p)
@@ -516,7 +672,7 @@ export function assemblyFlex(input: AssemblyFlexInput): AssemblyFlex | null {
   }
 
   // ---- elements
-  const elements: Element[] = []
+  const made: Element[] = []
   for (const beam of beams.values()) {
     const section = sectionOf(beam)
     if (!section) {
@@ -529,7 +685,7 @@ export function assemblyFlex(input: AssemblyFlexInput): AssemblyFlex | null {
     for (let i = 0; i + 1 < beam.nodes.length; i++) {
       const length = beam.stations[i + 1]! - beam.stations[i]!
       const k = toObjectFrame(beamLocal(section, length), 12, beam.axis, beam.u, beam.v)
-      elements.push({ dofs: [...dofsOf(beam.nodes[i]!), ...dofsOf(beam.nodes[i + 1]!)], k, parts: [beam.part.id] })
+      made.push({ dofs: [...dofsOf(beam.nodes[i]!), ...dofsOf(beam.nodes[i + 1]!)], k, parts: [beam.part.id], places: NO_PLACES })
     }
   }
   for (const [joint, stations] of stationed) {
@@ -560,7 +716,7 @@ export function assemblyFlex(input: AssemblyFlexInput): AssemblyFlex | null {
           for (let p = 0; p < 12; p++) for (let q = 0; q < 12; q++) k[p * 12 + q] = k[p * 12 + q]! + stiffness * b12[p]! * b12[q]!
         }
       }
-      elements.push({ dofs: [...dofsOf(na), ...dofsOf(nb)], k, parts: [joint.a, joint.b] })
+      made.push({ dofs: [...dofsOf(na), ...dofsOf(nb)], k, parts: [joint.a, joint.b], places: NO_PLACES })
     }
   }
   const supports: Support[] = []
@@ -571,7 +727,15 @@ export function assemblyFlex(input: AssemblyFlexInput): AssemblyFlex | null {
       supports.push({ part: id, node, arm: vec.sub(at, nodes[node]!.at), at })
     }
   }
-  const frame: Frame = { nodes, beams, elements, supports, order }
+  const shape = (input.linear ?? sparseLinear)(nodes.length, made.map((element) => [Math.floor(element.dofs[0]! / 6), Math.floor(element.dofs[6]! / 6)]), new Set(supports.map((s) => s.node)))
+  order.set(shape.order)
+  const elements: Element[] = made.map((element) => {
+    const dofs = element.dofs.map((dof) => order[Math.floor(dof / 6)]! * 6 + (dof % 6))
+    const places = new Int32Array(dofs.length * dofs.length)
+    for (let p = 0; p < dofs.length; p++) for (let q = 0; q < dofs.length; q++) places[p * dofs.length + q] = dofs[q]! > dofs[p]! ? -1 : shape.placeOf(dofs[p]!, dofs[q]!)
+    return { ...element, dofs, places }
+  })
+  const frame: Frame = { nodes, beams, elements, supports, order, shape }
 
   // whole first: what it stood on then is where the search for what it stands on now starts
   const before = lost.size > 0 ? solveFrame(frame, input, joints, structural, new Set(), g, null) : null
@@ -617,12 +781,7 @@ export function assemblyFlex(input: AssemblyFlexInput): AssemblyFlex | null {
     for (let i = 0; i < n; i++) delta[i] = after.u[i]! - before.u[i]!
     // the parts that went take their own nodes with them
     for (const beam of beams.values()) if (!after.standing.has(beam.part.id)) for (const node of beam.nodes) for (const dof of dofsOf(node)) delta[dof] = 0
-    for (let i = 0; i < n; i++) {
-      if (delta[i] === 0) continue
-      let row = 0
-      for (let j = 0; j < n; j++) row += after.k[i * n + j]! * delta[j]!
-      released += 0.5 * delta[i]! * row
-    }
+    released = frame.shape.halfQuadratic(after.k, delta)
     spin = spinOf({ frame, after, delta, released, centre: allCentre, mass: all, floor, g })
   }
 
@@ -638,6 +797,22 @@ export function assemblyFlex(input: AssemblyFlexInput): AssemblyFlex | null {
       if (!beam || !after.standing.has(id)) return null
       const node = nearest(beam, point)
       return moved(after, { part: id, node, arm: vec.sub(point, nodes[node]!.at), mass: 0 })
+    },
+    settlement(id) {
+      const beam = beams.get(id)
+      if (!beam) return null
+      // a part of the frame goes down as its own sections do; one that is carried, as the section of what carries it
+      const carrier = after.standing.has(id) ? null : after.masses.find((p) => p.part === id)
+      if (!after.standing.has(id) && !carrier) return null
+      const from = vec.madd(beam.part.position, beam.axis, -beam.length / 2)
+      const to = vec.madd(beam.part.position, beam.axis, beam.length / 2)
+      const drop: number[] = []
+      for (let i = 0; i < SAG_STATIONS; i++) {
+        const point = vec.madd(from, beam.axis, (beam.length * i) / (SAG_STATIONS - 1))
+        const node = carrier ? carrier.node : nearest(beam, point)
+        drop.push(-moved(after, { part: id, node, arm: vec.sub(point, nodes[node]!.at), mass: 0 })[1])
+      }
+      return { from, to, drop }
     },
   }
 }
@@ -665,7 +840,7 @@ function standingParts(frame: Frame, joints: readonly FlexJoint[], structural: (
 }
 
 function solveFrame(frame: Frame, input: AssemblyFlexInput, joints: readonly FlexJoint[], structural: (j: FlexJoint) => boolean, gone: ReadonlySet<string>, g: number, from: Solved | null): Solved | null {
-  const { nodes, beams, order } = frame
+  const { nodes, beams, order, shape } = frame
   const n = nodes.length * 6
   const standing = standingParts(frame, joints, structural, gone)
   if (standing.size === 0) return null
@@ -730,25 +905,23 @@ function solveFrame(frame: Frame, input: AssemblyFlexInput, joints: readonly Fle
     f[base + 5] = f[base + 5]! + p.arm[0] * weight
   }
 
-  const structure = new Float64Array(n * n)
+  const structure = new Float64Array(shape.size)
   let largest = 0
   for (const element of frame.elements) {
     if (!element.parts.every((id) => standing.has(id))) continue
-    const size = element.dofs.length
-    for (let p = 0; p < size; p++) {
-      for (let q = 0; q < size; q++) structure[element.dofs[p]! * n + element.dofs[q]!] = structure[element.dofs[p]! * n + element.dofs[q]!]! + element.k[p * size + q]!
-    }
+    const { places, k } = element
+    for (let t = 0; t < places.length; t++) if (places[t]! >= 0) structure[places[t]!] = structure[places[t]!]! + k[t]!
   }
-  for (let i = 0; i < n; i++) largest = Math.max(largest, structure[i * n + i]!)
+  for (let i = 0; i < n; i++) largest = Math.max(largest, structure[i]!)
   if (largest <= 0) return null
   // a degree of freedom nothing holds: a node of a part that went (kept still), or a turn no spring takes (kept by `SOFT`)
   const free = new Uint8Array(n)
   for (const id of standing) for (const node of beams.get(id)!.nodes) for (let i = 0; i < 6; i++) free[order[node]! * 6 + i] = 1
   for (let i = 0; i < n; i++) {
     if (!free[i]) {
-      structure[i * n + i] = largest
+      structure[i] = largest
       f[i] = 0
-    } else structure[i * n + i] = structure[i * n + i]! + largest * SOFT
+    } else addAt(shape, structure, i, i, largest * SOFT)
   }
 
   // ---- the feet only push, and grip the floor by friction: solved with every foot held and gripping, then again as the ones that pull let go, the ones that go under the floor
@@ -758,16 +931,19 @@ function solveFrame(frame: Frame, input: AssemblyFlexInput, joints: readonly Fle
   const footed = [...new Set(feet.map((s) => s.part))]
   const grips = new Map(footed.map((id) => [id, true]))
   const friction = input.friction ?? FOOT_FRICTION
-  const k = new Float64Array(n * n)
+  // the rows of the nodes without a foot are the same whatever the feet do: factored once, and each round only the rows of the feet
+  const factored = structure.slice()
+  if (!shape.factor(factored, 0, shape.head)) return null
+  const k = new Float64Array(shape.size)
   const u = new Float64Array(n)
-  const build = (): void => {
-    k.set(structure)
+  const build = (from: Float64Array): void => {
+    k.set(from)
     const held = new Map<string, Support[]>()
     feet.forEach((s, index) => {
       if (!holds[index]) return
       const row = armRows(s.arm)[1]!
       const base = order[s.node]! * 6
-      for (let p = 0; p < 6; p++) for (let q = 0; q < 6; q++) k[(base + p) * n + base + q] = k[(base + p) * n + base + q]! + RIGID_PUSH * row[p]! * row[q]!
+      for (let p = 0; p < 6; p++) for (let q = 0; q < 6; q++) addAt(shape, k, base + p, base + q, RIGID_PUSH * row[p]! * row[q]!)
       held.set(s.part, [...(held.get(s.part) ?? []), s])
     })
     // a part that grips is kept from sliding at the middle of the feet it stands on
@@ -775,11 +951,11 @@ function solveFrame(frame: Frame, input: AssemblyFlexInput, joints: readonly Fle
       const { node, arm } = gripOf(points)
       // and from spinning where it stands, sliding or not: nothing here turns a foot about the upright
       const upright = order[node]! * 6 + 4
-      k[upright * n + upright] = k[upright * n + upright]! + RIGID_TURN
+      addAt(shape, k, upright, upright, RIGID_TURN)
       if (!grips.get(id)) continue
       const rows = armRows(arm)
       const base = order[node]! * 6
-      for (const row of [rows[0]!, rows[2]!]) for (let p = 0; p < 6; p++) for (let q = 0; q < 6; q++) k[(base + p) * n + base + q] = k[(base + p) * n + base + q]! + RIGID_PUSH * row[p]! * row[q]!
+      for (const row of [rows[0]!, rows[2]!]) for (let p = 0; p < 6; p++) for (let q = 0; q < 6; q++) addAt(shape, k, base + p, base + q, RIGID_PUSH * row[p]! * row[q]!)
     }
   }
   const liftOf = (s: Support): number => {
@@ -788,9 +964,10 @@ function solveFrame(frame: Frame, input: AssemblyFlexInput, joints: readonly Fle
   }
   const rounds = 4 * feet.length + 2 * footed.length + 4
   for (let round = 0; round < rounds; round++) {
-    build()
+    build(factored)
     u.set(f)
-    if (!solve(k, u, n)) return null
+    if (!shape.factor(k, shape.head, n)) return null
+    shape.substitute(k, u)
     // then one foot of each part changes per round (the one that pulls hardest, else the one deepest under the floor): changing several of a part at once goes round in
     // circles. Past half the rounds, one foot of the whole.
     const pull = 1e-12
@@ -849,7 +1026,7 @@ function solveFrame(frame: Frame, input: AssemblyFlexInput, joints: readonly Fle
     if (worst > MECHANISM) return null
     const holding = feet.filter((_, index) => holds[index])
     if (holding.length < 3) return null
-    build()
+    build(structure)
     return { u: u.slice(), k: k.slice(), holding, masses, standing }
   }
   return null
