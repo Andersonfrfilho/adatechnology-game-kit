@@ -22,6 +22,7 @@ export function roomItemOf(item: TestableItem, group: string): TestRoomItem {
     consumable: item.consumable,
     catalogId: item.catalogId,
     weapon: item.weapon,
+    tools: item.tools,
     physical: item.physical as TestRoomItem['physical'],
     impl: item.impl as TestRoomItem['impl'],
     animations: item.animations,

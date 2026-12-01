@@ -52,25 +52,3 @@ const INSIDE_MARGIN = 0.001
 export function holdsThings(box: WorldBox, points: readonly Vec3[]): boolean {
   return points.some((point) => point.every((value, axis) => value > (box.min[axis] ?? 0) + INSIDE_MARGIN && value < (box.max[axis] ?? 0) - INSIDE_MARGIN))
 }
-
-/** A part of the body foam is scrubbed onto (`ItemControlsHost.lather`). */
-export type BodySurface = 'hands' | 'hair' | 'body' | 'mouth'
-
-export const BODY_SURFACES: readonly BodySurface[] = ['hands', 'hair', 'body', 'mouth']
-
-export const isBodySurface = (target: string): target is BodySurface => (BODY_SURFACES as readonly string[]).includes(target)
-
-/** The foam on the body, by the regions the avatar draws it on (0 none to 1 covered): `body` foam covers the torso and the arms. */
-export interface BodyFoam {
-  readonly hands: number
-  readonly hair: number
-  readonly mouth: number
-  readonly torso: number
-  readonly arms: number
-}
-
-/** The body foam by region, from the foam on each surface. */
-export function bodyFoamOf(foam: (surface: BodySurface) => number): BodyFoam {
-  const body = foam('body')
-  return { hands: foam('hands'), hair: foam('hair'), mouth: foam('mouth'), torso: body, arms: body }
-}

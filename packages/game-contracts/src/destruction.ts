@@ -675,6 +675,12 @@ export interface PartSettlement {
   from: Vec3
   to: Vec3
   drop: number[]
+  /**
+   * How the part's section turned at each of those points (rotation vector, radians, object-local), when it did: a point beside the line goes down by the drop at its
+   * place along it and by this turn times its distance from the line, so a board twisted along its length has one edge lower than the other and meets the board
+   * beside it. Without it every point of a section goes down the same.
+   */
+  turn?: Vec3[]
 }
 
 export interface PartState {

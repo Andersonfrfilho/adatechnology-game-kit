@@ -57,6 +57,8 @@ export type SeatingOptions = {
 export type Seating = {
   /** Sits on `objectId` (default: the aimed thing), on `seatId` (default: the seat nearest the player, of `pose` when the thing has one). Null when there is no seat there. */
   sit(objectId?: string, seatId?: string, pose?: ItemSeat['pose']): RoomSeat | null
+  /** Whether `objectId` has a seat the player can sit on: `seatId`, or any. */
+  has(objectId: string, seatId?: string): boolean
   /** Sits on a seat a module hands the room (`ModuleHost.seating`); `onStand` is called once when the player gets up. */
   sitOn(holder: SeatHolder | HostSeatHolder, seatId: string, onStand?: () => void): RoomSeat | null
   /** Starts getting up at the seat's exit; false when not seated or the exit is blocked. */
@@ -188,6 +190,10 @@ export function createSeating(o: SeatingOptions): Seating {
       if (!holder) return null
       const seat = seatId ? holder.seats.find((s) => s.id === seatId) : nearest(holder, pose)
       return seat ? begin(holder, seat) : null
+    },
+    has(objectId, seatId) {
+      const seats = holderOf(objectId)?.seats ?? []
+      return seatId ? seats.some((s) => s.id === seatId) : seats.length > 0
     },
     sitOn(holder, seatId, onStand) {
       const seat = holder.seats.find((s) => s.id === seatId)

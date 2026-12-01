@@ -10408,6 +10408,186 @@
    "0/2 Group 55dd014c"
   ]
  },
+ "model/soap": {
+  "hash": "b473313",
+  "nodes": [
+   "0 Group 49b97514",
+   "0/0 Group cdabcc12",
+   "0/0/0 Mesh 4a21be7d"
+  ]
+ },
+ "model/soap:merged": {
+  "hash": "5ab5f960",
+  "nodes": [
+   "0 Group 49b97514",
+   "0/0 Mesh 6409742b"
+  ]
+ },
+ "model/soap:lod": {
+  "hash": "7c1c396b",
+  "nodes": [
+   "0 LOD c6973670",
+   "0/0 Group e5afee02",
+   "0/0/0 Mesh bccc08aa",
+   "0/1 Group 9ca2d6a3",
+   "0/1/0 Mesh 3ca0db39",
+   "0/1/1 Mesh 9818e4f1",
+   "0/1/2 Mesh d952cfad",
+   "0/2 Group 55dd014c"
+  ]
+ },
+ "model/shampoo": {
+  "hash": "83777b5d",
+  "nodes": [
+   "0 Group bdbff4da",
+   "0/0 Group 958b793e",
+   "0/0/0 Mesh d853047a",
+   "0/0/1 Mesh 5ef788fc",
+   "0/0/2 Mesh 95016c21",
+   "0/0/3 Mesh 956554b1"
+  ]
+ },
+ "model/shampoo:merged": {
+  "hash": "622d6c39",
+  "nodes": [
+   "0 Group bdbff4da",
+   "0/0 Mesh e8e72a1d",
+   "0/1 Mesh 9fcddb40",
+   "0/2 Mesh 7a0fa676",
+   "0/3 Mesh 9ff47726"
+  ]
+ },
+ "model/shampoo:lod": {
+  "hash": "78ea8653",
+  "nodes": [
+   "0 LOD 34679ae",
+   "0/0 Group d5208092",
+   "0/0/0 Mesh 740b2fe7",
+   "0/0/1 Mesh 8f2891f6",
+   "0/0/2 Mesh 61d77ae6",
+   "0/0/3 Mesh 85d101ad",
+   "0/1 Group 27e1d36d",
+   "0/1/0 Mesh b219e2ad",
+   "0/1/1 Mesh fafb9af",
+   "0/1/2 Mesh dc109b16",
+   "0/2 Group 55dd014c"
+  ]
+ },
+ "model/toothpaste": {
+  "hash": "aa0827f9",
+  "nodes": [
+   "0 Group e6a4911e",
+   "0/0 Group f11b8abe",
+   "0/0/0 Mesh 87d616e7",
+   "0/0/1 Mesh adef4847",
+   "0/0/2 Mesh ca6723e1",
+   "0/0/3 Mesh 4509e7fd",
+   "0/0/4 Mesh 3b93f5d"
+  ]
+ },
+ "model/toothpaste:merged": {
+  "hash": "4ce3cad",
+  "nodes": [
+   "0 Group e6a4911e",
+   "0/0 Mesh 57e49371",
+   "0/1 Mesh e51c5ace",
+   "0/2 Mesh 3ab4c6b2",
+   "0/3 Mesh e7eb3fe8",
+   "0/4 Mesh f79765d9"
+  ]
+ },
+ "model/toothpaste:lod": {
+  "hash": "15c30a1f",
+  "nodes": [
+   "0 LOD 5f77bf0a",
+   "0/0 Group dc511d34",
+   "0/0/0 Mesh d1fcc3d3",
+   "0/0/1 Mesh 17db6caf",
+   "0/0/2 Mesh db62069b",
+   "0/0/3 Mesh 7076506d",
+   "0/0/4 Mesh 14d29273",
+   "0/1 Group b01f4989",
+   "0/1/0 Mesh 9763e5ba",
+   "0/1/1 Mesh c23b2268",
+   "0/1/2 Mesh 8742403c",
+   "0/2 Group 55dd014c"
+  ]
+ },
+ "model/toothbrush": {
+  "hash": "a03faf70",
+  "nodes": [
+   "0 Group 60df0d91",
+   "0/0 Group 8746069a",
+   "0/0/0 Mesh dc6d492c",
+   "0/0/1 Mesh 7fe73750",
+   "0/0/2 Mesh 2f8c616a",
+   "0/0/3 Mesh 866b284f",
+   "0/0/4 Mesh 29917618"
+  ]
+ },
+ "model/toothbrush:merged": {
+  "hash": "7b6f9e31",
+  "nodes": [
+   "0 Group 60df0d91",
+   "0/0 Mesh 5f8aa991",
+   "0/1 Mesh a5612979",
+   "0/2 Mesh ea5915e5",
+   "0/3 Mesh e2d703cc",
+   "0/4 Mesh 2d8b1302"
+  ]
+ },
+ "model/toothbrush:lod": {
+  "hash": "e639e4c9",
+  "nodes": [
+   "0 LOD 28121413",
+   "0/0 Group 5d9c3033",
+   "0/0/0 Mesh be8b0df9",
+   "0/0/1 Mesh e1c735ef",
+   "0/0/2 Mesh cdb14a19",
+   "0/0/3 Mesh b0aa38b8",
+   "0/0/4 Mesh f4955af5",
+   "0/1 Group 9442638e",
+   "0/1/0 Mesh 223d9dd4",
+   "0/1/1 Mesh 93b54384",
+   "0/1/2 Mesh 715f5948",
+   "0/2 Group 55dd014c"
+  ]
+ },
+ "model/plunger": {
+  "hash": "4fae77d0",
+  "nodes": [
+   "0 Group a0e7e788",
+   "0/0 Group b72cf41b",
+   "0/0/0 Mesh e6cbeadc",
+   "0/0/1 Mesh 2561e0d2",
+   "0/0/2 Mesh a4d625c0",
+   "0/0/3 Mesh 3a099988"
+  ]
+ },
+ "model/plunger:merged": {
+  "hash": "d9d7ac6c",
+  "nodes": [
+   "0 Group a0e7e788",
+   "0/0 Mesh 42556ded",
+   "0/1 Mesh ca9d7254",
+   "0/2 Mesh 9fd2bce2"
+  ]
+ },
+ "model/plunger:lod": {
+  "hash": "8545c118",
+  "nodes": [
+   "0 LOD 9ece10c4",
+   "0/0 Group 766f6e34",
+   "0/0/0 Mesh aa63a7d",
+   "0/0/1 Mesh d213e0ee",
+   "0/0/2 Mesh 9de44654",
+   "0/1 Group 5f72ea87",
+   "0/1/0 Mesh 26ac5815",
+   "0/1/1 Mesh b47b5a23",
+   "0/1/2 Mesh 352d011d",
+   "0/2 Group 55dd014c"
+  ]
+ },
  "shape/can": {
   "hash": "4d2dd367",
   "nodes": [
