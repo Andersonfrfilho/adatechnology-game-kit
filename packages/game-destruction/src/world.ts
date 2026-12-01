@@ -562,9 +562,36 @@ const penetrationOf = (mat: MaterialDef, table: Readonly<Record<string, number>>
 const BURIED_BLAST_REACH = 0.5
 /** Share of its hit points a part that gave at its cut keeps: it stands, as damaged as the shots left it. */
 const GIVE_AT_CUT_HP = 0.5
+/** Where the line through `o` along the unit `d` comes nearest the segment `a`-`b`: the point on the segment and the distance (null for a bar of no length). */
+const lineToSegment = (o: Vec3, d: Vec3, a: Vec3, b: Vec3): { point: Vec3; distance: number } | null => {
+  const ab = vec.sub(b, a)
+  const ao = vec.sub(a, o)
+  const abab = vec.dot(ab, ab)
+  const abd = vec.dot(ab, d)
+  const denom = abab - abd * abd
+  if (abab < 1e-12) return null
+  // a line along the bar meets it end on: the nearest of its ends
+  if (denom < 1e-12) {
+    const end = vec.dot(ao, d) <= vec.dot(vec.sub(b, o), d) ? a : b
+    return { point: end, distance: vec.distance(end, vec.madd(o, d, vec.dot(vec.sub(end, o), d))) }
+  }
+  const s = clamp((abd * vec.dot(ao, d) - vec.dot(ao, ab)) / denom, 0, 1)
+  const point = vec.madd(a, ab, s)
+  const t = vec.dot(vec.sub(point, o), d)
+  return { point, distance: vec.distance(point, vec.madd(o, d, t)) }
+}
+
+/** Share of the bars of a reinforced part not cut through (`PartRuntime.severedBars`). */
+const cageLeft = (p: PartRT): number => {
+  const r = p.spec.reinforcement
+  if (!r) return 1
+  const total = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).length
+  return total > 0 ? Math.max(0, total - (p.rt.severedBars?.length ?? 0)) / total : 1
+}
 const capacityScale = (p: PartRT, borne?: BorneAt, through?: ThroughAt): number => {
   const residual = p.spec.reinforcement?.residualCapacity ?? RESIDUAL_CAPACITY
-  if (p.st.stripped) return residual
+  // a bare cage holds by the bars it has left: each one a round or a case piece cut through takes its share (`cutCageBars`)
+  if (p.st.stripped) return residual * cageLeft(p)
   const kept = Math.min(p.rt.removed ? 1 - p.rt.removed / p.mass0 : 1, sectionKept(p, residual, borne, through))
   // the cage keeps its share where the concrete is gone
   return Math.max(p.spec.reinforcement ? residual : 0.05, kept)
@@ -4649,6 +4676,39 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return best
   }
 
+  /**
+   * A round or a piece of a case through a bare cage (`PartState.stripped`) cuts each bar its line passes within half the bar's and half its own diameter of,
+   * with sparks: the cage holds by the bars it has left (`cageLeft`); what stood on it leans on what is left of them (`reyield`) or, with every bar cut, the
+   * cage is gone and what stood on it falls.
+   */
+  const cutCageBars = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, caliber: number, src?: string) => {
+    const r = p.spec.reinforcement
+    if (!r || isLost(p)) return
+    const lo = toLocal(p.pos, p.q, objLocal(o, origin))
+    const ld = vec.normalize(rotateVec(quat.conjugate(p.q), objLocalDir(o, d)))
+    const reach = r.diameter / 2 + caliber / 2000
+    const cut = (p.rt.severedBars ??= [])
+    let severed = 0
+    rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role).forEach(([a, b], i) => {
+      if (cut.includes(i)) return
+      const near = lineToSegment(lo, ld, a, b)
+      if (!near || near.distance > reach) return
+      cut.push(i)
+      severed++
+      debris(o, p, 'sparks', toWorld(o.st.position, o.st.rotation, toWorld(p.pos, p.q, near.point)), vec.scale(d, -1), 6, 3, src)
+    })
+    if (severed === 0) return
+    markDamaged(p)
+    if (cageLeft(p) <= 0) {
+      if (p.rt.hinges?.length) reyield(o, p, 0, src)
+      loseCage(o, p, src)
+      return
+    }
+    if (p.rt.hinges?.length) reyield(o, p, barsMoment(p), src)
+    solveStructure(o)
+    collapseCheck(o, src)
+  }
+
   const severBars = (o: ObjRT, p: PartRT, origin: Vec3, d: Vec3, caliber: number, src?: string) => {
     const r = p.spec.reinforcement
     if (!r || isLost(p) || !isMember(p.dims, p.spec.structure?.role)) return
@@ -5026,6 +5086,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const piece = round.piece
     const weight = piece?.weight ?? 1
     const piercing = round.piercing ?? 1
+    // a bare cage does not stop a round, but the round cuts the bars of it that it meets (`cutCageBars`)
+    if (p.st.stripped && p.spec.reinforcement) cutCageBars(o, p, entry, d, caliber, src)
     // a bare cage and an opening do not stop a bullet
     if (p.st.stripped || (p.st.opening && insideOpening(o, p, objLocal(o, entry))) || insideChip(p, objLocal(o, vec.madd(entry, d, Math.min(CHIP_PROBE_DEPTH, pathLen / 2))))) {
       return { penetrated: true, exitEnergy: E, exitPoint: vec.madd(entry, d, Math.min(pathLen, p.thickness)), damage: 0 }
