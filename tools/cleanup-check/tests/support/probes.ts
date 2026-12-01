@@ -6,7 +6,7 @@ import type { PhysicsWorld } from '@adatechnology/game-physics'
 import type { TestRoom } from '@adatechnology/game-test-room'
 
 export interface FrameWork {
-  /** `Mesh.raycast` of three.js: a ray asked of one drawn mesh. */
+  /** `Mesh.raycast` of three.js: a ray asked of one drawn mesh. Instanced and skinned meshes, points and lines answer through their own `raycast` and are not counted here. */
   meshRays: number
   /** Triangles a ray tested (`Ray.intersectTriangle`): a ray that sweeps a heavy mesh, or every mesh, shows here. */
   triangles: number
