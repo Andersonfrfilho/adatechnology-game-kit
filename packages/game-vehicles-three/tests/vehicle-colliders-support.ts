@@ -199,9 +199,13 @@ export const build = (id: string): { vehicle: VehicleDestructible; frame: THREE.
   return { vehicle, frame: item.root, dispose: () => kit.dispose(item.vehicle) }
 }
 
+/** Hands the event loop back between pieces: a big model takes most of a minute here, and a worker held that long misses the runner's calls and fails the run. */
+const yieldToLoop = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
 /** Every collision vertex and triangle of every piece of the model lies within 1 cm of its own drawn surface. */
-export const checkSurface = (id: string): void => {
-    const { vehicle, frame, dispose } = build(id)
+export const checkSurface = async (id: string): Promise<void> => {
+  const { vehicle, frame, dispose } = build(id)
+  try {
     const pieces = vehicleColliders(THREE, vehicle, frame)
     const owned = new Set<THREE.Mesh>()
     const own = new Map<string, Surface>()
@@ -216,6 +220,7 @@ export const checkSurface = (id: string): void => {
     let checked = 0
     for (const piece of pieces) {
       if (!piece.mesh) continue
+      await yieldToLoop()
       const { vertices, indices } = piece.mesh
       const samples: number[] = []
       for (let i = 0; i < vertices.length; i += 3) samples.push(vertices[i]!, vertices[i + 1]!, vertices[i + 2]!)
@@ -238,5 +243,7 @@ export const checkSurface = (id: string): void => {
     }
     expect(checked).toBeGreaterThan(0)
     expect(worst).toBeLessThanOrEqual(SURFACE)
+  } finally {
     dispose()
+  }
 }
