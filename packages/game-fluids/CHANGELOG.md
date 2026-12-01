@@ -1,5 +1,12 @@
 # @adatechnology/game-fluids
 
+## 0.8.1
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+  - @adatechnology/game-contracts@0.52.0
+
 ## 0.8.0
 
 ### Minor Changes
