@@ -513,8 +513,8 @@ export class EnginePieces {
   }
 
   /** What lay on a piece that went is awake again (a sleeping body holds no contact with what is no longer there). */
-  private wakeAround(b: PieceBody, at: readonly number[]): void {
-    const boxes: readonly PartBox[] = b.partBoxes && b.partBoxes.length > 0 ? b.partBoxes : [{ center: [0, 0, 0], half: b.halfExtents }]
+  private wakeAround(b: PieceBody, at: readonly number[], partBoxes: readonly PartBox[] | undefined = b.partBoxes, halfExtents: Vec3 = b.halfExtents): void {
+    const boxes: readonly PartBox[] = partBoxes && partBoxes.length > 0 ? partBoxes : [{ center: [0, 0, 0], half: halfExtents }]
     let reach = 0
     for (const box of boxes) reach = Math.max(reach, Math.hypot(...box.center) + Math.hypot(...box.half))
     reach += WAKE_MARGIN
@@ -1304,11 +1304,15 @@ export class EnginePieces {
    * body; the same objects as last time are the same shape, and are not turned into text again: it was a sixth of an update with 200 pieces).
    */
   private reshape(b: PieceBody, link: Link): void {
+    const before = link.shapeFrom
     const from = this.shapeFrom(b)
     link.shapeFrom = from
     const shapeKey = this.shapeKey(b)
     if (!shapeKey.some((x, i) => x !== link.shapeKey[i])) return
     link.shapeKey = shapeKey
+    // a sleeping piece that lost a part (a door of a cabinet broken off) leaves asleep what lay on that part: the engine wakes the piece with its new shape, which
+    // no longer touches it, so nothing wakes it and it hangs in the air (CLAUDE.md §12). What lay where the old shape was wakes, as when a piece goes (`remove`)
+    if (b.sleeping || link.sleeping) this.wakeAround(b, link.pos, before[1] as readonly PartBox[] | undefined, before[0] as Vec3)
     // the piece's mass and moments go with its new shape: left to the engine, they would be the new shape's volume at 1000 kg/m^3
     const inertia = this.inertiaOf(b)
     this.world.setShape(link.id, this.shapeOf(b), inertia ? { mass: b.mass, inertia } : { mass: b.mass })

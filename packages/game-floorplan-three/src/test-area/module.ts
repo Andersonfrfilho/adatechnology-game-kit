@@ -587,10 +587,12 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
   }
 
   const scenarios = createHouseScenarios(text, options.specimenAt ?? SPECIMEN_AT)
+  // a scenario that builds every typology runs for minutes: between two houses it gives the event loop back (the page draws, a test worker answers its runner)
+  const breathe = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
   const typologyScenario: ModuleScenario<AreaContext> = {
     id: 'floorplan_typologies',
     name: locale === 'en' ? 'every typology of every package builds, with structure and floors' : 'toda tipologia de todo pacote constrói, com estrutura e andares',
-    run({ expect }) {
+    async run({ expect }) {
       const templates = engine?.listTemplates() ?? []
       // a skyscraper (20 storeys at least) is built at its lowest storey count: the scenario checks that the typology builds, not how tall it can get
       const shortest = (id: string): { floors?: number } => {
@@ -599,6 +601,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
       }
       for (const group of groups) {
         for (const id of group.templates) {
+          await breathe()
           const plan = (engine as NonNullable<typeof engine>).generate(id, { seed: 1, ...shortest(id) })
           const house = create(THREE ?? (host?.THREE as Three), { locale, ...options.house, destruction: undefined, destructionRenderer: undefined, interactives: undefined, vegetation: undefined, fleet: null }).build(plan, { quality: 'game', terrain: false, noPerimeter: true })
           const ok = house.structure.parts.length > 0 && house.floors.length >= 1 && house.colliders.length > 0
@@ -615,12 +618,13 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
   const stagesScenario: ModuleScenario<AreaContext> = {
     id: 'floorplan_construction_stages',
     name: locale === 'en' ? 'every typology, level by level from 0 to 8, passes the construction tests of its stages' : 'toda tipologia, nível a nível de 0 a 8, passa nos testes de construção das etapas',
-    run({ expect }) {
+    async run({ expect }) {
       const templates = engine?.listTemplates() ?? []
       for (const group of groups) {
         for (const id of group.templates) {
           const range = templates.find((t) => t.id === id)?.floorRange
           if (range && range[0] >= TALL_STOREYS) continue // a tower is checked by its own scenario: its stages are the house's, storey after storey
+          await breathe()
           const plan = (engine as NonNullable<typeof engine>).generate(id, { seed: 1 })
           const house = create(THREE ?? (host?.THREE as Three), { locale, ...options.house, destruction: undefined, destructionRenderer: undefined, interactives: undefined, vegetation: undefined, fleet: null }).build(plan, { quality: 'game', terrain: false, noPerimeter: true, constructionStages: true, constructionLevel: CONSTRUCTION_LEVEL_MAX })
           const problems = checkConstructionStages(THREE ?? (host?.THREE as Three), house)
