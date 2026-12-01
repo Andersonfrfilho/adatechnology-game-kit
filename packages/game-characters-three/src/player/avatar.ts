@@ -25,6 +25,7 @@ import type { PoseTargets, RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
 import { createArmReach, type ReachView } from './arm-reach'
 import { createEyeClip } from './eye-clip'
+import { neckBendFor } from './gaze-nod'
 import { createHeadHider } from './head-hiding'
 import type { AvatarViewMode } from './head-hiding'
 
@@ -387,9 +388,28 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     }
   })()
   const hipHeight = rigMeasures.hipHeight
+  const bendAxis = new THREE.Vector3(1, 0, 0)
+  /** Turns the head and the neck by `angle` about the base of the neck (positive bends forward); the next call with `-angle` takes it back off. */
+  const bendNeck = (angle: number): void => {
+    if (!neckBend || angle === 0) return
+    for (const part of [neckBend.head, neckBend.neck]) {
+      part.position.sub(neckBend.base).applyAxisAngle(bendAxis, angle).add(neckBend.base)
+      part.rotation.x += angle
+    }
+  }
+  // the neck bends at its base, where it meets the trunk (the cervical spine): the head and the neck turn about it, in the frame they both hang from
+  const neckBend = (() => {
+    const neck = rig.neck as unknown as THREE_NS.Mesh | undefined
+    const head = rig.headG as unknown as THREE_NS.Object3D
+    if (!neck || !neck.parent || neck.parent !== head.parent) return null
+    neck.geometry.computeBoundingBox()
+    const base = neck.parent.worldToLocal(neck.localToWorld(new THREE.Vector3(0, neck.geometry.boundingBox!.min.y, 0)))
+    return { base, neck, head, frame: neck.parent }
+  })()
   const legLengths = rigMeasures
   const legSide = (index: number): number => (index === 0 ? 1 : -1) // the shader's `legS`: +1 for the leg at -x (legs[0])
   let cycles = 0 // the game's `player.ph`: gait cycles
+  let nod = 0 // radians the head is bent forward on top of the pose to look down (`neckBendFor`)
   let time = 0
   let fall = 0
   let run: ClipRun | null = null
@@ -740,6 +760,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     },
     update(dt, state = {}) {
       armReach.restore()
+      bendNeck(-nod)
       const speed = state.speed ?? 0
       const moving = speed >= 0.05 // the game: `spd < 0.05 ? 0 : walkCad(spd)`
       const down = !!state.down
@@ -791,6 +812,11 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       const cascadeDt = run && !run.clip.loop ? clipDt * clipCascade : dt
       const targetWithoutBob = rig.fig.position.y - bob
       if (smooth) animator.cascade(rig, cascadeDt)
+      // looking down the head bends forward on the neck, as a person's does to see their own body: on top of the pose, smoothed like the head, taken off again
+      // at the start of the next update so the pose and its smoothing never carry it
+      const nodTarget = neckBend && !down && lay === 0 ? neckBendFor(state.pitch ?? 0) : 0
+      nod = smooth ? stepCascade(nod, nodTarget, dt, 'head') : nodTarget
+      bendNeck(nod)
       hipWithoutBob = smooth && hipWithoutBob !== null ? stepCascade(hipWithoutBob, targetWithoutBob, cascadeDt, 'hip') : targetWithoutBob
       bob = rig.fig.position.y - hipWithoutBob
       // the hands close for a punch and open for a shove, whatever the clip is called (a combo has a jab, a cross, a hook, an uppercut); a clip with no impact,
