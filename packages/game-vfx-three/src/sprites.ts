@@ -19,15 +19,17 @@ interface Drawn {
 
 function drawPool(THREE: ThreeLib, pool: SpriteKindPool, additive: boolean, pointScale: number): Drawn {
   const geometry = new THREE.BufferGeometry()
-  const attributes: [string, Float32Array, number][] = [['position', pool.position, 3], ['pcolor', pool.color, 3], ['alpha', pool.alpha, 1], ['size', pool.size, 1]]
+  // with the two wall faces each sprite is cut at (`SpriteKindPool.cutA`, `cutB`)
+  const attributes: [string, Float32Array, number][] = [['position', pool.position, 3], ['pcolor', pool.color, 3], ['alpha', pool.alpha, 1], ['size', pool.size, 1], ['cutA', pool.cutA, 4], ['cutB', pool.cutB, 4]]
   const buffers = attributes.map(([name, array, size]) => {
     const attribute = new THREE.BufferAttribute(array, size).setUsage(THREE.DynamicDrawUsage)
     geometry.setAttribute(name, attribute)
     return attribute
   })
   geometry.setDrawRange(0, 0)
+  const halfHeight = { value: 360 }
   const material = new THREE.ShaderMaterial({
-    uniforms: { uScale: { value: pointScale } },
+    uniforms: { uScale: { value: pointScale }, uHalfHeight: halfHeight },
     vertexShader: SPRITE_VERTEX,
     fragmentShader: SPRITE_FRAGMENT,
     transparent: true,
@@ -38,6 +40,10 @@ function drawPool(THREE: ThreeLib, pool: SpriteKindPool, additive: boolean, poin
   points.frustumCulled = false
   points.name = additive ? 'vfx-sprites-additive' : 'vfx-sprites'
   points.renderOrder = additive ? 11 : 10
+  // the shader puts each fragment of a square in the world by the pixels it spans: the drawing's height, read as it is drawn (a view of another size, a resize)
+  points.onBeforeRender = (renderer) => {
+    halfHeight.value = (renderer.getRenderTarget()?.height ?? renderer.getContext().drawingBufferHeight) / 2
+  }
   return {
     points,
     sync() {

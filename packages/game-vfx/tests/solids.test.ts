@@ -123,4 +123,40 @@ describe('the solids a host declares (`VfxWorld.solid`)', () => {
     holed.solid('wall', wall(true))
     expect(crossings(holed).filter((at) => !(Math.abs(at.x) < 0.5 && at.y > 1 && at.y < 2))).toEqual([])
   })
+
+  it('cut a smoke sprite whose square reaches through the wall at its face: drawn, it shows nothing on the other side (the smoke of a canister in a room)', () => {
+    const cutAway = (world: VfxWorld): { against: number; uncut: string[] } => {
+      // a canister 40 cm in front of the wall, puffing at it for 3 s: a sprite is drawn as a square about 1.4 sizes across at the default point scale
+      let seed = 1
+      const random = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647
+      let against = 0
+      const uncut: string[] = []
+      for (let frame = 0; frame < 240; frame++) {
+        if (frame < 180 && frame % 5 === 0) world.spawn('smoke', [0.2, 0.3, 0.4], [(random() - 0.5) * 2, 0.5 + random() * 0.8, -0.5 - random()], { size: 5, life: 3.2 })
+        world.update(1 / 60)
+        const pool = world.sprites().normal
+        for (let i = 0; i < pool.drawCount; i++) {
+          if (!(pool.alpha[i]! > 0)) continue
+          const y = pool.position[i * 3 + 1]!
+          const z = pool.position[i * 3 + 2]!
+          // the square's farthest point into the wall
+          const deepest = z - pool.size[i]! * 0.7
+          if (z < 0.1 || deepest >= -0.1 || y > 4 - pool.size[i]! * 0.7) continue
+          against++
+          const x = pool.position[i * 3]!
+          const cutsIt = [pool.cutA, pool.cutB].some((c) => c[i * 4]! * x + c[i * 4 + 1]! * y + c[i * 4 + 2]! * deepest < c[i * 4 + 3]!)
+          if (!cutsIt) uncut.push(`${frame}: z ${z.toFixed(2)} size ${pool.size[i]!.toFixed(2)}`)
+        }
+      }
+      return { against, uncut }
+    }
+    const free = createVfx({ seed: 5, profile: 'high' })
+    const loose = cutAway(free)
+    expect(loose.uncut.length, 'without the wall nothing cuts the smoke').toBe(loose.against)
+    const walled = createVfx({ seed: 5, profile: 'high' })
+    walled.solid('wall', wall(false))
+    const { against, uncut } = cutAway(walled)
+    expect(against, 'smoke squares against the wall').toBeGreaterThan(100)
+    expect(uncut.length / against, uncut.slice(0, 5).join(', ')).toBeLessThan(0.05)
+  })
 })

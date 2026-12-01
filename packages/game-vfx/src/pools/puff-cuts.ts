@@ -10,7 +10,7 @@ export interface PuffCut {
 }
 
 /** The cut-relevant part of a puff (see `Puff`). */
-interface CutPuff {
+export interface CutPuff {
   readonly x: number
   readonly y: number
   readonly z: number
@@ -19,6 +19,8 @@ interface CutPuff {
   readonly vz: number
   readonly t: number
   readonly size: number
+  /** How far its drawn surface reaches from its middle, in sizes: `PUFF_REACH` when absent (a puff's ball); a point sprite says its own. */
+  readonly reachOfSize?: number
   readonly cuts: readonly [PuffCut, PuffCut]
 }
 
@@ -82,7 +84,7 @@ interface Face {
 
 /** Whether a wall's face is within the puff's reach along `way`: when one is, it is in the confiner's `out`. */
 function probe(confiner: Confiner, puff: CutPuff, way: Way): boolean {
-  const reach = puff.size * PUFF_REACH
+  const reach = puff.size * (puff.reachOfSize ?? PUFF_REACH)
   if (!(reach > 0)) return false
   PROBE.x0 = puff.x
   PROBE.y0 = puff.y
