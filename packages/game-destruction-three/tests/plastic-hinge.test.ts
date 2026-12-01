@@ -223,6 +223,17 @@ describe('a pipe holed at one height bends there and comes down, leaning on what
     // once it let go of the hinge and lies down it meets the stub again (CLAUDE.md §12: nothing goes through what is solid): it passes through none of it any more
     const engine = (renderer as unknown as { pieceSys: { engine: { links: Map<Piece, { through?: readonly number[] }> } } }).pieceSys.engine
     expect(engine.links.get(leaning)?.through ?? [], 'it passes through nothing once it lies down').toEqual([])
+    // the foot is drawn as the world left it (CLAUDE.md §12: nothing invisible collides, nothing drawn is not there): the stub, cut where the concrete over it came down,
+    // its section closed; the collar 55 cm over the cut is gone with the rest
+    const severed = events.flatMap((e) => (e.type === 'chip' && e.part === 'foot' && e.severed ? [e.severed] : []))
+    expect(severed.length, 'the world said the foot was cut through').toBeGreaterThan(0)
+    const plane = severed[severed.length - 1]!.point[1]
+    expect(plane, 'cut low, where the rounds went').toBeLessThan(0.5)
+    const [block] = meshes.foot as THREE.Mesh[]
+    const drawn = new THREE.Box3().setFromObject(block!)
+    expect(drawn.max.y, 'the block of the foot is drawn up to the cut, no higher').toBeLessThanOrEqual(plane + 1e-4)
+    expect(drawn.min.y, 'and still from the ground').toBeLessThan(0.01)
+    expect(collar.visible, 'the collar over the cut is not drawn').toBe(false)
     renderer.dispose()
   })
 })
