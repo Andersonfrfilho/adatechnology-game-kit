@@ -221,6 +221,31 @@ não estava na conta do móvel: estava em quem decide que uma peça parou.
   `car_small` 4,6 m/s). Uma mutação mais fraca (braço do impulso até a raiz da peça em vez do centro) não é pega pelo teste com o filtro; sem o filtro não medi.
 - **Teste que reprova no código antigo**: `table-loses-a-leg.test.ts`, "one crate on the far end" (antes: 0,49° no fim; agora 0,00° e flecha de 3,8 cm).
 
+### O peso em cima do que está em cima, e o tampo como uma superfície só
+
+Achados no jogo (4280, main `1c62d58`), com a mesa de 4,4 m em pé sobre três pés:
+
+- **O que está empilhado não pesava.** Dois, quatro ou cinco caixotes na ponta davam o mesmo canto, 3,84 cm mais baixo.
+  - **Onde**: `game-destruction-three`, `restingOn` (`renderer.ts`), que diz à conta do móvel o que pesa nele. Só entrava a peça cujo centro estava a até meia
+    medida dela acima de uma parte do móvel: a que encosta no tampo. A que está em cima dessa fica mais alta que isso e ficava de fora.
+  - **Correção (vale para todo móvel)**: cada peça que está no móvel traz consigo o que o motor tem apoiado nela (`pieceSys.loadOn`, o mesmo `restingLoad` que já
+    pesa as pilhas no chão), cada peça contada uma vez. Nenhum número novo.
+  - **Medido** (mesa de 1,6 m, caixote de 11,7 kg no meio do tampo, pé `wood_4` perdido): canto 3,97 mm vazia, 5,12 mm com um caixote, 6,70 mm com dois
+    empilhados. Antes o segundo acrescentava um terço do primeiro (o pouco que o de baixo se mexia). Peso em cima dos pés que sobram continua não mexendo no
+    canto, como na conta: ele desce direto pelos pés.
+  - **Teste que reprova no código antigo**: `table-loses-a-leg.test.ts`, "what is piled on what stands on the table weighs on it too".
+- **As tábuas do tampo eram desenhadas em degraus.** Na ponta sem pé, cada tábua aparecia 8 mm abaixo da anterior, reta de lado a lado.
+  - **Onde**: `game-destruction`, `settlement` da conta do móvel (`assembly-flex.ts`), e `settlementAt` (`ground-loss.ts`), que o desenho usa. A conta resolve
+    cada tábua como viga com seis graus de liberdade por nó, inclusive o giro em torno do próprio comprimento, mas entregava ao desenho só a descida da linha
+    do meio da tábua. O desenho baixava todos os pontos de uma seção pela mesma medida.
+  - **Correção (vale para toda peça de todo móvel)**: `PartSettlement` ganha `turn`, o giro da seção em cada ponto da linha, e `settlementAt` soma o que esse
+    giro dá à distância do ponto até a linha. O recalque do solo não tem `turn` e fica igual. Nenhum número novo: o giro já estava na solução.
+  - **Medido** (4,4 m, dois caixotes na ponta oposta): 48,6 mm de um canto ao outro da ponta sem pé, maior degrau entre tábuas 0,11 mm (o que os parafusos
+    entre elas cedem), contra 8,4 mm antes. O canto mais baixo do tampo fica 3,6 mm mais baixo que no desenho antigo, porque é a borda da tábua, não o meio dela.
+  - **Testes que reprovam no código antigo**: `assembly-flex.test.ts`, "the boards of a top that twists meet at their edges"; `table-loses-a-leg.test.ts`,
+    "two crates on the far end" (degrau abaixo de 0,5 mm); `ground-loss.test.ts`, "the drop of a settlement at a point".
+  - **Dívida declarada**: a malha de cada tábua só tem vértices nas pontas, então a barriga no meio do vão é desenhada como reta entre as pontas.
+
 ## Critérios de aceite
 
 1. Kernel confere com as fórmulas fechadas: K_ser da tabela 7.1, constante de torção, flecha P L³/48 E I de uma tábua biapoiada, torção T L/G J da mesa

@@ -102,9 +102,9 @@ describe('createItems validation', () => {
 
   it('reports every problem of an item in one error', () => {
     const message = failure({
-      packs: [pack('a', [item('bad', { category: 'nope', rarity: 'epic' as ItemDef['rarity'], size: [0, 1, 1], weight: -1, shelfLife: 0, portions: 1.5 })])],
+      packs: [pack('a', [item('bad', { category: 'nope', rarity: 'epic' as ItemDef['rarity'], size: [0, 1, 1], weight: -1, shelfLife: 0, portions: 1.5, tools: ['wrench' as never] })])],
     })
-    for (const text of ['unknown category "nope"', 'unknown rarity "epic"', 'invalid size', 'weight of -1', 'shelf life of 0', '1.5 portions']) expect(message).toContain(text)
+    for (const text of ['unknown category "nope"', 'unknown rarity "epic"', 'unknown tool "wrench"', 'invalid size', 'weight of -1', 'shelf life of 0', '1.5 portions']) expect(message).toContain(text)
   })
 
   it('checks protection, carry, places and containers', () => {

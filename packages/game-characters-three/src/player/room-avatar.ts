@@ -4,7 +4,7 @@ import type { PoseClip } from '@adatechnology/game-characters'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import type { ReachView } from './arm-reach'
-import type { AvatarItemUsePose, AvatarViewOptions, PlayerAvatar } from './avatar'
+import type { AvatarFixturePose, AvatarItemUsePose, AvatarViewOptions, PlayerAvatar } from './avatar'
 import type { BodySlotName } from './body-slots'
 import type { AvatarViewMode } from './head-hiding'
 import type { THREE_NS } from '../three'
@@ -12,7 +12,7 @@ import type { THREE_NS } from '../three'
 /** What `@adatechnology/game-test-room` calls a `RoomAvatar`, restated here so this package does not depend on the room. */
 export type RoomAvatarLike = {
   root: THREE_NS.Object3D
-  update(dt: number, state: { speed: number; running: boolean; crouch: boolean; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number } | null; clipRate?: number }): void
+  update(dt: number, state: { speed: number; running: boolean; crouch: boolean; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null; fixture?: AvatarFixturePose | null; clipRate?: number }): void
   hand(side: 'R' | 'L'): THREE_NS.Object3D
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
   /** A place on the body that takes a weapon put away (`PlayerAvatar.slot`): the room answers `ModuleHost.bodySlot` from it. */
@@ -33,6 +33,8 @@ export type RoomAvatarLike = {
   footfall(): 'left' | 'right' | null
   /** The avatar it wraps. */
   readonly avatar: PlayerAvatar
+  /** The body's sex (`RoomAvatar.sex`): the room tells the objects a body uses (a toilet). */
+  readonly sex: 'male' | 'female'
 }
 
 export type ToRoomAvatarOptions = {
@@ -126,6 +128,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
   return {
     root: avatar.root,
     avatar,
+    sex: avatar.sex,
     eye: (out) => avatar.eye(out),
     eyeWithin: (ahead, out) => avatar.eyeWithin(ahead, out),
     setView: (mode, camera, options) => avatar.setView(mode, camera, options),
@@ -143,6 +146,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
         ...(state.itemUse !== undefined ? { itemUse: state.itemUse } : {}),
         ...(state.push !== undefined ? { push: state.push } : {}),
         ...(state.seat !== undefined ? { seat: state.seat } : {}),
+        ...(state.fixture !== undefined ? { fixture: state.fixture } : {}),
         ...(state.door !== undefined ? { door: state.door } : {}),
         ...(state.fallForward !== undefined ? { fallForward: state.fallForward } : {}),
         ...(state.clipRate !== undefined ? { clipRate: state.clipRate } : {}),

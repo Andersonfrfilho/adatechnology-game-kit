@@ -55,6 +55,7 @@
     "@adatechnology/game-camera": "workspace:^",
     "@adatechnology/game-contracts": "workspace:^",
     "@adatechnology/game-physics": "workspace:^",
+    "@adatechnology/game-player": "workspace:^",
     "@adatechnology/game-render-three": "workspace:^",
     "@adatechnology/game-shapes": "workspace:^",
     "@adatechnology/game-shapes-three": "workspace:^",
