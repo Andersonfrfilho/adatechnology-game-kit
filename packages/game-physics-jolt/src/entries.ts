@@ -30,15 +30,6 @@ export interface BodyEntry {
   readonly slab?: Slab
   mutable?: JoltNS.MutableCompoundShape
   handles?: number[]
-  /** What its turn sweeps, by the shape it had when `turnSteps` last read it. */
-  turn?: TurnShape
-}
-
-/** A shape's inner radius and its bounds from its centre of mass (min x y z, max x y z), and the shape they were read from (its address). */
-export interface TurnShape {
-  readonly shape: number
-  readonly thin: number
-  readonly box: Float64Array
 }
 
 /** The contact points of a body asked for with `watchContacts`: x y z, normal, depth, as many as `POINTS_PER_BODY`, of the step in `step`. */

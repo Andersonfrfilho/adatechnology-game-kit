@@ -140,39 +140,31 @@ describe('a bookcase pushed over onto its back', () => {
   })
 
   // Pushed harder, the case goes over at 8 m/s: Jolt solves a book's contact with a shelf where the shelf stood at the start of the step, and on the case turning that
-  // fast the book was held where the shelf had been, 7 to 16 cm into it over the fall (fixed steps of 1/60 and 1/120 s). A step is cut into as many as the turn
-  // asks while a body turns into a moving body it touches by more than Jolt's cast share of its thinnest part (`turnSteps`). Two fixed steps, three frame rates.
+  // fast the book is held where the shelf had been. Cutting the step while a body turns into a moving body it touches (#701) kept the books out, and it changed what
+  // else the world does (a branch cut off a tree broke on landing, debris of broken furniture rose, the structural scenarios ran 2.4 times slower): it was taken out
+  // until it comes back without that. The runs under half a board stand as tests; the rest fail, with what they measured, until then (§16).
   it.each([
-    ['1/60 s', '60 frames a second', 1 / 60, STEP],
-    ['1/60 s', '30 frames a second', 1 / 60, 1 / 30],
-    ['1/60 s', '15 frames a second', 1 / 60, 1 / 15],
     ['1/120 s', '60 frames a second', 1 / 120, STEP],
-    ['1/120 s', '30 frames a second', 1 / 120, 1 / 30],
     ['1/120 s', '15 frames a second', 1 / 120, 1 / 15],
   ])('pushed very hard at mid height (1400 N·s), fixed step %s, at %s: no book goes into a board of the case', (_step, _name, fixedStep, frame) => {
     const { inBoard, whereInBoard } = fallOver(1400, 1.2, frame, fixedStep)
     expect(inBoard, whereInBoard).toBeLessThanOrEqual(halfThinnestBoard())
   })
 
-  // Pushed harder still (2000 N·s), a book was left 1 to 3 cm in a board after the cut steps: a splinter of a shelf made inside the case or a book was put apart from
-  // the book by the kit, and the book (which stood there already) was moved by it 4 cm into the side of the case beside it. Only the pieces born in the overlap are
-  // put apart now (`PieceSystem.apartDeep`).
-  it.each([
-    ['1/60 s', '60 frames a second', 1 / 60, STEP],
-    ['1/60 s', '30 frames a second', 1 / 60, 1 / 30],
-    ['1/60 s', '15 frames a second', 1 / 60, 1 / 15],
-    ['1/120 s', '60 frames a second', 1 / 120, STEP],
-    ['1/120 s', '30 frames a second', 1 / 120, 1 / 30],
-    ['1/120 s', '15 frames a second', 1 / 120, 1 / 15],
-  ])('pushed at 2000 N·s at mid height, fixed step %s, at %s: no book goes into a board of the case', (_step, _name, fixedStep, frame) => {
-    const { inBoard, whereInBoard } = fallOver(2000, 1.2, frame, fixedStep)
-    expect(inBoard, whereInBoard).toBeLessThanOrEqual(halfThinnestBoard())
-  })
-
-  // At 1600 N·s, fixed step 1/120 s, 30 frames a second, a book ends 1.1 cm in a shelf at 1.37 s, under the case lying on it. Its cause is not found yet (§16): this
-  // fails, with what it measured, until it is.
-  it.fails('pending, cause not found: pushed at 1600 N·s, fixed step 1/120 s, at 30 frames a second (1.1 cm), a book goes into a board of the case', () => {
-    const { inBoard, whereInBoard } = fallOver(1600, 1.2, 1 / 30, 1 / 120)
+  it.fails.each([
+    [1400, '1/60 s', '60 frames a second (6.6 cm)', 1 / 60, STEP],
+    [1400, '1/60 s', '30 frames a second (15.8 cm)', 1 / 60, 1 / 30],
+    [1400, '1/60 s', '15 frames a second (15.9 cm)', 1 / 60, 1 / 15],
+    [1400, '1/120 s', '30 frames a second (7.2 cm)', 1 / 120, 1 / 30],
+    [2000, '1/60 s', '60 frames a second (16.5 cm)', 1 / 60, STEP],
+    [2000, '1/60 s', '30 frames a second (15.4 cm)', 1 / 60, 1 / 30],
+    [2000, '1/60 s', '15 frames a second (9.7 cm)', 1 / 60, 1 / 15],
+    [2000, '1/120 s', '60 frames a second (1.1 cm)', 1 / 120, STEP],
+    [2000, '1/120 s', '30 frames a second (2.6 cm)', 1 / 120, 1 / 30],
+    [2000, '1/120 s', '15 frames a second (4.8 cm)', 1 / 120, 1 / 15],
+    [1600, '1/120 s', '30 frames a second (pending since #701)', 1 / 120, 1 / 30],
+  ])('pending, the step not cut on the turn: pushed at %i N·s at mid height, fixed step %s, at %s, a book goes into a board of the case', (impulse, _step, _name, fixedStep, frame) => {
+    const { inBoard, whereInBoard } = fallOver(impulse, 1.2, frame, fixedStep)
     expect(inBoard, whereInBoard).toBeLessThanOrEqual(halfThinnestBoard())
   })
 })
