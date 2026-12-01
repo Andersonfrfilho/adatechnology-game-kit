@@ -4,9 +4,9 @@ import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import type { EffectSink, ModuleHost } from '@adatechnology/game-contracts'
 import { WEAPONS, createArsenal } from '@adatechnology/game-weapons'
-import { createWeaponsTestModule, hasWeaponModel } from '../src'
-import { VIEWMODEL_EFFECT_IDS } from '../src/fx/effects'
-import { roomPhysics } from './support/room-physics'
+import { createWeaponsTestModule, hasWeaponModel } from '../../src'
+import { VIEWMODEL_EFFECT_IDS } from '../../src/fx/effects'
+import { roomPhysics } from './room-physics'
 
 // what the player sees: the tip of the barrel as it is drawn, and where the tracer starts and the flash burns, in pixels of a 1280 x 720 view
 const VIEW = { width: 1280, height: 720 }
@@ -190,11 +190,17 @@ function fire(measured: Measured, view: 'first' | 'third', mode: 'single' | 'bur
 const only = (process.env.MUZZLE_WEAPONS ?? '').split(',').filter(Boolean)
 const FIREARMS = WEAPONS.filter((def) => def.action.kind === 'firearm' && hasWeaponModel(def.id) && (only.length === 0 || only.includes(def.id))).map((def) => def.id)
 
-// one test per weapon: a single test over the whole arsenal ran for minutes without yielding, and vitest lost the worker (ERR_IPC_CHANNEL_CLOSED)
-describe('the flash, the smoke and the tracer leave the tip of the barrel as it is drawn, and the flash stays on it while it burns, in every view and fire mode, within a few pixels', () => {
-  it.each(FIREARMS)('%s', (weapon) => {
-    const samples = (['first', 'third'] as const).flatMap((view) => measure(weapon, view))
-    const off = samples.filter((sample) => sample.missing !== undefined || (sample.flash ?? 0) > MAX_PIXELS || (sample.tracer ?? 0) > MAX_PIXELS || (sample.smoke ?? 0) > MAX_PIXELS)
-    expect(off).toEqual([])
-  }, 120_000)
-})
+/**
+ * The test of one view (`muzzle-screen-first.test.ts`, `muzzle-screen-third.test.ts`): a file for each view, so CI deals them to two shards (one file over the
+ * whole arsenal in both views took 10 minutes alone). One test per weapon: a single test over the whole arsenal ran for minutes without yielding, and vitest lost
+ * the worker (ERR_IPC_CHANNEL_CLOSED).
+ */
+export function describeMuzzleScreen(view: 'first' | 'third'): void {
+  describe(`${view} person: the flash, the smoke and the tracer leave the tip of the barrel as it is drawn, and the flash stays on it while it burns, in every fire mode, within a few pixels`, () => {
+    it.each(FIREARMS)('%s', (weapon) => {
+      const samples = measure(weapon, view)
+      const off = samples.filter((sample) => sample.missing !== undefined || (sample.flash ?? 0) > MAX_PIXELS || (sample.tracer ?? 0) > MAX_PIXELS || (sample.smoke ?? 0) > MAX_PIXELS)
+      expect(off).toEqual([])
+    }, 120_000)
+  })
+}
