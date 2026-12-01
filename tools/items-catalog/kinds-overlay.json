@@ -2127,13 +2127,35 @@
     ],
     "estimated": [
       "parts"
-    ]
+    ],
+    "consumable": {
+      "form": "bar",
+      "unit": "g",
+      "amount": 100,
+      "dose": 1.5,
+      "emptyKg": 0
+    }
   },
   "shampoo": {
-    "kind": "hygiene"
+    "kind": "hygiene",
+    "consumable": {
+      "form": "liquid",
+      "unit": "ml",
+      "amount": 300,
+      "dose": 8,
+      "emptyKg": 0.044,
+      "density": 1.02
+    }
   },
   "toothpaste": {
-    "kind": "hygiene"
+    "kind": "hygiene",
+    "consumable": {
+      "form": "paste",
+      "unit": "g",
+      "amount": 90,
+      "dose": 1,
+      "emptyKg": 0.01
+    }
   },
   "toothbrush": {
     "kind": "hygiene"
@@ -2187,8 +2209,17 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "consumable"
+    ],
+    "consumable": {
+      "form": "liquid",
+      "unit": "ml",
+      "amount": 450,
+      "dose": 5,
+      "emptyKg": 0.03,
+      "density": 1.03
+    }
   },
   "bleach": {
     "kind": "material",

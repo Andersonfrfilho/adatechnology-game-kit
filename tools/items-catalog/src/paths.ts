@@ -18,6 +18,8 @@ export const GAME_SLICE_DIR = join(SPEC_DIR, 'game-slice', 'items')
 export const DECISIONS_PATH = join(TOOL_DIR, 'decisions.json')
 /** What the kinds add to each item (written by `packages/game-items-goods/scripts/migrate-kinds.mjs`) and the pt-BR texts of the kinds. */
 export const KINDS_OVERLAY_PATH = join(TOOL_DIR, 'kinds-overlay.json')
+/** The use effects of the kit itself (`build-use-effects.ts`): params added to the game's effects and effects the game does not have. */
+export const KIT_USE_EFFECTS_PATH = join(TOOL_DIR, 'kit-use-effects.json')
 export const KIND_TEXTS_PATH = join(TOOL_DIR, 'kind-texts.json')
 export const HOUSEHOLD_ITEMS_PATH = join(TOOL_DIR, 'base', 'household-items.sdk.json')
 export const HOUSEHOLD_NAMES_PATH = join(TOOL_DIR, 'base', 'household-item-names.json')
