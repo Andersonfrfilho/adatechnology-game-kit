@@ -36,6 +36,7 @@ import type { PartSink } from './visual'
 import { createVehicleClips } from './clips'
 import { raycastMeshesLikeThree } from '../tri-index'
 import { bulletHoleShape } from '../hole-shape'
+import { CABIN_PARTS, cabinPartOf } from '../cabin-part'
 import { createMarkFitter } from './mark-fit'
 import { createStrikeMarker } from './strike-marks'
 import { createExitMarker } from './exit-marks'
@@ -185,7 +186,11 @@ interface Leak {
 }
 
 /** Joules a projectile needs to get through one layer of the material (before the role factor). */
-const RESIST: Record<string, number> = { steel: 380, aluminium: 220, glass: 90, plastic: 70, rubber: 120 }
+const RESIST: Record<string, number> = { steel: 380, aluminium: 220, glass: 90, plastic: 70, rubber: 120, fabric: 40 }
+/** Materials a round goes into without a spark (a seat: cloth over foam). */
+const SOFT: ReadonlySet<string> = new Set(['fabric', 'foam', 'leather'])
+/** The part is cabin furniture (`cabin-part.ts`): it answers by its drawn surface, never by its box. */
+const isCabin = (p: { readonly def: PartDef }): boolean => p.def.role === 'seat' || p.def.role === 'trim'
 const ROLE_RESIST: Partial<Record<PartRole, number>> = {
   frame: 6,
   engine: 10,
@@ -774,7 +779,8 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     sync()
     const M = toFrameMatrix()
     const v = toLocal(h.point)
-    const p = (h.part ? ps.get(h.part) : undefined) ?? locate(v, 0.2)
+    // a point with no part named is on the bodywork: the cabin's furniture answers only by its drawn surface (its box is the whole cabin)
+    const p = (h.part ? ps.get(h.part) : undefined) ?? locate(v, 0.2, isCabin)
     if (!p) return
     const d = p.def
     const E = h.energy ?? 0
@@ -853,7 +859,8 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
           // the round stopped in the sheet: a dimple with the paint crushed off, no bore (a shotgun's pellets leave a cluster of them)
           vis?.holeDecal([v.x, v.y, v.z], [n.x, n.y, n.z], fitMark(v, n, shapeOf(false), dir), d, [dir.x, dir.y, dir.z])
         }
-        vis?.spark([v.x, v.y, v.z], [dir.x, dir.y, dir.z], through ? 4 : 8)
+        // cloth and foam throw no sparks
+        if (!SOFT.has(d.material)) vis?.spark([v.x, v.y, v.z], [dir.x, dir.y, dir.z], through ? 4 : 8)
         let amount = through ? E * 0.6 : E * 0.25
         // a pierced battery or alternator is finished
         if (through && (d.role === 'battery' || d.role === 'alternator')) amount = Math.max(amount, p.hp * 0.65)
@@ -885,7 +892,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     const M = toFrameMatrix()
     const v = toLocal(h.point)
     const E = h.energy ?? 0
-    const first = locate(v, 0.3)
+    const first = locate(v, 0.3, isCabin)
     if (!first) return
     const big = E >= 4000
     const dirv = h.direction ? dirToLocal(h.direction).normalize() : new V3(((c.meta.front ?? 1) + (c.meta.rear ?? -1)) / 2 - v.x, 0, -v.z).normalize()
@@ -1180,12 +1187,15 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
   const partOfSurface = (o: Object3D, v: Vector3): PState | null => {
     const pane = paneParts().get(o)
     if (pane) return ps.get(pane) ?? null
+    // a seat, the dashboard, the wheel: the cabin's furniture is its own part, never the bodywork nearest to it
+    const cabin = cabinPartOf(o, c.vehicle)
+    if (cabin) return ps.get(CABIN_PARTS[cabin].id) ?? null
     for (let q: Object3D | null = o; q && q !== c.vehicle; q = q.parent) {
       if (vis?.plateIdOf(q)) return ps.get(vis.plateIdOf(q)!) ?? null
       const piece = vis?.extraIdOf(q)
       if (piece) return ps.get(piece) ?? null
     }
-    return locate(v, 0.08, (p) => p.def.role === 'glass')
+    return locate(v, 0.08, (p) => p.def.role === 'glass' || isCabin(p))
   }
   /**
    * The meshes a ray can meet: drawn ones, pruned at the first hidden, decal or ghost node, and never a copy of the parts made for drawing

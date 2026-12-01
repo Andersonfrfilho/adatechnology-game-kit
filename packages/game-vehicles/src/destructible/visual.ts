@@ -18,7 +18,7 @@ import type { CreaseWork } from './crease-queue'
 import { subdivideNear } from './subdivide-near'
 import { closeDoorSkin, cutStripOverDoor, isDoorSeam, leaveDeepSkinOnBody, sideFaceBottom } from './door-open'
 import { buildTrunkBay } from './trunk-bay'
-import { LID_FACING } from './lid-opening'
+import { LID_FACING, LID_OUTWARD } from './lid-opening'
 import { measureLidOpening, rearPanesOf } from './lid-measure'
 import type { LidBay, LidOpening, LidRegion } from './lid-opening'
 import { holeMarkGeometry, holeMarkMaterial } from './hole-mark'
@@ -50,8 +50,6 @@ const HOLE_BATCH_CAPACITY = 64
 const DOOR_DEPTH = 0.07
 /** What a door's cut keeps of the body: its skin and what lies within this of it (the card sits at `DOOR_DEPTH`); deeper is the body behind the door, metres. */
 const DOOR_SKIN_DEPTH = 0.09
-/** Outward direction of a lid's skin (backwards and up, between its back and its top), for closing it into a lid with depth. */
-const LID_OUTWARD: readonly [number, number, number] = [-Math.SQRT1_2, Math.SQRT1_2, 0]
 /** A part that goes with a lid lies this near its region, metres. */
 const LID_FOLLOWER_NEAR = 0.03
 /** The carpet of the trunk and the rubber seal along its sill: a lit dark grey, never black. */

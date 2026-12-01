@@ -82,8 +82,32 @@ export type LidOpeningInput = {
 export const TRUNK_LID_OPEN = 1.31
 export const TAILGATE_OPEN = 1.4
 export const DROP_GATE_OPEN = Math.PI / 2
+/** A leaf's region reaches this far behind and over the zone's box, so the rounded skin of the tail is inside it (metres). */
+const REGION_PAST_REAR = 0.1
+const REGION_OVER_TOP = 0.3
+/** Where the rear skin is taken to be, in from the zone's rear, when no ray finds it; and how thick a bed's rear wall is when the model gives no bed (metres). */
+const REAR_SKIN_FALLBACK = 0.15
+const GATE_WALL_FALLBACK = 0.25
+/** A drop gate's region goes this far over the zone's top (the rail on the gate) and its hinge sits this far in from the rear skin (metres). */
+const GATE_OVER_TOP = 0.1
+const GATE_HINGE_INSET = 0.01
+/** The rounded edge of a trunk's deck: the lid's top part reaches this far down the rear face, and the top outline ends this near the edge (metres). */
+const DECK_EDGE_DROP = 0.12
+const DECK_EDGE_GAP = 0.01
+/** Seam points this near the rearmost one are the rear edge of the outline drawn on top (metres). */
+const SEAM_REAR_EDGE = 0.02
+/** The two parts of a leaf overlap by this much where they meet, so no sliver stays on the body (metres). */
+const PARTS_OVERLAP = 0.002
+/** A tailgate's lower panel and its window frame overlap by these at the sill (metres). */
+const SILL_OVER = 0.01
+const SILL_UNDER = 0.02
+/** A trunk's bay ends this far behind the lid's hinge line (metres). */
+const BAY_BEHIND_HINGE = 0.03
+/** A ray for the skin starts this far over the floor or in from an edge, so it does not graze it (metres). */
+const SKIN_PROBE_INSET = 0.02
+
 /** A lid's skin faces backwards and up; the outer sheet of a gate faces backwards. */
-const LID_OUTWARD: readonly [number, number, number] = [-Math.SQRT1_2, Math.SQRT1_2, 0]
+export const LID_OUTWARD: readonly [number, number, number] = [-Math.SQRT1_2, Math.SQRT1_2, 0]
 const GATE_OUTWARD: readonly [number, number, number] = [-1, 0, 0]
 /** How much a face may turn away from `outward` and still be the leaf's skin (cosine). */
 export const LID_FACING = 0.15
@@ -220,11 +244,11 @@ export function lidOpeningOf(input: LidOpeningInput): LidOpening {
   const kind = lidKindOf(input)
   if (kind === 'drop_gate') {
     // the rear wall of the bed, from the floor up: the floor and the sides of the bed stay
-    const innerRear = input.bed ? Math.min(input.bed.x0, input.bed.x1) - BED_META_INSET : box.x0 + 0.25
+    const innerRear = input.bed ? Math.min(input.bed.x0, input.bed.x1) - BED_META_INSET : box.x0 + GATE_WALL_FALLBACK
     const floor = input.bed?.y ?? box.y0
-    const bounds: ZoneBox = { x0: box.x0, x1: innerRear + GATE_LINER, y0: floor, y1: box.y1 + 0.1, z0: box.z0, z1: box.z1 }
-    const rear = skin.rear(floor + 0.02, cz) ?? box.x0 + 0.15
-    return { kind: 'drop_gate', region: { sdf: (x, y, z) => boxSdf(bounds, x, y, z), bounds, outward: GATE_OUTWARD, wall: true }, hinge: { x: rear + 0.01, y: floor }, openAngle: DROP_GATE_OPEN, takesRearGlass: false, bay: null }
+    const bounds: ZoneBox = { x0: box.x0, x1: innerRear + GATE_LINER, y0: floor, y1: box.y1 + GATE_OVER_TOP, z0: box.z0, z1: box.z1 }
+    const rear = skin.rear(floor + SKIN_PROBE_INSET, cz) ?? box.x0 + REAR_SKIN_FALLBACK
+    return { kind: 'drop_gate', region: { sdf: (x, y, z) => boxSdf(bounds, x, y, z), bounds, outward: GATE_OUTWARD, wall: true }, hinge: { x: rear + GATE_HINGE_INSET, y: floor }, openAngle: DROP_GATE_OPEN, takesRearGlass: false, bay: null }
   }
   const seam = readSeam(input.seam)
   if (seam && kind === 'trunk') {
@@ -232,19 +256,19 @@ export function lidOpeningOf(input: LidOpeningInput): LidOpening {
     const topX = seam.top.map((p) => p[0])
     const xFront = Math.max(...topX)
     const xRearTop = Math.min(...topX)
-    const topRearHalf = Math.max(...seam.top.filter((p) => p[0] - xRearTop < 0.02).map((p) => Math.abs(p[1])))
+    const topRearHalf = Math.max(...seam.top.filter((p) => p[0] - xRearTop < SEAM_REAR_EDGE).map((p) => Math.abs(p[1])))
     const topHalf = Math.max(...seam.top.map((p) => Math.abs(p[1])))
-    const edge = Math.min(xRearTop - 0.01, skin.rear(seam.rearTop, 0) ?? box.x0 + 0.15)
-    const deckLow = seam.rearTop - 0.12
-    const bounds: ZoneBox = { x0: box.x0 - 0.1, x1: xFront, y0: seam.bottom, y1: box.y1 + 0.3, z0: -topHalf, z1: topHalf }
+    const edge = Math.min(xRearTop - DECK_EDGE_GAP, skin.rear(seam.rearTop, 0) ?? box.x0 + REAR_SKIN_FALLBACK)
+    const deckLow = seam.rearTop - DECK_EDGE_DROP
+    const bounds: ZoneBox = { x0: box.x0 - REGION_PAST_REAR, x1: xFront, y0: seam.bottom, y1: box.y1 + REGION_OVER_TOP, z0: -topHalf, z1: topHalf }
     const sdf = (x: number, y: number, z: number): number => {
       const k = Math.max(0, Math.min(1, (x - edge) / (xRearTop - edge)))
       const rearPart = Math.max(Math.abs(z) - (seam.rearHalf + (topRearHalf - seam.rearHalf) * k), seam.bottom - y, x - xRearTop)
-      const topPart = Math.max(polygonSdf(seam.top, x, z), deckLow - y, xRearTop - x - 0.002)
+      const topPart = Math.max(polygonSdf(seam.top, x, z), deckLow - y, xRearTop - x - PARTS_OVERLAP)
       return Math.min(rearPart, topPart)
     }
-    const hingeY = skin.top(xFront - 0.01, 0) ?? box.y1 - PANEL_HINGE_INSET
-    const bay = bayOf(input, { x1: xFront - 0.03, top: hingeY, halfWidth: topHalf + BAY_PAST_OPENING })
+    const hingeY = skin.top(xFront - DECK_EDGE_GAP, 0) ?? box.y1 - PANEL_HINGE_INSET
+    const bay = bayOf(input, { x1: xFront - BAY_BEHIND_HINGE, top: hingeY, halfWidth: topHalf + BAY_PAST_OPENING })
     return { kind: 'trunk', region: { sdf, bounds, outward: LID_OUTWARD }, hinge: { x: xFront, y: hingeY }, openAngle: -TRUNK_LID_OPEN, takesRearGlass: false, bay }
   }
   if (kind === 'tailgate' && input.rearGlass) {
@@ -252,8 +276,8 @@ export function lidOpeningOf(input: LidOpeningInput): LidOpening {
     const glass = input.rearGlass
     const half = seam?.rearHalf ?? (box.z1 - box.z0) / 2 - PANEL_INSET
     const bottom = seam?.bottom ?? box.y0 + PANEL_INSET
-    const lower: ZoneBox = { x0: box.x0 - 0.1, x1: box.x1, y0: bottom, y1: glass.y0 + 0.01, z0: cz - half, z1: cz + half }
-    const upper: ZoneBox = { x0: box.x0 - 0.1, x1: glass.x1 + GLASS_FRAME, y0: glass.y0 - 0.02, y1: glass.y1 + 0.02, z0: glass.z0 - GLASS_FRAME, z1: glass.z1 + GLASS_FRAME }
+    const lower: ZoneBox = { x0: box.x0 - REGION_PAST_REAR, x1: box.x1, y0: bottom, y1: glass.y0 + SILL_OVER, z0: cz - half, z1: cz + half }
+    const upper: ZoneBox = { x0: box.x0 - REGION_PAST_REAR, x1: glass.x1 + GLASS_FRAME, y0: glass.y0 - SILL_UNDER, y1: glass.y1 + SILL_UNDER, z0: glass.z0 - GLASS_FRAME, z1: glass.z1 + GLASS_FRAME }
     const bounds = union(lower, upper)
     // the pane narrows towards the roof: the frame follows its outline, so the pillars beside it stay on the body
     const outline = input.rearGlassOutline && input.rearGlassOutline.length >= 3 ? input.rearGlassOutline : null
@@ -264,7 +288,7 @@ export function lidOpeningOf(input: LidOpeningInput): LidOpening {
     return { kind, region: { sdf, bounds, outward: null }, hinge: { x: glass.x1, y: glass.y1 }, openAngle: -TAILGATE_OPEN, takesRearGlass: true, bay }
   }
   // no seam drawn: the panel of the zone, hinged on the skin over its front edge
-  const bounds: ZoneBox = { x0: box.x0, x1: box.x1, y0: box.y0 + PANEL_INSET, y1: box.y1 + 0.3, z0: box.z0 + PANEL_INSET, z1: box.z1 - PANEL_INSET }
+  const bounds: ZoneBox = { x0: box.x0, x1: box.x1, y0: box.y0 + PANEL_INSET, y1: box.y1 + REGION_OVER_TOP, z0: box.z0 + PANEL_INSET, z1: box.z1 - PANEL_INSET }
   const hingeX = box.x1 - PANEL_HINGE_INSET
   const hingeY = Math.min(box.y1 - PANEL_HINGE_INSET, skin.top(hingeX, cz) ?? Infinity)
   const bay = bayOf(input, { x1: box.x1 - PANEL_INSET, top: hingeY, halfWidth: (box.z1 - box.z0) / 2 })

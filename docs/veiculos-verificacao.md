@@ -9,6 +9,7 @@ O teste automático cobre: tiro na direção de cada vidro chega no vidro; o ar 
 | Modelo | O que falta olhar |
 |---|---|
 | `beetle` | o capô fica 8 mm acima do paralama |
+| todos com capô | o forro de baixo do capô (`MATERIALS.hoodLiner`, `#1c1d1e`) lê como preto puro com o capô aberto na sala; só aparência, sem defeito de forma (visto em 2026-12-01) |
 | `apc_6x6` | o teste do capô mediu 561 mm: provável falso positivo, sem paralama ao lado |
 | `armored_truck` | pane rear_viewport: the shots land on body_rear |
 | `battle_tank` | pane commander_periscope: the shots land on turret |
@@ -191,9 +192,29 @@ vidros são temperados (a folha inteira vira grãos de poucos milímetros, que o
 
 O pedido agora é por tipo de vidro e um por vidro (`glassEffectsOf`): `vehicle_glass_chip` no ponto do tiro num laminado (pó e grãos de até 4 mm, ao
 longo da normal) e `vehicle_glass_shatter` quando um temperado se desfaz (brilhos e pó, sem caco: os grãos são do veículo). As duas receitas moram em
-`game-vfx` (`effects/vehicles/game-effects.ts`). Testes: `game-vehicles-three/tests/glass-effect.test.ts` (com os eventos reais de um tiro no para-brisa
-e na janela do `midsize_sedan`) e `game-vfx/tests/vehicle-effects.test.ts` (nenhum pedaço maior que 5 mm). Print na sala: `revisao-carro/` dos arquivos
+`game-vfx` (`effects/vehicles/game-effects.ts`). O que é vidro vem do modelo de peças (`paneIdsOf`: material vidro com o papel de vidro),
+nunca do nome da peça: a lente de um farol e uma peça chamada `window_switch` não são vidros de janela. Testes: `game-vehicles-three/tests/glass-effect.test.ts`
+(com os eventos reais de um tiro em **cada vidro dos 69 veículos**, blindados incluídos: laminado pede a lasca, temperado pede o estilhaço, uma vez) e `game-vfx/tests/vehicle-effects.test.ts` (nenhum pedaço maior que 5 mm). Print na sala: `revisao-carro/` dos arquivos
 do projeto (`antes-vidro-cacos-de-vitrine.png`, `depois-vidro-parabrisa-sem-cacos-de-vitrine.png`).
+
+## Interior: banco, painel e volante são peças (2026-12-01)
+
+Um tiro num banco não acontecia: o raio do tiro (`surfaceRay`) chegava na malha do banco e, como nenhuma peça do modelo era o banco, procurava a caixa
+de lataria a 8 cm do ponto. Num carro não achava nenhuma e o tiro atravessava o banco sem evento, sem marca e sem perder energia; no ônibus achava a
+lateral e o banco respondia como **aço** (`body_left`: furo de chapa, faísca, som de lata). O painel e o volante tinham o mesmo defeito. Causa: o modelo
+de peças (`destructible/model.ts`) não tinha o interior, só zonas de lataria, vidros, lâmpadas e mecânica.
+
+Agora os construtores do interior marcam o que desenham (`cabin-part.ts`: `userData.cabin` em `kit.seat`, `kit.dashboard`, `kit.steeringWheel`,
+`kit.yoke` e no console) e o modelo cria uma peça por tipo com a caixa dessas malhas: `seats` (material `fabric`) e `dashboard` (`plastic`). O raio
+responde com a peça da malha atingida; um ponto sem peça nomeada continua indo para a lataria (a caixa dos bancos é a cabine inteira, então ela só
+responde pela malha desenhada). Num banco a bala passa quase inteira (40 J de 500 num 9 mm), deixa o furo com a espuma à mostra, sem faísca e sem som
+de chapa (`cabinIdsOf` no módulo). No caminho apareceu outro defeito da mesma causa: a tela do painel do ônibus urbano, por estar a menos de 45 cm do
+nariz, era contada como **farol** (`lamp_front_2`); peça de cabine nunca é lâmpada da carroceria (`stray-lamps.ts`).
+
+Teste: `game-vehicles-fleet/tests/cabin-furniture.test.ts`, nos 69 veículos: raios nas seis direções contra cada malha do interior respondem com a peça
+do interior, e o 9 mm no banco fura, não amassa, não ricocheteia e segue com mais de 80% da energia. No código antigo falha em todos os veículos com
+banco. Os goldens exatos (`exact-vehicles.json`, `exact-fleet.json`) foram regravados: o desenho é o mesmo (mesmo número de objetos), mudou a marca
+`userData.cabin` nas malhas do interior. Na sala (4280), o 9 mm atravessa a porta do sedã, fura o banco (`hole:seats`, 40 J a menos) e para amassando a porta do outro lado; o tiro pelo para-brisa responde `hole:dashboard`. Print: `revisao-carro/depois-interior-banco-furado.png`. Pendente: o estofado ainda não pega fogo (falta o ponto de ignição do tecido no modelo).
 
 ## Vidro embaçado por dentro
 

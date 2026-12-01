@@ -18,7 +18,8 @@ import { createCabinSmoke } from '../cabin-smoke'
 import { createVehicleRainCovers } from '../rain-cover'
 import { bodyworkValues, skinHitSound } from './bodywork-effect'
 import type { VehicleEffectEvent } from './bodywork-effect'
-import { glassEffectsOf, isGlassEvent } from './glass-effect'
+import { cabinIdsOf, glassEffectsOf, isGlassEvent, paneIdsOf } from './glass-effect'
+import type { DescribedPart } from './glass-effect'
 import { createLaneDamage, LANE_DAMAGE } from './lane-damage'
 import type { LaneDamage } from './lane-damage'
 import { createPhysicalCar, physicalCarColliders, physicsServicesOf } from './physical-car'
@@ -261,11 +262,15 @@ export function createVehiclesTestModule(options: VehiclesTestOptions = {}): Tes
   }
 
   // events of the vehicle become effect requests: the module owns no particle code
-  const tapEffects = (d: { hit(h: never): unknown[]; update?(dt: number): unknown[] }, paint: () => number | undefined): void => {
+  const tapEffects = (d: { hit(h: never): unknown[]; update?(dt: number): unknown[]; describe(): { parts: unknown[] } }, paint: () => number | undefined): void => {
+    // what each part is comes from the vehicle's model, not from its name
+    const described = d.describe().parts as DescribedPart[]
+    const panes = paneIdsOf(described)
+    const cabin = cabinIdsOf(described)
     const request = (events: unknown[], ballistic = false): void => {
       const fx = effects()
       if (!fx) return
-      for (const glass of glassEffectsOf(events as VehicleEffectEvent[], effectIds)) fx.play(glass)
+      for (const glass of glassEffectsOf(events as VehicleEffectEvent[], effectIds, panes)) fx.play(glass)
       for (const e of events as VehicleEffectEvent[]) {
         const position = e.point ?? e.worldPoint
         if (!position) continue
@@ -274,7 +279,9 @@ export function createVehiclesTestModule(options: VehiclesTestOptions = {}): Tes
         else if (e.type === 'explode') fx.play({ effect: effectIds.explode, point: position })
         else if (e.type === 'leak') fx.play({ effect: effectIds.leak, point: position })
         // glass asks by its kind, once a pane (below): a hole in a windshield is not a window letting go
-        else if (isGlassEvent(e)) continue
+        else if (isGlassEvent(e, panes)) continue
+        // a seat or the dashboard: cloth, foam and plastic throw no sparks and do not ring like sheet
+        else if (cabin.has(e.part ?? '')) continue
         // the round into the skin: sparks off the panel, paint flakes and slivers, sized by the hole; the hole itself is the vehicle's, on the panel
         else if (e.type === 'hole') {
           fx.play({ effect: effectIds.sparks, point: position, ...(e.worldNormal ? { normal: e.worldNormal } : {}), values: bodyworkValues(e, paint()) })
