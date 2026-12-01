@@ -145,3 +145,61 @@ describe('first person: the body seen from its own eyes is whole', () => {
     }
   })
 })
+
+describe('first person: looking down the neck bends and the eye sees the legs', () => {
+  /** The first mesh a ray from the eye toward `target` meets, drawn as the first-person camera draws it. */
+  const firstSeen = (avatar: Avatar, camera: THREE.PerspectiveCamera, target: THREE.Vector3): THREE.Mesh | null => {
+    avatar.setView('first', camera)
+    const meshes = bodyMeshes(avatar)
+    const planes = new Map(meshes.map((mesh) => [mesh, planesOf(mesh, camera)] as const))
+    return seenAlong(new THREE.Ray(camera.position.clone(), target.clone().sub(camera.position).normalize()), meshes, planes)?.mesh ?? null
+  }
+  /** The front of a leg part halfway along it, where a look down meets it. */
+  const frontOf = (avatar: Avatar, mesh: THREE.Mesh): THREE.Vector3 => {
+    const box = new THREE.Box3().setFromObject(mesh)
+    const forward = new THREE.Vector3(0, 0, 1).transformDirection(avatar.root.matrixWorld)
+    return box.getCenter(new THREE.Vector3()).addScaledVector(forward, Math.abs(box.getSize(new THREE.Vector3()).dot(forward)) / 2 - 0.01)
+  }
+  const legParts = (avatar: Avatar): { thigh: THREE.Mesh; shoe: THREE.Mesh }[] =>
+    (avatar.rig.legs as unknown as Array<{ g: THREE.Object3D; kn: THREE.Object3D }>).map((leg) => {
+      const thigh = leg.g.children.find((child) => (child as THREE.Mesh).isMesh) as THREE.Mesh
+      let shoe = thigh
+      leg.kn.traverse((o) => { if ((o as THREE.Mesh).isMesh && new THREE.Box3().setFromObject(o).min.y < new THREE.Box3().setFromObject(shoe).min.y) shoe = o as THREE.Mesh })
+      return { thigh, shoe }
+    })
+
+  it('standing and looking straight down, the eye sees a thigh and a foot past the chest', () => {
+    const avatar = settle({ pitch: 1.5 })
+    const camera = eyeCamera(avatar, 1.5)
+    const legs = legParts(avatar)
+    const seen = legs.flatMap(({ thigh, shoe }) => [firstSeen(avatar, camera, frontOf(avatar, thigh)) === thigh, firstSeen(avatar, camera, frontOf(avatar, shoe)) === shoe])
+    // standing, one leg may be behind the other: at least a thigh and a foot show, not the chest in their place
+    expect(seen.filter((isSeen, index) => isSeen && index % 2 === 0).length, 'a thigh is seen').toBeGreaterThan(0)
+    expect(seen.filter((isSeen, index) => isSeen && index % 2 === 1).length, 'a foot is seen').toBeGreaterThan(0)
+  })
+
+  it('looking level or up the eye stays exactly where it was: the aim and the reach start from the same place', () => {
+    for (const state of [{}, { crouch: true }, { speed: 1.4 }, { armed: true }] as AvatarUpdate[]) {
+      const level = settle({ ...state, pitch: 0 }).eye()
+      for (const pitch of [-0.4, -1]) expect(settle({ ...state, pitch }).eye().distanceTo(level)).toBeLessThan(1e-9)
+    }
+  })
+
+  it('looking down the eye turns about the base of the neck: it comes forward and down, never further from the neck than it is', () => {
+    const level = settle({ pitch: 0 })
+    const down = settle({ pitch: 1.5 })
+    const neckBase = (avatar: Avatar): THREE.Vector3 => {
+      const neck = avatar.rig.neck as unknown as THREE.Mesh
+      neck.geometry.computeBoundingBox()
+      return neck.localToWorld(new THREE.Vector3(0, neck.geometry.boundingBox!.min.y, 0))
+    }
+    const toBody = (avatar: Avatar, point: THREE.Vector3): THREE.Vector3 => point.clone().applyMatrix4(new THREE.Matrix4().copy(avatar.root.matrixWorld).invert())
+    const before = toBody(level, level.eye())
+    const after = toBody(down, down.eye())
+    expect(after.z, 'the eye comes forward').toBeGreaterThan(before.z + 0.03)
+    expect(after.y, 'and down').toBeLessThan(before.y)
+    // the neck's base stays where it was (it is the trunk's), and the eye keeps its distance from it
+    expect(toBody(down, neckBase(down)).distanceTo(toBody(level, neckBase(level)))).toBeLessThan(1e-6)
+    expect(Math.abs(after.distanceTo(toBody(down, neckBase(down))) - before.distanceTo(toBody(level, neckBase(level))))).toBeLessThan(0.01)
+  })
+})
