@@ -23,7 +23,7 @@ import { arsenal, stubRenderer } from './support/reload-room'
 // (`ARM_JOINT_LIMITS`). A hand the arm cannot follow showed a wrist bent at a right angle and the forearm leaving the hand at the side (owner, 2026-11-30, HK UMP9 in first person).
 
 type Camera = 'first' | 'third'
-type Worst = { reach: number; flexion: number; deviation: number; elbow: number; joint: number; frame: string; palm: number; palmFrame: string; steadyPalm: number; steadyPalmFrame: string; turn: number; twist: number; turnFrame: string }
+type Worst = { unit: number; reach: number; flexion: number; deviation: number; elbow: number; joint: number; frame: string; palm: number; palmFrame: string; steadyPalm: number; steadyPalmFrame: string; turn: number; twist: number; turnFrame: string }
 type Joints = { shoulder: THREE.Vector3; elbow: THREE.Vector3; wrist: THREE.Vector3; hand: THREE.Quaternion; joint: number; palm: THREE.Vector3; turn: THREE.Quaternion }
 
 const rooms: TestRoom[] = []
@@ -84,7 +84,7 @@ const STEADY = /^(hold ([3-9]\d|\d{3,})|shot )/
 /** The frame the grips are read at, and how far (m, in the gun's frame) a hand may be from its grip and still be holding it. */
 const SETTLED = 'hold 30'
 const GRIP_HELD = 0.03
-const emptyWorst = (): Worst => ({ reach: 0, flexion: 0, deviation: 0, elbow: 0, joint: 0, frame: '', palm: 0, palmFrame: '', steadyPalm: 0, steadyPalmFrame: '', turn: 0, twist: 0, turnFrame: '' })
+const emptyWorst = (): Worst => ({ unit: 0, reach: 0, flexion: 0, deviation: 0, elbow: 0, joint: 0, frame: '', palm: 0, palmFrame: '', steadyPalm: 0, steadyPalmFrame: '', turn: 0, twist: 0, turnFrame: '' })
 
 const measure = (camera: Camera, id: string): Record<'R' | 'L', Worst> => {
   const { room, sample } = setupRoom(camera)
@@ -100,6 +100,8 @@ const measure = (camera: Camera, id: string): Record<'R' | 'L', Worst> => {
     for (const side of ['R', 'L'] as const) {
       const joints = sample(side)
       if (!joints || !room.handState().targets?.[side]) continue
+      // a hand target is a rotation: a quaternion off unit length turns and scales the hand, and the wrist measured from it leaves its range
+      worst[side].unit = Math.max(worst[side].unit, Math.abs(Math.hypot(...room.handState().targets![side]!.quaternion) - 1))
       const angles = wristAnglesOf(THREE, { forearm: joints.wrist.clone().sub(joints.elbow), hand: joints.hand, side })
       const reach = wristReachOf(angles)
       const w = worst[side]
@@ -148,6 +150,7 @@ describe('arm joints with every weapon: bend at the joints, inside the human ran
       for (const side of ['R', 'L'] as const) {
         const w = worst[side]
         const where = `${side} hand at ${w.frame}: flexion ${w.flexion.toFixed(0)}°, deviation ${w.deviation.toFixed(0)}°, elbow ${w.elbow.toFixed(0)}°`
+        expect(w.unit, `the hand's target is not a unit quaternion (${where})`).toBeLessThan(1e-6)
         expect(w.reach, `the wrist bends past its range (${where})`).toBeLessThanOrEqual(1.001)
         expect(w.elbow, `the elbow folds past its range (${where})`).toBeLessThanOrEqual(ARM_JOINT_LIMITS.elbowFlexion * DEGREES + 0.1)
         expect(w.joint, `the forearm does not end at the hand's wrist (${where})`).toBeLessThan(0.002)
