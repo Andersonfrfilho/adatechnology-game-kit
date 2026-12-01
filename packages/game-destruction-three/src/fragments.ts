@@ -383,6 +383,8 @@ export class FragmentSystem {
   /** Where a fragment was when its step began, and that point carried by a moving piece. */
   private readonly before: THREE_NS.Vector3
   private readonly carried: THREE_NS.Vector3
+  /** The share of a resting fragment's spin about the line from its foot to its centre (`restOn`). */
+  private readonly twist: THREE_NS.Vector3
   /** The move of a piece since the last update, and its inverse. */
   private readonly shift: THREE_NS.Matrix4
   private readonly unshift: THREE_NS.Matrix4
@@ -399,6 +401,7 @@ export class FragmentSystem {
     this.w = new THREE.Vector3()
     this.before = new THREE.Vector3()
     this.carried = new THREE.Vector3()
+    this.twist = new THREE.Vector3()
     this.shift = new THREE.Matrix4()
     this.unshift = new THREE.Matrix4()
     this.instances = new FragmentInstances(THREE, o.scene)
@@ -1457,35 +1460,52 @@ export class FragmentSystem {
     const { g, dt, sc } = params
     const s = this.support
     const ang = f.ang
-    // the foot's speed along the floor: the centre's less what its turn about the centre moves the foot by
     const dx = -s.x, dy = -s.y, dz = -s.z
+    // its spin about the line from its foot to its centre (`twist`) moves neither: a slat on its end spinning about its own length. The rest is the turn over the foot,
+    // and only that is what the floor lets or stops below. Read as one, the horizontal share of a twist was taken for a turn over the foot, stopped by what it rests on
+    // and by the face it would land on, and what was stopped went into the speed of the centre through the whole lever: a sauna's bench slat 1.73 m long that came down
+    // on its end spinning about its length left the floor at 60 m/s and went 170 m (property-break, seed 20261128, case 158)
+    const reach2 = dx * dx + dy * dy + dz * dz
+    const along = reach2 > 0 ? (ang.x * dx + ang.y * dy + ang.z * dz) / reach2 : 0
+    const twist = this.twist.set(dx * along, dy * along, dz * along)
+    ang.sub(twist)
+    // the friction under it slows that twist: a torque mu g r over an inertia r² (r its radius of gyration about the line), into the floor
+    const half = this.scaledHalf(f, sc)
+    const spun = twist.length()
+    if (spun > 0) {
+      const gyration = Math.sqrt(inertiaAbout({ e: this.m.elements, half, x: twist.x / spun, y: twist.y / spun, z: twist.z / spun }))
+      twist.multiplyScalar(gyration > 0 ? Math.max(0, spun - (DEBRIS_FRICTION * g * dt) / gyration) / spun : 0)
+    }
+    // and the spin about the vertical that is left, as a torque mu g r over its inertia about the vertical
+    const upright = Math.sqrt(inertiaAbout({ e: this.m.elements, half, x: 0, y: 1, z: 0 }))
+    if (upright > 0) ang.y = Math.sign(ang.y) * Math.max(0, Math.abs(ang.y) - (DEBRIS_FRICTION * g * dt) / upright)
+    // it turns over its foot only as what it rests on lets it; what that stops goes into the floor, not into the speed of its centre (taken off after the foot's speed
+    // was read, the foot kept the speed of the turn it no longer had and the centre took it)
+    if (s.count >= 3) {
+      ang.x = 0
+      ang.z = 0
+    } else if (s.count === 2) {
+      const onEdge = ang.x * s.edgeX + ang.z * s.edgeZ
+      ang.x = onEdge * s.edgeX
+      ang.z = onEdge * s.edgeZ
+    }
+    // the foot's speed along the floor: the centre's less what its turn about the centre moves the foot by
     f.vel.x -= ang.y * dz - ang.z * dy
     f.vel.z -= ang.x * dy - ang.y * dx
     this.slide(f, g, dt)
     const footX = f.vel.x
     const footZ = f.vel.z
-    // the friction under it slows its spin about the vertical: a torque mu g r over an inertia r² (r the radius of gyration about the vertical)
-    const half = this.scaledHalf(f, sc)
-    const gyration = Math.sqrt(inertiaAbout({ e: this.m.elements, half, x: 0, y: 1, z: 0 }))
-    if (gyration > 0) ang.y = Math.sign(ang.y) * Math.max(0, Math.abs(ang.y) - (DEBRIS_FRICTION * g * dt) / gyration)
-    if (s.count >= 3) {
-      ang.x = 0
-      ang.z = 0
-    } else if (s.count === 2) {
-      const along = ang.x * s.edgeX + ang.z * s.edgeZ
-      ang.x = along * s.edgeX
-      ang.z = along * s.edgeZ
-    }
     const lever = this.lever
     lever.x = dx
     lever.y = dy
     lever.z = dz
     const slow = footX * footX + footZ * footZ < 2 * g * SETTLE_FALL_HALVES * Math.max(half.x, half.y, half.z)
     const turning = slow && this.settle(f, g, dt)
-    // the centre moves as the foot does and as the turn over the foot carries it
+    // the centre moves as the foot does and as the turn over the foot carries it; the twist turns it about that line
     f.vel.x = footX + (ang.y * lever.z - ang.z * lever.y)
     f.vel.y = ang.z * lever.x - ang.x * lever.z
     f.vel.z = footZ + (ang.x * lever.y - ang.y * lever.x)
+    ang.add(twist)
     return turning
   }
 
