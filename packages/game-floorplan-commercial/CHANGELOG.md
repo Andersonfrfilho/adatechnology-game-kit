@@ -1,5 +1,15 @@
 # @adatechnology/game-floorplan-commercial
 
+## 9.0.0
+
+### Patch Changes
+
+- Updated dependencies [cde4203]
+- Updated dependencies [c418774]
+  - @adatechnology/game-floorplan-structure@5.0.0
+  - @adatechnology/game-floorplan@0.6.0
+  - @adatechnology/game-floorplan-residential@9.0.0
+
 ## 8.0.0
 
 ### Patch Changes
