@@ -228,10 +228,11 @@ export class Ctx {
   }
 
   /**
-   * Container with its inner volume given by two corners. Explicit `item.contents[id]` wins over the loot table.
+   * Container with its inner volume given by two corners. Explicit `item.contents[id]` wins over the loot table, slot by slot over the builder's own `contents`
+   * (what the piece always comes with: the soap and shampoo on a shower's shelf), which stays in every slot the explicit list leaves empty.
    * Slots are validated lazily by the tests, not here.
    */
-  container(o: { id: string; access?: string; from: Vec3; to: Vec3; slots: SlotSpec[]; loot?: string }): ContainerSpec {
+  container(o: { id: string; access?: string; from: Vec3; to: Vec3; slots: SlotSpec[]; loot?: string; contents?: ReadonlyArray<ItemStack | null> }): ContainerSpec {
     const c: ContainerSpec = {
       id: o.id,
       volume: {
@@ -243,9 +244,9 @@ export class Ctx {
     if (o.access) c.access = o.access
     if (o.loot) c.loot = o.loot
     const given = this.M.contents?.[o.id]
-    if (given) {
+    if (given || o.contents) {
       c.contents = o.slots.map((_, i): ItemStack | null => {
-        const g = given[i]
+        const g = given?.[i] ?? o.contents?.[i]
         if (!g) return null
         const s: ItemStack = { type: g.type, qty: g.qty }
         if (g.data) s.data = { ...g.data }
