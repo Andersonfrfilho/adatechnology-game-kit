@@ -11479,6 +11479,24 @@
         "source": "derived",
         "reason": "Rare entry. A pool hands out its 2 to 5 best-ranked entries by weighted draw without replacement, so an entry of weight w in a pool of total weight T turns up in about n x w / T of the containers (n = 3 to 4 at a normal footprint). w = 0.03 puts an uncommon item in about 3 to 5% and a rare one in about 1 to 2% of the containers that list it (measured over 20000 seeds), in about the 28 : 9 proportion of the uncommon and rare shares of the rarity table (spawn.json). Only pools of 6 entries or more carry one: in a pool of 3 to 5 entries the cut to n takes nearly every entry whatever its weight (a katana would be in every china cabinet). (lote 1, part C)"
       }
+    },
+    "pia": {
+      "talheres": {
+        "value": {
+          "item": "cutlery",
+          "name": "Talheres",
+          "qty": [
+            1,
+            2
+          ],
+          "viewerCategory": "utensilio",
+          "isTakeable": true,
+          "weight": 1.5,
+          "isSupply": false
+        },
+        "source": "derived",
+        "reason": "The kitchen's cutlery drawer: a fork and a knife to eat with (the owner's two hands of 2026-12-01: cutlery in one hand, the plate in the other). Weight 1.5 as the pot of the same pool, so most kitchens have it."
+      }
     }
   }
 }

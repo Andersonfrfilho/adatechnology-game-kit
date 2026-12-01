@@ -1,5 +1,6 @@
 import { checkSpec } from '@adatechnology/game-contracts'
 import type { BodySlot, ContractChecker, DestructibleSpec, SealSpec } from '@adatechnology/game-contracts'
+import { itemFluid } from '@adatechnology/game-items'
 import type { ItemDef, RecipeDef } from '@adatechnology/game-items'
 
 import { GOODS_ITEMS, GOODS_RECIPES } from './data'
@@ -233,7 +234,7 @@ const preparation = (options: ItemContractOptions): Checker => {
 const liquidContainer: Checker = {
   id: 'liquid_container',
   check: (item) => {
-    const fluid = item.fluid
+    const fluid = itemFluid(item)
     if (fluid) {
       const problems: string[] = []
       if (typeof fluid.liquid !== 'string' || !SNAKE_CASE.test(fluid.liquid)) problems.push('fluid.liquid must be a liquid id')

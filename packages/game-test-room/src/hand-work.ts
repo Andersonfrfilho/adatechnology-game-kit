@@ -11,6 +11,9 @@ import type { BodyHand, GestureHands, GestureRefusal } from '@adatechnology/game
 import type { RoomAvatar } from './avatar'
 import type { Player } from './player'
 
+/** The gap a step up to a point keeps from what stands in front (m): more than the walk's push looks ahead of a step, so nothing is shoved. */
+export const GESTURE_STEP_GAP = 0.1
+
 /** The hand at rest by the chest, camera space: fingers along the view, thumb up (the same rest the door's hand comes back to). */
 const GESTURE_REST: Vec3 = [0.22, -0.42, -0.32]
 
@@ -30,6 +33,8 @@ export interface HandWorkDeps {
   readonly bag: { canBag(objectId: string): { readonly ok: boolean }; pickObject(objectId: string): unknown }
   /** The hands push a piece now. */
   pushing(): boolean
+  /** Something stands in the body's way with its middle at (x, z) (a table, a chair): the steps up to a point stop short of it instead of shoving it. */
+  blocked(x: number, z: number): boolean
   action(type: string, text: string, extra?: { objectId?: string; itemId?: string; data?: Record<string, unknown> }): void
   say(text: string): void
   t(key: string): string
@@ -75,7 +80,8 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
     body: {
       able: () => !deps.down(),
       at: () => [player.x, player.z],
-      moveBy: (dx, dz) => player.moveBy(dx, dz),
+      // a step that would walk into what stands there is not taken: the hand reaches from here (a person stops at the table's edge, never shoves it)
+      moveBy: (dx, dz) => void (deps.blocked(player.x + dx, player.z + dz) || player.moveBy(dx, dz)),
       stoop: (on) => player.stoop(on),
       face: (point, k) => {
         const yaw = Math.atan2(-(point[0] - player.x), -(point[2] - player.z))

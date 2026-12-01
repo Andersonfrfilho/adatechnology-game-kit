@@ -344,6 +344,19 @@
         "isTakeable": true,
         "weight": 0.7,
         "isSupply": false
+      },
+      {
+        "type": "talheres",
+        "item": "cutlery",
+        "name": "Talheres",
+        "qty": [
+          1,
+          2
+        ],
+        "viewerCategory": "utensilio",
+        "isTakeable": true,
+        "weight": 1.5,
+        "isSupply": false
       }
     ],
     "aereo": [

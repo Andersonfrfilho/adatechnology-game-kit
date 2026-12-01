@@ -1,5 +1,5 @@
 import { ITEM_USES, LIQUIDS } from '@adatechnology/game-fluids'
-import { HAND_USES } from '@adatechnology/game-items'
+import { HAND_USES, itemFluid } from '@adatechnology/game-items'
 import { describe, expect, it } from 'vitest'
 
 import { GOODS_ITEMS, GOODS_KINDS } from '../src'
@@ -24,7 +24,7 @@ describe('the household products hold what they are sold with, and it runs out o
     it(`${id} holds ${want.liters} L of ${want.liquid}, a liquid the fluids know`, () => {
       const item = GOODS_ITEMS.find((one) => one.id === id)
       expect(item, id).toBeDefined()
-      expect(item!.fluid).toEqual(want)
+      expect(itemFluid(item!)).toEqual(want)
       expect(LIQUIDS.some((liquid) => liquid.id === want.liquid)).toBe(true)
     })
   }
