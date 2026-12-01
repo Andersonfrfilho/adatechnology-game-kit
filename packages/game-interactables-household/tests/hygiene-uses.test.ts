@@ -2,8 +2,11 @@
 // washing the hands and brushing the teeth at the washbasin's tap with what is on its counter. Run through the object's own controls with a host that lends the items,
 // as every room does.
 import { createObjectControls } from '@adatechnology/game-interactables'
+import { HAND_USES, handUseOf } from '@adatechnology/game-items'
+import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
 import { describe, expect, it } from 'vitest'
 
+import { HAND_WASH_SOAP_GRAMS } from '../src/builders/kitchen'
 import { build, pack } from './helpers'
 
 type Controls = ReturnType<typeof createObjectControls>
@@ -43,9 +46,10 @@ function fakeRoom(things: Thing[]) {
       thing.remaining -= taken
       return { taken, short: taken < (dose ?? 0.1), empty: thing.remaining <= 0 }
     },
+    // the body plays only the hand uses it has
     playUse: (clip) => {
       clips.push(clip)
-      return true
+      return handUseOf(clip) !== undefined
     },
     lather: (target, amount) => {
       foam.set(target, Math.min(1, (foam.get(target) ?? 0) + amount))
@@ -60,7 +64,8 @@ function fakeRoom(things: Thing[]) {
   return { host, parts, said, clips, foam, maxFoam: () => maxFoam, reset: () => (maxFoam = new Map()) }
 }
 
-const controlsOf = (type: string): Controls => createObjectControls({ spec: build(type).spec, locale: 'pt-BR', strings: pack('br', 'pt-BR').strings })
+const controlsOf = (type: string, dry = false): Controls =>
+  createObjectControls({ spec: build(type).spec, locale: 'pt-BR', strings: pack('br', 'pt-BR').strings, ...(dry ? { mains: { water: false } } : {}) })
 const entry = (controls: Controls, host: Host, id: string) => controls.list(host).find((c) => c.id === `use.${id}`)
 const runOut = (controls: Controls, host: Host): number => {
   let seconds = 0
@@ -138,4 +143,37 @@ describe('washing at the washbasin', () => {
       expect(room.parts.get('tap_handle')).toBe(0)
     })
   }
+})
+
+describe('washing follows the body and the catalogue', () => {
+  const washUses = () => pack('br', 'pt-BR').types.flatMap((type) => (build(type.id).spec.uses ?? []).filter((use) => use.do === 'wash').map((use) => ({ type: type.id, use })))
+
+  it('plays only hand uses the body has, and scrubs for as long as each one lasts', () => {
+    const uses = washUses()
+    expect(uses.map(({ use }) => use.id)).toEqual(expect.arrayContaining(['wash_hands', 'brush_teeth', 'lather_body', 'shampoo_hair']))
+    for (const { type, use } of uses) {
+      expect(HAND_USES.map((hand) => hand.id), `${type} ${use.id}`).toContain(use.clip)
+      if (use.do === 'wash' && !use.dishes) expect(use.scrubSeconds, `${type} ${use.id}`).toBe(handUseOf(use.clip)?.duration)
+    }
+  })
+
+  it('takes the catalogue dose of a bar for the whole body and a smaller one for the hands', () => {
+    const soap = GOODS_ITEMS.find((item) => item.id === 'soap')?.consumable
+    const uses = washUses().map(({ use }) => use)
+    expect(uses.find((use) => use.id === 'lather_body')?.dose?.amount).toBeUndefined()
+    expect(uses.find((use) => use.id === 'wash_hands')?.dose?.amount).toBe(HAND_WASH_SOAP_GRAMS)
+    expect(HAND_WASH_SOAP_GRAMS).toBeLessThan(soap?.dose ?? 0)
+  })
+
+  it('spends no soap and leaves no foam when the tap runs dry', () => {
+    const sink = controlsOf('sink_bathroom', true)
+    const soap = { objectId: 's', itemId: 'soap', remaining: 1 }
+    const room = fakeRoom([soap])
+    expect(sink.run('use.wash_hands', room.host).ok).toBe(true)
+    runOut(sink, room.host)
+    expect(soap.remaining).toBe(1)
+    expect(room.maxFoam().get('hands') ?? 0).toBe(0)
+    expect(room.said.at(-1)).toBe('Sem água')
+    expect(room.parts.get('tap_handle')).toBe(0)
+  })
 })

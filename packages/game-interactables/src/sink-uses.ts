@@ -185,7 +185,15 @@ export function createSinkRoutines(options: SinkUsesOptions): SinkRoutines {
     }
     const tap = tapPhases(use)
     const dosed = use.dose ? items[use.dose.need] : undefined
-    const dose: Phase = () => {
+    // the dose comes out only once the water runs: a dry tap spends nothing and leaves no foam
+    const waterForDose = waterOf(use)
+    const dose: Phase = (dt) => {
+      const flow = waterForDose(dt)
+      if (flow === null) {
+        fail({ key: 'no_water', ok: false })
+        return true
+      }
+      if (flow <= 0) return false
       if (dosed && host.takeDose?.(dosed.objectId, use.dose?.amount).taken === 0) fail({ key: 'item_spent', ok: false, vars: { item: dosed.name } })
       return true
     }

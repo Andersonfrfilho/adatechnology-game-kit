@@ -1,4 +1,5 @@
 import type { BasinSpec, Vec3 } from '@adatechnology/game-interactables'
+import { handUseOf } from '@adatechnology/game-items'
 import type { LathePoint } from '@adatechnology/game-props3d'
 import type { Ctx } from '../ctx'
 import { HANDLE, dropDoor, hingedDoor, shell } from '../parts'
@@ -8,6 +9,19 @@ import { mix, round3, shade } from '../util'
 export const STOVE_WALL_GAP = 0.04
 
 const STEEL = 0xb4b8bc
+
+/**
+ * Grams of soap a hand wash rubs off a bar: about a third of a gram to half a gram, a quarter of what lathering the whole body takes (the bar's usual dose in the
+ * catalogue, 1.5 g, is that of the shower).
+ */
+export const HAND_WASH_SOAP_GRAMS = 0.4
+
+/** The seconds a use scrubs for: the length of the body's hand use that plays it, so the foam and the rinse follow the clip. */
+export function scrubSecondsOf(clip: string): number {
+  const use = handUseOf(clip)
+  if (!use) throw new Error(`No hand use for the washing clip ${clip}`)
+  return use.duration
+}
 const CHROME = 0xd2d6da
 
 /**
@@ -315,8 +329,8 @@ export function sinkBathroom(c: Ctx): void {
   })
   washbasinCounter(c, top, hw * 0.6)
   // at the tap: the use opens it, washes and rinses, and closes it again
-  c.add('uses', { id: 'wash_hands', do: 'wash', fixture: 'tap', surface: 'hands', clip: 'wash_hands', label: 'use.wash_hands', needs: ['soap'], dose: { need: 0, amount: 0.4 }, scrubSeconds: 6.5 })
-  c.add('uses', { id: 'brush_teeth', do: 'wash', fixture: 'tap', surface: 'mouth', clip: 'brush_teeth', label: 'use.brush_teeth', needs: ['toothbrush', 'toothpaste'], dose: { need: 1 }, scrubSeconds: 5.9 })
+  c.add('uses', { id: 'wash_hands', do: 'wash', fixture: 'tap', surface: 'hands', clip: 'wash_hands', label: 'use.wash_hands', needs: ['soap'], dose: { need: 0, amount: HAND_WASH_SOAP_GRAMS }, scrubSeconds: scrubSecondsOf('wash_hands') })
+  c.add('uses', { id: 'brush_teeth', do: 'wash', fixture: 'tap', surface: 'mouth', clip: 'brush_teeth', label: 'use.brush_teeth', needs: ['toothbrush', 'toothpaste'], dose: { need: 1 }, scrubSeconds: scrubSecondsOf('brush_teeth') })
 }
 
 /**
@@ -435,8 +449,8 @@ export function shower(c: Ctx): void {
   c.interact('use_shower', [0.25, 1.1, -hd + 0.08], { do: 'toggle_fixture', fixture: 'shower' }, 'prompt.shower', 1.3)
   showerShelf(c)
   // washing under the running shower, with the soap and the shampoo of the shelf (or the hand); the shower stays as the player left it
-  c.add('uses', { id: 'lather_body', do: 'wash', fixture: 'shower', surface: 'body', clip: 'lather_body', label: 'use.lather_body', needs: ['soap'], dose: { need: 0 }, opensFixture: false, requiresFlowing: true, scrubSeconds: 6.4 })
-  c.add('uses', { id: 'shampoo_hair', do: 'wash', fixture: 'shower', surface: 'hair', clip: 'shampoo_hair', label: 'use.shampoo_hair', needs: ['shampoo'], dose: { need: 0 }, opensFixture: false, requiresFlowing: true, scrubSeconds: 4.5 })
+  c.add('uses', { id: 'lather_body', do: 'wash', fixture: 'shower', surface: 'body', clip: 'lather_body', label: 'use.lather_body', needs: ['soap'], dose: { need: 0 }, opensFixture: false, requiresFlowing: true, scrubSeconds: scrubSecondsOf('lather_body') })
+  c.add('uses', { id: 'shampoo_hair', do: 'wash', fixture: 'shower', surface: 'hair', clip: 'shampoo_hair', label: 'use.shampoo_hair', needs: ['shampoo'], dose: { need: 0 }, opensFixture: false, requiresFlowing: true, scrubSeconds: scrubSecondsOf('shampoo_hair') })
   // glass: a narrow fixed panel at the front-left, the side panel on the right and a door hinged on the fixed panel's edge that swings out a body's width
   // (SHOWER_DOOR) to walk in through (soft, never colliders)
   const gl = 0xbfdbe6
