@@ -8,6 +8,7 @@ import preset from '../presets/first-person-arms.json'
 import type { Three, THREE_NS } from '../three'
 import { createHandMesh } from './hand'
 import type { HandMesh } from './hand'
+import { ARM_JOINT_LIMITS, limitHandToForearm, wristAllowedForearm, wristAnglesOf, wristReachOf } from '../joint-limits'
 import { createTwoBone, solveTwoBone } from './ik'
 import type {
   FirstPersonArms,
@@ -200,7 +201,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
   const arms: Record<'R' | 'L', Arm> = {} as Record<'R' | 'L', Arm>
   for (const side of ['R', 'L'] as const) {
     const sign = side === 'R' ? 1 : -1
-    const hand = createHandMesh(THREE, materials.skin)
+    const hand = createHandMesh(THREE, materials.skin, { wrist: rig.wrist })
     const anchor = new THREE.Group()
     anchor.name = `first-person-hand-${side}`
     const mirror = new THREE.Group()
@@ -336,6 +337,10 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
   const palmAt = new THREE.Vector3()
   const fingers = new THREE.Vector3()
   const towards = new THREE.Vector3()
+  const forearmLine = new THREE.Vector3()
+  const upperLine = new THREE.Vector3()
+  const bodyShoulder = new THREE.Vector3()
+  const foldAxis = new THREE.Vector3()
 
   /** The hand of the clip's channel, in the camera's space, as a pose. */
   /** `from`: the side the channel was written for (the other one when the hands swap); numbers written for the right hand, or the right's in a mirror, are mirrored onto the left and the other way round. */
@@ -383,25 +388,51 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     fingers.set(1, 0, 0).applyQuaternion(pose.q)
     wristAt.copy(pose.p).addScaledVector(fingers, -rig.wrist * scale)
     shoulderOf(arm.sign, shoulder).add(bobOffset)
-    if (view && placeElbowInView(arm.sign, view)) {
-      solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, towards.copy(elbowAt).sub(shoulder).add(elbowAt).sub(wristAt), bone)
-      finishArm(arm, pose, scale)
-      return
+    const inView = view !== null && placeElbowInView(arm.sign, view)
+    if (!inView) {
+      // an arm that cannot reach brings its shoulder forward, toward the hand, up to `reachShift`: the shoulders are never on screen, so a weapon held out at the length of a rifle stays in the
+      // hands, with the elbow still bent by `reachBend`
+      const excess = shoulder.distanceTo(wristAt) - reachOf(arm.sign)
+      if (excess > 0 && rig.reachShift > 0) shoulder.addScaledVector(towards.subVectors(wristAt, shoulder).normalize(), Math.min(excess, rig.reachShift))
+      solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, poleOf(arm.sign), bone)
+      elbowAt.copy(bone.joint)
     }
-    // an arm that cannot reach brings its shoulder forward, toward the hand, up to `reachShift`: the shoulders are never on screen, so a weapon held out at the length of a rifle stays in the
-    // hands, with the elbow still bent by `reachBend`
-    const excess = shoulder.distanceTo(wristAt) - reachOf(arm.sign)
-    if (excess > 0 && rig.reachShift > 0) shoulder.addScaledVector(towards.subVectors(wristAt, shoulder).normalize(), Math.min(excess, rig.reachShift))
-    solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, poleOf(arm.sign), bone)
+    // the forearm comes to the hand from where the wrist lets it (the hand's own line, bent at most as far as a wrist bends), the elbow a forearm's length behind the wrist and the
+    // shoulder, never on screen, following the elbow: the elbow the view or the pole asked for is only the side the forearm leans to
+    if (wristReachOf(wristAnglesOf(THREE, { forearm: forearmLine.subVectors(wristAt, elbowAt), hand: pose.q, side: arm.side })) > 1) {
+      alignForearmToHand(arm, pose)
+      solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, towards.copy(elbowAt).sub(shoulder).add(elbowAt).sub(wristAt), bone)
+    } else if (inView) solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, towards.copy(elbowAt).sub(shoulder).add(elbowAt).sub(wristAt), bone)
     finishArm(arm, pose, scale)
   }
 
-  /** Puts the hand on the end of the forearm (out of reach, short of the target) and the sleeve on the bones `bone` holds. */
+  /** Puts `elbowAt` a forearm behind the wrist on the nearest line the wrist allows, and `shoulder` an upper arm from it toward the body's shoulder, the elbow folding no more than an elbow does. */
+  const alignForearmToHand = (arm: Arm, pose: Pose): void => {
+    wristAllowedForearm(THREE, { forearm: forearmLine.subVectors(wristAt, elbowAt), hand: pose.q, side: arm.side }, forearmLine)
+    elbowAt.copy(wristAt).addScaledVector(forearmLine, -rig.fore)
+    shoulderOf(arm.sign, bodyShoulder).add(bobOffset)
+    upperLine.subVectors(elbowAt, bodyShoulder).normalize()
+    // the elbow folds at least as the rig's `reachBend` (a held tool is never at the end of a straight arm) and at most as an elbow does: the upper arm turns, in the plane of the
+    // two, away from or toward the forearm's line
+    const fold = upperLine.angleTo(forearmLine)
+    const least = Math.min(rig.reachBend?.[arm.sign === 1 ? 0 : 1] ?? 0, ARM_JOINT_LIMITS.elbowFlexion)
+    const wanted = Math.min(ARM_JOINT_LIMITS.elbowFlexion, Math.max(least, fold))
+    if (wanted !== fold) {
+      foldAxis.crossVectors(upperLine, forearmLine)
+      if (foldAxis.lengthSq() < 1e-10) foldAxis.set(arm.sign, 0, 0).cross(forearmLine)
+      upperLine.applyAxisAngle(foldAxis.normalize(), fold - wanted)
+    }
+    shoulder.copy(elbowAt).addScaledVector(upperLine, -rig.upper)
+  }
+
+  /** Puts the hand on the end of the forearm (out of reach, short of the target) and the sleeve on the bones `bone` holds; the hand turns back into the wrist's range where the forearm could not follow it. */
   const finishArm = (arm: Arm, pose: Pose, scale: number): void => {
+    limitHandToForearm(THREE, { forearm: forearmLine.subVectors(bone.end, bone.joint), hand: pose.q, side: arm.side }, arm.drawn.q)
+    fingers.set(1, 0, 0).applyQuaternion(arm.drawn.q)
     palmAt.copy(bone.end).addScaledVector(fingers, rig.wrist * scale)
     arm.drawn.p.copy(palmAt)
     arm.anchor.position.copy(palmAt)
-    arm.anchor.quaternion.copy(pose.q)
+    arm.anchor.quaternion.copy(arm.drawn.q)
     arm.anchor.scale.setScalar(scale)
     arm.hand.setGrip(pose.grip)
     arm.hand.setIndex(indexCurl[arm.side])
