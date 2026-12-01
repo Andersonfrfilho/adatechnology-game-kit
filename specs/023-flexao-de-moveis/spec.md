@@ -108,6 +108,8 @@ Nenhum desses valores foi ajustado olhando o resultado na sala.
 - **MDF, compensado, aglomerado e plástico** não têm G publicado numa fonte que eu tenha conferido (o Wood Handbook, tabela 12-1, dá só o MOE). Sem `elastic`,
   `assemblyFlex` devolve `null` e o móvel segue pela regra antiga (`STAND_LEAN`, `EDGE_NUDGE`). Esses dois números continuam no código só para esse caso e saem
   quando os dados entrarem.
+  Isso vale para a peça que sustenta (tem pé no chão ou está parafusada, colada ou soldada). A peça sem dado que só é carregada (a toalha amarrada no
+  tampo da mesa de jantar) entra na conta só com o peso dela, em cima do que a carrega; antes ela fazia o móvel inteiro voltar à regra antiga (achado no print do PR 674).
 - **Primeira ordem**: pequenos deslocamentos, sem P-Δ e sem ruptura da junta por excesso de momento.
 - **Altura do peso**: o motor guarda o centro de massa de toda peça na meia altura da caixa dela, e a mesa tem o peso no tampo. Aqui só entra o deslocamento da
   flecha a partir desse ponto. Com o peso na altura real a conta e o motor concordam na margem, mas a mesa capota de cabeça para baixo no quique do canto

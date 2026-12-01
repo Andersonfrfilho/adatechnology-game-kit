@@ -422,8 +422,9 @@ interface Solved {
 }
 
 /**
- * The frame of an assembly, solved with and without the parts it has just lost. Null when it cannot be told as a frame: a material without stiffness data
- * (`MaterialDef.elastic`), fewer than three feet off one line, too many parts, or a mechanism. The caller then keeps what a rigid body does.
+ * The frame of an assembly, solved with and without the parts it has just lost. Null when it cannot be told as a frame: a part that holds (a foot, or joined by what
+ * holds) of a material without stiffness data (`MaterialDef.elastic`), fewer than three feet off one line, too many parts, or a mechanism. The caller then keeps what a
+ * rigid body does. A part without that data that is only carried (tied on, lying on) weighs on what carries it.
  */
 export function assemblyFlex(input: AssemblyFlexInput): AssemblyFlex | null {
   const g = input.gravity ?? GRAVITY
@@ -518,7 +519,13 @@ export function assemblyFlex(input: AssemblyFlexInput): AssemblyFlex | null {
   const elements: Element[] = []
   for (const beam of beams.values()) {
     const section = sectionOf(beam)
-    if (!section) return null
+    if (!section) {
+      // a material that does not say how stiff it is holds nothing up: carried (a cloth tied over a table top) it only weighs on what carries it, and is no beam of
+      // the frame; with a foot on the floor, or joined by what holds, the frame would stand on it and cannot be told
+      const id = beam.part.id
+      if (footPoints.has(id) || joints.some((j) => structural(j) && (j.a === id || j.b === id))) return null
+      continue
+    }
     for (let i = 0; i + 1 < beam.nodes.length; i++) {
       const length = beam.stations[i + 1]! - beam.stations[i]!
       const k = toObjectFrame(beamLocal(section, length), 12, beam.axis, beam.u, beam.v)
