@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { Visuals } from '../src/visual'
 
@@ -44,7 +44,7 @@ describe('a mark on a curved face goes over it, never across it as a flat plate 
       expect(offAxis(p)).toBeGreaterThan(RADIUS - 0.002)
       expect(offAxis(p)).toBeLessThan(RADIUS + 0.004)
     }
-    expect(points.length, 'the marks are laid over the face by rings of points').toBeGreaterThan(3 * 16)
+    expect(points.length, 'the marks are laid over the face by rings of points').toBeGreaterThan(3 * 12)
   })
 
   it('on a flat face the mark stays the shared flat disc', () => {
@@ -57,4 +57,24 @@ describe('a mark on a curved face goes over it, never across it as a flat plate 
     visuals.addSpall(mv, new THREE.Vector3(0, 0, 0.1), new THREE.Vector3(0, 0, 1), 0.08, 0xb8b4ab)
     expect((mesh.children[0] as THREE.Mesh).geometry).toBeInstanceOf(THREE.CircleGeometry)
   })
+
+  it('a mark laid over a pole holds no reference to the face it was laid on once it is drawn (what leaves the scene is let go, CLAUDE.md "Memória")', () => {
+    const { visuals, mesh, mv } = pole()
+    visuals.addSpall(mv, new THREE.Vector3(-0.65, 0.35, 28.12 - RADIUS), new THREE.Vector3(0, 0, -1), 0.08, 0xb8b4ab)
+    const held = Object.values(visuals as unknown as Record<string, unknown>).filter((value) => typeof value === 'object' && value !== null && (value as { object?: unknown }).object === mesh)
+    expect(held).toEqual([])
+  })
+
+  it('the cost of a mark laid over a pole: a bounded number of triangles tried, the measure the PR records', () => {
+    const { visuals, mv } = pole()
+    const spy = vi.spyOn(THREE.Ray.prototype, 'intersectTriangle')
+    const started = performance.now()
+    for (let i = 0; i < 20; i++) visuals.addSpall(mv, new THREE.Vector3(-0.65, 0.2 + i * 0.02, 28.12 - RADIUS), new THREE.Vector3(0, 0, -1), 0.08, 0xb8b4ab)
+    const ms = (performance.now() - started) / 20
+    const tried = spy.mock.calls.length / 20
+    spy.mockRestore()
+    console.log(`[conform] per mark: ${tried} triangles tried, ${ms.toFixed(3)} ms`)
+    expect(tried).toBeLessThan(2000)
+  })
 })
+

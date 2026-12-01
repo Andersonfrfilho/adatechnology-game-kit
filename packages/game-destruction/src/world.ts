@@ -2978,8 +2978,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           counts.shapeTested.add(o.id)
         }
         const r = rayPart(o, p, origin, d)
-        // a ray from inside the gap units left in a part (a charge gone off in the hole it made) meets the part from where it starts
-        if (r && r.t0 < 0 && r.t1 > 0 && p.st.chipped?.length && inGap(p, toLocal(p.pos, p.q, objLocal(o, origin)))) {
+        // a round, a case piece or a body flying from inside the gap units left in a part (a charge gone off in the hole it made) meets the part from where it starts;
+        // a ray of sight or aim from there keeps seeing past it, as before
+        if ((passed || skip.body) && r && r.t0 < 0 && r.t1 > 0 && p.st.chipped?.length && inGap(p, toLocal(p.pos, p.q, objLocal(o, origin)))) {
           r.t0 = 0
           r.n = vec.scale(d, -1)
         }

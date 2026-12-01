@@ -41,7 +41,7 @@ import type { BenchView, MetricRow } from './bench-panel'
 import { buildFromSpec, structuredCloneSpec } from './build-from-spec'
 import { createDebrisShot } from './debris-shot'
 import { displacedVolume } from './displaced-volume'
-import { createExplosives } from './explosives'
+import { createExplosives, flyingBodyHit } from './explosives'
 import { createBlastSettings } from './blast-settings'
 import { createTestTable } from './test-table'
 import { groundHostOf, toHostEvent } from './host-events'
@@ -3387,7 +3387,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       const size = box.getSize(tmpV2)
       const reach = Math.max(size.x, size.y, size.z) * 0.5
       const origin: Vec3 = [centre.x + dir[0] * (reach + 0.02), centre.y + dir[1] * (reach + 0.02), centre.z + dir[2] * (reach + 0.02)]
-      const r = withoutHeld(() => world.raycast(origin, dir, speed * FIXED_DT * 2 + 0.06))
+      const r = withoutHeld(() => flyingBodyHit(world, origin, dir, speed * FIXED_DT * 2 + 0.06))
       if (!r || r.object === piece.objectId || r.object === GROUND_ID) return
       const energy = 0.5 * piece.mass * speed * speed
       lastImpact.set(piece.objectId, simTime)

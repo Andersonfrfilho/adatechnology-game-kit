@@ -555,7 +555,7 @@ function buildAnimations(spec, ids, GT, present) {
  * @param {Household} hh
  * @param {string} type
  * @param {InteractablesThree} GT
- * @param {CastWith} [castWith]
+ * @param {CastWith} [castWith] required for a piece set in the ground (a pole, a mast): without it its foot would be a block of its own
  */
 function analyse(hh, type, GT, castWith) {
   const rec = createRecorder(NOOP)
@@ -563,6 +563,7 @@ function analyse(hh, type, GT, castWith) {
   const def = hh.types.find((t) => t.id === type)
   // what the type fixes where it is laid standing on the floor (a pole, a mast) is set in the ground: the pieces at its foot are anchored, the rest stands on them
   const planted = def?.fixed === true && def.y <= 0
+  if (planted && !castWith) throw new Error(`${type}: a piece set in the ground is laid in stretches, and its foot, cap and collars are cast with them: pass castWithMember (game-interactables)`)
   if (planted) layInStretches(rec.statics)
   const clusters = clusterStatics(type, spec, rec.statics, castWith)
 
@@ -748,11 +749,11 @@ function analyse(hh, type, GT, castWith) {
 // The module
 // ---------------------------------------------------------------------------------------------------------------------------------------
 /**
- * @param {{ GameInteractablesHousehold: HouseholdPack, GameInteractablesThree: InteractablesThree, fillContainers?: (THREE: ThreeLib, group: import('three').Group, spec: ObjectSpec, type: string) => void, createFixtureEmitters?: (spec: ObjectSpec) => import('@adatechnology/game-interactables').FixtureEmitters, createObjectControls?: typeof import('@adatechnology/game-interactables').createObjectControls, polylineLength?: typeof import('@adatechnology/game-interactables').polylineLength, wireRuns?: typeof import('@adatechnology/game-interactables').wireRuns, castWithMember?: CastWith, materials?: readonly { id: string; density: number; tension?: { elasticGPa: number; ultimateMPa: number } }[], locale?: string }} options
+ * @param {{ GameInteractablesHousehold: HouseholdPack, GameInteractablesThree: InteractablesThree, fillContainers?: (THREE: ThreeLib, group: import('three').Group, spec: ObjectSpec, type: string) => void, createFixtureEmitters?: (spec: ObjectSpec) => import('@adatechnology/game-interactables').FixtureEmitters, createObjectControls?: typeof import('@adatechnology/game-interactables').createObjectControls, polylineLength?: typeof import('@adatechnology/game-interactables').polylineLength, wireRuns?: typeof import('@adatechnology/game-interactables').wireRuns, castWithMember: CastWith, materials?: readonly { id: string; density: number; tension?: { elasticGPa: number; ultimateMPa: number } }[], locale?: string }} options
  * `fillContainers` puts the contents of the containers of a piece of furniture in its group (the entry gives the one that draws them as real items).
  * `createFixtureEmitters` (game-interactables) makes the water of the taps, the shower and the flush run while their handles are worked; without it no water runs.
  * `createObjectControls` (game-interactables) gives each piece what its spec says it does (a TV, a tap, a washing machine, a bin): without it a piece only opens.
- * `castWithMember` (game-interactables) casts a collar, a foot or a cap drawn on a pole's shaft with the stretch it is on; without it each is a piece of its own.
+ * `castWithMember` (game-interactables, required) casts a collar, a foot or a cap drawn on a pole's shaft with the stretch it is on.
  * `wireRuns` (game-interactables) lays each wire fixed along the pieces on the piece under each stretch of it; without it a wire stays where it was drawn.
  * `polylineLength` (game-interactables) and `materials` (game-destruction `MATERIALS`) hang the wires strung between two points as spans of their material; without them they stay as drawn.
  */
