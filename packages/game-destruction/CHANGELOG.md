@@ -1,5 +1,36 @@
 # @adatechnology/game-destruction
 
+## 0.37.0
+
+### Minor Changes
+
+- c418774: Plástico, papel, tecido, couro, borracha e chapa de metal quebram pela forma do material e não mais em caixas lisas: `SplitForm` ganha `plates` (plástico: placas de trincas retas e cantos vivos), `strips` (tecido, couro, borracha, papel: tiras rasgadas, com as pontas desfiadas e caídas) e `sheets` (aço, alumínio, cobre: pedaço de bordas rasgadas, dobrado num vinco), e o `FragmentSystem` desenha cada uma com formas compartilhadas (`fragment-shapes-thin.ts`). A forma vale só para o fragmento fino (o lado mais fino até um quarto do mais longo, `isThinFragment`): um bloco grosso de aço ou de plástico maciço continua bloco.
+- cde4203: A blast under or on a concrete slab opens a hole in it, as it does in a wall. The slab is cast as blocks over its steel, like a beam or a pillar
+  (`CAGED_ROLES`, now exported and read by the house's own spec too): before, it was one box, and a C4 charge 10 cm under a floor took 2% of the whole
+  panel's hit points and left no mark. The breach view draws parts lying flat (`PlaneAxes`: its mask runs along u and v for a slab, along the wall and up
+  for a wall), so the hole is cut where the world opened it, with the slab's mesh and its bars showing at the edge. Each slab panel now covers only its own
+  share of the slab (`footprint` cut to its rectangle): it kept the whole slab's footprint, so every panel drew the whole ceiling, seven copies stacked in
+  the townhouse (z-fighting, seven times the triangles), and the copies of the other panels covered the hole one of them opened.
+
+  The blocks of a slab hang from its edges by its steel (`unheldSlabCells`, read by `unsupportedCells` for a part thin along y): a block that has no path of
+  standing blocks to the slab's edge comes down, a hole at a corner drops nothing that still has a way round it. `BREACH_GRID_CAP` and `thinAxisOf` are
+  exported so the house's breach view lays a large slab in the same merged units the world does, and decides that a part lies flat by the same rule. Blocks
+  of cast concrete laid bare stand 2 mm apart (`CAST_GAP`): drawn touching, their faces lay back to back in one plane.
+
+### Patch Changes
+
+- 9dab642: O que um móvel solta ao perder um pé (`AssemblyFlex.released`) é a queda do seu peso e o que a armação guardava, e não conta mais as molas do chão: um pé que escorregava antes e prende depois contava até milhões de joules, e a mesa de jantar saía voando ao perder uma perna.
+- da7db57: O pilar armado é cortado quando nenhum bloco de uma faixa fica apoiado num bloco da faixa vizinha (tiros de cima tiram um bloco na frente e outro atrás, em alturas seguidas, e o concreto não passa mais a carga), não só quando a faixa inteira sai: o poste de entrada cai com tiros de fuzil disparados de pé na base. A marca assentada numa face curva tem os lados e os anéis calculados pelo tamanho dela e pela curva da face (contorno a menos de 0,2 mm de um círculo), com os triângulos da face separados numa grade para cada vértice testar só os que estão sob ele.
+- 61122e9: The drawing of a part cut through (a pole whose bars were all cut) ends where the world cut it: the `chip` event carries `severed` (the plane), and the renderer cuts the meshes and their solids there (`severGeometry`, `severSolids`), the section closed.
+- b9a1ce3: Quando a bala corta o último vergalhão sobre o corte de um pilar armado, o concreto do pilar acima do corte, que só se apoiava nesses vergalhões, cai. Antes ele ficava de pé no ar: no padrão, o pé de 90 cm cortado a 30 cm deixava 60 cm de pé sobre o vão.
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-contracts@0.49.0
+
 ## 0.36.1
 
 ### Patch Changes
