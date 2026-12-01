@@ -15,6 +15,7 @@ import {
 
 import { createWeaponsTestModule } from '../src'
 import { hasWeaponModel } from '../src/models'
+import { VIEWMODEL_NODE_NAME } from '../src/laser-raycast'
 import { roomPhysics } from './support/room-physics'
 import { arsenal, stubRenderer } from './support/reload-room'
 
@@ -22,7 +23,7 @@ import { arsenal, stubRenderer } from './support/reload-room'
 // (`ARM_JOINT_LIMITS`). A hand the arm cannot follow showed a wrist bent at a right angle and the forearm leaving the hand at the side (owner, 2026-11-30, HK UMP9 in first person).
 
 type Camera = 'first' | 'third'
-type Worst = { reach: number; flexion: number; deviation: number; elbow: number; joint: number; frame: string; palm: number; palmFrame: string; turn: number; twist: number; turnFrame: string }
+type Worst = { reach: number; flexion: number; deviation: number; elbow: number; joint: number; frame: string; palm: number; palmFrame: string; steadyPalm: number; steadyPalmFrame: string; turn: number; twist: number; turnFrame: string }
 type Joints = { shoulder: THREE.Vector3; elbow: THREE.Vector3; wrist: THREE.Vector3; hand: THREE.Quaternion; joint: number; palm: THREE.Vector3; turn: THREE.Quaternion }
 
 const rooms: TestRoom[] = []
@@ -78,11 +79,22 @@ const setupRoom = (camera: Camera): { room: TestRoom; sample: (side: 'R' | 'L') 
   return { room, sample }
 }
 
-const emptyWorst = (): Worst => ({ reach: 0, flexion: 0, deviation: 0, elbow: 0, joint: 0, frame: '', palm: 0, palmFrame: '', turn: 0, twist: 0, turnFrame: '' })
+/** The frames the hold has settled in (the first half second blends from the hand's last place): held and fired, not the reload's hand trips. */
+const STEADY = /^(hold ([3-9]\d|\d{3,})|shot )/
+/** The frame the grips are read at, and how far (m, in the gun's frame) a hand may be from its grip and still be holding it. */
+const SETTLED = 'hold 30'
+const GRIP_HELD = 0.03
+const emptyWorst = (): Worst => ({ reach: 0, flexion: 0, deviation: 0, elbow: 0, joint: 0, frame: '', palm: 0, palmFrame: '', steadyPalm: 0, steadyPalmFrame: '', turn: 0, twist: 0, turnFrame: '' })
 
 const measure = (camera: Camera, id: string): Record<'R' | 'L', Worst> => {
   const { room, sample } = setupRoom(camera)
   const worst: Record<'R' | 'L', Worst> = { R: emptyWorst(), L: emptyWorst() }
+  // where each hand holds the gun, in the gun's own frame, once the hold has settled: a frame counts as holding while the hand is still there (a hand that works a bolt or a slide leaves it)
+  const gripAt: Record<'R' | 'L', THREE.Vector3 | null> = { R: null, L: null }
+  const inGun = (position: readonly number[]): THREE.Vector3 | null => {
+    const gun = room.scene.getObjectByName(VIEWMODEL_NODE_NAME)
+    return gun ? gun.worldToLocal(new THREE.Vector3(position[0], position[1], position[2])) : null
+  }
   const track = (frame: string): void => {
     if (room.handState().stance !== 'hold') return
     for (const side of ['R', 'L'] as const) {
@@ -97,12 +109,16 @@ const measure = (camera: Camera, id: string): Record<'R' | 'L', Worst> => {
       const target = room.handState().targets![side]!
       const palm = joints.palm.distanceTo(new THREE.Vector3(...target.position))
       if (palm > w.palm) Object.assign(w, { palm, palmFrame: frame })
+      const local = inGun(target.position)
+      if (frame === SETTLED) gripAt[side] = local
+      const holding = STEADY.test(frame) && local !== null && gripAt[side] !== null && local.distanceTo(gripAt[side]) < GRIP_HELD
+      if (palm > w.steadyPalm && holding) Object.assign(w, { steadyPalm: palm, steadyPalmFrame: frame })
       // the residual turn of the hand off the grip's, and its part about the forearm's axis (the hand's x)
       const residual = new THREE.Quaternion(...target.quaternion).invert().multiply(joints.turn)
       const turn = 2 * Math.acos(Math.min(1, Math.abs(residual.w))) * DEGREES
       const twist = 2 * Math.atan2(Math.abs(residual.x), Math.abs(residual.w)) * DEGREES
       // the turn is held to its grip once the hold has settled (the first half second blends from the hand's last place), while held and fired
-      if (turn > w.turn && /^(hold ([3-9]\d|\d{3,})|shot )/.test(frame)) Object.assign(w, { turn, twist, turnFrame: frame })
+      if (turn > w.turn && STEADY.test(frame)) Object.assign(w, { turn, twist, turnFrame: frame })
     }
   }
   const step = (frames: number, label: string): void => {
@@ -136,8 +152,9 @@ describe('arm joints with every weapon: bend at the joints, inside the human ran
         expect(w.elbow, `the elbow folds past its range (${where})`).toBeLessThanOrEqual(ARM_JOINT_LIMITS.elbowFlexion * DEGREES + 0.1)
         expect(w.joint, `the forearm does not end at the hand's wrist (${where})`).toBeLessThan(0.002)
         // the weapon hand keeps the turn of its grip, in both views (the support hand's grip on a forend and a palm out of reach are measured, not yet held: the next pull request)
+        if (side === 'R') expect(w.steadyPalm, `the weapon hand's palm is off its grip (${side} hand at ${w.steadyPalmFrame}: ${(w.steadyPalm * 100).toFixed(1)} cm)`).toBeLessThan(0.02)
         if (side === 'R') expect(w.turn, `the weapon hand turns off its grip (${side} hand at ${w.turnFrame}: ${w.turn.toFixed(0)}°, ${w.twist.toFixed(0)}° about the knuckles)`).toBeLessThanOrEqual(15)
-        if (process.env.ARM_JOINTS_REPORT) console.log(`ARMJ ${camera} ${id} ${side} palm ${(w.palm * 100).toFixed(1)} cm @${w.palmFrame} turn ${w.turn.toFixed(0)}° (twist ${w.twist.toFixed(0)}°) @${w.turnFrame}`)
+        if (process.env.ARM_JOINTS_REPORT) console.log(`ARMJ ${camera} ${id} ${side} palm ${(w.palm * 100).toFixed(1)} cm @${w.palmFrame} steady ${(w.steadyPalm * 100).toFixed(1)} cm @${w.steadyPalmFrame} turn ${w.turn.toFixed(0)}° (twist ${w.twist.toFixed(0)}°) @${w.turnFrame}`)
       }
     }, 120000)
   }
