@@ -116,9 +116,11 @@ Nenhum desses valores foi ajustado olhando o resultado na sala.
 - **Altura do peso**: o motor guarda o centro de massa de toda peça na meia altura da caixa dela, e a mesa tem o peso no tampo. Aqui só entra o deslocamento da
   flecha a partir desse ponto. Com o peso na altura real a conta e o motor concordam na margem, mas a mesa capota de cabeça para baixo no quique do canto
   (restituição 0,5 da madeira, medida para corpo pequeno). Fica para quando a restituição de peça grande tiver fonte.
-- **O canto cedendo só aparece em móvel com a conta**: móvel com peça que sustenta de material sem `elastic` (MDF, compensado, plástico: guarda-roupa, cômoda,
-  estante de chapa) volta `null`, segue a regra antiga e é desenhado reto. No catálogo de hoje são 14 os tipos desenhados cedendo com um pé a menos
-  (`catalogue-frame-gives.test.ts` lista e confere cada um contra a conta): sofás, poltronas, mesas, escrivaninhas e o pergolado.
+- **O canto cedendo só aparece em móvel com a conta**: móvel com peça que sustenta de material sem `elastic` (hoje só o plástico) volta `null`, segue a
+  regra antiga e é desenhado reto. Com MDF e compensado na conta são 19 os tipos do catálogo desenhados cedendo com um pé a menos
+  (`catalogue-frame-gives.test.ts` lista e confere cada um contra a conta): sofás, poltronas, mesas, escrivaninhas, estantes, o guarda-roupa grande e o pergolado.
+- **A peça é desenhada reta entre as pontas**: a malha de uma tábua só tem pontos nas pontas, então a flecha do meio de uma prateleira (0,6 mm no guarda-roupa)
+  não aparece; o que aparece é quanto cada ponta desce. O teste do catálogo compara nas pontas.
 - **A flecha é desenhada, a colisão não cede** (fase 3): o móvel que fica em pé é desenhado com cada parte descida pela flecha dela (`AssemblyFlex.settlement`,
   pelo mesmo desenho do recalque de solo, `SettlementView`); a forma de colisão continua a do móvel reto, então um objeto pousado no canto cedido fica até 4 cm acima
   do desenho. O móvel que tomba não é desenhado cedido: a flecha estática não é uma forma que ele chega a ter.
