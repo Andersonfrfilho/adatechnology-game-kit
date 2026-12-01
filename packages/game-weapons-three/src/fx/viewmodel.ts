@@ -49,6 +49,8 @@ import { HAND_HOLD, holdOfModel, mirrorAnchor, oneHandHold, poseOf, targetsOf } 
 import type { FeedHand, HandAnchor, Hold } from './hand-hold'
 
 const PI = Math.PI
+/** How fast the string follows the aim (per second), and how fast a crossbow is cocked. */
+export const BOW_DRAW = { aimRate: 6, cockRate: 1.1 } as const
 const HEAT_DISPLAY_MAX_FALLBACK = 750
 /** Wisps per second and extra thickness at full smoke level (the barrel at `smokeFrom + smokeSpan` or hotter). */
 const SMOKE_WISPS_PER_SECOND = 10
@@ -501,7 +503,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   }
   const heldHold = (): Hold | null => (hold && isOneHand() ? oneHandHold(hold, side) : hold)
   /** The anchor the hand that holds the tool takes: the right grip, or for the left hand its mirror. */
-  const heldAnchor = (current: Hold | null): HandAnchor | null => (side === 'L' ? (current?.left ?? null) : (current?.right ?? null))
+  const heldAnchor = (current: Hold | null): HandAnchor | null => current?.place ?? (side === 'L' ? (current?.left ?? null) : (current?.right ?? null))
   /** How far the weapon, as placed, has to rise for the grips of both hands to stay above `HAND_IN_VIEW.floor` of the view (the grips fixed on the model, not the hands, which move to the port and the magazine, nor a hand on a part that slides). */
   const liftToKeepInView = (): number => {
     const held = heldHold()
@@ -539,6 +541,17 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     holder.position.lerpVectors(stowFrom.holder, holder.position, k)
     hand.updateMatrixWorld(true)
   }
+  // a bow's string follows the aim (and snaps forward with the shot); a crossbow is cocked while it holds a bolt; the arrow is on it while there is one to shoot
+  let drawAmount = 0
+  const drawString = (current: Session, dt: number): void => {
+    const { draw, drawn, arrow } = current.model.parts
+    if (!draw) return
+    const loaded = (options.tool?.().ammo ?? 1) > 0
+    const want = !loaded ? 0 : drawn === 'loaded' ? 1 : (options.aim?.() ?? 0)
+    drawAmount += (want - drawAmount) * Math.min(1, dt * (drawn === 'loaded' ? BOW_DRAW.cockRate : BOW_DRAW.aimRate))
+    draw(drawAmount)
+    if (arrow) arrow.visible = loaded
+  }
   const placeHeld = (dt = 0): void => {
     if (!session) return
     const family = session.model.parts.family
@@ -546,9 +559,9 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const oneHand = isOneHand()
     const held = heldHold()
     if (options.firstPerson?.()) {
-      const kind = viewKindOf(session.model.parts, oneHand)
+      const kind: ViewHoldKind = held?.place ? 'bow' : viewKindOf(session.model.parts, oneHand)
       // two weapons, or a gun carried at the hip: no sights to bring to the eye
-      const aim = oneHand || kind === 'hip' ? 0 : (options.aim?.() ?? 0)
+      const aim = oneHand || kind === 'hip' || kind === 'mounted' || kind === 'bow' ? 0 : (options.aim?.() ?? 0)
       placeInView({ THREE, hand, holder, camera, right: heldAnchor(held), box: restBox, kind, aim, offset: viewMotion(dt, aim), ...(side === 'L' ? { mirror: true } : {}) })
       setLens(kind)
       lift = 0
@@ -558,7 +571,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     setLens(null)
     hand.scale.set(1, 1, 1)
     if (oneHand) placeOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: session.lengthMetres, handgun: true, right: heldAnchor(held), left: null, grip: BODY_HOLD.dualGrip, ...(side === 'L' ? { mirror: true } : {}) })
-    else placeOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: session.lengthMetres, handgun: family === 'pistol' || family === 'revolver', hip: session.model.parts.carry === 'hip', right: hold?.right ?? null, left: hold?.left ?? null })
+    else placeOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: session.lengthMetres, handgun: family === 'pistol' || family === 'revolver', hip: session.model.parts.carry === 'hip', mounted: session.model.parts.carry === 'mounted', right: hold?.place ?? hold?.right ?? null, left: hold?.left ?? null, ...(hold?.place ? { bow: true } : {}) })
     hand.updateMatrixWorld(true)
     // a body holds the gun on itself (its shoulder, its hands): only a gun with no body under it is raised into the eye's view
     lift += ((options.bodyHold?.() ? 0 : liftToKeepInView()) - lift) * Math.min(1, dt * HAND_IN_VIEW.rate)
@@ -631,6 +644,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       const current = session
       if (event.type === 'shot') {
         lastShot = clock
+        if (current.model.parts.draw) drawAmount = 0
         handleShot(current, event, tool)
       }
       else if (event.type === 'reload' && event.phase === 'start') {
@@ -655,6 +669,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
         player?.update(dt)
         const held = heldHold()
         feedHand = session && held && !isOneHand() ? feedRuntime.step({ session, hold: held, running: player?.running ?? [], bodySlot: options.bodySlot, layer: lensLayer < 0 ? 0 : lensLayer }) : null
+        drawString(session, dt)
         if (posed.length) {
           hand.updateMatrixWorld(true)
           for (const emit of posed.splice(0)) emit()
@@ -725,7 +740,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
         if (side === 'R') targets.fingers = index
         else targets.fingersL = index
       }
-      const reined = limitSupportSpan(targets)
+      // a drawn bow keeps the string hand at the string, as far from the bow hand as the draw takes it
+      const reined = session.model.parts.draw ? targets : limitSupportSpan(targets)
       // the span only keeps a hand on the gun within reach of the grip: a hand that goes to the body for a magazine goes where the body is
       const placed = feedHand ? { ...reined, [feedHand.hand]: feedHand.pose } : reined
       return keepOutOfGun(placed)

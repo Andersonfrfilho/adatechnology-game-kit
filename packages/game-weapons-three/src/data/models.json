@@ -1897,5 +1897,32 @@
       "h": 0.028,
       "rel": 0.9
     }
+  },
+  "bow_compound": {
+    "builder": "bow",
+    "caliber": "arrow",
+    "length": 850,
+    "barrel": 700,
+    "options": {
+      "bow": "compound"
+    }
+  },
+  "recurve_bow": {
+    "builder": "bow",
+    "caliber": "arrow",
+    "length": 1620,
+    "barrel": 700,
+    "options": {
+      "bow": "recurve"
+    }
+  },
+  "crossbow": {
+    "builder": "bow",
+    "caliber": "crossbow bolt",
+    "length": 800,
+    "barrel": 400,
+    "options": {
+      "bow": "crossbow"
+    }
   }
 }

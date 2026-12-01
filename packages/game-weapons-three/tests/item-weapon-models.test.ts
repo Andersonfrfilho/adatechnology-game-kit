@@ -5,7 +5,7 @@ import { itemModels } from '@adatechnology/game-items-three'
 import { buildItemWeaponModel, buildWeaponModel, hasWeaponModel, itemModelOfWeapon, registerWeaponItemModel } from '../src'
 
 // the melee weapons and tools the gallery did not model come from the team's item models (Itens do Vale Cinzento), never from boxes
-const FROM_ITEMS = ['baseball_bat', 'axe', 'machete', 'knife', 'hammer', 'sledgehammer', 'crowbar', 'crossbow', 'wrench', 'extinguisher', 'blowtorch']
+const FROM_ITEMS = ['baseball_bat', 'axe', 'machete', 'knife', 'hammer', 'sledgehammer', 'crowbar', 'wrench', 'extinguisher', 'blowtorch']
 
 const size = (object: THREE.Object3D): THREE.Vector3 => new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3())
 

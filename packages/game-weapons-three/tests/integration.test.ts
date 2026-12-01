@@ -172,9 +172,9 @@ describe('models of the archetypes', () => {
     expect(ARCHETYPE_MODELS.shotgun_pump_12).toBe('cbc_pump_military_3_0')
   })
 
-  it('leaves the melee weapons, the bow and the throwables with the simple prop', () => {
-    for (const id of ['knife', 'baseball_bat', 'bow_compound', 'crossbow', 'frag_grenade', 'molotov', 'hammer']) expect(hasWeaponModel(id), id).toBe(false)
-    for (const id of ['pistol_9mm', 'rifle_5_56', 'sniper_338', 'shotgun_double_12', 'flamethrower']) expect(hasWeaponModel(id), id).toBe(true)
+  it('leaves the melee weapons and the throwables with the simple prop; the bows have models of their own', () => {
+    for (const id of ['knife', 'baseball_bat', 'frag_grenade', 'molotov', 'hammer']) expect(hasWeaponModel(id), id).toBe(false)
+    for (const id of ['pistol_9mm', 'rifle_5_56', 'sniper_338', 'shotgun_double_12', 'flamethrower', 'bow_compound', 'recurve_bow', 'crossbow', 'm203', 'gp_25', 'ag36', 'pistol_22']) expect(hasWeaponModel(id), id).toBe(true)
   })
 
   it('a generic pistol in the hands has the model of its brand and plays its clips', () => {

@@ -160,11 +160,15 @@ function heavyReload(context: ClipContext): Draft {
   }
 }
 
+/** A bow: a new arrow is taken from the quiver and nocked (the viewmodel draws it on the string once the reload ends); a crossbow is cocked meanwhile. */
+const nockReload = (): Draft => ({ tweens: [], events: [sound(0.3, 'shell_insert')], end: 1 })
+
 const isTube = (context: ClipContext): boolean => ['pump', 'semi12', 'lever'].includes(context.family)
 
 function draftFor(context: ClipContext, kind: ReloadKind): Draft | undefined {
   const { parts, family } = context
   if (family === 'rocket' || family === 'flame') return heavyReload(context)
+  if (family === 'bow') return nockReload()
   if (parts.mag) return magazineReload(context, kind)
   if (REVOLVING.has(family) && parts.crane) return revolverReload(kind)
   if (family === 'break' && parts.barrels) return breakReload(parts.breech?.length ?? 2)

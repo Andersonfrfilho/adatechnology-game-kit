@@ -64,6 +64,8 @@ export interface Hold {
   gripLeft: number
   /** The shaft of a two-handed tool the left hand may slide along when its grip is out of reach (`HandTargets.slideL`), in the space of `part`. */
   slideLeft?: { readonly part: THREE_NS.Object3D; readonly from: THREE_NS.Vector3; readonly to: THREE_NS.Vector3 } | null
+  /** Where the weapon is held in place when that is not the right hand: the hand that holds a bow out (the riser), while the right hand draws the string. */
+  place?: HandAnchor | null
   /** What the hands do to the parts the clips move (`handWorkOf`); empty until the viewmodel adds it. */
   works?: readonly HandWork[]
   /** Where a reload takes what it loads from, and the place on the gun the hand brings it to (`reload-feed.ts`); absent until the viewmodel adds it. */
@@ -222,6 +224,7 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
 /** The hold a model names (`holdRight`, `holdLeft`): each palm on top of its handle, the back of the hand up; the right hand's fingers forward over a handle across the gun, the left's across the carry handle. */
 function namedHold(THREE: Three, model: WeaponModel, holderScale: number): Hold {
   const { parts } = model
+  if (parts.draw) return bowHold(THREE, model, holderScale)
   const on = (mark: THREE_NS.Object3D | undefined, fingers: THREE_NS.Vector3, offset: THREE_NS.Vector3): HandAnchor | null => (mark ? { part: mark, offset, quaternion: handFrame(THREE, fingers, V(THREE, 0, 1, 0)) } : null)
   return {
     right: on(parts.holdRight, V(THREE, 1, 0, 0), V(THREE, 0, HAND_HOLD.palm, 0)),
@@ -231,6 +234,14 @@ function namedHold(THREE: Three, model: WeaponModel, holderScale: number): Hold 
     grip: HAND_HOLD.closed,
     gripLeft: HAND_HOLD.closed,
   }
+}
+
+/** The hold of a bow: the left hand closes on the riser (the bow is held there), the right hooks the string at the nock, so it goes back with the draw. */
+function bowHold(THREE: Three, model: WeaponModel, holderScale: number): Hold {
+  const { parts } = model
+  const left: HandAnchor | null = parts.holdLeft ? { part: parts.holdLeft, offset: V(THREE, -HAND_HOLD.palm, 0, 0), quaternion: handFrame(THREE, V(THREE, 1, 0, 0), V(THREE, 0, 0, -1)) } : null
+  const right: HandAnchor | null = parts.holdRight ? { part: parts.holdRight, offset: V(THREE, 0, 0, 0), quaternion: handFrame(THREE, V(THREE, 0, -1, 0), V(THREE, 0, 0, 1)) } : null
+  return { right, left, leftMagazine: null, place: left, scale: holderScale, grip: HAND_HOLD.closed, gripLeft: HAND_HOLD.closed }
 }
 
 /** The generic low-poly props (a handle and a head lying along x): the right hand around the handle, the left under the head of a long gun. */
