@@ -27,8 +27,10 @@ import type { VfxRenderer } from '@adatechnology/game-vfx-three'
 import { createEffects } from './effects'
 import { createLayers } from './layers'
 import { BODY_HOLD, createEyeFrame, limitSupportSpan, placeOnBody, placeStowed } from './body-hold'
-import { placeInView, toWorldLens, VIEW_HOLD } from './view-hold'
+import { placeInView, toWorldLens, viewKindOf, VIEW_HOLD } from './view-hold'
 import type { ViewHoldKind } from './view-hold'
+import { createWornPackRig } from './worn-pack-rig'
+import type { WornPackRig } from './worn-pack-rig'
 import type { FxLayers } from './layers'
 import type { LightBudget, RenderPools } from '@adatechnology/game-render-three'
 import { createRocketLight, flameJet, launchRocket, type HeavyContext } from './heavy'
@@ -80,6 +82,8 @@ export interface ViewmodelOptions {
   bodyHold?: () => HandPose | null
   /** Whether the view is the player's own eye (first person): the gun is then held at the hip in the view at its real size (`VIEW_HOLD`: the barrel parallel to the aim, the grip low and right, where the hand reaches) instead of on the body. */
   firstPerson?: () => boolean
+  /** The places of the body (`ModuleHost.bodySlot`): a pack the body wears (the tanks of a flamethrower) hangs on its `back` while the gun is in the hands. */
+  bodySlot?: (slot: string) => HandPose | null
   /** The lens the host draws the first-person layer with (`ModuleHost.setViewmodelFov`): the gun in the hands sets the one of its family, and null when it leaves the view. */
   viewmodelFov?: (degrees: number | null) => void
   /** How far the gun is brought to the eye, 0 at the hip to 1 aimed down the sights. */
@@ -233,6 +237,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   let tasks: Task[] = []
   // the stock of the model in the hands, folded while it is held in one hand (a machine pistol held out has no shoulder to rest it on)
   let stockRig: ReturnType<typeof createModelRig> | null = null
+  let wornRig: WornPackRig | null = null
   let stockFolded = false
   let session: Session | null = null
   let player: ToolClipPlayer | null = null
@@ -282,6 +287,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     lens = null
     lensLayer = -1
     session.attachments?.dispose()
+    wornRig?.dispose()
+    wornRig = null
     // the model is built for this equip (buildWeaponModelById): put away, it frees its own geometry and materials
     discardObject3D(session.model.root)
     player = null
@@ -310,7 +317,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
 
   const equip = (weapon: string): boolean => {
     const def = arsenal.weapons.get(weapon)
-    const model = def ? buildWeaponModelById(THREE, weapon) : undefined
+    const model = def ? buildWeaponModelById(THREE, weapon, { worn: 'separate' }) : undefined
     if (!def || !model) return false
     release()
     hold = null
@@ -321,6 +328,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     lift = 0
     rigStock(THREE, model, def)
     rigUnderbarrel(THREE, model, def)
+    wornRig = model.parts.worn ? createWornPackRig(THREE, scene, model.parts.worn) : null
     const modelBox = new THREE.Box3().setFromObject(model.root)
     const length = modelBox.getSize(new THREE.Vector3()).x
     modelRear = modelBox.min.x
@@ -506,7 +514,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const oneHand = isOneHand()
     const held = heldHold()
     if (options.firstPerson?.()) {
-      const kind: ViewHoldKind = oneHand ? 'dual' : session.model.parts.carry === 'hip' ? 'hip' : family === 'pistol' || family === 'revolver' ? 'handgun' : family === 'rocket' ? 'launcher' : 'long'
+      const kind = viewKindOf(session.model.parts, oneHand)
       // two weapons, or a gun carried at the hip: no sights to bring to the eye
       const aim = oneHand || kind === 'hip' ? 0 : (options.aim?.() ?? 0)
       placeInView({ THREE, hand, holder, camera, right: heldAnchor(held), box: restBox, kind, aim, offset: viewMotion(dt, aim), ...(side === 'L' ? { mirror: true } : {}) })
@@ -610,6 +618,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       clock += dt
       if (session) {
         place(dt)
+        wornRig?.update(options.firstPerson?.() ? null : (options.bodySlot?.('back') ?? null))
         player?.update(dt)
         if (posed.length) {
           hand.updateMatrixWorld(true)

@@ -673,6 +673,8 @@ export interface TestableModule<Context = unknown> {
   /** Catalogue tab the items go under. */
   group: string
   items(locale: string): TestableItem[]
+  /** The picture of each tool the module brings to the hotbar and the tool menu, by arsenal id (an image URL or inline `<svg…>`): also of a tool no item stands for (a fist, a generic gun). */
+  toolThumbnails?(): Readonly<Record<string, string>>
   scenarios?(locale: string): Array<ModuleScenario<Context>>
   /** How to set the area up when the host opens the module's group. Without it the host lays the items in rows. */
   area?(locale: string): ModuleArea
