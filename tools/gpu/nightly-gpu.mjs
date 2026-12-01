@@ -178,6 +178,8 @@ async function main() {
   }
   // the broken catalogue left 60 s (no GPU; minutes, so never on a push): nothing still moving, rising or through the floor
   if (results.some((result) => result.name === 'build' && result.ok)) results.push(run({ name: 'soak-broken', command: 'node', args: ['tools/ci/soak-broken.mjs', '--seconds', '60'], env: quiet }))
+  // the KB each catalogue item allocates a frame at rest, judged (CI judges only the counts: the bytes move from run to run with what ran before; tools/cleanup-check/README.md)
+  if (results.some((result) => result.name === 'build' && result.ok)) results.push(run({ name: 'frame-cost-kb', command: 'pnpm', args: ['--filter', '@adatechnology/cleanup-check-tool', 'exec', 'vitest', 'run', 'tests/frame-cost.test.ts'], env: { ...quiet, FRAME_COST_KB: '1' } }))
   const failed = results.filter((result) => !result.ok)
   const status =failed.length ? `FAILED ${failed.map((result) => result.name).join(', ')}` : 'PASSED'
   writeFileSync(join(reportDir, 'STATUS'), `${status} ${sha}\n`)
