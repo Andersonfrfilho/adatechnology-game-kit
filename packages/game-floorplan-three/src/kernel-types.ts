@@ -69,6 +69,11 @@ export interface PieceHold {
   holdJoint?: JointKind
   /** Metres a `holdOn: 'wall'` or `'ceiling'` piece reaches for what holds it (default `HOLD_REACH`). */
   holdReach?: number
+  /**
+   * The pieces it rests on, joined by `holdJoint` (a batten nailed down on the rafters it crosses): it is held by them, and falls when none of them is left. With
+   * any of them built, `holdOn` is not looked for.
+   */
+  restsOn?: readonly string[]
   /** The base it has in the ground below what is drawn (a pole drawn from the surface up): set in the ground, it holds as that base does. */
   embedment?: Embedment
 }

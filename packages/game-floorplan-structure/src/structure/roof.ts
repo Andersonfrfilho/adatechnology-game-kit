@@ -8,6 +8,8 @@ import type { BuildContext } from './context'
 import { OPEN_ROOM_TYPES } from './context'
 
 const TRUSS_PITCH = 1.2
+/** Metres of plan a patch of the roof's covering spans at most up the slope (along the eave it spans its bay): the tiles a blast breaks are counted in these. */
+export const ROOF_PATCH = 0.6
 const DEFAULT_PITCH = 20
 const DEFAULT_EAVE = 0.4
 const CLOSED_ONLY: readonly string[] = [...OPEN_ROOM_TYPES, 'void']
@@ -162,6 +164,23 @@ function baysOf(pane: Rect, unit: RoofUnit, geometry: GableGeometry): Rect[] {
   return bays
 }
 
+/**
+ * A bay cut into the patches of tiles a blast breaks one by one: rows up the slope, each across the whole bay so it rests on the trusses at both its ends (the
+ * battens under it span from one to the other). A charge on the roof breaks the tiles within its reach, never the whole strip from the eave to the ridge.
+ */
+function patchesOf(bay: Rect, axis: 'u' | 'v'): Rect[] {
+  const [u0, v0, u1, v1] = bay
+  // up the slope is across the ridge
+  const [s0, s1] = axis === 'u' ? [v0, v1] : [u0, u1]
+  const rows = Math.max(1, Math.ceil((s1 - s0) / ROOF_PATCH - 1e-9))
+  const patches: Rect[] = []
+  for (let row = 0; row < rows; row++) {
+    const a = s0 + ((s1 - s0) * row) / rows, b = s0 + ((s1 - s0) * (row + 1)) / rows
+    patches.push(axis === 'u' ? [u0, a, u1, b] : [a, v0, b, v1])
+  }
+  return patches
+}
+
 function coarseFrames(context: BuildContext, unit: RoofUnit, carriers: StructurePart[], geometry: GableGeometry): Frames {
   const trusses = addTrusses(context, unit, carriers, geometry)
   context.roof.trusses += trusses.length
@@ -178,12 +197,15 @@ function addGableRoof(context: BuildContext, unit: RoofUnit, carriers: Structure
     const name = unit.annex ? 'annex' : k === 0 ? 'a' : 'b'
     const carried = unit.annex || !context.rafterRoof ? frames.all : k === 0 ? frames.sideA : frames.sideB
     const bays = unit.annex || !context.roofBays ? [paneBox] : baysOf(paneBox, unit, geometry)
-    bays.forEach((aabb, bay) => {
+    bays.forEach((bayBox, bay) => {
       const id = bays.length === 1 ? `roof${unit.suffix}_${name}` : `roof${unit.suffix}_${name}_${bay}`
-      const pane = builder.add({ id, role: 'roof', material: construction.roof.material, aabb, y0: geometry.eaveY, y1: geometry.eaveY + geometry.rise + 0.05 }, options)
-      const under = bays.length === 1 ? carried : carried.filter((frame) => touches(aabb, frame.aabb, 0.05))
-      for (const frame of under) builder.rest(pane, frame, covering)
-      panes.push({ id: pane.id, aabb: pane.aabb, y0: pane.y0, y1: pane.y1 })
+      const patches = bays.length === 1 ? [bayBox] : patchesOf(bayBox, geometry.axis)
+      patches.forEach((aabb, k) => {
+        const pane = builder.add({ id: patches.length === 1 ? id : `${id}_${k}`, role: 'roof', material: construction.roof.material, aabb, y0: geometry.eaveY, y1: geometry.eaveY + geometry.rise + 0.05 }, options)
+        const under = bays.length === 1 ? carried : carried.filter((frame) => touches(aabb, frame.aabb, 0.05))
+        for (const frame of under) builder.rest(pane, frame, covering)
+        panes.push({ id: pane.id, aabb: pane.aabb, y0: pane.y0, y1: pane.y1 })
+      })
     })
   })
   if (!unit.annex) {
