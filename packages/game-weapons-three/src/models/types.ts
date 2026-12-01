@@ -82,6 +82,8 @@ export interface ModelOptions {
   m1887?: number
   /** Launcher type: `rpg`, `m72`, `at4`, `carl`, `flame`, `flameDIY`. */
   lt?: string
+  /** A pack the body wears (the tanks of a flamethrower) is built apart from the gun (`ModelParts.worn`) instead of as part of it. */
+  separateWorn?: boolean
 }
 
 /**
@@ -172,6 +174,25 @@ export interface ModelParts {
   /** The pivot a launcher under the barrel sits in (made by `rigUnderbarrel`), and its muzzle mark once one is fitted. */
   ugl?: THREE_NS.Object3D
   uglMuzzle?: THREE_NS.Object3D
+  /** What the body wears and the hand does not hold (the fuel tanks of a flamethrower); see `WornPack`. */
+  worn?: WornPack
+}
+
+/**
+ * A pack the body wears on its back, joined to the hand-held part by a hose. Built apart from the weapon (`buildWeaponModelById(id, { worn: 'separate' })`): the gun in the hands is the wand
+ * alone and the viewmodel hangs the pack on the body's `back` slot, drawing the hose between the two ends. Without the option the gun is one piece, as the gallery draws it.
+ */
+export interface WornPack {
+  /** The pack's own group (+x points away from the body when worn, +y up). */
+  root: THREE_NS.Group
+  /** Where the pack rests on the back, in `root`. */
+  mount: THREE_NS.Object3D
+  /** The end of the hose on the pack, in `root`. */
+  port: THREE_NS.Object3D
+  /** The end of the hose on the wand, in the model of the gun. */
+  wandEnd: THREE_NS.Object3D
+  /** The material of the hose. */
+  hoseMaterial: THREE_NS.Material
 }
 
 /** How the stock moves when it collapses: a slide of `travel` metres along the weapon (in `inner` units), or a half turn about `axis` (`foldAxis` of the rule). */
