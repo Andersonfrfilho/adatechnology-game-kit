@@ -1,5 +1,15 @@
 # @adatechnology/game-interactables-household
 
+## 0.8.7
+
+### Patch Changes
+
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+  - @adatechnology/game-interactables@0.12.0
+  - @adatechnology/game-items-goods@0.7.2
+  - @adatechnology/game-props3d@0.3.7
+
 ## 0.8.6
 
 ### Patch Changes

@@ -1,5 +1,50 @@
 # @adatechnology/game-weapons-three
 
+## 0.30.0
+
+### Minor Changes
+
+- dfd7dd2: Lança-chamas M2: os tanques de combustível são do corpo, não da mão. O modelo na mão é só a lança (`ModelParts.worn`, `buildWeaponModelById(id, { worn: 'separate' })`); em terceira pessoa o corpo carrega os tanques no slot `back` com a mangueira ligada à lança, e em primeira pessoa o jogador não os vê (antes ficavam 2 a 22 cm à frente do olho e a tela inteira ficava verde: 52% dos pixels). A moldura da visão (`viewKindOf`) passa a ter teste de cobertura da tela para todo o catálogo.
+
+  Barra de armas: cada slot mostra o ícone da arma. O módulo diz o ícone de cada ferramenta do arsenal (`TestableModule.toolThumbnails`, contrato novo e opcional), inclusive das que nenhum item representa (armas genéricas, mão, chute, empurrão, punhos); os quatro que faltavam são gerados pelo gerador de miniaturas (`buildBodyActionModel`).
+
+### Patch Changes
+
+- a476260: `HandSeat` answers whether it moved the tool: the room reads the targets again and the arms reach again only then, so a gun is reached for once a frame (it was twice in third person).
+- a476260: `createHangingCord`: a cord between two moving ends, hung again in place every frame on one geometry. The hose of the M2's tanks uses it instead of building and freeing a tube every frame.
+- dfd7dd2: Pistol and revolver sights stand on the measured surface under them (they floated up to 12 mm), and every weapon's ejection port is a datum of its model (`parts.ejectSide`, the mark on the receiver): the case leaves the port along the side it faces in first and third person, not always to the right.
+- 3ff15c5: Sights measure the surface under them once per shared geometry: building a pistol or revolver again no longer casts rays through every triangle nor recomputes bounds (shapes-bench back within budget).
+- 2dd22cc: In third person the weapon hand's palm stays on its grip with every weapon held and fired. A gun carried at the hip (the M134) has its rear grip at 0.48 m from the shoulder, the elbow bent, instead of at the full length of the arm (0.56 m: the palm stayed 11.8 cm short), and a handgun or short two-hand gun is held a little nearer and lower (`BODY_HOLD.handgunGrip` [-0.13, -0.05, -0.40]: the MP5K's palm stayed 3.7 cm short). The arm-joints catalogue now holds the palm under 2 cm from its grip in the frames the hand holds it (a hand that leaves the grip to work a bolt is the bolt's own test).
+- dfd7dd2: A blade, a club or a tool now stays closed in the fist through the whole blow, in both cameras. The arm stops where a person's does (the wrist turns only so far), and the
+  tool used to keep the turn the arm could not follow, so it spun loose in the hand (30 to 96 degrees in third person) and the brass knuckles stayed behind the punch (25 to 48 cm).
+  `HandSeat` (game-contracts, the second argument of `ModuleHost.setHandTargets`) tells the module where the hands really ended; the room reads it from the body
+  (`RoomAvatar.reached`, from `createPlayerAvatar`'s new `reached`) in third person and from the first-person arms (`RoomFirstPersonArms.handPose`) in first person,
+  the weapons module moves a tool rigid in the hand (`melee`, `tool`) with it, and the body reaches again for the other hand. Aimed weapons keep their aim.
+  The axe, the pickaxe and the spear are held with both hands; the bat's windup goes back over the right shoulder instead of through the face, and the shovel's swing
+  stays within the left arm's reach. `game-test-room` takes the first-person layer pass out of `room.ts` (`first-person-layer.ts`).
+- Updated dependencies [3ff15c5]
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [a476260]
+- Updated dependencies [cde4203]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [7a446c4]
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+  - @adatechnology/game-floorplan-three@10.0.0
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-shapes-three@0.5.0
+  - @adatechnology/game-physics@0.11.2
+  - @adatechnology/game-items-three@0.12.0
+  - @adatechnology/game-audio@0.15.13
+  - @adatechnology/game-render-three@0.5.5
+  - @adatechnology/game-vfx-three@0.11.4
+  - @adatechnology/game-weapons@0.15.5
+
 ## 0.29.10
 
 ### Patch Changes

@@ -7,7 +7,7 @@ export interface FrameAllocation {
   readonly p95Bytes: number
   /** The middle frame: what a steady frame allocates, with a frame now and then that does more (a second's summary, a lazy cache) left out. */
   readonly medianBytes: number
-  /** Frames measured, and frames left out because a collection ran in them. */
+  /** Frames measured, and frames left out because a collection ran in them. With no frame measured, the bytes are 0 and say nothing: read `frames` first. */
   readonly frames: number
   readonly cutFrames: number
 }

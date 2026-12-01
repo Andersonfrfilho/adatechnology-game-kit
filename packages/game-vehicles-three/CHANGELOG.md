@@ -1,5 +1,30 @@
 # @adatechnology/game-vehicles-three
 
+## 0.15.1
+
+### Patch Changes
+
+- 9a185c8: Os colisores do carro não se refazem a cada chamada por mudanças que não conseguem representar: a pose de uma peça (o capô que, aberto pela explosão, se aproxima do batente sem nunca chegar, 1e-14 por quadro) é comparada com tolerância de 1e-4, e o vértice de uma lâmpada derretendo só conta depois de andar 1 mm desde a última vez. O movimento lento se soma e é tomado. A comparação dos vértices não aloca mais por chamada.
+- 3ff15c5: O cenário `vehicles_melt` queima os 30 s em quatro partes, devolvendo o laço de eventos entre elas (os mesmos quadros de 1/30 s): a página não congela e o worker de teste responde ao vitest.
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [a476260]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [7a446c4]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [9a185c8]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-shapes-three@0.5.0
+  - @adatechnology/game-physics@0.11.2
+  - @adatechnology/game-vehicles@0.9.1
+  - @adatechnology/game-audio@0.15.13
+  - @adatechnology/game-render-three@0.5.5
+  - @adatechnology/game-shapes@0.5.5
+  - @adatechnology/game-vehicles-driving@0.3.11
+  - @adatechnology/game-vehicles-proving@0.4.11
+
 ## 0.15.0
 
 ### Minor Changes
