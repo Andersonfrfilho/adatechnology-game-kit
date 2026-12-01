@@ -42,7 +42,7 @@ export interface ItemControlsHost {
   itemsInside?(ids: readonly string[], from: Vec3Tuple, to: Vec3Tuple): readonly ReachedItem[]
   /** Takes one dose (`dose` in the item's own unit, its usual dose when left out) out of a consumable item (detergent, soap, toothpaste). */
   takeDose?(objectId: string, dose?: number): ItemDose
-  /** The player's body plays the hand use `clip` (a hand use of the host's catalogue: `wash_dishes`, `fill_glass`, `drink`), with the item `objectId` in the hand when given. */
+  /** The player's body plays the hand use `clip` (a hand use of the host's catalogue: `wash_dishes`, `fill_cup`, `drink`), with the item `objectId` in the hand when given. */
   playUse?(clip: string, objectId?: string): boolean
   /** The hand takes the item `objectId` (a cup from the counter); false when it cannot. */
   holdItem?(objectId: string): boolean

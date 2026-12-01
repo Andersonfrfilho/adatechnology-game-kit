@@ -76,8 +76,9 @@ export function dirtyDishes(use: WashUseSpec, spec: ObjectSpec, host: ItemContro
   return (host.itemsInside?.(dishes.ids, basin.from, basin.to) ?? []).filter((item) => (item.dirt ?? 0) > 0)
 }
 
-/** Whether a use at the water can run now, and why not (a locale key with its words). */
-export function sinkVerdict(use: SinkUseSpec, spec: ObjectSpec, host: ItemControlsHost): SinkVerdict {
+/** Whether a use at the water can run now, and why not (a locale key with its words). `flowing`: the use's fixture runs now. */
+export function sinkVerdict(use: SinkUseSpec, spec: ObjectSpec, host: ItemControlsHost, flowing: boolean): SinkVerdict {
+  if (use.do === 'wash' && use.requiresFlowing && !flowing) return { available: false, reason: 'needs_running' }
   const found = findNeeds(use.needs ?? [], host)
   if (found.missing) return { available: false, reason: 'needs_item', vars: { need: found.missing[0] ?? '' } }
   if (use.do === 'drink') return YES
@@ -207,7 +208,7 @@ export function createSinkRoutines(options: SinkUsesOptions): SinkRoutines {
     let end: RoutineEnd | null = null
     const take: Phase = () => {
       if (vessel.where !== 'hand' && host.holdItem?.(vessel.objectId) === false) end = { key: 'needs_item', ok: false, vars: { need: vessel.itemId } }
-      else host.playUse?.(use.fillClip ?? 'fill_glass', vessel.objectId)
+      else host.playUse?.(use.fillClip ?? 'fill_cup', vessel.objectId)
       return true
     }
     const running = waterOf(use)

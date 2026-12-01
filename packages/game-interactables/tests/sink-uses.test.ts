@@ -215,7 +215,7 @@ describe('sink uses: wash the dishes and drink water', () => {
     expect(cup.litres).toBeCloseTo(0, 3)
     expect(cup.at).toEqual([0.4, 0.92, 0])
     expect(room.held()).toBeNull()
-    expect(room.clips).toEqual(['fill_glass', 'drink'])
+    expect(room.clips).toEqual(['fill_cup', 'drink'])
     expect(room.said.at(-1)).toMatch(/^Você bebeu 0\.2/)
   })
 
@@ -228,5 +228,33 @@ describe('sink uses: wash the dishes and drink water', () => {
     expect(controls.state().routine).toBeNull()
     expect(room.said.at(-1)).toBe('Sem água')
     expect(cup.litres).toBe(0)
+  })
+})
+
+describe('sink uses: washing under water the player runs (a shower)', () => {
+  const SHOWER: ObjectSpec = {
+    type: 'shower',
+    parts: [{ id: 'valve', pivot: [0, 1.1, -0.4], motion: { kind: 'knob', angle: 1.5 } }],
+    fixtures: [{ id: 'head', kind: 'shower', outlet: [0, 2, -0.3], flow: 8, part: 'valve', tank: 'auto' }],
+    uses: [{ id: 'wash_hair', do: 'wash', fixture: 'head', surface: 'hair', clip: 'shampoo_hair', label: 'use.wash_dishes', opensFixture: false, requiresFlowing: true }],
+  }
+
+  it('is offered only while the water runs, and leaves it running at the end', () => {
+    const controls = createObjectControls({ spec: SHOWER, locale: 'pt-BR' })
+    const room = fakeRoom([])
+    const wash = () => controls.list(room.host).find((c) => c.id === 'use.wash_hair')
+    expect(wash()?.available).toBe(false)
+    expect(wash()?.reason).toBe('Abra a água primeiro')
+    const valve = controls.list(room.host).find((c) => c.id.includes('head'))
+    expect(controls.run(valve?.id ?? '', room.host).ok).toBe(true)
+    controls.update(0.1, room.host)
+    expect(wash()?.available).toBe(true)
+    expect(controls.run('use.wash_hair', room.host).ok).toBe(true)
+    run(controls, room.host, 20)
+    expect(controls.state().routine).toBeNull()
+    expect(room.foam.get('hair')).toBe(0)
+    expect(room.clips).toEqual(['shampoo_hair'])
+    expect(room.parts.get('valve')).toBe(1)
+    expect(room.said.at(-1)).toBe('Lavado e enxaguado')
   })
 })

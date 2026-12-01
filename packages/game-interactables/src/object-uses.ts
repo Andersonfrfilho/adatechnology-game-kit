@@ -102,7 +102,7 @@ export function createUses(options: UsesOptions): Uses {
         return YES
       case 'wash':
       case 'drink':
-        return routine ? no('busy') : sinkVerdict(use, spec, host)
+        return routine ? no('busy') : sinkVerdict(use, spec, host, world.water.isFlowing(objectId, use.fixture))
     }
   }
 

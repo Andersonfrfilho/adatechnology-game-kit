@@ -436,8 +436,10 @@ export interface WashUseSpec {
   readonly needs?: readonly UseNeed[]
   /** The need a dose is taken out of (an index into `needs`), and how much (the item's usual dose when left out). */
   readonly dose?: { readonly need: number; readonly amount?: number }
-  /** The use opens the fixture itself and closes it at the end. Default true. */
+  /** The use opens the fixture itself and closes it at the end. Default true. False: the water is the player's to open and close (a shower), the use never shuts it. */
   readonly opensFixture?: boolean
+  /** The use is only offered while the fixture runs (`needs_running` otherwise): washing under a shower already on. */
+  readonly requiresFlowing?: boolean
   readonly dishes?: WashDishesSpec
   /** Seconds of scrubbing per thing washed. Default `WASH_SCRUB_SECONDS`. */
   readonly scrubSeconds?: number
@@ -454,7 +456,7 @@ export interface DrinkUseSpec {
   readonly needs: readonly UseNeed[]
   readonly clip: string
   readonly label: string
-  /** The hand use while it fills. Default `fill_glass`. */
+  /** The hand use while it fills. Default `fill_cup`. */
   readonly fillClip?: string
   /** Default true. */
   readonly opensFixture?: boolean
