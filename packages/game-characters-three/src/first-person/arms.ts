@@ -30,6 +30,8 @@ const ELBOW_VIEW_MARGIN = 0.86
 const ELBOW_VIEW_PASSES = 4
 
 type View = { tanV: number; tanH: number }
+/** How far ahead of the eye (m) a hand target must be for the arm to reach for it in the view; nearer or behind, the hand has left the view (`behindEye`). */
+const BEHIND_EYE = 0.05
 /** A foot is shown while a clip holds it by at least this much. */
 /** How far (m) the world is probed in front of the camera, the closest a hand may come to the eye, and the gap left in front of a surface. */
 const CONTACT_PROBE = 1.4
@@ -463,6 +465,8 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     shoe.quaternion.copy(pose.q)
   }
 
+  /** A hand target at or behind the plane of the eye (camera space, the view looks down -z), less `BEHIND_EYE` ahead of it. */
+  const behindEye = (pose: Pose): boolean => pose.p.z > -BEHIND_EYE
   const modeOf = (key: string, arm: Arm): void => {
     if (arm.mode === key) return
     copyPose(arm.from, arm.shown)
@@ -522,9 +526,14 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
         const arm = arms[side]
         const target = targets?.[side]
         let mode: string
-        if (stance?.follow && target) {
+        if (stance?.follow && target && !behindEye(toCamera(target, (side === 'L' ? targets?.gripL : undefined) ?? targets?.grip ?? 1, targets?.scale ?? 1, desired))) {
           mode = 'target'
-          toCamera(target, (side === 'L' ? targets?.gripL : undefined) ?? targets?.grip ?? 1, targets?.scale ?? 1, desired)
+        } else if (stance?.follow && target) {
+          // a hand that goes behind the eye (to a pouch on the hip, a quiver at the back) leaves the view: the arm is not drawn reaching where the view never sees, from shoulders put
+          // where the view frames them, which would fold it double; it hangs at rest until the hand comes back in front
+          mode = 'rest:relaxed'
+          stanceRest('relaxed', side, desired)
+          desired.p.add(bobOffset)
         } else {
           mode = `rest:${stance?.follow ? (stance.fallback ?? 'relaxed') : stanceId}`
           stanceRest(stance?.follow ? (stance.fallback ?? 'relaxed') : stanceId, side, desired)
