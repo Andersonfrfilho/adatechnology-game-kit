@@ -1,5 +1,11 @@
 # @adatechnology/game-vfx
 
+## 0.18.0
+
+### Minor Changes
+
+- 872bbaa: A fumaça, o pó e o vapor param nos sólidos do host e passam só pelos furos: `VfxWorld.solid(id, query)` recebe o mundo sólido, e a fumaça de uma explosão nasce do lado da carga. O renderizador de destruição declara o mundo de destruição (`world.raycast`, que passa onde as unidades saíram).
+
 ## 0.17.0
 
 ### Minor Changes

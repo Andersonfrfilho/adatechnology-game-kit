@@ -1,5 +1,25 @@
 # @adatechnology/game-weapons-three
 
+## 0.29.8
+
+### Patch Changes
+
+- 64da83a: Arms bend only as far as a human arm does, in both cameras: `ARM_JOINT_LIMITS` (wrist flexion 80°, extension 70°, radial 20°, ulnar 30°, elbow 150°) with
+  `wristAnglesOf`, `wristAllowedForearm`, `limitHandToForearm` and `elbowFlexionOf`. The first-person forearm now comes to a held hand from where the wrist
+  lets it (the elbow a forearm behind the wrist, the shoulder following), instead of from an elbow pinned in the view that bent the wrist at a right angle;
+  the avatar's reach keeps the same anatomical wrist range (it allowed 74° of sideways bend). The first-person hand's wrist ends at the joint with a ball on
+  it, so nothing of the hand crosses into the sleeve when the wrist bends. A catalogue test measures every weapon held, fired and reloaded in both cameras.
+- Updated dependencies [872bbaa]
+- Updated dependencies [1a70d56]
+  - @adatechnology/game-vfx@0.18.0
+  - @adatechnology/game-contracts@0.48.0
+  - @adatechnology/game-vfx-three@0.11.1
+  - @adatechnology/game-items-three@0.11.8
+  - @adatechnology/game-audio@0.15.12
+  - @adatechnology/game-floorplan-three@9.0.0
+  - @adatechnology/game-render-three@0.5.4
+  - @adatechnology/game-weapons@0.15.4
+
 ## 0.29.7
 
 ### Patch Changes

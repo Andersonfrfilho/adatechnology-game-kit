@@ -1,5 +1,37 @@
 # @adatechnology/game-test-room
 
+## 1.10.2
+
+### Patch Changes
+
+- dfd7de2: Padrão de entrada sob AK e M32 na casa completa: o pé do poste é o próprio pilar, a granada não atravessa mais o poste, os estilhaços de uma granada que explode no buraco cortam o aço, e as marcas seguem a superfície curva.
+
+  - game-interactables: `castWithMember` (com `wrapsMember` e `endsMember`): o colar e o pé ou o topo desenhados num trecho de pilar são a mesma concretagem dele.
+  - game-destruction: balas e estilhaços que cruzam uma gaiola nua (`stripped`) cortam as barras que atingem; ela segura pelo que sobra e, sem barras, cai o que estava sobre ela. `RaycastOptions.body` — o raio de um corpo em voo bate no miolo atrás do cobrimento que saiu e nos vergalhões de pé na faixa cortada; o raio que começa dentro de um buraco (uma carga que explode ali) encontra a peça a partir de onde sai.
+  - game-destruction-three: a marca (furo, lasca, sombra do vão) numa face curva é assentada sobre ela, sem sair da silhueta.
+  - game-test-room: o voo das granadas e foguetes usa `body: true`.
+
+- Updated dependencies [033113e]
+- Updated dependencies [872bbaa]
+- Updated dependencies [1a70d56]
+- Updated dependencies [dfd7de2]
+- Updated dependencies [ab8be54]
+  - @adatechnology/game-destruction-three@1.8.1
+  - @adatechnology/game-vfx@0.18.0
+  - @adatechnology/game-items@0.7.0
+  - @adatechnology/game-contracts@0.48.0
+  - @adatechnology/game-destruction@0.35.0
+  - @adatechnology/game-fluids-three@0.6.13
+  - @adatechnology/game-kit-defaults@1.4.2
+  - @adatechnology/game-audio@0.15.12
+  - @adatechnology/game-fluids@0.7.2
+  - @adatechnology/game-player@0.13.5
+  - @adatechnology/game-render-three@0.5.4
+  - @adatechnology/game-runtime@0.3.12
+  - @adatechnology/game-terrain@0.9.12
+  - @adatechnology/game-terrain-three@0.6.14
+  - @adatechnology/game-weapons@0.15.4
+
 ## 1.10.1
 
 ### Patch Changes
