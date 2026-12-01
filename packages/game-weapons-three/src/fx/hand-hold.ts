@@ -236,11 +236,14 @@ function namedHold(THREE: Three, model: WeaponModel, holderScale: number): Hold 
   }
 }
 
-/** The hold of a bow: the left hand closes on the riser (the bow is held there), the right hooks the string at the nock, so it goes back with the draw. */
+/**
+ * The hold of a bow: the left hand closes on the riser (the bow is held there), the right hooks the string at the nock, so it goes back with the draw. The string hand continues the forearm: the
+ * knuckles point down the arrow toward the bow and the back of the hand faces out (+z, away from the bow), so the forearm runs back from the string along the arrow to an elbow behind it.
+ */
 function bowHold(THREE: Three, model: WeaponModel, holderScale: number): Hold {
   const { parts } = model
   const left: HandAnchor | null = parts.holdLeft ? { part: parts.holdLeft, offset: V(THREE, -HAND_HOLD.palm, 0, 0), quaternion: handFrame(THREE, V(THREE, 1, 0, 0), V(THREE, 0, 0, -1)) } : null
-  const right: HandAnchor | null = parts.holdRight ? { part: parts.holdRight, offset: V(THREE, 0, 0, 0), quaternion: handFrame(THREE, V(THREE, 0, -1, 0), V(THREE, 0, 0, 1)) } : null
+  const right: HandAnchor | null = parts.holdRight ? { part: parts.holdRight, offset: V(THREE, 0, 0, 0), quaternion: handFrame(THREE, V(THREE, 1, 0, 0), V(THREE, 0, 0, 1)) } : null
   return { right, left, leftMagazine: null, place: left, scale: holderScale, grip: HAND_HOLD.closed, gripLeft: HAND_HOLD.closed }
 }
 
