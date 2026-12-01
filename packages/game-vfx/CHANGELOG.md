@@ -1,5 +1,15 @@
 # @adatechnology/game-vfx
 
+## 0.20.1
+
+### Patch Changes
+
+- 7db848b: O sopro de fumaça, vapor e poeira desenhado como ponto (`SpriteKindPool`) é cortado na face da parede que alcança, como o sopro das explosões já era (`lookForWalls`): o pool guarda duas faces por sopro (`cutA`, `cutB`) e o shader descarta a parte do quadrado atrás delas. Antes o quadrado, desenhado na profundidade do meio, passava metade pela parede quando ela se afastava do olho, e a fumaça de um cômodo fechado aparecia no cômodo vizinho.
+
+  O sopro guarda três faces (`PUFF_CUTS`, o canto de duas paredes e o teto, ou o batente, a verga e a parede), também o das explosões. O sopro parado em cima de uma face volta a achar a parede (a sonda parte de 2 cm antes dela; da face, o raio do mundo começava "dentro" e o corte caía). Quem passa do plano de uma face para o rebaixo de um vão procura a face do fundo à frente.
+
+- d609345: O sopro de fumaça deixa de olhar para a frente, ao longo da velocidade, num turno sim e outro não. Esse turno era tirado das outras direções, que passavam a ser olhadas a metade das vezes, e a bola que a granada joga contra a parede atravessava antes da vez dela. Num quadro próprio, a sonda punha cerca de 40 KB por quadro na cena com a parede (`m32_wall`). Cada direção volta a ser olhada no ritmo de antes.
+
 ## 0.20.0
 
 ### Minor Changes

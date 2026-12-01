@@ -1,5 +1,11 @@
 # @adatechnology/game-floorplan-three
 
+## 12.0.1
+
+### Patch Changes
+
+- @adatechnology/game-floorplan-interactables@15.0.0
+
 ## 12.0.0
 
 ### Patch Changes
