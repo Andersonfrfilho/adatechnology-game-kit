@@ -118,6 +118,8 @@ export interface MeshVis {
   shapeVersion: number
   /** The holes chips broke through the plate the mesh draws (`Visuals.cutPlate`), on its face, and the solids its builder listed before them (`userData.solids`, put back on restore). */
   plateCuts?: { readonly cuts: PlateRect[]; readonly solids: unknown; readonly pieces?: readonly PlatePiece[]; readonly gone?: Set<number>; readonly cracked?: Set<string> }
+  /** The mesh was cut through at a plane (`severMesh`): the solids its builder listed before (`userData.solids`, put back on restore). */
+  severed?: { readonly solids: unknown }
   charK: number
   charHex: number
   glowHex: number
