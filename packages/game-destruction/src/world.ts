@@ -7239,7 +7239,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const joints: FlexJoint[] = o.joints
         .filter((j) => ids.has(j.spec.a) && ids.has(j.spec.b) && (!j.st.open || lost.has(j.spec.a) || lost.has(j.spec.b)))
         .map((j) => ({ a: j.spec.a, b: j.spec.b, kind: j.spec.kind, position: j.pos }))
-      return assemblyFlex({ parts, joints, lost: [...lost], ...(options?.loads ? { loads: options.loads } : {}), ...(options?.friction !== undefined ? { friction: options.friction } : {}) })
+      return assemblyFlex({ parts, joints, lost: [...lost], ...(options?.loads ? { loads: options.loads } : {}), ...(options?.friction !== undefined ? { friction: options.friction } : {}), ...(options?.linear ? { linear: options.linear } : {}) })
     },
     reset(id) {
       finishExplosions()
