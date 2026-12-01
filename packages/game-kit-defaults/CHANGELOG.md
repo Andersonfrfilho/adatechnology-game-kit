@@ -1,5 +1,15 @@
 # @adatechnology/game-kit-defaults
 
+## 1.4.1
+
+### Patch Changes
+
+- Updated dependencies [b0a9d3a]
+  - @adatechnology/game-destruction@0.34.0
+  - @adatechnology/game-destruction-three@1.8.0
+  - @adatechnology/game-physics@0.11.1
+  - @adatechnology/game-physics-jolt@0.7.6
+
 ## 1.4.0
 
 ### Minor Changes
