@@ -312,6 +312,12 @@ export interface TestRoomOptions {
   environment?: EnvironmentBus
   /** Show the built-in HUD and panels (default true). */
   ui?: boolean
+  /**
+   * Count the work each system of a frame asks for (rays of the destruction world, physics queries, rays into three.js meshes, triangles tested) on the `perf`
+   * channel: every second's line says it per frame and for the systems that ask most, a slow frame what its systems asked for. The counters are put on those
+   * methods only when this is on (the room page's `?perf=work`), and taken off with the room: off, nothing is wrapped. Default false.
+   */
+  perfWork?: boolean
   /** The player's body (see `TestRoom.setAvatar`). */
   avatar?: RoomAvatar
   /**
