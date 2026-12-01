@@ -6,14 +6,21 @@ import type { AttachmentModel, AttachmentModelBuilder } from './types'
 // muzzle, y up; the frame sits 2 cm under the handguard, which the rail clamp on top of each launcher closes. The 40 mm tube hangs from the sliding pivot the reload clip moves.
 
 /** Where the tube lies (from its rear to its muzzle along x), its radius, and how far below the frame its axis runs. */
-interface Tube {
+export interface Tube {
   readonly from: number
   readonly to: number
   readonly radius: number
   readonly axisY: number
 }
 
-type LauncherDraw = (kit: ModelKit, fixed: THREE_NS.Group) => Tube
+/** What a launcher draws on the weapon (`fixed`): its tube, and the pivot of its pistol grip when it has one (a standalone M203 gets the one of its kit). */
+export interface DrawnLauncher {
+  readonly tube: Tube
+  readonly grip?: THREE_NS.Object3D
+}
+
+/** `standalone` is the launcher drawn as a weapon of its own: it takes the pistol grip the ones under a rifle borrow from the host. */
+type LauncherDraw = (kit: ModelKit, fixed: THREE_NS.Group, standalone: boolean) => DrawnLauncher
 
 const PI = Math.PI
 
@@ -27,7 +34,7 @@ const clamp = (kit: ModelKit, fixed: THREE_NS.Group, from: number, to: number): 
 }
 
 /** A raked pistol grip with its foot, hanging from `top` (its front upper corner). */
-const pistolGrip = (kit: ModelKit, fixed: THREE_NS.Group, top: readonly [number, number], length: number): void => {
+const pistolGrip = (kit: ModelKit, fixed: THREE_NS.Group, top: readonly [number, number], length: number): THREE_NS.Object3D => {
   const { M, box } = kit
   const grip = kit.pivot(fixed, top[0], top[1], 0)
   grip.rotation.z = -0.3
@@ -35,6 +42,7 @@ const pistolGrip = (kit: ModelKit, fixed: THREE_NS.Group, top: readonly [number,
   box(grip, 0.032, length, 0.03, M.poly, -0.016, -length / 2, 0)
   kit.roundness = null
   for (let i = 0; i < 3; i++) box(grip, 0.006, 0.012, 0.028, M.poly, 0.001, -length * 0.25 - i * 0.02, 0)
+  return grip
 }
 
 /** A trigger guard as a squared loop under a housing whose bottom is at `bottom`, from `back` to `front`, with the trigger inside. */
@@ -48,7 +56,7 @@ const triggerGuard = (kit: ModelKit, fixed: THREE_NS.Group, back: number, front:
 
 // M203 (Wikimedia Commons, M4 Carbine with M203 Grenade Launcher): 380 mm, the 305 mm aluminium barrel in its ribbed handguard, the receiver behind it with the trigger and
 // its long loop guard just ahead of the rifle's magazine.
-const m203: LauncherDraw = (kit, fixed) => {
+const m203: LauncherDraw = (kit, fixed, standalone) => {
   const { M, box } = kit
   const tube: Tube = { from: 0, to: 0.305, radius: 0.025, axisY: -0.03 }
   clamp(kit, fixed, -0.075, 0.29)
@@ -57,7 +65,7 @@ const m203: LauncherDraw = (kit, fixed) => {
   kit.roundness = null
   box(fixed, 0.02, 0.012, 0.052, M.metal, -0.07, tube.axisY + 0.012, 0)
   triggerGuard(kit, fixed, -0.07, -0.012, tube.axisY - 0.026)
-  return tube
+  return standalone ? { tube, grip: pistolGrip(kit, fixed, [-0.03, tube.axisY - 0.03], 0.1) } : { tube }
 }
 
 // GP-25 Kostyor (Wikimedia Commons, AK-74 w GP-25 display): 323 mm, a short 205 mm muzzle-loaded barrel at the front, the body behind it with the quadrant sight on the left,
@@ -70,10 +78,10 @@ const gp25: LauncherDraw = (kit, fixed) => {
   box(fixed, 0.125, 0.054, 0.046, M.metal, 0.012, tube.axisY + 0.001, 0)
   kit.roundness = null
   box(fixed, 0.03, 0.026, 0.006, M.dark, 0.03, tube.axisY + 0.006, -0.026)
-  pistolGrip(kit, fixed, [-0.012, tube.axisY - 0.022], 0.1)
+  const grip = pistolGrip(kit, fixed, [-0.012, tube.axisY - 0.022], 0.1)
   box(fixed, 0.005, 0.022, 0.006, M.metal, 0.012, tube.axisY - 0.034, 0, 0.3)
   box(fixed, 0.03, 0.004, 0.008, M.dark, 0.016, tube.axisY - 0.046, 0)
-  return tube
+  return { tube, grip }
 }
 
 // AG36 (Wikimedia Commons, HK G36 with AG36): 350 mm, the long polymer housing that clamps under the rifle and over the side-swinging barrel, the ladder sight on
@@ -88,15 +96,15 @@ const ag36: LauncherDraw = (kit, fixed) => {
   clamp(kit, fixed, -0.02, 0.28)
   box(fixed, 0.24, 0.004, 0.051, M.dark, 0.16, -0.03, 0)
   box(fixed, 0.04, 0.022, 0.005, M.dark, 0.02, -0.008, -0.028)
-  pistolGrip(kit, fixed, [-0.012, -0.069], 0.105)
+  const grip = pistolGrip(kit, fixed, [-0.012, -0.069], 0.105)
   triggerGuard(kit, fixed, 0.0, 0.06, -0.069)
-  return tube
+  return { tube, grip }
 }
 
-const LAUNCHERS: Readonly<Record<string, LauncherDraw>> = { m203, gp_25: gp25, ag36 }
+export const LAUNCHERS: Readonly<Record<string, LauncherDraw>> = { m203, gp_25: gp25, ag36 }
 
 /** The 40 mm barrel in the sliding pivot: the tube, the ribbed sleeve of the M203, the muzzle ring and the bore; returns the muzzle mark. */
-const drawTube = (kit: ModelKit, slide: THREE_NS.Object3D, tube: Tube, ribbed: boolean): THREE_NS.Object3D => {
+export const drawTube = (kit: ModelKit, slide: THREE_NS.Object3D, tube: Tube, ribbed: boolean): THREE_NS.Object3D => {
   const { M, box, cylinderX } = kit
   const length = tube.to - tube.from
   cylinderX(slide, tube.radius, length, M.metal, tube.from + length / 2, tube.axisY, 0, 24)
@@ -123,7 +131,7 @@ export const buildUnderbarrelLauncher: AttachmentModelBuilder = ({ kit, attachme
   const draw = LAUNCHERS[attachment.model]
   if (!draw || !slide) return null
   const fixed = kit.group()
-  const tube = draw(kit, fixed)
+  const { tube } = draw(kit, fixed, false)
   const muzzle = drawTube(kit, slide, tube, attachment.model === 'm203')
   return {
     object: fixed,
