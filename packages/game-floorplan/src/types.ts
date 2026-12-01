@@ -38,6 +38,10 @@ export interface FurnitureDef {
    * plain body is moulded plastic. The drawing's metal, wood, glass and cloth keep their own.
    */
   material?: string
+  /** What the whole piece weighs, kg (a washing machine 70, not the weight of its drawn shell): its parts share it by their own weight. Left out, the parts weigh what their material and size say. */
+  massKg?: number
+  /** What a drawn part is made of, by its id (`<key>_<n>` as the drawing records it), where the drawing's paint says otherwise: a TV's screen is the dark `metal_0` pane and is glass. */
+  partMaterials?: Readonly<Record<string, string>>
   /** Hangs a wall cabinet over the counter (y 1.55 to 2.15 m): it blocks a window unless the fill dropped the cabinet. */
   overhead?: boolean
   /** Depth in front of the item that its doors or drawers sweep, with the reach to use them (metres): the fill keeps it clear of walls and of other items, even for a low item. */
