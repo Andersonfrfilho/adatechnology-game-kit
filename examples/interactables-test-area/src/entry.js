@@ -88,36 +88,18 @@ const wearOf = (/** @type {{ shelfLife?: number }} */ item, /** @type {{ ageDays
 export function createItemContents(options = {}) {
   const catalog = options.catalog ?? createGoodsItems()
   const provider = createGoodsFindsProvider(catalog)
-  /** Draws a stack at its slot as the real item. */
-  const draw = (/** @type {typeof import('three')} */ THREE, /** @type {import('three').Object3D} */ group, /** @type {{ id: string }} */ container, /** @type {{ pos: [number, number, number]; lay?: 'x' | 'z' }} */ slot, /** @type {number} */ index, /** @type {{ type: string; qty?: number; data?: unknown }} */ stack) => {
-    if (!catalog.has(stack.type)) return
+  /** The real item of a stack, worn by how far it is through its shelf life; null for an id the catalogue does not have. */
+  const drawItem = (/** @type {{ type: string; data?: unknown }} */ stack, /** @type {typeof import('three')} */ THREE) => {
+    if (!catalog.has(stack.type)) return null
     const item = catalog.get(stack.type)
-    const drawn = buildItem(THREE, item, { wear: wearOf(item, /** @type {{ ageDays?: number } | undefined} */ (stack.data)) })
-    GameInteractablesThree.placeOnSlot(THREE, drawn.root, slot.pos, 0, slot.lay)
-    drawn.root.name = `contents_${container.id}_${index}`
-    drawn.root.userData.contents = { container: container.id, item: item.id, qty: stack.qty ?? 1 }
-    group.add(drawn.root)
+    return buildItem(THREE, item, { wear: wearOf(item, /** @type {{ ageDays?: number } | undefined} */ (stack.data)) }).root
   }
   return /** @type {NonNullable<FurnitureOptions['fillContainers']>} */ ((THREE, group, spec, type) => {
     const key = CONTENT_KEYS[type]
-    for (const container of spec.containers ?? []) {
-      // slots that move with a part are left out; a drawn stack is named by its place among the others
-      const slots = container.slots.map((slot, index) => ({ slot, index })).filter(({ slot }) => !slot.part)
-      // what the piece always comes with (the builder's explicit contents: the soap on a washbasin's counter), the same as every other room draws it
-      const fixed = container.contents ?? []
-      slots.forEach(({ slot, index }, at) => {
-        const stack = fixed[index]
-        if (stack) draw(THREE, group, container, slot, at, stack)
-      })
-      if (!key) continue
-      const free = slots.map((entry, at) => ({ ...entry, at })).filter(({ index }) => !fixed[index])
-      if (free.length === 0) continue
-      const stacks = provider.findsFor({ place: 'house', container: key, key, state: 'normal', rng: rng(options.seed ?? 1), day: 0, footprint: 1 }) ?? []
-      const { contents } = placeFinds(stacks, free.map(({ slot }) => slot), catalog)
-      contents.forEach((stack, n) => {
-        if (stack) draw(THREE, group, container, free[n].slot, free[n].at, stack)
-      })
-    }
+    // what the piece always comes with first (its explicit contents), then the pool of its kind in the slots left free: the same drawing every room does
+    /** @type {import('@adatechnology/game-interactables-three').SlotContentsOptions['roll']} */
+    const roll = (_container, free) => placeFinds(provider.findsFor({ place: 'house', container: key, key, state: 'normal', rng: rng(options.seed ?? 1), day: 0, footprint: 1 }) ?? [], [...free], catalog).contents
+    GameInteractablesThree.drawSlotContents(THREE, group, spec, key ? { buildItem: drawItem, roll } : { buildItem: drawItem })
   })
 }
 

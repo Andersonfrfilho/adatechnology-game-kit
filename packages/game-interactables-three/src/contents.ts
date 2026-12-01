@@ -1,4 +1,4 @@
-import type { ItemStack, PartSpec, SlotSpec, World } from '@adatechnology/game-interactables'
+import type { ContainerSpec, ItemStack, PartSpec, SlotSpec, World } from '@adatechnology/game-interactables'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import { applyPose } from './pose'
@@ -165,4 +165,46 @@ export function createContentsView(THREE: ThreeLib, options: ContentsViewOptions
       carriers.clear()
     },
   }
+}
+
+/** What a host without a world (a furniture room) draws in a piece's containers: `drawSlotContents`. */
+export interface SlotContentsOptions {
+  /** The real model of each stack (the items catalogue's renderer, wear and all), null for an id it does not have. */
+  readonly buildItem: ContentsItemBuilder
+  /** What fills the slots the piece leaves free (a pool rolled for a fridge): one stack or null per free slot, in their order. Left out, they stay empty. */
+  readonly roll?: (container: ContainerSpec, free: readonly SlotSpec[]) => ReadonlyArray<ItemStack | null>
+}
+
+/**
+ * Draws the items in a piece's containers for a host that has no interactables world: first what the piece always comes with (`ContainerSpec.contents`, the soap on
+ * a washbasin's counter), slot by slot, then what `roll` puts in the slots left free. Each item is laid on its slot like `createContentsView` lays it
+ * (`placeOnSlot`), named `contents_<container>_<n>` (n its place among the slots that do not ride a part, which are left out) and tagged
+ * `userData.contents = { container, slot, item, qty, data? }`, `slot` its index in the container: the host takes it, and reads its data (a dish's dirt), by those.
+ */
+export function drawSlotContents(THREE: ThreeLib, group: ThreeNS.Object3D, spec: { readonly containers?: readonly ContainerSpec[] }, options: SlotContentsOptions): ThreeNS.Object3D[] {
+  const drawn: ThreeNS.Object3D[] = []
+  const draw = (container: ContainerSpec, slot: SlotSpec, index: number, at: number, stack: ItemStack): void => {
+    const object = options.buildItem(stack, THREE)
+    if (!object) return
+    group.add(object)
+    placeOnSlot(THREE, object, slot.pos, 0, slot.lay)
+    object.name = `contents_${container.id}_${at}`
+    object.userData.contents = { container: container.id, slot: index, item: stack.type, qty: stack.qty, ...(stack.data ? { data: stack.data } : {}) }
+    drawn.push(object)
+  }
+  for (const container of spec.containers ?? []) {
+    const slots = container.slots.map((slot, index) => ({ slot, index })).filter(({ slot }) => !slot.part)
+    const fixed = container.contents ?? []
+    slots.forEach(({ slot, index }, at) => {
+      const stack = fixed[index]
+      if (stack) draw(container, slot, index, at, stack)
+    })
+    const free = slots.map((entry, at) => ({ ...entry, at })).filter(({ index }) => !fixed[index])
+    if (!options.roll || free.length === 0) continue
+    options.roll(container, free.map(({ slot }) => slot)).forEach((stack, n) => {
+      const entry = free[n]
+      if (stack && entry) draw(container, entry.slot, entry.index, entry.at, stack)
+    })
+  }
+  return drawn
 }
