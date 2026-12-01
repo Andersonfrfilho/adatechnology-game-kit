@@ -27,6 +27,7 @@ import type { VfxRenderer } from '@adatechnology/game-vfx-three'
 import { createEffects } from './effects'
 import { createLayers } from './layers'
 import { BODY_HOLD, createEyeFrame, limitSupportSpan, placeOnBody, placeStowed } from './body-hold'
+import { drawnTopOf } from './drawn-top'
 import { placeInView, toWorldLens, viewKindOf, VIEW_HOLD } from './view-hold'
 import type { ViewHoldKind } from './view-hold'
 import { createWornPackRig } from './worn-pack-rig'
@@ -357,10 +358,12 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       nextChamber: 0,
       attachments: null,
       attachmentsSignature: '',
+      sightTop: 0,
       suppressed: onTool?.suppressed ?? hasSuppressor(fitted),
     }
     session.attachments = fitAttachmentModels(model, fitted, kit, { catalogue: arsenal.attachments, isDrawn: () => layers.attachments, areBeamsOn: () => layers.beams, ...(options.attachmentModels ? { overrides: options.attachmentModels } : {}), ...(options.raycast ? { raycast: options.raycast } : {}), ...(options.lights ? { lights: options.lights } : {}) })
     session.attachmentsSignature = attachmentsKey(onTool?.attachments)
+    session.sightTop = drawnTopOf(THREE, model.root)
     const action = def.action
     const reloadFamily = action.kind === 'firearm' || action.kind === 'flame' || action.kind === 'launcher' ? action.family : undefined
     const rpm = action.kind === 'firearm' ? action.rpm : 0
@@ -401,6 +404,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const fitted = fittedOf(tool.attachments)
     if (tool.suppressed === undefined) current.suppressed = hasSuppressor(fitted)
     current.attachments.sync(fitted)
+    current.sightTop = drawnTopOf(THREE, current.model.root)
   }
 
   // the weapon against a wall: how far it reaches in front of the eye (measured once, with no pull) and how far it is pulled back now
@@ -528,7 +532,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     setLens(null)
     hand.scale.set(1, 1, 1)
     if (oneHand) placeOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: session.lengthMetres, handgun: true, right: heldAnchor(held), left: null, grip: BODY_HOLD.dualGrip, ...(side === 'L' ? { mirror: true } : {}) })
-    else placeOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: session.lengthMetres, handgun: family === 'pistol' || family === 'revolver', hip: session.model.parts.carry === 'hip', right: hold?.right ?? null, left: hold?.left ?? null, aim: bodyAim(), sightTop: restBox.max.y })
+    else placeOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: session.lengthMetres, handgun: family === 'pistol' || family === 'revolver', hip: session.model.parts.carry === 'hip', right: hold?.right ?? null, left: hold?.left ?? null, aim: bodyAim(), sightTop: session.sightTop })
     hand.updateMatrixWorld(true)
     // a body holds the gun on itself (its shoulder, its hands): only a gun with no body under it is raised into the eye's view
     lift += ((options.bodyHold?.() ? 0 : liftToKeepInView()) - lift) * Math.min(1, dt * HAND_IN_VIEW.rate)

@@ -48,6 +48,8 @@ export interface Session {
   nextChamber: number
   /** The accessories drawn on the model, and what was fitted when they were last synced (to see a change). */
   attachments: AttachmentRig | null
+  /** The top of the drawn model over its bore (model y), with the attachments it carries (`drawnTopOf`): where a gun brought to the eye has its sights. */
+  sightTop: number
   attachmentsSignature: string
   /** Whether a suppressor is fitted for the current shot. */
   suppressed: boolean
