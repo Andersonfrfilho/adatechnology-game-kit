@@ -193,3 +193,40 @@ describe('windshield fog', () => {
     expect(empty.state.fog).toBeLessThan(0.25)
   })
 })
+
+describe('two-way radio', () => {
+  it('an ordinary car has none; an emergency vehicle turns the set on and transmits while the button is held, only with the set on', () => {
+    const events: ControlEvent[] = []
+    const car = createVehicleControls({ fourWheelDrive: false, onEvent: (e) => events.push(e) })
+    car.command('comm')
+    expect(car.state.comm).toEqual({ on: false, talking: false })
+    expect(events.filter((e) => e.type === 'refused').map((e) => (e as { reason: string }).reason)).toEqual(['no_comm_radio'])
+    const sent: boolean[] = []
+    const patrol = createVehicleControls({ fourWheelDrive: false, emergency: true, onEvent: (e) => void (e.type === 'transmit' && sent.push(e.on)) })
+    const talk = patrol.keys.talk[0]!
+    // the button with the set off does nothing
+    patrol.key(talk, true)
+    patrol.input(1 / 60)
+    expect(patrol.state.comm.talking).toBe(false)
+    patrol.key(talk, false)
+    patrol.command('comm')
+    expect(patrol.state.comm.on).toBe(true)
+    patrol.key(talk, true)
+    patrol.input(1 / 60)
+    expect(patrol.state.comm.talking).toBe(true)
+    patrol.key(talk, false)
+    patrol.input(1 / 60)
+    expect(patrol.state.comm.talking).toBe(false)
+    // switched off while talking: silent
+    patrol.key(talk, true)
+    patrol.input(1 / 60)
+    patrol.command('comm')
+    expect(patrol.state.comm).toEqual({ on: false, talking: false })
+    // each press and each end of a transmission is told once
+    expect(sent).toEqual([true, false, true, false])
+    // a vehicle may carry the set without the siren (a taxi, a tow truck)
+    const taxi = createVehicleControls({ fourWheelDrive: false, commRadio: true })
+    taxi.command('comm')
+    expect(taxi.state.comm.on).toBe(true)
+  })
+})

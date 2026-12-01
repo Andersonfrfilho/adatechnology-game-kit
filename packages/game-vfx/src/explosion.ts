@@ -86,7 +86,7 @@ function composeFlash(context: Context): void {
 }
 
 /** The step from the blast to where a puff is born, reused: a puff thrown out across a wall is born on the blast's side of it. */
-const BIRTH: ConfineMove = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, pad: 0 }
+const BIRTH: ConfineMove = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, pad: 0, inner: -1 }
 
 /** A puff born on the far side of a solid from `(ox, oy, oz)` (the blast) is put back on the blast's side, its push into the solid taken away. */
 function bornFrom(core: VfxCore, puff: Puff, ox: number, oy: number, oz: number): void {

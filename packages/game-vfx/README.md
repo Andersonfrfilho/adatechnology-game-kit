@@ -109,10 +109,14 @@ the pool to the tank and the blast at 7.2 s), played when the leak catches fire.
 
 `world.enclose(id, { center, halfSize, orientation, openings, leak })` declares a closed space: a turned box the smoke, dust, steam and gas do not
 cross. It works on all three particle systems: the puffs (kinds smoke, dust and gas; not blood or bile), the sprite kinds marked `carried`
-(`smoke`, `dust`, `steam`, `ash`) and the Workshop's light normal-blend sprites (`g` under 3). A step that would cross a wall is put back on the
+(`smoke`, `dust`, `steam`, `ash` and `fire`: a flame is burning gas) and the Workshop's light sprites of both blends (`g` under 3; embers and drops fall
+and are not held). A step that would cross a wall is put back on the
 wall and slides along it; it passes only inside an opening (an opening with a `rate` passes that share per second of what presses on it, like a
 bullet hole), or through a closed wall at `leak` per second (the gaps of a shut door). What starts inside stays inside. A puff stops about a third
-of its size off a wall it is outside of, so its edge does not show through the glass. Call `enclose` again each time the space moves or opens;
+of its size off a wall it is outside of, so its edge does not show through the glass. Held inside, it stays half its size off the closed walls
+(`ConfineMove.inner`), so a flame under a roof does not show over it; it leaves freely by a plain opening, and through a rated gap it is outside the
+wall at once. A space whose roof is not flat gives its line as `ceiling` (heights over the centre at equal steps along the box's x: a car's roof
+coming down to the windshield): what is in the box over that line is outside the space. Call `enclose` again each time the space moves or opens;
 `enclose(id, null)` ends it, and `clear()` keeps the spaces (they are the scene, not effects). The same shape is `Enclosure` of the contracts,
 and `game-vfx-three`'s renderer forwards `EffectSink.enclose` here.
 

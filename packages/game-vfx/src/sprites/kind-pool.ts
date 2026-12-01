@@ -5,7 +5,7 @@ import type { ConfineMove, Confiner } from '../enclosures'
 /** A carried sprite stops this share of its size off a wall it is outside of. */
 const PAD_OF_SIZE = 0.35
 /** The step handed to the confiner, reused: eight numbers passed to a call are boxed on the heap, one object is not. */
-const STEP: ConfineMove = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5, pad: 0.5 }
+const STEP: ConfineMove = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5, pad: 0.5, inner: 0.5 }
 /**
  * How far (m, across) a sprite goes before the ground under it is asked again: the host's `groundAt` takes and gives numbers across a call that is not inlined,
  * each boxed on the heap, and the dust of a blast is hundreds of sprites drifting a few millimetres a frame over ground that changes over metres.
@@ -268,6 +268,7 @@ export class SpriteKindPool {
         STEP.y1 = y
         STEP.z1 = z
         STEP.pad = this.size0[i]! * (1 + (def.grow - 1) * t) * PAD_OF_SIZE
+        STEP.inner = STEP.pad * (0.5 / PAD_OF_SIZE)
         if (confiner.confineMove(STEP, dt)) {
           const out = confiner.out
           x = out.x
