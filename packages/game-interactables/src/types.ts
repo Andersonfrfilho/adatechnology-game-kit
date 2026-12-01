@@ -154,11 +154,14 @@ export type ItemCatalog = Record<string, ItemDef>
 
 /** A spot where one stack sits, in object-local coordinates (bottom center of the stack). */
 export interface SlotSpec {
+  /** Where the item stands: the middle of its base. */
   pos: Vec3
-  /** Largest item [w, h, d] the slot holds. */
+  /** Largest item [w, h, d] the slot holds, as it lies in the slot. */
   max: Vec3
   /** The slot moves with this part (a drawer or a door shelf). */
   part?: string
+  /** The item lies on its side, its height along `x` or `z` (a toothbrush or a tube laid on a counter); left out, it stands up. */
+  lay?: 'x' | 'z'
 }
 
 export interface ContainerSpec {

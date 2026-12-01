@@ -1091,7 +1091,7 @@
     }
     return { cyl: mk(new T.CylinderGeometry(0.5, 0.5, 1, 14)), box: mk(new T.BoxGeometry(1, 1, 1)), sph: mk(new T.SphereGeometry(0.5, 12, 8)) }
   })()
-  const itemTmp = { o: new T.Object3D(), c: new T.Color() }
+  const itemTmp = { o: new T.Object3D(), c: new T.Color(), lay: new T.Euler(), q: new T.Quaternion(), yaw: new T.Quaternion(), up: new T.Vector3(0, 1, 0), shift: new T.Vector3(), v: new T.Vector3() }
   let itemCount = 0
 
   function updateItems() {
@@ -1113,6 +1113,13 @@
           if (!def) continue
           const p = world.slotPosition(e.id, c.id, i)
           const shape = SHAPES[/** @type {string} */ (def.shape)] || SHAPES.box
+          // an item laid on its side (`SlotSpec.lay`): turned so its height runs along the slot's axis, its middle on the slot
+          const lay = c.slots[i]?.lay
+          const [w, h, d] = def.size
+          itemTmp.lay.set(lay === 'x' ? 0 : lay === 'z' ? Math.PI / 2 : 0, 0, lay === 'x' ? -Math.PI / 2 : 0)
+          itemTmp.q.setFromEuler(itemTmp.lay)
+          itemTmp.yaw.setFromAxisAngle(itemTmp.up, e.ry)
+          itemTmp.shift.set(lay === 'x' ? -h / 2 : 0, lay === 'x' ? w / 2 : lay === 'z' ? d / 2 : 0, lay === 'z' ? -h / 2 : 0)
           for (const part of shape) {
             const kind = part[0]
             const mesh = items[kind]
@@ -1120,8 +1127,9 @@
             const sx = def.size[0] * part[1]
             const sy = def.size[1] * part[2]
             const sz = def.size[2] * part[3]
-            o.position.set(p[0], p[1] + def.size[1] * part[4] + sy / 2, p[2])
-            o.rotation.set(0, e.ry, 0)
+            itemTmp.v.set(0, def.size[1] * part[4] + sy / 2, 0).applyQuaternion(itemTmp.q).add(itemTmp.shift).applyQuaternion(itemTmp.yaw)
+            o.position.set(p[0] + itemTmp.v.x, p[1] + itemTmp.v.y, p[2] + itemTmp.v.z)
+            o.quaternion.copy(itemTmp.yaw).multiply(itemTmp.q)
             o.scale.set(sx, sy, sz)
             o.updateMatrix()
             mesh.setMatrixAt(n[kind], o.matrix)

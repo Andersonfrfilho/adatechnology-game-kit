@@ -89,11 +89,11 @@ export function createItemContents(options = {}) {
   const catalog = options.catalog ?? createGoodsItems()
   const provider = createGoodsFindsProvider(catalog)
   /** Draws a stack at its slot as the real item. */
-  const draw = (/** @type {typeof import('three')} */ THREE, /** @type {import('three').Object3D} */ group, /** @type {{ id: string }} */ container, /** @type {{ pos: number[] }} */ slot, /** @type {number} */ index, /** @type {{ type: string; qty?: number; data?: unknown }} */ stack) => {
+  const draw = (/** @type {typeof import('three')} */ THREE, /** @type {import('three').Object3D} */ group, /** @type {{ id: string }} */ container, /** @type {{ pos: [number, number, number]; lay?: 'x' | 'z' }} */ slot, /** @type {number} */ index, /** @type {{ type: string; qty?: number; data?: unknown }} */ stack) => {
     if (!catalog.has(stack.type)) return
     const item = catalog.get(stack.type)
     const drawn = buildItem(THREE, item, { wear: wearOf(item, /** @type {{ ageDays?: number } | undefined} */ (stack.data)) })
-    drawn.root.position.set(slot.pos[0], slot.pos[1], slot.pos[2])
+    GameInteractablesThree.placeOnSlot(THREE, drawn.root, slot.pos, 0, slot.lay)
     drawn.root.name = `contents_${container.id}_${index}`
     drawn.root.userData.contents = { container: container.id, item: item.id, qty: stack.qty ?? 1 }
     group.add(drawn.root)

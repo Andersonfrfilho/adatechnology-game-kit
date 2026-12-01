@@ -319,27 +319,24 @@ export function sinkBathroom(c: Ctx): void {
   c.add('uses', { id: 'brush_teeth', do: 'wash', fixture: 'tap', surface: 'mouth', clip: 'brush_teeth', label: 'use.brush_teeth', needs: ['toothbrush', 'toothpaste'], dose: { need: 1 }, scrubSeconds: 5.9 })
 }
 
-/** A toothbrush mug's profile (`[r, y]` from its foot): a ceramic cup 9 cm across and 10 cm tall, walls 4 mm, open at the top. */
-const MUG_PROFILE: readonly LathePoint[] = [[0, 0], [0.045, 0], [0.045, 0.1], [0.041, 0.1], [0.041, 0.006], [0, 0.006]]
-
 /**
- * What a washbasin always has on its counter, beside the bowl (`basinEdge`, its half width): the bar of soap on the left and a ceramic mug on the right with the
- * toothbrush and the toothpaste standing in it. An open container with explicit contents, so every room that builds the washbasin shows the same three items,
- * drawn by its contents view and taken with the hand like anything on a shelf.
+ * What a washbasin always has on its counter, around the bowl (`basinEdge`, its half width): the bar of soap at the front left, the toothbrush and the toothpaste
+ * laid side by side at the front right, and a cup for water behind the bowl, left of the tap. An open container with explicit contents, so every room that builds
+ * the washbasin shows the same items, drawn by its contents view and taken with the hand like anything on a shelf; each lies on the counter itself, so taking one
+ * leaves nothing in the air.
  */
 function washbasinCounter(c: Ctx, top: number, basinEdge: number): void {
-  const { hw } = c
-  const mugX = round3((basinEdge + hw) / 2)
-  c.lathe('plain', mugX, top, 0, MUG_PROFILE, 0xf2f2ee)
-  const floor = round3(top + 0.006)
+  const { hw, hd } = c
+  const side = round3((basinEdge + hw) / 2)
   c.container({
-    id: 'counter', from: [-hw, top, -0.1], to: [hw, top + 0.2, 0.1],
+    id: 'counter', from: [-hw, top, -hd], to: [hw, top + 0.12, hd],
     slots: [
-      { pos: [round3(-(basinEdge + hw) / 2), top, 0], max: [0.1, 0.04, 0.06] },
-      { pos: [round3(mugX - 0.018), floor, 0], max: [0.03, 0.2, 0.03] },
-      { pos: [round3(mugX + 0.018), floor, 0], max: [0.045, 0.2, 0.04] },
+      { pos: [-side, top, 0], max: [0.1, 0.04, 0.1] },
+      { pos: [round3(side - 0.025), top, 0.02], max: [0.03, 0.03, 0.19], lay: 'z' },
+      { pos: [round3(side + 0.028), top, 0.02], max: [0.045, 0.04, 0.19], lay: 'z' },
+      { pos: [round3(-basinEdge + 0.01), top, round3(-hd + 0.065)], max: [0.09, 0.1, 0.09] },
     ],
-    contents: [{ type: 'soap', qty: 1 }, { type: 'toothbrush', qty: 1 }, { type: 'toothpaste', qty: 1 }],
+    contents: [{ type: 'soap', qty: 1 }, { type: 'toothbrush', qty: 1 }, { type: 'toothpaste', qty: 1 }, { type: 'cup', qty: 1 }],
   })
 }
 
