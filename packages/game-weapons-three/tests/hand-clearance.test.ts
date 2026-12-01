@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { arsenal, disposeRooms, keyR, setup, step } from './support/reload-room'
 import { buildWeaponModelById, hasWeaponModel } from '../src/models'
-import { holdOfModel } from '../src/fx/hand-hold'
+import { HAND_HOLD, holdOfModel } from '../src/fx/hand-hold'
 import { handWorkOf } from '../src/fx/hand-work'
 import { feedSourceOf } from '../src/fx/reload-feed'
 import { palmDepth, solidMeshes } from './support/palm-clearance'
@@ -107,7 +107,8 @@ describe('where the hand takes each part', () => {
     const { poses } = handAt('remington_700', 'boltHandle', 'R', (room) => {
       room.use()
     }, 90)
-    const held = poses.filter((pose) => pose.position.distanceTo(pose.part) < 0.04)
+    // on the handle: the middle of the palm a palm's half thickness off the knob, give or take the knob's size
+    const held = poses.filter((pose) => pose.position.distanceTo(pose.part) < HAND_HOLD.palm + 0.029)
     expect(held.length).toBeGreaterThan(5)
     // the hand's turn against the handle's, while it is on it: constant
     const relative = held.map((pose) => pose.quaternion.clone().invert().multiply(pose.partQuaternion))

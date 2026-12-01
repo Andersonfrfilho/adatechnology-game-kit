@@ -1,5 +1,6 @@
 // Literal port of the Retratos do Vale hand (palm, four fingers of two joints each, thumb), the part of the survivor that only reads close up: the builder draws
 // it at the highest level of detail only.
+import { HAND_PALM } from '@adatechnology/game-contracts'
 import type { THREE_NS } from '../../three'
 import type { PersonKit } from '../person-kit'
 
@@ -11,7 +12,7 @@ export type HandParams = { THREE: PersonKit['THREE']; add: PersonKit['add']; hg:
  * a body measures to its middle), it is as thick as a palm (`palmHalfThickness`, the port's ball was twice that and swept out through the cuff as the wrist bent) and as wide
  * (`palmHalfWidth`), the thumb's root `thumbRoot` down the hand, and the joint itself a ball of `wrist` radius (as thick as the palm), narrower than any cuff, the hand turns on inside the sleeve.
  */
-export const HAND_SHAPE = { palmMiddle: 0.042, palmHalfLength: 0.04, palmHalfThickness: 0.017, palmHalfWidth: 0.048, thumbRoot: 0.04, wrist: 0.024 } as const
+export const HAND_SHAPE = { palmMiddle: HAND_PALM.fromWrist, palmHalfLength: 0.04, palmHalfThickness: HAND_PALM.halfThickness, palmHalfWidth: 0.048, thumbRoot: 0.04, wrist: 0.024 } as const
 
 /** Two geometries as one (positions, normals, uvs and the faces of both), so the palm and its wrist are one mesh, one node of the body. */
 const joined = (THREE: HandParams['THREE'], a: THREE_NS.BufferGeometry, b: THREE_NS.BufferGeometry): THREE_NS.BufferGeometry => {

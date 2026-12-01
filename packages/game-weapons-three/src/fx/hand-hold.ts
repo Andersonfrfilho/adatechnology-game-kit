@@ -1,4 +1,5 @@
 import type * as THREE_NS from 'three'
+import { HAND_PALM } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 import type { WeaponModel } from '../models'
 import type { HandWork } from './hand-work'
@@ -10,8 +11,8 @@ import type { FeedSource } from './reload-feed'
 export const HAND_HOLD = {
   /** Half the width of a pistol grip, the palm sits this far (plus the palm) off its middle. */
   gripHalfWidth: 0.0145,
-  /** Half the thickness of a palm. */
-  palm: 0.011,
+  /** Half the thickness of the palm, the body's (`HAND_PALM`): the hand seats its middle this far off what it holds. */
+  palm: HAND_PALM.halfThickness,
   /** How far up the grip the web of the hand sits from its middle. */
   gripUp: 0.006,
   /** A two-handed tool's shaft, for the left hand to slide along: from this share of the way from the right grip to the left one (a hand's width off the right hand)... */
