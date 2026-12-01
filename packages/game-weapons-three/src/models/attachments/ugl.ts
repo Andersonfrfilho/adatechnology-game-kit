@@ -30,7 +30,7 @@ const clamp = (kit: ModelKit, fixed: THREE_NS.Group, from: number, to: number): 
   kit.roundness = 0.15
   box(fixed, to - from, 0.022, 0.03, M.dark, (from + to) / 2, 0.009, 0)
   kit.roundness = null
-  for (const x of [from + 0.02, to - 0.02]) box(fixed, 0.012, 0.006, 0.036, M.metal, x, 0.016, 0)
+  for (const x of [from + 0.02, to - 0.02]) box(fixed, 0.012, 0.006, 0.036, M.metal, x, 0.022, 0)
 }
 
 /** A raked pistol grip with its foot, hanging from `top` (its front upper corner). */
@@ -94,7 +94,7 @@ const ag36: LauncherDraw = (kit, fixed) => {
   box(fixed, 0.09, 0.03, 0.046, M.poly, 0.01, -0.054, 0)
   kit.roundness = null
   clamp(kit, fixed, -0.02, 0.28)
-  box(fixed, 0.24, 0.004, 0.051, M.dark, 0.16, -0.03, 0)
+  box(fixed, 0.24, 0.004, 0.057, M.dark, 0.16, -0.03, 0)
   box(fixed, 0.04, 0.022, 0.005, M.dark, 0.02, -0.008, -0.028)
   const grip = pistolGrip(kit, fixed, [-0.012, -0.069], 0.105)
   triggerGuard(kit, fixed, 0.0, 0.06, -0.069)
