@@ -100,15 +100,27 @@ describe('doors and lids of the fleet open as whole parts', () => {
         // skin can leave one edge pair of the fold unmatched, never a side)
         expect(openEdgeCount(trianglesIn([...skin, ...fold, ...inner], vehicle), SLIVER), `${key} ${id}`).toBeLessThanOrEqual(OPEN_EDGES_AT_A_JUNCTION)
         if (id === 'lid') {
-          // the lid hinges on the front edge of its top and lifts up: its far, lowest edge rises (a tailgate also swings out over the bumper)
-          expect(piv.position.x, key).toBeGreaterThan(B.x1 - 0.06)
-          expect(piv.position.y, key).toBeGreaterThan(B.y1 - 0.06)
+          // the lid hinges on the body, at the front edge of the leaf the model draws (the deck of a sedan, the roof over a tailgate's window): not on
+          // the corner of its damage zone, which stands in the air over the deck. Its far, lowest edge rises
           const shut = new THREE.Box3()
           for (const m of hung) shut.union(boxIn(m, vehicle))
-          expect(open.max.y - shut.max.y, key).toBeGreaterThan(0.3)
+          // (a tailgate's leaf goes a little past its hinge: the frame of the window and the fold that closes it)
+          expect(piv.position.x, key).toBeGreaterThan(shut.max.x - 0.15)
+          expect(piv.position.y, key).toBeLessThan(shut.max.y + 0.02)
           expect(open.min.y - shut.min.y, key).toBeGreaterThan(0.2)
           // the trunk under it is lined: a tub and a seal
           expect(meshesUnder(vehicle).filter((m) => m.userData.trunkBay).length, key).toBeGreaterThanOrEqual(2)
+          continue
+        }
+        if (id === 'cargo_bed') {
+          // the gate of a bed hinges at its foot and drops out behind until it is level: the floor of the bed stays where it is, and no tub is put in it
+          const shut = new THREE.Box3()
+          for (const m of hung) shut.union(boxIn(m, vehicle))
+          expect(piv.position.y, key).toBeLessThan(shut.min.y + 0.05)
+          expect(open.max.y, key).toBeLessThan(shut.min.y + 0.25)
+          expect(shut.min.x - open.min.x, key).toBeGreaterThan(0.2)
+          expect(shut.max.x - shut.min.x, key).toBeLessThan(0.3)
+          expect(meshesUnder(vehicle).filter((m) => m.userData.trunkBay).length, key).toBe(0)
           continue
         }
         if (!id.includes('rear')) continue

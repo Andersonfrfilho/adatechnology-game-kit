@@ -3,9 +3,9 @@ import type { AnimationClipSpec, AnimationPose } from '@adatechnology/game-contr
 import type { DamageZone, VehicleContext, VehicleKit } from '../api'
 import type { VehicleModel } from './model'
 import type { VehicleVisuals } from './visual'
+import { lidKindOf, lidOpenAngle } from './lid-opening'
+import { rearGlassBoxOf } from './lid-measure'
 
-/** A trunk lid or tailgate lifts this far on its hinge, radians (75 degrees). */
-const LID_OPEN = 1.31
 /** Seconds an opening or closing takes. */
 const DURATION = 1.2
 
@@ -20,8 +20,10 @@ export function createVehicleClips(model: VehicleModel, vis: VehicleVisuals | nu
       if (!z || (vis && !vis.plates.has(p.id))) continue
       const sgn = z.hinge === 'rear' ? -1 : 1
       doors[p.id] = { rotation: [0, (z.side < 0 ? -1 : 1) * sgn * 1.15, 0] }
-    } else if (p.role === 'lid' && (!vis || vis.plates.has(p.id))) lid[p.id] = { rotation: [0, 0, -LID_OPEN] }
-    else if (p.role === 'hood' && (!vis || vis.hood?.id === p.id)) hood[p.id] = { rotation: [0, 0, (vis?.hood?.open ?? c.hood?.open ?? 1) * (vis?.hood?.sign ?? c.hood?.sign ?? 1)] }
+    } else if (p.role === 'lid' && (!vis || vis.plates.has(p.id))) {
+      const z = zones.find((q) => q.id === p.zoneId)
+      if (z) lid[p.id] = { rotation: [0, 0, lidOpenAngle(lidKindOf({ box: z.box, ...(z.hinge ? { hinge: z.hinge } : {}), ...(c.meta.lidSeam ? { seam: c.meta.lidSeam } : {}), rearGlass: rearGlassBoxOf(kit, c) }))] }
+    } else if (p.role === 'hood' && (!vis || vis.hood?.id === p.id)) hood[p.id] = { rotation: [0, 0, (vis?.hood?.open ?? c.hood?.open ?? 1) * (vis?.hood?.sign ?? c.hood?.sign ?? 1)] }
   }
   const clips: AnimationClipSpec[] = []
   const pair = (name: string, poses: Record<string, AnimationPose>, latch: string): void => {

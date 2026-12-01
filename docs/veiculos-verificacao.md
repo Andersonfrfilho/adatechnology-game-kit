@@ -156,6 +156,32 @@ Mudam os mesmos 14 modelos; as referências deles foram regravadas. Na régua de
 17 no K3, quase todos abaixo de 1% (a borracha do vidro, mais fina, deixa o casco um pouco mais à frente do desenho). Os maiores: `turbo_hatch`
 embaixo K4 +141 (2,4%) e K3 +112 (2,8%), e `classic_six_sedan` em cima K3 +10 (3,6% de 278).
 
+## Folha traseira: porta-malas, tampa do hatch e tampa da caçamba (2026-12-01)
+
+Revisão pedida pelo dono (abrir e fechar porta-malas e tampas em todos os casos). Quatro defeitos, uma causa: a folha traseira era a **caixa da zona de
+dano** do `lid`, que existe para o mapa de dano (começa 15 cm atrás da traseira, vai 22 cm acima da linha de cintura e pega quase a largura toda do carro),
+e não o que o modelo desenha.
+
+- **caixa do porta-malas saindo do carro** (24 modelos): o forro (`buildTrunkBay`) era construído do tamanho da caixa da zona, 10 cm atrás do para-choque e
+  acima do deck. Agora o espaço é medido na lataria fechada (`bayOf` em `destructible/lid-opening.ts`): atrás da pele traseira, sob o deck, entre as
+  laterais e as rodas; onde o veículo não cobre um canto (a cauda afilada do helicóptero), não há forro;
+- **tampa do sedã no ar e levando o topo dos para-lamas**: a dobradiça ficava no canto de cima da caixa (17 cm sobre o deck no sedã, até 90 cm no SUV) e o
+  corte era a caixa. Agora o corte é a linha da tampa que o modelo desenha (`K.lid` grava `VehicleMeta.lidSeam`) e a dobradiça fica no deck, na borda da
+  frente dessa linha;
+- **hatch e SUV abrindo só a chapa de baixo, com o vidro traseiro parado no ar**: um vidro traseiro que desce até a traseira está sobre uma tampa. A folha
+  é a chapa entre os montantes da linha, o vidro e a moldura dele (pelo contorno do vidro, os montantes ao lado ficam na carroceria), com a dobradiça no
+  teto. O forro vai do piso ao peitoril, até o encosto do banco de trás (`VehicleContext.seats`);
+- **caçamba da picape subindo como tampa de porta-malas** (o piso da caçamba levantava 1 m, com um forro preto dentro): a zona `cargo_bed` tem
+  `hinge: 'down'`, que a camada antiga (`lidHang`) respeitava e a nova não (§7, camada nova). A folha é a parede de trás da caçamba, com a dobradiça no
+  piso, e baixa até ficar nivelada; o piso e as laterais ficam.
+
+Testes: `packages/game-vehicles/tests/lid-opening.test.ts` (o cálculo, sem three.js) e `packages/game-vehicles-fleet/tests/rear-openings.test.ts`, que
+passa por **todo veículo da frota** sem citar nenhum: nada do que a abertura mostra fica fora da lataria fechada, a dobradiça está na carroceria (a menos
+de 10 cm de uma superfície), folha com dobradiça embaixo baixa e as outras sobem, e vidro que está sobre a folha vai com ela. No código antigo reprova 26
+dos 69 veículos; no novo passam os 69. `openings.test.ts` deixou de exigir a dobradiça no canto da caixa da zona.
+
+Prints na sala (página de veículos, `open_trunk`): sedã, hatch, SUV e picape de quatro ângulos, antes e depois, em `revisao-carro/` dos arquivos do projeto.
+
 ## Vidro embaçado por dentro
 
 Desde 2026-11-05: `createWindshieldMist` (`game-vehicles-three`) põe uma película clara em cada vidro do `context.glass`, **filha do próprio vidro** (desce com a
