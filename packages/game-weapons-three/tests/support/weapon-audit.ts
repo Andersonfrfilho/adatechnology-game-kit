@@ -37,7 +37,7 @@ export interface WeaponAudit {
   /** The builder family of the model (`pistol`, `rifle`, `boltmag`...). */
   modelFamily: string
   /** How the body carries it (`ModelParts.carry`): `hip` for a gun too heavy for the shoulder. */
-  carry?: 'hip'
+  carry?: 'hip' | 'mounted'
   caliberCase: string
   /** What the hands do to the parts during the reload clips (`data/hand-work.json`): the hand, the anchor kind and the clips it works in. */
   works: Array<{ hand: 'R' | 'L'; anchor: string; part: string | null; clips: readonly string[] }>

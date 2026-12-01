@@ -2,6 +2,7 @@ import { markKitOrigin } from '@adatechnology/game-contracts'
 import type * as THREE_NS from 'three'
 import { WEAPONS } from '@adatechnology/game-weapons'
 import data from '../data/models.json'
+import { buildBow } from './bow'
 import { buildBreakAction } from './break-action'
 import { buildBreakLauncher } from './break-launcher'
 import { deriveFrames } from './attachments/mount-frames'
@@ -31,7 +32,7 @@ export type { ModelFamily, ModelOptions, ModelParts, WeaponModel } from './types
 
 /** One weapon of the gallery as `data/models.json` keeps it: the builder, the measures in mm and the builder's options. */
 export interface ModelEntry {
-  readonly builder: 'pistol' | 'revolver' | 'rifle' | 'bullpup' | 'p90' | 'break' | 'breakLauncher' | 'm2' | 'm134' | 'launcher' | 'standaloneLauncher' | 'mp40' | 'mp9' | 'ps90' | 'ppsh' | 'kar98' | 'mg42' | 'vss' | 'mgl'
+  readonly builder: 'pistol' | 'revolver' | 'rifle' | 'bullpup' | 'p90' | 'break' | 'breakLauncher' | 'm2' | 'm134' | 'launcher' | 'standaloneLauncher' | 'bow' | 'mp40' | 'mp9' | 'ps90' | 'ppsh' | 'kar98' | 'mg42' | 'vss' | 'mgl'
   readonly caliber: string
   readonly length: number
   readonly barrel: number
@@ -70,6 +71,7 @@ const BUILDERS: Record<ModelEntry['builder'], (kit: ModelKit, options: ModelOpti
   m134: (kit) => buildM134(kit),
   launcher: buildLauncher,
   standaloneLauncher: buildStandaloneLauncher,
+  bow: buildBow,
   mp40: buildMp40,
   mp9: buildMp9,
   ps90: buildPs90,
@@ -81,7 +83,7 @@ const BUILDERS: Record<ModelEntry['builder'], (kit: ModelKit, options: ModelOpti
 }
 
 /** Builders whose model is drawn at its real size: it is only moved so that its rear is at the origin, not stretched to a length along x. */
-const UNSTRETCHED: ReadonlySet<ModelEntry['builder']> = new Set(['launcher', 'standaloneLauncher'])
+const UNSTRETCHED: ReadonlySet<ModelEntry['builder']> = new Set(['launcher', 'standaloneLauncher', 'bow'])
 
 const nameParts = (parts: ModelParts): void => {
   for (const [name, part] of partRegistry(parts)) part.name = name

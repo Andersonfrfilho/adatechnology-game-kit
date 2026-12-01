@@ -30,7 +30,8 @@ const hammerFall = (context: ClipContext): Tween[] => (context.parts.hammer && !
 function shotClip(id: string, context: ClipContext, locked: boolean): AnimationClipSpec {
   const { parts, family } = context
   const tweens = [...pullTrigger(context), ...recoil(context), ...hammerFall(context), ...spinBarrels(context)]
-  const events = [cue(0, 'muzzle_flash')]
+  // a bow throws no flash and no smoke: the string snapping forward is the shot (the viewmodel releases it)
+  const events = family === 'bow' ? [] : [cue(0, 'muzzle_flash')]
   if (BLOWBACK.has(family)) {
     const part = blowbackPart(context)
     const travel = strokeOf(parts)
