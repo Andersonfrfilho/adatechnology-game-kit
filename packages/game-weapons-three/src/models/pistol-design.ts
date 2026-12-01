@@ -5,6 +5,9 @@ import { PISTOL_DESIGNS } from './pistol-design-config'
 import { buildDesignSlide } from './pistol-design-slide'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
 
+/** The ejection port of a design stands this far over the slide (its frame and its lining): the case comes out above it. */
+const PORT_RISE = 0.005
+
 /** A modern polymer pistol drawn as its photo: slide, rail, grip, guard, trigger and the hammer of the ones that have one. Used by the weapons that name a `design`. */
 export function buildDesignedPistol(kit: ModelKit, options: ModelOptions, name: DesignName): BuiltModel {
   const { M, box } = kit
@@ -54,6 +57,6 @@ export function buildDesignedPistol(kit: ModelKit, options: ModelOptions, name: 
     box(hammer, 0.01, 0.006, 0.012, M.dark, -0.011, 0.008, 0, 0.5)
   }
   parts.muzzle = kit.mark(group, length + 0.006, 0.002, 0)
-  parts.eject = kit.mark(group, length * 0.6, sh / 2, sw * 0.25)
+  parts.eject = kit.mark(group, length * 0.6, sh / 2 + PORT_RISE, sw * 0.25)
   return { group, parts }
 }

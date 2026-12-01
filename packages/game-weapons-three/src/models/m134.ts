@@ -97,5 +97,6 @@ export function buildM134(kit: ModelKit): BuiltModel {
   }
   parts.muzzle = kit.mark(group, BARREL_END + 0.01, 0, 0)
   parts.eject = kit.mark(group, 0.3, -0.07, 0.08)
+  parts.ejectSide = 'down'
   return { group, parts }
 }

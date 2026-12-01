@@ -113,5 +113,6 @@ export function buildPs90(kit: ModelKit, options: ModelOptions): BuiltModel {
   }
   parts.muzzle = kit.mark(group, length, 0, 0)
   parts.eject = kit.mark(group, 0.12, -0.092, 0)
+  parts.ejectSide = 'down'
   return { group, parts }
 }
