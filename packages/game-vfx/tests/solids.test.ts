@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createVfx } from '../src'
+import { PUFF_REACH, createVfx } from '../src'
 import type { VfxSolidQuery, VfxWorld } from '../src'
 
 /** A wall 20 cm thick across z = 0 (x within 5 m, up to 4 m), with a hole 1 m wide from 1 m to 2 m up when `hole`. */
@@ -73,5 +73,24 @@ describe('the solids a host declares (`VfxWorld.solid`)', () => {
     world.solid('wall', null)
     expect(world.enclosures().empty).toBe(true)
     expect(blastSteps(world).filter(crossing).length).toBeGreaterThan(0)
+  })
+
+  it('cut a ball of smoke whose edge reaches through the wall at its face: drawn, it flattens on the wall and shows nothing on the other side', () => {
+    const world = createVfx({ seed: 5, profile: 'high' })
+    world.solid('wall', wall(false))
+    world.explosion('m79_40mm', [0.2, 1.4, 0.15])
+    let against = 0
+    const uncut: string[] = []
+    for (let frame = 0; frame < 180; frame++) {
+      world.update(1 / 60)
+      for (const puff of world.pools().puffs.items) {
+        if (puff.kind === 2 || puff.kind === 4 || puff.z < 0.1 || puff.z - puff.size * PUFF_REACH >= -0.1 || puff.y > 4) continue
+        against++
+        const deepest = puff.z - puff.size * PUFF_REACH
+        if (puff.cuts.every((cut) => !cut.on || cut.nz * deepest + cut.nx * puff.x + cut.ny * puff.y >= cut.d)) uncut.push(`${frame}: ${puff.z.toFixed(2)}`)
+      }
+    }
+    expect(against, 'balls of smoke against the wall').toBeGreaterThan(100)
+    expect(uncut.length / against, uncut.slice(0, 5).join(', ')).toBeLessThan(0.1)
   })
 })

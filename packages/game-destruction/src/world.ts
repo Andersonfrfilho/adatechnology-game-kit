@@ -786,6 +786,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   const primed = new Map<PartRT, ObjRT>()
   let orderCounter = 0
   const impls = new Map<string, ImplRT>()
+  let implsRevision = 0
   const taken = (id: string) => objects.has(id) || impls.has(id)
 
   // -------------------------------------------------------------------------------------------------------------------------------------------
@@ -2751,6 +2752,36 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return turn
   }
   const copyOf = (v: Vec3): Vec3 => [v[0], v[1], v[2]]
+  /**
+   * The best hit of a ray so far: a new object, or, while `raycastInto` asks (`bestInto` set), the one it lends, written over (the air asks once per puff per frame, and
+   * near a wall most of its steps hit). The point and normal are copied: what is passed may be a kept array of the ray.
+   */
+  type BestHit = RayHit & { pathLen: number }
+  interface BestInto { object: string; part: string; point: [number, number, number]; normal: [number, number, number]; distance: number; pathLen: number }
+  let bestInto: BestInto | null = null
+  const rayPoint: [number, number, number] = [0, 0, 0]
+  const keepBest = (into: BestInto | null, object: string, part: string, point: Vec3, normal: Vec3, distance: number, pathLen: number): BestHit => {
+    if (!into) return { object, part, point: copyOf(point), normal: copyOf(normal), distance, pathLen }
+    into.object = object
+    into.part = part
+    into.point[0] = point[0]
+    into.point[1] = point[1]
+    into.point[2] = point[2]
+    into.normal[0] = normal[0]
+    into.normal[1] = normal[1]
+    into.normal[2] = normal[2]
+    into.distance = distance
+    into.pathLen = pathLen
+    return into
+  }
+  const bestScratch: BestInto = { object: '', part: '', point: [0, 0, 0], normal: [0, 0, 0], distance: 0, pathLen: 0 }
+  /** Whether a hit's part is the ground (`RayHit.terrain`), without a closure per ask. */
+  const isTerrainPart = (objectId: string, partId: string): boolean => {
+    const parts = objects.get(objectId)?.parts
+    if (!parts) return false
+    for (const p of parts) if (p.spec.id === partId) return p.spec.tags?.includes('terrain') === true
+    return false
+  }
   // the ray in an object's frame (`raycastInternal`), kept between rays
   const objectTurnBack: [number, number, number, number] = [0, 0, 0, 1]
   const objectOrigin: [number, number, number] = [0, 0, 0]
@@ -2921,7 +2952,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (o.parts.length < PART_GRID_MIN_PARTS || !lo.every(Number.isFinite) || !ld.every(Number.isFinite)) return o.parts
     partGridOf(o).candidates(lo, ld, maxDist, gridCandidates)
     gridParts.length = 0
-    for (const index of gridCandidates) gridParts.push(o.parts[index]!)
+    for (let i = 0; i < gridCandidates.length; i++) gridParts.push(o.parts[gridCandidates[i]!]!)
     return gridParts
   }
 
@@ -2972,6 +3003,31 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   let uncoveredFor: { hook: RayBroadPhase | null; coverage: number; objects: number } = { hook: null, coverage: -1, objects: -1 }
   const metObjects: ObjRT[] = []
   const rayObjects: ObjRT[] = []
+  // `objects` and `impls` as arrays in their order, kept until one is added or dropped: a ray walks them by index, and walking the maps made an iterator and a step
+  // result per object for every ray (the air asks one per puff per frame, most of them short and asked of every object)
+  let objectList: ObjRT[] = []
+  let objectListFor = -1
+  const objectsInOrder = (): readonly ObjRT[] => {
+    if (objectListFor !== objectsRevision) {
+      objectList = [...objects.values()]
+      objectListFor = objectsRevision
+    }
+    return objectList
+  }
+  let implList: ImplRT[] = []
+  let implListFor = -1
+  const implsInOrder = (): readonly ImplRT[] => {
+    if (implListFor !== implsRevision) {
+      implList = [...impls.values()]
+      implListFor = implsRevision
+    }
+    return implList
+  }
+  const NO_IMPLS: readonly ImplRT[] = []
+  const NO_SKIP: RaycastOptions = {}
+  // the ray's unit direction, one kept array per depth: a host's surface ray asks a ray from inside one, and the outer ray still walks its direction after it
+  const rayDirections: Array<[number, number, number]> = []
+  let rayDepth = 0
 
   /** The objects a ray may meet, in the order `objects` holds them, so a tie goes to the same object as the scan of all of them; null when the scan of all is the cheaper way. */
   const candidatesOf = (hook: RayBroadPhase): ObjRT[] | null => {
@@ -3002,8 +3058,30 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   // `drawn`: a round, which lands where the part is drawn (`setSurfaceTracer`); every other ray (aim, reach, sight) keeps the shapes
   // `passed`: the cut bands of members the ray goes through on its way (a round meets the bars bared there, `severBars`)
-  const raycastInternal = (origin: Vec3, dir: Vec3, maxDist: number, ignore?: Set<string>, worldOnly = false, precise = false, skip: RaycastOptions = {}, scope?: RayScope, drawn = false, passed?: PassedCut[]): (RayHit & { pathLen: number }) | null => {
-    const d = vec.normalize(dir)
+  const raycastInternal = (origin: Vec3, dir: Vec3, maxDist: number, ignore?: Set<string>, worldOnly = false, precise = false, skip: RaycastOptions = NO_SKIP, scope?: RayScope, drawn = false, passed?: PassedCut[]): (RayHit & { pathLen: number }) | null => {
+    // the result `raycastInto` lends is this ray's only: a ray asked from inside this one (a host's surface ray) makes its own
+    const into = bestInto
+    bestInto = null
+    const d = rayDirections[rayDepth] ?? (rayDirections[rayDepth] = [0, 0, 0])
+    const length = Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2])
+    // `vec.normalize`'s answer, written over: the same arithmetic, the same fallback
+    if (length < 1e-9) {
+      d[0] = 0
+      d[1] = 1
+      d[2] = 0
+    } else {
+      d[0] = dir[0] / length
+      d[1] = dir[1] / length
+      d[2] = dir[2] / length
+    }
+    rayDepth++
+    try {
+      return rayFrom(origin, d, maxDist, into, ignore, worldOnly, precise, skip, scope, drawn, passed)
+    } finally {
+      rayDepth--
+    }
+  }
+  const rayFrom = (origin: Vec3, d: Vec3, maxDist: number, into: BestInto | null, ignore: Set<string> | undefined, worldOnly: boolean, precise: boolean, skip: RaycastOptions, scope: RayScope | undefined, drawn: boolean, passed: PassedCut[] | undefined): (RayHit & { pathLen: number }) | null => {
     // the sweep's scope is its own broad phase; the engine's answers for every other ray
     const asked = rayBroad && !scope && rayBroad.begin(origin, d, maxDist) ? rayBroad : null
     const candidates = asked ? candidatesOf(asked) : null
@@ -3011,7 +3089,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const minRadius = skip.minObjectRadius ?? 0
     let best: (RayHit & { pathLen: number }) | null = null
     const counts = sweepCounts
-    for (const o of scope ? scope.objects : (candidates ?? objects.values())) {
+    const visited = scope ? scope.objects : (candidates ?? objectsInOrder())
+    for (let oi = 0; oi < visited.length; oi++) {
+      const o = visited[oi]!
       if (counts) counts.objectVisits++
       if ((skip.skipLoose && o.loose) || o.br < minRadius) continue
       if (outside && !outside.mayMeet(o.id)) continue
@@ -3028,7 +3108,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const lo = rotateVecInto(objectTurnBack, objectOrigin, objectOrigin)
       const ld = rotateVecInto(objectTurnBack, d, objectDirection)
       // the sweep's probe counts every part it visits: it keeps the plain scan
-      for (const p of scope?.parts.get(o) ?? (counts ? o.parts : partsAlong(o, lo, ld, maxDist))) {
+      const along = scope?.parts.get(o) ?? (counts ? o.parts : partsAlong(o, lo, ld, maxDist))
+      for (let pi = 0; pi < along.length; pi++) {
+        const p = along[pi]!
         if (counts) counts.partVisits++
         if (isLost(p) || ignore?.has(`${o.id}\0${p.spec.id}`)) continue
         if (partSphereMiss(lo, ld, p, maxDist)) continue
@@ -3079,20 +3161,31 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           }
         }
         if (!best || r.t0 < best.distance) {
-          const point = vec.madd(origin, d, r.t0)
           // on a member cast in the wall the ray meets the member (`castIn`)
-          const normal = copyOf(r.n)
-          const member = p.castIn ? castMemberAt(o, { p, point, normal, dir: d, pathLen: r.t1 - r.t0 }, origin, d) : null
-          best = member ? { object: o.id, part: member.p.spec.id, point: member.point, normal: member.normal, distance: r.t0, pathLen: member.pathLen } : { object: o.id, part: p.spec.id, point, normal, distance: r.t0, pathLen: r.t1 - r.t0 }
+          if (p.castIn) {
+            const point = vec.madd(origin, d, r.t0)
+            const normal = copyOf(r.n)
+            const member = castMemberAt(o, { p, point, normal, dir: d, pathLen: r.t1 - r.t0 }, origin, d)
+            best = member ? keepBest(into, o.id, member.p.spec.id, member.point, member.normal, r.t0, member.pathLen) : keepBest(into, o.id, p.spec.id, point, normal, r.t0, r.t1 - r.t0)
+          } else {
+            rayPoint[0] = origin[0] + d[0] * r.t0
+            rayPoint[1] = origin[1] + d[1] * r.t0
+            rayPoint[2] = origin[2] + d[2] * r.t0
+            best = keepBest(into, o.id, p.spec.id, rayPoint, r.n, r.t0, r.t1 - r.t0)
+          }
         }
       }
     }
-    for (const im of worldOnly ? [] : scope ? scope.impls : impls.values()) {
+    const hosted = worldOnly ? NO_IMPLS : scope ? scope.impls : implsInOrder()
+    for (let ii = 0; ii < hosted.length; ii++) {
+      const im = hosted[ii]!
       if (counts) counts.objectVisits++
       // a ray that misses the box around the whole body meets none of its parts (and never pays for its surface): the sweep's scope already culled it
       if (!scope && broadPhase && rayMissesBounds(origin, d, maxDist, implBoundsOf(im))) continue
       let boxHit: (RayHit & { pathLen: number }) | null = null
-      for (const ps of scope?.implParts.get(im) ?? im.impl.describe().parts) {
+      const implParts = scope?.implParts.get(im) ?? im.impl.describe().parts
+      for (let si = 0; si < implParts.length; si++) {
+        const ps = implParts[si]!
         if (counts) counts.partVisits++
         if (ignore?.has(`${im.impl.id}\0${ps.id}`)) continue
         if (counts) {
@@ -3114,8 +3207,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         const far = best ? Math.min(maxDist, best.distance) : maxDist
         const implId = im.impl.id
         const s = im.impl.surfaceRay({ origin, direction: d, maxDistance: far, ...(ignore ? { ignored: (part: string) => ignore.has(`${implId}\0${part}`) } : {}) })
-        if (s && (!best || s.distance < best.distance)) best = { object: implId, part: s.part, point: s.point, normal: s.normal, distance: s.distance, pathLen: s.pathLen }
-      } else if (!best || boxHit.distance < best.distance) best = boxHit
+        if (s && (!best || s.distance < best.distance)) best = keepBest(into, implId, s.part, s.point, s.normal, s.distance, s.pathLen)
+      } else if (!best || boxHit.distance < best.distance) best = into ? keepBest(into, boxHit.object, boxHit.part, boxHit.point, boxHit.normal, boxHit.distance, boxHit.pathLen) : boxHit
     }
     return best
   }
@@ -6814,6 +6907,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       finishExplosions()
       const id = opts.id ?? impl.id
       if (taken(id)) throw new Error(`object "${id}" already exists`)
+      implsRevision++
       impls.set(id, { impl, position: opts.position ?? [0, 0, 0], rotation: opts.rotation ?? [0, 0, 0, 1], poses: new Map(), posesVersion: 0 })
       return id
     },
@@ -6844,6 +6938,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (existing) dirtyHosted.delete(existing)
       dropObject(id)
       impls.delete(id)
+      implsRevision++
     },
     has: (id) => taken(id),
     ids: () => [...objects.keys(), ...impls.keys()],
@@ -6981,6 +7076,29 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (!r) return null
       const terrain = objects.get(r.object)?.parts.find((p) => p.spec.id === r.part)?.spec.tags?.includes('terrain') === true
       return { object: r.object, part: r.part, point: r.point, normal: r.normal, distance: r.distance, ...(terrain ? { terrain: true as const } : {}) }
+    },
+    raycastInto(origin, direction, maxDistance, out, options) {
+      const ignoredParts = options?.ignoreParts
+      const ignore = ignoredParts?.length ? new Set(ignoredParts.map((ignored) => `${ignored.object}\0${ignored.part}`)) : undefined
+      bestInto = bestScratch
+      let r: BestHit | null
+      try {
+        r = raycastInternal(origin, direction, maxDistance, ignore, false, true, options)
+      } finally {
+        bestInto = null
+      }
+      if (!r) return false
+      out.object = r.object
+      out.part = r.part
+      out.point[0] = r.point[0]
+      out.point[1] = r.point[1]
+      out.point[2] = r.point[2]
+      out.normal[0] = r.normal[0]
+      out.normal[1] = r.normal[1]
+      out.normal[2] = r.normal[2]
+      out.distance = r.distance
+      out.terrain = isTerrainPart(r.object, r.part)
+      return true
     },
     sweepBox(box, direction, distance, options = {}) {
       const d = vec.normalize(direction)
@@ -7240,7 +7358,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const joints: FlexJoint[] = o.joints
         .filter((j) => ids.has(j.spec.a) && ids.has(j.spec.b) && (!j.st.open || lost.has(j.spec.a) || lost.has(j.spec.b)))
         .map((j) => ({ a: j.spec.a, b: j.spec.b, kind: j.spec.kind, position: j.pos }))
-      return assemblyFlex({ parts, joints, lost: [...lost], ...(options?.loads ? { loads: options.loads } : {}), ...(options?.friction !== undefined ? { friction: options.friction } : {}) })
+      return assemblyFlex({ parts, joints, lost: [...lost], ...(options?.loads ? { loads: options.loads } : {}), ...(options?.friction !== undefined ? { friction: options.friction } : {}), ...(options?.linear ? { linear: options.linear } : {}) })
     },
     reset(id) {
       finishExplosions()

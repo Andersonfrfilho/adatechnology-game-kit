@@ -3538,11 +3538,21 @@ class Renderer implements DestructionRenderer {
     // from the middle of its box, where the engine has the weight of every piece: how far the sag took it (spec 023, "Dívida declarada": the height of the weight)
     body.massShift = [give.shift[0], give.shift[1], give.shift[2]]
     const { spin } = give
+    // standing on the feet it has left (the release does not take it over the edge of them) it stays as its frame gave: each part is drawn gone down by its sag, as a
+    // part is whose ground went down (`SettlementView`). Going over, what it would have sagged to is no shape it ever takes
+    if (!spin || spin.energy < spin.barrier) this.settlement.follow(b.soilNode ?? b.root, this.sagOf(b, give), 'sagged')
     if (!spin) return
     const frame = specFrameInverse(this.THREE, b.root).invert()
     const point = new this.THREE.Vector3(...spin.point).applyMatrix4(frame)
     const axis = new this.THREE.Vector3(...spin.axis).transformDirection(frame)
     this.pieceSys.ruleTurn(KIT_RULE.FRAME_RELEASE, body, [point.x, point.y, point.z], [axis.x * spin.rate, axis.y * spin.rate, axis.z * spin.rate])
+  }
+
+  /** The parts of `b` still drawn, each with how far down the frame's sag takes it (`AssemblyFlex.settlement`). */
+  private sagOf(b: Bound, give: AssemblyFlex): Array<readonly [PartVis, PartSettlement | undefined]> {
+    const out: Array<readonly [PartVis, PartSettlement | undefined]> = []
+    for (const pv of b.parts.values()) if (pv.gone === 'none') out.push([pv, give.settlement(pv.id) ?? undefined])
+    return out
   }
 
   /**

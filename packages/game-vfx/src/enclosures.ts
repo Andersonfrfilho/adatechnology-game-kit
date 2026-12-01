@@ -1,5 +1,5 @@
 import { lehmer } from './random'
-import { Solids } from './solids'
+import { MAX_PAD, Solids } from './solids'
 import type { ConfineMove, ConfineResult, VfxSolidQuery } from './solids'
 import type { RandomStream } from './random'
 import type { Vec3Like } from './types'
@@ -60,8 +60,6 @@ interface Space {
 
 /** How far inside a wall a stopped particle is put back, metres. */
 const SKIN = 0.005
-/** The largest pad a particle gets: a big puff still comes up to the car. */
-const MAX_PAD = 0.45
 
 function rotation(q: readonly [number, number, number, number] | undefined): Float64Array {
   const [x, y, z, w] = q ?? [0, 0, 0, 1]
@@ -85,7 +83,7 @@ export class Enclosures implements Confiner {
   private readonly spaces = new Map<string, Space>()
   private list: Space[] = []
   private readonly random: RandomStream
-  readonly out: ConfineResult = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 }
+  readonly out: ConfineResult = { x: 0.5, y: 0.5, z: 0.5, nx: 0.5, ny: 0.5, nz: 0.5, d: 0.5 }
   private readonly l0 = new Float64Array(3)
   private readonly l1 = new Float64Array(3)
   private readonly q = new Float64Array(3)
@@ -168,7 +166,8 @@ export class Enclosures implements Confiner {
 
   /** Passes at `rate` per second. */
   private chance(rate: number, dt: number): boolean {
-    return rate > 0 && this.random.next() < 1 - Math.exp(-rate * dt)
+    // a probe (dt 0) never passes and draws nothing: it does not move the stream the steps of the particles draw from
+    return rate > 0 && dt > 0 && this.random.next() < 1 - Math.exp(-rate * dt)
   }
 
   /** The opening the wall point `q` (local) is in lets it through now. */
@@ -194,7 +193,7 @@ export class Enclosures implements Confiner {
 
   confineMove(move: ConfineMove, dt: number): boolean {
     if (this.confineSpaces(move, dt)) return true
-    return !this.solids.empty && this.solids.stop(move, Math.min(Math.max(0, move.pad), MAX_PAD), this.out)
+    return !this.solids.empty && this.solids.stop(move, this.out)
   }
 
   private confineSpaces(move: ConfineMove, dt: number): boolean {
@@ -270,6 +269,8 @@ export class Enclosures implements Confiner {
       out.nx = r[axis]! * sign
       out.ny = r[3 + axis]! * sign
       out.nz = r[6 + axis]! * sign
+      // the face is the box's side on that axis: inside, the normal points in (the face is behind it); outside, out (the face is in front)
+      out.d = out.nx * s.cx + out.ny * s.cy + out.nz * s.cz + (in0 ? -h[axis]! : h[axis]!)
       return true
     }
     return false

@@ -9,8 +9,15 @@ export const SETTLE_SECONDS = 1.2
 /** Seconds between two redraws of a settling part (a merged house mesh is written again each time). */
 const SETTLE_REDRAW = 0.1
 
+/**
+ * What takes a part down: the ground under it (`PartVis.settled`) or the frame it is of giving on the feet it has left (`PartVis.sagged`). The two are drawn one over
+ * the other: a wall on ground that went down whose shelf then sags keeps both.
+ */
+export type SettlementCause = 'settled' | 'sagged'
+
 interface Settling {
   pv: PartVis
+  cause: SettlementCause
   root: THREE_NS.Object3D
   /** The settlement drawn when this one started, and where it goes. */
   start: PartSettlement | undefined
@@ -39,12 +46,14 @@ export class SettlementView {
     this.inverse = new THREE.Matrix4()
   }
 
-  /** The parts of an object (`root` draws it in object space) and their settlement now: those that changed start going to it. */
-  follow(root: THREE_NS.Object3D, parts: Iterable<readonly [PartVis, PartSettlement | undefined]>): void {
+  /** The parts of an object (`root` draws it in object space) and how far `cause` takes them down now: those that changed start going to it. */
+  follow(root: THREE_NS.Object3D, parts: Iterable<readonly [PartVis, PartSettlement | undefined]>, cause: SettlementCause = 'settled'): void {
     for (const [pv, target] of parts) {
-      if (!target || pv.gone !== 'none' || sameLine(this.moving.get(pv)?.target ?? pv.settled, target)) continue
+      const moving = this.moving.get(pv)
+      if (!target || pv.gone !== 'none' || sameLine((moving?.cause === cause ? moving.target : undefined) ?? pv[cause], target)) continue
+      // one going down by the other cause gets there first: each is drawn from what the part already shows
       this.finish(pv)
-      this.moving.set(pv, { pv, root, start: pv.settled, target, shown: 0, elapsed: 0, lastDrawn: -SETTLE_REDRAW })
+      this.moving.set(pv, { pv, cause, root, start: pv[cause], target, shown: 0, elapsed: 0, lastDrawn: -SETTLE_REDRAW })
     }
   }
 
@@ -61,7 +70,7 @@ export class SettlementView {
       const t = Math.min(1, s.elapsed / SETTLE_SECONDS)
       this.draw(s, t * t * (3 - 2 * t))
       if (done) {
-        s.pv.settled = s.target
+        s.pv[s.cause] = s.target
         this.moving.delete(s.pv)
       }
     }
@@ -72,7 +81,7 @@ export class SettlementView {
     const s = this.moving.get(pv)
     if (!s) return
     this.draw(s, 1)
-    pv.settled = s.target
+    pv[s.cause] = s.target
     this.moving.delete(pv)
   }
 

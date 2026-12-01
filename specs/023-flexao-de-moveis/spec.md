@@ -114,9 +114,21 @@ Nenhum desses valores foi ajustado olhando o resultado na sala.
 - **Altura do peso**: o motor guarda o centro de massa de toda peça na meia altura da caixa dela, e a mesa tem o peso no tampo. Aqui só entra o deslocamento da
   flecha a partir desse ponto. Com o peso na altura real a conta e o motor concordam na margem, mas a mesa capota de cabeça para baixo no quique do canto
   (restituição 0,5 da madeira, medida para corpo pequeno). Fica para quando a restituição de peça grande tiver fonte.
-- **A flecha não é desenhada**: o tampo continua reto na tela; só o centro de massa e o giro mudam.
-- **Custo**: a conta roda no quadro em que o pé quebra. Medido aqui: cerca de 10 ms para a mesa de 10 peças (300 graus de liberdade, uns 9 sistemas lineares).
-  Acontece uma vez por pé perdido, mas é um soluço. O caminho certo é uma categoria do `game-workers` (§14) ou fatorar uma vez e atualizar; fica para a fase 2.
+- **O canto cedendo só aparece em móvel com a conta**: móvel com peça que sustenta de material sem `elastic` (MDF, compensado, plástico: guarda-roupa, cômoda,
+  estante de chapa) volta `null`, segue a regra antiga e é desenhado reto. No catálogo de hoje são 14 os tipos desenhados cedendo com um pé a menos
+  (`catalogue-frame-gives.test.ts` lista e confere cada um contra a conta): sofás, poltronas, mesas, escrivaninhas e o pergolado.
+- **A flecha é desenhada, a colisão não cede** (fase 3): o móvel que fica em pé é desenhado com cada parte descida pela flecha dela (`AssemblyFlex.settlement`,
+  pelo mesmo desenho do recalque de solo, `SettlementView`); a forma de colisão continua a do móvel reto, então um objeto pousado no canto cedido fica até 4 cm acima
+  do desenho. O móvel que tomba não é desenhado cedido: a flecha estática não é uma forma que ele chega a ter.
+- **Esparsa contra cheia**: a conta cheia ficou só nos testes, como oráculo (`game-destruction/tests/helpers/dense-linear.ts`). As duas são comparadas em 21
+  casos de mesa e no catálogo inteiro (inteiro, cada pé perdido por vez, e um pé perdido com 20 kg em cima): os mesmos pés seguram e deslocamento, energia,
+  giro e flecha batem até 1e-7 do maior valor de cada grandeza. Não é 1e-9 porque a matriz junta rigidezes doze ordens de grandeza distantes (pé no chão contra
+  giro que nada segura): dos dezesseis dígitos do double, os oito últimos são da ordem das somas. O limite do teste é 1e-6.
+- **Custo**: a conta roda no quadro em que o pé quebra, uma vez por parte perdida. Com a matriz cheia custava até 207 ms (sofá grande, 1.470 graus de
+  liberdade). A causa era a matriz guardada cheia e fatorada inteira a cada rodada da busca de quais pés seguram. Agora ela é esparsa, numerada por grau mínimo
+  com os nós dos pés por último, e só as linhas dos pés são fatoradas de novo a cada rodada (`sparseOf`, `factor`). Medido no catálogo, pior de 12 chamadas:
+  sofás e poltronas 8 a 12 ms (eram 103 a 207), mesas 2 a 4 ms. Ainda é um soluço: o caminho certo continua sendo uma categoria do `game-workers` (§14), que
+  fica como dívida.
 - Estrutura com mais de 1.500 graus de liberdade não é resolvida (`MAX_DOF`).
 
 ## Resultados medidos (mesa de 4,4 m da sala, pé `wood_4` perdido)
@@ -173,4 +185,5 @@ ruptura da junta não foi implementada. Na mesa de 1,6 m a tração máxima é 0
 
 - **Fase 1 (este PR)**: dados, kernel, mundo, renderer, testes, print.
 - **Fase 2**: dados elásticos de MDF, compensado e plástico com fonte; conta fora do quadro; folga do parafuso passante; ruptura da junta pelo momento.
-- **Fase 3**: desenhar a flecha (o canto que desce). É o que falta para a mesa em três pés com contrapeso parecer o que é: torta, com o canto 4 cm mais baixo.
+- **Fase 3 (feita)**: a flecha desenhada. A mesa de 4,4 m em três pés com dois caixotes na ponta oposta aparece com o canto sem pé 4,0 cm mais baixo (medido no
+  desenho, `table-loses-a-leg.test.ts`; a conta dá 4,1 cm); a de 1,6 m, 3,7 mm. Falta a colisão ceder junto.
