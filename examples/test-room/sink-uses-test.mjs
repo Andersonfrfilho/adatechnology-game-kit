@@ -9,7 +9,16 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const { chromium } = /** @type {typeof import('playwright')} */ (createRequire(import.meta.url)('playwright'))
+const require = createRequire(import.meta.url)
+/** Playwright from NODE_PATH (browser-checks sets it), else the workspace's playwright-core. @returns {typeof import('playwright')} */
+const loadPlaywright = () => {
+  try {
+    return require('playwright')
+  } catch {
+    return require('playwright-core')
+  }
+}
+const { chromium } = loadPlaywright()
 const shots = join(here, 'shots')
 mkdirSync(shots, { recursive: true })
 const base = process.argv[2] && process.argv[2] !== '-' ? process.argv[2] : pathToFileURL(join(here, 'dist/test-room.html')).href
