@@ -786,6 +786,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   const primed = new Map<PartRT, ObjRT>()
   let orderCounter = 0
   const impls = new Map<string, ImplRT>()
+  let implsRevision = 0
   const taken = (id: string) => objects.has(id) || impls.has(id)
 
   // -------------------------------------------------------------------------------------------------------------------------------------------
@@ -2951,7 +2952,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (o.parts.length < PART_GRID_MIN_PARTS || !lo.every(Number.isFinite) || !ld.every(Number.isFinite)) return o.parts
     partGridOf(o).candidates(lo, ld, maxDist, gridCandidates)
     gridParts.length = 0
-    for (const index of gridCandidates) gridParts.push(o.parts[index]!)
+    for (let i = 0; i < gridCandidates.length; i++) gridParts.push(o.parts[gridCandidates[i]!]!)
     return gridParts
   }
 
@@ -3002,6 +3003,31 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   let uncoveredFor: { hook: RayBroadPhase | null; coverage: number; objects: number } = { hook: null, coverage: -1, objects: -1 }
   const metObjects: ObjRT[] = []
   const rayObjects: ObjRT[] = []
+  // `objects` and `impls` as arrays in their order, kept until one is added or dropped: a ray walks them by index, and walking the maps made an iterator and a step
+  // result per object for every ray (the air asks one per puff per frame, most of them short and asked of every object)
+  let objectList: ObjRT[] = []
+  let objectListFor = -1
+  const objectsInOrder = (): readonly ObjRT[] => {
+    if (objectListFor !== objectsRevision) {
+      objectList = [...objects.values()]
+      objectListFor = objectsRevision
+    }
+    return objectList
+  }
+  let implList: ImplRT[] = []
+  let implListFor = -1
+  const implsInOrder = (): readonly ImplRT[] => {
+    if (implListFor !== implsRevision) {
+      implList = [...impls.values()]
+      implListFor = implsRevision
+    }
+    return implList
+  }
+  const NO_IMPLS: readonly ImplRT[] = []
+  const NO_SKIP: RaycastOptions = {}
+  // the ray's unit direction, one kept array per depth: a host's surface ray asks a ray from inside one, and the outer ray still walks its direction after it
+  const rayDirections: Array<[number, number, number]> = []
+  let rayDepth = 0
 
   /** The objects a ray may meet, in the order `objects` holds them, so a tie goes to the same object as the scan of all of them; null when the scan of all is the cheaper way. */
   const candidatesOf = (hook: RayBroadPhase): ObjRT[] | null => {
@@ -3032,11 +3058,30 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   // `drawn`: a round, which lands where the part is drawn (`setSurfaceTracer`); every other ray (aim, reach, sight) keeps the shapes
   // `passed`: the cut bands of members the ray goes through on its way (a round meets the bars bared there, `severBars`)
-  const raycastInternal = (origin: Vec3, dir: Vec3, maxDist: number, ignore?: Set<string>, worldOnly = false, precise = false, skip: RaycastOptions = {}, scope?: RayScope, drawn = false, passed?: PassedCut[]): (RayHit & { pathLen: number }) | null => {
+  const raycastInternal = (origin: Vec3, dir: Vec3, maxDist: number, ignore?: Set<string>, worldOnly = false, precise = false, skip: RaycastOptions = NO_SKIP, scope?: RayScope, drawn = false, passed?: PassedCut[]): (RayHit & { pathLen: number }) | null => {
     // the result `raycastInto` lends is this ray's only: a ray asked from inside this one (a host's surface ray) makes its own
     const into = bestInto
     bestInto = null
-    const d = vec.normalize(dir)
+    const d = rayDirections[rayDepth] ?? (rayDirections[rayDepth] = [0, 0, 0])
+    const length = Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2])
+    // `vec.normalize`'s answer, written over: the same arithmetic, the same fallback
+    if (length < 1e-9) {
+      d[0] = 0
+      d[1] = 1
+      d[2] = 0
+    } else {
+      d[0] = dir[0] / length
+      d[1] = dir[1] / length
+      d[2] = dir[2] / length
+    }
+    rayDepth++
+    try {
+      return rayFrom(origin, d, maxDist, into, ignore, worldOnly, precise, skip, scope, drawn, passed)
+    } finally {
+      rayDepth--
+    }
+  }
+  const rayFrom = (origin: Vec3, d: Vec3, maxDist: number, into: BestInto | null, ignore: Set<string> | undefined, worldOnly: boolean, precise: boolean, skip: RaycastOptions, scope: RayScope | undefined, drawn: boolean, passed: PassedCut[] | undefined): (RayHit & { pathLen: number }) | null => {
     // the sweep's scope is its own broad phase; the engine's answers for every other ray
     const asked = rayBroad && !scope && rayBroad.begin(origin, d, maxDist) ? rayBroad : null
     const candidates = asked ? candidatesOf(asked) : null
@@ -3044,7 +3089,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const minRadius = skip.minObjectRadius ?? 0
     let best: (RayHit & { pathLen: number }) | null = null
     const counts = sweepCounts
-    for (const o of scope ? scope.objects : (candidates ?? objects.values())) {
+    const visited = scope ? scope.objects : (candidates ?? objectsInOrder())
+    for (let oi = 0; oi < visited.length; oi++) {
+      const o = visited[oi]!
       if (counts) counts.objectVisits++
       if ((skip.skipLoose && o.loose) || o.br < minRadius) continue
       if (outside && !outside.mayMeet(o.id)) continue
@@ -3061,7 +3108,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const lo = rotateVecInto(objectTurnBack, objectOrigin, objectOrigin)
       const ld = rotateVecInto(objectTurnBack, d, objectDirection)
       // the sweep's probe counts every part it visits: it keeps the plain scan
-      for (const p of scope?.parts.get(o) ?? (counts ? o.parts : partsAlong(o, lo, ld, maxDist))) {
+      const along = scope?.parts.get(o) ?? (counts ? o.parts : partsAlong(o, lo, ld, maxDist))
+      for (let pi = 0; pi < along.length; pi++) {
+        const p = along[pi]!
         if (counts) counts.partVisits++
         if (isLost(p) || ignore?.has(`${o.id}\0${p.spec.id}`)) continue
         if (partSphereMiss(lo, ld, p, maxDist)) continue
@@ -3126,12 +3175,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         }
       }
     }
-    for (const im of worldOnly ? [] : scope ? scope.impls : impls.values()) {
+    const hosted = worldOnly ? NO_IMPLS : scope ? scope.impls : implsInOrder()
+    for (let ii = 0; ii < hosted.length; ii++) {
+      const im = hosted[ii]!
       if (counts) counts.objectVisits++
       // a ray that misses the box around the whole body meets none of its parts (and never pays for its surface): the sweep's scope already culled it
       if (!scope && broadPhase && rayMissesBounds(origin, d, maxDist, implBoundsOf(im))) continue
       let boxHit: (RayHit & { pathLen: number }) | null = null
-      for (const ps of scope?.implParts.get(im) ?? im.impl.describe().parts) {
+      const implParts = scope?.implParts.get(im) ?? im.impl.describe().parts
+      for (let si = 0; si < implParts.length; si++) {
+        const ps = implParts[si]!
         if (counts) counts.partVisits++
         if (ignore?.has(`${im.impl.id}\0${ps.id}`)) continue
         if (counts) {
@@ -6853,6 +6906,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       finishExplosions()
       const id = opts.id ?? impl.id
       if (taken(id)) throw new Error(`object "${id}" already exists`)
+      implsRevision++
       impls.set(id, { impl, position: opts.position ?? [0, 0, 0], rotation: opts.rotation ?? [0, 0, 0, 1], poses: new Map(), posesVersion: 0 })
       return id
     },
@@ -6883,6 +6937,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (existing) dirtyHosted.delete(existing)
       dropObject(id)
       impls.delete(id)
+      implsRevision++
     },
     has: (id) => taken(id),
     ids: () => [...objects.keys(), ...impls.keys()],
