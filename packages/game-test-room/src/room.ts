@@ -1610,7 +1610,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const updateFirstPersonArms = (dt: number): void => {
     if (!firstPersonArms || cameraMode !== 'first') return
     firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch })
-    // a strike's clip carries the drawn hand (a punch with brass knuckles): the tool goes with it
+    // a strike's clip carries the drawn hand (a punch with brass knuckles): the tool goes with it; read after the arms are drawn, never the last frame's hand
     if (lastHand.stance === 'hold') reseat(lastHand.targets, lent.drawnHand(firstPersonArms, 'R'))
     firstPersonArms.root.traverse((node) => node.layers.set(FIRST_PERSON_LAYER))
   }
@@ -1761,7 +1761,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // in third person the body's hands are the ones seen: the tool rigid in a hand the arm could not bring all the way goes with it, and the hands come to it again
     if (cameraMode === 'third' && avatar.reached && reseat(targets, avatar.reached('R'))) avatar.reach(lastHand.targets, reachView)
   }
-  /** Tells the module where the drawn right hand is when its tool is what the hands hold, and takes its targets read again: true when they were. */
+  /** Tells the module where the drawn right hand is when its tool is what the hands hold, and takes its targets read again when the tool moved with the hand: true when they were. */
   const seated: { R: HandPose | null } = { R: null }
   const reseat = (targets: HandTargets | null, right: HandPose | null): boolean => {
     seated.R = right

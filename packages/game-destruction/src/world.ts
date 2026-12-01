@@ -5092,7 +5092,21 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const at = vec.madd(origin, d, s * vec.length(d))
       debris(o, p, 'sparks', at, vec.scale(d, -1), 6, 3, src)
     })
-    if (severed > 0) reyield(o, p, barsMoment(p), src)
+    if (severed === 0) return
+    reyield(o, p, barsMoment(p), src)
+    if (barsMoment(p) <= 0) dropAboveCut(o, p, origin, src)
+  }
+
+  /**
+   * The last bar across a cut through a member is gone: the concrete of the member above the cut (a stretch reaches past the cut up to the seam what stood on it
+   * rested on) stood on those bars only, and has nothing under it now (CLAUDE.md §12: nothing broken stays in the air). It comes down; the stub under the cut stays.
+   */
+  const dropAboveCut = (o: ObjRT, p: PartRT, wp: Vec3, src?: string) => {
+    const cut = p.rt.hinges?.reduce((low, h) => Math.min(low, h.point[1]), Infinity) ?? Infinity
+    if (!Number.isFinite(cut)) return
+    const gone = p.rt.chips ?? {}
+    const above = gridOf(p).flatMap((cell, i) => (gone[i] !== -1 && vec.add(p.pos, rotateVec(p.q, cell.center))[1] > cut ? [i] : []))
+    if (above.length > 0) knockOutUnits(o, p, wp, 0, above, src, [0, -1, 0], 0)
   }
 
   const giveAtCut = (o: ObjRT, p: PartRT, src?: string, cut?: { at: Vec3; d: Vec3 | null }): boolean => {

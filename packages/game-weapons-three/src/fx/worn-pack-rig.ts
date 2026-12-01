@@ -1,10 +1,10 @@
 /**
  * The pack a body wears while the gun is in its hands (`ModelParts.worn`, the fuel tanks of a flamethrower): it hangs on the body's `back` slot, and the hose runs from its port to the
- * end of the wand's own piece, drawn again every frame as the hand moves. In the player's own view nothing of it is drawn: the back is behind the eye.
+ * end of the wand's own piece, hung again every frame as the hand moves (its one geometry rewritten in place). In the player's own view nothing of it is drawn: the back is behind the eye.
  */
 import type * as THREE_NS from 'three'
 import type { HandPose } from '@adatechnology/game-contracts'
-import { catenary, createCord, discardObject3D } from '@adatechnology/game-shapes-three'
+import { createHangingCord, discardObject3D } from '@adatechnology/game-shapes-three'
 
 import type { WornPack } from '../models/types'
 
@@ -13,6 +13,8 @@ const MOUNT_TURN = Math.PI / 2
 /** How far the hose sags between the hand and the pack (m), and the thickness it is drawn with. */
 const HOSE_SAG = 0.18
 const HOSE_RADIUS = 0.011
+/** The lengths the hose is drawn in. */
+const HOSE_SEGMENTS = 28
 
 export interface WornPackRig {
   /** Hangs the pack on the body's back and draws the hose to the wand; with no pose (first person, or no body) both are hidden. */
@@ -22,7 +24,8 @@ export interface WornPackRig {
 
 export const createWornPackRig = (THREE: typeof THREE_NS, scene: THREE_NS.Object3D, pack: WornPack): WornPackRig => {
   const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), MOUNT_TURN)
-  const hose = createCord(THREE, [[0, 0, 0], [0, 0, 1]], HOSE_RADIUS, pack.hoseMaterial)
+  const cord = createHangingCord(THREE, { segments: HOSE_SEGMENTS, radius: HOSE_RADIUS, material: pack.hoseMaterial })
+  const hose = cord.mesh
   const from = new THREE.Vector3()
   const to = new THREE.Vector3()
   const rotation = new THREE.Quaternion()
@@ -42,8 +45,7 @@ export const createWornPackRig = (THREE: typeof THREE_NS, scene: THREE_NS.Object
       pack.root.updateMatrixWorld(true)
       pack.wandEnd.getWorldPosition(from)
       pack.port.getWorldPosition(to)
-      hose.geometry.dispose()
-      hose.geometry = createCord(THREE, catenary([from.x, from.y, from.z], [to.x, to.y, to.z], HOSE_SAG, 8), HOSE_RADIUS, pack.hoseMaterial).geometry
+      cord.hang(from, to, HOSE_SAG)
     },
     dispose() {
       hose.removeFromParent()

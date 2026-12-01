@@ -46,9 +46,10 @@ export type HandTargetSource = () => HandTargets | null
 /**
  * Told every frame, after the arms reached for the targets, where the hands really are (world space, `HandPose`): an arm stops where a person's stops (the wrist turns only so far, the
  * elbow folds only so far), so a hand may end short of its target or turned from it. A tool held rigid in that hand (a knife, a bat, a spanner) is moved with it, its grip staying in the
- * palm, and the next read of the source answers the targets of the tool where it now is (the other hand comes to it). A side left out was not drawn.
+ * palm, and the next read of the source answers the targets of the tool where it now is (the other hand comes to it). A side left out was not drawn. Answers whether the tool moved: only
+ * then are the targets read again and the arms reach again (a gun keeps its aim and never moves; a blade in a hand that came to its grip does not either).
  */
-export type HandSeat = (reached: { readonly R?: HandPose | null; readonly L?: HandPose | null }) => void
+export type HandSeat = (reached: { readonly R?: HandPose | null; readonly L?: HandPose | null }) => boolean
 
 /** The muzzle of the tool in the hands as it is drawn now (world space): where a shot's flash and tracer leave, and which way the barrel points. */
 export interface MuzzlePose {
