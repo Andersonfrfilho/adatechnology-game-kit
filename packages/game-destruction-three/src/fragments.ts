@@ -1489,14 +1489,7 @@ export class FragmentSystem {
     if (upright > 0) ang.y = Math.sign(ang.y) * Math.max(0, Math.abs(ang.y) - (DEBRIS_FRICTION * g * dt) / upright)
     // it turns over its foot only as what it rests on lets it; what that stops goes into the floor, not into the speed of its centre (taken off after the foot's speed
     // was read, the foot kept the speed of the turn it no longer had and the centre took it)
-    if (s.count >= 3) {
-      ang.x = 0
-      ang.z = 0
-    } else if (s.count === 2) {
-      const onEdge = ang.x * s.edgeX + ang.z * s.edgeZ
-      ang.x = onEdge * s.edgeX
-      ang.z = onEdge * s.edgeZ
-    }
+    this.heldTurn(ang)
     // the foot's speed along the floor: the centre's less what its turn about the centre moves the foot by
     f.vel.x -= ang.y * dz - ang.z * dy
     f.vel.z -= ang.x * dy - ang.y * dx
@@ -1513,8 +1506,25 @@ export class FragmentSystem {
     f.vel.x = footX + (ang.y * lever.z - ang.z * lever.y)
     f.vel.y = ang.z * lever.x - ang.x * lever.z
     f.vel.z = footZ + (ang.x * lever.y - ang.y * lever.x)
+    // and the twist turns it only as what it rests on lets it too: a chip lying on its face, its foot off its middle, kept the level share of its twist and rocked on
+    // its face for good. Only the twist is held here: the turn `settle` just gave it over an edge is the one that lays it down (held too, the centre kept the speed
+    // that turn gave it and slid on for good)
+    this.heldTurn(twist)
     ang.add(twist)
     return turning
+  }
+
+  /** What of the spin `ang` the support lets turn it over its foot: nothing level on a face, only about the edge on an edge; what it stops goes into the floor. */
+  private heldTurn(ang: THREE_NS.Vector3): void {
+    const s = this.support
+    if (s.count >= 3) {
+      ang.x = 0
+      ang.z = 0
+    } else if (s.count === 2) {
+      const onEdge = ang.x * s.edgeX + ang.z * s.edgeZ
+      ang.x = onEdge * s.edgeX
+      ang.z = onEdge * s.edgeZ
+    }
   }
 
   /**
