@@ -30,6 +30,30 @@ export interface Durability {
   per?: string
 }
 
+/** How what an item spends is measured: grams (a bar, a paste) or millilitres (a liquid). */
+export type ConsumableUnit = 'g' | 'ml'
+/** The shape of what is spent: a `bar` wears down on every face, a `liquid` or `paste` drops inside a package that keeps its size. */
+export type ConsumableForm = 'bar' | 'liquid' | 'paste'
+
+/** What an item spends at each use (`consumable.ts`): what it holds new, one use's dose and the packaging's weight. */
+export interface ConsumableSpec {
+  readonly form: ConsumableForm
+  readonly unit: ConsumableUnit
+  /** What it holds when new, in `unit`. */
+  readonly amount: number
+  /** What one use takes, in `unit`; an action may ask for its own. */
+  readonly dose: number
+  /** Kilograms of the packaging (the bottle, the tube) with nothing left; 0 for a bar. */
+  readonly emptyKg: number
+  /** Kilograms per litre of a liquid or paste; water's 1 when missing. */
+  readonly density?: number
+}
+
+/** What is left of a consumable item, in its `unit`. */
+export interface ConsumableState {
+  readonly remaining: number
+}
+
 /** Id of a place where items turn up (house, hospital, farm...). Places are a registry: a pack or the game declares the ones it uses. */
 export type PlaceTag = string
 
@@ -81,6 +105,8 @@ export interface ItemDef extends BaseItemDef {
   /** Litres. Derived from `size` when the pack does not give it. */
   volume?: number
   durability?: Durability
+  /** What it spends at each use (soap, shampoo, toothpaste): read by `takeDose`. */
+  consumable?: ConsumableSpec
   /** Days to spoil at room temperature. */
   shelfLife?: number
   portions?: number
