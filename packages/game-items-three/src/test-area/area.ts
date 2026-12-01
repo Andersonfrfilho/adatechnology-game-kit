@@ -1,7 +1,7 @@
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import type * as THREE_NS from 'three'
-import type { AreaPlacement, BenchChange, DestructibleSpec, ModuleArea, ModuleControl, ModuleHost, ModuleItemUse, ModuleLayer, ModuleMetric, ModuleScenario, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
+import type { AreaPlacement, BenchChange, DestructibleSpec, ModuleArea, ModuleControl, ModuleHost, ModuleItemUse, ModuleItemWash, ModuleLayer, ModuleMetric, ModuleScenario, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
 import { furnitureSpec } from '@adatechnology/game-floorplan-three'
 import { rng } from '@adatechnology/game-interactables'
 import { canCraft, craft, createFindsProvider, freshness, ITEM_CATEGORIES } from '@adatechnology/game-items'
@@ -11,7 +11,7 @@ import { ITEM_PREFIX, SHELF_HEIGHT, SHOWCASE_PREFIX, shelvesLayout } from '../ar
 import type { ShelfPlan } from '../area-layout'
 import { buildItem } from '../build-item'
 import type { DrawableItem } from '../build-item'
-import { itemContents, SHELL_PART_ID } from '../destruction'
+import { itemContents, itemVessel, SHELL_PART_ID } from '../destruction'
 import { itemMakeup, makeupSpec } from '../makeup'
 import { itemOpening, openItem, setOpeningContents, turnItem } from '../opening'
 import type { ContentsSubject } from '../destruction'
@@ -21,6 +21,8 @@ import { itemThumbnailSvg } from '../thumbnails'
 import { defaultItemModels } from '../models/registry'
 import type { ItemModelRegistry } from '../models/registry'
 import { SHIPPED_MODELS } from '../models/shipped'
+import { shapeOf } from '../shapes'
+import { setItemDirt, setItemFoam } from '../wash'
 import { setWear } from '../wear'
 import type { WearStage } from '../wear'
 
@@ -46,6 +48,8 @@ export interface ItemsTestModuleOptions {
   models?: ItemModelRegistry
   /** What an item does in the hand (eaten, taken, applied: `goodsItemUse` of game-items-goods); without it the items have only the uses of their liquid. */
   itemUse?: (item: ItemDef) => ModuleItemUse | undefined
+  /** Items that get dirty and are washed at a sink (they draw food left on them and foam); default the `kitchen` items that are not food. */
+  washable?: (item: ItemDef) => boolean
 }
 
 export const SHOWCASE_STAND_ID = 'stand_models'
@@ -349,6 +353,23 @@ export function createItemsTestModule(options: ItemsTestModuleOptions): ItemsTes
     return contents ? { fluid: { container: contents.container, part: SHELL_PART_ID } } : {}
   }
 
+  /** An open vessel of the catalogue (`container.capacityLiters`: a cup, a wine glass), empty: the tap fills it and the player drinks from it. */
+  const vesselOf = (def: ItemDef): Pick<TestableItem, 'fluid'> => {
+    const shape = def.model !== undefined && modelSet.builder(def.model) ? undefined : shapeOf(def)
+    const vessel = itemVessel({ size: def.size, ...(def.container?.capacityLiters === undefined ? {} : { capacityLiters: def.container.capacityLiters }), ...(shape === undefined ? {} : { shape }) })
+    return vessel ? { fluid: { container: vessel.container, uses: ['drink', 'sip', 'pour', 'pour_out'], offset: vessel.offset } } : {}
+  }
+
+  const washable = options.washable ?? ((def: ItemDef): boolean => def.category !== 'food' && (def.tags?.includes('kitchen') ?? false))
+  const washOf = (def: ItemDef): Pick<TestableItem, 'wash'> => {
+    if (!washable(def)) return {}
+    const wash: ModuleItemWash = {
+      dirt: (root, dirt) => void (latestTHREE && setItemDirt(latestTHREE, root as THREE_NS.Object3D, dirt)),
+      foam: (root, amount) => void (latestTHREE && setItemFoam(latestTHREE, root as THREE_NS.Object3D, amount)),
+    }
+    return { wash }
+  }
+
   /**
    * A sealed item (`ItemDef.seal`) whose model opens: the room opens it before eating (`TestableItem.seal`), with the tools of the seal as catalog ids and as
    * the ids of this area's items (`item_can_opener`), and draws it open with `openItem`. A tin is eaten (`eat`); the other uses stay the room's defaults.
@@ -379,7 +400,8 @@ export function createItemsTestModule(options: ItemsTestModuleOptions): ItemsTes
   /** The hand use of an item and its liquid: what is not food or drink (alcohol on a wound) is poured, never drunk. */
   const usesOf = (def: ItemDef): Pick<TestableItem, 'fluid' | 'seal' | 'use'> => {
     const use = options.itemUse?.(def)
-    const liquid = sealOf(def, fluidOf({ ...(def.model === undefined ? {} : { model: def.model }), size: def.size, weight: def.weight }))
+    const contents = fluidOf({ ...(def.model === undefined ? {} : { model: def.model }), size: def.size, weight: def.weight })
+    const liquid = sealOf(def, contents.fluid ? contents : vesselOf(def))
     if (!use) return liquid
     const edible = def.category === 'food' || def.category === 'drink'
     return { ...liquid, ...(liquid.fluid && !edible ? { fluid: { ...liquid.fluid, uses: ['pour', 'pour_out'] } } : {}), use }
@@ -391,6 +413,10 @@ export function createItemsTestModule(options: ItemsTestModuleOptions): ItemsTes
     movable: true,
     thumbnail: itemThumbnailSvg(drawable(def)),
     ...usesOf(def),
+    ...washOf(def),
+    catalogId: def.id,
+    // what the item spends at each use (detergent, soap): the room takes its doses and shows what is left
+    ...(def.consumable ? { consumable: def.consumable } : {}),
     // an item with a make-up (a shovel: ash handle riveted to a steel blade) is that spec, not the parts guessed from its meshes
     ...makeupSpecOf(def.model),
     // an item that is also a tool of the arsenal (a shovel) is picked up as that tool

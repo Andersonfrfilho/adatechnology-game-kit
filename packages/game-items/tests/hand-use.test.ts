@@ -37,6 +37,16 @@ describe('hand uses', () => {
     expect(handUseOf('use_hygiene')?.body).toBe('two_hands')
   })
 
+  it('washes the dishes with both hands low at the sink, scrubbing three times, and holds a cup still under the tap to fill it', () => {
+    const lowest = (id: string): number => Math.min(...handUseOf(id)!.keys.map((key) => key.position[1]))
+    expect(handUseOf('wash_dishes')?.body).toBe('two_hands')
+    expect(handUseOf('fill_cup')?.body).toBe('hand')
+    expect(lowest('wash_dishes')).toBeLessThan(-0.5)
+    expect(lowest('fill_cup')).toBeLessThan(-0.5)
+    expect(handUseOf('wash_dishes')!.keys.filter((key) => key.action === 'scrub')).toHaveLength(3)
+    expect(handUseOf('drink')?.body).toBe('mouth')
+  })
+
   it('switches a flashlight, lights a lighter, talks on a radio and turns a key, each at its own action', () => {
     const actionsOf = (id: string): string[] => {
       const player = createHandUse(handUseOf(id)!)

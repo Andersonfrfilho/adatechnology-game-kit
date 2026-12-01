@@ -8859,7 +8859,13 @@
     "stack": 6,
     "shape": "cup",
     "color": 14215408,
-    "rarity": "common"
+    "rarity": "common",
+    "container": {
+      "capacityLiters": 0.3
+    },
+    "estimated": [
+      "container"
+    ]
   },
   {
     "id": "cutlery",
@@ -9110,8 +9116,17 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "consumable"
+    ],
+    "consumable": {
+      "form": "liquid",
+      "unit": "ml",
+      "amount": 450,
+      "dose": 5,
+      "emptyKg": 0.03,
+      "density": 1.03
+    }
   },
   {
     "id": "bleach",
@@ -10601,8 +10616,12 @@
         "thickness": 0.002
       }
     ],
+    "container": {
+      "capacityLiters": 0.35
+    },
     "estimated": [
-      "parts"
+      "parts",
+      "container"
     ]
   },
   {
