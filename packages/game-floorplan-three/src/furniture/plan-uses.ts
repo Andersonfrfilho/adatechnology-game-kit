@@ -1,0 +1,92 @@
+/**
+ * What a body does with a piece of furniture of the plans that has no household object of its own (CLAUDE.md §18: every action has a body animation): where it sits or
+ * lies (`ItemSeat`, played by the host's seating), in the piece's own frame (x across its width, z across its depth, front at +z, y up from the floor). A type the house
+ * turns into a household object (`TYPE_MAP` of game-floorplan-interactables) has the actions of that object; a type with nothing a body does with it in the real world
+ * besides pushing it or picking it up says why in `PLAN_FURNITURE_WITHOUT_USE`, a list that only shrinks.
+ */
+import type { ItemSeat } from '@adatechnology/game-contracts'
+
+/** The size of the piece, metres. */
+export type PieceSize = { readonly w: number; readonly d: number; readonly h: number }
+
+/** The pelvis of a body lying on its back sits this far from the head end of what it lies on (an adult of 1.75 m, as the household beds), metres. */
+const PELVIS_FROM_HEAD = 0.95
+/** The seat of a garden swing over the ground, and of the bench of a sauna, metres. */
+const SWING_SEAT = 0.45
+const SAUNA_BENCH = 0.45
+/** How deep a body sits in a soaking tub: the bottom of the tub over the floor, metres. */
+const TUB_FLOOR = 0.12
+
+export const PLAN_FURNITURE_SEATS: Readonly<Record<string, (size: PieceSize) => ItemSeat[]>> = {
+  sun_lounger: ({ w, d, h }) => [{ id: 'lie', pose: 'lie', pos: [0, h, -d / 2 + PELVIS_FROM_HEAD], ry: 0, eye: 0.2, exit: [w / 2 + 0.5, 0, 0] }],
+  swing: ({ d }) => [{ id: 'seat', pose: 'sit', pos: [0, SWING_SEAT, 0], ry: 0, exit: [0, 0, d / 2 + 0.6] }],
+  soaking_tub: ({ d }) => [{ id: 'seat', pose: 'sit', pos: [0, TUB_FLOOR, -d / 6], ry: 0, exit: [0, 0, d / 2 + 0.5] }],
+  sauna: ({ d }) => [{ id: 'bench', pose: 'sit', pos: [0, SAUNA_BENCH, -d / 4], ry: 0, exit: [0, 0, d / 2 + 0.5] }],
+}
+
+/** The seats of a plan type in its own frame, none when a body does not sit or lie on it. */
+export const planFurnitureSeats = (type: string, size: PieceSize): ItemSeat[] => PLAN_FURNITURE_SEATS[type]?.(size) ?? []
+
+/**
+ * Plan types a body does nothing with but push, pick up or break (with why), or whose use is another thread's (a car, a bookcase). Debt that only shrinks: a type that
+ * gets a use leaves the list.
+ */
+export const PLAN_FURNITURE_WITHOUT_USE: Readonly<Record<string, string>> = {
+  coffee_table: 'a table: things are put on it and it is pushed',
+  coffee_table_round: 'a table: things are put on it and it is pushed',
+  dining_table: 'a table: things are put on it and it is pushed',
+  dining_table_small: 'a table: things are put on it and it is pushed',
+  dining_table_round: 'a table: things are put on it and it is pushed',
+  dining_table_large: 'a table: things are put on it and it is pushed',
+  outdoor_table: 'a table: things are put on it and it is pushed',
+  gourmet_table: 'a table: things are put on it and it is pushed',
+  gourmet_table_small: 'a table: things are put on it and it is pushed',
+  breakfast_bar: 'a counter: things are put on it',
+  gourmet_counter: 'a counter with a sink and a grill: the grill and the tap are to come as household parts',
+  gourmet_counter_small: 'a counter with a sink and a grill: the grill and the tap are to come as household parts',
+  desk: 'its drawers are drawn in one piece: to come as household parts',
+  office_desk: 'its drawers are drawn in one piece: to come as household parts',
+  office_desk_large: 'its drawers are drawn in one piece: to come as household parts',
+  vanity_table: 'its drawers are drawn in one piece: to come as household parts',
+  rug: 'lies on the floor: walked on and pushed',
+  rug_small: 'lies on the floor: walked on and pushed',
+  shelf_unit: 'a shelf: the bookcase thread',
+  shelf_unit_small: 'a shelf: the bookcase thread',
+  bookcase: 'the bookcase thread',
+  laundry_shelf: 'a shelf: things are put on it',
+  floor_mirror: 'looked into: no move of the body but standing in front of it',
+  mirror: 'looked into: no move of the body but standing in front of it',
+  picture_small: 'hangs on the wall: taken down by hand as any piece',
+  picture_large: 'hangs on the wall: taken down by hand as any piece',
+  hamper: 'its lid is drawn in one piece: to come as a household part',
+  crate: 'an open crate: things are put in it',
+  car: 'the vehicles thread',
+  car_small: 'the vehicles thread',
+  motorcycle: 'riding is the vehicles thread',
+  bicycle: 'riding is the vehicles thread',
+  stairs: 'part of the plan: walked up and down',
+  planter_bed: 'earth and plants: watered by pouring (the hand use pour)',
+  planter_bed_small: 'earth and plants: watered by pouring (the hand use pour)',
+  garden_bed: 'earth and plants: watered by pouring (the hand use pour)',
+  tree_small: 'a tree: climbing is to come',
+  tree_large: 'a tree: climbing is to come',
+  palm_tree: 'a tree: climbing is to come',
+  fruit_tree: 'its fruit is drawn in one piece: picking it is to come',
+  shrub: 'a plant: cut with a blade, pushed through',
+  outdoor_pot: 'a pot with a plant: watered by pouring',
+  floor_plant: 'a pot with a plant: watered by pouring',
+  table_plant: 'a pot with a plant: watered by pouring',
+  hanging_plant: 'a pot with a plant: watered by pouring',
+  fountain: 'its pump has no switch of its own in the drawing: to come with the water of game-fluids',
+  outbuilding: 'a small building: entered through its door, as a house',
+  water_tank: 'its lid is drawn in one piece: to come as a household part',
+  pool: 'swimming is to come',
+  pool_large: 'swimming is to come',
+  pool_small: 'swimming is to come',
+  pool_medium: 'swimming is to come',
+  deck: 'a floor: walked on',
+  pergola: 'a roof on posts: walked under',
+  wall_ac: 'its remote is the control: to come with the remote item',
+  ac_condenser: 'runs with the unit inside: no control of its own',
+  slide: 'sliding down is to come',
+}
