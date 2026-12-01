@@ -27,6 +27,6 @@ pnpm --filter @adatechnology/items-catalog-tool catalog:check                   
 node tools/items-catalog/dist/cli.js --game-out ../zombiada/content/items       # write (or, with --check, compare) the slice in another folder, e.g. a checkout of the game repository
 ```
 
-To change a choice, edit its value in `decisions.json` and regenerate. `tests/sources.test.ts` checks the generated data against the sources (counts, weight, rarity, places, fields, durability and
+To change a choice, edit its value in `decisions.json` and regenerate. Fields the kit adds to an item (a `container` capacity, a `consumable`) go in `kinds-overlay.json`; the kit's own use effects and the hand-use clips of the game's effects go in `kit-use-effects.json`. Never edit a generated file by hand: the next `catalog` run takes the edit away. `tests/sources.test.ts` checks the generated data against the sources (counts, weight, rarity, places, fields, durability and
 recipe round trips through a pt-BR formatter, storage multipliers against the page and `DEFAULT_RULES`, every citation on its line, the game's `ITENS` inside the team data, the viewer pools against the aliases);
 `tests/catalog-up-to-date.test.ts` is the same as `catalog:check`.
