@@ -29,6 +29,8 @@ export interface ConfineMove {
  */
 export type VfxSolidQuery = (move: Readonly<ConfineMove>, hit: ConfineResult) => boolean
 
+/** The largest pad a particle gets: a big puff still comes up to the car. */
+export const MAX_PAD = 0.45
 /** How far off a solid a stopped particle is put back, metres. */
 const SKIN = 0.005
 
@@ -55,14 +57,15 @@ export class Solids {
   }
 
   /**
-   * Stops a step that goes into a solid: `out` gets the nearest hit, put back `pad` metres off the surface (never behind where the step began) and
+   * Stops a step that goes into a solid: `out` gets the nearest hit, put back the step's `pad` metres (at most `MAX_PAD`) off the surface (never behind where the step began) and
    * the surface's normal. Answers whether the step was stopped.
    */
-  stop(move: Readonly<ConfineMove>, pad: number, out: ConfineResult): boolean {
+  stop(move: Readonly<ConfineMove>, out: ConfineResult): boolean {
     const dx = move.x1 - move.x0
     const dy = move.y1 - move.y0
     const dz = move.z1 - move.z0
-    const length = Math.hypot(dx, dy, dz)
+    // the square root of the sum, not `Math.hypot`: called per particle a frame, hypot boxes its arguments
+    const length = Math.sqrt(dx * dx + dy * dy + dz * dz)
     if (!(length > 0)) return false
     let nearest = Infinity
     for (const query of this.list) {
@@ -82,7 +85,8 @@ export class Solids {
     const hitY = out.y
     const hitZ = out.z
     out.d = out.nx * hitX + out.ny * hitY + out.nz * hitZ
-    const back = Math.min(Math.max(pad, 0) + SKIN, Math.max(nearest, 0))
+    // the pad is read from the step, not passed: a number passed to a call that is not inlined is boxed on the heap
+    const back = Math.min(Math.min(Math.max(move.pad, 0), MAX_PAD) + SKIN, Math.max(nearest, 0))
     out.x -= (dx / length) * back
     out.y -= (dy / length) * back
     out.z -= (dz / length) * back

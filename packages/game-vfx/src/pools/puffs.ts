@@ -3,7 +3,7 @@ import { SMOKE_COLORS } from '../constants'
 import { slideInto } from '../enclosures'
 import type { ConfineMove, Confiner } from '../enclosures'
 import { OrderedPool } from '../pool'
-import { clearCuts, createCut, cutAt, lookForWalls } from './puff-cuts'
+import { clearCuts, createCut, cutFrom, lookForWalls } from './puff-cuts'
 import type { PuffCut } from './puff-cuts'
 import type { RandomStream } from '../random'
 
@@ -183,8 +183,8 @@ export function updatePuffs(pool: OrderedPool<Puff>, dt: number, wind: { x: numb
       puff.y = out.y
       puff.z = out.z
       slideInto(out, puff)
-      // the wall it just met is one to cut it at
-      cutAt(confiner, puff, -out.nx, -out.ny, -out.nz)
+      // the wall it just met is one to cut it at: the step found it
+      cutFrom(puff, out)
     }
     const size = puff.s0 + (puff.s1 - puff.s0) * (1 - Math.exp(-puff.t * puff.gk)) + puff.sg * Math.min(puff.t, GROWTH_CAP_SECONDS)
     puff.size = size * Math.min(1, puff.t * ARRIVAL_FRAME + ARRIVAL_BASE)
