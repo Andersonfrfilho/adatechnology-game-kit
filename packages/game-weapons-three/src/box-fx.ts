@@ -179,7 +179,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
    * Puts the tool where its motion has it now, from where it is held: the offset in `frame` (the view in first person; the body's own yaw frame in third,
    * so down is down whatever the camera looks at), the turn about the grip.
    */
-  const applyMotion = (frame: THREE_NS.Quaternion): void => {
+  const applyMotion = (frame: THREE_NS.Quaternion, turnFrame: THREE_NS.Quaternion | null = null): void => {
     if (!motion) return
     const at = sampleToolMotion(motion.clip, motion.elapsed / motion.duration)
     // a motion turned about the grip keeps the holding hand where the turn found it; the offset then moves both
@@ -188,7 +188,10 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       hand.updateMatrixWorld(true)
       anchor.part.localToWorld(gripBefore.copy(anchor.offset))
     }
-    hand.quaternion.multiply(q.setFromEuler(new THREE.Euler(at.turn[0], at.turn[1], at.turn[2])))
+    q.setFromEuler(new THREE.Euler(at.turn[0], at.turn[1], at.turn[2]))
+    // the clip's turns are about the axes of the placement the clip was made for; a tool resting where the hand rests (`restSeat`) is turned about those, not about its own
+    if (turnFrame) hand.quaternion.premultiply(q.premultiply(turnFrame).multiply(q2.copy(turnFrame).invert()))
+    else hand.quaternion.multiply(q)
     if (anchor) {
       hand.updateMatrixWorld(true)
       hand.position.add(gripBefore.sub(anchor.part.localToWorld(gripAfter.copy(anchor.offset))))
@@ -479,14 +482,23 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         if (restSeat && def && RIGID_IN_HAND.has(def.action.kind)) {
           // a blow is drawn from the ready placement its clip was made for: the tool leaves the hand's rest for it at the start and comes back at the end
           const rest = 1 - (motion ? blowWeight(motion.elapsed / motion.duration) : 0)
-          hand.position.lerp(v.copy(restSeat.position).applyQuaternion(placedFrom.quaternion).add(placedFrom.position), rest)
-          hand.quaternion.slerp(q2.copy(placedFrom.quaternion).multiply(restSeat.quaternion), rest)
+          // between the rest and the blow the hand goes straight and the tool turns about it: the grip is blended, not the shoulder the tool hangs from
+          const anchor = heldAnchor(heldHold())
+          hand.updateMatrixWorld(true)
+          const gripLocal = anchor ? hand.worldToLocal(anchor.part.localToWorld(gripBefore.copy(anchor.offset))) : gripBefore.set(0, 0, 0)
+          gripAfter.copy(gripLocal).applyQuaternion(hand.quaternion).add(hand.position)
+          q2.copy(placedFrom.quaternion).multiply(restSeat.quaternion)
+          const restGrip = v.copy(gripLocal).applyQuaternion(q2).add(placedFrom.position).add(v2.copy(restSeat.position).applyQuaternion(placedFrom.quaternion))
+          hand.quaternion.slerp(q2, rest)
+          hand.position.copy(gripAfter.lerp(restGrip, rest)).sub(gripLocal.applyQuaternion(hand.quaternion))
         }
         hand.position.add(v.set(0, -0.12 * dip, 0.05 * kick).applyQuaternion(camera.quaternion))
         q.setFromEuler(new THREE.Euler(0.14 * kick - 0.25 * dip, 0, 0.6 * dip))
         hand.quaternion.multiply(q)
         const body = options.bodyHold?.() ?? eyeFrame()
-        applyMotion(bodyFrame.set(body.quaternion[0], body.quaternion[1], body.quaternion[2], body.quaternion[3]))
+        // a blow is drawn in the frame the body placed the tool in: its yaw, and the aim's pitch as far as the tool follows it (`BODY_HOLD.toolPitch`), turned about that placement's
+        // axes, so a blow aimed high or low keeps the path it was made for about the body instead of swinging with the eye into the head or the legs
+        applyMotion(bodyFrame.copy(placedFrom.quaternion), placedFrom.quaternion)
         if (motion) keepInReach(body)
       }
       stow(dt)
