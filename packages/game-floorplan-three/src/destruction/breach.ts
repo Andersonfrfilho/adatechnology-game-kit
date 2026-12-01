@@ -41,18 +41,20 @@ export function restoreRange(mesh: THREE_NS.Mesh, v0: number, saved: Float32Arra
   withdrawSolids(mesh, v0)
 }
 
+/** A stable pseudo-random value in [0, 1) for a grid corner. */
+const hash2 = (i: number, j: number): number => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s) }
 /** Value noise in [0, 1] on a metric grid (`cell` metres), stable for a point: the ragged edge of the plaster around a hole. */
 function noise2(x: number, y: number, cell: number): number {
-  const h = (i: number, j: number) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s) }
   const fx = x / cell, fy = y / cell, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j
   const su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v)
-  return (h(i, j) * (1 - su) + h(i + 1, j) * su) * (1 - sv) + (h(i, j + 1) * (1 - su) + h(i + 1, j + 1) * su) * sv
+  return (hash2(i, j) * (1 - su) + hash2(i + 1, j) * su) * (1 - sv) + (hash2(i, j + 1) * (1 - su) + hash2(i + 1, j + 1) * su) * sv
 }
 
 /** Metres per texel of the mask that cuts a wall where its units came out. */
 const MASK_TEXEL = 0.02
 /** Plaster (or concrete cover) that breaks off around a hole: the least and the extra a ragged edge adds, in metres. */
 const SPALL_MIN = 0.025, SPALL_RAGGED = 0.045
+const PLASTER_REACH = { least: SPALL_MIN, band: SPALL_RAGGED } as const
 /** Depth of the plaster over the units: what is seen inside the edge of a hole is the units this far behind the face. */
 const COVER = 0.015
 /** The lumps of concrete left on a member's bars where its blocks broke off: how far in from its faces the bars run, how many a block can leave on each bar, the chance of each and their size (m). */
@@ -713,7 +715,20 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       mask.data.fill(0)
       core.data.fill(0)
       const stamp = (m: WallMask, s0: number, s1: number, y0: number, y1: number, inside: (s: number, y: number) => boolean) => stampMask(m, { s0, s1, y0, y1, reach }, inside)
-      const plaster = (d: number, s: number, y: number) => isPlasterGone(d, { least: SPALL_MIN, band: SPALL_RAGGED }, () => ragged(s, y))
+      // the texel the stamp asks about: the noise callbacks read it, made once per paint and not once per texel (a blast paints hundreds of thousands)
+      const texel = { s: 0, y: 0 }
+      const raggedAtTexel = () => ragged(texel.s, texel.y)
+      const coreNoiseAtTexel = () => noise2(texel.s * 1.7, texel.y * 1.3, 0.012)
+      const plaster = (d: number, s: number, y: number) => {
+        texel.s = s
+        texel.y = y
+        return isPlasterGone(d, PLASTER_REACH, raggedAtTexel)
+      }
+      const coreThrough = (distance: number, depth: number, s: number, y: number) => {
+        texel.s = s
+        texel.y = y
+        return isCoreThrough(distance, depth, coreNoiseAtTexel)
+      }
       for (const c of holes) stamp(mask, c.a, c.b, c.y0, c.y1, (s, y) => plaster(boxDistance(s, y, c.a, c.b, c.y0, c.y1), s, y))
       for (const d of discs) stamp(mask, d.s - d.r, d.s + d.r, d.y - d.r, d.y + d.r, (s, y) => plaster(Math.max(0, Math.hypot(s - d.s, y - d.y) - d.r), s, y))
       for (const f of flakes) {
@@ -723,7 +738,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       for (const p of pits) {
         stamp(mask, p.s - p.rs, p.s + p.rs, p.y - p.ry, p.y + p.ry, (s, y) => plaster(Math.max(0, ellipseDistance(s, y, p.s, p.y, p.rs, p.ry)), s, y))
         // the hole through the unit: a little inside the crater, with a broken edge
-        stamp(core, p.s - p.rs, p.s + p.rs, p.y - p.ry, p.y + p.ry, (s, y) => isCoreThrough(ellipseDistance(s, y, p.s, p.y, p.rs, p.ry), 0.35 * Math.min(p.rs, p.ry), () => noise2(s * 1.7, y * 1.3, 0.012)))
+        stamp(core, p.s - p.rs, p.s + p.rs, p.y - p.ry, p.y + p.ry, (s, y) => coreThrough(ellipseDistance(s, y, p.s, p.y, p.rs, p.ry), 0.35 * Math.min(p.rs, p.ry), s, y))
       }
       // the plaster over a pillar is one sheet: torn off at both of its edges by the masonry that went beside it, it comes off the whole face between them
       for (const q of pillars) {

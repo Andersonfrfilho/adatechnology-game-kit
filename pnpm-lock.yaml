@@ -2577,6 +2577,39 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@22.20.5)(happy-dom@17.6.3)
 
+  tools/cleanup-check:
+    devDependencies:
+      '@adatechnology/game-contracts':
+        specifier: workspace:^
+        version: link:../../packages/game-contracts
+      '@adatechnology/game-physics':
+        specifier: workspace:^
+        version: link:../../packages/game-physics
+      '@adatechnology/game-physics-jolt':
+        specifier: workspace:^
+        version: link:../../packages/game-physics-jolt
+      '@adatechnology/game-test-room':
+        specifier: workspace:^
+        version: link:../../packages/game-test-room
+      '@types/node':
+        specifier: ^22.10.7
+        version: 22.20.5
+      '@types/three':
+        specifier: ^0.160.0
+        version: 0.160.0
+      happy-dom:
+        specifier: ^17.4.4
+        version: 17.6.3
+      three:
+        specifier: ^0.160.1
+        version: 0.160.1
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@22.20.5)(happy-dom@17.6.3)
+
   tools/compat-check:
     devDependencies:
       '@adatechnology/game-characters-people':

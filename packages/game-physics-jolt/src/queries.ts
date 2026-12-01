@@ -16,13 +16,16 @@ export interface Cast {
 
 const filterFor = (w: JoltWorldHost, filter?: QueryFilter): JoltNS.ObjectLayerFilter => {
   if (!filter?.layers) return w.objFilter
-  const key = [...filter.layers].sort().join(',')
-  let f = w.layerFilters.get(key)
+  // the filter is found by the layers it lets through, as a bit mask: the same for a constant list and for a list written inline at the call, and nothing allocated
+  const layers = filter.layers
+  let mask = 0
+  for (let index = 0; index < layers.length; index++) mask |= 1 << layerOf(layers[index]!)
+  let f = w.layerFilters.get(mask)
   if (!f) {
-    const allowed = new Set(filter.layers.map((l) => layerOf(l)))
+    const allowed = new Set(layers.map((l) => layerOf(l)))
     f = new w.J.ObjectLayerFilterJS()
     f.ShouldCollide = (layer: number) => allowed.has(layer)
-    w.layerFilters.set(key, f)
+    w.layerFilters.set(mask, f)
   }
   return f
 }

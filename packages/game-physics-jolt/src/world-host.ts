@@ -57,7 +57,8 @@ export interface JoltWorldHost {
   /** The body filter of a query with `QueryFilter.ignore` (made on first use): cleared and loaded for each query. */
   ignoreFilter: JoltNS.IgnoreMultipleBodiesFilter | null
   readonly shapeFilter: JoltNS.ShapeFilter
-  readonly layerFilters: Map<string, JoltNS.ObjectLayerFilterJS>
+  /** The query layer filters by the bit mask of the layers each lets through. */
+  readonly layerFilters: Map<number, JoltNS.ObjectLayerFilterJS>
   /** The body filter of `penetration` with `among` (made on first use), the set it lets through and the queried body it leaves out, both cleared after each query. */
   readonly among: { filter: JoltNS.BodyFilterJS | null; set: ReadonlySet<BodyId>; self: number }
   readonly collideSettings: JoltNS.CollideShapeSettings

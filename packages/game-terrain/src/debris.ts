@@ -16,6 +16,8 @@ export interface DebrisWorld {
 /** Pieces thrown by blows: they fly, hit the deformed ground, and come to rest. Past `max` the oldest at rest goes first. */
 export interface DebrisStore {
   readonly list: TerrainDebris[]
+  /** Goes up whenever a piece is thrown, moves or leaves. */
+  readonly version: number
   throwPiece(spec: { material: string; kind: TerrainDebrisKind; radius: number; position: [number, number, number]; velocity: [number, number, number]; spin: [number, number, number] }): void
   update(dt: number, world: DebrisWorld): void
   clear(): void
@@ -24,6 +26,7 @@ export interface DebrisStore {
 export function createDebrisStore(max: () => number): DebrisStore {
   const list: TerrainDebris[] = []
   let serial = 0
+  let version = 0
 
   function makeRoom(): void {
     if (list.length < max()) return
@@ -46,7 +49,11 @@ export function createDebrisStore(max: () => number): DebrisStore {
 
   return {
     list,
+    get version() {
+      return version
+    },
     throwPiece(spec) {
+      version++
       makeRoom()
       list.push({ ...spec, id: ++serial, born: serial, atRest: false, bounces: 0 })
     },
@@ -57,9 +64,13 @@ export function createDebrisStore(max: () => number): DebrisStore {
           // what it lay on was dug away or heaped over: it falls again, or rides up
           const under = world.heightAt(piece.position[0], piece.position[2]) + piece.radius * 0.6
           if (piece.position[1] > under + REST_GAP) piece.atRest = false
-          else if (piece.position[1] < under - REST_GAP) piece.position[1] = under
+          else if (piece.position[1] < under - REST_GAP) {
+            piece.position[1] = under
+            version++
+          }
           if (piece.atRest) continue
         }
+        version++
         const { position, velocity } = piece
         velocity[1] -= world.gravity * dt
         position[0] += velocity[0] * dt
@@ -81,6 +92,7 @@ export function createDebrisStore(max: () => number): DebrisStore {
       }
     },
     clear() {
+      version++
       list.length = 0
       serial = 0
     },

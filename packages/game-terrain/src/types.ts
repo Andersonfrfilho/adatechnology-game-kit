@@ -498,6 +498,8 @@ export interface Terrain {
   /** Changes whenever a crack is added or grows, so a renderer redraws only then. */
   readonly cracksVersion: number
   debris(): readonly TerrainDebris[]
+  /** Changes whenever a debris piece is thrown, moves or leaves, so a renderer rewrites the pieces only then (a pile at rest costs nothing per frame). */
+  readonly debrisVersion: number
   /** Cells on fire now, as world points. */
   burningPoints(): readonly (readonly [number, number])[]
   /** Goes up when the marks change. */
