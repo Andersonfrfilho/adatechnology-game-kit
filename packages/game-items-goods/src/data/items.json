@@ -8631,12 +8631,20 @@
     "shape": "jar",
     "color": 15786216,
     "rarity": "common",
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.0006
+      }
+    ],
     "nutrition": {
       "satiety": 10,
       "hydration": 5
     },
     "shelfLife": 28,
     "estimated": [
+      "parts",
       "nutrition",
       "shelfLife",
       "fluid"
@@ -8746,12 +8754,20 @@
     "shape": "jar",
     "color": 15784160,
     "rarity": "common",
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.0006
+      }
+    ],
     "nutrition": {
       "satiety": 10,
       "hydration": 4
     },
     "shelfLife": 180,
     "estimated": [
+      "parts",
       "nutrition",
       "shelfLife"
     ]

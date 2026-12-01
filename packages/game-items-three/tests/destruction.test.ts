@@ -193,7 +193,7 @@ describe('what a container holds', () => {
 
 describe('the material the catalogue declares is the material the item breaks as', () => {
   it('a wine glass is glass, a detergent bottle plastic, a sponge foam, a flip-flop rubber, whatever the paint of its shape says', () => {
-    const want: Record<string, string> = { wine_glass: 'glass', detergent: 'plastic', sponge: 'foam', flip_flops: 'rubber', insulin: 'glass', cup: 'glass', plate: 'ceramic', paint_can: 'steel' }
+    const want: Record<string, string> = { wine_glass: 'glass', detergent: 'plastic', sponge: 'foam', flip_flops: 'rubber', insulin: 'glass', cup: 'glass', plate: 'ceramic', paint_can: 'steel', yogurt: 'plastic', ice_cream: 'plastic' }
     for (const [id, material] of Object.entries(want)) {
       const def = goodsPack.items.find((item) => item.id === id)
       expect(def, id).toBeDefined()
