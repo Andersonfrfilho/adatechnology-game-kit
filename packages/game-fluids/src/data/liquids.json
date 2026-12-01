@@ -518,13 +518,13 @@
   },
   {
     "id": "shampoo",
-    "color": 14280430,
-    "opacity": 0.85,
-    "stainColor": 13161176,
-    "viscosity": 5000,
+    "color": 6069216,
+    "opacity": 0.75,
+    "stainColor": 9418462,
+    "viscosity": 4000,
     "density": 1020,
     "dryTime": 3600,
-    "gloss": 0.95,
+    "gloss": 0.9,
     "leavesMark": true,
     "drink": {
       "thirst": 0,
@@ -533,7 +533,8 @@
       ]
     },
     "tags": [
-      "soap"
+      "soap",
+      "sticky"
     ]
   },
   {
@@ -593,6 +594,27 @@
     "tags": [
       "food",
       "sticky"
+    ]
+  },
+  {
+    "id": "toothpaste",
+    "color": 16054008,
+    "opacity": 1,
+    "stainColor": 15133935,
+    "viscosity": 100000,
+    "density": 1300,
+    "dryTime": 7200,
+    "gloss": 0.6,
+    "leavesMark": true,
+    "drink": {
+      "thirst": 0,
+      "effects": [
+        "poison"
+      ]
+    },
+    "tags": [
+      "soap",
+      "paste"
     ]
   }
 ]

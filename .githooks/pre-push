@@ -6,10 +6,17 @@
 #      typechecks, lints and tests every package on the pull request, and the merge waits for it.
 # The browser and GPU suites never run here (owner, 2026-11-08): they run once a day, at dawn, on main (tools/gpu/nightly-gpu.mjs, CLAUDE.md
 # section 9). To run them for a branch by hand: node tools/gpu/browser-checks.mjs.
+# A push that brings only main (a rebase onto main, or main merged in, with the branch's own change the same as on the remote) skips the checks
+# and CI validates it: tools/pre-push/rebase-only.mjs (owner, 2026-12-01). Any change of the branch's own, a conflict resolution included, runs them.
 # Skip once with `git push --no-verify`. PRE_PUSH_ALL=1 checks every package and every area; PRE_PUSH_DEPENDENTS=1 also typechecks and tests the
 # packages that depend on the changed ones; PRE_PUSH_NO_LOCK=1 does not queue.
 set -e
 git fetch -q origin main 2>/dev/null || true
+
+# git runs the hook with the remote's name and url and the ref updates on stdin; `pnpm verify:push` runs it with neither.
+if [ "$#" -ge 2 ] && [ -z "$PRE_PUSH_ALL" ] && node tools/pre-push/rebase-only.mjs --main origin/main; then
+  exit 0
+fi
 
 locks="${XDG_CACHE_HOME:-$HOME/.cache}/adatechnology-game-kit"
 mkdir -p "$locks"

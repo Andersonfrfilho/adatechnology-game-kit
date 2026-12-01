@@ -1,5 +1,35 @@
 # @adatechnology/game-floorplan-three
 
+## 11.0.0
+
+### Patch Changes
+
+- eda6584: A wall of units standing on a slab loses the units that stood over the hole opened under it, by their bed alone (`unsupportedCells` takes `bears`, the world
+  reads it from the opening of the part each bottom unit bears on, and runs it for every wall on a slab that opens): before, the wall stood whole over the hole
+  while its bed joint held. In the house's breach view the units laid bare stop under both faces of the part as drawn (a balcony slab drawn thinner than its box
+  had them in the plane of its own faces), and a broken stone of concrete cut to a sliver by the part's faces, or one landing on another, is left out.
+- Updated dependencies [950fc0c]
+- Updated dependencies [eda6584]
+- Updated dependencies [e3e0eab]
+- Updated dependencies [e413bdc]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [1c62d58]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-destruction@0.38.0
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-interactables@0.13.0
+  - @adatechnology/game-shapes-three@0.5.1
+  - @adatechnology/game-floorplan-structure@5.0.1
+  - @adatechnology/game-render-three@0.5.6
+  - @adatechnology/game-urban@0.7.11
+  - @adatechnology/game-floorplan-interactables@13.0.0
+
 ## 10.0.0
 
 ### Minor Changes

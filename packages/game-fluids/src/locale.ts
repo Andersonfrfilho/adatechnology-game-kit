@@ -45,6 +45,7 @@ export const locales: Record<FluidLocale, FluidStrings> = {
       fabric_softener: 'fabric softener',
       disinfectant: 'disinfectant',
       yogurt: 'yogurt',
+      toothpaste: 'toothpaste',
     },
     events: {
       fill: 'filled',
@@ -96,6 +97,7 @@ export const locales: Record<FluidLocale, FluidStrings> = {
       fabric_softener: 'amaciante',
       disinfectant: 'desinfetante',
       yogurt: 'iogurte',
+      toothpaste: 'pasta de dente',
     },
     events: {
       fill: 'encheu',

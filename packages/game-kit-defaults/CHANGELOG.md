@@ -1,5 +1,42 @@
 # @adatechnology/game-kit-defaults
 
+## 1.4.7
+
+### Patch Changes
+
+- Updated dependencies [e413bdc]
+- Updated dependencies [950fc0c]
+- Updated dependencies [e413bdc]
+- Updated dependencies [eda6584]
+- Updated dependencies [e3e0eab]
+- Updated dependencies [e413bdc]
+- Updated dependencies [e3e0eab]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [1c62d58]
+- Updated dependencies [e02f71e]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-vehicles@0.10.0
+  - @adatechnology/game-destruction@0.38.0
+  - @adatechnology/game-destruction-three@1.10.1
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-vehicles-fleet@13.0.0
+  - @adatechnology/game-terrain@0.9.15
+  - @adatechnology/game-audio@0.15.14
+  - @adatechnology/game-crowd@0.8.14
+  - @adatechnology/game-fluids@0.7.4
+  - @adatechnology/game-fluids-three@0.6.17
+  - @adatechnology/game-render-three@0.5.6
+  - @adatechnology/game-runtime@0.3.14
+  - @adatechnology/game-shapes@0.5.6
+  - @adatechnology/game-terrain-three@0.6.17
+  - @adatechnology/game-urban@0.7.11
+  - @adatechnology/game-vfx-three@0.11.5
+  - @adatechnology/game-workers@0.1.14
+
 ## 1.4.6
 
 ### Patch Changes

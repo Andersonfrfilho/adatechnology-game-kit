@@ -1208,6 +1208,9 @@ importers:
       '@adatechnology/game-interactables':
         specifier: workspace:^
         version: link:../game-interactables
+      '@adatechnology/game-items':
+        specifier: workspace:^
+        version: link:../game-items
       '@adatechnology/game-items-goods':
         specifier: workspace:^
         version: link:../game-items-goods
@@ -1215,9 +1218,6 @@ importers:
         specifier: workspace:^
         version: link:../game-props3d
     devDependencies:
-      '@adatechnology/game-items':
-        specifier: workspace:^
-        version: link:../game-items
       '@types/node':
         specifier: ^22.10.7
         version: 22.20.5
