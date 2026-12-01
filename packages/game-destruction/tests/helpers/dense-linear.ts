@@ -50,15 +50,16 @@ export const denseLinear: FlexLinear = (count, _pairs, last) => {
         for (let m = 0; m < i; m++) f[m] = f[m]! - k[ri + m]! * x
       }
     },
-    halfQuadratic(k, x) {
-      let total = 0
+    multiply(k, x, out) {
+      for (let i = 0; i < n; i++) out[i] = k[i]! * x[i]!
       for (let i = 0; i < n; i++) {
         const ri = row(i)
-        let sum = 0.5 * k[i]! * x[i]!
-        for (let j = 0; j < i; j++) sum += k[ri + j]! * x[j]!
-        total += x[i]! * sum
+        for (let j = 0; j < i; j++) {
+          const value = k[ri + j]!
+          out[i] = out[i]! + value * x[j]!
+          out[j] = out[j]! + value * x[i]!
+        }
       }
-      return total
     },
   }
 }
