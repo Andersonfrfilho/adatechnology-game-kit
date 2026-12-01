@@ -3,7 +3,7 @@ import { checkAnimation, checkDestructible } from '@adatechnology/game-contracts
 import { buildVehicleItem, createVehicleDestructible } from '@adatechnology/game-vehicles'
 import { makeFleetKit } from './helpers/kit'
 
-const MATERIALS = ['steel', 'aluminium', 'glass', 'plastic', 'rubber']
+const MATERIALS = ['steel', 'aluminium', 'glass', 'plastic', 'rubber', 'fabric']
 const FAMILIES = {
   car: 'compact_hatch',
   sedan: 'midsize_sedan',

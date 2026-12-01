@@ -28,7 +28,12 @@ export type DentOptions = {
 }
 /** A piece `cutPanel` made: the whole mesh (`whole`), a cut piece hung on the vehicle (`mesh`), or a cut whose piece was dropped (`cut` alone). */
 export type PanelPiece = { mesh?: Mesh; whole?: boolean; cut?: boolean }
-export type CutPanelOptions = { anyN?: boolean; pieceTasks?: Map<Mesh, { geo: BufferGeometry; step: (deadline: number, clock?: () => number) => boolean }> }
+/**
+ * Where `cutPanel` cuts when it is not the rectangle of the zone: a signed distance in the vehicle's coordinates (negative inside), a box that holds
+ * every point inside, and the side the skin to take faces (`facing` is the least cosine to it; no `outward`: every face inside is taken).
+ */
+export type CutRegion = { sdf(x: number, y: number, z: number): number; readonly bounds: ZoneBox; readonly outward?: readonly [number, number, number] | null; readonly facing?: number }
+export type CutPanelOptions = { anyN?: boolean; region?: CutRegion; pieceTasks?: Map<Mesh, { geo: BufferGeometry; step: (deadline: number, clock?: () => number) => boolean }> }
 
 export function installZoneDent(kit: Kit) {
   const THREE = kit.THREE
@@ -307,16 +312,22 @@ export function installZoneDent(kit: Kit) {
   /* cuts the skin inside a rectangle of the zone; returns the cut piece (or null). rect: [u0, u1, v0, v1] absolute. `o.pieceTasks` (a Map) takes the smoothing of the kept pieces as tasks to run later, by mesh. */
   function cutPanel(c: BuildContext, z: DamageZone, rect: number[], keep: boolean, dirty: Set<Object3D>, o?: CutPanelOptions | null): PanelPiece[] {
     o = o || {}
-    const B = z.box
     const d = z.dir
     const a = I.axisOf(d)
     const ax = [0, 1, 2].filter(function (k) {
       return k !== a
     })
     const inv = I.worldInverseOf(c)
-    const outN = d.clone().negate()
-    const T = dentTargets(c, z, inv).filter(function (t) {
-      return !t.o.userData.glass && (t.deform || z.cutAll || z.anyMesh || (c.paints && c.paints.has(t.o.material as Material)))
+    const region = o.region
+    const outN = region?.outward ? new V3(region.outward[0], region.outward[1], region.outward[2]) : d.clone().negate()
+    const facing = region ? (region.facing ?? 0.3) : 0.3
+    const anyN = region ? !region.outward : !!o.anyN || !!z.cutAll
+    // the meshes a region reaches are looked for in its own box, which can leave the zone's (a tailgate reaches up to the roof)
+    const reach: DamageZone = region ? { ...z, box: region.bounds } : z
+    const B = reach.box
+    const T = dentTargets(c, reach, inv).filter(function (t) {
+      // the cabin's furniture (and the glass grains lying on it) is no sheet of the body, even in a zone that cuts every mesh (`cutAll`, `anyMesh`)
+      return !t.o.userData.glass && !t.o.userData.cabin && (t.deform || z.cutAll || z.anyMesh || (c.paints && c.paints.has(t.o.material as Material)))
     })
     const pieces: PanelPiece[] = []
     const rel = new THREE.Matrix4()
@@ -338,21 +349,26 @@ export function installZoneDent(kit: Kit) {
         bb.min.z >= B.z0 - 0.02 &&
         bb.max.z <= B.z1 + 0.02
       if (whole && !t.deform) {
+        // a mesh that fits the box of a region is the leaf's only when it stands inside the region itself
+        if (region) {
+          bb.getCenter(v)
+          if (region.sdf(v.x, v.y, v.z) >= 0) return
+        }
         pieces.push({ mesh: msh, whole: true })
         return
       }
       const test = {
         tag: 'part',
         pieces: keep ? (o!.pieceTasks ? 'later' : 'crease') : 'none',
-        sel:
-          o!.anyN || z.cutAll
-            ? null
-            : function (n: Vector3) {
-                nv.copy(n).applyMatrix3(nm).normalize()
-                return nv.dot(outN) > 0.3
-              },
+        sel: anyN
+          ? null
+          : function (n: Vector3) {
+              nv.copy(n).applyMatrix3(nm).normalize()
+              return nv.dot(outN) > facing
+            },
         sdf: function (x: number, y: number, zz: number) {
           v.set(x, y, zz).applyMatrix4(rel)
+          if (region) return region.sdf(v.x, v.y, v.z)
           let q = -1e9
           q = Math.max(
             q,
@@ -365,7 +381,7 @@ export function installZoneDent(kit: Kit) {
           return q
         },
       }
-      const r = cutGeometry(g, [{ ...test, bounds: panelBoundsIn(rel, rect, B, a, ax) }])
+      const r = cutGeometry(g, [{ ...test, bounds: region ? panelBoundsIn(rel, [I.boxLo(B, ax[0]), I.boxHi(B, ax[0]), I.boxLo(B, ax[1]), I.boxHi(B, ax[1])], B, a, ax) : panelBoundsIn(rel, rect, B, a, ax) }])
       const cg = r.cut.part
       if (!cg || !cg.attributes.position.count) return
       g.dispose()

@@ -18,7 +18,10 @@ export type EffectsLike = EffectSink
 export type VehicleEffectIds = {
   readonly ignite: string
   readonly explode: string
+  /** A tempered pane letting go (a side or rear window). */
   readonly glass: string
+  /** A round into a laminated pane, which cracks and stays (a windshield). */
+  readonly glassChip: string
   readonly sparks: string
   readonly leak: string
   /** The leak of a pierced tank caught fire: the whole sequence (fire along the pool, then the blast). `leak` is only the pool and the drips. */
@@ -29,7 +32,8 @@ export type VehicleEffectIds = {
 export const defaultEffectIds: VehicleEffectIds = {
   ignite: 'volumetric_fire',
   explode: 'car_fuel_tank',
-  glass: 'glass_burst',
+  glass: 'vehicle_glass_shatter',
+  glassChip: 'vehicle_glass_chip',
   sparks: 'impact_bodywork',
   leak: 'vehicle_leak',
   leakIgnited: 'vehicle_leak_ignited',
@@ -70,7 +74,7 @@ export type VehiclesTestOptions = {
   readonly vehicles?: readonly string[]
   /** Wrecks laid out after the vehicles: item `key` is the fleet vehicle `vehicle` built with the registered damage `scenario` (default `sedan_burnt` and `hatch_burnt`, the fleet's `burnt`; an empty list lays none). */
   readonly wrecks?: readonly VehicleWreck[]
-  /** Effect ids requested through `host.effects` (the defaults are ids of `game-vfx`: the Garagem's `car_fuel_tank` blast, the `vehicle_fire`, `vehicle_leak` (pool and drips only), `vehicle_leak_ignited` (the whole sequence) and `vehicle_exhaust` recipes written around a car from `engine_smoke` and `fuel_leak`, the point-based `glass_burst`, and `impact_bodywork` for a round into the skin: sparks, a flash, paint flakes and slivers, no mark of its own). */
+  /** Effect ids requested through `host.effects` (the defaults are ids of `game-vfx`: the Garagem's `car_fuel_tank` blast, the `vehicle_fire`, `vehicle_leak` (pool and drips only), `vehicle_leak_ignited` (the whole sequence) and `vehicle_exhaust` recipes written around a car from `engine_smoke` and `fuel_leak`, the glass of a car by its kind (`vehicle_glass_shatter` for a tempered pane, `vehicle_glass_chip` for a laminated one), and `impact_bodywork` for a round into the skin: sparks, a flash, paint flakes and slivers, no mark of its own). */
   readonly effects?: Partial<VehicleEffectIds>
   /** Sound ids requested through `host.audio` (the defaults: the vehicle bank of this package). */
   readonly sounds?: Partial<VehicleSoundIds>

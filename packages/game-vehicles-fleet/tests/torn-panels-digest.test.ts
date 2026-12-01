@@ -26,8 +26,11 @@ const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_fron
    card, closing only the panel and not the creases on it: the same 943 nodes, other vertices. Retaken when the sedan's side was built as a real one: the
    character lines are a stamped fold with no painted black line under them and the shut lines follow the curve of the skin (943 to 928 nodes). Retaken
    when the gaps became thin threads a little darker than the paint, the hood got its gap on the body and the window rubbers
-   thinned (928 to 929 nodes). */
-const GOLDEN_DIGEST = '929:2341617317'
+   thinned (928 to 929 nodes). Retaken when the trunk lid became the leaf its seam draws (the top of the deck and the strip of the rear face between
+   the lamps, lid-opening.ts) instead of the box of its damage zone, which took the tops of the fenders with it: the same 929 nodes, the torn lid is
+   the drawn one. Retaken when the cabin's furniture stopped going with the doors (cabin-part.ts): the air vents at the ends of the dashboard reach
+   into the box of the front doors' zones and were cut and torn off with them (929 to 926 nodes: the three pieces cut from them are gone). */
+const GOLDEN_DIGEST = '926:2312360678'
 
 function digestOf(root: Object3D): string {
   let h = 2166136261

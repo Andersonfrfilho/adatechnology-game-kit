@@ -5,7 +5,7 @@ import { fleetVehicleIds } from '../src'
 import { makeFleetKit } from './helpers/kit'
 
 /** The materials of the destruction model a vehicle is made of (ids of `game-destruction`'s catalogue): no part generic or unknown. */
-const VEHICLE_MATERIALS = new Set(['steel', 'aluminium', 'glass', 'plastic', 'rubber'])
+const VEHICLE_MATERIALS = new Set(['steel', 'aluminium', 'glass', 'plastic', 'rubber', 'fabric'])
 /** Parts named as glazing are glass (CLAUDE.md §7: every glass drawn is a glass part), never the steel of the cab. */
 const GLASS_NAME = /glass|pane|window|windshield|canopy_glass/i
 const TYRE_NAME = /tyre|tire/i
