@@ -63,6 +63,12 @@ export type BusRowsOptions = { x0: number; x1: number; pitch?: number; floor: nu
 import { clamp } from './util'
 import { markCabin } from './cabin-part'
 
+/** Rim radius of a car's steering wheel, metres (360 mm across), when the model does not give its own. */
+const STEERING_WHEEL_RADIUS = 0.18
+/** The floor gear lever of a car's console: how far its top leans back from its foot and how tall it stands, metres; and its knob. */
+const GEAR_LEVER = { lean: -0.05, length: 0.13 }
+const GEAR_KNOB_RADIUS = 0.03
+
 export function installInterior(kit: Kit) {
   const THREE = kit.THREE
   const V3 = THREE.Vector3
@@ -153,6 +159,7 @@ export function installInterior(kit: Kit) {
         seatWidth: pw,
         seatLen: cl,
         facing: [dir >= 0 ? 1 : -1, 0, 0],
+        recline: lean,
         isBench: n > 1,
         benchIndex: j,
         benchCount: n,
@@ -168,10 +175,12 @@ export function installInterior(kit: Kit) {
   /* 3-spoke steering wheel with column. o: { r, tilt (rad), col (column length), mat } */
   kit.steeringWheel = function (c: BuildContext, x: number, y: number, z: number, o?: { r?: number; tilt?: number; col?: number; mat?: Material } | null) {
     o = o || {}
-    const r = o.r || 0.18
+    const r = o.r || STEERING_WHEEL_RADIUS
     const mat = o.mat || MATERIALS.plastic
     const g = new THREE.Group()
     g.position.set(x, y, z)
+    // the rake first, then the turn about the column: the rim spins about the group's own x (`rotation.x`), whatever the rake
+    g.rotation.order = 'ZYX'
     g.rotation.z = -(o.tilt == null ? 0.42 : o.tilt)
     g.userData.rigid = true
     c.vehicle.add(g)
@@ -238,8 +247,13 @@ export function installInterior(kit: Kit) {
   }
   function drawConsole(c: BuildContext, x: number, fl: number, h: number, mat: MeshStandardMaterial): void {
     c.roundBox(0.62, h, 0.2, 0.04, mat, x, fl + h / 2, 0)
-    c.rod(new V3(x + 0.18, fl + h, 0), new V3(x + 0.13, fl + h + 0.13, 0), 0.011, MATERIALS.chrome, { seg: 6 })
-    c.sphere(0.03, MATERIALS.plastic, x + 0.13, fl + h + 0.14, 0)
+    // the gear lever: the stick out of its boot and the knob the hand holds. They are told apart from the rest of the console (`gearLever` with the
+    // foot the lever pivots at, in the vehicle's frame, and `gearKnob`), so who seats a driver leans the two about the foot by the gear
+    const foot: [number, number, number] = [x + 0.18, fl + h, 0]
+    const stick = c.rod(new V3(foot[0], foot[1], foot[2]), new V3(foot[0] + GEAR_LEVER.lean, foot[1] + GEAR_LEVER.length, 0), 0.011, MATERIALS.chrome, { seg: 6 })
+    stick.userData.gearLever = { foot }
+    const knob = c.sphere(GEAR_KNOB_RADIUS, MATERIALS.plastic, foot[0] + GEAR_LEVER.lean, foot[1] + GEAR_LEVER.length + GEAR_KNOB_RADIUS / 3, 0)
+    knob.userData.gearKnob = true
     c.roundBox(0.1, 0.03, 0.1, 0.02, MATERIALS.dark, x + 0.18, fl + h + 0.01, 0)
     c.rod(new V3(x - 0.06, fl + h, 0.0), new V3(x - 0.26, fl + h + 0.08, 0), 0.016, MATERIALS.plastic, { seg: 8 })
   }
@@ -415,7 +429,13 @@ export function installInterior(kit: Kit) {
   const drawSeat = kit.seat
   kit.seat = (c: BuildContext, x: number, fl: number, z: number, o?: SeatOptions | null) => markCabin(c.vehicle, 'seat', () => drawSeat(c, x, fl, z, o))
   const drawWheel = kit.steeringWheel
-  kit.steeringWheel = (c: BuildContext, x: number, y: number, z: number, o?: WheelOptions) => markCabin(c.vehicle, 'trim', () => drawWheel(c, x, y, z, o))
+  kit.steeringWheel = (c: BuildContext, x: number, y: number, z: number, o?: WheelOptions) =>
+    markCabin(c.vehicle, 'trim', () => {
+      const wheel = drawWheel(c, x, y, z, o)
+      // what a driver's hands hold and what the steering turns: the rim's radius, the rim turning about the group's own x (the column)
+      wheel.userData.steeringWheel = { radius: o?.r || STEERING_WHEEL_RADIUS }
+      return wheel
+    })
   const drawYoke = kit.yoke
   kit.yoke = (c: BuildContext, x: number, y: number, z: number, o?: { mat?: Material } | null) => markCabin(c.vehicle, 'trim', () => drawYoke(c, x, y, z, o))
   const drawDashboard = kit.dashboard

@@ -1006,5 +1006,457 @@
         ]
       }
     ]
+  },
+  {
+    "id": "wash_dishes",
+    "body": "two_hands",
+    "duration": 3.0,
+    "note": "both hands low in front at the height of a sink basin, the dish tipped toward the body and scrubbed in small circles, three rounds, and back; the scrubbing keys reach under the tap (aimHandUse)",
+    "keys": [
+      {
+        "t": 0,
+        "position": [
+          0.22,
+          -0.2,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "t": 0.4,
+        "position": [
+          0,
+          -0.55,
+          -0.45
+        ],
+        "rotation": [
+          -0.5,
+          0,
+          0
+        ],
+        "reach": true
+      },
+      {
+        "t": 0.7,
+        "position": [
+          0.04,
+          -0.55,
+          -0.41
+        ],
+        "rotation": [
+          -0.5,
+          0,
+          0
+        ],
+        "action": "scrub",
+        "reach": true
+      },
+      {
+        "t": 0.95,
+        "position": [
+          0,
+          -0.55,
+          -0.37
+        ],
+        "rotation": [
+          -0.5,
+          0,
+          0
+        ],
+        "reach": true
+      },
+      {
+        "t": 1.2,
+        "position": [
+          -0.04,
+          -0.55,
+          -0.41
+        ],
+        "rotation": [
+          -0.5,
+          0,
+          0
+        ],
+        "reach": true
+      },
+      {
+        "t": 1.45,
+        "position": [
+          0,
+          -0.55,
+          -0.45
+        ],
+        "rotation": [
+          -0.5,
+          0,
+          0
+        ],
+        "action": "scrub",
+        "reach": true
+      },
+      {
+        "t": 1.7,
+        "position": [
+          0.04,
+          -0.55,
+          -0.41
+        ],
+        "rotation": [
+          -0.5,
+          0,
+          0
+        ],
+        "reach": true
+      },
+      {
+        "t": 1.95,
+        "position": [
+          0,
+          -0.55,
+          -0.37
+        ],
+        "rotation": [
+          -0.5,
+          0,
+          0
+        ],
+        "reach": true
+      },
+      {
+        "t": 2.2,
+        "position": [
+          -0.04,
+          -0.55,
+          -0.41
+        ],
+        "rotation": [
+          -0.5,
+          0,
+          0
+        ],
+        "action": "scrub",
+        "reach": true
+      },
+      {
+        "t": 2.5,
+        "position": [
+          0,
+          -0.55,
+          -0.45
+        ],
+        "rotation": [
+          -0.5,
+          0,
+          0
+        ],
+        "reach": true
+      },
+      {
+        "t": 3.0,
+        "position": [
+          0.22,
+          -0.2,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "fill_cup",
+    "body": "hand",
+    "duration": 2.5,
+    "note": "the cup held upright, forward and low under where the tap runs, kept still while it fills, then brought back up; the keys under the tap reach where the stream is (aimHandUse)",
+    "keys": [
+      {
+        "t": 0,
+        "position": [
+          0.22,
+          -0.2,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "t": 0.5,
+        "position": [
+          0.05,
+          -0.55,
+          -0.45
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "reach": true
+      },
+      {
+        "t": 0.7,
+        "position": [
+          0.05,
+          -0.55,
+          -0.45
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "action": "apply",
+        "reach": true
+      },
+      {
+        "t": 1.8,
+        "position": [
+          0.05,
+          -0.55,
+          -0.45
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "reach": true
+      },
+      {
+        "t": 2.1,
+        "position": [
+          0.15,
+          -0.32,
+          -0.42
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "t": 2.5,
+        "position": [
+          0.22,
+          -0.2,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "drink_cupped_hands",
+    "body": "two_hands",
+    "duration": 5.0,
+    "note": "bent over the sink: both hands cupped under the running tap, the water caught in them lifted to the mouth and drunk, three handfuls, and back; the cupped hands reach under the stream (aimHandUse) and come up to the mouth",
+    "keys": [
+      {
+        "t": 0,
+        "position": [
+          0.22,
+          -0.2,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "t": 0.5,
+        "position": [
+          0,
+          -0.55,
+          -0.42
+        ],
+        "rotation": [
+          -0.3,
+          0,
+          0
+        ],
+        "reach": true
+      },
+      {
+        "t": 1.0,
+        "position": [
+          0,
+          -0.55,
+          -0.42
+        ],
+        "rotation": [
+          -0.3,
+          0,
+          0
+        ],
+        "reach": true
+      },
+      {
+        "t": 1.45,
+        "position": [
+          0,
+          0.0,
+          -0.22
+        ],
+        "rotation": [
+          -0.9,
+          0,
+          0
+        ],
+        "action": "swallow"
+      },
+      {
+        "t": 1.7,
+        "position": [
+          0,
+          0.0,
+          -0.22
+        ],
+        "rotation": [
+          -0.9,
+          0,
+          0
+        ]
+      },
+      {
+        "t": 1.9,
+        "position": [
+          0,
+          -0.55,
+          -0.42
+        ],
+        "rotation": [
+          -0.3,
+          0,
+          0
+        ],
+        "reach": true
+      },
+      {
+        "t": 2.4,
+        "position": [
+          0,
+          -0.55,
+          -0.42
+        ],
+        "rotation": [
+          -0.3,
+          0,
+          0
+        ],
+        "reach": true
+      },
+      {
+        "t": 2.85,
+        "position": [
+          0,
+          0.0,
+          -0.22
+        ],
+        "rotation": [
+          -0.9,
+          0,
+          0
+        ],
+        "action": "swallow"
+      },
+      {
+        "t": 3.1,
+        "position": [
+          0,
+          0.0,
+          -0.22
+        ],
+        "rotation": [
+          -0.9,
+          0,
+          0
+        ]
+      },
+      {
+        "t": 3.3,
+        "position": [
+          0,
+          -0.55,
+          -0.42
+        ],
+        "rotation": [
+          -0.3,
+          0,
+          0
+        ],
+        "reach": true
+      },
+      {
+        "t": 3.8,
+        "position": [
+          0,
+          -0.55,
+          -0.42
+        ],
+        "rotation": [
+          -0.3,
+          0,
+          0
+        ],
+        "reach": true
+      },
+      {
+        "t": 4.25,
+        "position": [
+          0,
+          0.0,
+          -0.22
+        ],
+        "rotation": [
+          -0.9,
+          0,
+          0
+        ],
+        "action": "swallow"
+      },
+      {
+        "t": 4.5,
+        "position": [
+          0,
+          0.0,
+          -0.22
+        ],
+        "rotation": [
+          -0.9,
+          0,
+          0
+        ]
+      },
+      {
+        "t": 5.0,
+        "position": [
+          0.22,
+          -0.2,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
   }
 ]

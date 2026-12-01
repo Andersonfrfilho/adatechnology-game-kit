@@ -4,7 +4,7 @@
  * An `ItemDef` is a real-world thing (a can of beans, a hammer, a jacket) with its true size and weight; the rest of the fields are optional groups that
  * only the categories that need them fill (nutrition for food, protection for clothing, carry for bags). Units: metres, kilograms, litres, days.
  */
-import type { BodySlot, SealSpec } from '@adatechnology/game-contracts'
+import type { BodySlot, ItemTool, SealSpec } from '@adatechnology/game-contracts'
 import type { ItemDef as BaseItemDef } from '@adatechnology/game-interactables'
 
 import type { RecipeDef } from './recipe-types'
@@ -126,7 +126,11 @@ export interface ItemDef extends BaseItemDef {
   weapon?: string
   /** Id of the liquid (`game-fluids`) when the item holds one. */
   fluid?: { liquid: string; liters: number }
+  /** What it holds to the brim when it is a vessel (a bucket, a cup); `fluid` is what it holds now. */
+  container?: { readonly capacityLiters?: number }
   uses?: readonly string[]
+  /** What it works as for an object's uses (`ITEM_TOOLS` of game-contracts): a `plunger` pumps a clogged toilet. */
+  tools?: readonly ItemTool[]
   finds?: { places: readonly PlaceTag[] }
   /** Battery-like items: share of the charge lost per month. */
   charge?: { lossPerMonth: number }

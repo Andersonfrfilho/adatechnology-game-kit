@@ -2246,6 +2246,9 @@ importers:
       '@adatechnology/game-physics':
         specifier: workspace:^
         version: link:../game-physics
+      '@adatechnology/game-player':
+        specifier: workspace:^
+        version: link:../game-player
       '@adatechnology/game-render-three':
         specifier: workspace:^
         version: link:../game-render-three

@@ -13,6 +13,7 @@ import {
   walkGait,
 } from '@adatechnology/game-characters'
 import type { GaitProfile, PoseClip, PoseClipEvent, PoseClipRegistry } from '@adatechnology/game-characters'
+import { PLUNGE_STROKE_SECONDS } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import preset from '../presets/player-avatar.json'
@@ -50,6 +51,9 @@ const RUN_BOB = 0.05
 const REST_ARM_Z = 0.18 // outward carrying angle: clears hips and pelvis comfortably
 const CROUCH = { thigh: -0.95, thighWalk: 0.3, shin: 1.9, lean: 0.25, drop: -0.35 } // :29, :66, :71
 const AIMED = { shoulder: -1.42, perAim: 0.85, swing: 0.02, zRight: -0.54, zLeft: 0.36, elbowRight: -0.04, elbowLeft: -0.12 } // :45, :47
+/** Hands together before the pelvis, the head down (peeing standing); bent over the bowl with both hands on a plunger's handle, low enough for its cup to reach the bowl's water, pumping. */
+const RELIEVE = { arm: -0.1, armZ: -0.55, elbow: -0.6, head: 0.32, lean: 0.05 }
+const PLUNGE = { arm: -0.72, armStroke: 0.16, armZ: -0.45, elbow: -0.55, elbowStroke: 0.35, lean: 0.55, leanStroke: 0.06, head: 0.3, knee: 0.4, kneeStroke: 0.12, drop: -0.06 }
 const SIT = { thigh: -1.5, lean: -0.08, arm: -0.45, armZ: 0.12, elbow: -0.75 }
 const LIE = { knee: 0.08, armZ: 0.12, elbow: -0.1 }
 const DOWN = { thighWalk: 0.5, shinSwing: 0.85, shinBend: 1.3, armHigh: -2.8, armLow: -0.35, armWave: 0.3, armZ: 0.5, armZWave: 0.3, tilt: 1.5, roll: 0.3, hipY: 0.16, hipZ: 0.6, hipZFlip: 1.2 } // :29-:47, :74
@@ -85,6 +89,12 @@ export type PlayerAvatarOptions = {
 }
 
 export type AvatarEvent = PoseClipEvent & { clip: string }
+
+/** A body using a fixture standing (`AvatarUpdate.fixture`). */
+export type AvatarFixturePose = { readonly pose: 'relieve_stand' | 'plunge'; readonly time: number; readonly progress: number }
+
+/** Seconds of one push and pull of a plunger, the contracts' own: the strokes drawn are the ones the toilet counts. */
+export { PLUNGE_STROKE_SECONDS }
 
 export type AvatarItemUsePose = {
   readonly id: string
@@ -127,16 +137,22 @@ export type AvatarUpdate = {
   /** Hands on a piece of furniture: `grip` closes on it with `progress`, `push` walks with it, `strain` strains against what does not give. */
   push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null
   /**
-   * On a seat: `surface` is the height (metres above the feet) of what the body rests on. `sit` puts the hip joint above it by the body's own thigh, the legs forward;
+   * On a seat (`recline`: the backrest's lean back from upright, radians, which the trunk takes): `surface` is the height (metres above the feet) of what the body rests on. `sit` puts the hip joint above it by the body's own thigh, the legs forward;
    * `lie` lays the body face up on it, the pelvis there and the head behind the facing. `progress` goes 0 (on the feet) to 1 (seated): sitting down and getting up
    * pass through it, and lying down sits first and then lies back. Default 1.
    */
-  seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number } | null
+  seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null
   /**
    * A hand on a door, lid or drawer: `reach` to the handle, `swing` with it (`pull` toward the body or pushed away), `release` back, `rattle` on a locked one.
    * `height` is the hand over the feet, metres (a fridge handle, a car door, a low drawer).
    */
   door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null
+  /**
+   * Using a fixture standing (`ControlBodyAction` of game-contracts, the seated ones are `seat`): `relieve_stand` faces a toilet with the hands together before the
+   * pelvis and the head a little down (discreet: no more than the posture); `plunge` holds a plunger's handle in both hands before the body and pumps it down and up,
+   * a stroke every `PLUNGE_STROKE_SECONDS`. `time` is the seconds since it began, `progress` 0 to 1 of its length (the body eases in and out of it).
+   */
+  fixture?: AvatarFixturePose | null
   /**
    * How fast a clip plays against `dt`: the world's time scale when the body walks in real time but the world is slowed (a strike and the tool it swings stay on one clock, so a
    * shovelful's body and blade move together in slow motion). Default 1.
@@ -161,6 +177,8 @@ export type PlayerAvatar = {
   rig: RichRig
   /** Declared standing skull-top height in metres (Spec 012 R2/R3). */
   readonly heightMetres: number
+  /** The body's sex, from its spec (`fem`): how it uses a toilet. */
+  readonly sex: 'male' | 'female'
   /** What the body wears, read from the body itself. */
   readonly colors: PlayerAvatarColors
   /** The three.js namespace the body was made with, so what is made to fit it (the first-person arms) uses the same one. */
@@ -521,6 +539,42 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     }
   }
 
+  /** A fixture used standing (`AvatarUpdate.fixture`): eased in over the first fifth and out over the last tenth of its length. */
+  const fixturePose = (fixture: AvatarFixturePose): PoseTargets => {
+    const on = clamp(Math.min(fixture.progress * 5, (1 - fixture.progress) * 10), 0, 1)
+    if (fixture.pose === 'relieve_stand') {
+      return {
+        armR: RELIEVE.arm * on,
+        armL: RELIEVE.arm * on,
+        armRz: REST_ARM_Z + (RELIEVE.armZ - REST_ARM_Z) * on,
+        armLz: -REST_ARM_Z - (RELIEVE.armZ - REST_ARM_Z) * on,
+        elbR: -0.12 + (RELIEVE.elbow + 0.12) * on,
+        elbL: -0.12 + (RELIEVE.elbow + 0.12) * on,
+        headX: RELIEVE.head * on,
+        lean: RELIEVE.lean * on,
+      }
+    }
+    const stroke = Math.sin((fixture.time / PLUNGE_STROKE_SECONDS) * TWO_PI) * on
+    const arm = (PLUNGE.arm + PLUNGE.armStroke * stroke) * on
+    const elbow = -0.12 + (PLUNGE.elbow + 0.12 + PLUNGE.elbowStroke * stroke) * on
+    const knee = (PLUNGE.knee + PLUNGE.kneeStroke * stroke) * on
+    return {
+      armR: arm,
+      armL: arm,
+      armRz: REST_ARM_Z + (PLUNGE.armZ - REST_ARM_Z) * on,
+      armLz: -REST_ARM_Z - (PLUNGE.armZ - REST_ARM_Z) * on,
+      elbR: elbow,
+      elbL: elbow,
+      lean: (PLUNGE.lean + PLUNGE.leanStroke * stroke) * on,
+      headX: PLUNGE.head * on,
+      legL: -knee / 2,
+      legR: -knee / 2,
+      kneeL: knee,
+      kneeR: knee,
+      drop: PLUNGE.drop * on - 0.03 * stroke,
+    }
+  }
+
   /** Right-hand carry and item-use poses in third person (`arms[1]` is the puppet's right arm at `-x`, `arms[0]` is the left arm at `+x`). */
   const holdingPose = (gait: number, itemUse?: AvatarItemUsePose | null): PoseTargets => {
     const bob = Math.sin(cycles * TWO_PI) * 0.05 * gait
@@ -665,7 +719,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   }
 
   /** The hip joint over a cushion `surface` metres above the feet; the knee opens until the sole reaches the floor: a low seat sends the shins forward, a high one lets them hang straight down. */
-  const sitPose = (surface: number): PoseTargets => {
+  const sitPose = (surface: number, recline = 0): PoseTargets => {
     const hip = surface + legLengths.sitClearance
     const knee = hip - legLengths.hipBelowTrunk - legLengths.thigh * Math.cos(SIT.thigh)
     const shinFromVertical = Math.acos(clamp(knee / legLengths.shin, 0, 1))
@@ -675,7 +729,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     legR: SIT.thigh,
     kneeL: bend,
     kneeR: bend,
-    lean: SIT.lean,
+    lean: SIT.lean - recline,
     drop: hip - hipHeight,
     armR: SIT.arm,
     armL: SIT.arm,
@@ -714,7 +768,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   /** The pose of a seat `progress` of the way from the pose the body has now (on its feet) to the seated one; lying sits for the first half and lies back in the second. */
   const seatPose = (seat: NonNullable<AvatarUpdate['seat']>): { pose: PoseTargets; lay: number } => {
     const progress = clamp(seat.progress ?? 1, 0, 1)
-    const sitting = sitPose(seat.surface)
+    const sitting = sitPose(seat.surface, seat.recline)
     const lay = seat.pose === 'lie' ? clamp(progress * 2 - 1, 0, 1) : 0
     const toward = seat.pose === 'lie' ? blendPose(sitting, { ...liePose(), drop: 0 }, lay) : sitting
     if (seat.pose === 'lie' && lay > 0) return { pose: { ...toward, drop: (sitting.drop ?? 0) * (1 - lay) }, lay }
@@ -775,6 +829,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     root,
     rig,
     heightMetres,
+    sex: spec.fem === true ? 'female' : 'male',
     colors,
     three: THREE,
     get playing() {
@@ -815,7 +870,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
           animator.setPose(rig, crouchPose(gait))
           bob = rig.fig.position.y - rig.dropBase - CROUCH.drop * heightScale
         }
-        if (state.push) animator.setPose(rig, pushingPose(state.push))
+        if (state.fixture) animator.setPose(rig, fixturePose(state.fixture))
+        else if (state.push) animator.setPose(rig, pushingPose(state.push))
         else if (state.door) animator.setPose(rig, doorPose(state.door))
         else if (state.armed) animator.setPose(rig, armed(state.pitch ?? 0, gait, state.hip ?? 0))
         else if (state.holding || state.itemUse) animator.setPose(rig, holdingPose(gait, state.itemUse))
@@ -852,7 +908,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         const holdRight = isRight && (!!state.holding || !!state.itemUse)
         const holdLeft = !isRight && (state.itemUse?.id === 'open' || state.itemUse?.id === 'close' || state.itemUse?.gripL !== undefined || state.itemUse?.body === 'two_hands')
         const grip =
-          !isRight && state.itemUse?.gripL !== undefined
+          state.fixture?.pose === 'plunge'
+            ? 1.22
+            : !isRight && state.itemUse?.gripL !== undefined
             ? 1.22 * state.itemUse.gripL
             : blow === 'punch'
             ? 1.4

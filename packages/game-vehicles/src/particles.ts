@@ -26,9 +26,10 @@ export type SpawnOptions = {
 /** A burst of particles: the spawn options plus a main direction, speed, spread and how far from the point they start. */
 export type BurstOptions = SpawnOptions & { dir?: Vector3; speed?: number; spread?: number; jitter?: number }
 /** `damage` reads how wrecked the source is (0 intact, 1 wrecked): the smoke of an engine thickens as it is hurt. */
-export type EmitterOptions = { world?: boolean; rate?: number; s?: number; dir?: Vector3 | null; damage?: () => number }
+export type EmitterOptions = { world?: boolean; rate?: number; s?: number; dir?: Vector3 | null; damage?: () => number; /** Seconds the source burns before it goes out (`VehicleEmitter.left`). */ burns?: number }
 import { warnOnce } from '@adatechnology/game-contracts'
-import { PLUME_PUFFS, SmokeCause, smokeCauseOfEmitter, smokePuff, smokeRate } from './engine-smoke'
+import { PLUME_PUFFS, SmokeCause, burnShare, smokeCauseOfEmitter, smokePuff, smokeRate, UNDER_LID, underLid } from './engine-smoke'
+import type { EngineBay } from './engine-smoke'
 import { routedParticleRequest, ROUTED_PARTICLE_TYPES } from './routed-particles'
 import { clamp, hash, smooth } from './util'
 
@@ -67,6 +68,10 @@ export function installParticles(kit: Kit) {
     const N = 16
     const g: number[] = []
     for (let i = 0; i < N * N; i++) g.push(hash(i % N, (i / N) | 0, seed))
+    // the lattice value, outside the noise itself: declared inside it, each sample made a new function (a puddle samples it per vertex per frame)
+    function G(a: number, b: number) {
+      return g[(((a % N) + N) % N) + (((b % N) + N) % N) * N]
+    }
     return function (x: number, y: number) {
       const xi = Math.floor(x)
       const yi = Math.floor(y)
@@ -74,9 +79,6 @@ export function installParticles(kit: Kit) {
       const fy = y - yi
       const sx = fx * fx * (3 - 2 * fx)
       const sy = fy * fy * (3 - 2 * fy)
-      function G(a: number, b: number) {
-        return g[(((a % N) + N) % N) + (((b % N) + N) % N) * N]
-      }
       const a = G(xi, yi) + (G(xi + 1, yi) - G(xi, yi)) * sx
       const b = G(xi, yi + 1) + (G(xi + 1, yi + 1) - G(xi, yi + 1)) * sx
       return a + (b - a) * sy
@@ -372,6 +374,7 @@ export function installParticles(kit: Kit) {
       dir: o.dir || null,
       gap: 0,
       ...(o.damage ? { damage: o.damage } : {}),
+      ...(o.burns !== undefined ? { left: o.burns } : {}),
     }
     c.emitters.push(e)
     return e
@@ -409,34 +412,76 @@ export function installParticles(kit: Kit) {
       life: black ? 3.2 : 2.0,
     })
   }
+  /** A source put under the hood, in the vehicle's space (written over). */
+  const bayPoint = new V3()
+  const flamePoint = new V3()
+  const smokePoint = new V3()
   function tickEmit(c: BuildContext, dt: number) {
     // the engine-bay plume (engine-smoke.ts) is drawn where the puffs go to the host's effects world: the room and the game
     const plume = !!kit.effects?.()
+    let spent = false
     c.emitters.forEach(function (e) {
       if (e.kind === 'exhaust') {
         const h = c.engineHealth == null ? 1 : c.engineHealth
-        if (h <= 0 || c.flipped || c.rollState) return
+        // an engine that is not running burns nothing: a parked vehicle gives no smoke
+        if (!c.engineRunning || h <= 0 || c.flipped || c.rollState) return
         if (h < 0.2) {
           e.gap -= dt
           if (e.gap < -0.5 && c.rand() < dt * 1.5) e.gap = 0.25 + c.rand() * 0.35
           if (e.gap > 0) return
         }
       }
-      e.acc += (plume && e.damage ? smokeRate(e.rate, e.damage()) : e.rate) * dt
+      // a source with fuel to burn burns it: it dies down as the fuel ends and goes out
+      let share = 1
+      if (e.left !== undefined) {
+        e.left -= dt
+        if (e.left <= 0) {
+          spent = true
+          return
+        }
+        share = burnShare(e.left)
+      }
+      e.acc += (plume && e.damage ? smokeRate(e.rate, e.damage()) : e.rate) * share * dt
       while (e.acc >= 1) {
         e.acc -= 1
-        const p = e.world ? e.p.clone() : c.toEffects(e.p)
+        // with the host's effects, what the engine gives off is born under the hood (the bay is a closed space to them: `bayEnclosure`); the kit's own
+        // sprites know no closed space and stay where they always were
+        const lidded = plume && !e.world && e.kind !== 'exhaust' && underLid(c.meta.bay as EngineBay | undefined, e.p, bayPoint)
+        const p = e.world ? e.p.clone() : c.toEffects(lidded ? bayPoint : e.p)
+        let scatterX = 0
+        let scatterZ = 0
         if (e.kind !== 'exhaust') {
-          p.x += (c.rand() - 0.5) * 0.15
-          p.z += (c.rand() - 0.5) * 0.15
+          scatterX = (c.rand() - 0.5) * 0.15
+          scatterZ = (c.rand() - 0.5) * 0.15
+          p.x += scatterX
+          p.z += scatterZ
         }
         if (e.kind === 'fire') {
-          kit.spawn(c, 'fire', p, new V3((c.rand() - 0.5) * 0.3, 1.1 + c.rand() * 0.8, (c.rand() - 0.5) * 0.3), {
-            s: (0.45 + c.rand() * 0.45) * e.s,
-            life: 0.55 + c.rand() * 0.35,
-          })
+          const rise = new V3((c.rand() - 0.5) * 0.3, 1.1 + c.rand() * 0.8, (c.rand() - 0.5) * 0.3)
+          const size = (0.45 + c.rand() * 0.45) * e.s
+          const life = 0.55 + c.rand() * 0.35
+          // a flame is born at its full size: in the bay, all of it is born under the hood (smoke is born small, `UNDER_LID` is enough for it)
+          // and it is no bigger than the bay it burns in
+          let at = p
+          let across = size
+          const bay = c.meta.bay as EngineBay | undefined
+          if (plume && !e.world && bay) {
+            const fit = Math.min(size, Math.max(0, bay.top - bay.floor - UNDER_LID))
+            if (underLid(bay, e.p, flamePoint, fit)) {
+              across = fit
+              at = c.toEffects(flamePoint)
+              at.x += scatterX
+              at.z += scatterZ
+            }
+          }
+          kit.spawn(c, 'fire', at, rise, { s: across, life })
           if (c.rand() < 0.45) {
-            if (plume) spawnSmokePuff(c, SmokeCause.FIRE, e.s, p.clone().add(new V3(0, 0.5 * e.s, 0)))
+            if (plume) {
+              // half a metre over the flame, unless that is over the hood: then with the flame, under it
+              const over = e.world ? null : smokePoint.set(e.p.x, e.p.y + 0.5 * e.s, e.p.z)
+              const held = over !== null && underLid(c.meta.bay as EngineBay | undefined, over, smokePoint)
+              spawnSmokePuff(c, SmokeCause.FIRE, e.s, lidded || held ? c.toEffects(held ? smokePoint : bayPoint) : p.clone().add(new V3(0, 0.5 * e.s, 0)))
+            }
             else kit.spawn(c, 'smoke', p.clone().add(new V3(0, 0.7 * e.s, 0)), new V3(0, 1.0, 0), { variant: 'black', s: 0.9 * e.s, life: 3.2 })
           }
           if (c.rand() < 0.15)
@@ -463,6 +508,15 @@ export function installParticles(kit: Kit) {
         }
       }
     })
+    // what burnt out leaves the list, in place: nothing is made on the frames where nothing ended
+    if (spent) {
+      let kept = 0
+      for (let i = 0; i < c.emitters.length; i++) {
+        const e = c.emitters[i]!
+        if (e.left === undefined || e.left > 0) c.emitters[kept++] = e
+      }
+      c.emitters.length = kept
+    }
   }
 
   const shared = {

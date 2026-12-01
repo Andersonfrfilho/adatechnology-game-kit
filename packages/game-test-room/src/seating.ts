@@ -57,6 +57,8 @@ export type SeatingOptions = {
 export type Seating = {
   /** Sits on `objectId` (default: the aimed thing), on `seatId` (default: the seat nearest the player, of `pose` when the thing has one). Null when there is no seat there. */
   sit(objectId?: string, seatId?: string, pose?: ItemSeat['pose']): RoomSeat | null
+  /** Whether `objectId` has a seat the player can sit on: `seatId`, or any. */
+  has(objectId: string, seatId?: string): boolean
   /** Sits on a seat a module hands the room (`ModuleHost.seating`); `onStand` is called once when the player gets up. */
   sitOn(holder: SeatHolder | HostSeatHolder, seatId: string, onStand?: () => void): RoomSeat | null
   /** Starts getting up at the seat's exit; false when not seated or the exit is blocked. */
@@ -76,7 +78,7 @@ export type Seating = {
   /** The yaw the body faces: the seat's while seated, the view's on its feet, eased between. */
   bodyYaw(viewYaw: number): number
   /** What the body is told of the seat (`RoomAvatarState.seat`), the surface measured from the feet drawn at `feet`; null on its feet. */
-  bodySeat(feet: number): { readonly pose: ItemSeat['pose']; readonly surface: number; readonly progress: number } | null
+  bodySeat(feet: number): { readonly pose: ItemSeat['pose']; readonly surface: number; readonly progress: number; readonly recline?: number } | null
   /** The third-person boom's pitch: seated it stays over the body (a boom under the seat would look up through the furniture), eased in with the seat. */
   boomPitch(viewPitch: number): number
   /** The seating a module gets (`ModuleHost.seating`). */
@@ -157,6 +159,21 @@ export function createSeating(o: SeatingOptions): Seating {
     o.onSit?.(current)
     return current
   }
+  /** A seat that moves (the seat of a vehicle driven) takes the seated body with it: the hips, the facing, the floor under the feet and the view turn with the holder. */
+  const follow = (): void => {
+    if (!current || !phase) return
+    const holder = holderOf(current.objectId)
+    const seat = seatOf(current)
+    if (!holder || !seat) return
+    const hips = toWorld(holder.root, seat.pos)
+    const facing = yawOf(holder.root) + seat.ry + Math.PI
+    const turn = facing - current.facing
+    const rise = hips[1] - current.hips[1]
+    if (!turn && !rise && hips[0] === current.hips[0] && hips[2] === current.hips[2]) return
+    current = { ...current, hips, facing }
+    phase.floor += rise
+    player.setPose(seatedEye(current, phase.floor), player.yaw + turn, player.pitch)
+  }
   /** The seat is gone under the player: on its feet where it is, at once. */
   const dropOff = (): void => {
     const left = current
@@ -173,6 +190,10 @@ export function createSeating(o: SeatingOptions): Seating {
       if (!holder) return null
       const seat = seatId ? holder.seats.find((s) => s.id === seatId) : nearest(holder, pose)
       return seat ? begin(holder, seat) : null
+    },
+    has(objectId, seatId) {
+      const seats = holderOf(objectId)?.seats ?? []
+      return seatId ? seats.some((s) => s.id === seatId) : seats.length > 0
     },
     sitOn(holder, seatId, onStand) {
       const seat = holder.seats.find((s) => s.id === seatId)
@@ -218,6 +239,7 @@ export function createSeating(o: SeatingOptions): Seating {
         else hold()
         return
       }
+      follow()
       const [walkX, walkZ] = player.walkIntent
       if (walkX || walkZ || player.keys.has('Space')) {
         seating.stand()
@@ -248,7 +270,9 @@ export function createSeating(o: SeatingOptions): Seating {
     },
     bodySeat(feet) {
       const motion = seating.motion
-      return motion ? { pose: motion.pose, surface: motion.surface - feet, progress: motion.progress } : null
+      if (!motion) return null
+      const recline = current ? seatOf(current)?.recline : undefined
+      return { pose: motion.pose, surface: motion.surface - feet, progress: motion.progress, ...(recline ? { recline } : {}) }
     },
     boomPitch(viewPitch) {
       const motion = seating.motion
@@ -258,7 +282,7 @@ export function createSeating(o: SeatingOptions): Seating {
       sit: (holder, seatId, onStand) => seating.sitOn(holder, seatId, onStand) !== null,
       stand: () => seating.stand(),
       get current() {
-        return current ? { objectId: current.objectId, seatId: current.seatId, pose: current.pose } : null
+        return current ? { objectId: current.objectId, seatId: current.seatId, pose: current.pose, progress: seating.motion?.progress ?? 1 } : null
       },
     },
   }

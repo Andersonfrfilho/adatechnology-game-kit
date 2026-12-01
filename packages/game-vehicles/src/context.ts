@@ -66,6 +66,8 @@ export function installContext(kit: Kit) {
     declare _explicitDoors: DoorOpening[]
     declare _noCabinRayObjs: Set<Object3D>
     declare flipped: boolean
+    /** The engine is running: the exhaust smokes only then. The kit builds a vehicle idling (its showcase, and what the teams' records hold); a vehicle placed in a world (`createVehicleDestructible`) is parked until who drives it says the engine runs. */
+    declare engineRunning: boolean
     declare rollState: RollState | null
     declare quads: GlassQuad[]
     declare zoneDefs: ZoneDef[]
@@ -107,6 +109,7 @@ export function installContext(kit: Kit) {
       this.hood = null
       this.rollState = null
       this.flipped = false
+      this.engineRunning = true
       this.time = 0
       this.rand = rng(seed || 7)
     }

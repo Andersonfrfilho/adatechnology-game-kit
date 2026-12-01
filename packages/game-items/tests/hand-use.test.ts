@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { aimHandUse, createHandUse, HAND_USE_REACH, HAND_USES, handUseOf } from '../src'
+import { aimHandUse, createHandUse, HAND_USE_ARM, HAND_USE_SHOULDER, HAND_USES, handUseOf } from '../src'
 
 describe('hand uses', () => {
   it('starts and ends every use at the hand rest, with keys in order inside the duration', () => {
@@ -37,6 +37,16 @@ describe('hand uses', () => {
     expect(handUseOf('use_hygiene')?.body).toBe('two_hands')
   })
 
+  it('washes the dishes with both hands low at the sink, scrubbing three times, and holds a cup still under the tap to fill it', () => {
+    const lowest = (id: string): number => Math.min(...handUseOf(id)!.keys.map((key) => key.position[1]))
+    expect(handUseOf('wash_dishes')?.body).toBe('two_hands')
+    expect(handUseOf('fill_cup')?.body).toBe('hand')
+    expect(lowest('wash_dishes')).toBeLessThan(-0.5)
+    expect(lowest('fill_cup')).toBeLessThan(-0.5)
+    expect(handUseOf('wash_dishes')!.keys.filter((key) => key.action === 'scrub')).toHaveLength(3)
+    expect(handUseOf('drink')?.body).toBe('mouth')
+  })
+
   it('switches a flashlight, lights a lighter, talks on a radio and turns a key, each at its own action', () => {
     const actionsOf = (id: string): string[] => {
       const player = createHandUse(handUseOf(id)!)
@@ -60,7 +70,11 @@ describe('hand uses', () => {
     expect(firstReach.position.map((n) => +n.toFixed(6))).toEqual([...lock])
     expect(aimed.keys[0]!.position).toEqual(def.keys[0]!.position)
     const far = aimHandUse(def, [0, 0, -3]).keys.find((key) => key.reach)!
-    expect(Math.hypot(...far.position)).toBeCloseTo(HAND_USE_REACH, 6)
+    // the reach is the arm's, from the shoulder: farther forward and down than the old arm's length from the eye
+    const [sx, sy, sz] = HAND_USE_SHOULDER
+    expect(Math.hypot(far.position[0] - sx, far.position[1] - sy, far.position[2] - sz)).toBeCloseTo(HAND_USE_ARM, 6)
+    const sink = aimHandUse(def, [0.05, -0.55, -0.45]).keys.find((key) => key.reach)!
+    expect(sink.position).toEqual([0.05, -0.55, -0.45])
     expect(aimHandUse(handUseOf('eat_food')!, lock)).toBe(handUseOf('eat_food'))
   })
 

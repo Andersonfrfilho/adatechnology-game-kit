@@ -97,12 +97,14 @@ export interface BlockedTest {
    * only what the physics world has no body for (`bodiless`), or `none`.
    */
   readonly blocked: (x: number, z: number, radius: number, feet: number, footing: FootingKind) => boolean
+  /** The same without the arena's edge: what is in the way at (x, z), wherever that is (an area laid beyond the arena has no edge to keep a body inside). */
+  readonly obstructed: (x: number, z: number, radius: number, feet: number, footing: FootingKind) => boolean
 }
 
 export const createBlockedTest = (o: LocomotionContext): BlockedTest => {
   const outside = (x: number, z: number): boolean => Math.abs(x) > o.limit - PLAYER_RADIUS || Math.abs(z) > o.limit - PLAYER_RADIUS
-  const blocked = (x: number, z: number, radius: number, feet: number, footing: FootingKind): boolean => {
-    if (outside(x, z)) return true
+  const blocked = (x: number, z: number, radius: number, feet: number, footing: FootingKind): boolean => outside(x, z) || obstructed(x, z, radius, feet, footing)
+  const obstructed = (x: number, z: number, radius: number, feet: number, footing: FootingKind): boolean => {
     for (const c of o.colliders) if (x > c[0] - radius && x < c[2] + radius && z > c[1] - radius && z < c[3] + radius) return true
     // a blocker with its body in the world is left to the body only where the world moves the feet (`bodiless`: the walker's intent); a move the room places
     // itself (`moveBy`: a scripted walk, a teleport the world cannot stop) and `canStand` hold it too, or the house wall is walked through
@@ -110,7 +112,7 @@ export const createBlockedTest = (o: LocomotionContext): BlockedTest => {
     if (footing === 'none' || !o.footing) return false
     return footing === 'bodiless' ? o.footing(x, z, radius, feet, true).blocked : o.footing(x, z, radius, feet).blocked
   }
-  return { outside, blocked }
+  return { outside, blocked, obstructed }
 }
 
 /** Shares of the radius tried, widest first, to measure how deep something has come into a body. */

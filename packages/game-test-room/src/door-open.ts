@@ -41,6 +41,8 @@ const ARRIVED = 0.05
 /** How fast the head turns to the handle (share per second). */
 const TURN_RATE = 8
 const MAX_WALK_SECONDS = 1.5
+/** A walk that ends further than this from where the handle is taken from did not get there, metres (an arm bends that much). */
+const STOPPED_SHORT = 0.35
 const APPROACH_SPEED = 3
 /** How far over the floor a leaf swings (the gap under a door). */
 const FLOOR_GAP = 0.03
@@ -271,12 +273,12 @@ export function createRoomDoors(options: RoomDoorOptions): RoomDoors {
     player.setPose([player.x, eye.y, player.z], player.yaw + dYaw * k, player.pitch + (pitch - player.pitch) * k)
   }
   /** The player steps toward where the handle is taken from. Answers true once there, or when nothing more can be gained (in the way, or walking too long). */
-  const approach = (handle: THREE_NS.Vector3, hinge: THREE_NS.Vector3 | null, slide: boolean, pushed: PushStand | null, dt: number, walked: number): boolean => {
+  const approach = (handle: THREE_NS.Vector3, hinge: THREE_NS.Vector3 | null, slide: boolean, pushed: PushStand | null, dt: number, walked: number, walkSeconds = MAX_WALK_SECONDS): boolean => {
     const [x, z] = standFor(handle, hinge, slide, pushed)
     const dx = x - player.x
     const dz = z - player.z
     const d = Math.hypot(dx, dz)
-    if (d < ARRIVED || walked > MAX_WALK_SECONDS) return true
+    if (d < ARRIVED || walked > walkSeconds) return true
     const go = Math.min(d, APPROACH_SPEED * dt)
     if (go < 1e-4) return false
     const x0 = player.x
@@ -533,9 +535,17 @@ export function createRoomDoors(options: RoomDoorOptions): RoomDoors {
           const hinge = r.reach.hinge?.()
           r.walked += dt
           const g = new THREE.Vector3(h[0], h[1], h[2])
-          r.there = approach(g, hinge ? new THREE.Vector3(hinge[0], hinge[1], hinge[2]) : null, false, r.reach.pull === false ? { goalAt: null } : null, dt, r.walked)
+          r.there = approach(g, hinge ? new THREE.Vector3(hinge[0], hinge[1], hinge[2]) : null, false, r.reach.pull === false ? { goalAt: null } : null, dt, r.walked, r.reach.walkSeconds)
           face(g, dt)
           if (r.there) r.time = 0
+          // the walk ended short of where the handle is taken from (something in the way, the walk ran out): a hand grips nothing it did not get to
+          if (r.there && r.reach.onMiss) {
+            const [sx, sz] = standFor(g, hinge ? new THREE.Vector3(hinge[0], hinge[1], hinge[2]) : null, false, r.reach.pull === false ? { goalAt: null } : null)
+            if (Math.hypot(sx - player.x, sz - player.z) > STOPPED_SHORT) {
+              reaching = null
+              r.reach.onMiss()
+            }
+          }
         } else if (r.phase === 'reach') {
           r.progress = Math.min(1, r.time / rules.reachSeconds)
           if (r.progress >= 1) {

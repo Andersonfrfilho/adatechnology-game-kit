@@ -2488,5 +2488,15 @@
       0.553
     ],
     "scale": 0.092308
+  },
+  {
+    "id": "plunger",
+    "teamId": "desentupidor",
+    "teamBox": [
+      1.4,
+      5.5,
+      1.4
+    ],
+    "scale": 0.1
   }
 ]

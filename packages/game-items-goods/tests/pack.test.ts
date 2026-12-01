@@ -10,12 +10,17 @@ const ids = GOODS_ITEMS.map((item) => item.id)
 describe('the goods pack', () => {
   it('is a valid catalog for createItems, alone and through createGoodsItems', () => {
     expect(createItems({ packs: [goodsPack] }).items.size).toBe(GOODS_ITEMS.length)
-    expect(catalog.items.size).toBe(330)
+    expect(catalog.items.size).toBe(331)
     expect(catalog.categories.size).toBe(14 + 3)
     expect(catalog.places.size).toBe(24)
     expect(catalog.containers.size).toBe(17)
     expect(catalog.recipes.size).toBe(33)
     expect(catalog.useEffects).toHaveLength(13)
+  })
+
+  it('says what an item works as by its tools, never by its id: the plunger is the only plunger', () => {
+    expect(catalog.get('plunger').tools).toEqual(['plunger'])
+    expect(catalog.list().filter((item) => item.tools?.includes('plunger')).map((item) => item.id)).toEqual(['plunger'])
   })
 
   it('has unique, English, snake_case ids', () => {

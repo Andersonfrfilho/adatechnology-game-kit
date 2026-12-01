@@ -31,13 +31,17 @@ function texturesOf(material: THREE_NS.Material, out: Set<THREE_NS.Texture>): vo
   if (uniforms) for (const u of Object.values(uniforms)) if (isTexture(u?.value)) out.add(u.value)
 }
 
-function collect(roots: readonly THREE_NS.Object3D[]): { geometries: Set<Disposable>; materials: Set<THREE_NS.Material>; textures: Set<THREE_NS.Texture>; skeletons: Set<{ dispose(): void }> } {
+const isInstanced = (o: THREE_NS.Object3D): o is THREE_NS.InstancedMesh => (o as { isInstancedMesh?: boolean }).isInstancedMesh === true
+
+function collect(roots: readonly THREE_NS.Object3D[]): { geometries: Set<Disposable>; materials: Set<THREE_NS.Material>; textures: Set<THREE_NS.Texture>; skeletons: Set<{ dispose(): void }>; instanced: Set<THREE_NS.InstancedMesh> } {
   const geometries = new Set<Disposable>()
   const materials = new Set<THREE_NS.Material>()
   const textures = new Set<THREE_NS.Texture>()
   const skeletons = new Set<{ dispose(): void }>()
+  const instanced = new Set<THREE_NS.InstancedMesh>()
   for (const root of roots) {
     root.traverse((object) => {
+      if (isInstanced(object)) instanced.add(object)
       const o = object as unknown as Owner
       if (o.geometry && typeof o.geometry.dispose === 'function') geometries.add(o.geometry)
       if (o.skeleton && typeof o.skeleton.dispose === 'function') skeletons.add(o.skeleton)
@@ -49,7 +53,7 @@ function collect(roots: readonly THREE_NS.Object3D[]): { geometries: Set<Disposa
       }
     })
   }
-  return { geometries, materials, textures, skeletons }
+  return { geometries, materials, textures, skeletons, instanced }
 }
 
 const marked = new WeakSet<object>()
@@ -64,7 +68,8 @@ export function markShared<T extends object>(...resources: T[]): T[] {
 const shared = (r: { userData?: Record<string, unknown> }): boolean => r.userData?.shared === true || marked.has(r)
 
 /**
- * Free the GPU side of trees taken out of the scene: their geometries, materials, textures (maps and shader uniforms) and skeletons. three.js keeps a removed
+ * Free the GPU side of trees taken out of the scene: their geometries, materials, textures (maps and shader uniforms), skeletons and the per-instance buffers of
+ * their instanced meshes. three.js keeps a removed
  * mesh's buffers, programs and textures on the GPU (and the JS objects in its caches) until `dispose()`, so every object a game removes without this stays
  * in memory for good. A resource marked `userData.shared = true`, or still used by a tree in `keep`, is left alone. Disposing a resource that is used again
  * later is safe: three.js uploads it again on the next draw.
@@ -111,6 +116,8 @@ export function releaseObject3D(roots: THREE_NS.Object3D | readonly THREE_NS.Obj
     report.textures++
   }
   for (const s of found.skeletons) s.dispose()
+  // an instanced mesh keeps its per-instance buffers (matrices, colours) on the GPU until its own dispose, apart from its geometry's
+  for (const mesh of found.instanced) mesh.dispose()
   return report
 }
 

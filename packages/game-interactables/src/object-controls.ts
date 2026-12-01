@@ -8,7 +8,7 @@ import type { ItemControl, ItemControlResult, ItemControls, ItemControlsHost } f
 
 import { createUses } from './object-uses'
 import type { UsesState } from './object-uses'
-import type { Action, ActiveEmitter, Interactable, InteractablesLocale, ObjectSpec, Strings, Vec3 } from './types'
+import type { Action, ActiveEmitter, Interactable, InteractablesLocale, ObjectSpec, Strings, Vec3, WorldState } from './types'
 import { createWorld } from './world'
 
 /** The id the object has in its own world. */
@@ -38,6 +38,10 @@ export interface ObjectControlsState extends UsesState {
 
 export interface ObjectControls extends ItemControls {
   state(): ObjectControlsState
+  /** What the object is now as plain JSON (its world's `serialize`: parts, devices, water, a toilet's drain), for a save. */
+  serialize(): WorldState
+  /** Puts the object back where `serialize` found it. */
+  load(state: WorldState): void
 }
 
 const PLUG_FALLBACK: Vec3 = [0, 0.3, 0]
@@ -64,7 +68,7 @@ export function createObjectControls(options: ObjectControlsOptions): ObjectCont
     onEvent: (event) => {
       if (event.type === 'message') said.push(event.text)
       if (event.type === 'part' && event.object === CONTROLLED_OBJECT) forwardPart(event.part, event.target >= 0.5)
-      if (event.type === 'fixture' && event.object === CONTROLLED_OBJECT && event.flowing) uses.flushed(event.fixture)
+      if (event.type === 'fixture' && event.object === CONTROLLED_OBJECT && event.flowing) uses.flushed(event.fixture, host ?? undefined)
     },
   })
   /** A part the world moved goes to the host, once per change of where it is headed. */
@@ -113,7 +117,7 @@ export function createObjectControls(options: ObjectControlsOptions): ObjectCont
     update(dt, lent) {
       lend(lent)
       world.update(dt)
-      uses.update(dt)
+      uses.update(dt, lent)
     },
     state() {
       const screens = (spec.devices ?? [])
@@ -122,7 +126,10 @@ export function createObjectControls(options: ObjectControlsOptions): ObjectCont
       const emitters = world.emitters().filter((e) => e.object === CONTROLLED_OBJECT && e.kind !== 'water')
       return { ...uses.state(), screens, emitters }
     },
+    serialize: () => world.serialize(),
+    load: (state) => world.load(state),
     dispose() {
+      uses.dispose(host ?? undefined)
       host = null
       world.remove(CONTROLLED_OBJECT)
       world.remove(MAINS)
