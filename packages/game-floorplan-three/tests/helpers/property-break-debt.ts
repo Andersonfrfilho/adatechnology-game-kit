@@ -18,9 +18,11 @@
  *
  * Since furniture gives by its frame, a fall that is starting does not sleep and a cylinder on its side is not pushed as a balancing act (spec 023, 2026-11-30): 18 no
  * longer leaves something floating (still `rise`). Only the 24 cases the suite runs were measured again; the rest of the 200 were not.
+ *
+ * Since debris still on its first way through the air holds nothing that comes across it (`pileUnder`, 2026-12-01; found on case 13, a wardrobe, once MDF and
+ * plywood give by their frame: a chip stood on each scrap it flew over, 30 cm up): 2 no longer rises. Only the 24 cases the suite runs were measured again.
  */
 export const KNOWN: Readonly<Record<string, string>> = {
-  2: 'rise · filing_cabinet',
   10: 'rise · gas_cylinder',
   18: 'rise · kitchen_cabinet',
   22: 'floating · pool_small',
