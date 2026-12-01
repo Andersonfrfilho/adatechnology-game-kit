@@ -37,6 +37,18 @@ export const roomWithVehicles = (locale = 'pt-BR', fleet: Fleet = 'whole'): { ro
 }
 
 /**
+ * The same room with the whole fleet, loaded a vehicle at a time (`loadModuleAsync`): the fleet's builds hold the thread for most of a minute in one go, past
+ * vitest's 60 s RPC timeout on a loaded CI runner; between two vehicles the worker reads vitest's replies.
+ */
+export const roomWithFleet = async (locale = 'pt-BR'): Promise<{ room: TestRoom; module: VehiclesModule }> => {
+  const room = roomOf(locale)
+  const module = createVehiclesTestModule({ fleet: defaultVehicleFleet(), locale, document: fakeDocument as never, three: THREE })
+  const report = await room.loadModuleAsync(module as never, breathe)
+  expect(report.problems).toEqual([])
+  return { room, module }
+}
+
+/**
  * Lets the worker read vitest's replies before the next long synchronous stretch: vitest gives up on a report it has not heard back from in
  * 60 s, and a reply that lands while a build holds the thread is read only once the thread is free (`setImmediate` runs after the I/O poll).
  */
