@@ -165,13 +165,13 @@ describe('arm joints with every weapon: bend at the joints, inside the human ran
       for (const side of ['R', 'L'] as const) {
         const w = worst[side]
         const where = `${side} hand at ${w.frame}: flexion ${w.flexion.toFixed(0)}°, deviation ${w.deviation.toFixed(0)}°, elbow ${w.elbow.toFixed(0)}°`
+        if (process.env.ARM_JOINTS_REPORT) console.log(`ARMJ ${camera} ${body.name} ${id} ${side} palm ${(w.palm * 100).toFixed(1)} cm @${w.palmFrame} steady ${(w.steadyPalm * 100).toFixed(1)} cm @${w.steadyPalmFrame} turn ${w.turn.toFixed(0)}° (twist ${w.twist.toFixed(0)}°) @${w.turnFrame}`)
         expect(w.reach, `the wrist bends past its range (${where})`).toBeLessThanOrEqual(1.001)
         expect(w.elbow, `the elbow folds past its range (${where})`).toBeLessThanOrEqual(ARM_JOINT_LIMITS.elbowFlexion * DEGREES + 0.1)
         expect(w.joint, `the forearm does not end at the hand's wrist (${where})`).toBeLessThan(0.002)
-        // the weapon hand keeps the turn of its grip, in both views (the support hand's grip on a forend and a palm out of reach are measured, not yet held: the next pull request)
+        // each hand keeps the turn of its grip, in both views: the support hand's palm up under a forend too (the elbow goes round under the gun so the forearm's turn stays in its range)
         if (side === 'R') expect(w.steadyPalm, `the weapon hand's palm is off its grip (${side} hand at ${w.steadyPalmFrame}: ${(w.steadyPalm * 100).toFixed(1)} cm)`).toBeLessThan(0.02)
-        if (side === 'R') expect(w.turn, `the weapon hand turns off its grip (${side} hand at ${w.turnFrame}: ${w.turn.toFixed(0)}°, ${w.twist.toFixed(0)}° about the knuckles)`).toBeLessThanOrEqual(15)
-        if (process.env.ARM_JOINTS_REPORT) console.log(`ARMJ ${camera} ${body.name} ${id} ${side} palm ${(w.palm * 100).toFixed(1)} cm @${w.palmFrame} steady ${(w.steadyPalm * 100).toFixed(1)} cm @${w.steadyPalmFrame} turn ${w.turn.toFixed(0)}° (twist ${w.twist.toFixed(0)}°) @${w.turnFrame}`)
+        expect(w.turn, `the ${side === 'R' ? 'weapon' : 'support'} hand turns off its grip (${side} hand at ${w.turnFrame}: ${w.turn.toFixed(0)}°, ${w.twist.toFixed(0)}° about the knuckles)`).toBeLessThanOrEqual(15)
       }
     }, 120000)
   }

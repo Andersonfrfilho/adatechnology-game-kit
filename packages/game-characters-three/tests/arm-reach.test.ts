@@ -259,6 +259,34 @@ describe('the elbow goes round to keep the hand on its grip, smoothly', () => {
     expect(worstElbow).toBeLessThan(0.02)
     expect(worstTurn).toBeLessThan(3 * (Math.PI / 180))
   })
+
+  it('the support hand palm up under a forend: the elbow goes round under the gun without a jump as the hold sweeps up and down', () => {
+    const avatar = standing()
+    // the HandPose frame of a left palm up under a forend: the fingers to the right across the gun, the back of the hand down, the thumb forward along its left
+    const palmUp = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, -1)))
+    const forend = (pitch: number): HandPose => {
+      avatar.root.updateMatrixWorld(true)
+      const shoulder = (avatar.rig.arms[1]!.g as unknown as THREE.Object3D).getWorldPosition(new THREE.Vector3())
+      const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitch)
+      const at = new THREE.Vector3(0.06, -0.06, -0.5).applyQuaternion(turn).add(shoulder)
+      const quaternion = palmUp.clone().premultiply(turn)
+      return { position: [at.x, at.y, at.z], quaternion: [quaternion.x, quaternion.y, quaternion.z, quaternion.w] }
+    }
+    const elbowL = avatar.rig.arms[0]!.el as unknown as THREE.Object3D
+    let previous: THREE.Vector3 | null = null
+    let worst = 0
+    for (let frame = 0; frame <= 120; frame++) {
+      const pitch = -0.5 + frame / 120
+      avatar.update(1 / 60, { armed: true, pitch: -pitch })
+      avatar.reach({ R: pistolAtShoulder(avatar, pitch), L: forend(pitch) })
+      avatar.root.updateMatrixWorld(true)
+      const elbow = elbowL.getWorldPosition(new THREE.Vector3())
+      // the first frames settle from the arm's rest
+      if (previous && frame > 2) worst = Math.max(worst, elbow.distanceTo(previous))
+      previous = elbow
+    }
+    expect(worst).toBeLessThan(0.02)
+  })
 })
 
 describe('the third-person reach makes nothing per frame (CLAUDE.md §15)', () => {

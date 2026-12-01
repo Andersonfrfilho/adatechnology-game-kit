@@ -54,6 +54,8 @@ export const ARM_REACH = {
 } as const
 
 type Side = 'R' | 'L'
+/** A swivel of the elbow inside the shoulder's range (`ARM_REACH.elbowSwivel`). */
+const clampSwivel = (turn: number): number => Math.max(-ARM_REACH.elbowSwivel, Math.min(ARM_REACH.elbowSwivel, turn))
 /** Radians: a hand turned less than this by the wrist's range is reached in one pass. */
 const WRIST_SETTLED = 0.01
 type Vec3Tuple = [number, number, number]
@@ -112,7 +114,7 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   }
   let applied = false
   const bone = createTwoBone(THREE)
-  const v = { shoulder: new THREE.Vector3(), elbow: new THREE.Vector3(), wrist: new THREE.Vector3(), palm: new THREE.Vector3(), target: new THREE.Vector3(), pole: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), base: new THREE.Vector3(), axis: new THREE.Vector3() }
+  const v = { d: new THREE.Vector3(), e: new THREE.Vector3(), shoulder: new THREE.Vector3(), elbow: new THREE.Vector3(), wrist: new THREE.Vector3(), palm: new THREE.Vector3(), target: new THREE.Vector3(), pole: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), base: new THREE.Vector3(), axis: new THREE.Vector3() }
   const q = { target: new THREE.Quaternion(), pose: new THREE.Quaternion(), hand: new THREE.Quaternion(), parent: new THREE.Quaternion(), body: new THREE.Quaternion(), local: new THREE.Quaternion(), swing: new THREE.Quaternion(), twist: new THREE.Quaternion(), rest: new THREE.Quaternion(), wanted: new THREE.Quaternion() }
   const basis = new THREE.Matrix4()
   const camera = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), inverse: new THREE.Quaternion(), probe: new THREE.Vector3(), forward: new THREE.Vector3(), fingers: new THREE.Vector3(), hand: new THREE.Quaternion() }
@@ -173,14 +175,6 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   /** Solves the arm with the elbow on the side of `v.pole`, sets the bones and turns the hand inside the forearm's and the wrist's ranges; leaves the hand's turn in `q.pose`. */
   const placeArm = (side: Side, arm: ReachArm, up: number, fore: number): void => {
       solveTwoBone(v.shoulder, v.target, up, fore, v.pole, bone)
-      // the elbow goes round its circle toward where the forearm meets the hand within the wrist's range, when the pole's side bends the wrist past it
-      q.pose.copy(q.hand).multiply(handFrame[side])
-      const solved = v.b.copy(bone.end).sub(bone.joint)
-      if (wristReachOf(wristAnglesOf(THREE, { forearm: solved, hand: q.pose, side })) > 1) {
-        wristAllowedForearm(THREE, { forearm: solved, hand: q.pose, side }, v.b)
-        v.pole.copy(bone.end).addScaledVector(v.b, -fore).sub(v.shoulder)
-        solveTwoBone(v.shoulder, v.target, up, fore, v.pole, bone)
-      }
       // upper arm: local -y runs to the elbow, local +z is the side the forearm folds toward (the elbow bends about local x, negative forward)
       const along = v.a.copy(bone.joint).sub(v.shoulder).normalize()
       const forearm = v.b.copy(bone.end).sub(bone.joint).normalize()
@@ -220,6 +214,25 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     return q.pose.angleTo(q.target.copy(q.wanted).multiply(handFrame[side])) + ARM_REACH.swivelCost * Math.abs(turn)
   }
 
+  /**
+   * Where round the line from the shoulder to the wrist the elbow goes for the forearm to meet the hand inside the wrist's range, with the elbow now at `turn` (radians from `v.base` about
+   * `v.axis`): `turn` itself when the wrist is already inside it. A start for the search, which then weighs the wrist's bend and the forearm's turn together.
+   */
+  const wristSwivel = (side: Side, up: number, fore: number, turn: number): number => {
+    v.pole.copy(v.base).applyAxisAngle(v.axis, turn)
+    solveTwoBone(v.shoulder, v.target, up, fore, v.pole, bone)
+    q.pose.copy(q.wanted).multiply(handFrame[side])
+    const solved = v.b.copy(bone.end).sub(bone.joint)
+    if (wristReachOf(wristAnglesOf(THREE, { forearm: solved, hand: q.pose, side })) <= 1) return turn
+    wristAllowedForearm(THREE, { forearm: solved, hand: q.pose, side }, v.b)
+    // the elbow a forearm's length back from the wrist along the line the wrist allows, as a turn round the axis from the default side
+    const elbow = v.d.copy(bone.end).addScaledVector(v.b, -fore).sub(v.shoulder)
+    elbow.addScaledVector(v.axis, -elbow.dot(v.axis))
+    const base = v.e.copy(v.base).addScaledVector(v.axis, -v.base.dot(v.axis))
+    if (elbow.lengthSq() < 1e-10 || base.lengthSq() < 1e-10) return turn
+    return Math.atan2(v.axis.dot(v.b.crossVectors(base, elbow)), base.dot(elbow))
+  }
+
   /** One pass of the reach; answers the hand's turn as the wrist's range left it (the target's own turn when it was inside). */
   const reachOnce = (side: Side, pose: HandPose): THREE_NS.Quaternion => {
     const arm = arms[side]
@@ -244,8 +257,17 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     // bend are each kept in range, and what they cannot give is taken by the elbow's place, never by turning the hand off its grip
     v.axis.copy(v.target).sub(v.shoulder).normalize()
     // a few steps down the hand's turn off its grip, from where the elbow was last frame: the elbow moves on smoothly as the hand moves, and a frame costs at most 1 + 2 × steps solves
-    let best = Math.max(-ARM_REACH.elbowSwivel, Math.min(ARM_REACH.elbowSwivel, swivel[side]))
+    let best = clampSwivel(swivel[side])
     let bestError = swivelError(side, arm, up, fore, best)
+    // the elbow the wrist's range asks for is tried too: the search then trades the wrist's bend against the forearm's turn, neither one alone fixing the elbow
+    const seed = clampSwivel(wristSwivel(side, up, fore, best))
+    if (seed !== best) {
+      const seedError = swivelError(side, arm, up, fore, seed)
+      if (seedError < bestError - 1e-9) {
+        bestError = seedError
+        best = seed
+      }
+    }
     for (let step = ARM_REACH.swivelStep; step >= ARM_REACH.swivelStepMin; step /= 2) {
       const from = best
       for (let sign = -1; sign <= 1; sign += 2) {
