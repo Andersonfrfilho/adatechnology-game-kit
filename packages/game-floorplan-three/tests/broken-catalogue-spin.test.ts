@@ -45,13 +45,19 @@ const types = [...new Set(catalog.map((entry) => entry.type))]
 const boxA = new THREE.Box3()
 const boxB = new THREE.Box3()
 
+/** A piece in motion: its middle or its fastest corner at `AT_REST` or more. */
+const moving = (piece: Piece): boolean => Math.max(Math.hypot(...piece.velocity), cornerSpeed(piece)) >= AT_REST
+
 /**
- * Another piece already in motion (still coming down from a part broken before) is on `piece`: what it gains then is the blow, not the break. A panel of 103 kg of
- * the sauna landing flat at 2.9 m/s on a slat of 0.4 kg on the floor flips it, 4.6 m/s at its corner, five updates after the next part breaks.
+ * One of `movers` (the pieces that were already in motion before the part broke, still coming down from a part broken earlier) is on `piece` and still in motion:
+ * what it gains then is the blow, not the break. A panel of 103 kg of the sauna landing flat at 2.9 m/s on a slat of 0.4 kg on the floor flips it, 4.6 m/s at its
+ * corner, five updates after the next part breaks. A piece the break itself makes or sets going is never in `movers`: what it gives the one it touches is measured.
  */
-function struck(piece: Piece, pieces: readonly Piece[]): boolean {
+function struck(piece: Piece, movers: ReadonlySet<Piece>): boolean {
+  if (movers.size === 0) return false
   boxA.setFromObject(piece.root).expandByScalar(TOUCH)
-  return pieces.some((other) => other !== piece && Math.max(Math.hypot(...other.velocity), cornerSpeed(other)) >= AT_REST && boxA.intersectsBox(boxB.setFromObject(other.root)))
+  for (const other of movers) if (other !== piece && moving(other) && boxA.intersectsBox(boxB.setFromObject(other.root))) return true
+  return false
 }
 
 function brokenPartByPart(type: string, wide: number, deep: number, tall: number): { gain: number; what: string } | null {
@@ -74,15 +80,20 @@ function brokenPartByPart(type: string, wide: number, deep: number, tall: number
   const worst = { gain: 0, what: '' }
   const run = (seconds: number, part: string | null): void => {
     const rested = new Map<Piece, number>()
-    if (part) for (const piece of renderer.pieces()) if (Math.hypot(...piece.velocity) < AT_REST && cornerSpeed(piece) < AT_REST) rested.set(piece, cornerSpeed(piece))
+    const movers = new Set<Piece>()
+    if (part) {
+      for (const piece of renderer.pieces()) {
+        if (moving(piece)) movers.add(piece)
+        else rested.set(piece, cornerSpeed(piece))
+      }
+    }
     let step = 0
     for (let t = 0; t < seconds; t += STEP) {
       world.update(STEP)
       renderer.update(STEP)
       if (++step > EARLY_STEPS) continue
-      const pieces = renderer.pieces()
       for (const [piece, before] of rested) {
-        if (struck(piece, pieces)) {
+        if (struck(piece, movers)) {
           rested.delete(piece)
           continue
         }

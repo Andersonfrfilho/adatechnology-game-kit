@@ -78,11 +78,13 @@ function unsettled(type: string): string | null {
 }
 
 describe('every piece of furniture of the catalogue, broken to the end', () => {
-  it(`nothing of it still moves ${SETTLED} s later (but the debt counted in KNOWN, which only goes down)`, () => {
+  it(`nothing of it still moves ${SETTLED} s later (but the debt counted in KNOWN, which only goes down)`, async () => {
     const found: Record<string, string> = {}
     for (const type of types) {
       const what = unsettled(type)
       if (what) found[type] = what
+      // the catalogue takes a minute in one stretch: the runner's reply to the worker is read between two pieces, before its 60 s timer fires
+      await new Promise((resolve) => setImmediate(resolve))
     }
     expect(found).toEqual(KNOWN)
   })

@@ -147,6 +147,6 @@ describe('every piece of the catalogue that stands on the feet it has left is dr
     }
     console.info(`[catalogue-frame-gives] drawn sagging: ${seen.join(', ')}`)
     expect(wrong, wrong.join('\n')).toEqual([])
-    expect(seen.length).toBeGreaterThanOrEqual(5)
+    expect(seen.length).toBeGreaterThanOrEqual(19)
   }, 900_000)
 })

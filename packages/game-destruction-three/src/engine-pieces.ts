@@ -1989,7 +1989,7 @@ export class EnginePieces {
     b.root.updateMatrixWorld(true)
     let swinging = false
     if (!b.sleeping) {
-      const still = b.onGround && !b.tipping && isStillMotion(v, w, b.halfExtents)
+      const still = b.onGround && !b.tipping && isStillMotion(v, w, b.halfExtents, b.root.quaternion)
       // slow at its middle while its ends still move: the engine reads three points near the middle of a piece and puts a long one to sleep half-way through a slow
       // rock (a table 4.4 m long on two legs, 4 cm of sway at its end in half a second), a leg in the air. It is kept awake as a fall that is starting is
       swinging = b.onGround && !b.tipping && !still && isStillMotion(v, w, NO_REACH)

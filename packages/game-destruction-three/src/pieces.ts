@@ -1315,7 +1315,7 @@ export class PieceSystem {
   private hasComeToRest(b: PieceBody): boolean {
     const v = b.velocity
     const w = b.angularVelocity
-    if (!b.onGround || b.tipping || b.gaining || !isStillMotion(v, w, b.halfExtents)) return false
+    if (!b.onGround || b.tipping || b.gaining || !isStillMotion(v, w, b.halfExtents, b.root.quaternion)) return false
     return !b.balancing || (b.steady?.seconds ?? 0) >= STEADY_SECONDS
   }
 

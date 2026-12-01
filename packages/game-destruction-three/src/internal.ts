@@ -302,12 +302,50 @@ export interface PieceSweepHit {
 export const STILL_SPEED = 0.12
 export const STILL_SPIN = 0.45
 
+/** How a piece is turned (a quaternion). */
+export interface Turned {
+  readonly x: number
+  readonly y: number
+  readonly z: number
+  readonly w: number
+}
+const NOT_TURNED: Turned = { x: 0, y: 0, z: 0, w: 1 }
+
 /**
- * Whether a piece moving at `v` (m/s) and turning at `w` (rad/s) is still: its middle slower than `STILL_SPEED`, its turn slower than `STILL_SPIN`, and no point of
- * it (as far as its half diagonal from the middle) moved by that turn faster than `STILL_SPEED`. The turn alone, in rad/s whatever the size, read a table 4.4 m long
- * as still through the whole of a slow rock on two legs (0.19 rad/s: 40 cm/s at its end) and put it to sleep on the way back, a leg in the air.
+ * Whether a piece moving at `v` (m/s) and turning at `w` (rad/s), `turned` as it is, is still: its turn slower than `STILL_SPIN` and its middle and each corner of
+ * its box (`halfExtents`, in its own frame) slower than `STILL_SPEED`. The turn alone, in rad/s whatever the size, read a table 4.4 m long as still through the
+ * whole of a slow rock on two legs (0.19 rad/s: 40 cm/s at its end) and put it to sleep on the way back, a leg in the air. The speed is each corner's own (the
+ * middle's plus the turn across its arm), not the turn times the half diagonal: a beam turning about its own length moves its corners by its thickness alone.
  */
-export function isStillMotion(v: ArrayLike<number>, w: ArrayLike<number>, halfExtents: ArrayLike<number>): boolean {
-  const turn = Math.hypot(w[0]!, w[1]!, w[2]!)
-  return Math.hypot(v[0]!, v[1]!, v[2]!) < STILL_SPEED && turn < STILL_SPIN && turn * Math.hypot(halfExtents[0]!, halfExtents[1]!, halfExtents[2]!) < STILL_SPEED
+export function isStillMotion(v: ArrayLike<number>, w: ArrayLike<number>, halfExtents: ArrayLike<number>, turned: Turned = NOT_TURNED): boolean {
+  const spin = Math.hypot(w[0]!, w[1]!, w[2]!)
+  if (!(spin < STILL_SPIN) || !(Math.hypot(v[0]!, v[1]!, v[2]!) < STILL_SPEED)) return false
+  // its speed and its turn in its own frame (the turn of `turned` undone), where its corners are plus and minus its half sizes
+  const qx = -turned.x
+  const qy = -turned.y
+  const qz = -turned.z
+  const qw = turned.w
+  let tx = 2 * (qy * v[2]! - qz * v[1]!)
+  let ty = 2 * (qz * v[0]! - qx * v[2]!)
+  let tz = 2 * (qx * v[1]! - qy * v[0]!)
+  const vx = v[0]! + qw * tx + qy * tz - qz * ty
+  const vy = v[1]! + qw * ty + qz * tx - qx * tz
+  const vz = v[2]! + qw * tz + qx * ty - qy * tx
+  tx = 2 * (qy * w[2]! - qz * w[1]!)
+  ty = 2 * (qz * w[0]! - qx * w[2]!)
+  tz = 2 * (qx * w[1]! - qy * w[0]!)
+  const wx = w[0]! + qw * tx + qy * tz - qz * ty
+  const wy = w[1]! + qw * ty + qz * tx - qx * tz
+  const wz = w[2]! + qw * tz + qx * ty - qy * tx
+  const limit = STILL_SPEED * STILL_SPEED
+  for (let corner = 0; corner < 8; corner++) {
+    const rx = corner & 1 ? halfExtents[0]! : -halfExtents[0]!
+    const ry = corner & 2 ? halfExtents[1]! : -halfExtents[1]!
+    const rz = corner & 4 ? halfExtents[2]! : -halfExtents[2]!
+    const cx = vx + wy * rz - wz * ry
+    const cy = vy + wz * rx - wx * rz
+    const cz = vz + wx * ry - wy * rx
+    if (!(cx * cx + cy * cy + cz * cz < limit)) return false
+  }
+  return true
 }

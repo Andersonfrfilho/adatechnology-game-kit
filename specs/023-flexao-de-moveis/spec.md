@@ -107,6 +107,13 @@ Nenhum desses valores foi ajustado olhando o resultado na sala.
 
 ## Dívida declarada
 
+- **Compensado com um módulo só**: a tabela 1 dá um E (6,96 GPa, o menor da faixa do Wood Handbook) e a conta o usa nas duas direções do painel
+  (`sectionOf` usa `acrossGPa` quando o material o traz, e o compensado não traz). O compensado é ortotrópico e a direção atravessada às lâminas de face é
+  menos rígida; não tenho o valor atravessado conferido numa fonte para o compensado do kit, então ele não foi preenchido. Enquanto isso a peça de compensado
+  que trabalha atravessada cede menos na conta do que cederia.
+- **Tábua larga sobre apoio largo** (achado ao fixar os números de MDF e compensado, igual para todo material): uma prateleira de 0,92 x 0,018 x 0,20 m sobre dois
+  blocos cede 0,94 de P L³ / 48 E I; a mesma com 0,40 m de fundo cede 3,2 vezes a fórmula (vão de 0,9 m) ou 0,69 (vão de 2 m). A causa não foi achada neste PR
+  (suspeita: onde a junta colada liga a tábua ao bloco quando o bloco é mais comprido no fundo que na altura). O teste dos números usa a tábua de 0,20 m.
 - **Plástico** não tem E e G publicados numa fonte que eu tenha conferido para o plástico de móvel do kit. Sem `elastic`,
   `assemblyFlex` devolve `null` e o móvel segue pela regra antiga (`STAND_LEAN`, `EDGE_NUDGE`). Esses dois números continuam no código só para esse caso e saem
   quando o dado entrar. MDF e compensado entraram na fase 2 (tabela 1); o kit não tem material de aglomerado.
@@ -186,19 +193,32 @@ não estava na conta do móvel: estava em quem decide que uma peça parou.
   peça por parada com o meio abaixo de 0,12 m/s e o giro abaixo de 0,45 rad/s, **qualquer que fosse o tamanho dela**.
 - **Por que errava**: uma mesa de 4,4 m que balança devagar sobre dois pés gira a 0,19 rad/s. O meio quase não anda, mas a ponta anda a 0,4 m/s. As duas
   regras olhavam o meio, e a mesa dormia no meio da volta, 0,49° inclinada (uma caixa) ou 3,96° (duas, no jogo).
-- **Correção (vale para toda peça)**: `isStillMotion` (`internal.ts`) é a única regra de "parou" das duas casas, e passa a exigir também que o ponto mais
-  distante do meio ande abaixo de 0,12 m/s (giro × meia diagonal). Enquanto a peça está no chão, devagar no meio mas com a ponta andando, o kit a mantém
+- **Correção (vale para toda peça)**: `isStillMotion` (`internal.ts`) é a única regra de "parou" das duas casas, e passa a exigir também que cada canto da
+  caixa da peça ande abaixo de 0,12 m/s: a velocidade real do canto (a do meio mais o giro vezes o braço dele, no eixo em que a peça gira), não o giro vezes a
+  meia diagonal, que é só um teto. Uma viga girando no próprio comprimento mexe os cantos pela espessura e dorme; uma peça de 10 m para quando as pontas
+  dela param (`tests/still-motion.test.ts`). Enquanto a peça está no chão, devagar no meio mas com a ponta andando, o kit a mantém
   acordada no motor (o mesmo `setPose` que já mantinha a que ganha velocidade). Nenhum número novo: é o mesmo 0,12 m/s, medido onde a peça mais anda.
 - **O desenho da flecha**: quando a conta previu queda e o motor mostrou que a peça voltou a ficar em pé, a flecha calculada é guardada (`sagAtRest`) e
   desenhada quando a peça dorme em pé (até 2,5° do prumo, o `UPRIGHT_COS` que já existia). Antes, nesse caso a mesa ficava em pé com o tampo reto.
 - **Outra peça da mesma classe**: no cenário gravado das vigas de 0,3 a 4,2 m jogadas (`tests/sleep-scenes.ts`), uma viga de 4,2 m atravessada sobre as outras
   era congelada com o meio a 0,22 m/s caindo e a ponta a 0,6 m/s, 2,3 cm acima de onde ela para. Agora ela termina de assentar; o cenário leva 282 passos
   em vez de 207 (1,25 s a mais de simulação de três vigas), e o registro `steps-to-sleep.json` foi regravado com esse motivo.
-- **Registros regravados, com o motivo**: `exact-floorplan.json` (breach, spall e fracture: os mesmos objetos, deitados onde terminam de assentar) e
-  `step-equivalence.json` da sala (a cena diverge no quadro 85, quando a primeira peça comprida deixa de ser dormida no meio do movimento; gravada duas vezes, mesmos bytes).
+- **Registros regravados, causa por causa** (cada causa foi posta sozinha em cima da main e os registros da main rodados):
+
+  | Causa sozinha | `steps-to-sleep` | `exact-floorplan` (casas) | `step-equivalence` (sala) |
+  |---|---|---|---|
+  | Regra de repouso | vigas 207 → 282; mesas iguais | igual | muda (primeiro quadro diferente: 85) |
+  | Lasca no ar (`pileUnder`) | mesa de 1,5 m 102 → 119; vigas iguais | breach, spall e fracture mudam | igual |
+  | Dados de MDF e compensado | igual | igual | igual |
+
+  A mesa de 1,5 m leva 17 passos a mais porque as lascas que eram postas em cima das vizinhas ainda no ar agora caem até o chão. Nas casas os objetos são os
+  mesmos (844, 819 e 991), só mudam de lugar as lascas.
 - **Sauna quebrada parte a parte** (`broken-catalogue-spin.test.ts`): com os painéis terminando de cair, um de 103 kg cai deitado a 2,9 m/s em cima de uma ripa de
-  0,4 kg no chão, cinco quadros depois da quebra seguinte, e a ripa vira (4,6 m/s na ponta). É pancada, não giro dado pela quebra: o teste agora deixa de medir a
-  peça parada no quadro em que outra em movimento encosta nela. O limite de 4,5 m/s não mudou.
+  0,4 kg no chão, cinco quadros depois da quebra seguinte, e a ripa vira (4,6 m/s na ponta). É pancada, não giro dado pela quebra: o teste deixa de medir a
+  peça parada no quadro em que encosta nela uma peça que **já estava em movimento antes da quebra** (a lista é tirada ao montar as paradas; peça que a quebra
+  cria ou põe em movimento nunca entra nela). O limite de 4,5 m/s não mudou. Prova por mutação (a A2 da spec 021): com `reachAlong` trocado pela maior
+  meia-medida em `goOverIfBalanced`, o teste reprova em "three times as long" e "three times as deep" (`sofa_l` 4,6, `sofa_xl` 6,0, `pergola` 5,5, `car` 5,0 e
+  `car_small` 4,6 m/s). Uma mutação mais fraca (braço do impulso até a raiz da peça em vez do centro) não é pega pelo teste com o filtro; sem o filtro não medi.
 - **Teste que reprova no código antigo**: `table-loses-a-leg.test.ts`, "one crate on the far end" (antes: 0,49° no fim; agora 0,00° e flecha de 3,8 cm).
 
 ## Critérios de aceite
