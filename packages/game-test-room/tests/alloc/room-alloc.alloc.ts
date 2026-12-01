@@ -3,6 +3,9 @@
 // check's to see. The bytes are the same run after run on one Node, but each V8 allocates its own way (the quiet room: 113 KB a frame on Node 24, 137 on Node 22),
 // so the budget is kept per Node major, the one CI runs included: the mean of 3 runs plus 10% (10 runs varied 0.2–2.3%). A Node with no budget fails and says so.
 // A change that allocates more per frame fails here and says which scene; one that allocates less lowers the numbers.
+// PROVISIONAL: the numbers in alloc-budget.json still carry the cost of the air query added in #675 (one world.raycast per puff per frame, no broad-phase),
+// so they are NOT the baseline. The baseline is #684's (Node 24: quiet ~129, m32_wall ~204, shelf_table ~828, fire ~419); the fix of the air query
+// (ray options and broad-phase) must bring the scenes back near it and lower alloc-budget.json in the same PR.
 import { describe, expect, it } from 'vitest'
 
 import { makeRoom } from '../helpers'
