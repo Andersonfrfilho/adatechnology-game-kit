@@ -18,7 +18,7 @@ import type { LooseBody } from './types'
 export interface Live {
   mesh: THREE_NS.Mesh
   /** The surface under the fragment (ground or what is built), and where it was measured: measured again once the fragment moves off that spot. */
-  floor: { x: number; z: number; y: number; ridge?: { x: number; z: number } | null } | null
+  floor: { x: number; z: number; y: number; ridge?: { x: number; z: number } | null; ridgeX?: number; ridgeZ?: number } | null
   home: string
   vel: THREE_NS.Vector3
   ang: THREE_NS.Vector3
@@ -994,15 +994,19 @@ export class FragmentSystem {
    * Whether the fragment, come down on `floor` (what is built under its centre), lies only on its centre: none of its four lowest corners is over anything that high, so it
    * balances on an edge narrower than itself. Then the way it slides off (towards its lowest corner, or one more `RIDGE_TURN` round each time it lands so again, kept while it
    * slides), else null.
-   * Asked once per measure of the floor (`floorUnder`), at the first contact.
+   * Asked again whenever it has moved on the floor it keeps (`floorUnder`).
    */
   private ridgeUnder(f: Live, e: ArrayLike<number>, floor: number): { x: number; z: number } | null {
     const at = f.floor
     const surfaceAt = this.o.surfaceAt
     if (!at || !surfaceAt) return null
-    if (at.ridge !== undefined) return at.ridge
-    at.ridge = null
     const p = f.mesh.position
+    // told for where it lies: the floor is kept while it slides up to half its size, and a sheet that came down with a corner on a book and slid on was left balanced on
+    // the book's top by its middle, every corner over nothing (the room's bookcase shot apart, 2026-12-01)
+    if (at.ridge !== undefined && at.ridgeX === p.x && at.ridgeZ === p.z) return at.ridge
+    at.ridge = null
+    at.ridgeX = p.x
+    at.ridgeZ = p.z
     if (floor <= this.o.groundAt(p.x, p.z) + SUPPORT_GAP) return (f.ridgeWay = null)
     const c = this.corners
     writeCorners({ e, half: f.half, corners: c })
