@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
+import { goodsPack } from '@adatechnology/game-items-goods'
 
-import { buildItem, DESTRUCTION_MATERIAL_BY_TAG, ITEM_FAMILIES, itemContents, itemDestruction, itemFamily } from '../src'
+import { buildItem, DESTRUCTION_MATERIAL_BY_TAG, ITEM_FAMILIES, itemContents, itemDestruction, itemFamily, itemMakeup } from '../src'
 import { listItemModels } from '../src/models/registry'
 
 function meshesOf(root: THREE.Object3D): THREE.Mesh[] {
@@ -157,5 +158,33 @@ describe('what a container holds', () => {
     const shell = meshesOf(root).filter((mesh) => (mesh.userData.destructionPart as { id: string } | undefined)?.id === 'shell')
     expect(shell).toHaveLength(1)
     expect(shell[0]?.userData.destructionContains).toMatchObject({ fluid: 'soda' })
+  })
+})
+
+describe('the material the catalogue declares is the material the item breaks as', () => {
+  it('a wine glass is glass, a detergent bottle plastic, a sponge foam, a flip-flop rubber, whatever the paint of its shape says', () => {
+    const want: Record<string, string> = { wine_glass: 'glass', detergent: 'plastic', sponge: 'foam', flip_flops: 'rubber', insulin: 'glass', cup: 'glass', plate: 'ceramic', paint_can: 'steel' }
+    for (const [id, material] of Object.entries(want)) {
+      const def = goodsPack.items.find((item) => item.id === id)
+      expect(def, id).toBeDefined()
+      const { root } = buildItem(THREE, def as Parameters<typeof buildItem>[1], { destructible: true })
+      const solid = meshesOf(root).filter((m) => !m.userData.destructionSkin && m.userData.destructionMaterial !== undefined)
+      expect(solid.length, id).toBeGreaterThan(0)
+      for (const m of solid) expect(m.userData.destructionMaterial, id).toBe(material)
+    }
+  })
+
+  it('every item of one declared part draws all its solid meshes of that material (an item with a make-up of several parts keeps its make-up)', () => {
+    const wrong: string[] = []
+    for (const def of goodsPack.items) {
+      const parts = (def as { parts?: readonly { id: string; material: string }[] }).parts
+      if (parts?.length !== 1 || (def.model !== undefined && itemMakeup(def.model))) continue
+      const { root } = buildItem(THREE, def as Parameters<typeof buildItem>[1], { destructible: true })
+      for (const m of meshesOf(root)) {
+        if (m.userData.destructionSkin || m.userData.destructionMaterial === undefined) continue
+        if (m.userData.destructionMaterial !== parts[0]?.material) wrong.push(`${def.id}: ${m.userData.destructionMaterial} (declared ${parts[0]?.material})`)
+      }
+    }
+    expect(wrong).toEqual([])
   })
 })
