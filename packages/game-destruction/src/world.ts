@@ -2751,6 +2751,29 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return turn
   }
   const copyOf = (v: Vec3): Vec3 => [v[0], v[1], v[2]]
+  /**
+   * The best hit of a ray so far: a new object, or, while `raycastInto` asks (`bestInto` set), the one it lends, written over (the air asks once per puff per frame, and
+   * near a wall most of its steps hit). The point and normal are copied: what is passed may be a kept array of the ray.
+   */
+  type BestHit = RayHit & { pathLen: number }
+  interface BestInto { object: string; part: string; point: [number, number, number]; normal: [number, number, number]; distance: number; pathLen: number }
+  let bestInto: BestInto | null = null
+  const rayPoint: [number, number, number] = [0, 0, 0]
+  const keepBest = (into: BestInto | null, object: string, part: string, point: Vec3, normal: Vec3, distance: number, pathLen: number): BestHit => {
+    if (!into) return { object, part, point: copyOf(point), normal: copyOf(normal), distance, pathLen }
+    into.object = object
+    into.part = part
+    into.point[0] = point[0]
+    into.point[1] = point[1]
+    into.point[2] = point[2]
+    into.normal[0] = normal[0]
+    into.normal[1] = normal[1]
+    into.normal[2] = normal[2]
+    into.distance = distance
+    into.pathLen = pathLen
+    return into
+  }
+  const bestScratch: BestInto = { object: '', part: '', point: [0, 0, 0], normal: [0, 0, 0], distance: 0, pathLen: 0 }
   /** Whether a hit's part is the ground (`RayHit.terrain`), without a closure per ask. */
   const isTerrainPart = (objectId: string, partId: string): boolean => {
     const parts = objects.get(objectId)?.parts
@@ -3010,6 +3033,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   // `drawn`: a round, which lands where the part is drawn (`setSurfaceTracer`); every other ray (aim, reach, sight) keeps the shapes
   // `passed`: the cut bands of members the ray goes through on its way (a round meets the bars bared there, `severBars`)
   const raycastInternal = (origin: Vec3, dir: Vec3, maxDist: number, ignore?: Set<string>, worldOnly = false, precise = false, skip: RaycastOptions = {}, scope?: RayScope, drawn = false, passed?: PassedCut[]): (RayHit & { pathLen: number }) | null => {
+    // the result `raycastInto` lends is this ray's only: a ray asked from inside this one (a host's surface ray) makes its own
+    const into = bestInto
+    bestInto = null
     const d = vec.normalize(dir)
     // the sweep's scope is its own broad phase; the engine's answers for every other ray
     const asked = rayBroad && !scope && rayBroad.begin(origin, d, maxDist) ? rayBroad : null
@@ -3085,11 +3111,18 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
           }
         }
         if (!best || r.t0 < best.distance) {
-          const point = vec.madd(origin, d, r.t0)
           // on a member cast in the wall the ray meets the member (`castIn`)
-          const normal = copyOf(r.n)
-          const member = p.castIn ? castMemberAt(o, { p, point, normal, dir: d, pathLen: r.t1 - r.t0 }, origin, d) : null
-          best = member ? { object: o.id, part: member.p.spec.id, point: member.point, normal: member.normal, distance: r.t0, pathLen: member.pathLen } : { object: o.id, part: p.spec.id, point, normal, distance: r.t0, pathLen: r.t1 - r.t0 }
+          if (p.castIn) {
+            const point = vec.madd(origin, d, r.t0)
+            const normal = copyOf(r.n)
+            const member = castMemberAt(o, { p, point, normal, dir: d, pathLen: r.t1 - r.t0 }, origin, d)
+            best = member ? keepBest(into, o.id, member.p.spec.id, member.point, member.normal, r.t0, member.pathLen) : keepBest(into, o.id, p.spec.id, point, normal, r.t0, r.t1 - r.t0)
+          } else {
+            rayPoint[0] = origin[0] + d[0] * r.t0
+            rayPoint[1] = origin[1] + d[1] * r.t0
+            rayPoint[2] = origin[2] + d[2] * r.t0
+            best = keepBest(into, o.id, p.spec.id, rayPoint, r.n, r.t0, r.t1 - r.t0)
+          }
         }
       }
     }
@@ -3120,8 +3153,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         const far = best ? Math.min(maxDist, best.distance) : maxDist
         const implId = im.impl.id
         const s = im.impl.surfaceRay({ origin, direction: d, maxDistance: far, ...(ignore ? { ignored: (part: string) => ignore.has(`${implId}\0${part}`) } : {}) })
-        if (s && (!best || s.distance < best.distance)) best = { object: implId, part: s.part, point: s.point, normal: s.normal, distance: s.distance, pathLen: s.pathLen }
-      } else if (!best || boxHit.distance < best.distance) best = boxHit
+        if (s && (!best || s.distance < best.distance)) best = keepBest(into, implId, s.part, s.point, s.normal, s.distance, s.pathLen)
+      } else if (!best || boxHit.distance < best.distance) best = into ? keepBest(into, boxHit.object, boxHit.part, boxHit.point, boxHit.normal, boxHit.distance, boxHit.pathLen) : boxHit
     }
     return best
   }
@@ -6991,7 +7024,13 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     raycastInto(origin, direction, maxDistance, out, options) {
       const ignoredParts = options?.ignoreParts
       const ignore = ignoredParts?.length ? new Set(ignoredParts.map((ignored) => `${ignored.object}\0${ignored.part}`)) : undefined
-      const r = raycastInternal(origin, direction, maxDistance, ignore, false, true, options)
+      bestInto = bestScratch
+      let r: BestHit | null
+      try {
+        r = raycastInternal(origin, direction, maxDistance, ignore, false, true, options)
+      } finally {
+        bestInto = null
+      }
       if (!r) return false
       out.object = r.object
       out.part = r.part
