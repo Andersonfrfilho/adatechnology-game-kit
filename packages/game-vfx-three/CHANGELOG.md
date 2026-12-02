@@ -1,5 +1,13 @@
 # @adatechnology/game-vfx-three
 
+## 0.11.11
+
+### Patch Changes
+
+- Updated dependencies [c2ccf16]
+- Updated dependencies
+  - @adatechnology/game-vfx@0.22.0
+
 ## 0.11.10
 
 ### Patch Changes

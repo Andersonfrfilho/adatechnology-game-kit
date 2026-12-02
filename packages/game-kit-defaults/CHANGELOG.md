@@ -1,5 +1,22 @@
 # @adatechnology/game-kit-defaults
 
+## 1.5.0
+
+### Minor Changes
+
+- O destroço grande de efeito (capô, porta, roda, laje de um desabamento) vira corpo do mundo: `WorkshopEngine.setRigidDebris` recebe um `EffectRigidDebris` (no desenho do `RigidDebris` do `game-destruction-three`, sem malha), e a peça com `mass`/`material` na receita, ou com lado de 0,3 m ou mais, é movida por um corpo do host; o pool copia a pose, mantém a vida e o desaparecimento e devolve o corpo. No máximo 12 corpos vivos; o que passa disso segue no integrador leve e conta em `rigidOverflow`. `game-kit-defaults` empresta os corpos do motor (camada `debris`) a toda oficina do mundo do kit (`lendEffectBodies`). Receitas do capô, da porta, da roda e da tampa do barril com massa e material do SDK.
+
+### Patch Changes
+
+- Updated dependencies [c2ccf16]
+- Updated dependencies
+- Updated dependencies [ed9920b]
+  - @adatechnology/game-vfx@0.22.0
+  - @adatechnology/game-urban@0.8.0
+  - @adatechnology/game-destruction-three@1.10.8
+  - @adatechnology/game-fluids-three@0.6.22
+  - @adatechnology/game-vfx-three@0.11.11
+
 ## 1.4.13
 
 ### Patch Changes
