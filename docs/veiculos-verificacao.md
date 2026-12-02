@@ -291,8 +291,7 @@ junto com a cabine). Prints da sala (sedã, motor em chamas): capô fechado, a f
 
 | Pendência | Onde |
 |---|---|
-| No bico do capô ainda aparece uma ponta de chama: o cofre é uma caixa reta na altura máxima e o capô desce para a frente, então perto do bico a caixa fica acima da chapa | `game-vehicles` (`bayBoxOf`: inclinar a caixa pela chapa do capô) |
-| Dentro de um espaço fechado o efeito é segurado pelo centro, sem a folga do tamanho dele: uma baforada grande encostada na parede passa metade para fora | `game-vfx` (`enclosures.ts`, ramo de dentro) |
+| O que sai pela grade da frente sobe rente ao bico do capô. Medido em 2026-12-01: a caixa do cofre fica abaixo da chapa do capô em todo o comprimento, então não é a caixa que deixa passar | conferir no print depois da regra da chama (`game-vfx`) |
 
 ## Carro parado custa zero e a carcaça queimada apaga (2026-12-01)
 
@@ -314,6 +313,61 @@ Medido no livro de custo (`frame-cost.json`, KB por 120 quadros no Node 22): hat
 para 188 enquanto queima, e de 137 para 19 triângulos testados por quadro (sedã 104 para 10). O que sobra no carro parado é da sala (pé e obstáculo do jogador perto do carro), não do veículo.
 
 Testes: `game-vehicles/tests/parked-cost.test.ts` (5), `shell-fire.test.ts` (3) e `tri-index.test.ts` (raio curto igual ao three.js, com menos triângulos).
+
+## Fogo e fumaça dentro da cabine (2026-12-01)
+
+O banco em chamas mostrava a chama acima do teto e a fumaça passando pelo para-brisa. Causas achadas, cada uma no pacote dono:
+
+- **o estofamento não pegava fogo** (`game-vehicles`, `cabin-part.ts`): banco e painel não tinham temperatura de ignição, então a cabine só queimava
+  na carcaça já destruída. Agora `CABIN_PARTS` dá a de cada um (tecido 230 °C, plástico 400 °C) e a parte da massa que é combustível;
+- **a chama não era segurada por nenhum espaço fechado** (`game-vfx`): os sprites aditivos (a chama do veículo é `particle_glow`, e o tipo fixo
+  `fire`) ficavam fora da regra dos espaços fechados, que só valia para fumaça, poeira e vapor. Chama é gás queimando: agora é carregada pelo ar como a
+  fumaça (`SpritePool` sem a exceção, `fire` com `carried`); brasa e gota, que caem, continuam de fora;
+- **dentro do espaço o efeito era segurado pelo centro** (`game-vfx`, `enclosures.ts`): uma baforada grande encostada no teto passava metade para
+  fora. Agora quem está dentro fica a meio tamanho da parede fechada (`ConfineMove.inner`), sai livre por abertura inteira (porta aberta, vidro
+  quebrado, capô aberto) e, por fresta com vazão, quando sai já aparece do lado de fora.
+
+- **a cabine era uma caixa reta na altura do ponto mais alto do teto** (`game-contracts`, `game-vfx`, `game-vehicles`): o teto desce para o
+  para-brisa e para o vidro traseiro, então junto aos vidros a caixa ficava até 35 cm acima da chapa (medido no sedã) e o que estava dentro aparecia
+  por cima. O espaço fechado ganhou a linha do teto (`Enclosure.ceiling`: alturas ao longo do comprimento), lida uma vez do corpo desenhado
+  (`roofLine`, `destructible/roof-line.ts`: a superfície mais alta em cada ponto, sem contar o que fica em cima do teto, como o giroflex, menos a
+  espessura da chapa). O que está na caixa acima da linha é ar de fora e passa livre por cima do vidro. O cofre do motor não precisou: medido, a
+  caixa dele fica abaixo do capô em todo o comprimento.
+
+Testes: `game-vehicles/tests/upholstery-fire.test.ts` (3), `game-vfx/tests/enclosures.test.ts` (folga de dentro, saída por abertura e por fresta, chama
+do Workshop inteira embaixo do teto, fogo dos tipos fixos preso na cabine, teto inclinado) e `game-vehicles-fleet/tests/roof-line.test.ts` (linha do
+teto abaixo da chapa em três carros, giroflex não conta), todos reprovando no código antigo. Prints da sala: banco em chamas com o
+carro fechado e com as portas abertas.
+
+## Comandos do motorista: a mão vai ao comando (2026-12-01)
+
+Levantamento do que o SDK já tinha (`game-vehicles-driving`, `game-vehicles-three`): lanterna, farol baixo e alto com luz projetada (`createVehicleLamps`),
+lampejo, neblina, setas e pisca-alerta, limpador em três velocidades com a palheta varrendo e esguicho, buzina por categoria, rádio com fontes e
+faixas, sirene contínua e rápida e giroflex nas viaturas. Tudo respondia ao teclado na hora, sem o corpo se mexer (§18). Faltavam o gesto e o rádio de
+comunicação.
+
+- `game-player` (`driving-hands.ts`): `work(mão, comando, segurado?, lugar?)`. A mão sai do aro, chega ao comando em 0,2 s, o comando responde quando
+  ela chega (`update` devolve qual) e ela volta. Uma mão sempre fica no volante. Toques seguidos esperam a vez (até 4) e, no mesmo lugar, a mão fica e
+  clica de novo. Comando segurado (buzina, lampejo, esguicho, falar no rádio) mantém a mão nele enquanto a tecla está apertada.
+- `game-vehicles-three` (`driver-station.ts`): `controlPlaceOf`, `controlGrip`, `controlHand`. Buzina no miolo do volante, alavanca do lado da porta
+  (luzes, alto, lampejo, neblina, setas), alavanca do outro lado (limpador, esguicho) e painel (rádio, pisca-alerta, sirene, giroflex, rádio de
+  comunicação, ar, desembaçador, luz interna). Vale para os 69 veículos (teste da frota).
+- `game-vehicles-driving` (`controls.ts`): rádio de comunicação. Comando `comm` (`[`) liga o aparelho e `talk` (`\`, segurado) transmite; evento
+  `transmit`; `commRadio` (padrão: viaturas) e recusa `no_comm_radio`. Sons novos em `game-audio`: `comm_key` (clique do botão) e `comm_squelch`
+  (cauda de chiado e bipe ao soltar).
+
+Custo: a chama agora pergunta ao mundo sólido a cada passo, como a fumaça (é o que a segura na parede). Na carcaça queimada isso subiu os raios por
+quadro enquanto ela queima (sedã 126,2 para 129,4; hatch 133,2 para 133,5 no `frame-cost.json`), dentro da decisão do dono de aceitar o custo maior
+da carcaça enquanto queima.
+
+Testes: `game-player/tests/driving-hands.test.ts` (8), `game-vehicles-three/tests/driver-station.test.ts` (lugares nos 69 veículos) e
+`proving-area.test.ts` (o farol só acende quando a mão chega; sirene e rádio de comunicação na viatura), `game-vehicles-driving/tests/phase5.test.ts`.
+
+| Pendência | Onde |
+|---|---|
+| O feixe do farol quase não clareia o asfalto na sala: os dois focos existem em cada nível (baixo 2,4 a 32 m, alto 3,6 a 70 m, conferido na cena), mas com a sala escurecida para o print o chão ganhou 0,2 em 255. A sala não tem noite nem exposição de noite, então não dá para calibrar o feixe por print sem inventar número | noite e exposição no host (`game-weather-three`, `game-render-three`) e depois `LAMP_RULES` (`game-vehicles-three`) |
+| O microfone do rádio de comunicação não é uma peça: a mão aperta o botão no painel em vez de levar o microfone à boca | `game-vehicles` (interior das viaturas) |
+| Os comandos não são peças desenhadas uma a uma (botão do rádio, chave do pisca-alerta): a mão vai ao lugar certo do painel, não a um botão modelado | `game-vehicles` (painel) |
 
 ## Vidro embaçado por dentro
 

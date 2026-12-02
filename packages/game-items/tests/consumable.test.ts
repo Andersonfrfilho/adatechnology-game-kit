@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { barScale, consumableMassKg, consumableProblems, fullConsumable, isSpent, remainingShare, takeDose } from '../src'
-import type { ConsumableSpec, ConsumableState } from '../src'
+import { barScale, checkItems, consumableLiters, consumableMassKg, consumableProblems, fullConsumable, isSpent, itemFluid, remainingShare, takeDose } from '../src'
+import type { CategoryDef, ConsumableSpec, ConsumableState, ItemDef } from '../src'
+import { DEFAULT_RULES } from '../src/rules'
 
 const SOAP: ConsumableSpec = { form: 'bar', unit: 'g', amount: 100, dose: 1.5, emptyKg: 0 }
 const SHAMPOO: ConsumableSpec = { form: 'liquid', unit: 'ml', amount: 300, dose: 8, emptyKg: 0.044, density: 1.02 }
@@ -73,5 +74,33 @@ describe('consumable items', () => {
     expect(consumableProblems({ ...SOAP, unit: 'ml' })).toHaveLength(1)
     expect(consumableProblems({ ...SHAMPOO, density: 0 })).toHaveLength(1)
     expect(consumableProblems({ ...SHAMPOO, emptyKg: -1, amount: 0 })).toHaveLength(3)
+  })
+})
+
+describe('one volume per item that spends its liquid (itemFluid)', () => {
+  const DETERGENT = { form: 'liquid', unit: 'ml', amount: 450, dose: 5, emptyKg: 0.03, density: 1.03 } as const satisfies ConsumableSpec
+
+  it('the litres come from the consumable: a bottle of detergent of 450 ml holds 0.45 l', () => {
+    expect(itemFluid({ fluid: { liquid: 'detergent' }, consumable: DETERGENT })).toEqual({ liquid: 'detergent', liters: 0.45 })
+    expect(consumableLiters(DETERGENT)).toBeCloseTo(0.45)
+    expect(consumableLiters(SOAP)).toBeUndefined()
+  })
+
+  it('an item that spends nothing keeps the litres of its fluid (a can of soda)', () => {
+    expect(itemFluid({ fluid: { liquid: 'soda', liters: 0.35 } })).toEqual({ liquid: 'soda', liters: 0.35 })
+    expect(itemFluid({})).toBeUndefined()
+  })
+
+  it('the catalog refuses an item that says its volume twice, or a liquid with none', () => {
+    const items = new Map<string, ItemDef>([
+      ['twice', { id: 'twice', name: 'Twice', category: 'hygiene', rarity: 'common', size: [0.06, 0.2, 0.06], weight: 0.5, fluid: { liquid: 'detergent', liters: 0.5 }, consumable: DETERGENT } as ItemDef],
+      ['none', { id: 'none', name: 'None', category: 'hygiene', rarity: 'common', size: [0.06, 0.2, 0.06], weight: 0.5, fluid: { liquid: 'water' } } as ItemDef],
+      ['once', { id: 'once', name: 'Once', category: 'hygiene', rarity: 'common', size: [0.06, 0.2, 0.06], weight: 0.5, fluid: { liquid: 'detergent' }, consumable: DETERGENT } as ItemDef],
+    ])
+    const problems = checkItems({ items, categories: new Map([['hygiene', { id: 'hygiene' } as CategoryDef]]), places: new Map(), containers: new Map(), rules: DEFAULT_RULES })
+    expect(problems.filter((problem) => problem.includes('volume'))).toEqual([
+      'item "twice" says its volume twice (fluid.liters and the liquid consumable): leave fluid.liters out',
+      'item "none" holds a liquid with no volume (fluid.liters, or a liquid consumable)',
+    ])
   })
 })

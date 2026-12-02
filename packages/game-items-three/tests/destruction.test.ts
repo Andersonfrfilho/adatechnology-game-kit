@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { goodsPack } from '@adatechnology/game-items-goods'
+import { itemFluid } from '@adatechnology/game-items'
 
 import { buildItem, DESTRUCTION_MATERIAL_BY_TAG, ITEM_FAMILIES, itemContents, itemDestruction, itemFamily, itemMakeup } from '../src'
 import { listItemModels } from '../src/models/registry'
@@ -156,7 +157,7 @@ describe('what a container holds', () => {
       expect(held.fluid, id).toBe(liquid)
       // what it is sold with, unless the drawn body is smaller (then as much as fits)
       expect(held.liters, id).toBeGreaterThan(0)
-      expect(held.liters, id).toBeLessThanOrEqual(def.fluid!.liters + 1e-9)
+      expect(held.liters, id).toBeLessThanOrEqual(itemFluid(def)!.liters + 1e-9)
       expect(shell[0]!.userData.hollow, id).toBe(true)
     }
   })
@@ -192,7 +193,7 @@ describe('what a container holds', () => {
 
 describe('the material the catalogue declares is the material the item breaks as', () => {
   it('a wine glass is glass, a detergent bottle plastic, a sponge foam, a flip-flop rubber, whatever the paint of its shape says', () => {
-    const want: Record<string, string> = { wine_glass: 'glass', detergent: 'plastic', sponge: 'foam', flip_flops: 'rubber', insulin: 'glass', cup: 'glass', plate: 'ceramic', paint_can: 'steel' }
+    const want: Record<string, string> = { wine_glass: 'glass', detergent: 'plastic', sponge: 'foam', flip_flops: 'rubber', insulin: 'glass', cup: 'glass', plate: 'ceramic', paint_can: 'steel', yogurt: 'plastic', ice_cream: 'plastic' }
     for (const [id, material] of Object.entries(want)) {
       const def = goodsPack.items.find((item) => item.id === id)
       expect(def, id).toBeDefined()

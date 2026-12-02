@@ -1,6 +1,6 @@
 import { ITEM_TOOLS } from '@adatechnology/game-contracts'
 
-import { consumableProblems } from './consumable'
+import { consumableLiters, consumableProblems } from './consumable'
 import type { ItemRules } from './rules-types'
 import type { CategoryDef, ContainerDef, ItemDef, PlaceDef } from './types'
 import { BODY_SLOTS, DURABILITY_KINDS, RARITIES } from './types'
@@ -40,6 +40,9 @@ const checkItem = (item: ItemDef, { categories, places }: ItemsParts): string[] 
   if (item.durability && !DURABILITY_KINDS.includes(item.durability.kind)) issue(`has unknown durability kind "${item.durability.kind}"`)
   for (const tool of item.tools ?? []) if (!ITEM_TOOLS.includes(tool)) issue(`works as unknown tool "${tool}"`)
   if (item.consumable) for (const problem of consumableProblems(item.consumable)) issue(problem)
+  // one volume per item: a liquid it spends is measured in its consumable, and a second number in `fluid` would drift from it
+  if (item.fluid?.liters !== undefined && consumableLiters(item.consumable) !== undefined) issue('says its volume twice (fluid.liters and the liquid consumable): leave fluid.liters out')
+  if (item.fluid && item.fluid.liters === undefined && consumableLiters(item.consumable) === undefined) issue('holds a liquid with no volume (fluid.liters, or a liquid consumable)')
   const { protection } = item
   if (protection) {
     for (const slot of protection.slots) if (!BODY_SLOTS.includes(slot)) issue(`protects unknown body slot "${slot}"`)

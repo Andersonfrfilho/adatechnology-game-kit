@@ -817,6 +817,7 @@ export function buildVehicleModel(kit: VehicleKit, c: VehicleContext, options: M
       box: box.box,
       mass: seat ? SEAT_KG * box.count : TRIM_KG,
       hp: CABIN_HP,
+      ignitionC: CABIN_PARTS[kindOfPart].ignitionC,
       visual: false,
       tags: ['cabin'],
     })
