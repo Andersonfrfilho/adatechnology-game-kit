@@ -24,12 +24,12 @@ import { arsenal, stubRenderer } from './reload-room'
 
 export type Camera = 'first' | 'third'
 /** The body that holds the gun: its standing height and how long its arms are against the rig's own proportions (1). */
-type Body = { readonly name: string; readonly heightMetres?: number; readonly arm: number }
-const GROWN: Body = { name: 'grown body', arm: 1 }
+export type Body = { readonly name: string; readonly heightMetres?: number; readonly arm: number }
+export const GROWN: Body = { name: 'grown body', arm: 1 }
 /** A shorter body with shorter arms still: the grips are where its own hand gets to, not a grown body's metres. */
 const SHORT: Body = { name: 'short body', heightMetres: 1.6, arm: 0.92 }
 type Worst = { unit: number; reach: number; flexion: number; deviation: number; elbow: number; joint: number; frame: string; palm: number; palmFrame: string; steadyPalm: number; steadyPalmFrame: string; turn: number; twist: number; turnFrame: string }
-type Joints = { shoulder: THREE.Vector3; elbow: THREE.Vector3; wrist: THREE.Vector3; hand: THREE.Quaternion; joint: number; palm: THREE.Vector3; turn: THREE.Quaternion }
+export type Joints = { shoulder: THREE.Vector3; elbow: THREE.Vector3; wrist: THREE.Vector3; hand: THREE.Quaternion; joint: number; palm: THREE.Vector3; turn: THREE.Quaternion }
 
 const rooms: TestRoom[] = []
 afterEach(() => {
@@ -55,7 +55,7 @@ const shortenArms = (avatar: ReturnType<typeof createPlayerAvatar>, arm: number)
   }
 }
 
-const setupRoom = (camera: Camera, body: Body): { room: TestRoom; sample: (side: 'R' | 'L') => Joints | null } => {
+export const setupRoom = (camera: Camera, body: Body): { room: TestRoom; sample: (side: 'R' | 'L') => Joints | null } => {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const arms = createFirstPersonArms(THREE, {})

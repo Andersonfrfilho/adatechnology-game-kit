@@ -33,14 +33,14 @@ export const BODY_HOLD = {
   /** A gun carried at the hip (`carry: 'hip'`): its rear grip low at the right hip, a little ahead of it. */
   hipGrip: [0.2, -0.4, -0.24],
   /** A gun on its tripod (`carry: 'mounted'`): the spade grips ahead of the middle of the chest, at the height of the waist, a forearm and a half from the body. */
-  mountedGrip: [-0.2, -0.38, -0.5],
+  mountedGrip: [-0.18, -0.3, -0.36],
   /**
    * A tool put away against the body to free its hand (a magazine changed with a tool in each hand): tucked in the front of the belt on its own side, muzzle down and grip forward, its
    * grip here in the frame of the shoulder pocket (the left one mirrored).
    */
   stowGrip: [-0.07, -0.5, -0.17],
   /** A bow held out at arm's length in the left hand: its grip ahead of the left shoulder, in the frame of the right shoulder's pocket (the string hand is drawn to the face by the string itself). */
-  bowGrip: [-0.4, 0.03, -0.55],
+  bowGrip: [-0.32, 0.03, -0.45],
   /** How much of the aim's pitch a tool held low in one hand follows. */
   toolPitch: 0.5,
 } as const

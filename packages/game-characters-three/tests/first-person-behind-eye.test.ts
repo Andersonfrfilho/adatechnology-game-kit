@@ -49,4 +49,11 @@ describe('a hand that goes behind the eye in first person', () => {
     at([0.05, -0.14, -0.3])
     expect(arms.handPose('L').position.distanceTo(new THREE.Vector3(0.05, -0.14, -0.3))).toBeLessThan(0.01)
   })
+  it('a grip brought to the eye by a muzzle climbing under fire is still held: it is not behind the eye', () => {
+    const arms = createFirstPersonArms(THREE, { rig: { elbowView: [null, null] } })
+    const view = camera()
+    const climbed: [number, number, number] = [0.22, -0.4, -0.04]
+    for (let i = 0; i < 40; i++) arms.update(1 / 60, { camera: view, targets: { R: { position: climbed, quaternion: [0, 0, 0, 1] } }, stance: 'hold' })
+    expect(arms.handPose('R').position.distanceTo(new THREE.Vector3(...climbed))).toBeLessThan(0.01)
+  })
 })
