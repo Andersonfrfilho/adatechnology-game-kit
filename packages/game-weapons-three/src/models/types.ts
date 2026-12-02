@@ -87,6 +87,8 @@ export interface ModelOptions {
   lt?: string
   /** A pack the body wears (the tanks of a flamethrower) is built apart from the gun (`ModelParts.worn`) instead of as part of it. */
   separateWorn?: boolean
+  /** The bow drawn: `compound`, `recurve` or `crossbow`. */
+  bow?: string
 }
 
 /**
@@ -111,17 +113,22 @@ export interface ModelFrames {
 }
 
 /** The moving mechanism of a model, which picks its fire, reload and clear motion. */
-export type ModelFamily = 'pistol' | 'revolver' | 'rifle' | 'semiint' | 'semi12' | 'p90' | 'belt' | 'pump' | 'lever' | 'bolt' | 'boltmag' | 'break' | 'rocket' | 'flame' | 'cylinder'
+export type ModelFamily = 'pistol' | 'revolver' | 'rifle' | 'semiint' | 'semi12' | 'p90' | 'belt' | 'pump' | 'lever' | 'bolt' | 'boltmag' | 'break' | 'rocket' | 'flame' | 'cylinder' | 'bow'
 
 /** The named parts a model exposes to the animation: pivots and marks inside the model, never copies. */
 export interface ModelParts {
   family: ModelFamily
   /** Where the right hand takes a gun that names it (a rotary gun's rear spade grip, a horizontal handle along z): the top of the handle. */
+  /**
+   * The two spade grips at the rear of a gun worked from a mount (the Browning M2's), in the space of the model's own group: each hand closes round its handle from the outside, the
+   * thumbs on the trigger between them. Points, not nodes: the gallery's model is kept node for node.
+   */
+  spadeGrips?: { readonly right: readonly [number, number, number]; readonly left: readonly [number, number, number] }
   holdRight?: THREE_NS.Object3D
   /** Where the supporting hand takes a gun that names it (the carry handle on top): the top of the handle, the palm on it. */
   holdLeft?: THREE_NS.Object3D
-  /** How the body carries it: `hip`, too heavy for the shoulder (a hand-held rotary gun), low at the right hip, level ahead. */
-  carry?: 'hip'
+  /** How the body carries it: `hip`, too heavy for the shoulder (a hand-held rotary gun), low at the right hip, level ahead; `mounted`, a gun on its own tripod: the gunner stands behind it with both hands on the grips, waist high ahead of the body. */
+  carry?: 'hip' | 'mounted'
   /** Recoil strength of the model (the page's `kick`). */
   kick?: number
   /** How far the slide or bolt travels back, in metres. */
@@ -178,6 +185,12 @@ export interface ModelParts {
   stockMove?: StockMove
   /** The meshes of each part that ships on the weapon, by accessory id (`red_dot`, `bipod`, `muzzle_brake`): taking the accessory off hides them. */
   fittings?: Record<string, THREE_NS.Object3D[]>
+  /** A bow: the string pivot (the nock rides on it, and the right hand holds it), the arrow on it and `draw(amount)`, which pulls the string back by `amount` (0 at rest, 1 fully drawn). */
+  string?: THREE_NS.Object3D
+  arrow?: THREE_NS.Object3D
+  draw?: (amount: number) => void
+  /** What pulls the string back: `aim` (the archer draws as the bow is aimed) or `loaded` (a crossbow is cocked while it holds a bolt). */
+  drawn?: 'aim' | 'loaded'
   /** The pivot a launcher under the barrel sits in (made by `rigUnderbarrel`), and its muzzle mark once one is fitted. */
   ugl?: THREE_NS.Object3D
   uglMuzzle?: THREE_NS.Object3D

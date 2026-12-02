@@ -24,12 +24,12 @@ import { arsenal, stubRenderer } from './reload-room'
 
 export type Camera = 'first' | 'third'
 /** The body that holds the gun: its standing height and how long its arms are against the rig's own proportions (1). */
-type Body = { readonly name: string; readonly heightMetres?: number; readonly arm: number }
-const GROWN: Body = { name: 'grown body', arm: 1 }
+export type Body = { readonly name: string; readonly heightMetres?: number; readonly arm: number }
+export const GROWN: Body = { name: 'grown body', arm: 1 }
 /** A shorter body with shorter arms still: the grips are where its own hand gets to, not a grown body's metres. */
 const SHORT: Body = { name: 'short body', heightMetres: 1.6, arm: 0.92 }
-type Worst = { reach: number; flexion: number; deviation: number; elbow: number; joint: number; frame: string; palm: number; palmFrame: string; steadyPalm: number; steadyPalmFrame: string; turn: number; twist: number; turnFrame: string }
-type Joints = { shoulder: THREE.Vector3; elbow: THREE.Vector3; wrist: THREE.Vector3; hand: THREE.Quaternion; joint: number; palm: THREE.Vector3; turn: THREE.Quaternion }
+type Worst = { unit: number; reach: number; flexion: number; deviation: number; elbow: number; joint: number; frame: string; palm: number; palmFrame: string; steadyPalm: number; steadyPalmFrame: string; turn: number; twist: number; turnFrame: string }
+export type Joints = { shoulder: THREE.Vector3; elbow: THREE.Vector3; wrist: THREE.Vector3; hand: THREE.Quaternion; joint: number; palm: THREE.Vector3; turn: THREE.Quaternion }
 
 const rooms: TestRoom[] = []
 afterEach(() => {
@@ -55,7 +55,7 @@ const shortenArms = (avatar: ReturnType<typeof createPlayerAvatar>, arm: number)
   }
 }
 
-const setupRoom = (camera: Camera, body: Body): { room: TestRoom; sample: (side: 'R' | 'L') => Joints | null } => {
+export const setupRoom = (camera: Camera, body: Body): { room: TestRoom; sample: (side: 'R' | 'L') => Joints | null } => {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const arms = createFirstPersonArms(THREE, {})
@@ -100,7 +100,7 @@ const STEADY = /^(hold ([3-9]\d|\d{3,})|shot )/
 /** The frame the grips are read at, and how far (m, in the gun's frame) a hand may be from its grip and still be holding it. */
 const SETTLED = 'hold 30'
 const GRIP_HELD = 0.03
-const emptyWorst = (): Worst => ({ reach: 0, flexion: 0, deviation: 0, elbow: 0, joint: 0, frame: '', palm: 0, palmFrame: '', steadyPalm: 0, steadyPalmFrame: '', turn: 0, twist: 0, turnFrame: '' })
+const emptyWorst = (): Worst => ({ unit: 0, reach: 0, flexion: 0, deviation: 0, elbow: 0, joint: 0, frame: '', palm: 0, palmFrame: '', steadyPalm: 0, steadyPalmFrame: '', turn: 0, twist: 0, turnFrame: '' })
 
 /** The longest reload of the catalogue (frames), and the frames watched after a reload ends while the hand goes back to its grip. */
 const RELOAD_FRAMES = 60 * 9
@@ -120,6 +120,8 @@ const measure = (camera: Camera, id: string, body: Body): Record<'R' | 'L', Wors
     for (const side of ['R', 'L'] as const) {
       const joints = sample(side)
       if (!joints || !room.handState().targets?.[side]) continue
+      // a hand target is a rotation: a quaternion off unit length turns and scales the hand, and the wrist measured from it leaves its range
+      worst[side].unit = Math.max(worst[side].unit, Math.abs(Math.hypot(...room.handState().targets![side]!.quaternion) - 1))
       const angles = wristAnglesOf(THREE, { forearm: joints.wrist.clone().sub(joints.elbow), hand: joints.hand, side })
       const reach = wristReachOf(angles)
       const w = worst[side]
@@ -180,6 +182,7 @@ export function describeArmJoints(camera: Camera): void {
         for (const side of ['R', 'L'] as const) {
           const w = worst[side]
           const where = `${side} hand at ${w.frame}: flexion ${w.flexion.toFixed(0)}°, deviation ${w.deviation.toFixed(0)}°, elbow ${w.elbow.toFixed(0)}°`
+          expect(w.unit, `the hand's target is not a unit quaternion (${where})`).toBeLessThan(1e-6)
           expect(w.reach, `the wrist bends past its range (${where})`).toBeLessThanOrEqual(1.001)
           expect(w.elbow, `the elbow folds past its range (${where})`).toBeLessThanOrEqual(ARM_JOINT_LIMITS.elbowFlexion * DEGREES + 0.1)
           expect(w.joint, `the forearm does not end at the hand's wrist (${where})`).toBeLessThan(0.002)

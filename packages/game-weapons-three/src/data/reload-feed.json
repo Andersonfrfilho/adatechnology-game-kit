@@ -1,0 +1,157 @@
+{
+  "source": "Authored in the kit (owner, 2026-11-30): a reload takes the new magazine, round or loader from a real place on the body and carries it to the gun; the old magazine drops. `slot` is a place of the body (`ModuleHost.bodySlot`: pouchChest the plate carrier's magazine row, pouchBelt the pistol-magazine pouch on the belt, pouchBag the dump bag at the supporting hip, quiver the hip quiver on the drawing hand's side); `hand` is the hand that goes there; `item` is what it brings back (magazine: a copy of the weapon's own); `receiver` is where the hand brings it (an anchor kind of hand-work.ts and the part it is on).",
+  "families": {
+    "pistol": {
+      "slot": "pouchBelt",
+      "hand": "L",
+      "item": "magazine",
+      "receiver": {
+        "anchor": "magazine_base",
+        "part": "mag"
+      }
+    },
+    "rifle": {
+      "slot": "pouchChest",
+      "hand": "L",
+      "item": "magazine",
+      "receiver": {
+        "anchor": "magazine_base",
+        "part": "mag"
+      }
+    },
+    "p90": {
+      "slot": "pouchChest",
+      "hand": "L",
+      "item": "magazine",
+      "receiver": {
+        "anchor": "magazine_base",
+        "part": "mag"
+      }
+    },
+    "boltmag": {
+      "slot": "pouchChest",
+      "hand": "L",
+      "item": "magazine",
+      "receiver": {
+        "anchor": "magazine_base",
+        "part": "mag"
+      }
+    },
+    "revolver": {
+      "slot": "pouchBelt",
+      "hand": "R",
+      "item": "loader",
+      "receiver": {
+        "anchor": "cylinder_top",
+        "part": "crane"
+      }
+    },
+    "cylinder": {
+      "slot": "pouchBelt",
+      "hand": "R",
+      "item": "round",
+      "receiver": {
+        "anchor": "cylinder_top",
+        "part": "crane"
+      }
+    },
+    "bolt": {
+      "slot": "pouchBelt",
+      "hand": "R",
+      "item": "round",
+      "receiver": {
+        "anchor": "loading_port",
+        "part": null
+      }
+    },
+    "semiint": {
+      "slot": "pouchBelt",
+      "hand": "R",
+      "item": "round",
+      "receiver": {
+        "anchor": "loading_port",
+        "part": null
+      }
+    },
+    "pump": {
+      "slot": "pouchBelt",
+      "hand": "R",
+      "item": "round",
+      "receiver": {
+        "anchor": "loading_port",
+        "part": null
+      }
+    },
+    "semi12": {
+      "slot": "pouchBelt",
+      "hand": "R",
+      "item": "round",
+      "receiver": {
+        "anchor": "loading_port",
+        "part": null
+      }
+    },
+    "lever": {
+      "slot": "pouchBelt",
+      "hand": "R",
+      "item": "round",
+      "receiver": {
+        "anchor": "loading_port",
+        "part": null
+      }
+    },
+    "break": {
+      "slot": "pouchBelt",
+      "hand": "R",
+      "item": "round",
+      "receiver": {
+        "anchor": "breech_top",
+        "part": "barrels"
+      }
+    },
+    "belt": {
+      "slot": "pouchBag",
+      "hand": "L",
+      "item": "box",
+      "receiver": {
+        "anchor": "cover_top",
+        "part": "cover"
+      }
+    },
+    "rocket": {
+      "slot": "pouchBag",
+      "hand": "L",
+      "item": "rocket",
+      "receiver": {
+        "anchor": "round_grip",
+        "part": "round"
+      }
+    },
+    "flame": {
+      "slot": "pouchBag",
+      "hand": "L",
+      "item": "canister",
+      "receiver": {
+        "anchor": "base",
+        "part": null
+      }
+    },
+    "bow": {
+      "slot": "quiver",
+      "hand": "R",
+      "item": "arrow",
+      "receiver": {
+        "anchor": "base",
+        "part": null
+      }
+    }
+  },
+  "weapons": {
+    "crossbow": {
+      "receiver": {
+        "anchor": "nock",
+        "part": "string"
+      }
+    }
+  }
+}

@@ -39,13 +39,13 @@
 {"id":"pistol_22","steps":[
 {"step":"draw","shots":0,"rounds":0,"uses":"","ammo":10,"reserve":30,"heat":0,"events":"draw:start@0 draw:end@0.35"},
 {"step":"safety","status":"safe","shots":0,"rounds":0,"uses":"","ammo":10,"reserve":30,"heat":0,"events":"safety:on@1 safety:off@1"},
-{"step":"fire:semi","status":"ok","shots":1,"rounds":1,"uses":"","ammo":9,"reserve":30,"heat":0.2,"events":"shot:semi:1/1@1"},
-{"step":"empty","status":"empty","shots":9,"rounds":9,"uses":"","ammo":0,"reserve":30,"heat":2.3,"events":"shot:semi:1/1×9@4-9.6 empty@10.3"},
-{"step":"reload:auto:started","shots":0,"rounds":0,"uses":"","ammo":10,"reserve":20,"heat":1.5,"events":"reload:start:empty@13.3 reload:end:empty@15.1"},
-{"step":"reload:full:started","shots":0,"rounds":0,"uses":"","ammo":10,"reserve":18,"heat":1.2,"events":"reload:start:tactical@74.7 reload:end:tactical@76.5"},
-{"step":"reload:one_by_one:started","shots":0,"rounds":0,"uses":"","ammo":10,"reserve":16,"heat":1.1,"events":"reload:start:tactical@136.1 reload:end:tactical@137.9"},
-{"step":"fault","status":"ok","shots":1,"rounds":1,"uses":"","ammo":9,"reserve":30,"heat":0.2,"events":"fault:double_feed@1 shot:semi:1/1@1"},
-{"step":"clear:started","shots":0,"rounds":0,"uses":"","ammo":9,"reserve":30,"heat":0.2,"events":"clear:double_feed:start@4 clear:double_feed:end@5.2","status":"none"}
+{"step":"fire:semi","status":"ok","shots":1,"rounds":1,"uses":"","ammo":9,"reserve":30,"heat":0.9,"events":"shot:semi:1/1@1"},
+{"step":"empty","status":"empty","shots":9,"rounds":9,"uses":"","ammo":0,"reserve":30,"heat":8.6,"events":"shot:semi:1/1×9@4-9.6 empty@10.3"},
+{"step":"reload:auto:started","shots":0,"rounds":0,"uses":"","ammo":10,"reserve":20,"heat":2.9,"events":"reload:start:empty@13.3 reload:end:empty@15.1"},
+{"step":"reload:full:started","shots":0,"rounds":0,"uses":"","ammo":10,"reserve":18,"heat":1.6,"events":"reload:start:tactical@74.7 reload:end:tactical@76.5"},
+{"step":"reload:one_by_one:started","shots":0,"rounds":0,"uses":"","ammo":10,"reserve":16,"heat":1.2,"events":"reload:start:tactical@136.1 reload:end:tactical@137.9"},
+{"step":"fault","status":"ok","shots":1,"rounds":1,"uses":"","ammo":9,"reserve":30,"heat":0.9,"events":"fault:double_feed@1 shot:semi:1/1@1"},
+{"step":"clear:started","shots":0,"rounds":0,"uses":"","ammo":9,"reserve":30,"heat":0.9,"events":"clear:double_feed:start@4 clear:double_feed:end@5.2","status":"none"}
 ]},
 {"id":"revolver_357","steps":[
 {"step":"draw","shots":0,"rounds":0,"uses":"","ammo":6,"reserve":18,"heat":0,"events":"draw:start@0 draw:end@0.35"},

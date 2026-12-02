@@ -1,7 +1,9 @@
 import type * as THREE_NS from 'three'
+import { HAND_PALM } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 import type { WeaponModel } from '../models'
 import type { HandWork } from './hand-work'
+import type { FeedSource } from './feed-source'
 
 /**
  * How the hands take a tool, in metres of the model. Constants of the grip (the thickness of a palm against the thing it holds), not of any weapon: the models say where their grip is.
@@ -9,8 +11,8 @@ import type { HandWork } from './hand-work'
 export const HAND_HOLD = {
   /** Half the width of a pistol grip, the palm sits this far (plus the palm) off its middle. */
   gripHalfWidth: 0.0145,
-  /** Half the thickness of a palm. */
-  palm: 0.011,
+  /** Half the thickness of the palm, the body's (`HAND_PALM`): the hand seats its middle this far off what it holds. */
+  palm: HAND_PALM.halfThickness,
   /** How far up the grip the web of the hand sits from its middle. */
   gripUp: 0.006,
   /** A two-handed tool's shaft, for the left hand to slide along: from this share of the way from the right grip to the left one (a hand's width off the right hand)... */
@@ -49,6 +51,8 @@ export interface HandAnchor {
   part: THREE_NS.Object3D
   offset: THREE_NS.Vector3
   quaternion: THREE_NS.Quaternion
+  /** The turn of `part` against the model root when the anchor was made: a hand on a part that turns (a bolt handle) turns with it. */
+  restTurn?: THREE_NS.Quaternion
 }
 
 /** Where the hands take a model. `leftMagazine` is where the supporting hand goes while the magazine is changed. */
@@ -61,8 +65,22 @@ export interface Hold {
   gripLeft: number
   /** The shaft of a two-handed tool the left hand may slide along when its grip is out of reach (`HandTargets.slideL`), in the space of `part`. */
   slideLeft?: { readonly part: THREE_NS.Object3D; readonly from: THREE_NS.Vector3; readonly to: THREE_NS.Vector3 } | null
+  /** Where the weapon is held in place when that is not the right hand: the hand that holds a bow out (the riser), while the right hand draws the string. */
+  place?: HandAnchor | null
   /** What the hands do to the parts the clips move (`handWorkOf`); empty until the viewmodel adds it. */
   works?: readonly HandWork[]
+  /** Where a reload takes what it loads from, and the place on the gun the hand brings it to (`reload-feed.ts`); absent until the viewmodel adds it. */
+  feed?: { readonly source: FeedSource; readonly receiver: HandAnchor | null } | null
+}
+
+/** The hand that is on its way to the body for the next magazine or round, and where it is now (world space). */
+export interface FeedHand {
+  readonly hand: 'L' | 'R'
+  readonly pose: HandPose
+  /** The anchor kind of the place it brings the item to: the work on that place is the trip's own. */
+  readonly receiver: string
+  /** How far the hand has worked that place before it leaves for the item, 0..1: a crossbow's string pulled back to its latch, while the hand holds it, before the bolt is fetched. */
+  readonly worked: number
 }
 
 type Three = typeof THREE_NS
@@ -78,7 +96,13 @@ export const handFrame = (THREE: Three, x: THREE_NS.Vector3, y: THREE_NS.Vector3
 /** The pose a `Hold` gives a hand now, in the world; `rootQuaternion` is the world rotation of the model root. */
 export const poseOf = (anchor: HandAnchor, rootQuaternion: THREE_NS.Quaternion): HandPose => {
   const position = anchor.part.localToWorld(anchor.offset.clone())
-  const q = rootQuaternion.clone().multiply(anchor.quaternion)
+  const q = rootQuaternion.clone()
+  if (anchor.restTurn) {
+    // the part's turn since the anchor was made, in the space of the model root
+    const turned = anchor.part.getWorldQuaternion(rootQuaternion.clone()).normalize()
+    q.multiply(rootQuaternion.clone().invert().multiply(turned).multiply(anchor.restTurn.clone().invert()))
+  }
+  q.multiply(anchor.quaternion)
   return { position: [position.x, position.y, position.z], quaternion: [q.x, q.y, q.z, q.w] }
 }
 
@@ -92,17 +116,22 @@ export const blendPose = (THREE: Three, a: HandPose, b: HandPose, k: number): Ha
 }
 
 /** The targets of a hold: the right hand, the supporting hand (moved toward the magazine by `magazine` 0..1), the grip and the size of the hands. */
-export const targetsOf = (THREE: Three, hold: Hold, rootQuaternion: THREE_NS.Quaternion, magazine: number, weights?: readonly number[]): HandTargets => {
+export const targetsOf = (THREE: Three, hold: Hold, rootQuaternion: THREE_NS.Quaternion, magazine: number, weights?: readonly number[], feed?: FeedHand | null): HandTargets => {
   let right = hold.right ? poseOf(hold.right, rootQuaternion) : null
   let left: HandPose | null = null
   if (hold.left) {
     left = poseOf(hold.left, rootQuaternion)
     if (hold.leftMagazine && magazine > 0) left = blendPose(THREE, left, poseOf(hold.leftMagazine, rootQuaternion), magazine)
   }
+  if (feed) {
+    if (feed.hand === 'L') left = feed.pose
+    else right = feed.pose
+  }
   // the hand that works a part leaves what it was holding and goes to the part for as long as the clip moves it
   hold.works?.forEach((work, index) => {
     const k = weights?.[index] ?? 0
     if (k <= 0) return
+    if (feed && work.hand === feed.hand && work.id === feed.receiver) return
     const pose = poseOf(work.anchor, rootQuaternion)
     if (work.hand === 'R') right = right ? blendPose(THREE, right, pose, k) : pose
     else left = left ? blendPose(THREE, left, pose, k) : pose
@@ -140,6 +169,7 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
 
   // the right hand: on the pivot of the drawn pistol grip, else under the receiver at the grip's x
   if (parts.holdRight || parts.holdLeft) return namedHold(THREE, model, holderScale)
+  if (parts.spadeGrips) return spadeHold(THREE, model, holderScale)
   let gripAt: THREE_NS.Vector3
   let up: THREE_NS.Vector3
   if (parts.grip) {
@@ -195,9 +225,27 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
   }
 }
 
+/** Both hands on the spade grips at the rear of a mounted gun (`ModelParts.spadeGrips`): each round its handle from the outside, as on a pistol grip, palms facing in. */
+function spadeHold(THREE: Three, model: WeaponModel, holderScale: number): Hold {
+  const { inner, parts } = model
+  const spades = parts.spadeGrips
+  const up = V(THREE, 0, 1, 0)
+  const side = HAND_HOLD.gripHalfWidth + HAND_HOLD.palm
+  const on = (at: readonly [number, number, number], outward: 1 | -1): HandAnchor => ({ part: inner, offset: V(THREE, at[0], at[1] + HAND_HOLD.gripUp, at[2] + outward * side), quaternion: gripFrame(THREE, up, outward) })
+  return {
+    right: spades ? on(spades.right, 1) : null,
+    left: spades ? on(spades.left, -1) : null,
+    leftMagazine: null,
+    scale: holderScale,
+    grip: HAND_HOLD.closed,
+    gripLeft: HAND_HOLD.closed,
+  }
+}
+
 /** The hold a model names (`holdRight`, `holdLeft`): each palm on top of its handle, the back of the hand up; the right hand's fingers forward over a handle across the gun, the left's across the carry handle. */
 function namedHold(THREE: Three, model: WeaponModel, holderScale: number): Hold {
   const { parts } = model
+  if (parts.draw) return bowHold(THREE, model, holderScale)
   const on = (mark: THREE_NS.Object3D | undefined, fingers: THREE_NS.Vector3, offset: THREE_NS.Vector3): HandAnchor | null => (mark ? { part: mark, offset, quaternion: handFrame(THREE, fingers, V(THREE, 0, 1, 0)) } : null)
   return {
     right: on(parts.holdRight, V(THREE, 1, 0, 0), V(THREE, 0, HAND_HOLD.palm, 0)),
@@ -207,6 +255,17 @@ function namedHold(THREE: Three, model: WeaponModel, holderScale: number): Hold 
     grip: HAND_HOLD.closed,
     gripLeft: HAND_HOLD.closed,
   }
+}
+
+/**
+ * The hold of a bow: the left hand closes on the riser (the bow is held there), the right hooks the string at the nock, so it goes back with the draw. The string hand continues the forearm: the
+ * knuckles point down the arrow toward the bow and the back of the hand faces out (+z, away from the bow), so the forearm runs back from the string along the arrow to an elbow behind it.
+ */
+function bowHold(THREE: Three, model: WeaponModel, holderScale: number): Hold {
+  const { parts } = model
+  const left: HandAnchor | null = parts.holdLeft ? { part: parts.holdLeft, offset: V(THREE, -HAND_HOLD.palm, 0, 0), quaternion: handFrame(THREE, V(THREE, 1, 0, 0), V(THREE, 0, 0, -1)) } : null
+  const right: HandAnchor | null = parts.holdRight ? { part: parts.holdRight, offset: V(THREE, 0, 0, 0), quaternion: handFrame(THREE, V(THREE, 1, 0, 0), V(THREE, 0, 0, 1)) } : null
+  return { right, left, leftMagazine: null, place: left, scale: holderScale, grip: HAND_HOLD.closed, gripLeft: HAND_HOLD.closed }
 }
 
 /** The generic low-poly props (a handle and a head lying along x): the right hand around the handle, the left under the head of a long gun. */

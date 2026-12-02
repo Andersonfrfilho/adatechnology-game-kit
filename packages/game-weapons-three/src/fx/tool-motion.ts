@@ -101,7 +101,7 @@ const BAT_SWING: ToolMotion = {
   keys: [
     { at: 0, ...HOLD },
     { at: 0.14, offset: [0.14, 0.03, 0.05], turn: [0.7, -0.9, 0] },
-    { at: 0.29, offset: [0.24, 0.04, 0.1], turn: [1.9, -0.6, 0] },
+    { at: 0.29, offset: [0.17, 0.04, 0.1], turn: [1.9, -0.85, 0] },
     { at: 0.43, offset: [-0.1, 0.04, -0.07], turn: [-0.3, 1.2, 0] },
     { at: 0.64, offset: [-0.28, 0.1, 0], turn: [2, 1, 0] },
     { at: 0.8, offset: [-0.2, 0.06, 0.02], turn: [1.8, 0.8, 0] },
@@ -109,13 +109,18 @@ const BAT_SWING: ToolMotion = {
   ],
 }
 
-/** A short heavy thing in one hand (machete, hatchet, hammer) chopped down from over the right shoulder in front of the face to below the chest (the impact, 0.2 s of 0.46). */
+/**
+ * A short heavy thing in one hand (machete, hatchet, hammer) chopped down (the impact, 0.2 s of 0.46), turned about the grip: the hand raised by the right shoulder with the head laid back
+ * over it, brought down in front of the face and on to the middle of the chest, the head driven down past level by the wrist. The hand's own path stays in front of the eye (a turn about
+ * the eye dropped it 0.4 m, out of the view); the head carries the blow.
+ */
 const ONE_HAND_CHOP: ToolMotion = {
+  pivot: 'grip',
   keys: [
     { at: 0, ...HOLD },
-    { at: 0.3, offset: [0.04, 0.4, 0.04], turn: [0.5, 0, -0.2] },
-    { at: 0.43, offset: [-0.03, 0.18, -0.22], turn: [-0.6, 0, 0.1] },
-    { at: 0.62, offset: [-0.05, -0.03, -0.18], turn: [-1.1, 0, 0.2] },
+    { at: 0.3, offset: [0.05, 0.16, 0.04], turn: [1, 0, -0.2] },
+    { at: 0.43, offset: [-0.02, 0.06, -0.1], turn: [-0.3, 0, 0.1] },
+    { at: 0.62, offset: [-0.05, -0.05, -0.1], turn: [-0.9, 0, 0.2] },
     { at: 1, ...HOLD },
   ],
 }

@@ -28,11 +28,32 @@ export interface ProjectileModel {
  * Answers `null` where the gallery has no model (the 40 mm grenade of a launcher), and a host keeps its primitive for it.
  */
 export function projectileModel(THREE: typeof THREE_NS, query: ProjectileQuery): ProjectileModel | null {
+  if (query.kind === 'arrow') return arrowProjectile(THREE, query)
   if (query.kind !== 'rocket') return explosiveProjectile(THREE, query)
   const launcher = buildWeaponModelById(THREE, query.weapon)
   if (!launcher || launcher.parts.family !== 'rocket') return null
   const round = launcher.parts.makeRound ? launcher.parts.makeRound() : buildFlyingRocket(modelKit(THREE), launcher.parts.launcherType)
   return { model: round, axis: [1, 0, 0] }
+}
+
+/**
+ * The arrow (or bolt) a bow looses, the one drawn on its string (`ModelParts.arrow`): its point at the model's origin and the shaft behind it along -x, so a host that puts the origin on
+ * the point of the flight, or where it struck, has the arrow ahead of nothing and its shaft out of the surface (kind `arrow`, axis +x the way it flies).
+ */
+function arrowProjectile(THREE: typeof THREE_NS, query: ProjectileQuery): ProjectileModel | null {
+  const bow = buildWeaponModelById(THREE, query.weapon)
+  const arrow = bow?.parts.arrow
+  if (!arrow) return null
+  // the arrow moves to its own holder (add takes it off the string); the rest of the bow, built only to draw the arrow as it is drawn on it, is left to go, as a launcher is for its round
+  const holder = markKitOrigin(new THREE.Group(), { owner: 'game-weapons-three', kind: 'arrow', id: query.weapon })
+  holder.add(arrow)
+  arrow.position.set(0, 0, 0)
+  arrow.quaternion.identity()
+  arrow.visible = true
+  const tip = new THREE.Box3().setFromObject(arrow).max.x
+  arrow.position.x = -tip
+  holder.name = `arrow:${query.weapon}`
+  return { model: holder, axis: [1, 0, 0] }
 }
 
 // a thrown or set down explosive the gallery drew: its model centred on its middle (it tumbles about it in flight), standing axis +y

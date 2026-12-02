@@ -38,6 +38,23 @@ export function casingCollider(radius: number, length: number): LooseCollider {
   }
 }
 
+/** What a magazine weighs (kg) and how it slides and bounces on a floor. */
+const MAGAZINE_MASS_KG = 0.25
+const MAGAZINE_ROLLING = 0.2
+const MAGAZINE_MATERIAL: Material = { frictionStatic: 0.5, frictionDynamic: 0.4, restitution: 0.2 }
+const LOOSE_MAGAZINE_USER = 101
+
+/** A magazine as its drawn box (`size` in metres, `centre` from the part's origin), so the one that falls out of the gun lands on the floor and on the other loose pieces. */
+export function magazineCollider(size: Vec3, centre: Vec3): LooseCollider {
+  return {
+    shape: { kind: 'compound', children: [{ shape: { kind: 'box', half: [size[0] / 2, size[1] / 2, size[2] / 2] }, position: centre }] },
+    mass: MAGAZINE_MASS_KG,
+    material: MAGAZINE_MATERIAL,
+    rolling: { coefficient: MAGAZINE_ROLLING, radius: Math.min(...size) / 2 },
+    user: LOOSE_MAGAZINE_USER,
+  }
+}
+
 /**
  * The M67 as `projectileModel` draws it (body, fuze, spoon; centred on the middle of the model), with the rolling resistance of a round piece, so a thrown one
  * bounces to rest as the arsenal's does. Undefined for an explosive the engine has no collider of.

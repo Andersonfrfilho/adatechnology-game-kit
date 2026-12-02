@@ -3365,6 +3365,41 @@
       "draws": 4,
       "triangles": 216,
       "materials": 3
+    },
+    "weapons/m203": {
+      "draws": 86,
+      "triangles": 12068,
+      "materials": 4
+    },
+    "weapons/gp_25": {
+      "draws": 28,
+      "triangles": 3572,
+      "materials": 4
+    },
+    "weapons/ag36": {
+      "draws": 34,
+      "triangles": 4472,
+      "materials": 4
+    },
+    "weapons/pistol_22": {
+      "draws": 72,
+      "triangles": 10212,
+      "materials": 8
+    },
+    "weapons/bow_compound": {
+      "draws": 58,
+      "triangles": 7456,
+      "materials": 5
+    },
+    "weapons/recurve_bow": {
+      "draws": 48,
+      "triangles": 6664,
+      "materials": 5
+    },
+    "weapons/crossbow": {
+      "draws": 54,
+      "triangles": 7564,
+      "materials": 6
     }
   }
 }

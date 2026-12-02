@@ -238,6 +238,27 @@
       "match": "hand.quaternion.slerpQuaternions(stowFrom.quaternion, hand.quaternion.clone(), k)",
       "risk": "low",
       "reference": "found by the rule on ccfbd5a04; not in 10.2"
+    },
+    {
+      "file": "packages/game-weapons-three/src/box-fx.ts",
+      "anchor": "update",
+      "match": "hand.quaternion.slerp(q2, rest)",
+      "risk": "low",
+      "reference": "fix/armas-continuacao: a pose blend by a 0..1 weight of the clip or the trip (not a speed); entry added by the work, the owner decides whether to keep it"
+    },
+    {
+      "file": "packages/game-weapons-three/src/fx/feed-runtime.ts",
+      "anchor": "placeCarried",
+      "match": "quaternion.copy(magazine.upright).slerp(partQuaternion, magazine.turn)",
+      "risk": "low",
+      "reference": "fix/armas-continuacao: a pose blend by a 0..1 weight of the clip or the trip (not a speed); entry added by the work, the owner decides whether to keep it"
+    },
+    {
+      "file": "packages/game-weapons-three/src/fx/viewmodel.ts",
+      "anchor": "placeHeldOnBody",
+      "match": "hand.quaternion.slerpQuaternions(bodyTurn, hand.quaternion.clone(), k)",
+      "risk": "low",
+      "reference": "fix/armas-continuacao: a pose blend by a 0..1 weight of the clip or the trip (not a speed); entry added by the work, the owner decides whether to keep it"
     }
   ]
 }

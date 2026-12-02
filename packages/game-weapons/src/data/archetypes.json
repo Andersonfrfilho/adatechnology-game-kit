@@ -122,6 +122,11 @@
       "range": 40
     },
     "mass": 0.7,
+    "dimensions": {
+      "length": 0.19,
+      "barrel": 0.1,
+      "emptyMass": 0.65
+    },
     "tags": [
       "sidearm"
     ]
@@ -500,6 +505,11 @@
       "range": 60
     },
     "mass": 1.8,
+    "dimensions": {
+      "length": 0.85,
+      "barrel": 0.7,
+      "emptyMass": 1.7
+    },
     "tags": [
       "silent"
     ]
@@ -528,6 +538,11 @@
       "range": 70
     },
     "mass": 3,
+    "dimensions": {
+      "length": 0.8,
+      "barrel": 0.4,
+      "emptyMass": 2.9
+    },
     "tags": [
       "silent"
     ]

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { createArsenal } from '@adatechnology/game-weapons'
 import { holdOfModel } from '../src/fx/hand-hold'
-import { VIEW_HOLD, placeInView, viewKindOf } from '../src/fx/view-hold'
+import { heldOnBody, placeInView, viewKindOf } from '../src/fx/view-hold'
+import { createEyeFrame, placeOnBody } from '../src/fx/body-hold'
 import { buildWeaponModelById, hasWeaponModel } from '../src/models'
 
 /** The share of the screen the gun may cover (its parts' boxes, projected through the lens of its kind), at the hip and aimed down the sights. */
@@ -17,7 +18,7 @@ const GRID = { columns: 64, rows: 36 }
 
 type View = { readonly coverage: number; readonly centre: number }
 
-/** The gun placed in the view of an eye at the origin looking down -z (as the viewmodel places it), measured against the lens of its kind. */
+/** The gun placed in the view of an eye at the origin looking down -z (as the viewmodel places it), measured through the world's lens. */
 function measure(weapon: string, aim: number): View | undefined {
   const model = buildWeaponModelById(THREE, weapon, { worn: 'separate' })
   if (!model) return undefined
@@ -29,10 +30,14 @@ function measure(weapon: string, aim: number): View | undefined {
   holder.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
   hand.add(holder)
   holder.add(model.root)
-  const kind = viewKindOf(model.parts, false)
-  placeInView({ THREE, hand, holder, camera, right: holdOfModel(THREE, model, 1).right, box, kind, aim, offset: new THREE.Vector3() })
+  const hold = holdOfModel(THREE, model, 1)
+  // as the viewmodel takes it: a bow held out by its riser has a hold of its own
+  const kind = hold.place ? 'bow' : viewKindOf(model.parts, false)
+  // unaimed, where the body holds it (the shoulder under the eye with no body); aimed, the sights at the eye
+  if (aim > 0) placeInView({ THREE, hand, holder, camera, right: hold.place ?? hold.right, box, kind, aim, offset: new THREE.Vector3() })
+  else placeOnBody(heldOnBody({ THREE, hand, holder, frame: createEyeFrame(THREE, camera)(), rear: box.min.x, lengthMetres: box.max.x - box.min.x, parts: model.parts, hold, oneHand: false, mirror: false }))
   hand.updateMatrixWorld(true)
-  const tall = Math.tan((VIEW_HOLD[kind].fov * Math.PI) / 360)
+  const tall = Math.tan((camera.fov * Math.PI) / 360)
   const covered = new Set<number>()
   model.root.traverse((node) => {
     const mesh = node as THREE.Mesh

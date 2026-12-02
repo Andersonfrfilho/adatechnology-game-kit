@@ -1,13 +1,17 @@
-import { buildHand } from '../rich/accessories/hands'
+import { HAND_SHAPE, buildHand } from '../rich/accessories/hands'
 import type { THREE_NS } from '../three'
 
 type Three = typeof THREE_NS
 
-/** The palm of the Retratos do Vale hand (the same one the player's body wears in third person): a flattened ball this far down the hand from the wrist. */
-const PALM = { radius: 0.048, scale: [0.6, 1.05, 1] as const, down: 0.035 }
+/** The palm of the hand every body wears (`HAND_SHAPE`): a flattened ball this far down the hand from the wrist. */
+const PALM = {
+  radius: HAND_SHAPE.palmHalfWidth,
+  scale: [HAND_SHAPE.palmHalfThickness / HAND_SHAPE.palmHalfWidth, HAND_SHAPE.palmHalfLength / HAND_SHAPE.palmHalfWidth, 1] as const,
+  down: HAND_SHAPE.palmMiddle,
+}
 /** How far the fingers curl at a full grip (radians), the near and the far joint, as the body's hand (`avatar.ts`) closes them. */
-/** The wrist's radius, metres: the sleeve's cuff closes around it. */
-const WRIST = { radius: 0.03 }
+/** The wrist's radius, metres: the sleeve's cuff closes around it, wider than it (it reached 3.3 cm at the joint, past the 3.1 cm cuff, and the two cut each other in teeth). */
+const WRIST = { radius: HAND_SHAPE.wrist }
 const CURL = { closed: 1.25, near: 0.9, far: 1.1 }
 const THUMB = { open: 0.32, closed: 0.25 }
 
@@ -28,8 +32,9 @@ export type HandMesh = {
 /** `wrist`: from the middle of the palm back to the wrist joint, where the forearm ends (default `HAND_WRIST`); `wristSkin`: the wrist's material (default the skin). */
 export type HandMeshOptions = { readonly wrist?: number; readonly wristSkin?: THREE_NS.Material }
 
-/** From the middle of the palm back to the wrist joint, metres: the first-person arms' `rig.wrist`. */
-export const HAND_WRIST = 0.07
+/** From the middle of the palm back to the wrist joint, metres: the first-person arms' `rig.wrist`, the same hand as the body's (`HAND_SHAPE.palmMiddle`: it was 7 cm, and the
+ * 2.8 cm of rigid wrist it added between the palm and the joint swung through the forearm's end as the wrist bent). */
+export const HAND_WRIST = HAND_SHAPE.palmMiddle
 
 export const createHandMesh = (THREE: Three, skin: THREE_NS.Material, options: HandMeshOptions = {}): HandMesh => {
   const wristSkin = options.wristSkin ?? skin
@@ -52,14 +57,17 @@ export const createHandMesh = (THREE: Three, skin: THREE_NS.Material, options: H
   root.add(group)
   add(group, new THREE.SphereGeometry(PALM.radius, 14, 10), skin, 0, -PALM.down, 0).scale.set(...PALM.scale)
   const built = buildHand({ THREE, add, hg: group, handM: skin, s: -1, detailed: true }) as { fingers: THREE_NS.Object3D[]; th: THREE_NS.Object3D | null }
-  // the wrist the hand grows from: from the heel of the palm back to the joint and no farther, a ball on the joint, so the hand turns about the end of the forearm and nothing of it
-  // crosses into the sleeve when the wrist bends
-  // the palm reaches back along x by its radius stretched by its y scale (the group's y is the hand's -x); the wrist runs a little into it
-  const heel = PALM.radius * PALM.scale[1] * 0.8
-  const wristGeometry = new THREE.CylinderGeometry(WRIST.radius, WRIST.radius * 1.1, wrist - heel, 10)
-  wristGeometry.rotateZ(Math.PI / 2)
-  add(root, wristGeometry, wristSkin, -(wrist + heel) / 2, 0, 0)
-  add(root, new THREE.SphereGeometry(WRIST.radius * 1.1, 12, 8), wristSkin, -wrist, 0, 0).name = 'first-person-wrist-joint'
+  // the wrist the hand grows from: a ball on the joint the hand turns on inside the cuff; a hand drawn with its joint farther back than the palm reaches (`wrist` past
+  // `HAND_SHAPE.palmMiddle`) is filled from the palm back to it
+  if (wrist > HAND_SHAPE.palmMiddle + 1e-4) {
+    const wristGeometry = new THREE.CylinderGeometry(WRIST.radius, WRIST.radius, wrist - HAND_SHAPE.palmMiddle, 10)
+    wristGeometry.rotateZ(Math.PI / 2)
+    add(root, wristGeometry, wristSkin, -(wrist + HAND_SHAPE.palmMiddle) / 2, 0, 0)
+  }
+  // as thick as the palm (the hand's y is the back of the hand), as wide as the joint
+  const joint = add(root, new THREE.SphereGeometry(WRIST.radius, 12, 8), wristSkin, -wrist, 0, 0)
+  joint.scale.set(1, HAND_SHAPE.palmHalfThickness / WRIST.radius, 1)
+  joint.name = 'first-person-wrist-joint'
 
   let lastGrip = 0
   let indexCurl: number | undefined

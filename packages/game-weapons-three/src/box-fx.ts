@@ -14,7 +14,7 @@ import type { FxLayers } from './fx/layers'
 import type { AttachmentModelRegistry, LaserRaycast } from './models/attachments/types'
 import { IN_HAND_NODE_NAME } from './laser-raycast'
 import { BODY_HOLD, createEyeFrame, placeOnBody, placeStowed, reachScale } from './fx/body-hold'
-import { placeInView, toWorldLens, VIEW_HOLD } from './fx/view-hold'
+import { placeInView } from './fx/view-hold'
 import { holdOfProp, oneHandHold, targetsOf } from './fx/hand-hold'
 import type { Hold } from './fx/hand-hold'
 import { TOOL_MOTIONS, sampleToolMotion } from './fx/tool-motion'
@@ -65,7 +65,7 @@ export interface WeaponFxOptions {
   contact?: LaserRaycast
   /** Where the body holds the tool (`ModuleHost.holdFrame`): third person draws it there at its real size. */
   bodyHold?: () => HoldFrame | null
-  /** The places of the body (`ModuleHost.bodySlot`): a pack the body wears (the tanks of a flamethrower) hangs on its `back` while the gun is in the hands. */
+  /** The places of the body (`ModuleHost.bodySlot`): a pack the body wears (the tanks of a flamethrower) hangs on its `back` while the gun is in the hands, and a reload takes the new magazine or round from its pouch. */
   bodySlot?: (slot: string) => HandPose | null
   /** Where the body holds a tool in the left hand (`ModuleHost.holdFrame('L')`), for the left hand's weapon with a weapon in each hand; without it, a body's left shoulder under the eye. */
   leftBodyHold?: () => HoldFrame | null
@@ -118,16 +118,25 @@ export interface BoxFx {
 
 /** Tools that sit rigid in the fist and are not aimed: the hand that holds one decides where it is, so it never turns loose in a hand the arm could not turn all the way. */
 const RIGID_IN_HAND: ReadonlySet<string> = new Set(['melee', 'tool'])
+/** The share of a blow at its start and its end in which the tool goes from the hand's rest to the ready placement of the clip and back. */
+const BLOW_EASE = 0.2
+/** How much of the ready placement a blow uses at `t` (0..1 of its time): 0 at the ends, 1 through its middle, eased. */
+const blowWeight = (t: number): number => {
+  const k = Math.max(0, Math.min(1, Math.min(t, 1 - t) / BLOW_EASE))
+  return k * k * (3 - 2 * k)
+}
 /** A hand this close to its grip (m, radians) is on it: the tool stays and the arms are not asked again. */
 const SEAT_STILL = { distance: 1e-4, angle: 1e-4 } as const
-/** Weapons that throw the spent case out on every shot. Revolvers keep them in the cylinder; break-actions open on reload. */
+/** Weapons that throw the spent case out on every shot, unless they keep it in the chamber until opened (`keepsCasesUntilOpened`). */
 const EJECTS_ON_SHOT = new Set(['pistol', 'smg', 'carbine', 'rifle', 'sniper', 'shotgun'])
+/** A revolver keeps its spent cases in the cylinder and a break action in its chambers until the reload opens them: then they fall out. */
+const keepsCasesUntilOpened = (weapon: WeaponDef): boolean => weapon.category === 'revolver' || (weapon.action.kind === 'firearm' && weapon.action.modes.includes('break'))
+/** A manual action worked after each shot (a pump, a bolt, a lever): the sound of the cycle. */
+const cyclesByHand = (weapon: WeaponDef): boolean => weapon.action.kind === 'firearm' && weapon.action.modes.some((mode) => mode === 'pump' || mode === 'bolt' || mode === 'lever')
 /** What leaves from the front end of the tool: a shot, a flame, a jet of heat, the foam of an extinguisher. */
 const SPOUTS: ReadonlySet<string> = new Set(['firearm', 'flame', 'heat', 'extinguisher'])
 /** Weapons whose reload drops a magazine. */
 const DROPS_MAGAZINE = new Set(['pistol', 'smg', 'carbine', 'rifle', 'sniper'])
-/** Manual actions that cycle (pump, bolt) after each shot: the sound of the cycle. */
-const CYCLES = new Set(['shotgun_pump_12', 'rifle_bolt_308'])
 // a bow, a crossbow or a tool has no calibre: about a small handgun round
 const FALLBACK_ENERGY = 300
 const MAX_CASINGS = 120
@@ -170,7 +179,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
    * Puts the tool where its motion has it now, from where it is held: the offset in `frame` (the view in first person; the body's own yaw frame in third,
    * so down is down whatever the camera looks at), the turn about the grip.
    */
-  const applyMotion = (frame: THREE_NS.Quaternion): void => {
+  const applyMotion = (frame: THREE_NS.Quaternion, turnFrame: THREE_NS.Quaternion | null = null): void => {
     if (!motion) return
     const at = sampleToolMotion(motion.clip, motion.elapsed / motion.duration)
     // a motion turned about the grip keeps the holding hand where the turn found it; the offset then moves both
@@ -179,7 +188,10 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       hand.updateMatrixWorld(true)
       anchor.part.localToWorld(gripBefore.copy(anchor.offset))
     }
-    hand.quaternion.multiply(q.setFromEuler(new THREE.Euler(at.turn[0], at.turn[1], at.turn[2])))
+    q.setFromEuler(new THREE.Euler(at.turn[0], at.turn[1], at.turn[2]))
+    // the clip's turns are about the axes of the placement the clip was made for; a tool resting where the hand rests (`restSeat`) is turned about those, not about its own
+    if (turnFrame) hand.quaternion.premultiply(q.premultiply(turnFrame).multiply(q2.copy(turnFrame).invert()))
+    else hand.quaternion.multiply(q)
     if (anchor) {
       hand.updateMatrixWorld(true)
       hand.position.add(gripBefore.sub(anchor.part.localToWorld(gripAfter.copy(anchor.offset))))
@@ -215,17 +227,23 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const q2 = new THREE.Quaternion()
   const seatTurn = new THREE.Quaternion()
   const seatAsked = new THREE.Quaternion()
+  // in third person, a tool rigid in the hand rests where the hand rests: its pose in the body's frame once the arm brought the hand to it (`seat`), null until then
+  let restSeat: { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion } | null = null
+  const frameTurn = new THREE.Quaternion()
+  // where the body placed the tool this frame (its grip ready, the aim's pitch taken partly): the rest is kept against it, not against the shoulder the arms move as they reach
+  const placedFrom = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
   const pointForward = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
   // the front end of the prop in its own space (x along it)
   const frontOf = new THREE.Vector3()
-  // first person: the tool and the arms are drawn on the first-person layer through the lens of a tool in one hand (`VIEW_HOLD.tool`), carried point up
+  // first person: the tool and the arms are drawn on the first-person layer through the world's lens, held as a tool in one hand (`VIEW_HOLD.tool`), carried point up
   const restBox = new THREE.Box3()
   const noMotion = new THREE.Vector3()
   const gripBefore = new THREE.Vector3()
   const gripAfter = new THREE.Vector3()
   let inLens = false
   const setLens = (on: boolean): void => {
-    if (on !== inLens) options.viewmodelFov?.(on ? VIEW_HOLD.tool.fov : null)
+    // through the world's own lens: the tool and the arms at their real size
+    if (on !== inLens) options.viewmodelFov?.(on ? ((camera as THREE_NS.PerspectiveCamera).fov ?? null) : null)
     inLens = on
     const layer = on ? FIRST_PERSON_LAYER : 0
     hand.traverse((node) => node.layers.set(layer))
@@ -245,6 +263,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     lengthMetres = length
     frontOf.copy(new THREE.Box3().setFromObject(model).getCenter(v)).setX(rear + length)
     model.quaternion.copy(pointForward)
+    restSeat = null
     hand.add(model)
     inHand = def.id
     hold = holdOfProp(THREE, model, def.category, 1)
@@ -298,7 +317,6 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     mesh.name = 'casing'
     hand.updateMatrixWorld(true)
     const from = model.localToWorld(new THREE.Vector3(frontOf.x - lengthMetres * 0.4, frontOf.y + 0.02, 0.015))
-    if (inLens) toWorldLens(camera, from, (camera as THREE_NS.PerspectiveCamera).fov ?? 72, VIEW_HOLD.tool.fov)
     const scatter = new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(2 * EJECT_SCATTER)
     const velocity = ejectDirection(THREE, 'right').add(scatter).normalize().multiplyScalar(1.5 + random() * 0.6).applyQuaternion(model.getWorldQuaternion(q2))
     throwBody('casing', mesh, from, velocity, radius)
@@ -330,13 +348,17 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     const caliber = weapon.action.kind === 'firearm' ? arsenal.calibers.get(weapon.action.caliber) : undefined
     const energy = caliber ? muzzleEnergy(caliber) * (caliber.pellets ?? 1) : FALLBACK_ENERGY
     audio?.shot(energy, weapon.category, { ...(caliber ? { caliber } : {}), distance: options.soundDistance?.() ?? 0, space: options.soundSpace?.() ?? 'outdoor' })
-    if (CYCLES.has(weapon.id)) audio?.cycle()
-    if (EJECTS_ON_SHOT.has(weapon.category) && weapon.id !== 'shotgun_double_12') ejectCasing(caliberOf(weapon), weapon.category === 'shotgun')
+    if (cyclesByHand(weapon)) audio?.cycle()
+    if (EJECTS_ON_SHOT.has(weapon.category) && !keepsCasesUntilOpened(weapon)) ejectCasing(caliberOf(weapon), weapon.category === 'shotgun')
   }
 
-  const onReloadStart = (weapon: WeaponDef): void => {
+  const onReloadStart = (weapon: WeaponDef, tool: HostTool): void => {
     if (DROPS_MAGAZINE.has(weapon.category)) dropMagazine(weapon.category)
     else audio?.reloadStart(weapon.category)
+    if (!keepsCasesUntilOpened(weapon)) return
+    // opened, the cylinder or the chambers let the spent cases fall
+    const spent = Math.max(1, tool.capacity - tool.ammo)
+    for (let i = 0; i < spent; i++) ejectCasing(caliberOf(weapon), weapon.category === 'shotgun')
   }
 
   const stepBody = (body: Body, dt: number): void => {
@@ -381,7 +403,6 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       if (!model || !def || !SPOUTS.has(def.action.kind)) return null
       hand.updateMatrixWorld(true)
       const at = model.localToWorld(v.copy(frontOf))
-      if (inLens) toWorldLens(camera, at, (camera as THREE_NS.PerspectiveCamera).fov ?? 72, VIEW_HOLD.tool.fov)
       const along = v2.set(1, 0, 0).applyQuaternion(model.getWorldQuaternion(q2)).normalize()
       return { position: [at.x, at.y, at.z], direction: [along.x, along.y, along.z], drawsFlash: false }
     },
@@ -405,6 +426,13 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       hand.position.sub(v.set(...asked.position)).applyQuaternion(seatTurn).add(v.set(...got.position))
       hand.quaternion.premultiply(seatTurn)
       hand.updateMatrixWorld(true)
+      // at rest the hand's own place is the tool's rest from now on, in the body's frame: the next frames ask the hand for where it already is
+      if (!motion && !options.firstPerson?.()) {
+        frameTurn.copy(placedFrom.quaternion).invert()
+        restSeat ??= { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+        restSeat.position.copy(hand.position).sub(placedFrom.position).applyQuaternion(frameTurn)
+        restSeat.quaternion.copy(frameTurn).multiply(hand.quaternion)
+      }
       return true
     },
     handle(event, tool) {
@@ -421,7 +449,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       }
       if (event.type === 'shot') onShot(weapon)
       else if (event.type === 'empty') audio?.click()
-      else if (event.type === 'reload' && event.phase === 'start') onReloadStart(weapon)
+      else if (event.type === 'reload' && event.phase === 'start') onReloadStart(weapon, tool)
       else if (event.type === 'reload' && event.phase === 'end') audio?.reloadEnd(weapon.category)
       reloading = tool.reloading
     },
@@ -449,11 +477,28 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
           const grip = def?.action.kind === 'firearm' ? BODY_HOLD.dualGrip : BODY_HOLD.toolGrip
           placeOnBody({ THREE, hand, holder: model, frame: options.bodyHold?.() ?? eyeFrame(), rear, lengthMetres, handgun: true, right: heldAnchor(held), left: null, grip, ...(side === 'L' ? { mirror: true } : {}) })
         } else placeOnBody({ THREE, hand, holder: model, frame: options.bodyHold?.() ?? eyeFrame(), rear, lengthMetres, handgun, right: hold?.right ?? null, left: hold?.left ?? null })
+        placedFrom.position.copy(hand.position)
+        placedFrom.quaternion.copy(hand.quaternion)
+        if (restSeat && def && RIGID_IN_HAND.has(def.action.kind)) {
+          // a blow is drawn from the ready placement its clip was made for: the tool leaves the hand's rest for it at the start and comes back at the end
+          const rest = 1 - (motion ? blowWeight(motion.elapsed / motion.duration) : 0)
+          // between the rest and the blow the hand goes straight and the tool turns about it: the grip is blended, not the shoulder the tool hangs from
+          const anchor = heldAnchor(heldHold())
+          hand.updateMatrixWorld(true)
+          const gripLocal = anchor ? hand.worldToLocal(anchor.part.localToWorld(gripBefore.copy(anchor.offset))) : gripBefore.set(0, 0, 0)
+          gripAfter.copy(gripLocal).applyQuaternion(hand.quaternion).add(hand.position)
+          q2.copy(placedFrom.quaternion).multiply(restSeat.quaternion)
+          const restGrip = v.copy(gripLocal).applyQuaternion(q2).add(placedFrom.position).add(v2.copy(restSeat.position).applyQuaternion(placedFrom.quaternion))
+          hand.quaternion.slerp(q2, rest)
+          hand.position.copy(gripAfter.lerp(restGrip, rest)).sub(gripLocal.applyQuaternion(hand.quaternion))
+        }
         hand.position.add(v.set(0, -0.12 * dip, 0.05 * kick).applyQuaternion(camera.quaternion))
         q.setFromEuler(new THREE.Euler(0.14 * kick - 0.25 * dip, 0, 0.6 * dip))
         hand.quaternion.multiply(q)
         const body = options.bodyHold?.() ?? eyeFrame()
-        applyMotion(bodyFrame.set(body.quaternion[0], body.quaternion[1], body.quaternion[2], body.quaternion[3]))
+        // a blow is drawn in the frame the body placed the tool in: its yaw, and the aim's pitch as far as the tool follows it (`BODY_HOLD.toolPitch`), turned about that placement's
+        // axes, so a blow aimed high or low keeps the path it was made for about the body instead of swinging with the eye into the head or the legs
+        applyMotion(bodyFrame.copy(placedFrom.quaternion), placedFrom.quaternion)
         if (motion) keepInReach(body)
       }
       stow(dt)

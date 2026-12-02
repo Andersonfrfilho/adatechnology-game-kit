@@ -1859,5 +1859,70 @@
     "length": 778,
     "barrel": 300,
     "options": {}
+  },
+  "m203": {
+    "builder": "standaloneLauncher",
+    "caliber": "40×46",
+    "length": 380,
+    "barrel": 305,
+    "options": {
+      "lt": "m203"
+    }
+  },
+  "gp_25": {
+    "builder": "standaloneLauncher",
+    "caliber": "40×46",
+    "length": 323,
+    "barrel": 205,
+    "options": {
+      "lt": "gp_25"
+    }
+  },
+  "ag36": {
+    "builder": "standaloneLauncher",
+    "caliber": "40×46",
+    "length": 350,
+    "barrel": 295,
+    "options": {
+      "lt": "ag36"
+    }
+  },
+  "pistol_22": {
+    "builder": "pistol",
+    "caliber": ".22 LR",
+    "length": 190,
+    "barrel": 100,
+    "options": {
+      "st": "cz",
+      "h": 0.028,
+      "rel": 0.9
+    }
+  },
+  "bow_compound": {
+    "builder": "bow",
+    "caliber": "arrow",
+    "length": 850,
+    "barrel": 700,
+    "options": {
+      "bow": "compound"
+    }
+  },
+  "recurve_bow": {
+    "builder": "bow",
+    "caliber": "arrow",
+    "length": 1620,
+    "barrel": 700,
+    "options": {
+      "bow": "recurve"
+    }
+  },
+  "crossbow": {
+    "builder": "bow",
+    "caliber": "crossbow bolt",
+    "length": 800,
+    "barrel": 400,
+    "options": {
+      "bow": "crossbow"
+    }
   }
 }

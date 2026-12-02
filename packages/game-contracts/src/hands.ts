@@ -5,6 +5,12 @@ import type { Vec3 } from './destruction'
  * knuckles (the way the fingers point when open), +y is the back of the hand and +z completes the frame (for a right hand the little finger side; the thumb is at -z). A left hand is the
  * mirror image of a right one, so the same numbers describe the same grip: its thumb is at +z.
  */
+/**
+ * The palm of the hand every body of the kit wears, metres: what a tool's grip is measured against (a module that seats a palm on a surface keeps its middle `halfThickness` off it)
+ * and what the body draws (game-characters-three's hand). `fromWrist`: from the wrist joint to the middle of the palm, the `position` of a `HandPose`.
+ */
+export const HAND_PALM = { halfThickness: 0.017, fromWrist: 0.042 } as const
+
 export interface HandPose {
   position: Vec3
   /** Unit quaternion `[x, y, z, w]`, hand-local to world. */

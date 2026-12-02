@@ -143,6 +143,8 @@ export abstract class WeaponFirearm extends WeaponAttachments {
         weapon: this.def.id,
       }
       if (source !== undefined) shot.source = source
+      // an arrow or a bolt is slow enough to fly an arc the host follows
+      if (cal.kind === 'arrow' || cal.kind === 'bolt') shot.flies = true
       if (load) {
         shot.ammo = load.kind
         shot.penetration = { ...load.penetration }

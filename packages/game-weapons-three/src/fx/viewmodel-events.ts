@@ -2,7 +2,7 @@ import { discardObject3D } from '@adatechnology/game-shapes-three'
 import type * as THREE_NS from 'three'
 import type { AnimationEventSpec } from '@adatechnology/game-contracts'
 import { muzzleSmokeOf } from '@adatechnology/game-weapons'
-import { casingCollider } from '../engine-loose'
+import { casingCollider, magazineCollider } from '../engine-loose'
 import { buildCasing, buildRound } from '../models/cartridge'
 import { EJECT_SCATTER, ejectDirection } from '../models/eject-port'
 import type { EjectSide } from '../models/eject-port'
@@ -108,7 +108,15 @@ export function createClipEventHandler(world: FxWorld, session: Session): (event
     root.updateWorldMatrix(true, true)
     const copy = parts.mag.clone(true)
     parts.mag.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale)
-    particles.spawn(copy, toWorld(session, vector(up ? -0.25 : 0.05, up ? 0.9 : -0.3, 0.18)), { kind: 'magazine', life: 25, radius: 0.014, bounce: 0.15, spin: vector(1.5, 0.5, 2.5), onRest: (object) => object.rotation.set(0, object.rotation.y, PI / 2) })
+    // the box the engine drops, in the copy's own axes (its size at the scale it is drawn at)
+    const box = new THREE.Box3().setFromObject(parts.mag)
+    const inverse = copy.matrixWorld.identity().compose(copy.position, copy.quaternion, copy.scale).invert()
+    const local = new THREE.Box3(box.min.clone(), box.max.clone()).applyMatrix4(inverse)
+    const size = local.getSize(vector(0, 0, 0))
+    const centre = local.getCenter(vector(0, 0, 0))
+    // the old one leaves the gun: the hand is on its way to the body for the new one
+    parts.mag.visible = false
+    particles.spawn(copy, toWorld(session, vector(up ? -0.25 : 0.05, up ? 0.9 : -0.3, 0.18)), { kind: 'magazine', life: 25, radius: 0.014, bounce: 0.15, spin: vector(1.5, 0.5, 2.5), collider: magazineCollider([size.x, size.y, size.z], [centre.x, centre.y, centre.z]), onRest: (object) => object.rotation.set(0, object.rotation.y, PI / 2) })
   }
 
   const stuckCase = (): void => {
@@ -169,6 +177,10 @@ export function createClipEventHandler(world: FxWorld, session: Session): (event
         break
       case 'fly_jam':
         flyJam(String(data.jam))
+        break
+      case 'feed':
+        // the new magazine is in the well: the one that was in the hand is the gun's again
+        if (data.step === 'seat' && parts.mag) parts.mag.visible = true
         break
       case 'show_round':
         if (parts.round) parts.round.visible = true

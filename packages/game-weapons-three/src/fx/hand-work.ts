@@ -37,11 +37,15 @@ const boxIn = (THREE: Three, root: THREE_NS.Object3D, part: THREE_NS.Object3D): 
 /** Where the model's grip hand rests, so a thumb can reach from it. */
 type Anchors = (kind: string, partId: string | null) => HandAnchor | null
 
-const anchorsOf = (THREE: Three, model: WeaponModel, right: HandAnchor | null): Anchors => {
+export const anchorsOf = (THREE: Three, model: WeaponModel, right: HandAnchor | null): Anchors => {
   const { root, parts } = model
   root.updateWorldMatrix(true, true)
   const palm = HAND_HOLD.palm
-  const anchorAt = (part: THREE_NS.Object3D, at: THREE_NS.Vector3, quaternion: THREE_NS.Quaternion): HandAnchor => ({ part, offset: part.worldToLocal(root.localToWorld(at.clone())), quaternion })
+  const anchorAt = (part: THREE_NS.Object3D, at: THREE_NS.Vector3, quaternion: THREE_NS.Quaternion): HandAnchor => {
+    // a part under the model's unevenly scaled body has a sheared world matrix, and the turn read from it is not a unit quaternion: normalised, or the hand's turn drifts off a rotation as the part moves
+    const turn = part.getWorldQuaternion(new THREE.Quaternion()).normalize()
+    return { part, offset: part.worldToLocal(root.localToWorld(at.clone())), quaternion, restTurn: root.getWorldQuaternion(new THREE.Quaternion()).normalize().invert().multiply(turn) }
+  }
   return (kind, partId) => {
     const part = partId ? ((parts as unknown as Record<string, THREE_NS.Object3D | undefined>)[partId] ?? null) : null
     if (kind === 'loading_port') {
@@ -68,6 +72,11 @@ const anchorsOf = (THREE: Three, model: WeaponModel, right: HandAnchor | null): 
       const x = parts.trigger ? root.worldToLocal(parts.trigger.getWorldPosition(V(THREE, 0, 0, 0))).x : b.min.x
       return anchorAt(receiver, V(THREE, x, b.getCenter(V(THREE, 0, 0, 0)).y, b.max.z + palm), handFrame(THREE, V(THREE, 1, 0, 0), V(THREE, 0, 0, 1)))
     }
+    if (kind === 'nock') {
+      // the middle of a crossbow's string, hooked from above by the fingers and pulled back to its latch: the palm down on it, the fingers ahead along the rail
+      if (!part) return null
+      return anchorAt(part, root.worldToLocal(part.getWorldPosition(V(THREE, 0, 0, 0))).add(V(THREE, -palm, palm, 0)), handFrame(THREE, V(THREE, 1, 0, 0), V(THREE, 0, 1, 0)))
+    }
     if (!part) return null
     const b = boxIn(THREE, root, part)
     const c = b.getCenter(V(THREE, 0, 0, 0))
@@ -81,7 +90,15 @@ const anchorsOf = (THREE: Three, model: WeaponModel, right: HandAnchor | null): 
       case 'top_handle': // the knob of a bolt, held from the right
         return anchorAt(part, V(THREE, c.x, c.y, b.max.z + palm), handFrame(THREE, V(THREE, 1, 0, 0), V(THREE, 0, 0, 1)))
       case 'cover_top':
+      case 'cylinder_top': // palm down on top of the open cylinder, the fingers along the gun
+      case 'breech_top': // palm down over the open breech
+      case 'round_grip': // the palm on top of the rocket that slides into the tube
         return anchorAt(part, V(THREE, c.x, b.max.y + palm, c.z), handFrame(THREE, V(THREE, 1, 0, 0), V(THREE, 0, 1, 0)))
+      case 'magazine_base': {
+        // under the base of a magazine that goes up into the gun, over the top of one that goes down into it (the P90's): the palm slaps it home
+        const above = (parts.magDir ?? -1) > 0
+        return anchorAt(part, V(THREE, c.x, above ? b.max.y + palm : b.min.y - palm, c.z), handFrame(THREE, V(THREE, 0, 0, 1), V(THREE, 0, above ? 1 : -1, 0)))
+      }
       case 'cylinder_side': // the crane swings out to the left, the support hand pushes it and holds it
         return anchorAt(part, V(THREE, c.x, c.y, b.min.z - palm), handFrame(THREE, V(THREE, 1, 0, 0), V(THREE, 0, 0, -1)))
       default:

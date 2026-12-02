@@ -75,14 +75,23 @@ export const itemPoseOf = (root: THREE_NS.Object3D, local: THREE_NS.Vector3): { 
   return { position: [middle.x, middle.y, middle.z], quaternion: [root.quaternion.x, root.quaternion.y, root.quaternion.z, root.quaternion.w] }
 }
 
+const unit = (vector: readonly number[]): number[] => {
+  const length = Math.hypot(vector[0] ?? 0, vector[1] ?? 0, vector[2] ?? 0) || 1
+  return [(vector[0] ?? 0) / length, (vector[1] ?? 0) / length, (vector[2] ?? 0) / length]
+}
+
 /** The pose of a socket of the body (`RoomAvatar.slot`) in world space, as `ModuleHost.bodySlot` answers it; null without one. */
 export const bodySlotPose = (socket: THREE_NS.Object3D | null | undefined): HandPose | null => {
   if (!socket) return null
   socket.updateWorldMatrix(true, false)
   const e = socket.matrixWorld.elements
-  const scale = (i: number): number => Math.hypot(e[i] ?? 0, e[i + 1] ?? 0, e[i + 2] ?? 0) || 1
-  const axis = (i: number): number[] => [(e[i] ?? 0) / scale(i), (e[i + 1] ?? 0) / scale(i), (e[i + 2] ?? 0) / scale(i)]
-  return { position: [e[12] ?? 0, e[13] ?? 0, e[14] ?? 0], quaternion: quaternionOfBasis(axis(0), axis(4), axis(8)) }
+  // a body's parts are scaled unevenly, so the socket's world axes lean on each other (shear): its turn is the rotation nearest to them, its front (+z) kept, up (+y) squared to it, x across
+  const z = unit([e[8] ?? 0, e[9] ?? 0, e[10] ?? 0])
+  const yRaw = [e[4] ?? 0, e[5] ?? 0, e[6] ?? 0]
+  const along = yRaw[0]! * z[0]! + yRaw[1]! * z[1]! + yRaw[2]! * z[2]!
+  const y = unit([yRaw[0]! - along * z[0]!, yRaw[1]! - along * z[1]!, yRaw[2]! - along * z[2]!])
+  const x = [y[1]! * z[2]! - y[2]! * z[1]!, y[2]! * z[0]! - y[0]! * z[2]!, y[0]! * z[1]! - y[1]! * z[0]!]
+  return { position: [e[12] ?? 0, e[13] ?? 0, e[14] ?? 0], quaternion: quaternionOfBasis(x, y, z) }
 }
 
 
