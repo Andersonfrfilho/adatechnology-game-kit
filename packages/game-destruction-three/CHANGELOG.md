@@ -1,5 +1,12 @@
 # @adatechnology/game-destruction-three
 
+## 1.10.5
+
+### Patch Changes
+
+- Updated dependencies [8d2de71]
+  - @adatechnology/game-destruction@0.39.0
+
 ## 1.10.4
 
 ### Patch Changes
