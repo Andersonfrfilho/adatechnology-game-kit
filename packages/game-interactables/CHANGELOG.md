@@ -1,5 +1,20 @@
 # @adatechnology/game-interactables
 
+## 0.14.2
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+  - @adatechnology/game-contracts@0.52.0
+
+## 0.14.1
+
+### Patch Changes
+
+- a901d9a: Lavar a louça: o enxágue segura a louça sob a torneira. O uso de lavar ganha `rinse` (`{ clip, seconds }`): a fase de enxágue toca esse uso de mão ao começar e de novo a cada vez que ele acaba, enquanto houver espuma, e só termina quando as mãos trazem a louça de volta. A pia da cozinha e o tanque declaram `rinse_dish`, um uso de mão novo que leva o prato ao jato e o gira para a água correr nas duas faces. Antes, depois de esfregar, o prato ia para o lado do corpo e a espuma saía longe da água.
+- 091ac96: Lavar uma parte do corpo leva à mão o que o uso precisa primeiro (a escova, o sabonete, o shampoo) e o devolve onde estava no fim: antes, o motor pedia o uso
+  na mão sem item nenhum (`playUse(clip, undefined)`), então o corpo não segurava nada e as poses de escovar e de passar shampoo não entravam.
+
 ## 0.14.0
 
 ### Minor Changes

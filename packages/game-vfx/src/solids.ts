@@ -20,6 +20,11 @@ export interface ConfineMove {
   y1: number
   z1: number
   pad: number
+  /**
+   * Inside a closed space: how far off its walls the particle is kept, metres (its own half size, so none of its body stands out through them). Negative: `pad`.
+   * Outside a solid a soft puff comes up closer than its half size (`pad`); inside a car that much of it showed over the roof.
+   */
+  inner: number
 }
 
 /**

@@ -72,12 +72,21 @@ describe('chimney: the smoke of the fireplace and the flue of the wood stove rea
   })
 })
 
+/** The catalog adds the kitchen's cutlery to the sink's pool (`housePoolExtras` of items-catalog); the team's adapter, frozen, knows no such item and stores a fallback in its place. */
+const KIT_POOL_ITEMS: ReadonlySet<string> = new Set(['cutlery'])
+
+/** The plan without the stacks only the kit's pools draw: what is left is what the team's adapter can store too. */
+function withoutKitPoolItems(r: TestPlan): void {
+  for (const [id, stacks] of Object.entries(r.contents)) r.contents[id] = stacks.filter((s) => !KIT_POOL_ITEMS.has(s.itemId))
+}
+
 describe('the contents the goods catalog answers', () => {
   it('are stored like the team\'s stacks', () => {
     engine.registerFindsProvider(createGoodsFindsProvider(createGoodsItems()))
     let stacks = 0
     for (const [template, seed, state] of [['single_storey_a', 1, 'normal'], ['townhouse', 2, 'fortified'], ['mansion', 3, 'abandoned'], ['market', 1, 'normal'], ['log_cabin', 2, 'normal']] as const) {
       const r = visorPlanOf(template, seed, state)
+      withoutKitPoolItems(r)
       const mine = same(r)
       for (const e of mine.items) for (const list of Object.values(e.item.contents || {})) stacks += list.filter(Boolean).length
     }

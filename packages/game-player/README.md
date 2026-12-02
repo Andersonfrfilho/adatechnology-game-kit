@@ -119,7 +119,10 @@ vehicle without a door is sat on and got off. `takeSeat()` puts the body at the 
 
 `createDrivingHands()` is the driver's hands: both on the rim, going round with the wheel; the hand that goes down the rim lets go first and takes it again
 ahead of its place, the other after it, never both off the wheel; `shift(hand)` sends the hand on the lever's side to the knob, moves the lever
-(`leverThrow`) and brings it back. Angles on the rim and shares of the way to the lever: the host turns them into places in its world.
+(`leverThrow`) and brings it back; `work(hand, control, held?, place?)` sends a hand to a control (a stalk, the horn, the radio): `update` answers the
+control the hand got to in that step, which is when it is worked, switches asked for meanwhile wait their turn (the hand stays at the same place to click
+again) and a held control keeps the hand on it. Angles on the rim and shares of the way to the lever or the control: the host turns them into places in
+its world.
 
 ## The hands and the weapon
 
