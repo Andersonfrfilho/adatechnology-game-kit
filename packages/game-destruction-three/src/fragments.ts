@@ -1504,10 +1504,17 @@ export class FragmentSystem {
       if ((box.top > bottom + PILE_STEP && !beneath) || box.top < top - PILE_STEP) continue
       // but only one it was in already: one it came to sideways in this step (`from`, where it was) is the side of it, and lifted onto its top a scrap falling past
       // the awake debris of a sofa climbed it top after top, 0.3 to 1.3 m up (property-break, seed 20261128); it meets that side as a wall (`hitWall`) or the next step
-      if (from && box.top > lowest + SIDE_STEP && !shadowsOverlap(mine, box.shadow, box.x - from.x, box.z - from.z)) {
-        if (shadowsOverlap(mine, box.shadow, box.x - p.x, box.z - p.z)) this.sideOfPile = true
+      // the wrapping boxes are compared first: `shadowsOverlap` takes doubles, boxed on each call, and a piece far from the faller is the common case (a fifth of a frame's allocation)
+      if (from && box.top > lowest + SIDE_STEP && (Math.abs(box.x - from.x) >= box.reachX + reachX || Math.abs(box.z - from.z) >= box.reachZ + reachZ || !shadowsOverlap(mine, box.shadow, box.x - from.x, box.z - from.z))) {
+        if (Math.abs(box.x - p.x) < box.reachX + reachX && Math.abs(box.z - p.z) < box.reachZ + reachZ && shadowsOverlap(mine, box.shadow, box.x - p.x, box.z - p.z)) this.sideOfPile = true
         continue
       }
+      // one at its own height holds it only when both stand on the same floor, and only if made before it: the newer lies on the older instead of in its plane, face on
+      // face; two side by side in the air, over no floor, never hold each other up
+      if (box.bottom >= lowest - SIDE_BY_SIDE && (other.seq > f.seq || box.bottom > this.pileFloor + SUPPORT_GAP)) continue
+      if (Math.abs(box.x - p.x) >= box.reachX + reachX || Math.abs(box.z - p.z) >= box.reachZ + reachZ) continue
+      // the wrapping boxes touch: what counts is whether the floor areas the two really cover do (a turned or leaning box wraps far more than it covers)
+      if (!shadowsOverlap(mine, box.shadow, box.x - p.x, box.z - p.z)) continue
       // and only when it is on that piece where it stands, its middle above that piece's face over the floor it covers: beside a board leaning over it, under the board's raised end, a
       // chip was put on the board's top, 10 to 20 cm up, and the awake debris of a wardrobe climbed one another top after top, 0.7 m up (property-break, seed 20261128,
       // case 34)
@@ -1516,12 +1523,6 @@ export class FragmentSystem {
         at = faceOver(box, mine, p.x, p.z)
         if (at === Number.NEGATIVE_INFINITY || at >= p.y) continue
       }
-      // one at its own height holds it only when both stand on the same floor, and only if made before it: the newer lies on the older instead of in its plane, face on
-      // face; two side by side in the air, over no floor, never hold each other up
-      if (box.bottom >= lowest - SIDE_BY_SIDE && (other.seq > f.seq || box.bottom > this.pileFloor + SUPPORT_GAP)) continue
-      if (Math.abs(box.x - p.x) >= box.reachX + reachX || Math.abs(box.z - p.z) >= box.reachZ + reachZ) continue
-      // the wrapping boxes touch: what counts is whether the floor areas the two really cover do (a turned or leaning box wraps far more than it covers)
-      if (!shadowsOverlap(mine, box.shadow, box.x - p.x, box.z - p.z)) continue
       if (at > top + PILE_STEP) under.length = 0
       under.push(box)
       top = Math.max(top, at)
