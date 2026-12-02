@@ -1,5 +1,12 @@
 # @adatechnology/game-items
 
+## 0.10.3
+
+### Patch Changes
+
+- Updated dependencies [8d2de71]
+  - @adatechnology/game-destruction@0.39.0
+
 ## 0.10.2
 
 ### Patch Changes

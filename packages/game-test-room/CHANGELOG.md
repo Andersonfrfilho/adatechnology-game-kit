@@ -1,5 +1,15 @@
 # @adatechnology/game-test-room
 
+## 1.15.1
+
+### Patch Changes
+
+- Updated dependencies [8d2de71]
+  - @adatechnology/game-destruction@0.39.0
+  - @adatechnology/game-destruction-three@1.10.5
+  - @adatechnology/game-items@0.10.3
+  - @adatechnology/game-kit-defaults@1.4.12
+
 ## 1.15.0
 
 ### Minor Changes

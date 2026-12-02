@@ -1,5 +1,13 @@
 # @adatechnology/game-kit-defaults
 
+## 1.4.12
+
+### Patch Changes
+
+- Updated dependencies [8d2de71]
+  - @adatechnology/game-destruction@0.39.0
+  - @adatechnology/game-destruction-three@1.10.5
+
 ## 1.4.11
 
 ### Patch Changes
