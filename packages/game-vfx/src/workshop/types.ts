@@ -94,6 +94,45 @@ export interface DebrisSpawn {
   readonly spin?: number
   readonly life?: number
   readonly bounce?: number
+  /**
+   * Kilograms of the piece when it is a shell the box stands for (a bonnet, a door): what a host's rigid body weighs. Not on the team pages, so not traced.
+   * Without it a host weighs the box by `material`.
+   */
+  readonly mass?: number
+  /** The SDK material the piece is made of (`game-destruction`'s ids: `steel`, `rubber`, `brick`...): the host's body weighs and touches as it. Not traced. */
+  readonly material?: string
+}
+
+/** A body of the host that moves a big debris piece (`EffectRigidDebris.add`); opaque to the effects. */
+export type RigidDebrisHandle = { readonly __rigidDebris: true }
+
+/** What a host's rigid body is made from: the piece's box, where and how it is thrown. */
+export interface RigidDebrisLaunch {
+  /** Half sizes along the piece's own axes, metres. */
+  readonly half: Vec3Tuple
+  readonly mass: number | undefined
+  readonly material: string | undefined
+  /** Share of the speed into a surface kept by a bounce (the recipe's `bounce`). */
+  readonly restitution: number
+  readonly position: Vec3Tuple
+  /** Quaternion x, y, z, w. */
+  readonly rotation: readonly [number, number, number, number]
+  readonly velocity: Vec3Tuple
+  /** Radians per second about the world axes. */
+  readonly spin: Vec3Tuple
+}
+
+/**
+ * The host's rigid bodies, lent to the effects (`WorkshopEngine.setRigidDebris`): a big debris piece (a bonnet, a door, a slab of a collapse) is moved by
+ * them, so it lands, leans and lies as every loose thing of the world does and meets the player and the other bodies. The effects keep its life and fade and
+ * copy its pose each frame. The same shape as `game-destruction-three`'s `RigidDebris`, without the mesh: the effects have none.
+ */
+export interface EffectRigidDebris {
+  add(launch: RigidDebrisLaunch): RigidDebrisHandle
+  /** Writes position x, y, z and quaternion x, y, z, w into `out` from `offset`. */
+  readPose(handle: RigidDebrisHandle, out: Float64Array, offset: number): void
+  asleep(handle: RigidDebrisHandle): boolean
+  remove(handle: RigidDebrisHandle): void
 }
 
 export interface DecalOptions {
@@ -130,6 +169,8 @@ export interface WorkshopContext {
    * do not go through `obstacles` (the player), which push them. Absent: they only bounce on the ground, as the Workshop page (its recording) does.
    */
   debrisContacts?: { readonly obstacles: () => readonly DebrisObstacle[] }
+  /** The host's rigid bodies the big pieces move by (`WorkshopEngine.setRigidDebris`). Absent: every piece moves by the light rules of `debris.ts`. */
+  rigidDebris?: EffectRigidDebris
 }
 
 /** An upright body the debris pieces stop against and are pushed off by (a person standing): a vertical cylinder. */

@@ -140,3 +140,26 @@ export function spinForTipSpeed(tipSpeed: number, sizes: readonly [number, numbe
   const reach = Math.hypot(sizes[0], sizes[1], sizes[2]) * 0.5
   return reach > 0 ? tipSpeed / reach : 0
 }
+
+/** Writes the quaternion (x, y, z, w) of the box's Euler XYZ turn into `out` from `offset` (three.js `Quaternion.setFromEuler`, order XYZ). */
+export function quaternionOf(box: Readonly<TurnedBox>, out: number[] | Float64Array, offset: number): void {
+  const c1 = Math.cos(box.rx / 2), c2 = Math.cos(box.ry / 2), c3 = Math.cos(box.rz / 2)
+  const s1 = Math.sin(box.rx / 2), s2 = Math.sin(box.ry / 2), s3 = Math.sin(box.rz / 2)
+  out[offset] = s1 * c2 * c3 + c1 * s2 * s3
+  out[offset + 1] = c1 * s2 * c3 - s1 * c2 * s3
+  out[offset + 2] = c1 * c2 * s3 + s1 * s2 * c3
+  out[offset + 3] = c1 * c2 * c3 - s1 * s2 * s3
+}
+
+const TURN = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+/** Sets the box's Euler XYZ turn from a quaternion (x, y, z, w), as a host's body hands it back. */
+export function setTurnFromQuaternion(box: TurnedBox, x: number, y: number, z: number, w: number): void {
+  const x2 = x + x, y2 = y + y, z2 = z + z
+  const xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2
+  // columns of the rotation matrix, as `axesOf` lays them out
+  TURN[0] = 1 - (yy + zz); TURN[1] = xy + wz; TURN[2] = xz - wy
+  TURN[3] = xy - wz; TURN[4] = 1 - (xx + zz); TURN[5] = yz + wx
+  TURN[6] = xz + wy; TURN[7] = yz - wx; TURN[8] = 1 - (xx + yy)
+  setEulerFromAxes(box, TURN)
+}

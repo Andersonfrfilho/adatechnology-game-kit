@@ -2,6 +2,8 @@ import { add, and, cos, gt, ge, INDEX, ite, lt, mod, mul, rnd, scaled, sin, sub,
 import { after, append, burst, call, cue, debris, emit, fireLight, fireLightOff, repeat, set, when } from '../steps'
 import type { EffectDef } from '../types'
 
+/** The lid of a 200 l steel drum, kg (a 1.5 mm sheet; the box is thicker so it can be seen). */
+const BARREL_LID_KG = 4
 const BARREL = [-4.4, 0, 1.4] as const
 const UP = [0, 1, 0] as const
 const RED = 0x9b1c18
@@ -26,7 +28,7 @@ export const EXPLOSIVE_BARREL: EffectDef = {
       cue('barrel_visible', { visible: false }),
       call('explode', BARREL, 1.3, RED),
       burst('add', 30, { p: above(0.8), r: 0.4, dir: UP, cone: 0.25, sp: [3, 5], drag: 1.2, life: [1, 1.6], size: [0.9, 1.4], grow: 1.4, c0: 0xffb050, c1: 0x3a0d05, g: -1, fi: 0.05 }),
-      debris({ p: above(1), v: [0.6, 9, 0.3], sp: 0, size: [0.7, 0.05, 0.7], c: RED, spin: 8, life: 12 }),
+      debris({ p: above(1), v: [0.6, 9, 0.3], sp: 0, size: [0.7, 0.05, 0.7], c: RED, spin: 8, life: 12, mass: BARREL_LID_KG, material: 'steel' }),
       repeat(scaled(8), debris({ p: BARREL, dir: UP, cone: 1, sp: [3, 7], size: [0.25, 0.04, 0.18], c: ite(mod(INDEX, 2), RED, YELLOW), life: 12 })),
       repeat(
         POOLS,
