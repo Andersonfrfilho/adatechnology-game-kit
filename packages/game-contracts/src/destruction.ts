@@ -736,6 +736,12 @@ export interface PartState {
   /** Opening a breach left, in object-local space (stage 2). Raycasts and shots pass through it. */
   opening?: { center: Vec3; radius: number }
   /**
+   * Where a charge at or near contact tore the steel of a reinforced part out of its opening (object-local space, a disc in the part's plane): its bars are cut
+   * there, curled away from the blast (`side`: +1 when the charge was on the part's negative face along its thin axis, so the ends curl to the positive one),
+   * and nothing hangs on them inside it. Without it the bars stand across the opening, bared.
+   */
+  torn?: { center: Vec3; radius: number; side: 1 | -1 }
+  /**
    * Units (`PartSpec.units`) knocked out one by one by shots and blows, in the part's own axes (`chip` events). Raycasts and shots pass through them. Only
    * ever appended to (a unit out stays out), never edited: the world remembers what it measured from the list by its length and its last cell.
    */

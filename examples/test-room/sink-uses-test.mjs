@@ -29,6 +29,11 @@ const roomName = /area=(\w+)/.exec(room)?.[1] ?? 'furniture'
 const SINKS = ['sink_kitchen', 'utility_sink', 'sink_bathroom']
 /** How far, on the floor plane, the held glass or dish may be from the tap's stream while it fills or rinses, metres: the stream lands in it. */
 const UNDER_STREAM_XZ = 0.07
+/**
+ * The share of the time the water runs with a thing in the hands that the thing must spend under the stream: more than half. The rest is the hands bringing it in
+ * and taking it back between the strokes (each hand use starts and ends at the hand rest).
+ */
+const UNDER_STREAM_SHARE = 0.5
 
 // the room draws on the machine's GPU, as the browser suites of tools/gpu do (§9: never in CI)
 const chrome = existsSync('/usr/bin/google-chrome-stable') ? '/usr/bin/google-chrome-stable' : undefined
@@ -84,44 +89,73 @@ for (const mode of modes) {
   const said = () => page.evaluate(() => window.__testRoom.log.entries().slice(-6).map((e) => e.text))
   const items = (/** @type {string} */ itemId) => page.evaluate((id) => window.__testRoom.spawned().filter((s) => s.itemId.endsWith(id)).map((s) => ({ id: s.objectId, x: s.root.position.x, y: s.root.position.y, z: s.root.position.z })), itemId)
   const heard = (/** @type {RegExp} */ text, timeout = 90000) => page.waitForFunction((src) => window.__testRoom.log.entries().some((e) => new RegExp(src).test(e.text ?? '')), text.source, { timeout }).then(() => true, () => false)
-  /** Where the running stream leaves the tap, world metres: the first ring of the drawn stream (null when no water runs). */
-  const outlet = () => page.evaluate(() => {
+  /**
+   * Where the running stream of the sink `sinkId` leaves its tap, world metres: the first ring of the drawn stream that falls inside the sink's own box, the nearest to
+   * its middle (null when its water does not run). The drawn streams are a pool shared by every tap in the scene, so a room with many sinks (the whole house) has
+   * other streams running too: only the one over the tested sink counts.
+   */
+  const outlet = (/** @type {string} */ sinkId) => page.evaluate((id) => {
+    const room = window.__testRoom
+    const T = window.__THREE
+    const sink = room.spawned().find((s) => s.objectId === id)?.root
+    if (!sink) return null
+    const box = new T.Box3().setFromObject(sink).expandByScalar(0.05)
+    const middle = box.getCenter(new T.Vector3())
     /** @type {[number, number, number] | null} */
     let at = null
-    window.__testRoom.scene.traverse((o) => {
-      if (at || !o.visible || !/^effects:stream/.test(o.name)) return
+    let nearest = Infinity
+    room.scene.traverse((o) => {
+      if (!o.visible || !/^effects:stream/.test(o.name)) return
       const pos = /** @type {import('three').Mesh} */ (o).geometry.getAttribute('position')
-      const v = new window.__THREE.Vector3()
+      const v = new T.Vector3()
       let x = 0, y = 0, z = 0
       for (let i = 0; i < 9; i++) {
         v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld)
         x += v.x; y += v.y; z += v.z
       }
-      if (Number.isFinite(x) && Math.abs(x) + Math.abs(z) > 0) at = [x / 9, y / 9, z / 9]
+      const ring = new T.Vector3(x / 9, y / 9, z / 9)
+      if (!Number.isFinite(ring.x) || Math.abs(ring.x) + Math.abs(ring.z) === 0 || !box.containsPoint(ring)) return
+      const d = Math.hypot(ring.x - middle.x, ring.z - middle.z)
+      if (d < nearest) {
+        nearest = d
+        at = [ring.x, ring.y, ring.z]
+      }
     })
     return at
-  })
-  /** The centre of the thing the hand holds now (by its catalogue id), world metres. */
-  const heldAt = (/** @type {string} */ itemId) => page.evaluate((id) => {
+  }, sinkId)
+  /** The centre of the thing the hand holds now (the held piece of the room, whatever else of its kind lies around), world metres. */
+  const heldAt = () => page.evaluate(() => {
     const room = window.__testRoom
-    if (!room.avatarState().holding) return null
-    const s = room.spawned().find((x) => x.itemId.endsWith(id) && x.root.parent)
-    if (!s) return null
-    const c = new window.__THREE.Box3().setFromObject(s.root).getCenter(new window.__THREE.Vector3())
+    const piece = room.renderer.pieces().find((p) => p.held)
+    if (!piece) return null
+    const c = new window.__THREE.Box3().setFromObject(piece.root).getCenter(new window.__THREE.Vector3())
     return [c.x, c.y, c.z]
-  }, itemId)
-  /** Samples the held thing against the stream for `seconds`: the nearest it came, on the floor plane, and whether it was then under the outlet. */
-  const underStream = async (/** @type {string} */ itemId, seconds = 2.5) => {
-    let best = null
-    for (let t = 0; t < seconds; t += 0.1) {
-      const [o, h] = [await outlet(), await heldAt(itemId)]
+  })
+  /**
+   * Follows a use at the sink `sinkId` from now until `done` is logged: every 100 ms in which its water runs and the hand holds a thing, whether that thing is under
+   * the stream (within `UNDER_STREAM_XZ` of it on the floor plane, below the outlet). Answers the share of that time it was, the nearest it came and the seconds
+   * measured: the whole use, the scrub and the rinse alike, not the best moment of it, and whether `done` came. `shots` are taken on the way, at their second of the use.
+   */
+  const underStream = async (/** @type {string} */ sinkId, /** @type {RegExp} */ done, /** @type {ReadonlyArray<readonly [number, string]>} */ shots = [], timeout = 90000) => {
+    const taken = new Set()
+    const from = await page.evaluate(() => window.__testRoom.log.entries().length)
+    const finished = () => page.evaluate(([n, src]) => window.__testRoom.log.entries().slice(Number(n)).some((e) => new RegExp(String(src)).test(e.text ?? '')), [from, done.source])
+    let samples = 0
+    let under = 0
+    let nearest = Infinity
+    let ended = false
+    for (let t = 0; t < timeout / 1000 && !(ended = await finished()); t += 0.1) {
+      for (const [at, name] of shots) if (!taken.has(name) && t >= at) await shot(name).then(() => taken.add(name))
+      const [o, h] = [await outlet(sinkId), await heldAt()]
       if (o && h) {
+        samples++
         const xz = Math.hypot(h[0] - o[0], h[2] - o[2])
-        if (!best || xz < best.xz) best = { xz, below: o[1] - h[1] }
+        nearest = Math.min(nearest, xz)
+        if (xz <= UNDER_STREAM_XZ && o[1] - h[1] > 0) under++
       }
       await page.waitForTimeout(100)
     }
-    return best
+    return { share: samples ? under / samples : 0, nearest, seconds: samples / 10, ended }
   }
 
   // the keys panel opens on a first visit: closed, so the shots show the room
@@ -139,12 +173,10 @@ for (const mode of modes) {
   check(entries.some((e) => e.text.includes('Beber água no copo') && e.disabled), `${mode}: "Beber água no copo" waits for the glass in the hand`)
   await shot('kitchen-menu')
   check(await choose('Lavar a louça'), `${mode}: wash chosen`)
-  const plateUnder = await underStream('plate', 4)
+  // the whole wash, the scrub and the rinse: while the water runs with the dish in the hands, the dish is under the stream most of the time
+  const plateUnder = await underStream(kitchen.id, /Louça lavada/, [[2, 'washing-foam'], [5.5, 'washing-rinse']])
   console.log(`${mode}: plate vs stream`, JSON.stringify(plateUnder))
-  check(plateUnder && plateUnder.xz <= UNDER_STREAM_XZ && plateUnder.below > 0, `${mode}: the dish is held under the running tap (${plateUnder?.xz.toFixed(3)} m from the stream, ${plateUnder?.below.toFixed(3)} m below the outlet)`)
-  await shot('washing-foam')
-  await page.waitForTimeout(3000)
-  await shot('washing-rinse')
+  check(plateUnder.share > UNDER_STREAM_SHARE, `${mode}: the dish is held under the running tap through the scrub and the rinse (${(plateUnder.share * 100).toFixed(0)} % of ${plateUnder.seconds.toFixed(1)} s, nearest ${plateUnder.nearest.toFixed(3)} m)`)
   check(await heard(/Louça lavada/), `${mode}: dishes washed`)
   console.log(`${mode}: log`, JSON.stringify(await said()))
   await page.waitForTimeout(800)
@@ -159,13 +191,14 @@ for (const mode of modes) {
   check(await heard(/Você bebeu .* com a mão/, 60000), `${mode}: water drunk from the hands`)
 
   // the glass on the counter taken in the hand, then filled at the tap and drunk
-  const cup = await page.evaluate(() => {
+  // the glass on the counter of this sink: a room with many sinks (the whole house) has a glass on other counters too
+  const cup = await page.evaluate((id) => {
     const room = window.__testRoom
     /** @type {Vec3[]} */
     const out = []
-    for (const s of room.spawned()) s.root.traverse((n) => { if (n.userData.contents?.item === 'cup' && n.userData.contents.container === 'counter') { const p = n.getWorldPosition(new window.__THREE.Vector3()); out.push([p.x, p.y, p.z]) } })
+    room.spawned().find((s) => s.objectId === id)?.root.traverse((n) => { if (n.userData.contents?.item === 'cup' && n.userData.contents.container === 'counter') { const p = n.getWorldPosition(new window.__THREE.Vector3()); out.push([p.x, p.y, p.z]) } })
     return out[0] ?? null
-  })
+  }, kitchen.id)
   check(cup, `${mode}: a glass on the counter`)
   if (cup) {
     const [x, , z] = kitchen.at
@@ -193,10 +226,10 @@ for (const mode of modes) {
     check(withGlass.some((e) => e.text.includes('Beber água no copo') && !e.disabled), `${mode}: "Beber água no copo" offered with the glass in the hand`)
     check(withGlass.some((e) => e.text.includes('Beber água com a mão') && e.disabled), `${mode}: no drinking from the hands with a glass in them`)
     check(await choose('Beber água no copo'), `${mode}: drink from the glass chosen`)
-    const glassUnder = await underStream('cup', 2)
+    // the filling, until the tap is closed: the glass under the stream most of the time the water runs
+    const glassUnder = await underStream(kitchen.id, /off_tap_handle/, [[1, 'filling-glass']])
     console.log(`${mode}: glass vs stream`, JSON.stringify(glassUnder))
-    check(glassUnder && glassUnder.xz <= UNDER_STREAM_XZ && glassUnder.below > 0, `${mode}: the glass is held under the running tap (${glassUnder?.xz.toFixed(3)} m from the stream, ${glassUnder?.below.toFixed(3)} m below the outlet)`)
-    await shot('filling-glass')
+    check(glassUnder.share > UNDER_STREAM_SHARE, `${mode}: the glass is held under the running tap while it fills (${(glassUnder.share * 100).toFixed(0)} % of ${glassUnder.seconds.toFixed(1)} s, nearest ${glassUnder.nearest.toFixed(3)} m)`)
     const glassWater = () => page.evaluate(() => window.__testRoom.fluids.containers().filter((c) => c.liters > 0.05 && c.capacity < 1).map((c) => ({ id: c.id, liters: c.liters, liquid: c.liquid })))
     let full = await glassWater()
     for (let i = 0; i < 20 && !full.some((c) => c.liquid === 'water'); i++) {
@@ -239,11 +272,11 @@ for (const mode of modes) {
     await page.evaluate((m) => window.__testRoom.setCameraMode(m), mode)
     console.log(`${mode}: tub menu`, JSON.stringify(tub))
     check(tub.some((e) => e.text.includes('Lavar a louça') && !e.disabled), `${mode}: the laundry tub offers to wash its dirty dishes`)
-    const before = await page.evaluate(() => window.__testRoom.log.entries().length)
     check(await choose('Lavar a louça'), `${mode}: tub wash chosen`)
-    await page.waitForTimeout(2600)
-    await shot('utility-sink-washing')
-    check(await page.waitForFunction((n) => window.__testRoom.log.entries().slice(n).some((e) => /Louça lavada/.test(e.text ?? '')), before, { timeout: 90000 }).then(() => true, () => false), `${mode}: the laundry tub washed its dishes`)
+    const tubUnder = await underStream(utility.id, /Louça lavada/, [[2.6, 'utility-sink-washing'], [5.5, 'utility-sink-rinse']])
+    console.log(`${mode}: tub plate vs stream`, JSON.stringify(tubUnder))
+    check(tubUnder.share > UNDER_STREAM_SHARE, `${mode}: the laundry tub's dish is held under its tap through the scrub and the rinse (${(tubUnder.share * 100).toFixed(0)} % of ${tubUnder.seconds.toFixed(1)} s)`)
+    check(tubUnder.ended, `${mode}: the laundry tub washed its dishes`)
   }
   await page.close()
 }

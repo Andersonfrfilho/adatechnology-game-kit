@@ -11,7 +11,7 @@ import { buildPartGrid, PART_GRID_MIN_PARTS } from './part-grid'
 import type { PartGrid } from './part-grid'
 import { faceAxis, faceOfNormal, layersEnergy, layersThickness, MAX_SPALLS, outerLayer, resolveLayer, thinAxisOf, thinSidesOf, tornPatchAt } from './layers'
 import type { LayerRT, TornPatch } from './layers'
-import { bendBar, clipBarsToBox, clipBarsToDisc, clipBarsToVolume, isMember, memberStirrups, REBAR_COVER, rebarBars, rebarMass } from './rebar'
+import { bendBar, clipBarsToBox, clipBarsToDisc, clipBarsToVolume, isMember, memberStirrups, REBAR_COVER, rebarBars, rebarMass, tearBarsByDisc, TORN_BAR_CURL } from './rebar'
 import {
   GRAVITY, bendGeometry, blastImpulse, isReinforced, isSlender, elasticEnergy, impulseEnergy, isFlexural, lineLoad, momentOfEnergy, resolveFlexure, resolveMasonry, sectionMoments, sectionWidth,
   spanMoment, spanOf, tensionSteel,
@@ -297,6 +297,13 @@ interface ExplosionRT {
   result: HitResult[] | undefined
   /** Set when a step threw: the explosion is over (`isDone`), `result()` throws it again. */
   failure: { readonly error: unknown } | undefined
+}
+
+/** A charge as it reaches a part it opens: where it went off (world), how far from the part, and how far its blast opens a wall of units (`breachReach`). */
+interface BlastTear {
+  readonly charge: Vec3
+  readonly dist: number
+  readonly breachReach: number
 }
 
 /** How a part that lies on another stands (`restingStance`): half its height and its level axes (in the object's frame) with their half-widths. */
@@ -3993,14 +4000,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     setStage(o, p, 1, {}, src)
   }
 
-  const insideOpening = (o: ObjRT, p: PartRT, objectPoint: Vec3): boolean => {
-    const op = p.st.opening
-    if (!op) return false
-    const [u, v] = planeAxes(p.thin)
-    const lp = toLocal(p.pos, p.q, objectPoint)
-    const lc = toLocal(p.pos, p.q, op.center)
-    return Math.hypot(lp[u] - lc[u], lp[v] - lc[v]) <= op.radius
-  }
+  const insideOpening = (o: ObjRT, p: PartRT, objectPoint: Vec3): boolean => !!p.st.opening && inDiscOf(p, p.st.opening, objectPoint)
 
   /** The point (object frame) is in the open part of one of the part's `apertures`: a ray that enters there passes, unless it lands on a bar. */
   const throughAperture = (p: PartRT, objectPoint: Vec3): boolean => {
@@ -4558,6 +4558,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (bowed) settleStructure(o)
     const r = p.spec.reinforcement
     if (!r) return
+    // an opening a blast is making now: its steel is torn as near as the charge is before the bars are shown
+    if (blastTear && tornBy(o, p, blastTear)) {
+      markHostedDirty(o, p.spec.id)
+      releaseOverOpening(o, p, src)
+    }
     const [u, v] = planeAxes(p.thin)
     const all = rebarBars(p.dims, p.thin, r.spacing, p.spec.structure?.role)
     let bars: Array<[Vec3, Vec3]>
@@ -4570,6 +4575,12 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (op) {
         const lc = toLocal(p.pos, p.q, op.center)
         bars.push(...clipBarsToDisc(all, u, v, [lc[u], lc[v]], op.radius + 0.05))
+      }
+      // the steel a charge at contact tore out of the opening: cut there, its ends curled away from the blast
+      const torn = p.st.torn
+      if (torn) {
+        const tc = toLocal(p.pos, p.q, torn.center)
+        bars = tearBarsByDisc(bars, { u, v, thin: p.thin }, [tc[u], tc[v]], torn.radius, torn.side * TORN_BAR_CURL)
       }
     }
     const bow = bowed ? clamp(((p.st.stress ?? 0) - 1) / 0.5, 0, 1) : 0
@@ -4931,6 +4942,37 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     }
   }
 
+  /** The point (object frame) is within `disc` (object frame) in the plane of `p`. */
+  const inDiscOf = (p: PartRT, disc: { readonly center: Vec3; readonly radius: number }, objectPoint: Vec3): boolean => {
+    const [u, v] = planeAxes(p.thin)
+    const lp = toLocal(p.pos, p.q, objectPoint)
+    const lc = toLocal(p.pos, p.q, disc.center)
+    return Math.hypot(lp[u] - lc[u], lp[v] - lc[v]) <= disc.radius
+  }
+
+  /**
+   * What hangs from `q` (or is fixed on it) by a joint that carries no load lets go where the opening of `q` took away what held it: a lamp under a slab
+   * hangs on while steel still crosses the hole over it, and falls once the blast tore the steel there (`st.torn`) or when no steel crosses the hole at all.
+   */
+  const releaseOverOpening = (o: ObjRT, q: PartRT, src?: string): void => {
+    const op = q.st.opening
+    if (!op) return
+    const opened: JointRT[] = []
+    for (const j of o.byPart.get(q.spec.id) ?? []) {
+      if (j.st.open || j.bears) continue
+      const p = o.parts[j.spec.a === q.spec.id ? j.ib : j.ia]
+      if (p.structural || isLost(p)) continue
+      const box = aabbOf(p.spec.shape, p.pos, p.q)
+      const at: Vec3 = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2]
+      if (!inDiscOf(q, op, at)) continue
+      if (q.spec.reinforcement && !(q.st.torn && inDiscOf(q, q.st.torn, at))) continue
+      j.st.open = true
+      j.st.openedBy = 'part_lost'
+      opened.push(j)
+    }
+    if (opened.length > 0) loosened(o, opened, 'part_lost', src)
+  }
+
   /** The walls of units bearing on `q` drop what of them stood over the opening it just got (their bottom course loses its bed there). */
   const dropOverOpening = (o: ObjRT, q: PartRT, src?: string): void => {
     for (const j of o.byPart.get(q.spec.id) ?? []) {
@@ -4938,6 +4980,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const p = o.parts[j.ia]
       if (p.spec.units && !isLost(p)) dropUnsupported(o, p, src)
     }
+    releaseOverOpening(o, q, src)
   }
 
   const dropUnsupported = (o: ObjRT, p: PartRT, src?: string): number => {
@@ -5794,31 +5837,66 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // `q` still holds when nothing moved the object or the part since it was read; otherwise the pose is measured again
     if (Ein > 20 && p.layers.length > 0) spallOuter(o, p, wp, o.st.rotation === objectRotation && p.q === partQuat ? faceOfNormal(p.layers, p.thin, rotateVec(quat.conjugate(q), wn)) : faceOf(o, p, wn), wn, clamp(0.05 + Math.sqrt(Ein) * 0.002, 0.05, 0.4), src)
     const breachReach = BREACH_BLAST_REACH * Math.cbrt(Math.max(0, energy) / 1000)
-    // a reinforced member (a pillar, a beam) is never blown away whole: its stirrups confine the core and its bars hold it, so a blast keeps its floor of hit
-    // points and takes the concrete out only where it reaches (a charge at contact cuts a band a couple of sections tall, the bars and stirrups bared there)
-    const caged = Boolean(p.spec.reinforcement && p.spec.units)
-    // a reinforced wall out of the cut reach is not severed at one band either: it keeps its floor and loses the concrete the blast reaches
-    const member = caged && (isMember(p.dims, p.spec.structure?.role) || dist > MEMBER_CUT_REACH * breachReach)
-    // a plate held by its whole back (a tile on its wall) loses the pieces the blast reaches (`blastUnits`), not all of it: what the wave leaves of its hit points is the face it keeps
-    const bonded = bondedPlate(o, p)
-    const dealt = bonded
-      ? applyDamage(o, p, Math.min(amount, Math.max(0, p.st.hp - 1)), 'explosive', null, null, Ein * 0.3, 40, src)
-      : member
-      ? applyDamage(o, p, Math.min(amount, Math.max(0, p.st.hp - p.st.maxHp * FAR_MEMBER_HP_FLOOR)), 'explosive', null, null, Ein * 0.3, 40, src)
-      : applyDamage(o, p, amount, 'explosive', point, null, Ein * 0.3, 40, src)
-    res.damage += dealt
-    if (p.bend && flexure.enabled) bendByBlast(o, p, point, energy, radius, reach, src)
-    // laid units (brick, block in their mortar) come out by the unit; a cast part (its units are of its own material) opens as one breach
-    if (p.spec.units && p.spec.units.mortar !== p.spec.material) {
-      blastPanel(o, p, point, energy, src)
-      if (!isLost(p)) blastUnits(o, p, wp, energy, dist, src, point)
+    // the opening this blast makes in a reinforced part, by whatever path (the hit points it takes, the breach it adds), tears the steel as near as the charge is
+    const tear: BlastTear = { charge: point, dist, breachReach }
+    blastTear = tear
+    try {
+      // a reinforced member (a pillar, a beam) is never blown away whole: its stirrups confine the core and its bars hold it, so a blast keeps its floor of hit
+      // points and takes the concrete out only where it reaches (a charge at contact cuts a band a couple of sections tall, the bars and stirrups bared there)
+      const caged = Boolean(p.spec.reinforcement && p.spec.units)
+      // a reinforced wall out of the cut reach is not severed at one band either: it keeps its floor and loses the concrete the blast reaches
+      const member = caged && (isMember(p.dims, p.spec.structure?.role) || dist > MEMBER_CUT_REACH * breachReach)
+      // a plate held by its whole back (a tile on its wall) loses the pieces the blast reaches (`blastUnits`), not all of it: what the wave leaves of its hit points is the face it keeps
+      const bonded = bondedPlate(o, p)
+      const dealt = bonded
+        ? applyDamage(o, p, Math.min(amount, Math.max(0, p.st.hp - 1)), 'explosive', null, null, Ein * 0.3, 40, src)
+        : member
+        ? applyDamage(o, p, Math.min(amount, Math.max(0, p.st.hp - p.st.maxHp * FAR_MEMBER_HP_FLOOR)), 'explosive', null, null, Ein * 0.3, 40, src)
+        : applyDamage(o, p, amount, 'explosive', point, null, Ein * 0.3, 40, src)
+      res.damage += dealt
+      if (p.bend && flexure.enabled) bendByBlast(o, p, point, energy, radius, reach, src)
+      // laid units (brick, block in their mortar) come out by the unit; a cast part (its units are of its own material) opens as one breach
+      if (p.spec.units && p.spec.units.mortar !== p.spec.material) {
+        blastPanel(o, p, point, energy, src)
+        if (!isLost(p)) blastUnits(o, p, wp, energy, dist, src, point)
+      }
+      // the blast takes the concrete it reaches out of a member block by block; the bars show there and the cage holds the member to what it rests on
+      else if (member || bonded) blastUnits(o, p, wp, energy, dist, src, point)
+      else if (dist <= breachReach) {
+        addBreach(o, p, wp, breachAreaOf(p, dealt, true), Ein, null, src)
+        tearSteel(o, p, tear, src)
+      }
+    } finally {
+      blastTear = undefined
     }
-    // the blast takes the concrete it reaches out of a member block by block; the bars show there and the cage holds the member to what it rests on
-    else if (member || bonded) blastUnits(o, p, wp, energy, dist, src, point)
-    else if (dist <= breachReach) addBreach(o, p, wp, breachAreaOf(p, dealt, true), Ein, null, src)
     return reach
   }
 
+  /**
+   * Tears the steel of `p`'s opening as a charge `dist` from it does (`st.torn`), and whether it tore any. A charge within `MEMBER_CUT_REACH` of the breach reach
+   * (as it cuts a reinforced wall through) tears the bars: the closer, the more of the opening's bars go, all of them at contact. Further off they stand across the hole, bared.
+   */
+  const tornBy = (o: ObjRT, p: PartRT, tear: BlastTear): boolean => {
+    const op = p.st.opening
+    if (!op || p.st.torn || !p.spec.reinforcement) return false
+    const cutReach = MEMBER_CUT_REACH * tear.breachReach
+    if (!(tear.dist < cutReach)) return false
+    const radius = op.radius * (1 - tear.dist / cutReach)
+    if (radius < p.spec.reinforcement.spacing / 2) return false
+    const local = toLocal(p.pos, p.q, objLocal(o, tear.charge))
+    p.st.torn = { center: op.center, radius, side: local[p.thin] < 0 ? 1 : -1 }
+    return true
+  }
+  /** A charge tears the steel of an opening it did not make (a second blast at a hole): what the steel held there drops. */
+  const tearSteel = (o: ObjRT, p: PartRT, tear: BlastTear, src?: string): void => {
+    if (!tornBy(o, p, tear)) return
+    markHostedDirty(o, p.spec.id)
+    exposeRebar(o, p, src)
+    releaseOverOpening(o, p, src)
+  }
+
+  /** The charge whose blast is opening a part now (`blastPart`): the opening it makes tears the steel as near as it is. */
+  let blastTear: BlastTear | undefined
   /** Kilograms of TNT per joule of the blast being resolved: the charge's own, or the arsenal's scale. */
   let blastTntPerJoule = TNT_PER_JOULE
   /** The blast running now was told its charge: its impl hits say so (`Hit.hasCharge`). */
