@@ -314,6 +314,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
   // ---- setup ---------------------------------------------------------------------------------------------------------------------------
   const burnKg = (d: PartDef): number => {
     if (d.role === 'tyre') return d.mass * 0.6
+    if (d.role === 'seat') return d.mass * CABIN_PARTS.seat.fuelShare
     if (d.material === 'plastic') return d.mass * 0.8
     if (d.role === 'engine') return 4
     if (d.role === 'battery') return 1.5

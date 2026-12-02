@@ -117,6 +117,35 @@ export const CABIN_SOUNDS: readonly SoundRecipe[] = [
     falloff: { model: 'none' },
   },
   {
+    // a two-way radio keyed: the short click of the transmit button, in the narrow band of its speaker
+    id: 'comm_key',
+    bus: 'world',
+    duration: 0.07,
+    layers: [
+      {
+        source: { kind: 'noise', offset: 'random' },
+        filters: { mode: 'serial', bank: [{ type: 'bandpass', frequency: { set: 1800 }, q: 1.4 }] },
+        envelope: [[0, 0.12, 'set'], [0.07, 0.0001, 'exp', 'fixed']],
+      },
+    ],
+    falloff: { model: 'none' },
+  },
+  {
+    // the button let go: the squelch tail (a burst of hiss as the carrier drops) and the end-of-transmission beep
+    id: 'comm_squelch',
+    bus: 'world',
+    duration: 0.32,
+    layers: [
+      {
+        source: { kind: 'noise', offset: 'random' },
+        filters: { mode: 'serial', bank: [{ type: 'bandpass', frequency: { set: 1600 }, q: 0.9 }] },
+        envelope: [[0, 0.1, 'set'], [0.16, 0.06, 'linear'], [0.2, 0.0001, 'exp', 'fixed']],
+      },
+      { source: { kind: 'osc', wave: 'sine', frequency: { set: 1250 } }, envelope: [[0, 0.0001, 'set', 'fixed'], [0.2, 0.0001, 'set', 'fixed'], [0.21, 0.05, 'linear'], [0.32, 0.0001, 'exp', 'fixed']] },
+    ],
+    falloff: { model: 'none' },
+  },
+  {
     // the wires under the column touching: a crackle of bright noise
     id: 'hotwire_spark',
     bus: 'world',

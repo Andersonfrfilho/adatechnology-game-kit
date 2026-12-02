@@ -20,7 +20,8 @@
     "fadeIn": 0.12,
     "cone": 0.7,
     "ground": "none",
-    "flicker": 0.35
+    "flicker": 0.35,
+    "carried": true
   },
   "smoke": {
     "id": "smoke",

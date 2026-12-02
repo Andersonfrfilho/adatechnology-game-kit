@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import * as THREE from 'three'
@@ -13,6 +13,11 @@ import { build } from './vehicle-colliders-support'
 import { MAX_BEHIND_SHARE, checkHulls } from './vehicle-hulls-check'
 import { birthCostOf } from './vehicle-hulls-cost'
 import type { HullReport, Side } from './vehicle-hulls-check'
+
+/** The fleet's hulls are checked by this many files (vehicle-hulls-fleet-<n>.test.ts), so CI deals them to different shards: one file of the 69 models took 659 s. */
+export const HULL_PARTS = 4
+const hullFiles = readdirSync(new URL('.', import.meta.url)).filter((name) => /^vehicle-hulls-fleet-\d+\.test\.ts$/.test(name))
+if (hullFiles.length !== HULL_PARTS) throw new Error(`HULL_PARTS is ${HULL_PARTS} but there are ${hullFiles.length} vehicle-hulls-fleet-<n>.test.ts files: a part of the fleet would go unchecked`)
 
 afterEach(() => new Promise((resolve) => setImmediate(resolve)))
 
@@ -54,8 +59,12 @@ const reportOf = (id: string): HullReport => {
   return report
 }
 
-/** The ledger as it is with what this run measured when that is lower, and any model that was not in it. */
-const lowered = (file: string, kept: Ledger, measuredOf: (report: HullReport) => Record<Side, number>): void => {
+/**
+ * The ledger as it is with what this run measured when that is lower, and any model that was not in it. Read again just before it is written: each part of the fleet
+ * (a file of its own) writes only the models it measured.
+ */
+const lowered = (file: string, measuredOf: (report: HullReport) => Record<Side, number>): void => {
+  const kept = readLedger(file)
   const next: Ledger = {}
   for (const id of [...fleetVehicleIds].sort()) {
     const report = reports.get(id)
@@ -71,21 +80,29 @@ const lowered = (file: string, kept: Ledger, measuredOf: (report: HullReport) =>
 }
 
 afterAll(() => {
+  // HULLS_REPORT=<file>: one JSON line per model measured, appended by each part of the fleet
   if (process.env.HULLS_REPORT) {
     const rows = [...reports.values()].map((report) => ({ ...report, group: fleetGroupOf(report.id) }))
-    writeFileSync(process.env.HULLS_REPORT, `${JSON.stringify(rows)}\n`)
+    appendFileSync(process.env.HULLS_REPORT, rows.map((row) => `${JSON.stringify(row)}\n`).join(''))
   }
   if (process.env.UPDATE_HULL_EXCESS !== '1') return
-  lowered(LEDGER, ledger, (report) => report.ahead)
-  lowered(FLOATING_LEDGER, floatingLedger, (report) => report.floatingBySide)
+  lowered(LEDGER, (report) => report.ahead)
+  lowered(FLOATING_LEDGER, (report) => report.floatingBySide)
 })
 
-describe('the hulls of the whole fleet (design 10.3, K1 to K7)', () => {
-  it('every class has a ceiling', () => {
-    for (const id of fleetVehicleIds) expect(CEILING[fleetGroupOf(id) ?? '']).toBeGreaterThan(0)
-  })
+/** The ids of part `part` (0-based) of the fleet, dealt round-robin so a new model lands in a part of its own. */
+export const hullPartIds = (part: number): string[] => fleetVehicleIds.filter((_, index) => index % HULL_PARTS === part)
 
-  it.each(fleetVehicleIds)('%s: K2 exact reach, K5 nothing sinks, K6 solid parts whole and wheels out, at most 64 points a hull', (id) => {
+/** The hulls of part `part` of the fleet (K2 to K7 of each of its models); part 0 also checks the ceilings of the classes and K1. */
+export function describeHullsFleet(part: number): void {
+const ids = hullPartIds(part)
+describe('the hulls of the whole fleet (design 10.3, K1 to K7)', () => {
+  if (part === 0)
+    it('every class has a ceiling', () => {
+      for (const id of fleetVehicleIds) expect(CEILING[fleetGroupOf(id) ?? '']).toBeGreaterThan(0)
+    })
+
+  it.each(ids)('%s: K2 exact reach, K5 nothing sinks, K6 solid parts whole and wheels out, at most 64 points a hull', (id) => {
     const report = reportOf(id)
     expect(report.hulls).toBeGreaterThan(0)
     expect(report.maxPoints).toBeLessThanOrEqual(MAX_HULL_POINTS)
@@ -94,7 +111,7 @@ describe('the hulls of the whole fleet (design 10.3, K1 to K7)', () => {
     expect(report.solidFailures, report.solidFailures.join('\n')).toEqual([])
   }, 240000)
 
-  it.each(fleetVehicleIds)('%s: K4 the excess ahead of the drawn shell is not above the ledger, by side', (id) => {
+  it.each(ids)('%s: K4 the excess ahead of the drawn shell is not above the ledger, by side', (id) => {
     const report = reportOf(id)
     if (process.env.UPDATE_HULL_EXCESS === '1') return
     const allowed = ledger[id]
@@ -102,7 +119,7 @@ describe('the hulls of the whole fleet (design 10.3, K1 to K7)', () => {
     for (const side of SIDES) expect(report.ahead[side], `${id} ${side}: ${JSON.stringify(report.aheadByPart)}`).toBeLessThanOrEqual(allowed![side])
   }, 240000)
 
-  it.each(fleetVehicleIds)('%s: K3 the balls that touch a hull with no drawn shell near are not above the ledger, by side (exception to the rule of zero, design 10.3)', (id) => {
+  it.each(ids)('%s: K3 the balls that touch a hull with no drawn shell near are not above the ledger, by side (exception to the rule of zero, design 10.3)', (id) => {
     const report = reportOf(id)
     if (process.env.UPDATE_HULL_EXCESS === '1') return
     const allowed = floatingLedger[id]
@@ -110,11 +127,11 @@ describe('the hulls of the whole fleet (design 10.3, K1 to K7)', () => {
     for (const side of SIDES) expect(report.floatingBySide[side], `${id} ${side}`).toBeLessThanOrEqual(allowed![side])
   }, 240000)
 
-  it.each(fleetVehicleIds)('%s: K7 no more hulls than its class', (id) => {
+  it.each(ids)('%s: K7 no more hulls than its class', (id) => {
     expect(reportOf(id).hulls).toBeLessThanOrEqual(CEILING[fleetGroupOf(id) ?? '']!)
   }, 240000)
 
-  it.skipIf(!IS_COST_LANE).each(fleetVehicleIds)('%s: K7 the second car of the model is given its hulls in at most 2 ms, and the first sends its plan to the worker without waiting (cost lane)', async (id) => {
+  it.skipIf(!IS_COST_LANE).each(ids)('%s: K7 the second car of the model is given its hulls in at most 2 ms, and the first sends its plan to the worker without waiting (cost lane)', async (id) => {
     const cost = await birthCostOf(id, workers, CEILING[fleetGroupOf(id) ?? '']!)
     if (process.env.HULLS_COST_REPORT) appendFileSync(process.env.HULLS_COST_REPORT, `${JSON.stringify(cost)}\n`)
     expect(cost.secondMs, `${id} second car`).toBeLessThanOrEqual(MAX_SECOND_CAR_MS)
@@ -122,7 +139,7 @@ describe('the hulls of the whole fleet (design 10.3, K1 to K7)', () => {
     expect(cost.installMs, `${id} the call that installs the plan`).toBeLessThanOrEqual(MAX_FIRST_CAR_MS)
   }, 240000)
 
-  it.each(['family_hatch', 'naked_bike', 'city_bus'])('%s: K1 the shot still meets the drawn shell: building the hulls changes no ray and no vertex', (id) => {
+  if (part === 0) it.each(['family_hatch', 'naked_bike', 'city_bus'])('%s: K1 the shot still meets the drawn shell: building the hulls changes no ray and no vertex', (id) => {
     const { vehicle, frame, dispose } = build(id)
     const root = vehicle.vehicle.vehicle as THREE.Object3D
     const snapshot = (): number[] => {
@@ -150,3 +167,4 @@ describe('the hulls of the whole fleet (design 10.3, K1 to K7)', () => {
     dispose()
   }, 240000)
 })
+}
