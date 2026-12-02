@@ -200,9 +200,16 @@
     {
       "file": "packages/game-vfx/src/workshop/debris.ts",
       "anchor": "<module>",
-      "match": "const DEFAULT_SPIN = 12",
+      "match": "const LAB_SPIN = 12",
       "risk": "medium",
-      "reference": "10.1 #10; 10.2"
+      "reference": "10.1 #10; 10.2 (so o modo labQuarterTurn dos replays do porte; o padrao gira pela velocidade da ponta)"
+    },
+    {
+      "file": "packages/game-vfx/src/pools/chunks.ts",
+      "anchor": "<module>",
+      "match": "const LAB_SPIN = 12",
+      "risk": "medium",
+      "reference": "10.1 #10; 10.2 (so o modo labQuarterTurn dos replays do porte; o padrao gira pela velocidade da ponta)"
     },
     {
       "file": "packages/game-vfx/src/workshop/engine.ts",
