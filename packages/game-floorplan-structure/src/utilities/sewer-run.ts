@@ -6,7 +6,7 @@ const round3 = (value: number): number => Math.round(value * 1000) / 1000
 /** What drains into the sewer (NBR 8160): the bore of its pipe is the house's, the kinds are the plan's plumbing points'. */
 export const SEWER_DRAIN_KINDS: ReadonlySet<string> = new Set(['flush', 'shower', 'tap', 'tub', 'machine'])
 /** Fall of a sewer run, metres per metre (NBR 8160: 1 % for 100 mm and up, 2 % under it); where the fixtures' branches start, metres under the ground; the collector's bore. */
-export const SEWER_RUN = { fall: { main: 0.01, branch: 0.02 }, start: -0.13, bore: 0.1, drop: 0.01, outletMax: -0.35 } as const
+export const SEWER_RUN = { fall: { main: 0.01, branch: 0.02 }, start: -0.26, bore: 0.1, drop: 0.01, outletMax: -0.35 } as const
 
 export type SewerCollector = {
   /** The u the collector runs along, down the plan's depth, until it turns toward the outlet. */
