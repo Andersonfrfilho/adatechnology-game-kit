@@ -16,6 +16,7 @@ export type RoomAvatarLike = {
   update(dt: number, state: { speed: number; running: boolean; crouch: boolean; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null; fixture?: AvatarFixturePose | null; clipRate?: number; foam?: BodyFoamAmounts }): void
   hand(side: 'R' | 'L'): THREE_NS.Object3D
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
+  armLength(side: 'R' | 'L'): number
   /** A place on the body that takes a weapon put away (`PlayerAvatar.slot`): the room answers `ModuleHost.bodySlot` from it. */
   slot(name: BodySlotName): THREE_NS.Object3D
   /** Where the body's eyes are after its pose (`RoomAvatar.eye`): the room draws the body in both views and puts the first-person camera there. */
@@ -162,6 +163,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
     },
     hand: (side) => avatar.hand(side),
     shoulder: (side) => avatar.shoulder(side),
+    armLength: (side) => avatar.armLength(side),
     slot: (name) => avatar.slot(name),
     reach: (targets, view) => avatar.reach(targets, view),
     reached: (side) => avatar.reached(side),

@@ -29,7 +29,7 @@ import { createStaticBatcher } from '@adatechnology/game-render-three'
 import type { StaticBatcher } from '@adatechnology/game-render-three'
 import type { FluidRenderer } from '@adatechnology/game-fluids-three'
 import { checkAnimation, checkBench, sampleClip, checkDestructible, checkSpec, createEnvironmentBus, createRainCover, sealBlock, sealOpener, shotExtras, useToHit } from '@adatechnology/game-contracts'
-import type { AnimationClipSpec, HandPose, HandTargets, MuzzleSource, HostEvent, HostTool, ToolHand, ModuleItemUse, TwistStroke, ModuleBench, HostMovable, ModuleHost, TestableModule, ToolCommand, ToolCommandResult } from '@adatechnology/game-contracts'
+import type { AnimationClipSpec, HandPose, HandTargets, HoldFrame, MuzzleSource, HostEvent, HostTool, ToolHand, ModuleItemUse, TwistStroke, ModuleBench, HostMovable, ModuleHost, TestableModule, ToolCommand, ToolCommandResult } from '@adatechnology/game-contracts'
 import { preciseHeapReader, type Scheduler } from '@adatechnology/game-runtime'
 import { createArena } from './arena'
 import { requireRoomPhysics } from './room-physics'
@@ -1666,7 +1666,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const aimTurn = new THREE.Quaternion()
   const aimEuler = new THREE.Euler(0, 0, 0, 'YXZ')
   /** The pocket of the body's right shoulder, turned to the aim, in both views (`ModuleHost.holdFrame`); null for no body or a body that names no shoulder. */
-  const bodyHoldFrame = (hand: ToolHand = 'R'): HandPose | null => {
+  const bodyHoldFrame = (hand: ToolHand = 'R'): HoldFrame | null => {
     const shoulder = avatar?.shoulder?.(hand)
     if (!shoulder) return null
     shoulder.getWorldPosition(pocketAt)
@@ -1675,7 +1675,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     pocketAt.x -= Math.cos(player.yaw) * inward
     pocketAt.z += Math.sin(player.yaw) * inward
     aimTurn.setFromEuler(aimEuler.set(player.pitch, player.yaw, 0, 'YXZ'))
-    return { position: [pocketAt.x, pocketAt.y, pocketAt.z], quaternion: [aimTurn.x, aimTurn.y, aimTurn.z, aimTurn.w] }
+    const position: [number, number, number] = [pocketAt.x, pocketAt.y, pocketAt.z]
+    const quaternion: [number, number, number, number] = [aimTurn.x, aimTurn.y, aimTurn.z, aimTurn.w]
+    return avatar?.armLength ? { position, quaternion, reach: avatar.armLength(hand) } : { position, quaternion }
   }
   const handWork = createRoomHandWork({
     THREE,
