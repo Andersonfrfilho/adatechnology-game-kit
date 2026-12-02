@@ -75,7 +75,7 @@ describe('the steel of a slab under a charge', () => {
 })
 
 /** A slab of any plan size, thickness and mesh spacing on two walls, with a fitting under its middle; the charge `below` metres under the slab, `tnt` kg. */
-function blastSlab(size: readonly [number, number, number], spacing: number, tnt: number, below: number) {
+function blastSlab(size: Vec3, spacing: number, tnt: number, below: number) {
   const [w, t, d] = size
   const world = createDestruction({ seed: 1 })
   let bars: ReadonlyArray<readonly [Vec3, Vec3]> = []
@@ -101,7 +101,7 @@ function blastSlab(size: readonly [number, number, number], spacing: number, tnt
 }
 
 describe('the torn steel of a slab, for every size of slab, mesh and charge', () => {
-  const sizes: ReadonlyArray<readonly [number, number, number]> = [[1.2, 0.08, 1.2], [3.2, 0.13, 3], [6, 0.2, 5], [9, 0.3, 8], [4, 0.05, 2]]
+  const sizes: ReadonlyArray<Vec3> = [[1.2, 0.08, 1.2], [3.2, 0.13, 3], [6, 0.2, 5], [9, 0.3, 8], [4, 0.05, 2]]
   const spacings = [0.1, 0.15, 0.25]
   const charges: ReadonlyArray<readonly [number, number]> = [[0.05, 0.03], [0.76, 0.03], [0.76, 0.3], [0.76, 1.5], [5, 0.03], [5, 4], [0.001, 0.03]]
 
