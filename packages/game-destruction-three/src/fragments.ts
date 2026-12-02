@@ -251,6 +251,8 @@ export interface MovingSolid {
   readonly box: readonly number[]
   /** Where a point fixed to it at the last update is now: a column-major 4×4 (`Matrix4.elements`). */
   readonly delta: ArrayLike<number>
+  /** The id of the object it is, for a sweep that leaves out the faces of pieces that move (`FragmentSystemOptions.sweep`). */
+  readonly object?: string
   /** The first face of its parts, as they stand now, on the way from `from` along the unit `direction` within `distance`. */
   sweep(from: readonly [number, number, number], direction: readonly [number, number, number], distance: number): { point: readonly number[]; normal: readonly number[] } | null
 }
@@ -283,7 +285,7 @@ export interface FragmentSystemOptions {
    * piece of furniture) before it gets through it. Without it a fragment flies through walls and lands on whatever lies under it inside them (the head of a door in the wall,
    * the top of a slab), left showing out of the plaster. Default: none (only what is under it stops it).
    */
-  sweep?: (from: readonly [number, number, number], direction: readonly [number, number, number], distance: number) => { point: readonly number[]; normal: readonly number[] } | null
+  sweep?: (from: readonly [number, number, number], direction: readonly [number, number, number], distance: number, except?: readonly MovingSolid[]) => { point: readonly number[]; normal: readonly number[] } | null
   /** Whether a material crumbles (`MaterialDef.fracture` 'crumble': brick, block, concrete, plaster): its chunks are drawn broken, not as cut boxes. */
   crumbles?: (materialId: string) => boolean
   /**
@@ -333,8 +335,16 @@ const PILE_STEP = 0.01
  * wall. A sliver sliding off a chip into the next one rode up the 2 mm of its side, slid off it back onto the first, and went from one to the other for good.
  */
 const SIDE_STEP = 0.001
+/** How far (m) before the end of its way a face must be for a fragment to have crossed it: one at the end of it is what it lies on (`keepOutOfFaces`). */
+const CROSS_SKIN = 1e-4
+/** How far (m) past its own reach a fragment is put out of the face it crossed: more than the renderer's 1 mm in which a read from a top looks under it (`hitWall` leaves the same). */
+const CROSS_ROOM = 0.002
+/** Most times a fragment is looked at again for a face on its way after being put out of one (`keepOutOfFaces`). */
+const CROSS_ROUNDS = 3
 /** Speed (m/s) across and turn (rad/s) a piece lying with its centre off what holds it gets each step it stays so: it slides and tips off the edge. */
 const TIP_SPEED = 0.6
+/** Times a chip on a ridge, its way off walled in, is turned to the other side before it is left leaning on the wall. */
+const RIDGE_FLIPS = 4
 const TIP_TURN = 3
 /** The turn (rad) between the ways a fragment balanced on a ridge tries in turn when none of its lowest corners is over anything: the golden angle, so no two repeat. */
 const RIDGE_TURN = Math.PI * (3 - Math.sqrt(5))
@@ -473,6 +483,7 @@ export class FragmentSystem {
     this.w = new THREE.Vector3()
     this.before = new THREE.Vector3()
     this.carried = new THREE.Vector3()
+    this.moved = new THREE.Vector3()
     this.twist = new THREE.Vector3()
     this.shift = new THREE.Matrix4()
     this.unshift = new THREE.Matrix4()
@@ -1046,24 +1057,28 @@ export class FragmentSystem {
         this.rouse(f)
         continue
       }
-      const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
-      const ext = Math.abs(e[1]) * f.half.x + Math.abs(e[5]) * f.half.y + Math.abs(e[9]) * f.half.z
-      // measured afresh: the floor kept from its landing is the top it landed on, which may have broken or been carried off since
-      f.floor = null
-      const bottom = f.mesh.position.y - ext
-      // lying on the ground itself and on no pile above it: nothing it could lose is under it (what is built is never below the ground), so no ray is cast
-      const ground = this.o.groundAt(f.mesh.position.x, f.mesh.position.z)
-      this.pileFloor = ground
-      let pile = this.pileUnder(f, bottom)
-      if (bottom <= ground + SUPPORT_GAP && pile <= ground) continue
-      const floor = this.floorUnder(f)
-      if (floor > ground) {
-        this.pileFloor = floor
-        pile = this.pileUnder(f, bottom)
-      }
-      const offEdge = this.offEdge
-      if (bottom > Math.max(floor, pile) + SUPPORT_GAP || (pile > floor && offEdge)) this.rouse(f)
+      if (!this.isHeldUp(f)) this.rouse(f)
     }
+  }
+
+  /** Whether what a sleeper lies on is still under it, measured afresh: its ground, or the pile (not past the edge of it). The same look puts a wedged one to sleep, so no sleeper is woken by a rule it was put to sleep against. */
+  private isHeldUp(f: Live): boolean {
+    const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
+    const ext = Math.abs(e[1]) * f.half.x + Math.abs(e[5]) * f.half.y + Math.abs(e[9]) * f.half.z
+    // measured afresh: the floor kept from its landing is the top it landed on, which may have broken or been carried off since
+    f.floor = null
+    const bottom = f.mesh.position.y - ext
+    // lying on the ground itself and on no pile above it: nothing it could lose is under it (what is built is never below the ground), so no ray is cast
+    const ground = this.o.groundAt(f.mesh.position.x, f.mesh.position.z)
+    this.pileFloor = ground
+    let pile = this.pileUnder(f, bottom)
+    if (bottom <= ground + SUPPORT_GAP && pile <= ground) return true
+    const floor = this.floorUnder(f)
+    if (floor > ground) {
+      this.pileFloor = floor
+      pile = this.pileUnder(f, bottom)
+    }
+    return !(bottom > Math.max(floor, pile) + SUPPORT_GAP || (pile > floor && this.offEdge))
   }
 
   /** What a fragment lands on: measured where it is, and again only once it moved half its size (at most `FLOOR_REMEASURE` m) off that spot (a ray down is not free). */
@@ -1074,7 +1089,8 @@ export class FragmentSystem {
     // a chip that slid half its own size off the spot may have slid off the edge of what it was on
     const away = Math.min(FLOOR_REMEASURE, Math.max(f.half.x, f.half.y, f.half.z))
     if (!at || Math.abs(at.x - p.x) > away || Math.abs(at.z - p.z) > away || p.y < at.y - FLOOR_REMEASURE) {
-      f.floor = { x: p.x, z: p.z, y: this.o.surfaceAt(p.x, p.y, p.z) }
+      // read from where the step began when that is higher: a resting chip a gravity step sank below the top it lies on (within the millimetre in which a read counts as inside it) reads what is under that top
+      f.floor = { x: p.x, z: p.z, y: this.o.surfaceAt(p.x, Math.max(p.y, this.before.y), p.z) }
     }
     return f.floor!.y
   }
@@ -1126,19 +1142,39 @@ export class FragmentSystem {
     return (at.ridge = f.ridgeWay)
   }
 
+  /** The way off a ridge ran into a wall: the chip goes off the other side of the ridge (turned round in place, a few times at most), or null when it is walled in on both. */
+  private tipToFreeSide(f: Live, off: { x: number; z: number }): { x: number; z: number } | null {
+    if (f.ridgeTries >= RIDGE_FLIPS) return null
+    f.ridgeTries++
+    off.x = -off.x
+    off.z = -off.z
+    return this.leansOnWallMet(off) ? null : off
+  }
+
   private step(f: Live, dt: number, g: number): void {
     const mesh = f.mesh
     // wedged in a gap narrower than itself (`hitWall`), it stays held by the two sides as it lies until something moves it (`rouse`, a piece coming at it): let go
     // each step, it was laid flat on the floor, turned into a side and wedged again, its turn thrown away each time, and crept along the gap for good (property-break,
     // seed 20261128, a bookcase and an office desk)
     if (f.wedged && !this.nearAnyMover(f)) {
+      this.before.copy(mesh.position)
       // it lies where the sides hold it, but on what is under its lowest points: it comes down the gap to that, and a gap that is no longer there lets it go
-      if (this.dropWedged(f, dt, g)) {
+      const dropping = this.dropWedged(f, dt, g)
+      this.keepOutOfFaces(f)
+      if (dropping) {
         f.still = 0
         return
       }
       f.still += dt
-      if (f.still > SETTLE_SECONDS) this.sleep(f)
+      if (f.still <= SETTLE_SECONDS) return
+      if (this.isHeldUp(f)) {
+        this.sleep(f)
+        return
+      }
+      // held by its sides alone (a corner on a ledge, its middle over nothing): it is not at rest, it comes down the gap to what is under it
+      f.wedged = false
+      f.wedgeNormal = null
+      f.still = 0
       return
     }
     f.wedged = false
@@ -1148,7 +1184,9 @@ export class FragmentSystem {
     f.vel.y -= g * dt
     this.before.copy(mesh.position)
     this.wallMet = null
+    this.sweptWhole = false
     if (!this.hitWall(f, dt)) mesh.position.addScaledVector(f.vel, dt)
+    this.moved.copy(mesh.position)
     const stirred = this.nearAnyMover(f)
     // what is under it may be a piece that moves: measured as it stands now
     if (stirred) f.floor = null
@@ -1192,7 +1230,7 @@ export class FragmentSystem {
       const off = pile > floor ? null : this.ridgeUnder(f, e, floor)
       // the way off the ridge ran into the side of what stands there this step: it leans on that side and is held by the two, as it lies (a chip on the edge of a
       // sofa's seat, against its back, was pushed off the edge into the back, thrown out of it as off a wall and pushed in again, ten steps round for good)
-      const ridge = off && !this.leansOnWallMet(off) ? off : null
+      const ridge = off && this.leansOnWallMet(off) ? this.tipToFreeSide(f, off) : off
       if (pile > floor) {
         turning = this.restOnDebris(f, { g, dt, gy, sc, tip })
       } else if (ridge) {
@@ -1220,6 +1258,9 @@ export class FragmentSystem {
     }
     // the moving piece has the last word: what lifted it (the pile, the floor) never takes it through a face that came at it
     if (stirred) for (const mover of this.moving) if (this.nearMover(f, mover)) this.meetMover(f, mover, dt)
+    // in the air, nothing but its speed moved it, and `hitWall` swept that whole way: no other face is on it
+    // in the air, the step's speed alone moved it and `hitWall` swept that whole way: no other face is on it
+    if (contact || stirred || !this.sweptWhole || !mesh.position.equals(this.moved)) this.keepOutOfFaces(f)
     f.contact = contact
     if ((contact || f.wedged) && !turning && isSlow(f)) {
       f.still += dt
@@ -1227,6 +1268,77 @@ export class FragmentSystem {
     } else {
       f.still = 0
     }
+  }
+
+  /**
+   * The rule a step ends by, whatever moved the fragment in it (its velocity, a piece that came down on it, the wedge, the floor it was laid on): the way it went crosses no face of
+   * what stands. Seen from where the pieces carried its start to where it ended, a face on that way stops it on the face, out of it by its own reach, and what it had into the face
+   * is gone. One that began the step inside a part (spawned in the top course of a wall) crosses no face leaving it, and is left as it is.
+   */
+  private readonly sweepStill = (from: readonly [number, number, number], direction: readonly [number, number, number], distance: number): ReturnType<NonNullable<FragmentSystemOptions['sweep']>> => this.o.sweep?.(from, direction, distance, this.moving) ?? null
+
+  private keepOutOfFaces(f: Live): void {
+    const sweep = this.o.sweep
+    if (!sweep || f.dying) return
+    // put out of one face it may be put into another (between two pieces that move toward each other, each pushes it into the other): asked again until no face is on its way
+    for (let round = 0; round < CROSS_ROUNDS; round++) {
+      // where it was, for what stands still; and where each piece it is in the box of carried that point, for what a piece moves into its way
+      // a piece that moves has its faces met from its own frame below: seen from where the fragment was, its faces at their new place are on the way of a fragment it carried
+      let pushed = this.stopAtFace(f, this.before.x, this.before.y, this.before.z, this.sweepStill)
+      for (const mover of this.moving) {
+        if (!this.nearMover(f, mover)) continue
+        const start = this.carried.copy(this.before).applyMatrix4(this.shift.fromArray(mover.delta))
+        // carried by the piece, it can only have gone through the piece's own faces: what the carried point is inside of elsewhere is no face on its way
+        if (this.stopAtFace(f, start.x, start.y, start.z, mover.sweep)) pushed = true
+      }
+      if (!pushed || f.dying) return
+    }
+    // still pushed from one face into another after those: held between them with no room, crushed as under a piece (`meetMover`)
+    this.crush(f)
+  }
+
+  private crush(f: Live): void {
+    f.mesh.position.copy(this.before)
+    f.vel.set(0, 0, 0)
+    this.crushed++
+    f.dying = true
+    this.activate(f)
+  }
+
+  /** The way of `keepOutOfFaces` from (x, y, z) to where the fragment is: if a face is on it, the fragment is put out of that face. */
+  private stopAtFace(f: Live, x: number, y: number, z: number, sweep: NonNullable<FragmentSystemOptions['sweep']>): boolean {
+    const p = f.mesh.position
+    const dx = p.x - x, dy = p.y - y, dz = p.z - z
+    const length = Math.hypot(dx, dy, dz)
+    if (length < ACROSS_MIN_STEP) return false
+    const from = this.probeFrom, along = this.probeAlong
+    from[0] = x
+    from[1] = y
+    from[2] = z
+    along[0] = dx / length
+    along[1] = dy / length
+    along[2] = dz / length
+    const hit = sweep(from, along, length)
+    if (!hit) return false
+    const nx = hit.normal[0] ?? 0, ny = hit.normal[1] ?? 0, nz = hit.normal[2] ?? 0
+    const hx = hit.point[0] ?? p.x, hy = hit.point[1] ?? p.y, hz = hit.point[2] ?? p.z
+    // a face it is leaving does not hold it, and one at the end of its way is the one it lies on
+    if (dx * nx + dy * ny + dz * nz >= 0 || Math.hypot(hx - x, hy - y, hz - z) >= length - CROSS_SKIN) return false
+    const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
+    const reach = Math.abs(e[0] * nx + e[1] * ny + e[2] * nz) * f.half.x + Math.abs(e[4] * nx + e[5] * ny + e[6] * nz) * f.half.y + Math.abs(e[8] * nx + e[9] * ny + e[10] * nz) * f.half.z
+    const off = this.outOfFace([hx, hy, hz], [nx, ny, nz], reach + CROSS_ROOM)
+    const ox = hx + nx * off, oy = hy + ny * off, oz = hz + nz * off
+    // out of the face it came through, it is under another or below what holds it: between them with no room, it is crushed, as under a piece (`meetMover`)
+    if (this.pinched(this.before, ox, oy, oz, off)) {
+      this.crush(f)
+      return true
+    }
+    p.set(ox, oy, oz)
+    const into = f.vel.x * nx + f.vel.y * ny + f.vel.z * nz
+    if (into < 0) f.vel.set(f.vel.x - into * nx, f.vel.y - into * ny, f.vel.z - into * nz)
+    f.floor = null
+    f.box = undefined
+    return true
   }
 
   /**
@@ -1247,28 +1359,42 @@ export class FragmentSystem {
    * A fragment meets what stands in its way this step (`FragmentSystemOptions.sweep`): it stops on the face, out of it by its own reach along the face's normal, and bounces off
    * it, losing most of the speed into the face and some along it. A shard thrown at a wall falls at the foot of the wall, never into it. True when it met a face (it was moved).
    */
+  /** The fragment's reach along a direction: the half extents of its turned box (`e`) projected on it. */
+  private reachAlong(f: Live, e: ArrayLike<number>, x: number, y: number, z: number): number {
+    return (Math.abs(e[0]! * x + e[1]! * y + e[2]! * z) * f.half.x + Math.abs(e[4]! * x + e[5]! * y + e[6]! * z) * f.half.y + Math.abs(e[8]! * x + e[9]! * y + e[10]! * z) * f.half.z) * (f.dying ? f.fade : 1)
+  }
+
   private hitWall(f: Live, dt: number): boolean {
     const sweep = this.o.sweep
     if (!sweep) return false
     // a slow one, or one sliding or bouncing on what is under it: its fall is the ground contact's, but its way across still meets the side of what stands there
-    const across = f.vel.length() < SWEEP_MIN_SPEED || (f.contact && f.vel.y <= 0 && Math.hypot(f.vel.x, f.vel.z) < SWEEP_MIN_SPEED)
+    // one on the floor driven down faster than that (a piece came down on it) is swept down too: the floor under where it ends up is not the one it passed
+    const across = f.vel.length() < SWEEP_MIN_SPEED || (f.contact && f.vel.y <= 0 && f.vel.y > -SWEEP_MIN_SPEED && Math.hypot(f.vel.x, f.vel.z) < SWEEP_MIN_SPEED)
     const vy = across ? 0 : f.vel.y
     const speed = Math.hypot(f.vel.x, vy, f.vel.z)
     if (speed * dt < ACROSS_MIN_STEP) return false
     const p = f.mesh.position
-    const dir: [number, number, number] = [f.vel.x / speed, vy / speed, f.vel.z / speed]
+    const dir = this.wallDir
+    dir[0] = f.vel.x / speed
+    dir[1] = vy / speed
+    dir[2] = f.vel.z / speed
     const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
-    // the fragment's reach along a direction: the half extents of its turned box projected on it
-    const reach = (x: number, y: number, z: number) => (Math.abs(e[0] * x + e[1] * y + e[2] * z) * f.half.x + Math.abs(e[4] * x + e[5] * y + e[6] * z) * f.half.y + Math.abs(e[8] * x + e[9] * y + e[10] * z) * f.half.z) * (f.dying ? f.fade : 1)
-    const ahead = reach(dir[0], dir[1], dir[2])
-    const hit = sweep([p.x, p.y, p.z], dir, speed * dt + ahead)
-    if (!hit) return false
+    const ahead = this.reachAlong(f, e, dir[0]!, dir[1]!, dir[2]!)
+    const start = this.wallStart
+    start[0] = p.x
+    start[1] = p.y
+    start[2] = p.z
+    const hit = sweep(start, dir, speed * dt + ahead)
+    if (!hit) {
+      this.sweptWhole = !across
+      return false
+    }
     const nx = hit.normal[0] ?? 0, ny = hit.normal[1] ?? 0, nz = hit.normal[2] ?? 0
     const into = f.vel.x * nx + f.vel.y * ny + f.vel.z * nz
     // a face it is leaving (its normal along the way) does not hold it
     if (into >= 0) return false
     const hx = hit.point[0] ?? p.x, hy = hit.point[1] ?? p.y, hz = hit.point[2] ?? p.z
-    const room = reach(nx, ny, nz) + 0.002
+    const room = this.reachAlong(f, e, nx, ny, nz) + 0.002
     const off = this.outOfFace([hx, hy, hz], [nx, ny, nz], room)
     p.set(hx + nx * off, hy + ny * off, hz + nz * off)
     // in a gap narrower than itself it touches both sides: it is wedged there, held by the two. Bounced off one into the other, a chip of a shelf caught between two broken
@@ -1435,8 +1561,8 @@ export class FragmentSystem {
     const qx = px + nx * off, qy = py + ny * off, qz = pz + nz * off
     // pushed by the face onto what holds it or into what stands there, with no room left: crushed between them, it is gone from sight
     if (this.pinched(from, qx, qy, qz, off)) {
-      // it goes with the piece where it was pressed while it fades
-      p.copy(from)
+      // it fades where it was (not where the piece carried it: that may be inside what the piece was pressed into), moving as the piece does
+      p.copy(this.before)
       f.vel.set(cx, cy, cz)
       this.crushed++
       f.dying = true
@@ -1456,7 +1582,9 @@ export class FragmentSystem {
    * Whether a fragment the piece carried to `p` and pushed on to (x, y, z), `off` its reach from the face, gets there through something else or ends below what is under it there.
    */
   private pinched(p: THREE_NS.Vector3, x: number, y: number, z: number, off: number): boolean {
-    const floor = this.o.surfaceAt ? this.o.surfaceAt(x, y, z) : this.o.groundAt(x, z)
+    // read from the highest point of its step: where it ended may already be inside the top it was pressed into
+    const top = Math.max(y, p.y, this.before.y)
+    const floor = this.o.surfaceAt ? this.o.surfaceAt(x, top, z) : this.o.groundAt(x, z)
     if (y - off < floor) return true
     const sweep = this.o.sweep
     const dx = x - p.x, dy = y - p.y, dz = z - p.z
@@ -1557,6 +1685,12 @@ export class FragmentSystem {
 
   /** The level part of the normal of the face the fragment met this step (`hitWall`), or null when it met none. */
   private wallMet: { x: number; z: number } | null = null
+  private readonly wallDir: [number, number, number] = [0, 0, 0]
+  private readonly wallStart: [number, number, number] = [0, 0, 0]
+  /** Whether `hitWall` swept this step's whole way (speed and fall) and met no face. */
+  private sweptWhole = false
+  /** Where the step's speed (or the wall it met) left the fragment, before anything else moved it. */
+  private readonly moved: THREE_NS.Vector3
   private readonly wall = { x: 0, z: 0 }
 
   /** Whether the face met this step (`wallMet`) faces the level way `way`: what goes that way runs into it. */
