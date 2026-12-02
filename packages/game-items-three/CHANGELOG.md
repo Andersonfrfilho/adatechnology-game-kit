@@ -1,5 +1,16 @@
 # @adatechnology/game-items-three
 
+## 0.14.3
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-floorplan-three@13.0.2
+  - @adatechnology/game-fluids@0.8.2
+  - @adatechnology/game-interactables@0.14.3
+  - @adatechnology/game-items@0.10.2
+
 ## 0.14.2
 
 ### Patch Changes
