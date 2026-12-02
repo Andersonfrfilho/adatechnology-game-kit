@@ -1588,6 +1588,9 @@ importers:
       '@adatechnology/game-vegetation-species':
         specifier: workspace:^
         version: link:../game-vegetation-species
+      '@adatechnology/game-vehicles':
+        specifier: workspace:^
+        version: link:../game-vehicles
       '@adatechnology/game-vehicles-fleet':
         specifier: workspace:^
         version: link:../game-vehicles-fleet
