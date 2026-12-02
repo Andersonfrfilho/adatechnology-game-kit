@@ -6,12 +6,14 @@ import type { Vec3 } from '@adatechnology/game-contracts'
 
 import { tankBlastLift } from './blast-lift'
 import type { TankBlastLift } from './blast-lift'
-import { buildVehicleModel } from './destructible/model'
 
 import type { BuildContext, Kit, SceneNode } from './types'
 import { SHELL_FIRE } from './engine-smoke'
 
-export function installExplosion(kit: Kit) {
+/** What the blast lift reads of a vehicle's model; handed in by the kit, because the model's own file reaches back here. */
+export type BlastModelOf = (kit: VehicleKit, vehicle: VehicleContext) => { parts: readonly { role: string; mass: number; box: { center: Vec3 }; explodes?: { energy: number } }[] }
+
+export function installExplosion(kit: Kit, modelOf: BlastModelOf) {
   const THREE = kit.THREE
   const V3 = THREE.Vector3
   const PI = Math.PI
@@ -190,7 +192,7 @@ export function installExplosion(kit: Kit) {
     let tank: Vec3 | undefined = B.tank
     let mass: number | undefined = B.mass
     if (energy === undefined || tank === undefined || mass === undefined) {
-      const model = buildVehicleModel(kit as unknown as VehicleKit, c as unknown as VehicleContext)
+      const model = modelOf(kit as unknown as VehicleKit, c as unknown as VehicleContext)
       const tankPart = model.parts.find(function (p) {
         return p.role === 'fuel_tank'
       })
