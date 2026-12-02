@@ -1,5 +1,46 @@
 # @adatechnology/game-items
 
+## 0.10.3
+
+### Patch Changes
+
+- Updated dependencies [8d2de71]
+  - @adatechnology/game-destruction@0.39.0
+
+## 0.10.2
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-destruction@0.38.3
+  - @adatechnology/game-interactables@0.14.3
+
+## 0.10.1
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+  - @adatechnology/game-contracts@0.52.0
+  - @adatechnology/game-destruction@0.38.2
+  - @adatechnology/game-interactables@0.14.2
+
+## 0.10.0
+
+### Minor Changes
+
+- ba73da5: Comer com talher: o uso de mão `eat_with_cutlery` (o garfo vai à comida que a outra mão segura diante do peito e à boca, três vezes) e o efeito do talher; na sala, o talher na mão que trabalha come a comida da outra mão (o efeito e a porção são da comida; o talher fica). Talheres na gaveta da cozinha (pool `pia`).
+- ba73da5: O volume do líquido de um item vem de uma fonte só: item que gasta o líquido (consumable de forma liquid) diz os litros no consumable, e `itemFluid` os lê de lá; o catálogo recusa item que diz o volume duas vezes ou líquido sem volume.
+
+## 0.9.1
+
+### Patch Changes
+
+- a901d9a: Lavar a louça: o enxágue segura a louça sob a torneira. O uso de lavar ganha `rinse` (`{ clip, seconds }`): a fase de enxágue toca esse uso de mão ao começar e de novo a cada vez que ele acaba, enquanto houver espuma, e só termina quando as mãos trazem a louça de volta. A pia da cozinha e o tanque declaram `rinse_dish`, um uso de mão novo que leva o prato ao jato e o gira para a água correr nas duas faces. Antes, depois de esfregar, o prato ia para o lado do corpo e a espuma saía longe da água.
+- Updated dependencies [a901d9a]
+- Updated dependencies [091ac96]
+  - @adatechnology/game-interactables@0.14.1
+
 ## 0.9.0
 
 ### Minor Changes

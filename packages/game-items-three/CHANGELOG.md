@@ -1,5 +1,38 @@
 # @adatechnology/game-items-three
 
+## 0.14.3
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-floorplan-three@13.0.2
+  - @adatechnology/game-fluids@0.8.2
+  - @adatechnology/game-interactables@0.14.3
+  - @adatechnology/game-items@0.10.2
+
+## 0.14.2
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+  - @adatechnology/game-contracts@0.52.0
+  - @adatechnology/game-floorplan-three@13.0.1
+  - @adatechnology/game-fluids@0.8.1
+  - @adatechnology/game-interactables@0.14.2
+  - @adatechnology/game-items@0.10.1
+
+## 0.14.1
+
+### Patch Changes
+
+- ba73da5: O volume do líquido de um item vem de uma fonte só: item que gasta o líquido (consumable de forma liquid) diz os litros no consumable, e `itemFluid` os lê de lá; o catálogo recusa item que diz o volume duas vezes ou líquido sem volume.
+- Updated dependencies [ba73da5]
+- Updated dependencies [ba73da5]
+- Updated dependencies [ba73da5]
+  - @adatechnology/game-items@0.10.0
+  - @adatechnology/game-floorplan-three@13.0.0
+
 ## 0.14.0
 
 ### Minor Changes

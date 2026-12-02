@@ -4,7 +4,7 @@ import { createVehicleDestructible, createVehicleKit } from '@adatechnology/game
 import type { VehicleContext } from '@adatechnology/game-vehicles'
 import { fleetVehicleIds, installFleet } from '@adatechnology/game-vehicles-fleet'
 
-import { createVehicleBody, createVehiclesThree, driverStation, leverGate } from '../src'
+import { controlPlaceOf, createVehicleBody, createVehiclesThree, driverStation, leverGate } from '../src'
 import { fakeDocument } from './fake-dom'
 
 /**
@@ -60,6 +60,30 @@ describe("the driver's place on every vehicle of the fleet", () => {
         expect(v(grip.position).distanceTo(centre)).toBeLessThan(s.wheelRadius + 0.04)
         expect(local(built.group, grip.position).distanceTo(shoulder)).toBeLessThan(ARM + 0.25)
       }
+      // the controls a hand leaves the rim for: the horn on the hub, a stalk on each side of the column, the panel toward the middle of the vehicle
+      const other = s.doorHand === 'L' ? 'R' : 'L'
+      const doorSide = s.doorHand === 'L' ? 1 : -1
+      const c = local(built.group, [centre.x, centre.y, centre.z])
+      const horn = local(built.group, s.controlGrip('horn')!.position)
+      const lights = local(built.group, s.controlGrip('stalk_door')!.position)
+      const wipers = local(built.group, s.controlGrip('stalk_lever')!.position)
+      const panel = local(built.group, s.controlGrip('panel')!.position)
+      expect(horn.distanceTo(c)).toBeLessThan(0.06)
+      expect((lights.x - c.x) * doorSide).toBeGreaterThan(s.wheelRadius * 0.5)
+      expect((wipers.x - c.x) * doorSide).toBeLessThan(-s.wheelRadius * 0.5)
+      expect(lights.distanceTo(c)).toBeLessThan(s.wheelRadius + 0.02)
+      expect(wipers.distanceTo(c)).toBeLessThan(s.wheelRadius + 0.02)
+      expect(Math.abs(panel.x)).toBeLessThanOrEqual(Math.abs(c.x) + 1e-6)
+      expect(panel.distanceTo(c)).toBeLessThan(0.45)
+      expect([s.controlHand('horn'), s.controlHand('stalk_door'), s.controlHand('stalk_lever'), s.controlHand('panel')]).toEqual([s.doorHand, s.doorHand, other, other])
+      for (const place of [horn, lights, wipers, panel]) expect(place.distanceTo(shoulder)).toBeLessThan(ARM + 0.25)
+      // the stalks and the panel stay where they are when the wheel turns
+      s.turnWheel(1.2)
+      built.group.updateMatrixWorld(true)
+      expect(local(built.group, s.controlGrip('stalk_door')!.position).distanceTo(lights)).toBeLessThan(1e-6)
+      expect(local(built.group, s.controlGrip('panel')!.position).distanceTo(panel)).toBeLessThan(1e-6)
+      s.turnWheel(0)
+      built.group.updateMatrixWorld(true)
       // the left hand on the driver's left (the vehicle's +x in the group's frame, its front on +z), level with the right one
       const l = local(built.group, left.position)
       const r = local(built.group, right.position)
@@ -151,5 +175,13 @@ describe('the gate of a gear', () => {
     expect(neutral.along).toBeGreaterThan(drive.along)
     expect([reverse.across, neutral.across, drive.across]).toEqual([0, 0, 0])
     expect(leverGate('automatic', 4)).toEqual(drive)
+  })
+  it('every control a hand works has its place: lights and indicators on the door-side stalk, wipers on the other, the horn on the hub, switches on the panel', () => {
+    for (const c of ['lights', 'high_beam', 'flash', 'fog_lights', 'indicator_left', 'indicator_right']) expect(controlPlaceOf(c), c).toBe('stalk_door')
+    for (const c of ['wipers', 'washer']) expect(controlPlaceOf(c), c).toBe('stalk_lever')
+    expect(controlPlaceOf('horn')).toBe('horn')
+    for (const c of ['radio', 'radio_source', 'radio_track', 'hazard', 'siren', 'comm', 'talk', 'beacon', 'climate', 'demist', 'interior_light']) expect(controlPlaceOf(c), c).toBe('panel')
+    // the pedals, the wheel and the gears are not a hand leaving the rim for a switch
+    for (const c of ['throttle', 'brake', 'left', 'right', 'gear_up', 'gear_down', 'clutch', 'handbrake']) expect(controlPlaceOf(c), c).toBeNull()
   })
 })

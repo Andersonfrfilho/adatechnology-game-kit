@@ -1,5 +1,94 @@
 # @adatechnology/game-test-room
 
+## 1.15.1
+
+### Patch Changes
+
+- Updated dependencies [8d2de71]
+  - @adatechnology/game-destruction@0.39.0
+  - @adatechnology/game-destruction-three@1.10.5
+  - @adatechnology/game-items@0.10.3
+  - @adatechnology/game-kit-defaults@1.4.12
+
+## 1.15.0
+
+### Minor Changes
+
+- 2ef7deb: In third person a gun is held where this body's hand gets to, not at a grown body's metres. `ModuleHost.holdFrame` answers a `HoldFrame` (a `HandPose` with `reach`, the arm's length from the shoulder joint to the middle of the palm); the player avatar measures it from its own bones (`PlayerAvatar.armLength`, `RoomAvatar.armLength`, `ArmReach.length`) and the test room lends it. `BODY_HOLD` keeps the grips of a grown body (`BODY_HOLD.reach` 0.593 m) and a body that reaches less far or farther holds every grip in proportion (hip, handgun, one-hand tool, a gun in each hand, the shouldered grip and a tool put away). A 1.60 m body with arms at 92 % had the weapon hand's palm 2 to 9.6 cm short of its grip with 30 guns of the catalogue (M134, MP5K, MP9, MAC-10, M249, FAL, AWM, RPG-7…); now under 2 cm with all of them.
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-audio@0.16.1
+  - @adatechnology/game-destruction@0.38.3
+  - @adatechnology/game-destruction-three@1.10.4
+  - @adatechnology/game-fluids@0.8.2
+  - @adatechnology/game-fluids-three@0.6.20
+  - @adatechnology/game-items@0.10.2
+  - @adatechnology/game-kit-defaults@1.4.11
+  - @adatechnology/game-player@0.16.1
+  - @adatechnology/game-render-three@0.5.9
+  - @adatechnology/game-runtime@0.3.17
+  - @adatechnology/game-terrain@0.9.18
+  - @adatechnology/game-terrain-three@0.6.20
+  - @adatechnology/game-weapons@0.15.9
+
+## 1.14.1
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+- Updated dependencies [9405144]
+  - @adatechnology/game-player@0.16.0
+  - @adatechnology/game-audio@0.16.0
+  - @adatechnology/game-vfx@0.21.0
+  - @adatechnology/game-contracts@0.52.0
+  - @adatechnology/game-destruction-three@1.10.3
+  - @adatechnology/game-kit-defaults@1.4.10
+  - @adatechnology/game-fluids-three@0.6.19
+  - @adatechnology/game-destruction@0.38.2
+  - @adatechnology/game-fluids@0.8.1
+  - @adatechnology/game-items@0.10.1
+  - @adatechnology/game-render-three@0.5.8
+  - @adatechnology/game-runtime@0.3.16
+  - @adatechnology/game-terrain@0.9.17
+  - @adatechnology/game-terrain-three@0.6.19
+  - @adatechnology/game-weapons@0.15.8
+
+## 1.14.0
+
+### Minor Changes
+
+- ba73da5: Comer com talher: o uso de mão `eat_with_cutlery` (o garfo vai à comida que a outra mão segura diante do peito e à boca, três vezes) e o efeito do talher; na sala, o talher na mão que trabalha come a comida da outra mão (o efeito e a porção são da comida; o talher fica). Talheres na gaveta da cozinha (pool `pia`).
+- ba73da5: Duas mãos: com uma coisa na mão que trabalha, E pega a segunda com a outra mão (a mão vai até ela e fecha, gesto `stow`) e a leva ao lado do corpo; G joga primeiro a da mão que mira e depois a outra; o gesto de um botão com as duas ocupadas diz "mãos cheias". `held-items.ts` guarda a coisa da outra mão. O impacto do corpo arremessado sai do room.ts para `slam-hit.ts`.
+
+### Patch Changes
+
+- ba73da5: Em 1ª pessoa, o que a mão direita livre segura é desenhado com as mãos (camada de 1ª pessoa), como já era o da esquerda: a lata no gole aparece na mão em vez de ficar escondida atrás do punho e da gola.
+- ba73da5: O corpo que anda até o ponto de um gesto (pegar com a outra mão, apertar um botão) para antes do que está na frente em vez de empurrá-lo: a mesinha onde estava a lata não tomba mais.
+- Updated dependencies [ba73da5]
+- Updated dependencies [ba73da5]
+  - @adatechnology/game-items@0.10.0
+  - @adatechnology/game-kit-defaults@1.4.9
+
+## 1.13.0
+
+### Minor Changes
+
+- 42fe331: `openAreaAsync` monta a área um item por vez e espera `between` (por padrão uma volta do laço de eventos) depois de cada um: uma área de itens pesados (a de
+  veículos monta dez veículos de um segundo ou mais cada) não trava mais a página, nem o worker de um teste, do primeiro item ao último. Num runner de CI
+  carregado, a frota montada de uma vez prendia o worker além dos 60 s do RPC do vitest ("Timeout calling onTaskUpdate"). `openArea` monta os mesmos itens
+  na mesma ordem, de uma vez; a montagem saiu do `room.ts` para `area-steps.ts`.
+
+### Patch Changes
+
+- Updated dependencies [a901d9a]
+- Updated dependencies [7db848b]
+- Updated dependencies [d609345]
+  - @adatechnology/game-items@0.9.1
+  - @adatechnology/game-vfx@0.20.1
+
 ## 1.12.1
 
 ### Patch Changes

@@ -9,6 +9,8 @@ import type { Object3D, Quaternion, Vector3 } from '../three-types'
 import type { VehicleContext } from '../api'
 import type { EngineBay } from '../engine-smoke'
 import type { LocalBox, PartRole, VehicleModel } from './model'
+import { knownRoofLine, rememberRoofLine, roofLine } from './roof-line'
+import type { RoofLineBox } from './roof-line'
 
 /** The cabin box a vehicle with an interior records (`kit.interior`), in the vehicle's own space: x along it, `z` the inner half width. */
 export interface CabinBox {
@@ -50,6 +52,24 @@ const FULL_SWING = 1.15
 /** The parts that make the shell of the cabin: when one is gone, the cabin is open there. */
 const SHELL_ROLES: ReadonlySet<PartRole> = new Set<PartRole>(['door', 'glass', 'roof', 'lid', 'panel', 'pillar'])
 const GONE = new Set(['broken', 'melted', 'ashes'])
+
+const HINGED: ReadonlySet<PartRole> = new Set<PartRole>(['door', 'lid'])
+
+/**
+ * The roof over a space of the vehicle (`roofLine`), read once from the body with everything shut: a lid standing open is drawn somewhere else, so
+ * until all of them are shut the space is held by its box (`undefined`).
+ */
+function roofLineOf(source: CabinSource, space: string, box: RoofLineBox, ajar: number): readonly number[] | undefined {
+  const c = source.vehicle
+  const node = c.vehicle
+  const known = knownRoofLine(node, space)
+  if (known) return known
+  if (!node?.traverse) return undefined
+  for (const def of source.model.parts) if (HINGED.has(def.role) && swingOf(c, def.id) > ajar) return undefined
+  const line = roofLine(node, box)
+  rememberRoofLine(node, space, line)
+  return line
+}
 
 /** The cabin box of a vehicle, or `null` when it has none (a bike, a vehicle with no interior). */
 export function cabinBoxOf(vehicle: VehicleContext): CabinBox | null {
@@ -131,10 +151,13 @@ export function cabinEnclosure(source: CabinSource, options: CabinEnclosureOptio
   const q = node.getWorldQuaternion(new Quat())
   const scale = node.getWorldScale(new V3())
   const leak = (options.leak ?? CABIN_LEAK) * (1 + crackLength * CRACK_GAP_PER_METRE)
+  // the roof comes down to the windshield and the rear glass: the air of the cabin ends under them, not at the top of its box
+  const roof = roofLineOf(source, 'cabin', { x0: cabin.x0, x1: cabin.x1, floor: cabin.y0, top: cabin.y1, z: cabin.z }, ajar)
   return {
     center: [center.x, center.y, center.z],
     halfSize: [half[0] * Math.abs(scale.x), half[1] * Math.abs(scale.y), half[2] * Math.abs(scale.z)],
     orientation: [q.x, q.y, q.z, q.w],
+    ...(roof ? { ceiling: roof.map((y) => y * Math.abs(scale.y)) } : {}),
     openings: openings.map((o) => ({ ...o, center: [o.center[0] * scale.x, o.center[1] * scale.y, o.center[2] * scale.z], halfSize: [o.halfSize[0] * Math.abs(scale.x), o.halfSize[1] * Math.abs(scale.y), o.halfSize[2] * Math.abs(scale.z)] })),
     leak,
   }

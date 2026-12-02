@@ -1,5 +1,12 @@
 # @adatechnology/game-vehicles-fleet
 
+## 14.0.0
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+  - @adatechnology/game-vehicles@0.11.0
+
 ## 13.0.0
 
 ### Patch Changes

@@ -4,7 +4,7 @@ import type * as THREE_NS from 'three'
 import type { AreaPlacement, BenchChange, DestructibleSpec, ModuleArea, ModuleControl, ModuleHost, ModuleItemUse, ModuleItemWash, ModuleLayer, ModuleMetric, ModuleScenario, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
 import { furnitureSpec } from '@adatechnology/game-floorplan-three'
 import { rng } from '@adatechnology/game-interactables'
-import { canCraft, craft, createFindsProvider, freshness, ITEM_CATEGORIES } from '@adatechnology/game-items'
+import { canCraft, craft, createFindsProvider, freshness, ITEM_CATEGORIES, itemFluid } from '@adatechnology/game-items'
 import type { FindStack, FindsProvider, FindsQuery, ItemDef, ItemsCatalog, RecipeDef } from '@adatechnology/game-items'
 
 import { ITEM_PREFIX, SHELF_HEIGHT, SHOWCASE_PREFIX, shelvesLayout } from '../area-layout'
@@ -399,7 +399,8 @@ export function createItemsTestModule(options: ItemsTestModuleOptions): ItemsTes
   /** The hand use of an item and its liquid: what is not food or drink (alcohol on a wound) is poured, never drunk. */
   const usesOf = (def: ItemDef): Pick<TestableItem, 'fluid' | 'seal' | 'use'> => {
     const use = options.itemUse?.(def)
-    const contents = fluidOf({ ...(def.model === undefined ? {} : { model: def.model }), size: def.size, weight: def.weight, ...(def.fluid ? { fluid: def.fluid } : {}) })
+    const held = itemFluid(def)
+    const contents = fluidOf({ ...(def.model === undefined ? {} : { model: def.model }), size: def.size, weight: def.weight, ...(held ? { fluid: held } : {}) })
     const liquid = sealOf(def, contents.fluid ? contents : vesselOf(def))
     if (!use) return liquid
     const edible = def.category === 'food' || def.category === 'drink'

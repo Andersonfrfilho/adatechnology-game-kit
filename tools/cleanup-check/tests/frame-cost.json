@@ -400,13 +400,13 @@
       "meshRays": 0,
       "triangles": 10.5,
       "physicsQueries": 0,
-      "worldRays": 126.2
+      "worldRays": 129.4
     },
     "game-vehicles-three/hatch_burnt": {
       "meshRays": 0,
       "triangles": 19,
       "physicsQueries": 0,
-      "worldRays": 133.2
+      "worldRays": 133.5
     },
     "game-weapons-three/world_propane_p13": {
       "meshRays": 0,
