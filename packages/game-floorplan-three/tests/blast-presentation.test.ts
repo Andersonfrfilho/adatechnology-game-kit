@@ -45,7 +45,8 @@ const BLAST_RADIUS = 6
 // Recorded again when a ceramic covering came to shatter off the piece a round lands on, and a bonded plate to break by its own resistance (the floor's paving)
 // Recorded again when a concrete slab came to be cast as blocks over its steel (`CAGED_ROLES`), so the blast opens it where it reaches instead of wearing the whole panel
 // Recorded again when desks came to have a drawer and hampers and water tanks a lid the hand lifts (the house holds other pieces)
-const RECORDED_BLAST_OUTCOME = 'be44f4a1d732c1618a20ff3c0b78f5e845ab0f5a'
+// Recorded again when the roof came to be laid in patches up the slope, its drawn timber to rest on the timber under it, and a blast to loosen only the joints near it
+const RECORDED_BLAST_OUTCOME = '1ea9fc856af880360abf2bef3c3c3eeceb123444'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

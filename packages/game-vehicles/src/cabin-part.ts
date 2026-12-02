@@ -7,10 +7,14 @@ import type { Object3D } from './three-types'
 
 export type CabinPart = 'seat' | 'trim'
 
-/** The id and the material (ids of `game-destruction`) of the part each kind of cabin furniture becomes. */
-export const CABIN_PARTS: Readonly<Record<CabinPart, { readonly id: string; readonly material: string }>> = {
-  seat: { id: 'seats', material: 'fabric' },
-  trim: { id: 'dashboard', material: 'plastic' },
+/**
+ * The id and the material (ids of `game-destruction`) of the part each kind of cabin furniture becomes, the temperature it catches fire at (that
+ * material's `thermal.ignitionC`: cloth 230 °C, plastic 400 °C) and the share of its mass that burns (a seat is a steel frame under foam and cloth).
+ * Without an ignition temperature the upholstery never burnt: a car on fire kept its seats, and nothing gave smoke off inside the cabin.
+ */
+export const CABIN_PARTS: Readonly<Record<CabinPart, { readonly id: string; readonly material: string; readonly ignitionC: number; readonly fuelShare: number }>> = {
+  seat: { id: 'seats', material: 'fabric', ignitionC: 230, fuelShare: 0.35 },
+  trim: { id: 'dashboard', material: 'plastic', ignitionC: 400, fuelShare: 0.8 },
 }
 
 const CABIN_PART_IDS: ReadonlySet<string> = new Set(Object.values(CABIN_PARTS).map((p) => p.id))

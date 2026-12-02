@@ -1,5 +1,48 @@
 # @adatechnology/game-interactables-household
 
+## 0.11.3
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-interactables@0.14.3
+  - @adatechnology/game-items@0.10.2
+  - @adatechnology/game-items-goods@0.10.2
+
+## 0.11.2
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+  - @adatechnology/game-contracts@0.52.0
+  - @adatechnology/game-interactables@0.14.2
+  - @adatechnology/game-items@0.10.1
+  - @adatechnology/game-items-goods@0.10.1
+
+## 0.11.1
+
+### Patch Changes
+
+- Updated dependencies [ba73da5]
+- Updated dependencies [ba73da5]
+  - @adatechnology/game-items@0.10.0
+  - @adatechnology/game-items-goods@0.10.0
+
+## 0.11.0
+
+### Minor Changes
+
+- 6c37b2e: Uma montagem só dos objetos do household no SDK (CLAUDE.md §17): `createHouseholdAssemblies` / `assembleHouseholdType` / `drawHouseholdAssembly` levam o tipo do catálogo ao desenho, às peças de destruição (materiais, massa real repartida, juntas, armadura e tijolos do corpo, poste em trechos), aos clipes das portas e gavetas e à água das pias. A sala de móveis deixa de montar à mão e chama o SDK (resultado idêntico, byte a byte, nos 55 tipos e nas duas línguas).
+
+### Patch Changes
+
+- a901d9a: Lavar a louça: o enxágue segura a louça sob a torneira. O uso de lavar ganha `rinse` (`{ clip, seconds }`): a fase de enxágue toca esse uso de mão ao começar e de novo a cada vez que ele acaba, enquanto houver espuma, e só termina quando as mãos trazem a louça de volta. A pia da cozinha e o tanque declaram `rinse_dish`, um uso de mão novo que leva o prato ao jato e o gira para a água correr nas duas faces. Antes, depois de esfregar, o prato ia para o lado do corpo e a espuma saía longe da água.
+- Updated dependencies [a901d9a]
+- Updated dependencies [091ac96]
+  - @adatechnology/game-items@0.9.1
+  - @adatechnology/game-interactables@0.14.1
+
 ## 0.10.0
 
 ### Minor Changes

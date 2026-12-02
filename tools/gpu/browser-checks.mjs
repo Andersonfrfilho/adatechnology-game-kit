@@ -99,6 +99,7 @@ if (areas.includes('test-room')) {
   // a round into a car: the mark lies on the panel and goes with the door; the chips of a shot pile up and stop at the player
   steps.push({ label: 'bullet holes on the car', args: ['examples/test-room/car-holes-test.mjs'], needs: 'build test-room' })
   steps.push({ label: 'blows on the car', args: ['examples/test-room/car-blows-test.mjs'], needs: 'build test-room' })
+  steps.push({ label: 'a tank blast lifts the body by its wave and mass', args: ['examples/test-room/blast-lift-test.mjs'], needs: 'build test-room' })
   steps.push({ label: 'shot chips pile and stop at the player', args: ['examples/test-room/debris-pile-test.mjs'], needs: 'build test-room' })
   // the sinks: wash the dishes and drink water, the held glass and dish measured under the tap's stream, in both cameras, alone and in the whole house
   steps.push({ label: 'sinks: wash and drink at the tap', args: ['examples/test-room/sink-uses-test.mjs'], needs: 'build test-room' })

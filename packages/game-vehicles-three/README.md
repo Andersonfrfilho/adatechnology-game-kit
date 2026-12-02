@@ -41,6 +41,11 @@ the kit's `doorGrips`), its hinge and the pull inside (`doorPull`, swinging with
 proving ground's cockpit puts them together with `createVehicleBoarding` and `createDrivingHands` of `@adatechnology/game-player`: the driver walks to the
 door, gets in, holds the wheel, changes gear with the hand on the lever and gets out by the door.
 
+The controls a hand works have their place too: `controlPlaceOf(command)` names it for a command of `game-vehicles-driving` (`horn` on the wheel's hub,
+`stalk_door` for the lamps and indicators, `stalk_lever` for the wipers and washer, `panel` for the radio, hazard switch, siren, beacon, two-way radio
+and climate; `null` when no hand leaves the wheel for it), `controlGrip(place)` is where the hand goes and `controlHand(place)` which hand. The cockpit
+throws the switch when the hand gets there, not when the key goes down.
+
 ## Rain under the roof
 
 `createVehicleRainCovers()` keeps the host's rain (`ModuleHost.rainCover`) told what each vehicle in the scene roofs over: `track(id, destructible, frame)`, then `sync(host.rainCover, dt)` every frame and `clear()` when the module leaves (the vehicles test area does it). The cover comes from `createVehicleRainCover` of `game-vehicles`: the cabin box and roof of a car, the body of a bus or truck; an open pickup bed, bikes, boats, planes, helicopters and the tractor roof nothing. A torn-off roof, a broken windshield or pane and a through-hole of 30 cm or more are openings; a moving car only turns its rectangle (the damage state is read every 0.4 s) and the version the far curtain caches grows every metre or so.

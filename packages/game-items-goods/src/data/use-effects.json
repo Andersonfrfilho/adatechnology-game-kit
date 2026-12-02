@@ -124,6 +124,17 @@
     }
   },
   {
+    "id": "eat_with_cutlery",
+    "effect": "eat_with",
+    "consumes": false,
+    "items": [
+      "cutlery"
+    ],
+    "params": {
+      "clip": "eat_with_cutlery"
+    }
+  },
+  {
     "id": "swap_bag",
     "effect": "swap_bag",
     "category": [

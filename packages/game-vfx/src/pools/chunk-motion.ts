@@ -15,7 +15,7 @@ const QUARTER_TURN = Math.PI / 2
 /** A face whose normal points up more than this is a top the piece lands on (a table, a slab), not a wall it glances off. */
 const TOP_FACING = 0.7
 /** The step a chunk hands the confiner, reused (fractions from the start: a field that held a whole number first boxes each fraction written to it). */
-const MOVE: ConfineMove = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5, pad: 0.5 }
+const MOVE: ConfineMove = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5, pad: 0.5, inner: -0.5 }
 
 function bounce(core: VfxCore, chunk: Chunk, floor: number): void {
   chunk.y = floor

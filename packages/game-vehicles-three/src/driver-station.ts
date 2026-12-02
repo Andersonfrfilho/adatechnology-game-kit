@@ -82,7 +82,51 @@ export interface DriverStation {
   setLever(gate: LeverGate): void
   /** The hand on the knob of the gear lever now (world space). */
   leverGrip(): HandPose | null
+  /** The hand on a control now (world space), and the hand that works it; null without a steering wheel to place it by. */
+  controlGrip(place: DriverControlPlace): HandPose | null
+  controlHand(place: DriverControlPlace): 'L' | 'R'
 }
+
+/**
+ * Where a driver's hand works a control: the pad of the horn (the wheel's hub), the stalk on the column on the door's side (lights, high beam, flash, fog
+ * lamps, indicators), the stalk on the other side (wipers, washer) and the middle of the dashboard (radio, hazard switch, siren, beacon, climate).
+ */
+export type DriverControlPlace = 'horn' | 'stalk_door' | 'stalk_lever' | 'panel'
+
+const CONTROL_PLACES: Readonly<Record<string, DriverControlPlace>> = {
+  horn: 'horn',
+  lights: 'stalk_door',
+  high_beam: 'stalk_door',
+  flash: 'stalk_door',
+  fog_lights: 'stalk_door',
+  indicator_left: 'stalk_door',
+  indicator_right: 'stalk_door',
+  wipers: 'stalk_lever',
+  washer: 'stalk_lever',
+  radio: 'panel',
+  radio_source: 'panel',
+  radio_track: 'panel',
+  hazard: 'panel',
+  siren: 'panel',
+  comm: 'panel',
+  talk: 'panel',
+  beacon: 'panel',
+  climate: 'panel',
+  demist: 'panel',
+  interior_light: 'panel',
+}
+
+/** The place the hand goes to for a command of the vehicle's controls (`ControlCommand` of `game-vehicles-driving`, and its held keys), or null: no hand leaves the wheel for it. */
+export const controlPlaceOf = (command: string): DriverControlPlace | null => CONTROL_PLACES[command] ?? null
+
+/** A stalk: how far behind the rim's plane (toward the dashboard), how far up, and how far out along the rim's radius its tip is, metres and share of the radius. */
+const STALK = { behind: 0.05, up: 0.02, out: 0.8 } as const
+/** The palm on the horn's pad: this far off the hub toward the driver, metres. */
+const PALM_OFF_HUB = 0.035
+/** The middle of the dashboard from the wheel: this far ahead of the rim's plane, metres. */
+const PANEL_AHEAD = 0.1
+/** And at most this far aside of the wheel, toward the vehicle's centre line, metres. */
+const PANEL_ASIDE = 0.38
 
 type Seat = { id: string; role?: string; hipPoint: readonly [number, number, number]; doorId?: string; recline?: number }
 
@@ -200,6 +244,35 @@ export function driverStation(THREE: StationThree, built: BuiltVehicle): DriverS
       v.y += PALM_OVER_KNOB
       // the palm on the knob: the fingers to the front of the vehicle, the back of the hand up
       context.vehicle.updateWorldMatrix(true, false)
+      axis.set(1, 0, 0).transformDirection(context.vehicle.matrixWorld)
+      up.set(0, 1, 0)
+      radial.crossVectors(axis, up)
+      q.setFromRotationMatrix(basis.makeBasis(axis, up, radial))
+      return { position: [v.x, v.y, v.z], quaternion: [q.x, q.y, q.z, q.w] }
+    },
+    controlHand(place) {
+      return place === 'stalk_door' || place === 'horn' ? doorHand : doorHand === 'L' ? 'R' : 'L'
+    },
+    controlGrip(place) {
+      const node = turned()
+      if (!node) return null
+      node.updateWorldMatrix(true, false)
+      context.vehicle.updateWorldMatrix(true, false)
+      // in the column's frame (the wheel's own turn taken off): x the column away from the driver, y up, z to the vehicle's right
+      const toDoor = doorHand === 'R' ? 1 : -1
+      if (place === 'horn') v.set(-PALM_OFF_HUB, 0, 0)
+      else if (place === 'panel') v.set(PANEL_AHEAD, 0, 0)
+      else v.set(STALK.behind, STALK.up, (place === 'stalk_door' ? toDoor : -toDoor) * wheelRadius * STALK.out)
+      axis.set(1, 0, 0)
+      v.applyAxisAngle(axis, -node.rotation.x)
+      node.localToWorld(v)
+      if (place === 'panel') {
+        // the middle of the dashboard: toward the vehicle's centre line from the wheel (as far as a seated arm goes: a bus's driver sits far from it), at the wheel's height
+        context.vehicle.worldToLocal(v)
+        v.z -= Math.sign(v.z) * Math.min(Math.abs(v.z), PANEL_ASIDE)
+        context.vehicle.localToWorld(v)
+      }
+      // the palm to the control: the fingers to the front of the vehicle, the back of the hand up
       axis.set(1, 0, 0).transformDirection(context.vehicle.matrixWorld)
       up.set(0, 1, 0)
       radial.crossVectors(axis, up)

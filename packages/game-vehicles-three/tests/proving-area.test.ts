@@ -172,9 +172,12 @@ describe('proving ground area', () => {
     // lamps: low beam takes two spots of the room's light budget
     const lit = (): number => room.lights?.stats().sources ?? -1
     const before = lit()
+    // the stalk clicked twice: the hand goes to it and the lamps answer when it gets there
     press('KeyL')
     press('KeyL')
     room.update(1 / 30)
+    if (before >= 0) expect(lit()).toBe(before)
+    for (let i = 0; i < 20; i++) room.update(1 / 30)
     if (before >= 0) expect(lit()).toBe(before + 2)
     expect(room.log.entries().some((e) => String(e.text).includes('low beam'))).toBe(true)
     press('KeyF')
@@ -260,8 +263,16 @@ describe('proving ground area', () => {
     expect(logged('proving_storage').at(-1)!.text).toContain('Trunk: empty')
 
     // an ordinary hatch has no siren; the police sedan's light bar flashes its two halves in turn and the siren draws from the battery
+    // a switch on the panel answers when the hand gets to it
+    const reach = (): void => {
+      for (let i = 0; i < 20; i++) room.update(1 / 30)
+    }
     press('Semicolon')
+    reach()
     expect(room.log.entries().some((e) => String(e.text).includes('no siren'))).toBe(true)
+    press('BracketLeft')
+    reach()
+    expect(room.log.entries().some((e) => String(e.text).includes('no two-way radio'))).toBe(true)
     press('KeyF')
     for (let i = 0; i < GET_OUT_SECONDS * 30; i++) room.update(1 / 30)
     bench.set('vehicle', 'police_sedan')
@@ -278,7 +289,18 @@ describe('proving ground area', () => {
     }
     expect(glow(0) + glow(1)).toBeGreaterThan(0)
     press('Semicolon')
+    reach()
     expect(room.log.entries().some((e) => String(e.text).includes('Siren: wail'))).toBe(true)
+    // the police sedan has a two-way radio: the set goes on, and the button held transmits until it is let go of
+    press('BracketLeft')
+    reach()
+    expect(room.log.entries().some((e) => String(e.text).includes('Two-way radio: on'))).toBe(true)
+    key('Backslash', true)
+    reach()
+    expect(String(logged('proving_system').at(-1)!.text)).toBe('Two-way radio: transmitting')
+    key('Backslash', false)
+    reach()
+    expect(String(logged('proving_system').at(-1)!.text)).toBe('Two-way radio: listening')
     const seen = new Set<string>()
     for (let i = 0; i < 30; i++) {
       room.update(1 / 30)

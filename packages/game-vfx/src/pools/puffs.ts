@@ -76,7 +76,7 @@ const CARRIED_KINDS: readonly boolean[] = [true, true, false, true, false]
 /** A puff outside a closed space stops this share of its size off the wall. */
 export const PAD_OF_SIZE = 0.35
 /** The step `updatePuffs` hands the confiner, reused for every puff. */
-const MOVE: ConfineMove = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, pad: 0 }
+const MOVE: ConfineMove = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, pad: 0, inner: 0 }
 
 export function createPuffPool(capacity: number): OrderedPool<Puff> {
   const placeholder: RandomStream = { next: () => 0, between: (min) => min, direction: (out) => out, state: 0 }
@@ -166,6 +166,7 @@ function confine(confiner: Confiner, puff: Puff, dt: number): boolean {
   MOVE.y1 = puff.y
   MOVE.z1 = puff.z
   MOVE.pad = puff.size * PAD_OF_SIZE
+  MOVE.inner = puff.size * 0.5
   return confiner.confineMove(MOVE, dt)
 }
 

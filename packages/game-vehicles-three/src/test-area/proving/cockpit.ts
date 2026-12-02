@@ -11,7 +11,7 @@ import { RADIO_TRACKS } from '@adatechnology/game-audio'
 import type { HandPose, HandTargets, ModuleHost } from '@adatechnology/game-contracts'
 import { createDrivingHands, createVehicleBoarding } from '@adatechnology/game-player'
 import { bumperDistance, createSemiSimDriver, createVehicleControls, createVehicleStorage, createVehicleSystems, createWindshieldFog, GLOVEBOX, parkingBeepInterval, trunkFor } from '@adatechnology/game-vehicles-driving'
-import type { CompartmentSpec, ControlEvent, SemiDriver, SemiEvent, StorageAccess, StorageStack, SystemsEvent, VehicleControls, VehicleStorage, VehicleSystems, WindshieldFog } from '@adatechnology/game-vehicles-driving'
+import type { CompartmentSpec, ControlCommand, ControlEvent, SemiDriver, SemiEvent, StorageAccess, StorageStack, SystemsEvent, VehicleControls, VehicleStorage, VehicleSystems, WindshieldFog } from '@adatechnology/game-vehicles-driving'
 import { subjectSpec } from '@adatechnology/game-vehicles-proving'
 import type { ProvingSubject } from '@adatechnology/game-vehicles-proving'
 
@@ -22,7 +22,7 @@ import { createVehicleBody } from '../../body'
 import type { BodyEvent, BodyThree, VehicleBody, WindowId } from '../../body'
 import type { BuiltVehicle } from '../../build'
 import { createVehicleDashboard } from '../../dashboard'
-import { DRIVER_SEAT_ID, driverStation, leverGate } from '../../driver-station'
+import { DRIVER_SEAT_ID, controlPlaceOf, driverStation, leverGate } from '../../driver-station'
 import type { LeverGate, StationThree } from '../../driver-station'
 import type { VehicleDashboard } from '../../dashboard'
 import { createVehicleLamps } from '../../lamps'
@@ -31,7 +31,7 @@ import { createWindshieldMist } from '../../windshield-mist'
 import type { MistThree, WindshieldMist } from '../../windshield-mist'
 
 /** The cabin's sounds; an empty name stays silent (the starter, when the host's engine sound turns the key itself). */
-export type CockpitSounds = { horn: string; blinker: string; starter: string; alarm: string; chirp: string; wiper: string; chime: string; radio: string; beep: string; wail: string; yelp: string; spark: string; glovebox: string }
+export type CockpitSounds = { horn: string; blinker: string; starter: string; alarm: string; chirp: string; wiper: string; chime: string; radio: string; beep: string; wail: string; yelp: string; commKey: string; commEnd: string; commHiss: string; spark: string; glovebox: string }
 export const DEFAULT_COCKPIT_SOUNDS: CockpitSounds = {
   horn: 'horn',
   blinker: 'blinker_tick',
@@ -44,6 +44,9 @@ export const DEFAULT_COCKPIT_SOUNDS: CockpitSounds = {
   beep: 'parking_beep',
   wail: 'siren_wail',
   yelp: 'siren_yelp',
+  commKey: 'comm_key',
+  commEnd: 'comm_squelch',
+  commHiss: 'radio_static',
   spark: 'hotwire_spark',
   glovebox: 'glovebox_latch',
 }
@@ -157,6 +160,7 @@ export function createCockpit(o: {
   let exitAsked = false
   let exitDone = false
   let sirenAgain = 0
+  let commAgain = 0
   let sparkAgain = 0
   let wiresBefore = 0
   let gas = 0
@@ -206,7 +210,16 @@ export function createCockpit(o: {
         }
         if (event.command === 'exit') exitAsked = true
         if (event.command === 'siren') sirenAgain = 0
+        if (event.command === 'comm') {
+          commAgain = 0
+          play(sounds.commKey, 0.8)
+        }
         if (event.command === 'glovebox') play(sounds.glovebox, 0.8)
+      }
+      // the button of the two-way radio: the click as it goes down, the squelch tail as it comes up
+      if (event.type === 'transmit') {
+        play(event.on ? sounds.commKey : sounds.commEnd, 0.8)
+        commAgain = 1
       }
       o.onEvent?.(event)
     },
@@ -235,15 +248,58 @@ export function createCockpit(o: {
       if (boarding.phase !== 'out' && controls.owns(e.code)) e.stopImmediatePropagation()
       return
     }
+    // a control worked by hand (a stalk, the horn, the radio, a switch): the hand leaves the wheel for it and the control answers when the hand gets there
+    const worked = handCommand.get(e.code)
+    if (worked && station?.wheel) {
+      e.stopImmediatePropagation()
+      if (e.repeat) return
+      keysDown.add(e.code)
+      const place = controlPlaceOf(worked.command)!
+      // a switch waits its turn for a hand; a held control (the horn) needs the hand now
+      if (hands.work(station.controlHand(place) === 'L' ? 'left' : 'right', worked.command, worked.held ? () => keysDown.has(e.code) : undefined, place) && worked.held) heldCode.set(worked.command, e.code)
+      return
+    }
     if (!controls.key(e.code, true)) return
     // the room listens on the window too: a driving key stops here
     e.stopImmediatePropagation()
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault()
   }
   const up = (e: KeyboardEvent): void => {
+    // a held control is let go of by the hand as it leaves it (`workControls`), not by the key
+    if (keysDown.delete(e.code) && handCommand.has(e.code)) {
+      e.stopImmediatePropagation()
+      return
+    }
     if (controls.key(e.code, false)) e.stopImmediatePropagation()
   }
-  const blur = (): void => controls.release()
+  const blur = (): void => {
+    keysDown.clear()
+    controls.release()
+  }
+  // the keys of the controls a hand works, and the one being worked now
+  const HELD_BY_HAND: ReadonlySet<string> = new Set(['horn', 'flash', 'washer', 'talk'])
+  const handCommand = new Map<string, { command: string; held: boolean }>()
+  for (const [command, codes] of Object.entries(controls.keys)) if (controlPlaceOf(command)) for (const code of codes) handCommand.set(code, { command, held: HELD_BY_HAND.has(command) })
+  const keysDown = new Set<string>()
+  /** The key of a held control whose hand is on its way, and the one pressed now (its hand is on it). */
+  const heldCode = new Map<string, string>()
+  let pressed: { command: string; code: string } | null = null
+  /** `acted`: the control the hand got to in this step. A switch is thrown then; a held control is pressed then and let go of when the hand leaves it. */
+  const workControls = (acted: string | null): void => {
+    if (acted) {
+      const code = heldCode.get(acted)
+      if (code == null) controls.command(acted as ControlCommand)
+      else {
+        heldCode.delete(acted)
+        controls.key(code, true)
+        pressed = { command: acted, code }
+      }
+    }
+    if (pressed && hands.left.control !== pressed.command && hands.right.control !== pressed.command) {
+      controls.key(pressed.code, false)
+      pressed = null
+    }
+  }
   target?.addEventListener('keydown', down, true)
   target?.addEventListener('keyup', up, true)
   target?.addEventListener('blur', blur)
@@ -298,6 +354,7 @@ export function createCockpit(o: {
       const hand = side === 'L' ? hands.left : hands.right
       if (boarding.handOnDoor && side === station.doorHand) return station.doorPull() ?? station.rimGrip(side)
       const rim = station.rimGrip(side, hand.at, 1 - hand.hold)
+      if (rim && hand.toControl > 0 && hand.control) return lerpPose(rim, station.controlGrip(controlPlaceOf(hand.control) ?? 'panel'), hand.toControl)
       return rim && hand.toLever > 0 ? lerpPose(rim, station.leverGrip(), hand.toLever) : rim
     }
     return { L: grip('L'), R: grip('R'), grip: 1, elbows: 'body' }
@@ -392,6 +449,11 @@ export function createCockpit(o: {
         play(s.siren === 'wail' ? sounds.wail : sounds.yelp)
         sirenAgain = s.siren === 'wail' ? 2.95 : 1.95
       }
+      // the two-way radio: a burst of the net's static every few seconds while the set listens
+      if (s.comm.on && !s.comm.talking && powered && (commAgain -= dt) <= 0) {
+        play(sounds.commHiss, 0.2)
+        commAgain = 6
+      }
       const working = s.hotwire.progress > wiresBefore
       wiresBefore = s.hotwire.progress
       if (working && (sparkAgain -= dt) <= 0) {
@@ -469,7 +531,7 @@ export function createCockpit(o: {
       const wheelTurn = driver.state.steerAngle * STEERING_RATIO
       station?.turnWheel(wheelTurn)
       shiftLever()
-      hands.update(dt, wheelTurn)
+      workControls(hands.update(dt, wheelTurn))
       const k = hands.leverThrow
       station?.setLever({ along: gateFrom.along + (gateTo.along - gateFrom.along) * k, across: gateFrom.across + (gateTo.across - gateFrom.across) * k })
       if (exitAsked) {

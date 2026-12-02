@@ -24,6 +24,7 @@ import { installParticles } from './particles'
 import { installFluids } from './fluids'
 import { installGlassDamage } from './glass-damage'
 import { installImpact } from './impact'
+import { buildVehicleModel } from './destructible/model'
 import { installExplosion } from './explosion'
 import { installRollover } from './rollover'
 import { installTick } from './tick'
@@ -128,7 +129,7 @@ export function createVehicleKit(options: VehicleKitOptions): VehicleKit {
   installFluids(kit)
   installGlassDamage(kit)
   installImpact(kit)
-  installExplosion(kit)
+  installExplosion(kit, buildVehicleModel)
   installRollover(kit)
   installTick(kit)
   installArmor(kit)
