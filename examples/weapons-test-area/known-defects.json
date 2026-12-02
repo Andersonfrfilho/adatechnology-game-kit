@@ -138,5 +138,19 @@
     "value": "no item weapon_flamethrower",
     "found": "2026-11-22",
     "evidence": "room.arsenal.weapons has the id; room.measure('weapon_<id>') is null: no catalogue item. These ids are the generic or bare-hand entries (pistol_9mm..., fists, hand, kick, shove) and flamethrower (m2_flamethrower has an item)"
+  },
+  {
+    "id": "weapon_machete/strike-third",
+    "what": "strip-warmup-unsettled",
+    "value": "the right-hand target before the use differs 3 cm between the samples of the strip",
+    "found": "2026-12-02",
+    "evidence": "in third person a tool of the blade and blunt families rests where the idle arm puts it (d99de359d), so the hand target follows the body's idle sway (y 1.042 to 1.059, z 5.583 to 5.615 over five samples) instead of holding to 2 mm like the guns'; the third-person strike strips carry no verdict on motion (test.mjs: mode third continues), so the strip stays a picture, not a measure"
+  },
+  {
+    "id": "weapon_hammer/strike-third",
+    "what": "strip-warmup-unsettled",
+    "value": "the right-hand target before the use differs 3 cm between the samples of the strip",
+    "found": "2026-12-02",
+    "evidence": "in third person a tool of the blade and blunt families rests where the idle arm puts it (d99de359d), so the hand target follows the body's idle sway (y 1.042 to 1.059, z 5.583 to 5.615 over five samples) instead of holding to 2 mm like the guns'; the third-person strike strips carry no verdict on motion (test.mjs: mode third continues), so the strip stays a picture, not a measure"
   }
 ]
