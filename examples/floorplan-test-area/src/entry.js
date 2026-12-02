@@ -28,7 +28,9 @@ import { FLOORPLAN_AREA_ID, createFloorplanTestModule, floorplanAreaParams } fro
 
 export { FLOORPLAN_AREA_ID, createFloorplanTestModule, createWeaponsTestModule, createStreetSite }
 
-/** The fleet's cars for the parked bays of the street (`game-vehicles-three`, the lite build: scenery until someone boards one). */
+/** The fleet's cars for the parked bays of the street (`game-vehicles-three`, the lite build: scenery until someone boards one).
+ * @param {Parameters<typeof createVehicleKit>[0]['THREE']} THREE
+ */
 function makeVehicles(THREE) {
   const kit = createVehicleKit({ THREE, locale: 'pt-BR' })
   installFleet(kit)
@@ -128,8 +130,8 @@ export function loadInto(room, options = {}) {
   // ?street=1: the houses stand on a street with its networks, built in stages with the house (the control is the bench's construction level)
   // the room's sun and ambient fill follow the daylight the room's weather reports (its weather module writes the environment bus, not the sun)
   const lights = room.scene.getObjectByName('kit-world-light')?.children ?? []
-  const sun = lights.find((light) => light.isDirectionalLight)
-  const ambient = lights.find((light) => light.isHemisphereLight)
+  const sun = /** @type {import('three').DirectionalLight | undefined} */ (lights.find((light) => 'isDirectionalLight' in light))
+  const ambient = /** @type {import('three').HemisphereLight | undefined} */ (lights.find((light) => 'isHemisphereLight' in light))
   const daylight = sun && ambient ? followDaylight({ sun, ambient, daylight: () => 1 - (room.environment.get().nightFactor ?? 0) }) : undefined
   const site = params.get('street') === '1' ? createStreetSite({ ...(daylight ? { daylight } : {}), vehicles: makeVehicles, vegetation: { GameVegetation: { ...GameVegetation, ...GameVegetationThree }, GameVegetationSpecies } }) : undefined
   const house = params.get('effectlights') === '0' ? { effectLightsIndoors: false, ...options.house } : options.house

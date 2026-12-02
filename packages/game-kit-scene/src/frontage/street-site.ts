@@ -19,7 +19,7 @@ import type { DrawnBuried, DrawnKerbs, DrawnNetworks, DrawnSurface } from '@adat
 import { STREET, planStreet } from './street-plan'
 import type { StreetPlan } from './street-plan'
 
-type Vegetation = { readonly buildLot: (placements: unknown[], resolve: (id: string) => unknown, options: Record<string, unknown>) => unknown; readonly createLotObject: (THREE: unknown, lot: unknown) => THREE_NS.Object3D }
+type Vegetation = { buildLot(placements: unknown[], resolve: (id: string) => unknown, options: object): unknown; createLotObject(THREE: unknown, lot: unknown): THREE_NS.Object3D }
 type Species = { readonly toSpec: (id: string) => unknown; readonly getSpecies: (id: string) => { readonly params: Readonly<Record<string, unknown>> } | undefined }
 
 export const STREET_STAGES = {
@@ -58,8 +58,8 @@ export type StreetWorld = {
   /** The room's weather (`EnvironmentBus`): the rain in mm/h and the wet of the ground, 0..1. */
   readonly environment?: { get(): { readonly rain: number; readonly wetness: number; readonly nightFactor?: number } }
   readonly destruction?: {
-    readonly world: { add(spec: never, options: { id: string; position: number[]; rotation: number[] }): unknown; remove(id: string): unknown }
-    readonly renderer: { bind(id: string, root: THREE_NS.Object3D): void; unbind(id: string): void; makePiece(id: string, options: { mass: number; velocity: number[] }): unknown }
+    readonly world: { add(spec: never, options: { id: string; position: [number, number, number]; rotation: [number, number, number, number] }): unknown; remove(id: string): unknown }
+    readonly renderer: { bind(id: string, root: THREE_NS.Object3D): void; unbind(id: string): void; makePiece(id: string, options: { mass: number; velocity: [number, number, number] }): unknown }
   }
   readonly fluids: { addTap(spec: { id: string; position: [number, number, number]; direction: [number, number, number]; liquid: string; rate: number }): string; removeTap(id: string): void; setTap(id: string, on: boolean, rate: number): void }
 }
