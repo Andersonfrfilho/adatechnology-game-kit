@@ -6,7 +6,7 @@ import type { Aabb } from '../house/solids.js'
 import { BoxBatch } from './box-batch.js'
 import { PUBLIC_SIDEWALK } from '../lot/terrain.js'
 import { SAND_BOX } from '../roof/gutters.js'
-import { SEWER_RUN, sewerBranchOf, sewerCollectorOf } from '@adatechnology/game-floorplan-structure'
+import { SEWER_RUN, sewerBranchOf, sewerCollectorOf, sewerStopsOf } from '@adatechnology/game-floorplan-structure'
 import { FEED_EXIT_Y, FEED_Y, houseFootprint, routingPlanOf } from './installation-routes.js'
 import type { RoutePoint } from './installation-routes.js'
 
@@ -418,15 +418,8 @@ function sewerLayout(plan: HouseRecord, drains: readonly Drain[]): { pieces: Sew
   const collector: RoutePoint[] = [[collectorU, run.top, farV], [collectorU, depthAfter(farV - bendV), bendV], [outlet[0], run.end, outlet[1]]]
   for (let i = 1; i < collector.length; i++) trenches.push(trenchFor(collector[i - 1]!, collector[i]!, SEWER_RUN.bore))
   pieces.push({ points: collector, bore: SEWER_RUN.bore })
-  const diagonalV = Math.max(1e-6, bendV - outlet[1])
-  const collectorAt = (v: number): { readonly u: number; readonly depth: number } => {
-    if (v >= bendV) return { u: collectorU, depth: depthAfter(farV - v) }
-    const along = Math.min(1, (bendV - v) / diagonalV)
-    return { u: collectorU + (outlet[0] - collectorU) * along, depth: depthAfter(farV - bendV + along * Math.hypot(diagonalV, outlet[0] - collectorU)) }
-  }
-  // the building's inspection box where the collector leaves the house, the street's where the connection declares it
-  const building = collectorAt(footprint[1] - 0.75)
-  boxes.push({ u: building.u, v: footprint[1] - 0.75, size: 0.6, bottom: building.depth - 0.12, yard: true })
+  // the boxes of the run: the building's where the collector leaves the house, one at the turn, those the 25 m spacing asks for, and the street's where the connection declares it
+  for (const stop of sewerStopsOf({ run, outlet, buildingV: footprint[1] - 0.75 })) boxes.push({ u: stop.u, v: stop.v, size: 0.6, bottom: stop.depth - 0.12, yard: true })
   boxes.push({ u: outlet[0], v: outlet[1], size: 0.6, bottom: run.end - 0.12, yard: true })
   return { pieces, trenches, boxes }
 }

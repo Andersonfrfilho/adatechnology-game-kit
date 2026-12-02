@@ -56,3 +56,35 @@ export function sewerCollectorOf({ drains, outlet }: { readonly drains: readonly
   const end = Math.floor(Math.min(top - fall.main * length, SEWER_RUN.outletMax) * 1000) / 1000
   return { collectorU, farV, bendV, length, top, end, invert: round3(end - bore / 2), deepest }
 }
+
+/** The farthest between two inspection boxes of a sewer run, metres (NBR 8160). */
+export const INSPECTION_SPACING = 25
+
+export type SewerStop = { readonly u: number; readonly v: number; readonly depth: number }
+
+/**
+ * The inspection boxes of the collector short of the outlet's: one where it turns toward the outlet (a change of direction takes a box), the building's at `buildingV`, and as
+ * many between as keep every two boxes within `INSPECTION_SPACING` of each other, the outlet's included.
+ */
+export function sewerStopsOf({ run, outlet, buildingV }: { readonly run: SewerCollector; readonly outlet: readonly [number, number]; readonly buildingV: number }): SewerStop[] {
+  const { collectorU, farV, bendV, length, top, end } = run
+  const straight = farV - bendV
+  const diagonal = length - straight
+  const at = (along: number): SewerStop => {
+    const depth = top + ((end - top) * along) / Math.max(1e-6, length)
+    if (along <= straight || diagonal < 1e-6) return { u: collectorU, v: farV - Math.min(along, straight), depth }
+    const share = (along - straight) / diagonal
+    return { u: round3(collectorU + (outlet[0] - collectorU) * share), v: round3(bendV + (outlet[1] - bendV) * share), depth }
+  }
+  const building = buildingV >= bendV ? farV - buildingV : straight + (diagonal * (bendV - buildingV)) / Math.max(1e-6, bendV - outlet[1])
+  const marks = [Math.min(length, Math.max(0, building)), ...(diagonal > 1e-6 && Math.abs(collectorU - outlet[0]) > 1e-6 ? [straight] : [])].sort((a, b) => a - b)
+  const along: number[] = []
+  let previous = 0
+  for (const mark of [...marks, length]) {
+    const gaps = Math.ceil((mark - previous) / INSPECTION_SPACING)
+    for (let step = 1; step < gaps; step++) along.push(previous + ((mark - previous) * step) / gaps)
+    if (mark < length) along.push(mark)
+    previous = mark
+  }
+  return along.map(at)
+}
