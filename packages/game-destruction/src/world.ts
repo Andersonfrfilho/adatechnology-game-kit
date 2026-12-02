@@ -299,7 +299,6 @@ interface ExplosionRT {
   failure: { readonly error: unknown } | undefined
 }
 
-/** How a part that lies on another stands (`restingStance`): half its height and its level axes (in the object's frame) with their half-widths. */
 /** A charge as it reaches a part it opens: where it went off (world), how far from the part, and how far its blast opens a wall of units (`breachReach`). */
 interface BlastTear {
   readonly charge: Vec3
@@ -307,6 +306,7 @@ interface BlastTear {
   readonly breachReach: number
 }
 
+/** How a part that lies on another stands (`restingStance`): half its height and its level axes (in the object's frame) with their half-widths. */
 interface RestingStance {
   readonly halfHeight: number
   readonly across: ReadonlyArray<{ readonly x: number; readonly z: number; readonly half: number }>
@@ -5873,10 +5873,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
 
   /**
-   * A charge at or near contact (within `MEMBER_CUT_REACH` of the breach reach, as it cuts a reinforced wall through) tears the steel of the opening it just made
-   * in a reinforced part: the closer it was, the more of the opening's bars go, up to all of them at contact. Further off the bars stand across the hole, bared.
+   * Tears the steel of `p`'s opening as a charge `dist` from it does (`st.torn`), and whether it tore any. A charge within `MEMBER_CUT_REACH` of the breach reach
+   * (as it cuts a reinforced wall through) tears the bars: the closer, the more of the opening's bars go, all of them at contact. Further off they stand across the hole, bared.
    */
-  /** Tears the steel of `p`'s opening as a charge `dist` from it does (`st.torn`): whether it tore any. */
   const tornBy = (o: ObjRT, p: PartRT, tear: BlastTear): boolean => {
     const op = p.st.opening
     if (!op || p.st.torn || !p.spec.reinforcement) return false
