@@ -1,5 +1,22 @@
 # @adatechnology/game-test-room
 
+## 1.16.0
+
+### Minor Changes
+
+- 383663d: A reload takes what it loads from a real place of the body (the vest's magazine row, the belt pouch, the dump bag: new body sockets `pouchChest`, `pouchBelt`, `pouchBag` and `ModuleHost.bodySlot`), carries it to the gun in the hand and the old magazine falls as a physics body. A hand that goes to a part of the gun (charging handle, slide, bolt handle, safety) now stays outside the gun's solids and a hand on a part that turns turns with it.
+
+### Patch Changes
+
+- 9cdf9fe: A bow is reloaded from a hip quiver: the body has a `quiver` place (on the drawing hand's side, behind the holster), and the drawing hand takes a new arrow there and nocks it (`reload-feed.json` family `bow`, item `arrow`).
+- 4709d8a: Hand targets are rotations again: the turn of a body socket (`ModuleHost.bodySlot`) and of a part of a gun is read from world matrices that the unevenly scaled body and gun shear, and was not a unit quaternion (|q| down to 0.9988 on the way to the belt pouch). The room squares the socket's axes before reading its turn (front kept, up squared to it), and the weapons module normalises the turn it reads from a part. The third-person wrist no longer passes its range on that trip (23 handguns and the M79 failed the arm-joint catalogue).
+- Updated dependencies [1b25a3d]
+- Updated dependencies [198bcb7]
+- Updated dependencies [383663d]
+  - @adatechnology/game-weapons@0.16.0
+  - @adatechnology/game-destruction-three@1.10.7
+  - @adatechnology/game-contracts@0.54.1
+
 ## 1.15.2
 
 ### Patch Changes

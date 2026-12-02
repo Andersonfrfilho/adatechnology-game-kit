@@ -1,5 +1,31 @@
 # @adatechnology/game-weapons-three
 
+## 0.31.0
+
+### Minor Changes
+
+- 1b25a3d: Pegada própria das armas que não tinham modelo ou eram seguradas errado: M203, GP-25 e AG36 como armas avulsas (tubo articulado, empunhadeira, recarga de uma granada), pistola .22 com modelo de pistola (duas mãos), arco composto, arco recurvo e besta com limbos, corda, flecha/virote e puxada (mão esquerda no riser, direita na corda; besta no ombro), Browning M2 sobre o tripé com as duas mãos nas empunhaduras, M134 com a empunhadura trazida para dentro da vista. Teste de catálogo: toda arma tem modelo ou motivo documentado, no tamanho real da tabela.
+- bca9f27: Unaimed, first person sees the gun where the body holds it in third person (`heldOnBody`, the same `placeOnBody` pose seen from the eye) and eases it to the sights when aimed. The view's own hip holds and the lift that raised a gun until both hands were in view are gone.
+- ca0b94c: First person draws the gun and the arms at their real size: the first-person layer is seen through the world's own lens (it keeps its cleared depth, so the gun never goes into a wall), a long gun held by both hands is shouldered as the body holds it, and a gun rises until the grips of both hands are in the view. `VIEW_HOLD` no longer has a `fov`; `isShoulderedInView` tells which guns are shouldered.
+- 383663d: A reload takes what it loads from a real place of the body (the vest's magazine row, the belt pouch, the dump bag: new body sockets `pouchChest`, `pouchBelt`, `pouchBag` and `ModuleHost.bodySlot`), carries it to the gun in the hand and the old magazine falls as a physics body. A hand that goes to a part of the gun (charging handle, slide, bolt handle, safety) now stays outside the gun's solids and a hand on a part that turns turns with it.
+
+### Patch Changes
+
+- 5ed3b05: The handle of a bolt action closes at the rear of the receiver, over the trigger a few centimetres ahead of the grip, instead of at the front of the receiver (13 to 31 cm ahead on the long actions): the arm on the body reaches it.
+- 9cdf9fe: A bow is reloaded from a hip quiver: the body has a `quiver` place (on the drawing hand's side, behind the holster), and the drawing hand takes a new arrow there and nocks it (`reload-feed.json` family `bow`, item `arrow`).
+- 389bb5a: A weapon drawn by the generic prop throws its spent cases as its action does, read from the rule's fire modes and category: a revolver or a break action drops them when the reload opens it (back since #705), the rest on every shot; the cycle sound follows a pump, bolt or lever action. No weapon id is named.
+- 2efde4b: The weapon hand stays on its grip under sustained fire. A gun's muzzle climbing under a burst brought its grip to within 5 cm of the plane of the eye, and the first-person arms counted
+  that hand as gone behind the eye (7 weapons: the arm hung at rest, 17 to 38 cm off the gun); a hand now leaves the view only 10 cm behind that plane. In third person the M2 on its tripod
+  and the bows are held at a grip within the arm's reach (the palm was 11 to 21 cm short of it). `hand-on-grip-first/third.test.ts` fire every weapon in each trigger style it has (single,
+  burst, held) in each camera and keep the weapon hand's palm within 2 cm of its grip.
+- 4709d8a: Hand targets are rotations again: the turn of a body socket (`ModuleHost.bodySlot`) and of a part of a gun is read from world matrices that the unevenly scaled body and gun shear, and was not a unit quaternion (|q| down to 0.9988 on the way to the belt pouch). The room squares the socket's axes before reading its turn (front kept, up squared to it), and the weapons module normalises the turn it reads from a part. The third-person wrist no longer passes its range on that trip (23 handguns and the M79 failed the arm-joint catalogue).
+- fd469a5: The Browning M2 is held by its two spade grips (`ModelParts.spadeGrips`, points of the model, no new node) and carried mounted: the support hand no longer reaches for a handguard it does not have and is pulled into the head of the tripod.
+- d99de35: A blade, club or tool in third person rests where the arm brought the hand (its pose kept against the body's placement), so the arms reach once a frame and the wrist stays in its range at rest; a blow eases from that rest into its clip and back. The one-hand chop and the bat's wind-up turn about the grip with the hand's path inside the first-person view; a sledgehammer is held with the right hand by the left at the knob.
+- Updated dependencies [1b25a3d]
+- Updated dependencies [383663d]
+  - @adatechnology/game-weapons@0.16.0
+  - @adatechnology/game-contracts@0.54.1
+
 ## 0.30.6
 
 ### Patch Changes

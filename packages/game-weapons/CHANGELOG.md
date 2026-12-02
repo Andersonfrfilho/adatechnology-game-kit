@@ -1,5 +1,16 @@
 # @adatechnology/game-weapons
 
+## 0.16.0
+
+### Minor Changes
+
+- 1b25a3d: Pegada própria das armas que não tinham modelo ou eram seguradas errado: M203, GP-25 e AG36 como armas avulsas (tubo articulado, empunhadeira, recarga de uma granada), pistola .22 com modelo de pistola (duas mãos), arco composto, arco recurvo e besta com limbos, corda, flecha/virote e puxada (mão esquerda no riser, direita na corda; besta no ombro), Browning M2 sobre o tripé com as duas mãos nas empunhaduras, M134 com a empunhadura trazida para dentro da vista. Teste de catálogo: toda arma tem modelo ou motivo documentado, no tamanho real da tabela.
+
+### Patch Changes
+
+- Updated dependencies [383663d]
+  - @adatechnology/game-contracts@0.54.1
+
 ## 0.15.10
 
 ### Patch Changes

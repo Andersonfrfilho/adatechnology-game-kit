@@ -1,5 +1,11 @@
 # @adatechnology/game-contracts
 
+## 0.54.1
+
+### Patch Changes
+
+- 383663d: A reload takes what it loads from a real place of the body (the vest's magazine row, the belt pouch, the dump bag: new body sockets `pouchChest`, `pouchBelt`, `pouchBag` and `ModuleHost.bodySlot`), carries it to the gun in the hand and the old magazine falls as a physics body. A hand that goes to a part of the gun (charging handle, slide, bolt handle, safety) now stays outside the gun's solids and a hand on a part that turns turns with it.
+
 ## 0.54.0
 
 ### Minor Changes

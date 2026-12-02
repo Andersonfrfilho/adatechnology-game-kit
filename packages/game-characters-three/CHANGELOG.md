@@ -1,5 +1,24 @@
 # @adatechnology/game-characters-three
 
+## 0.22.0
+
+### Minor Changes
+
+- a9c9098: `ARM_REACH` and `HAND_GROUP_BASIS` (the axes of `HandPose` in the body's hand group) are exported, so a test reads where the palm is from the rig instead of copying the numbers.
+- 383663d: A reload takes what it loads from a real place of the body (the vest's magazine row, the belt pouch, the dump bag: new body sockets `pouchChest`, `pouchBelt`, `pouchBag` and `ModuleHost.bodySlot`), carries it to the gun in the hand and the old magazine falls as a physics body. A hand that goes to a part of the gun (charging handle, slide, bolt handle, safety) now stays outside the gun's solids and a hand on a part that turns turns with it.
+
+### Patch Changes
+
+- 9cdf9fe: A bow is reloaded from a hip quiver: the body has a `quiver` place (on the drawing hand's side, behind the holster), and the drawing hand takes a new arrow there and nocks it (`reload-feed.json` family `bow`, item `arrow`).
+- f585e28: A first-person hand whose target goes behind the plane of the eye (the left hand fetching a belt box from the dump bag at the hip) leaves the view and the arm hangs at rest until the
+  hand comes back in front, instead of reaching there from shoulders placed for the view's framing, which folded the elbow past its range (159 degrees in the M2's reload).
+- 2efde4b: The weapon hand stays on its grip under sustained fire. A gun's muzzle climbing under a burst brought its grip to within 5 cm of the plane of the eye, and the first-person arms counted
+  that hand as gone behind the eye (7 weapons: the arm hung at rest, 17 to 38 cm off the gun); a hand now leaves the view only 10 cm behind that plane. In third person the M2 on its tripod
+  and the bows are held at a grip within the arm's reach (the palm was 11 to 21 cm short of it). `hand-on-grip-first/third.test.ts` fire every weapon in each trigger style it has (single,
+  burst, held) in each camera and keep the weapon hand's palm within 2 cm of its grip.
+- Updated dependencies [383663d]
+  - @adatechnology/game-contracts@0.54.1
+
 ## 0.21.1
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # @adatechnology/game-crowd-three
 
+## 0.9.15
+
+### Patch Changes
+
+- Updated dependencies [a9c9098]
+- Updated dependencies [9cdf9fe]
+- Updated dependencies [f585e28]
+- Updated dependencies [2efde4b]
+- Updated dependencies [383663d]
+  - @adatechnology/game-characters-three@0.22.0
+  - @adatechnology/game-contracts@0.54.1
+
 ## 0.9.14
 
 ### Patch Changes
