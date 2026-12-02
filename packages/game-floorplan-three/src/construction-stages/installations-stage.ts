@@ -73,16 +73,15 @@ const MOUND_SINK = 0.04
 function addHeap(batch: BoxBatch, [x0, z0, x1, z1]: Rect, rise: (s: number) => number, humps: number): number {
   const alongX = x1 - x0 >= z1 - z0
   const width = alongX ? z1 - z0 : x1 - x0, length = alongX ? x1 - x0 : z1 - z0
-  const at = (s: number, t: number): [number, number, number] => {
-    const y = rise(s) * Math.pow(Math.max(0, Math.sin((Math.PI * t) / width)), 0.8) - MOUND_SINK
-    return alongX ? [x0 + s, y, z0 + t] : [x0 + t, y, z0 + s]
-  }
   const along = MOUND_GRID.along * humps, { across } = MOUND_GRID
+  const sAt = (i: number): number => (length * i) / along, tAt = (j: number): number => (width * j) / across
+  const heights = Array.from({ length: along + 1 }, (_, i) => Array.from({ length: across + 1 }, (_, j) => rise(sAt(i)) * Math.pow(Math.max(0, Math.sin((Math.PI * tAt(j)) / width)), 0.8) - MOUND_SINK))
+  erodeToe(heights, sAt, tAt)
+  const at = (i: number, j: number): [number, number, number] => (alongX ? [x0 + sAt(i), heights[i]![j]!, z0 + tAt(j)] : [x0 + tAt(j), heights[i]![j]!, z0 + sAt(i)])
   let volume = 0
   for (let i = 0; i < along; i++) {
     for (let j = 0; j < across; j++) {
-      const s0 = (length * i) / along, s1 = (length * (i + 1)) / along, t0 = (width * j) / across, t1 = (width * (j + 1)) / across
-      const quad = [at(s0, t0), at(s1, t0), at(s1, t1), at(s0, t1)]
+      const quad = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]
       // wound to look up and out of the mound
       const e1 = [quad[1]![0] - quad[0]![0], quad[1]![1] - quad[0]![1], quad[1]![2] - quad[0]![2]], e2 = [quad[3]![0] - quad[0]![0], quad[3]![1] - quad[0]![1], quad[3]![2] - quad[0]![2]]
       const up = e1[2]! * e2[0]! - e1[0]! * e2[2]!
@@ -92,6 +91,45 @@ function addHeap(batch: BoxBatch, [x0, z0, x1, z1]: Rect, rise: (s: number) => n
     }
   }
   return volume
+}
+
+/** A face that crosses the ground meets it at this slope or steeper (20 degrees), so the depth buffer has a line to cut it on, not a band. */
+const MIN_CROSSING_SLOPE = Math.tan(Math.PI / 9)
+
+/**
+ * The toe of a mound where its facets would cross the ground at a shallower slope than `MIN_CROSSING_SLOPE` (a thin low skirt of earth, wide and nearly flat): those corners go under the
+ * ground, and so on until every facet that is left crosses it steeply. The mound's edge stands a little farther in, as a loose pile's edge does.
+ */
+function erodeToe(heights: number[][], sAt: (i: number) => number, tAt: (j: number) => number): void {
+  type Corner = readonly [number, number, number]
+  const rows = heights.length - 1, columns = heights[0]!.length - 1
+  const isShallow = (a: Corner, b: Corner, c: Corner): boolean => {
+    if (Math.min(a[1], b[1], c[1]) >= 0.002 || Math.max(a[1], b[1], c[1]) <= -0.002) return false
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
+    const normal = [e1[1]! * e2[2]! - e1[2]! * e2[1]!, e1[2]! * e2[0]! - e1[0]! * e2[2]!, e1[0]! * e2[1]! - e1[1]! * e2[0]!]
+    return Math.hypot(normal[0]!, normal[2]!) < Math.abs(normal[1]!) * MIN_CROSSING_SLOPE
+  }
+  // a facet's corners in order, and its two triangles (they share the diagonal from the first corner to the third)
+  const CELL = [[0, 0], [1, 0], [1, 1], [0, 1]] as const
+  const TRIANGLES = [[0, 1, 2], [0, 2, 3]] as const
+  let changed = true
+  while (changed) {
+    changed = false
+    for (let i = 0; i < rows; i++) {
+      for (let j = 0; j < columns; j++) {
+        const corners = CELL.map(([di, dj]): Corner => [sAt(i + di), heights[i + di]![j + dj]!, tAt(j + dj)])
+        for (const [p, q, r] of TRIANGLES) {
+          if (!isShallow(corners[p]!, corners[q]!, corners[r]!)) continue
+          for (const k of [p, q, r]) {
+            const [di, dj] = CELL[k]!
+            if (heights[i + di]![j + dj]! <= -MOUND_SINK) continue
+            heights[i + di]![j + dj] = -MOUND_SINK
+            changed = true
+          }
+        }
+      }
+    }
+  }
 }
 /** The capped end of a fixture's drain waits just under the ground, in its pit, for the floor and the fixture. */
 export const RISER_TOP = -0.02
