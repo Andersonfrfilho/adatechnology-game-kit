@@ -6,13 +6,25 @@ const round3 = (value: number): number => Math.round(value * 1000) / 1000
 /** What drains into the sewer (NBR 8160): the bore of its pipe is the house's, the kinds are the plan's plumbing points'. */
 export const SEWER_DRAIN_KINDS: ReadonlySet<string> = new Set(['flush', 'shower', 'tap', 'tub', 'machine'])
 /** Fall of a sewer run, metres per metre (NBR 8160: 1 % for 100 mm and up, 2 % under it); where the fixtures' branches start, metres under the ground; the collector's bore. */
-export const SEWER_RUN = { fall: { main: 0.01, branch: 0.02 }, start: -0.26, bore: 0.1, drop: 0.01, outletMax: -0.35 } as const
+export const SEWER_RUN = { fall: { main: 0.01, branch: 0.02 }, start: -0.251, bore: 0.1, drop: 0.01, outletMax: -0.35 } as const
+
+/** A branch longer than this takes the 100 mm bore, metres: a long run at 2 % would bury the whole house's sewer. */
+const LONG_BRANCH = 3
+
+/** The bore and fall of a fixture's branch of `distance` metres to the collector (NBR 8160): the toilet's and a long branch are 100 mm and fall 1 %, the short ones under it fall 2 %. */
+export function sewerBranchOf({ kind, distance, bore }: { readonly kind: string; readonly distance: number; readonly bore: number }): { readonly bore: number; readonly fall: number } {
+  if (kind === 'flush' || distance > LONG_BRANCH) return { bore: Math.max(bore, SEWER_RUN.bore), fall: SEWER_RUN.fall.main }
+  return { bore, fall: SEWER_RUN.fall.branch }
+}
 
 export type SewerCollector = {
-  /** The u the collector runs along, down the plan's depth, until it turns toward the outlet. */
+  /** The u of the collector's far end (the middle of the drains), from where it runs straight to the outlet. */
   readonly collectorU: number
   /** The v of its far end (the deepest drain's), where its axis is `top`. */
   readonly farV: number
+  /** The v where it leaves the drains' line and runs straight to the outlet, and its whole length. */
+  readonly bendV: number
+  readonly length: number
   readonly top: number
   /** Where its axis is at the outlet (the inspection box of the connection), metres under the ground. */
   readonly end: number
@@ -23,8 +35,8 @@ export type SewerCollector = {
 }
 
 /**
- * The house's sewer collector as the house lays it and the street takes it: the fixtures' branches fall (2 %) to the collector, the collector (1 %) runs down the plan's depth
- * and across to the connection's inspection box at `outlet` (`[u, v]`). One definition: the construction stages draw these points, the connection's invert is the pipe's bottom at its end.
+ * The house's sewer collector as the house lays it and the street takes it: the fixtures' branches fall (2 %) to the collector, the collector (1 %) runs straight from its far end
+ * to the connection's inspection box at `outlet` (`[u, v]`). One definition: the construction stages draw these points, the connection's invert is the pipe's bottom at its end.
  */
 export function sewerCollectorOf({ drains, outlet }: { readonly drains: readonly Pick<PlumbingPoint, 'kind' | 'u' | 'v'>[]; readonly outlet: readonly [number, number] }): SewerCollector | undefined {
   const served = drains.filter((point) => SEWER_DRAIN_KINDS.has(point.kind))
@@ -34,11 +46,13 @@ export function sewerCollectorOf({ drains, outlet }: { readonly drains: readonly
   const collectorU = round2((Math.min(...served.map((point) => point.u)) + Math.max(...served.map((point) => point.u))) / 2)
   const farV = Math.max(...served.map((point) => point.v))
   // each branch ends this deep where it joins; the collector, falling toward the outlet, must be under every join, and no deeper than that needs
-  const ends = served.map((point) => ({ v: point.v, depth: start - fall.branch * Math.abs(point.u - collectorU) }))
+  const ends = served.map((point) => ({ v: point.v, depth: start - sewerBranchOf({ kind: point.kind, distance: Math.abs(point.u - collectorU), bore: 0 }).fall * Math.abs(point.u - collectorU) }))
   const deepest = Math.min(...ends.map((join) => join.depth))
   const top = Math.min(...ends.map((join) => join.depth - drop + fall.main * (farV - join.v)))
-  const length = Math.max(0, farV - outlet[1]) + Math.abs(collectorU - outlet[0])
+  // straight down the drains' depth to the nearest one, then straight to the outlet: the diagonal is shorter than going across, so the run ends shallower
+  const bendV = Math.min(farV, Math.max(Math.min(...served.map((point) => point.v)), outlet[1]))
+  const length = farV - bendV + Math.hypot(bendV - outlet[1], collectorU - outlet[0])
   // never shallower than the street's usual inspection box outlet (the lateral crosses the gutters and mains under it): a short run falls steeper, still at its minimum or more
   const end = Math.floor(Math.min(top - fall.main * length, SEWER_RUN.outletMax) * 1000) / 1000
-  return { collectorU, farV, top, end, invert: round3(end - bore / 2), deepest }
+  return { collectorU, farV, bendV, length, top, end, invert: round3(end - bore / 2), deepest }
 }
