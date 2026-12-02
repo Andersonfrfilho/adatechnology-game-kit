@@ -1,3 +1,4 @@
+import type { DebrisRest } from '../rest-pose'
 import type { Confiner } from '../enclosures'
 import { PROFILES } from '../budget'
 import type { RandomStream } from '../random'
@@ -73,6 +74,8 @@ export interface WorkshopOptions {
   readonly trace?: WorkshopTrace
   /** The closed spaces the smoke and dust sprites go round (`VfxWorld.enclose`). */
   readonly confiner?: Confiner
+  /** How the debris pieces come to rest. Default `face`; `labQuarterTurn` only to compare against the recording of the Workshop page. */
+  readonly debrisRest?: DebrisRest
 }
 
 /** The default ground of the Workshop scene: a raised kerb 12 cm high between z -4.5 and -2.9 (W29). */
@@ -104,7 +107,7 @@ export class WorkshopEngine {
 
   constructor(options: WorkshopOptions) {
     const profile = options.profile ?? PROFILES.high
-    this.context = { random: options.random, groundAt: options.groundAt ?? workshopGround, quality: { level: 0, mult: 1 }, trace: options.trace, ...(options.confiner ? { confiner: options.confiner } : {}) }
+    this.context = { random: options.random, debrisRest: options.debrisRest ?? 'face', groundAt: options.groundAt ?? workshopGround, quality: { level: 0, mult: 1 }, trace: options.trace, ...(options.confiner ? { confiner: options.confiner } : {}) }
     this.add = new SpritePool(profile.sprites.add, this.context)
     this.normal = new SpritePool(profile.sprites.normal, this.context)
     this.streaks = new StreakPool(profile.streaks, this.context)

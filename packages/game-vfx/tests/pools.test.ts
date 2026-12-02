@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OrderedPool, lehmer } from '../src'
-import { createChunkPool, spawnChunk } from '../src/pools/chunks'
+import { CHUNK_TIP_SPEED, createChunkPool, spawnChunk } from '../src/pools/chunks'
+import { spinForTipSpeed } from '../src/rest-pose'
 import { createGlowPool, spawnGlow, updateGlows } from '../src/pools/glows'
 import { createPuffPool, spawnPuff, updatePuffs } from '../src/pools/puffs'
 import { createSparkPool, spawnSpark, updateSparks } from '../src/pools/sparks'
@@ -117,7 +118,8 @@ describe('chunks', () => {
     const reference = lehmer(8)
     const chunk = spawnChunk(pool, stream, { x: 1 })
     expect([chunk.rx, chunk.ry, chunk.rz]).toEqual([reference.next() * 6, reference.next() * 6, reference.next() * 6])
-    expect([chunk.ax, chunk.ay, chunk.az]).toEqual([reference.between(-12, 12), reference.between(-12, 12), reference.between(-12, 12)])
+    const spin = spinForTipSpeed(CHUNK_TIP_SPEED, [chunk.sx, chunk.sy, chunk.sz])
+    expect([chunk.ax, chunk.ay, chunk.az]).toEqual([reference.between(-1, 1) * spin, reference.between(-1, 1) * spin, reference.between(-1, 1) * spin])
   })
 
   it('a full pool drops a resting chunk first, else the oldest', () => {

@@ -4,6 +4,7 @@ import { addBloodSplat } from '../marks'
 import { SMOKE_COLORS } from '../constants'
 import { addPuff, addSpark } from '../spawn'
 import type { ConfineMove, ConfineResult } from '../solids'
+import { halfHeightOf, layOnFace, snapToQuarterTurn, worldHalfExtents } from '../rest-pose'
 
 const RESTITUTION = -0.32
 const GROUND_FRICTION = 0.5
@@ -16,6 +17,29 @@ const QUARTER_TURN = Math.PI / 2
 const TOP_FACING = 0.7
 /** The step a chunk hands the confiner, reused (fractions from the start: a field that held a whole number first boxes each fraction written to it). */
 const MOVE: ConfineMove = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5, pad: 0.5, inner: -0.5 }
+/** Share of its half height a chunk sits above the ground: the Lab seats it a little into the dirt (its floor was 0.45 of the height). */
+const SEAT = 0.9
+/** The Lab's floor of a chunk, share of its height whatever its pose (`labQuarterTurn` only; written as the Lab wrote it, bit for bit). */
+const LAB_FLOOR = 0.45
+
+const OWN = { x: 0, y: 0, z: 0 }
+const OTHER = { x: 0, y: 0, z: 0 }
+
+/**
+ * The height a chunk that has just stopped sits at: on the ground, or on the top of the resting chunks under it (a pile), so two chunks never lie inside
+ * each other in the same plane. Asked once per chunk, when it stops.
+ */
+function restingHeight(core: VfxCore, chunk: Chunk, halfHeight: number): number {
+  let height = halfHeight * SEAT + core.groundAt(chunk.x, chunk.z)
+  worldHalfExtents(chunk, OWN)
+  for (const other of core.chunks.items) {
+    if (other === chunk || !other.rest || other.restRule !== 'face') continue
+    worldHalfExtents(other, OTHER)
+    if (Math.abs(other.x - chunk.x) >= OWN.x + OTHER.x || Math.abs(other.z - chunk.z) >= OWN.z + OTHER.z) continue
+    height = Math.max(height, other.y + OTHER.y + halfHeight)
+  }
+  return height
+}
 
 function bounce(core: VfxCore, chunk: Chunk, floor: number): void {
   chunk.y = floor
@@ -31,8 +55,8 @@ function bounce(core: VfxCore, chunk: Chunk, floor: number): void {
   chunk.az *= GROUND_FRICTION
   if (Math.abs(chunk.vy) < REST_SPEED && Math.hypot(chunk.vx, chunk.vz) < REST_SLIDE) {
     chunk.rest = true
-    chunk.rx = Math.round(chunk.rx / QUARTER_TURN) * QUARTER_TURN
-    chunk.rz = Math.round(chunk.rz / QUARTER_TURN) * QUARTER_TURN
+    if (chunk.restRule === 'labQuarterTurn') snapToQuarterTurn(chunk, QUARTER_TURN)
+    else chunk.y = restingHeight(core, chunk, layOnFace(chunk))
   }
 }
 
@@ -61,8 +85,8 @@ export function hitFace(chunk: Chunk, out: ConfineResult): void {
   chunk.az *= GROUND_FRICTION
   if (out.ny > TOP_FACING && Math.abs(back) < REST_SPEED && Math.sqrt(tx * tx + tz * tz) * GROUND_FRICTION < REST_SLIDE) {
     chunk.rest = true
-    chunk.rx = Math.round(chunk.rx / QUARTER_TURN) * QUARTER_TURN
-    chunk.rz = Math.round(chunk.rz / QUARTER_TURN) * QUARTER_TURN
+    if (chunk.restRule === 'labQuarterTurn') snapToQuarterTurn(chunk, QUARTER_TURN)
+    else chunk.y = (out.d - out.nx * chunk.x - out.nz * chunk.z) / out.ny + layOnFace(chunk)
   }
 }
 
@@ -81,7 +105,7 @@ function leaveTrail(core: VfxCore, chunk: Chunk, dt: number): void {
 }
 
 /**
- * `updateChunks` (L383-398): gravity, spin, a bounce that kills speed, a rest pose on a quarter turn, and the ember trail of a hot piece. A piece goes no
+ * `updateChunks` (L383-398): gravity, spin, a bounce that kills speed, a rest pose on the face nearest the ground (`layOnFace`), and the ember trail of a hot piece. A piece goes no
  * further than the solids the host declared (`VfxWorld.solid`, closed spaces): a wall stops it, and only a hole in it lets it through, as with the smoke.
  */
 export function updateChunks(core: VfxCore, dt: number): void {
@@ -110,7 +134,7 @@ export function updateChunks(core: VfxCore, dt: number): void {
       MOVE.pad = chunkPad(chunk)
       if (confiner.confineMove(MOVE, dt)) hitFace(chunk, confiner.out)
     }
-    const floor = chunk.sy * 0.45 + core.groundAt(chunk.x, chunk.z)
+    const floor = (chunk.restRule === 'labQuarterTurn' ? chunk.sy * LAB_FLOOR : halfHeightOf(chunk) * SEAT) + core.groundAt(chunk.x, chunk.z)
     if (chunk.y < floor) bounce(core, chunk, floor)
     if (chunk.hot && chunk.t < TRAIL_SECONDS && core.layers.smoke) leaveTrail(core, chunk, dt)
   }
