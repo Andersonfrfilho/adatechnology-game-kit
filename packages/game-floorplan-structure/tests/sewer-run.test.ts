@@ -31,7 +31,7 @@ describe('the house sewer run (NBR 8160)', () => {
       expect(stops.some((stop) => stop.v === run.bendV && stop.u === run.collectorU)).toBe(true)
       const path = [{ u: run.collectorU, v: run.farV }, ...stops, { u: outlet[0], v: outlet[1] }]
       const gaps = path.slice(1).map((point, index) => Math.hypot(point.u - path[index]!.u, point.v - path[index]!.v))
-      for (const gap of gaps) expect(gap).toBeLessThanOrEqual(INSPECTION_SPACING + 0.5)
+      for (const gap of gaps) expect(gap).toBeLessThanOrEqual(INSPECTION_SPACING)
     }
   })
 })
