@@ -5,6 +5,7 @@ import { DEFAULT_LAMP_TYPE, DENSITY, MAST_PIPE_RADIUS, NETWORK_POST, PLASTER_PER
 import type { Circuit, ServiceMast } from '@adatechnology/game-floorplan-structure';
 
 import { stagedSlabsOf } from '../construction-stages/staged-slabs.js';
+import { LAMP_MASS, lampPieceId } from './lamp-piece.js';
 import { SOCKET_SIZE, ceilingSocketParts, sconceSocketParts, tubeLayoutOf } from './lamp-sockets.js';
 import type { Bounds, SocketParts, SocketPrimitive } from './lamp-sockets.js';
 import { wallBehindOf, wallBoxExtent } from './wall-box.js';
@@ -214,10 +215,17 @@ export function installUtilitiesElectrical(K: Kernel, shared: Shared): void {
       if (!fittings.length) continue;
       // the socket on its wires under each box, from the rough-in: it hangs from the slab's underside until the walls are rendered, then from the rendered ceiling
       // (the two sets are never shown together); the lamp goes into it once the walls are rendered
-      const sockets = fittings.map(({ id, lamp }) => ({ id, lamp }));
-      part('lamp_holder', [0, 0, 0], () => draw(fittings.flatMap((fitting) => fitting.rough.socket)), { id: 'holders:f' + f + ':rough', lights: fittings.map((fitting) => fitting.id), mount: 'slab', sockets }, 'f' + f);
-      part('lamp_holder', [0, 0, 0], () => draw(fittings.flatMap((fitting) => fitting.finished.socket)), { id: 'holders:f' + f, lights: fittings.map((fitting) => fitting.id), mount: 'ceiling', sockets }, 'f' + f);
-      part('lamp_bulb', [0, 0, 0], () => draw(fittings.flatMap((fitting) => fitting.finished.lamp)), { id: 'bulbs:f' + f, lights: fittings.map((fitting) => fitting.id), sockets }, 'f' + f);
+      // each fitting is a piece of the house hung where it is fixed (the slab over a ceiling one, the wall behind a sconce): a hole that frees its hold drops it
+      const sockets = fittings.map(({ id, lamp }) => ({ id, lamp })), sconceIds = new Set(sconces.map((lampPoint) => lampPoint.id));
+      const drawPieces = (suffix: string, pick: (fitting: (typeof fittings)[number]) => readonly SocketPrimitive[]): void => {
+        for (const fitting of fittings) {
+          cursor.pc = pieceRecord(lampPieceId(fitting.id) + suffix, 'plastic', null, { tags: ['lamp'], mass: LAMP_MASS, holdOn: sconceIds.has(fitting.id) ? 'wall' : 'ceiling' });
+          draw(pick(fitting));
+        }
+      };
+      part('lamp_holder', [0, 0, 0], () => drawPieces(':rough', (fitting) => fitting.rough.socket), { id: 'holders:f' + f + ':rough', lights: fittings.map((fitting) => fitting.id), mount: 'slab', sockets }, 'f' + f);
+      part('lamp_holder', [0, 0, 0], () => drawPieces('', (fitting) => fitting.finished.socket), { id: 'holders:f' + f, lights: fittings.map((fitting) => fitting.id), mount: 'ceiling', sockets }, 'f' + f);
+      part('lamp_bulb', [0, 0, 0], () => drawPieces('', (fitting) => fitting.finished.lamp), { id: 'bulbs:f' + f, lights: fittings.map((fitting) => fitting.id), sockets }, 'f' + f);
     }
   }
   function draw(primitives: readonly SocketPrimitive[]): void {

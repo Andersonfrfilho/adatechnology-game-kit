@@ -13,6 +13,8 @@ import { panelViewOf } from './panels.js';
 const WALL_ROLES = new Set(['wall', 'partition', 'column']);
 /** What a piece hangs on when no wall is in reach: a beam or a slab over it. */
 const SPAN_ROLES = new Set(['beam', 'slab']);
+/** What a fitting hung from the ceiling may hang from. */
+const OVERHEAD_ROLES = new Set(['slab', 'beam', 'roof']);
 /** Metres between a hung piece and what holds it (a gate leaf's hinge pin, a mailbox door in its box): no farther than that. */
 const HOLD_REACH = 0.2;
 /** A shower's door hangs on its enclosure, fixed to the bathroom wall at most this far from the door. */
@@ -119,6 +121,15 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
             if (best) return best;
           }
           return null; };
+        // a fitting hung from the ceiling (a lamp) hangs from the first member over its middle: the slab (the panel of it when the slabs are cut in panels), a beam
+        // (a ceiling joist), or the roof whose ceiling it is under (a pitched roof's box reaches down to its eaves, so it counts once it spans the lamp's top). A
+        // rendered ceiling under it is no part of the structure: the lamp's box is screwed through it to what holds it, however far up that is (a pendant in a
+        // double-height room hangs from the roof). With nothing over it, the beam or wall in reach, as `holdOn: 'wall'`
+        const replaced = new Set(view.replaced), overhead = [...parts.slice(0, base).filter(q => OVERHEAD_ROLES.has(q.role) && !replaced.has(q.id)), ...view.panels as HouseStructurePart[]];
+        const ceilingOver = (p: HouseStructurePart, reach: number): HouseStructurePart | null => {
+          const cx = (p.aabb[0] + p.aabb[2]) / 2, cz = (p.aabb[1] + p.aabb[3]) / 2; let best: HouseStructurePart | null = null;
+          for (const q of overhead) { if (q.y1 < p.y1 || cx < q.aabb[0] || cx > q.aabb[2] || cz < q.aabb[1] || cz > q.aabb[3]) continue; const d = Math.max(0, q.y0 - p.y1), bd = best ? Math.max(0, best.y0 - p.y1) : Infinity; if (d < bd || (d === bd && best !== null && q.id < best.id)) best = q; }
+          return best ?? wallBeside(p, reach); };
         // an outbuilding's walls are drawn but are no part of the structure: they stand on the ground, so what hangs on them (its conduits) is held by the ground
         const inOutbuilding = (p: HouseStructurePart, reach: number): boolean => (shared.ctx.outbuildingList ?? []).some(e => p.aabb[0] <= e.aabb[2] + reach && e.aabb[0] <= p.aabb[2] + reach && p.aabb[1] <= e.aabb[3] + reach && e.aabb[1] <= p.aabb[3] + reach && p.y0 <= e.ceiling + reach);
         // the ground floor stands on the ground; above it, only a foot at or in the terrain (or a wall of an outbuilding) sets it in the ground
@@ -143,7 +154,7 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           if (rests.length) continue;
           // held where it stands or hangs; with nothing there, the ground when it stands on it (a mailbox on its own post), else it is reported (`unheld`)
           if (p.holdOn) {
-            const on = p.holdOn === 'floor' ? floorUnder(p) : wallBeside(p, p.holdReach ?? HOLD_REACH);
+            const on = p.holdOn === 'floor' ? floorUnder(p) : p.holdOn === 'ceiling' ? ceilingOver(p, p.holdReach ?? HOLD_REACH) : wallBeside(p, p.holdReach ?? HOLD_REACH);
             if (on) supports.push({ part: p.id, on: on.id, joint: p.holdJoint ?? 'clip', bears: false, extra: true });
             else if (onGround(p, p.holdOn)) supports.push(toGround(p));
             // a stretch of a run with nothing of its own in reach hangs by the stretch before it

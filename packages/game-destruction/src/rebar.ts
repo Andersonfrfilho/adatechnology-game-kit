@@ -153,6 +153,50 @@ export const clipBarsToDisc = (bars: readonly Bar[], u: number, v: number, cente
   return out
 }
 
+/** How far (m) the end of a bar torn by a blast curls away from the plane of its mesh: the steel is bent out by the wave, not cut clean. */
+export const TORN_BAR_CURL = 0.06
+
+/**
+ * The bars (axis-aligned, part space) with what lies inside the disc torn out of them taken away (`PartState.torn`): each end where a bar was torn off is
+ * curled `curl` metres along the part's thin axis (`thin`, the way the wave pushed it), a short stub that shows it was ripped, not sawn.
+ */
+export const tearBarsByDisc = (bars: readonly Bar[], plane: { u: number; v: number; thin: number }, center: [number, number], radius: number, curl: number): Bar[] => {
+  const { u, v, thin } = plane
+  const out: Bar[] = []
+  const stub = (end: Vec3): Bar => {
+    const tip: Vec3 = [end[0], end[1], end[2]]
+    tip[thin] += curl
+    return [end, tip]
+  }
+  for (const [a, b] of bars) {
+    const axis = a[u] !== b[u] ? u : v
+    const other = axis === u ? v : u
+    const off = a[other] - center[other === u ? 0 : 1]
+    if (Math.abs(off) >= radius) {
+      out.push([a, b])
+      continue
+    }
+    const half = Math.sqrt(radius * radius - off * off), mid = center[axis === u ? 0 : 1]
+    const lo = Math.min(a[axis], b[axis]), hi = Math.max(a[axis], b[axis])
+    const cut0 = mid - half, cut1 = mid + half
+    if (cut0 - lo > 1e-6) {
+      const p: Vec3 = [a[0], a[1], a[2]], q: Vec3 = [a[0], a[1], a[2]]
+      p[axis] = lo
+      q[axis] = Math.min(hi, cut0)
+      out.push([p, q])
+      if (cut0 < hi) out.push(stub(q))
+    }
+    if (hi - cut1 > 1e-6) {
+      const p: Vec3 = [a[0], a[1], a[2]], q: Vec3 = [a[0], a[1], a[2]]
+      p[axis] = Math.max(lo, cut1)
+      q[axis] = hi
+      out.push([p, q])
+      if (cut1 > lo) out.push(stub(p))
+    }
+  }
+  return out
+}
+
 /**
  * How many bars of `rebarBars` run up the part (along its vertical axis), counted without the cap that keeps the drawn cage light: the steel that holds a
  * wall or a column in tension is all the bars its spacing puts in, not the 24 that are drawn. A long member lying on its side has none.

@@ -73,7 +73,8 @@ export function installLightsFixtures(K: Kernel, shared: Shared): void {
     const id = 'lamp_' + (M.seed || hashString(M.x + ',' + M.z)), meta: PartMeta = { id, room: M.room, on: !!M.on, color, lightType: type, hidden: !M.on };
     const white = 0xf4f2ec, offset = 0xe9e7df, V = shared.ctx.visorScene; // the Visor's emitters as the team drew them (its golden)
     let yLight = t - 0.18, range = 6;
-    const emitter = (fn: () => void): string | null => K.part('lamp', 0, t, 0, fn, meta);
+    // the emitter is a part of its own (shown when on), of the piece the lamp is drawn in
+    const piece = cursor.pc, emitter = (fn: () => void): string | null => K.part('lamp', 0, t, 0, () => { cursor.pc = piece; fn(); }, meta);
     if (type === 'bare') {
       K.c('plain', 0, t - 0.03, 0, 0.05, 0.03, white); K.c('metal', 0, t - 0.085, 0, 0.022, 0.055, 0x6a6a66); K.c('plain', 0, t - 0.105, 0, 0.026, 0.02, 0xd8d0b8);
       K.e('plain', 0, t - 0.165, 0, 0.036, 0.085, 0xf3f1ea);

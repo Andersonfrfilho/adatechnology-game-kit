@@ -46,7 +46,8 @@ const BLAST_RADIUS = 6
 // Recorded again when a concrete slab came to be cast as blocks over its steel (`CAGED_ROLES`), so the blast opens it where it reaches instead of wearing the whole panel
 // Recorded again when desks came to have a drawer and hampers and water tanks a lid the hand lifts (the house holds other pieces)
 // Recorded again when the roof came to be laid in patches up the slope, its drawn timber to rest on the timber under it, and a blast to loosen only the joints near it
-const RECORDED_BLAST_OUTCOME = '1ea9fc856af880360abf2bef3c3c3eeceb123444'
+// Recorded again when each lighting point (its socket and the fitting in it) came to be a piece hung from what is over it, and a charge at contact to tear the steel of the opening it makes
+const RECORDED_BLAST_OUTCOME = '84120e20fe300533374fa8a3070c36b11147a990'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })
