@@ -24,12 +24,40 @@ const EDGE = 0.04
 /** What a timber of the frame is: the batten under the tiles, the rafter, the purlin (and the wall plate and the ridge), the hip, the post on the slab. */
 export type RoofTimberKind = 'batten' | 'rafter' | 'purlin' | 'hip' | 'post'
 
-/** A stretch of timber of the frame as a piece of the house: the hit breaks it where it lands, it splinters and falls (kg; `chain`: the stretch before it). */
+/**
+ * A stretch of timber of the frame as a piece of the house: the hit breaks it where it lands, it splinters and falls (kg; `chain`: the stretch before it;
+ * `rests`: the timbers it is nailed down on, `RESTS_ON`). A stretch that rests on none (a post, the wall plate) stands on the floor or the wall under it.
+ */
 export interface RoofTimberPiece {
   readonly id: string
   readonly kind: RoofTimberKind
   readonly mass: number
   readonly chain: readonly string[]
+  readonly rests: readonly string[]
+}
+
+/**
+ * What each timber of a roof frame is nailed down on, the load path of the roof: the battens on the rafters and hips they cross, the rafters on the purlins (and the
+ * wall plate and the ridge) and the hips, the hips on the purlins, the purlins on their posts. A post stands on the slab.
+ */
+export const RESTS_ON: Readonly<Record<RoofTimberKind, readonly RoofTimberKind[]>> = {
+  batten: ['rafter', 'hip'],
+  rafter: ['purlin', 'hip'],
+  hip: ['purlin'],
+  purlin: ['post'],
+  post: [],
+}
+const TIMBER_KINDS: readonly RoofTimberKind[] = ['batten', 'rafter', 'purlin', 'hip', 'post']
+/** Metres between a timber and the one it rests on that still count as touching: the battens are laid 13 mm over the rafters' top, under the wave of the tiles. */
+const REST_GAP = 0.02
+
+/** A stretch logged with the box it fills, in the house's frame. */
+interface LoggedTimber {
+  readonly id: string
+  readonly kind: RoofTimberKind
+  readonly mass: number
+  readonly chain: readonly string[]
+  box: Aabb | null
 }
 
 /** Metres of the longest stretch a timber is cut into as pieces: a blast breaks the stretches it reaches, never a whole batten across the roof. */
@@ -42,12 +70,38 @@ const TIMBER_DENSITY = 750
 /** The pieces the timbers of a batch are, when the frame is built as pieces of the house (the batch's timbers are cut into stretches and each is reported). */
 class TimberLog {
   private count = 0
-  constructor(private readonly prefix: string, private readonly onPiece: (piece: RoofTimberPiece) => void) {}
-  next(kind: RoofTimberKind, mass: number, chain: readonly string[]): string {
-    const id = `${this.prefix}:${this.count++}`
-    this.onPiece({ id, kind, mass, chain })
-    return id
+  constructor(private readonly prefix: string, readonly logged: LoggedTimber[]) {}
+  next(kind: RoofTimberKind, mass: number, chain: readonly string[]): LoggedTimber {
+    const piece: LoggedTimber = { id: `${this.prefix}:${this.count++}`, kind, mass, chain, box: null }
+    this.logged.push(piece)
+    return piece
   }
+}
+
+const boxOfPoints = (points: readonly Vec[]): Aabb => {
+  const box: [number, number, number, number, number, number] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]
+  for (const p of points) for (let k = 0; k < 3; k++) { box[k] = Math.min(box[k]!, p[k]!); box[k + 3] = Math.max(box[k + 3]!, p[k]!) }
+  return box
+}
+
+const boxesTouch = (a: Aabb, b: Aabb, gap: number): boolean => a[0] <= b[3] + gap && b[0] <= a[3] + gap && a[1] <= b[4] + gap && b[1] <= a[4] + gap && a[2] <= b[5] + gap && b[2] <= a[5] + gap
+
+/** The logged stretches with what each rests on (`RESTS_ON`): the timbers of the kinds under it whose box touches its own. */
+function withRests(logged: readonly LoggedTimber[]): RoofTimberPiece[] {
+  const byKind = new Map<RoofTimberKind, LoggedTimber[]>()
+  for (const piece of logged) {
+    const same = byKind.get(piece.kind)
+    if (same) same.push(piece)
+    else byKind.set(piece.kind, [piece])
+  }
+  return logged.map((piece) => {
+    const box = piece.box
+    const touching = (kinds: readonly RoofTimberKind[]): string[] => (box ? kinds.flatMap((kind) => byKind.get(kind) ?? []).filter((other) => other.box !== null && boxesTouch(box, other.box, REST_GAP)).map((other) => other.id) : [])
+    // (a short purlin left with no post under it, cut by the tank or by a hip, is held by the rafters nailed across it)
+    const under = touching(RESTS_ON[piece.kind])
+    const rests = under.length || piece.kind === 'post' ? under : touching(TIMBER_KINDS.filter((kind) => kind !== piece.kind && kind !== 'post'))
+    return { id: piece.id, kind: piece.kind, mass: piece.mass, chain: piece.chain, rests }
+  })
 }
 const LOGS = new WeakMap<BoxBatch, TimberLog>()
 
@@ -65,14 +119,17 @@ function addTimber(batch: BoxBatch, top0: Vec, top1: Vec, width: number, height:
   let before: string | null = null
   for (let k = 0; k < stretches; k++) {
     const a = along(top0, top1, k / stretches), b = along(top0, top1, (k + 1) / stretches)
-    if (log) {
-      before = log.next(kind, TIMBER_DENSITY * width * height * (length / stretches), before ? [before] : [])
-      batch.piece(before)
-    }
-    batch.addHexahedron([
+    const corners: Vec[] = [
       corner(a, -1, height), corner(a, 1, height), corner(a, 1, 0), corner(a, -1, 0),
       corner(b, -1, height), corner(b, 1, height), corner(b, 1, 0), corner(b, -1, 0),
-    ], { start: k > 0, end: k < stretches - 1 })
+    ]
+    if (log) {
+      const piece = log.next(kind, TIMBER_DENSITY * width * height * (length / stretches), before ? [before] : [])
+      piece.box = boxOfPoints(corners)
+      before = piece.id
+      batch.piece(before)
+    }
+    batch.addHexahedron(corners, { start: k > 0, end: k < stretches - 1 })
   }
   if (log) batch.piece(null)
 }
@@ -125,8 +182,13 @@ function addPost(batch: BoxBatch, x: number, z: number, y0: number, y1: number):
   const h = TIMBER.post.side / 2
   if (y1 - y0 <= 0.02) return
   const log = LOGS.get(batch)
-  if (log) batch.piece(log.next('post', TIMBER_DENSITY * TIMBER.post.side * TIMBER.post.side * (y1 - y0), []))
-  batch.add([x - h, y0, z - h, x + h, y1, z + h], true) // (its foot on the slab, hidden there)
+  const box: Aabb = [x - h, y0, z - h, x + h, y1, z + h]
+  if (log) {
+    const piece = log.next('post', TIMBER_DENSITY * TIMBER.post.side * TIMBER.post.side * (y1 - y0), [])
+    piece.box = box
+    batch.piece(piece.id)
+  }
+  batch.add(box, true) // (its foot on the slab, hidden there)
   if (log) batch.piece(null)
 }
 
@@ -300,7 +362,8 @@ export function buildRoofFramingStage(THREE: Three, roofRects: readonly RoofRect
   const group = new THREE.Group()
   group.name = 'stage:7:roof_framing'
   const timber = new BoxBatch(), battens = new BoxBatch()
-  if (onPiece) { LOGS.set(timber, new TimberLog('roof_timber', onPiece)); LOGS.set(battens, new TimberLog('roof_batten', onPiece)) }
+  const logged: LoggedTimber[] = []
+  if (onPiece) { LOGS.set(timber, new TimberLog('roof_timber', logged)); LOGS.set(battens, new TimberLog('roof_batten', logged)) }
   for (const rr of roofRects) {
     if (rr.slab || rr.yb === undefined || rr.tp === undefined || !rr.exterior || rr.rm === undefined || rr.alongX === undefined) continue
     const rect = { yb: rr.yb, tp: rr.tp, exterior: rr.exterior, rm: rr.rm, alongX: rr.alongX, r: rr.r, gable: !!rr.gable }
@@ -336,6 +399,8 @@ export function buildRoofFramingStage(THREE: Three, roofRects: readonly RoofRect
       }
     }
   }
+  // (reported once the whole frame is laid: what a stretch rests on may be laid after it)
+  if (onPiece) for (const piece of withRests(logged)) onPiece(piece)
   const wood = material ?? new THREE.MeshStandardMaterial({ color: 0xa87e4c, roughness: 0.82 })
   // one wood for every piece: where the covers of two roof rectangles meet at a valley their timbers cross, and the same wood shows the same whichever is drawn
   for (const mesh of [timber.mesh(THREE, wood, 'roof_framing:timber'), battens.mesh(THREE, wood, 'roof_framing:battens')]) {

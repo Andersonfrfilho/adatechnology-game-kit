@@ -1,5 +1,14 @@
 # @adatechnology/game-items
 
+## 0.10.2
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-destruction@0.38.3
+  - @adatechnology/game-interactables@0.14.3
+
 ## 0.10.1
 
 ### Patch Changes

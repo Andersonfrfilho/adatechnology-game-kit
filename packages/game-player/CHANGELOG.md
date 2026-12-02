@@ -1,5 +1,12 @@
 # @adatechnology/game-player
 
+## 0.16.1
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+
 ## 0.16.0
 
 ### Minor Changes
