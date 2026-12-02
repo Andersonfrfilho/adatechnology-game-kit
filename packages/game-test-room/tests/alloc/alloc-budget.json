@@ -1,6 +1,6 @@
 {
   "meanKBPerFrameByNodeMajor": {
-    "22": { "quiet": 149, "m32_wall": 271, "shelf_table": 759, "fire": 366 },
-    "24": { "quiet": 122, "m32_wall": 250, "shelf_table": 739, "fire": 339 }
+    "22": { "quiet": 55, "m32_wall": 115, "shelf_table": 406, "fire": 250 },
+    "24": { "quiet": 52, "m32_wall": 147, "shelf_table": 454, "fire": 266 }
   }
 }
