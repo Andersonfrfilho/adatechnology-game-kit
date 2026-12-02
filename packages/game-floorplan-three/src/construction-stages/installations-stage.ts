@@ -12,8 +12,6 @@ import type { RoutePoint } from './installation-routes.js'
 
 /** What drains into the sewer, and the bore of its pipe (metres). */
 export const DRAIN_BORE: Readonly<Record<string, number>> = { flush: 0.1, shower: 0.05, tap: 0.05, tub: 0.05, machine: 0.05 }
-/** Fall of a sewer run, metres per metre (NBR 8160: 1 % for 100 mm and up, 2 % under it). */
-const FALL = { main: 0.01, branch: 0.02 } as const
 /** A trench is dug to its pipe: the sand bed under it (NBR 12266, 0.10 m) and the working room each side of it, metres. */
 const BEDDING = 0.1
 const WORKING_ROOM = 0.15
