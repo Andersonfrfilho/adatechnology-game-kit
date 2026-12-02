@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 
 import { furnitureSpec } from '../src'
 import { cornerSpeed, floatingObjects, UNSETTLED_DEBT } from './helpers/broken-checks'
-import { KNOWN } from './helpers/property-break-debt'
+import { KNOWN, MENDED } from './helpers/property-break-debt'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
 
@@ -202,4 +202,15 @@ describe('the catalogue broken with nobody choosing the case (seeded, shrunk)', 
     for (const index of Object.keys(known).filter((one) => !(one in failed))) console.info(`[property-break] case ${index} (${known[index]}) passes now: take it out of KNOWN`)
     expect(failed, `seed ${SEED}: the failing cases are the debt, no more and no fewer`).toEqual(known)
   }, CASE_SECONDS * 1000 * Math.max(8, RUNS))
+
+  it(`the cases of seed ${DEFAULT_SEED} mended since the debt was written keep the invariants, each run alone`, async () => {
+    const all = fc.sample(caseOf, { seed: DEFAULT_SEED, numRuns: Math.max(...MENDED) + 1 })
+    const found: Record<number, string> = {}
+    for (const index of MENDED) {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      const lines = violationsOf(all[index]!)
+      if (lines.length > 0) found[index] = `${all[index]!.type}: ${lines.join('; ')}`
+    }
+    expect(found).toEqual({})
+  }, CASE_SECONDS * 1000 * MENDED.length)
 })

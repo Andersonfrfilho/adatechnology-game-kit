@@ -34,19 +34,24 @@
  * float (both still rise; the sauna's debris also keeps moving, a kind not entered here), 69 and 78 no longer rise. Nothing of the 200 floats now. 18 cases not in
  * this list fail, all rises of 0.30 to 0.75 m of small debris but 188 (unsettled); none is a desk, a hamper or a water tank (90, a fruit tree, is its crown,
  * a part of it in this run since the room lays the crown: 0.34 m).
+ *
+ * Since a fragment is lifted onto awake debris only where it is over that piece's face, a sliver meets the side of a chip higher than it as a wall and a wedged chip
+ * stays held (2026-12-01, measured on all 200 on main 950fc0c, 30 failing before and 16 after, none new): 37, 41, 62, 68, 70, 109, 124, 145, 146, 153, 170, 171, 182
+ * and 184 keep the invariants (`MENDED`; 69 and 78 already did on 950fc0c). 156 and 158 were measured as they fail on 950fc0c, before the change: 156 rises (a scrap of
+ * 21 cm, 0.68 m) and 158 no longer rises but its debris still moves.
  */
 export const KNOWN: Readonly<Record<string, string>> = {
   10: 'rise · gas_cylinder',
   33: 'rise · queen_bed',
   34: 'rise · wardrobe',
-  41: 'rise · console_table',
   53: 'rise · bbq_simple',
-  68: 'rise · shower',
-  124: 'rise · tool_shelf',
-  146: 'rise · outbuilding',
   156: 'rise · sofa_xl',
   158: 'rise · sauna',
   161: 'rise · trash_bin',
-  170: 'rise · kitchen_cabinet_small',
-  184: 'rise · tv_unit_large',
 }
+
+/**
+ * Cases of the default seed that failed when `KNOWN` was written and keep the invariants since (see above): `property-break.test.ts` runs each again, alone, so the
+ * defect that made it fail cannot come back unseen (the suite itself runs only the first 24).
+ */
+export const MENDED: readonly number[] = [37, 41, 62, 68, 70, 109, 124, 145, 146, 153, 170, 171, 182, 184]

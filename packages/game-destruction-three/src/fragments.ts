@@ -11,6 +11,7 @@ import { FRAGMENT_SHAPE_VARIANTS, buildBrokenBoardGeometry, buildLumpGeometry, b
 import { buildBentSheetGeometry, buildPlateGeometry, buildStripGeometry, isThinFragment } from './fragment-shapes-thin'
 import { createRng, hashString } from './math'
 import { PoseTrail } from './pose-trail'
+import { WEDGE_MARGIN, extentAlong, turnToFit } from './fragment-wedge'
 import { clipConvex, isOverSupport, planHull } from './support-hull'
 import type { PlanPoint } from './support-hull'
 import type { LooseBody } from './types'
@@ -29,8 +30,16 @@ export interface Live {
   asleep: boolean
   /** It touched what is under it in its last step. */
   contact: boolean
-  /** It met a face in its last step in a gap narrower than itself: held between the two sides (`hitWall`), at rest there as on a floor. */
+  /** It met a face in its last step in a gap narrower than itself: held between the two sides (`hitWall`), turned to fit between them when it can (`wedgeNormal`). */
   wedged: boolean
+  /** The normal of the face it is wedged against (`hitWall`), to look for the two sides again while it lies; null when it is not wedged. */
+  wedgeNormal: readonly [number, number, number] | null
+  /** The height (m) of its centre where the two sides were found. */
+  wedgeY: number
+  /** How far (m) from its centre each side was found. */
+  wedgeReach: number
+  /** How far (m) it may still be lifted out of a floor its turn to fit put a corner into: what the turn lowered its lowest point by. */
+  wedgeLift: number
   /** Seconds at rest. */
   rest: number
   /** 1 while alive; counts down to 0 while shrinking away. */
@@ -78,6 +87,51 @@ export interface RestingBox {
   readonly top: number
   /** Its lowest point: what lies beside a fragment at the same height is not under it. */
   readonly bottom: number
+  /** Height of its centre, its turn (column-major, as `rotationOf`) and half extents: where its upper face is over a point (`surfaceOver`). */
+  readonly y: number
+  readonly turn: readonly number[]
+  readonly half: { readonly x: number; readonly y: number; readonly z: number }
+}
+
+/**
+ * The top of the turned box `box` along the upright line through (`x`, `z`), or -Infinity when the line misses it. A board leaning or on its edge is as high as its
+ * highest corner only at that corner; anywhere else its face is lower.
+ */
+/**
+ * The highest of `box`'s top over the floor area a fragment covers (its shadow `mine` about (`x`, `z`)), or -Infinity over none of it: under the fragment's middle and corners,
+ * and at the box's own corners that stand over that area (where the box's top is highest when the fragment covers its edge).
+ */
+function faceOver(box: RestingBox, mine: Shadow, x: number, z: number): number {
+  let best = surfaceOver(box, x, z)
+  const e = box.turn
+  const h = box.half
+  for (let corner = 0; corner < 8; corner++) {
+    const a = corner & 1 ? 1 : -1, b = corner & 2 ? 1 : -1, c = corner & 4 ? 1 : -1
+    best = Math.max(best, surfaceOver(box, x + a * mine[0] + b * mine[2] + c * mine[4], z + a * mine[1] + b * mine[3] + c * mine[5]))
+    const cx = box.x + a * e[0]! * h.x + b * e[4]! * h.y + c * e[8]! * h.z
+    const cz = box.z + a * e[2]! * h.x + b * e[6]! * h.y + c * e[10]! * h.z
+    if (shadowsOverlap(mine, POINT, cx - x, cz - z)) best = Math.max(best, box.y + a * e[1]! * h.x + b * e[5]! * h.y + c * e[9]! * h.z)
+  }
+  return best
+}
+
+function surfaceOver(box: RestingBox, x: number, z: number): number {
+  const e = box.turn
+  const dx = x - box.x, dz = z - box.z
+  let low = Number.NEGATIVE_INFINITY, high = Number.POSITIVE_INFINITY
+  for (let i = 0; i < 3; i++) {
+    const h = i === 0 ? box.half.x : i === 1 ? box.half.y : box.half.z
+    const across = e[i * 4]! * dx + e[i * 4 + 2]! * dz
+    const up = e[i * 4 + 1]!
+    if (Math.abs(up) < 1e-9) {
+      if (Math.abs(across) > h) return Number.NEGATIVE_INFINITY
+      continue
+    }
+    const a = (-h - across) / up, b = (h - across) / up
+    low = Math.max(low, Math.min(a, b))
+    high = Math.min(high, Math.max(a, b))
+  }
+  return low > high ? Number.NEGATIVE_INFINITY : box.y + high
 }
 
 /** The rotation of a unit quaternion as a column-major 4×4 array, like `Matrix4.elements`. */
@@ -160,6 +214,9 @@ export function restingBox(f: Live): RestingBox {
     reachZ: Math.abs(e[2]) * x + Math.abs(e[6]) * y + Math.abs(e[10]) * z,
     top: p.y + Math.abs(e[1]) * x + Math.abs(e[5]) * y + Math.abs(e[9]) * z,
     bottom: p.y - Math.abs(e[1]) * x - Math.abs(e[5]) * y - Math.abs(e[9]) * z,
+    y: p.y,
+    turn: e,
+    half: { x, y, z },
   }
 }
 
@@ -271,6 +328,11 @@ const SUPPORT_GAP = 0.02
 const RIDGE_RETELL = 0.1
 /** How far (m) above a falling fragment's bottom a resting top may be and still be what it lands on: a step it slides up onto rather than sinks into. */
 const PILE_STEP = 0.01
+/**
+ * How far (m) above its bottom the top of a piece it came to sideways may be and still be ridden up onto: what it slides into higher than that is the side of it, met as a
+ * wall. A sliver sliding off a chip into the next one rode up the 2 mm of its side, slid off it back onto the first, and went from one to the other for good.
+ */
+const SIDE_STEP = 0.001
 /** Speed (m/s) across and turn (rad/s) a piece lying with its centre off what holds it gets each step it stays so: it slides and tips off the edge. */
 const TIP_SPEED = 0.6
 const TIP_TURN = 3
@@ -366,6 +428,8 @@ export class FragmentSystem {
   private rng = createRng(FRAGMENT_SEED)
   /** The corners of the fragment being stepped (`writeCorners`), what of them it rests on, its halves at its fade, and its centre over that support: kept between calls. */
   private readonly corners = new Float64Array(24)
+  private readonly probeFrom: [number, number, number] = [0, 0, 0]
+  private readonly probeAlong: [number, number, number] = [0, 0, 0]
   /** The corners of `corners` from the lowest (`ridgeUnder`). */
   private readonly lowCorners: number[] = [0, 0, 0, 0, 0, 0, 0, 0]
   private readonly support: Support = createSupport()
@@ -633,6 +697,10 @@ export class FragmentSystem {
       baseScale: sc,
       still: 0,
       wedged: false,
+      wedgeNormal: null,
+      wedgeY: 0,
+      wedgeReach: 0,
+      wedgeLift: 0,
       asleep: false,
       contact: false,
       rest: 0,
@@ -713,6 +781,8 @@ export class FragmentSystem {
   /** A fragment that came to rest stops having its matrix recomputed on every frame; whatever moves it again calls this first. */
   private rouse(f: Live): void {
     f.asleep = false
+    f.wedged = false
+    f.wedgeNormal = null
     f.box = undefined
     f.rest = 0
     f.deadline = Infinity
@@ -972,6 +1042,10 @@ export class FragmentSystem {
       const f = this.list[this.supportTurn]
       // what a rigid one lies on is its body's to know
       if (!f.asleep || f.dying || f.rigid) continue
+      if (f.wedged && !this.stillBetweenSides(f)) {
+        this.rouse(f)
+        continue
+      }
       const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
       const ext = Math.abs(e[1]) * f.half.x + Math.abs(e[5]) * f.half.y + Math.abs(e[9]) * f.half.z
       // measured afresh: the floor kept from its landing is the top it landed on, which may have broken or been carried off since
@@ -1054,12 +1128,26 @@ export class FragmentSystem {
 
   private step(f: Live, dt: number, g: number): void {
     const mesh = f.mesh
+    // wedged in a gap narrower than itself (`hitWall`), it stays held by the two sides as it lies until something moves it (`rouse`, a piece coming at it): let go
+    // each step, it was laid flat on the floor, turned into a side and wedged again, its turn thrown away each time, and crept along the gap for good (property-break,
+    // seed 20261128, a bookcase and an office desk)
+    if (f.wedged && !this.nearAnyMover(f)) {
+      // it lies where the sides hold it, but on what is under its lowest points: it comes down the gap to that, and a gap that is no longer there lets it go
+      if (this.dropWedged(f, dt, g)) {
+        f.still = 0
+        return
+      }
+      f.still += dt
+      if (f.still > SETTLE_SECONDS) this.sleep(f)
+      return
+    }
+    f.wedged = false
+    f.wedgeNormal = null
     // it moves now: the box others land on is made again from where it ends up
     f.box = undefined
     f.vel.y -= g * dt
     this.before.copy(mesh.position)
     this.wallMet = null
-    f.wedged = false
     if (!this.hitWall(f, dt)) mesh.position.addScaledVector(f.vel, dt)
     const stirred = this.nearAnyMover(f)
     // what is under it may be a piece that moves: measured as it stands now
@@ -1095,7 +1183,10 @@ export class FragmentSystem {
     let contact = false
     // still being laid flat (`settle` turns it without a spin): it is not at rest yet, however slow
     let turning = false
-    if (mesh.position.y - ext < gy) {
+    // wedged in a gap this step (`hitWall`), it is held by the two sides as it lies, not by what is under it
+    if (f.wedged) {
+      turning = this.dropWedged(f, dt, g)
+    } else if (mesh.position.y - ext < gy) {
       contact = true
       mesh.position.y = gy + ext
       const off = pile > floor ? null : this.ridgeUnder(f, e, floor)
@@ -1180,14 +1271,18 @@ export class FragmentSystem {
     const room = reach(nx, ny, nz) + 0.002
     const off = this.outOfFace([hx, hy, hz], [nx, ny, nz], room)
     p.set(hx + nx * off, hy + ny * off, hz + nz * off)
-    // in a gap narrower than itself it touches both sides: it is wedged there, held by the two, as it lies. Bounced off one into the other, a chip of a shelf caught
-    // between two broken boards was thrown from one to the other every step, falling and never down, in the air for good (broken-catalogue-settles, the shelf unit)
+    // in a gap narrower than itself it touches both sides: it is wedged there, held by the two. Bounced off one into the other, a chip of a shelf caught between two broken
+    // boards was thrown from one to the other every step, falling and never down, in the air for good (broken-catalogue-settles, the shelf unit); put in the middle of the
+    // gap as it came, a sheet of a book stood with its corners in the back of the bookcase, over nothing but the air beside the shelf (bookcase-shot-sheets)
     if (off < room * (1 - SUPPORT_SHARE)) {
-      f.vel.set(0, 0, 0)
-      f.ang.set(0, 0, 0)
-      f.wedged = true
-      f.floor = null
-      return true
+      const gap = { normal: [nx, ny, nz] as const, halfGap: off }
+      if (this.wedgeInGap(f, gap)) return true
+      if (this.wasInGap(gap.normal, room)) {
+        this.jamInGap(f)
+        return true
+      }
+      // thicker than the gap even lying across it, and coming in from outside: it does not go in, and meets the pair of faces as one wall, back where it was
+      p.copy(this.before)
     }
     this.wall.x = nx
     this.wall.z = nz
@@ -1199,6 +1294,101 @@ export class FragmentSystem {
     // what it lands on is measured again from where it stopped (it was over the far side of the wall)
     f.floor = null
     return true
+  }
+
+  /**
+   * A fragment in the middle of a gap narrower than it reaches across (`hitWall`) is turned to lie across the gap (`turnToFit`) until its box fits between the two sides without
+   * a corner in either, and is held there by the two, down to what really holds it (`dropWedged`). False, and nothing changed, when it is thicker than the gap even lying across it.
+   */
+  private wedgeInGap(f: Live, gap: { readonly normal: readonly [number, number, number]; readonly halfGap: number }): boolean {
+    const half = this.scaledHalf(f, f.dying ? f.fade : 1)
+    const heightBefore = extentAlong(this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements, half, [0, 1, 0])
+    if (!turnToFit({ THREE: this.THREE, quaternion: f.mesh.quaternion, half, normal: gap.normal, room: gap.halfGap - WEDGE_MARGIN })) return false
+    this.jamInGap(f)
+    f.wedgeNormal = gap.normal
+    f.wedgeY = f.mesh.position.y
+    f.wedgeReach = gap.halfGap + 2 * WEDGE_MARGIN
+    f.wedgeLift = Math.max(0, extentAlong(this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements, half, [0, 1, 0]) - heightBefore) + WEDGE_MARGIN
+    return true
+  }
+
+  /** Held where it lies between the two sides, at rest as on a floor, until something moves it (`rouse`): a fragment thicker than the gap that was in it already keeps as it is. */
+  private jamInGap(f: Live): void {
+    f.vel.set(0, 0, 0)
+    f.ang.set(0, 0, 0)
+    f.wedged = true
+    f.floor = null
+  }
+
+  /** Whether the fragment, where it was a step ago, already had faces close around it on both sides along `normal`: it was in the gap, not coming into it. */
+  private wasInGap(normal: readonly [number, number, number], room: number): boolean {
+    const sweep = this.o.sweep
+    if (!sweep) return false
+    const from = this.probeFrom, along = this.probeAlong
+    from[0] = this.before.x
+    from[1] = this.before.y
+    from[2] = this.before.z
+    if (sweep(from, normal, 2 * room) === null) return false
+    along[0] = -normal[0]
+    along[1] = -normal[1]
+    along[2] = -normal[2]
+    return sweep(from, along, 2 * room) !== null
+  }
+
+  /**
+   * A wedged fragment lies on what is under its lowest corners, not on the sides (they only keep it from falling over): measured from the corners as it stands, it comes down
+   * the gap until its lowest corner is on a surface, and is lifted out of one that holds a corner. True while it is still coming down.
+   */
+  private dropWedged(f: Live, dt: number, g: number): boolean {
+    if (!f.wedgeNormal) return false
+    const p = f.mesh.position
+    const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
+    writeCorners({ e, half: this.scaledHalf(f, f.dying ? f.fade : 1), corners: this.corners })
+    let clearance = Infinity
+    for (let i = 0; i < 8; i++) {
+      const cy = p.y + this.corners[3 * i + 1]!
+      const x = p.x + this.corners[3 * i]!, z = p.z + this.corners[3 * i + 2]!
+      const under = this.o.surfaceAt ? this.o.surfaceAt(x, cy + WEDGE_MARGIN, z) : this.o.groundAt(x, z)
+      clearance = Math.min(clearance, cy - under)
+    }
+    if (clearance <= SUPPORT_GAP) {
+      f.vel.y = 0
+      if (clearance < 0 && f.wedgeLift > 0) {
+        p.y += Math.min(-clearance, f.wedgeLift)
+        f.box = undefined
+      }
+      f.wedgeLift = 0
+      return false
+    }
+    f.box = undefined
+    f.vel.y = Math.min(0, f.vel.y) - g * dt
+    const drop = Math.min(clearance, -f.vel.y * dt)
+    p.y -= drop
+    if (drop >= clearance) f.vel.y = 0
+    return true
+  }
+
+  /** Whether the two faces a wedged fragment was put between are still there on both sides of it: one that is gone (broken, carried off) lets it go. */
+  private stillBetweenSides(f: Live): boolean {
+    const sweep = this.o.sweep
+    const normal = f.wedgeNormal
+    if (!sweep || !normal) return true
+    const distance = f.wedgeReach
+    const p = f.mesh.position
+    const [nx, ny, nz] = normal
+    // looked for at the height they were found at: it was lifted off a floor since, and a low side (a rail, a foot) may not reach so high
+    const from = this.probeFrom, along = this.probeAlong
+    from[0] = p.x
+    from[1] = f.wedgeY
+    from[2] = p.z
+    along[0] = nx
+    along[1] = ny
+    along[2] = nz
+    if (sweep(from, along, distance) === null) return false
+    along[0] = -nx
+    along[1] = -ny
+    along[2] = -nz
+    return sweep(from, along, distance) !== null
   }
 
   /**
@@ -1304,7 +1494,8 @@ export class FragmentSystem {
     const under = this.under
     under.length = 0
     for (const other of this.list) {
-      if (other === f || other.dying) continue
+      // a sheet on edge in a gap, held by its two sides, is a knife edge: nothing balances on it (a chip stood on the top of one in the bookcase, over no drawn surface)
+      if (other === f || other.dying || other.wedgeNormal) continue
       // kept until it moves again (`step`, `rouse`, `sleep` drop it)
       const box = (other.box ??= restingBox(other))
       // a piece moving in the same step with its centre under this one's bottom holds it too, however high its top: two pieces that fell together (or were
@@ -1313,8 +1504,9 @@ export class FragmentSystem {
       if ((box.top > bottom + PILE_STEP && !beneath) || box.top < top - PILE_STEP) continue
       // but only one it was in already: one it came to sideways in this step (`from`, where it was) is the side of it, and lifted onto its top a scrap falling past
       // the awake debris of a sofa climbed it top after top, 0.3 to 1.3 m up (property-break, seed 20261128); it meets that side as a wall (`hitWall`) or the next step
-      if (from && box.top > bottom + PILE_STEP && !shadowsOverlap(mine, box.shadow, box.x - from.x, box.z - from.z)) {
-        if (shadowsOverlap(mine, box.shadow, box.x - p.x, box.z - p.z)) this.sideOfPile = true
+      // the wrapping boxes are compared first: `shadowsOverlap` takes doubles, boxed on each call, and a piece far from the faller is the common case (a fifth of a frame's allocation)
+      if (from && box.top > lowest + SIDE_STEP && (Math.abs(box.x - from.x) >= box.reachX + reachX || Math.abs(box.z - from.z) >= box.reachZ + reachZ || !shadowsOverlap(mine, box.shadow, box.x - from.x, box.z - from.z))) {
+        if (Math.abs(box.x - p.x) < box.reachX + reachX && Math.abs(box.z - p.z) < box.reachZ + reachZ && shadowsOverlap(mine, box.shadow, box.x - p.x, box.z - p.z)) this.sideOfPile = true
         continue
       }
       // one at its own height holds it only when both stand on the same floor, and only if made before it: the newer lies on the older instead of in its plane, face on
@@ -1323,9 +1515,17 @@ export class FragmentSystem {
       if (Math.abs(box.x - p.x) >= box.reachX + reachX || Math.abs(box.z - p.z) >= box.reachZ + reachZ) continue
       // the wrapping boxes touch: what counts is whether the floor areas the two really cover do (a turned or leaning box wraps far more than it covers)
       if (!shadowsOverlap(mine, box.shadow, box.x - p.x, box.z - p.z)) continue
-      if (box.top > top + PILE_STEP) under.length = 0
+      // and only when it is on that piece where it stands, its middle above that piece's face over the floor it covers: beside a board leaning over it, under the board's raised end, a
+      // chip was put on the board's top, 10 to 20 cm up, and the awake debris of a wardrobe climbed one another top after top, 0.7 m up (property-break, seed 20261128,
+      // case 34)
+      let at = box.top
+      if (box.top > bottom + PILE_STEP) {
+        at = faceOver(box, mine, p.x, p.z)
+        if (at === Number.NEGATIVE_INFINITY || at >= p.y) continue
+      }
+      if (at > top + PILE_STEP) under.length = 0
       under.push(box)
-      top = Math.max(top, box.top)
+      top = Math.max(top, at)
     }
     // a brick on a brick stays only with its centre over it: one standing out past the edge goes over, away from what is under it
     this.offEdge = null
