@@ -1,5 +1,13 @@
 # @adatechnology/game-weather
 
+## 0.3.39
+
+### Patch Changes
+
+- Updated dependencies [f9a1938]
+  - @adatechnology/game-contracts@0.54.0
+  - @adatechnology/game-audio@0.16.2
+
 ## 0.3.38
 
 ### Patch Changes

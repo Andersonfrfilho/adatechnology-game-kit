@@ -1,5 +1,14 @@
 # @adatechnology/game-animals-three
 
+## 0.4.41
+
+### Patch Changes
+
+- Updated dependencies [f9a1938]
+  - @adatechnology/game-contracts@0.54.0
+  - @adatechnology/game-audio@0.16.2
+  - @adatechnology/game-render-three@0.5.10
+
 ## 0.4.40
 
 ### Patch Changes

@@ -1,5 +1,15 @@
 # @adatechnology/game-interactables-three
 
+## 0.8.3
+
+### Patch Changes
+
+- Updated dependencies [f9a1938]
+  - @adatechnology/game-contracts@0.54.0
+  - @adatechnology/game-interactables@0.14.4
+  - @adatechnology/game-render-three@0.5.10
+  - @adatechnology/game-shapes@0.5.10
+
 ## 0.8.2
 
 ### Patch Changes

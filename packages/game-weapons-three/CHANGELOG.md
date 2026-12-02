@@ -1,5 +1,18 @@
 # @adatechnology/game-weapons-three
 
+## 0.30.6
+
+### Patch Changes
+
+- Updated dependencies [f9a1938]
+  - @adatechnology/game-contracts@0.54.0
+  - @adatechnology/game-floorplan-three@13.2.0
+  - @adatechnology/game-audio@0.16.2
+  - @adatechnology/game-items-three@0.14.4
+  - @adatechnology/game-render-three@0.5.10
+  - @adatechnology/game-vfx-three@0.11.10
+  - @adatechnology/game-weapons@0.15.10
+
 ## 0.30.5
 
 ### Patch Changes

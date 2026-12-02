@@ -1,5 +1,12 @@
 # @adatechnology/game-interactables
 
+## 0.14.4
+
+### Patch Changes
+
+- Updated dependencies [f9a1938]
+  - @adatechnology/game-contracts@0.54.0
+
 ## 0.14.3
 
 ### Patch Changes

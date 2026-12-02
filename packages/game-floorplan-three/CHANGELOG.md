@@ -1,5 +1,24 @@
 # @adatechnology/game-floorplan-three
 
+## 13.2.0
+
+### Minor Changes
+
+- f9a1938: A carga perto da laje rasga a malha e a luz cai. `game-destruction`: a abertura que uma explosão faz numa peça armada rasga o aço tanto quanto a carga
+  estava perto (`PartState.torn`, de quase todo o furo encostada a nada fora do alcance de corte), as barras rasgadas saem cortadas com a ponta torta
+  (`tearBarsByDisc`), e o que está preso à peça por uma junta que não carrega (uma luminária sob a laje) solta quando o furo tirou o que o segurava: o aço
+  rasgado acima dele, ou o furo inteiro numa peça sem aço. `game-floorplan-three`: cada ponto de luz (o soquete da instalação e a luminária do cômodo) é uma
+  peça da casa, presa ao que está acima dela (`holdOn: 'ceiling'`: a laje ou o painel dela, a viga ou o telhado; a arandela na parede).
+
+### Patch Changes
+
+- Updated dependencies [f9a1938]
+  - @adatechnology/game-contracts@0.54.0
+  - @adatechnology/game-destruction@0.40.0
+  - @adatechnology/game-floorplan-structure@6.1.1
+  - @adatechnology/game-render-three@0.5.10
+  - @adatechnology/game-urban@0.7.16
+
 ## 13.1.0
 
 ### Minor Changes
