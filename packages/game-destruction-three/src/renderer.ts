@@ -1,5 +1,5 @@
 import type * as THREE_NS from 'three'
-import type { AssemblyFlex, Crack, DamageType, DebrisKind, DestructionEvent, Fragment, MaterialDef, ObjectState, PartSettlement, PartSpec, PartSurfaceHit, PartSurfaceQuery, Vec3 } from '@adatechnology/game-destruction'
+import type { AssemblyFlex, Crack, DamageType, DebrisKind, DestructionEvent, Fragment, MaterialDef, ObjectState, PartSettlement, PartSpec, PartSurfaceHit, PartSurfaceQuery, RayHitInto, Vec3 } from '@adatechnology/game-destruction'
 import { breakSoundKeys, impactSoundKeys, ricochetSoundKeys } from './audio/impact-keys'
 import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID, blastShove, drainDetached, warnOnce } from '@adatechnology/game-contracts'
 import { worldAirSolids } from './air-solids'
@@ -717,6 +717,10 @@ class Renderer implements DestructionRenderer {
   private readonly tmpQ: THREE_NS.Quaternion
   /** The pieces that moved this update, as the fragments see them (`collectMovers`), and the record kept per piece. */
   private readonly moving: MovingSolid[] = []
+  /** The ray of a fragment's sweep (`sweepFragment`), kept between rays: one is cast per awake fragment per step. */
+  private readonly sweepOrigin: Vec3 = [0, 0, 0]
+  private readonly sweepDirection: Vec3 = [0, 0, 0]
+  private readonly sweepHit: RayHitInto = { object: '', part: '', point: [0, 0, 0], normal: [0, 0, 0], distance: 0, terrain: false }
   private readonly movers = new WeakMap<Bound, MovingSolid & { box: number[]; delta: number[] }>()
   private readonly moverFrom: THREE_NS.Matrix4
   private readonly moverTo: THREE_NS.Matrix4
@@ -787,7 +791,7 @@ class Renderer implements DestructionRenderer {
       // rubble lands on what is still built (a slab, a wall's top, a floor), not only on the terrain under it
       surfaceAt: (x, y, z) => this.surfaceAt(x, y, z),
       // and it meets the walls, ceilings and furniture on its way: it stops on their face instead of flying into them
-      sweep: (from, direction, distance) => (typeof this.world.raycast === 'function' ? this.world.raycast([from[0], from[1], from[2]], [direction[0], direction[1], direction[2]], distance) : null),
+      sweep: (from, direction, distance, except) => this.sweepFragment(from, direction, distance, except),
       maxAwake: o.maxAwakeFragments ?? Infinity,
       ...(o.interpolate ? { interpolate: true } : {}),
       // the loose pieces that moved: the scraps on and in them go with them, and a part coming at a scrap meets it
@@ -4013,6 +4017,7 @@ class Renderer implements DestructionRenderer {
   /** A moving piece as the fragments see it, made once per bound object: its sweep meets only its own parts, the first of them past whatever else is on the way. */
   private moverOf(objectId: string): MovingSolid & { box: number[]; delta: number[] } {
     return {
+      object: objectId,
       box: [0, 0, 0, 0, 0, 0],
       // written by `Matrix4.toArray` and read by `fromArray` each frame: a packed array, as every matrix's own. Made by `new Array(16).fill(0)` it was holey, and three.js's
       // matrix code, compiled for packed arrays, was thrown back to the interpreter when it met it in the middle of a scene: every matrix of the room was multiplied and
@@ -4033,6 +4038,36 @@ class Renderer implements DestructionRenderer {
         return null
       },
     }
+  }
+
+  /** The first face of the world on the way of a fragment, in what the next ray writes over (`FragmentSystemOptions.sweep`: read at once). A world that casts no rays (a stand-in in a test) meets nothing. */
+  private sweepFragment(from: readonly [number, number, number], direction: readonly [number, number, number], distance: number, except?: readonly MovingSolid[]): { point: readonly number[]; normal: readonly number[] } | null {
+    const origin = this.sweepOrigin, along = this.sweepDirection
+    origin[0] = from[0]
+    origin[1] = from[1]
+    origin[2] = from[2]
+    along[0] = direction[0]
+    along[1] = direction[1]
+    along[2] = direction[2]
+    if (typeof this.world.raycastInto !== 'function') return typeof this.world.raycast === 'function' ? this.world.raycast(origin, along, distance) : null
+    let left = distance
+    // the faces of the pieces left out are looked through: the next ray starts a millimetre past the one that met them
+    for (let k = 0; k < MOVER_RAYS && left > 0; k++) {
+      if (!this.world.raycastInto(origin, along, left, this.sweepHit)) return null
+      if (!this.isLeftOut(except, this.sweepHit.object)) return this.sweepHit
+      const past = this.sweepHit.distance + SURFACE_INSIDE
+      origin[0] += along[0] * past
+      origin[1] += along[1] * past
+      origin[2] += along[2] * past
+      left -= past
+    }
+    return null
+  }
+
+  private isLeftOut(except: readonly MovingSolid[] | undefined, object: string): boolean {
+    if (!except) return false
+    for (let i = 0; i < except.length; i++) if (except[i]!.object === object) return true
+    return false
   }
 
   /** The top of the ground or of a standing part of the world under (x, z), below height y: a ray straight down through the destruction world. */
