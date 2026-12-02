@@ -15,7 +15,7 @@ import { drawConnectedLot, planConnectedLot } from './house-connections-lot.js'
 import type { ConnectedLotPlan, DrawnLot, PlanEngine } from './house-connections-lot.js'
 import { drawSpecimens } from './house-connections-specimens.js'
 import type { DrawnSpecimens } from './house-connections-specimens.js'
-import { trialOf } from './house-complete.js'
+import { damageTrialOf, handTrialsOf } from './house-complete.js'
 import type { Locale } from './house-tables-data.js'
 
 export { HOUSE_CONNECTIONS_ID }
@@ -57,7 +57,7 @@ function scenariosOf(locale: Locale, module: () => HouseConnectionsModule, layou
         const planned = module().planned()
         expect(lot !== null, T('Lote montado: casa e redes da rua', 'Lot built: the house and the street networks'))
         const networks = new Set(planned.connections.map((connection) => connection.network))
-        expect(['power', 'telecom', 'sewer', 'storm', 'water'].every((network) => networks.has(network)), T('A casa declara as cinco ligações (energia, telecom, esgoto, pluvial, água)', 'The house declares its five connections (power, telecom, sewer, storm, water)'), { networks: [...networks] })
+        expect((['power', 'telecom', 'sewer', 'storm', 'water'] as const).every((network) => networks.has(network)), T('A casa declara as cinco ligações (energia, telecom, esgoto, pluvial, água)', 'The house declares its five connections (power, telecom, sewer, storm, water)'), { networks: [...networks] })
         const edges = new Set(planned.generated.networks.edges.map((edge) => edge.kind))
         expect(edges.has('service_drop') && edges.has('telecom_drop'), T('Ramais de energia e telecom chegam ao poste do padrão', 'Power and telecom drops reach the service post'), { edges: [...edges] })
         expect(planned.violations.length === 0, T(`Violações das redes: ${planned.violations.length}`, `Network violations: ${planned.violations.length}`), { violations: planned.violations })
@@ -78,7 +78,9 @@ function scenariosOf(locale: Locale, module: () => HouseConnectionsModule, layou
         const THREE = three()
         if (!THREE) return expect(false, T('A sala emprestou o three.js', 'The room lent its three.js'))
         const scenery = new Set(CONNECTION_PIECES.filter((piece) => piece.isScenery).map((piece) => piece.item))
-        const trials = spawned.map((so) => trialOf({ room, step, THREE }, so))
+        const trial = { room, step, THREE }
+        const hands = handTrialsOf(trial, spawned)
+        const trials = spawned.map((so, index) => damageTrialOf(trial, so, hands[index] as (typeof hands)[number]))
         const fails = (key: 'looked' | 'shot' | 'broken', only: (item: string) => boolean): string[] => trials.filter((trial) => only(trial.item) && !trial[key]).map((trial) => trial.item)
         expect(fails('looked', (item) => !scenery.has(item)).length === 0, T(`Vistas pela mira; falharam: ${fails('looked', (item) => !scenery.has(item)).join(', ') || 'nenhuma'}`, `Seen by the aim; failed: ${fails('looked', (item) => !scenery.has(item)).join(', ') || 'none'}`), { failed: fails('looked', (item) => !scenery.has(item)) })
         expect(fails('shot', (item) => !scenery.has(item)).length === 0, T(`Levaram o tiro; falharam: ${fails('shot', (item) => !scenery.has(item)).join(', ') || 'nenhuma'}`, `Took the shot; failed: ${fails('shot', (item) => !scenery.has(item)).join(', ') || 'none'}`), { failed: fails('shot', (item) => !scenery.has(item)) })

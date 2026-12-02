@@ -24,6 +24,9 @@
       "@adatechnology/game-vegetation/three": [
         "packages/game-vegetation/dist/three.d.ts"
       ],
+      "@adatechnology/game-urban/networks": [
+        "packages/game-urban/dist/networks/index.d.ts"
+      ],
       "@adatechnology/*": [
         "packages/*/dist/index.d.ts"
       ],
