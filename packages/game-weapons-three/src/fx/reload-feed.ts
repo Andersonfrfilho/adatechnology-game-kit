@@ -2,20 +2,11 @@ import type * as THREE_NS from 'three'
 import type { AnimationClipSpec, HandPose } from '@adatechnology/game-contracts'
 import data from '../data/reload-feed.json'
 import type { WeaponModel } from '../models'
-import { handFrame } from './hand-hold'
+import type { FeedSource } from './feed-source'
+import { blendPose, handFrame } from './hand-hold'
 
+export type { FeedItem, FeedSource } from './feed-source'
 type Three = typeof THREE_NS
-
-/** What the hand brings back from the body: a copy of the weapon's own magazine, a round, a speed loader (a ring of rounds), a belt box, a rocket, a fuel canister, an arrow (or a crossbow's bolt). */
-export type FeedItem = 'magazine' | 'round' | 'loader' | 'box' | 'rocket' | 'canister' | 'arrow'
-
-/** Where a reload takes what it loads from (`data/reload-feed.json`): the body's place, the hand that goes there, what it brings, and where it brings it. */
-export interface FeedSource {
-  readonly slot: string
-  readonly hand: 'L' | 'R'
-  readonly item: FeedItem
-  readonly receiver: { readonly anchor: string; readonly part: string | null }
-}
 
 /** The event of a clip that says where the hand is in its trip to the body: it leaves for the place (`fetch`), closes on the item (`grab`), puts it in (`seat`) and is back on the gun (`done`). */
 export const FEED_EVENT = 'feed'
@@ -65,14 +56,6 @@ const smooth = (x: number): number => {
   return k * k * (3 - 2 * k)
 }
 
-const mix = (THREE: Three, a: HandPose, b: HandPose, k: number): HandPose => {
-  const q = new THREE.Quaternion(...a.quaternion).slerp(new THREE.Quaternion(...b.quaternion), k)
-  return {
-    position: [a.position[0] + (b.position[0] - a.position[0]) * k, a.position[1] + (b.position[1] - a.position[1]) * k, a.position[2] + (b.position[2] - a.position[2]) * k],
-    quaternion: [q.x, q.y, q.z, q.w],
-  }
-}
-
 export type FeedPhase = 'approach' | 'fetch' | 'withdraw' | 'bring' | 'seat'
 
 export interface FeedPoses {
@@ -90,12 +73,12 @@ export interface FeedPoses {
 export function feedPoseOf(THREE: Three, times: FeedTimes, time: number, poses: FeedPoses): { pose: HandPose; phase: FeedPhase | null; carry: number | null } {
   const { base, receiver, arrival, pouch } = poses
   if (time >= times.done) return { pose: base, phase: null, carry: null }
-  if (time < times.fetch) return { pose: mix(THREE, base, receiver, smooth(time / (times.fetch * FEED_PATH.approach))), phase: 'approach', carry: null }
-  if (time < times.grab) return { pose: mix(THREE, receiver, pouch, smooth((time - times.fetch) / (times.grab - times.fetch))), phase: 'fetch', carry: null }
+  if (time < times.fetch) return { pose: blendPose(THREE, base, receiver, smooth(time / (times.fetch * FEED_PATH.approach))), phase: 'approach', carry: null }
+  if (time < times.grab) return { pose: blendPose(THREE, receiver, pouch, smooth((time - times.fetch) / (times.grab - times.fetch))), phase: 'fetch', carry: null }
   if (time < times.seat) {
     const along = (time - times.grab) / (times.seat - times.grab)
     const carry = smooth((along - FEED_PATH.dwell) / (1 - FEED_PATH.dwell))
-    return { pose: mix(THREE, pouch, arrival, carry), phase: carry > 0 ? 'bring' : 'withdraw', carry }
+    return { pose: blendPose(THREE, pouch, arrival, carry), phase: carry > 0 ? 'bring' : 'withdraw', carry }
   }
-  return { pose: mix(THREE, receiver, base, smooth((time - times.seat) / (times.done - times.seat))), phase: 'seat', carry: null }
+  return { pose: blendPose(THREE, receiver, base, smooth((time - times.seat) / (times.done - times.seat))), phase: 'seat', carry: null }
 }

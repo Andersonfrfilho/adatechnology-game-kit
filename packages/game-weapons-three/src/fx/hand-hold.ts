@@ -3,7 +3,7 @@ import { HAND_PALM } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 import type { WeaponModel } from '../models'
 import type { HandWork } from './hand-work'
-import type { FeedSource } from './reload-feed'
+import type { FeedSource } from './feed-source'
 
 /**
  * How the hands take a tool, in metres of the model. Constants of the grip (the thickness of a palm against the thing it holds), not of any weapon: the models say where their grip is.
