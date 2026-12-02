@@ -1,5 +1,411 @@
 # @adatechnology/game-destruction-three
 
+## 1.10.5
+
+### Patch Changes
+
+- Updated dependencies [8d2de71]
+  - @adatechnology/game-destruction@0.39.0
+
+## 1.10.4
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-audio@0.16.1
+  - @adatechnology/game-destruction@0.38.3
+  - @adatechnology/game-render-three@0.5.9
+  - @adatechnology/game-shapes@0.5.9
+  - @adatechnology/game-terrain@0.9.18
+  - @adatechnology/game-vfx-three@0.11.9
+
+## 1.10.3
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+- Updated dependencies [9405144]
+  - @adatechnology/game-audio@0.16.0
+  - @adatechnology/game-vfx@0.21.0
+  - @adatechnology/game-contracts@0.52.0
+  - @adatechnology/game-vfx-three@0.11.8
+  - @adatechnology/game-destruction@0.38.2
+  - @adatechnology/game-render-three@0.5.8
+  - @adatechnology/game-shapes@0.5.8
+  - @adatechnology/game-terrain@0.9.17
+
+## 1.10.2
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+  - @adatechnology/game-audio@0.15.15
+  - @adatechnology/game-destruction@0.38.1
+  - @adatechnology/game-render-three@0.5.7
+  - @adatechnology/game-shapes@0.5.7
+  - @adatechnology/game-terrain@0.9.16
+  - @adatechnology/game-vfx-three@0.11.6
+
+## 1.10.1
+
+### Patch Changes
+
+- 950fc0c: A física dá o mesmo resultado no Node 22 e no 24:
+
+  - A energia que a estrutura do móvel solta ao perder um pé agora sai direto da mudança (½ dᵀKd + dᵀ(Ku − L)), e não da diferença de dois potenciais grandes, cujos últimos dígitos mudavam com a ordem das somas e com a versão do Node.
+  - Uma lasca que escorregaria de uma quina para dentro de uma parede encosta nela e para.
+  - Uma lasca presa num vão mais estreito que ela fica presa no meio do vão, em vez de ser jogada de um lado para o outro.
+
+- e3e0eab: A long piece is at rest only when its far end has stopped too (`isStillMotion`: each corner of its box under the same 0.12 m/s as its middle, by the speed the corner really has), and while it is on the ground, slow at its middle but still swinging, it is kept awake in the engine: a 4.4 m table rocking back on two legs was put to sleep half-way, a leg in the air (0.49 to 3.96 degrees over). A piece whose frame was counted to go over but that the engine brought back to its feet is drawn with the sag it was counted to have, once it sleeps upright.
+- fd2ae21: Móvel que cede (spec 023): o que está empilhado em cima do que está no móvel passa a pesar nele (`restingOn` só contava a peça que encosta no tampo, então cinco caixotes davam a mesma flecha que dois), e o tampo de tábuas torce como uma superfície só: `PartSettlement` ganha `turn`, o giro da seção em cada ponto, que a conta do móvel já resolvia e não entregava, e `settlementAt` o soma à distância do ponto até a linha. Antes cada tábua era desenhada reta na altura do próprio meio, em degraus de 8 mm na ponta sem pé.
+- e02f71e: Uma lasca que pousa de ponta ou de quina girando em torno da linha do pé ao centro não sai mais voando: o chão para esse giro (e o que ele não deixa virar) sem passar a velocidade dele para o centro. Uma ripa de 1,73 m da sauna saía a 60 m/s e ia a 170 m.
+
+  A peça que se mexe guarda o seu deslocamento num vetor cheio (não mais `new Array(16).fill(0)`, que o V8 guarda com buracos): o código de matriz do three.js não perde mais a otimização no meio da cena, e a estante com mesa cai de ~800 para ~700 KB por quadro.
+
+- Updated dependencies [950fc0c]
+- Updated dependencies [eda6584]
+- Updated dependencies [e3e0eab]
+- Updated dependencies [e413bdc]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [1c62d58]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-destruction@0.38.0
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-shapes-three@0.5.1
+  - @adatechnology/game-terrain@0.9.15
+  - @adatechnology/game-audio@0.15.14
+  - @adatechnology/game-render-three@0.5.6
+  - @adatechnology/game-shapes@0.5.6
+  - @adatechnology/game-vfx-three@0.11.5
+
+## 1.10.0
+
+### Minor Changes
+
+- c418774: Plástico, papel, tecido, couro, borracha e chapa de metal quebram pela forma do material e não mais em caixas lisas: `SplitForm` ganha `plates` (plástico: placas de trincas retas e cantos vivos), `strips` (tecido, couro, borracha, papel: tiras rasgadas, com as pontas desfiadas e caídas) e `sheets` (aço, alumínio, cobre: pedaço de bordas rasgadas, dobrado num vinco), e o `FragmentSystem` desenha cada uma com formas compartilhadas (`fragment-shapes-thin.ts`). A forma vale só para o fragmento fino (o lado mais fino até um quarto do mais longo, `isThinFragment`): um bloco grosso de aço ou de plástico maciço continua bloco.
+
+### Patch Changes
+
+- 9dab642: Com o passo cortado no giro, o Jolt empurrava para fora de uma sobreposição n vezes mais rápido (a fração dele é por passo): um destroço feito dentro de um armário subia 0,4 m e
+  um galho cortado era jogado da árvore e quebrava no chão. A fração agora é dividida pelo corte, e o empurrão por segundo é o mesmo com ou sem ele. Uma peça dormindo
+  que perde uma parte (a porta de um armário) acorda o que estava sobre essa parte, que antes ficava dormindo no ar.
+- 9dab642: Uma lasca que chega de lado a um destroço acordado encontra o lado dele, como uma parede, e não é mais posta em cima do topo dele. Antes, uma lasca caindo ao lado dos destroços de
+  um sofá quebrado subia de topo em topo, de 0,3 a 1,3 m.
+- 7a446c4: Uma peça nascida dentro de outra (uma lasca de prateleira feita dentro de um livro, destroços soltos numa pilha) é afastada só ela: a que já estava ali fica onde a física a deixou.
+  Antes as duas eram afastadas, e o livro que viajava na estante caindo era empurrado 4 cm para dentro da lateral dela. Um amassado afunda a face atingida e não empurra mais
+  a face de trás para fora do corpo (o livro desenhado crescia 2 cm e entrava na estante deitada sobre ele), e amassado, furo e trinca são desenhados onde foram feitos no objeto,
+  não no ponto do mundo onde ele estava quando o mundo os fez (o livro já tinha voado dali quando o quadro os desenhava). Com isso, a 2000 N·s nenhum livro entra mais numa tábua
+  da estante (até 2,9 cm antes).
+- da7db57: O pilar armado é cortado quando nenhum bloco de uma faixa fica apoiado num bloco da faixa vizinha (tiros de cima tiram um bloco na frente e outro atrás, em alturas seguidas, e o concreto não passa mais a carga), não só quando a faixa inteira sai: o poste de entrada cai com tiros de fuzil disparados de pé na base. A marca assentada numa face curva tem os lados e os anéis calculados pelo tamanho dela e pela curva da face (contorno a menos de 0,2 mm de um círculo), com os triângulos da face separados numa grade para cada vértice testar só os que estão sob ele.
+- 61122e9: The drawing of a part cut through (a pole whose bars were all cut) ends where the world cut it: the `chip` event carries `severed` (the plane), and the renderer cuts the meshes and their solids there (`severGeometry`, `severSolids`), the section closed.
+- 9b4aa81: O que se apoia numa dobradiça plástica passa por todo o toco da parte cortada (todos os corpos fixos dela, mesmo os refeitos depois), não só pelo que está a 35 cm do corte: o poste com os vergalhões cortados no pé de 90 cm tomba em vez de ficar escorado no anel do topo do pé. O corpo fixo de um segundo sólido da mesma malha (chave com '+') responde pela parte que desenha.
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [a476260]
+- Updated dependencies [cde4203]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [7a446c4]
+- Updated dependencies [c418774]
+- Updated dependencies [9dab642]
+- Updated dependencies [da7db57]
+- Updated dependencies [61122e9]
+- Updated dependencies [b9a1ce3]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-destruction@0.37.0
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-shapes-three@0.5.0
+  - @adatechnology/game-physics@0.11.2
+  - @adatechnology/game-terrain@0.9.14
+  - @adatechnology/game-audio@0.15.13
+  - @adatechnology/game-render-three@0.5.5
+  - @adatechnology/game-shapes@0.5.5
+  - @adatechnology/game-vfx-three@0.11.4
+
+## 1.9.2
+
+### Patch Changes
+
+- c090e0b: O chão queimando só redesenha o pedaço quando a queima muda um passo visível (1/64 de fuligem, 1 mm de chão comido), não todo quadro; a chama não monta objeto por célula. O pedaço do chão se preenche sem fazer nada (sem `Math.hypot`, sem caminho de geometria nova dentro do laço), e o ladrilho do chão do motor físico não refaz séries, vistas e máscara a cada ladrilho.
+- 3e98ad6: Revisão do #681: o raio que nasce dentro de um vão só encontra a peça quando é bala, estilhaço ou corpo em voo (mira e oclusão ficam como antes, e o golden de fratura volta ao da main); a peça arremessada usa o mesmo raio de corpo em voo que a granada (`flyingBodyHit`); a marca assentada na face curva testa só os triângulos sob ela (cerca de 1.400 por marca em vez de 11 mil), reaproveita os temporários e não guarda a face depois de desenhar.
+- Updated dependencies [c090e0b]
+- Updated dependencies [3e98ad6]
+- Updated dependencies [991b2e8]
+  - @adatechnology/game-terrain@0.9.13
+  - @adatechnology/game-destruction@0.36.1
+  - @adatechnology/game-vfx@0.20.0
+  - @adatechnology/game-vfx-three@0.11.3
+
+## 1.9.1
+
+### Patch Changes
+
+- 3421cd0: A lajota partida pelas trincas colide pelos triângulos que desenha (`userData.collidesAsDrawn`). As peças que ficaram na parede colidem como são, e as que caíram não colidem mais. Antes, a colisão era recortada por caixas em volta das peças que saíram, e essas caixas tiravam pedaços das peças vizinhas que ficaram.
+- Updated dependencies [3421cd0]
+  - @adatechnology/game-vfx@0.19.0
+  - @adatechnology/game-vfx-three@0.11.2
+
+## 1.9.0
+
+### Minor Changes
+
+- ce48cb8: Furniture that loses a foot and stands on the ones left is drawn as its frame gives (spec 023, phase 3): `AssemblyFlex.settlement(id)` tells how far down each part hangs as a settlement line, and the renderer draws it through `SettlementView`, as it draws a part whose ground went down. The 4.4 m table held on three legs by two crates on its far end shows its legless corner 4 cm lower. The collision shape does not give yet. Only furniture whose frame can be told is drawn sagging: one with a part that holds of a material without `elastic` data (MDF, plywood, plastic: wardrobes, dressers, bookcases of board) still goes by the old rule and is drawn straight. What the ground took a part down by (`PartVis.settled`) and what its frame sagged by (`PartVis.sagged`) are drawn one over the other.
+
+### Patch Changes
+
+- Updated dependencies [ce48cb8]
+- Updated dependencies [ce48cb8]
+  - @adatechnology/game-destruction@0.36.0
+
+## 1.8.2
+
+### Patch Changes
+
+- 8a77a12: A body the kit asked to be swept (`continuous`) is not swept, before each fixed step, while it moves along with a moving body that is not swept and that it touches
+  (`settleSweeps`): Jolt sweeps a body against the others where they already are at the end of the step, so a thin board carried by the body it lies on (the back of a
+  bookcase torn off as the case falls onto it) was stopped where that body had already come to, and the body came on into it (a shelf 14 cm into the 2 cm back at 30
+  frames a second, the back left 35 cm up with a book in it). What moves across what it touches is still swept. Removes a debug line left in the plastic hinge.
+
+## 1.8.1
+
+### Patch Changes
+
+- 033113e: Peça de várias partes (estante, armário, box de chuveiro) só é varrida pelo motor (linear cast do Jolt) enquanto anda num passo fixo mais que três quartos da espessura dela inteira. Antes toda peça era varrida o tempo todo, e o Jolt mede um corpo composto pela parte mais fina: a estante de tábuas de 2 cm era varrida como se tivesse 2 cm a cada passo da queda, e entre dois corpos varridos que se tocam (a estante e os livros nela) o Jolt leva um até o encontro sem resposta. A estante parava de ir para onde caía e seguia girando, e o fundo e as tábuas passavam pelos livros (14 a 17 cm). Peça de uma parte só (livro, puxador, lasca) continua varrida sempre, como antes.
+
+  O chão padrão do motor (onde o host não diz a superfície) passa a ter o amortecimento de rolamento que o kit promete para um piso duro (`GROUND_ROLLING_DAMPING`, 0,3/s), como no solver leve. Antes só o amortecimento da própria peça a freava: um cano de aço solto do chuveiro rolava mais de 8 s no piso.
+
+  Peça cuja última parte desenhada se foi (quebrou, virou cinza ou derreteu) sai do motor. Antes ela mantinha o corpo, a caixa do que tinha sido, sem nada desenhado: o fundo da estante caída de frente ficava 26 cm no ar sobre os livros já quebrados.
+
+- 872bbaa: A fumaça, o pó e o vapor param nos sólidos do host e passam só pelos furos: `VfxWorld.solid(id, query)` recebe o mundo sólido, e a fumaça de uma explosão nasce do lado da carga. O renderizador de destruição declara o mundo de destruição (`world.raycast`, que passa onde as unidades saíram).
+- dfd7de2: Padrão de entrada sob AK e M32 na casa completa: o pé do poste é o próprio pilar, a granada não atravessa mais o poste, os estilhaços de uma granada que explode no buraco cortam o aço, e as marcas seguem a superfície curva.
+
+  - game-interactables: `castWithMember` (com `wrapsMember` e `endsMember`): o colar e o pé ou o topo desenhados num trecho de pilar são a mesma concretagem dele.
+  - game-destruction: balas e estilhaços que cruzam uma gaiola nua (`stripped`) cortam as barras que atingem; ela segura pelo que sobra e, sem barras, cai o que estava sobre ela. `RaycastOptions.body` — o raio de um corpo em voo bate no miolo atrás do cobrimento que saiu e nos vergalhões de pé na faixa cortada; o raio que começa dentro de um buraco (uma carga que explode ali) encontra a peça a partir de onde sai.
+  - game-destruction-three: a marca (furo, lasca, sombra do vão) numa face curva é assentada sobre ela, sem sair da silhueta.
+  - game-test-room: o voo das granadas e foguetes usa `body: true`.
+
+- Updated dependencies [872bbaa]
+- Updated dependencies [1a70d56]
+- Updated dependencies [dfd7de2]
+- Updated dependencies [ab8be54]
+  - @adatechnology/game-vfx@0.18.0
+  - @adatechnology/game-contracts@0.48.0
+  - @adatechnology/game-destruction@0.35.0
+  - @adatechnology/game-vfx-three@0.11.1
+  - @adatechnology/game-audio@0.15.12
+  - @adatechnology/game-render-three@0.5.4
+  - @adatechnology/game-shapes@0.5.4
+  - @adatechnology/game-terrain@0.9.12
+
+## 1.8.0
+
+### Minor Changes
+
+- b0a9d3a: Móvel que perde um pé cede como o material e a construção dele mandam (spec 023). `assemblyFlex` resolve a estrutura do móvel (flexão e torção das peças pelo `MaterialDef.elastic`, rigidez dos parafusos pela EN 1995-1-1) e diz para onde o peso foi e que giro a energia solta começa; o renderer usa isso no lugar do empurrão fixo de 1 rad/s. Mesa longa tomba, mesa curta balança e fica, contrapeso na ponta oposta segura. Um corpo que começa a cair devagar não é mais posto para dormir no meio da queda. `MassProperties.inertia` passa a ser opcional (os momentos da forma na massa dada).
+
+### Patch Changes
+
+- Updated dependencies [b0a9d3a]
+  - @adatechnology/game-destruction@0.34.0
+  - @adatechnology/game-physics@0.11.1
+
+## 1.7.8
+
+### Patch Changes
+
+- d265c25: O que está parado em cima de um objeto que vira peça vai junto com ele: uma churrasqueira ou caixa pesada em cima de uma mesa que perdeu um pé desce com a mesa, em vez de ficar parada no ar segurando o tampo (`releaseRiders` no renderer).
+- 56c5fac: O farelo que continua caindo depois que um tijolo sai da parede vem da borda que ficou de pé em cima do vão, não do meio do buraco; e cada fio de farelo para assim que o que ele soltava não existe mais (um tiro ou granada depois levou aquele pedaço).
+
+## 1.7.7
+
+### Patch Changes
+
+- a079380: A lajota quebra como piso: o tiro solta só as duas ou três peças da fratura em volta do ponto (a cerâmica volta a fazer cratera do tamanho do tiro no mundo, não o bloco de 12 cm), as trincas correm para fora do furo entre as peças que ficam, abrindo um fio com o biscoito à mostra, e o que cai é exatamente cada peça que saiu (`Fragment.outline`), não uma caixa ou um caco qualquer.
+- Updated dependencies [a079380]
+  - @adatechnology/game-contracts@0.47.1
+  - @adatechnology/game-destruction@0.33.3
+
+## 1.7.6
+
+### Patch Changes
+
+- 5146696: Revestimento colado (lajota de piso, rodapé, azulejo, calçada) quebra por uma regra só, pelo material: a cerâmica não faz cratera sob o tiro, o pedaço do tamanho dela onde o tiro pega sai inteiro, em cacos de tamanhos variados; a explosão quebra a placa pela resistência dela própria (o apoio a segura de dobrar, não de quebrar), e o círculo que ela quebra fica em volta do pé da carga no plano da placa. O desenho da placa quebrada segue trincas (Voronoi semeado por placa), com bordas em todo ângulo e o biscoito na espessura, não quadrados da grade.
+- 5146696: O tiro acerta o destroço: um tijolo que a explosão jogou (voando ou caído) recebe o tiro no ponto, é empurrado dali e, se o tiro tem a energia que o material pede para quebrar (`world.breakJoules`, a mesma regra das unidades da parede), quebra em pedaços do material; menos que isso, lasca um caco. Antes o tiro atravessava o destroço como se ele não existisse (o mundo de destruição não guarda destroço). Novos: `DestructionRenderer.debrisOnRay` e `strikeDebris`.
+- Updated dependencies [5146696]
+- Updated dependencies [5146696]
+  - @adatechnology/game-destruction@0.33.2
+
+## 1.7.5
+
+### Patch Changes
+
+- af6b0b0: Fogo e fumaça voltam a ser os volumes facetados do Lab (`VfxRendererOptions.puffStyle`, padrão `faceted`; `soft` mantém as esferas translúcidas).
+  O fogo ganha altura (`FireOptions.height`, `FireBody`) e as peças de um objeto que queimam juntas são um fogo só, da altura do corpo (`BodyFires`).
+- ba6dbbc: Tiro na lajota do rodapé abre um furo de verdade nela (a malha da placa é recortada, os lados do furo no biscoito da cerâmica, e o que sobra colide como desenhado), em vez do anel bege com centro escuro colado na face. Na parede que a brecha da casa desenha, o tiro não ganha mais o anel laranja de cratera por cima do reboco: a brecha desenha a cratera.
+- Updated dependencies [af6b0b0]
+- Updated dependencies [ba6dbbc]
+  - @adatechnology/game-vfx-three@0.11.0
+  - @adatechnology/game-vfx@0.17.0
+  - @adatechnology/game-destruction@0.33.1
+
+## 1.7.4
+
+### Patch Changes
+
+- 9c5ff84: O caco que bate numa face é posto para fora dela pelo próprio tamanho, mas nunca atravessando o que está atrás dentro desse alcance (a folha de livro entre o livro e a tábua da estante): num vão mais estreito que ele, fica no meio do vão.
+- Updated dependencies [32696c4]
+  - @adatechnology/game-destruction@0.33.0
+
+## 1.7.3
+
+### Patch Changes
+
+- a2bf6b3: A parede furada continua com corpo de física: a brecha da casa lista as caixas do que sobrou da parede (`userData.drawnSolids`) e o renderizador as usa no lugar da malha que a brecha escondeu. Uma granada jogada depois de um tiro não atravessa mais a parede.
+- 90056ac: Poste de entrada: o corte a 30% rompe o aço na sala, o toco chumbado não tomba por uma cratera ao lado e o ramal pende ou rompe pelo material.
+
+  - game-destruction: a bala que entra pela faixa cortada de um pilar acha as células que saíram olhando um décimo de milímetro para dentro da peça, e não na face, que fica na borda das células (com o poste longe da origem, o arredondamento a punha fora e os tiros nunca chegavam ao aço). Novo `MaterialDef.tension` (`elasticGPa`, `ultimateMPa`) para aço, cobre e alumínio.
+  - game-destruction-three: `checkUndermined` respeita o que o mundo diz estar chumbado (`fixedInPlace`), como os outros caminhos que soltam peça.
+  - game-interactables: `solveSpan`, `hangTail`, `spanStrength` e `polylineLength`: fio lançado entre dois pontos (catenária do comprimento lançado, tração nas pontas, ruptura pelo material); `wires[].span`.
+  - game-interactables-three: `createSpanWire` desenha esse fio e o reescreve no lugar quando uma ponta se move.
+  - game-interactables-household: o ramal do padrão é multiplexado de alumínio 2 × 10 mm²; o do gato, cobre 2 × 4 mm².
+
+- Updated dependencies [90056ac]
+  - @adatechnology/game-destruction@0.32.0
+
+## 1.7.2
+
+### Patch Changes
+
+- 70df74e: A granada e o foguete estouram na parede já furada: o filtro de raios do motor não dá mais a parede como coberta quando a brecha a redesenha, e o projétil voa com a largura do corpo dele (centro e borda), não como uma linha.
+
+## 1.7.1
+
+### Patch Changes
+
+- 3f79642: O tiro volta a acertar a parede depois do primeiro furo: a malha que a brecha da casa escondeu não conta mais como a superfície desenhada da parte (`Visuals.drawnElsewhere`); a forma da parte fica valendo, como antes.
+
+## 1.7.0
+
+### Minor Changes
+
+- dec8998: Uma peça quebra nos sólidos de que é feita, não na caixa que os envolve. `PartSpec.solids` (contrato) lista os sólidos da peça no espaço dela (as tábuas de um
+  armário, as almofadas e a estrutura de um sofá, as fiadas de uma churrasqueira); o plano de fragmentos corta cada um com a sua parte do orçamento, e nenhum
+  fragmento sai do ar entre eles. Tábua sem veio (MDF, parede de plástico, chapa) racha a partir do ponto atingido em placas irregulares (`shard`), nunca em
+  retângulos de corte reto; espuma (`splitForm: 'granules'`) rasga em pedaços do seu tamanho, não em lajes da espessura da almofada. Furo em metal mostra o anel
+  de aço nu em volta (a marca `dent` da família metal, que o renderer ignorava). `PartDestruction.units` (interactables) diz a alvenaria de uma peça; a churrasqueira
+  e a lareira da casa são de tijolo maciço assentado, e o tiro derruba tijolos onde acerta.
+
+  O fogo e a fumaça têm estilo configurável: `RendererOptions.fireStyle` (`'volumetric'`, o padrão, ou `'particles'`) vale para as partes que queimam e para os
+  lugares que um host mantém em chamas com `renderer.burnAt(key, point, radius, seconds)` / `stopBurn(key)` (mancha de combustível, zona do molotov, chão em chamas),
+  que antes a sala e o kit-defaults desenhavam com partículas por quadro. A placa de uma tábua sem veio fica dentro da tábua (girada, não invade a vizinha).
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+  - @adatechnology/game-destruction@0.31.0
+  - @adatechnology/game-audio@0.15.11
+  - @adatechnology/game-render-three@0.5.3
+  - @adatechnology/game-shapes@0.5.3
+  - @adatechnology/game-terrain@0.9.11
+  - @adatechnology/game-vfx-three@0.10.15
+
+## 1.6.0
+
+### Minor Changes
+
+- 87d8077: Os objetos da casa fazem o que o spec deles diz. `TestableItem.controls` (contrato novo, `ItemControls`) dá a cada objeto os controles dele; o
+  `createObjectControls` do game-interactables monta esses controles a partir dos dados do objeto (aparelhos, torneiras, descarga, queimadores e os novos
+  `ObjectSpec.uses`: programa com tempo, pôr o que está na mão, esvaziar, encher pote, fazer 1 ou 2), num mundo próprio alimentado pela rede (tomada e água).
+  O `createControlsView` do game-interactables-three desenha o estado (tela da TV no canal, nível dos potes, o que ficou no vaso). A TV liga e troca de canal,
+  a máquina de lavar lava e seca com a porta fechada e recebe a roupa da mão pela porta aberta, as pias abrem a torneira, o vaso tem descarga e 1 ou 2, as
+  lixeiras recebem o lixo da mão e esvaziam, a casinha tem pote de ração e de água para encher, a churrasqueira acende e recebe a comida na grelha, a caixa de
+  correio fica fixa no chão (abrir não a derruba) e a porta do box abre um vão do tamanho do corpo (72 cm).
+
+  Na sala de teste, o menu U lista os controles do objeto (os indisponíveis em cinza, com o motivo), "Guardar na bolsa" só aparece quando o objeto cabe na
+  mochila agora (peso, volume e comprimento contra o que ela já leva, `Inventory.canTake` novo do game-items) e "Empurrar" só no que fica no chão para ser
+  empurrado (`pushable`). O E com mais de uma ação no objeto mirado abre a escolha por prioridade (abrir/usar antes de pegar, pegar antes de empurrar), a
+  primeira já marcada; com uma só, faz direto. Empurrar vira escolha: E de novo solta. O passo do jogador para fora de algo que entrou no corpo (uma porta que
+  abre sobre ele) não é mais recusado pela sobreposição de que ele está saindo (`stepOut`): a porta aberta sobre o jogador o faz recuar e abre inteira.
+  `FluidWorld.decant` (game-fluids) despeja de um recipiente num pote que não é do mundo de líquidos.
+  A porta de um objeto fixo aberta deixa de parar o jogador onde ficava fechada: a sala guardava a caixa do objeto até ele se mexer inteiro (as partes que se
+  mexem dentro dele não contavam); agora a parte que se mexe (porta, tampa, registro) mede de novo o objeto na sala e no mundo físico
+  (`DestructionRenderer.markPartsMoved`, novo). Com isso o jogador entra no box pela porta aberta. O que passa por cima da cabeça (o trilho de cima da porta do box) também não soma mais com o piso baixo
+  (a borda do box) numa parede da altura dos dois: o jogador sobe a borda e passa sob o trilho.
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+  - @adatechnology/game-audio@0.15.10
+  - @adatechnology/game-destruction@0.30.5
+  - @adatechnology/game-render-three@0.5.2
+  - @adatechnology/game-shapes@0.5.2
+  - @adatechnology/game-terrain@0.9.10
+  - @adatechnology/game-vfx-three@0.10.14
+
+## 1.5.0
+
+### Minor Changes
+
+- ea223fd: The test room watches the player's feet: the first time they are more than 30 cm under the floor it logs a failed check (`player_fell`) with where, how deep, the engine's ground tile under the feet (`DestructionRenderer.groundTileAt`: none, slab or field, updates since laid, dirty, pending), what the body stood on, the stance, whether it was knocked down, its vertical speed and the frame's steps. Explosion lines in the log now say where it went off (x, z).
+
+## 1.4.0
+
+### Minor Changes
+
+- db33f2b: A piece in the hand is a body of its own mass pulled toward the hand by the hand's strength (`engine-hold.ts`, `HOLD_NEWTONS`, `holdForceOf`), no longer a kinematic body: a can taken from a pantry no longer throws the pantry, and what the held piece meets feels only its weight and an arm's quickness. `DestructionRenderer.loadOn(objectId)` gives the weight resting on a piece (`engine-load.ts`), and the test room's hands count it: a chair under a wardrobe is pinned (`hud.pinned`) instead of lifting the wardrobe.
+
+### Patch Changes
+
+- e3b2b15: A lasca leve que encosta de lado em algo cujo topo fica acima da base dela (o assento de uma poltrona ao lado do sofá de onde o retalho saiu) bate na lateral e
+  quica como numa parede, em vez de ser erguida para cima daquele topo: o chão dela é medido por um raio que sai do centro, e um topo abaixo do centro e acima da
+  base era lido como chão, topo após topo (0,55 m na sala). A queda não muda, e a lasca que nasce dentro de algo continua sendo erguida para fora.
+- Updated dependencies [20d17af]
+- Updated dependencies [573f20a]
+  - @adatechnology/game-destruction@0.30.4
+  - @adatechnology/game-contracts@0.45.0
+  - @adatechnology/game-audio@0.15.9
+  - @adatechnology/game-render-three@0.5.1
+  - @adatechnology/game-shapes@0.5.1
+  - @adatechnology/game-terrain@0.9.9
+  - @adatechnology/game-vfx-three@0.10.13
+
+## 1.3.2
+
+### Patch Changes
+
+- d88f78c: A lasca leve (papel, farpa, caco) passa a saber das peças soltas que se mexem. O mundo de destruição é avisado de onde cada peça está antes dos estilhaços
+  perguntarem o que há embaixo e à frente, e cada peça que andou no passo entra como `movers` do `FragmentSystem`: a lasca dentro da caixa dela mede o chão a
+  cada passo, o caminho dela é varrido como a peça o vê (o painel do fundo de uma estante que tomba encontra a folha e a leva junto, não passa por ela), a que
+  dormia ali acorda no mesmo passo, e a que fica sem espaço entre a peça e o que a segura é esmagada e some (`FragmentSystem.crushed` conta). O chão guardado de
+  uma lasca é medido de novo quando ela anda metade do próprio tamanho, duas lascas na mesma altura sobre o mesmo chão se empilham pela ordem em que nasceram (a mais nova deita na mais antiga, sem face no mesmo plano) e lado a lado no ar não seguram uma à outra, a lasca lenta ainda
+  encontra o lado do que está de pé, e `surfaceAt` não confunde mais uma folha deitada num tampo com uma lasca nascida dentro dele. A lasca que desce com o centro no fio de algo mais estreito que ela (a folha na lombada de um livro em pé) vira e escorrega para fora, em vez de ficar equilibrada no ar.
+
+## 1.3.1
+
+### Patch Changes
+
+- 1089cc5: Destroço leve deita conforme o tamanho: no chão, o tombo sai do peso sobre o pé (torque m·g × alavanca sobre a inércia em torno do pé), o quique é um impulso no ponto de contato com a inércia real do fragmento e só quica o que subiria mais que 5% da sua menor meia-espessura. Sem taxa fixa de 7/s nem limiar de 0,6 m/s no chão; sobre outro destroço (pilha) as regras continuam as de antes.
+- b875820: A lasca apoiada em várias outras fica parada quando o centro dela está sobre a área onde ela toca as outras (o polígono de apoio, como um corpo em repouso), e não só
+  quando está sobre uma delas: atravessada sobre o vão entre duas, ou sobre três em volta do centro, ela não treme mais de um lado para o outro. A pilha de lascas some de
+  cima para baixo: a de baixo espera a de cima sumir, e nada cai quando a lasca de baixo vai embora. A peça feita só de cilindros (o registro de um chuveiro) rola com
+  resistência de rolagem e para, como a peça redonda.
+- 54fe72b: O empurrão que começa a queda do que ficou sem pé ou sem chão (`goOverIfBalanced`, `checkUndermined`) não cria mais energia. O ponto do empurrão de
+  `goOverIfBalanced` é medido a partir do centro em volta do qual o impulso gira a peça (`PieceSystem.centerOf`), não do centro das caixas desenhadas: a mesa
+  de 4,4 m deitada de lado era empurrada com um braço de 2,25 m onde o alcance é 1,17 m. E a velocidade do empurrão deixa de ser 0,6 m/s fixos: é
+  0,13·√(g·h), h a altura do centro sobre o chão dos pés (número de Froude constante), então a fração da queda que ele dá é a mesma em todo tamanho. O 0,13 dá
+  os 0,6 m/s de antes no centro mais alto do catálogo (pérgola, 2,06 m): nenhuma peça no tamanho do catálogo é empurrada mais forte; as baixas, mais devagar
+  (uma cama, 0,26 m/s).
+- Updated dependencies [0ff8c0d]
+  - @adatechnology/game-destruction@0.30.3
+
 ## 1.3.0
 
 ### Minor Changes

@@ -32,6 +32,21 @@ export type Quality = 'low' | 'medium' | 'high'
 /** Why the renderer made a bound object a piece on its own (`RendererOptions.onLoosened`). */
 export type LoosenCause = 'blast' | 'apart' | 'ground'
 
+/** A piece of debris a ray met (`DestructionRenderer.debrisOnRay`): its id (`impulse`, `strikeDebris`), the point on the ray and how far along it. */
+export interface DebrisRayHit {
+  readonly object: string
+  readonly point: Vec3
+  readonly distance: number
+}
+
+/** A round on a piece of debris (`DestructionRenderer.strikeDebris`): where and which way it went, the energy it carried (J) and the push it gave (N·s). */
+export interface DebrisBlow {
+  readonly point: Vec3
+  readonly direction: Vec3
+  readonly energy: number
+  readonly impulse: Vec3
+}
+
 /** What a sound key carries besides the point and the volume: the named explosion and its size, how enclosed it was, how long a leak lasts. */
 export interface SoundDetail {
   /** An impact or a break: the keys to try before the key itself, most specific first (material and blow, material, family and blow, family). */
@@ -50,6 +65,9 @@ export interface SoundDetail {
   readonly fuel?: 'wood' | 'fabric' | 'plastic' | 'gas' | 'liquid'
 }
 
+/** How the renderer draws fire and smoke (`RendererOptions.fireStyle`). */
+export type FireStyle = 'volumetric' | 'particles'
+
 export interface RendererOptions {
   /** What steps the loose pieces; required, so a host never ends up on the kit's solver by forgetting it. See `PieceSystemOptions.physics`. */
   physics: PiecePhysics
@@ -64,6 +82,11 @@ export interface RendererOptions {
   world: DestructionWorld
   /** `low` halves particle and fragment budgets and skips vertex dents on meshes over 20k vertices (default `medium`). */
   quality?: Quality
+  /**
+   * How fire and its smoke are drawn, for the parts that burn and the places a host keeps on fire (`burnAt`): `volumetric` (the default), the effects world's fire of
+   * rolling flames and smoke volumes; `particles`, flat flame and smoke sprites let off each frame (cheaper, for a low-end target or a stylised game).
+   */
+  fireStyle?: FireStyle
   /** Upper bound of live fragment meshes (default 160; oldest fade first). */
   maxFragments?: number
   /**
@@ -376,12 +399,21 @@ export interface DestructionRenderer {
   makePiece(objectId: string, options?: MakePieceOptions): Piece
   /** The host moved the root of a bound object by hand (a teleport): its transform goes to the world on the next `update`, even for a piece asleep. */
   markMoved(objectId: string): void
+  /**
+   * The host moved parts of an object inside its root (a door opened by hand, a tap's handle by its clip): what the object collides as is measured again on the next look,
+   * so a door swung open no longer stops a body where it stood closed. The root's own moves are seen on their own; the moves of parts inside it are not.
+   */
+  markPartsMoved(objectId: string): void
   /** The mass of a piece changed (a liquid drunk or leaked out): the physics body follows, and a round one turns by the moment of what is left in it. */
   setPieceMass(objectId: string, mass: number): void
   pieces(): Piece[]
   /** What lies in the disc looks at the ground again (`groundAt` changed under it: a crater, a heap). */
   wakeRegion(x: number, z: number, radius: number): void
   piece(objectId: string): Piece | null
+  /** The weight resting on the piece now (kg) and what makes it, all the stack above it: the hands that take the piece take that too. Nothing for an object that is no piece. */
+  loadOn(objectId: string): PieceLoad
+  /** The engine's ground tile under (x, z): what a body there stands on (`GroundTileInfo`). */
+  groundTileAt(x: number, z: number): GroundTileInfo
   /**
    * World boxes (`[minX, minY, minZ, maxX, maxY, maxZ]`) of the meshes of the object still drawn (of one part, with `partId`): what is broken, burned out or came off is not in
    * them. Empty when nothing is left.
@@ -401,6 +433,16 @@ export interface DestructionRenderer {
   setHostSolids(id: string, source: (() => readonly HostSolid[]) | null): void
   /** Push a piece (throws, blasts). */
   impulse(objectId: string, impulse: Vec3, point?: Vec3): void
+  /**
+   * The first piece of debris a ray meets within `maxDistance` (a brick a blast threw, flying or lying): the destruction world does not hold debris, so a round asks here what it
+   * strikes before the world. Null when the ray meets none.
+   */
+  debrisOnRay(origin: Vec3, direction: Vec3, maxDistance: number): DebrisRayHit | null
+  /**
+   * A round strikes a piece of debris (`debrisOnRay`): its push (`impulse`, N·s) moves the piece from the point, and a round with the energy to break the piece's material
+   * (`hits.ballistic.unitJoules` per kg of it) breaks it there into smaller pieces; less chips a bit off it. Returns whether it broke.
+   */
+  strikeDebris(object: string, blow: DebrisBlow): boolean
   /** What each rule of the kit that moves a piece by itself (`KIT_RULE`) gave the pieces it pushed, against their own fall (see `onKitEnergy`). */
   kitEnergy(): KitRuleTally[]
   /** Integrate fragments, pieces and particles; apply pending visual changes. Call once per frame after `world.update`. */
@@ -435,6 +477,13 @@ export interface DestructionRenderer {
    * `destruction.prefit` and `destruction.settled-batch`. Registering one attaches it: its work leaves `update`; unregistering gives it back. Asking changes nothing.
    */
   deferredQueues?(): readonly DeferredQueueRegistration[]
+  /**
+   * Keeps the place `key` on fire at `point` (`radius` metres) for `seconds` more: a burning fuel stain, a fire zone, a patch of burning ground. Call it again (every frame
+   * or now and then) to keep it burning; it goes out once `seconds` pass without a call, or on `stopBurn`. Drawn in `RendererOptions.fireStyle`, the volumetric fire by default.
+   */
+  burnAt(key: string, point: Vec3, radius: number, seconds: number): void
+  /** Puts out the place `key` lit by `burnAt` at once. */
+  stopBurn(key: string): void
   /** Emit particles directly (muzzle flashes, extinguisher foam, tool sparks). */
   emit(kind: DebrisKind | 'fire' | 'flash' | 'foam', point: Vec3, normal: Vec3, count: number, speed?: number): void
   /**
@@ -488,3 +537,19 @@ export interface SpecFromObjectResult {
 }
 
 export type { Quat, Vec3 }
+
+/** What rests on a piece (`DestructionRenderer.loadOn`): kilograms and the object ids of the stack above it, nearest first. */
+export type PieceLoad = { readonly kg: number; readonly objectIds: readonly string[] }
+
+/**
+ * The engine's ground tile under a point (`DestructionRenderer.groundTileAt`): `none` where no tile is laid (nothing to stand on), a level `slab` at `level`, or a height
+ * `field`; how many engine updates ago it was laid (null with none), whether the ground under it changed and waits to be read again (`dirty`) and whether the ground
+ * worker is making it (`pending`).
+ */
+export type GroundTileInfo = {
+  readonly kind: 'none' | 'slab' | 'field'
+  readonly level: number | null
+  readonly updatesAgo: number | null
+  readonly dirty: boolean
+  readonly pending: boolean
+}

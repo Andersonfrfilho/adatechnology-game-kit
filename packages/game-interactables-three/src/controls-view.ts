@@ -1,0 +1,210 @@
+/**
+ * What an object's controls show on its drawing (`createObjectControls` of game-interactables): the picture of a screen that is on, on its channel; what is in each
+ * bowl, to its level; what a body left in a basin. Everything is drawn from the spec's data (`DeviceSpec.display`, `BowlSpec`, `BasinSpec.soils`), as children of
+ * the object's drawing, a few millimetres off the faces they stand on (CLAUDE.md §13), and released with `discardObject3D` when the object goes.
+ */
+import type { BasinContent, BasinDrainState, BasinSpec, ObjectControlsState, ObjectSpec } from '@adatechnology/game-interactables'
+import { discardObject3D } from '@adatechnology/game-shapes-three'
+
+import { createScreen } from './screen'
+import type { Screen } from './screen'
+import type { CanvasFactory, ThreeLib, ThreeNS } from './types'
+
+export interface ControlsViewOptions {
+  readonly spec: ObjectSpec
+  /** The object's drawing (object-local frame). */
+  readonly root: ThreeNS.Object3D
+  /** Where the screens' canvases are made. */
+  readonly document: CanvasFactory
+}
+
+export interface ControlsView {
+  /** Brings the drawing in line with the controls' state and runs the pictures by `dt` seconds. */
+  update(state: ObjectControlsState, dt: number): void
+  dispose(): void
+}
+
+const FOOD = 0x7a5a30
+const WATER = 0x5f8fb0
+const URINE = 0xd8c040
+const FECES = 0x5a3a1c
+/** Metres a fill stands over the face it lies on, and how far over the basin's floor what a body leaves floats. */
+const LIFT = 0.002
+const SOIL_DEPTH = 0.03
+const PAPER = 0xf2f0ea
+/** What one basin with a trap can show of what is in it at once (the rest waits for the next to go). */
+const MAX_CONTENTS = 12
+/** Streaks of the swirl on the water, turning with it (`BasinDrainState.turned`): their count and the arc each covers. */
+const SWIRL_STREAKS = 3
+const SWIRL_ARC = Math.PI * 0.9
+
+interface Drawn {
+  readonly object: ThreeNS.Object3D
+  apply(state: ObjectControlsState, dt: number): void
+}
+
+function screensOf(THREE: ThreeLib, options: ControlsViewOptions, screens: Screen[]): Drawn[] {
+  return (options.spec.devices ?? []).flatMap((device): Drawn[] => {
+    if (device.kind !== 'screen' || !device.display) return []
+    const screen = createScreen(THREE, { document: options.document })
+    screens.push(screen)
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(device.display.w, device.display.h), screen.material)
+    plane.position.set(device.display.center[0], device.display.center[1], device.display.center[2])
+    plane.name = `screen_${device.id}`
+    plane.visible = false
+    const apply = (state: ObjectControlsState, dt: number): void => {
+      const lit = state.screens.find((s) => s.device === device.id)
+      plane.visible = !!lit
+      screen.setOn(!!lit)
+      if (lit && lit.channel !== screen.channel) screen.setChannel(lit.channel)
+      screen.update(dt)
+    }
+    return [{ object: plane, apply }]
+  })
+}
+
+function bowlsOf(THREE: ThreeLib, spec: ObjectSpec): Drawn[] {
+  return (spec.bowls ?? []).map((bowl) => {
+    const material = new THREE.MeshStandardMaterial({ color: bowl.holds === 'water' ? WATER : FOOD, roughness: bowl.holds === 'water' ? 0.15 : 0.9 })
+    const fill = new THREE.Mesh(new THREE.CylinderGeometry(bowl.radius, bowl.radius, 1, 20), material)
+    fill.name = `bowl_${bowl.id}`
+    fill.visible = false
+    const apply = (state: ObjectControlsState): void => {
+      const share = Math.min(1, (state.bowls[bowl.id] ?? 0) / bowl.capacity)
+      const height = Math.max(0.001, bowl.depth * share)
+      fill.visible = share > 0
+      fill.scale.set(1, height, 1)
+      fill.position.set(bowl.center[0], bowl.center[1] + LIFT + height / 2, bowl.center[2])
+    }
+    return { object: fill, apply }
+  })
+}
+
+function soilsOf(THREE: ThreeLib, spec: ObjectSpec): Drawn[] {
+  return (spec.basins ?? [])
+    .filter((basin) => basin.soils && !basin.drain)
+    .map((basin) => {
+      const radius = Math.min(basin.to[0] - basin.from[0], basin.to[2] - basin.from[2]) * 0.3
+      const lump = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 8), new THREE.MeshStandardMaterial({ color: FECES, roughness: 0.95 }))
+      const tint = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.6, radius * 1.6, 0.004, 20), new THREE.MeshStandardMaterial({ color: URINE, transparent: true, opacity: 0.55 }))
+      const x = (basin.from[0] + basin.to[0]) / 2
+      const z = (basin.from[2] + basin.to[2]) / 2
+      lump.scale.set(1, 0.5, 0.7)
+      lump.position.set(x, basin.from[1] + radius * 0.25 + LIFT, z)
+      tint.position.set(x, basin.from[1] + SOIL_DEPTH, z)
+      const soil = new THREE.Group()
+      soil.name = `soil_${basin.id}`
+      soil.add(lump, tint)
+      soil.visible = false
+      const apply = (state: ObjectControlsState): void => {
+        const now = state.soil[basin.id] ?? 'clean'
+        soil.visible = now !== 'clean'
+        lump.visible = now === 'feces'
+      }
+      return { object: soil, apply }
+    })
+}
+
+/** A lump of what a body left (brown, longer than wide), a wad of paper (white) or a tint of urine: one mesh per kind, set per content. */
+function contentMesh(THREE: ThreeLib, kind: BasinContent['kind']): ThreeNS.Mesh {
+  if (kind === 'paper') return new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), new THREE.MeshStandardMaterial({ color: PAPER, roughness: 1 }))
+  if (kind === 'urine') return new THREE.Mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshStandardMaterial({ color: URINE, transparent: true, opacity: 0.45, depthWrite: false }))
+  const lump = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.07, 4, 8), new THREE.MeshStandardMaterial({ color: FECES, roughness: 0.95 }))
+  return lump
+}
+
+/**
+ * What is in a basin with a trap (`BasinSpec.drain`, a toilet), where its drain puts it: afloat on the water, turning with the swirl and going down to the trap's
+ * mouth at the bottom of the bowl; the swirl itself as pale streaks turning on the water. The water's level is the drain's; the water is the host's liquid.
+ */
+function drainOf(THREE: ThreeLib, basin: BasinSpec): Drawn {
+  const group = new THREE.Group()
+  group.name = `drain_${basin.id}`
+  const cx = (basin.from[0] + basin.to[0]) / 2
+  const cz = (basin.from[2] + basin.to[2]) / 2
+  const radius = Math.min(basin.to[0] - basin.from[0], basin.to[2] - basin.from[2]) / 2
+  const pool = new Map<BasinContent['kind'], ThreeNS.Mesh[]>()
+  const take = (kind: BasinContent['kind'], used: Map<BasinContent['kind'], number>): ThreeNS.Mesh => {
+    const list = pool.get(kind) ?? []
+    pool.set(kind, list)
+    const at = used.get(kind) ?? 0
+    used.set(kind, at + 1)
+    let mesh = list[at]
+    if (!mesh) {
+      mesh = contentMesh(THREE, kind)
+      mesh.name = `content_${kind}_${at}`
+      list.push(mesh)
+      group.add(mesh)
+    }
+    mesh.visible = true
+    return mesh
+  }
+  const streakMaterial = new THREE.MeshBasicMaterial({ color: 0xeaf4f8, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })
+  const streaks = Array.from({ length: SWIRL_STREAKS }, (_, i) => {
+    const inner = radius * (0.15 + i * 0.22)
+    const streak = new THREE.Mesh(new THREE.RingGeometry(inner, inner + radius * 0.1, 24, 1, 0, SWIRL_ARC), streakMaterial)
+    streak.rotation.x = -Math.PI / 2
+    streak.name = `swirl_${i}`
+    group.add(streak)
+    return streak
+  })
+  /** Meshes of each kind used by this drawing, and the state drawn last: the drain hands the same state back while its water is still. */
+  const used = new Map<BasinContent['kind'], number>()
+  let drawn: BasinDrainState | undefined
+  const apply = (state: ObjectControlsState): void => {
+    const drain = state.drains?.[basin.id]
+    if (drain === drawn) return
+    drawn = drain
+    for (const list of pool.values()) for (const mesh of list) mesh.visible = false
+    if (!drain) return
+    const surface = basin.from[1] + drain.level
+    streakMaterial.opacity = Math.min(0.55, drain.swirl * 0.7)
+    for (let i = 0; i < streaks.length; i++) {
+      const streak = streaks[i] as ThreeNS.Mesh
+      streak.visible = drain.swirl > 0.05
+      streak.position.set(cx, surface + LIFT, cz)
+      // the inner streaks turn faster, as water closing in on the trap does
+      streak.rotation.z = drain.turned * (1 + (SWIRL_STREAKS - 1 - i) * 0.3) + (i * Math.PI * 2) / SWIRL_STREAKS
+    }
+    used.clear()
+    for (let i = 0; i < Math.min(MAX_CONTENTS, drain.contents.length); i++) {
+      const c = drain.contents[i] as BasinContent
+      if (c.kind === 'object') continue
+      const mesh = take(c.kind, used)
+      // from the surface down to the trap's mouth at the bottom of the bowl, closing in on the axis as it goes
+      const y = surface + (basin.from[1] - surface) * c.depth
+      const r = radius * 0.8 * c.radius
+      if (c.kind === 'urine') {
+        mesh.scale.setScalar(radius * 0.9)
+        mesh.rotation.set(-Math.PI / 2, 0, 0)
+        mesh.position.set(cx, surface + LIFT * 2, cz)
+        continue
+      }
+      mesh.position.set(cx + Math.cos(c.angle) * r, y - (c.depth === 0 ? 0.006 : 0), cz + Math.sin(c.angle) * r)
+      mesh.rotation.set(Math.PI / 2, 0, c.angle)
+    }
+  }
+  return { object: group, apply }
+}
+
+export function createControlsView(THREE: ThreeLib, options: ControlsViewOptions): ControlsView {
+  const group = new THREE.Group()
+  group.name = 'controls-view'
+  options.root.add(group)
+  const screens: Screen[] = []
+  const drained = (options.spec.basins ?? []).filter((basin) => basin.drain).map((basin) => drainOf(THREE, basin))
+  const drawn = [...screensOf(THREE, options, screens), ...bowlsOf(THREE, options.spec), ...soilsOf(THREE, options.spec), ...drained]
+  for (const d of drawn) group.add(d.object)
+  let disposed = false
+  return {
+    update(state, dt) {
+      for (const d of drawn) d.apply(state, dt)
+    },
+    dispose() {
+      if (disposed) return
+      disposed = true
+      for (const screen of screens) screen.dispose()
+      discardObject3D(group)
+    },
+  }
+}

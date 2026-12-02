@@ -1,5 +1,100 @@
 # @adatechnology/game-vehicles-proving
 
+## 0.4.15
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-runtime@0.3.17
+  - @adatechnology/game-vehicles-driving@0.4.1
+
+## 0.4.14
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+- Updated dependencies [9405144]
+  - @adatechnology/game-vehicles-driving@0.4.0
+  - @adatechnology/game-contracts@0.52.0
+  - @adatechnology/game-runtime@0.3.16
+
+## 0.4.13
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+  - @adatechnology/game-runtime@0.3.15
+  - @adatechnology/game-vehicles-driving@0.3.13
+
+## 0.4.12
+
+### Patch Changes
+
+- Updated dependencies [e413bdc]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-runtime@0.3.14
+  - @adatechnology/game-vehicles-driving@0.3.12
+
+## 0.4.11
+
+### Patch Changes
+
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [7a446c4]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-physics@0.11.2
+  - @adatechnology/game-runtime@0.3.13
+  - @adatechnology/game-vehicles-driving@0.3.11
+
+## 0.4.10
+
+### Patch Changes
+
+- Updated dependencies [1a70d56]
+  - @adatechnology/game-contracts@0.48.0
+  - @adatechnology/game-runtime@0.3.12
+  - @adatechnology/game-vehicles-driving@0.3.10
+
+## 0.4.9
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+  - @adatechnology/game-runtime@0.3.11
+  - @adatechnology/game-vehicles-driving@0.3.9
+
+## 0.4.8
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+  - @adatechnology/game-runtime@0.3.10
+  - @adatechnology/game-vehicles-driving@0.3.8
+
+## 0.4.7
+
+### Patch Changes
+
+- Updated dependencies [573f20a]
+  - @adatechnology/game-contracts@0.45.0
+  - @adatechnology/game-runtime@0.3.9
+  - @adatechnology/game-vehicles-driving@0.3.7
+
 ## 0.4.6
 
 ### Patch Changes

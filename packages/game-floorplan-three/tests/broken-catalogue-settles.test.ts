@@ -5,6 +5,7 @@ import { createDestructionRenderer } from '@adatechnology/game-destruction-three
 import { describe, expect, it } from 'vitest'
 
 import { furnitureSpec } from '../src'
+import { UNSETTLED_DEBT as KNOWN } from './helpers/broken-checks'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
 
@@ -17,24 +18,6 @@ const WATCH = 1
 const MOVED = 1e-3
 /** A loose piece faster than this (m/s plus rad/s) while watched is not at rest. */
 const AWAKE = 0.05
-
-/**
- * The pieces of the catalogue that still leave something moving `SETTLED` s after they were broken, and what: debt found when this test was written, which only goes down
- * (14 then; 9 since the big debris became rigid bodies, spec 020). A piece fixed leaves the list; a new piece never enters it. The 'debris' left is one defect: splinters
- * of centimetres in a pile, moved by the light physics, that slide off one another without end; which pieces show it shifts with the order the splinters are thrown in
- * (the kennel came in as five others went out), so the count is what is held, not the names.
- */
-const KNOWN: Readonly<Record<string, string>> = {
-  armchair: 'debris',
-  armchair_high: 'debris',
-  console_table: 'debris',
-  doghouse: 'debris',
-  nightstand: 'debris',
-  shower: 'piece',
-  shower_large: 'piece',
-  sofa_2seat: 'debris',
-  washbasin: 'debris',
-}
 
 const catalog = defaultFurnitureCatalog()
 const types = [...new Set(catalog.map((entry) => entry.type))]
@@ -95,11 +78,13 @@ function unsettled(type: string): string | null {
 }
 
 describe('every piece of furniture of the catalogue, broken to the end', () => {
-  it(`nothing of it still moves ${SETTLED} s later (but the debt counted in KNOWN, which only goes down)`, () => {
+  it(`nothing of it still moves ${SETTLED} s later (but the debt counted in KNOWN, which only goes down)`, async () => {
     const found: Record<string, string> = {}
     for (const type of types) {
       const what = unsettled(type)
       if (what) found[type] = what
+      // the whole catalogue is a minute of steps: the worker reads vitest's replies between two pieces, or vitest gives up on it after 60 s
+      await new Promise<void>((resolve) => setImmediate(resolve))
     }
     expect(found).toEqual(KNOWN)
   })

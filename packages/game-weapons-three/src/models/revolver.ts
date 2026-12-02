@@ -1,5 +1,6 @@
 import type { ModelKit } from './kit'
 import { heatify } from './kit'
+import { placeSight } from './sight'
 import { buildPythonRevolver } from './revolver-python'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
 
@@ -36,8 +37,10 @@ export function buildRevolver(kit: ModelKit, options: ModelOptions): BuiltModel 
   heatify(parts.glow, cylinderX(group, 0.0088, barrel, metal, 0.112 + barrel / 2, 0.009, 0, 18))
   box(group, barrel * 0.92, 0.015, 0.013, metal, 0.112 + barrel * 0.46, -0.005, 0)
   cylinderX(group, 0.004, 0.005, M.hole, 0.112 + barrel + 0.0015, 0.009, 0, 12)
-  box(group, 0.012, 0.009, 0.004, M.dark, 0.112 + barrel - 0.008, 0.021, 0, -0.3)
-  box(group, 0.012, 0.006, 0.012, M.dark, 0.105, 0.031, 0)
+  parts.sights = [
+    placeSight(kit, group, group, { length: 0.012, height: 0.009, width: 0.004, material: M.dark, x: 0.112 + barrel - 0.008, tilt: -0.3 }).mesh,
+    placeSight(kit, group, group, { length: 0.012, height: 0.006, width: 0.012, material: M.dark, x: 0.105 }).mesh,
+  ]
   const hammer = kit.pivot(group, 0.036, 0.018, 0)
   box(hammer, 0.01, 0.02, 0.008, M.dark, -0.004, 0.008, 0, 0.45)
   parts.hammer = hammer

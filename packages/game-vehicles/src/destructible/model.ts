@@ -13,6 +13,8 @@ import type { DamageZone, HeadlightLens, VehicleContext, VehicleKit, VehicleLamp
 import { clamp, strHash } from '../util'
 import { strayLampsOf } from '../stray-lamps'
 import { supportSpanOf } from './support-span'
+import { CABIN_PARTS } from '../cabin-part'
+import type { CabinPart } from '../cabin-part'
 import type { ArmourLevel } from './armour'
 
 /** What a part is, which decides its material, its joint and what happens when it comes off. */
@@ -42,6 +44,8 @@ export type PartRole =
   | 'steering'
   | 'shocks'
   | 'hitch'
+  | 'seat'
+  | 'trim'
   | 'other'
 
 /** An axis-aligned box in `c.vehicle` coordinates (+x front, +y up, +z right). */
@@ -242,6 +246,29 @@ function strayLampBox(c: BuildContext, lamp: VehicleLamp, inverse: Matrix4): Loc
     }
   }
   return { center: [0, 1, 2].map((i) => (lo[i]! + hi[i]!) / 2) as Vec3, size: [0, 1, 2].map((i) => hi[i]! - lo[i]! + 2 * STRAY_LAMP_MARGIN) as Vec3 }
+}
+
+/** A seat with its frame and rails, and the dashboard with the column and the console (kg); what wrecks either (joules: neither comes off the floor to a round or a blow). */
+const SEAT_KG = 16
+const TRIM_KG = 22
+const CABIN_HP = 60000
+
+/** The box of the meshes the interior marked as one kind of cabin furniture, and how many seats' worth of meshes it holds (the cushions). */
+function cabinBox(c: BuildContext, part: CabinPart, inverse: Matrix4): { box: LocalBox; count: number } | null {
+  const lo = [Infinity, Infinity, Infinity]
+  const hi = [-Infinity, -Infinity, -Infinity]
+  let meshes = 0
+  ;(c.vehicle as Object3D).traverse((o) => {
+    if (o.userData.cabin !== part || !(o as Mesh).isMesh) return
+    const b = paneBox(c, o as Mesh, inverse)
+    meshes++
+    for (let i = 0; i < 3; i++) {
+      lo[i] = Math.min(lo[i]!, b.center[i]! - b.size[i]! / 2)
+      hi[i] = Math.max(hi[i]!, b.center[i]! + b.size[i]! / 2)
+    }
+  })
+  if (!meshes) return null
+  return { box: { center: [0, 1, 2].map((i) => (lo[i]! + hi[i]!) / 2) as Vec3, size: [0, 1, 2].map((i) => hi[i]! - lo[i]!) as Vec3 }, count: Math.max(1, c.seatTops.length) }
 }
 
 function paneBox(c: BuildContext, pane: Mesh, inverse: Matrix4): LocalBox {
@@ -776,6 +803,25 @@ export function buildVehicleModel(kit: VehicleKit, c: VehicleContext, options: M
       default:
         break
     }
+  }
+  // the cabin's furniture, from the meshes the interior marked: the seats (cloth over foam) and the trim (dashboard, wheel, console)
+  for (const kindOfPart of Object.keys(CABIN_PARTS) as CabinPart[]) {
+    const box = cabinBox(c, kindOfPart, inverse)
+    if (!box) continue
+    const seat = kindOfPart === 'seat'
+    const part = add({
+      id: CABIN_PARTS[kindOfPart].id,
+      role: seat ? 'seat' : 'trim',
+      name: t(`cabin.${CABIN_PARTS[kindOfPart].id}`),
+      material: CABIN_PARTS[kindOfPart].material,
+      box: box.box,
+      mass: seat ? SEAT_KG * box.count : TRIM_KG,
+      hp: CABIN_HP,
+      ignitionC: CABIN_PARTS[kindOfPart].ignitionC,
+      visual: false,
+      tags: ['cabin'],
+    })
+    join(part.id, hubId, 'bolt')
   }
   void has
   // the fluids the mechanical parts hold in a real car, when the vehicle did not give them their own

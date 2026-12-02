@@ -4,7 +4,7 @@
  * An `ItemDef` is a real-world thing (a can of beans, a hammer, a jacket) with its true size and weight; the rest of the fields are optional groups that
  * only the categories that need them fill (nutrition for food, protection for clothing, carry for bags). Units: metres, kilograms, litres, days.
  */
-import type { BodySlot, SealSpec } from '@adatechnology/game-contracts'
+import type { BodySlot, ItemTool, SealSpec } from '@adatechnology/game-contracts'
 import type { ItemDef as BaseItemDef } from '@adatechnology/game-interactables'
 
 import type { RecipeDef } from './recipe-types'
@@ -28,6 +28,30 @@ export interface Durability {
   amount?: number
   /** Source qualifier when the amount alone is not enough (for example the voltage of a battery). */
   per?: string
+}
+
+/** How what an item spends is measured: grams (a bar, a paste) or millilitres (a liquid). */
+export type ConsumableUnit = 'g' | 'ml'
+/** The shape of what is spent: a `bar` wears down on every face, a `liquid` or `paste` drops inside a package that keeps its size. */
+export type ConsumableForm = 'bar' | 'liquid' | 'paste'
+
+/** What an item spends at each use (`consumable.ts`): what it holds new, one use's dose and the packaging's weight. */
+export interface ConsumableSpec {
+  readonly form: ConsumableForm
+  readonly unit: ConsumableUnit
+  /** What it holds when new, in `unit`. */
+  readonly amount: number
+  /** What one use takes, in `unit`; an action may ask for its own. */
+  readonly dose: number
+  /** Kilograms of the packaging (the bottle, the tube) with nothing left; 0 for a bar. */
+  readonly emptyKg: number
+  /** Kilograms per litre of a liquid or paste; water's 1 when missing. */
+  readonly density?: number
+}
+
+/** What is left of a consumable item, in its `unit`. */
+export interface ConsumableState {
+  readonly remaining: number
 }
 
 /** Id of a place where items turn up (house, hospital, farm...). Places are a registry: a pack or the game declares the ones it uses. */
@@ -81,6 +105,8 @@ export interface ItemDef extends BaseItemDef {
   /** Litres. Derived from `size` when the pack does not give it. */
   volume?: number
   durability?: Durability
+  /** What it spends at each use (soap, shampoo, toothpaste): read by `takeDose`. */
+  consumable?: ConsumableSpec
   /** Days to spoil at room temperature. */
   shelfLife?: number
   portions?: number
@@ -98,9 +124,16 @@ export interface ItemDef extends BaseItemDef {
   carry?: { capacityKg: number; weightReduction: number; quickSlots: number; wheels?: boolean }
   /** Id of the weapon in the arsenal when the item is also one. */
   weapon?: string
-  /** Id of the liquid (`game-fluids`) when the item holds one. */
-  fluid?: { liquid: string; liters: number }
+  /**
+   * Id of the liquid (`game-fluids`) when the item holds one, and how much. An item that spends its liquid (`consumable` of form `liquid`, a bottle of detergent) says
+   * the volume once, in the consumable: `liters` is left out and `itemFluid` reads it from there.
+   */
+  fluid?: { liquid: string; liters?: number }
+  /** What it holds to the brim when it is a vessel (a bucket, a cup); `fluid` is what it holds now. */
+  container?: { readonly capacityLiters?: number }
   uses?: readonly string[]
+  /** What it works as for an object's uses (`ITEM_TOOLS` of game-contracts): a `plunger` pumps a clogged toilet. */
+  tools?: readonly ItemTool[]
   finds?: { places: readonly PlaceTag[] }
   /** Battery-like items: share of the charge lost per month. */
   charge?: { lossPerMonth: number }

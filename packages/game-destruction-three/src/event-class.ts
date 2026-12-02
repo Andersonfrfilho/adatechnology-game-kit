@@ -21,6 +21,7 @@ export const EVENT_CLASS = {
   stage: 'structural',
   dent: 'structural',
   bend: 'structural',
+  yield: 'structural',
   spall: 'structural',
   drip: 'structural',
   leak: 'structural',

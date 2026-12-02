@@ -1,6 +1,6 @@
 import type * as THREE_NS from 'three'
 import type { DrawnCollider, WorkerCoordinator } from '@adatechnology/game-contracts'
-import { hullOf, hullPlanKind, leavesOf, newHullPlan, planHulls, unitsOf } from '@adatechnology/game-vehicles'
+import { hullOf, hullPlanKind, isFinishDetail, leavesOf, newHullPlan, planHulls, unitsOf } from '@adatechnology/game-vehicles'
 import type { HullPlan, HullPlanJob, HullPlanPiece, HullPlanResult, PartDef, VehicleDestructible } from '@adatechnology/game-vehicles'
 
 import { addTriangle, colliderOf, soupOf } from './collider-fit'
@@ -26,6 +26,10 @@ const PART_SPAN = 2 ** 30
 const JOB_NUMBERS_PER_CALL = 200_000
 /** Triangles of work a call may do (placing triangles in pieces, gathering a piece); what is left waits for the next call. */
 const DEFAULT_BUDGET = Infinity
+/** Metres a drawn vertex moves before the colliders take its shape again (they are coarsened to a centimetre: `createVehicleColliders`). */
+const FOLLOW_TOLERANCE = 0.001
+/** Of a pose matrix (rotation terms and metres alike): a ten-thousandth of a radian, a tenth of a millimetre. */
+const MATRIX_TOLERANCE = 1e-4
 
 type Three = typeof THREE_NS
 
@@ -108,10 +112,12 @@ interface Piece {
 /**
  * Whether `mesh` is a drawn part of the vehicle under `stop` (`c.vehicle`): visibility walks only up to `stop` so `createVehicleLod` hiding the full group to draw the fused
  * copy (`vehicle-lite`) does not drop every collider and force a full rebuild when the car unfuses. Static-batch copies (`noSurfaceRay`) are skipped for the same reason as
- * `surfaceRay`: the parts they copy are already here.
+ * `surfaceRay`: the parts they copy are already here. A cabin's lining under the roof (`userData.liner`, the headliner) is not one either: the roof's
+ * shell over it is what the car collides with there. Nor is a finish detail of the body (a shut line, a character fold, a moulding: `isFinishDetail`,
+ * a shut line marked `userData.doorSeam`, or the gap round a panel that opens, `userData.gap`): drawn but not hulled, the panel under it carries the collision.
  */
 const isDrawn = (mesh: THREE_NS.Mesh, stop: THREE_NS.Object3D): boolean => {
-  if (!mesh.isMesh || !mesh.geometry || mesh.userData.ghost || mesh.userData.helper) return false
+  if (!mesh.isMesh || !mesh.geometry || mesh.userData.ghost || mesh.userData.helper || mesh.userData.liner || mesh.userData.doorSeam || mesh.userData.gap || isFinishDetail(mesh)) return false
   if (!mesh.geometry.getAttribute('position')) return false
   for (let node: THREE_NS.Object3D | null = mesh; node; node = node.parent) {
     if (node.visible === false || node.userData.noSurfaceRay) return false
@@ -159,8 +165,12 @@ const pieceOfJob = (key: string, piece: Piece): HullPlanPiece => ({ key, vertice
 /** What the one hull of a solid part was made from: its pieces and how many times each was made. */
 const signatureOfSolid = (members: readonly Piece[]): string => members.map((piece) => `${piece.key}.${piece.version}`).join(',')
 
+/**
+ * Whether a mesh's pose is still the one its pieces were made from, within `MATRIX_TOLERANCE`: a hood easing to its stop never lands (it creeps by 1e-14 a frame, forever),
+ * and the pieces, coarsened to a centimetre, would be made again every call for nothing. The pose they were made from is kept, so a slow creep adds up and is taken.
+ */
 const sameMatrix = (a: readonly number[], b: ArrayLike<number>): boolean => {
-  for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false
+  for (let i = 0; i < 16; i++) if (Math.abs(a[i]! - (b[i] as number)) > MATRIX_TOLERANCE) return false
   return true
 }
 
@@ -259,24 +269,39 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
     return true
   }
 
-  /** What a dent changed: the pieces holding a triangle with a vertex that moved. */
+  // what `follow` works with, kept between calls: a lamp that melts or a tyre that sags moves its vertices a little every frame
+  const movedPieces = new Set<number>()
+  let changedVertices = new Uint8Array(0)
+  /**
+   * What a dent changed: the pieces holding a triangle with a vertex that moved more than `FOLLOW_TOLERANCE` since the colliders last took it. A shape that creeps (a lamp
+   * melting by micrometres a frame) is taken again each millimetre it adds up, not every frame.
+   */
   const follow = (entry: MeshEntry, position: THREE_NS.BufferAttribute | THREE_NS.InterleavedBufferAttribute): void => {
     const array = entry.positions
-    const moved = new Set<number>()
-    const changed = new Uint8Array(array.length / 3)
-    for (let i = 0; i < array.length; i++) {
-      if (array[i] === entry.snapshot[i]) continue
-      isDamaged = true
-      changed[Math.floor(i / 3)] = 1
+    const vertices = array.length / 3
+    if (changedVertices.length < vertices) changedVertices = new Uint8Array(vertices)
+    const changed = changedVertices
+    changed.fill(0, 0, vertices)
+    let any = false
+    for (let v = 0; v < vertices; v++) {
+      const i = v * 3
+      if (Math.abs((array[i] as number) - entry.snapshot[i]!) <= FOLLOW_TOLERANCE && Math.abs((array[i + 1] as number) - entry.snapshot[i + 1]!) <= FOLLOW_TOLERANCE && Math.abs((array[i + 2] as number) - entry.snapshot[i + 2]!) <= FOLLOW_TOLERANCE) continue
+      changed[v] = 1
+      any = true
       entry.snapshot[i] = array[i] as number
+      entry.snapshot[i + 1] = array[i + 1] as number
+      entry.snapshot[i + 2] = array[i + 2] as number
     }
+    entry.version = (position as THREE_NS.BufferAttribute).version
+    if (!any) return
+    isDamaged = true
+    movedPieces.clear()
     const index = entry.indexArray
     for (let t = 0; t < entry.triangles; t++) {
       const a = index ? (index[t * 3] as number) : t * 3, b = index ? (index[t * 3 + 1] as number) : t * 3 + 1, c = index ? (index[t * 3 + 2] as number) : t * 3 + 2
-      if (changed[a] || changed[b] || changed[c]) moved.add(entry.pieceOf[t] as number)
+      if (changed[a] || changed[b] || changed[c]) movedPieces.add(entry.pieceOf[t] as number)
     }
-    entry.version = (position as THREE_NS.BufferAttribute).version
-    touch(entry, moved)
+    touch(entry, movedPieces)
   }
 
   const read = (mesh: THREE_NS.Mesh, owner: string | null, budget: { left: number }): void => {
@@ -306,13 +331,17 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
     if ((position as THREE_NS.BufferAttribute).version !== entry.version) follow(entry, position)
   }
 
+  // the corners of the triangle `rebuild` is adding (addTriangle reads them and keeps none): one tuple for all, not one per triangle
+  const corners: [number, number, number] = [0, 0, 0]
   const rebuild = (piece: Piece, budget: { left: number }): void => {
     const soup = soupOf()
     for (const entry of piece.entries) {
       for (const t of entry.chunks.get(piece.key) ?? []) {
         const index = entry.indexArray
         budget.left--
-        const corners: [number, number, number] = index ? [index[t * 3] as number, index[t * 3 + 1] as number, index[t * 3 + 2] as number] : [t * 3, t * 3 + 1, t * 3 + 2]
+        corners[0] = index ? (index[t * 3] as number) : t * 3
+        corners[1] = index ? (index[t * 3 + 1] as number) : t * 3 + 1
+        corners[2] = index ? (index[t * 3 + 2] as number) : t * 3 + 2
         if (isNotDrawn(entry.positions, corners)) continue
         addTriangle(soup, entry, entry.positions, corners, entry.matrix)
       }
@@ -323,6 +352,65 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
     piece.dirty = false
   }
 
+  // what `make` works with on every call, kept between calls: a car whose state changes every update (burning) asks for its pieces every update, and building these
+  // maps and sets anew for each of its hundreds of meshes was most of what a call allocated, with nothing to make again
+  const partState = new Map<string, Readonly<{ status: string; group: number }>>()
+  /** The call that last saw each mesh claimed by a part, and last found it drawn: a stamp instead of a set built per call. */
+  const claimedAt = new WeakMap<THREE_NS.Mesh, number>()
+  const liveAt = new WeakMap<THREE_NS.Mesh, number>()
+  const liveMeshes: THREE_NS.Mesh[] = []
+  const liveOwners: (string | null)[] = []
+  let liveCount = 0
+  let stamp = 0
+  let walkedPart = ''
+  let walkRoot: THREE_NS.Object3D = frame
+  const isGone = (id: string): boolean => {
+    const part = partState.get(id)
+    const isOff = part !== undefined && (GONE.has(part.status) || part.group !== 0)
+    if (isOff) isDamaged = true
+    return isOff
+  }
+  const addLive = (mesh: THREE_NS.Mesh, owner: string | null): void => {
+    liveAt.set(mesh, stamp)
+    liveMeshes[liveCount] = mesh
+    liveOwners[liveCount] = owner
+    liveCount++
+  }
+  // the traversal callbacks are made once: `walkedPart` and `walkRoot` say what the walk is of
+  const claimPartMesh = (node: THREE_NS.Object3D): void => {
+    const mesh = node as THREE_NS.Mesh
+    if (claimedAt.get(mesh) === stamp) return
+    claimedAt.set(mesh, stamp)
+    if (!isGone(walkedPart) && isDrawn(mesh, walkRoot)) addLive(mesh, walkedPart)
+  }
+  const claimShellMesh = (node: THREE_NS.Object3D): void => {
+    const mesh = node as THREE_NS.Mesh
+    if (claimedAt.get(mesh) !== stamp && isDrawn(mesh, walkRoot)) addLive(mesh, null)
+  }
+  const dropUnseen = (entry: MeshEntry, mesh: THREE_NS.Mesh): void => {
+    if (liveAt.get(mesh) === stamp) return
+    release(entry)
+    entries.delete(mesh)
+  }
+
+  // the pieces of one `make` call, walked with `forEach` and one callback (a `for of` over the map's entries made an array per piece in every call)
+  let made: DrawnCollider[] = []
+  let makeBudget = { left: 0 }
+  const collectPiece = (piece: Piece, key: number): void => {
+    if (piece.entries.size === 0) {
+      pieces.delete(key)
+      return
+    }
+    if (piece.dirty) {
+      if (makeBudget.left <= 0) pending = true
+      else rebuild(piece, makeBudget)
+    }
+    if (piece.collider && !(isGone(piece.part) && isShown.get(piece.part))) {
+      made.push(piece.collider)
+      shown.push(piece)
+    }
+  }
+
   const make = (): DrawnCollider[] => {
     // `vehicle.vehicle` is replaced on `reset()`: reading it each call follows the live vehicle instead of the disposed one
     const root = vehicle.vehicle.vehicle as THREE_NS.Object3D
@@ -330,54 +418,28 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
     root.updateWorldMatrix(true, true)
     toFrame.copy(frame.matrixWorld).invert()
     toVehicle.copy(root.matrixWorld).invert()
-    const state = new Map(vehicle.state().parts.map((part) => [part.id, part]))
-    const isGone = (id: string): boolean => {
-      const part = state.get(id)
-      const isOff = part !== undefined && (GONE.has(part.status) || part.group !== 0)
-      if (isOff) isDamaged = true
-      return isOff
-    }
+    // the model's parts are fixed: each call writes over the same keys
+    for (const part of vehicle.state().parts) partState.set(part.id, part)
     const budget = { left: options.budget ?? DEFAULT_BUDGET }
     pending = false
-    const live = new Map<THREE_NS.Mesh, string | null>()
-    const claimed = new Set<THREE_NS.Mesh>()
+    stamp++
+    liveCount = 0
+    walkRoot = root
     for (const part of vehicle.model.parts) {
-      for (const object of vehicle.objectsOf(part.id)) {
-        object.traverse((node) => {
-          const mesh = node as THREE_NS.Mesh
-          if (claimed.has(mesh)) return
-          claimed.add(mesh)
-          if (!isGone(part.id) && isDrawn(mesh, root)) live.set(mesh, part.id)
-        })
-      }
+      walkedPart = part.id
+      for (const object of vehicle.objectsOf(part.id)) object.traverse(claimPartMesh)
     }
-    root.traverse((node) => {
-      const mesh = node as THREE_NS.Mesh
-      if (!claimed.has(mesh) && isDrawn(mesh, root)) live.set(mesh, null)
-    })
-    for (const [mesh, entry] of entries) {
-      if (live.has(mesh)) continue
-      release(entry)
-      entries.delete(mesh)
-    }
-    for (const [mesh, owner] of live) read(mesh, owner, budget)
-    const out: DrawnCollider[] = []
+    root.traverse(claimShellMesh)
+    entries.forEach(dropUnseen)
+    for (let index = 0; index < liveCount; index++) read(liveMeshes[index]!, liveOwners[index]!, budget)
+    // the meshes this call held: let go of them past the count, so a mesh that left the car is not kept alive by the list
+    liveMeshes.length = liveCount
+    liveOwners.length = liveCount
+    made = []
     shown = []
-    for (const [key, piece] of pieces) {
-      if (piece.entries.size === 0) {
-        pieces.delete(key)
-        continue
-      }
-      if (piece.dirty) {
-        if (budget.left <= 0) pending = true
-        else rebuild(piece, budget)
-      }
-      if (piece.collider && !(isGone(piece.part) && isShown.get(piece.part))) {
-        out.push(piece.collider)
-        shown.push(piece)
-      }
-    }
-    return out
+    makeBudget = budget
+    pieces.forEach(collectPiece)
+    return made
   }
 
   const nameOf = (piece: Piece): string => `${piece.part}#${piece.key % PART_SPAN}`

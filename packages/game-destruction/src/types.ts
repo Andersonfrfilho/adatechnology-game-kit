@@ -11,6 +11,7 @@
  */
 
 import type {
+  PartSettlement,
   CarryHands,
   BallisticExtras,
   ShelterOptions,
@@ -27,6 +28,7 @@ import type {
   MaterialId,
   ObjectState,
   PartState,
+  SurfaceLayer,
   Quat,
   RayHit,
   HitResult,
@@ -81,6 +83,7 @@ export type {
   PartSpec,
   PartState,
   PartStatus,
+  PartSolid,
   PartUnits,
   Quat,
   RayHit,
@@ -125,19 +128,21 @@ export interface MaterialThermal {
 }
 
 /**
- * How a wood-based material comes apart (`MaterialDef.splitForm`): `slivers` (solid wood: pointed splinters of many sizes along the grain, with
- * ragged ends), `plies` (plywood: thin splinters, and the veneer sheets peel apart in layers), `granules` (MDF, particle board: no grain, crumbly
- * lumps and dust).
+ * How a material comes apart (`MaterialDef.splitForm`): `slivers` (solid wood: pointed splinters of many sizes along the grain, with
+ * ragged ends), `plies` (plywood: thin splinters, and the veneer sheets peel apart in layers), `granules` (no grain: MDF and particle board in crumbly
+ * lumps and dust, foam torn into lumps), `plates` (rigid plastic and paper: flat pieces cut by straight cracks with sharp corners), `strips` (cloth, leather,
+ * rubber: ribbons torn along the threads, frayed at the ends and sagging), `sheets` (sheet metal: jagged pieces bent along a fold, never broken flat).
  */
-export type SplitForm = 'slivers' | 'plies' | 'granules'
+export type SplitForm = 'slivers' | 'plies' | 'granules' | 'plates' | 'strips' | 'sheets'
 
 /** What one kind of blow does to a material where it lands (`MaterialDef.hits`). */
 export interface MaterialHit {
   /**
    * Pieces torn out at the point hit: `splinters` (solid wood, plywood: long thin pieces along the grain), `lumps` (pressed fibre such as MDF:
-   * short crumbly pieces) or `none`. A round tears them out of the exit (and one in three out of the entry), a blow out of the face it lands on.
+   * short crumbly pieces; tufts of foam), `strips` (cloth: long thin strips torn along the cut) or `none`. A round tears them out of the exit (and one in
+   * three out of the entry), a blow out of the face it lands on.
    */
-  tear?: 'splinters' | 'lumps' | 'none'
+  tear?: 'splinters' | 'lumps' | 'strips' | 'none'
   /** Joules per torn piece (default 150). A blow weaker than one piece's worth tears nothing; a round always tears at least one. */
   tearJoules?: number
   /**
@@ -202,6 +207,11 @@ export interface MaterialDef {
    */
   splitForm?: SplitForm
   /**
+   * A cellular material (foam), mostly air between its cell walls: a round that goes through a part of it leaves only the energy it took to cross it, as through a
+   * hollow shell, and does not shred the part. Default false.
+   */
+  cellular?: boolean
+  /**
    * Thickness of one sheet, in metres, for a material that comes in sheets (paper). A `tear` part much thicker than a sheet is a stack of them (a book,
    * a ream, a magazine) and comes apart as thin loose scraps (`Fragment.inner` for the pages) instead of slabs as thick as the part.
    */
@@ -252,6 +262,34 @@ export interface MaterialDef {
    * turn on the bending model of beams and slabs (`tensileMPa`). See `MaterialStrength`.
    */
   strength?: MaterialStrength
+  /** How the material carries a pull along its length, as a wire or a cable does (`MaterialTension`). */
+  tension?: MaterialTension
+  /** How stiff the material is: what a frame of parts of it gives by under its weight (`assemblyFlex`). Without it a part of the material is taken as rigid. See `MaterialElastic`. */
+  elastic?: MaterialElastic
+}
+
+/**
+ * Elastic moduli of a material, for the give of a frame of parts (spec 023; the source of each value is in its table 1). Wood is far stiffer along the grain than across
+ * it: red oak 12 / 1.42 / 1.02, loblolly pine 12.3 / 1.17 / 1.0 (Wood Handbook, tables 5-1 and 5-3); steel 200 / 77, aluminium 69 / 26, soda-lime glass 70 / 29.
+ */
+export interface MaterialElastic {
+  /** Modulus of elasticity in GPa: of an isotropic material, or along the grain of wood. */
+  alongGPa: number
+  /** Modulus of elasticity across the grain in GPa (wood); default `alongGPa`. */
+  acrossGPa?: number
+  /** Shear modulus in GPa: what the twist of a bar or a board is held by. */
+  shearGPa: number
+}
+
+/**
+ * Real tensile properties of a material drawn as a wire or a cable: a span hung between two points stretches by `elasticGPa` once it is pulled straight, and snaps
+ * where its stress passes `ultimateMPa`. Hard-drawn copper 117 / 250, aluminium conductor (1350-H19) 69 / 170, mild steel strand 200 / 400.
+ */
+export interface MaterialTension {
+  /** Modulus of elasticity in GPa. */
+  elasticGPa: number
+  /** Ultimate tensile strength in MPa: the stress the wire breaks at. */
+  ultimateMPa: number
 }
 
 /**
@@ -712,8 +750,19 @@ export interface DestructionWorld {
    * leaves objects out, so the hit is still the drawn surface the world tests. Null (the default) tries every object by its bounding sphere, as always.
    */
   setRayBroadPhase(broadPhase: RayBroadPhase | null): void
+  /**
+   * The drawn surface of the parts, from the host that draws them (the renderer): a round (`shoot`, and the pieces a blast throws) that meets a part's shape asks it where the drawn
+   * surface is along the ray inside the shape. The shape only says where to look (a round post is a box, a pipe bent over is the box around its bend): the hit is where
+   * the surface is, with its normal, and a ray that crosses only the air of the shape passes on. Null (the default) takes the shape as the surface.
+   */
+  setSurfaceTracer(tracer: PartSurfaceTracer | null): void
   /** Raycast against every part shape (world space). `options` leaves out what a query has no use for (loose pieces, small objects) before testing it. */
   raycast(origin: Vec3, direction: Vec3, maxDistance?: number, options?: RaycastOptions): RayHit | null
+  /**
+   * `raycast` writing its hit into `out` (arrays the caller keeps) instead of a new object: for a query asked many times a frame (the air asks once per puff of smoke).
+   * True with a hit; false leaves `out` as it was.
+   */
+  raycastInto(origin: Vec3, direction: Vec3, maxDistance: number, out: RayHitInto, options?: RaycastOptions): boolean
   /**
    * The first thing a world-axis box meets moving `distance` metres along `direction`, or null: a grid of rays leaves its leading faces, no gap wider than `spacing`
    * (default 0.2 m). `ignore` is the object that is moving. What the box already overlaps does not stop it, so it can always back out.
@@ -767,6 +816,22 @@ export interface DestructionWorld {
   fixedInPlace(id: string): boolean
   /** The part's LIVE state (see `state`): read-only, mutated by the world. */
   part(id: string, partId: string): PartState | null
+  /**
+   * How the frame of an object's parts gives under its own weight (`assemblyFlex`, spec 023): the parts of the piece that keeps the object's id and the joints still closed
+   * between them, with `lost` (ids of parts that went just now, and the joints that opened with them) as what it stood with before. `loads` are what rests on it (object
+   * frame). Null for an unknown object or a registered impl, and when the kernel cannot tell (a material without `elastic` data, fewer than three feet holding).
+   */
+  assemblyFlex(id: string, options?: { lost?: readonly string[]; loads?: readonly FlexLoad[]; friction?: number; /** @internal What the frame is solved with (a test's dense matrix). */ linear?: FlexLinear }): AssemblyFlex | null
+  /**
+   * The coats over a part's core as its spec gives them (`PartSpec.layers`; a `spall` event's `layer` indexes them), so a renderer draws a coat that tears
+   * (cloth) torn and one that flakes (plaster) as a patch. Empty for a part with none, an unknown part or a registered impl.
+   */
+  layers(id: string, partId: string): readonly SurfaceLayer[]
+  /**
+   * Joules per kilogram a blow of this kind takes to break a piece of the material out of what holds it, or a loose piece of it apart (`hits[kind].unitJoules`, else the world's
+   * `breach.chipEnergy`): the rule the units of a wall break by, for a renderer that breaks the debris it holds the same way.
+   */
+  breakJoules?(material: MaterialId, kind: 'ballistic' | 'blunt'): number
   /** A deep copy of the object's state at this moment: safe to keep, compare and mutate. Null for an unknown id. */
   snapshot(id: string): ObjectState | null
   /** Repair an object to its spec (test benches use it for "reset"). */
@@ -829,8 +894,16 @@ export interface PartRuntime {
   craters?: Record<number, number>
   /** Share of the section of a reinforced member the shots took out so far, by band along its length (`MEMBER_BAND` from its negative end). */
   bands?: Record<number, number>
+  /** Metres of the section's perimeter the holes took out of a thin tube (a pipe, a mast's stretch): past `SHELL_SEVER_SHARE` of it the tube is cut there. */
+  shellCut?: number
   /** Concrete each unit of a reinforced member lost to craters (m³), by unit index: past `MEMBER_UNIT_LOSS` of it, that piece comes out. */
   cellWear?: Record<number, number>
+  /** The bars of a reinforced member that rounds cut through where its section was cut (indices into its `rebarBars`): the hinge across the cut holds only the rest. */
+  severedBars?: number[]
+  /** Height (object frame) of the cut through this member whose last bar went (`dropAboveCut`): nothing of it, concrete or steel, stands above it any more. */
+  cutThrough?: number
+  /** The plastic hinges across a cut through this part (`yield`): the joint each was on, its point and lean (object frame) and the moment it holds; kept on the part, which stays when what leaned on it leaves the object. */
+  hinges?: Array<{ joint: string; point: Vec3; toward: Vec3; moment: number }>
   /** Places of a reinforced member whose cover the shots took off (part space): its bars show there although no unit came out. */
   bared?: Array<{ center: Vec3; size: Vec3 }>
   /** Mass in kg that left the part in a breach. */
@@ -851,6 +924,29 @@ export interface PartRuntime {
 }
 
 /** Opaque bookkeeping of an object (see `PartRuntime`). `joints` holds the last disassembly step reported per joint id. */
+/** One part along a precise ray, for the host that draws it (`DestructionWorld.setSurfaceTracer`): the ray's span inside the part's shape, `near` to `far` metres from `origin`. */
+export interface PartSurfaceQuery {
+  readonly object: string
+  readonly part: string
+  readonly origin: Vec3
+  /** Unit length. */
+  readonly direction: Vec3
+  readonly near: number
+  readonly far: number
+}
+
+/** Where a ray meets the drawn surface of a part: metres from the ray's origin, and the world normal of the face, against the ray. */
+export interface PartSurfaceHit {
+  readonly distance: number
+  readonly normal: Vec3
+}
+
+/**
+ * The drawn surface of a part along a ray (`DestructionWorld.setSurfaceTracer`): the hit inside the span, null when the drawing of the part is not there (the ray crosses
+ * only the air of its shape), undefined when the host does not draw the part by itself (the shape stands for it).
+ */
+export type PartSurfaceTracer = (query: PartSurfaceQuery) => PartSurfaceHit | null | undefined
+
 /** What the engine tells the world about one ray (`DestructionWorld.setRayBroadPhase`). */
 export interface RayBroadPhase {
   /** Prepares the answer for a ray; false when it cannot tell (an endless ray): then every object is tried. Called once per ray, before `mayMeet`. */
@@ -870,6 +966,16 @@ export interface RayBroadPhase {
 }
 
 /** What a `DestructionWorld.raycast` leaves out before testing it, so the ray never reads its shapes. Nothing by default. */
+/** What `raycastInto` writes: the first hit of a ray, in arrays the caller keeps. `terrain` as `RayHit.terrain`. */
+export interface RayHitInto {
+  object: string
+  part: string
+  readonly point: [number, number, number]
+  readonly normal: [number, number, number]
+  distance: number
+  terrain: boolean
+}
+
 export interface RaycastOptions {
   /** Leaves out the loose pieces: the objects `splitGroup` made of what came off, whatever their size. A part that fell but is still part of its object (`collapsed`) still counts. */
   readonly skipLoose?: boolean
@@ -877,6 +983,11 @@ export interface RaycastOptions {
   readonly minObjectRadius?: number
   /** Parts the ray passes through as if absent (an impl's part too): from inside one it answers what is past it. */
   readonly ignoreParts?: readonly RaycastPartRef[]
+  /**
+   * The ray stands for a body flying (a thrown grenade, a launched round): it strikes the core behind the cover a member lost and the bars standing across
+   * a cut, where the rays of sight and aim (and a round, which cuts the bars it meets) go on through the gap.
+   */
+  readonly body?: boolean
 }
 
 /** One part of one object, as a ray hit names it. */
@@ -906,6 +1017,8 @@ export interface DestructionSnapshot {
   rng: number
   /** Counter for generated object ids (`obj_1`...). */
   counter?: number
+  /** Running number of the torn pieces (`Fragment.id` of splinters, lumps and strips). */
+  tears?: number
   objects: Array<{ id: string; spec: DestructibleSpec; state: ObjectState; runtime?: ObjectRuntime }>
   /** Registered impls: transform and `serialize()` data. `load` restores them into impls registered under the same ids. */
   impls?: Array<{ id: string; position: Vec3; rotation: Quat; data?: unknown }>
@@ -921,4 +1034,64 @@ export interface HostedSolid {
   readonly rotation: Quat
   readonly key?: string
   readonly mesh?: { readonly vertices: Float32Array; readonly indices: Uint32Array }
+}
+
+/**
+ * A symmetric positive matrix of a frame as `assemblyFlex` keeps it: only its lower half, the diagonal entry `i` at index `i` of the values. The kernel has one of its own
+ * (sparse); this is what a test gives it to solve the same frame with a dense one and compare.
+ * @internal
+ */
+export interface FlexMatrixShape {
+  /** The rank each node is numbered with: its six degrees of freedom are `6 * rank` to `6 * rank + 5`. */
+  readonly order: Int32Array
+  /** Numbers a matrix of this shape takes. */
+  readonly size: number
+  /** The rows from here on are the only ones the feet change: the rows before are factored once (`factor(k, 0, head)`), these every time the feet that hold change. */
+  readonly head: number
+  /** Where the entry (i, j) of the lower half (j not past i) is kept. */
+  placeOf(i: number, j: number): number
+  /** Cholesky in place of the rows `from` (0 or `head`) to `to`, the rows before `from` factored already. False when the matrix is not positive. */
+  factor(k: Float64Array, from: number, to: number): boolean
+  /** Solves k x = f in place of `f`, `k` factored. */
+  substitute(k: Float64Array, f: Float64Array): void
+  /** k x into `out`, `k` not factored. */
+  multiply(k: Float64Array, x: Float64Array, out: Float64Array): void
+}
+
+/**
+ * Makes the shape of the matrix of a frame of `count` nodes joined in `pairs`, the nodes in `last` being the ones with a foot.
+ * @internal
+ */
+export type FlexLinear = (count: number, pairs: ReadonlyArray<readonly [number, number]>, last: ReadonlySet<number>) => FlexMatrixShape
+
+/** Something that stands on the assembly and is no part of it (a crate on a table): its weight, where it stands. */
+export interface FlexLoad {
+  readonly position: Vec3
+  readonly mass: number
+}
+
+export interface AssemblyFlex {
+  /** Mass (kg) and centre of mass (object frame) of the parts left (not of the `loads` on them), before they sag. */
+  readonly mass: number
+  readonly centre: Vec3
+  /** How far that centre of mass moves when what is left sags under its weight and its loads (m, object frame). */
+  readonly shift: Vec3
+  /** Elastic energy (J) let go when the supports of the lost parts went: the work the frame does going from the shape it had to the one it settles in. */
+  readonly released: number
+  /**
+   * The rigid motion that energy starts: a turn of `rate` rad/s about the line through `point` along `axis` (object frame, on the floor), the edge of its feet the piece is
+   * nearest to going over; positive by the right hand takes the centre of mass outward. `energy` (J) is what that turn carries, of the parts and their loads together, and
+   * `barrier` (J) what it takes to lift their centre of mass, sagged, over that edge: with more energy than barrier it goes over. Null when nothing was lost or the frame
+   * does not move that way.
+   */
+  readonly spin: { readonly point: Vec3; readonly axis: Vec3; readonly rate: number; readonly energy: number; readonly barrier: number } | null
+  /** The points of the feet that hold what is left (object frame). */
+  readonly feet: readonly Vec3[]
+  /** Displacement (m) of the point of part `id` nearest to `point` once what is left has sagged; null when the part is not in the frame. */
+  deflection(id: string, point: Vec3): Vec3 | null
+  /**
+   * How far down each point of part `id` is once what is left has sagged, as a settlement line along the part (`PartSettlement`: what the renderer draws a part gone down
+   * by); a part that is carried goes with what carries it. Null when the part is not in what is left.
+   */
+  settlement(id: string): PartSettlement | null
 }

@@ -1,5 +1,8 @@
+import { SHUT_LINE_RADIUS, markFinishDetail, shutLinePoints } from '@adatechnology/game-vehicles'
+import { CREASE_FOLD_AT, CREASE_FOLD_LIFT, bodySide, creaseHeightAt, markRaised } from './side-design'
 import type { CutTest, HeadlightOptions, LabelArgument, VehicleKit, SceneNode, VehicleContext, WarpFn, WarpOptions } from '@adatechnology/game-vehicles'
-import type { BufferGeometry, Material, Mesh, MeshStandardMaterial, Object3D, Vector2, Vector3 } from 'three'
+import { DIVISION_HALF, divisionSpan, doorEdgesOf, doorGlassSplits, seamOnDoorEdge, splitSidePolys } from '@adatechnology/game-vehicles'
+import type { BufferGeometry, ColorRepresentation, Material, Mesh, MeshStandardMaterial, Object3D, Vector2, Vector3 } from 'three'
 import type { AlongU, BodyOptions, CreaseOptions, SampledGrid, SideGrid, SideGridSpec, SloftOptions, CarDetailCtx, CarDetailKit, CarWarp, FleetCarSpec, LidPoint, CarGreenhouse, GridSpec, OutlineSpec, SkinSpec, SkinVertex, Surf, SurfGrid, SurfHit } from './surface-types'
 import type { FleetContext } from '../context'
 import { tagWiper } from './moving-parts'
@@ -610,7 +613,8 @@ export function installMotorcyclesCars(fx: FleetContext): void {
         for (let j = 0; j <= nv; j++) {
           const y = b + ((t - b) * j) / nv,
             s = G.at(u, y)
-          row.push({ p: s.p.addScaledVector(s.n, of), n: s.n, uv: [(i / nu) * su, o.tile ? (y - G.y0) * sv0 : j / nv] })
+          const lift = o.ridge ? o.ridge.lift * (j / nv < o.ridge.at ? j / nv / o.ridge.at : (1 - j / nv) / (1 - o.ridge.at)) : 0
+          row.push({ p: s.p.addScaledVector(s.n, of + lift), n: s.n, uv: [(i / nu) * su, o.tile ? (y - G.y0) * sv0 : j / nv] })
         }
         Q.push(row)
       }
@@ -941,6 +945,8 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     }
     /* lid seam line: list of points {y, z} on the rear face or {x, z, top:true} on the top of the trunk */
     K.lid = function (pts) {
+      // the seam is the outline of the leaf that opens: whoever opens the lid cuts by it (`lidOpeningOf`)
+      c.meta.lidSeam = pts
       const P = pts
         .map(function (q: LidPoint) {
           const h = q.top
@@ -949,8 +955,10 @@ export function installMotorcyclesCars(fx: FleetContext): void {
           return h ? h.p.addScaledVector(h.n, 0.003) : null
         })
         .filter(Boolean) as Vector3[]
-      const t = c.tube(P, 0.0038, MT.dark, { seg: P.length * 8, rs: 4 })
+      // the lid's gap: a thread in the paint, darker
+      const t = c.tube(P, GAP_R, I.gap ?? MT.dark, { seg: P.length * 8, rs: 4 })
       t.castShadow = false
+      t.userData.gap = true
       c.deform.push(t)
       return t
     }
@@ -979,6 +987,10 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     return K
   }
 
+  /** The lines where `car` divided a side window at a door's edge, for `details` to draw the black bar over each. */
+  /** A bar runs this far past the panes it divides, into the frames round them, metres. */
+  const DIVISION_OVER = 0.012
+  const glassDivisions = new WeakMap<VehicleContext, { at: number; span: [number, number] | null }[]>()
   function car(c: VehicleContext, s: FleetCarSpec) {
     const W = s.W,
       gh = s.gh,
@@ -1020,6 +1032,14 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     ghItems.push([gh.ft, gh.roof, gh.r2 || 0.2], [gh.fb, gh.belt - 0.1, 0])
     let polys = windows(gh)
     if (s.dropRear) polys = polys.slice(1)
+    /* the window over the last door ends with the door: what the glass reaches past it is a fixed pane (or the body), under a black bar */
+    const divided = splitSidePolys(polys, doorGlassSplits(gh, s.wheels ?? []))
+    polys = divided.polys
+    // each bar reaches from the bottom to the top of the panes it divides: along their edges, never on up to the roof
+    glassDivisions.set(
+      c,
+      divided.used.map((at) => ({ at, span: divisionSpan(divided.polys, at) })),
+    )
     const qf = kit.quadDef([gh.fb, gh.belt], [gh.ft, gh.roof], gh.Wg, T, 'front', bev),
       qr = kit.quadDef([gh.rb, gh.belt], [gh.rt, roofR], gh.Wg, T, 'rear', bev)
     const gHoles = []
@@ -1044,6 +1064,7 @@ export function installMotorcyclesCars(fx: FleetContext): void {
         })
       : null
     kit.shell(c, { items: ghItems, W: gh.Wg, col: s.col, mat: roofMat, T: T, holes: gHoles, sub: intr ? 0.12 : 0.2 })
+    const sealEdges = doorEdgesOf(gh, s.wheels ?? [])
     kit.sideWindows(
       c,
       polys,
@@ -1052,7 +1073,15 @@ export function installMotorcyclesCars(fx: FleetContext): void {
       function (i: number, n: number) {
         return i === 0 && n > 2 ? lbl('quarter_glass') : i === n - 1 ? lbl('window_front') : lbl('window_rear')
       },
-      { see: !!intr },
+      {
+        see: !!intr,
+        // a fixed pane sits in a thin rubber flush with the body; the window of a door runs in a channel round its frame
+        seal: function (i: number) {
+          const xs = polys[i]!.map((q) => q[0]!),
+            mid = (Math.min(...xs) + Math.max(...xs)) / 2
+          return sealEdges && mid > sealEdges.C && mid < sealEdges.doorF ? DOOR_SEAL_R : FIXED_SEAL_R
+        },
+      },
     )
     kit.glassQuad(c, qf, lbl('windshield'), { see: !!intr })
     /* dark rear glass (at night it reflects and barely shows the seats; before, it looked like an open pickup bed seen from behind) */
@@ -1085,6 +1114,8 @@ export function installMotorcyclesCars(fx: FleetContext): void {
             rb: gh.rb,
             rt: gh.rt,
             roof: gh.roof + 0.02,
+            roofRear: (gh.roofR || gh.roof) + 0.02,
+            roofCrown: gh.crown || 0,
             belt: gh.belt,
             floor: s.bottomY + 0.02,
             seatH: 0.12,
@@ -1103,7 +1134,8 @@ export function installMotorcyclesCars(fx: FleetContext): void {
       ;(s.arches || []).forEach(function (a: number[]) {
         fa = Math.max(fa, a[0])
       })
-      const hood = kit.makeHood(c, lowMesh.userData.cut.hood, { x0: hx0, col: s.col })
+      // 4 mm short of its opening on each side, its gap drawn on the body round it as the doors' are
+      const hood = kit.makeHood(c, lowMesh.userData.cut.hood, { x0: hx0, col: s.col, gap: HOOD_GAP })
       if (hood)
         kit.engineBay(c, {
           x0: hx0 + 0.02,
@@ -1137,6 +1169,8 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     )
     const Wf = mkWarp(wo)
     const S = mkSurf(lowMesh, W)
+    // the hood's gap round its opening, on the body
+    if (c.hood && hoodO) hoodGap(c, S, hx0, hx1, zH, gapMaterial(s.col))
     details(c, s, Wf, S)
     applyWarp(c, Wf)
     return m
@@ -1156,7 +1190,7 @@ export function installMotorcyclesCars(fx: FleetContext): void {
       rx = function (y: number) {
         return profX(it, y, false)
       }
-    const I = { fx: fx, rx: rx, W: W, hw: hw, by: by, gh: gh, T: T, Wf: Wf, S: S } as CarDetailCtx
+    const I = { fx: fx, rx: rx, W: W, hw: hw, by: by, gh: gh, T: T, Wf: Wf, S: S, gap: gapMaterial(s.col) } as CarDetailCtx
     I.fxB = S.endX(1, by + 0.2)
     I.rxB = S.endX(-1, by + 0.2)
     const K = mkKit(c, S, I)
@@ -1193,12 +1227,19 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     /* pillars, mirrors, trim, handles, skirts */
     const tang = Math.atan(((gh.Wg / 2) * gh.k) / (T.top - T.belt))
     ;[1, -1].forEach(function (sd) {
-      ;(s.blackPillars || []).forEach(function (px) {
+      const bar = function (px: number, width: number, span?: readonly [number, number] | null) {
         const ry = roofAt(gh, px),
-          yc = (gh.belt + ry) / 2 + 0.005,
-          hh = ry - gh.belt - 0.1
-        c.roundBox(0.118, hh, 0.003, 0.0015, GLOSS, px, yc, sd * (halfAt(gh.Wg, T, yc) + 0.004), { rot: [-sd * tang, 0, 0] }).castShadow =
-          false
+          yc = span ? (span[0] + span[1]) / 2 : (gh.belt + ry) / 2 + 0.005,
+          hh = span ? span[1] - span[0] + 2 * DIVISION_OVER : ry - gh.belt - 0.1
+        const m = c.roundBox(width, hh, 0.003, 0.0015, GLOSS, px, yc, sd * (halfAt(gh.Wg, T, yc) + 0.004), { rot: [-sd * tang, 0, 0] })
+        m.castShadow = false
+        return m
+      }
+      ;(s.blackPillars || []).forEach((px) => bar(px, 0.118))
+      // the window channel where the door's window ends (doorGlassSplits): as wide as the gap between the two panes
+      // hidden while the door stands open, never left standing alone in the opening
+      ;(glassDivisions.get(c) ?? []).forEach(({ at, span }) => {
+        bar(at, 2 * DIVISION_HALF - 0.002, span).userData.doorChannel = true
       })
       const mx = gh.fb - 0.22,
         my = gh.belt + 0.09,
@@ -1208,9 +1249,7 @@ export function installMotorcyclesCars(fx: FleetContext): void {
       c.roundBox(0.12, 0.12, 0.2, 0.05, mcol, mx, my + 0.02, sd * (mz0 + 0.14), { taper: { sx: 0.8, shift: -0.01 } })
       c.roundBox(0.02, 0.09, 0.16, 0.02, MT.chrome, mx - 0.065, my + 0.02, sd * (mz0 + 0.14))
       if (s.mirrorBlink !== false) c.roundBox(0.02, 0.012, 0.12, 0.005, MT.amber, mx + 0.03, my - 0.025, sd * (mz0 + 0.17))
-      ;(s.seams || []).forEach(function (x) {
-        c.roundBox(0.008, gh.belt - by - 0.12, 0.006, 0.003, MT.dark, x, (gh.belt + by) / 2 + 0.03, sd * (hw + 0.001))
-      })
+      if (s.fuelDoor && sd === s.fuelDoor[2]) fuelDoorGap(c, S, sd, s.fuelDoor[0], s.fuelDoor[1], I.gap!)
       ;(s.handles || []).forEach(function (x) {
         c.roundBox(
           0.15,
@@ -1226,7 +1265,9 @@ export function installMotorcyclesCars(fx: FleetContext): void {
       if (s.arches && s.arches.length > 1) {
         const x0 = s.arches[1][0] + s.arches[1][2] + 0.02,
           x1 = s.arches[0][0] - s.arches[0][2] - 0.02
-        c.roundBox(x1 - x0, 0.08, 0.035, 0.015, MT.trim, (x0 + x1) / 2, by + 0.05, sd * (hw - 0.008))
+        /* body side moulding: a strip with real thickness lying on the curved panel, straight along x and the same height over every door */
+        const mouldingG = sideGrid(S, sd, { x0: x0, x1: x1, y0: by + 0.005, y1: by + 0.12 })
+        markRaised(c, K.skin(mouldingG, MT.trim, { yb: by + 0.01, yt: by + 0.09, off: 0.012, thick: 0.03, nv: 2, crease: 30, shadow: true }))
         if (s.clad)
           s.arches.forEach(function (a) {
             const a0 = Math.asin(clamp((by - a[1]) / a[2], -1, 1)),
@@ -1287,6 +1328,23 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     })
     underbody(c, s, I)
     if (s.extra) s.extra(c, I)
+    c.vehicle.updateMatrixWorld(true)
+    ;[1, -1].forEach(function (sd) {
+      const side = bodySide(THREE, c, S, sd)
+      // a door gap is drawn on the door's edge, where it opens
+      const edges = doorEdgesOf(gh, s.wheels ?? [])
+      ;(s.seams || []).forEach(function (x) {
+        const pts = shutLinePoints(side, seamOnDoorEdge(x, edges), by + 0.11, gh.belt - 0.03)
+        if (pts.length < 3) return
+        // in the paint a little darker, as a carmaker's gap, never a black bar
+        const seam = markFinishDetail(c.tube(pts, SHUT_LINE_RADIUS, I.gap ?? MT.dark, { seg: 72, rs: 5 }))
+        seam.castShadow = false
+        // the door finds it at its edge and hides it while it stands open (isDoorSeam)
+        seam.userData.doorSeam = true
+        seam.userData.gap = true
+        c.deform.push(seam)
+      })
+    })
     if (
       !c.parts.some(function (p) {
         return p.kind === 'engine'
@@ -1374,6 +1432,68 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     c.cylinder(0.07, 0.055, 0.1, MT.steel, x, y, z, 'x')
     c.cylinder(0.06, 0.06, 0.012, MT.head, x + 0.055, y, z, 'x')
   }
+  /** A gap round a panel that opens is a thread this thick, metres (4 mm, as a carmaker's), in the paint this much darker: never a black bar. */
+  const GAP_R = 0.002
+  /** The rubber round a fixed side pane and the channel a door's window runs in, metres of radius. */
+  const FIXED_SEAL_R = 0.004
+  const DOOR_SEAL_R = 0.006
+  const GAP_SHADE = 0.45
+  const gapMaterials = new Map<string, Material>()
+  function gapMaterial(col: ColorRepresentation): Material {
+    const hex = '#' + new THREE.Color(col).multiplyScalar(GAP_SHADE).getHexString()
+    const known = gapMaterials.get(hex)
+    if (known) return known
+    const made = CM(hex, { roughness: 0.6 }) ?? MT.dark
+    gapMaterials.set(hex, made)
+    return made
+  }
+  /** The hood's gaps on the body: a thread along each side of its opening and across its front (its back is under the cowl). */
+  const HOOD_GAP = 4 * GAP_R
+  function hoodGap(c: VehicleContext, S: Surf, x0: number, x1: number, zH: number, mat: Material) {
+    const onTop = (x: number, z: number): Vector3 => {
+      const h = S.hit(new V3(x, 3, z), new V3(0, -1, 0))
+      return h ? h.p.clone().addScaledVector(h.n, 0.001) : new V3(x, 0, z)
+    }
+    const steps = Math.max(4, Math.ceil((x1 - x0) / 0.04))
+    const across = Math.max(4, Math.ceil((2 * zH) / 0.04))
+    const line: Vector3[] = []
+    for (let k = 0; k <= steps; k++) line.push(onTop(x0 + ((x1 - x0) * k) / steps, zH))
+    for (let k = 1; k < across; k++) line.push(onTop(x1, zH - (2 * zH * k) / across))
+    for (let k = steps; k >= 0; k--) line.push(onTop(x0 + ((x1 - x0) * k) / steps, -zH))
+    const t = c.tube(line, GAP_R, mat, { seg: line.length * 2, rs: 4 })
+    t.castShadow = false
+    t.userData.gap = true
+    return t
+  }
+  /** The fuel door's gap on the side: a rounded rectangle this wide and tall, metres, laid on the skin. */
+  const FUEL_DOOR_W = 0.13
+  const FUEL_DOOR_H = 0.11
+  const FUEL_DOOR_R = 0.02
+  function fuelDoorGap(c: VehicleContext, S: Surf, sd: number, x: number, y: number, mat: Material) {
+    const pts: Vector3[] = []
+    const hx = FUEL_DOOR_W / 2 - FUEL_DOOR_R,
+      hy = FUEL_DOOR_H / 2 - FUEL_DOOR_R
+    // the four rounded corners, a quarter circle each, in order round the door
+    const corners: [number, number, number][] = [
+      [hx, hy, 0],
+      [-hx, hy, 0.5 * PI],
+      [-hx, -hy, PI],
+      [hx, -hy, 1.5 * PI],
+    ]
+    corners.forEach(function ([cx, cy, a0]) {
+      for (let k = 0; k <= 4; k++) {
+        const a = a0 + (k / 4) * 0.5 * PI,
+          px = x + cx + FUEL_DOOR_R * Math.cos(a),
+          py = y + cy + FUEL_DOOR_R * Math.sin(a),
+          h = S.hit(new V3(px, py, sd * (S.hw + 1)), new V3(0, 0, -sd), 'M')
+        pts.push(h ? h.p.clone().addScaledVector(h.n, 0.001) : new V3(px, py, sd * S.hw))
+      }
+    })
+    const t = c.tube(pts, GAP_R, mat, { closed: true, seg: pts.length * 2, rs: 4 })
+    t.castShadow = false
+    t.userData.gap = true
+    return t
+  }
   function sm(t: number) {
     t = clamp(t, 0, 1)
     return t * t * (3 - 2 * t)
@@ -1430,7 +1550,8 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     ;(c.fogBulbs ??= []).push(bulb)
   }
 
-  /* body crease (character line): thin step in the car colour that follows the side through points [x, y], with a thin shadow fillet below */
+  /* body crease (character line): a stamped fold of the sheet metal, in the body's paint, that follows the side through points [x, y].
+     Both edges lie 2 mm over the panel and the ridge 7 mm: its upper facet catches the light and its lower one falls in shade, no painted line. */
   function crease(c: VehicleContext, I: CarDetailCtx, sd: number, pts: number[][], o?: CreaseOptions | null) {
     o = o || {}
     const x0 = pts[0][0],
@@ -1444,37 +1565,24 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     const h = o.h || 0.03,
       Gd = sideGrid(I.S, sd, { x0: x0, x1: x1, y0: lo - h - 0.03, y1: hi + 0.03 })
     function yAt(u: number) {
-      const x = x0 + (x1 - x0) * u
-      for (let i = 0; i < pts.length - 1; i++) {
-        const a = pts[i],
-          b = pts[i + 1]
-        if ((x - a[0]) * (x - b[0]) <= 0) {
-          const t = (x - a[0]) / (b[0] - a[0] || 1)
-          return a[1] + (b[1] - a[1]) * sm(t)
-        }
-      }
-      return pts[pts.length - 1][1]
+      return creaseHeightAt(pts, x0 + (x1 - x0) * u)
     }
-    I.K.skin(Gd, o.mat || c.paint(o.col!), {
+    const fold = I.K.skin(Gd, o.mat || c.paint(o.col!), {
       yb: function (u: number) {
         return yAt(u) - h
       },
       yt: yAt,
-      off: o.off || 0.006,
-      thick: 0.009,
-      nv: 2,
+      off: o.off || 0.002,
+      ridge: { at: CREASE_FOLD_AT, lift: CREASE_FOLD_LIFT },
+      crease: 30,
+      nv: 5,
       u0: o.u0 || 0.01,
       u1: o.u1 || 0.99,
     })
-    const l = []
-    for (let k = 0; k <= 30; k++) {
-      const u = (o.u0 || 0.01) + (k / 30) * ((o.u1 || 0.99) - (o.u0 || 0.01))
-      l.push([u, yAt(u) - h - 0.001])
-    }
-    lineOn(c, Gd, l, 0.003, o.shade || SHADE, 0.003)
+    /* a fold of a few millimetres is a finish of the panel: the panel under it carries the collision */
+    markRaised(c, markFinishDetail(fold))
     return Gd
   }
-  const SHADE = CM('#000000', { roughness: 1, transparent: true, opacity: 0.45, depthWrite: false })
   /* chrome trim of the window line (DLO): follows the base of the glass and can climb the C pillar (pts [x, y] on the side of the glass) */
   function dloChrome(c: VehicleContext, I: CarDetailCtx, sd: number, pts: number[][], r: number) {
     const gh = I.gh,
@@ -2615,12 +2723,10 @@ export function installMotorcyclesCars(fx: FleetContext): void {
               I,
               sd,
               [
-                [1.0, 0.47],
-                [0.0, 0.5],
-                [-0.9, 0.6],
-                [-1.2, 0.66],
+                [0.86, 0.52],
+                [-0.98, 0.52],
               ],
-              { col: '#8b939a', h: 0.035 },
+              { col: '#8b939a', h: 0.03 },
             )
           })
         },

@@ -156,7 +156,7 @@ describe('vehicle controls', () => {
 
   it('takes only its own keys, and every key can be changed', () => {
     const controls = createVehicleControls({ gears: 5, keys: { horn: ['Semicolon'] } })
-    expect(controls.key('Backslash', true)).toBe(false)
+    expect(controls.key('F9', true)).toBe(false)
     expect(controls.key('Semicolon', true)).toBe(true)
     controls.input(1 / 60)
     expect(controls.state.horn).toBe(true)

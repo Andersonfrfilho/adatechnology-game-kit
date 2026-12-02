@@ -11,12 +11,13 @@
 // And the crowd area (game-crowd-three): a horde on the instanced path that hunts that player body, civilians, the herd and a region model. It starts empty here (the bench adds agents).
 // And the stories area (game-stories): no 3D, a world of stories run to the bench's day, with one character sheet on the room's panel.
 import { createAudioTestModule, createSoundCheckModule } from '@adatechnology/game-audio/testing'
-import { createFixtureEmitters, rng } from '@adatechnology/game-interactables'
+import { MATERIALS } from '@adatechnology/game-destruction'
+import { castWithMember, createFixtureEmitters, createObjectControls, polylineLength, rng, wireRuns } from '@adatechnology/game-interactables'
 import * as GameInteractablesHousehold from '@adatechnology/game-interactables-household'
 import * as GameInteractablesThree from '@adatechnology/game-interactables-three'
 import { placeFinds } from '@adatechnology/game-items'
 import { createGoodsFindsProvider, createGoodsItems, goodsItemUse, goodsText } from '@adatechnology/game-items-goods'
-import { buildItem, itemModels } from '@adatechnology/game-items-three'
+import { buildItem, createContainedItemModel, itemModels } from '@adatechnology/game-items-three'
 import { createItemsTestModule } from '@adatechnology/game-items-three/testing'
 import { createWeatherTestModule } from '@adatechnology/game-weather/testing'
 import { createWeatherVisual } from '@adatechnology/game-weather-three/testing'
@@ -76,8 +77,6 @@ const CONTENT_KEYS = {
   cooler: 'cooler',
 }
 
-/** The wear an item shows by how far it is through its shelf life. */
-const wearOf = (/** @type {{ shelfLife?: number }} */ item, /** @type {{ ageDays?: number } | undefined} */ data) => (item.shelfLife && data?.ageDays !== undefined ? (data.ageDays >= item.shelfLife ? 2 : data.ageDays >= item.shelfLife * 0.5 ? 1 : 0) : 0)
 
 /**
  * `fillContainers` for the furniture area: rolls what the piece holds with the goods catalog, puts the stacks in its slots and draws each as the real item (the model of the team
@@ -87,25 +86,14 @@ const wearOf = (/** @type {{ shelfLife?: number }} */ item, /** @type {{ ageDays
 export function createItemContents(options = {}) {
   const catalog = options.catalog ?? createGoodsItems()
   const provider = createGoodsFindsProvider(catalog)
+  // the real item of a stack, built the way the houses build what their furniture holds (`interactives.itemModel` of the floorplan area), worn by the stack's age
+  const drawItem = createContainedItemModel(catalog.list(), { destructible: true, rules: catalog.rules })
   return /** @type {NonNullable<FurnitureOptions['fillContainers']>} */ ((THREE, group, spec, type) => {
     const key = CONTENT_KEYS[type]
-    if (!key) return
-    for (const container of spec.containers ?? []) {
-      const slots = container.slots.filter((slot) => !slot.part)
-      if (slots.length === 0) continue
-      const stacks = provider.findsFor({ place: 'house', container: key, key, state: 'normal', rng: rng(options.seed ?? 1), day: 0, footprint: 1 }) ?? []
-      const { contents } = placeFinds(stacks, slots, catalog)
-      contents.forEach((stack, index) => {
-        if (!stack) return
-        const item = catalog.get(stack.type)
-        const drawn = buildItem(THREE, item, { wear: wearOf(item, /** @type {{ ageDays?: number } | undefined} */ (stack.data)) })
-        const slot = slots[index]
-        drawn.root.position.set(slot.pos[0], slot.pos[1], slot.pos[2])
-        drawn.root.name = `contents_${container.id}_${index}`
-        drawn.root.userData.contents = { container: container.id, item: item.id, qty: stack.qty }
-        group.add(drawn.root)
-      })
-    }
+    // what the piece always comes with first (its explicit contents), then the pool of its kind in the slots left free: the same drawing every room does
+    /** @type {import('@adatechnology/game-interactables-three').SlotContentsOptions['roll']} */
+    const roll = (_container, free) => placeFinds(provider.findsFor({ place: 'house', container: key, key, state: 'normal', rng: rng(options.seed ?? 1), day: 0, footprint: 1 }) ?? [], [...free], catalog).contents
+    GameInteractablesThree.drawSlotContents(THREE, group, spec, key ? { buildItem: drawItem, roll } : { buildItem: drawItem })
   })
 }
 
@@ -114,7 +102,7 @@ export function createItemContents(options = {}) {
  * @param {FurnitureOptions} [options]
  */
 export function createFurnitureArea(options = {}) {
-  return create({ GameInteractablesHousehold, GameInteractablesThree, fillContainers: createItemContents(), createFixtureEmitters, ...options })
+  return create({ GameInteractablesHousehold, GameInteractablesThree, fillContainers: createItemContents(), createFixtureEmitters, createObjectControls, polylineLength, wireRuns, castWithMember, materials: MATERIALS, ...options })
 }
 
 export { createHouseTablesAreas, createTerrainTestModule, createVfxTestModule, createWeaponsTestModule, createExplosivesTestModule, createItemsTestModule, createCharactersModule, createAnimalsModule, createAudioTestModule, createSoundCheckModule, createWeatherTestModule, createFloorplanModule, createUrbanModule, loadVehiclesTestModule, loadVegetationTestModule, createPlayerModule, createCrowdModule, createStoriesModule }

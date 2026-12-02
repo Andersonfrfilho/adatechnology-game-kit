@@ -236,6 +236,15 @@ car.status() // { canStart, lightsOn, canDrive, brakeFactor, steerPull, flatTyre
 car.animations() // open/close clips for the doors, hood and trunk
 ```
 
+**Rear leaf.** `open_trunk` moves what the model draws, not the box of the lid's damage zone (`destructible/lid-opening.ts`): a trunk lid is cut by its
+seam (`VehicleMeta.lidSeam`, recorded by the model's lid line) and hinges on the deck; a rear window that comes down to the tail stands on a tailgate,
+which takes the pane and its frame and hinges on the roof; a zone with `hinge: 'down'` is the gate of a bed, hinged at the floor and dropping level. The
+lined luggage space is measured inside the closed body, and is left out where the body does not cover it.
+
+**Cabin furniture.** The seats and the trim (dashboard, steering wheel or yoke, console) are parts of the model: the builders of the interior mark what
+they draw (`userData.cabin`, `cabin-part.ts`) and the model makes `seats` (`fabric`) and `dashboard` (`plastic`) from those meshes, tagged `cabin`. A ray
+that meets one answers with it; a point with no part named still goes to the bodywork. A round crosses a seat losing little, with no spark.
+
 **Parts.** Every damage zone is a part (steel body panels, doors, hood and fenders; aluminium for aircraft and boats; glass for windows and lights; plastic for bumpers and mirrors; rubber for tyres). The engine adds the mechanical parts the zones do not cover, by vehicle kind and from the meta: `battery`, `alternator`, `gearbox`, `brakes`, `steering`, `shock_absorbers`, `oil_pan`, a separate `tyre_*` for every wheel, `mirror_left/right`, `pillar_a/c_*` on cars and an optional `tow_hitch` (option `hitch`, then the spec flag `hitch`, then a seeded choice). Names are in `locales` (`mechanics.*`).
 
 **Joints.** `hinge` for doors, hood and trunk lid; `bolt` for wheels, fenders, bumpers, mirrors, battery, lights and the mechanics; `weld` for the roof, the pillars and side panels; `glue` for glass; `clip` for the tyre on its rim. Each joint wears when the part it holds is hit, and a wrench, screwdriver or cutting torch undoes it (`disassemble`).
@@ -262,7 +271,10 @@ Cabin and smoke: `cabinEnclosure(car, { frame })` is the cabin (`meta.cabin`, fr
 `EffectSink.enclose`: a shut car keeps the smoke out and seeps only at `CABIN_LEAK` (2 % per second), more with cracked glass. It is open where a door
 or lid stands open (past 6 % of its swing), where a window shattered and where a door, glass, roof or panel was torn off or burnt away; a bullet hole
 lets smoke in at the hole at a rate that grows with its area (a 9 mm hole about 0.2 a second). `null` for a vehicle with no cabin (a bike) or one
-destroyed. `createCabinSmoke()` of `game-vehicles-three` keeps a host told every frame.
+destroyed. Its roof is not the top of the box: `roofLine(node, box)` reads the line of the roof and the glass from the drawn body (once, with every
+lid shut; `knownRoofLine`), and the cabin declares it as the enclosure's `ceiling`, so a flame under the windshield does not show over it. The upholstery
+burns: the seats and the dashboard catch fire at their material's temperature (`CABIN_PARTS`). `createCabinSmoke()` of `game-vehicles-three` keeps a
+host told every frame.
 
 ## Português
 

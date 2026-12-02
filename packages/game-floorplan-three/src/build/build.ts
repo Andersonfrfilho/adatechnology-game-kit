@@ -17,8 +17,11 @@ import { buildStructuralStageGroups } from '../construction-stages/structural-st
 import type { EmbeddedRun } from '../construction-stages/structural-stages.js';
 import { ROOF_TIMBER_MATERIAL, bareBoxesOf, buildRoofFramingStage } from '../construction-stages/roof-framing-stage.js';
 
-/** Metres a stretch of the roof's timber reaches for the wall (or the slab) that carries it: up to the ridge over the ceiling slab. */
-const ROOF_TIMBER_REACH = 3;
+/**
+ * Metres a stretch of the roof's timber that rests on no other timber (the wall plate on its wall) reaches for the wall under it: it lies on it. The rest of the frame
+ * is held by the timber it rests on (`RoofTimberPiece.rests`), never by a wall metres away.
+ */
+const ROOF_TIMBER_REACH = 0.3;
 import { gutterKeepOut } from '../roof/gutters.js';
 import { createHouseShadowBatches } from '../house/shadow-batches.js';
 import { WALL_BOX, wallBehindOf, wallBoxExtent } from '../utilities/wall-box.js';
@@ -115,7 +118,7 @@ function panelRunOf(P: NonNullable<NonNullable<NonNullable<HouseRecord['utilitie
 }
 
 export function installBuildBuild(K: Kernel, shared: Shared): void {
-  const { THREE, cfg, rectsOf, invalidateShadow, colliderChanged, VERSION, CARS, EPS, LIGHTS, MIRRORS, Y0, animateClotheslines, animateDoors, animateInteractive, applyLeaf, applyOutbuildings, applyPart, applyPiece, assembleInteractive, baseboardAndSidewalk, buildStairs, building, carModel, chooseMirror, closeScene, collideAt, createWater, cursor, doorText, doors, electricalStructure, elevator, floorsAndSlabs, gatesInteractive, houseItems, ivAssemble, ivBuild, ivDispose, ivParts, ivPublish, ivUpdate, lightOn, linkDoorLeaves, mailboxInteractive, newInteractiveState, newMirrorState, outbuildings, paths, perimeter, placeSwitches, roofs, roomAt, solar, targetOf, terrain, toggleDoor, toggleLight, walls, waterPipes, drainPipes, windows, props, TYPES, IVK, VEG, vegMaterials, markGroups, assembleStructure, pieceRecord, createHouseDestruction, newState, enter, tagDamage } = K;
+  const { THREE, cfg, rectsOf, invalidateShadow, colliderChanged, VERSION, CARS, EPS, LIGHTS, MIRRORS, Y0, animateClotheslines, animateDoors, animateInteractive, applyLeaf, applyOutbuildings, applyPart, applyPiece, assembleInteractive, baseboardAndSidewalk, buildStairs, building, carModel, chooseMirror, closeScene, collideAt, createWater, cursor, doorText, doors, electricalStructure, elevator, floorsAndSlabs, gatesInteractive, houseItems, ivAssemble, ivBuild, ivDispose, ivParts, ivPublish, ivUpdate, lightOn, linkDoorLeaves, mailboxInteractive, lidsInteractive, walkInInteractive, newInteractiveState, newMirrorState, outbuildings, paths, perimeter, placeSwitches, roofs, roomAt, solar, targetOf, terrain, toggleDoor, toggleLight, walls, waterPipes, drainPipes, windows, props, TYPES, IVK, VEG, vegMaterials, markGroups, assembleStructure, pieceRecord, createHouseDestruction, newState, enter, tagDamage } = K;
   function build(r0: HouseRecord, options?: BuildOptions): House {
         const opts: BuildOptions = options || {};
         const r = withLaidConduits(applyOutbuildings(r0), !!(opts.constructionStages || opts.constructionLevel != null)); // R43: the outbuilding (res.outbuildings) enters the plan the SDK draws as a room, walls, door, windows and items; res.r stays the original plan
@@ -159,7 +162,7 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
           applyLeaf(fo);
         }
         if (shared.ctx.iv) ivAssemble(shared.ctx.iv, gs);
-        assembleInteractive(gs); linkDoorLeaves(); mailboxInteractive();
+        assembleInteractive(gs); linkDoorLeaves(); mailboxInteractive(); lidsInteractive(); walkInInteractive();
         if (cs) {
           for (const def of shared.inter.defs.values()) { if (def.outer && !def.outer.userData.constructionStage) def.outer.userData.constructionStage = /^gate/.test(def.kind) ? 'perimeter' : 'furniture'; }
           for (const g of Object.values(gs)) for (const c of g.children) if (!c.userData.constructionStage) c.userData.constructionStage = 'furniture';
@@ -253,7 +256,7 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
           const stGroups = buildStructuralStageGroups(THREE, r0.structure as Structure | undefined, (r.outbuildings || []) as readonly Outbuilding[], [...embeddedRunsOf(house), ...wallBoxRunsOf(r, shared.ctx.wallBoxShifts)], shared.ctx.blockLaid ?? []);
           const instGroup = buildInstallationsStage(THREE, r, shared.ctx.gutterInfo?.drains ?? [], shared.ctx.paving ?? []);
           // (its rafters clear of the faces of the slabs' edges they pass, finished or bare (the roof goes on before the render), its timbers cut around the water tank standing in the attic and the gutters hung on the eaves)
-          const roofFraming = buildRoofFramingStage(THREE, shared.ctx.roofRects || [], undefined, [...(shared.ctx.occupied ?? []), ...bareBoxesOf(THREE, [stGroups.frame, stGroups.masonry])], [...atticKeepOut(THREE, house, Object.values(parts)), ...gutterKeepOut(shared.ctx.gutterInfo?.gutters ?? [])], (t) => { pieceRecord(t.id, ROOF_TIMBER_MATERIAL, null, { holdOn: t.kind === 'post' ? 'floor' : 'wall', holdReach: ROOF_TIMBER_REACH, holdJoint: 'nail', mass: t.mass, tags: ['roof_timber', t.kind], ...(t.chain.length ? { chain: t.chain } : {}) }); });
+          const roofFraming = buildRoofFramingStage(THREE, shared.ctx.roofRects || [], undefined, [...(shared.ctx.occupied ?? []), ...bareBoxesOf(THREE, [stGroups.frame, stGroups.masonry])], [...atticKeepOut(THREE, house, Object.values(parts)), ...gutterKeepOut(shared.ctx.gutterInfo?.gutters ?? [])], (t) => { pieceRecord(t.id, ROOF_TIMBER_MATERIAL, null, { holdOn: t.kind === 'post' ? 'floor' : 'wall', holdReach: ROOF_TIMBER_REACH, holdJoint: 'nail', restsOn: t.rests, mass: t.mass, tags: ['roof_timber', t.kind], ...(t.chain.length ? { chain: t.chain } : {}) }); });
           const yardBoxes = instGroup.userData.yardBoxes as THREE_NS.Group | undefined; // a plan with no drains digs no sewer
           for (const sg of [bp, stGroups.foundation, stGroups.starterBars, stGroups.frame, stGroups.masonry, instGroup, ...(yardBoxes ? [yardBoxes] : []), roofFraming]) {
             gs[sg.name] = sg;
@@ -261,7 +264,7 @@ export function installBuildBuild(K: Kernel, shared: Shared): void {
           }
         }
         markGroups(r, root, parts);
-        const structure = assembleStructure(r0, root), destruction = createHouseDestruction(root, house, structure, parts, colliders, water); h.destruction = destruction; destruction.breach.setLod(h.lodCurrent);
+        const structure = assembleStructure(r0, root), destruction = createHouseDestruction(root, house, structure, parts, colliders, water); h.destruction = destruction; shared.ctx.posePiece = (id: string) => destruction.pose(id); destruction.breach.setLod(h.lodCurrent);
         if (cs) {
           currentConstructionLevel = applyConstructionLevel(house, opts.constructionLevel ?? CONSTRUCTION_LEVEL_MAX);
           partStages = partStagesOf(house);

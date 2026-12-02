@@ -1,5 +1,24 @@
 # @adatechnology/game-floorplan-residential
 
+## 10.0.0
+
+### Patch Changes
+
+- ba73da5: O móvel da planta pode dizer o peso real (`FurnitureDef.massKg`, repartido entre as peças pelo peso de cada uma) e o material de uma peça desenhada pelo id (`partMaterials`): a máquina de lavar pesa 70 kg de aço, o micro-ondas 14 kg de aço e a tela da TV é de vidro.
+- Updated dependencies [ba73da5]
+  - @adatechnology/game-floorplan@0.7.0
+  - @adatechnology/game-floorplan-structure@6.0.0
+
+## 9.0.0
+
+### Patch Changes
+
+- c418774: `FurnitureDef.material`: o corpo de um móvel da planta desenhado como "plain" passa a ser do material real que o catálogo diz (arbusto e árvore frutífera de folhagem, fonte, piscinas, jardineiras e canteiro de concreto, vaso de cerâmica, espelho de vidro, condensadora de aço), e não plástico moldado; `furnitureSpec` lê o material da entrada do catálogo.
+- Updated dependencies [cde4203]
+- Updated dependencies [c418774]
+  - @adatechnology/game-floorplan-structure@5.0.0
+  - @adatechnology/game-floorplan@0.6.0
+
 ## 8.0.0
 
 ### Minor Changes

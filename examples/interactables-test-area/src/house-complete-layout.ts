@@ -1,6 +1,7 @@
 // The layout of the whole-house area: every catalogue id of what a house of the kit can hold, each with its name on the floor in front of it. The goods the house
 // keeps (the pools of game-items-goods) lie on the items area's tables at the front; the household pieces and the furniture of the house plans stand in labelled
 // slots, line after line behind them; what hangs on a wall hangs on the room's target wall. Pure given the room's `measure` and names.
+import { TYPE_MAP } from '@adatechnology/game-floorplan-interactables'
 import { HOUSEHOLD_TYPES } from '@adatechnology/game-interactables-household'
 import { GOODS_HOUSE_POOLS } from '@adatechnology/game-items-goods'
 import { FINDS_TABLE_ID, ITEM_PREFIX } from '@adatechnology/game-items-three'
@@ -40,10 +41,17 @@ export const planCatalogueTypes = (): string[] => [...new Set(defaultFurnitureCa
 /** The furniture types of the house plans that draw as a piece of their own: the catalogue but the declared ones. */
 export const planFurnitureTypes = (): string[] => planCatalogueTypes().filter((type) => !(type in PLAN_FURNITURE_WITHOUT_PIECE))
 
+/**
+ * The furniture types the whole house lays as a piece of the plan: the ones a house draws as such. A type a house turns into an object of the household pack
+ * (`TYPE_MAP` of game-floorplan-interactables: a plan's fridge is the household fridge, with its doors and shelves) stands in the area as that household object,
+ * as the house builds it (CLAUDE.md §17), never as a second drawing of the same thing that opens nothing.
+ */
+export const houseFurnitureTypes = (): string[] => planFurnitureTypes().filter((type) => !(type in TYPE_MAP))
+
 export function houseCatalogue(): HouseCatalogue {
   const goods = new Set<string>()
   for (const pool of Object.values(GOODS_HOUSE_POOLS.pools)) for (const entry of pool) goods.add(`${ITEM_PREFIX}${entry.item}`)
-  return { household: [...HOUSEHOLD_TYPES], furniture: planFurnitureTypes().map((type) => `${PLAN_FURNITURE_PREFIX}${type}`), goods: [...goods] }
+  return { household: [...HOUSEHOLD_TYPES], furniture: houseFurnitureTypes().map((type) => `${PLAN_FURNITURE_PREFIX}${type}`), goods: [...goods] }
 }
 
 /** Every id of the catalogue, once. */
@@ -140,9 +148,16 @@ function measureOf(measure: LayHouseCompleteOptions['measure'], item: string): I
   }
 }
 
+/**
+ * The furniture of the plans drawn hung at its height (the washbasin cabinet on its wall, the condenser on its bracket): laid free on the floor it hung 6 cm in the air
+ * and the room dropped it as if its floor had gone. It goes on the target wall with the household's wall pieces.
+ */
+const HANGING_FURNITURE: readonly string[] = [`${PLAN_FURNITURE_PREFIX}washbasin`, `${PLAN_FURNITURE_PREFIX}ac_condenser`]
+const HOUSE_WALL: readonly string[] = [...ON_THE_WALL, ...HANGING_FURNITURE]
+
 /** The slots of the floor pieces: every household piece and plan furniture but what hangs on the wall; an id the room does not have goes to `missing`. */
 function slotsOf(catalogue: HouseCatalogue, measure: LayHouseCompleteOptions['measure'], missing: string[]): Slot[] {
-  const onTheWall = new Set(ON_THE_WALL)
+  const onTheWall = new Set(HOUSE_WALL)
   const slots: Slot[] = []
   for (const item of [...catalogue.household, ...catalogue.furniture]) {
     if (onTheWall.has(item) || (item in ON_TOP_OF && [...catalogue.household, ...catalogue.furniture].includes(ON_TOP_OF[item] as string))) continue
@@ -163,9 +178,9 @@ function slotsOf(catalogue: HouseCatalogue, measure: LayHouseCompleteOptions['me
 export function layHouseComplete(options: LayHouseCompleteOptions): HouseCompleteLayout {
   const { measure, nameOf, locale, plan } = options
   const catalogue = options.catalogue ?? houseCatalogue()
-  const tables = layHouseTables(measure, locale, { sections: [goodsSection()], halfX: plan.halfX, firstZ: plan.firstZ, wall: ON_THE_WALL, floorFront: plan.floorFront })
+  const tables = layHouseTables(measure, locale, { sections: [goodsSection()], halfX: plan.halfX, firstZ: plan.firstZ, wall: HOUSE_WALL, floorFront: plan.floorFront })
   const missing = [...tables.missing]
-  const onWall = new Set(ON_THE_WALL.filter((item) => tables.area.placements.some((placement) => placement.item === item)))
+  const onWall = new Set(HOUSE_WALL.filter((item) => tables.area.placements.some((placement) => placement.item === item)))
   const placements: AreaPlacement[] = [...tables.area.placements]
   const zones: GroundZone[] = [...(tables.ground.zones ?? [])]
   const onFloor = new Set<string>()

@@ -69,6 +69,11 @@ export interface PieceHold {
   holdJoint?: JointKind
   /** Metres a `holdOn: 'wall'` piece reaches for its wall (default `HOLD_REACH`). */
   holdReach?: number
+  /**
+   * The pieces it rests on, joined by `holdJoint` (a batten nailed down on the rafters it crosses): it is held by them, and falls when none of them is left. With
+   * any of them built, `holdOn` is not looked for.
+   */
+  restsOn?: readonly string[]
   /** The base it has in the ground below what is drawn (a pole drawn from the surface up): set in the ground, it holds as that base does. */
   embedment?: Embedment
 }
@@ -208,6 +213,8 @@ export interface Frame {
   room?: string | null
   lampId?: string
   palette?: Record<string, Hex>
+  /** A chair a table draws around itself (`FURNITURE.table`): what `furnitureSpec` leaves out with `chairs: false`. */
+  chair?: boolean
 }
 
 /**
@@ -300,6 +307,8 @@ export interface BuilderOptions {
   tablecloth?: boolean
   noChairs?: boolean
   oneSide?: boolean
+  /** A desk's drawer: a case under the top on the right of the knee space, its front pulled out by hand (`PLAN_FURNITURE_HAND_PARTS`). */
+  drawer?: boolean
   headboard?: boolean
   backrest?: boolean
   column?: boolean

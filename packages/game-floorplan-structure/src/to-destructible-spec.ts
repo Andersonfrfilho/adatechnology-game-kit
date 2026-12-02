@@ -110,7 +110,11 @@ const assemblySpec = (part: StructurePart, capacity: number | undefined): PartSp
 
 /** The cage of a concrete beam or pillar (four bars in a small section; NBR 6118 18.4.2.1 takes 10 mm as the thinnest longitudinal bar of a pillar) and the blocks a shot or a blow knocks out of its concrete. */
 export const MEMBER_CAGE = { spacing: 0.1, diameter: 0.01, unit: 0.1 }
-const CAGED_ROLES: ReadonlySet<PartRole> = new Set(['beam', 'column'])
+/**
+ * The concrete members cast as blocks over their steel (`units` and `reinforcement`): a shot, a blow or a blast takes out the blocks it reaches and bares the bars
+ * there. A slab is one: without blocks a blast could only wear its whole panel (a C4 charge under a floor took 2% of it and left no mark).
+ */
+export const CAGED_ROLES: ReadonlySet<PartRole> = new Set(['beam', 'column', 'slab'])
 /** Concrete cover to the bars of a member, metres (NBR 6118, class I of aggressiveness: 2.5 cm, plus the stirrup). */
 const CAGE_COVER = 0.03
 /** Share of the bars' crushing load a bare cage keeps: without the concrete around them the bars buckle between the stirrups well before they yield. */

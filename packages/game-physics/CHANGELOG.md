@@ -1,5 +1,20 @@
 # @adatechnology/game-physics
 
+## 0.11.2
+
+### Patch Changes
+
+- 7a446c4: Um passo fixo é cortado em quantos passos o giro pede (nenhum menor que 1/960 s) enquanto um corpo gira contra um corpo que se move e que ele toca mais do que a parte mais fina dele num passo: os livros
+  de uma estante empurrada com força não entram mais nas prateleiras (7 a 16 cm antes, até 0,6 cm agora a 1400 N·s, com passo fixo de 1/60 e 1/120 s e a 60, 30 e 15 quadros por segundo). O
+  corte é feito com passos do próprio adaptador, não com os passos de colisão do Jolt, que contavam o tempo para dormir só pelo último deles: com eles um corpo parado
+  em qualquer lugar do mundo dormia quatro vezes mais tarde.
+
+## 0.11.1
+
+### Patch Changes
+
+- b0a9d3a: Móvel que perde um pé cede como o material e a construção dele mandam (spec 023). `assemblyFlex` resolve a estrutura do móvel (flexão e torção das peças pelo `MaterialDef.elastic`, rigidez dos parafusos pela EN 1995-1-1) e diz para onde o peso foi e que giro a energia solta começa; o renderer usa isso no lugar do empurrão fixo de 1 rad/s. Mesa longa tomba, mesa curta balança e fica, contrapeso na ponta oposta segura. Um corpo que começa a cair devagar não é mais posto para dormir no meio da queda. `MassProperties.inertia` passa a ser opcional (os momentos da forma na massa dada).
+
 ## 0.11.0
 
 ### Minor Changes

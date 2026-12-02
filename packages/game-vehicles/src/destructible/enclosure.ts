@@ -7,7 +7,10 @@ import type { Enclosure, EnclosureBox, ObjectState, Vec3 } from '@adatechnology/
 import type { Object3D, Quaternion, Vector3 } from '../three-types'
 
 import type { VehicleContext } from '../api'
+import type { EngineBay } from '../engine-smoke'
 import type { LocalBox, PartRole, VehicleModel } from './model'
+import { knownRoofLine, rememberRoofLine, roofLine } from './roof-line'
+import type { RoofLineBox } from './roof-line'
 
 /** The cabin box a vehicle with an interior records (`kit.interior`), in the vehicle's own space: x along it, `z` the inner half width. */
 export interface CabinBox {
@@ -49,6 +52,24 @@ const FULL_SWING = 1.15
 /** The parts that make the shell of the cabin: when one is gone, the cabin is open there. */
 const SHELL_ROLES: ReadonlySet<PartRole> = new Set<PartRole>(['door', 'glass', 'roof', 'lid', 'panel', 'pillar'])
 const GONE = new Set(['broken', 'melted', 'ashes'])
+
+const HINGED: ReadonlySet<PartRole> = new Set<PartRole>(['door', 'lid'])
+
+/**
+ * The roof over a space of the vehicle (`roofLine`), read once from the body with everything shut: a lid standing open is drawn somewhere else, so
+ * until all of them are shut the space is held by its box (`undefined`).
+ */
+function roofLineOf(source: CabinSource, space: string, box: RoofLineBox, ajar: number): readonly number[] | undefined {
+  const c = source.vehicle
+  const node = c.vehicle
+  const known = knownRoofLine(node, space)
+  if (known) return known
+  if (!node?.traverse) return undefined
+  for (const def of source.model.parts) if (HINGED.has(def.role) && swingOf(c, def.id) > ajar) return undefined
+  const line = roofLine(node, box)
+  rememberRoofLine(node, space, line)
+  return line
+}
 
 /** The cabin box of a vehicle, or `null` when it has none (a bike, a vehicle with no interior). */
 export function cabinBoxOf(vehicle: VehicleContext): CabinBox | null {
@@ -130,11 +151,161 @@ export function cabinEnclosure(source: CabinSource, options: CabinEnclosureOptio
   const q = node.getWorldQuaternion(new Quat())
   const scale = node.getWorldScale(new V3())
   const leak = (options.leak ?? CABIN_LEAK) * (1 + crackLength * CRACK_GAP_PER_METRE)
+  // the roof comes down to the windshield and the rear glass: the air of the cabin ends under them, not at the top of its box
+  const roof = roofLineOf(source, 'cabin', { x0: cabin.x0, x1: cabin.x1, floor: cabin.y0, top: cabin.y1, z: cabin.z }, ajar)
+  return {
+    center: [center.x, center.y, center.z],
+    halfSize: [half[0] * Math.abs(scale.x), half[1] * Math.abs(scale.y), half[2] * Math.abs(scale.z)],
+    orientation: [q.x, q.y, q.z, q.w],
+    ...(roof ? { ceiling: roof.map((y) => y * Math.abs(scale.y)) } : {}),
+    openings: openings.map((o) => ({ ...o, center: [o.center[0] * scale.x, o.center[1] * scale.y, o.center[2] * scale.z], halfSize: [o.halfSize[0] * Math.abs(scale.x), o.halfSize[1] * Math.abs(scale.y), o.halfSize[2] * Math.abs(scale.z)] })),
+    leak,
+  }
+}
+
+
+/** The gaps of a shut hood let the smoke under it through at this many per second where it presses on them: the seam along each side, and the wider one at the foot of the windshield (the cowl, where the cabin's air is taken in). */
+const SEAM_RATE = 2
+const COWL_RATE = 6
+/** Half the width of the strip of lid over a seam that lets smoke through, metres (the gap and the smoke that curls round the hood's edge). */
+const SEAM_HALF = 0.035
+/** The grille and the radiator behind it: the front of the bay lets through this many per second of what presses on it. */
+const GRILLE_RATE = 1.5
+/** What still seeps through the bay's panels elsewhere (the wheel arches, the lamps), share per second. */
+export const BAY_LEAK = 0.05
+
+/** The engine bay of a vehicle, or `null` when it has none (no hood drawn: a bike, a bus with the engine at the back). */
+export function bayBoxOf(vehicle: VehicleContext): EngineBay | null {
+  const bay = (vehicle.meta as { bay?: EngineBay }).bay
+  if (!bay || !(bay.x1 > bay.x0) || !(bay.top > bay.floor) || !(bay.zw > 0)) return null
+  return bay
+}
+
+/**
+ * The engine bay of `source` as an `Enclosure` in world space, or `null` when there is none (no bay, the vehicle exploded): what burns or boils under
+ * the hood stays under it. A shut hood lets the smoke out where a real one does: along its seams with the fenders, at the cowl by the windshield and
+ * through the grille. A hood standing open, torn off or burnt away leaves the whole top open, and the smoke rises straight out of the bay.
+ */
+export function bayEnclosure(source: CabinSource, options: CabinEnclosureOptions = {}): Enclosure | null {
+  const c = source.vehicle
+  const bay = bayBoxOf(c)
+  const node = c.vehicle
+  if (!bay || !node?.localToWorld) return null
+  const state = source.state()
+  if (state.destroyed) return null
+  const V3 = node.position.constructor as new (x?: number, y?: number, z?: number) => Vector3
+  const Quat = node.quaternion.constructor as new () => Quaternion
+  const mid: Vec3 = [(bay.x0 + bay.x1) / 2, (bay.floor + bay.top) / 2, 0]
+  const half: Vec3 = [(bay.x1 - bay.x0) / 2, (bay.top - bay.floor) / 2, bay.zw]
+  const ajar = options.ajar ?? 0.06
+  const mainGroup = state.groups[0] ? new Set(state.groups[0]) : null
+  // the hood: the lid of this space. No hood part (a model with the bay open to the sky) is an open top too
+  const hoods = source.model.parts.filter((def) => def.role === 'hood')
+  const shut = hoods.length > 0 && hoods.every((def) => {
+    const part = state.parts.find((p) => p.id === def.id)
+    const gone = !part || GONE.has(part.status) || (mainGroup !== null && !mainGroup.has(def.id))
+    return !gone && swingOf(c, def.id) <= ajar
+  })
+  const top = half[1]
+  const openings: EnclosureBox[] = shut
+    ? [
+        // the cowl: across the whole width at the firewall
+        { center: [-half[0], top, 0], halfSize: [SEAM_HALF, SEAM_HALF, half[2]], rate: COWL_RATE },
+        // the seams with the two fenders
+        { center: [0, top, half[2]], halfSize: [half[0], SEAM_HALF, SEAM_HALF], rate: SEAM_RATE },
+        { center: [0, top, -half[2]], halfSize: [half[0], SEAM_HALF, SEAM_HALF], rate: SEAM_RATE },
+        // the grille: the lower half of the front wall (over it is the nose of the hood, which is sheet: what left there came out on top of the hood)
+        { center: [half[0], -half[1] / 2, 0], halfSize: [SEAM_HALF, half[1] / 2, half[2]], rate: GRILLE_RATE },
+      ]
+    : [{ center: [0, top, 0], halfSize: [half[0], THROUGH, half[2]] }]
+  node.updateWorldMatrix?.(true, false)
+  const center = node.localToWorld(new V3(mid[0], mid[1], mid[2]))
+  const q = node.getWorldQuaternion(new Quat())
+  const scale = node.getWorldScale(new V3())
   return {
     center: [center.x, center.y, center.z],
     halfSize: [half[0] * Math.abs(scale.x), half[1] * Math.abs(scale.y), half[2] * Math.abs(scale.z)],
     orientation: [q.x, q.y, q.z, q.w],
     openings: openings.map((o) => ({ ...o, center: [o.center[0] * scale.x, o.center[1] * scale.y, o.center[2] * scale.z], halfSize: [o.halfSize[0] * Math.abs(scale.x), o.halfSize[1] * Math.abs(scale.y), o.halfSize[2] * Math.abs(scale.z)] })),
-    leak,
+    leak: options.leak ?? BAY_LEAK,
   }
+}
+
+/** A closed space of one vehicle (its cabin, its engine bay), kept between frames ({@link trackCabinEnclosure}, {@link trackBayEnclosure}). */
+export interface TrackedCabin {
+  /** The space as it is now: the same object as the last call when nothing it is made from changed. */
+  current(): Enclosure | null
+  /** Whether the last `current()` worked the space out anew (the vehicle moved, a door swung, a part was hit, broke or burnt). */
+  readonly changed: boolean
+}
+
+/**
+ * A closed space of a vehicle followed frame after frame: it is worked out again only when what it is made from changed, which is where the vehicle
+ * stands (its world matrix), how far each hinged part of its shell is swung (the turn of its hinge) and the state of its parts (the destructible hands
+ * the same `state()` until a hit, a fire or a blast changes it). A parked car asks for nothing.
+ */
+function track(source: CabinSource, options: CabinEnclosureOptions, work: (source: CabinSource, options: CabinEnclosureOptions) => Enclosure | null, hinged: (role: PartRole) => boolean): TrackedCabin {
+  const node = source.vehicle.vehicle
+  const frame = (options.frame ?? source.vehicle.root) as { updateWorldMatrix?: Object3D['updateWorldMatrix'] } | null | undefined
+  const placed = new Float64Array(16).fill(NaN)
+  // the hinges of the doors and lids of the shell (the nodes named after the parts), found once
+  const hinges: Object3D[] = []
+  for (const def of source.model.parts) {
+    if (!hinged(def.role)) continue
+    const hinge = node?.getObjectByName?.(def.id)
+    if (hinge) hinges.push(hinge)
+  }
+  const swung = new Float64Array(hinges.length * 4).fill(NaN)
+  let state: ObjectState | null = null
+  let enclosure: Enclosure | null = null
+  let changed = false
+  /** Writes `values` over `kept` from `at` and says whether any differed. */
+  const differs = (kept: Float64Array, at: number, values: ArrayLike<number>, count: number): boolean => {
+    let different = false
+    for (let k = 0; k < count; k++) {
+      if (kept[at + k] === values[k]) continue
+      kept[at + k] = values[k]!
+      different = true
+    }
+    return different
+  }
+  return {
+    get changed() {
+      return changed
+    },
+    current() {
+      if (!node?.updateWorldMatrix) return null
+      frame?.updateWorldMatrix?.(true, false)
+      node.updateWorldMatrix(true, false)
+      let different = differs(placed, 0, node.matrixWorld.elements, 16)
+      for (let h = 0; h < hinges.length; h++) {
+        const q = hinges[h]!.quaternion
+        if (swung[h * 4] !== q.x || swung[h * 4 + 1] !== q.y || swung[h * 4 + 2] !== q.z || swung[h * 4 + 3] !== q.w) {
+          swung[h * 4] = q.x
+          swung[h * 4 + 1] = q.y
+          swung[h * 4 + 2] = q.z
+          swung[h * 4 + 3] = q.w
+          different = true
+        }
+      }
+      const now = source.state()
+      if (now !== state) {
+        state = now
+        different = true
+      }
+      changed = different
+      if (different) enclosure = work(source, options)
+      return enclosure
+    },
+  }
+}
+
+/** `cabinEnclosure` of a vehicle followed frame after frame: worked out again only when the vehicle moved, a door or lid of the shell swung or a part changed. */
+export function trackCabinEnclosure(source: CabinSource, options: CabinEnclosureOptions = {}): TrackedCabin {
+  return track(source, options, cabinEnclosure, (role) => role === 'door' || role === 'lid')
+}
+
+/** `bayEnclosure` of a vehicle followed frame after frame: worked out again only when the vehicle moved, the hood swung or a part changed. */
+export function trackBayEnclosure(source: CabinSource, options: CabinEnclosureOptions = {}): TrackedCabin {
+  return track(source, options, bayEnclosure, (role) => role === 'hood')
 }

@@ -1,5 +1,225 @@
 # @adatechnology/game-weapons-three
 
+## 0.30.5
+
+### Patch Changes
+
+- 2ef7deb: In third person a gun is held where this body's hand gets to, not at a grown body's metres. `ModuleHost.holdFrame` answers a `HoldFrame` (a `HandPose` with `reach`, the arm's length from the shoulder joint to the middle of the palm); the player avatar measures it from its own bones (`PlayerAvatar.armLength`, `RoomAvatar.armLength`, `ArmReach.length`) and the test room lends it. `BODY_HOLD` keeps the grips of a grown body (`BODY_HOLD.reach` 0.593 m) and a body that reaches less far or farther holds every grip in proportion (hip, handgun, one-hand tool, a gun in each hand, the shouldered grip and a tool put away). A 1.60 m body with arms at 92 % had the weapon hand's palm 2 to 9.6 cm short of its grip with 30 guns of the catalogue (M134, MP5K, MP9, MAC-10, M249, FAL, AWM, RPG-7…); now under 2 cm with all of them.
+- 4539aa9: In third person a blade or a tool held in one hand rests with its guard ahead of the body and out of the right hip (`BODY_HOLD.toolGrip` [0.06, -0.26, -0.38], scaled by the body's arm reach like the other grips), not low in the middle of the body where a machete's handle went into the hip; the reach of a blow (`TOOL_REACH`) is scaled by the arm's reach too. A new test holds every one-hand tool out of the trunk and the legs (no vertex over 5 mm into their meshes, held and through two blows) with a grown body and with a 1.60 m body with shorter arms.
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-audio@0.16.1
+  - @adatechnology/game-floorplan-three@13.0.2
+  - @adatechnology/game-items-three@0.14.3
+  - @adatechnology/game-render-three@0.5.9
+  - @adatechnology/game-vfx-three@0.11.9
+  - @adatechnology/game-weapons@0.15.9
+
+## 0.30.4
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+- Updated dependencies [9405144]
+  - @adatechnology/game-audio@0.16.0
+  - @adatechnology/game-vfx@0.21.0
+  - @adatechnology/game-contracts@0.52.0
+  - @adatechnology/game-vfx-three@0.11.8
+  - @adatechnology/game-floorplan-three@13.0.1
+  - @adatechnology/game-items-three@0.14.2
+  - @adatechnology/game-render-three@0.5.8
+  - @adatechnology/game-weapons@0.15.8
+
+## 0.30.3
+
+### Patch Changes
+
+- Updated dependencies [ba73da5]
+- Updated dependencies [ba73da5]
+  - @adatechnology/game-floorplan-three@13.0.0
+  - @adatechnology/game-items-three@0.14.1
+
+## 0.30.2
+
+### Patch Changes
+
+- Updated dependencies [cffadf9]
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-floorplan-three@12.0.0
+  - @adatechnology/game-contracts@0.51.0
+  - @adatechnology/game-items-three@0.14.0
+  - @adatechnology/game-audio@0.15.15
+  - @adatechnology/game-render-three@0.5.7
+  - @adatechnology/game-vfx-three@0.11.6
+  - @adatechnology/game-weapons@0.15.7
+
+## 0.30.1
+
+### Patch Changes
+
+- Updated dependencies [eda6584]
+- Updated dependencies [e413bdc]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-floorplan-three@11.0.0
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-items-three@0.13.0
+  - @adatechnology/game-shapes-three@0.5.1
+  - @adatechnology/game-audio@0.15.14
+  - @adatechnology/game-render-three@0.5.6
+  - @adatechnology/game-vfx-three@0.11.5
+  - @adatechnology/game-weapons@0.15.6
+
+## 0.30.0
+
+### Minor Changes
+
+- dfd7dd2: Lança-chamas M2: os tanques de combustível são do corpo, não da mão. O modelo na mão é só a lança (`ModelParts.worn`, `buildWeaponModelById(id, { worn: 'separate' })`); em terceira pessoa o corpo carrega os tanques no slot `back` com a mangueira ligada à lança, e em primeira pessoa o jogador não os vê (antes ficavam 2 a 22 cm à frente do olho e a tela inteira ficava verde: 52% dos pixels). A moldura da visão (`viewKindOf`) passa a ter teste de cobertura da tela para todo o catálogo.
+
+  Barra de armas: cada slot mostra o ícone da arma. O módulo diz o ícone de cada ferramenta do arsenal (`TestableModule.toolThumbnails`, contrato novo e opcional), inclusive das que nenhum item representa (armas genéricas, mão, chute, empurrão, punhos); os quatro que faltavam são gerados pelo gerador de miniaturas (`buildBodyActionModel`).
+
+### Patch Changes
+
+- a476260: `HandSeat` answers whether it moved the tool: the room reads the targets again and the arms reach again only then, so a gun is reached for once a frame (it was twice in third person).
+- a476260: `createHangingCord`: a cord between two moving ends, hung again in place every frame on one geometry. The hose of the M2's tanks uses it instead of building and freeing a tube every frame.
+- dfd7dd2: Pistol and revolver sights stand on the measured surface under them (they floated up to 12 mm), and every weapon's ejection port is a datum of its model (`parts.ejectSide`, the mark on the receiver): the case leaves the port along the side it faces in first and third person, not always to the right.
+- 3ff15c5: Sights measure the surface under them once per shared geometry: building a pistol or revolver again no longer casts rays through every triangle nor recomputes bounds (shapes-bench back within budget).
+- 2dd22cc: In third person the weapon hand's palm stays on its grip with every weapon held and fired. A gun carried at the hip (the M134) has its rear grip at 0.48 m from the shoulder, the elbow bent, instead of at the full length of the arm (0.56 m: the palm stayed 11.8 cm short), and a handgun or short two-hand gun is held a little nearer and lower (`BODY_HOLD.handgunGrip` [-0.13, -0.05, -0.40]: the MP5K's palm stayed 3.7 cm short). The arm-joints catalogue now holds the palm under 2 cm from its grip in the frames the hand holds it (a hand that leaves the grip to work a bolt is the bolt's own test).
+- dfd7dd2: A blade, a club or a tool now stays closed in the fist through the whole blow, in both cameras. The arm stops where a person's does (the wrist turns only so far), and the
+  tool used to keep the turn the arm could not follow, so it spun loose in the hand (30 to 96 degrees in third person) and the brass knuckles stayed behind the punch (25 to 48 cm).
+  `HandSeat` (game-contracts, the second argument of `ModuleHost.setHandTargets`) tells the module where the hands really ended; the room reads it from the body
+  (`RoomAvatar.reached`, from `createPlayerAvatar`'s new `reached`) in third person and from the first-person arms (`RoomFirstPersonArms.handPose`) in first person,
+  the weapons module moves a tool rigid in the hand (`melee`, `tool`) with it, and the body reaches again for the other hand. Aimed weapons keep their aim.
+  The axe, the pickaxe and the spear are held with both hands; the bat's windup goes back over the right shoulder instead of through the face, and the shovel's swing
+  stays within the left arm's reach. `game-test-room` takes the first-person layer pass out of `room.ts` (`first-person-layer.ts`).
+- Updated dependencies [3ff15c5]
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [a476260]
+- Updated dependencies [cde4203]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [7a446c4]
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+  - @adatechnology/game-floorplan-three@10.0.0
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-shapes-three@0.5.0
+  - @adatechnology/game-physics@0.11.2
+  - @adatechnology/game-items-three@0.12.0
+  - @adatechnology/game-audio@0.15.13
+  - @adatechnology/game-render-three@0.5.5
+  - @adatechnology/game-vfx-three@0.11.4
+  - @adatechnology/game-weapons@0.15.5
+
+## 0.29.10
+
+### Patch Changes
+
+- dcdac05: In third person the weapon hand keeps the turn of its grip. The gun a body holds stays at the pocket of its shoulder: the first person's rule that raises a gun until its grips are in the eye's view no longer applies with a body holding it (it raised the gun 13 to 19 cm over the shoulder). The body's arm turns its elbow round the line from the shoulder to the wrist to where the forearm's turn and the wrist's bend keep the hand on its grip, instead of giving up the turn: a few steps from where the elbow was the frame before, nothing made per frame. The weapon hand's turn off its grip, held and fired, over the 137 weapons: median 70° to 0°, at most 14°.
+- Updated dependencies [991b2e8]
+  - @adatechnology/game-vfx@0.20.0
+  - @adatechnology/game-vfx-three@0.11.3
+
+## 0.29.9
+
+### Patch Changes
+
+- Updated dependencies [3421cd0]
+  - @adatechnology/game-vfx@0.19.0
+  - @adatechnology/game-vfx-three@0.11.2
+
+## 0.29.8
+
+### Patch Changes
+
+- 64da83a: Arms bend only as far as a human arm does, in both cameras: `ARM_JOINT_LIMITS` (wrist flexion 80°, extension 70°, radial 20°, ulnar 30°, elbow 150°) with
+  `wristAnglesOf`, `wristAllowedForearm`, `limitHandToForearm` and `elbowFlexionOf`. The first-person forearm now comes to a held hand from where the wrist
+  lets it (the elbow a forearm behind the wrist, the shoulder following), instead of from an elbow pinned in the view that bent the wrist at a right angle;
+  the avatar's reach keeps the same anatomical wrist range (it allowed 74° of sideways bend). The first-person hand's wrist ends at the joint with a ball on
+  it, so nothing of the hand crosses into the sleeve when the wrist bends. A catalogue test measures every weapon held, fired and reloaded in both cameras.
+- Updated dependencies [872bbaa]
+- Updated dependencies [1a70d56]
+  - @adatechnology/game-vfx@0.18.0
+  - @adatechnology/game-contracts@0.48.0
+  - @adatechnology/game-vfx-three@0.11.1
+  - @adatechnology/game-items-three@0.11.8
+  - @adatechnology/game-audio@0.15.12
+  - @adatechnology/game-floorplan-three@9.0.0
+  - @adatechnology/game-render-three@0.5.4
+  - @adatechnology/game-weapons@0.15.4
+
+## 0.29.7
+
+### Patch Changes
+
+- Updated dependencies [af6b0b0]
+- Updated dependencies [ba6dbbc]
+  - @adatechnology/game-vfx-three@0.11.0
+  - @adatechnology/game-vfx@0.17.0
+  - @adatechnology/game-floorplan-three@8.1.1
+
+## 0.29.6
+
+### Patch Changes
+
+- @adatechnology/game-floorplan-three@8.0.0
+- @adatechnology/game-items-three@0.11.6
+
+## 0.29.5
+
+### Patch Changes
+
+- Updated dependencies [a2bf6b3]
+  - @adatechnology/game-floorplan-three@7.0.0
+  - @adatechnology/game-items-three@0.11.5
+
+## 0.29.4
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+  - @adatechnology/game-audio@0.15.11
+  - @adatechnology/game-floorplan-three@6.0.0
+  - @adatechnology/game-items-three@0.11.4
+  - @adatechnology/game-render-three@0.5.3
+  - @adatechnology/game-vfx-three@0.10.15
+  - @adatechnology/game-weapons@0.15.3
+
+## 0.29.3
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+  - @adatechnology/game-audio@0.15.10
+  - @adatechnology/game-floorplan-three@5.0.0
+  - @adatechnology/game-items-three@0.11.3
+  - @adatechnology/game-render-three@0.5.2
+  - @adatechnology/game-vfx-three@0.10.14
+  - @adatechnology/game-weapons@0.15.2
+
+## 0.29.2
+
+### Patch Changes
+
+- Updated dependencies [573f20a]
+  - @adatechnology/game-contracts@0.45.0
+  - @adatechnology/game-floorplan-three@4.2.0
+  - @adatechnology/game-audio@0.15.9
+  - @adatechnology/game-items-three@0.11.2
+  - @adatechnology/game-render-three@0.5.1
+  - @adatechnology/game-vfx-three@0.10.13
+  - @adatechnology/game-weapons@0.15.1
+
 ## 0.29.1
 
 ### Patch Changes

@@ -1,5 +1,223 @@
 # @adatechnology/game-destruction
 
+## 0.39.0
+
+### Minor Changes
+
+- 8d2de71: Granada no telhado abre um buraco do tamanho do alcance dela, não uma faixa de 4,4 m, e a madeira que sobra não fica pendurada numa parede distante.
+
+  - game-floorplan-structure: as telhas de cada vão entre tesouras são assentadas em faixas de até `ROOF_PATCH` (0,6 m) subindo o caimento, cada uma do vão inteiro e apoiada nas duas tesouras dele (`roof_<lado>_<vão>_<faixa>`); o peso por metro quadrado é o mesmo.
+  - game-destruction: a explosão só afrouxa, numa peça mais comprida que o trecho que ela quebra (`2 × BREACH_BLAST_REACH × ∛kJ`), as juntas dentro desse trecho, não as pontas da peça (a peça curta, como uma almofada, continua saindo inteira): uma granada no meio de um caibro não solta mais os parafusos dele no frechal e na cumeeira (nem as telhas a metros dali), e o vão inteiro não cai.
+  - game-floorplan-three: cada trecho da madeira do telhado é pregado no que ele apoia (`RoofTimberPiece.rests`, `RESTS_ON`: ripa nos caibros, caibro nas terças, terça nos pontaletes) em vez de num muro a até 3 m; só o frechal procura a parede embaixo (0,3 m). `PieceHold.restsOn` serve a qualquer peça que se apoie em outras.
+
+## 0.38.3
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+
+## 0.38.2
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+  - @adatechnology/game-contracts@0.52.0
+
+## 0.38.1
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+
+## 0.38.0
+
+### Minor Changes
+
+- e3e0eab: MDF and plywood say how stiff they are (`MaterialDef.elastic`: MDF 3.0 GPa and 0.8 GPa in shear, EN 12369-1; plywood 6.96 GPa, Wood Handbook table 12-1, and 0.44 GPa in shear, EN 12369-2), so wardrobes, dressers, bookcases and the rest of the board furniture that loses a foot settle as their frame gives (`assemblyFlex`, spec 023) and no longer by the old nudge rule. The frame's stiffness matrix is now kept sparse and only the rows of the feet are factored again as the feet that hold are searched: the largest furniture of the catalogue went from 207 ms to under 20 ms a call.
+- fd2ae21: Móvel que cede (spec 023): o que está empilhado em cima do que está no móvel passa a pesar nele (`restingOn` só contava a peça que encosta no tampo, então cinco caixotes davam a mesma flecha que dois), e o tampo de tábuas torce como uma superfície só: `PartSettlement` ganha `turn`, o giro da seção em cada ponto, que a conta do móvel já resolvia e não entregava, e `settlementAt` o soma à distância do ponto até a linha. Antes cada tábua era desenhada reta na altura do próprio meio, em degraus de 8 mm na ponta sem pé.
+
+### Patch Changes
+
+- 950fc0c: A física dá o mesmo resultado no Node 22 e no 24:
+
+  - A energia que a estrutura do móvel solta ao perder um pé agora sai direto da mudança (½ dᵀKd + dᵀ(Ku − L)), e não da diferença de dois potenciais grandes, cujos últimos dígitos mudavam com a ordem das somas e com a versão do Node.
+  - Uma lasca que escorregaria de uma quina para dentro de uma parede encosta nela e para.
+  - Uma lasca presa num vão mais estreito que ela fica presa no meio do vão, em vez de ser jogada de um lado para o outro.
+
+- eda6584: A wall of units standing on a slab loses the units that stood over the hole opened under it, by their bed alone (`unsupportedCells` takes `bears`, the world
+  reads it from the opening of the part each bottom unit bears on, and runs it for every wall on a slab that opens): before, the wall stood whole over the hole
+  while its bed joint held. In the house's breach view the units laid bare stop under both faces of the part as drawn (a balcony slab drawn thinner than its box
+  had them in the plane of its own faces), and a broken stone of concrete cut to a sliver by the part's faces, or one landing on another, is left out.
+- 1c62d58: Os vergalhões de um pilar cortado de lado a lado (o último vergalhão do corte foi cortado) aparecem só até o corte, como o concreto: antes, a gaiola do pé do padrão continuava desenhada de pé até 90 cm sobre o toco. O plano do corte do evento `chip` (`severed`) também passa a ser dado no mundo, não no referencial do objeto.
+- Updated dependencies [e413bdc]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-contracts@0.50.0
+
+## 0.37.0
+
+### Minor Changes
+
+- c418774: Plástico, papel, tecido, couro, borracha e chapa de metal quebram pela forma do material e não mais em caixas lisas: `SplitForm` ganha `plates` (plástico: placas de trincas retas e cantos vivos), `strips` (tecido, couro, borracha, papel: tiras rasgadas, com as pontas desfiadas e caídas) e `sheets` (aço, alumínio, cobre: pedaço de bordas rasgadas, dobrado num vinco), e o `FragmentSystem` desenha cada uma com formas compartilhadas (`fragment-shapes-thin.ts`). A forma vale só para o fragmento fino (o lado mais fino até um quarto do mais longo, `isThinFragment`): um bloco grosso de aço ou de plástico maciço continua bloco.
+- cde4203: A blast under or on a concrete slab opens a hole in it, as it does in a wall. The slab is cast as blocks over its steel, like a beam or a pillar
+  (`CAGED_ROLES`, now exported and read by the house's own spec too): before, it was one box, and a C4 charge 10 cm under a floor took 2% of the whole
+  panel's hit points and left no mark. The breach view draws parts lying flat (`PlaneAxes`: its mask runs along u and v for a slab, along the wall and up
+  for a wall), so the hole is cut where the world opened it, with the slab's mesh and its bars showing at the edge. Each slab panel now covers only its own
+  share of the slab (`footprint` cut to its rectangle): it kept the whole slab's footprint, so every panel drew the whole ceiling, seven copies stacked in
+  the townhouse (z-fighting, seven times the triangles), and the copies of the other panels covered the hole one of them opened.
+
+  The blocks of a slab hang from its edges by its steel (`unheldSlabCells`, read by `unsupportedCells` for a part thin along y): a block that has no path of
+  standing blocks to the slab's edge comes down, a hole at a corner drops nothing that still has a way round it. `BREACH_GRID_CAP` and `thinAxisOf` are
+  exported so the house's breach view lays a large slab in the same merged units the world does, and decides that a part lies flat by the same rule. Blocks
+  of cast concrete laid bare stand 2 mm apart (`CAST_GAP`): drawn touching, their faces lay back to back in one plane.
+
+### Patch Changes
+
+- 9dab642: O que um móvel solta ao perder um pé (`AssemblyFlex.released`) é a queda do seu peso e o que a armação guardava, e não conta mais as molas do chão: um pé que escorregava antes e prende depois contava até milhões de joules, e a mesa de jantar saía voando ao perder uma perna.
+- da7db57: O pilar armado é cortado quando nenhum bloco de uma faixa fica apoiado num bloco da faixa vizinha (tiros de cima tiram um bloco na frente e outro atrás, em alturas seguidas, e o concreto não passa mais a carga), não só quando a faixa inteira sai: o poste de entrada cai com tiros de fuzil disparados de pé na base. A marca assentada numa face curva tem os lados e os anéis calculados pelo tamanho dela e pela curva da face (contorno a menos de 0,2 mm de um círculo), com os triângulos da face separados numa grade para cada vértice testar só os que estão sob ele.
+- 61122e9: The drawing of a part cut through (a pole whose bars were all cut) ends where the world cut it: the `chip` event carries `severed` (the plane), and the renderer cuts the meshes and their solids there (`severGeometry`, `severSolids`), the section closed.
+- b9a1ce3: Quando a bala corta o último vergalhão sobre o corte de um pilar armado, o concreto do pilar acima do corte, que só se apoiava nesses vergalhões, cai. Antes ele ficava de pé no ar: no padrão, o pé de 90 cm cortado a 30 cm deixava 60 cm de pé sobre o vão.
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-contracts@0.49.0
+
+## 0.36.1
+
+### Patch Changes
+
+- 3e98ad6: Revisão do #681: o raio que nasce dentro de um vão só encontra a peça quando é bala, estilhaço ou corpo em voo (mira e oclusão ficam como antes, e o golden de fratura volta ao da main); a peça arremessada usa o mesmo raio de corpo em voo que a granada (`flyingBodyHit`); a marca assentada na face curva testa só os triângulos sob ela (cerca de 1.400 por marca em vez de 11 mil), reaproveita os temporários e não guarda a face depois de desenhar.
+
+## 0.36.0
+
+### Minor Changes
+
+- ce48cb8: Furniture that loses a foot and stands on the ones left is drawn as its frame gives (spec 023, phase 3): `AssemblyFlex.settlement(id)` tells how far down each part hangs as a settlement line, and the renderer draws it through `SettlementView`, as it draws a part whose ground went down. The 4.4 m table held on three legs by two crates on its far end shows its legless corner 4 cm lower. The collision shape does not give yet. Only furniture whose frame can be told is drawn sagging: one with a part that holds of a material without `elastic` data (MDF, plywood, plastic: wardrobes, dressers, bookcases of board) still goes by the old rule and is drawn straight. What the ground took a part down by (`PartVis.settled`) and what its frame sagged by (`PartVis.sagged`) are drawn one over the other.
+
+### Patch Changes
+
+- ce48cb8: `assemblyFlex` keeps the frame's stiffness matrix sparse (minimum degree, the nodes of the feet last) and factors only the rows of the feet again as it searches which feet hold: a large sofa went from 207 ms to about 10 ms a call, with the same results.
+
+## 0.35.0
+
+### Minor Changes
+
+- dfd7de2: Padrão de entrada sob AK e M32 na casa completa: o pé do poste é o próprio pilar, a granada não atravessa mais o poste, os estilhaços de uma granada que explode no buraco cortam o aço, e as marcas seguem a superfície curva.
+
+  - game-interactables: `castWithMember` (com `wrapsMember` e `endsMember`): o colar e o pé ou o topo desenhados num trecho de pilar são a mesma concretagem dele.
+  - game-destruction: balas e estilhaços que cruzam uma gaiola nua (`stripped`) cortam as barras que atingem; ela segura pelo que sobra e, sem barras, cai o que estava sobre ela. `RaycastOptions.body` — o raio de um corpo em voo bate no miolo atrás do cobrimento que saiu e nos vergalhões de pé na faixa cortada; o raio que começa dentro de um buraco (uma carga que explode ali) encontra a peça a partir de onde sai.
+  - game-destruction-three: a marca (furo, lasca, sombra do vão) numa face curva é assentada sobre ela, sem sair da silhueta.
+  - game-test-room: o voo das granadas e foguetes usa `body: true`.
+
+### Patch Changes
+
+- ab8be54: `assemblyFlex`: a part of a material without stiffness data that is only carried (a cloth tied over a table top) weighs on what carries it instead of making the whole frame untellable. The test room's dining table (1.6 m, cloth tied on) went over by the old nudge when it lost a leg; it now rocks and stands, as its frame says.
+- Updated dependencies [1a70d56]
+  - @adatechnology/game-contracts@0.48.0
+
+## 0.34.0
+
+### Minor Changes
+
+- b0a9d3a: Móvel que perde um pé cede como o material e a construção dele mandam (spec 023). `assemblyFlex` resolve a estrutura do móvel (flexão e torção das peças pelo `MaterialDef.elastic`, rigidez dos parafusos pela EN 1995-1-1) e diz para onde o peso foi e que giro a energia solta começa; o renderer usa isso no lugar do empurrão fixo de 1 rad/s. Mesa longa tomba, mesa curta balança e fica, contrapeso na ponta oposta segura. Um corpo que começa a cair devagar não é mais posto para dormir no meio da queda. `MassProperties.inertia` passa a ser opcional (os momentos da forma na massa dada).
+
+## 0.33.3
+
+### Patch Changes
+
+- a079380: A lajota quebra como piso: o tiro solta só as duas ou três peças da fratura em volta do ponto (a cerâmica volta a fazer cratera do tamanho do tiro no mundo, não o bloco de 12 cm), as trincas correm para fora do furo entre as peças que ficam, abrindo um fio com o biscoito à mostra, e o que cai é exatamente cada peça que saiu (`Fragment.outline`), não uma caixa ou um caco qualquer.
+- Updated dependencies [a079380]
+  - @adatechnology/game-contracts@0.47.1
+
+## 0.33.2
+
+### Patch Changes
+
+- 5146696: Revestimento colado (lajota de piso, rodapé, azulejo, calçada) quebra por uma regra só, pelo material: a cerâmica não faz cratera sob o tiro, o pedaço do tamanho dela onde o tiro pega sai inteiro, em cacos de tamanhos variados; a explosão quebra a placa pela resistência dela própria (o apoio a segura de dobrar, não de quebrar), e o círculo que ela quebra fica em volta do pé da carga no plano da placa. O desenho da placa quebrada segue trincas (Voronoi semeado por placa), com bordas em todo ângulo e o biscoito na espessura, não quadrados da grade.
+- 5146696: O tiro acerta o destroço: um tijolo que a explosão jogou (voando ou caído) recebe o tiro no ponto, é empurrado dali e, se o tiro tem a energia que o material pede para quebrar (`world.breakJoules`, a mesma regra das unidades da parede), quebra em pedaços do material; menos que isso, lasca um caco. Antes o tiro atravessava o destroço como se ele não existisse (o mundo de destruição não guarda destroço). Novos: `DestructionRenderer.debrisOnRay` e `strikeDebris`.
+
+## 0.33.1
+
+### Patch Changes
+
+- ba6dbbc: A granada na parede abre o buraco e os tijolos saem dele: a onda empurra os tijolos para fora da face oposta à carga (não ao longo da parede), cada tijolo sai sem a argamassa da junta (1 cm, não encosta no vizinho), e o corpo de física da parede furada não fica onde o mundo tirou a unidade (os tijolos desenhados e as unidades do mundo não têm as mesmas juntas). Antes os tijolos ficavam parados no vão, uma placa de tijolos no lugar do buraco.
+
+## 0.33.0
+
+### Minor Changes
+
+- 32696c4: Placa presa pelas costas numa parte que sustenta (lajota do rodapé, piso, rodapé de MDF ou madeira pregado) quebra no ponto atingido: tiro, chute e explosão tiram os pedaços do tamanho que o material solta e o resto fica na parede; vidro continua estilhaçando inteiro. A parede do SDK (`wallPiece`) informa a calçada como topo do chão (`top`, `pavingTopOf`), e a marca da explosão deixa de sumir debaixo dela.
+
+## 0.32.1
+
+### Patch Changes
+
+- 08c2705: Um tiro numa peça comprida de madeira tira só a largura que rasga: a chapa larga (lateral de estante) fura e lasca em vez de partir no primeiro tiro de fuzil; pé de mesa continua quebrando. As lascas são numeradas por mundo (`DestructionSnapshot.tears`).
+
+## 0.32.0
+
+### Minor Changes
+
+- 90056ac: Poste de entrada: o corte a 30% rompe o aço na sala, o toco chumbado não tomba por uma cratera ao lado e o ramal pende ou rompe pelo material.
+
+  - game-destruction: a bala que entra pela faixa cortada de um pilar acha as células que saíram olhando um décimo de milímetro para dentro da peça, e não na face, que fica na borda das células (com o poste longe da origem, o arredondamento a punha fora e os tiros nunca chegavam ao aço). Novo `MaterialDef.tension` (`elasticGPa`, `ultimateMPa`) para aço, cobre e alumínio.
+  - game-destruction-three: `checkUndermined` respeita o que o mundo diz estar chumbado (`fixedInPlace`), como os outros caminhos que soltam peça.
+  - game-interactables: `solveSpan`, `hangTail`, `spanStrength` e `polylineLength`: fio lançado entre dois pontos (catenária do comprimento lançado, tração nas pontas, ruptura pelo material); `wires[].span`.
+  - game-interactables-three: `createSpanWire` desenha esse fio e o reescreve no lugar quando uma ponta se move.
+  - game-interactables-household: o ramal do padrão é multiplexado de alumínio 2 × 10 mm²; o do gato, cobre 2 × 4 mm².
+
+## 0.31.0
+
+### Minor Changes
+
+- dec8998: Uma peça quebra nos sólidos de que é feita, não na caixa que os envolve. `PartSpec.solids` (contrato) lista os sólidos da peça no espaço dela (as tábuas de um
+  armário, as almofadas e a estrutura de um sofá, as fiadas de uma churrasqueira); o plano de fragmentos corta cada um com a sua parte do orçamento, e nenhum
+  fragmento sai do ar entre eles. Tábua sem veio (MDF, parede de plástico, chapa) racha a partir do ponto atingido em placas irregulares (`shard`), nunca em
+  retângulos de corte reto; espuma (`splitForm: 'granules'`) rasga em pedaços do seu tamanho, não em lajes da espessura da almofada. Furo em metal mostra o anel
+  de aço nu em volta (a marca `dent` da família metal, que o renderer ignorava). `PartDestruction.units` (interactables) diz a alvenaria de uma peça; a churrasqueira
+  e a lareira da casa são de tijolo maciço assentado, e o tiro derruba tijolos onde acerta.
+
+  O fogo e a fumaça têm estilo configurável: `RendererOptions.fireStyle` (`'volumetric'`, o padrão, ou `'particles'`) vale para as partes que queimam e para os
+  lugares que um host mantém em chamas com `renderer.burnAt(key, point, radius, seconds)` / `stopBurn(key)` (mancha de combustível, zona do molotov, chão em chamas),
+  que antes a sala e o kit-defaults desenhavam com partículas por quadro. A placa de uma tábua sem veio fica dentro da tábua (girada, não invade a vizinha).
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+
+## 0.30.5
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+
+## 0.30.4
+
+### Patch Changes
+
+- 20d17af: O fragmento de uma parte quebrada por golpe ou tiro sai na direção do golpe, espalhado de lado conforme onde estava em relação ao ponto atingido, nunca
+  para trás e só para cima ou para baixo se o próprio golpe for para cima ou para baixo. Antes ele saía para fora do ponto atingido, que é o meio da parte, e
+  todo fragmento de cima subia: um golpe de 1 kJ ao longo do chão lançava o retalho de um sofá a 10 m/s para cima. Explosão continua radial.
+- Updated dependencies [573f20a]
+  - @adatechnology/game-contracts@0.45.0
+
+## 0.30.3
+
+### Patch Changes
+
+- 0ff8c0d: A fragment is born spinning by the speed of its tip, not by a fixed rate: the spin a chip of up to 10 cm always had (unchanged, bit for bit) is scaled down by the fragment's reach beyond that, so a 4 m slab is born with its tip under 1 m/s instead of up to 15 m/s.
+
 ## 0.30.2
 
 ### Patch Changes

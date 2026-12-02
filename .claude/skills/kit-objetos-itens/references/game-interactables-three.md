@@ -42,6 +42,7 @@ Toda função existe também sem o adaptador, com `THREE` primeiro: `createMeshA
 | `createScreen({ w, h })` | Tela de TV em canvas: `setOn`, `setChannel`, `update` |
 | `createMirrors({ max, resolution, keepInfo })` | Espelhos: o mais próximo ganha `Reflector`, o resto fica em env map |
 | `createCord`, `catenary` | Cabo em tubo e curva pendurada |
+| `createSpanWire` | Fio esticado entre dois pontos que se movem (ramal do poste à casa): pende pela catenária do comprimento lançado, deita no chão e rompe na tração do material |
 | `MATERIAL_KEYS` | `plain`, `metal`, `wood`, `glass`, `fabric`, `plant`, `water`, `emissive`, `atlas_picture`, `atlas_floor` |
 
 Nomes dos grupos: `part:<id>` com `userData.part = id` no grupo e nas malhas (serve para raycast).

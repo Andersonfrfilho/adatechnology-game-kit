@@ -4,6 +4,7 @@ import { LIQUIDS } from '@adatechnology/game-fluids'
 
 import data from './data/destruction.json'
 import { itemMakeup, tagMakeupParts } from './makeup'
+import { CUP_FLOOR_SHARE } from './shapes'
 
 /** The destruction material (`game-destruction` id) of each material tag of the kit, for a mesh whose model says nothing else. */
 export const DESTRUCTION_MATERIAL_BY_TAG: Readonly<Record<string, string>> = {
@@ -13,6 +14,7 @@ export const DESTRUCTION_MATERIAL_BY_TAG: Readonly<Record<string, string>> = {
   paper: 'paper',
   plastic: 'plastic',
   cloth: 'fabric',
+  rubber: 'rubber',
   food: 'flesh_fruit',
 }
 
@@ -82,6 +84,10 @@ export interface ContentsSubject {
   readonly size: readonly [number, number, number]
   /** Kg, shell included. */
   readonly weight?: number
+  /** What the item's data says it holds (`ItemDef.fluid`): the contents of a model the family table does not know (a detergent bottle, a tub of yogurt). */
+  readonly fluid?: { readonly liquid: string; readonly liters: number }
+  /** The container is a box (a carton) rather than a cylinder (a bottle, a pot). */
+  readonly box?: boolean
 }
 
 /** Id of the welded part that is the whole shell of a container. */
@@ -97,14 +103,16 @@ const OPENING_RADIUS = 0.012
  * box times the fill of the model, never more than the item weighs in that liquid. Undefined for a model that holds nothing.
  */
 export function itemContents(subject: ContentsSubject): { readonly container: ContainerSpec; readonly liquid: string; readonly liters: number } | undefined {
-  const contents = subject.model === undefined ? undefined : CONTENTS[subject.model]
+  const known = subject.model === undefined ? undefined : CONTENTS[subject.model]
+  // a model the table does not know holds what the item's data says, full: the data is the item's truth (a bottle of detergent leaks detergent)
+  const contents: ItemContents | undefined = known ?? (subject.fluid ? { liquid: subject.fluid.liquid, fill: 1, ...(subject.box ? { box: true } : {}) } : undefined)
   if (!contents) return undefined
   const [width, height, depth] = subject.size
   const radius = Math.min(width, depth) / 2
   const innerLiters = (contents.box ? width * depth : Math.PI * radius * radius) * height * WALL_SHARE * 1000
   const density = LIQUIDS.find((liquid) => liquid.id === contents.liquid)?.density ?? 1000
   const heaviest = subject.weight === undefined ? Infinity : (subject.weight * 1000) / density
-  const liters = Math.min(innerLiters * contents.fill, heaviest)
+  const liters = Math.min(known ? innerLiters * contents.fill : (subject.fluid?.liters ?? 0), innerLiters, heaviest)
   const container: ContainerSpec = {
     capacity: innerLiters,
     liquid: contents.liquid,
@@ -114,6 +122,40 @@ export function itemContents(subject: ContentsSubject): { readonly container: Co
     closed: true,
   }
   return { container, liquid: contents.liquid, liters }
+}
+
+/** What a shell holding `contents` writes for the destruction world (`PartSpec.contains`): the liquid, its litres and how thick it runs (its viscosity). */
+function containsOf(contents: { readonly liquid: string; readonly liters: number }): { fluid: string; liters: number; viscosity: number } {
+  const viscosity = LIQUIDS.find((liquid) => liquid.id === contents.liquid)?.viscosity ?? 1
+  return { fluid: contents.liquid, liters: contents.liters, viscosity }
+}
+
+/** The subject of `itemVessel`: an open item drawn as a simple shape, with what it holds to the brim. */
+export interface VesselSubject {
+  /** Metres. */
+  readonly size: readonly [number, number, number]
+  /** Litres to the brim (`container.capacityLiters` of the catalogue). */
+  readonly capacityLiters?: number
+  /** The simple shape it is drawn as (`shapeOf`); undefined when a model is drawn, whose inside floor is not known. */
+  readonly shape?: string
+}
+
+/** Height of the inside floor of each simple shape that is open on top, as a share of its height. */
+const VESSEL_FLOORS: Readonly<Record<string, number>> = { cup: CUP_FLOOR_SHARE }
+
+/**
+ * The empty, open container a vessel is (a cup, a wine glass: `TestableItem.fluid` of the test room), so a tap fills it and the player drinks from it: the capacity
+ * of the catalogue in a cylinder of the item's size less its walls, open as wide as that cylinder. `offset` is the inside floor in the frame `buildItem` draws
+ * (origin at the bottom centre), the point the fluid renderer binds as the container's origin. Undefined for an item that holds nothing or has no inside.
+ */
+export function itemVessel(subject: VesselSubject): { readonly container: ContainerSpec; readonly offset: [number, number, number] } | undefined {
+  const capacity = subject.capacityLiters
+  const floor = subject.shape === undefined ? undefined : VESSEL_FLOORS[subject.shape]
+  if (capacity === undefined || !(capacity > 0) || floor === undefined) return undefined
+  const [width, height, depth] = subject.size
+  const radius = (Math.min(width, depth) / 2) * WALL_SHARE
+  const container: ContainerSpec = { capacity, liters: 0, shape: { kind: 'cylinder', radius, height: height * WALL_SHARE }, opening: radius, closed: false }
+  return { container, offset: [0, height * floor, 0] }
 }
 
 function tagOf(mesh: THREE_NS.Mesh): string | undefined {
@@ -142,6 +184,13 @@ export interface DestructionTagOptions {
   readonly powder?: { readonly color: number }
   /** three.js, for the shapes three only makes from scratch (a cylinder with rings on its ends: `tessellate.cylinder.capRings`). */
   readonly three?: typeof THREE_NS
+  /**
+   * The parts the item's data declares (`{ id, material, thickness? }` of the catalogue): an item of one part (`body`) is all of that material (a wine glass is glass, a
+   * detergent bottle plastic, a sponge foam), whatever tag the model or the simple shape was painted with. The data is the item's truth; the paint is only its look.
+   */
+  readonly parts?: readonly { readonly id: string; readonly material: string; readonly thickness?: number }[]
+  /** What the item's data says it holds (`ItemDef.fluid`): written on its body as on the shell of a can, so a hole through it leaks. */
+  readonly fluid?: { readonly liquid: string; readonly liters: number }
 }
 
 type CylinderParameters = { radiusTop: number; radiusBottom: number; height: number; openEnded: boolean; thetaStart: number; thetaLength: number }
@@ -255,6 +304,7 @@ export function tagForDestruction(root: THREE_NS.Object3D, options: DestructionT
     return
   }
   const rule = modelId !== undefined ? itemDestruction(modelId) : shapeId !== undefined ? shapeDestruction(shapeId) : undefined
+  const body = options.parts?.length === 1 ? options.parts[0] : undefined
   if (rule?.tessellate) tessellateShapes(root, rule.tessellate, three)
   const solid: THREE_NS.Mesh[] = []
   root.traverse((object) => {
@@ -268,16 +318,31 @@ export function tagForDestruction(root: THREE_NS.Object3D, options: DestructionT
       mesh.userData.destructionSkin = true
       return
     }
+    if (body) {
+      mesh.userData.destructionMaterial = body.material
+      if (body.thickness !== undefined) mesh.userData.destructionThickness = body.thickness
+    }
     if (rule?.hollow) mesh.userData.hollow = true
     if (powder) mesh.userData.destructionPowder = { color: powder.color }
     solid.push(mesh)
   })
-  if (!rule?.welded || solid.length < 2) return
-  const anchor = solid.reduce((largest, mesh) => (volumeOf(mesh) > volumeOf(largest) ? mesh : largest))
+  const largest = (): THREE_NS.Mesh => solid.reduce((big, mesh) => (volumeOf(mesh) > volumeOf(big) ? mesh : big))
+  if (!rule?.welded || solid.length < 2) {
+    // a container the family table does not weld (a detergent bottle drawn as a shape or a model of its own): its body holds what the data says, hollow, and leaks
+    // through a hole as the shell of a can does
+    const held = options.fluid && size !== undefined && solid.length > 0 ? itemContents({ size, ...(weight === undefined ? {} : { weight }), fluid: options.fluid }) : undefined
+    if (!held) return
+    const body = largest()
+    body.userData.destructionPart = { id: SHELL_PART_ID }
+    body.userData.hollow = true
+    body.userData.destructionContains = containsOf(held)
+    return
+  }
+  const anchor = largest()
   solid.forEach((mesh, index) => {
     mesh.userData.destructionPart = mesh === anchor ? { id: SHELL_PART_ID } : { id: `shell_${index}`, parent: SHELL_PART_ID, kind: 'weld' }
     if (rule.wall) mesh.userData.destructionThickness = mesh === anchor ? rule.wall.body : rule.wall.ends
   })
   const contents = size === undefined ? undefined : itemContents({ ...(modelId === undefined ? {} : { model: modelId }), size, ...(weight === undefined ? {} : { weight }) })
-  if (contents) anchor.userData.destructionContains = { fluid: contents.liquid, liters: contents.liters }
+  if (contents) anchor.userData.destructionContains = containsOf(contents)
 }

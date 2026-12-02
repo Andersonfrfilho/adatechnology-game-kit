@@ -35,6 +35,10 @@ export type InteriorOptions = {
   rb: number
   rt: number
   roof: number
+  /** The roof's height over the rear glass (`rt`) when it slopes down to it (a hatch's `roofR`): the headliner follows it, under the roof. */
+  roofRear?: number
+  /** How much the roof bows up between its two ends, over the line from `roofRear` to `roof` (a hatch's `crown`). */
+  roofCrown?: number
   belt: number
   floor: number
   zIn: number
@@ -57,6 +61,13 @@ export type InteriorOptions = {
 /** Bus rows (`kit.busRows`), see the comment above it. */
 export type BusRowsOptions = { x0: number; x1: number; pitch?: number; floor: number; zIn: number; aisle?: number; col?: ColorRepresentation; seatH?: number; ceil?: number; poles?: boolean; rails?: boolean; mat?: Material }
 import { clamp } from './util'
+import { markCabin } from './cabin-part'
+
+/** Rim radius of a car's steering wheel, metres (360 mm across), when the model does not give its own. */
+const STEERING_WHEEL_RADIUS = 0.18
+/** The floor gear lever of a car's console: how far its top leans back from its foot and how tall it stands, metres; and its knob. */
+const GEAR_LEVER = { lean: -0.05, length: 0.13 }
+const GEAR_KNOB_RADIUS = 0.03
 
 export function installInterior(kit: Kit) {
   const THREE = kit.THREE
@@ -148,6 +159,7 @@ export function installInterior(kit: Kit) {
         seatWidth: pw,
         seatLen: cl,
         facing: [dir >= 0 ? 1 : -1, 0, 0],
+        recline: lean,
         isBench: n > 1,
         benchIndex: j,
         benchCount: n,
@@ -163,10 +175,12 @@ export function installInterior(kit: Kit) {
   /* 3-spoke steering wheel with column. o: { r, tilt (rad), col (column length), mat } */
   kit.steeringWheel = function (c: BuildContext, x: number, y: number, z: number, o?: { r?: number; tilt?: number; col?: number; mat?: Material } | null) {
     o = o || {}
-    const r = o.r || 0.18
+    const r = o.r || STEERING_WHEEL_RADIUS
     const mat = o.mat || MATERIALS.plastic
     const g = new THREE.Group()
     g.position.set(x, y, z)
+    // the rake first, then the turn about the column: the rim spins about the group's own x (`rotation.x`), whatever the rake
+    g.rotation.order = 'ZYX'
     g.rotation.z = -(o.tilt == null ? 0.42 : o.tilt)
     g.userData.rigid = true
     c.vehicle.add(g)
@@ -228,10 +242,18 @@ export function installInterior(kit: Kit) {
     })
     if (o.drv != null) c.roundBox(0.006, 0.12, w * 0.3, 0.004, MATERIALS.dark, xb - 0.003, y - 0.2, -Math.sign(o.drv || -1) * w * 0.25)
   }
-  function consoleBox(c: BuildContext, x: number, fl: number, h: number, mat: MeshStandardMaterial) {
+  function consoleBox(c: BuildContext, x: number, fl: number, h: number, mat: MeshStandardMaterial): void {
+    markCabin(c.vehicle, 'trim', () => drawConsole(c, x, fl, h, mat))
+  }
+  function drawConsole(c: BuildContext, x: number, fl: number, h: number, mat: MeshStandardMaterial): void {
     c.roundBox(0.62, h, 0.2, 0.04, mat, x, fl + h / 2, 0)
-    c.rod(new V3(x + 0.18, fl + h, 0), new V3(x + 0.13, fl + h + 0.13, 0), 0.011, MATERIALS.chrome, { seg: 6 })
-    c.sphere(0.03, MATERIALS.plastic, x + 0.13, fl + h + 0.14, 0)
+    // the gear lever: the stick out of its boot and the knob the hand holds. They are told apart from the rest of the console (`gearLever` with the
+    // foot the lever pivots at, in the vehicle's frame, and `gearKnob`), so who seats a driver leans the two about the foot by the gear
+    const foot: [number, number, number] = [x + 0.18, fl + h, 0]
+    const stick = c.rod(new V3(foot[0], foot[1], foot[2]), new V3(foot[0] + GEAR_LEVER.lean, foot[1] + GEAR_LEVER.length, 0), 0.011, MATERIALS.chrome, { seg: 6 })
+    stick.userData.gearLever = { foot }
+    const knob = c.sphere(GEAR_KNOB_RADIUS, MATERIALS.plastic, foot[0] + GEAR_LEVER.lean, foot[1] + GEAR_LEVER.length + GEAR_KNOB_RADIUS / 3, 0)
+    knob.userData.gearKnob = true
     c.roundBox(0.1, 0.03, 0.1, 0.02, MATERIALS.dark, x + 0.18, fl + h + 0.01, 0)
     c.rod(new V3(x - 0.06, fl + h, 0.0), new V3(x - 0.26, fl + h + 0.08, 0), 0.016, MATERIALS.plastic, { seg: 8 })
   }
@@ -316,7 +338,41 @@ export function installInterior(kit: Kit) {
       const hx1 = o.ft - 0.04
       const hx0 = (o.rt != null ? o.rt : xr) + 0.04
       const zr = o.zRoof || zi * 0.9
-      if (hx1 > hx0) c.roundBox(hx1 - hx0, 0.02, zr * 2, 0.01, MATERIALS.headliner, (hx0 + hx1) / 2, roof - 0.012, 0).castShadow = false
+      if (hx1 > hx0) {
+        // under the roof from end to end: a roof that slopes down to the rear glass (and bows up between, `roofCrown`) takes the headliner with it,
+        // in two panels that meet under its middle, never through it
+        const rear = o.roofRear ?? roof
+        const x0 = o.rt != null ? o.rt : xr
+        const y = (x: number): number => {
+          const t = (x - x0) / (o.ft - x0)
+          return rear + (roof - rear) * t + (rear !== roof ? (o.roofCrown ?? 0) * 4 * t * (1 - t) : 0) - 0.012
+        }
+        const panel = (a: number, b: number) => {
+          const m = c.roundBox(Math.hypot(b - a, y(b) - y(a)), 0.02, zr * 2, 0.01, MATERIALS.headliner, (a + b) / 2, (y(a) + y(b)) / 2, 0, {
+            rot: [0, 0, Math.atan2(y(b) - y(a), b - a)],
+          })
+          m.castShadow = false
+          return m
+        }
+        if (rear === roof) panel(hx0, hx1)
+        else {
+          // one bent piece: the two panels' geometry in one mesh, as one part of the cabin
+          const mid = (hx0 + hx1) / 2
+          const front = panel(mid, hx1)
+          const back = panel(hx0, mid)
+          front.updateMatrix()
+          back.updateMatrix()
+          const bent = I.mergeGeometries([front.geometry.clone().applyMatrix4(front.matrix), back.geometry.clone().applyMatrix4(back.matrix)])
+          front.geometry.dispose()
+          back.geometry.dispose()
+          back.removeFromParent()
+          front.geometry = bent
+          front.position.set(0, 0, 0)
+          front.rotation.set(0, 0, 0)
+          // bent under a sloping roof it is a lining, not a shell: what the car collides with there is the roof over it (`userData.liner`, colliders.ts)
+          front.userData.liner = true
+        }
+      }
       c.rod(new V3(o.ft - 0.1, roof - 0.02, 0), new V3(o.ft - 0.12, roof - 0.08, 0), 0.008, MATERIALS.plastic, { seg: 5 })
       c.roundBox(0.03, 0.06, 0.22, 0.02, MATERIALS.plastic, o.ft - 0.12, roof - 0.11, 0)
       ;[-1, 1].forEach(function (s) {
@@ -367,6 +423,23 @@ export function installInterior(kit: Kit) {
     c.roundBox(o.x0 - o.x1 + 1.0, 0.03, zi * 2, 0.01, MATERIALS.carpet, (o.x0 + o.x1) / 2, o.floor, 0)
     return n
   }
+
+  // what each of these draws is cabin furniture to a round (`cabin-part.ts`): the seat with its base and headrest, the wheel and its column, the dashboard
+  type WheelOptions = { r?: number; tilt?: number; col?: number; mat?: Material } | null
+  const drawSeat = kit.seat
+  kit.seat = (c: BuildContext, x: number, fl: number, z: number, o?: SeatOptions | null) => markCabin(c.vehicle, 'seat', () => drawSeat(c, x, fl, z, o))
+  const drawWheel = kit.steeringWheel
+  kit.steeringWheel = (c: BuildContext, x: number, y: number, z: number, o?: WheelOptions) =>
+    markCabin(c.vehicle, 'trim', () => {
+      const wheel = drawWheel(c, x, y, z, o)
+      // what a driver's hands hold and what the steering turns: the rim's radius, the rim turning about the group's own x (the column)
+      wheel.userData.steeringWheel = { radius: o?.r || STEERING_WHEEL_RADIUS }
+      return wheel
+    })
+  const drawYoke = kit.yoke
+  kit.yoke = (c: BuildContext, x: number, y: number, z: number, o?: { mat?: Material } | null) => markCabin(c.vehicle, 'trim', () => drawYoke(c, x, y, z, o))
+  const drawDashboard = kit.dashboard
+  kit.dashboard = (c: BuildContext, o: DashboardOptions) => markCabin(c.vehicle, 'trim', () => drawDashboard(c, o))
 
   const shared = { consoleBox }
 

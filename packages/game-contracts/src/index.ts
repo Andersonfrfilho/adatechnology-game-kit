@@ -42,6 +42,7 @@ export type {
   PartBreach,
   PartState,
   PartStatus,
+  PartSolid,
   PartUnits,
   Quat,
   RayHit,
@@ -89,8 +90,8 @@ export type { Shot, Use } from './weapons'
 export type { ContainerSpec, ItemUseDef, LiquidId } from './fluids'
 export { sealBlock, sealOpener } from './seal'
 export type { SealBlock, SealSpec, SealState } from './seal'
-export type { HandPose, HandTargetSource, HandTargets, MuzzlePose, MuzzleSource, ToolHand } from './hands'
-export { FIRST_PERSON_LAYER } from './hands'
+export type { HandPose, HandSeat, HandTargetSource, HoldFrame, HandTargets, MuzzlePose, MuzzleSource, ToolHand } from './hands'
+export { CARRY_HANDLE_TAG, FIRST_PERSON_LAYER } from './hands'
 export { TWIST_LIFT, twistStroke } from './twist'
 export type { TwistOptions, TwistStroke } from './twist'
 export type { EffectHandle, EffectPose, EffectRequest, EffectSink, Enclosure, EnclosureBox } from './effects'
@@ -101,7 +102,11 @@ export { STAGE_EVENT, TOOL_CLIP, checkToolClips, createToolClipPlayer, eulerFrom
 export type { ClipQuat, ClipSample, ToolAnimationStep, ToolAnimator, ToolClipId, ToolClipPlayer, ToolClipPlayerOptions, ToolClipSet, ToolRig } from './tool-animation'
 export { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID, FRAME_PHASES, MUST_DRAIN_QUEUE_IDS, checkDeferredQueue, drainDetached } from './frame'
 export type { DeferredQueue, DeferredQueueOptions, DeferredQueueReport, FramePhase } from './frame'
-export type { FrameOptions, AreaPlacement, GroundExcavation, GroundLayout, GroundZone, HostEvent, HostGraphics, HostTool, HostToolAttachment, CornerImage, ModuleArea, ModuleHost, HostMovable, HostShove, ModuleView, ModuleItemFluid, ModuleItemSeal, ModuleItemUse, ModuleScenario, PlayerState, ItemSeat, ItemSounds, TestableItem, TestableModule, Thumbnail, ToolCommand, ToolCommandResult, HostReach, HostTakenItem, HostTap } from './module'
+export type { BodyGesture, ControlBodyAction, ControlBodyBlock, ControlledBody, ControlledHand, ItemControl, ItemControlResult, ItemControls, ItemControlsHost, ItemDose, ItemTool, LooseThing, ReachedItem } from './item-controls'
+export { ITEM_TOOLS, PLUNGE_STROKE_SECONDS } from './item-controls'
+export { BODY_FOAM_SURFACES, BODY_WASH_TARGETS, WASH_SURFACES, bodyFoamOf, isBodyWashTarget, surfacesOfWashTarget } from './washing'
+export type { BodyFoamAmounts, BodyFoamSurface, BodyWashTarget, WashSurface } from './washing'
+export type { FrameOptions, AreaPlacement, GroundExcavation, GroundLayout, GroundZone, HostEvent, HostGraphics, HostTool, HostToolAttachment, CornerImage, ModuleArea, ModuleHost, HostMovable, HostShove, ModuleView, ModuleItemFluid, ModuleItemSeal, ModuleItemUse, ModuleItemWash, ModuleItemConsumable, ModuleScenario, PlayerState, ItemSeat, HostSeatHolder, HostSeatState, HostSeating, ItemSounds, TestableItem, TestableModule, Thumbnail, ToolCommand, ToolCommandResult, HostGesture, HostReach, HostTakenItem, HostTap } from './module'
 export { applyPatches, deepMerge, mergeById, removeIds } from './registry'
 export type { DeepPartial } from './registry'
 import { resetWarnOnce as resetWarnOnceForTests } from './warn'

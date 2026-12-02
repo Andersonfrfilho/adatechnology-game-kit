@@ -205,9 +205,22 @@ describe('room avatar', () => {
 
   // wide: the shoulder camera's ray is off to one side, and now it has a floor to land on if it misses
   const wideCrate = { ...crateItem, spec: { ...crate, parts: [{ ...crate.parts[0]!, mass: 5, shape: { kind: 'box' as const, size: [4, 3, 0.4] as [number, number, number] }, position: [0, 1.5, 0] as [number, number, number] }] } }
+  // drawn as wide as the world knows it: a round lands where the crate is drawn (`DestructionWorld.setSurfaceTracer`), so the drawing and the shape agree
+  const drawnWide = {
+    ...wideCrate,
+    build: (T: unknown) => {
+      const three = T as typeof THREE
+      const m = new three.Mesh(new three.BoxGeometry(4, 3, 0.4), new three.MeshStandardMaterial())
+      m.name = 'body'
+      m.position.y = 1.5
+      const g = new three.Group()
+      g.add(m)
+      return g
+    },
+  }
 
   it('shots keep leaving the eye toward what the camera sees', () => {
-    const r = room({ catalog: [wideCrate] })
+    const r = room({ catalog: [drawnWide] })
     r.setAvatar(fakeAvatar())
     r.spawn('crate', [0, 0, -4], 0)
     r.look([0, 1.7, 0], [0, 0.2, -4])

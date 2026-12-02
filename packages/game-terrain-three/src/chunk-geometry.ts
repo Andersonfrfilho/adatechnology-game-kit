@@ -55,55 +55,56 @@ function refreshAttributes(geometry: THREE_NS.BufferGeometry, names: readonly st
 
 const LOOK_ATTRIBUTES = ['position', 'normal', 'aBase', 'aShade', 'aPattern'] as const
 
-/**
- * The chunk as a grid with one vertex every `step` cells; the normals come from the height field, so that neighbouring chunks meet without a seam. Given a `reuse` geometry
- * with the right vertex count (`chunkVertexCount`) it writes into that one's buffers instead of making new ones, so a crater costs no GPU allocation.
- */
-export function buildChunkGeometry(THREE: ThreeLib, terrain: Terrain, chunk: TerrainChunk, step: number, reuse?: THREE_NS.BufferGeometry): THREE_NS.BufferGeometry {
+interface ChunkArrays {
+  readonly positions: Float32Array
+  readonly normals: Float32Array
+  readonly bases: Float32Array
+  readonly shades: Float32Array
+  readonly patterns: Float32Array
+}
+
+// written for each vertex and copied into the attribute arrays: kept, so that filling a chunk makes nothing
+const vertexBase: [number, number, number] = [0, 0, 0]
+const vertexShade: [number, number] = [1, 0]
+
+/** Writes the chunk's vertices into `arrays`, `across` by `down` of them, one every `step` cells. */
+function fillChunk(terrain: Terrain, chunk: TerrainChunk, step: number, arrays: ChunkArrays): void {
   const [x0, z0] = terrain.bounds
   const { cellSize, columns, rows } = terrain
+  const { positions, normals, bases, shades, patterns } = arrays
   const lastColumn = Math.min(columns, chunk.column + chunk.cells)
   const lastRow = Math.min(rows, chunk.row + chunk.cells)
   const across = Math.ceil((lastColumn - chunk.column) / step) + 1
   const down = Math.ceil((lastRow - chunk.row) / step) + 1
-  const target = reuse && reuse.getAttribute('position').count === across * down ? reuse : undefined
-  const positions = target ? attributeArray(target, 'position') : new Float32Array(across * down * 3)
-  const normals = target ? attributeArray(target, 'normal') : new Float32Array(across * down * 3)
-  const bases = target ? attributeArray(target, 'aBase') : new Float32Array(across * down * 3)
-  const shades = target ? attributeArray(target, 'aShade') : new Float32Array(across * down * 2)
-  const patterns = target ? attributeArray(target, 'aPattern') : new Float32Array(across * down)
-  const base: [number, number, number] = [0, 0, 0]
-  const shade: [number, number] = [1, 0]
   let at = 0
   for (let j = 0; j < down; j++) {
     const row = Math.min(lastRow, chunk.row + j * step)
     for (let i = 0; i < across; i++) {
       const column = Math.min(lastColumn, chunk.column + i * step)
-      const height = terrain.vertexHeight(column, row)
       positions[at * 3] = x0 + column * cellSize
-      positions[at * 3 + 1] = height
+      positions[at * 3 + 1] = terrain.vertexHeight(column, row)
       positions[at * 3 + 2] = z0 + row * cellSize
-      const left = terrain.vertexHeight(Math.max(0, column - 1), row)
-      const right = terrain.vertexHeight(Math.min(columns, column + 1), row)
-      const back = terrain.vertexHeight(column, Math.max(0, row - 1))
-      const front = terrain.vertexHeight(column, Math.min(rows, row + 1))
-      const nx = left - right
+      const nx = terrain.vertexHeight(Math.max(0, column - 1), row) - terrain.vertexHeight(Math.min(columns, column + 1), row)
       const ny = 2 * cellSize
-      const nz = back - front
-      const length = Math.hypot(nx, ny, nz)
+      const nz = terrain.vertexHeight(column, Math.max(0, row - 1)) - terrain.vertexHeight(column, Math.min(rows, row + 1))
+      const length = Math.sqrt(nx * nx + ny * ny + nz * nz)
       normals[at * 3] = nx / length
       normals[at * 3 + 1] = ny / length
       normals[at * 3 + 2] = nz / length
-      patterns[at] = vertexLook(terrain, column, row, base, shade)
-      bases.set(base, at * 3)
-      shades.set(shade, at * 2)
+      patterns[at] = vertexLook(terrain, column, row, vertexBase, vertexShade)
+      bases[at * 3] = vertexBase[0]
+      bases[at * 3 + 1] = vertexBase[1]
+      bases[at * 3 + 2] = vertexBase[2]
+      shades[at * 2] = vertexShade[0]
+      shades[at * 2 + 1] = vertexShade[1]
       at++
     }
   }
-  if (target) {
-    refreshAttributes(target, LOOK_ATTRIBUTES)
-    return target
-  }
+}
+
+/** A new geometry for a chunk of `across` by `down` vertices, its triangles laid, its vertices still to be filled. */
+function newChunkGeometry(THREE: ThreeLib, across: number, down: number): THREE_NS.BufferGeometry {
+  const count = across * down
   const indices = new Uint32Array((across - 1) * (down - 1) * 6)
   let cursor = 0
   for (let j = 0; j < down - 1; j++) {
@@ -122,12 +123,34 @@ export function buildChunkGeometry(THREE: ThreeLib, terrain: Terrain, chunk: Ter
     }
   }
   const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
-  geometry.setAttribute('aBase', new THREE.BufferAttribute(bases, 3))
-  geometry.setAttribute('aShade', new THREE.BufferAttribute(shades, 2))
-  geometry.setAttribute('aPattern', new THREE.BufferAttribute(patterns, 1))
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
+  geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
+  geometry.setAttribute('aBase', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
+  geometry.setAttribute('aShade', new THREE.BufferAttribute(new Float32Array(count * 2), 2))
+  geometry.setAttribute('aPattern', new THREE.BufferAttribute(new Float32Array(count), 1))
   geometry.setIndex(new THREE.BufferAttribute(indices, 1))
+  return geometry
+}
+
+/**
+ * The chunk as a grid with one vertex every `step` cells; the normals come from the height field, so that neighbouring chunks meet without a seam. Given a `reuse` geometry
+ * with the right vertex count (`chunkVertexCount`) it writes into that one's buffers instead of making new ones, so a crater costs no GPU allocation.
+ */
+export function buildChunkGeometry(THREE: ThreeLib, terrain: Terrain, chunk: TerrainChunk, step: number, reuse?: THREE_NS.BufferGeometry): THREE_NS.BufferGeometry {
+  const lastColumn = Math.min(terrain.columns, chunk.column + chunk.cells)
+  const lastRow = Math.min(terrain.rows, chunk.row + chunk.cells)
+  const across = Math.ceil((lastColumn - chunk.column) / step) + 1
+  const down = Math.ceil((lastRow - chunk.row) / step) + 1
+  const reused = reuse !== undefined && reuse.getAttribute('position').count === across * down
+  const geometry = reused ? reuse : newChunkGeometry(THREE, across, down)
+  fillChunk(terrain, chunk, step, {
+    positions: attributeArray(geometry, 'position'),
+    normals: attributeArray(geometry, 'normal'),
+    bases: attributeArray(geometry, 'aBase'),
+    shades: attributeArray(geometry, 'aShade'),
+    patterns: attributeArray(geometry, 'aPattern'),
+  })
+  if (reused) refreshAttributes(geometry, LOOK_ATTRIBUTES)
   return geometry
 }
 

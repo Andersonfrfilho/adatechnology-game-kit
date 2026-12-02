@@ -337,6 +337,8 @@ export function installGlassDamage(kit: Kit) {
     if (seatGeo.length) {
       const sm = new THREE.Mesh(mergeGeometries(seatGeo), I.PARTICLE_MATERIALS.cube)
       sm.castShadow = false
+      // the grains lie on the seats: they are the cabin's, and stay there when a door swings (`cabin-part.ts`)
+      sm.userData.cabin = 'seat'
       c.vehicle.add(sm)
     }
   }

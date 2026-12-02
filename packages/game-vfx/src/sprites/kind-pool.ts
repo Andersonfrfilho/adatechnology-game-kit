@@ -1,9 +1,42 @@
 import type { SpriteKindDef } from './kinds'
-import { slideAlong } from '../enclosures'
-import type { Confiner } from '../enclosures'
+import { slideInto } from '../enclosures'
+import type { ConfineMove, ConfineResult, Confiner } from '../enclosures'
+import { PUFF_CUTS, createCut, cutFrom, lookForWalls } from '../pools/puff-cuts'
+import type { CutPuff, PuffCut } from '../pools/puff-cuts'
 
 /** A carried sprite stops this share of its size off a wall it is outside of. */
 const PAD_OF_SIZE = 0.35
+/** The step handed to the confiner, reused: eight numbers passed to a call are boxed on the heap, one object is not. */
+const STEP: ConfineMove = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5, pad: 0.5, inner: 0.5 }
+/**
+ * How far (m, across) a sprite goes before the ground under it is asked again: the host's `groundAt` takes and gives numbers across a call that is not inlined,
+ * each boxed on the heap, and the dust of a blast is hundreds of sprites drifting a few millimetres a frame over ground that changes over metres.
+ */
+const GROUND_RESAMPLE = 0.1
+/** A sprite's velocity as `slideInto` writes it, reused. */
+const VELOCITY = { vx: 0.5, vy: 0.5, vz: 0.5 }
+/**
+ * How far a point sprite's drawn square reaches from its middle, in sizes, for the walls it is cut at: the renderer draws `size` times its point scale over the
+ * lens, about 1.2 to 1.4 sizes across at the default scale (700) and a 60-75 degree lens, so half that from the middle; a whole size looks past the corners.
+ */
+const SPRITE_REACH = 1
+/** The offset of the face a sprite with no wall is cut at (`SpriteKindPool.cutA`, `cutB`, `cutC`): so far below that no point of it is. */
+export const NO_CUT = -1e9
+
+/** One sprite as the walls' cut reads it (`lookForWalls`), written in place for each carried sprite: a class with fractional fields, so writing one never boxes a number. */
+class SpriteCutView implements CutPuff {
+  x = 0.5
+  y = 0.5
+  z = 0.5
+  vx = 0.5
+  vy = 0.5
+  vz = 0.5
+  t = 0.5
+  size = 0.5
+  readonly reachOfSize = SPRITE_REACH
+  readonly cuts: [PuffCut, PuffCut, PuffCut] = [createCut(), createCut(), createCut()]
+}
+const VIEW = new SpriteCutView()
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v)
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
@@ -72,6 +105,14 @@ export class SpriteKindPool {
   readonly color: Float32Array
   readonly alpha: Float32Array
   readonly size: Float32Array
+  /**
+   * The faces of the walls each carried sprite (smoke, steam, dust) is cut at, three of them (`PUFF_CUTS`: a corner), four numbers a sprite in each: unit normal towards the sprite and offset
+   * (`n · point`), `(0, 0, 0, NO_CUT)` for none. The renderer drops the part of the drawn square behind a face: a puff against a wall flattens on it and
+   * shows nothing on the wall's other side, as a puff's ball does (`Puff.cuts`).
+   */
+  readonly cutA: Float32Array
+  readonly cutB: Float32Array
+  readonly cutC: Float32Array
   private next = 0
   private high = 0
   private readonly velocity: Float32Array
@@ -91,6 +132,8 @@ export class SpriteKindPool {
   private readonly bounced: Uint8Array
   private readonly floor: Float32Array
   private readonly riseMul: Float32Array
+  /** The ground under each sprite as last asked (`GROUND_RESAMPLE`): x and z where it was asked, and its height. NaN x: not asked yet. */
+  private readonly ground: Float32Array
 
   constructor(
     readonly capacity: number,
@@ -103,6 +146,10 @@ export class SpriteKindPool {
     this.color = new Float32Array(n * 3)
     this.alpha = new Float32Array(n)
     this.size = new Float32Array(n)
+    this.cutA = new Float32Array(n * 4)
+    this.cutB = new Float32Array(n * 4)
+    this.cutC = new Float32Array(n * 4)
+    for (let i = 0; i < n; i++) this.uncut(i)
     this.velocity = new Float32Array(n * 3)
     this.age = new Float32Array(n)
     this.life = new Float32Array(n)
@@ -120,6 +167,7 @@ export class SpriteKindPool {
     this.bounced = new Uint8Array(n)
     this.floor = new Float32Array(n)
     this.riseMul = new Float32Array(n)
+    this.ground = new Float32Array(n * 3)
   }
 
   spawn(kind: number, p: readonly number[], v: readonly number[], random: () => number, options?: SpriteSpawnOptions): void {
@@ -148,8 +196,57 @@ export class SpriteKindPool {
     this.bounced[i] = 0
     this.floor[i] = options?.floor ?? Number.NaN
     this.riseMul[i] = options?.rise ?? 1
+    this.ground[i * 3] = Number.NaN
     this.size[i] = this.size0[i]!
     this.alpha[i] = 0
+    this.uncut(i)
+  }
+
+  /** Sprite `i` cut at no wall. */
+  private uncut(i: number): void {
+    // written out, not over a list of the two: a list made each call is garbage a frame
+    this.cutA.fill(0, i * 4, i * 4 + 3)
+    this.cutA[i * 4 + 3] = NO_CUT
+    this.cutB.fill(0, i * 4, i * 4 + 3)
+    this.cutB[i * 4 + 3] = NO_CUT
+    this.cutC.fill(0, i * 4, i * 4 + 3)
+    this.cutC[i * 4 + 3] = NO_CUT
+  }
+
+  /**
+   * Looks for the walls carried sprite `i` reaches (as a puff's ball does: `lookForWalls`), `met` the face its step was just stopped at, and keeps them in `cuts`.
+   * The sprite's faces go into the reused `VIEW` and come back out: no object a sprite.
+   */
+  private cutAtWalls(i: number, confiner: Confiner, met: ConfineResult | null): void {
+    const o = i * 4
+    const i3 = i * 3
+    VIEW.x = this.position[i3]!
+    VIEW.y = this.position[i3 + 1]!
+    VIEW.z = this.position[i3 + 2]!
+    VIEW.vx = this.velocity[i3]!
+    VIEW.vy = this.velocity[i3 + 1]!
+    VIEW.vz = this.velocity[i3 + 2]!
+    VIEW.t = this.age[i]!
+    VIEW.size = this.size[i]!
+    for (let k = 0; k < PUFF_CUTS; k++) {
+      const cut = VIEW.cuts[k]!
+      const faces = k === 0 ? this.cutA : k === 1 ? this.cutB : this.cutC
+      cut.on = faces[o + 3] !== NO_CUT
+      cut.nx = faces[o]!
+      cut.ny = faces[o + 1]!
+      cut.nz = faces[o + 2]!
+      cut.d = faces[o + 3]!
+    }
+    if (met) cutFrom(VIEW, met)
+    lookForWalls(confiner, VIEW)
+    for (let k = 0; k < PUFF_CUTS; k++) {
+      const cut = VIEW.cuts[k]!
+      const faces = k === 0 ? this.cutA : k === 1 ? this.cutB : this.cutC
+      faces[o] = cut.on ? cut.nx : 0
+      faces[o + 1] = cut.on ? cut.ny : 0
+      faces[o + 2] = cut.on ? cut.nz : 0
+      faces[o + 3] = cut.on ? cut.d : NO_CUT
+    }
   }
 
   private ownerIndex(name: string): number {
@@ -247,19 +344,42 @@ export class SpriteKindPool {
       let y = this.position[i3 + 1]! + vy * dt
       let z = this.position[i3 + 2]! + vz * dt
       const confiner = host.confiner
-      if (def.carried && confiner && !confiner.empty) {
-        const pad = this.size0[i]! * lerp(1, def.grow, t) * PAD_OF_SIZE
-        if (confiner.confine(this.position[i3]!, this.position[i3 + 1]!, this.position[i3 + 2]!, x, y, z, pad, dt)) {
+      const confining = def.carried && confiner !== undefined && !confiner.empty
+      let met = false
+      if (confining) {
+        STEP.x0 = this.position[i3]!
+        STEP.y0 = this.position[i3 + 1]!
+        STEP.z0 = this.position[i3 + 2]!
+        STEP.x1 = x
+        STEP.y1 = y
+        STEP.z1 = z
+        STEP.pad = this.size0[i]! * (1 + (def.grow - 1) * t) * PAD_OF_SIZE
+        STEP.inner = STEP.pad * (0.5 / PAD_OF_SIZE)
+        if (confiner.confineMove(STEP, dt)) {
+          met = true
           const out = confiner.out
           x = out.x
           y = out.y
           z = out.z
-          ;[vx, vy, vz] = slideAlong(out, vx, vy, vz)
+          VELOCITY.vx = vx
+          VELOCITY.vy = vy
+          VELOCITY.vz = vz
+          slideInto(out, VELOCITY)
+          vx = VELOCITY.vx
+          vy = VELOCITY.vy
+          vz = VELOCITY.vz
         }
       }
       if (def.ground !== 'none') {
         const own = this.floor[i]!
-        const gy = Number.isNaN(own) ? host.groundAt(x, z) + 0.005 : own
+        // the ground under it as last asked, asked again only once it went `GROUND_RESAMPLE` from there (written here, not in a method: numbers given back are boxed)
+        const ground = this.ground
+        if (Number.isNaN(own) && !(Math.abs(x - ground[i3]!) < GROUND_RESAMPLE && Math.abs(z - ground[i3 + 1]!) < GROUND_RESAMPLE)) {
+          ground[i3] = x
+          ground[i3 + 1] = z
+          ground[i3 + 2] = host.groundAt(x, z)
+        }
+        const gy = Number.isNaN(own) ? ground[i3 + 2]! + 0.005 : own
         if (y < gy) {
           if (def.ground === 'land') {
             const tag = this.tag[i]!
@@ -286,6 +406,9 @@ export class SpriteKindPool {
       this.position[i3 + 1] = y
       this.position[i3 + 2] = z
       this.size[i] = this.size0[i]! * lerp(1, def.grow, t)
+      // a puff grows: its middle stays off the walls, and its square is cut at the face of one within reach (the confiner's `out` still holds the face it met)
+      if (confining) this.cutAtWalls(i, confiner, met ? confiner.out : null)
+      else if (def.carried && (this.cutA[i * 4 + 3] !== NO_CUT || this.cutB[i * 4 + 3] !== NO_CUT || this.cutC[i * 4 + 3] !== NO_CUT)) this.uncut(i)
       this.color[i3] = lerp(this.rgbStart[i3]!, this.rgbEnd[i3]!, t)
       this.color[i3 + 1] = lerp(this.rgbStart[i3 + 1]!, this.rgbEnd[i3 + 1]!, t)
       this.color[i3 + 2] = lerp(this.rgbStart[i3 + 2]!, this.rgbEnd[i3 + 2]!, t)

@@ -22,7 +22,7 @@
 //   ?bench.<moduleId>=size=2;smoke=0   bench state of that module (the page keeps it up to date as the controls change)
 //   ?table=<group>      lay that catalogue group (its tab name, e.g. Itens, Armas) on the test table (default: the goods, Itens; ?table=0 leaves it empty)
 import * as THREE from 'three'
-import { createTestRoom } from '@adatechnology/game-test-room'
+import { createTestRoom, explainingBootErrors } from '@adatechnology/game-test-room'
 import { blastFireSampleBank, createCoordinatorGroundPort } from '@adatechnology/game-destruction-three'
 import { sourceSpawn } from '@adatechnology/game-workers'
 import { createShapePool, generate as generateShape } from '@adatechnology/game-shapes'
@@ -87,10 +87,10 @@ const testTable = furnitureSpec(THREE, 'gourmet_table_small', { w: 4.4, d: 0.9, 
 const scenery = isFloorplan
   ? { target_wall: null, table: null, shelf: null }
   : isHouseTables
-    ? { target_wall: { spec: wall.spec, position: [0, 0, -11], build: wall.build, follow: wall.follow, warmUpProbes: wall.warmUpProbes }, table: null, shelf: null }
+    ? { target_wall: { spec: wall.spec, position: [0, 0, -11], build: wall.build, follow: wall.follow, warmUpProbes: wall.warmUpProbes, top: wall.top ?? undefined }, table: null, shelf: null }
   : {
       // follow: the house renderer draws on the wall the bricks that shots and blows knock out (and the opening of a breach)
-      target_wall: { spec: wall.spec, position: [0, 0, -11], build: wall.build, follow: wall.follow, warmUpProbes: wall.warmUpProbes },
+      target_wall: { spec: wall.spec, position: [0, 0, -11], build: wall.build, follow: wall.follow, warmUpProbes: wall.warmUpProbes, top: wall.top ?? undefined },
       // the table stands free on the floor like the shelf: leaning on it pushes it, with what rests on its top
       table: { spec: table.spec, position: [3.5, 0, 0], build: table.build, top: table.top ?? undefined, free: true, pushable: true },
       shelf: { spec: shelf.spec, position: [-3.5, 0, 0], build: shelf.build, free: true, pushable: true },
@@ -98,7 +98,8 @@ const scenery = isFloorplan
       sink: { spec: sink.spec, position: [6, 0, 0], build: sink.build, top: sink.top ?? undefined, spout: sink.spouts[0], label: locale === 'en' ? 'Laundry tub' : 'Tanque' },
     }
 
-const room = createTestRoom({
+// a room that cannot start (no WebGL context on this GPU) says why on the loading screen, not the error of what came after it
+const room = explainingBootErrors(locale, () => createTestRoom({
   THREE,
   // the page's boot made the world and its loop (build.mjs)
   physics: /** @type {any} */ (window).__roomPhysics,
@@ -147,6 +148,8 @@ const room = createTestRoom({
   graphics: params.get('graphics') === '1' || (params.get('graphics') !== '0' && !navigator.webdriver) ? { calibrate: deferred ? 'manual' : 'idle' } : false,
   arenaSize: arena >= 14 && arena <= 200 ? arena : undefined,
   ui: params.get('ui') !== '0',
+  // ?perf=work: the perf lines also count the rays and queries each system asks for a frame (off, nothing is counted)
+  perfWork: params.get('perf') === 'work',
   // with the SDK modules, the ids and the area exist only after the loader ran: __roomStart handles them
   initial: !deferred && items ? items.split(',').filter(Boolean) : undefined,
   area: !deferred ? (params.get('area') ?? undefined) : undefined,
@@ -158,7 +161,7 @@ const room = createTestRoom({
       if (url.href !== location.href) history.replaceState(null, '', url)
     },
   },
-})
+}))
 
 // the recorded blasts and fire: served next to the page in sfx/ (build.mjs copies them); each id plays its synthesized recipe until its files load,
 // and keeps it if they never do (the page opened as a file, or ?sfx=0)
@@ -201,7 +204,8 @@ if (room.audio && params.get('localaudio') !== '0' && location.protocol.startsWi
 
 // the player's body (the team game's player, @adatechnology/game-characters-three): seen in third person, hidden in first. V toggles.
 // The first person stays the default; pages that load an area (`window.__THREE` is for them) may start in third.
-room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE), defaultCharacterClips()))
+// `?body=female` puts a woman's body in (how the body uses things that differ by sex, a toilet)
+room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, params.get('body') === 'female' ? { spec: { fem: true, hs: 'long' }, shirtColor: 0xa8436e } : {}), defaultCharacterClips()))
 if (params.get('cam') === 'third') room.setCameraMode('third')
 // V is the camera; say it once, in the room's language
 room.log.add({ channel: 'action', type: 'hint', text: locale === 'en' ? 'Press V for 1st/3rd person (your body shows in the 3rd).' : 'Aperte V para 1ª/3ª pessoa (seu corpo aparece na 3ª).' })

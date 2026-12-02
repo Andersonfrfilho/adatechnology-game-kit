@@ -106,6 +106,10 @@ export function bbq(c: Ctx): void {
     ...c.row(lx0 + 0.01, lx1 - 0.01, 0.416, zc, 2, [0.17, topC - 0.12 - 0.416 - 0.02, 0.4]),
   ]
   c.container({ id: 'counter', access: 'counter_door', from: [lx0, 0.05, lz0], to: [lx1, topC - 0.12, lz1], slots, loot: 'bbq_counter' })
+  // over the grate: what the hand holds goes on it to grill (meat, corn, bread)
+  const grateZ = (iz0 + iz1) / 2
+  c.container({ id: 'grate', from: [ix0 + 0.02, gy + 0.008, iz0 + 0.02], to: [ix1 - 0.02, gy + 0.2, iz1 - 0.02], slots: c.row(ix0 + 0.06, ix1 - 0.06, gy + 0.008, grateZ, 3, [0.18, 0.15, round3(iz1 - iz0 - 0.06)]) })
+  c.add('uses', { id: 'grill', do: 'put_in', container: 'grate', label: 'use.grill' })
   // fuel, burner, effects
   c.add('fuels', { id: 'charcoal', kind: 'charcoal', capacity: 4, level: 4 })
   const bed: Vec3 = [round3((ix0 + ix1) / 2), round3(bedY + 0.05), round3((iz0 + iz1) / 2)]

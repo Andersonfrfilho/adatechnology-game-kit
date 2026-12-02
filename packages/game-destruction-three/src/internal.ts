@@ -1,5 +1,7 @@
 import type * as THREE_NS from 'three'
 import type { MaterialId, PartSettlement, Vec3 } from '@adatechnology/game-destruction'
+import type { PlateRect } from './plate-cut'
+import type { PlatePiece } from './plate-fracture'
 import type { Piece } from './types'
 
 /** A box of a part of a piece: centre and half sizes in the piece's frame from its centre of mass, and how it is turned in that frame (none: square to it). */
@@ -114,6 +116,10 @@ export interface MeshVis {
   touched: boolean
   /** Counts every write of the positions the part is measured by (`Visuals.positionsOf`): the same count is the same vertices, so `drawnSolidsOf` reads none of them. */
   shapeVersion: number
+  /** The holes chips broke through the plate the mesh draws (`Visuals.cutPlate`), on its face, and the solids its builder listed before them (`userData.solids`, put back on restore). */
+  plateCuts?: { readonly cuts: PlateRect[]; readonly solids: unknown; readonly pieces?: readonly PlatePiece[]; readonly gone?: Set<number>; readonly cracked?: Set<string> }
+  /** The mesh was cut through at a plane (`severMesh`): the solids its builder listed before (`userData.solids`, put back on restore). */
+  severed?: { readonly solids: unknown }
   charK: number
   charHex: number
   glowHex: number
@@ -132,6 +138,8 @@ export interface PartVis {
   gone: 'none' | 'broken' | 'melted' | 'ashes'
   /** The settlement drawn on the part now (object-local line), when the ground under it went down. */
   settled?: PartSettlement
+  /** The sag drawn on the part now (object-local line), when the frame it is of gave on the feet it had left; drawn over `settled`, the two add. */
+  sagged?: PartSettlement
   /** Parts whose meshes draw this one's marks when it has none of its own (`BindOptions.marksOn`: a pillar under the plaster of its walls). */
   markHosts?: PartVis[]
 }
@@ -160,6 +168,11 @@ export interface PieceBody extends Piece {
   calm: number
   /** Its support in the last step was narrower than its centre of mass needs (on an edge, or held up at an angle): it does not sleep by `still`. */
   balancing?: boolean
+  /**
+   * Slow, but for a while (`GAINING_SECONDS`) faster at every step than it has been since it was last fast or asleep: a fall that is starting, not a piece coming to rest. A table going over under what stands on it takes a
+   * second to pick up speed: put to sleep in that second, it stood leaning in the air.
+   */
+  gaining?: boolean
   /** Its rotation when it last started to keep its tilt (within `STEADY_TURN`), and for how many seconds since; null after it sleeps. */
   steady?: { quaternion: [number, number, number, number]; seconds: number } | null
   /** Put to sleep by the budget (`PieceSystemOptions.maxAwake`): the points (its frame) it lay on, every one of which must keep its support, or it wakes (`wakeUnsupported`). */
@@ -196,6 +209,11 @@ export interface PieceBody extends Piece {
   apart?: boolean
   /** Where the weight of its parts is (their boxes' centres weighed by the mass of each), in its frame from the middle of its box; none when the drawing is one part. What the balancing rule reads as its centre of mass. */
   massCentre?: Vec3
+  /**
+   * Where the engine has its centre of mass, in its frame from the middle of its box; none for the middle. A frame of parts that settled on the feet it has left
+   * (`assemblyFlex`, spec 023) has it as far from there as the sag took its weight: a table on three legs has it past the line between two of them by the twist of its top.
+   */
+  massShift?: Vec3
   /** The friction of its surface (by its material); against another surface the two are mixed (geometric mean). Default 0.7 static, 0.6 dynamic. */
   friction?: PieceFriction
   /** The normal of the surface a round piece last lay on: where it touches is across it from the centre. */
@@ -219,6 +237,8 @@ export interface PieceHinge {
   readonly local: Vec3
   readonly from: readonly [number, number, number, number]
   seconds: number
+  /** A plastic hinge (steel bent across a cut, `yield` event): it gives way past this moment (N·m), lets go past `release` (rad), and never on a clock. */
+  plastic?: { moment: number; readonly release: number; readonly toward: Vec3; started?: boolean; readonly stub?: { readonly object: string; readonly part: string } }
 }
 
 /** How a round piece is round (`PieceBody.round`). */
@@ -259,6 +279,13 @@ export interface Bound {
   frozen?: boolean
   /** Moved by something that does not wake the piece (`DestructionRenderer.markMoved`): synced and thawed on the next `update`. */
   moved?: boolean
+  /** The parts it lost that its frame already settled without (`frameGive`). */
+  settledWithout?: Set<string>
+  /**
+   * How its parts hang if it ends on the feet it has left, kept while its frame says the release takes it over the edge of them: the engine has the last word, and
+   * when the piece comes to rest still standing it is drawn so (`drawSagAtRest`).
+   */
+  sagAtRest?: Array<readonly [PartVis, PartSettlement | undefined]>
 }
 
 /** What a moving piece ran into (`PieceSystemOptions.sweep`). */
@@ -271,4 +298,56 @@ export interface PieceSweepHit {
   readonly normal: Vec3
   /** Coefficient of restitution of what it met (by its material); mixed with the piece's (geometric mean). */
   readonly restitution?: number
+}
+
+/** A piece on the ground no point of which moves faster than this (m/s), and that turns slower than `STILL_SPIN` (rad/s), is still (`isStillMotion`). */
+export const STILL_SPEED = 0.12
+export const STILL_SPIN = 0.45
+
+/** How a piece is turned (a quaternion). */
+export interface Turned {
+  readonly x: number
+  readonly y: number
+  readonly z: number
+  readonly w: number
+}
+const NOT_TURNED: Turned = { x: 0, y: 0, z: 0, w: 1 }
+
+/**
+ * Whether a piece moving at `v` (m/s) and turning at `w` (rad/s), `turned` as it is, is still: its turn slower than `STILL_SPIN` and its middle and each corner of
+ * its box (`halfExtents`, in its own frame) slower than `STILL_SPEED`. The turn alone, in rad/s whatever the size, read a table 4.4 m long as still through the
+ * whole of a slow rock on two legs (0.19 rad/s: 40 cm/s at its end) and put it to sleep on the way back, a leg in the air. The speed is each corner's own (the
+ * middle's plus the turn across its arm), not the turn times the half diagonal: a beam turning about its own length moves its corners by its thickness alone.
+ */
+export function isStillMotion(v: ArrayLike<number>, w: ArrayLike<number>, halfExtents: ArrayLike<number>, turned: Turned = NOT_TURNED): boolean {
+  const spin = Math.hypot(w[0]!, w[1]!, w[2]!)
+  if (!(spin < STILL_SPIN) || !(Math.hypot(v[0]!, v[1]!, v[2]!) < STILL_SPEED)) return false
+  // its speed and its turn in its own frame (the turn of `turned` undone), where its corners are plus and minus its half sizes
+  const qx = -turned.x
+  const qy = -turned.y
+  const qz = -turned.z
+  const qw = turned.w
+  let tx = 2 * (qy * v[2]! - qz * v[1]!)
+  let ty = 2 * (qz * v[0]! - qx * v[2]!)
+  let tz = 2 * (qx * v[1]! - qy * v[0]!)
+  const vx = v[0]! + qw * tx + qy * tz - qz * ty
+  const vy = v[1]! + qw * ty + qz * tx - qx * tz
+  const vz = v[2]! + qw * tz + qx * ty - qy * tx
+  tx = 2 * (qy * w[2]! - qz * w[1]!)
+  ty = 2 * (qz * w[0]! - qx * w[2]!)
+  tz = 2 * (qx * w[1]! - qy * w[0]!)
+  const wx = w[0]! + qw * tx + qy * tz - qz * ty
+  const wy = w[1]! + qw * ty + qz * tx - qx * tz
+  const wz = w[2]! + qw * tz + qx * ty - qy * tx
+  const limit = STILL_SPEED * STILL_SPEED
+  for (let corner = 0; corner < 8; corner++) {
+    const rx = corner & 1 ? halfExtents[0]! : -halfExtents[0]!
+    const ry = corner & 2 ? halfExtents[1]! : -halfExtents[1]!
+    const rz = corner & 4 ? halfExtents[2]! : -halfExtents[2]!
+    const cx = vx + wy * rz - wz * ry
+    const cy = vy + wz * rx - wx * rz
+    const cz = vz + wx * ry - wy * rx
+    if (!(cx * cx + cy * cy + cz * cz < limit)) return false
+  }
+  return true
 }

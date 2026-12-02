@@ -11,7 +11,7 @@ import { physicsOption } from './setup-physics'
 
 /** What the tests read of a part of the structure. */
 /** A breach mask as the shells and units carry it (`userData.breachMask`, `userData.breachCore`). */
-type WallMaskData = { data: Uint8Array; w: number; h: number; alongU: boolean; start: number; len: number; y0: number; height: number }
+type WallMaskData = { data: Uint8Array; w: number; h: number; axes: { along: number; up: number; across: number }; start: number; len: number; y0: number; height: number }
 type StageEvent = Extract<DestructionEvent, { type: 'stage' }>
 type StructurePiece = { id: string; role: string; aabb: number[]; y0: number; y1: number }
 
@@ -277,13 +277,13 @@ describe('a wall cut where its units came out, at full detail', () => {
       const mask = shell.userData.breachMask
       const at = (p: number[]) => {
         const v = s.house.group.worldToLocal(new THREE.Vector3(p[0], p[1], p[2]))
-        const i = Math.floor(((mask.alongU ? v.x : v.z) - mask.start) / mask.len * mask.w), j = Math.floor((v.y - mask.y0) / mask.height * mask.h)
+        const i = Math.floor(((mask.axes.along === 0 ? v.x : v.z) - mask.start) / mask.len * mask.w), j = Math.floor((v.y - mask.y0) / mask.height * mask.h)
         return mask.data[j * mask.w + i]
       }
       expect(at(e.opening!.center)).toBe(255)
       const part = s.house.structure.byId.get('wall_0_0')
-      const far = mask.alongU ? [part!.aabb[0] + 0.05, part!.y0 + 0.05, 0] : [0, part!.y0 + 0.05, part!.aabb[1] + 0.05]
-      expect(mask.data[Math.floor((far[1] - mask.y0) / mask.height * mask.h) * mask.w + Math.floor(((mask.alongU ? far[0] : far[2]) - mask.start) / mask.len * mask.w)]).toBe(0)
+      const far = mask.axes.along === 0 ? [part!.aabb[0] + 0.05, part!.y0 + 0.05, 0] : [0, part!.y0 + 0.05, part!.aabb[1] + 0.05]
+      expect(mask.data[Math.floor((far[1] - mask.y0) / mask.height * mask.h) * mask.w + Math.floor(((mask.axes.along === 0 ? far[0] : far[2]) - mask.start) / mask.len * mask.w)]).toBe(0)
       expect(mask.data.filter((x: number) => x > 0).length).toBeLessThan(mask.data.length / 4)
       checked = true
     })
@@ -310,14 +310,14 @@ describe('a wall cut where its units came out, at full detail', () => {
     expect(units.material.side).toBe(THREE.DoubleSide)
     const texel = (m: WallMaskData, p: number[]) => {
       const v = s.house.group.worldToLocal(new THREE.Vector3(p[0], p[1], p[2]))
-      return m.data[Math.floor((v.y - m.y0) / m.height * m.h) * m.w + Math.floor(((m.alongU ? v.x : v.z) - m.start) / m.len * m.w)]
+      return m.data[Math.floor((v.y - m.y0) / m.height * m.h) * m.w + Math.floor(((m.axes.along === 0 ? v.x : v.z) - m.start) / m.len * m.w)]
     }
     // the plaster is off around the crater and the brick is cut through at its centre, a hand away it is whole
     expect(texel(mask, chip.center)).toBe(255)
     const core = units.material.userData.breachCore ?? null
     expect(core).not.toBeNull()
     expect(texel(core, chip.center)).toBe(255)
-    const aside = [chip.center[0] + (mask.alongU ? 0.2 : 0), chip.center[1], chip.center[2] + (mask.alongU ? 0 : 0.2)]
+    const aside = [chip.center[0] + (mask.axes.along === 0 ? 0.2 : 0), chip.center[1], chip.center[2] + (mask.axes.along === 0 ? 0 : 0.2)]
     expect(texel(core, aside)).toBe(0)
     expect(texel(mask, aside)).toBe(0)
     expect(core.data.filter((x: number) => x > 0).length).toBeLessThan(mask.data.filter((x: number) => x > 0).length)

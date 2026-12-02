@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDestruction } from '../src'
-import type { DestructibleSpec, DestructionEvent, PartSpec } from '../src'
+import type { DestructibleSpec, DestructionEvent, JointSpec, PartSpec } from '../src'
 
 /** The cage of a small concrete pole: 10 mm bars, 10 cm apart, and the concrete coming off in blocks of one bay. */
 const caged = (part: PartSpec): PartSpec => ({
@@ -52,7 +52,8 @@ describe('a concrete pole set in the ground', () => {
 
   it('rifle rounds chip the concrete where they land and the bars show there; the pole still stands', () => {
     const { world, events, rifle, settle } = setup()
-    for (let i = 0; i < 12; i++) {
+    // until the bars show: more rounds on the same place take the rest of the band out and cut the pole there (below)
+    for (let i = 0; i < 12 && !events.some((e) => e.type === 'expose'); i++) {
       rifle(1.5)
       settle(0.1)
     }
@@ -81,3 +82,50 @@ describe('a concrete pole set in the ground', () => {
     expect(world.fixedInPlace('nothing')).toBe(false)
   })
 })
+
+/** Metres of one stretch of the shaft: a member is at least twice as long as its side (NBR 6118 22.4), so each stretch is a column with its own bands. */
+const STRETCH = 0.7
+
+/** The pole as the furniture room lays it: a foot set in the ground and the shaft in stretches of one cast, the bars running through them all; a cross arm bolted on top. */
+const stretchedPole = (): DestructibleSpec => {
+  const parts: PartSpec[] = [caged({ id: 'foot', material: 'concrete', shape: { kind: 'box', size: [0.32, 0.3, 0.32] }, position: [0, 0.15, 0], mass: 18, anchored: true })]
+  const joints: JointSpec[] = []
+  let below = 'foot'
+  for (let i = 0; i < 8; i++) {
+    const id = `shaft_${i}`
+    parts.push(caged({ id, material: 'concrete', shape: { kind: 'box', size: [0.26, STRETCH, 0.26] }, position: [0, 0.3 + STRETCH * (i + 0.5), 0], mass: 26 }))
+    joints.push({ a: below, b: id, kind: 'rebar' })
+    below = id
+  }
+  parts.push({ id: 'arm', material: 'wood_soft', shape: { kind: 'box', size: [0.56, 0.09, 0.09] }, position: [0, 6, 0], mass: 6 })
+  joints.push({ a: below, b: 'arm', kind: 'bolt' })
+  return { name: 'service_entrance', fixed: true, parts, joints }
+}
+
+describe('a concrete pole cut through at its foot', () => {
+  it('rifle rounds on one place break the concrete out down to the bars, and when the blocks took the whole section what stands above the cut comes down whole', () => {
+    const world = createDestruction({ seed: 3 })
+    world.add(stretchedPole(), { id: 'pole' })
+    const events: DestructionEvent[] = []
+    world.on('*', (e) => events.push(e))
+    let holes = 0
+    for (let i = 0; i < 100; i++) {
+      world.shoot([0.04 * ((i % 5) - 2), 1.0 + 0.01 * (i % 3), 6], [0, 0, -1], 2000, 7.62, 'test')
+      for (let t = 0; t < 0.05; t += 1 / 60) world.update(1 / 60)
+      holes = events.filter((e) => e.type === 'hole').length
+      if (events.some((e) => e.type === 'collapse')) break
+    }
+    // the craters wear the band and break its concrete out block by block; once the blocks took its whole section the rounds pass through the gap: it is cut
+    expect(holes).toBeGreaterThan(5)
+    expect(holes).toBeLessThan(40)
+    const collapse = events.find((e): e is Extract<DestructionEvent, { type: 'collapse' }> => e.type === 'collapse')
+    expect(collapse, 'the pole comes down').toBeDefined()
+    expect(collapse!.parts).toEqual(['shaft_2', 'shaft_3', 'shaft_4', 'shaft_5', 'shaft_6', 'shaft_7', 'arm'])
+    expect(events.some((e) => e.type === 'expose' && e.part === 'shaft_1'), 'the bars show at the cut').toBe(true)
+    const groups = world.state('pole')!.groups
+    expect(groups).toHaveLength(2)
+    expect(groups[0]).toEqual(['foot', 'shaft_0', 'shaft_1'])
+    expect(world.fixedInPlace('pole'), 'the stub stays set in the ground').toBe(true)
+  })
+})
+

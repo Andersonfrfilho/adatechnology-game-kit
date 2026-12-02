@@ -1,5 +1,144 @@
 # @adatechnology/game-vehicles
 
+## 0.11.1
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+
+## 0.11.0
+
+### Minor Changes
+
+- 9405144: O fogo de dentro do carro não atravessa mais o teto. A chama passa a ser carregada pelo ar como a fumaça (os sprites aditivos do Workshop e o tipo
+  fixo `fire` respeitam os espaços fechados; brasa e gota continuam caindo). Dentro de um espaço fechado o efeito fica a meio tamanho da parede
+  (`ConfineMove.inner`, e o parâmetro `inner` de `Confiner.confine`), sai livre por abertura inteira e, por fresta com vazão, já aparece do lado de
+  fora. Banco e painel pegam fogo na temperatura do material (`CABIN_PARTS` com `ignitionC` e `fuelShare`): antes a cabine só queimava na carcaça.
+
+  O espaço fechado aceita um teto que não é reto: `Enclosure.ceiling` (`game-contracts`, `VfxEnclosure.ceiling` em `game-vfx`), alturas do teto ao longo
+  do comprimento da caixa. A cabine do veículo passa a declarar a linha do teto e dos vidros, lida do corpo desenhado (`roofLine`, `knownRoofLine`,
+  `roofLineAt`, `ROOF_LINE_SAMPLES`, `UNDER_SKIN` em `game-vehicles`): junto ao para-brisa a caixa ficava até 35 cm acima da chapa.
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+  - @adatechnology/game-contracts@0.52.0
+
+## 0.10.1
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+
+## 0.10.0
+
+### Minor Changes
+
+- e413bdc: Carro parado custa zero e o carro queimado apaga. `game-vehicles`: `engineRunning` no contexto do veículo (o escapamento só solta fumaça com o motor
+  ligado; `createVehicleDestructible` estaciona o veículo, quem dirige liga); o estado mecânico, a lista de eventos e a lista de malhas do raio são
+  guardados e só refeitos quando uma peça muda; o laço do quadro anda só pelo que queima, vaza ou desgasta. Emissor com tempo de queima
+  (`EmitterOptions.burns`, `VehicleEmitter.left`, `SHELL_FIRE`, `burnShare`): o fogo da carcaça queimada baixa e apaga em minutos (cabine 150 s, motor
+  180 s), a fumaça some aos 300 s e a carcaça fria não emite mais nada. `game-vehicles-three`: a fumaça da cabine e a cobertura de chuva só refazem a conta
+  quando o carro se move ou uma peça muda; o carro físico parado não refaz as matrizes. O raio curto lê só os triângulos do próprio trecho (`tri-index`).
+- e413bdc: A fumaça do motor não atravessa mais o capô fechado. O cofre do motor é um espaço fechado para os efeitos do host, como a cabine: `bayEnclosure`,
+  `trackBayEnclosure`, `bayBoxOf` e `BAY_LEAK` (`game-vehicles`) e a declaração `<id>/bay` em `game-vehicles-three` (`cabin-smoke`). Com o capô fechado a
+  fumaça e o vapor nascem embaixo da tampa (`underLid`, `UNDER_LID`) e saem pelas frestas de verdade: a grade de ventilação junto ao para-brisa, as
+  frestas dos para-lamas e a grade da frente. Com o capô aberto ou arrancado, sobem direto. A causa era a fonte nascer acima da chapa do capô.
+- e413bdc: O motorista entra, senta, dirige e sai com o corpo. `game-player`: `createVehicleBoarding` (mão na maçaneta, porta abre, senta, puxa a porta; sair ao
+  contrário; porta trancada só balança) e `createDrivingHands` (mãos no aro, soltam e pegam de novo alternadas, mão na alavanca na troca).
+  `game-vehicles-three`: `driverStation` (banco do motorista como assento do host, maçaneta, puxador, aro, alavanca) e `leverGate`. `game-vehicles`: volante
+  que gira na coluna, alavanca do console inclinando por marcha, `SeatSpace.recline` e `doorGrips` em toda porta. `game-contracts`: `ItemSeat.recline`,
+  `HostSeatState.progress`, `HostReach.walkSeconds` e `onMiss`. `game-test-room`: o assento que anda leva o corpo, o corpo reclina com o encosto e, fora da
+  arena, levanta onde nada o impede.
+
+### Patch Changes
+
+- Updated dependencies [e413bdc]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-shapes-three@0.5.1
+
+## 0.9.1
+
+### Patch Changes
+
+- 9a185c8: O raio do carro (`surfaceRay`) não refaz mais todas as matrizes do carro a cada raio: só as dos nós cujo transform (ou o do pai) mudou desde o último, e cada malha guarda a esfera no mundo, de modo que o raio descarta as malhas que não alcança sem tocar nas matrizes delas. Os acertos são os mesmos do three.js depois de `updateWorldMatrix(true, true)`. A fumaça de um fogo ao lado do carro pede uns cem raios curtos por quadro: o cenário "derreter" da sala de veículos caiu de 53 s para 33 s, e o trecho síncrono que estourava os 60 s do vitest no CI some.
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [a476260]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-shapes-three@0.5.0
+
+## 0.9.0
+
+### Minor Changes
+
+- 991b2e8: O interior de um veículo responde ao tiro como o que é. Os construtores do interior marcam as malhas (`userData.cabin`, `cabin-part.ts`) e o modelo de peças ganha `seats` (papel `seat`, material `fabric`) e `dashboard` (papel `trim`, `plastic`: painel, volante, manche e console), com as etiquetas `cabin`. Antes o banco não era peça: num carro o tiro passava sem evento e num ônibus respondia como a lateral de aço. A bala atravessa o banco perdendo pouco (resistência do `fabric`), sem faísca; o módulo de veículos não pede faísca nem som de chapa para peça de cabine (`cabinIdsOf`). A tela e os mostradores do painel deixam de ser contados como lâmpada da carroceria (`strayLampsOf`). `PartRole` ganha `seat` e `trim`; quem valida materiais das peças precisa aceitar `fabric`. Exporta `CABIN_PARTS`, `cabinPartOf` e `isCabinPartId`.
+- 991b2e8: A folha traseira de um veículo abre pelo que o modelo desenha, não pela caixa da zona de dano. `lidOpeningOf` (novo, puro) diz o tipo da folha, o recorte, a dobradiça, o ângulo e o espaço do porta-malas: tampa de sedã pela linha da tampa (`VehicleMeta.lidSeam`, gravada por `K.lid`) com a dobradiça no deck; tampa de hatch e de SUV com o vidro traseiro e a moldura dele, dobradiça no teto; tampa da caçamba (`hinge: 'down'`) com a dobradiça no piso, baixando até ficar nivelada, fechada como toda folha. O forro do porta-malas é medido dentro da lataria (atrás da pele traseira, sob o deck, entre as laterais e as rodas) e não aparece onde o veículo não cobre. `cutPanel` aceita uma região (`CutPanelOptions.region`).
+
+### Patch Changes
+
+- 991b2e8: Uma porta, tampa ou porta-malas abre igual com o vidro inteiro ou quebrado. O recorte da porta lia os vidros na hora de abrir e não achava um vidro já quebrado (escondido): parava no topo da zona de dano, deixava pontas da pele da porta na carroceria e a moldura do vidro no ar. Os vidros de cada folha e as caixas deles passam a ser lidos uma vez, no veículo inteiro. Peça da cabine (`userData.cabin`) e os grãos de vidro caídos no banco nunca são seguidores de porta, pele de porta nem faixa da lateral.
+
+## 0.8.10
+
+### Patch Changes
+
+- Updated dependencies [1a70d56]
+  - @adatechnology/game-contracts@0.48.0
+
+## 0.8.9
+
+### Patch Changes
+
+- cada4e2: Frestas como as montadoras desenham: as linhas das portas, da tampa traseira, do capô e da portinhola de combustível são fios finos (2 mm) sobre a lataria, um pouco mais escuros que a pintura (`userData.gap`, fora dos cascos de colisão); o capô ganha a fresta na carroceria e um vão menor (`gap` em `makeHood`). Os vidros laterais têm borracha fina (fixos) e canaleta (portas) pelo raio por vidro (`seal` em `sideWindows`). O canal da divisão do vidro da porta só cobre a altura dos vidros (`divisionSpan`); o acabamento sob o para-brisa termina com a faixa preta do vidro sem degrau sobre os para-lamas; `fuelDoor` no `FleetCarSpec` desenha a portinhola.
+
+## 0.8.8
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+
+## 0.8.7
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+
+## 0.8.6
+
+### Patch Changes
+
+- Updated dependencies [573f20a]
+  - @adatechnology/game-contracts@0.45.0
+
+## 0.8.5
+
+### Patch Changes
+
+- 5f30cbd: Vão da porta aberta sem sobras: a linha da porta é desenhada na borda onde ela abre (`seamOnDoorEdge`) e some com a porta aberta; a pele da porta para onde a lateral dobra para baixo do carro (a soleira fica na carroceria); o vidro fixo pequeno atrás da porta fica; o forro do teto segue um teto que desce até o vidro de trás, numa peça só, e não é casco de colisão (`userData.liner`).
+
+  Terceira rodada: a faixa do vão segue o arco da roda em vez de cruzar o pneu; a linha da porta é um fio contínuo sobre a lataria (`userData.doorSeam`, fora dos cascos); o canal do vidro da porta (`userData.doorChannel`) some com a porta aberta; o painel de dentro da porta é o plano reto atrás do forro da cabine (`flat` em `doorShell`, `DOOR_SHELL_MIN_DEPTH`) e a casca fecha só a chapa, não os frisos.
+
+## 0.8.4
+
+### Patch Changes
+
+- 4d8dfad: A janela da porta termina com a porta: onde o vidro lateral passava da borda de trás da porta (que acaba no arco da roda), ele é dividido ali (`doorGlassSplits` e `splitSidePolys`, com as mesmas bordas das zonas de dano, `carDoorEdges`). A parte sobre a porta vai com ela ao abrir; o resto vira vidro fixo sob uma barra preta de 4 cm, ou carroceria quando sobra menos de 15 cm. Corrige o vidro que ficava no ar atrás da porta aberta nos hatches, no `v8_coupe`, no `large_suv` e no `monster_truck`. O teste de aceitação da frota reprova vidro da porta que passa mais de 4 cm da pele dela.
+
 ## 0.8.3
 
 ### Patch Changes

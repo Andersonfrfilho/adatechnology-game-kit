@@ -1,5 +1,51 @@
 # @adatechnology/game-vehicles-fleet
 
+## 14.0.0
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+  - @adatechnology/game-vehicles@0.11.0
+
+## 13.0.0
+
+### Patch Changes
+
+- Updated dependencies [e413bdc]
+- Updated dependencies [e413bdc]
+- Updated dependencies [e413bdc]
+  - @adatechnology/game-vehicles@0.10.0
+
+## 12.0.0
+
+### Patch Changes
+
+- 991b2e8: A folha traseira de um veículo abre pelo que o modelo desenha, não pela caixa da zona de dano. `lidOpeningOf` (novo, puro) diz o tipo da folha, o recorte, a dobradiça, o ângulo e o espaço do porta-malas: tampa de sedã pela linha da tampa (`VehicleMeta.lidSeam`, gravada por `K.lid`) com a dobradiça no deck; tampa de hatch e de SUV com o vidro traseiro e a moldura dele, dobradiça no teto; tampa da caçamba (`hinge: 'down'`) com a dobradiça no piso, baixando até ficar nivelada, fechada como toda folha. O forro do porta-malas é medido dentro da lataria (atrás da pele traseira, sob o deck, entre as laterais e as rodas) e não aparece onde o veículo não cobre. `cutPanel` aceita uma região (`CutPanelOptions.region`).
+- Updated dependencies [991b2e8]
+- Updated dependencies [991b2e8]
+- Updated dependencies [991b2e8]
+  - @adatechnology/game-vehicles@0.9.0
+
+## 11.0.3
+
+### Patch Changes
+
+- cada4e2: Frestas como as montadoras desenham: as linhas das portas, da tampa traseira, do capô e da portinhola de combustível são fios finos (2 mm) sobre a lataria, um pouco mais escuros que a pintura (`userData.gap`, fora dos cascos de colisão); o capô ganha a fresta na carroceria e um vão menor (`gap` em `makeHood`). Os vidros laterais têm borracha fina (fixos) e canaleta (portas) pelo raio por vidro (`seal` em `sideWindows`). O canal da divisão do vidro da porta só cobre a altura dos vidros (`divisionSpan`); o acabamento sob o para-brisa termina com a faixa preta do vidro sem degrau sobre os para-lamas; `fuelDoor` no `FleetCarSpec` desenha a portinhola.
+
+## 11.0.2
+
+### Patch Changes
+
+- 5f30cbd: Vão da porta aberta sem sobras: a linha da porta é desenhada na borda onde ela abre (`seamOnDoorEdge`) e some com a porta aberta; a pele da porta para onde a lateral dobra para baixo do carro (a soleira fica na carroceria); o vidro fixo pequeno atrás da porta fica; o forro do teto segue um teto que desce até o vidro de trás, numa peça só, e não é casco de colisão (`userData.liner`).
+
+  Terceira rodada: a faixa do vão segue o arco da roda em vez de cruzar o pneu; a linha da porta é um fio contínuo sobre a lataria (`userData.doorSeam`, fora dos cascos); o canal do vidro da porta (`userData.doorChannel`) some com a porta aberta; o painel de dentro da porta é o plano reto atrás do forro da cabine (`flat` em `doorShell`, `DOOR_SHELL_MIN_DEPTH`) e a casca fecha só a chapa, não os frisos.
+
+## 11.0.1
+
+### Patch Changes
+
+- 4d8dfad: A janela da porta termina com a porta: onde o vidro lateral passava da borda de trás da porta (que acaba no arco da roda), ele é dividido ali (`doorGlassSplits` e `splitSidePolys`, com as mesmas bordas das zonas de dano, `carDoorEdges`). A parte sobre a porta vai com ela ao abrir; o resto vira vidro fixo sob uma barra preta de 4 cm, ou carroceria quando sobra menos de 15 cm. Corrige o vidro que ficava no ar atrás da porta aberta nos hatches, no `v8_coupe`, no `large_suv` e no `monster_truck`. O teste de aceitação da frota reprova vidro da porta que passa mais de 4 cm da pele dela.
+
 ## 11.0.0
 
 ### Minor Changes

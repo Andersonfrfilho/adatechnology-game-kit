@@ -1,5 +1,19 @@
 # @adatechnology/game-floorplan-post-apocalyptic
 
+## 7.0.0
+
+### Patch Changes
+
+- Updated dependencies [ba73da5]
+  - @adatechnology/game-floorplan@0.7.0
+
+## 6.0.0
+
+### Patch Changes
+
+- Updated dependencies [c418774]
+  - @adatechnology/game-floorplan@0.6.0
+
 ## 5.0.0
 
 ### Patch Changes

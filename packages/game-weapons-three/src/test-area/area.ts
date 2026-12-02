@@ -374,6 +374,16 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
     get fx() {
       return fx
     },
+    // every tool of the arsenal has its picture: the hotbar shows it for the ones no item stands for too (the generic guns, the hand and the fists)
+    toolThumbnails: () => {
+      const urls: Record<string, string> = {}
+      if (thumbnailBase === false) return urls
+      for (const id of arsenal.weapons.keys()) {
+        const url = weaponThumbnailUrl(id, thumbnailBase)
+        if (url) urls[id] = url
+      }
+      return urls
+    },
     items: () => [
       ...weaponDefs.map((def) => withThumbnail(weaponItem(def, arsenal.name(def.id), options.items, options.props), def.id)),
       counterItem(text.counter),
@@ -461,6 +471,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
         // the weapon against a wall asks as often as the laser, on the clock of the simulation (so a fast-forwarded room measures as often per frame)
         contact: createLaserRaycast(lent.THREE as typeof THREE_NS, lent.scene as THREE_NS.Scene, lent.camera as THREE_NS.Camera, { now: () => simulatedMs }),
         ...(lent.holdFrame ? { bodyHold: () => lent.holdFrame?.() ?? null, leftBodyHold: () => lent.holdFrame?.('L') ?? null } : {}),
+        ...(lent.bodySlot ? { bodySlot: (slot: string) => lent.bodySlot?.(slot) ?? null } : {}),
         firstPerson: () => lent.player().cameraMode === 'first',
         // the lens of the gun in first person, how far it is brought to the eye (the right button) and how the body moves (the bob and the sway follow it)
         ...(lent.setViewmodelFov ? { viewmodelFov: (degrees: number | null) => lent.setViewmodelFov?.(degrees) } : {}),
@@ -531,7 +542,10 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
         holstered?.update(dt)
       })
       // a weapon on its way between the hand and the body takes the right hand with it
-      const offHands = lent.setHandTargets?.(() => holstered?.handTargets() ?? created.handTargets())
+      const offHands = lent.setHandTargets?.(
+        () => holstered?.handTargets() ?? created.handTargets(),
+        (reached) => !holstered?.handTargets() && created.seat(reached),
+      )
       const offMuzzle = lent.setMuzzleSource?.((hand) => created.muzzle(hand))
       const offClear = lent.onClear?.(() => created.clearLoose())
       created.handle({ type: 'tool', weapon: lent.tool().weapon }, lent.tool())

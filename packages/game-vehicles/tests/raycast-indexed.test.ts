@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { raycastIndexed, raycastMeshesLikeThree } from '../src/tri-index'
+import { raycastIndexed, raycastMeshesLikeThree, raycastSlab, trianglesInSlab } from '../src/tri-index'
 
 /** A small deterministic generator: the same rays on every run. */
 function rng(seed: number): () => number {
@@ -109,5 +109,26 @@ describe('raycast through the triangle index', () => {
       hits += got.length
     }
     expect(hits).toBeGreaterThan(200)
+  })
+
+  it('rays that stay in one slab of a mesh hit what three.js hits, testing only the slab\'s triangles', () => {
+    const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(0.8, 0.25, 160, 20), new THREE.MeshBasicMaterial({ side: THREE.FrontSide }))
+    knot.position.set(0.4, 0.2, -0.3)
+    knot.updateMatrixWorld(true)
+    const ray = new THREE.Raycaster()
+    const next = rng(23)
+    let hits = 0
+    for (let k = 0; k < 12; k++) {
+      const x = next() * 2.4 - 0.8
+      const triangles = trianglesInSlab(THREE, knot, x - 0.4, x - 0.4)
+      expect(triangles!.length).toBeLessThan(knot.geometry.index!.count / 3)
+      for (let i = 0; i < 30; i++) {
+        ray.set(new THREE.Vector3(x, next() * 2.4 - 1, 3), new THREE.Vector3(0, 0, -1))
+        const got = raycastSlab(THREE, ray, knot, triangles)
+        expect(got.map(pick)).toEqual(ray.intersectObject(knot, false).map(pick))
+        hits += got.length
+      }
+    }
+    expect(hits).toBeGreaterThan(60)
   })
 })

@@ -99,7 +99,8 @@ export function serviceEntrance(c: Ctx): void {
       const t = i / 14
       gp.push([round3(g0[0] + (gh[0] - g0[0]) * t), round3(g0[1] + (gh[1] - g0[1]) * t - (c.M.sag ?? 0.5) * 4 * t * (1 - t)), round3(g0[2] + (gh[2] - g0[2]) * t)])
     }
-    c.add('wires', { id: 'drop', kind: 'drop', radius: 0.006, points: gp })
+    // a pair of 4 mm² copper conductors twisted off a roll
+    c.add('wires', { id: 'drop', kind: 'drop', radius: 0.006, points: gp, span: { material: 'copper', section: 8e-6 } })
     c.add('wires', { id: 'hook', kind: 'cable', radius: 0.004, points: [[0.22, round3(ay + 0.17), 0], [0.12, round3(ay + 0.06), 0.05], [round3(g0[0]), round3(g0[1]), 0]] })
     c.spec.colliders = []
     c.collider('pole', -0.15, 0, -0.15, 0.15, h, 0.15)
@@ -121,6 +122,7 @@ export function serviceEntrance(c: Ctx): void {
   c.rod('plain', 'z', 0, my + 0.28, mz + 0.045, 0.07, 0.004, 0xe8e8e0)
   for (let i = 0; i < 4; i++) c.b('plain', -0.06 + i * 0.03, my + 0.34, mz + 0.047, -0.04 + i * 0.03, my + 0.37, mz + 0.05, 0x2a2a2a)
   c.b('plain', -0.06, my + 0.12, mz + 0.03, 0.06, my + 0.2, mz + 0.045, 0x4a4a4e) // breaker
+  mainBreaker(c, [0, my + 0.16, mz + 0.045], 'meter_door')
   c.part(
     'meter_door', [-mx, my + 0.25, mz + 0.062], { kind: 'hinge', axis: [0, 1, 0], angle: -1.7 },
     () => {
@@ -140,7 +142,8 @@ export function serviceEntrance(c: Ctx): void {
     const t = i / n
     pts.push([round3(A[0] + (house[0] - A[0]) * t), round3(A[1] + (house[1] - A[1]) * t - sag * 4 * t * (1 - t)), round3(A[2] + (house[2] - A[2]) * t)])
   }
-  c.add('wires', { id: 'drop', kind: 'drop', radius: 0.008, points: pts })
+  // the utility's multiplexed drop: aluminium conductors of 2 x 10 mm² (about 3.4 kN to break)
+  c.add('wires', { id: 'drop', kind: 'drop', radius: 0.008, points: pts, span: { material: 'aluminium', section: 2e-5 } })
   c.add('wires', { id: 'riser', kind: 'conduit', radius: 0.014, points: [[0.05, my + 0.5, mz], [0.05, my + 0.7, 0.14], [0.05, round3(ay + 0.05), 0.115], [0, round3(A[1]), 0.0]] })
   c.add('wires', { id: 'earth', kind: 'cable', radius: 0.006, points: [[-0.1, my, mz], [-0.16, 0.9, 0.16], [-0.16, 0.05, 0.18]] })
   c.cyl('metal', -0.16, 0.001, 0.18, 0.01, 0.3, 0xb87333, 'cyl6') // earth rod
@@ -219,7 +222,7 @@ export function tv(c: Ctx): void {
   c.part('power', [bx, py + 0.005, -0.02 + bz], { kind: 'rocker', axis: [1, 0, 0], angle: 0.2 }, () => {
     c.b('plain', bx - 0.01, py - 0.008, -0.02 + bz - 0.004, bx + 0.01, py + 0.002, -0.02 + bz + 0.006, 0x3a3c40)
   }, { label: 'prompt.tv_power', at: false, noSweep: true, radius: 1.2 })
-  plugged(c, 'tv', 'screen', 90, [hw * 0.5, py + 0.1, -0.02 - 0.03], { part: 'power', channels: 6, on: c.M.on })
+  plugged(c, 'tv', 'screen', 90, [hw * 0.5, py + 0.1, -0.02 - 0.03], { part: 'power', channels: 6, on: c.M.on, display: { center: [0, round3(py + ph / 2), round3(-0.02 + bz + 0.005)], w: round3(w - 0.05), h: round3(ph - 0.05) } })
   c.interact('use_tv', [0, py + ph / 2, hd], { do: 'toggle_device', device: 'tv' }, 'prompt.tv', 2.5)
   c.interact('channel_tv', [hw * 0.5, py + ph * 0.5, hd], { do: 'cycle_device', device: 'tv' }, 'prompt.tv_channel', 2.5)
 }
@@ -253,6 +256,10 @@ export function microwave(c: Ctx): void {
   plugged(c, 'microwave', 'appliance', 1200, [hw * 0.5, y0 + 0.08, -hd], { part: 'dial', on: c.M.on })
   c.interact('use_microwave', [hw - 0.07, y0 + 0.07, zf + 0.03], { do: 'toggle_device', device: 'microwave' }, 'prompt.microwave', 1.2)
 }
+
+/** Seconds a wash and a spin-dry run (shortened from the real hour, so a player sees one end). */
+const WASH_SECONDS = 90
+const DRY_SECONDS = 60
 
 export function washingMachine(c: Ctx): void {
   const { hw, hd, h } = c
@@ -299,7 +306,16 @@ export function washingMachine(c: Ctx): void {
   // water inlet at the back: the hose draws 12 l/min while a cycle runs (the device drives the fixture)
   c.add('fixtures', { id: 'inlet', kind: 'hose', outlet: [round3(-hw * 0.6), 0.2, -hd], dir: [0, 0, -1], flow: 12 })
   plugged(c, 'washer', 'appliance', 500, [hw * 0.5, 0.15, -hd], { part: 'dial', on: c.M.on, fixture: 'inlet' })
+  // the dryer's heater on the washer's plug and cord: a spin-dry heats and draws no water
+  c.add('devices', { id: 'dryer', kind: 'heater', watts: 2000, socket: 'auto', plug: [hw * 0.5, 0.15, -hd] })
   c.interact('use_washer', [0.04, h - 0.07, zf + 0.03], { do: 'toggle_device', device: 'washer' }, 'prompt.washing_machine', 1.2)
+  // the drum takes what the hand holds through the open door; a program runs with the door shut
+  const drumZ = zf - 0.26
+  const inner = R - 0.02
+  c.container({ id: 'drum', access: 'door', from: [-inner, cy - inner, drumZ - 0.22], to: [inner, cy + inner, drumZ + 0.22], slots: [{ pos: [0, round3(cy - inner), round3(drumZ)], max: [round3(inner * 1.4), round3(inner * 1.4), 0.4] }] })
+  c.add('uses', { id: 'wash', do: 'program', device: 'washer', seconds: WASH_SECONDS, label: 'program.wash', access: 'door' })
+  c.add('uses', { id: 'dry', do: 'program', device: 'dryer', seconds: DRY_SECONDS, label: 'program.dry', access: 'door' })
+  c.add('uses', { id: 'load', do: 'put_in', container: 'drum', label: 'use.put_in' })
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -358,6 +374,23 @@ export function electricalPanel(c: Ctx): void {
   c.spec.colliders = []
 }
 
+/**
+ * The main breaker of a padrão (after the meter, NBR 5410): its lever is a rocker standing out of the breaker's face at `at` (object-local), reached with the box's door
+ * open (`door`), and it switches the whole building (`toggle_main`, `World.power.setMain`).
+ */
+function mainBreaker(c: Ctx, at: Vec3, door: string): void {
+  const [x, y, z] = at
+  c.part(
+    'main_breaker', [x, y, z], { kind: 'rocker', axis: [1, 0, 0], angle: 0.5 },
+    () => {
+      // one block, in the red of a main breaker's lever: a mark of another colour on it would be one more draw
+      c.b('plain', x - 0.012, y - 0.022, z, x + 0.012, y + 0.022, z + 0.014, 0xc83a2a)
+    },
+    { t0: 1, requires: door, at: false, noSweep: true },
+  )
+  c.interact('toggle_main_breaker', [round3(x), round3(y), round3(z + 0.03)], { do: 'toggle_main', part: 'main_breaker' }, 'prompt.main_breaker', 1.4)
+}
+
 /** Utility meter box: grey case, a dial meter behind a glass window in the door, a lead seal on the latch. */
 export function powerMeter(c: Ctx): void {
   const { hw, hd, h, y0 } = c
@@ -374,6 +407,8 @@ export function powerMeter(c: Ctx): void {
   for (let i = 0; i < 5; i++) c.b('plain', cx - 0.05 + i * 0.02, cy + 0.025, sh.iz0 + 0.048, cx - 0.034 + i * 0.02, cy + 0.05, sh.iz0 + 0.05, 0x2a2a2a) // digits
   c.rod('plain', 'z', cx, cy - 0.02, sh.iz0 + 0.049, 0.026, 0.002, 0xd8d0c0) // rotating disc seen through the slot
   c.b('plain', cx - 0.05, y0 + 0.025, sh.iz0, cx + 0.05, y0 + 0.07, sh.iz0 + 0.04, 0x4a4a4e) // terminal block
+  c.b('plain', cx + 0.055, y0 + 0.025, sh.iz0, cx + 0.085, y0 + 0.075, sh.iz0 + 0.03, 0x4a4a4e) // main breaker
+  mainBreaker(c, [cx + 0.07, y0 + 0.05, sh.iz0 + 0.03], 'door')
   const px = -hw + 0.004
   const f = 0.028
   const wy0 = y0 + 0.02

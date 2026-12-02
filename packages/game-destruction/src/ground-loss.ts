@@ -118,24 +118,40 @@ export const settlementProfile = (drops: readonly number[], step: number): numbe
 
 const clampNumber = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v))
 
-/** The drop of a settlement at a point (object-local): along the line `from`-`to`, between its points, held at the ends past them. */
+/**
+ * The drop of a settlement at a point (object-local): along the line `from`-`to`, between its points, held at the ends past them; beside the line, what the turn of the
+ * section there (`PartSettlement.turn`) adds at that distance from it.
+ */
 export const settlementAt = (settlement: PartSettlement, point: Vec3): number => {
   const d: Vec3 = [settlement.to[0] - settlement.from[0], settlement.to[1] - settlement.from[1], settlement.to[2] - settlement.from[2]]
+  const px = point[0] - settlement.from[0]
+  const py = point[1] - settlement.from[1]
+  const pz = point[2] - settlement.from[2]
   const length2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
-  const t = length2 > 0 ? clampNumber(((point[0] - settlement.from[0]) * d[0] + (point[1] - settlement.from[1]) * d[1] + (point[2] - settlement.from[2]) * d[2]) / length2, 0, 1) : 0
+  const along = length2 > 0 ? (px * d[0] + py * d[1] + pz * d[2]) / length2 : 0
+  const t = clampNumber(along, 0, 1)
   const drops = settlement.drop
   if (drops.length === 0) return 0
   const at = t * (drops.length - 1)
   const i = Math.floor(at)
   const j = Math.min(drops.length - 1, i + 1)
-  return drops[i]! + (drops[j]! - drops[i]!) * (at - i)
+  const f = at - i
+  const drop = drops[i]! + (drops[j]! - drops[i]!) * f
+  const turn = settlement.turn
+  if (!turn || turn.length !== drops.length) return drop
+  // the rise of a point `arm` from the line, as its section turned: the height of (turn x arm)
+  const a = turn[i]!
+  const b = turn[j]!
+  const armX = px - d[0] * along
+  const armZ = pz - d[2] * along
+  return drop - ((a[2] + (b[2] - a[2]) * f) * armX - (a[0] + (b[0] - a[0]) * f) * armZ)
 }
 
 /** What a part shows after another settlement: on the same line the deeper drop at each point; on another line the one that went down more on average. */
 export const mergeSettlement = (old: PartSettlement | undefined, next: PartSettlement): PartSettlement => {
   if (!old) return next
   const same = old.from.every((v, k) => Math.abs(v - next.from[k]!) < 1e-6) && old.to.every((v, k) => Math.abs(v - next.to[k]!) < 1e-6)
-  if (same && old.drop.length === next.drop.length) return { from: old.from, to: old.to, drop: old.drop.map((v, k) => Math.max(v, next.drop[k]!)) }
+  if (same && old.drop.length === next.drop.length && !old.turn && !next.turn) return { from: old.from, to: old.to, drop: old.drop.map((v, k) => Math.max(v, next.drop[k]!)) }
   const mean = (line: PartSettlement): number => line.drop.reduce((sum, v) => sum + v, 0) / Math.max(1, line.drop.length)
   return mean(old) >= mean(next) ? old : next
 }

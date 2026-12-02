@@ -5,6 +5,7 @@ import { createDestructionRenderer, type Piece } from '@adatechnology/game-destr
 import { describe, expect, it } from 'vitest'
 
 import { furnitureSpec } from '../src'
+import { cornerSpeed } from './helpers/broken-checks'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
 
@@ -20,6 +21,8 @@ const AT_REST = 0.3
  * down the kit gives what stands on too little under 4 across the catalogue at every size below; the push with the wrong arm gave 8 to 15.
  */
 const EARLY_GAIN = 4.5
+/** Two pieces this close (m, their boxes) are touching. */
+const TOUCH = 0.02
 /**
  * Each piece as the catalogue has it, then stretched each way and shrunk: how far a start down throws a piece grows with how long it is for how wide, how hard a nudge
  * turns it with how tall it is, and a rule written for a metre misbehaves at 30 cm.
@@ -35,19 +38,28 @@ const SIZES: ReadonlyArray<readonly [string, number, number, number]> = [
 const catalog = defaultFurnitureCatalog()
 const types = [...new Set(catalog.map((entry) => entry.type))]
 
-/** Speed (m/s) of the fastest corner of the piece's box about its middle. */
-const cornerSpeed = (piece: Piece): number => {
-  const turn = new THREE.Vector3(piece.angularVelocity[0], piece.angularVelocity[1], piece.angularVelocity[2]).applyQuaternion((piece.root as THREE.Object3D).quaternion.clone().invert())
-  const [hx, hy, hz] = piece.halfExtents
-  let fastest = 0
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) fastest = Math.max(fastest, turn.clone().cross(new THREE.Vector3(sx * hx, sy * hy, hz)).length())
-  return fastest
-}
-
 /**
  * The piece laid loose as the room lays it, its parts broken one after the other from the floor up (a leg first, then what it held, as shots do): the most any piece that
  * was at rest when a part broke gained at its fastest corner right after, and what it was.
  */
+const boxA = new THREE.Box3()
+const boxB = new THREE.Box3()
+
+/** A piece in motion: its middle or its fastest corner at `AT_REST` or more. */
+const moving = (piece: Piece): boolean => Math.max(Math.hypot(...piece.velocity), cornerSpeed(piece)) >= AT_REST
+
+/**
+ * One of `movers` (the pieces that were already in motion before the part broke, still coming down from a part broken earlier) is on `piece` and still in motion:
+ * what it gains then is the blow, not the break. A panel of 103 kg of the sauna landing flat at 2.9 m/s on a slat of 0.4 kg on the floor flips it, 4.6 m/s at its
+ * corner, five updates after the next part breaks. A piece the break itself makes or sets going is never in `movers`: what it gives the one it touches is measured.
+ */
+function struck(piece: Piece, movers: ReadonlySet<Piece>): boolean {
+  if (movers.size === 0) return false
+  boxA.setFromObject(piece.root).expandByScalar(TOUCH)
+  for (const other of movers) if (other !== piece && moving(other) && boxA.intersectsBox(boxB.setFromObject(other.root))) return true
+  return false
+}
+
 function brokenPartByPart(type: string, wide: number, deep: number, tall: number): { gain: number; what: string } | null {
   const entry = catalog.find((one) => one.type === type)
   let made: ReturnType<typeof furnitureSpec>
@@ -68,13 +80,23 @@ function brokenPartByPart(type: string, wide: number, deep: number, tall: number
   const worst = { gain: 0, what: '' }
   const run = (seconds: number, part: string | null): void => {
     const rested = new Map<Piece, number>()
-    if (part) for (const piece of renderer.pieces()) if (Math.hypot(...piece.velocity) < AT_REST && cornerSpeed(piece) < AT_REST) rested.set(piece, cornerSpeed(piece))
+    const movers = new Set<Piece>()
+    if (part) {
+      for (const piece of renderer.pieces()) {
+        if (moving(piece)) movers.add(piece)
+        else rested.set(piece, cornerSpeed(piece))
+      }
+    }
     let step = 0
     for (let t = 0; t < seconds; t += STEP) {
       world.update(STEP)
       renderer.update(STEP)
       if (++step > EARLY_STEPS) continue
       for (const [piece, before] of rested) {
+        if (struck(piece, movers)) {
+          rested.delete(piece)
+          continue
+        }
         const gain = cornerSpeed(piece) - before
         if (gain > worst.gain) Object.assign(worst, { gain, what: `${piece.objectId} (${piece.mass.toFixed(1)} kg) ${gain.toFixed(1)} m/s after ${part}` })
       }
@@ -95,11 +117,15 @@ function brokenPartByPart(type: string, wide: number, deep: number, tall: number
 }
 
 describe('every piece of furniture of the catalogue, broken part by part', () => {
-  it.each(SIZES)('%s: no piece at rest is spun up when a part of it breaks', (_, wide, deep, tall) => {
-    const spun = types.flatMap((type) => {
+  it.each(SIZES)('%s: no piece at rest is spun up when a part of it breaks', async (_, wide, deep, tall) => {
+    const spun: string[] = []
+    for (const type of types) {
+      // the catalogue takes over a minute: between two types the worker answers the runner (held the whole time, it failed with a timeout of vitest's RPC)
+      await new Promise<void>((resolve) => setImmediate(resolve))
       const worst = brokenPartByPart(type, wide, deep, tall)
-      return worst && worst.gain > EARLY_GAIN ? [`${type}: ${worst.what}`] : []
-    })
+      if (worst && worst.gain > EARLY_GAIN) spun.push(`${type}: ${worst.what}`)
+    }
     expect(spun).toEqual([])
-  })
+    // over a minute at a size alone, and past the 120 s default when the machine is loaded (as `test-area`'s typologies)
+  }, 600_000)
 })

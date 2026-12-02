@@ -3,24 +3,42 @@
  * its size makes it. A sofa is pushed or dragged; a gas bottle goes up. The size is the piece's box in its own space, unrotated.
  */
 import type * as THREE_NS from 'three'
+import { CARRY_HANDLE_TAG } from '@adatechnology/game-contracts'
 import type { DestructibleSpec } from '@adatechnology/game-contracts'
 import { liftCheckFor } from '@adatechnology/game-player'
 import type { LiftVerdict } from '@adatechnology/game-player'
 
-type Measured = { readonly root: THREE_NS.Object3D; readonly mass: number }
+type Measured = { readonly objectId: string; readonly root: THREE_NS.Object3D; readonly mass: number }
+
+/** The hands' verdict on a piece: game-player's, or `pinned` when the piece alone would go up but what rests on it (`loadOf`) makes it too heavy. */
+export type PieceLiftVerdict = LiftVerdict | 'pinned'
+
+/** The weight resting on a piece now, kg (`DestructionRenderer.loadOn`). */
+export type LoadOf = (objectId: string) => number
 
 export interface PieceLift {
   /** Centre (into `centre`, from the root) and unrotated size (into `size`) of the piece's box in its own space, to hold it by its middle or cylindrical side. */
   measure(piece: Measured, centre: THREE_NS.Vector3, size: THREE_NS.Vector3): void
-  /** The verdict of the hands on the piece; a part taken off by hand (`byHand`) is the size of a grip, and only its weight counts. */
-  verdict(piece: Measured, byHand?: boolean): LiftVerdict
+  /**
+   * The middle of the piece's carry handle (the part its model flags with `CARRY_HANDLE_TAG`: a bucket's bail) from the piece's middle `centre` (as `measure` gives it), in the
+   * piece's own frame; null when it has none.
+   */
+  handle(piece: Measured, centre: THREE_NS.Vector3): [number, number, number] | null
+  /**
+   * The verdict of the hands on the piece, with the weight that rests on it: taking a chair from under a wardrobe takes the wardrobe too. A part taken off by hand (`byHand`)
+   * is the size of a grip, and only its weight counts.
+   */
+  verdict(piece: Measured, byHand?: boolean): PieceLiftVerdict
   /** The size the last `verdict` measured. */
   readonly size: readonly [number, number, number]
+  /** The kilograms the last `verdict` found resting on the piece. */
+  readonly load: number
 }
 
-export function createPieceLift(THREE: typeof THREE_NS, maxKg: number): PieceLift {
+export function createPieceLift(THREE: typeof THREE_NS, maxKg: number, loadOf: LoadOf = () => 0): PieceLift {
   const centre = new THREE.Vector3()
   const size = new THREE.Vector3()
+  let load = 0
   const measure: PieceLift['measure'] = (piece, into, sized) => {
     const saved = piece.root.quaternion.clone()
     piece.root.quaternion.identity()
@@ -31,15 +49,36 @@ export function createPieceLift(THREE: typeof THREE_NS, maxKg: number): PieceLif
     piece.root.quaternion.copy(saved)
     piece.root.updateMatrixWorld(true)
   }
+  const handle: PieceLift['handle'] = (piece, middle) => {
+    let part: THREE_NS.Object3D | null = null
+    piece.root.traverse((node) => {
+      if (!part && node.userData[CARRY_HANDLE_TAG] === true) part = node
+    })
+    if (!part) return null
+    const saved = piece.root.quaternion.clone()
+    piece.root.quaternion.identity()
+    piece.root.updateMatrixWorld(true)
+    const at = new THREE.Box3().setFromObject(part).getCenter(new THREE.Vector3()).sub(piece.root.position).sub(middle)
+    piece.root.quaternion.copy(saved)
+    piece.root.updateMatrixWorld(true)
+    return [at.x, at.y, at.z]
+  }
   return {
     measure,
+    handle,
     verdict(piece, byHand = false) {
-      if (byHand) return piece.mass > maxKg ? 'too_heavy' : 'ok'
+      load = loadOf(piece.objectId)
+      if (byHand) return piece.mass > maxKg ? 'too_heavy' : piece.mass + load > maxKg ? 'pinned' : 'ok'
       measure(piece, centre, size)
-      return liftCheckFor({ massKg: piece.mass, size: [size.x, size.y, size.z] }, { maxKg }).verdict
+      const alone = liftCheckFor({ massKg: piece.mass, size: [size.x, size.y, size.z] }, { maxKg }).verdict
+      if (alone !== 'ok' || load === 0) return alone
+      return liftCheckFor({ massKg: piece.mass + load, size: [size.x, size.y, size.z] }, { maxKg }).verdict === 'ok' ? 'ok' : 'pinned'
     },
     get size() {
       return [size.x, size.y, size.z] as const
+    },
+    get load() {
+      return load
     },
   }
 }

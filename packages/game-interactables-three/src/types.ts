@@ -8,9 +8,9 @@ export type { ThreeNS }
 export type Vec3 = [number, number, number]
 
 /** Material keys the mesh api understands (same as `PropsApi` materials). */
-export type MaterialKey = 'plain' | 'metal' | 'wood' | 'glass' | 'fabric' | 'plant' | 'water' | 'emissive' | 'atlas_picture' | 'atlas_floor'
+export type MaterialKey = 'plain' | 'metal' | 'wood' | 'glass' | 'fabric' | 'foam' | 'plant' | 'water' | 'emissive' | 'atlas_picture' | 'atlas_floor'
 
-export const MATERIAL_KEYS: readonly MaterialKey[] = ['plain', 'metal', 'wood', 'glass', 'fabric', 'plant', 'water', 'emissive', 'atlas_picture', 'atlas_floor']
+export const MATERIAL_KEYS: readonly MaterialKey[] = ['plain', 'metal', 'wood', 'glass', 'fabric', 'foam', 'plant', 'water', 'emissive', 'atlas_picture', 'atlas_floor']
 
 export type Quality = 'high' | 'game'
 

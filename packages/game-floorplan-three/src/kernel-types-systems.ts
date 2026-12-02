@@ -16,7 +16,7 @@ import type { AdapterPlan, AddResult, BlockedFn, FloorplanAdapter, HouseholdKit,
 import type { LightBudget, LightHandle } from '@adatechnology/game-render-three'
 import type { BuildOptions, Damageable, House, HouseFleetDamageable, HousePart, HouseRenderer, HouseInteractable, LightingOptions } from './types.js'
 import type { BreachView, BreachViewOptions, DestructionCollider, HouseDestruction, HouseStructure } from './destruction/types.js'
-import type { DeferredQueue } from '@adatechnology/game-contracts'
+import type { DeferredQueue, ItemSeat } from '@adatechnology/game-contracts'
 import type { BoxCollider, DoorLeaf, ElectricalInfo, Flight, FurnitureApi, GutterConfig, Hex, HouseDoor, HouseItem, HouseRecord, HouseRoom, ItemRef, LightRequest, MirrorRecord, Mount, PieceRecord, RoofRect, SolarInfo, StairRecord, Three, TypeEntry, TypeTable, Vec3, WaterApi, WaterState } from './kernel-types.js'
 
 /** The procedural textures (`materials/textures`): what `cfg.textures` can replace. */
@@ -215,6 +215,12 @@ export interface InteractiveItem {
   noWall?: boolean
   /** Its public view (`house.interactables`). */
   pub?: HouseInteractable
+  /**
+   * Where a body sits or lies on it (a swing, a sauna's bench, a tub, a sun lounger: `planFurnitureSeats`), in the piece's own frame, with the frame in house
+   * coordinates (`mount`): the house only offers them, the host's seating (`ModuleHost.seating`) poses the body.
+   */
+  seats?: ItemSeat[]
+  mount?: { x: number; y: number; z: number; ry: number }
 }
 
 /** A piece of furniture that blocks walking: rotated rectangle on a floor (`-1`: the lot). */
@@ -301,6 +307,18 @@ export interface KernelInteractionCollision {
   objectDistance(o: CollisionObject, x: number, z: number): number
   collideObject(x: number, z: number, fx: number, fz: number, floor: number): boolean
   collideAt(x: number, z: number, floor: number, opt?: { radius?: number; from?: readonly number[] }): boolean
+  /** A piece a person walks into collides by its panels and its door (see `WalkInSpec`), not by its footprint. */
+  walkInSolids(M: Mount, spec: WalkInSpec): void
+  /** Whether the kit object a piece of furniture became collides by its own colliders (then the footprint is not registered); notes it in `InteractablesState.collided`. */
+  kitCollides(m: HouseItem): boolean
+}
+
+/** The panels of a piece a person walks into, item-local segments `[x0, z0, x1, z1]` (m), how thick and tall they are, and its door: the part that swings and where its leaf runs closed. */
+export interface WalkInSpec {
+  readonly panels: ReadonlyArray<readonly [number, number, number, number]>
+  readonly thickness: number
+  readonly height: number
+  readonly door: { readonly part: string; readonly from: readonly [number, number]; readonly to: readonly [number, number] } | null
 }
 
 /** What `interaction/doors` puts on the kernel. */
@@ -341,6 +359,10 @@ export interface KernelInteractionItems {
 export interface KernelInteractionFittings {
   gatesInteractive(): void
   mailboxInteractive(): void
+  /** E lifts and lowers the lid of a plan piece (a hamper, the hatch of a water tank): the part `lid_<id>` with `meta.lid`, the hand on `meta.lid.hand`. */
+  lidsInteractive(): void
+  /** E opens and closes the door of a piece a person walks into (`walkInSolids`); the door's collider goes off while it is open. */
+  walkInInteractive(): void
   placeSwitches(): void
   /** Puts a room's light switch beside a door of it; false when no wall there takes one. */
   putSwitch(c: HouseRoom, p: HouseDoor): boolean
@@ -503,6 +525,8 @@ export interface InteractablesState {
   focus?: { x: number; y: number; z: number } | null
   isBlocked?: BlockedFn
   pub?: HouseInteractives
+  /** The kit objects that collide by their own colliders (`ObjectSpec.colliders`) instead of the footprint of their furniture: object id -> floor. */
+  collided?: Map<string, number>
 }
 
 /** What the house publishes of the interactables kit (`house.interactives`): the kit world and its tables, and the calls a game makes on it (in house coordinates). */
@@ -524,6 +548,8 @@ export interface HouseInteractives {
   isBlocked: BlockedFn
   /** The kit objects one piece of furniture became (a sink: basin, cabinet, overhead). */
   furnitureObjects(mid: string): KitEntry[]
+  /** The colliders of the kit objects that collide by their own (a shower stall: its glass, its door while shut), where they are now, in house coordinates, with their floor. */
+  solidColliders(): Array<Interactables.WorldCollider & { readonly floor: number }>
   target(eye: Eye, options?: KitTargetOptions): KitInteractionTarget | null
   interact(eye: Eye, options?: KitTargetOptions): boolean
   interactables(): { id: string; type: string; floor: number; pos: Vec3; radius: number; label: string; act: () => boolean }[]
@@ -748,6 +774,13 @@ export interface BuildContext {
   lights: LightRequest[]
   unitRy?: number
   unitInverse: THREE_NS.Matrix4
+  /**
+   * The node that moves each moving piece (a door's leaf, the inner of a gate, a drawer or a cupboard door) and its pose in the house when the piece was measured: what
+   * `HouseDestruction.pose` carries onto the piece's part in the world when the node moves (`assembleStructure`).
+   */
+  pieceRest?: Map<string, { node: THREE_NS.Object3D; rest: THREE_NS.Matrix4 }>
+  /** Tells the house's destruction that a moving piece moved (`HouseDestruction.pose`), set once the destruction exists. */
+  posePiece?: (id: string) => void
   outbuildingList?: Outbuilding[]
   tBuild: number
   /** Types with no builder, and how many items of each. */

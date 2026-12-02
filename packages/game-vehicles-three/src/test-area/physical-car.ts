@@ -230,12 +230,27 @@ export const createPhysicalCar = ({ THREE, services, vehicle, root, colliders, r
     }
   }
 
+  /** The pose of the chassis the drawn car was last put at. */
+  const followed = new Float64Array(7).fill(NaN)
+  const putAt = new THREE.Vector3()
+  const turnedAt = new THREE.Quaternion()
   const follow = (): void => {
     world.readPose(chassis!, pose, 0)
+    // a body that did not move (asleep, or held) leaves the drawn car where it is: nothing to work out
+    let moved = false
+    for (let k = 0; k < 7; k++) {
+      if (followed[k] === pose[k]) continue
+      followed[k] = pose[k]!
+      moved = true
+    }
+    // (and nobody moved the drawn car off it)
+    if (!moved && root.position.equals(putAt) && root.quaternion.equals(turnedAt)) return crash!.step()
     matrix.compose(position.set(pose[0]!, pose[1]!, pose[2]!), rotation.set(pose[3]!, pose[4]!, pose[5]!, pose[6]!), unusedScale.set(1, 1, 1))
     root.parent!.updateWorldMatrix(true, false)
     matrix.premultiply(parentInverse.copy(root.parent!.matrixWorld).invert())
     matrix.decompose(root.position, root.quaternion, unusedScale)
+    putAt.copy(root.position)
+    turnedAt.copy(root.quaternion)
     root.updateMatrixWorld(true)
     crash!.step()
   }

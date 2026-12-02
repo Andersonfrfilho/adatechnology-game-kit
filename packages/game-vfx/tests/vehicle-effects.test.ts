@@ -16,7 +16,7 @@ describe('vehicle effects', () => {
     expect(GAME_EFFECTS.engine_smoke?.anchor).toBeUndefined()
     const vfx = world()
     expect(vfx.catalog()).toContain('car_fuel_tank')
-    for (const id of ['impact_metal', 'glass_burst']) expect(vfx.effectIds()).toContain(id)
+    for (const id of ['impact_metal', 'vehicle_glass_chip', 'vehicle_glass_shatter']) expect(vfx.effectIds()).toContain(id)
   })
 
   it('plays the engine fire where the vehicle stands, and its light follows', () => {
@@ -132,5 +132,54 @@ describe('a round into a car skin (impact_bodywork)', () => {
     expect(slug.length).toBeGreaterThan(pistol.length)
     const biggest = (pieces: typeof pistol) => Math.max(...pieces.map((piece) => Math.max(piece.sx, piece.sz)))
     expect(biggest(slug)).toBeGreaterThan(biggest(pistol))
+  })
+})
+
+describe('the mark of an impact lies on the surface it was played on, whatever way the surface faces', () => {
+  /** Plays `impact_concrete` at `point` on a surface facing `normal` and answers the decal it left. */
+  const markOf = (point: [number, number, number], normal?: [number, number, number]) => {
+    const vfx = createVfx({ seed: 3, randomMode: 'shared', effects: GAME_EFFECTS, groundAt: () => 0 })
+    expect(vfx.play('impact_concrete', point, normal ? { normal } : {})).not.toBeNull()
+    vfx.update(1 / 60)
+    const decal = vfx.workshop().decals.decals.find((entry) => entry.on)
+    expect(decal).toBeDefined()
+    return decal!
+  }
+  for (const [label, normal] of [
+    ['a table top (facing up)', [0, 1, 0]],
+    ['a ceiling (facing down)', [0, -1, 0]],
+    ['a wall (facing +x)', [1, 0, 0]],
+    ['a wall (facing -z)', [0, 0, -1]],
+    ['a sloped hood', [0, 0.98, 0.2]],
+  ] as const) {
+    it(`${label}: the mark faces the surface's normal, at the height it was hit`, () => {
+      const decal = markOf([1, 0.75, 2], normal as unknown as [number, number, number])
+      const n = Math.hypot(...normal)
+      const facing = (decal.normal[0] * normal[0] + decal.normal[1] * normal[1] + decal.normal[2] * normal[2]) / n
+      expect(facing).toBeGreaterThan(0.999)
+      // on the table top (a few millimetres off it), not on the floor under it
+      expect(Math.abs(decal.y - 0.75)).toBeLessThan(0.01)
+    })
+  }
+
+  // a car has no annealed glass: nothing it breaks leaves a shard. The shopfront's `glass_burst` throws 75 pieces of 5 to 18 cm
+  it('breaks car glass by its kind: grains and dust off a laminated pane, glints and dust off a tempered one, never a shard', () => {
+    const largest = (pieces: readonly { on: boolean; sx: number; sy: number; sz: number }[]): number => Math.max(0, ...pieces.filter((p) => p.on).map((p) => Math.max(p.sx, p.sy, p.sz)))
+    const played = (id: string) => {
+      const vfx = world()
+      expect(vfx.play(id, [2, 1.2, 3], { normal: [0, 0.5, 0.87] }), id).not.toBeNull()
+      for (let frame = 0; frame < 4; frame++) vfx.update(1 / 60)
+      return vfx.workshop()
+    }
+    const chip = played('vehicle_glass_chip')
+    expect(chip.debris.count).toBeGreaterThan(0)
+    expect(largest(chip.debris.pieces)).toBeLessThanOrEqual(0.005)
+    expect(chip.normal.count + chip.add.count).toBeGreaterThan(0)
+    // the dice of a tempered pane are the vehicle's own: the effect adds the glints and the dust only
+    const shatter = played('vehicle_glass_shatter')
+    expect(shatter.debris.count).toBe(0)
+    expect(shatter.add.count).toBeGreaterThan(0)
+    expect(shatter.normal.count).toBeGreaterThan(0)
+    expect(largest(played('glass_burst').debris.pieces)).toBeGreaterThan(0.05)
   })
 })

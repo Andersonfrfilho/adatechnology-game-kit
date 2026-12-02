@@ -18,6 +18,7 @@ export const EVENT_APPLY_WEIGHT = {
   stage: 20,
   dent: 20,
   bend: 20,
+  yield: 20,
   burnout: 20,
   explode: 20,
   hole: 10,

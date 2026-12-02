@@ -4,18 +4,26 @@
  * as the fluid uses of game-fluids, so a host moves the hand and the item alike for both. `body` tells the body which arms take part. Engine-agnostic and pure:
  * the host reads `pose()` each frame and acts on the events (a bite shrinks the food, the end spends it). Data in `data/hand-uses.json`; a game adds its own.
  */
+import type { WashSurface } from '@adatechnology/game-contracts'
+
 import handUsesJson from './data/hand-uses.json'
 
 /**
  * What happens at a key: a bite taken, a pill or a sip swallowed, the dressing pressed on, soap rubbed; a switch pressed (a flashlight), a flame struck (a lighter), a knob
- * turned and words spoken (a radio), a key turned in its lock.
+ * turned and words spoken (a radio), a key turned in its lock. Washing: one `dose` of what the item spends taken (soap rubbed into the hands, shampoo poured in the
+ * palm, toothpaste squeezed on the brush), foam left on the key's `surface` (`lather`), the surface held under the water (`rinse`), the foam of the mouth spat out
+ * (`spit`) and the hands shaken dry (`dry`).
  */
-export type HandUseAction = 'bite' | 'swallow' | 'apply' | 'scrub' | 'switch' | 'ignite' | 'tune' | 'talk' | 'turn'
+export type HandUseAction = 'bite' | 'swallow' | 'apply' | 'scrub' | 'switch' | 'ignite' | 'tune' | 'talk' | 'turn' | 'dose' | 'lather' | 'rinse' | 'spit' | 'dry'
 /**
- * Which arms the use takes: the item to the `mouth`, both hands together in front of the body (`two_hands`), the one `hand` that holds it raised before the chest, or
- * that arm stretched out to `reach` something ahead (a lock).
+ * Which arms the use takes: the item to the `mouth`, both hands together in front of the body (`two_hands`), the one `hand` that holds it raised before the chest,
+ * that arm stretched out to `reach` something ahead (a lock), the hand that holds it going over the other forearm, the chest and the belly (`body`, soap in the
+ * shower), or both hands up rubbing the top of the head (`scalp`, shampoo).
  */
-export type HandUseBody = 'mouth' | 'two_hands' | 'hand' | 'reach'
+export type HandUseBody = 'mouth' | 'two_hands' | 'hand' | 'reach' | 'body' | 'scalp'
+
+/** Where washing leaves foam or rinses it: the hands, the forearms, the chest and belly, the hair, the mouth, or the item itself (a toothbrush); the washing vocabulary of game-contracts. */
+export type HandUseSurface = WashSurface
 
 export interface HandUseKey {
   readonly t: number
@@ -24,6 +32,8 @@ export interface HandUseKey {
   readonly action?: HandUseAction
   /** The item is at what the use reaches for at this key (a key in its lock): `aimHandUse` moves it there when the host has a target. */
   readonly reach?: boolean
+  /** The surface a `lather`, `rinse`, `spit` or `dry` acts on. */
+  readonly surface?: HandUseSurface
 }
 
 export interface HandUseDef {
@@ -38,6 +48,8 @@ export interface HandUseDef {
 export interface HandUseEvent {
   readonly action: HandUseAction
   readonly share: number
+  /** The key's surface, when it names one. */
+  readonly surface?: HandUseSurface
 }
 
 export interface HandUsePlayer {
@@ -56,19 +68,27 @@ export const HAND_USES: readonly HandUseDef[] = handUsesJson as unknown as reado
 /** The hand use with that id, among `defs`. */
 export const handUseOf = (id: string, defs: readonly HandUseDef[] = HAND_USES): HandUseDef | undefined => defs.find((def) => def.id === id)
 
-/** Farthest the hand carries an item from the eye (metres): an arm's length. */
-export const HAND_USE_REACH = 0.62
+/**
+ * Where the shoulder of the hand that reaches sits, in the eye's frame (x right, y up, z back toward the eye), metres: an adult's right shoulder is some 17 cm to the
+ * side of the eyes, 24 cm under them and a little behind. The reach is measured from it, not from the eye: a hand reaches farther forward and down than up.
+ */
+export const HAND_USE_SHOULDER: readonly [number, number, number] = [0.17, -0.24, 0.04]
+/** The arm's length from the shoulder to the middle of what the hand grips, metres (an adult's arm, the hand closed round a handle). */
+export const HAND_USE_ARM = 0.66
 
 /**
- * The use with its `reach` keys moved onto `target` (a point in the eye's frame, as the keys are: a lock seen ahead), kept within `HAND_USE_REACH` of the eye; the keys keep
- * how they lay around the first reach key, so a key still goes in, turns and comes out. Without reach keys the use is returned as it is.
+ * The use with its `reach` keys moved onto `target` (a point in the eye's frame, as the keys are: a lock seen ahead, the stream under a tap), kept within the arm's
+ * length of the shoulder (`HAND_USE_SHOULDER`, `HAND_USE_ARM`); the keys keep how they lay around the first reach key, so a key still goes in, turns and comes out.
+ * Without reach keys the use is returned as it is.
  */
 export const aimHandUse = (def: HandUseDef, target: readonly [number, number, number]): HandUseDef => {
   const anchor = def.keys.find((key) => key.reach)
   if (!anchor) return def
-  const length = Math.hypot(target[0], target[1], target[2])
-  const k = length > HAND_USE_REACH ? HAND_USE_REACH / length : 1
-  const shift = [target[0] * k - anchor.position[0], target[1] * k - anchor.position[1], target[2] * k - anchor.position[2]] as const
+  const [sx, sy, sz] = HAND_USE_SHOULDER
+  const length = Math.hypot(target[0] - sx, target[1] - sy, target[2] - sz)
+  const k = length > HAND_USE_ARM ? HAND_USE_ARM / length : 1
+  const reached = [sx + (target[0] - sx) * k, sy + (target[1] - sy) * k, sz + (target[2] - sz) * k] as const
+  const shift = [reached[0] - anchor.position[0], reached[1] - anchor.position[1], reached[2] - anchor.position[2]] as const
   const moved = (key: HandUseKey): HandUseKey => ({ ...key, position: [key.position[0] + shift[0], key.position[1] + shift[1], key.position[2] + shift[2]] })
   return { ...def, keys: def.keys.map((key) => (key.reach ? moved(key) : key)) }
 }
@@ -111,7 +131,8 @@ export const createHandUse = (def: HandUseDef): HandUsePlayer => {
       const events: HandUseEvent[] = []
       while (reached < actions.length && actions[reached]!.t <= time) {
         reached++
-        events.push({ action: actions[reached - 1]!.action!, share: reached / actions.length })
+        const key = actions[reached - 1]!
+        events.push({ action: key.action!, share: reached / actions.length, ...(key.surface ? { surface: key.surface } : {}) })
       }
       done = time >= def.duration
       return events

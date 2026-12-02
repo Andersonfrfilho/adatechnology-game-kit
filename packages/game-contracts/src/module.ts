@@ -5,11 +5,12 @@ import type { BusySink } from './busy'
 import type { ModuleBench, ModuleControl, ModuleLayer, ModuleMetric } from './bench'
 import type { CarryHands, DestructibleSpec, GroundLoss, Vec3 } from './destruction'
 import type { DestructibleImpl } from './impact'
+import type { BodyGesture, ItemControls, ItemTool } from './item-controls'
 import type { EnvironmentBus } from './environment'
 import type { HostSolid } from './footprint'
 import type { RainCover } from './rain-cover'
 import type { EffectSink } from './effects'
-import type { HandPose, HandTargetSource, MuzzleSource, ToolHand } from './hands'
+import type { HandPose, HandSeat, HandTargetSource, HoldFrame, MuzzleSource, ToolHand } from './hands'
 import type { GaitId, SurfaceId } from './foley'
 import type { ContainerSpec } from './fluids'
 import type { DeferredQueue, DeferredQueueOptions, FramePhase } from './frame'
@@ -23,6 +24,32 @@ export interface ModuleItemFluid {
   /** Item uses offered while held (`drink`, `pour`...). */
   uses?: string[]
   offset?: Vec3
+}
+
+/**
+ * How an item shows being washed (`TestableItem.wash`): `dirt` draws the food left on it (0 clean to 1 caked), `foam` the foam scrubbed onto it (0 none to 1
+ * covered). The host keeps both numbers and calls these on each change; the item draws them on the root its `build` returned.
+ */
+export interface ModuleItemWash {
+  dirt?(root: unknown, dirt: number): void
+  foam?(root: unknown, amount: number): void
+}
+
+/**
+ * What an item spends a little of at each use (a bottle of dish soap, a bar of soap, a tube of toothpaste), the same shape as `ConsumableSpec` of game-items: the
+ * host keeps what is left per item and takes a dose at each use (`ItemControlsHost.takeDose`).
+ */
+export interface ModuleItemConsumable {
+  readonly form: 'bar' | 'liquid' | 'paste'
+  readonly unit: 'g' | 'ml'
+  /** What it holds when new, in `unit`. */
+  readonly amount: number
+  /** What one use takes, in `unit`. */
+  readonly dose: number
+  /** Kilograms of the packaging with nothing left; 0 for a bar. */
+  readonly emptyKg: number
+  /** Kilograms per litre of a liquid or paste; water's 1 when missing. */
+  readonly density?: number
 }
 
 /** A closed container the player opens before eating or drinking it (a food tin, a drink can): the seal, and how the item looks open. */
@@ -55,10 +82,15 @@ export interface ModuleItemUse {
 export interface ItemSeat {
   id: string
   pose: 'sit' | 'lie'
-  /** Hips (sit) or pelvis (lie). */
+  /**
+   * The point of the surface the body rests on, under the hips (sit: the top of the cushion, the H-point) or under the pelvis (lie: the top of the mattress).
+   * The host's body puts its own hip joint above it by its own build, so a seat never needs to know who sits on it.
+   */
   pos: Vec3
   /** Facing of the body, relative to the item. */
   ry: number
+  /** How far the backrest leans back from upright, radians (a car seat): the seated body leans back with it. Default 0, upright. */
+  recline?: number
   /** Eye height above `pos`. Default 0.62 sitting, 0.18 lying. */
   eye?: number
   /** Where the body stands when it gets up. */
@@ -106,8 +138,24 @@ export interface TestableItem {
   seal?: ModuleItemSeal
   /** The item is used up in the hand without a liquid (eaten, taken, applied): the hand use and what it gives. */
   use?: ModuleItemUse
+  /** How the item shows being washed (`ModuleItemWash`): the food left on it and the foam scrubbed onto it. */
+  wash?: ModuleItemWash
+  /**
+   * The goods catalogue id the item stands for (`cup` for the items module's `item_cup`): the host finds the item by it when a piece hands one over or a use asks
+   * for one, so two items whose names end the same (`coffee_cup`, `target_steel_plate`) are never taken for it.
+   */
+  catalogId?: string
+  /** What one use spends of it (`ModuleItemConsumable`): dish soap out of the bottle at each wash. Absent: using it spends nothing (a sponge). */
+  consumable?: ModuleItemConsumable
+  /**
+   * What the object does beyond being opened, taken, pushed or sat on (a TV, a tap, a washing machine, a bin): the module's own controls of the object the host
+   * built from `build` (`root`) under `objectId`. The host lists them in its action menu and advances them every frame. Absent: the object has none.
+   */
+  controls?: (root: unknown, objectId: string) => ItemControls
   /** The item is also a weapon the player can equip: an id of the arsenal in use. */
   weapon?: string
+  /** What the item works as for an object's uses (a plunger for a clogged toilet): the host hands it on with the hand (`ControlledHand.tools`). */
+  tools?: readonly ItemTool[]
   /** What the item is in the catalog (weight, size, volume), for a bag to weigh and fit it; without it the host measures the built object. */
   physical?: { weightKg: number; size: readonly [number, number, number]; litres?: number }
   /** Use animations this item brings (a pistol `reload` moves `mag`; a car door `open` rotates `door_l`). */
@@ -155,6 +203,8 @@ export interface AreaPlacement {
    * free). It still takes hits and breaks; what breaks off it falls.
    */
   fixed?: boolean
+  /** Starts this dirty, 0 clean to 1 caked: a plate left in the sink with food on it (`TestableItem.wash`). */
+  dirt?: number
 }
 
 /** A rectangle of the floor made of something else: `rect` is `[x0, z0, x1, z1]` in world metres, `surface` a ground profile id of the host. */
@@ -377,6 +427,15 @@ export interface HostTakenItem {
   readonly hands: CarryHands
 }
 
+/** A gesture of the player's hand on something a module moves itself (`ModuleHost.gesture`): a light switch, a gate's latch, a curtain, a drawer's pull. */
+export interface HostGesture {
+  readonly gesture: BodyGesture
+  /** World point the hand goes to, now (asked every frame while the hand travels). */
+  at(): Vec3
+  /** The hand got there: the module works the thing now. */
+  onAct(): void
+}
+
 /** A leaf a module moves itself, for the host's hand (`ModuleHost.reachFor`). */
 export interface HostReach {
   /** World point of the handle now. */
@@ -391,6 +450,10 @@ export interface HostReach {
   readonly locked?: boolean
   /** The hand is on the handle. */
   onGrip?(): void
+  /** How long the body may walk to the handle, seconds. Default the host's short step to a handle already at hand (a module that sends the body to a door from across its area gives more). */
+  readonly walkSeconds?: number
+  /** The body could not get to where the handle is taken from (something in the way, or the walk ran out): nothing was gripped. Without it the host grips from where the body stopped. */
+  onMiss?(): void
 }
 
 export interface FrameOptions {
@@ -512,9 +575,10 @@ export interface ModuleHost {
   addObject?(itemId: string, place: { readonly position: Vec3; readonly rotationY?: number }): { readonly objectId: string; readonly root: unknown; remove(): void } | null
   /**
    * Lends the host the place of the hands for the tool in the module's hands (a weapon's grip and handguard): the host that draws the player's arms reads `source` every frame, after the
-   * frame hooks have run, and puts the hands there. Pass null (or call the returned function) to let go. A host without arms leaves it out.
+   * frame hooks have run, and puts the hands there. Pass null (or call the returned function) to let go. A host without arms leaves it out. `seat` is told where the hands ended
+   * (`HandSeat`), so a tool rigid in the hand goes with a hand the arm could not bring all the way; the host then reads `source` again for the other hand.
    */
-  setHandTargets?(source: HandTargetSource | null): () => void
+  setHandTargets?(source: HandTargetSource | null, seat?: HandSeat): () => void
   /**
    * Lends the host the muzzle of the tool the module draws in the hands: the host reads `source` at each shot and puts the tracer (and, unless the module draws one, the flash) there, at the
    * muzzle of the model and not at a guess in front of the eye. Pass null (or call the returned function) to let go. A host that draws no shot effects leaves it out.
@@ -528,9 +592,10 @@ export interface ModuleHost {
   /**
    * Where the player's body holds a tool now (world space), in every view (the weapon is the body's own): `position` is the pocket of the right shoulder a stock rests on, `quaternion` turns
    * to the aim (-z the aim, x right, y up, as a camera). A module draws the tool there at its real size. Null for a host with no body (the module puts the same pocket under the camera's eye);
-   * a host without a body leaves it out. With `hand: 'L'` it is the pocket of the left shoulder (the same frame mirrored), where a tool in the left hand is held.
+   * a host without a body leaves it out. With `hand: 'L'` it is the pocket of the left shoulder (the same frame mirrored), where a tool in the left hand is held. `reach` is the length
+   * of that arm, so a module holds the tool where this body's hand gets to (a shorter arm holds it nearer).
    */
-  holdFrame?(hand?: ToolHand): HandPose | null
+  holdFrame?(hand?: ToolHand): HoldFrame | null
   /**
    * Where a place on the player's body that takes a weapon put away is now (world space; `hip`, `back`): its origin just off the cloth, `quaternion` the body's turn (+z its front, -x the
    * weapon side, y up). Null for a host with no body or a body without that place.
@@ -542,6 +607,13 @@ export interface ModuleHost {
    * `handle` answers the world point of the handle every frame. A host without a body leaves it out (the module then moves the leaf at once).
    */
   reachFor?(reach: HostReach): void
+  /**
+   * Plays a gesture of the player's hand (the free one, or the one that holds the thing for a `put_in` or a `pour`; CLAUDE.md §18) to `at()`, calls `onAct` when the hand is
+   * there and takes it back. False when nothing was done: the hands are busy (another gesture, a push), no hand can (both hold something) or the body is down; the host has
+   * told the player why, and the module does not work the thing. A host without a body leaves it out (the module then works the thing at once). A host with a body plays it with
+   * `createGestureHands` of game-player.
+   */
+  gesture?(gesture: HostGesture): boolean
   /**
    * Puts in the player's hand an item a module's object hands over (a pair of jeans taken out of a wardrobe): the host makes it an object of the world at `position` and the hand
    * closes on it as on anything picked up, with its `hands` (one leaves the weapon in the other hand). Returns whether the hand took it. A host without hands leaves it out (the item
@@ -566,6 +638,11 @@ export interface ModuleHost {
   holdPlayer?(held: boolean): void
   /** True while a module holds the player (`holdPlayer(true)`): the keys then belong to that module, and another module's own keys (a weapon's accessories) stay out of its way. */
   playerHeld?(): boolean
+  /**
+   * The host's one way to sit or lie: a module that has seats of its own (the furniture of a house) hands them here, and the host poses the body, holds the walk,
+   * limits the look and gets the player up at the seat's exit, animated. A host without a seated player leaves it out.
+   */
+  seating?: HostSeating
   /** Lent only to a module that declares controls, layers or metrics. */
   bench?: ModuleBench
   /** The host's shared sound engine; a module that makes sound uses it when lent and stays silent (or brings its own) when not. */
@@ -611,6 +688,37 @@ export interface ModuleHost {
   loading?: BusySink
 }
 
+/** Something a module draws that the player can sit or lie on (`HostSeating.sit`): its object, drawn in the host's scene, and its seats in the object's own frame. */
+export interface HostSeatHolder {
+  /** Unique among what the host seats on. */
+  readonly objectId: string
+  /** The drawn object (a three.js `Object3D`; `unknown` here because the contracts do not depend on three.js): the seats turn and move with it. */
+  readonly root: unknown
+  readonly seats: readonly ItemSeat[]
+}
+
+/** The seat the player is on (`HostSeating.current`). */
+export interface HostSeatState {
+  readonly objectId: string
+  readonly seatId: string
+  readonly pose: ItemSeat['pose']
+  /** How far into the seat the body is: 0 on its feet, 1 seated (sitting down and getting up go between). Absent: seated. */
+  readonly progress?: number
+}
+
+/** The host's seating (`ModuleHost.seating`): one mechanic for every seat, the host's own items and a module's alike. */
+export interface HostSeating {
+  /**
+   * Seats the player on `seatId` of `holder`. `onStand` is called once when the player gets up (a key, the host, the object gone), so the module lets go of its own record.
+   * False when the seat is unknown or the player cannot sit now.
+   */
+  sit(holder: HostSeatHolder, seatId: string, onStand?: () => void): boolean
+  /** Gets the player up at the seat's exit; false when not seated or the exit is blocked. */
+  stand(): boolean
+  /** The seat the player is on, or null. */
+  readonly current: HostSeatState | null
+}
+
 /** A liquid running out of a fixed point (`ModuleHost.addTap`): the host's liquids (`game-fluids` ids: `water`, `sewage`...) at `rate` litres per second. */
 export interface HostTap {
   readonly id: string
@@ -629,6 +737,8 @@ export interface TestableModule<Context = unknown> {
   /** Catalogue tab the items go under. */
   group: string
   items(locale: string): TestableItem[]
+  /** The picture of each tool the module brings to the hotbar and the tool menu, by arsenal id (an image URL or inline `<svg…>`): also of a tool no item stands for (a fist, a generic gun). */
+  toolThumbnails?(): Readonly<Record<string, string>>
   scenarios?(locale: string): Array<ModuleScenario<Context>>
   /** How to set the area up when the host opens the module's group. Without it the host lays the items in rows. */
   area?(locale: string): ModuleArea

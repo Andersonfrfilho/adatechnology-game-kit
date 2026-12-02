@@ -10,14 +10,15 @@ import { physicsOption } from './setup-physics'
 /** No piece the three `destruction` goldens loosen ends up higher than where it stood (a drawer thrown off a night stand falls: 0.4 m, never up). */
 const MAX_RISE = 0.5
 type Hit = (s: { world: DestructionWorld; d: HouseDestruction; centre: (id: string) => [number, number, number] }) => void
-const scenes: Array<[string, Hit]> = [
-  ['breach', ({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'blunt', point: centre('wall_0_0'), energy: 3e4, radius: 0.35, source: 'test' })],
-  ['spall', ({ world, d }) => world.hitPart(d.id!, 'slab_1_p0', { type: 'explosive', point: d.spec!.parts.find((p) => p.id === 'slab_1_p0')!.position, energy: 4e5, radius: 1.5 })],
-  ['fracture', ({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' })],
+/** Each scene with the least pieces it loosens for the check to mean something: the blast on the slab loosens only the pieces near where it lands (5), not every piece fixed on the slab's long joints. */
+const scenes: Array<[string, Hit, number]> = [
+  ['breach', ({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'blunt', point: centre('wall_0_0'), energy: 3e4, radius: 0.35, source: 'test' }), 9],
+  ['spall', ({ world, d }) => world.hitPart(d.id!, 'slab_1_p0', { type: 'explosive', point: d.spec!.parts.find((p) => p.id === 'slab_1_p0')!.position, energy: 4e5, radius: 1.5 }), 5],
+  ['fracture', ({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }), 9],
 ]
 
 describe('pieces of a destroyed house never rise', () => {
-  it.each(scenes)('%s', (_name, hit) => {
+  it.each(scenes)('%s', (_name, hit, least) => {
     const world = createDestruction({ seed: 5 })
     const scene = new THREE.Scene()
     const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })
@@ -45,7 +46,7 @@ describe('pieces of a destroyed house never rise', () => {
         highest.set(piece.objectId, Math.max(highest.get(piece.objectId) ?? at.y, at.y))
       }
     }
-    expect(first.size).toBeGreaterThanOrEqual(9)
+    expect(first.size).toBeGreaterThanOrEqual(least)
     const rises = [...highest].map(([id, y]) => y - (first.get(id) ?? y))
     expect(Math.max(...rises)).toBeLessThan(MAX_RISE)
   })

@@ -1,5 +1,167 @@
 # @adatechnology/game-floorplan-structure
 
+## 6.1.0
+
+### Minor Changes
+
+- 8d2de71: Granada no telhado abre um buraco do tamanho do alcance dela, não uma faixa de 4,4 m, e a madeira que sobra não fica pendurada numa parede distante.
+
+  - game-floorplan-structure: as telhas de cada vão entre tesouras são assentadas em faixas de até `ROOF_PATCH` (0,6 m) subindo o caimento, cada uma do vão inteiro e apoiada nas duas tesouras dele (`roof_<lado>_<vão>_<faixa>`); o peso por metro quadrado é o mesmo.
+  - game-destruction: a explosão só afrouxa, numa peça mais comprida que o trecho que ela quebra (`2 × BREACH_BLAST_REACH × ∛kJ`), as juntas dentro desse trecho, não as pontas da peça (a peça curta, como uma almofada, continua saindo inteira): uma granada no meio de um caibro não solta mais os parafusos dele no frechal e na cumeeira (nem as telhas a metros dali), e o vão inteiro não cai.
+  - game-floorplan-three: cada trecho da madeira do telhado é pregado no que ele apoia (`RoofTimberPiece.rests`, `RESTS_ON`: ripa nos caibros, caibro nas terças, terça nos pontaletes) em vez de num muro a até 3 m; só o frechal procura a parede embaixo (0,3 m). `PieceHold.restsOn` serve a qualquer peça que se apoie em outras.
+
+### Patch Changes
+
+- Updated dependencies [8d2de71]
+  - @adatechnology/game-destruction@0.39.0
+
+## 6.0.2
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-destruction@0.38.3
+
+## 6.0.1
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+  - @adatechnology/game-contracts@0.52.0
+  - @adatechnology/game-destruction@0.38.2
+
+## 6.0.0
+
+### Patch Changes
+
+- Updated dependencies [ba73da5]
+  - @adatechnology/game-floorplan@0.7.0
+
+## 5.0.2
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+  - @adatechnology/game-destruction@0.38.1
+
+## 5.0.1
+
+### Patch Changes
+
+- Updated dependencies [950fc0c]
+- Updated dependencies [eda6584]
+- Updated dependencies [e3e0eab]
+- Updated dependencies [e413bdc]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [1c62d58]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-destruction@0.38.0
+  - @adatechnology/game-contracts@0.50.0
+
+## 5.0.0
+
+### Minor Changes
+
+- cde4203: A blast under or on a concrete slab opens a hole in it, as it does in a wall. The slab is cast as blocks over its steel, like a beam or a pillar
+  (`CAGED_ROLES`, now exported and read by the house's own spec too): before, it was one box, and a C4 charge 10 cm under a floor took 2% of the whole
+  panel's hit points and left no mark. The breach view draws parts lying flat (`PlaneAxes`: its mask runs along u and v for a slab, along the wall and up
+  for a wall), so the hole is cut where the world opened it, with the slab's mesh and its bars showing at the edge. Each slab panel now covers only its own
+  share of the slab (`footprint` cut to its rectangle): it kept the whole slab's footprint, so every panel drew the whole ceiling, seven copies stacked in
+  the townhouse (z-fighting, seven times the triangles), and the copies of the other panels covered the hole one of them opened.
+
+  The blocks of a slab hang from its edges by its steel (`unheldSlabCells`, read by `unsupportedCells` for a part thin along y): a block that has no path of
+  standing blocks to the slab's edge comes down, a hole at a corner drops nothing that still has a way round it. `BREACH_GRID_CAP` and `thinAxisOf` are
+  exported so the house's breach view lays a large slab in the same merged units the world does, and decides that a part lies flat by the same rule. Blocks
+  of cast concrete laid bare stand 2 mm apart (`CAST_GAP`): drawn touching, their faces lay back to back in one plane.
+
+### Patch Changes
+
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [cde4203]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [9dab642]
+- Updated dependencies [da7db57]
+- Updated dependencies [61122e9]
+- Updated dependencies [b9a1ce3]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-destruction@0.37.0
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-floorplan@0.6.0
+
+## 4.0.15
+
+### Patch Changes
+
+- Updated dependencies [ce48cb8]
+- Updated dependencies [ce48cb8]
+  - @adatechnology/game-destruction@0.36.0
+
+## 4.0.14
+
+### Patch Changes
+
+- Updated dependencies [1a70d56]
+- Updated dependencies [dfd7de2]
+- Updated dependencies [ab8be54]
+  - @adatechnology/game-contracts@0.48.0
+  - @adatechnology/game-destruction@0.35.0
+
+## 4.0.13
+
+### Patch Changes
+
+- Updated dependencies [b0a9d3a]
+  - @adatechnology/game-destruction@0.34.0
+
+## 4.0.12
+
+### Patch Changes
+
+- Updated dependencies [32696c4]
+  - @adatechnology/game-destruction@0.33.0
+
+## 4.0.11
+
+### Patch Changes
+
+- Updated dependencies [90056ac]
+  - @adatechnology/game-destruction@0.32.0
+
+## 4.0.10
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+  - @adatechnology/game-destruction@0.31.0
+
+## 4.0.9
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+  - @adatechnology/game-destruction@0.30.5
+
+## 4.0.8
+
+### Patch Changes
+
+- Updated dependencies [20d17af]
+- Updated dependencies [573f20a]
+  - @adatechnology/game-destruction@0.30.4
+  - @adatechnology/game-contracts@0.45.0
+
 ## 4.0.7
 
 ### Patch Changes

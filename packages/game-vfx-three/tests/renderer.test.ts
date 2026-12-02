@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { createGroundField, createVfx, LOD_LAB } from '@adatechnology/game-vfx'
-import { GLOW_FRAGMENT, PUFF_FRAGMENT, PUFF_VERTEX, SPARK_FRAGMENT, createGroundPatch, createVfxRenderer } from '../src'
+import { GLOW_FRAGMENT, PUFF_FRAGMENT, PUFF_VERTEX, SOFT_PUFF_FRAGMENT, SPARK_FRAGMENT, createGroundPatch, createVfxRenderer } from '../src'
 import { createFakeCanvas } from './fake-canvas'
 
 function setup(extra: Parameters<typeof createVfx>[0] = {}) {
@@ -14,16 +14,39 @@ function setup(extra: Parameters<typeof createVfx>[0] = {}) {
 }
 
 describe('shaders', () => {
-  it('keep the Lab heat ramp, draw soft smoke and use the r160 colour-space chunk', () => {
-    for (const source of [PUFF_FRAGMENT, SPARK_FRAGMENT, GLOW_FRAGMENT]) {
+  it('keep the Lab code and use the r160 colour-space chunk', () => {
+    for (const source of [PUFF_FRAGMENT, SOFT_PUFF_FRAGMENT, SPARK_FRAGMENT, GLOW_FRAGMENT]) {
       expect(source).toContain('#include <colorspace_fragment>')
       expect(source).not.toContain('encodings_fragment')
     }
-    // smoke is soft and seen through: the sphere's normal (no flat facets from dFdx/dFdy), an alpha that thins at the edge and with age
-    expect(PUFF_FRAGMENT).not.toContain('dFdx')
-    expect(PUFF_FRAGMENT).toContain('gl_FragColor=vec4(col,alpha);')
+    // the default puff is the Lab's solid one: flat facets from dFdx/dFdy, banded light, the heat ramp in five bands, opaque
+    expect(PUFF_FRAGMENT).toContain('normalize(cross(dFdx(vWP),dFdy(vWP)))')
+    expect(PUFF_FRAGMENT).toContain('float band=lam>.55?1.:lam>.15?.68:.42;')
+    expect(PUFF_FRAGMENT).toContain('float hq=floor(h*5.+.5)/5.;')
+    expect(PUFF_FRAGMENT).toContain('gl_FragColor=vec4(col,1.);')
     expect(PUFF_FRAGMENT).toContain('vec3 c0=L(vec3(.36,.07,.03))')
     expect(PUFF_VERTEX).toContain('p*=0.78+0.5*n;')
+    // the soft style is seen through: the sphere's normal and an alpha that thins at the edge and with age
+    expect(SOFT_PUFF_FRAGMENT).not.toContain('dFdx')
+    expect(SOFT_PUFF_FRAGMENT).toContain('gl_FragColor=vec4(col,alpha);')
+  })
+
+  it('draw flames and smoke as solid faceted volumes by default, soft puffs only when asked', () => {
+    const puffMaterial = (puffStyle?: 'faceted' | 'soft') => {
+      const scene = new THREE.Scene()
+      createVfxRenderer(THREE, { scene, camera: new THREE.PerspectiveCamera(), vfx: { seed: 1 }, createCanvas: createFakeCanvas, reducedMotion: true, ...(puffStyle ? { puffStyle } : {}) })
+      const mesh = scene.getObjectByName('vfx-puffs') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+      return { material: mesh.material, vertices: mesh.geometry.getAttribute('position').count }
+    }
+    const faceted = puffMaterial()
+    expect(faceted.material.fragmentShader).toBe(PUFF_FRAGMENT)
+    expect(faceted.material.transparent).toBe(false)
+    expect(faceted.material.depthWrite).toBe(true)
+    // the Lab's icosahedron of detail 1: 80 faces, 240 vertices
+    expect(faceted.vertices).toBe(240)
+    const soft = puffMaterial('soft')
+    expect(soft.material.fragmentShader).toBe(SOFT_PUFF_FRAGMENT)
+    expect(soft.material.transparent).toBe(true)
   })
 })
 

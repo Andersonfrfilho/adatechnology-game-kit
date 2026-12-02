@@ -181,6 +181,47 @@ Specs carry tags for the shared destruction SDK, `@adatechnology/game-destructio
 
 The host builds SDK parts from the tags and routes hits, fire and blasts to the SDK. `DamageSpec` and `world.damage` are deprecated: they keep working, but get no new features.
 
+## Controls of one object (`createObjectControls`)
+
+For a host that moves the object's parts itself (a test room plays the parts' clips): `createObjectControls({ spec, locale, strings })` gives the
+`ItemControls` of `@adatechnology/game-contracts` for one object, from its data only. Its devices, fixtures, burners and fuel run in a world of their own fed by
+the mains (a socket at each plug, a tank behind every fixture); a part the world moves (a tap's handle, a flush button) is asked of the host (`setPart`).
+`ObjectSpec.uses` add what the object does with the hand or on its own time: `program` (a wash that runs for its seconds with the door shut), `put_in` (what
+the hand holds goes in when the access is open and it fits the inside, `fitsInVolume`), `empty`, `fill` (a bowl from the hand: the food it accepts, water poured)
+and `relieve` (a basin soiled, washed by the flush whose fixture `cleans` it). `state()` says what to draw (screens on and their channel, bowl levels, soil,
+fires); `createControlsView` of game-interactables-three draws it.
+
+### A basin with a trap (a toilet: `BasinSpec.drain`, `createBasinDrain`)
+
+A basin with a `drain` runs as a real siphon toilet. The still water stands at the `weir`; the flush pours the cistern in over `FLUSH_POUR_SECONDS`, the level
+rises over the weir and `prime` metres over it the siphon primes and pulls the bowl down, swirling, until air breaks it below the weir; the refill tube brings it
+back while the cistern fills again over `refill` seconds (a flush before that gives only what it has). What is in the bowl rides the water: round with it by
+the litres moved (`BasinDrainState.turned`), down to the trap by the litres the siphon pulls. A thing whose second size is wider than `trap` lodges there; more
+soft waste than one flush `carries` packs there. Either clogs it (`clog`, `cause`), and the next flush rises over the rim: the host spills what goes over it
+(`ItemControlsHost.spill`, sewage when the bowl is dirty). The world keeps each drain (`World.drain`), so `serialize` and `load` keep the water, the clog and what is in the trap. The `plunge` use (an item in the hand that works as `tool`, by its catalogue `tools` handed on in `ControlledHand.tools`, never by its id) breaks a packed clog in a few strokes and pulls a
+lodged thing back up into the bowl. `relieve` on such a basin depends on the body (`ItemControlsHost.body`): a man pees standing at `stand` with the lid
+(`cover`) and the seat ring (`ring`) raised, a woman pees and anyone poos seated on `seat`; what the body leaves lands in the water as it ends. Each answers what
+the body does (`ItemControlResult.body`). The object runs the body's time itself (`createUseBody`): it asks the host's body whether it can take the pose
+(`ControlledBody.blocked`) before it offers the use, takes it (`begin`), tells it the time each step (`step`) and lets it go (`end`), also when the object leaves
+the world; relieving oneself needs free hands, by the rule the sinks ask (`handsAreFree`: `ItemControlsHost.handsFree`, else an empty hand). The times of the drain run here too: what goes over the rim is gathered a quarter-second before the host spills it,
+and what the trap swallows goes down over half a second (`swallow` with its progress, at 1 out of the world). The host only shows: the bowl's litres
+(`setBasin`), the loose things in the bowl (`looseInside`), the spill and the swallow. A host that lacks one of them, or lends no body, gets the uses refused with
+the reason (`host_lacks`, `needs_body`), never answered as done. `state().drains` says the level, phase, swirl, clog and contents of each, `state().body` the pose running.
+
+## Wires strung between two points (`solveSpan`)
+
+A wire with a `span` (`ObjectSpec.wires[].span`: the conductor's material and the section that carries the pull) is strung between two points: the drop of a
+service entrance runs from the pole's head to the house. `solveSpan({ span, from, to, ground?, clearance? })` gives the shape it takes between where its ends
+are now, the catenary of its strung length (`polylineLength` of its points), lying on the ground where it would hang lower, and the pull at its ends. Pulled
+straight past its length it stretches as its material does (E·A·strain, `elasticGPa`), and past `ultimateMPa` it snaps at the end that pulls the harder
+(`snaps`; `spanStrength` is its breaking pull). The material numbers are those of game-destruction (`MaterialDef.tension`, `density`). The ends are where the
+host says: a wire never holds back a falling pole, since what it takes in before it snaps is a few joules. `hangTail` gives what is left hanging from one end
+after it snapped. `createSpanWire` of game-interactables-three draws it.
+
+A wire fixed along what it runs on (a conduit strapped up a pole, an earth cable clipped down it) is laid with `wireRuns({ points, step, holderOf })`: the
+runs of the wire by the part under each stretch of it, two runs that follow each other sharing the point at the seam. Whole they read as one wire; when the
+parts come apart each run goes with its own and the wire is broken at the seam.
+
 ## Português
 
 Runtime sem renderer para objetos interativos do mundo: portas, gavetas e tampas que se movem, recipientes com itens e loot determinístico por

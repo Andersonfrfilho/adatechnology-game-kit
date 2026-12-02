@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { buildVehicleItem, createVehicleDestructible } from '../src'
-import { DOOR_SHELL_DEPTH, doorShell, openEdgeCount } from '../src/destructible/door-shell'
+import { DOOR_SHELL_DEPTH, DOOR_SHELL_MAX_DEPTH, DOOR_SHELL_MIN_DEPTH, doorShell, openEdgeCount } from '../src/destructible/door-shell'
 import { makeKit } from './helpers/kit'
 
 /** A curved strip of skin, as the cut leaves it: a grid of triangles bulging out across the car, open on all four edges. */
@@ -64,6 +64,24 @@ describe('a door is a closed volume with depth', () => {
     expect(DOOR_SHELL_DEPTH).toBeLessThanOrEqual(0.12)
   })
 
+  it('with the door card the cabin draws, the inner panel is the flat plane behind the card, never closer to the skin than the least depth', () => {
+    for (const side of [-1, 1]) {
+      const skin = curvedSkin(side)
+      // the skin bulges from 0.9 to 0.93 across the car: a card at 0.85 sets the plane there, one at 0.92 is cut short by the least depth
+      for (const flat of [0.85, 0.92]) {
+        const shell = doorShell({ positions: skin, side, flat })
+        expect(openEdgeCount([...skin, ...shell.flange, ...shell.inner])).toBe(0)
+        // each triangle of the inner panel is the skin's with its last two corners swapped (it faces into the car)
+        for (let t = 0; t < skin.length; t += 9) {
+          for (const [to, from] of [[0, 0], [1, 2], [2, 1]] as const) {
+            const along = side * skin[t + from * 3 + 2]!
+            expect(side * shell.inner[t + to * 3 + 2]!).toBeCloseTo(Math.min(flat, along - DOOR_SHELL_MIN_DEPTH), 6)
+          }
+        }
+      }
+    }
+  })
+
   it('every door of a car, once open, is its skin closed by the fold and the inner panel, with no card short of its edge', () => {
     const kit = makeKit()
     const item = buildVehicleItem(kit, 'proto')
@@ -84,11 +102,11 @@ describe('a door is a closed volume with depth', () => {
       const skin = meshes.filter((mesh) => mesh.userData.doorSkin)
       expect(skin.length, id).toBeGreaterThan(0)
       expect(openEdgeCount(trianglesOf([...skin, ...fold, ...inner], vehicle)), id).toBe(0)
-      // the inner panel stands the door's depth behind the skin across the car
+      // the inner panel stands behind the skin across the car: the door's depth, or the flat plane of the card the cabin draws in it
       // (the paint on the door also draws small parts that follow it, the handle's base, so the means only frame the depth)
       const depth = Math.abs(meanAcross(skin, vehicle) - meanAcross(inner, vehicle))
-      expect(depth, id).toBeGreaterThanOrEqual(0.08)
-      expect(depth, id).toBeLessThanOrEqual(0.12)
+      expect(depth, id).toBeGreaterThanOrEqual(DOOR_SHELL_MIN_DEPTH)
+      expect(depth, id).toBeLessThanOrEqual(DOOR_SHELL_MAX_DEPTH)
       // the flat card of the old construction (inset from the edge, short of it) is gone from the door
       expect(meshes.filter((mesh) => !mesh.userData.doorShell && mesh.geometry.type === 'BufferGeometry' && (mesh.material as THREE.MeshStandardMaterial).color?.getHexString() === '3b3e42'), id).toEqual([])
     }

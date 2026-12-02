@@ -14,10 +14,12 @@ export interface DecalFromSprite {
   (x: number, y: number, z: number, size: number, color: number, options: { readonly grow: number; readonly fluid: 'blood' }): void
 }
 
-/** A sprite falling slower than this (m/s², the recipe's `g`) is carried by the air: smoke, dust, steam. */
+/** A sprite falling slower than this (m/s², the recipe's `g`) is carried by the air: smoke, dust, steam, and a flame (hot gas); an ember or a drop falls and is not. */
 const CARRIED_GRAVITY = 3
 /** A carried sprite stops this share of its size off a wall it is outside of (its middle, not its edge, would touch the glass). */
 const PAD_OF_SIZE = 0.35
+/** Held inside a closed space, a sprite keeps all of itself in: half its size off the walls (the flame of a burning seat does not show over the roof). */
+const INNER_OF_SIZE = 0.5
 
 /**
  * The Workshop's `PSys` (W179-220): a pool of sprites in typed arrays, as the page keeps them. A dead record is replaced by the last one, so the order
@@ -48,8 +50,7 @@ export class SpritePool {
   private readonly direction: MutableVec3 = { x: 0, y: 0, z: 0 }
   private readonly unit: MutableVec3 = { x: 0, y: 0, z: 0 }
 
-  /** `carried`: the normal-blend pool (smoke, dust, steam), whose light sprites go round the closed spaces; the additive one (flames, sparks) does not. */
-  constructor(readonly capacity: number, private readonly context: WorkshopContext, private readonly carried = false) {
+  constructor(readonly capacity: number, private readonly context: WorkshopContext) {
     const vectorArray = (): Float32Array => new Float32Array(capacity * FLOATS_PER_VECTOR)
     const scalarArray = (): Float32Array => new Float32Array(capacity)
     this.position = vectorArray()
@@ -151,10 +152,10 @@ export class SpritePool {
       position[offset] += velocity[offset] * dt
       position[offset + 1] += velocity[offset + 1] * dt
       position[offset + 2] += velocity[offset + 2] * dt
-      // what the air carries (light sprites: smoke, dust, steam; not drops or blood, which fall) goes round the closed spaces
-      if (this.carried && confiner && !confiner.empty && Math.abs(this.gravity[index]) < CARRIED_GRAVITY) {
+      // what the air carries (light sprites: smoke, dust, steam and flames; not drops, blood or embers, which fall) goes round the closed spaces
+      if (confiner && !confiner.empty && Math.abs(this.gravity[index]) < CARRIED_GRAVITY) {
         const size = this.startSize[index] * (1 + (this.growth[index] - 1) * age)
-        if (confiner.confine(x0, y0, z0, position[offset], position[offset + 1], position[offset + 2], size * PAD_OF_SIZE, dt)) {
+        if (confiner.confine(x0, y0, z0, position[offset], position[offset + 1], position[offset + 2], size * PAD_OF_SIZE, dt, size * INNER_OF_SIZE)) {
           const out = confiner.out
           position[offset] = out.x
           position[offset + 1] = out.y

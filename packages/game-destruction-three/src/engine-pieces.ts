@@ -19,13 +19,17 @@ import type { PendingGround } from './engine-ground-schedule'
 import { SOLID_RING } from './engine-ground-ring'
 import { NO_SOLID, SOLID_STRIDE, buildSolidVolume, sameNumbers, sameSolid } from './engine-ground-solid'
 import type { SolidVolume } from './engine-ground-solid'
+import { HOLD_NEWTONS, holdDrive, holdForceOf } from './engine-hold'
+import { restingLoad } from './engine-load'
+import type { PieceSpan, RestingLoad } from './engine-load'
 import { createEngineRayBroadPhase } from './engine-rays'
 import { EngineStatics } from './engine-statics'
 import type { StaticSolid } from './engine-statics'
-import { HINGE_RELEASE } from './internal'
+import { HINGE_RELEASE, isStillMotion } from './internal'
 import type { PartBox, PieceBody, PieceRound, PieceSweepHit } from './internal'
+import type { GroundTileInfo } from './types'
 import { mergeFlushBoxes } from './merge-flush-boxes'
-import { PIECE_ROLLING_DAMPING } from './friction'
+import { GROUND_ROLLING_DAMPING, PIECE_ROLLING_DAMPING } from './friction'
 
 export type { StaticSolid } from './engine-statics'
 
@@ -70,6 +74,8 @@ export interface EnginePieceOptions {
   readonly blastTiles?: number
   /** Lay the ground under each part box of a piece of several parts, not under the box around all of them (default off: the same tiles as before). */
   readonly tilesUnderParts?: boolean
+  /** The most the hand that holds a piece pulls it with (N), default `HOLD_NEWTONS`: a held piece is a body of its own mass pulled toward the hand (`engine-hold.ts`). */
+  readonly holdNewtons?: number
   /** The body a piece in a hand passes through (the holder's own): ignored while the piece is held, met again when it is let go. */
   readonly heldIgnores?: () => BodyId | undefined
   /**
@@ -102,6 +108,13 @@ interface Footprint {
 }
 
 /** Side of a tile of ground (m); how far around an awake piece tiles are laid (m). */
+/** Turn (rad/s) that starts a piece leaning on a plastic hinge: the start of its fall only, the steel's moment and its own weight decide the rest. */
+const PLASTIC_LEAN_START = 0.05
+/**
+ * Metres round a plastic hinge the piece leaning on it passes through what is fixed there (`throughCut`) when the host did not name the part the cut is in; when it did, the
+ * piece passes through every body of that part, however far the part reaches above the cut and whenever its bodies are made again.
+ */
+const CUT_REACH = 0.35
 const TILE = 2
 const TILE_MARGIN = 0.5
 /** How far (m) past the disc the host names a change its ground is read again (the ground's own height is read between its grid points, so a change reaches a little past them). */
@@ -132,8 +145,24 @@ const TILE_KEY = 65536
 const TILE_KEY_ORIGIN = 32768
 const MU_STATIC = 0.7
 const ROLLING_RESISTANCE = 0.015
+
+/** The radius a body made only of cylinders rolls on (the widest, as `shapeOf` draws each), or undefined when one of its parts is not round. */
+const roundPartsRadius = (parts: readonly PartBox[] | undefined): number | undefined => {
+  if (!parts || parts.length === 0) return undefined
+  // a plain loop: `topple` asks at every update of every piece awake, and must leave no garbage (§15)
+  let radius = 0
+  for (const part of parts) {
+    if (!part.round || part.hull) return undefined
+    radius = Math.max(radius, (part.half[0] + part.half[2]) / 2)
+  }
+  return radius
+}
 const MU_DYNAMIC = 0.6
-const GROUND: Material = { frictionStatic: MU_STATIC, frictionDynamic: MU_DYNAMIC, restitution: 0, rolling: ROLLING_RESISTANCE }
+/**
+ * The ground where the host says nothing: a hard floor, its rolling resistance and its rolling damping (`GROUND_ROLLING_DAMPING`, as the light solver's and as
+ * `RendererOptions.terrainRollingDampingAt` promises). Without its damping a steel tube cut off a shower kept rolling past 8 s on a hard floor, held back only by its own.
+ */
+const GROUND: Material = { frictionStatic: MU_STATIC, frictionDynamic: MU_DYNAMIC, restitution: 0, rolling: ROLLING_RESISTANCE, rollingDamping: GROUND_ROLLING_DAMPING }
 
 /**
  * The rolling resistance of the ground at (x, z) as the engine reads it: the surface at the middle of the tile it falls in (the engine's ground is one body a tile), so
@@ -141,11 +170,16 @@ const GROUND: Material = { frictionStatic: MU_STATIC, frictionDynamic: MU_DYNAMI
  */
 const tileRollingAt = (rollingAt: (x: number, z: number) => number | undefined, x: number, z: number): number | undefined =>
   rollingAt((Math.floor(x / TILE) + 0.5) * TILE, (Math.floor(z / TILE) + 0.5) * TILE)
-const STILL_SPEED = 0.12
-const STILL_SPIN = 0.45
 const HARD_LANDING = 3
 const SLAM_MIN_SPEED = 2
 const SLAM_BOUNCE = 0.2
+/**
+ * The share of its own thickness (the half of the box of the piece across its thinnest way) a piece of several solids moves in one fixed step past which the engine sweeps
+ * it: the engine's own threshold (Jolt's `mLinearCastThreshold`). The engine measures a body of several solids by the thinnest of them (a compound's inner radius is its
+ * thinnest child's): a bookcase of 2 cm boards was swept as if it were 2 cm thick at every step it fell, and between two swept bodies that touch (the case and the books in
+ * it) Jolt moves one to the hit and gives it no response. The case stopped going where it fell while it went on turning, and its boards turned through the books.
+ */
+const SWEEP_SHARE = 0.75
 /** Slower than this (m/s) into a wall the engine does not have, a piece does not bounce off it: the engine's own threshold (Jolt's `mMinVelocityForRestitution`). */
 const BOUNCE_SPEED = 1
 const SLAM_FLOOR_NORMAL = 0.7
@@ -187,6 +221,10 @@ const BOX_FOOT = 0.02
 /** The strong push stops once it has turned a column this fast (rad/s): a 5 cm leg tips from it; measured on the bowl, 0.1 made 4.2 cm in seed 57 and 1 made 31 cm in seed 61, 0.3 is clean in all 128. */
 const PUSH_SPIN = 0.3
 /** Corners this close (m) to the lowest one are what it stands on. */
+/** Seconds a slow piece must have been, at every step, faster than ever since it was last fast or asleep to be a fall that is starting, not a piece at rest: half the time a still one takes to sleep (`SLEEP_AFTER`), so the sleep never comes first. */
+const GAINING_SECONDS = 0.25
+/** A piece taken as a point: `isStillMotion` then reads its middle and its turn alone. */
+const NO_REACH: readonly number[] = [0, 0, 0]
 const STEADY_TURN = 0.1
 const STEADY_SECONDS = 1.5
 /** A piece on a narrow support that has not turned for this long (s) is propped by something its contact points do not read as support (a tent of two plates on their edges). */
@@ -214,6 +252,8 @@ const WAY_STEP_MAX = 0.1
 
 /** What a piece of debris can be made inside: the fixed things and the debris cut beside it (it meets nothing else, layer `rubble`). */
 const BORN_INSIDE = { layers: ['static', 'rubble'] } as const
+/** What a round can strike that the destruction world does not hold: the debris (`debrisOnRay`). */
+const DEBRIS_ONLY = { layers: ['rubble'] } as const
 
 interface Link {
   readonly id: BodyId
@@ -223,6 +263,11 @@ interface Link {
   groundAtSleep: number
   readonly user: number
   shapeKey: readonly unknown[]
+  /** The most speed and spin squared it had since it was last fast or asleep, and for how many seconds in a row each step left it with more than that (`GAINING_SECONDS`). */
+  motion: number
+  gaining: number
+  /** The `massShift` of the piece its body has (by reference). */
+  massShift?: Vec3 | undefined
   /** What `shapeKey` was made from, by reference: the same objects need no new key (most updates). */
   shapeFrom: readonly unknown[]
   readonly pos: number[]
@@ -242,6 +287,8 @@ interface Link {
   /** The side (x, z) the balancing push goes to: kept while the support is centred under the piece, where the contact points only flicker either way (`topple`). */
   readonly side: [number, number]
   isSlipping: boolean
+  /** The engine sweeps it now (`sweeps`): it moves more than `SWEEP_SHARE` of its own thickness in a fixed step. */
+  swept: boolean
 }
 
 /** A walk over the pieces an update looks at: the awake ones, or all of them. */
@@ -270,6 +317,8 @@ interface Tile {
   dirty: GroundRect | null
   /** The surface its bodies have (`groundMaterial`): set again on them when the ground there turns to another (a blast takes the asphalt off the soil). */
   material: Material
+  /** The update (`EnginePieces.updates`) it was last laid at. */
+  laidAt: number
 }
 
 /**
@@ -377,9 +426,45 @@ export class EnginePieces {
     this.tiles.delete(key)
   }
 
+  /** The first piece of debris (layer `rubble`: what broke off and flies or lies) a ray meets within `length`, and how far along the ray. */
+  debrisOnRay(from: Vec3, direction: Vec3, length: number): { readonly piece: PieceBody; readonly distance: number } | null {
+    const hit = this.world.rayFirst(from, direction, length, DEBRIS_ONLY)
+    const piece = hit ? this.byBody.get(hit.body) : undefined
+    return hit && piece ? { piece, distance: hit.distance } : null
+  }
+
   /** The piece a body of the engine is, or undefined (a fixed body, someone else's). */
   pieceOfBody(body: BodyId): PieceBody | undefined {
     return this.byBody.get(body)
+  }
+
+  /** The ground tile under (x, z) as the engine has it now: none, a slab or a height field, how many updates ago it was laid, and whether it waits to be made again. */
+  groundTileAt(x: number, z: number): GroundTileInfo {
+    const key = (Math.floor(x / TILE) + TILE_KEY_ORIGIN) * TILE_KEY + (Math.floor(z / TILE) + TILE_KEY_ORIGIN)
+    const tile = this.tiles.get(key)
+    const pending = this.schedule?.pending.has(key) ?? false
+    if (!tile) return { kind: 'none', level: null, updatesAgo: null, dirty: false, pending }
+    return { kind: tile.slab ? 'slab' : 'field', level: tile.level, updatesAgo: this.updates - tile.laidAt, dirty: tile.dirty !== null, pending }
+  }
+
+  /** What rests on the piece now, all the stack above it (`engine-load.ts`): the hands that take it take that weight too. */
+  loadOn(piece: PieceBody): RestingLoad<PieceBody> {
+    return restingLoad({
+      piece,
+      touching: (id, out) => this.world.contactBodies(id, out),
+      pieceOf: (id) => this.byBody.get(id),
+      bodyOf: (b) => this.links.get(b)?.id,
+      spanOf: (b) => this.spanOf(b),
+    })
+  }
+
+  /** The lowest, middle and highest height of the piece's box as it is turned now: the middle row of its rotation times its half sizes. */
+  private spanOf(b: PieceBody): PieceSpan {
+    const mid = this.centre(b).y
+    const { x, y, z, w } = b.root.quaternion
+    const [hx, hy, hz] = b.halfExtents
+    const reach = Math.abs(2 * (x * y + w * z)) * hx + Math.abs(1 - 2 * (x * x + z * z)) * hy + Math.abs(2 * (y * z - w * x)) * hz
+    return { low: mid - reach, mid, high: mid + reach }
   }
 
   /** Whether the piece has a body in the engine yet (a piece made this frame has none until the next update). */
@@ -428,8 +513,8 @@ export class EnginePieces {
   }
 
   /** What lay on a piece that went is awake again (a sleeping body holds no contact with what is no longer there). */
-  private wakeAround(b: PieceBody, at: readonly number[]): void {
-    const boxes: readonly PartBox[] = b.partBoxes && b.partBoxes.length > 0 ? b.partBoxes : [{ center: [0, 0, 0], half: b.halfExtents }]
+  private wakeAround(b: PieceBody, at: readonly number[], partBoxes: readonly PartBox[] | undefined = b.partBoxes, halfExtents: Vec3 = b.halfExtents): void {
+    const boxes: readonly PartBox[] = partBoxes && partBoxes.length > 0 ? partBoxes : [{ center: [0, 0, 0], half: halfExtents }]
     let reach = 0
     for (const box of boxes) reach = Math.max(reach, Math.hypot(...box.center) + Math.hypot(...box.half))
     reach += WAKE_MARGIN
@@ -606,10 +691,37 @@ export class EnginePieces {
     each((b) => {
       const link = this.links.get(b)
       if (!link || !b.held) return
-      const c = this.centre(b)
-      const q = b.root.quaternion
-      this.world.moveKinematic(link.id, [c.x, c.y, c.z], [q.x, q.y, q.z, q.w], h)
+      this.driveHeld(b, link, h)
     })
+  }
+
+  /**
+   * The held piece pulled toward the hand by the hand's strength (`engine-hold.ts`): a body of its own mass, so what it meets on the way (the shelf it came off, what lies
+   * on it) feels that mass, never an unstoppable hand. A piece waiting for its ground when it was taken is let go of that first.
+   */
+  private driveHeld(b: PieceBody, link: Link, h: number): void {
+    if (link.frozen) {
+      link.frozen = false
+      this.world.setMotion(link.id, 'dynamic')
+    }
+    if (this.world.isSleeping(link.id)) this.world.wake(link.id)
+    link.sleeping = false
+    const c = this.centre(b)
+    const q = b.root.quaternion
+    this.world.readPose(link.id, this.pose, 0)
+    this.world.readVelocity(link.id, this.velocity, 0)
+    const drive = holdDrive({
+      pose: this.pose,
+      velocity: this.velocity,
+      target: [c.x, c.y, c.z],
+      targetRotation: [q.x, q.y, q.z, q.w],
+      step: h,
+      mass: b.mass,
+      reach: Math.max(...b.halfExtents),
+      gravity: this.o.gravity,
+      newtons: holdForceOf({ mass: b.mass, gravity: this.o.gravity, newtons: this.o.holdNewtons ?? HOLD_NEWTONS }),
+    })
+    this.world.setVelocity(link.id, drive.linear, drive.angular)
   }
 
   /** After the frame's fixed steps: each piece read back with the kit's rules on it, then the knock sounds from the frame's contact rows. */
@@ -632,10 +744,42 @@ export class EnginePieces {
     const dz = c.z - hinge.point[2]
     const along = Math.hypot(dx, dz)
     const axis: Vec3 = along < 1e-3 ? [0, 0, 1] : [dz / along, 0, -dx / along]
+    const plastic = hinge.plastic
+    // a plastic hinge turns the way the steel was bent (`toward`), held by the moment it still takes
+    const bend: Vec3 | null = plastic ? [plastic.toward[2], 0, -plastic.toward[0]] : null
     const anchor = this.world.createBody({ shape: { kind: 'box', half: [0.005, 0.005, 0.005] }, motion: 'static', position: hinge.point, user: 0 })
     this.world.ignorePair(anchor, link.id, true)
-    const joint = this.world.createJoint({ kind: 'hinge', a: anchor, b: link.id, point: hinge.point, axis, normal: [0, 1, 0], min: -Math.PI / 2, max: Math.PI / 2 })
+    const joint = this.world.createJoint({
+      kind: 'hinge', a: anchor, b: link.id, point: hinge.point, axis: bend ?? axis, normal: [0, 1, 0], min: -Math.PI / 2, max: Math.PI / 2,
+      ...(plastic && plastic.moment > 0 ? { friction: plastic.moment } : {}),
+    })
     this.hung.set(b, { anchor, joint })
+    // across a cut the two sides meet only through the steel left there (the hinge): the stub under it does not hold the piece up, as the holed or broken-out face it
+    // stood on is gone; once the piece is clear of it they meet again (`meetStaticsAgain`)
+    if (plastic) this.throughCut(b, link, hinge.point)
+    // only the start of the lean (CLAUDE.md §12): what the steel holds stays, what it cannot hold goes on leaning under its own weight
+    if (plastic && bend && !plastic.started) {
+      plastic.started = true
+      this.o.kitEnergy?.begin(b)
+      this.world.setVelocity(link.id, [0, 0, 0], [bend[0] * PLASTIC_LEAN_START, 0, bend[2] * PLASTIC_LEAN_START])
+      this.o.kitEnergy?.end(KIT_RULE.PLASTIC_LEAN, b)
+    }
+  }
+
+  /** A plastic hinge whose moment changed (`PieceSystem.setHingeMoment`): the joint is made again with it from where the piece is now; at 0 the piece goes free. */
+  rehang(b: PieceBody): void {
+    const held = this.hung.get(b)
+    if (held) {
+      this.world.removeJoint(held.joint)
+      this.world.removeBody(held.anchor)
+      this.hung.delete(b)
+    }
+    // with no moment left the last of the steel is still a pivot: what leaned on it goes over about it until it has bent flat (`release`)
+    if (!b.hinge?.plastic) return
+    this.hang(b)
+    // the steel just lost some of its hold: what leans on it goes on, asleep or not
+    const link = this.links.get(b)
+    if (link) this.world.wake(link.id)
   }
 
   /** The screw tears out: past `HINGE_RELEASE` of turn, or after `HINGE_SECONDS`, the piece falls free. */
@@ -643,11 +787,16 @@ export class EnginePieces {
     for (const [b, held] of this.hung) {
       const hinge = b.hinge
       if (hinge) {
-        hinge.seconds -= dt
         const [x, y, z, w] = hinge.from
         const q = b.root.quaternion
         const turned = 2 * Math.acos(Math.min(1, Math.abs(q.x * x + q.y * y + q.z * z + q.w * w)))
-        if (turned < HINGE_RELEASE && hinge.seconds > 0) continue
+        // the steel of a plastic hinge holds on no clock: it lets go when it has bent past what it takes
+        if (hinge.plastic) {
+          if (turned < hinge.plastic.release) continue
+        } else {
+          hinge.seconds -= dt
+          if (turned < HINGE_RELEASE && hinge.seconds > 0) continue
+        }
       }
       this.letGo(b, held)
     }
@@ -816,9 +965,13 @@ export class EnginePieces {
     return out
   }
 
-  /** A round piece rolls to a stop by its surface's rolling resistance (the adapter's rule; the engine has none). */
+  /**
+   * A round piece rolls to a stop by its surface's rolling resistance (the adapter's rule; the engine has none). Round is its shape: the `round` of the piece, or parts
+   * that are all cylinders (a valve knob cut off a shower), which roll on the widest of them; without it such a knob rolled 9 m and was still rolling 8 s later.
+   */
   private rollingOf(b: PieceBody): Rolling | undefined {
-    return b.round ? { coefficient: b.friction?.rolling ?? ROLLING_RESISTANCE, radius: b.round.radius, damping: b.friction?.rollingDamping ?? PIECE_ROLLING_DAMPING } : undefined
+    const radius = b.round?.radius ?? roundPartsRadius(b.partBoxes)
+    return radius === undefined ? undefined : { coefficient: b.friction?.rolling ?? ROLLING_RESISTANCE, radius, damping: b.friction?.rollingDamping ?? PIECE_ROLLING_DAMPING }
   }
 
   private material(b: PieceBody): Material {
@@ -856,7 +1009,8 @@ export class EnginePieces {
       const id = ids[i] as BodyId
       const link: Link = {
         id, groundAtSleep: NaN, user, shapeKey: this.shapeKey(b), shapeFrom: this.shapeFrom(b), pos: [c.x, c.y, c.z], quat: [q.x, q.y, q.z, q.w], vel: [...b.velocity], ang: [...b.angularVelocity],
-        held: b.held, sleeping: b.sleeping, seen: this.updates, frozen: false, before: [0, 0, 0], beforeVy: 0, stepped: false, side: [1, 1], isSlipping: false,
+        held: b.held, sleeping: b.sleeping, seen: this.updates, frozen: false, before: [0, 0, 0], beforeVy: 0, stepped: false, side: [1, 1], isSlipping: false, motion: 0, gaining: 0,
+        swept: descs[i]!.continuous === true,
       }
       this.links.set(b, link)
       if (b.held) this.passThroughHolder(id, true)
@@ -866,7 +1020,31 @@ export class EnginePieces {
       this.byObject.set(b.objectId, b)
       if (b.debris) this.throughStatics(b, link)
       else this.outOfStatics(b, link)
+      this.shiftMass(b, link)
     })
+  }
+
+  /**
+   * Whether the engine may sweep the piece. One solid (a book, a knob, a board, a chip) is measured by the engine as it is, and the engine sweeps it when it moves more than
+   * most of its thickness in a step. A piece of several solids is swept only while, in one of the engine's fixed steps, its speed takes it further than `SWEEP_SHARE` of
+   * the thickness of the whole of it, the half of its box across its thinnest way (a bookcase 35 cm deep past 16 m/s at 120 Hz: never as it falls over); at rest, never.
+   */
+  private sweeps(b: PieceBody): boolean {
+    // one solid (a book, a knob, a chip): the engine's own measure of its thickness is the piece's, and the engine decides when to cast it
+    if (b.round || !b.partBoxes || b.partBoxes.length < 2) return true
+    if (b.sleeping) return false
+    const v = b.velocity
+    return Math.hypot(v[0], v[1], v[2]) * this.world.fixedStep > SWEEP_SHARE * Math.min(b.halfExtents[0], b.halfExtents[1], b.halfExtents[2])
+  }
+
+  /** The body's centre of mass where the piece has it (`PieceBody.massShift`): the shape stays where it is. */
+  private shiftMass(b: PieceBody, link: Link): void {
+    if (link.massShift === b.massShift) return
+    link.massShift = b.massShift
+    const inertia = this.inertiaOf(b)
+    this.world.setMassProperties(link.id, { mass: b.mass, ...(inertia ? { inertia } : {}), centreOfMass: b.massShift ?? [0, 0, 0] })
+    // the piece's speed is its centre of mass's (the engine carried the old point's speed over to the new one)
+    this.world.setVelocity(link.id, [b.velocity[0], b.velocity[1], b.velocity[2]], [b.angularVelocity[0], b.angularVelocity[1], b.angularVelocity[2]])
   }
 
   private bodyDesc(b: PieceBody, user: number): BodyDesc {
@@ -875,7 +1053,7 @@ export class EnginePieces {
     const shape = this.shapeOf(b)
     return {
       shape,
-      motion: b.held ? 'kinematic' : 'dynamic',
+      motion: 'dynamic',
       position: [c.x, c.y, c.z],
       rotation: [q.x, q.y, q.z, q.w],
       mass: b.mass,
@@ -887,9 +1065,9 @@ export class EnginePieces {
       // no air drag: the kit's pieces never had any (a round piece's rolling resistance is the adapter's, `rolling`)
       angularDamping: 0,
       linearDamping: 0,
-      // swept (Jolt's linear cast) so nothing the engine has is passed through, now that the kit's sweep no longer sets a piece back from it (`sweepOn`); the
-      // engine casts only a body that moves more than most of its own thickness in a step, so one at rest costs nothing more
-      continuous: true,
+      // swept (Jolt's linear cast) so nothing the engine has is passed through, now that the kit's sweep no longer sets a piece back from it (`sweepOn`), while it moves
+      // more than most of its own thickness in a step (`sweeps`)
+      continuous: this.sweeps(b),
       rolling: this.rollingOf(b),
       sleeping: b.sleeping,
       user,
@@ -912,13 +1090,13 @@ export class EnginePieces {
     // by value: the renderer hands new arrays for the same boxes when it measures a piece again, and a new shape wakes the body; the same objects as last time
     // are the same shape, and are not turned into text again (it was a sixth of an update with 200 pieces)
     if (!this.sameFrom(b, link.shapeFrom)) this.reshape(b, link)
+    this.shiftMass(b, link)
     if (b.held !== link.held) {
       link.held = b.held
-      this.world.setMotion(link.id, b.held ? 'kinematic' : 'dynamic')
       this.passThroughHolder(link.id, b.held)
     }
     if (b.held) {
-      this.world.moveKinematic(link.id, [c.x, c.y, c.z], [q.x, q.y, q.z, q.w], h)
+      this.driveHeld(b, link, h)
       return
     }
     // the centre comes back through the root (position minus the turned centre, then plus it again): equal within rounding is not moved
@@ -942,7 +1120,16 @@ export class EnginePieces {
     const v = b.velocity
     const w = b.angularVelocity
     const pushed = v[0] !== link.vel[0] || v[1] !== link.vel[1] || v[2] !== link.vel[2] || w[0] !== link.ang[0] || w[1] !== link.ang[1] || w[2] !== link.ang[2]
-    if (pushed) this.world.setVelocity(link.id, [v[0], v[1], v[2]], [w[0], w[1], w[2]])
+    if (pushed) {
+      this.world.setVelocity(link.id, [v[0], v[1], v[2]], [w[0], w[1], w[2]])
+      // what a rule of the kit (or a blow) gave it is no fall starting: `gaining` counts only what the engine's own step adds on top of it
+      link.motion = Math.max(link.motion, v[0] * v[0] + v[1] * v[1] + v[2] * v[2] + w[0] * w[0] + w[1] * w[1] + w[2] * w[2])
+    }
+    const swept = this.sweeps(b)
+    if (swept !== link.swept) {
+      link.swept = swept
+      this.world.setMotionQuality(link.id, swept ? 'linearCast' : 'discrete')
+    }
     if (b.sleeping && !link.sleeping) this.world.sleep(link.id)
     else if (!b.sleeping && link.sleeping) {
       // woken from outside (its support looked at again, a blow): the ground under it may have been dug while it slept
@@ -974,11 +1161,37 @@ export class EnginePieces {
     if (link.through?.length) this.passing.add(b)
   }
 
+  /** The fixed things at a plastic hinge (`CUT_REACH` round its point): the piece that leans on the hinge passes through them until it is clear of them. */
+  private throughCut(b: PieceBody, link: Link, point: Vec3): void {
+    const found = this.overlapped
+    this.world.overlapShape({ kind: 'box', half: [CUT_REACH, CUT_REACH, CUT_REACH] }, point, [0, 0, 0, 1], found, BORN_INSIDE)
+    // the stub is the part the cut is in, all of it: a stretch of a member reaches up to the seam the piece above stood on, past the cut by more than any reach
+    const stub = b.hinge?.plastic?.stub
+    if (stub) for (const id of this.statics.ids) if (this.statics.ownerOf.get(id) === stub.object && this.statics.partOf.get(id) === stub.part) found.push(id)
+    for (const id of found) {
+      if (id === link.id || link.through?.includes(id) || !this.statics.ids.has(id)) continue
+      this.world.ignorePair(link.id, id, true)
+      ;(link.through ??= []).push(id)
+    }
+    if (link.through?.length) this.passing.add(b)
+  }
+
   /** The debris passing through what it was made inside meets it again once it is out of it; what was made again meanwhile (a fixed thing's body is a new one) is looked at afresh. */
   private meetStaticsAgain(): void {
     if (this.passing.size === 0 || !this.world.penetration) return
     const one = this.oneStatic
     for (const b of this.passing) {
+      // across a cut the stub meets the piece again only once the piece let go of its hinge (`throughCut`); the stub made again meanwhile (a fixed thing's body is a
+      // new one when what was split off leaves it) is passed through anew
+      if (b.hinge?.plastic) {
+        const held = this.links.get(b)
+        // a body of the stub made again (more of it shot away) is passed through as soon as it is there
+        if (held && (held.through?.some((id) => !this.statics.ids.has(id) && !this.bodyIds.has(id)) || this.statics.changed.size > 0)) {
+          held.through = held.through?.filter((id) => this.statics.ids.has(id) || this.bodyIds.has(id))
+          this.throughCut(b, held, b.hinge.point)
+        }
+        continue
+      }
       const link = this.links.get(b)
       const through = link?.through
       if (!link || !through) {
@@ -1091,16 +1304,23 @@ export class EnginePieces {
    * body; the same objects as last time are the same shape, and are not turned into text again: it was a sixth of an update with 200 pieces).
    */
   private reshape(b: PieceBody, link: Link): void {
+    const before = link.shapeFrom
     const from = this.shapeFrom(b)
     link.shapeFrom = from
     const shapeKey = this.shapeKey(b)
     if (!shapeKey.some((x, i) => x !== link.shapeKey[i])) return
     link.shapeKey = shapeKey
+    // a sleeping piece that lost a part (a door of a cabinet broken off) leaves asleep what lay on that part: the engine wakes the piece with its new shape, which
+    // no longer touches it, so nothing wakes it and it hangs in the air (CLAUDE.md §12). What lay where the old shape was wakes, as when a piece goes (`remove`)
+    if (b.sleeping || link.sleeping) this.wakeAround(b, link.pos, before[1] as readonly PartBox[] | undefined, before[0] as Vec3)
     // the piece's mass and moments go with its new shape: left to the engine, they would be the new shape's volume at 1000 kg/m^3
     const inertia = this.inertiaOf(b)
     this.world.setShape(link.id, this.shapeOf(b), inertia ? { mass: b.mass, inertia } : { mass: b.mass })
     this.world.setMaterial(link.id, this.material(b))
     this.world.setRolling(link.id, this.rollingOf(b))
+    // a new shape has its centre of mass at its origin again
+    link.massShift = undefined
+    this.shiftMass(b, link)
   }
 
   /** Whether the objects its shape is made from are the ones it was made from (by reference, as `shapeFrom` lists them). */
@@ -1161,8 +1381,9 @@ export class EnginePieces {
     const c = this.centre(b)
     // the weight is where the drawn parts put it, not in the middle of the box around them
     let shiftX = 0, shiftY = 0, shiftZ = 0
-    if (b.massCentre) {
-      this.w.set(b.massCentre[0], b.massCentre[1], b.massCentre[2]).applyQuaternion(q)
+    const weightAt = b.massShift ?? b.massCentre
+    if (weightAt) {
+      this.w.set(weightAt[0], weightAt[1], weightAt[2]).applyQuaternion(q)
       shiftX = this.w.x; shiftY = this.w.y; shiftZ = this.w.z
       c.add(this.w)
     }
@@ -1193,6 +1414,15 @@ export class EnginePieces {
       }
     }
     const height = -low
+    // parts that are all cylinders (round as `rollingOf` reads them) stand on their width, not on the line they touch the floor along: lying on its side one is no
+    // balancing act however thin that line (rolling does not lower it), on its end it is one when that width is narrow for its height. Pushed on the line, a cylinder
+    // chip off a cabinet was kept rolling for good against its rolling resistance (property-break, case 18)
+    const across = roundPartsRadius(b.partBoxes)
+    if (across !== undefined && 2 * across >= NARROW * height) {
+      b.balancing = false
+      this.slip(b, link, false)
+      return
+    }
     const wx = x1 - x0
     const wz = z1 - z0
     const isNarrow = Math.min(wx, wz) < NARROW * height
@@ -1379,7 +1609,7 @@ export class EnginePieces {
 
   /**
    * A piece held still while its ground is made (kinematic at rest: what falls on it lands on it, it does not fall), or let go when the ground is laid: dynamic again with the
-   * speeds the piece kept, awake or asleep as the piece is. A piece in a hand is never held for its ground (it is kinematic anyway).
+   * speeds the piece kept, awake or asleep as the piece is. A piece in a hand is never held for its ground (the hand pulls it, `driveHeld`).
    */
   private hold(b: PieceBody, wait: boolean): void {
     const link = this.links.get(b)
@@ -1553,7 +1783,7 @@ export class EnginePieces {
     const patch = made.patch ?? null
     // the patch the tile was made from before goes back for the next read (§8: one patch per tile, no more)
     if (tile?.patch && tile.patch !== patch) this.schedule?.givePatch(tile.patch.heights)
-    this.tiles.set(key, { ground, slab, steps, boxes: made.boxes, solid, volume, heights: made.heights, collision: made.collision, writes, samples: made.samples, patch, level: made.level, dirty, material })
+    this.tiles.set(key, { ground, slab, steps, boxes: made.boxes, solid, volume, heights: made.heights, collision: made.collision, writes, samples: made.samples, patch, level: made.level, dirty, material, laidAt: this.updates })
   }
 
   /** A tile whose ground did not change: its bodies take the surface there now (`groundMaterial`) if it is another. */
@@ -1570,11 +1800,11 @@ export class EnginePieces {
   private groundMaterial(ix: number, iz: number): Material {
     const rolling = this.o.groundRollingAt ? tileRollingAt(this.o.groundRollingAt, ix * TILE, iz * TILE) : undefined
     const damping = this.o.groundRollingDampingAt ? tileRollingAt(this.o.groundRollingDampingAt, ix * TILE, iz * TILE) : undefined
-    if ((rolling === undefined || rolling === ROLLING_RESISTANCE) && damping === undefined) return GROUND
-    const key = `${rolling ?? ROLLING_RESISTANCE}|${damping ?? ''}`
+    if ((rolling === undefined || rolling === ROLLING_RESISTANCE) && (damping === undefined || damping === GROUND_ROLLING_DAMPING)) return GROUND
+    const key = `${rolling ?? ROLLING_RESISTANCE}|${damping ?? GROUND_ROLLING_DAMPING}`
     let material = this.groundMaterials.get(key)
     if (!material) {
-      material = { ...GROUND, rolling: rolling ?? ROLLING_RESISTANCE, ...(damping === undefined ? {} : { rollingDamping: damping }) }
+      material = { ...GROUND, rolling: rolling ?? ROLLING_RESISTANCE, rollingDamping: damping ?? GROUND_ROLLING_DAMPING }
       this.groundMaterials.set(key, material)
     }
     return material
@@ -1736,6 +1966,11 @@ export class EnginePieces {
       w[i] = this.velocity[i + 3]
     }
     b.sleeping = this.world.isSleeping(link.id)
+    // what leans on a plastic hinge goes over slowly at first, slower than the engine's sleep: it stays awake while the steel bends (`wearHinges` lets it go)
+    if (b.sleeping && b.hinge?.plastic) {
+      this.world.wake(link.id)
+      b.sleeping = false
+    }
     if (!b.sleeping) b.onGround = this.world.touching(link.id)
     // the tilt it kept while asleep says nothing of the new fall, and what it stands on is judged now: the budget put a board back to sleep in the frame its step went
     if (link.sleeping && !b.sleeping) {
@@ -1763,14 +1998,30 @@ export class EnginePieces {
     const off = this.v.copy(b.centerV).applyQuaternion(b.root.quaternion)
     b.root.position.set(pos[0] - off.x, pos[1] - off.y, pos[2] - off.z)
     b.root.updateMatrixWorld(true)
+    let swinging = false
     if (!b.sleeping) {
-      const still = b.onGround && !b.tipping && Math.hypot(v[0], v[1], v[2]) < STILL_SPEED && Math.hypot(w[0], w[1], w[2]) < STILL_SPIN
-      b.still = still ? b.still + dt : 0
+      const still = b.onGround && !b.tipping && isStillMotion(v, w, b.halfExtents, b.root.quaternion)
+      // slow at its middle while its ends still move: the engine reads three points near the middle of a piece and puts a long one to sleep half-way through a slow
+      // rock (a table 4.4 m long on two legs, 4 cm of sway at its end in half a second), a leg in the air. It is kept awake as a fall that is starting is
+      swinging = b.onGround && !b.tipping && !still && isStillMotion(v, w, NO_REACH)
+      // slow, but at every step for `GAINING_SECONDS` faster than it has been since it was last fast or asleep: a fall that is starting (a table going over under
+      // what stands on it), not a piece coming to rest (one that rocks as it settles never passes the swing before)
+      const motion = v[0] * v[0] + v[1] * v[1] + v[2] * v[2] + w[0] * w[0] + w[1] * w[1] + w[2] * w[2]
+      if (link.stepped) {
+        link.gaining = still && motion > link.motion ? link.gaining + dt : 0
+        link.motion = still ? Math.max(link.motion, motion) : motion
+      }
+      b.gaining = link.gaining >= GAINING_SECONDS
+      b.still = still && !b.gaining ? b.still + dt : 0
     } else {
       b.still = 0
+      link.gaining = 0
+      link.motion = 0
+      b.gaining = false
     }
-    // only what the kit changed goes back: writing the pose wakes the body and starts its sleep timer again
-    if (moved) this.world.setPose(link.id, pos, [this.pose[3], this.pose[4], this.pose[5], this.pose[6]], true)
+    // only what the kit changed goes back: writing the pose wakes the body and starts its sleep timer again; so does one that is starting to fall too slowly yet for the engine
+    // to tell it from one at rest (`gaining`), which must not sleep on the way
+    if (moved || ((b.gaining || swinging) && !b.sleeping)) this.world.setPose(link.id, pos, [this.pose[3], this.pose[4], this.pose[5], this.pose[6]], true)
     if (moved) this.world.setVelocity(link.id, [v[0], v[1], v[2]], [w[0], w[1], w[2]])
     // what is written back is what the next update compares against: a change from outside differs from it
     link.pos[0] = pos[0]

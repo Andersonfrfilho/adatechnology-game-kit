@@ -1,5 +1,130 @@
 # @adatechnology/game-vfx-three
 
+## 0.11.9
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-render-three@0.5.9
+
+## 0.11.8
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+  - @adatechnology/game-vfx@0.21.0
+  - @adatechnology/game-contracts@0.52.0
+  - @adatechnology/game-render-three@0.5.8
+
+## 0.11.7
+
+### Patch Changes
+
+- 7db848b: O sopro de fumaça, vapor e poeira desenhado como ponto (`SpriteKindPool`) é cortado na face da parede que alcança, como o sopro das explosões já era (`lookForWalls`): o pool guarda duas faces por sopro (`cutA`, `cutB`) e o shader descarta a parte do quadrado atrás delas. Antes o quadrado, desenhado na profundidade do meio, passava metade pela parede quando ela se afastava do olho, e a fumaça de um cômodo fechado aparecia no cômodo vizinho.
+
+  O sopro guarda três faces (`PUFF_CUTS`, o canto de duas paredes e o teto, ou o batente, a verga e a parede), também o das explosões. O sopro parado em cima de uma face volta a achar a parede (a sonda parte de 2 cm antes dela; da face, o raio do mundo começava "dentro" e o corte caía). Quem passa do plano de uma face para o rebaixo de um vão procura a face do fundo à frente.
+
+- Updated dependencies [7db848b]
+- Updated dependencies [d609345]
+  - @adatechnology/game-vfx@0.20.1
+
+## 0.11.6
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+  - @adatechnology/game-render-three@0.5.7
+
+## 0.11.5
+
+### Patch Changes
+
+- Updated dependencies [e413bdc]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-render-three@0.5.6
+
+## 0.11.4
+
+### Patch Changes
+
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-render-three@0.5.5
+
+## 0.11.3
+
+### Patch Changes
+
+- Updated dependencies [991b2e8]
+  - @adatechnology/game-vfx@0.20.0
+
+## 0.11.2
+
+### Patch Changes
+
+- 3421cd0: Cada bola de fumaça é cortada nas faces das paredes ao seu alcance (`Puff.cuts`, até duas: a parede e o rodapé), e o desenho descarta o que passa da face. A fumaça encosta e achata na parede, em vez de crescer através dela. A partícula parada fica a 5 mm da face, e a poeira de uma explosão nasce a partir da carga.
+- Updated dependencies [3421cd0]
+  - @adatechnology/game-vfx@0.19.0
+
+## 0.11.1
+
+### Patch Changes
+
+- Updated dependencies [872bbaa]
+- Updated dependencies [1a70d56]
+  - @adatechnology/game-vfx@0.18.0
+  - @adatechnology/game-contracts@0.48.0
+  - @adatechnology/game-render-three@0.5.4
+
+## 0.11.0
+
+### Minor Changes
+
+- af6b0b0: Fogo e fumaça voltam a ser os volumes facetados do Lab (`VfxRendererOptions.puffStyle`, padrão `faceted`; `soft` mantém as esferas translúcidas).
+  O fogo ganha altura (`FireOptions.height`, `FireBody`) e as peças de um objeto que queimam juntas são um fogo só, da altura do corpo (`BodyFires`).
+
+### Patch Changes
+
+- Updated dependencies [af6b0b0]
+  - @adatechnology/game-vfx@0.17.0
+
+## 0.10.15
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+  - @adatechnology/game-render-three@0.5.3
+
+## 0.10.14
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+  - @adatechnology/game-render-three@0.5.2
+
+## 0.10.13
+
+### Patch Changes
+
+- Updated dependencies [573f20a]
+  - @adatechnology/game-contracts@0.45.0
+  - @adatechnology/game-render-three@0.5.1
+
 ## 0.10.12
 
 ### Patch Changes

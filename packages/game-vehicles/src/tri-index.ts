@@ -184,6 +184,8 @@ export type IndexedHit = {
 
 /** Slack on a block's box, metres: a hit on its very edge is not lost to rounding. */
 const BLOCK_SLACK = 1e-6
+/** Slack on the stretch of a ray that counts (relative, and metres): a hit at `far` itself is not lost to rounding. */
+const REACH_SLACK = 1e-6
 
 type RayScratch = { inverse: Matrix4; local: Ray; box: Box3; a: Vector3; b: Vector3; c: Vector3; point: Vector3; world: Vector3; sphere: Sphere }
 const scratch = new WeakMap<object, RayScratch>()
@@ -230,7 +232,7 @@ function raycastMesh(THREE: Three, raycaster: Raycaster, mesh: Mesh, out: Indexe
 }
 
 /** The triangles of `mesh` the ray in mesh space (`scratch.local`) crosses, read through the index, in the order and with the test of three.js. */
-function intersectTriangles(THREE: Three, raycaster: Raycaster, mesh: Mesh, out: IndexedHit[]): void {
+function intersectTriangles(THREE: Three, raycaster: Raycaster, mesh: Mesh, out: IndexedHit[], only?: Uint32Array): void {
   const geo = mesh.geometry
   const s = scratchOf(THREE)
   const ti = rayIndexOf(geo)
@@ -247,33 +249,51 @@ function intersectTriangles(THREE: Three, raycaster: Raycaster, mesh: Mesh, out:
   const t1 = Math.floor(last / 3)
   const B = ti.boxes
   const K = ti.blocks
+  // how far along it the ray counts, in mesh space: a hit past `far` is thrown away below, so a box the ray only enters past it holds no hit. A short
+  // ray (the step of a puff of smoke, a hand's reach) reads the triangles by its own stretch, not those along the whole line it lies on.
+  let reachSq = Infinity
+  if (Number.isFinite(raycaster.far)) {
+    s.world.copy(raycaster.ray.direction).multiplyScalar(raycaster.far).add(raycaster.ray.origin).applyMatrix4(s.inverse)
+    const reach = s.local.origin.distanceTo(s.world) * (1 + REACH_SLACK) + REACH_SLACK
+    reachSq = reach * reach
+  }
+  const crosses = (): boolean => {
+    if (reachSq === Infinity) return s.local.intersectsBox(s.box)
+    if (s.box.containsPoint(s.local.origin)) return true
+    return s.local.intersectBox(s.box, s.point) !== null && s.local.origin.distanceToSquared(s.point) <= reachSq
+  }
+  const test = (t: number): void => {
+    const j = t * 6
+    s.box.min.set(B[j]! - BLOCK_SLACK, B[j + 1]! - BLOCK_SLACK, B[j + 2]! - BLOCK_SLACK)
+    s.box.max.set(B[j + 3]! + BLOCK_SLACK, B[j + 4]! + BLOCK_SLACK, B[j + 5]! + BLOCK_SLACK)
+    if (!crosses()) return
+    const a = ix ? ix.getX(t * 3) : t * 3
+    const b = ix ? ix.getX(t * 3 + 1) : t * 3 + 1
+    const c = ix ? ix.getX(t * 3 + 2) : t * 3 + 2
+    s.a.fromBufferAttribute(P, a)
+    s.b.fromBufferAttribute(P, b)
+    s.c.fromBufferAttribute(P, c)
+    // the same triangle test and order as Mesh.raycast of three.js
+    const hit = back ? s.local.intersectTriangle(s.c, s.b, s.a, true, s.point) : s.local.intersectTriangle(s.a, s.b, s.c, cull, s.point)
+    if (hit === null) return
+    s.world.copy(s.point).applyMatrix4(mesh.matrixWorld)
+    const distance = raycaster.ray.origin.distanceTo(s.world)
+    if (distance < raycaster.near || distance > raycaster.far) return
+    const normal = new THREE.Vector3()
+    THREE.Triangle.getNormal(s.a, s.b, s.c, normal)
+    out.push({ distance, point: s.world.clone(), object: mesh, face: { a, b, c, normal, materialIndex: 0 }, faceIndex: Math.floor(t) })
+  }
+  if (only) {
+    for (const t of only) if (t >= t0 && t < t1) test(t)
+    return
+  }
   for (let blk = Math.floor(t0 / TRI_BLOCK); blk * TRI_BLOCK < t1; blk++) {
     const o = blk * 6
     s.box.min.set(K[o]! - BLOCK_SLACK, K[o + 1]! - BLOCK_SLACK, K[o + 2]! - BLOCK_SLACK)
     s.box.max.set(K[o + 3]! + BLOCK_SLACK, K[o + 4]! + BLOCK_SLACK, K[o + 5]! + BLOCK_SLACK)
-    if (!s.local.intersectsBox(s.box)) continue
+    if (!crosses()) continue
     const end = Math.min(t1, (blk + 1) * TRI_BLOCK)
-    for (let t = Math.max(t0, blk * TRI_BLOCK); t < end; t++) {
-      const j = t * 6
-      s.box.min.set(B[j]! - BLOCK_SLACK, B[j + 1]! - BLOCK_SLACK, B[j + 2]! - BLOCK_SLACK)
-      s.box.max.set(B[j + 3]! + BLOCK_SLACK, B[j + 4]! + BLOCK_SLACK, B[j + 5]! + BLOCK_SLACK)
-      if (!s.local.intersectsBox(s.box)) continue
-      const a = ix ? ix.getX(t * 3) : t * 3
-      const b = ix ? ix.getX(t * 3 + 1) : t * 3 + 1
-      const c = ix ? ix.getX(t * 3 + 2) : t * 3 + 2
-      s.a.fromBufferAttribute(P, a)
-      s.b.fromBufferAttribute(P, b)
-      s.c.fromBufferAttribute(P, c)
-      // the same triangle test and order as Mesh.raycast of three.js
-      const hit = back ? s.local.intersectTriangle(s.c, s.b, s.a, true, s.point) : s.local.intersectTriangle(s.a, s.b, s.c, cull, s.point)
-      if (hit === null) continue
-      s.world.copy(s.point).applyMatrix4(mesh.matrixWorld)
-      const distance = raycaster.ray.origin.distanceTo(s.world)
-      if (distance < raycaster.near || distance > raycaster.far) continue
-      const normal = new THREE.Vector3()
-      THREE.Triangle.getNormal(s.a, s.b, s.c, normal)
-      out.push({ distance, point: s.world.clone(), object: mesh, face: { a, b, c, normal, materialIndex: 0 }, faceIndex: Math.floor(t) })
-    }
+    for (let t = Math.max(t0, blk * TRI_BLOCK); t < end; t++) test(t)
   }
 }
 
@@ -319,9 +339,11 @@ function alignedRange(mesh: Mesh): boolean {
  * meshes: the same early outs as `Mesh.raycast` (`passesThreePrologue`) and then the triangles through the index. What the index does not
  * cover (skinned, morphed, several materials, a raycast of its own, a draw range off a triangle boundary) goes through its own `raycast`.
  */
-export function raycastMeshesLikeThree(THREE: Three, raycaster: Raycaster, objects: readonly Object3D[]): IndexedHit[] {
+export function raycastMeshesLikeThree(THREE: Three, raycaster: Raycaster, objects: readonly Object3D[], count = objects.length): IndexedHit[] {
   const out: IndexedHit[] = []
-  for (const object of objects) {
+  // the first `count` of `objects`: a caller that asks ray after ray keeps one list and says how much of it this ray reads
+  for (let at = 0; at < count; at++) {
+    const object = objects[at]!
     if (!object.layers.test(raycaster.layers)) continue
     if (!indexable(THREE, object) || !alignedRange(object as Mesh)) object.raycast(raycaster, out as unknown as Intersection[])
     else if (passesThreePrologue(THREE, raycaster, object as Mesh)) intersectTriangles(THREE, raycaster, object as Mesh, out)
@@ -338,6 +360,29 @@ export function raycastMeshesLikeThree(THREE: Three, raycaster: Raycaster, objec
 export function raycastIndexed(THREE: Three, raycaster: Raycaster, objects: readonly Object3D[], recursive = false): IndexedHit[] {
   const out: IndexedHit[] = []
   for (const object of objects) collect(THREE, raycaster, object, recursive, out)
+  out.sort((x, y) => x.distance - y.distance)
+  return out
+}
+
+/**
+ * The triangles of `mesh` whose box reaches the slab `x0 <= x <= x1` of mesh space, in index order: a set of rays that all stay in that slab
+ * (`raycastSlab`) only needs to test these. Undefined when the mesh is not one the index answers for (`raycastSlab` then asks three.js).
+ */
+export function trianglesInSlab(THREE: Three, mesh: Mesh, x0: number, x1: number): Uint32Array | undefined {
+  if (!indexable(THREE, mesh) || !alignedRange(mesh)) return undefined
+  const ti = rayIndexOf(mesh.geometry)
+  if (!ti) return undefined
+  const B = ti.boxes
+  const picked: number[] = []
+  for (let t = 0; t < ti.triangles; t++) if (B[t * 6]! - BLOCK_SLACK <= x1 && B[t * 6 + 3]! + BLOCK_SLACK >= x0) picked.push(t)
+  return Uint32Array.from(picked)
+}
+
+/** `raycaster.intersectObject(mesh, false)` of three.js, hit for hit, for a ray that stays in the slab `triangles` came from (`trianglesInSlab`). */
+export function raycastSlab(THREE: Three, raycaster: Raycaster, mesh: Mesh, triangles: Uint32Array | undefined): IndexedHit[] {
+  if (!triangles) return raycastMeshesLikeThree(THREE, raycaster, [mesh])
+  const out: IndexedHit[] = []
+  if (mesh.layers.test(raycaster.layers) && passesThreePrologue(THREE, raycaster, mesh)) intersectTriangles(THREE, raycaster, mesh, out, triangles)
   out.sort((x, y) => x.distance - y.distance)
   return out
 }

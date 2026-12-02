@@ -23,10 +23,10 @@ describe('eye', () => {
     const stand = settle().eye()
     const crouch = settle({}, { crouch: true }).eye()
     expect(crouch.y).toBeLessThan(stand.y - 0.2)
-    const sit = settle({}, { seat: { pose: 'sit', hip: 0.48 } }).eye()
-    expect(sit.y).toBeLessThan(stand.y - 0.2)
-    expect(sit.y).toBeGreaterThan(0.48)
-    const lie = settle({}, { seat: { pose: 'lie', hip: 0.6 } }).eye()
+    const sit = settle({}, { seat: { pose: 'sit', surface: 0.48 } }).eye()
+    expect(sit.y).toBeLessThan(stand.y - 0.15)
+    expect(sit.y).toBeGreaterThan(0.48 + 0.5)
+    const lie = settle({}, { seat: { pose: 'lie', surface: 0.6 } }).eye()
     expect(lie.y).toBeLessThan(1.0)
     expect(lie.z).toBeLessThan(stand.z - 0.5)
     const down = settle({}, { down: true }, 2).eye()
@@ -230,8 +230,8 @@ describe('lens', () => {
     ['standing', {}],
     ['crouched', { crouch: true }],
     ['down', { down: true }],
-    ['seat sit', { seat: { pose: 'sit', hip: 0.48 } }],
-    ['seat lie', { seat: { pose: 'lie', hip: 0.6 } }],
+    ['seat sit', { seat: { pose: 'sit', surface: 0.48 } }],
+    ['seat lie', { seat: { pose: 'lie', surface: 0.6 } }],
     ['push', { push: { phase: 'push', progress: 1 } }],
     ['armed level', { armed: true, pitch: 0 }],
     ['armed down', { armed: true, pitch: -0.8 }],
@@ -279,29 +279,39 @@ describe('eye clip', () => {
   const inBody = (avatar: ReturnType<typeof createPlayerAvatar>, x: number, y: number, z: number): THREE.Vector3 =>
     (avatar.rig.upper as unknown as THREE.Object3D).localToWorld(new THREE.Vector3(x, y - 0.9, z))
 
-  it('cuts the shoulders, the back and the hips for the first-person camera and keeps the legs whole', () => {
+  it('cuts what the head hides from its eyes (the collar, the back of the neck) at a plane through the camera, and keeps the chest, the hips and the legs', () => {
     const avatar = settle()
-    avatar.setView('first', viewCamera)
     avatar.root.updateMatrixWorld(true)
+    const camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.05, 30)
+    camera.position.copy(avatar.eye())
+    camera.lookAt(camera.position.clone().add(new THREE.Vector3(0, -Math.sin(1.1), Math.cos(1.1))))
+    camera.updateMatrixWorld(true)
+    avatar.setView('first', camera)
     const meshes = torsoMeshes(avatar)
     expect(meshes.length).toBeGreaterThan(3)
-    const plane = planeWhileDrawn(meshes[0]!, viewCamera)
+    const plane = planeWhileDrawn(meshes[0]!, camera)
     expect(plane).not.toBeNull()
-    // the top of the shoulders, the back of the collar and the top of the hips are behind the eyes: a real head hides them from its own eyes
-    expect(plane!.distanceToPoint(inBody(avatar, 0.2, 1.5, 0))).toBeLessThan(0)
-    expect(plane!.distanceToPoint(inBody(avatar, 0, 1.55, -0.1))).toBeLessThan(0)
-    expect(plane!.distanceToPoint(inBody(avatar, 0, 0.95, 0.1))).toBeLessThan(0)
-    // the hips are cut with the trunk: a look down does not see the top of the trousers from inside the body
+    // the plane holds the camera: seen edge-on from it, it never opens a part toward the eye
+    expect(Math.abs(plane!.distanceToPoint(camera.position))).toBeLessThan(1e-6)
+    // the back of the collar, above the line from the eye down to the neck, is what a real head hides from its own eyes
+    expect(plane!.distanceToPoint(inBody(avatar, 0, 1.62, -0.1))).toBeLessThan(0)
+    expect(plane!.distanceToPoint(inBody(avatar, 0.1, 1.6, -0.12))).toBeLessThan(0)
+    // the front of the chest, the belly, the hips and the legs are ahead of it and below: a look down sees them
+    expect(plane!.distanceToPoint(inBody(avatar, 0, 1.3, 0.17))).toBeGreaterThan(0)
+    expect(plane!.distanceToPoint(inBody(avatar, 0, 1.05, 0.16))).toBeGreaterThan(0)
+    expect(plane!.distanceToPoint(inBody(avatar, 0, 0.95, 0.1))).toBeGreaterThan(0)
+    expect(plane!.distanceToPoint(inBody(avatar, 0, 0.95, -0.12))).toBeGreaterThan(0)
+    expect(renderer.localClippingEnabled).toBe(true)
+    // the hips and the legs get the same cuts as the trunk: they meet as one body
     const hips = (avatar.rig.fig as unknown as THREE.Object3D).children.filter((child) => (child as THREE.Mesh).isMesh) as THREE.Mesh[]
     expect(hips.length).toBeGreaterThan(0)
-    expect(planeWhileDrawn(hips[0]!, viewCamera)).not.toBeNull()
-    expect(renderer.localClippingEnabled).toBe(true)
-    // the legs are not cut by the eye's plane: only by the lens cut, which keeps what lies past the camera's near plane (a look down sees the legs whole)
     let leg: THREE.Mesh | null = null
     for (const l of avatar.rig.legs as unknown as Array<{ g: THREE.Object3D }>) l.g.traverse((o) => { if (!leg && (o as THREE.Mesh).isMesh) leg = o as THREE.Mesh })
-    before(leg!, viewCamera)
-    expect(materialsOf(leg!)[0]!.clippingPlanes).toHaveLength(1)
-    after(leg!, viewCamera)
+    for (const mesh of [hips[0]!, leg!]) {
+      before(mesh, camera)
+      expect(materialsOf(mesh)[0]!.clippingPlanes).toHaveLength(2)
+      after(mesh, camera)
+    }
   })
 
   it('puts the plane back after the draw, and leaves other cameras and the third person whole', () => {
@@ -313,6 +323,34 @@ describe('eye clip', () => {
     expect(planeWhileDrawn(mesh, otherCamera)).toBeNull()
     avatar.setView('third', viewCamera)
     expect(planeWhileDrawn(mesh, viewCamera)).toBeNull()
+  })
+})
+
+describe('a body that bulges out', () => {
+  it('still shows its belly to the eyes (a bloated body)', () => {
+    const avatar = settle({ spec: { type: 'Inchado' } })
+    avatar.root.updateMatrixWorld(true)
+    const eye = avatar.eye()
+    const camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.05, 30)
+    camera.position.copy(eye)
+    camera.lookAt(eye.clone().add(new THREE.Vector3(0, -Math.sin(1.1), Math.cos(1.1)).transformDirection(avatar.root.matrixWorld)))
+    camera.updateMatrixWorld(true)
+    avatar.setView('first', camera)
+    let drawn = 0
+    const v = new THREE.Vector3()
+    ;(avatar.rig.upper as unknown as THREE.Object3D).traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh || mesh.geometry.type !== 'SphereGeometry') return
+      before(mesh, camera)
+      const planes = (materialsOf(mesh)[0]!.clippingPlanes ?? []).map((plane) => plane.clone())
+      after(mesh, camera)
+      const position = mesh.geometry.getAttribute('position')
+      for (let i = 0; i < position.count; i++) {
+        v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
+        if (v.z - eye.z > 0.15 && planes.every((plane) => plane.distanceToPoint(v) >= 0)) drawn++
+      }
+    })
+    expect(drawn).toBeGreaterThan(0)
   })
 })
 
@@ -380,8 +418,7 @@ describe('lens cut', () => {
     avatar.setView('first', camera)
     let leg: THREE.Mesh | null = null
     for (const l of avatar.rig.legs as unknown as Array<{ g: THREE.Object3D }>) l.g.traverse((o) => { if (!leg && (o as THREE.Mesh).isMesh) leg = o as THREE.Mesh })
-    const [lens] = planesOf(leg!, camera)
     const foot = (avatar.rig.legs as unknown as Array<{ g: THREE.Object3D }>)[0]!.g.localToWorld(new THREE.Vector3(0, -0.8, 0.05))
-    expect(lens!.distanceToPoint(foot)).toBeGreaterThan(0)
+    for (const plane of planesOf(leg!, camera)) expect(plane.distanceToPoint(foot)).toBeGreaterThan(0)
   })
 })

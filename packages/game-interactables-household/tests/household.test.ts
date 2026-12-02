@@ -13,8 +13,8 @@ function fitsSize(size: number[], max: number[]): boolean {
 
 describe('catalog and data', () => {
   it('has the expected types', () => {
-    expect(TYPES.length).toBe(52)
-    for (const t of ['fridge', 'fridge_compact', 'kitchen_cabinet_base', 'kitchen_cabinet_wall', 'pantry', 'wardrobe', 'dresser', 'nightstand', 'bathroom_cabinet', 'stove', 'gas_bottle', 'sink_kitchen', 'sink_bathroom', 'shower', 'toilet', 'utility_sink', 'wall_socket', 'wall_switch', 'service_entrance', 'service_mast', 'conduit_run', 'tv', 'microwave', 'washing_machine', 'sofa', 'armchair', 'dining_chair', 'bed_double', 'bed_single', 'bench', 'blinds', 'curtain', 'trash_bin', 'wheelie_bin', 'mailbox', 'dog_house', 'bbq', 'clothesline', 'bunk_bed', 'wood_stove', 'fireplace', 'outhouse', 'well', 'cooler', 'campfire', 'camp_stove', 'gas_canister', 'lantern_lamp', 'camp_chair', 'camp_table']) expect(TYPES).toContain(t)
+    expect(TYPES.length).toBe(55)
+    for (const t of ['fridge', 'fridge_compact', 'kitchen_cabinet_base', 'kitchen_cabinet_wall', 'pantry', 'wardrobe', 'dresser', 'nightstand', 'bathroom_cabinet', 'stove', 'gas_bottle', 'sink_kitchen', 'sink_bathroom', 'shower', 'toilet', 'utility_sink', 'wall_socket', 'wall_switch', 'service_entrance', 'service_mast', 'conduit_run', 'tv', 'microwave', 'washing_machine', 'sofa', 'armchair', 'pouf', 'dining_chair', 'upholstered_chair', 'bed_double', 'bed_single', 'box_bed', 'bench', 'blinds', 'curtain', 'trash_bin', 'wheelie_bin', 'mailbox', 'dog_house', 'bbq', 'clothesline', 'bunk_bed', 'wood_stove', 'fireplace', 'outhouse', 'well', 'cooler', 'campfire', 'camp_stove', 'gas_canister', 'lantern_lamp', 'camp_chair', 'camp_table']) expect(TYPES).toContain(t)
   })
 
   it('has at least 70 well-formed items with names in both locales', () => {
@@ -367,21 +367,31 @@ describe('kitchen and bathroom', () => {
       const s = build(t).spec
       expect(s.fixtures![0]).toMatchObject({ kind: 'tap', part: 'tap_handle' })
       expect(s.parts!.some((p) => p.id === 'tap_handle')).toBe(true)
-      expect(s.containers![0].id).toBe('under_sink')
+      expect(s.containers!.some((c) => c.id === 'under_sink')).toBe(true)
       expect(s.emitters!.some((e) => e.kind === 'water')).toBe(true)
       // the tap stream ends in the basin, not on the floor
       expect(s.emitters!.find((e) => e.kind === 'water')!.reach).toBeGreaterThan(0.1)
     }
   })
 
-  it('shower has a head, a valve, a steam emitter and soft glass panels that never collide', () => {
+  it('shower has a head, a valve, a steam emitter and soft glass panels; the walls and the glass block, the door only while shut', () => {
     const s = build('shower').spec
     expect(s.fixtures![0]).toMatchObject({ kind: 'shower', part: 'valve' })
     expect(s.emitters!.some((e) => e.kind === 'steam')).toBe(true)
     expect(s.soft!.length).toBeGreaterThanOrEqual(2)
     expect(s.soft!.every((x) => x.kind === 'panel')).toBe(true)
     expect(s.soft!.some((x) => x.part)).toBe(true)
-    for (const c of s.colliders!) expect(c.id.startsWith('wall')).toBe(true)
+    expect(s.colliders!.map((c) => c.id)).toEqual(['wall_back', 'wall_left', 'glass_side', 'glass_fixed', 'glass_door'])
+    expect(s.colliders!.find((c) => c.id === 'glass_door')).toMatchObject({ part: 'glass_door', offWhenOpen: true })
+  })
+
+  it('shower door swings out wider than a body (0.6 m across in the test room, 2 cm kept off each side) to walk in', () => {
+    const s = build('shower').spec
+    const door = s.parts!.find((p) => p.id === 'glass_door')!
+    expect(door.motion.kind).toBe('hinge')
+    expect(Math.abs(door.motion.angle ?? 0)).toBeGreaterThanOrEqual(Math.PI / 2)
+    const panel = s.soft!.find((x) => x.id === 'glass_door')!
+    expect(panel.size[0]).toBeGreaterThanOrEqual(0.7)
   })
 
   it('toilet has a flush fixture and a lid part', () => {
@@ -485,7 +495,7 @@ describe('seating', () => {
   })
 
   it('seats are reachable by an interaction', () => {
-    for (const t of ['sofa', 'armchair', 'dining_chair', 'bed_double', 'bed_single', 'bench']) {
+    for (const t of ['sofa', 'armchair', 'pouf', 'dining_chair', 'upholstered_chair', 'bed_double', 'bed_single', 'box_bed', 'bench']) {
       const s = build(t).spec
       for (const seat of s.seats!) expect(s.interactions!.some((i) => i.action.do === 'sit' && i.action.seat === seat.id), `${t} ${seat.id}`).toBe(true)
     }

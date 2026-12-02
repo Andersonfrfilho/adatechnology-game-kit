@@ -19,6 +19,8 @@ export type GlassOptions = {
   pos?: Vector3
   reach?: number
 }
+/** The rubber round a side window, metres of radius, when the model gives none. */
+const SIDE_SEAL_R = 0.011
 export type PaneLook = { type?: string; mat?: Material; see?: boolean }
 /** A windshield or rear window between the base point `pb` and the top `pt` of its pillar line (`kit.quadDef`). */
 export type GlassQuad = {
@@ -91,7 +93,7 @@ export function installGlass(kit: Kit) {
     if (o.reuv !== false) o.reuv = true
     return kit.addGlass(c, geo, label, type, Object.assign({ mat: mesh.material }, o))
   }
-  kit.sideWindows = function (c: BuildContext, polys: number[][][], Wg: number, T: TumbleSpec | null | undefined, label: ((i: number, n: number) => LabelArgument) | null | undefined, o?: (PaneLook & { sides?: number[] }) | null) {
+  kit.sideWindows = function (c: BuildContext, polys: number[][][], Wg: number, T: TumbleSpec | null | undefined, label: ((i: number, n: number) => LabelArgument) | null | undefined, o?: (PaneLook & { sides?: number[]; seal?: (i: number) => number }) | null) {
     o = o || {}
     ;(o.sides || [1, -1]).forEach(function (s: number) {
       polys.forEach(function (poly: number[][], i: number) {
@@ -130,7 +132,8 @@ export function installGlass(kit: Kit) {
           return [p.x, p.y, s * (I.halfAt(Wg, T, p.y) + 0.005)]
         })
         pts.pop()
-        const seal = c.tube(pts, 0.011, MATERIALS.trim, { closed: true, seg: 72, rs: 5 })
+        // o.seal(i): the radius of the rubber round pane i (a fixed pane's is thin, flush with the body; a door's window runs in a channel)
+        const seal = c.tube(pts, o.seal ? o.seal(i) : SIDE_SEAL_R, MATERIALS.trim, { closed: true, seg: 72, rs: 5 })
         seal.castShadow = false
         I.paneSeals.set(pane, seal)
       })

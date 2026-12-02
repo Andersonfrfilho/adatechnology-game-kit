@@ -505,7 +505,9 @@ describe('under the cap every number stays finite and nothing is weighted', () =
     const stream = (seed: number, fragmentMaxWeight?: number): string => JSON.stringify(throwIn(seed, fragmentMaxWeight).results).replace(/#t\d+-/g, '#t-')
     for (let seed = 1; seed <= 200; seed++) if (stream(seed) !== stream(seed, 1)) different.push(seed)
     expect(different).toEqual([])
-  })
+    // 400 throws: 2.4 s alone and 3.4 to 4.0 s on the CI runner with the suite's other files beside it, against the default 5 s; it went past it (5.7 s) when a file more
+    // came into the suite (PR 674), with this code as fast as before
+  }, 20_000)
 
   it('and the pieces wear the bolts of the boards they hit in every throw: a weight that is not exactly 1 (NaN) would wear none', () => {
     const unworn: number[] = []

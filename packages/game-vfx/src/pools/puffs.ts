@@ -3,6 +3,8 @@ import { SMOKE_COLORS } from '../constants'
 import { slideInto } from '../enclosures'
 import type { ConfineMove, Confiner } from '../enclosures'
 import { OrderedPool } from '../pool'
+import { clearCuts, createCut, cutFrom, lookForWalls } from './puff-cuts'
+import type { PuffCut } from './puff-cuts'
 import type { RandomStream } from '../random'
 
 /** The ring a mushroom cloud's puffs travel on (L722-735). */
@@ -55,9 +57,14 @@ export interface Puff {
   size: number
   /** The thing it was made for (a burning part's object): `VfxWorld.clearSource` takes it away when that thing leaves. */
   source: string | undefined
+  /**
+   * The faces of the walls (host solids, closed spaces) within the puff's reach, up to two (a wall and the skirting in front of it): the drawn ball is cut at
+   * them, so smoke against a wall flattens on it instead of growing through to its other side. See `puff-cuts.ts`.
+   */
+  readonly cuts: readonly [PuffCut, PuffCut, PuffCut]
 }
 
-export type PuffInit = Partial<Omit<Puff, 'seed' | 'age' | 'heat' | 'size' | 't' | 'rng'>>
+export type PuffInit = Partial<Omit<Puff, 'seed' | 'age' | 'heat' | 'size' | 't' | 'rng' | 'cuts'>>
 
 const FLOOR_FRACTION = 0.4
 const FLOOR_BOUNCE = -0.2
@@ -67,15 +74,16 @@ const GROWTH_CAP_SECONDS = 3.5
 /** Puffs of these kinds are carried by the air (smoke, dust, gas); blood and bile fall. */
 const CARRIED_KINDS: readonly boolean[] = [true, true, false, true, false]
 /** A puff outside a closed space stops this share of its size off the wall. */
-const PAD_OF_SIZE = 0.35
+export const PAD_OF_SIZE = 0.35
 /** The step `updatePuffs` hands the confiner, reused for every puff. */
-const MOVE: ConfineMove = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, pad: 0 }
+const MOVE: ConfineMove = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, pad: 0, inner: 0 }
 
 export function createPuffPool(capacity: number): OrderedPool<Puff> {
   const placeholder: RandomStream = { next: () => 0, between: (min) => min, direction: (out) => out, state: 0 }
   return new OrderedPool<Puff>(capacity, () => ({
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0.2, s1: 1, sg: 0.1, gk: 6, life: 3, t: 0, h0: 0, hl: 0.4, drag: 3, buoy: 0.5, grav: 0, kind: 0, seed: 0, wind: 1,
     color: SMOKE_COLORS.grey, ring: null, ph: 0, th: 0, rng: placeholder, age: 0, heat: 0, size: 0, source: undefined,
+    cuts: [createCut(), createCut(), createCut()],
   }))
 }
 
@@ -111,6 +119,7 @@ export function spawnPuff(pool: OrderedPool<Puff>, random: RandomStream, init: P
   puff.heat = 0
   puff.size = 0
   puff.source = init.source
+  clearCuts(puff)
   return puff
 }
 
@@ -131,7 +140,13 @@ function moveOnRing(puff: Puff, ring: Ring, wind: { x: number; z: number }): voi
   puff.y = centerY + minorRadius * Math.sin(theta)
 }
 
-function moveFree(puff: Puff, dt: number, age: number, heat: number, wind: { x: number; z: number }): void {
+/**
+ * Moves a free puff over `dt`, with its `age` and `heat` of this step (written on it before the call): numbers worked out in the caller and passed to a
+ * call it does not inline are boxed on the heap, one per puff per frame; fields read here are not.
+ */
+function moveFree(puff: Puff, dt: number, wind: { x: number; z: number }): void {
+  const age = puff.age
+  const heat = puff.heat
   const damping = Math.exp(-puff.drag * dt)
   puff.vx *= damping
   puff.vy *= damping
@@ -151,6 +166,7 @@ function confine(confiner: Confiner, puff: Puff, dt: number): boolean {
   MOVE.y1 = puff.y
   MOVE.z1 = puff.z
   MOVE.pad = puff.size * PAD_OF_SIZE
+  MOVE.inner = puff.size * 0.5
   return confiner.confineMove(MOVE, dt)
 }
 
@@ -159,24 +175,28 @@ export function updatePuffs(pool: OrderedPool<Puff>, dt: number, wind: { x: numb
   pool.compact(ageOrKeep, dt)
   const confining = confiner !== undefined && !confiner.empty
   for (const puff of pool.items) {
-    const age = puff.t / puff.life
-    const heat = puff.h0 > 0 ? puff.h0 * Math.pow(Math.max(0, 1 - puff.t / puff.hl), 1.25) : 0
+    puff.age = puff.t / puff.life
+    puff.heat = puff.h0 > 0 ? puff.h0 * Math.pow(Math.max(0, 1 - puff.t / puff.hl), 1.25) : 0
     MOVE.x0 = puff.x
     MOVE.y0 = puff.y
     MOVE.z0 = puff.z
     if (puff.ring) moveOnRing(puff, puff.ring, wind)
-    else moveFree(puff, dt, age, heat, wind)
+    else moveFree(puff, dt, wind)
     // the smoke, dust and gas go round a closed space (a shut car) and in only through its openings
-    if (confining && CARRIED_KINDS[puff.kind] && confine(confiner, puff, dt)) {
+    const carried = confining && CARRIED_KINDS[puff.kind]
+    if (carried && confine(confiner, puff, dt)) {
       const out = confiner.out
       puff.x = out.x
       puff.y = out.y
       puff.z = out.z
       slideInto(out, puff)
+      // the wall it just met is one to cut it at: the step found it
+      cutFrom(puff, out)
     }
     const size = puff.s0 + (puff.s1 - puff.s0) * (1 - Math.exp(-puff.t * puff.gk)) + puff.sg * Math.min(puff.t, GROWTH_CAP_SECONDS)
     puff.size = size * Math.min(1, puff.t * ARRIVAL_FRAME + ARRIVAL_BASE)
-    puff.age = age
-    puff.heat = heat
+    // a ball of smoke grows: its middle stays off the walls, and its edge is cut at the face of one within reach
+    if (carried) lookForWalls(confiner, puff)
+    else clearCuts(puff)
   }
 }

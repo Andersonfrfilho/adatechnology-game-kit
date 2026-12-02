@@ -53,6 +53,11 @@ const RIM_REACH = 1.45
 const FLAME_MINIMUM = 200
 /** How far over the ground a flame still touches it, beyond its radius. */
 const FLAME_REACH = 0.6
+/** Steps of scorch the ground is drawn at: one is about a level of an 8-bit colour on a mid-tone floor (the shader mixes the floor's colour towards soot by it). */
+const SCORCH_STEPS = 64
+/** Steps per metre of ground a flame burns away that the drawing follows: a millimetre. */
+const BURN_AWAY_STEPS = 1000
+const visibleStep = (value: number, steps: number): number => Math.floor(value * steps)
 /** How far a blast above the ground still reaches it, as a share of its radius. */
 const BLAST_HEIGHT_REACH = 0.35
 /**
@@ -1064,20 +1069,27 @@ export function createTerrain(options: TerrainOptions): Terrain {
 
   function burn(spec: { x: number; z: number; radius: number; temperature: number; seconds: number }): void {
     if (spec.temperature < FLAME_MINIMUM) return
-    const column0 = clampIndex(Math.floor((spec.x - spec.radius - x0) / cellSize), columns)
-    const column1 = clampIndex(Math.ceil((spec.x + spec.radius - x0) / cellSize), columns)
-    const row0 = clampIndex(Math.floor((spec.z - spec.radius - z0) / cellSize), rows)
-    const row1 = clampIndex(Math.ceil((spec.z + spec.radius - z0) / cellSize), rows)
+    burnDisc(spec.x, spec.z, spec.radius, spec.seconds)
+  }
+  /** `burn` of a flame hot enough to catch, by its numbers: the fire step and the hits call it for every burning cell, every frame, with no spec to build. */
+  function burnDisc(x: number, z: number, radius: number, seconds: number): void {
+    const column0 = clampIndex(Math.floor((x - radius - x0) / cellSize), columns)
+    const column1 = clampIndex(Math.ceil((x + radius - x0) / cellSize), columns)
+    const row0 = clampIndex(Math.floor((z - radius - z0) / cellSize), rows)
+    const row1 = clampIndex(Math.ceil((z + radius - z0) / cellSize), rows)
+    const reach = radius * radius
     let melted = false
     for (let row = row0; row <= row1; row++) {
+      const dz = z0 + row * cellSize - z
       for (let column = column0; column <= column1; column++) {
-        if (Math.hypot(x0 + column * cellSize - spec.x, z0 + row * cellSize - spec.z) > spec.radius) continue
+        const dx = x0 + column * cellSize - x
+        if (dx * dx + dz * dz > reach) continue
         // water does not catch: only what floats on it could burn
         if (hasWater && base[row * stride + column]! < surface[row * stride + column]!) continue
-        melted = burnVertex(column, row, spec.seconds) || melted
+        melted = burnVertex(column, row, seconds) || melted
       }
     }
-    if (melted) emitDeform(spec.x, spec.z, spec.radius)
+    if (melted) emitDeform(x, z, radius)
   }
 
   /** The soot of a blast's fireball within `radius` of (x, z): darkest at the centre, by what each material takes (`fire.maxScorch`); it lights nothing. */
@@ -1108,8 +1120,10 @@ export function createTerrain(options: TerrainOptions): Terrain {
     if (!response) return false
     const before = scorch[index]!
     scorch[index] = Math.max(before, Math.min(response.maxScorch, before + response.scorchPerSecond * seconds))
+    const dugBefore = dug[index]!
     if (response.burnsAway) removeFromVertex(index, response.burnsAway * seconds)
-    if (scorch[index] !== before || response.burnsAway) touchVertex(column, row)
+    // a flame darkens the ground by a thousandth a frame: the chunk is drawn again only when the burn or the ground it took away has moved a step anyone could see
+    if (visibleStep(scorch[index]!, SCORCH_STEPS) !== visibleStep(before, SCORCH_STEPS) || visibleStep(dug[index]!, BURN_AWAY_STEPS) !== visibleStep(dugBefore, BURN_AWAY_STEPS)) touchVertex(column, row)
     if (response.flammable) ignite(x0 + column * cellSize, z0 + row * cellSize)
     return (response.burnsAway ?? 0) > 0
   }
@@ -1123,13 +1137,25 @@ export function createTerrain(options: TerrainOptions): Terrain {
     burning.set(key, FIRE_SECONDS)
   }
 
+  // the cells burning when the frame's fire step starts (it spreads into new ones as it goes): copied into arrays kept between frames, not a new array of entries each frame
+  const fireKeys: number[] = []
+  const fireLeft: number[] = []
+  const keepFireCell = (remaining: number, key: number): void => {
+    fireKeys.push(key)
+    fireLeft.push(remaining)
+  }
   function updateFire(dt: number): void {
-    for (const [key, remaining] of [...burning]) {
+    fireKeys.length = 0
+    fireLeft.length = 0
+    burning.forEach(keepFireCell)
+    for (let cell = 0; cell < fireKeys.length; cell++) {
+      const key = fireKeys[cell]!
+      const remaining = fireLeft[cell]!
       const cellRow = Math.floor(key / 65536)
       const cellColumn = key - cellRow * 65536
       const x = x0 + (cellColumn + 0.5) * FIRE_CELL
       const z = z0 + (cellRow + 0.5) * FIRE_CELL
-      burn({ x, z, radius: FIRE_CELL * 0.75, temperature: 600, seconds: dt })
+      burnDisc(x, z, FIRE_CELL * 0.75, dt)
       if (random() < FIRE_SPREAD_PER_SECOND * dt) {
         const angle = Math.floor(random() * 4) * (Math.PI / 2)
         const nextX = x + Math.cos(angle) * FIRE_CELL
@@ -1244,7 +1270,7 @@ export function createTerrain(options: TerrainOptions): Terrain {
       case 'fire':
       case 'heat':
         if (y - heightAt(x, z) > (hit.radius ?? 0.2) + FLAME_REACH) return null
-        burn({ x, z, radius: hit.radius ?? 0.2, temperature: hit.temperature ?? 0, seconds: hit.duration ?? 0.016 })
+        if ((hit.temperature ?? 0) >= FLAME_MINIMUM) burnDisc(x, z, hit.radius ?? 0.2, hit.duration ?? 0.016)
         return null
       default:
         return null
@@ -1403,6 +1429,9 @@ export function createTerrain(options: TerrainOptions): Terrain {
       return cracks.version
     },
     debris: () => debrisStore.list,
+    get debrisVersion() {
+      return debrisStore.version
+    },
     burningPoints: () => [...burning.keys()].map((key) => {
       const cellRow = Math.floor(key / 65536)
       const cellColumn = key - cellRow * 65536

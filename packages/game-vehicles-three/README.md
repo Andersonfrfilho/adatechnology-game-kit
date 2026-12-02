@@ -32,6 +32,20 @@ car.triangles // 19286 · car.drawCalls // 6 · car.damageables // metal, glass,
 
 The bench sets the quality (full or light mode), the paint by seed and palette, the driving mode and the surface, and drives a car down a lane; its layers show the damageable boxes by material, the zones by type and the axes of the output frame; its metrics read triangles, draw calls, the size against `DIMS` and the boxes by material. The module draws no particles: fire, explosion, glass, sparks, leaks and exhaust are requested by id through `host.effects` when the host has one (`defaultEffectIds`, replaceable by option). A pierced tank asks for `leak` (`vehicle_leak`: the pool and the drips only); when the leak catches fire (a spark, an incendiary round, a fire near, a blast) the `ignite` event of the tank asks for `leakIgnited` (`vehicle_leak_ignited`: the Garagem's whole sequence, the fire along the pool and then the blast). `examples/vehicles-test-area` loads it.
 
+## The driver's place (`driverStation`)
+
+`driverStation(THREE, built)` reads where the driver of a built vehicle is and what the body reaches from there, in the vehicle's own frame: the driver's
+seat as a host seat (`ModuleHost.seating`, with the backrest's lean), the door it is entered by with where the hand takes it outside (`doorHandle`, from
+the kit's `doorGrips`), its hinge and the pull inside (`doorPull`, swinging with the door), the two grips on the steering wheel's rim (`rimGrip`,
+`turnWheel`), the gear lever's knob (`leverGrip`, `setLever`) and `leverGate(gearbox, gear)`, the gate of each gear (the double H, or R N D in a row). The
+proving ground's cockpit puts them together with `createVehicleBoarding` and `createDrivingHands` of `@adatechnology/game-player`: the driver walks to the
+door, gets in, holds the wheel, changes gear with the hand on the lever and gets out by the door.
+
+The controls a hand works have their place too: `controlPlaceOf(command)` names it for a command of `game-vehicles-driving` (`horn` on the wheel's hub,
+`stalk_door` for the lamps and indicators, `stalk_lever` for the wipers and washer, `panel` for the radio, hazard switch, siren, beacon, two-way radio
+and climate; `null` when no hand leaves the wheel for it), `controlGrip(place)` is where the hand goes and `controlHand(place)` which hand. The cockpit
+throws the switch when the hand gets there, not when the key goes down.
+
 ## Rain under the roof
 
 `createVehicleRainCovers()` keeps the host's rain (`ModuleHost.rainCover`) told what each vehicle in the scene roofs over: `track(id, destructible, frame)`, then `sync(host.rainCover, dt)` every frame and `clear()` when the module leaves (the vehicles test area does it). The cover comes from `createVehicleRainCover` of `game-vehicles`: the cabin box and roof of a car, the body of a bus or truck; an open pickup bed, bikes, boats, planes, helicopters and the tractor roof nothing. A torn-off roof, a broken windshield or pane and a through-hole of 30 cm or more are openings; a moving car only turns its rectangle (the damage state is read every 0.4 s) and the version the far curtain caches grows every metre or so.

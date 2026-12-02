@@ -135,3 +135,46 @@ describe('furnitureSpec of a piece with a tap', () => {
     expect(furnitureSpec(THREE, 'bookcase', { catalog: defaultFurnitureCatalog(), document: fakeDocument }).spouts).toEqual([])
   })
 })
+
+describe('a body painted plain is what the catalogue says it is made of (criterion 1)', () => {
+  it.each([
+    ['shrub', 'foliage'],
+    ['fountain', 'concrete'],
+    ['outdoor_pot', 'ceramic'],
+    ['mirror', 'glass'],
+    ['planter_bed', 'concrete'],
+  ])('%s is %s, not moulded plastic', (type, material) => {
+    const materials = new Set(make(type).spec.parts.map((part) => part.material))
+    expect(materials.has('plastic')).toBe(false)
+    expect(materials.has(material)).toBe(true)
+  })
+
+  it('a piece the catalogue says nothing of keeps moulded plastic (a crate)', () => {
+    expect(make('crate').spec.parts.some((part) => part.material === 'plastic')).toBe(true)
+  })
+})
+
+describe('an appliance weighs what the catalogue says, and a TV screen is glass (criterion 1)', () => {
+  const massOf = (type: string): number => make(type).spec.parts.reduce((sum, part) => sum + (part.mass ?? 0), 0)
+
+  it.each([
+    ['washing_machine', 70],
+    ['microwave', 14],
+    ['tv', 12],
+    ['tv_large', 16],
+  ])('%s weighs %d kg, shared by its parts', (type, kg) => {
+    expect(massOf(type)).toBeCloseTo(kg, 1)
+  })
+
+  it('the washing machine and the microwave are steel, not moulded plastic', () => {
+    for (const type of ['washing_machine', 'microwave']) {
+      const materials = new Set(make(type).spec.parts.map((part) => part.material))
+      expect(materials.has('plastic'), type).toBe(false)
+      expect(materials.has('steel'), type).toBe(true)
+    }
+  })
+
+  it('the screen of a TV is glass: a shot shatters it', () => {
+    for (const type of ['tv', 'tv_large']) expect(make(type).spec.parts.some((part) => part.material === 'glass'), type).toBe(true)
+  })
+})

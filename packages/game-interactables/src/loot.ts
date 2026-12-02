@@ -8,10 +8,17 @@ export function fitsSize(size: Vec3, max: Vec3): boolean {
   return (size[0] <= max[0] + eps && size[2] <= max[2] + eps) || (size[2] <= max[0] + eps && size[0] <= max[2] + eps)
 }
 
-/** Does the item type fit the slot. Types missing from the catalog are accepted (the host owns unknown items). */
+/** An item's size [w, h, d] as it lies in a slot: on its side (`SlotSpec.lay`) its height runs along that axis and its depth (or width) stands up. */
+export function laidSize(size: Vec3, lay: SlotSpec['lay']): Vec3 {
+  if (lay === 'x') return [size[1], size[0], size[2]]
+  if (lay === 'z') return [size[0], size[2], size[1]]
+  return size
+}
+
+/** Does the item type fit the slot, as it lies there. Types missing from the catalog are accepted (the host owns unknown items). */
 export function fitsSlot(type: string, slot: SlotSpec, items?: ItemCatalog): boolean {
   const def = items?.[type]
-  return def ? fitsSize(def.size, slot.max) : true
+  return def ? fitsSize(laidSize(def.size, slot.lay), slot.max) : true
 }
 
 /**

@@ -100,6 +100,11 @@ if (areas.includes('test-room')) {
   steps.push({ label: 'bullet holes on the car', args: ['examples/test-room/car-holes-test.mjs'], needs: 'build test-room' })
   steps.push({ label: 'blows on the car', args: ['examples/test-room/car-blows-test.mjs'], needs: 'build test-room' })
   steps.push({ label: 'shot chips pile and stop at the player', args: ['examples/test-room/debris-pile-test.mjs'], needs: 'build test-room' })
+  // the sinks: wash the dishes and drink water, the held glass and dish measured under the tap's stream, in both cameras, alone and in the whole house
+  steps.push({ label: 'sinks: wash and drink at the tap', args: ['examples/test-room/sink-uses-test.mjs'], needs: 'build test-room' })
+  steps.push({ label: 'sinks in the whole house', args: ['examples/test-room/sink-uses-test.mjs', '-', '-', 'area=house_complete'], needs: 'build test-room' })
+  steps.push({ label: 'hygiene: soap, shampoo, teeth and hands', args: ['examples/test-room/hygiene-test.mjs'], needs: 'build test-room' })
+  steps.push({ label: 'hygiene in the whole house', args: ['examples/test-room/hygiene-test.mjs', '-', '-', 'area=house_complete'], needs: 'build test-room' })
 }
 if (chosen.has('scene')) steps.push({ label: 'where every drawn piece comes from', args: ['tools/kit-audit/scene.mjs', '--check'] })
 if (chosen.has('cost')) steps.push({ label: 'what every piece costs to draw', args: ['tools/kit-audit/cost.mjs', '--check'] })

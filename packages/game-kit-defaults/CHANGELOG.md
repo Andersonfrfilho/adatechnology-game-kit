@@ -1,5 +1,382 @@
 # @adatechnology/game-kit-defaults
 
+## 1.4.12
+
+### Patch Changes
+
+- Updated dependencies [8d2de71]
+  - @adatechnology/game-destruction@0.39.0
+  - @adatechnology/game-destruction-three@1.10.5
+
+## 1.4.11
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-audio@0.16.1
+  - @adatechnology/game-crowd@0.8.17
+  - @adatechnology/game-destruction@0.38.3
+  - @adatechnology/game-destruction-three@1.10.4
+  - @adatechnology/game-fluids@0.8.2
+  - @adatechnology/game-fluids-three@0.6.20
+  - @adatechnology/game-render-three@0.5.9
+  - @adatechnology/game-runtime@0.3.17
+  - @adatechnology/game-shapes@0.5.9
+  - @adatechnology/game-terrain@0.9.18
+  - @adatechnology/game-terrain-three@0.6.20
+  - @adatechnology/game-urban@0.7.15
+  - @adatechnology/game-vehicles@0.11.1
+  - @adatechnology/game-vfx-three@0.11.9
+  - @adatechnology/game-workers@0.1.17
+
+## 1.4.10
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+- Updated dependencies [9405144]
+  - @adatechnology/game-audio@0.16.0
+  - @adatechnology/game-vfx@0.21.0
+  - @adatechnology/game-contracts@0.52.0
+  - @adatechnology/game-vehicles@0.11.0
+  - @adatechnology/game-crowd@0.8.16
+  - @adatechnology/game-destruction-three@1.10.3
+  - @adatechnology/game-fluids-three@0.6.19
+  - @adatechnology/game-vfx-three@0.11.8
+  - @adatechnology/game-destruction@0.38.2
+  - @adatechnology/game-fluids@0.8.1
+  - @adatechnology/game-render-three@0.5.8
+  - @adatechnology/game-runtime@0.3.16
+  - @adatechnology/game-shapes@0.5.8
+  - @adatechnology/game-terrain@0.9.17
+  - @adatechnology/game-terrain-three@0.6.19
+  - @adatechnology/game-urban@0.7.14
+  - @adatechnology/game-vehicles-fleet@14.0.0
+  - @adatechnology/game-workers@0.1.16
+
+## 1.4.9
+
+### Patch Changes
+
+- Updated dependencies [ba73da5]
+  - @adatechnology/game-floorplan-residential@10.0.0
+  - @adatechnology/game-urban@0.7.13
+
+## 1.4.8
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+  - @adatechnology/game-fluids@0.8.0
+  - @adatechnology/game-audio@0.15.15
+  - @adatechnology/game-crowd@0.8.15
+  - @adatechnology/game-destruction@0.38.1
+  - @adatechnology/game-destruction-three@1.10.2
+  - @adatechnology/game-fluids-three@0.6.18
+  - @adatechnology/game-render-three@0.5.7
+  - @adatechnology/game-runtime@0.3.15
+  - @adatechnology/game-shapes@0.5.7
+  - @adatechnology/game-terrain@0.9.16
+  - @adatechnology/game-terrain-three@0.6.18
+  - @adatechnology/game-urban@0.7.12
+  - @adatechnology/game-vehicles@0.10.1
+  - @adatechnology/game-vfx-three@0.11.6
+  - @adatechnology/game-workers@0.1.15
+
+## 1.4.7
+
+### Patch Changes
+
+- Updated dependencies [e413bdc]
+- Updated dependencies [950fc0c]
+- Updated dependencies [e413bdc]
+- Updated dependencies [eda6584]
+- Updated dependencies [e3e0eab]
+- Updated dependencies [e413bdc]
+- Updated dependencies [e3e0eab]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [1c62d58]
+- Updated dependencies [e02f71e]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-vehicles@0.10.0
+  - @adatechnology/game-destruction@0.38.0
+  - @adatechnology/game-destruction-three@1.10.1
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-vehicles-fleet@13.0.0
+  - @adatechnology/game-terrain@0.9.15
+  - @adatechnology/game-audio@0.15.14
+  - @adatechnology/game-crowd@0.8.14
+  - @adatechnology/game-fluids@0.7.4
+  - @adatechnology/game-fluids-three@0.6.17
+  - @adatechnology/game-render-three@0.5.6
+  - @adatechnology/game-runtime@0.3.14
+  - @adatechnology/game-shapes@0.5.6
+  - @adatechnology/game-terrain-three@0.6.17
+  - @adatechnology/game-urban@0.7.11
+  - @adatechnology/game-vfx-three@0.11.5
+  - @adatechnology/game-workers@0.1.14
+
+## 1.4.6
+
+### Patch Changes
+
+- Updated dependencies [9dab642]
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [cde4203]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [9dab642]
+- Updated dependencies [7a446c4]
+- Updated dependencies [7a446c4]
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [9dab642]
+- Updated dependencies [da7db57]
+- Updated dependencies [61122e9]
+- Updated dependencies [9b4aa81]
+- Updated dependencies [b9a1ce3]
+- Updated dependencies [9a185c8]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-physics-jolt@0.7.8
+  - @adatechnology/game-destruction-three@1.10.0
+  - @adatechnology/game-destruction@0.37.0
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-physics@0.11.2
+  - @adatechnology/game-floorplan-residential@9.0.0
+  - @adatechnology/game-vehicles@0.9.1
+  - @adatechnology/game-terrain@0.9.14
+  - @adatechnology/game-audio@0.15.13
+  - @adatechnology/game-crowd@0.8.13
+  - @adatechnology/game-fluids@0.7.3
+  - @adatechnology/game-fluids-three@0.6.16
+  - @adatechnology/game-render-three@0.5.5
+  - @adatechnology/game-runtime@0.3.13
+  - @adatechnology/game-shapes@0.5.5
+  - @adatechnology/game-terrain-three@0.6.16
+  - @adatechnology/game-urban@0.7.10
+  - @adatechnology/game-vfx-three@0.11.4
+  - @adatechnology/game-workers@0.1.13
+
+## 1.4.5
+
+### Patch Changes
+
+- Updated dependencies [c090e0b]
+- Updated dependencies [991b2e8]
+- Updated dependencies [991b2e8]
+- Updated dependencies [3e98ad6]
+- Updated dependencies [991b2e8]
+- Updated dependencies [991b2e8]
+  - @adatechnology/game-terrain@0.9.13
+  - @adatechnology/game-terrain-three@0.6.15
+  - @adatechnology/game-destruction-three@1.9.2
+  - @adatechnology/game-vehicles@0.9.0
+  - @adatechnology/game-destruction@0.36.1
+  - @adatechnology/game-vehicles-fleet@12.0.0
+  - @adatechnology/game-vfx@0.20.0
+  - @adatechnology/game-urban@0.7.9
+  - @adatechnology/game-fluids-three@0.6.15
+  - @adatechnology/game-vfx-three@0.11.3
+
+## 1.4.4
+
+### Patch Changes
+
+- Updated dependencies [3421cd0]
+- Updated dependencies [3421cd0]
+  - @adatechnology/game-vfx@0.19.0
+  - @adatechnology/game-vfx-three@0.11.2
+  - @adatechnology/game-destruction-three@1.9.1
+  - @adatechnology/game-fluids-three@0.6.14
+
+## 1.4.3
+
+### Patch Changes
+
+- Updated dependencies [ce48cb8]
+- Updated dependencies [ce48cb8]
+  - @adatechnology/game-destruction@0.36.0
+  - @adatechnology/game-destruction-three@1.9.0
+
+## 1.4.2
+
+### Patch Changes
+
+- Updated dependencies [033113e]
+- Updated dependencies [872bbaa]
+- Updated dependencies [1a70d56]
+- Updated dependencies [dfd7de2]
+- Updated dependencies [ab8be54]
+  - @adatechnology/game-destruction-three@1.8.1
+  - @adatechnology/game-vfx@0.18.0
+  - @adatechnology/game-contracts@0.48.0
+  - @adatechnology/game-destruction@0.35.0
+  - @adatechnology/game-fluids-three@0.6.13
+  - @adatechnology/game-vfx-three@0.11.1
+  - @adatechnology/game-audio@0.15.12
+  - @adatechnology/game-crowd@0.8.12
+  - @adatechnology/game-fluids@0.7.2
+  - @adatechnology/game-render-three@0.5.4
+  - @adatechnology/game-runtime@0.3.12
+  - @adatechnology/game-shapes@0.5.4
+  - @adatechnology/game-terrain@0.9.12
+  - @adatechnology/game-terrain-three@0.6.14
+  - @adatechnology/game-urban@0.7.8
+  - @adatechnology/game-vehicles@0.8.10
+  - @adatechnology/game-workers@0.1.12
+
+## 1.4.1
+
+### Patch Changes
+
+- Updated dependencies [b0a9d3a]
+  - @adatechnology/game-destruction@0.34.0
+  - @adatechnology/game-destruction-three@1.8.0
+  - @adatechnology/game-physics@0.11.1
+  - @adatechnology/game-physics-jolt@0.7.6
+
+## 1.4.0
+
+### Minor Changes
+
+- af0af77: Switch "Placa de vídeo: economia / alto desempenho" na BANCADA da sala (recarrega pedindo a GPU escolhida e mostra a que entrou de fato); o kit cria o renderer
+  pedindo alto desempenho por padrão (`KitWorldOptions.powerPreference`). Quando o navegador ignora o pedido (o Chrome no Linux), o switch diz isso e dá o comando
+  testado para abrir o Chrome na NVIDIA, com botão de copiar. Uma sala que não consegue criar o contexto WebGL diz isso na tela de carregamento (`explainingBootErrors`).
+
+## 1.3.0
+
+### Minor Changes
+
+- 0a03250: O registro diz em que GPU a sala desenha: linha `gpu` no começo da sessão (nome, tipo, WebGL e limites), o nome em toda linha de desempenho e de travada, linha
+  na BANCADA e aviso `gpu_weaker` com o comando para abrir o Chrome na placa quando a página desenha na integrada e a máquina tem uma dedicada parada (o servidor
+  de dev informa as placas em `GET /__room-gpus`). O aquecimento de shaders diz se é o da cena carregada ou uma troca de luzes durante o jogo (`KitWarmUpEvent.reason`).
+
+## 1.2.0
+
+### Minor Changes
+
+- 06cda47: O quadro lento diz onde foi o tempo do desenho: `render.before`, `render.main`, `render.extra` e `render.after` medidos pelo `systemProbe`, quantos programas WebGL ele
+  ligou e as fases do próprio quadro. O aquecimento de shaders que a troca de luzes da cena dispara vira linha do registro (`KitWorldStartOptions.onWarmUp`): por que
+  começou (luzes encontradas, esperadas e as fora do orçamento) e quanto durou.
+
+## 1.1.6
+
+### Patch Changes
+
+- Updated dependencies [af6b0b0]
+- Updated dependencies [ba6dbbc]
+- Updated dependencies [ba6dbbc]
+  - @adatechnology/game-vfx-three@0.11.0
+  - @adatechnology/game-vfx@0.17.0
+  - @adatechnology/game-destruction-three@1.7.5
+  - @adatechnology/game-destruction@0.33.1
+  - @adatechnology/game-fluids-three@0.6.12
+
+## 1.1.5
+
+### Patch Changes
+
+- Updated dependencies [9c5ff84]
+- Updated dependencies [32696c4]
+  - @adatechnology/game-destruction-three@1.7.4
+  - @adatechnology/game-destruction@0.33.0
+
+## 1.1.4
+
+### Patch Changes
+
+- Updated dependencies [a2bf6b3]
+- Updated dependencies [90056ac]
+  - @adatechnology/game-destruction-three@1.7.3
+  - @adatechnology/game-destruction@0.32.0
+
+## 1.1.3
+
+### Patch Changes
+
+- dec8998: Uma peça quebra nos sólidos de que é feita, não na caixa que os envolve. `PartSpec.solids` (contrato) lista os sólidos da peça no espaço dela (as tábuas de um
+  armário, as almofadas e a estrutura de um sofá, as fiadas de uma churrasqueira); o plano de fragmentos corta cada um com a sua parte do orçamento, e nenhum
+  fragmento sai do ar entre eles. Tábua sem veio (MDF, parede de plástico, chapa) racha a partir do ponto atingido em placas irregulares (`shard`), nunca em
+  retângulos de corte reto; espuma (`splitForm: 'granules'`) rasga em pedaços do seu tamanho, não em lajes da espessura da almofada. Furo em metal mostra o anel
+  de aço nu em volta (a marca `dent` da família metal, que o renderer ignorava). `PartDestruction.units` (interactables) diz a alvenaria de uma peça; a churrasqueira
+  e a lareira da casa são de tijolo maciço assentado, e o tiro derruba tijolos onde acerta.
+
+  O fogo e a fumaça têm estilo configurável: `RendererOptions.fireStyle` (`'volumetric'`, o padrão, ou `'particles'`) vale para as partes que queimam e para os
+  lugares que um host mantém em chamas com `renderer.burnAt(key, point, radius, seconds)` / `stopBurn(key)` (mancha de combustível, zona do molotov, chão em chamas),
+  que antes a sala e o kit-defaults desenhavam com partículas por quadro. A placa de uma tábua sem veio fica dentro da tábua (girada, não invade a vizinha).
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+  - @adatechnology/game-destruction@0.31.0
+  - @adatechnology/game-destruction-three@1.7.0
+  - @adatechnology/game-audio@0.15.11
+  - @adatechnology/game-crowd@0.8.11
+  - @adatechnology/game-fluids@0.7.1
+  - @adatechnology/game-fluids-three@0.6.11
+  - @adatechnology/game-render-three@0.5.3
+  - @adatechnology/game-runtime@0.3.11
+  - @adatechnology/game-shapes@0.5.3
+  - @adatechnology/game-terrain@0.9.11
+  - @adatechnology/game-terrain-three@0.6.13
+  - @adatechnology/game-urban@0.7.7
+  - @adatechnology/game-vehicles@0.8.8
+  - @adatechnology/game-vfx-three@0.10.15
+  - @adatechnology/game-workers@0.1.11
+
+## 1.1.2
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+  - @adatechnology/game-fluids@0.7.0
+  - @adatechnology/game-destruction-three@1.6.0
+  - @adatechnology/game-audio@0.15.10
+  - @adatechnology/game-crowd@0.8.10
+  - @adatechnology/game-destruction@0.30.5
+  - @adatechnology/game-fluids-three@0.6.10
+  - @adatechnology/game-render-three@0.5.2
+  - @adatechnology/game-runtime@0.3.10
+  - @adatechnology/game-shapes@0.5.2
+  - @adatechnology/game-terrain@0.9.10
+  - @adatechnology/game-terrain-three@0.6.12
+  - @adatechnology/game-urban@0.7.6
+  - @adatechnology/game-vehicles@0.8.7
+  - @adatechnology/game-vfx-three@0.10.14
+  - @adatechnology/game-workers@0.1.10
+
+## 1.1.1
+
+### Patch Changes
+
+- Updated dependencies [20d17af]
+- Updated dependencies [db33f2b]
+- Updated dependencies [e3b2b15]
+- Updated dependencies [573f20a]
+  - @adatechnology/game-destruction@0.30.4
+  - @adatechnology/game-destruction-three@1.4.0
+  - @adatechnology/game-contracts@0.45.0
+  - @adatechnology/game-audio@0.15.9
+  - @adatechnology/game-crowd@0.8.9
+  - @adatechnology/game-fluids@0.6.14
+  - @adatechnology/game-fluids-three@0.6.9
+  - @adatechnology/game-render-three@0.5.1
+  - @adatechnology/game-runtime@0.3.9
+  - @adatechnology/game-shapes@0.5.1
+  - @adatechnology/game-terrain@0.9.9
+  - @adatechnology/game-terrain-three@0.6.11
+  - @adatechnology/game-urban@0.7.5
+  - @adatechnology/game-vehicles@0.8.6
+  - @adatechnology/game-vfx-three@0.10.13
+  - @adatechnology/game-workers@0.1.9
+
 ## 1.1.0
 
 ### Minor Changes

@@ -35,6 +35,16 @@ export function installInteractionFittings(K: Kernel, shared: Shared): void {
       I().items.push({ type: 'gate', id: g.id, floor: -1, anchor: [g.u, 1.0, g.v + sd * 0.4], range: 2.8, angle: 0.9, pieces: [p], text, action: () => togglePiece(p), noWall: true });
     });
   }
+  // ---------- the door of a piece a person walks into (a shower stall, walkInSolids): E opens and closes it, and its collider goes with it ----------
+  function walkInInteractive(): void {
+    for (const c of shared.ctx.colliders as BoxCollider[]) {
+      if (c.type !== 'walk_in_door' || typeof c.piece !== 'string') continue;
+      const g = shared.ctx.parts && shared.ctx.parts[c.piece]; if (!g) continue;
+      const def = definePiece('ix:walkin:' + c.piece, { kind: 'part', pivot: [0, 0, 0], ry: 0, parent: 'lot' }); def.inner = g; def.col = c; c.off = def.t > 0.5;
+      I().items.push({ type: 'walk_in_door', id: c.piece, floor: c.f, anchor: c.anchor as [number, number, number], range: 1.6, angle: 1.0, pieces: [def], text: () => t(def.target > 0.5 ? 'prompt.close' : 'prompt.open', { what: t('what.stallDoor') }), action: () => togglePiece(def) });
+      applyPiece(def);
+    }
+  }
   // ---------- mailbox (R20): E opens and closes the lid (part mailbox_door, registered in CTX.parts) ----------
   function mailboxInteractive(): void {
     for (const m of house().items) {
@@ -43,6 +53,19 @@ export function installInteractionFittings(K: Kernel, shared: Shared): void {
       const name = 'ix:correio:' + m.id, def = definePiece(name, { kind: 'part', pivot: [0, 0, 0], ry: 0, parent: 'lot' }); def.inner = g;
       const fx = Math.sin(m.ry || 0), fz = Math.cos(m.ry || 0), ay = (m.y || 1) + (m.h || 0.3) * 0.4;
       I().items.push({ type: 'mailbox', id: m.id, floor: -1, anchor: [m.x + fx * 0.2, ay, m.z + fz * 0.2], range: 2.2, angle: 0.7, pieces: [def], text: () => t(def.target > 0.5 ? 'prompt.close' : 'prompt.open', { what: t('what.mailbox') }), action: () => togglePiece(def), noWall: true });
+      applyPiece(def);
+    }
+  }
+  // ---------- lids of plan pieces (a hamper, the hatch of a water tank): a part with meta.lid; E lifts and lowers it, the hand on the point the lid names ----------
+  function lidsInteractive(): void {
+    const parts = shared.ctx.parts; if (!parts) return;
+    for (const m of house().items) {
+      const g = parts['lid_' + m.id]; if (!g) continue;
+      const lid = g.userData.lid as { hand?: readonly number[] } | undefined, hand = lid?.hand ?? [0, 0, 0];
+      const def = definePiece('ix:lid:' + m.id, { kind: 'part', pivot: [0, 0, 0], ry: 0, parent: 'lot' }); def.inner = g;
+      g.updateWorldMatrix(true, false);
+      const at = g.localToWorld(new K.THREE.Vector3(hand[0], hand[1], hand[2]));
+      I().items.push({ type: 'lid', id: m.id, floor: (m.floor ?? 0) as number, anchor: [at.x, at.y, at.z], range: 1.6, angle: 0.9, pieces: [def], text: () => t(def.target > 0.5 ? 'prompt.close' : 'prompt.open', { what: t('what.' + (m.type === 'water_tank' ? 'tankLid' : 'lid')) }), action: () => togglePiece(def) });
       applyPiece(def);
     }
   }
@@ -96,6 +119,6 @@ export function installInteractionFittings(K: Kernel, shared: Shared): void {
     }
     return false;
   }
-  const defined: KernelInteractionFittings = { gatesInteractive, mailboxInteractive, placeSwitches, putSwitch };
+  const defined: KernelInteractionFittings = { walkInInteractive, gatesInteractive, mailboxInteractive, lidsInteractive, placeSwitches, putSwitch };
   Object.assign(K, defined);
 }

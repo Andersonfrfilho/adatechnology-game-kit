@@ -56,20 +56,7 @@ const MOTIONS: Readonly<Record<string, (integrator: Integrator, scale: number) =
  * What does not scale today, by `<integrator> <motion>: <reading> at <s>x`, with the line that makes it so. A debt that only goes down: an entry that scales once its
  * cause is fixed fails here until it is taken out, and a new one fails until its cause is fixed (not added: see `docs/analise-arquitetura-e-validacao-2026-11.md` 10.4).
  */
-const KNOWN: Readonly<Record<string, string>> = {
-  // no weight turns a light fragment: one on its end is laid flat by `settle`, a turn of 7 times its lean a second (fragments.ts:822, :944), at any length
-  'light tip: time to tip to 85 degrees at 0.1x': 'fragments.ts:944 slerp(dt * 7): the lying-down rate is a fixed 7/s, not √(g/L)',
-  'light tip: time to tip to 85 degrees at 3x': 'fragments.ts:944 slerp(dt * 7): the lying-down rate is a fixed 7/s, not √(g/L)',
-  'light tip: time to tip to 85 degrees at 10x': 'fragments.ts:944 slerp(dt * 7): the lying-down rate is a fixed 7/s, not √(g/L)',
-  'light tip: spin at 85 degrees at 0.1x': 'fragments.ts:944 slerp(dt * 7): the lying-down rate is a fixed 7/s, not √(g/L)',
-  'light tip: spin at 85 degrees at 3x': 'fragments.ts:944 slerp(dt * 7): the lying-down rate is a fixed 7/s, not √(g/L)',
-  'light tip: spin at 85 degrees at 10x': 'fragments.ts:944 slerp(dt * 7): the lying-down rate is a fixed 7/s, not √(g/L)',
-  // after the landing: a bounce only over 0.6 m/s, a tumble of up to 1 rad/s a corner hit gives (rad/s for anything up to 20 cm), the lying flat at 7/s; none of the three alone
-  // makes the rest scale (measured with each made size-aware in turn)
-  'light fall: time to come to rest on the floor at 0.1x': 'fragments.ts:793 bounce over 0.6 m/s, :799 tumble in rad/s, :944 slerp(dt * 7)',
-  'light fall: time to come to rest on the floor at 3x': 'fragments.ts:793 bounce over 0.6 m/s, :799 tumble in rad/s, :944 slerp(dt * 7)',
-  'light fall: time to come to rest on the floor at 10x': 'fragments.ts:793 bounce over 0.6 m/s, :799 tumble in rad/s, :944 slerp(dt * 7)',
-}
+const KNOWN: Readonly<Record<string, string>> = {}
 
 /** The readings of `motion` that do not scale: each at each size, against the same at 1x, with what was measured. */
 function unscaled(integrator: Integrator, motion: string): Map<string, string> {

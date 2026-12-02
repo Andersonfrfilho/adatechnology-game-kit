@@ -336,8 +336,8 @@ export const WHEEL_READ_STRIDE = 11
 /** A dynamic body's mass properties as the kit holds them: what a part that came off takes from the chassis, what a settled crash moves. */
 export interface MassProperties {
   readonly mass: number
-  /** Moments about the principal axes of the body's frame (kg m^2). */
-  readonly inertia: Vec3
+  /** Moments about the principal axes of the body's frame (kg m^2). Omit for the moments of its shape at that mass. */
+  readonly inertia?: Vec3
   /** The new centre of mass, in the body's frame (the frame of its shape): the body's shape stays where it is in the world. Omit to keep it. */
   readonly centreOfMass?: Vec3
 }
@@ -445,6 +445,12 @@ export interface WorldDesc {
   readonly penetrationSlop?: number
   /** Most (m) the position solver moves two bodies apart per iteration: how fast what was made inside something comes out of it (a launch is that speed at most). */
   readonly maxPushOut?: number
+  /**
+   * The shortest step (s) a fixed step is cut into while an awake body turns into a moving body it touches by more than its thinnest part in one
+   * (`SHORTEST_TURN_STEP`, 1/960): a contact is solved where the bodies stood at the start of the step, so a book on the shelf of a bookcase going over was held
+   * where the shelf had been, inside it. As many steps as the turn asks, none shorter than this; the fixed step or longer turns it off.
+   */
+  readonly shortestTurnStep?: number
   /** Coulomb static/dynamic friction per body (§12): a body whose foot moves against what it touches slower than this (m/s) holds with the static coefficient. */
   readonly slipSpeed?: number
   /** Report only contacts that closed faster than this (m/s), and at most `maxContacts` per step. */

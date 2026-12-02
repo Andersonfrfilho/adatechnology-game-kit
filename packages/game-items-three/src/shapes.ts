@@ -116,9 +116,13 @@ const dish: Drawer = (c) => {
   return k.G(k.mesh(k.cyl(0.5, 0.35, h, seg(c, 16)), k.plastic(c.color), [0, 0, 0], [0, 0, 0], [w, 1, d]))
 }
 
+/** Height of the inside floor of a `cup` above its base, as a share of its height: where what it holds starts. */
+export const CUP_FLOOR_SHARE = 0.06
+
 const cup: Drawer = (c) => {
   const { k, w, h, d } = c
-  const profile: Array<[number, number]> = [[0, -h / 2], [0.38, -h / 2], [0.5, h / 2], [0.44, h / 2], [0.33, -h / 2 + h * 0.06], [0, -h / 2 + h * 0.06]]
+  const floor = -h / 2 + h * CUP_FLOOR_SHARE
+  const profile: Array<[number, number]> = [[0, -h / 2], [0.38, -h / 2], [0.5, h / 2], [0.44, h / 2], [0.33, floor], [0, floor]]
   return k.G(k.mesh(k.lathe(profile, seg(c, 14)), k.plastic(c.color), [0, 0, 0], [0, 0, 0], [w, 1, d]))
 }
 

@@ -76,6 +76,7 @@ export type {
   WeaponSampleOptions,
 } from './audio'
 export { buildProp, weaponProp, BODY_ACTIONS } from './props'
+export { buildBodyActionModel } from './body-action-models'
 export type { WeaponProp } from './props'
 export { buildItemWeaponModel, buildThrowableModel, buildWeaponModel, defaultWeaponProps, hasThrowableModel, itemModelOfWeapon, registerWeaponItemModel } from './weapon-item-model'
 export type { WeaponItemModel, WeaponModelDef, WeaponProps } from './weapon-item-model'

@@ -1,21 +1,23 @@
 import type * as THREE_NS from 'three'
-import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
+import type { HandPose, HandTargets, HoldFrame } from '@adatechnology/game-contracts'
 
 import type { HandAnchor } from './hand-hold'
 
 /**
  * Where a body holds a tool in a view that shows the body (third person), in the frame the host lends (`ModuleHost.holdFrame`: the pocket of the right shoulder, -z the aim, x right, y up).
- * Metres of a grown body; the tool is drawn at its real size.
+ * Metres of a grown body whose arm reaches `reach`; a body that reaches less far or farther (`HoldFrame.reach`) holds every grip here in proportion. The tool is drawn at its real size.
  */
 export const BODY_HOLD = {
+  /** How far a grown body's arm reaches, from the shoulder joint to the middle of the palm (the body the grips below are measured on; a frame that lends no `reach` is this one). */
+  reach: 0.593,
   /** With no body to lend the frame: the pocket of the right shoulder from the eye, in the eye's yaw frame (right, up, back). */
   eyeToPocket: [0.2, -0.275, 0.17],
   /** A shouldered gun's bore runs this far above the shoulder pocket (the cheek on the comb). */
   boreAbove: 0.05,
   /** A handgun's (or a short two-hand gun's) grip: toward the middle of the chest, a little low, at the reach of bent arms. */
-  handgunGrip: [-0.15, -0.04, -0.42],
-  /** A one-hand tool's grip: low in front of the body, the elbow bent. */
-  toolGrip: [0.02, -0.34, -0.3],
+  handgunGrip: [-0.13, -0.05, -0.4],
+  /** A one-hand tool's grip: its guard ahead of the body and out of the right hip (a blade at the hip went into it), the elbow bent. */
+  toolGrip: [0.06, -0.26, -0.38],
   /** A gun in each hand: each grip ahead of its own shoulder, a little in and low, the arms out at the aim (the left one is the mirror, in the left shoulder's frame). */
   dualGrip: [0, -0.06, -0.44],
   /** A tool at least this long, held by two hands, is shouldered (its stock in the pocket). */
@@ -29,7 +31,7 @@ export const BODY_HOLD = {
   /** The farthest apart two hands hold a long gun (a support hand past it slides back along the gun, toward the grip). */
   supportSpan: 0.5,
   /** A gun carried at the hip (`carry: 'hip'`): its rear grip low at the right hip, a little ahead of it. */
-  hipGrip: [0.25, -0.5, -0.24],
+  hipGrip: [0.2, -0.4, -0.24],
   /**
    * A tool put away against the body to free its hand (a magazine changed with a tool in each hand): tucked in the front of the belt on its own side, muzzle down and grip forward, its
    * grip here in the frame of the shoulder pocket (the left one mirrored).
@@ -44,7 +46,7 @@ export type BodyHoldPlacement = {
   /** The group the viewmodel moves (its `holder` child carries the model). */
   readonly hand: THREE_NS.Object3D
   readonly holder: THREE_NS.Object3D
-  readonly frame: HandPose
+  readonly frame: HoldFrame
   /** The rear end of the model along its barrel (model x), metres. */
   readonly rear: number
   readonly lengthMetres: number
@@ -58,6 +60,9 @@ export type BodyHoldPlacement = {
   /** The tool in the left hand, in the frame of the left shoulder: the grip is at the mirror of the right hand's (`right` is then the anchor the left hand holds). */
   readonly mirror?: boolean
 }
+
+/** How much nearer (or farther) than a grown body's this body holds a grip: its arm's reach against the one the grips are measured on. */
+export const reachScale = (frame: HoldFrame): number => (frame.reach ?? BODY_HOLD.reach) / BODY_HOLD.reach
 
 const scratch = { a: null as THREE_NS.Vector3 | null, b: null as THREE_NS.Vector3 | null, euler: null as THREE_NS.Euler | null }
 
@@ -77,8 +82,9 @@ export const placeOnBody = (placement: BodyHoldPlacement): void => {
     hand.updateMatrixWorld(true)
     if (!placement.right) return
     const grip = hand.worldToLocal(placement.right.part.localToWorld(scratch.a.copy(placement.right.offset)))
-    if (-grip.z <= BODY_HOLD.shoulderGripMax && -grip.z >= BODY_HOLD.shoulderGripMin) return
-    holder.position.z += -grip.z - BODY_HOLD.shoulderGripTo
+    const scale = reachScale(frame)
+    if (-grip.z <= BODY_HOLD.shoulderGripMax * scale && -grip.z >= BODY_HOLD.shoulderGripMin * scale) return
+    holder.position.z += -grip.z - BODY_HOLD.shoulderGripTo * scale
     hand.updateMatrixWorld(true)
     return
   }
@@ -91,15 +97,15 @@ export const placeOnBody = (placement: BodyHoldPlacement): void => {
   if (!placement.right) return
   // a short gun with a support hand is held like a handgun, in the middle of the chest, not low like a one-hand tool
   const grip = placement.grip ?? (placement.handgun || placement.left ? BODY_HOLD.handgunGrip : BODY_HOLD.toolGrip)
-  const want = scratch.a.set(placement.mirror ? -grip[0] : grip[0], grip[1], grip[2]).applyQuaternion(hand.quaternion).add(hand.position)
+  const want = scratch.a.set(placement.mirror ? -grip[0] : grip[0], grip[1], grip[2]).multiplyScalar(reachScale(frame)).applyQuaternion(hand.quaternion).add(hand.position)
   const now = placement.right.part.localToWorld(scratch.b.copy(placement.right.offset))
   hand.position.add(want.sub(now))
   hand.updateMatrixWorld(true)
 }
 
-/** A gun carried at the hip: level-ish ahead (the aim's pitch partly), its rear grip at `BODY_HOLD.hipGrip`. */
-const placeAtHip = (placement: BodyHoldPlacement): void => {
-  const { THREE, hand, holder } = placement
+/** A gun carried at the hip: level-ish ahead (the aim's pitch partly), its rear grip at `grip` (by default `BODY_HOLD.hipGrip`), scaled by the body's arm reach. */
+const placeAtHip = (placement: BodyHoldPlacement, grip: readonly [number, number, number] = BODY_HOLD.hipGrip): void => {
+  const { THREE, hand, holder, frame } = placement
   scratch.a ??= new THREE.Vector3()
   scratch.b ??= new THREE.Vector3()
   scratch.euler ??= new THREE.Euler()
@@ -108,7 +114,7 @@ const placeAtHip = (placement: BodyHoldPlacement): void => {
   holder.position.set(0, 0, 0)
   hand.updateMatrixWorld(true)
   if (!placement.right) return
-  const want = scratch.a.set(...BODY_HOLD.hipGrip).applyQuaternion(hand.quaternion).add(hand.position)
+  const want = scratch.a.set(...grip).multiplyScalar(reachScale(frame)).applyQuaternion(hand.quaternion).add(hand.position)
   const now = placement.right.part.localToWorld(scratch.b.copy(placement.right.offset))
   hand.position.add(want.sub(now))
   hand.updateMatrixWorld(true)
@@ -143,7 +149,7 @@ export const createEyeFrame = (THREE: typeof THREE_NS, camera: THREE_NS.Camera, 
 const stowScratch = { euler: null as THREE_NS.Euler | null, yaw: null as THREE_NS.Quaternion | null, turn: null as THREE_NS.Quaternion | null, a: null as THREE_NS.Vector3 | null, b: null as THREE_NS.Vector3 | null }
 
 /** Puts a tool away against the body (`BODY_HOLD.stowGrip`): turned with the body (its yaw only), muzzle down, the grip where the hand left it. `mirror` for the left side. */
-export const placeStowed = (placement: { readonly THREE: typeof THREE_NS; readonly hand: THREE_NS.Object3D; readonly holder: THREE_NS.Object3D; readonly frame: HandPose; readonly anchor: HandAnchor | null; readonly mirror?: boolean }): void => {
+export const placeStowed = (placement: { readonly THREE: typeof THREE_NS; readonly hand: THREE_NS.Object3D; readonly holder: THREE_NS.Object3D; readonly frame: HoldFrame; readonly anchor: HandAnchor | null; readonly mirror?: boolean }): void => {
   const { THREE, hand, holder, frame, anchor } = placement
   stowScratch.euler ??= new THREE.Euler()
   stowScratch.yaw ??= new THREE.Quaternion()
@@ -160,7 +166,7 @@ export const placeStowed = (placement: { readonly THREE: typeof THREE_NS; readon
   hand.updateMatrixWorld(true)
   if (!anchor) return
   const grip = BODY_HOLD.stowGrip
-  const want = stowScratch.a.set(placement.mirror ? -grip[0] : grip[0], grip[1], grip[2]).applyEuler(stowScratch.euler.set(0, yaw, 0, 'YXZ')).add(hand.position)
+  const want = stowScratch.a.set(placement.mirror ? -grip[0] : grip[0], grip[1], grip[2]).multiplyScalar(reachScale(frame)).applyEuler(stowScratch.euler.set(0, yaw, 0, 'YXZ')).add(hand.position)
   const now = anchor.part.localToWorld(stowScratch.b.copy(anchor.offset))
   hand.position.add(want.sub(now))
   hand.updateMatrixWorld(true)

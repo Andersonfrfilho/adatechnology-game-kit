@@ -76,7 +76,7 @@ describe('case furniture is a box of boards', () => {
     expect(w.state(id)!.groups.length).toBe(1)
   })
 
-  it('a blow on the side breaks that board where it lands, into thin MDF slabs and lumps; the rest of the case stays', () => {
+  it('a blow on the side breaks that board where it lands, into thin MDF plates cracked out from the hit and lumps; the rest of the case stays', () => {
     const { spec } = made('sideboard')
     const side = spec.parts.find((p) => p.id.endsWith('_side_r'))!
     const w = createDestruction({ seed: 3 })
@@ -91,14 +91,11 @@ describe('case furniture is a box of boards', () => {
     // every piece of the board is as thin as the board: no block
     for (const f of fracture!.fragments) expect(Math.min(...f.size)).toBeLessThanOrEqual(0.0181)
     expect(fracture!.fragments.some((f) => f.shape === 'chunk')).toBe(true)
-    // the slabs meet where it was hit: each slab has a corner within a few cm of the point
-    const slabs = fracture!.fragments.filter((f) => f.shape === 'slab')
-    expect(slabs.length).toBeGreaterThanOrEqual(3)
-    for (const s of slabs) {
-      // the board is not turned, so a slab's size is along the axes of the case (x across the board)
-      const gap = (axis: number) => Math.max(0, Math.abs(s.center[axis]! - point[axis]) - s.size[axis]! / 2)
-      expect(Math.hypot(gap(1), gap(2))).toBeLessThan(0.01)
-    }
+    // the board cracks out from where it was hit into irregular plates, never into straight-cut slabs: the first ring of plates lies round the point
+    expect(fracture!.fragments.filter((f) => f.shape === 'slab')).toHaveLength(0)
+    const plates = fracture!.fragments.filter((f) => f.shape === 'shard')
+    expect(plates.length).toBeGreaterThanOrEqual(3)
+    expect(Math.min(...plates.map((f) => Math.hypot(f.center[1]! - point[1], f.center[2]! - point[2])))).toBeLessThan(0.2)
     const broken = w.state(id)!.parts.filter((p) => p.status === 'broken').map((p) => p.id)
     expect(broken).toEqual([side.id])
   })

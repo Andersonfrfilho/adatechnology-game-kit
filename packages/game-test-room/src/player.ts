@@ -83,6 +83,9 @@ export interface PlayerSlam {
   readonly direction: Vec3
 }
 
+/** How far the view may turn (`Player.setLookLimit`): a seat keeps it toward its facing, and lying down above the chest. */
+export type LookLimit = { readonly yaw: number; readonly range: number; readonly pitchMin?: number; readonly pitchMax?: number }
+
 export interface Player {
   readonly yaw: number
   readonly pitch: number
@@ -113,8 +116,10 @@ export interface Player {
   readonly engine: boolean
   toggleFly(): boolean
   setFly(enabled: boolean): void
-  /** Whether the player is crouched (a crouch key tapped or held): the eye sinks and the walk slows. */
+  /** Whether the player is crouched (a crouch key tapped or held, or the body stoops to work something low): the eye sinks and the walk slows. */
   readonly crouching: boolean
+  /** The body stoops (crouches) while `on`, to reach something low with the hand (a stove's knob, a washing machine's panel), and stands up again after. */
+  stoop(on: boolean): void
   /** Held keys, by `KeyboardEvent.code`. */
   keys: ReadonlySet<string>
   update(dt: number): void
@@ -137,8 +142,8 @@ export interface Player {
   setSeated(seated: boolean): void
   /** Lowers the eye by this many metres, eased (bending over something low); 0 stands up. */
   setBend(metres: number): void
-  /** Keeps the view within `range` radians of `yaw`; null frees it. */
-  setLookLimit(limit: { readonly yaw: number; readonly range: number } | null): void
+  /** Keeps the view within `range` radians of `yaw`, and the pitch between `pitchMin` and `pitchMax` when given; null frees it. */
+  setLookLimit(limit: LookLimit | null): void
   /** The floor offset the player tried to walk (keys, `moveBy`, `walk`) since the last call, blocked or not; the call resets it. */
   takeWish(): [number, number]
   /** Walk by hand (tests): moves the player `forward` and `right` metres along its facing. */
@@ -210,7 +215,8 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   const isCrouchHeld = (): boolean => crouchKeys.some((code) => keys.has(code))
   let crouchLatched = false
   let crouchPress: { held: number; latched: boolean } | null = null
-  const isCrouched = (): boolean => crouchLatched || isCrouchHeld()
+  let stooping = false
+  const isCrouched = (): boolean => crouchLatched || isCrouchHeld() || stooping
   const pressCrouch = (code: string): void => {
     if (crouchKeys.includes(code) && !isCrouchHeld()) crouchPress = { held: 0, latched: crouchLatched }
   }
@@ -276,14 +282,14 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   let holdTimer: ReturnType<typeof setTimeout> | null = null
 
   let walkHeld = false
-  let lookLimit: { readonly yaw: number; readonly range: number } | null = null
+  let lookLimit: LookLimit | null = null
   const look = (dx: number, dy: number): void => {
     yaw -= dx * LOOK
     if (lookLimit) {
       const off = Math.atan2(Math.sin(yaw - lookLimit.yaw), Math.cos(yaw - lookLimit.yaw))
       yaw = lookLimit.yaw + Math.max(-lookLimit.range, Math.min(lookLimit.range, off))
     }
-    pitch = Math.max(-1.5, Math.min(1.5, pitch - dy * LOOK))
+    pitch = Math.max(lookLimit?.pitchMin ?? -1.5, Math.min(lookLimit?.pitchMax ?? 1.5, pitch - dy * LOOK))
   }
   const onLockChange = (): void => {
     locked = document.pointerLockElement === o.dom
@@ -496,6 +502,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     get crouching() {
       return isCrouched()
     },
+    stoop: (on) => void (stooping = on),
     keys,
     knock(next) {
       if (locomotion.seated) return

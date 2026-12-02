@@ -1,5 +1,121 @@
 # @adatechnology/game-weather-three
 
+## 0.6.19
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-render-three@0.5.9
+  - @adatechnology/game-weather@0.3.38
+
+## 0.6.18
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+  - @adatechnology/game-vfx@0.21.0
+  - @adatechnology/game-contracts@0.52.0
+  - @adatechnology/game-weather@0.3.37
+  - @adatechnology/game-render-three@0.5.8
+
+## 0.6.17
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+  - @adatechnology/game-render-three@0.5.7
+  - @adatechnology/game-weather@0.3.36
+
+## 0.6.16
+
+### Patch Changes
+
+- Updated dependencies [e413bdc]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-render-three@0.5.6
+  - @adatechnology/game-weather@0.3.35
+
+## 0.6.15
+
+### Patch Changes
+
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-render-three@0.5.5
+  - @adatechnology/game-weather@0.3.34
+
+## 0.6.14
+
+### Patch Changes
+
+- Updated dependencies [991b2e8]
+  - @adatechnology/game-vfx@0.20.0
+
+## 0.6.13
+
+### Patch Changes
+
+- Updated dependencies [3421cd0]
+  - @adatechnology/game-vfx@0.19.0
+
+## 0.6.12
+
+### Patch Changes
+
+- Updated dependencies [872bbaa]
+- Updated dependencies [1a70d56]
+  - @adatechnology/game-vfx@0.18.0
+  - @adatechnology/game-contracts@0.48.0
+  - @adatechnology/game-render-three@0.5.4
+  - @adatechnology/game-weather@0.3.33
+
+## 0.6.11
+
+### Patch Changes
+
+- Updated dependencies [af6b0b0]
+  - @adatechnology/game-vfx@0.17.0
+
+## 0.6.10
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+  - @adatechnology/game-render-three@0.5.3
+  - @adatechnology/game-weather@0.3.32
+
+## 0.6.9
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+  - @adatechnology/game-render-three@0.5.2
+  - @adatechnology/game-weather@0.3.31
+
+## 0.6.8
+
+### Patch Changes
+
+- Updated dependencies [573f20a]
+  - @adatechnology/game-contracts@0.45.0
+  - @adatechnology/game-render-three@0.5.1
+  - @adatechnology/game-weather@0.3.30
+
 ## 0.6.7
 
 ### Patch Changes

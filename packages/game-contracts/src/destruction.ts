@@ -101,6 +101,11 @@ export interface PartSpec {
     liters: number
     pressurized?: boolean
     /**
+     * Dynamic viscosity of the fluid, mPa·s (water 1, shampoo about 5000): a thick liquid runs out of a hole slower, the flow turning laminar past about 800
+     * (`holeRate`). Default 1.
+     */
+    viscosity?: number
+    /**
      * Object-local direction the fluid leaves through a hole (the `leak` event's `direction`), for a fluid that does not spray back out of the hole
      * but runs down through it: the water on a roof membrane goes `[0, -1, 0]` into the floor below. Default: out of the hole (its normal).
      */
@@ -174,6 +179,11 @@ export interface PartSpec {
   /** Masonry made of units (bricks, blocks, panels): fragments of a breach or a fracture are the size of one unit, laid in `bond`. */
   units?: PartUnits
   /**
+   * The solids the part is made of, in its own space (the boards of a cabinet, the cushions and frame of a sofa, the courses of a brick barbecue), when it is more
+   * than the one box of `shape`: when it breaks, its fragments are cut out of these solids, each from its own, never out of the air between them. Default: the whole `shape`.
+   */
+  solids?: readonly PartSolid[]
+  /**
    * Opts the part into damage stages (`PartState.stage`, `stage` events). Through damage (through holes, blunt and explosive damage) within
    * `radius` metres of a point that adds up to `area` square metres opens the part: stage 2, the part stays with an opening.
    */
@@ -193,12 +203,15 @@ export interface TunedMassDamper {
   damping?: number
 }
 
-/** A coat over a part's core. `faces` says on which side(s) of the part's thinnest axis it lies (`'+'` and `'-'` are the local +/- directions). */
+/**
+ * A coat over a part's core. `faces` says on which side(s) of the part's thinnest axis it lies (`'+'` and `'-'` are the local +/- directions), or
+ * `'all'` for a coat over every face of the part (the cover of a cushion, the skin of a ball).
+ */
 export interface SurfaceLayer {
   material: MaterialId
   /** Metres. */
   thickness: number
-  faces: 'both' | '+' | '-'
+  faces: 'both' | '+' | '-' | 'all'
 }
 
 /** Rebar of a concrete part. Plates get two perpendicular grids at mid thickness, long members (columns, beams) bars along their length. */
@@ -277,6 +290,12 @@ export interface GroundLoss {
 }
 
 /** Size of one masonry unit in the part's axes (`size[2]` is along the part's thinnest axis, clamped to it) and how rows are laid. */
+/** One solid a part is made of (`PartSpec.solids`): a box in the part's own space, along its axes. */
+export interface PartSolid {
+  center: Vec3
+  size: Vec3
+}
+
 export interface PartUnits {
   size: Vec3
   bond: 'running' | 'stack'
@@ -661,6 +680,12 @@ export interface PartSettlement {
   from: Vec3
   to: Vec3
   drop: number[]
+  /**
+   * How the part's section turned at each of those points (rotation vector, radians, object-local), when it did: a point beside the line goes down by the drop at its
+   * place along it and by this turn times its distance from the line, so a board twisted along its length has one edge lower than the other and meets the board
+   * beside it. Without it every point of a section goes down the same.
+   */
+  turn?: Vec3[]
 }
 
 export interface PartState {
@@ -806,6 +831,8 @@ export interface JointState {
   openedBy?: 'break' | 'tool' | 'part_lost'
   /** The spec's `JointSpec.tears`: `a` hangs from `b` only while `b` stands. */
   tears?: boolean
+  /** Opened by a cut the steel still holds across (`yield` event): the hinge's point and lean (object frame) and the moment it holds, N·m. */
+  yields?: { point: Vec3; toward: Vec3; moment: number }
 }
 
 export interface ObjectState {
@@ -853,6 +880,11 @@ export interface Fragment {
   inner?: boolean
   /** Whole units of a wall of laid units, come off at their joints (bricks, not a broken face): the renderer draws them in the unit's colour. */
   unit?: boolean
+  /**
+   * The fragment's own outline across its x and y, in shares of its size (-0.5 to 0.5), drawn through its z: a piece of a plate that broke along its cracks falls as
+   * the piece it was, not as a box or a shard of any shape.
+   */
+  outline?: readonly (readonly [number, number])[]
 }
 
 export interface FragmentMark {
@@ -877,6 +909,12 @@ export type DestructionEvent =
   | (EventBase & { type: 'dent'; part: string; dent: Dent; worldPoint: Vec3 })
   /** A thin ductile plate bent by `angle` more radians about `hinge` (`PartState.bend` holds the total). */
   | (EventBase & { type: 'bend'; part: string; hinge: BendHinge; angle: number; worldPoint: Vec3 })
+  /**
+   * The steel still holds across a cut that let what stood above `part` go (the bars of a reinforced member, the strip left of a holed tube): a plastic hinge at `point`
+   * (world) on `joint`, giving way under more than `moment` N·m, what it holds leaning `toward` (world, horizontal). Sent again with the moment that is left each time the
+   * steel loses more (a bar shot through, another hole), and with 0 when nothing holds any more.
+   */
+  | (EventBase & { type: 'yield'; part: string; joint: string; point: Vec3; toward: Vec3; moment: number })
   /** `powder`: the part's loose dry contents (`PartSpec.powder`), which puff out of the hole. */
   | (EventBase & { type: 'hole'; part: string; hole: Hole; worldPoint: Vec3; exitPoint?: Vec3; powder?: { color: number }; /** Joules the round still carries out of the part, when the part knows. */ energyLeft?: number; /** The surface normal at `worldPoint` in world space (facing the round), when the part knows its drawn surface. */ worldNormal?: Vec3; /** Which way the round was going, in world space (unit), when the part knows. */ direction?: Vec3 })
   | (EventBase & { type: 'crack'; part: string; crack: Crack; worldPoint: Vec3 })
@@ -925,7 +963,8 @@ export type DestructionEvent =
   /** A group with structural parts lost every anchored part (an anchored part exists in the object): it falls. Reported once per group. */
   | (EventBase & { type: 'collapse'; parts: string[]; mass: number })
   /** The outer coat of a layered part came off at `point` (`layer` indexes `PartSpec.layers`; `area` in m²); `layer` -1 is a crater in the bare core (`MaterialHit.crater`). */
-  | (EventBase & { type: 'spall'; part: string; layer: number; point: Vec3; area: number })
+  /** `normal`: world outward normal of the face the coat came off when that face is across a thick axis (a part covered all round); without it the face is one across the thin axis, found from the drawn box. */
+  | (EventBase & { type: 'spall'; part: string; layer: number; point: Vec3; area: number; normal?: Vec3 })
   /**
    * A staged part changed stage. At stage 2 `opening` is where the breach is and `fragments` the unit-sized pieces that came out (the part is not
    * removed: draw the fragments and cut the opening, do not hide the part). Stage 3 follows a `fracture` or a `collapse`.
@@ -937,8 +976,10 @@ export type DestructionEvent =
    * With `torn`, nothing left the part but what a blow tore off its face (splinters of wood, lumps of MDF): the hole and the marks around it stay drawn.
    * With `units`, a blast knocked many units out at once: each one's box (`center` in world space, `size` in the part's axes, turned by `rotation`), and
    * `center` and `size` are the box around them all.
+   * With `severed`, the part is cut through: nothing of it is left on the side of the plane through `point` (world space) that `normal` (world space) faces;
+   * draw it cut there (the drawn part past the plane goes, the section is closed), as its solids are.
    */
-  | (EventBase & { type: 'chip'; part: string; center: Vec3; size: Vec3; rotation: Quat; fragments: readonly Fragment[]; torn?: true; units?: readonly { center: Vec3; size: Vec3 }[] })
+  | (EventBase & { type: 'chip'; part: string; center: Vec3; size: Vec3; rotation: Quat; fragments: readonly Fragment[]; torn?: true; units?: readonly { center: Vec3; size: Vec3 }[]; severed?: { point: Vec3; normal: Vec3 } })
   /** A part embedded in `host` (`PartSpec.hostedIn`) lies in a hole of it now: it shows (once per part). */
   | (EventBase & { type: 'reveal'; part: string; host: string })
   /** Rebar of a reinforced part is bare: segments in world space. Empty `bars` means the cage is gone. */

@@ -11,6 +11,12 @@ export interface HandPose {
   quaternion: [number, number, number, number]
 }
 
+/** Where a body holds a tool (`ModuleHost.holdFrame`): the pocket of a shoulder turned to the aim, and how far that arm reaches. */
+export interface HoldFrame extends HandPose {
+  /** The length of that arm from the shoulder joint to the middle of the palm, stretched (metres of the world). Absent, a grown body's. */
+  readonly reach?: number
+}
+
 /**
  * What a tool in the hands asks of the hands that hold it (a weapon asks for a grip on its grip and handguard, a carried item for a hand under it). A side left out or null is not held:
  * the hand stays in its rest stance. Nothing here knows what the tool is.
@@ -43,6 +49,14 @@ export interface HandTargets {
 /** Read every frame by whoever draws the arms; answers null while nothing is held. */
 export type HandTargetSource = () => HandTargets | null
 
+/**
+ * Told every frame, after the arms reached for the targets, where the hands really are (world space, `HandPose`): an arm stops where a person's stops (the wrist turns only so far, the
+ * elbow folds only so far), so a hand may end short of its target or turned from it. A tool held rigid in that hand (a knife, a bat, a spanner) is moved with it, its grip staying in the
+ * palm, and the next read of the source answers the targets of the tool where it now is (the other hand comes to it). A side left out was not drawn. Answers whether the tool moved: only
+ * then are the targets read again and the arms reach again (a gun keeps its aim and never moves; a blade in a hand that came to its grip does not either).
+ */
+export type HandSeat = (reached: { readonly R?: HandPose | null; readonly L?: HandPose | null }) => boolean
+
 /** The muzzle of the tool in the hands as it is drawn now (world space): where a shot's flash and tracer leave, and which way the barrel points. */
 export interface MuzzlePose {
   readonly position: Vec3
@@ -67,3 +81,9 @@ export type MuzzleSource = (hand?: ToolHand) => MuzzlePose | null
  * it never goes into a wall, and the gun and the arms are framed by the lens chosen for them. Seen from outside (third person) nothing is on it.
  */
 export const FIRST_PERSON_LAYER = 9
+
+/**
+ * The `userData` flag of the part of a drawn thing that is its carry handle (a bucket's bail, a jerrycan's or a toolbox's handle): a hand takes the thing there and carries it
+ * hanging (`gripOnHandle` of game-player). The model that draws the thing sets it; the host finds it in the drawing.
+ */
+export const CARRY_HANDLE_TAG = 'carryHandle'

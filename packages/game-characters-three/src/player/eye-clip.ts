@@ -6,19 +6,14 @@ export type EyeClip = {
 }
 
 export type EyeClipOptions = {
-  /** What is cut: the trunk (torso, shoulders, arms, hips). The legs stay whole, as a person looking down sees them. */
+  /** What is cut: the whole body below the head (trunk, arms, hips and legs), each part only where the cuts take it. */
   readonly roots: readonly THREE_NS.Object3D[]
-  /** The eye socket the first-person camera sits at. */
-  readonly eye: THREE_NS.Object3D
-  /** The object whose +z is the body's front (the upper body, so a lean or a lie turns the plane with it). */
-  readonly front: THREE_NS.Object3D
-  /** Metres behind the eye the plane stands (0: at the eyes): what is in front of it shows, the shoulders and the back do not. */
-  readonly behind: number
   /**
-   * What only the lens cuts: the legs, whole otherwise. Any part of the body (these and the trunk) closer to the camera than its near plane plus `nearMargin` is not
-   * drawn for it: the near plane would slice it into a sliver across the view (a thigh seen edge-on as a thin line from the middle of the screen down).
+   * The joint the head turns on (the top of the neck). With the camera it bounds what a real head hides from its own eyes: what lies behind the line from the eye
+   * down to this joint (the tops of the shoulders, the collar, the back) is not drawn; what lies ahead of it and below (the chest, the belly, the hips, the legs)
+   * is. Its +x is the head's side to side, its +z the way the face looks.
    */
-  readonly lensRoots?: readonly THREE_NS.Object3D[]
+  readonly neck: THREE_NS.Object3D
   /** Metres past the camera's near plane the lens cut stands (default `LENS_MARGIN`). */
   readonly nearMargin?: number
 }
@@ -35,50 +30,47 @@ const isDrawable = (object: THREE_NS.Object3D): boolean => {
 }
 
 /**
- * Cuts the body at a plane just behind the eyes, for one camera: what a real head hides from its own eyes (the tops of the shoulders, the collar, the
- * back) is not drawn, so a look down shows the front of the chest and the legs instead of the shirt seen from above as a ring around the camera. The plane
- * goes on the materials only while that camera draws them (`clippingPlanes`, world space) and comes off after, so shadows, mirrors and the third person
- * keep the whole body. The renderer's `localClippingEnabled` is switched on the first time: it takes effect from the next frame. A second cut, at the lens
- * (`lensRoots`), keeps every part of the body out of the camera's near plane: a leg the eye stands right over never shows as a sliver across the view.
+ * Cuts the body for one camera, the first-person one, so its own eyes see it whole: what a real head hides from them (the tops of the shoulders, the collar, the
+ * back) is not drawn, the chest, the belly, the hips, the legs and the feet are. The head cut is a plane through the camera itself and the neck joint: a plane
+ * that holds the camera is seen edge-on from it, so no line of sight ever enters a part through the cut and the body never shows its inside (an open trunk, the
+ * tops of the thighs as discs, a crust of shirt). A second cut, at the lens, keeps every part out of the camera's near plane: a leg the eye stands right over
+ * never shows as a sliver across the view. The planes go on the materials only while that camera draws them (`clippingPlanes`, world space) and come off after,
+ * so shadows, mirrors and the third person keep the whole body. The renderer's `localClippingEnabled` is switched on the first time: it takes effect from the
+ * next frame.
  */
 export const createEyeClip = (THREE: Three, options: EyeClipOptions): EyeClip => {
   let isCutting = false
   let viewCamera: THREE_NS.Object3D | null = null
-  const plane = new THREE.Plane()
+  const head = new THREE.Plane()
   const lens = new THREE.Plane()
-  const trunkPlanes = [plane, lens]
-  const lensPlanes = [lens]
-  const eyeAt = new THREE.Vector3()
-  const front = new THREE.Vector3()
-  const lensAt = new THREE.Vector3()
+  const planes = [head, lens]
+  const cameraAt = new THREE.Vector3()
+  const neckAt = new THREE.Vector3()
+  const down = new THREE.Vector3()
+  const side = new THREE.Vector3()
+  const face = new THREE.Vector3()
+  const normal = new THREE.Vector3()
   const forward = new THREE.Vector3()
   const margin = options.nearMargin ?? LENS_MARGIN
   const place = (camera: THREE_NS.Object3D): void => {
-    options.eye.getWorldPosition(eyeAt)
-    front.set(0, 0, 1).transformDirection(options.front.matrixWorld)
-    plane.setFromNormalAndCoplanarPoint(front, eyeAt.addScaledVector(front, -options.behind))
+    camera.getWorldPosition(cameraAt)
+    options.neck.getWorldPosition(neckAt)
+    side.set(1, 0, 0).transformDirection(options.neck.matrixWorld)
+    face.set(0, 0, 1).transformDirection(options.neck.matrixWorld)
+    // the line from the eye down to the neck joint; a camera standing on the joint itself takes the head's own down
+    down.subVectors(neckAt, cameraAt)
+    if (down.lengthSq() < 1e-8) down.set(0, -1, 0).transformDirection(options.neck.matrixWorld)
+    normal.crossVectors(down, side).normalize()
+    if (normal.dot(face) < 0) normal.negate()
+    head.setFromNormalAndCoplanarPoint(normal, cameraAt)
     // the lens cut: what lies nearer the camera than its near plane and the margin, along where it looks
-    camera.getWorldPosition(lensAt)
     camera.getWorldDirection(forward)
     const near = (camera as THREE_NS.Object3D & { near?: number }).near ?? 0
-    lens.setFromNormalAndCoplanarPoint(forward, lensAt.addScaledVector(forward, near + margin))
+    lens.setFromNormalAndCoplanarPoint(forward, cameraAt.addScaledVector(forward, near + margin))
   }
-  const drawablesOf = (roots: readonly THREE_NS.Object3D[]): Drawable[] => {
-    const drawables: Drawable[] = []
-    for (const root of roots) root.traverse((object) => isDrawable(object) && drawables.push(object))
-    return drawables
-  }
-  const materialsOf = (drawable: Drawable): THREE_NS.Material[] => (drawable.material ? (Array.isArray(drawable.material) ? drawable.material : [drawable.material]) : [])
-  const trunk = drawablesOf(options.roots)
-  const lensOnly = drawablesOf(options.lensRoots ?? [])
-  // a material the trunk shares with the legs (the trousers) is drawn by three.js with the clipping it was last given while it stays the current material:
-  // the legs drawn right after the hips would take the hips' cut. The legs get their own copy of it.
-  const trunkMaterials = new Set(trunk.flatMap(materialsOf))
-  for (const drawable of lensOnly) {
-    const own = materialsOf(drawable).map((material) => (trunkMaterials.has(material) ? material.clone() : material))
-    if (drawable.material) drawable.material = Array.isArray(drawable.material) ? own : own[0]!
-  }
-  const clipFor = (drawable: Drawable, planes: THREE_NS.Plane[]): void => {
+  const drawables: Drawable[] = []
+  for (const root of options.roots) root.traverse((object) => isDrawable(object) && drawables.push(object))
+  for (const drawable of drawables) {
     const previousBefore = drawable.onBeforeRender
     const previousAfter = drawable.onAfterRender
     let saved: Saved[] = []
@@ -97,8 +89,6 @@ export const createEyeClip = (THREE: Three, options: EyeClipOptions): EyeClip =>
       saved = []
     }
   }
-  for (const drawable of trunk) clipFor(drawable, trunkPlanes)
-  for (const drawable of lensOnly) clipFor(drawable, lensPlanes)
 
   return {
     setView(mode, camera) {

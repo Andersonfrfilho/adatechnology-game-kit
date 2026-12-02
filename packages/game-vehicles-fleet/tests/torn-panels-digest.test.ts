@@ -19,8 +19,18 @@ const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_fron
    shorter and the dash compact, so its torn doors carry less of it (956 to 940 nodes). Retaken when the flush parts of the
    hood, lamps, grille and trims moved 1 to 3 mm apart (CLAUDE.md §13): the same 940 nodes, only those small offsets differ. Retaken when a part hung on a door
    that reaches past its edges (the cabin's trim panel, drawn per seat row and up to 27 cm longer than the door) became cut at the door's edges, the part over
-   the door going with it and the rest staying on the body: the two torn doors leave four pieces of trim behind (940 to 944 nodes). */
-const GOLDEN_DIGEST = '944:1473369245'
+   the door going with it and the rest staying on the body: the two torn doors leave four pieces of trim behind (940 to 944 nodes). Retaken when a door's
+   skin stopped where the side turns in under the car (the rocker stays on the body) and the door gaps were drawn on the door's edges: the sedan's
+   gaps moved up to 6 cm, its headliner follows its roof and one piece less is cut off the rocker (944 to 943 nodes). Retaken when the door gaps became
+   a thread laid on the curve of the side (a straight bar showed only in dashes) and a torn door's inner panel became the flat plane behind the cabin's
+   card, closing only the panel and not the creases on it: the same 943 nodes, other vertices. Retaken when the sedan's side was built as a real one: the
+   character lines are a stamped fold with no painted black line under them and the shut lines follow the curve of the skin (943 to 928 nodes). Retaken
+   when the gaps became thin threads a little darker than the paint, the hood got its gap on the body and the window rubbers
+   thinned (928 to 929 nodes). Retaken when the trunk lid became the leaf its seam draws (the top of the deck and the strip of the rear face between
+   the lamps, lid-opening.ts) instead of the box of its damage zone, which took the tops of the fenders with it: the same 929 nodes, the torn lid is
+   the drawn one. Retaken when the cabin's furniture stopped going with the doors (cabin-part.ts): the air vents at the ends of the dashboard reach
+   into the box of the front doors' zones and were cut and torn off with them (929 to 926 nodes: the three pieces cut from them are gone). */
+const GOLDEN_DIGEST = '926:2312360678'
 
 function digestOf(root: Object3D): string {
   let h = 2166136261

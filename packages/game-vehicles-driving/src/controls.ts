@@ -38,6 +38,7 @@ export type ControlCommand =
   | 'demist'
   | 'siren'
   | 'beacon'
+  | 'comm'
   | 'glovebox'
 
 export type ControlKeyMap = {
@@ -51,6 +52,8 @@ export type ControlKeyMap = {
   /** Flashes the high beam while held. */
   readonly flash: readonly string[]
   readonly washer: readonly string[]
+  /** The two-way radio's button on the microphone: it transmits while held (the set must be on). */
+  readonly talk: readonly string[]
   /** Held without the key (`hasKey: false`): strips and joins the wires under the column until the engine turns over. */
   readonly hotwire: readonly string[]
 } & { readonly [command in ControlCommand]: readonly string[] }
@@ -96,8 +99,10 @@ export const DEFAULT_CONTROL_KEYS: ControlKeyMap = {
   siren: ['Semicolon'],
   beacon: ['Quote'],
   glovebox: ['Slash'],
+  comm: ['BracketLeft'],
+  talk: ['Backslash'],
 }
-const HELD_KEYS = ['throttle', 'brake', 'left', 'right', 'handbrake', 'horn', 'clutch', 'flash', 'washer', 'hotwire']
+const HELD_KEYS = ['throttle', 'brake', 'left', 'right', 'handbrake', 'horn', 'clutch', 'flash', 'washer', 'hotwire', 'talk']
 
 export type Gearbox = 'automatic' | 'manual'
 export type DriveMode = '4x2' | '4x4' | 'auto'
@@ -154,12 +159,16 @@ export interface ControlState {
   beaconSide: 0 | 1
   /** The glovebox lid is open. */
   glovebox: boolean
+  /** The two-way radio of an emergency vehicle: the set is on (it hisses and takes the calls of the net), and the driver transmits (the button held: the set is silent meanwhile). */
+  comm: { on: boolean; talking: boolean }
 }
 
 export type ControlEvent =
   | { type: 'command'; command: ControlCommand; state: ControlState }
-  | { type: 'refused'; command: ControlCommand; reason: 'no_four_wheel_drive' | 'no_fog_lamps' | 'ignition_off' | 'battery_flat' | 'too_slow' | 'no_key' | 'no_siren' }
+  | { type: 'refused'; command: ControlCommand; reason: 'no_four_wheel_drive' | 'no_fog_lamps' | 'ignition_off' | 'battery_flat' | 'too_slow' | 'no_key' | 'no_siren' | 'no_comm_radio' }
   | { type: 'cruise_cancelled' }
+  /** The two-way radio's button: down (the driver transmits) and let go of (the set listens again). */
+  | { type: 'transmit'; on: boolean }
   /** The wires under the column: stripped (first touch), joined (the ignition is live and the starter turns). */
   | { type: 'hotwire'; stage: 'started' | 'joined' }
 
@@ -196,6 +205,8 @@ export interface VehicleControlOptions {
   hotwireSeconds?: number
   /** The vehicle has a siren and a beacon (an emergency vehicle). Default false: both refuse. */
   emergency?: boolean
+  /** The vehicle has a two-way radio (police, ambulance, fire). Default: as `emergency`. Without one `comm` refuses. */
+  commRadio?: boolean
   /** The beacon's sides swap this many times a second. Default 2.5. */
   beaconHz?: number
   onEvent?: (event: ControlEvent) => void
@@ -210,6 +221,8 @@ export interface ControlledDriver {
 export interface VehicleControls {
   /** A key went down or up. True when it is a driving key (the host keeps it from its own bindings). */
   key(code: string, down: boolean): boolean
+  /** Whether `code` is a driving key, without pressing it (a host keeps it from its own bindings while the driver is getting in or out). */
+  owns(code: string): boolean
   /** Runs a command as its key would (a button of a panel). */
   command(command: ControlCommand): void
   /** The input for this step, pedals and wheel eased over `dt` seconds. */
@@ -263,8 +276,10 @@ export function createVehicleControls(options: VehicleControlOptions): VehicleCo
     beacon: false,
     beaconSide: 0,
     glovebox: false,
+    comm: { on: false, talking: false },
   }
   const hasKey = options.hasKey !== false
+  const hasComm = options.commRadio ?? !!options.emergency
   const hotwireSeconds = Math.max(0.1, options.hotwireSeconds ?? 8)
   const beaconHz = options.beaconHz ?? 2.5
   let beaconClock = 0
@@ -406,6 +421,14 @@ export function createVehicleControls(options: VehicleControlOptions): VehicleCo
       case 'glovebox':
         state.glovebox = !state.glovebox
         break
+      case 'comm':
+        if (!hasComm) return emit({ type: 'refused', command: c, reason: 'no_comm_radio' })
+        state.comm.on = !state.comm.on
+        if (!state.comm.on && state.comm.talking) {
+          state.comm.talking = false
+          emit({ type: 'transmit', on: false })
+        }
+        break
     }
     emit({ type: 'command', command: c, state })
   }
@@ -415,6 +438,7 @@ export function createVehicleControls(options: VehicleControlOptions): VehicleCo
   return {
     keys,
     state,
+    owns: (code) => driving.has(code),
     key(code, down) {
       if (!driving.has(code)) return false
       const was = held.has(code)
@@ -471,6 +495,11 @@ export function createVehicleControls(options: VehicleControlOptions): VehicleCo
       state.horn = any(keys.horn)
       state.lamps.flash = any(keys.flash)
       state.washer = any(keys.washer)
+      const talking = state.comm.on && any(keys.talk)
+      if (talking !== state.comm.talking) {
+        state.comm.talking = talking
+        emit({ type: 'transmit', on: talking })
+      }
       // the clutch goes down fast and comes up as slowly as a foot lets it, so it bites on the way
       state.clutch = ease(state.clutch, any(keys.clutch) ? 1 : 0, any(keys.clutch) ? 8 : 2.5, dt)
       const speed = driver?.state.u ?? 0
@@ -529,6 +558,7 @@ export function createVehicleControls(options: VehicleControlOptions): VehicleCo
     release() {
       held.clear()
       throttle = brake = steer = 0
+      state.comm.talking = false
       state.horn = false
       state.lamps.flash = false
       state.washer = false

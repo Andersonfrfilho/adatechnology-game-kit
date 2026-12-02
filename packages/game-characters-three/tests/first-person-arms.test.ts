@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { ATTACK_CLIPS, FIRST_PERSON_CLIPS } from '@adatechnology/game-characters-people'
 import type { HandTargets } from '@adatechnology/game-contracts'
 
-import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '../src'
+import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar, wristAnglesOf, wristReachOf } from '../src'
 import { createTwoBone, solveTwoBone } from '../src/first-person/ik'
 
 const camera = (): THREE.Object3D => {
@@ -351,13 +351,15 @@ describe('the support arm under a rifle', () => {
     const grip: HandTargets['R'] = { position: [0.2, -0.3, -0.36], quaternion: [0, 0, 0, 1] }
     return { R: grip, L: { position: [0.156, -0.255, -0.647], quaternion: [q.x, q.y, q.z, q.w] }, grip: 0.9, gripL: 0.6, scale: 1 }
   }
-  it('comes from below: the elbow hangs under the wrist and the forearm does not sweep in from the side', () => {
+  // a forearm straight ahead under fingers that point to the right would bend the wrist 62 degrees toward the little finger (a wrist goes 30): it comes from below and as much from
+  // the left as the wrist needs
+  it('comes from below: the elbow hangs under the wrist, the wrist inside its range', () => {
     const arms = createFirstPersonArms(THREE)
     step(arms, 1, { camera: camera(), targets: cup(), stance: 'hold' })
     const { elbow, wrist, shoulder } = arms.joints('L')
     const fore = wrist.clone().sub(elbow)
     expect(wrist.y - elbow.y, 'the elbow is under the wrist').toBeGreaterThan(0.1)
-    expect((Math.atan2(fore.x, -fore.z) * 180) / Math.PI, 'few degrees off the forward').toBeLessThan(25)
+    expect(wristReachOf(wristAnglesOf(THREE, { forearm: fore, hand: arms.handPose('L').quaternion, side: 'L' })), 'the wrist inside its range').toBeLessThanOrEqual(1.001)
     expect(Math.atan2(fore.y, Math.hypot(fore.x, fore.z)) * (180 / Math.PI), 'rising to the hand').toBeGreaterThan(20)
     // the left shoulder sits nearer the middle than the right one (the arm does not pass beside the gun)
     expect(Math.abs(shoulder.x)).toBeLessThan(0.1)
@@ -400,18 +402,19 @@ describe('first-person elbows in the view', () => {
     glock_17: { R: { position: [0.1255, -0.1764, -0.4301], quaternion: [0.4024, 0.4024, -0.5814, 0.5814] }, L: { position: [0.0745, -0.2157, -0.4153], quaternion: [-0.5814, 0.5814, 0.4024, 0.4024] } },
   }
   for (const [weapon, targets] of Object.entries(holds)) {
-    it(`${weapon}: the trigger elbow is on screen, both arms bent, each palm on its grip`, () => {
+    it(`${weapon}: the trigger forearm is on screen, both arms bent, each palm on its grip, each wrist inside its range`, () => {
       const camera = lens()
       const arms = createFirstPersonArms(THREE)
       step(arms, 1, { camera, targets, stance: 'hold' })
-      // the trigger elbow is on screen; the support arm comes from below the handguard (its elbow under the view), bent
+      // the trigger forearm is seen coming into the view (not a hand hanging alone; its elbow is where the wrist lets it, at the edge or past it); the support arm comes from below
+      // the handguard, bent
       for (const side of ['R', 'L'] as const) {
         const { shoulder, elbow, wrist } = arms.joints(side)
-        const seen = elbow.clone().project(camera)
         if (side === 'R') {
-          expect(Math.abs(seen.x)).toBeLessThan(1)
-          expect(Math.abs(seen.y)).toBeLessThan(1)
+          const seen = [0.25, 0.5, 0.75].map((k) => wrist.clone().lerp(elbow, k).project(camera)).filter((p) => Math.abs(p.x) < 1 && Math.abs(p.y) < 1)
+          expect(seen.length, 'the forearm is in the view').toBeGreaterThan(0)
         }
+        expect(wristReachOf(wristAnglesOf(THREE, { forearm: wrist.clone().sub(elbow), hand: arms.handPose(side).quaternion, side }))).toBeLessThanOrEqual(1.001)
         const bend = Math.PI - shoulder.clone().sub(elbow).angleTo(wrist.clone().sub(elbow))
         expect(bend).toBeGreaterThan(0.5)
         expect(arms.handPose(side).position.distanceTo(new THREE.Vector3(...targets[side]!.position))).toBeLessThan(0.02)

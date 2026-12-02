@@ -2,7 +2,8 @@
 
 O kit é a base de **todo jogo** (ZombiAdA e qualquer outro). Este arquivo é o resumo que todo modelo lê; o texto completo de cada regra,
 com o histórico e os detalhes, está em [`specs/regras/`](specs/regras/). **Antes de mexer numa área, leia a regra dela** (a tabela abaixo diz
-qual). As regras valem inteiras: o resumo não tira nada do texto completo.
+qual). As regras valem inteiras: o resumo não tira nada do texto completo. As regras gerais de todo jogo do dono (§17 e §18 nasceram lá) ficam no
+repositório `ia`, em `rules/games.md` (`~/.claude/rules/games.md` na máquina dele); as daqui as detalham para o kit.
 
 ## Regras (resumo; completas em `specs/regras/`)
 
@@ -16,13 +17,16 @@ qual). As regras valem inteiras: o resumo não tira nada do texto completo.
 | 6 | **Física: 21 critérios** | Nenhum objeto pronto sem os 21 critérios testados na sala com print. | [docs/criterios-fisica-objetos.md](docs/criterios-fisica-objetos.md) |
 | 7 | **Veículos** | O tiro acerta o desenhado; marca é filha da peça; todo vidro é peça de vidro; teste de aceitação na frota inteira. | [07](specs/regras/07-veiculos.md) |
 | 8 | **Memória** | O que sai da cena para sempre passa por `discardObject3D`/`releaseObject3D` (`game-shapes-three`); listas esquecem o que saiu; `leak.mjs` barra a volta. | [08](specs/regras/08-memoria.md) |
-| 9 | **Testes de GPU e navegador** | Nunca no CI nem no pre-push; rodam na rodada diária da main (`tools/gpu/nightly-gpu.mjs`) ou à mão (`browser-checks.mjs`, `pnpm check:<área>`). | [09](specs/regras/09-gpu-e-ci.md) |
+| 9 | **Testes de GPU e navegador** | Nunca no CI nem no pre-push; rodam na rodada diária da main (`tools/gpu/nightly-gpu.mjs`) ou à mão (`browser-checks.mjs`, `pnpm check:<área>`). Push só de rebase ou merge da main pula o pre-push (o CI valida). | [09](specs/regras/09-gpu-e-ci.md) |
 | 10 | **Tudo tipado** | TypeScript `strict`, sem `any`, sem `@ts-nocheck`/`@ts-ignore`; o legado contado só diminui. | [10](specs/regras/10-tudo-tipado.md) |
 | 11 | **Construção** | Estrutura real (alvenaria confinada, NBR 6118, caminho de carga até o chão); agente `engenheiro-estrutural` e testes de construção do SDK antes do PR. | [11](specs/regras/11-construcao.md) e [T10](specs/001-migracao-entregas-dos-times/design/T10-estrutura-real.md) |
 | 12 | **Objetos quebrados** | Nada quebrado fica no ar; nada invisível colide; nenhuma caixa guarda ar (a peça colide pelos sólidos que o construtor desenhou, `userData.solids`); nenhuma regra do kit gira uma peça (o empurrão só começa a queda); testes de catálogo no CI. | [12](specs/regras/12-objetos-quebrados.md) |
 | 13 | **Sem z-fighting** | Nenhuma face no mesmo plano, virada para o mesmo lado e sobreposta: oco é casca, detalhe sai ou entra 2 mm; todo pacote que desenha peças passa o catálogo inteiro por `coincidentFacesOf` (`tests/z-fighting.test.ts`); peça nova tem zero, a dívida antiga só diminui. | [13](specs/regras/13-sem-z-fighting.md) |
 | 14 | **Workers** | Trabalho pesado fora do quadro passa pelo coordenador do `game-workers` como categoria com kernel puro, faixa, prioridade e prazo; nenhum pacote cria `Worker` direto; na faixa `sim` o resultado entra num quadro fixo e o fallback no quadro principal dá os mesmos bytes; teste de equivalência no CI e medição na sala. | [14](specs/regras/14-workers.md) |
 | 15 | **Quadro e desempenho** | PR de `perf` só com tabela por módulo gravada (trava, carga < 4, configuração padrão da página) e mirando o maior módulo; trabalho adiado é `DeferredQueue` no orçamento do host, nenhum pacote cria relógio próprio (`*_BUDGET_MS`); o que entra na física roda no passo fixo, um acumulador só, desenho interpolado; laço por quadro percorre só o que está acordado, recalcula uma vez por lote (marcar sujo), sem alocação por quadro; `room.ts` só diminui; otimização nova mira o caminho Jolt; a régua mede no modo de prazo (o do jogo), fila `mustDrain` nova só com decisão do dono (a auditoria barra) e evento que muda a simulação tem classe em `EVENT_CLASS`. | [15](specs/regras/15-quadro-e-desempenho.md) |
+| 16 | **Causa raiz, nunca remendo** | Toda correção atinge a causa raiz, no pacote dono dela, e vale para a classe inteira: nada de ajuste por objeto, flag, número mágico do print, esconder o sintoma ou afrouxar o teste; o PR diz, por item, a causa achada e onde estava, com teste que reprova no código antigo e print no jogo; sem causa achada, relata-se a medida em vez de remendar. | [16](specs/regras/16-causa-raiz.md) |
+| 17 | **Uma montagem por objeto** | O mesmo objeto é montado pelo mesmo caminho do SDK em toda sala (a casa, o lote, a sala de móveis, a mesa de testes, o jogo): nenhuma sala monta um objeto do catálogo por conta própria e nenhum objeto real tem dois construtores; a correção vai na montagem do SDK e o teste dela cobre todas as salas onde o objeto aparece, com print de cada uma; `tools/kit-audit/assembly.mjs` (CI) barra caminho novo e a lista dos antigos só diminui. | [17](specs/regras/17-mesma-montagem-em-todas-as-salas.md) |
+| 18 | **Toda ação tem animação** | Toda ação criada (interação de objeto, uso, ação do menu, uso de item) tem uma animação do corpo, feita no mesmo PR, no SDK do corpo e validada como no §5; `tools/kit-audit/actions.mjs` (CI) reprova ação sem animação declarada e a lista das que faltam só diminui. | [18](specs/regras/18-toda-acao-tem-animacao.md) |
 
 Seções citadas no código como `CLAUDE.md §N` ou pelo título ("Memória", "Testes de GPU e navegador") são as desta tabela.
 
@@ -61,14 +65,14 @@ de peça: `tools/kit-audit/rules.json` (MCP `game-kit`: `kit_owner`, `kit_origin
 
 ## Comandos
 
-- Antes do push: `pnpm build && pnpm test && pnpm typecheck && pnpm lint` (o pre-push roda a metade de CPU só do que mudou; ver `CONTRIBUTING.md`).
+- Antes do push: `pnpm build && pnpm test && pnpm typecheck && pnpm lint` (o pre-push roda a metade de CPU só do que mudou e pula o push que só traz a main; ver `CONTRIBUTING.md`).
 - **Uma sala de teste de ponta a ponta**: `pnpm check:<área>` builda o que a página carrega, roda os testes unitários desses pacotes e abre a
   página no navegador, que grava os prints em `examples/<pasta>/shots/` (lista os novos no fim; só `vehicles-proving` não grava; as folhas do catálogo de `animals`, `characters`, `urban`, `vegetation`, `vehicles` e `weapons` ficam fora do git, só o `shots/index.json` entra). Áreas: `pnpm check:area --list`
   (`floorplan`, `interactables`, `room`, `vehicles`, `weapons`, ...). `--no-browser` pula o navegador, `--no-unit` os testes, `--room` refaz a página da sala.
 - **Custo de desenho de uma peça nova ou alterada** (CI, sem navegador): `node tools/shapes-bench/dist/cli.js --cost-check` reprova a peça sem custo gravado, mais cara que o gravado ou acima do limite do grupo;
   peça nova se grava com `--cost-update`, que recusa piora e só a aceita por nome (`--cost-accept <id>`); a lista que ele imprime vai no PR (`tools/shapes-bench/README.md`).
 - Suítes de navegador da branch: `node tools/gpu/browser-checks.mjs`; desempenho: `node tools/gpu/perf-gate.mjs` (§9).
-- **4280 e app de desktop**: `pnpm serve:room [--isolate]` serve a sala (com `--isolate`, COOP/COEP e `crossOriginIsolated`); `pnpm desktop [--area=<id>]`
+- **4280 e app de desktop**: `pnpm serve:room [--isolate]` refaz a página da sala (`examples/test-room/build.mjs`, que o `pnpm build` não roda: a pasta fica fora do workspace) e a serve (com `--isolate`, COOP/COEP e `crossOriginIsolated`); `pnpm desktop [--area=<id>]`
   abre as salas no app Electron (`apps/desktop`, AppImage com `pnpm desktop:package`); `pnpm check:desktop` e `pnpm check:<área> --target=desktop` testam no app (fora do CI, §9).
 
 ## Buscas

@@ -7,7 +7,7 @@ import type { HandPose, HandTargets, ToolHand } from '@adatechnology/game-contra
 import { ITEM_GRIP, blendPoses, handPoseOnItem, itemPoseInHand, multiplyQuaternions } from '@adatechnology/game-player'
 import type { ItemGrip, Pose } from '@adatechnology/game-player'
 
-import { bothHandsCarry, bothHandsOn, oneHandCarryPose } from './carry-poses'
+import { bothHandsCarry, bothHandsOn, hangingCarryPose, oneHandCarryPose } from './carry-poses'
 
 export type TakePhase = 'reach' | 'close' | 'lift' | 'hold'
 
@@ -51,7 +51,9 @@ const turned = (pose: HandPose, yaw: number, turn: TakeMotionParams['turn']): Po
 const oneHand = (params: TakeMotionParams, hand: ToolHand, grip: ItemGrip): TakeMotion | null => {
   const shoulder = params.shoulder(hand)
   if (!shoulder) return null
-  const rest = turned(oneHandCarryPose(hand, shoulder, params.yaw), params.yaw, params.turn)
+  // a thing held by its carry handle hangs at the side with the arm down; anything else is held low in front of the shoulder
+  const carried = grip.hanging ? hangingCarryPose(hand, shoulder, params.yaw) : oneHandCarryPose(hand, shoulder, params.yaw)
+  const rest = turned(carried, params.yaw, params.turn)
   const onItem = params.item ? handPoseOnItem(params.item, grip) : rest
   const { phase, progress } = params
   const pose = phase === 'reach' ? blendPoses(rest, onItem, progress) : phase === 'close' ? onItem : phase === 'lift' ? blendPoses(onItem, rest, progress) : rest

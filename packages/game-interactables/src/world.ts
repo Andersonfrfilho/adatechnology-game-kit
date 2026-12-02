@@ -1,3 +1,7 @@
+import type { BodyGesture } from '@adatechnology/game-contracts'
+import { createBasinDrain } from './basin-drain'
+import type { BasinDrain } from './basin-drain'
+import { GESTURE_OF_ACTION } from './gestures'
 import { FLUSH_RUN_SECONDS } from './fixture-emitters'
 import { mergeColliders } from './colliders'
 import { fitsSlot, generateLoot } from './loot'
@@ -48,7 +52,7 @@ const FLUSH_SECONDS = FLUSH_RUN_SECONDS
 const ACTOR_HEIGHT = 1.7
 const PUSH_GAIN = 1.2
 const SWEEP_STEPS = 24
-const FLOW_DEFAULTS: Record<string, number> = { tap: 6, shower: 8, utility_sink: 6, flush: 0, hose: 10, filter: 1 }
+export const FLOW_DEFAULTS: Readonly<Record<string, number>> = { tap: 6, shower: 8, utility_sink: 6, flush: 0, hose: 10, filter: 1 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Internal state
@@ -129,6 +133,8 @@ interface ObjState {
   burners: Map<string, BurnerState>
   tanks: Map<string, TankState>
   fixtures: Map<string, FixtureState>
+  /** The water of each basin with a trap (a toilet's bowl), by the basin's id. */
+  drains: Map<string, BasinDrain>
   soft: Map<string, SoftState>
   hp: Map<string, DamageState>
   interactions: InteractionSpec[]
@@ -156,6 +162,8 @@ export function createWorld(options: WorldOptions = {}): World {
   let locale = options.locale ?? 'en'
   let table = resolveStrings(locale, options.strings)
   let grid = options.grid ?? true
+  // the main breaker of the service entrance, after the meter: off, nothing of the building has power whatever the grid and its circuits say
+  let main = true
   let rain = options.rain ?? 0
   let wind: [number, number] = options.wind ? [options.wind[0], options.wind[1]] : [0, 0]
   let defaultTank: string | null = null
@@ -545,7 +553,7 @@ export function createWorld(options: WorldOptions = {}): World {
 
   function devicePowered(o: ObjState, d: DeviceState): boolean {
     if (d.spec.electric === false) return true
-    if (!grid) return false
+    if (!grid || !main) return false
     if (d.spec.circuit) return breaker(d.spec.circuit)
     if (d.spec.socket === undefined) return false
     const sid = plugs.get(gid(o, d.spec.id))
@@ -1054,6 +1062,11 @@ export function createWorld(options: WorldOptions = {}): World {
         def = on ? 'prompt.breaker_off' : 'prompt.breaker_on'
         break
       }
+      case 'toggle_main': {
+        state = main ? 'on' : 'off'
+        def = main ? 'prompt.main_off' : 'prompt.main_on'
+        break
+      }
       case 'toggle_fixture': {
         const on = !!o.fixtures.get(a.fixture)?.on
         state = on ? 'on' : 'off'
@@ -1128,7 +1141,8 @@ export function createWorld(options: WorldOptions = {}): World {
         const p = c?.access ? o.parts.get(c.access) : undefined
         return p && gated(o, p) ? 'requires_open' : null
       }
-      case 'toggle_breaker': {
+      case 'toggle_breaker':
+      case 'toggle_main': {
         const rocker = a.part ? o.parts.get(a.part) : undefined
         return rocker && gated(o, rocker) ? 'requires_open' : null
       }
@@ -1165,6 +1179,7 @@ export function createWorld(options: WorldOptions = {}): World {
         id,
         object: o.id,
         kind: i.action.do,
+        ...(GESTURE_OF_ACTION[i.action.do] ? { gesture: GESTURE_OF_ACTION[i.action.do] as BodyGesture } : {}),
         pos: toWorld(o, i.pos),
         radius: i.radius ?? DEFAULT_RADIUS,
         label: p.label,
@@ -1346,6 +1361,14 @@ export function createWorld(options: WorldOptions = {}): World {
         const on = !breaker(a.circuit)
         if (a.part) setPartTarget(o, a.part, on ? 1 : 0)
         world.power.setBreaker(a.circuit, on)
+        return true
+      }
+      case 'toggle_main': {
+        const rocker = a.part ? o.parts.get(a.part) : undefined
+        if (rocker && gated(o, rocker)) return false
+        const on = !main
+        if (a.part) setPartTarget(o, a.part, on ? 1 : 0)
+        world.power.setMain(on)
         return true
       }
       case 'toggle_fixture':
@@ -1556,6 +1579,7 @@ export function createWorld(options: WorldOptions = {}): World {
       burners: new Map(),
       tanks: new Map(),
       fixtures: new Map(),
+      drains: new Map(),
       soft: new Map(),
       hp: new Map(),
       interactions: spec.interactions ?? deriveInteractions(spec),
@@ -1588,6 +1612,7 @@ export function createWorld(options: WorldOptions = {}): World {
     for (const b of spec.burners ?? []) o.burners.set(b.id, { spec: b, on: false, lit: false, smoke: 0 })
     for (const tk of spec.tanks ?? []) o.tanks.set(tk.id, { spec: tk, level: clamp(tk.level ?? tk.capacity, 0, tk.capacity) })
     for (const f of spec.fixtures ?? []) o.fixtures.set(f.id, { spec: f, on: false, flowing: false, frac: 0, timer: 0 })
+    for (const b of spec.basins ?? []) if (b.drain) o.drains.set(b.id, createBasinDrain(b, b.drain))
     let n = 0
     for (const s of spec.soft ?? []) {
       const driver = options.partPhysics?.attachSoft?.(id, s, pub.transform)
@@ -1624,12 +1649,14 @@ export function createWorld(options: WorldOptions = {}): World {
         tanks: Object.fromEntries([...o.tanks].map(([k, tk]) => [k, tk.level])),
         fixtures: Object.fromEntries([...o.fixtures].map(([k, f]) => [k, f.on])),
         hp: Object.fromEntries([...o.hp].map(([k, h]) => [k, h.hp])),
+        drains: Object.fromEntries([...o.drains].map(([k, d]) => [k, d.save()])),
       }
     }
     return {
       version: 1,
       objects,
       grid,
+      main,
       breakers: Object.fromEntries(breakers),
       seats: Object.fromEntries([...seats].map(([a, s]) => [a, { object: s.object, seat: s.seat }])),
       defaultTank,
@@ -1690,8 +1717,10 @@ export function createWorld(options: WorldOptions = {}): World {
         const h = o.hp.get(k)
         if (h) h.hp = v
       }
+      for (const [k, v] of Object.entries(st.drains ?? {})) o.drains.get(k)?.restore(v)
     }
     grid = state.grid
+    main = state.main ?? true
     breakers.clear()
     for (const [k, v] of Object.entries(state.breakers)) breakers.set(k, v)
     seats.clear()
@@ -1735,7 +1764,17 @@ export function createWorld(options: WorldOptions = {}): World {
         if (on === grid) return
         const before = powerSnapshot()
         grid = on
-        emit({ type: 'power', grid })
+        emit({ type: 'power', grid, main })
+        emitPowerChanges(before)
+      },
+      get main() {
+        return main
+      },
+      setMain(on) {
+        if (on === main) return
+        const before = powerSnapshot()
+        main = on
+        emit({ type: 'power', grid, main })
         emitPowerChanges(before)
       },
       setBreaker(circuit, on) {
@@ -1805,6 +1844,7 @@ export function createWorld(options: WorldOptions = {}): World {
       locale = l
       table = resolveStrings(locale, options.strings)
     },
+    drain: (objectId, basin) => objs.get(objectId)?.drains.get(basin),
     serialize,
     load,
   }

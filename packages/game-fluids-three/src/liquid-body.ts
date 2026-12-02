@@ -30,6 +30,12 @@ export class LiquidBody {
   private nor: Float32Array = new Float32Array(0)
   private solid: Solid | null = null
   private shapeKey = ''
+  // what the last build and the last clip were made from: a still container at the same level clips (and uploads) nothing again
+  private builtShape: unknown = undefined
+  private builtSegments = -1
+  private readonly plane: V3 = [0, 0, 0]
+  private clippedSolid: Solid | null = null
+  private readonly clippedPlane: [number, number, number, number] = [Number.NaN, 0, 0, 0]
   private steamAcc = 0
   private readonly inverse: THREE_NS.Matrix4
   private readonly tmpN: THREE_NS.Vector3
@@ -58,6 +64,9 @@ export class LiquidBody {
   private build(state: ContainerState, quality: QualityProfile): void {
     const shape = state.shape
     if (!shape) return
+    if (shape === this.builtShape && quality.bodySegments === this.builtSegments) return
+    this.builtShape = shape
+    this.builtSegments = quality.bodySegments
     const key = JSON.stringify(shape) + quality.bodySegments
     if (key === this.shapeKey) return
     this.shapeKey = key
@@ -91,6 +100,7 @@ export class LiquidBody {
     if (!state || !state.shape || !def || state.liters <= 1e-6) {
       if (this.mesh) this.mesh.visible = false
       this.vertices = 0
+      this.clippedSolid = null
       return
     }
     // Nothing of a sealed opaque shell shows its liquid, and a dent in that shell goes deeper than the liquid wall and would let the liquid through.
@@ -98,6 +108,7 @@ export class LiquidBody {
     if ((state.closed || narrowMouth(state)) && this.isShellOpaque()) {
       if (this.mesh) this.mesh.visible = false
       this.vertices = 0
+      this.clippedSolid = null
       return
     }
     this.build(state, quality)
@@ -110,14 +121,19 @@ export class LiquidBody {
     this.inverse.copy(this.group.matrixWorld).invert()
     this.tmpN.set(state.surfaceNormal[0], state.surfaceNormal[1], state.surfaceNormal[2]).transformDirection(this.inverse)
     this.tmpP.set(state.surfacePoint[0], state.surfacePoint[1], state.surfacePoint[2]).applyMatrix4(this.inverse)
-    const u: V3 = [this.tmpN.x, this.tmpN.y, this.tmpN.z]
+    const u = this.plane
+    u[0] = this.tmpN.x
+    u[1] = this.tmpN.y
+    u[2] = this.tmpN.z
     const d = u[0] * this.tmpP.x + u[1] * this.tmpP.y + u[2] * this.tmpP.z
 
-    this.vertices = clipSolid(this.solid, u, d, this.pos, this.nor)
-    const geometry = this.geometry as THREE_NS.BufferGeometry
-    geometry.setDrawRange(0, this.vertices)
-    ;(geometry.getAttribute('position') as THREE_NS.BufferAttribute).needsUpdate = true
-    ;(geometry.getAttribute('normal') as THREE_NS.BufferAttribute).needsUpdate = true
+    if (!this.isClipped(this.solid, u, d)) {
+      this.vertices = clipSolid(this.solid, u, d, this.pos, this.nor)
+      const geometry = this.geometry as THREE_NS.BufferGeometry
+      geometry.setDrawRange(0, this.vertices)
+      ;(geometry.getAttribute('position') as THREE_NS.BufferAttribute).needsUpdate = true
+      ;(geometry.getAttribute('normal') as THREE_NS.BufferAttribute).needsUpdate = true
+    }
     this.mesh.visible = this.vertices > 0
 
     // Steam above a hot open surface.
@@ -129,6 +145,18 @@ export class LiquidBody {
         particles.steam([o.x, o.y + 0.01, o.z])
       }
     } else this.steamAcc = 0
+  }
+
+  /** True when the solid was already clipped by this very plane (the triangles in the buffers are these); remembers the plane otherwise. */
+  private isClipped(solid: Solid, u: V3, d: number): boolean {
+    const last = this.clippedPlane
+    if (solid === this.clippedSolid && last[0] === u[0] && last[1] === u[1] && last[2] === u[2] && last[3] === d) return true
+    this.clippedSolid = solid
+    last[0] = u[0]
+    last[1] = u[1]
+    last[2] = u[2]
+    last[3] = d
+    return false
   }
 
   /**

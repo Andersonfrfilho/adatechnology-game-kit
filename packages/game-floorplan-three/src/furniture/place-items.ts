@@ -15,6 +15,7 @@ export function installFurniturePlaceItems(K: Kernel, shared: Shared): void {
   const { THREE, Y0, _col, boxC, colorOf, cursor, decorLights, makeApi, structurePiece, OPEN_AREA, rectsOf } = K;
   const buildItem = (...a: Parameters<Kernel['buildItem']>): ReturnType<Kernel['buildItem']> => K.buildItem(...a);
   const registerCollision = (...a: Parameters<Kernel['registerCollision']>): ReturnType<Kernel['registerCollision']> => K.registerCollision(...a);
+  const kitCollides = (...a: Parameters<Kernel['kitCollides']>): ReturnType<Kernel['kitCollides']> => K.kitCollides(...a);
   const vegItem = (...a: Parameters<Kernel['vegItem']>): ReturnType<Kernel['vegItem']> => K.vegItem(...a);
   const SLAB_UNDERSIDE = 0.24;
   function houseItems(): Map<string, number> {
@@ -65,7 +66,8 @@ export function installFurniturePlaceItems(K: Kernel, shared: Shared): void {
       if (m.type === 'cooking_gas_cylinder' && m.shelter && T.gas_shelter) { const st = cursor.stage; if (shared.ctx.constructionStages) cursor.stage = 'installations'; try { buildItem(m, M, T.gas_shelter, api, cursor.group); } finally { cursor.stage = st; } }
       // the hose from the valve to the stove goes in with the stove
       if (m.type === 'cooking_gas_cylinder' && m.shelter && T.gas_hose) { const st = cursor.stage; if (shared.ctx.constructionStages) cursor.stage = 'furniture'; try { buildItem(m, M, T.gas_hose, api, cursor.group); } finally { cursor.stage = st; } }
-      if (shared.ctx.iv && shared.ctx.iv.replace.has(m.id)) { registerCollision(m, M); continue; } // the interactables kit draws this furniture (the collision is still a single one)
+      // the interactables kit draws this furniture: it collides by the kit object's own colliders when it has some (a shower stall: its glass and its door), else by its footprint
+      if (shared.ctx.iv && shared.ctx.iv.replace.has(m.id)) { if (!kitCollides(m)) registerCollision(m, M); continue; }
       const ent = T[m.type];
       const st0 = cursor.stage;
       if (shared.ctx.constructionStages && (m.type === 'cooking_gas_cylinder' || m.type === 'gas_cylinder' || m.type === 'water_tank')) cursor.stage = 'installations';

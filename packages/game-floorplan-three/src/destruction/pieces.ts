@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unused-vars -- port of the team's closure: dead locals and shapes stay as delivered */
 import { assemblyPart, getAssembly } from '@adatechnology/game-destruction';
-import { DENSITY, MEMBER_CAGE, cageResidualCapacity, toDestructibleSpec, withWindowApertures } from '@adatechnology/game-floorplan-structure';
+import { CAGED_ROLES, DENSITY, MEMBER_CAGE, cageResidualCapacity, toDestructibleSpec, withWindowApertures } from '@adatechnology/game-floorplan-structure';
 import type * as THREE_NS from 'three';
 import type { DestructibleSpecOptions, Opening, StructurePart, Support } from '@adatechnology/game-floorplan-structure';
 import type { PartAperture, PartSpec } from '@adatechnology/game-contracts';
@@ -63,6 +63,11 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
         const opened = [...shared.inter.defs.values()].filter(def => def.t !== 0 && def.inner).map(def => ({ def, t: def.t }));
         for (const { def } of opened) { def.t = 0; K.applyPiece(def); }
         root.updateMatrixWorld(true);
+        // the node each moving piece turns or slides by, as it stands now that the piece is measured: when it moves, its part in the world goes with it (`HouseDestruction.pose`)
+        const rest = new Map<string, { node: THREE_NS.Object3D; rest: THREE_NS.Matrix4 }>(), restOf = (id: string, node: THREE_NS.Object3D | null | undefined): void => { if (node && shared.ctx.pieceObjects.has(id)) rest.set(id, { node, rest: shared.ctx.unitInverse.clone().multiply(node.matrixWorld) }); };
+        for (const fo of shared.ctx.leaves) restOf('door:' + fo.id, fo.gs[0] as THREE_NS.Object3D | undefined);
+        for (const def of shared.inter.defs.values()) if (def.outer && def.inner) restOf(def.name, def.inner);
+        shared.ctx.pieceRest = rest;
         root.traverse(o0 => { const o = o0 as THREE_NS.Mesh; if (o.isMesh && o.userData.ranges) { const nv = o.geometry.attributes.position.count; for (const f of o.userData.ranges) add(f.id, { mesh: o, v0: f.v0, v1: f.v1, i0: f.i0, i1: f.i1, whole: f.v0 === 0 && f.v1 === nv }); } });
         for (const [id, objs] of shared.ctx.pieceObjects) for (const o of objs) add(id, { obj: o });
         const box3 = (id: string) => { const b = new THREE.Box3(), v = new THREE.Vector3();
@@ -78,7 +83,7 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           if (byId.has(id) || panelIds.has(id) || !meshes.has(id)) continue;
           const b = box3(id); if (!b) continue; const vol = Math.max(1e-6, (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]));
           const p: HouseStructurePart = { id, role: 'none', material: pc.mat, aabb: [b[0], b[2], b[3], b[5]], y0: b[1], y1: b[4], floor: pc.floor != null ? pc.floor : floorAtY(b[1] + 0.1), mass: pc.mass != null ? pc.mass : Math.max(0.5, vol * (DENSITY[pc.mat] || 800) * (pc.fill != null ? pc.fill as number : 0.15)), meshes: meshes.get(id)!.length, extra: true } as HouseStructurePart;
-          for (const k of ['contains', 'explodes', 'tags', 'form', 'thickness', 'fill', 'units', 'aperture', 'holder', 'holdOn', 'holdJoint', 'holdReach', 'embedment', 'hostedIn', 'chain', 'tears']) if (pc[k] != null) p[k] = pc[k];
+          for (const k of ['contains', 'explodes', 'tags', 'form', 'thickness', 'fill', 'units', 'aperture', 'holder', 'holdOn', 'holdJoint', 'holdReach', 'restsOn', 'embedment', 'hostedIn', 'chain', 'tears']) if (pc[k] != null) p[k] = pc[k];
           parts.push(p); byId.set(id, p);
         }
         for (const { def, t } of opened) { def.t = t; K.applyPiece(def); }
@@ -126,17 +131,23 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           if (/^sidewalk:/.test(p.id)) { supports.push({ part: p.id, on: 'ground', joint: 'mortar', extra: true }); continue; }
           // a stretch of a wiring or pipe run hangs from what holds it: the solid it lies in, or the stretch beside it that is held
           // (the stretches of one run are also joined to the one before it: one that a hole frees from its host still hangs by them)
-          for (const next of Array.isArray(p.chain) ? p.chain as string[] : []) if (byId.has(next)) supports.push({ part: p.id, on: next, joint: 'glue', bears: false, extra: true });
+          const chained = (Array.isArray(p.chain) ? p.chain as string[] : []).filter(next => byId.has(next));
+          for (const next of chained) supports.push({ part: p.id, on: next, joint: 'glue', bears: false, extra: true });
           if (p.holder === 'ground') { supports.push(toGround(p)); continue; }
           if (typeof p.holder === 'string' && (byId.has(p.holder) || panelIds.has(p.holder))) { supports.push({ part: p.id, on: p.holder, joint: p.holdJoint ?? 'clip', bears: false, extra: true, ...(p.tears ? { tears: true as const } : {}) }); continue; }
           // a holder that was never built (a pole the kit draws, one left out) holds nothing: reported, never a loose piece at the start
           if (typeof p.holder === 'string') { unheld.push(p.id); continue; }
+          // held by the pieces it rests on (a batten on its rafters), as its maker found them
+          const rests = (Array.isArray(p.restsOn) ? p.restsOn as string[] : []).filter(on => byId.has(on));
+          for (const on of rests) supports.push({ part: p.id, on, joint: p.holdJoint ?? 'clip', bears: false, extra: true });
+          if (rests.length) continue;
           // held where it stands or hangs; with nothing there, the ground when it stands on it (a mailbox on its own post), else it is reported (`unheld`)
           if (p.holdOn) {
             const on = p.holdOn === 'floor' ? floorUnder(p) : wallBeside(p, p.holdReach ?? HOLD_REACH);
             if (on) supports.push({ part: p.id, on: on.id, joint: p.holdJoint ?? 'clip', bears: false, extra: true });
             else if (onGround(p, p.holdOn)) supports.push(toGround(p));
-            else unheld.push(p.id);
+            // a stretch of a run with nothing of its own in reach hangs by the stretch before it
+            else if (!chained.length) unheld.push(p.id);
             continue;
           }
           if (!/^(window|window_pane|door|jamb|pipe|water_tank|baseboard)/.test(p.id)) continue;
@@ -193,8 +204,8 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
                 const bars = def && def.reinforcement ? (pc.role === 'column' || pc.role === 'beam' ? { ...def.reinforcement, diameter: Math.max(def.reinforcement.diameter, MEMBER_CAGE.diameter) } : def.reinforcement) : null;
                 const cage = bars ? (pc.role === 'column' && sp.shape.kind === 'box' ? { ...bars, residualCapacity: cageResidualCapacity(sp.shape.size, bars, sp.structure?.capacity) } : { ...bars }) : null;
                 const out = cage && !sp.reinforcement ? { ...sp, reinforcement: cage } : sp;
-                // a concrete beam or pillar is made of blocks a shot or a blow knocks out where it lands, showing its bars there (MEMBER_CAGE of the structure package)
-                if (out.reinforcement && !out.units && pc.material === 'concrete' && (pc.role === 'beam' || pc.role === 'column') && sp.shape.kind === 'box') {
+                // a concrete beam, pillar or slab is made of blocks a shot or a blow knocks out where it lands, showing its bars there (MEMBER_CAGE and CAGED_ROLES of the structure package)
+                if (out.reinforcement && !out.units && pc.material === 'concrete' && CAGED_ROLES.has(pc.role) && sp.shape.kind === 'box') {
                   return { ...out, units: { size: [MEMBER_CAGE.unit, MEMBER_CAGE.unit, Math.min(...sp.shape.size)], bond: 'stack', mortar: 'concrete' } };
                 }
                 return out;

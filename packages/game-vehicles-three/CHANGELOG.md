@@ -1,5 +1,213 @@
 # @adatechnology/game-vehicles-three
 
+## 0.17.1
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-audio@0.16.1
+  - @adatechnology/game-player@0.16.1
+  - @adatechnology/game-render-three@0.5.9
+  - @adatechnology/game-shapes@0.5.9
+  - @adatechnology/game-vehicles@0.11.1
+  - @adatechnology/game-vehicles-driving@0.4.1
+  - @adatechnology/game-vehicles-proving@0.4.15
+
+## 0.17.0
+
+### Minor Changes
+
+- 9405144: A mão do motorista vai ao comando antes de ele responder. `createDrivingHands().work(mão, comando, segurado?, lugar?)` (`game-player`) leva a mão do
+  aro ao comando, `update` devolve o comando alcançado no passo, toques seguidos esperam a vez e a mão fica no mesmo lugar para clicar de novo.
+  `controlPlaceOf`, `controlGrip` e `controlHand` (`game-vehicles-three`) dizem onde fica cada comando nos 69 veículos: buzina no volante, as duas
+  alavancas e o painel. Rádio de comunicação nas viaturas (`game-vehicles-driving`): comando `comm`, tecla segurada `talk`, estado `comm`, evento
+  `transmit`, opção `commRadio` e recusa `no_comm_radio`; sons `comm_key` e `comm_squelch` (`game-audio`).
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+- Updated dependencies [9405144]
+  - @adatechnology/game-player@0.16.0
+  - @adatechnology/game-vehicles-driving@0.4.0
+  - @adatechnology/game-audio@0.16.0
+  - @adatechnology/game-contracts@0.52.0
+  - @adatechnology/game-vehicles@0.11.0
+  - @adatechnology/game-vehicles-proving@0.4.14
+  - @adatechnology/game-render-three@0.5.8
+  - @adatechnology/game-shapes@0.5.8
+  - @adatechnology/game-vehicles-fleet@14.0.0
+
+## 0.16.1
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+  - @adatechnology/game-audio@0.15.15
+  - @adatechnology/game-player@0.15.1
+  - @adatechnology/game-render-three@0.5.7
+  - @adatechnology/game-shapes@0.5.7
+  - @adatechnology/game-vehicles@0.10.1
+  - @adatechnology/game-vehicles-driving@0.3.13
+  - @adatechnology/game-vehicles-proving@0.4.13
+
+## 0.16.0
+
+### Minor Changes
+
+- e413bdc: A fumaça do motor não atravessa mais o capô fechado. O cofre do motor é um espaço fechado para os efeitos do host, como a cabine: `bayEnclosure`,
+  `trackBayEnclosure`, `bayBoxOf` e `BAY_LEAK` (`game-vehicles`) e a declaração `<id>/bay` em `game-vehicles-three` (`cabin-smoke`). Com o capô fechado a
+  fumaça e o vapor nascem embaixo da tampa (`underLid`, `UNDER_LID`) e saem pelas frestas de verdade: a grade de ventilação junto ao para-brisa, as
+  frestas dos para-lamas e a grade da frente. Com o capô aberto ou arrancado, sobem direto. A causa era a fonte nascer acima da chapa do capô.
+- e413bdc: O motorista entra, senta, dirige e sai com o corpo. `game-player`: `createVehicleBoarding` (mão na maçaneta, porta abre, senta, puxa a porta; sair ao
+  contrário; porta trancada só balança) e `createDrivingHands` (mãos no aro, soltam e pegam de novo alternadas, mão na alavanca na troca).
+  `game-vehicles-three`: `driverStation` (banco do motorista como assento do host, maçaneta, puxador, aro, alavanca) e `leverGate`. `game-vehicles`: volante
+  que gira na coluna, alavanca do console inclinando por marcha, `SeatSpace.recline` e `doorGrips` em toda porta. `game-contracts`: `ItemSeat.recline`,
+  `HostSeatState.progress`, `HostReach.walkSeconds` e `onMiss`. `game-test-room`: o assento que anda leva o corpo, o corpo reclina com o encosto e, fora da
+  arena, levanta onde nada o impede.
+
+### Patch Changes
+
+- e413bdc: Carro parado custa zero e o carro queimado apaga. `game-vehicles`: `engineRunning` no contexto do veículo (o escapamento só solta fumaça com o motor
+  ligado; `createVehicleDestructible` estaciona o veículo, quem dirige liga); o estado mecânico, a lista de eventos e a lista de malhas do raio são
+  guardados e só refeitos quando uma peça muda; o laço do quadro anda só pelo que queima, vaza ou desgasta. Emissor com tempo de queima
+  (`EmitterOptions.burns`, `VehicleEmitter.left`, `SHELL_FIRE`, `burnShare`): o fogo da carcaça queimada baixa e apaga em minutos (cabine 150 s, motor
+  180 s), a fumaça some aos 300 s e a carcaça fria não emite mais nada. `game-vehicles-three`: a fumaça da cabine e a cobertura de chuva só refazem a conta
+  quando o carro se move ou uma peça muda; o carro físico parado não refaz as matrizes. O raio curto lê só os triângulos do próprio trecho (`tri-index`).
+- Updated dependencies [e413bdc]
+- Updated dependencies [e413bdc]
+- Updated dependencies [e413bdc]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-vehicles@0.10.0
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-player@0.15.0
+  - @adatechnology/game-shapes-three@0.5.1
+  - @adatechnology/game-vehicles-fleet@13.0.0
+  - @adatechnology/game-audio@0.15.14
+  - @adatechnology/game-render-three@0.5.6
+  - @adatechnology/game-shapes@0.5.6
+  - @adatechnology/game-vehicles-driving@0.3.12
+  - @adatechnology/game-vehicles-proving@0.4.12
+
+## 0.15.1
+
+### Patch Changes
+
+- 9a185c8: Os colisores do carro não se refazem a cada chamada por mudanças que não conseguem representar: a pose de uma peça (o capô que, aberto pela explosão, se aproxima do batente sem nunca chegar, 1e-14 por quadro) é comparada com tolerância de 1e-4, e o vértice de uma lâmpada derretendo só conta depois de andar 1 mm desde a última vez. O movimento lento se soma e é tomado. A comparação dos vértices não aloca mais por chamada.
+- 3ff15c5: O cenário `vehicles_melt` queima os 30 s em quatro partes, devolvendo o laço de eventos entre elas (os mesmos quadros de 1/30 s): a página não congela e o worker de teste responde ao vitest.
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [a476260]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [7a446c4]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [9a185c8]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-shapes-three@0.5.0
+  - @adatechnology/game-physics@0.11.2
+  - @adatechnology/game-vehicles@0.9.1
+  - @adatechnology/game-audio@0.15.13
+  - @adatechnology/game-render-three@0.5.5
+  - @adatechnology/game-shapes@0.5.5
+  - @adatechnology/game-vehicles-driving@0.3.11
+  - @adatechnology/game-vehicles-proving@0.4.11
+
+## 0.15.0
+
+### Minor Changes
+
+- 991b2e8: O vidro de um carro pede o efeito pelo tipo de vidro. `game-vfx` ganha `vehicle_glass_chip` (laminado: pó e grãos no ponto do tiro) e `vehicle_glass_shatter` (temperado: brilhos e pó, os grãos são do veículo). O módulo de veículos deixa de pedir `glass_burst` (a vitrine, 75 cacos de 5 a 18 cm) para todo `hole` e `fracture` de vidro e pede um efeito por vidro (`glassEffectsOf`); `VehicleEffectIds` ganha `glassChip` e o padrão de `glass` passa a ser `vehicle_glass_shatter`. **Quem monta `VehicleEffectIds` à mão precisa passar `glassChip`** (campo obrigatório novo). O que é vidro vem do modelo de peças (`paneIdsOf`), não do nome: `glassEffectsOf` e `isGlassEvent` recebem o conjunto de vidros do veículo.
+
+### Patch Changes
+
+- 991b2e8: O interior de um veículo responde ao tiro como o que é. Os construtores do interior marcam as malhas (`userData.cabin`, `cabin-part.ts`) e o modelo de peças ganha `seats` (papel `seat`, material `fabric`) e `dashboard` (papel `trim`, `plastic`: painel, volante, manche e console), com as etiquetas `cabin`. Antes o banco não era peça: num carro o tiro passava sem evento e num ônibus respondia como a lateral de aço. A bala atravessa o banco perdendo pouco (resistência do `fabric`), sem faísca; o módulo de veículos não pede faísca nem som de chapa para peça de cabine (`cabinIdsOf`). A tela e os mostradores do painel deixam de ser contados como lâmpada da carroceria (`strayLampsOf`). `PartRole` ganha `seat` e `trim`; quem valida materiais das peças precisa aceitar `fabric`. Exporta `CABIN_PARTS`, `cabinPartOf` e `isCabinPartId`.
+- Updated dependencies [991b2e8]
+- Updated dependencies [991b2e8]
+- Updated dependencies [991b2e8]
+  - @adatechnology/game-vehicles@0.9.0
+  - @adatechnology/game-vehicles-fleet@12.0.0
+
+## 0.14.11
+
+### Patch Changes
+
+- Updated dependencies [1a70d56]
+  - @adatechnology/game-contracts@0.48.0
+  - @adatechnology/game-audio@0.15.12
+  - @adatechnology/game-render-three@0.5.4
+  - @adatechnology/game-shapes@0.5.4
+  - @adatechnology/game-vehicles@0.8.10
+  - @adatechnology/game-vehicles-driving@0.3.10
+  - @adatechnology/game-vehicles-proving@0.4.10
+
+## 0.14.10
+
+### Patch Changes
+
+- cada4e2: Frestas como as montadoras desenham: as linhas das portas, da tampa traseira, do capô e da portinhola de combustível são fios finos (2 mm) sobre a lataria, um pouco mais escuros que a pintura (`userData.gap`, fora dos cascos de colisão); o capô ganha a fresta na carroceria e um vão menor (`gap` em `makeHood`). Os vidros laterais têm borracha fina (fixos) e canaleta (portas) pelo raio por vidro (`seal` em `sideWindows`). O canal da divisão do vidro da porta só cobre a altura dos vidros (`divisionSpan`); o acabamento sob o para-brisa termina com a faixa preta do vidro sem degrau sobre os para-lamas; `fuelDoor` no `FleetCarSpec` desenha a portinhola.
+- Updated dependencies [cada4e2]
+  - @adatechnology/game-vehicles@0.8.9
+  - @adatechnology/game-vehicles-fleet@11.0.3
+
+## 0.14.9
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+  - @adatechnology/game-audio@0.15.11
+  - @adatechnology/game-render-three@0.5.3
+  - @adatechnology/game-shapes@0.5.3
+  - @adatechnology/game-vehicles@0.8.8
+  - @adatechnology/game-vehicles-driving@0.3.9
+  - @adatechnology/game-vehicles-proving@0.4.9
+
+## 0.14.8
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+  - @adatechnology/game-audio@0.15.10
+  - @adatechnology/game-render-three@0.5.2
+  - @adatechnology/game-shapes@0.5.2
+  - @adatechnology/game-vehicles@0.8.7
+  - @adatechnology/game-vehicles-driving@0.3.8
+  - @adatechnology/game-vehicles-proving@0.4.8
+
+## 0.14.7
+
+### Patch Changes
+
+- Updated dependencies [573f20a]
+  - @adatechnology/game-contracts@0.45.0
+  - @adatechnology/game-audio@0.15.9
+  - @adatechnology/game-render-three@0.5.1
+  - @adatechnology/game-shapes@0.5.1
+  - @adatechnology/game-vehicles@0.8.6
+  - @adatechnology/game-vehicles-driving@0.3.7
+  - @adatechnology/game-vehicles-proving@0.4.7
+
+## 0.14.6
+
+### Patch Changes
+
+- 5f30cbd: Vão da porta aberta sem sobras: a linha da porta é desenhada na borda onde ela abre (`seamOnDoorEdge`) e some com a porta aberta; a pele da porta para onde a lateral dobra para baixo do carro (a soleira fica na carroceria); o vidro fixo pequeno atrás da porta fica; o forro do teto segue um teto que desce até o vidro de trás, numa peça só, e não é casco de colisão (`userData.liner`).
+
+  Terceira rodada: a faixa do vão segue o arco da roda em vez de cruzar o pneu; a linha da porta é um fio contínuo sobre a lataria (`userData.doorSeam`, fora dos cascos); o canal do vidro da porta (`userData.doorChannel`) some com a porta aberta; o painel de dentro da porta é o plano reto atrás do forro da cabine (`flat` em `doorShell`, `DOOR_SHELL_MIN_DEPTH`) e a casca fecha só a chapa, não os frisos.
+
+- Updated dependencies [5f30cbd]
+  - @adatechnology/game-vehicles@0.8.5
+  - @adatechnology/game-vehicles-fleet@11.0.2
+
 ## 0.14.5
 
 ### Patch Changes

@@ -4,7 +4,7 @@
  */
 import type * as THREE_NS from 'three'
 import type { Vec3 } from '@adatechnology/game-destruction'
-import type { HandTargets } from '@adatechnology/game-contracts'
+import type { BodyFoamAmounts, HandPose, HandTargets } from '@adatechnology/game-contracts'
 import { meleeStrikeClips } from '@adatechnology/game-weapons'
 
 export interface RoomAvatarItemUse {
@@ -14,7 +14,7 @@ export interface RoomAvatarItemUse {
   /** How closed the other hand is when it works on the item (turning a cap off); the room brings it there with `reach`. */
   readonly gripL?: number
   /** Which arms a hand use takes (`HandUseDef.body` of game-items): the item to the mouth, or both hands together. Left out, the body goes by `id`. */
-  readonly body?: 'mouth' | 'two_hands' | 'hand' | 'reach'
+  readonly body?: 'mouth' | 'two_hands' | 'hand' | 'reach' | 'body' | 'scalp'
 }
 
 /** What the room tells the avatar every frame. */
@@ -37,12 +37,16 @@ export interface RoomAvatarState {
   itemUse?: RoomAvatarItemUse | null
   /** Hands on a piece of furniture: `grip` while the hold timer fills (`progress`), `push` walking with it, `strain` straining against what does not give. */
   push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null
-  /** On a seat: the pose and how high the hips (or the pelvis) are above the feet. */
-  seat?: { readonly pose: 'sit' | 'lie'; readonly hip: number } | null
+  /** On a seat: the pose, the height of what the body rests on above the feet, and how far into the seat it is (0 on its feet, 1 seated). */
+  seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null
+  /** Using a fixture standing (a toilet peed in standing, a plunger worked): the pose, the seconds since it began and 0 to 1 of its length. */
+  fixture?: { readonly pose: 'relieve_stand' | 'plunge'; readonly time: number; readonly progress: number } | null
   /** A hand on a door, lid or drawer: `reach` to the handle, `swing` with it (`pull` toward the body or pushed away), `push` (the leaf going away shoved on once the handle is out of reach), `release`, `rattle` on a locked one; `height` of the hand over the feet, metres. */
   door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null
   /** The world's time scale (slow motion): the body walks in real time, its strikes play at the world's pace, with the tools they swing and the blows they land. */
   clipRate?: number
+  /** Foam on each place of the body while washing (`bodyFoamOf` of game-contracts), 0..1. */
+  foam?: BodyFoamAmounts
 }
 
 /** What the room tells the first-person arms every frame, after the modules have placed the tool in the hands. */
@@ -65,11 +69,15 @@ export interface RoomFirstPersonState {
 /** A body the room can show. The room puts `root` at the player's feet turned to where the player looks: the body's front is +z (as the catalogue items'), so `rotation.y` is the player's yaw plus pi. */
 export interface RoomAvatar {
   root: THREE_NS.Object3D
+  /** The body's sex: the room tells the objects the body uses (how a toilet is used). */
+  readonly sex?: 'male' | 'female'
   update(dt: number, state: RoomAvatarState): void
   /** A socket at a hand: the carried item follows `hand('R')` in third person. */
   hand?(side: 'R' | 'L'): THREE_NS.Object3D
   /** The joint of a shoulder: in third person the room rests a long gun's stock in the pocket just inside the right one (`ModuleHost.holdFrame`). */
   shoulder?(side: 'R' | 'L'): THREE_NS.Object3D
+  /** That arm's length from the shoulder joint to the middle of the palm, stretched (world metres): the room lends it with `holdFrame` so a tool is held where this body's hand gets to. */
+  armLength?(side: 'R' | 'L'): number
   /** A place on the body that takes a weapon put away (`hip`, `back`): the room answers `ModuleHost.bodySlot` from it. */
   slot?(name: 'hip' | 'belt' | 'back' | 'sling'): THREE_NS.Object3D
   /**
@@ -77,6 +85,11 @@ export interface RoomAvatar {
    * walls) and shoots, aims and reaches from there in both views. Without it the room keeps the player's own eye.
    */
   eye?(out?: THREE_NS.Vector3): THREE_NS.Vector3
+  /**
+   * The eye drawn back to no more than `ahead` metres in front of the body's middle, as the body would draw it (the neck straightening first): the room asks
+   * for it when something stands closer to the middle than the eye. Without it the room slides the eye straight back toward the middle at its height.
+   */
+  eyeWithin?(ahead: number, out?: THREE_NS.Vector3): THREE_NS.Vector3
   /** Hides the head and neck from `camera` while the view is `first` (shadows, mirrors and other cameras keep seeing them). */
   setView?(mode: CameraMode, camera: THREE_NS.Object3D | null, options?: { readonly arms?: boolean }): void
   /**
@@ -94,6 +107,11 @@ export interface RoomAvatar {
    * before the render, with `view` (the eye's camera, and `contact` to keep the hands out of walls) in both views. An avatar without it keeps the hands where its own pose puts them.
    */
   reach?(targets: HandTargets | null, view?: RoomReachView): void
+  /**
+   * Where a hand ended after `reach` (world space, `HandPose`): on its target, short of it or turned from it where the arm stops as a person's does, or where a strike's clip has it; null
+   * for a hand `reach` was not asked to bring. The room tells the module (`HandSeat`), so the tool rigid in that hand goes with it.
+   */
+  reached?(side: 'R' | 'L'): HandPose | null
 }
 
 /** The first-person view the body's hands keep to: the camera, and the room's ray (`contact`) so a hand stops before a wall. */

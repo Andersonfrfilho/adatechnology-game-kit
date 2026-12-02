@@ -9,6 +9,7 @@ import us from './data/regions/us.json'
 import typesJson from './data/types.json'
 import { conduitRun, electricalPanel, powerMeter, serviceEntrance, serviceMast, tv, microwave, wallSocket, wallSwitch, washingMachine } from './builders/electrical'
 import { gasBottle, shower, sinkBathroom, sinkKitchen, stove, toilet, utilitySink } from './builders/kitchen'
+import { boxBed, pouf, upholsteredChair } from './builders/upholstered'
 import { armchair, bedDouble, bunkBed, bedSingle, bench, diningChair, sofa } from './builders/seating'
 import { bathroomCabinet, dresser, fridge, fridgeCompact, kitchenCabinetBase, kitchenCabinetWall, nightstand, pantry, wardrobe } from './builders/storage'
 import { blinds, curtain } from './builders/windows'
@@ -47,6 +48,9 @@ const BUILDERS: Record<string, BuilderFn> = {
   washing_machine: washingMachine,
   sofa,
   armchair,
+  pouf,
+  box_bed: boxBed,
+  upholstered_chair: upholsteredChair,
   dining_chair: diningChair,
   bed_double: bedDouble,
   bed_single: bedSingle,

@@ -11,7 +11,8 @@
  * (front = +z, origin at the center of the footprint on the floor, meters). `World` converts them with the object's `Transform`.
  */
 
-import type { CarryHands, Thumbnail } from '@adatechnology/game-contracts'
+import type { BodyGesture, CarryHands, ItemTool, Thumbnail } from '@adatechnology/game-contracts'
+import type { BasinDrain, BasinDrainSave } from './basin-drain'
 import type { PartPhysics } from './part-physics'
 
 export type Vec3 = [number, number, number]
@@ -111,6 +112,11 @@ export interface PartDestruction {
    * concrete its cage (`PartSpec.reinforcement` of the destruction SDK), so a hit chips the concrete off where it lands, the bars show there and bend under the load.
    */
   reinforcement?: { material: string; spacing: number; diameter: number }
+  /**
+   * Masonry laid in units (a brick barbecue, a fireplace): the size of one unit (length, height, depth in metres), its bond and the SDK material of the joints. A host
+   * gives the masonry its units (`PartSpec.units` of the destruction SDK), so a hit knocks bricks out where it lands and the part breaks into bricks and rubble, not into blocks.
+   */
+  units?: { size: [number, number, number]; bond: 'running' | 'stack'; mortar: string }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -149,11 +155,14 @@ export type ItemCatalog = Record<string, ItemDef>
 
 /** A spot where one stack sits, in object-local coordinates (bottom center of the stack). */
 export interface SlotSpec {
+  /** Where the item stands: the middle of its base. */
   pos: Vec3
-  /** Largest item [w, h, d] the slot holds. */
+  /** Largest item [w, h, d] the slot holds, as it lies in the slot. */
   max: Vec3
   /** The slot moves with this part (a drawer or a door shelf). */
   part?: string
+  /** The item lies on its side, its height along `x` or `z` (a toothbrush or a tube laid on a counter); left out, it stands up. */
+  lay?: 'x' | 'z'
 }
 
 export interface ContainerSpec {
@@ -229,6 +238,8 @@ export interface DeviceSpec {
    * The fixture is driven by the device: it gets no interaction of its own.
    */
   fixture?: string
+  /** For screens: the lit face, object-local (its centre, width and height; it faces +z), where a host draws the picture of the channel. */
+  display?: { center: Vec3; w: number; h: number }
 }
 
 export interface FuelSourceSpec {
@@ -283,6 +294,8 @@ export interface FixtureSpec {
   tank?: string | 'auto'
   /** Needs power too (electric shower heats; still flows cold without power). */
   heater?: string
+  /** A flush washes this basin (`BasinSpec.id`) clean once its water runs. */
+  cleans?: string
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -294,7 +307,7 @@ export type SeatPose = 'sit' | 'lie'
 export interface SeatSpec {
   id: string
   pose: SeatPose
-  /** Hips (sit) or pelvis (lie), object-local. */
+  /** The point of the surface the body rests on, object-local: the top of the cushion under the hips (sit) or of the mattress under the pelvis (lie). The body sets its own joints above it. */
   pos: Vec3
   /** Facing of the actor, relative to the object. */
   ry: number
@@ -362,7 +375,152 @@ export interface BasinSpec {
   to: Vec3
   /** `'round'` for a round bowl (a toilet's): the liquid is the upright cylinder inside the box, as wide as its narrower side. Default `'box'`. */
   shape?: 'box' | 'round'
+  /** What a body leaves in it (a toilet's): the `relieve` uses soil it, the flush that `cleans` it washes it. */
+  soils?: boolean
+  /** The trap under it (a toilet's siphon): its water stands at the weir, a flush primes the siphon that pulls it and what lies in it down, and what does not pass clogs it. */
+  drain?: DrainSpec
 }
+
+/**
+ * A basin's trap (`BasinSpec.drain`), as a real toilet's: the still water stands at the top of its weir; water over the weir runs down it, and once it rises
+ * `prime` metres over it the siphon primes and pulls the bowl down until air breaks it. What lies in the bowl goes with the siphon's water: a thing whose second
+ * size is wider than the trap lodges in it, and more soft waste than one flush carries packs in it. Either clogs it, and water then rises instead of going.
+ */
+export interface DrainSpec {
+  /** Metres over the basin's floor (`from[1]`) where the still water stands: the top of the weir. */
+  weir: number
+  /** Diameter of the trap's narrowest passage, metres (about 0.05 in a Brazilian toilet). */
+  trap: number
+  /** Kg of soft waste (feces, paper) one flush carries through the trap; more at once packs in it. */
+  carries: number
+  /** Litres a second the primed siphon pulls through a clear trap. */
+  siphon: number
+  /** Metres over the weir the water must rise to prime the siphon. */
+  prime: number
+  /** Seconds the cistern takes to fill again after a flush; a flush before that gives only the water it has. */
+  refill: number
+}
+
+/** A bowl of food or water (a dog's), filled from the hand. Object-local: the middle of its floor, the inside radius and depth. */
+export interface BowlSpec {
+  id: string
+  holds: 'food' | 'water'
+  /** Catalogue ids of what fills a food bowl (`dog_food`); a water bowl takes any water the hand pours. */
+  accepts?: string[]
+  /** kg of food or litres of water it holds full. */
+  capacity: number
+  /** At start. Default 0 (empty). */
+  level?: number
+  center: Vec3
+  radius: number
+  depth: number
+}
+
+/**
+ * Something the object does with the player's hand or on its own time, beyond its parts, devices, fixtures and burners (`ObjectSpec.uses`). `label` is a locale key.
+ * - `program`: the device runs on its own for `seconds` (a wash, a spin-dry), then stops; started with the `access` part closed (a washing machine's door).
+ * - `put_in`: what the hand holds goes into the container, when its access is open and the thing fits its inside.
+ * - `empty`: everything in the container goes out (a bin taken to the street).
+ * - `fill`: the bowl is filled from the hand (food it accepts, or water poured).
+ * - `relieve`: a body leaves `kind` in the basin (a toilet), which a flush washes away.
+ * - `plunge`: the plunger in the hand (`tool`, what the hand's item works as: `ControlledHand.tools`) works the basin's clogged trap from `stand` for `seconds`.
+ */
+export type UseSpec =
+  | { id: string; do: 'program'; device: string; seconds: number; label: string; access?: string }
+  | { id: string; do: 'put_in'; container: string; label: string }
+  | { id: string; do: 'empty'; container: string; label: string }
+  | { id: string; do: 'fill'; bowl: string; label: string }
+  | {
+      id: string
+      do: 'relieve'
+      basin: string
+      kind: 'urine' | 'feces'
+      label: string
+      /** Seconds the body takes. Default 8. */
+      seconds?: number
+      /** The lid part, raised for any use. */
+      cover?: string
+      /** The seat ring part, raised to pee standing and lowered to sit. */
+      ring?: string
+      /** The seat (`SeatSpec.id`) a seated use sits on. */
+      seat?: string
+      /** Object-local point under the feet of a body peeing standing. */
+      stand?: Vec3
+    }
+  | { id: string; do: 'plunge'; basin: string; label: string; tool: ItemTool; seconds: number; stand: Vec3 }
+  | WashUseSpec
+  | DrinkUseSpec
+
+/**
+ * What a use needs at hand (`WashUseSpec.needs`, `DrinkUseSpec.needs`): each entry is one thing it needs, a catalogue id or a list of ids any of which does (`['cup',
+ * 'wine_glass']`). The host finds it in the hand or within reach (`ItemControlsHost.itemAt`).
+ */
+export type UseNeed = string | readonly string[]
+
+/** The dishes a sink washes (`WashUseSpec.dishes`): the catalogue ids that are dishes, the basin they lie dirty in, and where they go clean (the drainboard). */
+export interface WashDishesSpec {
+  readonly ids: readonly string[]
+  readonly basin: string
+  /** Object-local spots on the drainboard, one per dish washed in turn (the last is reused when there are more dishes). */
+  readonly rack: readonly Vec3[]
+}
+
+/**
+ * Washing at a fixture (`do: 'wash'`): the fixture's water is opened (`opensFixture`), a dose is taken out of the consumable it needs (`dose`: detergent, soap), the
+ * thing is scrubbed into foam with the hand use `clip`, the running water rinses the foam off (as fast as the fixture runs) and the fixture is closed again. `surface`
+ * is what is washed: a part of the body (`hands`, `hair`, `body`, `mouth`) or, with `dishes`, each dirty dish in the basin, which ends clean on the rack.
+ */
+export interface WashUseSpec {
+  readonly id: string
+  readonly do: 'wash'
+  readonly fixture: string
+  readonly surface: string
+  readonly clip: string
+  readonly label: string
+  readonly needs?: readonly UseNeed[]
+  /** The need a dose is taken out of (an index into `needs`), and how much (the item's usual dose when left out). */
+  readonly dose?: { readonly need: number; readonly amount?: number }
+  /** The use opens the fixture itself and closes it at the end. Default true. False: the water is the player's to open and close (a shower), the use never shuts it. */
+  readonly opensFixture?: boolean
+  /** The use is only offered while the fixture runs (`needs_running` otherwise): washing under a shower already on. */
+  readonly requiresFlowing?: boolean
+  readonly dishes?: WashDishesSpec
+  /** Seconds of scrubbing per thing washed. Default `WASH_SCRUB_SECONDS`. */
+  readonly scrubSeconds?: number
+  /**
+   * The hand use the rinse plays while the water takes the foam off a thing held in the hands (a dish under the tap), and its length in seconds: played as the rinse
+   * starts and again each time it ends, until the thing is clean. Left out, the rinse has no hold of its own (the scrubbing clip already rinses, as washing the hands).
+   */
+  readonly rinse?: { readonly clip: string; readonly seconds: number }
+}
+
+/**
+ * Drinking at a fixture (`do: 'drink'`), one of two ways:
+ * - `from: 'vessel'`: with the vessel the player holds (whatever the host says holds liquid, `ItemControlsHost.vesselAt`; one on the counter is taken first, as anything
+ *   is): the fixture is opened, the vessel held under it fills nearly full (`fillClip`), the fixture is closed and the vessel is drunk from (`clip`).
+ * - `from: 'hands'`: with both hands free: the fixture is opened, the body bends over it and drinks the water caught in its cupped hands (`clip`), the rest running off
+ *   through the fingers, and the fixture is closed.
+ */
+export interface DrinkUseSpec {
+  readonly id: string
+  readonly do: 'drink'
+  readonly from: 'vessel' | 'hands'
+  readonly fixture: string
+  readonly clip: string
+  readonly label: string
+  /** The hand use while the vessel fills. Default `fill_cup`. */
+  readonly fillClip?: string
+  /** Default true. */
+  readonly opensFixture?: boolean
+  /** Litres drunk at most (what is left stays in the vessel). Default `DRINK_LITRES`, or `DRINK_HANDS_LITRES` from the hands. */
+  readonly litres?: number
+}
+
+/**
+ * A body relieving itself in a toilet's basin (`UseSpec` `relieve`). A man pees standing at `stand` facing the bowl, with the lid (`cover`) and the seat ring
+ * (`ring`) raised; a woman pees, and anyone poos, sitting on `seat` with the lid up and the ring down. What it leaves lands in the basin as the body ends.
+ */
+export type RelieveUseSpec = Extract<UseSpec, { do: 'relieve' }>
 
 export interface MirrorSpec {
   id: string
@@ -413,6 +571,8 @@ export type Action =
   | { do: 'toggle_switch'; switch: string }
   /** Flips the building circuit `circuit` (see `World.power.setBreaker`). `part` is a rocker of the same object that mirrors the state (t = 1 when on); while that part is gated (`PartSpec.requires`, e.g. a closed panel door) the action is refused. `name` is shown in the prompt instead of the circuit id. */
   | { do: 'toggle_breaker'; circuit: string; part?: string; name?: string }
+  /** Flips the building's main breaker (the service entrance's, after the meter: `World.power.setMain`): off, nothing of the building has power. `part` is a rocker that mirrors it (t = 1 when on), refused while gated (a closed meter box door). */
+  | { do: 'toggle_main'; part?: string }
   | { do: 'toggle_fixture'; fixture: string }
   | { do: 'toggle_burner'; burner: string }
   | { do: 'ignite'; burner: string }
@@ -457,6 +617,10 @@ export interface ObjectSpec {
   emitters?: EmitterSpec[]
   /** What holds water in it (a sink's basin, a toilet bowl). */
   basins?: BasinSpec[]
+  /** Bowls of food or water filled from the hand. */
+  bowls?: BowlSpec[]
+  /** What the object does with the hand or on its own time (see `UseSpec`). */
+  uses?: UseSpec[]
   mirrors?: MirrorSpec[]
   colliders?: ColliderSpec[]
   /** @deprecated Use the destruction SDK; see `DamageSpec`. */
@@ -468,7 +632,17 @@ export interface ObjectSpec {
   destruction?: Omit<PartDestruction, 'piece'>
   interactions?: InteractionSpec[]
   /** Visible wires / conduits / cords (object-local polylines) the host draws as thin tubes. */
-  wires?: Array<{ id: string; kind: 'drop' | 'conduit' | 'cord' | 'cable'; points: Vec3[]; radius?: number }>
+  wires?: Array<{
+    id: string
+    kind: 'drop' | 'conduit' | 'cord' | 'cable'
+    points: Vec3[]
+    radius?: number
+    /**
+     * A wire strung between two points (a drop from a pole to a house): it hangs as a span of its strung length (`solveSpan`) between where its ends are, and snaps
+     * past its material's strength. `material`: the conductor's (a game-destruction material with `tension`); `section`: the cross-section that carries the pull, m².
+     */
+    span?: { material: string; section: number }
+  }>
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -540,7 +714,7 @@ export type WorldEvent =
   | { type: 'explosion'; object: string; pos: Vec3; radius: number }
   | { type: 'leak'; object: string; target: string; pos: Vec3 }
   | { type: 'message'; key: string; text: string }
-  | { type: 'power'; grid: boolean }
+  | { type: 'power'; grid: boolean; main: boolean }
   /** A container without an access part was opened (open shelf): the host may show its contents. */
   | { type: 'container'; object: string; container: string; open: boolean }
 
@@ -550,6 +724,8 @@ export interface Interactable {
   id: string
   object: string
   kind: Action['do']
+  /** What the body does to work it (`GESTURE_OF_ACTION`; CLAUDE.md §18): absent when the host does it with a move of its own (a leaf, a seat, a take). */
+  gesture?: BodyGesture
   pos: Vec3
   radius: number
   /** Current localized prompt as one phrase (`verb` + `object`). It never contains a key hint such as "E:"; the host adds its own. */
@@ -683,6 +859,9 @@ export interface World {
   power: {
     grid: boolean
     setGrid(on: boolean): void
+    /** The building's main breaker (the service entrance's, after the meter): off, no device of the building is powered whatever the grid and the circuits. Default on. */
+    readonly main: boolean
+    setMain(on: boolean): void
     setBreaker(circuit: string, on: boolean): void
     breaker(circuit: string): boolean
     isPowered(objectId: string, deviceId: string): boolean
@@ -735,15 +914,20 @@ export interface World {
   t(key: string, vars?: Record<string, string | number>): string
   setLocale(locale: string): void
 
-  /** Plain JSON state (parts, contents, power, fuel, water, seats) for saves and LAN sync. */
+  /** The water of a basin with a trap (`BasinSpec.drain`, a toilet's bowl) of an object: the world keeps it, so a save keeps the clog and what is in the bowl. */
+  drain(objectId: string, basin: string): BasinDrain | undefined
+
+  /** Plain JSON state (parts, contents, power, fuel, water, seats, the basins' drains) for saves and LAN sync. */
   serialize(): WorldState
   load(state: WorldState): void
 }
 
 export interface WorldState {
   version: 1
-  objects: Record<string, { parts: Record<string, number>; contents: Record<string, Array<ItemStack | null>>; devices: Record<string, { on: boolean; channel: number }>; fuels: Record<string, { level: number; open: boolean }>; burners: Record<string, { on: boolean; lit: boolean }>; tanks: Record<string, number>; fixtures: Record<string, boolean>; hp: Record<string, number> }>
+  objects: Record<string, { parts: Record<string, number>; contents: Record<string, Array<ItemStack | null>>; devices: Record<string, { on: boolean; channel: number }>; fuels: Record<string, { level: number; open: boolean }>; burners: Record<string, { on: boolean; lit: boolean }>; tanks: Record<string, number>; fixtures: Record<string, boolean>; hp: Record<string, number>; drains?: Record<string, BasinDrainSave> }>
   grid: boolean
+  /** The main breaker (`World.power.main`); absent in a state saved before it existed, read as on. */
+  main?: boolean
   breakers: Record<string, boolean>
   seats: Record<string, { object: string; seat: string }>
   defaultTank: string | null

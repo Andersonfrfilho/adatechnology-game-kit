@@ -5,7 +5,7 @@ export function installFurnitureApi(K: Kernel, shared: Shared): void {
   const { _e, _h2, _q, boxC, cursor, macroGround, polyFace, put } = K;
   // ---------------- 20 furniture ----------------
   // ===== furniture: adapter of the Moveis3DSDK + builders ported from the game (26-casa.js) and generic families =====
-  const MATERIAL_MAP: Record<string, string> = { plain: 'plain', metal: 'metal', wood: 'wood', glass: 'glass', fabric: 'fabric', plant: 'plant', water: 'water', emissive: 'emissive', 'atlas_picture': 'picture', 'atlas_floor': 'floor', plaster: 'plain', matte: 'glass', glass_light: 'emissive', light: 'emissive', ceramic_tile: 'plain', parquet: 'plain', ceramic: 'plain' };
+  const MATERIAL_MAP: Record<string, string> = { plain: 'plain', metal: 'metal', wood: 'wood', glass: 'glass', fabric: 'fabric', foam: 'fabric', plant: 'plant', water: 'water', emissive: 'emissive', 'atlas_picture': 'picture', 'atlas_floor': 'floor', plaster: 'plain', matte: 'glass', glass_light: 'emissive', light: 'emissive', ceramic_tile: 'plain', parquet: 'plain', ceramic: 'plain' };
   const mm = (k: string): string => MATERIAL_MAP[k] || 'plain';
   const LIGHTS: LightRequest[] = [];
    // real lights requested by the builders: {x,y,z,color,range,type,floor}

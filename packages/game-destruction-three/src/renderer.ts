@@ -1,7 +1,8 @@
 import type * as THREE_NS from 'three'
-import type { Crack, DamageType, DebrisKind, DestructionEvent, Fragment, MaterialDef, ObjectState, PartSettlement, PartSpec, Vec3 } from '@adatechnology/game-destruction'
+import type { AssemblyFlex, Crack, DamageType, DebrisKind, DestructionEvent, Fragment, MaterialDef, ObjectState, PartSettlement, PartSpec, PartSurfaceHit, PartSurfaceQuery, Vec3 } from '@adatechnology/game-destruction'
 import { breakSoundKeys, impactSoundKeys, ricochetSoundKeys } from './audio/impact-keys'
 import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID, blastShove, drainDetached, warnOnce } from '@adatechnology/game-contracts'
+import { worldAirSolids } from './air-solids'
 import { createVfx, effectForEvent, EVENT_EFFECTS_MAP } from '@adatechnology/game-vfx'
 import type { GameEvent } from '@adatechnology/game-vfx'
 import type { VfxWorld } from '@adatechnology/game-vfx'
@@ -13,11 +14,17 @@ import type { BlastWake, DebrisCostSample, ResolvedBlastDebris, WorkUnitCosts } 
 import { EventOrder, isStructuralEvent } from './event-class'
 import { eventApplyWeight } from './event-weight'
 import { FragmentSystem } from './fragments'
+import type { MovingSolid } from './fragments'
 import { GroundSpots } from './ground'
 import type { Bound, HostVis, MeshVis, PartBox, PartVis, PieceBody, PieceRound } from './internal'
 import { isTurned } from './internal'
 import { drawnSolidsOf } from './drawn-solids'
-import { builtSolidsOf, isRoundSolid } from './built-solids'
+import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-strike'
+import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plate-cut'
+import { severMesh, unsever } from './sever-mesh'
+import { builtSolidsOf, isRoundSolid, takenOverVersionOf } from './built-solids'
+import { PlaceFires } from './place-fires'
+import { BodyFires } from './body-fires'
 import type { BuiltSolid } from './built-solids'
 import { OWN_MESH, RANGED, hollowBoxesOf } from './drawn-boxes'
 import { isRigidPose } from './rigid-pose'
@@ -32,6 +39,7 @@ import type { PieceSweepHit } from './pieces'
 import { KIT_RULE } from './kit-energy'
 import type { KitRuleTally } from './kit-energy'
 import { RebarCages } from './rebar'
+import { HingeBars } from './hinge-bars'
 import { partHintOf, specFrameInverse } from './spec'
 import { surfaceOf } from './friction'
 import { kitOriginOf, markKitOrigin } from '@adatechnology/game-contracts'
@@ -40,7 +48,7 @@ import { familyPlay, HitPoints } from './debris-events'
 import type { FamilyPlay } from './debris-events'
 import type { DeferredQueue, WarmUpProbes } from '@adatechnology/game-contracts'
 import { warmUpDestructionJit } from './jit-warmup'
-import type { DeferredQueueRegistration, DestructionRenderer, BindOptions, MakePieceOptions, ExplodeOptions, Mesh, MeshRange, Object3D, Piece, RendererOptions, SolidBox, SoundDetail, ThreeNamespace } from './types'
+import type { DeferredQueueRegistration, DestructionRenderer, BindOptions, MakePieceOptions, ExplodeOptions, FireStyle, Mesh, MeshRange, Object3D, GroundTileInfo, Piece, PieceLoad, RendererOptions, SolidBox, SoundDetail, ThreeNamespace, DebrisBlow, DebrisRayHit } from './types'
 import { showCollapsedRanges, Visuals } from './visual'
 import { SettlementView } from './settlement'
 import { SettledBatches } from './settled-batches'
@@ -64,6 +72,8 @@ const CHIP_DECAL_EDGE = 0.05
 const CHIP_GAP_REACH = 0.03
 /** The broken inside of a gap is darker than the material's inner colour: it is in its own shadow. */
 const CHIP_GAP_SHADE = 0.4
+/** Share of a chip's gap that lies in the shadow of its depth (the rest shows the broken material). */
+const CHIP_GAP_CORE = 0.55
 /** The gap's patch reaches a little past the unit's narrower side: its broken edge is ragged. */
 const CHIP_GAP_WIDTH = 1.15
 /** Radius of the rim of torn fibres around a hole in wood, in hole diameters. */
@@ -75,6 +85,14 @@ const CRATER_RADIUS = 2.5
 const CRATER_MIN_RADIUS = 0.012
 const CRATER_LIGHTEN = 0.12
 const WOOD_RIM = 1.5
+/**
+ * A round through sheet metal (an appliance's shell, a car's body) bends the edge of its hole in and knocks the paint off round it: bare steel shows in a ring a little
+ * wider than the hole, the bright dent of the metal family (`DebrisMark` 'dent'). Radius per hole diameter, its least (m), and the colour of bare steel where the
+ * material gives none of its own (`visual.innerColor`).
+ */
+const METAL_RIM = 1.6
+const METAL_RIM_MIN = 0.005
+const BARE_STEEL = 0xc4c8cc
 
 type Ev<T extends DestructionEvent['type']> = Extract<DestructionEvent, { type: T }>
 
@@ -87,6 +105,11 @@ const QUEUE_CAP = 4000
 const TRICKLE_SECONDS: readonly [number, number] = [2, 5]
 const TRICKLE_EVERY = 0.25
 const TRICKLE_MAX = 24
+/** Metres off the face (or along a ray inside a part) a trickle looks for what it falls from (`standsAt`). */
+const TRICKLE_PROBE = 0.02
+/** Metres over a unit that came out its rim is looked for, and the most rims a gap crumbles from at once (`gapRims`). */
+const TRICKLE_RIM = 0.015
+const TRICKLE_RIMS = 4
 /** Frames in a row with a structural event waiting and no tick to apply it in, after which a frame drain applies everything (a paused or skipped simulation). */
 const STALLED_FRAMES = 8
 /** Fragments of a fracture spawned in one go before the frame budget is looked at, so a small break is never split over frames. */
@@ -115,10 +138,17 @@ const STATIC_REFRESH = 0.5
  */
 const STATIC_REFRESH_PER_UPDATE = 8
 /** Widest mesh (m, along x or z) a piece lands on by its box: furniture and things; a wider one (a roof, a merged room) would hold it on air. */
-/** Rays down `surfaceAt` casts at most, the distance under which a hit is the part it starts inside, and how far below such a hit it looks again (m). */
+/**
+ * Rays down `surfaceAt` casts at most, the distance under which a hit is the part it starts inside, and how far below such a hit it looks again (m). The distance stays under
+ * half the thinnest fragment (3 mm): a sheet lying on a top has its middle 1.5 mm over it, and read as inside that top it fell through it.
+ */
 const SURFACE_RAYS = 4
-const SURFACE_INSIDE = 0.005
+const SURFACE_INSIDE = 0.001
 const SURFACE_STEP = 0.15
+/** The least (m) a corner of a loose piece must move in an update for the debris to see it move: less is the engine's jitter of a piece at rest. */
+const MOVER_MIN_MOVE = 0.001
+/** Rays a moving piece's sweep casts at most to get past what else is on the way to its own parts. */
+const MOVER_RAYS = 4
 const STATIC_SPAN = 3
 /** Vertices of fixed parts measured from scratch per update for an engine (about 2 ms): a house of hundreds of parts is filled in over a few updates, not one frame. */
 const VERTICES_PER_UPDATE = 3000
@@ -131,6 +161,8 @@ const FEET_BAND = 0.03
 const STAND_LEAN = 0.1
 /** The spin (rad/s) a piece of furniture balanced on an edge of its feet is started over it with. */
 const EDGE_NUDGE = 1
+/** Cosine of the lean (2.5°) up to which a piece of furniture still stands as built for its frame to be solved (`frameGive`): the 1:40 (1.4°) out of plumb a floor may have and the play of a foot on it. */
+const UPRIGHT_COS = 0.999
 const TIP_MIN_HEIGHT = 0.3
 const TIP_NARROW = 0.3
 /**
@@ -141,6 +173,10 @@ const TIP_STANDING_FEET = 0.1
 const TIP_CENTRED = 0.15
 /** What a loose group hangs on (`hingeOf`) stands still when its piece is slower than this (m/s) and turns slower than this (rad/s). */
 const HINGE_STILL_SPEED = 0.2
+/** Turn (rad) past which the steel of a plastic hinge lets go of what leaned on it: bent flat, the bars tear out or snap. */
+const PLASTIC_RELEASE = (80 * Math.PI) / 180
+/** Where a loose group hangs on what stands (`hingeOf`): a point, and for steel bent across a cut (`yield` event) the moment it holds and the way it leans. */
+type Hinge = { readonly point: Vec3; readonly plastic?: { readonly key: string; readonly moment: number; readonly toward: Vec3; readonly bars: ReadonlyArray<readonly [Vec3, Vec3]>; readonly stub: { readonly object: string; readonly part: string } } }
 const HINGE_STILL_SPIN = 0.5
 /** Milliseconds the boxes fitted ahead of the blow take per events drain when no budget runs the `destruction.prefit` queue (`fitBoxesAhead`): a house is a few hundred parts, fitted over a few seconds. */
 const PREFIT_SLICE_MS = 1
@@ -321,17 +357,28 @@ const UNDERMINED_STAND = 0.4
 const UNDERMINED_KEEP = 0.6
 /** Solids of one merged mesh `solidBoxesOf` takes apart, at most; past it the mesh keeps its one box. Positions closer than this (m) are one corner. */
 const SOLIDS_MAX = 64
-/** Speed (m/s) the corner over the gap is started down with: what is balanced on the line between two feet goes the way its corner went, not stays (`checkUndermined`). */
-const UNDERMINED_PUSH = 0.6
+/**
+ * The speed the corner over the gap is started down with, as a share of sqrt(g h), h how high the centre stands over the floor of its feet: what is balanced on the line
+ * between two feet goes the way its corner went, not stays (`checkUndermined`, `goOverIfBalanced`). A fixed speed gives a small piece more than its fall (its share grows as
+ * 1 / size); a speed in sqrt(g h) (a Froude number) gives the same share at every size. 0.13 is the 0.6 m/s every piece had, at the tallest centre of the catalogue (a
+ * pergola, 2.06 m): no piece at its catalogue size is pushed harder than before.
+ */
+const UNDERMINED_FROUDE = 0.13
+const GRAVITY = 9.81
 /** The ids of the bodies the big debris moves by (`FragmentSystemOptions.rigid`) start with this: no object of the world has such an id. */
 const DEBRIS_ID = 'debris#'
+/** The most pieces of debris that tear a round's ray goes on through before it gives up (`debrisOnRay`), and how far (m) past each it starts again. */
+const DEBRIS_RAY_STEPS = 8
+const DEBRIS_RAY_PAST = 0.002
+/** Share of a brittle material's mean piece (`fragmentSize`) a plate of it breaks into pieces of (`fracturePieces`): the cracks of a tile cut its pieces smaller than a chunk. */
+const PLATE_PIECE_SHARE = 0.6
+/** Metres a second each way the pieces a plate lost spread off the way the chip went. */
+const PLATE_PIECE_SPREAD = 0.8
 /** Slower than this (m/s) a piece lies still for `checkUndermined`. */
 const UNDERMINED_STILL = 0.05
 const SOLID_WELD = 1e-4
 /** Kinds of object that answer to a load path of their own (a house, a wall, the ground), not to `checkBroken`. */
 const UNCHECKED_KINDS: ReadonlySet<string> = new Set(['structure', 'room', 'ground'])
-/** A part's fire lasts until the part stops burning (`stopFire`); this is only the ceiling the effects world needs. */
-const FIRE_CEILING_SECONDS = 3600
 /** The `generic` explosion is the M67's (15 m injury radius): a blast with no effect id of its own scales with its radius. */
 const GENERIC_REFERENCE_RADIUS = 15
 /** Largest half size (m) of the core of a piece swept for what it runs into: a sofa sweeps a small box at its centre, not the whole of it. */
@@ -352,8 +399,6 @@ interface FireEmitter {
   point: Vec3
   /** The burning part's position, moved every frame; the effects world's fire follows it. */
   follow: { x: number; y: number; z: number }
-  /** Handle of the fire in the effects world, once the part's box is known. */
-  handle?: number
 }
 
 interface Leak {
@@ -485,10 +530,18 @@ class Renderer implements DestructionRenderer {
   private readonly scene: THREE_NS.Scene
   private readonly quality: 'low' | 'medium' | 'high'
   private readonly low: boolean
+  /** How fire and smoke are drawn (`RendererOptions.fireStyle`). */
+  private readonly fireStyle: FireStyle
+  /** The places a host keeps on fire (`burnAt`). */
+  private readonly placeFires: PlaceFires
+  /** The fires of the burning parts, one per burning body (`volumetric` style). */
+  private readonly bodyFires: BodyFires
   private readonly groundAt: (x: number, z: number) => number
   private readonly gravity: number
   private readonly autoSplit: boolean
   private readonly maxFragments: number
+  /** Counts the pieces of broken plates made into fragments (`platePieces`): each fragment's id is its own. */
+  private platePiecesMade = 0
   /** The debris policy of blasts (`RendererOptions.blastDebris`), or null: a host that sets nothing wakes and loosens everything in the blast's frame, as before. */
   private readonly blastDebris: ResolvedBlastDebris | null
   private readonly blastWakes: BlastWakes | null
@@ -523,6 +576,8 @@ class Renderer implements DestructionRenderer {
   private readonly solidsOut = new Map<string, readonly StaticSolid[]>()
   /** Objects to measure again; `staticAll` measures every one. */
   private readonly staticDirty = new Set<string>()
+  /** The sum of `takenOverVersionOf` over the meshes of each fixed object at its last measure (`staticNow`). */
+  private readonly takenVersions = new Map<string, number>()
   private staticAll = true
   /** The periodic refresh: the objects still to measure again in this round, a slice per call. */
   private staticRound: string[] = []
@@ -532,12 +587,18 @@ class Renderer implements DestructionRenderer {
   private readonly broken = new Set<string>()
   /** Discs of ground that changed since the last update (`wakeRegion`): `checkUndermined` looks at what stood on them. */
   private readonly undermined: Array<{ x: number; z: number; radius: number }> = []
+  /** Objects made pieces since the last update, with their drawn boxes then: `releaseRiders` looks at what stood still on them. */
+  private readonly loosed = new Map<string, ReadonlyArray<readonly [number, number, number, number, number, number]>>()
   private staticAt = 0
   private queue: DestructionEvent[] = []
   /** The cover of each body around a part of the world that went off, read as the event is emitted: before the blast tore or moved anything. */
   private readonly coverWhenWentOff = new WeakMap<DestructionEvent, Map<string, number>>()
+  /** The pose (world matrix) the object of a mark was drawn at when the world made the mark (`poseWhenMarked`). */
+  private readonly markPoses = new WeakMap<DestructionEvent, Float64Array>()
+  private readonly markMatrix: THREE_NS.Matrix4
+  private readonly markVector: THREE_NS.Vector3
   /** Places a blow broke a hard face at: grit and dust keep coming off them for a few seconds, less and less (`TRICKLE_SECONDS`). */
-  private readonly trickles: Array<{ point: Vec3; normal: Vec3; anchor: EmitterAnchor | null; color: number | undefined; left: number; total: number; next: number; source: string | undefined }> = []
+  private readonly trickles: Array<{ point: Vec3; normal: Vec3; anchor: EmitterAnchor | null; color: number | undefined; left: number; total: number; next: number; source: string | undefined; from: { object: string } | null }> = []
   /** Presentation work an event left for later frames (fragments still to spawn, loose groups still to split), run in order within the frame budget; as data under `workBudget`. */
   private readonly slices: Array<(() => void) | FragmentSlice> = []
   /** The frame budget of work units the explosion's deferred work draws from (`RendererOptions.workBudget`), null when the clock cuts it as before. */
@@ -613,12 +674,20 @@ class Renderer implements DestructionRenderer {
   private readonly visuals: Visuals
   /** The parts the ground went down under, drawn going down (`subside`). */
   private readonly settlement: SettlementView
+  /** The furniture whose frame said it would go over, watched until it comes to rest (`Bound.sagAtRest`). */
+  private readonly sagging: Bound[] = []
   private readonly fragments: FragmentSystem
   /** Count of the bodies made for big debris: each gets an id of its own. */
   private debrisMade = 0
   private readonly ground: GroundSpots
   private readonly pieceSys: PieceSystem
   private readonly cages: RebarCages
+  /** The pieces hung on a plastic hinge (`hangOnHinge`), by `object|joint` of the hinge: the `yield` events that follow update them. */
+  private readonly plasticHinges = new Map<string, { readonly piece: PieceBody; readonly moment: number }>()
+  /** The bars bending across the plastic hinges (`HingeBars`). */
+  private readonly hingeBars: HingeBars
+  /** The bars each part bared last (`expose` events), by `object|part`: what bends across a hinge at a cut through it. */
+  private readonly exposed = new Map<string, ReadonlyArray<readonly [Vec3, Vec3]>>()
   /** The debris at rest drawn in batches. */
   private readonly settledBatches: SettledBatches
   private readonly hitPoints = new HitPoints()
@@ -646,6 +715,15 @@ class Renderer implements DestructionRenderer {
   private stopContactHits: (() => void) | null = null
   private readonly box: THREE_NS.Box3
   private readonly tmpQ: THREE_NS.Quaternion
+  /** The pieces that moved this update, as the fragments see them (`collectMovers`), and the record kept per piece. */
+  private readonly moving: MovingSolid[] = []
+  private readonly movers = new WeakMap<Bound, MovingSolid & { box: number[]; delta: number[] }>()
+  private readonly moverFrom: THREE_NS.Matrix4
+  private readonly moverTo: THREE_NS.Matrix4
+  private readonly moverBox: THREE_NS.Box3
+  private readonly moverBoxMoved: THREE_NS.Box3
+  /** The box of a geometry's positions, made once (`drawnBoxOf`). */
+  private readonly geometryBoxes = new WeakMap<THREE_NS.BufferGeometry, THREE_NS.Box3>()
   private readonly v1: THREE_NS.Vector3
   private readonly v2: THREE_NS.Vector3
   private readonly v3: THREE_NS.Vector3
@@ -659,6 +737,7 @@ class Renderer implements DestructionRenderer {
     this.scene = o.scene
     this.quality = o.quality ?? 'medium'
     this.low = this.quality === 'low'
+    this.fireStyle = o.fireStyle ?? 'volumetric'
     this.groundAt = o.groundAt ?? (() => 0)
     this.gravity = o.gravity ?? 9.81
     this.autoSplit = o.autoSplit !== false
@@ -672,7 +751,13 @@ class Renderer implements DestructionRenderer {
     this.workCosts = resolveWorkUnitCosts(o.workBudget?.costs)
     this.box = new THREE.Box3()
     this.tmpQ = new THREE.Quaternion()
+    this.moverFrom = new THREE.Matrix4()
+    this.moverTo = new THREE.Matrix4()
+    this.moverBox = new THREE.Box3()
+    this.moverBoxMoved = new THREE.Box3()
     this.v1 = new THREE.Vector3()
+    this.markMatrix = new THREE.Matrix4()
+    this.markVector = new THREE.Vector3()
     this.v2 = new THREE.Vector3()
     this.v3 = new THREE.Vector3()
     this.q1 = new THREE.Quaternion()
@@ -682,7 +767,11 @@ class Renderer implements DestructionRenderer {
     this.ground = new GroundSpots(THREE, o.scene, this.groundAt, 48)
     if (!o.vfx) warnOnce('game-destruction-three.own-effects-world', 'game-destruction-three made an effects world of its own because the host lent none (options.vfx); pass the host effects so the effects share one budget')
     this.vfx = stampSource(o.vfx ?? createVfx({ profile: this.quality, gravity: this.gravity, groundAt: this.groundAt, sprites: { capacity: maxParticles, density: this.low ? 0.6 : 1 } }), () => this.emitting)
+    this.placeFires = new PlaceFires(this.vfx, this.fireStyle, () => this.rng())
+    this.bodyFires = new BodyFires(THREE, this.vfx)
     this.ownVfx = o.vfx ? undefined : createVfxRenderer(THREE, { scene: o.scene, camera: o.camera ?? new THREE.PerspectiveCamera(), vfx: this.vfx, pointScale: o.pointScale ?? 700 })
+    // a world with no ray (the tests' stand-in) has no solids to give the air
+    if (typeof this.world.raycast === 'function') this.vfx.solid(this.owner, worldAirSolids(this.world))
     this.stopLanding = this.vfx.onLand(this.owner, (x, _y, z, color, tag) => {
       const home = this.homeTags[tag - 1] ?? ''
       this.ground.add('puddle', x, z, 0.05 + this.rng() * 0.04, color, home)
@@ -701,6 +790,8 @@ class Renderer implements DestructionRenderer {
       sweep: (from, direction, distance) => (typeof this.world.raycast === 'function' ? this.world.raycast([from[0], from[1], from[2]], [direction[0], direction[1], direction[2]], distance) : null),
       maxAwake: o.maxAwakeFragments ?? Infinity,
       ...(o.interpolate ? { interpolate: true } : {}),
+      // the loose pieces that moved: the scraps on and in them go with them, and a part coming at a scrap meets it
+      movers: () => this.moving,
       rigid: {
         add: (mesh, half, mass, velocity, angular) => {
           const body = this.pieceSys.create(`${DEBRIS_ID}${++this.debrisMade}`, mesh, [half[0], half[1], half[2]], new THREE.Vector3(), mass, [velocity[0], velocity[1], velocity[2]], [angular[0], angular[1], angular[2]])
@@ -730,6 +821,7 @@ class Renderer implements DestructionRenderer {
       },
     })
     this.cages = new RebarCages(THREE, o.scene)
+    this.hingeBars = new HingeBars(THREE, o.scene, this.cages.barRadius)
     this.settledBatches = new SettledBatches(THREE, o.scene, o.settledBatches ?? { enabled: false })
     this.pieceSys = new PieceSystem(THREE, {
       physics: o.physics,
@@ -766,9 +858,12 @@ class Renderer implements DestructionRenderer {
       },
     })
     if (o.rayBroadPhase) this.world.setRayBroadPhase(this.pieceSys.rayBroadPhase())
+    // a shot lands where the part is drawn (a round post, a bent pipe), not on the box the world knows it by
+    this.world.setSurfaceTracer((query) => this.traceSurface(query))
     if (o.contactHits) this.stopContactHits = this.pieceSys.contactHits(this.world, o.contactHits === true ? undefined : o.contactHits)
     this.unsubscribe = this.world.on('*', (ev) => {
       if (ev.type === 'explode') this.coverWhenWentOff.set(ev, this.coverAround(ev))
+      if (ev.type === 'dent' || ev.type === 'hole' || ev.type === 'crack') this.poseWhenMarked(ev)
       // past the cap only what changes the simulation is kept: a blast floods the queue with damage and marks, and a dropped collapse leaves a fallen wall drawn standing
       if (this.queue.length < QUEUE_CAP || isStructuralEvent(ev)) this.queue.push(ev)
     })
@@ -803,11 +898,16 @@ class Renderer implements DestructionRenderer {
       }
       put(pid, { mesh: r.mesh, range: [v0, v1] })
     }
+    // what a host hangs on a part's drawing and says is no part (`destructionIgnore`: a wire fixed on it; `destructionDebris`: a mark) is drawn, never bound: matched by its
+    // box it would make a part as big as the wire, and the piece it goes with collide where nothing is (CLAUDE.md §12)
     const meshesIn = (o: Object3D): Mesh[] => {
       const out: Mesh[] = []
-      o.traverse((c) => {
+      const walk = (c: Object3D): void => {
+        if (c.userData?.destructionIgnore || c.userData?.destructionDebris) return
         if ((c as Mesh).isMesh) out.push(c as Mesh)
-      })
+        for (const child of c.children) walk(child)
+      }
+      walk(o)
       return out
     }
     if (options.parts) {
@@ -917,6 +1017,7 @@ class Renderer implements DestructionRenderer {
       for (const pv of b.parts.values()) for (const mv of pv.meshes) this.fittedBoxes.delete(mv)
       if (b.frozen) this.thawRoot(b)
     }
+    this.loosed.delete(objectId)
     this.bounds.delete(objectId)
   }
 
@@ -1054,7 +1155,38 @@ class Renderer implements DestructionRenderer {
     b.piece = piece
     this.fitSurface(b, piece, options.inertia)
     this.fitPartBoxes(b, piece)
+    // at load what stands on it stood there already: only a piece made in play can carry something off
+    if (!this.splittingAtLoad) this.loosed.set(objectId, this.shownBoxes(objectId))
     return piece
+  }
+
+  /**
+   * What stood still on an object that became a piece rides it: nothing that stands on a body that moves is fixed in place, so a crate or a cupboard on a table whose leg was
+   * shot off goes down with the table instead of holding its top up in the air. Each object the host lets move (furniture, or what `shoveable` lets a push move), not set in
+   * place (`heldByWorld`), whose feet rest on the drawn boxes the piece had becomes a piece too, and then what stands on it in turn.
+   */
+  private releaseRiders(): void {
+    for (const [objectId, under] of this.loosed) {
+      this.loosed.delete(objectId)
+      if (under.length === 0) continue
+      for (const b of [...this.bounds.values()]) {
+        if (b.id === objectId || b.piece || this.pieceSys.get(b.id) || UNCHECKED_KINDS.has(this.kindOf(b))) continue
+        if ((this.kindOf(b) !== 'furniture' && !this.o.shoveable?.(b.id)) || this.heldByWorld(b.id) || !this.restsOn(this.shownBoxes(b.id), under)) continue
+        const piece = this.makePiece(b.id)
+        this.o.onLoosened?.(b.id, piece, 'ground')
+      }
+    }
+  }
+
+  /** Whether the lowest of `boxes` (an object's feet) rest on the top of one of `under` (the boxes of what it stood on), within `BROKEN_GAP`. */
+  private restsOn(boxes: ReadonlyArray<readonly [number, number, number, number, number, number]>, under: ReadonlyArray<readonly [number, number, number, number, number, number]>): boolean {
+    if (boxes.length === 0) return false
+    const low = Math.min(...boxes.map((one) => one[1]))
+    for (const [x0, y0, z0, x1, , z1] of boxes) {
+      if (y0 > low + FEET_BAND) continue
+      for (const [u0, , w0, u1, top, w1] of under) if (x1 > u0 && x0 < u1 && z1 > w0 && z0 < w1 && Math.abs(top - y0) <= BROKEN_GAP) return true
+    }
+    return false
   }
 
   /**
@@ -1243,6 +1375,17 @@ class Renderer implements DestructionRenderer {
     return piece && !piece.debris ? piece : null
   }
 
+  groundTileAt(x: number, z: number): GroundTileInfo {
+    return this.pieceSys.groundTileAt(x, z)
+  }
+
+  loadOn(objectId: string): PieceLoad {
+    const piece = this.pieceSys.get(objectId)
+    if (!piece) return { kg: 0, objectIds: [] }
+    const load = this.pieceSys.loadOn(piece)
+    return { kg: load.kg, objectIds: load.pieces.map((p) => p.objectId) }
+  }
+
   /** What each rule of the kit that moves a piece by itself (`KIT_RULE`) gave the pieces it pushed, against their own fall (see `RendererOptions.onKitEnergy`). */
   kitEnergy(): KitRuleTally[] {
     return this.pieceSys.kitEnergy.tally()
@@ -1251,6 +1394,59 @@ class Renderer implements DestructionRenderer {
   impulse(objectId: string, impulse: Vec3, point?: Vec3): void {
     const p = this.pieceSys.get(objectId)
     if (p) this.pieceSys.impulse(p, impulse, point)
+  }
+
+  debrisOnRay(origin: Vec3, direction: Vec3, maxDistance: number): DebrisRayHit | null {
+    // a round goes through what tears (a page, a rag): it holds a round no more than the world's sheets do, and the ray goes on past it
+    let travelled = 0
+    for (let k = 0; k < DEBRIS_RAY_STEPS && travelled < maxDistance; k++) {
+      const from: Vec3 = [origin[0] + direction[0] * travelled, origin[1] + direction[1] * travelled, origin[2] + direction[2] * travelled]
+      const hit = this.pieceSys.debrisOnRay(from, direction, maxDistance - travelled)
+      if (!hit) return null
+      const d = travelled + hit.distance
+      const material = this.fragments.rigidPiece(hit.piece)?.material
+      if (material === undefined || this.world.materials.get(material)?.fracture !== 'tear') return { object: hit.piece.objectId, point: [origin[0] + direction[0] * d, origin[1] + direction[1] * d, origin[2] + direction[2] * d], distance: d }
+      travelled = d + DEBRIS_RAY_PAST
+    }
+    return null
+  }
+
+  strikeDebris(object: string, blow: DebrisBlow): boolean {
+    const body = this.pieceSys.get(object)
+    const held = body ? this.fragments.rigidPiece(body) : null
+    if (!body || !held) return false
+    const { mesh } = held
+    const def = this.world.materials.get(held.material)
+    const color = (materialsOf(mesh.material)[0] as THREE_NS.MeshStandardMaterial | undefined)?.color?.getHex() ?? fallbackColor(def)
+    const piece: StruckPiece = {
+      id: object,
+      material: held.material,
+      center: [mesh.position.x, mesh.position.y, mesh.position.z],
+      size: [mesh.scale.x, mesh.scale.y, mesh.scale.z],
+      rotation: [mesh.quaternion.x, mesh.quaternion.y, mesh.quaternion.z, mesh.quaternion.w],
+      velocity: [body.velocity[0], body.velocity[1], body.velocity[2]],
+      mass: held.mass,
+    }
+    const needs = (this.world.breakJoules?.(held.material, 'ballistic') ?? Infinity) * held.mass
+    const maxAlive = this.low ? Math.floor(this.maxFragments / 2) : this.maxFragments
+    const look = this.fragments.materialFor(held.material, color, false)
+    this.vfx.burst('dust', blow.point, [-blow.direction[0], -blow.direction[1], -blow.direction[2]], this.low ? 4 : 8, 0.7, { color: def?.visual?.innerColor ?? color })
+    this.impactSound(held.material, blow.point, 0.6, 'ballistic')
+    if (blow.energy < needs) {
+      // the piece holds: the round pushes it from where it landed and knocks a chip off there
+      this.pieceSys.impulse(body, blow.impulse, blow.point)
+      this.fragments.spawn(chipOff(piece, blow, () => this.rng()), look, held.home, maxAlive)
+      return false
+    }
+    // broken where it was struck: the pieces take its place, flying apart and on with the round
+    this.fragments.removeRigid(body)
+    const pieces = brokenPieces(piece, blow, { count: piecesFor(blow.energy, needs), random: () => this.rng() })
+    const kick: Vec3 = [0, 1, 2].map((k) => blow.impulse[k]! / Math.max(held.mass, 1e-6) / pieces.length) as unknown as Vec3
+    for (const fr of pieces) {
+      for (let k = 0; k < 3; k++) fr.velocity[k] = fr.velocity[k]! + kick[k]!
+      this.fragments.spawn(fr, look, held.home, maxAlive)
+    }
+    return true
   }
 
   /**
@@ -1343,14 +1539,18 @@ class Renderer implements DestructionRenderer {
     if (this.disposed) return
     this.restoreStepPose()
     dt = clamp(dt, 0, 0.1)
+    this.followHinges()
     this.time += dt
+    this.placeFires.update(this.time)
     this.work?.beginFrame()
     if (!this.attached) this.drainQueue()
     this.checkBroken()
     this.checkUndermined()
+    this.releaseRiders()
     for (const b of this.bounds.values()) b.onFrame?.(dt)
     // a settling object keeps moving between its (throttled) `settle` events
     for (const b of this.bounds.values()) if (b.soilNode && this.world.state(b.id)?.soil?.status === 'yielding') this.onSettle(b.id)
+    if (this.sagging.length > 0) this.drawSagAtRest()
     this.settlement.update(dt)
     this.cost = this.sampleCost()
     this.advanceWakes(dt)
@@ -1358,9 +1558,13 @@ class Renderer implements DestructionRenderer {
     this.pieceSys.update(dt)
     this.measureCost()
     this.updateFading(dt)
+    // the scraps ask the world what is under and in front of them: it has the pieces where they are now, and the scraps learn which moved since it last had them
+    this.collectMovers()
+    this.syncTransforms()
     this.fragments.update(dt)
     // what goes on at a part (fire, leaks, trickling grit) reads where the part is after the bodies moved this frame, not a frame behind
     this.updateActive(dt)
+    this.bodyFires.settle()
     this.updateLeaks(dt)
     this.updateTrickles(dt)
     this.ground.update(dt)
@@ -1695,6 +1899,10 @@ class Renderer implements DestructionRenderer {
     if (b.frozen) this.thawRoot(b)
   }
 
+  markPartsMoved(objectId: string): void {
+    if (this.bounds.has(objectId)) this.staticDirty.add(objectId)
+  }
+
   /** Push the current transform of one bound object to the world right now (used before a landing hit). */
   private syncBound(objectId: string): void {
     const b = this.bounds.get(objectId)
@@ -1841,13 +2049,16 @@ class Renderer implements DestructionRenderer {
     }
   }
 
-  /** Whether a part the world still lets a ray hit is not in the object's list: a loose or hidden mesh (a lost part is no hit either). */
+  /**
+   * Whether a part the world still lets a ray hit is not in the object's list: a loose or hidden mesh, or one another drawing took over (`Visuals.drawnElsewhere`: the breach
+   * of a house wall collapses it and draws the wall again with its gaps, so it measures to nothing). A lost part is no hit either.
+   */
   private hasUnlistedPart(id: string): boolean {
     const b = this.bounds.get(id)
     if (!b) return false
     for (const pv of b.parts.values()) {
       if (pv.gone !== 'none') continue
-      if (pv.meshes.some((mv) => mv.loose || !this.visuals.shown(mv))) return true
+      if (pv.meshes.some((mv) => mv.loose || !this.visuals.shown(mv) || this.visuals.drawnElsewhere(mv))) return true
     }
     return false
   }
@@ -1899,10 +2110,14 @@ class Renderer implements DestructionRenderer {
         this.staticBoxes.delete(b.id)
         this.solidStale.delete(b.id)
         this.rootMatrices.delete(b.id)
+        this.takenVersions.delete(b.id)
         return
       }
       const out: number[] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]
+      // what another drawing says stands of a range it took over (`takenOverSolidsOf`) changes without the mesh moving: its version is read too
+      let taken = 0
       for (const mv of this.meshesOf(b)) {
+        if (!mv.loose && this.visuals.shown(mv)) taken += takenOverVersionOf(mv.mesh)
         if (mv.host || mv.loose || !this.visuals.shown(mv)) continue
         this.visuals.worldBox(mv, box)
         if (box.isEmpty() || box.max.x - box.min.x > STATIC_SPAN || box.max.z - box.min.z > STATIC_SPAN) continue
@@ -1917,7 +2132,9 @@ class Renderer implements DestructionRenderer {
       b.root.updateWorldMatrix(true, false)
       const matrix = b.root.matrixWorld.elements
       const placed = this.rootMatrices.get(b.id)
-      if (force || !was || was.length !== next.length || next.some((v, k) => Math.abs(v - was[k]) > 1e-6) || !placed || matrix.some((v, k) => v !== placed[k])) this.solidStale.add(b.id)
+      const takenBefore = this.takenVersions.get(b.id) ?? 0
+      if (force || taken !== takenBefore || !was || was.length !== next.length || next.some((v, k) => Math.abs(v - was[k]) > 1e-6) || !placed || matrix.some((v, k) => v !== placed[k])) this.solidStale.add(b.id)
+      this.takenVersions.set(b.id, taken)
       this.rootMatrices.set(b.id, [...matrix])
       this.staticBoxes.set(b.id, next)
     }
@@ -1928,10 +2145,12 @@ class Renderer implements DestructionRenderer {
         this.staticBoxes.delete(id)
         this.solidStale.delete(id)
         this.rootMatrices.delete(id)
+        this.takenVersions.delete(id)
       }
     }
     if (this.staticAll) {
       this.staticBoxes.clear()
+      this.takenVersions.clear()
       for (const b of this.bounds.values()) measure(b, true)
       this.staticRound = []
     } else {
@@ -2007,6 +2226,9 @@ class Renderer implements DestructionRenderer {
         break
       case 'bend':
         this.onBend(ev)
+        break
+      case 'yield':
+        this.onYield(ev)
         break
       case 'hole':
         this.onHole(ev)
@@ -2089,6 +2311,7 @@ class Renderer implements DestructionRenderer {
         this.onChip(ev)
         break
       case 'expose':
+        this.exposed.set(`${ev.object}|${ev.part}`, ev.bars)
         if (ev.bars.length > 0) this.cages.set(`${ev.object}|${ev.part}`, ev.bars, this.bounds.get(ev.object)?.root)
         else this.dropCage(ev.object, ev.part)
         if (ev.bars.length > 0) {
@@ -2290,18 +2513,41 @@ class Renderer implements DestructionRenderer {
     for (const mv of pv.meshes) if (this.visuals.shown(mv)) this.visuals.applyBend(mv, point, axis, side, ev.angle)
   }
 
+  /**
+   * Where the object was drawn when the world put a mark on it (a dent, a hole, a crack): the mark waits in the queue for a later frame, and an object that moves
+   * meanwhile (a book thrown off a falling bookcase, 30 cm in a frame) took it at the world point it no longer stood at, on the face it had turned to, and a dent there
+   * pushed its far face 2 cm out of its body. Kept by event; `markedPoint` carries the point along with the object.
+   */
+  private poseWhenMarked(ev: Ev<'dent'> | Ev<'hole'> | Ev<'crack'>): void {
+    const b = this.bounds.get(ev.object)
+    if (!b) return
+    b.root.updateWorldMatrix(true, false)
+    this.markPoses.set(ev, Float64Array.from(b.root.matrixWorld.elements))
+  }
+
+  /** A world point of a mark (`poseWhenMarked`) where it is on the object now: its place on the object then, through the object's pose now. */
+  private markedPoint(ev: Ev<'dent'> | Ev<'hole'> | Ev<'crack'>, b: Bound, point: Vec3): Vec3 {
+    const then = this.markPoses.get(ev)
+    if (!then) return point
+    b.root.updateWorldMatrix(true, false)
+    const m = this.markMatrix.fromArray(then).invert().premultiply(b.root.matrixWorld)
+    const v = this.markVector.set(point[0], point[1], point[2]).applyMatrix4(m)
+    return [v.x, v.y, v.z]
+  }
+
   private onDent(ev: Ev<'dent'>): void {
     const b = this.bounds.get(ev.object)
     const pv = b?.parts.get(ev.part)
     if (!b || !pv) return
     const def = this.world.materials.get(pv.material)
-    const wp = new this.THREE.Vector3(ev.worldPoint[0], ev.worldPoint[1], ev.worldPoint[2])
+    const at = this.markedPoint(ev, b, ev.worldPoint)
+    const wp = new this.THREE.Vector3(at[0], at[1], at[2])
     const wn = this.worldDir(b, ev.dent.normal)
     const shown = pv.meshes.filter((mv) => this.visuals.shown(mv))
     const reach = shown.reduce((widest, mv) => Math.max(widest, this.visuals.dentReach(mv, wp, ev.dent)), ev.dent.radius)
     this.visuals.applyPartDent(shown, wp, wn, ev.dent, reach)
-    if (def?.tags?.includes('metal')) this.vfx.burst('sparks', ev.worldPoint, [wn.x, wn.y, wn.z], 4 + Math.min(8, ev.dent.depth * 150), 3.2)
-    this.impactSound(pv.material, ev.worldPoint, clamp(0.3 + ev.dent.depth * 12, 0.3, 1), ev.blow)
+    if (def?.tags?.includes('metal')) this.vfx.burst('sparks', at, [wn.x, wn.y, wn.z], 4 + Math.min(8, ev.dent.depth * 150), 3.2)
+    this.impactSound(pv.material, at, clamp(0.3 + ev.dent.depth * 12, 0.3, 1), ev.blow)
   }
 
   private onHole(ev: Ev<'hole'>): void {
@@ -2311,20 +2557,22 @@ class Renderer implements DestructionRenderer {
     const def = this.world.materials.get(pv.material)
     const n = this.worldDir(b, ev.hole.normal)
     const look = debrisLook(def, 'shot')
-    this.drawHoleMark(pv, ev.worldPoint, n, ev.hole.diameter, ev.time)
-    if (ev.hole.through && ev.exitPoint) this.drawHoleMark(pv, ev.exitPoint, n.clone().negate(), ev.hole.diameter, ev.time)
-    if (look.sparks) this.vfx.burst('sparks', ev.worldPoint, [n.x, n.y, n.z], 6, 3.5)
+    const at = this.markedPoint(ev, b, ev.worldPoint)
+    const exit = ev.exitPoint ? this.markedPoint(ev, b, ev.exitPoint) : undefined
+    this.drawHoleMark(pv, at, n, ev.hole.diameter, ev.time)
+    if (ev.hole.through && exit) this.drawHoleMark(pv, exit, n.clone().negate(), ev.hole.diameter, ev.time)
+    if (look.sparks) this.vfx.burst('sparks', at, [n.x, n.y, n.z], 6, 3.5)
     if (ev.powder) {
       // what the part holds loose (flakes, flour) puffs out: a little back out of the entry, most out of the exit along the shot
       const puff = { color: ev.powder.color, size: 0.6, life: 1.6, alpha: 1.3 }
-      this.vfx.burst('dust', ev.worldPoint, [n.x, n.y, n.z], this.low ? 5 : 10, 0.7, puff)
-      if (ev.hole.through && ev.exitPoint) this.vfx.burst('dust', ev.exitPoint, [-n.x, -n.y, -n.z], this.low ? 10 : 20, 1.3, puff)
+      this.vfx.burst('dust', at, [n.x, n.y, n.z], this.low ? 5 : 10, 0.7, puff)
+      if (ev.hole.through && exit) this.vfx.burst('dust', exit, [-n.x, -n.y, -n.z], this.low ? 10 : 20, 1.3, puff)
     }
     // the blow's own keys first (`impact_steel_ballistic`...), then the round's per-family key (`shot_metal`), which falls back to the plain impact
-    this.sound(shotKey(def), ev.worldPoint, 0.6, impactSoundKeys(pv.material, def, ev.blow))
+    this.sound(shotKey(def), at, 0.6, impactSoundKeys(pv.material, def, ev.blow))
   }
 
-  /** The mark of one hole on the mesh of `pv` nearest to the world `point`: a star crack in glass, a ragged rim and a dark disc elsewhere. */
+  /** The mark of one hole on the mesh of `pv` nearest to the world `point`: a star crack in glass; elsewhere a dark disc over its rim (torn wood, a masonry crater, bare steel). */
   private drawHoleMark(pv: PartVis, point: Vec3, normal: THREE_NS.Vector3, diameter: number, time: number): void {
     const def = this.world.materials.get(pv.material)
     const look = debrisLook(def, 'shot')
@@ -2339,18 +2587,25 @@ class Renderer implements DestructionRenderer {
     // wood tears its fibres around the hole: a ragged rim of fresh wood under it
     const fresh = look.mark === 'splintered_hole' ? def?.visual?.innerColor : undefined
     if (fresh !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(0.006, diameter * WOOD_RIM), fresh)
-    // masonry and concrete crater around the hole: the patch of fresh broken material under the dark hole
-    const core = look.mark === 'crater' ? def?.visual?.innerColor : undefined
+    // masonry and concrete crater around the hole: the patch of fresh broken material under the dark hole, unless the world breaks the crater itself (its `spall`
+    // event draws it, sized by the round): two patches for one round only spent the mesh's marks
+    // (nor where the drawing breaks its own coat and units, the house's breach: `drawnSpalls`)
+    const drawnHere = (mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(pv.id) === true
+    const core = look.mark === 'crater' && !def?.hits?.ballistic?.crater && !drawnHere ? def?.visual?.innerColor : undefined
     if (core !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(CRATER_MIN_RADIUS, diameter * CRATER_RADIUS), lighten(core, CRATER_LIGHTEN))
-    this.visuals.addHole(mv, wp, normal, diameter)
+    // sheet metal shows bare bright steel round the hole, where the paint came off the bent edge
+    if (look.mark === 'dent') this.visuals.addSpall(mv, wp, normal, Math.max(METAL_RIM_MIN, diameter * METAL_RIM), def?.visual?.innerColor ?? BARE_STEEL)
+    // a round through what tears (cloth, foam, paper) leaves a small ragged hole, not a punched disc
+    this.visuals.addHole(mv, wp, normal, diameter, def?.fracture === 'tear' ? hashNumbers(time, point[0], point[1], point[2]) : undefined)
   }
 
   private onCrack(ev: Ev<'crack'>): void {
     const b = this.bounds.get(ev.object)
     const pv = b?.parts.get(ev.part)
     if (!b || !pv) return
-    this.drawCrackMark(b, pv, ev.crack, ev.worldPoint, ev.time)
-    this.impactSound(pv.material, ev.worldPoint, 0.5, ev.blow)
+    const at = this.markedPoint(ev, b, ev.worldPoint)
+    this.drawCrackMark(b, pv, ev.crack, at, ev.time)
+    this.impactSound(pv.material, at, 0.5, ev.blow)
   }
 
   /** The mark of one crack: the mortar gap of a settlement crack on both faces of a wall, or the star lines of glass; an opaque body shows chips, holes and dents instead. */
@@ -2392,13 +2647,13 @@ class Renderer implements DestructionRenderer {
 
   /**
    * Plays the effect the event map names for a destruction event (`data/event-effects.json` of `game-vfx`, or `RendererOptions.eventEffects`) at a point.
-   * `play` gives the family of the material (the map's `{material}`) and the colours of its debris and dust. Answers whether one played, so the caller can
-   * leave out the burst it replaces.
+   * `play` gives the family of the material (the map's `{material}`) and the colours of its debris and dust, `normal` the face it happened on (world). Answers
+   * whether one played, so the caller can leave out the burst it replaces.
    */
-  private playEvent(event: GameEvent, point: Vec3, play?: FamilyPlay): boolean {
+  private playEvent(event: GameEvent, point: Vec3, play?: FamilyPlay, normal?: Vec3): boolean {
     const id = effectForEvent(play && event.material === undefined ? { ...event, material: play.material } : event, this.o.eventEffects ?? EVENT_EFFECTS_MAP)
     if (!id) return false
-    return this.vfx.play(id, point, { seed: hashNumbers(point[0], point[1], point[2], this.time), ...(play ? { values: play.values } : {}) }) !== null
+    return this.vfx.play(id, point, { seed: hashNumbers(point[0], point[1], point[2], this.time), ...(play ? { values: play.values } : {}), ...(normal ? { normal } : {}) }) !== null
   }
 
   /** The family and colours of a part's material, for the effects of the event map. */
@@ -2416,28 +2671,71 @@ class Renderer implements DestructionRenderer {
     const mv = this.nearestMesh(pv, wp)
     if (!mv) return
     const def = this.world.materials.get(pv.material)
-    const normal = this.faceNormal(mv, wp)
+    // the face the world says the coat came off (any of the six of a part covered all round); else the guess from the drawn box
+    const normal = ev.normal ? new this.THREE.Vector3(ev.normal[0], ev.normal[1], ev.normal[2]) : this.faceNormal(mv, wp)
     const core = def?.visual?.innerColor
     const look = debrisLook(def, 'spall', { partColor: this.partColor(pv, def) ?? undefined })
     // masonry crumbles in the colour of what is under the coat (brick orange, concrete grey); the generic impact would throw dark grey chips, and a
     // material with no impact recipe of its own (plastic, fabric, soil) throws its own debris in its colour, not the concrete impact
     if (core !== undefined || look.impact === undefined) this.vfx.burst(look.debris, ev.point, [normal.x, normal.y, normal.z], 5, 2.5, { color: look.color })
-    else this.playEvent({ kind: 'spall', material: look.impact }, ev.point)
-    if (core !== undefined) this.trickleFrom(ev.point, [normal.x, normal.y, normal.z], core, mv)
+    // the impact faces the face it broke: its mark lies on a floor or a table top as on a wall
+    else this.playEvent({ kind: 'spall', material: look.impact }, ev.point, undefined, [normal.x, normal.y, normal.z])
+    if (core !== undefined) this.trickleFrom(ev.point, [normal.x, normal.y, normal.z], core, mv, ev.object)
     // a drawing that shows the coat coming off itself (the house renderer cuts its plaster and draws the bricks under it) takes no flat patch
     if ((mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(ev.part)) return
-    this.visuals.addSpall(mv, wp, normal, Math.sqrt(ev.area / Math.PI), core ?? fallbackColor(def))
+    const radius = Math.sqrt(ev.area / Math.PI)
+    // a coat that tears (cloth, paper) does not flake off as a patch: it tears, with a ragged frayed rim of its own colour and the core showing inside it
+    const layer = ev.layer >= 0 ? this.world.layers(ev.object, ev.part)[ev.layer] : undefined
+    const coat = layer ? this.world.materials.get(layer.material) : undefined
+    if (coat?.fracture === 'tear') {
+      const cloth = this.partColor(pv, def) ?? fallbackColor(coat)
+      this.visuals.addTear(mv, wp, normal, { radius, cloth, core: core ?? fallbackColor(def), seed: hashNumbers(ev.time, ev.point[0], ev.point[1], ev.point[2], ev.area * 1e4) })
+      return
+    }
+    this.visuals.addSpall(mv, wp, normal, radius, core ?? fallbackColor(def))
   }
 
   /**
    * Grit and dust go on falling from where a blow broke a hard face (masonry, concrete, wood) for `TRICKLE_SECONDS`, a pinch at a time and less and
    * less. The place is held on the mesh it broke on (`mv`), so it falls with the object when it tips or a piece of it comes away.
    */
-  private trickleFrom(point: Vec3, normal: Vec3, color: number | undefined, mv: MeshVis | null): void {
+  private trickleFrom(point: Vec3, normal: Vec3, color: number | undefined, mv: MeshVis | null, object?: string): void {
     if (this.trickles.length >= TRICKLE_MAX) this.trickles.shift()
     const total = TRICKLE_SECONDS[0] + (TRICKLE_SECONDS[1] - TRICKLE_SECONDS[0]) * this.rng()
     const anchor = mv ? anchorOnMesh(this.THREE, mv, point, normal) : null
-    this.trickles.push({ point: [point[0], point[1], point[2]], normal, anchor, color, left: total, total, next: TRICKLE_EVERY, source: this.emitting ?? mv?.home })
+    this.trickles.push({ point: [point[0], point[1], point[2]], normal, anchor, color, left: total, total, next: TRICKLE_EVERY, source: this.emitting ?? mv?.home, from: object === undefined ? null : { object } })
+  }
+
+  /**
+   * Whether the material a trickle falls from is still there (`object`'s, in the world): on a face (`normal`), a short ray from just off it meets the object; inside a part
+   * (no normal: the broken rim of a gap), a ray from the point meets it at once. A unit a later blow took out leaves nothing there to crumble.
+   */
+  private standsAt(object: string, point: Vec3, normal: Vec3): boolean {
+    if (typeof this.world.raycast !== 'function') return true
+    const off = Math.hypot(normal[0], normal[1], normal[2])
+    if (off < 1e-6) {
+      const hit = this.world.raycast(point, [0, -1, 0], TRICKLE_PROBE)
+      return hit !== null && hit.object === object && hit.distance <= TRICKLE_PROBE / 2
+    }
+    const n: Vec3 = [normal[0] / off, normal[1] / off, normal[2] / off]
+    const hit = this.world.raycast([point[0] + n[0] * TRICKLE_PROBE, point[1] + n[1] * TRICKLE_PROBE, point[2] + n[2] * TRICKLE_PROBE], [-n[0], -n[1], -n[2]], 3 * TRICKLE_PROBE)
+    return hit !== null && hit.object === object
+  }
+
+  /**
+   * Where the grit of a gap falls from: the broken rim over each unit that came out, just above it, where the unit over it still stands (a gap has nothing to crumble in its
+   * middle; the edge left over it does). `units`: what came out, world centres and their sizes along the axes of `rotation`.
+   */
+  private gapRims(object: string, units: readonly { readonly center: Vec3; readonly size: Vec3 }[], rotation: THREE_NS.Quaternion): Vec3[] {
+    const up = [0, 1, 2].map((k) => Math.abs(new this.THREE.Vector3(k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0).applyQuaternion(rotation).y))
+    const rims: Vec3[] = []
+    for (const unit of units) {
+      const half = (up[0]! * unit.size[0] + up[1]! * unit.size[1] + up[2]! * unit.size[2]) / 2
+      const rim: Vec3 = [unit.center[0], unit.center[1] + half + TRICKLE_RIM, unit.center[2]]
+      if (this.standsAt(object, rim, [0, 0, 0])) rims.push(rim)
+    }
+    // the highest rims first: the grit of a hole falls from its top edge
+    return rims.sort((a, b) => b[1] - a[1]).slice(0, TRICKLE_RIMS)
   }
 
   private updateTrickles(dt: number): void {
@@ -2456,8 +2754,16 @@ class Renderer implements DestructionRenderer {
           this.trickles.splice(i, 1)
           continue
         }
-        t.point = [this.v1.x, this.v1.y, this.v1.z]
-        t.normal = [this.v2.x, this.v2.y, this.v2.z]
+        // a rim inside the part keeps its own point (the mesh's face is not where it crumbles from)
+        if (t.normal[0] !== 0 || t.normal[1] !== 0 || t.normal[2] !== 0) {
+          t.point = [this.v1.x, this.v1.y, this.v1.z]
+          t.normal = [this.v2.x, this.v2.y, this.v2.z]
+        }
+      }
+      // nor when a later blow took out what it fell from
+      if (t.from && !this.standsAt(t.from.object, t.point, t.normal)) {
+        this.trickles.splice(i, 1)
+        continue
       }
       // falling off the face, slower as the loose grit runs out
       const share = t.left / t.total
@@ -2501,15 +2807,23 @@ class Renderer implements DestructionRenderer {
     const def = pv ? this.world.materials.get(pv.material) : undefined
     const color = (pv ? this.partColor(pv, def) : null) ?? fallbackColor(def)
     const maxAlive = this.low ? Math.floor(this.maxFragments / 2) : this.maxFragments
-    for (const fr of ev.fragments) {
+    const T = this.THREE
+    const center = new T.Vector3(ev.center[0], ev.center[1], ev.center[2])
+    const rotation = new T.Quaternion(ev.rotation[0], ev.rotation[1], ev.rotation[2], ev.rotation[3])
+    // a brittle plate the piece went through (a tile) breaks along its cracks: what falls is the pieces it lost, as they were, in place of the world's blocks
+    const plate = pv && !ev.torn ? this.cutPlate(pv, ev, center, rotation) : null
+    const fallen = plate && plate.taken.length > 0 ? this.platePieces(plate.taken, ev, def) : ev.fragments
+    for (const fr of fallen) {
       const fdef = this.world.materials.get(fr.material)
       // the inside of the material (fresh wood) when the piece came from it, else the part's colour
       const tone = fragmentTone(fdef, fr, fdef === def ? color : fallbackColor(fdef))
       this.fragments.spawn(fr as Fragment, this.fragments.materialFor(fr.material, tone, false), ev.object, maxAlive)
     }
-    // a unit knocked out of masonry or concrete leaves a broken edge that goes on crumbling
+    // a unit knocked out of masonry or concrete leaves a broken edge that goes on crumbling: the rim left over the gap, not the middle of it, where nothing is left
     if (def?.visual?.innerColor !== undefined || pv?.material === 'concrete' || pv?.material === 'brick') {
-      this.trickleFrom(ev.center, [0, 0, 0], color, pv ? this.nearestMesh(pv, new this.THREE.Vector3(ev.center[0], ev.center[1], ev.center[2])) : null)
+      for (const rim of this.gapRims(ev.object, ev.units ?? [{ center: ev.center, size: ev.size }], rotation)) {
+        this.trickleFrom(rim, [0, 0, 0], color, pv ? this.nearestMesh(pv, new this.THREE.Vector3(rim[0], rim[1], rim[2])) : null, ev.object)
+      }
     }
     // what a blow tore off a face leaves the hole it made where it is
     if (ev.torn) {
@@ -2517,13 +2831,13 @@ class Renderer implements DestructionRenderer {
       return
     }
     // the holes and spalls drawn on the unit leave with it (also those on the wall a beam is drawn inside), and on the ragged edge of plaster around it
-    const T = this.THREE
-    const center = new T.Vector3(ev.center[0], ev.center[1], ev.center[2])
     const half = new T.Vector3(ev.size[0] / 2 + CHIP_DECAL_EDGE, ev.size[1] / 2 + CHIP_DECAL_EDGE, ev.size[2] / 2 + CHIP_DECAL_EDGE)
-    const rotation = new T.Quaternion(ev.rotation[0], ev.rotation[1], ev.rotation[2], ev.rotation[3])
     for (const part of this.bounds.get(ev.object)?.parts.values() ?? []) for (const mv of part.meshes) this.visuals.clearDecals(mv, center, half, rotation)
     this.vfx.peekWorkshop()?.decals.clearInside(ev.center, [half.x, half.y, half.z], ev.rotation)
-    if (pv) this.drawChipGap(pv, ev, center, rotation)
+    // a part cut through (its bars gone under what stood on them): the drawing goes where the concrete went, down to the stub, and collides so; the gap of what
+    // came down is not drawn, there is nothing left there to draw it on
+    if (pv && ev.severed) this.sever(pv, ev.object, ev.severed)
+    else if (pv && !plate) this.drawChipGap(pv, ev, center, rotation)
     // a puff of the unit's own dust; not the bullet impact effect, which would leave its black mark on the hole the unit left
     this.vfx.burst('dust', ev.center, [0, 1, 0], ev.units ? Math.min(40, 8 + ev.units.length) : 8, ev.units ? 1.6 : 0.8, { color })
     this.impactSound(pv?.material ?? '', ev.center, 0.7, ev.blow)
@@ -2531,14 +2845,57 @@ class Renderer implements DestructionRenderer {
 
   /**
    * The gap a unit leaves in an object the renderer draws whole (a concrete pole, a block, a post): on each outer face the unit reached, the broken inside of its material,
-   * as wide as the unit there, so the bars it bared show in a hole and not on a smooth face. A drawing that cuts its own gaps (the house's breach, `drawnSpalls`) takes none.
+   * as wide as the unit there, so the bars it bared show in a hole and not on a smooth face. A plate it went through (a tile) is cut through instead (`cutPlateMesh`).
+   * A drawing that cuts its own gaps (the house's breach, `drawnSpalls`) takes none.
    */
+  /**
+   * A plate the piece went through (a tile on its wall): the hole is cut in it, its sides in the broken material, instead of a patch on its face. A brittle one (a ceramic
+   * tile, a paving slab) breaks along cracks into pieces of the sizes its material gives, not by the world's grid. Null when the mesh is no plate this cuts.
+   */
+  private cutPlate(pv: PartVis, ev: Ev<'chip'>, center: THREE_NS.Vector3, rotation: THREE_NS.Quaternion): PlateCut | null {
+    const mv = this.nearestMesh(pv, center)
+    if (!mv || (mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(ev.part)) return null
+    const def = this.world.materials.get(pv.material)
+    const inner = def?.visual?.innerColor ?? fallbackColor(def)
+    const brittle = def?.fracture === 'shatter' || def?.fracture === 'crumble'
+    const pieceSize = def?.fragmentSize ? (def.fragmentSize[0] + def.fragmentSize[1]) / 2 : 0
+    const look = brittle && pieceSize > 0 ? { inside: inner, fracture: { spacing: pieceSize * PLATE_PIECE_SHARE, seed: hashString(`${ev.object}|${ev.part}`) } } : { inside: inner }
+    const cut = cutPlateMesh(this.THREE, mv, { center, size: ev.size, rotation }, look)
+    if (cut) this.staticDirty.add(ev.object)
+    return cut
+  }
+
+  /**
+   * The pieces a brittle plate lost (`cutPlate`) as fragments of its material, each the piece it was (`Fragment.outline`), going the way the world's own pieces of the chip
+   * went (their mean speed), a little spread, and as heavy as their share of the plate.
+   */
+  private platePieces(taken: readonly TakenPiece[], ev: Ev<'chip'>, def: MaterialDef | undefined): Fragment[] {
+    const n = Math.max(1, ev.fragments.length)
+    const mean: Vec3 = [0, 1, 2].map((k) => ev.fragments.reduce((sum, f) => sum + (f.velocity[k] ?? 0), 0) / n) as unknown as Vec3
+    const density = def?.density ?? 2000
+    return taken.map((piece, i) => {
+      const spread = (): number => (this.rng() - 0.5) * PLATE_PIECE_SPREAD
+      const area = piece.size[0] * piece.size[1] * Math.abs(piece.outline.reduce((sum, p, k) => { const q = piece.outline[(k + 1) % piece.outline.length]!; return sum + p[0] * q[1] - q[0] * p[1] }, 0)) / 2
+      return {
+        id: `${ev.object}|${ev.part}#plate${this.platePiecesMade++}_${i}`, part: ev.part, material: ev.fragments[0]?.material ?? 'ceramic', shape: 'shard', center: piece.center, size: piece.size,
+        rotation: piece.rotation, velocity: [mean[0] + spread(), mean[1] + spread(), mean[2] + spread()], angularVelocity: [0, 0, 0], mass: density * area * piece.size[2], outline: piece.outline,
+      }
+    })
+  }
+
+  /** The part drawn cut through at the plane the world cut it (`severed` of a chip): each of its meshes ends there (`severMesh`), and the statics follow the drawing. */
+  private sever(pv: PartVis, object: string, severed: { readonly point: Vec3; readonly normal: Vec3 }): void {
+    let changed = false
+    for (const mv of pv.meshes) if (severMesh(this.THREE, mv, severed.point, severed.normal)) changed = true
+    if (changed) this.staticDirty.add(object)
+  }
+
   private drawChipGap(pv: PartVis, ev: Ev<'chip'>, center: THREE_NS.Vector3, rotation: THREE_NS.Quaternion): void {
     const mv = this.nearestMesh(pv, center)
     if (!mv || (mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(ev.part)) return
     const def = this.world.materials.get(pv.material)
-    // darkened channel by channel on the hex as drawn (a three.js Color would darken it in linear space and give it back lighter)
     const inner = def?.visual?.innerColor ?? fallbackColor(def)
+    // darkened channel by channel on the hex as drawn (a three.js Color would darken it in linear space and give it back lighter)
     const color = [16, 8, 0].reduce((hex, shift) => hex | (Math.round(((inner >> shift) & 0xff) * CHIP_GAP_SHADE) << shift), 0)
     const box = this.visuals.worldBox(mv, new this.THREE.Box3())
     for (let axis = 0; axis < 3; axis++) {
@@ -2549,8 +2906,11 @@ class Renderer implements DestructionRenderer {
         const surface = normal[k] > 0 ? box.max[k] : box.min[k]
         if (Math.abs(face[k] - surface) > CHIP_GAP_REACH) continue
         face[k] = surface
-        // as wide as the narrower side of the unit's face: a round part (a pole) shows its gap on its face, not past its edges
-        this.visuals.addSpall(mv, face, normal, (Math.min(ev.size[(axis + 1) % 3]!, ev.size[(axis + 2) % 3]!) / 2) * CHIP_GAP_WIDTH, color)
+        // as wide as the narrower side of the unit's face: a round part (a pole) shows its gap on its face, not past its edges. The broken material shows in its own
+        // colour, the shadow of the depth only in the middle: one flat dark disc read as a black circle stuck on the post, not as concrete broken out to its bars
+        const radius = (Math.min(ev.size[(axis + 1) % 3]!, ev.size[(axis + 2) % 3]!) / 2) * CHIP_GAP_WIDTH
+        this.visuals.addSpall(mv, face, normal, radius, inner)
+        this.visuals.addGapShadow(mv, face, normal, radius * CHIP_GAP_CORE, color)
       }
     }
   }
@@ -2666,6 +3026,7 @@ class Renderer implements DestructionRenderer {
         this.fires.delete(was)
         fire.object = to.id
         this.fires.set(now, fire)
+        this.bodyFires.rename(from.id, to.id)
       }
       const sound = this.burnSounds.get(was)
       if (sound) {
@@ -2719,7 +3080,7 @@ class Renderer implements DestructionRenderer {
     // hundreds of parts), and what comes off in a frame must not depend on how long the frame took
     this.visuals.batchRebuilds(() => {
       // the hinges are read before, while the groups still hang on what stands
-      let hinges: (Vec3 | null)[]
+      let hinges: (Hinge | null)[]
       let newIds: string[]
       try {
         hinges = Array.from({ length: loose }, (_, i) => this.hingeOf(objectId, i + 1))
@@ -2947,11 +3308,13 @@ class Renderer implements DestructionRenderer {
    * Where a loose group still hangs on what stands (a shelf that lost the side at one end, still screwed to the other): the middle of the overlap of the two parts of the
    * one joint that holds and joins it to a structural part of the object's first group, which stands, in the world. Null when it hangs on nothing, or on more than one.
    */
-  private hingeOf(objectId: string, group: number): Vec3 | null {
+  private hingeOf(objectId: string, group: number): Hinge | null {
     const st = this.world.state(objectId)
     const loose = st?.groups[group]
     const standing = st?.groups[0]
     if (!st || !loose || !standing || group === 0) return null
+    const plastic = this.plasticHingeOf(objectId, st, new Set(loose), new Set(standing))
+    if (plastic) return plastic
     // what stands must stand still: a hinge is a point fixed in the world (a case knocked over carries its shelves with it)
     const piece = this.bounds.get(objectId)?.piece
     if (piece && !piece.sleeping && (Math.hypot(...piece.velocity) > HINGE_STILL_SPEED || Math.hypot(...piece.angularVelocity) > HINGE_STILL_SPIN)) return null
@@ -2972,13 +3335,70 @@ class Renderer implements DestructionRenderer {
     if (!a || !c) return null
     const point: Vec3 = [0, 0, 0]
     for (let k = 0; k < 3; k++) point[k] = (Math.max(a[k]!, c[k]!) + Math.min(a[k + 3]!, c[k + 3]!)) / 2
-    return point
+    return { point }
   }
 
-  /** The piece of a group split off hangs on its hinge (`hingeOf`), when it had one. */
-  private hangOnHinge(newId: string, hinge: Vec3 | null): void {
+  /**
+   * The plastic hinge a loose group leans on (`JointState.yields`, the steel left across the cut that let it go): the one opened joint with a hinge between it and what
+   * stands, in the world. Null when there is none.
+   */
+  private plasticHingeOf(objectId: string, st: ObjectState, loose: ReadonlySet<string>, standing: ReadonlySet<string>): Hinge | null {
+    const joint = st.joints.find((j) => j.open && j.yields && j.yields.moment > 0 && ((loose.has(j.a) && standing.has(j.b)) || (loose.has(j.b) && standing.has(j.a))))
+    const held = joint?.yields
+    const root = this.bounds.get(objectId)?.root
+    if (!joint || !held || !root) return null
+    root.updateWorldMatrix(true, false)
+    const point = root.localToWorld(new this.THREE.Vector3(held.point[0], held.point[1], held.point[2]))
+    const toward = new this.THREE.Vector3(held.toward[0], held.toward[1], held.toward[2]).transformDirection(root.matrixWorld)
+    const cut = standing.has(joint.a) ? joint.a : joint.b
+    return { point: [point.x, point.y, point.z], plastic: { key: `${objectId}|${joint.id}`, moment: held.moment, toward: [toward.x, toward.y, toward.z], bars: this.exposed.get(`${objectId}|${cut}`) ?? [], stub: { object: objectId, part: cut } } }
+  }
+
+  /**
+   * Where a precise ray meets the drawn faces of a part (`DestructionWorld.setSurfaceTracer`). Only a part drawn by meshes of its own answers; one drawn as a range of a merged
+   * mesh (a house) keeps its shape as its surface, since the merged mesh holds the faces of its neighbours too. So does a part another drawing took over
+   * (`Visuals.drawnElsewhere`: a house wall the breach draws again with its gaps): its own mesh no longer shows it.
+   */
+  private traceSurface(query: PartSurfaceQuery): PartSurfaceHit | null | undefined {
+    const pv = this.partVis(query.object, query.part)
+    if (!pv || pv.meshes.length === 0 || pv.meshes.some((mv) => (!!mv.host && !mv.loose) || this.visuals.drawnElsewhere(mv))) return undefined
+    const shown = pv.meshes.filter((mv) => this.visuals.shown(mv))
+    if (shown.length === 0) return undefined
+    return this.visuals.traceMeshes(shown, query)
+  }
+
+  /** The piece of a group split off hangs on its hinge (`hingeOf`), when it had one; on a plastic hinge it leans against the moment of the steel, which the `yield` events update. */
+  private hangOnHinge(newId: string, hinge: Hinge | null): void {
     const piece = hinge && this.bounds.get(newId)?.piece
-    if (piece && hinge) this.pieceSys.hinge(piece, hinge)
+    if (!piece || !hinge) return
+    if (!hinge.plastic) {
+      this.pieceSys.hinge(piece, hinge.point)
+      return
+    }
+    this.pieceSys.hinge(piece, hinge.point, { moment: hinge.plastic.moment, release: PLASTIC_RELEASE, toward: hinge.plastic.toward, stub: hinge.plastic.stub })
+    this.plasticHinges.set(hinge.plastic.key, { piece, moment: hinge.plastic.moment })
+    const root = this.bounds.get(newId)?.root
+    if (root) this.hingeBars.add(piece, root, hinge.plastic.bars, hinge.point)
+  }
+
+  /** The bars bending across the plastic hinges follow what leans on them; once a piece let go of its hinge (bent flat, or nothing left holding) they tore and are not drawn. */
+  private followHinges(): void {
+    if (this.plasticHinges.size === 0) return
+    for (const [key, hung] of this.plasticHinges) {
+      if (hung.piece.hinge) continue
+      this.hingeBars.remove(hung.piece)
+      this.plasticHinges.delete(key)
+    }
+    this.hingeBars.update()
+  }
+
+  /** The steel across a plastic hinge lost more (`yield` event): the piece hung on it leans against what is left; at 0 it goes. */
+  private onYield(ev: Ev<'yield'>): void {
+    const key = `${ev.object}|${ev.joint}`
+    const hung = this.plasticHinges.get(key)
+    if (!hung) return
+    this.pieceSys.setHingeMoment(hung.piece, ev.moment)
+    this.hingeBars.holding(hung.piece, hung.moment > 0 ? ev.moment / hung.moment : 0)
   }
 
   private adoptSplit(from: Bound, newId: string): void {
@@ -3012,6 +3432,8 @@ class Renderer implements DestructionRenderer {
       }
     }
     this.bounds.set(newId, nb)
+    // where the world has it: the pose it came off at, until it is told otherwise (what lies on it sees it move from there in its first update)
+    nb.lastWorld = Float64Array.from(group.matrixWorld.elements)
     for (const pv of nb.parts.values()) this.tagPart(pv, newId)
     this.followSplit(from, nb)
     const meshes = this.meshesOf(nb)
@@ -3054,7 +3476,10 @@ class Renderer implements DestructionRenderer {
     const b = this.bounds.get(objectId)
     if (!b || !this.autoSplit) return
     const left = this.meshesOf(b).filter((mv) => this.visuals.shown(mv))
-    if (left.length === 0) return
+    if (left.length === 0) {
+      this.dropIfNothingDrawn(objectId)
+      return
+    }
     // a house, a wall, the ground answer to their own load path: their pieces only take the box of what is left
     const structural = UNCHECKED_KINDS.has(this.kindOf(b))
     const body = b.piece ?? this.pieceSys.get(objectId)
@@ -3072,7 +3497,12 @@ class Renderer implements DestructionRenderer {
       }
       body.sleeping = false
       // furniture lying still on what is left of its legs (a bed with one shot off) is on the line between the two beside the gap: it goes down that way
-      if (!structural && !body.round && !body.held && kitOriginOf(b.root)?.kind === 'furniture' && Math.hypot(...body.velocity) <= UNDERMINED_STILL) this.goOverIfBalanced(b, body, left)
+      if (!structural && !body.round && !body.held && kitOriginOf(b.root)?.kind === 'furniture' && Math.hypot(...body.velocity) <= UNDERMINED_STILL) {
+        // standing upright its frame says how it settles on the legs left (spec 023); lying, or of a material that does not say how stiff it is, the balance rule
+        const give = this.upright(b) ? this.frameGive(b) : null
+        if (give) this.settleFrame(b, body, give)
+        else this.goOverIfBalanced(b, body, left)
+      }
       return
     }
     // what is still set in the ground or fixed to a wall (a pole, a mast) stands by its own load path too, however little of its foot is drawn
@@ -3092,6 +3522,21 @@ class Renderer implements DestructionRenderer {
     const same = !now.isEmpty() && now.min.x <= was.min.x + FEET_BAND && now.max.x >= was.max.x - FEET_BAND && now.min.z <= was.min.z + FEET_BAND && now.max.z >= was.max.z - FEET_BAND
     // what is not furniture (a frame, a stand) keeps standing while its feet still span the same floor: its own load path answers for it
     if (same && kitOriginOf(b.root)?.kind !== 'furniture') return
+    // furniture whose materials say how stiff they are settles on the feet it has left as its frame gives (spec 023): it is a body from here on, with its weight where the
+    // sag put it and the turn the frame's own release starts, and the engine says whether that takes it over
+    const isFoot = (one: THREE_NS.Box3): boolean => one.min.y < floor + FEET_BAND
+    const lostFoot = leftBoxes.filter(isFoot).length < whole.filter(isFoot).length
+    const give = lostFoot && kitOriginOf(b.root)?.kind === 'furniture' ? this.frameGive(b) : null
+    if (give) {
+      const piece = this.makePiece(objectId)
+      const loose = b.piece ?? (piece as PieceBody)
+      loose.apart = true
+      this.setContacts(b, loose, left)
+      loose.sleeping = false
+      this.settleFrame(b, loose, give)
+      this.o.onLoosened?.(objectId, piece, 'apart')
+      return
+    }
     if (!now.isEmpty()) {
       const feet = leftBoxes.filter((one) => one.min.y < floor + FEET_BAND)
       const hull = convexHull(feet.flatMap((one) => [[one.min.x, one.min.z], [one.max.x, one.min.z], [one.max.x, one.max.z], [one.min.x, one.max.z]] as Array<[number, number]>))
@@ -3115,6 +3560,121 @@ class Renderer implements DestructionRenderer {
     this.o.onLoosened?.(objectId, piece, 'apart')
   }
 
+  /**
+   * A piece with nothing of it drawn any more (its last part broke into fragments, burnt to ashes or melted) leaves the engine: its body was the box of what it had been,
+   * an invisible collider (§12), and what lay on it stayed up there on nothing (the back of a bookcase fallen on its face, every book and board under it shot away).
+   * What lay on it is woken as the body goes (`EnginePieces.remove`) and falls.
+   */
+  private dropIfNothingDrawn(objectId: string): void {
+    const b = this.bounds.get(objectId)
+    if (!b || !(b.piece ?? this.pieceSys.get(objectId))) return
+    if (this.meshesOf(b).some((mv) => this.visuals.shown(mv))) return
+    this.pieceSys.remove(objectId)
+    b.piece = null
+    this.staticDirty.add(objectId)
+  }
+
+  /** Whether `b` stands as it was built, within `UPRIGHT_COS` of the vertical: its frame is solved standing on its lowest parts. */
+  private upright(b: Bound): boolean {
+    const { x, z } = b.root.getWorldQuaternion(new this.THREE.Quaternion())
+    return 1 - 2 * (x * x + z * z) >= UPRIGHT_COS
+  }
+
+  /** The piece of `b` takes what its frame gave (`frameGive`): its weight where the sag put it, and the turn the frame's release starts about the edge of its feet. */
+  private settleFrame(b: Bound, body: PieceBody, give: AssemblyFlex): void {
+    // from the middle of its box, where the engine has the weight of every piece: how far the sag took it (spec 023, "Dívida declarada": the height of the weight)
+    body.massShift = [give.shift[0], give.shift[1], give.shift[2]]
+    const { spin } = give
+    // standing on the feet it has left (the release does not take it over the edge of them) it stays as its frame gave: each part is drawn gone down by its sag, as a
+    // part is whose ground went down (`SettlementView`). Going over, what it would have sagged to is no shape it ever takes
+    // going over, what it would have sagged to is no shape it takes on the way; but whether it goes over is the engine's to say (near the edge the two differ), so the
+    // sag is kept for when it comes to rest still standing
+    if (!spin || spin.energy < spin.barrier) {
+      delete b.sagAtRest
+      this.settlement.follow(b.soilNode ?? b.root, this.sagOf(b, give), 'sagged')
+    } else {
+      if (!b.sagAtRest) this.sagging.push(b)
+      b.sagAtRest = this.sagOf(b, give)
+    }
+    if (!spin) return
+    const frame = specFrameInverse(this.THREE, b.root).invert()
+    const point = new this.THREE.Vector3(...spin.point).applyMatrix4(frame)
+    const axis = new this.THREE.Vector3(...spin.axis).transformDirection(frame)
+    this.pieceSys.ruleTurn(KIT_RULE.FRAME_RELEASE, body, [point.x, point.y, point.z], [axis.x * spin.rate, axis.y * spin.rate, axis.z * spin.rate])
+  }
+
+  /** The furniture that was to go over and came to rest: still standing on its feet, it is drawn as its frame gave; lying, or gone, it is forgotten. */
+  private drawSagAtRest(): void {
+    for (let i = this.sagging.length - 1; i >= 0; i--) {
+      const b = this.sagging[i]!
+      const sag = b.sagAtRest
+      if (sag && b.piece && !b.piece.sleeping && this.bounds.get(b.id) === b) continue
+      this.sagging.splice(i, 1)
+      delete b.sagAtRest
+      if (sag && b.piece?.sleeping && this.bounds.get(b.id) === b && this.upright(b)) this.settlement.follow(b.soilNode ?? b.root, sag, 'sagged')
+    }
+  }
+
+  /** The parts of `b` still drawn, each with how far down the frame's sag takes it (`AssemblyFlex.settlement`). */
+  private sagOf(b: Bound, give: AssemblyFlex): Array<readonly [PartVis, PartSettlement | undefined]> {
+    const out: Array<readonly [PartVis, PartSettlement | undefined]> = []
+    for (const pv of b.parts.values()) if (pv.gone === 'none') out.push([pv, give.settlement(pv.id) ?? undefined])
+    return out
+  }
+
+  /**
+   * How the frame of `b`'s parts gives on the feet it has left (`DestructionWorld.assemblyFlex`), with the parts it lost since it last settled as what it stood with and what
+   * rests on it as loads; null when the world cannot tell (see there).
+   */
+  private frameGive(b: Bound): AssemblyFlex | null {
+    const settled = (b.settledWithout ??= new Set())
+    const lost = (this.world.state(b.id)?.parts ?? []).filter((p) => (p.status === 'broken' || p.status === 'melted' || p.status === 'ashes') && !settled.has(p.id)).map((p) => p.id)
+    for (const id of lost) settled.add(id)
+    const inverse = specFrameInverse(this.THREE, b.root)
+    const at = new this.THREE.Vector3()
+    const loads = this.restingOn(b.id).map((load) => {
+      at.set(load.at[0], load.at[1], load.at[2]).applyMatrix4(inverse)
+      return { position: [at.x, at.y, at.z] as Vec3, mass: load.mass }
+    })
+    return this.world.assemblyFlex(b.id, { lost, loads })
+  }
+
+  /**
+   * What rests on the drawn boxes of an object (pieces, what is piled on those in turn, and objects still fixed that stand on it), each as its mass and where its middle is
+   * (world): a crate on a crate on a table bears on the table with the weight of both, and a pile's weight comes down under the middle of each thing in it.
+   */
+  private restingOn(objectId: string): Array<{ at: Vec3; mass: number }> {
+    const under = this.shownBoxes(objectId)
+    const out: Array<{ at: Vec3; mass: number }> = []
+    if (under.length === 0) return out
+    const centre = new this.THREE.Vector3()
+    const counted = new Set<PieceBody>()
+    const count = (body: PieceBody): void => {
+      if (counted.has(body)) return
+      counted.add(body)
+      this.pieceSys.centerOf(body, centre)
+      out.push({ at: [centre.x, centre.y, centre.z], mass: body.mass })
+    }
+    for (const body of this.pieceSys.list) {
+      if (body.objectId === objectId || body.held) continue
+      this.pieceSys.centerOf(body, centre)
+      const reach = Math.max(...body.halfExtents)
+      // its middle is over a top of the object, no higher than its own reach above it
+      if (!under.some(([x0, , z0, x1, top, z1]) => centre.x >= x0 && centre.x <= x1 && centre.z >= z0 && centre.z <= z1 && centre.y >= top && centre.y - top <= reach + BROKEN_GAP)) continue
+      count(body)
+      // and what is piled on it, as the engine has them touching (`restingLoad`)
+      for (const upper of this.pieceSys.loadOn(body).pieces) if (upper.objectId !== objectId && !upper.held) count(upper)
+    }
+    for (const other of this.bounds.values()) {
+      if (other.id === objectId || other.piece || this.pieceSys.get(other.id)) continue
+      const boxes = this.shownBoxes(other.id)
+      if (!this.restsOn(boxes, under)) continue
+      const middle = centreOfBoxes(boxes.map(([x0, y0, z0, x1, y1, z1]) => new this.THREE.Box3(new this.THREE.Vector3(x0, y0, z0), new this.THREE.Vector3(x1, y1, z1))))
+      out.push({ at: [middle[0], middle[1], middle[2]], mass: this.massOf(other.id) })
+    }
+    return out
+  }
+
   shownBoxes(objectId: string, partId?: string): Array<[number, number, number, number, number, number]> {
     const b = this.bounds.get(objectId)
     if (!b) return []
@@ -3122,8 +3682,16 @@ class Renderer implements DestructionRenderer {
     const out: Array<[number, number, number, number, number, number]> = []
     const pv = partId === undefined ? null : b.parts.get(partId)
     if (partId !== undefined && (!pv || pv.gone !== 'none')) return out
+    const boxes: number[] = []
     for (const mv of pv ? pv.meshes : this.meshesOf(b)) {
       if (!this.visuals.shown(mv)) continue
+      // a mesh that says what it was built from stands as those solids (an L of walls is two boards, not the box of the air between them); others as their box
+      if (!mv.host && builtSolidsOf(mv.mesh)) {
+        boxes.length = 0
+        this.visuals.fittedBoxes(mv, boxes)
+        for (let i = 0; i < boxes.length; i += 6) out.push([boxes[i]!, boxes[i + 1]!, boxes[i + 2]!, boxes[i + 3]!, boxes[i + 4]!, boxes[i + 5]!])
+        continue
+      }
       this.visuals.worldBox(mv, box)
       if (!box.isEmpty()) out.push([box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z])
     }
@@ -3183,6 +3751,8 @@ class Renderer implements DestructionRenderer {
       // lie on the ground by their whole box and the pieces find it again by themselves (`PieceSystem.wakeRegion`)
       if (this.kindOf(b) !== 'furniture' && !this.o.shoveable?.(b.id)) continue
       const was = b.piece ?? this.pieceSys.get(b.id) ?? null
+      // what is still set in the ground or fixed to a wall (a pole, a mast) stands by its own load path: the world lets go of it when its anchors are lost, not a hole beside it
+      if (!was && this.heldByWorld(b.id)) continue
       // a piece on the move finds the new ground by itself; one that lay still on it (asleep, or just woken by the same change) is looked at like what is not a piece yet
       if (was && (was.held || Math.hypot(...was.velocity) > UNDERMINED_STILL)) continue
       const meshes = this.meshesOf(b).filter((mv) => this.visuals.shown(mv))
@@ -3218,7 +3788,7 @@ class Renderer implements DestructionRenderer {
       body.sleeping = false
       body.still = 0
       body.calmAt = null
-      if (held.length > 0 && length > 1e-6) this.pieceSys.ruleImpulse(KIT_RULE.CHECK_UNDERMINED, body, [0, -body.mass * UNDERMINED_PUSH, 0], [centre[0] + gx, floor, centre[2] + gz])
+      if (held.length > 0 && length > 1e-6) this.pieceSys.ruleImpulse(KIT_RULE.CHECK_UNDERMINED, body, [0, -body.mass * startDownSpeed(centre[1] - floor), 0], [centre[0] + gx, floor, centre[2] + gz])
       if (!was) this.o.onLoosened?.(b.id, body, 'ground')
     }
   }
@@ -3239,7 +3809,10 @@ class Renderer implements DestructionRenderer {
     // as far as the piece itself reaches the way it goes over: its longest side stood for it whichever way that was, and a table 4.4 m long going over across its
     // 46 cm was pushed 2.2 m out from its middle, ten times its own width (19.5 rad/s in one update: a table top doing a pirouette)
     const reach = this.reachAlong(body, inside.out.x, inside.out.z)
-    this.pieceSys.ruleImpulse(KIT_RULE.GO_OVER_IF_BALANCED, body, [0, -body.mass * UNDERMINED_PUSH, 0], [centre[0] + inside.out.x * reach, feet.floor, centre[2] + inside.out.z * reach])
+    // from the centre the impulse turns it about (`PieceSystem.centerOf`), where its reach is measured from: a table lying on its side has the centre of its drawn boxes a
+    // metre from that, and pushed from there it was turned with twice its own reach for an arm
+    const mid = this.pieceSys.centerOf(body, new this.THREE.Vector3())
+    this.pieceSys.ruleImpulse(KIT_RULE.GO_OVER_IF_BALANCED, body, [0, -body.mass * startDownSpeed(centre[1] - feet.floor), 0], [mid.x + inside.out.x * reach, feet.floor, mid.z + inside.out.z * reach])
   }
 
   /** How far (m) the box of a piece reaches from its middle along the level direction (x, z), turned as it is: the support of its box that way. */
@@ -3352,6 +3925,114 @@ class Renderer implements DestructionRenderer {
       if (kind) return kind
     }
     return ''
+  }
+
+  /**
+   * The loose pieces that moved since the world was last told where they are (`FragmentSystemOptions.movers`), read before it is told: each with the box it took then and
+   * takes now, its move, and a ray through its own parts.
+   */
+  private collectMovers(): void {
+    const out = this.moving
+    out.length = 0
+    for (const b of this.bounds.values()) {
+      const piece = b.piece
+      const was = b.lastWorld
+      if (!piece || piece.sleeping || !b.sync || !was || !this.world.has(b.id)) continue
+      b.root.updateWorldMatrix(true, false)
+      const now = b.root.matrixWorld.elements
+      let same = true
+      for (let i = 0; i < 16 && same; i++) same = now[i] === was[i]
+      if (same) continue
+      let solid = this.movers.get(b)
+      if (!solid) {
+        solid = this.moverOf(b.id)
+        this.movers.set(b, solid)
+      }
+      const before = this.moverFrom.fromArray(was)
+      ;(this.moverTo.copy(b.root.matrixWorld).multiply(before.invert())).toArray(solid.delta)
+      const box = solid.box
+      box.fill(Infinity, 0, 3)
+      box.fill(-Infinity, 3, 6)
+      // what is drawn of it now, and that box where it was (its half extents are the box it stands on, not all it draws)
+      this.drawnBoxOf(b.root, this.moverBox)
+      const back = this.moverFrom.fromArray(solid.delta).invert()
+      // a piece the engine keeps awake but that moves no corner of what it draws by a millimetre carries nothing and comes at nothing: the debris on it sleeps
+      if (this.farthestCorner(back) < MOVER_MIN_MOVE) continue
+      this.growBox(box)
+      this.growBox(box, back)
+      out.push(solid)
+    }
+  }
+
+  /**
+   * The world box of what is drawn under `root`, from the box of each mesh's positions, kept per geometry here: never by `Box3.setFromObject`, which writes a bounding box
+   * into each geometry it reads and so changes what the piece is made of for anyone who reads it whole.
+   */
+  private drawnBoxOf(root: THREE_NS.Object3D, out: THREE_NS.Box3): void {
+    out.makeEmpty()
+    root.updateWorldMatrix(true, true)
+    root.traverseVisible((node) => {
+      const mesh = node as THREE_NS.Mesh
+      const position = mesh.isMesh ? (mesh.geometry?.getAttribute('position') as THREE_NS.BufferAttribute | undefined) : undefined
+      if (!position) return
+      let local = this.geometryBoxes.get(mesh.geometry)
+      if (!local) {
+        local = new this.THREE.Box3().setFromBufferAttribute(position)
+        this.geometryBoxes.set(mesh.geometry, local)
+      }
+      out.union(this.moverBoxMoved.copy(local).applyMatrix4(mesh.matrixWorld))
+    })
+  }
+
+  /** How far (m) the corner of `moverBox` that moves most goes under `matrix`. */
+  private farthestCorner(matrix: THREE_NS.Matrix4): number {
+    if (this.moverBox.isEmpty()) return 0
+    const { min, max } = this.moverBox
+    let most = 0
+    for (let i = 0; i < 8; i++) {
+      const corner = this.v1.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z)
+      const x = corner.x, y = corner.y, z = corner.z
+      corner.applyMatrix4(matrix)
+      most = Math.max(most, Math.hypot(corner.x - x, corner.y - y, corner.z - z))
+    }
+    return most
+  }
+
+  /** `box` grown by `moverBox`, under `matrix` when one is given. */
+  private growBox(box: number[], matrix?: THREE_NS.Matrix4): void {
+    if (this.moverBox.isEmpty()) return
+    const at = matrix ? this.moverBoxMoved.copy(this.moverBox).applyMatrix4(matrix) : this.moverBox
+    box[0] = Math.min(box[0]!, at.min.x)
+    box[1] = Math.min(box[1]!, at.min.y)
+    box[2] = Math.min(box[2]!, at.min.z)
+    box[3] = Math.max(box[3]!, at.max.x)
+    box[4] = Math.max(box[4]!, at.max.y)
+    box[5] = Math.max(box[5]!, at.max.z)
+  }
+
+  /** A moving piece as the fragments see it, made once per bound object: its sweep meets only its own parts, the first of them past whatever else is on the way. */
+  private moverOf(objectId: string): MovingSolid & { box: number[]; delta: number[] } {
+    return {
+      box: [0, 0, 0, 0, 0, 0],
+      // written by `Matrix4.toArray` and read by `fromArray` each frame: a packed array, as every matrix's own. Made by `new Array(16).fill(0)` it was holey, and three.js's
+      // matrix code, compiled for packed arrays, was thrown back to the interpreter when it met it in the middle of a scene: every matrix of the room was multiplied and
+      // inverted unoptimized for seconds, allocating each number (the room's shelf and table shot apart: 800 KB a frame, 700 with this)
+      delta: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      sweep: (from, direction, distance) => {
+        let start: Vec3 = [from[0], from[1], from[2]]
+        let left = distance
+        for (let k = 0; k < MOVER_RAYS && left > 0; k++) {
+          const hit = this.world.raycast(start, [direction[0], direction[1], direction[2]], left)
+          if (!hit) return null
+          // the point on the ray (a part cast in another answers with the point of the member it met)
+          if (hit.object === objectId) return { point: [start[0] + direction[0] * hit.distance, start[1] + direction[1] * hit.distance, start[2] + direction[2] * hit.distance], normal: hit.normal }
+          const past = hit.distance + SURFACE_INSIDE
+          start = [start[0] + direction[0] * past, start[1] + direction[1] * past, start[2] + direction[2] * past]
+          left -= past
+        }
+        return null
+      },
+    }
   }
 
   /** The top of the ground or of a standing part of the world under (x, z), below height y: a ray straight down through the destruction world. */
@@ -3915,10 +4596,7 @@ class Renderer implements DestructionRenderer {
 
   private stopFire(key: string): void {
     const fire = this.fires.get(key)
-    if (fire) {
-      if (fire.handle !== undefined) this.vfx.stop(fire.handle)
-      this.fires.delete(key)
-    }
+    if (fire) this.fires.delete(key)
     this.endBurnSound(key)
   }
 
@@ -3997,6 +4675,7 @@ class Renderer implements DestructionRenderer {
     const bb = new this.THREE.Box3()
     for (const mv of pv.meshes) bb.union(this.visuals.worldBox(mv, this.box))
     this.visuals.hide(pv, reason)
+    this.dropIfNothingDrawn(objectId)
     if (bb.isEmpty()) return
     const c = bb.getCenter(new this.THREE.Vector3())
     const s = bb.getSize(new this.THREE.Vector3())
@@ -4014,21 +4693,20 @@ class Renderer implements DestructionRenderer {
     bb.makeEmpty()
     const tmp = new this.THREE.Box3()
     for (const mv of pv.meshes) if (this.visuals.shown(mv)) bb.union(this.visuals.worldBox(mv, tmp))
-    if (bb.isEmpty()) {
-      // nothing of the part is drawn (a roof rafter has no mesh, or the part broke or burnt away): no flame may hang where it was
-      if (f.handle !== undefined) this.vfx.stop(f.handle)
-      delete f.handle
-      return
-    }
+    // nothing of the part is drawn (a roof rafter has no mesh, or the part broke or burnt away): no flame may hang where it was
+    if (bb.isEmpty()) return
     const c = bb.getCenter(this.v1)
     f.follow.x = c.x
     f.follow.y = bb.min.y
     f.follow.z = c.z
-    if (f.handle !== undefined) return
-    const size = bb.getSize(this.v2)
-    const radius = clamp(Math.max(size.x, size.z) * 0.5, 0.12, 1.2)
-    const smokeColor = SMOKE_TONES[def?.thermal.smoke ?? 'grey']
-    f.handle = this.vfx.fire({ point: [f.follow.x, f.follow.y, f.follow.z], radius, life: FIRE_CEILING_SECONDS, follow: f.follow, source: f.object, ...(smokeColor !== undefined ? { smokeColor } : {}) })
+    if (this.fireStyle === 'particles') {
+      // the flat style: flames and a puff of smoke let off where the part burns, frame by frame
+      const size = bb.getSize(this.v2)
+      this.placeFires.burn(`${f.object}|part`, [c.x, bb.min.y, c.z], clamp(Math.max(size.x, size.z) * 0.5, 0.12, 1.2), 0, this.time)
+      return
+    }
+    // the volumetric style: the part feeds the fire of the body it is part of (its object's burning parts next to it), as tall as that body
+    this.bodyFires.feed(f.object, bb, SMOKE_TONES[def?.thermal.smoke ?? 'grey'])
   }
 
   private updateLeaks(dt: number): void {
@@ -4089,6 +4767,14 @@ class Renderer implements DestructionRenderer {
   // ----------------------------------------------------------------------------------------------------------------------------------
   // Emit, clear, restore, stats, dispose
   // ----------------------------------------------------------------------------------------------------------------------------------
+
+  burnAt(key: string, point: Vec3, radius: number, seconds: number): void {
+    this.placeFires.burn(key, point, radius, seconds, this.time)
+  }
+
+  stopBurn(key: string): void {
+    this.placeFires.stop(key)
+  }
 
   emit(kind: DebrisKind | 'fire' | 'flash' | 'foam', point: Vec3, normal: Vec3, count: number, speed?: number): void {
     this.vfx.burst(kind, point, normal, count, speed ?? DEFAULT_SPEED[kind] ?? 1, kind === 'smoke' ? { color: SMOKE_TONES.grey } : undefined)
@@ -4218,6 +4904,10 @@ class Renderer implements DestructionRenderer {
       for (const [pid, pv] of [...b.parts]) {
         if (pv.home !== home) continue
         this.settlement.forget(pv)
+        for (const mv of pv.meshes) {
+          uncutPlate(mv)
+          unsever(mv)
+        }
         this.visuals.restorePart(pv)
         this.tagPart(pv, home)
         if (b !== homeBound && homeBound) {
@@ -4250,6 +4940,8 @@ class Renderer implements DestructionRenderer {
     this.prefitting.length = 0
     this.active.clear()
     for (const key of [...this.fires.keys()]) this.stopFire(key)
+    this.placeFires.clear()
+    this.bodyFires.clear()
     for (const key of [...this.burnSounds.keys()]) this.endBurnSound(key)
     this.leaks.length = 0
     this.trickles.length = 0
@@ -4258,7 +4950,13 @@ class Renderer implements DestructionRenderer {
     // anything left of a split object whose home is gone
     for (const b of [...this.bounds.values()]) {
       if (b.isSplit) {
-        for (const pv of b.parts.values()) this.visuals.restorePart(pv)
+        for (const pv of b.parts.values()) {
+          for (const mv of pv.meshes) {
+            uncutPlate(mv)
+            unsever(mv)
+          }
+          this.visuals.restorePart(pv)
+        }
         this.scene.remove(b.root)
         this.pieceSys.remove(b.id)
         this.forgetBound(b.id)
@@ -4267,6 +4965,8 @@ class Renderer implements DestructionRenderer {
     this.fragments.clear()
     this.ground.clear()
     this.cages.clear()
+    for (const hung of this.plasticHinges.values()) this.hingeBars.remove(hung.piece)
+    this.plasticHinges.clear()
     this.primedBurning.clear()
     this.vfx.sprites().clear()
     this.ownVfx?.world.clear()
@@ -4338,13 +5038,16 @@ class Renderer implements DestructionRenderer {
     if (this.disposed) return
     this.unsubscribe()
     if (this.o.rayBroadPhase) this.world.setRayBroadPhase(null)
+    this.world.setSurfaceTracer(null)
     this.stopContactHits?.()
     this.clear()
     for (const id of [...this.bounds.keys()]) this.unbind(id)
     this.fragments.dispose()
     this.ground.dispose()
     this.cages.dispose()
+    this.hingeBars.dispose()
     this.stopLanding()
+    this.vfx.solid(this.owner, null)
     this.pieceSys.dispose()
     this.visuals.dispose()
     this.ownVfx?.dispose()
@@ -4430,6 +5133,11 @@ function convexHull(points: Array<[number, number]>): Array<[number, number]> {
     return out
   }
   return [...half(sorted), ...half([...sorted].reverse())]
+}
+
+/** The speed (m/s) a rule starts a piece down with, its centre `height` (m) over the floor of its feet: `UNDERMINED_FROUDE` of sqrt(g height). */
+function startDownSpeed(height: number): number {
+  return UNDERMINED_FROUDE * Math.sqrt(GRAVITY * height)
 }
 
 /** The centre of a set of boxes weighted by their volumes (x, y, z). */

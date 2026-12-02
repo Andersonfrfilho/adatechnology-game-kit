@@ -3,7 +3,7 @@ import type { DestructionWorld, RayBroadPhase, Vec3 } from '@adatechnology/game-
 import { AwakeList } from './awake-list'
 import { PoseTrail } from './pose-trail'
 import type { PartBox, PieceBody, PieceFriction, PieceSweepHit } from './internal'
-import { HINGE_SECONDS, squareBoxOf } from './internal'
+import { HINGE_SECONDS, isStillMotion, squareBoxOf } from './internal'
 import { GROUND_ROLLING_DAMPING, PIECE_ROLLING_DAMPING } from './friction'
 import { boxesApartAlongGround, levelBoxesApart, shapeContact } from './piece-contacts'
 import type { ContactShape, ShapeContact } from './piece-contacts'
@@ -11,6 +11,8 @@ import type { BlastQuery, BodyId, PhysicsLoop } from '@adatechnology/game-physic
 import { createEngineImpacts } from './engine-impacts'
 import type { EngineImpactsOptions } from './engine-impacts'
 import { EnginePieces } from './engine-pieces'
+import type { RestingLoad } from './engine-load'
+import type { GroundTileInfo } from './types'
 import { KitEnergyLedger } from './kit-energy'
 import type { KitEnergyOver, KitRule } from './kit-energy'
 import type { StaticSolid } from './engine-pieces'
@@ -111,9 +113,6 @@ const ROLLING_RESISTANCE = 0.015
 /** The least half side (m) of a piece's box on the engine, however thin what is drawn of it: the box is the drawing (a 2 cm laptop is a 2 cm box); this much is only so that a face is not a plane. */
 export const MIN_PIECE_HALF = 0.001
 const SLEEP_AFTER = 0.5
-/** A piece on the ground slower than this (m/s) and turning slower than this (rad/s) is still: it sleeps after `SLEEP_AFTER`, or at once over `maxAwake`. */
-const STILL_SPEED = 0.12
-const STILL_SPIN = 0.45
 const STEADY_SECONDS = 1.5
 /** Contact tolerance in metres: corners this close to the ground count as touching, which keeps the contact set (and a resting box) stable. */
 const SLOP = 0.002
@@ -323,6 +322,11 @@ export class PieceSystem {
   private measures = 0
   /** `apartDeep`'s marked pairs, kept from one update to the next, and the pieces it has already looked at when they were born. */
   private readonly apartKeys = new Set<string>()
+  /**
+   * The pieces of each marked pair (`apartKeys`) that were born in it: only they are put apart. One that stood there already (a book riding a falling bookcase, a splinter
+   * of a shelf made inside it) is where the engine has it; moved out of the splinter by the kit, it was moved 4 cm into the side of the case beside it.
+   */
+  private readonly apartBorn = new Map<string, readonly PieceBody[]>()
   /** Pieces torn apart by a joint that tears (a wire and the pole it hung from): the engine leaves each pair alone for good, by `apartKey`. */
   private readonly tethered = new Set<string>()
   /** The object ids alive in this update (`apartAll`), kept to make no set per frame. */
@@ -494,7 +498,10 @@ export class PieceSystem {
     for (const b of born) {
       for (const o of this.list) {
         if (o === b || (born.includes(o) && o.objectId < b.objectId)) continue
-        if (this.bornApart(b, o)) keys.add(apartKey(b.objectId, o.objectId))
+        if (!this.bornApart(b, o)) continue
+        const key = apartKey(b.objectId, o.objectId)
+        keys.add(key)
+        this.apartBorn.set(key, born.includes(o) ? [b, o] : [b])
       }
     }
     if (keys.size === 0) return keys
@@ -507,11 +514,13 @@ export class PieceSystem {
       const hit = a && b ? this.deepContact(a, b) : null
       if (!a || !b || !hit) {
         keys.delete(key)
+        this.apartBorn.delete(key)
         continue
       }
-      const ima = a.held || a.sleeping ? 0 : 1 / a.mass
-      const imb = b.held || b.sleeping ? 0 : 1 / b.mass
-      this.slideApart(a, b, ima, imb, hit)
+      const bornIn = this.apartBorn.get(key)
+      const ima = a.held || a.sleeping || (bornIn && !bornIn.includes(a)) ? 0 : 1 / a.mass
+      const imb = b.held || b.sleeping || (bornIn && !bornIn.includes(b)) ? 0 : 1 / b.mass
+      if (ima + imb > 0) this.slideApart(a, b, ima, imb, hit)
     }
     this.applyPushes(dt, this.apartSteps)
     return keys
@@ -561,12 +570,24 @@ export class PieceSystem {
    * Hangs a piece on a hinge at `point` (world): that point of it stays where it is while the rest swings down about it, as a shelf that lost the side at one end swings on
    * the screw at the other and pours what lay on it off its free end. It lets go past `HINGE_RELEASE` or `HINGE_SECONDS`. On the engine it is a hinge joint to a fixed anchor (`EnginePieces.hang`).
    */
-  hinge(body: PieceBody, point: Vec3): void {
+  hinge(body: PieceBody, point: Vec3, plastic?: { readonly moment: number; readonly release: number; readonly toward: Vec3; readonly stub?: { readonly object: string; readonly part: string } }): void {
     const c = this.centerOf(body, this.p)
     const q = body.root.quaternion
     const local = this.ax.set(point[0] - c.x, point[1] - c.y, point[2] - c.z).applyQuaternion(this.dq.copy(q).invert())
-    body.hinge = { point: [point[0], point[1], point[2]], local: [local.x, local.y, local.z], from: [q.x, q.y, q.z, q.w], seconds: HINGE_SECONDS }
+    body.hinge = {
+      point: [point[0], point[1], point[2]], local: [local.x, local.y, local.z], from: [q.x, q.y, q.z, q.w], seconds: HINGE_SECONDS,
+      ...(plastic ? { plastic: { moment: plastic.moment, release: plastic.release, toward: [plastic.toward[0], plastic.toward[1], plastic.toward[2]] as Vec3, ...(plastic.stub ? { stub: { ...plastic.stub } } : {}) } } : {}),
+    }
     body.sleeping = false
+  }
+
+  /** The steel across a plastic hinge (`hinge` with `plastic`) holds `moment` now (N·m): a bar cut, another hole; at 0 the piece goes over freely about it until it has bent flat. */
+  setHingeMoment(body: PieceBody, moment: number): void {
+    const plastic = body.hinge?.plastic
+    if (!plastic) return
+    plastic.moment = moment
+    body.sleeping = false
+    this.engine.rehang(body)
   }
 
   create(objectId: string, root: THREE_NS.Object3D, halfExtents: Vec3, localCenter: THREE_NS.Vector3, mass: number, velocity?: Vec3, angular?: Vec3): PieceBody {
@@ -670,6 +691,8 @@ export class PieceSystem {
     this.surfacesOf.clear()
     this.collideSteps.clear()
     this.apartSteps.clear()
+    this.apartKeys.clear()
+    this.apartBorn.clear()
     this.surfaceGrid.clear()
     this.cellIndex.clear()
     this.cellLists.length = 0
@@ -709,6 +732,11 @@ export class PieceSystem {
     return out.copy(b.centerV).applyQuaternion(b.root.quaternion).add(b.root.position)
   }
 
+  /** The first piece of debris a ray meets within `length` (`EnginePieces.debrisOnRay`). */
+  debrisOnRay(from: Vec3, direction: Vec3, length: number): { readonly piece: PieceBody; readonly distance: number } | null {
+    return this.engine.debrisOnRay(from, direction, length)
+  }
+
   impulse(b: PieceBody, impulse: Vec3, point?: Vec3): void {
     const inv = 1 / b.mass
     b.velocity[0] += impulse[0] * inv
@@ -745,6 +773,28 @@ export class PieceSystem {
     this.kitEnergy.begin(b)
     b.angularVelocity[0] += x
     b.angularVelocity[2] += z
+    b.sleeping = false
+    this.kitEnergy.end(rule, b)
+  }
+
+  /**
+   * A turn (rad/s, world) about the line through `point` (world) added by a rule of the kit, measured by its name (`kitEnergy`): the spin, and the speed of the centre that
+   * goes with it about that line.
+   */
+  ruleTurn(rule: KitRule, b: PieceBody, point: Vec3, spin: Vec3): void {
+    this.kitEnergy.begin(b)
+    const c = this.centerOf(b, this.p)
+    // its speed is that of its centre of mass, where the engine has it (`massShift`)
+    if (b.massShift) c.add(this.ax.set(b.massShift[0], b.massShift[1], b.massShift[2]).applyQuaternion(b.root.quaternion))
+    const rx = c.x - point[0]
+    const ry = c.y - point[1]
+    const rz = c.z - point[2]
+    b.velocity[0] += spin[1] * rz - spin[2] * ry
+    b.velocity[1] += spin[2] * rx - spin[0] * rz
+    b.velocity[2] += spin[0] * ry - spin[1] * rx
+    b.angularVelocity[0] += spin[0]
+    b.angularVelocity[1] += spin[1]
+    b.angularVelocity[2] += spin[2]
     b.sleeping = false
     this.kitEnergy.end(rule, b)
   }
@@ -800,6 +850,16 @@ export class PieceSystem {
       }
     }
     return out
+  }
+
+  /** The engine's ground tile under (x, z) (`EnginePieces.groundTileAt`). */
+  groundTileAt(x: number, z: number): GroundTileInfo {
+    return this.engine.groundTileAt(x, z)
+  }
+
+  /** What rests on the piece now, all the stack above it (`EnginePieces.loadOn`). */
+  loadOn(piece: PieceBody): RestingLoad<PieceBody> {
+    return this.engine.loadOn(piece)
   }
 
   /** A blast at (x, z) of `radius`: the ground within its reach is laid at the next update, before the pieces it makes need it (`EnginePieces.layAhead`). */
@@ -1155,7 +1215,7 @@ export class PieceSystem {
   }
 
   /**
-   * Over `maxAwake` pieces awake, the oldest that have come to rest sleep where they lie: on the ground, slower than `STILL_SPEED` and `STILL_SPIN`, not falling over (`tip`),
+   * Over `maxAwake` pieces awake, the oldest that have come to rest sleep where they lie: on the ground, still (`isStillMotion`), not falling over (`tip`),
    * and one held up at an angle (a board leaning on a seat) only once it kept its tilt for `STEADY_SECONDS`; that one sleeps then under the budget too, since nothing else puts
    * it to sleep. It keeps the points it lies on (`restPoints`) and wakes when any of them loses its support (`wakeUnsupported`): put to sleep sooner than it would have slept by
    * itself, it answers to every point that holds it.
@@ -1169,7 +1229,8 @@ export class PieceSystem {
       if (b.sleeping || b.held || b.debris) continue
       // one held up at an angle never sleeps by itself (`still`), though it has come to rest: with a budget it does, whatever the count. One that has lain still for `SLEEP_AFTER`
       // sleeps whatever the count too: the engine wakes a sleeper that touches an awake body at every step, so the ones left awake under the count would never sleep by themselves
-      if (this.hasComeToRest(b) && (b.balancing || (b.still >= SLEEP_AFTER && !b.hinge && !this.onSteepSupport(b)))) this.sleepByBudget(b)
+      // what leans on a plastic hinge is going over on the steel, slowly at first: it is never at rest on the stub it passes
+      if (!b.hinge?.plastic && this.hasComeToRest(b) && (b.balancing || (b.still >= SLEEP_AFTER && !b.hinge && !this.onSteepSupport(b)))) this.sleepByBudget(b)
       else awake++
     }
     for (const b of this.list) {
@@ -1266,7 +1327,7 @@ export class PieceSystem {
   private hasComeToRest(b: PieceBody): boolean {
     const v = b.velocity
     const w = b.angularVelocity
-    if (!b.onGround || b.tipping || Math.hypot(v[0], v[1], v[2]) >= STILL_SPEED || Math.hypot(w[0], w[1], w[2]) >= STILL_SPIN) return false
+    if (!b.onGround || b.tipping || b.gaining || !isStillMotion(v, w, b.halfExtents, b.root.quaternion)) return false
     return !b.balancing || (b.steady?.seconds ?? 0) >= STEADY_SECONDS
   }
 

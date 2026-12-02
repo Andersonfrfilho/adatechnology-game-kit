@@ -35,7 +35,8 @@ export function createCreaseQueue(): CreaseQueue {
     pending(frame) {
       lastFrame = frame
       let units = 0
-      for (const work of tracked) units += work.pendingUnits(frame)
+      // by index: asked every frame, and a list's iterator is a new object each time
+      for (let at = 0; at < tracked.length; at++) units += tracked[at]!.pendingUnits(frame)
       return units
     },
     run(deadline, clock) {

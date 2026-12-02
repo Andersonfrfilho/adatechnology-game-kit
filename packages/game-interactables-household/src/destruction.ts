@@ -5,7 +5,7 @@ import type { PartDestruction } from '@adatechnology/game-interactables'
  * on the SDK; the host maps the tags to the SDK's parts. `body` is the default for everything that is not a movable part.
  */
 export interface TypeDestruction {
-  body: { material: string; joint: string; reinforcement?: PartDestruction['reinforcement'] }
+  body: { material: string; joint: string; reinforcement?: PartDestruction['reinforcement']; units?: PartDestruction['units'] }
   /** First match wins. A string matches the part id exactly, a RegExp is tested against it. */
   parts: Array<[string | RegExp, PartDestruction]>
 }
@@ -14,6 +14,8 @@ const door = (material: string, joint = 'hinge', piece = 'door'): PartDestructio
 // a drawer rides on its pair of runners (`slide`): it comes off when they break or are unscrewed
 const drawer: PartDestruction = { material: 'mdf', joint: 'slide', piece: 'drawer' }
 const knob: PartDestruction = { material: 'plastic', joint: 'clip', piece: 'knob' }
+/** The lever of a main breaker, clipped in its plastic case. */
+const mainLever: PartDestruction = { material: 'plastic', joint: 'clip', piece: 'breaker' }
 const tap: PartDestruction = { material: 'steel', joint: 'screw', piece: 'handle' }
 const mdfBody = { material: 'mdf', joint: 'screw' }
 const cabinet: TypeDestruction = { body: mdfBody, parts: [[/^drawer/, drawer], [/^door/, door('mdf')]] }
@@ -22,6 +24,8 @@ const bin: TypeDestruction = { body: { material: 'plastic', joint: 'fused' }, pa
 const upholstery = { material: 'fabric', joint: 'glue' }
 /** The cage of a small concrete pole (the padrão's): 10 mm bars, 10 cm apart (`PartDestruction.reinforcement`). */
 const POLE_CAGE = { material: 'steel', spacing: 0.1, diameter: 0.01 }
+/** Solid fired-clay bricks (23 x 7.5 x 11 cm, the courses the barbecue and the fireplace are drawn in) laid in running bond on cement mortar. */
+const BRICKWORK = { size: [0.23, 0.075, 0.11] as [number, number, number], bond: 'running' as const, mortar: 'mortar' }
 
 export const DESTRUCTION: Record<string, TypeDestruction> = {
   fridge: fridgeLike,
@@ -44,24 +48,28 @@ export const DESTRUCTION: Record<string, TypeDestruction> = {
   },
   toilet: {
     body: { material: 'ceramic', joint: 'bolt' },
-    parts: [['lid', door('plastic', 'hinge', 'lid')], ['flush_button', { material: 'plastic', joint: 'clip', piece: 'button' }]],
+    parts: [['lid', door('plastic', 'hinge', 'lid')], ['seat_ring', door('plastic', 'hinge', 'lid')], ['flush_button', { material: 'plastic', joint: 'clip', piece: 'button' }]],
   },
   wall_socket: { body: { material: 'plastic', joint: 'screw' }, parts: [] },
   wall_switch: { body: { material: 'plastic', joint: 'screw' }, parts: [['rocker', { material: 'plastic', joint: 'clip', piece: 'rocker' }]] },
   // a cast concrete pole (NBR 8451: CA-50 bars in the concrete), its segments held by the bars; the meter box, the cross arm and the bracket are bolted to it
-  service_entrance: { body: { material: 'concrete', joint: 'rebar', reinforcement: POLE_CAGE }, parts: [['meter_door', door('steel')]] },
+  service_entrance: { body: { material: 'concrete', joint: 'rebar', reinforcement: POLE_CAGE }, parts: [['meter_door', door('steel')], ['main_breaker', mainLever]] },
   conduit_run: { body: { material: 'plastic', joint: 'clip' }, parts: [] },
-  service_mast: { body: { material: 'steel', joint: 'clip' }, parts: [] },
+  // one galvanised pipe bent over the top: its stretches are the same steel (welded, not clipped: the clamps hold it to the wall, not to itself)
+  service_mast: { body: { material: 'steel', joint: 'weld' }, parts: [] },
   electrical_panel: {
     body: { material: 'steel', joint: 'screw' },
     parts: [[/^breaker/, { material: 'plastic', joint: 'clip', piece: 'breaker' }], ['door', door('steel')]],
   },
-  power_meter: { body: { material: 'plastic', joint: 'screw' }, parts: [['door', door('plastic')]] },
+  power_meter: { body: { material: 'plastic', joint: 'screw' }, parts: [['door', door('plastic')], ['main_breaker', mainLever]] },
   tv: { body: { material: 'plastic', joint: 'screw' }, parts: [['power', { material: 'plastic', joint: 'clip', piece: 'button' }]] },
   microwave: { body: { material: 'steel', joint: 'screw' }, parts: [['door', door('steel')], ['dial', knob]] },
   washing_machine: { body: { material: 'steel', joint: 'screw' }, parts: [['dial', knob], ['door', door('tempered_glass')]] },
   sofa: { body: upholstery, parts: [] },
   armchair: { body: upholstery, parts: [] },
+  pouf: { body: upholstery, parts: [] },
+  box_bed: { body: upholstery, parts: [] },
+  upholstered_chair: { body: upholstery, parts: [] },
   dining_chair: { body: { material: 'wood_hard', joint: 'screw' }, parts: [] },
   bed_double: { body: { material: 'wood_soft', joint: 'screw' }, parts: [] },
   bed_single: { body: { material: 'wood_soft', joint: 'screw' }, parts: [] },
@@ -78,13 +86,13 @@ export const DESTRUCTION: Record<string, TypeDestruction> = {
     parts: [['flap', door('steel', 'hinge', 'flap')], ['flag', { material: 'steel', joint: 'hinge', piece: 'flag' }]],
   },
   dog_house: { body: { material: 'plywood', joint: 'nail' }, parts: [] },
-  bbq: { body: { material: 'brick', joint: 'mortar' }, parts: [['counter_door', door('steel')]] },
+  bbq: { body: { material: 'brick', joint: 'mortar', units: BRICKWORK }, parts: [['counter_door', door('steel')]] },
   bunk_bed: { body: { material: 'wood_soft', joint: 'screw' }, parts: [] },
   wood_stove: {
     body: { material: 'cast_iron', joint: 'bolt' },
     parts: [['firebox_door', { material: 'cast_iron', joint: 'hinge', piece: 'door' }]],
   },
-  fireplace: { body: { material: 'brick', joint: 'mortar' }, parts: [] },
+  fireplace: { body: { material: 'brick', joint: 'mortar', units: BRICKWORK }, parts: [] },
   outhouse: {
     body: { material: 'wood_soft', joint: 'nail' },
     parts: [['door', door('wood_soft', 'hinge', 'door')], ['seat_lid', door('wood_soft', 'hinge', 'lid')]],

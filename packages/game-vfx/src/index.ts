@@ -4,6 +4,7 @@
  */
 export { createVfx } from './world'
 export { Enclosures, slideAlong, slideInto } from './enclosures'
+export type { VfxSolidQuery } from './solids'
 export type { Confiner, ConfineMove, ConfineResult, VfxEnclosure, VfxEnclosureBox } from './enclosures'
 export type { ExplosionOptions, FireOptions, VfxOptions, VfxPoolsView, VfxWorld } from './world'
 export { EXPLOSIONS, EXPLOSION_ALIASES, explosionEffectIds, patchExplosions } from './catalog'
@@ -37,7 +38,7 @@ export type { MeshParticle, Quaternion } from './workshop/meshes'
 export type { DebrisObstacle, DebrisSpawn, DecalOptions, MeshShape, MeshSpawn, SpriteSpawn, SpriteSystem, Vec3Tuple, WorkshopContext, WorkshopTrace } from './workshop/types'
 export { SPRITE_KINDS, patchSpriteKinds } from './sprites/kinds'
 export type { SpriteGround, SpriteKind, SpriteKindDef } from './sprites/kinds'
-export { SpriteKindPool } from './sprites/kind-pool'
+export { NO_CUT as SPRITE_NO_CUT, SpriteKindPool } from './sprites/kind-pool'
 export type { KindPoolHost, SpriteSpawnOptions } from './sprites/kind-pool'
 export { SpriteKindSystem } from './sprites/system'
 export type { LandListener, SpriteKindSystemOptions } from './sprites/system'
@@ -62,6 +63,8 @@ export { SCRAPE_LIMIT } from './marks'
 export type { BlastLight, FireLight, LightGlow, LightPool } from './lights'
 export type { VfxTrace } from './trace'
 export type { Puff, Ring } from './pools/puffs'
+export { PUFF_CUTS, PUFF_REACH } from './pools/puff-cuts'
+export type { PuffCut } from './pools/puff-cuts'
 export type { Spark } from './pools/sparks'
 export type { Glow } from './pools/glows'
 export type { Chunk } from './pools/chunks'
@@ -73,6 +76,7 @@ export type {
   AreaCap,
   ExplosionDef,
   FireSpec,
+  FireBody,
   Follow,
   LodBands,
   MushroomSpec,

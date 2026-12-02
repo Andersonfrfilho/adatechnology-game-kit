@@ -54,7 +54,7 @@ ones this api made with its own templates before the move (`tests/exact-golden.t
 
 - Implements `box`, `cylinder` (shapes `cyl`, `cyl6`, `cone`, `sphere`), `leaf`, `plane` (with atlas `uv`), `light` and `part`.
 - Static primitives are baked (vertex colors) into **one `BufferGeometry` per material**: the draw calls of the static body are the number
-  of materials in use (`plain`, `metal`, `wood`, `glass`, `fabric`, `plant`, `water`, `emissive`, `atlas_picture`, `atlas_floor`).
+  of materials in use (`plain`, `metal`, `wood`, `glass`, `fabric`, `foam`, `plant`, `water`, `emissive`, `atlas_picture`, `atlas_floor`).
 - `part(id, pivot, ry, draw)` routes everything drawn inside `draw` into a group of its own, merged per material as well. The group origin is
   the pivot and it is turned by `ry`, so a hinge or slide axis is expressed in the part frame. Names are `part:<id>` and `userData.part = id`
   on the group **and** its meshes, so `raycaster.intersectObject(group, true)[0].object.userData.part` gives the part that was hit.
@@ -62,7 +62,7 @@ ones this api made with its own templates before the move (`tests/exact-golden.t
 - `materials` maps keys to your materials; missing keys get defaults with `vertexColors` (`MeshStandardMaterial` for `quality: 'high'`,
   `MeshLambertMaterial` for `'game'`, which also uses fewer segments). Atlas materials are yours to provide (a `CanvasTexture` of the atlas).
 - `api.light` creates a `PointLight` inside the right group; `finish()` also returns them as `lights`.
-- **Draw calls in `game` quality.** `plain`, `metal`, `wood` and `fabric` are one shared Lambert material, so they merge into one mesh per
+- **Draw calls in `game` quality.** `plain`, `metal`, `wood`, `fabric` and `foam` are one shared Lambert material, so they merge into one mesh per
   target. `finish(spec)` (pass the spec the pack returned; option `mergeParts`, default on in `game` quality) also merges the parts of one
   `PartSpec.group` that share a motion (blind slats: a per-vertex pivot in the vertex shader, one set of uniforms, shadows follow) and the
   `cloth` soft volumes (clothes on a line: one mesh, a per-vertex cloth index and anchor, each cloth keeps its own swing). `parts[id]` then
@@ -155,6 +155,12 @@ point is `sag` meters below the chord.
 `wireMeshes(THREE, spec.wires)` draws the wires an object spec leaves to the host (conduit runs, cables, cords, drops): one tube per wire of two
 points or more, named by its id, in the colour of its kind (`WIRE_COLORS`, the houses' colours), radius `WIRE_RADIUS` when the wire gives none.
 Add them to the object's group; a house folds its wires into its own batches instead.
+
+`createSpanWire(THREE, { span, radius, material, ground?, onSnap? })` draws a wire strung between two points the host moves (the drop from a pole to a house,
+`spec.wires[].span`): `update(from, to)` lays the tube along the catenary of its strung length between where its ends are now (rewritten in place, nothing
+when neither end moved more than a millimetre), lying on `ground` where it would hang lower. Pulled past its length it stretches as its material does
+(`solveSpan` of game-interactables) and, past the material's strength, snaps once at the end that pulls the harder (`onSnap`); what is left hangs from the
+other end down to the ground and along it. `dispose()` takes it out and frees its geometry.
 
 ## Notes
 

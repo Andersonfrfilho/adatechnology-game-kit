@@ -1091,7 +1091,9 @@
     }
     return { cyl: mk(new T.CylinderGeometry(0.5, 0.5, 1, 14)), box: mk(new T.BoxGeometry(1, 1, 1)), sph: mk(new T.SphereGeometry(0.5, 12, 8)) }
   })()
-  const itemTmp = { o: new T.Object3D(), c: new T.Color() }
+  // `frame` is placed on the slot by the SDK (`placeOnSlot`, upright or laid as the slot says); `extent` is the item's box in it, from its bottom centre
+  const itemTmp = { o: new T.Object3D(), c: new T.Color(), frame: new T.Object3D(), extent: new T.Mesh(new T.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)) }
+  itemTmp.frame.add(itemTmp.extent)
   let itemCount = 0
 
   function updateItems() {
@@ -1113,6 +1115,9 @@
           if (!def) continue
           const p = world.slotPosition(e.id, c.id, i)
           const shape = SHAPES[/** @type {string} */ (def.shape)] || SHAPES.box
+          itemTmp.extent.scale.set(def.size[0], def.size[1], def.size[2])
+          GT.placeOnSlot(T, itemTmp.frame, p, e.ry, c.slots[i]?.lay)
+          itemTmp.frame.updateMatrix()
           for (const part of shape) {
             const kind = part[0]
             const mesh = items[kind]
@@ -1120,10 +1125,11 @@
             const sx = def.size[0] * part[1]
             const sy = def.size[1] * part[2]
             const sz = def.size[2] * part[3]
-            o.position.set(p[0], p[1] + def.size[1] * part[4] + sy / 2, p[2])
-            o.rotation.set(0, e.ry, 0)
+            o.position.set(0, def.size[1] * part[4] + sy / 2, 0)
+            o.quaternion.identity()
             o.scale.set(sx, sy, sz)
             o.updateMatrix()
+            o.matrix.premultiply(itemTmp.frame.matrix)
             mesh.setMatrixAt(n[kind], o.matrix)
             itemTmp.c.setHex(def.color == null ? 0xcccccc : def.color).multiplyScalar(part[5])
             mesh.setColorAt(n[kind], itemTmp.c)

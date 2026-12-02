@@ -1,5 +1,555 @@
 # @adatechnology/game-test-room
 
+## 1.15.1
+
+### Patch Changes
+
+- Updated dependencies [8d2de71]
+  - @adatechnology/game-destruction@0.39.0
+  - @adatechnology/game-destruction-three@1.10.5
+  - @adatechnology/game-items@0.10.3
+  - @adatechnology/game-kit-defaults@1.4.12
+
+## 1.15.0
+
+### Minor Changes
+
+- 2ef7deb: In third person a gun is held where this body's hand gets to, not at a grown body's metres. `ModuleHost.holdFrame` answers a `HoldFrame` (a `HandPose` with `reach`, the arm's length from the shoulder joint to the middle of the palm); the player avatar measures it from its own bones (`PlayerAvatar.armLength`, `RoomAvatar.armLength`, `ArmReach.length`) and the test room lends it. `BODY_HOLD` keeps the grips of a grown body (`BODY_HOLD.reach` 0.593 m) and a body that reaches less far or farther holds every grip in proportion (hip, handgun, one-hand tool, a gun in each hand, the shouldered grip and a tool put away). A 1.60 m body with arms at 92 % had the weapon hand's palm 2 to 9.6 cm short of its grip with 30 guns of the catalogue (M134, MP5K, MP9, MAC-10, M249, FAL, AWM, RPG-7…); now under 2 cm with all of them.
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-audio@0.16.1
+  - @adatechnology/game-destruction@0.38.3
+  - @adatechnology/game-destruction-three@1.10.4
+  - @adatechnology/game-fluids@0.8.2
+  - @adatechnology/game-fluids-three@0.6.20
+  - @adatechnology/game-items@0.10.2
+  - @adatechnology/game-kit-defaults@1.4.11
+  - @adatechnology/game-player@0.16.1
+  - @adatechnology/game-render-three@0.5.9
+  - @adatechnology/game-runtime@0.3.17
+  - @adatechnology/game-terrain@0.9.18
+  - @adatechnology/game-terrain-three@0.6.20
+  - @adatechnology/game-weapons@0.15.9
+
+## 1.14.1
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+- Updated dependencies [9405144]
+  - @adatechnology/game-player@0.16.0
+  - @adatechnology/game-audio@0.16.0
+  - @adatechnology/game-vfx@0.21.0
+  - @adatechnology/game-contracts@0.52.0
+  - @adatechnology/game-destruction-three@1.10.3
+  - @adatechnology/game-kit-defaults@1.4.10
+  - @adatechnology/game-fluids-three@0.6.19
+  - @adatechnology/game-destruction@0.38.2
+  - @adatechnology/game-fluids@0.8.1
+  - @adatechnology/game-items@0.10.1
+  - @adatechnology/game-render-three@0.5.8
+  - @adatechnology/game-runtime@0.3.16
+  - @adatechnology/game-terrain@0.9.17
+  - @adatechnology/game-terrain-three@0.6.19
+  - @adatechnology/game-weapons@0.15.8
+
+## 1.14.0
+
+### Minor Changes
+
+- ba73da5: Comer com talher: o uso de mão `eat_with_cutlery` (o garfo vai à comida que a outra mão segura diante do peito e à boca, três vezes) e o efeito do talher; na sala, o talher na mão que trabalha come a comida da outra mão (o efeito e a porção são da comida; o talher fica). Talheres na gaveta da cozinha (pool `pia`).
+- ba73da5: Duas mãos: com uma coisa na mão que trabalha, E pega a segunda com a outra mão (a mão vai até ela e fecha, gesto `stow`) e a leva ao lado do corpo; G joga primeiro a da mão que mira e depois a outra; o gesto de um botão com as duas ocupadas diz "mãos cheias". `held-items.ts` guarda a coisa da outra mão. O impacto do corpo arremessado sai do room.ts para `slam-hit.ts`.
+
+### Patch Changes
+
+- ba73da5: Em 1ª pessoa, o que a mão direita livre segura é desenhado com as mãos (camada de 1ª pessoa), como já era o da esquerda: a lata no gole aparece na mão em vez de ficar escondida atrás do punho e da gola.
+- ba73da5: O corpo que anda até o ponto de um gesto (pegar com a outra mão, apertar um botão) para antes do que está na frente em vez de empurrá-lo: a mesinha onde estava a lata não tomba mais.
+- Updated dependencies [ba73da5]
+- Updated dependencies [ba73da5]
+  - @adatechnology/game-items@0.10.0
+  - @adatechnology/game-kit-defaults@1.4.9
+
+## 1.13.0
+
+### Minor Changes
+
+- 42fe331: `openAreaAsync` monta a área um item por vez e espera `between` (por padrão uma volta do laço de eventos) depois de cada um: uma área de itens pesados (a de
+  veículos monta dez veículos de um segundo ou mais cada) não trava mais a página, nem o worker de um teste, do primeiro item ao último. Num runner de CI
+  carregado, a frota montada de uma vez prendia o worker além dos 60 s do RPC do vitest ("Timeout calling onTaskUpdate"). `openArea` monta os mesmos itens
+  na mesma ordem, de uma vez; a montagem saiu do `room.ts` para `area-steps.ts`.
+
+### Patch Changes
+
+- Updated dependencies [a901d9a]
+- Updated dependencies [7db848b]
+- Updated dependencies [d609345]
+  - @adatechnology/game-items@0.9.1
+  - @adatechnology/game-vfx@0.20.1
+
+## 1.12.1
+
+### Patch Changes
+
+- 6b6498c: Higiene no banheiro. Modelos do sabonete (barra de cera), shampoo (frasco de plástico que fura e vaza), pasta de dente (tubo) e escova; líquidos `shampoo` e
+  `toothpaste`. Usos na mão `lather_body`, `shampoo_hair`, `brush_teeth` e `wash_hands`, com as ações `dose`, `lather`, `rinse`, `spit`, `dry` e a superfície de cada
+  uma. O corpo ganha as poses `body` (ensaboar antebraço, peito e barriga) e `scalp` (as duas mãos no alto da cabeça) e a espuma por superfície (`AvatarUpdate.foam`).
+  O box vem com sabonete e shampoo na prateleira e a pia do banheiro com sabonete, escova e pasta deitadas e um copo, como conteúdo explícito do construtor
+  (`ctx.container({ contents })`, que a lista de uma planta só substitui nas posições que preenche). Item deitado num encaixe (`SlotSpec.lay`, `laidSize`,
+  `placeOnSlot`). Usos `wash` no box (`lather_body`, `shampoo_hair`, só com o chuveiro ligado) e na pia (`wash_hands`, `brush_teeth`).
+
+  Um só vocabulário de lavar o corpo em game-contracts (`WASH_SURFACES`, `BODY_FOAM_SURFACES`, `BODY_WASH_TARGETS`, `bodyFoamOf`): `HandUseSurface` e a espuma do corpo
+  derivam dele, e `body` (o que o uso do chuveiro lava) chega a `arms` e `torso`. Os braços de primeira pessoa desenham a espuma das mãos e do antebraço
+  (`FirstPersonArmsState.foam`, `createFoamClusters`); a espuma sai com o corpo (`dispose`). A dose de um uso de lavar só sai com a água correndo. O tempo de
+  esfregar vem da duração do clipe (`scrubSecondsOf`); lavar as mãos gasta `HAND_WASH_SOAP_GRAMS` (0,4 g) da barra, a dose do catálogo (1,5 g) é a do corpo.
+  `createContainedItemModel` desenha o desgaste pela idade da pilha (`data.ageDays`, `wearOfAge`, `wearOfFreshness`).
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+  - @adatechnology/game-items@0.9.0
+  - @adatechnology/game-fluids@0.8.0
+  - @adatechnology/game-audio@0.15.15
+  - @adatechnology/game-destruction@0.38.1
+  - @adatechnology/game-destruction-three@1.10.2
+  - @adatechnology/game-fluids-three@0.6.18
+  - @adatechnology/game-kit-defaults@1.4.8
+  - @adatechnology/game-player@0.15.1
+  - @adatechnology/game-render-three@0.5.7
+  - @adatechnology/game-runtime@0.3.15
+  - @adatechnology/game-terrain@0.9.16
+  - @adatechnology/game-terrain-three@0.6.18
+  - @adatechnology/game-weapons@0.15.7
+
+## 1.12.0
+
+### Minor Changes
+
+- e413bdc: O motorista entra, senta, dirige e sai com o corpo. `game-player`: `createVehicleBoarding` (mão na maçaneta, porta abre, senta, puxa a porta; sair ao
+  contrário; porta trancada só balança) e `createDrivingHands` (mãos no aro, soltam e pegam de novo alternadas, mão na alavanca na troca).
+  `game-vehicles-three`: `driverStation` (banco do motorista como assento do host, maçaneta, puxador, aro, alavanca) e `leverGate`. `game-vehicles`: volante
+  que gira na coluna, alavanca do console inclinando por marcha, `SeatSpace.recline` e `doorGrips` em toda porta. `game-contracts`: `ItemSeat.recline`,
+  `HostSeatState.progress`, `HostReach.walkSeconds` e `onMiss`. `game-test-room`: o assento que anda leva o corpo, o corpo reclina com o encosto e, fora da
+  arena, levanta onde nada o impede.
+- aa2385b: Lavar a louça e beber água nas pias. Toda pia dá água no copo que a mão segura (enche sob a torneira, fecha e bebe) ou na mão em concha; a pia da cozinha e o tanque lavam a louça suja da cuba com detergente e esponja (abre a torneira, dose de detergente, ensaboa com espuma, enxágua pela vazão, põe no escorredor, fecha) e já vêm com louça suja, detergente, esponja e um copo. Copo e taça guardam líquido, a louça mostra sujeira e espuma, o detergente se gasta, e o corpo tem os usos de mão wash_dishes, fill_cup e drink_cupped_hands, mirando o jato da torneira. A sala de teste empresta à pia os itens ao alcance (inclusive os desenhados nas prateleiras, que viram o item real ao serem pegos) e acha os itens pelo catalogId, não pelo fim do nome.
+- aa2385b: Revisão das ações da pia. O recipiente de beber é o que guarda líquido (`vesselAt`), não um nome. Beber com a mão e lavar pedem as mãos livres (`needs_free_hand`), e um uso sem o movimento do corpo não aparece (`no_animation`) nem termina "ok" sem animação. O corpo vai até a pia (`approach`), e o alcance da mão é medido do ombro (`HAND_USE_SHOULDER`, `HAND_USE_ARM`), então o copo e o prato ficam sob o jato. A próxima pose de uma rotina substitui a anterior da mesma rotina. A pia lê os tamanhos do catálogo, e `releaseObject3D` libera os buffers de instância das malhas instanciadas.
+- 805d276: Vaso sanitário com sifão de verdade. `BasinSpec.drain` (`createBasinDrain`): a água parada fica no selo do sifão; a descarga despeja a caixa pela borda, o nível sobe, escorva o sifão, a bacia gira e desce abaixo do selo, e o tubo de enchimento traz a água de volta enquanto a caixa enche de novo (20 s). O que está na bacia (cocô, papel, objeto solto) gira com a água e desce ao sifão pelos litros que ele puxa; coisa mais larga que a passagem do sifão (5 cm) entala, e mais dejeto mole do que uma descarga leva compacta: o sifão entope e a descarga seguinte sobe além da borda e vaza no chão (`ItemControlsHost.spill`, poça de esgoto). O desentupidor (item novo `plunger`, uso `plunge`) quebra o entupimento compactado em poucos golpes e puxa o objeto entalado de volta para a bacia; a água desce. Fazer 1 e 2 (`relieve`) dependem do corpo: homem urina em pé de frente para o vaso com tampa e assento levantados (assento agora é peça com dobradiça), mulher urina sentada, os dois evacuam sentados; o que o corpo deixa cai na água ao fim. `ItemControlResult.body` diz à sala o que o corpo faz (sentar no assento, ficar em pé no ponto, bombear), `createBodyActions` da sala anima, e o avatar ganha as poses `fixture` (`relieve_stand`, `plunge`) e `sex`. A água da bacia é o recipiente do `game-fluids` da sala (`setBasin`), o objeto engolido sai pelo ralo (`swallow`).
+- 805d276: O vaso reconhece o desentupidor pelo que o item faz, não pelo nome: `ITEM_TOOLS`/`ItemTool` (game-contracts), `ItemDef.tools` no catálogo (o `plunger` do game-items-goods é `tools: ['plunger']`, validado por `createItems`), `TestableItem.tools` e `ControlledHand.tools`, que a sala passa com a mão. O uso `plunge` pede `tool: ItemTool` e confere `hand.tools`; um `foo_plunger` sem a ferramenta não desentope mais.
+- 805d276: O vaso funciona igual em qualquer sala (CLAUDE.md §17): o SDK do objeto passa a marcar o tempo do que antes só a sala de teste fazia. `createUseBody` (game-interactables) pergunta ao corpo do host se ele pode tomar a pose (`ControlledBody.blocked`: sem assento, objeto fora) antes de oferecer o uso, o põe na pose (`begin`), diz o tempo a cada passo (`step`) e o solta ao fim (`end`), também quando o objeto sai do mundo; o vaso junta o que transborda por 0,25 s antes de o host derramar (`spill`) e leva o que o sifão engoliu por 0,5 s (`swallow` com o progresso). A sala só move e desenha (`createBodyActions` vira o `ControlledBody` da sala, `Seating.has`). Um host sem `setBasin`, `spill`, `looseInside`, `swallow` ou corpo recebe o uso recusado com o motivo (`host_lacks`, `needs_body`) em vez de "ok"; fazer 1 e 2 pede as mãos livres pela mesma regra das pias (`handsAreFree`, motivo `needs_free_hand`), e um assento que não existe recusa antes de abrir a tampa (§18). `PLUNGE_STROKE_SECONDS` mora em game-contracts, um só para o vaso e o avatar.
+
+### Patch Changes
+
+- 171f730: Quando algo fica mais perto do meio do jogador do que o olho, a sala recuava a câmera em linha reta até o meio, na altura do olho, e ela podia entrar no tronco ou ficar sobre a abertura do colarinho (que o pescoço fecha e a primeira pessoa esconde), mostrando o corpo por dentro. Agora quem recua o olho é o próprio corpo (`PlayerAvatar.eyeWithin`, `RoomAvatar.eyeWithin`): primeiro o pescoço endireita, depois as costas, o olho girando em torno do quadril até no máximo ficar sobre ele. O tronco do jogador ganha tampa no colarinho e na barra (`closeTrunk`), feitas do próprio perfil do tronco.
+- 171f730: Em primeira pessoa, uma vista pedida por roteiro (`room.look`: cenários, a mesa de testes, a vista com que uma área abre) deixava a câmera no meio do corpo, acima do colarinho, e olhando para baixo aparecia um arco azul enorme: o alto da camisa com a abertura do pescoço. A vista continua exatamente onde o roteiro pede, e agora o corpo recua para que os olhos fiquem nela (`createEyePlacement`, que sai de `room.ts`). E, ao levantar depois de agachar ou sentar, o tronco volta ao repouso: a inclinação da pose ficava no corpo e o olho de pé ficava 5 cm mais baixo.
+- Updated dependencies [950fc0c]
+- Updated dependencies [eda6584]
+- Updated dependencies [e3e0eab]
+- Updated dependencies [e413bdc]
+- Updated dependencies [e3e0eab]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [1c62d58]
+- Updated dependencies [e02f71e]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-destruction@0.38.0
+  - @adatechnology/game-destruction-three@1.10.1
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-player@0.15.0
+  - @adatechnology/game-items@0.8.0
+  - @adatechnology/game-shapes-three@0.5.1
+  - @adatechnology/game-kit-defaults@1.4.7
+  - @adatechnology/game-terrain@0.9.15
+  - @adatechnology/game-audio@0.15.14
+  - @adatechnology/game-fluids@0.7.4
+  - @adatechnology/game-fluids-three@0.6.17
+  - @adatechnology/game-render-three@0.5.6
+  - @adatechnology/game-runtime@0.3.14
+  - @adatechnology/game-terrain-three@0.6.17
+  - @adatechnology/game-weapons@0.15.6
+
+## 1.11.0
+
+### Minor Changes
+
+- c418774: Toda ação de controle tem o gesto do corpo (CLAUDE.md §18): `BodyGesture` (apertar, girar, virar a tecla, riscar o fósforo, despejar, pôr dentro, virar o recipiente, guardar na mochila, ler, puxar) no contrato, com `ItemControl.gesture`/`at` e `ModuleHost.gesture`; tempo, fases e pose da mão no `game-player` (`createGestureTimeline`, `gestureHandPose`, `gestureHandOf`: a mão livre trabalha e a arma fica na outra); `GESTURE_OF_ACTION` e `GESTURE_OF_USE` no `game-interactables` (TV, interruptor, disjuntor, torneira, fogão, gás, máquina, lixeira, pote); a casa (`HOUSE_GESTURES`: portas de correr, portão, caixa de correio, cortina, gaveta, armário, interruptor) e a sala tocam o gesto e só então mexem na coisa. O kit-audit §18 passa a ler as interações da casa.
+
+  Quem toca o gesto é o `game-player` (`createGestureHands`: o corpo anda até o ponto, se abaixa, a mão vai e a coisa reage quando ela chega; para se o corpo cai), usado pela sala e por qualquer jogo com corpo. `gestureHandOf` escolhe a mão que segura a coisa para `put_in` e `pour` e a livre para o resto, e devolve `null` com as duas mãos ocupadas (`freeHandOf`); `start` diz por que recusou (`busy`, `hands_full`, `no_body`). `ModuleHost.gesture` devolve `false`, e o host diz o motivo, quando nada foi feito; um host sem corpo o deixa de fora. A casa entrega o gesto de cada alvo (`gestureOfHouseTarget`). `HandsRules.byHandle` é opcional (`HANDS_BY_HANDLE`), para regras escritas antes da alça. O botão de um programa (máquina de lavar) é lido do spec (`devicePointOf`: a interação do aparelho, a peça que mostra que está ligado ou a tomada), nunca pelo id que a interação recebeu.
+
+- dfd7dd2: Lança-chamas M2: os tanques de combustível são do corpo, não da mão. O modelo na mão é só a lança (`ModelParts.worn`, `buildWeaponModelById(id, { worn: 'separate' })`); em terceira pessoa o corpo carrega os tanques no slot `back` com a mangueira ligada à lança, e em primeira pessoa o jogador não os vê (antes ficavam 2 a 22 cm à frente do olho e a tela inteira ficava verde: 52% dos pixels). A moldura da visão (`viewKindOf`) passa a ter teste de cobertura da tela para todo o catálogo.
+
+  Barra de armas: cada slot mostra o ícone da arma. O módulo diz o ícone de cada ferramenta do arsenal (`TestableModule.toolThumbnails`, contrato novo e opcional), inclusive das que nenhum item representa (armas genéricas, mão, chute, empurrão, punhos); os quatro que faltavam são gerados pelo gerador de miniaturas (`buildBodyActionModel`).
+
+- c418774: A mão livre abre a porta (a pistola ou o copo ficam na outra mão, `RoomDoorOptions.hand`), e o que tem alça vai pendurado pela alça: `CARRY_HANDLE_TAG` marca a alça no modelo (o balde marca a sua), `gripOnHandle`/`gripOfItem(size, hand, handle)` e `HANDS_DEFAULTS.byHandle` (um balde de 10 kg vai numa mão só, pela alça), `hangingCarryPose` leva o braço ao lado do corpo.
+- dfd7dd2: A blade, a club or a tool now stays closed in the fist through the whole blow, in both cameras. The arm stops where a person's does (the wrist turns only so far), and the
+  tool used to keep the turn the arm could not follow, so it spun loose in the hand (30 to 96 degrees in third person) and the brass knuckles stayed behind the punch (25 to 48 cm).
+  `HandSeat` (game-contracts, the second argument of `ModuleHost.setHandTargets`) tells the module where the hands really ended; the room reads it from the body
+  (`RoomAvatar.reached`, from `createPlayerAvatar`'s new `reached`) in third person and from the first-person arms (`RoomFirstPersonArms.handPose`) in first person,
+  the weapons module moves a tool rigid in the hand (`melee`, `tool`) with it, and the body reaches again for the other hand. Aimed weapons keep their aim.
+  The axe, the pickaxe and the spear are held with both hands; the bat's windup goes back over the right shoulder instead of through the face, and the shovel's swing
+  stays within the left arm's reach. `game-test-room` takes the first-person layer pass out of `room.ts` (`first-person-layer.ts`).
+
+### Patch Changes
+
+- 9fc5578: `perfWork` (na página da sala, `?perf=work`) conta o trabalho que cada sistema pede por quadro no canal `perf`: raios do mundo de destruição, consultas à física, raios em malhas do three.js e triângulos testados. A linha de cada segundo diz isso por quadro e pelos sistemas que mais pedem, e o quadro lento diz o que os sistemas dele pediram. Os contadores só são postos nesses métodos quando ligado e saem com a sala: desligado, nada é embrulhado. Uma coleta de lixo num quadro lento escreve uma linha `gc_pause` com os KB que cada sistema alocou desde a coleta anterior (o que encheu o heap).
+- a476260: `HandSeat` answers whether it moved the tool: the room reads the targets again and the arms reach again only then, so a gun is reached for once a frame (it was twice in third person).
+- Updated dependencies [9dab642]
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [a476260]
+- Updated dependencies [cde4203]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [9dab642]
+- Updated dependencies [7a446c4]
+- Updated dependencies [7a446c4]
+- Updated dependencies [c418774]
+- Updated dependencies [9dab642]
+- Updated dependencies [da7db57]
+- Updated dependencies [61122e9]
+- Updated dependencies [9b4aa81]
+- Updated dependencies [b9a1ce3]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-physics-jolt@0.7.8
+  - @adatechnology/game-destruction-three@1.10.0
+  - @adatechnology/game-destruction@0.37.0
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-player@0.14.0
+  - @adatechnology/game-shapes-three@0.5.0
+  - @adatechnology/game-physics@0.11.2
+  - @adatechnology/game-items@0.7.2
+  - @adatechnology/game-kit-defaults@1.4.6
+  - @adatechnology/game-terrain@0.9.14
+  - @adatechnology/game-audio@0.15.13
+  - @adatechnology/game-fluids@0.7.3
+  - @adatechnology/game-fluids-three@0.6.16
+  - @adatechnology/game-render-three@0.5.5
+  - @adatechnology/game-runtime@0.3.13
+  - @adatechnology/game-terrain-three@0.6.16
+  - @adatechnology/game-weapons@0.15.5
+
+## 1.10.5
+
+### Patch Changes
+
+- 3e98ad6: Revisão do #681: o raio que nasce dentro de um vão só encontra a peça quando é bala, estilhaço ou corpo em voo (mira e oclusão ficam como antes, e o golden de fratura volta ao da main); a peça arremessada usa o mesmo raio de corpo em voo que a granada (`flyingBodyHit`); a marca assentada na face curva testa só os triângulos sob ela (cerca de 1.400 por marca em vez de 11 mil), reaproveita os temporários e não guarda a face depois de desenhar.
+- Updated dependencies [c090e0b]
+- Updated dependencies [3e98ad6]
+- Updated dependencies [991b2e8]
+  - @adatechnology/game-terrain@0.9.13
+  - @adatechnology/game-terrain-three@0.6.15
+  - @adatechnology/game-destruction-three@1.9.2
+  - @adatechnology/game-destruction@0.36.1
+  - @adatechnology/game-vfx@0.20.0
+  - @adatechnology/game-kit-defaults@1.4.5
+  - @adatechnology/game-fluids-three@0.6.15
+
+## 1.10.4
+
+### Patch Changes
+
+- Updated dependencies [3421cd0]
+- Updated dependencies [3421cd0]
+  - @adatechnology/game-vfx@0.19.0
+  - @adatechnology/game-destruction-three@1.9.1
+  - @adatechnology/game-fluids-three@0.6.14
+  - @adatechnology/game-kit-defaults@1.4.4
+
+## 1.10.3
+
+### Patch Changes
+
+- ce48cb8: The room's line for furniture that lost a part and became a loose piece no longer says it came apart and falls: a short table that loses a leg stands on the three left (spec 023), and the line said it fell.
+- Updated dependencies [ce48cb8]
+- Updated dependencies [ce48cb8]
+  - @adatechnology/game-destruction@0.36.0
+  - @adatechnology/game-destruction-three@1.9.0
+  - @adatechnology/game-items@0.7.1
+  - @adatechnology/game-kit-defaults@1.4.3
+
+## 1.10.2
+
+### Patch Changes
+
+- dfd7de2: Padrão de entrada sob AK e M32 na casa completa: o pé do poste é o próprio pilar, a granada não atravessa mais o poste, os estilhaços de uma granada que explode no buraco cortam o aço, e as marcas seguem a superfície curva.
+
+  - game-interactables: `castWithMember` (com `wrapsMember` e `endsMember`): o colar e o pé ou o topo desenhados num trecho de pilar são a mesma concretagem dele.
+  - game-destruction: balas e estilhaços que cruzam uma gaiola nua (`stripped`) cortam as barras que atingem; ela segura pelo que sobra e, sem barras, cai o que estava sobre ela. `RaycastOptions.body` — o raio de um corpo em voo bate no miolo atrás do cobrimento que saiu e nos vergalhões de pé na faixa cortada; o raio que começa dentro de um buraco (uma carga que explode ali) encontra a peça a partir de onde sai.
+  - game-destruction-three: a marca (furo, lasca, sombra do vão) numa face curva é assentada sobre ela, sem sair da silhueta.
+  - game-test-room: o voo das granadas e foguetes usa `body: true`.
+
+- Updated dependencies [033113e]
+- Updated dependencies [872bbaa]
+- Updated dependencies [1a70d56]
+- Updated dependencies [dfd7de2]
+- Updated dependencies [ab8be54]
+  - @adatechnology/game-destruction-three@1.8.1
+  - @adatechnology/game-vfx@0.18.0
+  - @adatechnology/game-items@0.7.0
+  - @adatechnology/game-contracts@0.48.0
+  - @adatechnology/game-destruction@0.35.0
+  - @adatechnology/game-fluids-three@0.6.13
+  - @adatechnology/game-kit-defaults@1.4.2
+  - @adatechnology/game-audio@0.15.12
+  - @adatechnology/game-fluids@0.7.2
+  - @adatechnology/game-player@0.13.5
+  - @adatechnology/game-render-three@0.5.4
+  - @adatechnology/game-runtime@0.3.12
+  - @adatechnology/game-terrain@0.9.12
+  - @adatechnology/game-terrain-three@0.6.14
+  - @adatechnology/game-weapons@0.15.4
+
+## 1.10.1
+
+### Patch Changes
+
+- Updated dependencies [b0a9d3a]
+  - @adatechnology/game-destruction@0.34.0
+  - @adatechnology/game-destruction-three@1.8.0
+  - @adatechnology/game-physics@0.11.1
+  - @adatechnology/game-physics-jolt@0.7.6
+  - @adatechnology/game-items@0.6.1
+  - @adatechnology/game-kit-defaults@1.4.1
+
+## 1.10.0
+
+### Minor Changes
+
+- af0af77: Switch "Placa de vídeo: economia / alto desempenho" na BANCADA da sala (recarrega pedindo a GPU escolhida e mostra a que entrou de fato); o kit cria o renderer
+  pedindo alto desempenho por padrão (`KitWorldOptions.powerPreference`). Quando o navegador ignora o pedido (o Chrome no Linux), o switch diz isso e dá o comando
+  testado para abrir o Chrome na NVIDIA, com botão de copiar. Uma sala que não consegue criar o contexto WebGL diz isso na tela de carregamento (`explainingBootErrors`).
+
+### Patch Changes
+
+- Updated dependencies [1675bf9]
+- Updated dependencies [af0af77]
+  - @adatechnology/game-items@0.6.0
+  - @adatechnology/game-kit-defaults@1.4.0
+
+## 1.9.0
+
+### Minor Changes
+
+- 0a03250: O registro diz em que GPU a sala desenha: linha `gpu` no começo da sessão (nome, tipo, WebGL e limites), o nome em toda linha de desempenho e de travada, linha
+  na BANCADA e aviso `gpu_weaker` com o comando para abrir o Chrome na placa quando a página desenha na integrada e a máquina tem uma dedicada parada (o servidor
+  de dev informa as placas em `GET /__room-gpus`). O aquecimento de shaders diz se é o da cena carregada ou uma troca de luzes durante o jogo (`KitWarmUpEvent.reason`).
+
+### Patch Changes
+
+- Updated dependencies [0a03250]
+  - @adatechnology/game-kit-defaults@1.3.0
+
+## 1.8.0
+
+### Minor Changes
+
+- 06cda47: O quadro lento diz onde foi o tempo do desenho: `render.before`, `render.main`, `render.extra` e `render.after` medidos pelo `systemProbe`, quantos programas WebGL ele
+  ligou e as fases do próprio quadro. O aquecimento de shaders que a troca de luzes da cena dispara vira linha do registro (`KitWorldStartOptions.onWarmUp`): por que
+  começou (luzes encontradas, esperadas e as fora do orçamento) e quanto durou.
+
+### Patch Changes
+
+- Updated dependencies [06cda47]
+  - @adatechnology/game-kit-defaults@1.2.0
+
+## 1.7.0
+
+### Minor Changes
+
+- bf344a4: Canal `perf` no Registro de Comportamento: resumo por segundo (fps, média, p95, máx e contagens), cada quadro lento com o tempo de cada sistema e de cada fase,
+  tarefas longas e quadros longos com os scripts, erros da página, promessas rejeitadas e contexto WebGL perdido. O registro é guardado no navegador e no servidor de
+  dev (`POST /__room-log`, tools/serve-room), que vigia o heartbeat e anota quando a página trava; a sessão que travou é oferecida para baixar ao recarregar.
+
+### Patch Changes
+
+- Updated dependencies [d265c25]
+- Updated dependencies [56c5fac]
+  - @adatechnology/game-destruction-three@1.7.8
+
+## 1.6.6
+
+### Patch Changes
+
+- 5146696: O tiro acerta o destroço: um tijolo que a explosão jogou (voando ou caído) recebe o tiro no ponto, é empurrado dali e, se o tiro tem a energia que o material pede para quebrar (`world.breakJoules`, a mesma regra das unidades da parede), quebra em pedaços do material; menos que isso, lasca um caco. Antes o tiro atravessava o destroço como se ele não existisse (o mundo de destruição não guarda destroço). Novos: `DestructionRenderer.debrisOnRay` e `strikeDebris`.
+- Updated dependencies [5146696]
+- Updated dependencies [5146696]
+  - @adatechnology/game-destruction@0.33.2
+  - @adatechnology/game-destruction-three@1.7.6
+
+## 1.6.5
+
+### Patch Changes
+
+- Updated dependencies [af6b0b0]
+- Updated dependencies [ba6dbbc]
+- Updated dependencies [ba6dbbc]
+  - @adatechnology/game-vfx@0.17.0
+  - @adatechnology/game-destruction-three@1.7.5
+  - @adatechnology/game-destruction@0.33.1
+  - @adatechnology/game-fluids-three@0.6.12
+  - @adatechnology/game-kit-defaults@1.1.6
+
+## 1.6.4
+
+### Patch Changes
+
+- Updated dependencies [9c5ff84]
+- Updated dependencies [32696c4]
+  - @adatechnology/game-destruction-three@1.7.4
+  - @adatechnology/game-destruction@0.33.0
+  - @adatechnology/game-items@0.5.4
+  - @adatechnology/game-kit-defaults@1.1.5
+
+## 1.6.3
+
+### Patch Changes
+
+- Updated dependencies [a2bf6b3]
+- Updated dependencies [90056ac]
+  - @adatechnology/game-destruction-three@1.7.3
+  - @adatechnology/game-destruction@0.32.0
+  - @adatechnology/game-items@0.5.2
+  - @adatechnology/game-kit-defaults@1.1.4
+
+## 1.6.2
+
+### Patch Changes
+
+- 70df74e: A granada e o foguete estouram na parede já furada: o filtro de raios do motor não dá mais a parede como coberta quando a brecha a redesenha, e o projétil voa com a largura do corpo dele (centro e borda), não como uma linha.
+- Updated dependencies [70df74e]
+  - @adatechnology/game-destruction-three@1.7.2
+
+## 1.6.1
+
+### Patch Changes
+
+- dec8998: Uma peça quebra nos sólidos de que é feita, não na caixa que os envolve. `PartSpec.solids` (contrato) lista os sólidos da peça no espaço dela (as tábuas de um
+  armário, as almofadas e a estrutura de um sofá, as fiadas de uma churrasqueira); o plano de fragmentos corta cada um com a sua parte do orçamento, e nenhum
+  fragmento sai do ar entre eles. Tábua sem veio (MDF, parede de plástico, chapa) racha a partir do ponto atingido em placas irregulares (`shard`), nunca em
+  retângulos de corte reto; espuma (`splitForm: 'granules'`) rasga em pedaços do seu tamanho, não em lajes da espessura da almofada. Furo em metal mostra o anel
+  de aço nu em volta (a marca `dent` da família metal, que o renderer ignorava). `PartDestruction.units` (interactables) diz a alvenaria de uma peça; a churrasqueira
+  e a lareira da casa são de tijolo maciço assentado, e o tiro derruba tijolos onde acerta.
+
+  O fogo e a fumaça têm estilo configurável: `RendererOptions.fireStyle` (`'volumetric'`, o padrão, ou `'particles'`) vale para as partes que queimam e para os
+  lugares que um host mantém em chamas com `renderer.burnAt(key, point, radius, seconds)` / `stopBurn(key)` (mancha de combustível, zona do molotov, chão em chamas),
+  que antes a sala e o kit-defaults desenhavam com partículas por quadro. A placa de uma tábua sem veio fica dentro da tábua (girada, não invade a vizinha).
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+  - @adatechnology/game-destruction@0.31.0
+  - @adatechnology/game-destruction-three@1.7.0
+  - @adatechnology/game-kit-defaults@1.1.3
+  - @adatechnology/game-audio@0.15.11
+  - @adatechnology/game-fluids@0.7.1
+  - @adatechnology/game-fluids-three@0.6.11
+  - @adatechnology/game-items@0.5.1
+  - @adatechnology/game-player@0.13.4
+  - @adatechnology/game-render-three@0.5.3
+  - @adatechnology/game-runtime@0.3.11
+  - @adatechnology/game-terrain@0.9.11
+  - @adatechnology/game-terrain-three@0.6.13
+  - @adatechnology/game-weapons@0.15.3
+
+## 1.6.0
+
+### Minor Changes
+
+- 87d8077: Os objetos da casa fazem o que o spec deles diz. `TestableItem.controls` (contrato novo, `ItemControls`) dá a cada objeto os controles dele; o
+  `createObjectControls` do game-interactables monta esses controles a partir dos dados do objeto (aparelhos, torneiras, descarga, queimadores e os novos
+  `ObjectSpec.uses`: programa com tempo, pôr o que está na mão, esvaziar, encher pote, fazer 1 ou 2), num mundo próprio alimentado pela rede (tomada e água).
+  O `createControlsView` do game-interactables-three desenha o estado (tela da TV no canal, nível dos potes, o que ficou no vaso). A TV liga e troca de canal,
+  a máquina de lavar lava e seca com a porta fechada e recebe a roupa da mão pela porta aberta, as pias abrem a torneira, o vaso tem descarga e 1 ou 2, as
+  lixeiras recebem o lixo da mão e esvaziam, a casinha tem pote de ração e de água para encher, a churrasqueira acende e recebe a comida na grelha, a caixa de
+  correio fica fixa no chão (abrir não a derruba) e a porta do box abre um vão do tamanho do corpo (72 cm).
+
+  Na sala de teste, o menu U lista os controles do objeto (os indisponíveis em cinza, com o motivo), "Guardar na bolsa" só aparece quando o objeto cabe na
+  mochila agora (peso, volume e comprimento contra o que ela já leva, `Inventory.canTake` novo do game-items) e "Empurrar" só no que fica no chão para ser
+  empurrado (`pushable`). O E com mais de uma ação no objeto mirado abre a escolha por prioridade (abrir/usar antes de pegar, pegar antes de empurrar), a
+  primeira já marcada; com uma só, faz direto. Empurrar vira escolha: E de novo solta. O passo do jogador para fora de algo que entrou no corpo (uma porta que
+  abre sobre ele) não é mais recusado pela sobreposição de que ele está saindo (`stepOut`): a porta aberta sobre o jogador o faz recuar e abre inteira.
+  `FluidWorld.decant` (game-fluids) despeja de um recipiente num pote que não é do mundo de líquidos.
+  A porta de um objeto fixo aberta deixa de parar o jogador onde ficava fechada: a sala guardava a caixa do objeto até ele se mexer inteiro (as partes que se
+  mexem dentro dele não contavam); agora a parte que se mexe (porta, tampa, registro) mede de novo o objeto na sala e no mundo físico
+  (`DestructionRenderer.markPartsMoved`, novo). Com isso o jogador entra no box pela porta aberta. O que passa por cima da cabeça (o trilho de cima da porta do box) também não soma mais com o piso baixo
+  (a borda do box) numa parede da altura dos dois: o jogador sobe a borda e passa sob o trilho.
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+  - @adatechnology/game-items@0.5.0
+  - @adatechnology/game-fluids@0.7.0
+  - @adatechnology/game-destruction-three@1.6.0
+  - @adatechnology/game-audio@0.15.10
+  - @adatechnology/game-destruction@0.30.5
+  - @adatechnology/game-fluids-three@0.6.10
+  - @adatechnology/game-kit-defaults@1.1.2
+  - @adatechnology/game-player@0.13.3
+  - @adatechnology/game-render-three@0.5.2
+  - @adatechnology/game-runtime@0.3.10
+  - @adatechnology/game-terrain@0.9.10
+  - @adatechnology/game-terrain-three@0.6.12
+  - @adatechnology/game-weapons@0.15.2
+
+## 1.5.0
+
+### Minor Changes
+
+- ea223fd: The test room watches the player's feet: the first time they are more than 30 cm under the floor it logs a failed check (`player_fell`) with where, how deep, the engine's ground tile under the feet (`DestructionRenderer.groundTileAt`: none, slab or field, updates since laid, dirty, pending), what the body stood on, the stance, whether it was knocked down, its vertical speed and the frame's steps. Explosion lines in the log now say where it went off (x, z).
+
+### Patch Changes
+
+- Updated dependencies [ea223fd]
+  - @adatechnology/game-destruction-three@1.5.0
+
+## 1.4.0
+
+### Minor Changes
+
+- 573f20a: One seat for every piece of furniture. The room's seating (`createSeating`) is now the only place a body sits or lies: a catalogue item with `seats` and a module's own furniture (`ModuleHost.seating`, new: `HostSeating`, `HostSeatHolder`, `HostSeatState`) go through it, and the houses of the floorplan area hand the kit world's `seat` event to it, so sitting on a house sofa poses the body instead of only flashing a message.
+
+  Sitting down, lying down and getting up are animated (the body goes from its feet to the seat and back; lying sits first and then lies back). Seated, the walk is held and E, Space or a walk key gets up at the seat's exit; E never grabs or pushes the seat and goes no further than the seat (a house listening to E does not sit again). The body keeps the seat's facing while the view turns, so the legs stay on the cushion; the view lying down starts over the feet and stops above the chest, and the third-person boom looks at the seated body from above.
+
+  `ItemSeat.pos` (and `SeatSpec.pos`) is now the surface the body rests on; the body puts its own joints above it, measured on the drawn body (the thigh's thickness seated, the depth of the back lying). The avatar's `seat` state is `{ pose, surface, progress }` (was `{ pose, hip }`). The household beds and sofas give the mattress and cushion tops.
+
+### Patch Changes
+
+- db33f2b: A piece in the hand is a body of its own mass pulled toward the hand by the hand's strength (`engine-hold.ts`, `HOLD_NEWTONS`, `holdForceOf`), no longer a kinematic body: a can taken from a pantry no longer throws the pantry, and what the held piece meets feels only its weight and an arm's quickness. `DestructionRenderer.loadOn(objectId)` gives the weight resting on a piece (`engine-load.ts`), and the test room's hands count it: a chair under a wardrobe is pinned (`hud.pinned`) instead of lifting the wardrobe.
+- Updated dependencies [20d17af]
+- Updated dependencies [db33f2b]
+- Updated dependencies [e3b2b15]
+- Updated dependencies [573f20a]
+  - @adatechnology/game-destruction@0.30.4
+  - @adatechnology/game-destruction-three@1.4.0
+  - @adatechnology/game-contracts@0.45.0
+  - @adatechnology/game-audio@0.15.9
+  - @adatechnology/game-fluids@0.6.14
+  - @adatechnology/game-fluids-three@0.6.9
+  - @adatechnology/game-items@0.4.1
+  - @adatechnology/game-kit-defaults@1.1.1
+  - @adatechnology/game-player@0.13.2
+  - @adatechnology/game-render-three@0.5.1
+  - @adatechnology/game-runtime@0.3.9
+  - @adatechnology/game-terrain@0.9.9
+  - @adatechnology/game-terrain-three@0.6.11
+  - @adatechnology/game-weapons@0.15.1
+
+## 1.3.1
+
+### Patch Changes
+
+- d88f78c: A lasca leve (papel, farpa, caco) passa a saber das peças soltas que se mexem. O mundo de destruição é avisado de onde cada peça está antes dos estilhaços
+  perguntarem o que há embaixo e à frente, e cada peça que andou no passo entra como `movers` do `FragmentSystem`: a lasca dentro da caixa dela mede o chão a
+  cada passo, o caminho dela é varrido como a peça o vê (o painel do fundo de uma estante que tomba encontra a folha e a leva junto, não passa por ela), a que
+  dormia ali acorda no mesmo passo, e a que fica sem espaço entre a peça e o que a segura é esmagada e some (`FragmentSystem.crushed` conta). O chão guardado de
+  uma lasca é medido de novo quando ela anda metade do próprio tamanho, duas lascas na mesma altura sobre o mesmo chão se empilham pela ordem em que nasceram (a mais nova deita na mais antiga, sem face no mesmo plano) e lado a lado no ar não seguram uma à outra, a lasca lenta ainda
+  encontra o lado do que está de pé, e `surfaceAt` não confunde mais uma folha deitada num tampo com uma lasca nascida dentro dele. A lasca que desce com o centro no fio de algo mais estreito que ela (a folha na lombada de um livro em pé) vira e escorrega para fora, em vez de ficar equilibrada no ar.
+- Updated dependencies [d88f78c]
+  - @adatechnology/game-destruction-three@1.3.2
+
 ## 1.3.0
 
 ### Minor Changes

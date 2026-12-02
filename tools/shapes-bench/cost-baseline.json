@@ -417,7 +417,7 @@
       "materials": 3
     },
     "household/toilet": {
-      "draws": 6,
+      "draws": 8,
       "triangles": 648,
       "materials": 2
     },
@@ -437,8 +437,8 @@
       "materials": 1
     },
     "household/service_entrance": {
-      "draws": 10,
-      "triangles": 1022,
+      "draws": 12,
+      "triangles": 1082,
       "materials": 4
     },
     "household/service_mast": {
@@ -452,8 +452,8 @@
       "materials": 2
     },
     "household/power_meter": {
-      "draws": 10,
-      "triangles": 458,
+      "draws": 12,
+      "triangles": 482,
       "materials": 3
     },
     "household/conduit_run": {
@@ -477,29 +477,29 @@
       "materials": 3
     },
     "household/sofa": {
-      "draws": 4,
-      "triangles": 420,
-      "materials": 2
+      "draws": 8,
+      "triangles": 792,
+      "materials": 4
     },
     "household/armchair": {
-      "draws": 4,
-      "triangles": 324,
-      "materials": 2
+      "draws": 8,
+      "triangles": 648,
+      "materials": 4
     },
     "household/dining_chair": {
-      "draws": 4,
+      "draws": 6,
       "triangles": 180,
-      "materials": 2
+      "materials": 3
     },
     "household/bed_double": {
-      "draws": 4,
-      "triangles": 252,
-      "materials": 2
+      "draws": 6,
+      "triangles": 516,
+      "materials": 3
     },
     "household/bed_single": {
-      "draws": 4,
-      "triangles": 240,
-      "materials": 2
+      "draws": 6,
+      "triangles": 504,
+      "materials": 3
     },
     "household/bench": {
       "draws": 4,
@@ -547,9 +547,9 @@
       "materials": 3
     },
     "household/bunk_bed": {
-      "draws": 4,
+      "draws": 6,
       "triangles": 372,
-      "materials": 2
+      "materials": 3
     },
     "household/wood_stove": {
       "draws": 8,
@@ -3325,6 +3325,46 @@
       "draws": 8,
       "triangles": 16572,
       "materials": 5
+    },
+    "household/pouf": {
+      "draws": 6,
+      "triangles": 180,
+      "materials": 3
+    },
+    "household/upholstered_chair": {
+      "draws": 6,
+      "triangles": 276,
+      "materials": 3
+    },
+    "household/box_bed": {
+      "draws": 8,
+      "triangles": 432,
+      "materials": 4
+    },
+    "items/model:soap": {
+      "draws": 1,
+      "triangles": 236,
+      "materials": 1
+    },
+    "items/model:shampoo": {
+      "draws": 4,
+      "triangles": 356,
+      "materials": 4
+    },
+    "items/model:toothpaste": {
+      "draws": 5,
+      "triangles": 228,
+      "materials": 5
+    },
+    "items/model:toothbrush": {
+      "draws": 5,
+      "triangles": 60,
+      "materials": 5
+    },
+    "items/model:plunger": {
+      "draws": 4,
+      "triangles": 216,
+      "materials": 3
     }
   }
 }

@@ -2,17 +2,17 @@
   "compact_hatch": {
     "seed": "hatch",
     "intact": {
-      "objects": 368,
+      "objects": 364,
       "hash": "84096f1d",
       "counts": "0,1,0,0,22,8,4,4"
     },
     "damaged": {
-      "objects": 480,
+      "objects": 476,
       "hash": "51bc0171",
       "counts": "48,3,0,0,22,8,4,4"
     },
     "modified": {
-      "objects": 552,
+      "objects": 548,
       "hash": "585f8d99",
       "counts": "0,1,0,0,22,8,4,4"
     },
@@ -259,7 +259,7 @@
           "health": 39,
           "band": 2
         },
-        "objects": 480,
+        "objects": 476,
         "hash": "4685c5b3",
         "counts": "48,3,0,0,22,8,4,4"
       },
@@ -284,7 +284,7 @@
           "health": 47,
           "band": 2
         },
-        "objects": 472,
+        "objects": 468,
         "hash": "22f148ce",
         "counts": "41,1,0,0,22,8,4,4"
       },
@@ -328,7 +328,7 @@
           "health": 44,
           "band": 2
         },
-        "objects": 979,
+        "objects": 975,
         "hash": "55223b7d",
         "counts": "400,3,1,11,22,8,4,4"
       },
@@ -372,7 +372,7 @@
           "health": 52,
           "band": 1
         },
-        "objects": 780,
+        "objects": 776,
         "hash": "f443a977",
         "counts": "138,3,0,0,22,8,4,4"
       },
@@ -416,7 +416,7 @@
           "health": 17,
           "band": 3
         },
-        "objects": 867,
+        "objects": 863,
         "hash": "77e3f623",
         "counts": "299,5,3,0,22,8,4,4"
       }
@@ -425,17 +425,17 @@
   "taxi": {
     "seed": "taxi",
     "intact": {
-      "objects": 355,
+      "objects": 351,
       "hash": "1175978",
       "counts": "0,1,0,0,20,6,4,4"
     },
     "damaged": {
-      "objects": 467,
+      "objects": 463,
       "hash": "ec0ac6d6",
       "counts": "48,3,0,0,20,6,4,4"
     },
     "modified": {
-      "objects": 510,
+      "objects": 506,
       "hash": "a344a89f",
       "counts": "0,1,0,0,20,6,4,4"
     },
@@ -666,7 +666,7 @@
           "health": 39,
           "band": 2
         },
-        "objects": 467,
+        "objects": 463,
         "hash": "82dfdc4b",
         "counts": "48,3,0,0,20,6,4,4"
       },
@@ -693,7 +693,7 @@
           "health": 43,
           "band": 2
         },
-        "objects": 462,
+        "objects": 458,
         "hash": "5ac863d1",
         "counts": "42,1,0,0,20,6,4,4"
       },
@@ -735,7 +735,7 @@
           "health": 44,
           "band": 2
         },
-        "objects": 802,
+        "objects": 798,
         "hash": "8b8eedd9",
         "counts": "237,3,1,7,20,6,4,4"
       },
@@ -777,7 +777,7 @@
           "health": 52,
           "band": 1
         },
-        "objects": 724,
+        "objects": 720,
         "hash": "466bdaaf",
         "counts": "96,3,0,0,20,6,4,4"
       },
@@ -819,7 +819,7 @@
           "health": 18,
           "band": 3
         },
-        "objects": 786,
+        "objects": 782,
         "hash": "20598899",
         "counts": "233,5,3,0,20,6,4,4"
       }
@@ -1103,7 +1103,7 @@
           "health": 48,
           "band": 2
         },
-        "objects": 449,
+        "objects": 451,
         "hash": "edd78745",
         "counts": "41,1,0,0,22,6,6,4"
       },
@@ -1519,7 +1519,7 @@
           "health": 46,
           "band": 2
         },
-        "objects": 471,
+        "objects": 473,
         "hash": "e352e0d8",
         "counts": "30,0,0,0,22,8,5,4"
       },
@@ -1660,17 +1660,17 @@
   "midsize_sedan": {
     "seed": "seda",
     "intact": {
-      "objects": 374,
+      "objects": 370,
       "hash": "81435c6b",
       "counts": "0,1,0,0,20,6,4,4"
     },
     "damaged": {
-      "objects": 486,
+      "objects": 482,
       "hash": "3756f0fa",
       "counts": "48,3,0,0,20,6,4,4"
     },
     "modified": {
-      "objects": 528,
+      "objects": 524,
       "hash": "2fa5a34a",
       "counts": "0,1,0,0,20,6,4,4"
     },
@@ -1901,7 +1901,7 @@
           "health": 39,
           "band": 2
         },
-        "objects": 486,
+        "objects": 482,
         "hash": "c7b2cd1a",
         "counts": "48,3,0,0,20,6,4,4"
       },
@@ -1927,7 +1927,7 @@
           "health": 46,
           "band": 2
         },
-        "objects": 479,
+        "objects": 475,
         "hash": "1fa1a70",
         "counts": "41,1,0,0,20,6,4,4"
       },
@@ -1969,7 +1969,7 @@
           "health": 44,
           "band": 2
         },
-        "objects": 776,
+        "objects": 772,
         "hash": "5b1863bb",
         "counts": "204,3,1,7,20,6,4,4"
       },
@@ -2011,7 +2011,7 @@
           "health": 53,
           "band": 1
         },
-        "objects": 786,
+        "objects": 782,
         "hash": "ba0e1c9e",
         "counts": "138,3,0,0,20,6,4,4"
       },
@@ -2053,7 +2053,7 @@
           "health": 18,
           "band": 3
         },
-        "objects": 814,
+        "objects": 810,
         "hash": "b479f608",
         "counts": "244,5,3,0,20,6,4,4"
       }
@@ -2062,17 +2062,17 @@
   "police_sedan": {
     "seed": "viatura",
     "intact": {
-      "objects": 395,
+      "objects": 393,
       "hash": "e025c329",
       "counts": "0,1,0,0,20,6,4,4"
     },
     "damaged": {
-      "objects": 507,
+      "objects": 505,
       "hash": "cccb26bd",
       "counts": "48,3,0,0,20,6,4,4"
     },
     "modified": {
-      "objects": 553,
+      "objects": 551,
       "hash": "d966999a",
       "counts": "0,1,0,0,20,6,4,4"
     },
@@ -2303,7 +2303,7 @@
           "health": 38,
           "band": 2
         },
-        "objects": 507,
+        "objects": 505,
         "hash": "90062ee9",
         "counts": "48,3,0,0,20,6,4,4"
       },
@@ -2329,7 +2329,7 @@
           "health": 45,
           "band": 2
         },
-        "objects": 502,
+        "objects": 501,
         "hash": "385834df",
         "counts": "43,1,0,0,20,6,4,4"
       },
@@ -2371,7 +2371,7 @@
           "health": 44,
           "band": 2
         },
-        "objects": 938,
+        "objects": 936,
         "hash": "9ac53bfa",
         "counts": "333,3,1,9,20,6,4,4"
       },
@@ -2413,7 +2413,7 @@
           "health": 54,
           "band": 1
         },
-        "objects": 784,
+        "objects": 782,
         "hash": "28b738b2",
         "counts": "116,3,0,0,20,6,4,4"
       },
@@ -2455,7 +2455,7 @@
           "health": 18,
           "band": 3
         },
-        "objects": 833,
+        "objects": 831,
         "hash": "d0c01837",
         "counts": "244,5,3,0,20,6,4,4"
       }
@@ -2464,17 +2464,17 @@
   "highway_police_sedan": {
     "seed": "viatura-prf",
     "intact": {
-      "objects": 397,
+      "objects": 395,
       "hash": "e793a0c",
       "counts": "0,1,0,0,20,6,4,4"
     },
     "damaged": {
-      "objects": 511,
+      "objects": 509,
       "hash": "6f91ea9a",
       "counts": "50,3,0,0,20,6,4,4"
     },
     "modified": {
-      "objects": 555,
+      "objects": 553,
       "hash": "bf00bb60",
       "counts": "0,1,0,0,20,6,4,4"
     },
@@ -2705,7 +2705,7 @@
           "health": 38,
           "band": 2
         },
-        "objects": 511,
+        "objects": 509,
         "hash": "301ba06",
         "counts": "50,3,0,0,20,6,4,4"
       },
@@ -2731,7 +2731,7 @@
           "health": 45,
           "band": 2
         },
-        "objects": 502,
+        "objects": 501,
         "hash": "aa06d013",
         "counts": "40,1,0,0,20,6,4,4"
       },
@@ -2773,7 +2773,7 @@
           "health": 44,
           "band": 2
         },
-        "objects": 940,
+        "objects": 938,
         "hash": "e5ab8072",
         "counts": "333,3,1,9,20,6,4,4"
       },
@@ -2815,7 +2815,7 @@
           "health": 54,
           "band": 1
         },
-        "objects": 778,
+        "objects": 776,
         "hash": "6723734b",
         "counts": "108,3,0,0,20,6,4,4"
       },
@@ -2857,7 +2857,7 @@
           "health": 18,
           "band": 3
         },
-        "objects": 825,
+        "objects": 823,
         "hash": "517e0b14",
         "counts": "234,5,3,0,20,6,4,4"
       }
@@ -7915,17 +7915,17 @@
   "cargo_van": {
     "seed": "van",
     "intact": {
-      "objects": 318,
+      "objects": 314,
       "hash": "e9ede4e7",
       "counts": "0,1,0,0,20,3,6,4"
     },
     "damaged": {
-      "objects": 443,
+      "objects": 439,
       "hash": "dd64289b",
       "counts": "61,2,0,0,20,3,6,4"
     },
     "modified": {
-      "objects": 502,
+      "objects": 498,
       "hash": "8edc07cf",
       "counts": "0,1,0,0,20,3,6,4"
     },
@@ -8144,7 +8144,7 @@
           "health": 39,
           "band": 2
         },
-        "objects": 443,
+        "objects": 439,
         "hash": "bc41879b",
         "counts": "61,2,0,0,20,3,6,4"
       },
@@ -8169,7 +8169,7 @@
           "health": 48,
           "band": 2
         },
-        "objects": 419,
+        "objects": 415,
         "hash": "dd7a81d2",
         "counts": "41,1,0,0,20,3,6,4"
       },
@@ -8205,7 +8205,7 @@
           "health": 44,
           "band": 2
         },
-        "objects": 684,
+        "objects": 680,
         "hash": "4440ffef",
         "counts": "160,3,1,4,20,3,6,4"
       },
@@ -8243,7 +8243,7 @@
           "health": 54,
           "band": 1
         },
-        "objects": 655,
+        "objects": 651,
         "hash": "ad0676c3",
         "counts": "87,2,0,0,20,3,6,4"
       },
@@ -8281,7 +8281,7 @@
           "health": 18,
           "band": 3
         },
-        "objects": 690,
+        "objects": 686,
         "hash": "1b0f0362",
         "counts": "191,5,3,0,20,3,6,4"
       }
@@ -8290,17 +8290,17 @@
   "ambulance": {
     "seed": "ambulancia",
     "intact": {
-      "objects": 351,
+      "objects": 347,
       "hash": "9596249a",
       "counts": "0,1,0,0,26,7,6,4"
     },
     "damaged": {
-      "objects": 478,
+      "objects": 474,
       "hash": "8dabeb0b",
       "counts": "63,2,0,0,26,7,6,4"
     },
     "modified": {
-      "objects": 555,
+      "objects": 551,
       "hash": "2afa02db",
       "counts": "0,1,0,0,26,7,6,4"
     },
@@ -8564,7 +8564,7 @@
           "health": 39,
           "band": 2
         },
-        "objects": 478,
+        "objects": 474,
         "hash": "e13f059b",
         "counts": "63,2,0,0,26,7,6,4"
       },
@@ -8590,7 +8590,7 @@
           "health": 44,
           "band": 2
         },
-        "objects": 460,
+        "objects": 456,
         "hash": "d8a7c707",
         "counts": "42,1,0,0,26,7,6,4"
       },
@@ -8631,7 +8631,7 @@
           "health": 44,
           "band": 2
         },
-        "objects": 830,
+        "objects": 826,
         "hash": "e142908e",
         "counts": "256,3,1,4,26,7,6,4"
       },
@@ -8674,7 +8674,7 @@
           "health": 52,
           "band": 1
         },
-        "objects": 731,
+        "objects": 727,
         "hash": "aa53f456",
         "counts": "126,2,0,0,26,7,6,4"
       },
@@ -8717,7 +8717,7 @@
           "health": 17,
           "band": 3
         },
-        "objects": 881,
+        "objects": 877,
         "hash": "b7adfd9c",
         "counts": "330,5,3,0,26,7,6,4"
       }
@@ -15248,7 +15248,7 @@
           "health": 50,
           "band": 2
         },
-        "objects": 441,
+        "objects": 442,
         "hash": "13657b24",
         "counts": "42,1,0,0,22,8,4,4"
       },
@@ -15389,17 +15389,17 @@
   "family_hatch": {
     "seed": "gol",
     "intact": {
-      "objects": 366,
+      "objects": 362,
       "hash": "c1a3e3ef",
       "counts": "0,1,0,0,20,6,4,4"
     },
     "damaged": {
-      "objects": 479,
+      "objects": 475,
       "hash": "a9b57b7",
       "counts": "47,2,0,0,20,6,4,4"
     },
     "modified": {
-      "objects": 533,
+      "objects": 529,
       "hash": "5a7400e9",
       "counts": "0,1,0,0,20,6,4,4"
     },
@@ -15630,7 +15630,7 @@
           "health": 39,
           "band": 2
         },
-        "objects": 479,
+        "objects": 475,
         "hash": "8d2d70ab",
         "counts": "47,2,0,0,20,6,4,4"
       },
@@ -15656,7 +15656,7 @@
           "health": 52,
           "band": 1
         },
-        "objects": 473,
+        "objects": 468,
         "hash": "8ab4f742",
         "counts": "42,1,0,0,20,6,4,4"
       },
@@ -15698,7 +15698,7 @@
           "health": 44,
           "band": 2
         },
-        "objects": 885,
+        "objects": 881,
         "hash": "889b3cb7",
         "counts": "327,4,3,11,20,6,4,4"
       },
@@ -15740,7 +15740,7 @@
           "health": 53,
           "band": 1
         },
-        "objects": 778,
+        "objects": 774,
         "hash": "180da93",
         "counts": "138,3,0,0,20,6,4,4"
       },
@@ -15782,7 +15782,7 @@
           "health": 18,
           "band": 3
         },
-        "objects": 808,
+        "objects": 804,
         "hash": "9e0ebae0",
         "counts": "244,5,3,0,20,6,4,4"
       }
@@ -15791,17 +15791,17 @@
   "rideshare_hatch": {
     "seed": "hb21",
     "intact": {
-      "objects": 379,
+      "objects": 375,
       "hash": "af648a17",
       "counts": "0,1,0,0,21,6,5,4"
     },
     "damaged": {
-      "objects": 491,
+      "objects": 487,
       "hash": "d5c3c5f1",
       "counts": "46,2,0,0,21,6,5,4"
     },
     "modified": {
-      "objects": 545,
+      "objects": 541,
       "hash": "2236633",
       "counts": "0,1,0,0,21,6,5,4"
     },
@@ -16040,7 +16040,7 @@
           "health": 39,
           "band": 2
         },
-        "objects": 491,
+        "objects": 487,
         "hash": "dce63629",
         "counts": "46,2,0,0,21,6,5,4"
       },
@@ -16066,7 +16066,7 @@
           "health": 51,
           "band": 1
         },
-        "objects": 485,
+        "objects": 480,
         "hash": "dcc69357",
         "counts": "41,1,0,0,21,6,5,4"
       },
@@ -16109,7 +16109,7 @@
           "health": 44,
           "band": 2
         },
-        "objects": 895,
+        "objects": 891,
         "hash": "1866a444",
         "counts": "316,3,2,10,21,6,5,4"
       },
@@ -16152,7 +16152,7 @@
           "health": 52,
           "band": 1
         },
-        "objects": 782,
+        "objects": 778,
         "hash": "d38c31c7",
         "counts": "130,3,0,0,21,6,5,4"
       },
@@ -16195,7 +16195,7 @@
           "health": 18,
           "band": 3
         },
-        "objects": 823,
+        "objects": 819,
         "hash": "8e99db3b",
         "counts": "246,5,3,0,21,6,5,4"
       }
@@ -16204,17 +16204,17 @@
   "turbo_hatch": {
     "seed": "polo",
     "intact": {
-      "objects": 361,
+      "objects": 357,
       "hash": "731f7ce5",
       "counts": "0,1,0,0,20,6,4,4"
     },
     "damaged": {
-      "objects": 472,
+      "objects": 468,
       "hash": "83f2b784",
       "counts": "45,2,0,0,20,6,4,4"
     },
     "modified": {
-      "objects": 541,
+      "objects": 537,
       "hash": "cd789b87",
       "counts": "0,1,0,0,20,6,4,4"
     },
@@ -16445,7 +16445,7 @@
           "health": 39,
           "band": 2
         },
-        "objects": 472,
+        "objects": 468,
         "hash": "a1171230",
         "counts": "45,2,0,0,20,6,4,4"
       },
@@ -16471,7 +16471,7 @@
           "health": 51,
           "band": 1
         },
-        "objects": 467,
+        "objects": 462,
         "hash": "4e5bd805",
         "counts": "41,1,0,0,20,6,4,4"
       },
@@ -16513,7 +16513,7 @@
           "health": 44,
           "band": 2
         },
-        "objects": 811,
+        "objects": 807,
         "hash": "55a1084f",
         "counts": "250,3,2,9,20,6,4,4"
       },
@@ -16555,7 +16555,7 @@
           "health": 52,
           "band": 1
         },
-        "objects": 752,
+        "objects": 748,
         "hash": "804ba5f1",
         "counts": "118,3,0,0,20,6,4,4"
       },
@@ -16597,7 +16597,7 @@
           "health": 18,
           "band": 3
         },
-        "objects": 804,
+        "objects": 800,
         "hash": "c4f810b9",
         "counts": "245,5,3,0,20,6,4,4"
       }
@@ -16606,17 +16606,17 @@
   "fastback_sedan": {
     "seed": "civico",
     "intact": {
-      "objects": 397,
+      "objects": 393,
       "hash": "2bf2be30",
       "counts": "0,1,0,0,22,8,4,4"
     },
     "damaged": {
-      "objects": 506,
+      "objects": 502,
       "hash": "aa3d2e85",
       "counts": "45,2,0,0,22,8,4,4"
     },
     "modified": {
-      "objects": 568,
+      "objects": 564,
       "hash": "509da63f",
       "counts": "0,1,0,0,22,8,4,4"
     },
@@ -16863,7 +16863,7 @@
           "health": 39,
           "band": 2
         },
-        "objects": 506,
+        "objects": 502,
         "hash": "1d50803d",
         "counts": "45,2,0,0,22,8,4,4"
       },
@@ -16890,7 +16890,7 @@
           "health": 47,
           "band": 2
         },
-        "objects": 503,
+        "objects": 498,
         "hash": "8f68d7a9",
         "counts": "42,1,0,0,22,8,4,4"
       },
@@ -16934,7 +16934,7 @@
           "health": 44,
           "band": 2
         },
-        "objects": 1008,
+        "objects": 998,
         "hash": "df28ae98",
         "counts": "400,3,1,11,22,8,4,4"
       },
@@ -16978,7 +16978,7 @@
           "health": 52,
           "band": 1
         },
-        "objects": 828,
+        "objects": 824,
         "hash": "921a6dd7",
         "counts": "156,3,0,0,22,8,4,4"
       },
@@ -17022,7 +17022,7 @@
           "health": 17,
           "band": 3
         },
-        "objects": 892,
+        "objects": 888,
         "hash": "3aa2dc8b",
         "counts": "299,5,3,0,22,8,4,4"
       }
@@ -17307,7 +17307,7 @@
           "health": 47,
           "band": 2
         },
-        "objects": 426,
+        "objects": 427,
         "hash": "d1a714f6",
         "counts": "41,1,0,0,22,6,6,4"
       },
@@ -17442,17 +17442,17 @@
   "v8_coupe": {
     "seed": "mustang",
     "intact": {
-      "objects": 381,
+      "objects": 377,
       "hash": "f245f08f",
       "counts": "0,1,0,0,20,6,4,4"
     },
     "damaged": {
-      "objects": 491,
+      "objects": 485,
       "hash": "da300f98",
       "counts": "44,2,0,0,20,6,4,4"
     },
     "modified": {
-      "objects": 520,
+      "objects": 516,
       "hash": "2ffd74e7",
       "counts": "0,1,0,0,20,6,4,4"
     },
@@ -17675,7 +17675,7 @@
           "health": 39,
           "band": 2
         },
-        "objects": 491,
+        "objects": 485,
         "hash": "c0531724",
         "counts": "44,2,0,0,20,6,4,4"
       },
@@ -17701,7 +17701,7 @@
           "health": 54,
           "band": 1
         },
-        "objects": 470,
+        "objects": 465,
         "hash": "baf5a18a",
         "counts": "41,1,0,0,20,6,4,4"
       },
@@ -17741,7 +17741,7 @@
           "health": 44,
           "band": 2
         },
-        "objects": 847,
+        "objects": 841,
         "hash": "2bf982a2",
         "counts": "258,4,2,8,20,6,4,4"
       },
@@ -17781,7 +17781,7 @@
           "health": 52,
           "band": 1
         },
-        "objects": 685,
+        "objects": 679,
         "hash": "550ab846",
         "counts": "76,3,0,0,20,6,4,4"
       },
@@ -17821,7 +17821,7 @@
           "health": 17,
           "band": 3
         },
-        "objects": 782,
+        "objects": 778,
         "hash": "a077ca59",
         "counts": "235,5,3,0,20,6,4,4"
       }

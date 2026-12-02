@@ -79,6 +79,7 @@ is the recipes plus these, what a world plays by default. Texts of every recipe 
 
 ## Vehicle effects
 
+`VEHICLE_EFFECTS` hold the glass of a car by its kind (`vehicle_glass_chip`: dust and grains off a laminated pane that cracks and stays; `vehicle_glass_shatter`: the glints and dust of a tempered pane letting go, whose dice the vehicle throws itself; never `glass_burst`, the shards of a shopfront) and
 `VEHICLE_EFFECTS` write the Garagem's recipes around a car: `vehicle_fire` and `vehicle_exhaust` (`engine_smoke`), `vehicle_leak` and `vehicle_leak_ignited` (`fuel_leak`). A normal bullet through a tank only leaks, so
 `vehicle_leak` is the page's pool and drips without the fire and the explosion (`FUEL_LEAK_ONLY`: the same `decal` and `emit` steps); `vehicle_leak_ignited` is the whole sequence (the spark, the fire running along
 the pool to the tank and the blast at 7.2 s), played when the leak catches fire.
@@ -108,12 +109,22 @@ the pool to the tank and the blast at 7.2 s), played when the leak catches fire.
 
 `world.enclose(id, { center, halfSize, orientation, openings, leak })` declares a closed space: a turned box the smoke, dust, steam and gas do not
 cross. It works on all three particle systems: the puffs (kinds smoke, dust and gas; not blood or bile), the sprite kinds marked `carried`
-(`smoke`, `dust`, `steam`, `ash`) and the Workshop's light normal-blend sprites (`g` under 3). A step that would cross a wall is put back on the
+(`smoke`, `dust`, `steam`, `ash` and `fire`: a flame is burning gas) and the Workshop's light sprites of both blends (`g` under 3; embers and drops fall
+and are not held). A step that would cross a wall is put back on the
 wall and slides along it; it passes only inside an opening (an opening with a `rate` passes that share per second of what presses on it, like a
 bullet hole), or through a closed wall at `leak` per second (the gaps of a shut door). What starts inside stays inside. A puff stops about a third
-of its size off a wall it is outside of, so its edge does not show through the glass. Call `enclose` again each time the space moves or opens;
+of its size off a wall it is outside of, so its edge does not show through the glass. Held inside, it stays half its size off the closed walls
+(`ConfineMove.inner`), so a flame under a roof does not show over it; it leaves freely by a plain opening, and through a rated gap it is outside the
+wall at once. A space whose roof is not flat gives its line as `ceiling` (heights over the centre at equal steps along the box's x: a car's roof
+coming down to the windshield): what is in the box over that line is outside the space. Call `enclose` again each time the space moves or opens;
 `enclose(id, null)` ends it, and `clear()` keeps the spaces (they are the scene, not effects). The same shape is `Enclosure` of the contracts,
 and `game-vfx-three`'s renderer forwards `EffectSink.enclose` here.
+
+`world.solid(id, query)` hands the effects the host's solid world (`VfxSolidQuery`: does this step of a particle go into something solid, and
+where, with which normal). The carried smoke, dust, steam and gas of every pool stop at it and slide along, and an explosion's smoke is born on
+the blast's side of it: a puff thrown across a wall is put back on the near face. A hole in the solid is no solid, so the smoke goes through a
+hole a blast opened and nowhere else. `game-destruction-three`'s renderer declares its destruction world here (`world.raycast`, which passes
+where units were taken out); `solid(id, null)` ends it.
 
 ## Install
 

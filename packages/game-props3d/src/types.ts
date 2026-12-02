@@ -5,7 +5,7 @@ import type { PropsLocale } from './locale'
 export type Color = number | string
 
 /** Semantic material keys. The host maps each one to a real material. */
-export type Material = 'plain' | 'metal' | 'wood' | 'glass' | 'fabric' | 'plant' | 'water' | 'emissive' | 'atlas_picture' | 'atlas_floor'
+export type Material = 'plain' | 'metal' | 'wood' | 'glass' | 'fabric' | 'foam' | 'plant' | 'water' | 'emissive' | 'atlas_picture' | 'atlas_floor'
 
 /** Shape of a `cylinder` primitive: 12-sided (default), 6-sided, cone, or ellipsoid. */
 export type CylinderShape = 'cyl' | 'cyl6' | 'cone' | 'sphere'

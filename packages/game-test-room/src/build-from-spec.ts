@@ -91,3 +91,8 @@ export function buildFromSpec(THREE: typeof THREE_NS, spec: DestructibleSpec, op
   }
   return root
 }
+
+/** A copy of a spec the world can keep and change: nothing of the catalogue's own object is shared with it. */
+export function structuredCloneSpec(spec: DestructibleSpec): DestructibleSpec {
+  return JSON.parse(JSON.stringify(spec)) as DestructibleSpec
+}

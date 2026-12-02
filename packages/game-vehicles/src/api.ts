@@ -2,6 +2,7 @@
  * Public types of `@adatechnology/game-vehicles`.
  * three.js objects are typed `any` on purpose: the host passes its own `THREE` namespace at runtime, so the package does not bind to one version.
  */
+import type { LidSeamPoint } from './destructible/lid-opening'
 import type { Group, Matrix4, Mesh, Object3D, Vector3 } from './three-types'
 
 import type { DoorOpening, SeatSpace } from '@adatechnology/game-contracts'
@@ -81,6 +82,10 @@ export interface VehicleMeta {
   width?: number
   /** Ground clearance and height of the body above it. */
   clearance?: number
+  /** The seam the model draws around its trunk lid or tailgate (`K.lid`): points on the rear face (`y`, `z`) and on the top of the trunk (`x`, `z`, `top`). The leaf that opens is cut by it. */
+  lidSeam?: readonly LidSeamPoint[]
+  /** The open cargo bed of a pickup: inner front and rear walls and the floor. */
+  bed?: { x0: number; x1: number; y: number }
   bodyHeight?: number
   belt?: number
   top?: number
@@ -191,6 +196,8 @@ export interface VehicleEmitter {
   gap: number
   /** How wrecked the source is (0 intact, 1 wrecked): smoke thickens with it (`smokeRate` of `engine-smoke.ts`). */
   damage?: () => number
+  /** Seconds of fuel left: the source dies down and ends when it is spent (`burnShare`). Absent: it gives off for as long as who made it leaves it. */
+  left?: number
 }
 
 /** A lamp the kit drew (`c.lights`): its group, the lens and the inner meshes (bulb, reflector), its tint and what happened to it. */

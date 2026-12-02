@@ -1,5 +1,135 @@
 # @adatechnology/game-crowd-three
 
+## 0.9.13
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-characters-three@0.21.0
+  - @adatechnology/game-audio@0.16.1
+  - @adatechnology/game-characters@0.2.45
+  - @adatechnology/game-crowd@0.8.17
+  - @adatechnology/game-player@0.16.1
+
+## 0.9.12
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+- Updated dependencies [9405144]
+  - @adatechnology/game-player@0.16.0
+  - @adatechnology/game-audio@0.16.0
+  - @adatechnology/game-contracts@0.52.0
+  - @adatechnology/game-crowd@0.8.16
+  - @adatechnology/game-characters-three@0.20.1
+  - @adatechnology/game-characters@0.2.44
+
+## 0.9.11
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+  - @adatechnology/game-characters-three@0.20.0
+  - @adatechnology/game-audio@0.15.15
+  - @adatechnology/game-characters@0.2.43
+  - @adatechnology/game-crowd@0.8.15
+  - @adatechnology/game-player@0.15.1
+
+## 0.9.10
+
+### Patch Changes
+
+- Updated dependencies [e413bdc]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [171f730]
+- Updated dependencies [171f730]
+- Updated dependencies [171f730]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-player@0.15.0
+  - @adatechnology/game-characters-three@0.19.0
+  - @adatechnology/game-shapes-three@0.5.1
+  - @adatechnology/game-characters@0.2.42
+  - @adatechnology/game-audio@0.15.14
+  - @adatechnology/game-crowd@0.8.14
+
+## 0.9.9
+
+### Patch Changes
+
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [a476260]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [7a446c4]
+- Updated dependencies [c418774]
+- Updated dependencies [61122e9]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-player@0.14.0
+  - @adatechnology/game-shapes-three@0.5.0
+  - @adatechnology/game-physics@0.11.2
+  - @adatechnology/game-characters-three@0.18.0
+  - @adatechnology/game-characters@0.2.41
+  - @adatechnology/game-audio@0.15.13
+  - @adatechnology/game-crowd@0.8.13
+
+## 0.9.8
+
+### Patch Changes
+
+- Updated dependencies [64da83a]
+- Updated dependencies [1a70d56]
+- Updated dependencies [15467f5]
+  - @adatechnology/game-characters-three@0.17.0
+  - @adatechnology/game-contracts@0.48.0
+  - @adatechnology/game-audio@0.15.12
+  - @adatechnology/game-characters@0.2.40
+  - @adatechnology/game-crowd@0.8.12
+  - @adatechnology/game-player@0.13.5
+
+## 0.9.7
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+  - @adatechnology/game-audio@0.15.11
+  - @adatechnology/game-characters@0.2.39
+  - @adatechnology/game-characters-three@0.16.2
+  - @adatechnology/game-crowd@0.8.11
+  - @adatechnology/game-player@0.13.4
+
+## 0.9.6
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+  - @adatechnology/game-audio@0.15.10
+  - @adatechnology/game-characters@0.2.38
+  - @adatechnology/game-characters-three@0.16.1
+  - @adatechnology/game-crowd@0.8.10
+  - @adatechnology/game-player@0.13.3
+
+## 0.9.5
+
+### Patch Changes
+
+- Updated dependencies [573f20a]
+  - @adatechnology/game-contracts@0.45.0
+  - @adatechnology/game-characters-three@0.16.0
+  - @adatechnology/game-audio@0.15.9
+  - @adatechnology/game-characters@0.2.37
+  - @adatechnology/game-crowd@0.8.9
+  - @adatechnology/game-player@0.13.2
+
 ## 0.9.4
 
 ### Patch Changes

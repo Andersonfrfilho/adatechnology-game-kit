@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import { createToolClipPlayer, FIRST_PERSON_LAYER, toolAnimationStep, warnOnce } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
-import type { AnimationPose, EffectPose, EffectSink, HandTargets, HostEvent, HostTool, HostToolAttachment, MuzzlePose, ToolAnimationStep, ToolClipPlayer, ToolHand, HandPose } from '@adatechnology/game-contracts'
+import type { AnimationPose, EffectPose, EffectSink, HandTargets, HostEvent, HostTool, HostToolAttachment, MuzzlePose, ToolAnimationStep, ToolClipPlayer, ToolHand, HandPose, HoldFrame } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
 import { createRng, muzzleEnergy } from '@adatechnology/game-weapons'
 import type { Arsenal, CaliberDef, FittedAttachment, MountKind, WeaponDef } from '@adatechnology/game-weapons'
@@ -27,8 +27,10 @@ import type { VfxRenderer } from '@adatechnology/game-vfx-three'
 import { createEffects } from './effects'
 import { createLayers } from './layers'
 import { BODY_HOLD, createEyeFrame, limitSupportSpan, placeOnBody, placeStowed } from './body-hold'
-import { placeInView, toWorldLens, VIEW_HOLD } from './view-hold'
+import { placeInView, toWorldLens, viewKindOf, VIEW_HOLD } from './view-hold'
 import type { ViewHoldKind } from './view-hold'
+import { createWornPackRig } from './worn-pack-rig'
+import type { WornPackRig } from './worn-pack-rig'
 import type { FxLayers } from './layers'
 import type { LightBudget, RenderPools } from '@adatechnology/game-render-three'
 import { createRocketLight, flameJet, launchRocket, type HeavyContext } from './heavy'
@@ -77,9 +79,11 @@ export interface ViewmodelOptions {
   /** Where the world is: the distance from a point along a direction to the first surface (not the weapon in the hands), or null. The weapon in the hands comes back from a wall it would go through. */
   contact?: LaserRaycast
   /** Where the body holds the tool now (`ModuleHost.holdFrame`): the tool is drawn there at its real size in every view; null or absent (no body), the frame of a body's right shoulder under the camera's eye. */
-  bodyHold?: () => HandPose | null
+  bodyHold?: () => HoldFrame | null
   /** Whether the view is the player's own eye (first person): the gun is then held at the hip in the view at its real size (`VIEW_HOLD`: the barrel parallel to the aim, the grip low and right, where the hand reaches) instead of on the body. */
   firstPerson?: () => boolean
+  /** The places of the body (`ModuleHost.bodySlot`): a pack the body wears (the tanks of a flamethrower) hangs on its `back` while the gun is in the hands. */
+  bodySlot?: (slot: string) => HandPose | null
   /** The lens the host draws the first-person layer with (`ModuleHost.setViewmodelFov`): the gun in the hands sets the one of its family, and null when it leaves the view. */
   viewmodelFov?: (degrees: number | null) => void
   /** How far the gun is brought to the eye, 0 at the hip to 1 aimed down the sights. */
@@ -233,6 +237,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   let tasks: Task[] = []
   // the stock of the model in the hands, folded while it is held in one hand (a machine pistol held out has no shoulder to rest it on)
   let stockRig: ReturnType<typeof createModelRig> | null = null
+  let wornRig: WornPackRig | null = null
   let stockFolded = false
   let session: Session | null = null
   let player: ToolClipPlayer | null = null
@@ -282,6 +287,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     lens = null
     lensLayer = -1
     session.attachments?.dispose()
+    wornRig?.dispose()
+    wornRig = null
     // the model is built for this equip (buildWeaponModelById): put away, it frees its own geometry and materials
     discardObject3D(session.model.root)
     player = null
@@ -310,7 +317,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
 
   const equip = (weapon: string): boolean => {
     const def = arsenal.weapons.get(weapon)
-    const model = def ? buildWeaponModelById(THREE, weapon) : undefined
+    const model = def ? buildWeaponModelById(THREE, weapon, { worn: 'separate' }) : undefined
     if (!def || !model) return false
     release()
     hold = null
@@ -321,6 +328,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     lift = 0
     rigStock(THREE, model, def)
     rigUnderbarrel(THREE, model, def)
+    wornRig = model.parts.worn ? createWornPackRig(THREE, scene, model.parts.worn) : null
     const modelBox = new THREE.Box3().setFromObject(model.root)
     const length = modelBox.getSize(new THREE.Vector3()).x
     modelRear = modelBox.min.x
@@ -506,7 +514,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const oneHand = isOneHand()
     const held = heldHold()
     if (options.firstPerson?.()) {
-      const kind: ViewHoldKind = oneHand ? 'dual' : session.model.parts.carry === 'hip' ? 'hip' : family === 'pistol' || family === 'revolver' ? 'handgun' : family === 'rocket' ? 'launcher' : 'long'
+      const kind = viewKindOf(session.model.parts, oneHand)
       // two weapons, or a gun carried at the hip: no sights to bring to the eye
       const aim = oneHand || kind === 'hip' ? 0 : (options.aim?.() ?? 0)
       placeInView({ THREE, hand, holder, camera, right: heldAnchor(held), box: restBox, kind, aim, offset: viewMotion(dt, aim), ...(side === 'L' ? { mirror: true } : {}) })
@@ -520,7 +528,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     if (oneHand) placeOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: session.lengthMetres, handgun: true, right: heldAnchor(held), left: null, grip: BODY_HOLD.dualGrip, ...(side === 'L' ? { mirror: true } : {}) })
     else placeOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: session.lengthMetres, handgun: family === 'pistol' || family === 'revolver', hip: session.model.parts.carry === 'hip', right: hold?.right ?? null, left: hold?.left ?? null })
     hand.updateMatrixWorld(true)
-    lift += (liftToKeepInView() - lift) * Math.min(1, dt * HAND_IN_VIEW.rate)
+    // a body holds the gun on itself (its shoulder, its hands): only a gun with no body under it is raised into the eye's view
+    lift += ((options.bodyHold?.() ? 0 : liftToKeepInView()) - lift) * Math.min(1, dt * HAND_IN_VIEW.rate)
     if (lift > 1e-4) hand.position.addScaledVector(up.set(0, 1, 0).applyQuaternion(camera.quaternion), lift)
     hand.updateMatrixWorld(true)
     pullFromWall(dt)
@@ -610,6 +619,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       clock += dt
       if (session) {
         place(dt)
+        wornRig?.update(options.firstPerson?.() ? null : (options.bodySlot?.('back') ?? null))
         player?.update(dt)
         if (posed.length) {
           hand.updateMatrixWorld(true)

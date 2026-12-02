@@ -33,14 +33,21 @@ export function installKernelCloseScene(K: Kernel, shared: Shared): void {
     }
     cursor.accs.clear();
     // moving parts: group with the origin at the pivot, inside the parent group; the meshes inherit userData.part so the ray finds the piece
+    // a part drawn inside another (the lid of a water tank) hangs from it: its pivot and turn are taken into the owner's frame, so it moves and breaks with it
+    const owners = new Map<string, { g: THREE_NS.Group; pos: readonly number[]; ry: number }>();
     for (const P of PARTS) {
       const g = groups[P.name] || new THREE.Group(); delete groups[P.name];
-      g.name = P.name; g.position.set(P.pos[0], P.pos[1], P.pos[2]); g.rotation.y = P.ry || 0; g.updateMatrix();
+      const owner = owners.get(P.parent), ry = P.ry || 0;
+      if (owner) {
+        const dx = P.pos[0] - owner.pos[0], dz = P.pos[2] - owner.pos[2], c = Math.cos(owner.ry), s = Math.sin(owner.ry);
+        g.name = P.name; g.position.set(dx * c - dz * s, P.pos[1] - owner.pos[1], dx * s + dz * c); g.rotation.y = ry - owner.ry;
+      } else { g.name = P.name; g.position.set(P.pos[0], P.pos[1], P.pos[2]); g.rotation.y = ry; }
+      g.updateMatrix(); owners.set(P.name, { g, pos: P.pos, ry });
       Object.assign(g.userData, P.meta, { part: P.type, pivot: true, ...(P.stage ? { constructionStage: P.stage } : {}) });
       g.traverse((o) => { if (o !== g) o.userData.part = P.type; });
       if (P.meta.hidden) g.visible = false;
       if (g.userData.opens) { g.userData.pose0 = null; applyPart(g, 0); if (P.meta.t0) applyPart(g, P.meta.t0); }
-      (groups[P.parent] || (groups[P.parent] = new THREE.Group())).add(g);
+      (owner ? owner.g : (groups[P.parent] || (groups[P.parent] = new THREE.Group()))).add(g);
       if (P.meta.id) (shared.ctx.parts || (shared.ctx.parts = {}))[P.meta.id] = g;
     }
     PARTS.length = 0;

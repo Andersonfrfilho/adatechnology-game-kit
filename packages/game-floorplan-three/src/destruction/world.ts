@@ -14,6 +14,8 @@ interface Shard { mesh: THREE_NS.Mesh; v: number[]; h: number; t: number; still?
 
 /** How long damage waits for the host's `update` of a followed object before it is painted anyway. */
 const FOLLOW_FLUSH_FALLBACK_MS = 100;
+/** The identity matrix, column by column: a moving piece whose move since it was measured is this has not moved (`HouseDestruction.pose`). */
+const POSE_IDENTITY: readonly number[] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 export function installDestructionWorld(K: Kernel, shared: Shared): void {
   const { THREE, cfg, invalidateShadow, invalidate, rngString, FRAGMENT_GEO, fragmentMaterial, createBreachView } = K;
@@ -112,7 +114,27 @@ export function installDestructionWorld(K: Kernel, shared: Shared): void {
           const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(); house.matrixWorld.decompose(p, q, sc);
           D.specOptions = specOptions || null; D.spec = structure.spec(specOptions); D.id = D.world.add(D.spec, { id: 'house3d:' + (++shared.destructionSeq), position: [p.x, p.y, p.z], rotation: [q.x, q.y, q.z, q.w] });
           breach.claim(); if (R) R.bind(D.id, house, { parts: rangesOf(), marksOn: marksOn(), onFrame: () => breach.flush() });
-          off = D.world.on('*', handleEvent); D.active = true; return D;
+          off = D.world.on('*', handleEvent); D.active = true;
+          // a door or gate left open when the house was built is already where its part was measured; one moved since is posed now
+          for (const id of shared.ctx.pieceRest?.keys() ?? []) D.pose(id);
+          return D;
+        };
+        // a moving piece (a door's leaf, a gate, a drawer, a cupboard door) is measured where it stood when the house was built: when its node turns or slides, its part
+        // in the world goes with it, or the air, a round and a body meet a shut leaf in an open doorway (CLAUDE.md §12: nothing invisible collides)
+        const posed = new Set<string>(), poseRest = new THREE.Matrix4(), poseNow = new THREE.Matrix4(), posePart = new THREE.Matrix4(), poseP = new THREE.Vector3(), poseQ = new THREE.Quaternion(), poseS = new THREE.Vector3(), poseE = new THREE.Euler(), poseHouse = new THREE.Matrix4();
+        D.pose = (id: string): void => {
+          if (!D.active || !D.spec) return; const moving = shared.ctx.pieceRest?.get(id), part = D.spec.parts.find(p => p.id === id); if (!moving || !part) return;
+          const node = moving.node; node.updateMatrix(); house.updateMatrixWorld(); poseHouse.copy(house.matrixWorld).invert();
+          // the node now in the house's frame (its parent stands still; the node's own matrix is what moved), the move since it was measured, carried onto the part
+          poseNow.copy(node.parent ? node.parent.matrixWorld : poseHouse.identity()).multiply(node.matrix); if (node.parent) poseNow.premultiply(poseHouse);
+          poseRest.copy(moving.rest).invert(); poseNow.multiply(poseRest);
+          // a piece where it was measured keeps the part the spec built: posed with the same place, rounded through a matrix, the world's part moved by a
+          // hair and a blast came out otherwise than in the bare world; only a piece that moved, or comes back after it moved, is posed
+          const still = poseNow.elements.every((v, i) => Math.abs(v - POSE_IDENTITY[i]!) < 1e-9);
+          if (still && !posed.has(id)) return;
+          if (still) posed.delete(id); else posed.add(id);
+          const r = part.rotation ?? [0, 0, 0]; posePart.compose(poseP.set(part.position[0], part.position[1], part.position[2]), poseQ.setFromEuler(poseE.set(r[0], r[1], r[2])), poseS.set(1, 1, 1)).premultiply(poseNow).decompose(poseP, poseQ, poseS);
+          poseE.setFromQuaternion(poseQ); D.world.setPartPose(D.id, id, [poseP.x, poseP.y, poseP.z], [poseE.x, poseE.y, poseE.z]);
         };
         // the pieces that came off it and every effect of them go with the house, not left burning and colliding where it stood
         D.deactivate = () => { if (off) off(); off = null; if (R && D.id && D.active) R.release?.(D.id); D.restore(); if (R && D.id && D.active) R.unbind(D.id); if (D.active && D.world.has(D.id)) D.world.remove(D.id); D.active = false; breach.release(); };
@@ -163,8 +185,13 @@ export function installDestructionWorld(K: Kernel, shared: Shared): void {
               if (du * du + dv * dv >= radius * radius) continue;
               const left = breach.standing(part.id);
               if (!left) return true;
-              const s0 = (left.alongU ? lx : lz) - left.start;
-              if (left.spans.some(c => c.b > s0 - radius && c.a < s0 + radius && c.y1 > Math.min(ly0, ly1) && c.y0 < Math.max(ly0, ly1))) return true;
+              // two scalars, not an array of the probe's point: the collision probes ask this many times per frame
+              const s0 = (left.axes.along === 0 ? lx : lz) - left.start;
+              // a plain loop, not `spans.some(c => ...)`: the collision probes ask this many times per frame and a closure over these locals is a new object each time
+              // (up a wall the probe's height; across a slab lying flat, the probe's place in it give or take its radius: the height was checked against the slab's above)
+              const flat = left.axes.up !== 1, t0 = left.axes.up === 0 ? lx : lz;
+              const low1 = flat ? t0 - radius : Math.min(ly0, ly1), high1 = flat ? t0 + radius : Math.max(ly0, ly1);
+              for (const c of left.spans) if (c.b > s0 - radius && c.a < s0 + radius && c.y1 > low1 && c.y0 < high1) return true;
             }
             return false;
           };

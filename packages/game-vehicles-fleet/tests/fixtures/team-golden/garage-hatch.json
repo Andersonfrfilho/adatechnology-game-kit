@@ -70,7 +70,7 @@
  ],
  "scenes": {
   "intact": {
-   "objects": 368,
+   "objects": 364,
    "hash": "b15c29b3",
    "lines": [
     "Group p0,0,0 q0,0,0,1 s1,1,1",
@@ -444,7 +444,7 @@
    ]
   },
   "damaged": {
-   "objects": 480,
+   "objects": 476,
    "hash": "290e66c1",
    "lines": [
     "Group p0,0,0 q0,0,0,1 s1,1,1",
@@ -930,7 +930,7 @@
    ]
   },
   "modified": {
-   "objects": 552,
+   "objects": 548,
    "hash": "595c3725",
    "lines": [
     "Group p0,0,0 q0,0,0,1 s1,1,1",

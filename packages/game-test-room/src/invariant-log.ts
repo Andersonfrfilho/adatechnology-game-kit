@@ -1,5 +1,7 @@
 import type { KitEnergyOver } from '@adatechnology/game-destruction-three'
 
+import { describeFall } from './fall-watch'
+import type { FallReport } from './fall-watch'
 import type { WritableLog } from './log'
 
 type Vars = Record<string, string | number>
@@ -21,6 +23,8 @@ export type InvariantLog = {
   readonly brokenFloating: (objectId: string) => void
   /** A rule of the kit gave a piece more energy than its own fall would (`DestructionEvents.kitEnergy`). */
   readonly kitEnergy: (over: KitEnergyOver) => void
+  /** The player's feet went under the floor (`fall-watch.ts`): where, and what the body stood on. */
+  readonly playerFell: (report: FallReport) => void
 }
 
 export const createInvariantLog = ({ log, t, subjectOf, destruction }: InvariantLogOptions): InvariantLog => {
@@ -34,5 +38,9 @@ export const createInvariantLog = ({ log, t, subjectOf, destruction }: Invariant
   return {
     brokenFloating: (objectId) => fail('broken_floating', objectId, (name) => t('check.broken_floating', { name })),
     kitEnergy,
+    playerFell: (report) => {
+      const words = describeFall(report)
+      log.add({ channel: 'check', type: 'fail', text: t('check.player_fell', words), data: { invariant: 'player_fell', ...words } })
+    },
   }
 }

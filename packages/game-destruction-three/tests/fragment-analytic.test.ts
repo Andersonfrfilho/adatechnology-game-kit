@@ -92,12 +92,7 @@ const CASES: Readonly<Record<string, Check>> = { 'free fall': freeFall, 'Coulomb
 /**
  * What does not match its closed form today, by `<integrator> <case>: <reading> at <s>x`, with the line that makes it so. A debt that only goes down, as in `scale-sweep`.
  */
-const KNOWN: Readonly<Record<string, string>> = Object.fromEntries(
-  SCALES.flatMap((scale) => [
-    [`light rod tipping over its foot: spins at 85 degrees as the drop of its centre gives at ${scale}x`, 'fragments.ts:822, :944: no weight turns a light fragment; settle lays it flat at a fixed 7/s'],
-    [`light rod tipping over its foot: takes the time to 85 degrees the spin gives at ${scale}x`, 'fragments.ts:822, :944: no weight turns a light fragment; settle lays it flat at a fixed 7/s'],
-  ]),
-)
+const KNOWN: Readonly<Record<string, string>> = {}
 
 describe('the integrators of loose debris against closed-form motions, at 0.1x, 1x, 3x and 10x', () => {
   for (const integrator of INTEGRATORS) {

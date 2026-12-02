@@ -1,6 +1,8 @@
-import { inferJoints } from '@adatechnology/game-destruction'
+import { inferJoints, MATERIALS, partMass } from '@adatechnology/game-destruction'
 import { structureFill } from './structure-fill.js'
 import { holdLooseGroups } from './hold-loose.js'
+import type { Drawn } from './drawn.js'
+import { upholster } from './upholstery.js'
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import type { DestructibleSpec, JointSpec, PartSpec } from '@adatechnology/game-contracts'
 
@@ -16,6 +18,12 @@ export interface FurnitureCatalogEntry {
   w: number
   d: number
   h: number
+  /** What its plain-painted body is made of (`FurnitureDef.material` of game-floorplan); left out, moulded plastic. */
+  material?: string
+  /** What the whole piece weighs, kg (`FurnitureDef.massKg`): its parts share it by their own weight. */
+  massKg?: number
+  /** What a drawn part is made of, by its id (`FurnitureDef.partMaterials`): a TV's screen is glass. */
+  partMaterials?: Readonly<Record<string, string>>
 }
 
 export interface FurnitureSpecOptions {
@@ -29,7 +37,7 @@ export interface FurnitureSpecOptions {
   options?: {
     /** Material of the destruction world per builder material key (`wood`, `metal`, `plain`, `fabric`, `glass`...), overriding the defaults. */
     materials?: Record<string, string>
-    /** Keep the chairs a table draws (default true). Chairs are drawn by the builder in a frame of their own, so this drops everything drawn in another frame than the piece's. */
+    /** Keep the chairs a table draws (default true): the frames the builder marks `chair`. */
     chairs?: boolean
     /** Colour roles of the builder (`wood`, `fabric_main`, `fabric_accent`, `metal`...) as `0xRRGGBB`. */
     palette?: Record<string, number>
@@ -59,18 +67,6 @@ export interface FurnitureSpecResult {
   fixed: boolean
 }
 
-interface Drawn {
-  id: string
-  key: string
-  /** Destruction material of this box when it is not the one of its key (the boards of a case: `hollowCases`). */
-  material?: string
-  shape: PartSpec['shape']
-  position: [number, number, number]
-  rotation: [number, number, number] | null
-  color: number
-  min: [number, number, number]
-  max: [number, number, number]
-}
 
 const WOOD_THIN = 0.035
 /** A solid wooden top is boards glued edge to edge: thicker than this it is a block and stays whole; narrower than `BOARD_TOP_WIDTH` it is one board. */
@@ -292,6 +288,8 @@ interface RecordOptions {
   chairs?: boolean
   /** The piece is a case with shelves (`carcass`). */
   carcass?: boolean
+  /** Destruction material of a drawn part by its id, over its key's (`FurnitureDef.partMaterials`: a TV's screen is drawn dark metal and is glass). */
+  byPart?: Readonly<Record<string, string>>
 }
 
 /** Runs `run` with a recording stand-in for the drawing api and turns what it drew into a spec, a drawing and the top. `root` is the frame of the piece (the builder's `M`). */
@@ -311,7 +309,8 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
     return [M.x + lx * c + lz * s, M.z - lx * s + lz * c]
   }
   const record = (M: Frame, key: string, shape: PartSpec['shape'], px: number, py: number, pz: number, rx: number, ry: number, rz: number, color: number): void => {
-    if ((o.chairs === false && M !== root) || key === 'water') return // water is not a solid
+    // a chair says it is one: another frame is no chair (each blob of a tree's crown is drawn in a frame of its own, turned)
+    if ((o.chairs === false && M.chair === true) || key === 'water') return // water is not a solid
     q.setFromEuler(eul.set(rx, ry, rz, 'YXZ'))
     const turned = rx !== 0 || ry !== 0 || rz !== 0
     const size: [number, number, number] = shape.kind === 'box' ? shape.size : shape.kind === 'cylinder' ? [shape.radius * 2, shape.height, shape.radius * 2] : [shape.radius * 2, shape.radius * 2, shape.radius * 2]
@@ -352,10 +351,11 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
   if (!drawn.length) throw new Error(`game-floorplan-three: the builder of "${name}" drew no box or cylinder`)
 
   hollowCases(drawn, name)
+  upholster(drawn, name)
   const boardsOf = splitTopsIntoBoards(drawn, materialOf, Boolean(opts.carcass))
   const parts: PartSpec[] = drawn.map((p) => {
     const thin = Math.min(...(p.shape.kind === 'box' ? p.shape.size : p.shape.kind === 'cylinder' ? [p.shape.radius * 2, p.shape.height] : [p.shape.radius * 2]))
-    let material = p.material ?? materialOf[p.key] ?? 'plastic'
+    let material = p.material ?? opts.byPart?.[p.id] ?? materialOf[p.key] ?? 'plastic'
     // a case with shelves is MDF (as bought); elsewhere thin boards are pine and thick ones hardwood
     if (p.material) {
       // a board of a case (`hollowCases`) keeps the material it was made of
@@ -367,6 +367,7 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
     const fill = structureFill(material, p.shape)
     if (fill < 1) part.fill = Math.round(fill * 1e4) / 1e4
     if (p.rotation) part.rotation = p.rotation
+    if (p.layers) part.layers = p.layers
     if (!LOOSE.has(material) && p.min[1] <= FLOOR_TOUCH) part.anchored = true
     // a book on a shelf is taken off it with one hand, and is called a book once it is off
     if (opts.carcass && LOOSE.has(material)) {
@@ -409,7 +410,7 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
   let top: FurnitureSpecResult['top'] = null
   for (const p of drawn) {
     const part = parts.find((x) => x.id === p.id)!
-    if (part.shape.kind === 'sphere' || part.rotation || part.material === 'fabric' || LOOSE.has(part.material)) continue
+    if (part.shape.kind === 'sphere' || part.rotation || part.material === 'fabric' || part.material === 'foam' || LOOSE.has(part.material)) continue
     const area = (p.max[0] - p.min[0]) * (p.max[2] - p.min[2])
     if (area < 0.6 * footprint || p.max[1] < 0.2) continue
     if (!top || p.max[1] > top.y + 1e-6) top = { part: p.id, y: p.max[1] }
@@ -474,18 +475,26 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
  * @example
  * const { spec, build, top } = furnitureSpec(THREE, 'bookcase') // 1.2 x 0.35 x 2 m, boards and books
  */
+/**
+ * The catalogue entry of a type: of the catalogue given, or of the default one (`residentialItems`, deprecated: pass the catalogue). The one place that default is read,
+ * so whoever needs the size of a piece (the spec, the seats of the test area) asks here.
+ */
+export const furnitureCatalogEntry = (type: string, catalog?: readonly FurnitureCatalogEntry[]): FurnitureCatalogEntry | undefined =>
+  (catalog ?? (residentialItems as unknown as readonly FurnitureCatalogEntry[])).find((i) => i.type === type)
+
 export function furnitureSpec(THREE: Three, type: string, opts: FurnitureSpecOptions = {}): FurnitureSpecResult {
   const renderer = rendererOf(THREE, opts.document)
   const ent = renderer.types[type]
   if (!ent) throw new Error(`game-floorplan-three: no builder for the furniture type "${type}"`)
-  const entry = (opts.catalog ?? (residentialItems as unknown as readonly FurnitureCatalogEntry[])).find((i) => i.type === type)
+  const entry = furnitureCatalogEntry(type, opts.catalog)
   const w = opts.w ?? entry?.w
   const d = opts.d ?? entry?.d
   const h = opts.h ?? entry?.h
   if (w === undefined || d === undefined || h === undefined) throw new Error(`game-floorplan-three: furniture type "${type}" is not in the catalogue, so give w, d and h`)
   const o = opts.options ?? {}
   const seed = Math.round(opts.seed ?? 1)
-  const plain = SHELVING.test(type) ? 'paper' : 'plastic'
+  // the body painted plain is what the catalogue says it is made of (a fountain is concrete, a shrub foliage); left out, books on a shelf are paper, the rest moulded plastic
+  const plain = entry?.material ?? (SHELVING.test(type) ? 'paper' : 'plastic')
   const root: Mount = { x: seed, z: 0, ry: 0, w, d, h, y: 0, base: 0, palette: o.palette, seed: `furniture_${type}_${seed}` }
   const { K, shared } = renderer.internals
   const before = K.PARTS.length
@@ -504,13 +513,28 @@ export function furnitureSpec(THREE: Three, type: string, opts: FurnitureSpecOpt
         shared.ctx = saved.ctx
       }
     },
-    { materials: { plain, ...o.materials }, chairs: o.chairs, carcass: SHELVING.test(type) },
+    { materials: { plain, ...o.materials }, chairs: o.chairs, carcass: SHELVING.test(type), ...(entry?.partMaterials ? { byPart: entry.partMaterials } : {}) },
   )
   const spouts = K.PARTS.slice(before)
     .filter((p) => p.type === 'water_tap')
     .map((p): [number, number, number] => [p.pos[0] - root.x, p.pos[1], p.pos[2] - root.z])
   K.PARTS.length = before
+  if (entry?.massKg !== undefined) shareMass(made.spec.parts, entry.massKg)
   return { spec: made.spec, build: made.build, top: made.top, size: { w, d, h }, spouts, fixed: made.fixed }
+}
+
+/** The catalogue's real mass shared by the parts as their own weight goes (a washing machine is its drum and motor, not the 1 mm steel the drawing shows). */
+function shareMass(parts: PartSpec[], massKg: number): void {
+  const own = parts.map((part) => {
+    const material = MATERIALS.find((m) => m.id === part.material)
+    const { mass: _drawn, ...bare } = part
+    return material ? partMass(bare, material) : 0
+  })
+  const total = own.reduce((sum, kg) => sum + kg, 0)
+  if (!(total > 0)) return
+  parts.forEach((part, at) => {
+    part.mass = Math.round(((own[at] ?? 0) / total) * massKg * 1e4) / 1e4
+  })
 }
 
 export interface TapSpecOptions {

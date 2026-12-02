@@ -2,11 +2,10 @@ import { stepKnock } from '@adatechnology/game-contracts'
 import type { Knock } from '@adatechnology/game-contracts'
 import type { Vec3 } from '@adatechnology/game-destruction'
 
-import { FOOT, LANDING_MIN_SPEED, PLAYER_RADIUS, SLAM_MIN_SPEED, createBlockedTest } from './locomotion'
+import { FOOT, LANDING_MIN_SPEED, PLAYER_RADIUS, SLAM_MIN_SPEED, createBlockedTest, stepOut } from './locomotion'
 import type { Locomotion, LocomotionContext } from './locomotion'
 
 /** The widths of the body, against its full width, that say how deep something has come into it. */
-const CLEAR_SHARES = [1, 0.75, 0.5, 0.25]
 const JUMP = 4.6
 const GRAVITY = 13
 const FLOOR_CLIMB_SPEED = 3
@@ -42,11 +41,6 @@ export const createOwnLocomotion = (o: LocomotionContext, start: Vec3): Locomoti
     if (move > 0) stepLag += move
   }
   const blocked = (x: number, z: number, radius = PLAYER_RADIUS): boolean => blockedAt(x, z, radius, floorLevel + y, 'all')
-  /** The widest body that fits where the player is, or null when not even the narrowest does: how deep something has come into the player. */
-  const clearRadius = (): number | null => {
-    for (const share of CLEAR_SHARES) if (!blocked(px.x, px.z, PLAYER_RADIUS * share)) return PLAYER_RADIUS * share
-    return null
-  }
   // what the player tried to walk since the last `takeWish` (blocked or not): the room pushes what stands in the way by it
   const wish = { x: 0, z: 0 }
   const move = (dx: number, dz: number): void => {
@@ -57,17 +51,10 @@ export const createOwnLocomotion = (o: LocomotionContext, start: Vec3): Locomoti
       px.z += dz
       return
     }
-    // caught in something (a piece fell on the spot, a piece settling touches the body) the player walks out of it, and never deeper; right inside, every way is out
-    const radius = clearRadius()
-    const free = (x: number, z: number): boolean => (radius === null ? !outside(x, z) : !blocked(x, z, radius))
-    // in steps no longer than a third of the body's width, so a long move (a slow frame, the end of a scripted walk) cannot jump over a thin obstacle
-    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (PLAYER_RADIUS / 3)))
-    const sx = dx / steps
-    const sz = dz / steps
-    for (let i = 0; i < steps; i++) {
-      if (free(px.x + sx, px.z)) px.x += sx
-      if (free(px.x, px.z + sz)) px.z += sz
-    }
+    // caught in something (a piece fell on the spot, a piece settling touches the body) the player walks out of it, and never deeper
+    const [x, z] = stepOut({ blocked: (bx, bz, radius) => blocked(bx, bz, radius), outside }, [px.x, px.z], dx, dz)
+    px.x = x
+    px.z = z
   }
   const toggleFly = (): boolean => {
     flying = !flying

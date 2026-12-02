@@ -22,6 +22,8 @@ export type EngineBaySpec = {
 
 /** How far a hood drawn from the hull is raised over the hull, metres. */
 const HOOD_LIFT = 0.008
+/** How much narrower and shorter than its opening a hood is by default, metres (both gaps together). */
+const HOOD_GAP = 0.022
 
 export function installHood(kit: Kit) {
   const THREE = kit.THREE
@@ -32,7 +34,7 @@ export function installHood(kit: Kit) {
 
   /* ================= hood and engine bay ================= */
   /* Hood made from the skin cut out of the hull (shell holes with a tag). o: { x0 (hinge), col, open (rad), hole (extra hole, e.g. blower) } */
-  kit.makeHood = function (c: BuildContext, geo: BufferGeometry, o?: { x0?: number; col?: ColorRepresentation; open?: number; hole?: CutTest | null; label?: LabelArgument; noLatch?: boolean } | null) {
+  kit.makeHood = function (c: BuildContext, geo: BufferGeometry, o?: { x0?: number; col?: ColorRepresentation; open?: number; hole?: CutTest | null; label?: LabelArgument; noLatch?: boolean; gap?: number } | null) {
     o = o || {}
     if (!geo || !geo.attributes.position.count) return null
     if (o.hole) geo = cutGeometry(geo, [o.hole]).geo
@@ -43,8 +45,10 @@ export function installHood(kit: Kit) {
     let hy = -1e9
     for (let i = 0; i < p.count; i++) if (p.getX(i) < bb.min.x + 0.08) hy = Math.max(hy, p.getY(i))
     const cx = (bb.min.x + bb.max.x) / 2
-    const sx = 1 - 0.022 / Math.max(0.3, bb.max.x - bb.min.x)
-    const sz = 1 - 0.022 / Math.max(0.3, bb.max.z - bb.min.z)
+    // o.gap: how much narrower and shorter than its opening the hood is, metres (both gaps together; a carmaker's is 4 mm a side)
+    const gap = o.gap ?? HOOD_GAP
+    const sx = 1 - gap / Math.max(0.3, bb.max.x - bb.min.x)
+    const sz = 1 - gap / Math.max(0.3, bb.max.z - bb.min.z)
     for (let i = 0; i < p.count; i++) {
       p.setX(i, cx + (p.getX(i) - cx) * sx)
       p.setZ(i, p.getZ(i) * sz)

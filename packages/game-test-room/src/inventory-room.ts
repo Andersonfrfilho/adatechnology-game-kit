@@ -29,6 +29,10 @@ export interface RoomBag {
   snapshot(): InventorySnapshot
   /** Puts what the player aims at into the bag, with its damage. */
   pickToBag(): BagResult
+  /** Puts that piece of the world into the bag (the one the hand closed on, wherever the aim is now). */
+  pickObject(objectId: string): BagResult
+  /** Whether the piece would go into the bag now (its weight, volume and length against what the bag holds); says and changes nothing. */
+  canBag(objectId: string): BagResult
   /** Puts the hand (the tool, or the piece held) into the bag. */
   storeHeld(): BagResult
   equipSlot(slotId: number): BagResult
@@ -122,9 +126,21 @@ export function createRoomBag(host: BagHost, options: RoomBagOptions): RoomBag {
     element: panel.element,
     panel,
     snapshot,
+    canBag: (objectId) => {
+      const subject = host.inspect(objectId)
+      if (!subject) return { ok: false, reason: 'cannot_pick' }
+      register(subject)
+      const verdict = inventory.canTake({ itemId: subject.itemId, state: subject.state })
+      return verdict.ok ? { ok: true } : { ok: false, reason: verdict.reason as InventoryFailure }
+    },
     pickToBag: () => {
       const objectId = host.aimedObject()
       const result = objectId ? bagObject(objectId) : fail('nothing_to_pick', '')
+      panel.refresh()
+      return result
+    },
+    pickObject: (objectId) => {
+      const result = bagObject(objectId)
       panel.refresh()
       return result
     },

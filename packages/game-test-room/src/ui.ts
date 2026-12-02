@@ -61,7 +61,7 @@ export interface HudState {
   toolName: string
   toolId: string
   ammo: string
-  slots: string[]
+  slots: Array<{ name: string; thumbnail?: string | undefined }>
   slot: number
   page: number
   pages: number
@@ -94,6 +94,10 @@ export interface UiOptions {
   strings: RoomStrings
   t: (key: string, vars?: Record<string, string | number>) => string
   log: WritableLog
+  /** The NDJSON of the earlier session that froze, when there is one: the log panel offers it for download. */
+  previousLog?: () => string | undefined
+  /** Shown in the bench panel under the room's counters (the GPU switch). */
+  benchExtra?: HTMLElement
   groups: () => Map<string, TestRoomItem[]>
   loadout: () => Array<{ id: string; name: string }>
   onSpawn: (itemId: string) => void
@@ -194,6 +198,7 @@ const CSS = `
 .tr-hotbar{display:inline-flex;gap:3px;flex-wrap:wrap;justify-content:center}
 .tr-slot{pointer-events:auto;min-width:64px;max-width:92px;padding:3px 5px;background:rgba(10,12,16,.68);border:1px solid #3a404c;border-radius:5px;color:#cfd3da;cursor:pointer;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tr-slot b{color:#ffd23f;margin-right:3px}
+.tr-slot .tr-thumb{height:20px;margin:1px 0 2px}
 .tr-slot.on{border-color:#ffd23f;color:#fff;background:rgba(60,50,10,.8)}
 .tr-left{position:absolute;top:8px;left:8px;bottom:136px;width:min(400px,36vw);display:flex;flex-direction:column;gap:8px}
 .tr-root>.gp-hud .gp-hud-vitals{bottom:36px}
@@ -271,6 +276,19 @@ async function toggleFullscreen(): Promise<void> {
   } catch {
     // refused by the browser (no gesture, unsupported): the page just stays as it was
   }
+}
+
+/** Saves `text` as a file through a blob link (the frozen session's log). */
+function downloadText(filename: string, text: string): void {
+  if (typeof URL === 'undefined' || !URL.createObjectURL) return
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export function createUi(o: UiOptions): RoomUi {
@@ -353,10 +371,11 @@ export function createUi(o: UiOptions): RoomUi {
   const logTitle = mk('h3', undefined, t('ui.log'))
   const logBar = mk('div', 'tr-logbar')
   const logBody = mk('div', 'tr-logbody')
-  const filters: Record<LogEntry['channel'], boolean> = { action: true, event: true, check: true }
+  // the performance lines are many (one a second): kept in the log and its exports, off on screen until asked for
+  const filters: Record<LogEntry['channel'], boolean> = { action: true, event: true, check: true, perf: false }
   const filterBtns: HTMLButtonElement[] = []
-  for (const ch of ['action', 'event', 'check'] as const) {
-    const b = mk('button', 'tr-btn on', t(`ui.filter.${ch}`))
+  for (const ch of ['action', 'event', 'check', 'perf'] as const) {
+    const b = mk('button', filters[ch] ? 'tr-btn on' : 'tr-btn', t(`ui.filter.${ch}`))
     b.type = 'button'
     b.onclick = () => {
       filters[ch] = !filters[ch]
@@ -407,6 +426,8 @@ export function createUi(o: UiOptions): RoomUi {
   })
   logBtn(t('ui.download_ndjson'), () => o.log.download('ndjson'))
   logBtn(t('ui.download_txt'), () => o.log.download('txt'))
+  const previous = o.previousLog?.()
+  if (previous) logBtn(t('ui.download_previous'), () => downloadText('test-room-log-travado.ndjson', previous))
   logBtn(t('ui.clear_log'), () => {
     o.log.clear()
     rebuildLog()
@@ -495,7 +516,7 @@ export function createUi(o: UiOptions): RoomUi {
   const cat = mk('div', 'tr-panel tr-cat')
   const anim = mk('div', 'tr-panel tr-anim')
   const tests = mk('div', 'tr-panel tr-tests')
-  const benchPanel = createBenchPanel({ t, num: (n, d) => num(n, d), onControl: o.onControl, onLayer: o.onLayer, onAction: o.onAction })
+  const benchPanel = createBenchPanel({ t, num: (n, d) => num(n, d), onControl: o.onControl, onLayer: o.onLayer, onAction: o.onAction, ...(o.benchExtra ? { extra: o.benchExtra } : {}) })
   right.append(cat, anim, benchPanel.element, tests)
 
   cat.appendChild(mk('h3', undefined, t('ui.catalog')))
@@ -806,15 +827,16 @@ export function createUi(o: UiOptions): RoomUi {
           held.append(mk('kbd', undefined, k), document.createTextNode(` ${label}  `))
         }
       } else held.style.display = 'none'
-      const key = s.slots.join('|') + s.page
+      const key = s.slots.map((slot) => `${slot.name}\u0000${slot.thumbnail ?? ''}`).join('|') + s.page
       if (key !== lastSlotsKey) {
         lastSlotsKey = key
         hotbar.textContent = ''
         slotsEl.length = 0
         hudPage = s.page - 1
-        s.slots.forEach((name, i) => {
+        s.slots.forEach(({ name, thumbnail }, i) => {
           const b = mk('button', 'tr-slot')
           b.type = 'button'
+          if (thumbnail) b.append(thumb(thumbnail))
           b.append(mk('b', undefined, String((i + 1) % 10)), document.createTextNode(name))
           b.title = name
           b.onclick = () => o.onTool(hudPage * 10 + i)

@@ -115,9 +115,10 @@ describe('wood frame house: the roof section falls with the wall it rests on', (
     expect(fallen.stands('wall_0_0')).toBe(false)
     expect(fallen.stands('plate_0_0')).toBe(false)
     const sideA = idsStarting(spec, 'roof_a_')
-    // only the end bays stay, held by the corner rafter on the gable wall
-    expect(sideA.filter((id) => fallen.stands(id)).length).toBeLessThanOrEqual(2)
-    expect(sideA.filter((id) => !fallen.stands(id)).length).toBeGreaterThan(2)
+    // only the end bays stay, held by the corner rafter on the gable wall (a bay is laid in patches, `roof_a_<bay>_<patch>`)
+    const bayOf = (id: string): string => id.split('_').slice(0, 3).join('_')
+    expect(new Set(sideA.filter((id) => fallen.stands(id)).map(bayOf)).size).toBeLessThanOrEqual(2)
+    expect(new Set(sideA.filter((id) => !fallen.stands(id)).map(bayOf)).size).toBeGreaterThan(2)
     expect(idsStarting(spec, 'roof_b_').every((id) => fallen.stands(id))).toBe(true)
     expect(fallen.stands('wall_0_1')).toBe(true)
   })
@@ -125,7 +126,8 @@ describe('wood frame house: the roof section falls with the wall it rests on', (
   it('the load path is declared: roof panes on rafters, rafters on the plates, plates on the walls, walls on the foundation', () => {
     const structure = buildStructure(rectangularHouse({ width: 8, depth: 6, construction: woodFrameConstruction() }))
     const supportsOf = (id: string) => structure.supports.filter((s) => s.part === id).map((s) => s.on)
-    expect(supportsOf('roof_a_0').every((id) => id.startsWith('rafter_a_'))).toBe(true)
+    expect(supportsOf('roof_a_0_0')).not.toEqual([])
+    expect(supportsOf('roof_a_0_0').every((id) => id.startsWith('rafter_a_'))).toBe(true)
     expect(supportsOf('rafter_a_3')).toContain('plate_0_0')
     expect(supportsOf('plate_0_0')).toEqual(['wall_0_0'])
     expect(supportsOf('wall_0_0')).toEqual(['foundation_raft'])

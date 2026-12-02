@@ -1,5 +1,283 @@
 # @adatechnology/game-floorplan-three
 
+## 13.1.0
+
+### Minor Changes
+
+- 8d2de71: Granada no telhado abre um buraco do tamanho do alcance dela, não uma faixa de 4,4 m, e a madeira que sobra não fica pendurada numa parede distante.
+
+  - game-floorplan-structure: as telhas de cada vão entre tesouras são assentadas em faixas de até `ROOF_PATCH` (0,6 m) subindo o caimento, cada uma do vão inteiro e apoiada nas duas tesouras dele (`roof_<lado>_<vão>_<faixa>`); o peso por metro quadrado é o mesmo.
+  - game-destruction: a explosão só afrouxa, numa peça mais comprida que o trecho que ela quebra (`2 × BREACH_BLAST_REACH × ∛kJ`), as juntas dentro desse trecho, não as pontas da peça (a peça curta, como uma almofada, continua saindo inteira): uma granada no meio de um caibro não solta mais os parafusos dele no frechal e na cumeeira (nem as telhas a metros dali), e o vão inteiro não cai.
+  - game-floorplan-three: cada trecho da madeira do telhado é pregado no que ele apoia (`RoofTimberPiece.rests`, `RESTS_ON`: ripa nos caibros, caibro nas terças, terça nos pontaletes) em vez de num muro a até 3 m; só o frechal procura a parede embaixo (0,3 m). `PieceHold.restsOn` serve a qualquer peça que se apoie em outras.
+
+### Patch Changes
+
+- Updated dependencies [8d2de71]
+  - @adatechnology/game-destruction@0.39.0
+  - @adatechnology/game-floorplan-structure@6.1.0
+
+## 13.0.2
+
+### Patch Changes
+
+- Updated dependencies [2ef7deb]
+  - @adatechnology/game-contracts@0.53.0
+  - @adatechnology/game-destruction@0.38.3
+  - @adatechnology/game-floorplan-structure@6.0.2
+  - @adatechnology/game-render-three@0.5.9
+  - @adatechnology/game-urban@0.7.15
+
+## 13.0.1
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+  - @adatechnology/game-contracts@0.52.0
+  - @adatechnology/game-destruction@0.38.2
+  - @adatechnology/game-floorplan-structure@6.0.1
+  - @adatechnology/game-render-three@0.5.8
+  - @adatechnology/game-urban@0.7.14
+
+## 13.0.0
+
+### Patch Changes
+
+- ba73da5: O móvel da planta pode dizer o peso real (`FurnitureDef.massKg`, repartido entre as peças pelo peso de cada uma) e o material de uma peça desenhada pelo id (`partMaterials`): a máquina de lavar pesa 70 kg de aço, o micro-ondas 14 kg de aço e a tela da TV é de vidro.
+- Updated dependencies [ba73da5]
+  - @adatechnology/game-floorplan@0.7.0
+  - @adatechnology/game-floorplan-residential@10.0.0
+  - @adatechnology/game-floorplan-interactables@16.0.0
+  - @adatechnology/game-floorplan-structure@6.0.0
+  - @adatechnology/game-urban@0.7.13
+
+## 12.0.1
+
+### Patch Changes
+
+- @adatechnology/game-floorplan-interactables@15.0.0
+
+## 12.0.0
+
+### Patch Changes
+
+- cffadf9: A porta aberta deixa passar fumaça, tiro e corpos: o batente declara o vão como abertura (como o caixilho da janela declara o vidro) e a folha da porta e as peças móveis seguem a pose do desenho no mundo de destruição (`HouseDestruction.pose`). Antes o batente fechava o vão com a caixa dele e a folha ficava fechada no mundo depois de aberta no desenho.
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-contracts@0.51.0
+  - @adatechnology/game-interactables@0.14.0
+  - @adatechnology/game-destruction@0.38.1
+  - @adatechnology/game-floorplan-structure@5.0.2
+  - @adatechnology/game-render-three@0.5.7
+  - @adatechnology/game-urban@0.7.12
+  - @adatechnology/game-floorplan-interactables@14.0.0
+
+## 11.0.0
+
+### Patch Changes
+
+- eda6584: A wall of units standing on a slab loses the units that stood over the hole opened under it, by their bed alone (`unsupportedCells` takes `bears`, the world
+  reads it from the opening of the part each bottom unit bears on, and runs it for every wall on a slab that opens): before, the wall stood whole over the hole
+  while its bed joint held. In the house's breach view the units laid bare stop under both faces of the part as drawn (a balcony slab drawn thinner than its box
+  had them in the plane of its own faces), and a broken stone of concrete cut to a sliver by the part's faces, or one landing on another, is left out.
+- Updated dependencies [950fc0c]
+- Updated dependencies [eda6584]
+- Updated dependencies [e3e0eab]
+- Updated dependencies [e413bdc]
+- Updated dependencies [fd2ae21]
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [1c62d58]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-destruction@0.38.0
+  - @adatechnology/game-contracts@0.50.0
+  - @adatechnology/game-interactables@0.13.0
+  - @adatechnology/game-shapes-three@0.5.1
+  - @adatechnology/game-floorplan-structure@5.0.1
+  - @adatechnology/game-render-three@0.5.6
+  - @adatechnology/game-urban@0.7.11
+  - @adatechnology/game-floorplan-interactables@13.0.0
+
+## 10.0.0
+
+### Minor Changes
+
+- c418774: Toda ação de controle tem o gesto do corpo (CLAUDE.md §18): `BodyGesture` (apertar, girar, virar a tecla, riscar o fósforo, despejar, pôr dentro, virar o recipiente, guardar na mochila, ler, puxar) no contrato, com `ItemControl.gesture`/`at` e `ModuleHost.gesture`; tempo, fases e pose da mão no `game-player` (`createGestureTimeline`, `gestureHandPose`, `gestureHandOf`: a mão livre trabalha e a arma fica na outra); `GESTURE_OF_ACTION` e `GESTURE_OF_USE` no `game-interactables` (TV, interruptor, disjuntor, torneira, fogão, gás, máquina, lixeira, pote); a casa (`HOUSE_GESTURES`: portas de correr, portão, caixa de correio, cortina, gaveta, armário, interruptor) e a sala tocam o gesto e só então mexem na coisa. O kit-audit §18 passa a ler as interações da casa.
+
+  Quem toca o gesto é o `game-player` (`createGestureHands`: o corpo anda até o ponto, se abaixa, a mão vai e a coisa reage quando ela chega; para se o corpo cai), usado pela sala e por qualquer jogo com corpo. `gestureHandOf` escolhe a mão que segura a coisa para `put_in` e `pour` e a livre para o resto, e devolve `null` com as duas mãos ocupadas (`freeHandOf`); `start` diz por que recusou (`busy`, `hands_full`, `no_body`). `ModuleHost.gesture` devolve `false`, e o host diz o motivo, quando nada foi feito; um host sem corpo o deixa de fora. A casa entrega o gesto de cada alvo (`gestureOfHouseTarget`). `HandsRules.byHandle` é opcional (`HANDS_BY_HANDLE`), para regras escritas antes da alça. O botão de um programa (máquina de lavar) é lido do spec (`devicePointOf`: a interação do aparelho, a peça que mostra que está ligado ou a tomada), nunca pelo id que a interação recebeu.
+
+- cde4203: A blast under or on a concrete slab opens a hole in it, as it does in a wall. The slab is cast as blocks over its steel, like a beam or a pillar
+  (`CAGED_ROLES`, now exported and read by the house's own spec too): before, it was one box, and a C4 charge 10 cm under a floor took 2% of the whole
+  panel's hit points and left no mark. The breach view draws parts lying flat (`PlaneAxes`: its mask runs along u and v for a slab, along the wall and up
+  for a wall), so the hole is cut where the world opened it, with the slab's mesh and its bars showing at the edge. Each slab panel now covers only its own
+  share of the slab (`footprint` cut to its rectangle): it kept the whole slab's footprint, so every panel drew the whole ceiling, seven copies stacked in
+  the townhouse (z-fighting, seven times the triangles), and the copies of the other panels covered the hole one of them opened.
+
+  The blocks of a slab hang from its edges by its steel (`unheldSlabCells`, read by `unsupportedCells` for a part thin along y): a block that has no path of
+  standing blocks to the slab's edge comes down, a hole at a corner drops nothing that still has a way round it. `BREACH_GRID_CAP` and `thinAxisOf` are
+  exported so the house's breach view lays a large slab in the same merged units the world does, and decides that a part lies flat by the same rule. Blocks
+  of cast concrete laid bare stand 2 mm apart (`CAST_GAP`): drawn touching, their faces lay back to back in one plane.
+
+- c418774: Todo tipo de móvel da planta tem um uso do corpo ou diz por que não (`PLAN_FURNITURE_SEATS`, `PLAN_FURNITURE_WITHOUT_USE`, dívida que só diminui): o balanço e a sauna são para sentar, a espreguiçadeira para deitar, a banheira de imersão para sentar dentro, e `furnitureItems` entrega esses assentos ao host. A casa montada da planta também os oferece: o balanço, a sauna, a banheira e a espreguiçadeira viram alvo da casa (`InteractiveItem.seats` com o quadro da peça em `mount`, aviso "E: sentar"/"E: deitar"), e a área de teste leva o corpo pelo `ModuleHost.seating`.
+
+### Patch Changes
+
+- 3ff15c5: Os cenários que constroem toda tipologia (`floorplan_typologies`, `floorplan_construction_stages`) cedem o laço de eventos entre uma casa e a seguinte: a página não congela por minutos e o worker de teste responde ao vitest.
+- c418774: `FurnitureDef.material`: o corpo de um móvel da planta desenhado como "plain" passa a ser do material real que o catálogo diz (arbusto e árvore frutífera de folhagem, fonte, piscinas, jardineiras e canteiro de concreto, vaso de cerâmica, espelho de vidro, condensadora de aço), e não plástico moldado; `furnitureSpec` lê o material da entrada do catálogo.
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [a476260]
+- Updated dependencies [a476260]
+- Updated dependencies [cde4203]
+- Updated dependencies [dfd7dd2]
+- Updated dependencies [c418774]
+- Updated dependencies [c418774]
+- Updated dependencies [9dab642]
+- Updated dependencies [da7db57]
+- Updated dependencies [61122e9]
+- Updated dependencies [b9a1ce3]
+- Updated dependencies [dfd7dd2]
+  - @adatechnology/game-destruction@0.37.0
+  - @adatechnology/game-contracts@0.49.0
+  - @adatechnology/game-interactables@0.12.0
+  - @adatechnology/game-shapes-three@0.5.0
+  - @adatechnology/game-floorplan-structure@5.0.0
+  - @adatechnology/game-floorplan@0.6.0
+  - @adatechnology/game-floorplan-residential@9.0.0
+  - @adatechnology/game-render-three@0.5.5
+  - @adatechnology/game-urban@0.7.10
+  - @adatechnology/game-floorplan-interactables@12.0.0
+  - @adatechnology/game-props3d@0.3.7
+
+## 9.0.1
+
+### Patch Changes
+
+- Updated dependencies [ce48cb8]
+- Updated dependencies [ce48cb8]
+  - @adatechnology/game-destruction@0.36.0
+  - @adatechnology/game-floorplan-structure@4.0.15
+
+## 9.0.0
+
+### Patch Changes
+
+- Updated dependencies [1a70d56]
+- Updated dependencies [dfd7de2]
+- Updated dependencies [ab8be54]
+  - @adatechnology/game-contracts@0.48.0
+  - @adatechnology/game-interactables@0.11.0
+  - @adatechnology/game-destruction@0.35.0
+  - @adatechnology/game-floorplan-structure@4.0.14
+  - @adatechnology/game-render-three@0.5.4
+  - @adatechnology/game-urban@0.7.8
+  - @adatechnology/game-floorplan-interactables@11.0.0
+
+## 8.1.2
+
+### Patch Changes
+
+- Updated dependencies [b0a9d3a]
+  - @adatechnology/game-destruction@0.34.0
+  - @adatechnology/game-floorplan-structure@4.0.13
+
+## 8.1.1
+
+### Patch Changes
+
+- ba6dbbc: A granada na parede abre o buraco e os tijolos saem dele: a onda empurra os tijolos para fora da face oposta à carga (não ao longo da parede), cada tijolo sai sem a argamassa da junta (1 cm, não encosta no vizinho), e o corpo de física da parede furada não fica onde o mundo tirou a unidade (os tijolos desenhados e as unidades do mundo não têm as mesmas juntas). Antes os tijolos ficavam parados no vão, uma placa de tijolos no lugar do buraco.
+- Updated dependencies [ba6dbbc]
+  - @adatechnology/game-destruction@0.33.1
+
+## 8.1.0
+
+### Minor Changes
+
+- 32696c4: Placa presa pelas costas numa parte que sustenta (lajota do rodapé, piso, rodapé de MDF ou madeira pregado) quebra no ponto atingido: tiro, chute e explosão tiram os pedaços do tamanho que o material solta e o resto fica na parede; vidro continua estilhaçando inteiro. A parede do SDK (`wallPiece`) informa a calçada como topo do chão (`top`, `pavingTopOf`), e a marca da explosão deixa de sumir debaixo dela.
+
+### Patch Changes
+
+- Updated dependencies [32696c4]
+  - @adatechnology/game-destruction@0.33.0
+  - @adatechnology/game-floorplan-structure@4.0.12
+
+## 8.0.0
+
+### Patch Changes
+
+- Updated dependencies [5594430]
+  - @adatechnology/game-interactables@0.10.0
+  - @adatechnology/game-floorplan-interactables@10.0.0
+
+## 7.0.0
+
+### Patch Changes
+
+- a2bf6b3: A parede furada continua com corpo de física: a brecha da casa lista as caixas do que sobrou da parede (`userData.drawnSolids`) e o renderizador as usa no lugar da malha que a brecha escondeu. Uma granada jogada depois de um tiro não atravessa mais a parede.
+- Updated dependencies [90056ac]
+  - @adatechnology/game-destruction@0.32.0
+  - @adatechnology/game-interactables@0.9.0
+  - @adatechnology/game-floorplan-structure@4.0.11
+  - @adatechnology/game-floorplan-interactables@9.0.0
+
+## 6.1.0
+
+### Minor Changes
+
+- a3f7116: O box das casas da planta deixa o jogador entrar. A porta do box (`FURNITURE.box`) passa a ter vão livre de 72 cm (antes ~33 cm num box de 90 cm,
+  porque o vidro fixo comia o resto) e é uma porta que abre com E (`walkInInteractive`, mesmo `togglePiece` das portas do #648). A colisão do box deixa
+  de ser a caixa inteira do móvel: são os painéis de vidro e a porta (`walkInSolids`), e a porta só colide fechada. Com o kit de interativos, o box
+  desenhado pelo kit (household `shower`) colide pelos próprios colisores (`kitCollides`, `HouseInteractives.solidColliders`), e a porta de vidro
+  (`glass_door`, `offWhenOpen`) sai da colisão quando abre; o painel fixo do kit ganhou colisor próprio (`glass_fixed`).
+
+## 6.0.0
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-contracts@0.47.0
+  - @adatechnology/game-destruction@0.31.0
+  - @adatechnology/game-interactables@0.8.0
+  - @adatechnology/game-floorplan-structure@4.0.10
+  - @adatechnology/game-render-three@0.5.3
+  - @adatechnology/game-urban@0.7.7
+  - @adatechnology/game-floorplan-interactables@8.0.0
+
+## 5.0.0
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-contracts@0.46.0
+  - @adatechnology/game-interactables@0.7.0
+  - @adatechnology/game-destruction@0.30.5
+  - @adatechnology/game-floorplan-structure@4.0.9
+  - @adatechnology/game-render-three@0.5.2
+  - @adatechnology/game-urban@0.7.6
+  - @adatechnology/game-floorplan-interactables@7.0.0
+
+## 4.2.0
+
+### Minor Changes
+
+- 573f20a: One seat for every piece of furniture. The room's seating (`createSeating`) is now the only place a body sits or lies: a catalogue item with `seats` and a module's own furniture (`ModuleHost.seating`, new: `HostSeating`, `HostSeatHolder`, `HostSeatState`) go through it, and the houses of the floorplan area hand the kit world's `seat` event to it, so sitting on a house sofa poses the body instead of only flashing a message.
+
+  Sitting down, lying down and getting up are animated (the body goes from its feet to the seat and back; lying sits first and then lies back). Seated, the walk is held and E, Space or a walk key gets up at the seat's exit; E never grabs or pushes the seat and goes no further than the seat (a house listening to E does not sit again). The body keeps the seat's facing while the view turns, so the legs stay on the cushion; the view lying down starts over the feet and stops above the chest, and the third-person boom looks at the seated body from above.
+
+  `ItemSeat.pos` (and `SeatSpec.pos`) is now the surface the body rests on; the body puts its own joints above it, measured on the drawn body (the thigh's thickness seated, the depth of the back lying). The avatar's `seat` state is `{ pose, surface, progress }` (was `{ pose, hip }`). The household beds and sofas give the mattress and cushion tops.
+
+### Patch Changes
+
+- Updated dependencies [20d17af]
+- Updated dependencies [573f20a]
+  - @adatechnology/game-destruction@0.30.4
+  - @adatechnology/game-contracts@0.45.0
+  - @adatechnology/game-floorplan-structure@4.0.8
+  - @adatechnology/game-render-three@0.5.1
+  - @adatechnology/game-urban@0.7.5
+
 ## 4.1.4
 
 ### Patch Changes

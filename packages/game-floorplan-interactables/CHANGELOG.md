@@ -1,5 +1,91 @@
 # @adatechnology/game-floorplan-interactables
 
+## 16.0.0
+
+### Patch Changes
+
+- Updated dependencies [ba73da5]
+  - @adatechnology/game-floorplan@0.7.0
+  - @adatechnology/game-floorplan-structure@6.0.0
+
+## 15.0.0
+
+### Patch Changes
+
+- Updated dependencies [a901d9a]
+- Updated dependencies [6c37b2e]
+  - @adatechnology/game-interactables-household@0.11.0
+
+## 14.0.0
+
+### Patch Changes
+
+- Updated dependencies [6b6498c]
+  - @adatechnology/game-interactables@0.14.0
+  - @adatechnology/game-interactables-household@0.10.0
+
+## 13.0.0
+
+### Patch Changes
+
+- Updated dependencies [aa2385b]
+- Updated dependencies [aa2385b]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+- Updated dependencies [805d276]
+  - @adatechnology/game-interactables@0.13.0
+  - @adatechnology/game-interactables-household@0.9.0
+
+## 12.0.0
+
+### Patch Changes
+
+- Updated dependencies [c418774]
+- Updated dependencies [cde4203]
+- Updated dependencies [c418774]
+  - @adatechnology/game-interactables@0.12.0
+  - @adatechnology/game-floorplan-structure@5.0.0
+  - @adatechnology/game-floorplan@0.6.0
+
+## 11.0.0
+
+### Patch Changes
+
+- Updated dependencies [1a70d56]
+- Updated dependencies [dfd7de2]
+  - @adatechnology/game-interactables@0.11.0
+
+## 10.0.0
+
+### Patch Changes
+
+- Updated dependencies [5594430]
+  - @adatechnology/game-interactables@0.10.0
+
+## 9.0.0
+
+### Patch Changes
+
+- Updated dependencies [90056ac]
+  - @adatechnology/game-interactables@0.9.0
+
+## 8.0.0
+
+### Patch Changes
+
+- Updated dependencies [dec8998]
+  - @adatechnology/game-interactables@0.8.0
+
+## 7.0.0
+
+### Patch Changes
+
+- Updated dependencies [87d8077]
+  - @adatechnology/game-interactables@0.7.0
+  - @adatechnology/game-interactables-household@0.8.0
+
 ## 6.0.0
 
 ### Patch Changes

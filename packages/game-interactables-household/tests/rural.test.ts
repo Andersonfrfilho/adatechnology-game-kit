@@ -295,6 +295,6 @@ describe('mounting height and variants', () => {
     const s = build('service_entrance', { variant: 'gato', house: [0, 3, 8] }).spec
     expect(s.parts).toBeUndefined()
     expect(s.wires!.map((w) => w.id)).toEqual(['drop', 'hook'])
-    expect(build('service_entrance', { house: [0, 3, 8] }).spec.parts!.map((p) => p.id)).toEqual(['meter_door'])
+    expect(build('service_entrance', { house: [0, 3, 8] }).spec.parts!.map((p) => p.id)).toEqual(['main_breaker', 'meter_door'])
   })
 })

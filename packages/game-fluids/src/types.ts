@@ -226,6 +226,8 @@ export interface FluidWorld {
   fill(id: string, liquid: LiquidId, liters: number, temperature?: number): number
   /** Pour on purpose for `dt` seconds (tilts the flow out of the opening even when not tilted far). Returns litres out. */
   pour(id: string, dt: number, into?: string): number
+  /** Pours up to `liters` out of an open container into a vessel this world does not hold (a dog's water bowl); returns the litres that left it. */
+  decant(id: string, liters: number): number
   /** Drink `liters` (sip ~0.03 l); returns the drink event or null when empty/closed. Too hot (> 65 °C) sets `burn`. */
   /** Takes `liters` out of an open container into the mouth. `eaten`: it is the liquid packed with food, eaten with it (no drinking effects). */
   drink(id: string, liters: number, options?: { eaten?: boolean }): Extract<FluidEvent, { type: 'drink' }> | null

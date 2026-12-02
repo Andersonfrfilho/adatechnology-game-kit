@@ -9,6 +9,7 @@ import type { TankBlastLift } from './blast-lift'
 import { buildVehicleModel } from './destructible/model'
 
 import type { BuildContext, Kit, SceneNode } from './types'
+import { SHELL_FIRE } from './engine-smoke'
 
 export function installExplosion(kit: Kit) {
   const THREE = kit.THREE
@@ -89,8 +90,8 @@ export function installExplosion(kit: Kit) {
       })
       const tp = tk ? tk.pos.clone() : enginePos(c)
       if (!startVehicleFire(c, tp.clone().setY(Math.max(0.15, tp.y)), 0.65, 25)) {
-        kit.addEmitter(c, tp.clone().setY(Math.max(0.15, tp.y)), 'fire', { rate: 12, s: 1.1 })
-        kit.addEmitter(c, tp.clone().setY(tp.y + 0.8), 'black', { rate: 5, s: 1.4 })
+        kit.addEmitter(c, tp.clone().setY(Math.max(0.15, tp.y)), 'fire', { rate: 12, s: 1.1, burns: SHELL_FIRE.engineSeconds })
+        kit.addEmitter(c, tp.clone().setY(tp.y + 0.8), 'black', { rate: 5, s: 1.4, burns: SHELL_FIRE.smokeSeconds })
       }
       return 'fire'
     }
@@ -326,9 +327,9 @@ export function installExplosion(kit: Kit) {
       startVehicleFire(c, ep.clone().add(new V3(0, 0.15, 0)), 0.55, 30)
       startVehicleFire(c, new V3(((m.front || 1) + (m.rear || -1)) / 2, (m.clearance || 0.3) + 0.35, 0), 0.45, 25)
     } else {
-      kit.addEmitter(c, ep.clone().add(new V3(0, 0.15, 0)), 'fire', { rate: 8, s: 0.8 })
-      kit.addEmitter(c, new V3(((m.front || 1) + (m.rear || -1)) / 2, (m.clearance || 0.3) + 0.35, 0), 'fire', { rate: 6, s: 0.7 })
-      kit.addEmitter(c, ep.clone().add(new V3(0, 0.9, 0)), 'black', { rate: 4, s: 1.4 })
+      kit.addEmitter(c, ep.clone().add(new V3(0, 0.15, 0)), 'fire', { rate: 8, s: 0.8, burns: SHELL_FIRE.engineSeconds })
+      kit.addEmitter(c, new V3(((m.front || 1) + (m.rear || -1)) / 2, (m.clearance || 0.3) + 0.35, 0), 'fire', { rate: 6, s: 0.7, burns: SHELL_FIRE.cabinSeconds })
+      kit.addEmitter(c, ep.clone().add(new V3(0, 0.9, 0)), 'black', { rate: 4, s: 1.4, burns: SHELL_FIRE.smokeSeconds })
     }
     c.parts.forEach(function (p) {
       if (p.kind === 'glass' || p.kind === 'headlight' || p.kind === 'taillight' || p.kind === 'hood') p.done = true

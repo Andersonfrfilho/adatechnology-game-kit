@@ -1,9 +1,15 @@
 import { hexToLinearRgb, hexToRgb } from './color'
 import { SMOKE_COLORS } from './constants'
 import type { VfxCore } from './core'
+import { slideInto } from './enclosures'
+import type { ConfineMove } from './enclosures'
 import { lightBlast } from './lights'
 import { lodScale } from './lod'
 import { addCrater, addScorch } from './marks'
+import { PAD_OF_SIZE } from './pools/puffs'
+import type { Puff } from './pools/puffs'
+import { chunkPad, hitFace } from './pools/chunk-motion'
+import type { Chunk } from './pools/chunks'
 import { spawnRing } from './pools/rings'
 import { spawnShock } from './pools/shocks'
 import type { RandomStream, MutableVec3 } from './random'
@@ -79,6 +85,42 @@ function composeFlash(context: Context): void {
   }
 }
 
+/** The step from the blast to where a puff is born, reused: a puff thrown out across a wall is born on the blast's side of it. */
+const BIRTH: ConfineMove = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, pad: 0, inner: -1 }
+
+/** A puff born on the far side of a solid from `(ox, oy, oz)` (the blast) is put back on the blast's side, its push into the solid taken away. */
+function bornFrom(core: VfxCore, puff: Puff, ox: number, oy: number, oz: number): void {
+  const confiner = core.confiner
+  if (confiner.empty) return
+  BIRTH.x0 = ox
+  BIRTH.y0 = oy
+  BIRTH.z0 = oz
+  BIRTH.x1 = puff.x
+  BIRTH.y1 = puff.y
+  BIRTH.z1 = puff.z
+  BIRTH.pad = puff.s0 * PAD_OF_SIZE
+  if (!confiner.confineMove(BIRTH, 0)) return
+  const out = confiner.out
+  puff.x = out.x
+  puff.y = out.y
+  puff.z = out.z
+  slideInto(out, puff)
+}
+
+/** A chunk born on the far side of a solid from `(ox, oy, oz)` (the blast) is put back on the blast's side and thrown back off the face, as a puff is. */
+function chunkBornFrom(core: VfxCore, chunk: Chunk, ox: number, oy: number, oz: number): void {
+  const confiner = core.confiner
+  if (confiner.empty) return
+  BIRTH.x0 = ox
+  BIRTH.y0 = oy
+  BIRTH.z0 = oz
+  BIRTH.x1 = chunk.x
+  BIRTH.y1 = chunk.y
+  BIRTH.z1 = chunk.z
+  BIRTH.pad = chunkPad(chunk)
+  if (confiner.confineMove(BIRTH, 0)) hitFace(chunk, confiner.out)
+}
+
 function composeFireballs(context: Context): void {
   const { core, def, random, x, y, z, size, scale, direction } = context
   if (!core.layers.fire || !def.fireballs) return
@@ -95,11 +137,12 @@ function composeFireballs(context: Context): void {
     const life = random.between(def.smoke.life * 0.7, def.smoke.life)
     const h0 = random.between(1.05, 1.35) * heat
     const hl = fuel ? random.between(0.8, 1.4) * (def.heatLifeScale ?? 1) : random.between(0.22, 0.42)
-    addPuff(core, random, {
+    const fireball = addPuff(core, random, {
       x: x + d.x * size * 0.15, y: y + size * 0.25 + d.y * size * 0.1, z: z + d.z * size * 0.15,
       vx: d.x * speed, vy: d.y * speed + (fuel ? size * 1.4 : size * 0.6), vz: d.z * speed,
       s0: size * 0.22, s1, sg, gk: 9, life, h0, hl, drag: fuel ? 4.2 : 6.5, buoy: fuel ? 2.2 : 1.2, color: context.smokeColor, kind: 0,
     })
+    bornFrom(core, fireball, x, y, z)
   }
 }
 
@@ -114,10 +157,11 @@ function composeSmoke(context: Context): void {
     const s1 = size * random.between(0.55, 0.85)
     const sg = size * random.between(0.18, 0.3)
     const life = random.between(def.smoke.life * 0.7, def.smoke.life * 1.1)
-    addPuff(core, random, {
+    const smoke = addPuff(core, random, {
       x: x + d.x * size * 0.6, y: y + size * 0.4 + d.y * size * 0.5, z: z + d.z * size * 0.6,
       vx: d.x * size * 2.4, vy, vz: d.z * size * 2.4, s0: size * 0.25, s1, sg, gk: 4, life, h0: 0.32, hl: 0.25, drag: 3, buoy: 0.45, color: context.smokeColor, kind: def.smoke.kind ?? 0,
     })
+    bornFrom(core, smoke, x, y, z)
   }
 }
 
@@ -131,7 +175,7 @@ function composeShock(context: Context): void {
 }
 
 function composeDust(context: Context): void {
-  const { core, def, random, x, z, size, scale } = context
+  const { core, def, random, x, y, z, size, scale } = context
   if (!core.layers.smoke || !def.dust.count || !(scale > 0.15)) return
   const count = Math.round(def.dust.count * scale)
   const color = hexToLinearRgb(def.dust.color)
@@ -144,10 +188,11 @@ function composeDust(context: Context): void {
     const s1 = size * random.between(0.5, 0.8)
     const sg = size * random.between(0.2, 0.35)
     const life = random.between(2.2, 4)
-    addPuff(core, random, {
+    const dust = addPuff(core, random, {
       x: x + Math.cos(angle) * 0.3, y: 0.15, z: z + Math.sin(angle) * 0.3,
       vx: Math.cos(angle) * speed, vy, vz: Math.sin(angle) * speed, s0: size * 0.2, s1, sg, gk: 5, life, drag: 3.6, buoy: 0.2, color, kind: 1,
     })
+    bornFrom(core, dust, x, y, z)
   }
 }
 
@@ -218,15 +263,16 @@ function composeDebris(context: Context): void {
     const sy = plate ? s * 0.3 : s * random.between(0.6, 1)
     const color = hexToRgb(chunks.colors.length > 0 ? pick(random, chunks.colors) : DEFAULT_CHUNK_COLOR)
     const hot = random.next() < chunks.hot
-    addChunk(core, random, {
+    const chunk = addChunk(core, random, {
       x: x + d.x * 0.2, y: y + 0.2, z: z + d.z * 0.2, vx: d.x * speed, vy: d.y * speed + 2, vz: d.z * speed,
       sx: plate ? s * 1.6 : s, sy, sz: plate ? s * 1.1 : s, color, plate, hot,
     })
+    chunkBornFrom(core, chunk, x, y, z)
   }
 }
 
 function composeRimDebris(context: Context): void {
-  const { core, random, x, z } = context
+  const { core, random, x, y, z } = context
   const radius = context.def.mark.crater ?? 0
   if (!core.layers.shrapnel) return
   const speedScale = context.def.chunks.speed ?? 1
@@ -237,10 +283,11 @@ function composeRimDebris(context: Context): void {
     const s = random.between(0.12, 0.28)
     const vy = random.between(4, 10)
     const color = hexToRgb(random.next() < 0.6 ? ROCK_COLORS[0] : ROCK_COLORS[1])
-    addChunk(core, random, {
+    const chunk = addChunk(core, random, {
       x: x + Math.cos(angle) * 0.3, y: 0.1, z: z + Math.sin(angle) * 0.3, vx: Math.cos(angle) * speed * 0.6, vy, vz: Math.sin(angle) * speed * 0.6,
       sx: s * 1.6, sy: s * 0.35, sz: s * 1.2, color, plate: true,
     })
+    chunkBornFrom(core, chunk, x, y, z)
   }
 }
 

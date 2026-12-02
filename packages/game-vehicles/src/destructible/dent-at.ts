@@ -117,7 +117,7 @@ function plateOf(o: { readonly parent: unknown; readonly userData: Record<string
 }
 
 /** What a path meets behind a sheet within `reach`: the first drawn surface (its normal facing back along the path) and the far face of the same panel (a door's card seen from the cabin), where the path leaves it. */
-export function surfaceAlong(THREE: Three, root: Object3DLike, path: { readonly origin: Vector3; readonly direction: Vector3; readonly reach: number }): { point: Vector3; normal: Vector3; far: Vector3 } | null {
+export function surfaceAlong(THREE: Three, root: Object3DLike, path: { readonly origin: Vector3; readonly direction: Vector3; readonly reach: number }): { point: Vector3; normal: Vector3; far: Vector3; farNormal: Vector3 } | null {
   const ray = new THREE.Raycaster(path.origin, path.direction, 0, path.reach)
   ray.layers.enableAll()
   const hits = ray.intersectObject(root as never, true).filter((h) => h.face && isSheet(h.object))
@@ -130,7 +130,11 @@ export function surfaceAlong(THREE: Three, root: Object3DLike, path: { readonly 
   const back = new THREE.Raycaster(first.point.clone().addScaledVector(path.direction, CARD_DEPTH), path.direction.clone().negate(), 0, CARD_DEPTH)
   back.layers.enableAll()
   const last = back.intersectObject(root as never, true).find((h) => h.face && isSheet(h.object) && (panel ? plateOf(h.object) === panel : true)) ?? first
-  return { point: first.point.clone(), normal, far: last.point.clone() }
+  // the far face's own normal, turned the way the round goes on: the exit lies on that face (a hood met from the front leaves its exit lying under the hood, not standing
+  // up along the round's path)
+  const farNormal = last.face ? last.face.normal.clone().transformDirection(last.object.matrixWorld) : normal.clone().negate()
+  if (farNormal.dot(path.direction) < 0) farNormal.negate()
+  return { point: first.point.clone(), normal, far: last.point.clone(), farNormal }
 }
 
 /** What stands behind a sheet (a door's card) is at most this thick, metres. */

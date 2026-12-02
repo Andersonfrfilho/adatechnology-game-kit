@@ -13,9 +13,12 @@ import {
   walkGait,
 } from '@adatechnology/game-characters'
 import type { GaitProfile, PoseClip, PoseClipEvent, PoseClipRegistry } from '@adatechnology/game-characters'
-import type { HandTargets } from '@adatechnology/game-contracts'
+import { PLUNGE_STROKE_SECONDS } from '@adatechnology/game-contracts'
+import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import preset from '../presets/player-avatar.json'
+import { createBodyFoam } from './body-foam'
+import type { BodyFoamAmounts, BodyFoamSurface } from './body-foam'
 import { createBodySlots } from './body-slots'
 import type { BodySlotName } from './body-slots'
 import { buildHand } from '../rich/accessories/hands'
@@ -24,7 +27,9 @@ import { createRigAnimator } from '../rich/animator'
 import type { PoseTargets, RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
 import { createArmReach, type ReachView } from './arm-reach'
+import { closeTrunk } from './close-trunk'
 import { createEyeClip } from './eye-clip'
+import { neckBendFor } from './gaze-nod'
 import { createHeadHider } from './head-hiding'
 import type { AvatarViewMode } from './head-hiding'
 
@@ -35,7 +40,6 @@ const CLIP_CASCADE = 5
 const FALL_SECONDS = 0.3
 /** The builder's eyes in the head's own frame (best-builder: eyes at y 1.815, z about 0.16). */
 const BUILDER_EYE = [0, 1.815, 0.16] as const
-const EYE_CLIP_BEHIND = 0 // the first-person view cuts the trunk at the eyes: what is behind them (shoulders, collar, back, the top of the hips) a real head hides from its own eyes
 const EYE_OFFSET = [0, -0.068, 0] as const // brings the measured standing eye (1.768 m) to about 1.70 m
 const EYE_BOB = 0.5
 
@@ -49,6 +53,9 @@ const RUN_BOB = 0.05
 const REST_ARM_Z = 0.18 // outward carrying angle: clears hips and pelvis comfortably
 const CROUCH = { thigh: -0.95, thighWalk: 0.3, shin: 1.9, lean: 0.25, drop: -0.35 } // :29, :66, :71
 const AIMED = { shoulder: -1.42, perAim: 0.85, swing: 0.02, zRight: -0.54, zLeft: 0.36, elbowRight: -0.04, elbowLeft: -0.12 } // :45, :47
+/** Hands together before the pelvis, the head down (peeing standing); bent over the bowl with both hands on a plunger's handle, low enough for its cup to reach the bowl's water, pumping. */
+const RELIEVE = { arm: -0.1, armZ: -0.55, elbow: -0.6, head: 0.32, lean: 0.05 }
+const PLUNGE = { arm: -0.72, armStroke: 0.16, armZ: -0.45, elbow: -0.55, elbowStroke: 0.35, lean: 0.55, leanStroke: 0.06, head: 0.3, knee: 0.4, kneeStroke: 0.12, drop: -0.06 }
 const SIT = { thigh: -1.5, lean: -0.08, arm: -0.45, armZ: 0.12, elbow: -0.75 }
 const LIE = { knee: 0.08, armZ: 0.12, elbow: -0.1 }
 const DOWN = { thighWalk: 0.5, shinSwing: 0.85, shinBend: 1.3, armHigh: -2.8, armLow: -0.35, armWave: 0.3, armZ: 0.5, armZWave: 0.3, tilt: 1.5, roll: 0.3, hipY: 0.16, hipZ: 0.6, hipZFlip: 1.2 } // :29-:47, :74
@@ -85,6 +92,12 @@ export type PlayerAvatarOptions = {
 
 export type AvatarEvent = PoseClipEvent & { clip: string }
 
+/** A body using a fixture standing (`AvatarUpdate.fixture`). */
+export type AvatarFixturePose = { readonly pose: 'relieve_stand' | 'plunge'; readonly time: number; readonly progress: number }
+
+/** Seconds of one push and pull of a plunger, the contracts' own: the strokes drawn are the ones the toilet counts. */
+export { PLUNGE_STROKE_SECONDS }
+
 export type AvatarItemUsePose = {
   readonly id: string
   readonly position: readonly [number, number, number]
@@ -93,9 +106,36 @@ export type AvatarItemUsePose = {
   readonly gripL?: number
   /**
    * Which arms the use takes (`HandUseDef.body` of game-items): the item to the `mouth` (a drink, a bite, a pill, a radio), `two_hands` together in front of the body (soap,
-   * a dressing), the one `hand` raised before the chest (a flashlight, a lighter) or that arm stretched out to `reach` ahead (a key to its lock). Left out, the drinks go to the mouth by `id`.
+   * a dressing), the one `hand` raised before the chest (a flashlight, a lighter), that arm stretched out to `reach` ahead (a key to its lock), the hand going over the
+   * other forearm, the chest and the belly (`body`, soap in the shower) or both hands up on the top of the head (`scalp`, shampoo). Left out, the drinks go to the
+   * mouth by `id`.
    */
-  readonly body?: 'mouth' | 'two_hands' | 'hand' | 'reach'
+  readonly body?: 'mouth' | 'two_hands' | 'hand' | 'reach' | 'body' | 'scalp'
+}
+
+/** The arms of a use as pose targets: the item's arm (`armL`, `arms[1]`) and the other (`armR`). */
+type ArmsPose = Pick<PoseTargets, 'armL' | 'armLz' | 'elbL' | 'armR' | 'armRz' | 'elbR'>
+
+const mix = (a: number, b: number, k: number): number => a + (b - a) * k
+const mixArms = (a: Required<ArmsPose>, b: Required<ArmsPose>, k: number): Required<ArmsPose> => ({
+  armL: mix(a.armL, b.armL, k),
+  armLz: mix(a.armLz, b.armLz, k),
+  elbL: mix(a.elbL, b.elbL, k),
+  armR: mix(a.armR, b.armR, k),
+  armRz: mix(a.armRz, b.armRz, k),
+  elbR: mix(a.elbR, b.elbR, k),
+})
+
+/** Shampoo: each hand on its side of the top of the head (shoulder, roll toward the head, elbow), measured on the rig (`tests/washing-poses.test.ts`). */
+const SCALP = { arm: -2.5, armZ: 0.45, elbow: -1.0 } as const
+
+/** Soap in the shower: the arms at each place the item goes, measured on the rig (`tests/washing-poses.test.ts`). */
+const SOAPING: Readonly<Record<'rest' | 'hands' | 'forearm' | 'chest' | 'belly', Required<ArmsPose>>> = {
+  rest: { armL: -0.45, armLz: 0.22, elbL: -1.05, armR: 0, armRz: 0.18, elbR: -0.12 },
+  hands: { armL: -0.25, armLz: 0.95, elbL: -1.0, armR: -0.3, armRz: -0.9, elbR: -1.0 },
+  forearm: { armL: -0.3, armLz: 1.05, elbL: -1.1, armR: -0.05, armRz: -0.7, elbR: -1.6 },
+  chest: { armL: -0.35, armLz: 1.15, elbL: -1.3, armR: 0, armRz: 0.25, elbR: -0.3 },
+  belly: { armL: -0.25, armLz: 0.7, elbL: -0.7, armR: 0, armRz: 0.25, elbR: -0.3 },
 }
 
 /** The fluid uses that take the item to the mouth when the use does not say (`AvatarItemUsePose.body`). */
@@ -123,15 +163,27 @@ export type AvatarUpdate = {
   holding?: boolean
   /** Active scripted item use (`drink`, `sip`, `chug`, `pour`, `open`, `close`, `tilt`). */
   itemUse?: AvatarItemUsePose | null
+  /** Foam on each washed surface of the body, 0..1 (the host's foam state, which the water rinses); left out, none. */
+  foam?: BodyFoamAmounts
   /** Hands on a piece of furniture: `grip` closes on it with `progress`, `push` walks with it, `strain` strains against what does not give. */
   push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null
-  /** On a seat: `sit` folds the legs under hips `hip` metres above the feet, `lie` lays the body face up with the pelvis there, the head behind the facing. */
-  seat?: { readonly pose: 'sit' | 'lie'; readonly hip: number } | null
+  /**
+   * On a seat (`recline`: the backrest's lean back from upright, radians, which the trunk takes): `surface` is the height (metres above the feet) of what the body rests on. `sit` puts the hip joint above it by the body's own thigh, the legs forward;
+   * `lie` lays the body face up on it, the pelvis there and the head behind the facing. `progress` goes 0 (on the feet) to 1 (seated): sitting down and getting up
+   * pass through it, and lying down sits first and then lies back. Default 1.
+   */
+  seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null
   /**
    * A hand on a door, lid or drawer: `reach` to the handle, `swing` with it (`pull` toward the body or pushed away), `release` back, `rattle` on a locked one.
    * `height` is the hand over the feet, metres (a fridge handle, a car door, a low drawer).
    */
   door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null
+  /**
+   * Using a fixture standing (`ControlBodyAction` of game-contracts, the seated ones are `seat`): `relieve_stand` faces a toilet with the hands together before the
+   * pelvis and the head a little down (discreet: no more than the posture); `plunge` holds a plunger's handle in both hands before the body and pumps it down and up,
+   * a stroke every `PLUNGE_STROKE_SECONDS`. `time` is the seconds since it began, `progress` 0 to 1 of its length (the body eases in and out of it).
+   */
+  fixture?: AvatarFixturePose | null
   /**
    * How fast a clip plays against `dt`: the world's time scale when the body walks in real time but the world is slowed (a strike and the tool it swings stay on one clock, so a
    * shovelful's body and blade move together in slow motion). Default 1.
@@ -156,6 +208,8 @@ export type PlayerAvatar = {
   rig: RichRig
   /** Declared standing skull-top height in metres (Spec 012 R2/R3). */
   readonly heightMetres: number
+  /** The body's sex, from its spec (`fem`): how it uses a toilet. */
+  readonly sex: 'male' | 'female'
   /** What the body wears, read from the body itself. */
   readonly colors: PlayerAvatarColors
   /** The three.js namespace the body was made with, so what is made to fit it (the first-person arms) uses the same one. */
@@ -166,6 +220,13 @@ export type PlayerAvatar = {
    * body's own frame so it stays right when the host moves `root` afterwards. With `out` it fills that vector instead of making one.
    */
   eye(out?: THREE_NS.Vector3): THREE_NS.Vector3
+  /**
+   * The eye drawn back until it stands no more than `ahead` metres in front of the body's middle (across the ground), as a person whose face meets something
+   * does: first the neck straightens (the bend of a look down comes off), then the back straightens, the eye turning back about the hips, at most until it
+   * stands over them (as close as the body lets it come). The way back stays in the head and the neck, never in the trunk. The eye itself when it is already that close. With `out`
+   * it fills that vector.
+   */
+  eyeWithin(ahead: number, out?: THREE_NS.Vector3): THREE_NS.Vector3
   /** In 'first' with a camera, the head and neck are not drawn for that camera only (shadows, mirrors and every other camera still see them); 'third' draws them. */
   setView(mode: AvatarViewMode, camera: THREE_NS.Object3D | null, options?: AvatarViewOptions): void
   play(clip: string | PoseClip, options?: PlayPoseOptions): void
@@ -177,6 +238,8 @@ export type PlayerAvatar = {
   slot(name: BodySlotName): THREE_NS.Object3D
   /** The joint of a shoulder ('R' the weapon side, at -x): where a long gun's stock rests, just inside it. */
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
+  /** That arm's length from the shoulder joint to the middle of the palm, stretched, metres of the world: a shorter body (or arm) reaches less far. */
+  armLength(side: 'R' | 'L'): number
   /**
    * Brings the hands to where the tool in them asks (`HandTargets`, world space) after `update`: shoulder, elbow and wrist each bend inside the human range, the chest turns and the shoulder
    * blade slides toward a hand out of reach. Null, a strike playing (but one of `body` channels, which leaves the arms to the tool) or the body going down leave
@@ -184,12 +247,28 @@ export type PlayerAvatar = {
    * `view` (given on each call, as the camera moves) is for the body seen from its own eyes: the elbows keep their bend and the hands stay out of walls; without it nothing changes.
    */
   reach(targets: HandTargets | null, view?: ReachView | null): void
+  /** Where the hand is after `update` and `reach` (world space, `HandPose`): on its target, or as far as the arm took it, or where a strike's clip has it; null for a hand the last `reach` asked nothing of. */
+  reached(side: 'R' | 'L'): HandPose | null
+  /** The foam bubbles drawn now on each surface (`AvatarUpdate.foam`). */
+  foam(): Readonly<Record<BodyFoamSurface, number>>
   on(type: 'event', listener: (event: AvatarEvent) => void): () => void
   dispose(): void
 }
 
 const hexOf = (value: unknown): number => (typeof value === 'string' ? Number.parseInt(value, 16) : (value as number))
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
+/** The body on its feet at rest, where sitting down starts and getting up ends. */
+const STANDING_POSE: Readonly<Record<string, number>> = { legL: 0, legR: 0, kneeL: 0, kneeR: 0, lean: 0, drop: 0, armR: 0, armL: 0, armRz: REST_ARM_Z, armLz: -REST_ARM_Z, elbR: -0.12, elbL: -0.12 }
+/** The pose `k` of the way from `from` to `to`, for the joints `to` sets. */
+const blendPose = (from: Readonly<Record<string, number>>, to: PoseTargets, k: number): PoseTargets => {
+  const out: Record<string, number> = {}
+  for (const [name, value] of Object.entries(to)) {
+    if (value === undefined) continue
+    const start = from[name] ?? value
+    out[name] = start + (value - start) * k
+  }
+  return out as PoseTargets
+}
 const fract = (value: number): number => value - Math.floor(value)
 
 type ClipRun = { clip: PoseClip; time: number; weight: number; target: 0 | 1; blend: number; onEvent?: (event: AvatarEvent) => void }
@@ -289,6 +368,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     const built = buildHand({ THREE, add: addMesh, hg, handM: handMaterial, s: side, detailed: true })
     hands.push({ side, hg, fingers: built.fingers as THREE_NS.Object3D[], th: built.th as THREE_NS.Object3D | null })
   })
+  // the hands the last `reach` asked for: only those hold a tool to seat
+  const asked = { R: false, L: false }
   const armReach = createArmReach(THREE, rig, { R: hands.find((hand) => hand.side < 0)!.hg, L: hands.find((hand) => hand.side > 0)!.hg })
   const closeFingers = (hand: ThirdPersonHand, grip: number): void => {
     hand.fingers.forEach((finger, j) => {
@@ -310,17 +391,61 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   eyeSocket.name = 'eye'
   eyeSocket.position.set(BUILDER_EYE[0] + eyeOffset[0], BUILDER_EYE[1] + eyeOffset[1], BUILDER_EYE[2] + eyeOffset[2])
   ;(rig.headG as unknown as THREE_NS.Object3D).children[0]!.add(eyeSocket)
+  // the neck closes the trunk's collar on a whole body and the hips its hem; the first-person view hides the neck and looks under a leaning trunk, so both are closed
+  if (rig.neck) {
+    const trunks: THREE_NS.Mesh[] = []
+    for (const child of (rig.neck as unknown as THREE_NS.Object3D).parent?.children ?? []) if ((child as THREE_NS.Mesh).isMesh && (child as THREE_NS.Mesh).geometry.type === 'LatheGeometry') trunks.push(child as THREE_NS.Mesh)
+    for (const trunk of trunks) closeTrunk(THREE, trunk)
+  }
+  // foam on the body goes in before the hiders and the eye clip take their drawables, so the head's foam is hidden from the eyes like the head
+  const bodyFoam = createBodyFoam(THREE, {
+    root,
+    head: rig.headG as unknown as THREE_NS.Object3D,
+    upper: rig.upper as unknown as THREE_NS.Object3D,
+    forearm: rig.arms[0]!.el as unknown as THREE_NS.Object3D,
+    handR: sockets.R,
+    handL: sockets.L,
+  })
   const headHider = createHeadHider([rig.headG as unknown as THREE_NS.Object3D, ...(rig.neck ? [rig.neck as unknown as THREE_NS.Object3D] : [])])
   // the body's arms, from the shoulders: hidden from the eye when the view draws arms of its own (`AvatarViewOptions.arms`)
   const armsHider = createHeadHider(rig.arms.map((arm) => arm.g as unknown as THREE_NS.Object3D))
-  // the trunk: the upper body and the hips drawn on the figure itself (the legs are groups of their own and stay whole)
+  // the whole body below the head: the upper body, the hips drawn on the figure itself and the legs, cut alike so they meet as one body for the eye
   const hips = (rig.fig as unknown as THREE_NS.Object3D).children.filter((child) => (child as THREE_NS.Mesh).isMesh)
-  const eyeClip = createEyeClip(THREE, { roots: [rig.upper as unknown as THREE_NS.Object3D, ...hips], lensRoots: rig.legs.map((leg) => leg.g as unknown as THREE_NS.Object3D), eye: eyeSocket, front: rig.upper as unknown as THREE_NS.Object3D, behind: EYE_CLIP_BEHIND })
+  const eyeClip = createEyeClip(THREE, { roots: [rig.upper as unknown as THREE_NS.Object3D, ...hips, ...rig.legs.map((leg) => leg.g as unknown as THREE_NS.Object3D)], neck: rig.headG as unknown as THREE_NS.Object3D })
   const eyeLocal = new THREE.Vector3()
+  const baseLocal = new THREE.Vector3() // the base of the neck in the body's frame, as `update` left it (`eyeWithin`)
+  const bendAxisLocal = new THREE.Vector3(1, 0, 0) // the axis the neck bends about, in the body's frame
+  const rootInverse = new THREE.Matrix4()
+  const drawn = new THREE.Vector3()
+  const hipLocal = new THREE.Vector3() // the joint the trunk turns on (the hips), in the body's frame, as `update` left it
+  /** The eye with the neck's bend eased off by `ease` radians, in the body's frame. */
+  const easedEye = (ease: number, out: THREE_NS.Vector3): THREE_NS.Vector3 => out.copy(eyeLocal).sub(baseLocal).applyAxisAngle(bendAxisLocal, -ease).add(baseLocal)
+  const across = (point: THREE_NS.Vector3): number => Math.hypot(point.x, point.z)
   let bob = 0 // the vertical bob the gait adds to the hips target, taken off the eye by `1 - eyeBob`
   let hipWithoutBob: number | null = null // the hips' cascade run again on the target with no bob, so the bob left after smoothing can be told apart
 
   const legRestX = rig.legs.map((leg) => leg.g.position.x)
+  /**
+   * How far the hip joint stands off the cushion, measured on the drawn body: the thigh's thickness under its bone, the thigh turned forward as it sits.
+   */
+  const restingClearance = (): { sitClearance: number } => {
+    const leg = rig.legs[0]!
+    const thigh = leg.g as unknown as THREE_NS.Object3D
+    const knee = leg.kn as unknown as THREE_NS.Object3D
+    const saved = thigh.rotation.x
+    thigh.rotation.x = SIT.thigh
+    root.updateMatrixWorld(true)
+    const joint = thigh.getWorldPosition(new THREE.Vector3()).y
+    const under = new THREE.Box3()
+    thigh.traverse((node) => {
+      if (!(node as THREE_NS.Mesh).isMesh) return
+      for (let up: THREE_NS.Object3D | null = node; up && up !== thigh; up = up.parent) if (up === knee) return
+      under.expandByObject(node)
+    })
+    thigh.rotation.x = saved
+    root.updateMatrixWorld(true)
+    return { sitClearance: under.isEmpty() ? 0 : Math.max(0, joint - under.min.y) }
+  }
   /** Measured once with the body upright: trunk pivot height, leg segments, shoulder height and arm reach to the palm (Spec 012 R3). */
   const rigMeasures = (() => {
     const upper = rig.upper as unknown as THREE_NS.Object3D
@@ -338,6 +463,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     const palmPos = rightHand.localToWorld(new THREE.Vector3(0, -0.042, 0))
     return {
       hipHeight,
+      ...restingClearance(),
       hipBelowTrunk: hipHeight - hipY,
       thigh: hipY - kneeY,
       shin: kneeY - new THREE.Box3().setFromObject(shin).min.y,
@@ -346,9 +472,28 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     }
   })()
   const hipHeight = rigMeasures.hipHeight
+  const bendAxis = new THREE.Vector3(1, 0, 0)
+  /** Turns the head and the neck by `angle` about the base of the neck (positive bends forward); the next call with `-angle` takes it back off. */
+  const bendNeck = (angle: number): void => {
+    if (!neckBend || angle === 0) return
+    for (const part of [neckBend.head, neckBend.neck]) {
+      part.position.sub(neckBend.base).applyAxisAngle(bendAxis, angle).add(neckBend.base)
+      part.rotation.x += angle
+    }
+  }
+  // the neck bends at its base, where it meets the trunk (the cervical spine): the head and the neck turn about it, in the frame they both hang from
+  const neckBend = (() => {
+    const neck = rig.neck as unknown as THREE_NS.Mesh | undefined
+    const head = rig.headG as unknown as THREE_NS.Object3D
+    if (!neck || !neck.parent || neck.parent !== head.parent) return null
+    neck.geometry.computeBoundingBox()
+    const base = neck.parent.worldToLocal(neck.localToWorld(new THREE.Vector3(0, neck.geometry.boundingBox!.min.y, 0)))
+    return { base, neck, head, frame: neck.parent }
+  })()
   const legLengths = rigMeasures
   const legSide = (index: number): number => (index === 0 ? 1 : -1) // the shader's `legS`: +1 for the leg at -x (legs[0])
   let cycles = 0 // the game's `player.ph`: gait cycles
+  let nod = 0 // radians the head is bent forward on top of the pose to look down (`neckBendFor`)
   let time = 0
   let fall = 0
   let run: ClipRun | null = null
@@ -438,6 +583,72 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     }
   }
 
+  /** Both hands up on the top of the head, rubbing side to side with the item's sway (shampoo): the hands rise as the item goes above the eye. */
+  const scalpPose = (position: readonly [number, number, number]): PoseTargets => {
+    const raise = clamp((position[1] + 0.2) / 0.3, 0, 1)
+    const rub = clamp(position[0] / 0.05, -1, 1) * raise
+    return {
+      armL: -0.45 + (SCALP.arm + 0.45) * raise,
+      armLz: 0.22 + (SCALP.armZ - 0.22) * raise + 0.1 * rub,
+      elbL: -1.05 + (SCALP.elbow + 1.05) * raise,
+      armR: SCALP.arm * raise,
+      armRz: REST_ARM_Z + (-SCALP.armZ - REST_ARM_Z) * raise + 0.1 * rub,
+      elbR: -0.12 + (SCALP.elbow + 0.12) * raise,
+      headX: 0.12 * raise,
+    }
+  }
+
+  /**
+   * Soap in the shower, by where the item is: rubbed between the hands before the belly, then on the other forearm held out across the front (item to the left),
+   * then on the chest and down the belly. The pose eases in from the carry as the item leaves the hand's rest.
+   */
+  const soapingPose = (position: readonly [number, number, number]): PoseTargets => {
+    const into = clamp((0.22 - position[0]) / 0.2, 0, 1)
+    const arm = clamp((-0.12 - position[0]) / 0.08, 0, 1)
+    const torso = clamp((-0.26 - position[1]) / 0.06, 0, 1) * (1 - arm)
+    const low = clamp((-0.32 - position[1]) / 0.18, 0, 1)
+    const front = mixArms(SOAPING.hands, SOAPING.forearm, arm)
+    const washed = mixArms(front, mixArms(SOAPING.chest, SOAPING.belly, low), torso)
+    const pose = mixArms(SOAPING.rest, washed, into)
+    return { ...pose, headX: 0.25 * into }
+  }
+
+  /** A fixture used standing (`AvatarUpdate.fixture`): eased in over the first fifth and out over the last tenth of its length. */
+  const fixturePose = (fixture: AvatarFixturePose): PoseTargets => {
+    const on = clamp(Math.min(fixture.progress * 5, (1 - fixture.progress) * 10), 0, 1)
+    if (fixture.pose === 'relieve_stand') {
+      return {
+        armR: RELIEVE.arm * on,
+        armL: RELIEVE.arm * on,
+        armRz: REST_ARM_Z + (RELIEVE.armZ - REST_ARM_Z) * on,
+        armLz: -REST_ARM_Z - (RELIEVE.armZ - REST_ARM_Z) * on,
+        elbR: -0.12 + (RELIEVE.elbow + 0.12) * on,
+        elbL: -0.12 + (RELIEVE.elbow + 0.12) * on,
+        headX: RELIEVE.head * on,
+        lean: RELIEVE.lean * on,
+      }
+    }
+    const stroke = Math.sin((fixture.time / PLUNGE_STROKE_SECONDS) * TWO_PI) * on
+    const arm = (PLUNGE.arm + PLUNGE.armStroke * stroke) * on
+    const elbow = -0.12 + (PLUNGE.elbow + 0.12 + PLUNGE.elbowStroke * stroke) * on
+    const knee = (PLUNGE.knee + PLUNGE.kneeStroke * stroke) * on
+    return {
+      armR: arm,
+      armL: arm,
+      armRz: REST_ARM_Z + (PLUNGE.armZ - REST_ARM_Z) * on,
+      armLz: -REST_ARM_Z - (PLUNGE.armZ - REST_ARM_Z) * on,
+      elbR: elbow,
+      elbL: elbow,
+      lean: (PLUNGE.lean + PLUNGE.leanStroke * stroke) * on,
+      headX: PLUNGE.head * on,
+      legL: -knee / 2,
+      legR: -knee / 2,
+      kneeL: knee,
+      kneeR: knee,
+      drop: PLUNGE.drop * on - 0.03 * stroke,
+    }
+  }
+
   /** Right-hand carry and item-use poses in third person (`arms[1]` is the puppet's right arm at `-x`, `arms[0]` is the left arm at `+x`). */
   const holdingPose = (gait: number, itemUse?: AvatarItemUsePose | null): PoseTargets => {
     const bob = Math.sin(cycles * TWO_PI) * 0.05 * gait
@@ -460,6 +671,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         headX: 0.22 * reach,
       }
     }
+    if (body === 'scalp') return scalpPose(position)
+    if (body === 'body') return soapingPose(position)
     if (body === 'mouth') {
       const raise = clamp((position[1] + 0.2) / 0.22, 0, 1)
       const tilt = clamp(Math.abs(rotation[0]) / 1.22, 0, 1.15)
@@ -581,8 +794,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     }
   }
 
-  /** The knee opens until the sole reaches the floor: a low seat sends the shins forward, a high one lets them hang straight down. */
-  const sitPose = (hip: number): PoseTargets => {
+  /** The hip joint over a cushion `surface` metres above the feet; the knee opens until the sole reaches the floor: a low seat sends the shins forward, a high one lets them hang straight down. */
+  const sitPose = (surface: number, recline = 0): PoseTargets => {
+    const hip = surface + legLengths.sitClearance
     const knee = hip - legLengths.hipBelowTrunk - legLengths.thigh * Math.cos(SIT.thigh)
     const shinFromVertical = Math.acos(clamp(knee / legLengths.shin, 0, 1))
     const bend = -SIT.thigh - shinFromVertical
@@ -591,7 +805,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     legR: SIT.thigh,
     kneeL: bend,
     kneeR: bend,
-    lean: SIT.lean,
+    lean: SIT.lean - recline,
     drop: hip - hipHeight,
     armR: SIT.arm,
     armL: SIT.arm,
@@ -602,11 +816,40 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     }
   }
   const liePose = (): PoseTargets => ({ legL: 0, legR: 0, kneeL: LIE.knee, kneeR: LIE.knee, lean: 0, drop: 0, armR: 0, armL: 0, armRz: LIE.armZ, armLz: -LIE.armZ, elbR: LIE.elbow, elbL: LIE.elbow })
-  /** Face up, the pelvis `hip` metres above the feet: a quarter turn about the hip, head toward -z. */
-  const layBody = (hip: number): void => {
-    tilt.rotation.set(-Math.PI / 2, 0, 0, 'XYZ')
-    const pivot = new THREE.Vector3(0, hipHeight, 0).applyEuler(tilt.rotation)
-    tilt.position.set(0, hip, 0).sub(pivot)
+  /**
+   * Lying face up, how far the trunk pivot stands off the mattress: the lie pose put on the drawn body once, at build (the body still at the origin), and the
+   * lowest point of its back, the head and the heels included, measured behind the pivot.
+   */
+  const lieClearance = ((): number => {
+    const saved = readPose()
+    animator.setPose(rig, liePose())
+    root.updateMatrixWorld(true)
+    const back = new THREE.Box3().setFromObject(body)
+    animator.setPose(rig, saved as PoseTargets)
+    root.updateMatrixWorld(true)
+    return back.isEmpty() ? 0 : Math.max(0, -back.min.z)
+  })()
+  /**
+   * Face up on a mattress `surface` metres above the feet, `lay` of the way (0 still seated, 1 flat): a turn about the hip, head toward -z. The pivot is the hip where
+   * the seated pose left it, and it goes down to the pelvis over the mattress as the body lies back.
+   */
+  const layBody = (surface: number, lay: number): void => {
+    tilt.rotation.set((-Math.PI / 2) * lay, 0, 0, 'XYZ')
+    const seated = surface + legLengths.sitClearance
+    const flat = surface + lieClearance
+    const drop = (seated - hipHeight) * (1 - lay)
+    const pivot = new THREE.Vector3(0, hipHeight + drop, 0).applyEuler(tilt.rotation)
+    tilt.position.set(0, seated + (flat - seated) * lay, 0).sub(pivot)
+  }
+  /** The pose of a seat `progress` of the way from the pose the body has now (on its feet) to the seated one; lying sits for the first half and lies back in the second. */
+  const seatPose = (seat: NonNullable<AvatarUpdate['seat']>): { pose: PoseTargets; lay: number } => {
+    const progress = clamp(seat.progress ?? 1, 0, 1)
+    const sitting = sitPose(seat.surface, seat.recline)
+    const lay = seat.pose === 'lie' ? clamp(progress * 2 - 1, 0, 1) : 0
+    const toward = seat.pose === 'lie' ? blendPose(sitting, { ...liePose(), drop: 0 }, lay) : sitting
+    if (seat.pose === 'lie' && lay > 0) return { pose: { ...toward, drop: (sitting.drop ?? 0) * (1 - lay) }, lay }
+    const reach = seat.pose === 'lie' ? clamp(progress * 2, 0, 1) : progress
+    return { pose: blendPose(STANDING_POSE, toward, reach), lay }
   }
 
   const placeBody = (progress: number, forward?: boolean): void => {
@@ -662,6 +905,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     root,
     rig,
     heightMetres,
+    sex: spec.fem === true ? 'female' : 'male',
     colors,
     three: THREE,
     get playing() {
@@ -669,6 +913,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     },
     update(dt, state = {}) {
       armReach.restore()
+      bodyFoam.update(state.foam)
+      bendNeck(-nod)
       const speed = state.speed ?? 0
       const moving = speed >= 0.05 // the game: `spd < 0.05 ? 0 : walkCad(spd)`
       const down = !!state.down
@@ -678,6 +924,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       profile.arm = (running ? 0.55 : WALK_ARM) * gait
       profile.bob = (running ? RUN_BOB : WALK_BOB) * gait * heightScale
       time = cycles / (walkCadence(Math.max(speed, 0)) * (running ? 1.3 : 1))
+      // the trunk's lean starts each update at rest: the gait writes no lean, so the lean of a pose left behind (a crouch, a seat) would stay on the standing body
+      rig.upper.rotation.x = rig.leanBase
       animator.animate(body, time, { speed, height: heightScale })
       bob = rig.fig.position.y - rig.dropBase
       fall = fallSeconds <= 0 ? (down ? 1 : 0) : clamp(fall + (down ? dt : -dt) / fallSeconds, 0, 1)
@@ -687,7 +935,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         animator.setPose(rig, downPose())
         bob = rig.fig.position.y - rig.dropBase
       } else if (seat) {
-        animator.setPose(rig, seat.pose === 'lie' ? liePose() : sitPose(seat.hip))
+        animator.setPose(rig, seatPose(seat).pose)
         bob = 0
       }
       else {
@@ -699,7 +947,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
           animator.setPose(rig, crouchPose(gait))
           bob = rig.fig.position.y - rig.dropBase - CROUCH.drop * heightScale
         }
-        if (state.push) animator.setPose(rig, pushingPose(state.push))
+        if (state.fixture) animator.setPose(rig, fixturePose(state.fixture))
+        else if (state.push) animator.setPose(rig, pushingPose(state.push))
         else if (state.door) animator.setPose(rig, doorPose(state.door))
         else if (state.armed) animator.setPose(rig, armed(state.pitch ?? 0, gait, state.hip ?? 0))
         else if (state.holding || state.itemUse) animator.setPose(rig, holdingPose(gait, state.itemUse))
@@ -712,13 +961,19 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
           })
         }
       }
-      if (seat?.pose === 'lie') layBody(seat.hip)
+      const lay = seat?.pose === 'lie' ? clamp((seat.progress ?? 1) * 2 - 1, 0, 1) : 0
+      if (seat && lay > 0) layBody(seat.surface, lay)
       else placeBody(fall, state.fallForward)
       const clipDt = dt * (state.clipRate ?? 1)
       stepClip(clipDt, down, Boolean(state.crouch || seat))
       const cascadeDt = run && !run.clip.loop ? clipDt * clipCascade : dt
       const targetWithoutBob = rig.fig.position.y - bob
       if (smooth) animator.cascade(rig, cascadeDt)
+      // looking down the head bends forward on the neck, as a person's does to see their own body: on top of the pose, smoothed like the head, taken off again
+      // at the start of the next update so the pose and its smoothing never carry it
+      const nodTarget = neckBend && !down && lay === 0 ? neckBendFor(state.pitch ?? 0) : 0
+      nod = smooth ? stepCascade(nod, nodTarget, dt, 'head') : nodTarget
+      bendNeck(nod)
       hipWithoutBob = smooth && hipWithoutBob !== null ? stepCascade(hipWithoutBob, targetWithoutBob, cascadeDt, 'hip') : targetWithoutBob
       bob = rig.fig.position.y - hipWithoutBob
       // the hands close for a punch and open for a shove, whatever the clip is called (a combo has a jab, a cross, a hook, an uppercut); a clip with no impact,
@@ -730,7 +985,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         const holdRight = isRight && (!!state.holding || !!state.itemUse)
         const holdLeft = !isRight && (state.itemUse?.id === 'open' || state.itemUse?.id === 'close' || state.itemUse?.gripL !== undefined || state.itemUse?.body === 'two_hands')
         const grip =
-          !isRight && state.itemUse?.gripL !== undefined
+          state.fixture?.pose === 'plunge'
+            ? 1.22
+            : !isRight && state.itemUse?.gripL !== undefined
             ? 1.22 * state.itemUse.gripL
             : blow === 'punch'
             ? 1.4
@@ -748,10 +1005,45 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       root.updateMatrixWorld(true)
       root.worldToLocal(eyeSocket.getWorldPosition(eyeLocal))
       eyeLocal.y -= (1 - eyeBob) * bob
+      // what `eyeWithin` draws the eye back along: the base of the neck and the axis it bends about, in the body's frame
+      if (neckBend) {
+        root.worldToLocal(neckBend.frame.localToWorld(baseLocal.copy(neckBend.base))).y -= (1 - eyeBob) * bob
+        bendAxisLocal.set(1, 0, 0).transformDirection(neckBend.frame.matrixWorld).transformDirection(rootInverse.copy(root.matrixWorld).invert())
+      }
+      root.worldToLocal((rig.upper as unknown as THREE_NS.Object3D).getWorldPosition(hipLocal))
     },
     eye(out = new THREE.Vector3()) {
       root.updateWorldMatrix(true, false)
       return root.localToWorld(out.copy(eyeLocal))
+    },
+    eyeWithin(ahead, out = new THREE.Vector3()) {
+      root.updateWorldMatrix(true, false)
+      if (across(eyeLocal) <= ahead) return root.localToWorld(out.copy(eyeLocal))
+      const bent = neckBend ? nod : 0
+      const straight = easedEye(bent, drawn)
+      if (across(straight) <= ahead) {
+        // part of the bend comes off: the least that brings the eye that close
+        let low = 0
+        let high = bent
+        for (let i = 0; i < 24; i++) {
+          const middle = (low + high) / 2
+          if (across(easedEye(middle, drawn)) <= ahead) high = middle
+          else low = middle
+        }
+        return root.localToWorld(easedEye(high, out))
+      }
+      // the neck straight, the back straightens: the eye turns back about the hips, keeping its height over the trunk, at most until it stands over them
+      const lean = Math.atan2(straight.z - hipLocal.z, straight.y - hipLocal.y)
+      const leanedBack = (angle: number, into: THREE_NS.Vector3): THREE_NS.Vector3 => into.copy(straight).sub(hipLocal).applyAxisAngle(bendAxisLocal, -angle).add(hipLocal)
+      if (lean <= 0 || across(leanedBack(lean, out)) >= ahead) return root.localToWorld(leanedBack(Math.max(0, lean), out))
+      let low = 0
+      let high = lean
+      for (let i = 0; i < 24; i++) {
+        const middle = (low + high) / 2
+        if (across(leanedBack(middle, out)) <= ahead) high = middle
+        else low = middle
+      }
+      return root.localToWorld(leanedBack(high, out))
     },
     setView: (mode, camera, viewOptions) => {
       headHider.setView(mode, camera)
@@ -771,7 +1063,11 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     hand: (side) => sockets[side],
     slot: (name) => slots[name],
     shoulder: (side) => armOf[side].g as unknown as THREE_NS.Object3D,
+    reached: (side) => (asked[side] ? armReach.handPose(side) : null),
+    armLength: (side) => armReach.length(side),
     reach(targets, view) {
+      asked.R = !!targets?.R
+      asked.L = !!targets?.L
       // a clip that drives the arms (a punch) keeps them; one that leaves them (`body`: a shovel's dig) lets the hands stay on the tool
       if ((run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return
       root.updateMatrixWorld(true)
@@ -794,6 +1090,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         hand.fingers[1]!.rotation.z = -hand.side * k * 1.1
       }
     },
+    foam: () => bodyFoam.shown(),
     on(_type, listener) {
       listeners.add(listener)
       return () => void listeners.delete(listener)
@@ -801,6 +1098,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     dispose() {
       run = null
       listeners.clear()
+      bodyFoam.dispose()
       body.traverse((object) => {
         const mesh = object as THREE_NS.Mesh
         mesh.geometry?.dispose()

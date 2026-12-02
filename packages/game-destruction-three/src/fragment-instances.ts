@@ -45,7 +45,7 @@ const BATCHED_MASK = 1 << BATCHED_LAYER
  * keep the batch's mask as the one to give back, and it would vanish when it lands.
  */
 export const isInstanceable = (mesh: THREE_NS.Mesh): boolean =>
-  !Array.isArray(mesh.material) && !mesh.material.transparent && mesh.children.length === 0 && (mesh.layers.mask & BATCHED_MASK) === 0
+  !Array.isArray(mesh.material) && !mesh.material.transparent && mesh.children.length === 0 && (mesh.layers.mask & BATCHED_MASK) === 0 && mesh.geometry.userData.fragmentOwn !== true
 
 const keyOf = (geometry: THREE_NS.BufferGeometry, material: THREE_NS.Material): string => `${geometry.uuid}|${material.uuid}`
 

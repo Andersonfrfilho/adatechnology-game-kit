@@ -1,0 +1,86 @@
+{
+  "$comment": "Use effects of the kit itself, merged after the rules read from the team's game (build-use-effects.ts): `params` adds to an effect of the game (the hand use a host plays for it), `added` puts an effect the game does not have right after the effect named in `after`.",
+  "params": {
+    "clean_wound": {
+      "clip": "apply_dressing"
+    },
+    "toggle_light": {
+      "clip": "toggle_flashlight"
+    }
+  },
+  "added": [
+    {
+      "after": "clean_wound",
+      "effect": {
+        "id": "wash",
+        "effect": "wash",
+        "consumes": false,
+        "items": [
+          "soap",
+          "shampoo",
+          "toothpaste",
+          "toothbrush",
+          "deodorant",
+          "towel"
+        ]
+      }
+    },
+    {
+      "after": "toggle_light",
+      "effect": {
+        "id": "ignite",
+        "effect": "ignite",
+        "consumes": false,
+        "items": [
+          "lighter"
+        ],
+        "params": {
+          "clip": "light_lighter"
+        }
+      }
+    },
+    {
+      "after": "ignite",
+      "effect": {
+        "id": "radio_call",
+        "effect": "radio_call",
+        "consumes": false,
+        "items": [
+          "portable_radio",
+          "walkie_talkies"
+        ],
+        "params": {
+          "clip": "use_radio"
+        }
+      }
+    },
+    {
+      "after": "radio_call",
+      "effect": {
+        "id": "turn_key",
+        "effect": "turn_key",
+        "consumes": false,
+        "category": [
+          "keys"
+        ],
+        "params": {
+          "clip": "turn_key"
+        }
+      }
+    },
+    {
+      "after": "turn_key",
+      "effect": {
+        "id": "eat_with_cutlery",
+        "effect": "eat_with",
+        "consumes": false,
+        "items": [
+          "cutlery"
+        ],
+        "params": {
+          "clip": "eat_with_cutlery"
+        }
+      }
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 [
   {
     "id": "steel",
+    "splitForm": "sheets",
     "density": 7850,
     "hpPerKg": 400,
     "penetration": 110,
@@ -34,7 +35,57 @@
       "elasticGPa": 200,
       "absorbed": 0.2
     },
-    "failureMPa": 250
+    "failureMPa": 250,
+    "tension": {
+      "elasticGPa": 200,
+      "ultimateMPa": 400
+    },
+    "elastic": {
+      "alongGPa": 200,
+      "shearGPa": 77
+    }
+  },
+  {
+    "id": "spring_steel",
+    "density": 7850,
+    "hpPerKg": 900,
+    "penetration": 110,
+    "penetrationClass": "steel",
+    "penetrationScale": 1.3,
+    "ductility": 0.95,
+    "fracture": "none",
+    "damageScale": {
+      "slash": 0.1,
+      "blunt": 0.8
+    },
+    "hitDebris": "sparks",
+    "breakDebris": "sparks",
+    "ricochetDeg": 20,
+    "thermal": {
+      "meltC": 1450,
+      "meltRate": 0.05,
+      "conductivity": 0.5,
+      "heatCapacity": 3
+    },
+    "visual": {
+      "glows": true
+    },
+    "tags": [
+      "metal",
+      "conductive",
+      "spring"
+    ],
+    "compressive": 2000000,
+    "bending": {
+      "yieldMPa": 1200,
+      "elasticGPa": 200,
+      "absorbed": 0.2
+    },
+    "failureMPa": 1400,
+    "elastic": {
+      "alongGPa": 200,
+      "shearGPa": 77
+    }
   },
   {
     "id": "cast_iron",
@@ -74,6 +125,7 @@
   },
   {
     "id": "aluminium",
+    "splitForm": "sheets",
     "density": 2700,
     "hpPerKg": 250,
     "penetration": 60,
@@ -101,10 +153,19 @@
       "conductive"
     ],
     "compressive": 800000,
-    "failureMPa": 90
+    "failureMPa": 90,
+    "tension": {
+      "elasticGPa": 69,
+      "ultimateMPa": 170
+    },
+    "elastic": {
+      "alongGPa": 69,
+      "shearGPa": 26
+    }
   },
   {
     "id": "copper",
+    "splitForm": "sheets",
     "density": 8960,
     "hpPerKg": 300,
     "penetration": 70,
@@ -132,7 +193,11 @@
       "conductive"
     ],
     "compressive": 1000000,
-    "failureMPa": 70
+    "failureMPa": 70,
+    "tension": {
+      "elasticGPa": 117,
+      "ultimateMPa": 250
+    }
   },
   {
     "id": "wood_soft",
@@ -179,7 +244,12 @@
         "tearJoules": 60
       }
     },
-    "failureMPa": 40
+    "failureMPa": 40,
+    "elastic": {
+      "alongGPa": 12.3,
+      "acrossGPa": 1.17,
+      "shearGPa": 1.0
+    }
   },
   {
     "id": "wood_hard",
@@ -230,7 +300,12 @@
       "elasticGPa": 12,
       "absorbed": 0.3
     },
-    "failureMPa": 80
+    "failureMPa": 80,
+    "elastic": {
+      "alongGPa": 12,
+      "acrossGPa": 1.42,
+      "shearGPa": 1.02
+    }
   },
   {
     "id": "plywood",
@@ -279,7 +354,11 @@
         "tearJoules": 80
       }
     },
-    "failureMPa": 40
+    "failureMPa": 40,
+    "elastic": {
+      "alongGPa": 6.96,
+      "shearGPa": 0.44
+    }
   },
   {
     "id": "mdf",
@@ -326,7 +405,11 @@
         "tearJoules": 20
       }
     },
-    "failureMPa": 25
+    "failureMPa": 25,
+    "elastic": {
+      "alongGPa": 3.0,
+      "shearGPa": 0.8
+    }
   },
   {
     "id": "glass",
@@ -362,7 +445,11 @@
       "brittle"
     ],
     "compressive": 100000,
-    "failureMPa": 45
+    "failureMPa": 45,
+    "elastic": {
+      "alongGPa": 70,
+      "shearGPa": 29
+    }
   },
   {
     "id": "tempered_glass",
@@ -397,7 +484,11 @@
     "damageScale": {
       "shelter": 3
     },
-    "failureMPa": 120
+    "failureMPa": 120,
+    "elastic": {
+      "alongGPa": 70,
+      "shearGPa": 29
+    }
   },
   {
     "id": "ceramic",
@@ -419,6 +510,9 @@
       "conductivity": 0.1,
       "heatCapacity": 1.5,
       "thermalShockC": 200
+    },
+    "visual": {
+      "innerColor": 13148794
     },
     "tags": [
       "ceramic",
@@ -574,6 +668,7 @@
   },
   {
     "id": "plastic",
+    "splitForm": "plates",
     "density": 1100,
     "hpPerKg": 60,
     "penetration": 8,
@@ -608,6 +703,7 @@
   },
   {
     "id": "rubber",
+    "splitForm": "strips",
     "density": 1100,
     "hpPerKg": 80,
     "penetration": 12,
@@ -640,6 +736,7 @@
   },
   {
     "id": "fabric",
+    "splitForm": "strips",
     "density": 400,
     "hpPerKg": 20,
     "penetration": 0.8,
@@ -673,7 +770,17 @@
       "flammable"
     ],
     "compressive": 500,
-    "failureMPa": 20
+    "failureMPa": 20,
+    "hits": {
+      "slash": {
+        "tear": "strips",
+        "tearJoules": 30
+      },
+      "blunt": {
+        "tear": "strips",
+        "tearJoules": 150
+      }
+    }
   },
   {
     "id": "foam",
@@ -681,7 +788,9 @@
     "hpPerKg": 15,
     "penetration": 0.5,
     "ductility": 0.7,
+    "cellular": true,
     "fracture": "tear",
+    "splitForm": "granules",
     "fragmentSize": [
       0.03,
       0.15
@@ -699,19 +808,33 @@
       "burnRate": 0.09,
       "conductivity": 0.02,
       "heatCapacity": 0.5,
-      "smoke": "black"
+      "smoke": "black",
+      "meltC": 200,
+      "meltRate": 0.08
     },
     "visual": {
-      "charColor": 855309
+      "charColor": 855309,
+      "innerColor": 14271631
     },
     "tags": [
       "fabric",
       "flammable"
     ],
-    "compressive": 100
+    "compressive": 100,
+    "hits": {
+      "ballistic": {
+        "tear": "lumps",
+        "tearJoules": 250
+      },
+      "slash": {
+        "tear": "lumps",
+        "tearJoules": 60
+      }
+    }
   },
   {
     "id": "leather",
+    "splitForm": "strips",
     "density": 900,
     "hpPerKg": 50,
     "penetration": 4,
@@ -748,6 +871,7 @@
   },
   {
     "id": "paper",
+    "splitForm": "strips",
     "density": 700,
     "hpPerKg": 8,
     "penetration": 0.3,

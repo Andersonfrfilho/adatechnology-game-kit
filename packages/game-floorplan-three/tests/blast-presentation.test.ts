@@ -37,7 +37,16 @@ const BLAST_RADIUS = 6
 // Recorded again on the merge with the moulded members, pier and pillar corners of main: both changes meet in the blast
 // Recorded again when the world came to solve the structure once per operation: every detach comes at the end of the blast, with the groups it left; every part ends as it did
 // Recorded again when the furniture kept room for its doors and drawers, the nightstands went beside the bed and the lights and curtains stopped hanging into what stands under them: the house blown up holds other pieces
-const RECORDED_BLAST_OUTCOME = 'd3c51dd1bafd07df54d1389fe7c23e0bcbffa4ed'
+// Recorded again when a band of a member whose blocks a blast took out all round came to be cut there (`knockOutUnits`), letting go of what stood on it as the
+// shots' cut always did and leaving it on the steel across the cut (a `yield` hinge)
+// Recorded again when trim held by its back on what carries it (the outer baseboard's tiles, the floor tiles) came to break where it is struck, by the pieces
+// of its material, instead of as a whole tile: the blast takes the stretch of tile where it breaks the wall behind it
+// Recorded again when a blast came to drive the units it breaks out of the far side of the wall (not along it from the point it struck), each one without its mortar joint
+// Recorded again when a ceramic covering came to shatter off the piece a round lands on, and a bonded plate to break by its own resistance (the floor's paving)
+// Recorded again when a concrete slab came to be cast as blocks over its steel (`CAGED_ROLES`), so the blast opens it where it reaches instead of wearing the whole panel
+// Recorded again when desks came to have a drawer and hampers and water tanks a lid the hand lifts (the house holds other pieces)
+// Recorded again when the roof came to be laid in patches up the slope, its drawn timber to rest on the timber under it, and a blast to loosen only the joints near it
+const RECORDED_BLAST_OUTCOME = '1ea9fc856af880360abf2bef3c3c3eeceb123444'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

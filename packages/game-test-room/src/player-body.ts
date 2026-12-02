@@ -5,7 +5,11 @@ import type { BodyId, Layer, PhysicsServices, Quat } from '@adatechnology/game-p
 import { PLAYER_MASS_KG, PLAYER_WALK_PUSH_NEWTONS, createWalker, footRestHeight } from '@adatechnology/game-player'
 import type { Walker, WalkerStance } from '@adatechnology/game-player'
 
-import { LANDING_MIN_SPEED, PLAYER_RADIUS, SLAM_MIN_SPEED, createBlockedTest } from './locomotion'
+import type { GroundTileInfo } from '@adatechnology/game-destruction-three'
+
+import { createFallWatch } from './fall-watch'
+import type { FallReport } from './fall-watch'
+import { LANDING_MIN_SPEED, PLAYER_RADIUS, SLAM_MIN_SPEED, createBlockedTest, stepOut } from './locomotion'
 import type { Locomotion, LocomotionContext } from './locomotion'
 
 /** What the engine path needs: the physics services of the room's loop and the numbers of the body. */
@@ -19,6 +23,17 @@ export interface EngineBody {
   readonly mass?: number
   /** The most (N) the walk pushes what is in the way with, default `PLAYER_WALK_PUSH_NEWTONS`. */
   readonly pushNewtons?: number
+  /** The watch on the feet (`fall-watch.ts`): told once when they go `FALL_WATCH_DEPTH` under the floor, with what the body stood on. */
+  readonly fall?: FallWatchHost
+}
+
+/** What the room lends the watch on the feet. */
+export interface FallWatchHost {
+  report(report: FallReport): void
+  /** The engine's ground tile under (x, z). */
+  tileAt?(x: number, z: number): GroundTileInfo | null
+  /** Fixed steps of the last frame and the seconds dropped since start. */
+  frame?(): { readonly substeps: number; readonly droppedSeconds: number }
 }
 
 const STANDING_HEIGHT = 1.8
@@ -46,7 +61,7 @@ type Slam = { readonly speed: number; readonly x: number; readonly z: number }
  */
 export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine: EngineBody): Locomotion => {
   const { loop, world } = engine.services
-  const { blocked: blockedTest } = createBlockedTest(o)
+  const { blocked: blockedTest, obstructed: obstructedTest, outside } = createBlockedTest(o)
   const inVehicle: BodyId[] = []
   /** A car's bodies stop the walker's own capsule here, not the walker's sweeps (a car does not stop on its `agent` shadow, so the sweeps ignore it): the capsule at the wanted place meets one. */
   const meetsVehicle = (x: number, z: number, feet: number): boolean => world.overlapShape(STANDING_CAPSULE, [x, feet + PROBE_LIFT + STANDING_CAPSULE.halfHeight + STANDING_CAPSULE.radius, z], NO_ROTATION, inVehicle, { layers: VEHICLE_LAYER }) > 0
@@ -90,6 +105,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       beforeStep: (h) => {
         if (walker.parked) return
         walker.read(now)
+        watchFeet(h)
         if (!revertIfInside(h)) observeStep(h)
         if (wantX === 0 && wantZ === 0) return walker.setIntent(0, 0)
         const feet = now[1] as number
@@ -115,6 +131,35 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
   walker.drawn(0, drawn)
   lastStep.set(now)
   lastFree.set(now)
+
+  const fallWatch = engine.fall ? createFallWatch() : null
+  const groundRead = new Float64Array(7)
+  /** The feet against the floor before the step is judged (`fall-watch.ts`): what the body stood on is read only when they went under it. */
+  const watchFeet = (h: number): void => {
+    const host = engine.fall
+    if (!host || !fallWatch) return
+    const x = now[0] as number
+    const z = now[2] as number
+    const floor = floorAt(x, z)
+    const under = floor - (now[1] as number)
+    if (!fallWatch.shouldTell(under)) return
+    const standsOn = world.readCharacterGround(walker.id, groundRead)
+    const frame = host.frame?.() ?? null
+    host.report({
+      depth: under,
+      feet: [x, now[1] as number, z],
+      floor,
+      supported: walker.supported(),
+      stance: walker.stance,
+      knocked: inKnock,
+      verticalSpeed: ((now[1] as number) - (lastStep[1] as number)) / h,
+      step: h,
+      ground: standsOn ? { user: groundRead[6] as number, normalY: groundRead[1] as number, velocityY: groundRead[4] as number } : null,
+      tile: host.tileAt?.(x, z) ?? null,
+      substeps: frame?.substeps ?? null,
+      droppedSeconds: frame?.droppedSeconds ?? null,
+    })
+  }
 
   /**
    * What the world has no body for stops the feet where they were free: a throw or a slide that ended inside it goes back (the speed that went in is a slam). True when it went back.
@@ -297,7 +342,12 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       held = value
       sync()
     },
-    canStand: (x, z) => !blockedAt(x, z, PLAYER_RADIUS, feetNow()[1] as number, 'all'),
+    // the arena's edge keeps a body inside the arena: one that stands beyond it already (an area laid outside: a proving ground) is held by what is in its way only
+    canStand: (x, z) => {
+      const feet = feetNow()[1] as number
+      if (outside(x, z) && !outside(now[0] as number, now[2] as number)) return false
+      return !(obstructedTest(x, z, PLAYER_RADIUS, feet, 'all') || meetsVehicle(x, z, feet))
+    },
     moveBy(dx, dz) {
       if (dx === 0 && dz === 0) return
       if (walker.parked) {
@@ -308,13 +358,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       wish.z += dz
       walker.read(now)
       const feet = now[1] as number
-      const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (PLAYER_RADIUS / 3)))
-      let x = now[0] as number
-      let z = now[2] as number
-      for (let i = 0; i < steps; i++) {
-        if (!blockedAt(x + dx / steps, z, PLAYER_RADIUS, feet, 'all')) x += dx / steps
-        if (!blockedAt(x, z + dz / steps, PLAYER_RADIUS, feet, 'all')) z += dz / steps
-      }
+      const [x, z] = stepOut({ blocked: (bx, bz, radius) => blockedAt(bx, bz, radius, feet, 'all'), outside }, [now[0] as number, now[2] as number], dx, dz)
       walker.teleport([x, feet, z])
       resync()
     },

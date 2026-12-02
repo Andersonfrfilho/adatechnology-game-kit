@@ -772,6 +772,16 @@ export function createFluids(options: FluidOptions = {}): FluidWorld {
       return out
     },
 
+    decant(id, liters) {
+      const c = containers.get(id)
+      if (!c || c.closed || c.liters <= 1e-6 || !(liters > 0)) return 0
+      const amount = Math.min(liters, c.liters)
+      removeLiters(c, amount)
+      refreshLevel(c)
+      settle(c)
+      return amount
+    },
+
     drink(id, liters, options) {
       const c = containers.get(id)
       const def = c ? defOf(c) : null

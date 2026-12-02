@@ -1,4 +1,4 @@
-import type { DestructionEvent, DestructionWorld, Hit, MaterialDef, ObjectState, PartState, Quat, Vec3 } from '@adatechnology/game-destruction'
+import type { DestructionEvent, DestructionWorld, Hit, MaterialDef, ObjectState, PartState, Quat, SurfaceLayer, Vec3 } from '@adatechnology/game-destruction'
 
 export function mat(id: string, extra: Partial<MaterialDef> = {}): MaterialDef {
   return {
@@ -104,11 +104,25 @@ export class FakeWorld {
     return (this.objects.get(id)?.parts ?? []).filter((p) => this.anchored.has(p.id) && p.status !== 'broken').map((p) => p.id)
   }
 
+  /** The fake has no frame to solve: furniture in it settles by the balance rules. */
+  assemblyFlex(): null {
+    return null
+  }
+
   /** Objects a test says are fixed where they were laid (`DestructibleSpec.fixed`). */
   fixed = new Set<string>()
 
+  setSurfaceTracer(): void {}
+
   fixedInPlace(id: string): boolean {
     return this.fixed.has(id) && this.anchoredParts(id).length > 0
+  }
+
+  /** Coats a test gives a part (`PartSpec.layers`), by `object/part`. */
+  coats = new Map<string, SurfaceLayer[]>()
+
+  layers(id: string, partId: string): readonly SurfaceLayer[] {
+    return this.coats.get(`${id}/${partId}`) ?? []
   }
 
   part(id: string, partId: string): PartState | null {

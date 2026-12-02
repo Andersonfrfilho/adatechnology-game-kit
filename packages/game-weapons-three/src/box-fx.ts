@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import type { GunshotSpace } from './audio/gunshot'
 import { FIRST_PERSON_LAYER } from '@adatechnology/game-contracts'
-import type { EffectSink, HandPose, HandTargets, HostEvent, HostTool, MuzzlePose, ToolHand } from '@adatechnology/game-contracts'
+import type { EffectSink, HandPose, HandSeat, HandTargets, HoldFrame, HostEvent, HostTool, MuzzlePose, ToolHand } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
 import type { LightBudget, RenderPools } from '@adatechnology/game-render-three'
 import { createRng, muzzleEnergy } from '@adatechnology/game-weapons'
@@ -9,10 +9,11 @@ import type { Arsenal, WeaponDef } from '@adatechnology/game-weapons'
 import type { CuePlayed, WeaponAudio } from './audio'
 import type { SoundProfile } from './audio/reload-sounds'
 import { createLayers } from './fx/layers'
+import { EJECT_SCATTER, ejectDirection } from './models/eject-port'
 import type { FxLayers } from './fx/layers'
 import type { AttachmentModelRegistry, LaserRaycast } from './models/attachments/types'
 import { IN_HAND_NODE_NAME } from './laser-raycast'
-import { BODY_HOLD, createEyeFrame, placeOnBody, placeStowed } from './fx/body-hold'
+import { BODY_HOLD, createEyeFrame, placeOnBody, placeStowed, reachScale } from './fx/body-hold'
 import { placeInView, toWorldLens, VIEW_HOLD } from './fx/view-hold'
 import { holdOfProp, oneHandHold, targetsOf } from './fx/hand-hold'
 import type { Hold } from './fx/hand-hold'
@@ -22,7 +23,7 @@ import type { ItemModels } from './item-models'
 import { BODY_ACTIONS } from './props'
 import { buildWeaponModel } from './weapon-item-model'
 
-/** How far from the shoulder pocket of the body (`bodyHold`) the hand reaches with a tool in a blow, metres. */
+/** How far from the shoulder pocket of the body (`bodyHold`) the hand reaches with a tool in a blow, metres of a grown body (scaled by the body's arm reach, `reachScale`). */
 const TOOL_REACH = 0.47
 
 export interface WeaponFxOptions {
@@ -63,9 +64,11 @@ export interface WeaponFxOptions {
   /** Where the world is (distance from a point along a direction to the first surface, or null): the weapon in the hands comes back from a wall it would go through. */
   contact?: LaserRaycast
   /** Where the body holds the tool (`ModuleHost.holdFrame`): third person draws it there at its real size. */
-  bodyHold?: () => HandPose | null
+  bodyHold?: () => HoldFrame | null
+  /** The places of the body (`ModuleHost.bodySlot`): a pack the body wears (the tanks of a flamethrower) hangs on its `back` while the gun is in the hands. */
+  bodySlot?: (slot: string) => HandPose | null
   /** Where the body holds a tool in the left hand (`ModuleHost.holdFrame('L')`), for the left hand's weapon with a weapon in each hand; without it, a body's left shoulder under the eye. */
-  leftBodyHold?: () => HandPose | null
+  leftBodyHold?: () => HoldFrame | null
   /** Whether the view is the player's own eye: the gallery's guns are then framed in the view (`VIEW_HOLD`) instead of held on the body. */
   firstPerson?: () => boolean
   /** The lens the host draws the first-person layer with (`ModuleHost.setViewmodelFov`): the gun in the hands sets the one of its family, and null when it leaves the view. */
@@ -99,6 +102,8 @@ export interface BoxFx {
   readonly inHand: string | null
   /** Where the hands take the prop now (world space): the right around its handle, the left under the barrel of a long gun; null with nothing in the hands. */
   handTargets(): HandTargets | null
+  /** The hands as the arms really took them (`HandSeat` of game-contracts): a tool rigid in the hand (a blade, a club, a spanner) goes with its hand; an aimed one keeps its aim. */
+  seat(reached: Parameters<HandSeat>[0]): boolean
   /** Where the other hand goes to change this tool's magazine with a tool in each hand; the props have no magazine well drawn: null. */
   supportTarget(): HandPose | null
   /** The front end of the tool in the hands (world space) where its shot, flame or foam leaves, and the way it points; null for a tool with none (a blade, a bare hand). This presentation draws no muzzle flash. */
@@ -111,6 +116,10 @@ export interface BoxFx {
   dispose(): void
 }
 
+/** Tools that sit rigid in the fist and are not aimed: the hand that holds one decides where it is, so it never turns loose in a hand the arm could not turn all the way. */
+const RIGID_IN_HAND: ReadonlySet<string> = new Set(['melee', 'tool'])
+/** A hand this close to its grip (m, radians) is on it: the tool stays and the arms are not asked again. */
+const SEAT_STILL = { distance: 1e-4, angle: 1e-4 } as const
 /** Weapons that throw the spent case out on every shot. Revolvers keep them in the cylinder; break-actions open on reload. */
 const EJECTS_ON_SHOT = new Set(['pistol', 'smg', 'carbine', 'rifle', 'sniper', 'shotgun'])
 /** What leaves from the front end of the tool: a shot, a flame, a jet of heat, the foam of an extinguisher. */
@@ -178,14 +187,16 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     hand.position.add(v.set(at.offset[0], at.offset[1], at.offset[2]).applyQuaternion(frame))
   }
   /** On the body a motion never takes the grip farther from the shoulder than the arm reaches, so the hand stays on the tool through the whole blow. */
-  const keepInReach = (shoulder: readonly [number, number, number]): void => {
+  const keepInReach = (body: HoldFrame): void => {
+    const shoulder = body.position
+    const reach = TOOL_REACH * reachScale(body)
     const anchor = heldAnchor(heldHold())
     if (!anchor) return
     hand.updateMatrixWorld(true)
     const away = anchor.part.localToWorld(gripAfter.copy(anchor.offset)).sub(gripBefore.set(shoulder[0], shoulder[1], shoulder[2]))
     const distance = away.length()
-    if (distance <= TOOL_REACH) return
-    hand.position.sub(away.multiplyScalar(1 - TOOL_REACH / distance))
+    if (distance <= reach) return
+    hand.position.sub(away.multiplyScalar(1 - reach / distance))
     hand.updateMatrixWorld(true)
   }
   let dip = 0
@@ -202,6 +213,8 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const q = new THREE.Quaternion()
   const bodyFrame = new THREE.Quaternion()
   const q2 = new THREE.Quaternion()
+  const seatTurn = new THREE.Quaternion()
+  const seatAsked = new THREE.Quaternion()
   const pointForward = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
   // the front end of the prop in its own space (x along it)
   const frontOf = new THREE.Vector3()
@@ -276,17 +289,18 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     bodies.push({ mesh, velocity, spin: new THREE.Vector3(random() * 20 - 10, random() * 30 - 15, random() * 20 - 10), radius, age: 0, resting: false, bounces: 0, kind })
   }
 
-  const ejectCasing = (caliberMm: number, isShell: boolean, downward: boolean): void => {
+  /** The case leaves the port of the prop, on its own right side: where the prop points, not where the camera does. */
+  const ejectCasing = (caliberMm: number, isShell: boolean): void => {
+    if (!model) return
     const radius = isShell ? 0.0105 : Math.max(0.003, (caliberMm / 1000) * 0.6)
     const length = isShell ? 0.068 : Math.min(0.07, Math.max(0.015, (caliberMm / 1000) * 2.6))
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 8), isShell ? shell : brass)
     mesh.name = 'casing'
-    const from = handPoint(0.03, 0.03, 0.05, new THREE.Vector3())
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion)
-    const up = new THREE.Vector3(0, 1, 0)
-    const velocity = downward
-      ? up.clone().multiplyScalar(-0.5).addScaledVector(right, (random() - 0.5) * 0.4)
-      : right.multiplyScalar(1.6 + random() * 0.8).addScaledVector(up, 1.4 + random() * 0.8)
+    hand.updateMatrixWorld(true)
+    const from = model.localToWorld(new THREE.Vector3(frontOf.x - lengthMetres * 0.4, frontOf.y + 0.02, 0.015))
+    if (inLens) toWorldLens(camera, from, (camera as THREE_NS.PerspectiveCamera).fov ?? 72, VIEW_HOLD.tool.fov)
+    const scatter = new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(2 * EJECT_SCATTER)
+    const velocity = ejectDirection(THREE, 'right').add(scatter).normalize().multiplyScalar(1.5 + random() * 0.6).applyQuaternion(model.getWorldQuaternion(q2))
     throwBody('casing', mesh, from, velocity, radius)
   }
 
@@ -317,17 +331,12 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     const energy = caliber ? muzzleEnergy(caliber) * (caliber.pellets ?? 1) : FALLBACK_ENERGY
     audio?.shot(energy, weapon.category, { ...(caliber ? { caliber } : {}), distance: options.soundDistance?.() ?? 0, space: options.soundSpace?.() ?? 'outdoor' })
     if (CYCLES.has(weapon.id)) audio?.cycle()
-    if (EJECTS_ON_SHOT.has(weapon.category) && weapon.id !== 'shotgun_double_12') ejectCasing(caliberOf(weapon), weapon.category === 'shotgun', false)
+    if (EJECTS_ON_SHOT.has(weapon.category) && weapon.id !== 'shotgun_double_12') ejectCasing(caliberOf(weapon), weapon.category === 'shotgun')
   }
 
-  const onReloadStart = (weapon: WeaponDef, tool: HostTool): void => {
+  const onReloadStart = (weapon: WeaponDef): void => {
     if (DROPS_MAGAZINE.has(weapon.category)) dropMagazine(weapon.category)
     else audio?.reloadStart(weapon.category)
-    // revolvers and break-action shotguns dump their spent cases when opened
-    if (weapon.category === 'revolver' || weapon.id === 'shotgun_double_12') {
-      const spent = Math.max(1, tool.capacity - tool.ammo)
-      for (let i = 0; i < spent; i++) ejectCasing(caliberOf(weapon), weapon.category === 'shotgun', true)
-    }
   }
 
   const stepBody = (body: Body, dt: number): void => {
@@ -382,6 +391,22 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       hand.updateMatrixWorld(true)
       return targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)
     },
+    seat(reached) {
+      const held = heldHold()
+      const got = reached[side]
+      if (!model || !def || !held || !got || !RIGID_IN_HAND.has(def.action.kind)) return false
+      hand.updateMatrixWorld(true)
+      const asked = targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)[side]
+      if (!asked) return false
+      // the turn from where the grip asked the hand to be to where the hand is, about the grip: the whole tool takes it
+      seatTurn.set(...got.quaternion).multiply(seatAsked.set(...asked.quaternion).invert())
+      const off = Math.hypot(got.position[0] - asked.position[0], got.position[1] - asked.position[1], got.position[2] - asked.position[2])
+      if (off < SEAT_STILL.distance && 2 * Math.acos(Math.min(1, Math.abs(seatTurn.w))) < SEAT_STILL.angle) return false
+      hand.position.sub(v.set(...asked.position)).applyQuaternion(seatTurn).add(v.set(...got.position))
+      hand.quaternion.premultiply(seatTurn)
+      hand.updateMatrixWorld(true)
+      return true
+    },
     handle(event, tool) {
       if (event.type === 'explosion' || event.type === 'player' || event.type === 'footfall') return
       const weapon = arsenal.weapons.get(event.weapon)
@@ -396,7 +421,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       }
       if (event.type === 'shot') onShot(weapon)
       else if (event.type === 'empty') audio?.click()
-      else if (event.type === 'reload' && event.phase === 'start') onReloadStart(weapon, tool)
+      else if (event.type === 'reload' && event.phase === 'start') onReloadStart(weapon)
       else if (event.type === 'reload' && event.phase === 'end') audio?.reloadEnd(weapon.category)
       reloading = tool.reloading
     },
@@ -429,7 +454,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         hand.quaternion.multiply(q)
         const body = options.bodyHold?.() ?? eyeFrame()
         applyMotion(bodyFrame.set(body.quaternion[0], body.quaternion[1], body.quaternion[2], body.quaternion[3]))
-        if (motion) keepInReach(body.position)
+        if (motion) keepInReach(body)
       }
       stow(dt)
       for (const body of [...bodies]) {

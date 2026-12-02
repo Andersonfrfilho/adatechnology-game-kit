@@ -57,6 +57,9 @@ function spyOwnResources(scene: THREE.Scene, houseRoot: THREE.Object3D, shared: 
       const mesh = child as THREE.Mesh
       // the bare bars are instances of the renderer's one bar shape and steel, freed with the renderer (the cage itself goes with `removeObject`)
       if (!mesh.isMesh || mesh.name === 'rebar-cage') return
+      // the marks the destruction renderer lays on a mesh (a hole, the gap a piece left) are drawn with its own decal kit, freed with the renderer; that they leave
+      // with the house is what `decals` of the stats says below
+      if (mesh.userData.destructionDebris) return
       if (mesh.geometry && !mesh.geometry.userData.shared && !spies.has(mesh.geometry)) spies.set(mesh.geometry, vi.spyOn(mesh.geometry, 'dispose'))
       for (const m of [mesh.material].flat()) if (m && !shared.has(m) && !spies.has(m)) spies.set(m, vi.spyOn(m, 'dispose'))
     })

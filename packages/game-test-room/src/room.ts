@@ -5,20 +5,22 @@ import { createAudioSink } from '@adatechnology/game-audio'
 import { DEFAULT_GROUND_LAYOUT, GROUND_BURST_MAX, GROUND_ID, createKitWorldSync, createLoading, physicsHostOf, probeOf } from '@adatechnology/game-kit-defaults/world'
 import { MIN_PIECE_MASS_KG, dragSoundKey, impactKey, impactSoundKeys, specFromObject3D } from '@adatechnology/game-destruction-three'
 import { bodyMass, FIRST_PERSON_LAYER, KNOCK_CHEST, KNOCK_DOWN_SPEED, knockOf, surfaceOfMaterial } from '@adatechnology/game-contracts'
-import type { ClipSample, GaitId, SurfaceId } from '@adatechnology/game-contracts'
+import type { ClipSample, ControlledHand, GaitId, SurfaceId } from '@adatechnology/game-contracts'
 import { blowOfTool, createBodySounds, createStrideCounter, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
-import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
+import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
 import { canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
 import { aimHandUse, HAND_USES } from '@adatechnology/game-items'
-import { createHandItemUse, handUseEffectText, handUsesOf, inEyeFrame, usedItemTargets } from './hand-item-use'
+import { createEmptyUseHands, createHandItemUse, handUseEffectText, handUsesOf, inEyeFrame, usedItemTargets, type RoomUsePlayer } from './hand-item-use'
 import { createHandToolEffects } from './hand-tool-use'
 import { createLeafLocks } from './leaf-locks'
 import { BODY_HEIGHT, KICK_HEIGHT, KICK_MASS, KICK_RESTITUTION, STEP_UP } from './walk-limits'
 import { openingProgress } from './opening-progress'
+import { createEyePlacement } from './eye-placement'
 import { WATER_ENTRY_SPEED, WATER_SPLASH_SOUND, WAVE_GRIP, WAVE_WAKE, waterEntryAlong } from './water-entry'
 import type { WaterEntry } from './water-entry'
-import type { RoomUsePlayer } from './hand-item-use'
+import { createRoomHandWork, GESTURE_STEP_GAP } from './hand-work'
+import { partInspectOf } from './part-inspect'
 import type { Detonation, MountKind, Shot, TriggerResult, Use, WeaponState } from '@adatechnology/game-weapons'
 import { createItemUse, ITEM_USES, LIQUIDS, resolveStrings as resolveFluidStrings } from '@adatechnology/game-fluids'
 import type { FluidEvent, StainState } from '@adatechnology/game-fluids'
@@ -27,8 +29,8 @@ import { createStaticBatcher } from '@adatechnology/game-render-three'
 import type { StaticBatcher } from '@adatechnology/game-render-three'
 import type { FluidRenderer } from '@adatechnology/game-fluids-three'
 import { checkAnimation, checkBench, sampleClip, checkDestructible, checkSpec, createEnvironmentBus, createRainCover, sealBlock, sealOpener, shotExtras, useToHit } from '@adatechnology/game-contracts'
-import type { AnimationClipSpec, HandPose, HandTargetSource, HandTargets, MuzzleSource, HostEvent, HostTool, ToolHand, ModuleItemUse, TwistStroke, ModuleArea, ModuleBench, HostMovable, ModuleHost, TestableModule, ToolCommand, ToolCommandResult } from '@adatechnology/game-contracts'
-import { type Scheduler } from '@adatechnology/game-runtime'
+import type { AnimationClipSpec, HandPose, HandTargets, HoldFrame, MuzzleSource, HostEvent, HostTool, ToolHand, ModuleItemUse, TwistStroke, ModuleBench, HostMovable, ModuleHost, TestableModule, ToolCommand, ToolCommandResult } from '@adatechnology/game-contracts'
+import { preciseHeapReader, type Scheduler } from '@adatechnology/game-runtime'
 import { createArena } from './arena'
 import { requireRoomPhysics } from './room-physics'
 import { createTopStains } from './top-stains'
@@ -38,9 +40,10 @@ import { HAND_RECORDED_IDS, leafFoleyOf, openSoundOf, pickupSoundOf, USE_SOUND_E
 import type { Arena, ArenaTop } from './arena'
 import { createBenchStore, type BenchStore } from './bench'
 import type { BenchView, MetricRow } from './bench-panel'
-import { buildFromSpec } from './build-from-spec'
+import { buildFromSpec, structuredCloneSpec } from './build-from-spec'
+import { createDebrisShot } from './debris-shot'
 import { displacedVolume } from './displaced-volume'
-import { createExplosives } from './explosives'
+import { createExplosives, flyingBodyHit } from './explosives'
 import { createBlastSettings } from './blast-settings'
 import { createTestTable } from './test-table'
 import { groundHostOf, toHostEvent } from './host-events'
@@ -49,6 +52,9 @@ import { createLog } from './log'
 import { createInvariantLog } from './invariant-log'
 import { createRoomMetrics, heapMB, ROOM_METRICS } from './metrics'
 import { createMemoryWatch } from './memory-watch'
+import { createPerfChannel, perfCountsOf } from './perf-channel'
+import { gpuInfoOf } from './gpu-info'
+import { createRoomGpuSwitch, gpuChoiceOf } from './gpu-switch'
 import { createNarrator } from './narrate'
 import { bindDebrisToPlayer } from './debris-contacts'
 import { withSweep } from './strike-sweep'
@@ -61,12 +67,22 @@ import { followHeldTarget } from './held-follow'
 import { createContentsHand, GRAB_REACH } from './contents-take'
 import { createPieceLift, heaviestMaterialOf, liveMassOf, specMassOf } from './piece-lift'
 import { createHeldHands, holsterEventOf } from './held-hands'
+import { createOffHand, CUTLERY_CLIP, heldWith } from './held-items'
+import { slamHitOf } from './slam-hit'
+import { createLentHands } from './hand-seat'
+import { createFirstPersonLayer } from './first-person-layer'
 import { twistTargets } from './twist-hand'
 import type { RoomPushRider, RoomPushTarget } from './furniture-push'
 import type { CarryDrag } from './furniture-carry'
 import { createRoomShove } from './furniture-shove'
 import { stepWalkPlan } from './walk-plan'
-import { createActionMenu, listActions } from './action-menu'
+import { createAimedActions } from './aimed-actions'
+import { createRoomControls } from './controls-host'
+import { createRoomItems } from './controls-items'
+import { roomBodyOf } from './step-toward'
+import { catalogIdOf, matchItemId } from './controls-items-pick'
+import { roomItemOf } from './module-item'
+import { createBodyActions } from './body-actions'
 import { createSeatKey } from './seat-key'
 import { createSeating } from './seating'
 import type { SeatHolder } from './seating'
@@ -87,110 +103,17 @@ import { createHandTake, createTakenInHand, partNameOf } from './hand-take'
 import type { BagHost } from './inventory-room'
 import { createModuleViews } from './module-views'
 import type { HudState, InspectInfo, RoomUi } from './ui'
-import { runSteps, runStepsAsync } from './steps'
+import { nextTurn, runSteps, runStepsAsync } from './steps'
+import { layAreaSteps, layRowsSteps, type AreaHost } from './area-steps'
 import { createRoomVitals } from './room-vitals'
 import { ammoText, numberFormat } from './hud-format'
 import { vehicleLeafKey } from './vehicle-leaf-key'
 import { weaponMenuGroups } from './tool-menu-groups'
-import type {
-  AnimationInfo,
-  ItemSize,
-  ModuleReport,
-  RoomMetricId,
-  ScenarioContext,
-  ScenarioReport,
-  SceneryFollower,
-  SpawnedObject,
-  TestRoom,
-  TestRoomItem,
-  TestRoomOptions,
-  TestRoomScenario,
-  UseStatus,
-} from './types'
+import type { BurningStain, Entry, FireZone } from './room-entry'
+import { FIXED_DT, TOOL_MENU_KEY_LABELS, MASS_SYNC_KG, WATER_DENSITY_KG_M3, NO_STATE_PIECE_KG, LITERS_PER_CUBIC_METRE, HOLDER_EDGE, HOLDER_TOP_DROP, LEFT_HAND_KEY, OFF_HAND_SEED, DEFAULT_PARTICLE_LIMIT, BATCH_MIN_MESHES, UNBATCHED_OWNERS, SHOT_REACH, LOAD_EVERY, RESTING_GAP, PLAYER_FOOTPRINT, RESTING_SPEED, GRAVITY_EARTH, SHOVE_SPEED, METRICS_INTERVAL_S, MAX_STRIDE_SPEED } from './room-constants'
+import type { AnimationInfo, ItemSize, ModuleReport, RoomMetricId, ScenarioContext, ScenarioReport, SpawnedObject, TestRoom, TestRoomItem, TestRoomOptions, TestRoomScenario, UseStatus } from './types'
 
 type Vars = Record<string, string | number>
-
-interface Entry {
-  so: SpawnedObject
-  /** What draws the object's own damage on it (`SceneryObject.follow`). */
-  follower?: SceneryFollower | null
-  item?: TestRoomItem
-  name: string
-  arena: boolean
-  containerId?: string
-  fluidPart?: string
-  fluidOffset: Vec3
-  uses: string[]
-  piece: Piece | null
-  last: Vec3
-  velocity: Vec3
-  /** Heavy but not fixed (a fridge, a table): not grabbable, yet a blast that reaches it with enough speed makes it a piece and shoves it. */
-  free?: boolean
-  /** A sealed item (`TestRoomItem.seal`) was opened. */
-  opened?: boolean
-  /** Litres the container started with, and litres the player ate or drank out of it: the rest of a loss is a leak. */
-  fluidStart?: number
-  fluidUsed?: number
-  /** Kg of liquid out of the container that the piece's mass already reflects. */
-  fluidMassLost?: number
-  /** Litres in the container when the piece's mass was first weighed. */
-  fluidMassStart?: number
-  /** Litres a sealed item had lost when it was opened (`sealLoss`). */
-  sealLoss?: number
-  /** Leaning on it pushes it. */
-  pushable?: boolean
-}
-
-interface FireZone {
-  point: Vec3
-  radius: number
-  temperature: number
-  remaining: number
-  acc: number
-}
-
-interface BurningStain {
-  center: Vec3
-  remaining: number
-  acc: number
-}
-
-const FIXED_DT = 1 / 60
-/** Kg of liquid gained or lost before the piece's mass is updated (a gulp is a few cl; a drip or a slow pour does not reshape the body every frame). */
-const MASS_SYNC_KG = 0.01
-const WATER_DENSITY_KG_M3 = 1000
-const NO_STATE_PIECE_KG = 0.2
-const LITERS_PER_CUBIC_METRE = 1000
-/** Metres a holder's drawn box may fall short of a point and still hold it (the rim of a top), and how far under its declared top it may end and still be the top (a broken stand's base is not). */
-const HOLDER_EDGE = 0.02
-const HOLDER_TOP_DROP = 0.06
-// the left hand's tool (a tool in each hand): its blows wait on a key of their own and its random streams start from a seed of their own
-const LEFT_HAND_KEY = '#L'
-const OFF_HAND_SEED = 11
-// how the picker's button names its key: the one left of 1 shows as the quote it prints on a Brazilian (ABNT2) keyboard
-const TOOL_MENU_KEY_LABELS: Readonly<Record<string, string>> = { Backquote: "'" }
-/** The most loose bodies (casings, magazines) the room lets its modules keep alive at once: the cap the weapons viewmodel had on its own. */
-const DEFAULT_PARTICLE_LIMIT = 900
-/** Meshes an object needs before the room draws its still ones in batches (a bookcase, a shelf of books): fewer cost less than the batch check. */
-const BATCH_MIN_MESHES = 8
-/** Owners that draw their own batches or move every frame (a vehicle batches itself; people and animals are posed each frame). */
-const UNBATCHED_OWNERS = /vehicles|characters|animals|crowd/
-/** Metres a round is followed for the water it meets, and where its tracer ends when it hits nothing. */
-const SHOT_REACH = 40
-/** Seconds between two looks at what stands still on the ground. */
-const LOAD_EVERY = 0.2
-/** Metres over the ground a body can be and still stand on it. */
-const RESTING_GAP = 0.06
-const PLAYER_FOOTPRINT = 0.25
-/** Metres per second under which a body counts as standing still. */
-const RESTING_SPEED = 0.3
-const GRAVITY_EARTH = 9.81
-
-/** Speed (m/s) the rounds of one trigger pull must give a free-standing object to move it: a shotgun moves a bookcase, a pistol does not. */
-const SHOVE_SPEED = 0.04
-const METRICS_INTERVAL_S = 0.25
-/** Faster than this (m/s) a change of the player's position is a teleport, not walking: the avatar does not stride for it. The player runs at 6.2. */
-const MAX_STRIDE_SPEED = 10
 
 const v3 = (v: THREE_NS.Vector3): Vec3 => [v.x, v.y, v.z]
 const dist3 = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
@@ -229,9 +152,11 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   let simTime = 0
   const log = createLog({ exportCancelled: () => t('log.export_cancelled') })
   log.setClock(() => simTime)
+  const gpuChoice = gpuChoiceOf({ ...(typeof location === 'undefined' ? {} : { search: location.search }), ...(typeof localStorage === 'undefined' ? {} : { storage: localStorage }) })
   const kit = createKitWorldSync<Entry>(THREE, {
     container: options.container,
     renderer: options.renderer,
+    powerPreference: gpuChoice,
     scene: options.scene,
     camera: options.camera,
     world: options.world,
@@ -454,6 +379,9 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   const catalogMap = new Map<string, TestRoomItem>()
   for (const i of options.catalog) catalogMap.set(i.id, i)
   const catalog = [...options.catalog]
+// the picture of each tool of the hotbar, by arsenal id: what the modules name (`TestableModule.toolThumbnails`), else the silhouette of the catalogue item that equips it
+const toolThumbnails = new Map<string, string>()
+const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(id) ?? catalog.find((item) => item.weapon === id && item.thumbnail)?.thumbnail
 
   // ---------------------------------------------------------------------------------------------------------------------------------------
   // Names and narration
@@ -699,7 +627,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     floorAt: terrain.footAt,
     speedAt: terrain.walkFactorAt,
     start: arena.playerStart,
-    crouchKeys: options.crouch?.keys, afterView: () => placeEye(), ...(kit.physics.services ? { engine: { services: kit.physics.services, scheduler, stepHeight: STEP_UP } } : {}),
+    crouchKeys: options.crouch?.keys, afterView: () => placeEye(), ...(kit.physics.services ? { engine: { services: kit.physics.services, scheduler, stepHeight: STEP_UP, fall: { report: invariants.playerFell, tileAt: (x, z) => renderer.groundTileAt(x, z), frame: () => { const stats = scheduler.stats(); return { substeps: stats.substepsLastFrame, droppedSeconds: stats.droppedSeconds } } } } } : {}),
     onSlam: (event) => slamPlayer(event),
     onFeet: (event) => {
       const at = player.position
@@ -932,10 +860,9 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     onSit: (seat) => action('sit', t(seat.pose === 'lie' ? 'act.lie' : 'act.sit', { name: nameOf(seat.objectId) }), { objectId: seat.objectId, itemId: entryOf(seat.objectId)?.so.itemId, data: { seat: seat.seatId, pose: seat.pose } }),
     onStand: (seat) => action('stand', t('act.stand', { name: nameOf(seat.objectId) }), { objectId: seat.objectId, itemId: entryOf(seat.objectId)?.so.itemId, data: { seat: seat.seatId } }),
   })
-  /** E was pressed on something that can be pushed, not by a script: letting the key go is letting the piece go. */
+  const bodyActions = createBodyActions({ THREE, player, seating, rootOf: (objectId) => entries.get(objectId)?.so.root, groundAt: (x, z) => groundAt(x, z) })
+  /** The player chose to push the piece (E): E again lets it go. */
   let pushByKey = false
-  /** When E went down (wall clock): a press shorter than the tap of the push rules is a tap however few frames ran in it (a slow GPU). */
-  let pushKeyAt = 0
 
   // ----- doors, lids and drawers worked by hand: a tap of E on a leaf (a part an `open_*` clip of the item moves) opens or closes it
   const leafCache = new WeakMap<object, RoomLeaf[]>()
@@ -979,12 +906,14 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     camera,
     arena: { limit: arenaSize, colliders: standingColliders, ids: standingIds },
     ...(options.doors ? { rules: options.doors } : {}),
-    shoulder: () => {
-      const joint = avatar?.shoulder?.('R')
+    shoulder: (hand) => {
+      const joint = avatar?.shoulder?.(hand)
       if (!joint) return null
       joint.getWorldPosition(doorShoulder)
       return [doorShoulder.x, doorShoulder.y, doorShoulder.z]
     },
+    // the free hand opens the leaf: a weapon or a thing held stays in its hand (owner, 2026-11-24); with both full nothing opens, and the player is told
+    hand: () => handWork.freeHand(),
     pick: () => {
       if (heldPiece && !keyReach) return []
       aim()
@@ -1037,6 +966,32 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
 
   // the still meshes of an object draw in one batch per material; a mesh that is hit, moved or swung draws on its own again (createStaticBatcher)
   const batchers = new Map<string, StaticBatcher>()
+  const roomItems = createRoomItems({
+    THREE, entries, fluids, handUses: handUseDefs, pieces: rendererPieces, world, catalog: catalogMap,
+    heldId: () => (heldPiece ? entries.heldId : null),
+    ...roomBodyOf({ player, camera, avatar: () => avatar }),
+    handsFree: () => !heldPiece && !offHand.piece && !carriedTool && !offTool && (tool.def.id === 'hand' || tool.def.id === 'fists'), // bare hands: nothing held, no weapon or tool
+    quench: (liquid, litres) => (vitals.drank((fluids.liquids.get(liquid)?.drink?.thirst ?? 0) * litres), litres),
+    drawnOf: (root) => wrapped.get(root) ?? root,
+    spawn: (itemId, position, rotationY) => spawn(itemId, position, rotationY).objectId,
+    grab: (objectId, piece) => !heldHands.busy && grabPiece(objectId, piece, v3(piece.root.position)),
+    placeHeld: (point) => placeHeldAt(point),
+    playPose: (def, root, over) => (useItemPlayer && !useItemPlayer.done && useItemPlayer !== over ? null : ((useItemName = def.id), (useItemPlayer = createHandItemUse(def, root)))),
+  })
+  const roomControls = createRoomControls({
+    THREE,
+    items: roomItems.hostFor,
+    rootOf: (objectId) => entries.get(objectId)?.so.root,
+    hand: () => handOf(heldPiece && entries.held),
+    placeHeld: (point) => placeHeldAt(point),
+    decant: (litres) => (entries.held?.containerId ? fluids.decant(entries.held.containerId, litres) : 0),
+    play: (objectId, clipId) => playAnimation(clipId, objectId),
+    leafOpening: (objectId, part) => (leavesOf(objectId).some((leaf) => leaf.part === part) ? doors.opening(objectId, part) : null),
+    objects: () => [...entries.values()].map((e) => [e.so.objectId, e.so.root] as const),
+    remove: (objectId) => removeEntry(objectId),
+    say: (text) => (say(text), action('control_said', text)), // what an object did on its own time (a wash, a drink ended) goes to the behaviour log too
+    fluids, containerOf: (objectId) => entries.get(objectId)?.containerId, massOf: (objectId) => pieceMassOf(objectId), bodyOf: (objectId) => bodyActions.bodyOf(objectId, avatar?.sex),
+  })
   const staticBatchQueue = kit.staticBatchQueue
   const batchObject = (objectId: string, root: THREE_NS.Object3D): void => {
     let meshes = 0
@@ -1065,6 +1020,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     const e: Entry = { so, item, name, arena: arenaObject, fluidOffset: [0, 0, 0], uses: [], piece: null, last: [root.position.x, root.position.y, root.position.z], velocity: [0, 0, 0] }
     entries.set(objectId, e)
     batchObject(objectId, root)
+    if (item?.controls) roomControls.add(objectId, item.controls(root, objectId))
     if (movable) {
       e.piece = renderer.makePiece(objectId, { mass: pieceMassOf(objectId) })
       rendererPieces.set(objectId, e.piece)
@@ -1302,7 +1258,8 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     let base = Infinity
     let top = -Infinity
     for (const p of b.parts) {
-      if (!(x > p[0] - r && x < p[3] + r && z > p[2] - r && z < p[5] + r)) continue
+      // what passes over the head (the header rail of a shower door, a shelf high on the wall) is no part of what stands in the way down here
+      if (p[1] > player.feet + HEADROOM || !(x > p[0] - r && x < p[3] + r && z > p[2] - r && z < p[5] + r)) continue
       base = Math.min(base, p[1])
       top = Math.max(top, p[4])
     }
@@ -1397,6 +1354,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     batchers.get(id)?.dispose()
     batchers.delete(id)
     doors.forget(id)
+    roomControls.forget(id)
     rendererPieces.delete(id)
     specs.delete(id)
   }
@@ -1422,6 +1380,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   const clearEverything = (): void => releasingTogether(clearEverythingNow)
   const clearEverythingNow = (): void => {
     if (entries.held || heldPiece) releaseHeld()
+    offHand.release()
     carriedTool = null
     bag.releaseHand()
     useItemPlayer = null
@@ -1476,6 +1435,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   /** Reset the worlds to their seeded start: used by scenarios so that each one is deterministic. */
   const hardReset = (): void => {
     seating.release()
+    bodyActions.release()
     pushByKey = false
     push.end()
     shoves.clear()
@@ -1541,56 +1501,8 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
    * A blast shoves the player the way it shoves the people of the modules (`knockOf`, the host's `blastShove`), cut by the cover between the centre and the chest: strong
    * enough, it takes the player off its feet, and the body lies a while and gets up.
    */
-  /** How far ahead of the body (m, from its axis) a wall it slammed into is looked for, and the heights over the feet it is looked for at (standing: shoulder first; lying: hip first). */
-  const SLAM_REACH = PLAYER_RADIUS + 0.35
-  const SLAM_SHOULDER = 1.3
-  /** A blocked step stops the body up to one step (a third of its width) short of what stopped it: the probe looks that far ahead, and a hair more. */
-  const SLAM_PROBE = PLAYER_RADIUS / 3 + 0.03
-  /** How far inside the top and the base of what stopped the body the rays run, so they never graze an edge; and how far apart the rays that sweep its height are. */
-  const SLAM_INSET = 0.05
-  const SLAM_SWEEP = 0.2
-  /**
-   * What a body thrown along `direction` (horizontal, unit) slammed into: a ray from the shoulder (the hip when lying), as far as a wall a step away.
-   * The walk stops the body by the footprint of what stands in its way, which can be deeper than the part the ray must meet (a steel sheet on its stand), can float above
-   * the hip (the same sheet once the blast took its posts) and can still be the stand's while the blast's work catches up: the nearest footprint just ahead sets the reach
-   * (its far side), and when the first ray misses, rays across its height find the part.
-   */
-  const slamHit = (feet: Vec3, direction: Vec3): RayHit | null => {
-    const [x, y, z] = feet
-    const [dx, , dz] = direction
-    const height = y + ((player.knocked?.lying ?? 0) > 0.5 ? 0.3 : SLAM_SHOULDER)
-    let nearest: { box: BodyBox; exit: number; entry: number } | null = null
-    for (const e of entries.values()) {
-      const box = inTheWay(e, x + dx * SLAM_PROBE, z + dz * SLAM_PROBE, PLAYER_RADIUS)
-      if (!box || box.top - box.base < STEP_OVER) continue
-      const [enterX, exitX] = slab(x, dx, box.minX, box.maxX)
-      const [enterZ, exitZ] = slab(z, dz, box.minZ, box.maxZ)
-      const entry = Math.max(0, enterX, enterZ)
-      const exit = Math.min(exitX, exitZ)
-      if (exit < entry || (nearest && entry >= nearest.entry)) continue
-      nearest = { box, exit, entry }
-    }
-    if (!nearest) return rayWorld([x, height, z], direction, SLAM_REACH)
-    const { box, exit } = nearest
-    const reach = Math.max(SLAM_REACH, exit)
-    const low = box.base + SLAM_INSET
-    const high = Math.max(low, box.top - SLAM_INSET)
-    const first = Math.min(Math.max(height, low), high)
-    const hit = rayWorld([x, first, z], direction, reach)
-    if (hit) return hit
-    for (let h = low; h <= high; h += SLAM_SWEEP) {
-      const swept = rayWorld([x, h, z], direction, reach)
-      if (swept) return swept
-    }
-    return null
-  }
-  /** Where a line from `origin` along `step` enters and leaves the band [min, max] of one axis (the whole line when it runs along the band). */
-  const slab = (origin: number, step: number, min: number, max: number): readonly [number, number] => {
-    if (Math.abs(step) < 1e-9) return origin > min && origin < max ? [-Infinity, Infinity] : [Infinity, -Infinity]
-    const a = (min - origin) / step
-    const b = (max - origin) / step
-    return a < b ? [a, b] : [b, a]
-  }
+  const slamHit = (feet: Vec3, direction: Vec3): RayHit | null =>
+    slamHitOf({ feet, direction, lying: (player.knocked?.lying ?? 0) > 0.5, radius: PLAYER_RADIUS, stepOver: STEP_OVER, boxes: (x, z, r) => [...entries.values()].map((e) => inTheWay(e, x, z, r)), ray: rayWorld })
   /**
    * A body thrown into something firm: what it hit takes the blow of its weight (`½ m v²`, blunt, across the shoulder) and answers as its material does (drywall or a board
    * cracks or breaks, brick holds); the body falls with a thud and, when it was hard, cries out.
@@ -1641,7 +1553,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   let camDistance = Infinity
 
   const thirdPose = (dt: number): ThirdPersonPose => {
-    const pose = thirdPersonPose({ x: player.drawnX, z: player.drawnZ, feet: player.drawnFeet, yaw: player.yaw, pitch: player.pitch, crouch: avatarState.crouch }, third, (o, d, max) =>
+    const pose = thirdPersonPose({ x: player.drawnX, z: player.drawnZ, feet: player.drawnFeet, yaw: player.yaw, pitch: seating.boomPitch(player.pitch), crouch: avatarState.crouch }, third, (o, d, max) =>
       withoutHeld(() => world.raycast(o, d, max))?.distance ?? null,
     )
     // a wall pulls the camera in at once, the way back is slow (`view.cd`, line 76559 of the team game)
@@ -1665,7 +1577,9 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   /** The first-person arms take the hands of the tool, on the first-person layer, every frame the eye is the view. */
   const updateFirstPersonArms = (dt: number): void => {
     if (!firstPersonArms || cameraMode !== 'first') return
-    firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch })
+    firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch, foam: roomItems.bodyFoam() })
+    // a strike's clip carries the drawn hand (a punch with brass knuckles): the tool goes with it; read after the arms are drawn, never the last frame's hand
+    if (lastHand.stance === 'hold') reseat(lastHand.targets, lent.drawnHand(firstPersonArms, 'R'))
     firstPersonArms.root.traverse((node) => node.layers.set(FIRST_PERSON_LAYER))
   }
   const setCameraMode = (mode: CameraMode): void => {
@@ -1713,8 +1627,8 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     avatarState.pitch = player.pitch
     avatarState.holding = heldPiece !== null
     avatarState.push = push.avatarState
-    const seat = seating.seat
-    avatarState.seat = seat ? { pose: seat.pose, hip: seat.hips[1] - player.feet } : null
+    avatarState.seat = seating.bodySeat(player.drawnFeet)
+    avatarState.fixture = bodyActions.pose
     avatarState.door = doors.avatarState
     avatarState.itemUse = useItemPlayer
       ? { id: useItemName, ...useItemPlayer.pose(), ...(twistHand?.gripL !== undefined ? { gripL: twistHand.gripL } : {}), ...(useItemPlayer.body ? { body: useItemPlayer.body } : {}) }
@@ -1722,93 +1636,24 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
         ? { id: 'tilt', position: [0.2, -0.1, -0.38], rotation: [-heldTilt, 0, 0] }
         : null
     avatar.root.position.set(x, player.drawnFeet, z)
-    avatar.root.rotation.set(0, player.yaw + Math.PI, 0) // the body's front is +z (the three.js way, as the catalogue items), the view looks down -z at yaw 0
+    avatar.root.rotation.set(0, seating.bodyYaw(player.yaw) + Math.PI, 0) // seated, the body keeps the seat's facing while the view turns; the body's front is +z (the three.js way, as the catalogue items), the view looks down -z at yaw 0
     avatarState.clipRate = scheduler.timeScale
+    avatarState.foam = roomItems.bodyFoam()
     avatar.update(dt, avatarState)
     avatar.root.updateMatrixWorld(true)
-    placeEye()
+    placeEye(true)
     if (dt > 0 && thirdActive()) thirdPose(dt) // the boom eases back out only here: the render and the aim read it with dt 0
   }
-  /**
-   * A view a script asked for (`room.look`: scenarios, the test table, the view an area opens on) is kept exactly until the player moves: the body's eye stands ahead and at the
-   * body's own height, and a scripted aim (an axe on a trunk, a punch at a can on the table) is measured from the point it asked for.
-   */
-  let scriptedAt: [number, number] | null = null
-  const lookAt = (eye: Vec3, target: Vec3): void => {
-    player.look(eye, target)
-    scriptedAt = [player.x, player.z]
-  }
-  /** How far short of what stands between the player's middle and the body's eyes (a wall, a wardrobe) the eye stops, metres. */
-  const EYE_CLEARANCE = 0.1
-  const eyeAt = new THREE.Vector3()
-  /**
-   * The body's eyes are the camera of the first-person view and where the room aims, shoots and reaches from in both views; they are ahead of the player's middle (0.2 m standing,
-   * more crouched or down), so they are pulled back toward it out of whatever stands in between.
-   */
-  const placeEye = (): void => {
-    if (!avatar?.eye) return
-    if (scriptedAt) {
-      const [walkX, walkZ] = player.walkIntent
-      if (!walkX && !walkZ && Math.hypot(player.x - scriptedAt[0], player.z - scriptedAt[1]) < 1e-6) return
-      scriptedAt = null
-    }
-    avatar.eye(eyeAt)
-    const dx = eyeAt.x - player.x
-    const dz = eyeAt.z - player.z
-    const ahead = Math.hypot(dx, dz)
-    if (ahead > 1e-4) {
-      const dir: Vec3 = [dx / ahead, 0, dz / ahead]
-      const hit = rayWorld([player.x, eyeAt.y, player.z], dir, ahead + EYE_CLEARANCE)
-      if (hit) {
-        const keep = Math.max(0, hit.distance - EYE_CLEARANCE)
-        eyeAt.set(player.x + dir[0] * keep, eyeAt.y, player.z + dir[2] * keep)
-      }
-    }
-    camera.position.copy(eyeAt)
-    camera.updateMatrixWorld(true)
-  }
+  const { lookAt, placeEye } = createEyePlacement({ THREE, player, avatar: () => avatar, rayWorld: (origin, direction, max) => rayWorld(origin, direction, max), camera })
   // ----- the first-person arms: where the tool in the hands asks them to be (a module lends it), else the carried item, else nothing
-  let handSource: HandTargetSource | null = null
+  const lent = createLentHands(THREE)
   // the muzzle of the weapon a module draws in the hands (`setMuzzleSource`): the shots' tracers and flash leave from there
   let muzzleSource: MuzzleSource | null = null
   // the lens of the tool in the hands (`ModuleHost.setViewmodelFov`): null is the view's own
   let viewmodelFov: number | null = null
-  const firstPersonCamera = new THREE.PerspectiveCamera(72, 1, 0.01, 30)
-  firstPersonCamera.layers.set(FIRST_PERSON_LAYER)
-  let firstPersonPasses = 0
-  /**
-   * The first-person layer over the world: the depth cleared and the lens of the tool, so the gun and its arms never go into a wall and are framed for the eye. Drawn only while
-   * something is on it (first-person arms, or a module that set its lens). The lights are put on the layer now and then, so one added later lights it too.
-   */
-  const drawFirstPersonLayer = (): void => {
-    if (!firstPersonArms && viewmodelFov === null) return
-    const renderer = gl as Partial<THREE_NS.WebGLRenderer>
-    if (typeof renderer.clearDepth !== 'function' || typeof renderer.render !== 'function') return
-    if (firstPersonPasses++ % 60 === 0) {
-      scene.traverse((node) => {
-        if ((node as THREE_NS.Light).isLight) node.layers.enable(FIRST_PERSON_LAYER)
-      })
-    }
-    firstPersonCamera.position.copy(camera.position)
-    firstPersonCamera.quaternion.copy(camera.quaternion)
-    const fov = viewmodelFov ?? camera.fov
-    if (firstPersonCamera.fov !== fov || firstPersonCamera.aspect !== camera.aspect) {
-      firstPersonCamera.fov = fov
-      firstPersonCamera.aspect = camera.aspect
-      firstPersonCamera.updateProjectionMatrix()
-    }
-    firstPersonCamera.updateMatrixWorld()
-    const { autoClear } = renderer
-    const { background, fog } = scene
-    renderer.autoClear = false
-    scene.background = null
-    scene.fog = null
-    renderer.clearDepth()
-    renderer.render(scene, firstPersonCamera)
-    scene.background = background
-    scene.fog = fog
-    renderer.autoClear = autoClear ?? true
-  }
+  // the first-person layer, drawn only while something is on it (first-person arms, or a module that set its lens)
+  const drawLayer = createFirstPersonLayer({ THREE, gl, scene })
+  const drawFirstPersonLayer = (): void => void ((firstPersonArms || viewmodelFov !== null) && drawLayer(camera, viewmodelFov ?? camera.fov))
   // a second camera the room can be drawn from without moving the player's: the arms stay where the player's eye puts them
   let debugView: THREE_NS.PerspectiveCamera | null = null
   let lastHand: { stance: string; triggerFinger: number | null; targets: HandTargets | null } = { stance: 'relaxed', triggerFinger: null, targets: null }
@@ -1821,7 +1666,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   const aimTurn = new THREE.Quaternion()
   const aimEuler = new THREE.Euler(0, 0, 0, 'YXZ')
   /** The pocket of the body's right shoulder, turned to the aim, in both views (`ModuleHost.holdFrame`); null for no body or a body that names no shoulder. */
-  const bodyHoldFrame = (hand: ToolHand = 'R'): HandPose | null => {
+  const bodyHoldFrame = (hand: ToolHand = 'R'): HoldFrame | null => {
     const shoulder = avatar?.shoulder?.(hand)
     if (!shoulder) return null
     shoulder.getWorldPosition(pocketAt)
@@ -1830,21 +1675,61 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     pocketAt.x -= Math.cos(player.yaw) * inward
     pocketAt.z += Math.sin(player.yaw) * inward
     aimTurn.setFromEuler(aimEuler.set(player.pitch, player.yaw, 0, 'YXZ'))
-    return { position: [pocketAt.x, pocketAt.y, pocketAt.z], quaternion: [aimTurn.x, aimTurn.y, aimTurn.z, aimTurn.w] }
+    const position: [number, number, number] = [pocketAt.x, pocketAt.y, pocketAt.z]
+    const quaternion: [number, number, number, number] = [aimTurn.x, aimTurn.y, aimTurn.z, aimTurn.w]
+    return avatar?.armLength ? { position, quaternion, reach: avatar.armLength(hand) } : { position, quaternion }
   }
+  const handWork = createRoomHandWork({
+    THREE,
+    camera,
+    player,
+    avatar: () => avatar,
+    down: () => Boolean(player.knocked) || avatarState.down,
+    hands: () => ({ weapon: toolId !== 'hand', offTool: offToolId !== null, held: heldWith(heldHands.hand, offHand.hand), piece: heldPiece !== null }),
+    controlsOf: (objectId) => {
+      const controls = roomControls.of(objectId)
+      return controls ? { controls, host: roomControls.hostOf(objectId) } : null
+    },
+    rootOf: (objectId) => entryOf(objectId)?.so.root,
+    itemIdOf: (objectId) => entryOf(objectId)?.so.itemId,
+    bag: { canBag: (objectId) => bag.canBag(objectId), pickObject: (objectId) => bag.pickObject(objectId) },
+    pushing: () => push.active,
+    blocked: (x, z) => { for (const e of entries.values()) { const box = inTheWay(e, x, z, PLAYER_RADIUS + GESTURE_STEP_GAP); if (box && box.top - box.base >= STEP_OVER) return true } return false },
+    action,
+    say: (text) => say(text),
+    t: (key) => t(key),
+  })
+  const gestureHands = handWork.gestures
+  const emptyUseHands = createEmptyUseHands(THREE)
+  const reachView = { camera, keepOutside: { contact: (origin: Vec3, direction: Vec3, maxDistance: number) => rayWorld(origin, direction, maxDistance)?.distance ?? null } }
   const reachAvatar = (): void => {
     const doorHand = doors.handTargets()
-    // a thing used in the weapon hand (a drink) moves the arm by its own pose
-    const carry = useItemPlayer && heldHands.hand === 'R' ? (useInView() && heldPiece ? usedItemTargets(heldPiece.root, gripQuat, useItemPlayer.body) : null) : heldHands.targets
-    const targets = push.active ? null : (doorHand ?? (heldPiece ? (twistHand ?? carry) : (carry ?? handSource?.() ?? null)))
+    // a thing used in the weapon hand (a drink) moves the arm by its own pose, and so does a use with nothing in the hands (water from the cupped hands)
+    const carry = useItemPlayer && !heldPiece ? emptyUseHands(useItemPlayer, camera, player.yaw) : useItemPlayer && heldHands.hand === 'R' ? (useInView() && heldPiece ? usedItemTargets(heldPiece.root, gripQuat, useItemPlayer.body) : null) : heldHands.targets
+    // a control worked by hand (a button, a knob, a switch) puts the free hand on it over what the hands do already (CLAUDE.md §18)
+    // the hand on a leaf is only the working one: the other keeps the weapon or the thing it holds
+    const held = heldPiece ? (twistHand ?? carry) : (carry ?? lent.source?.() ?? null)
+    const targets = push.active ? null : gestureHands.targets(offHand.targets(doorHand ? { ...(held ?? {}), ...doorHand } : held))
     lastHand = {
-      stance: push.active || doorHand ? 'hold' : (handStances[toolId] ?? (targets ? 'hold' : 'relaxed')),
+      stance: push.active || doorHand || gestureHands.busy ? 'hold' : (handStances[toolId] ?? (targets ? 'hold' : 'relaxed')),
       triggerFinger: targets?.fingers?.index ?? null,
       targets: push.handTargets() ?? targets,
     }
     if (!avatar?.reach) return
     // the camera is the eye here in both views (the shoulder view only moves it for the render): the same reach in both, so switching views moves no hand
-    avatar.reach(targets, { camera, keepOutside: { contact: (origin, direction, maxDistance) => rayWorld(origin, direction, maxDistance)?.distance ?? null } })
+    avatar.reach(targets, reachView)
+    // in third person the body's hands are the ones seen: the tool rigid in a hand the arm could not bring all the way goes with it, and the hands come to it again
+    if (cameraMode === 'third' && avatar.reached && reseat(targets, avatar.reached('R'))) avatar.reach(lastHand.targets, reachView)
+  }
+  /** Tells the module where the drawn right hand is when its tool is what the hands hold, and takes its targets read again when the tool moved with the hand: true when they were. */
+  const seated: { R: HandPose | null } = { R: null }
+  const reseat = (targets: HandTargets | null, right: HandPose | null): boolean => {
+    seated.R = right
+    const again = !targets || push.active || heldPiece || useItemPlayer || doors.handTargets() ? undefined : lent.reseat(seated)
+    if (again === undefined) return false
+    lastHand.targets = again
+    lastHand.triggerFinger = again?.fingers?.index ?? null
+    return true
   }
   /** Moves the camera to the shoulder view for the render that follows, and answers the function that puts it back. */
   const thirdEuler = new THREE.Euler(0, 0, 0, 'YXZ')
@@ -1854,8 +1739,8 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     const turn = camera.quaternion.clone()
     const pose = thirdPose(0)
     camera.position.set(pose.position[0], pose.position[1], pose.position[2])
-    // the view of a body on the floor (turned up, rolled) is the first person's: the camera behind the body keeps the player's own look
-    if (player.knocked) camera.quaternion.setFromEuler(thirdEuler.set(player.pitch, player.yaw, 0, 'YXZ'))
+    // a body on the floor keeps the player's own look; a seated one is looked at from over it, along the boom (`Seating.boomPitch`)
+    if (player.knocked || seating.seat) camera.quaternion.setFromEuler(thirdEuler.set(seating.boomPitch(player.pitch), player.yaw, 0, 'YXZ'))
     camera.updateMatrixWorld(true)
     return () => {
       camera.position.copy(home)
@@ -1929,6 +1814,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   }
 
   const rayWorld = (o: Vec3, d: Vec3, max: number): RayHit | null => withoutHeld(() => world.raycast(o, d, max))
+  const debrisShot = createDebrisShot(renderer, (o, d, max) => world.raycast(o, d, max)?.distance ?? null, SHOT_REACH)
 
   /** What the feet stand on, by its sound: the part right under them (a heap of boards, a car roof) or the ground's top layer (a slab, turf, a crater's soil). */
   const surfaceUnderFeet = (): SurfaceId => {
@@ -2012,16 +1898,17 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   // ---------------------------------------------------------------------------------------------------------------------------------------
   const fireZones: FireZone[] = []
   const burningStains: BurningStain[] = []
-  // a pool of fuel burning (a molotov's zone, a fuel stain on fire): the fire sound of a liquid, from when it lights to when it goes out
+  // a pool of fuel burning (a molotov's zone, a fuel stain on fire): the fire sound of a liquid, from when it lights to when it goes out (its flames with it)
   const poolFire = (point: Vec3, burning: boolean): void => playSound(burning ? 'burn_loop' : 'burn_end', point, 0.5, { fuel: 'liquid' })
-  const dropZone = (i: number): void => {
-    const [zone] = fireZones.splice(i, 1)
-    if (zone) poolFire(zone.point, false)
+  let poolFires = 0
+  const dropFire = (list: Array<FireZone | BurningStain>, i: number): void => {
+    const [fire] = list.splice(i, 1)
+    if (!fire) return
+    renderer.stopBurn(fire.key)
+    poolFire('point' in fire ? fire.point : fire.center, false)
   }
-  const dropStain = (i: number): void => {
-    const [stain] = burningStains.splice(i, 1)
-    if (stain) poolFire(stain.center, false)
-  }
+  const dropZone = (i: number): void => dropFire(fireZones, i)
+  const dropStain = (i: number): void => dropFire(burningStains, i)
   const stainRadius = (s: StainState): number => {
     let sum = 0
     for (const r of s.front) sum += r
@@ -2038,7 +1925,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       if (fluids.liquids.get(s.liquid)?.flammable) {
         if (stainBurning(s)) continue
         const seconds = Math.max(3, Math.min(20, 4 + s.liters * 30 + stainRadius(s) * 6))
-        burningStains.push({ center: [s.center[0], s.center[1], s.center[2]], remaining: seconds, acc: 0 })
+        burningStains.push({ key: `stain#${++poolFires}`, center: [s.center[0], s.center[1], s.center[2]], remaining: seconds, acc: 0 })
         poolFire([s.center[0], s.center[1], s.center[2]], true)
         lit = true
         log.add({
@@ -2069,9 +1956,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
         igniteNear(z.point, z.radius)
         z.acc = 0
       }
-      const a = rnd() * Math.PI * 2
-      const r = Math.sqrt(rnd()) * z.radius
-      renderer.emit('fire', [z.point[0] + Math.cos(a) * r, z.point[1] + 0.05, z.point[2] + Math.sin(a) * r], [0, 1, 0], 2, 1.5)
+      renderer.burnAt(z.key, z.point, z.radius, z.remaining)
       if (z.remaining <= 0) dropZone(i)
     }
     if (burningStains.length) {
@@ -2086,10 +1971,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
           hitFireAround([b.center[0], b.center[1] + 0.1, b.center[2]], r + 0.2, 800, b.acc)
           b.acc = 0
         }
-        const a = rnd() * Math.PI * 2
-        const rr = Math.sqrt(rnd()) * r
-        renderer.emit('fire', [b.center[0] + Math.cos(a) * rr, b.center[1] + 0.05, b.center[2] + Math.sin(a) * rr], [0, 1, 0], 3, 1.8)
-        if (rnd() < 0.2) renderer.emit('smoke', [b.center[0], b.center[1] + 0.3, b.center[2]], [0, 1, 0], 1, 1)
+        renderer.burnAt(b.key, b.center, r, b.remaining)
         if (b.remaining <= 0 || !st) {
           fluids.clearStains(b.center, r + 0.1)
           log.add({ channel: 'event', type: 'stain_burned', text: t('ev.stain_burned'), data: { point: b.center } })
@@ -2281,7 +2163,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     withoutHeld(() => {
       for (const s of shots) {
         energy = Math.max(energy, s.energy)
-        const traced = traceShot(s)
+        const traced = debrisShot(s) ?? traceShot(s)
         const results = traced.results
         const r0 = results.find((r) => r.part && r.point)
         let end: Vec3 = [traced.from[0] + traced.direction[0] * SHOT_REACH, traced.from[1] + traced.direction[1] * SHOT_REACH, traced.from[2] + traced.direction[2] * SHOT_REACH]
@@ -2651,7 +2533,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
 
   const startFire = (weapon: string, at: Vec3, fire: { temperature: number; radius: number; seconds: number }, impact: boolean): void => {
     fluids.splash('fuel', [at[0], Math.max(at[1], groundAt(at[0], at[2])), at[2]], 0.5)
-    const zone: FireZone = { point: [at[0], Math.max(0.02, groundAt(at[0], at[2])), at[2]], radius: fire.radius, temperature: fire.temperature, remaining: fire.seconds, acc: 0 }
+    const zone: FireZone = { key: `zone#${++poolFires}`, point: [at[0], Math.max(0.02, groundAt(at[0], at[2])), at[2]], radius: fire.radius, temperature: fire.temperature, remaining: fire.seconds, acc: 0 }
     fireZones.push(zone)
     poolFire(zone.point, true)
     renderer.emit('fire', at, [0, 1, 0], 24, 3)
@@ -2929,6 +2811,22 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     entries.release()
     heldPiece = null; heldTilt = 0
   }
+  /** What the hand holds, as an object's controls take it (`ControlledHand`): the piece held, its size and the liquid in it. */
+  const handOf = (e: Entry | null | undefined): ControlledHand | null => {
+    const liquid = e?.containerId ? fluids.container(e.containerId) : null
+    if (!e || !heldPiece) return null
+    return { itemId: e.so.itemId, name: e.name, kg: heldPiece.mass, size: e.item?.physical?.size ?? [heldSize.x, heldSize.y, heldSize.z], ...(e.item?.tools ? { tools: e.item.tools } : {}), ...(liquid?.liquid && liquid.liters > 0 ? { liquid: { kind: liquid.liquid, litres: liquid.liters, closed: liquid.closed } } : {}) }
+  }
+  /** The piece held let go still at a world point (put into a bin, a drum). */
+  const placeHeldAt = (point: Vec3): boolean => {
+    if (!heldPiece) return false
+    heldVel.fill(0)
+    heldPiece.root.position.set(point[0], point[1], point[2])
+    const q = heldPiece.root.quaternion
+    world.setTransform(heldPiece.objectId, point, [q.x, q.y, q.z, q.w])
+    releaseHeld()
+    return true
+  }
 
   /**
    * The click with bare hands: a punch (`strikeClips.hand`, the clip plays on the body and the blow lands at its impact). With something in the hands the
@@ -3035,35 +2933,49 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     },
   }
   const handTake = createHandTake(world, (objectId, piece, point, hands) => grabPiece(objectId, piece, point, hands))
-  const takeInHand = createTakenInHand({ catalog: catalogMap, spawn: (itemId, position) => spawn(itemId, position), pieceOf: (objectId) => rendererPieces.get(objectId), grab: (objectId, piece, point, hands) => grabPiece(objectId, piece, point, hands) })
+  /** The catalogue's own item for a goods id (`item_cup` for `cup`, by `catalogId`), else the item of that very id; never a copy the hand made. */
+  const catalogItemOf = (item: string): TestRoomItem | undefined => [...catalogMap.values()].find((entry) => entry.group !== 'taken' && matchItemId(catalogIdOf(entry.id, entry), [item]) !== undefined)
+  const takeInHand = createTakenInHand({ catalog: catalogMap, spawn: (itemId, position) => spawn(itemId, position), pieceOf: (objectId) => rendererPieces.get(objectId), grab: (objectId, piece, point, hands) => grabPiece(objectId, piece, point, hands), ownItemOf: (item) => (catalogMap.get(item)?.group === 'taken' ? undefined : catalogMap.has(item) ? item : catalogItemOf(item)?.id) })
   const bag = createRoomBag(bagHost, { maxKg: maxCarry, ...(typeof options.inventory === 'object' ? options.inventory : {}) })
   if (bagEnabled) container.appendChild(bag.element)
   const seatKeys = options.seat?.keys ?? ['KeyL']
   const seatKey = createSeatKey({ keys: seatKeys, seating, ...(options.seat?.holdSeconds !== undefined ? { holdSeconds: options.seat.holdSeconds } : {}), onNothing: () => say(t('act.menu.nothing')) })
-  const actionMenu = createActionMenu({
+  const aimedObject = (): string | null => (aim(), rayWorld([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], 3.2)?.object ?? null)
+  const aimedActions = createAimedActions({
     container,
     t,
+    say,
     keys: options.actionMenu === false ? [] : (options.actionMenu?.keys ?? ['KeyU']),
+    actionKeys: { sit: seatKeys[0] ?? 'KeyL', grab: 'KeyE', store: 'KeyP', equip: 'KeyH' },
     onOpen: bagHost.onOpen,
-    onNothing: () => say(t('act.menu.nothing')),
-    entries: () => {
-      aim()
-      const r = rayWorld([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], 3.2)
-      if (!r) return null
-      const piece = rendererPieces.get(r.object)
-      const weapon = entryOf(r.object)?.item?.weapon
-      const target = { seats: seatHolder(r.object)?.seats ?? [], canGrab: !!piece && lift.verdict(piece) === 'ok', canPush: !!piece, canOpen: leavesOf(r.object).length > 0, canStore: bagEnabled && !!piece, ...(weapon && arsenal.weapons.has(weapon) ? { weaponId: weapon } : {}) }
-      const run = { sit: (pose: 'sit' | 'lie') => void seating.sit(r.object, undefined, pose), grab: () => void grab(), push: () => say(t('act.menu.push_hint')), open: () => void doors.use(), store: () => void bag.pickToBag(), equip }
-      return { title: nameOf(r.object), entries: listActions(target, run, { sit: seatKeys[0] ?? 'KeyL', grab: 'KeyE', store: 'KeyP', equip: 'KeyH' }, t) }
+    aimed: aimedObject,
+    title: nameOf,
+    target: (objectId) => {
+      const piece = rendererPieces.get(objectId)
+      const e = entryOf(objectId)
+      const weapon = e?.item?.weapon
+      const controls = roomControls.of(objectId)?.list(roomControls.hostOf(objectId))
+      // a piece is pushed when it stands on the floor to be pushed, and goes in the bag only when the bag takes it now (its weight, volume and length against what is in it)
+      return { seats: seatHolder(objectId)?.seats ?? [], canGrab: !!piece && lift.verdict(piece) === 'ok', canPush: !!e?.pushable, canOpen: leavesOf(objectId).length > 0, canStore: bagEnabled && !!piece && bag.canBag(objectId).ok, ...(controls ? { controls } : {}), ...(weapon && arsenal.weapons.has(weapon) ? { weaponId: weapon } : {}) }
     },
+    run: (objectId) => ({
+      sit: (pose: 'sit' | 'lie') => void seating.sit(objectId, undefined, pose),
+      grab: () => void grab(),
+      push: () => void (pushByKey = push.begin()),
+      open: () => void doors.use(),
+      store: () => handWork.stowAimed(objectId),
+      equip,
+      control: (id: string) => handWork.runControl(objectId, id),
+    }),
   })
+  const actionMenu = aimedActions.menu
   const heldHands = createHeldHands({
     arsenal,
     loadout,
     catalog,
     inHand: () => ({ R: toolId, L: offToolId }),
     equip: (hand, weapon) => (hand === 'L' ? setOffTool(weapon) : equip(weapon ?? 'hand')),
-    handPose: (hand) => handSource?.()?.[hand] ?? null,
+    handPose: (hand) => lent.source?.()?.[hand] ?? null,
     instant: () => !avatar?.shoulder,
     carried: { get: () => carriedTool, set: (carried) => (carriedTool = carried), putDown: () => putDownTool() },
     place: (item) => bagHost.placeBack({ ...item, state: {} }),
@@ -3081,6 +2993,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       fire('grab', { held: false })
       return true
     }
+    if (heldPiece && offHand.takeAimed()) return true
     if (heldPiece) {
       const name = heldName
       releaseHeld()
@@ -3101,7 +3014,25 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     say(t('hud.cannot_grab', { name: nameOf(r.object) }))
     return false
   }
-  const lift = createPieceLift(THREE, maxCarry)
+  const lift = createPieceLift(THREE, maxCarry, (objectId) => renderer.loadOn(objectId).kg)
+  const offHand = createOffHand({
+    THREE,
+    camera,
+    presenting: () => useItemName === CUTLERY_CLIP && useItemPlayer !== null,
+    aimed: () => (aim(), oneHandPiece(rayWorld([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], GRAB_REACH)?.object)),
+    shoulder: (hand) => avatar?.shoulder?.(hand).getWorldPosition(pocketAt).toArray() ?? null,
+    yaw: () => player.yaw,
+    freeHand: () => handWork.freeHand(),
+    gesture: (gesture) => (avatar?.shoulder ? handWork.hostGesture(gesture) : (gesture.onAct(), true)), // a body without arms takes it at once
+    hold: (piece, on) => void Object.assign(piece, { held: on, sleeping: false, velocity: [0, 0, 0] }),
+    impulse: (piece, d, speed) => renderer.impulse(piece.objectId, [d[0] * speed * piece.mass, (d[1] * speed + 1.2) * piece.mass, d[2] * speed * piece.mass]),
+    action: (type, piece, data) => action(type, t(`act.${type}`, { name: nameOf(piece.objectId), kg: num(piece.mass, 1), speed: num(Number(data.speedMs ?? 0), 1) }), { objectId: piece.objectId, itemId: entryOf(piece.objectId)?.so.itemId, data }),
+  })
+  /** A piece one hand takes: light and short enough, and the lift lets it go. */
+  const oneHandPiece = (objectId: string | undefined): Piece | null => {
+    const piece = objectId ? rendererPieces.get(objectId) : undefined
+    return piece && lift.verdict(piece) === 'ok' && interactionHandsFor({ massKg: piece.mass, size: lift.size }) === 1 ? piece : null
+  }
   const takeAimedContents = createContentsHand({
     THREE,
     aim: () => (aim(), { origin: [aimO[0], aimO[1], aimO[2]], direction: [aimD[0], aimD[1], aimD[2]] }),
@@ -3110,7 +3041,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       const root = r ? entries.get(r.object)?.so.root : undefined
       return r && root ? { objectId: r.object, root } : null
     },
-    entryOf: (item) => [...catalogMap.values()].find((entry) => entry.id === item || entry.id.endsWith(`_${item}`)),
+    entryOf: (item) => catalogItemOf(item),
     taken: (item, from) => (action('take_contents', t('act.take_contents', { name: item.name, from: nameOf(from) }), { objectId: from, itemId: item.itemId }), takeInHand(item)),
   })
   const grabPiece = (objectId: string, piece: Piece, point: Vec3, hands?: CarryHands): boolean => {
@@ -3118,9 +3049,9 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     const toolWeapon = entryOf(objectId)?.item?.weapon
     const verdict = lift.verdict(piece, hands !== undefined)
     if (verdict !== 'ok') {
-      const text = t(`hud.${verdict}`, { name: nameOf(objectId), kg: num(kg, 0) })
+      const text = t(`hud.${verdict}`, { name: nameOf(objectId), kg: num(verdict === 'pinned' ? lift.load : kg, 0) })
       say(text)
-      action('grab_refused', text, { objectId, data: { reason: verdict, massKg: Math.round(kg * 10) / 10, size: lift.size } })
+      action('grab_refused', text, { objectId, data: { reason: verdict, massKg: Math.round(kg * 10) / 10, loadKg: Math.round(lift.load * 10) / 10, size: lift.size } })
       return false
     }
     const toolEntry = entries.get(objectId)
@@ -3130,8 +3061,10 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       return picked
     }
     lift.measure(piece, heldLocal, heldSize)
+    // a thing with a carry handle (a bucket) is taken by it and hangs from the hand
+    const handle = lift.handle(piece, heldLocal)
     // the weapons go off the hands, the hand reaches the thing and closes on it: only then is it held
-    heldHands.begin(hands ?? { massKg: kg, size: [heldSize.x, heldSize.y, heldSize.z] }, { size: [heldSize.x, heldSize.y, heldSize.z], item: () => itemPoseOf(piece.root, heldLocal), taken: () => holdPiece(objectId, piece, point, hands) })
+    heldHands.begin(hands ?? { massKg: kg, size: [heldSize.x, heldSize.y, heldSize.z] }, { size: [heldSize.x, heldSize.y, heldSize.z], handle, item: () => itemPoseOf(piece.root, heldLocal), taken: () => holdPiece(objectId, piece, point, hands) })
     return true
   }
   const holdPiece = (objectId: string, piece: Piece, point: Vec3, hands?: CarryHands): void => {
@@ -3154,7 +3087,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       putDownTool(speed)
       return true
     }
-    if (!heldPiece) return false
+    if (!heldPiece) return (aim(), offHand.throw([aimD[0], aimD[1], aimD[2]], speed))
     const piece = heldPiece
     const name = heldName
     const id = piece.objectId
@@ -3169,13 +3102,14 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   }
 
   const gripQuat = new THREE.Quaternion()
-  /** In first person a thing being used goes by its use's pose before the eye (to the mouth, between the hands) and the hand follows it, instead of the hand carrying it. */
-  const useInView = (): boolean => cameraMode === 'first' && useItemPlayer !== null && heldHands.hand === 'R'
+  /** A thing being used goes by its use's pose before the eye (to the mouth, under a tap) and the hand follows it, in both views: the camera is the eye here in both (`reachAvatar`). */
+  const useInView = (): boolean => useItemPlayer !== null && heldHands.hand === 'R'
   const followHeld = (dt: number): void => {
     const piece = heldPiece
     twistHand = null
     heldHands.update(dt)
-    heldHands.carry({ shoulder: (side) => avatar?.shoulder?.(side).getWorldPosition(pocketAt).toArray() ?? null, yaw: player.yaw, tool: () => handSource?.() ?? null, turn: { yaw: heldYaw, tilt: heldTilt } })
+    offHand.follow()
+    heldHands.carry({ shoulder: (side) => avatar?.shoulder?.(side).getWorldPosition(pocketAt).toArray() ?? null, yaw: player.yaw, tool: () => lent.source?.() ?? null, turn: { yaw: heldYaw, tilt: heldTilt } })
     if (!piece) return
     camera.updateMatrixWorld(true)
     const root = piece.root
@@ -3184,12 +3118,12 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     const isDrink = useItemName === 'drink' || useItemName === 'sip' || useItemName === 'chug'
     // held in the palm (`HeldHands.item`): exactly where the hand's grip puts it; a thing being used rides the hand by its own pose
     const placed = useItemPlayer || twisting ? null : heldHands.item
-    if (hand) heldHands.drawOn(root, cameraMode === 'first' && (heldHands.hand === 'L' || heldHands.hand === 'both') ? FIRST_PERSON_LAYER : 0)
+    if (hand) heldHands.drawOn(root, cameraMode === 'first' ? FIRST_PERSON_LAYER : 0) // in first person what a hand holds goes with the hands, or the hand covers it
     if (hand && placed) {
       targetQ.set(placed.quaternion[0], placed.quaternion[1], placed.quaternion[2], placed.quaternion[3])
       gripQuat.copy(targetQ)
       tmpV.set(placed.position[0], placed.position[1], placed.position[2])
-    } else followHeldTarget({ THREE, hand: useInView() ? null : (hand ?? null), carried: heldHands.hand === 'R' ? null : (heldHands.item?.position ?? null), use: useItemPlayer?.pose() ?? null, isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera }, { position: tmpV, target: targetQ, grip: gripQuat })
+    } else followHeldTarget({ THREE, hand: useInView() ? null : (hand ?? null), carried: heldHands.hand === 'R' && !heldHands.hanging ? null : (heldHands.item?.position ?? null), use: useItemPlayer?.pose() ?? null, isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera }, { position: tmpV, target: targetQ, grip: gripQuat })
     const pos = tmpV
     const k = placed ? 1 : Math.min(1, (useItemPlayer ? 30 : 16) * dt)
     const px = root.position.x
@@ -3265,6 +3199,9 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   const useByHand = (e: Entry, use: ModuleItemUse): boolean => {
     const def = handUseDefs.find((d) => d.id === use.clip)
     if (!def || (useItemPlayer && !useItemPlayer.done)) return false
+    // a fork eats what the other hand holds: that food's effect and its portion, the fork stays
+    const food = use.clip === CUTLERY_CLIP ? foodOf(offHand.piece?.objectId) : null
+    if (use.clip === CUTLERY_CLIP && !food) return (say(t('hud.food_in_other_hand')), false)
     // a key goes to the lock of the leaf in reach the eye rests on, and turns in the air without one
     const lock = def.body === 'reach' && keyLeaf() ? (aim(), rayWorld(aimO, aimD, DOOR_REACH)) : null
     let effect: string | undefined
@@ -3273,13 +3210,20 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     useItemName = def.id
     action('use_item', t('act.use_item', { name: e.name, use: S.text[`use.${def.id}`] ?? def.id }), { objectId: e.so.objectId, itemId: e.so.itemId, data: { use: def.id } })
     handUseEnd = () => {
-      const moved = vitals.used(use)
-      const told = `${t(use.consumes ? 'act.used_up' : 'act.used', { name: e.name, effect: effect ? t(effect) : handUseEffectText(use, t) })}${moved ? ` · ${moved}` : ''}`
+      const eaten = food?.item?.use ?? use
+      const moved = vitals.used(eaten)
+      const told = `${t(eaten.consumes ? 'act.used_up' : 'act.used', { name: food?.name ?? e.name, effect: effect ? t(effect) : handUseEffectText(eaten, t) })}${moved ? ` · ${moved}` : ''}`
       say(told)
       action('used_item', told, { objectId: e.so.objectId, itemId: e.so.itemId, data: { use: def.id, consumes: use.consumes, ...(use.effect ? { effect: use.effect.id, ...use.effect } : {}), hunger: vitals.body.state.hunger, thirst: vitals.body.state.thirst, health: vitals.body.state.health } })
-      if (use.consumes) removeEntry(e.so.objectId)
+      if (eaten.consumes && food) offHand.release()
+      if (eaten.consumes) removeEntry((food ?? e).so.objectId)
     }
     return true
+  }
+  /** The entry of a thing that is eaten (its use eats it), or null. */
+  const foodOf = (objectId: string | undefined): Entry | null => {
+    const entry = objectId ? entryOf(objectId) : undefined
+    return entry?.item?.use?.effect?.id === 'consume_nutrition' ? entry : null
   }
 
   const useItem = (useId: string): boolean => {
@@ -3420,7 +3364,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       const size = box.getSize(tmpV2)
       const reach = Math.max(size.x, size.y, size.z) * 0.5
       const origin: Vec3 = [centre.x + dir[0] * (reach + 0.02), centre.y + dir[1] * (reach + 0.02), centre.z + dir[2] * (reach + 0.02)]
-      const r = withoutHeld(() => world.raycast(origin, dir, speed * FIXED_DT * 2 + 0.06))
+      const r = withoutHeld(() => flyingBodyHit(world, origin, dir, speed * FIXED_DT * 2 + 0.06))
       if (!r || r.object === piece.objectId || r.object === GROUND_ID) return
       const energy = 0.5 * piece.mass * speed * speed
       lastImpact.set(piece.objectId, simTime)
@@ -3543,16 +3487,10 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   // Keys
   // ---------------------------------------------------------------------------------------------------------------------------------------
   const onKey = (code: string, down: boolean, e: KeyboardEvent): void => {
-    if (down && actionMenu.handleKey(code, { repeat: e.repeat, ctrl: e.ctrlKey || e.metaKey })) return
+    if (down && (seating.takesKey(code, e) || actionMenu.handleKey(code, { repeat: e.repeat, ctrl: e.ctrlKey || e.metaKey }))) return
     if (!e.ctrlKey && !e.metaKey && seatKey.handleKey(code, down, e.repeat)) return
     if (!down) {
       if (code === 'KeyZ') tiltKey = 0
-      if (code === 'KeyE' && pushByKey) {
-        pushByKey = false
-        // a tap on a leaf opens or closes it; a hold pushed the piece
-        const quick = (performance.now() - pushKeyAt) / 1000 < (options.push?.tapSeconds ?? FURNITURE_PUSH_DEFAULTS.tapSeconds)
-        if ((push.end() || quick) && !doors.use()) grab()
-      }
       return
     }
     if (bagEnabled && !e.ctrlKey && !e.metaKey && bag.handleKey(code, { shift: e.shiftKey, repeat: e.repeat })) return
@@ -3578,10 +3516,11 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
         if (e.repeat) break
         // what the aim lands on inside an open piece (a carton on the shelf of an open fridge) is taken before the door it stands behind is worked
         if (!heldPiece && takeAimedContents()) break
-        // a tap grabs, a hold against something that stands on the floor pushes it
-        pushKeyAt = performance.now()
-        pushByKey = !heldPiece && push.begin()
-        if (!pushByKey && (heldPiece || !doors.use())) grab()
+        // E again lets go of the piece pushed; with the hand free E does what the aim allows, or offers the choice when it allows more than one thing
+        if (pushByKey) {
+          pushByKey = false
+          push.end()
+        } else if (heldPiece || !aimedActions.pressE()) grab()
         break
       case 'KeyG':
         throwHeld()
@@ -3736,45 +3675,12 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     const r = inspectTarget()
     if (!r) return null
     if (r.object === GROUND_ID) return groundInspect(r)
-    const st = world.state(r.object)
-    const p = world.part(r.object, r.part)
-    if (!st || !p) return null
+    const state = world.state(r.object)
+    const part = world.part(r.object, r.part)
+    if (!state || !part) return null
     const e = entryOf(r.object)
-    const joints = st.joints
-      .filter((j) => j.a === r.part || j.b === r.part)
-      .map((j) => ({
-        id: j.id,
-        kind: dStrings.jointKinds[j.kind] ?? j.kind,
-        tools: JOINT_DEFAULTS[j.kind].tools.map((k) => dStrings.toolKinds[k] ?? k),
-        open: j.open,
-        progress: j.progress,
-      }))
-    const ext = p as unknown as { load?: number; stress?: number }
-    return {
-      object: nameOf(r.object),
-      objectId: r.object,
-      part: r.part,
-      material: S.text[`material.${p.material}`] ?? dStrings.materialNames[p.material] ?? p.material,
-      status: dStrings.partStatus[p.status] ?? p.status,
-      hp: p.hp,
-      maxHp: p.maxHp,
-      temperature: p.temperature,
-      burning: p.burning,
-      char: p.char,
-      melt: p.melt,
-      liters: p.liters,
-      dents: p.dents.length,
-      holes: p.holes.length,
-      cracks: p.cracks.length,
-      mass: p.mass,
-      load: ext.load,
-      stress: ext.stress,
-      joints,
-      note: leafNote(r.distance) ?? e?.item?.note,
-      thumbnail: e?.item?.thumbnail,
-      thumbnailCredit: e?.item?.thumbnailCredit,
-      distance: r.distance,
-    }
+    const info = partInspectOf({ state, part, partId: r.part, strings: dStrings, materialName: (material) => S.text[`material.${material}`] })
+    return { ...info, object: nameOf(r.object), objectId: r.object, note: leafNote(r.distance) ?? e?.item?.note, thumbnail: e?.item?.thumbnail, thumbnailCredit: e?.item?.thumbnailCredit, distance: r.distance }
   }
 
   // ---------------------------------------------------------------------------------------------------------------------------------------
@@ -3821,6 +3727,8 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   }
   const roomMetricIds: readonly RoomMetricId[] = options.metrics === false ? [] : options.metrics ?? ROOM_METRICS
   const roomMetrics = createRoomMetrics({ gl, destruction: renderer, fluids: fluidView, effects: vfx.world, ids: roomMetricIds, blast: blastSettings.last })
+  const perfChannel = createPerfChannel({ log, t, scheduler, canvas: dom, heap: preciseHeapReader(), ...(options.perfWork ? { work: { world, THREE, ...(kit.physics.services ? { physics: kit.physics.services.world } : {}) } } : {}), gpu: typeof gl.getContext === 'function' ? gpuInfoOf(gl.getContext()) : undefined, programs: () => (gl as { info?: { programs?: readonly unknown[] | null } }).info?.programs?.length ?? 0, counts: () => perfCountsOf({ destruction: renderer, fluids: fluidView, effects: vfx.world, gl, ...(kit.physics.services ? { physics: kit.physics.services.world } : {}) }) })
+  const gpuSwitch = createRoomGpuSwitch({ t, choice: gpuChoice, gpu: typeof gl.getContext === 'function' ? gpuInfoOf(gl.getContext()) : undefined, machine: perfChannel.machineGpus })
   // CLAUDE.md, "Memória": after each clear the GPU counts come back to the scenery; when they keep growing clear after clear the room says so on screen
   const MEMORY_CLEARS = 4
   const memoryWatch = createMemoryWatch({
@@ -3959,17 +3867,14 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   const updateInput = (dt: number, isPaused: boolean): void => {
     if (!ownsLoop) roomMetrics.frame(dt)
     frameStamp++
-    seating.update()
+    seating.update(dt)
     seatKey.update()
     player.update(dt)
-    if (pushByKey && !player.keys.has('KeyE')) {
-      // the window lost the key without a key up
-      pushByKey = false
-      push.end()
-    }
     push.step(isPaused ? 0 : dt)
     shoves.step(isPaused ? 0 : dt)
     doors.step(isPaused ? 0 : dt)
+    gestureHands.step(isPaused ? 0 : dt)
+    roomControls.update(isPaused ? 0 : dt)
     if (!isPaused) kickLight(dt)
     if (!isPaused) pushByPlayer(dt)
     else player.takeWish()
@@ -4022,7 +3927,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   }
   const readHudState = (): HudState => {
     const page = Math.floor(toolIndex / 10)
-    const slots = loadout.slice(page * 10, page * 10 + 10).map((id) => arsenal.name(id))
+    const slots = loadout.slice(page * 10, page * 10 + 10).map((id) => ({ name: arsenal.name(id), thumbnail: thumbnailOfTool(id) }))
     const left = offTool ? ammoText(offTool, num) : ''
     const ammo = `${ammoText(tool, num)}${left ? ` | ${t('hud.left')} ${left}` : ''}`
     return {
@@ -4102,6 +4007,9 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
    * not spin on its own centre into the body next to it.
    */
   const followPart = (e: Entry, id: string, obj: THREE_NS.Object3D, rest: { p: Vec3; r: Vec3 }): void => {
+    // what the object collides as follows the part (a door swung open no longer stops a body where it stood closed)
+    renderer.markPartsMoved(e.so.objectId)
+    bodyBoxes.delete(e.so.objectId)
     const ps = specs.get(e.so.objectId)?.parts.find((p) => p.id === id)
     if (!ps || !obj.parent || !world.part(e.so.objectId, id)) return
     const root = e.so.root
@@ -4220,6 +4128,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     // stays on the counters line until a clear finds the memory back down
     const leak = memoryWatch.last
     if (leak?.leaking) room.push({ id: 'memory_leak', name: '⚠', text: t('memory.leak_short', { geometries: leak.grew.geometries, textures: leak.grew.textures, clears: MEMORY_CLEARS }) })
+    room.push(...[perfChannel.gpuRow()].filter((row) => row !== undefined))
     const values = moduleMetrics()
     const declared = (activeBench ? benches.get(activeBench)?.metrics : undefined) ?? []
     const module = declared.map((metric) => {
@@ -4368,6 +4277,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       player.hold(held)
     },
     playerHeld: () => moduleHeld,
+    seating: seating.host,
     ...(options.blastShove ? { blastShove: options.blastShove } : {}),
     blastReach: (point, target, ignore) => world.blastReach(point, target, ignore ? { ignore } : {}),
     tool: () => ({
@@ -4426,14 +4336,13 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     },
     holdFrame: (hand) => bodyHoldFrame(hand),
     bodySlot: (slot) => (slot === 'hip' || slot === 'belt' || slot === 'back' || slot === 'sling' ? bodySlotPose(avatar?.slot?.(slot)) : null),
-    reachFor: (reach) => (avatar ? doors.reachFor(reach) : reach.onGrip?.()),
-    takeInHand: (item) => takeInHand(item),
-    setHandTargets(source) {
-      handSource = source
-      return () => {
-        if (handSource === source) handSource = null
-      }
+    reachFor: (reach) => void (avatar ? doors.reachFor(reach) : reach.onGrip?.()),
+    // a host without a body leaves the gesture out (ModuleHost.gesture): the module then works the thing at once; with a body, false (and the reason said) when nothing was done
+    get gesture() {
+      return avatar?.shoulder ? handWork.hostGesture : undefined
     },
+    takeInHand: (item) => takeInHand(item),
+    setHandTargets: (source, seat) => lent.lend(source, seat),
     setViewmodelFov(degrees) {
       viewmodelFov = degrees
     },
@@ -4501,29 +4410,10 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       report.problems.push(problem)
     }
     const added = mod.items(locale)
+    for (const [id, thumbnail] of Object.entries(mod.toolThumbnails?.() ?? {})) toolThumbnails.set(id, thumbnail)
     for (const ti of added) {
       yield ti.id
-      const item: TestRoomItem = {
-        id: ti.id,
-        name: ti.name,
-        group: mod.group,
-        build: (T) => ti.build(T) as THREE_NS.Object3D,
-        spec: ti.spec as TestRoomItem['spec'],
-        movable: ti.movable,
-        pushable: ti.pushable,
-        slow: ti.slow,
-        fluid: ti.fluid,
-        seal: ti.seal,
-        use: ti.use,
-        weapon: ti.weapon,
-        physical: ti.physical as TestRoomItem['physical'],
-        impl: ti.impl as TestRoomItem['impl'],
-        animations: ti.animations,
-        seats: ti.seats,
-        sounds: ti.sounds,
-        thumbnail: ti.thumbnail,
-        thumbnailCredit: ti.thumbnailCredit,
-      }
+      const item = roomItemOf(ti, mod.group)
       catalogMap.set(item.id, item)
       const at = catalog.findIndex((c) => c.id === item.id)
       if (at >= 0) catalog[at] = item
@@ -4672,32 +4562,6 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   // ---------------------------------------------------------------------------------------------------------------------------------------
   // The room object
   // ---------------------------------------------------------------------------------------------------------------------------------------
-  // lays a module area: things that hold others first, so what goes on them finds their top
-  const layArea = (layout: ModuleArea): SpawnedObject[] => {
-    // an area may place items of other modules (a kitchen of the household module around a cylinder): the ones this room did not load are left out and said
-    const known = layout.placements.filter((p) => {
-      if (catalogMap.has(p.item)) return true
-      action('area_skip', t('act.area_skip', { item: p.item }), { itemId: p.item })
-      return false
-    })
-    const holders = known.filter((p) => p.surface)
-    const rest = known.filter((p) => !p.surface)
-    const placed = [...holders, ...rest].map((p) => {
-      const so = spawnPiece(p.item, { position: p.position, rotationY: p.rotationY ?? 0, fixed: p.fixed === true })
-      if (p.surface) {
-        const [hx, hz] = p.surface.halfSize
-        restingTops.push({ objectId: so.objectId, minX: p.position[0] - hx, maxX: p.position[0] + hx, minZ: p.position[2] - hz, maxZ: p.position[2] + hz, top: p.surface.height })
-      }
-      return { so, asleep: p.asleep === true }
-    })
-    for (const { so, asleep } of placed) {
-      const piece = asleep ? rendererPieces.get(so.objectId) : undefined
-      if (piece) piece.sleeping = true
-    }
-    if (layout.view) room.look(layout.view.eye, layout.view.target)
-    return placed.map(({ so }) => so)
-  }
-
   /** The name an area is shown with: its module's group, a demo group, or the id. */
   const areaLabel = (area: string): string => {
     const mod = [...modules.values()].find((m) => m.id === area || m.group === area)
@@ -4706,7 +4570,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
 
   // a test environment per catalogue group, the way the demo site links each area of the index: a loaded module brings its own area,
   // any other group is laid in rows (small things in front, fixed big ones behind)
-  const openArea = (area: string): SpawnedObject[] => {
+  function* openAreaSteps(area: string): Generator<string, SpawnedObject[]> {
     clear()
     const mod = [...modules.values()].find((m) => m.id === area || m.group === area)
     terrain.setLayout(mod?.ground ?? DEFAULT_GROUND_LAYOUT)
@@ -4715,12 +4579,20 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     activeBench = mod && benches.has(mod.id) ? mod.id : lastBench()
     showBench()
     const layout = mod?.area?.(locale)
-    if (layout) return layArea(layout)
-    const items = catalog.filter((item) => item.group === label)
-    const front = items.filter((item) => item.movable !== false)
-    const back = items.filter((item) => item.movable === false)
-    const row = (list: TestRoomItem[], gap: number, z: number): SpawnedObject[] => list.map((item, index) => spawn(item.id, [(index - (list.length - 1) / 2) * gap, 0, z], 0))
-    return [...row(front, 1.6, 1.5), ...row(back, 4.5, -4)]
+    if (layout) return yield* layAreaSteps(layout, areaHost)
+    return yield* layRowsSteps(catalog.filter((item) => item.group === label), (itemId, position) => spawn(itemId, position, 0))
+  }
+  const openArea = (area: string): SpawnedObject[] => runSteps(openAreaSteps(area))
+  const areaHost: AreaHost = {
+    known: (itemId) => catalogMap.has(itemId),
+    skipped: (itemId) => void action('area_skip', t('act.area_skip', { item: itemId }), { itemId }),
+    spawnPiece,
+    addTop: (top) => void restingTops.push(top),
+    sleep: (objectId) => {
+      const piece = rendererPieces.get(objectId)
+      if (piece) piece.sleeping = true
+    },
+    look: (eye, target) => room.look(eye, target),
   }
 
   // ----- the test table: a group of the catalogue laid on the `test_table` piece a page at a time, and the trials on one of its items
@@ -4950,7 +4822,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     terrain,
     openArea,
     modules: () => [...modules.values()].map((m) => ({ id: m.id, name: m.name, group: m.group, hasArea: typeof m.area === 'function' })),
-    openAreaAsync: (area) => loading.busy(t('loading.open_area', { area: areaLabel(area) }), () => openArea(area)),
+    openAreaAsync: (area, between = nextTurn) => loading.busy(t('loading.open_area', { area: areaLabel(area) }), () => runStepsAsync(openAreaSteps(area), between)),
     loading,
     graphics: graphics?.controller ?? null,
     graphicsScreen: graphics?.screen ?? null,
@@ -5048,6 +4920,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     webgl: gl,
     frameParts: { terrainView: kit.ground.view, water, waterView: kit.liquids.waterView, explosives, footprints, moduleFrames, scheduler },
     dispose() {
+      perfChannel.dispose()
       for (const detach of detachers.values()) detach()
       detachers.clear()
       moduleViews.dispose()
@@ -5097,7 +4970,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       container, locale,
       strings: S,
       t,
-      log,
+      log, previousLog: () => perfChannel.previous?.ndjson, benchExtra: gpuSwitch.element,
       groups,
       loadout: () => loadout.map((id) => ({ id, name: arsenal.name(id) })),
       onSpawn: (id) => {
@@ -5173,10 +5046,11 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     (ctx) => {
       if (directStep) return
       if (!ctx.scripted) return updateInput(ctx.dt, ctx.paused)
-      seating.update()
+      seating.update(ctx.dt)
       player.update(0)
       push.step(ctx.dt)
       doors.step(ctx.dt)
+      gestureHands.step(ctx.dt)
       followHeld(ctx.dt)
     },
     { phase: 'input', id: 'room.input' },
@@ -5190,7 +5064,8 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   // the host draws and runs the loop on a renderer it made; with the page's own renderer the page calls room.update and draws
   if (ownRenderer) {
     kit.start({
-      onFrame: (realSeconds) => roomMetrics.frame(realSeconds),
+      onFrame: (realSeconds) => (perfChannel.frameStart(), roomMetrics.frame(realSeconds)),
+      onWarmUp: (event) => perfChannel.warmUp(event),
       skipSimulation: () => scenarioRunning,
       renderHooks: {
         beforeRender: () => {
@@ -5215,8 +5090,4 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   if (options.area) openArea(options.area)
 
   return room
-}
-
-function structuredCloneSpec(spec: DestructibleSpec): DestructibleSpec {
-  return JSON.parse(JSON.stringify(spec)) as DestructibleSpec
 }

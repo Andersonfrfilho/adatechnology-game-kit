@@ -2009,15 +2009,28 @@
   },
   "yogurt": {
     "kind": "food_ready",
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.0006
+      }
+    ],
     "nutrition": {
       "satiety": 10,
       "hydration": 5
     },
     "shelfLife": 28,
     "estimated": [
+      "parts",
       "nutrition",
-      "shelfLife"
-    ]
+      "shelfLife",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "yogurt",
+      "liters": 0.17
+    }
   },
   "apple": {
     "kind": "food_ready",
@@ -2059,12 +2072,20 @@
   },
   "ice_cream": {
     "kind": "food_ready",
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.0006
+      }
+    ],
     "nutrition": {
       "satiety": 10,
       "hydration": 4
     },
     "shelfLife": 180,
     "estimated": [
+      "parts",
       "nutrition",
       "shelfLife"
     ]
@@ -2102,7 +2123,20 @@
     "kind": "tableware"
   },
   "cup": {
-    "kind": "tableware"
+    "kind": "tableware",
+    "parts": [
+      {
+        "id": "body",
+        "material": "glass",
+        "thickness": 0.003
+      }
+    ],
+    "container": {
+      "capacityLiters": 0.3
+    },
+    "estimated": [
+      "container"
+    ]
   },
   "cutlery": {
     "kind": "tool"
@@ -2121,16 +2155,74 @@
     ],
     "estimated": [
       "parts"
-    ]
+    ],
+    "consumable": {
+      "form": "bar",
+      "unit": "g",
+      "amount": 100,
+      "dose": 1.5,
+      "emptyKg": 0
+    }
   },
   "shampoo": {
-    "kind": "hygiene"
+    "kind": "hygiene",
+    "fluid": {
+      "liquid": "shampoo"
+    },
+    "estimated": [
+      "fluid"
+    ],
+    "consumable": {
+      "form": "liquid",
+      "unit": "ml",
+      "amount": 300,
+      "dose": 8,
+      "emptyKg": 0.044,
+      "density": 1.02
+    },
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.0008
+      }
+    ],
+    "estimated": [
+      "parts"
+    ]
   },
   "toothpaste": {
-    "kind": "hygiene"
+    "kind": "hygiene",
+    "consumable": {
+      "form": "paste",
+      "unit": "g",
+      "amount": 90,
+      "dose": 1,
+      "emptyKg": 0.01
+    },
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.0008
+      }
+    ],
+    "estimated": [
+      "parts"
+    ]
   },
   "toothbrush": {
-    "kind": "hygiene"
+    "kind": "hygiene",
+    "parts": [
+      {
+        "id": "body",
+        "material": "plastic",
+        "thickness": 0.005
+      }
+    ],
+    "estimated": [
+      "parts"
+    ]
   },
   "deodorant": {
     "kind": "hygiene",
@@ -2181,8 +2273,21 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "fluid",
+      "consumable"
+    ],
+    "fluid": {
+      "liquid": "detergent"
+    },
+    "consumable": {
+      "form": "liquid",
+      "unit": "ml",
+      "amount": 450,
+      "dose": 5,
+      "emptyKg": 0.03,
+      "density": 1.03
+    }
   },
   "bleach": {
     "kind": "material",
@@ -2194,8 +2299,13 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "bleach",
+      "liters": 1
+    }
   },
   "sponge": {
     "kind": "material",
@@ -2424,7 +2534,14 @@
     ]
   },
   "paint_can": {
-    "kind": "metal_can"
+    "kind": "metal_can",
+    "fluid": {
+      "liquid": "paint",
+      "liters": 3.6
+    },
+    "estimated": [
+      "fluid"
+    ]
   },
   "ice_pack": {
     "kind": "camping",
@@ -2547,8 +2664,13 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "disinfectant",
+      "liters": 0.5
+    }
   },
   "seasoning": {
     "kind": "ingredient",
@@ -2623,8 +2745,12 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "powder"
+    ],
+    "powder": {
+      "color": 15659508
+    }
   },
   "broom": {
     "kind": "tool",
@@ -2671,8 +2797,13 @@
       }
     ],
     "estimated": [
-      "parts"
-    ]
+      "parts",
+      "fluid"
+    ],
+    "fluid": {
+      "liquid": "fabric_softener",
+      "liters": 2
+    }
   },
   "clothespins": {
     "kind": "tool",
@@ -2735,8 +2866,12 @@
         "thickness": 0.002
       }
     ],
+    "container": {
+      "capacityLiters": 0.35
+    },
     "estimated": [
-      "parts"
+      "parts",
+      "container"
     ]
   },
   "book": {

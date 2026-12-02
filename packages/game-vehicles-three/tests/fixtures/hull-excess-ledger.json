@@ -5,9 +5,9 @@
     "side": 1974
   },
   "ambulance": {
-    "above": 8798,
-    "below": 9579,
-    "side": 3583
+    "above": 8779,
+    "below": 9577,
+    "side": 3589
   },
   "amphibian_turboprop": {
     "above": 28754,
@@ -15,14 +15,14 @@
     "side": 20030
   },
   "apc_6x6": {
-    "above": 15644,
+    "above": 15636,
     "below": 14415,
     "side": 9326
   },
   "armored_car_6x6": {
-    "above": 10189,
-    "below": 12483,
-    "side": 8297
+    "above": 9466,
+    "below": 11945,
+    "side": 7794
   },
   "armored_truck": {
     "above": 19835,
@@ -35,9 +35,9 @@
     "side": 28608
   },
   "battle_tank": {
-    "above": 19311,
-    "below": 16233,
-    "side": 10986
+    "above": 19304,
+    "below": 15958,
+    "side": 10963
   },
   "beetle": {
     "above": 3798,
@@ -50,19 +50,19 @@
     "side": 188
   },
   "box_truck": {
-    "above": 14034,
-    "below": 31149,
-    "side": 13171
+    "above": 14030,
+    "below": 30880,
+    "side": 13134
   },
   "boxy_hatch": {
-    "above": 4427,
-    "below": 5740,
-    "side": 2333
+    "above": 3977,
+    "below": 5567,
+    "side": 2368
   },
   "cargo_van": {
-    "above": 4456,
-    "below": 11383,
-    "side": 4328
+    "above": 4459,
+    "below": 11366,
+    "side": 4358
   },
   "city_bus": {
     "above": 9586,
@@ -70,9 +70,9 @@
     "side": 6042
   },
   "classic_six_sedan": {
-    "above": 812,
-    "below": 7283,
-    "side": 1437
+    "above": 768,
+    "below": 7239,
+    "side": 1451
   },
   "commuter_motorcycle": {
     "above": 1517,
@@ -80,19 +80,19 @@
     "side": 964
   },
   "compact_hatch": {
-    "above": 3504,
-    "below": 7413,
-    "side": 2224
+    "above": 3809,
+    "below": 7507,
+    "side": 2294
   },
   "compact_pickup": {
-    "above": 5047,
-    "below": 6748,
+    "above": 5049,
+    "below": 6681,
     "side": 2778
   },
   "compact_suv": {
-    "above": 3424,
-    "below": 6921,
-    "side": 2143
+    "above": 3422,
+    "below": 6913,
+    "side": 2145
   },
   "crop_duster": {
     "above": 6439,
@@ -100,12 +100,12 @@
     "side": 6546
   },
   "crossover_pickup": {
-    "above": 7670,
-    "below": 10783,
+    "above": 7667,
+    "below": 10777,
     "side": 3185
   },
   "cruiser": {
-    "above": 1576,
+    "above": 1574,
     "below": 1820,
     "side": 1340
   },
@@ -115,24 +115,24 @@
     "side": 1092
   },
   "electric_hatch": {
-    "above": 2744,
-    "below": 6519,
-    "side": 1909
+    "above": 2776,
+    "below": 6453,
+    "side": 1852
   },
   "entry_hatch": {
-    "above": 2331,
-    "below": 5846,
-    "side": 1756
+    "above": 2209,
+    "below": 5840,
+    "side": 1729
   },
   "family_hatch": {
-    "above": 3566,
-    "below": 6902,
-    "side": 2410
+    "above": 3181,
+    "below": 6891,
+    "side": 2275
   },
   "fastback_sedan": {
     "above": 4946,
-    "below": 6639,
-    "side": 2648
+    "below": 6408,
+    "side": 2657
   },
   "fishing_boat": {
     "above": 47143,
@@ -145,14 +145,14 @@
     "side": 1903
   },
   "highway_police_sedan": {
-    "above": 5758,
-    "below": 7758,
-    "side": 2770
+    "above": 5309,
+    "below": 7605,
+    "side": 2796
   },
   "hybrid_suv": {
-    "above": 5626,
-    "below": 6500,
-    "side": 2505
+    "above": 5618,
+    "below": 6513,
+    "side": 2509
   },
   "jet_ski": {
     "above": 176,
@@ -160,14 +160,14 @@
     "side": 267
   },
   "large_suv": {
-    "above": 9955,
-    "below": 11879,
-    "side": 3972
+    "above": 9967,
+    "below": 11862,
+    "side": 4020
   },
   "light_4x4": {
-    "above": 4448,
-    "below": 4371,
-    "side": 2839
+    "above": 4460,
+    "below": 4332,
+    "side": 2814
   },
   "light_attack_turboprop": {
     "above": 15988,
@@ -180,29 +180,29 @@
     "side": 9819
   },
   "midsize_pickup": {
-    "above": 6634,
-    "below": 10936,
-    "side": 3303
+    "above": 6653,
+    "below": 10978,
+    "side": 3340
   },
   "midsize_sedan": {
-    "above": 3015,
-    "below": 6071,
-    "side": 2106
+    "above": 2846,
+    "below": 5779,
+    "side": 2024
   },
   "midsize_suv": {
-    "above": 4532,
-    "below": 7349,
-    "side": 2728
+    "above": 4503,
+    "below": 7222,
+    "side": 2724
   },
   "monster_truck": {
-    "above": 13081,
-    "below": 24761,
-    "side": 10898
+    "above": 13070,
+    "below": 24741,
+    "side": 10880
   },
   "naked_bike": {
     "above": 1021,
     "below": 1076,
-    "side": 912
+    "side": 911
   },
   "patrol_boat": {
     "above": 37934,
@@ -220,9 +220,9 @@
     "side": 11165
   },
   "police_sedan": {
-    "above": 5693,
-    "below": 7731,
-    "side": 2751
+    "above": 5250,
+    "below": 7590,
+    "side": 2743
   },
   "quad_bike": {
     "above": 2481,
@@ -245,9 +245,9 @@
     "side": 6422
   },
   "rideshare_hatch": {
-    "above": 3794,
-    "below": 5936,
-    "side": 2613
+    "above": 3853,
+    "below": 6046,
+    "side": 2532
   },
   "river_skiff": {
     "above": 1320,
@@ -285,7 +285,7 @@
     "side": 742
   },
   "step_through_scooter": {
-    "above": 540,
+    "above": 537,
     "below": 831,
     "side": 491
   },
@@ -300,9 +300,9 @@
     "side": 20686
   },
   "taxi": {
-    "above": 6460,
-    "below": 7826,
-    "side": 2882
+    "above": 6345,
+    "below": 7426,
+    "side": 2767
   },
   "tractor": {
     "above": 5842,
@@ -326,8 +326,8 @@
   },
   "troop_truck": {
     "above": 13291,
-    "below": 34110,
-    "side": 13350
+    "below": 34101,
+    "side": 13346
   },
   "turbine_helicopter": {
     "above": 5969,
@@ -335,13 +335,13 @@
     "side": 4092
   },
   "turbo_hatch": {
-    "above": 4259,
-    "below": 6164,
-    "side": 2782
+    "above": 4390,
+    "below": 6072,
+    "side": 2754
   },
   "v8_coupe": {
-    "above": 4551,
-    "below": 10599,
-    "side": 3276
+    "above": 4038,
+    "below": 10254,
+    "side": 2922
   }
 }

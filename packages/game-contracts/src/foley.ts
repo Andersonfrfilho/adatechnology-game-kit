@@ -146,6 +146,7 @@ export const MATERIAL_SURFACES: Readonly<Record<string, SurfaceId>> = {
   // no snow surface yet: packed snow crunches closest to sand underfoot
   snow: 'sand',
   steel: 'metal',
+  spring_steel: 'metal',
   cast_iron: 'metal',
   aluminium: 'metal',
   copper: 'metal',

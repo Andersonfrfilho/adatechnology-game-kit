@@ -8,7 +8,8 @@ import { houseOf, planOf } from './helpers/houses'
 
 /**
  * The world's split (`splitGroup`) builds the halves from what it remembers of the specs (contacts, cast members, spans, what a part's spec gives): the
- * result is the one measuring everything again gave. The hashes were recorded on the code that measured everything at each split.
+ * result is the one measuring everything again gave. The hashes were recorded on the code that measured everything at each split, and again when trim held
+ * by its back (the baseboard's and the floors' tiles) came to break where it is struck: what a part's spec and its joints give, read again at each split.
  */
 const scenario = (template: string, seed: number): string => {
   const world = createDestruction({ seed: 5 })
@@ -46,10 +47,14 @@ const rays = (world: DestructionWorld, at: readonly number[]): unknown[] => {
   return out
 }
 
+// recorded again when a concrete slab came to be cast as blocks over its steel (`CAGED_ROLES`): the world holds its units; and when a door's frame came to
+// declare its doorway as its aperture (the rays and the blast pass the open doorway): without the aperture the old hashes come back, the split is untouched
+// recorded again when desks got a drawer and hampers and water tanks a lid; and when the roof came to be laid in patches and its drawn timber to rest on the
+// timber under it
 describe('split rebuild: the same world as measuring everything again', () => {
   it.each([
-    ['single_storey_a', 1, 'e4789453939cf4d7ef9d0e6169b71dfc308b6628b80e916aefedc08f742594dd'],
-    ['sobrado', 2, 'f7162ddade3fc8fe9a277756cb5f3c51ff5ed1b59db0ff3b83f937e9f7df6511'],
+    ['single_storey_a', 1, '5d0150c984ab6781941dee462edfbed8ff86a3fb49913d3b96073f195d62adad'],
+    ['sobrado', 2, '57647a08c895da90564f385fae14911148190b7adc5bc24e3e05c6b59346c978'],
   ])('%s:%s', (template, seed, hash) => {
     const got = scenario(template, seed)
     if (process.env.PRINT_SPLIT_HASH) console.log(`[HASH] ${template}:${seed} ${got}`)

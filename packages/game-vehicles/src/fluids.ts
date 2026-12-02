@@ -382,6 +382,8 @@ export function installFluids(kit: Kit) {
     return f
   }
   kit.puddle = puddle
+  /** The colour of one stretch of a puddle's rim, written over. */
+  const rimColor = new THREE.Color()
   function shapePuddle(f: Puddle) {
     const t = f.t
     let g
@@ -396,10 +398,12 @@ export function installFluids(kit: Kit) {
       const a = (k / PN) * PI * 2
       let rr =
         0.68 + 0.22 * f.nz(Math.cos(a) * 2.3 + f.ph, Math.sin(a) * 2.3 + f.ph) + 0.08 * f.nz(Math.cos(a) * 6 + 3, Math.sin(a) * 6 + 3)
-      f.lobes.forEach(function (L) {
+      // a plain loop: a callback here is a new function per vertex per frame
+      for (let l = 0; l < f.lobes.length; l++) {
+        const L = f.lobes[l]!
         const d = Math.atan2(Math.sin(a - L.a), Math.cos(a - L.a)) / L.w
         rr += L.amp * Math.exp(-d * d) * Math.min(1, grow / L.stop)
-      })
+      }
       if (f.kind === 'gasoline' && t > 6) {
         /* evaporates from the edge: each stretch recedes at its own pace, the puddle vanishes in 60 s */
         const e = clamp((t - 6) / 54, 0, 1)
@@ -424,7 +428,7 @@ export function installFluids(kit: Kit) {
     if (f.rim) {
       const rp = f.rim.geometry.attributes.position
       const rc = f.rim.geometry.attributes.color
-      const col = new THREE.Color()
+      const col = rimColor
       for (let q = 0; q < PN; q++) {
         const an = (q / PN) * PI * 2
         const R = f.R![q]
