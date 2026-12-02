@@ -49,7 +49,6 @@ const packages = [
   'game-vehicles-fleet',
   'game-vehicles-three',
   'game-weapons',
-  'game-weather',
   'game-weapons-three',
   'game-weather',
   'game-weather-three',
@@ -71,6 +70,7 @@ const result = await esbuild.build({
   alias: {
     ...Object.fromEntries(packages.map((p) => [`@adatechnology/${p}`, join(pkg(p), 'dist/index.js')])),
     '@adatechnology/game-urban/networks': join(pkg('game-urban'), 'dist/networks/index.js'),
+    '@adatechnology/game-vehicles/worker-kinds': join(pkg('game-vehicles'), 'dist/worker-kinds.js'),
     '@adatechnology/game-vegetation/three': join(pkg('game-vegetation'), 'dist/three.js'),
     '@adatechnology/game-weapons-three/testing': join(pkg('game-weapons-three'), 'dist/testing.js'),
     '@adatechnology/game-floorplan-three/testing': join(pkg('game-floorplan-three'), 'dist/testing.js'),
