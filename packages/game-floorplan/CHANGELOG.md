@@ -1,5 +1,18 @@
 # @adatechnology/game-floorplan
 
+## 0.7.1
+
+### Patch Changes
+
+- Updated dependencies [9405144]
+  - @adatechnology/game-contracts@0.52.0
+
+## 0.7.0
+
+### Minor Changes
+
+- ba73da5: O móvel da planta pode dizer o peso real (`FurnitureDef.massKg`, repartido entre as peças pelo peso de cada uma) e o material de uma peça desenhada pelo id (`partMaterials`): a máquina de lavar pesa 70 kg de aço, o micro-ondas 14 kg de aço e a tela da TV é de vidro.
+
 ## 0.6.2
 
 ### Patch Changes

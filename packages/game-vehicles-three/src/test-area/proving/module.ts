@@ -486,6 +486,7 @@ export function createProvingModule(options: ProvingModuleOptions): TestableModu
         }
         if (event.type === 'refused') return host?.log(text.cabin.refused[event.reason] ?? sysText.refused[event.reason as keyof SystemsText['refused']] ?? event.reason)
         if (event.type === 'sound') return
+        if (event.type === 'transmit') return host?.log(sysText.commTalk[event.on ? 'on' : 'off'], { vehicle: settings.vehicle, transmit: event.on }, 'proving_system')
         if (event.type !== 'command') {
           if (event.type === 'out_of_fuel' || event.type === 'stall' || event.type === 'seized') engine?.stop([car?.built.group.position.x ?? 0, 0.5, car?.built.group.position.z ?? 0])
           return host?.log(sysText.events[event.type as keyof SystemsText['events']] ?? event.type, { vehicle: settings.vehicle, ...event }, 'proving_system')
@@ -548,6 +549,7 @@ export function createProvingModule(options: ProvingModuleOptions): TestableModu
       case 'demist': return `${sysText.demist}: ${onOff(st.climate.demist)}`
       case 'seatbelt': return `${c.seatbelt}: ${onOff(st.seatbelt)}`
       case 'siren': return `${sysText.siren}: ${sysText.sirenModes[st.siren]}`
+      case 'comm': return `${sysText.comm}: ${onOff(st.comm.on)}`
       case 'beacon': return `${sysText.beacon}: ${onOff(st.beacon)}`
       case 'glovebox': return `${sysText.glovebox}: ${sysText.lid[st.glovebox ? 'open' : 'shut']}`
       default: return null

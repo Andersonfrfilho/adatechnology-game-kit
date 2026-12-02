@@ -271,7 +271,10 @@ Cabin and smoke: `cabinEnclosure(car, { frame })` is the cabin (`meta.cabin`, fr
 `EffectSink.enclose`: a shut car keeps the smoke out and seeps only at `CABIN_LEAK` (2 % per second), more with cracked glass. It is open where a door
 or lid stands open (past 6 % of its swing), where a window shattered and where a door, glass, roof or panel was torn off or burnt away; a bullet hole
 lets smoke in at the hole at a rate that grows with its area (a 9 mm hole about 0.2 a second). `null` for a vehicle with no cabin (a bike) or one
-destroyed. `createCabinSmoke()` of `game-vehicles-three` keeps a host told every frame.
+destroyed. Its roof is not the top of the box: `roofLine(node, box)` reads the line of the roof and the glass from the drawn body (once, with every
+lid shut; `knownRoofLine`), and the cabin declares it as the enclosure's `ceiling`, so a flame under the windshield does not show over it. The upholstery
+burns: the seats and the dashboard catch fire at their material's temperature (`CABIN_PARTS`). `createCabinSmoke()` of `game-vehicles-three` keeps a
+host told every frame.
 
 ## Português
 

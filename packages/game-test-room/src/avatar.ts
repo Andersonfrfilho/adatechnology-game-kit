@@ -76,6 +76,8 @@ export interface RoomAvatar {
   hand?(side: 'R' | 'L'): THREE_NS.Object3D
   /** The joint of a shoulder: in third person the room rests a long gun's stock in the pocket just inside the right one (`ModuleHost.holdFrame`). */
   shoulder?(side: 'R' | 'L'): THREE_NS.Object3D
+  /** That arm's length from the shoulder joint to the middle of the palm, stretched (world metres): the room lends it with `holdFrame` so a tool is held where this body's hand gets to. */
+  armLength?(side: 'R' | 'L'): number
   /** A place on the body that takes a weapon put away (`hip`, `back`): the room answers `ModuleHost.bodySlot` from it. */
   slot?(name: 'hip' | 'belt' | 'back' | 'sling'): THREE_NS.Object3D
   /**

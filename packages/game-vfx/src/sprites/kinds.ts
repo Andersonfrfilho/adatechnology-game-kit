@@ -33,7 +33,7 @@ export interface SpriteKindDef {
   readonly ground: SpriteGround
   readonly flutter?: number
   readonly flicker?: number
-  /** Carried by the air (smoke, dust, steam, ash): a closed space (`VfxWorld.enclose`, a shut car) keeps it out, or in. */
+  /** Carried by the air (smoke, dust, steam, ash, and a flame, which is burning gas): a closed space (`VfxWorld.enclose`, a shut car) keeps it out, or in. */
   readonly carried?: boolean
 }
 

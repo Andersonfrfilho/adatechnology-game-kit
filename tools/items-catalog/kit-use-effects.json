@@ -67,6 +67,20 @@
           "clip": "turn_key"
         }
       }
+    },
+    {
+      "after": "turn_key",
+      "effect": {
+        "id": "eat_with_cutlery",
+        "effect": "eat_with",
+        "consumes": false,
+        "items": [
+          "cutlery"
+        ],
+        "params": {
+          "clip": "eat_with_cutlery"
+        }
+      }
     }
   ]
 }

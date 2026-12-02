@@ -54,6 +54,18 @@ export const consumableMassKg = (spec: ConsumableSpec, state: ConsumableState): 
  */
 export const barScale = (spec: ConsumableSpec, state: ConsumableState): number => (spec.form === 'bar' ? Math.cbrt(remainingShare(spec, state)) : 1)
 
+/** Litres a liquid consumable holds when new (`ml` over a thousand); undefined for one that is not a liquid. */
+export const consumableLiters = (spec: ConsumableSpec | undefined): number | undefined => (spec?.form === 'liquid' && spec.unit === 'ml' ? spec.amount / 1000 : undefined)
+
+/**
+ * The liquid an item holds and its litres, from one source: the consumable for an item that spends its liquid (the bottle of detergent), `fluid.liters` for the rest
+ * (a can of soda); undefined for an item that holds none.
+ */
+export const itemFluid = (item: Pick<ItemDef, 'fluid' | 'consumable'>): { readonly liquid: string; readonly liters: number } | undefined => {
+  if (!item.fluid) return undefined
+  return { liquid: item.fluid.liquid, liters: consumableLiters(item.consumable) ?? item.fluid.liters ?? 0 }
+}
+
 /** Problems with a consumable spec, for `checkItems`. */
 export const consumableProblems = (spec: ConsumableSpec): string[] => {
   const problems: string[] = []
