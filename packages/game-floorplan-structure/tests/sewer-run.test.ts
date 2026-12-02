@@ -24,11 +24,11 @@ describe('the house sewer run (NBR 8160)', () => {
     expect(run.end).toBeLessThanOrEqual(run.top)
   })
 
-  it('has a box at the turn, the building box, and none farther than 25 m from the next', () => {
+  it('has a box where it leaves the house and turns, and none farther than 25 m from the next', () => {
     for (const outlet of [[-1.8, -9], [8, -40], [30, -60]] as const) {
       const run = sewerCollectorOf({ drains, outlet })!
-      const stops = sewerStopsOf({ run, outlet, buildingV: 5 })
-      expect(stops.some((stop) => stop.v === run.bendV && stop.u === run.collectorU)).toBe(run.bendV > outlet[1] && Math.abs(run.collectorU - outlet[0]) > 1e-6)
+      const stops = sewerStopsOf({ run, outlet })
+      expect(stops.some((stop) => stop.v === run.bendV && stop.u === run.collectorU)).toBe(true)
       const path = [{ u: run.collectorU, v: run.farV }, ...stops, { u: outlet[0], v: outlet[1] }]
       const gaps = path.slice(1).map((point, index) => Math.hypot(point.u - path[index]!.u, point.v - path[index]!.v))
       for (const gap of gaps) expect(gap).toBeLessThanOrEqual(INSPECTION_SPACING + 0.5)

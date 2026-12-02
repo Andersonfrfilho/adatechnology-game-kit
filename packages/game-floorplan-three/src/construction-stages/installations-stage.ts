@@ -408,7 +408,9 @@ function sewerLayout(plan: HouseRecord, drains: readonly Drain[]): { pieces: Sew
     const length = Math.abs(d.u - collectorU)
     const { bore, fall } = sewerBranchOf({ kind: d.kind, distance: length, bore: d.bore })
     const end = start - fall * length
-    const branch: RoutePoint[] = [[d.u, RISER_TOP, d.v], [d.u, start, d.v], [collectorU, end, d.v]]
+    // a branch as wide as the collector stops at its wall: two pipes of one bore crossing share their surface along the joint
+    const joinU = bore >= SEWER_RUN.bore ? collectorU + Math.sign(d.u - collectorU) * (SEWER_RUN.bore / 2) : collectorU
+    const branch: RoutePoint[] = [[d.u, RISER_TOP, d.v], [d.u, start, d.v], [joinU, end, d.v]]
     pieces.push({ points: branch, bore })
     trenches.push(trenchFor(branch[1]!, branch[2]!, bore))
     if (d.kind === 'shower' || d.kind === 'tap') boxes.push({ u: d.u, v: d.v, size: 0.25, bottom: start - 0.2, yard: false })
@@ -418,8 +420,8 @@ function sewerLayout(plan: HouseRecord, drains: readonly Drain[]): { pieces: Sew
   const collector: RoutePoint[] = [[collectorU, run.top, farV], [collectorU, depthAfter(farV - bendV), bendV], [outlet[0], run.end, outlet[1]]]
   for (let i = 1; i < collector.length; i++) trenches.push(trenchFor(collector[i - 1]!, collector[i]!, SEWER_RUN.bore))
   pieces.push({ points: collector, bore: SEWER_RUN.bore })
-  // the boxes of the run: the building's where the collector leaves the house, one at the turn, those the 25 m spacing asks for, and the street's where the connection declares it
-  for (const stop of sewerStopsOf({ run, outlet, buildingV: footprint[1] - 0.75 })) boxes.push({ u: stop.u, v: stop.v, size: 0.6, bottom: stop.depth - 0.12, yard: true })
+  // the boxes of the run: the building's where the collector leaves the house and turns, those the 25 m spacing asks for, and the street's where the connection declares it
+  for (const stop of sewerStopsOf({ run, outlet })) boxes.push({ u: stop.u, v: stop.v, size: 0.6, bottom: stop.depth - 0.12, yard: true })
   boxes.push({ u: outlet[0], v: outlet[1], size: 0.6, bottom: run.end - 0.12, yard: true })
   return { pieces, trenches, boxes }
 }
