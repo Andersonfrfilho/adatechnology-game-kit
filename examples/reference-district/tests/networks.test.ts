@@ -21,7 +21,8 @@ const { nodes, edges } = generated.networks
 // re-recorded when every house declared its own connections (T2.8c: meter post or facade mast anchor, inspection box clear of the wall, downspout at the kerb, water meter)
 // re-recorded when the rules the networks carry gained `sewer.turnTolerance`, `sewer.branchMaxSkew` and `storm` (T2.8e; nodes and edges unchanged)
 // re-recorded when the rules gained underground power (`underground`, the ducts' cover and rank, `layout.connection.telecomBesidePower`; nodes and edges unchanged)
-const RECORDED = 'a09e053ff87b394b5accd10ab7c849a67b11d40f39eb88fcec7531d82c57c816'
+// re-recorded when the street gained the house's continuous sewer, the beds and the kerb falls, and the parking's motorcycle bays (the casa na rua of spec 011)
+const RECORDED = 'df962fca562217759a6acb00058a14ff2b0a19de83f656d46248002abd24c8c1'
 
 describe('the networks of the recorte', () => {
   it('pass every rule of validateNetworks, laid with no warning', () => {
