@@ -770,14 +770,14 @@
   "counts": "107,1,0,3,21,6,5,4"
  },
  "op explode": {
-  "objects": 529,
-  "hash": "dffdcfd3",
-  "counts": "211,3,0,1,21,6,5,4"
+  "objects": 533,
+  "hash": "95908ad8",
+  "counts": "215,3,0,1,21,6,5,4"
  },
  "op explode delayed": {
-  "objects": 523,
-  "hash": "cde8ab3b",
-  "counts": "205,4,0,1,21,6,5,4"
+  "objects": 527,
+  "hash": "a8044a63",
+  "counts": "209,4,0,1,21,6,5,4"
  },
  "op roll": {
   "objects": 640,

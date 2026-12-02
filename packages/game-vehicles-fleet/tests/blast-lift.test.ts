@@ -17,6 +17,9 @@ const LIFT_DEBT: readonly string[] = []
 
 type Rise = { readonly height: number; readonly mass: number; readonly speed: number; readonly tankEnergy: number; readonly vehicle: VehicleContext }
 
+/** From a firecracker to a bomb, joules. */
+const SWEEP_ENERGIES: readonly number[] = [1e3, CAR_TANK_ENERGY, 5e7]
+
 const kit = makeFleetKit('en')
 
 /** Explodes one model standing alone and measures how high its body goes above where it stood, with its mass by its parts (the chassis body's mass) and the speed it left with. */
@@ -86,5 +89,22 @@ describe('a vehicle thrown up by its own tank blast', () => {
     }
     expect(over.filter((line) => !LIFT_DEBT.includes(line.split(':')[0] ?? ''))).toEqual([])
     expect(LIFT_DEBT.filter((key) => !over.some((line) => line.startsWith(`${key}:`))), 'a model left the debt: take it off the list').toEqual([])
+  })
+
+  // the class guard: every model, a charge from a firecracker to a bomb: no NaN, nothing past what the wave can give, more charge never lifts less
+  it('across the whole fleet and from a tiny to a huge charge the rise is finite, within the wave bound and never falls as the charge grows', () => {
+    const problems: string[] = []
+    for (const key of fleetVehicleIds) {
+      let previous = 0
+      for (const energy of SWEEP_ENERGIES) {
+        const rise = riseOf(key, energy)
+        const bound = speedBoundOf(rise, energy)
+        if (!Number.isFinite(rise.height) || rise.height < 0) problems.push(`${key} @ ${energy} J: rise ${rise.height}`)
+        else if (GRAVITY * rise.height > (bound * bound) / 2 + 1e-6) problems.push(`${key} @ ${energy} J: ${(GRAVITY * rise.height).toFixed(1)} J/kg > ${((bound * bound) / 2).toFixed(1)} J/kg`)
+        if (rise.height + 1e-6 < previous) problems.push(`${key} @ ${energy} J: ${rise.height.toFixed(3)} m under the ${previous.toFixed(3)} m of the smaller charge`)
+        previous = rise.height
+      }
+    }
+    expect(problems).toEqual([])
   })
 })
