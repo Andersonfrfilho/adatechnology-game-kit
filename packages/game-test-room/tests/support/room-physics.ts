@@ -9,14 +9,15 @@ const engine = await createJoltEngine()
 const alive: PhysicsWorld[] = []
 const kept: PhysicsWorld[] = []
 
-type Listener = { readonly type: string; readonly listener: EventListenerOrEventListenerObject; readonly options: boolean | AddEventListenerOptions | undefined }
+// weakly: a listener a room removes in `dispose` must not keep the room (~40 MB) until the test ends, or a test making hundreds of rooms runs out of heap
+type Listener = { readonly type: string; readonly listener: WeakRef<EventListenerOrEventListenerObject>; readonly options: boolean | AddEventListenerOptions | undefined }
 const windowListeners: Listener[] = []
 
 // a room a test never disposes keeps its key listeners on window; a later test's key press would reach it with its world already freed (a wasm crash), so they leave with the test
 if (typeof window !== 'undefined') {
   const add = window.addEventListener.bind(window)
   window.addEventListener = ((type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions) => {
-    windowListeners.push({ type, listener, options })
+    windowListeners.push({ type, listener: new WeakRef(listener), options })
     add(type, listener, options)
   }) as typeof window.addEventListener
 }
@@ -42,6 +43,9 @@ afterAll(() => {
 })
 
 afterEach(() => {
-  for (const { type, listener, options } of windowListeners.splice(0)) window.removeEventListener(type, listener, options)
+  for (const { type, listener, options } of windowListeners.splice(0)) {
+    const kept = listener.deref()
+    if (kept) window.removeEventListener(type, kept, options)
+  }
   for (const world of alive.splice(0)) world.dispose()
 })

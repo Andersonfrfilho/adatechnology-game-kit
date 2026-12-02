@@ -81,8 +81,10 @@ dessas causas é a [spec 010](../010-quadro-com-prazo/spec.md); esta regra imped
 ## Lixo por quadro (dono, 2026-12-01)
 
 - **Orçamento de alocação no CI:** `packages/game-test-room/tests/alloc/` (`vitest.alloc.config.ts`, roda no `pnpm test` do pacote) mede em bytes exatos o que
-  um quadro da sala aloca em regime (sala parada, M32 na parede, estante e mesa, fogo) e reprova acima de `alloc-budget.json`. Bytes não mudam com a carga
-  da máquina; o orçamento é a média de 10 rodadas + 10% e só desce.
+  um quadro da sala aloca em regime (sala parada, M32 na parede, estante e mesa, fogo) e reprova acima de `alloc-budget.json`. Os bytes são exatos, mas só valem
+  com o código que o V8 já otimizou: a primeira rodada aloca 2 a 3 vezes o regime (cada double de função fria vira objeto no heap) e uma explosão numa sala nova deixa
+  um número diferente de peças acordadas (1 rodada em 4 fica com ~800 KB por quadro por 100 quadros). Por isso o teste aquece 14 passadas por todas as cenas e lê o
+  menor dos 6 valores de cada cena; o orçamento é o maior de 5 execuções + 10% e só desce. Um teste injeta bytes por quadro e exige que o guarda reprove.
 - **Na sala real (GPU, fora do CI):** `pnpm check:gc` (`tools/gpu/room-gc.mjs`) mede KB por quadro e por sistema (o canal `perf` lê o heap com
   `preciseHeapReader`), coletas e pausas de GC (trace CDP) e os pontos de alocação por arquivo:linha (perfil por amostragem com o source map da página de
   perfil, `ROOM_PROFILE=1`); grava NDJSON e prints e reprova acima de `tools/gpu/room-gc-budget.json`.

@@ -12,6 +12,9 @@ export interface FrameAllocation {
   readonly cutFrames: number
 }
 
+/** The wall clock, as it was when this file loaded: the collections the observer reports are placed on it, whatever a scene does to `performance.now` afterwards. */
+const wallNow = performance.now.bind(performance)
+
 const used = (): number => getHeapStatistics().used_heap_size
 
 /** What one read of the heap costs in the heap (the statistics object), taken out of every frame. */
@@ -39,11 +42,11 @@ export async function measureFrames(frame: () => void, count: number): Promise<F
   const cost = readCost()
   const spans: Array<[number, number, number]> = []
   for (let index = 0; index < count; index++) {
-    const at = performance.now()
+    const at = wallNow()
     const before = used()
     frame()
     const bytes = used() - before - cost
-    spans.push([at, performance.now(), bytes])
+    spans.push([at, wallNow(), bytes])
   }
   await settle()
   observer.disconnect()
