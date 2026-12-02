@@ -21,6 +21,12 @@ import { createSpanWires } from './span-wires.js'
 /** Longest step (m) a wire fixed along the pieces is read at for the piece under it: the seam between two stretches of a pole is found within it. */
 const WIRE_RUN_STEP = 0.02
 
+// catalogue ids that are a household type built with options: the padrão of a street with a utility network is the slim 6 m post (`variant: 'network'`), not the pole with the arm
+/** @type {Readonly<Record<string, { type: string; item: Record<string, unknown>; name: { en: string; 'pt-BR': string } }>>} */
+export const ALIASES = {
+  service_entrance_network: { type: 'service_entrance', item: { variant: 'network', h: 6 }, name: { en: 'Service post of a network street (slim 6 m)', 'pt-BR': 'Padrão de rua com rede (poste esbelto de 6 m)' } },
+}
+
 /**
  * The distance between two boxes `[minX, minY, minZ, maxX, maxY, maxZ]`.
  * @param {number[]} a
@@ -82,7 +88,23 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
   const assemblies = HHP.createHouseholdAssemblies(castWithMember ? { castWith: castWithMember } : {})
   const localeOf = (/** @type {string} */ loc) => /** @type {HouseholdLocale} */ (isEn(loc) ? 'en' : 'pt-BR')
   const household = (/** @type {string} */ loc) => assemblies.household(localeOf(loc))
-  const analysis = (/** @type {string} */ loc, /** @type {string} */ type) => assemblies.assemble(localeOf(loc), type)
+  /** @type {Map<string, { household: import('@adatechnology/game-interactables-household').Household; assembly: import('@adatechnology/game-interactables-household').HouseholdAssembly }>} */
+  const aliased = new Map()
+  // an alias is assembled through a household that builds its type with the alias's options
+  const aliasOf = (/** @type {string} */ loc, /** @type {string} */ id) => {
+    const alias = ALIASES[id]
+    if (!alias) return undefined
+    const key = `${localeOf(loc)}:${id}`
+    let made = aliased.get(key)
+    if (!made) {
+      const base = household(loc)
+      const withOptions = { ...base, build: (/** @type {string} */ type, /** @type {Record<string, unknown>} */ item, /** @type {import('@adatechnology/game-interactables-household').HouseholdApi} */ api) => base.build(type, { ...item, ...alias.item }, api) }
+      made = { household: withOptions, assembly: HHP.assembleHouseholdType({ household: withOptions, type: alias.type, ...(castWithMember ? { castWith: castWithMember } : {}) }) }
+      aliased.set(key, made)
+    }
+    return made
+  }
+  const analysis = (/** @type {string} */ loc, /** @type {string} */ type) => aliasOf(loc, type)?.assembly ?? assemblies.assemble(localeOf(loc), type)
   /** @type {WeakMap<ThreeLib, import('@adatechnology/game-interactables-three').ThreeAdapter>} */
   const adapters = new WeakMap()
   /** @type {ThreeLib | null} the three.js the pieces were built with: their controls draw with it */
@@ -139,7 +161,8 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
     let gfx = adapters.get(THREE)
     if (!gfx) adapters.set(THREE, (gfx = GT.createThreeAdapter(THREE, { document: globalThis.document })))
     const mesh = gfx.createMeshApi({ quality: 'high', shadows: true })
-    const spec = assemblies.draw(localeOf(loc), type, mesh.api)
+    const aliasedType = aliasOf(loc, type)
+    const spec = aliasedType ? HHP.drawHouseholdAssembly({ household: aliasedType.household, assembly: aliasedType.assembly, api: mesh.api }) : assemblies.draw(localeOf(loc), type, mesh.api)
     const res = mesh.finish(spec)
     for (const l of res.lights) l.removeFromParent()
     const tagGroup = (/** @type {string} */ id, /** @type {string} */ material, /** @type {{ id: string; piece?: string; joint?: string }} */ tag) => {
@@ -223,7 +246,8 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
      */
     items(loc) {
       const hh = household(loc)
-      return hh.types.map((t) => {
+      const aliases = Object.entries(ALIASES).map(([id, alias]) => ({ ...(/** @type {(typeof hh.types)[number]} */ (hh.types.find((t) => t.id === alias.type))), id, name: alias.name[isEn(loc) ? 'en' : 'pt-BR'] }))
+      return [...hh.types, ...aliases].map((t) => {
         const a = analysis(loc, t.id)
         /** @type {TestableItem} */
         const item = {
