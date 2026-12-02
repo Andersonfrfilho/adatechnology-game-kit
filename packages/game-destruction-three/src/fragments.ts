@@ -428,6 +428,8 @@ export class FragmentSystem {
   private rng = createRng(FRAGMENT_SEED)
   /** The corners of the fragment being stepped (`writeCorners`), what of them it rests on, its halves at its fade, and its centre over that support: kept between calls. */
   private readonly corners = new Float64Array(24)
+  private readonly probeFrom: [number, number, number] = [0, 0, 0]
+  private readonly probeAlong: [number, number, number] = [0, 0, 0]
   /** The corners of `corners` from the lowest (`ridgeUnder`). */
   private readonly lowCorners: number[] = [0, 0, 0, 0, 0, 0, 0, 0]
   private readonly support: Support = createSupport()
@@ -1322,8 +1324,15 @@ export class FragmentSystem {
   private wasInGap(normal: readonly [number, number, number], room: number): boolean {
     const sweep = this.o.sweep
     if (!sweep) return false
-    const from: [number, number, number] = [this.before.x, this.before.y, this.before.z]
-    return sweep(from, normal, 2 * room) !== null && sweep(from, [-normal[0], -normal[1], -normal[2]], 2 * room) !== null
+    const from = this.probeFrom, along = this.probeAlong
+    from[0] = this.before.x
+    from[1] = this.before.y
+    from[2] = this.before.z
+    if (sweep(from, normal, 2 * room) === null) return false
+    along[0] = -normal[0]
+    along[1] = -normal[1]
+    along[2] = -normal[2]
+    return sweep(from, along, 2 * room) !== null
   }
 
   /**
@@ -1352,7 +1361,7 @@ export class FragmentSystem {
       return false
     }
     f.box = undefined
-    f.vel.y -= g * dt
+    f.vel.y = Math.min(0, f.vel.y) - g * dt
     const drop = Math.min(clearance, -f.vel.y * dt)
     p.y -= drop
     if (drop >= clearance) f.vel.y = 0
@@ -1368,7 +1377,18 @@ export class FragmentSystem {
     const p = f.mesh.position
     const [nx, ny, nz] = normal
     // looked for at the height they were found at: it was lifted off a floor since, and a low side (a rail, a foot) may not reach so high
-    return sweep([p.x, f.wedgeY, p.z], [nx, ny, nz], distance) !== null && sweep([p.x, f.wedgeY, p.z], [-nx, -ny, -nz], distance) !== null
+    const from = this.probeFrom, along = this.probeAlong
+    from[0] = p.x
+    from[1] = f.wedgeY
+    from[2] = p.z
+    along[0] = nx
+    along[1] = ny
+    along[2] = nz
+    if (sweep(from, along, distance) === null) return false
+    along[0] = -nx
+    along[1] = -ny
+    along[2] = -nz
+    return sweep(from, along, distance) !== null
   }
 
   /**

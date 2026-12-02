@@ -25,6 +25,8 @@ export function turnToFit(params: {
   readonly room: number
 }): boolean {
   const { THREE, quaternion, half, normal, room } = params
+  // no turn reaches less than the thinnest side: nothing to try (and nothing allocated) for a shard thicker than the gap
+  if (Math.min(half.x, half.y, half.z) > room) return false
   const reach = (q: THREE_NS.Quaternion): number => extentAlong(new THREE.Matrix4().makeRotationFromQuaternion(q).elements, half, normal)
   if (reach(quaternion) <= room) return true
   const e = new THREE.Matrix4().makeRotationFromQuaternion(quaternion).elements
@@ -34,9 +36,13 @@ export function turnToFit(params: {
   const [nx, ny, nz] = normal
   const sign = e[thin * 4]! * nx + e[thin * 4 + 1]! * ny + e[thin * 4 + 2]! * nz >= 0 ? 1 : -1
   const axis = new THREE.Vector3(e[thin * 4]! * sign, e[thin * 4 + 1]! * sign, e[thin * 4 + 2]! * sign)
-  const across = quaternion.clone().premultiply(new THREE.Quaternion().setFromUnitVectors(axis, new THREE.Vector3(nx, ny, nz))).normalize()
+  const target = new THREE.Vector3(nx, ny, nz)
+  const swing = new THREE.Vector3().crossVectors(axis, target)
+  if (swing.lengthSq() < 1e-12) return false
+  swing.normalize()
+  const angle = axis.angleTo(target)
   for (let step = 1; step <= TURN_STEPS; step++) {
-    const turned = quaternion.clone().slerp(across, step / TURN_STEPS)
+    const turned = quaternion.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(swing, (angle * step) / TURN_STEPS)).normalize()
     if (reach(turned) > room) continue
     quaternion.copy(turned)
     return true
