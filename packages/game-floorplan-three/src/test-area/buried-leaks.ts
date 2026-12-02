@@ -1,14 +1,14 @@
 import type * as THREE_NS from 'three'
 import type { ModuleHost } from '@adatechnology/game-contracts'
 import { drainLeak, startLeak } from '@adatechnology/game-urban/networks'
-import type { LeakState, PipeContent } from '@adatechnology/game-urban/networks'
+import type { FluidContent, LeakState } from '@adatechnology/game-urban/networks'
 
 import { createHouseBuriedPipes } from '../construction-stages/buried-pipes.js'
 import type { HouseBuriedPipes } from '../construction-stages/buried-pipes.js'
 import type { Three } from '../kernel-types.js'
 
 /** The liquid of `game-fluids` each content of a pipe leaks: the rain pipe runs clear. */
-const LIQUID_OF: Readonly<Record<PipeContent, string>> = { water: 'water', sewage: 'sewage', stormwater: 'water' }
+const LIQUID_OF: Readonly<Record<FluidContent, string>> = { water: 'water', sewage: 'sewage', stormwater: 'water' }
 /** How far down along the pipe a leak that does not spray leaves (it runs out of the broken end into the hole). */
 const RUN_DIP = -0.2
 
