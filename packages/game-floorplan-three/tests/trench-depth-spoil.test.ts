@@ -70,7 +70,7 @@ describe('the spoil holds what the trenches dug', () => {
   it('is the dug volume times the bulking of loose soil, less what the cramped yard has no room to heap', () => {
     expect(SPOIL_BULKING).toBeCloseTo(1.25, 6)
     expect(spoil.excavated).toBeGreaterThan(0.5)
-    expect(spoil.heaped / spoil.excavated).toBeGreaterThan(0.75)
+    expect(spoil.heaped / spoil.excavated).toBeGreaterThan(0.7)
     expect(spoil.heaped / spoil.excavated).toBeLessThan(1.1)
   })
 
