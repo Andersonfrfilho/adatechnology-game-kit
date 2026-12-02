@@ -2,7 +2,7 @@ import { defaultPlantSpec } from '@adatechnology/game-kit-defaults'
 import { createUrban, flickerPhaseOf } from '@adatechnology/game-urban'
 import type { TerrainOptions, UrbanBuilder } from '@adatechnology/game-urban'
 import * as THREE_NS from 'three'
-import { createPrism, createRoundedBox, createUrbanTestModule, createUrbanThree, flickerGroupOf, flickerGroupPhase, flickerLevel } from '../src'
+import { KERB_WIDTH, createPrism, createRoundedBox, createStreetParking, createStreetRunoff, createUrbanTestModule, createUrbanThree, drawKerbs, flickerGroupOf, flickerGroupPhase, flickerLevel } from '../src'
 import { fakeDocument } from './fake-dom'
 import { networkCases } from './network-cases'
 import valley from './fixtures/valley-terrain.json'
@@ -89,6 +89,27 @@ export const cases: Array<[string, () => Root]> = []
     },
   ])
 }
+
+// the street's own pieces: kerbs and bed stones, the parking bays with their cars, the water running along the gutters in the rain
+const STREET_FRAME = { x0: 0, x1: 80, axisZ: 0, halfRoad: 5, sidewalk: 1.8 } as const
+cases.push([`street/kerbs`, () => drawKerbs(THREE_NS, { kerbs: [[0, 0, 30, KERB_WIDTH]], beds: [[4, -2, 7, -1], [14, -2, 17, -1]] }).kerb as unknown as Root])
+cases.push([
+  `street/parking`,
+  () => {
+    const scene = new THREE_NS.Group()
+    createStreetParking({ THREE: THREE_NS, scene, frame: STREET_FRAME, inlets: [[20.5, -5.2]], driveways: [{ x0: 40, x1: 43.6, side: 0 }], seed: 4 })
+    return scene as unknown as Root
+  },
+])
+cases.push([
+  `street/runoff`,
+  () => {
+    const scene = new THREE_NS.Group()
+    const run = createStreetRunoff({ THREE: THREE_NS, scene, frame: STREET_FRAME, inlets: [[20.5, -5.2], [60.5, 5.2]], downspouts: [{ at: [30, -6], area: 70 }], wet: { value: 0 }, sky: { value: 1 } })
+    for (let t = 0; t < 60; t += 0.25) run.step(0.25, 40, 0.8, 0.3)
+    return scene as unknown as Root
+  },
+])
 
 // the networks by day and at night with failing lamps (spec 011, T2.8d)
 cases.push(...networkCases(THREE_NS))
