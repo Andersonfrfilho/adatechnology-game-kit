@@ -11,6 +11,7 @@ import { FRAGMENT_SHAPE_VARIANTS, buildBrokenBoardGeometry, buildLumpGeometry, b
 import { buildBentSheetGeometry, buildPlateGeometry, buildStripGeometry, isThinFragment } from './fragment-shapes-thin'
 import { createRng, hashString } from './math'
 import { PoseTrail } from './pose-trail'
+import { WEDGE_MARGIN, extentAlong, turnToFit } from './fragment-wedge'
 import { clipConvex, isOverSupport, planHull } from './support-hull'
 import type { PlanPoint } from './support-hull'
 import type { LooseBody } from './types'
@@ -29,8 +30,16 @@ export interface Live {
   asleep: boolean
   /** It touched what is under it in its last step. */
   contact: boolean
-  /** It met a face in its last step in a gap narrower than itself: held between the two sides (`hitWall`), at rest there as on a floor. */
+  /** It met a face in its last step in a gap narrower than itself: held between the two sides (`hitWall`), turned to fit between them when it can (`wedgeNormal`). */
   wedged: boolean
+  /** The normal of the face it is wedged against (`hitWall`), to look for the two sides again while it lies; null when it is not wedged. */
+  wedgeNormal: readonly [number, number, number] | null
+  /** The height (m) of its centre where the two sides were found. */
+  wedgeY: number
+  /** How far (m) from its centre each side was found. */
+  wedgeReach: number
+  /** How far (m) it may still be lifted out of a floor its turn to fit put a corner into: what the turn lowered its lowest point by. */
+  wedgeLift: number
   /** Seconds at rest. */
   rest: number
   /** 1 while alive; counts down to 0 while shrinking away. */
@@ -686,6 +695,10 @@ export class FragmentSystem {
       baseScale: sc,
       still: 0,
       wedged: false,
+      wedgeNormal: null,
+      wedgeY: 0,
+      wedgeReach: 0,
+      wedgeLift: 0,
       asleep: false,
       contact: false,
       rest: 0,
@@ -767,6 +780,7 @@ export class FragmentSystem {
   private rouse(f: Live): void {
     f.asleep = false
     f.wedged = false
+    f.wedgeNormal = null
     f.box = undefined
     f.rest = 0
     f.deadline = Infinity
@@ -1026,6 +1040,10 @@ export class FragmentSystem {
       const f = this.list[this.supportTurn]
       // what a rigid one lies on is its body's to know
       if (!f.asleep || f.dying || f.rigid) continue
+      if (f.wedged && !this.stillBetweenSides(f)) {
+        this.rouse(f)
+        continue
+      }
       const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
       const ext = Math.abs(e[1]) * f.half.x + Math.abs(e[5]) * f.half.y + Math.abs(e[9]) * f.half.z
       // measured afresh: the floor kept from its landing is the top it landed on, which may have broken or been carried off since
@@ -1112,11 +1130,17 @@ export class FragmentSystem {
     // each step, it was laid flat on the floor, turned into a side and wedged again, its turn thrown away each time, and crept along the gap for good (property-break,
     // seed 20261128, a bookcase and an office desk)
     if (f.wedged && !this.nearAnyMover(f)) {
+      // it lies where the sides hold it, but on what is under its lowest points: it comes down the gap to that, and a gap that is no longer there lets it go
+      if (this.dropWedged(f, dt, g)) {
+        f.still = 0
+        return
+      }
       f.still += dt
       if (f.still > SETTLE_SECONDS) this.sleep(f)
       return
     }
     f.wedged = false
+    f.wedgeNormal = null
     // it moves now: the box others land on is made again from where it ends up
     f.box = undefined
     f.vel.y -= g * dt
@@ -1159,7 +1183,7 @@ export class FragmentSystem {
     let turning = false
     // wedged in a gap this step (`hitWall`), it is held by the two sides as it lies, not by what is under it
     if (f.wedged) {
-      // held where the sides put it
+      turning = this.dropWedged(f, dt, g)
     } else if (mesh.position.y - ext < gy) {
       contact = true
       mesh.position.y = gy + ext
@@ -1245,14 +1269,18 @@ export class FragmentSystem {
     const room = reach(nx, ny, nz) + 0.002
     const off = this.outOfFace([hx, hy, hz], [nx, ny, nz], room)
     p.set(hx + nx * off, hy + ny * off, hz + nz * off)
-    // in a gap narrower than itself it touches both sides: it is wedged there, held by the two, as it lies. Bounced off one into the other, a chip of a shelf caught
-    // between two broken boards was thrown from one to the other every step, falling and never down, in the air for good (broken-catalogue-settles, the shelf unit)
+    // in a gap narrower than itself it touches both sides: it is wedged there, held by the two. Bounced off one into the other, a chip of a shelf caught between two broken
+    // boards was thrown from one to the other every step, falling and never down, in the air for good (broken-catalogue-settles, the shelf unit); put in the middle of the
+    // gap as it came, a sheet of a book stood with its corners in the back of the bookcase, over nothing but the air beside the shelf (bookcase-shot-sheets)
     if (off < room * (1 - SUPPORT_SHARE)) {
-      f.vel.set(0, 0, 0)
-      f.ang.set(0, 0, 0)
-      f.wedged = true
-      f.floor = null
-      return true
+      const gap = { normal: [nx, ny, nz] as const, halfGap: off }
+      if (this.wedgeInGap(f, gap)) return true
+      if (this.wasInGap(gap.normal, room)) {
+        this.jamInGap(f)
+        return true
+      }
+      // thicker than the gap even lying across it, and coming in from outside: it does not go in, and meets the pair of faces as one wall, back where it was
+      p.copy(this.before)
     }
     this.wall.x = nx
     this.wall.z = nz
@@ -1264,6 +1292,83 @@ export class FragmentSystem {
     // what it lands on is measured again from where it stopped (it was over the far side of the wall)
     f.floor = null
     return true
+  }
+
+  /**
+   * A fragment in the middle of a gap narrower than it reaches across (`hitWall`) is turned to lie across the gap (`turnToFit`) until its box fits between the two sides without
+   * a corner in either, and is held there by the two, down to what really holds it (`dropWedged`). False, and nothing changed, when it is thicker than the gap even lying across it.
+   */
+  private wedgeInGap(f: Live, gap: { readonly normal: readonly [number, number, number]; readonly halfGap: number }): boolean {
+    const half = this.scaledHalf(f, f.dying ? f.fade : 1)
+    const heightBefore = extentAlong(this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements, half, [0, 1, 0])
+    if (!turnToFit({ THREE: this.THREE, quaternion: f.mesh.quaternion, half, normal: gap.normal, room: gap.halfGap - WEDGE_MARGIN })) return false
+    this.jamInGap(f)
+    f.wedgeNormal = gap.normal
+    f.wedgeY = f.mesh.position.y
+    f.wedgeReach = gap.halfGap + 2 * WEDGE_MARGIN
+    f.wedgeLift = Math.max(0, extentAlong(this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements, half, [0, 1, 0]) - heightBefore) + WEDGE_MARGIN
+    return true
+  }
+
+  /** Held where it lies between the two sides, at rest as on a floor, until something moves it (`rouse`): a fragment thicker than the gap that was in it already keeps as it is. */
+  private jamInGap(f: Live): void {
+    f.vel.set(0, 0, 0)
+    f.ang.set(0, 0, 0)
+    f.wedged = true
+    f.floor = null
+  }
+
+  /** Whether the fragment, where it was a step ago, already had faces close around it on both sides along `normal`: it was in the gap, not coming into it. */
+  private wasInGap(normal: readonly [number, number, number], room: number): boolean {
+    const sweep = this.o.sweep
+    if (!sweep) return false
+    const from: [number, number, number] = [this.before.x, this.before.y, this.before.z]
+    return sweep(from, normal, 2 * room) !== null && sweep(from, [-normal[0], -normal[1], -normal[2]], 2 * room) !== null
+  }
+
+  /**
+   * A wedged fragment lies on what is under its lowest corners, not on the sides (they only keep it from falling over): measured from the corners as it stands, it comes down
+   * the gap until its lowest corner is on a surface, and is lifted out of one that holds a corner. True while it is still coming down.
+   */
+  private dropWedged(f: Live, dt: number, g: number): boolean {
+    if (!f.wedgeNormal) return false
+    const p = f.mesh.position
+    const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
+    writeCorners({ e, half: this.scaledHalf(f, f.dying ? f.fade : 1), corners: this.corners })
+    let clearance = Infinity
+    for (let i = 0; i < 8; i++) {
+      const cy = p.y + this.corners[3 * i + 1]!
+      const x = p.x + this.corners[3 * i]!, z = p.z + this.corners[3 * i + 2]!
+      const under = this.o.surfaceAt ? this.o.surfaceAt(x, cy + WEDGE_MARGIN, z) : this.o.groundAt(x, z)
+      clearance = Math.min(clearance, cy - under)
+    }
+    if (clearance <= SUPPORT_GAP) {
+      f.vel.y = 0
+      if (clearance < 0 && f.wedgeLift > 0) {
+        p.y += Math.min(-clearance, f.wedgeLift)
+        f.box = undefined
+      }
+      f.wedgeLift = 0
+      return false
+    }
+    f.box = undefined
+    f.vel.y -= g * dt
+    const drop = Math.min(clearance, -f.vel.y * dt)
+    p.y -= drop
+    if (drop >= clearance) f.vel.y = 0
+    return true
+  }
+
+  /** Whether the two faces a wedged fragment was put between are still there on both sides of it: one that is gone (broken, carried off) lets it go. */
+  private stillBetweenSides(f: Live): boolean {
+    const sweep = this.o.sweep
+    const normal = f.wedgeNormal
+    if (!sweep || !normal) return true
+    const distance = f.wedgeReach
+    const p = f.mesh.position
+    const [nx, ny, nz] = normal
+    // looked for at the height they were found at: it was lifted off a floor since, and a low side (a rail, a foot) may not reach so high
+    return sweep([p.x, f.wedgeY, p.z], [nx, ny, nz], distance) !== null && sweep([p.x, f.wedgeY, p.z], [-nx, -ny, -nz], distance) !== null
   }
 
   /**
@@ -1369,7 +1474,8 @@ export class FragmentSystem {
     const under = this.under
     under.length = 0
     for (const other of this.list) {
-      if (other === f || other.dying) continue
+      // a sheet on edge in a gap, held by its two sides, is a knife edge: nothing balances on it (a chip stood on the top of one in the bookcase, over no drawn surface)
+      if (other === f || other.dying || other.wedgeNormal) continue
       // kept until it moves again (`step`, `rouse`, `sleep` drop it)
       const box = (other.box ??= restingBox(other))
       // a piece moving in the same step with its centre under this one's bottom holds it too, however high its top: two pieces that fell together (or were
