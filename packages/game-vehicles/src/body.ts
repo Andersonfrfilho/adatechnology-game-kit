@@ -24,6 +24,33 @@ export type ShellSpec = {
 export type Greenhouse = { belt: number; roof: number; rb: number; rt: number; fb: number; ft: number; pillars: readonly number[]; Wg: number }
 type VectorLike = Vector3 | readonly number[]
 
+/** How far inside the arch's painted wall the wheel well's lining lies (m): clear of it, so the two never share a plane (CLAUDE.md §13). */
+export const LINER_IN = 0.003
+/** How much of the arch's rounded edge stays in paint at the face, the fender's rolled lip (m). */
+export const LINER_LIP = 0.01
+/** Steps of the lining across the rounded edge of the arch. */
+const LINER_EDGE_STEPS = 6
+
+/** The radius of a shell's arch wall at `depth` in from the side's face: the extrusion's bevel rounds it from the arch's radius at the face to `bev` less inside. */
+export function archWallRadius(radius: number, bev: number, depth: number): number {
+  if (bev <= 0 || depth >= bev) return radius - bev
+  const cos = 1 - Math.max(0, depth) / bev
+  return radius - bev * Math.sqrt(Math.max(0, 1 - cos * cos))
+}
+
+/** Depths across the side (z, from the middle out) where the lining of a well from `from` to `to` takes a ring: straight along the wall, stepped over the rounded edge. */
+function linerDepths(width: number, bev: number, from: number, to: number): number[] {
+  const edge = width / 2 - bev
+  const out = [from]
+  if (edge > from && edge < to) out.push(edge)
+  for (let k = 1; k <= LINER_EDGE_STEPS; k++) {
+    const z = edge + ((to - edge) * k) / LINER_EDGE_STEPS
+    if (z > out[out.length - 1]! && z <= to) out.push(z)
+  }
+  if (out[out.length - 1]! < to) out.push(to)
+  return out
+}
+
 export function installBody(kit: Kit) {
   const THREE = kit.THREE
   const V3 = THREE.Vector3
@@ -87,28 +114,31 @@ export function installBody(kit: Kit) {
     const m = c.add(geo, o.mat || c.paint(o.col!))
     c.deform.push(m)
     m.userData.cut = cut
+    // the wheel arches it cuts ([x, y, radius, the angle from the front where the arch leaves the body's bottom] in the vehicle's frame): the
+    // wells a guard looks into
+    if (o.arches) m.userData.wheelArches = o.arches.map((a) => [a[0], a[1], a[2], Math.asin(clamp((o.bottomY! - a[1]) / a[2], -1, 1))])
     if (o.arches)
       o.arches.forEach(function (a: readonly number[]) {
         const a0 = Math.asin(clamp((o.bottomY! - a[1]) / a[2], -1, 1))
-        const rr = a[2] - 0.01
-        const archInner = o.archInner!
+        // the wheel well's lining hugs the arch's painted wall from inside: the extrusion's bevel sets that wall back by `bev`, and rounds it out
+        // to the arch's own radius at the face; a lining drawn at the arch's radius sat behind the wall and the well showed the body's paint
+        const lining = function (from: number, to: number, side: number) {
+          const points = linerDepths(o.W, bev, from, to).map((z) => new THREE.Vector2(archWallRadius(a[2], bev, o.W / 2 - z) - LINER_IN, side * z))
+          if (side < 0) points.reverse()
+          const geometry = new THREE.LatheGeometry(points, 20, a0 + PI / 2, PI - 2 * a0)
+          const liner = c.add(geometry, MATERIALS.dark, a[0], a[1], 0)
+          liner.rotation.x = PI / 2
+          liner.castShadow = false
+          return liner
+        }
         if (o.archInner == null) {
-          const wl = c.add(new THREE.CylinderGeometry(rr, rr, o.W - 0.12, 20, 1, true, a0 + PI / 2, PI - 2 * a0), MATERIALS.dark, a[0], a[1], 0)
-          wl.rotation.x = PI / 2
-          wl.castShadow = false
+          lining(0, o.W / 2 - LINER_LIP, 1)
+          lining(0, o.W / 2 - LINER_LIP, -1)
         } else
           [1, -1].forEach(function (s) {
-            const len = o.W / 2 - 0.06 - archInner
-            const w2 = c.add(
-              new THREE.CylinderGeometry(rr, rr, len, 20, 1, true, a0 + PI / 2, PI - 2 * a0),
-              MATERIALS.dark,
-              a[0],
-              a[1],
-              s * (archInner + len / 2),
-            )
-            w2.rotation.x = PI / 2
-            w2.castShadow = false
-            const cap = c.add(new THREE.CircleGeometry(rr, 20, a0, PI - 2 * a0), MATERIALS.dark, a[0], a[1], s * archInner)
+            const archInner = o.archInner!
+            lining(archInner, o.W / 2 - LINER_LIP, s)
+            const cap = c.add(new THREE.CircleGeometry(archWallRadius(a[2], bev, o.W / 2 - archInner) - LINER_IN, 20, a0, PI - 2 * a0), MATERIALS.dark, a[0], a[1], s * archInner)
             cap.castShadow = false
           })
       })
