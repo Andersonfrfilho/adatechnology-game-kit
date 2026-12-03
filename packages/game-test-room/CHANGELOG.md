@@ -1,5 +1,16 @@
 # @adatechnology/game-test-room
 
+## 1.17.1
+
+### Patch Changes
+
+- Updated dependencies [ffb9128]
+  - @adatechnology/game-vfx@0.23.0
+  - @adatechnology/game-terrain-three@0.7.2
+  - @adatechnology/game-kit-defaults@1.6.1
+  - @adatechnology/game-destruction-three@1.10.12
+  - @adatechnology/game-fluids-three@0.6.24
+
 ## 1.17.0
 
 ### Minor Changes

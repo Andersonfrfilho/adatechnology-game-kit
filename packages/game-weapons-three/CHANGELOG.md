@@ -1,5 +1,13 @@
 # @adatechnology/game-weapons-three
 
+## 0.32.1
+
+### Patch Changes
+
+- Updated dependencies [ffb9128]
+  - @adatechnology/game-vfx@0.23.0
+  - @adatechnology/game-vfx-three@0.11.13
+
 ## 0.32.0
 
 ### Minor Changes

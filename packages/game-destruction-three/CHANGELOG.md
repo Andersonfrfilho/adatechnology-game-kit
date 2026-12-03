@@ -1,5 +1,13 @@
 # @adatechnology/game-destruction-three
 
+## 1.10.12
+
+### Patch Changes
+
+- Updated dependencies [ffb9128]
+  - @adatechnology/game-vfx@0.23.0
+  - @adatechnology/game-vfx-three@0.11.13
+
 ## 1.10.11
 
 ### Patch Changes

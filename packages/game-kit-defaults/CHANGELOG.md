@@ -1,5 +1,17 @@
 # @adatechnology/game-kit-defaults
 
+## 1.6.1
+
+### Patch Changes
+
+- ffb9128: Explosão no chão deixa a cratera à vista. O host diz o que o chão rasgado joga (`VfxOptions.groundDebrisAt`, cores das camadas): com isso, os pedaços da explosão, os da borda e as pedras marcadas na borda saem pequenos (até `GROUND_PIECE_MAX_SIDE`, 14 cm), na cor das camadas do chão e caem em volta do buraco, nunca por cima. O invólucro de botijão, barril, tanque e bomba (`chunks.casing`) segue com a cor e o tamanho do catálogo. Sem o gancho, sobre a água ou com a explosão no alto, tudo sai como antes. O `createKitWorld` liga o gancho ao terreno (`terrainDebrisAt`). `TERRAIN_PIECE_SHAPE` passa a ser exportado.
+- Updated dependencies [ffb9128]
+  - @adatechnology/game-vfx@0.23.0
+  - @adatechnology/game-vfx-three@0.11.13
+  - @adatechnology/game-terrain-three@0.7.2
+  - @adatechnology/game-destruction-three@1.10.12
+  - @adatechnology/game-fluids-three@0.6.24
+
 ## 1.6.0
 
 ### Minor Changes

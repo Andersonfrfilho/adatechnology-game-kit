@@ -1,5 +1,12 @@
 # @adatechnology/game-weather-three
 
+## 0.6.23
+
+### Patch Changes
+
+- Updated dependencies [ffb9128]
+  - @adatechnology/game-vfx@0.23.0
+
 ## 0.6.22
 
 ### Patch Changes
