@@ -1,13 +1,13 @@
 // The owner's step (2026-12-02, docs/checklist-ajustes.md §3): an M32 round into the lawn at (-10.35, -5.88), then, once everything settles, prints from the rim in
 // first and third person: the hole must stay in sight, the debris small, of the ground's colours, around it. Prints the pieces near the hole (count, biggest, colours).
-// Outside CI (§9). Run: node build.mjs && node crater-debris-shots.mjs [label] [outDir]; MODE=<explosion id> sets a blast off there instead of firing; X, Z move the spot.
+// Outside CI (§9), in the daily run (tools/gpu/browser-checks.mjs); fails when the page throws or a piece by the hole is bigger than a clod. Run: node build.mjs && node crater-debris-shots.mjs [label] [outDir]; MODE=<explosion id> sets a blast off there instead of firing; X, Z move the spot.
 import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const tag = process.argv[2] ?? 'x'
+const tag = process.argv[2] ?? 'daily'
 const out = process.argv[3] ?? join(here, 'shots/crater-debris')
 mkdirSync(out, { recursive: true })
 const load = createRequire(import.meta.url)
@@ -59,6 +59,9 @@ const counts = await room(`const v = r.renderer.vfx
   return { chunks: chunks.length, near: near.length, biggest: Math.max(0, ...near.map((c) => Math.max(c.sx, c.sy, c.sz))), resting: near.filter((c) => c.rest).length, low,
     colors: [...new Set(near.map((c) => c.color.map((x) => x.toFixed(2)).join(',')))].slice(0, 8) }`, SPOT)
 console.log('chunks', JSON.stringify(counts))
+// GROUND_PIECE_MAX_SIDE (game-vfx): no piece by the hole bigger than a clod
+const MAX_SIDE = 0.14
+if (counts.biggest > MAX_SIDE + 1e-6) errors.push(`a piece ${counts.biggest.toFixed(2)} m across by the hole (at most ${MAX_SIDE} m)`)
 const centre = [counts.low.x, SPOT[1], counts.low.z]
 // first person: standing at the rim, looking down into the hole as in the owner's print
 await room('r.setCameraMode("first")')

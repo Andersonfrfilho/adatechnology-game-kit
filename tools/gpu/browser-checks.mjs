@@ -102,6 +102,8 @@ if (areas.includes('test-room')) {
   steps.push({ label: 'a tank blast lifts the body by its wave and mass', args: ['examples/test-room/blast-lift-test.mjs'], needs: 'build test-room' })
   // the owner's step: the flamethrower on the sedan until its tank goes, the frame times of the blast and of the smoke after it
   steps.push({ label: 'a burning car blows up and its smoke after', args: ['examples/test-room/car-fire-perf-test.mjs'], needs: 'build test-room' })
+  // the owner's step: an M32 round into the lawn, the crater left open, the debris small and of the ground around it
+  steps.push({ label: 'a blast on the ground leaves its crater open', args: ['examples/test-room/crater-debris-shots.mjs'], needs: 'build test-room' })
   steps.push({ label: 'shot chips pile and stop at the player', args: ['examples/test-room/debris-pile-test.mjs'], needs: 'build test-room' })
   // the sinks: wash the dishes and drink water, the held glass and dish measured under the tap's stream, in both cameras, alone and in the whole house
   steps.push({ label: 'sinks: wash and drink at the tap', args: ['examples/test-room/sink-uses-test.mjs'], needs: 'build test-room' })
