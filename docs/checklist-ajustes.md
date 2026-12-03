@@ -21,7 +21,7 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 - [ ] ⏳ Mira no botão direito em todas as outras armas: a mira da arma não aparece.
 - [ ] ⏳ Calibre 12 (CBC Pump): na recarga as duas mãos somem por um momento.
 - [ ] ⏳ Calibre 12: ponto da mira solto no ar.
-- [ ] ⏳ Lança-foguete (e todos os lançadores): ao mirar para o céu não aparece o rastro do míssil.
+- [ ] ⏳ Lança-foguete (e todos os lançadores): o míssil não deixa rastro de fumaça, nem mirando para o céu nem atirando reto.
 - [ ] ⏳ Martelo com o cabo curvado.
 - [ ] ⏳ Machado com a lâmina no ar, fora da mão; conferir o cutelo também.
 - [ ] ⏳ Faltam ícones de armas na barra (martelo, machado e cutelo aparecem como barra genérica).
@@ -49,6 +49,6 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 
 ## 5. Cidade e objetos
 
-- [ ] ⏳ Poste: ao ser destruído, a parte de cima com a luminária fica flutuando no ar; marcas de tiro e lascas parecem manchas chapadas; peças (isoladores azuis, vergalhão) soltas no chão; fio pendurado sem ligação.
+- [ ] ⏳ Poste (já "corrigido" em #570, #645, #654, #656, #659, #681, #709 e #724 e ainda errado: só fecha com print da sala de teste no PR): os estragos viram círculos chapados em vez de furo, lasca e concreto exposto; ao ser destruído, a parte de cima com a luminária fica flutuando no ar; marcas de tiro e lascas parecem manchas chapadas; peças (isoladores azuis, vergalhão) soltas no chão; fio pendurado sem ligação.
 - [ ] ⏳ Máquina de lavar: não faz barulho nem animação de lavar.
 - [ ] ⏳ Máquina de lavar: a porta não tem profundidade (aro e vidro chapados, abertura com bordas erradas).
