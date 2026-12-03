@@ -416,8 +416,11 @@ export function installExplosion(kit: Kit, modelOf: BlastModelOf) {
           I.burst(c, 'spark', P.o.position.clone().setY(0.05), 8, { speed: 2 })
         } else {
           P.landed = true
-          P.o.rotation.x = Math.round(P.o.rotation.x / (PI / 2)) * (PI / 2) * 0 + P.o.rotation.x * 0.2
-          P.o.rotation.z *= 0.2
+          if (P.onLand) P.onLand(P)
+          else {
+            P.o.rotation.x = Math.round(P.o.rotation.x / (PI / 2)) * (PI / 2) * 0 + P.o.rotation.x * 0.2
+            P.o.rotation.z *= 0.2
+          }
         }
       }
     })

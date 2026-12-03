@@ -36,5 +36,6 @@ export function buildVehicleItem(kit: VehicleKit, key: string, options: VehicleI
   vehicle.root.position.x = -(((m.front ?? 1) + (m.rear ?? -1)) / 2)
   turn.add(vehicle.root)
   root.userData.vehicle = vehicle
+  root.updateMatrixWorld(true)
   return { root, vehicle }
 }

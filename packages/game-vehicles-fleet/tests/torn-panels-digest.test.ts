@@ -30,8 +30,9 @@ const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_fron
    the lamps, lid-opening.ts) instead of the box of its damage zone, which took the tops of the fenders with it: the same 929 nodes, the torn lid is
    the drawn one. Retaken when the cabin's furniture stopped going with the doors (cabin-part.ts): the air vents at the ends of the dashboard reach
    into the box of the front doors' zones and were cut and torn off with them (929 to 926 nodes: the three pieces cut from them are gone). Retaken when the tank blast began to lift the body by its wave
-   on the floor and its mass (blast-lift.ts) instead of a scripted 1.5 m: the same 926 nodes, the burnt shell settles at another pose. */
-const GOLDEN_DIGEST = '926:2247512724'
+   on the floor and its mass (blast-lift.ts) instead of a scripted 1.5 m: the same 926 nodes, the burnt shell settles at another pose. Retaken when blasts began detaching torn panels before
+   projecting surface scratches (leaving 25 fewer orphan decals over blown-off openings, 926 to 901 nodes), seating panes with full ancestor world matrices, cutting the full fender skin, and landing torn panels flat on the ground. */
+const GOLDEN_DIGEST = '901:140895291'
 
 function digestOf(root: Object3D): string {
   let h = 2166136261

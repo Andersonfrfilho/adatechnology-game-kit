@@ -170,6 +170,7 @@ export interface FlyingPiece {
   r: number
   landed: boolean
   trail: number
+  onLand?: (piece: FlyingPiece) => void
 }
 
 /** A part turning on its own every frame (a wheel, a rotor, a propeller): `v` radians per second about `axis`, slowing by `decay` per second. */
@@ -445,6 +446,8 @@ export interface ImpactOptions {
   noFx?: boolean
   /** Deepest dent in metres (the default comes from the width and the force). */
   maxDepth?: number
+  /** Skip cabin furniture when placing exterior paint scratches and soot. */
+  skipCabin?: boolean
   [key: string]: any
 }
 

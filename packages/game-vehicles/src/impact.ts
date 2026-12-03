@@ -89,7 +89,7 @@ export function installImpact(kit: Kit) {
     if (k === 'headlight' || k === 'taillight') I.breakLight(c, pt.light, dir)
     else if (k === 'glass') I.hitGlass(c, o, p, dir, force)
     else if (k === 'wheel') {
-      if (o && !o.userData.flat) {
+      if (o && !o.userData.flat && !o.userData.tornOff) {
         o.userData.flat = true
         o.scale.y = 0.74
         o.position.y -= o.userData.r * 0.24
@@ -163,7 +163,7 @@ export function installImpact(kit: Kit) {
   const _ray = new THREE.Raycaster()
   // batched meshes leave the camera layer (createStaticBatcher), not the world: rays still find them
   _ray.layers.enableAll()
-  function findSurface(c: BuildContext, p: Vector3, dir: Vector3) {
+  function findSurface(c: BuildContext, p: Vector3, dir: Vector3, skipCabin?: boolean) {
     c.root.updateMatrixWorld(true)
     const Mw = c.vehicle.matrixWorld
     const o = p.clone().addScaledVector(dir, -1.2).applyMatrix4(Mw)
@@ -176,7 +176,7 @@ export function installImpact(kit: Kit) {
       const ob = h.object
       let vis = true
       for (let q: Object3D | null = ob; q && q !== c.vehicle; q = q.parent)
-        if (!q.visible) {
+        if (!q.visible || (skipCabin && q.userData.cabin)) {
           vis = false
           break
         }
@@ -390,7 +390,7 @@ export function installImpact(kit: Kit) {
       }
     }
     /* stain (config.impactStain) and scratches only where there is bodywork (bikes and motorcycles are hollow) */
-    const surf = findSurface(c, p, dir)
+    const surf = findSurface(c, p, dir, opts.skipCabin)
     if (surf) {
       if (kit.config.impactStain && !opts.noStain && force > 0.45 && !air && m.kind !== 'boat') {
         const sp = surf.p.clone().addScaledVector(surf.n, 0.002)

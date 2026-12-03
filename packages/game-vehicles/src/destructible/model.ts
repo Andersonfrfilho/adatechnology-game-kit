@@ -668,7 +668,7 @@ export function buildVehicleModel(kit: VehicleKit, c: VehicleContext, options: M
       role: 'hitch',
       name: t('mechanics.tow_hitch'),
       material: 'steel',
-      box: { center: [R - 0.14, clearance + 0.16, 0], size: [0.34, 0.12, 0.16] },
+      box: { center: [R + 0.01, clearance + 0.02, 0], size: [0.22, 0.14, 0.14] },
       mass: 9,
       hp: 6000,
       visual: true,

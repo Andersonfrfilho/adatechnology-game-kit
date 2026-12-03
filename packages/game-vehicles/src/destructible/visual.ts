@@ -10,7 +10,7 @@ import type { DeferredQueue } from '@adatechnology/game-contracts'
 import type { BufferGeometry, InstancedMesh, Material, Matrix4, Mesh, MeshStandardMaterial, Object3D, Raycaster, Vector3 } from '../three-types'
 
 import type { BuildContext, KitShared, SceneNode, Three } from '../types'
-import type { DamageZone, VehicleContext, VehicleKit, VehicleLamp } from '../api'
+import type { DamageZone, FlyingPiece, VehicleContext, VehicleKit, VehicleLamp } from '../api'
 import type { ZoneBox } from '../zone-core'
 import type { PartDef, VehicleModel } from './model'
 import { raycastIndexed, warmTriIndex } from '../tri-index'
@@ -51,6 +51,14 @@ const HOLE_BATCH_CAPACITY = 64
 const DOOR_DEPTH = 0.07
 /** What a door's cut keeps of the body: its skin and what lies within this of it (the card sits at `DOOR_DEPTH`); deeper is the body behind the door, metres. */
 const DOOR_SKIN_DEPTH = 0.09
+/** Thickness of a closed rear trunk lid or tailgate shell, metres. */
+const LID_SHELL_DEPTH = 0.028
+/** Outer depth kept on a detached front fender so the inner wheelhouse arch stays on the body, metres. */
+const FENDER_SKIN_DEPTH = 0.14
+/** Toned-down automotive infotainment display so the unframed screen block does not glare neon blue through the windshield. */
+const SCREEN_FACE_COLOR = '#0b0f16'
+const SCREEN_GLOW_COLOR = '#162840'
+const SCREEN_GLOW_INTENSITY = 0.12
 /** A part that goes with a lid lies this near its region, metres. */
 const LID_FOLLOWER_NEAR = 0.03
 /** The carpet of the trunk and the rubber seal along its sill: a lit dark grey, never black. */
@@ -196,6 +204,10 @@ export class VehicleVisuals implements CreaseWork {
   private readonly skins = new Map<string, boolean>()
   /** How high each door's cut reaches. */
   private readonly doorTops = new Map<string, number>()
+  /** Where each door's lower cut starts above the rocker sill. */
+  private readonly doorBottoms = new Map<string, number>()
+  /** Cabin infotainment screens and backlit gauges switched off when electrical power is lost. */
+  private readonly cabinDisplays: Obj[] = []
   /**
    * The panes each door carries and the panes of the rear window, as the model built them, read once on the intact vehicle. What a leaf is does not
    * change with what happened to it: a door whose window was shot out is still cut up to its window line and still takes the window's frame and seals.
@@ -237,11 +249,13 @@ export class VehicleVisuals implements CreaseWork {
     this.I = (kit as unknown as { _: KitShared })._
     this.THREE = kit.THREE
     for (const p of model.parts) this.byId.set(p.id, p)
+    c.root.updateWorldMatrix(true, true)
     c.root.updateMatrixWorld(true)
     this.hood = this.nameHood()
     this.seatPanes()
     this.seatDoorHandles()
     this.seatHood()
+    this.seatCabinDisplays()
     this.warming = (c.deform as Obj[]).filter((msh) => msh.geometry && msh.geometry.attributes.position && msh.geometry.attributes.position.count >= 1500)
     if (!this.warming.length) this.warming = null
     const inverse = this.I.worldInverseOf(c)
@@ -471,7 +485,9 @@ export class VehicleVisuals implements CreaseWork {
         const top = glassBox.isEmpty() ? B.y1 - 0.02 : Math.max(B.y1 - 0.02, glassBox.min.y + DOOR_TOP_OVER_PANE)
         this.doorTops.set(id, top)
         // down to where the side turns under the car: the rocker below stays on the body, or the door's edge folds 20 cm deep under it
-        const rect = [B.x0 + 0.03, B.x1 - 0.03, Math.max(B.y0 + Math.min(0.08, (B.y1 - B.y0) * 0.1), this.sideFaceBottom(z, inv)), top]
+        const bottom = Math.max(B.y0 + Math.min(0.08, (B.y1 - B.y0) * 0.1), this.sideFaceBottom(z, inv))
+        this.doorBottoms.set(id, bottom)
+        const rect = [B.x0 + 0.03, B.x1 - 0.03, bottom, top]
         const pcs = (I.cutPanel(this.c, z, rect, true, dirty, { anyN: true }) as Array<{ mesh?: Obj }>).map((x) => x.mesh).filter((m): m is Obj => !!m)
         // torn off by a blast, the body's normals are smoothed over the next frames, never all in the frame of the blast
         if (torn) this.mendLater(dirty)
@@ -495,6 +511,7 @@ export class VehicleVisuals implements CreaseWork {
       } else {
         const opening = this.lidOpening(p, z)
         const region = opening.region
+        this.prepareLidCut(id, opening, inv)
         const pcs = this.cutZone(z, region)
         // the gate of a bed is a wall with two faces: its outer sheet is the leaf, and the rest of the wall leaves the body with it
         if (pcs.length && region.wall) this.cutZone(z, { ...region, outward: null }, false)
@@ -503,11 +520,12 @@ export class VehicleVisuals implements CreaseWork {
           const reach: DamageZone = { ...z, box: region.bounds }
           const centre = new this.THREE.Vector3()
           const followers = (I.followersIn(this.c, reach, inv) as Obj[]).filter((o) => {
+            if (o.userData.gap) return false
             I.localBox(this.c, o, inv).getCenter(centre)
             return region.sdf(centre.x, centre.y, centre.z) < LID_FOLLOWER_NEAR
           })
           // a lid's skin is its top and its back: closed towards the inside of the trunk, forwards and down; a gate's is its back, closed forwards
-          const shell = this.shellOf(pcs, z, inv, region.outward ?? LID_OUTWARD)
+          const shell = this.shellOf(pcs, z, inv, region.outward ?? LID_OUTWARD, undefined, LID_SHELL_DEPTH)
           const panes = opening.takesRearGlass ? this.rearPanes() : []
           const seals = panes.map((g) => I.paneSeals.get(g) as Obj | undefined).filter((seal): seal is Obj => !!seal)
           objs = [...pcs, ...shell, ...followers, ...panes, ...seals, ...this.framesAround(panes, inv).filter((o) => !followers.includes(o))]
@@ -528,7 +546,7 @@ export class VehicleVisuals implements CreaseWork {
       if (di >= 0) deform.splice(di, 1)
     }
     if (p.role === 'door' && objs.length > 0) {
-      this.doorEdges(piv, z, this.doorTops.get(id) ?? B.y1 - 0.02, objs.some((o) => o.userData.doorShell))
+      this.doorEdges(piv, z, this.doorTops.get(id) ?? B.y1 - 0.02, objs.some((o) => o.userData.doorShell), this.doorBottoms.get(id))
       this.liftDoorTrim(objs, z)
       this.cutStripsAcross(piv, z, inv)
     }
@@ -536,12 +554,29 @@ export class VehicleVisuals implements CreaseWork {
     this.c.root.updateMatrixWorld(true)
     return objs.length > 0
   }
+  /** Hides any drawn lid gap thread while the lid stands open and removes it from body deformation so the lid cut does not slice the thread in half. */
+  private prepareLidCut(id: string, opening: LidOpening, inv: Matrix4): void {
+    const THREE = this.THREE
+    const bounds = opening.region.bounds
+    const gapBox = new THREE.Box3(new THREE.Vector3(bounds.x0 - 0.04, bounds.y0 - 0.04, bounds.z0 - 0.04), new THREE.Vector3(bounds.x1 + 0.04, bounds.y1 + 0.04, bounds.z1 + 0.04))
+    const deform: Mesh[] = this.c.deform ?? []
+    for (const o of this.c.vehicle.children as Obj[]) {
+      if (!o.isMesh || !o.userData.gap || o.userData.doorSeam) continue
+      const box = this.I.localBox(this.c, o, inv)
+      if (box.isEmpty() || !gapBox.intersectsBox(box)) continue
+      const owners = this.seams.get(o) ?? new Set<string>()
+      owners.add(id)
+      this.seams.set(o, owners)
+      const di = deform.indexOf(o)
+      if (di >= 0) deform.splice(di, 1)
+    }
+  }
   /** The skin closed into a door with depth: the fold all round its real edge, in the paint, and the inner panel behind it, in the door card's grey. */
   /** Where the body's side under a door stops being a face and turns in under the car (`sideFaceBottom`). */
   private sideFaceBottom(z: DamageZone, inv: Matrix4): number {
     return sideFaceBottom(this.THREE, { meshes: (this.c.deform ?? []) as Obj[], toVehicle: inv, box: z.box, side: z.side < 0 ? -1 : 1 })
   }
-  private shellOf(skin: Obj[], z: DamageZone, inv: Matrix4, outward?: readonly [number, number, number], flat?: number): Obj[] {
+  private shellOf(skin: Obj[], z: DamageZone, inv: Matrix4, outward?: readonly [number, number, number], flat?: number, depth?: number): Obj[] {
     const paint = this.paint().clone()
     paint.side = this.THREE.DoubleSide
     const liner = this.I.makeMaterial(DOOR_CARD_COLOR, { roughness: 0.85 }).clone()
@@ -552,7 +587,16 @@ export class VehicleVisuals implements CreaseWork {
       return [size.x, size.y, size.z].sort((a, b) => a - b)[1]! >= DOOR_SHELL_PANEL
     })
     for (const piece of panels) piece.userData.doorSkin = true
-    const meshes = closeDoorSkin(this.THREE, panels, { toVehicle: inv, side: z.side < 0 ? -1 : 1, paint, liner, ...(outward ? { outward } : {}), ...(flat !== undefined ? { flat } : {}) }) as Obj[]
+    const meshes = closeDoorSkin(this.THREE, panels, {
+      toVehicle: inv,
+      side: z.side < 0 ? -1 : 1,
+      paint,
+      liner,
+      ...(depth !== undefined ? { depth } : {}),
+      ...(outward ? { outward } : {}),
+      ...(flat !== undefined ? { flat } : {}),
+      crease: (g, deg) => this.I.crease(g as BufferGeometry, deg),
+    }) as Obj[]
     meshes.forEach((mesh, i) => {
       // closeDoorSkin gives the fold first, then the inner panel
       mesh.userData.doorShell = meshes.length === 2 && i === 0 ? 'fold' : 'inner'
@@ -643,14 +687,15 @@ export class VehicleVisuals implements CreaseWork {
     return true
   }
   /** A door has edges: a band that follows the skin all round closes it to its card and hides where the cut followed the triangles of the shell; the same band, in the same paint as on a real car, lines the opening. */
-  private doorEdges(piv: Object3D, z: DamageZone, y1: number, closed: boolean): void {
+  private doorEdges(piv: Object3D, z: DamageZone, y1: number, closed: boolean, yBottom?: number): void {
     const THREE = this.THREE
     const B = z.box
     const side = z.side < 0 ? -1 : 1
     const flat = piv.position.z - side * 0.016
     const x0 = B.x0 + 0.03
     const x1 = B.x1 - 0.03
-    const y0 = B.y0 + Math.min(0.08, (B.y1 - B.y0) * 0.1)
+    const y0 = yBottom ?? B.y0 + Math.min(0.08, (B.y1 - B.y0) * 0.1)
+    const minBodyY = (this.c.meta.clearance ?? B.y0) + 0.02
     const loop: Array<[number, number]> = []
     const run = (ax: number, ay: number, bx: number, by: number): void => {
       for (let i = 0; i < DOOR_EDGE_PIECES; i++) loop.push([ax + ((bx - ax) * i) / DOOR_EDGE_PIECES, ay + ((by - ay) * i) / DOOR_EDGE_PIECES])
@@ -669,9 +714,11 @@ export class VehicleVisuals implements CreaseWork {
     // the skin's height at a point: null where the probe finds no skin near the door's plane, NaN where it finds the wheel or the arch's dark liner
     const skinAt = (x: number, y: number): number | null => {
       const h = this.I.probe(this.c, new THREE.Vector3(x, y, side * (Math.max(Math.abs(B.z0), Math.abs(B.z1)) + 1)), new THREE.Vector3(0, 0, -side), 3) as { p: Vector3; obj: Obj } | null
-      if (!h) return null
+      if (!h) return y < minBodyY ? Number.NaN : null
+      if (h.obj.userData.cabin) return null
+      const nearDoorPlane = Math.abs(h.p.z - flat) < 0.22
       const dark = (h.obj.material?.color?.getHSL({ h: 0, s: 0, l: 0 }).l ?? 1) < DOOR_LINER_DARK
-      if (onWheel(h.obj) || (dark && !h.obj.userData.doorShell)) return Number.NaN
+      if (onWheel(h.obj) || (nearDoorPlane && dark && !h.obj.userData.doorShell)) return Number.NaN
       return Math.abs(h.p.z - flat) < DOOR_EDGE_REACH ? h.p.z : null
     }
     const heights = loop.map((point) => {
@@ -1113,6 +1160,7 @@ export class VehicleVisuals implements CreaseWork {
     mesh.userData.noFollow = true
     mesh.castShadow = false
     mesh.raycast = () => {}
+    pane.userData.borderMesh = mesh
     this.c.vehicle.add(mesh)
   }
   /** The outline of a pane, the convex hull of its vertices seen along its normal, in world space. */
@@ -1359,14 +1407,48 @@ export class VehicleVisuals implements CreaseWork {
     g.userData.noFollow = true
     this.extra.set(p.id, [g])
   }
+  /** Tones down the cabin's unframed dashboard screen so its rear face does not glare blue through the windshield, and tracks cabin displays for power loss. */
+  private seatCabinDisplays(): void {
+    const screenMat = this.I.MATERIALS.screen
+    const gaugeMat = this.I.MATERIALS.gauge
+    let tonedScreen: MeshStandardMaterial | null = null
+    this.c.vehicle.traverse((node: Object3D) => {
+      const mesh = node as Obj
+      if (!mesh.isMesh) return
+      if (mesh.material === screenMat) {
+        tonedScreen ??= this.I.makeMaterial(SCREEN_FACE_COLOR, {
+          roughness: 0.18,
+          metalness: 0.15,
+          emissive: new this.THREE.Color(SCREEN_GLOW_COLOR),
+          emissiveIntensity: SCREEN_GLOW_INTENSITY,
+        })
+        mesh.material = tonedScreen
+        this.cabinDisplays.push(mesh)
+      } else if (mesh.material === gaugeMat) {
+        this.cabinDisplays.push(mesh)
+      }
+    })
+  }
   private makeHitch(p: PartDef): void {
     const mats = this.I.MATERIALS
+    const bracketMat = this.I.makeMaterial('#1d2024', { roughness: 0.55, metalness: 0.55 })
     const g = new this.THREE.Group()
     g.position.set(...p.box.center)
     this.c.vehicle.add(g)
-    this.box(0.3, 0.05, 0.08, mats.steel, 0, 0, 0, g)
-    const ball = new this.THREE.Mesh(new this.THREE.SphereGeometry(0.035, 12, 8), mats.chrome ?? mats.steel)
-    ball.position.set(-0.12, 0.06, 0)
+    // Under-chassis receiver emerging from beneath the rear skirt, with a compact swan-neck rising to a 50 mm tow ball just clear of the bumper.
+    this.box(0.16, 0.032, 0.044, bracketMat, 0.03, -0.048, 0, g)
+    const neck = new this.THREE.Mesh(new this.THREE.CylinderGeometry(0.013, 0.015, 0.082, 10), bracketMat)
+    neck.position.set(-0.042, -0.008, 0)
+    neck.rotation.z = 0.22
+    neck.castShadow = true
+    g.add(neck)
+    const collar = new this.THREE.Mesh(new this.THREE.CylinderGeometry(0.016, 0.018, 0.014, 12), mats.steel)
+    collar.position.set(-0.052, 0.033, 0)
+    collar.castShadow = true
+    g.add(collar)
+    const ball = new this.THREE.Mesh(new this.THREE.SphereGeometry(0.025, 14, 10), mats.chrome ?? mats.steel)
+    ball.position.set(-0.052, 0.056, 0)
+    ball.castShadow = true
     g.add(ball)
     g.userData.noFollow = true
     this.extra.set(p.id, [g])
@@ -1477,6 +1559,14 @@ export class VehicleVisuals implements CreaseWork {
         }
       }
     }
+    for (const m of this.cabinDisplays) {
+      if (on) {
+        if (m.userData.litMat) m.material = m.userData.litMat
+      } else {
+        if (!m.userData.litMat) m.userData.litMat = m.material
+        m.material = dark
+      }
+    }
   }
   /** The lens of a light is holed or cracked and stays; `pierced`: a round went through it to the bulb, and the lamp goes dark. */
   crackLight(p: PartDef, pierced: boolean): void {
@@ -1565,11 +1655,47 @@ export class VehicleVisuals implements CreaseWork {
     if (!z) return
     for (const w of z.wheels as Obj[]) {
       if (!w.parent || w.userData.tornOff) continue
-      w.userData.tornOff = true
       for (const m of this.I.tireMeshes(w) as Obj[]) m.visible = false
-      // the rim comes down onto the road by the height of the sidewall it lost
-      w.position.y -= (w.userData.r ?? DEFAULT_WHEEL_RADIUS) * SIDEWALL_SHARE
+      this.dropOntoRim(w)
     }
+  }
+  /** Settles a wheel that lost its rubber onto its metal rim so neither the corner nor the bare rim floats in the air. */
+  private dropOntoRim(w: Obj): void {
+    if (!w.parent || w.userData.tornOff) return
+    w.userData.tornOff = true
+    const r = (w.userData.r as number | undefined) ?? DEFAULT_WHEEL_RADIUS
+    if (w.userData.flat) {
+      w.scale.y = 1
+      w.position.y += r * 0.24
+      w.userData.flat = false
+    }
+    let rimRadius = 0
+    w.traverse((node: Object3D) => {
+      const m = node as Obj
+      if (!m.isMesh || !m.visible || m.userData.decal || m.material === this.I.MATERIALS.rubber) return
+      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere()
+      if (!m.geometry.boundingSphere) return
+      const centre = m.geometry.boundingSphere.center.clone().applyMatrix4(m.matrix)
+      rimRadius = Math.max(rimRadius, Math.hypot(centre.x, centre.y) + m.geometry.boundingSphere.radius * 0.72)
+    })
+    const bareR = Math.max(r * 0.45, Math.min(r * 0.82, rimRadius > 0 ? rimRadius : r * (1 - SIDEWALL_SHARE)))
+    const lost = Math.max(0.03, r - bareR)
+    this.sag(w, lost * 0.55)
+    this.c.vehicle.updateMatrixWorld(true)
+    const fxInv = this.c.effects.matrixWorld.clone().invert()
+    const rimBox = new this.THREE.Box3()
+    const meshBox = new this.THREE.Box3()
+    const toFx = new this.THREE.Matrix4()
+    w.traverse((node: Object3D) => {
+      const m = node as Obj
+      if (!m.isMesh || !m.visible || m.userData.decal || m.material === this.I.MATERIALS.rubber) return
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox()
+      if (!m.geometry.boundingBox) return
+      meshBox.copy(m.geometry.boundingBox).applyMatrix4(toFx.multiplyMatrices(fxInv, m.matrixWorld))
+      rimBox.union(meshBox)
+    })
+    if (!rimBox.isEmpty()) w.position.y -= rimBox.min.y - 0.004
+    else w.position.y -= lost * 0.45
   }
   /** Burning rubber: the tyre sags and goes black as it melts. */
   tyreMelt(p: PartDef, melt: number): void {
@@ -1688,6 +1814,7 @@ export class VehicleVisuals implements CreaseWork {
   private fling(obj: Object3D, v: Vector3, w: Vector3, trail: number): void {
     const piece = this.I.fling(this.c, obj, v, w)
     if (!piece) return
+    this.armFlatLanding(piece)
     if (!this.sink || !this.detaching) {
       piece.trail = trail
       return
@@ -1699,6 +1826,50 @@ export class VehicleVisuals implements CreaseWork {
     const flying = this.c.flying
     const at = flying ? flying.indexOf(piece) : -1
     if (flying && at >= 0) flying.splice(at, 1)
+  }
+  /** Orients detached doors, fenders, lids, hoods and wheels to lie flat on their broadest face when they settle on the ground. */
+  private armFlatLanding(piece: FlyingPiece): void {
+    const THREE = this.THREE
+    const holder = piece.o
+    holder.updateMatrixWorld(true)
+    const hInv = holder.matrixWorld.clone().invert()
+    const localBb = new THREE.Box3()
+    const tmpBb = new THREE.Box3()
+    const toHolder = new THREE.Matrix4()
+    holder.traverse((node: Object3D) => {
+      const mesh = node as Obj
+      if (!mesh.isMesh || !mesh.visible || !mesh.geometry) return
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+      if (!mesh.geometry.boundingBox) return
+      tmpBb.copy(mesh.geometry.boundingBox).applyMatrix4(toHolder.multiplyMatrices(hInv, mesh.matrixWorld))
+      localBb.union(tmpBb)
+    })
+    if (localBb.isEmpty()) return
+    const sz = localBb.getSize(new THREE.Vector3())
+    const axis: 0 | 1 | 2 = sz.x <= sz.y && sz.x <= sz.z ? 0 : sz.z <= sz.x && sz.z <= sz.y ? 2 : 1
+    const halfThin = (axis === 0 ? sz.x : axis === 2 ? sz.z : sz.y) * 0.5
+    piece.r = Math.max(0.03, halfThin + 0.01)
+    piece.onLand = (landed) => {
+      const thinLocal = axis === 0 ? new THREE.Vector3(1, 0, 0) : axis === 2 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0)
+      const worldThin = thinLocal.applyQuaternion(landed.o.quaternion).normalize()
+      const upTarget = new THREE.Vector3(0, worldThin.y >= 0 ? 1 : -1, 0)
+      landed.o.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(worldThin, upTarget))
+      this.c.effects.updateMatrixWorld(true)
+      landed.o.updateMatrixWorld(true)
+      const fxInv = this.c.effects.matrixWorld.clone().invert()
+      const landedBox = new THREE.Box3()
+      const meshBox = new THREE.Box3()
+      const toFx = new THREE.Matrix4()
+      landed.o.traverse((node: Object3D) => {
+        const mesh = node as Obj
+        if (!mesh.isMesh || !mesh.visible || !mesh.geometry) return
+        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+        if (!mesh.geometry.boundingBox) return
+        meshBox.copy(mesh.geometry.boundingBox).applyMatrix4(toFx.multiplyMatrices(fxInv, mesh.matrixWorld))
+        landedBox.union(meshBox)
+      })
+      if (!landedBox.isEmpty()) landed.o.position.y += 0.008 - landedBox.min.y
+    }
   }
   /** Brings a part off the vehicle and throws it. Returns whether something visible moved. */
   detach(p: PartDef, o: DetachOptions): boolean {
@@ -1772,7 +1943,7 @@ export class VehicleVisuals implements CreaseWork {
       }
       case 'fender': {
         const z = this.zone(p)
-        if (z) for (const q of this.cutZone(z)) {
+        if (z) for (const q of this.cutFender(z)) {
           this.fling(q, vel(), spin(), trail)
           moved = true
         }
@@ -1799,13 +1970,15 @@ export class VehicleVisuals implements CreaseWork {
       }
       case 'tyre': {
         const z = this.zone(p)
-        const meshes = z ? (z.wheels as Obj[]).flatMap((w) => (this.I.tireMeshes(w) as Obj[]).filter((m) => m.parent)) : []
-        if (meshes.length) {
-          const w = meshes[0].parent!
+        for (const w of (z?.wheels ?? []) as Obj[]) {
+          if (!w.parent) continue
+          const meshes = (this.I.tireMeshes(w) as Obj[]).filter((m) => m.parent)
+          if (!meshes.length) continue
           const g = new this.THREE.Group()
           w.add(g)
           for (const m of meshes) g.attach(m)
           this.fling(g, vel(), new V3(0, 0, gentle ? 0.5 : 8), trail)
+          this.dropOntoRim(w)
           moved = true
         }
         break
@@ -1814,6 +1987,38 @@ export class VehicleVisuals implements CreaseWork {
         break
     }
     return moved
+  }
+  /** Cuts a front fender cleanly up to the hood gap while keeping the inner wheelhouse arch on the car body. */
+  private cutFender(z: DamageZone): Obj[] {
+    const I = this.I
+    const B = z.box
+    const inv = I.worldInverseOf(this.c)
+    const dirty = new Set<Obj>()
+    let pcs: Array<{ mesh?: Obj }> = []
+    const pieceTasks = new Map<Obj, { geo: BufferGeometry; step: (deadline: number, clock?: () => number) => boolean }>()
+    try {
+      pcs = I.cutPanel(this.c, z, [B.x0 - 0.03, B.x1 + 0.04, B.y0, B.y1 + 0.04], true, dirty, { anyN: true, pieceTasks }) as Array<{ mesh?: Obj }>
+    } catch {
+      pcs = []
+    }
+    const meshes = pcs.map((q) => q.mesh).filter((m): m is Obj => !!m)
+    if (meshes.length && z.side) {
+      for (const arch of leaveDeepSkinOnBody(this.THREE, meshes, { toVehicle: inv, side: z.side < 0 ? -1 : 1, depth: FENDER_SKIN_DEPTH }) as Obj[]) {
+        arch.userData.liner = true
+      }
+      // Refresh smoothing tasks for the split outer fender pieces whose geometries were replaced by leaveDeepSkinOnBody.
+      for (const msh of meshes) pieceTasks.set(msh, I.creaseTask(msh.geometry, 42))
+    }
+    pieceTasks.forEach((task, mesh) => this.smoothing.set(mesh, task))
+    this.tornThisFrame = true
+    this.holdArmed = true
+    dirty.forEach((msh) => {
+      const g = msh.geometry
+      if (g.userData.crease || !g.index) this.smoothLater(msh)
+      else g.computeVertexNormals()
+      I.refreshBounds(g)
+    })
+    return meshes
   }
   /** Objects of a part that has just been marked gone (the lookup in `objectsOf` skips them). */
   private objectsOfGone(p: PartDef): Object3D[] {
@@ -1852,7 +2057,7 @@ export class VehicleVisuals implements CreaseWork {
     return keep ? pcs.map((q) => q.mesh).filter((m): m is Obj => !!m) : []
   }
   /** The corner of a vehicle that lost a wheel settles on its brake: tilt and lower the body. */
-  private sag(w: Object3D): void {
+  private sag(w: Object3D, drop?: number): void {
     const c: BuildContext = this.c
     const m = c.meta
     if (m.kind === 'plane' || m.kind === 'heli' || m.kind === 'boat') return
@@ -1860,7 +2065,7 @@ export class VehicleVisuals implements CreaseWork {
     const cx = ((m.front ?? 1) + (m.rear ?? -1)) / 2
     const dx = w.position.x - cx
     const dz = w.position.z
-    const d = r * 0.8
+    const d = drop ?? r * 0.8
     const clamp = (v: number) => Math.max(-0.25, Math.min(0.25, v))
     if (Math.abs(dx) > 0.2) c.vehicle.rotation.z += clamp(-d / (2 * dx))
     if (Math.abs(dz) > 0.2) c.vehicle.rotation.x += clamp(d / (2 * dz))

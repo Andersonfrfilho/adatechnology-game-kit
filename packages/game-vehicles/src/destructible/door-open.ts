@@ -217,12 +217,13 @@ export type DeepSkinParams = {
 }
 
 /** Splits each piece cut for a door (see `splitDoorSkin`): the piece keeps the door's skin, and what lay deeper goes back to the body, where it was, as a mesh of its own. */
-export function leaveDeepSkinOnBody(three: unknown, meshes: readonly unknown[], params: DeepSkinParams): void {
+export function leaveDeepSkinOnBody(three: unknown, meshes: readonly unknown[], params: DeepSkinParams): unknown[] {
   const THREE = three as Three
   const pieces = meshes as readonly Mesh[]
   const toVehicle = params.toVehicle as Matrix4
   const { side, depth } = params
   const split = splitDoorSkin(THREE, pieces, (mesh) => new THREE.Matrix4().multiplyMatrices(toVehicle, (mesh as Mesh).matrixWorld), side, depth)
+  const kept: Mesh[] = []
   split.forEach(({ skin, deep }, i) => {
     const piece = pieces[i]!
     if (!deep || !skin || !piece.parent) return
@@ -233,9 +234,11 @@ export function leaveDeepSkinOnBody(three: unknown, meshes: readonly unknown[], 
     body.castShadow = piece.castShadow
     body.receiveShadow = piece.receiveShadow
     piece.parent.add(body)
+    kept.push(body)
     piece.geometry.dispose()
     piece.geometry = skin as Geometry
   })
+  return kept
 }
 
 /** The triangles of a non-indexed geometry whose flag is `wanted`, with every attribute, or null when there are none. */
@@ -282,10 +285,14 @@ export type DoorShellMeshParams = {
   /** Material of the fold round the edge (the body's paint) and of the inner panel (the door card). */
   readonly paint: unknown
   readonly liner: unknown
+  /** Distance from the outer skin to the inner panel, metres (defaults to `DOOR_SHELL_DEPTH`). */
+  readonly depth?: number
   /** Outward direction of the skin when it is not across the car (a tailgate faces backwards). */
   readonly outward?: readonly [number, number, number]
   /** A flat inner panel at this distance along the outward direction (`doorShell`'s `flat`). */
   readonly flat?: number
+  /** Optional crease smoother so curved non-indexed edge bands shade smoothly across subdivisions. */
+  readonly crease?: (geometry: unknown, deg: number) => unknown
 }
 
 /**
@@ -308,7 +315,13 @@ export function closeDoorSkin(three: unknown, meshes: readonly unknown[], params
     if (geometry !== mesh.geometry) geometry.dispose()
   }
   if (!positions.length) return []
-  const shell = doorShell({ positions, side: params.side, ...(params.outward ? { outward: params.outward } : {}), ...(params.flat !== undefined ? { flat: params.flat } : {}) })
+  const shell = doorShell({
+    positions,
+    side: params.side,
+    ...(params.depth !== undefined ? { depth: params.depth } : {}),
+    ...(params.outward ? { outward: params.outward } : {}),
+    ...(params.flat !== undefined ? { flat: params.flat } : {}),
+  })
   const out: Mesh[] = []
   for (const [array, material] of [
     [shell.flange, params.paint],
@@ -317,7 +330,8 @@ export function closeDoorSkin(three: unknown, meshes: readonly unknown[], params
     if (!array.length) continue
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(array, 3))
-    geometry.computeVertexNormals()
+    if (params.crease) params.crease(geometry, 42)
+    else geometry.computeVertexNormals()
     geometry.computeBoundingBox()
     geometry.computeBoundingSphere()
     out.push(new THREE.Mesh(geometry, material))

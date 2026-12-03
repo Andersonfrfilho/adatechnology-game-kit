@@ -875,7 +875,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     const big = E >= 4000
     const dirv = h.direction ? dirToLocal(h.direction).normalize() : new V3(((c.meta.front ?? 1) + (c.meta.rear ?? -1)) / 2 - v.x, 0, -v.z).normalize()
     const force = clamp(0.3 + E / 70000, 0.3, 1.4)
-    if (big && vis) kit.impact(c, v, dirv, force)
+    if (big && vis) kit.impact(c, v, dirv, force, { skipCabin: true })
     const reach = big ? 0.55 + 0.45 * force : Math.max(h.radius ?? 0.03, 0.05) + 0.08
     const rot = new THREE.Matrix4().extractRotation(M)
     for (const d of model.parts) {
@@ -920,8 +920,8 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     const dir = away.lengthSq() > 1e-6 ? away.normalize() : new V3(0, 1, 0)
     const nearest = Math.min(...model.parts.map((d) => distToBox(d, v)))
     if (nearest > radius) return
-    if (vis && E >= 3000) kit.impact(c, v.clone().addScaledVector(dir, -0.1).setY(clamp(v.y, 0.3, 1.2)), dir, clamp(0.4 + E / 60000, 0.4, 1.4), { noStain: true })
     const tankWork = burningBlast(v, radius, E, h.source, out, h.tnt)
+    if (vis && E >= 3000) kit.impact(c, v.clone().addScaledVector(dir, -0.1).setY(clamp(v.y, 0.3, 1.2)), dir, clamp(0.4 + E / 60000, 0.4, 1.4), { noStain: true, skipCabin: true })
     const tank = [...ps.values()].find((q) => q.def.role === 'fuel_tank' && !q.lost)
     if (tank && !exploded) {
       const dist = distToBox(tank.def, v)

@@ -26,7 +26,7 @@ export function buildTrunkBay(THREE: Three, params: TrunkBayParams): Mesh[] {
   const tub = new THREE.Mesh(new THREE.BoxGeometry(length, top - floor, width), [params.carpet, params.carpet, open, params.carpet, params.carpet, params.carpet])
   tub.position.set((x0 + x1) / 2, (floor + top) / 2, 0)
   const seal = new THREE.Mesh(new THREE.BoxGeometry(TRUNK_SEAL, TRUNK_SEAL, width - TRUNK_SEAL), params.seal)
-  seal.position.set(x0 + TRUNK_SEAL / 2, top - TRUNK_SEAL / 2, 0)
+  seal.position.set(x0 + TRUNK_SEAL / 2, floor + TRUNK_SEAL / 2, 0)
   for (const mesh of [tub, seal]) {
     mesh.castShadow = false
     mesh.userData.noFollow = true
