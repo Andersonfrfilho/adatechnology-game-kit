@@ -1,5 +1,16 @@
 # @adatechnology/game-kit-scene
 
+## 0.2.2
+
+### Patch Changes
+
+- Updated dependencies [fd5d541]
+  - @adatechnology/game-vehicles@0.12.0
+  - @adatechnology/game-vehicles-three@0.18.0
+  - @adatechnology/game-vehicles-fleet@15.0.0
+  - @adatechnology/game-kit-defaults@1.6.0
+  - @adatechnology/game-urban@0.9.2
+
 ## 0.2.1
 
 ### Patch Changes

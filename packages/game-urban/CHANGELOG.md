@@ -1,5 +1,12 @@
 # @adatechnology/game-urban
 
+## 0.9.2
+
+### Patch Changes
+
+- Updated dependencies [fd5d541]
+  - @adatechnology/game-vehicles-fleet@15.0.0
+
 ## 0.9.1
 
 ### Patch Changes
