@@ -54,6 +54,19 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 - [ ] ⏳ Máquina de lavar: não faz barulho nem animação de lavar.
 - [ ] ⏳ Máquina de lavar: a porta não tem profundidade (aro e vidro chapados, abertura com bordas erradas).
 
+- [ ] ⏳ Casinha do cachorro destruída: telhado e paredes ficam em pé sobre partes já destruídas em vez de cair.
+- [ ] ⏳ Despensa destruída: os itens que estavam dentro ficam flutuando.
+- [ ] ⏳ Guarda-roupa destruído: roupas, cabides e caixas ficam flutuando sem o móvel.
+- [ ] ⏳ Pia destruída: sobra uma base fina sem apoio de pé segurando a torneira (a torneira só cai depois de destruir essa base).
+- [ ] ⏳ Fogão: tiro na porta do forno deixa a porta toda branca.
+- [ ] ⏳ TV ligada: a imagem é uma camada à frente da tela, que não quebra com tiro.
+- [ ] ⏳ Máquina de lavar com tiro: não é oca e as marcas não parecem tiros.
+- [ ] ⏳ Geladeira grande: mirando um item lá dentro e apertando U, não aparece a opção de pegar os itens.
+
+## 7. Comandos
+
+- [ ] ⏳ F1 deve listar todos os botões de ação.
+
 ## 6. Higiene e ações com as mãos (1ª pessoa)
 
 - [ ] ⏳ Lavar a louça: braços tortos.
