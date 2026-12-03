@@ -32,6 +32,19 @@ export interface RockMark {
   readonly rotation: readonly [number, number, number]
   readonly plate: boolean
   readonly color: number
+  /** The colour as linear RGB when the piece is of the host's ground (`GroundRim`), drawn as the ground's own pieces are; `color` stays for hosts that read only it. */
+  readonly rgb?: readonly [number, number, number]
+}
+
+/** A crater's rim torn from the host's ground: its pieces small, in its layers' colours, and laid outside the hole so they never cover it. */
+export interface GroundRim {
+  /** Metres from the blast the nearest edge of a piece may reach: the hole's radius. */
+  readonly from: number
+  /** Longest side (m) a piece may have. */
+  readonly maxSide: number
+  readonly heightAt: (x: number, z: number) => number
+  /** One piece's colour, linear RGB. */
+  readonly tone: () => readonly [number, number, number]
 }
 
 export interface BloodMark {
@@ -166,13 +179,59 @@ function addRimRocks(store: MarkStore, ground: GroundField | undefined, random: 
   }
 }
 
-/** `crater` (L460-468): digs the ground (always), then, when marks are on, lays the dirt, and broken asphalt around the rim. */
-export function addCrater(store: MarkStore, ground: GroundField | undefined, random: RandomStream, spec: { x: number; z: number; radius: number; depth: number; marks: boolean }): void {
+/** Pieces of the host's ground on a rim for each rock of the catalogue's rim: smaller, so more of them. */
+const GROUND_RIM_PIECES_PER_ROCK = 2
+/** How far past the hole's edge the rim pieces spread, in radii of the hole. */
+const GROUND_RIM_SPREAD = 0.35
+/** Half the widest reach of a rim piece seen from above, in its `size`: the half-diagonal of its 2 x 1.4 footprint. */
+const RIM_PIECE_REACH = Math.hypot(1, 0.7)
+
+function addGroundRimRocks(store: MarkStore, random: RandomStream, spec: { x: number; z: number; radius: number; rim: GroundRim }): void {
+  const { x, z, radius, rim } = spec
+  const count = Math.round((6 + radius * 7) * GROUND_RIM_PIECES_PER_ROCK)
+  for (let index = 0; index < count; index++) {
+    const angle = (index / count) * Math.PI * 2 + random.between(-0.15, 0.15)
+    const size = random.between(0.4, 1) * (rim.maxSide / 2)
+    const distance = rim.from + size * RIM_PIECE_REACH + rim.from * GROUND_RIM_SPREAD * random.next()
+    const px = x + Math.cos(angle) * distance
+    const pz = z + Math.sin(angle) * distance
+    const plate = random.next() < 0.6
+    const rgb = rim.tone()
+    const tiltX = random.between(-0.5, 0.5)
+    const tiltZ = random.between(-0.6, 0.2)
+    store.add({
+      kind: 'rock',
+      x: px,
+      y: rim.heightAt(px, pz) + size * 0.12,
+      z: pz,
+      scale: [size * 2, size * 0.35, size * 1.4],
+      rotation: [tiltX, angle, tiltZ],
+      plate,
+      color: rgbToHex(rgb),
+      rgb,
+    })
+  }
+}
+
+/** Linear RGB as an sRGB hex, as a host that reads only `color` (and sets it as sRGB) shows the same colour. */
+const rgbToHex = (rgb: readonly [number, number, number]): number =>
+  rgb.reduce((hex, channel) => {
+    const linear = Math.min(1, Math.max(0, channel))
+    const srgb = linear <= 0.0031308 ? linear * 12.92 : 1.055 * linear ** (1 / 2.4) - 0.055
+    return (hex << 8) | Math.round(srgb * 255)
+  }, 0)
+
+/**
+ * `crater` (L460-468): digs the ground (always), then, when marks are on, lays the dirt, and broken asphalt around the rim, or, with `rim`, the host's ground torn in small
+ * pieces outside the hole.
+ */
+export function addCrater(store: MarkStore, ground: GroundField | undefined, random: RandomStream, spec: { x: number; z: number; radius: number; depth: number; marks: boolean; rim?: GroundRim }): void {
   ground?.dent(random, spec.x, spec.z, spec.radius, spec.depth)
   if (!spec.marks) return
   const rotation = random.next() * 6
   store.add({ kind: 'dirt', x: spec.x, z: spec.z, radius: spec.radius * 1.02, lift: 0.045, rotation })
-  addRimRocks(store, ground, random, spec.x, spec.z, spec.radius)
+  if (spec.rim) addGroundRimRocks(store, random, { x: spec.x, z: spec.z, radius: spec.radius, rim: spec.rim })
+  else addRimRocks(store, ground, random, spec.x, spec.z, spec.radius)
 }
 
 /** `bloodSplat` (L471-475). */

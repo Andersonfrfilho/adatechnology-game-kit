@@ -196,7 +196,8 @@ export function createMarkLayer(THREE: ThreeLib, options: MarkLayerOptions): Mar
     const index = placed[slot]++ % mesh.instanceMatrix.count
     quaternion.setFromEuler(euler.set(mark.rotation[0], mark.rotation[1], mark.rotation[2]))
     mesh.setMatrixAt(index, matrix.compose(position.set(mark.x, mark.y, mark.z), quaternion, scale.set(mark.scale[0], mark.scale[1], mark.scale[2])))
-    mesh.setColorAt(index, color.set(mark.color))
+    // a piece of the host's ground: linear, as the ground's own pieces and the chunks are drawn
+    mesh.setColorAt(index, mark.rgb ? color.setRGB(mark.rgb[0], mark.rgb[1], mark.rgb[2], THREE.LinearSRGBColorSpace) : color.set(mark.color))
     mesh.count = Math.min(placed[slot], mesh.instanceMatrix.count)
     mesh.instanceMatrix.needsUpdate = true
     mesh.instanceColor!.needsUpdate = true

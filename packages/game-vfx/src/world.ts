@@ -45,7 +45,7 @@ import type { SpriteKind, SpriteKindDef } from './sprites/kinds'
 import type { VfxTrace } from './trace'
 import { WorkshopEngine } from './workshop/engine'
 import type { Vec3Tuple } from './workshop/types'
-import type { AreaCap, ExplosionDef, FireBody, Follow, LodBands, ScreenState, VfxLayer, VfxProfile, VfxProfileName, VfxSideRequest, VfxStats, Vec3Like } from './types'
+import type { AreaCap, ExplosionDef, FireBody, Follow, GroundDebris, LodBands, ScreenState, VfxLayer, VfxProfile, VfxProfileName, VfxSideRequest, VfxStats, Vec3Like } from './types'
 import { VFX_LAYERS } from './types'
 
 export interface VfxOptions {
@@ -64,6 +64,11 @@ export interface VfxOptions {
   readonly marklessAt?: (x: number, z: number) => boolean
   /** Ground a blast opens a dirt crater in (soil, sand, snow). Where it answers false (rock, asphalt, a slab) a blast leaves only soot. Default everywhere. */
   readonly cratersAt?: (x: number, z: number) => boolean
+  /**
+   * What the host's ground throws at (x, z) when a blast tears it (its layers' colours), or undefined where it throws nothing of its own. Given, a blast near that ground
+   * throws small pieces in those colours that land around the hole it opens, never over it; left out, the pieces are the catalogue's (the Lab's look).
+   */
+  readonly groundDebrisAt?: (x: number, z: number) => GroundDebris | undefined
   /** A deformable ground the craters dig into (see `createGroundField`). */
   readonly ground?: GroundField
   readonly wind?: Vec3Like
@@ -287,6 +292,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
     groundAt,
     ...(options.marklessAt ? { marklessAt: options.marklessAt } : {}),
     ...(options.cratersAt ? { cratersAt: options.cratersAt } : {}),
+    ...(options.groundDebrisAt ? { groundDebrisAt: options.groundDebrisAt } : {}),
     emit: (request) => options.onRequest?.(request),
     source: undefined,
   }
