@@ -72,6 +72,12 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 
 - [ ] ⏳ F1 deve listar todos os botões de ação.
 
+## 6b. Desempenho
+
+- [ ] ⏳ Sala `?area=house_complete` (log `test-room-log (2).ndjson`, Intel ARL): 15–33 fps (mediana 21) por 3,5 min seguidos com a cena parada — 4.299 corpos e só 4 ativos, 151 partículas, 606 marcas, 163 draw calls, 37,5 mil triângulos. O custo é `room.simulate` (≈27 s somados nos quadros lentos) e o desenho (`room.render` + `render.main`, ≈28 s). Corpo dormindo não deveria custar simulação.
+- [ ] ⏳ Memória da página em 1,29 GB no fim da sessão (`heapMB`): conferir vazamento.
+- [ ] ⏳ O log guarda só as últimas 5.000 linhas: a sessão de 29 min chegou só com os últimos 3,5 min. O log baixado deve ter a sessão inteira (ou resumir as linhas de desempenho repetidas) e avisar quando cortou.
+
 ## 7. Higiene e ações com as mãos (1ª pessoa)
 
 - [ ] ⏳ Deitar na cama (casal): em 1ª pessoa aparece uma massa azul imensa na frente da câmera (o próprio corpo/calça visto de dentro); a câmera deitada tem que ver o corpo como os olhos veriam, sem atravessar a malha.
