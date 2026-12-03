@@ -1,5 +1,23 @@
 # @adatechnology/game-kit-scene
 
+## 0.2.1
+
+### Patch Changes
+
+- Updated dependencies [d348e69]
+  - @adatechnology/game-contracts@0.55.0
+  - @adatechnology/game-floorplan@0.7.4
+  - @adatechnology/game-floorplan-structure@6.3.1
+  - @adatechnology/game-floorplan-three@13.4.1
+  - @adatechnology/game-kit-defaults@1.5.2
+  - @adatechnology/game-terrain-three@0.7.1
+  - @adatechnology/game-urban@0.9.1
+  - @adatechnology/game-urban-three@0.7.1
+  - @adatechnology/game-vehicles@0.11.4
+  - @adatechnology/game-vehicles-three@0.17.3
+  - @adatechnology/game-weather@0.3.40
+  - @adatechnology/game-weather-three@0.6.22
+
 ## 0.2.0
 
 ### Minor Changes

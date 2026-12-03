@@ -1,5 +1,12 @@
 # @adatechnology/game-destruction
 
+## 0.40.2
+
+### Patch Changes
+
+- Updated dependencies [d348e69]
+  - @adatechnology/game-contracts@0.55.0
+
 ## 0.40.1
 
 ### Patch Changes

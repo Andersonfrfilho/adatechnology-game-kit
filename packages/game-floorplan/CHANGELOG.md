@@ -1,5 +1,12 @@
 # @adatechnology/game-floorplan
 
+## 0.7.4
+
+### Patch Changes
+
+- Updated dependencies [d348e69]
+  - @adatechnology/game-contracts@0.55.0
+
 ## 0.7.3
 
 ### Patch Changes

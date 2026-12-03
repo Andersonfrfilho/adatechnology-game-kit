@@ -1,5 +1,14 @@
 # @adatechnology/game-vehicles-proving
 
+## 0.4.17
+
+### Patch Changes
+
+- Updated dependencies [d348e69]
+  - @adatechnology/game-contracts@0.55.0
+  - @adatechnology/game-runtime@0.3.19
+  - @adatechnology/game-vehicles-driving@0.4.3
+
 ## 0.4.16
 
 ### Patch Changes

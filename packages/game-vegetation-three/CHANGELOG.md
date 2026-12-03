@@ -1,5 +1,12 @@
 # @adatechnology/game-vegetation-three
 
+## 0.3.35
+
+### Patch Changes
+
+- Updated dependencies [d348e69]
+  - @adatechnology/game-contracts@0.55.0
+
 ## 0.3.34
 
 ### Patch Changes

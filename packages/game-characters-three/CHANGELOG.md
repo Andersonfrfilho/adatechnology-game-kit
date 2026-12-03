@@ -1,5 +1,15 @@
 # @adatechnology/game-characters-three
 
+## 0.22.1
+
+### Patch Changes
+
+- Updated dependencies [d348e69]
+  - @adatechnology/game-contracts@0.55.0
+  - @adatechnology/game-audio@0.16.3
+  - @adatechnology/game-characters@0.2.47
+  - @adatechnology/game-render-three@0.5.11
+
 ## 0.22.0
 
 ### Minor Changes
