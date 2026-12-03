@@ -129,6 +129,8 @@ export function installBody(kit: Kit) {
           const liner = c.add(geometry, MATERIALS.dark, a[0], a[1], 0)
           liner.rotation.x = PI / 2
           liner.castShadow = false
+          // a lining of the well, not a shell: the body round the arch is what the car collides with there (colliders.ts)
+          liner.userData.liner = true
           return liner
         }
         if (o.archInner == null) {
