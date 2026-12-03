@@ -63,6 +63,8 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 - [ ] ⏳ Máquina de lavar com tiro: não é oca e as marcas não parecem tiros.
 - [ ] ⏳ Geladeira grande: mirando um item lá dentro e apertando U, não aparece a opção de pegar os itens.
 
+- [ ] ⏳ Sofá (poltrona) com muitos tiros: sai a espuma amarela (ficou bom), mas o tecido não mostra nenhum estrago na superfície (furo, rasgo, espuma exposta).
+
 ## 6. Comandos
 
 - [ ] ⏳ F1 deve listar todos os botões de ação.
