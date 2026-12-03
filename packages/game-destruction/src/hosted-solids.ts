@@ -65,13 +65,12 @@ export const hostedPieces = (pieces: ReturnType<NonNullable<DestructibleImpl['co
 const placedPiece = (piece: DrawnPiece, index: number, pose: Pick<HostedPose, 'position' | 'rotation'>): HostedSolid => {
   const base = { center: toWorld(pose.position, pose.rotation, piece.center), half: piece.half, rotation: quat.mul(pose.rotation, piece.rotation), key: piece.key ?? `${piece.id}:${index}` }
   if (!piece.mesh) return base
-  const source = piece.mesh.vertices
-  const vertices = new Float32Array(source.length)
-  for (let i = 0; i < source.length; i += 3) {
-    const world = toWorld(pose.position, pose.rotation, [source[i] as number, source[i + 1] as number, source[i + 2] as number])
-    vertices[i] = world[0]
-    vertices[i + 1] = world[1]
-    vertices[i + 2] = world[2]
+  // the piece's own triangles where the body (and the piece in it, `mesh.frame`) is: a body or a part that moved is the same triangles at a new place, not new ones (no vertex
+  // walked, no shape made again)
+  const own = piece.mesh.frame
+  const frame = {
+    position: own ? toWorld(pose.position, pose.rotation, own.position) : ([pose.position[0], pose.position[1], pose.position[2]] as Vec3),
+    rotation: own ? quat.mul(pose.rotation, own.rotation) : ([pose.rotation[0], pose.rotation[1], pose.rotation[2], pose.rotation[3]] as Quat),
   }
-  return { ...base, mesh: { vertices, indices: piece.mesh.indices } }
+  return { ...base, mesh: { vertices: piece.mesh.vertices, indices: piece.mesh.indices, frame } }
 }

@@ -109,6 +109,11 @@ interface Piece {
   /** The hulls of `soup` as of `version` (and the drawn vertices of each), so a call that finds nothing changed hands back the same objects. */
   hulls: readonly SharedHull[]
   hullVersion: number
+  /** The collider as its triangles were made, and the pose (in the frame) each of its meshes had then: a piece whose meshes all moved alike is that collider moved (`placeMoved`). */
+  base: DrawnCollider | null
+  baked: Map<MeshEntry, readonly number[]>
+  /** A mesh of the piece was posed since the piece was last made or placed. */
+  moved: boolean
 }
 
 /**
@@ -262,7 +267,7 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
       let piece = pieces.get(key)
       if (!piece) {
         const part = vehicle.model.parts[Math.floor(key / PART_SPAN)]!.id
-        pieces.set(key, (piece = { key, part, entries: new Set(), dirty: true, collider: null, soup: null, version: 0, hulls: [], hullVersion: -1 }))
+        pieces.set(key, (piece = { key, part, entries: new Set(), dirty: true, collider: null, soup: null, version: 0, hulls: [], hullVersion: -1, base: null, baked: new Map(), moved: false }))
       }
       piece.entries.add(entry)
       piece.dirty = true
@@ -328,7 +333,9 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
     }
     if (!sameMatrix(entry.matrix, matrix.elements)) {
       entry.matrix = [...matrix.elements]
-      touch(entry)
+      // hulls are made of the triangles where they are: a posed mesh's pieces are made again. Without hulls the same triangles are placed where the mesh went (`placeMoved`)
+      if (options.hulls) touch(entry)
+      else shift(entry)
     }
     if ((position as THREE_NS.BufferAttribute).version !== entry.version) follow(entry, position)
   }
@@ -352,6 +359,67 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
     piece.soup = options.hulls ? soup : null
     piece.version++
     piece.dirty = false
+    piece.base = piece.collider
+    piece.baked = new Map([...piece.entries].map((entry) => [entry, entry.matrix]))
+    piece.moved = false
+  }
+
+  const shift = (entry: MeshEntry): void => {
+    for (const key of entry.chunks.keys()) {
+      const piece = pieces.get(key)
+      if (piece) piece.moved = true
+    }
+  }
+
+  // what `placeMoved` works with: the move of one mesh since its piece was made, and of the first of its meshes
+  const moveOf = new THREE.Matrix4()
+  const firstMove = new THREE.Matrix4()
+  const bakedPose = new THREE.Matrix4()
+  const movedTo = new THREE.Vector3()
+  const movedTurn = new THREE.Quaternion()
+  const movedScale = new THREE.Vector3()
+  const pieceTurn = new THREE.Quaternion()
+
+  /**
+   * A piece whose meshes were only posed, all by the same rigid move (a bumper hanging loose, a wheel on its spring): the collider its triangles made, moved there, the very
+   * triangles with the place they are now in (`mesh.frame`), so an engine moves the body instead of making its shape again. Else the piece is made again (`dirty`).
+   */
+  const placeMoved = (piece: Piece): void => {
+    piece.moved = false
+    const base = piece.base
+    if (!base) {
+      piece.dirty = true
+      return
+    }
+    let isFirst = true
+    for (const entry of piece.entries) {
+      const baked = piece.baked.get(entry)
+      if (!baked) {
+        piece.dirty = true
+        return
+      }
+      moveOf.fromArray(entry.matrix).multiply(bakedPose.fromArray(baked).invert())
+      if (isFirst) firstMove.copy(moveOf)
+      else if (!sameMatrix(firstMove.elements, moveOf.elements)) {
+        piece.dirty = true
+        return
+      }
+      isFirst = false
+    }
+    firstMove.decompose(movedTo, movedTurn, movedScale)
+    if (Math.abs(movedScale.x - 1) > MATRIX_TOLERANCE || Math.abs(movedScale.y - 1) > MATRIX_TOLERANCE || Math.abs(movedScale.z - 1) > MATRIX_TOLERANCE) {
+      piece.dirty = true
+      return
+    }
+    const center = placed.set(base.center[0], base.center[1], base.center[2]).applyMatrix4(firstMove)
+    const rotation = pieceTurn.set(base.rotation[0], base.rotation[1], base.rotation[2], base.rotation[3]).premultiply(movedTurn)
+    const frame = { position: [movedTo.x, movedTo.y, movedTo.z] as [number, number, number], rotation: [movedTurn.x, movedTurn.y, movedTurn.z, movedTurn.w] as [number, number, number, number] }
+    piece.collider = {
+      ...base,
+      center: [center.x, center.y, center.z],
+      rotation: [rotation.x, rotation.y, rotation.z, rotation.w],
+      ...(base.mesh ? { mesh: { vertices: base.mesh.vertices, indices: base.mesh.indices, frame } } : {}),
+    }
   }
 
   // what `make` works with on every call, kept between calls: a car whose state changes every update (burning) asks for its pieces every update, and building these
@@ -403,6 +471,7 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
       pieces.delete(key)
       return
     }
+    if (piece.moved && !piece.dirty) placeMoved(piece)
     if (piece.dirty) {
       if (makeBudget.left <= 0) pending = true
       else rebuild(piece, makeBudget)

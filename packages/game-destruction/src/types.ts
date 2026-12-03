@@ -1029,14 +1029,24 @@ export interface DestructionSnapshot {
 
 /**
  * One part of a hosted body as a box turned as the body holds it (world): what a physics engine collides with in its place. A drawn piece (`DestructibleImpl.colliders`)
- * carries its part id as `key` and, where no box fits it, its triangles (`mesh`, world space) with the box around them as the box.
+ * carries its part id as `key` and, where no box fits it, its triangles (`mesh`) with the box around them as the box.
  */
 export interface HostedSolid {
   readonly center: Vec3
   readonly half: Vec3
   readonly rotation: Quat
   readonly key?: string
-  readonly mesh?: { readonly vertices: Float32Array; readonly indices: Uint32Array }
+  readonly mesh?: HostedMesh
+}
+
+/**
+ * Triangles of a hosted part. With `frame` the vertices are in that frame (the body's: where it is and how it is turned, world), the same array while the piece does not change,
+ * so a body that only moved (a car thrown up by its own tank) is the same triangles at a new place; without it they are in world space.
+ */
+export interface HostedMesh {
+  readonly vertices: Float32Array
+  readonly indices: Uint32Array
+  readonly frame?: { readonly position: Vec3; readonly rotation: Quat }
 }
 
 /**
