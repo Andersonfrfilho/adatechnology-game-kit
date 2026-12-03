@@ -366,6 +366,8 @@ export interface WeaponState {
   readonly clearing: boolean
   /** With the safety on the trigger does nothing. */
   readonly safety: boolean
+  /** The hammer is thumbed back for a single-action shot (a revolver only). */
+  readonly hammerCocked: boolean
   /** Barrel temperature above ambient in °C, 0 to `rules.heat.cap`. */
   readonly heat: number
   /** 0 to 1: the temperature against `rules.heat.displayMax`. */
@@ -392,6 +394,8 @@ export interface WeaponState {
   readonly cooking: boolean
   /** Turns the safety on or off; returns the state it is in now. */
   setSafety(on: boolean): boolean
+  /** Thumbs the hammer of a revolver back (true) or lowers it (false); returns the state it is in now. Other weapons have none and return false. */
+  setHammer(cocked: boolean): boolean
   /** Starts clearing the fault (it takes `timings.clear` seconds); false when there is nothing to clear. */
   clearFault(): boolean
   /** Wear of the weapon, by `rules.conditions` id; it sets how likely a round jams. */

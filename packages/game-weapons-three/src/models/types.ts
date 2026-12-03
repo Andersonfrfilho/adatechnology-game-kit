@@ -152,6 +152,8 @@ export interface ModelParts {
   /** The vertical grip under the barrel where the support hand takes a long gun that has one (the MGL). */
   foreGrip?: THREE_NS.Object3D
   chambers?: THREE_NS.Object3D[]
+  /** A revolver's cartridge heads, one per chamber in the order the chambers fire: shown while the chamber holds a round. */
+  rounds?: THREE_NS.Object3D[]
   barrels?: THREE_NS.Object3D
   breech?: THREE_NS.Object3D[]
   /** The pivot of the pistol grip (its y runs along the grip, tilted as the grip is): the right hand holds here. Models without a drawn grip leave it out and the hand is placed from `frames`. */

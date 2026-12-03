@@ -24,6 +24,8 @@ export const weaponEventOf = (event: HostEvent): WeaponEvent | undefined => {
       return { type: 'clear', fault: event.fault as FaultId, phase: event.phase, at: 0 }
     case 'safety':
       return { type: 'safety', on: event.on, at: 0 }
+    case 'hammer':
+      return { type: 'hammer', cocked: event.cocked, at: 0 }
     case 'attachment':
       return { type: 'attachment', action: event.action, id: event.attachment, mount: event.mount as MountKind, at: 0 }
     case 'toggle':

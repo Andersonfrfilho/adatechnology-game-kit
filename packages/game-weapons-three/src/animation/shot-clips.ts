@@ -26,8 +26,15 @@ const spinBarrels = (context: ClipContext): Tween[] => (context.parts.barrels &&
 
 const hammerFall = (context: ClipContext): Tween[] => (context.parts.hammer && !REVOLVING.has(context.family) ? [turn('hammer', 'z', 0, 0.02, 0, -0.5), turn('hammer', 'z', 0.05, 0.06, -0.5, 0)] : [])
 
-/** What every shot does, then what the mechanism does by family. `locked` leaves the pistol slide back, as after the last round. */
-function shotClip(id: string, context: ClipContext, locked: boolean): AnimationClipSpec {
+// the hammer of a revolver: how far it goes back when cocked and the turn it falls through (the cylinder's own turn is the viewmodel's, `fx/revolver-cylinder.ts`)
+const HAMMER_COCKED = 0.5
+const HAMMER_FALL = -0.5
+
+/** A revolver's cylinder is turned by the viewmodel, which keeps its angle between shots; only the launcher that shares the family turns it in the clip. */
+const turnsInClip = (context: ClipContext): boolean => context.family !== 'revolver'
+
+/** What every shot does, then what the mechanism does by family. `locked` leaves the pistol slide back, as after the last round; `cocked` is a revolver fired from a hammer that was already back. */
+function shotClip(id: string, context: ClipContext, locked: boolean, cocked = false): AnimationClipSpec {
   const { parts, family } = context
   const tweens = [...pullTrigger(context), ...recoil(context), ...hammerFall(context), ...spinBarrels(context)]
   // a bow throws no flash and no smoke: the string snapping forward is the shot (the viewmodel releases it)
@@ -41,7 +48,10 @@ function shotClip(id: string, context: ClipContext, locked: boolean): AnimationC
     }
     events.push(cue(0.012, 'eject_casing'))
   } else if (REVOLVING.has(family) && parts.cylinder && parts.hammer) {
-    tweens.push(turn('cylinder', 'x', 0, 0.05, 0, Math.PI / 3), turn('hammer', 'z', 0, 0.05, 0, 0.5), turn('hammer', 'z', 0.05, 0.03, 0.5, -0.5), turn('hammer', 'z', 0.12, 0.08, -0.5, 0))
+    if (turnsInClip(context)) tweens.push(turn('cylinder', 'x', 0, 0.05, 0, Math.PI / 3))
+    // the trigger of a double action cocks the hammer and lets it go; a hammer thumbed back first only falls
+    tweens.push(turn('hammer', 'z', 0, 0.05, cocked ? HAMMER_COCKED : 0, HAMMER_COCKED))
+    tweens.push(turn('hammer', 'z', 0.05, 0.03, HAMMER_COCKED, HAMMER_FALL), turn('hammer', 'z', 0.12, 0.08, HAMMER_FALL, 0))
   }
   return composeClip(id, tweens, events)
 }
@@ -50,7 +60,14 @@ function shotClip(id: string, context: ClipContext, locked: boolean): AnimationC
 export function shotClips(context: ClipContext): AnimationClipSpec[] {
   const clips = [shotClip('shot', context, false)]
   if (context.family === 'pistol') clips.push(shotClip('shot_last', context, true))
+  if (context.family === 'revolver' && context.parts.hammer) clips.push(shotClip('shot_cocked', context, false, true))
   return clips
+}
+
+/** The thumb takes the hammer of a revolver back to full cock (`cock`) and lowers it with the trigger held (`uncock`): the hammer stays where the clip leaves it. */
+export function hammerClips(context: ClipContext): AnimationClipSpec[] {
+  if (!context.parts.hammer) return []
+  return [composeClip('cock', [turn('hammer', 'z', 0, 0.14, 0, HAMMER_COCKED)]), composeClip('uncock', [turn('hammer', 'z', 0, 0.22, HAMMER_COCKED, 0)])]
 }
 
 /** The trigger pulls and the hammer falls on a round that does not fire. */
@@ -59,7 +76,7 @@ const dudTweens = (context: ClipContext): Tween[] => [...pullTrigger(context), .
 /** A dud that does not stop the weapon (revolver, break action): the cylinder of a revolver still turns. */
 export function misfireClip(context: ClipContext): AnimationClipSpec {
   const tweens = dudTweens(context)
-  if (REVOLVING.has(context.family) && context.parts.cylinder) tweens.push(turn('cylinder', 'x', 0, 0.07, 0, Math.PI / 3))
+  if (REVOLVING.has(context.family) && turnsInClip(context) && context.parts.cylinder) tweens.push(turn('cylinder', 'x', 0, 0.07, 0, Math.PI / 3))
   return composeClip('misfire', tweens)
 }
 

@@ -63,6 +63,7 @@ result.rounds // cartridges spent: a shell is one, a burst is several
 result.roundTimes // seconds after the start of the call at which each round left the barrel
 if (result.fault) rifle.clearFault() // 1.2 s; `rifle.fault` stays set until it ends
 rifle.setSafety(true) // the trigger answers `safe`
+revolver.setHammer(true) // thumbs the hammer back (a revolver only): `hammerCocked`, a `hammer` event; the next shot falls from it, any other trigger pull cocks it first
 rifle.heat // barrel temperature above ambient in °C (up to `rules.heat.cap`, 900)
 rifle.heatLevel // 0..1: that temperature over `rules.heat.displayMax` (750 °C)
 for (const event of rifle.drain()) animate(event) // draw, shot, misfire, cycle, reload (+ stages, feed), empty, mode, fault, clear, safety
@@ -296,7 +297,7 @@ act on the weapon of the hand that fired last; X clears the stuck one. Each inde
   `ammo` (map), `loadOf(caliberId, kind?)`, `muzzleEnergy(caliberId, barrel?)`, `energy(weaponId)`, `name(id)` (weapon, explosive, fire mode, category, fault, condition or calibre, translated), `list(category?)`.
   Options: `calibers`, `weapons`, `explosives`, `patch`, `remove`, `include`, `rules`, `strings`, `seed`, `locale`.
 - `WeaponState`: `def`, `caliber`, `ammo`, `capacity`, `reserve`, `mode`, `reloading`, `locked`, `phase`, `fault`, `clearing`, `safety`, `heat`, `heatLevel`, `condition`,
-  `ammoQuality`, `spread`, `trigger(origin, direction, dt, held?, source?)`, `release(origin?, direction?)`, `draw()`, `reload(kind?)`, `cycleMode()`, `setSafety(on)`, `clearFault()`,
+  `ammoQuality`, `spread`, `trigger(origin, direction, dt, held?, source?)`, `release(origin?, direction?)`, `draw()`, `reload(kind?)`, `cycleMode()`, `setSafety(on)`, `setHammer(cocked)`, `clearFault()`,
   `setCondition(id)`, `setAmmoQuality(id)`, `setAmmoKind(kind)`, `ammoKind`, `setFuseLength(metres)`, `cooking`, `attachments`, `mass`, `aimSeconds`, `suppressed`, `stock`, `canFit`, `fit`, `remove`, `toggle`, `setStock`, `setStance`, `snapshot`, `update(dt)`, `refill()`, `drain()`. `release(origin?, direction?)` returns the throw of a cooked grenade (null for anything else).
 - `Shot`: `origin`, `direction`, `energy` (J), `caliber` (mm), `caliberId`, `speed`, `mass`, `energyAt(distance)` (energy × speed factor², drag per 100 m), `pellet`, `weapon`, `source`, `ammo`, `penetration`, `incendiary`, `tracer`.
 - `Use`: `melee`, `flame`, `heat`, `throw`, `tool`, `extinguish`, `hand`. `TriggerResult`: `shots`, `uses`, `status` (`ok`, `empty`, `reloading`, `cooldown`, `no_fuel`, `safe`, `drawing`, `fault`, `misfire`, `clearing`, `busy`), `recoil`, `noise`, `rounds`, `roundTimes`, `fault?`, `suppressed?`.

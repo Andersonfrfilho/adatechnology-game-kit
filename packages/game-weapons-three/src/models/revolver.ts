@@ -29,10 +29,15 @@ export function buildRevolver(kit: ModelKit, options: ModelOptions): BuiltModel 
     box(cylinder, 0.026, 0.005, 0.005, M.dark, 0, Math.cos(angle) * 0.0205, Math.sin(angle) * 0.0205, 0, 0, angle)
   }
   parts.chambers = []
+  parts.rounds = []
   for (let i = 0; i < chambers; i++) {
-    const angle = (i * 2 * PI) / chambers + PI / chambers
-    parts.chambers.push(kit.mark(cylinder, -0.022, Math.cos(angle) * 0.013, Math.sin(angle) * 0.013))
-    cylinderX(cylinder, 0.0046, 0.002, M.brass, -0.0215, Math.cos(angle) * 0.013, Math.sin(angle) * 0.013, 12)
+    // the first chamber is at the barrel at rest
+    const angle = (i * 2 * PI) / chambers
+    const y = Math.cos(angle) * 0.013
+    const z = Math.sin(angle) * 0.013
+    parts.chambers.push(kit.mark(cylinder, -0.022, y, z))
+    cylinderX(cylinder, 0.0068, 0.002, M.hole, -0.0212, y, z, 16)
+    parts.rounds.push(cylinderX(cylinder, 0.0056, 0.0015, M.brass, -0.0225, y, z, 14))
   }
   heatify(parts.glow, cylinderX(group, 0.0088, barrel, metal, 0.112 + barrel / 2, 0.009, 0, 18))
   box(group, barrel * 0.92, 0.015, 0.013, metal, 0.112 + barrel * 0.46, -0.005, 0)

@@ -107,6 +107,14 @@ export function planHands(params: PlanHandsParams): HandsPlan {
   return { hand: 'L', moves: R.hands === 2 ? [stow('R', R)] : [] }
 }
 
+/**
+ * Putting the weapons away on purpose (the player's stow button), for every weapon: each one in hand goes to the place its rule gives it (`holster` for a pistol, `sling` for a long gun
+ * on its strap) and stays there until it is drawn; a weapon with no place the body wears is dropped. Nothing comes back by itself (`drawBackOf` is for the hands of an interaction).
+ */
+export function planStow(params: Pick<PlanHandsParams, 'weapons' | 'slots' | 'fallbacks'>): HandsPlan {
+  return planHands({ ...params, hands: 2 })
+}
+
 /** What comes back to the hands once the interaction ends: the weapons that were put away, each to its hand; the slung ones stay on the sling and the dropped ones on the ground. */
 export function drawBackOf(plan: HandsPlan): readonly { readonly hand: BodyHand; readonly weapon: string }[] {
   return plan.moves.filter((move) => move.move === 'holster').map((move) => ({ hand: move.hand, weapon: move.weapon }))

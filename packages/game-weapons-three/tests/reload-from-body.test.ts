@@ -23,7 +23,7 @@ const SOURCE_BY_FAMILY: Readonly<Record<string, Source>> = {
   rifle: { hand: 'L', slot: 'pouchChest' },
   p90: { hand: 'L', slot: 'pouchChest' },
   boltmag: { hand: 'L', slot: 'pouchChest' },
-  revolver: { hand: 'R', slot: 'pouchBelt' },
+  revolver: { hand: 'L', slot: 'pouchBelt' },
   cylinder: { hand: 'R', slot: 'pouchBelt' },
   bolt: { hand: 'R', slot: 'pouchBelt' },
   semiint: { hand: 'R', slot: 'pouchBelt' },
@@ -149,8 +149,8 @@ describe('what each kind of weapon takes from the body', () => {
     expect(trip.carriedFrames).toBeGreaterThan(2)
   })
 
-  it('a revolver: the shooting hand brings a speed loader of its six rounds from the belt', () => {
-    const trip = watchReload('revolver_357', 'third', { hand: 'R', slot: 'pouchBelt' })
+  it('a revolver: the support hand brings a speed loader of its six rounds from the belt while the shooting hand keeps the grip', () => {
+    const trip = watchReload('revolver_357', 'third', { hand: 'L', slot: 'pouchBelt' })
     expect(trip.reached).not.toBeNull()
     expect(trip.carriedFrames).toBeGreaterThan(2)
   })

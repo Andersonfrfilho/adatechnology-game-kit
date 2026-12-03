@@ -47,6 +47,7 @@ export abstract class WeaponCore {
   protected _fault: FaultId | null = null
   protected _clearing = false
   protected _safety: boolean
+  protected _hammerCocked = false
   protected _heat = 0
   protected _condition: ConditionDef
   protected _ammoQuality: AmmoQualityDef
@@ -129,6 +130,10 @@ export abstract class WeaponCore {
   }
   get safety(): boolean {
     return this._safety
+  }
+  /** Whether the hammer is thumbed back for a single-action shot (a revolver only). */
+  get hammerCocked(): boolean {
+    return this._hammerCocked
   }
   /** Kg of steel that heat up with the shots. */
   protected get barrelMass(): number {

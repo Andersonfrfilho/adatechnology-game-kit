@@ -214,6 +214,8 @@ export type WeaponEvent =
   | { type: 'fault'; fault: FaultId; at: number }
   | { type: 'clear'; fault: FaultId; phase: 'start' | 'end'; at: number }
   | { type: 'safety'; on: boolean; at: number }
+  /** The hammer of a revolver is thumbed back (`cocked`, single action) or let down by hand (`false`); a shot always lets it fall. */
+  | { type: 'hammer'; cocked: boolean; at: number }
   /** Cooking a throwable: `start` pulls the pin, `throw` releases it with `fuse` seconds left, `burst` is the fuse running out while held (`fuse` 0). */
   | { type: 'cook'; phase: 'start' | 'throw' | 'burst'; fuse: number; at: number }
   /** An accessory goes on (`fit`), comes off (`remove`) or breaks (`break`, a home-made suppressor). `mount` is where it was. */

@@ -24,6 +24,8 @@ export type MechanicalSoundId =
   | 'mode'
   | 'safety_on'
   | 'safety_off'
+  | 'hammer_cock'
+  | 'hammer_down'
   | 'jam'
   | 'clear_start'
   | 'clear_end'
@@ -69,6 +71,8 @@ export const MECHANICAL_SOUNDS: Readonly<Record<MechanicalSoundId, readonly Soun
   mode: [metal(0, 2000, 0.15)],
   safety_on: [metal(0, 2200, 0.22)],
   safety_off: [metal(0, 1800, 0.22)],
+  hammer_cock: [metal(0, 1500, 0.2), metal(0.05, 2100, 0.25)],
+  hammer_down: [metal(0, 1700, 0.25)],
   jam: [metal(0, 700, 0.4), metal(0.08, 500, 0.35)],
   clear_start: [metal(0, 1000, 0.3)],
   clear_end: [metal(0, 1300, 0.35)],
@@ -119,6 +123,8 @@ export const mechanicalSoundOf = (event: WeaponEvent): MechanicalSoundId | undef
       return 'mode'
     case 'safety':
       return event.on ? 'safety_on' : 'safety_off'
+    case 'hammer':
+      return event.cocked ? 'hammer_cock' : 'hammer_down'
     case 'fault':
       return 'jam'
     case 'clear':

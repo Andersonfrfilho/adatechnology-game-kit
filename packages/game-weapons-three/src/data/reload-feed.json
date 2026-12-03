@@ -39,7 +39,7 @@
     },
     "revolver": {
       "slot": "pouchBelt",
-      "hand": "R",
+      "hand": "L",
       "item": "loader",
       "receiver": {
         "anchor": "cylinder_top",

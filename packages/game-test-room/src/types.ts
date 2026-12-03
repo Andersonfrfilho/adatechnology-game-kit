@@ -350,6 +350,10 @@ export interface TestRoomOptions {
   kickHeights?: readonly number[]
   /** Keys (`KeyboardEvent.code`) that kick with the arsenal's `kick` tool, whatever tool is in hand; default `['KeyK']` (Shift+V kicks too). */
   kick?: { keys?: string[] }
+  /** Keys (`KeyboardEvent.code`) that thumb the hammer of a revolver back for a single-action shot, or let it down; default `['Comma']`. */
+  hammer?: { keys?: string[] }
+  /** Keys (`KeyboardEvent.code`) that put the weapons in the hands away (a pistol in its holster, a long gun on its sling, any other on the floor) and, pressed again, draw them back; default `['KeyJ']`. */
+  stow?: { keys?: string[] }
   /** Keys (`KeyboardEvent.code`) that sit on the seat aimed at or get up (hold: lie down, where the seat allows); default `['KeyL']`; `holdSeconds` is how long a press must last to lie down (default 0.45). */
   seat?: { keys?: string[]; holdSeconds?: number }
   /** The menu of everything that can be done with the aimed piece (sit, lie, open, pick up, push, put in the bag, equip), a number or a click does it. `keys` open it (default `['KeyU']`); `false`: no menu. */

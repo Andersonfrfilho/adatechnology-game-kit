@@ -14,6 +14,16 @@ export abstract class WeaponCommands extends WeaponCore {
     return on
   }
 
+  /** Thumbs the hammer back (single action) or lets it down by hand; only a revolver has a hammer to work, and not while it is busy. Returns whether it is cocked now. */
+  setHammer(cocked: boolean): boolean {
+    const a = this.action
+    if (a.kind !== 'firearm' || a.family !== 'revolver' || this._reloading || this._fault || this._clearing || this._safety || this.clock < this.drawEnd - EPS) return this._hammerCocked
+    if (cocked === this._hammerCocked) return cocked
+    this._hammerCocked = cocked
+    this.emit({ type: 'hammer', cocked, at: this.clock })
+    return cocked
+  }
+
   clearFault(): boolean {
     const fault = this._fault
     if (!fault || this._clearing) return false
@@ -74,6 +84,7 @@ export abstract class WeaponCommands extends WeaponCore {
     if ((this._ammo >= this._capacity && !this._locked) || this.reserve <= 0) return false
     const plan = planReload(a, this._ammo, this._capacity, this.reserve, request)
     this._reloading = true
+    this._hammerCocked = false
     this.loadStep = plan.step
     this.reloadTail = plan.tail
     this.reloadKind = plan.kind

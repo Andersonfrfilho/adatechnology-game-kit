@@ -275,6 +275,8 @@ export type HostEvent =
   | { type: 'fault'; weapon: string; fault: string; hand?: ToolHand }
   | { type: 'clear'; weapon: string; fault: string; phase: 'start' | 'end'; duration?: number; hand?: ToolHand }
   | { type: 'safety'; weapon: string; on: boolean; hand?: ToolHand }
+  /** The hammer of a revolver is thumbed back (`cocked`) for a single-action shot, or let down by hand. */
+  | { type: 'hammer'; weapon: string; cocked: boolean; hand?: ToolHand }
   /** The action works between shots (a pump, a bolt); `duration` is the seconds of the cycle, on `start`. */
   | { type: 'cycle'; weapon: string; phase: 'start' | 'end'; duration?: number; hand?: ToolHand }
   /**
