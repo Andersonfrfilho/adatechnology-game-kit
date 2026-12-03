@@ -1,4 +1,5 @@
 import type { CameraChoice, DistrictOptions } from '../game/options'
+import { fugaSceneOf } from './fuga'
 import { SCENARIO_IDS } from './scripts'
 import type { ScenarioId, Script, Scripts } from './scripts'
 
@@ -15,6 +16,10 @@ export type PageChoice = {
   readonly hour: number | undefined
   /** `?energia=enterrada`: the power of the downtown runs under its sidewalks (the periphery keeps its poles). */
   readonly power: 'overhead' | 'underground'
+  /** `?teste=fuga`: civilians run from the horde along the main street, drawn and moved with it (the measurement and the print of the escape). */
+  readonly test: 'fuga' | undefined
+  /** `?avisos=0` hides the yellow warning boxes of the pieces the cut still lacks; they show by default. */
+  readonly showWarnings: boolean
 }
 
 export const DEFAULT_SCENARIO: ScenarioId = 'tipico'
@@ -48,6 +53,8 @@ export function parsePageChoice(search: string): PageChoice {
     weather: query.get('estado') ?? undefined,
     hour: hourOf(query.get('hora')),
     power: query.get('energia') === 'enterrada' ? 'underground' : 'overhead',
+    test: query.get('teste') === 'fuga' ? 'fuga' : undefined,
+    showWarnings: query.get('avisos') !== '0',
   }
 }
 
@@ -72,6 +79,7 @@ export function districtOptionsOf({ scripts, choice, container }: { readonly scr
   const settings = scripts.scenarios[choice.scenario]
   const script = scriptOf(scripts, choice.scenario)
   const [first, second] = script.path
+  const hour = choice.hour ?? HOUR_OF[settings.timeOfDay]
   if (!first || !second) throw new Error(`the script "${script.id}" has no path to start on`)
   return {
     container,
@@ -79,7 +87,9 @@ export function districtOptionsOf({ scripts, choice, container }: { readonly scr
     hordeReserve: choice.isScripted ? settings.zombies : 0,
     hordeZones: zonesOfScript(script),
     weather: choice.weather ?? WEATHER_OF[settings.weather],
-    hour: choice.hour ?? HOUR_OF[settings.timeOfDay],
+    hour,
+    ...(choice.showWarnings ? {} : { warnings: false }),
+    ...(choice.test === 'fuga' ? { civilians: fugaSceneOf({ hour }) } : {}),
     ...(settings.lights === undefined ? {} : { lights: settings.lights }),
     ...(settings.fog === undefined ? {} : { fog: settings.fog }),
     camera: choice.camera,

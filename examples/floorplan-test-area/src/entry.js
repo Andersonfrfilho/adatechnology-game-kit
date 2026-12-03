@@ -16,12 +16,26 @@ import * as GameVegetationThree from '@adatechnology/game-vegetation/three'
 import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
 import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
 import { createContainedItemModel, itemModels } from '@adatechnology/game-items-three'
+import { defaultVehicleFleet } from '@adatechnology/game-kit-defaults'
+import { createStreetSite, followDaylight } from '@adatechnology/game-kit-scene'
+import { createVehicleKit } from '@adatechnology/game-vehicles'
+import { installFleet } from '@adatechnology/game-vehicles-fleet'
+import { createVehiclesThree } from '@adatechnology/game-vehicles-three'
 import { createWeaponsTestModule } from '@adatechnology/game-weapons-three/testing'
 import { createWeatherTestModule } from '@adatechnology/game-weather/testing'
 import { createWeatherVisual } from '@adatechnology/game-weather-three/testing'
 import { FLOORPLAN_AREA_ID, createFloorplanTestModule, floorplanAreaParams } from '@adatechnology/game-floorplan-three/testing'
 
-export { FLOORPLAN_AREA_ID, createFloorplanTestModule, createWeaponsTestModule }
+export { FLOORPLAN_AREA_ID, createFloorplanTestModule, createWeaponsTestModule, createStreetSite }
+
+/** The fleet's cars for the parked bays of the street (`game-vehicles-three`, the lite build: scenery until someone boards one).
+ * @param {Parameters<typeof createVehicleKit>[0]['THREE']} THREE
+ */
+function makeVehicles(THREE) {
+  const kit = createVehicleKit({ THREE, locale: 'pt-BR' })
+  installFleet(kit)
+  return createVehiclesThree(THREE, { kit, fleet: defaultVehicleFleet() })
+}
 
 let registered = false
 /** Puts the content packs in the engine (once). The rural pack extends the residential one, so that goes before it; the structure pack gives every plan its pillars, beams and roof. */
@@ -113,14 +127,22 @@ export function loadInto(room, options = {}) {
   }
   loadWeather(room, /** @type {'en' | 'pt-BR'} */ (lang))
   // ?effectlights=0: a blast lights no house surface (what the houses did before `effectLightsIndoors`), to compare with the default
+  // ?street=1: the houses stand on a street with its networks, built in stages with the house (the control is the bench's construction level)
+  // the room's sun and ambient fill follow the daylight the room's weather reports (its weather module writes the environment bus, not the sun)
+  const lights = room.scene.getObjectByName('kit-world-light')?.children ?? []
+  const sun = /** @type {import('three').DirectionalLight | undefined} */ (lights.find((light) => 'isDirectionalLight' in light))
+  const ambient = /** @type {import('three').HemisphereLight | undefined} */ (lights.find((light) => 'isHemisphereLight' in light))
+  const daylight = sun && ambient ? followDaylight({ sun, ambient, daylight: () => 1 - (room.environment.get().nightFactor ?? 0) }) : undefined
+  const site = params.get('street') === '1' ? createStreetSite({ ...(daylight ? { daylight } : {}), vehicles: makeVehicles, vegetation: { GameVegetation: { ...GameVegetation, ...GameVegetationThree }, GameVegetationSpecies } }) : undefined
   const house = params.get('effectlights') === '0' ? { effectLightsIndoors: false, ...options.house } : options.house
   // ?template=mansion&seed=4&state=abandoned opens straight on that house
-  const area = createModule({ world: room.world, renderer: room.renderer, arenaSize: arena >= 14 ? arena : 40, ...floorplanAreaParams(globalThis.location?.search ?? ''), ...options, ...(house ? { house } : {}), locale: lang })
+  const area = createModule({ world: room.world, renderer: room.renderer, arenaSize: arena >= 14 ? arena : 40, ...(site ? { site } : {}), ...floorplanAreaParams(globalThis.location?.search ?? ''), ...options, ...(house ? { house } : {}), locale: lang })
   const report = room.loadModule(area)
+  site?.watch({ terrain: room.terrain, fluids: room.fluids, environment: room.environment, destruction: { world: room.world, renderer: room.renderer } })
   room.openArea(FLOORPLAN_AREA_ID)
   area.build()
   if (room.tool?.def?.category === 'hand' && room.arsenal?.weapons?.has('beretta_92fs')) {
     room.setTool('beretta_92fs')
   }
-  return { ...report, area }
+  return { ...report, area, site }
 }

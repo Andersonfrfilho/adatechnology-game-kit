@@ -10,10 +10,10 @@ import { createHouses, planLots } from './assemble/houses'
 import { createDistrictHud } from './assemble/hud'
 import { createPlayerRig } from './assemble/player'
 import { createProps } from './assemble/props'
-import { createDistrictLeaks } from './assemble/leaks'
-import { DOWNTOWN_UNDERGROUND, buildNetworks, drawDistrictNetworks, drawDistrictSewers, isUndergroundLot } from './assemble/networks'
+import { streetSpecsOf } from './assemble/street-specs'
+import { DOWNTOWN_UNDERGROUND, buildNetworks, drawDistrictNetworks, isUndergroundLot } from './assemble/networks'
 import { drawStreets } from './assemble/streets'
-import { createDistrictWeather } from './assemble/weather'
+import { attachStreet, attachWeather } from '@adatechnology/game-kit-scene'
 import { groundLayoutOf, terrainBoundsOf } from './ground'
 import { DISTRICT_LOADING_TEXT, startDistrictProgress } from './loading'
 import type { DistrictStep } from './loading'
@@ -89,19 +89,17 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
   const removeStreetCovers = world.rainCover.add(createFixedFootprintRainCover(streets.covers))
   const lines = drawDistrictNetworks({ THREE, urban, generated: networks, lights: world.lights, isNight, ...(options.lights === undefined ? {} : { lamps: options.lights }) })
   scene.add(lines.drawn.root)
-  const sewers = drawDistrictSewers({ THREE, generated: networks, world })
-  scene.add(sewers.surface.root, sewers.buried.root)
   await step('houses')
   const houses = createHouses({ THREE, world, scene, lots, isNight })
   const props = createProps({ THREE, world, scene, site })
-  const missing = createMissingBoxes(THREE, site.missing)
-  scene.add(missing.group)
+  const missing = options.warnings === false ? undefined : createMissingBoxes(THREE, site.missing)
+  if (missing) scene.add(missing.group)
 
   await step('horde')
   const grid = createDistrictGrid({ buildings: streets.buildings, vehicles: props.footprints })
   const player = createPlayerRig({ THREE, world, grid, start: options.start ?? DEFAULT_START, mode: options.camera, seed: site.seed })
   const zones = options.hordeZones ?? site.hordes.map((zone) => zone.id)
-  const horde = createHorde({ THREE, world, site, zombies: options.zombies, reserve: options.hordeReserve ?? 0, zones, grid, obstacles: houses.obstacles, keepOut: houses.list.map((placed) => placed.footprint), target: player.player })
+  const horde = createHorde({ THREE, world, site, zombies: options.zombies, reserve: options.hordeReserve ?? 0, zones, grid, obstacles: houses.obstacles, keepOut: houses.list.map((placed) => placed.footprint), target: player.player, ...(options.civilians === undefined ? {} : { civilians: { scene: options.civilians, hour: options.hour } }) })
   player.bindCrowd(horde.crowd.asPlayerCrowd())
   const hud = createDistrictHud({
     container: options.container,
@@ -111,9 +109,12 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
     onRestart: options.onRestart ?? (() => location.reload()),
     ...(world.view.domElement ? { canvas: world.view.domElement } : {}),
   })
-  const weather = createDistrictWeather({ THREE, world, state: options.weather, hour: options.hour, seed: site.seed, ...(options.fog === undefined ? {} : { fog: options.fog }) })
+  // the weather of the world (game-kit-scene): the sky, the rain, the fog, the light following the hour, held at the scenario's state
+  const weather = attachWeather(THREE, world, { state: options.weather, hour: options.hour, seed: site.seed, ...(options.fog === undefined ? {} : { fog: options.fog }) })
 
-  const leaks = createDistrictLeaks({ world, scene, generated: networks, sewers, houses, lamps: lines.drawn, isRaining: () => weather.weather.sample().rain > 0 })
+  // the street of the preset: the networks' underground answering the blows, the rain running along each street, the parking (game-kit-defaults)
+  const street = attachStreet(world, { THREE, generated: networks, streets: streetSpecsOf({ plan, generated: networks, lots }), houses, lamps: lines.drawn, weather: () => weather.weather.sample(), seed: site.seed, scene })
+  const { sewers, leaks } = street as typeof street & { readonly sewers: NonNullable<typeof street.sewers>; readonly leaks: NonNullable<typeof street.leaks> }
 
   const nightFactor = isNight ? 1 : 0
   const stops = [
@@ -124,13 +125,13 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
       },
       { phase: 'fixedSimulate', order: 500, id: 'district.player' },
     ),
-    world.frame.add((context) => leaks.step(context.dt), { phase: 'fixedSimulate', order: 600, id: 'district.leaks' }),
     world.frame.add((context) => horde.step(context.dt, { nightFactor, viewYaw: player.view.yaw }), { phase: 'fixedSimulate', order: 1500, id: 'district.horde' }),
     world.frame.add(
       (context) => {
         player.pose(context.dt, context.alpha)
         houses.update(context.dt, context.simTime, world.view.camera.position)
         weather.update(context.dt)
+        houses.update(context.dt, context.simTime, world.view.camera.position)
         streets.drawn.animate(context.simTime)
         lines.update(context.simTime, world.view.camera.position)
         horde.draw(context.dt, player.view.yaw)
@@ -149,6 +150,9 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
     networks: networks.networks,
     sewers,
     leaks,
+    runoff: street.runoff,
+    parking: street.parking,
+    weather,
     houses,
     horde,
     player,
@@ -157,17 +161,16 @@ async function assembleDistrict(THREE: typeof THREE_NS, options: DistrictOptions
       stopLoop()
       stops.forEach((stop) => stop())
       weather.dispose()
+      street.dispose()
       hud.dispose()
       horde.dispose()
       player.dispose()
-      missing.dispose()
+      missing?.dispose()
       props.dispose()
       houses.dispose()
       removeStreetCovers()
       streets.drawn.dispose()
       lines.drawn.dispose()
-      leaks.dispose()
-      sewers.dispose()
       world.dispose()
     },
   }

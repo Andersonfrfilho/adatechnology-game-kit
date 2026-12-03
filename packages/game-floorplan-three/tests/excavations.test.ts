@@ -24,6 +24,10 @@ const groundOf = (excavations: readonly GroundExcavation[]) => createTerrain({ b
 /** How far past a trench's edge the terrain's wall can reach: it digs from the cell an edge lies in and slopes over the next (cells of 0.1 m). */
 const CELL_SLOPE = 0.21
 
+/** The lot's ground is dug open; past half a metre beyond its front edge the sidewalk is the street's and no trench is dug there (the pipes go on under it). */
+const lotRect = planOf('single_storey_a', 1).lot!.rect
+const inDugGround = (u: number, v: number): boolean => u >= lotRect[0] && u <= lotRect[2] && v >= lotRect[1] - 0.5 && v <= lotRect[3]
+
 /** Plan point to world. */
 const world = (house: StagedHouse, p: readonly number[]): THREE.Vector3 => new THREE.Vector3(p[0], p[1], p[2]).applyMatrix4(house.groups['stage:4:installations']!.matrixWorld)
 
@@ -53,6 +57,7 @@ describe('the trenches and pits of the rough-in are real holes in the terrain (g
   it('a vertical ray over a pipe meets the pipe before the ground: the pipe lies in the open trench, on its bed', () => {
     for (const piece of [...sewer.pieces, ...rain.pieces]) {
       const a = piece.points[piece.points.length - 2]!, b = piece.points[piece.points.length - 1]!
+      if (!inDugGround((a[0]! + b[0]!) / 2, (a[2]! + b[2]!) / 2)) continue
       const mid = world(house, [(a[0]! + b[0]!) / 2, (a[1]! + b[1]!) / 2, (a[2]! + b[2]!) / 2])
       const hit = terrain.raycast([mid.x, 2, mid.z], [0, -1, 0], 10)
       expect(hit, `ground over the pipe at ${mid.toArray()}`).not.toBeNull()
@@ -62,7 +67,7 @@ describe('the trenches and pits of the rough-in are real holes in the terrain (g
   })
 
   it('each box stands in its own pit: the ground round it and under its top is dug to its floor, no earth crosses it', () => {
-    for (const b of [...sewer.boxes, ...rain.boxes]) {
+    for (const b of [...sewer.boxes, ...rain.boxes].filter((box) => inDugGround(box.u, box.v))) {
       const half = b.size / 2 - 0.02
       for (const [du, dv] of [[0, 0], [-half, -half], [half, -half], [-half, half], [half, half]] as const) {
         const p = world(house, [b.u + du, 0, b.v + dv])

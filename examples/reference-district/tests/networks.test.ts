@@ -21,7 +21,10 @@ const { nodes, edges } = generated.networks
 // re-recorded when every house declared its own connections (T2.8c: meter post or facade mast anchor, inspection box clear of the wall, downspout at the kerb, water meter)
 // re-recorded when the rules the networks carry gained `sewer.turnTolerance`, `sewer.branchMaxSkew` and `storm` (T2.8e; nodes and edges unchanged)
 // re-recorded when the rules gained underground power (`underground`, the ducts' cover and rank, `layout.connection.telecomBesidePower`; nodes and edges unchanged)
-const RECORDED = 'a09e053ff87b394b5accd10ab7c849a67b11d40f39eb88fcec7531d82c57c816'
+// re-recorded when the street gained the house's continuous sewer, the beds and the kerb falls, and the parking's motorcycle bays (the casa na rua of spec 011)
+// re-recorded when the house sewer followed NBR 8160 (collector straight to the box, 100 mm branches at 1 %: 12 outlets move 1 to 3 cm, one lot's drop and the street sewer's 4 nodes under it go 3.6 cm deeper) and the water services lay at the middle of their cover range (15 meter connections 0.10 m deeper); no node or edge added, none changes kind, the rules are unchanged
+// re-recorded when the house sewer's branches joined the collector at 45 degrees (a 0.3 m leg before each joint, NBR 8160): 12 outlets' inverts rise 1 to 1.2 cm, one lot's drop and the street sewer's 5 nodes under it go about 4 cm deeper, the laterals that feed them move 1 to 2 cm; 54 inverts in all, no node or edge added or removed, none changes kind
+const RECORDED = 'a6e9eca433bd22d96b39b2e2b2f3c0c56ec02b4c02864761a3a833335e7285e8'
 
 describe('the networks of the recorte', () => {
   it('pass every rule of validateNetworks, laid with no warning', () => {

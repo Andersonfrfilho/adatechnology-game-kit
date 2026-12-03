@@ -13,7 +13,8 @@ const bytes = (out: ReturnType<typeof generate>): string => createHash('sha256')
 // re-recorded when the rules the output carries gained `layout.poles.minGap` (nodes and edges unchanged)
 // re-recorded again when the rules gained `sewer.turnTolerance`, `sewer.branchMaxSkew` and `storm` (nodes and edges unchanged)
 // re-recorded when the rules gained `underground`, `layout.connection.telecomBesidePower` and the cover and crossing rank of the ducts (nodes and edges unchanged: the old bytes come back with those keys taken out)
-const RECORDED = '82540f973fdc5daa9b867f6a53d040d4f98b9da46fefb3e2fa0c8e6f803094e9'
+// re-recorded when the water services lay at the middle of their cover range: the 15 lots' meter connections go 0.10 m deeper (-0.67 to -0.77), nothing else moves
+const RECORDED = 'a963af660d8dc571a2e490cb8e8b8594b23c82a38e83e77fdafc303e0ca0ac76'
 const count = (nodes: readonly NetworkNode[], kind: NetworkNode['kind']): number => nodes.filter((node) => node.kind === kind).length
 
 describe('generateNetworks', () => {
