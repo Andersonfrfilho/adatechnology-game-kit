@@ -14,10 +14,11 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 - [ ] 🔧 Revólveres: o tambor não gira no tiro e o cão não se mexe.
 - [ ] 🔧 Revólveres: falta tecla para engatilhar o cão (ação simples).
 - [ ] 🔧 Mira no botão direito: não se vê a mira da arma; o polegar some ao mirar (pistolas e revólveres nesta frente).
-- [ ] 🔧 Falta botão para guardar a pistola no coldre.
+- [ ] 🔧 Falta botão para guardar a pistola no coldre, com animação.
 
 ## 2. Outras armas (1ª pessoa)
 
+- [ ] ⏳ Armas longas: o mesmo botão leva a arma às costas pela bandoleira, com animação; sem bandoleira, solta a arma.
 - [ ] ⏳ Mira no botão direito em todas as outras armas: a mira da arma não aparece.
 - [ ] ⏳ Calibre 12 (CBC Pump): na recarga as duas mãos somem por um momento.
 - [ ] ⏳ Calibre 12: ponto da mira solto no ar.
@@ -52,3 +53,14 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 - [ ] ⏳ Poste (já "corrigido" em #570, #645, #654, #656, #659, #681, #709 e #724 e ainda errado: só fecha com print da sala de teste no PR): os estragos viram círculos chapados em vez de furo, lasca e concreto exposto; ao ser destruído, a parte de cima com a luminária fica flutuando no ar; marcas de tiro e lascas parecem manchas chapadas; peças (isoladores azuis, vergalhão) soltas no chão; fio pendurado sem ligação.
 - [ ] ⏳ Máquina de lavar: não faz barulho nem animação de lavar.
 - [ ] ⏳ Máquina de lavar: a porta não tem profundidade (aro e vidro chapados, abertura com bordas erradas).
+
+## 6. Higiene e ações com as mãos (1ª pessoa)
+
+- [ ] ⏳ Lavar a louça: braços tortos.
+- [ ] ⏳ Ensaboar: o sabonete fica no dorso da mão em vez da palma.
+- [ ] ⏳ Lavar as mãos: braços e mãos apontam sempre para o mesmo lado.
+- [ ] ⏳ Escovar os dentes: a escova atravessa o dorso da mão.
+- [ ] ⏳ Braço aparece cortado na base da tela (manga termina num corte reto).
+- [ ] ⏳ Beber água com a mão: não aparece água na mão.
+- [ ] ⏳ Chuveiro: ao desligar, o registro gira para o lado certo e a mão gira para o lado errado.
+- [ ] ⏳ Shampoo na mão debaixo do chuveiro: o E não oferece usar o shampoo. Vale para todo item que tem uso no lugar onde o jogador está (oferecer a ação de contexto).
