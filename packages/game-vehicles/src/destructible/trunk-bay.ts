@@ -23,7 +23,7 @@ export function buildTrunkBay(THREE: Three, params: TrunkBayParams): Mesh[] {
   const width = 2 * halfWidth
   if (length <= 0 || width <= 0 || top <= floor) return []
   params.carpet.side = THREE.BackSide
-  // the box is seen from inside, through its open top: the top face is not drawn, nor its rear wall where a lip takes it (`lipOf`)
+  // the box is seen from inside, through its open top: the top face is not drawn, nor its rear panel where a lip takes it (`lipOf`)
   const open = new THREE.MeshBasicMaterial({ visible: false })
   const tub = new THREE.Mesh(new THREE.BoxGeometry(length, top - floor, width), [params.carpet, lip ? open : params.carpet, open, params.carpet, params.carpet, params.carpet])
   tub.position.set((x0 + x1) / 2, (floor + top) / 2, 0)
@@ -48,7 +48,7 @@ function rimSeal(THREE: Three, { x, y, width, seal }: RimSealParams): Mesh {
 type LipMeshesParams = { readonly bay: LidBay; readonly lip: TrunkLip; readonly carpet: Material; readonly seal: Material }
 
 /**
- * The rear of the tub under a lip: the wall stands to the tub's top only outside the opening's uprights, and between them it stops at the lip,
+ * The rear of the tub under a lip: the back panel stands to the tub's top only outside the opening's uprights, and between them it stops at the lip,
  * where a sill reaches back to the rear skin; the seal runs along the sill's rear edge.
  */
 function lipMeshes(THREE: Three, { bay, lip, carpet, seal }: LipMeshesParams): Mesh[] {
@@ -60,7 +60,7 @@ function lipMeshes(THREE: Three, { bay, lip, carpet, seal }: LipMeshesParams): M
   const plane = (geometry: BufferGeometry): Mesh => new THREE.Mesh(geometry, lining)
   const meshes: Mesh[] = []
   if (lip.y > floor) {
-    // the wall under the lip, between the uprights, and the sill from it back to the skin
+    // the panel under the lip, between the uprights, and the sill from it back to the skin
     const low = plane(new THREE.PlaneGeometry(2 * half, lip.y - floor).rotateY(Math.PI / 2))
     low.position.set(x0, (floor + lip.y) / 2, 0)
     const sill = plane(new THREE.PlaneGeometry(x0 - sillBack, 2 * half).rotateX(-Math.PI / 2))
@@ -68,11 +68,11 @@ function lipMeshes(THREE: Three, { bay, lip, carpet, seal }: LipMeshesParams): M
     meshes.push(low, sill)
   }
   for (const side of [-1, 1]) {
-    // the wall to the top outside the uprights, behind the lamps
+    // the panel to the top outside the uprights, behind the lamps
     if (halfWidth > half) {
-      const wall = plane(new THREE.PlaneGeometry(halfWidth - half, top - floor).rotateY(Math.PI / 2))
-      wall.position.set(x0, (floor + top) / 2, side * (half + halfWidth) / 2)
-      meshes.push(wall)
+      const sidePanel = plane(new THREE.PlaneGeometry(halfWidth - half, top - floor).rotateY(Math.PI / 2))
+      sidePanel.position.set(x0, (floor + top) / 2, side * (half + halfWidth) / 2)
+      meshes.push(sidePanel)
     }
   }
   meshes.push(rimSeal(THREE, { x: sillBack, y: lip.y + TRUNK_SEAL - SEAL_INTO_SILL, width: 2 * half, seal }))
