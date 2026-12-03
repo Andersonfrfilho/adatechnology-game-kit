@@ -13,7 +13,9 @@ export function worldAirSolids(world: DestructionWorld): VfxSolidQuery {
   const direction: [number, number, number] = [0.5, 0.5, 0.5]
   // the hit of each step, written over (`raycastInto`): the air asks once per puff per frame, and a new hit object each time was most of the bytes a smoky frame allocated
   const met: RayHitInto = { object: '', part: '', point: [0, 0, 0], normal: [0, 0, 0], distance: 0, terrain: false }
-  return (move, hit) => {
+  // the options of a step inside a pass, written over: the steps of one update ask the world's hosted bodies once for what they read, not once per step
+  const inPass: { pass: number } = { pass: 1 }
+  return (move, hit, pass) => {
     const dx = move.x1 - move.x0
     const dy = move.y1 - move.y0
     const dz = move.z1 - move.z0
@@ -26,7 +28,8 @@ export function worldAirSolids(world: DestructionWorld): VfxSolidQuery {
     direction[0] = dx / length
     direction[1] = dy / length
     direction[2] = dz / length
-    if (!world.raycastInto(origin, direction, length, met) || met.distance < INSIDE) return false
+    inPass.pass = pass
+    if (!world.raycastInto(origin, direction, length, met, pass > 0 ? inPass : undefined) || met.distance < INSIDE) return false
     hit.x = met.point[0]
     hit.y = met.point[1]
     hit.z = met.point[2]

@@ -2,7 +2,8 @@
 import { getHeapStatistics } from 'node:v8'
 
 import { createDestruction } from '@adatechnology/game-destruction'
-import type { DestructibleSpec, DestructionWorld } from '@adatechnology/game-destruction'
+import type { DestructibleImpl, DestructibleSpec, DestructionEvent, DestructionWorld, ObjectState } from '@adatechnology/game-destruction'
+import type { SurfaceRay } from '@adatechnology/game-contracts'
 import { describe, expect, it } from 'vitest'
 
 import { worldAirSolids } from '../src/air-solids'
@@ -37,7 +38,7 @@ describe('worldAirSolids: what stops the air', () => {
     const { world } = scene()
     const solid = worldAirSolids(world)
     const hit = hitOf()
-    expect(solid(step(0, 1.5, -1.5, 0, 1.5, -1.95), hit)).toBe(true)
+    expect(solid(step(0, 1.5, -1.5, 0, 1.5, -1.95), hit, 0)).toBe(true)
     expect(hit.z).toBeCloseTo(-1.9, 6)
     expect(hit.nz).toBeCloseTo(1, 6)
   })
@@ -45,14 +46,14 @@ describe('worldAirSolids: what stops the air', () => {
   it('a step into the ground stops on it', () => {
     const { world } = scene()
     const hit = hitOf()
-    expect(worldAirSolids(world)(step(1, 0.1, 1, 1, -0.05, 1), hit)).toBe(true)
+    expect(worldAirSolids(world)(step(1, 0.1, 1, 1, -0.05, 1), hit, 0)).toBe(true)
     expect(hit.y).toBeCloseTo(0, 6)
     expect(hit.ny).toBeCloseTo(1, 6)
   })
 
   it('a step in open air meets nothing', () => {
     const { world } = scene()
-    expect(worldAirSolids(world)(step(0, 1, 2, 0, 1.01, 2), hitOf())).toBe(false)
+    expect(worldAirSolids(world)(step(0, 1, 2, 0, 1.01, 2), hitOf(), 0)).toBe(false)
   })
 
   it('asking near a declared solid costs less than the plain world ray per step: no hit object', () => {
@@ -88,9 +89,29 @@ describe('worldAirSolids: what stops the air', () => {
       direction[2] = (s.z1 - s.z0) / length
       world.raycast(origin, direction, length)
     })
-    const air = bytesPer((index) => solid(steps[index % steps.length]!, hit))
+    const air = bytesPer((index) => solid(steps[index % steps.length]!, hit, 0))
     console.info(`air step: ${air.toFixed(0)} B, the plain world ray: ${plain.toFixed(0)} B`)
     // measured: 330 B against 442 on Node 24 (what is left is the world ray's own scan, the same for both)
     expect(air).toBeLessThan(plain * 0.85)
+  })
+
+  it('hands the pass of the air on to a hosted body, and no pass outside one: the steps of one frame may share what the body worked out', () => {
+    const world = createDestruction({ seed: 1 })
+    const passes: Array<number | undefined> = []
+    const spec: DestructibleSpec = { name: 'body', parts: [{ id: 'shell', material: 'steel', shape: { kind: 'box', size: [2, 2, 2] }, position: [0, 0, 0] }] }
+    const body: DestructibleImpl = {
+      id: 'body',
+      describe: () => spec,
+      hit: () => [] as DestructionEvent[],
+      update: () => [] as DestructionEvent[],
+      state: (): ObjectState => ({ id: 'body', position: [0, 1, 0], rotation: [0, 0, 0, 1], groups: [['shell']], destroyed: false, joints: [], parts: [] }),
+      surfaceRay: (ray: SurfaceRay) => (passes.push(ray.pass), null),
+    }
+    world.register(body)
+    const solid = worldAirSolids(world)
+    solid(step(0, 1, 1.2, 0, 1, 0.9), hitOf(), 7)
+    solid(step(0, 1, 1.2, 0, 1, 0.9), hitOf(), 7)
+    solid(step(0, 1, 1.2, 0, 1, 0.9), hitOf(), 0)
+    expect(passes).toEqual([7, 7, undefined])
   })
 })

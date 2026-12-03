@@ -3274,8 +3274,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     }
   }
   const rayFrom = (origin: Vec3, d: Vec3, maxDist: number, into: BestInto | null, ignore: Set<string> | undefined, worldOnly: boolean, precise: boolean, skip: RaycastOptions, scope: RayScope | undefined, drawn: boolean, passed: PassedCut[] | undefined): (RayHit & { pathLen: number }) | null => {
-    // the sweep's scope is its own broad phase; the engine's answers for every other ray
-    const asked = rayBroad && !scope && rayBroad.begin(origin, d, maxDist) ? rayBroad : null
+    // the sweep's scope is its own broad phase; a ray of a pass (the air's: its probes reach a puff's size, a car's smoke about 74 a frame after its tank went) asks the
+    // world's grid, as the air's shorter steps do: the engine's fat ray cost 40% of those frames, and both name every object the ray may meet; the engine's answers the rest
+    const asked = rayBroad && !scope && skip.pass === undefined && rayBroad.begin(origin, d, maxDist) ? rayBroad : null
     const candidates = asked ? candidatesOf(asked) : null
     const outside = candidates ? null : asked
     const minRadius = skip.minObjectRadius ?? 0
@@ -3403,7 +3404,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (precise && im.impl.surfaceRay) {
         const far = best ? Math.min(maxDist, best.distance) : maxDist
         const implId = im.impl.id
-        const s = im.impl.surfaceRay({ origin, direction: d, maxDistance: far, ...(ignore ? { ignored: (part: string) => ignore.has(`${implId}\0${part}`) } : {}) })
+        const s = im.impl.surfaceRay({ origin, direction: d, maxDistance: far, ...(skip.pass !== undefined ? { pass: skip.pass } : {}), ...(ignore ? { ignored: (part: string) => ignore.has(`${implId}\0${part}`) } : {}) })
         if (s && (!best || s.distance < best.distance)) best = keepBest(into, implId, s.part, s.point, s.normal, s.distance, s.pathLen)
       } else if (!best || boxHit.distance < best.distance) best = into ? keepBest(into, boxHit.object, boxHit.part, boxHit.point, boxHit.normal, boxHit.distance, boxHit.pathLen) : boxHit
     }
