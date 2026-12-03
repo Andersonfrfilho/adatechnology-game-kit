@@ -65,6 +65,8 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 
 - [ ] ⏳ Sofá (poltrona) com muitos tiros: sai a espuma amarela (ficou bom), mas o tecido não mostra nenhum estrago na superfície (furo, rasgo, espuma exposta).
 
+- [ ] ⏳ Lixeira: a animação de esvaziar está ruim e o interior não muda (o lixo continua lá dentro depois de esvaziar).
+
 ## 6. Comandos
 
 - [ ] ⏳ F1 deve listar todos os botões de ação.
