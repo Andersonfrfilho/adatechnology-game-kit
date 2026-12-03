@@ -2857,16 +2857,16 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /**
    * The world box around every part of a hosted body (a vehicle), grown by `SWEEP_BROAD_SLACK`: a ray that misses it misses every part box, so it never
    * reaches the body's `surfaceRay`. Kept until the body moves, a part is posed (`posesVersion`) or `describe()` gives another spec (the contract hands back
-   * the same object until something changes it). With it, the box of each part (`parts`, in the order of `spec.parts`, grown the same): a ray that misses
-   * one never meets that part.
+   * the same object until something changes it). With it, the box of each part (`parts`, in the order of the list `source` they were made from, grown the
+   * same): a ray that misses one never meets that part.
    */
-  interface ImplBoxes { readonly spec: DestructibleSpec; readonly key: number[]; readonly bounds: SweepBounds; readonly parts: readonly SweepBounds[] }
+  interface ImplBoxes { readonly spec: DestructibleSpec; readonly source: readonly PartSpec[]; readonly key: number[]; readonly bounds: SweepBounds; readonly parts: readonly SweepBounds[] }
   const implBounds = new WeakMap<ImplRT, ImplBoxes>()
   const implBoxesOf = (im: ImplRT): ImplBoxes => {
     const spec = im.impl.describe()
     const p = im.position, q = im.rotation
     const known = implBounds.get(im)
-    if (known && known.spec === spec) {
+    if (known && known.spec === spec && known.source === spec.parts) {
       const k = known.key
       if (k[0] === p[0] && k[1] === p[1] && k[2] === p[2] && k[3] === q[0] && k[4] === q[1] && k[5] === q[2] && k[6] === q[3] && k[7] === im.posesVersion) return known
     }
@@ -2884,7 +2884,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       }
       parts.push(part)
     }
-    const boxes: ImplBoxes = { spec, key: [p[0], p[1], p[2], q[0], q[1], q[2], q[3], im.posesVersion], bounds: { min, max }, parts }
+    const boxes: ImplBoxes = { spec, source: spec.parts, key: [p[0], p[1], p[2], q[0], q[1], q[2], q[3], im.posesVersion], bounds: { min, max }, parts }
     implBounds.set(im, boxes)
     return boxes
   }
@@ -3393,7 +3393,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const implParts = scope?.implParts.get(im) ?? im.impl.describe().parts
       // and one that misses a part's box never meets the part: the smoke of a burning car, inside the box of the whole body, tried every part of it (49 thousand a frame
       // in the room); the sweep's probe counts every part it visits, so it keeps the plain scan
-      const partBoxes = boxes && !counts && boxes.spec.parts === implParts ? boxes.parts : null
+      const partBoxes = boxes && !counts && boxes.source === implParts ? boxes.parts : null
       for (let si = 0; si < implParts.length; si++) {
         const ps = implParts[si]!
         if (counts) counts.partVisits++

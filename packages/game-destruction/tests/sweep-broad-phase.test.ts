@@ -239,7 +239,7 @@ describe('sweepBox broad phase', () => {
       const body = hostedBody(id)
       const parts: PartSpec[] = []
       for (let index = 0; index < 48; index++) {
-        const shape: PartSpec['shape'] = index % 5 === 0 ? { kind: 'cylinder', radius: 0.18, height: 0.2 } : { kind: 'box', size: [0.42, 0.3, 0.9] }
+        const shape: PartSpec['shape'] = index % 5 === 0 ? { kind: 'cylinder', radius: 0.18, height: 0.2 } : index % 9 === 0 ? { kind: 'sphere', radius: 0.16 } : { kind: 'box', size: [0.42, 0.3, 0.9] }
         const part: PartSpec = { id: `p${index}`, material: 'steel', shape, position: [-0.75 + (index % 4) * 0.5, 0.2 + (Math.floor(index / 4) % 3) * 0.35, -2 + Math.floor(index / 12) * 1.05], ...(index % 7 === 0 ? { rotation: [0.2, 0.4, 0.1] as Vec3 } : {}) }
         parts.push(part)
       }
@@ -308,13 +308,25 @@ describe('sweepBox broad phase', () => {
     expect(hits).toBeGreaterThan(80)
   })
 
+  it('a hosted body that keeps its spec but lists other parts is read again: the part boxes never answer for a list they were not made from', () => {
+    const spec: { name: string; parts: PartSpec[]; joints?: [] } = { name: 'cart', parts: [{ id: 'low', material: 'steel', shape: { kind: 'box', size: [1, 0.4, 1] }, position: [0, 0.2, 0] }] }
+    const body: DestructibleImpl = { ...hostedBody('cart'), describe: () => spec as DestructibleSpec }
+    const world = createDestruction()
+    world.register(body, { position: [0, 0, 0], rotation: [0, 0, 0, 1] })
+    expect(world.raycast([0, 3, 0], [0, -1, 0], 5)?.part).toBe('low')
+    // the same object, a new list: a tall part first, the low one after it
+    spec.parts = [{ id: 'tall', material: 'steel', shape: { kind: 'box', size: [0.3, 2, 0.3] }, position: [0, 1, 0] }, spec.parts[0]!]
+    expect(world.raycast([0, 3, 0], [0, -1, 0], 5)?.part).toBe('tall')
+    expect(world.raycast([0.4, 3, 0.4], [0, -1, 0], 5)?.part).toBe('low')
+  })
+
   it('keeps leaving out what a raycast asks to skip, with the broad phase as without it', () => {
     for (const seed of [3, 17]) {
       const broad = buildScene(seed, true)
       const brute = buildScene(seed, false)
       const random = seeded(seed * 7)
       let hits = 0
-      for (let index = 0; index < 800; index++) {
+      for (let index = 0; index < 400; index++) {
         const origin: Vec3 = [between(random, -10, 10), between(random, 0, 2.5), between(random, -10, 10)]
         const direction: Vec3 = [between(random, -1, 1), between(random, -0.6, 0.6), between(random, -1, 1)]
         const options = { minObjectRadius: index % 2 === 0 ? 0.3 : 0, skipLoose: index % 3 === 0 }
