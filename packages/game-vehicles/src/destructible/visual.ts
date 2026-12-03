@@ -73,6 +73,8 @@ const DOOR_CARD_PROUD = 0.004
 const DOOR_EDGE_CLIMB = 0.01
 /** The inner face of a door, trim grey: a lit surface, not a hole. */
 const DOOR_CARD_COLOR = '#3b3e42'
+/** The tow hitch's receiver and swan neck: black powder-coated steel, under the rear skirt. */
+const HITCH_BRACKET_COLOR = '#1d2024'
 const DOOR_LINER_COLOR = '#5a5e64'
 const DOOR_LINER_DARK = 0.15
 /** A strip that crosses a door opening: this thin (a belt moulding with its ledge), and within this of the door's height. */
@@ -1361,12 +1363,24 @@ export class VehicleVisuals implements CreaseWork {
   }
   private makeHitch(p: PartDef): void {
     const mats = this.I.MATERIALS
+    const bracketMat = this.I.makeMaterial(HITCH_BRACKET_COLOR, { roughness: 0.55, metalness: 0.55 })
     const g = new this.THREE.Group()
     g.position.set(...p.box.center)
     this.c.vehicle.add(g)
-    this.box(0.3, 0.05, 0.08, mats.steel, 0, 0, 0, g)
-    const ball = new this.THREE.Mesh(new this.THREE.SphereGeometry(0.035, 12, 8), mats.chrome ?? mats.steel)
-    ball.position.set(-0.12, 0.06, 0)
+    // Under-chassis receiver emerging from beneath the rear skirt, with a compact swan-neck rising to a 50 mm tow ball just clear of the bumper.
+    this.box(0.16, 0.032, 0.044, bracketMat, 0.03, -0.048, 0, g)
+    const neck = new this.THREE.Mesh(new this.THREE.CylinderGeometry(0.013, 0.015, 0.082, 10), bracketMat)
+    neck.position.set(-0.042, -0.008, 0)
+    neck.rotation.z = 0.22
+    neck.castShadow = true
+    g.add(neck)
+    const collar = new this.THREE.Mesh(new this.THREE.CylinderGeometry(0.016, 0.018, 0.014, 12), mats.steel)
+    collar.position.set(-0.052, 0.033, 0)
+    collar.castShadow = true
+    g.add(collar)
+    const ball = new this.THREE.Mesh(new this.THREE.SphereGeometry(0.025, 14, 10), mats.chrome ?? mats.steel)
+    ball.position.set(-0.052, 0.056, 0)
+    ball.castShadow = true
     g.add(ball)
     g.userData.noFollow = true
     this.extra.set(p.id, [g])

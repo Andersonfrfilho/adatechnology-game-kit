@@ -13,6 +13,7 @@ import type { DamageZone, HeadlightLens, VehicleContext, VehicleKit, VehicleLamp
 import { clamp, strHash } from '../util'
 import { strayLampsOf } from '../stray-lamps'
 import { supportSpanOf } from './support-span'
+import { HITCH_SIZE, hitchSeatOf } from './hitch-seat'
 import { CABIN_PARTS } from '../cabin-part'
 import type { CabinPart } from '../cabin-part'
 import type { ArmourLevel } from './armour'
@@ -663,12 +664,13 @@ export function buildVehicleModel(kit: VehicleKit, c: VehicleContext, options: M
   const seeded = strHash(`${c.seedKey ?? c.key}|hitch`) % 100 < chance
   const hitch = options.hitch ?? (typeof spec.hitch === 'boolean' ? spec.hitch : seeded)
   if (hitch && chance > 0) {
+    const seat = hitchSeatOf({ vehicle: c.vehicle as Object3D, inverse, height: clearance + 0.02, rear: R })
     add({
       id: 'tow_hitch',
       role: 'hitch',
       name: t('mechanics.tow_hitch'),
       material: 'steel',
-      box: { center: [R - 0.14, clearance + 0.16, 0], size: [0.34, 0.12, 0.16] },
+      box: { center: seat ? [...seat.center] : [R + 0.01, clearance + 0.02, 0], size: [...HITCH_SIZE] },
       mass: 9,
       hp: 6000,
       visual: true,
