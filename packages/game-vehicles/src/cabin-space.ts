@@ -250,12 +250,17 @@ export function installCabinSpace(kit: Kit) {
       pushSeat(explicit[i]!)
     }
 
-    const invVehicle = new THREE.Matrix4().copy(c.vehicle.matrixWorld).invert()
+    // a seat drawn in a group is brought to the vehicle's frame by the local matrices up to the vehicle, never by world matrices: the seats are read
+    // the first time they are asked for, which may be after the vehicle was put in a turned frame and before anything updated it, and a group the
+    // fleet baked into the vehicle is gone from it while its matrix still is the one it had in it
     const tmpPoint = new V3()
     const rawSeats: RawSeatEntry[] = ((c._rawSeats || []) as RawSeatEntry[]).map((entry) => {
       if (!entry.parent || entry.parent === c.vehicle) return entry
-      entry.parent.updateMatrixWorld(true)
-      tmpPoint.set(entry.hipPoint[0], entry.hipPoint[1], entry.hipPoint[2]).applyMatrix4(entry.parent.matrixWorld).applyMatrix4(invVehicle)
+      tmpPoint.set(entry.hipPoint[0], entry.hipPoint[1], entry.hipPoint[2])
+      for (let node: Object3D | null = entry.parent; node && node !== c.vehicle; node = node.parent) {
+        if (node.matrixAutoUpdate) node.updateMatrix()
+        tmpPoint.applyMatrix4(node.matrix)
+      }
       return { ...entry, hipPoint: [tmpPoint.x, tmpPoint.y, tmpPoint.z] as Vec3 }
     })
     // Vehicles that record `c.seatTops` directly (e.g. open boats) without calling `kit.seat`

@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID, footprintBlocker, footprintSolid } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
-import type { AnimationClipSpec, Footprint, BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ModuleScenario, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
+import type { AnimationClipSpec, Footprint, BenchChange, ItemSeat, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ModuleScenario, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
 import { buildVehicleItem, crackedGlassMaterial, createCreaseQueue, createVehicleDestructible, createVehicleKit } from '@adatechnology/game-vehicles'
 import type { ParticleMaterials, VehicleContext, VehicleItem, VehicleKit } from '@adatechnology/game-vehicles'
 import { isRenderPools } from '@adatechnology/game-render-three'
@@ -15,6 +15,8 @@ import { createHullPlanCache } from '../hull-plan-cache'
 import { createVehicleLod, createVehicleLodQueue } from '../vehicle-lod'
 import type { VehicleLod } from '../vehicle-lod'
 import { createCabinSmoke } from '../cabin-smoke'
+import type { BuiltVehicle } from '../build'
+import { driverStation } from '../driver-station'
 import { createVehicleRainCovers } from '../rain-cover'
 import { bodyworkValues, skinHitSound } from './bodywork-effect'
 import type { VehicleEffectEvent } from './bodywork-effect'
@@ -101,6 +103,14 @@ export function createVehiclesTestModule(options: VehiclesTestOptions = {}): Tes
   const settings = { quality: 'high', paint: false, seed: 1, palette: 'auto', driving: 'arcade', surface: 'dry_asphalt', damage: 'none' as LaneDamage }
   const kits = new WeakMap<object, VehicleKit>()
   const placed = new Map<string, Placed>()
+  // the driver's seat of each item, in the item's frame: known from its first build (the kit records the seats as it draws the cabin), and the same array is
+  // handed out every time the items are read, so the room finds it filled when the player sits
+  const seatsOf = new Map<string, ItemSeat[]>()
+  const itemSeats = (itemKey: string): ItemSeat[] => {
+    let seats = seatsOf.get(itemKey)
+    if (!seats) seatsOf.set(itemKey, (seats = []))
+    return seats
+  }
   // the cabins hold the room's smoke out: through a shut car it does not pass, it gets in only by an open door, a broken window or a bullet hole
   const cabins = createCabinSmoke()
   // and the rain keeps off what the cabins roof over: a broken roof or windshield lets it in
@@ -174,10 +184,14 @@ export function createVehiclesTestModule(options: VehiclesTestOptions = {}): Tes
     movable: false,
     // the first build of a vehicle takes most of a second
     slow: true,
+    seats: itemSeats(itemKey),
     build: (THREE: unknown) => {
       const kit = kitFor(THREE as Three)
       const built = buildVehicleItem(kit, key, { lod: settings.quality === 'lite', ...(scenario ? { scenario } : {}) })
       built.root.userData.kit = kit
+      const seats = itemSeats(itemKey)
+      const station = seats.length ? null : driverStation(THREE as Three, { context: built.vehicle, group: built.root } as unknown as BuiltVehicle)
+      if (station) seats.push(station.seat)
       const entry: Placed = { root: built.root, key, ...(scenario ? { scenario } : {}), item: built, index: counter++, helpers: [] }
       placed.set(built.root.uuid, entry)
       // measured now, before the destructible adds its own plates and mirrors: this is the size the fleet records
