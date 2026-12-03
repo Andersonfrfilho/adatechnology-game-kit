@@ -173,6 +173,40 @@ function rayIndexOf(geo: BufferGeometry): TriIndex | undefined {
   return ti
 }
 
+/** Blocks in a group: the second level a ray reads before the blocks of a mesh of thousands of triangles (a body shell), so a ray that misses it reads a few boxes, not every block. */
+const GROUP_BLOCKS = 16
+type GroupLevel = { positionVersion: number; blocks: number; boxes: Float64Array }
+const groupLevels = new WeakMap<TriIndex, GroupLevel>()
+
+/**
+ * The boxes of the groups of `GROUP_BLOCKS` blocks of a complete index, kept while its positions stay the ones they were measured on (a dent measures its triangles again and
+ * moves `positionVersion`); undefined for a mesh of a few blocks, which a flat read serves.
+ */
+function groupBoxesOf(ti: TriIndex): Float64Array | undefined {
+  const blocks = blockCount(ti.triangles)
+  if (blocks <= GROUP_BLOCKS * 2) return undefined
+  const kept = groupLevels.get(ti)
+  if (kept && kept.positionVersion === ti.positionVersion && kept.blocks === blocks) return kept.boxes
+  const groups = Math.ceil(blocks / GROUP_BLOCKS)
+  const boxes = new Float64Array(groups * 6)
+  for (let g = 0; g < groups; g++) {
+    const o = g * 6
+    for (let k = 0; k < 3; k++) {
+      boxes[o + k] = Infinity
+      boxes[o + 3 + k] = -Infinity
+    }
+    const end = Math.min(blocks, (g + 1) * GROUP_BLOCKS)
+    for (let b = g * GROUP_BLOCKS; b < end; b++) {
+      for (let k = 0; k < 3; k++) {
+        if (ti.blocks[b * 6 + k]! < boxes[o + k]!) boxes[o + k] = ti.blocks[b * 6 + k]!
+        if (ti.blocks[b * 6 + 3 + k]! > boxes[o + 3 + k]!) boxes[o + 3 + k] = ti.blocks[b * 6 + 3 + k]!
+      }
+    }
+  }
+  groupLevels.set(ti, { positionVersion: ti.positionVersion, blocks, boxes })
+  return boxes
+}
+
 /** One hit of `raycastIndexed`: the fields of a three.js intersection the vehicle code reads. */
 export type IndexedHit = {
   distance: number
@@ -287,13 +321,29 @@ function intersectTriangles(THREE: Three, raycaster: Raycaster, mesh: Mesh, out:
     for (const t of only) if (t >= t0 && t < t1) test(t)
     return
   }
-  for (let blk = Math.floor(t0 / TRI_BLOCK); blk * TRI_BLOCK < t1; blk++) {
+  const G = groupBoxesOf(ti)
+  const firstBlock = Math.floor(t0 / TRI_BLOCK)
+  const blockEnd = Math.ceil(t1 / TRI_BLOCK)
+  const readBlock = (blk: number): void => {
     const o = blk * 6
     s.box.min.set(K[o]! - BLOCK_SLACK, K[o + 1]! - BLOCK_SLACK, K[o + 2]! - BLOCK_SLACK)
     s.box.max.set(K[o + 3]! + BLOCK_SLACK, K[o + 4]! + BLOCK_SLACK, K[o + 5]! + BLOCK_SLACK)
-    if (!crosses()) continue
+    if (!crosses()) return
     const end = Math.min(t1, (blk + 1) * TRI_BLOCK)
     for (let t = Math.max(t0, blk * TRI_BLOCK); t < end; t++) test(t)
+  }
+  if (!G) {
+    for (let blk = firstBlock; blk < blockEnd; blk++) readBlock(blk)
+    return
+  }
+  // a group no ray reaches holds no block it reaches: the groups in the order of the blocks, so the hits come in the order the flat read gives
+  for (let g = Math.floor(firstBlock / GROUP_BLOCKS); g * GROUP_BLOCKS < blockEnd; g++) {
+    const o = g * 6
+    s.box.min.set(G[o]! - BLOCK_SLACK, G[o + 1]! - BLOCK_SLACK, G[o + 2]! - BLOCK_SLACK)
+    s.box.max.set(G[o + 3]! + BLOCK_SLACK, G[o + 4]! + BLOCK_SLACK, G[o + 5]! + BLOCK_SLACK)
+    if (!crosses()) continue
+    const last = Math.min(blockEnd, (g + 1) * GROUP_BLOCKS)
+    for (let blk = Math.max(firstBlock, g * GROUP_BLOCKS); blk < last; blk++) readBlock(blk)
   }
 }
 

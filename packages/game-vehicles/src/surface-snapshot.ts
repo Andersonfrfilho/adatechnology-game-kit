@@ -19,14 +19,23 @@ const SLACK = 1e-7
 export interface SurfaceSnapshot {
   /** Brings the world matrices of `root` and everything under it (and its parents) up to date, and lists the meshes `keep` lets through. */
   refresh(): readonly Mesh[]
-  /** `raycastMeshesLikeThree(THREE, raycaster, refresh())`, hit for hit, skipping the meshes whose world sphere the ray cannot reach. */
-  raycast(raycaster: Raycaster): IndexedHit[]
+  /**
+   * `raycastMeshesLikeThree(THREE, raycaster, refresh())`, hit for hit, skipping the meshes whose world sphere the ray cannot reach.
+   * `pass`: the same number on every ray of a run in which nothing under the root moves (the steps of the smoke of one frame): the first of them brings the matrices up to date and files the
+   * meshes in a grid of world space, the rest read the grid, and none walks the tree again. A ray with no `pass`, or another one, or a root that moved since, brings everything up to date as before.
+   */
+  raycast(raycaster: Raycaster, pass?: number): IndexedHit[]
 }
 
 /**
  * `keep(o)` false prunes `o` and everything under it from the list (a hidden node, a decal); the matrices under it are still brought up to date,
  * as `updateWorldMatrix(true, true)` does. The root's own visibility is not read.
  */
+/** Edge of a cell of the pass's grid (m): a puff's step reaches one or two cells, a part of the car a handful. */
+const CELL = 0.5
+/** The most cells a grid may have: a body this large is filed coarser, never in more cells. */
+const MAX_CELLS = 4096
+
 export function createSurfaceSnapshot(THREE: Three, root: Object3D, keep: (o: Object3D) => boolean): SurfaceSnapshot {
   // the subtree of `root`, flat in the order `updateWorldMatrix` visits it (parents first); rebuilt when a node is added, removed or moved
   let nodes: Object3D[] = []
@@ -155,6 +164,7 @@ export function createSurfaceSnapshot(THREE: Three, root: Object3D, keep: (o: Ob
 
   const refresh = (): readonly Mesh[] => {
     pass++
+    gridPass = NaN
     let rebuilt = false
     if (!sameTree()) {
       build()
@@ -241,8 +251,199 @@ export function createSurfaceSnapshot(THREE: Three, root: Object3D, keep: (o: Ob
     return j
   }
 
-  const raycast = (raycaster: Raycaster): IndexedHit[] => {
-    const list = refresh()
+  // the grid of one pass: the meshes of `meshes` filed by the cells their world spheres reach (compressed rows: `cellStart[c]..cellStart[c + 1]` of `cellMeshes`), read by the rays of that pass
+  let gridPass = NaN
+  let gridMin = new Float64Array(3)
+  let gridSize = new Int32Array(3)
+  let gridCell = CELL
+  let cellStart = new Int32Array(0)
+  let cellMeshes = new Int32Array(0)
+  /** the meshes with a raycast of their own: the grid cannot place them, every ray reads them */
+  let alwaysMeshes = new Int32Array(0)
+  let alwaysCount = 0
+  let candidates = new Int32Array(0)
+  /** the next free slot of each row while the rows are filled */
+  let fillAt = new Int32Array(0)
+  let seen = new Uint32Array(0)
+  let seenStamp = 0
+  /** Whether the root (and what it hangs from) is as `refresh` last read it: the one thing a pass does not take on trust. Reads only; `transformChanged` is the one that records. */
+  const rootStill = (): boolean => {
+    const parent = root.parent
+    if (parent) {
+      parent.updateWorldMatrix(true, false)
+      const e = parent.matrixWorld.elements
+      for (let k = 0; k < 16; k++) if (parentWorld[k] !== e[k]) return false
+    } else if (hasParentWorld) return false
+    const auto = root.matrixAutoUpdate ? 1 : 0
+    if (autoOf[0] !== auto || worldAutoOf[0] !== (root.matrixWorldAutoUpdate ? 1 : 0)) return false
+    if (auto) {
+      const p = root.position
+      const q = root.quaternion
+      const sc = root.scale
+      return trs[0] === p.x && trs[1] === p.y && trs[2] === p.z && trs[3] === q.x && trs[4] === q.y && trs[5] === q.z && trs[6] === q.w && trs[7] === sc.x && trs[8] === sc.y && trs[9] === sc.z
+    }
+    const e = root.matrix.elements
+    for (let k = 0; k < 16; k++) if (localOf[k] !== e[k]) return false
+    return true
+  }
+
+  const buildGrid = (list: readonly Mesh[]): void => {
+    let lo0 = Infinity
+    let lo1 = Infinity
+    let lo2 = Infinity
+    let hi0 = -Infinity
+    let hi1 = -Infinity
+    let hi2 = -Infinity
+    alwaysCount = 0
+    if (alwaysMeshes.length < list.length) alwaysMeshes = new Int32Array(list.length)
+    for (let m = 0; m < list.length; m++) {
+      const mesh = list[m]!
+      if (mesh.raycast !== meshRaycast || !mesh.geometry) {
+        alwaysMeshes[alwaysCount++] = m
+        continue
+      }
+      const j = worldSphereOf(meshIndex[m]!, mesh)
+      const r = worldSpheres[j + 3]!
+      if (r < 0) continue
+      const reach = r * (1 + SLACK) + SLACK
+      lo0 = Math.min(lo0, worldSpheres[j]! - reach)
+      lo1 = Math.min(lo1, worldSpheres[j + 1]! - reach)
+      lo2 = Math.min(lo2, worldSpheres[j + 2]! - reach)
+      hi0 = Math.max(hi0, worldSpheres[j]! + reach)
+      hi1 = Math.max(hi1, worldSpheres[j + 1]! + reach)
+      hi2 = Math.max(hi2, worldSpheres[j + 2]! + reach)
+    }
+    if (!(lo0 <= hi0)) {
+      gridSize[0] = gridSize[1] = gridSize[2] = 0
+      cellStart = new Int32Array(1)
+      return
+    }
+    gridMin[0] = lo0
+    gridMin[1] = lo1
+    gridMin[2] = lo2
+    // the cell grows until the grid fits `MAX_CELLS`
+    gridCell = CELL
+    for (;;) {
+      const nx = Math.max(1, Math.ceil((hi0 - lo0) / gridCell))
+      const ny = Math.max(1, Math.ceil((hi1 - lo1) / gridCell))
+      const nz = Math.max(1, Math.ceil((hi2 - lo2) / gridCell))
+      if (nx * ny * nz <= MAX_CELLS) {
+        gridSize[0] = nx
+        gridSize[1] = ny
+        gridSize[2] = nz
+        break
+      }
+      gridCell *= 1.5
+    }
+    const cells = gridSize[0]! * gridSize[1]! * gridSize[2]!
+    const counts = cellStart.length >= cells + 1 ? cellStart : new Int32Array(cells + 1)
+    counts.fill(0, 0, cells + 1)
+    // two passes over the same cell ranges: the rows' lengths, then the rows
+    for (let pass2 = 0; pass2 < 2; pass2++) {
+      if (pass2 === 1) {
+        let total = 0
+        for (let c = 0; c < cells; c++) {
+          const n = counts[c]!
+          counts[c] = total
+          total += n
+        }
+        counts[cells] = total
+        if (cellMeshes.length < total) cellMeshes = new Int32Array(total + (total >> 1))
+        if (fillAt.length < cells) fillAt = new Int32Array(cells)
+        for (let c = 0; c < cells; c++) fillAt[c] = counts[c]!
+      }
+      for (let m = 0; m < list.length; m++) {
+        const mesh = list[m]!
+        if (mesh.raycast !== meshRaycast || !mesh.geometry) continue
+        const j = worldSphereOf(meshIndex[m]!, mesh)
+        const r = worldSpheres[j + 3]!
+        if (r < 0) continue
+        const reach = r * (1 + SLACK) + SLACK
+        const x0 = cellOf(worldSpheres[j]! - reach, 0)
+        const x1 = cellOf(worldSpheres[j]! + reach, 0)
+        const y0 = cellOf(worldSpheres[j + 1]! - reach, 1)
+        const y1 = cellOf(worldSpheres[j + 1]! + reach, 1)
+        const z0 = cellOf(worldSpheres[j + 2]! - reach, 2)
+        const z1 = cellOf(worldSpheres[j + 2]! + reach, 2)
+        for (let z = z0; z <= z1; z++) {
+          for (let y = y0; y <= y1; y++) {
+            for (let x = x0; x <= x1; x++) {
+              const c = (z * gridSize[1]! + y) * gridSize[0]! + x
+              if (pass2 === 0) counts[c] = counts[c]! + 1
+              else cellMeshes[fillAt[c]!++] = m
+            }
+          }
+        }
+      }
+    }
+    cellStart = counts
+    if (candidates.length < list.length) {
+      candidates = new Int32Array(list.length)
+      seen = new Uint32Array(list.length)
+      seenStamp = 0
+    }
+  }
+
+  /** The cell of a world coordinate on axis `axis`, held inside the grid. */
+  const cellOf = (v: number, axis: number): number => {
+    const c = Math.floor((v - gridMin[axis]!) / gridCell)
+    return c < 0 ? 0 : c >= gridSize[axis]! ? gridSize[axis]! - 1 : c
+  }
+
+  /** The meshes the grid files in a cell the stretch from `(x0, y0, z0)` to `(x1, y1, z1)` touches, and the meshes it cannot place, in `candidates` in the order of the list; how many. */
+  const gather = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): number => {
+    if (++seenStamp >= 0xffffffff) {
+      seen.fill(0)
+      seenStamp = 1
+    }
+    let n = 0
+    if (gridSize[0]! > 0) {
+      const cx0 = cellOf(Math.min(x0, x1), 0)
+      const cx1 = cellOf(Math.max(x0, x1), 0)
+      const cy0 = cellOf(Math.min(y0, y1), 1)
+      const cy1 = cellOf(Math.max(y0, y1), 1)
+      const cz0 = cellOf(Math.min(z0, z1), 2)
+      const cz1 = cellOf(Math.max(z0, z1), 2)
+      for (let z = cz0; z <= cz1; z++) {
+        for (let y = cy0; y <= cy1; y++) {
+          const row = (z * gridSize[1]! + y) * gridSize[0]!
+          for (let k = cellStart[row + cx0]!; k < cellStart[row + cx1 + 1]!; k++) {
+            const m = cellMeshes[k]!
+            if (seen[m] === seenStamp) continue
+            seen[m] = seenStamp
+            candidates[n++] = m
+          }
+        }
+      }
+    }
+    for (let k = 0; k < alwaysCount; k++) candidates[n++] = alwaysMeshes[k]!
+    // the order of the list: the hits tie the way a ray with no grid ties them
+    for (let i = 1; i < n; i++) {
+      const v = candidates[i]!
+      let j = i - 1
+      while (j >= 0 && candidates[j]! > v) {
+        candidates[j + 1] = candidates[j]!
+        j--
+      }
+      candidates[j + 1] = v
+    }
+    return n
+  }
+
+  const raycast = (raycaster: Raycaster, rayPass?: number): IndexedHit[] => {
+    let list: readonly Mesh[]
+    let gridded = false
+    if (rayPass !== undefined && rayPass === gridPass && built && Number.isFinite(raycaster.far) && rootStill()) {
+      list = meshes
+      gridded = true
+    } else {
+      list = refresh()
+      if (rayPass !== undefined && Number.isFinite(raycaster.far)) {
+        buildGrid(list)
+        gridPass = rayPass
+        gridded = true
+      }
+    }
     let reached = 0
     const { origin: o, direction: d } = raycaster.ray
     // the stretch of the ray `Mesh.raycast` reads: near..far along it
@@ -252,7 +453,10 @@ export function createSurfaceSnapshot(THREE: Three, root: Object3D, keep: (o: Ob
     const oy = o.y + d.y * near
     const oz = o.z + d.z * near
     const dd = d.x * d.x + d.y * d.y + d.z * d.z
-    for (let m = 0; m < list.length; m++) {
+    // the meshes to test, in the order of the list: all of them, or (in a pass) the ones the grid files in a cell the ray's stretch touches
+    const tested = gridded ? gather(ox, oy, oz, ox + d.x * span, oy + d.y * span, oz + d.z * span) : list.length
+    for (let at = 0; at < tested; at++) {
+      const m = gridded ? candidates[at]! : at
       const mesh = list[m]!
       // a mesh with a raycast of its own (a decal, a sprite) answers for itself: never skipped here
       if (mesh.raycast !== meshRaycast || !mesh.geometry) {

@@ -1200,7 +1200,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     surfaceRays.far = ray.maxDistance
     // the vehicle's own node is not checked for visibility (the LOD hides the full model above it; hit tests still read it); the snapshot brings
     // the matrices up to date as `updateWorldMatrix(true, true)` would, composing only what moved since the last ray
-    const hits = options.bruteForceRays ? surfaceRays.intersectObjects([...surfaces.refresh()], false) : surfaces.raycast(surfaceRays)
+    const hits = options.bruteForceRays ? surfaceRays.intersectObjects([...surfaces.refresh()], false) : surfaces.raycast(surfaceRays, ray.pass)
     for (const h of hits) {
       if (!h.face || !isDrawnSurface(h.object)) continue
       const p = partOfSurface(h.object, c.vehicle.worldToLocal(h.point.clone()))

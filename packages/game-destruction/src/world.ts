@@ -3403,7 +3403,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (precise && im.impl.surfaceRay) {
         const far = best ? Math.min(maxDist, best.distance) : maxDist
         const implId = im.impl.id
-        const s = im.impl.surfaceRay({ origin, direction: d, maxDistance: far, ...(ignore ? { ignored: (part: string) => ignore.has(`${implId}\0${part}`) } : {}) })
+        const s = im.impl.surfaceRay({ origin, direction: d, maxDistance: far, ...(skip.pass !== undefined ? { pass: skip.pass } : {}), ...(ignore ? { ignored: (part: string) => ignore.has(`${implId}\0${part}`) } : {}) })
         if (s && (!best || s.distance < best.distance)) best = keepBest(into, implId, s.part, s.point, s.normal, s.distance, s.pathLen)
       } else if (!best || boxHit.distance < best.distance) best = into ? keepBest(into, boxHit.object, boxHit.part, boxHit.point, boxHit.normal, boxHit.distance, boxHit.pathLen) : boxHit
     }

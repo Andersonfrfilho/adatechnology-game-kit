@@ -31,8 +31,9 @@ export interface ConfineMove {
  * The host's solid world as the air sees it (the walls, slabs and furniture of a destruction world): whether the straight step of `move` from
  * `(x0, y0, z0)` to `(x1, y1, z1)` goes into something solid. On a hit it fills `hit` with the point where the step meets the solid's surface and
  * that surface's unit normal pointing back to where the step came from, and answers `true`. A hole in the solid is no solid: the step goes through.
+ * `pass` is not 0 while the world steps its particles (`Solids.pass`): every step of that one update carries the same number, and nothing the host owns moves between them.
  */
-export type VfxSolidQuery = (move: Readonly<ConfineMove>, hit: ConfineResult) => boolean
+export type VfxSolidQuery = (move: Readonly<ConfineMove>, hit: ConfineResult, pass: number) => boolean
 
 /** The largest pad a particle gets: a big puff still comes up to the car. */
 export const MAX_PAD = 0.45
@@ -43,6 +44,8 @@ const SKIN = 0.005
 export class Solids {
   private readonly queries = new Map<string, VfxSolidQuery>()
   private list: VfxSolidQuery[] = []
+  /** The number of the update that steps the particles now (0 outside one): the steps of one update are one pass for the host's solids, which may keep what they read of a body for it. */
+  pass = 0
   // fractions from the start: the fields hold fractions, and a field that held a whole number first boxes each fraction written to it
   private readonly hit: ConfineResult = { x: 0.5, y: 0.5, z: 0.5, nx: 0.5, ny: 0.5, nz: 0.5, d: 0.5 }
 
@@ -77,7 +80,7 @@ export class Solids {
     // indexed, not `for...of`: the loop calls the host's query, which is not inlined, and an iterator kept across that call is a new object each step
     const list = this.list
     for (let index = 0; index < list.length; index++) {
-      if (!list[index]!(move, this.hit)) continue
+      if (!list[index]!(move, this.hit, this.pass)) continue
       const reached = ((this.hit.x - move.x0) * dx + (this.hit.y - move.y0) * dy + (this.hit.z - move.z0) * dz) / length
       if (reached >= nearest) continue
       nearest = reached
