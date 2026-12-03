@@ -63,11 +63,11 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 - [ ] ⏳ Máquina de lavar com tiro: não é oca e as marcas não parecem tiros.
 - [ ] ⏳ Geladeira grande: mirando um item lá dentro e apertando U, não aparece a opção de pegar os itens.
 
-## 7. Comandos
+## 6. Comandos
 
 - [ ] ⏳ F1 deve listar todos os botões de ação.
 
-## 6. Higiene e ações com as mãos (1ª pessoa)
+## 7. Higiene e ações com as mãos (1ª pessoa)
 
 - [ ] ⏳ Lavar a louça: braços tortos.
 - [ ] ⏳ Ensaboar: o sabonete fica no dorso da mão em vez da palma.
