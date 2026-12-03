@@ -29,7 +29,8 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 
 ## 3. Explosões, fogo e fumaça
 
-- [ ] 🔧 Explodir o carro trava o jogo: tanque explode e o quadro cai a 5–9 fps por ~2,5 s e fica em 14–25 fps por ~25 s (log `test-room-log (1).ndjson`, t = 426 s).
+- [ ] 🔧 Explodir o carro trava o jogo: tanque explode e o quadro cai a 5–9 fps por ~2,5 s e fica em 14–25 fps por ~25 s (log `test-room-log (1).ndjson`, t = 426 s). #758 levou o pico a ~16 fps e a fumaça a ~59 fps; a meta é 60 fps também no pico (falta o Jolt refazer a forma dos pedaços na hora e o resto do pico).
+- [ ] ⏳ Explosão no chão (grama, terra, asfalto): os destroços saem como placas grandes, chatas e de cinza uniforme (escuras e bege-claro), que não têm a cor nem a textura do material atingido, e ficam deitadas por cima da cratera, tampando o buraco. Sombras em raios compridos em volta. Print do dono: `Screenshot_20261202_214104.png`.
 - [ ] ⏳ Míssil na água explode na superfície em vez de entrar.
 - [ ] ⏳ Fogo da explosão do míssil dura demais e pisca, alternando por um segundo.
 - [ ] ⏳ Som do fogo: começa razoável e, depois de um tempo, troca do nada para um som pior.
