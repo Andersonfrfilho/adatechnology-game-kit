@@ -17,7 +17,7 @@ function worstOfReload(id: string, aimed: boolean): Record<'R' | 'L', Worst> {
   const { room, sample } = setupRoom('first', GROWN)
   room.setTool(id)
   step(room, 90)
-  if (aimed) room.webgl.domElement.dispatchEvent(new MouseEvent('mousedown', { button: 2, cancelable: true, bubbles: true }))
+  if (aimed) room.webgl?.domElement.dispatchEvent(new MouseEvent('mousedown', { button: 2, cancelable: true, bubbles: true }))
   step(room, 40)
   for (let shot = 0; room.tool.ammo > 0 && shot < 60; shot++) {
     room.use()
