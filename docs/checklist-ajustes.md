@@ -19,10 +19,8 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 ## 2. Outras armas (1ª pessoa)
 
 - [ ] ⏳ Mira no botão direito em todas as outras armas: a mira da arma não aparece.
-- [ ] ⏳ Calibre 12 (CBC Pump): som da recarga ruim e diferente (ou é o som da explosão do míssil: confirmar com o dono).
 - [ ] ⏳ Calibre 12 (CBC Pump): na recarga as duas mãos somem por um momento.
 - [ ] ⏳ Calibre 12: ponto da mira solto no ar.
-- [ ] ⏳ CBC Pump e AK: conferir se mostra a arma carregada e o carregador na recarga (G36 e AK-47 o dono confirmou que estão certas, olhando para baixo).
 - [ ] ⏳ Lança-foguete (e todos os lançadores): ao mirar para o céu não aparece o rastro do míssil.
 - [ ] ⏳ Martelo com o cabo curvado.
 - [ ] ⏳ Machado com a lâmina no ar, fora da mão; conferir o cutelo também.
@@ -33,7 +31,7 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 - [ ] 🔧 Explodir o carro trava o jogo: tanque explode e o quadro cai a 5–9 fps por ~2,5 s e fica em 14–25 fps por ~25 s (log `test-room-log (1).ndjson`, t = 426 s).
 - [ ] ⏳ Míssil na água explode na superfície em vez de entrar.
 - [ ] ⏳ Fogo da explosão do míssil dura demais e pisca, alternando por um segundo.
-- [ ] ⏳ Som ruim e diferente: confirmar se é da explosão do míssil ou da recarga da calibre 12.
+- [ ] ⏳ Som do fogo: começa razoável e, depois de um tempo, troca do nada para um som pior.
 - [ ] ⏳ Fogo e fumaça do carro diferentes do fogo e da fumaça do MDF (devem seguir o mesmo SDK, variando por material).
 - [ ] ⏳ Estante queimada deixa círculos pretos redondos e chapados no chão.
 
