@@ -13,11 +13,13 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 - [ ] 🔧 Revólveres: o tambor não mostra as câmaras vazias nem as balas carregadas na recarga.
 - [ ] 🔧 Revólveres: o tambor não gira no tiro e o cão não se mexe.
 - [ ] 🔧 Revólveres: falta tecla para engatilhar o cão (ação simples).
-- [ ] 🔧 Mira no botão direito: não se vê a mira da arma; o polegar some ao mirar.
+- [ ] 🔧 Mira no botão direito: não se vê a mira da arma; o polegar some ao mirar (pistolas e revólveres nesta frente).
 - [ ] 🔧 Falta botão para guardar a pistola no coldre.
 
 ## 2. Outras armas (1ª pessoa)
 
+- [ ] ⏳ Mira no botão direito em todas as outras armas: a mira da arma não aparece.
+- [ ] ⏳ Calibre 12 (CBC Pump): som da recarga ruim e diferente (ou é o som da explosão do míssil: confirmar com o dono).
 - [ ] ⏳ Calibre 12 (CBC Pump): na recarga as duas mãos somem por um momento.
 - [ ] ⏳ Calibre 12: ponto da mira solto no ar.
 - [ ] ⏳ CBC Pump e AK: conferir se mostra a arma carregada e o carregador na recarga (G36 e AK-47 o dono confirmou que estão certas, olhando para baixo).
@@ -31,7 +33,7 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 - [ ] 🔧 Explodir o carro trava o jogo: tanque explode e o quadro cai a 5–9 fps por ~2,5 s e fica em 14–25 fps por ~25 s (log `test-room-log (1).ndjson`, t = 426 s).
 - [ ] ⏳ Míssil na água explode na superfície em vez de entrar.
 - [ ] ⏳ Fogo da explosão do míssil dura demais e pisca, alternando por um segundo.
-- [ ] ⏳ Som da explosão do míssil ruim e diferente dos outros.
+- [ ] ⏳ Som ruim e diferente: confirmar se é da explosão do míssil ou da recarga da calibre 12.
 - [ ] ⏳ Fogo e fumaça do carro diferentes do fogo e da fumaça do MDF (devem seguir o mesmo SDK, variando por material).
 - [ ] ⏳ Estante queimada deixa círculos pretos redondos e chapados no chão.
 
