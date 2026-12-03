@@ -150,3 +150,58 @@ describe("a fixed object's boxes changing in the engine", () => {
     world.dispose()
   })
 })
+
+describe("a hosted body's triangles in its own frame (a car thrown up by its tank)", () => {
+  /** A 2 x 2 m plate of two triangles, 10 cm thick at its frame's origin: its top at y = 0. */
+  const PLATE = { vertices: new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1]), indices: new Uint32Array([0, 2, 1, 0, 3, 2]) }
+  const framed = (y: number): StaticSolid => ({ center: [0, y, 0], half: [1, 0.01, 1], rotation: [0, 0, 0, 1], key: 'roof', mesh: { ...PLATE, frame: { position: [0, y, 0], rotation: [0, 0, 0, 1] } } })
+  const inWorld = (y: number): StaticSolid => {
+    const vertices = PLATE.vertices.map((v, i) => (i % 3 === 1 ? v + y : v))
+    return { center: [0, y, 0], half: [1, 0.01, 1], rotation: [0, 0, 0, 1], key: 'roof', mesh: { vertices, indices: PLATE.indices } }
+  }
+
+  /** The plate rises 1 cm an update for 30 updates, then a box is dropped on it: how many shapes the engine made, and where the box came to lie. */
+  const run = async (part: (y: number) => StaticSolid): Promise<{ shapes: number; poses: number; restY: number }> => {
+    const engine = await createJoltEngine()
+    const world = engine.createWorld({ fixedStep: 1 / 120, velocityIterations: 20, sleepAfter: 0.5, sleepSpeed: 0.08 })
+    let shapes = 0
+    let poses = 0
+    const counted: PhysicsWorld = Object.create(world) as PhysicsWorld
+    counted.setShape = (...a: Parameters<PhysicsWorld['setShape']>) => {
+      shapes++
+      world.setShape(...a)
+    }
+    counted.setPose = (...a: Parameters<PhysicsWorld['setPose']>) => {
+      poses++
+      world.setPose(...a)
+    }
+    let y = 0.5
+    const system = new PieceSystem(THREE, { groundAt: () => 0, gravity: 9.81, onHardLanding: () => undefined, scene: new THREE.Scene(), physics: counted, staticSolids: () => new Map([['car', [part(y)]]]) })
+    system.update(0.05)
+    for (let i = 0; i < 30; i++) {
+      y += 0.01
+      system.update(0.05)
+    }
+    const root = new THREE.Object3D()
+    root.position.set(0.2, y + 0.4, -0.1)
+    system.create('box', root, [0.1, 0.1, 0.1], new THREE.Vector3(), 2)
+    for (let i = 0; i < 60; i++) system.update(0.05)
+    world.dispose()
+    return { shapes, poses, restY: root.position.y }
+  }
+
+  it('moving, the same triangles keep their shape: the body only goes to the new place', async () => {
+    const moved = await run(framed)
+    expect(moved.shapes).toBe(0)
+    expect(moved.poses).toBeGreaterThanOrEqual(30)
+    // the box lies on the plate where it went: its top at 0.8 m, the box's half 0.1 m over it
+    expect(moved.restY).toBeCloseTo(0.9, 2)
+  })
+
+  it('collides as the same triangles given in world space, which are made again at each move', async () => {
+    const framedRun = await run(framed)
+    const worldRun = await run(inWorld)
+    expect(worldRun.shapes).toBe(30)
+    expect(framedRun.restY).toBeCloseTo(worldRun.restY, 3)
+  })
+})

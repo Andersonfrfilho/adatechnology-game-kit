@@ -45,7 +45,11 @@ export interface DrawnCollider {
   readonly center: Vec3
   readonly half: Vec3
   readonly rotation: [number, number, number, number]
-  readonly mesh?: { readonly vertices: Float32Array; readonly indices: Uint32Array }
+  /**
+   * The piece's triangles, in the impl's frame; with `frame`, in that frame placed in the impl's (a part posed since its triangles were made: the same arrays, moved, so a
+   * host moves what it made of them instead of making it again).
+   */
+  readonly mesh?: { readonly vertices: Float32Array; readonly indices: Uint32Array; readonly frame?: { readonly position: Vec3; readonly rotation: [number, number, number, number] } }
 }
 
 export interface DestructibleImpl {

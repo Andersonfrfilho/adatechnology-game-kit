@@ -1,10 +1,11 @@
 import type { Vec3 } from '@adatechnology/game-destruction'
 import type { BodyDesc, BodyId, Material, Quat, SeamWorld, ShapeDesc } from '@adatechnology/game-physics'
 
-/** The triangles of a fixed drawn part where no box fits it (world space, three indices a triangle). */
+/** The triangles of a fixed drawn part where no box fits it (three indices a triangle): in world space, or in `frame` (a hosted body's, `HostedMesh`). */
 export interface StaticMesh {
   readonly vertices: Float32Array
   readonly indices: Uint32Array
+  readonly frame?: { readonly position: Vec3; readonly rotation: Quat }
 }
 
 /** A fixed box of what does not move, as it is drawn: centre, half sizes and rotation (world). With `mesh` the part is those triangles, and the box is the one around them. */
@@ -50,9 +51,17 @@ const near = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
   return true
 }
 
+/** The same triangles, wherever they are placed (the very arrays, or the same numbers). */
+const sameTriangles = (a: StaticMesh, b: StaticMesh): boolean =>
+  (a.vertices === b.vertices || (a.vertices.length === b.vertices.length && near(a.vertices, b.vertices))) &&
+  (a.indices === b.indices || (a.indices.length === b.indices.length && a.indices.every((v, i) => v === b.indices[i])))
+
+const sameFrame = (a: StaticMesh['frame'], b: StaticMesh['frame']): boolean =>
+  a === b || (a !== undefined && b !== undefined && near(a.position, b.position) && near(a.rotation, b.rotation))
+
 const sameMesh = (a: StaticMesh | undefined, b: StaticMesh | undefined): boolean => {
   if (!a || !b) return a === b
-  return a.indices.length === b.indices.length && a.vertices.length === b.vertices.length && near(a.vertices, b.vertices) && a.indices.every((v, i) => v === b.indices[i])
+  return sameFrame(a.frame, b.frame) && sameTriangles(a, b)
 }
 
 const sameFriction = (a: StaticSolid['friction'], b: StaticSolid['friction']): boolean =>
@@ -68,6 +77,9 @@ export const sameSolids = (a: readonly StaticSolid[], b: readonly StaticSolid[])
 const NONE: ReadonlySet<string> = new Set()
 const MESH_ORIGIN: Vec3 = [0, 0, 0]
 const MESH_ROTATION: Quat = [0, 0, 0, 1]
+
+/** Where the body of a part's triangles sits: their frame, or the origin for triangles in world space. */
+const meshPlace = (mesh: StaticMesh): { readonly position: Vec3; readonly rotation: Quat } => mesh.frame ?? { position: MESH_ORIGIN, rotation: MESH_ROTATION }
 
 /** `top:0` is mesh 0 of the part `top`. */
 const partOfKey = (named: string): string => {
@@ -255,14 +267,18 @@ export class EngineStatics {
     if (!sameFriction(was.friction, solid.friction)) this.world.setMaterial(h.id, this.materialOf(solid))
     this.changed.add(h.id)
     if (sameShape(was, solid)) return
-    // a mesh is in world coordinates: the body sits at the origin, whatever box it was before
-    if (solid.mesh) this.world.setPose(h.id, MESH_ORIGIN, MESH_ROTATION, false)
-    else this.world.setPose(h.id, solid.center, solid.rotation, false)
+    // a mesh sits where its triangles' frame is (the origin for world triangles), whatever box it was before
+    const place = solid.mesh ? meshPlace(solid.mesh) : { position: solid.center, rotation: solid.rotation }
+    this.world.setPose(h.id, place.position, place.rotation, false)
+    // the same triangles in a frame that moved (a car's bumper hanging loose, its wheel on its spring, the car itself): the body goes there, its shape stays (making the mesh
+    // shapes again was a third of a car blast's peak)
+    if (was.mesh && solid.mesh && sameTriangles(was.mesh, solid.mesh)) return
     this.world.setShape(h.id, shapeOf(solid))
   }
 
   private describe(solid: StaticSolid): BodyDesc {
-    return { shape: shapeOf(solid), motion: 'static', position: solid.mesh ? [0, 0, 0] : solid.center, ...(solid.mesh ? {} : { rotation: solid.rotation }), material: this.materialOf(solid), user: 0 }
+    const place = solid.mesh ? meshPlace(solid.mesh) : { position: solid.center, rotation: solid.rotation }
+    return { shape: shapeOf(solid), motion: 'static', position: place.position, rotation: place.rotation, material: this.materialOf(solid), user: 0 }
   }
 
   private materialOf(solid: StaticSolid): Material {

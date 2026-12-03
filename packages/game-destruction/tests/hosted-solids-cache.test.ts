@@ -116,3 +116,46 @@ describe('hostedSolids keeps the solid of a piece that did not change (spec 018 
     expect(turned[1]).not.toBe(swapped[1])
   })
 })
+
+describe("a hosted piece's triangles stay in the body's frame", () => {
+  it('a moved body hands the very same triangles with its new place, not new world vertices', () => {
+    const door = piece('door')
+    const world = createDestruction()
+    world.register(burning(() => [door]))
+    world.setTransform('car', [0.5, 0, -2], [0, 0.3826834, 0, 0.9238795])
+    const first = world.hostedSolids?.('car')?.[0]
+    world.setTransform('car', [0.5, 1.2, -2], [0, 0.3826834, 0, 0.9238795])
+    const thrown = world.hostedSolids?.('car')?.[0]
+    expect(thrown).not.toBe(first)
+    expect(thrown?.mesh?.vertices).toBe(door.mesh?.vertices)
+    expect(thrown?.mesh?.indices).toBe(door.mesh?.indices)
+    expect(first?.mesh?.frame).toEqual({ position: [0.5, 0, -2], rotation: [0, 0.3826834, 0, 0.9238795] })
+    expect(thrown?.mesh?.frame).toEqual({ position: [0.5, 1.2, -2], rotation: [0, 0.3826834, 0, 0.9238795] })
+  })
+
+  it('a piece placed in the body (its own frame) under a turned body lands where its triangles would, walked into the world one by one', () => {
+    /** `q` turning `v` (Hamilton product q v q*), as plain numbers. */
+    const turn = (q: readonly number[], v: readonly number[]): number[] => {
+      const [x, y, z, w] = q as [number, number, number, number]
+      const tx = 2 * (y * v[2]! - z * v[1]!), ty = 2 * (z * v[0]! - x * v[2]!), tz = 2 * (x * v[1]! - y * v[0]!)
+      return [v[0]! + w * tx + (y * tz - z * ty), v[1]! + w * ty + (z * tx - x * tz), v[2]! + w * tz + (x * ty - y * tx)]
+    }
+    const place = (frame: { readonly position: readonly number[]; readonly rotation: readonly number[] }, v: readonly number[]): number[] =>
+      turn(frame.rotation, v).map((value, axis) => value + frame.position[axis]!)
+    const own = { position: [0.3, 0.4, -0.2] as [number, number, number], rotation: [0.258819, 0, 0, 0.9659258] as [number, number, number, number] }
+    const posed = { ...piece('wheel'), mesh: { ...piece('wheel').mesh!, frame: own } } as Piece
+    const body = { position: [4, 0.5, -1] as [number, number, number], rotation: [0, 0.3826834, 0, 0.9238795] as [number, number, number, number] }
+    const world = createDestruction()
+    world.register(burning(() => [posed]))
+    world.setTransform('car', body.position, body.rotation)
+    const solid = world.hostedSolids?.('car')?.[0]
+    const frame = solid?.mesh?.frame
+    expect(frame).toBeDefined()
+    const vertices = posed.mesh!.vertices
+    for (let i = 0; i < vertices.length; i += 3) {
+      const corner = [vertices[i]!, vertices[i + 1]!, vertices[i + 2]!]
+      const expected = place(body, place(own, corner))
+      place(frame!, corner).forEach((value, axis) => expect(value).toBeCloseTo(expected[axis]!, 5))
+    }
+  })
+})
