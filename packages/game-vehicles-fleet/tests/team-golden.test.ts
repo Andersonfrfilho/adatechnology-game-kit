@@ -20,12 +20,17 @@ const objectsOf = (record: GoldenRecord): Record<string, number> => Object.fromE
 const HOOD_GAP_OBJECTS = 1
 // 2026-12-03: the page's fin on the roof stood in the air over the roof's curve; a base laid on the drawn roof under it is one more object (roof-mount.ts).
 const FIN_BASE_OBJECTS = 1
-const pageObjectsOf = (record: GoldenRecord): Record<string, number> =>
-  Object.fromEntries(Object.entries(objectsOf(record)).map(([state, n]) => [state, n + HOOD_GAP_OBJECTS + FIN_BASE_OBJECTS]))
+// 2026-12-03 (owner's review of the sedan, "pintura cinza dentro da caixa de roda"): a strut tower stands on its wheel arch's crown. On these the
+// engine bay's top is under the crown, so its two towers, which stood inside the wheel wells in the body's paint, are not drawn: two objects fewer.
+const TOWERS_UNDER_THE_ARCH: Readonly<Record<string, number>> = { midsize_sedan: 2, fastback_sedan: 2 }
+const pageObjectsOf = (record: GoldenRecord, vehicleKey = ''): Record<string, number> =>
+  Object.fromEntries(
+    Object.entries(objectsOf(record)).map(([state, n]) => [state, n + HOOD_GAP_OBJECTS + FIN_BASE_OBJECTS - (TOWERS_UNDER_THE_ARCH[vehicleKey] ?? 0)]),
+  )
 
 function expectSameScenes(vehicleKey: string, golden: GoldenRecord, sdk: GoldenRecord): void {
   if (!Z_FIGHTING_FIXES.has(vehicleKey)) return assertMatchesGolden(golden, sdk)
-  expect(objectsOf(sdk)).toEqual(pageObjectsOf(golden))
+  expect(objectsOf(sdk)).toEqual(pageObjectsOf(golden, vehicleKey))
   assertMatchesGolden({ ...golden, scenes: {} }, { ...sdk, scenes: {} })
 }
 

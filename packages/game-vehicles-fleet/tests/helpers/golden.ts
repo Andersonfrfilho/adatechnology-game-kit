@@ -37,6 +37,10 @@ const ORIGINAL = golden as unknown as Record<string, VehicleGolden>;
  * Second round, same review of the open doors (2026-11-28): the door gaps the builders draw are drawn on the door's edge (`seamOnDoorEdge`; they
  * stood up to 9 cm off it and stayed on the body as a dark line by the opening), the cabin's headliner follows a roof that slopes down to the rear
  * glass (it stood through it) and a small fixed pane behind the door is kept. The models it changes are recorded the same way.
+ *
+ * Third round, the owner's review of the sedan (2026-12-03): the wheel well's lining lies on the arch's wall (it sat 4 cm behind it, and the well
+ * showed the body's paint), a strut tower stands on the arch's crown, a crease rises out of the panel instead of lying 2 mm over it, and a parked
+ * wiper lies at the foot of the windshield. The models it changes, all of them already in this set, are recorded the same way.
  */
 export const DOOR_GLASS_FIXES: ReadonlySet<string> = new Set([
   "ambulance",
