@@ -1,11 +1,11 @@
 import type * as THREE_NS from 'three'
 import { createDestruction, JOINT_DEFAULTS, resolveStrings as resolveDestructionStrings } from '@adatechnology/game-destruction'
 import type { BlastOptions, DestructibleImpl, DestructibleSpec, DestructionEvent, JointState, Quat, RayHit, ToolKind, Vec3 } from '@adatechnology/game-destruction'
-import { createAudioEngine, createAudioSink, loadKitSamples, loadUserSamples } from '@adatechnology/game-audio'
+import { createAudioEngine, createAudioSink, loadKitSamples } from '@adatechnology/game-audio'
 import type { AudioEngine } from '@adatechnology/game-audio'
 import { createDestructionRenderer, createDestructionSound, dragSoundKey, impactKey, impactSoundKeys, specFromObject3D } from '@adatechnology/game-destruction-three'
 import type { SoundDetail } from '@adatechnology/game-destruction-three'
-import { bodyMass, KNOCK_CHEST, KNOCK_DOWN_SPEED, knockOf, surfaceOfMaterial } from '@adatechnology/game-contracts'
+import { bodyMass, KNOCK_CHEST, knockOf, surfaceOfMaterial } from '@adatechnology/game-contracts'
 import type { GaitId, SurfaceId } from '@adatechnology/game-contracts'
 import { blowOfTool, createBodySounds, createStrideCounter, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
@@ -308,12 +308,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   const destructionSound = audio ? createDestructionSound(audio) : null
   // the kit's recorded files (game-audio assets/sfx), served next to the page: each recipe of the same id plays until its takes load, and stays where they cannot be fetched
   if (audio && options.samplesBaseUrl !== null) {
-    void loadKitSamples(audio, { baseUrl: options.samplesBaseUrl ?? './sfx/' }).then(async (bank) => {
-      // the owner's own sounds after the kit's, so each one the kit has keeps the kit's recording in front
-      if (options.userSamplesBaseUrl !== null) {
-        const own = await loadUserSamples(audio, { baseUrl: options.userSamplesBaseUrl ?? './sfx-local/' })
-        if (own) log.add({ channel: 'event', type: 'user_sounds', text: `sons do dono: ${own.playing.length} tocando, ${own.behindKit.length} atrás do SDK`, data: { playing: own.playing, behindKit: own.behindKit } })
-      }
+    void loadKitSamples(audio, { baseUrl: options.samplesBaseUrl ?? './sfx/' }).then((bank) => {
       if (!bank || typeof window === 'undefined') return
       // the hand's sounds (a door, an item taken) load on the first key or click, when the page may make its AudioContext, so even the first one is the recording
       const preload = (): void => {
@@ -567,19 +562,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     for (const ev of batch) {
       if (ev.type === 'leak') puncture(ev)
       else if (ev.type === 'ignite') igniteNear(ev.point, 0.9)
-      else if (ev.type === 'explode') {
-        emitHost({
-          type: 'explosion',
-          source: ev.object,
-          point: ev.point,
-          energy: ev.energy,
-          radius: ev.radius,
-          cause: 'part',
-          ...(ev.effect !== undefined ? { explosive: ev.effect } : {}),
-          ...(ev.tnt !== undefined ? { tnt: ev.tnt } : {}),
-          ...(ev.lethalRadius !== undefined ? { lethalRadius: ev.lethalRadius } : {}),
-        })
-      }
+      else if (ev.type === 'explode') emitHost({ type: 'explosion', source: ev.object, point: ev.point, energy: ev.energy, radius: ev.radius, cause: 'part', ...(ev.effect !== undefined ? { explosive: ev.effect } : {}) })
       fire('event', ev)
       options.onEvent?.(ev)
     }
@@ -1390,30 +1373,17 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       data: { against: event.against, speed: event.speed, energy, ...(hit ? { object: hit.object, part: hit.part } : {}) },
     })
   }
-  const knockPlayer = (event: Extract<HostEvent, { type: 'explosion' }>): void => {
+  const knockPlayer = (event: { readonly point: Vec3; readonly energy: number; readonly radius: number; readonly source: string }): void => {
     if (seating.seat) return
     const feet: Vec3 = [player.x, player.feet, player.z]
-    const chest: Vec3 = [feet[0], feet[1] + KNOCK_CHEST, feet[2]]
-    const reach = world.blastReach(event.point, chest, event.source ? { ignore: [event.source] } : {})
-    const blast = {
-      point: event.point,
-      energy: event.energy,
-      radius: event.radius,
-      reach,
-      ...(event.tnt !== undefined ? { tnt: event.tnt } : {}),
-      ...(event.lethalRadius !== undefined ? { lethalRadius: event.lethalRadius } : {}),
-    }
-    const knock = knockOf(blast, feet, playerMass, options.blastShove, options.blastImpulse)
+    const reach = world.blastReach(event.point, [feet[0], feet[1] + KNOCK_CHEST, feet[2]], event.source ? { ignore: [event.source] } : {})
+    const knock = knockOf({ point: event.point, energy: event.energy, radius: event.radius, reach }, feet, playerMass, options.blastShove)
     if (!knock) return
     player.knock(knock)
     const speed = Math.hypot(knock.velocity[0], knock.velocity[1], knock.velocity[2])
-    const distance = Math.hypot(chest[0] - event.point[0], chest[1] - event.point[1], chest[2] - event.point[2])
-    const data = { speed, reach, distance, down: knock.down, wounded: Boolean(knock.wounded), stunSeconds: knock.stunSeconds ?? 0, source: event.source }
-    const values = { speed: num(speed, 1), reach: num(reach * 100, 0), distance: num(distance, 1), stun: num(knock.stunSeconds ?? 0, 1) }
-    if (knock.wounded) action('player_wounded', t(speed >= KNOCK_DOWN_SPEED ? 'act.player_thrown_wounded' : 'act.player_wounded', values), { data })
-    else if (knock.down) action('player_knocked_down', t('act.knocked_down', values), { data })
-    else if (speed > 0) action('player_shoved', t('act.player_shoved', values), { data })
-    else action('player_stunned', t('act.player_stunned', values), { data })
+    action(knock.down ? 'player_knocked_down' : 'player_shoved', t(knock.down ? 'act.knocked_down' : 'act.player_shoved', { speed: num(speed, 1), reach: num(reach * 100, 0) }), {
+      data: { speed, reach, down: knock.down, source: event.source },
+    })
   }
   const avatarState: RoomAvatarState = { speed: 0, running: false, crouch: false, down: false, armed: false, pitch: 0 }
   let feetPrev: [number, number] | null = null
