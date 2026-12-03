@@ -208,19 +208,7 @@ export type HostEvent =
    * Something blew up: a thrown or launched explosive, a charge, or a part of the world (a fuel barrel); `source` is the weapon or the object, `cause` what set it off.
    * `explosive` is the id of the explosive when there is one (`m67`, `c4`, `fuel_barrel`): the host picks the blast by it.
    */
-  | {
-      type: 'explosion'
-      source: string
-      point: Vec3
-      energy: number
-      radius: number
-      cause: string
-      explosive?: string
-      /** Kilograms of TNT equivalent of the charge, when the explosive says it: the blast wave that pushes bodies is read from it (`knockOf`). */
-      tnt?: number
-      /** Inside this radius (metres) the blast is lethal to a body it reaches. */
-      lethalRadius?: number
-    }
+  | { type: 'explosion'; source: string; point: Vec3; energy: number; radius: number; cause: string; explosive?: string }
   /** The player crouched or stood up, or the camera mode changed; read the new state with `host.player()`. */
   | { type: 'player' }
   /**
@@ -433,8 +421,6 @@ export interface ModuleHost {
    * the panels and the room's other keys keep working. A host without a walking player leaves it out.
    */
   holdPlayer?(held: boolean): void
-  /** True while a module holds the player (`holdPlayer(true)`): the keys then belong to that module, and another module's own keys (a weapon's accessories) stay out of its way. */
-  playerHeld?(): boolean
   /** Lent only to a module that declares controls, layers or metrics. */
   bench?: ModuleBench
   /** The host's shared sound engine; a module that makes sound uses it when lent and stays silent (or brings its own) when not. */
