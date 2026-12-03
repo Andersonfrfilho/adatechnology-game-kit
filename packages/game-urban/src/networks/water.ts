@@ -43,7 +43,7 @@ export function layWater({ context, connections }: { readonly context: BuriedCon
     const tee = joints.get(`tee:${connection.lot}`)
     if (tee === undefined) continue
     const node = `lot:${connection.lot}:water`
-    const invert = topOf({ context, x: connection.at[0], z: connection.at[2], cover: (rules.cover.water_service.min + rules.cover.water_service.max) / 2, diameter: water.serviceDiameter })
+    const invert = topOf({ context, x: connection.at[0], z: connection.at[2], cover: (rules.cover.water_service.min + (rules.cover.water_service.max ?? rules.cover.water_service.min)) / 2, diameter: water.serviceDiameter })
     sink.nodes.push({ id: node, kind: 'connection', at: connection.at, invert, carries: ['water'], lot: connection.lot })
     sink.edges.push({ id: `water:service:${connection.lot}`, kind: 'water_service', from: tee, to: node, diameter: water.serviceDiameter })
   }
