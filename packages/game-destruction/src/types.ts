@@ -988,6 +988,9 @@ export interface RaycastOptions {
    * a cut, where the rays of sight and aim (and a round, which cuts the bars it meets) go on through the gap.
    */
   readonly body?: boolean
+  /** The rays of one pass (the steps of the air in one frame, nothing moving between them) carry the same number, handed on to a hosted body's `SurfaceRay.pass`; such a ray
+   * asks the world's own grid, never the engine's broad phase (`setRayBroadPhase`). */
+  readonly pass?: number
 }
 
 /** One part of one object, as a ray hit names it. */

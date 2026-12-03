@@ -93,6 +93,7 @@ export type {
   PartRole,
   VehicleDestructible,
   VehicleDestructibleOptions,
+  SurfaceReadCounts,
   PartSink,
   VehicleItem,
   VehicleItemOptions,

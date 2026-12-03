@@ -51,6 +51,9 @@ export interface Confiner {
 }
 
 
+/** The last pass number given: one counter for every world, so two effects worlds sharing a host's solids never give it the same number. */
+let lastPass = 0
+
 interface Space {
   readonly cx: number
   readonly cy: number
@@ -127,6 +130,16 @@ export class Enclosures implements Confiner {
   /** Declares or (with `null`) ends the host solids `id` answers for (a destruction world's walls): what is carried stops at them and passes only their holes. */
   solid(id: string, query: VfxSolidQuery | null): void {
     this.solids.set(id, query)
+  }
+
+  /** The particles' update begins: the steps of it are one pass for the host's solids (see `VfxSolidQuery`). Numbers are never reused, across worlds too. */
+  beginPass(): void {
+    this.solids.pass = ++lastPass
+  }
+
+  /** The update ended: a step asked outside one is a pass of its own. */
+  endPass(): void {
+    this.solids.pass = 0
   }
 
   get size(): number {

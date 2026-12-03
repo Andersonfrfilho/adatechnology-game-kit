@@ -170,4 +170,48 @@ describe('surface snapshot of a drawn body', () => {
     const snap = createSurfaceSnapshot(THREE, b.root, keep)
     for (const r of rays(8, 300)) expect(brief(snap.raycast(r))).toEqual(brief(raycastMeshesLikeThree(THREE, r, [...snap.refresh()])))
   })
+
+  it('answers the rays of a pass (the steps of the smoke of one frame) as it answers them one by one, a shell of thousands of triangles too', () => {
+    const b = body(31)
+    // a body shell: past the second level of the triangle index (more than 32 blocks of 32 triangles)
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(1.4, 64, 32), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+    shell.position.set(0.2, 0.6, 0)
+    b.root.add(shell)
+    const loose = createSurfaceSnapshot(THREE, b.root, keep)
+    const passed = createSurfaceSnapshot(THREE, b.root, keep)
+    let compared = 0
+    let hits = 0
+    for (let round = 0; round < 12; round++) {
+      // between two passes the car moves, a door turns, a pane hides; inside one nothing does, except the holder on the rounds that move it mid-pass
+      if (round % 3 === 0) b.holder.position.x += 0.3
+      if (round % 3 === 1) b.pivots[1]!.rotation.y += 0.5
+      if (round % 3 === 2) b.meshes[round]!.visible = !b.meshes[round]!.visible
+      const list = rays(40 + round, 120)
+      for (let i = 0; i < list.length; i++) {
+        if (round % 4 === 3 && i === 60) b.holder.position.z += 0.2
+        const want = brief(loose.raycast(list[i]!))
+        expect(brief(passed.raycast(list[i]!, round + 1))).toEqual(want)
+        compared++
+        hits += want.length
+      }
+    }
+    expect(compared).toBe(1440)
+    expect(hits).toBeGreaterThan(400)
+  })
+
+  it('answers a pass as one by one when a mesh flew to NaN or to infinity: the grid never hides the rest of the body', () => {
+    for (const far of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      const b = body(17)
+      const loose = createSurfaceSnapshot(THREE, b.root, keep)
+      const passed = createSurfaceSnapshot(THREE, b.root, keep)
+      b.meshes[9]!.position.set(far, 0, 0)
+      let hits = 0
+      for (const r of rays(77, 200)) {
+        const want = brief(loose.raycast(r))
+        expect(brief(passed.raycast(r, 1))).toEqual(want)
+        hits += want.length
+      }
+      expect(hits).toBeGreaterThan(50)
+    }
+  })
 })

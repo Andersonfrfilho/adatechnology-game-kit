@@ -437,19 +437,25 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
       core.clock.time += dt
       core.schedule.update(core.clock.time)
       updateRings(core.rings, dt)
-      updatePuffs(core.puffs, dt, wind, enclosures)
-      updateSparks(core.sparks, { dt, groundAt })
-      updateGlows(core.glows, dt)
-      updateShocks(core.shocks, core.puffs.items, dt)
-      updateChunks(core, dt)
-      updateFires(core, dt)
-      updateLights(core.lights, { dt, flashLayer: layers.flash ? 1 : 0, clock: core.clock.time, fires: core.fires.items })
-      updateScreen(core.screen, dt)
-      spriteSystem.update(dt)
-      if (engine) {
-        engine.post = {}
-        player?.update(dt)
-        engine.update(dt)
+      enclosures.beginPass()
+      try {
+        updatePuffs(core.puffs, dt, wind, enclosures)
+        updateSparks(core.sparks, { dt, groundAt })
+        updateGlows(core.glows, dt)
+        updateShocks(core.shocks, core.puffs.items, dt)
+        updateChunks(core, dt)
+        updateFires(core, dt)
+        updateLights(core.lights, { dt, flashLayer: layers.flash ? 1 : 0, clock: core.clock.time, fires: core.fires.items })
+        updateScreen(core.screen, dt)
+        spriteSystem.update(dt)
+        // the workshop's sprites (the fire's smoke) step against the same solids: one pass with the rest
+        if (engine) {
+          engine.post = {}
+          player?.update(dt)
+          engine.update(dt)
+        }
+      } finally {
+        enclosures.endPass()
       }
     },
     screen: () => core.screen,

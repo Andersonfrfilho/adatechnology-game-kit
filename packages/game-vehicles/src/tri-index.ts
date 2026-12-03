@@ -173,6 +173,40 @@ function rayIndexOf(geo: BufferGeometry): TriIndex | undefined {
   return ti
 }
 
+/** Blocks in a group: the second level a ray reads before the blocks of a mesh of thousands of triangles (a body shell), so a ray that misses it reads a few boxes, not every block. */
+const GROUP_BLOCKS = 16
+type GroupLevel = { positionVersion: number; blocks: number; boxes: Float64Array }
+const groupLevels = new WeakMap<TriIndex, GroupLevel>()
+
+/**
+ * The boxes of the groups of `GROUP_BLOCKS` blocks of a complete index, kept while its positions stay the ones they were measured on (a dent measures its triangles again and
+ * moves `positionVersion`); undefined for a mesh of a few blocks, which a flat read serves.
+ */
+function groupBoxesOf(ti: TriIndex): Float64Array | undefined {
+  const blocks = blockCount(ti.triangles)
+  if (blocks <= GROUP_BLOCKS * 2) return undefined
+  const kept = groupLevels.get(ti)
+  if (kept && kept.positionVersion === ti.positionVersion && kept.blocks === blocks) return kept.boxes
+  const groups = Math.ceil(blocks / GROUP_BLOCKS)
+  const boxes = new Float64Array(groups * 6)
+  for (let g = 0; g < groups; g++) {
+    const o = g * 6
+    for (let k = 0; k < 3; k++) {
+      boxes[o + k] = Infinity
+      boxes[o + 3 + k] = -Infinity
+    }
+    const end = Math.min(blocks, (g + 1) * GROUP_BLOCKS)
+    for (let b = g * GROUP_BLOCKS; b < end; b++) {
+      for (let k = 0; k < 3; k++) {
+        if (ti.blocks[b * 6 + k]! < boxes[o + k]!) boxes[o + k] = ti.blocks[b * 6 + k]!
+        if (ti.blocks[b * 6 + 3 + k]! > boxes[o + 3 + k]!) boxes[o + 3 + k] = ti.blocks[b * 6 + 3 + k]!
+      }
+    }
+  }
+  groupLevels.set(ti, { positionVersion: ti.positionVersion, blocks, boxes })
+  return boxes
+}
+
 /** One hit of `raycastIndexed`: the fields of a three.js intersection the vehicle code reads. */
 export type IndexedHit = {
   distance: number
@@ -187,7 +221,10 @@ const BLOCK_SLACK = 1e-6
 /** Slack on the stretch of a ray that counts (relative, and metres): a hit at `far` itself is not lost to rounding. */
 const REACH_SLACK = 1e-6
 
-type RayScratch = { inverse: Matrix4; local: Ray; box: Box3; a: Vector3; b: Vector3; c: Vector3; point: Vector3; world: Vector3; sphere: Sphere }
+/** What the rays read through the index, counted where a caller asks (`raycastMeshesLikeThree`): the boxes tried (a group, a block, a triangle) and the triangles tested. */
+export type RayReadCounts = { boxes: number; triangles: number }
+
+type RayScratch = { inverse: Matrix4; local: Ray; box: Box3; a: Vector3; b: Vector3; c: Vector3; point: Vector3; world: Vector3; sphere: Sphere; counts: RayReadCounts | undefined }
 const scratch = new WeakMap<object, RayScratch>()
 function scratchOf(THREE: Three): RayScratch {
   let s = scratch.get(THREE)
@@ -202,6 +239,7 @@ function scratchOf(THREE: Three): RayScratch {
       point: new THREE.Vector3(),
       world: new THREE.Vector3(),
       sphere: new THREE.Sphere(),
+      counts: undefined,
     }
     scratch.set(THREE, s)
   }
@@ -257,7 +295,9 @@ function intersectTriangles(THREE: Three, raycaster: Raycaster, mesh: Mesh, out:
     const reach = s.local.origin.distanceTo(s.world) * (1 + REACH_SLACK) + REACH_SLACK
     reachSq = reach * reach
   }
+  const counts = s.counts
   const crosses = (): boolean => {
+    if (counts) counts.boxes++
     if (reachSq === Infinity) return s.local.intersectsBox(s.box)
     if (s.box.containsPoint(s.local.origin)) return true
     return s.local.intersectBox(s.box, s.point) !== null && s.local.origin.distanceToSquared(s.point) <= reachSq
@@ -267,6 +307,7 @@ function intersectTriangles(THREE: Three, raycaster: Raycaster, mesh: Mesh, out:
     s.box.min.set(B[j]! - BLOCK_SLACK, B[j + 1]! - BLOCK_SLACK, B[j + 2]! - BLOCK_SLACK)
     s.box.max.set(B[j + 3]! + BLOCK_SLACK, B[j + 4]! + BLOCK_SLACK, B[j + 5]! + BLOCK_SLACK)
     if (!crosses()) return
+    if (counts) counts.triangles++
     const a = ix ? ix.getX(t * 3) : t * 3
     const b = ix ? ix.getX(t * 3 + 1) : t * 3 + 1
     const c = ix ? ix.getX(t * 3 + 2) : t * 3 + 2
@@ -287,13 +328,29 @@ function intersectTriangles(THREE: Three, raycaster: Raycaster, mesh: Mesh, out:
     for (const t of only) if (t >= t0 && t < t1) test(t)
     return
   }
-  for (let blk = Math.floor(t0 / TRI_BLOCK); blk * TRI_BLOCK < t1; blk++) {
+  const G = groupBoxesOf(ti)
+  const firstBlock = Math.floor(t0 / TRI_BLOCK)
+  const blockEnd = Math.ceil(t1 / TRI_BLOCK)
+  const readBlock = (blk: number): void => {
     const o = blk * 6
     s.box.min.set(K[o]! - BLOCK_SLACK, K[o + 1]! - BLOCK_SLACK, K[o + 2]! - BLOCK_SLACK)
     s.box.max.set(K[o + 3]! + BLOCK_SLACK, K[o + 4]! + BLOCK_SLACK, K[o + 5]! + BLOCK_SLACK)
-    if (!crosses()) continue
+    if (!crosses()) return
     const end = Math.min(t1, (blk + 1) * TRI_BLOCK)
     for (let t = Math.max(t0, blk * TRI_BLOCK); t < end; t++) test(t)
+  }
+  if (!G) {
+    for (let blk = firstBlock; blk < blockEnd; blk++) readBlock(blk)
+    return
+  }
+  // a group no ray reaches holds no block it reaches: the groups in the order of the blocks, so the hits come in the order the flat read gives
+  for (let g = Math.floor(firstBlock / GROUP_BLOCKS); g * GROUP_BLOCKS < blockEnd; g++) {
+    const o = g * 6
+    s.box.min.set(G[o]! - BLOCK_SLACK, G[o + 1]! - BLOCK_SLACK, G[o + 2]! - BLOCK_SLACK)
+    s.box.max.set(G[o + 3]! + BLOCK_SLACK, G[o + 4]! + BLOCK_SLACK, G[o + 5]! + BLOCK_SLACK)
+    if (!crosses()) continue
+    const last = Math.min(blockEnd, (g + 1) * GROUP_BLOCKS)
+    for (let blk = Math.max(firstBlock, g * GROUP_BLOCKS); blk < last; blk++) readBlock(blk)
   }
 }
 
@@ -338,9 +395,11 @@ function alignedRange(mesh: Mesh): boolean {
  * `raycaster.intersectObjects(objects, false)` of three.js r160, hit for hit (same point, distance, face, object and order), for a list of
  * meshes: the same early outs as `Mesh.raycast` (`passesThreePrologue`) and then the triangles through the index. What the index does not
  * cover (skinned, morphed, several materials, a raycast of its own, a draw range off a triangle boundary) goes through its own `raycast`.
+ * `counts`, when given, adds up what the ray read through the index.
  */
-export function raycastMeshesLikeThree(THREE: Three, raycaster: Raycaster, objects: readonly Object3D[], count = objects.length): IndexedHit[] {
+export function raycastMeshesLikeThree(THREE: Three, raycaster: Raycaster, objects: readonly Object3D[], count = objects.length, counts?: RayReadCounts): IndexedHit[] {
   const out: IndexedHit[] = []
+  scratchOf(THREE).counts = counts
   // the first `count` of `objects`: a caller that asks ray after ray keeps one list and says how much of it this ray reads
   for (let at = 0; at < count; at++) {
     const object = objects[at]!
@@ -348,6 +407,7 @@ export function raycastMeshesLikeThree(THREE: Three, raycaster: Raycaster, objec
     if (!indexable(THREE, object) || !alignedRange(object as Mesh)) object.raycast(raycaster, out as unknown as Intersection[])
     else if (passesThreePrologue(THREE, raycaster, object as Mesh)) intersectTriangles(THREE, raycaster, object as Mesh, out)
   }
+  scratchOf(THREE).counts = undefined
   out.sort((x, y) => x.distance - y.distance)
   return out
 }

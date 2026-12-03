@@ -16,6 +16,11 @@ export interface SurfaceRay {
   readonly origin: Vec3
   readonly direction: Vec3
   readonly maxDistance: number
+  /**
+   * Rays asked in a row while nothing moves (the steps of the smoke of one frame) carry the same number: a body may keep what it worked out for the first of them
+   * (its drawn meshes in world space) and answer the rest from it. Absent: nothing is assumed, every ray reads the body as it is.
+   */
+  readonly pass?: number
   ignored?(part: string): boolean
 }
 

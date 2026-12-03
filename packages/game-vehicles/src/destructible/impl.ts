@@ -35,6 +35,7 @@ import { VehicleVisuals } from './visual'
 import type { PartSink } from './visual'
 import { createVehicleClips } from './clips'
 import { createSurfaceSnapshot } from '../surface-snapshot'
+import type { SurfaceReadCounts } from '../surface-snapshot'
 import { bulletHoleShape } from '../hole-shape'
 import { CABIN_PARTS, cabinPartOf } from '../cabin-part'
 import { createMarkFitter } from './mark-fit'
@@ -83,6 +84,8 @@ export interface VehicleDestructibleOptions {
    * (tests/surface-ray-exact of the fleet compares the two); this is the reference path for those tests, slower by far on a heavy model.
    */
   bruteForceRays?: boolean
+  /** When given, `surfaceRay` adds up here what each ray read (tree walks, meshes, boxes and triangles): the fleet's guard on the cost of the smoke of a fire. */
+  surfaceCounts?: SurfaceReadCounts
 }
 
 /** What the vehicle can do now, from the state of its hidden mechanics. */
@@ -1200,7 +1203,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     surfaceRays.far = ray.maxDistance
     // the vehicle's own node is not checked for visibility (the LOD hides the full model above it; hit tests still read it); the snapshot brings
     // the matrices up to date as `updateWorldMatrix(true, true)` would, composing only what moved since the last ray
-    const hits = options.bruteForceRays ? surfaceRays.intersectObjects([...surfaces.refresh()], false) : surfaces.raycast(surfaceRays)
+    const hits = options.bruteForceRays ? surfaceRays.intersectObjects([...surfaces.refresh()], false) : surfaces.raycast(surfaceRays, ray.pass, options.surfaceCounts)
     for (const h of hits) {
       if (!h.face || !isDrawnSurface(h.object)) continue
       const p = partOfSurface(h.object, c.vehicle.worldToLocal(h.point.clone()))
