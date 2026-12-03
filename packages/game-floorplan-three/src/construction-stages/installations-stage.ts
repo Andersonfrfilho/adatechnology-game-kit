@@ -6,7 +6,8 @@ import type { Aabb } from '../house/solids.js'
 import { BoxBatch } from './box-batch.js'
 import { PUBLIC_SIDEWALK } from '../lot/terrain.js'
 import { SAND_BOX } from '../roof/gutters.js'
-import { SEWER_RUN, sewerBranchOf, sewerCollectorOf, sewerStopsOf } from '@adatechnology/game-floorplan-structure'
+import { sewerNetworkOf } from '@adatechnology/game-floorplan-structure'
+import type { SewerBeam, SewerNetwork } from '@adatechnology/game-floorplan-structure'
 import { FEED_EXIT_Y, FEED_Y, houseFootprint, routingPlanOf } from './installation-routes.js'
 import type { RoutePoint } from './installation-routes.js'
 
@@ -184,7 +185,15 @@ function addSpoil(THREE: Three, parent: THREE_NS.Group, trenches: readonly Trenc
   let excavated = 0, heaped = 0
   // the long trenches choose their side first; what a trench has no room to heap (inside the house, among other holes) is carried to the next with room
   let carried = 0
-  const loaded = trenches.map((trench) => ({ trench, earth: dugVolumeOf(excavationOf(trench)) * SPOIL_BULKING })).sort((a, b) => b.earth - a.earth)
+  const areaOf = (rect: Rect): number => (rect[2] - rect[0]) * (rect[3] - rect[1])
+  const dugFirst = trenches.map((trench) => ({ trench, earth: dugVolumeOf(excavationOf(trench)) * SPOIL_BULKING })).sort((a, b) => b.earth - a.earth)
+  // where trenches cross or join, the ground is dug once: a trench's earth is the share of its rectangle no larger one has dug already
+  const dug: Rect[] = []
+  const loaded = dugFirst.map(({ trench, earth }) => {
+    const fresh = rectMinus(trench.rect, dug).reduce((sum, piece) => sum + areaOf(piece), 0)
+    dug.push(trench.rect)
+    return { trench, earth: earth * (fresh / Math.max(areaOf(trench.rect), 1e-9)) }
+  })
   for (const { trench, earth: own } of loaded) {
     excavated += own
     const earth = own + carried
@@ -424,41 +433,33 @@ function rainLayout(plan: HouseRecord, drains: readonly RainDrain[]): { pieces: 
   return { pieces, trenches, boxes }
 }
 
-/**
- * The sewer runs of the plan's drains: each fixture down into the ground, a branch with its fall to the collector, the collector to the street. On a street with a network the
- * collector ends at the connection's inspection box (`utilities.connections`), where the street's lateral takes it up at the invert the connection declares.
- */
-function sewerLayout(plan: HouseRecord, drains: readonly Drain[]): { pieces: SewerPiece[]; trenches: Trench[]; boxes: SunkBox[] } {
+/** The house's whole sewer as it is drawn (`sewerNetworkOf`): the collector ends at the outlet the plan's connection declares, else in front of the main drain. */
+function sewerNetworkFor(plan: HouseRecord, drains: readonly Drain[]): SewerNetwork {
   const footprint = houseFootprint(routingPlanOf(plan))
   const main = drains.find((d) => d.kind === 'flush') ?? drains[0]!
   const frontV = Math.min(footprint[1] - 1.2, (plan.lot?.rect?.[1] ?? footprint[1] - 1.8) + 0.6)
   const declared = (plan.utilities?.connections ?? []).find((c) => c.network === 'sewer')
   const outlet: readonly [number, number] = declared ? [declared.at[0], declared.at[2]] : [main.u, frontV]
-  const run = sewerCollectorOf({ drains, outlet })!
-  const { collectorU, farV } = run
-  const pieces: SewerPiece[] = []
-  const trenches: Trench[] = []
-  const boxes: SunkBox[] = []
-  const start = SEWER_RUN.start
-  for (const d of drains) {
-    const length = Math.abs(d.u - collectorU)
-    const { bore, fall } = sewerBranchOf({ kind: d.kind, distance: length, bore: d.bore })
-    const end = start - fall * length
-    // a branch as wide as the collector stops at its wall: two pipes of one bore crossing share their surface along the joint
-    const joinU = bore >= SEWER_RUN.bore ? collectorU + Math.sign(d.u - collectorU) * (SEWER_RUN.bore / 2) : collectorU
-    const branch: RoutePoint[] = [[d.u, RISER_TOP, d.v], [d.u, start, d.v], [joinU, end, d.v]]
-    pieces.push({ points: branch, bore })
-    trenches.push(trenchFor(branch[1]!, branch[2]!, bore))
-    if (d.kind === 'shower' || d.kind === 'tap') boxes.push({ u: d.u, v: d.v, size: 0.25, bottom: start - 0.2, yard: false })
-  }
-  const { bendV, length: total } = run
-  const depthAfter = (travelled: number): number => run.top + ((run.end - run.top) * travelled) / Math.max(1e-6, total)
-  const collector: RoutePoint[] = [[collectorU, run.top, farV], [collectorU, depthAfter(farV - bendV), bendV], [outlet[0], run.end, outlet[1]]]
-  for (let i = 1; i < collector.length; i++) trenches.push(trenchFor(collector[i - 1]!, collector[i]!, SEWER_RUN.bore))
-  pieces.push({ points: collector, bore: SEWER_RUN.bore })
-  // the boxes of the run: the building's where the collector leaves the house and turns, those the 25 m spacing asks for, and the street's where the connection declares it
-  for (const stop of sewerStopsOf({ run, outlet })) boxes.push({ u: stop.u, v: stop.v, size: 0.6, bottom: stop.depth - 0.12, yard: true })
-  boxes.push({ u: outlet[0], v: outlet[1], size: 0.6, bottom: run.end - 0.12, yard: true })
+  const parts = (plan as { structure?: { parts?: readonly { id: string; beamKind?: string; aabb: readonly number[]; y0?: number }[] } }).structure?.parts ?? []
+  const beams: SewerBeam[] = parts.flatMap((part) => (part.beamKind === 'ground_beam' && part.y0 !== undefined ? [{ rect: [part.aabb[0]!, part.aabb[1]!, part.aabb[2]!, part.aabb[3]!] as const, underside: part.y0 }] : []))
+  return sewerNetworkOf({ drains, outlet, beams })!
+}
+
+/** The sewer as drawn, for the checks (`validateSewer`): undefined for a plan with no drain. */
+export function houseSewerOf(plan: HouseRecord): SewerNetwork | undefined {
+  const drains = drainsOf(plan)
+  return drains.length ? sewerNetworkFor(plan, drains) : undefined
+}
+
+/**
+ * The sewer runs of the plan's drains: each fixture down into the ground, a branch with its fall to the collector, the collector to the street. On a street with a network the
+ * collector ends at the connection's inspection box (`utilities.connections`), where the street's lateral takes it up at the invert the connection declares.
+ */
+function sewerLayout(plan: HouseRecord, drains: readonly Drain[]): { pieces: SewerPiece[]; trenches: Trench[]; boxes: SunkBox[] } {
+  const network = sewerNetworkFor(plan, drains)
+  const pieces: SewerPiece[] = network.pipes.map((pipe) => ({ points: pipe.role === 'branch' ? [[pipe.points[0]![0], RISER_TOP, pipe.points[0]![2]], ...pipe.points] : pipe.points, bore: pipe.bore }))
+  const trenches: Trench[] = network.pipes.flatMap((pipe) => pipe.points.slice(1).map((to, step) => trenchFor(pipe.points[step]!, to, pipe.bore)))
+  const boxes: SunkBox[] = network.boxes.map(({ u, v, size, bottom, yard }) => ({ u, v, size, bottom, yard }))
   return { pieces, trenches, boxes }
 }
 

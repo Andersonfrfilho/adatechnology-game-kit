@@ -38,6 +38,11 @@ const WET = 0x15181c
 const MUD = 0x4a3321
 const WATER = 0x9cc9ea
 const SHEET = 0.004
+/** The film of wet on the paving lies this far over the ground and the mud of a bed over that, the stream over both (`STREAM_LIFT` of runoff-stream): each layer at least 2 mm clear of the one under it (rule 13). */
+const WET_LIFT = 0.002
+const WET_THICKNESS = 0.001
+const MUD_LIFT = 0.0035
+const MUD_THICKNESS = 0.002
 const LITRES_PER_CUBIC_METRE = 1000
 const PUDDLE_DEPTH = 0.03
 /** The gutter's cross fall to the kerb (sarjeta, about 8 %): its water is a triangle, as deep at the kerb as it is wide times this. */
@@ -166,14 +171,14 @@ export function drawRunoff(THREE: Three, state: RunoffState, params: RunoffDrawP
   const span = count * state.cell
   for (const [z0, z1] of [[params.road[1], params.road[3]], ...params.sidewalkZ]) {
     const plane = new THREE.Mesh(box, paving)
-    plane.scale.set(span, 0.001, z1 - z0)
-    plane.position.set(params.x0 + span / 2, 0.001, (z0 + z1) / 2)
+    plane.scale.set(span, WET_THICKNESS, z1 - z0)
+    plane.position.set(params.x0 + span / 2, WET_LIFT + WET_THICKNESS / 2, (z0 + z1) / 2)
     planes.add(plane)
   }
   const mud = params.beds.map(([x0, z0, x1, z1]) => {
     const mesh = new THREE.Mesh(box, material(MUD, 0))
-    mesh.scale.set(x1 - x0, 0.002, z1 - z0)
-    mesh.position.set((x0 + x1) / 2, 0.003, (z0 + z1) / 2)
+    mesh.scale.set(x1 - x0, MUD_THICKNESS, z1 - z0)
+    mesh.position.set((x0 + x1) / 2, MUD_LIFT + MUD_THICKNESS / 2, (z0 + z1) / 2)
     return mesh
   })
   const puddles = params.inlets.map(([x, z]) => {

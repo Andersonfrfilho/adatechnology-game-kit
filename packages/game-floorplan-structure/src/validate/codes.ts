@@ -34,6 +34,16 @@ export const STRUCTURAL_VIOLATION = {
   UNBONDED_MASONRY: 'UNBONDED_MASONRY',
   /** A plastered brick wall without plaster on both faces. */
   MISSING_PLASTER: 'MISSING_PLASTER',
+  /** An inspection box (or any box that is not a poço de visita) whose floor lies deeper than NBR 8160's 1,00 m, or a poço de visita narrower than 1,20 m. */
+  SEWER_BOX_TOO_DEEP: 'SEWER_BOX_TOO_DEEP',
+  /** A sewer branch whose end is not on the collector's axis (the drawn pipes do not touch). */
+  SEWER_BRANCH_DISCONNECTED: 'SEWER_BRANCH_DISCONNECTED',
+  /** A branch that meets the collector at other than a 45 degree junction in the flow's direction, with no inspection box or poço de visita at the joint (NBR 8160). */
+  SEWER_ILLEGAL_JUNCTION: 'SEWER_ILLEGAL_JUNCTION',
+  /** A sewer stretch that falls less than NBR 8160's minimum (2 % under 100 mm, 1 % from it). */
+  SEWER_FALL_BELOW_MINIMUM: 'SEWER_FALL_BELOW_MINIMUM',
+  /** The collector changes direction with no inspection box there. */
+  SEWER_TURN_WITHOUT_BOX: 'SEWER_TURN_WITHOUT_BOX',
 } as const
 
 export type StructuralViolationCode = (typeof STRUCTURAL_VIOLATION)[keyof typeof STRUCTURAL_VIOLATION]

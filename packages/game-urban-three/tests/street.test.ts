@@ -61,4 +61,56 @@ describe('a street composed from its parts', () => {
     const painted = parking.drawn.root.children.length
     expect(painted).toBeGreaterThan(14 * motoBays.length)
   })
+
+  it('paints no stroke over another on the same layer: the lines, the bays\' words and their runs lie at 2 mm steps (rule 13)', () => {
+    type Quad = { readonly corners: readonly (readonly [number, number])[]; readonly y: number }
+    const quadOf = (mesh: THREE.Mesh): Quad => {
+      const cos = Math.cos(mesh.rotation.y)
+      const sin = Math.sin(mesh.rotation.y)
+      const corners = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([cx, cz]): readonly [number, number] => {
+        const x = (cx * mesh.scale.x) / 2
+        const z = (cz * mesh.scale.z) / 2
+        return [mesh.position.x + x * cos + z * sin, mesh.position.z - x * sin + z * cos]
+      })
+      return { corners, y: mesh.position.y }
+    }
+    const axesOf = (quad: Quad): readonly (readonly [number, number])[] => [0, 1].map((index): readonly [number, number] => [quad.corners[index + 1]![1] - quad.corners[index]![1], quad.corners[index]![0] - quad.corners[index + 1]![0]])
+    const overlaps = (a: Quad, b: Quad): boolean =>
+      [...axesOf(a), ...axesOf(b)].every(([ax, az]) => {
+        const range = (quad: Quad): readonly [number, number] => {
+          const dots = quad.corners.map(([x, z]) => x * ax + z * az)
+          return [Math.min(...dots), Math.max(...dots)]
+        }
+        const [a0, a1] = range(a)
+        const [b0, b1] = range(b)
+        const length = Math.hypot(ax, az)
+        return Math.min(a1, b1) - Math.max(a0, b0) > 1e-4 * length
+      })
+    for (const seed of [1, 4, 9]) {
+      for (const driveways of [[], [{ x0: 40, x1: 43.6, side: 0 as const }], [{ x0: 10, x1: 13.6, side: 1 as const }, { x0: 50, x1: 54, side: 0 as const }]]) {
+        const parking = createStreetParking({ THREE, scene: new THREE.Group(), frame: FRAME, inlets: [[20.5, -5.2]], driveways, seed })
+        const strokes = parking.drawn.root.children.filter((child): child is THREE.Mesh => (child as THREE.Mesh).isMesh === true && (child as THREE.Mesh).geometry.type === 'PlaneGeometry').map(quadOf)
+        expect(strokes.length).toBeGreaterThan(10)
+        const clashes: string[] = []
+        for (let i = 0; i < strokes.length; i++) {
+          for (let j = i + 1; j < strokes.length; j++) if (Math.abs(strokes[i]!.y - strokes[j]!.y) < 0.002 - 1e-9 && overlaps(strokes[i]!, strokes[j]!)) clashes.push(`${i}/${j}`)
+        }
+        expect(clashes, `seed ${seed}, ${driveways.length} driveways`).toEqual([])
+      }
+    }
+  })
+
+  it('lays the film of wet and the mud of a bed at least 2 mm over the ground, each over the one under it (rule 13)', () => {
+    const scene = new THREE.Group()
+    createStreetRunoff({ THREE, scene, frame: FRAME, inlets: [[20.5, -5.2]], downspouts: [], beds: [[4, -7, 7, -6]], wet: { value: 0 }, sky: { value: 1 } })
+    const slabs: { readonly bottom: number; readonly top: number }[] = []
+    scene.traverse((object) => {
+      const mesh = object as THREE.Mesh
+      if (mesh.isMesh && !(mesh as THREE.InstancedMesh).isInstancedMesh && mesh.geometry.type === 'BoxGeometry') slabs.push({ bottom: mesh.position.y - mesh.scale.y / 2, top: mesh.position.y + mesh.scale.y / 2 })
+    })
+    expect(slabs.length).toBeGreaterThan(3)
+    for (const slab of slabs) expect(slab.bottom).toBeGreaterThanOrEqual(0.002 - 1e-9)
+    const [wet, mud] = [slabs[0]!, slabs[slabs.length - 1]!]
+    expect(mud.bottom - wet.top).toBeGreaterThan(0)
+  })
 })

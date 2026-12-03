@@ -2,6 +2,9 @@ import type * as THREE_NS from 'three'
 
 type Three = typeof THREE_NS
 
+/** The gutter's water lies this far over the ground, metres: over the film of wet on the paving (`runoff.ts`) and clear of it by more than 2 mm. */
+const STREAM_LIFT = 0.0045
+
 /** Value noise for the water shaders: a hash and its smoothed lattice, both cheap (no texture). */
 export const WATER_NOISE_GLSL = `
 float rnHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -56,7 +59,7 @@ float rnWander = 1.0 + 0.45 * (rnNoise(vec2(position.x * 2.1, uClock * 0.3)) - 0
 float rnAcrossM = aWater.x * aFrame.x * mix(1.0, rnWander, aFrame.x);
 transformed.z += aFrame.y * rnAcrossM;
 float rnRound = smoothstep(1.0, 0.75, aFrame.x);
-transformed.y = 0.0025 + aWater.y * 0.3 * rnRound - 0.06 * aInlet * smoothstep(0.06, 0.14, rnAcrossM);
+transformed.y = ${STREAM_LIFT} + aWater.y * 0.3 * rnRound - 0.06 * aInlet * smoothstep(0.06, 0.14, rnAcrossM);
 vWater = aWater;
 vFrame = aFrame;
 vInlet = aInlet;

@@ -92,7 +92,15 @@ export const cases: Array<[string, () => Root]> = []
 
 // the street's own pieces: kerbs and bed stones, the parking bays with their cars, the water running along the gutters in the rain
 const STREET_FRAME = { x0: 0, x1: 80, axisZ: 0, halfRoad: 5, sidewalk: 1.8 } as const
-cases.push([`street/kerbs`, () => drawKerbs(THREE_NS, { kerbs: [[0, 0, 30, KERB_WIDTH]], beds: [[4, -2, 7, -1], [14, -2, 17, -1]] }).kerb as unknown as Root])
+cases.push([
+  `street/kerbs`,
+  () => {
+    const { kerb, beds } = drawKerbs(THREE_NS, { kerbs: [[0, 0, 30, KERB_WIDTH]], beds: [[4, -2, 7, -1], [14, -2, 17, -1]] })
+    const group = new THREE_NS.Group()
+    group.add(kerb, beds)
+    return group as unknown as Root
+  },
+])
 cases.push([
   `street/parking`,
   () => {
