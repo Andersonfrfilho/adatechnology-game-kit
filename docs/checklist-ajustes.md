@@ -71,6 +71,8 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 
 ## 7. Higiene e ações com as mãos (1ª pessoa)
 
+- [ ] ⏳ Deitar na cama (casal): em 1ª pessoa aparece uma massa azul imensa na frente da câmera (o próprio corpo/calça visto de dentro); a câmera deitada tem que ver o corpo como os olhos veriam, sem atravessar a malha.
+
 - [ ] ⏳ Lavar a louça: braços tortos.
 - [ ] ⏳ Ensaboar: o sabonete fica no dorso da mão em vez da palma.
 - [ ] ⏳ Lavar as mãos: braços e mãos apontam sempre para o mesmo lado.
