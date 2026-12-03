@@ -1,5 +1,5 @@
 /**
- * Where the driver of a built vehicle is and what the body reaches from there: the driver's seat (the kit's `seats`, role `driver`), the door that seat is
+ * Where the driver of a built vehicle is and what the body reaches from there: the driver's seat (the kit's `seats`, role `driver`, `rider` or `pilot`), the door that seat is
  * entered by, and the steering wheel (the group the kit tags `userData.steeringWheel`, its rim turning about its own x). Everything in the vehicle's
  * group frame (front on +z), so it moves and turns with the vehicle. Nothing here knows who sits: the host's body sits by the seat's hip point and its
  * hands go to the grips this gives.
@@ -133,7 +133,7 @@ type Seat = { id: string; role?: string; hipPoint: readonly [number, number, num
 export function driverStation(THREE: StationThree, built: BuiltVehicle): DriverStation | null {
   const context = built.context as unknown as { seats?: readonly Seat[]; vehicle: Object3D } | null
   const seats = context?.seats ?? []
-  const driver = seats.find((s) => s.role === 'driver') ?? seats.find((s) => s.role === 'rider')
+  const driver = seats.find((s) => s.role === 'driver') ?? seats.find((s) => s.role === 'rider') ?? seats.find((s) => s.role === 'pilot')
   if (!context || !driver) return null
   const group = built.group
   group.updateMatrixWorld(true)

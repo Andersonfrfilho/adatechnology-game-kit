@@ -38,7 +38,7 @@ describe("the driver's place on every vehicle of the fleet", () => {
     const { built, body, station } = setUp(id)
     const seats = (built.context as unknown as { seats: Array<{ role: string }> }).seats
     // a vehicle someone drives or rides has a place for that someone
-    if (!seats.some((s) => s.role === 'driver' || s.role === 'rider')) {
+    if (!seats.some((s) => s.role === 'driver' || s.role === 'rider' || s.role === 'pilot')) {
       expect(station).toBeNull()
       return
     }
