@@ -64,6 +64,7 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 - [ ] ⏳ Geladeira grande: mirando um item lá dentro e apertando U, não aparece a opção de pegar os itens.
 
 - [ ] ⏳ Sofá (poltrona) com muitos tiros: sai a espuma amarela (ficou bom), mas o tecido não mostra nenhum estrago na superfície (furo, rasgo, espuma exposta).
+- [ ] ⏳ Colchões da cama com tiros: nenhum estrago na superfície (mesma falha do sofá: estofado/tecido não marca).
 
 - [ ] ⏳ Lixeira: a animação de esvaziar está ruim e o interior não muda (o lixo continua lá dentro depois de esvaziar).
 
