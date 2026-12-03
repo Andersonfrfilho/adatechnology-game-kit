@@ -29,7 +29,8 @@ export interface StructurePart {
   /** Distance between repeated members (joists, ceiling joists). */
   spacing?: number
   /** `plate` (timber top plate) or `bond_beam` (masonry bond beam). */
-  beamKind?: 'plate' | 'bond_beam'
+  beamKind?: 'plate' | 'bond_beam' | 'ground_beam'
+  exterior?: true
   steps?: number
   door?: string
   /** Slab that is the roof (flat roof). */
