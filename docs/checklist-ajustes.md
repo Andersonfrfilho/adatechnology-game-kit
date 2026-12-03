@@ -3,18 +3,18 @@
 Defeitos que o dono achou testando à mão. Cada item fecha só com PR mergeado, teste que guarda a classe (não só o caso)
 e print em 1ª e 3ª pessoa quando for de animação ou arma na mão. Marque `[x]` e cite o PR.
 
-Legenda: 🔧 em andamento · ⏳ na fila.
+Legenda: 🔧 em andamento · 🟡 mergeado, falta o dono conferir na sala · ⏳ na fila.
 
 ## 1. Pistolas e revólveres (prioridade pedida pelo dono)
 
-- [ ] 🔧 Pistolas (Five-seveN, Desert Eagle e todas): a recarga não puxa o ferrolho.
-- [ ] 🔧 Pistolas: a recarga é "muito reta"; falta arco natural (inclinar, soltar o carregador, trazer o novo do cinto, encaixar, puxar o ferrolho).
-- [ ] 🔧 Revólveres (Colt Python e todos): a mesma mão que segura é a que põe as balas; deve ser a mão de apoio.
-- [ ] 🔧 Revólveres: o tambor não mostra as câmaras vazias nem as balas carregadas na recarga.
-- [ ] 🔧 Revólveres: o tambor não gira no tiro e o cão não se mexe.
-- [ ] 🔧 Revólveres: falta tecla para engatilhar o cão (ação simples).
-- [ ] 🔧 Mira no botão direito: não se vê a mira da arma; o polegar some ao mirar (pistolas e revólveres nesta frente).
-- [ ] 🔧 Falta botão para guardar a pistola no coldre, com animação.
+- [ ] 🟡 Pistolas (Five-seveN, Desert Eagle e todas): a recarga não puxa o ferrolho. Entrou no #757; falta o dono conferir na sala.
+- [ ] 🟡 Pistolas: a recarga é "muito reta"; falta arco natural (inclinar, soltar o carregador, trazer o novo do cinto, encaixar, puxar o ferrolho). Entrou no #757; falta o dono conferir na sala.
+- [ ] 🟡 Revólveres (Colt Python e todos): a mesma mão que segura é a que põe as balas; deve ser a mão de apoio. Entrou no #757; falta o dono conferir na sala.
+- [ ] 🟡 Revólveres: o tambor não mostra as câmaras vazias nem as balas carregadas na recarga. Entrou no #757; falta o dono conferir na sala.
+- [ ] 🟡 Revólveres: o tambor não gira no tiro e o cão não se mexe. Entrou no #757; falta o dono conferir na sala.
+- [ ] 🟡 Revólveres: falta tecla para engatilhar o cão (ação simples). Entrou no #757; falta o dono conferir na sala.
+- [ ] 🔧 Mira no botão direito: não se vê a mira da arma; o polegar some ao mirar (pistolas e revólveres nesta frente). A mira da arma entrou no #757; o polegar ao mirar não foi confirmado.
+- [ ] 🔧 Falta botão para guardar a pistola no coldre, com animação. O botão e a animação entraram no #757; em 1ª pessoa o coldre ainda tem defeito.
 
 ## 2. Outras armas (1ª pessoa)
 
@@ -30,7 +30,7 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 ## 3. Explosões, fogo e fumaça
 
 - [ ] 🔧 Explodir o carro trava o jogo: tanque explode e o quadro cai a 5–9 fps por ~2,5 s e fica em 14–25 fps por ~25 s (log `test-room-log (1).ndjson`, t = 426 s). #758 levou o pico a ~16 fps e a fumaça a ~59 fps; a meta é 60 fps também no pico. O PR da peça que só mexeu tirou a refeitura do trimesh no Jolt: o pico foi de 9 a 20 fps na mesma máquina. Ainda falta o resto do pico: raios de confinamento das partículas (~33 %), o passo do Jolt (~15 %), o `prepare` (~16 %) e o desenho (~13 %).
-- [ ] 🔧 Explosão no chão: a cratera abre, mas os destroços (placas grandes, chatas, de cinza uniforme escuro e bege-claro) caem e ficam deitados por cima do buraco, escondendo-o. Também não têm a cor nem a textura do material de onde saíram (grama, terra, asfalto). O buraco tem de continuar visível: destroço pequeno, do material certo, espalhado em volta e na borda, sem tampar a cratera. Print do dono: `Screenshot_20261202_214104.png`.
+- [ ] 🟡 Explosão no chão: a cratera abre, mas os destroços (placas grandes, chatas, de cinza uniforme escuro e bege-claro) caem e ficam deitados por cima do buraco, escondendo-o. Também não têm a cor nem a textura do material de onde saíram (grama, terra, asfalto). O buraco tem de continuar visível: destroço pequeno, do material certo, espalhado em volta e na borda, sem tampar a cratera. Print do dono: `Screenshot_20261202_214104.png`. Corrigido na raiz no #766 (destroço de até 14 cm, cor da camada do chão, fora do buraco; guarda de todos os chãos × cargas no CI; print da sala no PR). Falta o dono conferir.
 - [ ] ⏳ Míssil na água explode na superfície em vez de entrar.
 - [ ] ⏳ Fogo da explosão do míssil dura demais e pisca, alternando por um segundo.
 - [ ] ⏳ Som do fogo: começa razoável e, depois de um tempo, troca do nada para um som pior.
@@ -39,15 +39,16 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 
 ## 4. Veículos (Sedã médio e conferir a frota)
 
-- [ ] ⏳ Entrar no carro não funcionou.
-- [ ] ⏳ Porta com camadas sobrepostas; lateral interna da porta feia.
-- [ ] ⏳ Curva do para-lama do pneu com cor cinza na frente.
-- [ ] ⏳ Vidro traseiro curvado errado; para-brisa da frente com partes transparentes e borrachas cruzando o vidro.
+- [ ] 🟡 Entrar no carro não funcionou. Entrou no #760 (banco do motorista no item do veículo da sala). Falta o dono conferir.
+- [ ] 🔧 Porta com camadas sobrepostas; lateral interna da porta feia. Corrigido no #764 (em revisão).
+- [ ] 🔧 Curva do para-lama do pneu com cor cinza na frente. Corrigido no #764 (em revisão).
+- [ ] 🔧 Vidro traseiro curvado errado; para-brisa da frente com partes transparentes e borrachas cruzando o vidro. Limpador cruzando o vidro corrigido no #764; vidro traseiro ainda não confirmado.
 - [ ] ⏳ Porta-malas com uma peça no meio do vão.
-- [ ] ⏳ Rodas aparecendo dentro, no banco de trás.
+- [ ] 🔧 Rodas aparecendo dentro, no banco de trás. Em andamento (banco traseiro/engate, PR próprio).
 - [ ] ⏳ Para-choque traseiro oco, mostrando a lateral.
 - [ ] ⏳ Antena do rádio solta no ar.
-- [ ] ⏳ Engate e peças do para-choque traseiro mal encaixados.
+- [ ] 🔧 Engate e peças do para-choque traseiro mal encaixados. Em andamento (banco traseiro/engate, PR próprio).
+- [ ] ⏳ Carro na sala (main de 2026-12-03, depois do #767): a porta lateral não abre e os tiros atravessam o carro. Ponto novo, achado pelo dono ao testar a main atualizada.
 
 ## 5. Cidade e objetos
 
