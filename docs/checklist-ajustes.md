@@ -1,0 +1,93 @@
+# Checklist de ajustes da sala de teste
+
+Defeitos que o dono achou testando à mão. Cada item fecha só com PR mergeado, teste que guarda a classe (não só o caso)
+e print em 1ª e 3ª pessoa quando for de animação ou arma na mão. Marque `[x]` e cite o PR.
+
+Legenda: 🔧 em andamento · ⏳ na fila.
+
+## 1. Pistolas e revólveres (prioridade pedida pelo dono)
+
+- [ ] 🔧 Pistolas (Five-seveN, Desert Eagle e todas): a recarga não puxa o ferrolho.
+- [ ] 🔧 Pistolas: a recarga é "muito reta"; falta arco natural (inclinar, soltar o carregador, trazer o novo do cinto, encaixar, puxar o ferrolho).
+- [ ] 🔧 Revólveres (Colt Python e todos): a mesma mão que segura é a que põe as balas; deve ser a mão de apoio.
+- [ ] 🔧 Revólveres: o tambor não mostra as câmaras vazias nem as balas carregadas na recarga.
+- [ ] 🔧 Revólveres: o tambor não gira no tiro e o cão não se mexe.
+- [ ] 🔧 Revólveres: falta tecla para engatilhar o cão (ação simples).
+- [ ] 🔧 Mira no botão direito: não se vê a mira da arma; o polegar some ao mirar (pistolas e revólveres nesta frente).
+- [ ] 🔧 Falta botão para guardar a pistola no coldre, com animação.
+
+## 2. Outras armas (1ª pessoa)
+
+- [ ] ⏳ Armas longas: o mesmo botão leva a arma às costas pela bandoleira, com animação; sem bandoleira, solta a arma.
+- [ ] ⏳ Mira no botão direito em todas as outras armas: a mira da arma não aparece.
+- [ ] ⏳ Calibre 12 (CBC Pump): na recarga as duas mãos somem por um momento.
+- [ ] ⏳ Calibre 12: ponto da mira solto no ar.
+- [ ] ⏳ Lança-foguete (e todos os lançadores): o míssil não deixa rastro de fumaça, nem mirando para o céu nem atirando reto.
+- [ ] ⏳ Martelo com o cabo curvado.
+- [ ] ⏳ Machado com a lâmina no ar, fora da mão; conferir o cutelo também.
+- [ ] ⏳ Faltam ícones de armas na barra (martelo, machado e cutelo aparecem como barra genérica).
+
+## 3. Explosões, fogo e fumaça
+
+- [ ] 🔧 Explodir o carro trava o jogo: tanque explode e o quadro cai a 5–9 fps por ~2,5 s e fica em 14–25 fps por ~25 s (log `test-room-log (1).ndjson`, t = 426 s).
+- [ ] ⏳ Míssil na água explode na superfície em vez de entrar.
+- [ ] ⏳ Fogo da explosão do míssil dura demais e pisca, alternando por um segundo.
+- [ ] ⏳ Som do fogo: começa razoável e, depois de um tempo, troca do nada para um som pior.
+- [ ] ⏳ Fogo e fumaça do carro diferentes do fogo e da fumaça do MDF (devem seguir o mesmo SDK, variando por material).
+- [ ] ⏳ Estante queimada deixa círculos pretos redondos e chapados no chão.
+
+## 4. Veículos (Sedã médio e conferir a frota)
+
+- [ ] ⏳ Entrar no carro não funcionou.
+- [ ] ⏳ Porta com camadas sobrepostas; lateral interna da porta feia.
+- [ ] ⏳ Curva do para-lama do pneu com cor cinza na frente.
+- [ ] ⏳ Vidro traseiro curvado errado; para-brisa da frente com partes transparentes e borrachas cruzando o vidro.
+- [ ] ⏳ Porta-malas com uma peça no meio do vão.
+- [ ] ⏳ Rodas aparecendo dentro, no banco de trás.
+- [ ] ⏳ Para-choque traseiro oco, mostrando a lateral.
+- [ ] ⏳ Antena do rádio solta no ar.
+- [ ] ⏳ Engate e peças do para-choque traseiro mal encaixados.
+
+## 5. Cidade e objetos
+
+- [ ] ⏳ Poste (já "corrigido" em #570, #645, #654, #656, #659, #681, #709 e #724 e ainda errado: só fecha com print da sala de teste no PR): os estragos viram círculos chapados em vez de furo, lasca e concreto exposto; ao ser destruído, a parte de cima com a luminária fica flutuando no ar; marcas de tiro e lascas parecem manchas chapadas; peças (isoladores azuis, vergalhão) soltas no chão; fio pendurado sem ligação.
+- [ ] ⏳ Máquina de lavar: não faz barulho nem animação de lavar.
+- [ ] ⏳ Máquina de lavar: a porta não tem profundidade (aro e vidro chapados, abertura com bordas erradas).
+
+- [ ] ⏳ Casinha do cachorro destruída: telhado e paredes ficam em pé sobre partes já destruídas em vez de cair.
+- [ ] ⏳ Despensa destruída: os itens que estavam dentro ficam flutuando.
+- [ ] ⏳ Guarda-roupa destruído: roupas, cabides e caixas ficam flutuando sem o móvel.
+- [ ] ⏳ Pia destruída: sobra uma base fina sem apoio de pé segurando a torneira (a torneira só cai depois de destruir essa base).
+- [ ] ⏳ Fogão: tiro na porta do forno deixa a porta toda branca.
+- [ ] ⏳ TV ligada: a imagem é uma camada à frente da tela, que não quebra com tiro.
+- [ ] ⏳ Máquina de lavar com tiro: não é oca e as marcas não parecem tiros.
+- [ ] ⏳ Geladeira grande: mirando um item lá dentro e apertando U, não aparece a opção de pegar os itens.
+
+- [ ] ⏳ Sofá (poltrona) com muitos tiros: sai a espuma amarela (ficou bom), mas o tecido não mostra nenhum estrago na superfície (furo, rasgo, espuma exposta).
+- [ ] ⏳ Colchões da cama com tiros: nenhum estrago na superfície (mesma falha do sofá: estofado/tecido não marca).
+
+- [ ] ⏳ Lixeira: a animação de esvaziar está ruim e o interior não muda (o lixo continua lá dentro depois de esvaziar).
+
+## 6. Comandos
+
+- [ ] ⏳ F1 deve listar todos os botões de ação.
+
+## 6b. Desempenho
+
+- [ ] ⏳ Sala `?area=house_complete` (log `test-room-log (2).ndjson`, Intel ARL): 15–33 fps (mediana 21) por 3,5 min seguidos com a cena parada — 4.299 corpos e só 4 ativos, 151 partículas, 606 marcas, 163 draw calls, 37,5 mil triângulos. O custo é `room.simulate` (≈27 s somados nos quadros lentos) e o desenho (`room.render` + `render.main`, ≈28 s). Corpo dormindo não deveria custar simulação.
+- [ ] ⏳ Memória da página em 1,29 GB no fim da sessão (`heapMB`): conferir vazamento.
+- [ ] ⏳ O log guarda só as últimas 5.000 linhas: a sessão de 29 min chegou só com os últimos 3,5 min. O log baixado deve ter a sessão inteira (ou resumir as linhas de desempenho repetidas) e avisar quando cortou.
+
+## 7. Higiene e ações com as mãos (1ª pessoa)
+
+- [ ] ⏳ Deitar na cama (casal): em 1ª pessoa aparece uma massa azul imensa na frente da câmera (o próprio corpo/calça visto de dentro); a câmera deitada tem que ver o corpo como os olhos veriam, sem atravessar a malha.
+
+- [ ] ⏳ Lavar a louça: braços tortos.
+- [ ] ⏳ Ensaboar: o sabonete fica no dorso da mão em vez da palma.
+- [ ] ⏳ Lavar as mãos: braços e mãos apontam sempre para o mesmo lado.
+- [ ] ⏳ Escovar os dentes: a escova atravessa o dorso da mão.
+- [ ] ⏳ Braço aparece cortado na base da tela (manga termina num corte reto).
+- [ ] ⏳ Pegar algo na geladeira ou no armário: o braço sai do ombro e aparece solto, cortado, dentro do móvel.
+- [ ] ⏳ Beber água com a mão: não aparece água na mão.
+- [ ] ⏳ Chuveiro: ao desligar, o registro gira para o lado certo e a mão gira para o lado errado.
+- [ ] ⏳ Shampoo na mão debaixo do chuveiro: o E não oferece usar o shampoo. Vale para todo item que tem uso no lugar onde o jogador está (oferecer a ação de contexto).
