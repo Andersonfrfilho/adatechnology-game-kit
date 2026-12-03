@@ -445,7 +445,7 @@ com no máximo 64 pontos por `reducePoints` (que sempre inclui o extremo de cada
   triângulo) e **não estica o casco do corpo**. A peça que já é própria (retrovisor, farol, motor: peça sólida) segue com o casco dela.
   O K2 vale por casco, contra os vértices de que ele saiu: o extremo da peça continua o desenhado.
 - **Divisão adaptativa** (`hull-plan.ts`): cada pedaço começa com um casco; enquanto algum casco ainda flutua mais que o **nível do
-  modelo** (K3 local: amostras das faces do casco, a no máximo 25 cm umas das outras, sem nenhum triângulo desenhado do pedaço a menos de 5 cm, `hull-excess.ts`; o nível nunca
+  modelo** (K3 local: amostras das faces do casco, a 25 cm umas das outras até arestas de 1,5 m e no máximo 6 passos por aresta, sem nenhum triângulo desenhado do pedaço a menos de 5 cm, `hull-excess.ts`; o nível nunca
   é menor que 40 cm²), o que mais flutua (empate: o primeiro da lista) primeiro devolve as saliências que o esticam e depois é cortado ao
   meio da caixa dos centros dos triângulos, no eixo cujas duas metades somam a menor caixa ou no maior lado, **o que deixar as metades
   flutuando menos** (`cutsOf`), até nenhum
