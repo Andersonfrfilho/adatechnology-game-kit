@@ -22,5 +22,8 @@ export function withWallThickness<T>(thickness: number, fn: () => T): T {
   }
 }
 
-/** How far the walls reach into `room`: the house's walls for a room of the house, the lot's for an outdoor zone (bounded by the lot's walls and paths). */
-export const roomMargin = (room: Pick<Room, 'outdoor'>): number => (room.outdoor ? WALL_THICKNESS / 2 : wallMargin())
+/**
+ * How far the walls reach into `room`: the house's walls for a room of the house; for an outdoor zone the thicker of the lot's walls and the house's,
+ * since a zone is bounded by both (a yard item backed on the house stays off its face).
+ */
+export const roomMargin = (room: Pick<Room, 'outdoor'>): number => (room.outdoor ? Math.max(WALL_THICKNESS, active) / 2 : wallMargin())
