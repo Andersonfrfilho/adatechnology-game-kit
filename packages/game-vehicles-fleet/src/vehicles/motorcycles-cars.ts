@@ -5,7 +5,7 @@ import { DIVISION_HALF, divisionSpan, doorEdgesOf, doorGlassSplits, seamOnDoorEd
 import type { BufferGeometry, ColorRepresentation, Material, Mesh, MeshStandardMaterial, Object3D, Vector2, Vector3 } from 'three'
 import type { AlongU, BodyOptions, CreaseOptions, SampledGrid, SideGrid, SideGridSpec, SloftOptions, CarDetailCtx, CarDetailKit, CarWarp, FleetCarSpec, LidPoint, CarGreenhouse, GridSpec, OutlineSpec, SkinSpec, SkinVertex, Surf, SurfGrid, SurfHit } from './surface-types'
 import type { FleetContext } from '../context'
-import { WIPER_FOOT, WIPER_LIFT, WIPER_REACH, WIPER_RISE, tagWiper } from './moving-parts'
+import { WIPER_FOOT, WIPER_LIFT, WIPER_REACH, WIPER_RISE, tagWiper, wiperReachOn } from './moving-parts'
 import { FIN_BASE_HALF_LENGTH, FIN_BASE_HALF_WIDTH, FIN_BASE_INTO_FIN, FIN_BASE_SEGMENTS, markRoofMount, roofBase, roofTopOf } from './roof-mount'
 import type { RoofTop } from './roof-mount'
 
@@ -1304,7 +1304,7 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     ;[-0.28, 0.22].forEach(function (z, index) {
       const spindle = new V3(wq.b[0], wq.b[1], z).addScaledVector(along, WIPER_FOOT).addScaledVector(normal, WIPER_LIFT)
       const tip = spindle.clone().addScaledVector(along, WIPER_RISE)
-      tip.z -= WIPER_REACH
+      tip.z -= wiperReachOn(wq, z, WIPER_REACH)
       const blade = c.rod(spindle, tip, 0.009, MT.trim)
       // its spindle turns about the windshield's normal, so the arm sweeps on the glass
       tagWiper({ context: c as Parameters<typeof tagWiper>[0]['context'], parts: [blade], spindle, normal, index })

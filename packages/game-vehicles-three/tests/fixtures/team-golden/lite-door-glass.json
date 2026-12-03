@@ -11,7 +11,7 @@
    "trim": {
     "vertices": 12864,
     "indices": 19242,
-    "hash": "a511c201"
+    "hash": "43ba8c1"
    },
    "metal": {
     "vertices": 3513,
@@ -449,7 +449,7 @@
    "trim": {
     "vertices": 12814,
     "indices": 18870,
-    "hash": "5f06cf29"
+    "hash": "e79d98a1"
    },
    "metal": {
     "vertices": 3888,

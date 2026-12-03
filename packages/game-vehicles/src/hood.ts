@@ -24,8 +24,10 @@ export type EngineBaySpec = {
 const HOOD_LIFT = 0.008
 /** How much narrower and shorter than its opening a hood is by default, metres (both gaps together). */
 const HOOD_GAP = 0.022
-/** A strut tower shorter than this over its wheel arch is not drawn (m). */
+/** A strut tower rises at least this over its wheel arch's crown (m): its foot is welded to the arch, its top carries the strut's three bolts. */
 const STRUT_TOWER_LEAST = 0.04
+/** Kept between a strut tower's bolts and the closed hood above them (m). */
+const STRUT_TOWER_HOOD_GAP = 0.03
 
 export function installHood(kit: Kit) {
   const THREE = kit.THREE
@@ -176,13 +178,13 @@ export function installHood(kit: Kit) {
     if (o.axle != null && o.axle > x0 && o.axle < x1)
       [1, -1].forEach(function (s) {
         // the painted tower stands on the wheel arch's crown: below it is the lined wheel well, where paint would show from outside
-        const towerTop = fl + H * 0.7,
-          towerFoot = Math.max(fl, archCrownAt(c, o.axle!) ?? fl)
-        if (towerTop - towerFoot > STRUT_TOWER_LEAST)
-          c.cylinder(0.09, 0.12, towerTop - towerFoot, paint, o.axle, (towerTop + towerFoot) / 2, s * (zw - 0.12), null, { seg: 16 })
+        // where the arch's crown stands high in the bay, the tower rises from it and its bolts stay on its top, under the hood
+        const towerFoot = Math.max(fl, archCrownAt(c, o.axle!) ?? fl),
+          towerTop = Math.min(fl + H - STRUT_TOWER_HOOD_GAP, Math.max(fl + H * 0.7, towerFoot + STRUT_TOWER_LEAST))
+        c.cylinder(0.09, 0.12, towerTop - towerFoot, paint, o.axle, (towerTop + towerFoot) / 2, s * (zw - 0.12), null, { seg: 16 })
         for (let k = 0; k < 3; k++) {
           const a = (k / 3) * PI * 2
-          c.cylinder(0.012, 0.012, 0.02, MATERIALS.steel, o.axle! + Math.cos(a) * 0.055, fl + H * 0.7 + 0.01, s * (zw - 0.12) + Math.sin(a) * 0.055)
+          c.cylinder(0.012, 0.012, 0.02, MATERIALS.steel, o.axle! + Math.cos(a) * 0.055, towerTop + 0.01, s * (zw - 0.12) + Math.sin(a) * 0.055)
         }
       })
     function reservoir(x: number, y: number, z: number, w: number, h: number, d: number, shell: MeshStandardMaterial, liq: MeshStandardMaterial, cap: MeshStandardMaterial) {

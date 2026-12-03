@@ -13,6 +13,8 @@ const MOST_INTO_GLASS = 0.002
 const HIGHEST_ON_PANE = 0.25
 /** The windshield is one plane: none of its points further from the plane the wiper turns on than this (m). */
 const PANE_FLAT = 0.004
+/** Nor wider than its pane: no point of it further across than the glass is at that height, more than this (m); past it the arm lies on the pillar. */
+const MOST_PAST_SIDE = 0.005
 
 type Wiper = { readonly part: THREE.Object3D; readonly tag: WiperTag }
 
@@ -50,6 +52,10 @@ describe('a parked wiper lies at the foot of its windshield, on the glass', () =
     const foot = Math.min(...heights),
       span = Math.max(...heights) - foot
     const flat = Math.max(...glass.map((p) => Math.abs(p.clone().sub(centre).dot(normal))))
+    // the pane's half width at its foot and at its top, measured on its own points: in between it is a straight side
+    const halfNear = (share: number): number => Math.max(...glass.filter((p) => Math.abs((p.dot(up) - foot) / span - share) < 0.05).map((p) => Math.abs(p.z)))
+    const halfFoot = halfNear(0),
+      halfTop = halfNear(1)
     expect(flat, `${id}: the windshield is not one plane`).toBeLessThan(PANE_FLAT)
     for (const { part, tag } of wipers) {
       const points = pointsOf(part, into)
@@ -59,6 +65,8 @@ describe('a parked wiper lies at the foot of its windshield, on the glass', () =
       expect(Math.max(...off), `${where} stands off the glass`).toBeLessThanOrEqual(MOST_OFF_GLASS)
       expect(Math.min(...off), `${where} sinks into the glass`).toBeGreaterThanOrEqual(-MOST_INTO_GLASS)
       expect(high, `${where} climbs across the pane`).toBeLessThanOrEqual(HIGHEST_ON_PANE)
+      const past = Math.max(...points.map((p) => Math.abs(p.z) - (halfFoot + (halfTop - halfFoot) * ((p.dot(up) - foot) / span))))
+      expect(past, `${where} reaches past the side of the pane`).toBeLessThanOrEqual(MOST_PAST_SIDE)
     }
   })
 })

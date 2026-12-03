@@ -4,7 +4,7 @@ import type { LabelArgument, SceneNode, TumbleSpec, VehicleContext, VehicleKit, 
 import { DIVISION_HALF, divisionSpan, doorEdgesOf, doorGlassSplits, seamOnDoorEdge, splitSidePolys } from '@adatechnology/game-vehicles'
 import type { FleetContext } from '../context'
 import { SHUT_LINE_RADIUS, markFinishDetail, shutLinePoints } from '@adatechnology/game-vehicles'
-import { WIPER_FOOT, WIPER_LIFT, WIPER_REACH, WIPER_RISE, markSunroof, tagWiper } from './moving-parts'
+import { WIPER_FOOT, WIPER_LIFT, WIPER_REACH, WIPER_RISE, markSunroof, tagWiper, wiperReachOn } from './moving-parts'
 import { FIN_BASE_HALF_LENGTH, FIN_BASE_HALF_WIDTH, FIN_BASE_INTO_FIN, FIN_BASE_SEGMENTS, markRoofMount, roofBase, roofTopOf } from './roof-mount'
 import type { RoofTop } from './roof-mount'
 import { CREASE_FOLD_AT, CREASE_FOLD_FADE, CREASE_FOLD_LIFT, CREASE_FOLD_SINK, bodySide, creaseHeightAt, markRaised } from './side-design'
@@ -13,6 +13,8 @@ import { CREASE_FOLD_AT, CREASE_FOLD_FADE, CREASE_FOLD_LIFT, CREASE_FOLD_SINK, b
 const SINGLE_WIPER_REACH = 0.5
 /** The height of a wiper spindle's nut over the glass (m): it covers the arm's foot. */
 const WIPER_NUT = 0.026
+/** Between the nut's bottom cap and the glass (m): the glass is drawn on both sides, so a cap on its plane faces the same way as its inner face and flickers. */
+const WIPER_NUT_GAP = 0.002
 
 /* Cars added after the first batch (cars group). Uses only the kit API.
    Small hatch, compact hatches, sedan and muscle coupe (parody names).
@@ -1223,10 +1225,10 @@ export function installCarsExtra(fx: FleetContext): void {
     ).forEach(function (q, index) {
       const p0 = wFoot.clone().setZ(q[0]).addScaledVector(wn, WIPER_LIFT),
         p1 = p0.clone().addScaledVector(wd, WIPER_RISE)
-      p1.z -= q[1]
+      p1.z -= wiperReachOn(wq, q[0], q[1])
       const blade = c.rod(p0, p1, 0.009, MT.trim)
       // the spindle's nut stands on the glass, along its normal
-      const nut = new V3(wq.b[0], wq.b[1], q[0]).addScaledVector(wd, WIPER_FOOT).addScaledVector(wn, WIPER_NUT / 2)
+      const nut = new V3(wq.b[0], wq.b[1], q[0]).addScaledVector(wd, WIPER_FOOT).addScaledVector(wn, WIPER_NUT / 2 + WIPER_NUT_GAP)
       const cap = c.cylinder(0.018, 0.018, WIPER_NUT, MT.trim, nut.x, nut.y, nut.z)
       cap.quaternion.setFromUnitVectors(new V3(0, 1, 0), wn)
       tagWiper({ context: c as Parameters<typeof tagWiper>[0]['context'], parts: [blade, cap], spindle: p0, normal: wn, index })

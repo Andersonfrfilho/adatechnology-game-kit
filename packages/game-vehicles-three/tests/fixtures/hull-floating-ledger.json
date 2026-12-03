@@ -80,7 +80,7 @@
     "side": 673
   },
   "compact_hatch": {
-    "above": 1727,
+    "above": 1728,
     "below": 4078,
     "side": 1312
   },
@@ -120,12 +120,12 @@
     "side": 1336
   },
   "entry_hatch": {
-    "above": 702,
+    "above": 715,
     "below": 3260,
-    "side": 959
+    "side": 964
   },
   "family_hatch": {
-    "above": 1609,
+    "above": 1610,
     "below": 5231,
     "side": 1338
   },
@@ -146,8 +146,8 @@
   },
   "highway_police_sedan": {
     "above": 2553,
-    "below": 5209,
-    "side": 1585
+    "below": 5333,
+    "side": 1586
   },
   "hybrid_suv": {
     "above": 3377,
@@ -186,8 +186,8 @@
   },
   "midsize_sedan": {
     "above": 1051,
-    "below": 4157,
-    "side": 993
+    "below": 4327,
+    "side": 1003
   },
   "midsize_suv": {
     "above": 2972,
@@ -221,8 +221,8 @@
   },
   "police_sedan": {
     "above": 2549,
-    "below": 5222,
-    "side": 1543
+    "below": 5346,
+    "side": 1544
   },
   "quad_bike": {
     "above": 1033,
@@ -245,7 +245,7 @@
     "side": 5609
   },
   "rideshare_hatch": {
-    "above": 2341,
+    "above": 2342,
     "below": 5545,
     "side": 1727
   },
@@ -335,7 +335,7 @@
     "side": 3424
   },
   "turbo_hatch": {
-    "above": 2409,
+    "above": 2411,
     "below": 5794,
     "side": 1686
   },
