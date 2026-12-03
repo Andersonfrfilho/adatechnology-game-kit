@@ -33,8 +33,15 @@ export type LidRegion = {
   readonly wall?: boolean
 }
 
-/** The luggage space under a lid: a box open at the top, inside the body. */
-export type LidBay = { readonly x0: number; readonly x1: number; readonly floor: number; readonly top: number; readonly halfWidth: number }
+/**
+ * The rear edge of the opening of a rear leaf (a trunk lid, a tailgate, a panel), where the leaf takes the rear face down below the top of the
+ * tub: the tub's rear wall stops at its height between the seam's uprights and a sill reaches back to the rear skin (`back`, inside it), so no
+ * wall of the tub stands up in the opening.
+ */
+export type TrunkLip = { readonly y: number; readonly halfWidth: number; readonly back: number }
+
+/** The luggage space under a lid: a box open at the top, inside the body, and the sill at the rear of its opening when it has one. */
+export type LidBay = { readonly x0: number; readonly x1: number; readonly floor: number; readonly top: number; readonly halfWidth: number; readonly lip?: TrunkLip }
 
 export type LidOpening = {
   readonly kind: LidKind
@@ -125,6 +132,13 @@ const BED_META_INSET = 0.05
 /** The bay: its floor over the ground clearance, and how far inside the skin its walls and its top stay, metres. */
 const BAY_FLOOR_OVER_CLEARANCE = 0.12
 const BAY_INSIDE_SKIN = 0.06
+/** The sill of a rear opening: the least height of opening over it for one to be drawn, and how far inside the skin it ends, metres. */
+const LIP_MIN_RISE = 0.05
+/** A lip less than this over the tub's floor is the floor's own edge, metres. */
+const LIP_MIN_DEPTH = 0.05
+const LIP_INSIDE_SKIN = 0.03
+/** The height over the sill the seal takes, read inside the side skin with it, metres. */
+const LIP_SEAL_ROOM = 0.03
 const BAY_UNDER_DECK = 0.04
 const BAY_MIN = 0.12
 const BAY_RIM_UNDER_EDGE = 0.12
@@ -237,6 +251,32 @@ function bayOf(input: LidOpeningInput, span: { x1: number; top: number; halfWidt
   return { x0, x1, floor, top, halfWidth: half }
 }
 
+type LipParams = { readonly skin: SkinProbe; readonly tub: LidBay; readonly bottom: number; readonly halfWidth: number }
+
+/** The lip of the opening (`TrunkLip`), or nothing when the leaf does not reach below the tub's top or no skin is found behind the tub. */
+function lipOf({ skin, tub, bottom, halfWidth }: LipParams): { lip?: TrunkLip } {
+  const y = Math.max(bottom, tub.floor)
+  let half = Math.min(halfWidth, tub.halfWidth)
+  if (tub.top - y < LIP_MIN_RISE || half <= 0) return {}
+  // a leaf that comes down to the floor takes the whole rear of the tub: no sill, the seal lies on the floor's rear edge
+  if (y - tub.floor < LIP_MIN_DEPTH) return { lip: { y: tub.floor, halfWidth: half, back: tub.x0 } }
+  // the sill reaches back to inside the rear skin, at the middle and at both uprights (a rounded tail is further forward at its corners), under
+  // the seal too
+  let back = -Infinity
+  for (const h of [y, y + LIP_SEAL_ROOM]) {
+    for (const z of [0, half, -half]) {
+      const rear = skin.rear(h, z)
+      if (rear === null) return {}
+      back = Math.max(back, rear + LIP_INSIDE_SKIN)
+    }
+  }
+  if (back >= tub.x0) return {}
+  // and inside the side skin all the way (a tail narrows as it rounds off)
+  for (const x of [back, (back + tub.x0) / 2, tub.x0]) for (const h of [y, y + LIP_SEAL_ROOM]) half = Math.min(half, (skin.side(x, h) ?? -Infinity) - LIP_INSIDE_SKIN)
+  if (half <= 0) return {}
+  return { lip: { y, halfWidth: half, back } }
+}
+
 /** The leaf a lid zone opens (see the file's header). */
 export function lidOpeningOf(input: LidOpeningInput): LidOpening {
   const { box, skin } = input
@@ -268,7 +308,8 @@ export function lidOpeningOf(input: LidOpeningInput): LidOpening {
       return Math.min(rearPart, topPart)
     }
     const hingeY = skin.top(xFront - DECK_EDGE_GAP, 0) ?? box.y1 - PANEL_HINGE_INSET
-    const bay = bayOf(input, { x1: xFront - BAY_BEHIND_HINGE, top: hingeY, halfWidth: topHalf + BAY_PAST_OPENING })
+    const tub = bayOf(input, { x1: xFront - BAY_BEHIND_HINGE, top: hingeY, halfWidth: topHalf + BAY_PAST_OPENING })
+    const bay = tub ? { ...tub, ...lipOf({ skin, tub, bottom: seam.bottom, halfWidth: seam.rearHalf }) } : null
     return { kind: 'trunk', region: { sdf, bounds, outward: LID_OUTWARD }, hinge: { x: xFront, y: hingeY }, openAngle: -TRUNK_LID_OPEN, takesRearGlass: false, bay }
   }
   if (kind === 'tailgate' && input.rearGlass) {
@@ -284,13 +325,15 @@ export function lidOpeningOf(input: LidOpeningInput): LidOpening {
     const upperSdf = outline ? (x: number, y: number, z: number): number => Math.max(polygonSdf(outline, y, z) - GLASS_FRAME, upper.x0 - x, x - upper.x1) : (x: number, y: number, z: number): number => boxSdf(upper, x, y, z)
     const sdf = (x: number, y: number, z: number): number => Math.min(boxSdf(lower, x, y, z), upperSdf(x, y, z))
     // the luggage space goes from the floor to the sill of the window: the cabin is over it
-    const bay = bayOf(input, { x1: input.rearSeatX === undefined ? box.x1 - PANEL_INSET : input.rearSeatX - SEAT_BACK_BEHIND_HIP, top: glass.y0 - BAY_UNDER_DECK, halfWidth: Math.max(half, (glass.z1 - glass.z0) / 2) + BAY_PAST_OPENING })
+    const tub = bayOf(input, { x1: input.rearSeatX === undefined ? box.x1 - PANEL_INSET : input.rearSeatX - SEAT_BACK_BEHIND_HIP, top: glass.y0 - BAY_UNDER_DECK, halfWidth: Math.max(half, (glass.z1 - glass.z0) / 2) + BAY_PAST_OPENING })
+    const bay = tub ? { ...tub, ...lipOf({ skin, tub, bottom, halfWidth: half }) } : null
     return { kind, region: { sdf, bounds, outward: null }, hinge: { x: glass.x1, y: glass.y1 }, openAngle: -TAILGATE_OPEN, takesRearGlass: true, bay }
   }
   // no seam drawn: the panel of the zone, hinged on the skin over its front edge
   const bounds: ZoneBox = { x0: box.x0, x1: box.x1, y0: box.y0 + PANEL_INSET, y1: box.y1 + REGION_OVER_TOP, z0: box.z0 + PANEL_INSET, z1: box.z1 - PANEL_INSET }
   const hingeX = box.x1 - PANEL_HINGE_INSET
   const hingeY = Math.min(box.y1 - PANEL_HINGE_INSET, skin.top(hingeX, cz) ?? Infinity)
-  const bay = bayOf(input, { x1: box.x1 - PANEL_INSET, top: hingeY, halfWidth: (box.z1 - box.z0) / 2 })
+  const tub = bayOf(input, { x1: box.x1 - PANEL_INSET, top: hingeY, halfWidth: (box.z1 - box.z0) / 2 })
+  const bay = tub ? { ...tub, ...lipOf({ skin, tub, bottom: bounds.y0, halfWidth: (bounds.z1 - bounds.z0) / 2 }) } : null
   return { kind: 'panel', region: { sdf: (x, y, z) => boxSdf(bounds, x, y, z), bounds, outward: LID_OUTWARD }, hinge: { x: hingeX, y: hingeY }, openAngle: -TRUNK_LID_OPEN, takesRearGlass: false, bay }
 }

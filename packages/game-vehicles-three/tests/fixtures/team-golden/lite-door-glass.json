@@ -1,6 +1,6 @@
 {
  "hatch:lite": {
-  "triangles": 19319,
+  "triangles": 19359,
   "drawCalls": 6,
   "classes": {
    "paint": {
@@ -14,9 +14,9 @@
     "hash": "2e926387"
    },
    "metal": {
-    "vertices": 3449,
-    "indices": 7641,
-    "hash": "4334430e"
+    "vertices": 3513,
+    "indices": 7761,
+    "hash": "8ecca086"
    },
    "glass": {
     "vertices": 1854,
@@ -438,7 +438,7 @@
   ]
  },
  "seda:lite": {
-  "triangles": 19158,
+  "triangles": 19198,
   "drawCalls": 6,
   "classes": {
    "paint": {
@@ -452,9 +452,9 @@
     "hash": "d1ea1dfc"
    },
    "metal": {
-    "vertices": 3824,
-    "indices": 7773,
-    "hash": "2ea8940"
+    "vertices": 3888,
+    "indices": 7893,
+    "hash": "a320c5f4"
    },
    "glass": {
     "vertices": 1302,
@@ -1282,8 +1282,8 @@
   ]
  },
  "hatch:high": {
-  "triangles": 190076,
-  "drawCalls": 353,
+  "triangles": 190156,
+  "drawCalls": 354,
   "damageables": [
    {
     "material": "metal",

@@ -5,6 +5,8 @@ import { DIVISION_HALF, divisionSpan, doorEdgesOf, doorGlassSplits, seamOnDoorEd
 import type { FleetContext } from '../context'
 import { SHUT_LINE_RADIUS, markFinishDetail, shutLinePoints } from '@adatechnology/game-vehicles'
 import { markSunroof, tagWiper } from './moving-parts'
+import { FIN_BASE_HALF_LENGTH, FIN_BASE_HALF_WIDTH, FIN_BASE_INTO_FIN, FIN_BASE_SEGMENTS, markRoofMount, roofBase, roofTopOf } from './roof-mount'
+import type { RoofTop } from './roof-mount'
 import { CREASE_FOLD_AT, CREASE_FOLD_LIFT, bodySide, creaseHeightAt, markRaised } from './side-design'
 
 /* Cars added after the first batch (cars group). Uses only the kit API.
@@ -939,7 +941,8 @@ export function installCarsExtra(fx: FleetContext): void {
           side: THREE.DoubleSide,
         })
       : null
-    kit.shell(c, { items: ghItems, W: gh.Wg, col: s.col, mat: roofMat, T: T, holes: gHoles, sub: intr ? 0.12 : 0.2 })
+    const roofShell = kit.shell(c, { items: ghItems, W: gh.Wg, col: s.col, mat: roofMat, T: T, holes: gHoles, sub: intr ? 0.12 : 0.2 })
+    const roofTop = roofTopOf({ roof: () => mkSurf(roofShell, gh.Wg), vector: (x, y, z) => new V3(x, y, z), fallback: (x) => roofAt(gh, x) })
     const sealEdges = doorEdgesOf(gh, s.wheels ?? [])
     kit.sideWindows(
       c,
@@ -1056,12 +1059,12 @@ export function installCarsExtra(fx: FleetContext): void {
     const S = mkSurf(lowMesh, W)
     // the hood's gap round its opening, on the body
     if (c.hood && hoodO) hoodGap(c, S, hx0, hx1, zH, gapMaterial(s.col))
-    details(c, s, Wf, S)
+    details(c, s, Wf, { S, roofTop })
     applyWarp(c, Wf)
     return m
   }
 
-  function details(c: VehicleContext, s: ExtraCarSpec, Wf: CarWarp, S: Surf) {
+  function details(c: VehicleContext, s: ExtraCarSpec, Wf: CarWarp, { S, roofTop }: { readonly S: Surf; readonly roofTop: RoofTop }) {
     const m = c.meta,
       W = s.W,
       hw = W / 2,
@@ -1221,10 +1224,14 @@ export function installCarsExtra(fx: FleetContext): void {
       c.roundBox(sl, 0.008, sw, 0.01, PLASTIC, sx, sy + 0.004, 0, { rot: [0, 0, tilt] }).castShadow = false
       markSunroof(c.roundBox(sl + 0.03, 0.012, sw + 0.03, 0.01, MT.tint, sx, sy + 0.013, 0, { rot: [0, 0, tilt] }), sl * 0.85)
     }
-    if (s.fin !== false)
-      c.sphere(0.1, s.roofCol ? c.paint(s.roofCol) : GLOSS, gh.rt + 0.2, roofAt(gh, gh.rt + 0.2) + 0.045, 0, 1.0, 0.45, 0.28, {
-        tl: PI / 2,
-      })
+    if (s.fin !== false) {
+      const finX = gh.rt + 0.2
+      const finBase = roofAt(gh, finX) + 0.045
+      const finMat = s.roofCol ? c.paint(s.roofCol) : GLOSS
+      c.sphere(0.1, finMat, finX, finBase, 0, 1.0, 0.45, 0.28, { tl: PI / 2 })
+      // its base fills down to the drawn roof point by point; a finish detail: the fin over it is what the hull carries
+      markRoofMount(markFinishDetail(c.add(roofBase({ top: roofTop, x: finX, z: 0, halfLength: FIN_BASE_HALF_LENGTH, halfWidth: FIN_BASE_HALF_WIDTH, height: finBase + FIN_BASE_INTO_FIN, vector: (x, y, z) => new V3(x, y, z), geometry: new THREE.CylinderGeometry(1, 1, 1, FIN_BASE_SEGMENTS) }), finMat)))
+    }
     if (s.spoiler)
       c.roundBox(0.2, 0.04, gh.Wg * 0.78, 0.02, s.roofCol ? c.paint(s.roofCol) : paint, gh.rt - 0.02, roofAt(gh, gh.rt) + 0.01, 0, {
         rot: [0, 0, -0.12],
@@ -1239,7 +1246,7 @@ export function installCarsExtra(fx: FleetContext): void {
         c.deform.push(rl)
         ;(m.rails = m.rails || []).push(rl)
         ;[x0 + 0.04, x1 - 0.04].forEach(function (x) {
-          m.rails.push(c.roundBox(0.1, rh - 0.03, 0.04, 0.015, MT.trim, x, roofAt(gh, x) + rh / 2 + 0.015, z, { def: true }))
+          m.rails.push(markRoofMount(c.roundBox(0.1, rh - 0.03, 0.04, 0.015, MT.trim, x, roofAt(gh, x) + rh / 2 + 0.015, z, { def: true })))
         })
       })
     /* wheels (outside the warp; follow the curvature of the side) */

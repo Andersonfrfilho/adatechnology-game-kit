@@ -18,8 +18,10 @@ const objectsOf = (record: GoldenRecord): Record<string, number> => Object.fromE
 // makers do, thin and a little darker than the paint. The door and lid gaps replace the page's bars one for one; the hood's gap on the body is the one
 // object the page did not have, so every state has exactly one object more than the page.
 const HOOD_GAP_OBJECTS = 1
+// 2026-12-03: the page's fin on the roof stood in the air over the roof's curve; a base laid on the drawn roof under it is one more object (roof-mount.ts).
+const FIN_BASE_OBJECTS = 1
 const pageObjectsOf = (record: GoldenRecord): Record<string, number> =>
-  Object.fromEntries(Object.entries(objectsOf(record)).map(([state, n]) => [state, n + HOOD_GAP_OBJECTS]))
+  Object.fromEntries(Object.entries(objectsOf(record)).map(([state, n]) => [state, n + HOOD_GAP_OBJECTS + FIN_BASE_OBJECTS]))
 
 function expectSameScenes(vehicleKey: string, golden: GoldenRecord, sdk: GoldenRecord): void {
   if (!Z_FIGHTING_FIXES.has(vehicleKey)) return assertMatchesGolden(golden, sdk)
