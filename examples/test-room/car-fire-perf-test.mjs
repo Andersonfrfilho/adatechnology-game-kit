@@ -2,14 +2,27 @@
 // explodes; frame times from the page's own requestAnimationFrame in the 2.5 s after the blast (peak) and the 25 s after (long), with the room log's seconds and
 // slow frames. Writes <outDir>/car-fire-<label>.json and, with `shots`, the blast, the fire and the smoke. PROFILE=<ms> records a CPU profile from the flame to
 // the blast + ms. Outside CI (§9); measure with the page rebuilt and the measure lock held.
-// Run: node build.mjs && node car-fire-perf-test.mjs dist/test-room.html <label> shots/car-fire [shots]
+// Run: node build.mjs && node car-fire-perf-test.mjs [page|-] [label] [outDir] [shots]; fails when the tank never goes or the page throws.
 import { createRequire } from 'node:module'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const [page_, label, outDir, shots] = process.argv.slice(2)
-const { chromium } = /** @type {typeof import('playwright')} */ (createRequire(import.meta.url)('playwright'))
+const here = dirname(fileURLToPath(import.meta.url))
+const [pageArg, labelArg, outArg, shots] = process.argv.slice(2)
+// the daily run (tools/gpu/browser-checks.mjs) passes nothing: the page just built, its shots folder
+const page_ = pageArg && pageArg !== '-' ? pageArg : join(here, 'dist/test-room.html')
+const label = labelArg ?? 'daily'
+const outDir = outArg ?? join(here, 'shots/car-fire')
+const load = createRequire(import.meta.url)
+// the daily run hands NODE_PATH to pnpm's playwright-core; a machine with playwright installed uses that
+const { chromium } = /** @type {typeof import('playwright')} */ ((() => {
+  try {
+    return load('playwright')
+  } catch {
+    return load('playwright-core')
+  }
+})())
 mkdirSync(outDir, { recursive: true })
 const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu', '--no-sandbox'] })
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
@@ -84,3 +97,7 @@ const result = await room(`const f = window.__frames, ex = window.__ex
 writeFileSync(join(outDir, `car-fire-${label}.json`), JSON.stringify({ label, gpu, errors, ...result }, null, 1))
 console.log(label, gpu, 'peak', JSON.stringify(result.peak), 'long', JSON.stringify(result.long), 'before', JSON.stringify(result.before), 'errors', errors.length)
 await browser.close()
+if (errors.length > 0) {
+  console.error(`car-fire-perf-test: the page threw: ${errors.join('; ')}`)
+  process.exit(1)
+}
