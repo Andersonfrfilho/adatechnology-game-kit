@@ -14,7 +14,7 @@ import type { Spark } from './pools/sparks'
 import type { MutableVec3, RandomStream } from './random'
 import type { Schedule } from './schedule'
 import type { VfxTrace } from './trace'
-import type { LodBands, ScreenState, VfxLayer, VfxProfile, VfxSideRequest } from './types'
+import type { GroundDebris, LodBands, ScreenState, VfxLayer, VfxProfile, VfxSideRequest } from './types'
 
 export type RandomMode = 'per_event' | 'shared'
 
@@ -56,6 +56,8 @@ export interface VfxCore {
   marklessAt?: (x: number, z: number) => boolean
   /** Ground a blast opens a dirt crater in (`VfxOptions.cratersAt`). */
   cratersAt?: (x: number, z: number) => boolean
+  /** What the host's ground throws where a blast tears it (`VfxOptions.groundDebrisAt`). */
+  groundDebrisAt?: (x: number, z: number) => GroundDebris | undefined
   emit(request: VfxSideRequest): void
   /** The thing what is spawned now is made for (`ExplosionOptions.source` while it goes off): the records take it unless they name their own. */
   source: string | undefined

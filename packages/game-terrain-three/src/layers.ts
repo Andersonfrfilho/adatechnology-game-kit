@@ -8,8 +8,8 @@ const MARK_LIFT = 0.006
 const MARK_REACH = 1.5
 const MARK_TEXTURE_SIZE = 64
 const MARK_DARKEN = 0.85
-/** How a piece of each kind is stretched: a shard is a flake, a splinter a long sliver. */
-const PIECE_SHAPE: Record<TerrainDebrisKind, readonly [number, number, number]> = { clods: [1, 0.85, 1], chips: [1, 0.6, 0.8], shards: [1.3, 0.2, 1], splinters: [0.3, 0.25, 2.4], dust: [1, 0.8, 1], blocks: [1, 0.42, 0.65] }
+/** How a piece of each kind is stretched over a unit icosahedron of its `radius` (drawn sides are `2 * radius * shape`): a shard is a flake, a splinter a long sliver. */
+export const TERRAIN_PIECE_SHAPE: Readonly<Record<TerrainDebrisKind, readonly [number, number, number]>> = { clods: [1, 0.85, 1], chips: [1, 0.6, 0.8], shards: [1.3, 0.2, 1], splinters: [0.3, 0.25, 2.4], dust: [1, 0.8, 1], blocks: [1, 0.42, 0.65] }
 
 /** A pock as an alpha disc: dark in the middle, a broken lighter ring where the surface chipped. */
 function createMarkTexture(THREE: ThreeLib): THREE_NS.DataTexture {
@@ -122,7 +122,7 @@ export function createDebrisLayer(THREE: ThreeLib, terrain: Terrain): { mesh: TH
         // the turn follows the distance travelled, so that a piece at rest stays as it landed
         const travelled = x * 1.7 + z * 1.3 + y
         euler.set(piece.spin[0] * travelled * 0.2 + piece.id, piece.spin[1] * travelled * 0.2, piece.spin[2] * travelled * 0.2)
-        const shape = PIECE_SHAPE[piece.kind]
+        const shape = TERRAIN_PIECE_SHAPE[piece.kind]
         scale.set(shape[0] * piece.radius, shape[1] * piece.radius, shape[2] * piece.radius)
         matrix.compose(position.set(x, y, z), quaternion.setFromEuler(euler), scale)
         mesh.setMatrixAt(count, matrix)

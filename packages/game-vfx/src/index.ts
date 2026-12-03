@@ -42,7 +42,7 @@ export { NO_CUT as SPRITE_NO_CUT, SpriteKindPool } from './sprites/kind-pool'
 export type { KindPoolHost, SpriteSpawnOptions } from './sprites/kind-pool'
 export { SpriteKindSystem } from './sprites/system'
 export type { LandListener, SpriteKindSystemOptions } from './sprites/system'
-export { composeExplosion } from './explosion'
+export { GROUND_PIECE_MAX_SIDE, composeExplosion } from './explosion'
 export type { ExplosionCall } from './explosion'
 export { lehmer, lcg, streamFor } from './random'
 export type { MutableVec3, RandomStream } from './random'
@@ -58,7 +58,7 @@ export type { Schedule } from './schedule'
 export { createScreenState, updateScreen } from './screen'
 export { OrderedPool } from './pool'
 export { SMOKE_COLORS } from './constants'
-export type { Mark, MarkEvent, MarkStore, ScorchMark, DirtMark, RockMark, BloodMark, ScrapeMark } from './marks'
+export type { Mark, MarkEvent, MarkStore, ScorchMark, DirtMark, RockMark, BloodMark, ScrapeMark, GroundRim } from './marks'
 export { SCRAPE_LIMIT } from './marks'
 export type { BlastLight, FireLight, LightGlow, LightPool } from './lights'
 export type { VfxTrace } from './trace'
@@ -78,6 +78,7 @@ export type {
   FireSpec,
   FireBody,
   Follow,
+  GroundDebris,
   LodBands,
   MushroomSpec,
   Rgb,

@@ -15,7 +15,7 @@ import { spawnShock } from './pools/shocks'
 import type { RandomStream, MutableVec3 } from './random'
 import { addFire } from './emitters/fire'
 import { addChunk, addGlow, addPuff, addSpark } from './spawn'
-import type { ExplosionDef, MushroomSpec } from './types'
+import type { ExplosionDef, GroundDebris, MushroomSpec } from './types'
 import { addScaled, createVec3, distanceBetween, normalize } from './vector'
 
 /** Where and how one explosion goes off. */
@@ -46,6 +46,8 @@ interface Context {
   readonly smokeColor: readonly [number, number, number]
   /** Where the camera is (for the screen flash), distance to the blast. */
   readonly cameraDistance: number
+  /** What the host's ground throws here (`VfxOptions.groundDebrisAt`), when the blast is close enough to it to tear it. */
+  readonly ground: GroundDebris | undefined
 }
 
 const DEFAULT_LIGHT = 40
@@ -56,6 +58,22 @@ const DEFAULT_SHOCK_DURATION = 0.32
 const DEFAULT_CHUNK_COLOR = 0x47423d
 const ROCK_COLORS = [0x2b2c2f, 0x4a3a2c] as const
 const SCRATCH = createVec3()
+/** Metres above the ground under which a blast tears it and throws its pieces (the reach of its marks). */
+const GROUND_BLAST_HEIGHT = 1.2
+/** Longest side (m) of a piece of the ground a blast throws: a clod, a chip of asphalt; never a slab that lies over the hole. */
+export const GROUND_PIECE_MAX_SIDE = 0.14
+/** A piece of the ground lands this many times the hole's radius from the blast at most (at least once): around the hole and on its rim. */
+const GROUND_LANDING_SPREAD = 2.4
+/** Up speed (m/s) a piece of the ground leaves with at least, so a blast aimed down still lifts it over the rim instead of skidding into the hole. */
+const GROUND_PIECE_MIN_RISE = 3
+/** Metres over the ground under it a piece of the ground is born at. */
+const GROUND_PIECE_LIFT = 0.1
+/** Pieces of the ground thrown for each chunk (or rim rock) of the catalogue: smaller, so more of them make the same heap. */
+const GROUND_PIECES_PER_CHUNK = 1.5
+const GROUND_PIECES_PER_RIM_ROCK = 2
+/** The shade of one piece against its layer's colour, as the host's own ground pieces vary. */
+const GROUND_TONE_LOW = 0.85
+const GROUND_TONE_HIGH = 1.15
 
 function pick<T>(random: RandomStream, items: readonly T[]): T {
   return items[Math.floor(random.next() * items.length)]!
@@ -248,10 +266,78 @@ function composeShrapnel(context: Context): void {
   composeEmbers(context)
 }
 
+/** What the host's ground throws under a blast at (x, y, z), or undefined when the blast is too high over it, it keeps no mark (water) or the host says nothing. */
+function groundDebrisUnder(core: VfxCore, x: number, y: number, z: number): GroundDebris | undefined {
+  if (!core.groundDebrisAt || core.marklessAt?.(x, z) || y - core.groundAt(x, z) >= GROUND_BLAST_HEIGHT) return undefined
+  const ground = core.groundDebrisAt(x, z)
+  return ground && ground.colors.length > 0 ? ground : undefined
+}
+
+/** Radius (m) of the hole a blast opens, as far as the effects know: its crater mark, or its fireball, which is wider than any bowl the ground opens under it. */
+const holeRadiusOf = (def: ExplosionDef): number => Math.max(def.mark.crater ?? 0, def.visualRadius)
+
+/** One layer's colour of the ground in a shade of its own: the pieces of a lawn are green and brown, each a little lighter or darker. */
+function groundTone(random: RandomStream, ground: GroundDebris): [number, number, number] {
+  const [r, g, b] = pick(random, ground.colors)
+  const tone = random.between(GROUND_TONE_LOW, GROUND_TONE_HIGH)
+  return [r * tone, g * tone, b * tone]
+}
+
+/**
+ * The speed that throws a piece from (px, py, pz) up at `rise` m/s and lands it on the ground `distance` m from the blast along `angle`: a piece of the ground always comes
+ * down around the hole, whatever way the charge faced.
+ */
+function landingThrow(context: Context, from: { readonly x: number; readonly y: number; readonly z: number }, angle: number, rise: number, distance: number): { vx: number; vy: number; vz: number } {
+  const { core, x, z } = context
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  const drop = Math.max(0, from.y - core.groundAt(x + cos * distance, z + sin * distance))
+  const seconds = (rise + Math.sqrt(rise * rise + 2 * core.gravity * drop)) / core.gravity
+  const out = Math.max(0, distance - Math.hypot(from.x - x, from.z - z)) / seconds
+  return { vx: cos * out, vy: rise, vz: sin * out }
+}
+
+/** A distance from the blast in the ring around its hole, out to `GROUND_LANDING_SPREAD` radii: more near the rim. */
+function landingDistance(context: Context): number {
+  const hole = holeRadiusOf(context.def)
+  return hole * (1 + (GROUND_LANDING_SPREAD - 1) * context.random.next() ** 1.5)
+}
+
+/** The debris of a blast that tore the host's ground: its pieces of the ground small and in its colours, the casing as the catalogue says, all landing around the hole. */
+function composeGroundDebris(context: Context, ground: GroundDebris): void {
+  const { core, def, random, x, y, z, scale, direction } = context
+  const chunks = def.chunks
+  const isCasing = chunks.casing === true
+  const count = Math.round(chunks.count * (scale >= 1 ? 1 : 0.5) * (isCasing ? 1 : GROUND_PIECES_PER_CHUNK))
+  for (let index = 0; index < count; index++) {
+    const d = random.direction(SCRATCH)
+    d.y = Math.abs(d.y) * 0.9 + 0.2
+    if (direction) normalize(addScaled(d, direction, 0.8))
+    const speed = random.between(4, 11) * (chunks.speed ?? 1)
+    const s = isCasing ? random.between(0.07, 0.2) * (chunks.size ?? 1) : random.between(0.4, 1) * (GROUND_PIECE_MAX_SIDE / 1.6)
+    const plate = chunks.plate ? random.next() < 0.6 : random.next() < 0.15
+    const sy = plate ? s * 0.3 : s * random.between(0.6, 1)
+    const color = isCasing ? hexToRgb(chunks.colors.length > 0 ? pick(random, chunks.colors) : DEFAULT_CHUNK_COLOR) : groundTone(random, ground)
+    // drawn even for a clod, so the stream is the same whatever the piece: only the casing glows
+    const hot = random.next() < chunks.hot && isCasing
+    const from = { x: x + d.x * 0.2, y: 0, z: z + d.z * 0.2 }
+    // born over the ground where it is, never under a bowl's side already dug: a piece born under the ground bounces off it into the hole
+    from.y = Math.max(y + 0.2, core.groundAt(from.x, from.z) + GROUND_PIECE_LIFT)
+    const angle = Math.hypot(d.x, d.z) > 1e-6 ? Math.atan2(d.z, d.x) : random.next() * Math.PI * 2
+    const thrown = landingThrow(context, from, angle, Math.max(GROUND_PIECE_MIN_RISE, d.y * speed + 2), landingDistance(context))
+    const chunk = addChunk(core, random, { ...from, ...thrown, sx: plate ? s * 1.6 : s, sy, sz: plate ? s * 1.1 : s, color, plate, hot })
+    chunkBornFrom(core, chunk, x, y, z)
+  }
+}
+
 function composeDebris(context: Context): void {
   const { core, def, random, x, y, z, scale, direction } = context
   const chunks = def.chunks
   if (!core.layers.shrapnel || !chunks.count || scale < 0.5) return
+  if (context.ground) {
+    composeGroundDebris(context, context.ground)
+    return
+  }
   const count = Math.round(chunks.count * (scale >= 1 ? 1 : 0.5))
   for (let index = 0; index < count; index++) {
     const d = random.direction(SCRATCH)
@@ -271,10 +357,30 @@ function composeDebris(context: Context): void {
   }
 }
 
+/** The rim of a crater in the host's ground: its own layers in small pieces, thrown over the rim to land around the hole. */
+function composeGroundRim(context: Context, ground: GroundDebris): void {
+  const { core, random, x, y, z } = context
+  const radius = context.def.mark.crater ?? 0
+  const count = Math.round((4 + radius * 4) * GROUND_PIECES_PER_RIM_ROCK)
+  for (let index = 0; index < count; index++) {
+    const angle = random.next() * Math.PI * 2
+    const s = random.between(0.4, 1) * (GROUND_PIECE_MAX_SIDE / 1.6)
+    const from = { x: x + Math.cos(angle) * 0.3, y: 0, z: z + Math.sin(angle) * 0.3 }
+    from.y = core.groundAt(from.x, from.z) + GROUND_PIECE_LIFT
+    const thrown = landingThrow(context, from, angle, random.between(4, 10), landingDistance(context))
+    const chunk = addChunk(core, random, { ...from, ...thrown, sx: s * 1.6, sy: s * 0.5, sz: s * 1.2, color: groundTone(random, ground), plate: true })
+    chunkBornFrom(core, chunk, x, y, z)
+  }
+}
+
 function composeRimDebris(context: Context): void {
   const { core, random, x, y, z } = context
   const radius = context.def.mark.crater ?? 0
   if (!core.layers.shrapnel) return
+  if (context.ground) {
+    composeGroundRim(context, context.ground)
+    return
+  }
   const speedScale = context.def.chunks.speed ?? 1
   const count = Math.round(4 + radius * 4)
   for (let index = 0; index < count; index++) {
@@ -333,7 +439,14 @@ function composeAfterEffects(context: Context): void {
   if (keepsMarks && mark.crater && mark.dent && y < 1.2 && (core.cratersAt?.(x, z) ?? true)) {
     core.emit({ type: 'crater', x, z, radius: mark.crater, depth: mark.dent })
     core.trace?.crater?.(x, z, mark.crater, mark.dent)
-    addCrater(core.marks, core.ground, random, { x, z, radius: mark.crater, depth: mark.dent, marks: core.layers.mark })
+    const ground = context.ground
+    const rim = ground && {
+      from: holeRadiusOf(def),
+      maxSide: GROUND_PIECE_MAX_SIDE,
+      heightAt: (px: number, pz: number): number => core.groundAt(px, pz),
+      tone: (): readonly [number, number, number] => groundTone(random, ground),
+    }
+    addCrater(core.marks, core.ground, random, { x, z, radius: mark.crater, depth: mark.dent, marks: core.layers.mark, ...(rim ? { rim } : {}) })
     if (core.layers.shrapnel) composeRimDebris(context)
   }
   if (keepsMarks && mark.scorch && y < 1.2 && core.layers.mark) {
@@ -376,7 +489,7 @@ export function composeExplosion(core: VfxCore, def: ExplosionDef, call: Explosi
   core.spawned.puffs = core.spawned.sparks = core.spawned.chunks = core.spawned.lights = 0
   const context: Context = {
     core, def, call, random: call.random, x: call.x, y: call.y, z: call.z, size: def.visualRadius, scale, direction: call.direction,
-    smokeColor: hexToLinearRgb(def.smoke.color), cameraDistance,
+    smokeColor: hexToLinearRgb(def.smoke.color), cameraDistance, ground: groundDebrisUnder(core, call.x, call.y, call.z),
   }
   composeFlash(context)
   core.screen.shake = Math.max(core.screen.shake, (def.shake || 1) / (1 + cameraDistance * 0.12))

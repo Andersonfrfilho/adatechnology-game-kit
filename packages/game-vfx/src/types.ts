@@ -67,7 +67,11 @@ export interface ExplosionDef {
   readonly smoke: { readonly color: number; readonly count: number; readonly life: number; readonly kind?: 0 | 3 }
   readonly dust: { readonly color: number; readonly count: number }
   readonly shrapnel: { readonly count: number; readonly kind: 0 | 1 | 2 | 3 | 4; readonly speed: number; readonly width?: number; readonly embers?: number }
-  readonly chunks: { readonly count: number; readonly colors: readonly number[]; readonly plate?: boolean; readonly hot: number; readonly speed?: number; readonly size?: number }
+  /**
+   * The pieces the blast throws. `casing`: they are the case that burst (a bottle, a barrel, a car's tank) and keep `colors` on any ground; else they are the ground
+   * itself, and where the host says what its ground throws (`VfxOptions.groundDebrisAt`) they take its colours and land around the hole, never over it.
+   */
+  readonly chunks: { readonly count: number; readonly colors: readonly number[]; readonly plate?: boolean; readonly casing?: boolean; readonly hot: number; readonly speed?: number; readonly size?: number }
   readonly mark: { readonly scorch?: number; readonly crater?: number; readonly dent?: number }
   readonly flash: { readonly light: number; readonly life?: number; readonly color?: number; readonly intensity?: number; readonly blinding?: boolean }
   readonly shock?: false | { readonly duration: number }
@@ -165,4 +169,9 @@ export interface VfxStats {
   readonly lod: number
   /** Seconds since the last explosion, or `-1` before the first. */
   readonly blastTime: number
+}
+
+/** What the ground under a blast throws (`VfxOptions.groundDebrisAt`): the colours of the layers the blast tears out, top layer first, as the host draws them (linear 0..1). */
+export interface GroundDebris {
+  readonly colors: readonly (readonly [number, number, number])[]
 }
