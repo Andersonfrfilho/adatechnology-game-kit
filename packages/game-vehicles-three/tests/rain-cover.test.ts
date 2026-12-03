@@ -43,17 +43,18 @@ function sweep(id: string): { kind: string; share: number; top: number | undefin
 const ROOFED = new Set(['car', 'bus', 'truck'])
 
 describe('the rain cover of the whole fleet', () => {
-  it('every road vehicle roofs its cabin or body, and bikes, boats, planes, helicopters and the tractor keep the sky', () => {
-    const report: Record<string, ReturnType<typeof sweep>> = {}
-    for (const id of fleetVehicleIds) report[id] = sweep(id)
-    expect(Object.keys(report).length).toBeGreaterThan(50)
-    for (const [id, found] of Object.entries(report)) {
-      if (ROOFED.has(found.kind)) {
-        expect(found.share, `${id} roofed`).toBeGreaterThan(0.9)
-        expect(found.top!, `${id} roof height`).toBeGreaterThan(1.2)
-      } else {
-        expect(found.share, `${id} (${found.kind}) open`).toBe(0)
-      }
+  // one test a model: a single sweep of the fleet blocks the worker past vitest's 60 s report window
+  it('sweeps more than fifty models', () => {
+    expect(fleetVehicleIds.length).toBeGreaterThan(50)
+  })
+
+  it.each([...fleetVehicleIds])('%s: a road vehicle roofs its cabin or body, bikes, boats, planes, helicopters and the tractor keep the sky', (id) => {
+    const found = sweep(id)
+    if (ROOFED.has(found.kind)) {
+      expect(found.share, `${id} roofed`).toBeGreaterThan(0.9)
+      expect(found.top!, `${id} roof height`).toBeGreaterThan(1.2)
+    } else {
+      expect(found.share, `${id} (${found.kind}) open`).toBe(0)
     }
   })
 

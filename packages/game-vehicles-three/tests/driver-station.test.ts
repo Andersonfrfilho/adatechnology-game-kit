@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { createVehicleDestructible, createVehicleKit } from '@adatechnology/game-vehicles'
 import type { VehicleContext } from '@adatechnology/game-vehicles'
@@ -6,6 +6,9 @@ import { fleetVehicleIds, installFleet } from '@adatechnology/game-vehicles-flee
 
 import { controlPlaceOf, createVehicleBody, createVehiclesThree, driverStation, leverGate } from '../src'
 import { fakeDocument } from './fake-dom'
+
+/* the builds are long synchronous loops: let the worker report between tests */
+afterEach(() => new Promise((resolve) => setImmediate(resolve)))
 
 /**
  * Where the driver sits and what the body reaches from there, on every vehicle of the fleet: the rule is of the driver's place, not of a model, so no
@@ -143,18 +146,17 @@ describe("the driver's place on every vehicle of the fleet", () => {
     }
   })
 
-  it('most of the fleet with a steering wheel has a gear lever drawn, and every car door that opens has its handle', () => {
-    let wheels = 0
-    let levers = 0
-    for (const id of fleetVehicleIds) {
-      const { station } = setUp(id)
-      if (!station?.wheel) continue
-      wheels++
-      if (station.lever) levers++
-    }
-    expect(wheels).toBeGreaterThan(25)
-    expect(levers).toBeGreaterThan(0)
-    console.log(`steering wheels ${wheels}, gear levers ${levers}`)
+  // one test a model, tallied, then the fleet verdict: a single loop blocks the worker past vitest's 60 s report window
+  const tally = { wheels: 0, levers: 0 }
+  it.each([...fleetVehicleIds])('%s: counted for the steering wheels and gear levers of the fleet', (id) => {
+    const { station } = setUp(id)
+    if (!station?.wheel) return
+    tally.wheels++
+    if (station.lever) tally.levers++
+  })
+  it('most of the fleet with a steering wheel has a gear lever drawn', () => {
+    expect(tally.wheels).toBeGreaterThan(25)
+    expect(tally.levers).toBeGreaterThan(0)
   })
 })
 
