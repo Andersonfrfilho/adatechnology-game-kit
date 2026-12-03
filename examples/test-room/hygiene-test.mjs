@@ -276,10 +276,18 @@ for (const mode of modes) {
   if (shower && mode === modes[modes.length - 1]) {
     await page.evaluate(() => window.__testRoom.setFastForward(true))
     let spent = false
+    let waits = 0
     for (let run = 0; run < MAX_SHAMPOO_RUNS && !spent; run++) {
       await face(shower, 0.9, 1.1)
       const entries = await menu()
       const entry = entries.find((e) => e.text.includes('Passar shampoo'))
+      // the last run still going (a slow page): wait for it instead of reading its "in use" as the bottle being empty
+      if (entry?.disabled && /em uso/i.test(entry.text) && waits++ < 20) {
+        await closeMenu()
+        await page.waitForTimeout(3000)
+        run--
+        continue
+      }
       if (!entry || entry.disabled) {
         spent = /acabou/i.test(entry?.text ?? '')
         console.log(`${mode}: shampoo after ${run} runs: ${JSON.stringify(entry)}`)
