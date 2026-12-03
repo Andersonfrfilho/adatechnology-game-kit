@@ -4,7 +4,7 @@ import type { LightBudget } from '@adatechnology/game-render-three'
 import type { Messages } from './locale.js'
 import type { DocumentLike, Props3d, Props3dOptions } from '@adatechnology/game-props3d'
 import type { DestructionEvent, DestructionWorld } from '@adatechnology/game-destruction'
-import type { HouseDestruction, HouseStructure } from './destruction/types.js'
+import type { BreachHolePaint, HouseDestruction, HouseStructure } from './destruction/types.js'
 import type { FloorplanResult } from '@adatechnology/game-floorplan'
 import type { HouseDestructionRenderer } from './adapter-shapes.js'
 import type { AdapterOptions, FloorplanAdapter, HouseholdKit } from '@adatechnology/game-floorplan-interactables'
@@ -96,6 +96,8 @@ export interface HouseRendererOptions {
   effectLightsIndoors?: boolean
   /** Milliseconds per frame the house may spend repainting damaged walls (chipped plaster, holes); events of one frame are painted together. Default `Infinity` (all of them at the frame's flush); a game loop sets a few ms. */
   breachPaintBudgetMs?: number
+  /** When the hole a wall gets is painted (`BreachViewOptions.holePaint`): `'flush'` (default) once per wall before the next frame is drawn, `'event'` on every event. */
+  breachHolePaint?: BreachHolePaint
   /** The interactables kit, injected: `{ GameInteractables, GameInteractablesHousehold, GameInteractablesThree, adapter (optional), adapterOptions, locale, region, items, effects, effectSink, camera, onEvent, onSeat }`. */
   interactives?: HouseInteractivesOptions
   /** The vegetation packages, injected: `{ GameVegetation, GameVegetationSpecies }`. */

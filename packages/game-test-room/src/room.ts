@@ -5117,6 +5117,10 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     { phase: 'present', id: 'room.present' },
   )
   scheduler.add((ctx) => lights.present([camera.position.x, camera.position.y, camera.position.z], ctx.realDt), { phase: 'present', order: 10, id: 'room.lights' })
+  // a blast after the followers' update of this frame (from a module's frame) leaves its hole to paint: the follower paints it before the frame is drawn
+  scheduler.add(() => {
+    for (const e of entries.values()) e.follower?.update?.()
+  }, { phase: 'present', order: 20, id: 'room.followers' })
   let stopLoop: (() => void) | undefined
   let disposePacer: (() => void) | undefined
   if (ownRenderer) {

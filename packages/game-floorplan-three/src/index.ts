@@ -9,6 +9,7 @@ export { bindNavigator } from './navigation/bind.js'
 export type { DestructibleHouse, NavigatorBinding } from './navigation/bind.js'
 export type { BuildOptions, Damageable, House, HouseBoxCollider, HouseFurnitureCollider, HouseInteractable, HousePart, HousePlan, HousePoint, HouseRenderer, HouseRendererOptions, HouseTargetOptions, LightingOptions } from './types.js'
 export type { HouseInteractives } from './kernel-types.js'
+export type { BreachHolePaint } from './destruction/types.js'
 /** @deprecated import from '@adatechnology/game-floorplan-three/testing' */
 export { createFloorplanTestModule, FLOORPLAN_AREA_ID } from './testing'
 /** @deprecated import from '@adatechnology/game-floorplan-three/testing' */

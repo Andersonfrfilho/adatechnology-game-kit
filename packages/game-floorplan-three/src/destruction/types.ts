@@ -14,7 +14,17 @@ export interface BreachViewOptions {
   deferPaint?: boolean
   /** Milliseconds `flush` may spend repainting walls (at least one wall is always repainted). Default `Infinity`: every damaged wall is painted at the flush. */
   paintBudgetMs?: number
+  /**
+   * When the hole a wall gets (a unit knocked out, the opening of stage 2, a part that broke or fell) is painted. `'flush'` (default): once per wall at the
+   * next `flush`, the frame queue's `run` or a read of the view (`standing`, `statistics`, a decal's `cutAt`), however many events of one blast changed it:
+   * the wall is drawn whole until then, and its collision (`standing`) is that of what is drawn. `'event'`: on every event, as before (the reference the tests
+   * compare against). The painted wall is the same either way.
+   */
+  holePaint?: BreachHolePaint
 }
+
+/** When a breach view paints the hole of a wall: once per wall at the next flush (`'flush'`), or on every event (`'event'`). */
+export type BreachHolePaint = 'flush' | 'event'
 
 /** A collider of the house as the destruction reads it: the piece it stands for and the damageable that takes its hits. */
 export interface DestructionCollider {

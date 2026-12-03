@@ -3,6 +3,7 @@ import type * as THREE_NS from 'three'
 import type { DeferredQueue, DestructionEvent, PartUnits } from '@adatechnology/game-contracts'
 import type { Kernel, Shared } from '../kernel-types.js'
 
+import { alongIndex, nearbyAt, nearbyGrid } from './breach-nearby.js'
 import type { BreachViewOptions, HouseStructurePart, StructureRangeItem } from './types.js'
 export type { BreachViewOptions }
 
@@ -48,6 +49,8 @@ function noise2(x: number, y: number, cell: number): number {
 const MASK_TEXEL = 0.02
 /** Plaster (or concrete cover) that breaks off around a hole: the least and the extra a ragged edge adds, in metres. */
 const SPALL_MIN = 0.025, SPALL_RAGGED = 0.045
+/** Farther than this from a hole the plaster always stays (the ragged edge reaches at most SPALL_MIN + SPALL_RAGGED; the slack covers rounding). */
+const PLASTER_REACH = SPALL_MIN + SPALL_RAGGED + 1e-9
 /** Depth of the plaster over the units: what is seen inside the edge of a hole is the units this far behind the face. */
 const COVER = 0.015
 /** The lumps of concrete left on a member's bars where its blocks broke off: how far in from its faces the bars run, how many a block can leave on each bar, the chance of each and their size (m). */
@@ -157,6 +160,9 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
     const views = new Map<string, WallView>()
     /** Walls whose damage changed and whose masks and units are repainted at the next `flush`. */
     const dirty = new Set<WallView>()
+    /** Walls whose hole changed (a unit out, an opening, a part down): painted once, unbudgeted, at the next flush or read of the view (`holePaint: 'flush'`). */
+    const holes = new Set<WallView>()
+    const paintHolesAtFlush = (opts.holePaint ?? 'flush') === 'flush'
     const paintBudgetMs = opts.paintBudgetMs ?? Infinity
     /** Views of walls that broke or fell, whose ranges are still collapsed. */
     const dropped: WallView[] = []
@@ -292,6 +298,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       mesh.userData.breachMask = mask
       // a mark that lands on the wall where it is cut goes on what is behind (the decals of the destruction renderer ask this)
       mesh.userData.cutAt = (p: { x: number; y: number; z: number }) => {
+        paintHoles()
         const v = local([p.x, p.y, p.z])
         const i = Math.floor(((mask.alongU ? v[0] : v[2]) - mask.start) / mask.len * mask.w), j = Math.floor((v[1] - mask.y0) / mask.height * mask.h)
         return i >= 0 && i < mask.w && j >= 0 && j < mask.h && mask.data[j * mask.w + i] > 127
@@ -425,8 +432,9 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
         const boxes = chips.map((k) => ({ s0: along(k.center) - k.along, s1: along(k.center) + k.along, y0: k.center[1]! - k.up, y1: k.center[1]! + k.up }))
         // the world's units and the drawn bricks do not share joints (its units are merged and shifted by bond): a brick goes when the world took most
         // of it and the unit under its middle, or it is drawn hanging where the world has nothing
+        const boxesAlong = alongIndex(boxes, (k) => [k.s0, k.s1])
         const gone = (c: Span) => {
-          const over = boxes.filter((k) => k.s1 > c.a && k.s0 < c.b && k.y1 > c.y0 && k.y0 < c.y1)
+          const over = boxesAlong.near(c.a, c.b).filter((k) => k.s1 > c.a && k.s0 < c.b && k.y1 > c.y0 && k.y0 < c.y1)
           const share = covered(c, over)
           if (share >= 0.9) return true
           const s = (c.a + c.b) / 2, y = (c.y0 + c.y1) / 2
@@ -439,8 +447,9 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
         if (units.mortar === part.material) for (const c of all) if (!kept.includes(c)) castGone.push({ c, part, thick, mid })
         for (const c of kept) shown.push({ c, part, units, thick, mid })
         // the shots that broke a unit and left the rest of it: a crater in it
+        const holesAlong = alongIndex(holes, (h) => [h.a - 1e-4, h.b + 1e-4])
         for (const box of boxes) {
-          if (holes.some((h) => box.s0 >= h.a - 1e-4 && box.s1 <= h.b + 1e-4 && box.y0 >= h.y0 - 1e-4 && box.y1 <= h.y1 + 1e-4)) continue
+          if (holesAlong.near(box.s0, box.s1).some((h) => box.s0 >= h.a - 1e-4 && box.s1 <= h.b + 1e-4 && box.y0 >= h.y0 - 1e-4 && box.y1 <= h.y1 + 1e-4)) continue
           // the wall's units behind a pillar are not drawn (the pillar is cast there): what the world took of them is no crater in the pillar's concrete
           const k = id === view.host ? besidePillars({ a: box.s0, b: box.s1, y0: box.y0, y1: box.y1 }, pillars)[0] : { a: box.s0, b: box.s1, y0: box.y0, y1: box.y1 }
           if (!k) continue
@@ -458,12 +467,15 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
         for (let j = j0; j <= j1; j++) {
           const y = m.y0 + (j + 0.5) / m.h * m.height
           for (let i = i0; i <= i1; i++) {
+            // a texel already cut stays cut: the overlapping stamps of a big hole are not measured again
+            if (m.data[j * m.w + i] === 255) continue
             const s = (i + 0.5) / m.w * m.len
             if (inside(s, y)) m.data[j * m.w + i] = 255
           }
         }
       }
-      const plaster = (d: number, s: number, y: number) => d <= SPALL_MIN + SPALL_RAGGED * ragged(s, y)
+      // the ragged edge is never under SPALL_MIN (the noise is not negative): closer than that is cut without reading it
+      const plaster = (d: number, s: number, y: number) => d <= SPALL_MIN || (d <= PLASTER_REACH && d <= SPALL_MIN + SPALL_RAGGED * ragged(s, y))
       for (const c of holes) stamp(mask, c.a, c.b, c.y0, c.y1, (s, y) => plaster(boxDistance(s, y, c.a, c.b, c.y0, c.y1), s, y))
       for (const d of discs) stamp(mask, d.s - d.r, d.s + d.r, d.y - d.r, d.y + d.r, (s, y) => plaster(Math.max(0, Math.hypot(s - d.s, y - d.y) - d.r), s, y))
       for (const f of flakes) {
@@ -473,7 +485,12 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       for (const p of pits) {
         stamp(mask, p.s - p.rs, p.s + p.rs, p.y - p.ry, p.y + p.ry, (s, y) => plaster(Math.max(0, ellipseDistance(s, y, p.s, p.y, p.rs, p.ry)), s, y))
         // the hole through the unit: a little inside the crater, with a broken edge
-        stamp(core, p.s - p.rs, p.s + p.rs, p.y - p.ry, p.y + p.ry, (s, y) => ellipseDistance(s, y, p.s, p.y, p.rs, p.ry) <= -0.35 * Math.min(p.rs, p.ry) * noise2(s * 1.7, y * 1.3, 0.012))
+        // the noise is in [0, 1): deep inside the crater it always goes through, outside it never does, and only the rim reads the noise
+        const rim = -0.35 * Math.min(p.rs, p.ry)
+        stamp(core, p.s - p.rs, p.s + p.rs, p.y - p.ry, p.y + p.ry, (s, y) => {
+          const d = ellipseDistance(s, y, p.s, p.y, p.rs, p.ry)
+          return d <= rim || (d <= 0 && d <= rim * noise2(s * 1.7, y * 1.3, 0.012))
+        })
       }
       // the plaster over a pillar is one sheet: torn off at both of its edges by the masonry that went beside it, it comes off the whole face between them
       for (const q of pillars) {
@@ -484,10 +501,14 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       mask.texture.needsUpdate = true
       core.texture.needsUpdate = true
       // the units the cut lays bare: those within reach of a hole or a crater
-      const near = (c: Span) => holes.some((h) => boxDistance((c.a + c.b) / 2, (c.y0 + c.y1) / 2, h.a - (c.b - c.a) / 2, h.b + (c.b - c.a) / 2, h.y0 - (c.y1 - c.y0) / 2, h.y1 + (c.y1 - c.y0) / 2) <= reach)
-        || discs.some((d) => boxDistance(d.s, d.y, c.a, c.b, c.y0, c.y1) <= d.r + reach)
-        || pits.some((p) => boxDistance(p.s, p.y, c.a, c.b, c.y0, c.y1) <= Math.max(p.rs, p.ry) + reach)
-        || flakes.some((f) => boxDistance(f.s, f.y, c.a, c.b, c.y0, c.y1) <= 2 * f.r)
+      const nearby = nearbyGrid(shown.map((k) => k.c), { holes, discs, pits, flakes }, reach)
+      const near = (c: Span) => {
+        const around = nearbyAt(nearby, c)
+        return around.holes.some((h) => boxDistance((c.a + c.b) / 2, (c.y0 + c.y1) / 2, h.a - (c.b - c.a) / 2, h.b + (c.b - c.a) / 2, h.y0 - (c.y1 - c.y0) / 2, h.y1 + (c.y1 - c.y0) / 2) <= reach)
+          || around.discs.some((d) => boxDistance(d.s, d.y, c.a, c.b, c.y0, c.y1) <= d.r + reach)
+          || around.pits.some((p) => boxDistance(p.s, p.y, c.a, c.b, c.y0, c.y1) <= Math.max(p.rs, p.ry) + reach)
+          || around.flakes.some((f) => boxDistance(f.s, f.y, c.a, c.b, c.y0, c.y1) <= 2 * f.r)
+      }
       const list: UnitBox[] = []
       const tone = (hex: number, k: number) => tmp.c.setHex(hex).multiplyScalar(k).getHex()
       for (const { c, part, units, thick, mid } of shown) {
@@ -639,7 +660,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       if (view.saved) return
       view.shells = view.items.map((it) => shell(it, view.mask))
       // and what shows where it is cut: the units
-      for (const m of view.shells) m.userData.behind = () => view.units
+      for (const m of view.shells) m.userData.behind = () => (paintHoles(), view.units)
       view.saved = view.items.map((it) => ({ it, v0: it.v0, data: collapseRange(it.mesh, it.v0, it.v1) }))
     }
 
@@ -663,10 +684,27 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       }
       cut(view)
       views.set(hostId, view)
-      // the hole a wall gets (an opening, a unit knocked out) shows at once; the plaster chipping around it fills in with the next flush
-      if (opts.deferPaint && change.spall) dirty.add(view)
-      else { dirty.delete(view); paint(view); invalidate(); invalidateShadow() }
+      // the hole a wall gets (an opening, a unit knocked out) shows before the next frame is drawn; the plaster chipping around it fills in with the next flush
+      if (opts.deferPaint && change.spall) { if (!holes.has(view)) dirty.add(view) }
+      else repaintHole(view)
       return true
+    }
+
+    /** The hole of `view` changed: painted now (`holePaint: 'event'`) or once, with every other change of it, at the next flush or read. */
+    function repaintHole(view: WallView): void {
+      dirty.delete(view)
+      if (paintHolesAtFlush) { holes.add(view); return }
+      paint(view); invalidate(); invalidateShadow()
+    }
+
+    /** Paints the walls whose hole changed since the last call, each once: what a blast did to a wall in many events is drawn in one go. */
+    function paintHoles(): number {
+      if (holes.size === 0) return 0
+      const views = [...holes]
+      holes.clear()
+      for (const view of views) paint(view)
+      invalidate(); invalidateShadow()
+      return views.length
     }
 
     function plain(view: WallView, shown: boolean) {
@@ -678,6 +716,8 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
 
     /** Repaints the walls whose damage changed since the last call, until the budget is spent; the rest wait for the next call. Returns how many walls wait. */
     function flush(budgetMs?: number): number {
+      // a hole is never left for a later frame: it is painted unbudgeted, as it was on the event
+      paintHoles()
       if (dirty.size === 0) return 0
       // a frame budget owns the painting: only an explicit budget (the emergency flush, LOD, statistics) paints from here
       if (budgetMs === undefined && paintState.attached) return dirty.size
@@ -694,10 +734,12 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
 
     const queue: DeferredQueue = {
       id: DEFERRED_QUEUE_ID.BREACH_PAINT,
-      pending: () => dirty.size,
+      pending: () => dirty.size + holes.size,
       run(deadline, clock) {
         let ran = 0
-        for (const view of dirty) {
+        // the holes first: each wall is one unit, painted whole (the wall stays as it was drawn until its turn)
+        for (const view of [...holes, ...dirty]) {
+          holes.delete(view)
           dirty.delete(view)
           paint(view)
           ran++
@@ -714,6 +756,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
 
     function dispose(view: WallView) {
       dirty.delete(view)
+      holes.delete(view)
       if (view.units) dropUnits(view.units)
       view.unitMaterial.dispose()
       for (const m of view.shells) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose() }
@@ -726,6 +769,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
        * `alongU`) and up. Null while the wall is whole (all of the part stands).
        */
       standing(partId: string): { spans: readonly Span[]; alongU: boolean; start: number } | null {
+        paintHoles()
         const hostId = hostOf(partId), view = hostId ? views.get(hostId) : undefined
         const spans = view?.saved ? view.kept.get(partId) : undefined
         return view && spans ? { spans, alongU: view.mask.alongU, start: view.mask.start } : null
@@ -780,7 +824,7 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
         // the wall or a pillar in it broke or fell: what still stands in the view (the pillars, the bond beam on them) stays drawn, bare where the bricks went
         host.fallen.add(partId)
         if (host.parts.some((id: string) => !host.fallen.has(id))) {
-          dirty.delete(host); paint(host); invalidate(); invalidateShadow()
+          repaintHole(host)
           return
         }
         const v = host

@@ -21,7 +21,7 @@ export function installDestructionWorld(K: Kernel, shared: Shared): void {
         // cfg.destructionRenderer = createDestructionRenderer(THREE, { scene, world }) of @adatechnology/game-destruction-three: it draws fracture, collapse, fragments, spalls and the rebar cage on the vertex ranges this house binds. Without it the house draws its own (hide, fall, shards).
         const R = cfg.destructionRenderer || null, listeners = new Set<(e: DestructionEvent) => void>();
         D.renderer = R; D.spec = null;
-        const breach = createBreachView({ house, structure, spec: () => D.spec, deferPaint: true, ...(cfg.breachPaintBudgetMs !== undefined ? { paintBudgetMs: cfg.breachPaintBudgetMs } : {}) }); D.breach = breach;
+        const breach = createBreachView({ house, structure, spec: () => D.spec, deferPaint: true, ...(cfg.breachPaintBudgetMs !== undefined ? { paintBudgetMs: cfg.breachPaintBudgetMs } : {}), ...(cfg.breachHolePaint !== undefined ? { holePaint: cfg.breachHolePaint } : {}) }); D.breach = breach;
         D.onEvent = fn => { listeners.add(fn); return () => listeners.delete(fn); };
         const pieceId = (p: HousePart): string | null => (structure.byId.has(p.id) ? p.id : p.type === 'water_tank' && structure.byId.has('water_tank') ? 'water_tank' : null);
         for (const p of Object.values(parts)) if (p.damageable) { const id = pieceId(p); if (id) { if (!facets.has(id)) facets.set(id, []); facets.get(id)!.push(p.damageable); } }
