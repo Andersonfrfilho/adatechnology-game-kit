@@ -1,5 +1,19 @@
 # @adatechnology/game-destruction-three
 
+## 1.10.13
+
+### Patch Changes
+
+- 6f3726b: Explodir o carro não refaz mais a forma das peças que só se mexeram. Uma peça de veículo cujas malhas mudaram todas de pose do mesmo jeito (a carroceria balançada pela explosão, a roda na mola, o para-choque solto) devolve os mesmos triângulos com o lugar onde estão agora (`DrawnCollider.mesh.frame`). O mundo da destruição passa isso adiante sem andar vértice por vértice (`HostedMesh.frame`). O motor só move o corpo estático (`setPose`), em vez de montar outra forma de malha (`Shape.Create`). Uma peça amassada, que se separou ou cujo carro monta cascos continua sendo refeita.
+- Updated dependencies [6f3726b]
+  - @adatechnology/game-contracts@0.56.0
+  - @adatechnology/game-destruction@0.41.0
+  - @adatechnology/game-audio@0.16.4
+  - @adatechnology/game-render-three@0.5.12
+  - @adatechnology/game-shapes@0.5.12
+  - @adatechnology/game-terrain@0.9.21
+  - @adatechnology/game-vfx-three@0.11.14
+
 ## 1.10.12
 
 ### Patch Changes

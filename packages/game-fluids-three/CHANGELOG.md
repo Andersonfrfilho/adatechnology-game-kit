@@ -1,5 +1,14 @@
 # @adatechnology/game-fluids-three
 
+## 0.6.25
+
+### Patch Changes
+
+- Updated dependencies [6f3726b]
+  - @adatechnology/game-contracts@0.56.0
+  - @adatechnology/game-fluids@0.8.5
+  - @adatechnology/game-vfx-three@0.11.14
+
 ## 0.6.24
 
 ### Patch Changes

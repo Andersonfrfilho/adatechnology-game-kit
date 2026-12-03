@@ -1,5 +1,12 @@
 # @adatechnology/game-vehicles-driving
 
+## 0.4.4
+
+### Patch Changes
+
+- Updated dependencies [6f3726b]
+  - @adatechnology/game-contracts@0.56.0
+
 ## 0.4.3
 
 ### Patch Changes
