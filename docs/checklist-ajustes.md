@@ -61,6 +61,7 @@ Legenda: 🔧 em andamento · ⏳ na fila.
 - [ ] ⏳ Lavar as mãos: braços e mãos apontam sempre para o mesmo lado.
 - [ ] ⏳ Escovar os dentes: a escova atravessa o dorso da mão.
 - [ ] ⏳ Braço aparece cortado na base da tela (manga termina num corte reto).
+- [ ] ⏳ Pegar algo na geladeira ou no armário: o braço sai do ombro e aparece solto, cortado, dentro do móvel.
 - [ ] ⏳ Beber água com a mão: não aparece água na mão.
 - [ ] ⏳ Chuveiro: ao desligar, o registro gira para o lado certo e a mão gira para o lado errado.
 - [ ] ⏳ Shampoo na mão debaixo do chuveiro: o E não oferece usar o shampoo. Vale para todo item que tem uso no lugar onde o jogador está (oferecer a ação de contexto).
