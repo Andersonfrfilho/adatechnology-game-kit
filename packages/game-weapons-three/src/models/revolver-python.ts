@@ -1,6 +1,7 @@
 import type { Group } from 'three'
 import type { ModelKit } from './kit'
 import { heatify } from './kit'
+import { cartridgeHead, cylinderHoles } from './revolver-holes'
 import { placeSight } from './sight'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
 
@@ -67,11 +68,16 @@ export function buildPythonRevolver(kit: ModelKit, options: ModelOptions): Built
     box(cylinder, 0.03, 0.006, 0.006, M.dark, 0.004, Math.cos(angle) * 0.0242, Math.sin(angle) * 0.0242, 0, 0, angle)
   }
   parts.chambers = []
+  parts.rounds = []
   for (let i = 0; i < chambers; i++) {
-    const angle = (i * 2 * PI) / chambers + PI / chambers
-    parts.chambers.push(kit.mark(cylinder, -0.024, Math.cos(angle) * 0.013, Math.sin(angle) * 0.013))
-    cylinderX(cylinder, 0.0046, 0.002, M.brass, -0.0235, Math.cos(angle) * 0.013, Math.sin(angle) * 0.013, 12)
+    // the first chamber is at the barrel at rest
+    const angle = (i * 2 * PI) / chambers
+    const y = Math.cos(angle) * 0.013
+    const z = Math.sin(angle) * 0.013
+    parts.chambers.push(kit.mark(cylinder, -0.024, y, z))
+    parts.rounds.push(cartridgeHead(kit, cylinder, { x: -0.0268, y, z }))
   }
+  cylinderHoles(kit, { parent: cylinder, chambers, x: -0.0252, ringRadius: 0.013 })
   buildPythonBarrel(kit, parts, group, barrel)
   const hammer = kit.pivot(group, 0.034, 0.02, 0)
   parts.hammer = hammer

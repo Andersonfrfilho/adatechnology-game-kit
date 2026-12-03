@@ -7,6 +7,7 @@ import { createRng, muzzleEnergy } from '@adatechnology/game-weapons'
 import type { Arsenal, CaliberDef, FittedAttachment, MountKind, WeaponDef } from '@adatechnology/game-weapons'
 import { ease } from '../animation/clip-builder'
 import { buildToolClips } from '../animation/clip-set'
+import { strokeOf } from '../animation/context'
 import type { CuePlayed, WeaponAudio } from '../audio'
 import type { GunshotSpace } from '../audio/gunshot'
 import { weaponEventOf } from '../audio/host-events'
@@ -22,6 +23,7 @@ import { attachmentsKey } from '../attachments-key'
 import { createSurfaceRaycast, VIEWMODEL_NODE_NAME } from '../laser-raycast'
 import { applyCondition } from '../models/condition'
 import { cartridgeShape } from '../models/cartridge'
+import { drawRevolver, revolverView } from './revolver-cylinder'
 import { modelKit } from '../models/kit'
 import { createVfxRenderer } from '@adatechnology/game-vfx-three'
 import type { VfxRenderer } from '@adatechnology/game-vfx-three'
@@ -347,6 +349,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const length = modelBox.getSize(new THREE.Vector3()).x
     modelRear = modelBox.min.x
     restBox.copy(modelBox)
+    sightTops = (model.parts.sights ?? []).map((sight) => new THREE.Box3().setFromObject(sight).max.y).filter(Number.isFinite)
     // the new model is drawn on the layer of the view it is in (`setLens` puts it there)
     lens = null
     lensLayer = -1
@@ -369,6 +372,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       cartridge: caliber && dims ? { dims, shape: cartridgeShape(caliber, dims), ...(caliber.caseType ? { caseType: caliber.caseType } : {}) } : null,
       stuckCase: null,
       nextChamber: 0,
+      cylinderStep: null,
+      hammerCocked: false,
       attachments: null,
       attachmentsSignature: '',
       suppressed: onTool?.suppressed ?? hasSuppressor(fitted),
@@ -393,6 +398,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       rig.setPartPose('stock', collapsedStockPose(model.parts.stockMove))
       stockFolded = true
     }
+    // a pistol picked up empty has its slide locked back, as the last round leaves it (`shot_last`)
+    if (model.parts.family === 'pistol' && model.parts.slide && onTool?.ammo === 0) rig.setPartPose('slide', { position: [strokeOf(model.parts), 0, 0] })
     applyCondition(kit, model, condition)
     lastAmmo = options.tool?.().ammo ?? 0
     // the recorded shots and reload steps load as the weapon comes to the hands, so the first shot already plays its recording
@@ -431,6 +438,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   // how far the weapon is raised to keep the hands on it in view
   let lift = 0
   const restBox = new THREE.Box3()
+  let sightTops: number[] = []
   // first person: where the body holds the gun, before it is brought to the eye
   const bodyAt = new THREE.Vector3()
   const bodyTurn = new THREE.Quaternion()
@@ -577,7 +585,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
         bodyAt.copy(hand.position)
         bodyTurn.copy(hand.quaternion)
         bodyHolder.copy(holder.position)
-        placeInView({ THREE, hand, holder, camera, right: heldAnchor(held), box: restBox, kind, aim: 1, offset: noOffset, ...(side === 'L' ? { mirror: true } : {}) })
+        placeInView({ THREE, hand, holder, camera, right: heldAnchor(held), box: restBox, kind, aim: 1, offset: noOffset, ...(sightTops.length > 0 ? { sightTop: Math.min(...sightTops) } : {}), ...(side === 'L' ? { mirror: true } : {}) })
         hand.position.lerpVectors(bodyAt, hand.position, k)
         hand.quaternion.slerpQuaternions(bodyTurn, hand.quaternion.clone(), k)
         holder.position.lerpVectors(bodyHolder, holder.position, k)
@@ -613,6 +621,14 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     if (pull < 1e-4) return
     hand.position.addScaledVector(ahead, -pull)
     hand.updateMatrixWorld(true)
+  }
+
+  /** A revolver's cylinder at the chamber the rule's ammo says, with a head in each chamber that holds a round (`fx/revolver-cylinder.ts`). */
+  const drawCylinder = (current: Session, tool: HostTool | undefined, dt: number): void => {
+    const parts = current.model.parts
+    if (parts.family !== 'revolver' || !parts.chambers) return
+    const view = revolverView({ chambers: parts.chambers.length, ammo: tool?.ammo ?? parts.chambers.length, cocked: current.hammerCocked })
+    current.cylinderStep = drawRevolver(parts, view, current.cylinderStep, dt)
   }
 
   /** A gun held in one hand beside another has its stock folded; back in two hands it is as the rule says. */
@@ -671,8 +687,10 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
         if (current.model.parts.draw) drawAmount = 0
         handleShot(current, event, tool)
       }
+      else if (event.type === 'hammer') current.hammerCocked = event.cocked
       else if (event.type === 'reload' && event.phase === 'start') {
         current.nextChamber = 0
+        current.hammerCocked = false
         reloading = true
       } else if (event.type === 'reload' && event.phase === 'end') reloading = false
       else if (event.type === 'clear' && event.phase === 'end') current.stuckCase = null
@@ -683,7 +701,10 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       const step = toolAnimationStep(event)
       if (!step) return
       const last = step.type === 'play' && step.clip === 'shot' && current.model.parts.family === 'pistol' && tool.ammo === 0
-      player.apply(last ? { ...step, variant: 'last' } : underbarrelStep(step, tool))
+      // a revolver fired from a hammer thumbed back only drops it; any other shot has the trigger cock it first
+      const fromCock = step.type === 'play' && step.clip === 'shot' && current.model.parts.family === 'revolver' && current.hammerCocked
+      if (event.type === 'shot') current.hammerCocked = false
+      player.apply(last ? { ...step, variant: 'last' } : fromCock ? { ...step, variant: 'cocked' } : underbarrelStep(step, tool))
     },
     update(dt) {
       clock += dt
@@ -691,6 +712,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
         place(dt)
         wornRig?.update(options.firstPerson?.() ? null : (options.bodySlot?.('back') ?? null))
         player?.update(dt)
+        drawCylinder(session, options.tool?.(), dt)
         const held = heldHold()
         feedHand = session && held && !isOneHand() ? feedRuntime.step({ session, hold: held, running: player?.running ?? [], bodySlot: options.bodySlot, layer: lensLayer < 0 ? 0 : lensLayer }) : null
         drawString(session, dt)

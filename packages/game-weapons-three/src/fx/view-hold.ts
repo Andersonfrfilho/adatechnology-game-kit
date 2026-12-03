@@ -53,7 +53,7 @@ export const BOW_ANCHOR = [0, -0.08, -0.07] as const
 
 /** A gun with no grip anchor: the rear of its bore, from the eye. */
 const NO_GRIP_REAR = [0.2, -0.24, -0.12] as const
-/** Aimed, the sights sit this far under the line of the eye (the eye looks over the rear sight onto the front one). */
+/** Aimed, the top of a long gun sits this far under the line of the eye (the eye looks over the rear sight onto the front one). */
 const SIGHT_UNDER_EYE = 0.02
 
 export type ViewHoldPlacement = {
@@ -71,6 +71,8 @@ export type ViewHoldPlacement = {
   readonly aim: number
   /** Added to the holder, in the eye's frame: the bob of the step and the sway. */
   readonly offset: THREE_NS.Vector3
+  /** The height of the lowest top of the model's sights, in its own space: a handgun is aimed with that on the line of the eye, so the sights are at the centre of the screen. */
+  readonly sightTop?: number
   /** The tool in the left hand: the grip is at the mirror of the right hand's, across the middle of the view (`right` is then the anchor the left hand holds). */
   readonly mirror?: boolean
 }
@@ -105,7 +107,9 @@ export function placeInView(placement: ViewHoldPlacement): void {
   if (k > 0) {
     const along = box.min.x + hold.sights.fromRear
     scratch.aimed ??= new THREE.Vector3()
-    hip.lerp(scratch.aimed.set(0, -SIGHT_UNDER_EYE - box.max.y, along - hold.sights.distance), k)
+    // a handgun's sights are on the line of the eye (the crosshair is on the front sight); a long gun's top sits under it, for the eye to look over the rear sight
+    const aimedTop = kind === 'handgun' && placement.sightTop !== undefined ? placement.sightTop : box.max.y + SIGHT_UNDER_EYE
+    hip.lerp(scratch.aimed.set(0, -aimedTop, along - hold.sights.distance), k)
   }
   holder.position.copy(hip).add(placement.offset)
   hand.updateMatrixWorld(true)

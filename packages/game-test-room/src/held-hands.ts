@@ -7,7 +7,7 @@
  */
 import type * as THREE_NS from 'three'
 import type { HandPose, HandTargets, HostEvent } from '@adatechnology/game-contracts'
-import { SLING_SLOT, createTakeTimeline, drawBackOf, gripOfItem, interactionHandsFor, planDrawSequence, planHands, planTakeSequence } from '@adatechnology/game-player'
+import { SLING_SLOT, createTakeTimeline, drawBackOf, gripOfItem, interactionHandsFor, planDrawSequence, planHands, planStow, planTakeSequence } from '@adatechnology/game-player'
 import type { BodyHand, HandsMove, HandsPlan, HandsTiming, ItemGrip, Pose, TakeProgress, TakeTimeline } from '@adatechnology/game-player'
 import { weaponHandsOf } from '@adatechnology/game-weapons'
 import type { Arsenal } from '@adatechnology/game-weapons'
@@ -96,6 +96,11 @@ export type HeldHands = {
   update(dt: number): void
   /** Brings the weapons on the body back to the hands (the H key), all of them, those already on their way included. False with none there or with the hands taken. */
   drawBack(): boolean
+  /**
+   * Puts the weapons in the hands away on purpose (the stow button): each goes to the place the rules give it (a holster for a pistol, the sling for a long gun) with its move seen, or falls
+   * to the floor with no place. They stay there until `drawBack`. False with nothing to put away, with the hands taken or a move going on.
+   */
+  stow(): boolean
   /** A take going on: the hands are on their way to the thing. */
   readonly busy: boolean
   /** The weapons on the body now (holstered or slung). */
@@ -266,6 +271,19 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
     },
     update(dt) {
       advance(dt)
+    },
+    stow() {
+      if (plan || timeline) return false
+      const now = host.inHand()
+      const weaponOf = (id: string | null) => (id ? { id, ...weaponHandsOf(host.arsenal, id) } : null)
+      const free = held.slots.filter((slot) => ![...away.values()].some((move) => move.slot === slot))
+      const stowing = planStow({ weapons: { R: weaponOf(now.R), L: weaponOf(now.L) }, slots: free })
+      if (stowing.moves.length === 0) return false
+      const timing = timingNow()
+      timeline = createTakeTimeline(planTakeSequence(stowing, { ...(timing ? { timing } : {}), take: false }))
+      progress = null
+      advance(0)
+      return true
     },
     drawBack() {
       if (plan || away.size === 0) return false

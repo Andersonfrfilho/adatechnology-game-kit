@@ -15,6 +15,9 @@ export const TOOL_CLIP = {
   CLEAR: 'clear',
   SAFETY_ON: 'safety_on',
   SAFETY_OFF: 'safety_off',
+  /** The hammer thumbed back for a single-action shot (`cock`) or let down by hand (`uncock`). */
+  COCK: 'cock',
+  UNCOCK: 'uncock',
   MODE: 'mode',
   /** A throwable with the pin out, held until it is thrown. */
   COOK: 'cook',
@@ -59,6 +62,8 @@ export const toolAnimationStep = (event: HostEvent): ToolAnimationStep | null =>
       return { type: 'play', clip: TOOL_CLIP.CLEAR, variant: event.fault, ...(event.duration === undefined ? {} : { duration: event.duration }) }
     case 'safety':
       return { type: 'play', clip: event.on ? TOOL_CLIP.SAFETY_ON : TOOL_CLIP.SAFETY_OFF }
+    case 'hammer':
+      return { type: 'play', clip: event.cocked ? TOOL_CLIP.COCK : TOOL_CLIP.UNCOCK }
     case 'cycle':
       if (event.phase === 'end') return { type: 'finish', clip: TOOL_CLIP.CYCLE }
       return { type: 'play', clip: TOOL_CLIP.CYCLE, ...(event.duration === undefined ? {} : { duration: event.duration }) }

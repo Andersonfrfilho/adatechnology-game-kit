@@ -46,6 +46,9 @@ export interface Session {
   readonly cartridge: { dims: CartridgeDims; shape: CartridgeShape; caseType?: string } | null
   stuckCase: THREE_NS.Object3D | null
   nextChamber: number
+  /** A revolver's cylinder as drawn (chambers turned, eased) and whether its hammer has been thumbed back: the cylinder and the hammer keep their place between clips. */
+  cylinderStep: number | null
+  hammerCocked: boolean
   /** The accessories drawn on the model, and what was fitted when they were last synced (to see a change). */
   attachments: AttachmentRig | null
   attachmentsSignature: string

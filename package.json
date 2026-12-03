@@ -36,6 +36,7 @@
     "check:vfx": "node tools/check-area/check-area.mjs vfx",
     "check:weapons": "node tools/check-area/check-area.mjs weapons",
     "check:weather": "node tools/check-area/check-area.mjs weather",
+    "shots:handguns": "node examples/weapons-test-area/handguns-test.mjs",
     "test:check-area": "node --test tools/check-area/tests/*.test.mjs",
     "lint": "eslint .",
     "clean": "pnpm -r exec rm -rf dist",

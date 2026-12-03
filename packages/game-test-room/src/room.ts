@@ -2708,6 +2708,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     return true
   }
   const kickKeys = options.kick?.keys ?? ['KeyK']
+  const hammerKeys = options.hammer?.keys ?? ['Comma']
+  const stowKeys = options.stow?.keys ?? ['KeyJ']
   const toolMenuKeys = options.toolMenu === false ? [] : (options.toolMenu?.keys ?? ['Backquote'])
   const toggleToolMenu = (open?: boolean): boolean => ui?.toolMenu(open) ?? false
   /** Lets the left hand go: back to one tool, in the right hand, held and aimed as usual. */
@@ -3507,6 +3509,14 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       kick()
       return
     }
+    if (hammerKeys.includes(code) && !e.ctrlKey && !e.metaKey && !e.repeat) {
+      toggleHammer()
+      return
+    }
+    if (stowKeys.includes(code) && !e.ctrlKey && !e.metaKey && !e.repeat) {
+      toggleStow()
+      return
+    }
     switch (code) {
       case 'KeyE':
         if (e.repeat) break
@@ -4195,6 +4205,21 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     slot.state.setSafety(!slot.state.safety)
     flushEvents(slot.id, slot.state, undefined, hand)
     say(`${t(slot.state.safety ? 'hud.safety_on' : 'hud.safety_off')}${offTool ? ` (${toolName(slot.id)}, ${t(hand === 'L' ? 'hand.left' : 'hand.right')})` : ''}`)
+  }
+  function toggleHammer(): void {
+    const hand = commandHand()
+    const slot = toolOf(hand)
+    if (!slot) return
+    const cocked = slot.state.setHammer(!slot.state.hammerCocked)
+    flushEvents(slot.id, slot.state, undefined, hand)
+    say(t(cocked ? 'hud.hammer_cocked' : 'hud.hammer_down'))
+  }
+  /** The stow key: the weapons in the hands go to the body (their move seen); with the hands bare it draws back what is on the body. */
+  function toggleStow(): void {
+    if (heldPiece) return
+    if (heldHands.stow()) return
+    if (heldHands.away.length > 0) heldHands.drawBack()
+    else say(t('hud.stow_nothing'))
   }
   function cycleToolMode(): void {
     const hand = commandHand()

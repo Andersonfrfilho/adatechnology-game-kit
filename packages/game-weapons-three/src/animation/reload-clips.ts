@@ -28,10 +28,23 @@ const boltSounds = (start: number): AnimationEventSpec[] => [sound(start, 'bolt_
 
 const cycleWithoutEject = (start: number): Draft => ({ tweens: boltStroke(start), events: [], end: start + 0.55 })
 
-// the slide racked: seconds back, held at the rear and forward
-const RACK_BACK = 0.14
-const RACK_HOLD = 0.04
-const RACK_FORWARD = 0.06
+// the pistol's reload as the hands do it: the gun cants and rises to let the magazine fall, comes level for the new one, is pushed home with the heel of the support hand and, empty,
+// the slide that the last round left locked back is let go. Seconds and radians of the motion, not of any weapon.
+export const PISTOL_RELOAD = { cant: 0.42, pitch: 0.24, cantHeld: 0.16, tilt: 0.22, straightenAt: 0.34, straighten: 0.22, levelAt: 0.7, level: 0.14, pitchBackAt: 0.6, pitchBack: 0.3, pushAt: 0.7, push: 0.012, pushIn: 0.05, pushOut: 0.07, rackAt: 0.94, release: 0.06 } as const
+
+/** The cant, the rise and the push of a pistol reload (`PISTOL_RELOAD`), the part that does not depend on the slide. */
+function pistolArc(): Tween[] {
+  const arc = PISTOL_RELOAD
+  return [
+    turn(ROOT, 'x', 0, arc.tilt, 0, arc.cant),
+    turn(ROOT, 'z', 0, arc.tilt + 0.04, 0, arc.pitch),
+    turn(ROOT, 'x', arc.straightenAt, arc.straighten, arc.cant, arc.cantHeld),
+    turn(ROOT, 'x', arc.levelAt, arc.level, arc.cantHeld, 0),
+    turn(ROOT, 'z', arc.pitchBackAt, arc.pitchBack, arc.pitch, 0),
+    move(ROOT, 'y', arc.pushAt, arc.pushIn, 0, -arc.push),
+    move(ROOT, 'y', arc.pushAt + arc.pushIn, arc.pushOut, -arc.push, 0),
+  ]
+}
 
 /** Reloads that take a magazine: swap it (0.82 s), then what the mechanism needs. `kind` `empty` also works the action. */
 function magazineReload(context: ClipContext, kind: ReloadKind): Draft {
@@ -39,12 +52,15 @@ function magazineReload(context: ClipContext, kind: ReloadKind): Draft {
   const swap = magazineSwap(parts, 0)
   const draft: Draft = { tweens: [...swap.tweens], events: [...swap.events], end: swap.end }
   if (family === 'pistol') {
+    draft.tweens.push(...pistolArc())
+    draft.end = PISTOL_RELOAD.pitchBackAt + PISTOL_RELOAD.pitchBack
     if (kind === 'empty' && parts.slide) {
-      // the new magazine is in and the slide is closed: it is pulled back (by the support hand, or released by the thumb of a pistol that is listed for it) and let go
+      // the slide is back, locked by the last round: it waits there through the swap and goes forward when the support hand takes it (or the thumb hits the stop)
       const travel = strokeOf(parts)
-      draft.tweens.push(move('slide', 'x', swap.end + 0.04, RACK_BACK, 0, travel), move('slide', 'x', swap.end + 0.04 + RACK_BACK + RACK_HOLD, RACK_FORWARD, travel, 0))
-      draft.events.push(sound(swap.end + 0.04 + RACK_BACK + RACK_HOLD + 0.02, 'slide_release'))
-      draft.end += 0.04 + RACK_BACK + RACK_HOLD + RACK_FORWARD + 0.08
+      const { rackAt, release } = PISTOL_RELOAD
+      draft.tweens.push(move('slide', 'x', 0, 0.01, travel, travel), move('slide', 'x', rackAt, release, travel, 0))
+      draft.events.push(sound(rackAt + 0.02, 'slide_release'))
+      draft.end = rackAt + release + 0.08
     }
   } else if (family === 'boltmag') {
     const stroke = cycleWithoutEject(swap.end)
@@ -59,11 +75,16 @@ function magazineReload(context: ClipContext, kind: ReloadKind): Draft {
   return draft
 }
 
+// the revolver's reload: radians the muzzle goes up and down
+export const REVOLVER_RELOAD = { up: 0.5, down: 0.05 } as const
+
 /** Revolver: crane opens, spent cases fall, rounds go in (all at once with a speed loader), crane closes: 1.3 s. */
 function revolverReload(kind: ReloadKind): Draft {
   const events = [sound(0, 'cylinder_open'), cue(0.32, 'eject_casing', { from: 'chambers' }), sound(0.32, 'cylinder_eject'), sound(1.2, 'cylinder_close')]
   if (kind !== 'one_by_one') events.push(cue(0.7, 'move_in', { from: 'chambers' }), sound(0.7, 'speedloader'), ...feedTrip(0.34, 0.5, 0.7, 1.0))
-  return { tweens: [turn('crane', 'x', 0, 0.22, 0, -1.25), turn('crane', 'x', 1.05, 0.2, -1.25, 0)], events, end: 1.3 }
+  // the shooting hand keeps the grip while the support hand works the cylinder: the muzzle rises for the cases to fall, then dips only a hair for the rounds (a deeper dip carried the weapon arm's elbow in front of the near plane)
+  const tilt = [turn(ROOT, 'z', 0, 0.28, 0, REVOLVER_RELOAD.up), turn(ROOT, 'z', 0.38, 0.22, REVOLVER_RELOAD.up, -REVOLVER_RELOAD.down), turn(ROOT, 'z', 1.0, 0.24, -REVOLVER_RELOAD.down, 0)]
+  return { tweens: [turn('crane', 'x', 0, 0.22, 0, -1.25), turn('crane', 'x', 1.05, 0.2, -1.25, 0), ...tilt], events, end: 1.3 }
 }
 
 /** Break action: the barrels fold down, the cases drop, a shell goes in each chamber (two on a double barrel, one on a single tube) and the barrels close: 1.2 s. */

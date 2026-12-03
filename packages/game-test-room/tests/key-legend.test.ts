@@ -23,6 +23,8 @@ describe('key legend', () => {
       expect(entries.every((entry) => entry.keys.length > 0 && entry.action.length > 0)).toBe(true)
       expect(entries.find((entry) => entry.keys === 'U')?.action).toBeTruthy()
       expect(entries.find((entry) => entry.keys === 'E')?.action).toBeTruthy()
+      expect(entries.find((entry) => entry.keys === ',')?.action).toBeTruthy()
+      expect(entries.find((entry) => entry.keys === 'J')?.action).toBeTruthy()
     }
   })
 

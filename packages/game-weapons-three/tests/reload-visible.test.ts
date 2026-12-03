@@ -11,7 +11,7 @@ afterEach(disposeRooms)
 
 
 describe('the slide of an empty pistol reload', () => {
-  it.each(['glock_17', 'colt_m1911', 'beretta_92fs', 'makarov_pm'])('%s: the slide goes back and forward, and the snap is heard as it closes', (id) => {
+  it.each(['glock_17', 'colt_m1911', 'beretta_92fs', 'makarov_pm'])('%s: the slide waits locked back and goes forward, and the snap is heard as it closes', (id) => {
     const model = buildWeaponModelById(THREE, id)!
     const clips = buildToolClips({ parts: model.parts, family: model.parts.family, caseType: 'pistol', reloadFamily: 'pistol' })
     const clip = clips.reload_empty!
@@ -22,8 +22,8 @@ describe('the slide of an empty pistol reload', () => {
     expect(stroke).toBeLessThan(-0.02)
     const back = samples.find((entry) => entry.x < stroke * 0.9)!
     const home = samples.find((entry) => entry.t > back.t && entry.x > stroke * 0.1)!
-    // it starts closed (the magazine is swapped first), is pulled back and let go
-    expect(samples[0]!.x).toBe(0)
+    // it starts locked back, where the last round left it, stays there while the magazine is swapped, and is let go
+    expect(samples[0]!.x).toBeCloseTo(stroke, 6)
     expect(home.t - back.t).toBeGreaterThan(0.1)
     expect(samples.at(-1)!.x).toBe(0)
     const snap = (clip.events ?? []).find((event) => event.type === 'sound' && event.data?.id === 'slide_release')!
