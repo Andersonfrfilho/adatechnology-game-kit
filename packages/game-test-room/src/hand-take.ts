@@ -90,6 +90,8 @@ export interface TakenInHandHost {
   pieceOf(objectId: string): Piece | undefined
   /** Closes the hand on the piece with `hands` (the hands and holster rule). */
   grab(objectId: string, piece: Piece, point: Vec3, hands: CarryHands): boolean
+  /** Takes the object out of the world: the item stays in the player's inventory and is never left lying where it was taken from. */
+  remove(objectId: string): void
   /**
    * The id of the catalogue's own item for a goods id (`item_cup` for `cup`), when a loaded module has it: taken, it is that item, with what its module gives it (the
    * liquid it holds, how it shows dirt, what it spends), not a copy of its drawing.
@@ -114,7 +116,9 @@ export function createTakenInHand(host: TakenInHandHost): (item: HostTakenItem) 
     }
     const { objectId } = host.spawn(id, item.position)
     const piece = host.pieceOf(objectId)
-    if (!piece) return false
-    return host.grab(objectId, piece, item.position, item.hands)
+    // a hand that cannot close on it (too heavy, the hands busy) leaves no copy of it to fall to the floor by the furniture (an egg carton between the stove and the fridge)
+    if (piece && host.grab(objectId, piece, item.position, item.hands)) return true
+    host.remove(objectId)
+    return false
   }
 }
