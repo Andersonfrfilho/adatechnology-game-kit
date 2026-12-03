@@ -6,12 +6,14 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest'
 
 import { createWorkerCoordinator } from '@adatechnology/game-workers'
 import { nodeSpawn } from '@adatechnology/game-workers/node'
-import { fleetGroupOf, fleetVehicleIds } from '@adatechnology/game-vehicles-fleet'
+import { planHulls } from '@adatechnology/game-vehicles'
+import { fleetGroupOf, fleetHullLevelOf, fleetVehicleIds } from '@adatechnology/game-vehicles-fleet'
 
 import { FLAT_PAD, MAX_HULL_POINTS, vehicleHulls } from '../src'
 import { build } from './vehicle-colliders-support'
 import { MAX_BEHIND_SHARE, checkHulls } from './vehicle-hulls-check'
 import { birthCostOf } from './vehicle-hulls-cost'
+import { hullJobOf, hullsByPiece, shortened } from './vehicle-hulls-levels'
 import type { HullReport, Side } from './vehicle-hulls-check'
 
 /** The fleet's hulls are checked by this many files (vehicle-hulls-fleet-<n>.test.ts), so CI deals them to different shards: one file of the 69 models took 659 s. */
@@ -52,10 +54,15 @@ const readLedger = (file: string): Ledger => (existsSync(file) ? (JSON.parse(rea
 const ledger = readLedger(LEDGER)
 const floatingLedger = readLedger(FLOATING_LEDGER)
 
+/** The ceiling of the model's class and the model's own level (`fleetHullLevelOf`). */
+const limitsOf = (id: string): { maxHulls: number; level: number } => ({ maxHulls: CEILING[fleetGroupOf(id) ?? '']!, level: fleetHullLevelOf(id) ?? 0 })
+/** How much the test of stability makes a piece shorter along its longest side (a seat made narrower). */
+const SHORTENED = 0.04
+
 const reports = new Map<string, HullReport>()
 const reportOf = (id: string): HullReport => {
   let report = reports.get(id)
-  if (!report) reports.set(id, (report = checkHulls(id, FLAT_PAD * Math.SQRT2, CEILING[fleetGroupOf(id) ?? ''])))
+  if (!report) reports.set(id, (report = checkHulls(id, FLAT_PAD * Math.SQRT2, limitsOf(id))))
   return report
 }
 
@@ -127,12 +134,32 @@ describe('the hulls of the whole fleet (design 10.3, K1 to K7)', () => {
     for (const side of SIDES) expect(report.floatingBySide[side], `${id} ${side}`).toBeLessThanOrEqual(allowed![side])
   }, 240000)
 
+  it.each(ids)('%s: each piece is divided by itself: at its level the model stays under its ceiling, and making a piece shorter changes no hull of the others', (id) => {
+    const level = fleetHullLevelOf(id)
+    expect(level, `${id} has no hull level: UPDATE_HULL_LEVELS=1 writes it (tests/vehicle-hulls-levels.test.ts)`).toBeDefined()
+    const job = hullJobOf(id, CEILING[fleetGroupOf(id) ?? '']!)
+    const leveled = { ...job, level: level! }
+    const before = planHulls(leveled)
+    expect(before.leaves.length, `${id}: at its level the division reaches the ceiling, and the order of the whole car decides it; write its level again`).toBeLessThan(job.maxHulls)
+    const hullsOf = hullsByPiece(before)
+    const most = [...hullsOf].reduce((best, entry) => (entry[1].length > best[1].length ? entry : best))[0]
+    const changed = [...new Set([most, job.pieces[Math.floor(job.pieces.length / 2)]!.key])]
+    for (const key of changed) {
+      const after = planHulls({ ...leveled, pieces: leveled.pieces.map((piece) => (piece.key === key ? shortened(piece, SHORTENED) : piece)) })
+      expect(after.leaves.length, `${id}: shortening ${key} takes the division to the ceiling`).toBeLessThan(job.maxHulls)
+      const afterOf = hullsByPiece(after)
+      const moved = job.pieces.map((piece) => piece.key).filter((other) => other !== key && JSON.stringify(afterOf.get(other) ?? []) !== JSON.stringify(hullsOf.get(other) ?? []))
+      expect(moved, `${id}: shortening ${key} changed the hulls of other pieces`).toEqual([])
+      expect(JSON.stringify(afterOf.get(key)), `${id}: shortening ${key} did not change its own hulls`).not.toEqual(JSON.stringify(hullsOf.get(key)))
+    }
+  }, 240000)
+
   it.each(ids)('%s: K7 no more hulls than its class', (id) => {
     expect(reportOf(id).hulls).toBeLessThanOrEqual(CEILING[fleetGroupOf(id) ?? '']!)
   }, 240000)
 
   it.skipIf(!IS_COST_LANE).each(ids)('%s: K7 the second car of the model is given its hulls in at most 2 ms, and the first sends its plan to the worker without waiting (cost lane)', async (id) => {
-    const cost = await birthCostOf(id, workers, CEILING[fleetGroupOf(id) ?? '']!)
+    const cost = await birthCostOf(id, workers, limitsOf(id))
     if (process.env.HULLS_COST_REPORT) appendFileSync(process.env.HULLS_COST_REPORT, `${JSON.stringify(cost)}\n`)
     expect(cost.secondMs, `${id} second car`).toBeLessThanOrEqual(MAX_SECOND_CAR_MS)
     expect(cost.firstMs, `${id} first car`).toBeLessThanOrEqual(MAX_FIRST_CAR_MS)

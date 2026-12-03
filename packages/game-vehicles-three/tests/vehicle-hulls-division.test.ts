@@ -66,18 +66,18 @@ describe('the thin parts that stick out of a piece (design 10.3, item 1)', () =>
 describe('the adaptive division (design 10.3, item 2)', () => {
   it('takes the rod off the roof first and the hull of the roof is flat again', () => {
     const plan = newHullPlan()
-    const leaves = planDivision([{ key: 'roof#1', soup: roofWithAntenna() }], plan, 64)
+    const leaves = planDivision([{ key: 'roof#1', soup: roofWithAntenna() }], plan, { maxHulls: 64 })
     expect(plan.taken.get('roof#1')?.size).toBe(1)
     expect(leaves.every((leaf) => leaf.floating <= FLOATING_AREA)).toBe(true)
     const body = leaves.find((leaf) => leaf.unit === 'roof#1')!
     expect(Math.max(...body.points!.filter((_, i) => i % 3 === 1))).toBeLessThan(1.1)
   })
 
-  it('cuts a U in the middle of its longest side until no hull floats over the limit, the one that floats most first', () => {
+  it('cuts a U in two until no hull floats over the limit, the one that floats most first', () => {
     const plan = newHullPlan()
-    const whole = planDivision([{ key: 'floor#1', soup: channel() }], newHullPlan(), 1)
+    const whole = planDivision([{ key: 'floor#1', soup: channel() }], newHullPlan(), { maxHulls: 1 })
     expect(whole[0]!.floating).toBeGreaterThan(FLOATING_AREA)
-    const leaves = planDivision([{ key: 'floor#1', soup: channel() }], plan, 64)
+    const leaves = planDivision([{ key: 'floor#1', soup: channel() }], plan, { maxHulls: 64 })
     expect(leaves.length).toBeGreaterThan(1)
     expect(leaves.length).toBeLessThanOrEqual(64)
     const floating = leaves.reduce((sum, leaf) => sum + leaf.floating, 0)
@@ -86,15 +86,26 @@ describe('the adaptive division (design 10.3, item 2)', () => {
   })
 
   it('stops at the number of hulls the model may have, and gives the same answer twice', () => {
-    const run = (): string[] => planDivision([{ key: 'floor#1', soup: channel() }], newHullPlan(), 5).map((leaf) => `${leaf.unit}:${leaf.path}:${leaf.floating.toFixed(6)}`)
-    expect(run()).toHaveLength(5)
+    const run = (): string[] => planDivision([{ key: 'floor#1', soup: channel() }], newHullPlan(), { maxHulls: 2 }).map((leaf) => `${leaf.unit}:${leaf.path}:${leaf.floating.toFixed(6)}`)
+    expect(planDivision([{ key: 'floor#1', soup: channel() }], newHullPlan(), { maxHulls: 64 }).length).toBeGreaterThan(2)
+    expect(run()).toHaveLength(2)
     expect(run()).toEqual(run())
+  })
+
+  it('below the ceiling a piece is divided by itself: the U is cut the same with or without the roof beside it, and a higher level leaves it whole', () => {
+    const names = (leaves: readonly { unit: string; path: string; points: number[] | null }[]): string[] => leaves.filter((leaf) => leaf.unit.startsWith('floor#1')).map((leaf) => `${leaf.path}:${leaf.points!.join(',')}`)
+    const alone = planDivision([{ key: 'floor#1', soup: channel() }], newHullPlan(), { maxHulls: 64 })
+    const together = planDivision([{ key: 'roof#1', soup: roofWithAntenna() }, { key: 'floor#1', soup: channel() }], newHullPlan(), { maxHulls: 64 })
+    expect(alone.length).toBeGreaterThan(1)
+    expect(names(together)).toEqual(names(alone))
+    const whole = planDivision([{ key: 'floor#1', soup: channel() }], newHullPlan(), { maxHulls: 64, level: 10 })
+    expect(whole).toHaveLength(1)
   })
 
   it('the cuts of the plan cut a dented piece the same way: same names, the hulls follow the vertices', () => {
     const plan = newHullPlan()
     const soup = channel()
-    const leaves = planDivision([{ key: 'floor#1', soup }], plan, 12)
+    const leaves = planDivision([{ key: 'floor#1', soup }], plan, { maxHulls: 12 })
     const dented: HullSoup = { vertices: soup.vertices.map((value, i) => (i === 1 ? value - 0.01 : value)), indices: soup.indices }
     const names = leavesOf('floor#1', dented, plan.cuts.get('floor#1') ?? null).map((leaf) => (leaf.path ? `floor#1:${leaf.path}` : 'floor#1'))
     expect(names).toEqual(leaves.map((leaf) => (leaf.path ? `${leaf.unit}:${leaf.path}` : leaf.unit)))
