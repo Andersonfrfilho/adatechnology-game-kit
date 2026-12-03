@@ -39,8 +39,14 @@ function stretchesOf(house: { readonly group: THREE.Object3D }, plan: Plan): Str
     const route = drainRoute(routing, point)
     if (route) push('sewer', route)
   }
-  // the gas line: from where it is through the wall on (the shelter's outlet and the hole through the wall are outside), to the valve
-  for (const item of plan.items ?? []) if (item.pipe) push('gas', item.pipe.route.slice(1).map((p) => [p[0]!, p[2]!, p[1]!] as const))
+  // the gas line: from where it goes through the wall on, to the valve; before that it is outside (the shelter's outlet, the stretch exposed on the facade)
+  const onExteriorWall = (p: readonly number[]): boolean =>
+    plan.walls.some((w) => w.exterior && (w.axis === 'u' ? Math.abs(p[1]! - w.v0) < 1e-6 && p[0]! >= w.u0 && p[0]! <= w.u1 : Math.abs(p[0]! - w.u0) < 1e-6 && p[1]! >= w.v0 && p[1]! <= w.v1))
+  for (const item of plan.items ?? []) {
+    if (!item.pipe) continue
+    const through = Math.max(1, item.pipe.route.findIndex(onExteriorWall))
+    push('gas', item.pipe.route.slice(through).map((p) => [p[0]!, p[2]!, p[1]!] as const))
+  }
   return out
 }
 

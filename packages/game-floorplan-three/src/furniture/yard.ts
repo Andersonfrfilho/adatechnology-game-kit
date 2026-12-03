@@ -108,16 +108,17 @@ export function installFurnitureYard(K: Kernel, shared: Shared): void {
     if (shelter) drawShelter(kit2(M, A), M, shelter);
   };
   /** The outdoor shelter of the plan (NBR 13523) with its copper line, when the cylinder has one: its size, the line's points (plan x, z and height) and the hose. */
-  function shelterOf(M: Parameters<typeof FURNITURE.cooking_gas_cylinder>[0]): { readonly side: number; readonly height: number; readonly route: readonly (readonly number[])[]; readonly hose: readonly (readonly number[])[] } | null {
-    const shelter = M.shelter as { aabb?: readonly number[]; h?: number } | undefined, pipe = M.pipe as { route?: readonly (readonly number[])[] } | undefined;
+  function shelterOf(M: Parameters<typeof FURNITURE.cooking_gas_cylinder>[0]): { readonly side: number; readonly height: number; readonly route: readonly (readonly number[])[]; readonly hose: readonly (readonly number[])[]; readonly facing: readonly [number, number]; readonly outward?: readonly number[] } | null {
+    const shelter = M.shelter as { aabb?: readonly number[]; h?: number; outward?: readonly number[] } | undefined, pipe = M.pipe as { route?: readonly (readonly number[])[]; valveFacing?: readonly [number, number] } | undefined;
     if (!shelter?.aabb || shelter.aabb.length < 4 || !pipe?.route || pipe.route.length < 2) return null;
-    return { side: shelter.aabb[2]! - shelter.aabb[0]!, height: shelter.h ?? 0.7, route: pipe.route, hose: M.hose ?? [] };
+    return { side: shelter.aabb[2]! - shelter.aabb[0]!, height: shelter.h ?? 0.7, route: pipe.route, hose: M.hose ?? [], facing: pipe.valveFacing ?? [0, 0], ...(shelter.outward ? { outward: shelter.outward } : {}) };
   }
   /** The shelter round the cylinder (its door away from the wall), the copper line through the wall to the valve at the stove, and the hose from the valve. */
   function drawShelter(K: Kit, M: Parameters<typeof FURNITURE.cooking_gas_cylinder>[0], shelter: NonNullable<ReturnType<typeof shelterOf>>): void {
     const local = (p: readonly number[]): [number, number, number] => [p[0]! - M.x, p[2]! - (typeof M.y === 'number' ? M.y : 0), p[1]! - M.z];
-    // the door faces away from the wall the line goes through
-    const through = local(shelter.route[1]!), alongX = Math.abs(through[0]) >= Math.abs(through[2]), sign = -Math.sign(alongX ? through[0] : through[2]) || 1;
+    // the door faces away from the wall it backs on (out of the wall, `outward`; a plan without it: away from where the line goes through the wall)
+    const through = local(shelter.route[1]!), away = shelter.outward ? [shelter.outward[0]!, 0, shelter.outward[1]!] : [-through[0], 0, -through[2]];
+    const alongX = Math.abs(away[0]!) >= Math.abs(away[2]!), sign = Math.sign(alongX ? away[0]! : away[2]!) || 1;
     const range = (r: readonly [number, number], k: number): [number, number] => (k > 0 ? [r[0] * k, r[1] * k] : [r[1] * k, r[0] * k]);
     const COLORS = { wall: 0xb8b4aa, roof: 0xa9a59b, door: 0x6f7a80, louvre: 0x2a2f33 } as const;
     for (const box of gasShelterBoxes(shelter)) {
@@ -129,9 +130,19 @@ export function installFurnitureYard(K: Kernel, shared: Shared): void {
     const copper = 0xb87333;
     for (let k = 0; k + 1 < shelter.route.length; k++) K.t('metal', local(shelter.route[k]!), local(shelter.route[k + 1]!), 0.0075, copper);
     if (shelter.hose.length > 1) {
-      const valve = local(shelter.hose[0]!);
-      K.b('metal', valve[0], valve[1] - 0.02, valve[2], 0.04, 0.04, 0.04, 0xc9a24a); // the valve (registro) where the line ends
+      const valve = valveFace(local(shelter.hose[0]!), shelter.facing);
+      K.t('metal', local(shelter.hose[0]!), valve, 0.0075, copper); // the nipple out of the chase to the valve
+      K.b('metal', valve[0], valve[1] - 0.02, valve[2], 0.04, 0.04, 0.04, 0xc9a24a); // the valve (registro) where the line ends, out through the wall's face
     }
+  }
+  /** How far the valve stands out of the chase, metres: its body comes out through the wall's face (the line ends in the chase, 4 cm in). */
+  const VALVE_OUT = 0.035;
+  /**
+   * The valve's centre: out of the chase's end square to the wall (`facing`, into the kitchen), level. Toward the stove, beside it, it went out askew and a side of its
+   * body lay a millimetre off the render's face.
+   */
+  function valveFace(end: readonly number[], facing: readonly [number, number]): [number, number, number] {
+    return [end[0]! + facing[0] * VALVE_OUT, end[1]!, end[2]! + facing[1] * VALVE_OUT];
   }
   /** The LPG hose from the valve to the stove (NBR 8613: clear PVC with a yellow stripe): it comes with the stove, so it is drawn on its own. */
   const GAS_HOSE_COLOR = 0xd9b43c;
@@ -140,7 +151,7 @@ export function installFurnitureYard(K: Kernel, shared: Shared): void {
     if (!shelter || shelter.hose.length < 2) return;
     const K = kit2(M, A);
     const local = (p: readonly number[]): [number, number, number] => [p[0]! - M.x, p[2]! - (typeof M.y === 'number' ? M.y : 0), p[1]! - M.z];
-    const valve = local(shelter.hose[0]!), stove = local(shelter.hose[shelter.hose.length - 1]!);
+    const stove = local(shelter.hose[shelter.hose.length - 1]!), valve = valveFace(local(shelter.hose[0]!), shelter.facing);
     const sag = [(valve[0] + stove[0]) / 2, Math.max(0.1, Math.min(valve[1], stove[1]) - 0.15), (valve[2] + stove[2]) / 2];
     K.t('plain', [valve[0], valve[1] - 0.02, valve[2]], sag, 0.011, GAS_HOSE_COLOR); K.t('plain', sag, stove, 0.011, GAS_HOSE_COLOR);
   };

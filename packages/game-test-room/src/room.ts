@@ -2933,7 +2933,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const handTake = createHandTake(world, (objectId, piece, point, hands) => grabPiece(objectId, piece, point, hands))
   /** The catalogue's own item for a goods id (`item_cup` for `cup`, by `catalogId`), else the item of that very id; never a copy the hand made. */
   const catalogItemOf = (item: string): TestRoomItem | undefined => [...catalogMap.values()].find((entry) => entry.group !== 'taken' && matchItemId(catalogIdOf(entry.id, entry), [item]) !== undefined)
-  const takeInHand = createTakenInHand({ catalog: catalogMap, spawn: (itemId, position) => spawn(itemId, position), pieceOf: (objectId) => rendererPieces.get(objectId), grab: (objectId, piece, point, hands) => grabPiece(objectId, piece, point, hands), ownItemOf: (item) => (catalogMap.get(item)?.group === 'taken' ? undefined : catalogMap.has(item) ? item : catalogItemOf(item)?.id) })
+  const takeInHand = createTakenInHand({ catalog: catalogMap, spawn: (itemId, position) => spawn(itemId, position), pieceOf: (objectId) => rendererPieces.get(objectId), grab: (objectId, piece, point, hands) => grabPiece(objectId, piece, point, hands), remove: (objectId) => removeEntry(objectId), ownItemOf: (item) => (catalogMap.get(item)?.group === 'taken' ? undefined : catalogMap.has(item) ? item : catalogItemOf(item)?.id) })
   const bag = createRoomBag(bagHost, { maxKg: maxCarry, ...(typeof options.inventory === 'object' ? options.inventory : {}) })
   if (bagEnabled) container.appendChild(bag.element)
   const seatKeys = options.seat?.keys ?? ['KeyL']
@@ -3052,6 +3052,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       action('grab_refused', text, { objectId, data: { reason: verdict, massKg: Math.round(kg * 10) / 10, loadKg: Math.round(lift.load * 10) / 10, size: lift.size } })
       return false
     }
+    // what the hand already carries goes into the bag (or, the bag full, is let go): never left hanging in the air where the hand was
+    if (heldPiece && heldPiece !== piece && !(bagEnabled && bag.storeHeld().ok)) releaseHeld()
     const toolEntry = entries.get(objectId)
     if (toolWeapon && toolEntry && arsenal.weapons.has(toolWeapon)) {
       const picked = pickUpTool(objectId, toolEntry, toolWeapon)
