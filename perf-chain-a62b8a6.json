@@ -1,0 +1,205 @@
+{
+ "mode": "gpu",
+ "viewport": "1600x900",
+ "gpu": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5070 Laptop GPU/PCIe/SSE2, OpenGL 4.5.0)",
+ "budget": {
+  "hitchMs": 33.4,
+  "p99Ms": 20,
+  "maxLongTaskMs": 50,
+  "maxFramesWaiting": 15,
+  "programsAfterLoad": 0,
+  "buffersPerWarmExplosion": 40,
+  "drawGrowthAfterStorm": 1.1,
+  "releasedParts": 60
+ },
+ "phases": [
+  {
+   "name": "idle",
+   "frames": 608,
+   "overTwiceMedian": 0,
+   "p50": 2.9,
+   "p95": 17.4,
+   "p99": 17.7,
+   "max": 17.8,
+   "hitches": 0,
+   "worstLongTask": 0,
+   "programs": 0,
+   "buffers": 0,
+   "programNames": [],
+   "firstUses": 0,
+   "firstUseNames": [],
+   "drawsPerFrame": 120,
+   "slowFrames": [],
+   "maxFramesWaiting": 0,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 0
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 0
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 13
+    }
+   }
+  },
+  {
+   "name": "chain_horde",
+   "frames": 4637,
+   "overTwiceMedian": 11,
+   "p50": 7.6,
+   "p95": 15.5,
+   "p99": 21.8,
+   "max": 734.4,
+   "hitches": 11,
+   "worstLongTask": 105,
+   "programs": 0,
+   "buffers": 1089,
+   "programNames": [],
+   "firstUses": 6,
+   "firstUseNames": [
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT <- Mesh:Group<Group ShaderMaterial:-{uA,uW,uC}",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT <- Mesh:Group<Group ShaderMaterial:-{uA,uW,uC}",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT <- Mesh:Group<Group ShaderMaterial:-{uA}",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT <- Mesh:Group<Group ShaderMaterial:-{uA}",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT <- Mesh:sedan MeshBasicMaterial:-",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT <- Mesh:sedan MeshBasicMaterial:-"
+   ],
+   "drawsPerFrame": 573,
+   "slowFrames": [
+    {
+     "at": 10,
+     "ms": 748,
+     "render": 15,
+     "scripts": [
+      "i@1399896 15ms"
+     ]
+    },
+    {
+     "at": 1414,
+     "ms": 103,
+     "render": 103,
+     "scripts": [
+      "i@1399896 100ms"
+     ]
+    },
+    {
+     "at": 4640,
+     "ms": 89,
+     "render": 10,
+     "scripts": [
+      "i@1399896 10ms"
+     ]
+    }
+   ],
+   "maxFramesWaiting": 1,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 754
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 1,
+     "forced": 0,
+     "ranUnits": 185
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 40
+    }
+   }
+  }
+ ],
+ "shard": "horde",
+ "lightSlots": {
+  "point": [],
+  "spot": [],
+  "problems": [
+   "light_slots did not run"
+  ]
+ },
+ "horde": {
+  "agents": 2000,
+  "gpuMachine": "nvidia",
+  "budget": {
+   "crowdMsP99": 4,
+   "drawsPerFrame": 95,
+   "drawGrowth": 1.5,
+   "damagedVehicleDraws": 240,
+   "buffersDense": 50,
+   "chainPrograms": 0,
+   "chainDestructibles": 7,
+   "buffersPerDamagedObject": 100,
+   "denseSeconds": 30
+  },
+  "metrics": {
+   "chain_horde": {
+    "agents": 1544,
+    "drawn": 1494,
+    "lod_near": 155,
+    "lod_middle": 549,
+    "lod_far": 790,
+    "draw_calls": 68,
+    "bake_ms": 166.09999999403954,
+    "detail_scale": 1,
+    "crowd_gpu_ms": 2.2079545146240207,
+    "active": 637,
+    "kills": 456,
+    "bodies": 400,
+    "civilians_alive": 4,
+    "health": 0,
+    "grabbed": "não",
+    "message": "Um gritador chamou a multidão",
+    "falls_pressure": 3789,
+    "falls_chain": 22,
+    "falls_landing": 19,
+    "climbers": 306,
+    "mound_max": 1.593,
+    "thrown_peak": 32,
+    "max_overlap": 0.33432393409868466,
+    "chain_links": 8,
+    "crowd_ms_p99": 2.800000011920929,
+    "name": "chain_horde",
+    "adaptation": {
+     "finalDetailScale": 1,
+     "settleSeconds": 1.5,
+     "swing": 0.02
+    }
+   }
+  }
+ },
+ "failures": [
+  {
+   "text": "chain_horde: 11 frames over twice the median (7.6 ms, from 16.7 ms up)",
+   "kind": "target"
+  },
+  {
+   "text": "chain_horde: 11 frames over 33.4 ms (worst 734.4 ms)",
+   "kind": "target"
+  },
+  {
+   "text": "chain_horde: p99 21.8 ms (budget 20 ms)",
+   "kind": "target"
+  },
+  {
+   "text": "chain_horde: long task of 105 ms",
+   "kind": "target"
+  },
+  {
+   "text": "chain_horde: 573 draws per frame, idle was 120",
+   "kind": "target"
+  },
+  {
+   "text": "chain_horde: 1089 GPU buffers created during play",
+   "kind": "target"
+  }
+ ]
+}

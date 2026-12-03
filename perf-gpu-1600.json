@@ -1,0 +1,865 @@
+{
+ "mode": "gpu",
+ "viewport": "1600x900",
+ "gpu": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5070 Laptop GPU/PCIe/SSE2, OpenGL 4.5.0)",
+ "budget": {
+  "hitchMs": 33.4,
+  "p99Ms": 20,
+  "maxLongTaskMs": 50,
+  "maxFramesWaiting": 15,
+  "programsAfterLoad": 0,
+  "buffersPerWarmExplosion": 40,
+  "drawGrowthAfterStorm": 1.1,
+  "releasedParts": 60
+ },
+ "phases": [
+  {
+   "name": "idle",
+   "frames": 642,
+   "overTwiceMedian": 0,
+   "p50": 2.8,
+   "p95": 17.3,
+   "p99": 17.8,
+   "max": 17.9,
+   "hitches": 0,
+   "worstLongTask": 0,
+   "programs": 0,
+   "buffers": 0,
+   "programNames": [],
+   "firstUses": 0,
+   "firstUseNames": [],
+   "drawsPerFrame": 122,
+   "slowFrames": [],
+   "maxFramesWaiting": 0,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 0
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 0
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 14
+    }
+   }
+  },
+  {
+   "name": "light_slots",
+   "frames": 0,
+   "overTwiceMedian": 0,
+   "p50": 0,
+   "p95": 0,
+   "p99": 0,
+   "max": 0,
+   "hitches": 0,
+   "worstLongTask": 0,
+   "programs": 0,
+   "buffers": 0,
+   "programNames": [],
+   "firstUses": 0,
+   "firstUseNames": [],
+   "drawsPerFrame": 274,
+   "slowFrames": [],
+   "maxFramesWaiting": 0,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 0
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 0
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 14
+    }
+   }
+  },
+  {
+   "name": "cold_frag_grenade",
+   "frames": 5645,
+   "overTwiceMedian": 2,
+   "p50": 3.3,
+   "p95": 16.6,
+   "p99": 17.6,
+   "max": 52,
+   "hitches": 2,
+   "worstLongTask": 62,
+   "programs": 0,
+   "buffers": 426,
+   "programNames": [],
+   "firstUses": 0,
+   "firstUseNames": [],
+   "drawsPerFrame": 274,
+   "slowFrames": [
+    {
+     "at": 1354,
+     "ms": 61,
+     "render": 60,
+     "scripts": [
+      "i@1399236 59ms"
+     ]
+    }
+   ],
+   "maxFramesWaiting": 1,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 884
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 1,
+     "forced": 0,
+     "ranUnits": 190
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 14
+    }
+   }
+  },
+  {
+   "name": "cold_molotov",
+   "frames": 4491,
+   "overTwiceMedian": 1,
+   "p50": 3.9,
+   "p95": 10.3,
+   "p99": 17.5,
+   "max": 34.4,
+   "hitches": 1,
+   "worstLongTask": 0,
+   "programs": 0,
+   "buffers": 199,
+   "programNames": [],
+   "firstUses": 4,
+   "firstUseNames": [
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT"
+   ],
+   "drawsPerFrame": 685,
+   "slowFrames": [],
+   "maxFramesWaiting": 1,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 1258
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 1,
+     "forced": 0,
+     "ranUnits": 302
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 22
+    }
+   }
+  },
+  {
+   "name": "cold_pipe_bomb",
+   "frames": 4367,
+   "overTwiceMedian": 0,
+   "p50": 4.1,
+   "p95": 10.1,
+   "p99": 17.2,
+   "max": 17.9,
+   "hitches": 0,
+   "worstLongTask": 0,
+   "programs": 0,
+   "buffers": 32,
+   "programNames": [],
+   "firstUses": 0,
+   "firstUseNames": [],
+   "drawsPerFrame": 757,
+   "slowFrames": [],
+   "maxFramesWaiting": 1,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 1353
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 1,
+     "forced": 0,
+     "ranUnits": 316
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 22
+    }
+   }
+  },
+  {
+   "name": "cold_m79",
+   "frames": 4225,
+   "overTwiceMedian": 0,
+   "p50": 4.3,
+   "p95": 10.1,
+   "p99": 16,
+   "max": 18.7,
+   "hitches": 0,
+   "worstLongTask": 0,
+   "programs": 0,
+   "buffers": 76,
+   "programNames": [],
+   "firstUses": 0,
+   "firstUseNames": [],
+   "drawsPerFrame": 789,
+   "slowFrames": [],
+   "maxFramesWaiting": 1,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 1512
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 1,
+     "forced": 0,
+     "ranUnits": 375
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 22
+    }
+   }
+  },
+  {
+   "name": "cold_rpg_7",
+   "frames": 2387,
+   "overTwiceMedian": 0,
+   "p50": 5.2,
+   "p95": 22.8,
+   "p99": 24.5,
+   "max": 32,
+   "hitches": 0,
+   "worstLongTask": 0,
+   "programs": 0,
+   "buffers": 186,
+   "programNames": [],
+   "firstUses": 0,
+   "firstUseNames": [],
+   "drawsPerFrame": 898,
+   "slowFrames": [],
+   "maxFramesWaiting": 1,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 1721
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 1,
+     "forced": 0,
+     "ranUnits": 471
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 22
+    }
+   }
+  },
+  {
+   "name": "cold_at4",
+   "frames": 1992,
+   "overTwiceMedian": 6,
+   "p50": 6,
+   "p95": 23.8,
+   "p99": 27.7,
+   "max": 44.6,
+   "hitches": 6,
+   "worstLongTask": 0,
+   "programs": 0,
+   "buffers": 78,
+   "programNames": [],
+   "firstUses": 0,
+   "firstUseNames": [],
+   "drawsPerFrame": 862,
+   "slowFrames": [],
+   "maxFramesWaiting": 1,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 1835
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 1,
+     "forced": 0,
+     "ranUnits": 507
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 22
+    }
+   }
+  },
+  {
+   "name": "cold_dynamite",
+   "frames": 3438,
+   "overTwiceMedian": 0,
+   "p50": 5.4,
+   "p95": 13.2,
+   "p99": 16.7,
+   "max": 25.9,
+   "hitches": 0,
+   "worstLongTask": 0,
+   "programs": 0,
+   "buffers": 30,
+   "programNames": [],
+   "firstUses": 0,
+   "firstUseNames": [],
+   "drawsPerFrame": 814,
+   "slowFrames": [],
+   "maxFramesWaiting": 1,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 1874
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 1,
+     "forced": 0,
+     "ranUnits": 514
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 22
+    }
+   }
+  },
+  {
+   "name": "cold_c4",
+   "frames": 3080,
+   "overTwiceMedian": 0,
+   "p50": 5.9,
+   "p95": 14.4,
+   "p99": 17.7,
+   "max": 28.5,
+   "hitches": 0,
+   "worstLongTask": 0,
+   "programs": 0,
+   "buffers": 31,
+   "programNames": [],
+   "firstUses": 0,
+   "firstUseNames": [],
+   "drawsPerFrame": 855,
+   "slowFrames": [],
+   "maxFramesWaiting": 1,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 2127
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 1,
+     "forced": 0,
+     "ranUnits": 700
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 22
+    }
+   }
+  },
+  {
+   "name": "cold_claymore",
+   "frames": 3536,
+   "overTwiceMedian": 0,
+   "p50": 4.9,
+   "p95": 16.7,
+   "p99": 17.7,
+   "max": 26.7,
+   "hitches": 0,
+   "worstLongTask": 0,
+   "programs": 0,
+   "buffers": 21,
+   "programNames": [],
+   "firstUses": 0,
+   "firstUseNames": [],
+   "drawsPerFrame": 189,
+   "slowFrames": [],
+   "maxFramesWaiting": 1,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 2274
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 1,
+     "forced": 0,
+     "ranUnits": 868
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 22
+    }
+   }
+  },
+  {
+   "name": "warm_all",
+   "frames": 7664,
+   "overTwiceMedian": 0,
+   "p50": 4.3,
+   "p95": 16.9,
+   "p99": 17.6,
+   "max": 30.4,
+   "hitches": 0,
+   "worstLongTask": 0,
+   "programs": 0,
+   "buffers": 268,
+   "programNames": [],
+   "firstUses": 0,
+   "firstUseNames": [],
+   "drawsPerFrame": 527,
+   "slowFrames": [],
+   "maxFramesWaiting": 1,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 2552
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 1,
+     "forced": 0,
+     "ranUnits": 985
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 22
+    }
+   }
+  },
+  {
+   "name": "storm",
+   "frames": 10798,
+   "overTwiceMedian": 17,
+   "p50": 6.2,
+   "p95": 17.1,
+   "p99": 26.2,
+   "max": 47.5,
+   "hitches": 17,
+   "worstLongTask": 0,
+   "programs": 0,
+   "buffers": 953,
+   "programNames": [],
+   "firstUses": 0,
+   "firstUseNames": [],
+   "drawsPerFrame": 864,
+   "slowFrames": [],
+   "maxFramesWaiting": 1,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 4047
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 1,
+     "forced": 0,
+     "ranUnits": 1458
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 22
+    }
+   }
+  },
+  {
+   "name": "after_storm",
+   "frames": 477,
+   "overTwiceMedian": 0,
+   "p50": 5.5,
+   "p95": 13.6,
+   "p99": 17.4,
+   "max": 23.5,
+   "hitches": 0,
+   "worstLongTask": 0,
+   "programs": 0,
+   "buffers": 0,
+   "programNames": [],
+   "firstUses": 0,
+   "firstUseNames": [],
+   "drawsPerFrame": 572,
+   "slowFrames": [],
+   "maxFramesWaiting": 1,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 4047
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 1,
+     "forced": 0,
+     "ranUnits": 1458
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 22
+    }
+   }
+  },
+  {
+   "name": "dense_horde",
+   "frames": 3180,
+   "overTwiceMedian": 3,
+   "p50": 8.5,
+   "p95": 18,
+   "p99": 26.1,
+   "max": 35.7,
+   "hitches": 3,
+   "worstLongTask": 0,
+   "programs": 0,
+   "buffers": 4,
+   "programNames": [],
+   "firstUses": 0,
+   "firstUseNames": [],
+   "drawsPerFrame": 182,
+   "slowFrames": [],
+   "maxFramesWaiting": 0,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 0
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 20
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 16
+    }
+   }
+  },
+  {
+   "name": "chain_horde",
+   "frames": 3735,
+   "overTwiceMedian": 128,
+   "p50": 7.7,
+   "p95": 30.1,
+   "p99": 51,
+   "max": 121.4,
+   "hitches": 128,
+   "worstLongTask": 113,
+   "programs": 0,
+   "buffers": 915,
+   "programNames": [],
+   "firstUses": 6,
+   "firstUseNames": [
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT"
+   ],
+   "drawsPerFrame": 741,
+   "slowFrames": [
+    {
+     "at": 1782,
+     "ms": 95,
+     "render": 95,
+     "scripts": [
+      "i@1399236 94ms"
+     ]
+    },
+    {
+     "at": 2632,
+     "ms": 60,
+     "render": 60,
+     "scripts": [
+      "i@1399236 50ms"
+     ]
+    },
+    {
+     "at": 2635,
+     "ms": 57,
+     "render": 56,
+     "scripts": [
+      "i@1399236 56ms"
+     ]
+    },
+    {
+     "at": 2636,
+     "ms": 81,
+     "render": 78,
+     "scripts": [
+      "i@1399236 68ms"
+     ]
+    },
+    {
+     "at": 2639,
+     "ms": 69,
+     "render": 68,
+     "scripts": [
+      "i@1399236 59ms"
+     ]
+    }
+   ],
+   "maxFramesWaiting": 0,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 749
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 187
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 43
+    }
+   }
+  }
+ ],
+ "shard": "all",
+ "storm": "storm",
+ "lightSlots": {
+  "point": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15
+  ],
+  "spot": [
+   0,
+   1,
+   2,
+   3
+  ],
+  "problems": []
+ },
+ "horde": {
+  "agents": 2000,
+  "gpuMachine": "nvidia",
+  "budget": {
+   "crowdMsP99": 4,
+   "drawsPerFrame": 95,
+   "drawGrowth": 1.5,
+   "damagedVehicleDraws": 240,
+   "buffersDense": 50,
+   "chainPrograms": 0,
+   "chainDestructibles": 7,
+   "buffersPerDamagedObject": 100,
+   "denseSeconds": 30
+  },
+  "metrics": {
+   "dense_horde": {
+    "agents": 1203,
+    "drawn": 1505,
+    "lod_near": 231,
+    "lod_middle": 468,
+    "lod_far": 806,
+    "draw_calls": 70,
+    "bake_ms": 231.80000001192093,
+    "detail_scale": 1,
+    "crowd_gpu_ms": 2.544527347039275,
+    "active": 1203,
+    "kills": 797,
+    "bodies": 400,
+    "civilians_alive": 4,
+    "health": 0,
+    "grabbed": "não",
+    "message": "Um gritador chamou a multidão",
+    "falls_pressure": 89,
+    "falls_chain": 0,
+    "falls_landing": 0,
+    "climbers": 679,
+    "mound_max": 1.6,
+    "thrown_peak": 0,
+    "max_overlap": 0.617292046546936,
+    "chain_links": 0,
+    "crowd_ms_p99": 4.200000017881393,
+    "name": "dense_horde",
+    "adaptation": {
+     "finalDetailScale": 1,
+     "settleSeconds": 3,
+     "swing": 0.03
+    }
+   },
+   "chain_horde": {
+    "agents": 1564,
+    "drawn": 1493,
+    "lod_near": 145,
+    "lod_middle": 568,
+    "lod_far": 780,
+    "draw_calls": 68,
+    "bake_ms": 149.2000000178814,
+    "detail_scale": 1,
+    "crowd_gpu_ms": 2.149132569575599,
+    "active": 656,
+    "kills": 436,
+    "bodies": 400,
+    "civilians_alive": 4,
+    "health": 0,
+    "grabbed": "não",
+    "message": "Um gritador chamou a multidão",
+    "falls_pressure": 3729,
+    "falls_chain": 19,
+    "falls_landing": 12,
+    "climbers": 339,
+    "mound_max": 1.6,
+    "thrown_peak": 32,
+    "max_overlap": 0.33432393409868466,
+    "chain_links": 8,
+    "crowd_ms_p99": 4.699999988079071,
+    "name": "chain_horde",
+    "adaptation": {
+     "finalDetailScale": 1,
+     "settleSeconds": 0.7,
+     "swing": 0
+    }
+   }
+  }
+ },
+ "failures": [
+  {
+   "text": "cold_frag_grenade: 2 frames over twice the median (3.3 ms, from 16.7 ms up)",
+   "kind": "target"
+  },
+  {
+   "text": "cold_frag_grenade: 2 frames over 33.4 ms (worst 52 ms)",
+   "kind": "target"
+  },
+  {
+   "text": "cold_frag_grenade: long task of 62 ms",
+   "kind": "target"
+  },
+  {
+   "text": "cold_molotov: 1 frames over twice the median (3.9 ms, from 16.7 ms up)",
+   "kind": "target"
+  },
+  {
+   "text": "cold_molotov: 1 frames over 33.4 ms (worst 34.4 ms)",
+   "kind": "target"
+  },
+  {
+   "text": "cold_rpg_7: p99 24.5 ms (budget 20 ms)",
+   "kind": "target"
+  },
+  {
+   "text": "cold_at4: 6 frames over twice the median (6 ms, from 16.7 ms up)",
+   "kind": "target"
+  },
+  {
+   "text": "cold_at4: 6 frames over 33.4 ms (worst 44.6 ms)",
+   "kind": "target"
+  },
+  {
+   "text": "cold_at4: p99 27.7 ms (budget 20 ms)",
+   "kind": "target"
+  },
+  {
+   "text": "storm: 17 frames over twice the median (6.2 ms, from 16.7 ms up)",
+   "kind": "target"
+  },
+  {
+   "text": "storm: 17 frames over 33.4 ms (worst 47.5 ms)",
+   "kind": "target"
+  },
+  {
+   "text": "storm: p99 26.2 ms (budget 20 ms)",
+   "kind": "target"
+  },
+  {
+   "text": "dense_horde: 3 frames over twice the median (8.5 ms, from 16.7 ms up)",
+   "kind": "target"
+  },
+  {
+   "text": "dense_horde: 3 frames over 33.4 ms (worst 35.7 ms)",
+   "kind": "target"
+  },
+  {
+   "text": "dense_horde: p99 26.1 ms (budget 20 ms)",
+   "kind": "target"
+  },
+  {
+   "text": "chain_horde: 128 frames over twice the median (7.7 ms, from 16.7 ms up)",
+   "kind": "target"
+  },
+  {
+   "text": "chain_horde: 128 frames over 33.4 ms (worst 121.4 ms)",
+   "kind": "target"
+  },
+  {
+   "text": "chain_horde: p99 51 ms (budget 20 ms)",
+   "kind": "target"
+  },
+  {
+   "text": "chain_horde: long task of 113 ms",
+   "kind": "target"
+  },
+  {
+   "text": "after_storm: 572 draws per frame, idle was 122: the explosions left drawn things behind",
+   "kind": "target"
+  },
+  {
+   "text": "dense_horde: the detail took 3 s to settle (budget 2 s)",
+   "kind": "target"
+  },
+  {
+   "text": "dense_horde: crowd step p99 4.200000017881393 ms (budget 4 ms)",
+   "kind": "target"
+  },
+  {
+   "text": "chain_horde: 741 draws per frame, idle was 122",
+   "kind": "target"
+  },
+  {
+   "text": "chain_horde: crowd step p99 4.699999988079071 ms (budget 4 ms)",
+   "kind": "target"
+  }
+ ]
+}

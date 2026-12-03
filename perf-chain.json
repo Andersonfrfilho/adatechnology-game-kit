@@ -1,0 +1,631 @@
+{
+ "mode": "gpu",
+ "viewport": "1600x900",
+ "gpu": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5070 Laptop GPU/PCIe/SSE2, OpenGL 4.5.0)",
+ "budget": {
+  "hitchMs": 33.4,
+  "p99Ms": 20,
+  "maxLongTaskMs": 50,
+  "maxFramesWaiting": 15,
+  "programsAfterLoad": 0,
+  "buffersPerWarmExplosion": 40,
+  "drawGrowthAfterStorm": 1.1,
+  "releasedParts": 60
+ },
+ "phases": [
+  {
+   "name": "idle",
+   "frames": 510,
+   "overTwiceMedian": 0,
+   "p50": 2.4,
+   "p95": 17.6,
+   "p99": 17.8,
+   "max": 18.2,
+   "hitches": 0,
+   "worstLongTask": 0,
+   "programs": 0,
+   "buffers": 0,
+   "programNames": [],
+   "firstUses": 0,
+   "firstUseNames": [],
+   "drawsPerFrame": 107,
+   "slowFrames": [],
+   "maxFramesWaiting": 0,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 0
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 0
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 14
+    }
+   },
+   "bufferStacks": [
+    [
+     "el count=4 item=4 InstancedBufferGeometry Oc (<anonymous>:442:679) < he (<anonymous>:488:191774) < <anonymous>:488:192942 < Object.civilians (<anonymous>:488:187423) < Object.update (<anonymous>:488:192873) < O (<anonymous>:488:208251) < Rr.add.phase [as fn] (<anonymous>:4032:78659)",
+     12
+    ],
+    [
+     "el count=4 item=3 InstancedBufferGeometry Oc (<anonymous>:442:679) < he (<anonymous>:488:191774) < <anonymous>:488:192942 < Object.civilians (<anonymous>:488:187423) < Object.update (<anonymous>:488:192873) < O (<anonymous>:488:208251) < Rr.add.phase [as fn] (<anonymous>:4032:78659)",
+     8
+    ],
+    [
+     "el count=400 item=16 ",
+     3
+    ],
+    [
+     "el count=400 item=3 ",
+     3
+    ],
+    [
+     "el count=1300 item=4 ",
+     2
+    ],
+    [
+     "el count=1600 item=3 ",
+     2
+    ],
+    [
+     "el count=160 item=4 ",
+     2
+    ],
+    [
+     "lr count=1000 item=3 ",
+     2
+    ],
+    [
+     "lr count=1000 item=1 ",
+     2
+    ],
+    [
+     "lr count=1500 item=3 ",
+     2
+    ],
+    [
+     "lr count=1500 item=1 ",
+     2
+    ],
+    [
+     "lr count=1500 item=3 BufferGeometry <anonymous>:3795:499 < Array.map (<anonymous>) < DR (<anonymous>:3795:412) < ree (<anonymous>:3795:6410) < H (<anonymous>:3795:9828) < Object.warmUpProbes (<anonymous>:3795:11323) < Object.build (<anonymous>:4032:79917)",
+     2
+    ],
+    [
+     "lr count=1500 item=1 BufferGeometry <anonymous>:3795:499 < Array.map (<anonymous>) < DR (<anonymous>:3795:412) < ree (<anonymous>:3795:6410) < H (<anonymous>:3795:9828) < Object.warmUpProbes (<anonymous>:3795:11323) < Object.build (<anonymous>:4032:79917)",
+     2
+    ],
+    [
+     "lr count=600 item=3 BufferGeometry <anonymous>:3795:499 < Array.map (<anonymous>) < DR (<anonymous>:3795:412) < ree (<anonymous>:3795:6429) < H (<anonymous>:3795:9828) < Object.warmUpProbes (<anonymous>:3795:11323) < Object.build (<anonymous>:4032:79917)",
+     2
+    ],
+    [
+     "lr count=600 item=1 BufferGeometry <anonymous>:3795:499 < Array.map (<anonymous>) < DR (<anonymous>:3795:412) < ree (<anonymous>:3795:6429) < H (<anonymous>:3795:9828) < Object.warmUpProbes (<anonymous>:3795:11323) < Object.build (<anonymous>:4032:79917)",
+     2
+    ],
+    [
+     "el count=150 item=16 ",
+     2
+    ],
+    [
+     "el count=150 item=3 ",
+     2
+    ],
+    [
+     "el count=1300 item=3 ",
+     1
+    ],
+    [
+     "el count=1600 item=4 ",
+     1
+    ],
+    [
+     "lr count=2000 item=3 BufferGeometry ZQ (<anonymous>:3795:1145) < ree (<anonymous>:3795:6453) < H (<anonymous>:3795:9828) < Object.warmUpProbes (<anonymous>:3795:11323) < Object.build (<anonymous>:4032:79917) < <anonymous>:3682:635615 < Array.map (<anonymous>)",
+     1
+    ],
+    [
+     "lr count=2000 item=3 BufferGeometry ZQ (<anonymous>:3795:1174) < ree (<anonymous>:3795:6453) < H (<anonymous>:3795:9828) < Object.warmUpProbes (<anonymous>:3795:11323) < Object.build (<anonymous>:4032:79917) < <anonymous>:3682:635615 < Array.map (<anonymous>)",
+     1
+    ],
+    [
+     "el count=500 item=16 ",
+     1
+    ],
+    [
+     "el count=500 item=3 ",
+     1
+    ],
+    [
+     "el count=120 item=16 ",
+     1
+    ],
+    [
+     "el count=120 item=3 ",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "chain_horde",
+   "frames": 5338,
+   "overTwiceMedian": 13,
+   "p50": 6.5,
+   "p95": 14.7,
+   "p99": 20.6,
+   "max": 673.7,
+   "hitches": 13,
+   "worstLongTask": 118,
+   "programs": 0,
+   "buffers": 928,
+   "programNames": [],
+   "firstUses": 6,
+   "firstUseNames": [
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT",
+    "USE_SHADOWMAP SHADOWMAP_TYPE_PCF_SOFT"
+   ],
+   "drawsPerFrame": 915,
+   "slowFrames": [
+    {
+     "at": 10,
+     "ms": 670,
+     "render": 4,
+     "scripts": []
+    },
+    {
+     "at": 1553,
+     "ms": 117,
+     "render": 117,
+     "scripts": [
+      "i@1399236 116ms"
+     ]
+    },
+    {
+     "at": 1581,
+     "ms": 59,
+     "render": 59,
+     "scripts": [
+      "i@1399236 58ms"
+     ]
+    },
+    {
+     "at": 5340,
+     "ms": 65,
+     "render": 8,
+     "scripts": [
+      "i@1399236 8ms"
+     ]
+    }
+   ],
+   "maxFramesWaiting": 1,
+   "queues": {
+    "destruction.events": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 764
+    },
+    "audio.voices": {
+     "maxFramesWaiting": 1,
+     "forced": 0,
+     "ranUnits": 187
+    },
+    "vehicles.crease": {
+     "maxFramesWaiting": 0,
+     "forced": 0,
+     "ranUnits": 43
+    }
+   },
+   "bufferStacks": [
+    [
+     "el count=700 item=4 InstancedBufferGeometry Oc (<anonymous>:442:679) < <anonymous>:442:2182 < Array.map (<anonymous>) < Wm (<anonymous>:442:2171) < <anonymous>:488:191270 < Array.forEach (<anonymous>) < re (<anonymous>:488:191036)",
+     76
+    ],
+    [
+     "el count=2600 item=4 InstancedBufferGeometry Oc (<anonymous>:442:679) < <anonymous>:442:2182 < Array.map (<anonymous>) < Wm (<anonymous>:442:2171) < <anonymous>:488:191270 < Array.forEach (<anonymous>) < re (<anonymous>:488:191036)",
+     76
+    ],
+    [
+     "el count=160 item=4 InstancedBufferGeometry Oc (<anonymous>:442:679) < <anonymous>:442:2182 < Array.map (<anonymous>) < Wm (<anonymous>:442:2171) < <anonymous>:488:191270 < Array.forEach (<anonymous>) < re (<anonymous>:488:191036)",
+     68
+    ],
+    [
+     "Ju count=36 item=1 ",
+     50
+    ],
+    [
+     "el count=700 item=3 InstancedBufferGeometry Oc (<anonymous>:442:679) < <anonymous>:442:2182 < Array.map (<anonymous>) < Wm (<anonymous>:442:2171) < <anonymous>:488:191270 < Array.forEach (<anonymous>) < re (<anonymous>:488:191036)",
+     38
+    ],
+    [
+     "el count=2600 item=3 InstancedBufferGeometry Oc (<anonymous>:442:679) < <anonymous>:442:2182 < Array.map (<anonymous>) < Wm (<anonymous>:442:2171) < <anonymous>:488:191270 < Array.forEach (<anonymous>) < re (<anonymous>:488:191036)",
+     38
+    ],
+    [
+     "el count=160 item=3 InstancedBufferGeometry Oc (<anonymous>:442:679) < <anonymous>:442:2182 < Array.map (<anonymous>) < Wm (<anonymous>:442:2171) < <anonymous>:488:191270 < Array.forEach (<anonymous>) < re (<anonymous>:488:191036)",
+     34
+    ],
+    [
+     "dn count=24 item=3 BoxGeometry Vk (<anonymous>:9:10978) < s (<anonymous>:9:12505) < BoxGeometry (<anonymous>:9:12640) < x (<anonymous>:489:27188) < Object.y [as impact] (<anonymous>:489:31595) < We (<anonymous>:489:195918) < Object.Re (<anonymous>:489:203020)",
+     28
+    ],
+    [
+     "dn count=24 item=3 BoxGeometry Vk (<anonymous>:9:11107) < s (<anonymous>:9:12505) < BoxGeometry (<anonymous>:9:12640) < x (<anonymous>:489:27188) < Object.y [as impact] (<anonymous>:489:31595) < We (<anonymous>:489:195918) < Object.Re (<anonymous>:489:203020)",
+     28
+    ],
+    [
+     "dn count=24 item=2 BoxGeometry Vk (<anonymous>:9:11147) < s (<anonymous>:9:12505) < BoxGeometry (<anonymous>:9:12640) < x (<anonymous>:489:27188) < Object.y [as impact] (<anonymous>:489:31595) < We (<anonymous>:489:195918) < Object.Re (<anonymous>:489:203020)",
+     28
+    ],
+    [
+     "dn count=24 item=3 BoxGeometry t.copy (<anonymous>:1:124154) < t.copy (<anonymous>:1:129991) < t.clone (<anonymous>:1:123887) < ete.ownGeometry (<anonymous>:3795:44910) < ete.applyPartDent (<anonymous>:3795:46896) < yte.onDent (<anonymous>:3795:77481) < yte.apply (<anonymous>:3795:71708)",
+     26
+    ],
+    [
+     "Ju count=144 item=1 ",
+     21
+    ],
+    [
+     "el count=1400 item=4 InstancedBufferGeometry Oc (<anonymous>:442:679) < j (<anonymous>:488:190090) < Object.prepare (<anonymous>:488:192088) < W (<anonymous>:488:207619) < <anonymous>:488:218653",
+     20
+    ],
+    [
+     "el count=480 item=4 InstancedBufferGeometry Oc (<anonymous>:442:679) < j (<anonymous>:488:190090) < Object.prepare (<anonymous>:488:192088) < W (<anonymous>:488:207619) < <anonymous>:488:218653",
+     20
+    ],
+    [
+     "dn count=24 item=2 BoxGeometry t.copy (<anonymous>:1:124154) < t.copy (<anonymous>:1:129991) < t.clone (<anonymous>:1:123887) < ete.ownGeometry (<anonymous>:3795:44910) < ete.applyPartDent (<anonymous>:3795:46896) < yte.onDent (<anonymous>:3795:77481) < yte.apply (<anonymous>:3795:71708)",
+     13
+    ],
+    [
+     "el count=4 item=4 InstancedBufferGeometry Oc (<anonymous>:442:679) < he (<anonymous>:488:191774) < <anonymous>:488:192942 < Object.civilians (<anonymous>:488:187423) < Object.update (<anonymous>:488:192873) < O (<anonymous>:488:208251) < Rr.add.phase [as fn] (<anonymous>:4032:78659)",
+     12
+    ],
+    [
+     "dn count=171 item=3 LatheGeometry t.copy (<anonymous>:1:124154) < t.copy (<anonymous>:3682:146789) < t.clone (<anonymous>:1:123887) < ete.ownGeometry (<anonymous>:3795:44910) < ete.applyPartDent (<anonymous>:3795:46896) < yte.onDent (<anonymous>:3795:77481) < yte.apply (<anonymous>:3795:71708)",
+     12
+    ],
+    [
+     "dn count=112 item=3 CylinderGeometry t.copy (<anonymous>:1:124154) < t.copy (<anonymous>:3682:149412) < t.clone (<anonymous>:1:123887) < ete.ownGeometry (<anonymous>:3795:44910) < ete.applyPartDent (<anonymous>:3795:46896) < yte.onDent (<anonymous>:3795:77481) < yte.apply (<anonymous>:3795:71708)",
+     12
+    ],
+    [
+     "dn count=171 item=3 TorusGeometry t.copy (<anonymous>:1:124154) < t.copy (<anonymous>:3682:172315) < t.clone (<anonymous>:1:123887) < ete.ownGeometry (<anonymous>:3795:44910) < ete.applyPartDent (<anonymous>:3795:46896) < yte.onDent (<anonymous>:3795:77481) < yte.apply (<anonymous>:3795:71708)",
+     12
+    ],
+    [
+     "dn count=64 item=3 CylinderGeometry t.copy (<anonymous>:1:124154) < t.copy (<anonymous>:3682:149412) < t.clone (<anonymous>:1:123887) < ete.ownGeometry (<anonymous>:3795:44910) < ete.applyPartDent (<anonymous>:3795:46896) < yte.onDent (<anonymous>:3795:77481) < yte.apply (<anonymous>:3795:71708)",
+     12
+    ],
+    [
+     "Ju count=864 item=1 ",
+     12
+    ],
+    [
+     "Ju count=240 item=1 ",
+     10
+    ],
+    [
+     "Ju count=192 item=1 ",
+     10
+    ],
+    [
+     "dn count=76 item=3 CylinderGeometry Vk (<anonymous>:9:10978) < s (<anonymous>:9:12505) < CylinderGeometry (<anonymous>:9:12754) < cylinderX (<anonymous>:242:63585) < OC (<anonymous>:242:126757) < h (<anonymous>:242:134294) < p (<anonymous>:242:134608)",
+     10
+    ],
+    [
+     "dn count=76 item=3 CylinderGeometry Vk (<anonymous>:9:11107) < s (<anonymous>:9:12505) < CylinderGeometry (<anonymous>:9:12754) < cylinderX (<anonymous>:242:63585) < OC (<anonymous>:242:126757) < h (<anonymous>:242:134294) < p (<anonymous>:242:134608)",
+     10
+    ],
+    [
+     "dn count=76 item=2 CylinderGeometry Vk (<anonymous>:9:11147) < s (<anonymous>:9:12505) < CylinderGeometry (<anonymous>:9:12754) < cylinderX (<anonymous>:242:63585) < OC (<anonymous>:242:126757) < h (<anonymous>:242:134294) < p (<anonymous>:242:134608)",
+     10
+    ],
+    [
+     "dn count=76 item=3 CylinderGeometry Vk (<anonymous>:9:10978) < s (<anonymous>:9:12505) < CylinderGeometry (<anonymous>:9:12754) < cylinderX (<anonymous>:242:63585) < OC (<anonymous>:242:126792) < h (<anonymous>:242:134294) < p (<anonymous>:242:134608)",
+     10
+    ],
+    [
+     "dn count=76 item=3 CylinderGeometry Vk (<anonymous>:9:11107) < s (<anonymous>:9:12505) < CylinderGeometry (<anonymous>:9:12754) < cylinderX (<anonymous>:242:63585) < OC (<anonymous>:242:126792) < h (<anonymous>:242:134294) < p (<anonymous>:242:134608)",
+     10
+    ],
+    [
+     "dn count=76 item=2 CylinderGeometry Vk (<anonymous>:9:11147) < s (<anonymous>:9:12505) < CylinderGeometry (<anonymous>:9:12754) < cylinderX (<anonymous>:242:63585) < OC (<anonymous>:242:126792) < h (<anonymous>:242:134294) < p (<anonymous>:242:134608)",
+     10
+    ],
+    [
+     "Ju count=216 item=1 ",
+     9
+    ],
+    [
+     "el count=1400 item=3 InstancedBufferGeometry Oc (<anonymous>:442:679) < j (<anonymous>:488:190090) < Object.prepare (<anonymous>:488:192088) < W (<anonymous>:488:207619) < <anonymous>:488:218653",
+     8
+    ],
+    [
+     "el count=4 item=3 InstancedBufferGeometry Oc (<anonymous>:442:679) < he (<anonymous>:488:191774) < <anonymous>:488:192942 < Object.civilians (<anonymous>:488:187423) < Object.update (<anonymous>:488:192873) < O (<anonymous>:488:208251) < Rr.add.phase [as fn] (<anonymous>:4032:78659)",
+     8
+    ],
+    [
+     "el count=480 item=3 InstancedBufferGeometry Oc (<anonymous>:442:679) < j (<anonymous>:488:190090) < Object.prepare (<anonymous>:488:192088) < W (<anonymous>:488:207619) < <anonymous>:488:218653",
+     8
+    ],
+    [
+     "dn count=221 item=3 ",
+     8
+    ],
+    [
+     "dn count=100 item=3 ",
+     8
+    ],
+    [
+     "Ju count=120 item=1 ",
+     8
+    ],
+    [
+     "Ju count=1536 item=1 ",
+     8
+    ],
+    [
+     "dn count=171 item=2 LatheGeometry t.copy (<anonymous>:1:124154) < t.copy (<anonymous>:3682:146789) < t.clone (<anonymous>:1:123887) < ete.ownGeometry (<anonymous>:3795:44910) < ete.applyPartDent (<anonymous>:3795:46896) < yte.onDent (<anonymous>:3795:77481) < yte.apply (<anonymous>:3795:71708)",
+     6
+    ],
+    [
+     "dn count=112 item=2 CylinderGeometry t.copy (<anonymous>:1:124154) < t.copy (<anonymous>:3682:149412) < t.clone (<anonymous>:1:123887) < ete.ownGeometry (<anonymous>:3795:44910) < ete.applyPartDent (<anonymous>:3795:46896) < yte.onDent (<anonymous>:3795:77481) < yte.apply (<anonymous>:3795:71708)",
+     6
+    ],
+    [
+     "dn count=171 item=2 TorusGeometry t.copy (<anonymous>:1:124154) < t.copy (<anonymous>:3682:172315) < t.clone (<anonymous>:1:123887) < ete.ownGeometry (<anonymous>:3795:44910) < ete.applyPartDent (<anonymous>:3795:46896) < yte.onDent (<anonymous>:3795:77481) < yte.apply (<anonymous>:3795:71708)",
+     6
+    ],
+    [
+     "dn count=64 item=2 CylinderGeometry t.copy (<anonymous>:1:124154) < t.copy (<anonymous>:3682:149412) < t.clone (<anonymous>:1:123887) < ete.ownGeometry (<anonymous>:3795:44910) < ete.applyPartDent (<anonymous>:3795:46896) < yte.onDent (<anonymous>:3795:77481) < yte.apply (<anonymous>:3795:71708)",
+     6
+    ],
+    [
+     "lr count=1968 item=3 BufferGeometry Object.d [as creaseTask] (<anonymous>:488:252092) < XMe.smoothLater (<anonymous>:489:176154) < XMe.t.smoothLater (<anonymous>:489:159658) < <anonymous>:489:29456 < Array.forEach (<anonymous>) < Object.y [as impact] (<anonymous>:489:28409) < We (<anonymous>:489:195918)",
+     6
+    ],
+    [
+     "Ju count=51 item=1 ",
+     6
+    ],
+    [
+     "dn count=484 item=3 PlaneGeometry new t (<anonymous>:40:7202) < R (<anonymous>:3764:8415) < H (<anonymous>:3764:9771) < Object.handle (<anonymous>:3764:10107) < <anonymous>:3795:9278 < Object.add (<anonymous>:3682:579870) < JK (<anonymous>:3682:580135)",
+     6
+    ],
+    [
+     "dn count=484 item=3 PlaneGeometry new t (<anonymous>:40:7244) < R (<anonymous>:3764:8415) < H (<anonymous>:3764:9771) < Object.handle (<anonymous>:3764:10107) < <anonymous>:3795:9278 < Object.add (<anonymous>:3682:579870) < JK (<anonymous>:3682:580135)",
+     6
+    ],
+    [
+     "dn count=484 item=2 PlaneGeometry new t (<anonymous>:40:7284) < R (<anonymous>:3764:8415) < H (<anonymous>:3764:9771) < Object.handle (<anonymous>:3764:10107) < <anonymous>:3795:9278 < Object.add (<anonymous>:3682:579870) < JK (<anonymous>:3682:580135)",
+     6
+    ],
+    [
+     "Ju count=2646 item=1 ",
+     6
+    ],
+    [
+     "el count=4000 item=4 InstancedBufferGeometry pT (<anonymous>:486:321) < O (<anonymous>:488:190456) < Object.prepare (<anonymous>:488:192051) < W (<anonymous>:488:207619) < <anonymous>:488:218653",
+     4
+    ],
+    [
+     "dn count=221 item=2 ",
+     4
+    ],
+    [
+     "dn count=100 item=2 ",
+     4
+    ],
+    [
+     "Ju count=1056 item=1 ",
+     4
+    ],
+    [
+     "Ju count=168 item=1 ",
+     4
+    ],
+    [
+     "dn count=289 item=3 PlaneGeometry new t (<anonymous>:40:7202) < R (<anonymous>:3764:8415) < H (<anonymous>:3764:9805) < Object.handle (<anonymous>:3764:10107) < <anonymous>:3795:9278 < Object.add (<anonymous>:3682:579870) < eZ (<anonymous>:3682:580701)",
+     4
+    ],
+    [
+     "dn count=289 item=3 PlaneGeometry new t (<anonymous>:40:7244) < R (<anonymous>:3764:8415) < H (<anonymous>:3764:9805) < Object.handle (<anonymous>:3764:10107) < <anonymous>:3795:9278 < Object.add (<anonymous>:3682:579870) < eZ (<anonymous>:3682:580701)",
+     4
+    ],
+    [
+     "dn count=289 item=2 PlaneGeometry new t (<anonymous>:40:7284) < R (<anonymous>:3764:8415) < H (<anonymous>:3764:9805) < Object.handle (<anonymous>:3764:10107) < <anonymous>:3795:9278 < Object.add (<anonymous>:3682:579870) < eZ (<anonymous>:3682:580701)",
+     4
+    ],
+    [
+     "dn count=289 item=3 PlaneGeometry new t (<anonymous>:40:7202) < R (<anonymous>:3764:8415) < H (<anonymous>:3764:9771) < Object.handle (<anonymous>:3764:10107) < <anonymous>:3795:9278 < Object.add (<anonymous>:3682:579870) < JK (<anonymous>:3682:580135)",
+     4
+    ],
+    [
+     "dn count=289 item=3 PlaneGeometry new t (<anonymous>:40:7244) < R (<anonymous>:3764:8415) < H (<anonymous>:3764:9771) < Object.handle (<anonymous>:3764:10107) < <anonymous>:3795:9278 < Object.add (<anonymous>:3682:579870) < JK (<anonymous>:3682:580135)",
+     4
+    ],
+    [
+     "dn count=289 item=2 PlaneGeometry new t (<anonymous>:40:7284) < R (<anonymous>:3764:8415) < H (<anonymous>:3764:9771) < Object.handle (<anonymous>:3764:10107) < <anonymous>:3795:9278 < Object.add (<anonymous>:3682:579870) < JK (<anonymous>:3682:580135)",
+     4
+    ],
+    [
+     "lr count=119340 item=3 BufferGeometry Object.d [as creaseTask] (<anonymous>:488:252092) < XMe.smoothLater (<anonymous>:489:176154) < XMe.t.smoothLater (<anonymous>:489:159658) < <anonymous>:489:29456 < Array.forEach (<anonymous>) < Object.y [as impact] (<anonymous>:489:28409) < We (<anonymous>:489:195918)",
+     4
+    ],
+    [
+     "dn count=21 item=3 ShapeGeometry new t (<anonymous>:3682:169037) < x (<anonymous>:489:27631) < Object.y [as impact] (<anonymous>:489:31595) < We (<anonymous>:489:195918) < Object.Re (<anonymous>:489:203020) < C.Y.hit (<anonymous>:489:1072941) < K.hit (<anonymous>:489:1072092)",
+     4
+    ],
+    [
+     "dn count=21 item=3 ShapeGeometry new t (<anonymous>:3682:169079) < x (<anonymous>:489:27631) < Object.y [as impact] (<anonymous>:489:31595) < We (<anonymous>:489:195918) < Object.Re (<anonymous>:489:203020) < C.Y.hit (<anonymous>:489:1072941) < K.hit (<anonymous>:489:1072092)",
+     4
+    ],
+    [
+     "dn count=21 item=2 ShapeGeometry new t (<anonymous>:3682:169119) < x (<anonymous>:489:27631) < Object.y [as impact] (<anonymous>:489:31595) < We (<anonymous>:489:195918) < Object.Re (<anonymous>:489:203020) < C.Y.hit (<anonymous>:489:1072941) < K.hit (<anonymous>:489:1072092)",
+     4
+    ],
+    [
+     "Ju count=1764 item=1 ",
+     4
+    ],
+    [
+     "Ju count=57 item=1 ",
+     4
+    ],
+    [
+     "el count=400 item=16 ",
+     3
+    ],
+    [
+     "el count=400 item=3 ",
+     3
+    ],
+    [
+     "dn count=63 item=3 SphereGeometry new t (<anonymous>:3682:170913) < Object.v [as throwUse] (<anonymous>:3944:25325) < QM (<anonymous>:4032:53896) < I2 (<anonymous>:4032:54178) < Object.use (<anonymous>:4032:87256) < eval (eval at evaluate (:290:30), <anonymous>:4:27) < UtilityScript.evaluate (<anonymous>:292:16)",
+     3
+    ],
+    [
+     "dn count=63 item=3 SphereGeometry new t (<anonymous>:3682:170955) < Object.v [as throwUse] (<anonymous>:3944:25325) < QM (<anonymous>:4032:53896) < I2 (<anonymous>:4032:54178) < Object.use (<anonymous>:4032:87256) < eval (eval at evaluate (:290:30), <anonymous>:4:27) < UtilityScript.evaluate (<anonymous>:292:16)",
+     3
+    ],
+    [
+     "dn count=63 item=2 SphereGeometry new t (<anonymous>:3682:170995) < Object.v [as throwUse] (<anonymous>:3944:25325) < QM (<anonymous>:4032:53896) < I2 (<anonymous>:4032:54178) < Object.use (<anonymous>:4032:87256) < eval (eval at evaluate (:290:30), <anonymous>:4:27) < UtilityScript.evaluate (<anonymous>:292:16)",
+     3
+    ],
+    [
+     "dn count=19 item=3 ShapeGeometry new t (<anonymous>:3682:169037) < u (<anonymous>:489:60424) < Object.I [as zoneDecals] (<anonymous>:489:69690) < Object.n [as panelBand] (<anonymous>:489:78843) < XMe.tearOff (<anonymous>:489:177201) < re (<anonymous>:489:185879) < oe (<anonymous>:489:186233)",
+     3
+    ],
+    [
+     "dn count=19 item=3 ShapeGeometry new t (<anonymous>:3682:169079) < u (<anonymous>:489:60424) < Object.I [as zoneDecals] (<anonymous>:489:69690) < Object.n [as panelBand] (<anonymous>:489:78843) < XMe.tearOff (<anonymous>:489:177201) < re (<anonymous>:489:185879) < oe (<anonymous>:489:186233)",
+     3
+    ],
+    [
+     "dn count=19 item=2 ShapeGeometry new t (<anonymous>:3682:169119) < u (<anonymous>:489:60424) < Object.I [as zoneDecals] (<anonymous>:489:69690) < Object.n [as panelBand] (<anonymous>:489:78843) < XMe.tearOff (<anonymous>:489:177201) < re (<anonymous>:489:185879) < oe (<anonymous>:489:186233)",
+     3
+    ],
+    [
+     "dn count=19 item=3 ShapeGeometry new t (<anonymous>:3682:169037) < u (<anonymous>:489:60424) < Object.I [as zoneDecals] (<anonymous>:489:69740) < Object.n [as panelBand] (<anonymous>:489:78843) < XMe.tearOff (<anonymous>:489:177201) < re (<anonymous>:489:185879) < oe (<anonymous>:489:186233)",
+     3
+    ],
+    [
+     "dn count=19 item=3 ShapeGeometry new t (<anonymous>:3682:169079) < u (<anonymous>:489:60424) < Object.I [as zoneDecals] (<anonymous>:489:69740) < Object.n [as panelBand] (<anonymous>:489:78843) < XMe.tearOff (<anonymous>:489:177201) < re (<anonymous>:489:185879) < oe (<anonymous>:489:186233)",
+     3
+    ],
+    [
+     "dn count=19 item=2 ShapeGeometry new t (<anonymous>:3682:169119) < u (<anonymous>:489:60424) < Object.I [as zoneDecals] (<anonymous>:489:69740) < Object.n [as panelBand] (<anonymous>:489:78843) < XMe.tearOff (<anonymous>:489:177201) < re (<anonymous>:489:185879) < oe (<anonymous>:489:186233)",
+     3
+    ],
+    [
+     "Ju count=96 item=1 ",
+     3
+    ],
+    [
+     "el count=1300 item=4 ",
+     2
+    ],
+    [
+     "el count=1600 item=3 ",
+     2
+    ],
+    [
+     "el count=160 item=4 ",
+     2
+    ],
+    [
+     "lr count=1000 item=3 ",
+     2
+    ]
+   ]
+  }
+ ],
+ "shard": "horde",
+ "lightSlots": {
+  "point": [],
+  "spot": [],
+  "problems": [
+   "light_slots did not run"
+  ]
+ },
+ "horde": {
+  "agents": 2000,
+  "gpuMachine": "nvidia",
+  "budget": {
+   "crowdMsP99": 4,
+   "drawsPerFrame": 95,
+   "drawGrowth": 1.5,
+   "damagedVehicleDraws": 240,
+   "buffersDense": 50,
+   "chainPrograms": 0,
+   "chainDestructibles": 7,
+   "buffersPerDamagedObject": 100,
+   "denseSeconds": 30
+  },
+  "metrics": {
+   "chain_horde": {
+    "agents": 1565,
+    "drawn": 1489,
+    "lod_near": 156,
+    "lod_middle": 551,
+    "lod_far": 782,
+    "draw_calls": 68,
+    "bake_ms": 419.69999998807907,
+    "detail_scale": 1,
+    "crowd_gpu_ms": 2.2962782338880428,
+    "active": 657,
+    "kills": 435,
+    "bodies": 400,
+    "civilians_alive": 4,
+    "health": 0,
+    "grabbed": "não",
+    "message": "Um gritador chamou a multidão",
+    "falls_pressure": 3780,
+    "falls_chain": 23,
+    "falls_landing": 15,
+    "climbers": 348,
+    "mound_max": 1.59,
+    "thrown_peak": 32,
+    "max_overlap": 0.33432393409868466,
+    "chain_links": 8,
+    "crowd_ms_p99": 1.600000023841858,
+    "name": "chain_horde",
+    "adaptation": {
+     "finalDetailScale": 1,
+     "settleSeconds": 1,
+     "swing": 0.04
+    }
+   }
+  }
+ },
+ "failures": [
+  {
+   "text": "chain_horde: 13 frames over twice the median (6.5 ms, from 16.7 ms up)",
+   "kind": "target"
+  },
+  {
+   "text": "chain_horde: 13 frames over 33.4 ms (worst 673.7 ms)",
+   "kind": "target"
+  },
+  {
+   "text": "chain_horde: p99 20.6 ms (budget 20 ms)",
+   "kind": "target"
+  },
+  {
+   "text": "chain_horde: long task of 118 ms",
+   "kind": "target"
+  },
+  {
+   "text": "chain_horde: 915 draws per frame, idle was 107",
+   "kind": "target"
+  }
+ ]
+}
