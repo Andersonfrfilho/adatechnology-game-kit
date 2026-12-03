@@ -738,7 +738,7 @@ export type DestructionEvent =
   /** A group with structural parts lost every anchored part (an anchored part exists in the object): it falls. Reported once per group. */
   | (EventBase & { type: 'collapse'; parts: string[]; mass: number })
   /** The outer coat of a layered part came off at `point` (`layer` indexes `PartSpec.layers`; `area` in m²); `layer` -1 is a crater in the bare core (`MaterialHit.crater`). */
-  | (EventBase & { type: 'spall'; part: string; layer: number; point: Vec3; area: number })
+  | (EventBase & { type: 'spall'; part: string; layer: number; point: Vec3; area: number; /** What came off: the coat's material, or the part's own for a crater (`layer` -1). */ material?: MaterialId })
   /**
    * A staged part changed stage. At stage 2 `opening` is where the breach is and `fragments` the unit-sized pieces that came out (the part is not
    * removed: draw the fragments and cut the opening, do not hide the part). Stage 3 follows a `fracture` or a `collapse`.

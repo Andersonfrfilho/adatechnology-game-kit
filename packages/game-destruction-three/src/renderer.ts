@@ -14,6 +14,7 @@ import { clamp, createRng, hashNumbers, hashString, mixHex } from './math'
 import { PieceSystem } from './pieces'
 import type { PieceSweepHit } from './pieces'
 import { RebarCages } from './rebar'
+import { TRICKLE_LIMITS, Trickles } from './trickle'
 import { partHintOf, specFrameInverse } from './spec'
 import { kitOriginOf } from '@adatechnology/game-contracts'
 import type { DeferredQueue, WarmUpProbes } from '@adatechnology/game-contracts'
@@ -232,6 +233,8 @@ class Renderer implements DestructionRenderer {
   private readonly homeTags: string[] = []
   private readonly throttles = new Map<string, number>()
   private rng = createRng(RNG_SEED)
+  /** Crumbs, grit, flakes and sawdust still falling from some damaged spots (`MaterialDef.trickle`). */
+  private readonly trickles: Trickles
   private readonly vfx: VfxWorld
   /** Names this renderer to the world's drips, so a shared world tells each renderer where its own landed. */
   private readonly owner = `destruction-${++rendererCount}`
@@ -269,6 +272,7 @@ class Renderer implements DestructionRenderer {
     if (!o.vfx) warnOnce('game-destruction-three.own-effects-world', 'game-destruction-three made an effects world of its own because the host lent none (options.vfx); pass the host effects so the effects share one budget')
     this.vfx = o.vfx ?? createVfx({ profile: this.quality, gravity: this.gravity, groundAt: this.groundAt, sprites: { capacity: maxParticles, density: this.low ? 0.6 : 1 } })
     this.ownVfx = o.vfx ? undefined : createVfxRenderer(THREE, { scene: o.scene, camera: o.camera ?? new THREE.PerspectiveCamera(), vfx: this.vfx, pointScale: o.pointScale ?? 700 })
+    this.trickles = new Trickles(this.vfx, () => this.rng(), this.quality === 'low' ? { spots: TRICKLE_LIMITS.spots / 2, perFrame: TRICKLE_LIMITS.perFrame / 2 } : TRICKLE_LIMITS)
     this.stopLanding = this.vfx.onLand(this.owner, (x, _y, z, color, tag) => {
       const home = this.homeTags[tag - 1] ?? ''
       this.ground.add('puddle', x, z, 0.05 + this.rng() * 0.04, color, home)
@@ -571,6 +575,7 @@ class Renderer implements DestructionRenderer {
     this.pieceSys.update(dt)
     this.fragments.update(dt)
     this.ground.update(dt)
+    this.trickles.update(dt)
     this.ownVfx?.update(dt)
     this.syncTransforms()
   }
@@ -1047,6 +1052,22 @@ class Renderer implements DestructionRenderer {
     this.impactSound(pv.material, ev.worldPoint, clamp(0.3 + ev.dent.depth * 12, 0.3, 1), ev.blow)
   }
 
+  /** Outward normal of a part's face nearest a world point (up when the part is not drawn). */
+  private surfaceNormal(object: string, part: string, point: Vec3): Vec3 {
+    const pv = this.partVis(object, part)
+    const wp = new this.THREE.Vector3(point[0], point[1], point[2])
+    const mv = pv ? this.nearestMesh(pv, wp) : undefined
+    if (!mv) return [0, 1, 0]
+    const n = this.faceNormal(mv, wp)
+    return [n.x, n.y, n.z]
+  }
+
+  /** Lets some of a damaged spot keep crumbling for a few seconds, as its material does (`MaterialDef.trickle`). */
+  private crumble(object: string, material: string, point: Vec3, normal: Vec3, spread: number): void {
+    const trickle = this.world.materials.get(material)?.trickle
+    if (trickle) this.trickles.add({ home: object, point, normal, spread, trickle })
+  }
+
   private onHole(ev: Ev<'hole'>): void {
     const b = this.bounds.get(ev.object)
     const pv = b?.parts.get(ev.part)
@@ -1065,6 +1086,7 @@ class Renderer implements DestructionRenderer {
         const fresh = def?.penetrationClass === 'wood' ? def.visual?.innerColor : undefined
         if (fresh !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(0.006, ev.hole.diameter * WOOD_RIM), fresh)
         this.visuals.addHole(mv, wp, normal, ev.hole.diameter)
+        this.crumble(ev.object, pv.material, point, [normal.x, normal.y, normal.z], ev.hole.diameter / 2)
       }
     }
     draw(ev.worldPoint, n)
@@ -1129,6 +1151,7 @@ class Renderer implements DestructionRenderer {
     if (!mv) return
     const def = this.world.materials.get(pv.material)
     const normal = this.faceNormal(mv, wp)
+    this.crumble(ev.object, ev.material ?? pv.material, ev.point, [normal.x, normal.y, normal.z], Math.sqrt(ev.area / Math.PI))
     const core = def?.visual?.innerColor
     // masonry crumbles in the colour of what is under the coat (brick orange, concrete grey); the generic impact would throw dark grey chips
     if (core !== undefined) this.vfx.burst('chips', ev.point, [normal.x, normal.y, normal.z], 5, 2.5, { color: core })
@@ -1156,6 +1179,8 @@ class Renderer implements DestructionRenderer {
       this.fragments.spawn(fr, this.fragments.materialFor(fr.material, fdef === def || !fdef ? color : fallbackColor(fr.material, fdef), false), ev.object, maxAlive)
     }
     if (!played) this.vfx.burst('dust', ev.opening.center, [0, 1, 0], 14, 1.2, { color })
+    // the edge of the breach keeps crumbling at a couple of points
+    for (let k = 0; k < 2; k++) this.crumble(ev.object, pv?.material ?? '', ev.opening.center, this.surfaceNormal(ev.object, ev.part, ev.opening.center), ev.opening.radius)
     this.impactSound(pv?.material ?? '', ev.opening.center, 0.8, ev.blow)
   }
 
@@ -1175,6 +1200,8 @@ class Renderer implements DestructionRenderer {
       const tone = fr.inner && fdef?.visual?.innerColor !== undefined ? fdef.visual.innerColor : fdef === def ? color : fallbackColor(fr.material, fdef)
       this.fragments.spawn(fr as Fragment, this.fragments.materialFor(fr.material, tone, false), ev.object, maxAlive)
     }
+    // the rim a unit left (or the face a blow tore) keeps crumbling a while
+    this.crumble(ev.object, ev.fragments[0]?.material ?? pv?.material ?? '', ev.center, this.surfaceNormal(ev.object, ev.part, ev.center), Math.max(...ev.size) / 2)
     // what a blow tore off a face leaves the hole it made where it is
     if (ev.torn) {
       this.impactSound(pv?.material ?? '', ev.center, 0.5, ev.blow)
@@ -1611,6 +1638,7 @@ class Renderer implements DestructionRenderer {
     for (const [key, a] of [...this.active]) if (homes.has(a.object)) this.active.delete(key)
     for (const [key, f] of [...this.fires]) if (homes.has(f.object)) this.stopFire(key)
     for (let i = this.leaks.length - 1; i >= 0; i--) if (homes.has(this.leaks[i].object)) this.leaks.splice(i, 1)
+    for (const home of homes) this.trickles.drop(home)
     for (const home of homes) {
       this.fragments.removeHome(home)
       this.ground.removeHome(home)
@@ -1663,6 +1691,7 @@ class Renderer implements DestructionRenderer {
     this.cages.clear()
     this.primedBurning.clear()
     this.vfx.sprites().clear()
+    this.trickles.clear()
     this.ownVfx?.world.clear()
   }
 
