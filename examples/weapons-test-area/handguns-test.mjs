@@ -34,6 +34,7 @@ const opened = await openRoomPage({ chromium, pageFile: page })
 const { page: tab, context } = opened
 
 /** Runs in the page: puts `weapon` in the hand in `mode`, steady, the room paused. */
+/** @param {{ weapon: string, mode: string, rise: number }} params */
 async function holdInPage({ weapon, mode, rise }) {
   const room = /** @type {any} */ (window).__testRoom
   room.setDebugCamera(null)
@@ -50,6 +51,7 @@ async function holdInPage({ weapon, mode, rise }) {
 }
 
 /** Runs in the page: the first-person eye turned down by a drag of the mouse (a press and a move of 4 px or more is a look, not a shot); the player's pitch is not the scripted eye's. */
+/** @param {number} moves */
 async function lookDownInPage(moves) {
   const room = /** @type {any} */ (window).__testRoom
   room.resume()
@@ -61,6 +63,7 @@ async function lookDownInPage(moves) {
 }
 
 /** Runs in the page: `steps` exact steps of the fixed clock, then the room paused again. */
+/** @param {number} steps */
 async function stepInPage(steps) {
   const room = /** @type {any} */ (window).__testRoom
   room.resume()
@@ -70,6 +73,7 @@ async function stepInPage(steps) {
 }
 
 /** Runs in the page: the keys and the mouse as the player presses them. */
+/** @param {{ code?: string, button?: number }} keys */
 async function pressInPage({ code, button }) {
   const room = /** @type {any} */ (window).__testRoom
   room.resume()
@@ -77,6 +81,7 @@ async function pressInPage({ code, button }) {
   if (button !== undefined) room.webgl.domElement.dispatchEvent(new MouseEvent('mousedown', { button, cancelable: true, bubbles: true }))
   room.pause()
 }
+/** @param {{ code?: string, button?: number }} keys */
 async function releaseInPage({ code, button }) {
   const room = /** @type {any} */ (window).__testRoom
   room.resume()
@@ -105,11 +110,12 @@ async function emptyInPage() {
 }
 
 /** The weapon in the hand and the view settled: the area's loading card (it opens again after a clear) gone. */
+/** @param {{ weapon: string, mode: string, rise: number, camera?: object }} args */
 const hold = async (args) => {
   await tab.evaluate(holdInPage, args)
   await tab.waitForFunction(() => !document.body.innerText.includes('Abrindo'), null, { timeout: 120000 })
   // third person: a camera at the player's front right, level with the chest, where the hands and the gun in them are seen
-  if (args.mode === 'third') await tab.evaluate((camera) => /** @type {any} */ (window).__testRoom.setDebugCamera(camera), args.camera ?? { position: [0.9, 1.35, 3.6], target: [0, 1.15, 5], fov: 38 })
+  if (args.mode === 'third') await tab.evaluate((/** @type {object} */ camera) => /** @type {any} */ (window).__testRoom.setDebugCamera(camera), args.camera ?? { position: [0.9, 1.35, 3.6], target: [0, 1.15, 5], fov: 38 })
   if (args.mode === 'first' && args.rise < 0) await tab.evaluate(lookDownInPage, 12)
   await tab.evaluate(stepInPage, 30)
   // a revolver of the room can come with an empty cylinder: load it, so the strips show a loaded one
@@ -118,8 +124,10 @@ const hold = async (args) => {
     for (let n = 0; n < 12; n++) await tab.evaluate(stepInPage, 60)
   }
 }
+/** @param {number} steps */
 const step = (steps) => tab.evaluate(stepInPage, steps)
 /** The part of the 1600 x 900 view that holds the weapon and the hands (first person: below the middle, third: the body in the middle). */
+/** @type {Record<string, { x: number, y: number, width: number, height: number }>} */
 const CLIPS = { first: { x: 350, y: 250, width: 900, height: 650 }, third: { x: 450, y: 150, width: 700, height: 570 } }
 let currentMode = 'first'
 /** The slide, the hammer and the cylinder of the weapon in hand, for the label of a frame: a number is a proof where a still frame cannot show a part from this side. */
@@ -132,16 +140,19 @@ const partsOf = () =>
     const cylinder = view?.getObjectByName('cylinder')
     return [slide ? `slide ${(slide.position.x * 1000).toFixed(0)}mm` : '', hammer ? `hammer ${hammer.rotation.z.toFixed(2)}` : '', cylinder ? `cyl ${cylinder.rotation.x.toFixed(2)}` : '', `ammo ${room.tool.ammo}`].filter(Boolean).join(' ')
   })
+/** @param {string} label */
 const shoot = async (label) => {
   await tab.waitForTimeout(250)
   return { png: await tab.screenshot({ clip: CLIPS[currentMode] }), label: `${label} ${await partsOf()}` }
 }
+/** @param {string} file @param {any[]} frames @param {number} columns */
 const strip = async (file, frames, columns) => {
   const written = await writeStrip({ context, frames, file: join(out, `${file}.png`), columns, cellWidth: CELL })
   console.log(`${file}.png ${written.width}px ${frames.length} frames`)
 }
 
 /** `count` frames, `GAP` steps apart, from where the room is now. */
+/** @param {number} count @param {string} label @param {boolean} [first] @param {number} [gap] */
 async function frames(count, label, first = true, gap = GAP) {
   const list = []
   for (let at = 0; at < count; at++) {
