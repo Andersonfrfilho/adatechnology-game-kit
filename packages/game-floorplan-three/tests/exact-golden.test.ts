@@ -78,6 +78,7 @@ cases.push(['destruction/spall', () => destroyed(({ world, d }) => world.hitPart
 // stops it): the chips that came down on an edge or a corner spinning lie down where they land; the same objects
 // breach, spall and fracture once more when a door's frame came to declare its doorway as its aperture (the part's box had filled the whole opening): the wave, the
 // chips and the debris now go through an open doorway instead of meeting an invisible frame in it; the same objects, only where what flies lands changes
+// breach, spall and fracture once more when a chip came to end its step outside every part (it no longer lands inside one): only the chips' own poses change, and one chip the breach crushes between two faces is gone
 cases.push(['destruction/fracture', () => destroyed(({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }))])
 // the specimens include rural typologies: their pack is registered when the first specimen is drawn (after the houses)
 let rural = false
