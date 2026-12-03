@@ -1,0 +1,46 @@
+{
+ "label": "pr393",
+ "results": [
+  {
+   "can": "item_soda_can_1",
+   "status": "ok",
+   "radius": 0.0331,
+   "dx": -0.033,
+   "dy": 0.037,
+   "dz": -0.398,
+   "turnedDeg": 132.5,
+   "log": "pistola 9 mm: disparo, 500 J, acertou Refrigerante (lata) › shell (alumínio) a 3,0 m",
+   "newErrors": []
+  },
+  {
+   "can": "item_soda_can_2",
+   "status": "ok",
+   "radius": 0.0331,
+   "dx": 0,
+   "dy": 0,
+   "dz": 0,
+   "turnedDeg": 0,
+   "log": "pistola 9 mm: disparo, 500 J, acertou Parede de alvo › sidewalk:wall_0_0:1:2 (concreto) a 21,3 m",
+   "newErrors": []
+  },
+  {
+   "can": "item_soda_can_3",
+   "status": "ok",
+   "radius": 0.0331,
+   "dx": -0.166,
+   "dy": 0.041,
+   "dz": -0.321,
+   "turnedDeg": 144.7,
+   "log": "pistola 9 mm: disparo, 500 J, acertou Refrigerante (lata) › shell (alumínio) a 3,0 m",
+   "newErrors": []
+  }
+ ],
+ "characterResult": {
+  "id": "human_180",
+  "objectId": "human_180_4",
+  "status": "ok",
+  "log": "pistola 9 mm: disparo, 500 J, acertou Silhueta humana de 1,80 m › part_18 (plástico) a 2,8 m",
+  "newErrors": []
+ },
+ "errors": []
+}

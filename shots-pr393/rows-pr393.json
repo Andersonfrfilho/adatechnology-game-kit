@@ -1,0 +1,298 @@
+{
+ "gpu": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5070 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+ "rows": [
+  {
+   "shot": 0,
+   "settled": {
+    "calls": 332,
+    "renders": 4,
+    "geometries": 4242,
+    "textures": 37,
+    "meshes": 176,
+    "holes": 0,
+    "holeInstances": 0,
+    "doorHoles": 0,
+    "hp": 20000,
+    "partStatus": "intact",
+    "objectId": "sedan_2"
+   }
+  },
+  {
+   "shot": 1,
+   "status": "ok",
+   "useMs": 4.65,
+   "renderMsAfter": [
+    10.95,
+    9.85
+   ],
+   "now": {
+    "calls": 358,
+    "renders": 4,
+    "geometries": 4244,
+    "textures": 38,
+    "meshes": 189,
+    "holes": 1,
+    "holeInstances": 1,
+    "doorHoles": 1,
+    "hp": 19700,
+    "partStatus": "damaged",
+    "objectId": "sedan_2"
+   },
+   "settled": {
+    "calls": 334,
+    "renders": 4,
+    "geometries": 4244,
+    "textures": 38,
+    "meshes": 177,
+    "holes": 1,
+    "holeInstances": 1,
+    "doorHoles": 1,
+    "hp": 19700,
+    "partStatus": "damaged",
+    "objectId": "sedan_2"
+   }
+  },
+  {
+   "shot": 2,
+   "status": "ok",
+   "useMs": 2.59,
+   "renderMsAfter": [
+    13.09
+   ],
+   "now": {
+    "calls": 360,
+    "renders": 4,
+    "geometries": 4244,
+    "textures": 38,
+    "meshes": 190,
+    "holes": 2,
+    "holeInstances": 2,
+    "doorHoles": 2,
+    "hp": 19400,
+    "partStatus": "damaged",
+    "objectId": "sedan_2"
+   },
+   "settled": {
+    "calls": 336,
+    "renders": 4,
+    "geometries": 4244,
+    "textures": 38,
+    "meshes": 178,
+    "holes": 2,
+    "holeInstances": 2,
+    "doorHoles": 2,
+    "hp": 19400,
+    "partStatus": "damaged",
+    "objectId": "sedan_2"
+   }
+  },
+  {
+   "shot": 3,
+   "status": "ok",
+   "useMs": 2.47,
+   "renderMsAfter": [
+    12.04,
+    10.32
+   ],
+   "now": {
+    "calls": 360,
+    "renders": 4,
+    "geometries": 4244,
+    "textures": 38,
+    "meshes": 190,
+    "holes": 3,
+    "holeInstances": 3,
+    "doorHoles": 3,
+    "hp": 19101,
+    "partStatus": "damaged",
+    "objectId": "sedan_2"
+   },
+   "settled": {
+    "calls": 336,
+    "renders": 4,
+    "geometries": 4244,
+    "textures": 38,
+    "meshes": 178,
+    "holes": 3,
+    "holeInstances": 3,
+    "doorHoles": 3,
+    "hp": 19101,
+    "partStatus": "damaged",
+    "objectId": "sedan_2"
+   }
+  },
+  {
+   "shot": 4,
+   "status": "ok",
+   "useMs": 2.48,
+   "renderMsAfter": [
+    13.14,
+    12.81
+   ],
+   "now": {
+    "calls": 362,
+    "renders": 4,
+    "geometries": 4244,
+    "textures": 38,
+    "meshes": 191,
+    "holes": 4,
+    "holeInstances": 4,
+    "doorHoles": 4,
+    "hp": 18801,
+    "partStatus": "damaged",
+    "objectId": "sedan_2"
+   },
+   "settled": {
+    "calls": 338,
+    "renders": 4,
+    "geometries": 4244,
+    "textures": 38,
+    "meshes": 179,
+    "holes": 4,
+    "holeInstances": 4,
+    "doorHoles": 4,
+    "hp": 18801,
+    "partStatus": "damaged",
+    "objectId": "sedan_2"
+   }
+  },
+  {
+   "shot": 5,
+   "status": "ok",
+   "useMs": 1.9,
+   "renderMsAfter": [
+    12.21,
+    12.02
+   ],
+   "now": {
+    "calls": 364,
+    "renders": 4,
+    "geometries": 4244,
+    "textures": 38,
+    "meshes": 192,
+    "holes": 5,
+    "holeInstances": 5,
+    "doorHoles": 5,
+    "hp": 18501,
+    "partStatus": "damaged",
+    "objectId": "sedan_2"
+   },
+   "settled": {
+    "calls": 340,
+    "renders": 4,
+    "geometries": 4244,
+    "textures": 38,
+    "meshes": 180,
+    "holes": 5,
+    "holeInstances": 5,
+    "doorHoles": 5,
+    "hp": 18501,
+    "partStatus": "damaged",
+    "objectId": "sedan_2"
+   }
+  },
+  {
+   "shot": 6,
+   "status": "ok",
+   "useMs": 1.27,
+   "renderMsAfter": [
+    9.31
+   ],
+   "now": {
+    "calls": 370,
+    "renders": 4,
+    "geometries": 4246,
+    "textures": 38,
+    "meshes": 194,
+    "holes": 6,
+    "holeInstances": 6,
+    "doorHoles": 6,
+    "hp": 18201,
+    "partStatus": "damaged",
+    "objectId": "sedan_2"
+   },
+   "settled": {
+    "calls": 344,
+    "renders": 4,
+    "geometries": 4246,
+    "textures": 38,
+    "meshes": 182,
+    "holes": 6,
+    "holeInstances": 6,
+    "doorHoles": 6,
+    "hp": 18201,
+    "partStatus": "damaged",
+    "objectId": "sedan_2"
+   }
+  },
+  {
+   "shot": 7,
+   "status": "ok",
+   "useMs": 1.32,
+   "renderMsAfter": [
+    8.12
+   ],
+   "now": {
+    "calls": 371,
+    "renders": 4,
+    "geometries": 4246,
+    "textures": 38,
+    "meshes": 195,
+    "holes": 7,
+    "holeInstances": 7,
+    "doorHoles": 7,
+    "hp": 17902,
+    "partStatus": "damaged",
+    "objectId": "sedan_2"
+   },
+   "settled": {
+    "calls": 346,
+    "renders": 4,
+    "geometries": 4246,
+    "textures": 38,
+    "meshes": 183,
+    "holes": 7,
+    "holeInstances": 7,
+    "doorHoles": 7,
+    "hp": 17902,
+    "partStatus": "damaged",
+    "objectId": "sedan_2"
+   }
+  },
+  {
+   "shot": 8,
+   "status": "ok",
+   "useMs": 1.77,
+   "renderMsAfter": [
+    11.38
+   ],
+   "now": {
+    "calls": 372,
+    "renders": 4,
+    "geometries": 4246,
+    "textures": 38,
+    "meshes": 195,
+    "holes": 8,
+    "holeInstances": 8,
+    "doorHoles": 8,
+    "hp": 17602,
+    "partStatus": "damaged",
+    "objectId": "sedan_2"
+   },
+   "settled": {
+    "calls": 346,
+    "renders": 4,
+    "geometries": 4246,
+    "textures": 38,
+    "meshes": 183,
+    "holes": 8,
+    "holeInstances": 8,
+    "doorHoles": 8,
+    "hp": 17602,
+    "partStatus": "damaged",
+    "objectId": "sedan_2"
+   }
+  }
+ ],
+ "errors": []
+}
