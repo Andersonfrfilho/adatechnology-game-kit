@@ -2,6 +2,7 @@
  * The carried item's step kept out of the scenery: the hand that carries it never takes it into a wall, a door or a window, nor past the arena's wall. The item is a
  * kinematic body while carried (it follows the hand, the engine does not push it back), so without this it went through the wall the player stood against.
  */
+import type * as THREE_NS from 'three'
 import type { RayHit, Vec3 } from '@adatechnology/game-contracts'
 
 /** Metres the swept box is kept inside the item's own box and off what stops it. */
@@ -74,4 +75,21 @@ export function heldStepClear(p: HeldStepClearParams): Vec3 {
   out[0] = Math.max(-limit, Math.min(limit, centre[0] + out[0])) - centre[0]
   out[2] = Math.max(-limit, Math.min(limit, centre[1] + out[2])) - centre[1]
   return out
+}
+
+export interface HeldStepHost {
+  readonly world: HeldSweepWorld
+  /** A box the step reuses for the carried item's bounds (no allocation per frame). */
+  readonly bounds: THREE_NS.Box3
+  /** Half the arena's side (m). */
+  readonly arenaLimit: number
+}
+
+/** The room's step of the carried item: its bounds where it is now, and the step the hand asks of it kept out of the scenery (`heldStepClear`). */
+export function createHeldStep(host: HeldStepHost): (root: THREE_NS.Object3D, objectId: string, move: Vec3) => Vec3 {
+  return (root, objectId, move) => {
+    root.updateMatrixWorld(true)
+    host.bounds.setFromObject(root)
+    return heldStepClear({ world: host.world, objectId, box: { min: host.bounds.min.toArray(), max: host.bounds.max.toArray() }, move, arenaLimit: host.arenaLimit })
+  }
 }

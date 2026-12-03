@@ -4,6 +4,8 @@ import type { Aabb } from '../house/solids.js'
 import type { RoofRect, Three } from '../kernel-types.js'
 import { EAVE } from '../roof/eave.js'
 import { BoxBatch } from './box-batch.js'
+import { RoofFramingCells } from './roof-framing-cells.js'
+import type { RoofFramingCell, TimberSink } from './roof-framing-cells.js'
 
 /** The timber of a tiled roof, top faces measured down from the tile plane (the clay tiles wave 3.2 cm around it). */
 const TIMBER = {
@@ -20,7 +22,14 @@ type Vec = readonly [number, number, number]
 const EDGE = 0.04
 
 /** A timber between two points of its top edge, `width` across and `height` down from it, its sides plumb. */
-function addTimber(batch: BoxBatch, top0: Vec, top1: Vec, width: number, height: number): void {
+function addTimber(batch: TimberSink, top0: Vec, top1: Vec, width: number, height: number): void {
+  const length = Math.hypot(top1[0] - top0[0], top1[1] - top0[1], top1[2] - top0[2])
+  // cut into lengths, each in the stretch of the roof it lies over: a timber broken by a hit breaks there, not along its whole run
+  if (batch.segment && length > batch.segment * 1.5) {
+    const pieces = Math.ceil(length / batch.segment)
+    for (let k = 0; k < pieces; k++) addTimber({ add: (b, o) => batch.add(b, o), addHexahedron: (c) => batch.addHexahedron(c) }, along(top0, top1, k / pieces), along(top0, top1, (k + 1) / pieces), width, height)
+    return
+  }
   const dx = top1[0] - top0[0], dz = top1[2] - top0[2]
   const flat = Math.hypot(dx, dz)
   if (flat < 1e-4 && Math.abs(top1[1] - top0[1]) < 1e-4) return
@@ -62,7 +71,7 @@ function clearStretches(top0: Vec, top1: Vec, width: number, height: number, kee
 const along = (p0: Vec, p1: Vec, f: number): Vec => [p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f, p0[2] + (p1[2] - p0[2]) * f]
 
 /** `addTimber` cut around what stands in the attic; `onCut` gets each end the cut made (where a purlin needs a post under it). */
-function addTimberAround(batch: BoxBatch, top0: Vec, top1: Vec, width: number, height: number, keepOut: readonly Aabb[], onCut?: (end: Vec) => void): void {
+function addTimberAround(batch: TimberSink, top0: Vec, top1: Vec, width: number, height: number, keepOut: readonly Aabb[], onCut?: (end: Vec) => void): void {
   if (!keepOut.length) { addTimber(batch, top0, top1, width, height); return }
   const length = Math.hypot(top1[0] - top0[0], top1[1] - top0[1], top1[2] - top0[2])
   for (const [f0, f1] of clearStretches(top0, top1, width, height, keepOut)) {
@@ -79,7 +88,7 @@ function addTimberAround(batch: BoxBatch, top0: Vec, top1: Vec, width: number, h
 const postBlocked = (x: number, z: number, keepOut: readonly Aabb[]): boolean => keepOut.some((b) => x > b[0] - TIMBER.post.side / 2 - KEEP_OUT_GAP && x < b[3] + TIMBER.post.side / 2 + KEEP_OUT_GAP && z > b[2] - TIMBER.post.side / 2 - KEEP_OUT_GAP && z < b[5] + TIMBER.post.side / 2 + KEEP_OUT_GAP)
 
 /** A plumb post from `y0` to `y1` at (x, z). */
-function addPost(batch: BoxBatch, x: number, z: number, y0: number, y1: number): void {
+function addPost(batch: TimberSink, x: number, z: number, y0: number, y1: number): void {
   const h = TIMBER.post.side / 2
   if (y1 - y0 > 0.02) batch.add([x - h, y0, z - h, x + h, y1, z + h], true) // (its foot on the slab, hidden there)
 }
@@ -165,7 +174,7 @@ function spanAt(slope: Slope, s: number): readonly [number, number] {
 }
 
 /** Slope's timber: battens across the rafters under the tiles, rafters from the eave to the ridge or the hip, purlins and the wall plate under them, posts on the slab. */
-function frameSlope(slope: Slope, batches: { readonly timber: BoxBatch; readonly battens: BoxBatch }, slabTop: number, solids: readonly Aabb[], keepOut: readonly Aabb[]): void {
+function frameSlope(slope: Slope, batches: { readonly timber: TimberSink; readonly battens: TimberSink }, slabTop: number, solids: readonly Aabb[], keepOut: readonly Aabb[]): void {
   const { batten, rafter, purlin } = TIMBER
   for (let s = batten.spacing / 2; s < slope.run - 0.12; s += batten.spacing) {
     const [a0, b0] = spanAt(slope, s)
@@ -246,10 +255,28 @@ export function bareBoxesOf(THREE: Three, groups: readonly THREE_NS.Object3D[]):
   return out
 }
 
-export function buildRoofFramingStage(THREE: Three, roofRects: readonly RoofRect[], material?: THREE_NS.Material, solids: readonly Aabb[] = [], keepOut: readonly Aabb[] = []): THREE_NS.Group {
+const CELLS = new WeakMap<THREE_NS.Object3D, readonly RoofFramingCell[]>()
+
+/** The stretches the roof's timber was cut into (`buildRoofFramingStage` with `cells`), each a piece of wood; empty when it was laid whole. */
+export function roofFramingCellsOf(group: THREE_NS.Object3D): readonly RoofFramingCell[] {
+  return CELLS.get(group) ?? []
+}
+
+export interface RoofFramingOptions {
+  readonly material?: THREE_NS.Material
+  readonly solids?: readonly Aabb[]
+  readonly keepOut?: readonly Aabb[]
+  /** Cut the timber into stretches of the plan (`RoofFramingCells`), one piece of wood each, for the destruction: it breaks where it is hit. */
+  readonly cells?: boolean
+}
+
+export function buildRoofFramingStage(THREE: Three, roofRects: readonly RoofRect[], options: RoofFramingOptions = {}): THREE_NS.Group {
+  const { material, solids = [], keepOut = [] } = options
   const group = new THREE.Group()
   group.name = 'stage:7:roof_framing'
-  const timber = new BoxBatch(), battens = new BoxBatch()
+  const cut = options.cells ? new RoofFramingCells() : null
+  const timberWhole = new BoxBatch(), battensWhole = new BoxBatch()
+  const timber: TimberSink = cut ?? timberWhole, battens: TimberSink = cut ?? battensWhole
   for (const rr of roofRects) {
     if (rr.slab || rr.yb === undefined || rr.tp === undefined || !rr.exterior || rr.rm === undefined || rr.alongX === undefined) continue
     const rect = { yb: rr.yb, tp: rr.tp, exterior: rr.exterior, rm: rr.rm, alongX: rr.alongX, r: rr.r, gable: !!rr.gable }
@@ -287,6 +314,12 @@ export function buildRoofFramingStage(THREE: Three, roofRects: readonly RoofRect
   }
   const wood = material ?? new THREE.MeshStandardMaterial({ color: 0xa87e4c, roughness: 0.82 })
   // one wood for every piece: where the covers of two roof rectangles meet at a valley their timbers cross, and the same wood shows the same whichever is drawn
-  for (const mesh of [timber.mesh(THREE, wood, 'roof_framing:timber'), battens.mesh(THREE, wood, 'roof_framing:battens')]) if (mesh) group.add(mesh)
+  if (cut) {
+    const cells = cut.cells(THREE, wood, roofRects)
+    for (const cell of cells) group.add(cell.group)
+    CELLS.set(group, cells)
+    return group
+  }
+  for (const mesh of [timberWhole.mesh(THREE, wood, 'roof_framing:timber'), battensWhole.mesh(THREE, wood, 'roof_framing:battens')]) if (mesh) group.add(mesh)
   return group
 }

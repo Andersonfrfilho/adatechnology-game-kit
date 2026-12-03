@@ -157,10 +157,25 @@ function underCounter(context: Context, stove: ResultItem): Spot | undefined {
 const PLACEMENT = { beside: 'beside', niche: 'external_niche', under: 'under_counter' } as const
 const OUTDOOR_SHELTER_PLACEMENT = 'outdoor_shelter'
 
-/** The valve (registro) at the stove, on the wall side of its back: where the copper line ends and the flexible hose to the stove starts. */
-function valveOf(stove: ResultItem): GasValve {
-  const back = stove.d / 2 + 0.04
-  return { id: `${stove.id}.gas_valve`, x: round2(stove.x - (stove.frontU ?? 0) * back), z: round2(stove.z - (stove.frontV ?? 1) * back), y: VALVE_HEIGHT }
+/** How far past the stove's side the valve stands on the wall, metres: beside the stove, where a hand reaches it (NBR 15526: the valve stays accessible). */
+const VALVE_BESIDE = 0.12
+/** How near (m) to a cabinet or appliance the valve may stand on the wall: no closer, or it is behind it. */
+const VALVE_CLEAR = 0.03
+
+/**
+ * The valve (registro) at the stove, on the wall it backs on: beside the stove (the side clear of the furniture round it), where it is seen and reached; behind
+ * the stove's back only when both sides are taken. Where the copper line ends and the flexible hose to the stove starts.
+ */
+function valveOf(stove: ResultItem, solids: readonly Rect[]): GasValve {
+  const back = stove.d / 2 + 0.04, fu = stove.frontU ?? 0, fv = stove.frontV ?? 1
+  const wall = [stove.x - fu * back, stove.z - fv * back] as const
+  const free = (x: number, z: number): boolean => !solids.some((r) => x > r[0] - VALVE_CLEAR && x < r[2] + VALVE_CLEAR && z > r[1] - VALVE_CLEAR && z < r[3] + VALVE_CLEAR)
+  for (const side of [1, -1]) {
+    // along the wall: across the stove's front
+    const out = stove.w / 2 + VALVE_BESIDE, x = wall[0] + -fv * side * out, z = wall[1] + fu * side * out
+    if (free(x, z)) return { id: `${stove.id}.gas_valve`, x: round2(x), z: round2(z), y: VALVE_HEIGHT }
+  }
+  return { id: `${stove.id}.gas_valve`, x: round2(wall[0]), z: round2(wall[1]), y: VALVE_HEIGHT }
 }
 
 /** How far inside the wall's planned face the copper line lies, metres: in a chase cut in the masonry, under the render (NBR 15526, embedded). */
@@ -242,7 +257,7 @@ function copperLine(plan: Plan, spot: Spot, valve: GasValve): [number, number, n
   return line
 }
 
-function cylinderItem(plan: Plan, stove: ResultItem, spot: Spot): ResultItem {
+function cylinderItem(plan: Plan, stove: ResultItem, spot: Spot, solids: readonly Rect[]): ResultItem {
   const item: ResultItem = {
     id: `${stove.room}.${CYLINDER_TYPE}`, type: CYLINDER_TYPE, category: CYLINDER_TYPE, x: round2(spot.x), z: round2(spot.z), ry: 0, w: CYLINDER.w, d: CYLINDER.d, h: CYLINDER.h, y: 0,
     frontU: -(stove.frontU ?? 0), frontV: -(stove.frontV ?? 1), room: stove.room, floor: stove.floor, outdoor: !!spot.outdoor, slot: 'cylinder', on: null, mode: null, clearance: 0, flat: false, low: false,
@@ -253,7 +268,7 @@ function cylinderItem(plan: Plan, stove: ResultItem, spot: Spot): ResultItem {
     item.hidden = true
   }
   if (spot.shelter) {
-    const valve = valveOf(stove)
+    const valve = valveOf(stove, solids)
     item.placement = OUTDOOR_SHELTER_PLACEMENT
     item.shelter = { standard: SHELTER_STANDARD, ventilated: true, ventilation: { low: true, high: true }, aabb: spot.shelter, h: SHELTER.h }
     item.pipe = { material: 'copper', diameterMm: PIPE_DIAMETER_MM, route: copperLine(plan, spot, valve), valve: valve.id }
@@ -311,7 +326,7 @@ export function planGas(context: Context): Gas | null {
       stove.gasMeter = 'gas.meter'
       continue
     }
-    const cylinder = cylinderItem(context.plan, stove, spot)
+    const cylinder = cylinderItem(context.plan, stove, spot, solids)
     items.push(cylinder)
     stove.cylinder = cylinder.id
   }
