@@ -444,11 +444,20 @@ com no máximo 64 pontos por `reducePoints` (que sempre inclui o extremo de cada
   casco do resto em mais de 40 cm² de superfície flutuante (`FLOATING_AREA`). Ganha o casco dela (chave `peça#célula~n`, n = o primeiro
   triângulo) e **não estica o casco do corpo**. A peça que já é própria (retrovisor, farol, motor: peça sólida) segue com o casco dela.
   O K2 vale por casco, contra os vértices de que ele saiu: o extremo da peça continua o desenhado.
-- **Divisão adaptativa** (`hull-plan.ts`): cada pedaço começa com um casco; enquanto algum casco ainda flutua mais de 40 cm² (K3 local:
-  amostras das faces do casco sem nenhum triângulo desenhado do pedaço a menos de 5 cm, `hull-excess.ts`), o que mais flutua (empate:
-  o primeiro da lista) primeiro devolve as saliências que o esticam e depois é cortado **ao meio do maior lado** (a caixa dos centros dos
-  triângulos), até nenhum passar, nenhum poder ser cortado (< 5 cm) ou o modelo chegar ao teto da classe do K7 (`maxHulls`; as peças
-  sólidas contam). **O carro intacto congela o plano** (os cortes e as saliências tiradas, por pedaço); no dano, o pedaço refaz os mesmos
+- **Divisão adaptativa** (`hull-plan.ts`): cada pedaço começa com um casco; enquanto algum casco ainda flutua mais que o **nível do
+  modelo** (K3 local: amostras das faces do casco, a no máximo 25 cm umas das outras, sem nenhum triângulo desenhado do pedaço a menos de 5 cm, `hull-excess.ts`; o nível nunca
+  é menor que 40 cm²), o que mais flutua (empate: o primeiro da lista) primeiro devolve as saliências que o esticam e depois é cortado ao
+  meio da caixa dos centros dos triângulos, no eixo cujas duas metades somam a menor caixa ou no maior lado, **o que deixar as metades
+  flutuando menos** (`cutsOf`), até nenhum
+  passar, nenhum poder ser cortado (< 5 cm) ou o modelo chegar ao teto da classe do K7 (`maxHulls`; as peças sólidas contam).
+- **Cada pedaço é dividido sozinho** (decisão do dono em 2026-12-03, PR do casco estável): até 2026-12-03 a divisão parava só no teto do
+  K7, numa ordem global, e mudar uma peça (o banco traseiro mais estreito) redistribuía os cortes pelo carro inteiro e mexia nas catracas
+  K3/K4 de modelos ao acaso. Agora cada modelo da frota tem o seu **nível** (`fleetHullLevelOf`, `game-vehicles-fleet/src/data/hull-levels.json`,
+  m² de área flutuante por casco): um casco é cortado se flutua mais que o nível, o que só depende dele, então mudar uma peça muda só os
+  cascos dela. O nível é o menor que deixa o modelo 2% (no mínimo 3 cascos) abaixo do teto da classe (`UPDATE_HULL_LEVELS=1`,
+  `game-vehicles-three/tests/vehicle-hulls-levels.test.ts`); o teste da frota prova nos 69 modelos que, no nível, a divisão não chega ao
+  teto e que encurtar 4% uma peça não muda nenhum casco das outras. Modelo cujas peças passem do teto no nível dele volta a ser cortado pela
+  ordem do carro (o teste reprova até o nível ser regravado). **O carro intacto congela o plano** (os cortes e as saliências tiradas, por pedaço); no dano, o pedaço refaz os mesmos
   cortes sobre os vértices novos e as alças (chaves) ficam as mesmas.
 - **Corte que piora o K4: tentado, não entra** (decisão do coordenador em 2026-11-26 depois do `v8_coupe`, +3 esferas do K4; medidas em `evidence.md`
   `## T6.4`, "Fechamento"). A regra feita foi a pedida: o K4 local de um casco é a área das suas faces sem triângulo desenhado a menos de 3 cm, sem

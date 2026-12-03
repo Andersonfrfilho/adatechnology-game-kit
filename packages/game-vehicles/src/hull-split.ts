@@ -197,16 +197,54 @@ export const unitsOf = (key: string, soup: HullSoup, taken: ReadonlySet<number> 
   return [{ key, soup: withoutProtrusions(soup, off) }, ...off.map((protrusion) => ({ key: `${key}~${protrusion.id}`, soup: protrusion.soup }))]
 }
 
-/** The longest side of the box of the triangles' centres: its axis, and the middle of it (the centres, not the corners, so a spike does not carry the cut off the piece). */
-export const longestSide = (soup: HullSoup): { readonly axis: 0 | 1 | 2; readonly at: number; readonly length: number } => {
-  const centres: number[] = []
-  for (let t = 0; t < soup.indices.length / 3; t++) {
-    for (let k = 0; k < 3; k++) centres.push((soup.vertices[soup.indices[t * 3]! * 3 + k]! + soup.vertices[soup.indices[t * 3 + 1]! * 3 + k]! + soup.vertices[soup.indices[t * 3 + 2]! * 3 + k]!) / 3)
+const boxVolume = (box: Float64Array): number => (box[3]! - box[0]!) * (box[4]! - box[1]!) * (box[5]! - box[2]!)
+
+/** The box (low x y z, high x y z) of the corners of the triangles whose centre is below `at` along `axis` (`below`) or not; null when a side has no triangle. */
+const halfBoxes = (soup: HullSoup, centres: Float64Array, axis: number, at: number): [Float64Array, Float64Array] | null => {
+  const boxes = [Float64Array.of(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity), Float64Array.of(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity)] as const
+  for (let t = 0; t < centres.length / 3; t++) {
+    const box = boxes[centres[t * 3 + axis]! < at ? 0 : 1]
+    for (let k = 0; k < 3; k++) {
+      const v = soup.indices[t * 3 + k]! * 3
+      for (let a = 0; a < 3; a++) {
+        const value = soup.vertices[v + a]!
+        if (value < box[a]!) box[a] = value
+        if (value > box[3 + a]!) box[3 + a] = value
+      }
+    }
   }
-  const { low, high } = boxOf({ vertices: centres, indices: [] })
-  let axis: 0 | 1 | 2 = 0
-  for (const k of [1, 2] as const) if (high[k]! - low[k]! > high[axis]! - low[axis]!) axis = k
-  return { axis, at: (low[axis]! + high[axis]!) / 2, length: high[axis]! - low[axis]! }
+  return boxes[0][0] === Infinity || boxes[1][0] === Infinity ? null : [boxes[0], boxes[1]]
+}
+
+/** A cut across one axis, at `at` (the middle of the box of the triangles' centres along it). */
+export interface CutPlace {
+  readonly axis: 0 | 1 | 2
+  readonly at: number
+}
+
+/**
+ * Where the division may cut a piece: in the middle of the box of the triangles' centres (the centres, not the corners, so a spike does not carry the cut off the piece), across the axis
+ * whose two halves have the least box volume together (the longest side on a tie), and across the longest side when that is another axis; `length` is the longest side. The division
+ * keeps the one whose halves float least. Only the piece's own triangles are read.
+ */
+export const cutsOf = (soup: HullSoup): { readonly cuts: readonly CutPlace[]; readonly length: number } => {
+  const count = soup.indices.length / 3
+  const centres = new Float64Array(count * 3)
+  for (let t = 0; t < count; t++) {
+    for (let k = 0; k < 3; k++) centres[t * 3 + k] = (soup.vertices[soup.indices[t * 3]! * 3 + k]! + soup.vertices[soup.indices[t * 3 + 1]! * 3 + k]! + soup.vertices[soup.indices[t * 3 + 2]! * 3 + k]!) / 3
+  }
+  const { low, high } = boxOf({ vertices: Array.from(centres), indices: [] })
+  let longest: 0 | 1 | 2 = 0
+  for (const k of [1, 2] as const) if (high[k]! - low[k]! > high[longest]! - low[longest]!) longest = k
+  let axis = longest, least = Infinity
+  for (const k of [longest, ...([0, 1, 2] as const).filter((other) => other !== longest)]) {
+    if (high[k]! - low[k]! < MIN_DIVISIBLE) continue
+    const halves = halfBoxes(soup, centres, k, (low[k]! + high[k]!) / 2)
+    const volume = halves ? boxVolume(halves[0]) + boxVolume(halves[1]) : Infinity
+    if (volume < least) [axis, least] = [k, volume]
+  }
+  const middle = (k: 0 | 1 | 2): CutPlace => ({ axis: k, at: (low[k]! + high[k]!) / 2 })
+  return { cuts: axis === longest ? [middle(longest)] : [middle(axis), middle(longest)], length: high[longest]! - low[longest]! }
 }
 
 /** The triangles whose centre is below the cut and the ones that are not, as two soups (a half with no triangle is null). */

@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 
+import type { DivisionLimits } from '@adatechnology/game-vehicles'
+
 import { createVehicleColliders } from '../src'
 import type { VehicleHull } from '../src'
 import { build } from './vehicle-colliders-support'
@@ -61,11 +63,11 @@ export const isOnlyDrawn = (hull: VehicleHull, drawn: ArrayLike<number>): boolea
   return true
 }
 
-/** The hulls of the model made whole and measured against what is drawn: K2 to K6 of the design (10.3). */
-export const checkHulls = (id: string, padding: number, maxHulls = Infinity): HullReport => {
+/** The hulls of the model made whole (with its ceiling and level, `DivisionLimits`) and measured against what is drawn: K2 to K6 of the design (10.3). */
+export const checkHulls = (id: string, padding: number, { maxHulls = Infinity, level = 0 }: Partial<DivisionLimits> = {}): HullReport => {
   const { vehicle, frame, dispose } = build(id)
   try {
-    const colliders = createVehicleColliders(THREE, vehicle, frame, { hulls: true, maxHulls })
+    const colliders = createVehicleColliders(THREE, vehicle, frame, { hulls: true, maxHulls, hullLevel: level })
     colliders.pieces()
     const started = performance.now()
     const hulls: VehicleHull[] = colliders.hulls()

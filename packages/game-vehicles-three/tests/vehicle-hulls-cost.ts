@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 
 import type { WorkerCoordinator } from '@adatechnology/game-contracts'
+import type { DivisionLimits } from '@adatechnology/game-vehicles'
 
 import { createHullPlanCache, createVehicleColliders } from '../src'
 import { hullPlanKind } from '../src/worker-kinds'
@@ -22,14 +23,14 @@ export interface BirthCost {
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** What it costs a car to be born with hulls (design 10.4b): the first car of the model with the plan in a worker, then the second car, with a cache between them. */
-export const birthCostOf = async (id: string, workers: WorkerCoordinator, maxHulls: number): Promise<BirthCost> => {
+export const birthCostOf = async (id: string, workers: WorkerCoordinator, { maxHulls, level = 0 }: DivisionLimits): Promise<BirthCost> => {
   await workers.warm([hullPlanKind])
   const cache = createHullPlanCache()
   const first = build(id)
   const second = build(id)
   try {
-    const firstColliders = createVehicleColliders(THREE, first.vehicle, first.frame, { hulls: true, maxHulls, workers, planCache: cache })
-    const secondColliders = createVehicleColliders(THREE, second.vehicle, second.frame, { hulls: true, maxHulls, workers, planCache: cache })
+    const firstColliders = createVehicleColliders(THREE, first.vehicle, first.frame, { hulls: true, maxHulls, hullLevel: level, workers, planCache: cache })
+    const secondColliders = createVehicleColliders(THREE, second.vehicle, second.frame, { hulls: true, maxHulls, hullLevel: level, workers, planCache: cache })
     firstColliders.pieces()
     secondColliders.pieces()
     const sent = performance.now()

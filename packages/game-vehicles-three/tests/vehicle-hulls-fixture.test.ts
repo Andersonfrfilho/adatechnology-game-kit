@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib'
 import * as THREE from 'three'
 import { it } from 'vitest'
 
-import { fleetGroupOf, fleetVehicleIds } from '@adatechnology/game-vehicles-fleet'
+import { fleetGroupOf, fleetHullLevelOf, fleetVehicleIds } from '@adatechnology/game-vehicles-fleet'
 
 import { createVehicleColliders } from '../src'
 import { build } from './vehicle-colliders-support'
@@ -21,7 +21,7 @@ it.skipIf(!process.env.HULLS_FIXTURE)('writes the hulls of the 12 models of the 
   for (const [group, count] of MODELS) {
     for (const id of fleetVehicleIds.filter((candidate) => fleetGroupOf(candidate) === group).slice(0, count)) {
       const { vehicle, frame, dispose } = build(id)
-      const hulls = createVehicleColliders(THREE, vehicle, frame, { hulls: true, maxHulls: CEILING[group] }).hulls()
+      const hulls = createVehicleColliders(THREE, vehicle, frame, { hulls: true, maxHulls: CEILING[group], hullLevel: fleetHullLevelOf(id) ?? 0 }).hulls()
       out[id] = hulls.map((hull) => Array.from(hull.points, (value) => Math.round(value * 10000) / 10000))
       dispose()
     }

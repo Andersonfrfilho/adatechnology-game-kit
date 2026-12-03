@@ -12,11 +12,12 @@ export interface HullPlanPiece {
   readonly indices: Uint32Array
 }
 
-/** What the division of a car's pieces needs: the thin pieces, the pieces of the solid parts (one entry per piece, `key` the part: each part gets one hull of all its pieces) and the hulls the model may have besides the solid parts. */
+/** What the division of a car's pieces needs: the thin pieces, the pieces of the solid parts (one entry per piece, `key` the part: each part gets one hull of all its pieces), the hulls the model may have besides the solid parts and the model's floating level (`DivisionLimits`). */
 export interface HullPlanJob {
   readonly pieces: readonly HullPlanPiece[]
   readonly solids: readonly HullPlanPiece[]
   readonly maxHulls: number
+  readonly level?: number
 }
 
 /** The one hull of a solid part (empty `points` when it has none), named by the part. */
@@ -57,7 +58,7 @@ const solidHullsOf = (pieces: readonly HullPlanPiece[]): HullPlanSolid[] => {
 /** The whole division of an intact car (design 10.3): a pure function of the job, the same on the main thread and in a worker. */
 export const planHulls = (job: HullPlanJob): HullPlanResult => {
   const plan = newHullPlan()
-  const leaves = planDivision(job.pieces.map((piece) => ({ key: piece.key, soup: { vertices: Array.from(piece.vertices), indices: Array.from(piece.indices) } })), plan, job.maxHulls)
+  const leaves = planDivision(job.pieces.map((piece) => ({ key: piece.key, soup: { vertices: Array.from(piece.vertices), indices: Array.from(piece.indices) } })), plan, { maxHulls: job.maxHulls, level: job.level ?? 0 })
   return {
     cuts: [...plan.cuts],
     taken: [...plan.taken].map(([unit, numbers]) => [unit, [...numbers]] as const),

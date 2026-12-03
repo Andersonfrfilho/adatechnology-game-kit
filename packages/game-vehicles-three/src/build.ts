@@ -27,6 +27,8 @@ export interface VehicleFleetContent {
   fleetDims(id: string): FleetDims | undefined
   /** The most hulls a vehicle may have on the engine, by its id; absent or undefined takes the largest ceiling. */
   hullCeilingOf?(id: string): number | undefined
+  /** The floating area (m2) a hull of the vehicle may keep, by its id (`VehicleCollidersOptions.hullLevel`); absent or undefined takes the least. */
+  hullLevelOf?(id: string): number | undefined
 }
 
 export interface BuildVehicleOptions {

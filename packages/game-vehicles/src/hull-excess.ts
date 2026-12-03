@@ -6,8 +6,10 @@ export const FLOATING_REACH = 0.05
 /** The floating area (m2) of a hull a piece is divided again over. */
 export const FLOATING_AREA = 0.004
 
-/** Samples of a face are on a grid of this many steps along each edge. */
-const STEPS = 3
+/** Samples of a face are on a grid of steps along each edge: at most `SAMPLE_SPACING` (m) apart, `MIN_STEPS` to `MAX_STEPS` of them (a big face sampled at 3 steps missed most of what floats on it). */
+const SAMPLE_SPACING = 0.25
+const MIN_STEPS = 3
+const MAX_STEPS = 6
 
 /** Triangles are looked up in a grid of this cell (m); one covering more than `MAX_CELLS` cells is always looked at. */
 const CELL = 0.1
@@ -112,11 +114,13 @@ export const floatingAreaOf = (points: ArrayLike<number>, drawn: DrawnIndex): nu
     const a = vertex(ia), b = vertex(ib), c = vertex(ic)
     const ab = sub(b, a), ac = sub(c, a)
     const area = Math.hypot(ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]) / 2
+    const longest = Math.max(Math.hypot(...ab), Math.hypot(...ac), Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]))
+    const steps = Math.min(MAX_STEPS, Math.max(MIN_STEPS, Math.ceil(longest / SAMPLE_SPACING)))
     let samples = 0, far = 0
-    for (let i = 0; i <= STEPS; i++) {
-      for (let j = 0; i + j <= STEPS; j++) {
+    for (let i = 0; i <= steps; i++) {
+      for (let j = 0; i + j <= steps; j++) {
         samples++
-        const u = i / STEPS, v = j / STEPS
+        const u = i / steps, v = j / steps
         if (!drawn.isNear(a[0] + ab[0] * u + ac[0] * v, a[1] + ab[1] * u + ac[1] * v, a[2] + ab[2] * u + ac[2] * v)) far++
       }
     }

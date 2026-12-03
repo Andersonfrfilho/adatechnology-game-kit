@@ -40,6 +40,8 @@ export interface VehicleCollidersOptions {
   readonly hulls?: boolean
   /** Hulls the model may have at most: the adaptive division (design 10.3) stops there. Default no limit. */
   readonly maxHulls?: number
+  /** The floating area (m2) a hull of the model may keep (`DivisionLimits.level`): each piece is divided down to it by itself, so changing a piece changes only its hulls. Default `FLOATING_AREA`. */
+  readonly hullLevel?: number
   /** Where the division of the first car of a model is made (CLAUDE.md §14): in a worker, while `hulls()` answers nothing and the car keeps the boxes of `pieces()`. Without it the division is made in the call. */
   readonly workers?: WorkerCoordinator
   /** The hulls of the models already made, shared by the cars of a model: the second car of a model is given them whole. */
@@ -464,11 +466,12 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
     pieces: thin.map((piece) => pieceOfJob(nameOf(piece), piece)),
     solids: [...solids].flatMap(([part, members]) => members.map((piece) => pieceOfJob(part, piece))),
     maxHulls: (options.maxHulls ?? Infinity) - solids.size,
+    level: options.hullLevel ?? 0,
   })
 
-  /** What a model's hulls were made for: the names and vertex counts of the pieces (thin and solid), and the ceiling. */
+  /** What a model's hulls were made for: the names and vertex counts of the pieces (thin and solid), the ceiling and the level. */
   const signatureOf = (thin: readonly Piece[], solids: ReadonlyMap<string, readonly Piece[]>): string =>
-    `${options.maxHulls ?? Infinity}|${thin.map((piece) => `${nameOf(piece)}:${piece.soup!.vertices.length}`).join(',')}|${[...solids].map(([part, members]) => `${part}:${members.map((piece) => `${piece.key}.${piece.soup!.vertices.length}`).join('+')}`).join(',')}`
+    `${options.maxHulls ?? Infinity}|${options.hullLevel ?? 0}|${thin.map((piece) => `${nameOf(piece)}:${piece.soup!.vertices.length}`).join(',')}|${[...solids].map(([part, members]) => `${part}:${members.map((piece) => `${piece.key}.${piece.soup!.vertices.length}`).join('+')}`).join(',')}`
 
   const modelKeyOf = (): string | undefined => {
     if (options.planKey) return options.planKey
@@ -541,7 +544,7 @@ export const createVehicleColliders = (THREE: Three, vehicle: VehicleDestructibl
       const going = !isDamaged && modelKey ? cache?.flight(modelKey) : undefined
       const isGoing = going !== undefined && going.signature === signature
       if (!isGoing && !hasJobBuilt(thin, solids, signature)) return false
-      const promise = isGoing ? going.promise : options.workers.run(hullPlanKind, { pieces: building!.pieces, solids: building!.solids, maxHulls: (options.maxHulls ?? Infinity) - solids.size })
+      const promise = isGoing ? going.promise : options.workers.run(hullPlanKind, { pieces: building!.pieces, solids: building!.solids, maxHulls: (options.maxHulls ?? Infinity) - solids.size, level: options.hullLevel ?? 0 })
       if (!isGoing) {
         cache?.noteDivided()
         if (modelKey && !isDamaged) cache?.setFlight(modelKey, { signature, promise })
