@@ -1,5 +1,6 @@
 import type { ModelKit } from './kit'
 import { heatify } from './kit'
+import { cylinderHoles } from './revolver-holes'
 import { placeSight } from './sight'
 import { buildPythonRevolver } from './revolver-python'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
@@ -36,9 +37,11 @@ export function buildRevolver(kit: ModelKit, options: ModelOptions): BuiltModel 
     const y = Math.cos(angle) * 0.013
     const z = Math.sin(angle) * 0.013
     parts.chambers.push(kit.mark(cylinder, -0.022, y, z))
-    cylinderX(cylinder, 0.0068, 0.002, M.hole, -0.0212, y, z, 16)
-    parts.rounds.push(cylinderX(cylinder, 0.0056, 0.0015, M.brass, -0.0225, y, z, 14))
+    const head = cylinderX(cylinder, 0.0056, 0.0015, M.brass, -0.0225, y, z, 14)
+    head.castShadow = false
+    parts.rounds.push(head)
   }
+  cylinderHoles(kit, { parent: cylinder, chambers, x: -0.0212, ringRadius: 0.013, holeRadius: 0.0068 })
   heatify(parts.glow, cylinderX(group, 0.0088, barrel, metal, 0.112 + barrel / 2, 0.009, 0, 18))
   box(group, barrel * 0.92, 0.015, 0.013, metal, 0.112 + barrel * 0.46, -0.005, 0)
   cylinderX(group, 0.004, 0.005, M.hole, 0.112 + barrel + 0.0015, 0.009, 0, 12)
