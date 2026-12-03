@@ -66,12 +66,11 @@ if (cdp) {
   const exAt = await room('return window.__ex')
   const nowAt = await room('return performance.now()')
   await page.waitForTimeout(Math.max(0, exAt + Number(process.env.PROFILE) - nowAt))
-  const before = await room('return performance.now()')
+  // the page's clock read before the stop: serialising the profile takes seconds, so the blast is placed from the profile's end by this distance
+  const stopAt = await room('return performance.now()')
   const { profile } = await cdp.send('Profiler.stop')
-  const after = before
-  profile.exFromEndUs = Math.round((before - exAt) * 1000)
-  writeFileSync(join(outDir, `car-fire-${label}.cpuprofile`), JSON.stringify(profile))
-  console.log('profile stopped at ex +', (after - exAt).toFixed(0), 'ms')
+  writeFileSync(join(outDir, `car-fire-${label}.cpuprofile`), JSON.stringify({ ...profile, exFromEndUs: Math.round((stopAt - exAt) * 1000) }))
+  console.log('profile stopped at ex +', (stopAt - exAt).toFixed(0), 'ms')
 }
 await room('r.setTool("hand")')
 await look()
