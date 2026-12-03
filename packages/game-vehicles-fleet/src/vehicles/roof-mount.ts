@@ -19,8 +19,8 @@ const PROBE_FROM = 6
 export type RoofTop = (x: number, z: number) => number
 
 export type RoofTopParams = {
-  /** The roof shell, read by its own triangles (`mkSurf`). */
-  readonly roof: Surf
+  /** The roof shell, read by its own triangles (`mkSurf`): made on the first probe, since most builds stand nothing on the roof. */
+  readonly roof: () => Surf
   readonly vector: (x: number, y: number, z: number) => Vector3
   /** Where no triangle is met (a probe off the shell): the line the roof is drawn from. */
   readonly fallback: (x: number) => number
@@ -28,7 +28,8 @@ export type RoofTopParams = {
 
 export function roofTopOf({ roof, vector, fallback }: RoofTopParams): RoofTop {
   const down = vector(0, -1, 0)
-  return (x, z) => roof.hit(vector(x, PROBE_FROM, z), down)?.p.y ?? fallback(x)
+  let surface: Surf | undefined
+  return (x, z) => (surface ??= roof()).hit(vector(x, PROBE_FROM, z), down)?.p.y ?? fallback(x)
 }
 
 export type RoofBaseParams = {

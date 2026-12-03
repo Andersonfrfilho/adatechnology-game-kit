@@ -1066,7 +1066,7 @@ export function installMotorcyclesCars(fx: FleetContext): void {
         })
       : null
     const roofShell = kit.shell(c, { items: ghItems, W: gh.Wg, col: s.col, mat: roofMat, T: T, holes: gHoles, sub: intr ? 0.12 : 0.2 })
-    const roofTop = roofTopOf({ roof: mkSurf(roofShell, gh.Wg), vector: (x, y, z) => new V3(x, y, z), fallback: (x) => roofAt(gh, x) })
+    const roofTop = roofTopOf({ roof: () => mkSurf(roofShell, gh.Wg), vector: (x, y, z) => new V3(x, y, z), fallback: (x) => roofAt(gh, x) })
     const sealEdges = doorEdgesOf(gh, s.wheels ?? [])
     kit.sideWindows(
       c,
