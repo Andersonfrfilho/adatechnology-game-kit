@@ -1,5 +1,17 @@
 # @adatechnology/game-kit-defaults
 
+## 1.5.1
+
+### Patch Changes
+
+- Updated dependencies [93fd867]
+- Updated dependencies [54cef9d]
+- Updated dependencies [1d8e2d4]
+  - @adatechnology/game-terrain-three@0.7.0
+  - @adatechnology/game-urban@0.9.0
+  - @adatechnology/game-vegetation-species@0.3.0
+  - @adatechnology/game-vehicles-fleet@14.1.0
+
 ## 1.5.0
 
 ### Minor Changes

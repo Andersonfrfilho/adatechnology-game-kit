@@ -1,6 +1,6 @@
 {
   "name": "@adatechnology/game-kit-scene",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": false,
   "description": "The scene defaults of the kit (spec 011): the street of a game wired by one call (the networks' underground with leaks and outages, the rain running along the gutters, the parking with the civilian mix of the fleet, the trees that live with the poles) and the weather of a world (sky, rain, puddles, light following the hour). Composition: it joins game-urban-three, game-weather-three, game-vegetation and the fleet; the packages it joins never depend on it.",
   "license": "MIT",

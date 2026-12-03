@@ -1,5 +1,14 @@
 # @adatechnology/game-test-room
 
+## 1.16.2
+
+### Patch Changes
+
+- Updated dependencies [93fd867]
+- Updated dependencies [54cef9d]
+  - @adatechnology/game-terrain-three@0.7.0
+  - @adatechnology/game-kit-defaults@1.5.1
+
 ## 1.16.1
 
 ### Patch Changes
