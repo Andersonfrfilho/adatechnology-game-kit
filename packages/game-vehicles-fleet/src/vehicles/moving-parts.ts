@@ -9,6 +9,12 @@ type Node = { userData: Record<string, unknown>; name: string }
 /** Angle a wiper sweeps from rest to the top of its arc, radians. */
 export const WIPER_SWEEP = 1.5
 
+/** A parked wiper: from its spindle this far up the glass from the pane's foot, this high over the glass, reaching this far across and climbing this much up the glass on the way (m). */
+export const WIPER_FOOT = 0.03
+export const WIPER_LIFT = 0.012
+export const WIPER_REACH = 0.38
+export const WIPER_RISE = 0.05
+
 /** What a wiper piece carries: its arm, the spindle it turns about and the axis (the windshield's normal), in the vehicle's frame. */
 export type WiperTag = { readonly arm: number; readonly sweep: number; readonly spindle: readonly [number, number, number]; readonly axis: readonly [number, number, number] }
 

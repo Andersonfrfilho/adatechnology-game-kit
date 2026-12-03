@@ -4,16 +4,22 @@ import type { LabelArgument, SceneNode, TumbleSpec, VehicleContext, VehicleKit, 
 import { DIVISION_HALF, divisionSpan, doorEdgesOf, doorGlassSplits, seamOnDoorEdge, splitSidePolys } from '@adatechnology/game-vehicles'
 import type { FleetContext } from '../context'
 import { SHUT_LINE_RADIUS, markFinishDetail, shutLinePoints } from '@adatechnology/game-vehicles'
-import { markSunroof, tagWiper } from './moving-parts'
+import { WIPER_FOOT, WIPER_LIFT, WIPER_REACH, WIPER_RISE, markSunroof, tagWiper } from './moving-parts'
 import { FIN_BASE_HALF_LENGTH, FIN_BASE_HALF_WIDTH, FIN_BASE_INTO_FIN, FIN_BASE_SEGMENTS, markRoofMount, roofBase, roofTopOf } from './roof-mount'
 import type { RoofTop } from './roof-mount'
-import { CREASE_FOLD_AT, CREASE_FOLD_LIFT, bodySide, creaseHeightAt, markRaised } from './side-design'
+import { CREASE_FOLD_AT, CREASE_FOLD_FADE, CREASE_FOLD_LIFT, CREASE_FOLD_SINK, bodySide, creaseHeightAt, markRaised } from './side-design'
+
+/** The one wiper of a car that has one sweeps from the middle of the glass, so it reaches further (m). */
+const SINGLE_WIPER_REACH = 0.5
+/** The height of a wiper spindle's nut over the glass (m): it covers the arm's foot. */
+const WIPER_NUT = 0.026
 
 /* Cars added after the first batch (cars group). Uses only the kit API.
    Small hatch, compact hatches, sedan and muscle coupe (parody names).
    Local car() builder: a copy of the builder of the first car group, because it is closed over inside that file.
    Local change: wipers lying over the windshield and a single-wiper option (s.wiper = 1).
    New local helpers (not in the core): hoodHit/onHood (parts attached to the hood), gutter (rain gutter). */
+
 export function installCarsExtra(fx: FleetContext): void {
   const kit = fx.kit
   const THREE = kit.THREE
@@ -446,6 +452,11 @@ export function installCarsExtra(fx: FleetContext): void {
         }
   }
   /* skin layer over the grid: region u0..u1, yb(u)..yt(u), offset "off" from the bodywork; "thick" gives thickness (visible edge) */
+  /** How much of a ridge stands at a share t of its run: all of it, or fading to nothing over `fade` of the run at each end. */
+  function ridgeFade(fade: number | undefined, t: number): number {
+    if (!fade) return 1
+    return Math.min(1, t / fade, (1 - t) / fade)
+  }
   function skin(c: VehicleContext, G: SampledGrid, mat: Material, o: SkinSpec): Mesh {
     const u0 = o.u0 || 0,
       u1 = o.u1 == null ? 1 : o.u1,
@@ -467,7 +478,7 @@ export function installCarsExtra(fx: FleetContext): void {
         for (let j = 0; j <= nv; j++) {
           const y = b + ((t - b) * j) / nv,
             s = G.at(u, y)
-          const lift = o.ridge ? o.ridge.lift * (j / nv < o.ridge.at ? j / nv / o.ridge.at : (1 - j / nv) / (1 - o.ridge.at)) : 0
+          const lift = o.ridge ? o.ridge.lift * ridgeFade(o.ridge.fade, (i / nu)) * (j / nv < o.ridge.at ? j / nv / o.ridge.at : (1 - j / nv) / (1 - o.ridge.at)) : 0
           row.push({ p: s.p.addScaledVector(s.n, of + lift), n: s.n, uv: [(i / nu) * su, o.tile ? (y - G.y0) * sv0 : j / nv] })
         }
         Q.push(row)
@@ -1200,18 +1211,24 @@ export function installCarsExtra(fx: FleetContext): void {
     const fr = new V3(gh.fb, gh.belt, 0).addScaledVector(wd, 0.065).addScaledVector(wn, 0.047),
       frw = 2 * (halfAt(gh.Wg, T, gh.belt + 0.05) - 0.07)
     c.roundBox(0.14, 0.006, frw, 0.003, PLASTIC, fr.x, fr.y, 0, { rot: [0, 0, Math.atan2(wd.y, wd.x)] }).castShadow = false
+    // parked at the foot of the windshield, lying on its glass: a rest that crosses the pane or stands off it is a bar in front of the view
+    const wq = m.frontQuad!,
+      wFoot = new V3(wq.b[0], wq.b[1], 0).addScaledVector(wd, WIPER_FOOT)
     ;(s.wiper === 1
-      ? [[0.12, 0.66, -0.5]]
+      ? [[0, SINGLE_WIPER_REACH]]
       : [
-          [-0.3, 0.42, -0.36],
-          [0.2, 0.42, -0.36],
+          [-0.28, WIPER_REACH],
+          [0.22, WIPER_REACH],
         ]
     ).forEach(function (q, index) {
-      const p0 = new V3(gh.fb, gh.belt, q[0]).addScaledVector(wd, 0.07).addScaledVector(wn, 0.035),
-        p1 = p0.clone().addScaledVector(wd, q[1] * 0.42)
-      p1.z += q[2]
+      const p0 = wFoot.clone().setZ(q[0]).addScaledVector(wn, WIPER_LIFT),
+        p1 = p0.clone().addScaledVector(wd, WIPER_RISE)
+      p1.z -= q[1]
       const blade = c.rod(p0, p1, 0.009, MT.trim)
-      const cap = c.cylinder(0.018, 0.018, 0.03, MT.trim, p0.x, p0.y, p0.z)
+      // the spindle's nut stands on the glass, along its normal
+      const nut = new V3(wq.b[0], wq.b[1], q[0]).addScaledVector(wd, WIPER_FOOT).addScaledVector(wn, WIPER_NUT / 2)
+      const cap = c.cylinder(0.018, 0.018, WIPER_NUT, MT.trim, nut.x, nut.y, nut.z)
+      cap.quaternion.setFromUnitVectors(new V3(0, 1, 0), wn)
       tagWiper({ context: c as Parameters<typeof tagWiper>[0]['context'], parts: [blade, cap], spindle: p0, normal: wn, index })
     })
     /* sliding sunroof: a tinted pane over the dark opening, in the front half of the roof */
@@ -1487,7 +1504,8 @@ export function installCarsExtra(fx: FleetContext): void {
   }
 
   /* body crease (character line): a stamped fold of the sheet metal, in the body's paint, that follows the side through points [x, y].
-     Both edges lie 2 mm over the panel and the ridge 7 mm: its upper facet catches the light and its lower one falls in shade, no painted line. */
+     Its edges and ends sink into the panel and the ridge rises 7 mm out of it: its upper facet catches the light and its lower one falls in shade,
+     no painted line; edges that lay on the panel stood off it as a strip, a second layer over the door. */
   function crease(c: VehicleContext, I: CarDetailCtx, sd: number, pts: number[][], o?: CreaseOptions | null) {
     o = o || {}
     const x0 = pts[0][0],
@@ -1508,8 +1526,8 @@ export function installCarsExtra(fx: FleetContext): void {
         return yAt(u) - h
       },
       yt: yAt,
-      off: o.off || 0.002,
-      ridge: { at: CREASE_FOLD_AT, lift: CREASE_FOLD_LIFT },
+      off: o.off ?? -CREASE_FOLD_SINK,
+      ridge: { at: CREASE_FOLD_AT, lift: CREASE_FOLD_LIFT, fade: CREASE_FOLD_FADE },
       crease: 30,
       nv: 5,
       u0: o.u0 || 0.01,
@@ -1517,6 +1535,7 @@ export function installCarsExtra(fx: FleetContext): void {
     })
     /* a fold of a few millimetres is a finish of the panel: the panel under it carries the collision */
     markRaised(c, markFinishDetail(fold))
+    fold.userData.characterLine = true
     return Gd
   }
 
@@ -2973,7 +2992,8 @@ export function installCarsExtra(fx: FleetContext): void {
                 [0.95, 0.42],
                 [0.0, 0.45],
                 [-0.9, 0.58],
-                [-1.5, 0.7],
+                // it climbs to the rear wheel and dies in the panel before the arch: run on, it crossed the arch's opening over the tyre
+                [-1.0, 0.595],
               ],
               { col: hex, h: 0.03 },
             )
