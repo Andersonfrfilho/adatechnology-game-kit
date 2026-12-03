@@ -1,5 +1,11 @@
-import type { DestructionWorld } from '@adatechnology/game-destruction'
+import type { DestructionWorld, RaycastOptions } from '@adatechnology/game-destruction'
 import type { VfxSolidQuery } from '@adatechnology/game-vfx'
+
+/**
+ * The air goes round the world's parts, not round what a blow tore loose and is flying or lying about (the pieces `splitGroup` made): those are many after a
+ * blast, and every ray would try each of them. One object for every ray.
+ */
+const AIR_RAY: RaycastOptions = { skipLoose: true }
 
 /** A step that starts this close to a solid's surface starts inside it (smoke sunk into a slab): it is let out, not held. */
 const INSIDE = 1e-4
@@ -23,7 +29,7 @@ export function worldAirSolids(world: DestructionWorld): VfxSolidQuery {
     direction[0] = dx / length
     direction[1] = dy / length
     direction[2] = dz / length
-    const r = world.raycast(origin, direction, length)
+    const r = world.raycast(origin, direction, length, AIR_RAY)
     if (!r || r.distance < INSIDE) return false
     hit.x = r.point[0]
     hit.y = r.point[1]
