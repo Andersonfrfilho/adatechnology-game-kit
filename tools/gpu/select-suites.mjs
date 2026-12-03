@@ -57,6 +57,7 @@ export const BASE_PACKAGES = [
   '@adatechnology/game-player',
   '@adatechnology/game-vfx',
   '@adatechnology/game-vfx-three',
+  '@adatechnology/game-characters',
 ]
 /** The share of the area pages a package must be loaded by to count as base. */
 export const BASE_SHARE = 0.75
