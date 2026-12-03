@@ -95,6 +95,7 @@ const room = createTestRoom({
   // ?warmup=0: the JIT warm-up of the destruction renderer off (default on, heating the engine of ?solver=jolt)
   // ?workBudget=4: the explosion's deferred work in a frame budget of 4 ms of work units, nearest the camera first (T3.8aa); off by default
   debris: {
+    ...(params.get('eventBudget') ? { eventBudgetMs: Number(params.get('eventBudget')) } : {}),
     ...(params.get('blastDebris') === '1' ? { blast: {} } : {}),
     ...(params.get('tilesUnderParts') === '1' ? { tilesUnderParts: true } : {}),
     ...(params.get('workBudget') ? { workBudget: { budgetMs: Number(params.get('workBudget')) } } : {}),
