@@ -36,6 +36,7 @@ Legenda: 🔧 em andamento · 🟡 mergeado, falta o dono conferir na sala · �
 - [ ] ⏳ Som do fogo: começa razoável e, depois de um tempo, troca do nada para um som pior.
 - [ ] ⏳ Fogo e fumaça do carro diferentes do fogo e da fumaça do MDF (devem seguir o mesmo SDK, variando por material).
 - [ ] ⏳ Estante queimada deixa círculos pretos redondos e chapados no chão.
+- [ ] ⏳ Mesa explodida (lança-granada, 1ª pessoa): a marca de explosão fica flutuando no ar em forma de retângulo (painéis pretos verticais no contorno de onde a mesa estava), porque a marca foi projetada na caixa da mesa e não sumiu nem caiu com ela. Mesma classe da estante e do poste: marca de explosão ou queimado só vai em superfície que fica e some com a peça que a recebeu. Prints do dono: `Screenshot_20261203_233835.png` e `Screenshot_20261203_233850.png`.
 
 ## 4. Veículos (Sedã médio e conferir a frota)
 
