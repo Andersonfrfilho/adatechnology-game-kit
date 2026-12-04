@@ -155,6 +155,14 @@ Custos são estimativas a partir dos testes vizinhos (`broken-catalogue.test.ts`
 - **Prova:** hoje deve falhar (tudo fratura no mesmo passo); a guarda entra com a medida como dívida.
 - **Custo:** ≈ 10 s. **Não cobre:** o custo de desenhar os fragmentos. **Noturno:** pico ≤ 16,7 ms (régua de 60 fps).
 
+## Respostas do dono (2026-12-04)
+
+1. **Tamanhos ficam.** As piscinas, TVs e guarda-roupas são variações de tamanho do mesmo objeto. A G1 só acusa cópia quando desenho **e** tamanho são iguais.
+2. **Saem do catálogo.** Carro, carro pequeno, moto e bicicleta saem do catálogo de móveis e da sala da casa; veículo fica só na área de veículos (frota). A edícula sai do catálogo e existe só como cômodo da planta. A G1 acusa qualquer tipo de outro domínio no catálogo de móveis.
+3–5. Sem resposta ainda: usar o critério proposto em modo relatório e mostrar a lista ao dono antes de ligar a guarda.
+6. **Sim.** No CI, orçamento por unidades de trabalho (fragmentos e partes por passo); o tempo de 16,7 ms só na rodada noturna (§9).
+7. **P1 primeiro.** A travada de abertura da sala (aquecer cada área antes de desenhar) vem antes das outras guardas; depois a ordem G0 → G1 → G2 → G9 → G7 → …
+
 ## Perguntas ao dono
 
 1. **(bloqueia G1)** As quatro piscinas (`pool`, `pool_small`, `pool_medium`, `pool_large`), as três TVs e os três guarda-roupas são variações de

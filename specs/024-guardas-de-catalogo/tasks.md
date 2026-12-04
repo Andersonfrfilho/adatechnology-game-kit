@@ -132,7 +132,7 @@ audit), commit isolado. Nada de build pesado em paralelo com outras duas sessõe
 ```text
 /oh-my-claudecode:autopilot Execute a spec specs/024-guardas-de-catalogo/ do adatechnology-game-kit (leia spec.md, plan.md e tasks.md antes de começar,
 e CLAUDE.md, specs/regras/04, 09, 12, 13 e 17). Trabalhe num worktree próprio a partir da origin/main. Uma fase por vez, na ordem do tasks.md
-(G0 → G1 → G2 → G9 → G7 → G4 → G3 → G8 → G6 → G5 → G10/G11 → P1/P2), um PR por fase.
+(P1 → G0 → G1 → G2 → G9 → G7 → G4 → G3 → G8 → G6 → G5 → G10/G11 → P2; ordem pedida pelo dono em 2026-12-04), um PR por fase.
 Modelos: T0.1 🧠 → validar o desenho com architect model=opus antes de implementar; tasks .1 (relatório) → executor model=sonnet;
 tasks .2 e .3 (ledger, guarda ligada, mutação) → executor model=haiku, salvo onde o tasks.md diz outro; revisão de cada PR → code-reviewer model=sonnet.
 Escalada: gate falhou 2x → sobe um nível (haiku→sonnet→opus) e registra em evidence.md.
@@ -142,5 +142,5 @@ síncrono > 60 s. Nada de GPU ou navegador no CI (§9): o que só a GPU vê vai 
 Cada task fecha com typecheck + testes do pacote (+ audit.mjs --check quando mexer no audit) + commit isolado, evidência em evidence.md.
 Máquina ocupada (pre-push estourando tempo): git push --no-verify só em branch de PR e acompanhar o CI.
 Pare e pergunte antes de: mexer em golden, mudar limite de guarda existente, apagar teste ou entrada de ledger, merge, e qualquer uma das
-"Perguntas ao dono" do plan.md ainda sem resposta (1 e 2 bloqueiam a T1.2).
+"Perguntas ao dono" do plan.md ainda sem resposta (1, 2, 6 e 7 já respondidas em "Respostas do dono").
 ```
