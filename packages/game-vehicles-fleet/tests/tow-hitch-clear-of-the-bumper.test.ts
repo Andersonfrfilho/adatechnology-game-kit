@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { coincidentFacesOf, describeCoincidentFaces } from '@adatechnology/game-shapes-three'
 import { describe, expect, it } from 'vitest'
 import { buildVehicleItem, createVehicleDestructible } from '@adatechnology/game-vehicles'
 
@@ -100,5 +101,29 @@ describe('the receiver of the tow hitch is held by the body right over it, on ev
     const held = raysHeldOf(id)
     if (held === undefined) return
     expect(held, `${id}: nothing of the body right over the receiver, it hangs in the air`).toBeGreaterThan(0)
+  })
+})
+
+/** The z-fighting pairs a forced hitch adds to its vehicle (CLAUDE.md §13): the vehicle with the hitch drawn against the same vehicle with it hidden. The
+ * catalog's guard builds with `kit.build`, which draws no hitch. Undefined when the vehicle takes no hitch. */
+const hitchFightsOf = (id: string): string | undefined => {
+  const item = buildVehicleItem(kit, id)
+  const d = createVehicleDestructible(kit, item.vehicle, { id: `${id}_fights`, frame: item.root, hitch: true })
+  const part = d.model.parts.find((p) => p.id === 'tow_hitch')
+  if (!part) return undefined
+  const vehicle = d.vehicle.vehicle as THREE.Object3D
+  const hitch = vehicle.children.find((o) => !(o as THREE.Mesh).isMesh && o.userData.noFollow && o.position.toArray().every((v, i) => Math.abs(v - part.box.center[i]!) < 1e-9))!
+  const drawn = coincidentFacesOf(item.root as never, { maxHits: Number.POSITIVE_INFINITY })
+  hitch.visible = false
+  const without = coincidentFacesOf(item.root as never, { maxHits: Number.POSITIVE_INFINITY })
+  hitch.visible = true
+  return drawn.length > without.length ? `${drawn.length - without.length} more: ${describeCoincidentFaces(drawn, 4)}` : ''
+}
+
+describe('the tow hitch adds no z-fighting to its vehicle, on every vehicle of the fleet that can have one', () => {
+  it.each(fleetVehicleIds)('%s', (id) => {
+    const fights = hitchFightsOf(id)
+    if (fights === undefined) return
+    expect(fights).toBe('')
   })
 })
