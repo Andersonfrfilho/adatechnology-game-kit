@@ -84,6 +84,8 @@ export interface SkinSpec {
   nu?: number
   nv?: number
   thick?: number
+  /** Only the edge of the region, as a wall from `off` down to `off - rim`: closes the slot under a layer that stands off the body. */
+  rim?: number
   /** A raised bead across the height: the offset climbs from the bottom edge to `lift` at the fraction `at` of the height and falls back to the top edge. */
   ridge?: { readonly at: number; readonly lift: number; readonly fade?: number }
   tile?: number

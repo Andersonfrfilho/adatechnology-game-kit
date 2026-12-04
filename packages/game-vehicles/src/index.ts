@@ -1,6 +1,7 @@
 export { createVehicleKit } from './kit'
 export { carDoorEdges, DIVISION_HALF, divisionSpan, doorEdgesOf, doorGlassSplits, seamOnDoorEdge, splitSidePolys } from './door-edges'
 export type { CarDoorEdges, DoorGreenhouse, GlassSplit } from './door-edges'
+export { GREENHOUSE_FOOT_DROP, greenhouseFootOf } from './greenhouse-foot'
 export { CABIN_PARTS, cabinPartOf, isCabinPartId } from './cabin-part'
 export type { CabinPart } from './cabin-part'
 export { bulletHoleShape, holeStyleOf, GOUGE_COS, HEAVY_CALIBER_MM, RIFLE_ENERGY_DENSITY, RIFLE_SPEED } from './hole-shape'

@@ -65,12 +65,12 @@ Defeitos que parecem ser o mesmo, com a causa suspeita de cada grupo. **Confirma
 - [ ] 🟡 Entrar no carro não funcionou. Entrou no #760 (banco do motorista no item do veículo da sala). Falta o dono conferir.
 - [ ] 🔧 Porta com camadas sobrepostas; lateral interna da porta feia. Corrigido no #764 (em revisão).
 - [ ] 🔧 Curva do para-lama do pneu com cor cinza na frente. Corrigido no #764 (em revisão).
-- [ ] 🔧 Vidro traseiro curvado errado; para-brisa da frente com partes transparentes e borrachas cruzando o vidro. Limpador cruzando o vidro corrigido no #764; vidro traseiro ainda não confirmado.
+- [ ] 🟡 Vidro traseiro curvado errado; para-brisa da frente com partes transparentes e borrachas cruzando o vidro. Limpador cruzando o vidro corrigido no #764. Vidro traseiro e para-brisa no PR do sedã D3+D4: a linha da coluna da carroceria passava abaixo do pé do vidro, que ficava de pé fora da chapa (até 17 cm no pé); agora a linha passa pelo pé do vidro, o vidro segue a curva da carroceria e a borracha é um tubo que acompanha a borda. A linha da tampa do porta-malas é deitada na pintura ponto a ponto (sem onda). Falta o dono conferir.
 - [ ] ⏳ Porta-malas com uma peça no meio do vão.
 - [ ] 🟡 Rodas aparecendo dentro, no banco de trás. Corrigido no #773 (banco estreita até 2 cm antes da caixa de roda; sobre ela, pódio com piso para os pés). Falta o dono conferir.
 - [ ] ⏳ Lugares das pontas do banco de trás estreitos depois do #773: 0,20 a 0,28 m em `boxy_hatch`, `entry_hatch`, `large_suv` e `midsize_sedan`; o ocupante pode encostar na caixa de roda ou no passageiro do meio. Raiz: o banco à frente do arco no gerador dos carros, com guarda de largura mínima (ou caixa de quadril) por lugar.
 - [ ] ⏳ Lugar do meio de trás dos SUVs (`hybrid_suv`, `midsize_suv`, `large_suv`) passou a "ombros" na matriz de encaixe (`fit-matrix.json`) com o banco estreitado do #773.
-- [ ] ⏳ Capô e para-choque traseiro: não são ocos, mas deixam fresta entre as peças e dá para ver através do carro (o dono corrigiu a descrição em 2026-12-03).
+- [ ] 🟡 Capô e para-choque traseiro: não são ocos, mas deixam fresta entre as peças e dá para ver através do carro (o dono corrigiu a descrição em 2026-12-03). PR do sedã D3+D4: aba sob a folga do capô, carcaça fechando a borda da lente de faróis e lanternas, suporte atrás da placa e pé dos vidros na carroceria; guarda `see-through-fleet-*` nos 30 modelos de carroceria fechada, com ledger que só desce. Falta o dono conferir.
 - [ ] ⏳ Antena do rádio solta no ar.
 - [ ] 🔧 Engate e peças do para-choque traseiro mal encaixados. Engate em andamento (PR do engate); a fresta do para-choque segue no item do capô.
 - [ ] ⏳ Carro na sala (main de 2026-12-03, depois do #767): a porta lateral não abre e os tiros atravessam o carro. Ponto novo, achado pelo dono ao testar a main atualizada.

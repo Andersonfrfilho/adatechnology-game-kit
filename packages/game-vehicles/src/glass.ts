@@ -2,7 +2,7 @@
 import type { BufferGeometry, Material, Mesh, Object3D, Vector2, Vector3 } from './three-types'
 
 import type { LabelArgument } from './context'
-import type { CutTest, TumbleSpec } from './geometry'
+import type { CutTest, PathItem, TumbleSpec } from './geometry'
 import type { BuildContext, Kit } from './types'
 
 /** How a pane is made: its material, outline and seat on the body (side windows), the uv aspect, where its part sits and how far it reaches. */
@@ -22,6 +22,14 @@ export type GlassOptions = {
 /** The rubber round a side window, metres of radius, when the model gives none. */
 const SIDE_SEAL_R = 0.011
 export type PaneLook = { type?: string; mat?: Material; see?: boolean }
+/** A windshield or rear window that sits in a shell: `onShell` is the shell's outline (`kit.shell` items), and the pane follows it. */
+export type QuadLook = PaneLook & { onShell?: readonly PathItem[] }
+/** How far out of the shell's paint a windshield or rear window sits, metres. */
+const PANE_OUT = 0.006
+/** How far along its normal a row of a pane may move onto the shell, metres: past it, the outline is not the pane's. */
+const PANE_REACH = 0.15
+/** Points the shell's outline is sampled with, per curve. */
+const SHELL_DIVISIONS = 24
 /** A windshield or rear window between the base point `pb` and the top `pt` of its pillar line (`kit.quadDef`). */
 export type GlassQuad = {
   pb: number[]
@@ -160,7 +168,7 @@ export function installGlass(kit: Kit) {
     const nx = which === 'front' ? uy : -uy
     const ny = which === 'front' ? -ux : ux
     const ins = o.inset || 0.09
-    const off = bv + 0.006
+    const off = bv + PANE_OUT
     const sd = o.side || 0.1
     const b = [pb[0] + ux * ins + nx * off, pb[1] + uy * ins + ny * off]
     const t = [pt[0] - ux * ins * 1.3 + nx * off, pt[1] - uy * ins * 1.3 + ny * off]
@@ -168,21 +176,48 @@ export function installGlass(kit: Kit) {
     const ht = I.halfAt(Wg, T, t[1]) - sd
     return { pb: pb, pt: pt, L: L, u: [ux, uy], n: [nx, ny], ins: ins, b: b, t: t, hb: hb, ht: ht, which: which, bev: bv, Wg: Wg, T: T }
   }
-  kit.glassQuad = function (c: BuildContext, q: GlassQuad, label: LabelArgument, o?: PaneLook | null) {
+  /** Where the line through `p` along the pane's normal `n` meets the shell's outline farthest out, or null within `PANE_REACH`. */
+  function onOutline(outline: readonly Vector2[], p: readonly number[], n: readonly number[]): number | null {
+    let best: number | null = null
+    for (let i = 0; i < outline.length; i++) {
+      const a = outline[i]!
+      const b = outline[(i + 1) % outline.length]!
+      const ex = b.x - a.x
+      const ey = b.y - a.y
+      const den = n[0]! * ey - n[1]! * ex
+      if (Math.abs(den) < 1e-12) continue
+      const ax = a.x - p[0]!
+      const ay = a.y - p[1]!
+      const s = (ax * ey - ay * ex) / den
+      const t = (ax * n[1]! - ay * n[0]!) / den
+      if (t < 0 || t > 1 || Math.abs(s) > PANE_REACH) continue
+      if (best === null || s > best) best = s
+    }
+    return best
+  }
+  kit.glassQuad = function (c: BuildContext, q: GlassQuad, label: LabelArgument, o?: QuadLook | null) {
     o = o || {}
     const NX = 10
     const NY = 8
     const pos: number[] = []
     const uv: number[] = []
     const idx: number[] = []
+    // a pane in a shell sits on it, row by row, its bevel and a few millimetres out: it curves where the body curves
+    const outline = o.onShell ? pathShape(o.onShell).getPoints(SHELL_DIVISIONS) : null
+    const rows: number[][] = []
+    for (let j = 0; j <= NY; j++) {
+      const v = j / NY
+      const p = [q.b[0] + (q.t[0] - q.b[0]) * v, q.b[1] + (q.t[1] - q.b[1]) * v]
+      const s = outline ? onOutline(outline, p, q.n) : null
+      const out = s === null ? 0 : s + q.bev + PANE_OUT
+      rows.push([p[0]! + q.n[0]! * out, p[1]! + q.n[1]! * out])
+    }
     for (let j = 0; j <= NY; j++)
       for (let i = 0; i <= NX; i++) {
         const u = i / NX
         const v = j / NY
-        const x = q.b[0] + (q.t[0] - q.b[0]) * v
-        const y = q.b[1] + (q.t[1] - q.b[1]) * v
         const hw = q.hb + (q.ht - q.hb) * v
-        pos.push(x, y, -hw + 2 * hw * u)
+        pos.push(rows[j]![0]!, rows[j]![1]!, -hw + 2 * hw * u)
         uv.push(u, v)
       }
     for (let jj = 0; jj < NY; jj++)
@@ -205,18 +240,29 @@ export function installGlass(kit: Kit) {
       aspect: (q.hb + q.ht) / (q.L - q.ins * 2.3),
       reach: 1.0,
     })
-    const B0 = new V3(q.b[0], q.b[1], -q.hb)
-    const B1 = new V3(q.b[0], q.b[1], q.hb)
-    const T0 = new V3(q.t[0], q.t[1], -q.ht)
-    const T1 = new V3(q.t[0], q.t[1], q.ht)
-    ;[
-      [B0, B1],
-      [B1, T1],
-      [T1, T0],
-      [T0, B0],
-    ].forEach(function (e) {
-      c.rod(e[0], e[1], 0.012, MATERIALS.trim, { seg: 6 }).castShadow = false
-    })
+    if (outline) {
+      // the rubber runs round the pane's own edge, so it bends with the pane
+      const at = (i: number, j: number) => new V3(pos[(j * (NX + 1) + i) * 3]!, pos[(j * (NX + 1) + i) * 3 + 1]!, pos[(j * (NX + 1) + i) * 3 + 2]!)
+      const ring: Vector3[] = []
+      for (let i = 0; i < NX; i++) ring.push(at(i, 0))
+      for (let j = 0; j < NY; j++) ring.push(at(NX, j))
+      for (let i = NX; i > 0; i--) ring.push(at(i, NY))
+      for (let j = NY; j > 0; j--) ring.push(at(0, j))
+      c.tube(ring, 0.012, MATERIALS.trim, { closed: true, seg: ring.length * 4, rs: 8 }).castShadow = false
+    } else {
+      const B0 = new V3(q.b[0], q.b[1], -q.hb)
+      const B1 = new V3(q.b[0], q.b[1], q.hb)
+      const T0 = new V3(q.t[0], q.t[1], -q.ht)
+      const T1 = new V3(q.t[0], q.t[1], q.ht)
+      ;[
+        [B0, B1],
+        [B1, T1],
+        [T1, T0],
+        [T0, B0],
+      ].forEach(function (e) {
+        c.rod(e[0], e[1], 0.012, MATERIALS.trim, { seg: 6 }).castShadow = false
+      })
+    }
     c.quads.push(q)
     return m
   }
