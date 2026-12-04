@@ -508,6 +508,13 @@ export const AWAKE_BOUNDS_STRIDE = 10
 export const AWAKE_KIND_BODY = 0
 export const AWAKE_KIND_CHARACTER = 1
 
+/** A box of a vehicle's stand-in, in the hull's frame (`PhysicsWorld.setStandIns`). */
+export interface StandInBox {
+  readonly center: Vec3
+  readonly half: Vec3
+  readonly rotation: Quat
+}
+
 export interface PhysicsWorld {
   readonly engine: string
   /** The fixed step (s) the world runs at: `PhysicsLoop` steps by it. */
@@ -576,6 +583,13 @@ export interface PhysicsWorld {
   /** Lets go of a group made by `createGroup` once none of its bodies is left (remove them first): the id may come back from the next `createGroup`. */
   releaseGroup(id: number): void
   createVehicle(desc: VehicleDesc): VehicleId
+  /**
+   * The boxes that stand in for a hull (a body of layer `vehicle`) to the debris (`LAYER_PAIRS`): every such body has a body of layer `vehicleProxy` that follows it, whoever
+   * made it, shaped as the hull's bounding box until its host names the boxes here (in the hull's frame; none, the bounding box again).
+   */
+  setStandIns?(hull: BodyId, boxes: readonly StandInBox[]): void
+  /** The body of a hull's stand-in boxes, once there is one. */
+  standInOf?(hull: BodyId): BodyId | undefined
   driveVehicle(id: VehicleId, input: VehicleInput): void
   vehicleBody(id: VehicleId): BodyId
   removeVehicle(id: VehicleId): void

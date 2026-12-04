@@ -4,6 +4,7 @@ import { BodyLimitError, DEFAULT_MATERIAL, FIXED_LAYERS, LAYERS, LAYER_PAIRS } f
 import type {
   BodyDesc,
   BodyId,
+  StandInBox,
   CharacterDesc,
   CharacterId,
   CharacterShape,
@@ -41,6 +42,8 @@ import { makeListener } from './contacts'
 import type { BodyEntry, JointEntry, JoltCharacter, RagdollEntry, VehicleEntry, WatchedContacts } from './entries'
 import { earlySleeperOf, sleepEarly } from './early-sleep'
 import type { EarlySleeper } from './early-sleep'
+import { createStandIn } from './stand-ins'
+import type { StandIn } from './stand-ins'
 import { roll, touch, updateFriction } from './friction'
 import { breakJoints, createGroup, createJoint, createRagdoll, jointAngles, releaseGroup, removeJoint, removeRagdoll } from './joints'
 import { contactBodies, overlapShape, overlapSphere, penetration, rayAll, rayFirst, sphereCastAll } from './queries'
@@ -158,6 +161,8 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   readonly sweepers = new Map<number, boolean>()
   /** The bodies that sleep by their own rule (`BodyDesc.sleep`), by body key. */
   readonly earlySleepers = new Map<number, EarlySleeper>()
+  /** The stand-in boxes of every hull (a body of layer `vehicle`), by the hull's id (`setStandIns`). */
+  private readonly standIns = new Map<number, StandIn>()
   /** `WorldDesc.shortestTurnStep`. */
   readonly shortestTurnStep: number
   /** Jolt's share of an overlap it pushes out in a step (`perStep`), as the world was made with it. */
@@ -344,6 +349,13 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     if (desc.continuous && desc.motion === 'dynamic') this.sweepers.set(key, true)
     const sleeper = earlySleeperOf(desc, body.GetShape().GetLocalBounds().GetExtent().Length())
     if (sleeper) this.earlySleepers.set(key, sleeper)
+    if (desc.layer === 'vehicle' && desc.motion === 'dynamic') {
+      const bounds = body.GetShape().GetLocalBounds()
+      const centre = bounds.GetCenter()
+      const extent = bounds.GetExtent()
+      const box = { center: [centre.GetX(), centre.GetY(), centre.GetZ()], half: [extent.GetX(), extent.GetY(), extent.GetZ()], rotation: [0, 0, 0, 1] } as const
+      this.standIns.set(key, createStandIn(this, key as BodyId, [box], desc.user))
+    }
     const mp = desc.motion === 'dynamic' ? body.GetMotionProperties().GetInverseMass() : 0
     const entry: BodyEntry = {
       body,
@@ -481,6 +493,8 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.rollers.delete(id)
     this.sweepers.delete(id)
     this.earlySleepers.delete(id)
+    this.standIns.get(id)?.dispose()
+    this.standIns.delete(id)
   }
 
   /**
@@ -785,6 +799,14 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     return jointAngles(this, id)
   }
 
+  setStandIns(hull: BodyId, boxes: readonly StandInBox[]): void {
+    this.standIns.get(hull)?.setBoxes(boxes)
+  }
+
+  standInOf(hull: BodyId): BodyId | undefined {
+    return this.standIns.get(hull)?.id()
+  }
+
   createVehicle(desc: VehicleDesc): VehicleId {
     return createVehicle(this, desc)
   }
@@ -946,6 +968,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   /** One step of `h` with no accumulator and no clearing: the loop's (`createPhysicsLoop`) calls this once per fixed step and `clearEvents` once per frame. */
   stepFixed(h: number): void {
     this.stepCount++
+    for (const standIn of this.standIns.values()) standIn.step(h)
     // which bodies are swept is settled once, for the fixed step: by step h, as without the cut (a cut step would let a body move n times faster along with
     // what carries it before it is swept again); Jolt then sweeps a swept body in each step it moves its cast share in
     if (this.sweepers.size > 0) settleSweeps(this, h)
