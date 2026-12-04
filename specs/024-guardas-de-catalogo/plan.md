@@ -159,7 +159,9 @@ Custos são estimativas a partir dos testes vizinhos (`broken-catalogue.test.ts`
 
 1. **Tamanhos ficam.** As piscinas, TVs e guarda-roupas são variações de tamanho do mesmo objeto. A G1 só acusa cópia quando desenho **e** tamanho são iguais.
 2. **Saem do catálogo.** Carro, carro pequeno, moto e bicicleta saem do catálogo de móveis e da sala da casa; veículo fica só na área de veículos (frota). A edícula sai do catálogo e existe só como cômodo da planta. A G1 acusa qualquer tipo de outro domínio no catálogo de móveis.
-3–5. Sem resposta ainda: usar o critério proposto em modo relatório e mostrar a lista ao dono antes de ligar a guarda.
+3. **Corrigido pelo dono (2026-12-04).** Itens podem ter partes, materiais e medidas parecidos. O defeito é outro: **um item chamando o construtor de outro item**. A "mesa externa" desenha a mesa genérica, e o mesmo objeto aparece repetido na sala com outro nome. A G1 acusa o tipo cujo desenho é produzido pelo construtor de outro tipo, seja por alias ou reaproveitamento. Também acusa o mesmo objeto posto mais de uma vez na sala sem motivo. Variação de tamanho declarada dentro de um tipo continua valendo.
+4. **Decidido pela sessão.** A G1 gera um relatório de estilo por categoria (materiais e paleta), mas não reprova. O conjunto gourmet é corrigido para o estilo da casa como item do checklist.
+5. **Decidido pela sessão.** Banheira: interior com profundidade ≥ 50 % da altura externa. Piscina: profundidade igual à declarada (± 5 cm). Caixa d'água e recipientes: volume interno ≥ 60 % da caixa externa. Valores provisórios; o relatório mostra a lista antes de a guarda ser ligada.
 6. **Sim.** No CI, orçamento por unidades de trabalho (fragmentos e partes por passo); o tempo de 16,7 ms só na rodada noturna (§9).
 7. **P1 primeiro.** A travada de abertura da sala (aquecer cada área antes de desenhar) vem antes das outras guardas; depois a ordem G0 → G1 → G2 → G9 → G7 → …
 

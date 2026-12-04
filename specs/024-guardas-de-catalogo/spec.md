@@ -60,6 +60,20 @@ Uma **guarda por classe de defeito**, cada uma:
 As guardas moram no **pacote dono** do que elas conferem (§4): nunca em `game-test-room` nem em `game-contracts` com código específico. O que é transversal
 (origem, duplicata, catálogo de outro domínio) mora em `tools/kit-audit`, que já roda no CI.
 
+## Padrão do item (contrato de todo item da casa e do quintal)
+
+Pedido do dono em 2026-12-04: muitos itens da casa falharam nas mesmas coisas, então o padrão vale para todos e as guardas conferem o catálogo inteiro. Todo tipo do catálogo da casa e do quintal cumpre:
+
+1. **Vem do SDK dono** e não está repetido: veículo, planta e cômodo não entram no catálogo de móveis. Nenhum tipo chama o construtor de outro tipo para se desenhar, e a sala não põe o mesmo objeto mais de uma vez com outro nome (G1).
+2. **Toda parte que mexe tem ação** (U/E): gaveta, porta, tampa, registro. A ação muda o estado de verdade; o conteúdo se pega; roupa se veste; fonte de fogo acende. O caminho até a ação não atravessa nada (G2).
+3. **Responde a tiro, golpe e explosão** conforme o material, com fragmento do tamanho e da forma do material. Tecido rasga, não se despedaça. Vidro e espelho quebram e continuam quebrados, e a moldura recebe dano (G3, G6, G8).
+4. **Nada fica no ar:** quebrado o apoio, o que está em cima cai; marca de explosão ou queimado vai só em superfície que fica e sai junto com a peça; nada nasce flutuando (G4, G5).
+5. **Fogo e fumaça só do `game-vfx`** (G9).
+6. **Física não cria energia** em nenhuma regra do kit (G7).
+7. **Forma certa:** recipiente tem interior, a frente aponta para o lado certo, caixa tem detalhe, espelho é declarado como espelho (G10, G11).
+
+Item novo só entra no catálogo cumprindo os 7 pontos. O item antigo que falha fica na dívida, que só diminui.
+
 ## As guardas
 
 A numeração é por classe; a **ordem de execução** é por itens achados por esforço: G0 → G1 → G2 → G9 → G7 → G4 → G3 → G8 → G6 → G5 → G10 → G11 → P1 → P2
