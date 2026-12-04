@@ -158,3 +158,6 @@ Pedido do dono: **testes que achem cada classe de defeito no catálogo inteiro**
 ### 8.8 Log e desempenho (`test-room-log (4).ndjson`)
 - [ ] ⏳ Física criando energia (invariante `kit_energy`): a regra `goOverIfBalanced` deu 0,26 J à churrasqueira (`bbq_136`), cuja queda valia 0,0002 J; a regra `topple` deu 0,068 J a um destroço (`debris#256`), cuja queda valia 0,059 J.
 - [ ] ⏳ Sala a 35 fps de mediana, com mínimo de 3 fps (354 segundos medidos); o tempo vai para `room.simulate`.
+- [ ] ⏳ Lag na abertura da sala (`test-room-log (3).ndjson`, t = 12–14 s): 5 quadros de 0,7 a 1,9 s, todos em `room.render`/`render.main`, enquanto as áreas carregam (clima, veículos, multidão). Provável compilação de shader no primeiro desenho de cada área; aquecer antes de mostrar.
+- [ ] ⏳ Lag em toda a sessão (3): mediana de 52 fps, mas 45 de 170 segundos abaixo de 30 fps; o tempo vai para `room.simulate`.
+- [ ] ⏳ Travada no Carl Gustaf (`test-room-log (4).ndjson`, t = 976,7 s): um disparo quebra muitos objetos no mesmo quadro (despensa em 19 pedaços por peça, casinha em 22 a 24, churrasqueira em 45, sacos de lixo, guarda-roupa). Daí vêm quadros de 300 a 510 ms em `room.simulate`. A fratura de muitos objetos tem de ser espalhada por vários quadros, sem perder pedaço.
