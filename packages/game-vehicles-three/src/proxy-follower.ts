@@ -26,9 +26,12 @@ const STILL: Vec3 = [0, 0, 0]
 /** How near (m) the boxes stand to where the hull has them for it to count as the same pose. */
 const ON = 1e-4
 
-/** How fast (m/s, rad/s) the boxes make up for being held back by a piece they could not push, on top of the hull's own speed. */
-const CATCH_UP = 0.5
-const CATCH_UP_TURN = 0.5
+/**
+ * How fast (m/s, rad/s) the boxes make up for being held back by a piece they could not push, on top of the hull's own speed: about what gravity gives in one step (g h),
+ * so a piece under them takes no more than the hull's weight; the turn no faster than that at the end of a car (0.15 m/s at 2.5 m).
+ */
+const CATCH_UP = 0.15
+const CATCH_UP_TURN = 0.06
 
 const addCapped = (to: [number, number, number], add: readonly number[], cap: number): void => {
   const length = Math.hypot(add[0]!, add[1]!, add[2]!)
@@ -38,8 +41,13 @@ const addCapped = (to: [number, number, number], add: readonly number[], cap: nu
   to[2] += add[2]! * scale
 }
 
+const isSame = (a: Float64Array, b: Float64Array): boolean => {
+  for (let k = 0; k < 7; k++) if (a[k] !== b[k]) return false
+  return true
+}
+
 const isOn = (a: Float64Array, b: Float64Array): boolean =>
-  Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!) < ON && Math.abs(a[3]! * b[3]! + a[4]! * b[4]! + a[5]! * b[5]! + a[6]! * b[6]!) > 1 - 1e-9
+  Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!) < ON && Math.abs(a[3]! * b[3]! + a[4]! * b[4]! + a[5]! * b[5]! + a[6]! * b[6]!) > 1 - 1e-6
 
 const shapeOf = (boxes: readonly ProxyBox[]): ShapeDesc => ({
   kind: 'compound',
@@ -116,6 +124,7 @@ export const createProxyFollower = ({ world, loop, chassis, boxes }: ProxyFollow
   const angular: [number, number, number] = [0, 0, 0]
   const lag: [number, number, number] = [0, 0, 0]
   const lagTurn: [number, number, number] = [0, 0, 0]
+  const touching: BodyId[] = []
   let body: BodyId | undefined
   let shaped: readonly ProxyBox[] | undefined
   let isResting = false
@@ -146,13 +155,15 @@ export const createProxyFollower = ({ world, loop, chassis, boxes }: ProxyFollow
       world.readPose(chassis, pose, 0)
       if (world.isSleeping(chassis)) {
         lastStep = -2
-        // a hull put somewhere else while it sleeps (a reset) takes its boxes along; a piece that pushed them off it, they go back by the next step
-        if (isResting && world.isSleeping(body) && pose.every((value, k) => value === last[k])) return
-        const isMoved = !isResting || pose.some((value, k) => value !== last[k])
+        // a hull put somewhere else while it sleeps (a reset) takes its boxes along at once, and so does one that stops with nothing in its boxes' way; boxes held off it by a
+        // piece go back to it slowly, never snapped into the piece
+        const isSamePose = isSame(pose, last)
+        if (isResting && isSamePose && world.isSleeping(body)) return
+        const isTeleported = isResting && !isSamePose
         isResting = true
         last.set(pose)
         world.readPose(body, current, 0)
-        if (isMoved || isOn(current, pose)) {
+        if (isTeleported || isOn(current, pose) || world.contactBodies(body, touching) === 0) {
           world.setPose(body, [pose[0]!, pose[1]!, pose[2]!], [pose[3]!, pose[4]!, pose[5]!, pose[6]!], false)
           world.setVelocity(body, STILL, STILL)
           world.sleep(body)
@@ -172,12 +183,14 @@ export const createProxyFollower = ({ world, loop, chassis, boxes }: ProxyFollow
       else next.set(pose)
       last.set(pose)
       lastStep = step
-      // the hull's own step, and the way back to it from where the boxes were held, no faster than `CATCH_UP`: a piece the boxes could not push is not hit harder later
+      // the hull's own step, and the way back to it from where the boxes are: all of it when nothing touches them (the step guessed a turning hull's path a little
+      // wrong), no faster than `CATCH_UP` when something does (a piece the boxes could not push is not hit harder later)
       velocityBetween(pose, next, h, linear, angular)
       world.readPose(body, current, 0)
       velocityBetween(current, pose, h, lag, lagTurn)
-      addCapped(linear, lag, CATCH_UP)
-      addCapped(angular, lagTurn, CATCH_UP_TURN)
+      const isTouching = world.contactBodies(body, touching) > 0
+      addCapped(linear, lag, isTouching ? CATCH_UP : Infinity)
+      addCapped(angular, lagTurn, isTouching ? CATCH_UP_TURN : Infinity)
       if (world.isSleeping(body)) world.wake(body)
       world.setVelocity(body, linear, angular)
     },
