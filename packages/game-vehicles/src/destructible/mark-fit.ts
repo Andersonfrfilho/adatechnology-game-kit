@@ -4,6 +4,7 @@
  */
 import type { SurfaceRay, SurfaceRayHit } from '@adatechnology/game-contracts'
 import type { Vector3 } from '../three-types'
+import { HOLE_MIN_MARK } from '../hole-shape'
 import type { BulletHoleShape } from '../hole-shape'
 
 type Vec3 = [number, number, number]
@@ -63,14 +64,16 @@ export function createMarkFitter(deps: MarkFitDeps): (shape: BulletHoleShape, at
   return (shape, at) => {
     const placed = { ...at, normal: at.normal.clone().normalize() }
     const axes = axesOf(placed.normal, at.along)
+    // the mark is checked at the size it is drawn: one smaller than the smallest mark drawn is raised to it
+    const drawn = Math.max(HOLE_MIN_MARK, shape.markDiameter)
     let scale = 1
     for (let tries = 0; tries < MARK_FIT_TRIES; tries++) {
-      const across = (shape.markDiameter / 2) * scale
+      const across = (drawn / 2) * scale
       if (rimOnSurface(placed, axes, { along: across * shape.elongation, across })) break
       scale *= MARK_SHRINK
     }
     if (scale === 1) return shape
-    const markDiameter = shape.markDiameter * scale
-    return { ...shape, markDiameter, boreDiameter: Math.min(shape.boreDiameter, markDiameter * 0.8) }
+    const markDiameter = drawn * scale
+    return { ...shape, markDiameter, boreDiameter: Math.min(shape.boreDiameter, markDiameter * 0.8), fitted: true }
   }
 }

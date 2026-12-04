@@ -36,7 +36,11 @@ export interface BulletHoleShape {
   readonly elongation: number
   /** Torn petals of sheet around the bore (0: a clean edge). */
   readonly petals: number
+  /** The size was fitted to the panel (`createMarkFitter`): drawn as it is, never raised to the smallest mark drawn. */
+  readonly fitted?: boolean
 }
+/** The smallest mark drawn, metres across, unless it was fitted to its panel. */
+export const HOLE_MIN_MARK = 0.004
 
 /** Below this |cos| the round meets the panel at a slant (more than ~63° off square): it scrapes a gouge instead of a round hole. */
 export const GOUGE_COS = 0.45

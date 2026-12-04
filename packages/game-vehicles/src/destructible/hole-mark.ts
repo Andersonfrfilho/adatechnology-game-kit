@@ -18,6 +18,8 @@ export interface MarkLook {
   readonly style: MarkStyle
   readonly markDiameter: number
   readonly elongation: number
+  /** The size was fitted to the panel (`createMarkFitter`): drawn as it is, never raised to `HOLE_MIN_MARK`. */
+  readonly fitted?: boolean
 }
 
 const TEXTURE_SIZE = 128

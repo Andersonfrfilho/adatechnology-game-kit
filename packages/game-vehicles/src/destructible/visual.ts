@@ -24,6 +24,7 @@ import { measureLidOpening, rearPanesOf } from './lid-measure'
 import type { LidBay, LidOpening, LidRegion } from './lid-opening'
 import { holeMarkGeometry, holeMarkMaterial } from './hole-mark'
 import type { MarkLook } from './hole-mark'
+import { HOLE_MIN_MARK } from '../hole-shape'
 import { pressDent, sheetMeshesAt, surfaceAlong } from './dent-at'
 import type { DentSpec } from './dent-at'
 
@@ -43,8 +44,6 @@ export interface DetachOptions {
 
 /** A mark lies this far off its panel, metres: enough for the depth buffer at a few metres, too little to read as standing off the panel at a grazing view. */
 const HOLE_LIFT = 0.001
-/** The smallest mark drawn, metres across. */
-const HOLE_MIN_MARK = 0.004
 /** How many holes one instanced batch draws before a new batch starts (a door full of holes still draws as one). */
 const HOLE_BATCH_CAPACITY = 64
 /** From a door's skin to its inner card, metres. */
@@ -1414,7 +1413,8 @@ export class VehicleVisuals implements CreaseWork {
     // a pane that broke has no surface left to carry the hole
     const pane = part?.role === 'glass' ? this.panesOf(part).find((g) => g.visible) : undefined
     if (part?.role === 'glass' && (!pane || pane.userData.glass?.broken)) return
-    const across = Math.max(HOLE_MIN_MARK, shape.markDiameter) / 2
+    // a fitted mark is drawn at the size its rim was checked at: raised to the smallest mark, it hung off the panel the fitter kept it on
+    const across = (shape.fitted ? shape.markDiameter : Math.max(HOLE_MIN_MARK, shape.markDiameter)) / 2
     const n = new THREE.Vector3(...normal).normalize()
     // the mark is on the panel, so it goes where the panel goes (a door that swings, a pane on it)
     const carrier = (part && (this.plates.get(part.id) ?? (part.id === this.hood?.id ? this.c.hood?.piv : undefined))) ?? (pane && pane.parent !== this.c.vehicle ? pane.parent : null)

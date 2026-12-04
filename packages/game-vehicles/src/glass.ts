@@ -208,12 +208,15 @@ export function installGlass(kit: Kit) {
     // a pane in a shell sits on it, row by row, its bevel and a few millimetres out: it curves where the body curves
     const outline = o.onShell ? pathShape(o.onShell).getPoints(SHELL_DIVISIONS) : null
     const rows: number[][] = []
+    // how far each row stands off the shell along the pane's normal: the rubber sits on the shell, not on the pane
+    const seats: number[] = []
     for (let j = 0; j <= NY; j++) {
       const v = j / NY
       const p = [q.b[0] + (q.t[0] - q.b[0]) * v, q.b[1] + (q.t[1] - q.b[1]) * v]
       const s = outline ? onOutline(outline, p, q.n) : null
       const out = s === null ? 0 : s + q.bev + PANE_OUT
       rows.push([p[0]! + q.n[0]! * out, p[1]! + q.n[1]! * out])
+      seats.push(s === null ? 0 : PANE_OUT)
     }
     for (let j = 0; j <= NY; j++)
       for (let i = 0; i <= NX; i++) {
@@ -245,8 +248,10 @@ export function installGlass(kit: Kit) {
       seated: !!outline,
     })
     if (outline) {
-      // the rubber runs round the pane's own edge, so it bends with the pane
-      const at = (i: number, j: number) => new V3(pos[(j * (NX + 1) + i) * 3]!, pos[(j * (NX + 1) + i) * 3 + 1]!, pos[(j * (NX + 1) + i) * 3 + 2]!)
+      // the rubber runs round the pane's edge, so it bends with the pane, centred on the shell under it: a round rubber centred off the shell
+      // overhangs it, and the lip over the paint left a slot under it at the pane's foot where a round met its underside
+      const at = (i: number, j: number) =>
+        new V3(pos[(j * (NX + 1) + i) * 3]! - q.n[0]! * seats[j]!, pos[(j * (NX + 1) + i) * 3 + 1]! - q.n[1]! * seats[j]!, pos[(j * (NX + 1) + i) * 3 + 2]!)
       const ring: Vector3[] = []
       for (let i = 0; i < NX; i++) ring.push(at(i, 0))
       for (let j = 0; j < NY; j++) ring.push(at(NX, j))
