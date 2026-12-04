@@ -32,6 +32,10 @@ const ON = 1e-4
  */
 const CATCH_UP = 0.15
 const CATCH_UP_TURN = 0.06
+/** How much (m/s) a step may change the velocity the boxes were given before it counts as something holding them back. */
+const HELD = 0.05
+/** How far (m) off the hull a free step leaves the boxes at most (the guess of a turning hull's path): further, something held them. */
+const DRIFT = 0.02
 
 const addCapped = (to: [number, number, number], add: readonly number[], cap: number): void => {
   const length = Math.hypot(add[0]!, add[1]!, add[2]!)
@@ -124,10 +128,23 @@ export const createProxyFollower = ({ world, loop, chassis, boxes }: ProxyFollow
   const angular: [number, number, number] = [0, 0, 0]
   const lag: [number, number, number] = [0, 0, 0]
   const lagTurn: [number, number, number] = [0, 0, 0]
-  const touching: BodyId[] = []
+  /** The velocity the boxes were given for the last step, and what it came out as: a contact that held them back changed it. */
+  const commanded = new Float64Array(6)
+  const moved = new Float64Array(6)
+  const wasHeld = (id: BodyId): boolean => {
+    world.readVelocity(id, moved, 0)
+    return Math.hypot(moved[0]! - commanded[0]!, moved[1]! - commanded[1]!, moved[2]! - commanded[2]!) > HELD
+  }
+  const drive = (id: BodyId): void => {
+    commanded[0] = linear[0]
+    commanded[1] = linear[1]
+    commanded[2] = linear[2]
+    world.setVelocity(id, linear, angular)
+  }
   let body: BodyId | undefined
   let shaped: readonly ProxyBox[] | undefined
   let isResting = false
+  let wasFresh = true
 
   const reshape = (): void => {
     const now = boxes()
@@ -155,7 +172,7 @@ export const createProxyFollower = ({ world, loop, chassis, boxes }: ProxyFollow
       world.readPose(chassis, pose, 0)
       if (world.isSleeping(chassis)) {
         lastStep = -2
-        // a hull put somewhere else while it sleeps (a reset) takes its boxes along at once, and so does one that stops with nothing in its boxes' way; boxes held off it by a
+        // a hull put somewhere else while it sleeps (a reset) takes its boxes along at once, and so does one that stops with nothing holding its boxes back; boxes held off it by a
         // piece go back to it slowly, never snapped into the piece
         const isSamePose = isSame(pose, last)
         if (isResting && isSamePose && world.isSleeping(body)) return
@@ -163,9 +180,10 @@ export const createProxyFollower = ({ world, loop, chassis, boxes }: ProxyFollow
         isResting = true
         last.set(pose)
         world.readPose(body, current, 0)
-        if (isTeleported || isOn(current, pose) || world.contactBodies(body, touching) === 0) {
+        if (isTeleported || isOn(current, pose) || !wasHeld(body)) {
           world.setPose(body, [pose[0]!, pose[1]!, pose[2]!], [pose[3]!, pose[4]!, pose[5]!, pose[6]!], false)
           world.setVelocity(body, STILL, STILL)
+          commanded.fill(0)
           world.sleep(body)
           return
         }
@@ -174,25 +192,29 @@ export const createProxyFollower = ({ world, loop, chassis, boxes }: ProxyFollow
         angular.fill(0)
         addCapped(linear, lag, CATCH_UP)
         addCapped(angular, lagTurn, CATCH_UP_TURN)
-        world.setVelocity(body, linear, angular)
+        drive(body)
         return
       }
       isResting = false
       // one step like the last: the first step after a rest (or a new body) has no last step, so the boxes go where the hull is
-      if (lastStep === step - 1) extrapolate(last, pose, next)
-      else next.set(pose)
+      const isFresh = lastStep !== step - 1
+      if (isFresh) next.set(pose)
+      else extrapolate(last, pose, next)
       last.set(pose)
       lastStep = step
-      // the hull's own step, and the way back to it from where the boxes are: all of it when nothing touches them (the step guessed a turning hull's path a little
-      // wrong), no faster than `CATCH_UP` when something does (a piece the boxes could not push is not hit harder later)
+      // the hull's own step, and the way back to it from where the boxes are: all of it when nothing held them in the last step (the step guessed a turning hull's path a little
+      // wrong), no faster than `CATCH_UP` when something did (a piece the boxes could not push is not hit harder later)
       velocityBetween(pose, next, h, linear, angular)
       world.readPose(body, current, 0)
       velocityBetween(current, pose, h, lag, lagTurn)
-      const isTouching = world.contactBodies(body, touching) > 0
-      addCapped(linear, lag, isTouching ? CATCH_UP : Infinity)
-      addCapped(angular, lagTurn, isTouching ? CATCH_UP_TURN : Infinity)
+      // held in the last step, or further off the hull than a step's guess leaves them (past the step after a fresh start, which had no guess): a piece is holding
+      // them, even one that gives way slowly
+      const isHeld = wasHeld(body) || (!wasFresh && Math.hypot(lag[0], lag[1], lag[2]) * h > DRIFT)
+      wasFresh = isFresh
+      addCapped(linear, lag, isHeld ? CATCH_UP : Infinity)
+      addCapped(angular, lagTurn, isHeld ? CATCH_UP_TURN : Infinity)
       if (world.isSleeping(body)) world.wake(body)
-      world.setVelocity(body, linear, angular)
+      drive(body)
     },
   }, 'actors')
 
