@@ -115,7 +115,7 @@ audit), commit isolado. Nada de build pesado em paralelo com outras duas sessõe
 
 | Task | O quê | Estado |
 |---|---|---|
-| T11.1 | P1: contrato `warmup-on-module` no `game-test-room` (renderizador falso), relatório contra o log (3) | ○ |
+| T11.1 | P1: contrato `warmup-on-module` no `game-test-room` (renderizador falso), relatório contra o log (3) | ● |
 | T11.2 | P2: `blast-budget.test.ts` (unidades de trabalho por passo, resultado igual ao sem orçamento), entra como dívida | ○ |
 | T11.3 | `perf-gate`: quadro > 100 ms nos 20 s da abertura e pico da explosão grande ≤ 16,7 ms (rodada noturna) | ○ |
 

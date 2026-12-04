@@ -123,6 +123,10 @@ export type KitWorld<TRecord = unknown> = {
   warmUp(): void
   /** The warm-up spread over tasks (`ProgramWarmup.warmUpAsync`): what a loading screen awaits so the page keeps answering while the driver links. */
   warmUpAsync(): Promise<void>
+  /** Content entered the world after the warm-up (a module's area): the next frame the host draws links and draws it first, nothing else drawn meanwhile. */
+  invalidateWarmUp(): void
+  /** Nothing is drawn until the returned release is called: a job that fills the world a piece at a time holds the draws, and the release warms what it brought. */
+  holdDraws(): () => void
   render: KitWorldRender['render']
   start: KitWorldRender['start']
   /** The display loop of `start` runs (false before it, after its stop, and where there are no display frames). */
