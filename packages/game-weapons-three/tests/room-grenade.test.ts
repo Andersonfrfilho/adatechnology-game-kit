@@ -21,7 +21,7 @@ const THROWS = 100
 const FIRST_SEED = 400
 const STEP = 1 / 60
 /** Every layer but the fixed ground (tiles come and go with the bodies the ground follows): what a thrown piece or a casing is made of. */
-const MOVING_LAYERS: readonly Layer[] = ['debris', 'prop', 'character', 'agent', 'vehicle', 'corpse']
+const MOVING_LAYERS: readonly Layer[] = ['debris', 'prop', 'character', 'agent', 'vehicle', 'corpse', 'vehiclePiece', 'speck']
 /** A fuse the throw never reaches: the test reads the rest of the grenade, the fuse is not the subject. */
 const LONG_FUSE = 120
 /** The speed of the calibration throws of the owner's rule (10 to 12 m/s), and the pitch that rises about 4 m/s at it. */

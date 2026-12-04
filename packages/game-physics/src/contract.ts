@@ -55,8 +55,8 @@ export type Motion = 'static' | 'kinematic' | 'dynamic'
  * What the body is, for filtering. The adapter maps layers to its broadphase; `collides` is the default pair table (`LAYER_PAIRS`).
  * `sensor` bodies report overlap and never push.
  */
-export type Layer = 'static' | 'debris' | 'prop' | 'character' | 'agent' | 'vehicle' | 'sensor' | 'corpse' | 'rubble'
-export const LAYERS: readonly Layer[] = ['static', 'debris', 'prop', 'character', 'agent', 'vehicle', 'sensor', 'corpse', 'rubble']
+export type Layer = 'static' | 'debris' | 'prop' | 'character' | 'agent' | 'vehicle' | 'sensor' | 'corpse' | 'rubble' | 'vehicleProxy' | 'vehicleStandIn' | 'vehiclePiece' | 'speck'
+export const LAYERS: readonly Layer[] = ['static', 'debris', 'prop', 'character', 'agent', 'vehicle', 'sensor', 'corpse', 'rubble', 'vehicleProxy', 'vehicleStandIn', 'vehiclePiece', 'speck']
 
 /**
  * Which layers meet (symmetric). Crowd agents (kinematic, driven by game-crowd) do not meet each other: game-crowd separates them itself. They do not meet a `vehicle`
@@ -64,17 +64,40 @@ export const LAYERS: readonly Layer[] = ['static', 'debris', 'prop', 'character'
  * rung of the body LOD) meets the fixed world, debris, props, characters and vehicles, other corpses, and sensors, and not agents: a horde climbing a pile does not shove it.
  * `rubble` (what is left of a part that broke: half a board, a chunk of wall) meets the fixed world and other rubble only: it falls, leans and lies as a rigid body does,
  * and neither shoves nor is shoved by a loose piece, a person or a car, which the host keeps deciding for itself (it is stepped on and kicked by the host's own rule).
+ *
+ * A vehicle is two shapes, as GTA V, Frostbite and BeamNG keep it: its hull (`vehicle`, hundreds of convex pieces) meets the fixed world, people, props and other hulls, and
+ * what flies off a blast meets a few boxes in its place. `vehicleProxy` is those boxes on a vehicle the engine moves (a kinematic body that follows the hull): it meets
+ * `debris` only (a part that came off a car is `debris` too), never a hull (it would shove another car with no give). `vehicleStandIn` is the same boxes on a vehicle the
+ * host holds still (a parked or burnt car whose drawn pieces are fixed bodies): it meets another vehicle's hull, `debris` and `rubble`. `vehiclePiece` is a fixed drawn
+ * piece of such a car: people, props and corpses stand and lie on it as on the fixed world, and nothing that flies off a blast nor any hull reads it. `debris` meets no
+ * hull. `speck` (a piece smaller than `SPECK_SIDE`) meets the fixed world and `rubble` only, no vehicle of any kind: it falls to the floor and lies there.
+ * Neither stand-in is met by a query (`QueryFilter` without layers) or by a wheel: a shot, a probe and a tyre read the drawn shape.
  */
 export const LAYER_PAIRS: ReadonlyArray<readonly [Layer, Layer]> = [
   ['static', 'debris'], ['static', 'prop'], ['static', 'character'], ['static', 'vehicle'],
-  ['debris', 'debris'], ['debris', 'prop'], ['debris', 'character'], ['debris', 'vehicle'], ['debris', 'agent'],
+  ['debris', 'debris'], ['debris', 'prop'], ['debris', 'character'], ['debris', 'agent'],
   ['prop', 'prop'], ['prop', 'character'], ['prop', 'vehicle'], ['prop', 'agent'],
   ['character', 'character'], ['character', 'vehicle'], ['character', 'agent'],
   ['vehicle', 'vehicle'],
   ['sensor', 'debris'], ['sensor', 'prop'], ['sensor', 'character'], ['sensor', 'agent'], ['sensor', 'vehicle'],
   ['static', 'rubble'], ['rubble', 'rubble'],
   ['corpse', 'static'], ['corpse', 'debris'], ['corpse', 'prop'], ['corpse', 'character'], ['corpse', 'vehicle'], ['corpse', 'sensor'], ['corpse', 'corpse'],
+  ['vehicleProxy', 'debris'],
+  ['vehicleStandIn', 'vehicle'], ['vehicleStandIn', 'debris'], ['vehicleStandIn', 'rubble'],
+  ['vehiclePiece', 'prop'], ['vehiclePiece', 'character'], ['vehiclePiece', 'corpse'],
+  ['speck', 'static'], ['speck', 'rubble'],
 ]
+
+/** A loose piece whose longest side is shorter than this (m) is a `speck` (`debrisLayerOf`): a chip, a shard, a bolt, too small to matter to a car or a person. */
+export const SPECK_SIDE = 0.1
+/** How long (s) a `speck` lies still before it sleeps, and below what speed (m/s): sooner than the world's own (`BodyDesc.sleep`). */
+export const SPECK_SLEEP: { readonly speed: number; readonly after: number } = { speed: 0.08, after: 0.2 }
+
+/** The layers whose bodies are all fixed: the world a body stands on, is set out of and slides on (a parked car's pieces and stand-in boxes too). */
+export const FIXED_LAYERS: readonly Layer[] = ['static', 'vehicleStandIn', 'vehiclePiece']
+
+/** The layer of a loose piece of half sizes `half`: `speck` when its longest side is under `SPECK_SIDE`, `debris` otherwise. */
+export const debrisLayerOf = (half: Vec3): 'debris' | 'speck' => (2 * Math.max(half[0], half[1], half[2]) < SPECK_SIDE ? 'speck' : 'debris')
 
 /** Coulomb friction of a surface: static (what holds it still) and dynamic (what drags it while it slides). Mixed by geometric mean. */
 export interface Material {
@@ -113,6 +136,8 @@ export interface BodyDesc {
   readonly continuous?: boolean
   readonly sleeping?: boolean
   readonly allowSleep?: boolean
+  /** Dynamic only: the body sleeps once slower than `speed` (m/s, any point of it) for `after` seconds, sooner than the world's own rule (a `speck`: `SPECK_SLEEP`). */
+  readonly sleep?: { readonly speed: number; readonly after: number }
   /** A body of several parts keeps each part's own contact points with what it touches, instead of the engine's default of merging them into one patch of the four best: a part hung just above the floor (a plate over a handle) would hide the points of the part that lies on it, and the body would sink on that side. */
   readonly keepPartContacts?: boolean
   /** Ours: an index into the host's own table (a piece, a part, an agent). Comes back on queries and contacts. */

@@ -40,9 +40,9 @@ const DEFAULT_BODIES_MAX = 512
 const GOLDEN_ANGLE = Math.PI * (1 + Math.sqrt(5))
 /** A sight line that ends this far (m) short of a body's middle still ends in the body. */
 const SIGHT_SLACK = 1e-3
-const SOLID: QueryFilter = { layers: ['static', 'debris', 'prop', 'character', 'agent', 'vehicle', 'corpse'] }
-/** What covers a body from a blast: the fixed world, props, debris and vehicles. People do not (a crowd in the open is hit all through). */
-const COVER: QueryFilter = { layers: ['static', 'debris', 'prop', 'vehicle'] }
+const SOLID: QueryFilter = { layers: ['static', 'debris', 'prop', 'character', 'agent', 'vehicle', 'corpse', 'vehiclePiece', 'speck'] }
+/** What covers a body from a blast: the fixed world, props, debris and vehicles (a hull, a vehicle's drawn pieces). People do not (a crowd in the open is hit all through). */
+const COVER: QueryFilter = { layers: ['static', 'debris', 'prop', 'vehicle', 'vehiclePiece'] }
 
 /**
  * The questions a blast asks the engine, with the buffers made once: about 300 fragment rays (first hit each, evenly over the sphere), the bodies in its radius, and a sight line

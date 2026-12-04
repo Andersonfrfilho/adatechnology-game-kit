@@ -13,7 +13,7 @@ const STANCE_HEIGHT_RATIO: Readonly<Record<WalkerStance, number>> = { standing: 
 const NO_ROTATION: Quat = [0, 0, 0, 1]
 /** The probe sits this much (m) above the feet: the floor it will stand on touches the capsule and is not an overlap. */
 const PROBE_LIFT = 0.03
-const SOLID_LAYERS: readonly Layer[] = ['static', 'debris', 'prop', 'vehicle', 'character']
+const SOLID_LAYERS: readonly Layer[] = ['static', 'debris', 'prop', 'vehicle', 'character', 'vehiclePiece']
 
 export type WalkerOptions = {
   /** Where the feet are. */
