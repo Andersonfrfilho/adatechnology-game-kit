@@ -20,6 +20,11 @@ export type ShellSpec = {
   mat?: Material
   col?: ColorRepresentation
 }
+/**
+ * A wheel housing the shell drew, in the vehicle's frame: the arch's circle (`x`, `y`, radius `r`, cut at the body's `bottom`) swept sideways from `z0` to
+ * `z1` on each side (`z0` 0: one tunnel across the whole body). The wheel turns inside it, so nothing of the cabin goes into it.
+ */
+export type WheelHousing = { readonly x: number; readonly y: number; readonly r: number; readonly bottom: number; readonly z0: number; readonly z1: number }
 /** The greenhouse of a car: belt and roof heights, the rear and front pillar feet and tops, the pillars between windows and the width. */
 export type Greenhouse = { belt: number; roof: number; rb: number; rt: number; fb: number; ft: number; pillars: readonly number[]; Wg: number }
 type VectorLike = Vector3 | readonly number[]
@@ -143,6 +148,8 @@ export function installBody(kit: Kit) {
             const cap = c.add(new THREE.CircleGeometry(archWallRadius(a[2], bev, o.W / 2 - archInner) - LINER_IN, 20, a0, PI - 2 * a0), MATERIALS.dark, a[0], a[1], s * archInner)
             cap.castShadow = false
           })
+        // the housing is the well inside its lining, past the arch's rounded edge
+        c.wheelHousings.push({ x: a[0]!, y: a[1]!, r: archWallRadius(a[2]!, bev, Infinity) - LINER_IN, bottom: o.bottomY ?? a[1]! - a[2]!, z0: o.archInner ?? 0, z1: o.W / 2 - 0.06 })
       })
     return m
   }

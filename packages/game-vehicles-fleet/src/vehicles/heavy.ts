@@ -1558,7 +1558,8 @@ export function installHeavy(fx: FleetContext): void {
       const fl = 0.45,
         zi = W / 2 - 0.1,
         pole = CM('#e0a21c', { roughness: 0.4, metalness: 0.2 })
-      kit.busRows(c, { x0: 3.3, x1: 2.3, pitch: 0.75, floor: fl, zIn: zi, aisle: 0.55, col: '#3e4a8a', ceil: 2.95, seatH: 0.44, mat: pole })
+      // the low floor goes on to the dashboard: the fare collector, the driver and the front door stand on it
+      kit.busRows(c, { x0: 3.3, x1: 2.3, pitch: 0.75, floor: fl, floorFront: fx(fl) - 0.15, zIn: zi, aisle: 0.55, col: '#3e4a8a', ceil: 2.95, seatH: 0.44, mat: pole })
       kit.busRows(c, {
         x0: 0.0,
         x1: -1.6,
@@ -1603,7 +1604,7 @@ export function installHeavy(fx: FleetContext): void {
           MT.chrome,
         )
       })
-      kit.seat(c, 3.95, fl + 0.15, -0.95, { w: 0.42, mat: CM('#3e4a8a', { roughness: 0.85 }), h: 0.45, back: 0.5, dir: 1 })
+      kit.seat(c, 3.95, fl, -0.95, { w: 0.42, mat: CM('#3e4a8a', { roughness: 0.85 }), h: 0.45, back: 0.5, dir: 1 })
       Object.assign(m, {
         length: L + 0.12,
         width: W,
