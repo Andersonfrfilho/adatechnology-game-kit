@@ -101,7 +101,11 @@ describe('the stand-in boxes keep to their hull', () => {
     const { world, hull, standIn } = await setUp()
     world.stepFixed(1 / 60)
     world.setShape(hull, { kind: 'box', half: [0.4, 0.3, 1] })
-    const extent = world.bodies.get(standIn)!.body.GetShape().GetLocalBounds().GetExtent()
+    // a body of its own for the new box (a shape given to a body leaves heap behind when it goes)
+    const now = world.standInOf!(hull)!
+    expect(world.has(standIn)).toBe(false)
+    expect(world.bodies.size).toBe(3)
+    const extent = world.bodies.get(now)!.body.GetShape().GetLocalBounds().GetExtent()
     expect([extent.GetX(), extent.GetY(), extent.GetZ()].map((x) => Math.round(x * 100) / 100)).toEqual([0.4, 0.3, 1])
     world.dispose()
   })

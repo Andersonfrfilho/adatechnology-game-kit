@@ -23,7 +23,7 @@ export interface StandIn {
   dispose(): void
 }
 
-type StandInWorld = Pick<PhysicsWorld, 'createBody' | 'removeBody' | 'setShape' | 'readPose' | 'readVelocity' | 'setVelocity' | 'setPose' | 'sleep' | 'wake' | 'isSleeping' | 'has' | 'massOf'>
+type StandInWorld = Pick<PhysicsWorld, 'createBody' | 'removeBody' | 'setShape' | 'readPose' | 'readVelocity' | 'setVelocity' | 'setPose' | 'sleep' | 'wake' | 'isSleeping' | 'has' | 'massOf' | 'setMassProperties'>
 
 const STILL: Vec3 = [0, 0, 0]
 /** How near (m) the boxes stand to where the hull has them for it to count as the same pose. */
@@ -57,6 +57,9 @@ const isSame = (a: Float64Array, b: Float64Array): boolean => {
 
 const isOn = (a: Float64Array, b: Float64Array): boolean =>
   Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!) < ON && Math.abs(a[3]! * b[3]! + a[4]! * b[4]! + a[5]! * b[5]! + a[6]! * b[6]!) > 1 - 1e-6
+
+const sameBoxes = (a: readonly StandInBox[], b: readonly StandInBox[]): boolean =>
+  a.length === b.length && a.every((box, i) => [0, 1, 2].every((k) => box.center[k] === b[i]!.center[k] && box.half[k] === b[i]!.half[k]) && box.rotation.every((q, k) => q === b[i]!.rotation[k]))
 
 const shapeOf = (boxes: readonly StandInBox[]): ShapeDesc => ({
   kind: 'compound',
@@ -186,10 +189,20 @@ export const createStandIn = (world: StandInWorld, chassis: BodyId, first: reado
     },
     make: reshape,
     refit: (box) => {
+      const isNewBox = !sameBoxes(box, fallback)
       fallback = box
-      // the same boxes with a new mass: the shape is given again with it
-      if (boxes.length > 0) shaped = undefined
-      if (world.has(chassis)) reshape()
+      if (body === undefined || !world.has(body) || !world.has(chassis)) return
+      // a new box around the hull is a new body, not a new shape: a body given a shape leaves 8 bytes of heap when it goes (jolt-physics 1.1.1)
+      if (boxes.length === 0 && isNewBox) {
+        world.removeBody(body)
+        body = undefined
+        shaped = undefined
+        lastStep = -2
+        isResting = false
+        reshape()
+        return
+      }
+      world.setMassProperties(body, { mass: world.massOf(chassis) })
     },
     reset: () => {
       lastStep = -2
