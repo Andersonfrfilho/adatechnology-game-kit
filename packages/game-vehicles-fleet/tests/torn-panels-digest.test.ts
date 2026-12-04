@@ -37,8 +37,9 @@ const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_fron
    standing inside the wells, the creases rise out of the panel and the wipers lie at the foot of the glass: 929 to 930 nodes, one piece more among
    the pieces the blast cuts and tears (inferred from the count). Retaken when the rear bench kept out of the wheel housings: it narrows to 2 cm short
    of them and its outer places sit on what is left of the cushion (the same 930 nodes, other vertices). Retaken when the tow hitch came out from
-   under the rear skirt (hitch-seat.ts) and became a receiver, a swan neck, a collar and a ball instead of a bar and a ball: 930 to 932 nodes. */
-const GOLDEN_DIGEST = '932:2810657035'
+   under the rear skirt (hitch-seat.ts) and became a receiver, a swan neck, a collar and a ball instead of a bar and a ball: 930 to 932 nodes. Retaken when a cut that takes every triangle of a mesh stopped leaving that
+   mesh, empty, on the car (a shot read it and threw): 932 to 922 nodes, the ten that go drew nothing, and the 922 left are main's bit for bit. */
+const GOLDEN_DIGEST = '922:3336623717'
 
 function digestOf(root: Object3D): string {
   let h = 2166136261

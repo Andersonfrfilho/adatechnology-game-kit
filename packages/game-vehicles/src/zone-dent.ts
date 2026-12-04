@@ -386,8 +386,15 @@ export function installZoneDent(kit: Kit) {
       if (!cg || !cg.attributes.position.count) return
       g.dispose()
       msh.geometry = r.geo
-      I.refreshBounds(r.geo)
-      dirty.add(msh)
+      if (r.geo.attributes.position?.count) {
+        I.refreshBounds(r.geo)
+        dirty.add(msh)
+      } else {
+        // an empty mesh breaks every later raycast over the vehicle
+        r.geo.dispose()
+        msh.parent?.remove(msh)
+        if (c.deform?.includes(msh)) c.deform.splice(c.deform.indexOf(msh), 1)
+      }
       if (!keep) {
         cg.dispose()
         pieces.push({ cut: true })
