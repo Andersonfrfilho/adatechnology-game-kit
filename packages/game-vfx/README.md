@@ -124,7 +124,7 @@ and `game-vfx-three`'s renderer forwards `EffectSink.enclose` here.
 where, with which normal). The carried smoke, dust, steam and gas of every pool stop at it and slide along, and an explosion's smoke is born on
 the blast's side of it: a puff thrown across a wall is put back on the near face. A hole in the solid is no solid, so the smoke goes through a
 hole a blast opened and nowhere else. `game-destruction-three`'s renderer declares its destruction world here (`world.raycast`, which passes
-where units were taken out); `solid(id, null)` ends it.
+where units were taken out); `solid(id, null)` ends it. Each step says whether it meets the bodies the host moves about (`ConfineMove.bodies`): a particle that lives less than `BODIES_MIN_LIFE` (1 s) or is smaller than `BODIES_MIN_SIZE` (6 cm) does not (`meetsBodies`: the fire's tongues, ash, a chip's trail, a thin chip), and the destruction world then leaves the vehicles out of its ray; the rest meet a vehicle at its proxy, never its drawn surface.
 
 ## Install
 

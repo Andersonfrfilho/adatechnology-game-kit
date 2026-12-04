@@ -21,7 +21,7 @@ import type {
   ToolKind,
   Vec3,
 } from '@adatechnology/game-contracts'
-import type { SurfaceRay, SurfaceRayHit } from '@adatechnology/game-contracts'
+import type { ProxyBox, SurfaceRay, SurfaceRayHit } from '@adatechnology/game-contracts'
 import { ARMOUR_LEVELS, armourLevelOf } from './armour'
 import type { ArmourLevel, ArmourLevelId } from './armour'
 import { chargeFireball, DEFAULT_BLAST_IMPULSE, fireballDose, waveWork, ignitionChance, ignitionDose, resolveIgnitionRules, sparkTargetFactor, type IgnitionRules } from '@adatechnology/game-contracts'
@@ -34,6 +34,7 @@ import type { CreaseQueue } from './crease-queue'
 import { VehicleVisuals } from './visual'
 import type { PartSink } from './visual'
 import { createVehicleClips } from './clips'
+import { measureVehicleProxy } from './proxy-measure'
 import { createSurfaceSnapshot } from '../surface-snapshot'
 import type { SurfaceReadCounts } from '../surface-snapshot'
 import { bulletHoleShape } from '../hole-shape'
@@ -1195,6 +1196,9 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
    */
   const pruned = (o: Object3D): boolean => !o.visible || !!o.userData.decal || !!o.userData.ghost || !!o.userData.noSurfaceRay
   const surfaces = createSurfaceSnapshot(THREE, c.vehicle, (o) => !pruned(o))
+  /** The boxes of what the vehicle draws as built (`measureVehicleProxy`): made when it is built (and built again), before anything comes off or is dented. */
+  const measureProxy = (): readonly ProxyBox[] => measureVehicleProxy({ THREE, vehicle: c.vehicle, parts: model.parts, toFrame: toFrameMatrix(), drawn: (o) => isDrawnSurface(o) && !o.userData.noSurfaceRay })
+  let proxyBoxes: readonly ProxyBox[] = []
   const rayOrigin = new V3()
   const rayDirection = new V3()
   const surfaceRay = (ray: SurfaceRay): SurfaceRayHit | null => {
@@ -1365,6 +1369,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     ;c.root.userData = { ...c.root.userData, ...old.root.userData }
     clock = 0
     setup()
+    proxyBoxes = measureProxy()
   }
 
   const rollover = (side = 1): void => {
@@ -1374,6 +1379,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
   }
 
   setup()
+  proxyBoxes = measureProxy()
 
   const impl: VehicleDestructible = {
     id,
@@ -1385,6 +1391,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
       return model
     },
     describe,
+    proxy: () => proxyBoxes,
     hit,
     surfaceRay,
     update,

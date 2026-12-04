@@ -4,6 +4,7 @@ import { addBloodSplat } from '../marks'
 import { SMOKE_COLORS } from '../constants'
 import { addPuff, addSpark } from '../spawn'
 import type { ConfineMove, ConfineResult } from '../solids'
+import { meetsBodies } from '../solids'
 import { halfHeightOf, layOnFace, snapToQuarterTurn, worldHalfExtents } from '../rest-pose'
 
 const RESTITUTION = -0.32
@@ -16,7 +17,7 @@ const QUARTER_TURN = Math.PI / 2
 /** A face whose normal points up more than this is a top the piece lands on (a table, a slab), not a wall it glances off. */
 const TOP_FACING = 0.7
 /** The step a chunk hands the confiner, reused (fractions from the start: a field that held a whole number first boxes each fraction written to it). */
-const MOVE: ConfineMove = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5, pad: 0.5, inner: -0.5 }
+const MOVE: ConfineMove = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5, pad: 0.5, inner: -0.5, bodies: true }
 /** Share of its half height a chunk sits above the ground: the Lab seats it a little into the dirt (its floor was 0.45 of the height). */
 const SEAT = 0.9
 /** The Lab's floor of a chunk, share of its height whatever its pose (`labQuarterTurn` only; written as the Lab wrote it, bit for bit). */
@@ -66,6 +67,8 @@ function bounce(core: VfxCore, chunk: Chunk, floor: number): void {
  */
 /** How far a chunk's middle stays off a face: half its size, as on the ground. */
 export const chunkPad = (chunk: Chunk): number => Math.max(chunk.sx, chunk.sy, chunk.sz) * 0.45
+/** A chunk lies where it lands: only its size says whether it meets the bodies the host moves about (`ConfineMove.bodies`), a thin chip does not. */
+export const chunkMeetsBodies = (chunk: Chunk): boolean => meetsBodies(Infinity, Math.max(chunk.sx, chunk.sy, chunk.sz))
 
 export function hitFace(chunk: Chunk, out: ConfineResult): void {
   chunk.x = out.x
@@ -132,6 +135,7 @@ export function updateChunks(core: VfxCore, dt: number): void {
       MOVE.z1 = chunk.z
       // its middle stops half its size off the face, as on the ground
       MOVE.pad = chunkPad(chunk)
+      MOVE.bodies = chunkMeetsBodies(chunk)
       if (confiner.confineMove(MOVE, dt)) hitFace(chunk, confiner.out)
     }
     const floor = (chunk.restRule === 'labQuarterTurn' ? chunk.sy * LAB_FLOOR : halfHeightOf(chunk) * SEAT) + core.groundAt(chunk.x, chunk.z)

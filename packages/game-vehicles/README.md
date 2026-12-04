@@ -236,6 +236,8 @@ car.status() // { canStart, lightsOn, canDrive, brakeFactor, steerPull, flatTyre
 car.animations() // open/close clips for the doors, hood and trunk
 ```
 
+**Proxy.** `car.proxy()` is the vehicle's stand-in for what does not need its drawn surface (smoke, dust, small debris): at most `MAX_PROXY_BOXES` (12) boxes, in the frame `describe()` answers in, made when the vehicle is built (`vehicleProxy`). The body is cut along its length at the ends of the cabin (roof, pillars, glass) and every 2 m, each length the box of the vertices drawn in it; the wheels on one side that stand close (a tandem axle) are one box, so the space under the body stays open. Every drawn vertex is inside it (`game-vehicles-fleet/tests/air-proxy-*.test.ts`, the whole fleet). A part that comes off leaves its box in place.
+
 **Rear leaf.** `open_trunk` moves what the model draws, not the box of the lid's damage zone (`destructible/lid-opening.ts`): a trunk lid is cut by its
 seam (`VehicleMeta.lidSeam`, recorded by the model's lid line) and hinges on the deck; a rear window that comes down to the tail stands on a tailgate,
 which takes the pane and its frame and hinges on the roof; a zone with `hinge: 'down'` is the gate of a bed, hinged at the floor and dropping level. The

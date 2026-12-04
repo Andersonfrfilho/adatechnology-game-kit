@@ -22,6 +22,8 @@ export interface CutPuff {
   /** How far its drawn surface reaches from its middle, in sizes: `PUFF_REACH` when absent (a puff's ball); a point sprite says its own. */
   readonly reachOfSize?: number
   readonly cuts: readonly [PuffCut, PuffCut, PuffCut]
+  /** It meets the bodies the host moves about (`ConfineMove.bodies`); absent: it does. */
+  readonly bodies?: boolean
 }
 
 /**
@@ -42,7 +44,7 @@ const GROUND_FACING = 0.7
 /** Two faces whose normals agree this much are the same wall (the cut found again). */
 const SAME_WALL = 0.9
 /** The step a probe hands the confiner, reused. */
-const PROBE: ConfineMove = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5, pad: 0.5, inner: -0.5 }
+const PROBE: ConfineMove = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5, pad: 0.5, inner: -0.5, bodies: true }
 
 /** A cut as the pool keeps it: a class with fractional fields from the start, so writing a face into it never boxes a number. */
 class KeptCut implements PuffCut {
@@ -97,6 +99,7 @@ function probe(confiner: Confiner, puff: CutPuff, way: Way): boolean {
   PROBE.y1 = puff.y + way[1]! * reach
   PROBE.z1 = puff.z + way[2]! * reach
   PROBE.pad = 0
+  PROBE.bodies = puff.bodies !== false
   return confiner.confineMove(PROBE, 0) && confiner.out.ny <= GROUND_FACING
 }
 
@@ -115,6 +118,7 @@ function probeAgain(confiner: Confiner, puff: CutPuff, way: Way): boolean {
   PROBE.y1 = puff.y + way[1]! * reach
   PROBE.z1 = puff.z + way[2]! * reach
   PROBE.pad = 0
+  PROBE.bodies = puff.bodies !== false
   return confiner.confineMove(PROBE, 0) && confiner.out.ny <= GROUND_FACING
 }
 

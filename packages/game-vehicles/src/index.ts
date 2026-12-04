@@ -71,6 +71,8 @@ export { DOOR_SHELL_DEPTH, DOOR_SHELL_MAX_DEPTH, DOOR_SHELL_MIN_DEPTH, doorShell
 export type { DoorShellParams, DoorShellResult } from './destructible/door-shell'
 export { ARMOUR_LEVELS, armourLevelOf, CRASH_RULES, crashDeltaV, crashVehicle, createCreaseQueue, createVehicleDestructible, buildVehicleItem, buildVehicleModel, JOINT_RULES, trackCabinEnclosure, trackBayEnclosure, bayEnclosure, bayBoxOf, BAY_LEAK, cabinEnclosure, cabinBoxOf, swingOf, CABIN_LEAK, createVehicleRainCover, RAIN_MOVE_STEP, RAIN_OPENING_DIAMETER, RAIN_TURN_STEP } from './destructible'
 export { knownRoofLine, roofLine, roofLineAt, ROOF_LINE_SAMPLES, UNDER_SKIN } from './destructible'
+export { MAX_PROXY_BOXES, vehicleProxy } from './destructible'
+export type { VehicleProxyBuilder } from './destructible'
 export type { RoofLineBox } from './destructible'
 export type {
   DriveReport,

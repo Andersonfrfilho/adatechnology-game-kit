@@ -974,6 +974,8 @@ export interface RayHitInto {
   readonly normal: [number, number, number]
   distance: number
   terrain: boolean
+  /** The ray met a hosted body's proxy (`RaycastOptions.bodies: 'proxy'`), always from outside it; written by `raycastInto` on every hit. */
+  proxy?: boolean
 }
 
 export interface RaycastOptions {
@@ -991,6 +993,12 @@ export interface RaycastOptions {
   /** The rays of one pass (the steps of the air in one frame, nothing moving between them) carry the same number, handed on to a hosted body's `SurfaceRay.pass`; such a ray
    * asks the world's own grid, never the engine's broad phase (`setRayBroadPhase`). */
   readonly pass?: number
+  /**
+   * How a hosted body with a proxy (`DestructibleImpl.proxy`: a vehicle) answers the ray. `'drawn'` (the default): its parts, then its drawn surface. `'proxy'`:
+   * the few boxes of its proxy, from outside only (a ray that starts inside one meets none of the body), the hit naming no part (`''`) and passing `ignoreParts`
+   * by. `'none'`: the body is left out. A body without a proxy (the ground) answers as drawn whatever this says.
+   */
+  readonly bodies?: 'drawn' | 'proxy' | 'none'
 }
 
 /** One part of one object, as a ray hit names it. */

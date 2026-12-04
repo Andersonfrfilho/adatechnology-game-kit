@@ -52,6 +52,15 @@ export interface DrawnCollider {
   readonly mesh?: { readonly vertices: Float32Array; readonly indices: Uint32Array; readonly frame?: { readonly position: Vec3; readonly rotation: [number, number, number, number] } }
 }
 
+/**
+ * One box of a hosted body's proxy (`DestructibleImpl.proxy`), in the impl's frame: `center`, half sizes along the box's own axes and the turn of those axes.
+ */
+export interface ProxyBox {
+  readonly center: Vec3
+  readonly half: Vec3
+  readonly rotation: [number, number, number, number]
+}
+
 export interface DestructibleImpl {
   readonly id: string
   readonly name?: string
@@ -68,6 +77,12 @@ export interface DestructibleImpl {
    * them without touching the drawn surface goes on. `ignored` answers for the parts the round already went through. Null when the ray meets nothing.
    */
   surfaceRay?(ray: SurfaceRay): SurfaceRayHit | null
+  /**
+   * The body's stand-in for what does not need its drawn surface (smoke, dust, small debris): a few boxes, in the frame `describe()` answers in, that hold all it
+   * draws, the space inside its cabin too. A ray of the air meets these and never reads the drawn surface (`RaycastOptions.bodies`). Same cost contract as
+   * `describe()`: the same array back until the body changes shape.
+   */
+  proxy?(): readonly ProxyBox[]
   /**
    * The pieces the impl draws, as what an engine collides with in their place (in the frame `describe()` answers in): one per drawn piece, none for a part that broke or
    * came off. Without it the engine takes the boxes of `describe()`. Same cost contract as `describe()`: the world asks again only when state, place or a pose changes.

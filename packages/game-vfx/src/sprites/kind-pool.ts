@@ -1,5 +1,6 @@
 import type { SpriteKindDef } from './kinds'
 import { slideInto } from '../enclosures'
+import { meetsBodies } from '../solids'
 import type { ConfineMove, ConfineResult, Confiner } from '../enclosures'
 import { PUFF_CUTS, createCut, cutFrom, lookForWalls } from '../pools/puff-cuts'
 import type { CutPuff, PuffCut } from '../pools/puff-cuts'
@@ -7,7 +8,7 @@ import type { CutPuff, PuffCut } from '../pools/puff-cuts'
 /** A carried sprite stops this share of its size off a wall it is outside of. */
 const PAD_OF_SIZE = 0.35
 /** The step handed to the confiner, reused: eight numbers passed to a call are boxed on the heap, one object is not. */
-const STEP: ConfineMove = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5, pad: 0.5, inner: 0.5 }
+const STEP: ConfineMove = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5, pad: 0.5, inner: 0.5, bodies: true }
 /**
  * How far (m, across) a sprite goes before the ground under it is asked again: the host's `groundAt` takes and gives numbers across a call that is not inlined,
  * each boxed on the heap, and the dust of a blast is hundreds of sprites drifting a few millimetres a frame over ground that changes over metres.
@@ -33,6 +34,7 @@ class SpriteCutView implements CutPuff {
   vz = 0.5
   t = 0.5
   size = 0.5
+  bodies = true
   readonly reachOfSize = SPRITE_REACH
   readonly cuts: [PuffCut, PuffCut, PuffCut] = [createCut(), createCut(), createCut()]
 }
@@ -228,6 +230,7 @@ export class SpriteKindPool {
     VIEW.vz = this.velocity[i3 + 2]!
     VIEW.t = this.age[i]!
     VIEW.size = this.size[i]!
+    VIEW.bodies = meetsBodies(this.life[i]!, this.size0[i]! * Math.max(1, this.defs[this.kind[i]!]!.grow))
     for (let k = 0; k < PUFF_CUTS; k++) {
       const cut = VIEW.cuts[k]!
       const faces = k === 0 ? this.cutA : k === 1 ? this.cutB : this.cutC
@@ -355,6 +358,7 @@ export class SpriteKindPool {
         STEP.z1 = z
         STEP.pad = this.size0[i]! * (1 + (def.grow - 1) * t) * PAD_OF_SIZE
         STEP.inner = STEP.pad * (0.5 / PAD_OF_SIZE)
+        STEP.bodies = meetsBodies(life, this.size0[i]! * Math.max(1, def.grow))
         if (confiner.confineMove(STEP, dt)) {
           met = true
           const out = confiner.out

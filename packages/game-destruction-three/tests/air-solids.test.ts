@@ -20,7 +20,7 @@ const boards = (): DestructibleSpec => ({
   joints: [{ id: 'clip', a: 'front', b: 'back', kind: 'clip' }],
 })
 
-const step = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => ({ x0, y0, z0, x1, y1, z1, pad: 0, inner: 0 })
+const step = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => ({ x0, y0, z0, x1, y1, z1, pad: 0, inner: 0, bodies: true })
 const hitOf = () => ({ x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, d: 0 })
 
 function scene(): { world: DestructionWorld; loose: string } {
@@ -113,5 +113,43 @@ describe('worldAirSolids: what stops the air', () => {
     solid(step(0, 1, 1.2, 0, 1, 0.9), hitOf(), 7)
     solid(step(0, 1, 1.2, 0, 1, 0.9), hitOf(), 0)
     expect(passes).toEqual([7, 7, undefined])
+  })
+
+  it('meets a body with a proxy at its boxes, never at its drawn surface; a step from inside the proxy is let out; a small particle does not meet the body', () => {
+    const world = createDestruction({ seed: 1 })
+    world.add(ground(), { position: [0, 0, 0] })
+    let surfaceRays = 0
+    const spec: DestructibleSpec = { name: 'car', parts: [{ id: 'shell', material: 'steel', shape: { kind: 'box', size: [4, 1.4, 1.8] }, position: [0, 0.9, 0] }] }
+    const car: DestructibleImpl = {
+      id: 'car',
+      describe: () => spec,
+      hit: () => [] as DestructionEvent[],
+      state: (): ObjectState => ({ id: 'car', position: [5, 0, 0], rotation: [0, 0, 0, 1], groups: [['shell']], destroyed: false, joints: [], parts: [] }),
+      surfaceRay: () => (surfaceRays++, null),
+      // a box turned a quarter about y: its 4 m run along z in the world
+      proxy: () => PROXY,
+    }
+    const PROXY = [{ center: [0, 0.9, 0] as [number, number, number], half: [2, 0.7, 0.9] as [number, number, number], rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2] as [number, number, number, number] }]
+    world.register(car, { position: [5, 0, 0] })
+    const solid = worldAirSolids(world)
+    const hit = hitOf()
+    // along x into the side of the turned box: its face is 0.9 m from the centre
+    expect(solid(step(3, 1, 0.5, 4.5, 1, 0.5), hit, 3)).toBe(true)
+    expect(hit.x).toBeCloseTo(4.1, 6)
+    expect(hit.nx).toBeCloseTo(-1, 6)
+    // along z into its end: 2 m from the centre
+    expect(solid(step(5.5, 1, -3, 5.5, 1, -1.5), hit, 0)).toBe(true)
+    expect(hit.z).toBeCloseTo(-2, 6)
+    expect(hit.nz).toBeCloseTo(-1, 6)
+    // over its top (1.6 m): nothing
+    expect(solid(step(3, 1.7, 0.5, 6, 1.7, 0.5), hitOf(), 3)).toBe(false)
+    // from inside (smoke in the cabin, a fire under the hood): let out
+    expect(solid(step(5, 1, 0, 6, 1, 0), hitOf(), 3)).toBe(false)
+    expect(surfaceRays).toBe(0)
+    // a spark (`bodies` false) goes through the car, and still stops on the ground under it
+    expect(solid({ ...step(3, 1, 0.5, 4.5, 1, 0.5), bodies: false }, hitOf(), 3)).toBe(false)
+    expect(solid({ ...step(5, 0.1, 0, 5, -0.1, 0), bodies: false }, hit, 3)).toBe(true)
+    expect(hit.ny).toBeCloseTo(1, 6)
+    expect(surfaceRays).toBe(0)
   })
 })

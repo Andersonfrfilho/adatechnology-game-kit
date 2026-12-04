@@ -29,6 +29,8 @@ import type { Gust, ResolvedWind, SwayState, SwaySystem, WindAnalysis, WindCase,
 import { JOINT_DEFAULTS, inferJoints, MATERIALS, partCapacity, partMass, partThickness, partVolume, fragility } from './materials'
 import { aabbOf, createRng, distanceToShape, quat, quatFromEuler, rayShape, rotateVec, shapeArea, shapeBound, shapeDims, surfacePoint, toLocal, toWorld, vec } from './math'
 import { rayShapeInto, rotateVecInto } from './ray-into'
+import { placeProxy, PROXY_PART, rayProxyInto } from './proxy-ray'
+import type { PlacedProxy, ProxyHit } from './proxy-ray'
 import type { ShapeRayInto } from './ray-into'
 import type { DestructibleImpl } from './contracts'
 import { assemblyFlex } from './assembly-flex'
@@ -2890,6 +2892,22 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   }
   const implBoundsOf = (im: ImplRT): SweepBounds => implBoxesOf(im).bounds
 
+  /** The proxy of each hosted body placed where it stands (`DestructibleImpl.proxy`): placed again when the body moves or hands back another proxy. */
+  const implProxies = new WeakMap<ImplRT, PlacedProxy>()
+  const placedProxyOf = (im: ImplRT, source: ReturnType<NonNullable<DestructibleImpl['proxy']>>): PlacedProxy => {
+    const p = im.position, q = im.rotation
+    const known = implProxies.get(im)
+    if (known && known.source === source) {
+      const k = known.key
+      if (k[0] === p[0] && k[1] === p[1] && k[2] === p[2] && k[3] === q[0] && k[4] === q[1] && k[5] === q[2] && k[6] === q[3]) return known
+    }
+    const placed = placeProxy(source, p, q, [p[0], p[1], p[2], q[0], q[1], q[2], q[3]])
+    implProxies.set(im, placed)
+    return placed
+  }
+  const proxyHit: ProxyHit = { t: 0, pathLen: 0, normal: [0, 0, 0] }
+  const proxyPoint: Vec3 = [0, 0, 0]
+
   /** `hostedSolids` per hosted body, with what they were made from: the same list back until the spec, its place, a part's pose or (drawn pieces) the pieces change. */
   const implSolids = new WeakMap<ImplRT, { readonly spec: DestructibleSpec; readonly state: Readonly<ObjectState>; readonly key: number[]; readonly solids: readonly HostedSolid[]; readonly pieces?: ReturnType<NonNullable<DestructibleImpl['colliders']>> }>()
   const sameImplPlace = (k: readonly number[], im: ImplRT): boolean => {
@@ -3386,6 +3404,19 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     for (let ii = 0; ii < hosted.length; ii++) {
       const im = hosted[ii]!
       if (counts) counts.objectVisits++
+      // a body with a proxy answers the air by it (`RaycastOptions.bodies`): a few boxes, never its parts or its drawn surface
+      const proxy = skip.bodies === 'proxy' || skip.bodies === 'none' ? im.impl.proxy?.() : undefined
+      if (proxy) {
+        if (skip.bodies === 'none') continue
+        const placed = placedProxyOf(im, proxy)
+        const far = best ? Math.min(maxDist, best.distance) : maxDist
+        if (rayMissesBounds(origin, d, far, placed.bounds) || !rayProxyInto(placed, origin, d, far, proxyHit)) continue
+        proxyPoint[0] = origin[0] + d[0] * proxyHit.t
+        proxyPoint[1] = origin[1] + d[1] * proxyHit.t
+        proxyPoint[2] = origin[2] + d[2] * proxyHit.t
+        best = keepBest(into, im.impl.id, PROXY_PART, proxyPoint, proxyHit.normal, proxyHit.t, proxyHit.pathLen)
+        continue
+      }
       // a ray that misses the box around the whole body meets none of its parts (and never pays for its surface): the sweep's scope already culled it
       const boxes = !scope && broadPhase ? implBoxesOf(im) : null
       if (boxes && rayMissesBounds(origin, d, maxDist, boxes.bounds)) continue
@@ -7469,6 +7500,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       out.normal[2] = r.normal[2]
       out.distance = r.distance
       out.terrain = isTerrainPart(r.object, r.part)
+      out.proxy = r.part === PROXY_PART
       return true
     },
     sweepBox(box, direction, distance, options = {}) {
