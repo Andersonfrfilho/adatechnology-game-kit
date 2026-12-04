@@ -1,5 +1,29 @@
 # @adatechnology/game-test-room
 
+## 1.17.4
+
+### Patch Changes
+
+- be385b3: O veículo tem duas formas no motor, como no GTA V, no Frostbite e no BeamNG: o casco (centenas de cascos convexos) encontra o chão, as paredes, as pessoas, os objetos e os outros cascos, e o que voa de uma explosão encontra poucas caixas no lugar dele. Camadas novas em `LAYERS`/`LAYER_PAIRS`: `vehicleProxy` (as caixas do `DestructibleImpl.proxy` num corpo com a massa do casco, sem gravidade, levado por velocidade até o casco a cada passo, `createProxyFollower`; encontra só `debris`; o que ele não consegue empurrar o segura, e ele volta ao casco a no máximo 0,15 m/s enquanto algo o toca, sem arremessar a peça), `vehicleStandIn` (as mesmas caixas num carro parado do host, cujos pedaços são corpos fixos; encontra o casco de outro veículo, `debris` e `rubble`), `vehiclePiece` (pedaço fixo desenhado de um carro parado; segura pessoa, objeto e corpo, e nenhum casco nem destroço o lê) e `speck` (pedaço menor que `SPECK_SIDE`, `debrisLayerOf`; só o chão fixo e `rubble`). `debris` não encontra mais casco; a peça que se solta do carro é `debris` e encontra as caixas. `FIXED_LAYERS` diz o que é mundo fixo (atrito, penetração, mão). Consulta sem camadas e sonda de roda não veem as caixas: tiro, sonda e pneu leem a forma desenhada. `DestructibleImpl.collidesAs: 'vehicle'` diz que o impl é um veículo; `HostedSolid.vehicle` e `StaticSolid.vehicle` marcam pedaço e caixa (sem proxy, os pedaços continuam mundo fixo). `BodyDesc.sleep` faz um corpo dormir pela própria regra (`SPECK_SLEEP` para o speck); `BodyDesc.gravityFactor` diz quanto da gravidade puxa o corpo. Para o jogador: o casco de um carro deixa de ler as malhas de outro carro parado (o caso que custava ~280 ms por passo), o destroço bate nas caixas do carro e não no desenho (pode parar um pouco fora da lataria), e lasca pequena atravessa carro e pessoa e cai no chão.
+- Updated dependencies [f76943c]
+- Updated dependencies [be385b3]
+  - @adatechnology/game-kit-defaults@1.7.0
+  - @adatechnology/game-physics@0.12.0
+  - @adatechnology/game-physics-jolt@0.8.0
+  - @adatechnology/game-contracts@0.58.0
+  - @adatechnology/game-destruction@0.43.0
+  - @adatechnology/game-destruction-three@1.12.0
+  - @adatechnology/game-player@0.17.3
+  - @adatechnology/game-audio@0.16.6
+  - @adatechnology/game-fluids@0.8.7
+  - @adatechnology/game-fluids-three@0.6.27
+  - @adatechnology/game-items@0.10.8
+  - @adatechnology/game-render-three@0.5.14
+  - @adatechnology/game-runtime@0.3.22
+  - @adatechnology/game-terrain@0.9.23
+  - @adatechnology/game-terrain-three@0.7.5
+  - @adatechnology/game-weapons@0.17.3
+
 ## 1.17.3
 
 ### Patch Changes

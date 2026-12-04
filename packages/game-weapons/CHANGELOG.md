@@ -1,5 +1,12 @@
 # @adatechnology/game-weapons
 
+## 0.17.3
+
+### Patch Changes
+
+- Updated dependencies [be385b3]
+  - @adatechnology/game-contracts@0.58.0
+
 ## 0.17.2
 
 ### Patch Changes

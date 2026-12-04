@@ -1,5 +1,13 @@
 # @adatechnology/game-vfx-three
 
+## 0.11.16
+
+### Patch Changes
+
+- Updated dependencies [be385b3]
+  - @adatechnology/game-contracts@0.58.0
+  - @adatechnology/game-render-three@0.5.14
+
 ## 0.11.15
 
 ### Patch Changes

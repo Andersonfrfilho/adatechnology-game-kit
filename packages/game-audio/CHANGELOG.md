@@ -1,5 +1,12 @@
 # @adatechnology/game-audio
 
+## 0.16.6
+
+### Patch Changes
+
+- Updated dependencies [be385b3]
+  - @adatechnology/game-contracts@0.58.0
+
 ## 0.16.5
 
 ### Patch Changes
