@@ -53,10 +53,52 @@ const crossingsOf = (id: string): Array<{ piece: string; panel: string }> | unde
   return found.map(({ piece, panel }) => ({ piece, panel }))
 }
 
+/** The receiver's top above the hitch's middle, and its stretch along the vehicle around the middle (m). */
+const RECEIVER_TOP = -0.032
+const RECEIVER_SPAN: readonly [number, number] = [-0.05, 0.11]
+/** Upward rays along the receiver, this far apart (m). */
+const RAY_STEP = 0.005
+/** A ray holds the receiver when the body is within this above its top (m): the 6 mm kept between them and the rounding of what it runs under. */
+const HELD_WITHIN = 0.015
+/** How many rays along the receiver find the body right over it, with the hitch forced; undefined when the vehicle takes no hitch (a body with nothing to bolt it under). */
+const raysHeldOf = (id: string): number | undefined => {
+  const item = buildVehicleItem(kit, id)
+  const d = createVehicleDestructible(kit, item.vehicle, { id: `${id}_held`, frame: item.root, hitch: true })
+  const part = d.model.parts.find((p) => p.id === 'tow_hitch')
+  if (!part) return undefined
+  const vehicle = d.vehicle.vehicle as THREE.Object3D
+  item.root.updateMatrixWorld(true)
+  const meshes: THREE.Object3D[] = []
+  vehicle.traverse((o) => {
+    if (!(o as THREE.Mesh).isMesh || !o.visible || o.userData.decal) return
+    for (let at: THREE.Object3D | null = o; at; at = at.parent) if (at.userData.noFollow) return
+    meshes.push(o)
+  })
+  const [cx, cy] = part.box.center
+  const up = new THREE.Vector3(0, 1, 0).transformDirection(vehicle.matrixWorld)
+  const inverse = vehicle.matrixWorld.clone().invert()
+  const raycaster = new THREE.Raycaster()
+  let held = 0
+  for (let x = cx + RECEIVER_SPAN[0]; x <= cx + RECEIVER_SPAN[1] + 1e-9; x += RAY_STEP) {
+    raycaster.set(new THREE.Vector3(x, cy + RECEIVER_TOP, 0).applyMatrix4(vehicle.matrixWorld), up)
+    const hit = raycaster.intersectObjects(meshes, false)[0]
+    if (hit && hit.point.clone().applyMatrix4(inverse).y - (cy + RECEIVER_TOP) <= HELD_WITHIN) held++
+  }
+  return held
+}
+
 describe('the tow hitch comes out from under the rear skirt, clear of the bumper and the body, on every vehicle of the fleet that can have one', () => {
   it.each(fleetVehicleIds)('%s', (id) => {
     const crossings = crossingsOf(id)
     if (crossings === undefined) return
     expect(crossings).toEqual([])
+  })
+})
+
+describe('the receiver of the tow hitch is held by the body right over it, on every vehicle of the fleet that can have one', () => {
+  it.each(fleetVehicleIds)('%s', (id) => {
+    const held = raysHeldOf(id)
+    if (held === undefined) return
+    expect(held, `${id}: nothing of the body right over the receiver, it hangs in the air`).toBeGreaterThan(0)
   })
 })

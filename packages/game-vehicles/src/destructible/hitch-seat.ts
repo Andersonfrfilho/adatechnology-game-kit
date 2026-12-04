@@ -19,6 +19,8 @@ const TAIL_REACH = 0.01
 
 export interface HitchSeat {
   readonly center: readonly [number, number, number]
+  /** Whether what the receiver runs under faces down over it, so it can be bolted there; false when the lowest thing over it is an edge (a hanging plate). */
+  readonly held: boolean
 }
 
 export interface HitchSeatParams {
@@ -50,48 +52,82 @@ function clipped(polygon: Point[], axis: 0 | 1 | 2, value: number, keepBelow: bo
   return out
 }
 
-/** The triangles of the drawn body (every visible mesh but decals), in the vehicle's own space, that reach the strip across its middle. */
-function bodyTriangles(vehicle: Object3D, inverse: Matrix4): Point[][] {
+/** How far the receiver reaches across, each side of the middle (m): the drawn receiver's half-width, the strip it is seated under. */
+const RECEIVER_HALF_WIDTH = 0.022
+/** Past the vehicle's rear measure, what lies further forward than this never decides the seat (m): the rear is capped at the measure, the receiver reaches 11 cm. */
+const FORWARD_REACH = 0.2
+
+/** How much lower than the lowest face turned down over the receiver an edge may hang and still leave it held there (m). */
+const HELD_REACH = 0.015
+/** A face is turned down when its normal points this much down. */
+const FACING_DOWN = 0.5
+
+/** Whether a triangle faces down (its normal, by its winding, points down). */
+function facesDown([a, b, c]: Point[]): boolean {
+  const ux = b![0] - a![0], uy = b![1] - a![1], uz = b![2] - a![2]
+  const vx = c![0] - a![0], vy = c![1] - a![1], vz = c![2] - a![2]
+  const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
+  const length = Math.hypot(nx, ny, nz)
+  return length > 0 && ny / length < -FACING_DOWN
+}
+
+/** Whether a node and every one of its ancestors up to the vehicle are drawn. */
+function isDrawn(node: Object3D, vehicle: Object3D): boolean {
+  for (let at: Object3D | null = node; at && at !== vehicle; at = at.parent) if (!at.visible) return false
+  return vehicle.visible
+}
+
+/** The triangles of the drawn body (every visible mesh but decals), in the vehicle's own space, that reach the strip across its middle near its rear. */
+function bodyTriangles(vehicle: Object3D, inverse: Matrix4, rear: number): Point[][] {
   const half = HITCH_SIZE[2] / 2 + BODY_GAP
+  const front = rear + FORWARD_REACH
   const triangles: Point[][] = []
+  const toVehicle = inverse.clone()
   vehicle.traverse((node) => {
     const mesh = node as Mesh
-    if (!mesh.isMesh || !mesh.visible || mesh.userData.decal || !mesh.geometry) return
+    if (!mesh.isMesh || mesh.userData.decal || !mesh.geometry || !isDrawn(mesh, vehicle)) return
     const position = mesh.geometry.getAttribute('position')
     // a piece a blast emptied (its geometry handed to the fragments) draws nothing
     if (!position) return
-    const index = mesh.geometry.getIndex()
-    const toVehicle = inverse.clone().multiply(mesh.matrixWorld).elements
-    const count = index ? index.count : position.count
-    const at = (k: number): Point => {
-      const v = index ? index.getX(k) : k
+    const e = toVehicle.copy(inverse).multiply(mesh.matrixWorld).elements
+    const count = position.count
+    const xs = new Float32Array(count)
+    const ys = new Float32Array(count)
+    const zs = new Float32Array(count)
+    let reaches = false
+    for (let v = 0; v < count; v++) {
       const x = position.getX(v), y = position.getY(v), z = position.getZ(v)
-      const e = toVehicle
       const w = e[3]! * x + e[7]! * y + e[11]! * z + e[15]!
-      return [(e[0]! * x + e[4]! * y + e[8]! * z + e[12]!) / w, (e[1]! * x + e[5]! * y + e[9]! * z + e[13]!) / w, (e[2]! * x + e[6]! * y + e[10]! * z + e[14]!) / w]
+      xs[v] = (e[0]! * x + e[4]! * y + e[8]! * z + e[12]!) / w
+      ys[v] = (e[1]! * x + e[5]! * y + e[9]! * z + e[13]!) / w
+      zs[v] = (e[2]! * x + e[6]! * y + e[10]! * z + e[14]!) / w
+      if (xs[v]! <= front) reaches = true
     }
-    for (let t = 0; t + 2 < count; t += 3) {
-      const triangle: Point[] = [at(t), at(t + 1), at(t + 2)]
-      if (triangle.every((p) => p[2] > half) || triangle.every((p) => p[2] < -half)) continue
-      triangles.push(triangle)
+    if (!reaches) return
+    const index = mesh.geometry.getIndex()
+    const corners = index ? index.count : count
+    for (let t = 0; t + 2 < corners; t += 3) {
+      const a = index ? index.getX(t) : t, b = index ? index.getX(t + 1) : t + 1, c = index ? index.getX(t + 2) : t + 2
+      if (xs[a]! > front && xs[b]! > front && xs[c]! > front) continue
+      if ((zs[a]! > half && zs[b]! > half && zs[c]! > half) || (zs[a]! < -half && zs[b]! < -half && zs[c]! < -half)) continue
+      triangles.push([[xs[a]!, ys[a]!, zs[a]!], [xs[b]!, ys[b]!, zs[b]!], [xs[c]!, ys[c]!, zs[c]!]])
     }
   })
   return triangles
 }
 
-/** The polygon of a triangle inside the strip across the middle, between `x` (along) and `y` (up) when given. */
-function inside(triangle: Point[], x?: readonly [number, number], y?: readonly [number, number]): Point[] {
-  const half = HITCH_SIZE[2] / 2 + BODY_GAP
+/** The polygon of a triangle inside the strip across the middle (`half` each side), between `x` (along) and `y` (up) when given. */
+function inside(triangle: Point[], { half, x, y }: { half: number; x?: readonly [number, number]; y?: readonly [number, number] }): Point[] {
   let polygon = clipped(clipped(triangle, 2, half, true), 2, -half, false)
-  if (x) polygon = clipped(clipped(polygon, 0, x[1], true), 0, x[0], false)
-  if (y) polygon = clipped(clipped(polygon, 1, y[1], true), 1, y[0], false)
+  if (x && polygon.length) polygon = clipped(clipped(polygon, 0, x[1], true), 0, x[0], false)
+  if (y && polygon.length) polygon = clipped(clipped(polygon, 1, y[1], true), 1, y[0], false)
   return polygon
 }
 
-/** The least coordinate (`axis`) of the body inside the strip and the given stretches. */
-function leastIn(triangles: Point[][], axis: 0 | 1, x?: readonly [number, number], y?: readonly [number, number]): number {
+/** The least coordinate (`axis`) of the body inside the strip (`half` each side) and the given stretches. */
+function leastIn(triangles: Point[][], { axis, half, x, y }: { axis: 0 | 1; half: number; x?: readonly [number, number]; y?: readonly [number, number] }): number {
   let least = Infinity
-  for (const triangle of triangles) for (const p of inside(triangle, x, y)) if (p[axis] < least) least = p[axis]
+  for (const triangle of triangles) for (const p of inside(triangle, { half, x, y })) if (p[axis] < least) least = p[axis]
   return least
 }
 
@@ -101,19 +137,30 @@ function leastIn(triangles: Point[][], axis: 0 | 1, x?: readonly [number, number
  * Undefined when nothing is drawn across the middle (the caller places it from the vehicle's measures).
  */
 export function hitchSeatOf({ vehicle, inverse, height, rear: tail }: HitchSeatParams): HitchSeat | undefined {
-  const triangles = bodyTriangles(vehicle, inverse)
+  const triangles = bodyTriangles(vehicle, inverse, tail)
   if (!triangles.length) return undefined
+  const hitchHalf = HITCH_SIZE[2] / 2 + BODY_GAP
+  // the receiver is seated under what is over it, in its own width: something beside it (a plate's edge, a step's corner) does not hold it
+  const receiverHalf = RECEIVER_HALF_WIDTH + BODY_GAP
+  const rearAt = (y: number): number => {
+    const rear = leastIn(triangles, { axis: 0, half: hitchHalf, y: [y + HEIGHT_SPAN[0] - BODY_GAP, y + HEIGHT_SPAN[1] + BODY_GAP] })
+    return Math.min(rear - RISER_FRONT - BODY_GAP, tail + TAIL_REACH)
+  }
   let y = height
   let x = Infinity
   for (let round = 0; round < SETTLE_ROUNDS; round++) {
-    const rear = leastIn(triangles, 0, undefined, [y + HEIGHT_SPAN[0] - BODY_GAP, y + HEIGHT_SPAN[1] + BODY_GAP])
-    const nextX = Math.min(rear - RISER_FRONT - BODY_GAP, tail + TAIL_REACH)
-    const under = leastIn(triangles, 1, [nextX + RECEIVER_SPAN[0], nextX + RECEIVER_SPAN[1]])
+    const nextX = rearAt(y)
+    const under = leastIn(triangles, { axis: 1, half: receiverHalf, x: [nextX + RECEIVER_SPAN[0], nextX + RECEIVER_SPAN[1]] })
     const nextY = Number.isFinite(under) ? under - BODY_GAP - RECEIVER_TOP : height
     const settled = Math.abs(nextX - x) < 1e-4 && Math.abs(nextY - y) < 1e-4
     x = nextX
     y = nextY
     if (settled) break
   }
-  return { center: [x, y, 0] }
+  // the rear read once more at the height the hitch ended at: a part that only reaches into the band there pushes the hitch back, never into it
+  x = Math.min(x, rearAt(y))
+  const span: readonly [number, number] = [x + RECEIVER_SPAN[0], x + RECEIVER_SPAN[1]]
+  const lowest = leastIn(triangles, { axis: 1, half: receiverHalf, x: span })
+  const lowestDown = leastIn(triangles.filter(facesDown), { axis: 1, half: receiverHalf, x: span })
+  return { center: [x, y, 0], held: Number.isFinite(lowest) && lowestDown - lowest <= HELD_REACH }
 }

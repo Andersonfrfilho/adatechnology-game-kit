@@ -663,8 +663,9 @@ export function buildVehicleModel(kit: VehicleKit, c: VehicleContext, options: M
   const chance = HITCH_CHANCE[kind]
   const seeded = strHash(`${c.seedKey ?? c.key}|hitch`) % 100 < chance
   const hitch = options.hitch ?? (typeof spec.hitch === 'boolean' ? spec.hitch : seeded)
-  if (hitch && chance > 0) {
-    const seat = hitchSeatOf({ vehicle: c.vehicle as Object3D, inverse, height: clearance + 0.02, rear: R })
+  // a body with nothing turned down over the receiver (only a plate's edge hangs there) has nowhere to bolt a hitch, and takes none
+  const seat = hitch && chance > 0 ? hitchSeatOf({ vehicle: c.vehicle as Object3D, inverse, height: clearance + 0.02, rear: R }) : undefined
+  if (hitch && chance > 0 && seat?.held !== false) {
     add({
       id: 'tow_hitch',
       role: 'hitch',
@@ -831,5 +832,5 @@ export function buildVehicleModel(kit: VehicleKit, c: VehicleContext, options: M
     const fluid = PART_FLUIDS[part.role]
     if (fluid && !part.contains && !(kind === 'bike' && part.role === 'steering')) part.contains = { ...fluid }
   }
-  return { parts, joints, hub: hubId, hitch }
+  return { parts, joints, hub: hubId, hitch: parts.some((p) => p.id === 'tow_hitch') }
 }
