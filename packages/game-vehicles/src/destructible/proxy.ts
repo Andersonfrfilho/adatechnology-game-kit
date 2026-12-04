@@ -12,7 +12,8 @@ const SLAB_MIN = 0.05
 const WHEEL_GAP = 0.5
 /** Boxes a proxy has at most: few enough for a physics engine to take as one body's stand-in. */
 export const MAX_PROXY_BOXES = 12
-
+/** Facing faces of two boxes closer than this (m) are joined: a particle put a skin off one face (5 mm) never lands in the box across the slot. */
+const SLOT = 0.02
 
 interface Range {
   min: [number, number, number]
@@ -111,6 +112,23 @@ function fewest(ranges: Range[]): Range[] {
   return ranges
 }
 
+/** Closes each slot narrower than `SLOT` between two boxes facing each other (overlapping on the other two axes): the box below the slot grows across it. */
+function closeSlots(ranges: Range[]): Range[] {
+  for (const a of ranges) {
+    for (const b of ranges) {
+      if (a === b) continue
+      for (let k = 0; k < 3; k++) {
+        const gap = b.min[k]! - a.max[k]!
+        if (!(gap > 0 && gap < SLOT)) continue
+        let facing = true
+        for (let other = 0; other < 3; other++) if (other !== k && !(a.min[other]! < b.max[other]! && b.min[other]! < a.max[other]!)) facing = false
+        if (facing) a.max[k] = b.min[k]!
+      }
+    }
+  }
+  return ranges
+}
+
 /** Gathers what a vehicle draws (`add`, a vertex at a time) into its proxy boxes (`boxes`): see {@link vehicleProxy}. */
 export interface VehicleProxyBuilder {
   /** One drawn vertex, in `c.vehicle` coordinates. */
@@ -164,6 +182,6 @@ export function vehicleProxy(parts: readonly Pick<PartDef, 'role' | 'box'>[]): V
       const slab = slabAt(x)
       grow(slab >= 0 ? slabs[slab]! : loose, point)
     },
-    boxes: () => fewest([...slabs, ...wheelBoxes, loose].filter((range) => !isEmpty(range))).map(boxOf),
+    boxes: () => closeSlots(fewest([...slabs, ...wheelBoxes, loose].filter((range) => !isEmpty(range)))).map(boxOf),
   }
 }

@@ -10,7 +10,7 @@ const WIND = { x: 0, z: 0 }
 /** A host's solid that answers nothing and writes down whether each step it is asked meets the bodies the host moves about. */
 function recorder(): { query: VfxSolidQuery; bodies: boolean[] } {
   const bodies: boolean[] = []
-  return { query: (move) => (bodies.push(move.bodies), false), bodies }
+  return { query: (move) => (bodies.push(move.bodies !== false), false), bodies }
 }
 
 describe('which particles meet the bodies the host moves about (`ConfineMove.bodies`)', () => {
@@ -31,7 +31,7 @@ describe('which particles meet the bodies the host moves about (`ConfineMove.bod
     const seen = new Map<number, Set<boolean>>()
     air.solid('host', (move) => {
       const at = Math.round(move.x0 / 10) * 10
-      seen.set(at, (seen.get(at) ?? new Set<boolean>()).add(move.bodies))
+      seen.set(at, (seen.get(at) ?? new Set<boolean>()).add(move.bodies !== false))
       return false
     })
     updatePuffs(pool, 1 / 60, WIND, air)

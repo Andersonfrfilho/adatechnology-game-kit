@@ -27,9 +27,9 @@ export interface ConfineMove {
   inner: number
   /**
    * The step meets the bodies the host moves about (a car: by its proxy) as well as the ground and what stands still. False for a particle that is small or
-   * short-lived (`meetsBodies`): a spark, an ash flake or a thin chip goes through a car, whose few boxes it would only make slower to step.
+   * short-lived (`meetsBodies`): a spark, an ash flake or a thin chip goes through a car, whose few boxes it would only make slower to step. Unset: true.
    */
-  bodies: boolean
+  bodies?: boolean
 }
 
 /** A particle that lives less than this (s) does not meet the bodies the host moves about (`ConfineMove.bodies`): the fire's tongues, the trail of a chip. */

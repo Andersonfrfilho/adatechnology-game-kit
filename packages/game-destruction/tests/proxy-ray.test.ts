@@ -110,6 +110,10 @@ describe('a hosted body met by its proxy (`RaycastOptions.bodies`)', () => {
     const onFace = world.raycast([2.2, 0.6, 0], [-1, 0, 0], 10, { bodies: 'proxy' })
     expect(onFace?.distance).toBe(0)
     expect(onFace?.normal[0]).toBeCloseTo(1, 12)
+    // one leaving the face, and one sliding along a face, never go in: they meet nothing
+    expect(world.raycast([2.2, 0.6, 0], [1, 0, 0], 10, { bodies: 'proxy' })).toBeNull()
+    expect(world.raycast([-3, 0.6, 0.95], [1, 0, 0], 10, { bodies: 'proxy' })).toBeNull()
+    expect(world.raycast([1.5, 1, 0], [1, 0, 0], 10, { bodies: 'proxy' })).toBeNull()
     const out = { object: '', part: '', point: [0, 0, 0] as [number, number, number], normal: [0, 0, 0] as [number, number, number], distance: 0, terrain: false, proxy: false }
     expect(world.raycastInto([5, 0.6, 0], [-1, 0, 0], 10, out, { bodies: 'proxy' })).toBe(true)
     expect(out.proxy).toBe(true)
@@ -135,5 +139,11 @@ describe('a hosted body met by its proxy (`RaycastOptions.bodies`)', () => {
     expect(world.raycast([0, 3, 0], [0, -1, 0], 10, { bodies: 'none' })?.object).toBe('ground')
     expect(world.raycast([0, 3, 0], [0, -1, 0], 10, { bodies: 'proxy' })?.object).toBe('car')
     expect(surface.rays).toBe(1)
+    // a body that has no proxy to give (it draws nothing it could measure) answers by its drawn surface
+    const bare = car(PROXY)
+    const none = createDestruction()
+    none.register({ ...bare.impl, proxy: () => undefined })
+    expect(none.raycast([5, 0.6, 0], [-1, 0, 0], 10, { bodies: 'proxy' })?.part).toBe('shell')
+    expect(bare.surface.rays).toBe(1)
   })
 })

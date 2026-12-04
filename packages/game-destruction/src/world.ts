@@ -47,7 +47,7 @@ import type {
   BallisticExtras, ExplosionJob, SweepProbe, CarryHands,
 } from './types'
 import { bodyImpulse, chargeFireball, DEFAULT_BLAST_IMPULSE, fireballDose, fuelFireball, ignitionChance, ignitionDose, resolveIgnitionRules, sideOnOverpressure, sparkTargetFactor } from '@adatechnology/game-contracts'
-import type { Fireball } from '@adatechnology/game-contracts'
+import type { Fireball, ProxyBox } from '@adatechnology/game-contracts'
 
 /** Hit points removed per joule (before the material's `damageScale`). */
 /** Metres: a ductile part this thin or thinner dishes around a bullet hole. */
@@ -2781,12 +2781,12 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * The best hit of a ray so far: a new object, or, while `raycastInto` asks (`bestInto` set), the one it lends, written over (the air asks once per puff per frame, and
    * near a wall most of its steps hit). The point and normal are copied: what is passed may be a kept array of the ray.
    */
-  type BestHit = RayHit & { pathLen: number }
-  interface BestInto { object: string; part: string; point: [number, number, number]; normal: [number, number, number]; distance: number; pathLen: number }
+  type BestHit = RayHit & { pathLen: number; proxy?: boolean }
+  interface BestInto { object: string; part: string; point: [number, number, number]; normal: [number, number, number]; distance: number; pathLen: number; proxy?: boolean }
   let bestInto: BestInto | null = null
   const rayPoint: [number, number, number] = [0, 0, 0]
-  const keepBest = (into: BestInto | null, object: string, part: string, point: Vec3, normal: Vec3, distance: number, pathLen: number): BestHit => {
-    if (!into) return { object, part, point: copyOf(point), normal: copyOf(normal), distance, pathLen }
+  const keepBest = (into: BestInto | null, object: string, part: string, point: Vec3, normal: Vec3, distance: number, pathLen: number, proxy = false): BestHit => {
+    if (!into) return { object, part, point: copyOf(point), normal: copyOf(normal), distance, pathLen, proxy }
     into.object = object
     into.part = part
     into.point[0] = point[0]
@@ -2797,6 +2797,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     into.normal[2] = normal[2]
     into.distance = distance
     into.pathLen = pathLen
+    into.proxy = proxy
     return into
   }
   const bestScratch: BestInto = { object: '', part: '', point: [0, 0, 0], normal: [0, 0, 0], distance: 0, pathLen: 0 }
@@ -2894,7 +2895,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   /** The proxy of each hosted body placed where it stands (`DestructibleImpl.proxy`): placed again when the body moves or hands back another proxy. */
   const implProxies = new WeakMap<ImplRT, PlacedProxy>()
-  const placedProxyOf = (im: ImplRT, source: ReturnType<NonNullable<DestructibleImpl['proxy']>>): PlacedProxy => {
+  const placedProxyOf = (im: ImplRT, source: readonly ProxyBox[]): PlacedProxy => {
     const p = im.position, q = im.rotation
     const known = implProxies.get(im)
     if (known && known.source === source) {
@@ -3276,7 +3277,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
 
   // `drawn`: a round, which lands where the part is drawn (`setSurfaceTracer`); every other ray (aim, reach, sight) keeps the shapes
   // `passed`: the cut bands of members the ray goes through on its way (a round meets the bars bared there, `severBars`)
-  const raycastInternal = (origin: Vec3, dir: Vec3, maxDist: number, ignore?: Set<string>, worldOnly = false, precise = false, skip: RaycastOptions = NO_SKIP, scope?: RayScope, drawn = false, passed?: PassedCut[]): (RayHit & { pathLen: number }) | null => {
+  const raycastInternal = (origin: Vec3, dir: Vec3, maxDist: number, ignore?: Set<string>, worldOnly = false, precise = false, skip: RaycastOptions = NO_SKIP, scope?: RayScope, drawn = false, passed?: PassedCut[]): BestHit | null => {
     // the result `raycastInto` lends is this ray's only: a ray asked from inside this one (a host's surface ray) makes its own
     const into = bestInto
     bestInto = null
@@ -3414,7 +3415,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
         proxyPoint[0] = origin[0] + d[0] * proxyHit.t
         proxyPoint[1] = origin[1] + d[1] * proxyHit.t
         proxyPoint[2] = origin[2] + d[2] * proxyHit.t
-        best = keepBest(into, im.impl.id, PROXY_PART, proxyPoint, proxyHit.normal, proxyHit.t, proxyHit.pathLen)
+        best = keepBest(into, im.impl.id, PROXY_PART, proxyPoint, proxyHit.normal, proxyHit.t, proxyHit.pathLen, true)
         continue
       }
       // a ray that misses the box around the whole body meets none of its parts (and never pays for its surface): the sweep's scope already culled it
@@ -7500,7 +7501,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       out.normal[2] = r.normal[2]
       out.distance = r.distance
       out.terrain = isTerrainPart(r.object, r.part)
-      out.proxy = r.part === PROXY_PART
+      out.proxy = r.proxy === true
       return true
     },
     sweepBox(box, direction, distance, options = {}) {

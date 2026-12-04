@@ -121,6 +121,8 @@ export class SpriteKindPool {
   private readonly age: Float32Array
   private readonly life: Float32Array
   private readonly size0: Float32Array
+  /** 1 when the sprite meets the bodies the host moves about (`meetsBodies` of its life and largest size), set when it is born. */
+  private readonly bodies: Uint8Array
   private readonly alive: Uint8Array
   private readonly kind: Uint8Array
   private readonly seed: Float32Array
@@ -156,6 +158,7 @@ export class SpriteKindPool {
     this.age = new Float32Array(n)
     this.life = new Float32Array(n)
     this.size0 = new Float32Array(n)
+    this.bodies = new Uint8Array(n)
     this.alive = new Uint8Array(n)
     this.kind = new Uint8Array(n)
     this.seed = new Float32Array(n)
@@ -187,6 +190,7 @@ export class SpriteKindPool {
     this.age[i] = 0
     this.life[i] = lerp(def.life[0], def.life[1], random()) * (options?.life ?? 1)
     this.size0[i] = lerp(def.size[0], def.size[1], random()) * (options?.size ?? 1)
+    this.bodies[i] = meetsBodies(this.life[i]!, this.size0[i]! * Math.max(1, def.grow)) ? 1 : 0
     this.seed[i] = random()
     this.alphaMul[i] = options?.alpha ?? 1
     this.tag[i] = options?.tag ?? 0
@@ -230,7 +234,7 @@ export class SpriteKindPool {
     VIEW.vz = this.velocity[i3 + 2]!
     VIEW.t = this.age[i]!
     VIEW.size = this.size[i]!
-    VIEW.bodies = meetsBodies(this.life[i]!, this.size0[i]! * Math.max(1, this.defs[this.kind[i]!]!.grow))
+    VIEW.bodies = this.bodies[i] === 1
     for (let k = 0; k < PUFF_CUTS; k++) {
       const cut = VIEW.cuts[k]!
       const faces = k === 0 ? this.cutA : k === 1 ? this.cutB : this.cutC
@@ -358,7 +362,7 @@ export class SpriteKindPool {
         STEP.z1 = z
         STEP.pad = this.size0[i]! * (1 + (def.grow - 1) * t) * PAD_OF_SIZE
         STEP.inner = STEP.pad * (0.5 / PAD_OF_SIZE)
-        STEP.bodies = meetsBodies(life, this.size0[i]! * Math.max(1, def.grow))
+        STEP.bodies = this.bodies[i] === 1
         if (confiner.confineMove(STEP, dt)) {
           met = true
           const out = confiner.out

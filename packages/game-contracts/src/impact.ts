@@ -79,10 +79,11 @@ export interface DestructibleImpl {
   surfaceRay?(ray: SurfaceRay): SurfaceRayHit | null
   /**
    * The body's stand-in for what does not need its drawn surface (smoke, dust, small debris): a few boxes, in the frame `describe()` answers in, that hold all it
-   * draws, the space inside its cabin too. A ray of the air meets these and never reads the drawn surface (`RaycastOptions.bodies`). Same cost contract as
-   * `describe()`: the same array back until the body changes shape.
+   * draws as built, the space inside its cabin too, placed where the body stands now in that frame. A part that comes off or is dented does not change them. A ray
+   * of the air meets these and never reads the drawn surface (`RaycastOptions.bodies`). Same cost contract as `describe()`: the same array back until the body
+   * moves in its frame. Undefined when there is none: the drawn surface answers then.
    */
-  proxy?(): readonly ProxyBox[]
+  proxy?(): readonly ProxyBox[] | undefined
   /**
    * The pieces the impl draws, as what an engine collides with in their place (in the frame `describe()` answers in): one per drawn piece, none for a part that broke or
    * came off. Without it the engine takes the boxes of `describe()`. Same cost contract as `describe()`: the world asks again only when state, place or a pose changes.

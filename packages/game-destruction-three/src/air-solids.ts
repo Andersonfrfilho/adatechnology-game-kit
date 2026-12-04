@@ -31,7 +31,7 @@ export function worldAirSolids(world: DestructionWorld): VfxSolidQuery {
     direction[0] = dx / length
     direction[1] = dy / length
     direction[2] = dz / length
-    const bodies = move.bodies ? 'proxy' : 'none'
+    const bodies = move.bodies === false ? 'none' : 'proxy'
     inPass.pass = pass
     inPass.bodies = bodies
     outOfPass.bodies = bodies

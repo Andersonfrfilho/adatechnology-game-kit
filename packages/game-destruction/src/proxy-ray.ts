@@ -64,6 +64,9 @@ export function placeProxy(source: readonly ProxyBox[], position: Vec3, rotation
     boxes[at + 7] = aw * by - ax * bz + ay * bw + az * bx
     boxes[at + 8] = aw * bz + ax * by - ay * bx + az * bw
     boxes[at + 9] = aw * bw - ax * bx - ay * by - az * bz
+    // a unit turn, so its conjugate turns back (`rayProxyInto`)
+    const length = Math.hypot(boxes[at + 6]!, boxes[at + 7]!, boxes[at + 8]!, boxes[at + 9]!) || 1
+    for (let k = 6; k < 10; k++) boxes[at + k] = boxes[at + k]! / length
     for (let s = 0; s < 8; s++) {
       turnInto(boxes, at + 6, s & 1 ? box.half[0] : -box.half[0], s & 2 ? box.half[1] : -box.half[1], s & 4 ? box.half[2] : -box.half[2], corner)
       for (let k = 0; k < 3; k++) {
@@ -105,7 +108,8 @@ export function rayProxyInto(proxy: PlacedProxy, origin: Vec3, d: Vec3, maxDist:
       const h = k === 0 ? hx : k === 1 ? hy : hz
       const dk = dl[k]!
       if (dk === 0) {
-        if (o < -h || o > h) {
+        // along a face (or outside it) a ray never enters: it slides past
+        if (Math.abs(o) >= h - EDGE) {
           t0 = Infinity
           break
         }
@@ -120,9 +124,10 @@ export function rayProxyInto(proxy: PlacedProxy, origin: Vec3, d: Vec3, maxDist:
       }
       if (far < t1) t1 = far
     }
-    if (!(t0 <= t1) || t1 < 0 || axis < 0) continue
-    // a ray from on a face (within `EDGE`, not inside) meets it where it starts
+    if (axis < 0) continue
+    // a ray from on a face (within `EDGE`, not inside) meets it where it starts, if it goes in: one leaving the face meets nothing
     if (!(t0 > 0)) t0 = 0
+    if (!(t1 > t0 + EDGE)) continue
     if (t0 > maxDist || t0 >= nearest) continue
     nearest = t0
     hit.t = t0

@@ -1,6 +1,8 @@
+import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { MAX_PROXY_BOXES, vehicleProxy } from '../src'
+import { buildVehicleItem, createVehicleDestructible, MAX_PROXY_BOXES, vehicleProxy } from '../src'
 import type { LocalBox, PartRole } from '../src'
+import { makeKit } from './helpers/kit'
 
 const part = (role: PartRole, center: [number, number, number], size: [number, number, number]): { role: PartRole; box: LocalBox } => ({ role, box: { center, size } })
 
@@ -74,5 +76,57 @@ describe('vehicleProxy', () => {
     const long = vehicleProxy(bus)
     drawBoxes(long, bus)
     expect(long.boxes()).toHaveLength(MAX_PROXY_BOXES)
+  })
+})
+
+describe('the proxy of a built vehicle (`DestructibleImpl.proxy`)', () => {
+  /** How far (m) the drawn vertex furthest out of the boxes stands out of them, every box turned into `frame` and the vertices read now. */
+  function worstOut(d: ReturnType<typeof createVehicleDestructible>, frame: THREE.Object3D): number {
+    const boxes = d.proxy!()!
+    frame.updateMatrixWorld(true)
+    const toFrame = frame.matrixWorld.clone().invert()
+    const v = new THREE.Vector3()
+    const local = new THREE.Vector3()
+    let worst = -Infinity
+    d.vehicle.vehicle.traverse((o: THREE.Object3D) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh || o.userData.noSurfaceRay) return
+      for (let q: THREE.Object3D | null = o; q && q !== d.vehicle.vehicle; q = q.parent) if (!q.visible || q.userData.decal || q.userData.ghost) return
+      const position = mesh.geometry.attributes.position!
+      for (let i = 0; i < position.count; i++) {
+        v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(toFrame)
+        let inside = -Infinity
+        for (const box of boxes) {
+          local.set(v.x - box.center[0], v.y - box.center[1], v.z - box.center[2]).applyQuaternion(new THREE.Quaternion(...box.rotation).invert())
+          inside = Math.max(inside, Math.min(box.half[0] - Math.abs(local.x), box.half[1] - Math.abs(local.y), box.half[2] - Math.abs(local.z)))
+        }
+        worst = Math.max(worst, -inside)
+      }
+    })
+    return worst
+  }
+
+  it('is the same array while the vehicle stands still in its frame, and follows it when it turns over or sinks in it', () => {
+    const kit = makeKit()
+    const item = buildVehicleItem(kit, 'proto')
+    item.root.position.set(3, 0, -2)
+    item.root.rotation.y = 0.7
+    const d = createVehicleDestructible(kit, item.vehicle, { id: 'proto_1', frame: item.root })
+    const built = d.proxy!()
+    expect(built?.length).toBeGreaterThan(0)
+    expect(d.proxy!()).toBe(built)
+    expect(worstOut(d, item.root)).toBeLessThanOrEqual(1e-4)
+    // on its roof and a little lower, as a rollover leaves it; and tilted on a lost wheel
+    d.vehicle.vehicle.rotation.x = Math.PI
+    d.vehicle.vehicle.position.y += 1.4
+    const rolled = d.proxy!()
+    expect(rolled).not.toBe(built)
+    expect(d.proxy!()).toBe(rolled)
+    expect(worstOut(d, item.root)).toBeLessThanOrEqual(1e-4)
+    d.vehicle.vehicle.rotation.set(0.25, 0, -0.2)
+    expect(worstOut(d, item.root)).toBeLessThanOrEqual(1e-4)
+    // the frame moving with it changes nothing in the frame
+    item.root.position.x += 5
+    expect(d.proxy!()).toBe(d.proxy!())
   })
 })

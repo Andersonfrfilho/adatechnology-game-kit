@@ -68,21 +68,24 @@ export function checkAirProxy(id: string): void {
   const counts: SurfaceReadCounts = { rays: 0, walks: 0, meshes: 0, boxes: 0, triangles: 0 }
   const options: VehicleDestructibleOptions = { id: `${id}_1`, frame: item.root, surfaceCounts: counts }
   const d = createVehicleDestructible(kit, item.vehicle, options)
-  const proxy = d.proxy!()
+  const proxy = d.proxy!() ?? []
   expect(proxy.length).toBeGreaterThan(0)
   expect(proxy.length).toBeLessThanOrEqual(MAX_PROXY_BOXES)
-  const boxes = worldBoxes(proxy, item.root)
 
   // the proxy holds all that is drawn
-  const v = new THREE.Vector3()
-  let worst = -Infinity
-  item.vehicle.vehicle.traverse((o: THREE.Object3D) => {
-    const mesh = o as THREE.Mesh
-    if (!mesh.isMesh || o.userData.noSurfaceRay) return
-    for (let q: THREE.Object3D | null = o; q && q !== item.vehicle.vehicle; q = q.parent) if (!q.visible || q.userData.decal || q.userData.ghost) return
-    const position = mesh.geometry.attributes.position!
-    for (let i = 0; i < position.count; i++) worst = Math.max(worst, -depthIn(boxes, v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)))
-  })
+  const worstOut = (boxes: ReturnType<typeof worldBoxes>): number => {
+    const v = new THREE.Vector3()
+    let worst = -Infinity
+    item.vehicle.vehicle.traverse((o: THREE.Object3D) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh || o.userData.noSurfaceRay) return
+      for (let q: THREE.Object3D | null = o; q && q !== item.vehicle.vehicle; q = q.parent) if (!q.visible || q.userData.decal || q.userData.ghost) return
+      const position = mesh.geometry.attributes.position!
+      for (let i = 0; i < position.count; i++) worst = Math.max(worst, -depthIn(boxes, v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)))
+    })
+    return worst
+  }
+  const worst = worstOut(worldBoxes(proxy, item.root))
   expect(worst, `${id}: a drawn vertex ${worst.toFixed(4)} m out of the proxy`).toBeLessThanOrEqual(DRAWN_SLACK)
 
   const world = createDestruction({ seed: 1 })
@@ -96,6 +99,8 @@ export function checkAirProxy(id: string): void {
   for (let i = 0; i < 5; i++) d.update!(0.1)
   scene.updateMatrixWorld(true)
   counts.rays = 0
+  // where the blast left the vehicle (tilted, sunk on a lost wheel): the proxy stands there
+  const boxes = worldBoxes(d.proxy!() ?? [], item.root)
 
   const air = new Enclosures()
   let asked = 0
@@ -144,7 +149,7 @@ export function checkAirProxy(id: string): void {
     }
     air.endPass()
   }
-  console.info(`air over ${id}: ${proxy.length} boxes, drawn ≤ ${Math.max(worst, 0).toFixed(4)} m out, deepest particle ${deepest.toFixed(4)} m, ${sparkThrough} spark steps inside`)
+  console.info(`air over ${id}: ${boxes.length} boxes, drawn ≤ ${Math.max(worst, 0).toFixed(4)} m out, deepest particle ${deepest.toFixed(4)} m, ${sparkThrough} spark steps inside`)
   // one ray a step, none of them on the drawn surface
   expect(asked).toBe(steps)
   expect(counts.rays).toBe(0)
