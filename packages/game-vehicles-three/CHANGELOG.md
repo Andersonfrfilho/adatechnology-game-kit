@@ -1,5 +1,12 @@
 # @adatechnology/game-vehicles-three
 
+## 0.19.1
+
+### Patch Changes
+
+- Updated dependencies [ca75301]
+  - @adatechnology/game-render-three@0.6.0
+
 ## 0.19.0
 
 ### Minor Changes

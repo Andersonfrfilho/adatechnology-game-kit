@@ -1,5 +1,12 @@
 # @adatechnology/game-characters-three
 
+## 0.22.5
+
+### Patch Changes
+
+- Updated dependencies [ca75301]
+  - @adatechnology/game-render-three@0.6.0
+
 ## 0.22.4
 
 ### Patch Changes

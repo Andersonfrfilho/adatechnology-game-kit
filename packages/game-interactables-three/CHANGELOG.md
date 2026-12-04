@@ -1,5 +1,12 @@
 # @adatechnology/game-interactables-three
 
+## 0.8.8
+
+### Patch Changes
+
+- Updated dependencies [ca75301]
+  - @adatechnology/game-render-three@0.6.0
+
 ## 0.8.7
 
 ### Patch Changes

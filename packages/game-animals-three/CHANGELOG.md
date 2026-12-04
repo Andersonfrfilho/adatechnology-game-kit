@@ -1,5 +1,12 @@
 # @adatechnology/game-animals-three
 
+## 0.4.46
+
+### Patch Changes
+
+- Updated dependencies [ca75301]
+  - @adatechnology/game-render-three@0.6.0
+
 ## 0.4.45
 
 ### Patch Changes

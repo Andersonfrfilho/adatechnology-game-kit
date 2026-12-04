@@ -1,5 +1,12 @@
 # @adatechnology/game-floorplan-three
 
+## 13.5.1
+
+### Patch Changes
+
+- Updated dependencies [ca75301]
+  - @adatechnology/game-render-three@0.6.0
+
 ## 13.5.0
 
 ### Minor Changes
