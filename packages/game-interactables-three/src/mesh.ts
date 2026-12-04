@@ -233,7 +233,24 @@ export function createMeshApi(THREE: ThreeLib, options: MeshApiOptions = {}): Me
  * `userData.destructionJoint`. Static meshes get the object default; the meshes of a part get the part's tags.
  * Parts merged into a shared group (blind slats) carry the tags of the first part of the group.
  */
+/**
+ * Drawn materials that are a real material of their own, whatever the object is made of: a pane drawn as glass (the window of an oven door, the door of a cabinet,
+ * the screen of a TV, a lantern's globe) breaks as glass, never as the steel or the MDF of the body around it (docs/checklist-ajustes.md §0 grupo G).
+ */
+const DRAWN_MATERIAL: Readonly<Record<string, string>> = { glass: 'glass', emissive: 'glass' }
+
 function tagDestruction(group: ThreeNS.Group, parts: Record<string, ThreeNS.Group>, spec: ObjectSpec): void {
+  tagByBody(group, parts, spec)
+  // what is drawn as a material of its own keeps it, on the body and on every part
+  group.traverse((node) => {
+    const own = DRAWN_MATERIAL[String(node.userData.material ?? '')]
+    const given = String(node.userData.destructionMaterial ?? '')
+    // a part declared as a kind of glass already (tempered glass) keeps its own
+    if (own && (node as ThreeNS.Mesh).isMesh && !given.includes(own)) node.userData.destructionMaterial = own
+  })
+}
+
+function tagByBody(group: ThreeNS.Group, parts: Record<string, ThreeNS.Group>, spec: ObjectSpec): void {
   const body = spec.destruction
   const partGroups = new Set<ThreeNS.Object3D>(Object.values(parts))
   if (body) {

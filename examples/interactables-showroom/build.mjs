@@ -20,7 +20,7 @@ function findEsbuild() {
 const esbuild = createRequire(import.meta.url)(findEsbuild())
 
 const threeDir = join(pkg('game-interactables-three'), 'node_modules/three')
-for (const p of ['game-interactables', 'game-interactables-household', 'game-interactables-three', 'game-terrain', 'game-terrain-three', 'game-vegetation', 'game-vegetation-species']) {
+for (const p of ['game-interactables', 'game-interactables-household', 'game-interactables-three', 'game-terrain', 'game-terrain-three', 'game-vegetation', 'game-vegetation-species', 'game-vfx', 'game-vfx-three']) {
   if (!existsSync(join(pkg(p), 'dist/index.js'))) throw new Error(`${p} is not built: run pnpm -r build first`)
 }
 
@@ -45,6 +45,8 @@ const result = await esbuild.build({
     '@adatechnology/game-vegetation-species': join(pkg('game-vegetation-species'), 'dist/index.js'),
     '@adatechnology/game-contracts': join(pkg('game-contracts'), 'dist/index.js'),
     '@adatechnology/game-destruction': join(pkg('game-destruction'), 'dist/index.js'),
+    '@adatechnology/game-vfx': join(pkg('game-vfx'), 'dist/index.js'),
+    '@adatechnology/game-vfx-three': join(pkg('game-vfx-three'), 'dist/index.js'),
   },
 })
 const safe = (/** @type {string} */ s) => s.replace(/<\/(script|style)/gi, '<\\/$1')

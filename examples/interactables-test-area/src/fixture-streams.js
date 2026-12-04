@@ -87,7 +87,8 @@ export function createFixtureStreams(kit) {
     attach(host) {
       const THREE = /** @type {ThreeLib} */ (host.THREE)
       const scene = /** @type {import('three').Object3D} */ (host.scene)
-      const effects = kit.createEffects(THREE, { scene, camera: /** @type {import('three').PerspectiveCamera} */ (host.camera), document: globalThis.document })
+      // steam, smoke and sparks of the fixtures go through the host's effects world (game-vfx), as every other effect of the room
+      const effects = kit.createEffects(THREE, { scene, camera: /** @type {import('three').PerspectiveCamera} */ (host.camera), document: globalThis.document, effects: () => host.effects })
       const p = new THREE.Vector3()
       const d = new THREE.Vector3()
       /** @param {import('three').Object3D} o */

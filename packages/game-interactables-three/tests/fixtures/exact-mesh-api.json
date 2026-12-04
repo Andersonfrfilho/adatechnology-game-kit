@@ -475,11 +475,11 @@
   ]
  },
  "household/fridge:high": {
-  "hash": "a86ecb9d",
+  "hash": "d78fdd78",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh acc1cc4",
-   "0/1 Mesh c33b00b5",
+   "0/1 Mesh 7e8b20ee",
    "0/2 Mesh 3c2665e1",
    "0/3 Group c18b9ee3",
    "0/3/0 Mesh 7519e533",
@@ -490,11 +490,11 @@
   ]
  },
  "household/fridge_compact:high": {
-  "hash": "48c2ec92",
+  "hash": "223d98d",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 77cd5578",
-   "0/1 Mesh e3d28fdf",
+   "0/1 Mesh 2f6f802a",
    "0/2 Group c5b13e7c",
    "0/2/0 Mesh f6e7e3f8",
    "0/2/1 Mesh 55695029",
@@ -556,7 +556,7 @@
   ]
  },
  "household/wardrobe:high": {
-  "hash": "b85f77bc",
+  "hash": "3e7a6f7b",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 5357850d",
@@ -571,7 +571,7 @@
    "0/5/0 Mesh c5503bf8",
    "0/5/1 Mesh 27ff07ba",
    "0/5/2 Mesh 2c9ba5b4",
-   "0/5/3 Mesh eec1965b",
+   "0/5/3 Mesh c6e47dfc",
    "0/6 Group a14e1b1e",
    "0/6/0 Mesh d9837dba",
    "0/6/1 Mesh 97f70066",
@@ -631,19 +631,19 @@
   ]
  },
  "household/bathroom_cabinet:high": {
-  "hash": "3f040b8b",
+  "hash": "4e52c289",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 48a65d3e",
-   "0/1 Mesh 65c2b411",
+   "0/1 Mesh e11ceaba",
    "0/2 Group c3c09fea",
    "0/2/0 Mesh df6a9d7d",
    "0/2/1 Mesh 4d9154d7",
-   "0/2/2 Mesh d81d4a9b"
+   "0/2/2 Mesh 383bcf6c"
   ]
  },
  "household/stove:high": {
-  "hash": "ea8abd9",
+  "hash": "bec3faa4",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 37b7a81b",
@@ -651,7 +651,7 @@
    "0/2 Group d250e6a1",
    "0/2/0 Mesh 87339ab8",
    "0/2/1 Mesh a7b16238",
-   "0/2/2 Mesh a14bdd21",
+   "0/2/2 Mesh 46c259be",
    "0/3 Group 2f8575bd",
    "0/3/0 Mesh b8a3b89b",
    "0/4 Group 3717cae9",
@@ -761,7 +761,7 @@
   ]
  },
  "household/service_entrance:high": {
-  "hash": "4b0fb3b3",
+  "hash": "8ebce43c",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 7a06c740",
@@ -771,7 +771,7 @@
    "0/3/0 Mesh 3e27ebbf",
    "0/4 Group 46e036ce",
    "0/4/0 Mesh d880835f",
-   "0/4/1 Mesh b433bbf3"
+   "0/4/1 Mesh 70e3607c"
   ]
  },
  "household/service_mast:high": {
@@ -794,7 +794,7 @@
   ]
  },
  "household/power_meter:high": {
-  "hash": "1779fff7",
+  "hash": "4170468b",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh f4b1ebbb",
@@ -803,7 +803,7 @@
    "0/2/0 Mesh 692c4059",
    "0/3 Group d2f7cda0",
    "0/3/0 Mesh c810a146",
-   "0/3/1 Mesh 9dc1b920",
+   "0/3/1 Mesh 7517b164",
    "0/3/2 Mesh 49bc1f50"
   ]
  },
@@ -814,17 +814,17 @@
   ]
  },
  "household/tv:high": {
-  "hash": "6eb49b01",
+  "hash": "c68284a9",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh e86b6442",
-   "0/1 Mesh 7346e8ed",
+   "0/1 Mesh 229d7a31",
    "0/2 Group c159bbdf",
    "0/2/0 Mesh c4e9a7e2"
   ]
  },
  "household/microwave:high": {
-  "hash": "9a8f3c5",
+  "hash": "f13b9586",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh cf96663c",
@@ -832,7 +832,7 @@
    "0/2 Group 10d1e10a",
    "0/2/0 Mesh 83c3b8e6",
    "0/2/1 Mesh f41e7383",
-   "0/2/2 Mesh 4b54379d",
+   "0/2/2 Mesh d14de862",
    "0/3 Group 518b0bd7",
    "0/3/0 Mesh c66d973c"
   ]
@@ -1134,14 +1134,14 @@
   ]
  },
  "household/wood_stove:high": {
-  "hash": "542dec66",
+  "hash": "26c0d8d4",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh a241b269",
    "0/1 Mesh 14961fe3",
    "0/2 Group f78766bf",
    "0/2/0 Mesh d9699104",
-   "0/2/1 Mesh 49fcc987"
+   "0/2/1 Mesh 1ffc4ff5"
   ]
  },
  "household/fireplace:high": {
@@ -1220,11 +1220,11 @@
   ]
  },
  "household/lantern_lamp:high": {
-  "hash": "b0f3ba26",
+  "hash": "6d0c44e1",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 6a052733",
-   "0/1 Mesh 9df52711",
+   "0/1 Mesh c98fc948",
    "0/2 Mesh b8cdf59c",
    "0/3 Group 1d82956d",
    "0/3/0 Mesh caed859f"
@@ -1671,11 +1671,11 @@
   ]
  },
  "household/fridge:game": {
-  "hash": "2bc073e7",
+  "hash": "f33c9498",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh cdbe6c37",
-   "0/1 Mesh d7edcca7",
+   "0/1 Mesh 57a31846",
    "0/2 Group 1dac1b1c",
    "0/2/0 Mesh ec602c91",
    "0/3 Group 75efe917",
@@ -1683,11 +1683,11 @@
   ]
  },
  "household/fridge_compact:game": {
-  "hash": "65391dc6",
+  "hash": "fa79066b",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh e50e3afe",
-   "0/1 Mesh 36be2bb1",
+   "0/1 Mesh 92b0854a",
    "0/2 Group c5b13e7c",
    "0/2/0 Mesh c4cc4183",
    "0/3 Group 38e0153",
@@ -1730,7 +1730,7 @@
   ]
  },
  "household/wardrobe:game": {
-  "hash": "af782c10",
+  "hash": "4e1818a3",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh ee0ceb50",
@@ -1738,7 +1738,7 @@
    "0/1/0 Mesh 88ba2065",
    "0/2 Group 186fe7bb",
    "0/2/0 Mesh 1bd75bf2",
-   "0/2/1 Mesh 7d680b47",
+   "0/2/1 Mesh f266bfc2",
    "0/3 Group 53784c1b",
    "0/3/0 Mesh 459f3456",
    "0/4 Group b8c0d45e",
@@ -1776,24 +1776,24 @@
   ]
  },
  "household/bathroom_cabinet:game": {
-  "hash": "f055d28f",
+  "hash": "abd30d13",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 4c647974",
-   "0/1 Mesh a20e24db",
+   "0/1 Mesh 6b3fc61a",
    "0/2 Group c3c09fea",
    "0/2/0 Mesh 942a00a",
-   "0/2/1 Mesh 92bec344"
+   "0/2/1 Mesh e7a08ca1"
   ]
  },
  "household/stove:game": {
-  "hash": "e8ee8058",
+  "hash": "f7a5429d",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 978a0a8d",
    "0/1 Group 477bdb08",
    "0/1/0 Mesh c46986ab",
-   "0/1/1 Mesh d8b65f30",
+   "0/1/1 Mesh 4dc7afd",
    "0/2 Group b5b6f672",
    "0/2/0 Mesh 21eac8e3",
    "0/3 Group dc4001c",
@@ -1891,7 +1891,7 @@
   ]
  },
  "household/service_entrance:game": {
-  "hash": "368cf65",
+  "hash": "62c14254",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 7605898d",
@@ -1899,7 +1899,7 @@
    "0/1/0 Mesh 63d0a2c9",
    "0/2 Group 3810d0a8",
    "0/2/0 Mesh 3c874d0",
-   "0/2/1 Mesh de7642e5"
+   "0/2/1 Mesh 3dceb5d4"
   ]
  },
  "household/service_mast:game": {
@@ -1921,7 +1921,7 @@
   ]
  },
  "household/power_meter:game": {
-  "hash": "5fa26592",
+  "hash": "6877dd96",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 37c603ea",
@@ -1929,7 +1929,7 @@
    "0/1/0 Mesh 63d0a2c9",
    "0/2 Group 20d1a0d5",
    "0/2/0 Mesh 1daf54d0",
-   "0/2/1 Mesh cf8daa74"
+   "0/2/1 Mesh 3f1fa00c"
   ]
  },
  "household/conduit_run:game": {
@@ -1939,23 +1939,23 @@
   ]
  },
  "household/tv:game": {
-  "hash": "dab40467",
+  "hash": "14e15a63",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 499200c0",
-   "0/1 Mesh 7346e8ed",
+   "0/1 Mesh 229d7a31",
    "0/2 Group c159bbdf",
    "0/2/0 Mesh f95fcee0"
   ]
  },
  "household/microwave:game": {
-  "hash": "15557ee3",
+  "hash": "1997eca8",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 1268b19d",
    "0/1 Group 1276d299",
    "0/1/0 Mesh e2c3afca",
-   "0/1/1 Mesh 6f320b14",
+   "0/1/1 Mesh 81103229",
    "0/2 Group c67330e8",
    "0/2/0 Mesh c5af3082"
   ]
@@ -2115,13 +2115,13 @@
   ]
  },
  "household/wood_stove:game": {
-  "hash": "c75578e2",
+  "hash": "234ad994",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 5a19aabc",
    "0/1 Group 5257e764",
    "0/1/0 Mesh cf10b93c",
-   "0/1/1 Mesh f87b2947"
+   "0/1/1 Mesh b9c0c41d"
   ]
  },
  "household/fireplace:game": {
@@ -2192,11 +2192,11 @@
   ]
  },
  "household/lantern_lamp:game": {
-  "hash": "bb71ba85",
+  "hash": "3f41bece",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 962cb372",
-   "0/1 Mesh 2d2837d3",
+   "0/1 Mesh decb0662",
    "0/2 Group dd21482e",
    "0/2/0 Mesh ad31dadb"
   ]
@@ -2216,7 +2216,7 @@
   ]
  },
  "options/wardrobe:materials": {
-  "hash": "d23ba70a",
+  "hash": "84f4eb0f",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 8ba1efcf",
@@ -2228,7 +2228,7 @@
    "0/4 Group f7c165e9",
    "0/4/0 Mesh f16752ff",
    "0/4/1 Mesh f1a59d59",
-   "0/4/2 Mesh fefd9c3e",
+   "0/4/2 Mesh c0b0889d",
    "0/5 Group b46c56e9",
    "0/5/0 Mesh f0e7ff29",
    "0/5/1 Mesh d5b74119",
@@ -2244,11 +2244,11 @@
   ]
  },
  "options/fridge:doubleSidedPlanes+shadows": {
-  "hash": "7b1f7387",
+  "hash": "1a6e790a",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 643b535a",
-   "0/1 Mesh a660ae9f",
+   "0/1 Mesh 4cd20c0c",
    "0/2 Mesh e03aedbb",
    "0/3 Group c18b9ee3",
    "0/3/0 Mesh 10a4eb39",
@@ -2259,7 +2259,7 @@
   ]
  },
  "options/stove:materialFor": {
-  "hash": "d672aed3",
+  "hash": "af59df4a",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 37b7a81b",
@@ -2267,7 +2267,7 @@
    "0/2 Group d250e6a1",
    "0/2/0 Mesh 87339ab8",
    "0/2/1 Mesh e666cd33",
-   "0/2/2 Mesh 945ff876",
+   "0/2/2 Mesh 8b894469",
    "0/3 Group 2f8575bd",
    "0/3/0 Mesh b8a3b89b",
    "0/4 Group 3717cae9",

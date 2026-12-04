@@ -245,7 +245,7 @@ export function installInteractablesBridge(K: Kernel, shared: Shared): void {
     for (const [id, sc] of IV.screens) { const on = w.power.isOn(id, 'tv') && w.power.isPowered(id, 'tv'); if (sc.on !== on) { sc.setOn(on); invalidate(); } if (on) { const ch = w.power.channel(id, 'tv'); if (sc.channel !== ch) sc.setChannel(ch); sc.update(dt); invalidate(); } }
     const em = w.emitters();
     const ivk = K.IVK as InteractablesRefs;
-    if (em.length && !IV.efx && ivk.effects) { const g = h.houseGroup; IV.efx = ik.gfx.createEffects(g, { maxParticles: 1400, seed: 11, document: DOC, ...(ivk.effectSink ? { effects: ivk.effectSink } : {}) } as Record<string, unknown>); }
+    if (em.length && !IV.efx && ivk.effects) { const g = h.houseGroup; IV.efx = ik.gfx.createEffects(g, { maxParticles: 1400, seed: 11, document: DOC, effects: () => (ivk.effectSink as (() => unknown) | null)?.() ?? undefined } as Record<string, unknown>); }
     if (IV.efx) { const alive = IV.efx.stats().alive; if (em.length || alive) { IV.efx.update(dt, em, (ivk.camera ? (typeof ivk.camera === 'function' ? ivk.camera() : ivk.camera) : undefined) as never); invalidate(); } }
     if (ivk.items && IV.itemsDirty && IV.t - IV.itemsT > 0.1) ivItems(IV, h);
   }

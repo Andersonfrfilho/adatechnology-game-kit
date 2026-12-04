@@ -1,4 +1,4 @@
-/* global THREE, Reflector, RoomEnvironment, GameInteractables, GameInteractablesHousehold, GameInteractablesThree, GameTerrain, GameTerrainThree, GameVegetation, GameVegetationThree, GameVegetationSpecies */
+/* global THREE, Reflector, RoomEnvironment, GameInteractables, GameInteractablesHousehold, GameInteractablesThree, GameTerrain, GameTerrainThree, GameVegetation, GameVegetationThree, GameVegetationSpecies, GameVfx, GameVfxThree */
 // Walkable showroom of every household interactive object. Plain browser JS on top of the globals set by src/entry.js.
 // Generic example of @adatechnology/game-interactables (+ household pack + three adapter): nothing here is specific to a game.
 ;(function () {
@@ -1150,7 +1150,9 @@
   // ---------------------------------------------------------------------------------------------------------------------------
   // Effects (smoke, fire, steam, water, flames), screens, lamps, rain
   // ---------------------------------------------------------------------------------------------------------------------------
-  const effects = gfx.createEffects({ scene, camera, maxParticles: 2800, seed: 11, document })
+  // smoke, fire, steam and sparks go through the effects world of the SDK (game-vfx), as in the room and in the game: one fire for every material
+  const vfx = GameVfxThree.createVfxRenderer(T, { scene, camera, pointScale: 700, vfx: GameVfx.createVfx({ profile: 'medium', groundAt: () => 0 }) })
+  const effects = gfx.createEffects({ scene, camera, maxParticles: 2800, seed: 11, document, effects: () => vfx })
   const markerMat = new T.SpriteMaterial({ map: (() => canvasTexture(64, 64, (/** @type {CanvasRenderingContext2D} */ g, /** @type {number} */ w, /** @type {number} */ h) => {
     g.beginPath()
     g.arc(w / 2, h / 2, 22, 0, Math.PI * 2)
@@ -1621,6 +1623,7 @@
     const leak = leakEmitter()
     if (leak) em.push(leak)
     effects.update(dt, em)
+    vfx.update(dt)
     updateItems()
     updateScreens(dt)
     updateLamps()
