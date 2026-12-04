@@ -1,9 +1,13 @@
 /** The podium a seat over a wheel housing stands on: asked for while the seat is drawn, laid once the whole vehicle is. */
 import type { BufferGeometry, Mesh, Object3D } from './three-types'
-import type { BuildContext } from './types'
-import type { WheelHousing } from './body'
 
 /** The slab of the podium a seat over a wheel housing stands on, metres: it lies wholly above the housing, so nothing of it goes into the arch. */
+/** What a podium reads of a wheel housing it stands over (a `WheelHousing` of the body): the arch's middle along x, its radius and its inner side. */
+/** What a podium reads of the vehicle being built (a `BuildContext`): the vehicle drawn so far. */
+export type PodiumBuild = { readonly vehicle: Object3D }
+
+export type PodiumHousing = { readonly x: number; readonly r: number; readonly z0: number }
+
 export const PODIUM_SLAB = 0.03
 /** Kept between the podium and the inner face of a wheel housing, metres. */
 export const HOUSING_GAP = 0.02
@@ -37,7 +41,7 @@ export interface PodiumRequest {
   /** The cabin floor the podium stands on, and the housings' top it carries the seat to. */
   readonly floor: number
   readonly top: number
-  readonly housings: readonly WheelHousing[]
+  readonly housings: readonly PodiumHousing[]
   /** The base of the seat: the podium is drawn into it, as the plinth it stands on (a podium is part of the seat, not a new object of the vehicle). */
   readonly base: Mesh
 }
@@ -48,13 +52,13 @@ type Box = { x0: number; x1: number; y0: number; y1: number; z0: number; z1: num
 /** What a podium keeps clear of: the triangles of one drawn mesh, or of a podium laid before (met edge to edge). */
 type Obstacle = { readonly triangles: readonly Triangle[]; readonly gap: number }
 
-const requestsOf = new WeakMap<BuildContext, PodiumRequest[]>()
+const requestsOf = new WeakMap<PodiumBuild, PodiumRequest[]>()
 
 /**
  * Notes the podium a seat stands on. The podiums are laid by `layPodiums` once the vehicle is drawn (`buildVehicle` does it after the model's
  * `build`), so they stop short of everything in their way; a seat drawn outside a build gets none.
  */
-export function requestPodium(c: BuildContext, request: PodiumRequest): void {
+export function requestPodium(c: PodiumBuild, request: PodiumRequest): void {
   let requests = requestsOf.get(c)
   if (!requests) requestsOf.set(c, (requests = []))
   requests.push(request)
@@ -286,7 +290,7 @@ function drawIntoBase({ base, boxes, drawing }: { base: Mesh; boxes: readonly Bo
  * Lays the podiums the seats over wheel housings asked for, once the vehicle is drawn: each one under its seat, drawn into the seat's base, standing
  * on the floor drawn under it and reaching ahead of the seat for the feet only as far as that floor goes and nothing stands in the way.
  */
-export function layPodiums(c: BuildContext, drawing: PodiumDrawing): void {
+export function layPodiums(c: PodiumBuild, drawing: PodiumDrawing): void {
   const requests = requestsOf.get(c)
   if (!requests) return
   requestsOf.delete(c)
