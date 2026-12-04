@@ -58,6 +58,8 @@ function bodyTriangles(vehicle: Object3D, inverse: Matrix4): Point[][] {
     const mesh = node as Mesh
     if (!mesh.isMesh || !mesh.visible || mesh.userData.decal || !mesh.geometry) return
     const position = mesh.geometry.getAttribute('position')
+    // a piece a blast emptied (its geometry handed to the fragments) draws nothing
+    if (!position) return
     const index = mesh.geometry.getIndex()
     const toVehicle = inverse.clone().multiply(mesh.matrixWorld).elements
     const count = index ? index.count : position.count
