@@ -45,10 +45,12 @@ Legenda: 🔧 em andamento · 🟡 mergeado, falta o dono conferir na sala · �
 - [ ] 🔧 Curva do para-lama do pneu com cor cinza na frente. Corrigido no #764 (em revisão).
 - [ ] 🔧 Vidro traseiro curvado errado; para-brisa da frente com partes transparentes e borrachas cruzando o vidro. Limpador cruzando o vidro corrigido no #764; vidro traseiro ainda não confirmado.
 - [ ] ⏳ Porta-malas com uma peça no meio do vão.
-- [ ] 🔧 Rodas aparecendo dentro, no banco de trás. Em andamento (banco traseiro/engate, PR próprio).
+- [ ] 🟡 Rodas aparecendo dentro, no banco de trás. Corrigido no #773 (banco estreita até 2 cm antes da caixa de roda; sobre ela, pódio com piso para os pés). Falta o dono conferir.
+- [ ] ⏳ Lugares das pontas do banco de trás estreitos depois do #773: 0,20 a 0,28 m em `boxy_hatch`, `entry_hatch`, `large_suv` e `midsize_sedan`; o ocupante pode encostar na caixa de roda ou no passageiro do meio. Raiz: o banco à frente do arco no gerador dos carros, com guarda de largura mínima (ou caixa de quadril) por lugar.
+- [ ] ⏳ Lugar do meio de trás dos SUVs (`hybrid_suv`, `midsize_suv`, `large_suv`) passou a "ombros" na matriz de encaixe (`fit-matrix.json`) com o banco estreitado do #773.
 - [ ] ⏳ Capô e para-choque traseiro: não são ocos, mas deixam fresta entre as peças e dá para ver através do carro (o dono corrigiu a descrição em 2026-12-03).
 - [ ] ⏳ Antena do rádio solta no ar.
-- [ ] 🔧 Engate e peças do para-choque traseiro mal encaixados. Em andamento (banco traseiro/engate, PR próprio).
+- [ ] 🔧 Engate e peças do para-choque traseiro mal encaixados. Engate em andamento (PR do engate); a fresta do para-choque segue no item do capô.
 - [ ] ⏳ Carro na sala (main de 2026-12-03, depois do #767): a porta lateral não abre e os tiros atravessam o carro. Ponto novo, achado pelo dono ao testar a main atualizada.
 
 ## 5. Cidade e objetos
