@@ -13,7 +13,7 @@ const LONGEST_RAY = 2000
  * near it. The air asks one per puff of smoke per frame, 4 mm to 2 cm long (measured: 62 a frame after an M32 blast in the test room).
  */
 const SHORTEST_RAY = RAY_MARGIN
-const FIXED_ONLY: QueryFilter = { layers: ['static'] }
+const FIXED_ONLY: QueryFilter = { layers: ['static', 'vehiclePiece'] }
 
 /** Whether the segment (origin, unit direction, length) comes within `RAY_MARGIN` of the box (min x, y, z then max x, y, z): the slab test on the box grown by the margin. */
 const segmentMeetsBox = (origin: Vec3, direction: Vec3, length: number, box: Float64Array): boolean => {

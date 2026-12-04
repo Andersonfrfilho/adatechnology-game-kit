@@ -65,6 +65,11 @@ export interface DestructibleImpl {
   readonly id: string
   readonly name?: string
   /**
+   * `vehicle`: the impl is a vehicle's body. An engine files the pieces it holds of it (`colliders`) as a vehicle's: another vehicle's hull never meets them, and its
+   * `proxy` boxes stand in for them against that hull and against what flies off a blast. Said by the impl, not guessed from `proxy` (a body of another kind may have one).
+   */
+  readonly collidesAs?: 'vehicle'
+  /**
    * Parts, joints and structure in the impl's local space, for raycast, inspector and log.
    * COST CONTRACT (D8): called per frame by the renderer, so it is O(1), allocation-free and cached between changes: the same object comes
    * back until a hit, tool, fire or pose change alters it. `checkDestructible(impl, { cost: true })` measures it.

@@ -47,7 +47,7 @@ const STEP_EASE_RATE = 20
 /** The roof is looked for this far above the seat, and a body is put on it with this much to spare (m). */
 const ROOF_REACH = 4
 const ROOF_CLEARANCE = 0.01
-const ROOF_LAYERS: readonly Layer[] = ['static', 'debris', 'prop', 'vehicle']
+const ROOF_LAYERS: readonly Layer[] = ['static', 'debris', 'prop', 'vehicle', 'vehiclePiece']
 /** Seconds a launch may wait for the feet to leave the floor before the landing counts. */
 const LAUNCH_WAIT = 0.25
 /** The skin (m) the engine keeps the character's capsule inflated by (the engine's own default, not set by the kit): the foot rests on the ground as if it were this much rounder. */

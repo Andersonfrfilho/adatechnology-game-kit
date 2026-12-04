@@ -11,7 +11,7 @@ const MOST_PER_SWEEP = 64
 /** Half of the height (m) of the box a tile is asked about: more than any ground the kit makes. */
 const HALF_HEIGHT = 2000
 const INITIAL_ROWS = 64
-const OCCUPANTS: readonly Layer[] = ['debris', 'prop', 'character', 'agent', 'vehicle', 'corpse']
+const OCCUPANTS: readonly Layer[] = ['debris', 'prop', 'character', 'agent', 'vehicle', 'corpse', 'vehiclePiece', 'speck']
 
 /** What the follower needs of the pieces that own the tiles (`EnginePieces`): the tiles are theirs, the follower only says which and when. */
 export interface GroundFollowHost {

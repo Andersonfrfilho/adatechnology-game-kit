@@ -1,3 +1,4 @@
+import { FIXED_LAYERS } from '@adatechnology/game-physics'
 import type { BodyId, Material } from '@adatechnology/game-physics'
 
 import { vec3At } from './vec3'
@@ -35,7 +36,7 @@ const slipAgainst = (_count: number, other: number): void => {
   if (!w) return
   const o = w.bodies.get(other)
   if (!o) return
-  const fixed = o.invMass === 0 && o.layer === 'static'
+  const fixed = o.invMass === 0 && FIXED_LAYERS.includes(o.layer)
   if (!fixed || (foot.ground !== null && foot.ground !== o.material)) foot.ground = false
   else if (foot.ground === null) foot.ground = o.material
   if (foot.slip > w.slipSpeed) return

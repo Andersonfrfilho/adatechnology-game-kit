@@ -17,7 +17,7 @@ import { createWeaponsTestModule } from '../src'
 
 const STEP = 1 / 60
 /** Without `agent`: the player's body (a shadow in that layer) is in the world now and is not a loose piece; the test counts what the room let go of. */
-const MOVING_LAYERS: readonly Layer[] = ['debris', 'prop', 'character', 'vehicle', 'corpse']
+const MOVING_LAYERS: readonly Layer[] = ['debris', 'prop', 'character', 'vehicle', 'corpse', 'vehiclePiece', 'speck']
 const SHOTS = 8
 
 const stubRenderer = (): THREE.WebGLRenderer =>

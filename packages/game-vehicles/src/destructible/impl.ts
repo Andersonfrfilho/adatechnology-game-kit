@@ -1390,6 +1390,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     get model() {
       return model
     },
+    collidesAs: 'vehicle',
     describe,
     proxy: proxy.boxes,
     hit,

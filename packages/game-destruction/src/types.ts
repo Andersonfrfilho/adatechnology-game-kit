@@ -1045,6 +1045,11 @@ export interface HostedSolid {
   readonly rotation: Quat
   readonly key?: string
   readonly mesh?: HostedMesh
+  /**
+   * Of a vehicle's body (`DestructibleImpl.collidesAs`): `piece` for one of its drawn pieces, `standIn` for one box of its proxy, held as well so another vehicle's hull and
+   * what flies off a blast meet these boxes and not the pieces.
+   */
+  readonly vehicle?: 'piece' | 'standIn'
 }
 
 /**

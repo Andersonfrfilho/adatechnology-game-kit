@@ -1,6 +1,6 @@
 import type JoltNS from 'jolt-physics/wasm-compat'
 
-import { BodyLimitError, DEFAULT_MATERIAL, LAYERS, LAYER_PAIRS } from '@adatechnology/game-physics'
+import { BodyLimitError, DEFAULT_MATERIAL, FIXED_LAYERS, LAYERS, LAYER_PAIRS } from '@adatechnology/game-physics'
 import type {
   BodyDesc,
   BodyId,
@@ -33,12 +33,14 @@ import type {
 import { readAwakeBounds } from './awake-bounds'
 import { createCharacter } from './character'
 import { updateHeights } from './heights'
-import { BP_AGENT, DEFAULT_MAX_TURN_RATE, DEFAULT_SLEEP_AFTER, DEFAULT_SLEEP_SPEED, MAX_EDGE_SPEED, MAX_TURN_PER_STEP, BP_MOVING, BP_SENSOR, BP_STATIC, INERTIA_SCALE, NUM_BP, NUM_OBJECT_LAYERS, POINTS_PER_BODY, QUERY_LAYER, ROW_CAPACITY, WHEEL_BLIND_LAYERS, WHEEL_PROBE_LAYER, layerOf } from './constants'
+import { BP_AGENT, DEFAULT_MAX_TURN_RATE, DEFAULT_SLEEP_AFTER, DEFAULT_SLEEP_SPEED, MAX_EDGE_SPEED, MAX_TURN_PER_STEP, BP_MOVING, BP_SENSOR, BP_STATIC, INERTIA_SCALE, NUM_BP, NUM_OBJECT_LAYERS, POINTS_PER_BODY, QUERY_BLIND_LAYERS, QUERY_LAYER, ROW_CAPACITY, WHEEL_BLIND_LAYERS, WHEEL_PROBE_LAYER, layerOf } from './constants'
 import type { Jolt } from './constants'
 import { SlabIndex, slabOf } from './seam'
 import { Contacts } from './contact-rows'
 import { makeListener } from './contacts'
 import type { BodyEntry, JointEntry, JoltCharacter, RagdollEntry, VehicleEntry, WatchedContacts } from './entries'
+import { earlySleeperOf, sleepEarly } from './early-sleep'
+import type { EarlySleeper } from './early-sleep'
 import { roll, touch, updateFriction } from './friction'
 import { breakJoints, createGroup, createJoint, createRagdoll, jointAngles, releaseGroup, removeJoint, removeRagdoll } from './joints'
 import { contactBodies, overlapShape, overlapSphere, penetration, rayAll, rayFirst, sphereCastAll } from './queries'
@@ -154,6 +156,8 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   readonly rollers = new Map<number, Rolling>()
   /** The bodies the kit asked to be swept (`BodyDesc.continuous`), by body key, and whether Jolt sweeps them now: only while they touch nothing that moves (`settleSweeps`). */
   readonly sweepers = new Map<number, boolean>()
+  /** The bodies that sleep by their own rule (`BodyDesc.sleep`), by body key. */
+  readonly earlySleepers = new Map<number, EarlySleeper>()
   /** `WorldDesc.shortestTurnStep`. */
   readonly shortestTurnStep: number
   /** Jolt's share of an overlap it pushes out in a step (`perStep`), as the world was made with it. */
@@ -181,12 +185,12 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     settings.mMaxContactConstraints = 16384
     this.objectFilter = new J.ObjectLayerPairFilterTable(NUM_OBJECT_LAYERS)
     for (const [x, y] of LAYER_PAIRS) this.objectFilter.EnableCollision(layerOf(x), layerOf(y))
-    for (let i = 0; i < LAYERS.length; i++) if (LAYERS[i] !== 'sensor') this.objectFilter.EnableCollision(QUERY_LAYER, i)
-    for (let i = 0; i < LAYERS.length; i++) if (!WHEEL_BLIND_LAYERS.includes(LAYERS[i])) this.objectFilter.EnableCollision(WHEEL_PROBE_LAYER, i)
+    for (let i = 0; i < LAYERS.length; i++) if (!QUERY_BLIND_LAYERS.includes(LAYERS[i]!)) this.objectFilter.EnableCollision(QUERY_LAYER, i)
+    for (let i = 0; i < LAYERS.length; i++) if (!WHEEL_BLIND_LAYERS.includes(LAYERS[i]!)) this.objectFilter.EnableCollision(WHEEL_PROBE_LAYER, i)
     this.bpInterface = new J.BroadPhaseLayerInterfaceTable(NUM_OBJECT_LAYERS, NUM_BP)
     const bp = [new J.BroadPhaseLayer(BP_STATIC), new J.BroadPhaseLayer(BP_MOVING), new J.BroadPhaseLayer(BP_AGENT), new J.BroadPhaseLayer(BP_SENSOR)]
     for (const layer of LAYERS) {
-      const which = layer === 'static' ? BP_STATIC : layer === 'agent' ? BP_AGENT : layer === 'sensor' ? BP_SENSOR : BP_MOVING
+      const which = FIXED_LAYERS.includes(layer) ? BP_STATIC : layer === 'agent' ? BP_AGENT : layer === 'sensor' ? BP_SENSOR : BP_MOVING
       this.bpInterface.MapObjectToBroadPhaseLayer(layerOf(layer), bp[which])
     }
     this.bpInterface.MapObjectToBroadPhaseLayer(QUERY_LAYER, bp[BP_MOVING])
@@ -280,6 +284,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     s.mUserData = desc.user
     if (desc.linearDamping !== undefined) s.mLinearDamping = desc.linearDamping
     if (desc.angularDamping !== undefined) s.mAngularDamping = desc.angularDamping
+    if (desc.gravityFactor !== undefined) s.mGravityFactor = desc.gravityFactor
     if (desc.motion === 'dynamic') s.mMaxAngularVelocity = this.turnCapOf(shape)
     if (desc.continuous) s.mMotionQuality = J.EMotionQuality_LinearCast
     if (desc.allowSleep === false) s.mAllowSleeping = false
@@ -337,6 +342,8 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     const key = id.GetIndexAndSequenceNumber()
     if (desc.rolling && desc.motion === 'dynamic') this.rollers.set(key, desc.rolling)
     if (desc.continuous && desc.motion === 'dynamic') this.sweepers.set(key, true)
+    const sleeper = earlySleeperOf(desc, body.GetShape().GetLocalBounds().GetExtent().Length())
+    if (sleeper) this.earlySleepers.set(key, sleeper)
     const mp = desc.motion === 'dynamic' ? body.GetMotionProperties().GetInverseMass() : 0
     const entry: BodyEntry = {
       body,
@@ -473,6 +480,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.points.delete(id)
     this.rollers.delete(id)
     this.sweepers.delete(id)
+    this.earlySleepers.delete(id)
   }
 
   /**
@@ -946,6 +954,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     // by fixed step, not by call (the result does not depend on how the caller cuts its time), on the solver's speeds, before the rolling impulse
     updateFriction(this)
     if (this.rollers.size > 0) roll(this, h)
+    if (this.earlySleepers.size > 0) sleepEarly(this, h)
     breakJoints(this, h)
     if (this.vehicles.size > 0) settleVehicles(this, h)
   }
