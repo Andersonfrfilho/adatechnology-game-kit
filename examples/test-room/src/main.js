@@ -61,6 +61,8 @@ const kitWorkers = (() => {
 const deferred = __ROOM_FULL__
 const BENCH_PARAM_PREFIX = 'bench.'
 const locale = params.get('lang') === 'en' ? 'en' : 'pt-BR'
+/** The player's working hand (`?hand=left` plays every hand animation left-handed). */
+const dominantHand = params.get('hand') === 'left' ? 'L' : 'R'
 document.documentElement.lang = locale
 document.title = locale === 'en' ? 'Test room' : 'Sala de testes'
 
@@ -102,6 +104,7 @@ const scenery = isFloorplan || isConnections
 
 // a room that cannot start (no WebGL context on this GPU) says why on the loading screen, not the error of what came after it
 const room = explainingBootErrors(locale, () => createTestRoom({
+  dominantHand,
   THREE,
   // the page's boot made the world and its loop (build.mjs)
   physics: /** @type {any} */ (window).__roomPhysics,

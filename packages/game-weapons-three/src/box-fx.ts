@@ -69,6 +69,8 @@ export interface WeaponFxOptions {
   bodySlot?: (slot: string) => HandPose | null
   /** Where the body holds a tool in the left hand (`ModuleHost.holdFrame('L')`), for the left hand's weapon with a weapon in each hand; without it, a body's left shoulder under the eye. */
   leftBodyHold?: () => HoldFrame | null
+  /** The player is left-handed (their choice): the tool in the hands is held by the left hand on the grip and the right supporting, the mirror image of the right-handed hold. Default false. */
+  leftHanded?: boolean
   /** Whether the view is the player's own eye: the gallery's guns are then framed in the view (`VIEW_HOLD`) instead of held on the body. */
   firstPerson?: () => boolean
   /** The lens the host draws the first-person layer with (`ModuleHost.setViewmodelFov`): the gun in the hands sets the one of its family, and null when it leaves the view. */

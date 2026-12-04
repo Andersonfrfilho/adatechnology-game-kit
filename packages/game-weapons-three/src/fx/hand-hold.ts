@@ -63,6 +63,8 @@ export interface Hold {
   scale: number
   grip: number
   gripLeft: number
+  /** The hand that supports and changes the magazine (`leftMagazine` is where it goes): the left one for a right-handed player, the right one for a left-handed one (`handedHold`). Default 'L'. */
+  supportHand?: 'R' | 'L'
   /** The shaft of a two-handed tool the left hand may slide along when its grip is out of reach (`HandTargets.slideL`), in the space of `part`. */
   slideLeft?: { readonly part: THREE_NS.Object3D; readonly from: THREE_NS.Vector3; readonly to: THREE_NS.Vector3 } | null
   /** Where the weapon is held in place when that is not the right hand: the hand that holds a bow out (the riser), while the right hand draws the string. */
@@ -118,10 +120,12 @@ export const blendPose = (THREE: Three, a: HandPose, b: HandPose, k: number): Ha
 /** The targets of a hold: the right hand, the supporting hand (moved toward the magazine by `magazine` 0..1), the grip and the size of the hands. */
 export const targetsOf = (THREE: Three, hold: Hold, rootQuaternion: THREE_NS.Quaternion, magazine: number, weights?: readonly number[], feed?: FeedHand | null): HandTargets => {
   let right = hold.right ? poseOf(hold.right, rootQuaternion) : null
-  let left: HandPose | null = null
-  if (hold.left) {
-    left = poseOf(hold.left, rootQuaternion)
-    if (hold.leftMagazine && magazine > 0) left = blendPose(THREE, left, poseOf(hold.leftMagazine, rootQuaternion), magazine)
+  let left: HandPose | null = hold.left ? poseOf(hold.left, rootQuaternion) : null
+  // the supporting hand goes to the magazine while it is changed: the left one of a right-handed player, the right one of a left-handed one
+  if (hold.leftMagazine && magazine > 0) {
+    const toMagazine = poseOf(hold.leftMagazine, rootQuaternion)
+    if (hold.supportHand === 'R') right = right ? blendPose(THREE, right, toMagazine, magazine) : null
+    else left = left ? blendPose(THREE, left, toMagazine, magazine) : null
   }
   if (feed) {
     if (feed.hand === 'L') left = feed.pose
@@ -297,6 +301,31 @@ export const mirrorAnchor = (anchor: HandAnchor): HandAnchor => {
   const q = anchor.quaternion.clone()
   q.set(-q.x, -q.y, q.z, q.w)
   return { part: anchor.part, offset: anchor.offset.clone().setZ(-anchor.offset.z), quaternion: q }
+}
+
+/** The other hand's version of a hand work: what the right hand did to a part, the left hand does to the same part (the mirror image of the hold). */
+const otherHandWork = (work: HandWork): HandWork => ({ ...work, hand: work.hand === 'R' ? 'L' : 'R', anchor: mirrorAnchor(work.anchor) })
+
+/**
+ * The hold of a left-handed player (`side` 'L'): each hand takes the mirror image of where the other one held the tool, across its middle plane (z = 0), so the
+ * shooting hand is the left one on the grip and the right one supports. The works (the hand that racks a slide, pulls a bolt, feeds a round) change hands with it.
+ * `side` 'R' is the hold as it is: every hold is written for a right-handed player and has its left-handed version here.
+ */
+export const handedHold = (hold: Hold, side: 'R' | 'L'): Hold => {
+  if (side === 'R') return hold
+  const mirror = (anchor: HandAnchor | null | undefined): HandAnchor | null => (anchor ? mirrorAnchor(anchor) : null)
+  return {
+    ...hold,
+    right: mirror(hold.left),
+    left: mirror(hold.right),
+    leftMagazine: mirror(hold.leftMagazine),
+    supportHand: 'R',
+    grip: hold.gripLeft,
+    gripLeft: hold.grip,
+    slideLeft: null,
+    place: mirror(hold.place),
+    ...(hold.works ? { works: hold.works.map(otherHandWork) } : {}),
+  }
 }
 
 /**

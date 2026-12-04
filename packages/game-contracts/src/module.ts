@@ -515,6 +515,11 @@ export interface ModuleHost {
   scene: unknown
   camera: unknown
   locale: string
+  /**
+   * The player's working hand, their choice: 'R' for a right-handed player, 'L' for a left-handed one. Every animation of the hands has both versions and a module plays
+   * the one of this hand (the weapon held left-handed, the item used in the left hand). A host that does not ask leaves it out: right-handed.
+   */
+  dominantHand?(): 'R' | 'L'
   /** Height of whatever things rest on at (x, z): the floor, a table, a counter. */
   groundAt(x: number, z: number): number
   /** Material id of the floor at (x, z) (`concrete`, `soil`, `wood_hard`...): what a dropped case or a footstep lands on. Optional; undefined where the host does not know. */

@@ -455,6 +455,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
       let simulatedMs = 0
       const offClock = lent.onFrame((dt) => (simulatedMs += dt * 1000))
       const created = createWeaponFx({
+        ...(lent.dominantHand?.() === 'L' ? { leftHanded: true } : {}),
         onSound: ({ weapon, cue, profile, played }) => lent.log(fill(text.soundCue, { weapon: arsenal.name(weapon), cue: text.soundCues[cue] ?? cue }) + (played === 'sample' ? text.cueRecorded : played === 'fitted' ? text.cueFitted : played === 'carried' ? text.cueCarried : ''), { weapon, cue, weight: profile.weight, material: profile.material, ...(played ? { played } : {}) }, 'sound'),
         THREE: lent.THREE as typeof THREE_NS,
         scene: lent.scene as THREE_NS.Scene,

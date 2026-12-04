@@ -233,6 +233,8 @@ export interface RoomFirstPersonArms {
 export type RoomGraphicsOptions = KitWorldGraphicsOptions
 
 export interface TestRoomOptions {
+  /** The player's working hand, their choice (`ModuleHost.dominantHand`): 'L' plays every hand animation left-handed. Default 'R'. */
+  dominantHand?: 'R' | 'L'
   THREE: ThreeNamespace
   /** What steps the loose pieces (`RendererOptions.physics`): a `PhysicsLoop` the room steps once per frame before drawing, a world the host steps itself. Required (`createRoomPhysics()` makes a loop); left out, the room throws `RoomPhysicsRequiredError`. */
   physics: PiecePhysics

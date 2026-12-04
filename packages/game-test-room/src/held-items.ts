@@ -5,9 +5,13 @@
  */
 import type * as THREE_NS from 'three'
 import type { HandTargets, HostGesture, Vec3 } from '@adatechnology/game-contracts'
-import type { BodyHand } from '@adatechnology/game-player'
+import { gripOfItem, itemPoseInHand } from '@adatechnology/game-player'
+import type { BodyHand, ItemGrip } from '@adatechnology/game-player'
 
 import { oneHandCarryPose } from './carry-poses'
+import { followHeldTarget } from './held-follow'
+import { usedItemTargets } from './hand-item-use'
+import type { RoomUsePlayer } from './hand-item-use'
 
 /** The hand use of a fork or spoon (game-items `eat_with_cutlery`): it eats the food the other hand holds. */
 export const CUTLERY_CLIP = 'eat_with_cutlery'
@@ -32,6 +36,8 @@ export type OffHandDeps = {
   presenting(): boolean
   /** What the eye aims at that one hand can take now (light and short enough), or null. */
   aimed(): OffHandPiece | null
+  /** The size of the piece (m, as the lift measures it): the hand closes on it by the item's grip (`gripOfItem`), as the working hand does. */
+  sizeOf(piece: OffHandPiece): readonly number[]
   /** The shoulder of a hand, world space; null for a body without one. */
   shoulder(hand: BodyHand): readonly number[] | null
   yaw(): number
@@ -54,10 +60,10 @@ export type OffHand = {
   take(piece: OffHandPiece): boolean
   /** `take` of what the eye aims at; false with nothing there one hand can take. */
   takeAimed(): boolean
-  /** The frame's targets with this hand on its thing; the other hand keeps what it had. */
-  targets(base: HandTargets | null): HandTargets | null
-  /** Moves the piece with its hand, once a frame. */
-  follow(): void
+  /** The frame's targets with this hand on its thing (on it where a use carries it, with `use`); the other hand keeps what it had. */
+  targets(base: HandTargets | null, use?: RoomUsePlayer | null): HandTargets | null
+  /** Moves the piece with its hand, once a frame; with a use of it going on (eating with the left hand, Alt+F), where the use's pose carries it before the eye. */
+  follow(use?: RoomUsePlayer | null): void
   /** Throws the piece along `direction` (unit) at `speed` m/s; false with nothing held. */
   throw(direction: Vec3, speed: number): boolean
   /** Lets the piece go where it is. */
@@ -70,11 +76,16 @@ export const heldWith = (held: BodyHand | 'both' | null, other: BodyHand | null)
 export function createOffHand(deps: OffHandDeps): OffHand {
   let piece: OffHandPiece | null = null
   let hand: BodyHand | null = null
+  let grip: ItemGrip | null = null
   const box = new deps.THREE.Box3()
   const middle = new deps.THREE.Vector3()
   const point: [number, number, number] = [0, 0, 0]
 
   const front = new deps.THREE.Vector3()
+  const usePosition = new deps.THREE.Vector3()
+  const useTarget = new deps.THREE.Quaternion()
+  const useGrip = new deps.THREE.Quaternion()
+  const usedAt = { position: usePosition, target: useTarget, grip: useGrip }
   const carryPose = (side: BodyHand): ReturnType<typeof oneHandCarryPose> | null => {
     const shoulder = deps.shoulder(side)
     const pose = shoulder ? oneHandCarryPose(side, shoulder, deps.yaw()) : null
@@ -88,6 +99,7 @@ export function createOffHand(deps: OffHandDeps): OffHand {
     if (was) deps.hold(was, false)
     piece = null
     hand = null
+    grip = null
     return was
   }
 
@@ -114,6 +126,7 @@ export function createOffHand(deps: OffHandDeps): OffHand {
         onAct: () => {
           piece = next
           hand = side
+          grip = gripOfItem(deps.sizeOf(next), side)
           deps.hold(next, true)
           deps.action('grab', next, { hand: side, massKg: Math.round(next.mass * 10) / 10 })
         },
@@ -123,14 +136,25 @@ export function createOffHand(deps: OffHandDeps): OffHand {
       const aimed = piece ? null : deps.aimed()
       return aimed ? this.take(aimed) : false
     },
-    targets(base) {
+    targets(base, use) {
+      if (use && piece && hand) return { ...(base ?? {}), ...usedItemTargets(piece.root, useGrip, use.body, hand) }
       const pose = piece && hand ? carryPose(hand) : null
       if (!pose || !hand) return base
       return hand === 'L' ? { ...(base ?? {}), L: pose, gripL: CARRY_GRIP, slideL: null } : { ...(base ?? {}), R: pose, grip: CARRY_GRIP }
     },
-    follow() {
-      const pose = piece && hand ? carryPose(hand) : null
-      if (!pose || !piece) return
+    follow(use) {
+      if (use && piece) {
+        // the thing being used rides the use's pose before the eye, in the version of the hand that holds it (a left hand plays the mirror image)
+        followHeldTarget({ THREE: deps.THREE, hand: null, carried: null, use: use.pose(), isDrink: false, yaw: deps.yaw(), turn: { yaw: 0, tilt: 0 }, camera: deps.camera }, usedAt)
+        piece.root.position.copy(usePosition)
+        piece.root.quaternion.copy(useTarget)
+        piece.root.updateMatrixWorld(true)
+        return
+      }
+      const handPose = piece && hand ? carryPose(hand) : null
+      if (!handPose || !piece || !grip) return
+      // the piece rides the hand by its grip: the palm under it and its long side along the thumb, as in the working hand (never at the hand's own origin)
+      const pose = itemPoseInHand(handPose, grip)
       piece.root.position.set(pose.position[0], pose.position[1], pose.position[2])
       piece.root.quaternion.set(pose.quaternion[0], pose.quaternion[1], pose.quaternion[2], pose.quaternion[3])
       piece.root.updateMatrixWorld(true)

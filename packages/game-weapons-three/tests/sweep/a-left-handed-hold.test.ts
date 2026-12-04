@@ -6,12 +6,9 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import * as handHold from '../../src/fx/hand-hold'
-import type { HandAnchor, Hold } from '../../src/fx/hand-hold'
+import { handedHold, holdOfModel, mirrorAnchor } from '../../src/fx/hand-hold'
+import type { HandAnchor } from '../../src/fx/hand-hold'
 import { MODEL_ENTRIES, buildWeaponModelById } from '../../src/models'
-
-type HandedHold = (hold: Hold, side: 'R' | 'L') => Hold
-const handedHold = (handHold as Record<string, unknown>)['handedHold'] as HandedHold | undefined
 
 const sameAnchor = (a: HandAnchor | null, b: HandAnchor | null): boolean => {
   if (!a || !b) return a === b
@@ -25,16 +22,14 @@ describe('grupo A: toda arma tem pegada de canhoto', () => {
     for (const id of ids) {
       const model = buildWeaponModelById(THREE, id)
       if (!model) continue
-      const hold = handHold.holdOfModel(THREE, model, 1)
-      if (!handedHold) {
-        wrong.push(`${id} (sem versão canhota)`)
-        continue
-      }
+      const hold = holdOfModel(THREE, model, 1)
       const left = handedHold(hold, 'L')
-      const mirroredRight = hold.right ? handHold.mirrorAnchor(hold.right) : null
-      const mirroredLeft = hold.left ? handHold.mirrorAnchor(hold.left) : null
+      const mirroredRight = hold.right ? mirrorAnchor(hold.right) : null
+      const mirroredLeft = hold.left ? mirrorAnchor(hold.left) : null
       if (!sameAnchor(left.left, mirroredRight) || !sameAnchor(left.right, mirroredLeft)) wrong.push(`${id} (mãos não espelhadas)`)
-      if (handedHold(hold, 'R') !== hold && !sameAnchor(handedHold(hold, 'R').right, hold.right)) wrong.push(`${id} (destro mudou)`)
+      if (!sameAnchor(handedHold(hold, 'R').right, hold.right) || !sameAnchor(handedHold(hold, 'R').left, hold.left)) wrong.push(`${id} (destro mudou)`)
+      if (hold.leftMagazine && !sameAnchor(left.leftMagazine, mirrorAnchor(hold.leftMagazine))) wrong.push(`${id} (a mão de apoio do canhoto não vai ao carregador)`)
+      if (hold.leftMagazine && left.supportHand !== 'R') wrong.push(`${id} (a mão de apoio do canhoto não é a direita)`)
     }
     expect(wrong, `${wrong.length} de ${ids.length} armas sem pegada de canhoto:\n${wrong.join('\n')}`).toEqual([])
   })

@@ -73,6 +73,8 @@ export interface PlanHandsParams {
   readonly slots: readonly string[]
   /** The slots tried when a weapon's own is not worn; default `SLOT_FALLBACKS`. */
   readonly fallbacks?: Readonly<Record<string, readonly string[]>>
+  /** The player's working hand (their choice: right- or left-handed): the empty hand that takes a thing first is this one. Default 'R'. */
+  readonly dominant?: BodyHand
 }
 
 /** How many hands it takes to carry a thing of `massKg` and `size` (metres, any order); by its carry handle (`handle`), one up to `byHandle.maxKg`. */
@@ -98,13 +100,19 @@ export function planHands(params: PlanHandsParams): HandsPlan {
     free.splice(free.indexOf(slot), 1)
     return { hand, weapon: weapon.id, move: slot === SLING_SLOT ? 'sling' : 'holster', slot }
   }
+  // the working hand takes a thing when it is free; the other one takes it beside a one-handed weapon in the working hand; a two-handed weapon is put away
+  const work: BodyHand = params.dominant ?? 'R'
+  const other: BodyHand = work === 'R' ? 'L' : 'R'
+  const inWork = work === 'R' ? R : L
+  const inOther = work === 'R' ? L : R
   if (params.hands === 2) {
-    const moves = [...(holds(R) ? [stow('R', R)] : []), ...(holds(L) ? [stow('L', L)] : [])]
+    // the weapon hand first: its weapon takes the first place free on the body
+    const moves = [...(holds(inWork) ? [stow(work, inWork)] : []), ...(holds(inOther) ? [stow(other, inOther)] : [])]
     return { hand: 'both', moves }
   }
-  if (holds(L)) return { hand: 'L', moves: [stow('L', L)] }
-  if (!holds(R)) return { hand: 'R', moves: [] }
-  return { hand: 'L', moves: R.hands === 2 ? [stow('R', R)] : [] }
+  if (holds(inOther)) return { hand: other, moves: [stow(other, inOther)] }
+  if (!holds(inWork)) return { hand: work, moves: [] }
+  return { hand: other, moves: inWork.hands === 2 ? [stow(work, inWork)] : [] }
 }
 
 /**

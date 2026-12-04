@@ -46,7 +46,7 @@ import { anchorsOf, handWorkOf, workWeights } from './hand-work'
 import { createFeedRuntime } from './feed-runtime'
 import { feedSourceOf } from './reload-feed'
 import { seatOnModel } from './hand-clearance'
-import { HAND_HOLD, holdOfModel, mirrorAnchor, oneHandHold, poseOf, targetsOf } from './hand-hold'
+import { HAND_HOLD, handedHold, holdOfModel, mirrorAnchor, oneHandHold, poseOf, targetsOf } from './hand-hold'
 import type { FeedHand, HandAnchor, Hold } from './hand-hold'
 
 const PI = Math.PI
@@ -118,6 +118,11 @@ export interface ViewmodelOptions {
   pools?: RenderPools
   /** The hand this viewmodel draws the tool in (default `R`). The left one draws the tool of the left hand with a tool in each hand: held out to the left, its hand on the mirror of the grip. */
   hand?: ToolHand
+  /**
+   * The player holds the tool as a left-handed person does (the player's choice): the left hand on the grip and the right one supporting, each the mirror image of the
+   * right-handed hold (`handedHold`), the gun to the left of the view. Default false. Not the same as `hand: 'L'`, the second tool held alone in the left hand.
+   */
+  leftHanded?: boolean
   /** True while the other hand holds a tool of its own (a tool in each hand): the tool is held in this hand alone, out to its side, and never brought to the eye. */
   oneHand?: () => boolean
 }
@@ -503,11 +508,12 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
 
   // the tool is the body's own, at its real size, in every view
   let modelRear = 0
-  const side: ToolHand = options.hand ?? 'R'
+  const leftHanded = options.leftHanded === true
+  const side: ToolHand = leftHanded ? 'L' : (options.hand ?? 'R')
   const eyeFrame = createEyeFrame(THREE, camera, side)
-  // with a tool in each hand this one is held in its own hand alone; the left hand's is always so
-  const isOneHand = (): boolean => side === 'L' || options.oneHand?.() === true
-  const heldHold = (): Hold | null => (hold && isOneHand() ? oneHandHold(hold, side) : hold)
+  // with a tool in each hand this one is held in its own hand alone; the left hand's is always so (a left-handed player's main tool takes both hands, mirrored)
+  const isOneHand = (): boolean => (side === 'L' && !leftHanded) || options.oneHand?.() === true
+  const heldHold = (): Hold | null => (!hold ? null : isOneHand() ? oneHandHold(hold, side) : leftHanded ? handedHold(hold, 'L') : hold)
   /** The anchor the hand that holds the tool takes: the right grip, or for the left hand its mirror. */
   const heldAnchor = (current: Hold | null): HandAnchor | null => current?.place ?? (side === 'L' ? (current?.left ?? null) : (current?.right ?? null))
   /** How far the weapon, as placed, has to rise for the grips of both hands to stay above `HAND_IN_VIEW.floor` of the view (the grips fixed on the model, not the hands, which move to the port and the magazine, nor a hand on a part that slides). */
@@ -567,7 +573,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const held = heldHold()
     const current = session
     const placeHeldOnBody = (): void => {
-      placeOnBody(heldOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: current.lengthMetres, parts: current.model.parts, hold: oneHand ? held : hold, oneHand, mirror: side === 'L' }))
+      placeOnBody(heldOnBody({ THREE, hand, holder, frame: options.bodyHold?.() ?? eyeFrame(), rear: modelRear, lengthMetres: current.lengthMetres, parts: current.model.parts, hold: oneHand || leftHanded ? held : hold, oneHand, mirror: side === 'L' }))
       hand.updateMatrixWorld(true)
     }
     if (options.firstPerson?.()) {

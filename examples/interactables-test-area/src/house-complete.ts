@@ -46,6 +46,10 @@ export interface HouseItemTrial {
   readonly picked: boolean
   readonly shot: boolean
   readonly broken: boolean
+  /** The invariants the room failed on it once broken and settled: `broken_floating` (left on nothing), `kit_energy` (grupo D, §8.8). */
+  readonly invariants: readonly string[]
+  /** Meshes hidden by the break that were drawn again while it settled (grupo F): 0 when nothing came back. */
+  readonly cameBack: number
   /** What a trial threw, if one did (that trial counts as failed). */
   readonly errors: readonly string[]
 }
@@ -197,7 +201,25 @@ function tryShot(trial: Trial, so: SpawnedObject): boolean {
   return reached()
 }
 
-const isBroken = (room: Room, objectId: string): boolean => !isLive(room, objectId) || (room.world.state(objectId)?.parts ?? []).some((part) => part.status !== 'intact')
+/** Broken for real: a part fractured, collapsed, melted or burned (a dent or a scratch, `damaged`, is not a break; spec 026 grupo G). */
+const BROKEN_STATUS = new Set(['broken', 'collapsed', 'melted', 'ashes'])
+const isBroken = (room: Room, objectId: string): boolean => !isLive(room, objectId) || (room.world.state(objectId)?.parts ?? []).some((part) => BROKEN_STATUS.has(part.status))
+/** Seconds a broken piece is left to fall and settle before what is left of it is read (docs/checklist-ajustes.md §0 grupos D e F). */
+const SETTLE_SECONDS = 3
+
+/** How many meshes of a piece are drawn now: what the destruction hides after the break must stay hidden (grupo F, the glass that comes back). */
+function drawnMeshes(so: SpawnedObject): number {
+  let drawn = 0
+  so.root.traverse((node) => {
+    if ((node as { isMesh?: boolean }).isMesh && node.visible) drawn++
+  })
+  return drawn
+}
+
+/** The invariants the room failed on a piece (`check`/`fail`): what was left of it on nothing (grupo D), energy a rule of the kit made (§8.8). */
+function failedInvariants(room: Room, objectId: string): string[] {
+  return room.log.entries({ channel: 'check', type: 'fail', objectId }).map((entry) => String((entry.data as { invariant?: unknown } | undefined)?.invariant ?? 'fail'))
+}
 
 function tryBreak(trial: Trial, so: SpawnedObject): boolean {
   const { room, step } = trial
@@ -242,7 +264,10 @@ export function damageTrialOf(trial: Trial, so: SpawnedObject, hands: HandTrial)
   const errors = [...hands.errors]
   const shot = attempt(errors, () => isLive(trial.room, so.objectId) && tryShot(trial, so), false)
   const broken = attempt(errors, () => tryBreak(trial, so), false)
-  return { ...hands, shot, broken, errors }
+  const afterBreak = drawnMeshes(so)
+  trial.step(SETTLE_SECONDS)
+  const cameBack = Math.max(0, drawnMeshes(so) - afterBreak)
+  return { ...hands, shot, broken, invariants: failedInvariants(trial.room, so.objectId), cameBack, errors }
 }
 
 /** The room ids of the cases the guards run and the room must not lay (a plan type the house draws as a household object). */
@@ -297,6 +322,10 @@ function scenariosOf(locale: Locale, layout: () => HouseCompleteLayout, three: (
         expect(stuck.length === 0, T(`Portas e gavetas que abriram: ${trials.filter((trial) => trial.used).length}; que não abriram: ${stuck.length}`, `Doors and drawers that opened: ${trials.filter((trial) => trial.used).length}; that did not: ${stuck.length}`), { stuck })
         expect(failed('shot').length === 0, T(`Levaram o tiro: ${trials.length - failed('shot').length} de ${trials.length}`, `Took the shot: ${trials.length - failed('shot').length} of ${trials.length}`), { failed: failed('shot') })
         expect(failed('broken').length === 0, T(`Quebraram: ${trials.length - failed('broken').length} de ${trials.length}`, `Broke: ${trials.length - failed('broken').length} of ${trials.length}`), { failed: failed('broken') })
+        const floating = trials.filter((trial) => trial.invariants.length > 0).map((trial) => `${trial.item}: ${trial.invariants.join(', ')}`)
+        expect(floating.length === 0, T(`Quebrados sem nada no ar nem energia criada: ${trials.length - floating.length} de ${trials.length}`, `Broken with nothing left in the air and no energy made: ${trials.length - floating.length} of ${trials.length}`), { failed: floating })
+        const cameBack = trials.filter((trial) => trial.cameBack > 0).map((trial) => `${trial.item}: ${trial.cameBack}`)
+        expect(cameBack.length === 0, T(`Nada do que quebrou voltou: ${trials.length - cameBack.length} de ${trials.length}`, `Nothing that broke came back: ${trials.length - cameBack.length} of ${trials.length}`), { failed: cameBack })
         expect(true, T(`Pegos com a mão: ${trials.filter((trial) => trial.picked).length} de ${trials.length}`, `Picked up by hand: ${trials.filter((trial) => trial.picked).length} of ${trials.length}`), { picked: trials.filter((trial) => trial.picked).map((trial) => trial.item) })
       },
     },

@@ -9,8 +9,9 @@ import type { ClipSample, ControlledHand, GaitId, SurfaceId } from '@adatechnolo
 import { blowOfTool, createBodySounds, createStrideCounter, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
 import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
+import type { BodyHand } from '@adatechnology/game-player'
 import { canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
-import { aimHandUse, HAND_USES } from '@adatechnology/game-items'
+import { aimHandUse, HAND_USES, handUseForSide } from '@adatechnology/game-items'
 import { createEmptyUseHands, createHandItemUse, handUseEffectText, handUsesOf, inEyeFrame, usedItemTargets, type RoomUsePlayer } from './hand-item-use'
 import { createHandToolEffects } from './hand-tool-use'
 import { createLeafLocks } from './leaf-locks'
@@ -979,7 +980,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     spawn: (itemId, position, rotationY) => spawn(itemId, position, rotationY).objectId,
     grab: (objectId, piece) => !heldHands.busy && grabPiece(objectId, piece, v3(piece.root.position)),
     placeHeld: (point) => placeHeldAt(point),
-    playPose: (def, root, over) => (useItemPlayer && !useItemPlayer.done && useItemPlayer !== over ? null : ((useItemName = def.id), (useItemPlayer = createHandItemUse(def, root)))),
+    playPose: (def, root, over) => (useItemPlayer && !useItemPlayer.done && useItemPlayer !== over ? null : ((useItemName = def.id), (useItemPlayer = createHandItemUse(handUseForSide(def, useHand()), root)))),
   })
   const roomControls = createRoomControls({
     THREE,
@@ -1709,11 +1710,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const reachAvatar = (): void => {
     const doorHand = doors.handTargets()
     // a thing used in the weapon hand (a drink) moves the arm by its own pose, and so does a use with nothing in the hands (water from the cupped hands)
-    const carry = useItemPlayer && !heldPiece ? emptyUseHands(useItemPlayer, camera, player.yaw) : useItemPlayer && heldHands.hand === 'R' ? (useInView() && heldPiece ? usedItemTargets(heldPiece.root, gripQuat, useItemPlayer.body) : null) : heldHands.targets
+    const used = workUse()
+    const carry = used && !heldPiece && !offHand.piece ? emptyUseHands(used, camera, player.yaw) : used && useInView() ? (heldPiece ? usedItemTargets(heldPiece.root, gripQuat, used.body, useHand()) : null) : heldHands.targets
     // a control worked by hand (a button, a knob, a switch) puts the free hand on it over what the hands do already (CLAUDE.md §18)
     // the hand on a leaf is only the working one: the other keeps the weapon or the thing it holds
     const held = heldPiece ? (twistHand ?? carry) : (carry ?? lent.source?.() ?? null)
-    const targets = push.active ? null : gestureHands.targets(offHand.targets(doorHand ? { ...(held ?? {}), ...doorHand } : held))
+    const targets = push.active ? null : gestureHands.targets(offHand.targets(doorHand ? { ...(held ?? {}), ...doorHand } : held, useOn === 'other' ? useItemPlayer : null))
     lastHand = {
       stance: push.active || doorHand || gestureHands.busy ? 'hold' : (handStances[toolId] ?? (targets ? 'hold' : 'relaxed')),
       triggerFinger: targets?.fingers?.index ?? null,
@@ -2784,6 +2786,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const heldSize = new THREE.Vector3(0.2, 0.2, 0.2)
   const heldVel: Vec3 = [0, 0, 0]
   let useItemPlayer: RoomUsePlayer | null = null
+  /** Which hand's thing the use in progress plays on: the working hand's (`entries.held`) or the other hand's (`offHand.piece`, Alt+F). */
+  let useOn: 'work' | 'other' = 'work'
   /** What ends a hand use (`useByHand`): the effect told, the item spent. */
   let handUseEnd: (() => void) | null = null
   let useItemName = ''
@@ -2802,6 +2806,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
     useItemPlayer?.cancel()
     useItemPlayer = null
+    useOn = 'work'
     handUseEnd = null
     afterOpening = null
     twisting = twistHand = null
@@ -2968,6 +2973,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   })
   const actionMenu = aimedActions.menu
   const heldHands = createHeldHands({
+    dominant: () => options.dominantHand ?? 'R',
     arsenal,
     loadout,
     catalog,
@@ -3018,6 +3024,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     camera,
     presenting: () => useItemName === CUTLERY_CLIP && useItemPlayer !== null,
     aimed: () => (aim(), oneHandPiece(rayWorld([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], GRAB_REACH)?.object)),
+    sizeOf: (piece) => (lift.verdict(piece), lift.size),
     shoulder: (hand) => avatar?.shoulder?.(hand).getWorldPosition(pocketAt).toArray() ?? null,
     yaw: () => player.yaw,
     freeHand: () => handWork.freeHand(),
@@ -3103,12 +3110,19 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
 
   const gripQuat = new THREE.Quaternion()
   /** A thing being used goes by its use's pose before the eye (to the mouth, under a tap) and the hand follows it, in both views: the camera is the eye here in both (`reachAvatar`). */
-  const useInView = (): boolean => useItemPlayer !== null && heldHands.hand === 'R'
+  /** The hand that holds what is used: the working hand's thing, in the hand it was taken with (a left hand plays the mirror image of the use). */
+  const useHand = (): BodyHand => (useOn === 'other' ? (offHand.hand ?? 'L') : heldHands.hand === 'L' ? 'L' : 'R')
+  /** The entry the use in progress plays on: the working hand's thing, or the other hand's. */
+  const usedEntry = (): Entry | undefined => (useOn === 'other' ? (offHand.piece ? entryOf(offHand.piece.objectId) : undefined) : (entries.held ?? undefined))
+  /** The use in progress on the working hand's thing (the other hand's rides that hand, `offHand.follow`). */
+  const workUse = (): RoomUsePlayer | null => (useOn === 'work' ? useItemPlayer : null)
+  /** A use moves the arm of the hand that holds the item, either hand: a thing held in both is carried, not used. */
+  const useInView = (): boolean => workUse() !== null && heldHands.hand !== 'both' && heldHands.hand !== null
   const followHeld = (dt: number): void => {
     const piece = heldPiece
     twistHand = null
     heldHands.update(dt)
-    offHand.follow()
+    offHand.follow(useOn === 'other' ? useItemPlayer : null)
     heldHands.carry({ shoulder: (side) => avatar?.shoulder?.(side).getWorldPosition(pocketAt).toArray() ?? null, yaw: player.yaw, tool: () => lent.source?.() ?? null, turn: { yaw: heldYaw, tilt: heldTilt } })
     if (!piece) return
     camera.updateMatrixWorld(true)
@@ -3117,15 +3131,15 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const hand = avatar?.hand?.(heldHands.hand === 'L' ? 'L' : 'R')
     const isDrink = useItemName === 'drink' || useItemName === 'sip' || useItemName === 'chug'
     // held in the palm (`HeldHands.item`): exactly where the hand's grip puts it; a thing being used rides the hand by its own pose
-    const placed = useItemPlayer || twisting ? null : heldHands.item
+    const placed = workUse() || twisting ? null : heldHands.item
     if (hand) heldHands.drawOn(root, cameraMode === 'first' ? FIRST_PERSON_LAYER : 0) // in first person what a hand holds goes with the hands, or the hand covers it
     if (hand && placed) {
       targetQ.set(placed.quaternion[0], placed.quaternion[1], placed.quaternion[2], placed.quaternion[3])
       gripQuat.copy(targetQ)
       tmpV.set(placed.position[0], placed.position[1], placed.position[2])
-    } else followHeldTarget({ THREE, hand: useInView() ? null : (hand ?? null), carried: heldHands.hand === 'R' && !heldHands.hanging ? null : (heldHands.item?.position ?? null), use: useItemPlayer?.pose() ?? null, isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera }, { position: tmpV, target: targetQ, grip: gripQuat })
+    } else followHeldTarget({ THREE, hand: useInView() ? null : (hand ?? null), carried: heldHands.hand === 'R' && !heldHands.hanging ? null : (heldHands.item?.position ?? null), use: workUse()?.pose() ?? null, isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera }, { position: tmpV, target: targetQ, grip: gripQuat })
     const pos = tmpV
-    const k = placed ? 1 : Math.min(1, (useItemPlayer ? 30 : 16) * dt)
+    const k = placed ? 1 : Math.min(1, (workUse() ? 30 : 16) * dt)
     const px = root.position.x
     const py = root.position.y
     const pz = root.position.z
@@ -3205,7 +3219,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // a key goes to the lock of the leaf in reach the eye rests on, and turns in the air without one
     const lock = def.body === 'reach' && keyLeaf() ? (aim(), rayWorld(aimO, aimD, DOOR_REACH)) : null
     let effect: string | undefined
-    const aimed = lock ? aimHandUse(def, inEyeFrame(lock.point, v3(camera.position), player.yaw)) : def
+    // the data is the right hand's: the hand that holds the item plays its own version (a left hand, the mirror image)
+    const sided = handUseForSide(def, useHand())
+    const aimed = lock ? aimHandUse(sided, inEyeFrame(lock.point, v3(camera.position), player.yaw), useHand()) : sided
     useItemPlayer = createHandItemUse(aimed, e.so.root, (event) => (effect = toolEffects.act(event.action, e.so.objectId, e.so.root) ?? effect))
     useItemName = def.id
     action('use_item', t('act.use_item', { name: e.name, use: S.text[`use.${def.id}`] ?? def.id }), { objectId: e.so.objectId, itemId: e.so.itemId, data: { use: def.id } })
@@ -3215,7 +3231,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       const told = `${t(eaten.consumes ? 'act.used_up' : 'act.used', { name: food?.name ?? e.name, effect: effect ? t(effect) : handUseEffectText(eaten, t) })}${moved ? ` · ${moved}` : ''}`
       say(told)
       action('used_item', told, { objectId: e.so.objectId, itemId: e.so.itemId, data: { use: def.id, consumes: use.consumes, ...(use.effect ? { effect: use.effect.id, ...use.effect } : {}), hunger: vitals.body.state.hunger, thirst: vitals.body.state.thirst, health: vitals.body.state.health } })
-      if (eaten.consumes && food) offHand.release()
+      // the thing spent leaves the hand that held it: the food under the fork, or what the other hand ate (Alt+F)
+      if (eaten.consumes && (food || useOn === 'other')) offHand.release()
       if (eaten.consumes) removeEntry((food ?? e).so.objectId)
     }
     return true
@@ -3226,8 +3243,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     return entry?.item?.use?.effect?.id === 'consume_nutrition' ? entry : null
   }
 
-  const useItem = (useId: string): boolean => {
-    const e = entries.held
+  /** The uses of the thing in the other hand (`offHand.piece`), as the HUD and Alt+F offer them. */
+  const otherHandUses = (): readonly string[] => (offHand.piece ? (entryOf(offHand.piece.objectId)?.uses ?? []) : [])
+  const useItem = (useId: string, from: 'work' | 'other' = 'work'): boolean => {
+    if (useItemPlayer && !useItemPlayer.done) return false
+    useOn = from
+    const e = usedEntry()
     if (e?.item?.use?.clip === useId && (!e.containerId || !itemUseDefs.some((u) => u.id === useId))) return useByHand(e, e.item.use)
     if (!e?.containerId) return false
     const def = itemUseDefs.find((u) => u.id === useId)
@@ -3251,7 +3272,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         const opening = seal.byHand && seal.openUse ? itemUseDefs.find((u) => u.id === seal.openUse) : undefined
         if (opening) {
           // the other hand turns it open first; what was asked for follows once it is open
-          useItemPlayer = createItemUse(fluids, e.containerId, opening)
+          useItemPlayer = createItemUse(fluids, e.containerId, handUseForSide(opening, useHand()))
           useItemName = opening.id
           afterOpening = useId === 'open' ? null : useId
           return true
@@ -3259,7 +3280,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         if (!openSeal(e)) return false
         // a tool opens the tin and that is the whole use; a pull tab opens on the way to the mouth
         if (!seal.byHand || useId === 'open') {
-          useItemPlayer = createItemUse(fluids, e.containerId, itemUseDefs.find((u) => u.id === 'open') ?? def)
+          useItemPlayer = createItemUse(fluids, e.containerId, handUseForSide(itemUseDefs.find((u) => u.id === 'open') ?? def, useHand()))
           useItemName = 'open'
           return true
         }
@@ -3270,7 +3291,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       return false
     }
     if (consuming && c.closed) fluids.open(e.containerId)
-    useItemPlayer = createItemUse(fluids, e.containerId, def)
+    useItemPlayer = createItemUse(fluids, e.containerId, handUseForSide(def, useHand()))
     useItemName = def.id
     useSoundIn = 0
     if (eating) useLiters = c.liters
@@ -3285,7 +3306,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const updateItemUse = (dt: number): void => {
     toolEffects.update(dt)
     if (!useItemPlayer) return
-    const e = entries.held
+    const e = usedEntry()
     const c = e?.containerId ? fluids.container(e.containerId) : undefined
     const before = c?.liters
     useItemPlayer.update(dt)
@@ -3327,8 +3348,11 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       handUseEnd = null
       ended?.()
       const next = afterOpening
+      const on = useOn
       afterOpening = null
-      if (next && e?.opened) useItem(next)
+      // the hands go back to the working one's thing, unless the use opened the other hand's for what was asked next
+      useOn = 'work'
+      if (next && e?.opened) useItem(next, on)
     }
   }
 
@@ -3553,7 +3577,13 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         tiltKey = 1
         break
       case 'KeyF': {
-        // Shift+F is the second use while C crouches
+        // Alt+F uses the thing in the other hand (Alt+Shift+F its second use); Shift+F is the second use while C crouches
+        if (e.altKey) {
+          e.preventDefault()
+          const other = otherHandUses()[e.shiftKey ? 1 : 0]
+          if (other) useItem(other, 'other')
+          break
+        }
         const use = entries.held?.uses[e.shiftKey && crouchOnC ? 1 : 0]
         if (use) useItem(use)
         break
@@ -3949,7 +3979,21 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       pages: Math.max(1, Math.ceil(loadout.length / 10)),
       status: simTime - statusAt < 2 ? statusLine : '',
       progress: progress ? { label: progress.label, value: progress.value } : null,
-      held: entries.held || heldPiece ? { name: heldName, uses: (entries.held?.uses ?? []).map((u, i) => ({ key: ['F', crouchOnC ? 'Shift+F' : 'C', 'V'][i] ?? '', label: S.text[`use.${u}`] ?? u })), weapon: entries.held?.item?.weapon ? arsenal.name(entries.held.item.weapon) : undefined, using: useItemName } : null,
+      held:
+        entries.held || heldPiece || offHand.piece
+          ? {
+              name: [heldPiece ? heldName : '', offHand.piece ? nameOf(offHand.piece.objectId) : ''].filter(Boolean).join(' + '),
+              uses: [
+                ...(entries.held?.uses ?? []).map((u, i) => ({ key: ['F', crouchOnC ? 'Shift+F' : 'C', 'V'][i] ?? '', label: S.text[`use.${u}`] ?? u })),
+                // the thing in the other hand has its own keys: Alt+F and Alt+Shift+F
+                ...otherHandUses()
+                  .slice(0, 2)
+                  .map((u, i) => ({ key: ['Alt+F', 'Alt+Shift+F'][i] ?? '', label: `${S.text[`use.${u}`] ?? u} (${offHand.piece ? nameOf(offHand.piece.objectId) : ''})` })),
+              ],
+              weapon: entries.held?.item?.weapon ? arsenal.name(entries.held.item.weapon) : undefined,
+              using: useItemName,
+            }
+          : null,
       inspect: inspectInfo(),
       animations: animationsOf(),
       locked: player.locked,
@@ -4281,6 +4325,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     scene,
     camera,
     locale,
+    dominantHand: () => options.dominantHand ?? 'R',
     ...(graphics ? { graphics: graphics.host } : {}),
     ...(audioSink ? { audio: audioSink } : {}),
     environment,

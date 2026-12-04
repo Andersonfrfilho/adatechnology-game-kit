@@ -29,7 +29,7 @@ describe('grupo A: o plano das mãos segue a mão dominante do jogador', () => {
           total++
           const base: PlanHandsParams = { hands, weapons: { R: r, L: l }, slots: ['holster', 'sling', 'belt'] }
           const right = planHands(base)
-          const left = planHands({ ...base, weapons: { R: l, L: r }, dominant: 'L' } as PlanHandsParams)
+          const left = planHands({ ...base, weapons: { R: l, L: r }, dominant: 'L' })
           const name = `${hands} mão(s), direita=${r?.id ?? 'vazia'}, esquerda=${l?.id ?? 'vazia'}`
           if (JSON.stringify(left) !== JSON.stringify(mirrorPlan(right))) wrong.push(`${name}: canhoto ${JSON.stringify(left)} ≠ espelho ${JSON.stringify(mirrorPlan(right))}`)
         }

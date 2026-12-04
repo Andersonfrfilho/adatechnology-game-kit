@@ -55,6 +55,7 @@ const createHandFx = (options: WeaponFxOptions, layers: FxLayers, hand: ToolHand
   const box = createBoxFx({ ...options, layers, ...(hand === 'L' ? { hand } : {}), ...(oneHand ? { oneHand } : {}) })
   const model = createViewmodel({
     ...(hand === 'L' ? { hand } : {}),
+    ...(hand === 'R' && options.leftHanded ? { leftHanded: true } : {}),
     ...(oneHand ? { oneHand } : {}),
     layers,
     ...(options.soundDistance ? { soundDistance: options.soundDistance } : {}),

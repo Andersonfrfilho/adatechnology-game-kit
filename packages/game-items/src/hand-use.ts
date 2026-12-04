@@ -63,6 +63,9 @@ export interface HandUsePlayer {
   cancel(): void
 }
 
+/** The hand a use is played with: the data is written for the right hand; a left-handed player (or the other hand) plays its mirror image. */
+export type HandUseSide = 'R' | 'L'
+
 export const HAND_USES: readonly HandUseDef[] = handUsesJson as unknown as readonly HandUseDef[]
 
 /** The hand use with that id, among `defs`. */
@@ -73,18 +76,39 @@ export const handUseOf = (id: string, defs: readonly HandUseDef[] = HAND_USES): 
  * side of the eyes, 24 cm under them and a little behind. The reach is measured from it, not from the eye: a hand reaches farther forward and down than up.
  */
 export const HAND_USE_SHOULDER: readonly [number, number, number] = [0.17, -0.24, 0.04]
+/** The shoulder of each hand in the eye's frame: the left one is the right one across the eye's middle plane (x = 0). */
+export const HAND_USE_SHOULDERS: Readonly<Record<HandUseSide, readonly [number, number, number]>> = {
+  R: HAND_USE_SHOULDER,
+  L: [-HAND_USE_SHOULDER[0], HAND_USE_SHOULDER[1], HAND_USE_SHOULDER[2]],
+}
 /** The arm's length from the shoulder to the middle of what the hand grips, metres (an adult's arm, the hand closed round a handle). */
 export const HAND_USE_ARM = 0.66
 
+/** A key seen in the mirror across the eye's middle plane (x = 0): the position's x changes side, and so do the turns about y and z (a turn about x, nodding, stays). */
+/** What a key of any use played by the hand needs to be seen in the mirror: the hand uses here and the liquid uses of game-fluids share this frame. */
+export type MirrorableKey = { readonly position: readonly [number, number, number]; readonly rotation: readonly [number, number, number] }
+const mirrorKey = <TKey extends MirrorableKey>(key: TKey): TKey => ({
+  ...key,
+  position: [-key.position[0], key.position[1], key.position[2]],
+  rotation: [key.rotation[0], -key.rotation[1], -key.rotation[2]],
+})
+
+/**
+ * The use as played by the hand `side`: the data as it is for the right hand, its mirror image for the left one (a left-handed player, or the item in the other hand).
+ * Every use has both versions, so a body never plays a right-hand motion with its left hand.
+ */
+export const handUseForSide = <TDef extends { readonly keys: readonly MirrorableKey[] }>(def: TDef, side: HandUseSide): TDef =>
+  side === 'R' ? def : { ...def, keys: def.keys.map(mirrorKey) }
+
 /**
  * The use with its `reach` keys moved onto `target` (a point in the eye's frame, as the keys are: a lock seen ahead, the stream under a tap), kept within the arm's
- * length of the shoulder (`HAND_USE_SHOULDER`, `HAND_USE_ARM`); the keys keep how they lay around the first reach key, so a key still goes in, turns and comes out.
+ * length of the shoulder of the hand that plays it (`HAND_USE_SHOULDERS[side]`, `HAND_USE_ARM`; `def` already in that hand's version, `handUseForSide`); the keys keep how they lay around the first reach key, so a key still goes in, turns and comes out.
  * Without reach keys the use is returned as it is.
  */
-export const aimHandUse = (def: HandUseDef, target: readonly [number, number, number]): HandUseDef => {
+export const aimHandUse = (def: HandUseDef, target: readonly [number, number, number], side: HandUseSide = 'R'): HandUseDef => {
   const anchor = def.keys.find((key) => key.reach)
   if (!anchor) return def
-  const [sx, sy, sz] = HAND_USE_SHOULDER
+  const [sx, sy, sz] = HAND_USE_SHOULDERS[side]
   const length = Math.hypot(target[0] - sx, target[1] - sy, target[2] - sz)
   const k = length > HAND_USE_ARM ? HAND_USE_ARM / length : 1
   const reached = [sx + (target[0] - sx) * k, sy + (target[1] - sy) * k, sz + (target[2] - sz) * k] as const

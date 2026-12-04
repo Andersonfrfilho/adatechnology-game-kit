@@ -5,22 +5,14 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import * as api from '../../src'
-import type { HandUseDef } from '../../src'
-
-type HandUseForSide = (def: HandUseDef, side: 'R' | 'L') => HandUseDef
-const handUseForSide = (api as Record<string, unknown>)['handUseForSide'] as HandUseForSide | undefined
+import { HAND_USE_SHOULDER, HAND_USE_SHOULDERS, HAND_USES, aimHandUse, handUseForSide } from '../../src'
 
 const close = (a: readonly number[], b: readonly number[]): boolean => a.every((v, i) => Math.abs(v - b[i]!) < 1e-9)
 
 describe('grupo A: todo uso de item na mão tem versão destro e canhoto', () => {
   it('handUseForSide(def, "L") é o espelho de cada uso', () => {
     const wrong: string[] = []
-    for (const def of api.HAND_USES) {
-      if (!handUseForSide) {
-        wrong.push(`${def.id} (sem versão canhota)`)
-        continue
-      }
+    for (const def of HAND_USES) {
       const right = handUseForSide(def, 'R')
       const left = handUseForSide(def, 'L')
       const mirrored = def.keys.every((key, i) => {
@@ -30,11 +22,19 @@ describe('grupo A: todo uso de item na mão tem versão destro e canhoto', () =>
       if (!mirrored || left.keys.length !== def.keys.length) wrong.push(`${def.id} (mão esquerda não é o espelho)`)
       if (JSON.stringify(right) !== JSON.stringify(def)) wrong.push(`${def.id} (mão direita mudou)`)
     }
-    expect(wrong, `${wrong.length} de ${api.HAND_USES.length} usos sem versão canhota:\n${wrong.join('\n')}`).toEqual([])
+    expect(wrong, `${wrong.length} de ${HAND_USES.length} usos sem versão canhota:\n${wrong.join('\n')}`).toEqual([])
   })
 
-  it('o ombro do alcance existe para os dois lados', () => {
-    const shoulders = (api as Record<string, unknown>)['HAND_USE_SHOULDERS'] as Record<'R' | 'L', readonly number[]> | undefined
-    expect(shoulders?.L, 'HAND_USE_SHOULDERS.L: o alcance só conhece o ombro direito').toEqual([-api.HAND_USE_SHOULDER[0], api.HAND_USE_SHOULDER[1], api.HAND_USE_SHOULDER[2]])
+  it('o ombro do alcance existe para os dois lados, e o alcance da mão esquerda é o espelho do da direita', () => {
+    expect(HAND_USE_SHOULDERS.L).toEqual([-HAND_USE_SHOULDER[0], HAND_USE_SHOULDER[1], HAND_USE_SHOULDER[2]])
+    const wrong: string[] = []
+    for (const def of HAND_USES.filter((use) => use.keys.some((key) => key.reach))) {
+      const far: [number, number, number] = [0.9, -0.1, -1.2]
+      const right = aimHandUse(def, far, 'R')
+      const left = aimHandUse(handUseForSide(def, 'L'), [-far[0], far[1], far[2]], 'L')
+      const mirrored = handUseForSide(right, 'L')
+      if (JSON.stringify(left.keys.map((key) => key.position.map((v) => v.toFixed(6)))) !== JSON.stringify(mirrored.keys.map((key) => key.position.map((v) => v.toFixed(6))))) wrong.push(def.id)
+    }
+    expect(wrong, `${wrong.length} usos com alcance que não espelha: ${wrong.join(', ')}`).toEqual([])
   })
 })

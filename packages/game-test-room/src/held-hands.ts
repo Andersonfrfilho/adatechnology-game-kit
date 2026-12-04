@@ -43,6 +43,8 @@ export const holsterEventOf = (report: HeldHandsReport): HostEvent | null => {
 export const withSling = (slots: readonly string[]): readonly string[] => (slots.length > 0 && !slots.includes(SLING_SLOT) ? [...slots, SLING_SLOT] : slots)
 
 export type HeldHandsHost<TCarried extends { readonly weaponId: string }> = {
+  /** The player's working hand (`ModuleHost.dominantHand`): the empty hand that takes a thing first. Default 'R'. */
+  readonly dominant?: () => BodyHand
   readonly arsenal: Pick<Arsenal, 'weapons' | 'rules'>
   /** The hotbar: a weapon dropped leaves it (it is on the floor now), and comes back when it is picked up. */
   readonly loadout: string[]
@@ -243,7 +245,7 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
       const weaponOf = (id: string | null) => (id ? { id, ...weaponHandsOf(host.arsenal, id) } : null)
       // a slot already holding a weapon takes no other
       const free = held.slots.filter((slot) => ![...away.values()].some((move) => move.slot === slot))
-      const next = planHands({ hands, weapons: { R: weaponOf(now.R), L: weaponOf(now.L) }, slots: free })
+      const next = planHands({ hands, weapons: { R: weaponOf(now.R), L: weaponOf(now.L) }, slots: free, dominant: host.dominant?.() ?? 'R' })
       plan = next
       taking = take ? { request: take, grip: gripOfItem(take.size, next.hand === 'L' ? 'L' : 'R', take.handle), held: false, from: null } : null
       const timing = timingNow()

@@ -26,6 +26,7 @@ const heldPoseOf = (size: readonly [number, number, number], free: BodyHand): { 
     camera: new THREE.Object3D(),
     presenting: () => false,
     aimed: () => null,
+    sizeOf: () => size,
     shoulder: (hand) => SHOULDER[hand],
     yaw: () => YAW,
     freeHand: () => free,

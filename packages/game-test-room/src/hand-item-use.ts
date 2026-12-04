@@ -63,14 +63,19 @@ export const handUseEffectText = (use: ModuleItemUse, t: Translate): string => {
 /** The other hand beside the one that holds the item, in the item's frame (metres): soap between the palms, a dressing held on the forearm. */
 const OTHER_HAND: readonly [number, number, number] = [-0.09, 0, 0.02]
 
-/** Where the hands go for an item being used before the eye: the right hand on it, and with `two_hands` the left one beside it. */
-export const usedItemTargets = (root: THREE_NS.Object3D, grip: THREE_NS.Quaternion, body: HandUseBody | undefined): HandTargets => {
+/**
+ * Where the hands go for an item being used before the eye: the hand that holds it (`hand`, the right one by default) on it, and with `two_hands` the other one beside it, on
+ * the other side of the item (the mirror image for a left hand).
+ */
+export const usedItemTargets = (root: THREE_NS.Object3D, grip: THREE_NS.Quaternion, body: HandUseBody | undefined, hand: 'R' | 'L' = 'R'): HandTargets => {
   const at = root.getWorldPosition(root.position.clone())
   const quaternion: [number, number, number, number] = [grip.x, grip.y, grip.z, grip.w]
-  const right = { position: [at.x, at.y, at.z] as [number, number, number], quaternion }
-  if (body !== 'two_hands') return { R: right, grip: 1 }
-  const side = root.position.clone().set(OTHER_HAND[0], OTHER_HAND[1], OTHER_HAND[2]).applyQuaternion(grip).add(at)
-  return { R: right, L: { position: [side.x, side.y, side.z], quaternion }, grip: 1, gripL: 0.6 }
+  const holding = { position: [at.x, at.y, at.z] as [number, number, number], quaternion }
+  if (body !== 'two_hands') return hand === 'R' ? { R: holding, grip: 1 } : { L: holding, gripL: 1 }
+  const across = hand === 'R' ? OTHER_HAND[0] : -OTHER_HAND[0]
+  const side = root.position.clone().set(across, OTHER_HAND[1], OTHER_HAND[2]).applyQuaternion(grip).add(at)
+  const other = { position: [side.x, side.y, side.z] as [number, number, number], quaternion }
+  return hand === 'R' ? { R: holding, L: other, grip: 1, gripL: 0.6 } : { L: holding, R: other, gripL: 1, grip: 0.6 }
 }
 
 /** How far the fingers close with nothing in the hand (0 open, 1 a fist): a cup that holds water. */
