@@ -19,7 +19,7 @@ const TAIL_REACH = 0.01
 
 export interface HitchSeat {
   readonly center: readonly [number, number, number]
-  /** Whether what the receiver runs under faces down over it, so it can be bolted there; false when the lowest thing over it is an edge (a hanging plate). */
+  /** Whether what the receiver runs under lies flat over at least a centimetre of it, so it can be bolted there; false when the lowest thing over it is an edge (a hanging plate, thin or not) or when it would cross the body. */
   readonly held: boolean
 }
 
@@ -57,18 +57,20 @@ const RECEIVER_HALF_WIDTH = 0.022
 /** Past the vehicle's rear measure, what lies further forward than this never decides the seat (m): the rear is capped at the measure, the receiver reaches 11 cm. */
 const FORWARD_REACH = 0.2
 
-/** How much lower than the lowest face turned down over the receiver an edge may hang and still leave it held there (m). */
+/** How far above the lowest thing over the receiver the face it is bolted under may lie (m): an edge hanging lower than that leaves it unheld. */
 const HELD_REACH = 0.015
-/** A face is turned down when its normal points this much down. */
-const FACING_DOWN = 0.5
+/** A face lies flat when its normal points this much up or down (either way: a double-sided plane may be wound upward). */
+const LYING_FLAT = 0.5
+/** How long a stretch along the receiver the flat face it is bolted under must cover (m): a hanging plate's bottom, a few millimetres thick, does not hold it. */
+const HELD_LENGTH = 0.01
 
-/** Whether a triangle faces down (its normal, by its winding, points down). */
-function facesDown([a, b, c]: Point[]): boolean {
+/** Whether a triangle lies flat, facing up or down. */
+function liesFlat([a, b, c]: Point[]): boolean {
   const ux = b![0] - a![0], uy = b![1] - a![1], uz = b![2] - a![2]
   const vx = c![0] - a![0], vy = c![1] - a![1], vz = c![2] - a![2]
   const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
   const length = Math.hypot(nx, ny, nz)
-  return length > 0 && ny / length < -FACING_DOWN
+  return length > 0 && Math.abs(ny) / length > LYING_FLAT
 }
 
 /** Whether a node and every one of its ancestors up to the vehicle are drawn. */
@@ -161,6 +163,32 @@ export function hitchSeatOf({ vehicle, inverse, height, rear: tail }: HitchSeatP
   x = Math.min(x, rearAt(y))
   const span: readonly [number, number] = [x + RECEIVER_SPAN[0], x + RECEIVER_SPAN[1]]
   const lowest = leastIn(triangles, { axis: 1, half: receiverHalf, x: span })
-  const lowestDown = leastIn(triangles.filter(facesDown), { axis: 1, half: receiverHalf, x: span })
-  return { center: [x, y, 0], held: Number.isFinite(lowest) && lowestDown - lowest <= HELD_REACH }
+  // moved back, the receiver may now run where the body hangs lower than its top: it would cross it
+  const crosses = lowest < y + RECEIVER_TOP + BODY_GAP - 1e-6
+  const held = Number.isFinite(lowest) && !crosses && heldLength(triangles.filter(liesFlat), { half: receiverHalf, x: span, y: [lowest, lowest + HELD_REACH] }) >= HELD_LENGTH
+  return { center: [x, y, 0], held }
+}
+
+/** The longest stretch along x the given faces cover, unbroken, inside the strip and the stretches. */
+function heldLength(triangles: Point[][], { half, x, y }: { half: number; x: readonly [number, number]; y: readonly [number, number] }): number {
+  const stretches: [number, number][] = []
+  for (const triangle of triangles) {
+    const polygon = inside(triangle, { half, x, y })
+    if (polygon.length < 3) continue
+    let from = Infinity, to = -Infinity
+    for (const p of polygon) {
+      from = Math.min(from, p[0])
+      to = Math.max(to, p[0])
+    }
+    stretches.push([from, to])
+  }
+  stretches.sort((a, b) => a[0] - b[0])
+  let longest = 0
+  let from = -Infinity, to = -Infinity
+  for (const [a, b] of stretches) {
+    if (a > to + 1e-4) [from, to] = [a, b]
+    else to = Math.max(to, b)
+    longest = Math.max(longest, to - from)
+  }
+  return longest
 }

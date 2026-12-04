@@ -104,7 +104,8 @@ export interface VehicleModel {
 }
 
 export interface ModelOptions {
-  /** Fit a tow hitch. Default: the spec flag `hitch`, else a seeded choice by vehicle kind. */
+  /** Fit a tow hitch. Default: the spec flag `hitch`, else a seeded choice by vehicle kind. Ignored, with no hitch fitted, when the body has nothing flat
+   * right over the receiver to bolt it under (`hitchSeatOf`); `hitch` on the model says whether one was fitted. */
   hitch?: boolean
   /** Armour of the vehicle: its glass is laminated and as strong as the level says. */
   armour?: ArmourLevel | null
@@ -663,7 +664,7 @@ export function buildVehicleModel(kit: VehicleKit, c: VehicleContext, options: M
   const chance = HITCH_CHANCE[kind]
   const seeded = strHash(`${c.seedKey ?? c.key}|hitch`) % 100 < chance
   const hitch = options.hitch ?? (typeof spec.hitch === 'boolean' ? spec.hitch : seeded)
-  // a body with nothing turned down over the receiver (only a plate's edge hangs there) has nowhere to bolt a hitch, and takes none
+  // a body with nothing flat right over the receiver (only a plate hangs there) has nowhere to bolt a hitch, and takes none
   const seat = hitch && chance > 0 ? hitchSeatOf({ vehicle: c.vehicle as Object3D, inverse, height: clearance + 0.02, rear: R }) : undefined
   if (hitch && chance > 0 && seat?.held !== false) {
     add({

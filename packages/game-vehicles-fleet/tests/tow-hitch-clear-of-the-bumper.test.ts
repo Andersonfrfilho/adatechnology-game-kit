@@ -61,6 +61,8 @@ const RECEIVER_SPAN: readonly [number, number] = [-0.05, 0.11]
 const RAY_STEP = 0.005
 /** A ray holds the receiver when the body is within this above its top (m): the 6 mm kept between them and the rounding of what it runs under. */
 const HELD_WITHIN = 0.015
+/** At least this many rays hold the receiver: a centimetre of it under the body, as the seat asks, meets two rays 5 mm apart; one ray is a plate's edge. */
+const HELD_RAYS = 2
 /** How many rays along the receiver find the body right over it, with the hitch forced; undefined when the vehicle takes no hitch (a body with nothing to bolt it under). */
 const raysHeldOf = (id: string): number | undefined => {
   const item = buildVehicleItem(kit, id)
@@ -100,7 +102,7 @@ describe('the receiver of the tow hitch is held by the body right over it, on ev
   it.each(fleetVehicleIds)('%s', (id) => {
     const held = raysHeldOf(id)
     if (held === undefined) return
-    expect(held, `${id}: nothing of the body right over the receiver, it hangs in the air`).toBeGreaterThan(0)
+    expect(held, `${id}: nothing of the body right over the receiver, it hangs in the air`).toBeGreaterThanOrEqual(HELD_RAYS)
   })
 })
 
@@ -125,5 +127,52 @@ describe('the tow hitch adds no z-fighting to its vehicle, on every vehicle of t
     const fights = hitchFightsOf(id)
     if (fights === undefined) return
     expect(fights).toBe('')
+  })
+})
+
+/** The vehicles that take a hitch when one is forced. Every guard above skips a vehicle that takes none, so this pins the set: a change that drops the
+ * hitch from more models (or gives one to a body that cannot hold it) fails here. */
+const HITCHED = [
+  'compact_hatch',
+  'taxi',
+  'entry_hatch',
+  'electric_hatch',
+  'midsize_sedan',
+  'police_sedan',
+  'highway_police_sedan',
+  'quad_bike',
+  'beetle',
+  'compact_suv',
+  'hybrid_suv',
+  'midsize_suv',
+  'large_suv',
+  'compact_pickup',
+  'crossover_pickup',
+  'midsize_pickup',
+  'monster_truck',
+  'cargo_van',
+  'ambulance',
+  'tanker_truck',
+  'tractor',
+  'troop_truck',
+  'apc_6x6',
+  'armored_car_6x6',
+  'battle_tank',
+  'boxy_hatch',
+  'family_hatch',
+  'rideshare_hatch',
+  'turbo_hatch',
+  'fastback_sedan',
+  'classic_six_sedan',
+  'v8_coupe',
+]
+
+describe('the vehicles of the fleet that take a tow hitch', () => {
+  it('are exactly the ones whose body can hold it', () => {
+    const hitched = fleetVehicleIds.filter((id) => {
+      const item = buildVehicleItem(kit, id)
+      return createVehicleDestructible(kit, item.vehicle, { id: `${id}_which`, frame: item.root, hitch: true }).model.parts.some((p) => p.id === 'tow_hitch')
+    })
+    expect(hitched).toEqual(HITCHED)
   })
 })

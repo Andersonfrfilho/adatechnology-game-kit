@@ -44,4 +44,18 @@ describe('the seat of a tow hitch, from the drawn body', () => {
     const seat = seatOf(vehicleOf(box({ w: 4, h: 1, d: 1.6, x: 0, y: 1.1 }), plate), { height: 0.42, rear: -2 })!
     expect(seat.held).toBe(false)
   })
+
+  it('is not held under a hanging plate drawn as a thin box: its bottom faces down but runs only millimetres along the receiver', () => {
+    const plate = box({ w: 0.005, h: 0.13, d: 0.4, x: -1.99, y: 0.365 })
+    const seat = seatOf(vehicleOf(box({ w: 4, h: 1, d: 1.6, x: 0, y: 1.1 }), plate), { height: 0.42, rear: -2 })!
+    expect(seat.held).toBe(false)
+  })
+
+  it('is held under a flat floor drawn as a plane wound upward, as a double-sided floor may be', () => {
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(4, 1.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+    floor.position.set(0, 0.4, 0)
+    const seat = seatOf(vehicleOf(floor), { height: 0.42, rear: -2 })!
+    expect(seat.held).toBe(true)
+    expect(seat.center[1] - 0.032).toBeCloseTo(0.4 - 0.006, 6)
+  })
 })
