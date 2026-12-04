@@ -209,3 +209,12 @@ Pedido do dono: como são várias correções parecidas, **criar testes que varr
 - [ ] ⏳ Tiro na garrafa de água que estava embaixo da mesa: a água saiu de onde a garrafa estava em cima (posição antiga). Mesmo com a garrafa de óleo. Pista (hipótese, não reproduzida): `hostOf` em `packages/game-test-room/src/room.ts` escolhe a peça mais próxima quando a garrafa se parte.
 - [ ] ⏳ A água espalhada fica ridícula (poça enorme, sem forma de líquido). Pista: o `minFilm` de 1 mm em `packages/game-fluids/src/stains.ts` (água real fica com 3 a 5 mm).
 - [ ] ⏳ Alguns fluidos têm formato redondo e reto e flutuam no ar.
+
+### 9.5 Causas já achadas (levantamento de 2026-12-04, main `4d8adef`, nada corrigido)
+- Item da mão esquerda segura errado: `follow()` em `packages/game-test-room/src/held-items.ts` põe a peça da outra mão com a origem e a rotação da mão, sem `gripOfItem`/`itemPoseInHand` do `game-player` (que a mão de trabalho usa); também não há alcançar/fechar/levantar (`planTakeSequence`), só o gesto `stow`.
+- Sem botões de uso para o item da outra mão: o HUD e as teclas F/C/V em `room.ts` leem só `entries.held?.uses` (mão de trabalho); a peça de `offHand` nunca é consultada.
+- Comer com a mão esquerda sem animação: `reachAvatar` e `useInView` em `room.ts` só guiam o braço com `heldHands.hand === 'R'`; as chaves de `hand-uses.json` estão em coordenadas da mão direita e não são espelhadas (é a mesma causa do requisito destro/canhoto).
+- Saco de lixo na lixeira: o uso `put_in` da lixeira (`trashBin` em `game-interactables-household/src/builders/yard.ts`) exige tampa aberta e `fitsInVolume`; o `full_trash_bag` (0,35 × 0,5 × 0,25 m) não cabe na lixeira com as paredes, e `host.hand()` só enxerga a mão de trabalho. Falta confirmar na sala qual dos dois barrou.
+- Panela no fogão: o menu de ações (`action-menu.ts`) não tem "pôr o que está na mão sobre isto", e o fogão não declara uso para as bocas. Ação faltando no SDK de móveis.
+- Café: `game-items-goods/src/data/known-gaps.json` já registra `coffee` como "não é ingrediente de nenhuma receita".
+- A investigar: mão de cabeça para baixo (suspeita: o braço não alcança e `limitHandToForearm` em `game-characters-three/src/arm-reach.ts` gira a mão, enquanto o item segue o alvo e não a mão desenhada); terceiro braço na recarga da calibre 12 com prato na esquerda (suspeita: `dual-reload` pega a mão esquerda enquanto `offHand.targets` também a usa).
