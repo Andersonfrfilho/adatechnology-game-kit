@@ -108,6 +108,12 @@ const orientedReach = (s: StaticSolid): Vec3 => {
   ]
 }
 
+/** Whether any body it holds for the object draws a part (not only a vehicle's stand-in boxes). */
+const holdsDrawn = (f: Fixed): boolean => {
+  for (const h of f.held.values()) if (h.solid.vehicle !== 'standIn') return true
+  return false
+}
+
 const shapeOf = (s: StaticSolid): ShapeDesc => {
   if (s.mesh) return { kind: 'trimesh', vertices: s.mesh.vertices, indices: s.mesh.indices }
   if (s.round) return { kind: 'cylinder', halfHeight: s.half[1], radius: (s.half[0] + s.half[2]) / 2 }
@@ -144,10 +150,10 @@ export class EngineStatics {
     private readonly material: Material,
   ) {}
 
-  /** Whether the engine has a body for the object's drawn parts (what the kit's sweep need not set a piece back from). */
+  /** Whether the engine has a body for the object's drawn parts (what the kit's sweep need not set a piece back from); a vehicle's stand-in boxes are not drawn parts. */
   has(objectId: string): boolean {
     const f = this.bodies.get(objectId)
-    return f !== undefined && f.held.size > 0
+    return f !== undefined && holdsDrawn(f)
   }
 
   /**
@@ -156,7 +162,7 @@ export class EngineStatics {
    */
   covers(objectId: string): boolean {
     const f = this.bodies.get(objectId)
-    return f !== undefined && f.held.size > 0 && f.waiting === 0 && !this.unsure.has(objectId)
+    return f !== undefined && holdsDrawn(f) && f.waiting === 0 && !this.unsure.has(objectId)
   }
 
   /** `now` is the host's list per object; `unsure` names the objects whose list is not all of what a ray can hit (see `covers`). */
@@ -208,7 +214,8 @@ export class EngineStatics {
   private fit(f: Fixed, budget: { triangles: number }): void {
     const next = this.named(f.solids)
     for (const [key, h] of f.held) {
-      if (next.has(key)) continue
+      // a part that is now of another kind (a car's piece once it has no stand-in boxes, so the fixed world again) is on another layer: a body of its own
+      if (next.get(key)?.vehicle === h.solid.vehicle) continue
       this.release(h, f.settled)
       f.held.delete(key)
     }
