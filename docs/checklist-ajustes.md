@@ -5,6 +5,27 @@ e print em 1ª e 3ª pessoa quando for de animação ou arma na mão. Marque `[x
 
 Legenda: 🔧 em andamento · 🟡 mergeado, falta o dono conferir na sala · ⏳ na fila.
 
+Esta é a lista única de defeitos: junta o que estava aqui, o arquivo `Validação dos itens` do dono (§8), a validação de itens na mão e líquidos (§9) e as causas já levantadas. Item repetido entre seções foi juntado num só.
+
+## 0. Grupos de mesma causa provável
+
+Defeitos que parecem ser o mesmo, com a causa suspeita de cada grupo. **Confirmada** = vista no código; **suspeita** = hipótese ainda não reproduzida. Corrigir pela causa do grupo, com uma guarda de catálogo que pegue todos os itens do grupo, e não item por item.
+
+| Grupo | Itens | Causa |
+|---|---|---|
+| A. Mão esquerda e destro/canhoto | §9.1 inteira; §9.2 queijo e "usar o item da outra mão"; §2 calibre 12 (mãos somem, mão esquerda não reengatilha); §1 revólver com a mão errada | **Confirmada:** a peça da mão esquerda é posta sem a pegada da direita (`held-items.ts` `follow()` sem `gripOfItem`/`itemPoseInHand`); HUD e teclas de uso leem só a mão de trabalho; braço do uso só é guiado na mão direita e `hand-uses.json` não é espelhado. Um espelho genérico de pose (destro/canhoto) resolve a classe. |
+| B. Mão e item torcidos na pose | §9.1 mão de cabeça para baixo, remédios por cima da mão, lanterna, espada e itens das mesas; §7 sabonete no dorso, escova atravessa o dorso, mãos para o mesmo lado ao lavar, mão do chuveiro gira ao contrário; §2 martelo e machado fora da mão | **Suspeita:** o braço não alcança o alvo e `limitHandToForearm` (`arm-reach.ts`) gira a mão, enquanto o item segue o alvo e não a mão desenhada; pose de uso sem eixo da palma por item. |
+| C. Ação que o menu não oferece | §8.1 inteira; §9.2 carta, roupas e tênis, controle remoto, arremessar, saco de lixo na lixeira, panela no fogão; §5 pegar item na geladeira; §7 shampoo debaixo do chuveiro; §6 F1 | **Confirmada em parte:** o menu de ações não tem "usar o que está na mão sobre isto" e muitos móveis não declaram usos; o saco de lixo não cabe na lixeira pelo `fitsInVolume`. A matriz de ações da spec 025 é a guarda do grupo. |
+| D. O que fica no ar depois de quebrar | §8.3 inteira; §5 casinha, conteúdo da despensa e do guarda-roupa, base da pia, luminária do poste; §3 marcas de explosão no ar (mesa) e círculos pretos da estante; §9.4 fluidos flutuando | **Suspeita:** quando o apoio quebra, o que estava apoiado ou dentro dele não é reavaliado (conteúdo de contêiner e peças pousadas continuam presos ao lugar), e a marca é projetada na caixa do objeto, não na peça que fica (§12). |
+| E. Estrago chapado ou que não marca | §5 poste (círculos chapados), máquina de lavar, porta do forno branca, sofá e colchões sem estrago; §8.4 churrasqueira e cesto em polígonos, faixa cinza na mesa de camping, tapete que se despedaça | **Suspeita:** o estrago não segue o material (furo, lasca e rasgo por material); tecido e estofado tratados como rígidos. |
+| F. Peça que quebra e volta | §8.2 espelho de chão e quadros; §5 imagem da TV que não quebra | **Suspeita:** vidro, tela e imagem são uma camada desenhada à parte, que a destruição não remove nem refaz junto com a peça. |
+| G. Destruição que não acontece | §8.4 banheiro externo, poço, fogão a lenha, fogareiro, caixa d'água, mesa e bancada gourmet; §8.2 espelho da penteadeira | **Suspeita:** objeto montado sem o destrutível do SDK (mesma raiz do grupo H). |
+| H. Fora do SDK, montagem própria ou forma genérica | §8.6 inteira; §8.5 e §3 fogo e fumaça fora do `game-vfx`; §8.7 piscina, deque, caixote; §9.3 taça como copo, lata de tinta, saco de lixo, papel amassado, sabão em pó, caixa de prendedores | **Confirmada em parte:** `paint_can` sem modelo próprio usa a lata genérica; a sala tem veículos, plantas e móveis montados fora do SDK dono (§1, §17). A auditoria `assembly.mjs` e uma guarda de "item sem modelo próprio" pegam a classe. |
+| I. Sem profundidade (caixa maciça em vez de casca) | §8.7 banheira; §9.3 balde; §5 porta da máquina de lavar e máquina "não oca" | **Suspeita:** o modelo é um sólido onde devia ser casca com interior. |
+| J. Líquido no lugar errado | §9.4 | **Suspeitas:** `hostOf` (`room.ts`) escolhe a peça mais próxima quando a garrafa se parte; `minFilm` de 1 mm em `stains.ts` espalha a poça demais. |
+| K. Quadro lento | §6b; §8.8; §3 explosão do carro e do Carl Gustaf | Corpo dormindo custando simulação e fratura de muitos objetos num só quadro; a abertura da sala está no PR #783. |
+| L. Veículos | §4 | Frestas e vidros na frente do sedã (branch `fix/seda-d3-d4`); o resto, item por item. |
+
 ## 1. Pistolas e revólveres (prioridade pedida pelo dono)
 
 - [ ] 🟡 Pistolas (Five-seveN, Desert Eagle e todas): a recarga não puxa o ferrolho. Entrou no #757; falta o dono conferir na sala.
@@ -22,6 +43,7 @@ Legenda: 🔧 em andamento · 🟡 mergeado, falta o dono conferir na sala · �
 - [ ] ⏳ Mira no botão direito em todas as outras armas: a mira da arma não aparece.
 - [ ] ⏳ Calibre 12 (CBC Pump): na recarga as duas mãos somem por um momento.
 - [ ] ⏳ Calibre 12: ponto da mira solto no ar.
+- [ ] ⏳ Calibre 12: na animação, a mão esquerda não reengatilha (a mão da telha não puxa a bomba). Conferir em 1ª e 3ª pessoa.
 - [ ] ⏳ Lança-foguete (e todos os lançadores): o míssil não deixa rastro de fumaça, nem mirando para o céu nem atirando reto.
 - [ ] ⏳ Martelo com o cabo curvado.
 - [ ] ⏳ Machado com a lâmina no ar, fora da mão; conferir o cutelo também.
@@ -106,7 +128,7 @@ Pedido do dono: **testes que achem cada classe de defeito no catálogo inteiro**
 - [ ] ⏳ Escrivaninha: sem interação.
 - [ ] ⏳ Caixa térmica: ao tentar abrir, o personagem vai para a frente e nada acontece.
 - [ ] ⏳ Caixa de correio: abre, mas não deixa pegar as cartas que estão dentro.
-- [ ] ⏳ Roupas: U não oferece vestir nem trocar de roupa.
+- [ ] ⏳ Roupas e tênis: U não oferece vestir nem trocar de roupa (também na validação de itens na mão).
 - [ ] ⏳ Fogareiro: não acende.
 - [ ] ⏳ Fonte: sem interação.
 - [ ] ⏳ Mesa e bancada gourmet: não interagem.
@@ -160,6 +182,59 @@ Pedido do dono: **testes que achem cada classe de defeito no catálogo inteiro**
 ### 8.8 Log e desempenho (`test-room-log (4).ndjson`)
 - [ ] ⏳ Física criando energia (invariante `kit_energy`): a regra `goOverIfBalanced` deu 0,26 J à churrasqueira (`bbq_136`), cuja queda valia 0,0002 J; a regra `topple` deu 0,068 J a um destroço (`debris#256`), cuja queda valia 0,059 J.
 - [ ] ⏳ Sala a 35 fps de mediana, com mínimo de 3 fps (354 segundos medidos); o tempo vai para `room.simulate`.
-- [ ] 🔧 Lag na abertura da sala (`test-room-log (3).ndjson`, t = 12–14 s): 5 quadros de 0,7 a 1,9 s, todos em `room.render`/`render.main`, enquanto as áreas carregam (clima, veículos, multidão). Provável compilação de shader no primeiro desenho de cada área; aquecer antes de mostrar. Corrigido na spec 024 P1: todo módulo e área carregado é aquecido antes do primeiro desenho (`invalidateWarmUp`); guarda `warmup-on-module.test.ts`. Falta a medição na sala (carga) e o dono conferir.
+- [ ] 🔧 Lag na abertura da sala (`test-room-log (3).ndjson`, t = 12–14 s): 5 quadros de 0,7 a 1,9 s, todos em `room.render`/`render.main`, enquanto as áreas carregam (clima, veículos, multidão). Corrigido na spec 024 P1 (PR #783): todo módulo e área carregado é aquecido antes do primeiro desenho (`invalidateWarmUp`); guarda `warmup-on-module.test.ts`. Medido na sala: o maior quadro da fase "Preparando a imagem" cai de 1,7–2,1 s para 0,8–0,95 s; ainda não zerou. Falta o dono conferir.
 - [ ] ⏳ Lag em toda a sessão (3): mediana de 52 fps, mas 45 de 170 segundos abaixo de 30 fps; o tempo vai para `room.simulate`.
 - [ ] ⏳ Travada no Carl Gustaf (`test-room-log (4).ndjson`, t = 976,7 s): um disparo quebra muitos objetos no mesmo quadro (despensa em 19 pedaços por peça, casinha em 22 a 24, churrasqueira em 45, sacos de lixo, guarda-roupa). Daí vêm quadros de 300 a 510 ms em `room.simulate`. A fratura de muitos objetos tem de ser espalhada por vários quadros, sem perder pedaço.
+
+## 9. Itens na mão e líquidos (validação do dono em 2026-12-04, prints `Screenshot_20261204_1614*` a `_1617*` no projeto)
+
+Pedido do dono: como são várias correções parecidas, **criar testes que varram todos os itens do catálogo** e achem cada classe abaixo (pegada errada, mão esquerda errada, ação ou animação de uso faltando, líquido fora do lugar), para corrigir no futuro e pegar o mesmo defeito em outros itens. Cada grupo fecha com uma guarda de catálogo no CI, não só com o item citado.
+
+**Requisito geral do dono:** toda animação tem versão destro e canhoto, conforme a escolha do jogador (vale para todas as animações, inclusive as de arma, e para os defeitos de mão abaixo). A guarda de catálogo confere as duas versões.
+
+### 9.1 Pegada e mão esquerda
+- [ ] ⏳ Ao pegar as coisas, a mão vira de cabeça para baixo.
+- [ ] ⏳ Mão esquerda sempre errada; com as duas mãos ocupadas, a da esquerda segura errado.
+- [ ] ⏳ Todos os itens das mesas com pegada e animação incorretas (a espada é o pior caso).
+- [ ] ⏳ Lanterna com pegada incorreta.
+- [ ] ⏳ Remédios ficam por cima da mão.
+- [ ] ⏳ Soltar as facas: elas continuam na mão e duplicam.
+- [ ] ⏳ Atirando com a arma e um prato na mão esquerda, recarreguei e apareceu um terceiro braço.
+
+### 9.2 Ação ou animação de uso faltando ou errada
+- [ ] ⏳ Queijo não tem animação de comer.
+- [ ] ⏳ Não há botões para usar o item da outra mão.
+- [ ] ⏳ Sabonete com animação incorreta (o sabonete fica no dorso da mão: ver §7).
+- [ ] ⏳ Papel higiênico com animação incorreta: deveria assoar o nariz ou ir ao banheiro.
+- [ ] ⏳ Desenroscar a garrafa de água: animação incorreta.
+- [ ] ⏳ Despejar: animação incorreta; na taça de vinho o botão despejar não aparece.
+- [ ] ⏳ Lata de tinta tem a função de beber, e ao despejar dela caem gotas.
+- [ ] ⏳ Controle remoto sem funções e sem dizer de qual aparelho é.
+- [ ] ⏳ Carta não tem opção de ler (a caixa de correio, que abre mas não deixa pegar a carta, está na §8.1).
+- [ ] ⏳ Alguns itens deveriam ter a opção de arremessar com o mouse.
+- [ ] ⏳ Saco de lixo: colocar no lixo não deu certo.
+- [ ] ⏳ Com a panela na mão, não há opção de colocar no fogão.
+- [ ] ⏳ Não existe receita de café: o café em pó não é ingrediente de nenhuma receita ("qual a combinação do café").
+
+### 9.3 Forma do item
+- [ ] ⏳ Taça de vinho com formato de copo.
+- [ ] ⏳ Papel amassado quadrado.
+- [ ] ⏳ Balde sem profundidade.
+- [ ] ⏳ Saco de lixo sem formato de saco de lixo.
+- [ ] ⏳ Caixa de prendedores de roupa não aparece.
+- [ ] ⏳ Sabão em pó não aparece como sabão em pó (a embalagem não diz o que é).
+- [ ] ⏳ Lata de tinta, ao quebrar, estica partes. Pista: `paint_can` não tem modelo próprio e usa a forma genérica de lata.
+
+### 9.4 Líquidos
+- [ ] ⏳ Tiro na garrafa de água que estava embaixo da mesa: a água saiu de onde a garrafa estava em cima (posição antiga). Mesmo com a garrafa de óleo. Pista (hipótese, não reproduzida): `hostOf` em `packages/game-test-room/src/room.ts` escolhe a peça mais próxima quando a garrafa se parte.
+- [ ] ⏳ A água espalhada fica ridícula (poça enorme, sem forma de líquido). Pista: o `minFilm` de 1 mm em `packages/game-fluids/src/stains.ts` (água real fica com 3 a 5 mm).
+- [ ] ⏳ Alguns fluidos têm formato redondo e reto e flutuam no ar.
+
+### 9.5 Causas já achadas (levantamento de 2026-12-04, main `4d8adef`, nada corrigido)
+- Item da mão esquerda segura errado: `follow()` em `packages/game-test-room/src/held-items.ts` põe a peça da outra mão com a origem e a rotação da mão, sem `gripOfItem`/`itemPoseInHand` do `game-player` (que a mão de trabalho usa); também não há alcançar/fechar/levantar (`planTakeSequence`), só o gesto `stow`.
+- Sem botões de uso para o item da outra mão: o HUD e as teclas F/C/V em `room.ts` leem só `entries.held?.uses` (mão de trabalho); a peça de `offHand` nunca é consultada.
+- Comer com a mão esquerda sem animação: `reachAvatar` e `useInView` em `room.ts` só guiam o braço com `heldHands.hand === 'R'`; as chaves de `hand-uses.json` estão em coordenadas da mão direita e não são espelhadas (é a mesma causa do requisito destro/canhoto).
+- Saco de lixo na lixeira: o uso `put_in` da lixeira (`trashBin` em `game-interactables-household/src/builders/yard.ts`) exige tampa aberta e `fitsInVolume`; o `full_trash_bag` (0,35 × 0,5 × 0,25 m) não cabe na lixeira com as paredes, e `host.hand()` só enxerga a mão de trabalho. Falta confirmar na sala qual dos dois barrou.
+- Panela no fogão: o menu de ações (`action-menu.ts`) não tem "pôr o que está na mão sobre isto", e o fogão não declara uso para as bocas. Ação faltando no SDK de móveis.
+- Café: `game-items-goods/src/data/known-gaps.json` já registra `coffee` como "não é ingrediente de nenhuma receita".
+- A investigar: mão de cabeça para baixo (suspeita: o braço não alcança e `limitHandToForearm` em `game-characters-three/src/arm-reach.ts` gira a mão, enquanto o item segue o alvo e não a mão desenhada); terceiro braço na recarga da calibre 12 com prato na esquerda (suspeita: `dual-reload` pega a mão esquerda enquanto `offHand.targets` também a usa).
