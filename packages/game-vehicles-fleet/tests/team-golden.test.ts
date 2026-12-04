@@ -20,12 +20,18 @@ const objectsOf = (record: GoldenRecord): Record<string, number> => Object.fromE
 const HOOD_GAP_OBJECTS = 1
 // 2026-12-03: the page's fin on the roof stood in the air over the roof's curve; a base laid on the drawn roof under it is one more object (roof-mount.ts).
 const FIN_BASE_OBJECTS = 1
-const pageObjectsOf = (record: GoldenRecord): Record<string, number> =>
-  Object.fromEntries(Object.entries(objectsOf(record)).map(([state, n]) => [state, n + HOOD_GAP_OBJECTS + FIN_BASE_OBJECTS]))
+// 2026-12-04 (the owner's review of the sedan's front and rear): the rubber round the windshield and the rear window is one ring each instead of
+// four bars (-6), a dark rim round each lamp (+4; the entry hatch has six lamps, +6), a holder under each plate (+2) and the flange round the
+// hood's opening (+1)
+const SEDAN_REVIEW_OBJECTS: Readonly<Record<string, number>> = { compact_hatch: 1, midsize_sedan: 1, fastback_sedan: 1, entry_hatch: 3 }
+const pageObjectsOf = (record: GoldenRecord, vehicleKey: string): Record<string, number> =>
+  Object.fromEntries(
+    Object.entries(objectsOf(record)).map(([state, n]) => [state, n + HOOD_GAP_OBJECTS + FIN_BASE_OBJECTS + (SEDAN_REVIEW_OBJECTS[vehicleKey] ?? 0)]),
+  )
 
 function expectSameScenes(vehicleKey: string, golden: GoldenRecord, sdk: GoldenRecord): void {
   if (!Z_FIGHTING_FIXES.has(vehicleKey)) return assertMatchesGolden(golden, sdk)
-  expect(objectsOf(sdk)).toEqual(pageObjectsOf(golden))
+  expect(objectsOf(sdk)).toEqual(pageObjectsOf(golden, vehicleKey))
   assertMatchesGolden({ ...golden, scenes: {} }, { ...sdk, scenes: {} })
 }
 
@@ -55,7 +61,7 @@ describe('team golden: Garagem artifact', () => {
 
   it('builds compact_hatch with the same scene hash as the page, in every state', () => {
     const sdk = recordSdkVehicle('compact_hatch', golden.seed)
-    if (Z_FIGHTING_FIXES.has('compact_hatch')) expect(objectsOf(sdk)).toEqual(pageObjectsOf(golden))
+    if (Z_FIGHTING_FIXES.has('compact_hatch')) expect(objectsOf(sdk)).toEqual(pageObjectsOf(golden, 'compact_hatch'))
     else expect(diffGolden({ ...golden, events: [] }, { ...sdk, events: [] })).toEqual([])
   })
 

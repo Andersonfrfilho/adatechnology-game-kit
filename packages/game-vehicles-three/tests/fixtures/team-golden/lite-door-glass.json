@@ -1,27 +1,27 @@
 {
  "hatch:lite": {
-  "triangles": 19839,
+  "triangles": 21015,
   "drawCalls": 6,
   "classes": {
    "paint": {
-    "vertices": 26700,
-    "indices": 26736,
-    "hash": "c5eeca66"
+    "vertices": 27846,
+    "indices": 27882,
+    "hash": "d0115371"
    },
    "trim": {
-    "vertices": 12864,
-    "indices": 19242,
-    "hash": "43ba8c1"
+    "vertices": 14744,
+    "indices": 21624,
+    "hash": "627008d2"
    },
    "metal": {
     "vertices": 3513,
     "indices": 7761,
-    "hash": "8ecca086"
+    "hash": "86bd7876"
    },
    "glass": {
     "vertices": 1854,
     "indices": 2616,
-    "hash": "31e9ce5"
+    "hash": "f7479fdf"
    },
    "light": {
     "vertices": 1938,
@@ -267,11 +267,11 @@
     "min": [
      -0.6759,
      1.0519,
-     0.0738
+     0.0694
     ],
     "max": [
      0.6759,
-     1.4639,
+     1.4558,
      0.7714
     ]
    },
@@ -287,7 +287,7 @@
     ],
     "max": [
      0.6676,
-     1.3496,
+     1.3495,
      -1.4251
     ]
    },
@@ -438,28 +438,28 @@
   ]
  },
  "seda:lite": {
-  "triangles": 19678,
+  "triangles": 21070,
   "drawCalls": 6,
   "classes": {
    "paint": {
-    "vertices": 27441,
-    "indices": 27465,
-    "hash": "294cfea6"
+    "vertices": 29043,
+    "indices": 29067,
+    "hash": "8766d609"
    },
    "trim": {
-    "vertices": 12814,
-    "indices": 18870,
-    "hash": "e79d98a1"
+    "vertices": 14830,
+    "indices": 21444,
+    "hash": "b0cdfb41"
    },
    "metal": {
     "vertices": 3888,
     "indices": 7893,
-    "hash": "a320c5f4"
+    "hash": "fe2fce5c"
    },
    "glass": {
     "vertices": 1302,
     "indices": 2064,
-    "hash": "6576c166"
+    "hash": "89a12b8b"
    },
    "light": {
     "vertices": 1922,
@@ -673,11 +673,11 @@
     "min": [
      -0.6842,
      1.0291,
-     0.0597
+     0.0559
     ],
     "max": [
      0.6842,
-     1.4457,
+     1.4375,
      0.8525
     ]
    },
@@ -693,8 +693,8 @@
     ],
     "max": [
      0.6831,
-     1.3833,
-     -1.1195
+     1.3746,
+     -1.1148
     ]
    },
    {
@@ -844,18 +844,18 @@
   ]
  },
  "picape:lite": {
-  "triangles": 17555,
+  "triangles": 18261,
   "drawCalls": 6,
   "classes": {
    "paint": {
-    "vertices": 23493,
-    "indices": 23529,
-    "hash": "7ba4ad14"
+    "vertices": 24141,
+    "indices": 24177,
+    "hash": "2defbd6c"
    },
    "trim": {
-    "vertices": 12068,
-    "indices": 17592,
-    "hash": "81731ec4"
+    "vertices": 13004,
+    "indices": 19062,
+    "hash": "db99acfa"
    },
    "metal": {
     "vertices": 3672,
@@ -865,7 +865,7 @@
    "glass": {
     "vertices": 1302,
     "indices": 2064,
-    "hash": "9e2c0814"
+    "hash": "5b26a28b"
    },
    "light": {
     "vertices": 702,
@@ -1079,11 +1079,11 @@
     "min": [
      -0.786,
      1.2588,
-     0.6212
+     0.6191
     ],
     "max": [
      0.786,
-     1.7696,
+     1.7668,
      1.2756
     ]
    },
@@ -1464,18 +1464,18 @@
   ]
  },
  "suv:lite": {
-  "triangles": 18112,
+  "triangles": 18829,
   "drawCalls": 6,
   "classes": {
    "paint": {
-    "vertices": 22746,
-    "indices": 22770,
-    "hash": "77956a52"
+    "vertices": 23487,
+    "indices": 23511,
+    "hash": "b77cc8c8"
    },
    "trim": {
-    "vertices": 13978,
-    "indices": 20118,
-    "hash": "d41898d9"
+    "vertices": 14854,
+    "indices": 21528,
+    "hash": "91c6983f"
    },
    "metal": {
     "vertices": 3202,
@@ -1485,7 +1485,7 @@
    "glass": {
     "vertices": 1854,
     "indices": 2616,
-    "hash": "2fbdcc2f"
+    "hash": "231de9cc"
    },
    "light": {
     "vertices": 750,
@@ -1731,11 +1731,11 @@
     "min": [
      -0.7735,
      1.2763,
-     0.5545
+     0.5518
     ],
     "max": [
      0.7735,
-     1.7373,
+     1.7332,
      1.2117
     ]
    },
@@ -1751,8 +1751,8 @@
     ],
     "max": [
      0.772,
-     1.6466,
-     -2.0587
+     1.6463,
+     -2.0579
     ]
    },
    {
@@ -1902,7 +1902,7 @@
   ]
  },
  "van:lite": {
-  "triangles": 15900,
+  "triangles": 16212,
   "drawCalls": 6,
   "classes": {
    "paint": {
@@ -1911,9 +1911,9 @@
     "hash": "dfd56970"
    },
    "trim": {
-    "vertices": 10288,
-    "indices": 15300,
-    "hash": "8ed4d81f"
+    "vertices": 11224,
+    "indices": 16236,
+    "hash": "4be82487"
    },
    "metal": {
     "vertices": 2176,
@@ -2228,8 +2228,8 @@
   ]
  },
  "hatch:high": {
-  "triangles": 191116,
-  "drawCalls": 354,
+  "triangles": 201895,
+  "drawCalls": 355,
   "damageables": [
    {
     "material": "metal",
@@ -2463,11 +2463,11 @@
     "min": [
      -0.6759,
      1.0519,
-     0.0734
+     0.069
     ],
     "max": [
      0.6759,
-     1.4639,
+     1.4558,
      0.771
     ]
    },
@@ -2483,7 +2483,7 @@
     ],
     "max": [
      0.6676,
-     1.3496,
+     1.3495,
      -1.4255
     ]
    },
