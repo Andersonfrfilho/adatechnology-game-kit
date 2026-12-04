@@ -94,3 +94,70 @@ Legenda: 🔧 em andamento · 🟡 mergeado, falta o dono conferir na sala · �
 - [ ] ⏳ Beber água com a mão: não aparece água na mão.
 - [ ] ⏳ Chuveiro: ao desligar, o registro gira para o lado certo e a mão gira para o lado errado.
 - [ ] ⏳ Shampoo na mão debaixo do chuveiro: o E não oferece usar o shampoo. Vale para todo item que tem uso no lugar onde o jogador está (oferecer a ação de contexto).
+
+## 8. Sala da casa completa (`?area=house_complete`, validação do dono em 2026-12-04)
+
+Pedido do dono: **testes que achem cada classe de defeito no catálogo inteiro**, para não precisar conferir item por item. Cada grupo abaixo fecha com uma guarda de catálogo no CI (não só o item citado) e print da sala.
+
+### 8.1 Interação que falta (o U/E não oferece a ação)
+- [ ] ⏳ Penteadeira: as gavetas não abrem, nem com U.
+- [ ] ⏳ Escrivaninha: sem interação.
+- [ ] ⏳ Caixa térmica: ao tentar abrir, o personagem vai para a frente e nada acontece.
+- [ ] ⏳ Caixa de correio: abre, mas não deixa pegar as cartas que estão dentro.
+- [ ] ⏳ Roupas: U não oferece vestir nem trocar de roupa.
+- [ ] ⏳ Fogareiro: não acende.
+- [ ] ⏳ Fonte: sem interação.
+- [ ] ⏳ Mesa e bancada gourmet: não interagem.
+- [ ] ⏳ Sauna: a ação de sentar atravessa a porta em vez de abri-la.
+
+### 8.2 Espelho, vidro e quadro
+- [ ] ⏳ Espelhos (penteadeira, espelho de chão e os demais) não refletem.
+- [ ] ⏳ Espelho da penteadeira não quebra com tiro.
+- [ ] ⏳ Espelho de chão: o vidro quebra e depois volta; a moldura de madeira não sofre nada (`Screenshot_20261203_234842.png`).
+- [ ] ⏳ Quadros (todos): quebram em pedaços brancos, depois voltam inteiros e se separam da madeira.
+
+### 8.3 Destruição: o que fica no ar ou não cai
+- [ ] ⏳ Mesa de jantar redonda: quebrei a base e o tampo não caiu (`Screenshot_20261203_234656.png`).
+- [ ] ⏳ Banheiro externo explodido: um pedaço de madeira fica no ar (`Screenshot_20261203_235754.png`).
+- [ ] ⏳ Árvore pequena flutuando (`Screenshot_20261204_000514.png`).
+- [ ] ⏳ Ar-condicionado de parede flutuando no céu.
+
+### 8.4 Destruição que não acontece ou sai errada
+- [ ] ⏳ Banheiro externo: explodir não quebra nem pega fogo (`Screenshot_20261203_235530.png`).
+- [ ] ⏳ Poço: explodir não faz nada (`Screenshot_20261203_235614.png`).
+- [ ] ⏳ Fogão a lenha: nem tiro nem explosão fazem nada.
+- [ ] ⏳ Fogareiro: não se destrói.
+- [ ] ⏳ Lareira: se destrói de forma errada; explodida fica horrível (`Screenshot_20261203_235459.png`).
+- [ ] ⏳ Churrasqueira: o tiro gera polígonos grandes com furos pequenos; explodida quebra por completo de uma vez (`Screenshot_20261203_235948.png`).
+- [ ] ⏳ Cesto de roupa: o tiro vira polígonos retangulares e ele não se destrói (`Screenshot_20261204_000238.png`).
+- [ ] ⏳ Caixa d'água: não se destrói direito (`Screenshot_20261204_000757.png`).
+- [ ] ⏳ Fonte: quebra errado.
+- [ ] ⏳ Tapete: o tiro desfaz o tapete em pedaços (tecido não deveria se despedaçar).
+- [ ] ⏳ Mesa de camping: o tiro deixa uma faixa cinza na superfície.
+- [ ] ⏳ Mesa e bancada gourmet: não quebram.
+
+### 8.5 Fogo e fumaça fora do SDK
+- [ ] ⏳ Fogueira, lareira e churrasqueira: fogo e fumaça fora do padrão 3D do SDK de efeitos (devem usar o mesmo fogo do `game-vfx`, variando por material).
+
+### 8.6 Peça fora do SDK, repetida ou que nem devia estar na sala
+- [ ] ⏳ Carro, carro pequeno e moto da sala feitos fora do SDK de veículos: tirar da sala (o veículo vem do `game-vehicles-fleet`).
+- [ ] ⏳ Bicicleta fora do SDK: remover e usar a do SDK.
+- [ ] ⏳ Árvores, plantas e arbustos locais: eliminar os que não são do SDK de plantas e trazer do `game-vegetation-species`; depois melhorar o desenho.
+- [ ] ⏳ Edícula: não devia existir aqui. Edícula é um cômodo da casa, e o que está na sala está totalmente errado.
+- [ ] ⏳ Móveis repetidos na sala: mesa de escritório e mesa de escritório grande, estante de livros e mesa de jantar aparecem mais de uma vez.
+- [ ] ⏳ Piscina repetida.
+- [ ] ⏳ Mesa externa com o mesmo desenho de todas as outras mesas; mesa e bancada gourmet com estilo totalmente diferente do resto.
+
+### 8.7 Modelo errado (forma, profundidade)
+- [ ] ⏳ Piscina totalmente errada (`Screenshot_20261204_000826.png`).
+- [ ] ⏳ Banheira sem profundidade (`Screenshot_20261204_000954.png`).
+- [ ] ⏳ Escorregador virado para dentro (`Screenshot_20261204_001408.png`).
+- [ ] ⏳ Caixote é uma caixa lisa.
+- [ ] ⏳ Deque horrível.
+
+### 8.8 Log e desempenho (`test-room-log (4).ndjson`)
+- [ ] ⏳ Física criando energia (invariante `kit_energy`): a regra `goOverIfBalanced` deu 0,26 J à churrasqueira (`bbq_136`), cuja queda valia 0,0002 J; a regra `topple` deu 0,068 J a um destroço (`debris#256`), cuja queda valia 0,059 J.
+- [ ] ⏳ Sala a 35 fps de mediana, com mínimo de 3 fps (354 segundos medidos); o tempo vai para `room.simulate`.
+- [ ] ⏳ Lag na abertura da sala (`test-room-log (3).ndjson`, t = 12–14 s): 5 quadros de 0,7 a 1,9 s, todos em `room.render`/`render.main`, enquanto as áreas carregam (clima, veículos, multidão). Provável compilação de shader no primeiro desenho de cada área; aquecer antes de mostrar.
+- [ ] ⏳ Lag em toda a sessão (3): mediana de 52 fps, mas 45 de 170 segundos abaixo de 30 fps; o tempo vai para `room.simulate`.
+- [ ] ⏳ Travada no Carl Gustaf (`test-room-log (4).ndjson`, t = 976,7 s): um disparo quebra muitos objetos no mesmo quadro (despensa em 19 pedaços por peça, casinha em 22 a 24, churrasqueira em 45, sacos de lixo, guarda-roupa). Daí vêm quadros de 300 a 510 ms em `room.simulate`. A fratura de muitos objetos tem de ser espalhada por vários quadros, sem perder pedaço.
