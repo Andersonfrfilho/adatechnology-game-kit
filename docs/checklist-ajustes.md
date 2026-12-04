@@ -45,7 +45,7 @@ Legenda: 🔧 em andamento · 🟡 mergeado, falta o dono conferir na sala · �
 - [ ] 🔧 Vidro traseiro curvado errado; para-brisa da frente com partes transparentes e borrachas cruzando o vidro. Limpador cruzando o vidro corrigido no #764; vidro traseiro ainda não confirmado.
 - [ ] ⏳ Porta-malas com uma peça no meio do vão.
 - [ ] 🔧 Rodas aparecendo dentro, no banco de trás. Em andamento (banco traseiro/engate, PR próprio).
-- [ ] ⏳ Para-choque traseiro oco, mostrando a lateral.
+- [ ] ⏳ Capô e para-choque traseiro: não são ocos, mas deixam fresta entre as peças e dá para ver através do carro (o dono corrigiu a descrição em 2026-12-03).
 - [ ] ⏳ Antena do rádio solta no ar.
 - [ ] 🔧 Engate e peças do para-choque traseiro mal encaixados. Em andamento (banco traseiro/engate, PR próprio).
 - [ ] ⏳ Carro na sala (main de 2026-12-03, depois do #767): a porta lateral não abre e os tiros atravessam o carro. Ponto novo, achado pelo dono ao testar a main atualizada.
