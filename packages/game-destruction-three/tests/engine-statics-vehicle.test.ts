@@ -61,6 +61,17 @@ describe("a parked car's bodies in the engine's fixed world", () => {
     expect(idsOf()).toEqual(first)
   })
 
+  it('a part that went from the list gives its body back, a car piece and a plain part alike', () => {
+    const { world, calls } = fakeWorld()
+    const statics = new EngineStatics(world, MATERIAL)
+    statics.lay(new Map([['wall', [solid('a', 0), solid('b', 1)]], ['car', car()]]))
+    calls.length = 0
+    statics.lay(new Map([['wall', [solid('a', 0)]], ['car', car().filter((part) => part.key !== 'door')]]))
+    expect(calls).toEqual(['remove', 'remove'])
+    expect([...statics.bodies.get('wall')!.held.keys()]).toEqual(['a'])
+    expect(statics.bodies.get('car')!.held.has('door')).toBe(false)
+  })
+
   it('a piece that stops being a car piece (no stand-in boxes left) is made again on the fixed layer', () => {
     const { world, calls, layers } = fakeWorld()
     const statics = new EngineStatics(world, MATERIAL)

@@ -66,7 +66,7 @@ export const LAYERS: readonly Layer[] = ['static', 'debris', 'prop', 'character'
  * and neither shoves nor is shoved by a loose piece, a person or a car, which the host keeps deciding for itself (it is stepped on and kicked by the host's own rule).
  *
  * A vehicle is two shapes, as GTA V, Frostbite and BeamNG keep it: its hull (`vehicle`, hundreds of convex pieces) meets the fixed world, people, props and other hulls, and
- * what flies off a blast meets a few boxes in its place. `vehicleProxy` is those boxes on a vehicle the engine moves (a kinematic body that follows the hull): it meets
+ * what flies off a blast meets a few boxes in its place. `vehicleProxy` is those boxes on a vehicle the engine moves (a body every dynamic `vehicle` body gets, with the hull's mass, driven after it by velocity): it meets
  * `debris` only (a part that came off a car is `debris` too), never a hull (it would shove another car with no give). `vehicleStandIn` is the same boxes on a vehicle the
  * host holds still (a parked or burnt car whose drawn pieces are fixed bodies): it meets another vehicle's hull, `debris` and `rubble`. `vehiclePiece` is a fixed drawn
  * piece of such a car: people, props and corpses stand and lie on it as on the fixed world, and nothing that flies off a blast nor any hull reads it. `debris` meets no
@@ -545,7 +545,7 @@ export interface PhysicsWorld {
   moveKinematic(id: BodyId, position: Vec3, rotation: Quat, dt: number): void
   addImpulse(id: BodyId, impulse: Vec3, point?: Vec3): void
   isSleeping(id: BodyId): boolean
-  /** The ids of the awake rigid bodies in one crossing, into `out` (its length is set to the count; reused); returns the count. */
+  /** The ids of the awake rigid bodies in one crossing, into `out` (its length is set to the count; reused); returns the count. A hull's stand-in body is one of them. */
   readActiveBodies(out: BodyId[]): number
   wake(id: BodyId): void
   /** Keeps an awake body awake: its sleep timer starts again, nothing else about it changes (its pose and the contacts the engine keeps for it stay). */

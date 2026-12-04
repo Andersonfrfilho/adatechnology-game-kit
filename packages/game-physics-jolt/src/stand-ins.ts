@@ -11,6 +11,12 @@ export interface StandIn {
   id(): BodyId | undefined
   /** The boxes in the hull's frame; none, the hull's bounding box. */
   setBoxes(boxes: readonly StandInBox[]): void
+  /** Makes the body now (at the hull's making, so a body limit is met by the call that made the hull, and a saved state has it from the start). */
+  make(): void
+  /** The hull took a new shape: its bounding box (the boxes while none are named) and its mass. */
+  refit(fallback: readonly StandInBox[]): void
+  /** The world was put back to a saved state: no last step to guess the next one from. */
+  reset(): void
   /** Before a fixed step of `h`. */
   step(h: number): void
   /** Takes the body out of the world. */
@@ -33,6 +39,8 @@ const CATCH_UP_TURN = 0.06
 const HELD = 0.05
 /** How far (m) off the hull a free step leaves the boxes at most (the guess of a turning hull's path): further, something held them. */
 const DRIFT = 0.02
+/** How fast (m/s) no hull goes: a hull that moved further than this in a step was put there (a reset), and its boxes go along at once. */
+const JUMP_SPEED = 150
 
 const addCapped = (to: [number, number, number], add: readonly number[], cap: number): void => {
   const length = Math.hypot(add[0]!, add[1]!, add[2]!)
@@ -113,7 +121,8 @@ const velocityBetween = (from: Float64Array, to: Float64Array, h: number, linear
  * the last), so it meets what it meets with the hull's own speed and mass; a piece it cannot push holds it back for that step, and it comes back to the hull slowly.
  * While the hull sleeps the boxes stand still on it. New boxes (a rollover, a lost wheel) give the body a new shape.
  */
-export const createStandIn = (world: StandInWorld, chassis: BodyId, fallback: readonly StandInBox[], user: number): StandIn => {
+export const createStandIn = (world: StandInWorld, chassis: BodyId, first: readonly StandInBox[], user: number): StandIn => {
+  let fallback = first
   let boxes: readonly StandInBox[] = []
   const pose = new Float64Array(7)
   /** The hull's pose at the start of the last step, and at which step: a pose from further back is no measure of its speed. */
@@ -145,26 +154,48 @@ export const createStandIn = (world: StandInWorld, chassis: BodyId, fallback: re
   let wasFresh = true
 
   const reshape = (): void => {
+    if (body !== undefined && !world.has(body)) {
+      body = undefined
+      shaped = undefined
+    }
     const now = boxes.length > 0 ? boxes : fallback
     if (now === shaped) return
-    shaped = now
     if (now.length === 0) {
       if (body !== undefined) world.removeBody(body)
       body = undefined
+      shaped = now
       return
     }
-    if (body !== undefined) return world.setShape(body, shapeOf(now))
+    if (body !== undefined) {
+      world.setShape(body, shapeOf(now), { mass: world.massOf(chassis) })
+      shaped = now
+      return
+    }
     world.readPose(chassis, pose, 0)
     body = world.createBody({
       shape: shapeOf(now), motion: 'dynamic', mass: world.massOf(chassis), centreAtOrigin: true, gravityFactor: 0, linearDamping: 0, angularDamping: 0, layer: 'vehicleProxy', user, sleeping: world.isSleeping(chassis),
       position: [pose[0]!, pose[1]!, pose[2]!], rotation: [pose[3]!, pose[4]!, pose[5]!, pose[6]!],
     })
+    shaped = now
   }
 
   return {
     id: () => body,
     setBoxes: (named) => {
       boxes = named
+    },
+    make: reshape,
+    refit: (box) => {
+      fallback = box
+      // the same boxes with a new mass: the shape is given again with it
+      if (boxes.length > 0) shaped = undefined
+      if (world.has(chassis)) reshape()
+    },
+    reset: () => {
+      lastStep = -2
+      isResting = false
+      wasFresh = true
+      commanded.fill(0)
     },
     step: (h) => {
     step++
@@ -198,6 +229,13 @@ export const createStandIn = (world: StandInWorld, chassis: BodyId, fallback: re
       return
     }
     isResting = false
+    // a hull put somewhere else while awake takes its boxes along at once, as one asleep does
+    if (lastStep === step - 1 && Math.hypot(pose[0]! - last[0]!, pose[1]! - last[1]!, pose[2]! - last[2]!) > JUMP_SPEED * h) {
+      world.setPose(body, [pose[0]!, pose[1]!, pose[2]!], [pose[3]!, pose[4]!, pose[5]!, pose[6]!], false)
+      world.setVelocity(body, STILL, STILL)
+      commanded.fill(0)
+      lastStep = -2
+    }
     // one step like the last: the first step after a rest (or a new body) has no last step, so the boxes go where the hull is
     const isFresh = lastStep !== step - 1
     if (isFresh) next.set(pose)

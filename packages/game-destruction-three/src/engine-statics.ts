@@ -215,7 +215,8 @@ export class EngineStatics {
     const next = this.named(f.solids)
     for (const [key, h] of f.held) {
       // a part that is now of another kind (a car's piece once it has no stand-in boxes, so the fixed world again) is on another layer: a body of its own
-      if (next.get(key)?.vehicle === h.solid.vehicle) continue
+      const now = next.get(key)
+      if (now !== undefined && now.vehicle === h.solid.vehicle) continue
       this.release(h, f.settled)
       f.held.delete(key)
     }

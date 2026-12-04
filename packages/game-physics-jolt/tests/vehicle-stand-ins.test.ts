@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import type { BodyId, PhysicsWorld, Vec3, VehicleDesc, WheelDesc } from '@adatechnology/game-physics'
 
+import { BodyLimitError } from '@adatechnology/game-physics'
 import { createJoltEngine } from '../src/index'
+import type { JoltWorld } from '../src/index'
 import { ground } from './scenes'
 
 /**
@@ -40,6 +42,67 @@ describe('every hull the engine makes has stand-in boxes that debris meets', () 
     expect(standIn).toBeDefined()
     world.removeBody(hull)
     expect(world.has(standIn!)).toBe(false)
+    world.dispose()
+  })
+})
+
+describe('the stand-in boxes keep to their hull', () => {
+  const setUp = async (maxBodies?: number): Promise<{ world: JoltWorld; hull: BodyId; standIn: BodyId }> => {
+    const world = (await createJoltEngine()).createWorld({ fixedStep: 1 / 60, ...(maxBodies ? { maxBodies } : {}) }) as JoltWorld
+    ground(world, 40)
+    const hull = world.createBody({ ...CHASSIS, position: [0, 5, 0], layer: 'vehicle', gravityFactor: 0, linearVelocity: [6, 0, 0] })
+    return { world, hull, standIn: world.standInOf!(hull)! }
+  }
+  const distance = (world: PhysicsWorld, a: BodyId, b: BodyId): number => {
+    const p = new Float64Array(14)
+    world.readPose(a, p, 0)
+    world.readPose(b, p, 7)
+    return Math.hypot(p[0]! - p[7]!, p[1]! - p[8]!, p[2]! - p[9]!)
+  }
+  const speedOf = (world: PhysicsWorld, id: BodyId): number => {
+    const v = new Float64Array(6)
+    world.readVelocity(id, v, 0)
+    return Math.hypot(v[0]!, v[1]!, v[2]!)
+  }
+
+  it('the body is there from the hull\'s making, and a body limit met by it takes the hull back out', async () => {
+    const { world, standIn } = await setUp()
+    expect(world.has(standIn)).toBe(true)
+    world.dispose()
+    const full = (await createJoltEngine()).createWorld({ fixedStep: 1 / 60, maxBodies: 2 }) as JoltWorld
+    ground(full, 40)
+    expect(() => full.createBody({ ...CHASSIS, layer: 'vehicle' })).toThrow(BodyLimitError)
+    expect(full.bodies.size).toBe(1)
+    full.dispose()
+  })
+
+  it('a hull put far away while awake takes its boxes along at once', async () => {
+    const { world, hull, standIn } = await setUp()
+    for (let i = 0; i < 10; i++) world.stepFixed(1 / 60)
+    world.setPose(hull, [60, 5, 0], [0, 0, 0, 1], true)
+    for (let i = 0; i < 2; i++) world.stepFixed(1 / 60)
+    expect(distance(world, hull, standIn)).toBeLessThan(0.3)
+    world.dispose()
+  })
+
+  it('put back to a saved state, the boxes guess no step from before it', async () => {
+    const { world, hull, standIn } = await setUp()
+    for (let i = 0; i < 30; i++) world.stepFixed(1 / 60)
+    const saved = world.saveState()
+    for (let i = 0; i < 5; i++) world.stepFixed(1 / 60)
+    expect(world.restoreState(saved)).toBe(true)
+    world.stepFixed(1 / 60)
+    expect(speedOf(world, standIn)).toBeLessThan(12)
+    expect(distance(world, hull, standIn)).toBeLessThan(0.3)
+    world.dispose()
+  })
+
+  it('a hull given a new shape gives its boxes its new bounding box', async () => {
+    const { world, hull, standIn } = await setUp()
+    world.stepFixed(1 / 60)
+    world.setShape(hull, { kind: 'box', half: [0.4, 0.3, 1] })
+    const extent = world.bodies.get(standIn)!.body.GetShape().GetLocalBounds().GetExtent()
+    expect([extent.GetX(), extent.GetY(), extent.GetZ()].map((x) => Math.round(x * 100) / 100)).toEqual([0.4, 0.3, 1])
     world.dispose()
   })
 })

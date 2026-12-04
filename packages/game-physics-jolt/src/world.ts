@@ -63,6 +63,14 @@ import { readContacts, watchContacts } from './watched-contacts'
 
 const NO_HIT = (): void => undefined
 
+/** The box around a body's shape, in its frame: a hull's stand-in until its host names the boxes. */
+const boundsBoxOf = (body: JoltNS.Body): readonly StandInBox[] => {
+  const bounds = body.GetShape().GetLocalBounds()
+  const centre = bounds.GetCenter()
+  const extent = bounds.GetExtent()
+  return [{ center: [centre.GetX(), centre.GetY(), centre.GetZ()], half: [extent.GetX(), extent.GetY(), extent.GetZ()], rotation: [0, 0, 0, 1] }]
+}
+
 /**
  * The kit's physics contract over one Jolt `PhysicsSystem`. Its fields without `private` are the adapter's own: the files beside this one (contacts, friction,
  * joints, vehicles, queries, state) work on them; nothing outside the package does.
@@ -349,13 +357,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     if (desc.continuous && desc.motion === 'dynamic') this.sweepers.set(key, true)
     const sleeper = earlySleeperOf(desc, body.GetShape().GetLocalBounds().GetExtent().Length())
     if (sleeper) this.earlySleepers.set(key, sleeper)
-    if (desc.layer === 'vehicle' && desc.motion === 'dynamic') {
-      const bounds = body.GetShape().GetLocalBounds()
-      const centre = bounds.GetCenter()
-      const extent = bounds.GetExtent()
-      const box = { center: [centre.GetX(), centre.GetY(), centre.GetZ()], half: [extent.GetX(), extent.GetY(), extent.GetZ()], rotation: [0, 0, 0, 1] } as const
-      this.standIns.set(key, createStandIn(this, key as BodyId, [box], desc.user))
-    }
+    if (desc.layer === 'vehicle' && desc.motion === 'dynamic') this.standIns.set(key, createStandIn(this, key as BodyId, boundsBoxOf(body), desc.user))
     const mp = desc.motion === 'dynamic' ? body.GetMotionProperties().GetInverseMass() : 0
     const entry: BodyEntry = {
       body,
@@ -394,7 +396,18 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     const key = this.register(desc, body)
     if (hulls) this.hulls.set(key, hulls)
     this.bi.AddBody(body.GetID(), desc.sleeping || desc.motion === 'static' ? this.J.EActivation_DontActivate : this.J.EActivation_Activate)
+    this.makeStandIns([key])
     return key
+  }
+
+  /** The stand-in bodies of hulls just added: a body limit met here takes the hulls back out, so no hull is left without its boxes. */
+  private makeStandIns(keys: readonly BodyId[]): void {
+    try {
+      for (const key of keys) this.standIns.get(key)?.make()
+    } catch (error) {
+      for (const key of keys) this.removeBody(key)
+      throw error
+    }
   }
 
   createBodies(descs: readonly BodyDesc[]): BodyId[] {
@@ -432,6 +445,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.bi.AddBodiesFinalize(ref, descs.length, state, J.EActivation_DontActivate)
     J.destroy(ids)
     for (let i = 0; i < descs.length; i++) if (!descs[i].sleeping && descs[i].motion !== 'static') this.bi.ActivateBody(this.entry(out[i]).id)
+    this.makeStandIns(out)
     return out
   }
 
@@ -514,6 +528,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.bi.SetShape(e.id, made, dynamic && !kit, this.J.EActivation_Activate)
     if (kit) this.putMass(e, made, kit)
     made.Release()
+    this.standIns.get(id)?.refit(boundsBoxOf(e.body))
   }
 
   updateHeights(id: BodyId, region: HeightRegion, heights: ArrayLike<number>): boolean {
@@ -845,6 +860,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
 
   setChildShape(id: BodyId, child: number, shape: ShapeDesc | null, pose?: { readonly position: Vec3; readonly rotation?: Quat }): void {
     setChildShape(this, id, child, shape, pose)
+    this.standIns.get(id)?.refit(boundsBoxOf(this.entry(id).body))
   }
 
   setMassProperties(id: BodyId, properties: MassProperties): void {
@@ -1001,7 +1017,9 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   }
 
   restoreState(data: Uint8Array): boolean {
-    return restoreState(this, data)
+    if (!restoreState(this, data)) return false
+    for (const standIn of this.standIns.values()) standIn.reset()
+    return true
   }
 
   /** The whole wasm heap (bytes): fixed in this build, shared by every world. */
