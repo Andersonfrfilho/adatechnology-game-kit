@@ -1,4 +1,6 @@
 import { quat, quatFromEuler, toWorld } from './math'
+import type { ProxyBox } from '@adatechnology/game-contracts'
+
 import type { DestructibleImpl, DestructibleSpec, HostedSolid, ObjectState, PartSpec, Quat, Vec3 } from './types'
 
 export type { HostedSolid } from './types'
@@ -50,14 +52,15 @@ const isSamePose = ({ known, position, rotation }: PlacedPose): boolean =>
  * The drawn pieces of a hosted body (`DestructibleImpl.colliders`, in its frame) as the world holds them: each box placed with the body, the triangles of a piece carried along.
  * A piece the impl hands back unchanged at the same place gives back the solid made of it last time, so an engine finds it unchanged by identity (`EngineStatics`).
  */
-export const hostedPieces = (pieces: ReturnType<NonNullable<DestructibleImpl['colliders']>>, pose: Pick<HostedPose, 'position' | 'rotation'>): HostedSolid[] =>
+export const hostedPieces = (pieces: ReturnType<NonNullable<DestructibleImpl['colliders']>>, pose: Pick<HostedPose, 'position' | 'rotation'>, vehicle = false): HostedSolid[] =>
   pieces.map((piece, index) => {
     const known = placedPieces.get(piece)
     const p = pose.position, q = pose.rotation
     // a keyless piece is named by its index, so it is the same solid only at the same index
     const isSamePlace = known !== undefined && (piece.key !== undefined || known.index === index) && isSamePose({ known, position: p, rotation: q })
     if (known && isSamePlace) return known.solid
-    const solid = placedPiece(piece, index, pose)
+    const placed = placedPiece(piece, index, pose)
+    const solid: HostedSolid = vehicle ? { ...placed, vehicle: 'piece' } : placed
     placedPieces.set(piece, { position: [p[0], p[1], p[2]], rotation: [q[0], q[1], q[2], q[3]], index, solid })
     return solid
   })
@@ -74,3 +77,10 @@ const placedPiece = (piece: DrawnPiece, index: number, pose: Pick<HostedPose, 'p
   }
   return { ...base, mesh: { vertices: piece.mesh.vertices, indices: piece.mesh.indices, frame } }
 }
+
+/**
+ * The proxy boxes of a vehicle's body (`DestructibleImpl.proxy`, in its frame) placed with the body, as solids that stand in for its pieces (`HostedSolid.vehicle`
+ * `standIn`): what another vehicle's hull and what flies off a blast meet. Keyed `standIn:<n>`, so an engine finds a box that did not move unchanged.
+ */
+export const hostedStandIns = (boxes: readonly ProxyBox[], pose: Pick<HostedPose, 'position' | 'rotation'>): HostedSolid[] =>
+  boxes.map((box, index) => ({ center: toWorld(pose.position, pose.rotation, box.center), half: box.half, rotation: quat.mul(pose.rotation, box.rotation), key: `standIn:${index}`, vehicle: 'standIn' }))

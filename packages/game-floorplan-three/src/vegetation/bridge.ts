@@ -3,6 +3,7 @@ import type * as THREE_NS from 'three';
 import type { LotColliderData } from '@adatechnology/game-vegetation';
 import { isMesh } from '@adatechnology/game-shapes-three';
 import type { HouseItem, Kernel, KernelVegetationBridge, Mount, Shared, VegetationContext } from '../kernel-types.js';
+import { houseVegetationMaps } from './house-species.js';
 
 /** The radius a species' crown is measured at is taken this much larger: the lot's level of detail draws it a little apart from the measured one. */
 const PLANT_RADIUS_MARGIN = 1.08;
@@ -13,14 +14,7 @@ export function installVegetationBridge(K: Kernel, shared: Shared): void {
   const seedKey = (id: unknown): unknown => K.seedKey(id);
   const { THREE, SEED, rngString } = K;
   // ---------- R39: vegetation from the game-vegetation package (cfg.vegetation): one merged mesh per group (wood, foliage, flowers), wind and bending around the player ----------
-  const VEG_POT = ['potted_areca', 'potted_snake_plant', 'potted_fern'], VEG_CACTUS: Record<string, string> = { cactus_mandacaru: 'mandacaru', cactus_palm: 'prickly_pear', cactus_crown: 'crown_cactus', cactus_xique: 'xique_xique', cactus_pot: 'potted_cactus' };
-  const VEG_MAP: Record<string, string[]> = {
-    tree_small: ['guava_tree', 'lemon_tree', 'pitanga_bush_tree'], tree_large: ['mango_tree', 'oak_like'], fruit_tree: ['mango_tree', 'avocado_tree', 'lemon_tree', 'jabuticaba_tree'], palm_tree: ['coconut_palm'],
-    shrub: ['generic_round_shrub'], flowering_shrub: ['hibiscus_shrub', 'azalea', 'croton'], floor_plant_tall: VEG_POT, floor_plant: VEG_POT, outdoor_pot: VEG_POT, floor_plant_low: ['potted_succulents', 'potted_cactus'], table_plant: ['potted_succulents', 'potted_cactus'],
-    clump: ['lawn_tuft'], banana_plant: ['banana_with_bunch'], ipe_tree: ['yellow_ipe', 'pink_ipe'], climber: ['bougainvillea_vine', 'ivy'], hedge: ['boxwood_hedge', 'ixora_hedge'],
-  };
-  for (const k of Object.keys(VEG_CACTUS)) VEG_MAP[k] = [VEG_CACTUS[k]];
-  const VEG_PLANTER: Record<string, string[]> = { planter_bed: ['rose_bush_red', 'rose_bush_pink', 'rose_bush_white', 'marigold', 'periwinkle_pink', 'periwinkle_white', 'daisy'], planter_bed_small: ['rose_bush_red', 'marigold', 'periwinkle_pink', 'daisy'], garden_bed: ['lawn_tuft', 'wild_flowers'] };
+  const { VEG_POT, VEG_CACTUS, VEG_MAP, VEG_PLANTER } = houseVegetationMaps();
   // plan item -> plan positions (returns true if the vegetation took care of the item; false lets the old builder draw)
   function vegItem(m: HouseItem, M: Mount, group: string): boolean {
     const V: VegetationContext | null = shared.ctx.veg; if (!V) return false; const ids = VEG_MAP[m.type], can = VEG_PLANTER[m.type]; if (!ids && !can) return false;

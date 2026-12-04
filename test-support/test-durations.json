@@ -81,6 +81,7 @@
     "tests/gutter-close-faces.test.ts": 2.9,
     "tests/hold.test.ts": 0,
     "tests/hollow-catalogue.test.ts": 1.8,
+    "tests/house-catalogue.test.ts": 0.1,
     "tests/house-queues.test.ts": 0,
     "tests/house-room-fixes.test.ts": 0,
     "tests/house-switch-release.test.ts": 30.2,

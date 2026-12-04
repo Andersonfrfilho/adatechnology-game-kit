@@ -250,8 +250,8 @@ const NO_PROGRESS = 0.75
 const WAY_STEP_MIN = 0.02
 const WAY_STEP_MAX = 0.1
 
-/** What a piece of debris can be made inside: the fixed things and the debris cut beside it (it meets nothing else, layer `rubble`). */
-const BORN_INSIDE = { layers: ['static', 'rubble'] } as const
+/** What a piece of debris can be made inside: the fixed things (a parked car's stand-in boxes too) and the debris cut beside it (it meets nothing else, layer `rubble`). */
+const BORN_INSIDE = { layers: ['static', 'rubble', 'vehicleStandIn'] } as const
 /** What a round can strike that the destruction world does not hold: the debris (`debrisOnRay`). */
 const DEBRIS_ONLY = { layers: ['rubble'] } as const
 
@@ -1154,11 +1154,16 @@ export class EnginePieces {
     const found = this.overlapped
     this.world.overlapShape(this.shapeOf(b), [c.x, c.y, c.z], [q.x, q.y, q.z, q.w], found, BORN_INSIDE)
     for (const id of found) {
-      if (id === link.id || link.through?.includes(id) || !(this.statics.ids.has(id) || this.bodyIds.has(id))) continue
+      if (id === link.id || link.through?.includes(id) || !this.holdsFixed(id)) continue
       this.world.ignorePair(link.id, id, true)
       ;(link.through ??= []).push(id)
     }
     if (link.through?.length) this.passing.add(b)
+  }
+
+  /** A body debris may be made inside and pass through: a fixed part, a parked vehicle's stand-in box, or another piece of debris. */
+  private holdsFixed(id: BodyId): boolean {
+    return this.statics.ids.has(id) || this.statics.standIns.has(id) || this.bodyIds.has(id)
   }
 
   /** The fixed things at a plastic hinge (`CUT_REACH` round its point): the piece that leans on the hinge passes through them until it is clear of them. */
@@ -1201,7 +1206,7 @@ export class EnginePieces {
       let remade = false
       for (let i = through.length - 1; i >= 0; i--) {
         const id = through[i] as BodyId
-        if (!this.statics.ids.has(id) && !this.bodyIds.has(id)) {
+        if (!this.holdsFixed(id)) {
           remade = true
           through.splice(i, 1)
           continue

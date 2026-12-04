@@ -1,3 +1,4 @@
+import { FIXED_LAYERS } from './contract'
 import type { BodyId, Quat, RayHit, SeamWorld, Vec3 } from './contract'
 
 export interface HoldOptions {
@@ -27,7 +28,7 @@ export interface Hold {
 
 const DEFAULT_SKIN = 0.01
 const NO_SPIN: Vec3 = [0, 0, 0]
-const FIXED_ONLY = { layers: ['static'] } as const
+const FIXED_ONLY = { layers: FIXED_LAYERS }
 const REACHED_BELOW = 1e-6
 
 /** Picks a body up: dynamic to kinematic. The body must be dynamic when this is called. */

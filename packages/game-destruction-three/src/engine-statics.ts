@@ -20,6 +20,11 @@ export interface StaticSolid {
   readonly round?: true
   /** The Coulomb friction and rolling resistance of the part's material; without it the body has the ground's. */
   readonly friction?: { readonly static: number; readonly dynamic: number; readonly rolling: number; readonly rollingDamping?: number }
+  /**
+   * Of a vehicle's body: `piece`, a drawn piece (layer `vehiclePiece`: what `static` meets, never a hull); `standIn`, a box of its proxy (layer `vehicleStandIn`: what
+   * another vehicle's hull and what flies off a blast meet in place of the pieces). A stand-in is not a part: no ray, blow or piece born inside is asked about it.
+   */
+  readonly vehicle?: 'piece' | 'standIn'
 }
 
 interface Held {
@@ -122,6 +127,8 @@ export class EngineStatics {
   readonly changed = new Set<BodyId>()
   /** Every body it holds now: what a piece made or put is checked against (`EnginePieces.outOfStatics`; the ground has its own rule). */
   readonly ids = new Set<BodyId>()
+  /** The stand-in boxes of the vehicles it holds (`StaticSolid.vehicle`): not parts (no ray or blow asks about them), but debris made inside one passes through it. */
+  readonly standIns = new Set<BodyId>()
   /** The object each held body is a part of (what a ray that meets the body says about the object). */
   readonly ownerOf = new Map<BodyId, string>()
   /** The part of the object each held body draws (the key without its mesh number): what a blow on the body hits. */
@@ -232,10 +239,13 @@ export class EngineStatics {
       fresh.forEach((x, i) => {
         const id = ids[i]
         f.held.set(x.key, { solid: x.solid, id })
-        this.ids.add(id)
-        this.ownerOf.set(id, f.objectId)
-        this.partOf.set(id, partOfKey(x.key))
         this.changed.add(id)
+        if (x.solid.vehicle === 'standIn') this.standIns.add(id)
+        else {
+          this.ids.add(id)
+          this.ownerOf.set(id, f.objectId)
+          this.partOf.set(id, partOfKey(x.key))
+        }
         if (f.settled) this.wakeAround(x.solid)
       })
     }
@@ -278,7 +288,8 @@ export class EngineStatics {
 
   private describe(solid: StaticSolid): BodyDesc {
     const place = solid.mesh ? meshPlace(solid.mesh) : { position: solid.center, rotation: solid.rotation }
-    return { shape: shapeOf(solid), motion: 'static', position: place.position, rotation: place.rotation, material: this.materialOf(solid), user: 0 }
+    const layer = solid.vehicle === 'piece' ? 'vehiclePiece' : solid.vehicle === 'standIn' ? 'vehicleStandIn' : 'static'
+    return { shape: shapeOf(solid), motion: 'static', position: place.position, rotation: place.rotation, material: this.materialOf(solid), layer, user: 0 }
   }
 
   private materialOf(solid: StaticSolid): Material {
@@ -293,6 +304,7 @@ export class EngineStatics {
 
   private drop(id: BodyId): void {
     this.ids.delete(id)
+    this.standIns.delete(id)
     this.ownerOf.delete(id)
     this.partOf.delete(id)
     this.world.removeBody(id)

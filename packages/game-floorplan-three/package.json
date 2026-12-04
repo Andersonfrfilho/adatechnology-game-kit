@@ -86,7 +86,8 @@
     "@adatechnology/game-floorplan-rural": "workspace:^",
     "@adatechnology/game-floorplan-post-apocalyptic": "workspace:^",
     "@adatechnology/game-terrain": "workspace:^",
-    "@adatechnology/game-weapons": "workspace:^"
+    "@adatechnology/game-weapons": "workspace:^",
+    "@adatechnology/game-items-goods": "workspace:^"
   },
   "peerDependenciesMeta": {
     "@adatechnology/game-floorplan": {

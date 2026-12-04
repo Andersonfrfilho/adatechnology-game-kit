@@ -8,7 +8,7 @@ import type { BodyRung } from './body-lod'
 
 const POSE = new Float64Array(7)
 const VELOCITY = new Float64Array(6)
-const STANDS_ON: readonly Layer[] = ['static', 'corpse', 'debris', 'prop']
+const STANDS_ON: readonly Layer[] = ['static', 'corpse', 'debris', 'prop', 'vehiclePiece']
 /** How far (m) a new body is lifted to clear what it would be born inside, in steps, at most. */
 const LIFT_STEP = 0.005
 const LIFT_MAX = 0.05

@@ -6,7 +6,7 @@ import type { BodyMass } from './crash-parts-math'
 
 type Three = typeof THREE_NS
 
-/** Steps between looks at whether a part is clear of the car it came off (it does not meet the car until it is). */
+/** Steps between looks at whether a part is clear of the car's stand-in boxes (it does not meet them until it is). */
 const CLEAR_CHECK_STEPS = 30
 /** Times a part found inside the fixed world is moved out along the way the engine gives. */
 const PUSH_OUT_PASSES = 3
@@ -25,7 +25,7 @@ export interface PartBody {
   /** Where the first drawn holder was: the origin the others are placed against. */
   readonly extent: PartExtent
   readonly followers: Follower[]
-  /** Still not meeting the car it came off. */
+  /** Still not meeting the stand-in boxes of the car it came off. */
   isIgnoring: boolean
 }
 
@@ -38,12 +38,15 @@ export interface PartExtent {
 export interface PartBodies {
   /** The part's box in the frame, from what is drawn on `holder`. */
   extentOf(holder: THREE_NS.Object3D): PartExtent
-  /** Makes the part's body from `hulls` (frame points) at `extent`, thrown with the point's speed of the chassis; its holder follows from now on. */
-  create(options: { readonly partIndex: number; readonly mass: number; readonly hulls: readonly ArrayLike<number>[]; readonly extent: PartExtent; readonly holder: THREE_NS.Object3D; readonly chassis: BodyId; readonly chassisMass: BodyMass }): PartBody
+  /**
+   * Makes the part's body from `hulls` (frame points) at `extent`, thrown with the point's speed of the chassis; its holder follows from now on. `debris`: it never meets
+   * the hull it came off (nor any hull), and meets the car's stand-in boxes (`proxy`) once it is clear of them.
+   */
+  create(options: { readonly partIndex: number; readonly mass: number; readonly hulls: readonly ArrayLike<number>[]; readonly extent: PartExtent; readonly holder: THREE_NS.Object3D; readonly chassis: BodyId; readonly chassisMass: BodyMass; readonly proxy: BodyId | undefined }): PartBody
   /** Another drawn holder of a part that already has its body. */
   follow(body: PartBody, holder: THREE_NS.Object3D, extent: PartExtent): void
-  /** Holders onto their bodies; releases the parts that are clear of the car. Once a step. */
-  step(chassis: BodyId): void
+  /** Holders onto their bodies; lets the parts that are clear of the car's stand-in boxes meet them. Once a step. */
+  step(proxy: BodyId | undefined): void
   /** Takes every body out of the world. */
   dispose(): void
   readonly bodies: ReadonlyMap<number, PartBody>
@@ -95,7 +98,7 @@ export const createPartBodies = (THREE: Three, world: SeamWorld, frame: THREE_NS
     }
   }
 
-  const create: PartBodies['create'] = ({ partIndex, mass, hulls, extent, holder, chassis, chassisMass }) => {
+  const create: PartBodies['create'] = ({ partIndex, mass, hulls, extent, holder, chassis, chassisMass, proxy }) => {
     world.readPose(chassis, pose, 0)
     world.readVelocity(chassis, speed, 0)
     const rotation: Quat = [pose[3]!, pose[4]!, pose[5]!, pose[6]!]
@@ -111,8 +114,8 @@ export const createPartBodies = (THREE: Three, world: SeamWorld, frame: THREE_NS
       shape, motion: 'dynamic', mass, inertia: boxInertia(mass, extent.size), centreAtOrigin: true, continuous: true, layer: 'debris', user: partIndex,
       position: [pose[0]! + origin[0], pose[1]! + origin[1], pose[2]! + origin[2]], rotation, linearVelocity: linear, angularVelocity: around,
     })
-    const body: PartBody = { id, partIndex, shape, extent, followers: [follower(holder, [0, 0, 0])], isIgnoring: true }
-    world.ignorePair(id, chassis, true)
+    const body: PartBody = { id, partIndex, shape, extent, followers: [follower(holder, [0, 0, 0])], isIgnoring: proxy !== undefined }
+    if (proxy !== undefined) world.ignorePair(id, proxy, true)
     pushOutOfTheFixedWorld(body)
     bodies.set(partIndex, body)
     return body
@@ -143,24 +146,28 @@ export const createPartBodies = (THREE: Three, world: SeamWorld, frame: THREE_NS
     }
   }
 
-  const release = (body: PartBody, chassis: BodyId): void => {
+  const release = (body: PartBody, proxy: BodyId | undefined): void => {
+    if (proxy === undefined || !world.has(proxy)) {
+      body.isIgnoring = false
+      return
+    }
     world.readPose(body.id, pose, 0)
     // the part's box, not its hulls: the engine holds a query shape by its dimensions, and a compound of hulls is a new one for every body
-    world.overlapShape({ kind: 'box', half: [body.extent.size[0] / 2, body.extent.size[1] / 2, body.extent.size[2] / 2] }, [pose[0]!, pose[1]!, pose[2]!], [pose[3]!, pose[4]!, pose[5]!, pose[6]!], clearOut, { layers: ['vehicle'] })
-    if (clearOut.includes(chassis)) return
-    world.ignorePair(body.id, chassis, false)
+    world.overlapShape({ kind: 'box', half: [body.extent.size[0] / 2, body.extent.size[1] / 2, body.extent.size[2] / 2] }, [pose[0]!, pose[1]!, pose[2]!], [pose[3]!, pose[4]!, pose[5]!, pose[6]!], clearOut, { layers: ['vehicleProxy'] })
+    if (clearOut.includes(proxy)) return
+    world.ignorePair(body.id, proxy, false)
     body.isIgnoring = false
   }
 
   return {
     extentOf, create, follow, bodies,
     pushedOut: () => pushed,
-    step: (chassis) => {
+    step: (proxy) => {
       steps++
       const check = steps % CLEAR_CHECK_STEPS === 0
       for (const body of bodies.values()) {
         place(body)
-        if (check && body.isIgnoring) release(body, chassis)
+        if (check && body.isIgnoring) release(body, proxy)
       }
     },
     dispose: () => {

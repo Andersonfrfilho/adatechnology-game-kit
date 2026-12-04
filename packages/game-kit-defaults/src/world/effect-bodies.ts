@@ -1,5 +1,5 @@
 import type { EffectRigidDebris, RigidDebrisHandle, WorkshopEngine } from '@adatechnology/game-vfx'
-import { DEFAULT_MATERIAL } from '@adatechnology/game-physics'
+import { DEFAULT_MATERIAL, SPECK_SLEEP, debrisLayerOf } from '@adatechnology/game-physics'
 import type { BodyId, SeamWorld } from '@adatechnology/game-physics'
 
 /** Kg per cubic metre of a big effect piece that names no material and carries no mass of its own (a severed limb, a lump): about water, like flesh. */
@@ -13,7 +13,8 @@ const bodyOf = (handle: RigidDebrisHandle): BodyId => (handle as EffectBody).id
 /**
  * The world's rigid bodies as the effects' big debris see them (`EffectRigidDebris` of `game-vfx`): a bonnet, a door, a slab of a collapse becomes a
  * body of the engine, weighed by the recipe's mass or by the SDK material's density, bouncing as the recipe says, on the `debris` layer, so it meets the
- * ground, the furniture, the other debris and the player as every loose thing does.
+ * ground, the furniture, the other debris and the player as every loose thing does. A piece smaller than `SPECK_SIDE` is a `speck`: it meets only the fixed world and
+ * rubble, and sleeps by `SPECK_SLEEP` (a chip of a blast lies still at once and costs nothing from then on).
  */
 export function createEffectRigidDebris(options: {
   readonly world: SeamWorld
@@ -25,6 +26,7 @@ export function createEffectRigidDebris(options: {
     add(launch) {
       const [hx, hy, hz] = launch.half
       const density = (launch.material !== undefined ? densityOf(launch.material) : undefined) ?? UNNAMED_DENSITY
+      const layer = debrisLayerOf(launch.half)
       const id = world.createBody({
         shape: { kind: 'box', half: [hx, hy, hz] },
         motion: 'dynamic',
@@ -32,7 +34,7 @@ export function createEffectRigidDebris(options: {
         position: [launch.position[0], launch.position[1], launch.position[2]],
         rotation: [launch.rotation[0], launch.rotation[1], launch.rotation[2], launch.rotation[3]],
         material: { ...DEFAULT_MATERIAL, restitution: launch.restitution },
-        layer: 'debris',
+        ...(layer === 'speck' ? { layer, sleep: SPECK_SLEEP } : { layer }),
         continuous: true,
         linearVelocity: [launch.velocity[0], launch.velocity[1], launch.velocity[2]],
         angularVelocity: [launch.spin[0], launch.spin[1], launch.spin[2]],
