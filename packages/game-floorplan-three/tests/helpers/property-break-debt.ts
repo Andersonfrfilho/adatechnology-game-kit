@@ -38,10 +38,10 @@
  * Since a fragment is lifted onto awake debris only where it is over that piece's face, a sliver meets the side of a chip higher than it as a wall and a wedged chip
  * stays held (2026-12-01, measured on all 200 on main 950fc0c, 30 failing before and 16 after, none new): 37, 41, 62, 68, 70, 109, 124, 145, 146, 153, 170, 171, 182
  * and 184 keep the invariants (`MENDED`; 69 and 78 already did on 950fc0c). 156 and 158 were measured as they fail on 950fc0c, before the change: 156 rises (a scrap of
- * 21 cm, 0.68 m) and 158 no longer rises but its debris still moves.
+ * 21 cm, 0.68 m) and 158 no longer rises but its debris still moves. 10 (the gas cylinder) stopped rising once the catalogue said its body is steel, not
+ * the moulded plastic of the default (docs/checklist-ajustes.md §0 grupo E).
  */
 export const KNOWN: Readonly<Record<string, string>> = {
-  10: 'rise · gas_cylinder',
   33: 'rise · queen_bed',
   34: 'rise · wardrobe',
   53: 'rise · bbq_simple',
@@ -54,4 +54,4 @@ export const KNOWN: Readonly<Record<string, string>> = {
  * Cases of the default seed that failed when `KNOWN` was written and keep the invariants since (see above): `property-break.test.ts` runs each again, alone, so the
  * defect that made it fail cannot come back unseen (the suite itself runs only the first 24).
  */
-export const MENDED: readonly number[] = [37, 41, 62, 68, 70, 109, 124, 145, 146, 153, 170, 171, 182, 184]
+export const MENDED: readonly number[] = [10, 37, 41, 62, 68, 70, 109, 124, 145, 146, 153, 170, 171, 182, 184]

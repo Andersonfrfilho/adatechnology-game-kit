@@ -149,8 +149,10 @@ describe('a body painted plain is what the catalogue says it is made of (criteri
     expect(materials.has(material)).toBe(true)
   })
 
-  it('a piece the catalogue says nothing of keeps moulded plastic (a crate)', () => {
-    expect(make('crate').spec.parts.some((part) => part.material === 'plastic')).toBe(true)
+  it('a piece the catalogue says nothing of keeps moulded plastic (a crate whose entry names no material); the catalogue says it for every piece it ships (wood for the crate)', () => {
+    const silent = defaultFurnitureCatalog().map((entry) => (entry.type === 'crate' ? { ...entry, material: undefined } : entry))
+    expect(make('crate', { catalog: silent }).spec.parts.some((part) => part.material === 'plastic')).toBe(true)
+    expect(make('crate').spec.parts.every((part) => part.material !== 'plastic')).toBe(true)
   })
 })
 

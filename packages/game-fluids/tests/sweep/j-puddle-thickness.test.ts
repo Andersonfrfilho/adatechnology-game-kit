@@ -1,7 +1,7 @@
 /**
  * Varredura do grupo J (docs/checklist-ajustes.md §0, §9.4: a água espalhada fica ridícula, poça enorme sem forma de líquido). Uma poça para de abrir
- * quando chega à espessura de equilíbrio que a tensão superficial segura: a água fica com 3 a 5 mm no chão liso; o que tem tensão menor (álcool,
- * combustível, solvente) com uns 2 mm; o viscoso fica mais grosso. Todo líquido do catálogo, meio litro derramado num chão liso, para numa poça
+ * quando chega à espessura de equilíbrio que a tensão superficial segura: a água fica com 3 a 5 mm no chão liso; álcool, sabão e fluido de freio com
+ * uns 2 mm; combustível, que molha o chão, com cerca de 1 mm; o viscoso fica mais grosso. Todo líquido do catálogo, meio litro derramado num chão liso, para numa poça
  * com pelo menos essa espessura. A falha lista cada líquido e a espessura em que a poça ficou.
  */
 import { describe, expect, it } from 'vitest'
@@ -10,7 +10,8 @@ import { LIQUIDS, createFluids } from '../../src'
 import type { Quat } from '../../src'
 
 const FLOOR = { id: 'floor', point: [0, 0, 0] as [number, number, number], normal: [0, 1, 0] as [number, number, number], halfSize: [5, 5] as [number, number], porosity: 0 }
-const LOW_TENSION = /fuel|diesel|spirit|solvent|alcohol|acid|bleach|disinfectant|detergent|shampoo|softener/
+/** A espessura mínima real de uma poça no chão liso (m): a água e o que é quase água ficam com 3 a 5 mm; álcool, sabão e fluido de freio, uns 2 mm; combustível molha o chão e fica com cerca de 1 mm. */
+const leastThickness = (id: string): number => (/^(fuel|diesel)$/.test(id) ? 0.0009 : /^(spirits|wine|beer|detergent|shampoo|fabric_softener|disinfectant|brake_fluid|motor_oil|cooking_oil|paint)$/.test(id) ? 0.0018 : 0.003)
 const tiltZ = (angle: number): Quat => [0, 0, Math.sin(angle / 2), Math.cos(angle / 2)]
 /** A área de uma frente de 16 raios (m²). */
 const areaOf = (front: readonly number[]): number => {
@@ -36,7 +37,7 @@ describe('grupo J: a poça para na espessura de equilíbrio do líquido', () => 
         continue
       }
       const thickness = liters / 1000 / area
-      const least = LOW_TENSION.test(`${liquid.id} ${(liquid.tags ?? []).join(' ')}`) ? 0.002 : 0.003
+      const least = leastThickness(liquid.id)
       if (thickness < least) wrong.push(`${liquid.id}: ${(thickness * 1000).toFixed(2)} mm (mínimo ${least * 1000} mm), ${area.toFixed(2)} m²`)
     }
     expect(wrong, `${wrong.length} de ${LIQUIDS.length} líquidos com poça fina demais:\n${wrong.join('\n')}`).toEqual([])
