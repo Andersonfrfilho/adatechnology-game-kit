@@ -743,6 +743,11 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.bi.InvalidateContactCache(this.entry(a).id)
   }
 
+  ignoredWith(id: BodyId): readonly BodyId[] {
+    const low = id & 0xffff
+    return [...(this.ignoredBy.get(low) ?? [])].map((key) => (Math.floor(key / 65536) === low ? key % 65536 : Math.floor(key / 65536)) as BodyId)
+  }
+
   /** Puts an ignored pair key in the set and in the per-body index (also what a saved state restores). */
   addIgnoredKey(key: number): void {
     this.ignored.add(key)

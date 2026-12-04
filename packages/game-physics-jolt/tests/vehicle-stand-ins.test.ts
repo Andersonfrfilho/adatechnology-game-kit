@@ -100,11 +100,14 @@ describe('the stand-in boxes keep to their hull', () => {
   it('a hull given a new shape gives its boxes its new bounding box', async () => {
     const { world, hull, standIn } = await setUp()
     world.stepFixed(1 / 60)
+    const piece = world.createBody({ shape: { kind: 'box', half: [0.1, 0.1, 0.1] }, motion: 'dynamic', mass: 2, layer: 'debris', user: 9, position: [0, 5, 0] })
+    world.ignorePair(piece, standIn, true)
     world.setShape(hull, { kind: 'box', half: [0.4, 0.3, 1] })
     // a body of its own for the new box (a shape given to a body leaves heap behind when it goes)
     const now = world.standInOf!(hull)!
     expect(world.has(standIn)).toBe(false)
-    expect(world.bodies.size).toBe(3)
+    expect(world.bodies.size).toBe(4)
+    expect(world.ignored.has(world.pairKey(piece, now))).toBe(true)
     const extent = world.bodies.get(now)!.body.GetShape().GetLocalBounds().GetExtent()
     expect([extent.GetX(), extent.GetY(), extent.GetZ()].map((x) => Math.round(x * 100) / 100)).toEqual([0.4, 0.3, 1])
     world.dispose()

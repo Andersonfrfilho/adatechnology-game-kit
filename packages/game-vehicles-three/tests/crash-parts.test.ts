@@ -114,10 +114,11 @@ describe('T6.9: what the part does once it is a body', () => {
     const scene = await sceneOf(MODEL, { standIns: true })
     const { world, parts, chassis } = scene
     advance(scene, 2)
-    const standIn = world.standInOf!(chassis)!
-    expect(standIn).toBeDefined()
     const door = doorOf(scene)
     unbolt(scene, door)
+    // the hull lost the door's hulls: its boxes are the new box around it, and what ignored the old ones ignores these
+    const standIn = world.standInOf!(chassis)!
+    expect(standIn).toBeDefined()
     const body = parts.partBodies().get(door)!
     const isIgnored = (): boolean => world.ignored.has(world.pairKey(body, standIn))
     expect(isIgnored()).toBe(true)

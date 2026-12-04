@@ -23,7 +23,13 @@ export interface StandIn {
   dispose(): void
 }
 
-type StandInWorld = Pick<PhysicsWorld, 'createBody' | 'removeBody' | 'setShape' | 'readPose' | 'readVelocity' | 'setVelocity' | 'setPose' | 'sleep' | 'wake' | 'isSleeping' | 'has' | 'massOf' | 'setMassProperties'>
+type StandInWorld = StandInHost & Pick<PhysicsWorld, 'ignorePair' | 'createBody' | 'removeBody' | 'setShape' | 'readPose' | 'readVelocity' | 'setVelocity' | 'setPose' | 'sleep' | 'wake' | 'isSleeping' | 'has' | 'massOf' | 'setMassProperties'>
+
+/** What the engine tells the boxes beyond the world's own calls. */
+interface StandInHost {
+  /** The bodies a body does not meet (`ignorePair`), by the low 16 bits of their ids: what the pair is keyed by. */
+  ignoredWith(id: BodyId): readonly BodyId[]
+}
 
 const STILL: Vec3 = [0, 0, 0]
 /** How near (m) the boxes stand to where the hull has them for it to count as the same pose. */
@@ -194,12 +200,16 @@ export const createStandIn = (world: StandInWorld, chassis: BodyId, first: reado
       if (body === undefined || !world.has(body) || !world.has(chassis)) return
       // a new box around the hull is a new body, not a new shape: a body given a shape leaves 8 bytes of heap when it goes (jolt-physics 1.1.1)
       if (boxes.length === 0 && isNewBox) {
+        // what did not meet the old boxes (a part still inside them) does not meet the new ones either
+        const ignored = world.ignoredWith(body)
         world.removeBody(body)
         body = undefined
         shaped = undefined
         lastStep = -2
         isResting = false
         reshape()
+        const made = body as BodyId | undefined
+        if (made !== undefined) for (const other of ignored) world.ignorePair(made, other, true)
         return
       }
       world.setMassProperties(body, { mass: world.massOf(chassis) })
