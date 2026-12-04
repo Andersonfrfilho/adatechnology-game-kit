@@ -23,8 +23,11 @@ if (lockDecision({ env: process.env, hasFlock: flockExists() }) === 'reexec') pr
 if (!existsSync(page)) throw new Error(`the page does not exist: ${page} (run node build.mjs)`)
 await waitForQuietMachine({ label: 'opening-frames' })
 
+/** @typedef {{ at: number, gap: number }} OpeningFrame */
+
 /** The recorder installed before the page's own scripts: a frame is the gap between two animation frames. */
 const installRecorder = () => {
+  /** @type {OpeningFrame[]} */
   const frames = []
   const started = performance.now()
   let last = started
@@ -60,7 +63,7 @@ try {
     await tab.addInitScript(installRecorder)
     await tab.goto(pathToFileURL(page).href, { timeout: 180000 })
     await tab.waitForTimeout(OPEN_SECONDS * 1000)
-    const frames = await tab.evaluate((seconds) => window.__openingFrames.filter((frame) => frame.at <= seconds * 1000), OPEN_SECONDS)
+    const frames = /** @type {OpeningFrame[]} */ (await tab.evaluate((seconds) => /** @type {OpeningFrame[]} */ (/** @type {any} */ (window).__openingFrames).filter((frame) => frame.at <= seconds * 1000), OPEN_SECONDS))
     await tab.close()
     const slow = frames.filter((frame) => frame.gap > SLOW_FRAME_MS)
     const result = { round, frames: frames.length, over100: slow.length, maxMs: Math.round(Math.max(0, ...frames.map((frame) => frame.gap))), slow: slow.map((frame) => [Math.round(frame.at), Math.round(frame.gap)]) }
