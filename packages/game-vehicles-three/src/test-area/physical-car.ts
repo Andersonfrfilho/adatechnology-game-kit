@@ -10,6 +10,8 @@ import { createCrashParts } from '../crash-parts'
 import type { CrashParts } from '../crash-parts'
 import { bodyMassOf, partsInFrame } from '../crash-parts-math'
 import type { HullPlanCache } from '../hull-plan-cache'
+import { createProxyFollower } from '../proxy-follower'
+import type { ProxyFollower } from '../proxy-follower'
 import type { RunOverLink } from './run-over-link'
 
 type Three = typeof THREE_NS
@@ -155,6 +157,7 @@ export const createPhysicalCar = ({ THREE, services, vehicle, root, colliders, r
   const wheelHandles = new Map<string, readonly number[]>()
   let crash: CrashParts | undefined
   let chassis: BodyId | undefined
+  let follower: ProxyFollower | undefined
   let stopRunOver: (() => void) | undefined
 
   /** The drawn tyres of each tyre part, in the frame: measured once, when the root is first in the scene. */
@@ -203,7 +206,7 @@ export const createPhysicalCar = ({ THREE, services, vehicle, root, colliders, r
     const parts = framePartsOf(THREE, vehicle, root)
     const mass = bodyMassOf(parts)
     crash = createCrashParts({
-      THREE, world, vehicle, frame: root, colliders, mass,
+      THREE, world, vehicle, frame: root, colliders, mass, proxy: () => follower?.id(),
       onPartLost: (part) => {
         if (chassis === undefined) return
         for (const handle of wheelHandles.get(part.id) ?? []) world.setChildShape(chassis, handle, null)
@@ -217,6 +220,8 @@ export const createPhysicalCar = ({ THREE, services, vehicle, root, colliders, r
       position: [position.x + lift.x, position.y + lift.y, position.z + lift.z], rotation: [rotation.x, rotation.y, rotation.z, rotation.w],
     })
     crash.bind(chassis)
+    // what flies off a blast and the parts that come off meet the car's few stand-in boxes, never its hull (`LAYER_PAIRS`)
+    follower = createProxyFollower({ world, loop: services.loop, chassis, boxes: () => vehicle.proxy?.() })
     stopRunOver = runOver?.track({ body: chassis, half: runOverHalfOf(parts) })
     // the tank blast lifts the body at the point its wave weighs to, by the chassis' own mass: the kit stops flying the drawing on its own
     vehicle.vehicle.onBlastImpulse = (impulse, point) => {
@@ -274,6 +279,8 @@ export const createPhysicalCar = ({ THREE, services, vehicle, root, colliders, r
       stopPhase()
       stopRunOver?.()
       stopRunOver = undefined
+      follower?.dispose()
+      follower = undefined
       crash?.dispose()
       if (chassis !== undefined && world.has(chassis)) world.removeBody(chassis)
       crash = undefined
