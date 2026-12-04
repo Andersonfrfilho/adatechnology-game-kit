@@ -9,9 +9,12 @@ SDK (catálogo vivo)                         fontes de ação (as que actions.mj
   WEAPONS, fleetVehicleIds, GOODS_ITEMS,      comandos de game-vehicles-driving, CALIBERS, melee-families,
   SPECIES, MATERIALS ...                      EXPLOSIVES, fogo
         │                                              │
+        │                                              │  cada ação: requires (propriedade do SDK) + test   (action-requires.ts do dono)
+        │  cada catálogo: contrato de tipo (categoria → propriedades)                   (type-requires.ts do dono)
         └──────────────► A0 tools/kit-audit/matrix.mjs ◄┘   (CI, audit.mjs --check)
-                           action-matrix.json: célula = { test, guard } | { na: razão }
-                           célula faltando → falha · teste citado com vetor literal de ids → "amostra" (matrix-samples.json, só diminui)
+                           célula = ação × item com a propriedade (calculada; nada de "não se aplica" à mão)
+                           ação sem requires → falha · célula sem guarda → falha · item sem a propriedade do tipo → type-contract-ledger.json
+                           teste citado com vetor literal de ids → "amostra" (matrix-samples.json, só diminui)
         │
         ▼
 guarda An (pacote dono, it.each por item, REPORT=1 → ledger, checkCatalogueLedger da 024)
@@ -20,9 +23,10 @@ guarda An (pacote dono, it.each por item, REPORT=1 → ledger, checkCatalogueLed
    + actionFuzz (test-support/action-fuzz.ts): CI 3 sementes × 64 casos; noturno semente do dia × 2000
 ```
 
-- **Por que a matriz é um arquivo do `kit-audit` e não um teste por pacote:** as linhas e as colunas cruzam pacotes (a ação vem de um, o catálogo de
-  outro). O `kit-audit` já lê as fontes de ação (`actions.mjs`) e já roda no CI sem montar three.js; o `coverage.mjs` do z-fighting é o modelo de
-  "pacote novo sem guarda falha". O arquivo diz **onde** está o teste; o teste continua no pacote dono (§4).
+- **Por que a matriz é calculada no `kit-audit` e as regras ficam nos donos:** as linhas e as colunas cruzam pacotes (a ação vem de um, o catálogo de
+  outro). A regra de propriedade de cada ação mora no pacote dono da ação e o contrato de tipo no dono do catálogo (§4); o `kit-audit` só cruza as
+  duas e confere que cada célula calculada tem guarda. Ele já lê as fontes de ação (`actions.mjs`) e roda no CI sem montar three.js; o
+  `coverage.mjs` do z-fighting é o modelo de "pacote novo sem guarda falha". O teste continua no pacote dono e enumera os itens pela mesma regra.
 - **Por que `catalog-cases.ts`:** o §13 já obriga todo pacote que desenha a ter esse arquivo, montado das listas do próprio pacote. Reaproveitá-lo dá
   o catálogo vivo de graça e põe peça nova nas guardas novas no mesmo instante em que entra no z-fighting. Pacote sem `catalog-cases.ts` e com
   catálogo (`game-weapons`, `game-items-goods`, `game-destruction` por material) exporta o enumerador do SDK direto; a A0 aceita os dois.
@@ -62,7 +66,7 @@ dessas frentes; se uma guarda precisar de um arquivo que uma delas está mudando
 
 | Guarda | Reaproveita | Ledger |
 |---|---|---|
-| A0 | `actions.mjs` (leitura das fontes de ação), `tools/z-fighting/coverage.mjs` (achar pacotes), `audit.mjs --check` | `matrix-samples.json` |
+| A0 | `actions.mjs` (leitura das fontes de ação), `tools/z-fighting/coverage.mjs` (achar pacotes), `audit.mjs --check`; propriedades já declaradas (`PartSpec.motion`, `seat`, `wearable`, `magazine`/`cylinder` de `firearms.json`, `material`) | `matrix-samples.json`, `type-contract-ledger.json` |
 | A1 | `reload-stages.ts`, `handgun-actions.test.ts`, `hammer-key.test.ts`, `animation.test.ts` (clipes por estágio) | `mechanism-ledger.json` |
 | A2 | `support/arm-joints.ts` (ids e limites), `hand-on-grip-*`, `melee-hold` (limites de pega), `first-person-real-size` (1ª ↔ 3ª) | `hands-through-action-ledger.json` |
 | A3 | `sights-seated.test.ts`, `sight-measure-once.test.ts`, `view-clearance.test.ts`, `attachments.json` | `sights-on-axis-ledger.json` |
@@ -90,19 +94,13 @@ lá, sem GPU, e a falha abre o aviso como as outras etapas.
 
 ## Custo no CI
 
-Soma estimada das guardas novas: ≈ 5–8 min de CPU, espalhados pelos shards do `ci.yml` (cada arquivo em `test-durations.json`). A2 é a maior
-(60–120 s); se passar, as miras alta/baixa e o andar vão para o sorteio por semente no CI e completos para o noturno (pergunta 2).
+Tudo no CI, em paralelo (resposta do dono 2): a divisão em arquivos e shards, com o tempo por shard, está na spec, seção "Divisão no CI". Resumo:
+`game-weapons-three` de 4 para 8 shards (a A2 em 6 arquivos), `game-characters-three` entra com 2, `game-vehicles-fleet` mantém 8; nenhum teste
+acima de 60 s, nenhum arquivo acima de 150 s, nenhum job de shard acima de 8 min. Soma nova ≈ 12–20 min de CPU em ≈ 20 jobs paralelos.
 
-## Perguntas ao dono
+## Respostas do dono (2026-12-04)
 
-1. **(bloqueia A0)** Quem pode marcar uma célula da matriz como "não se aplica"? **Recomendo:** o agente escreve a razão citando o dado do SDK que a
-   justifica (parte sem `motion`, massa acima de `maxCarryKg`, ação inexistente para o catálogo), e o corpo do PR lista toda célula `na` nova para o
-   senhor ver. Razão sem dado do SDK reprova na A0.
-2. **(bloqueia o custo da A2)** Rodar toda arma × 2 câmeras × parado/andando × mira alta/reta/baixa × toda ação no CI pode passar de 2 min.
-   **Recomendo:** no CI, a mira reta completa e o resto por sorteio com semente fixa (3 × 64 casos); a matriz completa na rodada noturna. Um caso que
-   o noturno achar vira semente fixa do CI no PR da correção.
-3. **(bloqueia A4)** "Sem bandoleira, solta a arma": de onde vem "tem bandoleira"? **Recomendo:** do acessório `sling` em `attachments.json` (já é dado
-   da arma); arma longa sem ele solta no chão. Se o senhor prefere que toda arma longa tenha bandoleira por padrão, a A4 muda para "toda arma longa vai
-   às costas".
-4. **(bloqueia o número da A13)** Largura mínima por lugar do banco de trás. **Recomendo:** 0,40 m nas pontas e 0,32 m no meio, provisórios; a task
-   A13.1 mede a frota e mostra a lista antes de a guarda ligar (como a 024 fez com a profundidade dos recipientes).
+As quatro perguntas foram respondidas; o texto está na spec, seção "Respostas do dono (2026-12-04)". Em resumo: (1) "não se aplica" vem das
+propriedades: a A0 monta a matriz a partir delas e reprova ação sem regra; (2) a A2 completa roda no CI em shards paralelos, e a mesma divisão vale para
+as outras guardas pesadas; (3) bandoleira = acessório `sling`, sem ele a arma longa guardada cai no chão; (4) banco de trás 0,40 m / 0,32 m provisórios,
+lista da frota ao dono antes de ligar. Não há pergunta aberta.

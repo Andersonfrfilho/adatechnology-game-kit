@@ -19,16 +19,18 @@ Estado: ○ a fazer · ◐ em andamento · ● feito.
 
 | Task | O quê | Mecânica? | Aceite por comando? | Estado |
 |---|---|---|---|---|
-| T0.1 🧠 | A0: `tools/kit-audit/matrix.mjs` lê linhas (pacotes com `catalog-cases.ts` + enumeradores do SDK) e colunas (fontes de `actions.mjs` + dano); formato de `action-matrix.json`; detecção de "amostra" (vetor literal de ids no teste citado) | não | sim (`audit.mjs --check`) | ○ |
-| T0.2 | Preencher `action-matrix.json` com a matriz da spec (testes existentes, Gn da 024 como `guard: "024/Gn"` pendente, An desta spec como pendente); `matrix-samples.json` com as amostras do inventário | sim | sim | ○ |
+| T0.1 🧠 | A0: tipos `ActionRequirement` e `TypeRequirement` em `game-contracts`; `tools/kit-audit/matrix.mjs` lê linhas (catálogos e itens), colunas (fontes de `actions.mjs` + dano), cruza com os `requires` e calcula as células; reprova ação sem `requires`, célula sem guarda e catálogo sem contrato de tipo; detecção de "amostra" (vetor literal de ids no teste citado) | não | sim (`audit.mjs --check`) | ○ |
+| T0.2 | `action-requires.ts` em cada pacote dono de ação (`game-weapons`, `game-interactables`, `game-items`, `game-vehicles`, `game-destruction`) com o `requires` e o `test` de cada ação (testes existentes; Gn da 024 e An desta spec como `pending`); `matrix-samples.json` com as amostras do inventário | sim | sim | ○ |
+| T0.2b | `type-requires.ts` em cada pacote dono de catálogo (categoria → propriedades: cadeira → assento, revólver → tambor, pistola → ferrolho, carro de passageiro → banco com porta...); relatório dos itens que não cumprem, ledger `type-contract-ledger.json` | sim | sim | ○ |
 | T0.3 | `ActionCase` e `CatalogueSource` em `game-contracts` (só tipos); `test-support/action-fuzz.ts` (mulberry32, extremos calculados do SDK) com teste próprio de determinismo | não | sim | ○ |
-| T0.4 | Mutações da A0 (ação nova sem célula; `holstered` com vetor literal) e `evidence.md` | sim | sim | ○ |
+| T0.4 | Mutações da A0 (ação nova sem `requires`; cadeira sem assento; `holstered` com vetor literal) e `evidence.md` | sim | sim | ○ |
 
-Célula com guarda pendente (Gn da 024 ou An ainda não feita) conta como coberta **por plano**: a A0 aceita `{ guard, pending: true }` só enquanto a
-spec dona tiver a task aberta; quando a guarda entra, a célula passa a apontar o teste.
+Não existe célula marcada à mão como "não se aplica": a célula é calculada pelas propriedades (resposta do dono 1). A regra de ação cuja guarda ainda
+não existe (Gn da 024 ou An desta spec) declara `{ guard, pending: true }`, aceito só enquanto a spec dona tiver a task aberta; quando a guarda entra,
+a regra passa a apontar o teste.
 
 ## Fase 1 — Armas (§1 e §2, prioridade do dono)
-> 🤖 Modelo: `sonnet` (tasks `.2` e `.3` → `haiku`; T1.4.1 é 🧠 se o custo passar de 120 s — decidir o corte com `architect`)
+> 🤖 Modelo: `sonnet` (tasks `.2` e `.3` → `haiku`; T1.4.4 → `haiku`)
 
 | Task | O quê | Estado |
 |---|---|---|
@@ -36,10 +38,11 @@ spec dona tiver a task aberta; quando a guarda entra, a célula passa a apontar 
 | T1.1.2 / T1.1.3 | A1 ledger e guarda; mutação (tambor fixo) | ○ |
 | T1.2.1 | A3 relatório: linha da mira no eixo, nada entre câmera e massa, ponto no plano da lente andando | ○ |
 | T1.2.2 / T1.2.3 | A3 ledger e guarda; mutação (massa da calibre 12 deslocada) | ○ |
-| T1.3.1 | A4 relatório: coldre e costas no catálogo vivo, 1ª pessoa fora do frustum, sem bandoleira solta (depende da pergunta 3) | ○ |
+| T1.3.1 | A4 relatório: coldre e costas (acessório `sling`) no catálogo vivo, 1ª pessoa fora do frustum; arma longa sem `sling` guardada cai no chão | ○ |
 | T1.3.2 / T1.3.3 | A4 ledger e guarda; mutação (coldre no centro do quadril) | ○ |
-| T1.4.1 | A2 relatório: andando e mira alta/baixa em toda arma, toda ação da linha do tempo; (b) mão de apoio municia; (c) mãos visíveis; (d) lâmina–pega. Medir o custo e aplicar a resposta da pergunta 2 | ○ |
-| T1.4.2 / T1.4.3 | A2 ledger e guarda; mutações (mão do `round_in` do Colt Python invertida; escala zero na CBC Pump) | ○ |
+| T1.4.1 | A2 relatório: matriz completa (toda arma × 1ª/3ª × parado/andando × mira alta/reta/baixa, toda ação da linha do tempo); (b) mão de apoio municia; (c) mãos visíveis; (d) lâmina–pega | ○ |
+| T1.4.2 / T1.4.3 | A2 ledger e guarda em 6 arquivos (câmera × mira), `it.each` por arma × andar; mutações (mão do `round_in` do Colt Python invertida; escala zero na CBC Pump) | ○ |
+| T1.4.4 | CI: `game-weapons-three` de 4 para 8 em `SHARDS` (`ci.yml`), tempos em `test-durations.json`; conferir no CI que nenhum teste passa de 60 s, nenhum arquivo de 150 s e nenhum shard de 8 min (números em `evidence.md`) | ○ |
 | T1.5 | Noturno: prints de A2/A3/A4 (3 casos sorteados por dia) em `action-matrix-prints.mjs` | ○ |
 
 ## Fase 2 — Veículos
@@ -48,8 +51,8 @@ spec dona tiver a task aberta; quando a guarda entra, a célula passa a apontar 
 | Task | O quê | Estado |
 |---|---|---|
 | T2.1.1 | A12 relatório: (a) 512 raios de fora, (b) tiro na peça desenhada e na de destruição, (c) porta até o batente, (d) entrar em todo banco com porta e sair, (g) nascer nivelado e dormir em 2 s. O sedã fica no relatório como está (frente D3/D4 em andamento) | ○ |
-| T2.1.2 / T2.1.3 | A12 ledger e guarda; mutações (fresta capô–para-lama; porta fora do mundo de destruição) | ○ |
-| T2.2.1 | A13 relatório: caixa de quadril por lugar (pergunta 4); lista antes de ligar | ○ |
+| T2.1.2 / T2.1.3 | A12 ledger e guarda em 4 arquivos (frota dividida como `vehicle-hulls-fleet-1..4`); mutações (fresta capô–para-lama; porta fora do mundo de destruição) | ○ |
+| T2.2.1 | A13 relatório: caixa de quadril por lugar, 0,40 m nas pontas e 0,32 m no meio (provisórios); **mostrar a lista da frota ao dono e esperar o ok antes da T2.2.2** | ○ |
 | T2.2.2 / T2.2.3 | A13 ledger e guarda; mutação (banco do `boxy_hatch` estreitado) | ○ |
 
 ## Fase 3 — Corpo e câmera
@@ -61,6 +64,7 @@ spec dona tiver a task aberta; quando a guarda entra, a célula passa a apontar 
 | T3.1.2 / T3.1.3 | A15 ledger e guarda; mutação (giro do registro invertido) | ○ |
 | T3.2.1 | A14 relatório: contrato da câmera no `game-test-room`; corpo no frustum e no plano próximo em toda pose de ação (deitar, sentar, pegar no armário, usos, mirar); 1ª ↔ 3ª ± 2 cm | ○ |
 | T3.2.2 / T3.2.3 | A14 ledger e guarda; mutação (câmera deitada 10 cm mais baixa) | ○ |
+| T3.3 | CI: A14 e A15 em 2 arquivos cada (por câmera); `game-characters-three` entra em `SHARDS` com 2; tempos em `test-durations.json` | ○ |
 
 ## Fase 4 — Dano e peça solta
 > 🤖 Modelo: `sonnet` para A9 e T4.2.1; `haiku` para T4.2.2 (ligar a A5 pacote por pacote é mecânico)
@@ -111,7 +115,7 @@ spec dona tiver a task aberta; quando a guarda entra, a célula passa a apontar 
 | T8.1 | `specs/regras/04-testes-contratos.md`: a regra para o futuro (item, catálogo ou ação novos entram na matriz; célula sem cobertura reprova; pacote que desenha entra com `catalog-cases.ts`, `z-fighting.test.ts` e `loose-parts.test.ts`). Resumo de uma linha no `CLAUDE.md` §4 | ○ |
 | T8.2 | Sorteio noturno: semente do dia × 2000 em `nightly-gpu.mjs`, com o aviso e o comando para repetir | ○ |
 | T8.3 | `docs/checklist-ajustes.md`: cada item ganha a guarda que o acha (nome do teste e do ledger); itens 🟡 continuam abertos até o print do dono | ○ |
-| T8.4 | Tabela final em `evidence.md`: guarda, itens no ledger, custo medido no CI, células `na` e o motivo de cada uma | ○ |
+| T8.4 | Tabela final em `evidence.md`: guarda, itens no ledger, custo medido no CI, células calculadas por ação e itens no `type-contract-ledger.json` | ○ |
 
 ## Prompt de execução
 
@@ -120,7 +124,7 @@ spec dona tiver a task aberta; quando a guarda entra, a célula passa a apontar 
 e CLAUDE.md, specs/regras/04, 05, 07, 09, 12, 13, 17 e 18, e a spec 024, da qual esta usa o checkCatalogueLedger e o houseCatalogueCases()).
 Trabalhe num worktree próprio a partir da origin/main. Uma fase por vez, na ordem do tasks.md (0 → 1 armas → 2 veículos → 3 corpo → 4 dano e peça
 solta → 5 estado e item → 6 desempenho, projétil e efeito → 7 → 8), um PR por fase.
-Modelos: T0.1 🧠 → validar o desenho da matriz com architect model=opus antes de implementar; tasks .1 (relatório) → executor model=sonnet;
+Modelos: T0.1 🧠 → validar o desenho da matriz por propriedades com architect model=opus antes de implementar; tasks .1 (relatório) → executor model=sonnet;
 tasks .2 e .3 (ledger, guarda ligada, mutação) → executor model=haiku, salvo onde o tasks.md diz outro; T4.2.2 → executor model=haiku por pacote;
 revisão de cada PR → code-reviewer model=sonnet.
 Escalada: gate falhou 2x → sobe um nível (haiku→sonnet→opus) e registra em evidence.md.
@@ -131,6 +135,10 @@ que só diminui (ledger); não corrija item nesta spec. Cada guarda registra a s
 Não toque nos arquivos das frentes em andamento (explosão a 60 fps #779 e seguintes, sedã D3/D4, spec 024 P1/G0 e o tasks.md da 024).
 Cada task fecha com typecheck + testes do pacote + node tools/kit-audit/audit.mjs --check + commit isolado, evidência em evidence.md.
 Máquina ocupada (pre-push estourando tempo): git push --no-verify só em branch de PR e acompanhar o CI.
-Pare e pergunte antes de: mexer em golden, mudar limite de guarda existente, apagar teste ou entrada de ledger, merge, e qualquer uma das
-"Perguntas ao dono" do plan.md ainda sem resposta (1 bloqueia a Fase 0; 2 a T1.4; 3 a T1.3; 4 a T2.2).
+Respostas do dono (spec.md, "Respostas do dono (2026-12-04)"): a matriz se monta pelas propriedades (cada ação declara o requires; nada de "não se
+aplica" à mão; item sem a propriedade do seu tipo vai para o type-contract-ledger); as guardas pesadas rodam inteiras no CI em shards paralelos
+(divisão em "Divisão no CI": game-weapons-three 4→8 shards, A2 em 6 arquivos, nenhum teste > 60 s, nenhum arquivo > 150 s, nenhum shard > 8 min);
+bandoleira = acessório sling, sem ele a arma longa guardada cai no chão; banco de trás 0,40/0,32 m provisórios.
+Pare e pergunte antes de: mexer em golden, mudar limite de guarda existente, apagar teste ou entrada de ledger, merge, e ligar a A13 (T2.2.2): mostre
+antes a lista da frota ao dono.
 ```

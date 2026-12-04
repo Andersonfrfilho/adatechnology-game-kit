@@ -34,9 +34,12 @@ guardas têm de achar também **os defeitos que ainda não vimos e os que vierem
    `houseCatalogueCases()` da 024, `GOODS_ITEMS`, `SPECIES`, as peças da cidade, `tests/catalog-cases.ts` de cada pacote, o mesmo arquivo que o §13 já
    exige). Nunca uma lista de ids escrita à mão: item novo entra testado sozinho.
 3. **Ação × item completo.** Cada catálogo recebe **todas** as ações que se aplicam a ele, não só a que revelou o defeito: o tiro que achou a fresta do
-   sedã roda em todo veículo, e todo veículo recebe também golpe, explosão, abrir, entrar e sair. A **matriz ação × catálogo** (abaixo) não tem célula
-   vazia: cada uma cita o teste que a cobre ou a razão escrita de não se aplicar.
-4. **A matriz é testada** (guarda A0): um catálogo novo ou uma ação nova entra na matriz automaticamente, e o teste reprova a célula sem cobertura.
+   sedã roda em todo veículo, e todo veículo recebe também golpe, explosão, abrir, entrar e sair.
+4. **A matriz se monta pelas propriedades** (resposta do dono 1): cada ação declara de que **propriedade do SDK** precisa (recarregar precisa de
+   carregador ou tambor; sentar, de assento; vestir, de slot do corpo; tiro, de material com resposta), e a ação roda em **todo item que tem a
+   propriedade**. Ninguém marca célula como "não se aplica": a célula vazia é calculada (nenhum item do catálogo tem a propriedade). Dois tipos de
+   defeito: o item **tem a propriedade e falha na ação** (as guardas An), e o item **não tem a propriedade que o tipo dele exige** (cadeira sem assento,
+   revólver sem tambor: a A0(f)). A A0 reprova ação sem a regra de propriedade declarada e catálogo novo sem o contrato de tipo.
 5. **Invariantes gerais e sorteio por semente** ("O que pega no futuro"): além dos predicados de cada caso, cada guarda verifica uma regra geral (nada
    no ar, nenhuma malha vazia, mão presa ao que segura...) e roda também em casos extremos e num sorteio determinístico de ação, ponto e ângulo.
 6. **Modelo de dívida da 024.** Cada guarda nasce em `REPORT=1`, lista **todos** os que falham, e o relatório vira ledger que só diminui
@@ -107,8 +110,9 @@ em duas classes (1.7, 2.7, 5.1, 5.10), por isso a soma por classe passa de 111.
 
 ## Matriz ação × catálogo
 
-Cada célula: **teste existente** (nome), **Gn/Pn** (spec 024) ou **An** (nova desta spec). `—` não existe: toda célula `—` tem a razão escrita no
-rodapé da tabela (a A0 reprova célula `—` sem razão). Catálogos: **Armas** (`WEAPONS`, 182 defs), **Veíc.** (`fleetVehicleIds`, 69), **Móveis**
+Cada célula: **teste existente** (nome), **Gn/Pn** (spec 024) ou **An** (nova desta spec). `—`: **hoje** nenhum item do catálogo tem a propriedade
+que a ação exige (a razão do rodapé é o que o levantamento achou, não uma marcação; a A0 calcula a célula a cada execução e, no dia em que um item
+ganhar a propriedade, a célula passa a exigir teste). Catálogos: **Armas** (`WEAPONS`, 182 defs), **Veíc.** (`fleetVehicleIds`, 69), **Móveis**
 (`houseCatalogueCases()` da 024: `HOUSEHOLD_TYPES` + catálogo residencial), **Itens** (`GOODS_ITEMS`, 331), **Plantas** (`SPECIES`), **Cidade**
 (peças de `game-urban-three`), **Pessoas** (corpos de `game-characters-three`: profissões, fardados, zumbis), **Bichos** (`game-animals-species`).
 
@@ -138,11 +142,13 @@ rodapé da tabela (a A0 reprova célula `—` sem razão). Catálogos: **Armas**
 `*` teste existente que roda numa amostra fixa (`openings` 6 carros, `vehicles-rest-on-ground` 8, `review` 9 assentos, `hammer-key` 1 revólver,
 `arm-reach` poses fixas, `item-use` ids fixos, `bullet-mark-on-skin` e `headlight-break` 3–6 carros, `blows-on-the-skin` 1 por família); a A0 os lista em
 `matrix-samples.json` como "amostra", e a guarda An da mesma célula roda o catálogo vivo (a amostra não é apagada; fica como teste de caso).
-Razões das células `—`: (2) a ação não existe para esse catálogo no SDK (não há `Action` nem comando que a ofereça); quando existir, a A0 reprova a célula até ter teste;
+O que o levantamento achou nas células `—` (a A0 confere pelas propriedades, não por este texto): (2) nenhum item do catálogo tem a propriedade que a
+ação exige (não há `Action` nem comando que a ofereça); quando um ganhar, a A0 reprova a célula até ter teste;
 (3) o catálogo não tem parte móvel nem assento (`PartSpec` sem `motion`; confirmado pela A0 lendo o catálogo, não por esta tabela);
 (4) pessoas são agentes, não alvo dessa ação (o corpo do jogador está na linha "1ª e 3ª pessoa"); (5) veículo não é pego (massa > `maxCarryKg`);
-a A0 confere a massa; (6) empurrar é critério 10 dos 21, guardado pela spec de empurrar móveis (`furniture-push`) e só para móveis: fica como
-dívida declarada da matriz, sem guarda nova nesta spec (nenhum item do checklist o pediu); (7) pessoas e bichos nascem pelo `game-crowd`, que já
+a A0 confere a massa; (6) empurrar é critério 10 dos 21 e só os móveis têm hoje a propriedade "empurrável" (`furniture-push`, `crash`, `crowd`); se a A0 calcular
+a propriedade em outro catálogo (item solto, por exemplo), a célula reprova até ter guarda, e essa guarda fica para outra spec (nenhum item do
+checklist o pediu); (7) pessoas e bichos nascem pelo `game-crowd`, que já
 os põe no chão; nenhum item pediu.
 
 ## Guardas novas
@@ -151,20 +157,34 @@ Formato de cada uma: onde mora, predicado, CI ou noturno, custo estimado, mutaç
 Todas: `REPORT=1` primeiro, depois ledger que só diminui (`checkCatalogueLedger`), `it.each` com um teste por item do catálogo, nenhum `it` acima de
 60 s, entrada em `test-support/test-durations.json`. Os números de corte são propostas; a task `.1` de cada guarda mede e grava em `evidence.md`.
 
-### A0 — Matriz viva (meta-guarda)
-- **Mora:** `tools/kit-audit/matrix.mjs` + `tools/kit-audit/action-matrix.json`, chamado por `audit.mjs --check` (já no CI).
-- **Predicado:** (a) **linhas** = todo pacote com `tests/catalog-cases.ts` (a lista do §13, achada pelo sistema de arquivos, como faz
-  `tools/z-fighting/coverage.mjs`) mais `houseCatalogueCases()`; (b) **colunas** = as ações lidas das fontes que `actions.mjs` já lê (`Action` e `UseSpec`
-  de `game-interactables`, `listActions` do menu da sala, `hand-uses.json`, os comandos de arma de `weapon-commands.ts`, os de veículo de
-  `game-vehicles-driving`) mais as ações de dano (tiro por família de calibre de `CALIBERS`, golpe de `melee-families.json`, explosão de `EXPLOSIVES`,
-  fogo); (c) cada célula de `action-matrix.json` é `{ test, guard }` ou `{ na: razão }`; célula que falta reprova; (d) o `test` citado existe, roda
-  `it.each` sobre o catálogo e importa o enumerador do SDK ou o `catalog-cases.ts` (procura pelo import; um vetor literal de ids no lugar reprova como
-  "amostra"); (e) amostra conhecida hoje fica no ledger `matrix-samples.json`, que só diminui.
-- **CI.** **Custo:** < 2 s (leitura de arquivos, sem montar three.js).
-- **Mutação:** acrescentar uma ação `wave` ao `Action` de `game-interactables` sem célula faz falhar; trocar o enumerador de `holstered.test.ts` por
-  um vetor literal faz falhar.
-- **Não cobre:** se o teste citado mede a coisa certa (isso é a revisão do PR e a mutação de cada guarda).
-- **Invariante:** toda ação × todo catálogo tem dono. **Classe futura:** item, catálogo ou ação nova sem teste; teste que volta a usar amostra.
+### A0 — Matriz viva, montada pelas propriedades (meta-guarda)
+- **Mora:** a regra genérica em `tools/kit-audit/matrix.mjs` (lê as fontes, não monta three.js), chamada por `audit.mjs --check` (já no CI); as
+  **regras de propriedade** de cada ação no pacote dono da ação (`action-requires.ts`: `game-weapons` para recarregar, mirar e guardar;
+  `game-interactables` para abrir, sentar, deitar, acender; `game-items` para pegar, vestir e usar; `game-vehicles` para entrar e sair;
+  `game-destruction` para tiro, golpe, explosão e fogo); os **contratos de tipo** no pacote dono do catálogo (`type-requires.ts`: categoria → propriedades
+  obrigatórias). O tipo das duas tabelas (`ActionRequirement`, `TypeRequirement`) fica em `game-contracts`, sem nada de arma, carro ou móvel.
+- **Predicado:**
+  (a) **linhas** = todo item de todo catálogo: pacotes com `tests/catalog-cases.ts` (a lista do §13, achada pelo sistema de arquivos como faz
+  `tools/z-fighting/coverage.mjs`), `houseCatalogueCases()` da 024 e os enumeradores exportados (`WEAPONS`, `GOODS_ITEMS`, `MATERIALS`);
+  (b) **colunas** = as ações lidas das fontes que `actions.mjs` já lê (`Action` e `UseSpec` de `game-interactables`, `listActions` do menu da sala,
+  `hand-uses.json`, os comandos de `weapon-commands.ts` e de `game-vehicles-driving`) mais as ações de dano (tiro por família de calibre de
+  `CALIBERS`, golpe de `melee-families.json`, explosão de `EXPLOSIVES`, fogo);
+  (c) **toda ação tem regra de propriedade** (`requires`: predicado sobre os dados do item, por exemplo `magazine || cylinder`, `seat`, `bodySlot`,
+  `material.response`); ação sem regra reprova;
+  (d) **a célula é calculada:** ação × item entra na matriz quando o item tem a propriedade; não existe marcação manual de "não se aplica";
+  (e) **toda célula calculada tem guarda:** cada regra de ação cita o teste que a roda (`test`), e esse teste enumera os itens **pela mesma regra**
+  (importa o `requires` e o enumerador do SDK; vetor literal de ids reprova como "amostra"; as amostras conhecidas ficam no ledger
+  `matrix-samples.json`, que só diminui);
+  (f) **defeito de tipo:** todo item cumpre o contrato do seu tipo (cadeira tem assento, revólver tem tambor, pistola tem ferrolho, veículo de
+  passageiro tem banco com porta); o item que não cumpre vai para o ledger `type-contract-ledger.json`, que só diminui; catálogo sem contrato de tipo
+  reprova.
+- **CI.** **Custo:** < 5 s (dados e leitura de arquivos; as propriedades vêm dos JSON e dos dados exportados, sem montar three.js).
+- **Mutação:** acrescentar uma ação `wave` ao `Action` de `game-interactables` sem regra de propriedade faz (c) falhar; tirar o `seat` de uma cadeira faz
+  (f) falhar; trocar o enumerador de `holstered.test.ts` por um vetor literal faz (e) falhar.
+- **Não cobre:** se o teste citado mede a coisa certa (isso é a revisão do PR e a mutação de cada guarda); propriedade que o SDK não declara (o objeto
+  que tem gaveta desenhada sem `PartSpec`: isso é o G2(a) da 024).
+- **Invariante:** toda ação × todo item com a propriedade tem guarda. **Classe futura:** item, catálogo ou ação nova sem teste; item novo que não cumpre o
+  contrato do tipo; teste que volta a usar amostra.
 
 ### A1 — Mecanismo da arma acompanha a ação (C01)
 - **Mora:** `game-weapons-three/tests/mechanism-catalogue.test.ts` (o mecanismo é desenho do `-three`; os estágios vêm de `reload-stages.ts` de
@@ -193,8 +213,9 @@ Todas: `REPORT=1` primeiro, depois ledger que só diminui (`checkCatalogueLedger
   limites de `melee-hold`) ou numa fase livre declarada; (b) quem municia e troca o carregador é a mão de apoio; (c) em 1ª pessoa, mão declarada
   visível na fase está dentro do frustum e com escala > 0 (as duas mãos que "somem" na calibre 12); (d) a parte que corta ou bate (lâmina, cabeça) está
   presa à pega: a distância lâmina–pega no espaço da mão é a do modelo, ± 5 mm (machado com a lâmina no ar).
-- **CI.** **Custo:** ≈ 180 armas × 2 câmeras × 2 andares × 3 miras × ≈ 8 ações × 24 amostras ≈ 400 mil poses; ≈ 60–120 s, um teste por arma e câmera.
-  Se passar de 120 s, as miras alta e baixa vão para o sorteio por semente (abaixo) e a reta fica completa.
+- **CI, matriz completa** (resposta do dono 2). **Custo:** ≈ 180 armas × 2 câmeras × 2 andares × 3 miras = ≈ 2160 testes, cada um com a linha do tempo
+  inteira (≈ 8 ações × 24 amostras); ≈ 0,2–0,4 s por teste, ≈ 7–14 min de CPU. Dividida em 6 arquivos (câmera × mira), cada um com `it.each` por arma ×
+  andar (≈ 360 testes, ≈ 70–145 s por arquivo); `game-weapons-three` passa de 4 para 8 shards (ver "Divisão no CI").
 - **Mutação:** inverter a mão de `round_in` do Colt Python faz falhar; zerar a escala da mão esquerda num quadro da recarga da CBC Pump faz falhar.
 - **Não cobre:** o polegar que some ao mirar (1.7) só se a malha do dedo existir como osso; se for malha fundida, fica com A14 (corte de malha).
 - **Invariante:** I6 (1ª espelha a 3ª: a posição da mão no mundo é a mesma nas duas, ± 2 cm) e I11 (mão presa ao que segura). **Classe futura:** arma
@@ -213,8 +234,8 @@ Todas: `REPORT=1` primeiro, depois ledger que só diminui (`checkCatalogueLedger
 ### A4 — Guardar a arma (C05)
 - **Mora:** `game-weapons-three/tests/stow-catalogue.test.ts` (estende `holstered.test.ts`, que confere "fora do corpo, sem face no plano do corpo"
   numa lista de armas e lugares, para o catálogo vivo e para a 1ª pessoa).
-- **Predicado:** toda arma tem ação de guardar pela categoria: pistola e revólver no coldre; arma longa com bandoleira (acessório `sling` ou dado da
-  arma) às costas; sem bandoleira, a ação solta a arma no chão. Guardada: a arma é filha do osso âncora, não cruza a cápsula do tronco além de 1 cm,
+- **Predicado:** toda arma tem ação de guardar pela categoria: pistola e revólver no coldre; arma longa com o acessório `sling` (`attachments.json`,
+  resposta do dono 3) às costas; arma longa sem ele, ao ser guardada, cai no chão (corpo solto, nasce fora do corpo e repousa: I1). Guardada: a arma é filha do osso âncora, não cruza a cápsula do tronco além de 1 cm,
   não tem face no plano do corpo (§13) e, em 1ª pessoa, não fica dentro do frustum parada ou andando. A ação tem animação (§18, `actions.mjs`).
 - **CI.** **Custo:** < 10 s.
 - **Mutação:** pôr o coldre no centro do quadril faz a 1ª pessoa falhar.
@@ -311,7 +332,8 @@ Todas: `REPORT=1` primeiro, depois ledger que só diminui (`checkCatalogueLedger
 
 ### A13 — Cada lugar do veículo tem espaço (C20)
 - **Mora:** `game-vehicles-fleet/tests/seat-room-catalogue.test.ts` (ao lado de `fit-matrix`, que continua sendo a régua de quem cabe).
-- **Predicado:** para todo lugar de todo modelo: a caixa de quadril (largura mínima por lugar, proposta 0,40 m nas pontas, 0,32 m no meio) cabe sem
+- **Predicado:** para todo lugar de todo modelo: a caixa de quadril (largura mínima por lugar: 0,40 m nas pontas e 0,32 m no meio, provisórios,
+  resposta do dono 4; a lista da frota é mostrada ao dono antes de a guarda ligar) cabe sem
   cruzar caixa de roda, porta fechada nem o vizinho.
 - **CI.** **Custo:** < 5 s. **Mutação:** estreitar o banco de trás do `boxy_hatch` faz falhar.
 - **Não cobre:** conforto além da caixa. **Invariante:** I3. **Classe futura:** modelo novo, banco novo.
@@ -384,14 +406,16 @@ calibre mais forte é calculado, não escrito), então um calibre novo mais fort
   o sorteador em `test-support/action-fuzz.ts` (puro, `mulberry32` com semente).
 - **Uso:** cada pacote dono chama `actionFuzz({ source, actions, seed, samples })` com o seu `catalog-cases.ts` e os adaptadores das ações que sabe
   aplicar; depois de cada caso, roda as invariantes da sua linha (I1, I2, I5, I7, I8).
-- **CI:** 3 sementes fixas × 64 casos por pacote, ≤ 60 s por pacote. **Noturno:** semente do dia (`AAAAMMDD`) × 2000 casos; a falha imprime a semente e
+- **CI:** 3 sementes fixas × 64 casos por pacote, ≤ 60 s por pacote, além da matriz completa (o sorteio procura o que a matriz não
+  enumera: ponto, ângulo e intensidade intermediários). **Noturno:** semente do dia (`AAAAMMDD`) × 2000 casos; a falha imprime a semente e
   o caso, e o caso que falhou vira semente fixa no CI no PR que o corrige (regressão).
 - **Determinismo:** o mesmo caso dá o mesmo resultado em dois processos (como `determinism.test.ts`); um caso não determinístico é falha.
 
 ### Regra para o futuro
 
-**Item, catálogo ou ação novos entram na matriz automaticamente** (as linhas e colunas da A0 são lidas do SDK) e o `audit.mjs --check` reprova a célula
-sem teste nem razão escrita. Pacote novo que desenha peças entra com `catalog-cases.ts`, `z-fighting.test.ts` (§13) e `loose-parts.test.ts` (A5).
+**Item, catálogo ou ação novos entram na matriz automaticamente**: as linhas, as colunas e as células da A0 são calculadas das propriedades do SDK.
+Ação nova sem regra de propriedade, catálogo novo sem contrato de tipo e célula calculada sem guarda reprovam no `audit.mjs --check`; item novo que não
+cumpre o contrato do seu tipo entra com zero no ledger de tipo e reprova. Pacote novo que desenha peças entra com `catalog-cases.ts`, `z-fighting.test.ts` (§13) e `loose-parts.test.ts` (A5).
 Esta regra vai para `specs/regras/04-testes-contratos.md` na Fase 8.
 
 ## Itens que não viram guarda (só print)
@@ -415,9 +439,40 @@ Também ficam com print, além da guarda: a aparência de 8.4.5 (lareira explodi
 - **Spec 024 P1 e G0:** frentes `fix/room-boot-warmup-async`, `fix/warmup-parallel-compile`, `perf/warmup-first-blast` (P1) e a T0.1 da 024. Esta spec
   usa o `checkCatalogueLedger` e o `houseCatalogueCases()` da T0.1; a Fase 0 daqui espera a T0.1 da 024.
 
-## Perguntas ao dono
+## Divisão no CI (resposta do dono 2)
 
-Em `plan.md`, seção "Perguntas ao dono".
+Nenhuma guarda pesada vai para o noturno por custo: roda inteira no CI, dividida em arquivos e shards paralelos. Regra para toda guarda pesada desta
+spec: **cada combinação é um teste próprio** (`it.each` por item × combinação), **nenhum teste síncrono passa de 60 s**, **nenhum arquivo passa de
+150 s** no CI (o arquivo é a unidade que o `weighted-sequencer` distribui) e **nenhum job de shard passa de 8 min**. A task `.1` de cada guarda mede,
+grava o tempo em `test-support/test-durations.json` e ajusta `SHARDS` no `ci.yml`.
+
+| Guarda | Arquivos | Pacote e shards (`SHARDS` do `ci.yml`) | Tempo estimado |
+|---|---|---|---|
+| A2 | 6 (`hands-through-action-{first,third}-{high,level,low}.test.ts`) | `game-weapons-three`: 4 → **8** | ≈ 70–145 s por arquivo; ≈ 2 min de A2 por shard |
+| A1, A3, A4, A6 | 1 cada | `game-weapons-three` (os mesmos 8) | < 40 s por arquivo |
+| A12 | 4 (`vehicle-actions-fleet-{1..4}`, a frota dividida como `vehicle-hulls-fleet-1..4`) | `game-vehicles-fleet`: 8 (mantém) | ≈ 10–15 s por arquivo |
+| A13 | 1 | `game-vehicles-fleet` | < 5 s |
+| A5 | 1 por pacote, ao lado do `z-fighting.test.ts` (dividido como ele onde ele é dividido) | os shards de cada pacote | ≈ +30 % do z-fighting do pacote |
+| A9 | kernel 1; por objeto 1 por pacote | `game-destruction` (grupo) e os shards de cada pacote | < 10 s kernel; ≈ 15–30 s por pacote |
+| A14, A15 | 2 cada (por câmera) | `game-characters-three`: entra em `SHARDS` com **2** | < 20 s por arquivo |
+| A10, A11, A16, A17, A7, A8 | 1 cada | grupos (`GROUPS`) | < 20 s por arquivo |
+| Sorteio | 1 por pacote | o pacote | ≤ 60 s |
+
+Soma nova no CI: ≈ 12–20 min de CPU, espalhados por ≈ 20 jobs; o tempo de parede do CI cresce pouco porque os shards novos rodam em paralelo (a conta
+roda cerca de 20 jobs ao mesmo tempo).
+
+## Respostas do dono (2026-12-04)
+
+1. **"Não se aplica" vem das propriedades.** Ninguém marca célula na mão. Cada ação declara de que propriedade do SDK precisa; a matriz se monta das
+   propriedades de cada item. Dois defeitos: item que tem a propriedade e falha na ação; item sem a propriedade que o tipo exige (cadeira sem assento).
+   A A0 reprova ação sem regra de propriedade. → A0 reescrita (c)–(f).
+2. **Custo da A2: rodar em paralelo.** A matriz completa (mira alta, reta e baixa, parado e andando, em toda arma) roda no CI, em shards paralelos,
+   `it.each` por arma e cada combinação como teste próprio, nenhum teste síncrono acima de 60 s; a mesma divisão vale para as outras guardas pesadas. O
+   sorteio continua: 3 × 64 no CI e 2000 no noturno. → "Divisão no CI".
+3. **Bandoleira:** vem do acessório `sling`; arma longa sem ele, ao ser guardada, solta no chão. → A4.
+4. **Banco de trás:** 0,40 m nas pontas e 0,32 m no meio, provisórios; mostrar a lista da frota antes de ligar a guarda. → A13 e T2.2.
+
+Não há pergunta aberta.
 
 ## Anexo A — Item × classe
 
