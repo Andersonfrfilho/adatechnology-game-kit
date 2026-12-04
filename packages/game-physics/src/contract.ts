@@ -126,6 +126,8 @@ export interface BodyDesc {
   readonly inertia?: Vec3
   /** Dynamic only, with `mass`: the body's origin is its centre of mass, wherever the shape's own centroid is (a piece whose parts are thin plates at one end): the engine turns it about the origin, so a pose and a velocity name the same point. */
   readonly centreAtOrigin?: boolean
+  /** Dynamic only: how much of the world's gravity pulls it (default 1; 0 for a body its host drives by velocity, as a vehicle's stand-in boxes). */
+  readonly gravityFactor?: number
   readonly material?: Material
   readonly layer?: Layer
   /** Bodies of one group whose sub-ids are in `disabledPairs` of that group do not meet (a ragdoll's neighbouring segments). */

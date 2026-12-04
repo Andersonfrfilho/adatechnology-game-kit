@@ -284,6 +284,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     s.mUserData = desc.user
     if (desc.linearDamping !== undefined) s.mLinearDamping = desc.linearDamping
     if (desc.angularDamping !== undefined) s.mAngularDamping = desc.angularDamping
+    if (desc.gravityFactor !== undefined) s.mGravityFactor = desc.gravityFactor
     if (desc.motion === 'dynamic') s.mMaxAngularVelocity = this.turnCapOf(shape)
     if (desc.continuous) s.mMotionQuality = J.EMotionQuality_LinearCast
     if (desc.allowSleep === false) s.mAllowSleeping = false

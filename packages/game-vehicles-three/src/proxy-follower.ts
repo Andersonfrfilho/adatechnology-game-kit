@@ -2,8 +2,9 @@ import type { ProxyBox } from '@adatechnology/game-contracts'
 import type { BodyId, PhysicsLoop, SeamWorld, ShapeDesc, Vec3 } from '@adatechnology/game-physics'
 
 /**
- * The stand-in boxes of a vehicle the engine moves (`DestructibleImpl.proxy`), as a kinematic body of layer `vehicleProxy` that follows the hull: what flies off a blast and
- * the parts that came off meet these few boxes, never the hull's hundreds of pieces (`LAYER_PAIRS`). The hull is left as it is.
+ * The stand-in boxes of a vehicle the engine moves (`DestructibleImpl.proxy`), as a body of layer `vehicleProxy` that follows the hull: what flies off a blast and the parts
+ * that came off meet these few boxes, never the hull's hundreds of pieces (`LAYER_PAIRS`). The hull is left as it is. The body weighs what the hull weighs and is driven by
+ * velocity, not moved as a kinematic one: a kinematic body gives way to nothing, so a piece caught between it and the ground was thrown out at 10 m/s as the car settled.
  */
 export interface ProxyFollower {
   /** The body, once the vehicle has a proxy. */
@@ -22,6 +23,23 @@ export interface ProxyFollowerOptions {
 }
 
 const STILL: Vec3 = [0, 0, 0]
+/** How near (m) the boxes stand to where the hull has them for it to count as the same pose. */
+const ON = 1e-4
+
+/** How fast (m/s, rad/s) the boxes make up for being held back by a piece they could not push, on top of the hull's own speed. */
+const CATCH_UP = 0.5
+const CATCH_UP_TURN = 0.5
+
+const addCapped = (to: [number, number, number], add: readonly number[], cap: number): void => {
+  const length = Math.hypot(add[0]!, add[1]!, add[2]!)
+  const scale = length > cap ? cap / length : 1
+  to[0] += add[0]! * scale
+  to[1] += add[1]! * scale
+  to[2] += add[2]! * scale
+}
+
+const isOn = (a: Float64Array, b: Float64Array): boolean =>
+  Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!) < ON && Math.abs(a[3]! * b[3]! + a[4]! * b[4]! + a[5]! * b[5]! + a[6]! * b[6]!) > 1 - 1e-9
 
 const shapeOf = (boxes: readonly ProxyBox[]): ShapeDesc => ({
   kind: 'compound',
@@ -55,8 +73,36 @@ const extrapolate = (last: Float64Array, now: Float64Array, next: Float64Array):
 }
 
 /**
- * The boxes follow the hull step by step: before each fixed step the body is sent where the hull will be at its end (one more step like the last), so it pushes what it
- * meets with the hull's own speed. While the hull sleeps the boxes stand still on it. New boxes (a rollover, a lost wheel) give the body a new shape.
+ * The velocity that takes a body from `from` to `to` in `h` seconds (its origin is its centre of mass), written into `linear` and `angular`.
+ */
+const velocityBetween = (from: Float64Array, to: Float64Array, h: number, linear: [number, number, number], angular: [number, number, number]): void => {
+  linear[0] = (to[0]! - from[0]!) / h
+  linear[1] = (to[1]! - from[1]!) / h
+  linear[2] = (to[2]! - from[2]!) / h
+  // the turn from one to the other, d = q_to conj(q_from), the short way round, as an axis times its angle
+  const ax = to[3]!, ay = to[4]!, az = to[5]!, aw = to[6]!
+  const bx = -from[3]!, by = -from[4]!, bz = -from[5]!, bw = from[6]!
+  let dx = aw * bx + ax * bw + ay * bz - az * by
+  let dy = aw * by - ax * bz + ay * bw + az * bx
+  let dz = aw * bz + ax * by - ay * bx + az * bw
+  let dw = aw * bw - ax * bx - ay * by - az * bz
+  if (dw < 0) {
+    dx = -dx
+    dy = -dy
+    dz = -dz
+    dw = -dw
+  }
+  const sine = Math.hypot(dx, dy, dz)
+  const rate = sine < 1e-12 ? 2 / h : (2 * Math.atan2(sine, dw)) / (sine * h)
+  angular[0] = dx * rate
+  angular[1] = dy * rate
+  angular[2] = dz * rate
+}
+
+/**
+ * The boxes follow the hull step by step: before each fixed step the body is given the velocity that takes it where the hull will be at the step's end (one more step like
+ * the last), so it meets what it meets with the hull's own speed and mass; a piece it cannot push holds it back for that step, and the next one takes it to the hull again.
+ * While the hull sleeps the boxes stand still on it. New boxes (a rollover, a lost wheel) give the body a new shape.
  */
 export const createProxyFollower = ({ world, loop, chassis, boxes }: ProxyFollowerOptions): ProxyFollower => {
   const pose = new Float64Array(7)
@@ -65,6 +111,11 @@ export const createProxyFollower = ({ world, loop, chassis, boxes }: ProxyFollow
   let lastStep = -2
   let step = 0
   const next = new Float64Array(7)
+  const current = new Float64Array(7)
+  const linear: [number, number, number] = [0, 0, 0]
+  const angular: [number, number, number] = [0, 0, 0]
+  const lag: [number, number, number] = [0, 0, 0]
+  const lagTurn: [number, number, number] = [0, 0, 0]
   let body: BodyId | undefined
   let shaped: readonly ProxyBox[] | undefined
   let isResting = false
@@ -80,7 +131,10 @@ export const createProxyFollower = ({ world, loop, chassis, boxes }: ProxyFollow
     }
     if (body !== undefined) return world.setShape(body, shapeOf(now))
     world.readPose(chassis, pose, 0)
-    body = world.createBody({ shape: shapeOf(now), motion: 'kinematic', layer: 'vehicleProxy', user: 0, position: [pose[0]!, pose[1]!, pose[2]!], rotation: [pose[3]!, pose[4]!, pose[5]!, pose[6]!] })
+    body = world.createBody({
+      shape: shapeOf(now), motion: 'dynamic', mass: world.massOf(chassis), centreAtOrigin: true, gravityFactor: 0, linearDamping: 0, angularDamping: 0, layer: 'vehicleProxy', user: 0,
+      position: [pose[0]!, pose[1]!, pose[2]!], rotation: [pose[3]!, pose[4]!, pose[5]!, pose[6]!],
+    })
   }
 
   const stop = loop.add({
@@ -91,13 +145,25 @@ export const createProxyFollower = ({ world, loop, chassis, boxes }: ProxyFollow
       if (body === undefined) return
       world.readPose(chassis, pose, 0)
       if (world.isSleeping(chassis)) {
-        // a hull put somewhere else while it sleeps (a reset) takes its boxes along
-        if (isResting && pose.every((value, k) => value === last[k])) return
+        lastStep = -2
+        // a hull put somewhere else while it sleeps (a reset) takes its boxes along; a piece that pushed them off it, they go back by the next step
+        if (isResting && world.isSleeping(body) && pose.every((value, k) => value === last[k])) return
+        const isMoved = !isResting || pose.some((value, k) => value !== last[k])
         isResting = true
         last.set(pose)
-        lastStep = -2
-        world.setPose(body, [pose[0]!, pose[1]!, pose[2]!], [pose[3]!, pose[4]!, pose[5]!, pose[6]!], false)
-        world.setVelocity(body, STILL, STILL)
+        world.readPose(body, current, 0)
+        if (isMoved || isOn(current, pose)) {
+          world.setPose(body, [pose[0]!, pose[1]!, pose[2]!], [pose[3]!, pose[4]!, pose[5]!, pose[6]!], false)
+          world.setVelocity(body, STILL, STILL)
+          world.sleep(body)
+          return
+        }
+        velocityBetween(current, pose, h, lag, lagTurn)
+        linear.fill(0)
+        angular.fill(0)
+        addCapped(linear, lag, CATCH_UP)
+        addCapped(angular, lagTurn, CATCH_UP_TURN)
+        world.setVelocity(body, linear, angular)
         return
       }
       isResting = false
@@ -106,7 +172,14 @@ export const createProxyFollower = ({ world, loop, chassis, boxes }: ProxyFollow
       else next.set(pose)
       last.set(pose)
       lastStep = step
-      world.moveKinematic(body, [next[0]!, next[1]!, next[2]!], [next[3]!, next[4]!, next[5]!, next[6]!], h)
+      // the hull's own step, and the way back to it from where the boxes were held, no faster than `CATCH_UP`: a piece the boxes could not push is not hit harder later
+      velocityBetween(pose, next, h, linear, angular)
+      world.readPose(body, current, 0)
+      velocityBetween(current, pose, h, lag, lagTurn)
+      addCapped(linear, lag, CATCH_UP)
+      addCapped(angular, lagTurn, CATCH_UP_TURN)
+      if (world.isSleeping(body)) world.wake(body)
+      world.setVelocity(body, linear, angular)
     },
   }, 'actors')
 
