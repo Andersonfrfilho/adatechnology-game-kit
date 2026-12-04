@@ -19,4 +19,16 @@ uso do renderizador é `compile`, nunca `render`.
 
 Desfeitas no mesmo commit.
 
-**Medição na sala (§9, fora do CI).** Pendente por carga da máquina (outros agentes, carga 8 a 14): a trava de máquina quieta (< 6) desistiu. Ver a tabela no PR.
+**Medição na sala (§9, fora do CI; Chrome com GPU real, Intel ARL, carga 3 a 5).** A janela fixa de 20 s do primeiro script só via a tela de
+carregamento: aqui a abertura inteira leva ~50 s (23 áreas). O `opening-frames.mjs` agora espera a sala abrir e separa os quadros por fase
+(`loading`, `warmup` = "Preparando a imagem…", `open` = 20 s depois de aberta). Main (build de 2026-12-04 14:36) × esta branch, 4 rodadas cada:
+
+| Fase | main: maior quadro | main: soma dos quadros > 100 ms | branch: maior quadro | branch: soma |
+|---|---|---|---|---|
+| Preparando a imagem | 1683 / 1783 / 1967 / 2100 ms | 5449 / 5700 / 5900 / 6217 ms | 800 / 867 / 883 / 950 ms | 1933 / 2466 / 2633 / 3767 ms |
+| Sala aberta (20 s) | 34 ms, nenhum > 100 ms | 0 | 50 ms, nenhum > 100 ms | 0 |
+
+A travada que o dono viu (1,9 s em `render.main` logo depois de o conteúdo entrar) é a da fase de preparar: cai para menos da metade e a
+soma para um terço a metade. **Não zerou:** ainda há quadros de 0,8 a 0,95 s na tela "Preparando a imagem…" (programas ligados num passo do
+`warmUpAsync`) e o carregamento das áreas tem tarefas de 1,2 a 2,8 s (Veículos, Banco de provas, armas), ambos atrás da tela de carregamento. Ficam
+como próximo passo da P1.
