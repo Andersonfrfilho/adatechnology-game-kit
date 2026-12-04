@@ -4,7 +4,7 @@ import type * as THREE_NS from 'three'
 import type { AreaPlacement, BenchChange, DestructibleSpec, ModuleArea, ModuleControl, ModuleHost, ModuleItemUse, ModuleItemWash, ModuleLayer, ModuleMetric, ModuleScenario, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
 import { furnitureSpec } from '@adatechnology/game-floorplan-three'
 import { rng } from '@adatechnology/game-interactables'
-import { canCraft, craft, createFindsProvider, freshness, ITEM_CATEGORIES, itemFluid } from '@adatechnology/game-items'
+import { canCraft, craft, createFindsProvider, freshness, ITEM_CATEGORIES, itemFluid, standsUpright } from '@adatechnology/game-items'
 import type { FindStack, FindsProvider, FindsQuery, ItemDef, ItemsCatalog, RecipeDef } from '@adatechnology/game-items'
 
 import { ITEM_PREFIX, SHELF_HEIGHT, SHOWCASE_PREFIX, shelvesLayout } from '../area-layout'
@@ -414,6 +414,8 @@ export function createItemsTestModule(options: ItemsTestModuleOptions): ItemsTes
     thumbnail: itemThumbnailSvg(drawable(def)),
     ...usesOf(def),
     ...washOf(def),
+    // a cup, a bottle, a jar stands on its base and the hand carries it so (docs/checklist-ajustes.md §0 grupo B)
+    ...(standsUpright({ shape: shapeOf(drawable(def)), ...(itemFluid(def) ? { fluid: itemFluid(def) } : {}) }) ? { upright: true } : {}),
     catalogId: def.id,
     // what the item spends at each use (detergent, soap): the room takes its doses and shows what is left
     ...(def.consumable ? { consumable: def.consumable } : {}),

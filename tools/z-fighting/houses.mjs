@@ -46,7 +46,9 @@ if (!touched.length) process.exit(0)
 const toBuild = touched.filter((name) => name !== RENDERER)
 if (toBuild.length) {
   console.log(`pre-commit: z-fighting of the houses: building ${toBuild.join(', ')}`)
-  const build = spawnSync('pnpm', toBuild.flatMap((name) => ['--filter', name]).concat(['build']), { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] })
+  // one at a time: a filtered build only orders the packages by the edges among the ones it builds, so a bundle that reaches a rebuilt package through one left out
+  // (game-floorplan-residential bundles game-floorplan, which imports game-contracts) read that package's dist while it was being cleaned
+  const build = spawnSync('pnpm', ['--workspace-concurrency=1', ...toBuild.flatMap((name) => ['--filter', name]), 'build'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] })
   if (build.status !== 0) process.exit(build.status ?? 1)
 }
 

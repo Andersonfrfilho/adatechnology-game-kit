@@ -286,6 +286,11 @@ export interface Bound {
    * when the piece comes to rest still standing it is drawn so (`drawSagAtRest`).
    */
   sagAtRest?: Array<readonly [PartVis, PartSettlement | undefined]>
+  /**
+   * It was laid fixed where it hangs (`DestructionWorld.fixedInPlace` when bound: a mirror, a picture, a lamp on the ceiling): it stood on nothing when whole, held by
+   * its anchored parts. Once the world lets go of it (its anchors lost), what is left of it falls like anything else that stands on nothing.
+   */
+  laidFixed?: boolean
 }
 
 /** What a moving piece ran into (`PieceSystemOptions.sweep`). */

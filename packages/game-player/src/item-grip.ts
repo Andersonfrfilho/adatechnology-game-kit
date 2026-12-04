@@ -54,11 +54,37 @@ export function gripOnHandle(handle: readonly number[], hand: BodyHand): ItemGri
   return { local: { position: [-handleInHand[0], -handleInHand[1] - ITEM_GRIP.palm, -handleInHand[2]], quaternion }, grip: ITEM_GRIP.closed, hanging: true }
 }
 
-/** The grip of a hand on a thing of box `size` (its own frame, metres); by its carry handle when it has one (`gripOnHandle`). */
-export function gripOfItem(size: readonly number[], hand: BodyHand, handle?: readonly number[] | null): ItemGrip {
-  if (handle) return gripOnHandle(handle, hand)
-  const sides = [0, 1, 2].map((axis) => ({ axis, length: Math.max(0, size[axis] ?? 0) })).sort((a, b) => b.length - a.length)
-  const [long, mid, thin] = sides as [(typeof sides)[0], (typeof sides)[0], (typeof sides)[0]]
+/** How a thing is held besides its size: by its carry handle, or upright (a thing that stands on its base: a cup, a bottle, a jar, `standsUpright` of game-items). */
+export type ItemGripOptions = {
+  /** The middle of its carry handle in its own frame (`gripOnHandle`). */
+  readonly handle?: readonly number[] | null
+  /** It stands on its base: its own +y goes along the thumb (up in the hand), whatever its proportions; the thinner of its other sides goes across the palm. */
+  readonly upright?: boolean
+}
+
+/** The order the thing's sides take in the hand: along the thumb, along the fingers, across the palm. */
+const sidesInHand = (size: readonly number[], upright: boolean): [number, number, number] => {
+  const sides = [0, 1, 2].map((axis) => ({ axis, length: Math.max(0, size[axis] ?? 0) }))
+  if (upright) {
+    // its +y up the thumb; of x and z the thinner across the palm (a mug's handle out of the hand, a flat bottle's broad side in the palm)
+    const [wide, narrow] = [sides[0]!, sides[2]!].sort((a, b) => b.length - a.length) as [(typeof sides)[0], (typeof sides)[0]]
+    return [1, wide.axis, narrow.axis]
+  }
+  const [long, mid, thin] = sides.sort((a, b) => b.length - a.length) as [(typeof sides)[0], (typeof sides)[0], (typeof sides)[0]]
+  return [long.axis, mid.axis, thin.axis]
+}
+
+/**
+ * The grip of a hand on a thing of box `size` (its own frame, metres): by its carry handle when it has one (`gripOnHandle`), upright when it stands on its base, otherwise by
+ * its longest side along the thumb. `options` may still be the handle alone (the older form).
+ */
+export function gripOfItem(size: readonly number[], hand: BodyHand, options?: ItemGripOptions | readonly number[] | null): ItemGrip {
+  const given: ItemGripOptions = !options ? {} : isHandle(options) ? { handle: options } : options
+  if (given.handle) return gripOnHandle(given.handle, hand)
+  const [longAxis, midAxis, thinAxis] = sidesInHand(size, given.upright === true)
+  const long = { axis: longAxis, length: Math.max(0, size[longAxis] ?? 0) }
+  const mid = { axis: midAxis, length: Math.max(0, size[midAxis] ?? 0) }
+  const thin = { axis: thinAxis, length: Math.max(0, size[thinAxis] ?? 0) }
   const thumb: Vec3Tuple = hand === 'R' ? [0, 0, -1] : [0, 0, 1]
   // where each of the thing's own axes goes in the hand: the long one along the thumb, the thin one across the palm, the last one keeps the frame right-handed
   const columns: Vec3Tuple[] = [AXES[0] as Vec3Tuple, AXES[1] as Vec3Tuple, AXES[2] as Vec3Tuple]
@@ -75,6 +101,8 @@ export function gripOfItem(size: readonly number[], hand: BodyHand, handle?: rea
   const grip = Math.max(ITEM_GRIP.open, Math.min(ITEM_GRIP.closed, ITEM_GRIP.closed - ITEM_GRIP.openPerMetre * Math.max(0, across - ITEM_GRIP.fistAt)))
   return { local: { position: scaled([0, -1, 0], depth), quaternion }, grip }
 }
+
+const isHandle = (options: ItemGripOptions | readonly number[]): options is readonly number[] => Array.isArray(options)
 
 /** Where the thing is with the hand at `hand` holding it by `grip`. */
 export function itemPoseInHand(hand: Pose, grip: ItemGrip): Pose {

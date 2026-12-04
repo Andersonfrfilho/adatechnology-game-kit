@@ -5,8 +5,8 @@
  */
 type Vec3Tuple = readonly [number, number, number]
 
-/** What an item works as for an object's uses (`ItemDef.tools` of game-items): a `plunger` pumps a clogged trap. */
-export const ITEM_TOOLS = ['plunger'] as const
+/** What an item works as for an object's uses (`ItemDef.tools` of game-items): a `plunger` pumps a clogged trap, `cookware` (a pot, a pan, a kettle) goes on a burner. */
+export const ITEM_TOOLS = ['plunger', 'cookware'] as const
 export type ItemTool = (typeof ITEM_TOOLS)[number]
 
 /** What the player's hand holds, as an object of the world can take it. */

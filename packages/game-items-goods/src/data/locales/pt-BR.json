@@ -508,5 +508,10 @@
   "kind.collectible": "Colecionável",
   "kind.collectible.description": "Papéis, documentos, dinheiro e lembranças.",
   "kind.hygiene": "Higiene",
-  "kind.hygiene.description": "Sabonete, pasta de dente, papel higiênico e toalha."
+  "kind.hygiene.description": "Sabonete, pasta de dente, papel higiênico e toalha.",
+  "recipe.brewed_coffee": "Café passado",
+  "recipe.farofa": "Farofa",
+  "recipe.pancakes": "Panquecas",
+  "recipe.hot_dog": "Cachorro-quente",
+  "recipe.seasoned_rice": "Arroz temperado"
 }

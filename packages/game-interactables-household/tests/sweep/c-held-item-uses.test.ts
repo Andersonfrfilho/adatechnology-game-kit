@@ -5,7 +5,7 @@
  * A falha lista cada móvel (e cada item) afetado.
  */
 import { describe, expect, it } from 'vitest'
-import { fitsInVolume } from '@adatechnology/game-interactables'
+import { fitsInVolume, usesOf } from '@adatechnology/game-interactables'
 import type { ObjectSpec } from '@adatechnology/game-interactables'
 import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
 
@@ -39,9 +39,9 @@ describe('grupo C: o menu oferece o que se faz com o item na mão', () => {
     const wrong: string[] = []
     const withBurners = specs.filter(({ spec }) => (spec.burners?.length ?? 0) > 0)
     for (const { type, spec } of withBurners) {
-      const putOn = (spec.uses ?? []).filter((use) => (use.do as string) === 'put_on')
+      const putOn = usesOf(spec).flatMap((use) => (use.do === 'put_on' ? [use.burner] : []))
       for (const burner of spec.burners ?? []) {
-        if (!putOn.some((use) => (use as unknown as { burner?: string }).burner === burner.id)) wrong.push(`${type}: boca ${burner.id} sem "pôr a panela"`)
+        if (!putOn.includes(burner.id)) wrong.push(`${type}: boca ${burner.id} sem "pôr a panela"`)
       }
     }
     expect(withBurners.length).toBeGreaterThan(0)

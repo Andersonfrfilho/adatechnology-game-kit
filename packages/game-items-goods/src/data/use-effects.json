@@ -137,10 +137,21 @@
   {
     "id": "swap_bag",
     "effect": "swap_bag",
-    "category": [
-      "bags"
+    "consumes": true,
+    "items": [
+      "fanny_pack",
+      "crossbody_bag",
+      "backpack",
+      "delivery_bag",
+      "hiking_backpack_40l",
+      "military_backpack",
+      "trekking_backpack_70l",
+      "tactical_vest",
+      "tool_belt"
     ],
-    "consumes": true
+    "params": {
+      "clip": "wear"
+    }
   },
   {
     "id": "equip_melee",
@@ -149,5 +160,62 @@
       "melee"
     ],
     "consumes": false
+  },
+  {
+    "id": "wear_clothing",
+    "effect": "wear",
+    "consumes": true,
+    "params": {
+      "clip": "wear"
+    },
+    "category": [
+      "clothing"
+    ]
+  },
+  {
+    "id": "read_text",
+    "effect": "read",
+    "consumes": false,
+    "params": {
+      "clip": "read"
+    },
+    "items": [
+      "note",
+      "letter",
+      "bill",
+      "flyer",
+      "postcard",
+      "city_map",
+      "road_map",
+      "documents",
+      "notebook",
+      "photo"
+    ],
+    "category": [
+      "books"
+    ]
+  },
+  {
+    "id": "operate_device",
+    "effect": "operate",
+    "consumes": false,
+    "params": {
+      "clip": "operate_device"
+    },
+    "items": [
+      "remote_control",
+      "car_alarm_remote",
+      "mobile_phone",
+      "laptop",
+      "windup_alarm_clock",
+      "cordless_drill",
+      "headlamp",
+      "led_camp_lantern",
+      "night_vision_goggles",
+      "cb_radio",
+      "military_radio",
+      "portable_generator",
+      "electric_fence_energizer"
+    ]
   }
 ]

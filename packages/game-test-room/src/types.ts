@@ -88,6 +88,8 @@ export interface TestRoomItem {
    * within reach or a weapon of the loadout), and refuses while it needs a tool there is not; a hole through it or a leak spoils it for eating and drinking.
    */
   seal?: ModuleItemSeal
+  /** It stands on its base (a cup, a bottle, a jar): the hands carry it upright (`TestableItem.upright`). */
+  upright?: boolean
   /** Used up in the hand without a liquid (eaten, taken, applied, `ModuleItemUse`): F plays its hand use and the effect is applied at the end. */
   use?: ModuleItemUse
   /** How it shows being washed: the food left on it and the foam scrubbed onto it (`TestableItem.wash`). */

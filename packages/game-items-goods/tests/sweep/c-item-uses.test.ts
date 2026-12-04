@@ -1,6 +1,7 @@
 /**
  * Varredura do grupo C (docs/checklist-ajustes.md §0, §9.2: ação ou animação de uso faltando). Percorre todo o catálogo de itens:
- * - todo item de um tipo que se usa com a mão tem o uso que o tipo pede (roupa e calçado: vestir; livro, carta e bilhete: ler; aparelho: ligar ou o uso dele; bolsa: pôr no corpo);
+ * - todo item de um tipo que se usa com a mão tem o uso que o tipo pede (roupa e calçado: vestir; livro, carta e bilhete: ler; aparelho: ligar ou o uso dele,
+ *   menos a fonte de energia, que se liga na tomada; bolsa que se veste: pôr no corpo);
  * - todo uso que um item toca tem animação (um uso de mão do game-items ou de líquido do game-fluids);
  * - o catálogo não tem falha conhecida (ingrediente que não entra em receita, arma sem modelo...): a lista de falhas aceitas vem vazia.
  * A falha lista cada item afetado.
@@ -20,7 +21,10 @@ const expectedClip = (item: Row): string | null | undefined => {
   if (item.kind === 'clothing') return 'wear'
   if (item.kind === 'book') return 'read'
   if (item.kind === 'collectible' && (item.tags ?? []).some((tag) => READABLE_TAGS.includes(tag))) return 'read'
-  if (item.kind === 'electronics' || item.kind === 'bag') return undefined
+  // a bag worn on the body is put on; one pushed or pulled (a cart, a suitcase) is not
+  if (item.kind === 'bag') return (item.tags ?? []).includes('worn') ? 'wear' : null
+  // a device is switched on by hand; a source of power (a battery, a charger) is plugged, not used in the hand
+  if (item.kind === 'electronics') return (item.tags ?? []).includes('power_source') ? null : undefined
   return null
 }
 

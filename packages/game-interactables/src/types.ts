@@ -428,6 +428,8 @@ export interface BowlSpec {
 export type UseSpec =
   | { id: string; do: 'program'; device: string; seconds: number; label: string; access?: string }
   | { id: string; do: 'put_in'; container: string; label: string }
+  /** The thing in the hand that goes on a burner (cookware: a pot, a pan) is set on it. Every burner offers it (`usesOf`): no builder declares it. */
+  | { id: string; do: 'put_on'; burner: string; label: string }
   | { id: string; do: 'empty'; container: string; label: string }
   | { id: string; do: 'fill'; bowl: string; label: string }
   | {

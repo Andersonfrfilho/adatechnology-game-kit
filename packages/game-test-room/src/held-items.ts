@@ -38,6 +38,8 @@ export type OffHandDeps = {
   aimed(): OffHandPiece | null
   /** The size of the piece (m, as the lift measures it): the hand closes on it by the item's grip (`gripOfItem`), as the working hand does. */
   sizeOf(piece: OffHandPiece): readonly number[]
+  /** It stands on its base (a cup, a bottle): carried upright (`TestableItem.upright`). */
+  upright?(piece: OffHandPiece): boolean
   /** The shoulder of a hand, world space; null for a body without one. */
   shoulder(hand: BodyHand): readonly number[] | null
   yaw(): number
@@ -126,7 +128,7 @@ export function createOffHand(deps: OffHandDeps): OffHand {
         onAct: () => {
           piece = next
           hand = side
-          grip = gripOfItem(deps.sizeOf(next), side)
+          grip = gripOfItem(deps.sizeOf(next), side, { upright: deps.upright?.(next) === true })
           deps.hold(next, true)
           deps.action('grab', next, { hand: side, massKg: Math.round(next.mass * 10) / 10 })
         },

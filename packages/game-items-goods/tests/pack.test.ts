@@ -14,8 +14,8 @@ describe('the goods pack', () => {
     expect(catalog.categories.size).toBe(14 + 3)
     expect(catalog.places.size).toBe(24)
     expect(catalog.containers.size).toBe(17)
-    expect(catalog.recipes.size).toBe(33)
-    expect(catalog.useEffects).toHaveLength(14)
+    expect(catalog.recipes.size).toBe(38)
+    expect(catalog.useEffects).toHaveLength(17)
   })
 
   it('says what an item works as by its tools, never by its id: the plunger is the only plunger', () => {

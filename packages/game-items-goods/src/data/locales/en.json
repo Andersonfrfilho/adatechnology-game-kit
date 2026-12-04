@@ -508,5 +508,10 @@
   "kind.collectible": "Collectible",
   "kind.collectible.description": "Papers, documents, money and keepsakes.",
   "kind.hygiene": "Hygiene",
-  "kind.hygiene.description": "Soap, toothpaste, toilet paper and towels."
+  "kind.hygiene.description": "Soap, toothpaste, toilet paper and towels.",
+  "recipe.brewed_coffee": "Brewed coffee",
+  "recipe.farofa": "Farofa",
+  "recipe.pancakes": "Pancakes",
+  "recipe.hot_dog": "Hot dog",
+  "recipe.seasoned_rice": "Seasoned rice"
 }

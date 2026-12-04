@@ -27,6 +27,7 @@ export const GESTURE_OF_ACTION: Readonly<Record<Action['do'], BodyGesture | null
 export const GESTURE_OF_USE: Readonly<Record<UseSpec['do'], BodyGesture | null>> = {
   program: 'press',
   put_in: 'put_in',
+  put_on: 'put_in',
   empty: 'tip',
   fill: 'pour',
   relieve: null,

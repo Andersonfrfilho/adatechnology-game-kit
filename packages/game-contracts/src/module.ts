@@ -134,6 +134,8 @@ export interface TestableItem {
   /** The module's own destruction: parts, hits and state are its business. The world hosts it next to its own objects. `id` is the object id the host gives it: `DestructibleImpl.id` must be that id. */
   impl?: (root: unknown, id: string) => DestructibleImpl
   fluid?: ModuleItemFluid
+  /** The item stands on its base (a cup, a bottle, a jar, a plate; `standsUpright` of game-items): a hand carries it upright, its +y along the thumb. */
+  upright?: boolean
   /** The item is a sealed container: it is opened first (with a tool or by hand), and a breach may spoil it (`SealSpec`). */
   seal?: ModuleItemSeal
   /** The item is used up in the hand without a liquid (eaten, taken, applied): the hand use and what it gives. */

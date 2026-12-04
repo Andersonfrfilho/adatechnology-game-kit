@@ -212,3 +212,36 @@ describe('every control says what the body does (CLAUDE.md §18)', () => {
     }
   })
 })
+
+describe('every burner takes the pot in the hand (docs/checklist-ajustes.md §0 grupo C)', () => {
+  const STOVE: ObjectSpec = {
+    type: 'stove',
+    parts: [{ id: 'knob_0', pivot: [-0.1, 0.85, 0.3], motion: { kind: 'knob', angle: 1.5 } }],
+    burners: [
+      { id: 'b0', pos: [-0.12, 0.9, 0.05], part: 'knob_0', fuel: 'auto', rate: 0.0002 },
+      { id: 'b1', pos: [0.12, 0.9, 0.05], fuel: 'auto', rate: 0.0002 },
+    ],
+  }
+  const POT: ControlledHand = { itemId: 'pot', name: 'pot', kg: 1, size: [0.25, 0.15, 0.25], tools: ['cookware'] }
+  const BOOK: ControlledHand = { itemId: 'book', name: 'book', kg: 0.5, size: [0.15, 0.03, 0.22] }
+
+  it('offers "put on the burner" for each burner, with the gesture to it, and sets the pot on it', () => {
+    const controls = createObjectControls({ spec: STOVE, locale: 'en' })
+    const { host, placed } = fakeHost(POT)
+    const onBurners = controls.list(host).filter((c) => c.id.includes('put_on_'))
+    expect(onBurners.map((c) => [c.id, c.available, c.at])).toEqual([
+      ['use.put_on_b0', true, [-0.12, 0.9, 0.05]],
+      ['use.put_on_b1', true, [0.12, 0.9, 0.05]],
+    ])
+    expect(controls.run('use.put_on_b1', host).ok).toBe(true)
+    expect(placed).toEqual([[0.12, 0.92, 0.05]])
+  })
+
+  it('refuses what does not go on a fire, and says so', () => {
+    const controls = createObjectControls({ spec: STOVE, locale: 'en' })
+    const { host } = fakeHost(BOOK)
+    const entry = controls.list(host).find((c) => c.id === 'use.put_on_b0')
+    expect(entry?.available).toBe(false)
+    expect(entry?.reason).toBe('book does not go on a burner')
+  })
+})

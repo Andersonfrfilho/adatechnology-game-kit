@@ -5,10 +5,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
+import { standsUpright } from '@adatechnology/game-items'
 import { gripOfItem, itemPoseInHand, rotateVector } from '@adatechnology/game-player'
 
 import { oneHandCarryPose } from '../../src/carry-poses'
 
+/** Independente do SDK: o que fica de pé no mundo real (o teste não lê a lista que corrige). */
 const UPRIGHT_SHAPES = new Set(['bottle', 'can', 'cup', 'jar', 'dish'])
 const MAX_TILT = (30 * Math.PI) / 180
 
@@ -22,7 +24,8 @@ describe('grupo B: item de pé é carregado de pé', () => {
         const wrong: string[] = []
         const handPose = oneHandCarryPose(hand, [hand === 'R' ? 0.18 : -0.18, 1.42, 0], yaw)
         for (const item of upright) {
-          const pose = itemPoseInHand(handPose, gripOfItem(item.size, hand))
+          // a pegada que a sala usa: o item diz se fica de pé (`standsUpright`) e a mão o segura por isso
+          const pose = itemPoseInHand(handPose, gripOfItem(item.size, hand, { upright: standsUpright(item) }))
           const up = rotateVector(pose.quaternion, [0, 1, 0])
           const tilt = Math.acos(Math.max(-1, Math.min(1, up[1])))
           if (tilt > MAX_TILT) wrong.push(`${item.id} (${((tilt * 180) / Math.PI).toFixed(0)}° do prumo)`)

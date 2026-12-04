@@ -17,6 +17,7 @@ export function roomItemOf(item: TestableItem, group: string): TestRoomItem {
     slow: item.slow,
     fluid: item.fluid,
     seal: item.seal,
+    upright: item.upright,
     use: item.use,
     wash: item.wash,
     consumable: item.consumable,

@@ -22,7 +22,7 @@ export type { HangTailParams, SolveSpanParams, Span, SpanMaterial, SpanShape } f
 export type { Chain, ChainSpec } from './engine-chain'
 export { CONTROLLED_OBJECT, createObjectControls } from './object-controls'
 export type { ObjectControls, ObjectControlsOptions, ObjectControlsState } from './object-controls'
-export { devicePointOf } from './object-uses'
+export { devicePointOf, usesOf } from './object-uses'
 export type { Soil, UsesState } from './object-uses'
 export { CLOGGED, FLUSH_POUR_SECONDS, createBasinDrain } from './basin-drain'
 export { createUseBody } from './use-body'

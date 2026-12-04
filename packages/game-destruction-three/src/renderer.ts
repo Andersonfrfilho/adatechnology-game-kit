@@ -933,6 +933,7 @@ class Renderer implements DestructionRenderer {
     }
     const bound: Bound = { id: objectId, root, sync: options.syncTransform !== false, parts: new Map(), lastPos: null, lastQuat: null, piece: null, isSplit: false }
     if (options.onFrame) bound.onFrame = options.onFrame
+    if (this.world.fixedInPlace(objectId)) bound.laidFixed = true
     const hosts = new Map<Mesh, HostVis>()
     for (const pid of partIds) bound.parts.set(pid, this.makePartVis(objectId, pid, state?.parts.find((p) => p.id === pid)?.material ?? '', byPart.get(pid) ?? [], hosts))
     for (const [pid, meshes] of byPart) {
@@ -3721,7 +3722,7 @@ class Renderer implements DestructionRenderer {
     if (!b || b.piece || this.pieceSys.get(objectId) || !this.autoSplit || UNCHECKED_KINDS.has(this.kindOf(b)) || this.heldByWorld(objectId)) return false
     const boxes = this.shownBoxes(objectId)
     if (boxes.length === 0) return false
-    // the object as it was whole (it has not moved: it is no piece): one that hung (a wall cabinet, a lamp) is held by what it hangs on, not checked here
+    // the object as it was whole (it has not moved: it is no piece): one that hung (a wall cabinet, a lamp) is held by what it hangs on, not checked here, while its anchors hold
     const whole = new this.THREE.Box3()
     const wholeBoxes: Array<[number, number, number, number, number, number]> = []
     for (const pv of b.parts.values()) {
@@ -3730,7 +3731,8 @@ class Renderer implements DestructionRenderer {
         if (!whole.isEmpty()) wholeBoxes.push([whole.min.x, whole.min.y, whole.min.z, whole.max.x, whole.max.y, whole.max.z])
       }
     }
-    if (!this.standsOn(objectId, wholeBoxes) || this.standsOn(objectId, boxes)) return false
+    // what hung by its anchors and lost them (heldByWorld is false by now) is checked as what is left of it, not as it was whole: it never stood on anything
+    if ((!b.laidFixed && !this.standsOn(objectId, wholeBoxes)) || this.standsOn(objectId, boxes)) return false
     const piece = this.makePiece(objectId)
     ;(b.piece ?? (piece as PieceBody)).apart = true
     this.setContacts(b, b.piece ?? (piece as PieceBody), this.meshesOf(b).filter((mv) => this.visuals.shown(mv)))

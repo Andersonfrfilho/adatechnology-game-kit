@@ -3329,6 +3329,9 @@
     ],
     "estimated": [
       "parts"
+    ],
+    "tools": [
+      "cookware"
     ]
   },
   {
@@ -4110,6 +4113,9 @@
     ],
     "estimated": [
       "parts"
+    ],
+    "tools": [
+      "cookware"
     ]
   },
   {
@@ -6112,7 +6118,10 @@
         "house"
       ]
     },
-    "model": "fanny_pack"
+    "model": "fanny_pack",
+    "tags": [
+      "worn"
+    ]
   },
   {
     "id": "crossbody_bag",
@@ -6144,14 +6153,18 @@
         "mall"
       ]
     },
-    "model": "crossbody_bag"
+    "model": "crossbody_bag",
+    "tags": [
+      "worn"
+    ]
   },
   {
     "id": "backpack",
     "category": "bags",
     "kind": "bag",
     "tags": [
-      "clothing"
+      "clothing",
+      "worn"
     ],
     "size": [
       0.3,
@@ -6214,6 +6227,9 @@
     "model": "delivery_bag",
     "estimated": [
       "weight"
+    ],
+    "tags": [
+      "worn"
     ]
   },
   {
@@ -6249,6 +6265,9 @@
     "model": "hiking_backpack_40l",
     "estimated": [
       "weight"
+    ],
+    "tags": [
+      "worn"
     ]
   },
   {
@@ -6280,7 +6299,10 @@
         "zombie_corpse"
       ]
     },
-    "model": "military_backpack"
+    "model": "military_backpack",
+    "tags": [
+      "worn"
+    ]
   },
   {
     "id": "trekking_backpack_70l",
@@ -6311,7 +6333,10 @@
         "lodge"
       ]
     },
-    "model": "trekking_backpack_70l"
+    "model": "trekking_backpack_70l",
+    "tags": [
+      "worn"
+    ]
   },
   {
     "id": "rolling_suitcase",
@@ -6385,7 +6410,10 @@
         "military_base"
       ]
     },
-    "model": "tactical_vest"
+    "model": "tactical_vest",
+    "tags": [
+      "worn"
+    ]
   },
   {
     "id": "tool_belt",
@@ -6426,6 +6454,9 @@
     ],
     "estimated": [
       "parts"
+    ],
+    "tags": [
+      "worn"
     ]
   },
   {
@@ -6629,7 +6660,8 @@
     "category": "electronics",
     "kind": "electronics",
     "tags": [
-      "tool"
+      "tool",
+      "power_source"
     ],
     "size": [
       0.03739,
@@ -6683,7 +6715,10 @@
     "charge": {
       "lossPerMonth": 0.1
     },
-    "model": "battery_9v"
+    "model": "battery_9v",
+    "tags": [
+      "power_source"
+    ]
   },
   {
     "id": "power_bank",
@@ -6717,6 +6752,9 @@
     },
     "estimated": [
       "charge"
+    ],
+    "tags": [
+      "power_source"
     ]
   },
   {
@@ -6749,6 +6787,9 @@
     },
     "estimated": [
       "charge"
+    ],
+    "tags": [
+      "power_source"
     ]
   },
   {
@@ -7534,6 +7575,9 @@
     },
     "estimated": [
       "charge"
+    ],
+    "tags": [
+      "power_source"
     ]
   },
   {
@@ -8929,7 +8973,10 @@
     "stack": 1,
     "shape": "dish",
     "color": 2763310,
-    "rarity": "common"
+    "rarity": "common",
+    "tools": [
+      "cookware"
+    ]
   },
   {
     "id": "soap",
@@ -9492,7 +9539,8 @@
     "category": "electronics",
     "kind": "electronics",
     "tags": [
-      "office"
+      "office",
+      "power_source"
     ],
     "size": [
       0.06,
