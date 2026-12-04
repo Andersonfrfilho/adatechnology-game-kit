@@ -870,12 +870,16 @@ export class VehicleVisuals implements CreaseWork {
       if (!local) continue
       const seat = this.paneSeat(pane, [local], ray)
       if (!seat) continue
-      const near = (c.vehicle.children as Obj[]).filter((o) => o.isMesh && o !== pane && !o.userData.glass && !shell.includes(o) && this.onPane(o, pane, seat))
-      for (const m of [pane, ...near]) this.movePane(m, seat)
-      const past = this.shellPast(pane, [local], ray, seat.normal)
-      if (past > 0) for (const m of [pane, ...near]) this.movePane(m, { normal: seat.normal, samples: [{ at: seat.samples[0]!.at, by: past }] })
-      this.reachShellBelow(pane, local, ray, seat.normal)
-      this.paneBorder(pane, near, seat)
+      // a pane drawn on the shell (`seated`) already follows it, foot and rubber included: moved, its foot stretched past its rubber and the
+      // rubber stood proud over the glass, taking the rounds aimed at the pane
+      if (!pane.userData.glass?.seated) {
+        const near = (c.vehicle.children as Obj[]).filter((o) => o.isMesh && o !== pane && !o.userData.glass && !shell.includes(o) && this.onPane(o, pane, seat))
+        for (const m of [pane, ...near]) this.movePane(m, seat)
+        const past = this.shellPast(pane, [local], ray, seat.normal)
+        if (past > 0) for (const m of [pane, ...near]) this.movePane(m, { normal: seat.normal, samples: [{ at: seat.samples[0]!.at, by: past }] })
+        this.reachShellBelow(pane, local, ray, seat.normal)
+        this.paneBorder(pane, near, seat)
+      }
       this.keepUnderPane(pane, seat.normal)
       // the body's own skin left under the glass shows through it inside the car: only the strip the glass rests on stays
       // only a windshield or rear window has the body's skin under it; a side pane lies over the door, and the door must stay whole

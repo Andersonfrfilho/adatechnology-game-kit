@@ -18,6 +18,8 @@ export type GlassOptions = {
   aspect?: number
   pos?: Vector3
   reach?: number
+  /** The pane is drawn on the body's shell already (a windshield or rear window `onShell`): the destructible leaves it where it is. */
+  seated?: boolean
 }
 /** The rubber round a side window, metres of radius, when the model gives none. */
 const SIDE_SEAL_R = 0.011
@@ -77,6 +79,7 @@ export function installGlass(kit: Kit) {
       T: o.T,
       zpos: o.zpos,
       aspect: o.aspect || 1,
+      seated: !!o.seated,
       hits: 0,
       broken: false,
     }
@@ -239,6 +242,7 @@ export function installGlass(kit: Kit) {
       pos: new V3((q.b[0] + q.t[0]) / 2, (q.b[1] + q.t[1]) / 2, 0),
       aspect: (q.hb + q.ht) / (q.L - q.ins * 2.3),
       reach: 1.0,
+      seated: !!outline,
     })
     if (outline) {
       // the rubber runs round the pane's own edge, so it bends with the pane
