@@ -64,7 +64,7 @@ As guardas moram no **pacote dono** do que elas conferem (§4): nunca em `game-t
 
 Pedido do dono em 2026-12-04: muitos itens da casa falharam nas mesmas coisas, então o padrão vale para todos e as guardas conferem o catálogo inteiro. Todo tipo do catálogo da casa e do quintal cumpre:
 
-1. **Vem do SDK dono** e não está repetido: veículo, planta e cômodo não entram no catálogo de móveis; cada tipo tem desenho próprio (G1).
+1. **Vem do SDK dono** e não está repetido: veículo, planta e cômodo não entram no catálogo de móveis. Nenhum tipo chama o construtor de outro tipo para se desenhar, e a sala não põe o mesmo objeto mais de uma vez com outro nome (G1).
 2. **Toda parte que mexe tem ação** (U/E): gaveta, porta, tampa, registro. A ação muda o estado de verdade; o conteúdo se pega; roupa se veste; fonte de fogo acende. O caminho até a ação não atravessa nada (G2).
 3. **Responde a tiro, golpe e explosão** conforme o material, com fragmento do tamanho e da forma do material. Tecido rasga, não se despedaça. Vidro e espelho quebram e continuam quebrados, e a moldura recebe dano (G3, G6, G8).
 4. **Nada fica no ar:** quebrado o apoio, o que está em cima cai; marca de explosão ou queimado vai só em superfície que fica e sai junto com a peça; nada nasce flutuando (G4, G5).
