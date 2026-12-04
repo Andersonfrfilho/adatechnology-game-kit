@@ -60,7 +60,7 @@ Tipos de planta só por `@plan` na sala: `planter_bed`, `planter_bed_small`, `tr
 
 ### T0.2 — testes
 
-- `packages/game-floorplan-three/tests/house-catalogue.test.ts` (11 testes, < 10 ms): ids únicos; cada fonte igual à lista do SDK (`HOUSEHOLD_TYPES`,
+- `packages/game-floorplan-three/tests/house-catalogue.test.ts` (12 testes, < 10 ms): ids únicos; cada fonte igual à lista do SDK (`HOUSEHOLD_TYPES`,
   `GOODS_HOUSE_POOLS`, tabelas de vegetação, `residentialItems` menos os declarados); os dois caminhos de cada tipo do `TYPE_MAP` e de planta; espécies
   existem no `game-vegetation-species`; os 5 tipos de outro domínio fora e cada categoria declarada ainda existe; tirar um tipo de `HOUSEHOLD_TYPES`
   derruba um caso; **a sala usa a lista do SDK** (o `house-complete-layout.ts` monta `houseCatalogue()` de `houseCatalogueCases()` e nenhum arquivo da
@@ -82,3 +82,16 @@ Sem defeito crítico ou alto. Corrigido o que apontou:
 - Id estável: todo móvel da planta é `furniture:<tipo>@plan` (mais `@household-assembly` quando a casa o troca pelo interativo), para o id não mudar no
   ledger quando um tipo ganha ou perde o segundo caminho.
 - `Object.hasOwn` no lugar de `in` nas tabelas (chave do protótipo não classifica tipo).
+
+### Camadas (`pnpm check:layers`, job `architecture` do CI)
+
+O CI reprovou a primeira versão: um adaptador (`-three`) não importa conteúdo (`-household`, `-goods`, `-residential`), nem no `test-area/`
+(regra `adapter-not-content`: o adaptador recebe o conteúdo por opção e o padrão é ligado pela camada de composição). Mudança:
+
+- `houseCatalogueCases(content)` (`src/test-area/house-catalogue.ts`) recebe as listas (`HouseCatalogueContent`: household, furniture, goods); o
+  `TYPE_MAP` (ponte `game-floorplan-interactables`) e as tabelas de vegetação continuam lidos dentro do pacote.
+- O padrão do kit é `defaultHouseCatalogueContent()` de `game-kit-defaults` (composição, como o `defaultFurnitureCatalog()`), que passa a depender de
+  `game-interactables-household` e `game-items-goods`. As `peerDependencies` novas do `game-floorplan-three` saíram.
+- A sala e as guardas passam as duas o `defaultHouseCatalogueContent()`; o teste confere que o padrão é a própria lista do SDK (`toBe`) e que a sala chama
+  `houseCatalogueCases(defaultHouseCatalogueContent())` sem ler lista própria. É a opção (a) que o architect evitou ("a sala poderia ter lista própria"):
+  o risco fica coberto pelo teste da sala. `pnpm check:layers`: 0 violações.

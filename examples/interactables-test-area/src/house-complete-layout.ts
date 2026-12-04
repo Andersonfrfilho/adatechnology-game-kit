@@ -3,7 +3,8 @@
 // labelled slots, line after line behind them; what hangs on a wall hangs on the room's target wall. Pure given the room's `measure` and names.
 import { GOODS_HOUSE_POOLS } from '@adatechnology/game-items-goods'
 import { FINDS_TABLE_ID, ITEM_PREFIX } from '@adatechnology/game-items-three'
-import { FURNITURE_ITEM_PREFIX, houseCatalogueCases, houseCatalogueRoomId } from '@adatechnology/game-floorplan-three/testing'
+import { FURNITURE_ITEM_PREFIX, houseCatalogueCases, houseCatalogueRoomId, planCatalogueTypes as planCatalogueTypesOf, planFurnitureTypes as planFurnitureTypesOf } from '@adatechnology/game-floorplan-three/testing'
+import { defaultHouseCatalogueContent } from '@adatechnology/game-kit-defaults'
 import type { AreaPlacement, GroundLayout, GroundZone, ModuleArea } from '@adatechnology/game-contracts'
 import type { HouseCatalogueSource } from '@adatechnology/game-floorplan-three/testing'
 import type { ItemSize } from '@adatechnology/game-test-room'
@@ -12,7 +13,13 @@ import { ON_THE_WALL, SECTIONS } from './house-tables-data.js'
 import type { HouseSection, Locale } from './house-tables-data.js'
 import { layHouseTables } from './house-tables-layout.js'
 
-export { PLAN_FURNITURE_WITHOUT_PIECE, planCatalogueTypes, planFurnitureTypes } from '@adatechnology/game-floorplan-three/testing'
+export { PLAN_FURNITURE_WITHOUT_PIECE } from '@adatechnology/game-floorplan-three/testing'
+
+/** Every furniture type of the house plans (the kit's residential catalogue). */
+export const planCatalogueTypes = (): string[] => planCatalogueTypesOf(defaultHouseCatalogueContent().furniture)
+
+/** The furniture types of the house plans that draw as a piece of their own and are furniture (not a vehicle nor an outbuilding). */
+export const planFurnitureTypes = (): string[] => planFurnitureTypesOf(defaultHouseCatalogueContent().furniture)
 
 /** Prefix of the catalogue ids the houses area gives the furniture of the plans (`furniture_<type>` of game-floorplan-three's test area). */
 export const PLAN_FURNITURE_PREFIX = FURNITURE_ITEM_PREFIX
@@ -25,7 +32,7 @@ export type HouseCatalogue = Readonly<Record<HouseCatalogueSource, readonly stri
 
 export function houseCatalogue(): HouseCatalogue {
   const catalogue: Record<HouseCatalogueSource, string[]> = { household: [], furniture: [], vegetation: [], goods: [] }
-  for (const entry of houseCatalogueCases()) {
+  for (const entry of houseCatalogueCases(defaultHouseCatalogueContent())) {
     const id = houseCatalogueRoomId({ entry, goodsPrefix: ITEM_PREFIX })
     if (entry.inRoom && !catalogue[entry.source].includes(id)) catalogue[entry.source].push(id)
   }

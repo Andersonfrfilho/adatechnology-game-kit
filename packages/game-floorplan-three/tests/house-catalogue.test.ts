@@ -6,6 +6,7 @@ import { TYPE_MAP } from '@adatechnology/game-floorplan-interactables'
 import { residentialItems } from '@adatechnology/game-floorplan-residential'
 import { HOUSEHOLD_TYPES } from '@adatechnology/game-interactables-household'
 import { GOODS_HOUSE_POOLS } from '@adatechnology/game-items-goods'
+import { defaultHouseCatalogueContent } from '@adatechnology/game-kit-defaults'
 import { getSpecies } from '@adatechnology/game-vegetation-species'
 import { describe, expect, it } from 'vitest'
 
@@ -27,7 +28,9 @@ const ROOM_FILES = ['house-complete-layout.ts', 'house-complete.ts', 'entry.js']
 const RAW_LISTS = ['HOUSEHOLD_TYPES', 'defaultFurnitureCatalog', 'residentialItems', 'TYPE_MAP']
 const GOODS_PREFIX = 'goods/'
 
-const cases = houseCatalogueCases()
+const content = defaultHouseCatalogueContent()
+const cases = houseCatalogueCases(content)
+const furnitureTypes = (): string[] => planFurnitureTypes(content.furniture)
 const bySource = (source: HouseCatalogueCase['source']): HouseCatalogueCase[] => cases.filter((entry) => entry.source === source)
 const plantTypes = (): Set<string> => {
   const { VEG_MAP, VEG_PLANTER } = houseVegetationMaps()
@@ -37,6 +40,12 @@ const plantTypes = (): Set<string> => {
 describe('houseCatalogueCases', () => {
   it('has one case per id', () => {
     expect(new Set(cases.map((entry) => entry.id)).size).toBe(cases.length)
+  })
+
+  it('runs on the kit\'s default content: the SDK lists themselves', () => {
+    expect(content.household).toBe(HOUSEHOLD_TYPES)
+    expect(content.furniture).toBe(residentialItems)
+    expect(content.goods).toBe(GOODS_HOUSE_POOLS)
   })
 
   it('takes every household type, by the household assembly, laid in the room', () => {
@@ -59,8 +68,8 @@ describe('houseCatalogueCases', () => {
 
   it('takes every furniture type of the plans but the declared ones by its plan path, and by the household assembly too where the house draws it so (§17)', () => {
     const furniture = bySource('furniture')
-    expect(new Set(furniture.map((entry) => entry.type))).toEqual(new Set(planFurnitureTypes()))
-    for (const type of planFurnitureTypes()) {
+    expect(new Set(furniture.map((entry) => entry.type))).toEqual(new Set(furnitureTypes()))
+    for (const type of furnitureTypes()) {
       const ids = furniture.filter((entry) => entry.type === type).map((entry) => entry.id)
       if (type in TYPE_MAP) expect(ids, type).toEqual([`furniture:${type}@plan`, `furniture:${type}@household-assembly`])
       else expect(ids, type).toEqual([`furniture:${type}@plan`])
@@ -70,7 +79,7 @@ describe('houseCatalogueCases', () => {
   it('lays a plan type the house draws as a household object only as that object, and the plants by their plan path until the room offers the species', () => {
     const laid = bySource('furniture').filter((entry) => entry.inRoom).map((entry) => entry.type)
     expect(laid.filter((type) => type in TYPE_MAP)).toEqual([])
-    expect(new Set(laid.filter((type) => plantTypes().has(type)))).toEqual(new Set(planFurnitureTypes().filter((type) => plantTypes().has(type))))
+    expect(new Set(laid.filter((type) => plantTypes().has(type)))).toEqual(new Set(furnitureTypes().filter((type) => plantTypes().has(type))))
     expect(bySource('vegetation').filter((entry) => entry.inRoom)).toEqual([])
     expect(bySource('furniture').filter((entry) => entry.path === 'household-assembly').every((entry) => typeof entry.householdType === 'string')).toBe(true)
   })
@@ -84,15 +93,15 @@ describe('houseCatalogueCases', () => {
   })
 
   it('declares only types that are still in the catalogue as not drawing on their own', () => {
-    expect(Object.keys(PLAN_FURNITURE_WITHOUT_PIECE).filter((type) => !planCatalogueTypes().includes(type))).toEqual([])
+    expect(Object.keys(PLAN_FURNITURE_WITHOUT_PIECE).filter((type) => !planCatalogueTypes(content.furniture).includes(type))).toEqual([])
     expect(cases.filter((entry) => entry.type in PLAN_FURNITURE_WITHOUT_PIECE && entry.source === 'furniture')).toEqual([])
   })
 
   it('follows the SDK list: a household type taken out drops one case', () => {
     const removed = HOUSEHOLD_TYPES.pop() as string
     try {
-      expect(houseCatalogueCases()).toHaveLength(cases.length - 1)
-      expect(houseCatalogueCases().some((entry) => entry.id === `household:${removed}`)).toBe(false)
+      expect(houseCatalogueCases(content)).toHaveLength(cases.length - 1)
+      expect(houseCatalogueCases(content).some((entry) => entry.id === `household:${removed}`)).toBe(false)
     } finally {
       HOUSEHOLD_TYPES.push(removed)
     }
@@ -101,15 +110,16 @@ describe('houseCatalogueCases', () => {
 
 describe('the whole-house room lays the SDK list', () => {
   it('gives each laid case one room id', () => {
-    const ids = houseCatalogueRoomIds({ goodsPrefix: GOODS_PREFIX })
+    const ids = houseCatalogueRoomIds({ goodsPrefix: GOODS_PREFIX, cases })
     expect(ids).toHaveLength(cases.filter((entry) => entry.inRoom).length)
     expect(ids.filter((id) => id.startsWith(GOODS_PREFIX))).toHaveLength(bySource('goods').length)
   })
 
-  it('builds its catalogue from houseCatalogueCases and reads no SDK list of its own', () => {
+  it('builds its catalogue from houseCatalogueCases on the kit\'s default content and reads no SDK list of its own', () => {
     const layout = readFileSync(join(ROOM, 'house-complete-layout.ts'), 'utf8')
     expect(layout).toMatch(/import \{[^}]*\bhouseCatalogueCases\b[^}]*\} from '@adatechnology\/game-floorplan-three\/testing'/)
-    expect(layout).toMatch(/export function houseCatalogue\(\)[^{]*\{[^]*?houseCatalogueCases\(\)/)
+    expect(layout).toMatch(/import \{[^}]*\bdefaultHouseCatalogueContent\b[^}]*\} from '@adatechnology\/game-kit-defaults'/)
+    expect(layout).toMatch(/houseCatalogueCases\(defaultHouseCatalogueContent\(\)\)/)
     const raw = ROOM_FILES.flatMap((file) => {
       const source = readFileSync(join(ROOM, file), 'utf8')
       return RAW_LISTS.filter((name) => new RegExp(`\\b${name}\\b`).test(source)).map((name) => `${file}: ${name}`)

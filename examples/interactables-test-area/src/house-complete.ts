@@ -4,6 +4,7 @@
 // scenario, so a piece added to the SDK that does not reach the room breaks the check.
 import type { GroundLayout, ModuleArea, ModuleHost, ModuleScenario, TestableItem, TestableModule } from '@adatechnology/game-contracts'
 import { houseCatalogueCases, houseCatalogueRoomId } from '@adatechnology/game-floorplan-three/testing'
+import { defaultHouseCatalogueContent } from '@adatechnology/game-kit-defaults'
 import { ITEM_PREFIX } from '@adatechnology/game-items-three'
 import type { ItemSize, ScenarioContext, SpawnedObject } from '@adatechnology/game-test-room'
 import type * as ThreeNamespace from 'three'
@@ -245,7 +246,7 @@ export function damageTrialOf(trial: Trial, so: SpawnedObject, hands: HandTrial)
 }
 
 /** The room ids of the cases the guards run and the room must not lay (a plan type the house draws as a household object). */
-const guardOnlyIds = new Set(houseCatalogueCases().filter((entry) => !entry.inRoom).map((entry) => houseCatalogueRoomId({ entry, goodsPrefix: ITEM_PREFIX })))
+const guardOnlyIds = new Set(houseCatalogueCases(defaultHouseCatalogueContent()).filter((entry) => !entry.inRoom).map((entry) => houseCatalogueRoomId({ entry, goodsPrefix: ITEM_PREFIX })))
 
 function scenariosOf(locale: Locale, layout: () => HouseCompleteLayout, three: () => Three | null): Array<ModuleScenario<ScenarioContext>> {
   const T = (pt: string, en: string): string => (locale === 'en' ? en : pt)

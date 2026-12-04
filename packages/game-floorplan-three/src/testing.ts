@@ -17,8 +17,8 @@ export {
   houseCatalogueRoomIds,
   planCatalogueTypes,
   planFurnitureTypes,
-} from './catalogue/house-catalogue.js'
-export type { HouseCatalogueCase, HouseCataloguePath, HouseCatalogueRoomIdParams, HouseCatalogueRoomOptions, HouseCatalogueSource } from './catalogue/house-catalogue.js'
+} from './test-area/house-catalogue.js'
+export type { HouseCatalogueCase, HouseCatalogueContent, HouseCataloguePath, HouseCatalogueRoomIdParams, HouseCatalogueRoomOptions, HouseCatalogueSource } from './test-area/house-catalogue.js'
 export { FURNITURE_ITEM_PREFIX } from './test-area/furniture-items.js'
 export { houseVegetationMaps } from './vegetation/house-species.js'
 export type { HouseVegetationMaps } from './vegetation/house-species.js'

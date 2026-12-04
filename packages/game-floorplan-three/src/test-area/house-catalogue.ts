@@ -1,13 +1,21 @@
 // Every case of what a house of the kit holds, from the SDK's own lists: the one list the whole-house room (`?area=house_complete`) lays and the catalogue
 // guards of spec 024 run (CLAUDE.md §17: one list, so a type added to the SDK reaches the room and the guards together). It only lists: building a case is
-// the guard's, through the assembly its path names.
+// the guard's, through the assembly its path names. The content lists come by option (an adapter imports no content); the kit's default is
+// `defaultHouseCatalogueContent()` of game-kit-defaults, which the room and the guards both pass.
 import { TYPE_MAP } from '@adatechnology/game-floorplan-interactables'
-import { residentialItems } from '@adatechnology/game-floorplan-residential'
-import { HOUSEHOLD_TYPES } from '@adatechnology/game-interactables-household'
-import { GOODS_HOUSE_POOLS } from '@adatechnology/game-items-goods'
 
-import { FURNITURE_ITEM_PREFIX } from '../test-area/furniture-items.js'
+import { FURNITURE_ITEM_PREFIX } from './furniture-items.js'
 import { houseVegetationMaps } from '../vegetation/house-species.js'
+
+/** The content lists of a house catalogue, as their packages export them. */
+export interface HouseCatalogueContent {
+  /** `HOUSEHOLD_TYPES` of game-interactables-household. */
+  readonly household: readonly string[]
+  /** The residential furniture catalogue (`residentialItems` of game-floorplan-residential). */
+  readonly furniture: readonly { readonly type: string; readonly category?: string }[]
+  /** `GOODS_HOUSE_POOLS` of game-items-goods: the goods each piece of furniture of a house keeps. */
+  readonly goods: { readonly pools: Readonly<Record<string, readonly { readonly item: string }[]>> }
+}
 
 /** Which SDK list a case comes from. */
 export type HouseCatalogueSource = 'household' | 'furniture' | 'goods' | 'vegetation'
@@ -58,8 +66,7 @@ export const OTHER_DOMAIN_FURNITURE: Readonly<Record<string, 'vehicles' | 'struc
 export interface HouseCatalogueRoomOptions {
   /** The room's prefix of a goods item id (`ITEM_PREFIX` of game-items-three, which depends on this package and so is handed in). */
   readonly goodsPrefix: string
-  /** The cases to take the ids of (all of them when left out). */
-  readonly cases?: readonly HouseCatalogueCase[]
+  readonly cases: readonly HouseCatalogueCase[]
 }
 
 export interface HouseCatalogueRoomIdParams {
@@ -67,13 +74,13 @@ export interface HouseCatalogueRoomIdParams {
   readonly goodsPrefix: string
 }
 
-/** Every type of the residential catalogue, once, in its order. */
-export const planCatalogueTypes = (): string[] => [...new Set(residentialItems.map((entry) => entry.type))]
+/** Every type of a furniture catalogue, once, in its order. */
+export const planCatalogueTypes = (furniture: HouseCatalogueContent['furniture']): string[] => [...new Set(furniture.map((entry) => entry.type))]
 
 /** The plan types that are furniture of the house: the catalogue but what does not draw on its own and what belongs to another domain. */
-export function planFurnitureTypes(): string[] {
-  const otherDomain = new Set(residentialItems.filter((entry) => Object.hasOwn(OTHER_DOMAIN_FURNITURE, entry.category ?? '')).map((entry) => entry.type))
-  return planCatalogueTypes().filter((type) => !Object.hasOwn(PLAN_FURNITURE_WITHOUT_PIECE, type) && !otherDomain.has(type))
+export function planFurnitureTypes(furniture: HouseCatalogueContent['furniture']): string[] {
+  const otherDomain = new Set(furniture.filter((entry) => Object.hasOwn(OTHER_DOMAIN_FURNITURE, entry.category ?? '')).map((entry) => entry.type))
+  return planCatalogueTypes(furniture).filter((type) => !Object.hasOwn(PLAN_FURNITURE_WITHOUT_PIECE, type) && !otherDomain.has(type))
 }
 
 function householdTypeOf(type: string): string {
@@ -81,8 +88,8 @@ function householdTypeOf(type: string): string {
   return entry?.type ?? entry?.compound ?? type
 }
 
-function furnitureCases(): HouseCatalogueCase[] {
-  return planFurnitureTypes().flatMap((type): HouseCatalogueCase[] => {
+function furnitureCases(furniture: HouseCatalogueContent['furniture']): HouseCatalogueCase[] {
+  return planFurnitureTypes(furniture).flatMap((type): HouseCatalogueCase[] => {
     const plan = { source: 'furniture', type, path: 'plan', id: `furniture:${type}@plan` } as const
     if (Object.hasOwn(TYPE_MAP, type)) {
       const assembled = { source: 'furniture', type, path: 'household-assembly', householdType: householdTypeOf(type), inRoom: false } as const
@@ -98,8 +105,8 @@ function vegetationCases(): HouseCatalogueCase[] {
   return [...species].map((type) => ({ id: `vegetation:${type}`, source: 'vegetation', type, path: 'species', inRoom: false }))
 }
 
-function goodsCases(): HouseCatalogueCase[] {
-  const items = new Set(Object.values(GOODS_HOUSE_POOLS.pools).flatMap((pool) => pool.map((entry) => entry.item)))
+function goodsCases(goods: HouseCatalogueContent['goods']): HouseCatalogueCase[] {
+  const items = new Set(Object.values(goods.pools).flatMap((pool) => pool.map((entry) => entry.item)))
   return [...items].map((type) => ({ id: `goods:${type}`, source: 'goods', type, path: 'goods', inRoom: true }))
 }
 
@@ -107,9 +114,9 @@ function goodsCases(): HouseCatalogueCase[] {
  * Every case of the house catalogue: the household types, the furniture of the plans (a type the house draws as a household object or as plants has its
  * plan path too, both cases, §17), the species the house's vegetation draws and the goods the house keeps.
  */
-export function houseCatalogueCases(): HouseCatalogueCase[] {
-  const household = HOUSEHOLD_TYPES.map((type): HouseCatalogueCase => ({ id: `household:${type}`, source: 'household', type, path: 'household-assembly', inRoom: true }))
-  return [...household, ...furnitureCases(), ...vegetationCases(), ...goodsCases()]
+export function houseCatalogueCases(content: HouseCatalogueContent): HouseCatalogueCase[] {
+  const household = content.household.map((type): HouseCatalogueCase => ({ id: `household:${type}`, source: 'household', type, path: 'household-assembly', inRoom: true }))
+  return [...household, ...furnitureCases(content.furniture), ...vegetationCases(), ...goodsCases(content.goods)]
 }
 
 /** The id the room lays a case under: the household type, `furniture_<type>`, the goods item behind the room's prefix, the species id. */
@@ -122,6 +129,5 @@ export function houseCatalogueRoomId(params: HouseCatalogueRoomIdParams): string
 
 /** The ids the whole-house room lays, once each, in the catalogue's order. */
 export function houseCatalogueRoomIds(options: HouseCatalogueRoomOptions): string[] {
-  const cases = options.cases ?? houseCatalogueCases()
-  return [...new Set(cases.filter((entry) => entry.inRoom).map((entry) => houseCatalogueRoomId({ entry, goodsPrefix: options.goodsPrefix })))]
+  return [...new Set(options.cases.filter((entry) => entry.inRoom).map((entry) => houseCatalogueRoomId({ entry, goodsPrefix: options.goodsPrefix })))]
 }
