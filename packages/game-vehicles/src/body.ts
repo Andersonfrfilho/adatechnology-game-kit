@@ -148,7 +148,8 @@ export function installBody(kit: Kit) {
             const cap = c.add(new THREE.CircleGeometry(archWallRadius(a[2], bev, o.W / 2 - archInner) - LINER_IN, 20, a0, PI - 2 * a0), MATERIALS.dark, a[0], a[1], s * archInner)
             cap.castShadow = false
           })
-        c.wheelHousings.push({ x: a[0]!, y: a[1]!, r: rr, bottom: o.bottomY ?? a[1]! - a[2]!, z0: o.archInner ?? 0, z1: o.W / 2 - 0.06 })
+        // the housing is the well inside its lining, past the arch's rounded edge
+        c.wheelHousings.push({ x: a[0]!, y: a[1]!, r: archWallRadius(a[2]!, bev, Infinity) - LINER_IN, bottom: o.bottomY ?? a[1]! - a[2]!, z0: o.archInner ?? 0, z1: o.W / 2 - 0.06 })
       })
     return m
   }

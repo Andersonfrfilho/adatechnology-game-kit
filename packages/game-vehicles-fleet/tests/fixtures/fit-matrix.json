@@ -1001,7 +1001,8 @@
         "fits": true
       },
       "rear_left_3": {
-        "fits": true
+        "fits": false,
+        "reason": "legs"
       },
       "rear_left_4": {
         "fits": false,
@@ -1012,7 +1013,8 @@
         "reason": "legs"
       },
       "rear_right_4": {
-        "fits": true
+        "fits": false,
+        "reason": "legs"
       },
       "rear_left_5": {
         "fits": true
