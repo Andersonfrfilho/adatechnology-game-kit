@@ -169,6 +169,8 @@ Pedido do dono: **testes que achem cada classe de defeito no catálogo inteiro**
 
 Pedido do dono: como são várias correções parecidas, **criar testes que varram todos os itens do catálogo** e achem cada classe abaixo (pegada errada, mão esquerda errada, ação ou animação de uso faltando, líquido fora do lugar), para corrigir no futuro e pegar o mesmo defeito em outros itens. Cada grupo fecha com uma guarda de catálogo no CI, não só com o item citado.
 
+**Requisito geral do dono:** toda animação tem versão destro e canhoto, conforme a escolha do jogador (vale para todas as animações, inclusive as de arma, e para os defeitos de mão abaixo). A guarda de catálogo confere as duas versões.
+
 ### 9.1 Pegada e mão esquerda
 - [ ] ⏳ Ao pegar as coisas, a mão vira de cabeça para baixo.
 - [ ] ⏳ Mão esquerda sempre errada; com as duas mãos ocupadas, a da esquerda segura errado.
