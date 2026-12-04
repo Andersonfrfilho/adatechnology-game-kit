@@ -4,7 +4,7 @@ import type { LabelArgument, SceneNode, TumbleSpec, VehicleContext, VehicleKit, 
 import { DIVISION_HALF, divisionSpan, doorEdgesOf, doorGlassSplits, greenhouseFootOf, seamOnDoorEdge, splitSidePolys } from '@adatechnology/game-vehicles'
 import type { FleetContext } from '../context'
 import { SHUT_LINE_RADIUS, markFinishDetail, shutLinePoints } from '@adatechnology/game-vehicles'
-import { WIPER_FOOT, WIPER_LIFT, WIPER_REACH, WIPER_RISE, markSunroof, tagWiper, wiperReachOn } from './moving-parts'
+import { WIPER_FOOT, WIPER_LIFT, WIPER_REACH, WIPER_RISE, markSunroof, tagWiper, warpWiperSpindles, wiperReachOn } from './moving-parts'
 import { FIN_BASE_HALF_LENGTH, FIN_BASE_HALF_WIDTH, FIN_BASE_INTO_FIN, FIN_BASE_SEGMENTS, markRoofMount, roofBase, roofTopOf } from './roof-mount'
 import type { RoofTop } from './roof-mount'
 import { CREASE_FOLD_AT, CREASE_FOLD_FADE, CREASE_FOLD_LIFT, CREASE_FOLD_SINK, bodySide, creaseHeightAt, markRaised } from './side-design'
@@ -1086,6 +1086,7 @@ export function installCarsExtra(fx: FleetContext): void {
     if (c.hood && hoodO) hoodGap(c, S, hx0, hx1, zH, gapMaterial(s.col))
     details(c, s, Wf, { S, roofTop })
     applyWarp(c, Wf)
+    warpWiperSpindles({ context: c as Parameters<typeof warpWiperSpindles>[0]['context'], warp: Wf })
     return m
   }
 
