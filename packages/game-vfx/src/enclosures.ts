@@ -116,7 +116,7 @@ export class Enclosures implements Confiner {
   /** The last `through` passed by a plain opening (no rate), not by a gap's or the leak's chance. */
   private plain = false
   private readonly h = new Float64Array(3)
-  private readonly move: ConfineMove = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, pad: 0, inner: -1 }
+  private readonly move: ConfineMove = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, pad: 0, inner: -1, bodies: true }
   private readonly solids = new Solids()
 
   constructor(seed = 0x51ed) {

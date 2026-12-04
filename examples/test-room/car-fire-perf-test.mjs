@@ -35,9 +35,31 @@ await page.waitForTimeout(3000)
 /** @param {string} code @param {unknown} [arg] */
 const room = (code, arg) => page.evaluate(({ c, a }) => new Function('r', 'a', c)(window.__testRoom, a), { c: code, a: arg })
 const gpu = await room('const g = r.log.entries({ type: "gpu" })[0]; return g ? g.text : null')
-await room('r.spawn("sedan", [2, 0, -4], 0)')
+// clear of the scene's own cars (the weather rig parks a sedan near [1.6, 0, -2.5]): a car born inside another is a defect of the scene, not the blast
+await room('r.spawn("sedan", [8, 0, -4], 0)')
 await page.waitForTimeout(3000)
-const look = () => room('r.look([2, 4, 3], [2, 0.8, -4])')
+// the class, not the case: no body of the physics world (but the floor under it) stands inside the spawned car's box
+const inside = await room(`const seen = new Set(); const q = [[r, 0]]; let pw = null
+  while (q.length && !pw) { const [o, depth] = q.shift(); if (!o || typeof o !== 'object' || seen.has(o) || depth > 5) continue; seen.add(o)
+    try { if ('activeCount' in o && o.bodies instanceof Map) { pw = o; break } } catch {}
+    for (const k of Object.keys(o)) { try { q.push([o[k], depth + 1]) } catch {} } }
+  if (!pw) return 'no physics world'
+  const box = (e) => { const b = e.body.GetWorldSpaceBounds(); return [b.mMin.GetX(), b.mMin.GetY(), b.mMin.GetZ(), b.mMax.GetX(), b.mMax.GetY(), b.mMax.GetZ()] }
+  const cars = [...pw.bodies.values()].filter((e) => e.layer === 'vehicle')
+  if (cars.length !== 1) return cars.length + ' vehicles in the world'
+  const c = box(cars[0]); const SLACK = 0.02; const out = []
+  for (const e of pw.bodies.values()) {
+    if (e === cars[0] || e.layer === 'agent') continue
+    const b = box(e)
+    if (b[4] <= c[1] + 0.05) continue
+    if (b[0] < c[3] - SLACK && c[0] < b[3] - SLACK && b[1] < c[4] - SLACK && c[1] < b[4] - SLACK && b[2] < c[5] - SLACK && c[2] < b[5] - SLACK) out.push(e.layer + ' ' + b.map((v) => v.toFixed(2)).join(','))
+  }
+  return out.length ? out.length + ' bodies inside the car: ' + out.slice(0, 5).join(' | ') : null`)
+if (inside) {
+  await browser.close()
+  throw new Error(`car-fire: the scene put the car where something else stands (${inside})`)
+}
+const look = () => room('r.look([8, 4, 3], [8, 0.8, -4])')
 await look()
 await page.waitForTimeout(2000)
 await room(`window.__ex = null; window.__frames = []
@@ -57,7 +79,7 @@ const t0 = Date.now()
 // the flame until the car catches (the owner's: the seats 0.4 s into the flame), then nothing: the fire reaches the tank by itself, in the page's own frames
 await room(`window.__lit = false; r.on('event', (e) => { for (const x of Array.isArray(e) ? e : [e]) if (x && x.type === 'ignite') window.__lit = true })`)
 while (!(await room('return window.__lit || window.__ex !== null')) && Date.now() - t0 < 90000) {
-  await room('r.look([-0.6, 1.3, -3.4], [1.1, 0.7, -3.4]); r.use(0.05)')
+  await room('r.look([5.4, 1.3, -3.4], [7.1, 0.7, -3.4]); r.use(0.05)')
   await page.waitForTimeout(30)
 }
 await room('r.setTool("hand")')

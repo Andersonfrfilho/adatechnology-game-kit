@@ -4,6 +4,8 @@ export type { VehicleDestructible, VehicleDestructibleOptions, VehicleStatus } f
 export type { SurfaceReadCounts } from '../surface-snapshot'
 export type { PartSink } from './visual'
 export { buildVehicleModel, JOINT_RULES } from './model'
+export { MAX_PROXY_BOXES, vehicleProxy } from './proxy'
+export type { VehicleProxyBuilder } from './proxy'
 export type { JointDef, LocalBox, PartDef, PartRole, VehicleModel } from './model'
 export { buildVehicleItem } from './item'
 export type { VehicleItem, VehicleItemOptions } from './item'

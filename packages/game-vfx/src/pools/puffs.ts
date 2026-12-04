@@ -1,6 +1,7 @@
 import type { Rgb } from '../color'
 import { SMOKE_COLORS } from '../constants'
 import { slideInto } from '../enclosures'
+import { meetsBodies } from '../solids'
 import type { ConfineMove, Confiner } from '../enclosures'
 import { OrderedPool } from '../pool'
 import { clearCuts, createCut, cutFrom, lookForWalls } from './puff-cuts'
@@ -62,9 +63,11 @@ export interface Puff {
    * them, so smoke against a wall flattens on it instead of growing through to its other side. See `puff-cuts.ts`.
    */
   readonly cuts: readonly [PuffCut, PuffCut, PuffCut]
+  /** It meets the bodies the host moves about (`ConfineMove.bodies`): not when it is short-lived or small (`meetsBodies` of its life and largest size). */
+  bodies: boolean
 }
 
-export type PuffInit = Partial<Omit<Puff, 'seed' | 'age' | 'heat' | 'size' | 't' | 'rng' | 'cuts'>>
+export type PuffInit = Partial<Omit<Puff, 'seed' | 'age' | 'heat' | 'size' | 't' | 'rng' | 'cuts' | 'bodies'>>
 
 const FLOOR_FRACTION = 0.4
 const FLOOR_BOUNCE = -0.2
@@ -76,14 +79,14 @@ const CARRIED_KINDS: readonly boolean[] = [true, true, false, true, false]
 /** A puff outside a closed space stops this share of its size off the wall. */
 export const PAD_OF_SIZE = 0.35
 /** The step `updatePuffs` hands the confiner, reused for every puff. */
-const MOVE: ConfineMove = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, pad: 0, inner: 0 }
+const MOVE: ConfineMove = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, pad: 0, inner: 0, bodies: true }
 
 export function createPuffPool(capacity: number): OrderedPool<Puff> {
   const placeholder: RandomStream = { next: () => 0, between: (min) => min, direction: (out) => out, state: 0 }
   return new OrderedPool<Puff>(capacity, () => ({
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0.2, s1: 1, sg: 0.1, gk: 6, life: 3, t: 0, h0: 0, hl: 0.4, drag: 3, buoy: 0.5, grav: 0, kind: 0, seed: 0, wind: 1,
     color: SMOKE_COLORS.grey, ring: null, ph: 0, th: 0, rng: placeholder, age: 0, heat: 0, size: 0, source: undefined,
-    cuts: [createCut(), createCut(), createCut()],
+    cuts: [createCut(), createCut(), createCut()], bodies: true,
   }))
 }
 
@@ -119,6 +122,7 @@ export function spawnPuff(pool: OrderedPool<Puff>, random: RandomStream, init: P
   puff.heat = 0
   puff.size = 0
   puff.source = init.source
+  puff.bodies = meetsBodies(puff.life, Math.max(puff.s0, puff.s1))
   clearCuts(puff)
   return puff
 }
@@ -167,6 +171,7 @@ function confine(confiner: Confiner, puff: Puff, dt: number): boolean {
   MOVE.z1 = puff.z
   MOVE.pad = puff.size * PAD_OF_SIZE
   MOVE.inner = puff.size * 0.5
+  MOVE.bodies = puff.bodies
   return confiner.confineMove(MOVE, dt)
 }
 

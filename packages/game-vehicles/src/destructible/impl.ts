@@ -34,6 +34,7 @@ import type { CreaseQueue } from './crease-queue'
 import { VehicleVisuals } from './visual'
 import type { PartSink } from './visual'
 import { createVehicleClips } from './clips'
+import { createVehicleProxy } from './proxy-measure'
 import { createSurfaceSnapshot } from '../surface-snapshot'
 import type { SurfaceReadCounts } from '../surface-snapshot'
 import { bulletHoleShape } from '../hole-shape'
@@ -1195,6 +1196,8 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
    */
   const pruned = (o: Object3D): boolean => !o.visible || !!o.userData.decal || !!o.userData.ghost || !!o.userData.noSurfaceRay
   const surfaces = createSurfaceSnapshot(THREE, c.vehicle, (o) => !pruned(o))
+  /** The boxes of what the vehicle draws as built (`createVehicleProxy`): measured when it is built (and built again), before anything comes off or is dented. */
+  const proxy = createVehicleProxy({ THREE, vehicle: () => c.vehicle, parts: () => model.parts, frame, drawn: (o) => isDrawnSurface(o) && !o.userData.noSurfaceRay })
   const rayOrigin = new V3()
   const rayDirection = new V3()
   const surfaceRay = (ray: SurfaceRay): SurfaceRayHit | null => {
@@ -1365,6 +1368,8 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
     ;c.root.userData = { ...c.root.userData, ...old.root.userData }
     clock = 0
     setup()
+    proxy.reset()
+    proxy.boxes()
   }
 
   const rollover = (side = 1): void => {
@@ -1374,6 +1379,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
   }
 
   setup()
+  proxy.boxes()
 
   const impl: VehicleDestructible = {
     id,
@@ -1385,6 +1391,7 @@ export function createVehicleDestructible(kit: VehicleKit, vehicleCtx: VehicleCo
       return model
     },
     describe,
+    proxy: proxy.boxes,
     hit,
     surfaceRay,
     update,

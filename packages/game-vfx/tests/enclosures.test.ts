@@ -235,7 +235,7 @@ describe('closed spaces (enclose): smoke does not go through a shut car', () => 
     expect(e.confine(0, y, 0, 0, y + 0.05, 0, 0.2, 1 / 60)).toBe(true)
     expect(e.out.ny).toBe(-1)
     // a soft puff gives a smaller pad for the outside of things (it comes up close to a car) and its own half size for the inside of a closed space
-    const step = { x0: 0, y0: 1.2, z0: 0, x1: 0, y1: 1.58, z1: 0, pad: 0.14, inner: 0.2 }
+    const step = { x0: 0, y0: 1.2, z0: 0, x1: 0, y1: 1.58, z1: 0, pad: 0.14, inner: 0.2, bodies: true }
     expect(e.confineMove(step, 1 / 60)).toBe(true)
     expect(e.out.y).toBeCloseTo(roof - 0.2, 6)
     // a body bigger than the room is held in the middle of it

@@ -2360,6 +2360,9 @@ importers:
       '@adatechnology/game-destruction':
         specifier: workspace:^
         version: link:../game-destruction
+      '@adatechnology/game-destruction-three':
+        specifier: workspace:^
+        version: link:../game-destruction-three
       '@adatechnology/game-physics':
         specifier: workspace:^
         version: link:../game-physics
@@ -2375,6 +2378,9 @@ importers:
       '@adatechnology/game-vehicles-proving':
         specifier: workspace:^
         version: link:../game-vehicles-proving
+      '@adatechnology/game-vfx':
+        specifier: workspace:^
+        version: link:../game-vfx
       '@adatechnology/golden-tool':
         specifier: workspace:^
         version: link:../../tools/golden

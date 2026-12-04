@@ -25,7 +25,20 @@ export interface ConfineMove {
    * Outside a solid a soft puff comes up closer than its half size (`pad`); inside a car that much of it showed over the roof.
    */
   inner: number
+  /**
+   * The step meets the bodies the host moves about (a car: by its proxy) as well as the ground and what stands still. False for a particle that is small or
+   * short-lived (`meetsBodies`): a spark, an ash flake or a thin chip goes through a car, whose few boxes it would only make slower to step. Unset: true.
+   */
+  bodies?: boolean
 }
+
+/** A particle that lives less than this (s) does not meet the bodies the host moves about (`ConfineMove.bodies`): the fire's tongues, the trail of a chip. */
+export const BODIES_MIN_LIFE = 1
+/** Nor one smaller than this (m) at its largest: ash, a thin chip. */
+export const BODIES_MIN_SIZE = 0.06
+
+/** Whether a particle that lives `life` seconds and is `size` metres at its largest meets the bodies the host moves about (`ConfineMove.bodies`). */
+export const meetsBodies = (life: number, size: number): boolean => life >= BODIES_MIN_LIFE && size >= BODIES_MIN_SIZE
 
 /**
  * The host's solid world as the air sees it (the walls, slabs and furniture of a destruction world): whether the straight step of `move` from

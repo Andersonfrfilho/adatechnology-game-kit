@@ -8,7 +8,7 @@ import { lodScale } from './lod'
 import { addCrater, addScorch } from './marks'
 import { PAD_OF_SIZE } from './pools/puffs'
 import type { Puff } from './pools/puffs'
-import { chunkPad, hitFace } from './pools/chunk-motion'
+import { chunkMeetsBodies, chunkPad, hitFace } from './pools/chunk-motion'
 import type { Chunk } from './pools/chunks'
 import { spawnRing } from './pools/rings'
 import { spawnShock } from './pools/shocks'
@@ -104,7 +104,7 @@ function composeFlash(context: Context): void {
 }
 
 /** The step from the blast to where a puff is born, reused: a puff thrown out across a wall is born on the blast's side of it. */
-const BIRTH: ConfineMove = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, pad: 0, inner: -1 }
+const BIRTH: ConfineMove = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, pad: 0, inner: -1, bodies: true }
 
 /** A puff born on the far side of a solid from `(ox, oy, oz)` (the blast) is put back on the blast's side, its push into the solid taken away. */
 function bornFrom(core: VfxCore, puff: Puff, ox: number, oy: number, oz: number): void {
@@ -117,6 +117,7 @@ function bornFrom(core: VfxCore, puff: Puff, ox: number, oy: number, oz: number)
   BIRTH.y1 = puff.y
   BIRTH.z1 = puff.z
   BIRTH.pad = puff.s0 * PAD_OF_SIZE
+  BIRTH.bodies = puff.bodies
   if (!confiner.confineMove(BIRTH, 0)) return
   const out = confiner.out
   puff.x = out.x
@@ -136,6 +137,7 @@ function chunkBornFrom(core: VfxCore, chunk: Chunk, ox: number, oy: number, oz: 
   BIRTH.y1 = chunk.y
   BIRTH.z1 = chunk.z
   BIRTH.pad = chunkPad(chunk)
+  BIRTH.bodies = chunkMeetsBodies(chunk)
   if (confiner.confineMove(BIRTH, 0)) hitFace(chunk, confiner.out)
 }
 
