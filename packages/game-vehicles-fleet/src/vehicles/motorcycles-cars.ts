@@ -1,11 +1,11 @@
 import { SHUT_LINE_RADIUS, markFinishDetail, shutLinePoints } from '@adatechnology/game-vehicles'
-import { CREASE_FOLD_AT, CREASE_FOLD_LIFT, bodySide, creaseHeightAt, markRaised } from './side-design'
+import { CREASE_FOLD_AT, CREASE_FOLD_FADE, CREASE_FOLD_LIFT, CREASE_FOLD_SINK, bodySide, creaseHeightAt, markRaised } from './side-design'
 import type { CutTest, HeadlightOptions, LabelArgument, VehicleKit, SceneNode, VehicleContext, WarpFn, WarpOptions } from '@adatechnology/game-vehicles'
 import { DIVISION_HALF, divisionSpan, doorEdgesOf, doorGlassSplits, seamOnDoorEdge, splitSidePolys } from '@adatechnology/game-vehicles'
 import type { BufferGeometry, ColorRepresentation, Material, Mesh, MeshStandardMaterial, Object3D, Vector2, Vector3 } from 'three'
 import type { AlongU, BodyOptions, CreaseOptions, SampledGrid, SideGrid, SideGridSpec, SloftOptions, CarDetailCtx, CarDetailKit, CarWarp, FleetCarSpec, LidPoint, CarGreenhouse, GridSpec, OutlineSpec, SkinSpec, SkinVertex, Surf, SurfGrid, SurfHit } from './surface-types'
 import type { FleetContext } from '../context'
-import { tagWiper } from './moving-parts'
+import { WIPER_FOOT, WIPER_LIFT, WIPER_REACH, WIPER_RISE, tagWiper, wiperReachOn } from './moving-parts'
 import { FIN_BASE_HALF_LENGTH, FIN_BASE_HALF_WIDTH, FIN_BASE_INTO_FIN, FIN_BASE_SEGMENTS, markRoofMount, roofBase, roofTopOf } from './roof-mount'
 import type { RoofTop } from './roof-mount'
 
@@ -594,6 +594,11 @@ export function installMotorcyclesCars(fx: FleetContext): void {
         }
   }
   /* skin layer over the grid: region u0..u1, yb(u)..yt(u), offset "off" from the bodywork; "thick" gives thickness (visible edge) */
+  /** How much of a ridge stands at a share t of its run: all of it, or fading to nothing over `fade` of the run at each end. */
+  function ridgeFade(fade: number | undefined, t: number): number {
+    if (!fade) return 1
+    return Math.min(1, t / fade, (1 - t) / fade)
+  }
   function skin(c: VehicleContext, G: SampledGrid, mat: Material, o: SkinSpec): Mesh {
     const u0 = o.u0 || 0,
       u1 = o.u1 == null ? 1 : o.u1,
@@ -615,7 +620,7 @@ export function installMotorcyclesCars(fx: FleetContext): void {
         for (let j = 0; j <= nv; j++) {
           const y = b + ((t - b) * j) / nv,
             s = G.at(u, y)
-          const lift = o.ridge ? o.ridge.lift * (j / nv < o.ridge.at ? j / nv / o.ridge.at : (1 - j / nv) / (1 - o.ridge.at)) : 0
+          const lift = o.ridge ? o.ridge.lift * ridgeFade(o.ridge.fade, (i / nu)) * (j / nv < o.ridge.at ? j / nv / o.ridge.at : (1 - j / nv) / (1 - o.ridge.at)) : 0
           row.push({ p: s.p.addScaledVector(s.n, of + lift), n: s.n, uv: [(i / nu) * su, o.tile ? (y - G.y0) * sv0 : j / nv] })
         }
         Q.push(row)
@@ -1292,14 +1297,17 @@ export function installMotorcyclesCars(fx: FleetContext): void {
         )
     })
     /* wipers, antenna */
-    const wy = gh.belt + 0.06,
-      wx = gh.fb - 0.03
-    ;[-0.3, 0.2].forEach(function (z, index) {
-      const spindle = new V3(wx + 0.02, wy, z + 0.02)
-      const blade = c.rod(spindle, new V3(wx - 0.13, wy + 0.13, z - 0.36), 0.009, MT.trim)
-      // the arm lies on the glass: its spindle turns about the windshield's normal
-      const along = new V3(gh.ft - gh.fb, gh.roof - gh.belt, 0).normalize()
-      tagWiper({ context: c as Parameters<typeof tagWiper>[0]['context'], parts: [blade], spindle, normal: new V3(along.y, -along.x, 0), index })
+    // parked at the foot of the windshield, lying on its glass: a rest that crosses the pane or stands off it is a bar in front of the view
+    const wq = m.frontQuad!,
+      along = new V3(wq.u[0], wq.u[1], 0),
+      normal = new V3(wq.n[0], wq.n[1], 0)
+    ;[-0.28, 0.22].forEach(function (z, index) {
+      const spindle = new V3(wq.b[0], wq.b[1], z).addScaledVector(along, WIPER_FOOT).addScaledVector(normal, WIPER_LIFT)
+      const tip = spindle.clone().addScaledVector(along, WIPER_RISE)
+      tip.z -= wiperReachOn(wq, z, WIPER_REACH)
+      const blade = c.rod(spindle, tip, 0.009, MT.trim)
+      // its spindle turns about the windshield's normal, so the arm sweeps on the glass
+      tagWiper({ context: c as Parameters<typeof tagWiper>[0]['context'], parts: [blade], spindle, normal, index })
     })
     if (s.fin !== false) {
       const finX = gh.rt + 0.2
@@ -1558,7 +1566,8 @@ export function installMotorcyclesCars(fx: FleetContext): void {
   }
 
   /* body crease (character line): a stamped fold of the sheet metal, in the body's paint, that follows the side through points [x, y].
-     Both edges lie 2 mm over the panel and the ridge 7 mm: its upper facet catches the light and its lower one falls in shade, no painted line. */
+     Its edges and ends sink into the panel and the ridge rises 7 mm out of it: its upper facet catches the light and its lower one falls in shade,
+     no painted line; edges that lay on the panel stood off it as a strip, a second layer over the door. */
   function crease(c: VehicleContext, I: CarDetailCtx, sd: number, pts: number[][], o?: CreaseOptions | null) {
     o = o || {}
     const x0 = pts[0][0],
@@ -1579,8 +1588,8 @@ export function installMotorcyclesCars(fx: FleetContext): void {
         return yAt(u) - h
       },
       yt: yAt,
-      off: o.off || 0.002,
-      ridge: { at: CREASE_FOLD_AT, lift: CREASE_FOLD_LIFT },
+      off: o.off ?? -CREASE_FOLD_SINK,
+      ridge: { at: CREASE_FOLD_AT, lift: CREASE_FOLD_LIFT, fade: CREASE_FOLD_FADE },
       crease: 30,
       nv: 5,
       u0: o.u0 || 0.01,
@@ -1588,6 +1597,7 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     })
     /* a fold of a few millimetres is a finish of the panel: the panel under it carries the collision */
     markRaised(c, markFinishDetail(fold))
+    fold.userData.characterLine = true
     return Gd
   }
   /* chrome trim of the window line (DLO): follows the base of the glass and can climb the C pillar (pts [x, y] on the side of the glass) */

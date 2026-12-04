@@ -85,7 +85,7 @@ export interface SkinSpec {
   nv?: number
   thick?: number
   /** A raised bead across the height: the offset climbs from the bottom edge to `lift` at the fraction `at` of the height and falls back to the top edge. */
-  ridge?: { readonly at: number; readonly lift: number }
+  ridge?: { readonly at: number; readonly lift: number; readonly fade?: number }
   tile?: number
   crease?: number
   shadow?: boolean

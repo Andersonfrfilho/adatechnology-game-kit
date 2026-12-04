@@ -38,7 +38,7 @@
   "midsize_pickup": 2.29,
   "midsize_sedan": 0.579,
   "midsize_suv": 0.894,
-  "monster_truck": 4.82,
+  "monster_truck": 6.37,
   "naked_bike": 0.0495,
   "patrol_boat": 1.15,
   "piston_helicopter": 0.06,
@@ -67,5 +67,5 @@
   "troop_truck": 1.37,
   "turbine_helicopter": 0.0691,
   "turbo_hatch": 0.74,
-  "v8_coupe": 0.702
+  "v8_coupe": 0.788
 }

@@ -1224,9 +1224,10 @@ export function installSuvPickupVan(fx: FleetContext): void {
           [F, 0.62, 0.15],
           [F - 0.05, 0.35, 0.08],
         ],
+        // the arch clears the tyre (0.3525) by more than the shell's bevel: at 0.405 its wall stood 2.5 mm off the tread, no room for the well's lining
         arches: [
-          [A.xf, 0.3525, 0.405],
-          [A.xr, 0.3525, 0.405],
+          [A.xf, 0.3525, 0.42],
+          [A.xr, 0.3525, 0.42],
         ],
         gh: {
           rb: R + 0.1,

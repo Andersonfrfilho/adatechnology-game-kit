@@ -4,9 +4,13 @@ import type { Surf, SurfHit } from './surface-types'
 
 type ThreeLib = typeof import('three')
 
-/** The fold of a character line: edges 2 mm over the panel, the ridge this much higher at this fraction of its height. */
-export const CREASE_FOLD_LIFT = 0.007
+/** The fold of a character line: edges this far under the panel's paint (deeper than a curved panel's facets sag under its true surface), so the fold rises out of the sheet instead of lying on it as a strip; */
+export const CREASE_FOLD_SINK = 0.004
+/** the ridge this much over its edges (7 mm over the panel) at this fraction of its height, */
+export const CREASE_FOLD_LIFT = 0.011
 export const CREASE_FOLD_AT = 0.4
+/** and the ridge sinks back into the sheet over this share of the run at each end: no open end standing off the panel. */
+export const CREASE_FOLD_FADE = 0.08
 
 /** Heights of a crease along x: a smooth curve through the points that never overshoots them, so a straight run stays straight and nothing waves. */
 export function creaseHeightAt(pts: number[][], x: number): number {

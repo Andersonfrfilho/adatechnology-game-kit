@@ -2,23 +2,23 @@
  "ambulance": {
   "intact": {
    "objects": 351,
-   "hash": "1b6e192e",
+   "hash": "41a22ff8",
    "counts": "0,1,0,0,26,7,6,4"
   },
   "damaged": {
    "objects": 478,
-   "hash": "b1b02e58",
+   "hash": "fdfdaa26",
    "counts": "63,2,0,0,26,7,6,4"
   },
   "modified": {
    "objects": 555,
-   "hash": "1a3c8747",
+   "hash": "f7504c4d",
    "counts": "0,1,0,0,26,7,6,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 478,
-    "hash": "ef7311dc",
+    "hash": "1c0984d2",
     "counts": "63,2,0,0,26,7,6,4",
     "health": {
      "parachoque_d": 9,
@@ -46,7 +46,7 @@
    },
    "left_side_crash": {
     "objects": 460,
-    "hash": "3a8c3a1d",
+    "hash": "c8912e2f",
     "counts": "42,1,0,0,26,7,6,4",
     "health": {
      "parachoque_d": 96,
@@ -73,7 +73,7 @@
    },
    "rollover": {
     "objects": 830,
-    "hash": "8bda62a9",
+    "hash": "1c74e1ec",
     "counts": "256,3,1,4,26,7,6,4",
     "health": {
      "capo": 69,
@@ -115,7 +115,7 @@
    },
    "abandoned": {
     "objects": 731,
-    "hash": "40e14f85",
+    "hash": "25336d6b",
     "counts": "126,2,0,0,26,7,6,4",
     "health": {
      "parachoque_d": 68,
@@ -159,7 +159,7 @@
    },
    "burnt": {
     "objects": 881,
-    "hash": "908055d9",
+    "hash": "405f1590",
     "counts": "330,5,3,0,26,7,6,4",
     "health": {
      "parachoque_d": 34,
@@ -442,23 +442,23 @@
  "boxy_hatch": {
   "intact": {
    "objects": 340,
-   "hash": "c399d694",
+   "hash": "15bade94",
    "counts": "0,1,0,0,22,8,4,4"
   },
   "damaged": {
    "objects": 451,
-   "hash": "e6ed2db1",
+   "hash": "5767be1f",
    "counts": "45,2,0,0,22,8,4,4"
   },
   "modified": {
    "objects": 517,
-   "hash": "86c229fd",
+   "hash": "245db1fd",
    "counts": "0,1,0,0,22,8,4,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 451,
-    "hash": "d3c80119",
+    "hash": "e222b79b",
     "counts": "45,2,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 9,
@@ -481,7 +481,7 @@
    },
    "left_side_crash": {
     "objects": 445,
-    "hash": "c74c63de",
+    "hash": "f87801eb",
     "counts": "42,1,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 97,
@@ -508,7 +508,7 @@
    },
    "rollover": {
     "objects": 939,
-    "hash": "724cd99b",
+    "hash": "e2e9b860",
     "counts": "400,4,3,13,22,8,4,4",
     "health": {
      "parachoque_d": 97,
@@ -553,7 +553,7 @@
    },
    "abandoned": {
     "objects": 799,
-    "hash": "38a99e5a",
+    "hash": "551545c6",
     "counts": "183,2,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 60,
@@ -598,7 +598,7 @@
    },
    "burnt": {
     "objects": 839,
-    "hash": "df10d5c9",
+    "hash": "6fa7671",
     "counts": "299,5,3,0,22,8,4,4",
     "health": {
      "parachoque_d": 34,
@@ -870,23 +870,23 @@
  "cargo_van": {
   "intact": {
    "objects": 318,
-   "hash": "1d5e9728",
+   "hash": "ca75094f",
    "counts": "0,1,0,0,20,3,6,4"
   },
   "damaged": {
    "objects": 443,
-   "hash": "14591637",
+   "hash": "3a270ad4",
    "counts": "61,2,0,0,20,3,6,4"
   },
   "modified": {
    "objects": 502,
-   "hash": "967b6aae",
+   "hash": "510fdd41",
    "counts": "0,1,0,0,20,3,6,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 443,
-    "hash": "16c97f",
+    "hash": "cc77b94c",
     "counts": "61,2,0,0,20,3,6,4",
     "health": {
      "parachoque_d": 9,
@@ -913,7 +913,7 @@
    },
    "left_side_crash": {
     "objects": 419,
-    "hash": "44dd6fa4",
+    "hash": "99934c19",
     "counts": "41,1,0,0,20,3,6,4",
     "health": {
      "parachoque_d": 96,
@@ -939,7 +939,7 @@
    },
    "rollover": {
     "objects": 684,
-    "hash": "a373ba25",
+    "hash": "4208b6d9",
     "counts": "160,3,1,4,20,3,6,4",
     "health": {
      "capo": 73,
@@ -976,7 +976,7 @@
    },
    "abandoned": {
     "objects": 655,
-    "hash": "b6fd67ac",
+    "hash": "66a6857b",
     "counts": "87,2,0,0,20,3,6,4",
     "health": {
      "parachoque_d": 67,
@@ -1015,7 +1015,7 @@
    },
    "burnt": {
     "objects": 690,
-    "hash": "6553e2a4",
+    "hash": "3ce65e4d",
     "counts": "191,5,3,0,20,3,6,4",
     "health": {
      "parachoque_d": 34,
@@ -1249,23 +1249,23 @@
  "classic_six_sedan": {
   "intact": {
    "objects": 323,
-   "hash": "2be50f47",
+   "hash": "aacf996e",
    "counts": "0,1,0,0,22,6,6,4"
   },
   "damaged": {
-   "objects": 457,
-   "hash": "ffcc7d52",
+   "objects": 459,
+   "hash": "90b6c70a",
    "counts": "72,3,0,0,22,6,6,4"
   },
   "modified": {
    "objects": 483,
-   "hash": "74bc4846",
+   "hash": "77c9a53f",
    "counts": "0,1,0,0,22,6,6,4"
   },
   "scenarios": {
    "front_crash": {
-    "objects": 457,
-    "hash": "778f0051",
+    "objects": 459,
+    "hash": "52e7ceb5",
     "counts": "72,3,0,0,22,6,6,4",
     "health": {
      "parachoque_d": 9,
@@ -1288,7 +1288,7 @@
    },
    "left_side_crash": {
     "objects": 428,
-    "hash": "7ce53075",
+    "hash": "64c3ace7",
     "counts": "41,1,0,0,22,6,6,4",
     "health": {
      "parachoque_d": 97,
@@ -1316,7 +1316,7 @@
    },
    "rollover": {
     "objects": 725,
-    "hash": "3e7e390a",
+    "hash": "653f72ef",
     "counts": "204,3,1,7,22,6,6,4",
     "health": {
      "parachoque_d": 97,
@@ -1358,8 +1358,8 @@
     }
    },
    "abandoned": {
-    "objects": 776,
-    "hash": "bbda242e",
+    "objects": 778,
+    "hash": "c426add8",
     "counts": "182,3,0,0,22,6,6,4",
     "health": {
      "parachoque_d": 67,
@@ -1402,7 +1402,7 @@
    },
    "burnt": {
     "objects": 779,
-    "hash": "277db9a6",
+    "hash": "9ad2e41d",
     "counts": "264,5,3,0,22,6,6,4",
     "health": {
      "parachoque_d": 34,
@@ -1664,23 +1664,23 @@
  "compact_hatch": {
   "intact": {
    "objects": 366,
-   "hash": "ca9a8c21",
+   "hash": "4b259187",
    "counts": "0,1,0,0,22,8,4,4"
   },
   "damaged": {
    "objects": 478,
-   "hash": "3c60c5a2",
+   "hash": "e3d13142",
    "counts": "48,3,0,0,22,8,4,4"
   },
   "modified": {
    "objects": 550,
-   "hash": "75e6dbcb",
+   "hash": "6ac1a3c7",
    "counts": "0,1,0,0,22,8,4,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 478,
-    "hash": "94198aba",
+    "hash": "e0888eee",
     "counts": "48,3,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 9,
@@ -1703,7 +1703,7 @@
    },
    "left_side_crash": {
     "objects": 469,
-    "hash": "66db1db8",
+    "hash": "f3a76398",
     "counts": "41,1,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 97,
@@ -1729,7 +1729,7 @@
    },
    "rollover": {
     "objects": 977,
-    "hash": "274031f1",
+    "hash": "90363515",
     "counts": "400,3,1,11,22,8,4,4",
     "health": {
      "parachoque_d": 98,
@@ -1774,7 +1774,7 @@
    },
    "abandoned": {
     "objects": 778,
-    "hash": "a5644acc",
+    "hash": "d16c3a3a",
     "counts": "138,3,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 60,
@@ -1819,7 +1819,7 @@
    },
    "burnt": {
     "objects": 865,
-    "hash": "3e1dbcc5",
+    "hash": "73401601",
     "counts": "299,5,3,0,22,8,4,4",
     "health": {
      "parachoque_d": 34,
@@ -2091,23 +2091,23 @@
  "compact_pickup": {
   "intact": {
    "objects": 374,
-   "hash": "a8b1be3",
+   "hash": "d28fffd",
    "counts": "0,1,0,0,24,6,6,4"
   },
   "damaged": {
    "objects": 500,
-   "hash": "258e489e",
+   "hash": "2a241c74",
    "counts": "62,2,0,0,24,6,6,4"
   },
   "modified": {
    "objects": 567,
-   "hash": "18aa9a51",
+   "hash": "6e975c5b",
    "counts": "0,1,0,0,24,6,6,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 500,
-    "hash": "b346301a",
+    "hash": "579f1e98",
     "counts": "62,2,0,0,24,6,6,4",
     "health": {
      "parachoque_d": 9,
@@ -2133,8 +2133,8 @@
     }
    },
    "left_side_crash": {
-    "objects": 488,
-    "hash": "c75d26b2",
+    "objects": 489,
+    "hash": "af7e86bb",
     "counts": "41,1,0,0,24,6,6,4",
     "health": {
      "parachoque_d": 97,
@@ -2163,7 +2163,7 @@
    },
    "rollover": {
     "objects": 799,
-    "hash": "94ef6178",
+    "hash": "369a6212",
     "counts": "253,3,1,8,24,6,6,4",
     "health": {
      "capo": 63,
@@ -2204,8 +2204,8 @@
     }
    },
    "abandoned": {
-    "objects": 788,
-    "hash": "151e4d2d",
+    "objects": 789,
+    "hash": "19696881",
     "counts": "136,2,0,0,24,6,6,4",
     "health": {
      "parachoque_d": 60,
@@ -2249,7 +2249,7 @@
    },
    "burnt": {
     "objects": 860,
-    "hash": "c0c490eb",
+    "hash": "a51a4ccf",
     "counts": "271,5,3,0,24,6,6,4",
     "health": {
      "parachoque_d": 34,
@@ -2524,23 +2524,23 @@
  "compact_suv": {
   "intact": {
    "objects": 388,
-   "hash": "d802ec39",
+   "hash": "59f8242a",
    "counts": "0,1,0,0,22,6,6,4"
   },
   "damaged": {
-   "objects": 514,
-   "hash": "95aedfa1",
+   "objects": 515,
+   "hash": "ab28369a",
    "counts": "63,2,0,0,22,6,6,4"
   },
   "modified": {
    "objects": 564,
-   "hash": "b1dc66b3",
+   "hash": "6757131a",
    "counts": "0,1,0,0,24,6,7,4"
   },
   "scenarios": {
    "front_crash": {
-    "objects": 514,
-    "hash": "da031328",
+    "objects": 515,
+    "hash": "b839d4b",
     "counts": "63,2,0,0,22,6,6,4",
     "health": {
      "parachoque_d": 9,
@@ -2563,7 +2563,7 @@
    },
    "left_side_crash": {
     "objects": 490,
-    "hash": "1b92a985",
+    "hash": "e0d658d5",
     "counts": "41,1,0,0,22,6,6,4",
     "health": {
      "parachoque_d": 97,
@@ -2589,7 +2589,7 @@
    },
    "rollover": {
     "objects": 783,
-    "hash": "f0a26a87",
+    "hash": "38c59874",
     "counts": "197,3,1,6,22,6,6,4",
     "health": {
      "parachoque_d": 99,
@@ -2631,8 +2631,8 @@
     }
    },
    "abandoned": {
-    "objects": 807,
-    "hash": "8c0d5af3",
+    "objects": 808,
+    "hash": "65334d84",
     "counts": "146,2,0,0,22,6,6,4",
     "health": {
      "parachoque_d": 58,
@@ -2675,7 +2675,7 @@
    },
    "burnt": {
     "objects": 853,
-    "hash": "4ce67889",
+    "hash": "b9d199cb",
     "counts": "267,5,3,0,22,6,6,4",
     "health": {
      "parachoque_d": 34,
@@ -2937,23 +2937,23 @@
  "crossover_pickup": {
   "intact": {
    "objects": 398,
-   "hash": "54e6f370",
+   "hash": "ee5f72c4",
    "counts": "0,1,0,0,23,6,6,4"
   },
   "damaged": {
    "objects": 524,
-   "hash": "33397c18",
+   "hash": "e1f3ddc0",
    "counts": "62,2,0,0,23,6,6,4"
   },
   "modified": {
    "objects": 606,
-   "hash": "12c3d4a3",
+   "hash": "af084c17",
    "counts": "0,1,0,0,23,6,6,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 524,
-    "hash": "52b440c",
+    "hash": "2916c868",
     "counts": "62,2,0,0,23,6,6,4",
     "health": {
      "parachoque_d": 9,
@@ -2979,8 +2979,8 @@
     }
    },
    "left_side_crash": {
-    "objects": 527,
-    "hash": "261d07a7",
+    "objects": 529,
+    "hash": "81105e4e",
     "counts": "55,1,0,0,23,6,6,4",
     "health": {
      "parachoque_d": 97,
@@ -3008,7 +3008,7 @@
    },
    "rollover": {
     "objects": 761,
-    "hash": "f190a43f",
+    "hash": "6deb4623",
     "counts": "197,3,1,6,23,6,6,4",
     "health": {
      "capo": 60,
@@ -3048,8 +3048,8 @@
     }
    },
    "abandoned": {
-    "objects": 827,
-    "hash": "a7e86d8d",
+    "objects": 829,
+    "hash": "d77b727a",
     "counts": "157,2,0,0,23,6,6,4",
     "health": {
      "parachoque_d": 66,
@@ -3092,7 +3092,7 @@
    },
    "burnt": {
     "objects": 865,
-    "hash": "230e2b08",
+    "hash": "e68c0bb0",
     "counts": "269,5,3,0,23,6,6,4",
     "health": {
      "parachoque_d": 34,
@@ -3358,23 +3358,23 @@
  "electric_hatch": {
   "intact": {
    "objects": 380,
-   "hash": "fed7cd8f",
+   "hash": "9836d9c7",
    "counts": "0,0,0,0,22,8,5,4"
   },
   "damaged": {
    "objects": 468,
-   "hash": "cfa677d3",
+   "hash": "fe1cd75",
    "counts": "24,0,0,0,22,8,5,4"
   },
   "modified": {
    "objects": 572,
-   "hash": "c3cd7c8c",
+   "hash": "3705b64",
    "counts": "0,0,0,0,22,8,5,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 468,
-    "hash": "1539097b",
+    "hash": "b807bc03",
     "counts": "24,0,0,0,22,8,5,4",
     "health": {
      "parachoque_d": 9,
@@ -3396,7 +3396,7 @@
    },
    "left_side_crash": {
     "objects": 474,
-    "hash": "e367b97",
+    "hash": "4edb4491",
     "counts": "30,0,0,0,22,8,5,4",
     "health": {
      "parachoque_d": 97,
@@ -3422,7 +3422,7 @@
    },
    "rollover": {
     "objects": 977,
-    "hash": "23b2c4de",
+    "hash": "b3eebf62",
     "counts": "400,4,0,12,22,8,5,4",
     "health": {
      "parachoque_d": 99,
@@ -3467,7 +3467,7 @@
    },
    "abandoned": {
     "objects": 870,
-    "hash": "2d5b83ad",
+    "hash": "c016b8c3",
     "counts": "213,1,0,0,22,8,5,4",
     "health": {
      "parachoque_d": 67,
@@ -3512,7 +3512,7 @@
    },
    "burnt": {
     "objects": 886,
-    "hash": "ab1ed409",
+    "hash": "91e58920",
     "counts": "308,5,2,0,22,8,5,4",
     "health": {
      "parachoque_d": 34,
@@ -3784,23 +3784,23 @@
  "entry_hatch": {
   "intact": {
    "objects": 349,
-   "hash": "58b5883d",
+   "hash": "23ad1ef5",
    "counts": "0,1,0,0,22,6,6,4"
   },
   "damaged": {
    "objects": 476,
-   "hash": "5738e5fe",
+   "hash": "ff0e4898",
    "counts": "63,2,0,0,22,6,6,4"
   },
   "modified": {
    "objects": 502,
-   "hash": "e999ec18",
+   "hash": "5b6ab9f0",
    "counts": "0,1,0,0,22,6,6,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 476,
-    "hash": "3572b770",
+    "hash": "e79e80aa",
     "counts": "63,2,0,0,22,6,6,4",
     "health": {
      "parachoque_d": 9,
@@ -3823,7 +3823,7 @@
    },
    "left_side_crash": {
     "objects": 452,
-    "hash": "c9a0fa26",
+    "hash": "37b31aa9",
     "counts": "41,1,0,0,22,6,6,4",
     "health": {
      "parachoque_d": 97,
@@ -3850,7 +3850,7 @@
    },
    "rollover": {
     "objects": 873,
-    "hash": "9cecf200",
+    "hash": "4dc4a36a",
     "counts": "324,3,2,10,22,6,6,4",
     "health": {
      "parachoque_d": 99,
@@ -3893,7 +3893,7 @@
    },
    "abandoned": {
     "objects": 779,
-    "hash": "b06c4fad",
+    "hash": "add4d99f",
     "counts": "156,2,0,0,22,6,6,4",
     "health": {
      "parachoque_d": 63,
@@ -3936,7 +3936,7 @@
    },
    "burnt": {
     "objects": 808,
-    "hash": "293fbb60",
+    "hash": "418e8c1",
     "counts": "261,5,3,0,22,6,6,4",
     "health": {
      "parachoque_d": 34,
@@ -4198,23 +4198,23 @@
  "family_hatch": {
   "intact": {
    "objects": 370,
-   "hash": "5f110fad",
+   "hash": "78a36de0",
    "counts": "0,1,0,0,22,8,4,4"
   },
   "damaged": {
    "objects": 483,
-   "hash": "fb1da5e",
+   "hash": "cb22cb45",
    "counts": "47,2,0,0,22,8,4,4"
   },
   "modified": {
    "objects": 535,
-   "hash": "db6e1026",
+   "hash": "4f666bcd",
    "counts": "0,1,0,0,22,8,4,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 483,
-    "hash": "da1fed12",
+    "hash": "d01a1a15",
     "counts": "47,2,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 9,
@@ -4237,7 +4237,7 @@
    },
    "left_side_crash": {
     "objects": 476,
-    "hash": "c1b05f6f",
+    "hash": "505b2d0c",
     "counts": "42,1,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 97,
@@ -4264,7 +4264,7 @@
    },
    "rollover": {
     "objects": 963,
-    "hash": "41ced80e",
+    "hash": "40ab4fdb",
     "counts": "400,4,3,13,22,8,4,4",
     "health": {
      "parachoque_d": 97,
@@ -4309,7 +4309,7 @@
    },
    "abandoned": {
     "objects": 812,
-    "hash": "16057910",
+    "hash": "13b48a18",
     "counts": "167,3,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 64,
@@ -4354,7 +4354,7 @@
    },
    "burnt": {
     "objects": 869,
-    "hash": "45145330",
+    "hash": "75db3517",
     "counts": "299,5,3,0,22,8,4,4",
     "health": {
      "parachoque_d": 34,
@@ -4626,23 +4626,23 @@
  "fastback_sedan": {
   "intact": {
    "objects": 395,
-   "hash": "24b0492a",
+   "hash": "7417f3db",
    "counts": "0,1,0,0,22,8,4,4"
   },
   "damaged": {
    "objects": 504,
-   "hash": "93b1fc52",
+   "hash": "52461b28",
    "counts": "45,2,0,0,22,8,4,4"
   },
   "modified": {
    "objects": 566,
-   "hash": "b0a65f7d",
+   "hash": "7756de20",
    "counts": "0,1,0,0,22,8,4,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 504,
-    "hash": "61da2192",
+    "hash": "9f2b5698",
     "counts": "45,2,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 9,
@@ -4665,7 +4665,7 @@
    },
    "left_side_crash": {
     "objects": 500,
-    "hash": "ee4aeae0",
+    "hash": "e675072",
     "counts": "42,1,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 97,
@@ -4693,7 +4693,7 @@
    },
    "rollover": {
     "objects": 1006,
-    "hash": "4c66488e",
+    "hash": "1fbf6539",
     "counts": "400,3,1,11,22,8,4,4",
     "health": {
      "parachoque_d": 96,
@@ -4738,7 +4738,7 @@
    },
    "abandoned": {
     "objects": 826,
-    "hash": "1e2b5a7f",
+    "hash": "d0311fe8",
     "counts": "156,3,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 62,
@@ -4783,7 +4783,7 @@
    },
    "burnt": {
     "objects": 890,
-    "hash": "d69f7dac",
+    "hash": "29caf5b5",
     "counts": "299,5,3,0,22,8,4,4",
     "health": {
      "parachoque_d": 34,
@@ -5055,23 +5055,23 @@
  "highway_police_sedan": {
   "intact": {
    "objects": 397,
-   "hash": "8cf52ca7",
+   "hash": "ac40c87c",
    "counts": "0,1,0,0,20,6,4,4"
   },
   "damaged": {
    "objects": 511,
-   "hash": "a497b9bc",
+   "hash": "9155563",
    "counts": "50,3,0,0,20,6,4,4"
   },
   "modified": {
    "objects": 555,
-   "hash": "d4263315",
+   "hash": "cdb5d4f0",
    "counts": "0,1,0,0,20,6,4,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 511,
-    "hash": "b8cfe988",
+    "hash": "1ac95be7",
     "counts": "50,3,0,0,20,6,4,4",
     "health": {
      "parachoque_d": 8,
@@ -5094,7 +5094,7 @@
    },
    "left_side_crash": {
     "objects": 502,
-    "hash": "ce5075bd",
+    "hash": "926fc659",
     "counts": "40,1,0,0,20,6,4,4",
     "health": {
      "parachoque_d": 98,
@@ -5121,7 +5121,7 @@
    },
    "rollover": {
     "objects": 940,
-    "hash": "51c119a0",
+    "hash": "58d9e2ec",
     "counts": "333,3,1,9,20,6,4,4",
     "health": {
      "parachoque_d": 92,
@@ -5164,7 +5164,7 @@
    },
    "abandoned": {
     "objects": 778,
-    "hash": "1c7e57ae",
+    "hash": "261d9c83",
     "counts": "108,3,0,0,20,6,4,4",
     "health": {
      "parachoque_d": 61,
@@ -5207,7 +5207,7 @@
    },
    "burnt": {
     "objects": 825,
-    "hash": "fcec2ff3",
+    "hash": "10eb169f",
     "counts": "234,5,3,0,20,6,4,4",
     "health": {
      "parachoque_d": 34,
@@ -5461,23 +5461,23 @@
  "hybrid_suv": {
   "intact": {
    "objects": 365,
-   "hash": "ccb1d958",
+   "hash": "f34647a4",
    "counts": "0,1,0,0,23,8,4,4"
   },
   "damaged": {
    "objects": 467,
-   "hash": "35b0f0ed",
+   "hash": "5e0ef5c",
    "counts": "38,2,0,0,23,8,4,4"
   },
   "modified": {
    "objects": 558,
-   "hash": "81de314",
+   "hash": "126534b0",
    "counts": "0,1,0,0,25,8,5,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 467,
-    "hash": "f5456b0e",
+    "hash": "e459a23b",
     "counts": "38,2,0,0,23,8,4,4",
     "health": {
      "parachoque_d": 9,
@@ -5500,7 +5500,7 @@
    },
    "left_side_crash": {
     "objects": 469,
-    "hash": "c9c6b19a",
+    "hash": "596c7f08",
     "counts": "41,1,0,0,23,8,4,4",
     "health": {
      "parachoque_d": 97,
@@ -5527,7 +5527,7 @@
    },
    "rollover": {
     "objects": 857,
-    "hash": "d7b86008",
+    "hash": "b0e414ce",
     "counts": "309,3,2,9,23,8,4,4",
     "health": {
      "capo": 58,
@@ -5571,7 +5571,7 @@
    },
    "abandoned": {
     "objects": 845,
-    "hash": "20516bf7",
+    "hash": "a73768d2",
     "counts": "204,2,0,0,23,8,4,4",
     "health": {
      "parachoque_d": 66,
@@ -5617,7 +5617,7 @@
    },
    "burnt": {
     "objects": 873,
-    "hash": "d8be78a9",
+    "hash": "273dfbde",
     "counts": "308,6,3,0,23,8,4,4",
     "health": {
      "parachoque_d": 34,
@@ -5898,23 +5898,23 @@
  "large_suv": {
   "intact": {
    "objects": 427,
-   "hash": "d584e801",
+   "hash": "12b8b641",
    "counts": "0,1,0,0,25,8,6,4"
   },
   "damaged": {
    "objects": 549,
-   "hash": "51022ae2",
+   "hash": "aab64eec",
    "counts": "62,2,0,0,25,8,6,4"
   },
   "modified": {
    "objects": 633,
-   "hash": "60e7385f",
+   "hash": "2be6891f",
    "counts": "0,1,0,0,27,8,7,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 549,
-    "hash": "94946618",
+    "hash": "179c7816",
     "counts": "62,2,0,0,25,8,6,4",
     "health": {
      "parachoque_d": 9,
@@ -5941,7 +5941,7 @@
    },
    "left_side_crash": {
     "objects": 530,
-    "hash": "9ea33926",
+    "hash": "2bb8200",
     "counts": "41,1,0,0,25,8,6,4",
     "health": {
      "parachoque_d": 97,
@@ -5968,7 +5968,7 @@
    },
    "rollover": {
     "objects": 831,
-    "hash": "5af181d3",
+    "hash": "c963b043",
     "counts": "217,3,1,6,25,8,6,4",
     "health": {
      "capo": 56,
@@ -6011,7 +6011,7 @@
    },
    "abandoned": {
     "objects": 899,
-    "hash": "7961710a",
+    "hash": "edc71e0b",
     "counts": "197,2,0,0,25,8,6,4",
     "health": {
      "parachoque_d": 56,
@@ -6056,7 +6056,7 @@
    },
    "burnt": {
     "objects": 949,
-    "hash": "b21fa792",
+    "hash": "507e6454",
     "counts": "322,5,3,0,25,8,6,4",
     "health": {
      "parachoque_d": 34,
@@ -6340,23 +6340,23 @@
  "midsize_pickup": {
   "intact": {
    "objects": 402,
-   "hash": "9ccbbaca",
+   "hash": "f577a3d5",
    "counts": "0,1,0,0,24,6,6,4"
   },
   "damaged": {
    "objects": 537,
-   "hash": "7039f07a",
+   "hash": "ed392afd",
    "counts": "71,3,0,0,24,6,6,4"
   },
   "modified": {
    "objects": 611,
-   "hash": "4a334f23",
+   "hash": "ffd30eb0",
    "counts": "0,1,0,0,24,6,6,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 537,
-    "hash": "3b154c82",
+    "hash": "87451e19",
     "counts": "71,3,0,0,24,6,6,4",
     "health": {
      "parachoque_d": 9,
@@ -6383,7 +6383,7 @@
    },
    "left_side_crash": {
     "objects": 521,
-    "hash": "3a4753f4",
+    "hash": "ac8aba4",
     "counts": "43,1,0,0,24,6,6,4",
     "health": {
      "parachoque_d": 97,
@@ -6412,7 +6412,7 @@
    },
    "rollover": {
     "objects": 906,
-    "hash": "ab0495eb",
+    "hash": "3263aabe",
     "counts": "326,3,1,9,24,6,6,4",
     "health": {
      "capo": 59,
@@ -6454,7 +6454,7 @@
    },
    "abandoned": {
     "objects": 813,
-    "hash": "da62aecc",
+    "hash": "15465eb4",
     "counts": "132,3,0,0,24,6,6,4",
     "health": {
      "parachoque_d": 56,
@@ -6498,7 +6498,7 @@
    },
    "burnt": {
     "objects": 882,
-    "hash": "3603cb4",
+    "hash": "130443",
     "counts": "263,5,3,0,24,6,6,4",
     "health": {
      "parachoque_d": 34,
@@ -6773,23 +6773,23 @@
  "midsize_sedan": {
   "intact": {
    "objects": 372,
-   "hash": "ff5ffa2f",
+   "hash": "3d42991f",
    "counts": "0,1,0,0,20,6,4,4"
   },
   "damaged": {
    "objects": 484,
-   "hash": "ffb191a",
+   "hash": "cdded2d3",
    "counts": "48,3,0,0,20,6,4,4"
   },
   "modified": {
    "objects": 526,
-   "hash": "6b4d576f",
+   "hash": "80340efd",
    "counts": "0,1,0,0,20,6,4,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 484,
-    "hash": "af385c16",
+    "hash": "6b559ef3",
     "counts": "48,3,0,0,20,6,4,4",
     "health": {
      "parachoque_d": 9,
@@ -6812,7 +6812,7 @@
    },
    "left_side_crash": {
     "objects": 476,
-    "hash": "9cd4d477",
+    "hash": "9ca8a9f4",
     "counts": "41,1,0,0,20,6,4,4",
     "health": {
      "parachoque_d": 97,
@@ -6839,7 +6839,7 @@
    },
    "rollover": {
     "objects": 774,
-    "hash": "195351cd",
+    "hash": "988e31b4",
     "counts": "204,3,1,7,20,6,4,4",
     "health": {
      "parachoque_d": 98,
@@ -6882,7 +6882,7 @@
    },
    "abandoned": {
     "objects": 784,
-    "hash": "f0fc8936",
+    "hash": "85e5a2a0",
     "counts": "138,3,0,0,20,6,4,4",
     "health": {
      "parachoque_d": 70,
@@ -6925,7 +6925,7 @@
    },
    "burnt": {
     "objects": 812,
-    "hash": "42fc2abb",
+    "hash": "8c1ee2d9",
     "counts": "244,5,3,0,20,6,4,4",
     "health": {
      "parachoque_d": 34,
@@ -7179,23 +7179,23 @@
  "midsize_suv": {
   "intact": {
    "objects": 420,
-   "hash": "34e5ac43",
+   "hash": "745f9654",
    "counts": "0,1,0,0,24,8,6,4"
   },
   "damaged": {
    "objects": 547,
-   "hash": "ed980dac",
+   "hash": "7be1b760",
    "counts": "63,2,0,0,24,8,6,4"
   },
   "modified": {
    "objects": 623,
-   "hash": "1b655eca",
+   "hash": "6fee2270",
    "counts": "0,1,0,0,26,8,7,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 547,
-    "hash": "75d0ef85",
+    "hash": "1e2c8df1",
     "counts": "63,2,0,0,24,8,6,4",
     "health": {
      "parachoque_d": 9,
@@ -7220,7 +7220,7 @@
    },
    "left_side_crash": {
     "objects": 524,
-    "hash": "2ea21ccf",
+    "hash": "4f7bf774",
     "counts": "41,1,0,0,24,8,6,4",
     "health": {
      "parachoque_d": 97,
@@ -7246,7 +7246,7 @@
    },
    "rollover": {
     "objects": 840,
-    "hash": "fc01b084",
+    "hash": "12952055",
     "counts": "227,3,1,6,24,8,6,4",
     "health": {
      "capo": 57,
@@ -7289,7 +7289,7 @@
    },
    "abandoned": {
     "objects": 852,
-    "hash": "b39b1502",
+    "hash": "f8eca0d2",
     "counts": "158,2,0,0,24,8,6,4",
     "health": {
      "parachoque_d": 61,
@@ -7334,7 +7334,7 @@
    },
    "burnt": {
     "objects": 952,
-    "hash": "ad5237bd",
+    "hash": "8b2c368c",
     "counts": "332,5,3,0,24,8,6,4",
     "health": {
      "parachoque_d": 34,
@@ -7614,23 +7614,23 @@
  "monster_truck": {
   "intact": {
    "objects": 563,
-   "hash": "6cbc0a25",
+   "hash": "d9cfd2e7",
    "counts": "0,1,0,0,27,4,8,4"
   },
   "damaged": {
    "objects": 675,
-   "hash": "1418474c",
+   "hash": "15987c23",
    "counts": "48,3,0,0,27,4,8,4"
   },
   "modified": {
    "objects": 720,
-   "hash": "5c4d61b3",
+   "hash": "f12d91c5",
    "counts": "0,1,0,0,27,4,8,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 675,
-    "hash": "9a49b680",
+    "hash": "ba05320f",
     "counts": "48,3,0,0,27,4,8,4",
     "health": {
      "parachoque_d": 9,
@@ -7658,7 +7658,7 @@
    },
    "left_side_crash": {
     "objects": 669,
-    "hash": "9a19e992",
+    "hash": "87897c42",
     "counts": "42,1,0,0,27,4,8,4",
     "health": {
      "parachoque_d": 97,
@@ -7686,7 +7686,7 @@
    },
    "rollover": {
     "objects": 912,
-    "hash": "9574bfa2",
+    "hash": "75363bbc",
     "counts": "214,3,1,5,27,4,8,4",
     "health": {
      "capo": 67,
@@ -7724,7 +7724,7 @@
    },
    "abandoned": {
     "objects": 948,
-    "hash": "aa918c52",
+    "hash": "3990012f",
     "counts": "156,3,0,0,27,4,8,4",
     "health": {
      "parachoque_d": 62,
@@ -7764,7 +7764,7 @@
    },
    "burnt": {
     "objects": 956,
-    "hash": "3087fac",
+    "hash": "31394b8f",
     "counts": "229,5,3,0,27,4,8,4",
     "health": {
      "parachoque_d": 34,
@@ -8031,23 +8031,23 @@
  "police_sedan": {
   "intact": {
    "objects": 395,
-   "hash": "cc58ee7a",
+   "hash": "97cc354d",
    "counts": "0,1,0,0,20,6,4,4"
   },
   "damaged": {
    "objects": 507,
-   "hash": "ff993224",
+   "hash": "43940024",
    "counts": "48,3,0,0,20,6,4,4"
   },
   "modified": {
    "objects": 553,
-   "hash": "2266c520",
+   "hash": "60e57fdf",
    "counts": "0,1,0,0,20,6,4,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 507,
-    "hash": "9f9b1980",
+    "hash": "2d27bf6c",
     "counts": "48,3,0,0,20,6,4,4",
     "health": {
      "parachoque_d": 8,
@@ -8070,7 +8070,7 @@
    },
    "left_side_crash": {
     "objects": 502,
-    "hash": "4f54ffb0",
+    "hash": "64baf13a",
     "counts": "43,1,0,0,20,6,4,4",
     "health": {
      "parachoque_d": 98,
@@ -8097,7 +8097,7 @@
    },
    "rollover": {
     "objects": 938,
-    "hash": "f95902fd",
+    "hash": "5d1ce00c",
     "counts": "333,3,1,9,20,6,4,4",
     "health": {
      "parachoque_d": 92,
@@ -8140,7 +8140,7 @@
    },
    "abandoned": {
     "objects": 784,
-    "hash": "d3614166",
+    "hash": "a03bf963",
     "counts": "116,3,0,0,20,6,4,4",
     "health": {
      "parachoque_d": 64,
@@ -8183,7 +8183,7 @@
    },
    "burnt": {
     "objects": 833,
-    "hash": "3650cff8",
+    "hash": "9bd671c7",
     "counts": "244,5,3,0,20,6,4,4",
     "health": {
      "parachoque_d": 34,
@@ -8437,23 +8437,23 @@
  "rideshare_hatch": {
   "intact": {
    "objects": 383,
-   "hash": "851ed55d",
+   "hash": "7e0e3fae",
    "counts": "0,1,0,0,23,8,5,4"
   },
   "damaged": {
    "objects": 495,
-   "hash": "dd274830",
+   "hash": "35e67630",
    "counts": "46,2,0,0,23,8,5,4"
   },
   "modified": {
    "objects": 545,
-   "hash": "215648fe",
+   "hash": "38845a52",
    "counts": "0,1,0,0,23,8,5,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 495,
-    "hash": "5620e2ac",
+    "hash": "b6e2ab9c",
     "counts": "46,2,0,0,23,8,5,4",
     "health": {
      "parachoque_d": 9,
@@ -8476,7 +8476,7 @@
    },
    "left_side_crash": {
     "objects": 488,
-    "hash": "55b32087",
+    "hash": "1d058ae1",
     "counts": "41,1,0,0,23,8,5,4",
     "health": {
      "parachoque_d": 97,
@@ -8503,7 +8503,7 @@
    },
    "rollover": {
     "objects": 994,
-    "hash": "23740fac",
+    "hash": "1fcf65",
     "counts": "400,3,1,11,23,8,5,4",
     "health": {
      "parachoque_d": 97,
@@ -8549,7 +8549,7 @@
    },
    "abandoned": {
     "objects": 827,
-    "hash": "44062ebc",
+    "hash": "726a9b37",
     "counts": "169,3,0,0,23,8,5,4",
     "health": {
      "parachoque_d": 56,
@@ -8595,7 +8595,7 @@
    },
    "burnt": {
     "objects": 895,
-    "hash": "c562ff1d",
+    "hash": "303578e4",
     "counts": "312,5,3,0,23,8,5,4",
     "health": {
      "parachoque_d": 34,
@@ -8876,23 +8876,23 @@
  "taxi": {
   "intact": {
    "objects": 353,
-   "hash": "a11d1e18",
+   "hash": "a068b560",
    "counts": "0,1,0,0,20,6,4,4"
   },
   "damaged": {
    "objects": 465,
-   "hash": "adf6d2ec",
+   "hash": "b15be50f",
    "counts": "48,3,0,0,20,6,4,4"
   },
   "modified": {
    "objects": 508,
-   "hash": "56c02f3",
+   "hash": "ded4fa99",
    "counts": "0,1,0,0,20,6,4,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 465,
-    "hash": "8c7a64f",
+    "hash": "34959262",
     "counts": "48,3,0,0,20,6,4,4",
     "health": {
      "parachoque_d": 9,
@@ -8915,7 +8915,7 @@
    },
    "left_side_crash": {
     "objects": 459,
-    "hash": "2c814b00",
+    "hash": "63bacfa1",
     "counts": "42,1,0,0,20,6,4,4",
     "health": {
      "parachoque_d": 97,
@@ -8943,7 +8943,7 @@
    },
    "rollover": {
     "objects": 800,
-    "hash": "6f66b509",
+    "hash": "5b6e66bc",
     "counts": "237,3,1,7,20,6,4,4",
     "health": {
      "parachoque_d": 98,
@@ -8986,7 +8986,7 @@
    },
    "abandoned": {
     "objects": 722,
-    "hash": "d25648ed",
+    "hash": "faae4749",
     "counts": "96,3,0,0,20,6,4,4",
     "health": {
      "parachoque_d": 61,
@@ -9029,7 +9029,7 @@
    },
    "burnt": {
     "objects": 784,
-    "hash": "16f2ccc",
+    "hash": "8ac923da",
     "counts": "233,5,3,0,20,6,4,4",
     "health": {
      "parachoque_d": 34,
@@ -9283,23 +9283,23 @@
  "turbo_hatch": {
   "intact": {
    "objects": 365,
-   "hash": "803fb577",
+   "hash": "380bb324",
    "counts": "0,1,0,0,22,8,4,4"
   },
   "damaged": {
    "objects": 476,
-   "hash": "394f7051",
+   "hash": "4446f1c",
    "counts": "45,2,0,0,22,8,4,4"
   },
   "modified": {
    "objects": 541,
-   "hash": "d3b7ba82",
+   "hash": "fafc84a3",
    "counts": "0,1,0,0,22,8,4,4"
   },
   "scenarios": {
    "front_crash": {
     "objects": 476,
-    "hash": "3177c8df",
+    "hash": "882dcb2c",
     "counts": "45,2,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 9,
@@ -9322,7 +9322,7 @@
    },
    "left_side_crash": {
     "objects": 470,
-    "hash": "2b40cb8f",
+    "hash": "a0d79066",
     "counts": "41,1,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 97,
@@ -9349,7 +9349,7 @@
    },
    "rollover": {
     "objects": 892,
-    "hash": "7073ae8d",
+    "hash": "2b579879",
     "counts": "326,3,2,11,22,8,4,4",
     "health": {
      "parachoque_d": 97,
@@ -9394,7 +9394,7 @@
    },
    "abandoned": {
     "objects": 797,
-    "hash": "a18502db",
+    "hash": "87fc2a66",
     "counts": "157,3,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 67,
@@ -9439,7 +9439,7 @@
    },
    "burnt": {
     "objects": 865,
-    "hash": "b28c1b7b",
+    "hash": "f1c69d28",
     "counts": "300,5,3,0,22,8,4,4",
     "health": {
      "parachoque_d": 34,
@@ -9711,23 +9711,23 @@
  "v8_coupe": {
   "intact": {
    "objects": 384,
-   "hash": "e5ba612",
+   "hash": "798ea5a5",
    "counts": "0,1,0,0,22,8,4,4"
   },
   "damaged": {
-   "objects": 492,
-   "hash": "26a178f6",
+   "objects": 494,
+   "hash": "6d5dec51",
    "counts": "44,2,0,0,22,8,4,4"
   },
   "modified": {
    "objects": 525,
-   "hash": "984bc2a5",
+   "hash": "b0294af4",
    "counts": "0,1,0,0,22,8,4,4"
   },
   "scenarios": {
    "front_crash": {
-    "objects": 492,
-    "hash": "8a58dbea",
+    "objects": 494,
+    "hash": "53ff2225",
     "counts": "44,2,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 9,
@@ -9750,7 +9750,7 @@
    },
    "left_side_crash": {
     "objects": 472,
-    "hash": "2abbbff4",
+    "hash": "2a679078",
     "counts": "41,1,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 97,
@@ -9777,8 +9777,8 @@
     }
    },
    "rollover": {
-    "objects": 867,
-    "hash": "803db1aa",
+    "objects": 869,
+    "hash": "cbb5f3a3",
     "counts": "288,4,2,9,22,8,4,4",
     "health": {
      "parachoque_d": 96,
@@ -9820,8 +9820,8 @@
     }
    },
    "abandoned": {
-    "objects": 708,
-    "hash": "a0cfc05e",
+    "objects": 710,
+    "hash": "4d89a578",
     "counts": "97,3,0,0,22,8,4,4",
     "health": {
      "parachoque_d": 70,
@@ -9864,7 +9864,7 @@
    },
    "burnt": {
     "objects": 855,
-    "hash": "39676eb1",
+    "hash": "9e8d2486",
     "counts": "303,5,3,0,22,8,4,4",
     "health": {
      "parachoque_d": 34,

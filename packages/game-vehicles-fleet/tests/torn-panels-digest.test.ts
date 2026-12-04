@@ -32,8 +32,11 @@ const HITS = ['side_rear_left', 'hood', 'door_front_right', 'roof', 'bumper_fron
    into the box of the front doors' zones and were cut and torn off with them (929 to 926 nodes: the three pieces cut from them are gone). Retaken when the tank blast began to lift the body by its wave
    on the floor and its mass (blast-lift.ts) instead of a scripted 1.5 m: the same 926 nodes, the burnt shell settles at another pose. Retaken when
    the fin on the roof got a base laid on the drawn roof (roof-mount.ts: one node more) and the luggage space got a sill at the lip of the
-   opening instead of a seal over its middle (trunk-bay.ts: two nodes more): 929 nodes. */
-const GOLDEN_DIGEST = '929:3912601304'
+   opening instead of a seal over its middle (trunk-bay.ts: two nodes more): 929 nodes. Retaken in the owner's review of the sedan: the wheel wells'
+   lining lies on the arch's wall (four linings as before, lathed instead of cylinders), the two strut towers rise from the arch's crown instead of
+   standing inside the wells, the creases rise out of the panel and the wipers lie at the foot of the glass: 929 to 930 nodes, one piece more among
+   the pieces the blast cuts and tears (inferred from the count). */
+const GOLDEN_DIGEST = '930:2851680938'
 
 function digestOf(root: Object3D): string {
   let h = 2166136261
