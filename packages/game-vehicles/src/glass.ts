@@ -79,7 +79,8 @@ export function installGlass(kit: Kit) {
       T: o.T,
       zpos: o.zpos,
       aspect: o.aspect || 1,
-      seated: !!o.seated,
+      // only a seated pane says so: a key on every pane changed the bytes of every vehicle's glass
+      ...(o.seated ? { seated: true } : {}),
       hits: 0,
       broken: false,
     }
