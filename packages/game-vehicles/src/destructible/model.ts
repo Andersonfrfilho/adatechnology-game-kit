@@ -13,6 +13,7 @@ import type { DamageZone, HeadlightLens, VehicleContext, VehicleKit, VehicleLamp
 import { clamp, strHash } from '../util'
 import { strayLampsOf } from '../stray-lamps'
 import { supportSpanOf } from './support-span'
+import { HITCH_SIZE, hitchSeatOf } from './hitch-seat'
 import { CABIN_PARTS } from '../cabin-part'
 import type { CabinPart } from '../cabin-part'
 import type { ArmourLevel } from './armour'
@@ -103,7 +104,8 @@ export interface VehicleModel {
 }
 
 export interface ModelOptions {
-  /** Fit a tow hitch. Default: the spec flag `hitch`, else a seeded choice by vehicle kind. */
+  /** Fit a tow hitch. Default: the spec flag `hitch`, else a seeded choice by vehicle kind. Ignored, with no hitch fitted, when the body has nothing flat
+   * right over the receiver to bolt it under (`hitchSeatOf`); `hitch` on the model says whether one was fitted. */
   hitch?: boolean
   /** Armour of the vehicle: its glass is laminated and as strong as the level says. */
   armour?: ArmourLevel | null
@@ -662,13 +664,15 @@ export function buildVehicleModel(kit: VehicleKit, c: VehicleContext, options: M
   const chance = HITCH_CHANCE[kind]
   const seeded = strHash(`${c.seedKey ?? c.key}|hitch`) % 100 < chance
   const hitch = options.hitch ?? (typeof spec.hitch === 'boolean' ? spec.hitch : seeded)
-  if (hitch && chance > 0) {
+  // a body with nothing flat right over the receiver (only a plate hangs there) has nowhere to bolt a hitch, and takes none
+  const seat = hitch && chance > 0 ? hitchSeatOf({ vehicle: c.vehicle as Object3D, inverse, height: clearance + 0.02, rear: R }) : undefined
+  if (hitch && chance > 0 && seat?.held !== false) {
     add({
       id: 'tow_hitch',
       role: 'hitch',
       name: t('mechanics.tow_hitch'),
       material: 'steel',
-      box: { center: [R - 0.14, clearance + 0.16, 0], size: [0.34, 0.12, 0.16] },
+      box: { center: seat ? [...seat.center] : [R + 0.01, clearance + 0.02, 0], size: [...HITCH_SIZE] },
       mass: 9,
       hp: 6000,
       visual: true,
@@ -829,5 +833,5 @@ export function buildVehicleModel(kit: VehicleKit, c: VehicleContext, options: M
     const fluid = PART_FLUIDS[part.role]
     if (fluid && !part.contains && !(kind === 'bike' && part.role === 'steering')) part.contains = { ...fluid }
   }
-  return { parts, joints, hub: hubId, hitch }
+  return { parts, joints, hub: hubId, hitch: parts.some((p) => p.id === 'tow_hitch') }
 }

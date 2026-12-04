@@ -5,9 +5,9 @@
     "side": 1601
   },
   "ambulance": {
-    "above": 7916,
-    "below": 8932,
-    "side": 3740
+    "above": 7936,
+    "below": 8880,
+    "side": 3725
   },
   "amphibian_turboprop": {
     "above": 23685,
@@ -25,9 +25,9 @@
     "side": 4578
   },
   "armored_truck": {
-    "above": 12631,
-    "below": 21718,
-    "side": 8376
+    "above": 12634,
+    "below": 21757,
+    "side": 8399
   },
   "attack_helicopter": {
     "above": 36622,
@@ -40,8 +40,8 @@
     "side": 7091
   },
   "beetle": {
-    "above": 2439,
-    "below": 2334,
+    "above": 2426,
+    "below": 2320,
     "side": 1229
   },
   "bicycle": {
@@ -55,8 +55,8 @@
     "side": 7600
   },
   "boxy_hatch": {
-    "above": 1426,
-    "below": 2381,
+    "above": 1431,
+    "below": 2376,
     "side": 973
   },
   "cargo_van": {
@@ -70,9 +70,9 @@
     "side": 5667
   },
   "classic_six_sedan": {
-    "above": 280,
-    "below": 4207,
-    "side": 1018
+    "above": 284,
+    "below": 4200,
+    "side": 1027
   },
   "commuter_motorcycle": {
     "above": 969,
@@ -85,9 +85,9 @@
     "side": 1308
   },
   "compact_pickup": {
-    "above": 3782,
-    "below": 4894,
-    "side": 2112
+    "above": 3845,
+    "below": 4880,
+    "side": 2148
   },
   "compact_suv": {
     "above": 2028,
@@ -100,9 +100,9 @@
     "side": 3436
   },
   "crossover_pickup": {
-    "above": 5698,
-    "below": 8689,
-    "side": 2650
+    "above": 5751,
+    "below": 8657,
+    "side": 2684
   },
   "cruiser": {
     "above": 945,
@@ -185,9 +185,9 @@
     "side": 2805
   },
   "midsize_sedan": {
-    "above": 1051,
+    "above": 1055,
     "below": 4284,
-    "side": 998
+    "side": 1001
   },
   "midsize_suv": {
     "above": 2972,
@@ -220,9 +220,9 @@
     "side": 11686
   },
   "police_sedan": {
-    "above": 2549,
-    "below": 5198,
-    "side": 1532
+    "above": 2555,
+    "below": 5201,
+    "side": 1534
   },
   "quad_bike": {
     "above": 1033,
@@ -300,14 +300,14 @@
     "side": 13340
   },
   "taxi": {
-    "above": 4490,
-    "below": 5580,
-    "side": 2150
+    "above": 4493,
+    "below": 5579,
+    "side": 2154
   },
   "tractor": {
-    "above": 5055,
-    "below": 8911,
-    "side": 6584
+    "above": 5143,
+    "below": 8950,
+    "side": 6664
   },
   "trail_bike": {
     "above": 1345,
@@ -335,9 +335,9 @@
     "side": 3424
   },
   "turbo_hatch": {
-    "above": 2411,
-    "below": 5794,
-    "side": 1686
+    "above": 2419,
+    "below": 5790,
+    "side": 1690
   },
   "v8_coupe": {
     "above": 2572,
