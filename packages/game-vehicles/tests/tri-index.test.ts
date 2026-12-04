@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { liveTriIndex, touchTriIndex, triIndexOf } from '../src/tri-index'
+import { liveTriIndex, raycastMeshesLikeThree, touchTriIndex, triIndexOf } from '../src/tri-index'
 
 describe('triangle index', () => {
   it('after touching moved vertices equals a fresh build, and a plain change of the positions drops it', () => {
@@ -17,10 +17,109 @@ describe('triangle index', () => {
     expect(triIndexOf(geo)).toBe(first)
     expect(Array.from(first.boxes)).toEqual(Array.from(fresh.boxes))
     expect(Array.from(first.blocks)).toEqual(Array.from(fresh.blocks))
+    expect(Array.from(first.subs)).toEqual(Array.from(fresh.subs))
     pos.setX(7, 5)
     pos.needsUpdate = true
     expect(liveTriIndex(geo)).toBeUndefined()
     expect(Array.from(triIndexOf(geo)!.boxes)).toEqual(Array.from(triIndexOf(geo.clone())!.boxes))
+  })
+})
+
+describe('the boxes a ray reads above the triangles', () => {
+  it('follow a dent: a ray at a pushed-out vertex hits what three.js hits, after rays read the mesh before the dent', () => {
+    // a shell of thousands of triangles, so the ray reads it through every level (tree nodes, blocks, runs of triangles)
+    const geo = new THREE.SphereGeometry(1, 96, 64).toNonIndexed()
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+    mesh.updateMatrixWorld(true)
+    const raycaster = new THREE.Raycaster()
+    const answers = (target: THREE.Vector3): void => {
+      const origin = target.clone().multiplyScalar(3)
+      raycaster.set(origin, target.clone().sub(origin).normalize())
+      raycaster.far = origin.distanceTo(target) + 0.5
+      const plain = raycaster.intersectObject(mesh, false).map((h) => [h.faceIndex, h.distance])
+      expect(raycastMeshesLikeThree(THREE, raycaster, [mesh]).map((h) => [h.faceIndex, h.distance])).toEqual(plain)
+    }
+    // the shared index a dent touches, which the rays then read
+    triIndexOf(geo)
+    const pos = geo.attributes.position!
+    const moved = [12000, 12001, 12002, 30001]
+    for (const v of moved) answers(new THREE.Vector3().fromBufferAttribute(pos, v))
+    const live = liveTriIndex(geo)
+    expect(live).toBeDefined()
+    for (const v of moved) pos.setXYZ(v, pos.getX(v) * 1.6, pos.getY(v) * 1.6, pos.getZ(v) * 1.6)
+    pos.needsUpdate = true
+    touchTriIndex(geo, live!, moved)
+    geo.computeBoundingSphere()
+    let hits = 0
+    for (const v of moved) {
+      const target = new THREE.Vector3().fromBufferAttribute(pos, v)
+      answers(target)
+      raycaster.set(target.clone().multiplyScalar(3), target.clone().multiplyScalar(-1).normalize())
+      hits += raycaster.intersectObject(mesh, false).filter((h) => moved.some((m) => Math.floor(m / 3) === h.faceIndex)).length
+    }
+    // the rays reach the pushed-out triangles, so a tree or a run of triangles left from before the dent would lose them
+    expect(hits).toBeGreaterThan(0)
+  })
+})
+
+describe('what a ray works out per mesh before the triangles', () => {
+  it('follows the mesh moving, the bounding sphere shrunk in place and the geometry swapped, as three.js does', () => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32).toNonIndexed(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+    mesh.updateMatrixWorld(true)
+    const raycaster = new THREE.Raycaster()
+    let seed = 11
+    const random = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1
+    const answers = (): number => {
+      let hits = 0
+      for (let k = 0; k < 60; k++) {
+        const target = new THREE.Vector3(random(), random(), random()).normalize().add(mesh.position)
+        const origin = target.clone().add(new THREE.Vector3(random(), random(), random()).normalize().multiplyScalar(2.5))
+        raycaster.set(origin, target.clone().sub(origin).normalize())
+        raycaster.far = 4
+        const plain = raycaster.intersectObject(mesh, false).map((h) => [h.faceIndex, h.distance])
+        expect(raycastMeshesLikeThree(THREE, raycaster, [mesh]).map((h) => [h.faceIndex, h.distance])).toEqual(plain)
+        hits += plain.length
+      }
+      return hits
+    }
+    expect(answers()).toBeGreaterThan(0)
+    mesh.position.x += 1
+    mesh.updateMatrixWorld(true)
+    expect(answers()).toBeGreaterThan(0)
+    // a sphere shrunk in place: three.js rejects the rays that pass outside it, so the old one must not let them through
+    const full = answers()
+    mesh.geometry.boundingSphere!.radius = 0.3
+    expect(answers()).toBeLessThan(full)
+    mesh.geometry = new THREE.SphereGeometry(0.5, 24, 16).toNonIndexed()
+    answers()
+  })
+
+  it('answers rays along the axes, from the planes of the boxes and over a draw range off the runs of triangles, as three.js does', () => {
+    // a box of many segments: its triangle boxes are flat on the axes, so rays along an axis start on their planes
+    const geo = new THREE.BoxGeometry(2, 2, 2, 24, 24, 24).toNonIndexed()
+    geo.setDrawRange(21, geo.attributes.position!.count - 21 - 33)
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+    mesh.updateMatrixWorld(true)
+    const raycaster = new THREE.Raycaster()
+    const directions = [new THREE.Vector3(0, -1, 0), new THREE.Vector3(-0, 0, 1), new THREE.Vector3(1, 0, -0), new THREE.Vector3(0, 0, -1)]
+    let hits = 0
+    for (const far of [Infinity, 0.25]) {
+      for (const direction of directions) {
+        for (let i = -12; i <= 12; i += 3) {
+          for (let j = -12; j <= 12; j += 4) {
+            const a = i / 12
+            const b = j / 12
+            const origin = direction.y !== 0 ? new THREE.Vector3(a, 1, b) : direction.z !== 0 ? new THREE.Vector3(a, b, -direction.z) : new THREE.Vector3(-1, a, b)
+            raycaster.set(origin, direction)
+            raycaster.far = far
+            const plain = raycaster.intersectObject(mesh, false).map((h) => [h.faceIndex, h.distance])
+            expect(raycastMeshesLikeThree(THREE, raycaster, [mesh]).map((h) => [h.faceIndex, h.distance])).toEqual(plain)
+            hits += plain.length
+          }
+        }
+      }
+    }
+    expect(hits).toBeGreaterThan(0)
   })
 })
 

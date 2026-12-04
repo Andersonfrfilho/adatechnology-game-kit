@@ -1,9 +1,11 @@
 /** Boxes of the triangles of a geometry, grouped in blocks, so a region query visits the few triangles near it instead of every one. */
-import type { Box3, BufferAttribute, BufferGeometry, Intersection, InterleavedBufferAttribute, Material, Matrix4, Mesh, Object3D, Ray, Raycaster, Sphere, THREE_NS, Vector3 } from './three-types'
+import type { BufferAttribute, BufferGeometry, Intersection, InterleavedBufferAttribute, Material, Matrix4, Mesh, Object3D, Ray, Raycaster, Sphere, THREE_NS, Vector3 } from './three-types'
 
 type Three = typeof THREE_NS
 
 export const TRI_BLOCK = 32
+/** Triangles under a box inside a block: a ray that crosses a block reads its few sub-boxes, then the triangles of the ones it crosses, not the box of every triangle. */
+const TRI_SUB = 4
 
 export type TriIndex = {
   position: BufferAttribute | InterleavedBufferAttribute
@@ -15,6 +17,8 @@ export type TriIndex = {
   boxes: Float64Array
   /** the same for each block of `TRI_BLOCK` triangles */
   blocks: Float64Array
+  /** the same for each run of `TRI_SUB` triangles, kept with the block that holds it */
+  subs: Float64Array
   builtBlocks: number
 }
 
@@ -56,6 +60,21 @@ function boxBlock(ti: TriIndex, block: number): void {
       if (B[j + 3 + k]! > ti.blocks[o + 3 + k]!) ti.blocks[o + 3 + k] = B[j + 3 + k]!
     }
   }
+  const S = ti.subs
+  for (let sub = t0 / TRI_SUB; sub * TRI_SUB < t1; sub++) {
+    const q = sub * 6
+    for (let k = 0; k < 3; k++) {
+      S[q + k] = Infinity
+      S[q + 3 + k] = -Infinity
+    }
+    for (let t = sub * TRI_SUB, end = Math.min(t1, (sub + 1) * TRI_SUB); t < end; t++) {
+      const j = t * 6
+      for (let k = 0; k < 3; k++) {
+        if (B[j + k]! < S[q + k]!) S[q + k] = B[j + k]!
+        if (B[j + 3 + k]! > S[q + 3 + k]!) S[q + 3 + k] = B[j + 3 + k]!
+      }
+    }
+  }
 }
 function boxTriangle(geo: BufferGeometry, ti: TriIndex, t: number): void {
   const P = geo.attributes.position.array
@@ -92,6 +111,7 @@ function start(geo: BufferGeometry, store: WeakMap<object, TriIndex> = cache): T
     triangles,
     boxes: new Float64Array(triangles * 6),
     blocks: new Float64Array(blockCount(triangles) * 6),
+    subs: new Float64Array(Math.ceil(triangles / TRI_SUB) * 6),
     builtBlocks: 0,
   }
   store.set(geo, ti)
@@ -173,38 +193,47 @@ function rayIndexOf(geo: BufferGeometry): TriIndex | undefined {
   return ti
 }
 
-/** Blocks in a group: the second level a ray reads before the blocks of a mesh of thousands of triangles (a body shell), so a ray that misses it reads a few boxes, not every block. */
-const GROUP_BLOCKS = 16
-type GroupLevel = { positionVersion: number; blocks: number; boxes: Float64Array }
-const groupLevels = new WeakMap<TriIndex, GroupLevel>()
+/** Children of a node of the block tree: a ray that crosses a node reads this many boxes below it. */
+const BLOCK_FANOUT = 8
+/** The levels of boxes a ray reads above the blocks of a mesh, the widest first: `levels[0]` holds boxes of `BLOCK_FANOUT` blocks, each level above holds boxes of `BLOCK_FANOUT` of the one below, and the last holds one box. */
+type BlockTree = { positionVersion: number; blocks: number; levels: Float64Array[] }
+const blockTrees = new WeakMap<TriIndex, BlockTree>()
 
 /**
- * The boxes of the groups of `GROUP_BLOCKS` blocks of a complete index, kept while its positions stay the ones they were measured on (a dent measures its triangles again and
- * moves `positionVersion`); undefined for a mesh of a few blocks, which a flat read serves.
+ * The block tree of a complete index, kept while its positions stay the ones they were measured on (a dent measures its triangles again and moves
+ * `positionVersion`); no levels for a mesh of one block. A ray that misses a box misses every block under it, so the shell of a body (a thousand
+ * blocks) is read through a few boxes per level instead of a box per group of blocks.
  */
-function groupBoxesOf(ti: TriIndex): Float64Array | undefined {
+function blockTreeOf(ti: TriIndex): Float64Array[] {
   const blocks = blockCount(ti.triangles)
-  if (blocks <= GROUP_BLOCKS * 2) return undefined
-  const kept = groupLevels.get(ti)
-  if (kept && kept.positionVersion === ti.positionVersion && kept.blocks === blocks) return kept.boxes
-  const groups = Math.ceil(blocks / GROUP_BLOCKS)
-  const boxes = new Float64Array(groups * 6)
-  for (let g = 0; g < groups; g++) {
-    const o = g * 6
-    for (let k = 0; k < 3; k++) {
-      boxes[o + k] = Infinity
-      boxes[o + 3 + k] = -Infinity
-    }
-    const end = Math.min(blocks, (g + 1) * GROUP_BLOCKS)
-    for (let b = g * GROUP_BLOCKS; b < end; b++) {
+  const kept = blockTrees.get(ti)
+  if (kept && kept.positionVersion === ti.positionVersion && kept.blocks === blocks) return kept.levels
+  const levels: Float64Array[] = []
+  let below = ti.blocks
+  let count = blocks
+  while (count > 1) {
+    const nodes = Math.ceil(count / BLOCK_FANOUT)
+    const boxes = new Float64Array(nodes * 6)
+    for (let n = 0; n < nodes; n++) {
+      const o = n * 6
       for (let k = 0; k < 3; k++) {
-        if (ti.blocks[b * 6 + k]! < boxes[o + k]!) boxes[o + k] = ti.blocks[b * 6 + k]!
-        if (ti.blocks[b * 6 + 3 + k]! > boxes[o + 3 + k]!) boxes[o + 3 + k] = ti.blocks[b * 6 + 3 + k]!
+        boxes[o + k] = Infinity
+        boxes[o + 3 + k] = -Infinity
+      }
+      const end = Math.min(count, (n + 1) * BLOCK_FANOUT)
+      for (let c = n * BLOCK_FANOUT; c < end; c++) {
+        for (let k = 0; k < 3; k++) {
+          if (below[c * 6 + k]! < boxes[o + k]!) boxes[o + k] = below[c * 6 + k]!
+          if (below[c * 6 + 3 + k]! > boxes[o + 3 + k]!) boxes[o + 3 + k] = below[c * 6 + 3 + k]!
+        }
       }
     }
+    levels.push(boxes)
+    below = boxes
+    count = nodes
   }
-  groupLevels.set(ti, { positionVersion: ti.positionVersion, blocks, boxes })
-  return boxes
+  blockTrees.set(ti, { positionVersion: ti.positionVersion, blocks, levels })
+  return levels
 }
 
 /** One hit of `raycastIndexed`: the fields of a three.js intersection the vehicle code reads. */
@@ -221,10 +250,10 @@ const BLOCK_SLACK = 1e-6
 /** Slack on the stretch of a ray that counts (relative, and metres): a hit at `far` itself is not lost to rounding. */
 const REACH_SLACK = 1e-6
 
-/** What the rays read through the index, counted where a caller asks (`raycastMeshesLikeThree`): the boxes tried (a group, a block, a triangle) and the triangles tested. */
+/** What the rays read through the index, counted where a caller asks (`raycastMeshesLikeThree`): the boxes tried (a node of the block tree, a block, a run of triangles, a triangle) and the triangles tested. */
 export type RayReadCounts = { boxes: number; triangles: number }
 
-type RayScratch = { inverse: Matrix4; local: Ray; box: Box3; a: Vector3; b: Vector3; c: Vector3; point: Vector3; world: Vector3; sphere: Sphere; counts: RayReadCounts | undefined }
+type RayScratch = { inverse: Matrix4; local: Ray; a: Vector3; b: Vector3; c: Vector3; point: Vector3; world: Vector3; sphere: Sphere; counts: RayReadCounts | undefined }
 const scratch = new WeakMap<object, RayScratch>()
 function scratchOf(THREE: Three): RayScratch {
   let s = scratch.get(THREE)
@@ -232,7 +261,6 @@ function scratchOf(THREE: Three): RayScratch {
     s = {
       inverse: new THREE.Matrix4(),
       local: new THREE.Ray(),
-      box: new THREE.Box3(),
       a: new THREE.Vector3(),
       b: new THREE.Vector3(),
       c: new THREE.Vector3(),
@@ -269,6 +297,57 @@ function raycastMesh(THREE: Three, raycaster: Raycaster, mesh: Mesh, out: Indexe
   intersectTriangles(THREE, raycaster, mesh, out)
 }
 
+/** The ray in mesh space the boxes are read against, in plain numbers: `crossesBox` runs per box, so it reads no `Vector3` and builds no `Box3`. */
+const aim = { ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: 0, invX: 0, invY: 0, invZ: 0, reachSq: Infinity }
+
+function aimRay(ray: Ray, reachSq: number): void {
+  aim.ox = ray.origin.x
+  aim.oy = ray.origin.y
+  aim.oz = ray.origin.z
+  aim.dx = ray.direction.x
+  aim.dy = ray.direction.y
+  aim.dz = ray.direction.z
+  aim.invX = 1 / aim.dx
+  aim.invY = 1 / aim.dy
+  aim.invZ = 1 / aim.dz
+  aim.reachSq = reachSq
+}
+
+/**
+ * Whether the aimed ray reaches the box at `o` of `boxes` grown by `BLOCK_SLACK`: `Box3.containsPoint`, `Ray.intersectBox` and
+ * `Vector3.distanceToSquared` of three.js r160 written out on the same numbers in the same order, so every box answers as it did through them.
+ */
+function crossesBox(boxes: Float64Array, o: number): boolean {
+  const minX = boxes[o]! - BLOCK_SLACK
+  const minY = boxes[o + 1]! - BLOCK_SLACK
+  const minZ = boxes[o + 2]! - BLOCK_SLACK
+  const maxX = boxes[o + 3]! + BLOCK_SLACK
+  const maxY = boxes[o + 4]! + BLOCK_SLACK
+  const maxZ = boxes[o + 5]! + BLOCK_SLACK
+  const { ox, oy, oz, invX, invY, invZ, reachSq } = aim
+  const hasReach = reachSq !== Infinity
+  if (hasReach && !(ox < minX || ox > maxX || oy < minY || oy > maxY || oz < minZ || oz > maxZ)) return true
+  let tmin = invX >= 0 ? (minX - ox) * invX : (maxX - ox) * invX
+  let tmax = invX >= 0 ? (maxX - ox) * invX : (minX - ox) * invX
+  const tymin = invY >= 0 ? (minY - oy) * invY : (maxY - oy) * invY
+  const tymax = invY >= 0 ? (maxY - oy) * invY : (minY - oy) * invY
+  if (tmin > tymax || tymin > tmax) return false
+  if (tymin > tmin || Number.isNaN(tmin)) tmin = tymin
+  if (tymax < tmax || Number.isNaN(tmax)) tmax = tymax
+  const tzmin = invZ >= 0 ? (minZ - oz) * invZ : (maxZ - oz) * invZ
+  const tzmax = invZ >= 0 ? (maxZ - oz) * invZ : (minZ - oz) * invZ
+  if (tmin > tzmax || tzmin > tmax) return false
+  if (tzmin > tmin || tmin !== tmin) tmin = tzmin
+  if (tzmax < tmax || tmax !== tmax) tmax = tzmax
+  if (tmax < 0) return false
+  if (!hasReach) return true
+  const t = tmin >= 0 ? tmin : tmax
+  const ex = ox - (ox + aim.dx * t)
+  const ey = oy - (oy + aim.dy * t)
+  const ez = oz - (oz + aim.dz * t)
+  return ex * ex + ey * ey + ez * ez <= reachSq
+}
+
 /** The triangles of `mesh` the ray in mesh space (`scratch.local`) crosses, read through the index, in the order and with the test of three.js. */
 function intersectTriangles(THREE: Three, raycaster: Raycaster, mesh: Mesh, out: IndexedHit[], only?: Uint32Array): void {
   const geo = mesh.geometry
@@ -287,6 +366,7 @@ function intersectTriangles(THREE: Three, raycaster: Raycaster, mesh: Mesh, out:
   const t1 = Math.floor(last / 3)
   const B = ti.boxes
   const K = ti.blocks
+  const S = ti.subs
   // how far along it the ray counts, in mesh space: a hit past `far` is thrown away below, so a box the ray only enters past it holds no hit. A short
   // ray (the step of a puff of smoke, a hand's reach) reads the triangles by its own stretch, not those along the whole line it lies on.
   let reachSq = Infinity
@@ -296,17 +376,10 @@ function intersectTriangles(THREE: Three, raycaster: Raycaster, mesh: Mesh, out:
     reachSq = reach * reach
   }
   const counts = s.counts
-  const crosses = (): boolean => {
-    if (counts) counts.boxes++
-    if (reachSq === Infinity) return s.local.intersectsBox(s.box)
-    if (s.box.containsPoint(s.local.origin)) return true
-    return s.local.intersectBox(s.box, s.point) !== null && s.local.origin.distanceToSquared(s.point) <= reachSq
-  }
+  aimRay(s.local, reachSq)
   const test = (t: number): void => {
-    const j = t * 6
-    s.box.min.set(B[j]! - BLOCK_SLACK, B[j + 1]! - BLOCK_SLACK, B[j + 2]! - BLOCK_SLACK)
-    s.box.max.set(B[j + 3]! + BLOCK_SLACK, B[j + 4]! + BLOCK_SLACK, B[j + 5]! + BLOCK_SLACK)
-    if (!crosses()) return
+    if (counts) counts.boxes++
+    if (!crossesBox(B, t * 6)) return
     if (counts) counts.triangles++
     const a = ix ? ix.getX(t * 3) : t * 3
     const b = ix ? ix.getX(t * 3 + 1) : t * 3 + 1
@@ -328,30 +401,37 @@ function intersectTriangles(THREE: Three, raycaster: Raycaster, mesh: Mesh, out:
     for (const t of only) if (t >= t0 && t < t1) test(t)
     return
   }
-  const G = groupBoxesOf(ti)
+  const levels = blockTreeOf(ti)
   const firstBlock = Math.floor(t0 / TRI_BLOCK)
   const blockEnd = Math.ceil(t1 / TRI_BLOCK)
   const readBlock = (blk: number): void => {
-    const o = blk * 6
-    s.box.min.set(K[o]! - BLOCK_SLACK, K[o + 1]! - BLOCK_SLACK, K[o + 2]! - BLOCK_SLACK)
-    s.box.max.set(K[o + 3]! + BLOCK_SLACK, K[o + 4]! + BLOCK_SLACK, K[o + 5]! + BLOCK_SLACK)
-    if (!crosses()) return
+    if (counts) counts.boxes++
+    if (!crossesBox(K, blk * 6)) return
     const end = Math.min(t1, (blk + 1) * TRI_BLOCK)
-    for (let t = Math.max(t0, blk * TRI_BLOCK); t < end; t++) test(t)
+    for (let sub = Math.floor(Math.max(t0, blk * TRI_BLOCK) / TRI_SUB); sub * TRI_SUB < end; sub++) {
+      if (counts) counts.boxes++
+      if (!crossesBox(S, sub * 6)) continue
+      for (let t = Math.max(t0, sub * TRI_SUB), last = Math.min(end, (sub + 1) * TRI_SUB); t < last; t++) test(t)
+    }
   }
-  if (!G) {
+  // a node no ray reaches holds no block it reaches; its children in the order of the blocks, so the hits come in the order a flat read gives
+  const readNode = (level: number, node: number): void => {
+    if (counts) counts.boxes++
+    if (!crossesBox(levels[level]!, node * 6)) return
+    const span = BLOCK_FANOUT ** level
+    const end = Math.min((node + 1) * BLOCK_FANOUT, Math.ceil(blockEnd / span))
+    for (let child = Math.max(node * BLOCK_FANOUT, Math.floor(firstBlock / span)); child < end; child++) {
+      if (level === 0) readBlock(child)
+      else readNode(level - 1, child)
+    }
+  }
+  if (!levels.length) {
     for (let blk = firstBlock; blk < blockEnd; blk++) readBlock(blk)
     return
   }
-  // a group no ray reaches holds no block it reaches: the groups in the order of the blocks, so the hits come in the order the flat read gives
-  for (let g = Math.floor(firstBlock / GROUP_BLOCKS); g * GROUP_BLOCKS < blockEnd; g++) {
-    const o = g * 6
-    s.box.min.set(G[o]! - BLOCK_SLACK, G[o + 1]! - BLOCK_SLACK, G[o + 2]! - BLOCK_SLACK)
-    s.box.max.set(G[o + 3]! + BLOCK_SLACK, G[o + 4]! + BLOCK_SLACK, G[o + 5]! + BLOCK_SLACK)
-    if (!crosses()) continue
-    const last = Math.min(blockEnd, (g + 1) * GROUP_BLOCKS)
-    for (let blk = Math.max(firstBlock, g * GROUP_BLOCKS); blk < last; blk++) readBlock(blk)
-  }
+  const top = levels.length - 1
+  const topSpan = BLOCK_FANOUT ** (top + 1)
+  for (let node = Math.floor(firstBlock / topSpan); node * topSpan < blockEnd; node++) readNode(top, node)
 }
 
 function collect(THREE: Three, raycaster: Raycaster, object: Object3D, recursive: boolean, out: IndexedHit[]): void {
@@ -363,6 +443,48 @@ function collect(THREE: Three, raycaster: Raycaster, object: Object3D, recursive
   if (recursive) for (const child of object.children) collect(THREE, raycaster, child, true, out)
 }
 
+/** What `Mesh.raycast` works out per mesh before the triangles, for the matrix and bounding sphere it was worked out from: the world sphere and the inverse. */
+type Preamble = { matrix: Float64Array; source: Sphere | null; sourceNums: Float64Array; sphere: Float64Array; inverse: Float64Array }
+const preambles = new WeakMap<Mesh, Preamble>()
+
+/**
+ * The preamble of `mesh`, worked out again only when its world matrix or its geometry's bounding sphere differs in any number from the one it
+ * was worked out from: the rays of a pass read the same still meshes over and over, and the same numbers give the same sphere and inverse.
+ */
+function preambleOf(THREE: Three, mesh: Mesh, source: Sphere): Preamble {
+  const e = mesh.matrixWorld.elements
+  let kept = preambles.get(mesh)
+  if (kept && kept.source === source && sameNumbers(kept, e, source)) return kept
+  if (!kept) {
+    kept = { matrix: new Float64Array(16), source: null, sourceNums: new Float64Array(4), sphere: new Float64Array(4), inverse: new Float64Array(16) }
+    preambles.set(mesh, kept)
+  }
+  const s = scratchOf(THREE)
+  s.sphere.copy(source).applyMatrix4(mesh.matrixWorld)
+  s.inverse.copy(mesh.matrixWorld).invert()
+  kept.matrix.set(e)
+  kept.source = source
+  kept.sourceNums[0] = source.center.x
+  kept.sourceNums[1] = source.center.y
+  kept.sourceNums[2] = source.center.z
+  kept.sourceNums[3] = source.radius
+  kept.sphere[0] = s.sphere.center.x
+  kept.sphere[1] = s.sphere.center.y
+  kept.sphere[2] = s.sphere.center.z
+  kept.sphere[3] = s.sphere.radius
+  kept.inverse.set(s.inverse.elements)
+  return kept
+}
+
+// `Object.is`, not `===`: a -0 where a 0 was turns the inverse's signs, and with them the sides a box is read from
+function sameNumbers(kept: Preamble, e: ArrayLike<number>, source: Sphere): boolean {
+  const n = kept.sourceNums
+  if (!Object.is(n[0], source.center.x) || !Object.is(n[1], source.center.y) || !Object.is(n[2], source.center.z) || !Object.is(n[3], source.radius)) return false
+  const m = kept.matrix
+  for (let k = 0; k < 16; k++) if (!Object.is(m[k], e[k])) return false
+  return true
+}
+
 /**
  * The early outs of `Mesh.raycast` of three.js r160, the same tests on the same numbers: the bounding sphere (stale or not) within near..far,
  * then the bounding box when the geometry has one. A box left over from before a dent rejects a ray in three.js, so it rejects it here too.
@@ -371,13 +493,15 @@ function passesThreePrologue(THREE: Three, raycaster: Raycaster, mesh: Mesh): bo
   const geo = mesh.geometry
   const s = scratchOf(THREE)
   if (geo.boundingSphere === null) geo.computeBoundingSphere()
-  s.sphere.copy(geo.boundingSphere!).applyMatrix4(mesh.matrixWorld)
+  const kept = preambleOf(THREE, mesh, geo.boundingSphere!)
+  s.sphere.center.set(kept.sphere[0]!, kept.sphere[1]!, kept.sphere[2]!)
+  s.sphere.radius = kept.sphere[3]!
   s.local.copy(raycaster.ray).recast(raycaster.near)
   if (!s.sphere.containsPoint(s.local.origin)) {
     if (s.local.intersectSphere(s.sphere, s.point) === null) return false
     if (s.local.origin.distanceToSquared(s.point) > (raycaster.far - raycaster.near) ** 2) return false
   }
-  s.inverse.copy(mesh.matrixWorld).invert()
+  s.inverse.fromArray(kept.inverse)
   s.local.copy(raycaster.ray).applyMatrix4(s.inverse)
   return geo.boundingBox === null || s.local.intersectsBox(geo.boundingBox)
 }
