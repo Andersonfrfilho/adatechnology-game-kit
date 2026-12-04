@@ -4529,10 +4529,20 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
     showBench()
     ui?.refresh()
+    kit.invalidateWarmUp()
     return report
   }
   const loadModule = (mod: TestableModule<ScenarioContext>): ModuleReport => runSteps(loadModuleSteps(mod))
-  const loadModuleAsync = (mod: TestableModule<ScenarioContext>, between: (itemId: string) => Promise<void>): Promise<ModuleReport> => runStepsAsync(loadModuleSteps(mod), between)
+  // the page paints between the steps: nothing is drawn until the job ends, and what it brought is warmed before the first draw
+  const heldDraws = async <TResult>(job: () => Promise<TResult>): Promise<TResult> => {
+    const release = kit.holdDraws()
+    try {
+      return await job()
+    } finally {
+      release()
+    }
+  }
+  const loadModuleAsync = (mod: TestableModule<ScenarioContext>, between: (itemId: string) => Promise<void>): Promise<ModuleReport> => heldDraws(() => runStepsAsync(loadModuleSteps(mod), between))
 
   const allScenarios = (): TestRoomScenario[] => [...extraScenarios]
   let scenarioRunning = false
@@ -4603,8 +4613,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     activeBench = mod && benches.has(mod.id) ? mod.id : lastBench()
     showBench()
     const layout = mod?.area?.(locale)
-    if (layout) return yield* layAreaSteps(layout, areaHost)
-    return yield* layRowsSteps(catalog.filter((item) => item.group === label), (itemId, position) => spawn(itemId, position, 0))
+    const spawned = layout ? yield* layAreaSteps(layout, areaHost) : yield* layRowsSteps(catalog.filter((item) => item.group === label), (itemId, position) => spawn(itemId, position, 0))
+    kit.invalidateWarmUp()
+    return spawned
   }
   const openArea = (area: string): SpawnedObject[] => runSteps(openAreaSteps(area))
   const areaHost: AreaHost = {
@@ -4846,7 +4857,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     terrain,
     openArea,
     modules: () => [...modules.values()].map((m) => ({ id: m.id, name: m.name, group: m.group, hasArea: typeof m.area === 'function' })),
-    openAreaAsync: (area, between = nextTurn) => loading.busy(t('loading.open_area', { area: areaLabel(area) }), () => runStepsAsync(openAreaSteps(area), between)),
+    openAreaAsync: (area, between = nextTurn) => heldDraws(() => loading.busy(t('loading.open_area', { area: areaLabel(area) }), () => runStepsAsync(openAreaSteps(area), between))),
     loading,
     graphics: graphics?.controller ?? null,
     graphicsScreen: graphics?.screen ?? null,

@@ -265,11 +265,11 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
       const { geometry } = drawable
       if (geometry?.isInstancedBufferGeometry === true && geometry.instanceCount === 0) {
         geometry.instanceCount = 1
-        undo.push(() => (geometry.instanceCount = 0))
+        undo.push(() => void (geometry.instanceCount === 1 && (geometry.instanceCount = 0)))
       }
       if (drawable.isInstancedMesh === true && drawable.count === 0) {
         drawable.count = 1
-        undo.push(() => (drawable.count = 0))
+        undo.push(() => void (drawable.count === 1 && (drawable.count = 0)))
       }
     })
     return () => undo.forEach((restore) => restore())
@@ -304,11 +304,13 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
         yield 'yield'
       }
       scene.fog = originalFog
-      for (const effect of effects) {
-        playEffect(renderer, scene, camera, effect, target)
-        yield 'yield'
+      if (options.scope !== 'scene') {
+        for (const effect of effects) {
+          playEffect(renderer, scene, camera, effect, target)
+          yield 'yield'
+        }
+        for (const texture of textures) renderer.initTexture(texture)
       }
-      for (const texture of textures) renderer.initTexture(texture)
     } finally {
       restoreDraws()
       scene.fog = originalFog

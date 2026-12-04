@@ -32,9 +32,15 @@ export type KitWorldRenderBudget = {
   readonly staticBatchQueue: StaticBatchQueue
   /** The warm-up has run at least once: the lights check re-runs it when the sealed state breaks. */
   readonly isWarmedUp: () => boolean
+  /** Content entered the world after the last warm-up (a module's area): the next frame links and draws it before anything is drawn. */
+  readonly isStale: () => boolean
+  markStale(): void
+  /** Draws wait while a job fills the world (an area opening a piece at a time); the release marks the content stale, so it is warmed before the first draw. */
+  holdDraws(): () => void
+  readonly isHeld: () => boolean
   warmUp(): void
   /** The warm-up spread over tasks (`ProgramWarmup.warmUpAsync`): the page keeps answering while the driver links; nothing else is drawn meanwhile. */
-  warmUpAsync(): Promise<void>
+  warmUpAsync(options?: Pick<WarmupOptions, 'scope'>): Promise<void>
   dispose(): void
 }
 
@@ -72,19 +78,44 @@ export function createRenderBudget(options: {
   const pools: RenderPools = { geometries: createGeometryPool(), materials: createMaterialPool({ anchors: warmup.anchors, renderer: gl }) }
   const staticBatchQueue = createStaticBatchQueue({ id: DEFERRED_QUEUE_ID.STATIC_BATCH })
   let warmedUp = false
-  const warmupOptions = (): WarmupOptions => ({ lights, fogStates: WARMED_FOG_STATES, materials: pools.materials.registeredMaterials?.() ?? [] })
+  let stale = false
+  let holds = 0
+  const warmupOptions = (scope?: WarmupOptions['scope']): WarmupOptions => ({ lights, fogStates: WARMED_FOG_STATES, materials: pools.materials.registeredMaterials?.() ?? [], ...(scope ? { scope } : {}) })
   return {
     lights,
     warmup,
     pools,
     staticBatchQueue,
     isWarmedUp: () => warmedUp,
+    isStale: () => stale,
+    markStale() {
+      stale = true
+    },
+    isHeld: () => holds > 0,
+    holdDraws() {
+      holds++
+      let released = false
+      return () => {
+        if (released) return
+        released = true
+        holds--
+        stale = true
+      }
+    },
     warmUp() {
+      stale = false
       warmup.warmUp(gl, scene, camera, warmupOptions())
       warmedUp = true
     },
-    async warmUpAsync() {
-      await warmup.warmUpAsync(gl, scene, camera, warmupOptions())
+    async warmUpAsync(options) {
+      // content that arrives while it runs sets the mark again and gets its own pass
+      stale = false
+      try {
+        await warmup.warmUpAsync(gl, scene, camera, warmupOptions(options?.scope))
+      } catch (error) {
+        stale = true
+        throw error
+      }
       warmedUp = true
     },
     dispose() {
