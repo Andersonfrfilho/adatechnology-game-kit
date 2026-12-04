@@ -1,8 +1,7 @@
-// The whole house in the furniture room (`?area=house_complete`): every catalogue id of what a house of the kit can hold, taken from the SDK's own lists (the household
-// types, the residential furniture of the house plans and the goods the house keeps), each with its name on the floor, to look at, use, pick up, shoot and break one
+// The whole house in the furniture room (`?area=house_complete`): every catalogue id of what a house of the kit can hold, taken from the SDK's own list (`houseCatalogueCases`
+// of game-floorplan-three: the household types, the residential furniture of the house plans, the plants the house draws and the goods the house keeps), each with its name on the floor, to look at, use, pick up, shoot and break one
 // by one. The area has no items of its own: every piece is the owning module's, by its catalogue id. An id the room does not have is said in the log and fails the
 // scenario, so a piece added to the SDK that does not reach the room breaks the check.
-import { TYPE_MAP } from '@adatechnology/game-floorplan-interactables'
 import type { GroundLayout, ModuleArea, ModuleHost, ModuleScenario, TestableItem, TestableModule } from '@adatechnology/game-contracts'
 import type { ItemSize, ScenarioContext, SpawnedObject } from '@adatechnology/game-test-room'
 import type * as ThreeNamespace from 'three'
@@ -257,8 +256,9 @@ function scenariosOf(locale: Locale, layout: () => HouseCompleteLayout, three: (
         expect(absent.length === 0 && layout().missing.length === 0, T(`Itens do catálogo na sala: ${laid.size}; faltando: ${absent.length}`, `Catalogue items in the room: ${laid.size}; missing: ${absent.length}`), { absent, missing: layout().missing })
         const labels = (layout().ground.zones ?? []).filter((zone) => zone.label).length
         expect(labels >= layout().onFloor.size, T(`${labels} etiquetas no chão para ${layout().onFloor.size} peças`, `${labels} signs on the floor for ${layout().onFloor.size} pieces`))
-        // a plan type the house turns into a household object stands as that object only, never as a second drawing that opens nothing (CLAUDE.md §17)
-        const twins = [...laid].filter((id) => id.startsWith(PLAN_FURNITURE_PREFIX) && id.slice(PLAN_FURNITURE_PREFIX.length) in TYPE_MAP)
+        // a plan type the house turns into a household object or into plants stands as that object only, never as a second drawing (CLAUDE.md §17)
+        const catalogue = new Set(houseCatalogueIds())
+        const twins = [...laid].filter((id) => id.startsWith(PLAN_FURNITURE_PREFIX) && !catalogue.has(id))
         expect(twins.length === 0, T(`Peças da planta que a casa monta como interativo e a sala punha em dobro: ${twins.length}`, `Plan pieces the house builds as household objects laid twice: ${twins.length}`), { twins })
         // a declared type that left the catalogue (or started to draw) is a stale declaration
         const declared = Object.keys(PLAN_FURNITURE_WITHOUT_PIECE)

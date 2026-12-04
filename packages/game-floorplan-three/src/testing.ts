@@ -9,3 +9,16 @@ export type { AreaContext } from './test-area/scenarios.js'
 export { DEFAULT_SPECIMENS, buildSpecimenMeshes, specimenSpec } from './test-area/specimens.js'
 export type { FloorplanEngineLike, FloorplanTestOptions, SpecimenDef, TemplateGroup } from './test-area/types.js'
 export type { AreaSite, AreaSiteGround, AreaSiteHouse, AreaSiteStage } from './test-area/site.js'
+export {
+  OTHER_DOMAIN_FURNITURE,
+  PLAN_FURNITURE_WITHOUT_PIECE,
+  houseCatalogueCases,
+  houseCatalogueRoomId,
+  houseCatalogueRoomIds,
+  planCatalogueTypes,
+  planFurnitureTypes,
+} from './catalogue/house-catalogue.js'
+export type { HouseCatalogueCase, HouseCataloguePath, HouseCatalogueRoomIdParams, HouseCatalogueRoomOptions, HouseCatalogueSource } from './catalogue/house-catalogue.js'
+export { FURNITURE_ITEM_PREFIX } from './test-area/furniture-items.js'
+export { houseVegetationMaps } from './vegetation/house-species.js'
+export type { HouseVegetationMaps } from './vegetation/house-species.js'

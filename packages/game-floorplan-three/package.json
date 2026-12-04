@@ -61,7 +61,9 @@
     "three": "^0.160.0",
     "@adatechnology/game-floorplan": "workspace:^",
     "@adatechnology/game-vegetation": "workspace:^",
-    "@adatechnology/game-interactables": "workspace:^"
+    "@adatechnology/game-interactables": "workspace:^",
+    "@adatechnology/game-interactables-household": "workspace:^",
+    "@adatechnology/game-items-goods": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "^22.10.7",
@@ -86,7 +88,8 @@
     "@adatechnology/game-floorplan-rural": "workspace:^",
     "@adatechnology/game-floorplan-post-apocalyptic": "workspace:^",
     "@adatechnology/game-terrain": "workspace:^",
-    "@adatechnology/game-weapons": "workspace:^"
+    "@adatechnology/game-weapons": "workspace:^",
+    "@adatechnology/game-items-goods": "workspace:^"
   },
   "peerDependenciesMeta": {
     "@adatechnology/game-floorplan": {
@@ -96,6 +99,12 @@
       "optional": true
     },
     "@adatechnology/game-interactables": {
+      "optional": true
+    },
+    "@adatechnology/game-interactables-household": {
+      "optional": true
+    },
+    "@adatechnology/game-items-goods": {
       "optional": true
     }
   }

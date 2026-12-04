@@ -1,61 +1,39 @@
 // The layout of the whole-house area: every catalogue id of what a house of the kit can hold, each with its name on the floor in front of it. The goods the house
-// keeps (the pools of game-items-goods) lie on the items area's tables at the front; the household pieces and the furniture of the house plans stand in labelled
-// slots, line after line behind them; what hangs on a wall hangs on the room's target wall. Pure given the room's `measure` and names.
-import { TYPE_MAP } from '@adatechnology/game-floorplan-interactables'
-import { HOUSEHOLD_TYPES } from '@adatechnology/game-interactables-household'
+// keeps (the pools of game-items-goods) lie on the items area's tables at the front; the household pieces, the furniture of the house plans and the plants stand in
+// labelled slots, line after line behind them; what hangs on a wall hangs on the room's target wall. Pure given the room's `measure` and names.
 import { GOODS_HOUSE_POOLS } from '@adatechnology/game-items-goods'
 import { FINDS_TABLE_ID, ITEM_PREFIX } from '@adatechnology/game-items-three'
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { FURNITURE_ITEM_PREFIX, houseCatalogueCases, houseCatalogueRoomId } from '@adatechnology/game-floorplan-three/testing'
 import type { AreaPlacement, GroundLayout, GroundZone, ModuleArea } from '@adatechnology/game-contracts'
+import type { HouseCatalogueSource } from '@adatechnology/game-floorplan-three/testing'
 import type { ItemSize } from '@adatechnology/game-test-room'
 
 import { ON_THE_WALL, SECTIONS } from './house-tables-data.js'
 import type { HouseSection, Locale } from './house-tables-data.js'
 import { layHouseTables } from './house-tables-layout.js'
 
+export { PLAN_FURNITURE_WITHOUT_PIECE, planCatalogueTypes, planFurnitureTypes } from '@adatechnology/game-floorplan-three/testing'
+
 /** Prefix of the catalogue ids the houses area gives the furniture of the plans (`furniture_<type>` of game-floorplan-three's test area). */
-export const PLAN_FURNITURE_PREFIX = 'furniture_'
-
-/** Every catalogue id of what a house of the kit can hold, by the module that owns it. Derived from the SDK's own lists: an item added there shows here. */
-export interface HouseCatalogue {
-  /** The interactive household pieces (game-interactables-household). */
-  readonly household: readonly string[]
-  /** The furniture of the house plans (the residential catalogue, drawn by game-floorplan-three). */
-  readonly furniture: readonly string[]
-  /** The goods a house keeps in its furniture (the house pools of game-items-goods). */
-  readonly goods: readonly string[]
-}
+export const PLAN_FURNITURE_PREFIX = FURNITURE_ITEM_PREFIX
 
 /**
- * Types of the residential catalogue that `furnitureSpec` (the public way to draw one piece of furniture) cannot draw on its own, with why. They are not laid and
- * the check counts them as declared: a type added to the catalogue that does not draw fails the check until it draws or is declared here.
+ * Every room id of what a house of the kit can hold, by the list of the SDK it comes from: the cases of `houseCatalogueCases` (game-floorplan-three) the room
+ * lays, the one list the catalogue guards run too (CLAUDE.md §17). The room has no list of its own: an item added to the SDK shows here and in the guards.
  */
-export const PLAN_FURNITURE_WITHOUT_PIECE: Readonly<Record<string, string>> = {
-  stairs: 'the stairs are part of the plan (the house draws them between its floors); furnitureSpec has no builder for a loose flight',
-  bbq_grill: 'at the catalogue height (1.4 m) the builder draws the chimney 0 m tall, a part the destruction contract refuses; drawing it only when taller changes the houses\' bit-for-bit goldens',
-}
-
-/** Every furniture type of the house plans (the residential catalogue the kit's preset gives `furnitureSpec`). */
-export const planCatalogueTypes = (): string[] => [...new Set(defaultFurnitureCatalog().map((entry) => entry.type))]
-
-/** The furniture types of the house plans that draw as a piece of their own: the catalogue but the declared ones. */
-export const planFurnitureTypes = (): string[] => planCatalogueTypes().filter((type) => !(type in PLAN_FURNITURE_WITHOUT_PIECE))
-
-/**
- * The furniture types the whole house lays as a piece of the plan: the ones a house draws as such. A type a house turns into an object of the household pack
- * (`TYPE_MAP` of game-floorplan-interactables: a plan's fridge is the household fridge, with its doors and shelves) stands in the area as that household object,
- * as the house builds it (CLAUDE.md §17), never as a second drawing of the same thing that opens nothing.
- */
-export const houseFurnitureTypes = (): string[] => planFurnitureTypes().filter((type) => !(type in TYPE_MAP))
+export type HouseCatalogue = Readonly<Record<HouseCatalogueSource, readonly string[]>>
 
 export function houseCatalogue(): HouseCatalogue {
-  const goods = new Set<string>()
-  for (const pool of Object.values(GOODS_HOUSE_POOLS.pools)) for (const entry of pool) goods.add(`${ITEM_PREFIX}${entry.item}`)
-  return { household: [...HOUSEHOLD_TYPES], furniture: houseFurnitureTypes().map((type) => `${PLAN_FURNITURE_PREFIX}${type}`), goods: [...goods] }
+  const catalogue: Record<HouseCatalogueSource, string[]> = { household: [], furniture: [], vegetation: [], goods: [] }
+  for (const entry of houseCatalogueCases()) {
+    const id = houseCatalogueRoomId({ entry, goodsPrefix: ITEM_PREFIX })
+    if (entry.inRoom && !catalogue[entry.source].includes(id)) catalogue[entry.source].push(id)
+  }
+  return catalogue
 }
 
 /** Every id of the catalogue, once. */
-export const houseCatalogueIds = (catalogue: HouseCatalogue = houseCatalogue()): string[] => [...new Set([...catalogue.household, ...catalogue.furniture, ...catalogue.goods])]
+export const houseCatalogueIds = (catalogue: HouseCatalogue = houseCatalogue()): string[] => [...new Set([...catalogue.household, ...catalogue.furniture, ...catalogue.vegetation, ...catalogue.goods])]
 
 /** What the layout made: the area, its labelled floor, the ids the room does not have (left out) and where each kind went. */
 export interface HouseCompleteLayout {
@@ -155,12 +133,13 @@ function measureOf(measure: LayHouseCompleteOptions['measure'], item: string): I
 const HANGING_FURNITURE: readonly string[] = [`${PLAN_FURNITURE_PREFIX}washbasin`, `${PLAN_FURNITURE_PREFIX}ac_condenser`]
 const HOUSE_WALL: readonly string[] = [...ON_THE_WALL, ...HANGING_FURNITURE]
 
-/** The slots of the floor pieces: every household piece and plan furniture but what hangs on the wall; an id the room does not have goes to `missing`. */
+/** The slots of the floor pieces: every household piece, plan furniture and plant but what hangs on the wall; an id the room does not have goes to `missing`. */
 function slotsOf(catalogue: HouseCatalogue, measure: LayHouseCompleteOptions['measure'], missing: string[]): Slot[] {
   const onTheWall = new Set(HOUSE_WALL)
   const slots: Slot[] = []
-  for (const item of [...catalogue.household, ...catalogue.furniture]) {
-    if (onTheWall.has(item) || (item in ON_TOP_OF && [...catalogue.household, ...catalogue.furniture].includes(ON_TOP_OF[item] as string))) continue
+  const standing = [...catalogue.household, ...catalogue.furniture, ...catalogue.vegetation]
+  for (const item of standing) {
+    if (onTheWall.has(item) || (item in ON_TOP_OF && standing.includes(ON_TOP_OF[item] as string))) continue
     const size = measureOf(measure, item)
     if (!size) {
       missing.push(item)

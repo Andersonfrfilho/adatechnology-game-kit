@@ -1120,6 +1120,9 @@ importers:
       '@adatechnology/game-interactables-three':
         specifier: workspace:^
         version: link:../game-interactables-three
+      '@adatechnology/game-items-goods':
+        specifier: workspace:^
+        version: link:../game-items-goods
       '@adatechnology/game-kit-defaults':
         specifier: workspace:^
         version: link:../game-kit-defaults
