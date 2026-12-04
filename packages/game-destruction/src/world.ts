@@ -2857,30 +2857,38 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /**
    * The world box around every part of a hosted body (a vehicle), grown by `SWEEP_BROAD_SLACK`: a ray that misses it misses every part box, so it never
    * reaches the body's `surfaceRay`. Kept until the body moves, a part is posed (`posesVersion`) or `describe()` gives another spec (the contract hands back
-   * the same object until something changes it).
+   * the same object until something changes it). With it, the box of each part (`parts`, in the order of the list `source` they were made from, grown the
+   * same): a ray that misses one never meets that part.
    */
-  const implBounds = new WeakMap<ImplRT, { readonly spec: DestructibleSpec; readonly key: number[]; readonly bounds: SweepBounds }>()
-  const implBoundsOf = (im: ImplRT): SweepBounds => {
+  interface ImplBoxes { readonly spec: DestructibleSpec; readonly source: readonly PartSpec[]; readonly key: number[]; readonly bounds: SweepBounds; readonly parts: readonly SweepBounds[] }
+  const implBounds = new WeakMap<ImplRT, ImplBoxes>()
+  const implBoxesOf = (im: ImplRT): ImplBoxes => {
     const spec = im.impl.describe()
     const p = im.position, q = im.rotation
     const known = implBounds.get(im)
-    if (known && known.spec === spec) {
+    if (known && known.spec === spec && known.source === spec.parts) {
       const k = known.key
-      if (k[0] === p[0] && k[1] === p[1] && k[2] === p[2] && k[3] === q[0] && k[4] === q[1] && k[5] === q[2] && k[6] === q[3] && k[7] === im.posesVersion) return known.bounds
+      if (k[0] === p[0] && k[1] === p[1] && k[2] === p[2] && k[3] === q[0] && k[4] === q[1] && k[5] === q[2] && k[6] === q[3] && k[7] === im.posesVersion) return known
     }
     const min: Vec3 = [Infinity, Infinity, Infinity]
     const max: Vec3 = [-Infinity, -Infinity, -Infinity]
+    const parts: SweepBounds[] = []
     for (const ps of spec.parts) {
       const box = implPartBox(im, ps)
+      const part: SweepBounds = { min: [0, 0, 0], max: [0, 0, 0] }
       for (let k = 0; k < 3; k++) {
-        min[k] = Math.min(min[k], box.min[k] - SWEEP_BROAD_SLACK)
-        max[k] = Math.max(max[k], box.max[k] + SWEEP_BROAD_SLACK)
+        part.min[k] = box.min[k] - SWEEP_BROAD_SLACK
+        part.max[k] = box.max[k] + SWEEP_BROAD_SLACK
+        min[k] = Math.min(min[k], part.min[k])
+        max[k] = Math.max(max[k], part.max[k])
       }
+      parts.push(part)
     }
-    const bounds: SweepBounds = { min, max }
-    implBounds.set(im, { spec, key: [p[0], p[1], p[2], q[0], q[1], q[2], q[3], im.posesVersion], bounds })
-    return bounds
+    const boxes: ImplBoxes = { spec, source: spec.parts, key: [p[0], p[1], p[2], q[0], q[1], q[2], q[3], im.posesVersion], bounds: { min, max }, parts }
+    implBounds.set(im, boxes)
+    return boxes
   }
+  const implBoundsOf = (im: ImplRT): SweepBounds => implBoxesOf(im).bounds
 
   /** `hostedSolids` per hosted body, with what they were made from: the same list back until the spec, its place, a part's pose or (drawn pieces) the pieces change. */
   const implSolids = new WeakMap<ImplRT, { readonly spec: DestructibleSpec; readonly state: Readonly<ObjectState>; readonly key: number[]; readonly solids: readonly HostedSolid[]; readonly pieces?: ReturnType<NonNullable<DestructibleImpl['colliders']>> }>()
@@ -3379,13 +3387,18 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const im = hosted[ii]!
       if (counts) counts.objectVisits++
       // a ray that misses the box around the whole body meets none of its parts (and never pays for its surface): the sweep's scope already culled it
-      if (!scope && broadPhase && rayMissesBounds(origin, d, maxDist, implBoundsOf(im))) continue
+      const boxes = !scope && broadPhase ? implBoxesOf(im) : null
+      if (boxes && rayMissesBounds(origin, d, maxDist, boxes.bounds)) continue
       let boxHit: (RayHit & { pathLen: number }) | null = null
       const implParts = scope?.implParts.get(im) ?? im.impl.describe().parts
+      // and one that misses a part's box never meets the part: the smoke of a burning car, inside the box of the whole body, tried every part of it (49 thousand a frame
+      // in the room); the sweep's probe counts every part it visits, so it keeps the plain scan
+      const partBoxes = boxes && !counts && boxes.source === implParts ? boxes.parts : null
       for (let si = 0; si < implParts.length; si++) {
         const ps = implParts[si]!
         if (counts) counts.partVisits++
         if (ignore?.has(`${im.impl.id}\0${ps.id}`)) continue
+        if (partBoxes && rayMissesBounds(origin, d, maxDist, partBoxes[si]!)) continue
         if (counts) {
           counts.shapeTests++
           counts.shapeTested.add(im.impl.id)

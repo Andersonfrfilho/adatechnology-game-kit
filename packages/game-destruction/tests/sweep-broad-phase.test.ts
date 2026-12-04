@@ -233,6 +233,93 @@ describe('sweepBox broad phase', () => {
     expect(broad.sedan.surfaceCalls).toBeGreaterThan(calls)
   })
 
+  it('a ray inside the box of a hosted body of many parts tries only the parts whose box it crosses, and meets what the brute force meets', () => {
+    /** A car of 48 small boxes (a body hosted as its drawn pieces are), each counting the reads of its shape: a ray tried against a part reads it. */
+    const manyParts = (id: string): DestructibleImpl & { shapeReads: number } => {
+      const body = hostedBody(id)
+      const parts: PartSpec[] = []
+      for (let index = 0; index < 48; index++) {
+        const shape: PartSpec['shape'] = index % 5 === 0 ? { kind: 'cylinder', radius: 0.18, height: 0.2 } : index % 9 === 0 ? { kind: 'sphere', radius: 0.16 } : { kind: 'box', size: [0.42, 0.3, 0.9] }
+        const part: PartSpec = { id: `p${index}`, material: 'steel', shape, position: [-0.75 + (index % 4) * 0.5, 0.2 + (Math.floor(index / 4) % 3) * 0.35, -2 + Math.floor(index / 12) * 1.05], ...(index % 7 === 0 ? { rotation: [0.2, 0.4, 0.1] as Vec3 } : {}) }
+        parts.push(part)
+      }
+      const counted = { ...body, shapeReads: 0, describe: () => spec }
+      const spec: DestructibleSpec = {
+        ...body.describe(),
+        parts: parts.map((part) => {
+          const copy = { ...part }
+          Object.defineProperty(copy, 'shape', { get: () => { counted.shapeReads++; return part.shape }, enumerable: true })
+          return copy
+        }),
+      }
+      return counted
+    }
+    const scene = (broadPhase: boolean): { world: DestructionWorld; car: ReturnType<typeof manyParts> } => {
+      const world = createDestruction({ broadPhase })
+      world.add(wall(24), { id: 'wall', position: [-2, 0, -4], rotation: [0, 0, 0, 1] })
+      const car = manyParts('car')
+      world.register(car, { position: [1, 0, 1], rotation: yaw(0.3) })
+      world.setPartPose('car', 'p13', [0.3, 1.6, 0.2], [0.1, 0.9, 0])
+      return { world, car }
+    }
+    const broad = scene(true)
+    const brute = scene(false)
+    const random = seeded(11)
+    let hits = 0
+    let pass = 0
+    const steps = (count: number, centre: Vec3): void => {
+      pass++
+      for (let index = 0; index < count; index++) {
+        // the steps of smoke over a burning car: short, from inside and around its box and the column over it
+        const origin: Vec3 = [centre[0] + between(random, -1.6, 1.6), between(random, -0.1, 2.4), centre[2] + between(random, -2.8, 2.8)]
+        const direction: Vec3 = [between(random, -0.5, 0.5), between(random, -0.4, 1), between(random, -0.5, 0.5)]
+        const maxDistance = index % 50 === 0 ? Infinity : between(random, 0.02, 0.4)
+        const options = index % 2 === 0 ? { pass } : undefined
+        const expected = brute.world.raycast(origin, direction, maxDistance, options)
+        expect(broad.world.raycast(origin, direction, maxDistance, options)).toEqual(expected)
+        if (expected?.object === 'car') hits++
+      }
+    }
+    const readsBefore = broad.car.shapeReads
+    const bruteBefore = brute.car.shapeReads
+    steps(1500, [1, 0, 1])
+    expect(hits).toBeGreaterThan(80)
+    // the brute force reads every part of the body for each ray that reaches its box; with the part boxes a ray reads a handful (and the boxes once)
+    const read = broad.car.shapeReads - readsBefore
+    const bruteRead = brute.car.shapeReads - bruteBefore
+    expect(bruteRead).toBeGreaterThan(1500 * 20)
+    expect(read).toBeLessThan(bruteRead / 8)
+    // the part boxes follow a part posed where the body stands still, and then the body moved: every answer is still the brute force's
+    for (const world of [broad.world, brute.world]) world.setPartPose('car', 'p30', [0.2, 2.1, -0.4], [0.3, 0, 0.5])
+    const posedHits = (): number => {
+      let met = 0
+      for (let index = 0; index < 800; index++) {
+        const origin: Vec3 = [1 + between(random, -0.9, 0.9), 2.6, 1 + between(random, -0.9, 0.9)]
+        const expected = brute.world.raycast(origin, [0, -1, 0], 0.45, { pass })
+        expect(broad.world.raycast(origin, [0, -1, 0], 0.45, { pass })).toEqual(expected)
+        if (expected?.part === 'p30') met++
+      }
+      return met
+    }
+    expect(posedHits()).toBeGreaterThan(8)
+    for (const world of [broad.world, brute.world]) world.setTransform('car', [-3, 0.2, 2], yaw(-0.8))
+    hits = 0
+    steps(1500, [-3, 0, 2])
+    expect(hits).toBeGreaterThan(80)
+  })
+
+  it('a hosted body that keeps its spec but lists other parts is read again: the part boxes never answer for a list they were not made from', () => {
+    const spec: { name: string; parts: PartSpec[]; joints?: [] } = { name: 'cart', parts: [{ id: 'low', material: 'steel', shape: { kind: 'box', size: [1, 0.4, 1] }, position: [0, 0.2, 0] }] }
+    const body: DestructibleImpl = { ...hostedBody('cart'), describe: () => spec as DestructibleSpec }
+    const world = createDestruction()
+    world.register(body, { position: [0, 0, 0], rotation: [0, 0, 0, 1] })
+    expect(world.raycast([0, 3, 0], [0, -1, 0], 5)?.part).toBe('low')
+    // the same object, a new list: a tall part first, the low one after it
+    spec.parts = [{ id: 'tall', material: 'steel', shape: { kind: 'box', size: [0.3, 2, 0.3] }, position: [0, 1, 0] }, spec.parts[0]!]
+    expect(world.raycast([0, 3, 0], [0, -1, 0], 5)?.part).toBe('tall')
+    expect(world.raycast([0.4, 3, 0.4], [0, -1, 0], 5)?.part).toBe('low')
+  })
+
   it('keeps leaving out what a raycast asks to skip, with the broad phase as without it', () => {
     for (const seed of [3, 17]) {
       const broad = buildScene(seed, true)
