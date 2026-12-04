@@ -163,3 +163,46 @@ Pedido do dono: **testes que achem cada classe de defeito no catálogo inteiro**
 - [ ] ⏳ Lag na abertura da sala (`test-room-log (3).ndjson`, t = 12–14 s): 5 quadros de 0,7 a 1,9 s, todos em `room.render`/`render.main`, enquanto as áreas carregam (clima, veículos, multidão). Provável compilação de shader no primeiro desenho de cada área; aquecer antes de mostrar.
 - [ ] ⏳ Lag em toda a sessão (3): mediana de 52 fps, mas 45 de 170 segundos abaixo de 30 fps; o tempo vai para `room.simulate`.
 - [ ] ⏳ Travada no Carl Gustaf (`test-room-log (4).ndjson`, t = 976,7 s): um disparo quebra muitos objetos no mesmo quadro (despensa em 19 pedaços por peça, casinha em 22 a 24, churrasqueira em 45, sacos de lixo, guarda-roupa). Daí vêm quadros de 300 a 510 ms em `room.simulate`. A fratura de muitos objetos tem de ser espalhada por vários quadros, sem perder pedaço.
+
+## 9. Itens na mão e líquidos (validação do dono em 2026-12-04, prints `Screenshot_20261204_1614*` a `_1617*` no projeto)
+
+Pedido do dono: como são várias correções parecidas, **criar testes que varram todos os itens do catálogo** e achem cada classe abaixo (pegada errada, mão esquerda errada, ação ou animação de uso faltando, líquido fora do lugar), para corrigir no futuro e pegar o mesmo defeito em outros itens. Cada grupo fecha com uma guarda de catálogo no CI, não só com o item citado.
+
+### 9.1 Pegada e mão esquerda
+- [ ] ⏳ Ao pegar as coisas, a mão vira de cabeça para baixo.
+- [ ] ⏳ Mão esquerda sempre errada; com as duas mãos ocupadas, a da esquerda segura errado.
+- [ ] ⏳ Todos os itens das mesas com pegada e animação incorretas (a espada é o pior caso).
+- [ ] ⏳ Lanterna com pegada incorreta.
+- [ ] ⏳ Remédios ficam por cima da mão.
+- [ ] ⏳ Soltar as facas: elas continuam na mão e duplicam.
+- [ ] ⏳ Atirando com a arma e um prato na mão esquerda, recarreguei e apareceu um terceiro braço.
+
+### 9.2 Ação ou animação de uso faltando ou errada
+- [ ] ⏳ Queijo não tem animação de comer.
+- [ ] ⏳ Não há botões para usar o item da outra mão.
+- [ ] ⏳ Sabonete com animação incorreta.
+- [ ] ⏳ Papel higiênico com animação incorreta: deveria assoar o nariz ou ir ao banheiro.
+- [ ] ⏳ Desenroscar a garrafa de água: animação incorreta.
+- [ ] ⏳ Despejar: animação incorreta; na taça de vinho o botão despejar não aparece.
+- [ ] ⏳ Lata de tinta tem a função de beber, e ao despejar dela caem gotas.
+- [ ] ⏳ Controle remoto sem funções e sem dizer de qual aparelho é.
+- [ ] ⏳ Carta não tem opção de ler (e a da caixa de correio abre, mas não se pega, §8).
+- [ ] ⏳ Roupas e tênis sem opção de vestir.
+- [ ] ⏳ Alguns itens deveriam ter a opção de arremessar com o mouse.
+- [ ] ⏳ Saco de lixo: colocar no lixo não deu certo.
+- [ ] ⏳ Com a panela na mão, não há opção de colocar no fogão.
+- [ ] ⏳ Não existe receita de café: o café em pó não é ingrediente de nenhuma receita ("qual a combinação do café").
+
+### 9.3 Forma do item
+- [ ] ⏳ Taça de vinho com formato de copo.
+- [ ] ⏳ Papel amassado quadrado.
+- [ ] ⏳ Balde sem profundidade.
+- [ ] ⏳ Saco de lixo sem formato de saco de lixo.
+- [ ] ⏳ Caixa de prendedores de roupa não aparece.
+- [ ] ⏳ Sabão em pó não aparece como sabão em pó (a embalagem não diz o que é).
+- [ ] ⏳ Lata de tinta, ao quebrar, estica partes.
+
+### 9.4 Líquidos
+- [ ] ⏳ Tiro na garrafa de água que estava embaixo da mesa: a água saiu de onde a garrafa estava em cima (posição antiga). Mesmo com a garrafa de óleo.
+- [ ] ⏳ A água espalhada fica ridícula (poça sem forma de líquido).
+- [ ] ⏳ Alguns fluidos têm formato redondo e reto e flutuam no ar.
