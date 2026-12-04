@@ -22,6 +22,7 @@ Legenda: 🔧 em andamento · 🟡 mergeado, falta o dono conferir na sala · �
 - [ ] ⏳ Mira no botão direito em todas as outras armas: a mira da arma não aparece.
 - [ ] ⏳ Calibre 12 (CBC Pump): na recarga as duas mãos somem por um momento.
 - [ ] ⏳ Calibre 12: ponto da mira solto no ar.
+- [ ] ⏳ Calibre 12: na animação, a mão esquerda não reengatilha (a mão da telha não puxa a bomba). Conferir em 1ª e 3ª pessoa.
 - [ ] ⏳ Lança-foguete (e todos os lançadores): o míssil não deixa rastro de fumaça, nem mirando para o céu nem atirando reto.
 - [ ] ⏳ Martelo com o cabo curvado.
 - [ ] ⏳ Machado com a lâmina no ar, fora da mão; conferir o cutelo também.
@@ -200,9 +201,9 @@ Pedido do dono: como são várias correções parecidas, **criar testes que varr
 - [ ] ⏳ Saco de lixo sem formato de saco de lixo.
 - [ ] ⏳ Caixa de prendedores de roupa não aparece.
 - [ ] ⏳ Sabão em pó não aparece como sabão em pó (a embalagem não diz o que é).
-- [ ] ⏳ Lata de tinta, ao quebrar, estica partes.
+- [ ] ⏳ Lata de tinta, ao quebrar, estica partes. Pista: `paint_can` não tem modelo próprio e usa a forma genérica de lata.
 
 ### 9.4 Líquidos
-- [ ] ⏳ Tiro na garrafa de água que estava embaixo da mesa: a água saiu de onde a garrafa estava em cima (posição antiga). Mesmo com a garrafa de óleo.
-- [ ] ⏳ A água espalhada fica ridícula (poça sem forma de líquido).
+- [ ] ⏳ Tiro na garrafa de água que estava embaixo da mesa: a água saiu de onde a garrafa estava em cima (posição antiga). Mesmo com a garrafa de óleo. Pista (hipótese, não reproduzida): `hostOf` em `packages/game-test-room/src/room.ts` escolhe a peça mais próxima quando a garrafa se parte.
+- [ ] ⏳ A água espalhada fica ridícula (poça enorme, sem forma de líquido). Pista: o `minFilm` de 1 mm em `packages/game-fluids/src/stains.ts` (água real fica com 3 a 5 mm).
 - [ ] ⏳ Alguns fluidos têm formato redondo e reto e flutuam no ar.
