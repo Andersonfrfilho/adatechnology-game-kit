@@ -15,6 +15,7 @@ import { installBody } from './body'
 import { installGlass } from './glass'
 import { installLights } from './lights'
 import { installInterior } from './interior'
+import { layPodiums } from './podium'
 import { installCabinSpace } from './cabin-space'
 import { installHood } from './hood'
 import { installCar } from './car'
@@ -272,6 +273,8 @@ export function createVehicleKit(options: VehicleKitOptions): VehicleKit {
     c.key = key
     c.seedKey = seedKey
     spec.build!(c, kit as unknown as VehicleKit)
+    // the podiums of the seats over the wheel housings stop short of what is drawn ahead of them, so they are laid once the whole vehicle is
+    layPodiums(c, { roundedBox: kit._.roundedBoxGeometry, merge: kit._.mergeGeometries })
     const m = c.meta
     m.kind = m.kind || 'car'
     if (m.length == null || m.width == null || m.front == null) {

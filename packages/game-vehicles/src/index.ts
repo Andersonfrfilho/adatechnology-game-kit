@@ -103,7 +103,7 @@ export type {
 export type { ParticleEffects, ParticleEffectRequest } from './routed-particles'
 export type { WarpOptions, WarpFn, LoftRow, SmoothLoftOptions } from './warp'
 export type { CutTest, PathItem, TumbleSpec, LoftStation } from './geometry'
-export type { Greenhouse, ShellSpec } from './body'
+export type { Greenhouse, ShellSpec, WheelHousing } from './body'
 export type { CarSpec, CarWheel, UnderbodySpec } from './car'
 export type { GlassOptions, GlassQuad, PaneLook } from './glass'
 export type { LabelArgument } from './context'

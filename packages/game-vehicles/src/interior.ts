@@ -4,6 +4,7 @@ import type { ColorRepresentation, Material, MeshStandardMaterial, Object3D } fr
 import type { SeatRole } from '@adatechnology/game-contracts'
 
 import type { BuildContext, Kit } from './types'
+import type { WheelHousing } from './body'
 
 /** A seat (`kit.seat`): width, seat height, length, backrest, lean, places on a bench, facing (+1 forward), material, headrest, sideways face and the parent it hangs from. */
 export type SeatOptions = {
@@ -59,15 +60,91 @@ export type InteriorOptions = {
   visorUp?: boolean
 }
 /** Bus rows (`kit.busRows`), see the comment above it. */
-export type BusRowsOptions = { x0: number; x1: number; pitch?: number; floor: number; zIn: number; aisle?: number; col?: ColorRepresentation; seatH?: number; ceil?: number; poles?: boolean; rails?: boolean; mat?: Material }
+export type BusRowsOptions = { x0: number; x1: number; pitch?: number; floor: number; floorFront?: number; zIn: number; aisle?: number; col?: ColorRepresentation; seatH?: number; ceil?: number; poles?: boolean; rails?: boolean; mat?: Material }
 import { clamp } from './util'
 import { markCabin } from './cabin-part'
+import { HOUSING_GAP, PODIUM_SLAB, requestPodium } from './podium'
+import type { PodiumRequest } from './podium'
 
 /** Rim radius of a car's steering wheel, metres (360 mm across), when the model does not give its own. */
 const STEERING_WHEEL_RADIUS = 0.18
 /** The floor gear lever of a car's console: how far its top leans back from its foot and how tall it stands, metres; and its knob. */
 const GEAR_LEVER = { lean: -0.05, length: 0.13 }
 const GEAR_KNOB_RADIUS = 0.03
+
+/** The side view of a box of a seat, in the vehicle's frame (x along the vehicle, y up). */
+type SideRect = { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number }
+/** Between the top of a wheel housing and the foot of the seat standing on it, metres (the guard of the fleet counts an intrusion from 5 mm). */
+const HOUSING_SEAT_CLEARANCE = 0.003
+/** A seat cut back to keep out of a wheel housing keeps at least this share of its width; a narrower one stands on the housing instead. */
+const KEEP_WIDTH = 0.6
+/** A box of a seat: its side view and its stretch across the cabin. */
+type SeatBox = { readonly rect: SideRect; readonly z0: number; readonly z1: number }
+
+/** The housings the side view `rect` enters: the arch's circle above the body's bottom, on the sides only (`z0` > 0). */
+function housingsUnder(c: BuildContext, rect: SideRect): WheelHousing[] {
+  return c.wheelHousings.filter((h) => {
+    if (rect.y1 <= h.bottom) return false
+    const dx = Math.max(rect.x0, Math.min(h.x, rect.x1)) - h.x
+    const dy = Math.max(rect.y0, Math.min(h.y, rect.y1)) - h.y
+    return Math.hypot(dx, dy) < h.r
+  })
+}
+
+/** A stretch of a floor along the vehicle and its half-width across. */
+type FloorStretch = { readonly x0: number; readonly x1: number; readonly half: number }
+/** A floor slab between `x0` and `x1`, `half` wide each side, with its top and bottom (`y0`, `y1`). */
+type FloorSlab = FloorStretch & { readonly y0: number; readonly y1: number }
+
+/** The stretches of a floor slab, narrowed to inside each wheel housing it would cross (with the gap), in order along the vehicle; none is empty. */
+function floorStretchesOf(c: BuildContext, slab: FloorSlab): FloorStretch[] {
+  const cuts = c.wheelHousings.flatMap((h) => {
+    if (slab.y1 <= h.bottom) return []
+    const dy = clamp(h.y, slab.y0, slab.y1) - h.y
+    if (Math.abs(dy) >= h.r) return []
+    const reach = Math.sqrt(h.r * h.r - dy * dy) + HOUSING_GAP
+    const half = Math.max(0, h.z0 - HOUSING_GAP)
+    return half < slab.half ? [{ x0: h.x - reach, x1: h.x + reach, half }] : []
+  })
+  const edges = [...new Set([slab.x0, slab.x1, ...cuts.flatMap((cut) => [cut.x0, cut.x1])])].filter((x) => x >= slab.x0 && x <= slab.x1).sort((a, b) => a - b)
+  const stretches: FloorStretch[] = []
+  for (let i = 0; i + 1 < edges.length; i++) {
+    const x0 = edges[i]!
+    const x1 = edges[i + 1]!
+    const middle = (x0 + x1) / 2
+    const half = cuts.reduce((least, cut) => (middle > cut.x0 && middle < cut.x1 ? Math.min(least, cut.half) : least), slab.half)
+    const last = stretches[stretches.length - 1]
+    if (last && last.half === half) stretches[stretches.length - 1] = { ...last, x1 }
+    else stretches.push({ x0, x1, half })
+  }
+  return stretches.filter((stretch) => stretch.half > 0)
+}
+
+/** The z range `z0..z1` of a box of a seat whose side view is `rect`, cut back (to the gap) at each side that enters a housing it meets there; null when nothing is left. */
+function clearOfHousings(c: BuildContext, { rect, z0, z1 }: SeatBox): [number, number] | null {
+  let lo = z0
+  let hi = z1
+  for (const h of housingsUnder(c, rect)) {
+    const inner = h.z0 - HOUSING_GAP
+    if (inner <= 0) return null
+    if (lo < -h.z0) lo = Math.max(lo, -inner)
+    if (hi > h.z0) hi = Math.min(hi, inner)
+  }
+  return hi - lo > 0.02 ? [lo, hi] : null
+}
+
+/**
+ * The floor a seat stands on when cutting it back would leave too little of it (a bus's seat pair over a wheel, a seat over the arch): the top of the
+ * highest housing under it, which it stands on. 0 when the seat goes round the housings (or meets none).
+ */
+function liftOverHousings(c: BuildContext, seat: SeatBox): number {
+  const { rect, z0, z1 } = seat
+  const kept = clearOfHousings(c, seat)
+  if (kept && kept[1] - kept[0] >= (z1 - z0) * KEEP_WIDTH - 1e-9) return 0
+  let top = 0
+  for (const h of housingsUnder(c, rect)) if (Math.max(Math.abs(z0), Math.abs(z1)) > h.z0 - HOUSING_GAP) top = Math.max(top, h.y + h.r + HOUSING_SEAT_CLEARANCE)
+  return top
+}
 
 export function installInterior(kit: Kit) {
   const THREE = kit.THREE
@@ -112,7 +189,7 @@ export function installInterior(kit: Kit) {
       return gp
     }
     const PR = o.parent
-    const w = o.w || 0.5
+    let w = o.w || 0.5
     const h = o.h || 0.28
     const mat = o.mat || MATERIALS.seat
     const dir = o.dir || 1
@@ -120,22 +197,70 @@ export function installInterior(kit: Kit) {
     const back = o.back || 0.6
     const lean = o.lean == null ? 0.22 : o.lean
     const cl = o.len || 0.48
-    c.roundBox(cl * 0.7, Math.max(0.04, h - 0.1), w * 0.85, 0.03, MATERIALS.plastic, x, fl + Math.max(0.04, h - 0.1) / 2, z, { parent: PR })
-    c.roundBox(cl, 0.12, w, 0.05, mat, x, fl + h - 0.05, z, { rot: [0, 0, dir * 0.06], parent: PR })
-    const bx = x - dir * (cl / 2 - 0.03)
-    const pw = w / n
     const sl = Math.sin(lean)
     const cs = Math.cos(lean)
-    for (let j = 0; j < n; j++) {
-      const zz = z + (j - (n - 1) / 2) * pw
-      c.roundBox(0.12, back, pw - (n > 1 ? 0.02 : 0), 0.05, mat, bx - (dir * sl * back) / 2, fl + h + (cs * back) / 2 - 0.03, zz, {
+    const bx = x - dir * (cl / 2 - 0.03)
+    // a seat over a wheel housing it cannot go round stands on it, as the seats over the wheels of a bus do
+    const seatRect = (): SideRect => ({ x0: Math.min(x - cl / 2, bx - dir * sl * (back + 0.25) - 0.08), x1: Math.max(x + cl / 2, bx + 0.08), y0: fl, y1: fl + h + cs * (back + 0.25) })
+    let podium: Omit<PodiumRequest, 'base'> | undefined
+    if (!PR) {
+      const rect = seatRect()
+      const top = liftOverHousings(c, { rect, z0: z - w / 2, z1: z + w / 2 })
+      if (top > fl) {
+        // the podium carries the seat and the feet, as the podium over the front wheels of a low-floor bus does
+        podium = { x0: rect.x0, x1: rect.x1, dir, z0: z - w / 2, z1: z + w / 2, floor: fl, top, housings: housingsUnder(c, rect) }
+        fl = top + PODIUM_SLAB
+      }
+    }
+    const baseH = Math.max(0.04, h - 0.1)
+    const backX = bx - (dir * sl * back) / 2
+    const backY = fl + h + (cs * back) / 2 - 0.03
+    const backHalf = { x: Math.abs(cs) * 0.06 + Math.abs(sl) * (back / 2), y: Math.abs(sl) * 0.06 + Math.abs(cs) * (back / 2) }
+    const hx = bx - dir * sl * (back + 0.1)
+    const hy = fl + h + cs * (back + 0.1) - 0.03
+    const boxesOfSeat = (): SeatBox[] => {
+      const pw = w / n
+      const hw = Math.min(0.26, pw * 0.62)
+      const across = (zc: number, zw: number): { z0: number; z1: number } => ({ z0: zc - zw / 2, z1: zc + zw / 2 })
+      const boxes: SeatBox[] = [
+        { rect: { x0: x - cl * 0.35, x1: x + cl * 0.35, y0: fl, y1: fl + baseH }, ...across(z, w * 0.85) },
+        { rect: { x0: x - cl / 2 - 0.01, x1: x + cl / 2 + 0.01, y0: fl + h - 0.12, y1: fl + h + 0.02 }, ...across(z, w) },
+      ]
+      for (let j = 0; j < n; j++) {
+        const zz = z + (j - (n - 1) / 2) * pw
+        boxes.push({ rect: { x0: backX - backHalf.x, x1: backX + backHalf.x, y0: backY - backHalf.y, y1: backY + backHalf.y }, ...across(zz, pw - (n > 1 ? 0.02 : 0)) })
+        if (o.headrest !== false) boxes.push({ rect: { x0: hx - 0.08, x1: hx + 0.08, y0: hy - 0.14, y1: hy + 0.08 }, ...across(zz, hw) })
+      }
+      return boxes
+    }
+    const entersHousing = (box: SeatBox): boolean => {
+      const kept = clearOfHousings(c, box)
+      return !kept || kept[0] !== box.z0 || kept[1] !== box.z1
+    }
+    // a seat one of whose boxes goes into a housing is narrowed whole, to what it keeps clear of the housings: the places by the housings lose what
+    // went into them, the middle one keeps its width, and each place is drawn and seated from what it keeps, so nobody sits past the cushion
+    const seatKept = !PR && boxesOfSeat().some(entersHousing) ? clearOfHousings(c, { rect: seatRect(), z0: z - w / 2, z1: z + w / 2 }) : null
+    const places = Array.from({ length: n }, (_, j): { z: number; w: number } => {
+      const place = { z: z + (j - (n - 1) / 2) * (w / n), w: w / n }
+      if (!seatKept) return place
+      const low = Math.max(place.z - place.w / 2, seatKept[0])
+      const high = Math.min(place.z + place.w / 2, seatKept[1])
+      return low === place.z - place.w / 2 && high === place.z + place.w / 2 ? place : { z: (low + high) / 2, w: high - low }
+    })
+    if (seatKept) {
+      z = (seatKept[0] + seatKept[1]) / 2
+      w = seatKept[1] - seatKept[0]
+    }
+    const base = c.roundBox(cl * 0.7, baseH, w * 0.85, 0.03, MATERIALS.plastic, x, fl + baseH / 2, z, { parent: PR })
+    if (podium) requestPodium(c, { ...podium, base })
+    c.roundBox(cl, 0.12, w, 0.05, mat, x, fl + h - 0.05, z, { rot: [0, 0, dir * 0.06], parent: PR })
+    for (const { z: zz, w: pw } of places) {
+      const hw = Math.min(0.26, pw * 0.62)
+      c.roundBox(0.12, back, pw - (n > 1 ? 0.02 : 0), 0.05, mat, backX, backY, zz, {
         rot: [0, 0, dir * lean],
         parent: PR,
       })
       if (o.headrest !== false) {
-        const hx = bx - dir * sl * (back + 0.1)
-        const hy = fl + h + cs * (back + 0.1) - 0.03
-        const hw = Math.min(0.26, pw * 0.62)
         c.roundBox(0.09, 0.15, hw, 0.04, mat, hx, hy, zz, { rot: [0, 0, dir * lean], parent: PR })
         ;[-1, 1].forEach(function (q) {
           c.rod(
@@ -150,8 +275,7 @@ export function installInterior(kit: Kit) {
     }
     const hipY = fl + h + 0.01
     c.seatTops.push({ x: x, y: hipY, z: z, w: w, l: cl })
-    for (let j = 0; j < n; j++) {
-      const zz = z + (j - (n - 1) / 2) * pw
+    places.forEach(({ z: zz, w: pw }, j) => {
       c._rawSeats.push({
         id: o.id ? (n > 1 ? `${o.id}_${j}` : o.id) : undefined,
         role: o.role,
@@ -170,7 +294,7 @@ export function installInterior(kit: Kit) {
         widthMetres: o.widthMetres,
         parent: PR ?? null,
       })
-    }
+    })
   }
   /* 3-spoke steering wheel with column. o: { r, tilt (rad), col (column length), mat } */
   kit.steeringWheel = function (c: BuildContext, x: number, y: number, z: number, o?: { r?: number; tilt?: number; col?: number; mat?: Material } | null) {
@@ -385,7 +509,7 @@ export function installInterior(kit: Kit) {
     }
   }
   /* Bus rows with a central aisle and grab poles.
-     o: { x0 (front row), x1 (last), pitch, floor, zIn, aisle, col, seatH, ceil, poles, rails, mat (pole) } */
+     o: { x0 (front row), x1 (last), pitch, floor, floorFront (where the floor ends ahead, when it goes on past the front row), zIn, aisle, col, seatH, ceil, poles, rails, mat (pole) } */
   kit.busRows = function (c: BuildContext, o: BusRowsOptions) {
     const fab = makeMaterial(o.col || '#3b4a5a', { roughness: 0.85 })
     const pitch = o.pitch || 0.78
@@ -420,7 +544,17 @@ export function installInterior(kit: Kit) {
           seg: 8,
         })
       })
-    c.roundBox(o.x0 - o.x1 + 1.0, 0.03, zi * 2, 0.01, MATERIALS.carpet, (o.x0 + o.x1) / 2, o.floor, 0)
+    const floorRear = o.x1 - 0.5
+    const floorFront = Math.max(o.x0 + 0.5, o.floorFront ?? -Infinity)
+    // the floor keeps out of the wheel housings it reaches: over an arch it narrows to inside it
+    const stretches = floorStretchesOf(c, { x0: floorRear, x1: floorFront, half: zi, y0: o.floor - 0.015, y1: o.floor + 0.015 })
+    if (stretches.length === 1 && stretches[0]!.half === zi) c.roundBox(floorFront - floorRear, 0.03, zi * 2, 0.01, MATERIALS.carpet, (floorFront + floorRear) / 2, o.floor, 0)
+    else {
+      const middle = (floorFront + floorRear) / 2
+      const pieces = stretches.map((s) => I.roundedBoxGeometry(s.x1 - s.x0, 0.03, s.half * 2, 0.01).translate((s.x0 + s.x1) / 2 - middle, 0, 0))
+      c.add(I.mergeGeometries(pieces), MATERIALS.carpet, middle, o.floor, 0)
+      for (const piece of pieces) piece.dispose()
+    }
     return n
   }
 

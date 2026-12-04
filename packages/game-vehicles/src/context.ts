@@ -4,6 +4,7 @@ import { markKitOrigin } from '@adatechnology/game-contracts'
 import type { DoorOpening, SeatSpace } from '@adatechnology/game-contracts'
 
 import type { RawSeatEntry } from './cabin-space'
+import type { WheelHousing } from './body'
 
 import type { MaterialOptions, TextTextureOptions } from './materials'
 import type { GlassQuad } from './glass'
@@ -59,6 +60,8 @@ export function installContext(kit: Kit) {
     declare log: unknown[]
     declare paints: Set<Material>
     declare seatTops: { x: number; y: number; z: number; w: number; l: number }[]
+    /** The wheel housings the body drew (`kit.shell`), in the vehicle's frame: what a seat drawn after must keep clear of. */
+    declare wheelHousings: WheelHousing[]
     declare _seatsCache: SeatSpace[] | null
     declare _doorsCache: DoorOpening[] | null
     declare _rawSeats: RawSeatEntry[]
@@ -100,6 +103,7 @@ export function installContext(kit: Kit) {
       this.particles = []
       this.emitters = []
       this.seatTops = []
+      this.wheelHousings = []
       this._seatsCache = null
       this._doorsCache = null
       this._rawSeats = []
