@@ -71,3 +71,14 @@ Tipos de planta só por `@plan` na sala: `planter_bed`, `planter_bed_small`, `tr
   ausente = vazio, o veredito por item é igual ao da verificação inteira, e o teste final (ids velhos + gravação).
 - Mudança de comportamento: no modo de atualização, `checkZFightingLedger` passa a relatar também a peça que **piorou** (antes só a nova; a piora passava
   calada com `UPDATE_ZFIGHT=1`). As mensagens são as mesmas.
+
+### Revisão (`code-reviewer`, sonnet)
+
+Sem defeito crítico ou alto. Corrigido o que apontou:
+
+- O cenário `house_complete_catalogue` conferia "peça da planta posta em dobro" contra a própria lista da sala (circular): agora reprova todo id que a
+  sala pôs e que é de um caso só das guardas (`inRoom: false`, o tipo do `TYPE_MAP` pelo caminho da planta).
+- O teste da sala acha a pasta do exemplo por `import.meta.url`, não pelo diretório de onde o vitest roda.
+- Id estável: todo móvel da planta é `furniture:<tipo>@plan` (mais `@household-assembly` quando a casa o troca pelo interativo), para o id não mudar no
+  ledger quando um tipo ganha ou perde o segundo caminho.
+- `Object.hasOwn` no lugar de `in` nas tabelas (chave do protótipo não classifica tipo).

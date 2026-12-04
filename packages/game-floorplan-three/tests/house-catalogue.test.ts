@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { TYPE_MAP } from '@adatechnology/game-floorplan-interactables'
 import { residentialItems } from '@adatechnology/game-floorplan-residential'
@@ -20,7 +21,7 @@ import {
 import type { HouseCatalogueCase } from '../src/testing'
 
 /** The whole-house room of the furniture area: it must lay the SDK's list, never one of its own (spec 024, G0). */
-const ROOM = join(process.cwd(), '../../examples/interactables-test-area/src')
+const ROOM = fileURLToPath(new URL('../../../examples/interactables-test-area/src', import.meta.url))
 const ROOM_FILES = ['house-complete-layout.ts', 'house-complete.ts', 'entry.js']
 /** The SDK lists a room with a catalogue of its own would read. */
 const RAW_LISTS = ['HOUSEHOLD_TYPES', 'defaultFurnitureCatalog', 'residentialItems', 'TYPE_MAP']
@@ -56,15 +57,13 @@ describe('houseCatalogueCases', () => {
     expect([...species].filter((id) => getSpecies(id) === undefined)).toEqual([])
   })
 
-  it('takes every furniture type of the plans but the declared ones, by both paths where the house draws it as something else (§17)', () => {
+  it('takes every furniture type of the plans but the declared ones by its plan path, and by the household assembly too where the house draws it so (§17)', () => {
     const furniture = bySource('furniture')
     expect(new Set(furniture.map((entry) => entry.type))).toEqual(new Set(planFurnitureTypes()))
-    const plants = plantTypes()
     for (const type of planFurnitureTypes()) {
       const ids = furniture.filter((entry) => entry.type === type).map((entry) => entry.id)
       if (type in TYPE_MAP) expect(ids, type).toEqual([`furniture:${type}@plan`, `furniture:${type}@household-assembly`])
-      else if (plants.has(type)) expect(ids, type).toEqual([`furniture:${type}@plan`])
-      else expect(ids, type).toEqual([`furniture:${type}`])
+      else expect(ids, type).toEqual([`furniture:${type}@plan`])
     }
   })
 

@@ -19,7 +19,7 @@ export type HouseCatalogueSource = 'household' | 'furniture' | 'goods' | 'vegeta
 export type HouseCataloguePath = 'household-assembly' | 'plan' | 'goods' | 'species'
 
 export interface HouseCatalogueCase {
-  /** Unique and stable, the key of the guards' ledgers: `<source>:<type>`, or `<source>:<type>@<path>` for a type with two paths (§17). */
+  /** Unique and stable, the key of the guards' ledgers: `<source>:<type>`, and `furniture:<type>@<path>` for every plan type (a second path can come or go). */
   readonly id: string
   readonly source: HouseCatalogueSource
   /** The type in its owner's catalogue: household type, plan furniture type, goods item id, species id. */
@@ -72,8 +72,8 @@ export const planCatalogueTypes = (): string[] => [...new Set(residentialItems.m
 
 /** The plan types that are furniture of the house: the catalogue but what does not draw on its own and what belongs to another domain. */
 export function planFurnitureTypes(): string[] {
-  const otherDomain = new Set(residentialItems.filter((entry) => (entry.category ?? '') in OTHER_DOMAIN_FURNITURE).map((entry) => entry.type))
-  return planCatalogueTypes().filter((type) => !(type in PLAN_FURNITURE_WITHOUT_PIECE) && !otherDomain.has(type))
+  const otherDomain = new Set(residentialItems.filter((entry) => Object.hasOwn(OTHER_DOMAIN_FURNITURE, entry.category ?? '')).map((entry) => entry.type))
+  return planCatalogueTypes().filter((type) => !Object.hasOwn(PLAN_FURNITURE_WITHOUT_PIECE, type) && !otherDomain.has(type))
 }
 
 function householdTypeOf(type: string): string {
@@ -81,15 +81,14 @@ function householdTypeOf(type: string): string {
   return entry?.type ?? entry?.compound ?? type
 }
 
-function furnitureCases(plantTypes: ReadonlySet<string>): HouseCatalogueCase[] {
+function furnitureCases(): HouseCatalogueCase[] {
   return planFurnitureTypes().flatMap((type): HouseCatalogueCase[] => {
-    const plan = { source: 'furniture', type, path: 'plan' } as const
-    if (type in TYPE_MAP) {
+    const plan = { source: 'furniture', type, path: 'plan', id: `furniture:${type}@plan` } as const
+    if (Object.hasOwn(TYPE_MAP, type)) {
       const assembled = { source: 'furniture', type, path: 'household-assembly', householdType: householdTypeOf(type), inRoom: false } as const
-      return [{ ...plan, id: `furniture:${type}@plan`, inRoom: false }, { ...assembled, id: `furniture:${type}@household-assembly` }]
+      return [{ ...plan, inRoom: false }, { ...assembled, id: `furniture:${type}@household-assembly` }]
     }
-    if (plantTypes.has(type)) return [{ ...plan, id: `furniture:${type}@plan`, inRoom: true }]
-    return [{ ...plan, id: `furniture:${type}`, inRoom: true }]
+    return [{ ...plan, inRoom: true }]
   })
 }
 
@@ -109,10 +108,8 @@ function goodsCases(): HouseCatalogueCase[] {
  * plan path too, both cases, §17), the species the house's vegetation draws and the goods the house keeps.
  */
 export function houseCatalogueCases(): HouseCatalogueCase[] {
-  const { VEG_MAP, VEG_PLANTER } = houseVegetationMaps()
-  const plantTypes = new Set([...Object.keys(VEG_MAP), ...Object.keys(VEG_PLANTER)])
   const household = HOUSEHOLD_TYPES.map((type): HouseCatalogueCase => ({ id: `household:${type}`, source: 'household', type, path: 'household-assembly', inRoom: true }))
-  return [...household, ...furnitureCases(plantTypes), ...vegetationCases(), ...goodsCases()]
+  return [...household, ...furnitureCases(), ...vegetationCases(), ...goodsCases()]
 }
 
 /** The id the room lays a case under: the household type, `furniture_<type>`, the goods item behind the room's prefix, the species id. */
