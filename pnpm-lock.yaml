@@ -2093,6 +2093,9 @@ importers:
       '@adatechnology/game-floorplan-three':
         specifier: workspace:^
         version: link:../game-floorplan-three
+      '@adatechnology/game-items-goods':
+        specifier: workspace:^
+        version: link:../game-items-goods
       '@types/node':
         specifier: ^22.10.7
         version: 22.20.5
