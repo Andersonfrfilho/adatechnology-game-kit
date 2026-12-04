@@ -110,6 +110,8 @@ if (areas.includes('test-room')) {
   steps.push({ label: 'sinks in the whole house', args: ['examples/test-room/sink-uses-test.mjs', '-', '-', 'area=house_complete'], needs: 'build test-room' })
   steps.push({ label: 'hygiene: soap, shampoo, teeth and hands', args: ['examples/test-room/hygiene-test.mjs'], needs: 'build test-room' })
   steps.push({ label: 'hygiene in the whole house', args: ['examples/test-room/hygiene-test.mjs', '-', '-', 'area=house_complete'], needs: 'build test-room' })
+  // the frames of the opening: every area loads and each frame over 100 ms in the first 20 s is listed (a report; the budget is T11.3 of spec 024)
+  steps.push({ label: 'frames of the room opening', args: ['examples/test-room/opening-frames.mjs'], needs: 'build test-room' })
 }
 if (chosen.has('scene')) steps.push({ label: 'where every drawn piece comes from', args: ['tools/kit-audit/scene.mjs', '--check'] })
 if (chosen.has('cost')) steps.push({ label: 'what every piece costs to draw', args: ['tools/kit-audit/cost.mjs', '--check'] })

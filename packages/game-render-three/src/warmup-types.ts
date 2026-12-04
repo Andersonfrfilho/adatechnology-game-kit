@@ -49,6 +49,11 @@ export interface WarmupOptions {
    * depth and distance program a caster needs links at load wherever the shadow cameras are. `visible`: only those inside a shadow camera now.
    */
   readonly shadowCasters?: 'all' | 'visible'
+  /**
+   * What is warmed. `all` (default): the scene in every fog state, then every registered effect and texture. `scene`: only the scene in every fog state, for content
+   * that entered it after a full warm-up (a module's area): the effects and textures of the first one do not depend on it.
+   */
+  readonly scope?: 'all' | 'scene'
 }
 
 export interface WarmupReport {

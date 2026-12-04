@@ -1,6 +1,6 @@
 {
   "name": "@adatechnology/game-floorplan-three",
-  "version": "13.4.3",
+  "version": "13.5.0",
   "license": "MIT",
   "description": "three.js renderer for @adatechnology/game-floorplan: walls, doors, windows, floors, stairs, roofs, lot, furniture, lights, mirrors and cars of a plan, bound to the destruction of its structure, plus the floor navigator.",
   "keywords": [
@@ -86,7 +86,8 @@
     "@adatechnology/game-floorplan-rural": "workspace:^",
     "@adatechnology/game-floorplan-post-apocalyptic": "workspace:^",
     "@adatechnology/game-terrain": "workspace:^",
-    "@adatechnology/game-weapons": "workspace:^"
+    "@adatechnology/game-weapons": "workspace:^",
+    "@adatechnology/game-items-goods": "workspace:^"
   },
   "peerDependenciesMeta": {
     "@adatechnology/game-floorplan": {

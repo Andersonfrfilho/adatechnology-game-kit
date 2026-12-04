@@ -1,6 +1,6 @@
 import type JoltNS from 'jolt-physics/wasm-compat'
 
-import { LAYER_PAIRS, LAYERS } from '@adatechnology/game-physics'
+import { FIXED_LAYERS, LAYER_PAIRS, LAYERS } from '@adatechnology/game-physics'
 import type { BodyId, Layer, QueryFilter, Quat, RayHit, ShapeDesc, Vec3 } from '@adatechnology/game-physics'
 
 import { layerOf } from './constants'
@@ -310,7 +310,7 @@ export const penetration = (w: JoltWorldHost, id: BodyId, out: Float64Array, amo
   return depth
 }
 
-const STATIC_ONLY: QueryFilter = { layers: ['static'] }
+const STATIC_ONLY: QueryFilter = { layers: FIXED_LAYERS }
 
 const NO_BODIES: ReadonlySet<BodyId> = new Set()
 

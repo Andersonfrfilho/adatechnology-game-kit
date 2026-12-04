@@ -1,5 +1,6 @@
 import type JoltNS from 'jolt-physics/wasm-compat'
 
+import { FIXED_LAYERS } from '@adatechnology/game-physics'
 import type { BodyId } from '@adatechnology/game-physics'
 
 import { POINTS_PER_BODY } from './constants'
@@ -16,7 +17,7 @@ const N: [number, number, number] = [0, 0, 0]
 
 /** The speed (m/s) a body's point at `P` moves along `N`: 0 for a fixed body. The vectors are read from the heap (`vec3At`): a contact reads thousands in the frame a wall wakes. */
 const speedAlong = (J: Jolt, e: BodyEntry): number => {
-  if (e.invMass === 0 && e.layer === 'static') return 0
+  if (e.invMass === 0 && FIXED_LAYERS.includes(e.layer)) return 0
   const body = e.body
   const heap = J.HEAPF32
   let at = vec3At(J, body.GetLinearVelocity())

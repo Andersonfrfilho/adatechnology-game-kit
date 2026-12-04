@@ -1,5 +1,13 @@
 # @adatechnology/game-characters
 
+## 0.2.50
+
+### Patch Changes
+
+- Updated dependencies [be385b3]
+  - @adatechnology/game-physics@0.12.0
+  - @adatechnology/game-contracts@0.58.0
+
 ## 0.2.49
 
 ### Patch Changes

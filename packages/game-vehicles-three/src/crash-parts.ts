@@ -34,6 +34,8 @@ export interface CrashPartsOptions {
   readonly mass: BodyMass
   /** A part left the car (the host remakes what depends on it: a wheel, the vehicle's constraint). */
   readonly onPartLost?: (part: PartDef) => void
+  /** The car's stand-in boxes (`createProxyFollower`): what a part that came off meets of the car once clear of it. Without it the part never meets the car. */
+  readonly proxy?: () => BodyId | undefined
 }
 
 export interface CrashParts {
@@ -99,7 +101,7 @@ export const createCrashParts = (options: CrashPartsOptions): CrashParts => {
     if (body) return bodies.follow(body, holder, extent)
     const hulls = chassisHulls.release(world, chassis!, part.id)
     const solid = hulls.length > 0 ? hulls : [boxPoints(extent.size, extent.centre)]
-    bodies.create({ partIndex, mass: part.mass, hulls: solid, extent, holder, chassis: chassis!, chassisMass: current })
+    bodies.create({ partIndex, mass: part.mass, hulls: solid, extent, holder, chassis: chassis!, chassisMass: current, proxy: options.proxy?.() })
     const own: BodyMass = { mass: part.mass, centre: extent.centre, inertia: boxInertia(part.mass, extent.size) }
     numbers.set(part.id, own)
     current = withoutPart(current, own)
@@ -207,7 +209,7 @@ export const createCrashParts = (options: CrashPartsOptions): CrashParts => {
     step: () => {
       if (chassis === undefined) return
       feedDamage()
-      bodies.step(chassis)
+      bodies.step(options.proxy?.())
       settle()
     },
     mass: () => current,

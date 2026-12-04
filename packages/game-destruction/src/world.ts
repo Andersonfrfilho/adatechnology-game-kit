@@ -37,7 +37,7 @@ import { assemblyFlex } from './assembly-flex'
 import type { FlexJoint, FlexPart } from './assembly-flex'
 import { boundsInFrame, boundsTouch, rayMissesBounds, sphereTouchesBounds, SWEEP_BROAD_SLACK, sweptBounds } from './sweep-broad-phase'
 import type { SweepBounds } from './sweep-broad-phase'
-import { hostedPieces, hostedSolids } from './hosted-solids'
+import { hostedPieces, hostedSolids, hostedStandIns } from './hosted-solids'
 import type { HostedSolid } from './hosted-solids'
 import type {
   AddOptions, Crack, DamageType, DebrisKind, DestructibleSpec, Dent, DestructionEvent, DestructionEventType, DestructionOptions, DestructionSnapshot,
@@ -2910,7 +2910,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   const proxyPoint: Vec3 = [0, 0, 0]
 
   /** `hostedSolids` per hosted body, with what they were made from: the same list back until the spec, its place, a part's pose or (drawn pieces) the pieces change. */
-  const implSolids = new WeakMap<ImplRT, { readonly spec: DestructibleSpec; readonly state: Readonly<ObjectState>; readonly key: number[]; readonly solids: readonly HostedSolid[]; readonly pieces?: ReturnType<NonNullable<DestructibleImpl['colliders']>> }>()
+  const implSolids = new WeakMap<ImplRT, { readonly spec: DestructibleSpec; readonly state: Readonly<ObjectState>; readonly key: number[]; readonly solids: readonly HostedSolid[]; readonly pieces?: ReturnType<NonNullable<DestructibleImpl['colliders']>>; readonly proxy?: readonly ProxyBox[] | undefined }>()
   const sameImplPlace = (k: readonly number[], im: ImplRT): boolean => {
     const p = im.position, q = im.rotation
     return k[0] === p[0] && k[1] === p[1] && k[2] === p[2] && k[3] === q[0] && k[4] === q[1] && k[5] === q[2] && k[6] === q[3] && k[7] === im.posesVersion
@@ -2921,14 +2921,20 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const known = implSolids.get(im)
     if (known && known.spec === spec && known.state === state && im.impl.collidersPending?.() !== true && sameImplPlace(known.key, im)) return known.solids
     const pieces = im.impl.colliders?.()
+    // a vehicle held by its pieces stands its proxy in for them (`HostedSolid.vehicle`); one the engine moves itself hands no pieces, and has no stand-in either. Without
+    // proxy boxes its pieces stay the fixed world: a hull would pass through a car that has no stand-in
+    const boxes = im.impl.collidesAs === 'vehicle' && pieces !== undefined && pieces.length > 0 ? im.impl.proxy?.() : undefined
+    const proxy = boxes && boxes.length > 0 ? boxes : undefined
+    const isVehicle = proxy !== undefined
     // a body whose state changes every update (a car burning) draws the same pieces: the same list back, so an engine does not measure hundreds of parts again each update
-    if (pieces && known?.pieces && known.spec === spec && sameImplPlace(known.key, im) && pieces.length === known.pieces.length && pieces.every((piece, i) => piece === known.pieces?.[i])) {
+    if (pieces && known?.pieces && known.spec === spec && known.proxy === proxy && sameImplPlace(known.key, im) && pieces.length === known.pieces.length && pieces.every((piece, i) => piece === known.pieces?.[i])) {
       implSolids.set(im, { ...known, state })
       return known.solids
     }
-    const solids = pieces ? hostedPieces(pieces, im) : hostedSolids(spec, state, im)
+    const held = pieces ? hostedPieces(pieces, im, isVehicle) : hostedSolids(spec, state, im)
+    const solids = proxy ? [...held, ...hostedStandIns(proxy, im)] : held
     const p = im.position, q = im.rotation
-    implSolids.set(im, { spec, state, key: [p[0], p[1], p[2], q[0], q[1], q[2], q[3], im.posesVersion], solids, ...(pieces ? { pieces } : {}) })
+    implSolids.set(im, { spec, state, key: [p[0], p[1], p[2], q[0], q[1], q[2], q[3], im.posesVersion], solids, ...(pieces ? { pieces } : {}), proxy })
     return solids
   }
 

@@ -1,5 +1,12 @@
 # @adatechnology/game-animals
 
+## 0.1.9
+
+### Patch Changes
+
+- Updated dependencies [be385b3]
+  - @adatechnology/game-physics@0.12.0
+
 ## 0.1.8
 
 ### Patch Changes

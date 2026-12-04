@@ -1,5 +1,20 @@
 # @adatechnology/game-floorplan-three
 
+## 13.5.0
+
+### Minor Changes
+
+- f76943c: Catálogo da casa no SDK (spec 024, G0): `houseCatalogueCases(content)` em `@adatechnology/game-floorplan-three/testing` lista todo caso do que uma casa do kit tem (os tipos interativos, os móveis da planta pelos dois caminhos do §17, as espécies que a casa desenha e os achados), a mesma lista que a sala `?area=house_complete` põe e que as guardas de catálogo percorrem. O conteúdo vem por opção; o padrão do kit é `defaultHouseCatalogueContent()` de `@adatechnology/game-kit-defaults` (que passa a depender de `game-interactables-household` e `game-items-goods`). Carro, carro pequeno, moto, bicicleta e edícula deixam de ser móveis da sala. As tabelas de espécies da vegetação da casa saem para `houseVegetationMaps()`, sem mudar o desenho.
+
+### Patch Changes
+
+- Updated dependencies [be385b3]
+  - @adatechnology/game-contracts@0.58.0
+  - @adatechnology/game-destruction@0.43.0
+  - @adatechnology/game-floorplan-structure@6.3.4
+  - @adatechnology/game-render-three@0.5.14
+  - @adatechnology/game-urban@0.9.5
+
 ## 13.4.3
 
 ### Patch Changes

@@ -1,3 +1,4 @@
+import type { KitWarmUpReason } from '@adatechnology/game-kit-defaults/world'
 import type { HeapReader } from '@adatechnology/game-runtime'
 
 import type { WritableLog } from './log'
@@ -36,12 +37,14 @@ export interface PerfChannelOptions {
   readonly work?: WorkSources | undefined
 }
 
+const WARMUP_TEXT_KEY = { first: 'perf.warmup_first', lights_changed: 'perf.warmup_start', content_added: 'perf.warmup_content' } as const
+
 /** The room's `perf` channel: frame times, slow frames by system, long tasks, errors, the log kept across a freeze, and the session that froze before. */
 export interface PerfChannel {
   frameStart(): void
   frameEnd(): void
   /** A line for the host's shader warm-up (the scene's lights changed and every lit material is linked again): when, why, how long. */
-  warmUp(event: { readonly phase: 'start'; readonly reason: 'first' | 'lights_changed'; readonly lights: string; readonly expected: string; readonly strays: readonly string[] } | { readonly phase: 'end'; readonly ms: number; readonly failed: boolean }): void
+  warmUp(event: { readonly phase: 'start'; readonly reason: KitWarmUpReason; readonly lights: string; readonly expected: string; readonly strays: readonly string[] } | { readonly phase: 'end'; readonly ms: number; readonly failed: boolean }): void
   /** The earlier session that never ended (the tab froze or was killed), for the panel's download button. */
   readonly previous: PreviousSession | undefined
   /** The machine's GPUs, as the dev server read them (none away from it). */
@@ -229,7 +232,7 @@ export function createPerfChannel(options: PerfChannelOptions): PerfChannel {
     frameEnd: endFrame,
     warmUp(event) {
       if (event.phase === 'start') {
-        const key = event.reason === 'first' ? 'perf.warmup_first' : 'perf.warmup_start'
+        const key = WARMUP_TEXT_KEY[event.reason]
         log.add({ channel: 'perf', type: 'shader_warmup', text: t(key, { lights: event.lights, expected: event.expected, strays: event.strays.join(', ') || '-' }), data: { ...event } })
         return
       }

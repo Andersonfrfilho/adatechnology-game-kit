@@ -17,8 +17,8 @@ audit), commit isolado. Nada de build pesado em paralelo com outras duas sessõe
 
 | Task | O quê | Mecânica? | Aceite por comando? | Estado |
 |---|---|---|---|---|
-| T0.1 🧠 | `houseCatalogueCases()` em `game-floorplan-three` (household pelo caminho da casa, furniture pelos dois caminhos do §17, goods, yard) e o exemplo passa a importá-lo; `checkCatalogueLedger` em `tools/golden` generalizando `checkZFightingLedger` | não | sim | ○ |
-| T0.2 | Teste: a lista do SDK == a lista da sala; teste do ledger (piora, item novo, melhora sem baixar, id velho, `UPDATE_*` só para baixo) | sim | sim | ○ |
+| T0.1 🧠 | `houseCatalogueCases()` em `game-floorplan-three` (household pelo caminho da casa, furniture pelos dois caminhos do §17, goods, yard) e o exemplo passa a importá-lo; `checkCatalogueLedger` em `tools/golden` generalizando `checkZFightingLedger` | não | sim | ● |
+| T0.2 | Teste: a lista do SDK == a lista da sala; teste do ledger (piora, item novo, melhora sem baixar, id velho, `UPDATE_*` só para baixo) | sim | sim | ● |
 
 ## Fase 1 — G1 Origem, domínio e clone
 > 🤖 Modelo: `sonnet` (T1.2 e T1.3 → `haiku`)
@@ -115,7 +115,7 @@ audit), commit isolado. Nada de build pesado em paralelo com outras duas sessõe
 
 | Task | O quê | Estado |
 |---|---|---|
-| T11.1 | P1: contrato `warmup-on-module` no `game-test-room` (renderizador falso), relatório contra o log (3) | ○ |
+| T11.1 | P1: contrato `warmup-on-module` no `game-test-room` (renderizador falso), relatório contra o log (3) | ● |
 | T11.2 | P2: `blast-budget.test.ts` (unidades de trabalho por passo, resultado igual ao sem orçamento), entra como dívida | ○ |
 | T11.3 | `perf-gate`: quadro > 100 ms nos 20 s da abertura e pico da explosão grande ≤ 16,7 ms (rodada noturna) | ○ |
 

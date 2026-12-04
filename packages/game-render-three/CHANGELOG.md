@@ -1,5 +1,12 @@
 # @adatechnology/game-render-three
 
+## 0.5.14
+
+### Patch Changes
+
+- Updated dependencies [be385b3]
+  - @adatechnology/game-contracts@0.58.0
+
 ## 0.5.13
 
 ### Patch Changes

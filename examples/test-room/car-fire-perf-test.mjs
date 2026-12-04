@@ -49,7 +49,8 @@ const inside = await room(`const seen = new Set(); const q = [[r, 0]]; let pw = 
   if (cars.length !== 1) return cars.length + ' vehicles in the world'
   const c = box(cars[0]); const SLACK = 0.02; const out = []
   for (const e of pw.bodies.values()) {
-    if (e === cars[0] || e.layer === 'agent') continue
+    // the car's own stand-in boxes (vehicleProxy) follow it inside its box by design
+    if (e === cars[0] || e.layer === 'agent' || e.layer === 'vehicleProxy') continue
     const b = box(e)
     if (b[4] <= c[1] + 0.05) continue
     if (b[0] < c[3] - SLACK && c[0] < b[3] - SLACK && b[1] < c[4] - SLACK && c[1] < b[4] - SLACK && b[2] < c[5] - SLACK && c[2] < b[5] - SLACK) out.push(e.layer + ' ' + b.map((v) => v.toFixed(2)).join(','))

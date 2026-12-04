@@ -5,12 +5,13 @@ import type { Layer } from '@adatechnology/game-physics'
 
 export type Jolt = typeof JoltNS
 
-/** Object layers: the contract's layers, plus one the queries run as (meets everything but sensors). */
+/** Object layers: the contract's layers, plus one the queries run as (meets everything but sensors and a vehicle's stand-in boxes: a query reads the drawn shape). */
 export const LAYER_INDEX = new Map<Layer, number>(LAYERS.map((layer, i) => [layer, i]))
 export const QUERY_LAYER = LAYERS.length
-/** The layer a vehicle's wheel probes run as: it meets what a wheel can stand on and not people, dead bodies or sensors. */
+export const QUERY_BLIND_LAYERS: readonly Layer[] = ['sensor', 'vehicleProxy', 'vehicleStandIn']
+/** The layer a vehicle's wheel probes run as: it meets what a wheel can stand on and not people, dead bodies, sensors, specks or a vehicle's stand-in boxes. */
 export const WHEEL_PROBE_LAYER = LAYERS.length + 1
-export const WHEEL_BLIND_LAYERS: readonly string[] = ['agent', 'corpse', 'sensor', 'rubble']
+export const WHEEL_BLIND_LAYERS: readonly Layer[] = ['agent', 'corpse', 'sensor', 'rubble', 'vehicleProxy', 'vehicleStandIn', 'speck']
 export const NUM_OBJECT_LAYERS = LAYERS.length + 2
 /** Broadphase layers: what does not move, what moves, and the crowd agents (many, kinematic, moved every frame). */
 export const BP_STATIC = 0

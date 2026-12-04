@@ -17,7 +17,7 @@ import { makeRoom } from './helpers'
  * the veto's square rounds off; none is beyond the veto's own reach (`REACH`), so no obstacle is held by the veto alone.
  */
 
-const SOLID_LAYERS = ['static', 'debris', 'prop', 'vehicle'] as const
+const SOLID_LAYERS = ['static', 'debris', 'prop', 'vehicle', 'vehiclePiece'] as const
 /** Inside the arena: its edge (the limit of the world, `outside`) is the rule of the room, held by the veto alone and with no body (a wall nobody sees would send debris and cars back). */
 const GRID = { from: -13, to: 13, step: 0.5 }
 /** The probes where the room stops the player and the capsule of the world touches no body (spec 008, TS.9l): all are contact or corner points of the three drawn boxes; may go down, never up. */

@@ -58,6 +58,8 @@ export const BASE_PACKAGES = [
   '@adatechnology/game-vfx',
   '@adatechnology/game-vfx-three',
   '@adatechnology/game-characters',
+  // game-kit-defaults composes the house catalogue (game-interactables-household, drawn with game-props3d) since spec 024
+  '@adatechnology/game-props3d',
 ]
 /** The share of the area pages a package must be loaded by to count as base. */
 export const BASE_SHARE = 0.75

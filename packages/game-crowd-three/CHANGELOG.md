@@ -1,5 +1,18 @@
 # @adatechnology/game-crowd-three
 
+## 0.9.19
+
+### Patch Changes
+
+- Updated dependencies [be385b3]
+  - @adatechnology/game-physics@0.12.0
+  - @adatechnology/game-contracts@0.58.0
+  - @adatechnology/game-player@0.17.3
+  - @adatechnology/game-characters@0.2.50
+  - @adatechnology/game-characters-three@0.22.4
+  - @adatechnology/game-crowd@0.8.22
+  - @adatechnology/game-audio@0.16.6
+
 ## 0.9.18
 
 ### Patch Changes

@@ -4,6 +4,7 @@ import type { BodyDesc, BodyId, JointId, Rolling, SensorEvent, ShapeDesc } from 
 
 import type { Contacts } from './contact-rows'
 import type { Jolt } from './constants'
+import type { EarlySleeper } from './early-sleep'
 import type { RagdollCache } from './ragdoll-cache'
 import type { SlabIndex } from './seam'
 import type { BodyEntry, JointEntry, JoltCharacter, RagdollEntry, VehicleEntry, WatchedContacts } from './entries'
@@ -93,6 +94,8 @@ export interface JoltWorldHost {
   readonly rollers: Map<number, Rolling>
   /** The bodies the kit asked to be swept, by body key, and whether Jolt sweeps them now (`settleSweeps`). */
   readonly sweepers: Map<number, boolean>
+  /** The bodies that sleep by their own rule (`BodyDesc.sleep`), by body key. */
+  readonly earlySleepers: Map<number, EarlySleeper>
   readonly gravity: number
   makeShape(shape: ShapeDesc, centred?: boolean): JoltNS.Shape
   createBody(desc: BodyDesc): BodyId
