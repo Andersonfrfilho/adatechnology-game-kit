@@ -1,6 +1,6 @@
 {
  "proto intact": {
-  "objects": 312,
+  "objects": 307,
   "hash": "93dfc0c3",
   "counts": "0,1,0,0,21,6,5,4"
  },
@@ -40,12 +40,12 @@
   "counts": "0,1,0,0,5,1,0,4"
  },
  "proto damaged": {
-  "objects": 312,
+  "objects": 307,
   "hash": "fca71841",
   "counts": "0,1,0,0,21,6,5,4"
  },
  "proto modified": {
-  "objects": 489,
+  "objects": 484,
   "hash": "5127bca6",
   "counts": "0,1,0,0,21,6,5,4"
  },
@@ -55,222 +55,222 @@
   "counts": "0,1,0,0,17,3,4,10"
  },
  "proto bumper_front@63": {
-  "objects": 334,
+  "objects": 329,
   "hash": "29836ae5",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto bumper_front@38": {
-  "objects": 335,
+  "objects": 330,
   "hash": "974a4f2",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto bumper_front@13": {
-  "objects": 338,
+  "objects": 333,
   "hash": "884d919",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto bumper_front@0": {
-  "objects": 324,
+  "objects": 319,
   "hash": "7de3050e",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto door_front_left@63": {
-  "objects": 340,
+  "objects": 335,
   "hash": "d29a40b1",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto door_front_left@38": {
-  "objects": 340,
+  "objects": 335,
   "hash": "b53bdc31",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto door_front_left@13": {
-  "objects": 377,
+  "objects": 372,
   "hash": "265fcd11",
   "counts": "41,1,0,0,21,6,5,4"
  },
  "proto door_front_left@0": {
-  "objects": 354,
+  "objects": 349,
   "hash": "11d6a4ae",
   "counts": "41,1,0,0,21,6,5,4"
  },
  "proto fender_front_right@63": {
-  "objects": 340,
+  "objects": 335,
   "hash": "ae0520ff",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto fender_front_right@38": {
-  "objects": 338,
+  "objects": 333,
   "hash": "38ceaf7a",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto fender_front_right@13": {
-  "objects": 346,
+  "objects": 341,
   "hash": "f71ed749",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto fender_front_right@0": {
-  "objects": 324,
+  "objects": 319,
   "hash": "967ca7d2",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto side_rear_right@63": {
-  "objects": 340,
+  "objects": 335,
   "hash": "f50d2ef",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto side_rear_right@38": {
-  "objects": 338,
+  "objects": 333,
   "hash": "4c210562",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto side_rear_right@13": {
-  "objects": 346,
+  "objects": 341,
   "hash": "18c869e5",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto side_rear_right@0": {
-  "objects": 334,
+  "objects": 329,
   "hash": "a0003a25",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto bumper_rear@63": {
-  "objects": 334,
+  "objects": 329,
   "hash": "2bf59926",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto bumper_rear@38": {
-  "objects": 335,
+  "objects": 330,
   "hash": "543b689d",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto bumper_rear@13": {
-  "objects": 338,
+  "objects": 333,
   "hash": "7138746e",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto bumper_rear@0": {
-  "objects": 324,
+  "objects": 319,
   "hash": "a1e6c44c",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto window_front_right@63": {
-  "objects": 324,
+  "objects": 319,
   "hash": "a0ab1925",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto window_front_right@38": {
-  "objects": 324,
+  "objects": 319,
   "hash": "a0ab1925",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto window_front_right@13": {
-  "objects": 354,
+  "objects": 349,
   "hash": "18f7b72f",
   "counts": "41,1,0,0,21,6,5,4"
  },
  "proto window_front_right@0": {
-  "objects": 355,
+  "objects": 350,
   "hash": "2ba94a01",
   "counts": "42,1,0,0,21,6,5,4"
  },
  "proto windshield@63": {
-  "objects": 324,
+  "objects": 319,
   "hash": "d09457a1",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto windshield@38": {
-  "objects": 324,
+  "objects": 319,
   "hash": "d09457a1",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto windshield@13": {
-  "objects": 334,
+  "objects": 329,
   "hash": "b2215cf4",
   "counts": "22,1,0,0,21,6,5,4"
  },
  "proto windshield@0": {
-  "objects": 338,
+  "objects": 333,
   "hash": "d7829c79",
   "counts": "26,1,0,0,21,6,5,4"
  },
  "proto headlight_left@63": {
-  "objects": 324,
+  "objects": 319,
   "hash": "bebdd209",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto headlight_left@38": {
-  "objects": 336,
+  "objects": 331,
   "hash": "25ab4d86",
   "counts": "24,1,0,0,21,6,5,4"
  },
  "proto headlight_left@13": {
-  "objects": 336,
+  "objects": 331,
   "hash": "fbc6d1f4",
   "counts": "24,1,0,0,21,6,5,4"
  },
  "proto headlight_left@0": {
-  "objects": 336,
+  "objects": 331,
   "hash": "3f985c2c",
   "counts": "24,1,0,0,21,6,5,4"
  },
  "proto taillight_center@63": {
-  "objects": 324,
+  "objects": 319,
   "hash": "b4f320f5",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto taillight_center@38": {
-  "objects": 336,
+  "objects": 331,
   "hash": "c6450248",
   "counts": "24,1,0,0,21,6,5,4"
  },
  "proto taillight_center@13": {
-  "objects": 336,
+  "objects": 331,
   "hash": "b307bfc9",
   "counts": "24,1,0,0,21,6,5,4"
  },
  "proto taillight_center@0": {
-  "objects": 336,
+  "objects": 331,
   "hash": "dee870c8",
   "counts": "24,1,0,0,21,6,5,4"
  },
  "proto wheel_rear_right@63": {
-  "objects": 327,
+  "objects": 322,
   "hash": "18e70194",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto wheel_rear_right@38": {
-  "objects": 324,
+  "objects": 319,
   "hash": "66b5eeab",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto wheel_rear_right@13": {
-  "objects": 324,
+  "objects": 319,
   "hash": "3fbcc62",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto wheel_rear_right@0": {
-  "objects": 325,
+  "objects": 320,
   "hash": "ec2d7978",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto radiator@63": {
-  "objects": 324,
+  "objects": 319,
   "hash": "b4f320f5",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "proto radiator@38": {
-  "objects": 329,
+  "objects": 324,
   "hash": "b3897004",
   "counts": "17,2,0,0,21,6,5,4"
  },
  "proto radiator@13": {
-  "objects": 334,
+  "objects": 329,
   "hash": "c3748c35",
   "counts": "22,2,0,0,21,6,5,4"
  },
  "proto radiator@0": {
-  "objects": 340,
+  "objects": 335,
   "hash": "f7d694b2",
   "counts": "28,2,0,0,21,6,5,4"
  },
@@ -740,97 +740,97 @@
   "wheels_axle_2"
  ],
  "op zoneImpact front": {
-  "objects": 407,
+  "objects": 402,
   "hash": "59a7d3e",
   "counts": "83,3,1,7,21,6,5,4"
  },
  "op zoneImpact rear": {
-  "objects": 424,
+  "objects": 419,
   "hash": "1ac0a7a0",
   "counts": "102,4,1,5,21,6,5,4"
  },
  "op zoneImpact left": {
-  "objects": 377,
+  "objects": 372,
   "hash": "512da8c4",
   "counts": "57,1,0,3,21,6,5,4"
  },
  "op zoneImpact right": {
-  "objects": 400,
+  "objects": 395,
   "hash": "b1ce5c91",
   "counts": "79,1,0,3,21,6,5,4"
  },
  "op impact": {
-  "objects": 447,
+  "objects": 442,
   "hash": "2b3e912b",
   "counts": "114,3,1,9,21,6,5,4"
  },
  "op impact windshield": {
-  "objects": 429,
+  "objects": 424,
   "hash": "fd1dd46f",
   "counts": "107,1,0,3,21,6,5,4"
  },
  "op explode": {
-  "objects": 533,
+  "objects": 528,
   "hash": "95908ad8",
   "counts": "215,3,0,1,21,6,5,4"
  },
  "op explode delayed": {
-  "objects": 527,
+  "objects": 522,
   "hash": "a8044a63",
   "counts": "209,4,0,1,21,6,5,4"
  },
  "op roll": {
-  "objects": 640,
+  "objects": 667,
   "hash": "b467f7de",
-  "counts": "278,2,1,8,21,6,5,4"
+  "counts": "298,2,1,8,21,6,5,4"
  },
  "op roll left after hit": {
-  "objects": 786,
+  "objects": 799,
   "hash": "89c65926",
   "counts": "400,4,2,15,21,6,5,4"
  },
  "op hood": {
-  "objects": 323,
+  "objects": 318,
   "hash": "832e92a9",
   "counts": "11,1,0,0,21,6,5,4"
  },
  "op splat": {
-  "objects": 326,
+  "objects": 321,
   "hash": "12a09c60",
   "counts": "11,1,1,0,21,6,5,4"
  },
  "op puddle": {
-  "objects": 328,
+  "objects": 323,
   "hash": "91d64f7c",
   "counts": "12,1,1,0,21,6,5,4"
  },
  "op particles": {
-  "objects": 371,
+  "objects": 366,
   "hash": "10005220",
   "counts": "59,2,0,0,21,6,5,4"
  },
  "op flag burnt": {
-  "objects": 338,
+  "objects": 333,
   "hash": "b8d1b1ce",
   "counts": "26,3,0,0,21,6,5,4"
  },
  "op flag abandoned": {
-  "objects": 402,
+  "objects": 397,
   "hash": "9b06e068",
   "counts": "12,1,0,0,21,6,5,4"
  },
  "op flag flipped": {
-  "objects": 633,
+  "objects": 660,
   "hash": "25556785",
-  "counts": "271,2,1,8,21,6,5,4"
+  "counts": "291,2,1,8,21,6,5,4"
  },
  "op flags combined": {
-  "objects": 741,
+  "objects": 759,
   "hash": "ce6ac7ce",
-  "counts": "301,4,1,8,21,6,5,4"
+  "counts": "312,4,1,8,21,6,5,4"
  },
  "scenario sc1 proto": {
-  "objects": 530,
+  "objects": 525,
   "hash": "16beb864",
   "counts": "71,5,1,0,21,6,5,4"
  },
