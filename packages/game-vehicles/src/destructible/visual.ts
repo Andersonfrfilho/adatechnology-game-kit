@@ -172,6 +172,10 @@ function isGlowing(material: { emissive?: { r: number; g: number; b: number }; e
   const { emissive, emissiveIntensity } = material
   return !!emissive && (emissiveIntensity ?? 0) > 0 && emissive.r + emissive.g + emissive.b >= GLOW_MIN_EMISSIVE
 }
+/** Whether a mesh still draws a triangle: a cut can take every one away and leave a geometry with no position at all. */
+function hasTriangles(mesh: Obj): boolean {
+  return (mesh.geometry.attributes.position?.count ?? 0) >= 3
+}
 function isMirrorChrome(material: { metalness?: number; roughness?: number; color?: { r: number; g: number; b: number } }): boolean {
   const { metalness, roughness, color } = material
   return (metalness ?? 0) >= MIRROR_MIN_METALNESS && (roughness ?? 1) <= MIRROR_MAX_ROUGHNESS && !!color && (color.r + color.g + color.b) / 3 >= MIRROR_MIN_LIGHTNESS
@@ -819,6 +823,16 @@ export class VehicleVisuals implements CreaseWork {
       // the part over the door is the same strip, cut at the door's two edges, and it goes with the door; each cut is a plane across the strip,
       // exact without subdividing (and a painted livery keeps its texture)
       const over = cutStripOverDoor(this.kit, { strip: o, toVehicle, x0, x1 }) as Obj
+      // a strip that lay all over the door goes with it whole: no mesh without triangles stays on the body
+      if (!hasTriangles(o)) {
+        o.parent?.remove(o)
+        if (deform.includes(o)) deform.splice(deform.indexOf(o), 1)
+        o.geometry.dispose()
+      }
+      if (!hasTriangles(over)) {
+        over.geometry.dispose()
+        continue
+      }
       over.position.copy(o.position)
       over.quaternion.copy(o.quaternion)
       over.scale.copy(o.scale)

@@ -481,7 +481,12 @@ export function createWaterAirKit(kit: VehicleKit) {
     const m = c.add(fuseGeo(stretchEnds(st2, -0.003), { smooth: o.smooth || 48, seg: o.seg || 30 }), mat, 0, 0, 0, o.parent)
     m.castShadow = false
     kit.cutMesh(m, [keep], 40)
-    c.deform.push(m)
+    // an empty mesh breaks every later raycast over the plane
+    if (m.geometry.attributes.position?.count) c.deform.push(m)
+    else {
+      m.geometry.dispose()
+      m.parent?.remove(m)
+    }
     return m
   }
   function bandT(f: (x: number, y: number, z: number) => number): CutTest {

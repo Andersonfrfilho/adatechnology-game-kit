@@ -908,7 +908,7 @@ export function installPlanesExtra(fx: FleetContext): void {
           }),
           blue,
         )
-        nacs[s].push(nb)
+        if (nb.parent) nacs[s].push(nb)
         nacs[s].push(c.roundBox(0.3, 0.12, 0.34, 0.05, MT.dark, 3.72, 1.08, z0))
         ;[1, -1].forEach(function (q) {
           const ex = c.cylinder(0.085, 0.1, 0.32, MT.steel, 3.2, 1.46, z0 + q * 0.33, 'x', { seg: 14 })
@@ -996,7 +996,11 @@ export function installPlanesExtra(fx: FleetContext): void {
         ],
         40,
       )
-      c.deform.push(finB)
+      if (finB.geometry.attributes.position?.count) c.deform.push(finB)
+      else {
+        finB.geometry.dispose()
+        finB.parent?.remove(finB)
+      }
       c.roundBox(0.012, 2.1, 0.03, 0.004, MT.dark, -6.85, 3.6, 0, { rot: [0, 0, -0.35] }).castShadow = false
       ;[1, -1].forEach(function (s) {
         const hs = c.add(
@@ -1433,7 +1437,11 @@ export function installPlanesExtra(fx: FleetContext): void {
         ],
         40,
       )
-      c.deform.push(finB)
+      if (finB.geometry.attributes.position?.count) c.deform.push(finB)
+      else {
+        finB.geometry.dispose()
+        finB.parent?.remove(finB)
+      }
       const ventralFin = c.add(
         EA.foilGeo(
           [
