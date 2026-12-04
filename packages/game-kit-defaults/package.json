@@ -57,6 +57,8 @@
     "@adatechnology/game-fluids-three": "workspace:^",
     "@adatechnology/game-graphics": "workspace:^",
     "@adatechnology/game-graphics-three": "workspace:^",
+    "@adatechnology/game-interactables-household": "workspace:^",
+    "@adatechnology/game-items-goods": "workspace:^",
     "@adatechnology/game-physics": "workspace:^",
     "@adatechnology/game-physics-jolt": "workspace:^",
     "@adatechnology/game-render-three": "workspace:^",

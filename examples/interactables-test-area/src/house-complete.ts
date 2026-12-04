@@ -1,14 +1,16 @@
-// The whole house in the furniture room (`?area=house_complete`): every catalogue id of what a house of the kit can hold, taken from the SDK's own lists (the household
-// types, the residential furniture of the house plans and the goods the house keeps), each with its name on the floor, to look at, use, pick up, shoot and break one
+// The whole house in the furniture room (`?area=house_complete`): every catalogue id of what a house of the kit can hold, taken from the SDK's own list (`houseCatalogueCases`
+// of game-floorplan-three: the household types, the residential furniture of the house plans, the plants the house draws and the goods the house keeps), each with its name on the floor, to look at, use, pick up, shoot and break one
 // by one. The area has no items of its own: every piece is the owning module's, by its catalogue id. An id the room does not have is said in the log and fails the
 // scenario, so a piece added to the SDK that does not reach the room breaks the check.
-import { TYPE_MAP } from '@adatechnology/game-floorplan-interactables'
 import type { GroundLayout, ModuleArea, ModuleHost, ModuleScenario, TestableItem, TestableModule } from '@adatechnology/game-contracts'
+import { houseCatalogueCases, houseCatalogueRoomId } from '@adatechnology/game-floorplan-three/testing'
+import { defaultHouseCatalogueContent } from '@adatechnology/game-kit-defaults'
+import { ITEM_PREFIX } from '@adatechnology/game-items-three'
 import type { ItemSize, ScenarioContext, SpawnedObject } from '@adatechnology/game-test-room'
 import type * as ThreeNamespace from 'three'
 
 import type { Locale } from './house-tables-data.js'
-import { PLAN_FURNITURE_PREFIX, PLAN_FURNITURE_WITHOUT_PIECE, houseCatalogue, houseCatalogueIds, layHouseComplete, planCatalogueTypes } from './house-complete-layout.js'
+import { PLAN_FURNITURE_WITHOUT_PIECE, houseCatalogue, houseCatalogueIds, layHouseComplete, planCatalogueTypes } from './house-complete-layout.js'
 import type { HouseCompleteLayout } from './house-complete-layout.js'
 
 export const HOUSE_COMPLETE_ID = 'house_complete'
@@ -243,6 +245,9 @@ export function damageTrialOf(trial: Trial, so: SpawnedObject, hands: HandTrial)
   return { ...hands, shot, broken, errors }
 }
 
+/** The room ids of the cases the guards run and the room must not lay (a plan type the house draws as a household object). */
+const guardOnlyIds = new Set(houseCatalogueCases(defaultHouseCatalogueContent()).filter((entry) => !entry.inRoom).map((entry) => houseCatalogueRoomId({ entry, goodsPrefix: ITEM_PREFIX })))
+
 function scenariosOf(locale: Locale, layout: () => HouseCompleteLayout, three: () => Three | null): Array<ModuleScenario<ScenarioContext>> {
   const T = (pt: string, en: string): string => (locale === 'en' ? en : pt)
   return [
@@ -258,7 +263,7 @@ function scenariosOf(locale: Locale, layout: () => HouseCompleteLayout, three: (
         const labels = (layout().ground.zones ?? []).filter((zone) => zone.label).length
         expect(labels >= layout().onFloor.size, T(`${labels} etiquetas no chão para ${layout().onFloor.size} peças`, `${labels} signs on the floor for ${layout().onFloor.size} pieces`))
         // a plan type the house turns into a household object stands as that object only, never as a second drawing that opens nothing (CLAUDE.md §17)
-        const twins = [...laid].filter((id) => id.startsWith(PLAN_FURNITURE_PREFIX) && id.slice(PLAN_FURNITURE_PREFIX.length) in TYPE_MAP)
+        const twins = [...laid].filter((id) => guardOnlyIds.has(id))
         expect(twins.length === 0, T(`Peças da planta que a casa monta como interativo e a sala punha em dobro: ${twins.length}`, `Plan pieces the house builds as household objects laid twice: ${twins.length}`), { twins })
         // a declared type that left the catalogue (or started to draw) is a stale declaration
         const declared = Object.keys(PLAN_FURNITURE_WITHOUT_PIECE)
