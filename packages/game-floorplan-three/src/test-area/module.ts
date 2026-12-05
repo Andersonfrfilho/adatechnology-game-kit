@@ -671,6 +671,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
         types: options.furniture ?? DEFAULT_AREA_FURNITURE,
         ...(options.furnitureCatalog ? { catalog: options.furnitureCatalog } : {}),
         ...(options.house?.document ? { document: options.house.document } : {}),
+        ...(options.house?.interactives ? { interactives: options.house.interactives } : {}),
         nameOf: (type) => text.furniture[type] ?? type,
       }),
     ],

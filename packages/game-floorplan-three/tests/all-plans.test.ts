@@ -15,6 +15,7 @@ import { THREE } from './helpers/houses'
 import { fakeDocument } from './helpers/fake-document'
 import { AT_REST_FAILING } from './helpers/at-rest-failing'
 import { UNMODELLED_ITEM_TYPES } from './helpers/unmodelled-items'
+import { interactives } from './helpers/interactives'
 
 // Every pack of the kit in the engine, as the houses area of the room loads them (examples/floorplan-test-area/src/entry.js).
 registerResidential(engine, { region: 'br' })
@@ -169,7 +170,7 @@ describe('every item a plan places is a piece of the kit with real materials', (
   for (const [type, item] of items) {
     if (item.category === 'ground_cover' || type === 'stairs') continue // a floor finish of the lot, the stairs of the structure
     try {
-      const made = furnitureSpec(THREE, type, { catalog: CATALOG, document: fakeDocument, w: item.w, d: item.d, h: item.h, options: { chairs: false } })
+      const made = furnitureSpec(THREE, type, { catalog: CATALOG, document: fakeDocument, interactives, w: item.w, d: item.d, h: item.h, options: { chairs: false } })
       modelled.push(type)
       it(`${type}: every part of a material of the destruction SDK`, () => {
         expect(made.spec.parts.length).toBeGreaterThan(0)

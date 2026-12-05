@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { furnitureSpec } from '../../src'
 import { OTHER_DOMAIN_FURNITURE, PLAN_FURNITURE_WITHOUT_PIECE } from '../../src/testing'
 import { fakeDocument } from '../helpers/fake-document'
+import { interactives } from '../helpers/interactives'
 
 const catalog = defaultFurnitureCatalog()
 type Entry = (typeof catalog)[number] & { readonly material?: string; readonly partMaterials?: Readonly<Record<string, string>> }
@@ -21,7 +22,7 @@ describe('grupo E: toda peça de móvel tem o material real', () => {
     for (const entry of catalog as readonly Entry[]) {
       // a car, a motorcycle, a bicycle are pieces of another SDK (game-vehicles): their material is that SDK's, the plan's drawing only stands in for them
       if (entry.type in PLAN_FURNITURE_WITHOUT_PIECE || Object.hasOwn(OTHER_DOMAIN_FURNITURE, (entry as { category?: string }).category ?? '')) continue
-      const made = furnitureSpec(THREE, entry.type, { catalog, document: fakeDocument, options: { chairs: false } })
+      const made = furnitureSpec(THREE, entry.type, { catalog, document: fakeDocument, interactives, options: { chairs: false } })
       const fallback = made.spec.parts.filter((part) => part.id.startsWith('plain_') && part.material === 'plastic' && entry.material !== 'plastic' && entry.partMaterials?.[part.id] !== 'plastic')
       if (fallback.length > 0) wrong.push(`${entry.type}: ${fallback.map((part) => part.id).join(', ')}`)
     }

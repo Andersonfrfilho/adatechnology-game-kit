@@ -8,6 +8,7 @@ import { furnitureSpec } from '../src'
 import { type Box, floatingObjects, REST_GAP } from './helpers/broken-checks'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
+import { interactives } from './helpers/interactives'
 
 type PartLike = { readonly id: string; readonly shape: { readonly kind: string; readonly size?: readonly number[]; readonly radius?: number; readonly height?: number }; readonly position?: readonly number[] }
 
@@ -48,7 +49,7 @@ describe('every piece of furniture of the catalogue, its feet broken', () => {
     let made: ReturnType<typeof furnitureSpec>
     try {
       // alone, as the room's tables stand: chairs around a table are objects of their own in a house
-      made = furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
+      made = furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
     } catch {
       return
     }

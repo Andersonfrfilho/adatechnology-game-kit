@@ -22,6 +22,8 @@ export { DEFAULT_SPECIMENS, buildSpecimenMeshes, specimenSpec } from './testing'
 /** @deprecated import from '@adatechnology/game-floorplan-three/testing' */
 export type { FloorplanEngineLike, FloorplanTestOptions, SpecimenDef, TemplateGroup } from './testing'
 export { furnitureSpec, tapSpec } from './furniture/spec.js'
+export { INTERACTIVE_FURNITURE_TYPES } from './furniture/household-furniture.js'
+export type { FurnitureInteractives } from './furniture/household-furniture.js'
 export { wallPiece, wallPlan } from './wall.js'
 export { RAIN_OPENING_DIAMETER, addHouseRainCover, createHouseRainCover } from './rain-cover.js'
 export { createHouseShadowQueue } from './house/shadow-batches.js'

@@ -633,6 +633,7 @@
     "h": 0.28,
     "y": 2,
     "solid": true,
-    "massKg": 11
+    "massKg": 11,
+    "fixed": true
   }
 ]

@@ -17,6 +17,8 @@ export type FurnitureItemsOptions = {
   readonly catalog?: readonly FurnitureCatalogEntry[]
   /** The document the procedural textures are drawn on (the page's own by default). */
   readonly document?: FurnitureSpecOptions['document']
+  /** The interactables kit the house is built with: the types the house draws as its objects are drawn by their assembly. */
+  readonly interactives?: FurnitureSpecOptions['interactives']
   readonly nameOf: (type: string) => string
 }
 
@@ -41,8 +43,8 @@ export const furnitureItems = (options: FurnitureItemsOptions): TestableItem[] =
       return clips
     },
     build: (T: unknown) => {
-      const made = furnitureSpec(T as Three, type, { ...(options.catalog ? { catalog: options.catalog } : {}), ...(options.document ? { document: options.document } : {}), options: { chairs: false } })
-      clips = openingClips(made.openings, made.spec)
+      const made = furnitureSpec(T as Three, type, { ...(options.catalog ? { catalog: options.catalog } : {}), ...(options.document ? { document: options.document } : {}), ...(options.interactives ? { interactives: options.interactives } : {}), options: { chairs: false } })
+      clips = made.animations ?? openingClips(made.openings, made.spec)
       const root = made.build(T as Three)
       root.userData.furnitureSpec = made.spec
       return root

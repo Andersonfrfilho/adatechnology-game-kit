@@ -6,8 +6,9 @@ import { describe, expect, it } from 'vitest'
 import { furnitureSpec, tapSpec } from '../src'
 import { THREE } from './helpers/houses'
 import { fakeDocument } from './helpers/fake-document'
+import { interactives } from './helpers/interactives'
 
-const make = (type: string, o: Parameters<typeof furnitureSpec>[2] = {}) => furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, ...o })
+const make = (type: string, o: Parameters<typeof furnitureSpec>[2] = {}) => furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, ...o })
 
 describe('furnitureSpec', () => {
   it('turns the bookcase into boards, uprights and books at the size of the catalogue', () => {
@@ -121,7 +122,7 @@ describe('tapSpec', () => {
 
 describe('furnitureSpec of a piece with a tap', () => {
   it('the laundry tub gives its basin, its tap and the spout over the basin', () => {
-    const tub = furnitureSpec(THREE, 'laundry_tub', { catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { materials: { plain: 'ceramic' } } })
+    const tub = furnitureSpec(THREE, 'laundry_tub', { catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { materials: { plain: 'ceramic' } } })
     expect(tub.size).toEqual({ w: 0.6, d: 0.55, h: 0.9 })
     expect(tub.spouts).toHaveLength(1)
     const [x, y, z] = tub.spouts[0]!
@@ -132,14 +133,13 @@ describe('furnitureSpec of a piece with a tap', () => {
     expect(y).toBeLessThan(1.1)
     expect(tub.spec.parts.some((p) => p.material === 'steel')).toBe(true)
     expect(tub.spec.parts.some((p) => p.material === 'ceramic')).toBe(true)
-    expect(furnitureSpec(THREE, 'bookcase', { catalog: defaultFurnitureCatalog(), document: fakeDocument }).spouts).toEqual([])
+    expect(furnitureSpec(THREE, 'bookcase', { catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives }).spouts).toEqual([])
   })
 })
 
 describe('a body painted plain is what the catalogue says it is made of (criterion 1)', () => {
   it.each([
     ['shrub', 'foliage'],
-    ['fountain', 'concrete'],
     ['outdoor_pot', 'ceramic'],
     ['mirror', 'glass'],
     ['planter_bed', 'concrete'],
@@ -147,6 +147,16 @@ describe('a body painted plain is what the catalogue says it is made of (criteri
     const materials = new Set(make(type).spec.parts.map((part) => part.material))
     expect(materials.has('plastic')).toBe(false)
     expect(materials.has(material)).toBe(true)
+  })
+
+  // the fountain is the household object (CLAUDE.md §17): its pump's control box is moulded plastic, the body is concrete
+  it('fountain: its body is concrete, only the pump box and the jet are something else', () => {
+    const parts = make('fountain').spec.parts
+    const volume = (part: (typeof parts)[number]): number => (part.shape.kind === 'box' ? part.shape.size[0] * part.shape.size[1] * part.shape.size[2] : 0)
+    const byMaterial = new Map<string, number>()
+    for (const part of parts) byMaterial.set(part.material, (byMaterial.get(part.material) ?? 0) + volume(part))
+    const concrete = byMaterial.get('concrete') ?? byMaterial.get('stone') ?? 0
+    expect(concrete).toBeGreaterThan(0.5 * [...byMaterial.values()].reduce((sum, value) => sum + value, 0))
   })
 
   it('a piece the catalogue says nothing of keeps moulded plastic (a crate whose entry names no material); the catalogue says it for every piece it ships (wood for the crate)', () => {

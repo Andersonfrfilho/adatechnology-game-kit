@@ -6,8 +6,10 @@ import { DOOR_ITEM, DRAWER_ITEM, openingMotion, openingPanels } from './openings
 import type { OpeningMotion } from './openings.js'
 import { PLAN_FURNITURE_HAND_PARTS } from './plan-uses.js'
 import { upholster } from './upholstery.js'
+import { householdFurniture, interactiveTypeOf } from './household-furniture.js'
+import type { FurnitureInteractives } from './household-furniture.js'
 import { markKitOrigin } from '@adatechnology/game-contracts'
-import type { DestructibleSpec, JointSpec, PartSpec } from '@adatechnology/game-contracts'
+import type { AnimationClipSpec, DestructibleSpec, JointSpec, PartSpec } from '@adatechnology/game-contracts'
 
 import { residentialItems } from '@adatechnology/game-floorplan-residential'
 
@@ -49,6 +51,8 @@ export interface FurnitureSpecOptions {
   catalog?: readonly FurnitureCatalogEntry[]
   /** The `document` the house renderer makes its textures with (default the global one). */
   document?: unknown
+  /** The interactables kit (`GameInteractablesHousehold`, `GameInteractablesThree`): a type the house draws as an object of it (`INTERACTIVE_FURNITURE_TYPES`) is drawn by that object's assembly and needs it. */
+  interactives?: FurnitureInteractives
 }
 
 export interface FurnitureSpecResult {
@@ -73,6 +77,8 @@ export interface FurnitureSpecResult {
    * that opens nothing.
    */
   openings: FurnitureOpening[]
+  /** The clips of a piece drawn by the household assembly (doors, lids, knobs); the plan's pieces give `openings` instead. */
+  animations?: AnimationClipSpec[]
 }
 
 /** A drawer or a door of a piece and the parts it moves (the front, its pull, the drawer box behind it). */
@@ -508,6 +514,8 @@ export const furnitureCatalogEntry = (type: string, catalog?: readonly Furniture
   (catalog ?? (residentialItems as unknown as readonly FurnitureCatalogEntry[])).find((i) => i.type === type)
 
 export function furnitureSpec(THREE: Three, type: string, opts: FurnitureSpecOptions = {}): FurnitureSpecResult {
+  const householdType = interactiveTypeOf(type)
+  if (householdType) return { ...householdFurniture({ type, householdType, kit: opts.interactives }), openings: [] }
   const renderer = rendererOf(THREE, opts.document)
   const ent = renderer.types[type]
   if (!ent) throw new Error(`game-floorplan-three: no builder for the furniture type "${type}"`)

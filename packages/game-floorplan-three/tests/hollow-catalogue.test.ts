@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { furnitureSpec } from '../src'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
+import { interactives } from './helpers/interactives'
 
 /** A round collider: a cylinder along `axis` of its box, its radius at a point of that axis (`radiusAt`, from the centre). */
 type Round = { readonly axis: number; readonly radiusAt: (along: number) => number }
@@ -122,7 +123,7 @@ describe('every piece of furniture of the catalogue, whole: the engine holds wha
   it.each(types)('%s: no box of the engine holds air', (type) => {
     let made: ReturnType<typeof furnitureSpec>
     try {
-      made = furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
+      made = furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
     } catch {
       return
     }

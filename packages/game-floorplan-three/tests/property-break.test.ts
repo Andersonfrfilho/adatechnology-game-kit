@@ -11,6 +11,7 @@ import { cornerSpeed, floatingObjects, UNSETTLED_DEBT } from './helpers/broken-c
 import { KNOWN, MENDED } from './helpers/property-break-debt'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
+import { interactives } from './helpers/interactives'
 
 /**
  * The catalogue guards with nobody choosing the case (docs/analise-arquitetura-e-validacao-2026-11.md, 10.3 and 10.4 item 6): a piece of furniture of the catalogue, at a
@@ -60,7 +61,7 @@ function violationsOf(c: Case): string[] {
   const entry = catalog.find((one) => one.type === c.type)
   let made: ReturnType<typeof furnitureSpec>
   try {
-    made = furnitureSpec(THREE, c.type, { catalog, document: fakeDocument, options: { chairs: false }, w: (entry?.w ?? 1) * c.wide, d: (entry?.d ?? 1) * c.deep, h: (entry?.h ?? 1) * c.tall })
+    made = furnitureSpec(THREE, c.type, { catalog, document: fakeDocument, interactives, options: { chairs: false }, w: (entry?.w ?? 1) * c.wide, d: (entry?.d ?? 1) * c.deep, h: (entry?.h ?? 1) * c.tall })
   } catch {
     return []
   }

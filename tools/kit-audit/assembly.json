@@ -44,6 +44,7 @@
   "sameObject": {
     "tables": "packages/game-floorplan-interactables/src/tables.ts",
     "catalog": "packages/game-floorplan-residential/src/catalog.ts",
+    "routed": "packages/game-floorplan-three/src/furniture/household-furniture.ts",
     "use": "um construtor só por objeto: o móvel da planta que a casa troca por um interativo é desenhado pelo interativo também em furnitureSpec (ou sai do TYPE_MAP)",
     "cause": "a casa (com o kit de interativos) troca o móvel da planta pelo objeto dos interativos (TYPE_MAP de game-floorplan-interactables), mas furnitureSpec, que a sala de teste (o tanque) e a casa completa (furniture_<tipo>) usam, desenha o mesmo tipo com o construtor da planta: o objeto tem dois desenhos e duas montagens",
     "pending": [

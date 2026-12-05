@@ -7,6 +7,7 @@ import { createDestructionRenderer } from '@adatechnology/game-destruction-three
 import { furnitureSpec } from '../src'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
+import { interactives } from './helpers/interactives'
 
 const STEP = 1 / 60
 /** How far (m) any part of a piece laid on the floor may move in its first seconds: it is laid where it stands, nothing drops into place. */
@@ -18,7 +19,7 @@ const types = [...new Set(catalog.map((entry) => entry.type))].filter((type) => 
 
 /** Every part the drawing of `type` has, where it is in the world after `seconds` of the piece laid on the floor as a loose piece, as the test room lays it. */
 function laid(type: string, seconds: number): { moved: Array<[string, number]>; fastest: number } {
-  const made = furnitureSpec(THREE, type, { catalog, document: fakeDocument, options: { chairs: false } })
+  const made = furnitureSpec(THREE, type, { catalog, document: fakeDocument, interactives, options: { chairs: false } })
   const scene = new THREE.Scene()
   const world = createDestruction()
   const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })

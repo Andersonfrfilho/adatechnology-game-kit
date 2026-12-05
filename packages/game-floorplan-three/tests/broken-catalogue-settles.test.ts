@@ -8,6 +8,7 @@ import { furnitureSpec } from '../src'
 import { UNSETTLED_DEBT as KNOWN } from './helpers/broken-checks'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
+import { interactives } from './helpers/interactives'
 
 const STEP = 1 / 60
 /** Seconds after the last part broke by which everything loose has come to rest. */
@@ -26,7 +27,7 @@ const types = [...new Set(catalog.map((entry) => entry.type))]
 function unsettled(type: string): string | null {
   let made: ReturnType<typeof furnitureSpec>
   try {
-    made = furnitureSpec(THREE, type, { catalog, document: fakeDocument, options: { chairs: false } })
+    made = furnitureSpec(THREE, type, { catalog, document: fakeDocument, interactives, options: { chairs: false } })
   } catch {
     return null
   }

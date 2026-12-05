@@ -14,6 +14,7 @@ import { PLAN_FURNITURE_WITHOUT_PIECE } from '../../src/testing'
 import { floatingObjects } from '../helpers/broken-checks'
 import { fakeDocument } from '../helpers/fake-document'
 import { physicsOption } from '../setup-physics'
+import { interactives } from '../helpers/interactives'
 
 type PartLike = { readonly id: string; readonly material?: string; readonly shape: { readonly size?: readonly number[]; readonly height?: number }; readonly position?: readonly number[] }
 const STEP = 1 / 30
@@ -40,7 +41,7 @@ const types = defaultFurnitureCatalog()
 const floatingAfterSupportBreaks = (type: string): string => {
   let made: ReturnType<typeof furnitureSpec>
   try {
-    made = furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
+    made = furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
   } catch (error) {
     return `não monta (${(error as Error).message})`
   }

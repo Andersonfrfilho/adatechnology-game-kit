@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { furnitureSpec } from '../../src'
 import { PLAN_FURNITURE_WITHOUT_PIECE } from '../../src/testing'
 import { fakeDocument } from '../helpers/fake-document'
+import { interactives } from '../helpers/interactives'
 
 const catalog = defaultFurnitureCatalog()
 /** Móveis com face de vidro (espelho, quadro com vidro, tela): a face é uma parte de vidro. */
@@ -21,7 +22,7 @@ describe('grupo F: nada desenhado fica fora da destruição', () => {
     const wrong: string[] = []
     for (const entry of catalog) {
       if (entry.type in PLAN_FURNITURE_WITHOUT_PIECE) continue
-      const made = furnitureSpec(THREE, entry.type, { catalog, document: fakeDocument, options: { chairs: false } })
+      const made = furnitureSpec(THREE, entry.type, { catalog, document: fakeDocument, interactives, options: { chairs: false } })
       const root = made.build(THREE)
       const parts = new Set(made.spec.parts.map((part) => part.id))
       const loose: string[] = []
