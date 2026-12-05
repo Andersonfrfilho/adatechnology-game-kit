@@ -3,6 +3,7 @@
  * the hand holds put inside when it fits, a container emptied, a bowl filled from the hand, a basin soiled and washed by its flush. The rules are the data's: the
  * container's inside, the bowl's capacity and what it accepts, the access part that must be open (or closed, for a program).
  */
+import { burnerPlaces, burnerPlaceText } from './burner-place'
 import type { BodyGesture, ControlBodyAction, ControlledHand, ItemControl, ItemControlResult, ItemControlsHost } from '@adatechnology/game-contracts'
 
 import type { BasinDrainState } from './basin-drain'
@@ -187,7 +188,12 @@ export function createUses(options: UsesOptions): Uses {
     bowl: world.t(`bowl.${use.do === 'fill' ? (bowls.get(use.bowl)?.holds ?? 'food') : 'food'}`),
   })
 
-  const labelOf = (use: UseSpec, host: ItemControlsHost): string => world.t((use.do === 'put_in' || use.do === 'put_on') && !host.hand() ? `use.${use.do}.none` : use.label, textVars(use, host))
+  const places = burnerPlaces(spec.burners ?? [])
+  const labelOf = (use: UseSpec, host: ItemControlsHost): string => {
+    const text = world.t((use.do === 'put_in' || use.do === 'put_on') && !host.hand() ? `use.${use.do}.none` : use.label, textVars(use, host))
+    const place = use.do === 'put_on' ? burnerPlaceText(places.get(use.burner), (word) => world.t(word)) : ''
+    return place ? `${text} (${place})` : text
+  }
 
   const runUse = (use: UseSpec, host: ItemControlsHost): ItemControlResult => {
     const vars = textVars(use, host)

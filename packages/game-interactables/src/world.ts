@@ -1,3 +1,4 @@
+import { burnerPlaces, burnerPlaceText } from './burner-place'
 import type { BodyGesture } from '@adatechnology/game-contracts'
 import { createBasinDrain } from './basin-drain'
 import type { BasinDrain } from './basin-drain'
@@ -1124,7 +1125,8 @@ export function createWorld(options: WorldOptions = {}): World {
       verb = sp < 0 ? label : label.slice(0, sp)
       object = sp < 0 ? vars.name : label.slice(sp + 1)
     }
-    return { label, verb, object }
+    const place = a.do === 'toggle_burner' ? burnerPlaceText(burnerPlaces(o.spec.burners ?? []).get(a.burner), (word) => t(word)) : ''
+    return place ? { label: `${label} (${place})`, verb, object: `${object} (${place})` } : { label, verb, object }
   }
 
   /** Locale key of the reason an interaction cannot be used right now, or null when it can. */
