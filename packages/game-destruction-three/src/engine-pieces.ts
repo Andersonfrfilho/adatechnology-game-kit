@@ -1069,6 +1069,15 @@ export class EnginePieces {
     }
   }
 
+  /** The hand's drive wrote the body's speed but not `link.vel`: what the kit says on release (zero for a piece put down, a throw's own speed) is compared against the body's, not the stale one. */
+  private forgetHandVelocity(link: Link): void {
+    this.world.readVelocity(link.id, this.velocity, 0)
+    for (let i = 0; i < 3; i++) {
+      link.vel[i] = this.velocity[i]!
+      link.ang[i] = this.velocity[3 + i]!
+    }
+  }
+
   private passThroughHolder(id: BodyId, ignore: boolean): void {
     const holder = this.o.heldIgnores?.()
     if (holder !== undefined) this.world.ignorePair(id, holder, ignore)
@@ -1087,6 +1096,7 @@ export class EnginePieces {
     if (b.held !== link.held) {
       link.held = b.held
       this.passThroughHolder(link.id, b.held)
+      if (!b.held) this.forgetHandVelocity(link)
     }
     if (b.held) {
       this.driveHeld(b, link, h)
