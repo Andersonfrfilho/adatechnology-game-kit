@@ -1,6 +1,7 @@
 import type { ActiveEmitter, EmitterKind } from '@adatechnology/game-interactables'
 import { markKitOrigin, warnOnce } from '@adatechnology/game-contracts'
 import { isRoutedKind, routedParticleRequest } from './routed-particles'
+import { isSustainedKind, SustainedFires } from './sustained-fire'
 import type { ParticleEffects, PoolKind } from './routed-particles'
 import type { CanvasFactory, ThreeLib, ThreeNS } from './types'
 
@@ -273,6 +274,7 @@ export function createEffects(THREE: ThreeLib, a: EffectsOptions | ThreeNS.Objec
 
   /** Fractional spawns carried over per emitter id (the Map only grows with distinct ids and is pruned by stamp). */
   const debt = new Map<string, { carry: number; stamp: number }>()
+  const sustained = new SustainedFires(() => options.effects?.())
   let stamp = 0
   let clock = 0
 
@@ -734,6 +736,8 @@ export function createEffects(THREE: ThreeLib, a: EffectsOptions | ThreeNS.Objec
       streaksTex.offset.y = -(clock * 2.4) % 1
       let nStreams = 0
       let nFlames = 0
+      const hostFire = options.effects?.() !== undefined
+      sustained.begin()
       const due = (key: string, rate: number): number => {
         let d = debt.get(key)
         if (!d) {
@@ -765,9 +769,14 @@ export function createEffects(THREE: ThreeLib, a: EffectsOptions | ThreeNS.Objec
           continue
         }
         if (e.kind === 'flame' && nFlames < maxFlames) writeFlame(nFlames++, e, clock)
+        if (hostFire && isSustainedKind(e.kind)) {
+          sustained.burn(e)
+          continue
+        }
         const n = due(e.id, RATE[e.kind] * k)
         if (n > 0) emitFrom(e, n)
       }
+      sustained.settle()
       for (let i = nStreams; i < streams.length; i++) streams[i].visible = false
       flames.visible = nFlames > 0
       flameGeo.setDrawRange(0, nFlames * CONES * 9)
@@ -806,6 +815,7 @@ export function createEffects(THREE: ThreeLib, a: EffectsOptions | ThreeNS.Objec
       return { alive, capacity, byKind }
     },
     clear() {
+      sustained.clear()
       for (const kind of POOLS) {
         pools[kind].count = 0
         write(pools[kind])
@@ -815,6 +825,7 @@ export function createEffects(THREE: ThreeLib, a: EffectsOptions | ThreeNS.Objec
       flames.visible = false
     },
     dispose() {
+      sustained.clear()
       for (const kind of POOLS) {
         scene.remove(objects[kind])
         objects[kind].geometry.dispose()
