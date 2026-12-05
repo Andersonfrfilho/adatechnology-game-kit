@@ -33,6 +33,13 @@ describe('a fire and its smoke are the host fire of the SDK (game-vfx), never a 
     expect(requests.some((request) => request.effect === 'particle_glow' || request.effect === 'particle_puff')).toBe(false)
   })
 
+  it('a gas flame is its ring of little flames and nothing else: no glow of dots over it', () => {
+    const { requests, effects, tick } = host()
+    tick([emitter('flame', 'burner')], 2)
+    expect(requests).toEqual([])
+    expect(effects.stats().byKind).toMatchObject({ fire: 0 })
+  })
+
   it('draws nothing in pools of its own for them', () => {
     const { effects, tick } = host()
     tick([emitter('fire', 'a'), emitter('smoke', 'b')], 2)

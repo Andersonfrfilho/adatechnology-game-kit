@@ -14,25 +14,26 @@ const run = (emitters: readonly ActiveEmitter[], withSink: boolean, seconds = 2)
 
 describe('particles through the host effects world', () => {
   it('sends as many particles as the local pools would have drawn, with the same lives, and draws none of them here', () => {
-    const local = run([em('steam'), em('flame'), em('spark')], false)
-    const routed = run([em('steam'), em('flame'), em('spark')], true)
+    const local = run([em('steam'), em('spark')], false)
+    const routed = run([em('steam'), em('spark')], true)
     expect(routed.fx.stats().byKind).toMatchObject({ smoke: 0, fire: 0, spark: 0 })
     expect(routed.requests.length).toBeGreaterThan(0)
     const born = (kind: string) => routed.requests.filter((request) => request.effect === kind).length
     expect(born('particle_puff')).toBeGreaterThan(0)
-    expect(born('particle_glow')).toBeGreaterThan(0)
+    // the fire's glow is the SDK's fire, never a sprite (`sustained-fire.test.ts`)
+    expect(born('particle_glow')).toBe(0)
     expect(born('particle_streak')).toBeGreaterThan(0)
     // the local pools hold what is alive, which is at most what was born in two seconds and cannot be more than the routed total
     expect(local.fx.stats().alive).toBeLessThanOrEqual(routed.requests.length)
   })
 
   it('has no cap of its own on the routed kinds: more than maxParticles are sent', () => {
-    const { requests } = run([em('steam', 'a'), em('steam', 'b'), em('steam', 'c'), em('flame', 'd')], true, 6)
+    const { requests } = run([em('steam', 'a'), em('steam', 'b'), em('steam', 'c'), em('steam', 'd')], true, 6)
     expect(requests.length).toBeGreaterThan(100)
   })
 
-  it('gives the numbers of the local particle: the steam is grey with its life and its two sizes, the gas flame glow is blue with the peak opacity of the shader', () => {
-    const { requests } = run([em('steam'), em('flame')], true, 1)
+  it('gives the numbers of the local particle: the steam is grey with its life and its two sizes', () => {
+    const { requests } = run([em('steam')], true, 1)
     const puff = requests.find((request) => request.effect === 'particle_puff')!
     expect(puff.values.life).toBeGreaterThanOrEqual(1.3)
     expect(puff.values.life).toBeLessThanOrEqual(2.4)
@@ -41,10 +42,6 @@ describe('particles through the host effects world', () => {
     expect(puff.values.alpha).toBe(0.4)
     const red = (puff.values.color! >> 16) & 255
     expect(puff.values.color).toBe((red << 16) | (red << 8) | red)
-    const glow = requests.find((request) => request.effect === 'particle_glow')!
-    expect(glow.values.alpha).toBe(0.95)
-    expect(glow.values.life).toBeGreaterThanOrEqual(0.14)
-    expect(glow.values.life).toBeLessThanOrEqual(0.26)
   })
 
   it('keeps water local with its pool and cap', () => {

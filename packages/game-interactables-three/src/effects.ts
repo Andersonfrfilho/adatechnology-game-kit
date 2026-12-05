@@ -769,6 +769,8 @@ export function createEffects(THREE: ThreeLib, a: EffectsOptions | ThreeNS.Objec
           continue
         }
         if (e.kind === 'flame' && nFlames < maxFlames) writeFlame(nFlames++, e, clock)
+        // the ring of little flames is the whole flame: with the host's fire there is no glow of dots over it either
+        if (hostFire && e.kind === 'flame') continue
         if (hostFire && isSustainedKind(e.kind)) {
           sustained.burn(e)
           continue
