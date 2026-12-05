@@ -59,6 +59,9 @@
   },
   "devDependencies": {
     "@adatechnology/game-characters-undead": "workspace:^",
+    "@adatechnology/game-items": "workspace:^",
+    "@adatechnology/game-items-goods": "workspace:^",
+    "@adatechnology/game-items-three": "workspace:^",
     "@adatechnology/game-kit-defaults": "workspace:^",
     "@adatechnology/game-physics": "workspace:^",
     "@adatechnology/game-physics-jolt": "workspace:^",

@@ -523,6 +523,15 @@ importers:
       '@adatechnology/game-characters-undead':
         specifier: workspace:^
         version: link:../game-characters-undead
+      '@adatechnology/game-items':
+        specifier: workspace:^
+        version: link:../game-items
+      '@adatechnology/game-items-goods':
+        specifier: workspace:^
+        version: link:../game-items-goods
+      '@adatechnology/game-items-three':
+        specifier: workspace:^
+        version: link:../game-items-three
       '@adatechnology/game-kit-defaults':
         specifier: workspace:^
         version: link:../game-kit-defaults

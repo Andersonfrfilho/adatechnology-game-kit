@@ -1,6 +1,6 @@
 /**
  * Uses of an item in the hand that holds no liquid (spec 015 R5): eating with the hand, taking a pill, putting on a dressing, rubbing soap in. A use is keys of where the
- * item goes from the hand that holds it, in the frame of the eye (x to the right, y up, z back towards the eye; the mouth is near `[0, 0.02, -0.2]`), the same frame
+ * item goes from the hand that holds it, in the frame of the eye (x to the right, y up, z back towards the eye; the mouth, measured on the body's own head (`avatar.mouth()` of game-characters-three), is `HAND_USE_MOUTH`: a bite, a pill or a swallow takes the item's middle a hand's thickness ahead of it), the same frame
  * as the fluid uses of game-fluids, so a host moves the hand and the item alike for both. `body` tells the body which arms take part. Engine-agnostic and pure:
  * the host reads `pose()` each frame and acts on the events (a bite shrinks the food, the end spends it). Data in `data/hand-uses.json`; a game adds its own.
  */
@@ -83,6 +83,9 @@ export const HAND_USE_SHOULDERS: Readonly<Record<HandUseSide, readonly [number, 
 }
 /** The arm's length from the shoulder to the middle of what the hand grips, metres (an adult's arm, the hand closed round a handle). */
 export const HAND_USE_ARM = 0.66
+
+/** The mouth of the body in the eye's frame (x right, y up, z back toward the eye), metres: some 6 cm under the eyes and a little behind the plane of the eyes; the head's own measure, which the room's test holds the data to. */
+export const HAND_USE_MOUTH: readonly [number, number, number] = [0, -0.062, 0.014]
 
 /** A key seen in the mirror across the eye's middle plane (x = 0): the position's x changes side, and so do the turns about y and z (a turn about x, nodding, stays). */
 /** What a key of any use played by the hand needs to be seen in the mirror: the hand uses here and the liquid uses of game-fluids share this frame. */

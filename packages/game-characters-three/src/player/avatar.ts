@@ -22,7 +22,7 @@ import type { BodyFoamAmounts, BodyFoamSurface } from './body-foam'
 import { createBodySlots } from './body-slots'
 import type { BodySlotName } from './body-slots'
 import { buildHand, buildPalm } from '../rich/accessories/hands'
-import { createBestBuilder } from '../rich/best-builder'
+import { BUILDER_MOUTH, createBestBuilder } from '../rich/best-builder'
 import { createRigAnimator } from '../rich/animator'
 import type { PoseTargets, RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
@@ -236,6 +236,8 @@ export type PlayerAvatar = {
    * body's own frame so it stays right when the host moves `root` afterwards. With `out` it fills that vector instead of making one.
    */
   eye(out?: THREE_NS.Vector3): THREE_NS.Vector3
+  /** The world position of the mouth, from the head's own measure (`BUILDER_MOUTH`): where food and drink are taken to, after the pose `update` and `reach` left. */
+  mouth(out?: THREE_NS.Vector3): THREE_NS.Vector3
   /**
    * The eye drawn back until it stands no more than `ahead` metres in front of the body's middle (across the ground), as a person whose face meets something
    * does: first the neck straightens (the bend of a look down comes off), then the back straightens, the eye turning back about the hips, at most until it
@@ -406,6 +408,10 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   eyeSocket.name = 'eye'
   eyeSocket.position.set(BUILDER_EYE[0] + eyeOffset[0], BUILDER_EYE[1] + eyeOffset[1], BUILDER_EYE[2] + eyeOffset[2])
   ;(rig.headG as unknown as THREE_NS.Object3D).children[0]!.add(eyeSocket)
+  const mouthSocket = new THREE.Object3D()
+  mouthSocket.name = 'mouth'
+  mouthSocket.position.set(BUILDER_MOUTH[0], BUILDER_MOUTH[1], BUILDER_MOUTH[2])
+  ;(rig.headG as unknown as THREE_NS.Object3D).children[0]!.add(mouthSocket)
   // the neck closes the trunk's collar on a whole body and the hips its hem; the first-person view hides the neck and looks under a leaning trunk, so both are closed
   if (rig.neck) {
     const trunks: THREE_NS.Mesh[] = []
@@ -702,6 +708,11 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       // the arm carried out ahead at chest height, the elbow straightening as the item goes farther from the eye
       const out = clamp((-position[2] - 0.4) / 0.2, 0, 1)
       return { armL: -0.45 - 1.0 * out, armLz: 0.22 + 0.12 * out, elbL: -1.05 + 0.85 * out }
+    }
+    if (body === 'hand' && position[1] < -0.3) {
+      // the arm lowered to the foot (a shoe pulled on), the trunk bent over it
+      const low = clamp((-0.3 - position[1]) / 0.5, 0, 1)
+      return { armL: -0.45 * (1 - low) + 0.1 * low, armLz: 0.22 * (1 - low), elbL: -1.05 * (1 - low), lean: 0.5 * low, headX: 0.3 * low }
     }
     if (id === 'open' || id === 'close' || itemUse.gripL !== undefined) {
       const reach = clamp((0.22 - position[0]) / 0.12, 0, 1)
@@ -1030,6 +1041,10 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     eye(out = new THREE.Vector3()) {
       root.updateWorldMatrix(true, false)
       return root.localToWorld(out.copy(eyeLocal))
+    },
+    mouth(out = new THREE.Vector3()) {
+      mouthSocket.updateWorldMatrix(true, false)
+      return mouthSocket.getWorldPosition(out)
     },
     eyeWithin(ahead, out = new THREE.Vector3()) {
       root.updateWorldMatrix(true, false)

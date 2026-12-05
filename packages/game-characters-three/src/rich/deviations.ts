@@ -41,6 +41,12 @@ export type PortDeviation = {
  */
 export const PORT_DEVIATIONS: readonly PortDeviation[] = [
   {
+    id: 'living-face-lips',
+    target: 'best-builder',
+    reason: 'A living face gets lips at the builder mouth (`BUILDER_MOUTH`), which the page drew only on the creatures: the body takes food and drink to a mouth that is there.',
+    decisionDate: '2026-12-05',
+  },
+  {
     id: 'spec-012-best-height-norm',
     target: 'best-builder',
     reason: 'Normalise root scale so skull top matches declared heightMetres (±1 cm) without rewriting literal port coordinates.',
