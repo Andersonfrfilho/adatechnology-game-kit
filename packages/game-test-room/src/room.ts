@@ -3058,6 +3058,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     holding: () => heldPiece !== null && !heldHands.busy,
     useHeld: (clip) => useItem(clip),
   })
+  const contentsRelease = createContentsRelease({ THREE, rootOf: (objectId) => entries.get(objectId)?.so.root, boxesOf: (objectId) => renderer.shownBoxes(objectId), itemIdOf: (item) => catalogItemOf(item)?.id, spawn: (itemId, position) => void spawn(itemId, position) })
   const grabPiece = (objectId: string, piece: Piece, point: Vec3, hands?: CarryHands): boolean => {
     const kg = piece.mass
     const toolWeapon = entryOf(objectId)?.item?.weapon
@@ -3067,7 +3068,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       say(text)
       action('grab_refused', text, { objectId, data: { reason: verdict, massKg: Math.round(kg * 10) / 10, loadKg: Math.round(lift.load * 10) / 10, size: lift.size } })
       return false
-  const contentsRelease = createContentsRelease({ THREE, rootOf: (objectId) => entries.get(objectId)?.so.root, boxesOf: (objectId) => renderer.shownBoxes(objectId), itemIdOf: (item) => catalogItemOf(item)?.id, spawn: (itemId, position) => void spawn(itemId, position) })
     }
     // what the hand already carries goes into the bag (or, the bag full, is let go): never left hanging in the air where the hand was
     if (heldPiece && heldPiece !== piece && !(bagEnabled && bag.storeHeld().ok)) releaseHeld()
