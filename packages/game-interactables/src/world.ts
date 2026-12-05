@@ -1125,7 +1125,8 @@ export function createWorld(options: WorldOptions = {}): World {
       verb = sp < 0 ? label : label.slice(0, sp)
       object = sp < 0 ? vars.name : label.slice(sp + 1)
     }
-    const siblings = (o.spec.interactions ?? []).filter((other) => other.action.do === a.do && other.label === i.label)
+    // a breaker already says which circuit it is (`name`), so it needs no place
+    const siblings = a.do === 'toggle_breaker' ? [] : (o.spec.interactions ?? []).filter((other) => other.action.do === a.do && other.label === i.label)
     const place =
       a.do === 'toggle_burner'
         ? burnerPlaceText(burnerPlaces(o.spec.burners ?? []).get(a.burner), (word) => t(word))
