@@ -1067,10 +1067,10 @@
   ]
  },
  "household/bbq:high": {
-  "hash": "f6085920",
+  "hash": "5027ca05",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh fb8babb2",
+   "0/0 Mesh c280837d",
    "0/1 Mesh c1c0b569",
    "0/2 Group 6ad3c0fd",
    "0/2/0 Mesh 60b529fd",
@@ -1144,10 +1144,10 @@
   ]
  },
  "household/fireplace:high": {
-  "hash": "d219e991",
+  "hash": "55a45e86",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 347cba66",
+   "0/0 Mesh 5c69ea07",
    "0/1 Mesh a18ac382",
    "0/2 Mesh 9f104b5d"
   ]
@@ -1247,11 +1247,11 @@
   ]
  },
  "household/gourmet_counter:high": {
-  "hash": "a2d19142",
+  "hash": "f4ffdabc",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh e6d13af",
-   "0/1 Mesh 4c774bd9",
+   "0/1 Mesh 89e9a0ef",
    "0/2 Mesh fc997719",
    "0/3 Group 4fabcf7a",
    "0/3/0 Mesh f54df4fa",
@@ -1262,11 +1262,11 @@
   ]
  },
  "household/gourmet_counter_small:high": {
-  "hash": "4c6566cf",
+  "hash": "763fcd9",
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 5f2e3aa6",
-   "0/1 Mesh b7605eb0",
+   "0/1 Mesh f5cd43fa",
    "0/2 Mesh 4776c013",
    "0/3 Group 4f75e740",
    "0/3/0 Mesh f54df4fa",
@@ -2138,10 +2138,10 @@
   ]
  },
  "household/bbq:game": {
-  "hash": "42d20982",
+  "hash": "d6293c56",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 7fd7b5c2",
+   "0/0 Mesh 6430f592",
    "0/1 Group 81993faa",
    "0/1/0 Mesh f3c4534a"
   ]
@@ -2173,10 +2173,10 @@
   ]
  },
  "household/fireplace:game": {
-  "hash": "b337ffa",
+  "hash": "cdb773bb",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 22771d40"
+   "0/0 Mesh b5fe711d"
   ]
  },
  "household/outhouse:game": {
@@ -2264,10 +2264,10 @@
   ]
  },
  "household/gourmet_counter:game": {
-  "hash": "dc2f55ae",
+  "hash": "14f57b73",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh a7f85955",
+   "0/0 Mesh 5140d54",
    "0/1 Group f6df0d78",
    "0/1/0 Mesh 58fa83ed",
    "0/2 Group aebe39b4",
@@ -2275,10 +2275,10 @@
   ]
  },
  "household/gourmet_counter_small:game": {
-  "hash": "e0cdc6e4",
+  "hash": "70ad8799",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh d475e8dd",
+   "0/0 Mesh d47a6008",
    "0/1 Group e2a968ee",
    "0/1/0 Mesh 58fa83ed",
    "0/2 Group a98a100",

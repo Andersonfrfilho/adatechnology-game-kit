@@ -553,7 +553,7 @@
     },
     "household/bbq": {
       "draws": 8,
-      "triangles": 1788,
+      "triangles": 6624,
       "materials": 2
     },
     "household/clothesline": {
@@ -573,7 +573,7 @@
     },
     "household/fireplace": {
       "draws": 6,
-      "triangles": 1044,
+      "triangles": 8412,
       "materials": 3
     },
     "household/outhouse": {
@@ -623,12 +623,12 @@
     },
     "household/gourmet_counter": {
       "draws": 14,
-      "triangles": 1512,
+      "triangles": 7224,
       "materials": 3
     },
     "household/gourmet_counter_small": {
       "draws": 14,
-      "triangles": 1488,
+      "triangles": 4416,
       "materials": 3
     },
     "household/fountain": {
@@ -3468,7 +3468,7 @@
     },
     "houses/single_storey_a": {
       "draws": 245,
-      "triangles": 71970,
+      "triangles": 72000,
       "materials": 18
     },
     "houses/apartment_basic": {
@@ -3483,12 +3483,12 @@
     },
     "houses/mid_modern_single_storey": {
       "draws": 380,
-      "triangles": 95088,
+      "triangles": 95148,
       "materials": 17
     },
     "houses/apartment_modern": {
       "draws": 309,
-      "triangles": 46852,
+      "triangles": 46882,
       "materials": 16
     },
     "houses/market": {

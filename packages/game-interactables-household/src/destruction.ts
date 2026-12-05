@@ -24,8 +24,10 @@ const bin: TypeDestruction = { body: { material: 'plastic', joint: 'fused' }, pa
 const upholstery = { material: 'fabric', joint: 'glue' }
 /** The cage of a small concrete pole (the padrão's): 10 mm bars, 10 cm apart (`PartDestruction.reinforcement`). */
 const POLE_CAGE = { material: 'steel', spacing: 0.1, diameter: 0.01 }
-/** Solid fired-clay bricks (23 x 7.5 x 11 cm, the courses the barbecue and the fireplace are drawn in) laid in running bond on cement mortar. */
-const BRICKWORK = { size: [0.23, 0.075, 0.11] as [number, number, number], bond: 'running' as const, mortar: 'mortar' }
+/** The standard solid fired-clay brick (length, course height, width, metres): the unit of `brick_wall_plastered` of `game-destruction`, the one the barbecue and the fireplace are laid with. */
+export const BRICK_SIZE: readonly [number, number, number] = [0.23, 0.075, 0.11]
+/** Standard bricks laid in running bond on cement mortar. */
+const BRICKWORK = { size: [...BRICK_SIZE] as [number, number, number], bond: 'running' as const, mortar: 'mortar' }
 
 const gourmetMasonry: TypeDestruction = { body: { material: 'stone', joint: 'mortar' }, parts: [['door', door('mdf')], ['tap_handle', tap]] }
 

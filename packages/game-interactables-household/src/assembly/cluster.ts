@@ -102,15 +102,32 @@ interface ClusterParams {
   type: string
   statics: readonly RecordedPrimitive[]
   castWith?: CastWith
+  /** The unit the body is laid in (`PartDestruction.units.size`): a plain block no bigger than it is one unit, a piece of its own. */
+  unit?: readonly number[]
+}
+
+/** How much bigger than the unit a laid block may be (a brick stretched to close a course) and still be one unit. */
+const UNIT_STRETCH = 1.15
+
+/** Whether the primitive is one unit of the masonry (a brick, a closer cut from one): a plain block that fits inside the unit's size, in whatever way it lies. */
+function isUnitBlock(prim: RecordedPrimitive, unit: readonly number[]): boolean {
+  if (prim.fn !== 'box' || prim.key !== 'plain') return false
+  const side = [0, 1, 2].map((k) => prim.aabb[k + 3] - prim.aabb[k]).sort((a, b) => a - b)
+  const limit = [...unit].sort((a, b) => a - b)
+  return side.every((value, k) => value <= limit[k] * UNIT_STRETCH && value >= 0.01)
 }
 
 /**
  * Clusters the static primitives into at most the type's count of pieces: skins go with the panel they cover, collars with their stretch, specks with the nearest piece,
  * then the smallest join their neighbours.
  */
-export function clusterStatics({ type, statics, castWith }: ClusterParams): Cluster[] {
+export function clusterStatics({ type, statics, castWith, unit }: ClusterParams): Cluster[] {
   const max = MAX_PIECES[type] ?? DEFAULT_MAX_PIECES
-  let pieces: Cluster[] = statics.map((p, i) => ({ indices: [i], box: p.aabb.slice(), vol: p.vol, keys: new Set([p.key]), area: { [p.key]: p.vol } }))
+  const clusterOf = (p: RecordedPrimitive, i: number): Cluster => ({ indices: [i], box: p.aabb.slice(), vol: p.vol, keys: new Set([p.key]), area: { [p.key]: p.vol } })
+  // masonry: every brick is a piece of its own, laid as the wall is, never merged into a slab of many
+  const units = unit ? statics.flatMap((p, i) => (isUnitBlock(p, unit) ? [clusterOf(p, i)] : [])) : []
+  const laid = new Set(units.map((cluster) => cluster.indices[0]))
+  let pieces: Cluster[] = statics.flatMap((p, i) => (laid.has(i) ? [] : [clusterOf(p, i)]))
   const join = (host: Cluster, piece: Cluster) => {
     merge(host, piece)
     pieces = pieces.filter((q) => q !== piece)
@@ -141,5 +158,5 @@ export function clusterStatics({ type, statics, castWith }: ClusterParams): Clus
     const small = (candidates.length ? candidates : pieces).reduce((m, p) => (boxVolume(p.box) < boxVolume(m.box) ? p : m))
     if (!absorb(small)) break
   }
-  return pieces.sort((a, b) => boxVolume(b.box) - boxVolume(a.box))
+  return [...pieces, ...units].sort((a, b) => boxVolume(b.box) - boxVolume(a.box))
 }

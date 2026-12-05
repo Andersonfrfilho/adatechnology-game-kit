@@ -165,7 +165,7 @@ export function fireplace(c: Ctx): void {
   masonry(ow, hearthY, zw, hw, mantelY, zs)
   // firebox: back wall and lining in dark brick, floor, smoke shelf under the lintel
   const lin = 0x6f4c3c
-  c.b('plain', -ow, hearthY, zw, ow, openTop, zw + 0.1, shade(lin, 0.9)) // back wall of the firebox
+  bricks(c, -ow, hearthY, zw, ow, openTop, zw + 0.1, shade(lin, 0.9)) // back wall of the firebox
   c.b('plain', -ow, hearthY, zw + 0.1, -ow + 0.04, openTop, zs, lin) // inner side faces
   c.b('plain', ow - 0.04, hearthY, zw + 0.1, ow, openTop, zs, lin)
   c.b('plain', -ow + 0.04, hearthY, zw + 0.1, ow - 0.04, hearthY + 0.03, zs, shade(lin, 0.75)) // firebox floor, raised
@@ -202,7 +202,7 @@ export function fireplace(c: Ctx): void {
   c.add('fuels', { id: 'wood', kind: 'wood', capacity: 12, level: 12 })
   const bed: Vec3 = [0, round3(gy + 0.2), round3(fz)]
   c.add('burners', { id: 'fire', pos: bed, fuel: 'wood', rate: 0.0007, needsIgnition: true })
-  c.add('emitters', { id: 'fire_flame', kind: 'fire', pos: bed, dir: [0, 1, 0], source: 'fire', size: 0.4 })
+  c.add('emitters', { id: 'fire_flame', kind: 'fire', pos: [0, round3(gy + 0.04), round3(fz)], dir: [0, 1, 0], source: 'fire', size: 0.4 })
   c.add('emitters', { id: 'fire_smoke', kind: 'smoke', pos: [0, round3(chimneyTop + 0.02), round3(zw + 0.2)], dir: [0, 1, 0], source: 'fire', size: 0.35 })
   c.interact('ignite_fire', [0, round3(gy + 0.2), round3(zs + 0.1)], { do: 'ignite', burner: 'fire' }, 'prompt.fireplace_ignite', 1.8)
   c.interact('toggle_fire', [0.3, round3(gy + 0.35), round3(zs + 0.1)], { do: 'toggle_burner', burner: 'fire' }, 'prompt.fireplace', 1.8)

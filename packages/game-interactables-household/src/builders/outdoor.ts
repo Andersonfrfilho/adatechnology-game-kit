@@ -2,20 +2,55 @@ import type { Vec3 } from '@adatechnology/game-interactables'
 import type { Ctx } from '../ctx'
 import { HANDLE, hingedDoor } from '../parts'
 import { drawPieces, garment, pegs, type GarmentKind } from '../garments'
+import { BRICK_SIZE } from '../destruction'
 import { mix, round3, shade } from '../util'
 
-/** Brick courses between two corners: alternating relief so mortar lines read from afar. */
-export function bricks(c: Ctx, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: number, mortar = 0xcfc7b8): void {
-  const ch = 0.075
-  c.b('plain', x0 + 0.007, y0, z0 + 0.007, x1 - 0.007, y1, z1 - 0.007, mortar) // mortar core, recessed behind the brick faces
-  const n = Math.max(1, Math.round((y1 - y0) / ch))
-  const h = (y1 - y0) / n
-  for (let i = 0; i < n; i++) {
-    const inset = i % 2 ? 0.003 : 0
-    const col = shade(color, 0.94 + ((i * 7) % 5) * 0.025)
-    const ya = y0 + i * h + 0.003
-    const yb = y0 + (i + 1) * h - 0.003
-    c.b('plain', x0 + inset, ya, z0 + inset, x1 - inset, yb, z1 - inset, col)
+/** Gap between two bricks, metres: the mortar joint the drawing leaves between the faces (half of it on each brick). */
+const JOINT = 0.006
+/** A closer shorter than this is not cut: the brick before it is laid that much longer. */
+const MIN_CLOSER = 0.03
+/** Tallest course, as a share of the brick's height: a box taller than that is laid in thinner courses. */
+const COURSE_STRETCH = 1.15
+
+/** Where bricks of `pitch` start along `length`: whole bricks from `first` (a half brick offsets the course), the last one cut to close, never a sliver. */
+function layout(length: number, pitch: number, first: number): Array<[number, number]> {
+  const runs: Array<[number, number]> = []
+  let at = 0
+  let size = Math.min(first, length)
+  while (at < length - 1e-9) {
+    const left = length - at
+    const run = left - size < MIN_CLOSER ? left : size
+    runs.push([at, run])
+    at += run
+    size = pitch
+  }
+  return runs
+}
+
+/**
+ * The standard brick (`BRICK_SIZE`) laid between two corners in running bond: courses of one brick's height, bricks one length long along the longer side and one width
+ * across it, a half brick offsetting every other course, closers cut at the ends. Each brick is its own block, so the object's pieces are bricks.
+ */
+export function bricks(c: Ctx, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: number): void {
+  const [length, courseHeight, width] = BRICK_SIZE
+  const courses = Math.max(1, Math.ceil((y1 - y0) / (courseHeight * COURSE_STRETCH) - 1e-9))
+  const rise = (y1 - y0) / courses
+  const alongX = x1 - x0 >= z1 - z0
+  const [a0, a1, b0, b1] = alongX ? [x0, x1, z0, z1] : [z0, z1, x0, x1]
+  const across = layout(b1 - b0, width, width)
+  const half = JOINT / 2
+  for (let course = 0; course < courses; course++) {
+    const lengthwise = layout(a1 - a0, length, course % 2 ? length / 2 : length)
+    for (const [bAt, bSize] of across) {
+      for (const [aAt, aSize] of lengthwise) {
+        const shadeOf = shade(color, 0.94 + (((course * 7 + Math.round(aAt * 100) + Math.round(bAt * 100)) % 5) * 0.025))
+        const ya = y0 + course * rise + half
+        const yb = y0 + (course + 1) * rise - half
+        const [pa0, pa1, pb0, pb1] = [a0 + aAt + half, a0 + aAt + aSize - half, b0 + bAt + half, b0 + bAt + bSize - half]
+        if (alongX) c.b('plain', pa0, ya, pb0, pa1, yb, pb1, shadeOf)
+        else c.b('plain', pb0, ya, pa0, pb1, yb, pa1, shadeOf)
+      }
+    }
   }
 }
 

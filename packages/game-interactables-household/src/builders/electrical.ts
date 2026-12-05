@@ -1,5 +1,6 @@
 import type { Vec3 } from '@adatechnology/game-interactables'
 import type { Ctx } from '../ctx'
+import { laundryDrum } from './drum'
 import { HANDLE, hingedDoor, plugged, shell } from '../parts'
 import { round3, shade } from '../util'
 
@@ -280,9 +281,7 @@ export function washingMachine(c: Ctx): void {
   c.b('plain', -hw + 0.02, cy - o, zf - 0.03, -o, cy + o, zf, body)
   c.b('plain', o, cy - o, zf - 0.03, hw - 0.02, cy + o, zf, body)
   // drum seen through the opening
-  c.rod('plain', 'z', 0, cy, zf - 0.26, R + 0.005, 0.5, 0x2a2c30)
-  c.rod('metal', 'z', 0, cy, zf - 0.035, R + 0.02, 0.02, 0xb4b8bc)
-  c.rod('plain', 'z', 0, cy, zf - 0.026, R - 0.01, 0.02, 0x1c1e22)
+  laundryDrum(c, { x: 0, y: cy, frontZ: zf - 0.025, radius: R, depth: 0.48, color: 0xb4b8bc })
   // control strip: soap drawer, display and dial
   c.b('plain', -hw + 0.04, h - 0.1, zf, -hw + 0.18, h - 0.04, zf + 0.004, 0xdcdfe0)
   c.b('plain', hw - 0.2, h - 0.085, zf, hw - 0.12, h - 0.055, zf + 0.004, 0x0c1a10)

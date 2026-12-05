@@ -58,7 +58,7 @@ export function assembleHouseholdType({ household, type, castWith = castWithMemb
   // what the type fixes where it is laid standing on the floor (a pole, a mast) is set in the ground: the pieces at its foot are anchored, the rest stands on them
   const planted = def?.fixed === true && def.y <= 0
   if (planted) layInStretches(recorder.statics)
-  const clusters = clusterStatics({ type, statics: recorder.statics, castWith })
+  const clusters = clusterStatics({ type, statics: recorder.statics, castWith, ...(spec.destruction?.units ? { unit: spec.destruction.units.size } : {}) })
   const unique = createIds()
   const partIds = partIdsOf(spec, unique)
   const pieces = bodyPiecesOf({ type, spec, clusters, statics: recorder.statics, unique })

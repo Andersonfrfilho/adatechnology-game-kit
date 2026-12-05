@@ -460,7 +460,7 @@
     "y": 0,
     "solid": true,
     "pushable": true,
-    "massKg": 400
+    "massKg": 1400
   },
   {
     "id": "clothesline",
