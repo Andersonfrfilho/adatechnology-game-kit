@@ -1463,6 +1463,146 @@
    }
   ]
  },
+ "leopardo:lite": {
+  "triangles": 26796,
+  "drawCalls": 4,
+  "classes": {
+   "trim": {
+    "vertices": 41044,
+    "indices": 58770,
+    "hash": "5c2e0d0c"
+   },
+   "metal": {
+    "vertices": 16920,
+    "indices": 19476,
+    "hash": "8e22549b"
+   },
+   "glass": {
+    "vertices": 192,
+    "indices": 288,
+    "hash": "71400025"
+   },
+   "light": {
+    "vertices": 498,
+    "indices": 1854,
+    "hash": "b3a7404c"
+   }
+  },
+  "damageables": [
+   {
+    "material": "glass",
+    "zone": "vidros_f",
+    "part": "windshield",
+    "side": "center",
+    "min": [
+     -0.66,
+     1.3962,
+     -0.012
+    ],
+    "max": [
+     0.89,
+     2.6612,
+     1.238
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "vidros_t",
+    "part": "window",
+    "side": "center",
+    "min": [
+     -0.65,
+     2.3862,
+     -1.282
+    ],
+    "max": [
+     -0.45,
+     2.5362,
+     -1.182
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "farol_d",
+    "part": "headlight",
+    "side": "right",
+    "min": [
+     -1.4138,
+     1.3544,
+     1.734
+    ],
+    "max": [
+     -1.1843,
+     1.5848,
+     1.8614
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "lanterna_d",
+    "part": "taillight",
+    "side": "right",
+    "min": [
+     -1.3814,
+     1.2998,
+     -4.863
+    ],
+    "max": [
+     -1.1186,
+     1.4626,
+     -4.7545
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "farol_e",
+    "part": "headlight",
+    "side": "left",
+    "min": [
+     1.1862,
+     1.3544,
+     1.734
+    ],
+    "max": [
+     1.4157,
+     1.5848,
+     1.8614
+    ]
+   },
+   {
+    "material": "glass",
+    "zone": "lanterna_e",
+    "part": "taillight",
+    "side": "left",
+    "min": [
+     1.1186,
+     1.2998,
+     -4.863
+    ],
+    "max": [
+     1.3814,
+     1.4626,
+     -4.7545
+    ]
+   },
+   {
+    "material": "metal",
+    "zone": "tampa_motor",
+    "part": "hood",
+    "side": "center",
+    "min": [
+     -1.3,
+     1.2112,
+     -4.682
+    ],
+    "max": [
+     1.3,
+     1.8112,
+     -3.282
+    ]
+   }
+  ]
+ },
  "suv:lite": {
   "triangles": 18829,
   "drawCalls": 6,

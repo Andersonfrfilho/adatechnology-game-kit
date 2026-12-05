@@ -41,9 +41,13 @@ const ORIGINAL = golden as unknown as Record<string, VehicleGolden>;
  * Third round, the owner's review of the sedan (2026-12-03): the wheel well's lining lies on the arch's wall (it sat 4 cm behind it, and the well
  * showed the body's paint), a strut tower stands on the arch's crown, a crease rises out of the panel instead of lying 2 mm over it, and a parked
  * wiper lies at the foot of the windshield. The models it changes, all of them already in this set, are recorded the same way.
+ *
+ * Fourth round, same review (2026-12-04): a hood's opening has a dark flange under its gap (`makeHood`), so a look down the gap ends on it and not
+ * in the engine bay. The beetle's hood is one: it is recorded the same way.
  */
 export const DOOR_GLASS_FIXES: ReadonlySet<string> = new Set([
   "ambulance",
+  "beetle",
   "boxy_hatch",
   "cargo_van",
   "classic_six_sedan",

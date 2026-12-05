@@ -63,7 +63,9 @@ const Z_FIGHTING_FIXES: ReadonlySet<string> = new Set(['hatch', 'seda', 'picape'
 // Owner's review of the sedan (2026-12-03): the wheel well's lining follows the arch's wall and its rounded edge (it was a cylinder 4 cm behind the
 // wall, and the well showed the body's paint): 480 triangles more on every model with arches cut in its shell, so the pickup's, the bus's and the
 // van's triangles and fused classes are recorded the same way.
-const DOOR_GLASS_FIXES: ReadonlySet<string> = new Set(['hatch', 'seda', 'suv', 'picape', 'onibus', 'van'])
+// Owner's review of the sedan (2026-12-04): a hood's opening has a dark flange round it under the gap (`makeHood`), so a look down the gap ends on it,
+// not in the engine bay: the tank's engine deck is such a hood, 168 triangles more in its fused trim, recorded the same way.
+const DOOR_GLASS_FIXES: ReadonlySet<string> = new Set(['hatch', 'seda', 'suv', 'picape', 'onibus', 'van', 'leopardo'])
 const AFTER_DOOR_GLASS = doorGlass as unknown as Record<string, { classes?: Record<string, unknown>; damageables?: unknown[]; triangles?: number; drawCalls?: number }>
 const RECORD_DOOR_GLASS = process.env.UPDATE_DOOR_GLASS === '1'
 const recorded: Record<string, { classes?: Record<string, unknown>; damageables?: unknown[]; triangles?: number; drawCalls?: number }> = {}
