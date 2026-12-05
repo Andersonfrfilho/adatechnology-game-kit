@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { HANDS_TIMING } from '@adatechnology/game-player'
+import { HANDS_TIMING, ITEM_GRIP } from '@adatechnology/game-player'
+import { HAND_FIST } from '@adatechnology/game-contracts'
 import type { HandPose } from '@adatechnology/game-contracts'
 import { createArsenal } from '@adatechnology/game-weapons'
 
@@ -63,11 +64,12 @@ describe('taking a thing with a weapon in the hands, seen step by step (owner, 2
     expect(taken()).toBe(1)
     expect(held.busy).toBe(false)
     frame(HANDS_TIMING.lift)
-    // held: the bottle's middle is under the palm by a palm and its radius, wherever the hand is
+    // held: the bottle's middle is where the curled fingers draw their circle: ahead of the palm by the wrapped share of the fist hollow, and a palm and its radius deep at least
     const palm = held.targets?.L
     const bottle = held.item
     expect(palm && bottle).toBeTruthy()
-    expect(distance(palm!.position, bottle!.position)).toBeCloseTo(0.011 + 0.035, 3)
+    const wrapped = ((held.targets?.gripL ?? 0) - ITEM_GRIP.open) / (ITEM_GRIP.closed - ITEM_GRIP.open)
+    expect(distance(palm!.position, bottle!.position)).toBeCloseTo(Math.hypot(HAND_FIST.along * wrapped, Math.max(ITEM_GRIP.palm + 0.035, HAND_FIST.depth * wrapped)), 3)
     expect(held.targets?.gripL).toBeGreaterThan(0.7)
     // let go: the rifle stays on its sling
     held.end()

@@ -11,6 +11,13 @@ import type { Vec3 } from './destruction'
  */
 export const HAND_PALM = { halfThickness: 0.017, fromWrist: 0.042 } as const
 
+/**
+ * The hollow of a hand closed on a bar, metres, in the frame of a `HandPose` (+x along the fingers, -y out of the palm): the middle of the circle the curled fingers draw (measured on
+ * the body's own fingers closed to the grip of a held thing, `ITEM_GRIP.closed` of game-player). A bar held in the fist (a bucket's bail, a pan's handle, a glass's stem) lies along z
+ * through this point, and a round thing wrapped by the fingers sits that far along them: never in the palm itself, where the forearm and the wrist cut through it.
+ */
+export const HAND_FIST = { along: 0.026, depth: 0.033 } as const
+
 export interface HandPose {
   position: Vec3
   /** Unit quaternion `[x, y, z, w]`, hand-local to world. */
@@ -93,3 +100,9 @@ export const FIRST_PERSON_LAYER = 9
  * hanging (`gripOnHandle` of game-player). The model that draws the thing sets it; the host finds it in the drawing.
  */
 export const CARRY_HANDLE_TAG = 'carryHandle'
+
+/**
+ * The `userData` flag of the part of a drawn thing a hand holds it by without it hanging (a frying pan's handle, a wine glass's stem): the fist closes on that bar and the rest of the
+ * thing is held out from it. The model that draws the thing sets it; the host finds it in the drawing.
+ */
+export const HOLD_PART_TAG = 'holdPart'

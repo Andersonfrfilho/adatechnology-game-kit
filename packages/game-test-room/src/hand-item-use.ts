@@ -8,6 +8,8 @@ import type { HandPose, HandTargets, ModuleItemUse } from '@adatechnology/game-c
 import type { ItemUsePlayer } from '@adatechnology/game-fluids'
 import { createHandUse } from '@adatechnology/game-items'
 import type { HandUseBody, HandUseDef, HandUseEvent } from '@adatechnology/game-items'
+import { handPoseOnItem, itemPoseInHand } from '@adatechnology/game-player'
+import type { ItemGrip, Pose } from '@adatechnology/game-player'
 
 import type { TestRoomItem } from './types'
 
@@ -63,37 +65,41 @@ export const handUseEffectText = (use: ModuleItemUse, t: Translate): string => {
 /** The other hand beside the one that holds the item, in the item's frame (metres): soap between the palms, a dressing held on the forearm. */
 const OTHER_HAND: readonly [number, number, number] = [-0.09, 0, 0.02]
 
-/** Where a use sends the hands (`usedPoseTargets`): the place and turn of the thing in the hand that holds it, which arms take part and which hand holds it. */
+/** Where a use sends the hands (`usedPoseTargets`): the place and turn of the thing the use takes (its middle, as the use's pose has it), the grip it is held by, which arms take part and which hand holds it. */
 export type UsedPose = {
   readonly position: { readonly x: number; readonly y: number; readonly z: number }
-  readonly grip: { readonly x: number; readonly y: number; readonly z: number; readonly w: number }
+  /** The thing's turn at that place. */
+  readonly turn: { readonly x: number; readonly y: number; readonly z: number; readonly w: number }
+  /** How the hand holds the thing (`gripOfItem` of game-player): the palm goes where this puts the thing at `position`, never at the thing's middle. */
+  readonly grip: ItemGrip
   readonly body: HandUseBody | undefined
   readonly hand: 'R' | 'L'
 }
 
 /**
- * Where the hands go for an item being used before the eye: the hand that holds it at the place the use's pose takes the item, and with `two_hands` the other one beside it,
- * on the other side of the item (the mirror image for a left hand).
+ * Where the hands go for an item being used before the eye: the hand that holds it on the grip that puts the item at the place the use's pose takes it (`handPoseOnItem`), and with
+ * `two_hands` the other one beside it, on the other side of the item (the mirror image for a left hand).
  */
-export const usedPoseTargets = ({ position, grip, body, hand }: UsedPose): HandTargets => {
-  const quaternion: [number, number, number, number] = [grip.x, grip.y, grip.z, grip.w]
-  const holding = { position: [position.x, position.y, position.z] as [number, number, number], quaternion }
-  if (body !== 'two_hands') return hand === 'R' ? { R: holding, grip: 1 } : { L: holding, gripL: 1 }
+export const usedPoseTargets = ({ position, turn, grip, body, hand }: UsedPose): HandTargets => {
+  const item: Pose = { position: [position.x, position.y, position.z], quaternion: [turn.x, turn.y, turn.z, turn.w] }
+  const holding = handPoseOnItem(item, grip)
+  const holdingPose = { position: [...holding.position] as [number, number, number], quaternion: [...holding.quaternion] as [number, number, number, number] }
+  if (body !== 'two_hands') return hand === 'R' ? { R: holdingPose, grip: grip.grip } : { L: holdingPose, gripL: grip.grip }
   const across = hand === 'R' ? OTHER_HAND[0] : -OTHER_HAND[0]
-  // the other hand's offset turned by the grip: q v q* written out, so no three.js object is needed
-  const { x: qx, y: qy, z: qz, w: qw } = grip
+  // the other hand's offset turned by the item's turn: q v q* written out, so no three.js object is needed
+  const { x: qx, y: qy, z: qz, w: qw } = turn
   const [vx, vy, vz] = [across, OTHER_HAND[1], OTHER_HAND[2]]
   const tx = 2 * (qy * vz - qz * vy)
   const ty = 2 * (qz * vx - qx * vz)
   const tz = 2 * (qx * vy - qy * vx)
   const side: [number, number, number] = [position.x + vx + qw * tx + (qy * tz - qz * ty), position.y + vy + qw * ty + (qz * tx - qx * tz), position.z + vz + qw * tz + (qx * ty - qy * tx)]
-  const other = { position: side, quaternion }
-  return hand === 'R' ? { R: holding, L: other, grip: 1, gripL: 0.6 } : { L: holding, R: other, gripL: 1, grip: 0.6 }
+  const other = { position: side, quaternion: holdingPose.quaternion }
+  return hand === 'R' ? { R: holdingPose, L: other, grip: grip.grip, gripL: 0.6 } : { L: holdingPose, R: other, gripL: grip.grip, grip: 0.6 }
 }
 
 /** `usedPoseTargets` with the item where it is drawn now (`root`): the off hand's thing, which rides the use's pose itself. */
-export const usedItemTargets = (root: THREE_NS.Object3D, grip: THREE_NS.Quaternion, body: HandUseBody | undefined, hand: 'R' | 'L' = 'R'): HandTargets =>
-  usedPoseTargets({ position: root.getWorldPosition(root.position.clone()), grip, body, hand })
+export const usedItemTargets = (root: THREE_NS.Object3D, grip: ItemGrip, body: HandUseBody | undefined, hand: 'R' | 'L' = 'R'): HandTargets =>
+  usedPoseTargets({ position: root.getWorldPosition(root.position.clone()), turn: root.quaternion, grip, body, hand })
 
 /** How far the fingers close with nothing in the hand (0 open, 1 a fist): a cup that holds water. */
 const CUPPED_GRIP = 0.35
@@ -162,4 +168,16 @@ export const inEyeFrame = (point: readonly [number, number, number], eye: readon
   const cos = Math.cos(yaw)
   const sin = Math.sin(yaw)
   return [dx * cos - dz * sin, point[1] - eye[1], dx * sin + dz * cos]
+}
+
+/**
+ * The thing used rides the hand where the arm took it (`reached`, world space): its middle in the grip of that hand, so it never leaves the palm when the arm or the wrist could not
+ * follow the use's pose. `local` is the thing's middle in its own frame (metres from `root`'s origin); `root` is written.
+ */
+export const seatInReachedHand = (root: THREE_NS.Object3D, local: THREE_NS.Vector3, reached: HandPose, grip: ItemGrip): void => {
+  const seated = itemPoseInHand({ position: reached.position, quaternion: reached.quaternion }, grip)
+  root.quaternion.set(seated.quaternion[0], seated.quaternion[1], seated.quaternion[2], seated.quaternion[3])
+  const offset = local.clone().applyQuaternion(root.quaternion)
+  root.position.set(seated.position[0] - offset.x, seated.position[1] - offset.y, seated.position[2] - offset.z)
+  root.updateMatrixWorld(true)
 }

@@ -4,13 +4,15 @@
  * of the hand, the thumb at -z for a right hand and +z for a left one. The thing's longest side runs through the fist along the thumb (a bottle stands up in a hand held thumb up),
  * its thinnest side across the palm (the palm lies on its broad face), and its middle sits a palm's thickness plus half that side under the middle of the palm.
  */
+import { HAND_FIST, HAND_PALM } from '@adatechnology/game-contracts'
+
 import type { BodyHand } from './hands'
 import { composePose, poseHolding, quaternionOfBasis } from './hand-math'
 import type { Pose, Vec3Tuple } from './hand-math'
 
 export const ITEM_GRIP = {
   /** Half the thickness of a palm (m): what lies between the middle of the palm and the thing. */
-  palm: 0.011,
+  palm: HAND_PALM.halfThickness,
   /** The closure of the fingers (0 open, 1 a fist) on a thing this thick (m) or thinner. */
   fistAt: 0.03,
   closed: 0.95,
@@ -28,6 +30,8 @@ export interface ItemGrip {
   readonly grip: number
   /** The hand holds it by a carry handle (a bucket's bail) and it hangs under the hand, upright: carried with the arm down at the side, not in front of the chest. */
   readonly hanging?: boolean
+  /** The hand holds it by a bar (a pan's handle, a glass's stem) and carries it as it stands in the world, facing the way the body does: the hand turns to the grip, not the grip to the hand. */
+  readonly carriedUpright?: boolean
 }
 
 const AXES: readonly Vec3Tuple[] = [
@@ -39,25 +43,63 @@ const AXES: readonly Vec3Tuple[] = [
 const cross = (a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const scaled = (v: Vec3Tuple, k: number): Vec3Tuple => [v[0] * k, v[1] * k, v[2] * k]
 
+/** A bar of a thing a fist closes on: where its middle is in the thing's own frame (metres from the thing's middle) and the way it runs there (a unit vector, the thing's own axes). */
+export type GripBar = { readonly center: readonly number[]; readonly direction: readonly number[] }
+
+const dot = (a: Vec3Tuple, b: Vec3Tuple): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const unit = (v: readonly number[]): Vec3Tuple => {
+  const length = Math.hypot(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0) || 1
+  return [(v[0] ?? 0) / length, (v[1] ?? 0) / length, (v[2] ?? 0) / length]
+}
+
+/**
+ * The grip of a fist on a bar of a thing: the bar lies through the hollow of the closed fingers (`HAND_FIST`) across the hand (along z, so the fingers curl round it), and the rest of
+ * the thing is held out from it on the side it lies (toward the thumb, whichever the hand). With `hangs` (a bail) the thing's up goes along the way back up the fingers, so the fist carried
+ * with the fingers down has it hang upright under it; otherwise (a pan's handle, a glass's stem) its up goes up the thumb when the bar runs along it, and out of the back of the hand otherwise.
+ */
+const gripOnBar = (bar: GripBar, hand: BodyHand, hangs: boolean): ItemGrip => {
+  const thumb: Vec3Tuple = hand === 'R' ? [0, 0, -1] : [0, 0, 1]
+  const center: Vec3Tuple = [bar.center[0] ?? 0, bar.center[1] ?? 0, bar.center[2] ?? 0]
+  const runs = unit(bar.direction)
+  // the bar's end that lies toward the rest of the thing goes toward the thumb
+  const side = dot(runs, scaled(center, -1)) >= 0 ? 1 : -1
+  const along = scaled(runs, side)
+  const alongInHand = scaled(thumb, 1)
+  // the thing's up, taken off the bar's direction (a bar along y has no up of its own: the thing's x stands for it)
+  const up: Vec3Tuple = Math.abs(dot(along, [0, 1, 0])) > 0.99 ? [1, 0, 0] : [0, 1, 0]
+  const across = unit([up[0] - dot(up, along) * along[0], up[1] - dot(up, along) * along[1], up[2] - dot(up, along) * along[2]])
+  const third = cross(along, across)
+  // where the thing's up goes in the hand: back up the fingers for a hanging thing, up the thumb for a bar along y (the glass stands up), out of the back of the hand otherwise
+  const upInHand: Vec3Tuple = hangs ? [-1, 0, 0] : Math.abs(dot(along, [0, 1, 0])) > 0.99 ? [1, 0, 0] : [0, 1, 0]
+  const thirdInHand = cross(alongInHand, upInHand)
+  const image = (axis: Vec3Tuple): Vec3Tuple => {
+    const a = dot(along, axis)
+    const b = dot(across, axis)
+    const c = dot(third, axis)
+    return [alongInHand[0] * a + upInHand[0] * b + thirdInHand[0] * c, alongInHand[1] * a + upInHand[1] * b + thirdInHand[1] * c, alongInHand[2] * a + upInHand[2] * b + thirdInHand[2] * c]
+  }
+  const quaternion = quaternionOfBasis(image([1, 0, 0]), image([0, 1, 0]), image([0, 0, 1]))
+  const centerInHand = composePose({ position: [0, 0, 0], quaternion }, { position: center, quaternion: [0, 0, 0, 1] }).position
+  const local: Pose = { position: [HAND_FIST.along - centerInHand[0], -HAND_FIST.depth - centerInHand[1], -centerInHand[2]], quaternion }
+  return { local, grip: ITEM_GRIP.closed, ...(hangs ? { hanging: true } : { carriedUpright: true }) }
+}
+
 /**
  * The grip of a hand on the carry handle of a thing (a bucket's bail, a jerrycan's or a toolbox's handle), `handle` the middle of the handle in the thing's own frame (metres from its
- * middle): the fist closes round the handle, the thing upright (its +y up, along the thumb) and hanging under the hand, its handle along the fingers.
+ * middle) and `direction` the way the bail runs (default the thing's x): the bail lies in the hollow of the closed fingers, across the hand, and the thing hangs from it upright.
  */
-export function gripOnHandle(handle: readonly number[], hand: BodyHand): ItemGrip {
-  // the thing's +y goes up the hand (-z of a right hand, the thumb side; +z of a left one), its +x along the fingers, +z the third axis of a right-handed frame
-  const up: Vec3Tuple = hand === 'R' ? [0, 0, -1] : [0, 0, 1]
-  const along: Vec3Tuple = [1, 0, 0]
-  const quaternion = quaternionOfBasis(along, up, cross(along, up))
-  const local: Pose = { position: [0, 0, 0], quaternion }
-  // the middle of the thing sits so that its handle is in the palm
-  const handleInHand = composePose(local, { position: [handle[0] ?? 0, handle[1] ?? 0, handle[2] ?? 0], quaternion: [0, 0, 0, 1] }).position
-  return { local: { position: [-handleInHand[0], -handleInHand[1] - ITEM_GRIP.palm, -handleInHand[2]], quaternion }, grip: ITEM_GRIP.closed, hanging: true }
+export function gripOnHandle(handle: readonly number[], hand: BodyHand, direction: readonly number[] = [1, 0, 0]): ItemGrip {
+  return gripOnBar({ center: handle, direction }, hand, true)
 }
 
 /** How a thing is held besides its size: by its carry handle, or upright (a thing that stands on its base: a cup, a bottle, a jar, `standsUpright` of game-items). */
 export type ItemGripOptions = {
   /** The middle of its carry handle in its own frame (`gripOnHandle`). */
   readonly handle?: readonly number[] | null
+  /** The way the carry handle runs, a unit vector in the thing's own axes (default x, as a bucket's bail). */
+  readonly handleDirection?: readonly number[]
+  /** A bar the fist holds it by without it hanging (a pan's handle, a glass's stem): the rest of the thing is held out from it. */
+  readonly part?: GripBar | null
   /** It stands on its base: its own +y goes along the thumb (up in the hand), whatever its proportions; the thinner of its other sides goes across the palm. */
   readonly upright?: boolean
 }
@@ -80,7 +122,8 @@ const sidesInHand = (size: readonly number[], upright: boolean): [number, number
  */
 export function gripOfItem(size: readonly number[], hand: BodyHand, options?: ItemGripOptions | readonly number[] | null): ItemGrip {
   const given: ItemGripOptions = !options ? {} : isHandle(options) ? { handle: options } : options
-  if (given.handle) return gripOnHandle(given.handle, hand)
+  if (given.handle) return gripOnHandle(given.handle, hand, given.handleDirection ?? [1, 0, 0])
+  if (given.part) return gripOnBar(given.part, hand, false)
   const [longAxis, midAxis, thinAxis] = sidesInHand(size, given.upright === true)
   const long = { axis: longAxis, length: Math.max(0, size[longAxis] ?? 0) }
   const mid = { axis: midAxis, length: Math.max(0, size[midAxis] ?? 0) }
@@ -99,7 +142,9 @@ export function gripOfItem(size: readonly number[], hand: BodyHand, options?: It
   const depth = ITEM_GRIP.palm + thin.length / 2
   const across = (mid.length + thin.length) / 2
   const grip = Math.max(ITEM_GRIP.open, Math.min(ITEM_GRIP.closed, ITEM_GRIP.closed - ITEM_GRIP.openPerMetre * Math.max(0, across - ITEM_GRIP.fistAt)))
-  return { local: { position: scaled([0, -1, 0], depth), quaternion }, grip }
+  // fingers that close on it wrap it ahead of the palm, in the hollow of the fist, where the wrist and the sleeve are not; a thing the hand only lies under keeps the palm's middle
+  const wrapped = (grip - ITEM_GRIP.open) / (ITEM_GRIP.closed - ITEM_GRIP.open)
+  return { local: { position: [HAND_FIST.along * wrapped, -Math.max(depth, HAND_FIST.depth * wrapped), 0], quaternion }, grip }
 }
 
 const isHandle = (options: ItemGripOptions | readonly number[]): options is readonly number[] => Array.isArray(options)

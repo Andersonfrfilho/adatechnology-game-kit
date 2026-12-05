@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
+import { HAND_FIST } from '@adatechnology/game-contracts'
 import type { HandTargets } from '@adatechnology/game-contracts'
 
 import type { CameraMode, TestRoomItem } from '../src'
@@ -12,6 +13,9 @@ const PILLS: TestRoomItem = (() => {
   const { fluid: _fluid, seal: _seal, ...dry } = bottle
   return { ...dry, id: 'test_pills', name: 'test_pills', use: { clip: 'take_medicine', consumes: false, effect: { id: 'heal', params: { amount: 15 } } } }
 })()
+
+/** The farthest the palm sits from the middle of what it holds: the fist hollow across the palm (`HAND_FIST`) with a little room. */
+const HAND_REACH_OF_ITEM = Math.hypot(HAND_FIST.along, HAND_FIST.depth) + 0.02
 
 /**
  * Plays the use with a body whose arm brings its hand socket to the targets the room sends (`reach`), or (`reaches` false) one whose hand stays where it is, as an arm that
@@ -56,14 +60,15 @@ const missOf = (mode: CameraMode, reaches: boolean): { item: number; inHand: num
 describe('a use in the hand sends the hand to where its pose aims, and the item rides the hand, in both views (docs/checklist-ajustes.md §0 grupo B)', () => {
   it.each(['first', 'third'] as const)('in %s person the right hand goes to the pose point and the item comes with it', (mode) => {
     const miss = missOf(mode, true)
-    expect(miss.hand).toBeLessThan(0.03)
+    // the pose aims at the item's middle; the hand goes where its palm holds the item there, a fist hollow and a palm away (`HAND_FIST`)
     expect(miss.item).toBeLessThan(0.08)
+    expect(miss.hand).toBeLessThan(HAND_REACH_OF_ITEM)
     expect(miss.inHand).toBeLessThan(0.08)
   })
 
   it.each(['first', 'third'] as const)('in %s person, an arm that cannot follow the pose keeps the item in its hand: it never floats off to the pose point', (mode) => {
     const miss = missOf(mode, false)
-    expect(miss.hand).toBeLessThan(0.03)
+    expect(miss.hand).toBeLessThan(HAND_REACH_OF_ITEM)
     expect(miss.inHand).toBeLessThan(0.08)
   })
 })

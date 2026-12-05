@@ -4,7 +4,7 @@ import type { BlastOptions, DestructibleImpl, DestructibleSpec, DestructionEvent
 import { createAudioSink } from '@adatechnology/game-audio'
 import { DEFAULT_GROUND_LAYOUT, GROUND_BURST_MAX, GROUND_ID, createKitWorldSync, createLoading, physicsHostOf, probeOf } from '@adatechnology/game-kit-defaults/world'
 import { MIN_PIECE_MASS_KG, dragSoundKey, impactKey, impactSoundKeys, specFromObject3D } from '@adatechnology/game-destruction-three'
-import { bodyMass, FIRST_PERSON_LAYER, KNOCK_CHEST, KNOCK_DOWN_SPEED, knockOf, surfaceOfMaterial } from '@adatechnology/game-contracts'
+import { bodyMass, CARRY_HANDLE_TAG, FIRST_PERSON_LAYER, HOLD_PART_TAG, KNOCK_CHEST, KNOCK_DOWN_SPEED, knockOf, surfaceOfMaterial } from '@adatechnology/game-contracts'
 import type { ClipSample, ControlledHand, GaitId, SurfaceId } from '@adatechnology/game-contracts'
 import { blowOfTool, createBodySounds, createStrideCounter, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
@@ -13,7 +13,7 @@ import { canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, rea
 import { aimHandUse, HAND_USES, handUseForSide } from '@adatechnology/game-items'
 import { createUseHands, handsHudUses } from './use-hands'
 import { createTracers } from './tracers'
-import { createEmptyUseHands, createHandItemUse, usedPoseTargets, handUseEffectText, handUsesOf, inEyeFrame, type RoomUsePlayer } from './hand-item-use'
+import { createEmptyUseHands, createHandItemUse, seatInReachedHand, usedPoseTargets, handUseEffectText, handUsesOf, inEyeFrame, type RoomUsePlayer } from './hand-item-use'
 import { createHandToolEffects } from './hand-tool-use'
 import { createLeafLocks } from './leaf-locks'
 import { BODY_HEIGHT, KICK_HEIGHT, KICK_MASS, KICK_RESTITUTION, STEP_UP } from './walk-limits'
@@ -1588,6 +1588,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch, foam: roomItems.bodyFoam() })
     // a strike's clip carries the drawn hand (a punch with brass knuckles): the tool goes with it; read after the arms are drawn, never the last frame's hand
     if (lastHand.stance === 'hold') reseat(lastHand.targets, lent.drawnHand(firstPersonArms, 'R'))
+    if (heldHands.hand === 'R' || heldHands.hand === 'L') seatUsedItem(lent.drawnHand(firstPersonArms, heldHands.hand))
     firstPersonArms.root.traverse((node) => node.layers.set(FIRST_PERSON_LAYER))
   }
   const setCameraMode = (mode: CameraMode): void => {
@@ -1714,7 +1715,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const doorHand = doors.handTargets()
     // a thing used in the weapon hand (a drink) moves the arm by its own pose, and so does a use with nothing in the hands (water from the cupped hands)
     const used = useHands.work()
-    const carry = used && !heldPiece && !offHand.piece ? emptyUseHands(used, camera, player.yaw) : used && useHands.inView() ? (heldPiece ? usedPoseTargets({ position: useAt.position, grip: useAt.grip, body: used.body, hand: useHands.hand() }) : null) : heldHands.targets
+    const carry = used && !heldPiece && !offHand.piece ? emptyUseHands(used, camera, player.yaw) : used && useHands.inView() ? (heldPiece && heldHands.grip ? usedPoseTargets({ position: useAt.position, turn: useAt.target, grip: heldHands.grip, body: used.body, hand: useHands.hand() }) : null) : heldHands.targets
     // a control worked by hand (a button, a knob, a switch) puts the free hand on it over what the hands do already (CLAUDE.md §18)
     // the hand on a leaf is only the working one: the other keeps the weapon or the thing it holds
     const held = heldPiece ? (twistHand ?? carry) : (carry ?? lent.source?.() ?? null)
@@ -1729,9 +1730,17 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     avatar.reach(targets, reachView)
     // in third person the body's hands are the ones seen: the tool rigid in a hand the arm could not bring all the way goes with it, and the hands come to it again
     if (cameraMode === 'third' && avatar.reached && reseat(targets, avatar.reached('R'))) avatar.reach(lastHand.targets, reachView)
+    if ((cameraMode === 'third' || !firstPersonArms) && (heldHands.hand === 'R' || heldHands.hand === 'L')) seatUsedItem(avatar.reached?.(heldHands.hand) ?? null)
   }
   /** Tells the module where the drawn right hand is when its tool is what the hands hold, and takes its targets read again when the tool moved with the hand: true when they were. */
   const seated: { R: HandPose | null } = { R: null }
+  /** The thing in the hand (carried or used) rides the hand as drawn, in its grip: the arm may not take the hand where the carry or the use's pose asks. */
+  const seatUsedItem = (reached: HandPose | null): void => {
+    if (!reached || !heldPiece || !heldHands.grip || twisting) return
+    const using = useHands.work() !== null
+    if (using ? !useHands.inView() : !heldHands.item) return
+    seatInReachedHand(heldPiece.root, heldLocal, reached, heldHands.grip)
+  }
   const reseat = (targets: HandTargets | null, right: HandPose | null): boolean => {
     seated.R = right
     const again = !targets || push.active || heldPiece || useItemPlayer || doors.handTargets() ? undefined : lent.reseat(seated)
@@ -3052,9 +3061,11 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
     lift.measure(piece, heldLocal, heldSize)
     // a thing with a carry handle (a bucket) is taken by it and hangs from the hand
-    const handle = lift.handle(piece, heldLocal)
+    const handleBar = lift.bar(piece, heldLocal, CARRY_HANDLE_TAG)
+    const handle = handleBar?.center ?? null
+    const part = handleBar ? null : lift.bar(piece, heldLocal, HOLD_PART_TAG)
     // the weapons go off the hands, the hand reaches the thing and closes on it: only then is it held
-    heldHands.begin(hands ?? { massKg: kg, size: [heldSize.x, heldSize.y, heldSize.z] }, { size: [heldSize.x, heldSize.y, heldSize.z], handle, upright: entryOf(objectId)?.item?.upright === true, item: () => itemPoseOf(piece.root, heldLocal), taken: () => holdPiece(objectId, piece, point, hands) })
+    heldHands.begin(hands ?? { massKg: kg, size: [heldSize.x, heldSize.y, heldSize.z] }, { size: [heldSize.x, heldSize.y, heldSize.z], handle, ...(handleBar ? { handleDirection: handleBar.direction } : {}), part, upright: entryOf(objectId)?.item?.upright === true, item: () => itemPoseOf(piece.root, heldLocal), taken: () => holdPiece(objectId, piece, point, hands) })
     return true
   }
   const holdPiece = (objectId: string, piece: Piece, point: Vec3, hands?: CarryHands): void => {
@@ -3121,8 +3132,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       const use = useHands.work()?.pose() ?? null
       // a use moves the hand: where its pose takes the thing is where the hand is sent (`reachAvatar`), and the thing rides the hand as it is drawn, so it never
       // leaves the palm when the arm or the wrist cannot follow the pose (docs/checklist-ajustes.md §0 grupo B)
-      if (using) followHeldTarget({ THREE, hand: null, carried: null, use, isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera }, useAt)
-      followHeldTarget({ THREE, hand: hand ?? null, carried: using || (heldHands.hand === 'R' && !heldHands.hanging) ? null : (heldHands.item?.position ?? null), use, isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera }, { position: tmpV, target: targetQ, grip: gripQuat })
+      if (using) followHeldTarget({ THREE, hand: null, carried: null, use, isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera: useEye() }, useAt)
+      if (using && hand && avatar?.reached) {
+        tmpV.copy(useAt.position)
+        targetQ.copy(useAt.target)
+        gripQuat.copy(useAt.grip)
+      } else followHeldTarget({ THREE, hand: hand ?? null, carried: using || (heldHands.hand === 'R' && !heldHands.hanging) ? null : (heldHands.item?.position ?? null), use, isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera: useEye() }, { position: tmpV, target: targetQ, grip: gripQuat })
     }
     const pos = tmpV
     const k = placed ? 1 : Math.min(1, (useHands.work() ? 30 : 16) * dt)

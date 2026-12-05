@@ -78,6 +78,10 @@ export type TakeRequest = {
   readonly size: readonly [number, number, number]
   /** The middle of its carry handle in its own frame, from its middle (metres): the hand takes it there and it hangs (`gripOnHandle` of game-player). */
   readonly handle?: readonly [number, number, number] | null
+  /** The way the carry handle runs, a unit vector in the thing's own axes (`PieceLift.bar`). */
+  readonly handleDirection?: readonly number[]
+  /** A bar the fist holds it by without it hanging (a pan's handle, a glass's stem). */
+  readonly part?: { readonly center: readonly number[]; readonly direction: readonly number[] } | null
   /** It stands on its base (`TestableItem.upright`): the hand carries it upright, its +y along the thumb. */
   readonly upright?: boolean
   readonly taken: () => void
@@ -121,6 +125,8 @@ export type HeldHands = {
   readonly item: Pose | null
   /** The thing is held by its carry handle and hangs from the hand (a bucket): it goes where `item` says in either hand, not at the hand's socket. */
   readonly hanging: boolean
+  /** How the hand holds the thing taken (`gripOfItem` of game-player), or null with none: a use of the thing puts its palm where this puts the thing at the use's place. */
+  readonly grip: ItemGrip | null
   /** Draws the carried thing on `layer` (the first-person layer in first person: framed with the arms that hold it), and back on the world's when the hands let go. */
   drawOn(root: THREE_NS.Object3D, layer: number): void
 }
@@ -239,6 +245,9 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
     get hanging() {
       return taking?.grip.hanging === true
     },
+    get grip() {
+      return taking?.grip ?? null
+    },
     begin(what, take) {
       if (plan) held.end()
       finishDraws()
@@ -249,7 +258,7 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
       const free = held.slots.filter((slot) => ![...away.values()].some((move) => move.slot === slot))
       const next = planHands({ hands, weapons: { R: weaponOf(now.R), L: weaponOf(now.L) }, slots: free, dominant: host.dominant?.() ?? 'R' })
       plan = next
-      taking = take ? { request: take, grip: gripOfItem(take.size, next.hand === 'L' ? 'L' : 'R', { handle: take.handle ?? null, upright: take.upright === true }), held: false, from: null } : null
+      taking = take ? { request: take, grip: gripOfItem(take.size, next.hand === 'L' ? 'L' : 'R', { handle: take.handle ?? null, ...(take.handleDirection !== undefined ? { handleDirection: take.handleDirection } : {}), part: take.part ?? null, upright: take.upright === true }), held: false, from: null } : null
       const timing = timingNow()
       timeline = createTakeTimeline(planTakeSequence(next, { ...(timing ? { timing } : {}), take: take !== undefined }))
       progress = null

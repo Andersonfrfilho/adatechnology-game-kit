@@ -139,7 +139,7 @@ export function createOffHand(deps: OffHandDeps): OffHand {
       return aimed ? this.take(aimed) : false
     },
     targets(base, use) {
-      if (use && piece && hand) return { ...(base ?? {}), ...usedItemTargets(piece.root, useGrip, use.body, hand) }
+      if (use && piece && hand && grip) return { ...(base ?? {}), ...usedItemTargets(piece.root, grip, use.body, hand) }
       const pose = piece && hand ? carryPose(hand) : null
       if (!pose || !hand) return base
       return hand === 'L' ? { ...(base ?? {}), L: pose, gripL: CARRY_GRIP, slideL: null } : { ...(base ?? {}), R: pose, grip: CARRY_GRIP }

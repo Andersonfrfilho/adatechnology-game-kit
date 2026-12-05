@@ -25,6 +25,10 @@ export interface PieceLift {
    */
   handle(piece: Measured, centre: THREE_NS.Vector3): [number, number, number] | null
   /**
+   * The bar a hand holds the piece by: the part its model flags with `tag` (`CARRY_HANDLE_TAG`, `HOLD_PART_TAG`), its middle from the piece's middle `centre` and the way it runs in the piece's own frame (a unit vector, its longest side); null when there is none.
+   */
+  bar(piece: Measured, centre: THREE_NS.Vector3, tag: string): { readonly center: [number, number, number]; readonly direction: [number, number, number] } | null
+  /**
    * The verdict of the hands on the piece, with the weight that rests on it: taking a chair from under a wardrobe takes the wardrobe too. A part taken off by hand (`byHand`)
    * is the size of a grip, and only its weight counts.
    */
@@ -33,6 +37,18 @@ export interface PieceLift {
   readonly size: readonly [number, number, number]
   /** The kilograms the last `verdict` found resting on the piece. */
   readonly load: number
+}
+
+/** The way a bar runs, a unit vector in the piece's frame: the longest side of its own box, turned as the part is (a handle set at 45 degrees runs along the diagonal). */
+const runsAlong = (part: THREE_NS.Object3D, extent: THREE_NS.Vector3): [number, number, number] => {
+  const geometry = (part as THREE_NS.Mesh).geometry as THREE_NS.BufferGeometry | undefined
+  geometry?.computeBoundingBox()
+  const own = geometry?.boundingBox ? geometry.boundingBox.getSize(extent.clone()) : extent
+  const axis = own.y > own.x && own.y >= own.z ? 1 : own.z > own.x ? 2 : 0
+  const elements = part.matrixWorld.elements
+  const column = [elements[axis * 4]!, elements[axis * 4 + 1]!, elements[axis * 4 + 2]!]
+  const length = Math.hypot(column[0]!, column[1]!, column[2]!) || 1
+  return [column[0]! / length, column[1]! / length, column[2]! / length]
 }
 
 export function createPieceLift(THREE: typeof THREE_NS, maxKg: number, loadOf: LoadOf = () => 0): PieceLift {
@@ -49,23 +65,27 @@ export function createPieceLift(THREE: typeof THREE_NS, maxKg: number, loadOf: L
     piece.root.quaternion.copy(saved)
     piece.root.updateMatrixWorld(true)
   }
-  const handle: PieceLift['handle'] = (piece, middle) => {
+  const bar: PieceLift['bar'] = (piece, middle, tag) => {
     let part: THREE_NS.Object3D | null = null
     piece.root.traverse((node) => {
-      if (!part && node.userData[CARRY_HANDLE_TAG] === true) part = node
+      if (!part && node.userData[tag] === true) part = node
     })
     if (!part) return null
     const saved = piece.root.quaternion.clone()
     piece.root.quaternion.identity()
     piece.root.updateMatrixWorld(true)
-    const at = new THREE.Box3().setFromObject(part).getCenter(new THREE.Vector3()).sub(piece.root.position).sub(middle)
+    const box = new THREE.Box3().setFromObject(part)
+    const at = box.getCenter(new THREE.Vector3()).sub(piece.root.position).sub(middle)
+    const direction = runsAlong(part, box.getSize(new THREE.Vector3()))
     piece.root.quaternion.copy(saved)
     piece.root.updateMatrixWorld(true)
-    return [at.x, at.y, at.z]
+    return { center: [at.x, at.y, at.z], direction }
   }
+  const handle: PieceLift['handle'] = (piece, middle) => bar(piece, middle, CARRY_HANDLE_TAG)?.center ?? null
   return {
     measure,
     handle,
+    bar,
     verdict(piece, byHand = false) {
       load = loadOf(piece.objectId)
       if (byHand) return piece.mass > maxKg ? 'too_heavy' : piece.mass + load > maxKg ? 'pinned' : 'ok'

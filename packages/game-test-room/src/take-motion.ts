@@ -4,7 +4,7 @@
  * game-player, so the thing is always where the palm is; both hands hold a big thing by its sides. Pure: the room says the shoulders and the thing; this says the targets.
  */
 import type { HandPose, HandTargets, ToolHand } from '@adatechnology/game-contracts'
-import { ITEM_GRIP, blendPoses, handPoseOnItem, itemPoseInHand, multiplyQuaternions } from '@adatechnology/game-player'
+import { ITEM_GRIP, blendPoses, conjugateQuaternion, handPoseOnItem, itemPoseInHand, multiplyQuaternions } from '@adatechnology/game-player'
 import type { ItemGrip, Pose } from '@adatechnology/game-player'
 
 import { bothHandsCarry, bothHandsOn, hangingCarryPose, oneHandCarryPose } from './carry-poses'
@@ -52,7 +52,9 @@ const oneHand = (params: TakeMotionParams, hand: ToolHand, grip: ItemGrip): Take
   const shoulder = params.shoulder(hand)
   if (!shoulder) return null
   // a thing held by its carry handle hangs at the side with the arm down; anything else is held low in front of the shoulder
-  const carried = grip.hanging ? hangingCarryPose(hand, shoulder, params.yaw) : oneHandCarryPose(hand, shoulder, params.yaw)
+  const base = grip.hanging ? hangingCarryPose(hand, shoulder, params.yaw) : oneHandCarryPose(hand, shoulder, params.yaw)
+  const facing: [number, number, number, number] = [0, Math.sin(params.yaw / 2), 0, Math.cos(params.yaw / 2)]
+  const carried = grip.carriedUpright ? { position: base.position, quaternion: multiplyQuaternions(facing, conjugateQuaternion(grip.local.quaternion)) } : base
   const rest = turned(carried, params.yaw, params.turn)
   const onItem = params.item ? handPoseOnItem(params.item, grip) : rest
   const { phase, progress } = params
