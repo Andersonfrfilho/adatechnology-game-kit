@@ -9,7 +9,7 @@ import { addFire, createFirePool, SMOKE_RISE_ABOVE_FIRE, SMOKE_RISE_PER_RADIUS, 
 import type { Fire } from './emitters/fire'
 import { GAME_EFFECTS } from './effects/catalog'
 import { createEffectPlayer } from './effects/player'
-import type { EffectPlayer, PlayOptions } from './effects/player'
+import type { EffectPlayer, EffectTrack, PlayOptions } from './effects/player'
 import type { EffectDef } from './effects/types'
 import { Enclosures } from './enclosures'
 import type { VfxEnclosure } from './enclosures'
@@ -220,6 +220,23 @@ const RING_CAPACITY = 16
 const SHOCK_CAPACITY = 16
 const AUTO_SEED = 0x2545f491
 
+/** A live place for a fire to follow: the fire reads x, y and z in turn every frame, and the thing's pose is asked once, on x (`null` leaves it where it was). */
+function followOf(track: EffectTrack): { readonly x: number; readonly y: number; readonly z: number } {
+  let point: readonly [number, number, number] = [0, 0, 0]
+  return {
+    get x() {
+      point = track()?.point ?? point
+      return point[0]
+    },
+    get y() {
+      return point[1]
+    },
+    get z() {
+      return point[2]
+    },
+  }
+}
+
 function resolveProfile(profile: VfxOptions['profile']): VfxProfile {
   if (profile === undefined) return PROFILES.medium
   return typeof profile === 'string' ? PROFILES[profile] : profile
@@ -354,6 +371,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
           ...(values?.smokeScale !== undefined ? { smokeScale: values.smokeScale } : {}),
           ...(values?.smokeHeat !== undefined ? { smokeHeat: values.smokeHeat } : {}),
           ...(values?.smokeColor !== undefined ? { color: hexToLinearRgb(values.smokeColor) } : {}),
+          ...(playOptions.track ? { follow: followOf(playOptions.track), fy: smokeOnly ? -(SMOKE_RISE_ABOVE_FIRE + radius * SMOKE_RISE_PER_RADIUS) : 0 } : {}),
         }, handle)
         return handle
       }

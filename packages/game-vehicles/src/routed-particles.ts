@@ -1,10 +1,12 @@
-/** Smoke, fire and dust puffs handed to the host's effects world instead of the kit's own sprites. */
+/** Smoke and dust puffs handed to the host's effects world instead of the kit's own sprites. */
 
 /** What `EffectSink.play` of `game-contracts` takes, as a structural type: this package does not depend on the contracts layer. */
 export interface ParticleEffectRequest {
   readonly effect: string
   readonly point: [number, number, number]
   readonly values: Readonly<Record<string, number>>
+  /** Where the thing the effect belongs to is now, asked every frame while it lives (a fire that rides on a vehicle). */
+  readonly track?: () => { readonly point: [number, number, number] } | null
 }
 
 /** The host's effects world as far as the puffs and 3D vehicle fire/explosions need it (`EffectSink` of `game-contracts` fits). */
@@ -13,7 +15,11 @@ export interface ParticleEffects {
   stop?(handle: unknown): void
 }
 
-export const ROUTED_PARTICLE_TYPES: Readonly<Record<string, string>> = { smoke: 'particle_puff', dust: 'particle_puff', fire: 'particle_glow' }
+/**
+ * What goes to the host as loose puffs: the tailpipe's gas and the dust. Fire and the smoke of a burning or hurt part are not here: they are the host's lasting 3D
+ * fire and smoke (`emitter-fires.ts`, `SustainedFires`), never a sprite per puff.
+ */
+export const ROUTED_PARTICLE_TYPES: Readonly<Record<string, string>> = { smoke: 'particle_puff', dust: 'particle_puff' }
 
 const PUFF_LOOKS: Readonly<Record<string, readonly [number, number]>> = {
   smokewhite: [0x9aa1a7, 0.42],
@@ -21,10 +27,8 @@ const PUFF_LOOKS: Readonly<Record<string, readonly [number, number]>> = {
   smokegray: [0x55595c, 0.5],
   smokesteam: [0xb6bcc1, 0.3],
   dust: [0x6e6658, 0.34],
-  fire: [0xffffff, 0.9],
 }
-const LIFE: Readonly<Record<string, number>> = { dust: 1.6, smoke: 2.8, fire: 0.7 }
-const FIRE_COLOR = 0xffa530
+const LIFE: Readonly<Record<string, number>> = { dust: 1.6, smoke: 2.8 }
 const SMOKE_START_SCALE = 0.18
 
 export interface RoutedParticleInput {
@@ -50,8 +54,7 @@ export function routedParticleRequest(input: RoutedParticleInput): ParticleEffec
   const look = PUFF_LOOKS[type + (input.variant ?? '')] ?? PUFF_LOOKS[type] ?? PUFF_LOOKS.smokewhite!
   const life = input.life ?? LIFE[type] ?? 99
   const size = (input.size ?? 1) * (input.grow ?? 1)
-  const isFire = type === 'fire'
-  const growth = input.growth ?? (isFire ? 1 : (SMOKE_START_SCALE + 1.5 * (1 - Math.exp(-life * 1.1)) + life * 0.12) / SMOKE_START_SCALE)
+  const growth = input.growth ?? ((SMOKE_START_SCALE + 1.5 * (1 - Math.exp(-life * 1.1)) + life * 0.12) / SMOKE_START_SCALE)
   return {
     effect: ROUTED_PARTICLE_TYPES[type]!,
     point: input.position,
@@ -60,12 +63,12 @@ export function routedParticleRequest(input: RoutedParticleInput): ParticleEffec
       vy: input.velocity[1],
       vz: input.velocity[2],
       life,
-      size: input.growth !== undefined ? size : isFire ? size * 0.85 : size * SMOKE_START_SCALE,
+      size: input.growth !== undefined ? size : size * SMOKE_START_SCALE,
       grow: growth,
-      color: input.color ?? (isFire ? FIRE_COLOR : look[0]),
+      color: input.color ?? look[0],
       alpha: input.alpha ?? look[1],
-      gravity: input.gravity ?? (isFire ? 0 : type === 'dust' ? 0 : -0.08),
-      drag: input.drag ?? (type === 'dust' ? 2.5 : isFire ? 1.5 : 0.9),
+      gravity: input.gravity ?? (type === 'dust' ? 0 : -0.08),
+      drag: input.drag ?? (type === 'dust' ? 2.5 : 0.9),
     },
   }
 }

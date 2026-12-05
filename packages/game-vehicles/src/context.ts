@@ -1,7 +1,7 @@
 import type { BufferGeometry, ColorRepresentation, Group, Material, Mesh, MeshStandardMaterial, Object3D, Vector3 } from './three-types'
 
 import { markKitOrigin } from '@adatechnology/game-contracts'
-import type { DoorOpening, SeatSpace } from '@adatechnology/game-contracts'
+import type { DoorOpening, SeatSpace, SustainedFires } from '@adatechnology/game-contracts'
 
 import type { RawSeatEntry } from './cabin-space'
 import type { WheelHousing } from './body'
@@ -22,6 +22,9 @@ export type LabelArgument = string | { key?: string; label?: string }
 interface ParentOption {
   parent?: Object3D | null
 }
+
+/** Tells one vehicle's lasting fires from another's in the host's effects world. */
+let contextSeq = 0
 
 export function installContext(kit: Kit) {
   const THREE = kit.THREE
@@ -79,7 +82,12 @@ export function installContext(kit: Kit) {
     declare zoneDrops: { x: number; z: number; d: number }[]
     declare time: number
     declare rand: () => number
+    /** One lasting SDK fire per burning emitter (`emitter-fires.ts`), and one per burning part that flew off. */
+    declare emitterFires?: SustainedFires
+    declare trailFires?: SustainedFires
+    declare readonly fireId: number
     constructor(state: string, seed?: number) {
+      this.fireId = ++contextSeq
       this.root = new THREE.Group()
       this.vehicle = new THREE.Group()
       this.effects = new THREE.Group()

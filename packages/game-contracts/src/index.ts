@@ -95,6 +95,8 @@ export { CARRY_HANDLE_TAG, FIRST_PERSON_LAYER, HAND_FIST, HAND_PALM, HOLD_PART_T
 export { TWIST_LIFT, twistStroke } from './twist'
 export type { TwistOptions, TwistStroke } from './twist'
 export type { EffectHandle, EffectPose, EffectRequest, EffectSink, Enclosure, EnclosureBox } from './effects'
+export { SUSTAINED_FIRE_EFFECT, SUSTAINED_SMOKE_EFFECT, SustainedFires } from './sustained-fires'
+export type { SustainedFireSink, SustainedSource } from './sustained-fires'
 export type { WarmUpProbes } from './warm-up'
 export { checkAnimation } from './animation'
 export type { AnimationClipSpec, AnimationEventSpec, AnimationKey, AnimationPose, ItemAnimationContract } from './animation'

@@ -76,20 +76,17 @@ describe('engine-bay smoke plume', () => {
     expect(car.emitters.some((e) => e.kind === 'black')).toBe(false)
     expect(oil[0]!.p.y).toBeGreaterThan(car.engineHeight + 0.2)
     car.tick(3)
-    const puffs = car.requests.filter((r) => r.effect === 'particle_puff' && r.values.color === SMOKE_LOOKS.oil.color)
-    expect(puffs.length).toBeGreaterThan(5)
-    const xs = new Set(puffs.map((r) => r.point[0].toFixed(3)))
-    expect(xs.size).toBe(puffs.length)
-    for (const r of puffs) {
-      expect(r.values.alpha).toBeLessThan(0.4)
-      expect(r.values.size).toBeLessThan(0.25)
-      expect(r.values.grow).toBeGreaterThanOrEqual(5)
-      expect(r.values.gravity).toBeLessThan(0)
-      expect(r.values.drag).toBeLessThan(0.9)
-    }
+    const plumes = car.requests.filter((r) => r.effect === 'volumetric_smoke')
+    expect(plumes).toHaveLength(1)
+    expect(car.requests.some((r) => r.effect === 'particle_puff' || r.effect === 'particle_glow')).toBe(false)
+    expect(plumes[0]!.values.smokeColor).toBe(SMOKE_LOOKS.oil.color)
+    expect(plumes[0]!.values.smokeHeat).toBe(0)
+    // the plume rides on the car: the host is asked where the car is every frame, and it is over the engine
+    expect(plumes[0]!.track).toBeTypeOf('function')
+    expect(plumes[0]!.point[1]).toBeGreaterThan(car.engineHeight)
   })
 
-  it('a more damaged engine puts out more puffs a second', () => {
+  it('a more damaged engine smokes harder', () => {
     const light = routedCar()
     shootEngine(light.d, 20000)
     const heavy = routedCar()
@@ -98,7 +95,8 @@ describe('engine-bay smoke plume', () => {
     shootEngine(heavy.d, 20000)
     light.tick(4)
     heavy.tick(4)
-    expect(heavy.requests.length).toBeGreaterThan(light.requests.length)
+    const rateOf = (car: ReturnType<typeof routedCar>): number => car.requests.filter((r) => r.effect === 'volumetric_smoke').at(-1)!.values.smoke!
+    expect(rateOf(heavy)).toBeGreaterThan(rateOf(light))
   })
 
   it('a burning engine smokes black, from the top of the bay', () => {

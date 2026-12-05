@@ -53,4 +53,21 @@ describe('volumetric_smoke heat', () => {
     expect(heatOf(0)).toBe(0)
     expect(heatOf()).toBeCloseTo(0.25, 5)
   })
+
+  it('a fire played with a track rides on the thing: its flames and the smoke-only plume are born where the thing is now', () => {
+    const ride = (effect: string): ReturnType<ReturnType<typeof createVfx>['pools']>['puffs']['items'] => {
+      const vfx = createVfx({ seed: 7 })
+      const there: [number, number, number] = [0, 1, 0]
+      vfx.play(effect, [0, 1, 0], { values: { radius: 0.3, life: 60, smoke: 4 }, track: () => ({ point: there }) })
+      for (let frame = 0; frame < 30; frame++) vfx.update(1 / 60)
+      there[0] = 40
+      for (let frame = 0; frame < 30; frame++) vfx.update(1 / 60)
+      return vfx.pools().puffs.items.filter((puff) => puff.x > 30)
+    }
+    expect(ride('volumetric_fire').some((puff) => puff.h0 >= 1)).toBe(true)
+    const smoke = ride('volumetric_smoke')
+    expect(smoke.length).toBeGreaterThan(0)
+    expect(Math.min(...smoke.map((puff) => puff.y))).toBeGreaterThan(0.9)
+    expect(Math.min(...smoke.map((puff) => puff.y))).toBeLessThan(1.4)
+  })
 })
