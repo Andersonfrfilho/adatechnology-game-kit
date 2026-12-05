@@ -2,7 +2,9 @@
  * Varredura do grupo C (docs/checklist-ajustes.md §0, §8.1: o U/E não oferece a ação). Percorre todos os tipos de móvel das plantas:
  * - a mesma peça tem as mesmas ações em toda sala (§17): a gaveta ou a tampa que a casa oferece à mão (`PLAN_FURNITURE_HAND_PARTS`) também abre no
  *   item do catálogo das salas de teste (`furnitureItems`, usado pela sala da casa completa);
- * - nenhum tipo fica com o uso "por vir" (`PLAN_FURNITURE_WITHOUT_USE` com motivo de ação que falta).
+ * - nenhum tipo fica com o uso "por vir" (`PLAN_FURNITURE_WITHOUT_USE` com motivo de ação que falta). As mecânicas novas que o dono mandou para specs
+ *   próprias em 2026-12-05 (subir em árvore, nadar, escorregar, colher fruta, pegar livro da estante, dirigir os veículos da planta) dizem "its own spec"
+ *   e não são defeito da lista.
  * A falha lista cada tipo afetado.
  */
 import { describe, expect, it } from 'vitest'
