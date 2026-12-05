@@ -15,6 +15,8 @@ export type ActionTarget = {
   readonly weaponId?: string
   /** What the piece itself does (`TestableItem.controls`): a TV turned on, a tap opened, a washing machine run. */
   readonly controls?: readonly ItemControl[]
+  /** What the aim lands on inside the piece (a carton on the shelf of an open fridge, a letter in a mailbox): taken, or read when it is read. */
+  readonly contents?: { readonly name: string; readonly canRead: boolean }
 }
 
 export type ActionRunners = {
@@ -25,6 +27,8 @@ export type ActionRunners = {
   store(): void
   equip(weaponId: string): void
   control(id: string): void
+  takeContents(): void
+  readContents(): void
 }
 
 export type ActionKeys = { readonly sit: string; readonly grab: string; readonly store: string; readonly equip: string }
@@ -44,10 +48,15 @@ const keyName = (code: string): string => code.replace(/^Key/, '')
 /** The actions the piece allows, in the order the menu lists them. */
 export function listActions(target: ActionTarget, run: ActionRunners, keys: ActionKeys, t: RoomText): ActionEntry[] {
   const entries: ActionEntry[] = []
-  const add = (id: string, keyLabel: string, action: () => void): void => {
-    entries.push({ id, label: t(`act.menu.${id}`), keyLabel, run: action })
+  const add = (id: string, keyLabel: string, action: () => void, vars?: Record<string, string>): void => {
+    entries.push({ id, label: t(`act.menu.${id}`, vars), keyLabel, run: action })
   }
   const hold = (key: string): string => t('act.menu.hold', { key })
+  const inside = target.contents
+  if (inside) {
+    add('take', 'E', run.takeContents, { name: inside.name })
+    if (inside.canRead) add('read', 'E', run.readContents, { name: inside.name })
+  }
   if (target.seats.some((seat) => seat.pose === 'sit')) add('sit', keyName(keys.sit), () => run.sit('sit'))
   if (target.seats.some((seat) => seat.pose === 'lie')) add('lie', hold(keyName(keys.sit)), () => run.sit('lie'))
   if (target.canOpen) add('open', 'E', run.open)

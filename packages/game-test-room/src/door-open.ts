@@ -156,6 +156,12 @@ const slides = (clip: AnimationClipSpec, part: string): boolean => {
   return Math.abs(r[0]) + Math.abs(r[1]) + Math.abs(r[2]) < 1e-3
 }
 
+/** Whether a clip turns its part about a horizontal axis (a lid, a flap, an oven door): it swings in the vertical plane, so its face is not a side to stand beside. */
+const swingsInVerticalPlane = (clip: AnimationClipSpec, part: string): boolean => {
+  const r = clip.keys[clip.keys.length - 1]?.parts?.[part]?.rotation ?? [0, 0, 0]
+  return Math.abs(r[1]) < Math.max(Math.abs(r[0]), Math.abs(r[2]))
+}
+
 export function createRoomDoors(options: RoomDoorOptions): RoomDoors {
   const { THREE, player, world, camera, arena } = options
   const control = createDoorUse(options.rules)
@@ -588,7 +594,7 @@ export function createRoomDoors(options: RoomDoorOptions): RoomDoors {
         u.obj.updateMatrixWorld(true)
         u.walked += dt
         const g = u.obj.localToWorld(new THREE.Vector3().copy(u.grip))
-        u.there = approach(g, u.obj.getWorldPosition(new THREE.Vector3()), slides(u.leaf.clip, u.leaf.part), u.pull ? null : { goalAt: u.goalAt }, dt, u.walked)
+        u.there = approach(g, swingsInVerticalPlane(u.leaf.clip, u.leaf.part) ? null : u.obj.getWorldPosition(new THREE.Vector3()), slides(u.leaf.clip, u.leaf.part), u.pull ? null : { goalAt: u.goalAt }, dt, u.walked)
         face(g, dt)
         if (!u.there) return
       }

@@ -39,14 +39,17 @@ const shown = (node: THREE_NS.Object3D): boolean => {
   return true
 }
 
-/** The nearest drawn stack of `root` the aim lands on within `max` metres, or null. */
+/** The nearest drawn stack of `root` the aim lands on within `max` metres, or null: a surface of the piece nearer than the stack (a shut lid, a wall of the box) hides it. */
 export function aimedContents(THREE: typeof THREE_NS, root: THREE_NS.Object3D, origin: Vec3, direction: Vec3, max: number): ContentsHit | null {
   const ray = new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...direction).normalize(), 0, max)
+  // the meshes of a piece the batcher drew in its own layer are still the walls of the piece: they hide what is behind them
+  ray.layers.enableAll()
   root.updateMatrixWorld(true)
   for (const hit of ray.intersectObject(root, true)) {
     if (!shown(hit.object)) continue
     const found = tagOf(hit.object)
     if (found) return { ...found, point: [hit.point.x, hit.point.y, hit.point.z], distance: hit.distance }
+    if ((hit.object as THREE_NS.Mesh).isMesh) return null
   }
   return null
 }
@@ -90,21 +93,90 @@ export interface ContentsHandHost {
   readonly THREE: typeof THREE_NS
   /** The aim now: origin and direction. */
   aim(): { readonly origin: Vec3; readonly direction: Vec3 }
-  /** The world object the aim lands on first within `max` metres, with its drawing. */
-  aimed(origin: Vec3, direction: Vec3, max: number): { readonly objectId: string; readonly root: THREE_NS.Object3D } | null
+  /** The world object the aim lands on first within `max` metres, or null (the hands are busy). */
+  ray(origin: Vec3, direction: Vec3, max: number): { readonly object: string } | null
+  /** The drawing of a world object. */
+  rootOf(objectId: string): THREE_NS.Object3D | undefined
   /** The room's catalogue entry for a stack's item id, if it has one. */
   entryOf(item: string): ContentsCatalogEntry | undefined
   /** The stack is out of the piece: the room logs it and the hand closes on it. */
   taken(item: HostTakenItem, objectId: string): boolean
 }
 
+const aimedStack = (host: ContentsHandHost): { readonly objectId: string; readonly hit: ContentsHit } | null => {
+  const { origin, direction } = host.aim()
+  const struck = host.ray(origin, direction, GRAB_REACH)
+  const root = struck ? host.rootOf(struck.object) : undefined
+  const hit = root ? aimedContents(host.THREE, root, origin, direction, GRAB_REACH) : null
+  return struck && hit ? { objectId: struck.object, hit } : null
+}
+
 /** E on a stack inside a piece: it leaves the shelf and comes to the hand. False with none where the aim lands. */
 export function createContentsHand(host: ContentsHandHost): () => boolean {
   return () => {
-    const { origin, direction } = host.aim()
-    const aimed = host.aimed(origin, direction, GRAB_REACH)
-    const hit = aimed ? aimedContents(host.THREE, aimed.root, origin, direction, GRAB_REACH) : null
-    if (!aimed || !hit) return false
-    return host.taken(takeContents(host.THREE, hit, host.entryOf(hit.tag.item)), aimed.objectId)
+    const found = aimedStack(host)
+    return found ? host.taken(takeContents(host.THREE, found.hit, host.entryOf(found.hit.tag.item)), found.objectId) : false
+  }
+}
+
+/** The stack the aim lands on inside a piece, as the action menu lists it. */
+export interface AimedContents {
+  readonly name: string
+  /** The catalogue says the item is read (a letter): it can be read from where it lies. */
+  readonly canRead: boolean
+}
+
+/** What the room lends for reading what is inside a piece. */
+export interface ContentsActionsHost extends ContentsHandHost {
+  /** The hand use that reads the item (`HandUseDef.id`), or undefined when the item is not read. */
+  readClipOf(item: string): string | undefined
+  /** The hand holds something now and is not on its way to it. */
+  holding(): boolean
+  /** Plays a use of what is in the hand; false when it cannot. */
+  useHeld(clip: string): boolean
+}
+
+export interface ContentsActions {
+  /** The stack the aim lands on inside the piece `objectId`, or null (the aim is on another piece, or on none of what is inside). */
+  aimedIn(objectId: string): AimedContents | null
+  /** Takes it to the hand (E, the menu's "take"). */
+  take(): boolean
+  /** Takes it to the hand and, once the hand holds it, plays the use that reads it. */
+  read(): boolean
+  /** Starts the reading once the hand has closed on what was taken to be read; call every frame. */
+  update(dt: number): void
+}
+
+/** The longest the hand may take to close on an item taken to be read before the reading is dropped, seconds. */
+const READ_WAIT = 4
+
+/** Takes and reads what is inside a piece (a carton on the shelf of a fridge, a letter in a mailbox): the room's E and its action menu. */
+export function createContentsActions(host: ContentsActionsHost): ContentsActions {
+  const take = createContentsHand(host)
+  let pending: { readonly clip: string; waited: number } | null = null
+  return {
+    aimedIn(objectId) {
+      const found = aimedStack(host)
+      if (!found || found.objectId !== objectId) return null
+      const { item } = found.hit.tag
+      return { name: host.entryOf(item)?.name ?? item, canRead: host.readClipOf(item) !== undefined }
+    },
+    take,
+    read() {
+      const found = aimedStack(host)
+      const clip = found ? host.readClipOf(found.hit.tag.item) : undefined
+      if (!clip || !take()) return false
+      pending = { clip, waited: 0 }
+      return true
+    },
+    update(dt) {
+      if (!pending) return
+      pending.waited += dt
+      if (host.holding()) {
+        const { clip } = pending
+        pending = null
+        host.useHeld(clip)
+      } else if (pending.waited > READ_WAIT) pending = null
+    },
   }
 }

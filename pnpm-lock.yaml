@@ -2093,6 +2093,15 @@ importers:
       '@adatechnology/game-floorplan-three':
         specifier: workspace:^
         version: link:../game-floorplan-three
+      '@adatechnology/game-interactables':
+        specifier: workspace:^
+        version: link:../game-interactables
+      '@adatechnology/game-interactables-household':
+        specifier: workspace:^
+        version: link:../game-interactables-household
+      '@adatechnology/game-interactables-three':
+        specifier: workspace:^
+        version: link:../game-interactables-three
       '@adatechnology/game-items-goods':
         specifier: workspace:^
         version: link:../game-items-goods

@@ -69,7 +69,7 @@ import { createSceneryBlocking } from './scenery-blocking'
 import { createRoomPush, PUSH_REACH } from './furniture-push'
 import { bodySlotPose, clampCarriedReach, itemPoseOf } from './carry-poses'
 import { followHeldTarget } from './held-follow'
-import { createContentsHand, GRAB_REACH } from './contents-take'
+import { createContentsActions, GRAB_REACH } from './contents-take'
 import { createPieceLift, heaviestMaterialOf, liveMassOf, specMassOf } from './piece-lift'
 import { createHeldHands, holsterEventOf } from './held-hands'
 import { createOffHand, CUTLERY_CLIP, heldWith } from './held-items'
@@ -2936,7 +2936,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       const weapon = e?.item?.weapon
       const controls = roomControls.of(objectId)?.list(roomControls.hostOf(objectId))
       // a piece is pushed when it stands on the floor to be pushed, and goes in the bag only when the bag takes it now (its weight, volume and length against what is in it)
-      return { seats: seatHolder(objectId)?.seats ?? [], canGrab: !!piece && lift.verdict(piece) === 'ok', canPush: !!e?.pushable, canOpen: leavesOf(objectId).length > 0, canStore: bagEnabled && !!piece && bag.canBag(objectId).ok, ...(controls ? { controls } : {}), ...(weapon && arsenal.weapons.has(weapon) ? { weaponId: weapon } : {}) }
+      return { seats: seatHolder(objectId)?.seats ?? [], canGrab: !!piece && lift.verdict(piece) === 'ok', canPush: !!e?.pushable, canOpen: leavesOf(objectId).length > 0, canStore: bagEnabled && !!piece && bag.canBag(objectId).ok, ...(controls ? { controls } : {}), ...(heldPiece ? {} : { contents: contentsActions.aimedIn(objectId) ?? undefined }), ...(weapon && arsenal.weapons.has(weapon) ? { weaponId: weapon } : {}) }
     },
     run: (objectId) => ({
       sit: (pose: 'sit' | 'lie') => void seating.sit(objectId, undefined, pose),
@@ -2946,6 +2946,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       store: () => handWork.stowAimed(objectId),
       equip,
       control: (id: string) => handWork.runControl(objectId, id),
+      takeContents: () => void contentsActions.take(),
+      readContents: () => void contentsActions.read(),
     }),
   })
   const actionMenu = aimedActions.menu
@@ -2982,7 +2984,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       fire('grab', { held: false })
       return true
     }
-    if (takeAimedContents()) return true
+    if (contentsActions.take()) return true
     aim()
     const r = rayWorld([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], GRAB_REACH)
     if (!r) {
@@ -3016,16 +3018,16 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const piece = objectId ? rendererPieces.get(objectId) : undefined
     return piece && lift.verdict(piece) === 'ok' && interactionHandsFor({ massKg: piece.mass, size: lift.size }) === 1 ? piece : null
   }
-  const takeAimedContents = createContentsHand({
+  const contentsActions = createContentsActions({
     THREE,
     aim: () => (aim(), { origin: [aimO[0], aimO[1], aimO[2]], direction: [aimD[0], aimD[1], aimD[2]] }),
-    aimed: (origin, direction, max) => {
-      const r = push.active || heldHands.busy ? null : rayWorld(origin, direction, max)
-      const root = r ? entries.get(r.object)?.so.root : undefined
-      return r && root ? { objectId: r.object, root } : null
-    },
+    ray: (origin, direction, max) => (push.active || heldHands.busy ? null : rayWorld(origin, direction, max)),
+    rootOf: (objectId) => entries.get(objectId)?.so.root,
     entryOf: (item) => catalogItemOf(item),
     taken: (item, from) => (action('take_contents', t('act.take_contents', { name: item.name, from: nameOf(from) }), { objectId: from, itemId: item.itemId }), takeInHand(item)),
+    readClipOf: (item) => (catalogItemOf(item)?.use?.effect?.id === 'read' ? catalogItemOf(item)?.use?.clip : undefined),
+    holding: () => heldPiece !== null && !heldHands.busy,
+    useHeld: (clip) => useItem(clip),
   })
   const grabPiece = (objectId: string, piece: Piece, point: Vec3, hands?: CarryHands): boolean => {
     const kg = piece.mass
@@ -3095,6 +3097,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const piece = heldPiece
     twistHand = null
     heldHands.update(dt)
+    contentsActions.update(dt)
     offHand.follow(useHands.other())
     heldHands.carry({ shoulder: (side) => avatar?.shoulder?.(side).getWorldPosition(pocketAt).toArray() ?? null, yaw: player.yaw, tool: () => lent.source?.() ?? null, turn: { yaw: heldYaw, tilt: heldTilt } })
     if (!piece) return
@@ -3529,9 +3532,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     switch (code) {
       case 'KeyE':
         if (e.repeat) break
-        // what the aim lands on inside an open piece (a carton on the shelf of an open fridge) is taken before the door it stands behind is worked
-        if (!heldPiece && takeAimedContents()) break
-        // E again lets go of the piece pushed; with the hand free E does what the aim allows, or offers the choice when it allows more than one thing
+        // E again lets go of the piece pushed; with the hand free E does what the aim allows (what it lands on inside an open piece first), or offers the choice when it allows more than one thing
         if (pushByKey) {
           pushByKey = false
           push.end()

@@ -114,6 +114,9 @@ export function wheelieBin(c: Ctx): void {
   c.add('damage', { target: 'self', kind: 'plastic', hp: 60 })
 }
 
+/** Facets of the half-pipe roof of the post mailbox. */
+const ARCH_PANELS = 6
+
 export function mailbox(c: Ctx): void {
   const { hd } = c
   const style = c.region.mailbox.style
@@ -133,18 +136,26 @@ export function mailbox(c: Ctx): void {
   const x1 = bw / 2
   const z0 = -hd + 0.02
   c.b('metal', x0, by, z0, x1, by + t, zf, shade(col, 0.85))
-  c.b('metal', x0, by + t, z0, x0 + t, by + bh, zf, col)
-  c.b('metal', x1 - t, by + t, z0, x1, by + bh, zf, col)
-  c.b('metal', x0 + t, by + t, z0, x1 - t, by + bh, z0 + t, shade(col, 0.9))
+  // an arched roof starts at the spring line: the walls stand up to it and the box under it is hollow, so the letters lie in an open cavity
+  const wallTop = style === 'post' ? by + bh - bw / 2 : by + bh
+  c.b('metal', x0, by + t, z0, x0 + t, wallTop, zf, col)
+  c.b('metal', x1 - t, by + t, z0, x1, wallTop, zf, col)
+  c.b('metal', x0 + t, by + t, z0, x1 - t, wallTop, z0 + t, shade(col, 0.9))
   const lin = 0xdadcdc
   // the liner stops 4 mm behind the flap, which closes over the floor's front edge
   c.b('plain', x0 + t, by + t, z0 + t, x1 - t, by + t + 0.003, zf - 0.004, lin)
   c.b('plain', x0 + t, by + t + 0.003, z0 + t, x0 + t + 0.003, by + bh - 0.01, zf - 0.004, lin)
   c.b('plain', x1 - t - 0.003, by + t + 0.003, z0 + t, x1 - t, by + bh - 0.01, zf - 0.004, lin)
   if (style === 'post') {
-    // arched roof (half cylinder look: full cylinder along z, lower half hidden by the box)
-    c.rod('metal', 'z', 0, by + bh - bw / 2, (z0 + zf) / 2, bw / 2, zf - z0, col, 'cyl')
-    c.b('metal', x0, by + t, z0, x1, by + bh - bw / 2, zf, col) // keeps the lower half solid
+    // arched roof: a half-pipe of facets over the spring line and a round cap closing it behind the back wall, nothing solid under it
+    const radius = bw / 2
+    const panels = ARCH_PANELS
+    const chord = 2 * radius * Math.sin(Math.PI / (2 * panels))
+    for (let k = 0; k < panels; k++) {
+      const angle = ((k + 0.5) * Math.PI) / panels
+      c.box('metal', round3(radius * Math.cos(angle)), round3(wallTop + radius * Math.sin(angle) - t / 2), (z0 + zf) / 2, round3(chord + 0.004), t, zf - z0, col, 0, 0, angle + Math.PI / 2)
+    }
+    c.rod('metal', 'z', 0, wallTop, z0 - t / 2, radius - t, t, shade(col, 0.9), 'cyl')
   } else {
     c.b('metal', x0 - 0.01, by + bh, z0 - 0.005, x1 + 0.01, by + bh + 0.02, zf + 0.01, shade(col, 1.1)) // flat roof with overhang
     c.b('plain', -0.06, by + bh * 0.5, zf, 0.06, by + bh * 0.5 + 0.045, zf + 0.002, 0xf2f0e6) // address plate

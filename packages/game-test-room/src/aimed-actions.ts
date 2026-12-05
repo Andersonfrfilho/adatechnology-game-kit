@@ -7,12 +7,16 @@ import type { ActionEntry, ActionKeys, ActionMenu, ActionRunners, ActionTarget }
 import type { RoomText } from './inventory-types'
 
 /** The E actions, first the one E does first. */
-const E_ORDER: readonly string[] = ['open', 'control', 'grab', 'push']
+const E_ORDER: readonly string[] = ['take', 'read', 'open', 'control', 'grab', 'push']
+/** What the aim lands on inside a piece: when it is there, E is about it and not about the piece. */
+const INSIDE: readonly string[] = ['take', 'read']
 const orderOf = (entry: ActionEntry): number => E_ORDER.indexOf(entry.id.startsWith('control:') ? 'control' : entry.id)
 
 /** What E may do among the actions of a piece, by priority; the unavailable left out. */
 export function eActions(entries: readonly ActionEntry[]): ActionEntry[] {
-  return entries.filter((entry) => entry.available !== false && orderOf(entry) >= 0).sort((a, b) => orderOf(a) - orderOf(b))
+  const inside = entries.filter((entry) => INSIDE.includes(entry.id))
+  const wanted = inside.length > 0 ? inside : entries
+  return wanted.filter((entry) => entry.available !== false && orderOf(entry) >= 0).sort((a, b) => orderOf(a) - orderOf(b))
 }
 
 export interface AimedActionsOptions {
