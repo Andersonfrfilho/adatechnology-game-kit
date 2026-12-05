@@ -9,6 +9,7 @@ import type { AreaPlacement, GroundLayout, GroundZone, ModuleArea } from '@adate
 import type { HouseCatalogueSource } from '@adatechnology/game-floorplan-three/testing'
 import type { ItemSize } from '@adatechnology/game-test-room'
 
+import { withoutGuardOnly } from './house-guard-only.js'
 import { ON_THE_WALL, SECTIONS } from './house-tables-data.js'
 import type { HouseSection, Locale } from './house-tables-data.js'
 import { layHouseTables } from './house-tables-layout.js'
@@ -38,6 +39,9 @@ export function houseCatalogue(): HouseCatalogue {
   }
   return catalogue
 }
+
+/** The room ids of the cases the guards run and the room must not lay (a plan type the house draws as a household object). */
+export const guardOnlyIds: ReadonlySet<string> = new Set(houseCatalogueCases(defaultHouseCatalogueContent()).filter((entry) => !entry.inRoom).map((entry) => houseCatalogueRoomId({ entry, goodsPrefix: ITEM_PREFIX })))
 
 /** Every id of the catalogue, once. */
 export const houseCatalogueIds = (catalogue: HouseCatalogue = houseCatalogue()): string[] => [...new Set([...catalogue.household, ...catalogue.furniture, ...catalogue.vegetation, ...catalogue.goods])]
@@ -138,7 +142,7 @@ function measureOf(measure: LayHouseCompleteOptions['measure'], item: string): I
  * and the room dropped it as if its floor had gone. It goes on the target wall with the household's wall pieces.
  */
 const HANGING_FURNITURE: readonly string[] = [`${PLAN_FURNITURE_PREFIX}washbasin`, `${PLAN_FURNITURE_PREFIX}ac_condenser`]
-const HOUSE_WALL: readonly string[] = [...ON_THE_WALL, ...HANGING_FURNITURE]
+const HOUSE_WALL: readonly string[] = withoutGuardOnly([...ON_THE_WALL, ...HANGING_FURNITURE], guardOnlyIds)
 
 /** The slots of the floor pieces: every household piece, plan furniture and plant but what hangs on the wall; an id the room does not have goes to `missing`. */
 function slotsOf(catalogue: HouseCatalogue, measure: LayHouseCompleteOptions['measure'], missing: string[]): Slot[] {

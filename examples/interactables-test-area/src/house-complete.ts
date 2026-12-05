@@ -3,15 +3,14 @@
 // by one. The area has no items of its own: every piece is the owning module's, by its catalogue id. An id the room does not have is said in the log and fails the
 // scenario, so a piece added to the SDK that does not reach the room breaks the check.
 import type { GroundLayout, ModuleArea, ModuleHost, ModuleScenario, TestableItem, TestableModule } from '@adatechnology/game-contracts'
-import { houseCatalogueCases, houseCatalogueRoomId } from '@adatechnology/game-floorplan-three/testing'
-import { defaultHouseCatalogueContent } from '@adatechnology/game-kit-defaults'
-import { ITEM_PREFIX } from '@adatechnology/game-items-three'
+import { MATERIALS, bluntBlowDamage } from '@adatechnology/game-destruction'
 import type { ItemSize, ScenarioContext, SpawnedObject } from '@adatechnology/game-test-room'
 import type * as ThreeNamespace from 'three'
 
 import type { Locale } from './house-tables-data.js'
-import { PLAN_FURNITURE_WITHOUT_PIECE, houseCatalogue, houseCatalogueIds, layHouseComplete, planCatalogueTypes } from './house-complete-layout.js'
+import { PLAN_FURNITURE_WITHOUT_PIECE, guardOnlyIds, houseCatalogue, houseCatalogueIds, layHouseComplete, planCatalogueTypes } from './house-complete-layout.js'
 import type { HouseCompleteLayout } from './house-complete-layout.js'
+import { drawnAgain, hiddenMeshes, holdOf, isBroken, isLive, resistsBlows, surfaceHitOf } from './house-trial-measure.js'
 
 export const HOUSE_COMPLETE_ID = 'house_complete'
 /** Type of the log entry that names the catalogue ids the area could not lay. */
@@ -46,6 +45,8 @@ export interface HouseItemTrial {
   readonly picked: boolean
   readonly shot: boolean
   readonly broken: boolean
+  /** The material of every part holds out against the blows (concrete, stone, thick steel): a piece that stays whole is right, not a defect. */
+  readonly resists: boolean
   /** The invariants the room failed on it once broken and settled: `broken_floating` (left on nothing), `kit_energy` (grupo D, §8.8). */
   readonly invariants: readonly string[]
   /** Meshes hidden by the break that were drawn again while it settled (grupo F): 0 when nothing came back. */
@@ -132,14 +133,13 @@ function sightOf({ room, THREE }: Trial, so: SpawnedObject): { eye: Triple; targ
   return { eye: eyes[0] as Triple, target: [centre.x, centre.y, centre.z] }
 }
 
-/** Looks at the piece where the aim names it; returns the point aimed at. */
-function aimAt(trial: Trial, so: SpawnedObject): Triple {
-  const { eye, target } = sightOf(trial, so)
-  trial.room.look(eye, target)
-  return target
+/** Looks at the piece where the aim names it; returns the eye and the point aimed at. */
+function aimAt(trial: Trial, so: SpawnedObject): { eye: Triple; target: Triple } {
+  const sight = sightOf(trial, so)
+  trial.room.look(sight.eye, sight.target)
+  return sight
 }
 
-const isLive = (room: Room, objectId: string): boolean => room.spawned().some((so) => so.objectId === objectId)
 const entriesOf = (room: Room, objectId: string): number => room.log.entries({ objectId }).length
 const isHurt = (room: Room, objectId: string): boolean => (room.world.state(objectId)?.parts ?? []).some((part) => part.status !== 'intact' || part.hp < part.maxHp || part.holes.length > 0)
 
@@ -201,34 +201,27 @@ function tryShot(trial: Trial, so: SpawnedObject): boolean {
   return reached()
 }
 
-/** Broken for real: a part fractured, collapsed, melted or burned (a dent or a scratch, `damaged`, is not a break; spec 026 grupo G). */
-const BROKEN_STATUS = new Set(['broken', 'collapsed', 'melted', 'ashes'])
-const isBroken = (room: Room, objectId: string): boolean => !isLive(room, objectId) || (room.world.state(objectId)?.parts ?? []).some((part) => BROKEN_STATUS.has(part.status))
 /** Seconds a broken piece is left to fall and settle before what is left of it is read (docs/checklist-ajustes.md §0 grupos D e F). */
 const SETTLE_SECONDS = 3
-
-/** How many meshes of a piece are drawn now: what the destruction hides after the break must stay hidden (grupo F, the glass that comes back). */
-function drawnMeshes(so: SpawnedObject): number {
-  let drawn = 0
-  so.root.traverse((node) => {
-    if ((node as { isMesh?: boolean }).isMesh && node.visible) drawn++
-  })
-  return drawn
-}
 
 /** The invariants the room failed on a piece (`check`/`fail`): what was left of it on nothing (grupo D), energy a rule of the kit made (§8.8). */
 function failedInvariants(room: Room, objectId: string): string[] {
   return room.log.entries({ channel: 'check', type: 'fail', objectId }).map((entry) => String((entry.data as { invariant?: unknown } | undefined)?.invariant ?? 'fail'))
 }
 
+const MATERIAL_BY_ID = new Map(MATERIALS.map((material) => [material.id as string, material]))
+const BLOW_RULES = { materialOf: (id) => MATERIAL_BY_ID.get(id), damageOf: bluntBlowDamage }
+
 function tryBreak(trial: Trial, so: SpawnedObject): boolean {
   const { room, step } = trial
-  for (let blow = 0; blow < MAX_BLOWS && !isBroken(room, so.objectId); blow++) {
-    const point = aimAt(trial, so)
-    room.world.hit(so.objectId, { type: 'blunt', point, direction: [0, -0.3, -1], energy: BLOW_ENERGY, radius: 0.25, source: 'test' })
+  const intact = holdOf(room, so.objectId)
+  for (let blow = 0; blow < MAX_BLOWS && !isBroken(room, so.objectId, intact); blow++) {
+    const { eye, target } = aimAt(trial, so)
+    const { point, direction } = surfaceHitOf(room, so.objectId, eye, target)
+    room.world.hit(so.objectId, { type: 'blunt', point, direction, energy: BLOW_ENERGY, radius: 0.25, source: 'test' })
     step(0.25)
   }
-  return isBroken(room, so.objectId)
+  return isBroken(room, so.objectId, intact)
 }
 
 /** Runs a trial; one that throws is a failed trial of that piece, said in `errors`, and the next pieces are still tried. */
@@ -263,15 +256,13 @@ export function handTrialsOf(trial: Trial, pieces: readonly SpawnedObject[]): Ha
 export function damageTrialOf(trial: Trial, so: SpawnedObject, hands: HandTrial): HouseItemTrial {
   const errors = [...hands.errors]
   const shot = attempt(errors, () => isLive(trial.room, so.objectId) && tryShot(trial, so), false)
+  const resists = resistsBlows({ room: trial.room, objectId: so.objectId, rules: BLOW_RULES, energy: BLOW_ENERGY, blows: MAX_BLOWS })
   const broken = attempt(errors, () => tryBreak(trial, so), false)
-  const afterBreak = drawnMeshes(so)
+  const hidden = hiddenMeshes(so.root)
   trial.step(SETTLE_SECONDS)
-  const cameBack = Math.max(0, drawnMeshes(so) - afterBreak)
-  return { ...hands, shot, broken, invariants: failedInvariants(trial.room, so.objectId), cameBack, errors }
+  const cameBack = drawnAgain(hidden)
+  return { ...hands, shot, broken, resists, invariants: failedInvariants(trial.room, so.objectId), cameBack, errors }
 }
-
-/** The room ids of the cases the guards run and the room must not lay (a plan type the house draws as a household object). */
-const guardOnlyIds = new Set(houseCatalogueCases(defaultHouseCatalogueContent()).filter((entry) => !entry.inRoom).map((entry) => houseCatalogueRoomId({ entry, goodsPrefix: ITEM_PREFIX })))
 
 function scenariosOf(locale: Locale, layout: () => HouseCompleteLayout, three: () => Three | null): Array<ModuleScenario<ScenarioContext>> {
   const T = (pt: string, en: string): string => (locale === 'en' ? en : pt)
@@ -316,7 +307,7 @@ function scenariosOf(locale: Locale, layout: () => HouseCompleteLayout, three: (
           room.log.add({ channel: 'action', type: HOUSE_COMPLETE_TRIAL_LOG, text: `${trial.item}: ${JSON.stringify(trial)}`, itemId: trial.item, data: { ...trial } })
           return trial
         })
-        const failed = (key: 'looked' | 'shot' | 'broken'): string[] => trials.filter((trial) => !trial[key]).map((trial) => trial.item)
+        const failed = (key: 'looked' | 'shot' | 'broken'): string[] => trials.filter((trial) => !trial[key] && !(key === 'broken' && trial.resists)).map((trial) => trial.item)
         const stuck = trials.filter((trial) => trial.used === false).map((trial) => trial.item)
         expect(failed('looked').length === 0, T(`Vistos pela mira: ${trials.length - failed('looked').length} de ${trials.length}`, `Seen by the aim: ${trials.length - failed('looked').length} of ${trials.length}`), { failed: failed('looked') })
         expect(stuck.length === 0, T(`Portas e gavetas que abriram: ${trials.filter((trial) => trial.used).length}; que não abriram: ${stuck.length}`, `Doors and drawers that opened: ${trials.filter((trial) => trial.used).length}; that did not: ${stuck.length}`), { stuck })

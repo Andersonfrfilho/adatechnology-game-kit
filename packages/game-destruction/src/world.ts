@@ -26,7 +26,7 @@ import { BEND_MIN, BEND_MAX, plasticBend, plateHinge, pressedAgainstFloor, snapR
 import { BEAM_SPREAD, DISTORTION_BASE, distortionOf, FOOTPRINT_MAX_SAMPLES, FOOTPRINT_STEP, mergeSettlement, relativeToChord, resolveGroundLoss, SETTLEMENT_POINTS, settlementAt, settlementProfile, smoothProfile, undercutAt } from './ground-loss'
 import { analyzeWind, damperTuning, exposureOf, gustAt, makeGust, meanHeightFactor, resolveWind, shapeAt, stepSway, tensionCapacity } from './wind'
 import type { Gust, ResolvedWind, SwayState, SwaySystem, WindAnalysis, WindCase, WindPartInput } from './wind'
-import { JOINT_DEFAULTS, inferJoints, MATERIALS, partCapacity, partMass, partThickness, partVolume, fragility } from './materials'
+import { JOINT_DEFAULTS, inferJoints, MATERIALS, partCapacity, partMass, partThickness, partVolume, fragility, DMG_PER_J } from './materials'
 import { aabbOf, createRng, distanceToShape, quat, quatFromEuler, rayShape, rotateVec, shapeArea, shapeBound, shapeDims, surfacePoint, toLocal, toWorld, vec } from './math'
 import { rayShapeInto, rotateVecInto } from './ray-into'
 import { placeProxy, PROXY_PART, rayProxyInto } from './proxy-ray'
@@ -91,7 +91,6 @@ function sweepOrigins(box: { readonly min: Vec3; readonly max: Vec3 }, d: Vec3, 
 const THIN_SHEET_CRUSH = 0.0005
 /** Metres: the widest dent a blow leaves on such a sheet; the sheet folds under the fist, the shoe or the corner it lands on, not under the whole reach of the blow. */
 const THIN_SHEET_CONTACT = 0.025
-const DMG_PER_J = 0.02
 /** Metres: a ductile metal wall this thin or thinner (a casing, a slat, a tube of sheet) rips under blows that add up to its work of tearing; a plate only dents. */
 const SHEET_TEAR_MAX = 0.002
 /** Metres of tear a blow loads (the patch of sheet it pulls on) and the strain the sheet is pulled to before it rips: the work of tearing is stress x wall x span x strain. */
