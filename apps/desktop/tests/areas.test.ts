@@ -25,7 +25,7 @@ describe('desktop launch options', () => {
     expect(physicsQuery(DEFAULT_LAUNCH)).toBe('joltBuild=multithread')
     expect(physicsQuery(parseLaunch(['--jolt-build=single']))).toBe('')
     expect(physicsQuery(parseLaunch(['--jolt-threads=4', '--jolt-contacts=off']))).toBe('joltBuild=multithread&joltThreads=4&joltContacts=off')
-    expect(physicsQuery(parseLaunch(['--lang=en']))).toBe('lang=en')
+    expect(physicsQuery(parseLaunch(['--lang=en']))).toBe('lang=en&joltBuild=multithread')
     expect(parseLaunch(['--jolt-threads=lots']).joltThreads).toBeUndefined()
   })
 })
