@@ -78,9 +78,10 @@ function violationsOf(c: Case): string[] {
   if (!made.fixed) renderer.makePiece(id)
   const found: string[] = []
   const rise = createRiseWatch({ limit: RISE, step: STEP })
+  const firstCentres = new Map<object, readonly number[]>()
   const watchRise = (): void => {
     // a piece by its centre of mass in the world (its root may sit anywhere), a fragment by its middle
-    for (const piece of renderer.pieces()) rise.look(piece.root as THREE.Object3D, `piece ${piece.objectId}`, centreOf(piece))
+    for (const piece of renderer.pieces()) rise.look(piece.root as THREE.Object3D, `piece ${piece.objectId}`, materialPointOf(piece, firstCentres))
     scene.traverse((node) => {
       if (node.name === 'fragment' && Math.max(node.scale.x, node.scale.y, node.scale.z) >= DEBRIS) rise.look(node, `debris ${node.scale.toArray().map((v) => v.toFixed(2)).join(' x ')} m`, node.position)
     })
@@ -128,8 +129,16 @@ function violationsOf(c: Case): string[] {
   return found
 }
 
-/** Height (m) of the piece's centre of mass in the world. */
-const centreOf = (piece: Piece): THREE.Vector3 => (piece.root as THREE.Object3D).localToWorld(new THREE.Vector3(...piece.localCenter))
+/**
+ * Where the piece's centre was when first seen, carried with it (a point of the body, in the world). The piece's own `localCenter` is the box of what is left of it and moves
+ * when a part breaks off (a table that loses its legs: 0.34 m to 0.65 m with nothing moved), which is no rise of anything.
+ */
+const materialPointOf = (piece: Piece, firstCentres: Map<object, readonly number[]>): THREE.Vector3 => {
+  const root = piece.root as THREE.Object3D
+  const first = firstCentres.get(root) ?? [...piece.localCenter]
+  firstCentres.set(root, first)
+  return root.localToWorld(new THREE.Vector3(...first))
+}
 
 /** What still moves while `watch` runs: 'debris' (a fragment that kept its size moved), 'piece' (a loose piece awake and moving), or null. */
 function unsettled(scene: THREE.Scene, renderer: ReturnType<typeof createDestructionRenderer>, watch: () => void): 'debris' | 'piece' | null {
