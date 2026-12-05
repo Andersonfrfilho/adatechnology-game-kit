@@ -48,9 +48,14 @@ describe('houseCatalogueCases', () => {
     expect(content.goods).toBe(GOODS_HOUSE_POOLS)
   })
 
-  it('takes every household type, by the household assembly, laid in the room', () => {
-    expect(bySource('household').map((entry) => entry.type)).toEqual(HOUSEHOLD_TYPES)
-    expect(bySource('household').every((entry) => entry.path === 'household-assembly' && entry.inRoom)).toBe(true)
+  it('takes every household type, by the household assembly, and lays each object once: a size of another type is run by the guards, not laid again', () => {
+    const household = bySource('household')
+    expect(household.map((entry) => entry.type)).toEqual(HOUSEHOLD_TYPES)
+    expect(household.every((entry) => entry.path === 'household-assembly')).toBe(true)
+    const sizes = household.filter((entry) => entry.variantOf !== undefined)
+    expect(sizes.map((entry) => entry.type)).toEqual(['gourmet_counter_small'])
+    expect(sizes.every((entry) => !entry.inRoom && household.some((other) => other.type === entry.variantOf && other.inRoom))).toBe(true)
+    expect(household.filter((entry) => entry.variantOf === undefined).every((entry) => entry.inRoom)).toBe(true)
   })
 
   it('takes every goods item a house keeps, once', () => {
@@ -76,12 +81,25 @@ describe('houseCatalogueCases', () => {
     }
   })
 
-  it('lays a plan type the house draws as a household object only as that object, and the plants by their plan path until the room offers the species', () => {
+  it('lays a plan type the house draws as a household object only as that object, a size variant as its base object, and no plan plant (its species are laid)', () => {
     const laid = bySource('furniture').filter((entry) => entry.inRoom).map((entry) => entry.type)
     expect(laid.filter((type) => type in TYPE_MAP)).toEqual([])
-    expect(new Set(laid.filter((type) => plantTypes().has(type)))).toEqual(new Set(furnitureTypes().filter((type) => plantTypes().has(type))))
-    expect(bySource('vegetation').filter((entry) => entry.inRoom)).toEqual([])
+    expect(laid.filter((type) => plantTypes().has(type))).toEqual([])
+    expect(laid).not.toContain('hanging_plant')
+    expect(bySource('vegetation').every((entry) => entry.inRoom)).toBe(true)
     expect(bySource('furniture').filter((entry) => entry.path === 'household-assembly').every((entry) => typeof entry.householdType === 'string')).toBe(true)
+  })
+
+  it('turns a size of the same object into one room case: the base when the catalogue has it, else the first size, and every size keeps its guard case', () => {
+    const plan = bySource('furniture').filter((entry) => entry.path === 'plan')
+    const variantOf = (type: string): string | undefined => plan.find((entry) => entry.type === type)?.variantOf
+    expect(variantOf('office_desk_large')).toBe('office_desk')
+    expect(variantOf('pool_large')).toBe('pool')
+    expect(variantOf('dining_table_round')).toBe('dining_table')
+    expect(variantOf('picture_large')).toBe('picture_small')
+    expect(variantOf('picture_small')).toBeUndefined()
+    expect(plan.filter((entry) => entry.variantOf !== undefined).every((entry) => !entry.inRoom)).toBe(true)
+    expect(plan.filter((entry) => entry.variantOf !== undefined)).not.toHaveLength(0)
   })
 
   it('leaves out the vehicles and the outbuilding (owner, 2026-12-04), and each declared category still exists in the residential catalogue', () => {

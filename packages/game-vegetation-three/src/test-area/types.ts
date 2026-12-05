@@ -22,6 +22,8 @@ export type VegetationTestOptions = {
   readonly materials?: MaterialsLike
   /** Seed of the plants (the Viveiro's module uses 3, so the items are the same in every run). */
   readonly seed?: number
+  /** Species of the pack the room also lays as items, beyond the Viveiro's 18 (the species a house draws). They are items only: the vegetation area does not lay them. */
+  readonly extraSpecies?: readonly string[]
   /** Where the nursery lot stands in the room, the corner of its 12 x 20 m plot: `[x, z]` (default `[-6, 14]`). */
   readonly nurseryOrigin?: readonly [number, number]
 }

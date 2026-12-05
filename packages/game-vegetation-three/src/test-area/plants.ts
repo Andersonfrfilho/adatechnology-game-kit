@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import type { AnimationClipSpec, DestructibleSpec, JointSpec, PartSpec, TestableItem } from '@adatechnology/game-contracts'
-import type { Condition, PlantMesh, PlantSpec } from '@adatechnology/game-vegetation'
+import type { Archetype, Condition, PlantMesh, PlantSpec } from '@adatechnology/game-vegetation'
 
 import type { MaterialsLike, SpeciesSdk, VegetationSdk } from './types'
 
@@ -50,6 +50,17 @@ export const PLANT_DEFS: readonly PlantDef[] = [
   { id: 'lawn_tuft', kind: 'tuft', sway: true },
 ]
 
+const KIND_OF_ARCHETYPE: Readonly<Record<Archetype, PlantDefKind>> = {
+  broadleaf_tree: 'tree', dead_tree: 'tree', palm: 'tree', banana: 'tree', conifer: 'tree', shrub: 'shrub', vine: 'shrub', flower_plant: 'flower', grass_tuft: 'tuft', fern: 'tuft',
+  rosette: 'tuft', columnar_cactus: 'cactus', paddle_cactus: 'cactus', globe_cactus: 'cactus', potted: 'pot',
+}
+
+/** The item of a species the Viveiro's 18 do not list, built as its archetype is (a pot is a movable piece, a cactus does not sway). */
+export function plantDefOfSpecies(species: SpeciesSdk, id: string): PlantDef {
+  const kind = KIND_OF_ARCHETYPE[species.toSpec(id).archetype]
+  return { id, kind, sway: kind !== 'cactus', ...(kind === 'pot' ? { movable: true } : {}) }
+}
+
 /** The id of a mesh or a joint: lower case, runs of other characters turned into one `_` (`crown:flowers` becomes `crown_flowers`). */
 export const sanitize = (s: string): string => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
 
@@ -78,8 +89,10 @@ const FILL: Record<string, number> = { green_wood: 0.5, wood_soft: 0.5, foliage:
 /** Radians of sway, by kind of piece. */
 const SWAY_AMPLITUDE: Record<string, number> = { trunk: 0.004, branch: 0.012, crown: 0.03, fruit: 0.04, stem: 0.025, arm: 0, pad: 0, pot: 0, soil: 0 }
 
-export function createPlants(sdk: VegetationSdk, species: SpeciesSdk, materials: (THREE: Three) => MaterialsLike, seed = PLANT_SEED) {
-  const defs = new Map(PLANT_DEFS.map((def) => [def.id, def]))
+export function createPlants(sdk: VegetationSdk, species: SpeciesSdk, materials: (THREE: Three) => MaterialsLike, seed = PLANT_SEED, extraSpecies: readonly string[] = []) {
+  const extraDefs = [...new Set(extraSpecies)].filter((id) => !PLANT_DEFS.some((def) => def.id === id)).map((id) => plantDefOfSpecies(species, id))
+  const allDefs = [...PLANT_DEFS, ...extraDefs]
+  const defs = new Map(allDefs.map((def) => [def.id, def]))
   const specFor = (def: PlantDef): PlantSpec => {
     const spec = species.toSpec(def.base ?? def.id)
     return def.over ? ({ ...spec, ...def.over } as PlantSpec) : spec
@@ -281,7 +294,7 @@ export function createPlants(sdk: VegetationSdk, species: SpeciesSdk, materials:
   }
 
   // ---- the items ----------------------------------------------------------------------------------------------------------------------------
-  function items(locale: string, defsToUse: readonly PlantDef[] = PLANT_DEFS): TestableItem[] {
+  function items(locale: string, defsToUse: readonly PlantDef[] = allDefs): TestableItem[] {
     const loc = String(locale || 'pt-BR').toLowerCase().indexOf('en') === 0 ? 'en' : 'pt-BR'
     return defsToUse.map((def) => {
       const item: Mutable<TestableItem> = {
@@ -300,7 +313,7 @@ export function createPlants(sdk: VegetationSdk, species: SpeciesSdk, materials:
     })
   }
 
-  return { defs, specFor, plantFor, buildObject, buildSpec, swayClip, items }
+  return { defs, allDefs, specFor, plantFor, buildObject, buildSpec, swayClip, items }
 }
 
 export type Plants = ReturnType<typeof createPlants>
