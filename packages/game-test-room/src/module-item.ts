@@ -26,7 +26,10 @@ export function roomItemOf(item: TestableItem, group: string): TestRoomItem {
     tools: item.tools,
     physical: item.physical as TestRoomItem['physical'],
     impl: item.impl as TestRoomItem['impl'],
-    animations: item.animations,
+    // read live: an item that learns its clips when drawn (a lid read from the builder) has none yet when the catalogue is made
+    get animations() {
+      return item.animations
+    },
     seats: item.seats,
     sounds: item.sounds,
     thumbnail: item.thumbnail,
