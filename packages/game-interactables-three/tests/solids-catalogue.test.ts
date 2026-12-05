@@ -16,26 +16,43 @@ const meshesOf = (root: THREE.Object3D): THREE.Mesh[] => {
   return out
 }
 
-/** What is wrong with the solids of a mesh, if anything: a vertex no solid holds, a vertex two solids claim, a vertex outside the solid that claims it. */
+/**
+ * What is wrong with the solids of a mesh, if anything: a vertex no solid holds, a vertex two primitives claim, a vertex outside the solids of the primitive that claims it.
+ * A hollow lathe is several solids (a ring of boxes) that all carry the primitive's vertex range: its vertices need only be inside one of them, and a ring's chord sags from
+ * the drawn wall, so a vertex on the wall may stand that far (`ringSag`, from the boxes' own size) outside the box that is nearest it.
+ */
 const faultsOf = (mesh: THREE.Mesh): string[] => {
   const solids = mesh.userData.solids as readonly ShapeSolid[] | undefined
   const positions = mesh.geometry.getAttribute('position')
   if (!solids) return [`${mesh.name}: no solids`]
   const out: string[] = []
   const claimed = new Uint8Array(positions.count)
-  const turn = new THREE.Quaternion()
+  const turns = solids.map((solid) => new THREE.Quaternion(solid.rotation[0], solid.rotation[1], solid.rotation[2], solid.rotation[3]).invert())
   const point = new THREE.Vector3()
-  solids.forEach((solid, n) => {
-    turn.set(solid.rotation[0], solid.rotation[1], solid.rotation[2], solid.rotation[3]).invert()
+  const outsideBy = (solid: ShapeSolid, n: number, v: number): number => {
+    point.set(positions.getX(v) - solid.center[0], positions.getY(v) - solid.center[1], positions.getZ(v) - solid.center[2]).applyQuaternion(turns[n]!)
+    return Math.max(Math.abs(point.x) - solid.half[0], Math.abs(point.y) - solid.half[1], Math.abs(point.z) - solid.half[2])
+  }
+  const primitives = new Map<string, number[]>()
+  solids.forEach((solid, n) => primitives.set(`${solid.vertexStart}:${solid.vertexCount}`, [...(primitives.get(`${solid.vertexStart}:${solid.vertexCount}`) ?? []), n]))
+  for (const group of primitives.values()) {
+    const first = solids[group[0]!]!
+    if (first.vertexCount === 0) out.push(`${mesh.name}: solid ${group[0]} (${first.kind}) has no vertex`)
+    const ring = group.filter((n) => solids[n]!.kind === 'lathe').map((n) => solids[n]!)
+    const axisX = ring.reduce((sum, solid) => sum + solid.center[0], 0) / Math.max(1, ring.length)
+    const axisZ = ring.reduce((sum, solid) => sum + solid.center[2], 0) / Math.max(1, ring.length)
+    // the chord a ring box's outer face is: its corners stand on the wall's outer radius, its middle `sag` nearer the axis
+    const ringSag = Math.max(0, ...ring.map((solid) => {
+      const face = Math.hypot(solid.center[0] - axisX, solid.center[2] - axisZ) + solid.half[2]
+      return Math.hypot(face, solid.half[0]) - face
+    }))
     let outside = 0
-    for (let v = solid.vertexStart; v < solid.vertexStart + solid.vertexCount; v++) {
+    for (let v = first.vertexStart; v < first.vertexStart + first.vertexCount; v++) {
       claimed[v]!++
-      point.set(positions.getX(v) - solid.center[0], positions.getY(v) - solid.center[1], positions.getZ(v) - solid.center[2]).applyQuaternion(turn)
-      if (Math.abs(point.x) > solid.half[0] + SLACK || Math.abs(point.y) > solid.half[1] + SLACK || Math.abs(point.z) > solid.half[2] + SLACK) outside++
+      if (Math.min(...group.map((n) => outsideBy(solids[n]!, n, v))) > SLACK + ringSag) outside++
     }
-    if (solid.vertexCount === 0) out.push(`${mesh.name}: solid ${n} (${solid.kind}) has no vertex`)
-    if (outside > 0) out.push(`${mesh.name}: ${outside} vertices outside solid ${n} (${solid.kind})`)
-  })
+    if (outside > 0) out.push(`${mesh.name}: ${outside} vertices outside the solids ${group.join(',')} (${first.kind})`)
+  }
   const unclaimed = claimed.reduce((count, times) => count + (times === 0 ? 1 : 0), 0)
   const twice = claimed.reduce((count, times) => count + (times > 1 ? 1 : 0), 0)
   if (unclaimed > 0) out.push(`${mesh.name}: ${unclaimed} vertices in no solid`)

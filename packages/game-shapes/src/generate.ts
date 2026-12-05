@@ -1,5 +1,7 @@
 import { colorChannels, colorHex } from './color'
 import { hashValue } from './hash'
+import { latheBoxes } from './lathe-solids'
+import type { LocalBox } from './lathe-solids'
 import { asMat4, identity4, isAffine, matrixOf, multiply, normalMatrix, transformPoint } from './math'
 import type { Matrix4 } from './math'
 import { buildPrimitive, primitiveParameters } from './primitives'
@@ -258,12 +260,32 @@ const quaternionOfAxes = (x: readonly number[], y: readonly number[], z: readonl
   return [(m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s]
 }
 
+const multiplyQuaternions = (a: readonly number[], b: readonly number[]): [number, number, number, number] => [
+  a[3]! * b[0]! + a[0]! * b[3]! + a[1]! * b[2]! - a[2]! * b[1]!,
+  a[3]! * b[1]! - a[0]! * b[2]! + a[1]! * b[3]! + a[2]! * b[0]!,
+  a[3]! * b[2]! + a[0]! * b[1]! - a[1]! * b[0]! + a[2]! * b[3]!,
+  a[3]! * b[3]! - a[0]! * b[0]! - a[1]! * b[1]! - a[2]! * b[2]!,
+]
+
+/** The corners of a box of the template's space, turned about the vertical axis, carried by `world`. */
+function cornersOf(box: LocalBox, world: readonly number[]): number[][] {
+  const sin = Math.sin(box.turn)
+  const cos = Math.cos(box.turn)
+  return Array.from({ length: 8 }, (_, corner) => {
+    const x = corner & 1 ? box.half[0] : -box.half[0]
+    const y = corner & 2 ? box.half[1] : -box.half[1]
+    const z = corner & 4 ? box.half[2] : -box.half[2]
+    return [...transformPoint(world, box.center[0] + x * cos + z * sin, box.center[1] + y, box.center[2] - x * sin + z * cos)]
+  })
+}
+
 /**
- * The solid a primitive is once baked by `world` (`ShapeSolid`): the box of its template carried by the transform, its axes the transform's own. A transform that shears
- * (axes not at right angles) or flattens an axis has no such box: the solid is then the box around the carried corners along the batch's axes, marked `fitted`.
+ * The solid a box of a primitive's template space (the template's own box unless `local` says otherwise) is once baked by `world` (`ShapeSolid`): the box carried by the transform, its axes
+ * the transform's own. A transform that shears (axes not at right angles) or flattens an axis, or that stretches or mirrors a turned box, has no such box: the solid is then the box around
+ * the carried corners along the batch's axes, marked `fitted`.
  */
-function solidOf(kind: string, t: PrimitiveBuffers, world: readonly number[], vertexStart: number, vertexCount: number): ShapeSolid {
-  const box = templateBoxOf(t)
+function solidOf(kind: string, local: LocalBox, world: readonly number[], vertexStart: number, vertexCount: number): ShapeSolid {
+  const box = local
   const e = world as readonly number[]
   const center = transformPoint(e, box.center[0], box.center[1], box.center[2])
   const axes = [[e[0]!, e[1]!, e[2]!], [e[4]!, e[5]!, e[6]!], [e[8]!, e[9]!, e[10]!]]
@@ -274,19 +296,35 @@ function solidOf(kind: string, t: PrimitiveBuffers, world: readonly number[], ve
     const [x, y, z] = axes.map((a, k) => [a[0]! / lengths[k]!, a[1]! / lengths[k]!, a[2]! / lengths[k]!]) as [number[], number[], number[]]
     // a mirrored transform is left-handed: a box is the same with one axis turned round
     const handed = x[0]! * (y[1]! * z[2]! - y[2]! * z[1]!) - x[1]! * (y[0]! * z[2]! - y[2]! * z[0]!) + x[2]! * (y[0]! * z[1]! - y[1]! * z[0]!)
-    const third = handed < 0 ? [-z[0]!, -z[1]!, -z[2]!] : z
-    return { kind, center, half: [box.half[0] * lengths[0]!, box.half[1] * lengths[1]!, box.half[2] * lengths[2]!], rotation: quaternionOfAxes(x, y, third), vertexStart, vertexCount }
+    const turned = box.turn !== 0
+    const keepsBox = !turned || (handed > 0 && Math.abs(lengths[0]! - lengths[2]!) <= SQUARE * lengths[0]!)
+    if (keepsBox) {
+      const third = handed < 0 ? [-z[0]!, -z[1]!, -z[2]!] : z
+      const frame = quaternionOfAxes(x, y, third)
+      const rotation = turned ? multiplyQuaternions(frame, [0, Math.sin(box.turn / 2), 0, Math.cos(box.turn / 2)]) : frame
+      return { kind, center, half: [box.half[0] * lengths[0]!, box.half[1] * lengths[1]!, box.half[2] * lengths[2]!], rotation, vertexStart, vertexCount }
+    }
   }
   const low = [Infinity, Infinity, Infinity]
   const high = [-Infinity, -Infinity, -Infinity]
-  for (let corner = 0; corner < 8; corner++) {
-    const p = transformPoint(e, box.center[0] + (corner & 1 ? box.half[0] : -box.half[0]), box.center[1] + (corner & 2 ? box.half[1] : -box.half[1]), box.center[2] + (corner & 4 ? box.half[2] : -box.half[2]))
+  for (const p of cornersOf(box, e)) {
     for (let k = 0; k < 3; k++) {
       low[k] = Math.min(low[k]!, p[k]!)
       high[k] = Math.max(high[k]!, p[k]!)
     }
   }
   return { kind, center: [(low[0]! + high[0]!) / 2, (low[1]! + high[1]!) / 2, (low[2]! + high[2]!) / 2], half: [(high[0]! - low[0]!) / 2, (high[1]! - low[1]!) / 2, (high[2]! - low[2]!) / 2], rotation: [0, 0, 0, 1], vertexStart, vertexCount, fitted: true }
+}
+
+/** The solids a primitive is once baked: one box, but a hollow lathe (a dish, a bowl, a cup) is a ring of boxes round its axis, so it holds no air. */
+function solidsOf(kind: string, t: PrimitiveBuffers, world: readonly number[], vertexStart: number, vertexCount: number): ShapeSolid[] {
+  if (kind === 'lathe') {
+    const { points, segments, phiStart, phiLength } = t.parameters as { points: readonly { x: number; y: number }[]; segments: number; phiStart: number; phiLength: number }
+    const boxes = latheBoxes(points.map((p) => [p.x, p.y] as const), segments, phiStart, phiLength)
+    if (boxes) return boxes.map((box) => solidOf(box.isDisc ? 'cylinder' : kind, box, world, vertexStart, vertexCount))
+  }
+  const { center, half } = templateBoxOf(t)
+  return [solidOf(kind, { center, half, turn: 0 }, world, vertexStart, vertexCount)]
 }
 
 function finish(acc: Accumulator, indexed: boolean, withColors: boolean, withSolids: boolean): ShapeBatch {
@@ -474,7 +512,7 @@ function runLevel(schema: ShapeSchema, settings: Settings, level: LevelSpec): Le
       const acc = accOf(target, next.material)
       const first = acc.vertices
       bake(acc, template, m, rgbOf(next.color), next.uv, settings.indexed)
-      if (settings.solids) acc.solids.push(solidOf(node.kind, template, m, first, acc.vertices - first))
+      if (settings.solids) acc.solids.push(...solidsOf(node.kind, template, m, first, acc.vertices - first))
     }
 
     if (snapshot) {
