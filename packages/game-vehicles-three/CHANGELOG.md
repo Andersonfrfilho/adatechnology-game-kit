@@ -1,5 +1,14 @@
 # @adatechnology/game-vehicles-three
 
+## 0.19.2
+
+### Patch Changes
+
+- 017cda7: Veículos: o casco de colisão que um amassado cria numa célula nova ganha lugar num composto novo do chassi; antes ficava sem colisão.
+- Updated dependencies [017cda7]
+  - @adatechnology/game-vehicles@0.14.1
+  - @adatechnology/game-vehicles-fleet@17.0.1
+
 ## 0.19.1
 
 ### Patch Changes
