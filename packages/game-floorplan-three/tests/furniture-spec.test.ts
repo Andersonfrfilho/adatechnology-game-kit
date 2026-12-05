@@ -200,4 +200,17 @@ describe('a mirror is a sheet of glass on a thin back, so a shot breaks what hol
     expect(parts.some((part) => part.material === 'glass'), 'glass').toBe(true)
     for (const panel of mirrorParts) expect(thickness(panel), panel.id).toBeLessThanOrEqual(0.01)
   })
+
+  // the frame and the glass hang from the back through their joints: break the back and they fall, they are not screwed to a wall that may not be there (CLAUDE.md §12)
+  it('mirror: only its back is held to the wall; frame and glass hang from it', () => {
+    const { parts } = make('mirror').spec
+    const held = parts.filter((part) => part.anchored && (part.position?.[1] ?? 0) > 0.3)
+    expect(held.map((part) => part.material)).toEqual(['wood_soft'])
+    // and once the back is lost nothing of the mirror is left held to the wall: the frame is not screwed to a wall that may not be there
+    const world = createDestruction({ seed: 1 })
+    const id = world.add(make('mirror').spec, { id: 'mirror' })
+    for (let k = 0; k < 60; k++) world.hitPart(id, 'wood_0', { type: 'blunt', point: [0, 1.35, 0], direction: [0, 0, -1], energy: 3000, radius: 0.05, source: 'test' })
+    expect(world.state(id)?.parts.find((part) => part.id === 'wood_0')?.status).toBe('broken')
+    expect(world.anchoredParts(id)).toEqual([])
+  })
 })

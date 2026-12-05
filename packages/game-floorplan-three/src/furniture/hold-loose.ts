@@ -5,6 +5,8 @@ import type { JointSpec, PartSpec } from '@adatechnology/game-destruction'
 export const HOLD_REACH = 0.05
 /** How close (m) to the back of the piece a part must be to be screwed to the wall behind it (a shower head, a range hood, a curtain rod). */
 const BACK_TOUCH = 0.02
+/** How far (m) in front of the backmost part of a group another may stand and still be what the wall holds: the rest hangs from it through its joints (a mirror's frame hangs from its back). */
+const BACK_FLUSH = 0.002
 /** How close (m) to the back of the piece what stands of it must reach for the piece to be laid against a wall (a counter under its hood); farther, it stands free. */
 const AGAINST_WALL = 0.1
 /** What is not screwed to a wall: it hangs from what is (the pleats of a curtain from its rings). */
@@ -117,8 +119,10 @@ function holdHanging({ parts, joints, boxOf }: HoldLooseParams, byId: ReadonlyMa
       }
       // only a piece laid against a wall (what stands of it reaches the back too) has a wall behind it: the fruit at the back of a free-standing tree is not on a wall
       const againstWall = held.length === 0 || held.some((part) => boxOf(part.id).min[2] <= back + AGAINST_WALL)
-      const onWall = againstWall ? group.filter((part) => !SOFT.has(part.material) && boxOf(part.id).min[2] <= back + BACK_TOUCH) : []
-      if (onWall.length === 0) continue
+      const atBack = againstWall ? group.filter((part) => !SOFT.has(part.material) && boxOf(part.id).min[2] <= back + BACK_TOUCH) : []
+      if (atBack.length === 0) continue
+      const groupBack = Math.min(...atBack.map((part) => boxOf(part.id).min[2]))
+      const onWall = atBack.filter((part) => boxOf(part.id).min[2] <= groupBack + BACK_FLUSH)
       for (const part of onWall) part.anchored = true
       changed = true
     }
