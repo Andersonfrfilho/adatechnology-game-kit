@@ -1,8 +1,8 @@
-import type { DestructibleSpec, TestableItem } from '@adatechnology/game-contracts'
+import type { AnimationClipSpec, AnimationPose, DestructibleSpec, TestableItem } from '@adatechnology/game-contracts'
 
 import { planFurnitureSeats } from '../furniture/plan-uses.js'
 import { furnitureCatalogEntry, furnitureSpec } from '../furniture/spec.js'
-import type { FurnitureCatalogEntry, FurnitureSpecOptions } from '../furniture/spec.js'
+import type { FurnitureCatalogEntry, FurnitureOpening, FurnitureSpecOptions } from '../furniture/spec.js'
 import type { Three } from '../kernel-types.js'
 import type * as THREE_NS from 'three'
 
@@ -30,17 +30,59 @@ export const furnitureItems = (options: FurnitureItemsOptions): TestableItem[] =
     const entry = furnitureCatalogEntry(type, options.catalog)
     // where a body sits or lies on it (a swing, a sun lounger): the host's seating plays it (CLAUDE.md §18)
     const seats = entry ? planFurnitureSeats(type, entry) : []
+    // the drawers, doors and lids the house opens open here too, read the same way (`FurnitureSpecResult.openings`, CLAUDE.md §17): known once the piece is drawn
+    let clips: AnimationClipSpec[] = []
     return {
     id: `${FURNITURE_ITEM_PREFIX}${type}`,
     name: options.nameOf(type),
     movable: true,
     ...(seats.length > 0 ? { seats } : {}),
+    get animations(): AnimationClipSpec[] {
+      return clips
+    },
     build: (T: unknown) => {
       const made = furnitureSpec(T as Three, type, { ...(options.catalog ? { catalog: options.catalog } : {}), ...(options.document ? { document: options.document } : {}), options: { chairs: false } })
+      clips = openingClips(made.openings, made.spec)
       const root = made.build(T as Three)
       root.userData.furnitureSpec = made.spec
       return root
     },
     spec: (root: unknown): DestructibleSpec => JSON.parse(JSON.stringify((root as THREE_NS.Object3D).userData.furnitureSpec)) as DestructibleSpec,
     }
+  })
+
+/** Seconds a drawer, a door or a lid takes to open. */
+const OPEN_SECONDS = 0.6
+
+/** Where `point` goes turned by `angle` about `axis` (a unit axis along x, y or z) through `pivot`. */
+const turnedAbout = (point: readonly number[], pivot: readonly number[], axis: readonly number[], angle: number): [number, number, number] => {
+  const [x, y, z] = [(point[0] ?? 0) - (pivot[0] ?? 0), (point[1] ?? 0) - (pivot[1] ?? 0), (point[2] ?? 0) - (pivot[2] ?? 0)]
+  const c = Math.cos(angle)
+  const s = Math.sin(angle)
+  const [ax, ay, az] = [axis[0] ?? 0, axis[1] ?? 0, axis[2] ?? 0]
+  // Rodrigues: v cos + (k × v) sin + k (k · v)(1 − cos)
+  const dot = ax * x + ay * y + az * z
+  return [
+    (pivot[0] ?? 0) + x * c + (ay * z - az * y) * s + ax * dot * (1 - c),
+    (pivot[1] ?? 0) + y * c + (az * x - ax * z) * s + ay * dot * (1 - c),
+    (pivot[2] ?? 0) + z * c + (ax * y - ay * x) * s + az * dot * (1 - c),
+  ]
+}
+
+/** The `open_*` clips of a piece's openings: each moves all its parts together, a drawer out of the front, a door or a lid about its hinge. */
+export const openingClips = (openings: readonly FurnitureOpening[], spec: DestructibleSpec): AnimationClipSpec[] =>
+  openings.map((opening) => {
+    const open: Record<string, AnimationPose> = {}
+    const rest: Record<string, AnimationPose> = {}
+    for (const id of opening.parts) {
+      const at = spec.parts.find((part) => part.id === id)?.position ?? [0, 0, 0]
+      rest[id] = { position: [0, 0, 0], rotation: [0, 0, 0] }
+      if (opening.kind === 'drawer') {
+        open[id] = { position: [opening.axis[0] * opening.travel, opening.axis[1] * opening.travel, opening.axis[2] * opening.travel], rotation: [0, 0, 0] }
+        continue
+      }
+      const moved = turnedAbout(at, opening.pivot, opening.axis, opening.angle)
+      open[id] = { position: [moved[0] - (at[0] ?? 0), moved[1] - (at[1] ?? 0), moved[2] - (at[2] ?? 0)], rotation: [opening.axis[0] * opening.angle, opening.axis[1] * opening.angle, opening.axis[2] * opening.angle] }
+    }
+    return { id: `open_${opening.id}`, duration: OPEN_SECONDS, keys: [{ t: 0, parts: rest }, { t: OPEN_SECONDS, parts: open }] }
   })

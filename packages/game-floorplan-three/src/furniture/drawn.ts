@@ -14,4 +14,6 @@ export interface Drawn {
   layers?: PartSpec['layers']
   min: [number, number, number]
   max: [number, number, number]
+  /** The moving part of the kit it was drawn in (`K.part`: a lid, a lever), when it was. */
+  group?: string
 }
