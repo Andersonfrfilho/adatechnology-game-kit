@@ -15,7 +15,7 @@ import type * as THREE_NS from 'three'
  * that drew it with the plan's builder would show a second object. `tools/kit-audit/assembly.mjs` reads this list: a `TYPE_MAP` type that is neither here nor in
  * `sameObject.pending` of `assembly.json` fails.
  */
-export const INTERACTIVE_FURNITURE_TYPES = ['fountain', 'gourmet_counter', 'gourmet_counter_small', 'wall_ac'] as const
+export const INTERACTIVE_FURNITURE_TYPES = ['bbq_grill', 'bbq_simple', 'fountain', 'gourmet_counter', 'gourmet_counter_small', 'wall_ac'] as const
 
 /** What `furnitureSpec` reads of a household assembly (`HouseholdAssembly` of game-interactables-household). */
 export interface FurnitureAssembly {
