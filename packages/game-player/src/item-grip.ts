@@ -7,7 +7,7 @@
 import { HAND_FIST, HAND_PALM } from '@adatechnology/game-contracts'
 
 import type { BodyHand } from './hands'
-import { composePose, poseHolding, quaternionOfBasis } from './hand-math'
+import { composePose, multiplyQuaternions, poseHolding, quaternionOfBasis } from './hand-math'
 import type { Pose, Vec3Tuple } from './hand-math'
 
 export const ITEM_GRIP = {
@@ -157,4 +157,23 @@ export function itemPoseInHand(hand: Pose, grip: ItemGrip): Pose {
 /** Where the hand goes to take the thing where it lies (`item`, its middle and turn) by `grip`. */
 export function handPoseOnItem(item: Pose, grip: ItemGrip): Pose {
   return poseHolding(item, grip.local)
+}
+
+/** A turn of half a revolution about y: the mirror across the eye's middle plane followed by the swap of the left hand's thumb side (`HandPose`: the thumb at -z or +z). */
+const HALF_TURN_ABOUT_Y = [0, 1, 0, 0] as const
+
+/**
+ * The thing's pose in a use played by the left hand. A use is written for the right hand (`handUseForSide` mirrors its keys), but a thing is not its own mirror image: held
+ * by the left hand it lies in the hand another way round (`gripOfItem`), so the mirrored key turns the thing, and the hand with it, the wrong way (the fingers away from the
+ * mouth). The hand of the left use is the right hand's mirror image across the middle plane of the eye (x = 0 of `mirrored`'s frame: x right, y up), and the thing goes where
+ * the left hand's own grip holds it. `mirrored` is the thing's pose from the mirrored key; `rightGrip` and `leftGrip` are how each hand holds this thing.
+ */
+export function itemPoseForLeftUse(mirrored: Pose, rightGrip: ItemGrip, leftGrip: ItemGrip): Pose {
+  const [x, y, z, w] = mirrored.quaternion
+  // the key as the right hand has it: the mirror of the mirror
+  const written: Pose = { position: [-mirrored.position[0], mirrored.position[1], mirrored.position[2]], quaternion: [x, -y, -z, w] }
+  const right = handPoseOnItem(written, rightGrip)
+  const [hx, hy, hz, hw] = right.quaternion
+  const left: Pose = { position: [-right.position[0], right.position[1], right.position[2]], quaternion: multiplyQuaternions([hx, -hy, -hz, hw], HALF_TURN_ABOUT_Y) }
+  return itemPoseInHand(left, leftGrip)
 }

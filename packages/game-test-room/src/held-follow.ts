@@ -2,6 +2,8 @@
  * Where a thing in the hands goes when it is not simply held in the palm (`HeldHands.item`): a thing being used (a drink raised to the mouth, a lid turned) rides the hand by the
  * use's own pose, and with no body it floats in front of the eye. Writes the place of its middle, its turn, and the turn of the wrist that holds it (for the hand on a lid).
  */
+import { itemPoseForLeftUse } from '@adatechnology/game-player'
+import type { ItemGrip } from '@adatechnology/game-player'
 import type * as THREE_NS from 'three'
 
 export type HeldFollowParams = {
@@ -55,4 +57,19 @@ export function followHeldTarget(params: HeldFollowParams, out: HeldFollowOut): 
   const tip = new THREE.Vector3(1, 0, 0)
   out.grip.copy(frame).multiply(new THREE.Quaternion().setFromAxisAngle(tip, Math.max(WRIST[0], -turn.tilt)))
   out.target.setFromAxisAngle(up, params.yaw + turn.yaw).multiply(new THREE.Quaternion().setFromAxisAngle(tip, -turn.tilt))
+}
+
+/**
+ * The place and turn `followHeldTarget` wrote for a use played by the left hand, as the left hand's own grip holds the thing (`itemPoseForLeftUse`): the use's pose is in the
+ * eye's frame turned by the body's yaw, so it is taken there, made over, and brought back.
+ */
+export function holdOnLeftHand(params: { readonly THREE: typeof THREE_NS; readonly yaw: number; readonly camera: THREE_NS.Object3D; readonly grips: { readonly right: ItemGrip; readonly left: ItemGrip } }, out: HeldFollowOut): void {
+  const { THREE, grips } = params
+  const frame = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), params.yaw)
+  const inverse = frame.clone().invert()
+  const local = out.position.clone().sub(params.camera.position).applyQuaternion(inverse)
+  const turn = inverse.multiply(out.target)
+  const made = itemPoseForLeftUse({ position: [local.x, local.y, local.z], quaternion: [turn.x, turn.y, turn.z, turn.w] }, grips.right, grips.left)
+  out.position.set(made.position[0], made.position[1], made.position[2]).applyQuaternion(frame).add(params.camera.position)
+  out.target.copy(frame).multiply(new THREE.Quaternion(made.quaternion[0], made.quaternion[1], made.quaternion[2], made.quaternion[3]))
 }

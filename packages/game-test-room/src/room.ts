@@ -68,7 +68,7 @@ import { createModuleBlockers } from './module-blockers'
 import { createSceneryBlocking } from './scenery-blocking'
 import { createRoomPush, PUSH_REACH } from './furniture-push'
 import { bodySlotPose, clampCarriedReach, itemPoseOf } from './carry-poses'
-import { followHeldTarget } from './held-follow'
+import { followHeldTarget, holdOnLeftHand } from './held-follow'
 import { createContentsRelease } from './contents-release'
 import { createContentsActions, GRAB_REACH } from './contents-take'
 import { createPieceLift, heaviestMaterialOf, liveMassOf, specMassOf } from './piece-lift'
@@ -3151,6 +3151,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       // a use moves the hand: where its pose takes the thing is where the hand is sent (`reachAvatar`), and the thing rides the hand as it is drawn, so it never
       // leaves the palm when the arm or the wrist cannot follow the pose (docs/checklist-ajustes.md §0 grupo B)
       if (using) followHeldTarget({ THREE, hand: null, carried: null, use, isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera: useEye() }, useAt)
+      const leftGrips = using && useHands.hand() === 'L' && heldHands.grip && heldHands.gripOn('R') ? { right: heldHands.gripOn('R')!, left: heldHands.grip } : null
+      if (leftGrips) holdOnLeftHand({ THREE, yaw: player.yaw, camera: useEye(), grips: leftGrips }, useAt)
       if (using && hand && avatar?.reached) {
         tmpV.copy(useAt.position)
         targetQ.copy(useAt.target)
