@@ -39,6 +39,23 @@ export function tagWiper(params: { context: { wipers?: Array<{ part: Node; tag: 
   for (const part of params.parts) params.context.wipers.push({ part: markFinishDetail(part), tag })
 }
 
+/**
+ * Moves each wiper's spindle as `warp` moved the pieces drawn round it (the soft deformation a car builder runs over the assembled body): the
+ * arm turns about the spindle where it is drawn, not where it was before the warp, or the nut orbits and the blade sweeps off its foot.
+ */
+export function warpWiperSpindles(params: { context: { wipers?: Array<{ part: Node; tag: WiperTag }> }; warp: (x: number, y: number, z: number) => readonly number[] }): void {
+  const moved = new Map<WiperTag, WiperTag>()
+  for (const wiper of params.context.wipers ?? []) {
+    let tag = moved.get(wiper.tag)
+    if (!tag) {
+      const [x, y, z] = params.warp(...wiper.tag.spindle)
+      tag = { ...wiper.tag, spindle: [x!, y!, z!] }
+      moved.set(wiper.tag, tag)
+    }
+    wiper.tag = tag
+  }
+}
+
 /** Marks a sliding sunroof pane: it slides `slide` metres back (−x of the kit frame) when opened. */
 export function markSunroof(pane: Node, slide: number): Node {
   pane.name = 'sunroof'

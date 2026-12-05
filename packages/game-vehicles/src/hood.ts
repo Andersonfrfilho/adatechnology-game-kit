@@ -24,6 +24,11 @@ export type EngineBaySpec = {
 const HOOD_LIFT = 0.008
 /** How much narrower and shorter than its opening a hood is by default, metres (both gaps together). */
 const HOOD_GAP = 0.022
+/** The flange round a hood's opening: how far over the paint it rises (just under the raised hood) and how far it drops, metres. */
+const FLANGE_UP = HOOD_LIFT - 0.001
+const FLANGE_DOWN = 0.04
+/** The flange's foot turns in under the hood this far, metres, so a look down the gap along the seam ends on it: wider than the gap. */
+const FLANGE_FOOT = 0.03
 /** A strut tower rises at least this over its wheel arch's crown (m): its foot is welded to the arch, its top carries the strut's three bolts. */
 const STRUT_TOWER_LEAST = 0.04
 /** Kept between a strut tower's bolts and the closed hood above them (m). */
@@ -36,11 +41,84 @@ export function installHood(kit: Kit) {
   const I = kit._
   const { makeMaterial, MATERIALS, crease, cutGeometry } = I
 
+  const FLANGE = makeMaterial('#101112', { roughness: 0.9, side: THREE.DoubleSide })
+  /* The hood is raised over its opening and stops short of it (HOOD_LIFT, the gap): a wall stands on the opening's edge, from just under
+     the hood down into the body, and its foot turns in under the hood, so the gap shows a dark channel and not the world through the
+     engine bay, also when looked down along the seam. */
+  function flangeRound(c: BuildContext, skin: BufferGeometry) {
+    const p = skin.attributes.position
+    const index = skin.getIndex()
+    const count = index ? index.count : p.count
+    const key = (i: number) => `${p.getX(i).toFixed(5)},${p.getY(i).toFixed(5)},${p.getZ(i).toFixed(5)}`
+    const edges = new Map<string, [number, number, number, number]>()
+    for (let t = 0; t + 2 < count; t += 3)
+      for (let e = 0; e < 3; e++) {
+        const a = index ? index.getX(t + e) : t + e
+        const b = index ? index.getX(t + ((e + 1) % 3)) : t + ((e + 1) % 3)
+        const inner = index ? index.getX(t + ((e + 2) % 3)) : t + ((e + 2) % 3)
+        const ka = key(a)
+        const kb = key(b)
+        const k = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`
+        const seen = edges.get(k)
+        if (seen) seen[2]++
+        else edges.set(k, [a, b, 1, inner])
+      }
+    const pos: number[] = []
+    const rim: [number, number, number, number][] = []
+    for (const [a, b, n, inner] of edges.values()) {
+      if (n !== 1) continue
+      const ax = p.getX(a), ay = p.getY(a), az = p.getZ(a)
+      const bx = p.getX(b), by = p.getY(b), bz = p.getZ(b)
+      pos.push(ax, ay + FLANGE_UP, az, ax, ay - FLANGE_DOWN, az, bx, by + FLANGE_UP, bz)
+      pos.push(bx, by + FLANGE_UP, bz, ax, ay - FLANGE_DOWN, az, bx, by - FLANGE_DOWN, bz)
+      /* across the edge, on the side of the skin (the third corner of its triangle), level */
+      let ix = -(bz - az)
+      let iz = bx - ax
+      const length = Math.hypot(ix, iz)
+      if (length < 1e-4) continue
+      if (ix * (p.getX(inner) - ax) + iz * (p.getZ(inner) - az) < 0) {
+        ix = -ix
+        iz = -iz
+      }
+      rim.push([a, b, ix / length, iz / length])
+    }
+    /* the foot is mitred: each corner turns in along the mean of its two edges, so the feet of neighbouring edges meet and never overlap */
+    const inward = new Map<string, [number, number]>()
+    for (const [a, b, ix, iz] of rim)
+      for (const v of [a, b]) {
+        const sum = inward.get(key(v)) ?? [0, 0]
+        inward.set(key(v), [sum[0] + ix, sum[1] + iz])
+      }
+    const footOf = (v: number, ix: number, iz: number): [number, number] => {
+      const [sx, sz] = inward.get(key(v))!
+      const along = sx * ix + sz * iz
+      if (along < 1e-3) return [ix * FLANGE_FOOT, iz * FLANGE_FOOT]
+      const scale = FLANGE_FOOT / Math.max(along / Math.hypot(sx, sz), 0.5) / Math.hypot(sx, sz)
+      return [sx * scale, sz * scale]
+    }
+    for (const [a, b, ix, iz] of rim) {
+      const ax = p.getX(a), ya = p.getY(a) - FLANGE_DOWN, az = p.getZ(a)
+      const bx = p.getX(b), yb = p.getY(b) - FLANGE_DOWN, bz = p.getZ(b)
+      const [fax, faz] = footOf(a, ix, iz)
+      const [fbx, fbz] = footOf(b, ix, iz)
+      pos.push(ax, ya, az, ax + fax, ya, az + faz, bx, yb, bz)
+      pos.push(bx, yb, bz, ax + fax, ya, az + faz, bx + fbx, yb, bz + fbz)
+    }
+    if (!pos.length) return
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.computeVertexNormals()
+    const m = c.add(g, FLANGE)
+    m.castShadow = false
+    c.deform.push(m)
+  }
+
   /* ================= hood and engine bay ================= */
   /* Hood made from the skin cut out of the hull (shell holes with a tag). o: { x0 (hinge), col, open (rad), hole (extra hole, e.g. blower) } */
   kit.makeHood = function (c: BuildContext, geo: BufferGeometry, o?: { x0?: number; col?: ColorRepresentation; open?: number; hole?: CutTest | null; label?: LabelArgument; noLatch?: boolean; gap?: number } | null) {
     o = o || {}
     if (!geo || !geo.attributes.position.count) return null
+    flangeRound(c, geo)
     if (o.hole) geo = cutGeometry(geo, [o.hole]).geo
     geo.computeBoundingBox()
     const bb = geo.boundingBox!.clone()

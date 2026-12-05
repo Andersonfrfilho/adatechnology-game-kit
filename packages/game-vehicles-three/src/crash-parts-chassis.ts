@@ -22,8 +22,10 @@ export interface ChassisSettle {
   readonly remade: number
   /** Hulls that were left out or held back this time. */
   readonly held: number
-  /** Hulls the drawing has that the compound has no child for (a compound cannot gain a child). */
+  /** Hulls the drawing has that the body has no child for after the settle: the compound is made again with them (`regrown`), so none is left out. */
   readonly unplaced: number
+  /** Hulls the compound had no child for, given a place by a new compound on the body. */
+  readonly regrown: number
 }
 
 export interface ChassisHulls {
@@ -82,7 +84,17 @@ export const createChassisHulls = (colliders: VehicleColliders, partIndexOf: Rea
       remade++
     }
     children = next
-    return { remade, held, unplaced: now.size }
+    // a compound cannot gain a child: a hull the drawing has now and the compound has no child for (a dent moved triangles into a cell of their own) is given a place by
+    // giving the body a new compound of the children it keeps and these; one that touches something waits for the next settle, as a held child does
+    const grown = [...now.values()].filter((hull) => !isTouching(hull.points))
+    if (grown.length > 0) regrow(world, chassis, grown)
+    return { remade: remade + grown.length, held: held + now.size - grown.length, unplaced: 0, regrown: grown.length }
+  }
+
+  const regrow = (world: SeamWorld, chassis: BodyId, grown: readonly VehicleHull[]): void => {
+    const added = grown.map((hull) => ({ handle: 0, key: hull.key, partId: hull.id, partIndex: partIndexOf.get(hull.id) ?? -1, applied: hull.points, wanted: hull, isHeld: false }))
+    children = [...children, ...added].map((child, handle) => ({ ...child, handle }))
+    world.setShape(chassis, { kind: 'compound', mutable: true, children: children.map((child) => ({ shape: convexOf(child.applied), position: [0, 0, 0], tag: child.partIndex })) })
   }
 
   return { shape, release, settle, count: () => children.length, hasWork: () => colliders.isHullPending() || children.some((child) => child.isHeld) }

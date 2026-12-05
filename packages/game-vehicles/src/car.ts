@@ -9,6 +9,7 @@ import type { BuildContext, Kit } from './types'
 import { SHUT_LINE_RADIUS, markFinishDetail, shutLinePoints } from './shut-line'
 import type { SideHit } from './shut-line'
 import { doorEdgesOf, doorGlassSplits, seamOnDoorEdge, splitSidePolys } from './door-edges'
+import { greenhouseFootOf } from './greenhouse-foot'
 import { raycastSlab, trianglesInSlab } from './tri-index'
 
 /** A ray whose direction in the shell's space has less than this along x stays in one slab of it (the side's rays run across the car). */
@@ -155,10 +156,10 @@ export function installCar(kit: Kit) {
       archInner: intr || hoodO ? W / 2 - tireW - 0.16 : null,
     })
     const ghItems = [
-      [gh.rb, gh.belt - 0.1, 0],
+      ...greenhouseFootOf([gh.rb, gh.belt], [gh.rt, gh.roof]).reverse(),
       [gh.rt, gh.roof, gh.r1 || 0.12],
       [gh.ft, gh.roof, gh.r2 || 0.2],
-      [gh.fb, gh.belt - 0.1, 0],
+      ...greenhouseFootOf([gh.fb, gh.belt], [gh.ft, gh.roof]),
     ]
     // the window over the last door ends with the door: what the glass reaches past it is a fixed pane (or the body)
     const polys = splitSidePolys(I.autoWindows(gh), doorGlassSplits(gh, s.wheels ?? [])).polys
@@ -188,8 +189,8 @@ export function installCar(kit: Kit) {
       },
       { see: !!intr },
     )
-    kit.glassQuad(c, qf, { key: 'windshield' }, { see: !!intr })
-    kit.glassQuad(c, qr, { key: 'rear_window' }, { see: !!intr, mat: intr ? MATERIALS.rearTint : MATERIALS.glassDark })
+    kit.glassQuad(c, qf, { key: 'windshield' }, { see: !!intr, onShell: ghItems })
+    kit.glassQuad(c, qr, { key: 'rear_window' }, { see: !!intr, mat: intr ? MATERIALS.rearTint : MATERIALS.glassDark, onShell: ghItems })
     m.length = front - rear
     m.width = W
     m.front = front

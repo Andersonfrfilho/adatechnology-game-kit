@@ -13,7 +13,7 @@
   "boxy_hatch": 0.382,
   "cargo_van": 2.49,
   "city_bus": 8.19,
-  "classic_six_sedan": 1.06,
+  "classic_six_sedan": 1.16,
   "commuter_motorcycle": 0.0482,
   "compact_hatch": 0.591,
   "compact_pickup": 0.845,
@@ -23,13 +23,13 @@
   "cruiser": 0.0893,
   "delivery_bike": 0.084,
   "electric_hatch": 0.683,
-  "entry_hatch": 0.273,
+  "entry_hatch": 0.283,
   "family_hatch": 0.611,
   "fastback_sedan": 0.608,
   "fishing_boat": 4.19,
   "highway_police_bike": 0.208,
   "highway_police_sedan": 0.842,
-  "hybrid_suv": 0.665,
+  "hybrid_suv": 0.713,
   "jet_ski": 0,
   "large_suv": 1.61,
   "light_4x4": 0.126,
@@ -67,5 +67,5 @@
   "troop_truck": 1.37,
   "turbine_helicopter": 0.0691,
   "turbo_hatch": 0.74,
-  "v8_coupe": 0.788
+  "v8_coupe": 0.958
 }

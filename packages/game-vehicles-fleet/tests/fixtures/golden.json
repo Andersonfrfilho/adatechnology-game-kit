@@ -10673,17 +10673,17 @@
   "light_4x4": {
     "seed": "marrua",
     "intact": {
-      "objects": 342,
+      "objects": 337,
       "hash": "e2d66d12",
       "counts": "0,1,0,0,21,6,4,4"
     },
     "damaged": {
-      "objects": 452,
+      "objects": 447,
       "hash": "42526f8d",
       "counts": "44,2,0,0,21,6,4,4"
     },
     "modified": {
-      "objects": 454,
+      "objects": 449,
       "hash": "b0ad75c0",
       "counts": "0,1,0,0,16,1,4,4"
     },
@@ -10914,7 +10914,7 @@
           "health": 39,
           "band": 2
         },
-        "objects": 452,
+        "objects": 447,
         "hash": "1a1cc199",
         "counts": "44,2,0,0,21,6,4,4"
       },
@@ -10938,7 +10938,7 @@
           "health": 66,
           "band": 1
         },
-        "objects": 391,
+        "objects": 386,
         "hash": "57a7031b",
         "counts": "12,1,0,0,21,6,4,4"
       },
@@ -10977,7 +10977,7 @@
           "health": 44,
           "band": 2
         },
-        "objects": 915,
+        "objects": 910,
         "hash": "fb5aa98f",
         "counts": "382,3,2,10,21,6,4,4"
       },
@@ -11018,7 +11018,7 @@
           "health": 51,
           "band": 1
         },
-        "objects": 707,
+        "objects": 702,
         "hash": "12eb5b42",
         "counts": "129,3,0,0,21,6,4,4"
       },
@@ -11059,7 +11059,7 @@
           "health": 17,
           "band": 3
         },
-        "objects": 767,
+        "objects": 762,
         "hash": "33debbbd",
         "counts": "238,5,3,0,21,6,4,4"
       }
@@ -11391,17 +11391,17 @@
   "apc_6x6": {
     "seed": "guarani",
     "intact": {
-      "objects": 393,
+      "objects": 394,
       "hash": "7b869383",
       "counts": "0,1,0,0,25,3,6,6"
     },
     "damaged": {
-      "objects": 509,
+      "objects": 510,
       "hash": "f143b0f0",
       "counts": "58,1,0,0,25,3,6,6"
     },
     "modified": {
-      "objects": 553,
+      "objects": 554,
       "hash": "54332758",
       "counts": "0,1,0,0,25,3,6,6"
     },
@@ -11592,7 +11592,7 @@
           "health": 47,
           "band": 2
         },
-        "objects": 509,
+        "objects": 510,
         "hash": "9e2af00c",
         "counts": "58,1,0,0,25,3,6,6"
       },
@@ -11612,7 +11612,7 @@
           "health": 68,
           "band": 1
         },
-        "objects": 462,
+        "objects": 463,
         "hash": "511af63f",
         "counts": "21,1,0,0,25,3,6,6"
       },
@@ -11640,7 +11640,7 @@
           "health": 41,
           "band": 2
         },
-        "objects": 827,
+        "objects": 828,
         "hash": "c4e83732",
         "counts": "223,3,0,8,25,3,6,6"
       },
@@ -11668,7 +11668,7 @@
           "health": 54,
           "band": 1
         },
-        "objects": 637,
+        "objects": 638,
         "hash": "a26ee3e2",
         "counts": "86,2,0,0,25,3,6,6"
       },
@@ -11696,7 +11696,7 @@
           "health": 20,
           "band": 3
         },
-        "objects": 713,
+        "objects": 714,
         "hash": "a57791b6",
         "counts": "147,4,1,0,25,3,6,6"
       }
@@ -11705,17 +11705,17 @@
   "armored_car_6x6": {
     "seed": "cascavel",
     "intact": {
-      "objects": 314,
+      "objects": 315,
       "hash": "e2d520da",
       "counts": "0,1,0,0,22,2,4,6"
     },
     "damaged": {
-      "objects": 406,
+      "objects": 407,
       "hash": "e6a8e952",
       "counts": "37,1,0,0,22,2,4,6"
     },
     "modified": {
-      "objects": 442,
+      "objects": 443,
       "hash": "68237d39",
       "counts": "0,1,0,0,22,2,4,6"
     },
@@ -11884,7 +11884,7 @@
           "health": 49,
           "band": 2
         },
-        "objects": 406,
+        "objects": 407,
         "hash": "edeaa8ea",
         "counts": "37,1,0,0,22,2,4,6"
       },
@@ -11902,7 +11902,7 @@
           "health": 69,
           "band": 1
         },
-        "objects": 378,
+        "objects": 379,
         "hash": "30801f22",
         "counts": "13,1,0,0,22,2,4,6"
       },
@@ -11928,7 +11928,7 @@
           "health": 44,
           "band": 2
         },
-        "objects": 708,
+        "objects": 709,
         "hash": "3b89e170",
         "counts": "230,3,1,7,22,2,4,6"
       },
@@ -11954,7 +11954,7 @@
           "health": 54,
           "band": 1
         },
-        "objects": 512,
+        "objects": 513,
         "hash": "d6b794ea",
         "counts": "62,2,0,0,22,2,4,6"
       },
@@ -11980,7 +11980,7 @@
           "health": 20,
           "band": 3
         },
-        "objects": 583,
+        "objects": 584,
         "hash": "4625b0e3",
         "counts": "110,4,1,0,22,2,4,6"
       }
@@ -11989,17 +11989,17 @@
   "battle_tank": {
     "seed": "leopardo",
     "intact": {
-      "objects": 435,
+      "objects": 436,
       "hash": "3e3b4d4c",
       "counts": "0,1,0,0,21,3,4,0"
     },
     "damaged": {
-      "objects": 535,
+      "objects": 536,
       "hash": "2d16d4ef",
       "counts": "36,1,0,0,21,3,4,0"
     },
     "modified": {
-      "objects": 570,
+      "objects": 571,
       "hash": "b3cba3f5",
       "counts": "0,1,0,0,21,3,4,0"
     },
@@ -12172,7 +12172,7 @@
           "health": 47,
           "band": 2
         },
-        "objects": 535,
+        "objects": 536,
         "hash": "dcda5538",
         "counts": "36,1,0,0,21,3,4,0"
       },
@@ -12190,7 +12190,7 @@
           "health": 68,
           "band": 1
         },
-        "objects": 500,
+        "objects": 501,
         "hash": "46a00299",
         "counts": "13,1,0,0,21,3,4,0"
       },
@@ -12218,7 +12218,7 @@
           "health": 44,
           "band": 2
         },
-        "objects": 839,
+        "objects": 840,
         "hash": "e7147b1",
         "counts": "230,3,1,6,21,3,4,0"
       },
@@ -12246,7 +12246,7 @@
           "health": 57,
           "band": 1
         },
-        "objects": 661,
+        "objects": 662,
         "hash": "857b768c",
         "counts": "72,2,0,0,21,3,4,0"
       },
@@ -12274,7 +12274,7 @@
           "health": 22,
           "band": 3
         },
-        "objects": 763,
+        "objects": 764,
         "hash": "b98891ce",
         "counts": "120,4,1,0,21,3,4,0"
       }

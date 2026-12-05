@@ -128,7 +128,7 @@
           0.404,
           -0.352
         ],
-        "headroomMetres": 0.954,
+        "headroomMetres": 0.937,
         "legroomMetres": 0.574,
         "widthMetres": 0.511,
         "doorId": "door_rear_left"
@@ -141,7 +141,7 @@
           0.404,
           0
         ],
-        "headroomMetres": 0.954,
+        "headroomMetres": 0.937,
         "legroomMetres": 1.145,
         "widthMetres": 0.353,
         "doorId": "door_rear_left"
@@ -154,7 +154,7 @@
           0.404,
           0.353
         ],
-        "headroomMetres": 0.954,
+        "headroomMetres": 0.937,
         "legroomMetres": 0.574,
         "widthMetres": 0.511,
         "doorId": "door_rear_right"
@@ -404,7 +404,7 @@
           0.404,
           -0.362
         ],
-        "headroomMetres": 0.948,
+        "headroomMetres": 0.954,
         "legroomMetres": 0.574,
         "widthMetres": 0.516,
         "doorId": "door_rear_left"
@@ -417,7 +417,7 @@
           0.404,
           0
         ],
-        "headroomMetres": 0.948,
+        "headroomMetres": 0.954,
         "legroomMetres": 1.145,
         "widthMetres": 0.362,
         "doorId": "door_rear_left"
@@ -430,7 +430,7 @@
           0.404,
           0.362
         ],
-        "headroomMetres": 0.948,
+        "headroomMetres": 0.954,
         "legroomMetres": 0.574,
         "widthMetres": 0.516,
         "doorId": "door_rear_right"
@@ -496,7 +496,7 @@
           0.414,
           -0.368
         ],
-        "headroomMetres": 0.964,
+        "headroomMetres": 0.972,
         "legroomMetres": 0.574,
         "widthMetres": 0.522,
         "doorId": "door_rear_left"
@@ -509,7 +509,7 @@
           0.414,
           0
         ],
-        "headroomMetres": 0.964,
+        "headroomMetres": 0.972,
         "legroomMetres": 1.145,
         "widthMetres": 0.368,
         "doorId": "door_rear_left"
@@ -522,7 +522,7 @@
           0.414,
           0.368
         ],
-        "headroomMetres": 0.964,
+        "headroomMetres": 0.972,
         "legroomMetres": 0.574,
         "widthMetres": 0.522,
         "doorId": "door_rear_right"
@@ -588,7 +588,7 @@
           0.414,
           -0.368
         ],
-        "headroomMetres": 0.964,
+        "headroomMetres": 0.972,
         "legroomMetres": 0.574,
         "widthMetres": 0.522,
         "doorId": "door_rear_left"
@@ -601,7 +601,7 @@
           0.414,
           0
         ],
-        "headroomMetres": 0.964,
+        "headroomMetres": 0.972,
         "legroomMetres": 1.145,
         "widthMetres": 0.368,
         "doorId": "door_rear_left"
@@ -614,7 +614,7 @@
           0.414,
           0.368
         ],
-        "headroomMetres": 0.964,
+        "headroomMetres": 0.972,
         "legroomMetres": 0.574,
         "widthMetres": 0.522,
         "doorId": "door_rear_right"
@@ -1650,7 +1650,7 @@
           -0.42
         ],
         "headroomMetres": 1.128,
-        "legroomMetres": 1.694,
+        "legroomMetres": 1.675,
         "widthMetres": 0.793,
         "doorId": "door_front_left"
       },
@@ -1663,7 +1663,7 @@
           -0.002
         ],
         "headroomMetres": 1.128,
-        "legroomMetres": 1.714,
+        "legroomMetres": 1.675,
         "widthMetres": 0.491,
         "doorId": "door_front_left"
       },
@@ -1676,7 +1676,7 @@
           0.563
         ],
         "headroomMetres": 1.128,
-        "legroomMetres": 1.679,
+        "legroomMetres": 1.675,
         "widthMetres": 0.725,
         "doorId": "door_front_right"
       }
@@ -4178,7 +4178,7 @@
           0.344,
           -0.364
         ],
-        "headroomMetres": 0.989,
+        "headroomMetres": 0.988,
         "legroomMetres": 0.574,
         "widthMetres": 0.52,
         "doorId": "door_rear_left"
@@ -4191,7 +4191,7 @@
           0.344,
           0
         ],
-        "headroomMetres": 0.989,
+        "headroomMetres": 0.988,
         "legroomMetres": 1.145,
         "widthMetres": 0.364,
         "doorId": "door_rear_left"
@@ -4204,7 +4204,7 @@
           0.344,
           0.364
         ],
-        "headroomMetres": 0.989,
+        "headroomMetres": 0.988,
         "legroomMetres": 0.574,
         "widthMetres": 0.52,
         "doorId": "door_rear_right"
@@ -4362,7 +4362,7 @@
           0.344,
           -0.366
         ],
-        "headroomMetres": 0.934,
+        "headroomMetres": 0.931,
         "legroomMetres": 0.314,
         "widthMetres": 0.525,
         "doorId": "door_front_left"
@@ -4375,7 +4375,7 @@
           0.344,
           0
         ],
-        "headroomMetres": 0.934,
+        "headroomMetres": 0.931,
         "legroomMetres": 0.885,
         "widthMetres": 0.366,
         "doorId": "door_front_left"
@@ -4388,7 +4388,7 @@
           0.344,
           0.366
         ],
-        "headroomMetres": 0.934,
+        "headroomMetres": 0.931,
         "legroomMetres": 0.314,
         "widthMetres": 0.525,
         "doorId": "door_front_right"

@@ -1,7 +1,7 @@
 import { SHUT_LINE_RADIUS, markFinishDetail, shutLinePoints } from '@adatechnology/game-vehicles'
 import { CREASE_FOLD_AT, CREASE_FOLD_FADE, CREASE_FOLD_LIFT, CREASE_FOLD_SINK, bodySide, creaseHeightAt, markRaised } from './side-design'
 import type { CutTest, HeadlightOptions, LabelArgument, VehicleKit, SceneNode, VehicleContext, WarpFn, WarpOptions } from '@adatechnology/game-vehicles'
-import { DIVISION_HALF, divisionSpan, doorEdgesOf, doorGlassSplits, seamOnDoorEdge, splitSidePolys } from '@adatechnology/game-vehicles'
+import { DIVISION_HALF, divisionSpan, doorEdgesOf, doorGlassSplits, greenhouseFootOf, seamOnDoorEdge, splitSidePolys } from '@adatechnology/game-vehicles'
 import type { BufferGeometry, ColorRepresentation, Material, Mesh, MeshStandardMaterial, Object3D, Vector2, Vector3 } from 'three'
 import type { AlongU, BodyOptions, CreaseOptions, SampledGrid, SideGrid, SideGridSpec, SloftOptions, CarDetailCtx, CarDetailKit, CarWarp, FleetCarSpec, LidPoint, CarGreenhouse, GridSpec, OutlineSpec, SkinSpec, SkinVertex, Surf, SurfGrid, SurfHit } from './surface-types'
 import type { FleetContext } from '../context'
@@ -370,6 +370,13 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     side: THREE.DoubleSide,
   })
   const LH = CM('#0c0d0f', { roughness: 0.3, metalness: 0.35 }) /* glossy black headlight frame */
+  /* the lamp's housing round the lens edge: seen from outside and, through the lens, from inside */
+  const LH_RIM = CM('#0c0d0f', { roughness: 0.3, metalness: 0.35, side: THREE.DoubleSide })
+  /** How far into the body a lamp's housing runs under its lens edge, metres: the lens stands off the body, and the slot must close. */
+  const LAMP_RIM_IN = 0.002
+  /** How far the lenses stand off the body, metres. */
+  const HEAD_LENS_OFF = 0.015
+  const TAIL_LENS_OFF = 0.013
   const REFL = CM('#c3c9ce', { metalness: 0.92, roughness: 0.16 }) /* chrome reflector */
   const DRL = CM('#f2f7ff', { emissive: '#d6e8ff', emissiveIntensity: 1.7, roughness: 0.2 })
   const TAILHI = CM('#e2301f', { emissive: '#e8200f', emissiveIntensity: 1.35, roughness: 0.25 })
@@ -379,6 +386,16 @@ export function installMotorcyclesCars(fx: FleetContext): void {
   const UNDER2 = CM('#26282b', { roughness: 0.75, metalness: 0.35 })
   const PLASTIC = CM('#141516', { roughness: 0.82 })
   const RECESS = CM('#0b0c0d', { roughness: 0.9 })
+  /** The plate (`c.plate`), metres. */
+  const PLATE_W = 0.4
+  const PLATE_H = 0.13
+  /** The plate holder: how far its face sits behind the plate, how far it runs into the body and how much smaller than the plate it is, metres. */
+  const PLATE_HOLDER_GAP = 0.003
+  const PLATE_HOLDER_IN = 0.03
+  const PLATE_HOLDER_INSET = 0.01
+  /** The lid's seam is laid on the paint every this many metres, from this far out along the paint's normal. */
+  const LID_SEAM_STEP = 0.015
+  const LID_SEAM_REACH = 0.1
   const PLATEL = CM('#f4f1e4', { emissive: '#f0ead0', emissiveIntensity: 1.0, roughness: 0.3 })
   /* grille textures (repeated pattern) */
   function patTex(kind: string) {
@@ -607,7 +624,8 @@ export function installMotorcyclesCars(fx: FleetContext): void {
       off = o.off == null ? 0.005 : o.off
     const nu = o.nu || Math.max(3, Math.round((u1 - u0) * G.nu)),
       nv = o.nv || 3,
-      layers = o.thick ? [off, off - o.thick] : [off]
+      depth = o.thick ?? o.rim,
+      layers = depth ? [off, off - depth] : [off]
     const su = o.tile ? ((u1 - u0) * G.len) / o.tile : 1,
       sv0 = o.tile ? 1 / o.tile : 1
     const grids = layers.map(function (of) {
@@ -643,6 +661,7 @@ export function installMotorcyclesCars(fx: FleetContext): void {
       })
     }
     grids.forEach(function (Q, li) {
+      if (o.rim) return
       for (let i = 0; i < nu; i++)
         for (let j = 0; j < nv; j++) {
           tri(Q[i][j], Q[i + 1][j], Q[i + 1][j + 1], li > 0)
@@ -824,17 +843,14 @@ export function installMotorcyclesCars(fx: FleetContext): void {
       ;(o.amber || []).forEach(function (d) {
         inner.push(skin(c, Gd, MT.amber, { u0: d.u0, u1: d.u1, yb: d.yb, yt: d.yt, off: 0.009, nv: 2 }))
       })
-      const ln = skin(c, Gd, MT.lens, {
-        yb: function (u: number) {
+      const lensYb = function (u: number) {
           return yb(u) - pad * 0.4
         },
-        yt: function (u: number) {
+        lensYt = function (u: number) {
           return yt(u) + pad * 0.4
-        },
-        off: 0.015,
-        nv: 4,
-        order: 3,
-      })
+        }
+      const ln = skin(c, Gd, MT.lens, { yb: lensYb, yt: lensYt, off: HEAD_LENS_OFF, nv: 4, order: 3 })
+      skin(c, Gd, LH_RIM, { yb: lensYb, yt: lensYt, off: HEAD_LENS_OFF, rim: HEAD_LENS_OFF + LAMP_RIM_IN, nv: 4 })
       lens.push(ln)
       if (!inner.length) inner.push(ln)
       const cs = Gd.at(0.5, (rg[0] + rg[1]) / 2).p
@@ -885,19 +901,14 @@ export function installMotorcyclesCars(fx: FleetContext): void {
       ;(o.amber || []).forEach(function (d) {
         inner.push(skin(c, Gd, MT.amber, { u0: d.u0, u1: d.u1, yb: d.yb, yt: d.yt, off: 0.0085, nv: 2 }))
       })
-      lens.push(
-        skin(c, Gd, o.lens || MT.lensRed, {
-          yb: function (u: number) {
-            return yb(u) - pad * 0.4
-          },
-          yt: function (u: number) {
-            return yt(u) + pad * 0.4
-          },
-          off: 0.013,
-          nv: 4,
-          order: 3,
-        }),
-      )
+      const lensYb = function (u: number) {
+          return yb(u) - pad * 0.4
+        },
+        lensYt = function (u: number) {
+          return yt(u) + pad * 0.4
+        }
+      lens.push(skin(c, Gd, o.lens || MT.lensRed, { yb: lensYb, yt: lensYt, off: TAIL_LENS_OFF, nv: 4, order: 3 }))
+      skin(c, Gd, LH_RIM, { yb: lensYb, yt: lensYt, off: TAIL_LENS_OFF, rim: TAIL_LENS_OFF + LAMP_RIM_IN, nv: 4 })
       regLight(
         c,
         'taillight',
@@ -944,6 +955,13 @@ export function installMotorcyclesCars(fx: FleetContext): void {
       /* rigid plate: the 4-vertex plane, if bent by the warp, ended up behind the recess in the middle (black half-moon over the plate) */
       const pl = c.plate(ext + E * 0.006, s.p.y, 0, E > 0 ? '+x' : '-x')
       pl.userData.noWarp = true
+      // the flat plate stands off the curved recess: a holder fills the slot behind it, from just behind the plate into the body
+      const deep = E > 0 ? rc.position.x + rc.geometry.boundingBox!.min.x : rc.position.x + rc.geometry.boundingBox!.max.x,
+        front = pl.position.x - E * PLATE_HOLDER_GAP,
+        back = deep - E * PLATE_HOLDER_IN
+      const holder = c.roundBox(Math.abs(front - back), PLATE_H - PLATE_HOLDER_INSET, PLATE_W - PLATE_HOLDER_INSET, 0.004, RECESS, (front + back) / 2, s.p.y, 0)
+      holder.userData.noWarp = true
+      holder.castShadow = false
       if (E < 0) {
         const lt = skin(c, Gd, PLATEL, { u0: Gd.uz(-0.06), u1: Gd.uz(0.06), yb: y + 0.071, yt: y + 0.08, off: off + 0.004, nv: 1 })
         lt.castShadow = false
@@ -954,16 +972,31 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     K.lid = function (pts) {
       // the seam is the outline of the leaf that opens: whoever opens the lid cuts by it (`lidOpeningOf`)
       c.meta.lidSeam = pts
-      const P = pts
+      const hits = pts
         .map(function (q: LidPoint) {
-          const h = q.top
+          return q.top
             ? S.hit(new V3(q.x, 3, q.z), new V3(0, -1, 0), 'R')
             : S.hit(new V3(S.endX(-1, q.y) - 1, q.y, q.z), new V3(1, 0, 0), 'R')
-          return h ? h.p.addScaledVector(h.n, 0.003) : null
         })
-        .filter(Boolean) as Vector3[]
-      // the lid's gap: a thread in the paint, darker
-      const t = c.tube(P, GAP_R, I.gap ?? MT.dark, { seg: P.length * 8, rs: 4 })
+        .filter(Boolean) as SurfHit[]
+      // the lid's gap: a thread in the paint, darker. The curve through the seam's points cuts across the body between them (under the
+      // paint at a rounded corner, off it on a flat): each of its points is laid back on the paint, so the thread runs smooth on the lid
+      const curve = new THREE.CatmullRomCurve3(
+        hits.map((h) => h.p),
+        false,
+        'centripetal',
+      )
+      const P = curve.getSpacedPoints(Math.max(hits.length * 8, Math.ceil(curve.getLength() / LID_SEAM_STEP))).map(function (q: Vector3) {
+        let near = hits[0]!
+        for (const h of hits) if (h.p.distanceToSquared(q) < near.p.distanceToSquared(q)) near = h
+        // down onto the deck where the paint faces up, forward onto the tail where it faces back (the surface's rays are axis-aligned)
+        const h =
+          Math.abs(near.n.y) >= 0.5
+            ? S.hit(new V3(q.x, q.y + LID_SEAM_REACH, q.z), new V3(0, -1, 0))
+            : S.hit(new V3(q.x - LID_SEAM_REACH, q.y, q.z), new V3(1, 0, 0))
+        return h ? h.p.addScaledVector(h.n, 0.003) : q.clone().addScaledVector(near.n, 0.003)
+      })
+      const t = c.tube(P, GAP_R, I.gap ?? MT.dark, { seg: P.length * 2, rs: 4 })
       t.castShadow = false
       t.userData.gap = true
       c.deform.push(t)
@@ -1031,12 +1064,9 @@ export function installMotorcyclesCars(fx: FleetContext): void {
     })
     const roofR = gh.roofR || gh.roof,
       crown = gh.crown || 0
-    const ghItems = [
-      [gh.rb, gh.belt - 0.1, 0],
-      [gh.rt, roofR, gh.r1 || 0.12],
-    ]
+    const ghItems = [...greenhouseFootOf([gh.rb, gh.belt], [gh.rt, roofR]).reverse(), [gh.rt, roofR, gh.r1 || 0.12]]
     if (crown || roofR !== gh.roof) ghItems.push([(gh.rt + gh.ft) / 2, (gh.roof + roofR) / 2 + crown, 0.6])
-    ghItems.push([gh.ft, gh.roof, gh.r2 || 0.2], [gh.fb, gh.belt - 0.1, 0])
+    ghItems.push([gh.ft, gh.roof, gh.r2 || 0.2], ...greenhouseFootOf([gh.fb, gh.belt], [gh.ft, gh.roof]))
     let polys = windows(gh)
     if (s.dropRear) polys = polys.slice(1)
     /* the window over the last door ends with the door: what the glass reaches past it is a fixed pane (or the body), under a black bar */
@@ -1091,9 +1121,9 @@ export function installMotorcyclesCars(fx: FleetContext): void {
         },
       },
     )
-    kit.glassQuad(c, qf, lbl('windshield'), { see: !!intr })
+    kit.glassQuad(c, qf, lbl('windshield'), { see: !!intr, onShell: ghItems })
     /* dark rear glass (at night it reflects and barely shows the seats; before, it looked like an open pickup bed seen from behind) */
-    kit.glassQuad(c, qr, lbl('rear_window'), { see: !!intr, mat: intr ? REARTINT : MT.glassDark })
+    kit.glassQuad(c, qr, lbl('rear_window'), { see: !!intr, mat: intr ? REARTINT : MT.glassDark, onShell: ghItems })
     m.length = front - rear + 0.1
     m.width = W
     m.front = front + 0.05
