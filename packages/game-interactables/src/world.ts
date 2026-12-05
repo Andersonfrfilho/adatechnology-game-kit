@@ -1,4 +1,4 @@
-import { burnerPlaces, burnerPlaceText } from './burner-place'
+import { burnerPlaces, burnerPlaceText, instancePlaces } from './burner-place'
 import type { BodyGesture } from '@adatechnology/game-contracts'
 import { createBasinDrain } from './basin-drain'
 import type { BasinDrain } from './basin-drain'
@@ -1125,7 +1125,11 @@ export function createWorld(options: WorldOptions = {}): World {
       verb = sp < 0 ? label : label.slice(0, sp)
       object = sp < 0 ? vars.name : label.slice(sp + 1)
     }
-    const place = a.do === 'toggle_burner' ? burnerPlaceText(burnerPlaces(o.spec.burners ?? []).get(a.burner), (word) => t(word)) : ''
+    const siblings = (o.spec.interactions ?? []).filter((other) => other.action.do === a.do && other.label === i.label)
+    const place =
+      a.do === 'toggle_burner'
+        ? burnerPlaceText(burnerPlaces(o.spec.burners ?? []).get(a.burner), (word) => t(word))
+        : burnerPlaceText(instancePlaces(new Map(siblings.map((other) => [other.id, other.pos as readonly [number, number, number]]))).get(i.id), (word) => t(word))
     return place ? { label: `${label} (${place})`, verb, object: `${object} (${place})` } : { label, verb, object }
   }
 

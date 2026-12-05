@@ -1,6 +1,7 @@
 export type * from './types'
 export type { PartDriver, PartPhysics, SoftDriver } from './part-physics'
 export { createWorld } from './world'
+export { burnerPlaces, burnerPlaceText, instancePlaces } from './burner-place'
 export { rng, hashString } from './rng'
 export { generateLoot, fitsSize, fitsSlot, laidSize } from './loot'
 export { poseOf, localToWorld, worldToLocal, rotY, rotateAxis } from './math'
