@@ -86,7 +86,7 @@ Defeitos que parecem ser o mesmo, com a causa suspeita de cada grupo. **Confirma
 - [ ] ⏳ Guarda-roupa destruído: roupas, cabides e caixas ficam flutuando sem o móvel.
 - [ ] ⏳ Pia destruída: sobra uma base fina sem apoio de pé segurando a torneira (a torneira só cai depois de destruir essa base).
 - [ ] ⏳ Fogão: tiro na porta do forno deixa a porta toda branca.
-- [ ] ⏳ TV ligada: a imagem é uma camada à frente da tela, que não quebra com tiro. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): depois dos tiros a tela da TV está `broken` e os cacos de vidro ficam no chão: [TV, micro-ondas, cesto e caixote baleados](/home/miyazaki/Documents/personal/bugs-prints/E-G-materiais-reais-depois-dos-tiros-3p.png).
+- [ ] ⏳ TV ligada: a imagem é uma camada à frente da tela, que não quebra com tiro. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): depois dos tiros a tela da TV está `broken` e os cacos de vidro ficam no chão: [TV, micro-ondas, cesto e caixote baleados](/home/miyazaki/Documents/personal/bugs-prints/E-G-materiais-reais-depois-dos-tiros-3p.png); micro-ondas depois de 14 golpes, com a chapa fina rasgada e o miolo à mostra: [micro-ondas rasgado](/home/miyazaki/Documents/personal/bugs-prints/X-micro-ondas-rasgado.png).
 - [ ] ⏳ Máquina de lavar com tiro: não é oca e as marcas não parecem tiros.
 - [ ] ⏳ Geladeira grande: mirando um item lá dentro e apertando U, não aparece a opção de pegar os itens. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): com a porta aberta, a mira no item lá dentro e E tira a insulina (log `take_contents`; o U não foi exercitado): [mira no item dentro](/home/miyazaki/Documents/personal/bugs-prints/C-geladeira-1-mira-no-item-dentro-1p.png).
 
@@ -130,7 +130,7 @@ Pedido do dono: **testes que achem cada classe de defeito no catálogo inteiro**
 - [ ] ⏳ Escrivaninha: sem interação.
 - [ ] ⏳ Caixa térmica: ao tentar abrir, o personagem vai para a frente e nada acontece.
 - [ ] ⏳ Caixa de correio: abre, mas não deixa pegar as cartas que estão dentro. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): abre a aba, pega a carta (log `take_contents`) e lê com F: [carta na mão](/home/miyazaki/Documents/personal/bugs-prints/C-carta-caixa-de-correio-2-carta-na-mao-1p.png), [lendo](/home/miyazaki/Documents/personal/bugs-prints/C-carta-caixa-de-correio-3-lendo-1p.png).
-- [ ] ⏳ Roupas e tênis: U não oferece vestir nem trocar de roupa (também na validação de itens na mão). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR), camiseta (tênis não filmado): [vestindo 1ª](/home/miyazaki/Documents/personal/bugs-prints/C-vestir-camiseta-2-vestindo-1p.png), [vestindo 3ª](/home/miyazaki/Documents/personal/bugs-prints/C-vestir-camiseta-3-vestindo-3p.png).
+- [ ] ⏳ Roupas e tênis: U não oferece vestir nem trocar de roupa (também na validação de itens na mão). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR), camiseta: [vestindo 1ª](/home/miyazaki/Documents/personal/bugs-prints/C-vestir-camiseta-2-vestindo-1p.png), [vestindo 3ª](/home/miyazaki/Documents/personal/bugs-prints/C-vestir-camiseta-3-vestindo-3p.png); tênis (F oferece "vestir" e o registro marca `wore`): [calçando 1ª](/home/miyazaki/Documents/personal/bugs-prints/C-calcar-sapato-1p.png), [calçando 3ª](/home/miyazaki/Documents/personal/bugs-prints/C-calcar-sapato-3p.png).
 - [ ] ⏳ Fogareiro: não acende.
 - [ ] ⏳ Fonte: sem interação.
 - [ ] ⏳ Mesa e bancada gourmet: não interagem.
@@ -138,7 +138,7 @@ Pedido do dono: **testes que achem cada classe de defeito no catálogo inteiro**
 
 ### 8.2 Espelho, vidro e quadro
 - [ ] ⏳ Espelhos (penteadeira, espelho de chão e os demais) não refletem.
-- [ ] ⏳ Espelho da penteadeira não quebra com tiro.
+- [ ] ⏳ Espelho da penteadeira não quebra com tiro. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR), espelho de parede de `?area=house_complete`: o vidro estilhaça em 21 cacos e cai, mas a chapa de alumínio (0,6 × 0,9 × 0,03 m, única peça ancorada) segue na parede depois de 240 golpes e tiros (`damaged`, hp 1/1563, 120 furos de 13 mm), então o espelho nunca cai inteiro: [chapa na parede](/home/miyazaki/Documents/personal/bugs-prints/D-espelho-segue-na-parede-depois-de-240-golpes-3p.png).
 - [ ] ⏳ Espelho de chão: o vidro quebra e depois volta; a moldura de madeira não sofre nada (`Screenshot_20261203_234842.png`).
 - [ ] ⏳ Quadros (todos): quebram em pedaços brancos, depois voltam inteiros e se separam da madeira.
 
@@ -150,12 +150,12 @@ Pedido do dono: **testes que achem cada classe de defeito no catálogo inteiro**
 
 ### 8.4 Destruição que não acontece ou sai errada
 - [ ] ⏳ Banheiro externo: explodir não quebra nem pega fogo (`Screenshot_20261203_235530.png`).
-- [ ] ⏳ Poço: explodir não faz nada (`Screenshot_20261203_235614.png`).
+- [ ] ⏳ Poço: explodir não faz nada (`Screenshot_20261203_235614.png`). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): depois dos golpes o poço perde blocos de pedra e vigas do telhado e o vão segue aberto: [poço sendo destruído](/home/miyazaki/Documents/personal/bugs-prints/X-poco-sendo-destruido.png).
 - [ ] ⏳ Fogão a lenha: nem tiro nem explosão fazem nada.
 - [ ] ⏳ Fogareiro: não se destrói.
 - [ ] ⏳ Lareira: se destrói de forma errada; explodida fica horrível (`Screenshot_20261203_235459.png`).
 - [ ] ⏳ Churrasqueira: o tiro gera polígonos grandes com furos pequenos; explodida quebra por completo de uma vez (`Screenshot_20261203_235948.png`).
-- [ ] ⏳ Cesto de roupa: o tiro vira polígonos retangulares e ele não se destrói (`Screenshot_20261204_000238.png`). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): tiros no cesto saem em ripas de madeira, com furos pequenos: [cesto e caixote baleados](/home/miyazaki/Documents/personal/bugs-prints/E-G-materiais-reais-depois-dos-tiros-3p.png) (o cesto não se destrói com 7 tiros de 9 mm: segue só avariado).
+- [ ] ⏳ Cesto de roupa: o tiro vira polígonos retangulares e ele não se destrói (`Screenshot_20261204_000238.png`). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): tiros no cesto saem em ripas de madeira, com furos pequenos: [cesto e caixote baleados](/home/miyazaki/Documents/personal/bugs-prints/E-G-materiais-reais-depois-dos-tiros-3p.png) (o cesto não se destrói com 7 tiros de 9 mm: segue só avariado). A tampa não abre na sala: o cesto de `?area=house_complete` tem 17 partes e nenhuma folha (`r.leaves` vazio), a tampa é uma parte presa por encaixe; só a planta da casa abre `lid_<id>`, então não há print do cesto aberto de cima.
 - [ ] ⏳ Caixa d'água: não se destrói direito (`Screenshot_20261204_000757.png`).
 - [ ] ⏳ Fonte: quebra errado.
 - [ ] ⏳ Tapete: o tiro desfaz o tapete em pedaços (tecido não deveria se despedaçar).
@@ -163,7 +163,7 @@ Pedido do dono: **testes que achem cada classe de defeito no catálogo inteiro**
 - [ ] ⏳ Mesa e bancada gourmet: não quebram.
 
 ### 8.5 Fogo e fumaça fora do SDK
-- [ ] ⏳ Fogueira, lareira e churrasqueira: fogo e fumaça fora do padrão 3D do SDK de efeitos (devem usar o mesmo fogo do `game-vfx`, variando por material). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR), só a fogueira: [fogueira acesa, fogo do `game-vfx`](/home/miyazaki/Documents/personal/bugs-prints/H-fogo-da-fogueira-vfx-3p.png); lareira e churrasqueira sem print.
+- [ ] ⏳ Fogueira, lareira e churrasqueira: fogo e fumaça fora do padrão 3D do SDK de efeitos (devem usar o mesmo fogo do `game-vfx`, variando por material). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR), [fogueira acesa, fogo do `game-vfx`](/home/miyazaki/Documents/personal/bugs-prints/H-fogo-da-fogueira-vfx-3p.png), [lareira acesa](/home/miyazaki/Documents/personal/bugs-prints/H-fogo-lareira-3p.png), [churrasqueira acesa](/home/miyazaki/Documents/personal/bugs-prints/H-fogo-churrasqueira-3p.png).
 
 ### 8.6 Peça fora do SDK, repetida ou que nem devia estar na sala
 - [ ] ⏳ Carro, carro pequeno e moto da sala feitos fora do SDK de veículos: tirar da sala (o veículo vem do `game-vehicles-fleet`).
