@@ -2256,6 +2256,7 @@ class Renderer implements DestructionRenderer {
         const pv = this.partVis(ev.object, ev.part)
         if (pv) this.settlement.forget(pv)
         this.onFracture(ev)
+        this.releaseIfFloating(ev.object)
         break
       }
       case 'subside':
@@ -2263,6 +2264,7 @@ class Renderer implements DestructionRenderer {
         break
       case 'detach':
         this.onDetach(ev)
+        this.releaseIfFloating(ev.object)
         break
       case 'settle':
         this.onSettle(ev.object)
@@ -3717,6 +3719,7 @@ class Renderer implements DestructionRenderer {
     }
   }
 
+  /** What a break left with no support (no anchor held, nothing under it) is let go as the break reaches it; `checkBroken` then finds nothing for it to release. */
   private releaseIfFloating(objectId: string): boolean {
     const b = this.bounds.get(objectId)
     if (!b || b.piece || this.pieceSys.get(objectId) || !this.autoSplit || UNCHECKED_KINDS.has(this.kindOf(b)) || this.heldByWorld(objectId)) return false
