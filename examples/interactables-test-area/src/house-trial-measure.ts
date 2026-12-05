@@ -36,6 +36,83 @@ export function surfaceHitOf(room: Room, objectId: string, eye: Triple, target: 
   return { point: [hit.point[0], hit.point[1], hit.point[2]], direction }
 }
 
+/**
+ * Where the ray from `eye` through `target` first meets what the piece draws (a visible mesh, its triangles): the surface a round meets, null when the ray crosses only the air of the drawing.
+ * The kit turns off `raycast` on the meshes it batches (the pointer must not hit the drawing), so each visible mesh is asked through the prototype, on the layers the caster sees.
+ */
+export function drawnHitOf(THREE: typeof ThreeNamespace, root: ThreeNamespace.Object3D, eye: Triple, target: Triple): Triple | null {
+  const direction = new THREE.Vector3(target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]).normalize()
+  const caster = new THREE.Raycaster(new THREE.Vector3(...eye), direction)
+  const shown = (node: ThreeNamespace.Object3D | null): boolean => node === null || (node.visible && shown(node.parent))
+  root.updateMatrixWorld(true)
+  const hits: ThreeNamespace.Intersection[] = []
+  root.traverse((node) => {
+    const mesh = node as ThreeNamespace.Mesh
+    if (!mesh.isMesh || !shown(mesh) || !mesh.layers.test(caster.layers)) return
+    THREE.Mesh.prototype.raycast.call(mesh, caster, hits)
+  })
+  const first = hits.sort((one, other) => one.distance - other.distance)[0]
+  return first ? [first.point.x, first.point.y, first.point.z] : null
+}
+
+/** Triangles taken from each mesh of a piece, evenly along its index: the drawing of a sparse piece (leaves, a lattice) is found by its own faces, not by the box around them. */
+const TRIANGLES_PER_MESH = 8
+const MAX_DRAWN_TARGETS = 64
+
+/** The middles of drawn triangles of the piece, spread over each visible mesh: points that are on what is drawn. */
+export function drawnTargetsOf(THREE: typeof ThreeNamespace, root: ThreeNamespace.Object3D): Triple[] {
+  root.updateMatrixWorld(true)
+  const found: Triple[] = []
+  const corner = new THREE.Vector3()
+  root.traverse((node) => {
+    const mesh = node as ThreeNamespace.Mesh
+    const position = mesh.geometry?.getAttribute('position')
+    if (!mesh.isMesh || !mesh.visible || !position) return
+    const index = mesh.geometry.getIndex()
+    const triangles = Math.floor((index ? index.count : position.count) / 3)
+    const stride = Math.max(1, Math.floor(triangles / TRIANGLES_PER_MESH))
+    for (let triangle = 0; triangle < triangles && found.length < MAX_DRAWN_TARGETS; triangle += stride) {
+      const sum: Triple = [0, 0, 0]
+      for (let vertex = 0; vertex < 3; vertex++) {
+        corner.fromBufferAttribute(position, index ? index.getX(triangle * 3 + vertex) : triangle * 3 + vertex).applyMatrix4(mesh.matrixWorld)
+        sum[0] += corner.x / 3
+        sum[1] += corner.y / 3
+        sum[2] += corner.z / 3
+      }
+      found.push(sum)
+    }
+  })
+  return found
+}
+
+/** The hand and what it logs, as `pickAndLetGo` reads them. */
+export interface HandRoom {
+  grab(): boolean
+  readonly log: { entries(filter: { channel: 'action'; type: string }): readonly unknown[] }
+}
+
+/** Seconds the hand is given to reach a piece and close on it, and the times it is asked to let go. */
+const REACH_SECONDS = 3
+const LET_GO_TRIES = 3
+
+/**
+ * Takes a piece in the hand and lets it go where it is: the hand reaches before it holds, and a grab asked while it reaches is refused, so the let-go waits for the
+ * hold the log tells of (`grab`) and is told of too (`drop`). A piece taken and never let go stays in the hand: a round passes through what the hand holds.
+ */
+export function pickAndLetGo({ room, step }: { room: HandRoom; step: (seconds: number) => void }): boolean {
+  const count = (type: string): number => room.log.entries({ channel: 'action', type }).length
+  const taken = count('grab')
+  const dropped = count('drop')
+  if (!room.grab()) return false
+  for (let waited = 0; waited < REACH_SECONDS && count('grab') === taken; waited += 0.1) step(0.1)
+  if (count('grab') === taken) return true
+  for (let tries = 0; tries < LET_GO_TRIES && count('drop') === dropped; tries++) {
+    room.grab()
+    step(0.3)
+  }
+  return true
+}
+
 /** How a piece is held together: the pieces it is in and the joints open that no tool opened. */
 export interface Hold {
   readonly groups: number

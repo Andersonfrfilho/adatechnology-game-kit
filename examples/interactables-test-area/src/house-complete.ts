@@ -10,7 +10,7 @@ import type * as ThreeNamespace from 'three'
 import type { Locale } from './house-tables-data.js'
 import { PLAN_FURNITURE_WITHOUT_PIECE, guardOnlyIds, houseCatalogue, houseCatalogueIds, layHouseComplete, planCatalogueTypes } from './house-complete-layout.js'
 import type { HouseCompleteLayout } from './house-complete-layout.js'
-import { drawnAgain, hiddenMeshes, holdOf, isBroken, isLive, resistsBlows, surfaceHitOf } from './house-trial-measure.js'
+import { drawnAgain, drawnHitOf, drawnTargetsOf, hiddenMeshes, holdOf, isBroken, isLive, pickAndLetGo, resistsBlows, surfaceHitOf } from './house-trial-measure.js'
 
 export const HOUSE_COMPLETE_ID = 'house_complete'
 /** Type of the log entry that names the catalogue ids the area could not lay. */
@@ -25,9 +25,10 @@ const HAND_TOOL = 'hand'
 const BLOW_ENERGY = 4000
 const MAX_BLOWS = 16
 const SHOT_PULLS = 20
-const SHOTS = 3
+const MAX_SHOT_AIMS = 24
 const USE_SECONDS = 4
 const USE_TRIES = 2
+const MAX_TAKEN = 4
 
 export interface HouseCompleteOptions {
   readonly locale?: string
@@ -114,23 +115,31 @@ function partTargetsOf(THREE: Three, so: SpawnedObject): Triple[] {
 }
 
 /**
- * Where the player's aim lands on the piece: the room's own aim (`inspect`, what the crosshair names) tried from each eye at the middle of each part, then over a
- * grid of its box (a table's middle is the air under its top, a pool's is water), until it names the piece. The front eye at the middle of the box when none does.
+ * The aims at a piece, one after another: an eye and a point where the room's own aim (`inspect`, what the crosshair names) names the piece, tried from each eye at the
+ * middle of each part, then over a grid of its box (a table's middle is the air under its top, a pool's is water). With `drawn`, only points on what the piece draws and the
+ * middles of its drawn triangles first: a round meets the drawn faces within the shape of a part, so the air of a leafy or lattice piece is no aim for a shot.
  */
-function sightOf({ room, THREE }: Trial, so: SpawnedObject): { eye: Triple; target: Triple } {
+function* aimsOf({ room, THREE }: Trial, so: SpawnedObject, drawn: boolean): Generator<{ eye: Triple; target: Triple }> {
   const box = new THREE.Box3().setFromObject(so.root)
   const z = (box.min.z + box.max.z) / 2
   const grid = HEIGHTS.flatMap((fy) => GRID.map((fx): Triple => [box.min.x + fx * (box.max.x - box.min.x), box.min.y + fy * (box.max.y - box.min.y), z]))
-  const targets = [...partTargetsOf(THREE, so), ...grid]
-  const eyes = eyesOf(THREE, so)
-  for (const eye of eyes) {
+  const targets = drawn ? [...drawnTargetsOf(THREE, so.root), ...partTargetsOf(THREE, so), ...grid] : [...partTargetsOf(THREE, so), ...grid]
+  for (const eye of eyesOf(THREE, so)) {
     for (const target of targets) {
-      room.look(eye, target)
-      if (room.inspect()?.objectId === so.objectId) return { eye, target }
+      const point = drawn ? drawnHitOf(THREE, so.root, eye, target) : target
+      if (!point) continue
+      room.look(eye, point)
+      if (room.inspect()?.objectId === so.objectId) yield { eye, target: point }
     }
   }
-  const centre = box.getCenter(new THREE.Vector3())
-  return { eye: eyes[0] as Triple, target: [centre.x, centre.y, centre.z] }
+}
+
+/** Where the player's aim lands on the piece: the first of its aims; the front eye at the middle of the box when none names it. */
+function sightOf(trial: Trial, so: SpawnedObject): { eye: Triple; target: Triple } {
+  const first = aimsOf(trial, so, false).next()
+  if (!first.done) return first.value
+  const centre = new trial.THREE.Box3().setFromObject(so.root).getCenter(new trial.THREE.Vector3())
+  return { eye: eyesOf(trial.THREE, so)[0] as Triple, target: [centre.x, centre.y, centre.z] }
 }
 
 /** Looks at the piece where the aim names it; returns the eye and the point aimed at. */
@@ -169,12 +178,8 @@ function tryPick(trial: Trial, so: SpawnedObject): boolean {
   const { room, step } = trial
   room.setTool(HAND_TOOL)
   aimAt(trial, so)
-  if (!room.grab()) return false
-  step(0.2)
   // let go of it where it is: the hands only had to take it
-  room.grab()
-  step(0.3)
-  return true
+  return pickAndLetGo({ room, step })
 }
 
 /** Pulls the trigger until the pistol fires: it waits for its draw, and is reloaded (as the R key does) when its magazine is empty. */
@@ -192,9 +197,12 @@ function tryShot(trial: Trial, so: SpawnedObject): boolean {
   const before = entriesOf(room, so.objectId)
   const reached = (): boolean => !isLive(room, so.objectId) || isHurt(room, so.objectId) || entriesOf(room, so.objectId) > before
   room.setTool(SHOT_TOOL)
-  // the round leaves the muzzle, a hand below the eye: a thin or low piece can take a second or third shot to be hit, as for a player
-  for (let shot = 0; shot < SHOTS && !reached(); shot++) {
-    aimAt(trial, so)
+  // a round meets the drawn faces within the shape of a part, so one aim can miss a leafy or thin piece that another hits: each pull is a new aim, as a player moves the crosshair
+  const aims = aimsOf(trial, so, true)
+  for (let shot = 0; shot < MAX_SHOT_AIMS && !reached(); shot++) {
+    const next = aims.next()
+    const aim = next.done ? sightOf(trial, so) : next.value
+    room.look(aim.eye, aim.target)
     fire(trial)
     step(0.35)
   }
@@ -237,8 +245,23 @@ function attempt<T>(errors: string[], run: () => T, failed: T): T {
 export type HandTrial = Pick<HouseItemTrial, 'item' | 'looked' | 'used' | 'picked' | 'errors'>
 
 /**
+ * The hands take pieces up and let them go, one after another (a piece let go of lies at the feet, in front of the next ones), until `MAX_TAKEN` were taken: each piece taken is
+ * a body of its own with the ground laid under it for good (100 to 1100 bodies of the world's 8192, measured on this area), so taking every light piece of a whole house, then shooting
+ * and breaking them, does not fit. A piece too heavy to lift costs nothing and does not count.
+ */
+function takeTrialsOf(trial: Trial, pieces: readonly SpawnedObject[], errors: string[][]): boolean[] {
+  let taken = 0
+  return pieces.map((so, index) => {
+    if (taken >= MAX_TAKEN) return false
+    const picked = attempt(errors[index] as string[], () => tryPick(trial, so), false)
+    if (picked) taken++
+    return picked
+  })
+}
+
+/**
  * What the hands try on every piece, as a player does, a pass at a time so no trial gets in the way of the next one: look at each piece first, then open each
- * one, then pick each one up (a piece let go of lies at the feet, in front of the next ones).
+ * one, then pick each one up.
  */
 export function handTrialsOf(trial: Trial, pieces: readonly SpawnedObject[]): HandTrial[] {
   const errors = pieces.map((): string[] => [])
@@ -248,7 +271,7 @@ export function handTrialsOf(trial: Trial, pieces: readonly SpawnedObject[]): Ha
     return trial.room.inspect()?.objectId === so.objectId
   })
   const used = pieces.map((so, index) => attempt<boolean | null>(errors[index] as string[], () => tryUse(trial, so), false))
-  const picked = pieces.map((so, index) => attempt(errors[index] as string[], () => tryPick(trial, so), false))
+  const picked = takeTrialsOf(trial, pieces, errors)
   return pieces.map((so, index) => ({ item: so.itemId, looked: looked[index] === true, used: used[index] ?? null, picked: picked[index] === true, errors: errors[index] ?? [] }))
 }
 
@@ -299,8 +322,9 @@ function scenariosOf(locale: Locale, layout: () => HouseCompleteLayout, three: (
           return
         }
         const floor = layout().onFloor
-        const pieces = spawned.filter((so) => floor.has(so.itemId) || layout().onWall.has(so.itemId))
+        const isPiece = (so: SpawnedObject): boolean => floor.has(so.itemId) || layout().onWall.has(so.itemId)
         // every piece is handled before any is shot or broken: debris of a neighbour must not stand between the hand and a door
+        const pieces = spawned.filter(isPiece)
         const hands = handTrialsOf({ room, step, THREE }, pieces)
         const trials = pieces.map((so, index) => {
           const trial = damageTrialOf({ room, step, THREE }, so, hands[index] as HandTrial)

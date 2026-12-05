@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { MATERIALS, bluntBlowDamage, partMass } from '@adatechnology/game-destruction'
 import type { MaterialDef, PartSpec } from '@adatechnology/game-destruction'
 import { withoutGuardOnly } from '../../../examples/interactables-test-area/src/house-guard-only'
-import { drawnAgain, hiddenMeshes, holdOf, isBroken, resistsBlows, surfaceHitOf } from '../../../examples/interactables-test-area/src/house-trial-measure'
+import { drawnAgain, drawnHitOf, drawnTargetsOf, hiddenMeshes, holdOf, isBroken, pickAndLetGo, resistsBlows, surfaceHitOf } from '../../../examples/interactables-test-area/src/house-trial-measure'
 import { householdRoom } from './support/household-room'
 
 type Room = Parameters<typeof isBroken>[0]
@@ -150,5 +150,122 @@ describe('where a blow lands on a hollow piece', () => {
       return before - (room.world.state(piece.objectId)?.parts ?? []).reduce((sum, state) => sum + state.hp, 0)
     }
     expect(lost(point)).toBeGreaterThan(lost(target))
+  })
+})
+
+describe('what a round can meet of a leafy piece', () => {
+  /** Two small leaves a metre either side of the middle of the box around them, as a bush or an ivy is drawn: the middle of its box is air. */
+  const leafy = (): THREE.Group => {
+    const root = new THREE.Group()
+    for (const x of [-1, 1]) {
+      const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+      leaf.position.set(x, 1, 0)
+      root.add(leaf)
+    }
+    root.updateMatrixWorld(true)
+    return root
+  }
+  const eye: [number, number, number] = [0, 1, 3]
+
+  it('the middle of the box is air: a round aimed there crosses the drawing, the old aim point', () => {
+    const root = leafy()
+    const middle = new THREE.Box3().setFromObject(root).getCenter(new THREE.Vector3())
+    expect(drawnHitOf(THREE, root, eye, [middle.x, middle.y, middle.z])).toBeNull()
+  })
+
+  it('every point taken from the drawing is met by the ray through it, on the leaf', () => {
+    const root = leafy()
+    const targets = drawnTargetsOf(THREE, root)
+    expect(targets.length).toBeGreaterThan(0)
+    for (const target of targets) {
+      const hit = drawnHitOf(THREE, root, [target[0], target[1], 3], target)
+      expect(hit).not.toBeNull()
+      expect(Math.abs((hit as number[])[0] as number)).toBeGreaterThan(0.8)
+    }
+  })
+
+  it('a mesh the kit batched has its own raycast turned off and is still met (the pointer ignores it, a round does not)', () => {
+    const root = leafy()
+    root.children.forEach((leaf) => ((leaf as THREE.Mesh).raycast = () => undefined))
+    const hit = drawnHitOf(THREE, root, [1, 1, 3], [1, 1, 0])
+    expect(hit).not.toBeNull()
+    expect((hit as number[])[2]).toBeCloseTo(0, 5)
+  })
+
+  it('a mesh on a layer the caster does not see is not met', () => {
+    const root = leafy()
+    root.children.forEach((leaf) => leaf.layers.set(30))
+    expect(drawnHitOf(THREE, root, [1, 1, 3], [1, 1, 0])).toBeNull()
+  })
+
+  it('a hidden mesh is not drawn: neither a target nor a hit', () => {
+    const root = leafy()
+    root.children.forEach((leaf) => (leaf.visible = false))
+    expect(drawnTargetsOf(THREE, root)).toEqual([])
+    expect(drawnHitOf(THREE, root, [1, 1, 3], [1, 1, 0])).toBeNull()
+  })
+})
+
+describe('a piece the hand took is let go', () => {
+  /** A hand that reaches for 0.4 s after the first grab, refuses a grab meanwhile, and logs `grab` once it holds and `drop` when it lets go (as the room's). */
+  const handOf = (): { room: Parameters<typeof pickAndLetGo>[0]['room']; step: (seconds: number) => void; held: () => boolean; tryGrab: () => boolean } => {
+    let clock = 0
+    let reachingFrom: number | null = null
+    let holding = false
+    const entries: Record<string, number> = { grab: 0, drop: 0 }
+    const settle = (): void => {
+      if (reachingFrom !== null && clock - reachingFrom >= 0.4) {
+        reachingFrom = null
+        holding = true
+        entries.grab = (entries.grab as number) + 1
+      }
+    }
+    const grab = (): boolean => {
+      settle()
+      if (reachingFrom !== null) return false
+      if (holding) {
+        holding = false
+        entries.drop = (entries.drop as number) + 1
+        return true
+      }
+      reachingFrom = clock
+      return true
+    }
+    return {
+      room: { grab, log: { entries: ({ type }) => (settle(), Array.from({ length: entries[type] as number })) } },
+      step: (seconds) => {
+        clock += seconds
+        settle()
+      },
+      held: () => (settle(), holding),
+      tryGrab: grab,
+    }
+  }
+
+  it('the hand that was asked to let go while it still reached holds the piece for good: the old take and let-go', () => {
+    const hand = handOf()
+    // what the trial did: grab, 0.2 s, grab, 0.3 s
+    expect(hand.room.grab()).toBe(true)
+    hand.step(0.2)
+    expect(hand.room.grab()).toBe(false)
+    hand.step(0.3)
+    expect(hand.held()).toBe(true)
+  })
+
+  it('the let-go waits for the hold and drops the piece', () => {
+    const hand = handOf()
+    expect(pickAndLetGo({ room: hand.room, step: hand.step })).toBe(true)
+    expect(hand.held()).toBe(false)
+  })
+
+  it('a grab that took nothing is not answered with a second grab that would take something', () => {
+    const grabs: number[] = []
+    const room = { grab: () => (grabs.push(1), true), log: { entries: () => [] } }
+    expect(pickAndLetGo({ room, step: () => undefined })).toBe(true)
+    expect(grabs).toHaveLength(1)
+  })
+
+  it('nothing to take: not picked', () => {
+    expect(pickAndLetGo({ room: { grab: () => false, log: { entries: () => [] } }, step: () => undefined })).toBe(false)
   })
 })
