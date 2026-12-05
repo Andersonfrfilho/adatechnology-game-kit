@@ -25,6 +25,8 @@ export interface Fire {
   smokeAcc: number
   /** Scales the size of the smoke puffs (1 is the Lab's): a small fire gives a thin plume. */
   smokeScale: number
+  /** How hot the smoke is born, 0 (cold, grey) to 1 (glowing); the Lab's smoke is born warm. */
+  smokeHeat: number
   fade: number
   follow: Follow | FireBody | null
   fx: number
@@ -37,11 +39,11 @@ export interface Fire {
   source: string | undefined
 }
 
-export type FireInit = Partial<Pick<Fire, 'x' | 'y' | 'z' | 'r' | 'h' | 'grow' | 'life' | 'rate' | 'smoke' | 'smokeScale' | 'follow' | 'fx' | 'fy' | 'fz' | 'color' | 'source'>> & { startRadius?: number }
+export type FireInit = Partial<Pick<Fire, 'x' | 'y' | 'z' | 'r' | 'h' | 'grow' | 'life' | 'rate' | 'smoke' | 'smokeScale' | 'smokeHeat' | 'follow' | 'fx' | 'fy' | 'fz' | 'color' | 'source'>> & { startRadius?: number }
 
 export function createFirePool(capacity: number, placeholder: RandomStream): OrderedPool<Fire> {
   return new OrderedPool<Fire>(capacity, () => ({
-    x: 0, y: 0, z: 0, r: 0.6, h: 0, r0: 0.6, grow: 0, life: 6, t: 0, rate: 22, acc: 0, smoke: 0.6, smokeAcc: 0, smokeScale: 1, fade: 1, follow: null, fx: 0, fy: 0, fz: 0, color: SMOKE_COLORS.black,
+    x: 0, y: 0, z: 0, r: 0.6, h: 0, r0: 0.6, grow: 0, life: 6, t: 0, rate: 22, acc: 0, smoke: 0.6, smokeAcc: 0, smokeScale: 1, smokeHeat: 0.25, fade: 1, follow: null, fx: 0, fy: 0, fz: 0, color: SMOKE_COLORS.black,
     rng: placeholder, handle: 0, source: undefined,
   }))
 }
@@ -62,6 +64,7 @@ export function spawnFire(pool: OrderedPool<Fire>, random: RandomStream, init: F
   fire.smoke = init.smoke ?? 0.6
   fire.smokeAcc = 0
   fire.smokeScale = init.smokeScale ?? 1
+  fire.smokeHeat = init.smokeHeat ?? 0.25
   fire.fade = 1
   fire.follow = init.follow ?? null
   fire.fx = init.fx ?? 0
@@ -121,7 +124,7 @@ function emitSmoke(core: VfxCore, fire: Fire, radius: number, dt: number): void 
     addPuff(core, random, {
       x: fire.x + random.between(-radius, radius) * 0.5, y: fire.y + fire.h + SMOKE_RISE_ABOVE_FIRE + radius * SMOKE_RISE_PER_RADIUS, z: fire.z + random.between(-radius, radius) * 0.5,
       vy: random.between(0.8, 1.5), s0: 0.25 * fire.smokeScale, s1: (0.6 + Math.min(radius, 2) * 0.3) * fire.smokeScale, sg: 0.3 * fire.smokeScale, life: random.between(4, 6.5),
-      h0: 0.25, hl: 0.25, drag: 0.6, buoy: 0.55, color: fire.color, kind: 0, source: fire.source,
+      h0: fire.smokeHeat, hl: fire.smokeHeat, drag: 0.6, buoy: 0.55, color: fire.color, kind: 0, source: fire.source,
     })
   }
 }

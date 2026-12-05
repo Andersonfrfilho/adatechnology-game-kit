@@ -41,3 +41,16 @@ describe('volumetric_smoke: the smoke of the SDK fire without its flames', () =>
     expect(sizeOf(0.5)).toBeLessThan(sizeOf(1) * 0.6)
   })
 })
+
+describe('volumetric_smoke heat', () => {
+  it('smokeHeat 0 gives smoke born cold, the default one born warm like the Lab', () => {
+    const heatOf = (smokeHeat?: number): number => {
+      const vfx = createVfx({ seed: 7 })
+      vfx.play('volumetric_smoke', [0, 2, 0], { values: { radius: 0.2, life: 60, smoke: 4, ...(smokeHeat !== undefined ? { smokeHeat } : {}) } })
+      for (let frame = 0; frame < 30; frame++) vfx.update(1 / 60)
+      return Math.max(...vfx.pools().puffs.items.map((puff) => puff.h0))
+    }
+    expect(heatOf(0)).toBe(0)
+    expect(heatOf()).toBeCloseTo(0.25, 5)
+  })
+})

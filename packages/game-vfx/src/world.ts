@@ -352,6 +352,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
           ...(smokeOnly ? { rate: 0 } : values?.rate !== undefined ? { rate: values.rate } : {}),
           ...(values?.smoke !== undefined ? { smoke: values.smoke } : {}),
           ...(values?.smokeScale !== undefined ? { smokeScale: values.smokeScale } : {}),
+          ...(values?.smokeHeat !== undefined ? { smokeHeat: values.smokeHeat } : {}),
           ...(values?.smokeColor !== undefined ? { color: hexToLinearRgb(values.smokeColor) } : {}),
         }, handle)
         return handle
