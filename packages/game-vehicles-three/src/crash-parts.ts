@@ -52,11 +52,12 @@ export interface CrashParts {
   stats(): {
     readonly released: number
     readonly pushedOut: number
-    /** Times the hulls were looked at again, how many were given to the engine again, held back by the touching rule, and left without a child to go in. */
+    /** Times the hulls were looked at again, how many were given to the engine again, held back by the touching rule, left without a child to go in, and given a place by a new compound. */
     readonly settles: number
     readonly remade: number
     readonly held: number
     readonly unplaced: number
+    readonly regrown: number
     /** Blows the contact rows made (`crashVehicle` calls), the damage events they gave, and the parts whose hull was in those rows. */
     readonly blows: number
     readonly events: number
@@ -88,6 +89,7 @@ export const createCrashParts = (options: CrashPartsOptions): CrashParts => {
   let held = 0
   let remade = 0
   let unplaced = 0
+  let regrown = 0
   let blows = 0
   let events = 0
   const hitParts = new Set<string>()
@@ -188,6 +190,7 @@ export const createCrashParts = (options: CrashPartsOptions): CrashParts => {
     held += done.held
     remade += done.remade
     unplaced += done.unplaced
+    regrown += done.regrown
     isDirty = done.held > 0 || colliders.isHullPending()
     cooldown = done.held > 0 && !colliders.isHullPending() ? SETTLE_STEPS : 0
   }
@@ -215,7 +218,7 @@ export const createCrashParts = (options: CrashPartsOptions): CrashParts => {
     mass: () => current,
     partNumbers: () => numbers,
     partBodies: () => new Map([...bodies.bodies].map(([index, body]) => [parts[index]!.id, body.id])),
-    stats: () => ({ released, pushedOut: bodies.pushedOut(), settles, remade, held, unplaced, blows, events, hitParts, children: chassisHulls.count() }),
+    stats: () => ({ released, pushedOut: bodies.pushedOut(), settles, remade, held, unplaced, regrown, blows, events, hitParts, children: chassisHulls.count() }),
     dispose: () => {
       vehicle.setPartSink(null)
       bodies.dispose()
