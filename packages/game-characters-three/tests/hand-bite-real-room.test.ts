@@ -3,6 +3,7 @@
  * not up along the cheek. Both hands, both views, on the real body in the real room.
  */
 import { describe, expect, it } from 'vitest'
+import * as THREE from 'three'
 
 import type { Side } from './support/hand-measure'
 import { basisOf, distanceToSegment, fingerSegments, frames, handGroupOf, holding, middleOf, verticesOf } from './support/hand-measure'
@@ -48,5 +49,41 @@ describe('a mordida: a ponta do queijo nos lábios, a mão fora da boca, o queij
         expect(bite.pointing).toBeGreaterThan(0.5)
       })
     }
+  }
+})
+
+/** In first person the bite end is behind the plane of the eye (the lips are 6 cm under it), so it is seen on the way up, never at the bite: while it is in the view the hand must not hide it. */
+describe('a vista da mordida em primeira pessoa: enquanto a ponta do queijo está na tela, a mão não a esconde nem toma a tela', () => {
+  for (const side of ['R', 'L'] as const) {
+    it(`mão ${side}`, () => {
+      const { room, avatar, arms } = holding('cheese', side, 'first', [], true)
+      const hand = arms!.root.getObjectByName(`first-person-hand-${side}`)!
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }))
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }))
+      const camera = room.camera
+      const ray = new THREE.Raycaster()
+      let seen = 0
+      for (let i = 0; i < 40; i++) {
+        frames(room, 1)
+        const cheese = room.spawned()[0]
+        if (!cheese) break
+        camera.updateMatrixWorld(true)
+        const mouth = avatar.mouth()
+        const points = verticesOf(cheese.root)
+        const end = points.reduce((nearest, point) => (point.distanceTo(mouth) < nearest.distanceTo(mouth) ? point : nearest), points[0]!)
+        const ndc = end.clone().project(camera)
+        if (Math.abs(ndc.x) >= 1 || Math.abs(ndc.y) >= 1 || ndc.z >= 1) continue
+        seen++
+        const eye = camera.getWorldPosition(new THREE.Vector3())
+        ray.set(eye, end.clone().sub(eye).normalize())
+        ray.far = eye.distanceTo(end)
+        expect(ray.intersectObject(hand, true)).toHaveLength(0)
+        const onScreen = verticesOf(hand).map((point) => point.clone().project(camera)).filter((point) => point.z < 1)
+        const xs = onScreen.map((point) => Math.max(-1, Math.min(1, point.x)))
+        const ys = onScreen.map((point) => Math.max(-1, Math.min(1, point.y)))
+        expect(((Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys))) / 4).toBeLessThan(0.25)
+      }
+      expect(seen).toBeGreaterThan(10)
+    })
   }
 })

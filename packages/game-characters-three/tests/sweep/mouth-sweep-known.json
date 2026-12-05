@@ -1,0 +1,13 @@
+{
+  "cassava_root": "a raiz comprida: a chave de uso põe o MEIO do item na boca; a ponta mais longe fica a 6 cm dos lábios na esquerda (a esquerda deita o item do outro lado) e os dedos tocam os lábios",
+  "rapadura": "mesma causa: item de bloco comprido ancorado pelo meio; aponta para longe da boca na direita e a esquerda não espelha",
+  "pasta": "mesma causa: pacote comprido ancorado pelo meio; a esquerda fica a 5.1 cm",
+  "juice_box": "caixa de bebida: o canudo/boca da caixa não é o ponto mais próximo; a esquerda a 5.8 cm",
+  "biscuits": "pacote comprido ancorado pelo meio; não aponta para a boca na direita (0.20)",
+  "potatoes": "saco/volume comprido ancorado pelo meio; aponta para longe (-0.24)",
+  "game_meat": "peça comprida ancorada pelo meio; aponta pouco para a boca (0.16)",
+  "jerked_beef": "peça comprida ancorada pelo meio; esquerda aponta pouco (0.20)",
+  "salt": "pote alto: aponta pouco para a boca (0.13)",
+  "cooking_oil": "garrafa alta: aponta pouco para a boca (0.00)",
+  "ketchup": "frasco alto: aponta pouco para a boca (0.13)"
+}

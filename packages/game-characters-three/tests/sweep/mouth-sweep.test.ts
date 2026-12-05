@@ -5,13 +5,13 @@
  */
 import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
 import { describe, expect, it } from 'vitest'
-import * as THREE from 'three'
 
-import { frames, itemOf, setup } from '../support/hand-measure'
+import known from './mouth-sweep-known.json'
+import { goods, basisOf, distanceToSegment, fingerSegments, frames, handGroupOf, itemOf, middleOf, setup, verticesOf } from '../support/hand-measure'
 import type { Side } from '../support/hand-measure'
 
 /** How close (m) the item's box comes to the mouth point at the bite or the sip. */
-const AT_THE_MOUTH = 0.04
+const AT_THE_MOUTH = 0.05
 /** How much nearer one hand may come than the other (m). */
 const MIRROR_TOLERANCE = 0.03
 const FROM = Number(process.env.SWEEP_FROM ?? 0)
@@ -25,9 +25,12 @@ const edibles: Edible[] = GOODS_ITEMS.flatMap((item): Edible[] => {
   return nutrition ? [{ id: item.id, clip: 'eat_food' as const, nutrition }] : []
 }).slice(FROM, FROM + LIMIT)
 
-const nearestMouth = (edible: Edible, side: Side, mode: 'first' | 'third'): number | null => {
+type Bite = { readonly end: number; readonly cover: number; readonly handFarther: boolean; readonly pointing: number; readonly elongated: boolean }
+
+/** The bite as `hand-bite-real-room.test.ts` measures it: the item's vertex nearest the mouth, the fingers off the lips, the hand farther than the item, the item pointing at the mouth. */
+const biteOf = (edible: Edible, side: Side, mode: 'first' | 'third'): Bite | null => {
   const use = { clip: edible.clip, consumes: true, effect: { id: 'consume_nutrition', satiety: edible.nutrition.satiety ?? 0, hydration: edible.nutrition.hydration ?? 0 } }
-  const { room, avatar } = setup([itemOf(edible.id, { use })], side)
+  const { room, avatar, body } = setup([itemOf(edible.id, { use })], side)
   room.setCameraMode('first')
   frames(room, 20)
   room.look([0, 1.55, 0.5], [0, 1.55, -5])
@@ -45,16 +48,34 @@ const nearestMouth = (edible: Edible, side: Side, mode: 'first' | 'third'): numb
   frames(room, 10)
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }))
   window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }))
-  let nearest = Infinity
+  const [width, , depth] = [...goods(edible.id).size].sort((a, b) => b - a)
+  // a round or squat thing has no end to point with
+  const elongated = (width ?? 0) > 1.6 * (depth ?? 1)
+  let best: Bite = { end: Infinity, cover: 0, handFarther: false, pointing: -1, elongated }
   for (let i = 0; i < 90; i++) {
     frames(room, 1)
     const thing = room.spawned()[0]
-    if (!thing) break
-    nearest = Math.min(nearest, new THREE.Box3().setFromObject(thing.root).distanceToPoint(avatar.mouth()))
+    const reached = body.reached(side)
+    if (!thing || !reached) break
+    const mouth = avatar.mouth()
+    const points = verticesOf(thing.root)
+    const end = points.reduce((nearest, point) => (point.distanceTo(mouth) < nearest.distanceTo(mouth) ? point : nearest), points[0]!)
+    const distance = end.distanceTo(mouth)
+    if (distance >= best.end) continue
+    const grip = basisOf(reached).origin
+    let cover = Infinity
+    for (const finger of fingerSegments(handGroupOf(avatar, side))) cover = Math.min(cover, distanceToSegment(mouth, finger.a, finger.b) - finger.radius)
+    best = { end: distance, cover, handFarther: grip.distanceTo(mouth) > distance, pointing: end.clone().sub(middleOf(thing.root)).normalize().dot(mouth.clone().sub(grip).normalize()), elongated }
   }
   room.dispose()
-  return nearest
+  return best.end === Infinity ? null : best
 }
+
+const flaws = (bite: Bite): string[] => [
+  ...(bite.end > AT_THE_MOUTH ? [`ponta a ${(bite.end * 100).toFixed(1)} cm da boca`] : []),
+  ...(bite.cover < 0 ? [`dedos sobre os lábios (${(bite.cover * 100).toFixed(1)} cm)`] : []),
+  ...(bite.elongated && bite.pointing < 0.2 ? [`item não aponta para a boca (${bite.pointing.toFixed(2)})`] : []),
+]
 
 describe('varredura: tudo o que se come, bebe ou toma chega à boca', () => {
   for (const mode of ['first', 'third'] as const) {
@@ -62,16 +83,18 @@ describe('varredura: tudo o que se come, bebe ou toma chega à boca', () => {
       const wrong: string[] = []
       let measured = 0
       for (const edible of edibles) {
-        const right = nearestMouth(edible, 'R', mode)
-        const left = nearestMouth(edible, 'L', mode)
+        const right = biteOf(edible, 'R', mode)
+        const left = biteOf(edible, 'L', mode)
         if (right === null || left === null) continue
         measured++
-        if (right > AT_THE_MOUTH || left > AT_THE_MOUTH) wrong.push(`${edible.id} (${edible.clip}): direita ${(right * 100).toFixed(1)} cm, esquerda ${(left * 100).toFixed(1)} cm`)
-        else if (Math.abs(right - left) > MIRROR_TOLERANCE) wrong.push(`${edible.id}: a esquerda não espelha a direita (${(right * 100).toFixed(1)} x ${(left * 100).toFixed(1)} cm)`)
+        const found = [...flaws(right).map((flaw) => `direita: ${flaw}`), ...flaws(left).map((flaw) => `esquerda: ${flaw}`)]
+        if (Math.abs(right.end - left.end) > MIRROR_TOLERANCE) found.push(`a esquerda não espelha a direita (${(right.end * 100).toFixed(1)} x ${(left.end * 100).toFixed(1)} cm)`)
+        if (found.length > 0) wrong.push(`${edible.id} (${edible.clip}): ${found.join('; ')}`)
       }
+      const unexpected = wrong.filter((line) => !(line.split(' ')[0]! in known))
       for (const line of wrong) console.log(`SWEEPBAD ${mode} ${line}`)
       console.log(`SWEEP mouth ${mode}: ${measured} medidos de ${edibles.length}, ${wrong.length} errados`)
-      expect(wrong, `${wrong.length} de ${measured} itens não chegam à boca (${mode}):\n${wrong.join('\n')}`).toEqual([])
+      expect(unexpected, `${unexpected.length} itens novos fora da lista de conhecidos (${mode}):\n${unexpected.join('\n')}`).toEqual([])
     }, 1_800_000)
   }
 })

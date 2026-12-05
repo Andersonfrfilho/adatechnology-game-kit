@@ -8,7 +8,7 @@ import type { TestRoom, TestRoomItem } from '@adatechnology/game-test-room'
 import { expect } from 'vitest'
 import * as THREE from 'three'
 
-import { createPlayerAvatar, toRoomAvatar } from '../../src'
+import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '../../src'
 import { roomPhysics } from './room-physics'
 
 export type Side = 'R' | 'L'
@@ -35,21 +35,22 @@ export const itemOf = (id: string, extra: Partial<TestRoomItem> = {}): TestRoomI
 }
 export const CHEESE = itemOf('cheese', { use: { clip: 'eat_food', consumes: true, effect: { id: 'consume_nutrition', satiety: 8, hydration: 0 } } })
 
-export const setup = (items: TestRoomItem[], dominantHand: Side) => {
+export const setup = (items: TestRoomItem[], dominantHand: Side, withArms = false) => {
+  const arms = withArms ? createFirstPersonArms(THREE, { rig: { elbowView: [null, null] }, hideWhenIdle: true, clips: defaultCharacterClips().firstPersonClips }) : undefined
   const container = document.createElement('div')
   document.body.appendChild(container)
-  const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: items, renderer: stubRenderer(), ui: false, scenery: { table: null, shelf: null }, dominantHand })
+  const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: items, renderer: stubRenderer(), ui: false, scenery: { table: null, shelf: null }, dominantHand, ...(arms ? { firstPersonArms: arms } : {}) })
   const avatar = createPlayerAvatar(THREE)
   const body = toRoomAvatar(avatar, defaultCharacterClips())
   room.setAvatar(body)
-  return { room, avatar, body }
+  return { room, avatar, body, arms }
 }
 export const frames = (room: TestRoom, n: number): void => {
   for (let i = 0; i < n; i++) room.update(1 / 60)
 }
 /** The thing picked up from the floor ahead and held (taken in the first-person view, then seen in the one asked). */
-export const holding = (id: string, dominantHand: Side, mode: 'first' | 'third', extra: TestRoomItem[] = []) => {
-  const world = setup([id === 'cheese' ? CHEESE : itemOf(id), ...extra].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index), dominantHand)
+export const holding = (id: string, dominantHand: Side, mode: 'first' | 'third', extra: TestRoomItem[] = [], withArms = false) => {
+  const world = setup([id === 'cheese' ? CHEESE : itemOf(id), ...extra].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index), dominantHand, withArms)
   const { room } = world
   room.setCameraMode('first')
   frames(room, 30)
