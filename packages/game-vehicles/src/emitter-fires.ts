@@ -6,9 +6,9 @@ import { SMOKE_LOOKS, SmokeCause, smokeCauseOfEmitter } from './engine-smoke'
 type Vec3 = [number, number, number]
 
 /** Width of a plume by cause, against the household's smoke: coolant steam is thin and short, a fire of fuel or rubber is the full column. */
-const PLUME_OF_CAUSE: Readonly<Record<SmokeCause, number>> = { [SmokeCause.STEAM]: 0.5, [SmokeCause.OIL]: 0.6, [SmokeCause.FIRE]: 1 }
+const PLUME_OF_CAUSE: Readonly<Record<SmokeCause, number>> = { [SmokeCause.STEAM]: 0.5, [SmokeCause.OIL]: 0.6, [SmokeCause.FIRE]: 0.75 }
 /** Puffs a second the flames of a vehicle fire give off themselves, over the smoke emitters near it. */
-const FLAME_SMOKE = 0.4
+const FLAME_SMOKE = 0.25
 /** A smoke source at this many puffs a second of the old emitter gives the SDK's full plume. */
 const FULL_PLUME_RATE = 6
 const MIN_INTENSITY = 0.25
