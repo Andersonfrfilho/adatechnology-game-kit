@@ -837,11 +837,11 @@
   ]
  },
  "household/washing_machine:high": {
-  "hash": "6a25e328",
+  "hash": "cef9ac50",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 446d63a9",
-   "0/1 Mesh 47248978",
+   "0/0 Mesh 401fd6a6",
+   "0/1 Mesh f281de63",
    "0/2 Group a538f23c",
    "0/2/0 Mesh 3735ac41",
    "0/3 Group 9d3a4569",
@@ -2009,10 +2009,10 @@
   ]
  },
  "household/washing_machine:game": {
-  "hash": "5903684",
+  "hash": "e4c72a9d",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh a083300f",
+   "0/0 Mesh 92899caa",
    "0/1 Group 4b3be789",
    "0/1/0 Mesh 3b4a3e5a",
    "0/2 Group c51a1352",
