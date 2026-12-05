@@ -4,6 +4,7 @@ import type { PoseClip } from '@adatechnology/game-characters'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import type { ReachView } from './arm-reach'
+import type { Outfit } from './outfit'
 import type { AvatarFixturePose, AvatarItemUsePose, AvatarViewOptions, PlayerAvatar } from './avatar'
 import type { BodySlotName } from './body-slots'
 import type { AvatarViewMode } from './head-hiding'
@@ -19,6 +20,8 @@ export type RoomAvatarLike = {
   armLength(side: 'R' | 'L'): number
   /** A place on the body that takes a weapon put away (`PlayerAvatar.slot`): the room answers `ModuleHost.bodySlot` from it. */
   slot(name: BodySlotName): THREE_NS.Object3D
+  /** What the body wears (`PlayerAvatar.outfit`). */
+  readonly outfit: Outfit
   /** Where the body's eyes are after its pose (`RoomAvatar.eye`): the room draws the body in both views and puts the first-person camera there. */
   eye(out?: THREE_NS.Vector3): THREE_NS.Vector3
   /** The eye drawn back to no more than `ahead` metres in front of the body's middle, the neck straightening first (`PlayerAvatar.eyeWithin`, `RoomAvatar.eyeWithin`). */
@@ -165,6 +168,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
     shoulder: (side) => avatar.shoulder(side),
     armLength: (side) => avatar.armLength(side),
     slot: (name) => avatar.slot(name),
+    outfit: avatar.outfit,
     reach: (targets, view) => avatar.reach(targets, view),
     reached: (side) => avatar.reached(side),
     strike: (clipId, strikeOptions) => {

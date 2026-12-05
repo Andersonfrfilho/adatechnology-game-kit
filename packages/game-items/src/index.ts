@@ -15,7 +15,7 @@ export type { BagOption, CarryEntry, LoadLevel, LoadState, TakeOptions, TakeResu
 export { createInventory } from './inventory'
 export type * from './inventory-types'
 export { resolveUse } from './use-effect'
-export { WEAR_CLIPS, wearClipOf } from './wear-clip'
+export { WEAR_CLIPS, WEAR_CLIP_SLOTS, wearClipOf, wearSlotsOf } from './wear-clip'
 export { HAND_USE_STANDING_REACH, handUseStoops } from './hand-use-stoop'
 export type { NutritionResult, UseContext, UseResult } from './use-effect'
 export type * from './use-types'

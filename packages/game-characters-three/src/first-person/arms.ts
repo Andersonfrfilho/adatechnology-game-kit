@@ -512,6 +512,26 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     stop() {
       run = null
     },
+    dress(worn) {
+      const tint = (material: THREE_NS.MeshLambertMaterial, color: number): void => {
+        material.color.setHex(color)
+        material.emissive.setHex(scaleHex(color, FILL))
+      }
+      const pick = (value: number | null | undefined, base: number): number | undefined => (value === null ? base : value)
+      const skin = pick(worn.skin, colors.skin)
+      const sleeve = pick(worn.sleeve, colors.sleeve)
+      const cuff = pick(worn.cuff, colors.cuff)
+      const trouser = pick(worn.trouser, colors.trouser)
+      const shoe = pick(worn.shoe, colors.shoe)
+      if (skin !== undefined) tint(materials.skin, skin)
+      if (sleeve !== undefined) tint(materials.sleeve, sleeve)
+      if (cuff !== undefined) tint(materials.cuff, cuff)
+      if (trouser !== undefined) tint(materials.trouser, trouser)
+      if (shoe !== undefined) {
+        tint(materials.shoe, shoe)
+        tint(materials.sole, scaleHex(shoe, 0.55))
+      }
+    },
     update(dt, state) {
       const { camera } = state
       foam.update(state.foam)

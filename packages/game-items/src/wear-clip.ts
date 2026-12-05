@@ -13,3 +13,18 @@ export const wearClipOf = (item: Pick<ItemDef, 'protection'> & { readonly kind?:
   const only = SINGLE_SLOTS.find((slot) => slots.length === 1 && slots[0] === slot)
   return only ? WEAR_CLIPS[only] : WEAR_CLIPS.torso
 }
+
+/** The parts of the body a worn item covers, as the avatar's outfit names them: its protection slots, or the back for a bag worn on the body. */
+export const wearSlotsOf = (item: Pick<ItemDef, 'protection'> & { readonly kind?: string }): readonly ('torso' | 'arms' | 'legs' | 'feet' | 'head' | 'eyes' | 'hands' | 'back')[] =>
+  item.kind === 'bag' ? ['back'] : ((item.protection?.slots ?? []) as readonly ('torso' | 'arms' | 'legs' | 'feet' | 'head' | 'eyes' | 'hands')[])
+
+/** The parts of the body each wear clip puts a garment on (the other way round from `wearClipOf`): what the room draws on the body when the clip ends. */
+export const WEAR_CLIP_SLOTS = {
+  wear: ['torso', 'arms'],
+  wear_feet: ['feet'],
+  wear_head: ['head'],
+  wear_eyes: ['eyes'],
+  wear_hands: ['hands'],
+  wear_legs: ['legs'],
+  wear_back: ['back'],
+} as const

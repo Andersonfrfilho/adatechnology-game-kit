@@ -19,6 +19,7 @@ import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 import preset from '../presets/player-avatar.json'
 import { createBodyFoam } from './body-foam'
 import type { BodyFoamAmounts, BodyFoamSurface } from './body-foam'
+import { createOutfit, type Outfit } from './outfit'
 import { createBodySlots } from './body-slots'
 import type { BodySlotName } from './body-slots'
 import { buildHand, buildPalm } from '../rich/accessories/hands'
@@ -254,6 +255,8 @@ export type PlayerAvatar = {
   hand(side: 'R' | 'L'): THREE_NS.Object3D
   /** A place on the body that takes a weapon put away (`hip` a holster on the weapon side, `back` a sling): a socket in the body's own turn, its origin just off the cloth. */
   slot(name: BodySlotName): THREE_NS.Object3D
+  /** What the body wears (`Outfit`): garments drawn on the parts they cover, riding the bones in both views. */
+  readonly outfit: Outfit
   /** The joint of a shoulder ('R' the weapon side, at -x): where a long gun's stock rests, just inside it. */
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
   /** That arm's length from the shoulder joint to the middle of the palm, stretched, metres of the world: a shorter body (or arm) reaches less far. */
@@ -430,6 +433,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const headHider = createHeadHider([rig.headG as unknown as THREE_NS.Object3D, ...(rig.neck ? [rig.neck as unknown as THREE_NS.Object3D] : [])])
   // the body's arms, from the shoulders: hidden from the eye when the view draws arms of its own (`AvatarViewOptions.arms`)
   const armsHider = createHeadHider(rig.arms.map((arm) => arm.g as unknown as THREE_NS.Object3D))
+  const outfit = createOutfit(THREE, rig, root, { head: headHider.track, arms: armsHider.track })
   // the whole body below the head: the upper body, the hips drawn on the figure itself and the legs, cut alike so they meet as one body for the eye
   const hips = (rig.fig as unknown as THREE_NS.Object3D).children.filter((child) => (child as THREE_NS.Mesh).isMesh)
   const eyeClip = createEyeClip(THREE, { roots: [rig.upper as unknown as THREE_NS.Object3D, ...hips, ...rig.legs.map((leg) => leg.g as unknown as THREE_NS.Object3D)], neck: rig.headG as unknown as THREE_NS.Object3D })
@@ -1092,6 +1096,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     },
     hand: (side) => sockets[side],
     slot: (name) => slots[name],
+    outfit,
     shoulder: (side) => armOf[side].g as unknown as THREE_NS.Object3D,
     reached: (side) => (asked[side] ? armReach.handPose(side) : null),
     armLength: (side) => armReach.length(side),

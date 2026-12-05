@@ -114,6 +114,8 @@ export type FirstPersonArms = {
   /** `leg: 'left'` plays the foot of the clip (the right foot) as the left one, in a mirror; `hand: 'left'` plays the hands in a mirror (the right hand's punch thrown by the left). */
   play(clip: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): boolean
   stop(): void
+  /** Changes the colours of what the arms and legs wear (a garment put on, `null` giving the first colour back: the sleeve, the cuff, the trousers, the shoes, the skin of gloved hands). */
+  dress(colors: { readonly [Key in keyof FirstPersonColors]?: number | null }): void
   /** The clip being played, or null. */
   readonly playing: string | null
   /** The stance of the last update. */
