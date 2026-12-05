@@ -3,7 +3,7 @@ import type { RayBroadPhase, Vec3 } from '@adatechnology/game-destruction'
 import type { BodyDesc, BodyId, HeightRegion, JointId, Material, Quat, Rolling, SeamWorld, ShapeDesc } from '@adatechnology/game-physics'
 import { samePatch } from '@adatechnology/game-terrain'
 import type { HeightPatch } from '@adatechnology/game-terrain'
-import { KIT_RULE } from './kit-energy'
+import { KIT_RULE, kineticEnergyOf } from './kit-energy'
 import type { KitEnergyLedger } from './kit-energy'
 
 import { GROUND_CELL, buildGroundTile, flatTile, readGround, sampleCount, shapeGround } from './engine-ground'
@@ -368,6 +368,9 @@ export class EnginePieces {
   private readonly pose = new Float64Array(7)
   private readonly velocity = new Float64Array(6)
   private readonly contactXYZ = new Float32Array(48)
+  /** The push of `topple` (spin about x and z, speed of the centre) and the piece's state before it: kept between updates, so a push makes nothing. */
+  private readonly pushOf = new Float64Array(5)
+  private readonly pushed = new Float64Array(5)
   /** The pieces hung on a hinge: the fixed anchor at the screw and the joint that holds them to it. */
   private readonly hung = new Map<PieceBody, { readonly anchor: BodyId; readonly joint: JointId }>()
   private readonly outAxis = new Float64Array(3)
@@ -1437,7 +1440,6 @@ export class EnginePieces {
     if (Math.abs(z0 + z1) > SIDE_DEAD) link.side[1] = z0 + z1 > 0 ? -1 : 1
     const [dirX, dirZ] = link.side
     const w = b.angularVelocity
-    const v = b.velocity
     // turned about the edge of its support it goes over (about its centre of mass it would press that edge into the floor, and the contact would take it back):
     // the spin, and the speed of the centre of mass that goes with it about that edge. Only while the centre is still over the edge it turns about: once past it,
     // gravity takes it over; pushed on through the fall, a 3 kg sheet 5 m wide was driven down faster than it falls (4 cm of energy made in the room)
@@ -1447,22 +1449,62 @@ export class EnginePieces {
       if (dw === 0) return
       const rx = -edge
       const ry = -low
-      this.o.kitEnergy?.begin(b)
-      w[2] += dw
-      v[0] += -dw * ry
-      v[1] += dw * rx
+      this.turnWithinFall(b, 0, dw, -dw * ry, dw * rx, 0)
     } else {
       const edge = dirZ > 0 ? z1 : z0
       const dw = edge * dirZ > 0 ? dirZ * this.topplePush(edge, height, isColumn && Math.abs(w[0]!) < PUSH_SPIN, this.turningOf(b, 0)) * dt : 0
       if (dw === 0) return
       const rz = -edge
       const ry = -low
-      this.o.kitEnergy?.begin(b)
-      w[0] += dw
-      v[1] += -dw * rz
-      v[2] += dw * ry
+      this.turnWithinFall(b, dw, 0, 0, -dw * rz, dw * ry)
     }
-    this.o.kitEnergy?.end(KIT_RULE.TOPPLE, b)
+  }
+
+  /**
+   * The write of `topple` (spin about x and z, then the speed of the centre), held to what the ledger still allows in the episode (`KitEnergyLedger.allowance`), as `ruleImpulse` holds the
+   * other rules: a rule that only starts a fall gives no more than the fall. The push on a piece already moving gives `a s + c s^2` in the share `s` of it, so the share that gives
+   * the allowance is solved from what the whole push and its opposite give.
+   */
+  private turnWithinFall(b: PieceBody, wx: number, wz: number, vx: number, vy: number, vz: number): void {
+    const ledger = this.o.kitEnergy
+    const push = this.pushOf
+    push[0] = wx; push[1] = wz; push[2] = vx; push[3] = vy; push[4] = vz
+    if (!ledger) return this.applyPush(b, push, 1)
+    ledger.begin(b)
+    const allowance = ledger.allowance(KIT_RULE.TOPPLE, b)
+    const saved = this.pushed
+    saved[0] = b.angularVelocity[0]!; saved[1] = b.angularVelocity[2]!; saved[2] = b.velocity[0]!; saved[3] = b.velocity[1]!; saved[4] = b.velocity[2]!
+    const before = kineticEnergyOf(b)
+    const whole = this.givenByPush(b, push, 1, before)
+    if (whole > allowance) {
+      const opposite = this.givenByPush(b, push, -1, before)
+      const squared = (whole + opposite) / 2
+      const linear = (whole - opposite) / 2
+      const share = squared > 1e-12 ? (-linear + Math.sqrt(linear * linear + 4 * squared * allowance)) / (2 * squared) : allowance / linear
+      this.applyPush(b, push, Math.max(0, Math.min(1, share)))
+    } else this.applyPush(b, push, 1)
+    ledger.end(KIT_RULE.TOPPLE, b)
+  }
+
+  private applyPush(b: PieceBody, push: Float64Array, share: number): void {
+    const w = b.angularVelocity
+    const v = b.velocity
+    w[0] += push[0]! * share
+    w[2] += push[1]! * share
+    v[0] += push[2]! * share
+    v[1] += push[3]! * share
+    v[2] += push[4]! * share
+  }
+
+  /** What a share of the push gives the piece (J), the piece put back as it was (`pushed`). */
+  private givenByPush(b: PieceBody, push: Float64Array, share: number, before: number): number {
+    this.applyPush(b, push, share)
+    const given = kineticEnergyOf(b) - before
+    const w = b.angularVelocity
+    const v = b.velocity
+    w[0] = this.pushed[0]!; w[2] = this.pushed[1]!
+    v[0] = this.pushed[2]!; v[1] = this.pushed[3]!; v[2] = this.pushed[4]!
+    return given
   }
 
   /** Propped pieces lose most of their friction until they move or sleep (the push only presses them into the prop: an energy-free way to end a wedge). */
@@ -1507,10 +1549,14 @@ export class EnginePieces {
   }
 
   /** A tile `groundOf` names is laid now (without the ground worker). */
-  private readonly layAt: TileVisit = (key, ix, iz) => this.layTile(key, ix, iz, this.tiles.get(key))
+  private readonly layAt: TileVisit = (key, ix, iz) => {
+    this.follow.touch(key)
+    this.layTile(key, ix, iz, this.tiles.get(key))
+  }
 
   /** A tile `groundOf` names is asked of the schedule (`askTile`); `waits` when no ground is laid there yet. */
   private readonly askAt: TileVisit = (key, ix, iz) => {
+    this.follow.touch(key)
     const tile = this.tiles.get(key)
     if (!(this.schedule as GroundSchedule).pending.has(key) && (!tile || tile.dirty !== null)) this.askTile(key, ix, iz, tile)
     if (!this.tiles.has(key)) this.waits = true
@@ -1779,6 +1825,7 @@ export class EnginePieces {
     // the patch the tile was made from before goes back for the next read (§8: one patch per tile, no more)
     if (tile?.patch && tile.patch !== patch) this.schedule?.givePatch(tile.patch.heights)
     this.tiles.set(key, { ground, slab, steps, boxes: made.boxes, solid, volume, heights: made.heights, collision: made.collision, writes, samples: made.samples, patch, level: made.level, dirty, material, laidAt: this.updates })
+    this.follow.touch(key)
   }
 
   /** A tile whose ground did not change: its bodies take the surface there now (`groundMaterial`) if it is another. */

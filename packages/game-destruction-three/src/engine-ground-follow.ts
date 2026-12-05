@@ -8,10 +8,12 @@ export const IDLE_UPDATES = 600
 const SWEEP_EVERY = 30
 /** The most tiles looked at (`overlapShape`) in one sweep: the rest wait for the next. */
 const MOST_PER_SWEEP = 64
+/** What a sweep may look at when many tiles are watched (a sixteenth of them, up to this): a piece flying through a house lays tiles faster than 64 a sweep take them away. */
+const MOST_PER_SWEEP_WHEN_MANY = 256
 /** Half of the height (m) of the box a tile is asked about: more than any ground the kit makes. */
 const HALF_HEIGHT = 2000
 const INITIAL_ROWS = 64
-const OCCUPANTS: readonly Layer[] = ['debris', 'prop', 'character', 'agent', 'vehicle', 'corpse', 'vehiclePiece', 'speck']
+const OCCUPANTS: readonly Layer[] = ['debris', 'rubble', 'prop', 'character', 'agent', 'vehicle', 'corpse', 'vehiclePiece', 'speck']
 
 /** What the follower needs of the pieces that own the tiles (`EnginePieces`): the tiles are theirs, the follower only says which and when. */
 export interface GroundFollowHost {
@@ -40,7 +42,7 @@ export interface GroundFollowHost {
  */
 export class GroundFollow {
   private rows = new Float64Array(INITIAL_ROWS * AWAKE_BOUNDS_STRIDE)
-  /** The update each tile was last asked for by an outside body: the tiles that only the pieces use are not in it, and are never taken away. */
+  /** The update each tile was last asked for (by an outside body, a piece or a blast): a tile nobody asks for any more is taken away. */
   private readonly askedAt = new Map<number, number>()
   private readonly occupants: BodyId[] = []
   private readonly sweepFilter = { layers: OCCUPANTS }
@@ -49,6 +51,11 @@ export class GroundFollow {
 
   constructor(private readonly host: GroundFollowHost) {
     this.box.half[0] = this.box.half[2] = host.tile / 2
+  }
+
+  /** A tile a piece or a blast asked for or laid in this update: it is taken away like the others once nobody asks for it (CLAUDE.md §8). */
+  touch(key: number): void {
+    this.askedAt.set(key, this.stamp)
   }
 
   /** The tile count the follower is keeping an eye on. */
@@ -108,13 +115,14 @@ export class GroundFollow {
   private sweep(): void {
     const host = this.host
     let looked = 0
+    const most = Math.max(MOST_PER_SWEEP, Math.min(MOST_PER_SWEEP_WHEN_MANY, this.askedAt.size >> 4))
     for (const [key, last] of this.askedAt) {
       if (!host.has(key)) {
         this.askedAt.delete(key)
         continue
       }
       if (this.stamp - last < IDLE_UPDATES) continue
-      if (looked++ >= MOST_PER_SWEEP) return
+      if (looked++ >= most) return
       if (this.isOccupied(key)) {
         this.askedAt.set(key, this.stamp)
         continue

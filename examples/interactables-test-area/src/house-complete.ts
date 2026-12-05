@@ -28,7 +28,6 @@ const SHOT_PULLS = 20
 const MAX_SHOT_AIMS = 24
 const USE_SECONDS = 4
 const USE_TRIES = 2
-const MAX_TAKEN = 4
 
 export interface HouseCompleteOptions {
   readonly locale?: string
@@ -244,19 +243,9 @@ function attempt<T>(errors: string[], run: () => T, failed: T): T {
 
 export type HandTrial = Pick<HouseItemTrial, 'item' | 'looked' | 'used' | 'picked' | 'errors'>
 
-/**
- * The hands take pieces up and let them go, one after another (a piece let go of lies at the feet, in front of the next ones), until `MAX_TAKEN` were taken: each piece taken is
- * a body of its own with the ground laid under it for good (100 to 1100 bodies of the world's 8192, measured on this area), so taking every light piece of a whole house, then shooting
- * and breaking them, does not fit. A piece too heavy to lift costs nothing and does not count.
- */
+/** The hands take pieces up and let them go, one after another (a piece let go of lies at the feet, in front of the next ones); a piece too heavy to lift is not picked. */
 function takeTrialsOf(trial: Trial, pieces: readonly SpawnedObject[], errors: string[][]): boolean[] {
-  let taken = 0
-  return pieces.map((so, index) => {
-    if (taken >= MAX_TAKEN) return false
-    const picked = attempt(errors[index] as string[], () => tryPick(trial, so), false)
-    if (picked) taken++
-    return picked
-  })
+  return pieces.map((so, index) => attempt(errors[index] as string[], () => tryPick(trial, so), false))
 }
 
 /**
