@@ -64,6 +64,11 @@ export type Decisions = {
   readonly abilities: Decision<Readonly<Record<string, Ability>>>
   readonly scope: Decision<Readonly<Record<string, readonly string[]>>>
   readonly triangleBudget: Decision<Readonly<Record<string, number>>>
+  readonly realHeights: Decision<{
+    readonly range: { readonly min: number; readonly max: number; readonly source: string }
+    readonly byType: Readonly<Record<string, number>>
+    readonly anthropometry: Readonly<Record<string, unknown>>
+  }>
   readonly professionIds: Decision<readonly string[]>
   readonly professionNames: Decision<Readonly<Record<string, string>>>
   readonly professionCarries: Decision<Readonly<Record<string, string>>>

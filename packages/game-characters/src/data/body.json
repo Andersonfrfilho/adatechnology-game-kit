@@ -73,7 +73,7 @@
   },
   "heightRangeMetres": {
     "min": 0.8,
-    "max": 3.0,
+    "max": 3,
     "source": "Spec 012 (R1/R2): covers children (~0.94 m), adults (1.40-2.10 m) and Brutamonte (2.56 m)"
   },
   "heightsByTypeMetres": {

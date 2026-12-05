@@ -56,6 +56,9 @@ export const buildBody = ({ game, decisions }: CatalogInputs): unknown => ({
   teamGame: { source: decisions.proportions.value.teamGame, joints: game.joints, heightMetres: 1.8 },
   lodDistancesMetres: game.lodDistances,
   triangleBudget: decisions.triangleBudget.value,
+  heightRangeMetres: decisions.realHeights.value.range,
+  heightsByTypeMetres: decisions.realHeights.value.byType,
+  anthropometry: decisions.realHeights.value.anthropometry,
 })
 
 const regionOf = (segment: string, decisions: Decisions): string => decisions.segmentRegions.value[segment] ?? segment
