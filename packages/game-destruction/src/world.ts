@@ -92,6 +92,11 @@ const THIN_SHEET_CRUSH = 0.0005
 /** Metres: the widest dent a blow leaves on such a sheet; the sheet folds under the fist, the shoe or the corner it lands on, not under the whole reach of the blow. */
 const THIN_SHEET_CONTACT = 0.025
 const DMG_PER_J = 0.02
+/** Metres: a ductile metal wall this thin or thinner (a casing, a slat, a tube of sheet) rips under blows that add up to its work of tearing; a plate only dents. */
+const SHEET_TEAR_MAX = 0.002
+/** Metres of tear a blow loads (the patch of sheet it pulls on) and the strain the sheet is pulled to before it rips: the work of tearing is stress x wall x span x strain. */
+const SHEET_TEAR_SPAN = 0.2
+const SHEET_TEAR_STRAIN = 0.1
 /** How far across the blow (per unit along it) the fragments of a part it broke are spread, by where each lay from the point struck. */
 const THROW_SPREAD = 0.6
 /** Most fragment rays cast by one blast when the charge does not say. */
@@ -5502,7 +5507,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const chained = trigger !== undefined && chainDelayOf(p.spec, trigger) !== undefined
     // a bullet or a blast sets a chained part off after its delay instead of tearing it apart on the spot
     if (chained && p.st.hp <= 0 && p.rt.chainDue === undefined) p.st.hp = Math.min(prev, 1)
-    if (p.st.hp <= 0 && p.mat.fracture === 'none' && !p.spec.explodes) p.st.hp = Math.min(prev, 1)
+    if (p.st.hp <= 0 && p.mat.fracture === 'none' && !p.spec.explodes && !sheetRips) p.st.hp = Math.min(prev, 1)
     // rounds on a reinforced member take its concrete where they land (`wearMember`), block by block, and cut it there: they never strip it whole
     if (p.st.hp <= 0 && type === 'ballistic' && wornLocally(p)) p.st.hp = Math.min(prev, 1)
     // a round, a blow or a blast breaks a plate held by its back where it lands (`chipUnits`, `blastUnits`), the bits there: the rest of it stays on the wall
@@ -5768,6 +5773,21 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     collapseCheck(o, src)
   }
 
+  /** A blow is tearing a thin ductile sheet through (`rips`): its hit points may run out although its material never fractures. */
+  let sheetRips = false
+
+  /**
+   * Whether the blows a thin ductile sheet (a wall of `SHEET_TEAR_MAX` or less of a metal that never fractures: a microwave's casing, a blind's slat) took add up to the work of
+   * tearing it. `E` is added to what it took already: a dent is plastic work the sheet keeps, so blows that only dent it one by one rip it in the end.
+   */
+  const rips = (p: PartRT, E: number): boolean => {
+    const { mat } = p
+    const tensile = mat.tension?.ultimateMPa
+    if (mat.fracture !== 'none' || mat.ductility < 0.5 || tensile === undefined || p.thickness > SHEET_TEAR_MAX || p.spec.explodes) return false
+    p.rt.sheetWork = (p.rt.sheetWork ?? 0) + E
+    return p.rt.sheetWork >= tensile * 1e6 * p.thickness * SHEET_TEAR_SPAN * SHEET_TEAR_STRAIN
+  }
+
   const melee = (o: ObjRT, p: PartRT, kind: 'blunt' | 'slash', E: number, point: Vec3, n: Vec3, d: Vec3, contactR: number, src?: string): number => {
     const mat = p.mat
     const thrMm = mat.penetration * p.thickness * 1000
@@ -5806,7 +5826,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (kind === 'blunt' && E > 0 && p.layers.length > 0) spallOuter(o, p, point, faceOf(o, p, n), n, Math.max(contactR, 0.05), src)
     const scale = mat.damageScale?.[kind] ?? 1
     const snapped = kind === 'blunt' ? bendOrSnap(o, p, E, point, d) : 0
-    const done = applyDamage(o, p, Math.max(snapped, Ec * DMG_PER_J * scale * (kind === 'slash' ? p.cutFactor : 1)), kind, point, d, E * 0.1, 12, src)
+    const ripped = kind === 'blunt' && rips(p, E)
+    const amount = Math.max(snapped, Ec * DMG_PER_J * scale * (kind === 'slash' ? p.cutFactor : 1))
+    sheetRips = ripped
+    const done = applyDamage(o, p, ripped ? Math.max(amount, p.st.hp + 1) : amount, kind, point, d, E * 0.1, 12, src)
+    sheetRips = false
     addBreach(o, p, point, breachAreaOf(p, done, false), E, d, src)
     // a blow that did not open the wall wears the units it lands on
     if (kind === 'blunt') chipUnits(o, p, 'blunt', point, E, d, Math.max(contactR, 0.03), src)

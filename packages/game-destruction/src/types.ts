@@ -912,6 +912,8 @@ export interface PartRuntime {
   cuts?: Record<number, number>
   /** Where along its long axis (part space) the part broke across (`cuts`). */
   cutAt?: number
+  /** Joules of blunt blows a thin ductile sheet (a casing, a slat) took so far: it rips when they add up to the work of tearing it (`SHEET_TEAR_MAX`). */
+  sheetWork?: number
   /** Plastic rotation in radians a reinforced beam or slab took in bending (blasts add it up; `flexure.failRotationDeg` breaks it). */
   hinge?: number
   /** Largest angular distortion the ground taken from under its support gave this part so far (`groundLoss`): it cracks again only past it. */
