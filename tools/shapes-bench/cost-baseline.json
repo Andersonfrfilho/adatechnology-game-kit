@@ -473,7 +473,7 @@
     },
     "household/washing_machine": {
       "draws": 10,
-      "triangles": 504,
+      "triangles": 780,
       "materials": 3
     },
     "household/sofa": {
@@ -3468,7 +3468,7 @@
     },
     "houses/single_storey_a": {
       "draws": 245,
-      "triangles": 72000,
+      "triangles": 72012,
       "materials": 18
     },
     "houses/apartment_basic": {
@@ -3478,12 +3478,12 @@
     },
     "houses/townhouse": {
       "draws": 481,
-      "triangles": 102612,
+      "triangles": 102634,
       "materials": 18
     },
     "houses/mid_modern_single_storey": {
       "draws": 380,
-      "triangles": 95148,
+      "triangles": 95180,
       "materials": 17
     },
     "houses/apartment_modern": {
@@ -3493,12 +3493,12 @@
     },
     "houses/market": {
       "draws": 216,
-      "triangles": 48532,
+      "triangles": 48542,
       "materials": 13
     },
     "houses/pharmacy": {
       "draws": 172,
-      "triangles": 35146,
+      "triangles": 35156,
       "materials": 13
     },
     "shapes/three:cylinder-cached": {
