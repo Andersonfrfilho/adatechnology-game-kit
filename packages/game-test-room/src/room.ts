@@ -69,6 +69,7 @@ import { createSceneryBlocking } from './scenery-blocking'
 import { createRoomPush, PUSH_REACH } from './furniture-push'
 import { bodySlotPose, clampCarriedReach, itemPoseOf } from './carry-poses'
 import { followHeldTarget } from './held-follow'
+import { createContentsRelease } from './contents-release'
 import { createContentsActions, GRAB_REACH } from './contents-take'
 import { createPieceLift, heaviestMaterialOf, liveMassOf, specMassOf } from './piece-lift'
 import { createHeldHands, holsterEventOf } from './held-hands'
@@ -305,6 +306,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
     bodyBoxes.delete(objectId)
     if (standingIds.includes(objectId)) leaveFootprint(objectId)
     if (released) invariants.brokenFloating(objectId)
+    contentsRelease(objectId)
   })
   kit.destruction.on('piece', (piece) => {
     rendererPieces.set(piece.objectId, piece)
@@ -3038,6 +3040,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       say(text)
       action('grab_refused', text, { objectId, data: { reason: verdict, massKg: Math.round(kg * 10) / 10, loadKg: Math.round(lift.load * 10) / 10, size: lift.size } })
       return false
+  const contentsRelease = createContentsRelease({ THREE, rootOf: (objectId) => entries.get(objectId)?.so.root, boxesOf: (objectId) => renderer.shownBoxes(objectId), itemIdOf: (item) => catalogItemOf(item)?.id, spawn: (itemId, position) => void spawn(itemId, position) })
     }
     // what the hand already carries goes into the bag (or, the bag full, is let go): never left hanging in the air where the hand was
     if (heldPiece && heldPiece !== piece && !(bagEnabled && bag.storeHeld().ok)) releaseHeld()
