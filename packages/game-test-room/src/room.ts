@@ -1589,6 +1589,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // a strike's clip carries the drawn hand (a punch with brass knuckles): the tool goes with it; read after the arms are drawn, never the last frame's hand
     if (lastHand.stance === 'hold') reseat(lastHand.targets, lent.drawnHand(firstPersonArms, 'R'))
     if (heldHands.hand === 'R' || heldHands.hand === 'L') seatUsedItem(lent.drawnHand(firstPersonArms, heldHands.hand))
+    const drawnOff = offHand.piece && offHand.hand && !useHands.other() ? lent.drawnHand(firstPersonArms, offHand.hand) : null
+    if (drawnOff) offHand.seat(drawnOff)
     firstPersonArms.root.traverse((node) => node.layers.set(FIRST_PERSON_LAYER))
   }
   const setCameraMode = (mode: CameraMode): void => {
@@ -1731,6 +1733,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // in third person the body's hands are the ones seen: the tool rigid in a hand the arm could not bring all the way goes with it, and the hands come to it again
     if (cameraMode === 'third' && avatar.reached && reseat(targets, avatar.reached('R'))) avatar.reach(lastHand.targets, reachView)
     if ((cameraMode === 'third' || !firstPersonArms) && (heldHands.hand === 'R' || heldHands.hand === 'L')) seatUsedItem(avatar.reached?.(heldHands.hand) ?? null)
+    const reachedOff = (cameraMode === 'third' || !firstPersonArms) && offHand.hand && !useHands.other() ? avatar.reached?.(offHand.hand) : undefined
+    if (reachedOff) offHand.seat(reachedOff)
   }
   /** Tells the module where the drawn right hand is when its tool is what the hands hold, and takes its targets read again when the tool moved with the hand: true when they were. */
   const seated: { R: HandPose | null } = { R: null }
@@ -3024,6 +3028,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     aimed: () => (aim(), oneHandPiece(rayWorld([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], GRAB_REACH)?.object)),
     sizeOf: (piece) => (lift.verdict(piece), lift.size),
     upright: (piece) => entryOf(piece.objectId)?.item?.upright === true,
+    bars: (piece) => {
+      lift.measure(piece, tmpV, tmpV2)
+      const handleBar = lift.bar(piece, tmpV, CARRY_HANDLE_TAG)
+      const part = handleBar ? null : lift.bar(piece, tmpV, HOLD_PART_TAG)
+      return handleBar ? { handle: handleBar.center, handleDirection: handleBar.direction } : part ? { part } : null
+    },
     shoulder: (hand) => avatar?.shoulder?.(hand).getWorldPosition(pocketAt).toArray() ?? null,
     yaw: () => player.yaw,
     freeHand: () => handWork.freeHand(),

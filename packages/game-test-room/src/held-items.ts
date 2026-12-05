@@ -4,11 +4,11 @@
  * first and then this one. The room keeps the working hand's thing (`heldPiece`); this keeps the other: its hand on it, the piece riding the hand, its throw and its letting go.
  */
 import type * as THREE_NS from 'three'
-import type { HandTargets, HostGesture, Vec3 } from '@adatechnology/game-contracts'
-import { gripOfItem, itemPoseInHand } from '@adatechnology/game-player'
-import type { BodyHand, ItemGrip } from '@adatechnology/game-player'
+import type { HandPose, HandTargets, HostGesture, Vec3 } from '@adatechnology/game-contracts'
+import { conjugateQuaternion, gripOfItem, itemPoseInHand, multiplyQuaternions } from '@adatechnology/game-player'
+import type { BodyHand, ItemGrip, ItemGripOptions } from '@adatechnology/game-player'
 
-import { oneHandCarryPose } from './carry-poses'
+import { hangingCarryPose, oneHandCarryPose } from './carry-poses'
 import { followHeldTarget } from './held-follow'
 import { usedItemTargets } from './hand-item-use'
 import type { RoomUsePlayer } from './hand-item-use'
@@ -38,6 +38,8 @@ export type OffHandDeps = {
   aimed(): OffHandPiece | null
   /** The size of the piece (m, as the lift measures it): the hand closes on it by the item's grip (`gripOfItem`), as the working hand does. */
   sizeOf(piece: OffHandPiece): readonly number[]
+  /** The bar this piece is held by (a bucket's bail, a pan's handle, a glass's stem), in the grip's terms (`ItemGripOptions`), or null: the piece is held by its body. */
+  bars?(piece: OffHandPiece): Pick<ItemGripOptions, 'handle' | 'handleDirection' | 'part'> | null
   /** It stands on its base (a cup, a bottle): carried upright (`TestableItem.upright`). */
   upright?(piece: OffHandPiece): boolean
   /** The shoulder of a hand, world space; null for a body without one. */
@@ -58,6 +60,8 @@ export type OffHand = {
   /** The thing held in the other hand, or null. */
   readonly piece: OffHandPiece | null
   readonly hand: BodyHand | null
+  /** The piece rides the hand as the arm reached it (not as it was aimed): the grip's place and turn on `reached`, so what is held by a bar never leaves the fist when the wrist cannot follow. */
+  seat(reached: HandPose): void
   /** The free hand goes for the piece and it is held once the hand closes on it; false (nothing done, the reason said) with no free hand or the hands busy. */
   take(piece: OffHandPiece): boolean
   /** `take` of what the eye aims at; false with nothing there one hand can take. */
@@ -90,7 +94,10 @@ export function createOffHand(deps: OffHandDeps): OffHand {
   const usedAt = { position: usePosition, target: useTarget, grip: useGrip }
   const carryPose = (side: BodyHand): ReturnType<typeof oneHandCarryPose> | null => {
     const shoulder = deps.shoulder(side)
-    const pose = shoulder ? oneHandCarryPose(side, shoulder, deps.yaw()) : null
+    const base = shoulder ? (grip?.hanging ? hangingCarryPose(side, shoulder, deps.yaw()) : oneHandCarryPose(side, shoulder, deps.yaw())) : null
+    const yaw = deps.yaw()
+    // held by a part it stands on (a glass by its stem): the hand turns so the thing stands, as the working hand does
+    const pose = base && grip?.carriedUpright ? { position: base.position, quaternion: multiplyQuaternions([0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], conjugateQuaternion(grip.local.quaternion)) } : base
     if (!pose || !deps.presenting()) return pose
     deps.camera.updateMatrixWorld(true)
     deps.camera.localToWorld(front.set(side === 'L' ? BEFORE_CHEST[0] : -BEFORE_CHEST[0], BEFORE_CHEST[1], BEFORE_CHEST[2]))
@@ -128,7 +135,7 @@ export function createOffHand(deps: OffHandDeps): OffHand {
         onAct: () => {
           piece = next
           hand = side
-          grip = gripOfItem(deps.sizeOf(next), side, { upright: deps.upright?.(next) === true })
+          grip = gripOfItem(deps.sizeOf(next), side, { upright: deps.upright?.(next) === true, ...(deps.bars?.(next) ?? {}) })
           deps.hold(next, true)
           deps.action('grab', next, { hand: side, massKg: Math.round(next.mass * 10) / 10 })
         },
@@ -157,6 +164,13 @@ export function createOffHand(deps: OffHandDeps): OffHand {
       if (!handPose || !piece || !grip) return
       // the piece rides the hand by its grip: the palm under it and its long side along the thumb, as in the working hand (never at the hand's own origin)
       const pose = itemPoseInHand(handPose, grip)
+      piece.root.position.set(pose.position[0], pose.position[1], pose.position[2])
+      piece.root.quaternion.set(pose.quaternion[0], pose.quaternion[1], pose.quaternion[2], pose.quaternion[3])
+      piece.root.updateMatrixWorld(true)
+    },
+    seat(reached) {
+      if (!piece || !grip) return
+      const pose = itemPoseInHand(reached, grip)
       piece.root.position.set(pose.position[0], pose.position[1], pose.position[2])
       piece.root.quaternion.set(pose.quaternion[0], pose.quaternion[1], pose.quaternion[2], pose.quaternion[3])
       piece.root.updateMatrixWorld(true)

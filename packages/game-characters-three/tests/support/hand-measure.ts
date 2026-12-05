@@ -1,0 +1,150 @@
+/** The real body in the real room and the measures of a hand on what it holds (hand-grip-real-room and the grip sweeps). */
+import { defaultCharacterClips } from '@adatechnology/game-kit-defaults'
+import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
+import { buildItem } from '@adatechnology/game-items-three'
+import type { DrawableItem } from '@adatechnology/game-items-three'
+import { createTestRoom } from '@adatechnology/game-test-room'
+import type { TestRoom, TestRoomItem } from '@adatechnology/game-test-room'
+import { expect } from 'vitest'
+import * as THREE from 'three'
+
+import { createPlayerAvatar, toRoomAvatar } from '../../src'
+import { roomPhysics } from './room-physics'
+
+export type Side = 'R' | 'L'
+
+export const stubRenderer = (): THREE.WebGLRenderer => {
+  const dom = document.createElement('canvas')
+  return { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
+}
+
+export const goods = (id: string): DrawableItem & { readonly weight?: number } => GOODS_ITEMS.find((item) => item.id === id) as unknown as DrawableItem & { readonly weight?: number }
+
+export const itemOf = (id: string, extra: Partial<TestRoomItem> = {}): TestRoomItem => {
+  const def = goods(id)
+  const [w, h, d] = def.size
+  return {
+    id,
+    name: id,
+    group: 'Test',
+    build: (T) => buildItem(T, def).root,
+    spec: { name: id, parts: [{ id: 'body', material: 'ceramic', mass: 0.3, shape: { kind: 'box', size: [w, h, d] }, position: [0, h / 2, 0] }], joints: [] },
+    movable: true,
+    ...extra,
+  }
+}
+export const CHEESE = itemOf('cheese', { use: { clip: 'eat_food', consumes: true, effect: { id: 'consume_nutrition', satiety: 8, hydration: 0 } } })
+
+export const setup = (items: TestRoomItem[], dominantHand: Side) => {
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: items, renderer: stubRenderer(), ui: false, scenery: { table: null, shelf: null }, dominantHand })
+  const avatar = createPlayerAvatar(THREE)
+  const body = toRoomAvatar(avatar, defaultCharacterClips())
+  room.setAvatar(body)
+  return { room, avatar, body }
+}
+export const frames = (room: TestRoom, n: number): void => {
+  for (let i = 0; i < n; i++) room.update(1 / 60)
+}
+/** The thing picked up from the floor ahead and held (taken in the first-person view, then seen in the one asked). */
+export const holding = (id: string, dominantHand: Side, mode: 'first' | 'third', extra: TestRoomItem[] = []) => {
+  const world = setup([id === 'cheese' ? CHEESE : itemOf(id), ...extra].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index), dominantHand)
+  const { room } = world
+  room.setCameraMode('first')
+  frames(room, 30)
+  room.look([0, 1.55, 0.5], [0, 1.55, -5])
+  room.spawn(id, [0, 0, -0.5], 0)
+  frames(room, 30)
+  room.look([0, 1.55, 0.5], [0, goods(id).size[1] / 2, -0.5])
+  expect(room.grab()).toBe(true)
+  frames(room, 150)
+  room.setCameraMode(mode)
+  frames(room, 5)
+  room.look([0, 1.55, 0.5], [0, 1.55, -5])
+  return { ...world, root: room.spawned()[0]!.root }
+}
+
+export const basisOf = (pose: { position: readonly number[]; quaternion: readonly number[] }) => {
+  const q = new THREE.Quaternion(pose.quaternion[0], pose.quaternion[1], pose.quaternion[2], pose.quaternion[3])
+  return { origin: new THREE.Vector3(pose.position[0], pose.position[1], pose.position[2]), x: new THREE.Vector3(1, 0, 0).applyQuaternion(q), y: new THREE.Vector3(0, 1, 0).applyQuaternion(q), z: new THREE.Vector3(0, 0, 1).applyQuaternion(q) }
+}
+/** A world point in the frame of a hand (`HandPose`): along the fingers, out of the back of the hand, across. */
+export const inHand = (hand: ReturnType<typeof basisOf>, point: THREE.Vector3): THREE.Vector3 => {
+  const from = point.clone().sub(hand.origin)
+  return new THREE.Vector3(from.dot(hand.x), from.dot(hand.y), from.dot(hand.z))
+}
+export const middleOf = (root: THREE.Object3D): THREE.Vector3 => new THREE.Box3().setFromObject(root).getCenter(new THREE.Vector3())
+
+export const tagged = (root: THREE.Object3D, tag: string): THREE.Mesh | null => {
+  let found: THREE.Mesh | null = null
+  root.traverse((node) => {
+    if (!found && node.userData[tag] === true) found = node as THREE.Mesh
+  })
+  return found
+}
+/** The bar: its middle and the way it runs, world space (the longest side of its own box, turned as it is). */
+export const barOf = (part: THREE.Object3D): { middle: THREE.Vector3; direction: THREE.Vector3 } => {
+  part.updateWorldMatrix(true, false)
+  const geometry = (part as THREE.Mesh).geometry
+  geometry.computeBoundingBox()
+  const own = geometry.boundingBox!.getSize(new THREE.Vector3())
+  const axis = own.y > own.x && own.y >= own.z ? 1 : own.z > own.x ? 2 : 0
+  return { middle: new THREE.Box3().setFromObject(part).getCenter(new THREE.Vector3()), direction: new THREE.Vector3().setFromMatrixColumn(part.matrixWorld, axis).normalize() }
+}
+export const handGroupOf = (avatar: ReturnType<typeof createPlayerAvatar>, side: Side): THREE.Object3D => {
+  const arm = avatar.rig.arms[side === 'R' ? 1 : 0]!.el as unknown as THREE.Object3D
+  return arm.getObjectByName(side === 'R' ? 'hand_group_R' : 'hand_group_L')!
+}
+export const distanceToSegment = (point: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3): number => {
+  const ab = b.clone().sub(a)
+  const k = Math.max(0, Math.min(1, point.clone().sub(a).dot(ab) / (ab.lengthSq() || 1)))
+  return point.distanceTo(a.clone().addScaledVector(ab, k))
+}
+/** The segments of the fingers as drawn now: each cylinder's axis in the world and its radius. */
+export const fingerSegments = (hand: THREE.Object3D): Array<{ a: THREE.Vector3; b: THREE.Vector3; radius: number }> => {
+  hand.updateWorldMatrix(true, true)
+  const out: Array<{ a: THREE.Vector3; b: THREE.Vector3; radius: number }> = []
+  hand.traverse((node) => {
+    const geometry = (node as THREE.Mesh).geometry
+    if (!(geometry instanceof THREE.CylinderGeometry)) return
+    const { height, radiusTop, radiusBottom } = geometry.parameters
+    const scale = new THREE.Vector3().setFromMatrixScale(node.matrixWorld).x
+    const a = new THREE.Vector3(0, height / 2, 0).applyMatrix4(node.matrixWorld)
+    const b = new THREE.Vector3(0, -height / 2, 0).applyMatrix4(node.matrixWorld)
+    out.push({ a, b, radius: Math.min(radiusTop, radiusBottom) * scale })
+  })
+  return out
+}
+export const verticesOf = (root: THREE.Object3D): THREE.Vector3[] => {
+  root.updateWorldMatrix(true, true)
+  const points: THREE.Vector3[] = []
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh
+    const position = mesh.geometry?.getAttribute?.('position')
+    if (!position) return
+    for (let i = 0; i < position.count; i += 3) points.push(new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld))
+  })
+  return points
+}
+
+/** `holding` for any catalogue item: null when the room cannot take it up (too big or too heavy to lift). */
+export const holdingAny = (id: string, dominantHand: Side, mode: 'first' | 'third') => {
+  const world = setup([itemOf(id)], dominantHand)
+  const { room } = world
+  room.setCameraMode('first')
+  frames(room, 20)
+  room.look([0, 1.55, 0.5], [0, 1.55, -5])
+  room.spawn(id, [0, 0, -0.5], 0)
+  frames(room, 30)
+  room.look([0, 1.55, 0.5], [0, Math.min(0.5, goods(id).size[1] / 2), -0.5])
+  if (!room.grab()) {
+    room.dispose()
+    return null
+  }
+  frames(room, 150)
+  room.setCameraMode(mode)
+  frames(room, 5)
+  room.look([0, 1.55, 0.5], [0, 1.55, -5])
+  return { ...world, root: room.spawned()[0]!.root }
+}
