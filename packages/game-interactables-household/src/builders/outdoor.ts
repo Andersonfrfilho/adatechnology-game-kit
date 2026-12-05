@@ -29,9 +29,9 @@ function layout(length: number, pitch: number, first: number): Array<[number, nu
 
 /**
  * The standard brick (`BRICK_SIZE`) laid between two corners in running bond: courses of one brick's height, bricks one length long along the longer side and one width
- * across it, a half brick offsetting every other course, closers cut at the ends. Each brick is its own block, so the object's pieces are bricks.
+ * across it, a half brick offsetting every other course (`startsWithHalf` begins on the offset one, to bond a wall laid over another), closers cut at the ends. Each brick is its own block, so the object's pieces are bricks.
  */
-export function bricks(c: Ctx, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: number): void {
+export function bricks(c: Ctx, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: number, startsWithHalf = false): void {
   const [length, courseHeight, width] = BRICK_SIZE
   const courses = Math.max(1, Math.ceil((y1 - y0) / (courseHeight * COURSE_STRETCH) - 1e-9))
   const rise = (y1 - y0) / courses
@@ -40,7 +40,7 @@ export function bricks(c: Ctx, x0: number, y0: number, z0: number, x1: number, y
   const across = layout(b1 - b0, width, width)
   const half = JOINT / 2
   for (let course = 0; course < courses; course++) {
-    const lengthwise = layout(a1 - a0, length, course % 2 ? length / 2 : length)
+    const lengthwise = layout(a1 - a0, length, (course + Number(startsWithHalf)) % 2 ? length / 2 : length)
     for (const [bAt, bSize] of across) {
       for (const [aAt, aSize] of lengthwise) {
         const shadeOf = shade(color, 0.94 + (((course * 7 + Math.round(aAt * 100) + Math.round(bAt * 100)) % 5) * 0.025))
@@ -99,21 +99,21 @@ export function bbq(c: Ctx): void {
   const bars = Math.round((iz1 - iz0) / 0.035)
   for (let i = 0; i <= bars; i++) c.b('metal', ix0 + 0.015, gy, iz0 + (i * (iz1 - iz0 - 0.006)) / bars, ix1 - 0.015, gy + 0.008, iz0 + (i * (iz1 - iz0 - 0.006)) / bars + 0.006, 0x3a3c40)
   for (const x of [ix0 + 0.03, ix1 - 0.045, (ix0 + ix1) / 2]) c.b('metal', x, gy - 0.008, iz0, x + 0.015, gy, iz1, 0x2a2c30)
-  // hood: stepped brick tapering to the chimney stack at the back
-  const hood = [
-    { y0: topChamber, y1: topChamber + 0.12, x0: gx0, x1: gx1, z1: zf },
-    { y0: topChamber + 0.12, y1: topChamber + 0.24, x0: gx0 + 0.05, x1: gx1 - 0.05, z1: zf - 0.1 },
-    { y0: topChamber + 0.24, y1: topChamber + 0.36, x0: gx0 + 0.12, x1: gx1 - 0.12, z1: zf - 0.2 },
-  ]
-  for (const s of hood) bricks(c, s.x0, s.y0, -hd, s.x1, s.y1, s.z1, brick)
+  // hood: the brick steps in by whole bricks (half a brick along the opening, one brick's width back), two courses to a step, up to the chimney stack at the back
+  const [, courseHeight, brickWidth] = BRICK_SIZE
+  const step = { x: BRICK_SIZE[0] / 2, z: brickWidth, rise: 2 * courseHeight }
+  const hood = [0, 1, 2].map((n) => ({ n, y0: topChamber + n * step.rise, y1: topChamber + (n + 1) * step.rise, x0: gx0 + n * step.x, x1: gx1 - n * step.x, z1: zf - n * step.z }))
+  for (const s of hood) bricks(c, s.x0, s.y0, -hd, s.x1, s.y1, s.z1, brick, s.n % 2 === 0)
   c.b('metal', gx0 - 0.005, topChamber - 0.03, zf - 0.04, gx1 + 0.005, topChamber, zf + 0.005, 0x4a4c50) // steel lintel at the opening
   const sx0 = (gx0 + gx1) / 2 - 0.16
   const sx1 = (gx0 + gx1) / 2 + 0.16
-  const stackTop = h - 0.1
-  bricks(c, sx0, topChamber + 0.36, -hd, sx1, stackTop, -hd + 0.32, brick)
-  c.b('plain', sx0 - 0.02, stackTop, -hd - 0.0, sx1 + 0.02, stackTop + 0.03, -hd + 0.34, 0xd8d2c4) // cap slab
-  c.cyl('metal', (sx0 + sx1) / 2, stackTop + 0.03, -hd + 0.16, 0.085, h - stackTop - 0.03, 0x6a6e72, 'cyl') // clay-lined flue pipe
-  c.cyl('metal', (sx0 + sx1) / 2, stackTop + 0.032, -hd + 0.16, 0.06, h - stackTop - 0.03, 0x1c1c1e, 'cyl') // dark flue opening, 2 mm over the pipe's top and bottom
+  const stackBase = topChamber + 3 * step.rise
+  const stackTop = round3(stackBase + Math.floor((h - 0.1 - stackBase) / courseHeight) * courseHeight)
+  const stackFront = round3(zf - 2 * step.z) // the stack stands flush with the last step of the hood
+  bricks(c, sx0, stackBase, -hd, sx1, stackTop, stackFront, brick)
+  c.b('plain', sx0 - 0.02, stackTop, -hd - 0.0, sx1 + 0.02, stackTop + 0.03, stackFront + 0.02, 0xd8d2c4) // cap slab
+  c.cyl('metal', (sx0 + sx1) / 2, stackTop + 0.03, (stackFront - hd) / 2, 0.085, h - stackTop - 0.03, 0x6a6e72, 'cyl') // clay-lined flue pipe
+  c.cyl('metal', (sx0 + sx1) / 2, stackTop + 0.032, (stackFront - hd) / 2, 0.06, h - stackTop - 0.03, 0x1c1c1e, 'cyl') // dark flue opening, 2 mm over the pipe's top and bottom
   // counter section: brick shell + steel door + stone top
   const topC = 0.9
   bricks(c, cx0, 0, -hd, cx1, topC - 0.04, -hd + 0.1, brick)

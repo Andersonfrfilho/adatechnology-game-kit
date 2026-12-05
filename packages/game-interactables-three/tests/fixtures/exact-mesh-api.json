@@ -1067,11 +1067,11 @@
   ]
  },
  "household/bbq:high": {
-  "hash": "5027ca05",
+  "hash": "ee436d13",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh c280837d",
-   "0/1 Mesh c1c0b569",
+   "0/0 Mesh f14de13",
+   "0/1 Mesh a5d4a6fd",
    "0/2 Group 6ad3c0fd",
    "0/2/0 Mesh 60b529fd",
    "0/2/1 Mesh a9564edb"
@@ -1247,12 +1247,12 @@
   ]
  },
  "household/gourmet_counter:high": {
-  "hash": "f4ffdabc",
+  "hash": "186fbbbb",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh e6d13af",
-   "0/1 Mesh 89e9a0ef",
-   "0/2 Mesh fc997719",
+   "0/0 Mesh 5de8a17b",
+   "0/1 Mesh e08b6b8",
+   "0/2 Mesh db836d95",
    "0/3 Group 4fabcf7a",
    "0/3/0 Mesh f54df4fa",
    "0/4 Group 98db6ef2",
@@ -1262,12 +1262,12 @@
   ]
  },
  "household/gourmet_counter_small:high": {
-  "hash": "763fcd9",
+  "hash": "bc4eed92",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 5f2e3aa6",
-   "0/1 Mesh f5cd43fa",
-   "0/2 Mesh 4776c013",
+   "0/0 Mesh 72d56ac2",
+   "0/1 Mesh acbd8c6a",
+   "0/2 Mesh f576c60a",
    "0/3 Group 4f75e740",
    "0/3/0 Mesh f54df4fa",
    "0/4 Group b1400fd6",
@@ -2138,10 +2138,10 @@
   ]
  },
  "household/bbq:game": {
-  "hash": "d6293c56",
+  "hash": "53bb32f4",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 6430f592",
+   "0/0 Mesh 2169bc04",
    "0/1 Group 81993faa",
    "0/1/0 Mesh f3c4534a"
   ]
@@ -2264,10 +2264,10 @@
   ]
  },
  "household/gourmet_counter:game": {
-  "hash": "14f57b73",
+  "hash": "173ab426",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 5140d54",
+   "0/0 Mesh 13cdc111",
    "0/1 Group f6df0d78",
    "0/1/0 Mesh 58fa83ed",
    "0/2 Group aebe39b4",
@@ -2275,10 +2275,10 @@
   ]
  },
  "household/gourmet_counter_small:game": {
-  "hash": "70ad8799",
+  "hash": "a36fbabc",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh d47a6008",
+   "0/0 Mesh 5df65f25",
    "0/1 Group e2a968ee",
    "0/1/0 Mesh 58fa83ed",
    "0/2 Group a98a100",

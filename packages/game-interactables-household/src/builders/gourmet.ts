@@ -3,14 +3,16 @@ import type { Ctx } from '../ctx'
 import { HANDLE, hingedDoor, shell } from '../parts'
 import { mix, round3 } from '../util'
 import { DIRTY_DISHES, KITCHEN_BASIN_DEPTH, WASHING_THINGS, basinContents, counterWithBasin, drainboardSpots, layOnFloor, pipes, tap, washDishes } from './kitchen'
+import { BRICK_SIZE } from '../destruction'
 import { bricks } from './outdoor'
 
 /** Height of the counter top, metres (the kitchen's), and of the charcoal bed's tray over the floor of the grill section. */
 const TOP = 0.9
-const BASE_HEIGHT = 0.76
+/** The base is ten courses of the standard brick, the chamber's walls three over the slab. */
+const BASE_HEIGHT = 10 * BRICK_SIZE[1]
 const SLAB = 0.02
 const WALL = 0.1
-const CHAMBER_TOP = 0.98
+const CHAMBER_TOP = round3(BASE_HEIGHT + SLAB + 3 * BRICK_SIZE[1])
 /** The grate stands this far over the bed's tray, metres. */
 const GRATE_RISE = 0.12
 /** The basin section is this share of the width, within these bounds (metres): the small counter keeps a bowl and a drainboard, the large one a bigger cabinet. */

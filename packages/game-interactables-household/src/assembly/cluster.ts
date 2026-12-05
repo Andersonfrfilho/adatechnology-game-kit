@@ -109,12 +109,26 @@ interface ClusterParams {
 /** How much bigger than the unit a laid block may be (a brick stretched to close a course) and still be one unit. */
 const UNIT_STRETCH = 1.15
 
-/** Whether the primitive is one unit of the masonry (a brick, a closer cut from one): a plain block that fits inside the unit's size, in whatever way it lies. */
-function isUnitBlock(prim: RecordedPrimitive, unit: readonly number[]): boolean {
+/** Whether the primitive is a plain block that fits inside the unit's size, in whatever way it lies. */
+function fitsUnit(prim: RecordedPrimitive, unit: readonly number[]): boolean {
   if (prim.fn !== 'box' || prim.key !== 'plain') return false
   const side = [0, 1, 2].map((k) => prim.aabb[k + 3] - prim.aabb[k]).sort((a, b) => a - b)
   const limit = [...unit].sort((a, b) => a - b)
   return side.every((value, k) => value <= limit[k] * UNIT_STRETCH && value >= 0.01)
+}
+
+/** Whether the block is turned off the grid the masonry is laid on (a lump of charcoal in its tray), never a brick. */
+function isTurned(prim: RecordedPrimitive): boolean {
+  const [ry = 0, rx = 0, rz = 0] = prim.args.slice(9) as number[]
+  return ry !== 0 || rx !== 0 || rz !== 0
+}
+
+/** Whether the primitive is one unit of the masonry (a brick, a closer cut from one): a block that fits the unit's size, laid square. */
+function isUnitBlock(prim: RecordedPrimitive, unit: readonly number[]): boolean {
+  if (!fitsUnit(prim, unit) || isTurned(prim)) return false
+  // a brick cut to close a course is shorter, never thinner than its height and width: a pipe or a rod of the same length is not one
+  const [, height, width] = [0, 1, 2].map((k) => prim.aabb[k + 3] - prim.aabb[k]).sort((a, b) => a - b)
+  return height >= Math.min(...unit) / UNIT_STRETCH && width >= Math.min(...unit) / UNIT_STRETCH
 }
 
 /**
@@ -146,6 +160,8 @@ export function clusterStatics({ type, statics, castWith, unit }: ClusterParams)
     const host = pieces.find((q) => q !== p && !glassy(q) && thinnestOf(q.box) > thin && boxGap(p.box, q.box) <= SKIN_GAP && coverOf(p.box, q.box) >= SKIN_COVER)
     if (host) join(host, p)
   }
+  // masonry: a small block turned off the grid is no brick (charcoal in its tray): it is part of what it lies on, never a stone left lying once the tray is gone
+  if (unit) for (const p of pieces.slice()) if (pieces.length > 1 && p.indices.length === 1 && fitsUnit(statics[p.indices[0]], unit) && isTurned(statics[p.indices[0]])) absorb(p)
   // collars, feet and caps cast with a stretch of a member are that stretch's concrete, never a ring left on the stub
   for (const p of pieces.slice()) {
     if (p.indices.length !== 1 || statics[p.indices[0]].member !== undefined) continue
