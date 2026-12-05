@@ -98,7 +98,7 @@ export const residentialItems: ItemInput[] = [
   { type: 'ac_condenser', category: 'ac_condenser', w: 0.8, d: 0.35, h: 0.6, decor: true, mount: 'floor', color: { role: 'ceiling' }, material: 'steel' },
   { type: 'picture_small', category: 'picture', w: 0.4, d: 0.03, h: 0.5, decor: true, mount: 'wall', color: { role: 'picture_accent' }, partMaterials: { plain_0: 'glass' } },
   { type: 'picture_large', category: 'picture', w: 0.9, d: 0.03, h: 0.6, decor: true, mount: 'wall', color: { role: 'picture_accent' }, partMaterials: { plain_0: 'glass' } },
-  { type: 'mirror', category: 'picture', w: 0.6, d: 0.03, h: 0.9, decor: true, mount: 'wall', color: { role: 'metal' }, material: 'glass', partMaterials: { plain_0: 'aluminium' } },
+  { type: 'mirror', category: 'picture', w: 0.6, d: 0.03, h: 0.9, decor: true, mount: 'wall', color: { role: 'metal' }, material: 'glass' },
   { type: 'floor_plant', category: 'plant', w: 0.4, d: 0.4, h: 0.9, decor: true, mount: 'floor', color: { role: 'lawn' }, material: 'ceramic' },
   { type: 'table_plant', category: 'plant', w: 0.2, d: 0.2, h: 0.3, decor: true, mount: 'support', color: { role: 'lawn' }, material: 'ceramic' },
   { type: 'mailbox', category: 'mailbox', w: 0.35, d: 0.3, h: 0.3, decor: true, mount: 'wall_top', color: { role: 'metal' }, material: 'steel' },
