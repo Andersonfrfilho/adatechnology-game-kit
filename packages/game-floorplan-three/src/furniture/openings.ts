@@ -103,5 +103,5 @@ export const openingMotion = (panel: OpeningPanel, params: OpeningsParams): Open
 }
 
 /** The types whose fronts open as doors (cabinets, wardrobes, fridges) and as drawers (chests, vanity tables), as the house builds them. */
-export const DOOR_ITEM = /^(tv_unit|tv_unit_small|tv_unit_large|sideboard|china_cabinet|filing_cabinet|pantry|laundry_cabinet|wardrobe|wardrobe_small|wardrobe_large|closet_wardrobe|kitchen_cabinet|kitchen_cabinet_large|kitchen_cabinet_small|fridge|fridge_large|display_fridge_medium|display_fridge)$/
+export const DOOR_ITEM = /^(tv_unit|tv_unit_small|tv_unit_large|sideboard|china_cabinet|filing_cabinet|pantry|laundry_cabinet|wardrobe|wardrobe_small|wardrobe_large|closet_wardrobe|kitchen_cabinet|kitchen_cabinet_large|kitchen_cabinet_small|fridge|fridge_large|display_fridge_medium|display_fridge|sauna)$/
 export const DRAWER_ITEM = /^(console_table|dresser|nightstand|vanity_table)$/

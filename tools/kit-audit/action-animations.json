@@ -142,6 +142,12 @@
       "symbol": "createGestureHands",
       "test": "packages/game-player/tests/gesture-hands.test.ts"
     },
+    "use:put_on": {
+      "animation": "a mão leva a panela que segura até a boca de fogo e a assenta (gesto put_in, GESTURE_OF_USE.put_on)",
+      "file": "packages/game-player/src/gesture-hands.ts",
+      "symbol": "createGestureHands",
+      "test": "packages/game-player/tests/gesture-hands.test.ts"
+    },
     "use:empty": {
       "animation": "a mão vira o recipiente (tip)",
       "file": "packages/game-player/src/gesture-hands.ts",

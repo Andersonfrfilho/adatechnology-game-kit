@@ -3420,6 +3420,26 @@
       "draws": 54,
       "triangles": 7564,
       "materials": 6
+    },
+    "household/gourmet_counter": {
+      "draws": 14,
+      "triangles": 1512,
+      "materials": 3
+    },
+    "household/gourmet_counter_small": {
+      "draws": 14,
+      "triangles": 1488,
+      "materials": 3
+    },
+    "household/fountain": {
+      "draws": 8,
+      "triangles": 504,
+      "materials": 3
+    },
+    "household/wall_ac": {
+      "draws": 4,
+      "triangles": 144,
+      "materials": 1
     }
   }
 }

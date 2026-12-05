@@ -270,4 +270,18 @@ describe('the host seating a module hands its own seats to (a house piece of fur
     expect(seating.sit({ objectId: 'house0:sofa', root: sofa, seats: SEATS }, 'nope')).toBe(false)
     expect(seating.current).toBeNull()
   })
+
+  it('a seat with an entry is reached through it: the eye walks to the doorway first, then to the seat, not straight through the wall between', () => {
+    const doorway: ItemSeat[] = [{ id: 'cabin', pose: 'sit', pos: [0, SEAT_HEIGHT, 0], ry: 0, entry: [0.8, 0, 1], exit: [0.8, 0, 1] }]
+    const { room, objectId } = roomWithBench(0, doorway)
+    room.look([-0.8, 1.7, -1], [0, 0.5, -2])
+    expect(room.sit(objectId)).toMatchObject({ objectId, seatId: 'cabin' })
+    // halfway the eye is over the doorway (x 0.8, z -1 in the world), where a straight line from (-0.8, -1) to the seat (0, -2) would be at (-0.4, -1.5)
+    run(room, SEAT_SECONDS.sit / 2)
+    expect(room.camera.position.x).toBeCloseTo(0.8, 1)
+    expect(room.camera.position.z).toBeCloseTo(-1, 1)
+    run(room, SEAT_SECONDS.sit)
+    expect(room.camera.position.x).toBeCloseTo(0, 2)
+    expect(room.camera.position.z).toBeCloseTo(-2, 2)
+  })
 })

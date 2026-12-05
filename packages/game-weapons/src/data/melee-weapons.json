@@ -206,6 +206,39 @@
     ]
   },
   {
+    "id": "slingshot",
+    "name": "Slingshot",
+    "category": "bow",
+    "action": {
+      "kind": "firearm",
+      "caliber": "steel_ball",
+      "rpm": 20,
+      "modes": [
+        "single"
+      ],
+      "magazine": 1,
+      "reload": 1.2,
+      "barrel": 1,
+      "spreadDeg": 1.2,
+      "bloomDeg": 0.6,
+      "recoveryDegPerS": 3,
+      "recoil": [
+        0.1,
+        0.05
+      ],
+      "range": 25
+    },
+    "mass": 0.15,
+    "dimensions": {
+      "length": 0.15,
+      "barrel": 0.3,
+      "emptyMass": 0.145
+    },
+    "tags": [
+      "silent"
+    ]
+  },
+  {
     "id": "kabar",
     "name": "KA-BAR combat knife",
     "category": "melee_blade",

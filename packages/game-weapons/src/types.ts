@@ -62,7 +62,7 @@ export interface CaliberDef {
 }
 
 /** The load a calibre ships with is its `kind`; other loads of it are entries of the ammo table (`AmmoDef`). */
-export type AmmoKind = 'fmj' | 'hp' | 'ap' | 'buck' | 'slug' | 'birdshot' | 'rimfire' | 'arrow' | 'bolt' | 'incendiary' | 'tracer'
+export type AmmoKind = 'fmj' | 'hp' | 'ap' | 'buck' | 'slug' | 'birdshot' | 'rimfire' | 'arrow' | 'bolt' | 'ball' | 'incendiary' | 'tracer'
 /** What the core of a projectile is made of. Hard cores strike sparks on metal; lead almost never does. */
 export type AmmoCore = 'lead' | 'lead_steel' | 'steel' | 'hardened_steel' | 'tungsten_carbide' | 'copper' | 'none'
 /** What the outside of a projectile is made of. */

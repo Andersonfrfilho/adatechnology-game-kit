@@ -50,7 +50,7 @@ describe('a vessel', () => {
 })
 
 describe('dirt and foam on an item', () => {
-  it('is hidden at 0 and shown at more, on the inside floor of a cup and on the top of a plate', () => {
+  it('is hidden at 0 and shown at more, on the inside floor of a cup and of a plate', () => {
     for (const id of ['cup', 'plate']) {
       const root = built(id)
       const top = new THREE.Box3().setFromObject(root).max.y
@@ -64,8 +64,8 @@ describe('dirt and foam on an item', () => {
       expect(foam?.visible).toBe(true)
       expect(dirt?.count).toBeGreaterThanOrEqual(3)
       const centres = instanceCentres(dirt as THREE.InstancedMesh)
-      if (id === 'cup') for (const c of centres) expect(c.y).toBeLessThan(0.09 * 0.2)
-      else for (const c of centres) expect(c.y).toBeGreaterThan(top)
+      // a plate is a shallow dish: the dirt lies on its floor, under the rim
+      for (const c of centres) expect(c.y).toBeLessThan(top * 0.2)
       setItemFoam(THREE, root, 0)
       expect(foam?.visible).toBe(false)
     }

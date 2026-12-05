@@ -43,6 +43,33 @@ describe('an arrow flies an arc', () => {
     }
     expect(shotOf('bow_compound').flies).toBe(true)
     expect(shotOf('crossbow').flies).toBe(true)
+    expect(shotOf('slingshot').flies).toBe(true)
     expect(shotOf('colt_m4a1').flies).toBeUndefined()
   })
 })
+
+describe('the slingshot', () => {
+  const arsenal = createArsenal({ rules: { faults: false } })
+  const def = arsenal.weapons.get('slingshot')
+
+  it('is a silent single shot that throws a real steel ball at 50 to 70 m/s', () => {
+    expect(def?.action.kind).toBe('firearm')
+    if (def?.action.kind !== 'firearm') return
+    expect(def.action.modes).toEqual(['single'])
+    expect(def.tags).toContain('silent')
+    const ball = arsenal.calibers.get(def.action.caliber)
+    expect(ball?.kind).toBe('ball')
+    expect(ball?.propellant).toBe('none')
+    expect(ball?.muzzleSpeed).toBeGreaterThanOrEqual(50)
+    expect(ball?.muzzleSpeed).toBeLessThanOrEqual(70)
+    // a 9.5 mm steel ball weighs 3.5 g
+    expect(ball?.bulletGrams).toBeCloseTo(3.5, 1)
+  })
+
+  it('carries the energy of its ball: a few joules, less than an arrow', () => {
+    const energy = arsenal.muzzleEnergy('steel_ball')
+    expect(energy).toBeGreaterThan(5)
+    expect(energy).toBeLessThan(arsenal.muzzleEnergy('arrow'))
+  })
+})
+

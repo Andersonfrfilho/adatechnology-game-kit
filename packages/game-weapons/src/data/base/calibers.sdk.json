@@ -156,6 +156,15 @@
     "kind": "arrow"
   },
   {
+    "id": "steel_ball",
+    "label": "Steel ball 9.5 mm (slingshot)",
+    "diameter": 9.5,
+    "bulletGrams": 3.5,
+    "muzzleSpeed": 65,
+    "dragPer100m": 0.35,
+    "kind": "ball"
+  },
+  {
     "id": "crossbow_bolt",
     "label": "Crossbow bolt",
     "diameter": 8,

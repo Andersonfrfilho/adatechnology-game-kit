@@ -2,6 +2,12 @@ import type { BuilderContext, BuilderMap } from '../types'
 import { hex, shade } from '../colors'
 import { green, pick } from './shared'
 
+/** Where the doorway of a sauna of `w` by `d` metres is on its front (+z): the x of its middle and its width, and the bench the body sits on (its top and the z of its middle). */
+export function saunaLayout(w: number, d: number): { readonly doorwayX: number; readonly doorwayWidth: number; readonly benchTop: number; readonly benchZ: number } {
+  const wall = 0.08
+  return { doorwayX: w / 2 - 0.55, doorwayWidth: 0.7, benchTop: 0.5, benchZ: -d / 2 + wall + 0.65 }
+}
+
 export function yardBuilders({ kit, cover }: BuilderContext): Partial<BuilderMap> {
   const B: Partial<BuilderMap> = {}
   B.ac_condenser = (M, a) => { const K = kit(M, a), { w, d, h } = K.dim('ac_condenser'), y = M.y != null && M.y > 0 ? M.y : 0.5;
@@ -89,12 +95,12 @@ export function yardBuilders({ kit, cover }: BuilderContext): Partial<BuilderMap
     const tz = 0.55, tl = Math.min(2.6, w * 0.65); K.box('wood', 0, 0.74, tz, tl, 0.05, 0.85, wood); for (const s of [-1, 1]) { K.box('wood', s * (tl / 2 - 0.2), 0, tz, 0.08, 0.74, 0.7, shade(wood, 0.8)); K.box('wood', s * (tl / 2 - 0.2), 0.3, tz - 0.001, 0.0 + 0.6, 0.04, 0.05, shade(wood, 0.75)); }
     for (const s of [-1, 1]) { K.box('wood', 0, 0.42, tz + s * 0.72, tl - 0.2, 0.04, 0.3, shade(wood, 1.1)); for (const sx of [-1, 1]) K.box('wood', sx * (tl / 2 - 0.4), 0, tz + s * 0.72, 0.06, 0.42, 0.26, shade(wood, 0.8)); }
     K.cyl('plain', 0.3, 0.79, tz, 0.15, 0.08, 0xd8d0c0); K.cyl('plain', -0.5, 0.79, tz + 0.1, 0.035, 0.26, 0x2a6a3a); for (let i = 0; i < 3; i++) K.cyl('plain', -0.9 + i * 0.2, 0.79, tz - 0.2, 0.035, 0.1, 0xe8e4d8); };
-  B.sauna = (M, a) => { const K = kit(M, a), { w, d, h } = K.dim('sauna'), t = 0.08, wood = K.wood(0xc08a54), shade1 = shade(wood, 0.88), dw = 0.7, dx = w / 2 - 0.55;
+  B.sauna = (M, a) => { const K = kit(M, a), { w, d, h } = K.dim('sauna'), t = 0.08, wood = K.wood(0xc08a54), shade1 = shade(wood, 0.88), { doorwayX: dx, doorwayWidth: dw } = saunaLayout(w, d);
     K.box('wood', 0, 0, 0, w, 0.05, d, shade(wood, 0.75)); K.box('wood', 0, 0.05, -d / 2 + t / 2, w, h - 0.11, t, wood); for (const s of [-1, 1]) K.box('wood', s * (w / 2 - t / 2), 0.05, 0, t, h - 0.11, M.visorScene ? d : d - 2 * t, wood); // (outside the Visor's scene the sides stand between the back and front walls, not through their corners)
     K.box('wood', 0, h - 0.06, 0, w + 0.12, 0.06, d + 0.12, shade(wood, 0.75));
     const lx0 = -w / 2, lx1 = dx - dw / 2; K.box('wood', (lx0 + lx1) / 2, 0.05, d / 2 - t / 2, lx1 - lx0, h - 0.11, t, wood); K.box('wood', (dx + dw / 2 + w / 2) / 2, 0.05, d / 2 - t / 2, w / 2 - (dx + dw / 2), h - 0.11, t, wood); K.box('wood', dx, 1.85, d / 2 - t / 2, dw, h - 0.11 - 1.8, t, wood);
     for (let i = 0; i < 12; i++) { const x = lx0 + 0.1 + i * (lx1 - lx0) / 12; K.box('wood', x, 0.05, d / 2 + 0.003, 0.012, h - 0.11, 0.005, shade(wood, 0.6)); }
-    const jamb = M.visorScene ? 0.025 : 0; /* (outside the Visor's scene each jamb straddles the end of the wall beside it: its side lay on that end's plane) */ const jy = M.visorScene ? 0.05 : 0.048; /* (and each sinks 2 mm into the floor, its foot off the wall's) */ K.box('wood', dx - dw / 2 - jamb, jy, d / 2 - 0.02, 0.05, 1.87 - jy, 0.06, shade1); K.box('wood', dx + dw / 2 + jamb, jy, d / 2 - 0.02, 0.05, 1.87 - jy, 0.06, shade1); K.box('glass', dx, 0.06, d / 2 - 0.02, dw, 1.75, 0.02, 0xffffff); K.box('metal', dx - dw / 2 + 0.08, 0.7, d / 2 + 0.03, 0.02, 0.5, 0.03, 0xc8ccd0);
+    const jamb = M.visorScene ? 0.025 : 0; /* (outside the Visor's scene each jamb straddles the end of the wall beside it: its side lay on that end's plane) */ const jy = M.visorScene ? 0.05 : 0.048; /* (and each sinks 2 mm into the floor, its foot off the wall's) */ K.box('wood', dx - dw / 2 - jamb, jy, d / 2 - 0.02, 0.05, 1.87 - jy, 0.06, shade1); K.box('wood', dx + dw / 2 + jamb, jy, d / 2 - 0.02, 0.05, 1.87 - jy, 0.06, shade1); /* the door is a leaf the hand opens (a wood board 4 cm thick in the doorway with its glass window in front, `furniture/openings.ts` reads it as a front); the Visor's scene keeps the pane */ if (M.visorScene) K.box('glass', dx, 0.06, d / 2 - 0.02, dw, 1.75, 0.02, 0xffffff); else { K.box('wood', dx, 0.06, d / 2 - 0.02, dw, 1.75, 0.04, shade(wood, 1.05)); K.box('glass', dx, 0.5, d / 2 + 0.0015, dw - 0.2, 1.0, 0.004, 0xffffff); } K.box('metal', dx - dw / 2 + 0.08, 0.7, d / 2 + 0.03, 0.02, 0.5, 0.03, 0xc8ccd0);
     K.box('wood', 0, 0.85, -d / 2 + t + 0.25, w - 2 * t, 0.05, 0.5, shade(wood, 1.1)); K.box('wood', 0, 0.45, -d / 2 + t + 0.65, w - 2 * t, 0.05, 0.4, shade(wood, 1.1)); K.box('wood', 0, 0.05, -d / 2 + t + 0.1, w - 2 * t, 0.8, 0.04, shade(wood, 0.8));
     K.cyl('metal', -w / 2 + 0.3, 0.05, d / 2 - 0.4, 0.14, 0.55, 0x2a2a2e); for (let i = 0; i < 5; i++) K.cyl('plain', -w / 2 + 0.3 + Math.cos(i * 1.3) * 0.06, 0.6, d / 2 - 0.4 + Math.sin(i * 1.3) * 0.06, 0.04, 0.07, 0x6a6a6a, 0, 0, 'sphere');
     K.box('plain', 0, h - 0.2, -d / 2 + t + 0.02, 0.4, 0.06, 0.04, 0xfff0c8); K.box('emissive', 0, h - 0.19, -d / 2 + t + 0.045, 0.34, 0.01, 0.006, 0xffe0a0); };

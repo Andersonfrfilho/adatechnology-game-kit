@@ -232,11 +232,11 @@
   ]
  },
  "props3d/sauna:high": {
-  "hash": "717125df",
+  "hash": "47b04fce",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh b78909ef",
-   "0/1 Mesh 8ef88a52",
+   "0/0 Mesh a6a321b4",
+   "0/1 Mesh 7bc8d146",
    "0/2 Mesh ed75090b",
    "0/3 Mesh 9c3981bf",
    "0/4 Mesh c154de42"
@@ -1247,6 +1247,56 @@
    "0/1 Mesh eafa4ad8"
   ]
  },
+ "household/gourmet_counter:high": {
+  "hash": "a2d19142",
+  "nodes": [
+   "0 Group 99159f93",
+   "0/0 Mesh e6d13af",
+   "0/1 Mesh 4c774bd9",
+   "0/2 Mesh fc997719",
+   "0/3 Group 4fabcf7a",
+   "0/3/0 Mesh f54df4fa",
+   "0/4 Group 98db6ef2",
+   "0/4/0 Mesh 9f409ff0",
+   "0/4/1 Mesh ee870d52",
+   "0/4/2 Mesh 41c66bb1"
+  ]
+ },
+ "household/gourmet_counter_small:high": {
+  "hash": "4c6566cf",
+  "nodes": [
+   "0 Group 99159f93",
+   "0/0 Mesh 5f2e3aa6",
+   "0/1 Mesh b7605eb0",
+   "0/2 Mesh 4776c013",
+   "0/3 Group 4f75e740",
+   "0/3/0 Mesh f54df4fa",
+   "0/4 Group b1400fd6",
+   "0/4/0 Mesh 977a1f63",
+   "0/4/1 Mesh 8be0a6fa",
+   "0/4/2 Mesh 933a9ff"
+  ]
+ },
+ "household/fountain:high": {
+  "hash": "47a55f13",
+  "nodes": [
+   "0 Group 99159f93",
+   "0/0 Mesh 85ebd438",
+   "0/1 Mesh 70ca41f5",
+   "0/2 Mesh bfa19ee",
+   "0/3 Group 31744f18",
+   "0/3/0 Mesh 88eec0b6"
+  ]
+ },
+ "household/wall_ac:high": {
+  "hash": "857712e2",
+  "nodes": [
+   "0 Group 99159f93",
+   "0/0 Mesh e65567f1",
+   "0/1 Group 84f35ece",
+   "0/1/0 Mesh e3e0236d"
+  ]
+ },
  "props3d/ceiling_light:game": {
   "hash": "ffc14338",
   "nodes": [
@@ -1453,11 +1503,11 @@
   ]
  },
  "props3d/sauna:game": {
-  "hash": "615e048",
+  "hash": "65d3dc3b",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 90ed1304",
-   "0/1 Mesh e7925492",
+   "0/0 Mesh 9ca60333",
+   "0/1 Mesh 3d96da1e",
    "0/2 Mesh 46485566"
   ]
  },
@@ -2213,6 +2263,47 @@
   "nodes": [
    "0 Group 99159f93",
    "0/0 Mesh 5a9beff7"
+  ]
+ },
+ "household/gourmet_counter:game": {
+  "hash": "dc2f55ae",
+  "nodes": [
+   "0 Group 99159f93",
+   "0/0 Mesh a7f85955",
+   "0/1 Group f6df0d78",
+   "0/1/0 Mesh 58fa83ed",
+   "0/2 Group aebe39b4",
+   "0/2/0 Mesh a4664c60"
+  ]
+ },
+ "household/gourmet_counter_small:game": {
+  "hash": "e0cdc6e4",
+  "nodes": [
+   "0 Group 99159f93",
+   "0/0 Mesh d475e8dd",
+   "0/1 Group e2a968ee",
+   "0/1/0 Mesh 58fa83ed",
+   "0/2 Group a98a100",
+   "0/2/0 Mesh 8860c114"
+  ]
+ },
+ "household/fountain:game": {
+  "hash": "25258cdb",
+  "nodes": [
+   "0 Group 99159f93",
+   "0/0 Mesh ff094dc",
+   "0/1 Mesh d5c91f00",
+   "0/2 Group 4dd2976d",
+   "0/2/0 Mesh 8d9c8307"
+  ]
+ },
+ "household/wall_ac:game": {
+  "hash": "593c8590",
+  "nodes": [
+   "0 Group 99159f93",
+   "0/0 Mesh de884c11",
+   "0/1 Group 84f35ece",
+   "0/1/0 Mesh 174352c5"
   ]
  },
  "options/wardrobe:materials": {

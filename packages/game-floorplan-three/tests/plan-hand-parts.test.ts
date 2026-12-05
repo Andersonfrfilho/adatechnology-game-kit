@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { saunaLayout } from '@adatechnology/game-props3d'
 
 import { PLAN_FURNITURE_HAND_PARTS, PLAN_FURNITURE_WITHOUT_USE, gestureOfHouseTarget } from '../src'
 import type { TargetRef } from '../src/kernel-types-systems'
@@ -12,6 +13,7 @@ const SIZES: Readonly<Record<string, { w: number; d: number; h: number }>> = {
   vanity_table: { w: 1, d: 0.5, h: 0.8 },
   hamper: { w: 0.35, d: 0.3, h: 0.5 },
   water_tank: { w: 1, d: 1, h: 1.8 },
+  sauna: { w: 2, d: 2, h: 2.1 },
 }
 
 /** A plan with the piece in its yard, square to the axes, its front (+z) to the body. */
@@ -41,9 +43,11 @@ describe('the drawers and lids of the plan pieces are worked by hand, with the b
     it(`a ${type} offers its ${part}, the hand pulls it and it opens`, () => {
       const { house, piece } = houseWith(type)
       const size = SIZES[type]!
-      const height = part === 'drawer' ? size.h - 0.12 : size.h
+      // a door is worked at the middle of its leaf, and the sauna's is beside the middle of its front (the doorway `saunaLayout` draws)
+      const height = part === 'drawer' ? size.h - 0.12 : part === 'door' ? 0.9 : size.h
+      const sideways = part === 'door' ? saunaLayout(size.w, size.d).doorwayX : 0
       // a body steps around the piece until it looks at the part
-      const eyes = [0, 0.15, -0.15, 0.3, -0.3].flatMap((dy) => [0, 0.2, -0.2].map((dx) => ({ ...eyeFacing(piece, height + dy), x: piece.x + dx })))
+      const eyes = [0, 0.15, -0.15, 0.3, -0.3].flatMap((dy) => [0, 0.2, -0.2].map((dx) => ({ ...eyeFacing(piece, height + dy), x: piece.x + sideways + dx })))
       const eye = eyes.find((candidate) => (house.target(candidate)?.target as TargetRef | undefined)?.type === part)
       expect(eye, `no eye in front of the ${type} looks at its ${part}`).toBeDefined()
       const ref = house.target(eye!)!.target as TargetRef

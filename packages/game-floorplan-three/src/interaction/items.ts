@@ -19,7 +19,7 @@ export function installInteractionItems(K: Kernel, shared: Shared): void {
   // ---------- construction of the items (called by houseItems) ----------
   const LIGHT_TYPES = new Set(['ceiling_light', 'pendant', 'chandelier', 'track_spot', 'hanging_plant']);
   const I = (): InteractiveState => shared.inter;
-  function objectName(type: string, drawer?: boolean): string { return drawer ? 'drawer' : /^wardrobe/.test(type) ? 'wardrobe' : /fridge|refrig|freezer/.test(type) ? 'fridge' : /pantry/.test(type) ? 'pantry' : 'cabinet'; }
+  function objectName(type: string, drawer?: boolean): string { return drawer ? 'drawer' : PLAN_FURNITURE_HAND_PARTS[type] === 'door' ? 'door' : /^wardrobe/.test(type) ? 'wardrobe' : /fridge|refrig|freezer/.test(type) ? 'fridge' : /pantry/.test(type) ? 'pantry' : 'cabinet'; }
   function recordApi(api: FurnitureApi): { pr: FurnitureApi; calls: RecordedCall[] } { const calls: RecordedCall[] = [], pr: Record<string, unknown> = { light: (MM: Frame, ...a: Tail<FurnitureApi['light']>) => api.light(MM, ...a) }; for (const n of ['box', 'cylinder', 'leaf', 'plane'] as const) pr[n] = (MM: Frame, ...a: unknown[]) => { calls.push([n, a]); }; return { pr: pr as unknown as FurnitureApi, calls }; }
   function buildItem(m: HouseItem, M: Mount, ent: TypeEntry, api: FurnitureApi, parent: string): void {
     registerCollision(m, M);
@@ -78,7 +78,7 @@ export function installInteractionItems(K: Kernel, shared: Shared): void {
       else { const dir = p.grip && p.grip < cx ? -1 : 1, hx = dir > 0 ? p.x0 : p.x1, [px, pz] = localOf(M, hx, p.zc); def = definePiece(nm, { kind: 'swing', pivot: [px, M.base, pz], ry: M.ry, parent, sgn: -dir, angle: 1.75 }); }
       defOf.set(p, def); parts.push(def);
       const [ax, az] = localOf(M, cx, front + 0.08);
-      I().items.push({ type: drawer ? 'drawer' : 'cabinet', id: m.id, floor: M.floor as number, anchor: [ax, M.base + (M.y || 0) + (p.y0 + p.y1) / 2, az], range: 1.6, angle: 0.4, pieces: [def], text: () => t(def.target > 0.5 ? 'prompt.close' : 'prompt.open', { what: t('what.' + name) }), action: () => togglePiece(def) });
+      I().items.push({ type: drawer ? 'drawer' : PLAN_FURNITURE_HAND_PARTS[m.type] === 'door' ? 'door' : 'cabinet', id: m.id, floor: M.floor as number, anchor: [ax, M.base + (M.y || 0) + (p.y0 + p.y1) / 2, az], range: 1.6, angle: 0.4, pieces: [def], text: () => t(def.target > 0.5 ? 'prompt.close' : 'prompt.open', { what: t('what.' + name) }), action: () => togglePiece(def) });
       def.item = I().items[I().items.length - 1];
     });
     calls.forEach((c, i) => {

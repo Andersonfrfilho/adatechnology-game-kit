@@ -95,6 +95,8 @@ export interface ItemSeat {
   eye?: number
   /** Where the body stands when it gets up. */
   exit: Vec3
+  /** A point the body passes on its way to the seat (the doorway of a cabin): it walks to it first, then to the seat, instead of straight through what lies between. Default: straight. */
+  entry?: Vec3
 }
 
 /** A picture of an item for catalogues and inventories: a hand-made `svg`, or `render` to have the host draw the 3D model (camera angles in radians, `wear` 0 new, 1 worn, 2 ruined). */

@@ -90,6 +90,8 @@ type Phase = {
   seconds: number
   /** Where the player's eye starts (in) or ends (out). */
   end: Vec3
+  /** Where the eye passes on its way in, over the seat's entry (a doorway), when the seat has one. */
+  via?: Vec3
   fromYaw: number
   fromPitch: number
   /** The floor under the seat, where a body's feet stay. */
@@ -153,7 +155,8 @@ export function createSeating(o: SeatingOptions): Seating {
     if (current) release()
     // a seat faces the front of its item (+z); the view looks down -z at yaw 0
     current = { objectId: holder.objectId, seatId: seat.id, pose: seat.pose, hips: toWorld(holder.root, seat.pos), facing: yawOf(holder.root) + seat.ry + Math.PI }
-    phase = { kind: 'in', seconds: 0, end: [player.x, player.feet + STANDING_EYE, player.z], fromYaw: player.yaw, fromPitch: player.pitch, floor: player.feet, ...(onStand ? { onStand } : {}) }
+    const entry = seat.entry ? toWorld(holder.root, seat.entry) : undefined
+    phase = { kind: 'in', seconds: 0, end: [player.x, player.feet + STANDING_EYE, player.z], ...(entry ? { via: [entry[0], player.feet + STANDING_EYE, entry[2]] as Vec3 } : {}), fromYaw: player.yaw, fromPitch: player.pitch, floor: player.feet, ...(onStand ? { onStand } : {}) }
     if (holder.root !== o.find(holder.objectId)?.root) handed.set(holder.objectId, holder)
     hold()
     o.onSit?.(current)
@@ -228,7 +231,9 @@ export function createSeating(o: SeatingOptions): Seating {
       const k = ease(phase.seconds / SEAT_SECONDS[current.pose])
       if (phase.kind === 'in') {
         const look = SEAT_LOOK[current.pose]
-        player.setPose(lerpVec(phase.end, seatedEye(current, phase.floor), k), lerpAngle(phase.fromYaw, current.facing, k), phase.fromPitch + (look.pitch - phase.fromPitch) * k)
+        const eye = seatedEye(current, phase.floor)
+        const at = !phase.via ? lerpVec(phase.end, eye, k) : k < 0.5 ? lerpVec(phase.end, phase.via, k * 2) : lerpVec(phase.via, eye, (k - 0.5) * 2)
+        player.setPose(at, lerpAngle(phase.fromYaw, current.facing, k), phase.fromPitch + (look.pitch - phase.fromPitch) * k)
         if (k >= 1) phase.kind = 'seated'
         hold()
         return

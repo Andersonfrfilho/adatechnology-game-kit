@@ -9,6 +9,8 @@ const KEY_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> 
   shower: { plain: 'ceramic', metal: 'aluminium', glass: 'tempered_glass' },
   sink_kitchen: { wood: 'mdf' },
   sink_bathroom: { wood: 'mdf' },
+  gourmet_counter: { wood: 'stone' },
+  gourmet_counter_small: { wood: 'stone' },
   mailbox: { wood: 'steel' },
   sofa: { metal: 'spring_steel' },
   armchair: { metal: 'spring_steel' },

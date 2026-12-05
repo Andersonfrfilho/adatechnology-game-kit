@@ -112,6 +112,87 @@
         ]
       }
     },
+    "steel_pot": {
+      "models": [
+        "pot"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "wall": {
+          "body": 0.0015,
+          "ends": 0.0015
+        }
+      }
+    },
+    "cast_iron_pan": {
+      "models": [
+        "cast_iron_skillet"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "materials": {
+          "metal": "cast_iron"
+        },
+        "wall": {
+          "body": 0.004,
+          "ends": 0.004
+        }
+      }
+    },
+    "plastic_bucket": {
+      "models": [
+        "bucket"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "wall": {
+          "body": 0.003,
+          "ends": 0.003
+        }
+      }
+    },
+    "cooler": {
+      "models": [
+        "cooler_box"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "wall": {
+          "body": 0.02,
+          "ends": 0.02
+        }
+      }
+    },
+    "watering_can": {
+      "models": [
+        "watering_can"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "wall": {
+          "body": 0.0015,
+          "ends": 0.0015
+        }
+      }
+    },
+    "lead_acid_battery": {
+      "models": [
+        "car_battery_12v"
+      ],
+      "rule": {
+        "hollow": true,
+        "welded": true,
+        "wall": {
+          "body": 0.003,
+          "ends": 0.003
+        }
+      }
+    },
     "drink_carton": {
       "models": [
         "juice_box",
@@ -225,12 +306,26 @@
     "toothpaste": {
       "liquid": "toothpaste",
       "fill": 0.85
+    },
+    "car_battery_12v": {
+      "liquid": "acid",
+      "fill": 0.35,
+      "box": true
     }
   },
   "shapes": {
     "box": {
       "hollow": true,
       "welded": true
+    },
+    "cup": {
+      "hollow": true
+    },
+    "dish": {
+      "hollow": true
+    },
+    "jar": {
+      "hollow": true
     }
   }
 }

@@ -127,6 +127,7 @@
 "model/bow_compound":{"hash":"2a67149d","objects":38},
 "model/recurve_bow":{"hash":"73d0dfef","objects":33},
 "model/crossbow":{"hash":"b224cea6","objects":33},
+"model/slingshot":{"hash":"c2ccae34","objects":19},
 "model/shotgun_semi_12":{"hash":"1751c3fe","objects":60},
 "model/sniper_338":{"hash":"68d8a13c","objects":80},
 "model/rifle_5_56":{"hash":"7e64e2fa","objects":169},
@@ -429,6 +430,7 @@
 "prop/improvised_spear":{"hash":"bcf8712c","objects":3},
 "prop/chainsaw":{"hash":"6b547e74","objects":3},
 "prop/recurve_bow":{"hash":"29e9d031","objects":2},
+"prop/slingshot":{"hash":"c0222ec3","objects":2},
 "prop/kabar":{"hash":"5095ea4d","objects":3},
 "prop/katana":{"hash":"d6c0ce34","objects":3},
 "prop/brass_knuckles":{"hash":"b155ac9d","objects":3}}

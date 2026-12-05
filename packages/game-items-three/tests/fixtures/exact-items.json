@@ -3887,41 +3887,35 @@
   ]
  },
  "model/bucket": {
-  "hash": "8168c6c7",
+  "hash": "b951cf7e",
   "nodes": [
    "0 Group f647a307",
    "0/0 Group 9227bffb",
-   "0/0/0 Mesh dd6b7e82",
-   "0/0/1 Mesh ecab8118",
-   "0/0/2 Mesh f99a96cc",
-   "0/0/3 Mesh fa798dae",
-   "0/0/4 Mesh 13d28f06",
-   "0/0/5 Mesh b7aa7cb8"
+   "0/0/0 Mesh 35a85c0f",
+   "0/0/1 Mesh 7785dc4e",
+   "0/0/2 Mesh 9d475f42",
+   "0/0/3 Mesh 5f3d6848"
   ]
  },
  "model/bucket:merged": {
-  "hash": "ac09a0f6",
+  "hash": "9d251a3",
   "nodes": [
    "0 Group f647a307",
-   "0/0 Mesh 4e0761db",
-   "0/1 Mesh 5ba77b84",
-   "0/2 Mesh 966ff5d8",
-   "0/3 Mesh 50153118"
+   "0/0 Mesh dc1ccb04",
+   "0/1 Mesh b3c0b188"
   ]
  },
  "model/bucket:lod": {
-  "hash": "b2ddcbe7",
+  "hash": "be059e72",
   "nodes": [
    "0 LOD d8817b13",
    "0/0 Group 9e4f091f",
-   "0/0/0 Mesh 149bdc7e",
-   "0/0/1 Mesh 773b3a75",
-   "0/0/2 Mesh 3e1fb8e5",
-   "0/0/3 Mesh d470ddbc",
+   "0/0/0 Mesh 11ea314f",
+   "0/0/1 Mesh b3f7d914",
    "0/1 Group a9bf6aae",
-   "0/1/0 Mesh 71baa740",
-   "0/1/1 Mesh 115fe189",
-   "0/1/2 Mesh 1faddc70",
+   "0/1/0 Mesh 25dc7172",
+   "0/1/1 Mesh 8183f777",
+   "0/1/2 Mesh 801f6f2",
    "0/2 Group 55dd014c"
   ]
  },
@@ -4621,46 +4615,42 @@
   ]
  },
  "model/pot": {
-  "hash": "f72716c5",
+  "hash": "fb5674de",
   "nodes": [
    "0 Group c00b3660",
-   "0/0 Group 90b38fc9",
-   "0/0/0 Mesh 3b8afc41",
-   "0/0/1 Mesh 5f7b9357",
-   "0/0/2 Mesh cab47902",
-   "0/0/3 Mesh 2c664219",
-   "0/0/4 Mesh c74b8c10",
-   "0/0/5 Mesh d858043d",
-   "0/0/6 Mesh d1d6190e"
+   "0/0 Group 3185366d",
+   "0/0/0 Mesh bf72f3b7",
+   "0/0/1 Mesh 1aa88bf2",
+   "0/0/2 Mesh 84fbc445",
+   "0/0/3 Mesh d6e0d071",
+   "0/0/4 Mesh 1d58910"
   ]
  },
  "model/pot:merged": {
-  "hash": "315cee20",
+  "hash": "69928167",
   "nodes": [
    "0 Group c00b3660",
-   "0/0 Mesh 51f92c40",
-   "0/1 Mesh a696662",
-   "0/2 Mesh 58645cbf",
-   "0/3 Mesh 92f5c22c",
-   "0/4 Mesh 69397de7",
-   "0/5 Mesh 6860b4d4"
+   "0/0 Mesh 48ff78df",
+   "0/1 Mesh 87c7a5f7",
+   "0/2 Mesh 4aefda0e",
+   "0/3 Mesh 1d0b671b",
+   "0/4 Mesh 4f1e9eb7"
   ]
  },
  "model/pot:lod": {
-  "hash": "c5f999c4",
+  "hash": "677d2c88",
   "nodes": [
    "0 LOD 79774580",
    "0/0 Group 33a770de",
-   "0/0/0 Mesh eaa53301",
-   "0/0/1 Mesh a123dbaa",
-   "0/0/2 Mesh 5a2e7cc7",
-   "0/0/3 Mesh 95f7c3b4",
-   "0/0/4 Mesh 61dda443",
-   "0/0/5 Mesh 420832c8",
+   "0/0/0 Mesh 35e0c746",
+   "0/0/1 Mesh c0919355",
+   "0/0/2 Mesh 6e7cd2d6",
+   "0/0/3 Mesh df0be9b",
+   "0/0/4 Mesh 7e969cbf",
    "0/1 Group 62186693",
-   "0/1/0 Mesh a70a4709",
-   "0/1/1 Mesh 8e8213ee",
-   "0/1/2 Mesh 7c33ce0f",
+   "0/1/0 Mesh d74c338c",
+   "0/1/1 Mesh 44288331",
+   "0/1/2 Mesh 6e7e470a",
    "0/2 Group 55dd014c"
   ]
  },
@@ -6905,37 +6895,42 @@
   ]
  },
  "model/car_battery_12v": {
-  "hash": "701b91",
+  "hash": "a303a2a7",
   "nodes": [
    "0 Group 38c39be9",
-   "0/0 Group 9bd7159a",
-   "0/0/0 Mesh e9a133b7",
-   "0/0/1 Mesh de70bcb6",
-   "0/0/2 Mesh bcbf4c0d",
-   "0/0/3 Mesh 73206b2",
-   "0/0/4 Mesh 97118a79",
-   "0/0/5 Mesh fdd2e9b2"
+   "0/0 Group 8f1905c",
+   "0/0/0 Mesh 573c7840",
+   "0/0/1 Mesh 8454bd37",
+   "0/0/2 Mesh 226e3049",
+   "0/0/3 Mesh f89402b1",
+   "0/0/4 Mesh 7f3dc418",
+   "0/0/5 Mesh 69b895c7",
+   "0/0/6 Mesh db4c8cbb",
+   "0/0/7 Mesh e3ed038c",
+   "0/0/8 Mesh ff768951",
+   "0/0/9 Mesh c1f3640e",
+   "0/0/10 Mesh 58261d3e"
   ]
  },
  "model/car_battery_12v:merged": {
-  "hash": "58c12cb",
+  "hash": "c2676dd0",
   "nodes": [
    "0 Group 38c39be9",
-   "0/0 Mesh 58954e1c",
+   "0/0 Mesh fe5cd31",
    "0/1 Mesh 352ee10d",
-   "0/2 Mesh 46eb4596",
+   "0/2 Mesh 6055fc1c",
    "0/3 Mesh 33deb02a",
    "0/4 Mesh f7b41a34"
   ]
  },
  "model/car_battery_12v:lod": {
-  "hash": "d68b7a1f",
+  "hash": "62deea58",
   "nodes": [
    "0 LOD 2300e749",
    "0/0 Group f551902d",
-   "0/0/0 Mesh 5f080449",
+   "0/0/0 Mesh 869aa56c",
    "0/0/1 Mesh 5c3e098f",
-   "0/0/2 Mesh 138c1c54",
+   "0/0/2 Mesh a60291fe",
    "0/0/3 Mesh 44920e53",
    "0/0/4 Mesh 6eaae47d",
    "0/1 Group 2f0ff7b0",
@@ -7297,32 +7292,39 @@
   ]
  },
  "model/cooler_box": {
-  "hash": "943e6c62",
+  "hash": "d2d712fb",
   "nodes": [
    "0 Group 1fd8528d",
-   "0/0 Group 8d448c88",
-   "0/0/0 Mesh 1719b28c",
-   "0/0/1 Mesh ad51670b",
-   "0/0/2 Mesh 6fbcada6",
-   "0/0/3 Mesh 541e3d37",
-   "0/0/4 Mesh 3c1976f5"
+   "0/0 Group a3d6cfe9",
+   "0/0/0 Mesh 426fdc4a",
+   "0/0/1 Mesh 33e62637",
+   "0/0/2 Mesh 48d7019",
+   "0/0/3 Mesh ccb80c7b",
+   "0/0/4 Mesh 89a14be6",
+   "0/0/5 Mesh bf24c4a1",
+   "0/0/6 Mesh 233840",
+   "0/0/7 Mesh d3bf2da6",
+   "0/0/8 Mesh 79f83e59",
+   "0/0/9 Mesh 25045160",
+   "0/0/10 Mesh 7b4d441",
+   "0/0/11 Mesh 5793e626"
   ]
  },
  "model/cooler_box:merged": {
-  "hash": "4f92e0c1",
+  "hash": "ff90cd97",
   "nodes": [
    "0 Group 1fd8528d",
-   "0/0 Mesh 903fbc86",
-   "0/1 Mesh c7055e90"
+   "0/0 Mesh 96b33463",
+   "0/1 Mesh 36babe5"
   ]
  },
  "model/cooler_box:lod": {
-  "hash": "c06b7c80",
+  "hash": "df275792",
   "nodes": [
    "0 LOD cc6a8d75",
    "0/0 Group 3177387b",
-   "0/0/0 Mesh c38edded",
-   "0/0/1 Mesh a8d3f6ef",
+   "0/0/0 Mesh 9feb5560",
+   "0/0/1 Mesh 749ec58a",
    "0/1 Group b560bdfc",
    "0/1/0 Mesh 2cb1e34a",
    "0/1/1 Mesh 9d185478",
@@ -10132,38 +10134,35 @@
   ]
  },
  "model/watering_can": {
-  "hash": "b68fba61",
+  "hash": "3df30827",
   "nodes": [
    "0 Group 6bb03775",
    "0/0 Group 7ec9d5b0",
-   "0/0/0 Mesh 19c2e578",
-   "0/0/1 Mesh 35477388",
-   "0/0/2 Mesh 35a4ccb2",
-   "0/0/3 Mesh 528ea8cb",
-   "0/0/4 Mesh 9041a534",
-   "0/0/5 Mesh 259d79dd",
-   "0/0/6 Mesh b2a2c38c"
+   "0/0/0 Mesh 907b6801",
+   "0/0/1 Mesh bb192bbf",
+   "0/0/2 Mesh ebc51d",
+   "0/0/3 Mesh e74a9afb",
+   "0/0/4 Mesh bd3c7262",
+   "0/0/5 Mesh 72925237"
   ]
  },
  "model/watering_can:merged": {
-  "hash": "7d85ede3",
+  "hash": "2527ebf2",
   "nodes": [
    "0 Group 6bb03775",
-   "0/0 Mesh e084630b",
-   "0/1 Mesh 475058dd"
+   "0/0 Mesh 5c99bb5a"
   ]
  },
  "model/watering_can:lod": {
-  "hash": "bdf52dd",
+  "hash": "e7f7a0a2",
   "nodes": [
    "0 LOD c4543815",
    "0/0 Group 366780b",
-   "0/0/0 Mesh 71a599c6",
-   "0/0/1 Mesh 3a685ca2",
+   "0/0/0 Mesh 54cece7d",
    "0/1 Group a36ee4fc",
-   "0/1/0 Mesh 46ef048f",
-   "0/1/1 Mesh 4ae49646",
-   "0/1/2 Mesh 74911ac",
+   "0/1/0 Mesh e92a076",
+   "0/1/1 Mesh d7e7ef49",
+   "0/1/2 Mesh d37f508d",
    "0/2 Group 55dd014c"
   ]
  },
@@ -10793,29 +10792,29 @@
   ]
  },
  "shape/dish": {
-  "hash": "71c7b413",
+  "hash": "c7a63cf6",
   "nodes": [
    "0 Group fa36d7d1",
    "0/0 Group 58c26f5a",
-   "0/0/0 Mesh c75b8188"
+   "0/0/0 Mesh 66d2cc37"
   ]
  },
  "shape/dish:half": {
-  "hash": "767c9b28",
+  "hash": "438ae625",
   "nodes": [
    "0 Group fa36d7d1",
    "0/0 Group 58c26f5a",
-   "0/0/0 Mesh 9c8c8b35"
+   "0/0/0 Mesh c9dceb70"
   ]
  },
  "shape/dish:lod": {
-  "hash": "3346b8c3",
+  "hash": "41018218",
   "nodes": [
    "0 LOD bd7482ae",
    "0/0 Group 3939ead6",
-   "0/0/0 Mesh 433bacb6",
+   "0/0/0 Mesh 9589dd3d",
    "0/1 Group e29f646d",
-   "0/1/0 Mesh 263c487",
+   "0/1/0 Mesh 63c7f429",
    "0/2 Group 55dd014c"
   ]
  },
@@ -10884,35 +10883,35 @@
   ]
  },
  "shape/jar": {
-  "hash": "773fda83",
+  "hash": "73dfa1b9",
   "nodes": [
    "0 Group 88491a4",
-   "0/0 Group 7eb8f506",
+   "0/0 Group 11822b71",
    "0/0/0 Group 1a790acc",
-   "0/0/0/0 Mesh e80263ea",
-   "0/0/0/1 Mesh 64f53379"
+   "0/0/0/0 Mesh 8749e686",
+   "0/0/0/1 Mesh 6325dd6c"
   ]
  },
  "shape/jar:half": {
-  "hash": "b39c959f",
+  "hash": "2b10d409",
   "nodes": [
    "0 Group 88491a4",
-   "0/0 Group ccf423e8",
+   "0/0 Group f1fdb573",
    "0/0/0 Group 1a790acc",
-   "0/0/0/0 Mesh 8369e49d",
-   "0/0/0/1 Mesh 86a29982"
+   "0/0/0/0 Mesh 59bb7a8d",
+   "0/0/0/1 Mesh df4c79b5"
   ]
  },
  "shape/jar:lod": {
-  "hash": "9708b1ea",
+  "hash": "d4b60cf",
   "nodes": [
    "0 LOD b8f62189",
    "0/0 Group 2b617855",
-   "0/0/0 Mesh 2cf2250a",
-   "0/0/1 Mesh 9fb09a6",
+   "0/0/0 Mesh c02fd961",
+   "0/0/1 Mesh 2062f47c",
    "0/1 Group 1a362690",
-   "0/1/0 Mesh 2d0f3286",
-   "0/1/1 Mesh c6a8eee1",
+   "0/1/0 Mesh 7e816d3e",
+   "0/1/1 Mesh 5fbb96bd",
    "0/2 Group 55dd014c"
   ]
  },

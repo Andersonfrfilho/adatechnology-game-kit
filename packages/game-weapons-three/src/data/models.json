@@ -1924,5 +1924,12 @@
     "options": {
       "bow": "crossbow"
     }
+  },
+  "slingshot": {
+    "builder": "slingshot",
+    "caliber": "steel ball",
+    "length": 150,
+    "barrel": 300,
+    "options": {}
   }
 }

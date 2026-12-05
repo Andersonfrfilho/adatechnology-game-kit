@@ -22,7 +22,8 @@ describe('computeGunshot: the right sound for the calibre (C2)', () => {
     for (const weapon of arsenal.weapons.values()) {
       if (weapon.action.kind !== 'firearm') continue
       const cal = arsenal.calibers.get(weapon.action.caliber)
-      if (!cal || cal.id === 'arrow' || cal.id === 'crossbow_bolt') continue
+      // a round thrown by a bow, a crossbow or a slingshot has no powder: no gunshot
+      if (!cal || cal.propellant === 'none') continue
       expect(GUNSHOT_CALIBER_PROFILES[cal.id], `${weapon.id} (${cal.id})`).toBeDefined()
       expect(GUNSHOT_PROFILES[GUNSHOT_CALIBER_PROFILES[cal.id]!]).toBeDefined()
     }

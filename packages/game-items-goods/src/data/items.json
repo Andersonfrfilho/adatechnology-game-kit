@@ -4203,6 +4203,7 @@
       "kind": "shots",
       "amount": 300
     },
+    "weapon": "slingshot",
     "finds": {
       "places": [
         "house",
