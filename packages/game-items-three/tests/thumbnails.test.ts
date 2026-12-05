@@ -47,7 +47,7 @@ describe('the thumbnail of every item of the goods catalog', () => {
     const patch = thumbnailPatch(catalog.list())
     expect(Object.keys(patch)).toHaveLength(catalog.list().length)
     expect(patch.canned_beans).toEqual({ thumbnail: { render: true } })
-    expect(patch.dvd?.thumbnail.svg).toMatch(/^<svg /)
+    expect(patch.dvd).toEqual({ thumbnail: { render: true } })
   })
 })
 

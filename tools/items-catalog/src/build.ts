@@ -7,6 +7,7 @@ import { buildContainers } from './build-containers'
 import { buildGameSlice } from './build-game-slice'
 import type { GeneratedFiles } from './build-game-slice'
 import { buildHousePools } from './build-house-pools'
+import { loadKitRecipes } from './build-kit-recipes'
 import { buildItems } from './build-items'
 import { buildLocale } from './build-locale'
 import { buildChecklist } from './build-checklist'
@@ -38,7 +39,7 @@ export const buildCatalog = ({ gameOutput }: BuildOptions = {}): CatalogFiles =>
     [outputPath('places')]: serialize(buildPlaces(sources)),
     [outputPath('rarities')]: serialize(buildRarities(sources)),
     [outputPath('storage')]: serialize(buildStorage(sources)),
-    [outputPath('recipes')]: serialize(sources.ite.receitas.map((recipe) => parseRecipe(recipe, recipeContext))),
+    [outputPath('recipes')]: serialize([...sources.ite.receitas.map((recipe) => parseRecipe(recipe, recipeContext)), ...loadKitRecipes().map(({ recipe }) => recipe)]),
     [outputPath('containers')]: serialize(containers),
     [outputPath('depletion')]: serialize(buildDepletion(sources)),
     [outputPath('spawn')]: serialize(buildSpawn(sources)),

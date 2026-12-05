@@ -30,8 +30,9 @@ const RULES: readonly EffectRule[] = [
   { id: 'equip_melee', effect: 'equip_melee', category: ['melee'], consumes: false, guard: "it.cat === 'bra'" },
 ]
 
-/** What the kit adds to the game's effects (`kit-use-effects.json`): params per effect id, and effects of its own, each right after the effect named in `after`. */
+/** What the kit adds to the game's effects (`kit-use-effects.json`): effects of the game it replaces whole (`replaced`), params per effect id, and effects of its own, each right after the effect named in `after`. */
 export type KitUseEffects = {
+  readonly replaced?: Readonly<Record<string, UseEffectRecord>>
   readonly params: Readonly<Record<string, Record<string, number | string>>>
   readonly added: ReadonlyArray<{ readonly after: string; readonly effect: UseEffectRecord }>
 }
@@ -40,7 +41,7 @@ export const loadKitUseEffects = (): KitUseEffects => JSON.parse(readFileSync(KI
 
 /** The game's effects with the kit's params merged in, and the kit's own effects each placed right after the one it names. Pure. */
 export const mergeKitUseEffects = (game: readonly UseEffectRecord[], kit: KitUseEffects): UseEffectRecord[] => {
-  const out = game.map((record) => (kit.params[record.id] ? { ...record, params: { ...record.params, ...kit.params[record.id] } } : record))
+  const out = game.map((base) => kit.replaced?.[base.id] ?? base).map((record) => (kit.params[record.id] ? { ...record, params: { ...record.params, ...kit.params[record.id] } } : record))
   for (const { after, effect } of kit.added) {
     const at = out.findIndex((record) => record.id === after)
     if (at < 0) throw new Error(`items-catalog: kit-use-effects.json puts "${effect.id}" after "${after}", which is not an effect`)

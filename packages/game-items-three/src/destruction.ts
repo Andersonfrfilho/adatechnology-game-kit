@@ -136,12 +136,16 @@ export interface VesselSubject {
   readonly size: readonly [number, number, number]
   /** Litres to the brim (`container.capacityLiters` of the catalogue). */
   readonly capacityLiters?: number
-  /** The simple shape it is drawn as (`shapeOf`); undefined when a model is drawn, whose inside floor is not known. */
+  /** The simple shape it is drawn as (`shapeOf`); undefined when a model is drawn. */
   readonly shape?: string
+  /** The model it is drawn as, when it has one: its inside floor is the `vessels` entry of `data/destruction.json`. */
+  readonly model?: string
 }
 
 /** Height of the inside floor of each simple shape that is open on top, as a share of its height. */
 const VESSEL_FLOORS: Readonly<Record<string, number>> = { cup: CUP_FLOOR_SHARE }
+/** Height of the inside floor of each model that is an open vessel, as a share of its height, as `data/destruction.json` keeps it. */
+const MODEL_VESSEL_FLOORS = data.vessels as Readonly<Record<string, number>>
 
 /**
  * The empty, open container a vessel is (a cup, a wine glass: `TestableItem.fluid` of the test room), so a tap fills it and the player drinks from it: the capacity
@@ -150,7 +154,7 @@ const VESSEL_FLOORS: Readonly<Record<string, number>> = { cup: CUP_FLOOR_SHARE }
  */
 export function itemVessel(subject: VesselSubject): { readonly container: ContainerSpec; readonly offset: [number, number, number] } | undefined {
   const capacity = subject.capacityLiters
-  const floor = subject.shape === undefined ? undefined : VESSEL_FLOORS[subject.shape]
+  const floor = subject.model !== undefined ? MODEL_VESSEL_FLOORS[subject.model] : subject.shape === undefined ? undefined : VESSEL_FLOORS[subject.shape]
   if (capacity === undefined || !(capacity > 0) || floor === undefined) return undefined
   const [width, height, depth] = subject.size
   const radius = (Math.min(width, depth) / 2) * WALL_SHARE

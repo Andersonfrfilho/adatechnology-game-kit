@@ -1911,6 +1911,396 @@
       "triangles": 216,
       "materials": 3
     },
+    "items/model:canned_food": {
+      "draws": 8,
+      "triangles": 312,
+      "materials": 8
+    },
+    "items/model:flour": {
+      "draws": 5,
+      "triangles": 60,
+      "materials": 5
+    },
+    "items/model:cereal_box": {
+      "draws": 5,
+      "triangles": 132,
+      "materials": 5
+    },
+    "items/model:butter": {
+      "draws": 3,
+      "triangles": 36,
+      "materials": 3
+    },
+    "items/model:ketchup": {
+      "draws": 5,
+      "triangles": 344,
+      "materials": 5
+    },
+    "items/model:ham": {
+      "draws": 8,
+      "triangles": 96,
+      "materials": 8
+    },
+    "items/model:yogurt": {
+      "draws": 5,
+      "triangles": 240,
+      "materials": 5
+    },
+    "items/model:apple": {
+      "draws": 3,
+      "triangles": 332,
+      "materials": 3
+    },
+    "items/model:tomato": {
+      "draws": 7,
+      "triangles": 348,
+      "materials": 2
+    },
+    "items/model:frozen_meat": {
+      "draws": 7,
+      "triangles": 84,
+      "materials": 7
+    },
+    "items/model:ice_cream": {
+      "draws": 4,
+      "triangles": 352,
+      "materials": 4
+    },
+    "items/model:frozen_pizza": {
+      "draws": 10,
+      "triangles": 256,
+      "materials": 6
+    },
+    "items/model:frozen_vegetables": {
+      "draws": 7,
+      "triangles": 84,
+      "materials": 7
+    },
+    "items/model:plate": {
+      "draws": 2,
+      "triangles": 352,
+      "materials": 2
+    },
+    "items/model:bowl": {
+      "draws": 2,
+      "triangles": 352,
+      "materials": 2
+    },
+    "items/model:cup": {
+      "draws": 2,
+      "triangles": 192,
+      "materials": 2
+    },
+    "items/model:cutlery": {
+      "draws": 12,
+      "triangles": 180,
+      "materials": 3
+    },
+    "items/model:pan": {
+      "draws": 2,
+      "triangles": 236,
+      "materials": 2
+    },
+    "items/model:deodorant": {
+      "draws": 5,
+      "triangles": 320,
+      "materials": 5
+    },
+    "items/model:toilet_paper": {
+      "draws": 2,
+      "triangles": 224,
+      "materials": 2
+    },
+    "items/model:towel": {
+      "draws": 6,
+      "triangles": 72,
+      "materials": 6
+    },
+    "items/model:detergent": {
+      "draws": 4,
+      "triangles": 296,
+      "materials": 4
+    },
+    "items/model:bleach": {
+      "draws": 6,
+      "triangles": 300,
+      "materials": 6
+    },
+    "items/model:sponge": {
+      "draws": 5,
+      "triangles": 60,
+      "materials": 5
+    },
+    "items/model:jacket": {
+      "draws": 9,
+      "triangles": 108,
+      "materials": 3
+    },
+    "items/model:socks": {
+      "draws": 8,
+      "triangles": 96,
+      "materials": 8
+    },
+    "items/model:underwear": {
+      "draws": 3,
+      "triangles": 36,
+      "materials": 3
+    },
+    "items/model:hat": {
+      "draws": 2,
+      "triangles": 304,
+      "materials": 2
+    },
+    "items/model:scarf": {
+      "draws": 12,
+      "triangles": 144,
+      "materials": 12
+    },
+    "items/model:blanket": {
+      "draws": 12,
+      "triangles": 144,
+      "materials": 12
+    },
+    "items/model:pillow": {
+      "draws": 2,
+      "triangles": 56,
+      "materials": 2
+    },
+    "items/model:documents": {
+      "draws": 6,
+      "triangles": 72,
+      "materials": 6
+    },
+    "items/model:wallet": {
+      "draws": 7,
+      "triangles": 104,
+      "materials": 4
+    },
+    "items/model:phone_charger": {
+      "draws": 3,
+      "triangles": 140,
+      "materials": 3
+    },
+    "items/model:notebook": {
+      "draws": 6,
+      "triangles": 72,
+      "materials": 6
+    },
+    "items/model:pen": {
+      "draws": 6,
+      "triangles": 220,
+      "materials": 6
+    },
+    "items/model:crumpled_paper": {
+      "draws": 1,
+      "triangles": 80,
+      "materials": 1
+    },
+    "items/model:empty_bottle": {
+      "draws": 2,
+      "triangles": 368,
+      "materials": 2
+    },
+    "items/model:food_scraps": {
+      "draws": 12,
+      "triangles": 264,
+      "materials": 12
+    },
+    "items/model:plastic_bag": {
+      "draws": 4,
+      "triangles": 280,
+      "materials": 1
+    },
+    "items/model:bill": {
+      "draws": 7,
+      "triangles": 120,
+      "materials": 3
+    },
+    "items/model:letter": {
+      "draws": 5,
+      "triangles": 60,
+      "materials": 5
+    },
+    "items/model:flyer": {
+      "draws": 7,
+      "triangles": 84,
+      "materials": 4
+    },
+    "items/model:postcard": {
+      "draws": 7,
+      "triangles": 84,
+      "materials": 4
+    },
+    "items/model:tongs": {
+      "draws": 5,
+      "triangles": 96,
+      "materials": 2
+    },
+    "items/model:skewers": {
+      "draws": 9,
+      "triangles": 332,
+      "materials": 3
+    },
+    "items/model:firelighter": {
+      "draws": 8,
+      "triangles": 176,
+      "materials": 2
+    },
+    "items/model:paint_can": {
+      "draws": 6,
+      "triangles": 348,
+      "materials": 4
+    },
+    "items/model:ice_pack": {
+      "draws": 3,
+      "triangles": 36,
+      "materials": 3
+    },
+    "items/model:sandwich": {
+      "draws": 5,
+      "triangles": 60,
+      "materials": 5
+    },
+    "items/model:branch": {
+      "draws": 4,
+      "triangles": 144,
+      "materials": 2
+    },
+    "items/model:stick": {
+      "draws": 3,
+      "triangles": 120,
+      "materials": 2
+    },
+    "items/model:feather": {
+      "draws": 3,
+      "triangles": 168,
+      "materials": 2
+    },
+    "items/model:bread_mold": {
+      "draws": 6,
+      "triangles": 152,
+      "materials": 6
+    },
+    "items/model:glass_jar": {
+      "draws": 2,
+      "triangles": 288,
+      "materials": 2
+    },
+    "items/model:broomstick": {
+      "draws": 3,
+      "triangles": 144,
+      "materials": 3
+    },
+    "items/model:barrel": {
+      "draws": 5,
+      "triangles": 360,
+      "materials": 2
+    },
+    "items/model:access_badge": {
+      "draws": 8,
+      "triangles": 96,
+      "materials": 5
+    },
+    "items/model:insulin": {
+      "draws": 5,
+      "triangles": 204,
+      "materials": 5
+    },
+    "items/model:leftover_meal": {
+      "draws": 9,
+      "triangles": 184,
+      "materials": 5
+    },
+    "items/model:disinfectant": {
+      "draws": 7,
+      "triangles": 344,
+      "materials": 5
+    },
+    "items/model:seasoning": {
+      "draws": 4,
+      "triangles": 344,
+      "materials": 4
+    },
+    "items/model:stapler": {
+      "draws": 3,
+      "triangles": 104,
+      "materials": 3
+    },
+    "items/model:remote_control": {
+      "draws": 9,
+      "triangles": 344,
+      "materials": 9
+    },
+    "items/model:dvd": {
+      "draws": 5,
+      "triangles": 96,
+      "materials": 5
+    },
+    "items/model:cable_bundle": {
+      "draws": 4,
+      "triangles": 204,
+      "materials": 2
+    },
+    "items/model:shoe_polish": {
+      "draws": 3,
+      "triangles": 192,
+      "materials": 3
+    },
+    "items/model:laundry_powder": {
+      "draws": 8,
+      "triangles": 132,
+      "materials": 5
+    },
+    "items/model:broom": {
+      "draws": 4,
+      "triangles": 152,
+      "materials": 4
+    },
+    "items/model:rubber_gloves": {
+      "draws": 3,
+      "triangles": 204,
+      "materials": 3
+    },
+    "items/model:fabric_softener": {
+      "draws": 4,
+      "triangles": 288,
+      "materials": 4
+    },
+    "items/model:clothespins": {
+      "draws": 11,
+      "triangles": 168,
+      "materials": 4
+    },
+    "items/model:electrical_tape": {
+      "draws": 2,
+      "triangles": 192,
+      "materials": 2
+    },
+    "items/model:full_trash_bag": {
+      "draws": 5,
+      "triangles": 280,
+      "materials": 2
+    },
+    "items/model:food_packaging": {
+      "draws": 5,
+      "triangles": 192,
+      "materials": 3
+    },
+    "items/model:wine_glass": {
+      "draws": 2,
+      "triangles": 264,
+      "materials": 2
+    },
+    "items/model:book": {
+      "draws": 6,
+      "triangles": 72,
+      "materials": 5
+    },
+    "items/model:eyeglasses": {
+      "draws": 12,
+      "triangles": 144,
+      "materials": 2
+    },
     "items/shape:can": {
       "draws": 4,
       "triangles": 224,

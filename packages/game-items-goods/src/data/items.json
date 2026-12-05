@@ -8506,6 +8506,7 @@
     "shape": "can",
     "color": 13148218,
     "rarity": "common",
+    "model": "canned_food",
     "nutrition": {
       "satiety": 25,
       "hydration": -5
@@ -8533,6 +8534,7 @@
     "shape": "bag",
     "color": 16052452,
     "rarity": "common",
+    "model": "flour",
     "nutrition": {
       "satiety": 5,
       "hydration": -8
@@ -8564,6 +8566,7 @@
     "shape": "box",
     "color": 14182960,
     "rarity": "common",
+    "model": "cereal_box",
     "nutrition": {
       "satiety": 18,
       "hydration": -5
@@ -8595,6 +8598,7 @@
     "shape": "box",
     "color": 16050336,
     "rarity": "common",
+    "model": "butter",
     "nutrition": {
       "satiety": 8,
       "hydration": -4
@@ -8622,6 +8626,7 @@
     "shape": "bottle",
     "color": 13117984,
     "rarity": "common",
+    "model": "ketchup",
     "nutrition": {
       "satiety": 2,
       "hydration": 0
@@ -8649,6 +8654,7 @@
     "shape": "box",
     "color": 15245472,
     "rarity": "common",
+    "model": "ham",
     "nutrition": {
       "satiety": 16,
       "hydration": -3
@@ -8676,6 +8682,7 @@
     "shape": "jar",
     "color": 15786216,
     "rarity": "common",
+    "model": "yogurt",
     "parts": [
       {
         "id": "body",
@@ -8716,6 +8723,7 @@
     "shape": "fruit",
     "color": 13122096,
     "rarity": "common",
+    "model": "apple",
     "nutrition": {
       "satiety": 8,
       "hydration": 6
@@ -8743,6 +8751,7 @@
     "shape": "fruit",
     "color": 14172202,
     "rarity": "common",
+    "model": "tomato",
     "nutrition": {
       "satiety": 5,
       "hydration": 8
@@ -8770,6 +8779,7 @@
     "shape": "box",
     "color": 12081754,
     "rarity": "common",
+    "model": "frozen_meat",
     "nutrition": {
       "satiety": 20,
       "hydration": -2
@@ -8799,6 +8809,7 @@
     "shape": "jar",
     "color": 15784160,
     "rarity": "common",
+    "model": "ice_cream",
     "parts": [
       {
         "id": "body",
@@ -8834,6 +8845,7 @@
     "shape": "box",
     "color": 14195264,
     "rarity": "common",
+    "model": "frozen_pizza",
     "nutrition": {
       "satiety": 28,
       "hydration": -6
@@ -8861,6 +8873,7 @@
     "shape": "bag",
     "color": 4889168,
     "rarity": "common",
+    "model": "frozen_vegetables",
     "nutrition": {
       "satiety": 10,
       "hydration": 3
@@ -8889,7 +8902,8 @@
     "stack": 6,
     "shape": "dish",
     "color": 15790320,
-    "rarity": "common"
+    "rarity": "common",
+    "model": "plate"
   },
   {
     "id": "bowl",
@@ -8907,7 +8921,8 @@
     "stack": 6,
     "shape": "dish",
     "color": 15262936,
-    "rarity": "common"
+    "rarity": "common",
+    "model": "bowl"
   },
   {
     "id": "cup",
@@ -8926,6 +8941,7 @@
     "shape": "cup",
     "color": 14215408,
     "rarity": "common",
+    "model": "cup",
     "parts": [
       {
         "id": "body",
@@ -8956,7 +8972,8 @@
     "stack": 2,
     "shape": "tool",
     "color": 12633288,
-    "rarity": "common"
+    "rarity": "common",
+    "model": "cutlery"
   },
   {
     "id": "pan",
@@ -8975,6 +8992,7 @@
     "shape": "dish",
     "color": 2763310,
     "rarity": "common",
+    "model": "pan",
     "tools": [
       "cookware"
     ]
@@ -9138,6 +9156,7 @@
     "shape": "bottle",
     "color": 11061480,
     "rarity": "common",
+    "model": "deodorant",
     "parts": [
       {
         "id": "body",
@@ -9166,6 +9185,7 @@
     "shape": "roll",
     "color": 16316664,
     "rarity": "common",
+    "model": "toilet_paper",
     "parts": [
       {
         "id": "body",
@@ -9194,6 +9214,7 @@
     "shape": "cloth",
     "color": 4885160,
     "rarity": "common",
+    "model": "towel",
     "parts": [
       {
         "id": "body",
@@ -9222,6 +9243,7 @@
     "shape": "bottle",
     "color": 7000224,
     "rarity": "common",
+    "model": "detergent",
     "parts": [
       {
         "id": "body",
@@ -9263,6 +9285,7 @@
     "shape": "bottle",
     "color": 15263988,
     "rarity": "common",
+    "model": "bleach",
     "parts": [
       {
         "id": "body",
@@ -9296,6 +9319,7 @@
     "shape": "box",
     "color": 15257648,
     "rarity": "common",
+    "model": "sponge",
     "parts": [
       {
         "id": "body",
@@ -9324,6 +9348,7 @@
     "shape": "cloth",
     "color": 4868690,
     "rarity": "common",
+    "model": "jacket",
     "protection": {
       "slots": [
         "torso",
@@ -9354,6 +9379,7 @@
     "shape": "cloth",
     "color": 14211288,
     "rarity": "common",
+    "model": "socks",
     "protection": {
       "slots": [
         "feet"
@@ -9383,6 +9409,7 @@
     "shape": "cloth",
     "color": 9079450,
     "rarity": "common",
+    "model": "underwear",
     "protection": {
       "slots": [
         "legs"
@@ -9412,6 +9439,7 @@
     "shape": "cloth",
     "color": 9071162,
     "rarity": "common",
+    "model": "hat",
     "protection": {
       "slots": [
         "head"
@@ -9441,6 +9469,7 @@
     "shape": "cloth",
     "color": 12073530,
     "rarity": "common",
+    "model": "scarf",
     "protection": {
       "slots": [
         "torso"
@@ -9469,7 +9498,8 @@
     "stack": 2,
     "shape": "cloth",
     "color": 9067082,
-    "rarity": "common"
+    "rarity": "common",
+    "model": "blanket"
   },
   {
     "id": "pillow",
@@ -9487,7 +9517,8 @@
     "stack": 2,
     "shape": "cloth",
     "color": 15789800,
-    "rarity": "common"
+    "rarity": "common",
+    "model": "pillow"
   },
   {
     "id": "documents",
@@ -9505,7 +9536,8 @@
     "stack": 1,
     "shape": "paper",
     "color": 15262928,
-    "rarity": "common"
+    "rarity": "common",
+    "model": "documents"
   },
   {
     "id": "wallet",
@@ -9524,6 +9556,7 @@
     "shape": "box",
     "color": 4864554,
     "rarity": "common",
+    "model": "wallet",
     "parts": [
       {
         "id": "body",
@@ -9553,6 +9586,7 @@
     "shape": "tool",
     "color": 15790320,
     "rarity": "common",
+    "model": "phone_charger",
     "charge": {
       "lossPerMonth": 0
     },
@@ -9576,7 +9610,8 @@
     "stack": 1,
     "shape": "paper",
     "color": 3824266,
-    "rarity": "common"
+    "rarity": "common",
+    "model": "notebook"
   },
   {
     "id": "pen",
@@ -9595,6 +9630,7 @@
     "shape": "tool",
     "color": 2771616,
     "rarity": "common",
+    "model": "pen",
     "parts": [
       {
         "id": "body",
@@ -9623,6 +9659,7 @@
     "shape": "paper",
     "color": 15262940,
     "rarity": "common",
+    "model": "crumpled_paper",
     "parts": [
       {
         "id": "body",
@@ -9650,7 +9687,8 @@
     "stack": 4,
     "shape": "bottle",
     "color": 11063488,
-    "rarity": "common"
+    "rarity": "common",
+    "model": "empty_bottle"
   },
   {
     "id": "food_scraps",
@@ -9669,6 +9707,7 @@
     "shape": "bag",
     "color": 8022586,
     "rarity": "common",
+    "model": "food_scraps",
     "parts": [
       {
         "id": "body",
@@ -9697,11 +9736,12 @@
     "shape": "bag",
     "color": 15263976,
     "rarity": "common",
+    "model": "plastic_bag",
     "parts": [
       {
         "id": "body",
         "material": "plastic",
-        "thickness": 2e-05
+        "thickness": 0.00002
       }
     ],
     "estimated": [
@@ -9725,7 +9765,8 @@
     "stack": 1,
     "shape": "paper",
     "color": 15790312,
-    "rarity": "common"
+    "rarity": "common",
+    "model": "bill"
   },
   {
     "id": "letter",
@@ -9743,7 +9784,8 @@
     "stack": 1,
     "shape": "paper",
     "color": 16183516,
-    "rarity": "common"
+    "rarity": "common",
+    "model": "letter"
   },
   {
     "id": "flyer",
@@ -9761,7 +9803,8 @@
     "stack": 1,
     "shape": "paper",
     "color": 15253568,
-    "rarity": "common"
+    "rarity": "common",
+    "model": "flyer"
   },
   {
     "id": "postcard",
@@ -9779,7 +9822,8 @@
     "stack": 1,
     "shape": "paper",
     "color": 8040664,
-    "rarity": "common"
+    "rarity": "common",
+    "model": "postcard"
   },
   {
     "id": "tongs",
@@ -9798,6 +9842,7 @@
     "shape": "tool",
     "color": 11843772,
     "rarity": "common",
+    "model": "tongs",
     "parts": [
       {
         "id": "body",
@@ -9826,6 +9871,7 @@
     "shape": "tool",
     "color": 11843772,
     "rarity": "common",
+    "model": "skewers",
     "parts": [
       {
         "id": "body",
@@ -9854,6 +9900,7 @@
     "shape": "box",
     "color": 15261888,
     "rarity": "common",
+    "model": "firelighter",
     "parts": [
       {
         "id": "body",
@@ -9882,13 +9929,14 @@
     "shape": "can",
     "color": 15261904,
     "rarity": "common",
-    "estimated": [
-      "fluid"
-    ],
+    "model": "paint_can",
     "fluid": {
       "liquid": "paint",
       "liters": 3.6
-    }
+    },
+    "estimated": [
+      "fluid"
+    ]
   },
   {
     "id": "ice_pack",
@@ -9907,6 +9955,7 @@
     "shape": "box",
     "color": 9356776,
     "rarity": "common",
+    "model": "ice_pack",
     "parts": [
       {
         "id": "body",
@@ -9935,6 +9984,7 @@
     "shape": "box",
     "color": 14268282,
     "rarity": "common",
+    "model": "sandwich",
     "nutrition": {
       "satiety": 22,
       "hydration": -3
@@ -9961,7 +10011,8 @@
     "stack": 4,
     "shape": "tool",
     "color": 8421504,
-    "rarity": "common"
+    "rarity": "common",
+    "model": "branch"
   },
   {
     "id": "stick",
@@ -9979,7 +10030,8 @@
     "stack": 8,
     "shape": "tool",
     "color": 8421504,
-    "rarity": "common"
+    "rarity": "common",
+    "model": "stick"
   },
   {
     "id": "feather",
@@ -9998,6 +10050,7 @@
     "shape": "paper",
     "color": 8421504,
     "rarity": "common",
+    "model": "feather",
     "parts": [
       {
         "id": "body",
@@ -10026,6 +10079,7 @@
     "shape": "box",
     "color": 8421504,
     "rarity": "common",
+    "model": "bread_mold",
     "parts": [
       {
         "id": "body",
@@ -10058,7 +10112,8 @@
         "supermarket",
         "farm"
       ]
-    }
+    },
+    "model": "glass_jar"
   },
   {
     "id": "broomstick",
@@ -10077,6 +10132,7 @@
     "shape": "tool",
     "color": 8421504,
     "rarity": "common",
+    "model": "broomstick",
     "parts": [
       {
         "id": "body",
@@ -10110,6 +10166,7 @@
         "docks"
       ]
     },
+    "model": "barrel",
     "container": {
       "capacityLiters": 60
     },
@@ -10134,6 +10191,7 @@
     "shape": "paper",
     "color": 8421504,
     "rarity": "uncommon",
+    "model": "access_badge",
     "parts": [
       {
         "id": "body",
@@ -10172,6 +10230,7 @@
         "hospital"
       ]
     },
+    "model": "insulin",
     "parts": [
       {
         "id": "body",
@@ -10212,7 +10271,8 @@
         "house",
         "apartment"
       ]
-    }
+    },
+    "model": "leftover_meal"
   },
   {
     "id": "disinfectant",
@@ -10240,6 +10300,7 @@
         "hospital"
       ]
     },
+    "model": "disinfectant",
     "parts": [
       {
         "id": "body",
@@ -10280,6 +10341,7 @@
         "supermarket"
       ]
     },
+    "model": "seasoning",
     "nutrition": {
       "satiety": 1,
       "hydration": -2
@@ -10315,6 +10377,7 @@
         "police_station"
       ]
     },
+    "model": "stapler",
     "parts": [
       {
         "id": "body",
@@ -10346,6 +10409,7 @@
         "apartment"
       ]
     },
+    "model": "remote_control",
     "charge": {
       "lossPerMonth": 0.02
     },
@@ -10376,6 +10440,7 @@
         "apartment"
       ]
     },
+    "model": "dvd",
     "parts": [
       {
         "id": "body",
@@ -10407,6 +10472,7 @@
         "apartment"
       ]
     },
+    "model": "cable_bundle",
     "parts": [
       {
         "id": "body",
@@ -10440,7 +10506,8 @@
         "house",
         "apartment"
       ]
-    }
+    },
+    "model": "shoe_polish"
   },
   {
     "id": "laundry_powder",
@@ -10466,6 +10533,7 @@
         "supermarket"
       ]
     },
+    "model": "laundry_powder",
     "parts": [
       {
         "id": "body",
@@ -10505,6 +10573,7 @@
         "school"
       ]
     },
+    "model": "broom",
     "parts": [
       {
         "id": "body",
@@ -10539,6 +10608,7 @@
         "apartment"
       ]
     },
+    "model": "rubber_gloves",
     "protection": {
       "slots": [
         "hands"
@@ -10583,6 +10653,7 @@
         "supermarket"
       ]
     },
+    "model": "fabric_softener",
     "parts": [
       {
         "id": "body",
@@ -10619,6 +10690,7 @@
         "apartment"
       ]
     },
+    "model": "clothespins",
     "parts": [
       {
         "id": "body",
@@ -10652,6 +10724,7 @@
         "warehouse"
       ]
     },
+    "model": "electrical_tape",
     "parts": [
       {
         "id": "body",
@@ -10686,6 +10759,7 @@
         "apartment"
       ]
     },
+    "model": "full_trash_bag",
     "parts": [
       {
         "id": "body",
@@ -10720,6 +10794,7 @@
         "apartment"
       ]
     },
+    "model": "food_packaging",
     "parts": [
       {
         "id": "body",
@@ -10754,6 +10829,7 @@
         "apartment"
       ]
     },
+    "model": "wine_glass",
     "parts": [
       {
         "id": "body",
@@ -10790,7 +10866,8 @@
         "school",
         "church"
       ]
-    }
+    },
+    "model": "book"
   },
   {
     "id": "eyeglasses",
@@ -10812,6 +10889,7 @@
         "apartment"
       ]
     },
+    "model": "eyeglasses",
     "protection": {
       "slots": [
         "eyes"
@@ -10921,9 +10999,6 @@
     "tags": [
       "cleaning"
     ],
-    "tools": [
-      "plunger"
-    ],
     "size": [
       0.14,
       0.55,
@@ -10940,6 +11015,7 @@
         "apartment"
       ]
     },
+    "model": "plunger",
     "parts": [
       {
         "id": "body",
@@ -10947,6 +11023,8 @@
         "thickness": 0.004
       }
     ],
-    "model": "plunger"
+    "tools": [
+      "plunger"
+    ]
   }
 ]

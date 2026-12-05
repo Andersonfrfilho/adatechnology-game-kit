@@ -2538,5 +2538,785 @@
       1.4
     ],
     "scale": 0.1
+  },
+  {
+    "id": "canned_food",
+    "teamId": "canned_food",
+    "teamBox": [
+      7.5,
+      11,
+      7.5
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "flour",
+    "teamId": "flour",
+    "teamBox": [
+      10,
+      22,
+      6
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "cereal_box",
+    "teamId": "cereal_box",
+    "teamBox": [
+      20,
+      30,
+      8
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "butter",
+    "teamId": "butter",
+    "teamBox": [
+      10,
+      4,
+      6
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "ketchup",
+    "teamId": "ketchup",
+    "teamBox": [
+      6,
+      20,
+      6
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "ham",
+    "teamId": "ham",
+    "teamBox": [
+      15,
+      3,
+      10
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "yogurt",
+    "teamId": "yogurt",
+    "teamBox": [
+      7,
+      9,
+      7
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "apple",
+    "teamId": "apple",
+    "teamBox": [
+      8,
+      8,
+      8
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "tomato",
+    "teamId": "tomato",
+    "teamBox": [
+      7,
+      7,
+      7
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "frozen_meat",
+    "teamId": "frozen_meat",
+    "teamBox": [
+      20,
+      5,
+      15
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "ice_cream",
+    "teamId": "ice_cream",
+    "teamBox": [
+      13.1,
+      10,
+      13.1
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "frozen_pizza",
+    "teamId": "frozen_pizza",
+    "teamBox": [
+      30,
+      3,
+      30
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "frozen_vegetables",
+    "teamId": "frozen_vegetables",
+    "teamBox": [
+      15,
+      20,
+      5
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "plate",
+    "teamId": "plate",
+    "teamBox": [
+      25,
+      3,
+      25
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "bowl",
+    "teamId": "bowl",
+    "teamBox": [
+      15,
+      7,
+      15
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "cup",
+    "teamId": "cup",
+    "teamBox": [
+      8,
+      9,
+      8
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "cutlery",
+    "teamId": "cutlery",
+    "teamBox": [
+      20,
+      3,
+      8
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "pan",
+    "teamId": "pan",
+    "teamBox": [
+      27.996,
+      8,
+      27.996
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "deodorant",
+    "teamId": "deodorant",
+    "teamBox": [
+      5,
+      15,
+      4
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "toilet_paper",
+    "teamId": "toilet_paper",
+    "teamBox": [
+      11,
+      10,
+      11
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "towel",
+    "teamId": "towel",
+    "teamBox": [
+      30,
+      5,
+      20
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "detergent",
+    "teamId": "detergent",
+    "teamBox": [
+      7,
+      25,
+      5
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "bleach",
+    "teamId": "bleach",
+    "teamBox": [
+      10,
+      30,
+      8.1
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "sponge",
+    "teamId": "sponge",
+    "teamBox": [
+      10,
+      3,
+      7
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "jacket",
+    "teamId": "jacket",
+    "teamBox": [
+      40,
+      10,
+      22
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "socks",
+    "teamId": "socks",
+    "teamBox": [
+      10,
+      3,
+      8
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "underwear",
+    "teamId": "underwear",
+    "teamBox": [
+      12,
+      3,
+      10
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "hat",
+    "teamId": "hat",
+    "teamBox": [
+      25,
+      10,
+      22
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "scarf",
+    "teamId": "scarf",
+    "teamBox": [
+      20,
+      4,
+      20
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "blanket",
+    "teamId": "blanket",
+    "teamBox": [
+      45,
+      10,
+      22
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "pillow",
+    "teamId": "pillow",
+    "teamBox": [
+      45,
+      12,
+      23
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "documents",
+    "teamId": "documents",
+    "teamBox": [
+      22,
+      3,
+      30
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "wallet",
+    "teamId": "wallet",
+    "teamBox": [
+      11,
+      2,
+      9
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "phone_charger",
+    "teamId": "phone_charger",
+    "teamBox": [
+      6,
+      2,
+      6
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "notebook",
+    "teamId": "notebook",
+    "teamBox": [
+      15.1,
+      2,
+      21.2
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "pen",
+    "teamId": "pen",
+    "teamBox": [
+      1.49,
+      1.48,
+      14
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "crumpled_paper",
+    "teamId": "crumpled_paper",
+    "teamBox": [
+      7,
+      7,
+      7
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "empty_bottle",
+    "teamId": "empty_bottle",
+    "teamBox": [
+      7,
+      25,
+      7
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "food_scraps",
+    "teamId": "food_scraps",
+    "teamBox": [
+      15,
+      6,
+      15
+    ],
+    "scale": 0.01
+  },
+  {
+    "id": "plastic_bag",
+    "teamId": "plastic_bag",
+    "teamBox": [
+      0.1,
+      0.08,
+      0.05
+    ],
+    "scale": 1
+  },
+  {
+    "id": "bill",
+    "teamId": "bill",
+    "teamBox": [
+      0.22,
+      0.005,
+      0.1
+    ],
+    "scale": 1
+  },
+  {
+    "id": "letter",
+    "teamId": "letter",
+    "teamBox": [
+      0.16004,
+      0.005,
+      0.1
+    ],
+    "scale": 1
+  },
+  {
+    "id": "flyer",
+    "teamId": "flyer",
+    "teamBox": [
+      0.21,
+      0.005,
+      0.14
+    ],
+    "scale": 1
+  },
+  {
+    "id": "postcard",
+    "teamId": "postcard",
+    "teamBox": [
+      0.15,
+      0.003,
+      0.1
+    ],
+    "scale": 1
+  },
+  {
+    "id": "tongs",
+    "teamId": "tongs",
+    "teamBox": [
+      0.4,
+      0.03,
+      0.05
+    ],
+    "scale": 1
+  },
+  {
+    "id": "skewers",
+    "teamId": "skewers",
+    "teamBox": [
+      0.3,
+      0.02,
+      0.1
+    ],
+    "scale": 1
+  },
+  {
+    "id": "firelighter",
+    "teamId": "firelighter",
+    "teamBox": [
+      0.08,
+      0.04,
+      0.08
+    ],
+    "scale": 1
+  },
+  {
+    "id": "paint_can",
+    "teamId": "paint_can",
+    "teamBox": [
+      0.18,
+      0.2,
+      0.18
+    ],
+    "scale": 1
+  },
+  {
+    "id": "ice_pack",
+    "teamId": "ice_pack",
+    "teamBox": [
+      0.16,
+      0.03,
+      0.12
+    ],
+    "scale": 1
+  },
+  {
+    "id": "sandwich",
+    "teamId": "sandwich",
+    "teamBox": [
+      0.12,
+      0.05,
+      0.12
+    ],
+    "scale": 1
+  },
+  {
+    "id": "branch",
+    "teamId": "branch",
+    "teamBox": [
+      0.603,
+      0.03,
+      0.03
+    ],
+    "scale": 1
+  },
+  {
+    "id": "stick",
+    "teamId": "stick",
+    "teamBox": [
+      0.40155,
+      0.012,
+      0.012
+    ],
+    "scale": 1
+  },
+  {
+    "id": "feather",
+    "teamId": "feather",
+    "teamBox": [
+      0.15053,
+      0.01005,
+      0.03032
+    ],
+    "scale": 1
+  },
+  {
+    "id": "bread_mold",
+    "teamId": "bread_mold",
+    "teamBox": [
+      0.08,
+      0.02,
+      0.06
+    ],
+    "scale": 1
+  },
+  {
+    "id": "glass_jar",
+    "teamId": "glass_jar",
+    "teamBox": [
+      0.08,
+      0.11,
+      0.08
+    ],
+    "scale": 1
+  },
+  {
+    "id": "broomstick",
+    "teamId": "broomstick",
+    "teamBox": [
+      0.03,
+      1.2,
+      0.03
+    ],
+    "scale": 1
+  },
+  {
+    "id": "barrel",
+    "teamId": "barrel",
+    "teamBox": [
+      0.4,
+      0.55,
+      0.4
+    ],
+    "scale": 1
+  },
+  {
+    "id": "access_badge",
+    "teamId": "access_badge",
+    "teamBox": [
+      0.054,
+      0.086,
+      0.002
+    ],
+    "scale": 1
+  },
+  {
+    "id": "insulin",
+    "teamId": "insulin",
+    "teamBox": [
+      0.15,
+      0.04,
+      0.03
+    ],
+    "scale": 1
+  },
+  {
+    "id": "leftover_meal",
+    "teamId": "leftover_meal",
+    "teamBox": [
+      0.17,
+      0.06,
+      0.12
+    ],
+    "scale": 1
+  },
+  {
+    "id": "disinfectant",
+    "teamId": "disinfectant",
+    "teamBox": [
+      0.0909,
+      0.28,
+      0.05989
+    ],
+    "scale": 1
+  },
+  {
+    "id": "seasoning",
+    "teamId": "seasoning",
+    "teamBox": [
+      0.05,
+      0.1,
+      0.05
+    ],
+    "scale": 1
+  },
+  {
+    "id": "stapler",
+    "teamId": "stapler",
+    "teamBox": [
+      0.16,
+      0.06002,
+      0.04
+    ],
+    "scale": 1
+  },
+  {
+    "id": "remote_control",
+    "teamId": "remote_control",
+    "teamBox": [
+      0.05,
+      0.2,
+      0.02
+    ],
+    "scale": 1
+  },
+  {
+    "id": "dvd",
+    "teamId": "dvd",
+    "teamBox": [
+      0.135,
+      0.19,
+      0.014
+    ],
+    "scale": 1
+  },
+  {
+    "id": "cable_bundle",
+    "teamId": "cable_bundle",
+    "teamBox": [
+      0.12,
+      0.0499,
+      0.12
+    ],
+    "scale": 1
+  },
+  {
+    "id": "shoe_polish",
+    "teamId": "shoe_polish",
+    "teamBox": [
+      0.06,
+      0.03,
+      0.06
+    ],
+    "scale": 1
+  },
+  {
+    "id": "laundry_powder",
+    "teamId": "laundry_powder",
+    "teamBox": [
+      0.16,
+      0.22,
+      0.0603
+    ],
+    "scale": 1
+  },
+  {
+    "id": "broom",
+    "teamId": "broom",
+    "teamBox": [
+      0.30328,
+      1.30134,
+      0.06
+    ],
+    "scale": 1
+  },
+  {
+    "id": "rubber_gloves",
+    "teamId": "rubber_gloves",
+    "teamBox": [
+      0.14,
+      0.3,
+      0.02
+    ],
+    "scale": 1
+  },
+  {
+    "id": "fabric_softener",
+    "teamId": "fabric_softener",
+    "teamBox": [
+      0.1012,
+      0.22,
+      0.07084
+    ],
+    "scale": 1
+  },
+  {
+    "id": "clothespins",
+    "teamId": "clothespins",
+    "teamBox": [
+      0.12,
+      0.1,
+      0.04
+    ],
+    "scale": 1
+  },
+  {
+    "id": "electrical_tape",
+    "teamId": "electrical_tape",
+    "teamBox": [
+      0.07,
+      0.02,
+      0.07
+    ],
+    "scale": 1
+  },
+  {
+    "id": "full_trash_bag",
+    "teamId": "full_trash_bag",
+    "teamBox": [
+      0.35,
+      0.5,
+      0.2499
+    ],
+    "scale": 1
+  },
+  {
+    "id": "food_packaging",
+    "teamId": "food_packaging",
+    "teamBox": [
+      0.15,
+      0.12,
+      0.07995
+    ],
+    "scale": 1
+  },
+  {
+    "id": "wine_glass",
+    "teamId": "wine_glass",
+    "teamBox": [
+      0.07,
+      0.2,
+      0.07
+    ],
+    "scale": 1
+  },
+  {
+    "id": "book",
+    "teamId": "book",
+    "teamBox": [
+      0.15,
+      0.22,
+      0.0296
+    ],
+    "scale": 1
+  },
+  {
+    "id": "eyeglasses",
+    "teamId": "eyeglasses",
+    "teamBox": [
+      0.14,
+      0.04,
+      0.05
+    ],
+    "scale": 1
   }
 ]

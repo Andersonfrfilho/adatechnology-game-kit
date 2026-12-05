@@ -354,8 +354,9 @@ export function createItemsTestModule(options: ItemsTestModuleOptions): ItemsTes
 
   /** An open vessel of the catalogue (`container.capacityLiters`: a cup, a wine glass), empty: the tap fills it and the player drinks from it. */
   const vesselOf = (def: ItemDef): Pick<TestableItem, 'fluid'> => {
-    const shape = def.model !== undefined && modelSet.builder(def.model) ? undefined : shapeOf(def)
-    const vessel = itemVessel({ size: def.size, ...(def.container?.capacityLiters === undefined ? {} : { capacityLiters: def.container.capacityLiters }), ...(shape === undefined ? {} : { shape }) })
+    const model = def.model !== undefined && modelSet.builder(def.model) ? def.model : undefined
+    const shape = model === undefined ? shapeOf(def) : undefined
+    const vessel = itemVessel({ size: def.size, ...(def.container?.capacityLiters === undefined ? {} : { capacityLiters: def.container.capacityLiters }), ...(shape === undefined ? {} : { shape }), ...(model === undefined ? {} : { model }) })
     return vessel ? { fluid: { container: vessel.container, uses: ['drink', 'sip', 'pour', 'pour_out'], offset: vessel.offset } } : {}
   }
 

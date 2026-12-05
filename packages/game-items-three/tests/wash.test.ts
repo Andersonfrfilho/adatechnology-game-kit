@@ -8,11 +8,13 @@ import { buildItem, createItemsTestModule, CUP_FLOOR_SHARE, ITEM_PREFIX, itemVes
 const catalog = createGoodsItems()
 const built = (id: string): THREE.Object3D => buildItem(THREE, catalog.get(id), { destructible: true }).root
 const layer = (root: THREE.Object3D, name: string): THREE.InstancedMesh | undefined => root.getObjectByName(name) as THREE.InstancedMesh | undefined
+/** The centres of the instances in the world (a model's root is scaled to metres, so its local units are not metres). */
 const instanceCentres = (mesh: THREE.InstancedMesh): THREE.Vector3[] => {
   const m = new THREE.Matrix4()
+  mesh.updateWorldMatrix(true, false)
   return Array.from({ length: mesh.count }, (_, i) => {
     mesh.getMatrixAt(i, m)
-    return new THREE.Vector3().setFromMatrixPosition(m)
+    return new THREE.Vector3().setFromMatrixPosition(m).applyMatrix4(mesh.matrixWorld)
   })
 }
 

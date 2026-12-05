@@ -2521,6 +2521,25 @@
       },
       "source": "reference",
       "reason": "Melee item of the arsenal weapon `brass_knuckles` (lote 1, part C (owner decision 2026-11-06)). Rare: an illegal weapon in most places, so a household keeps one hidden in a drawer or in a bag, rarely. Durability by hits is derived from the knife and machete entries (200 and the like), longer for solid brass."
+    },
+    "plunger": {
+      "value": {
+        "category": "tools",
+        "tags": [
+          "cleaning"
+        ],
+        "weight": 0.45,
+        "rarity": "common",
+        "stack": 1,
+        "shape": "tool",
+        "color": 11545120,
+        "places": [
+          "house",
+          "apartment"
+        ]
+      },
+      "source": "T3.1c",
+      "reason": "The SDK toilet plunger (clogged toilets): a rubber cup on a wooden handle."
     }
   },
   "names": {
@@ -2696,6 +2715,11 @@
     },
     "item.brass_knuckles": {
       "value": "Soco inglês",
+      "source": "T3.1f",
+      "reason": "No team name: the item exists only because the catalog needs it (decisions.extraItems), named in pt-BR here."
+    },
+    "item.plunger": {
+      "value": "Desentupidor",
       "source": "T3.1f",
       "reason": "No team name: the item exists only because the catalog needs it (decisions.extraItems), named in pt-BR here."
     }
@@ -6279,6 +6303,16 @@
       "source": "REF",
       "reason": "Brass knuckles: four finger rings in a row, about 12 cm across (https://en.wikipedia.org/wiki/Brass_knuckles). Mass 0.15 kg is a typical value. Thickness and depth from the kit model drawn from the Commons photo \"Brass knuckles-P5120192-white.jpg\".",
       "material": "metal_tool"
+    },
+    "plunger": {
+      "value": [
+        0.14,
+        0.55,
+        0.14
+      ],
+      "source": "REF",
+      "reason": "A toilet plunger: 55 cm tall, 14 cm cup.",
+      "material": "hollow"
     }
   },
   "kitModels": {
@@ -9258,6 +9292,1033 @@
       },
       "source": "kit",
       "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "plunger": {
+      "value": {
+        "teamId": "desentupidor",
+        "teamBox": [
+          1.4,
+          5.5,
+          1.4
+        ],
+        "scale": 0.1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "canned_food": {
+      "value": {
+        "teamId": "canned_food",
+        "teamBox": [
+          7.5,
+          11,
+          7.5
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "flour": {
+      "value": {
+        "teamId": "flour",
+        "teamBox": [
+          10,
+          22,
+          6
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "cereal_box": {
+      "value": {
+        "teamId": "cereal_box",
+        "teamBox": [
+          20,
+          30,
+          8
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "butter": {
+      "value": {
+        "teamId": "butter",
+        "teamBox": [
+          10,
+          4,
+          6
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "ketchup": {
+      "value": {
+        "teamId": "ketchup",
+        "teamBox": [
+          6,
+          20,
+          6
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "ham": {
+      "value": {
+        "teamId": "ham",
+        "teamBox": [
+          15,
+          3,
+          10
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "yogurt": {
+      "value": {
+        "teamId": "yogurt",
+        "teamBox": [
+          7,
+          9,
+          7
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "apple": {
+      "value": {
+        "teamId": "apple",
+        "teamBox": [
+          8,
+          8,
+          8
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "tomato": {
+      "value": {
+        "teamId": "tomato",
+        "teamBox": [
+          7,
+          7,
+          7
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "frozen_meat": {
+      "value": {
+        "teamId": "frozen_meat",
+        "teamBox": [
+          20,
+          5,
+          15
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "ice_cream": {
+      "value": {
+        "teamId": "ice_cream",
+        "teamBox": [
+          13.1,
+          10,
+          13.1
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "frozen_pizza": {
+      "value": {
+        "teamId": "frozen_pizza",
+        "teamBox": [
+          30,
+          3,
+          30
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "frozen_vegetables": {
+      "value": {
+        "teamId": "frozen_vegetables",
+        "teamBox": [
+          15,
+          20,
+          5
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "plate": {
+      "value": {
+        "teamId": "plate",
+        "teamBox": [
+          25,
+          3,
+          25
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "bowl": {
+      "value": {
+        "teamId": "bowl",
+        "teamBox": [
+          15,
+          7,
+          15
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "cup": {
+      "value": {
+        "teamId": "cup",
+        "teamBox": [
+          8,
+          9,
+          8
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "cutlery": {
+      "value": {
+        "teamId": "cutlery",
+        "teamBox": [
+          20,
+          3,
+          8
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "pan": {
+      "value": {
+        "teamId": "pan",
+        "teamBox": [
+          27.996,
+          8,
+          27.996
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "deodorant": {
+      "value": {
+        "teamId": "deodorant",
+        "teamBox": [
+          5,
+          15,
+          4
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "toilet_paper": {
+      "value": {
+        "teamId": "toilet_paper",
+        "teamBox": [
+          11,
+          10,
+          11
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "towel": {
+      "value": {
+        "teamId": "towel",
+        "teamBox": [
+          30,
+          5,
+          20
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "detergent": {
+      "value": {
+        "teamId": "detergent",
+        "teamBox": [
+          7,
+          25,
+          5
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "bleach": {
+      "value": {
+        "teamId": "bleach",
+        "teamBox": [
+          10,
+          30,
+          8.1
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "sponge": {
+      "value": {
+        "teamId": "sponge",
+        "teamBox": [
+          10,
+          3,
+          7
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "jacket": {
+      "value": {
+        "teamId": "jacket",
+        "teamBox": [
+          40,
+          10,
+          22
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "socks": {
+      "value": {
+        "teamId": "socks",
+        "teamBox": [
+          10,
+          3,
+          8
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "underwear": {
+      "value": {
+        "teamId": "underwear",
+        "teamBox": [
+          12,
+          3,
+          10
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "hat": {
+      "value": {
+        "teamId": "hat",
+        "teamBox": [
+          25,
+          10,
+          22
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "scarf": {
+      "value": {
+        "teamId": "scarf",
+        "teamBox": [
+          20,
+          4,
+          20
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "blanket": {
+      "value": {
+        "teamId": "blanket",
+        "teamBox": [
+          45,
+          10,
+          22
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "pillow": {
+      "value": {
+        "teamId": "pillow",
+        "teamBox": [
+          45,
+          12,
+          23
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "documents": {
+      "value": {
+        "teamId": "documents",
+        "teamBox": [
+          22,
+          3,
+          30
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "wallet": {
+      "value": {
+        "teamId": "wallet",
+        "teamBox": [
+          11,
+          2,
+          9
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "phone_charger": {
+      "value": {
+        "teamId": "phone_charger",
+        "teamBox": [
+          6,
+          2,
+          6
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "notebook": {
+      "value": {
+        "teamId": "notebook",
+        "teamBox": [
+          15.1,
+          2,
+          21.2
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "pen": {
+      "value": {
+        "teamId": "pen",
+        "teamBox": [
+          1.49,
+          1.48,
+          14
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "crumpled_paper": {
+      "value": {
+        "teamId": "crumpled_paper",
+        "teamBox": [
+          7,
+          7,
+          7
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "empty_bottle": {
+      "value": {
+        "teamId": "empty_bottle",
+        "teamBox": [
+          7,
+          25,
+          7
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "food_scraps": {
+      "value": {
+        "teamId": "food_scraps",
+        "teamBox": [
+          15,
+          6,
+          15
+        ],
+        "scale": 0.01
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "plastic_bag": {
+      "value": {
+        "teamId": "plastic_bag",
+        "teamBox": [
+          0.1,
+          0.08,
+          0.05
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "bill": {
+      "value": {
+        "teamId": "bill",
+        "teamBox": [
+          0.22,
+          0.005,
+          0.1
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "letter": {
+      "value": {
+        "teamId": "letter",
+        "teamBox": [
+          0.16004,
+          0.005,
+          0.1
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "flyer": {
+      "value": {
+        "teamId": "flyer",
+        "teamBox": [
+          0.21,
+          0.005,
+          0.14
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "postcard": {
+      "value": {
+        "teamId": "postcard",
+        "teamBox": [
+          0.15,
+          0.003,
+          0.1
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "tongs": {
+      "value": {
+        "teamId": "tongs",
+        "teamBox": [
+          0.4,
+          0.03,
+          0.05
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "skewers": {
+      "value": {
+        "teamId": "skewers",
+        "teamBox": [
+          0.3,
+          0.02,
+          0.1
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "firelighter": {
+      "value": {
+        "teamId": "firelighter",
+        "teamBox": [
+          0.08,
+          0.04,
+          0.08
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "paint_can": {
+      "value": {
+        "teamId": "paint_can",
+        "teamBox": [
+          0.18,
+          0.2,
+          0.18
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "ice_pack": {
+      "value": {
+        "teamId": "ice_pack",
+        "teamBox": [
+          0.16,
+          0.03,
+          0.12
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "sandwich": {
+      "value": {
+        "teamId": "sandwich",
+        "teamBox": [
+          0.12,
+          0.05,
+          0.12
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "branch": {
+      "value": {
+        "teamId": "branch",
+        "teamBox": [
+          0.603,
+          0.03,
+          0.03
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "stick": {
+      "value": {
+        "teamId": "stick",
+        "teamBox": [
+          0.40155,
+          0.012,
+          0.012
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "feather": {
+      "value": {
+        "teamId": "feather",
+        "teamBox": [
+          0.15053,
+          0.01005,
+          0.03032
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "bread_mold": {
+      "value": {
+        "teamId": "bread_mold",
+        "teamBox": [
+          0.08,
+          0.02,
+          0.06
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "glass_jar": {
+      "value": {
+        "teamId": "glass_jar",
+        "teamBox": [
+          0.08,
+          0.11,
+          0.08
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "broomstick": {
+      "value": {
+        "teamId": "broomstick",
+        "teamBox": [
+          0.03,
+          1.2,
+          0.03
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "barrel": {
+      "value": {
+        "teamId": "barrel",
+        "teamBox": [
+          0.4,
+          0.55,
+          0.4
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "access_badge": {
+      "value": {
+        "teamId": "access_badge",
+        "teamBox": [
+          0.054,
+          0.086,
+          0.002
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "insulin": {
+      "value": {
+        "teamId": "insulin",
+        "teamBox": [
+          0.15,
+          0.04,
+          0.03
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "leftover_meal": {
+      "value": {
+        "teamId": "leftover_meal",
+        "teamBox": [
+          0.17,
+          0.06,
+          0.12
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "disinfectant": {
+      "value": {
+        "teamId": "disinfectant",
+        "teamBox": [
+          0.0909,
+          0.28,
+          0.05989
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "seasoning": {
+      "value": {
+        "teamId": "seasoning",
+        "teamBox": [
+          0.05,
+          0.1,
+          0.05
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "stapler": {
+      "value": {
+        "teamId": "stapler",
+        "teamBox": [
+          0.16,
+          0.06002,
+          0.04
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "remote_control": {
+      "value": {
+        "teamId": "remote_control",
+        "teamBox": [
+          0.05,
+          0.2,
+          0.02
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "dvd": {
+      "value": {
+        "teamId": "dvd",
+        "teamBox": [
+          0.135,
+          0.19,
+          0.014
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "cable_bundle": {
+      "value": {
+        "teamId": "cable_bundle",
+        "teamBox": [
+          0.12,
+          0.0499,
+          0.12
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "shoe_polish": {
+      "value": {
+        "teamId": "shoe_polish",
+        "teamBox": [
+          0.06,
+          0.03,
+          0.06
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "laundry_powder": {
+      "value": {
+        "teamId": "laundry_powder",
+        "teamBox": [
+          0.16,
+          0.22,
+          0.0603
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "broom": {
+      "value": {
+        "teamId": "broom",
+        "teamBox": [
+          0.30328,
+          1.30134,
+          0.06
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "rubber_gloves": {
+      "value": {
+        "teamId": "rubber_gloves",
+        "teamBox": [
+          0.14,
+          0.3,
+          0.02
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "fabric_softener": {
+      "value": {
+        "teamId": "fabric_softener",
+        "teamBox": [
+          0.1012,
+          0.22,
+          0.07084
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "clothespins": {
+      "value": {
+        "teamId": "clothespins",
+        "teamBox": [
+          0.12,
+          0.1,
+          0.04
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "electrical_tape": {
+      "value": {
+        "teamId": "electrical_tape",
+        "teamBox": [
+          0.07,
+          0.02,
+          0.07
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "full_trash_bag": {
+      "value": {
+        "teamId": "full_trash_bag",
+        "teamBox": [
+          0.35,
+          0.5,
+          0.2499
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "food_packaging": {
+      "value": {
+        "teamId": "food_packaging",
+        "teamBox": [
+          0.15,
+          0.12,
+          0.07995
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "wine_glass": {
+      "value": {
+        "teamId": "wine_glass",
+        "teamBox": [
+          0.07,
+          0.2,
+          0.07
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "book": {
+      "value": {
+        "teamId": "book",
+        "teamBox": [
+          0.15,
+          0.22,
+          0.0296
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
+    },
+    "eyeglasses": {
+      "value": {
+        "teamId": "eyeglasses",
+        "teamBox": [
+          0.14,
+          0.04,
+          0.05
+        ],
+        "scale": 1
+      },
+      "source": "kit",
+      "reason": "Model authored in this kit (packages/game-items-three/src/models), drawn at the catalog size of the item: teamBox is the box the builder measures, scale the metres per unit."
     }
   },
   "stackByCategory": {
@@ -11151,6 +12212,11 @@
       "value": "wine_glass",
       "source": "T3.1c",
       "reason": "Viewer pool type \"taca\": a wine glass; the viewer marks it as not takeable."
+    },
+    "desentupidor": {
+      "value": "plunger",
+      "source": "T3.1c",
+      "reason": "The kit toilet plunger, named by the household clog scene (not a viewer pool type)."
     }
   },
   "caliberMap": {
@@ -11288,6 +12354,11 @@
       "source": "T3.1i",
       "reason": "The goods melee item and the arsenal weapon it is: an existing generic weapon, or a generic one added in T3.1i with the item's reach (alc), noise (ru) and mass."
     },
+    "slingshot": {
+      "value": "slingshot",
+      "source": "T3.1i",
+      "reason": "The goods melee item and the arsenal weapon it is: an existing generic weapon, or a generic one added in T3.1i with the item's reach (alc), noise (ru) and mass."
+    },
     "crossbow": {
       "value": "crossbow",
       "source": "T3.1i",
@@ -11315,11 +12386,6 @@
     }
   },
   "meleeWithoutWeapon": {
-    "slingshot": {
-      "value": "no weapon",
-      "source": "T3.1i",
-      "reason": "The arsenal has no stone or pellet calibre and adding one would change the generated calibres; left without a weapon until a calibre exists."
-    },
     "arrows_and_bolts": {
       "value": "no weapon",
       "source": "T3.1i",
