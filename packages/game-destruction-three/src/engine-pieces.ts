@@ -530,6 +530,11 @@ export class EnginePieces {
     this.ignored.clear()
   }
 
+  /** The ground the pieces claimed that nothing stands on is given back now (`GroundFollow.release`), not after `IDLE_UPDATES` inside a later item's window. */
+  releaseIdleGround(): void {
+    this.follow.release()
+  }
+
   /** Everything cleared and the ground worker stopped (`EnginePieceOptions.groundWorker`). */
   dispose(): void {
     this.clear()

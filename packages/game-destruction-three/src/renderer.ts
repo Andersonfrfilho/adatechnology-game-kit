@@ -5007,6 +5007,7 @@ class Renderer implements DestructionRenderer {
     this.primedBurning.clear()
     this.vfx.sprites().clear()
     this.ownVfx?.world.clear()
+    this.pieceSys.releaseGround()
   }
 
   reset(): void {

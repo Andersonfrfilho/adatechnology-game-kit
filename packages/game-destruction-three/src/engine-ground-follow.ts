@@ -132,6 +132,19 @@ export class GroundFollow {
     }
   }
 
+  /** The tiles nobody asks for now, whatever the time they have been idle: a tile with something that moves on it stays (asked again later), the rest go. */
+  release(): void {
+    const host = this.host
+    for (const key of [...this.askedAt.keys()]) {
+      if (!host.has(key)) this.askedAt.delete(key)
+      else if (this.isOccupied(key)) this.askedAt.set(key, this.stamp)
+      else {
+        this.askedAt.delete(key)
+        host.drop(key)
+      }
+    }
+  }
+
   private isOccupied(key: number): boolean {
     const { tile, keyOrigin, keyStride, world } = this.host
     const ix = Math.floor(key / keyStride) - keyOrigin

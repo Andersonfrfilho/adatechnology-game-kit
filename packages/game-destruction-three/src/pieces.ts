@@ -691,6 +691,11 @@ export class PieceSystem {
     }
   }
 
+  /** The ground the removed pieces laid goes back now (`EnginePieces.releaseIdleGround`). */
+  releaseGround(): void {
+    this.engine.releaseIdleGround()
+  }
+
   clear(): void {
     this.trail?.clear()
     this.engine.clear()
