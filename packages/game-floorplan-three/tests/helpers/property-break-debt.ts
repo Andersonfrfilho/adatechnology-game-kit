@@ -42,12 +42,7 @@
  * the moulded plastic of the default (docs/checklist-ajustes.md §0 grupo E).
  */
 export const KNOWN: Readonly<Record<string, string>> = {
-  33: 'rise · queen_bed',
-  34: 'rise · wardrobe',
-  53: 'rise · bbq_simple',
-  156: 'rise · sofa_xl',
   158: 'rise · sauna',
-  161: 'rise · trash_bin',
 }
 
 /**

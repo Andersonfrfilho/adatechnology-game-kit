@@ -12,6 +12,7 @@ import { KNOWN, MENDED } from './helpers/property-break-debt'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
 import { interactives } from './helpers/interactives'
+import { createRiseWatch } from './helpers/rise-watch'
 
 /**
  * The catalogue guards with nobody choosing the case (docs/analise-arquitetura-e-validacao-2026-11.md, 10.3 and 10.4 item 6): a piece of furniture of the catalogue, at a
@@ -29,6 +30,7 @@ const BETWEEN = 0.75
 const AT_REST = 0.3
 /** The guards' limits: `broken-catalogue-spin` (corner gain), `long-debris-settles` (rise and seconds to rest), `broken-catalogue-settles` (what is not at rest). */
 const EARLY_GAIN = 4.5
+/** Most (m) a piece or a fragment may rise above the highest its own motion could have carried it (`reach`): energy the engine made, not a real trip or bounce. */
 const RISE = 0.3
 /** The shortest debris (m, its longest side) the rise is judged on: `long-debris-settles` drops pieces from 10 cm up; a splinter thrown by the blow is the blow's.  */
 const DEBRIS = 0.1
@@ -75,23 +77,14 @@ function violationsOf(c: Case): string[] {
   renderer.bind(id, root)
   if (!made.fixed) renderer.makePiece(id)
   const found: string[] = []
-  const born = new Map<THREE.Object3D, number>()
-  // what rose above where it was first seen (a piece when made, a fragment when thrown): one line for the worst
-  let rose = { by: RISE, what: '' }
+  const rise = createRiseWatch({ limit: RISE, step: STEP })
   const watchRise = (): void => {
-    const seen = new Set<THREE.Object3D>()
     // a piece by its centre of mass in the world (its root may sit anywhere), a fragment by its middle
-    const look = (node: THREE.Object3D, what: string, y: number = node.position.y): void => {
-      seen.add(node)
-      const from = born.get(node) ?? y
-      born.set(node, from)
-      if (y - from > rose.by) rose = { by: y - from, what: `${what} from ${from.toFixed(2)} m up` }
-    }
-    for (const piece of renderer.pieces()) look(piece.root as THREE.Object3D, `piece ${piece.objectId}`, centreOf(piece))
+    for (const piece of renderer.pieces()) rise.look(piece.root as THREE.Object3D, `piece ${piece.objectId}`, centreOf(piece))
     scene.traverse((node) => {
-      if (node.name === 'fragment' && Math.max(node.scale.x, node.scale.y, node.scale.z) >= DEBRIS) look(node, `debris ${node.scale.toArray().map((v) => v.toFixed(2)).join(' x ')} m`)
+      if (node.name === 'fragment' && Math.max(node.scale.x, node.scale.y, node.scale.z) >= DEBRIS) rise.look(node, `debris ${node.scale.toArray().map((v) => v.toFixed(2)).join(' x ')} m`, node.position)
     })
-    for (const node of born.keys()) if (!seen.has(node)) born.delete(node)
+    rise.endStep()
   }
   const run = (seconds: number, part: string | null): void => {
     const rested = new Map<Piece, number>()
@@ -127,7 +120,8 @@ function violationsOf(c: Case): string[] {
     run(BETWEEN, part.id)
   })
   run(SETTLED, null)
-  if (rose.what) found.push(`rise: ${rose.what}, ${rose.by.toFixed(2)} m above where it was first seen`)
+  const rose = rise.worst()
+  if (rose) found.push(`rise: ${rose.what}, ${rose.by.toFixed(2)} m above it`)
   for (const floating of floatingObjects(world, renderer, scene)) found.push(`floating: ${floating} is still and held by nothing`)
   const restless = unsettled(scene, renderer, () => run(WATCH, null))
   if (restless && UNSETTLED_DEBT[c.type] !== restless) found.push(`unsettled: its ${restless} still moves ${SETTLED} s after the last part broke`)
@@ -135,7 +129,7 @@ function violationsOf(c: Case): string[] {
 }
 
 /** Height (m) of the piece's centre of mass in the world. */
-const centreOf = (piece: Piece): number => (piece.root as THREE.Object3D).localToWorld(new THREE.Vector3(...piece.localCenter)).y
+const centreOf = (piece: Piece): THREE.Vector3 => (piece.root as THREE.Object3D).localToWorld(new THREE.Vector3(...piece.localCenter))
 
 /** What still moves while `watch` runs: 'debris' (a fragment that kept its size moved), 'piece' (a loose piece awake and moving), or null. */
 function unsettled(scene: THREE.Scene, renderer: ReturnType<typeof createDestructionRenderer>, watch: () => void): 'debris' | 'piece' | null {
