@@ -25,11 +25,17 @@ export function yardBuilders({ kit, cover }: BuilderContext): Partial<BuilderMap
     for (let i = 0; i < 3; i++) K.box('plain', w / 2 - 0.35 + i * 0.0, 0.035 + i * 0.01 - (M.visorScene || i !== 1 ? 0 : 0.002) /* (outside the Visor's scene the middle step's top 2 mm under the water) */, d / 2 - 0.2 - i * 0.28, 0.7 - i * 0.05, 0.03, 0.26, 0xdfeef2);
     for (const s of [-1, 1]) { K.box('metal', -w / 4 + s * 0.2, M.visorScene ? 0 : 0.002, d / 2 + t * 0.6, 0.03, M.visorScene ? 0.85 : 0.848, 0.03, 0xc8ccd0); /* (outside the Visor's scene the rail's foot inside the border, not on its bottom) */ K.box('metal', -w / 4 + s * 0.2, 0.85, d / 2 + t * 0.6 - 0.1, 0.03, 0.03, 0.22, 0xc8ccd0); K.box('metal', -w / 4 + s * 0.2, 0.0, d / 2 - 0.25, 0.03, 0.88, 0.03, 0xc8ccd0, 0, 0.0); }
     for (let i = 0; i < 3; i++) K.box('metal', -w / 4, M.visorScene ? 0.02 : 0.04, d / 2 - 0.08 - i * 0.07, 0.4, 0.015, 0.05, 0xc8ccd0); }; // (over the floor's tiles outside the Visor's scene)
-  B.deck = (M, a) => { const K = kit(M, a), { w, d } = K.dim('deck'), h = 0.2, wood = K.wood(0x6a4a30);
-    K.box('wood', 0, 0, 0, w - 0.05, h, d - 0.05, shade(wood, 0.7)); cover(a, M, 'deck_floor', { w, d, y: h + 0.012, size: 1.2, color: M.color });
-    for (const [x, z, ww, dd] of [[0, -d / 2, w, 0.05], [0, d / 2, w, 0.05], [-w / 2, 0, 0.05, d], [w / 2, 0, 0.05, d]]) K.box('wood', x, 0, z, ww, h + 0.02, M.visorScene || dd !== d ? dd : d - 0.05, wood);
-    /* (outside the Visor's scene the side boards stop at the front and back boards and the step starts at the front board's face, CLAUDE.md §13) */ const sz = M.visorScene ? d / 2 + 0.17 : d / 2 + 0.025 + 0.1575, sd = M.visorScene ? 0.34 : 0.315;
-    K.box('wood', 0, 0, sz, 1.4, 0.1, sd, wood); K.box('wood', 0, 0.1, sz, 1.4, 0.012, sd, shade(wood, 1.2)); };
+  B.deck = (M, a) => { const K = kit(M, a), { w, d } = K.dim('deck'), wood = K.wood(0x6a4a30);
+    // planks on joists on stub posts, as a deck is built: 3.6 cm hardwood boards 1.2 cm apart across five joists, each joist on two posts, a rim board at each end and a two-tread step in front
+    const plank = 0.036, joist = 0.094, post = 0.07, top = post + joist + plank, rim = 0.036, gap = 0.012
+    const count = Math.round(d / 0.182), pitch = d / count, joistX = (i: number): number => -w / 2 + 0.1 + (i * (w - 0.2)) / 4, joistLength = d - 2 * rim;
+    for (let i = 0; i < count; i++) K.box('wood', 0, top - plank, -d / 2 + (i + 0.5) * pitch, w, plank, pitch - gap, i % 2 ? wood : shade(wood, 1.06));
+    for (let i = 0; i < 5; i++) { K.box('wood', joistX(i), post, 0, 0.05, joist, joistLength, shade(wood, 0.7));
+      for (const sz of [-1, 1]) K.box('wood', joistX(i), 0, sz * (d / 2 - 0.5), 0.09, post, 0.09, shade(wood, 0.6)); }
+    for (const sz of [-1, 1]) K.box('wood', 0, post, sz * (d / 2 - rim / 2), w, joist, rim, shade(wood, 0.75));
+    const tread = 0.16, stepTop = 0.106;
+    for (const sx of [-1, 1]) K.box('wood', sx * 0.6, 0, d / 2 + 0.17, 0.05, stepTop - plank, 0.34, shade(wood, 0.6));
+    for (let i = 0; i < 2; i++) K.box('wood', 0, stepTop - plank, d / 2 + 0.01 + tread / 2 + i * (tread + gap), 1.4, plank, tread, i % 2 ? shade(wood, 1.06) : wood); };
   B.sun_lounger = (M, a) => { const K = kit(M, a), { w } = K.dim('sun_lounger'), fr = K.metal(0xe8e8e4), al = 0.95, cu = K.fabric(0x3a6a9a), stripe = K.accent(0xf0ece0);
     for (const s of [-1, 1]) { K.box('metal', s * (w / 2 - 0.03), 0.17, -0.3, 0.035, 0.035, 1.35, fr); const lw = M.visorScene ? 0.035 : 0.025; /* (outside the Visor's scene the legs 5 mm inside the rail's sides and the back cushion 2 mm inside the seat's) */ K.box('metal', s * (w / 2 - 0.03), 0.0, 0.95, lw, 0.2, 0.035, fr); K.box('metal', s * (w / 2 - 0.03), 0.0, -0.3, lw, 0.2, 0.035, fr); K.cyl('plain', s * (w / 2 - 0.03), 0.07, -0.3, 0.07, 0.03, 0x2a2a2a, 0, Math.PI / 2); }
     K.box('fabric', 0, 0.21, 0.35, w - 0.1, 0.06, 1.3, cu); K.ramp('fabric', 0, 0.2, -0.3, M.visorScene ? w - 0.1 : w - 0.104, 0.06, 0.8, cu, al);

@@ -263,11 +263,10 @@
   ]
  },
  "props3d/deck:high": {
-  "hash": "a1d9e7",
+  "hash": "69b91075",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 51d48494",
-   "0/1 Mesh dfdc2706"
+   "0/0 Mesh c333b77"
   ]
  },
  "props3d/sun_lounger:high": {
@@ -1168,12 +1167,12 @@
   ]
  },
  "household/well:high": {
-  "hash": "e7934ff",
+  "hash": "ea5832d2",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 851b776f",
-   "0/1 Mesh 18de0502",
-   "0/2 Mesh 8427e262",
+   "0/0 Mesh 9b6c59a",
+   "0/1 Mesh 292fbde1",
+   "0/2 Mesh 3c597a4b",
    "0/3 Group be49746",
    "0/3/0 Mesh 8e03d9b2",
    "0/4 Group a11a5ae4",
@@ -1529,11 +1528,10 @@
   ]
  },
  "props3d/deck:game": {
-  "hash": "64dcdf6b",
+  "hash": "2453e85f",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh bbdd3bd0",
-   "0/1 Mesh 69dcb43c"
+   "0/0 Mesh 74f46ea1"
   ]
  },
  "props3d/sun_lounger:game": {
@@ -2193,11 +2191,11 @@
   ]
  },
  "household/well:game": {
-  "hash": "e689f647",
+  "hash": "6efa2bc6",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 48788f7c",
-   "0/1 Mesh 7f9d86a0",
+   "0/0 Mesh 32bdf2fe",
+   "0/1 Mesh cefb92d9",
    "0/2 Group 6b0d728b",
    "0/2/0 Mesh 8f1dca00",
    "0/3 Group 3292dae3",

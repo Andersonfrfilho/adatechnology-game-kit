@@ -51,7 +51,9 @@ export function jointsOf({ spec, pieces, movers, statics }: JointsParams): Assem
     // a cushion lies on its frame, tied at most: foam joined to anything else holds by a tie
     if ((a.material === 'foam') !== (b.material === 'foam')) return 'tie'
     // in a reinforced body the bars hold only the concrete together: what is fixed to it (a meter box, a cross arm) is bolted on
-    return cage && (a.material !== body.material || b.material !== body.material) ? 'bolt' : bodyKind
+    // in masonry on mortar, what is not masonry (a wooden post, a steel grate) is pegged or bolted to it, never mortared
+    const foreign = a.material !== body.material || b.material !== body.material
+    return (cage || bodyKind === 'mortar') && foreign ? 'bolt' : bodyKind
   }
   const joints: AssembledJoint[] = []
   const degree = new Map<string, number>()

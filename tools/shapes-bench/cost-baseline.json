@@ -217,9 +217,9 @@
       "materials": 4
     },
     "props3d/deck": {
-      "draws": 4,
-      "triangles": 102,
-      "materials": 2
+      "draws": 2,
+      "triangles": 444,
+      "materials": 1
     },
     "props3d/sun_lounger": {
       "draws": 6,
@@ -583,7 +583,7 @@
     },
     "household/well": {
       "draws": 16,
-      "triangles": 1104,
+      "triangles": 912,
       "materials": 5
     },
     "household/cooler": {

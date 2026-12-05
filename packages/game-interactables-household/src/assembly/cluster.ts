@@ -8,6 +8,7 @@ const MAX_PIECES: Readonly<Record<string, number>> = {
   service_entrance: 32,
   service_mast: 24,
   bbq: 30,
+  well: 64,
   gourmet_counter: 36,
   gourmet_counter_small: 36,
   fountain: 12,
