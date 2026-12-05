@@ -227,6 +227,23 @@ describe('createPlayerAvatar', () => {
     expect(avatar.rig.headG.rotation.x).toBeLessThan(-0.15)
   })
 
+  it('an item held in the left hand goes to the mouth with the left arm: the mirror image of the right hand, the other arm stays down', () => {
+    const eating = { id: 'eat_food', position: [-0.02, 0.02, -0.2], rotation: [-1.0, 0, 0] } as const
+    const right = createPlayerAvatar(THREE, { cascade: false })
+    right.update(1 / 60, { speed: 0, holding: true, itemUse: eating })
+    const left = createPlayerAvatar(THREE, { cascade: false })
+    left.update(1 / 60, { speed: 0, holding: true, itemUse: { ...eating, hand: 'L' } })
+    // arms[1] is the puppet's right arm, arms[0] the left one
+    expect(left.rig.arms[0]!.g.rotation.x).toBeCloseTo(right.rig.arms[1]!.g.rotation.x, 5)
+    expect(left.rig.arms[0]!.g.rotation.z).toBeCloseTo(-right.rig.arms[1]!.g.rotation.z, 5)
+    expect(left.rig.arms[0]!.el.rotation.x).toBeCloseTo(right.rig.arms[1]!.el.rotation.x, 5)
+    expect(Math.abs(left.rig.arms[1]!.g.rotation.x)).toBeLessThan(0.1)
+    const mouth = right.hand('R').getWorldPosition(new THREE.Vector3())
+    const raised = left.hand('L').getWorldPosition(new THREE.Vector3())
+    expect(raised.y).toBeCloseTo(mouth.y, 1)
+    expect(raised.x).toBeCloseTo(-mouth.x, 1)
+  })
+
   it('human arms rest down at the sides, below the waist, and swing below waist level when walking', () => {
     const avatar = createPlayerAvatar(THREE, { cascade: false })
     avatar.update(1 / 60, { speed: 0 })

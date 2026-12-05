@@ -29,6 +29,18 @@ const bodyWithArms = (): RoomAvatar => {
   root.add(shoulders.R, shoulders.L)
   return { root, update: () => undefined, hand: (side = 'R') => shoulders[side === 'L' ? 'L' : 'R'], shoulder: (side) => shoulders[side] }
 }
+/** A body whose arm that eats comes up to the mouth (y 1.5) the way the real one's pose does: the arm the room names (`itemUse.hand`), and the right one when it names none. */
+const bodyThatRaisesTheNamedArm = (): RoomAvatar => {
+  const body = bodyWithArms()
+  const sockets = { R: body.hand!('R'), L: body.hand!('L') }
+  return {
+    ...body,
+    update: (_dt, state) => {
+      const raised = state.itemUse ? (state.itemUse.hand === 'L' ? 'L' : 'R') : null
+      for (const side of ['R', 'L'] as const) sockets[side].position.set(side === 'R' ? 0.2 : -0.2, side === raised ? 1.5 : 0.8, -0.2)
+    },
+  }
+}
 const press = (code: string, extra: KeyboardEventInit = {}): void => {
   window.dispatchEvent(new KeyboardEvent('keydown', { code, ...extra }))
   window.dispatchEvent(new KeyboardEvent('keyup', { code, ...extra }))
@@ -37,7 +49,7 @@ const press = (code: string, extra: KeyboardEventInit = {}): void => {
 describe('grupo A na sala: a outra mão usa o que segura, e o canhoto joga espelhado', () => {
   it('Alt+F come o queijo da mão esquerda, com a mão esquerda, e o copo fica na direita', () => {
     const room = makeRoom({ catalog: demoItems('en', [CHEESE]), scenery: { table: null, shelf: null } })
-    room.setAvatar(bodyWithArms())
+    room.setAvatar(bodyThatRaisesTheNamedArm())
     const cup = room.spawn('coffee_cup', [0.25, 0, -0.9], 0)
     const cheese = room.spawn('test_cheese', [-0.25, 0, -0.9], 0)
     run(room, 0.5)
@@ -54,6 +66,8 @@ describe('grupo A na sala: a outra mão usa o que segura, e o canhoto joga espel
     run(room, 0.5)
     // the bite goes to the mouth from the left: the use plays the mirror image of the right hand's
     expect(room.avatarState().itemUse?.position[0] ?? 0).toBeLessThanOrEqual(0.01)
+    // the avatar is told which arm eats: the left one, with the right hand's cup left alone
+    expect(room.avatarState().itemUse?.hand).toBe('L')
     run(room, 4)
     expect(room.log.entries({ type: 'used_item' }).map((entry) => entry.objectId)).toEqual([cheese.objectId])
     expect(room.spawned().map((so) => so.objectId)).toEqual([cup.objectId])
@@ -61,7 +75,7 @@ describe('grupo A na sala: a outra mão usa o que segura, e o canhoto joga espel
 
   it('o canhoto pega com a mão esquerda e come com o espelho da animação', () => {
     const room = makeRoom({ catalog: demoItems('en', [CHEESE]), scenery: { table: null, shelf: null }, dominantHand: 'L' })
-    room.setAvatar(bodyWithArms())
+    room.setAvatar(bodyThatRaisesTheNamedArm())
     room.spawn('test_cheese', [0, 0, -0.9], 0)
     run(room, 0.5)
     room.look([0, 1.0, 0], [0, 0.05, -0.9])
@@ -71,6 +85,9 @@ describe('grupo A na sala: a outra mão usa o que segura, e o canhoto joga espel
     run(room, 0.3)
     const start = room.avatarState().itemUse
     expect(start?.id).toBe('eat_food')
+    expect(start?.hand).toBe('L')
+    const at = room.spawned()[0]!.root.getWorldPosition(new THREE.Vector3())
+    expect(at.y).toBeGreaterThan(1.3)
     // eat_food starts at x = +0.22 for the right hand: the left hand starts at -0.22
     expect(start?.position[0] ?? 0).toBeLessThan(0)
   })

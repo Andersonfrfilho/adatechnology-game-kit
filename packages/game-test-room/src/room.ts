@@ -1637,7 +1637,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     avatarState.fixture = bodyActions.pose
     avatarState.door = doors.avatarState
     avatarState.itemUse = useItemPlayer
-      ? { id: useItemName, ...useItemPlayer.pose(), ...(twistHand?.gripL !== undefined ? { gripL: twistHand.gripL } : {}), ...(useItemPlayer.body ? { body: useItemPlayer.body } : {}) }
+      ? { id: useItemName, ...useItemPlayer.pose(), ...(twistHand?.gripL !== undefined ? { gripL: twistHand.gripL } : {}), ...(useItemPlayer.body ? { body: useItemPlayer.body } : {}), ...(useHands.hand() === 'L' ? { hand: 'L' as const } : {}) }
       : heldPiece && heldTilt > 0.01
         ? { id: 'tilt', position: [0.2, -0.1, -0.38], rotation: [-heldTilt, 0, 0] }
         : null

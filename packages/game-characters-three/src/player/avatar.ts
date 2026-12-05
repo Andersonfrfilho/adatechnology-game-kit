@@ -111,10 +111,26 @@ export type AvatarItemUsePose = {
    * mouth by `id`.
    */
   readonly body?: 'mouth' | 'two_hands' | 'hand' | 'reach' | 'body' | 'scalp'
+  /** The hand that holds the item: `L` takes the mirror image of the use's arms (the item's arm is the puppet's right one otherwise). */
+  readonly hand?: 'L'
 }
 
 /** The arms of a use as pose targets: the item's arm (`armL`, `arms[1]`) and the other (`armR`). */
 type ArmsPose = Pick<PoseTargets, 'armL' | 'armLz' | 'elbL' | 'armR' | 'armRz' | 'elbR'>
+
+/** The arms of a pose for the other side of the body: the arms swap and the roll toward or away from the body changes sign. */
+const mirrorArms = (pose: PoseTargets): PoseTargets => {
+  const { armL, armLz, elbL, armR, armRz, elbR, ...rest } = pose
+  return {
+    ...rest,
+    ...(armR !== undefined ? { armL: armR } : {}),
+    ...(armRz !== undefined ? { armLz: -armRz } : {}),
+    ...(elbR !== undefined ? { elbL: elbR } : {}),
+    ...(armL !== undefined ? { armR: armL } : {}),
+    ...(armLz !== undefined ? { armRz: -armLz } : {}),
+    ...(elbL !== undefined ? { elbR: elbL } : {}),
+  }
+}
 
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k
 const mixArms = (a: Required<ArmsPose>, b: Required<ArmsPose>, k: number): Required<ArmsPose> => ({
@@ -950,7 +966,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         else if (state.push) animator.setPose(rig, pushingPose(state.push))
         else if (state.door) animator.setPose(rig, doorPose(state.door))
         else if (state.armed) animator.setPose(rig, armed(state.pitch ?? 0, gait, state.hip ?? 0))
-        else if (state.holding || state.itemUse) animator.setPose(rig, holdingPose(gait, state.itemUse))
+        else if (state.holding || state.itemUse) animator.setPose(rig, state.itemUse?.hand === 'L' ? mirrorArms(holdingPose(gait, state.itemUse)) : holdingPose(gait, state.itemUse))
         else if (!running) {
           animator.setPose(rig, {
             armRz: REST_ARM_Z,
@@ -981,8 +997,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       const ph = cycles * TWO_PI
       hands.forEach((hand) => {
         const isRight = hand.side < 0
-        const holdRight = isRight && (!!state.holding || !!state.itemUse)
-        const holdLeft = !isRight && (state.itemUse?.id === 'open' || state.itemUse?.id === 'close' || state.itemUse?.gripL !== undefined || state.itemUse?.body === 'two_hands')
+        const holdRight = isRight && (!!state.holding || (!!state.itemUse && state.itemUse.hand !== 'L'))
+        const holdLeft = !isRight && (state.itemUse?.hand === 'L' || state.itemUse?.id === 'open' || state.itemUse?.id === 'close' || state.itemUse?.gripL !== undefined || state.itemUse?.body === 'two_hands')
         const grip =
           state.fixture?.pose === 'plunge'
             ? 1.22

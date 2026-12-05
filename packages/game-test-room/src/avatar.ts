@@ -15,6 +15,8 @@ export interface RoomAvatarItemUse {
   readonly gripL?: number
   /** Which arms a hand use takes (`HandUseDef.body` of game-items): the item to the mouth, or both hands together. Left out, the body goes by `id`. */
   readonly body?: 'mouth' | 'two_hands' | 'hand' | 'reach' | 'body' | 'scalp'
+  /** The hand that holds the item, when it is the left one: the arms take the mirror image of the use. */
+  readonly hand?: 'L'
 }
 
 /** What the room tells the avatar every frame. */
