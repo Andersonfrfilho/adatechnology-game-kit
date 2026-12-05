@@ -8,7 +8,7 @@ import { resolveEntry } from '@adatechnology/game-contracts'
 import type { CategoryRegistry, ModuleItemUse } from '@adatechnology/game-contracts'
 import { LIQUIDS } from '@adatechnology/game-fluids'
 import type { LiquidDef } from '@adatechnology/game-fluids'
-import { itemFluid, resolveUse } from '@adatechnology/game-items'
+import { itemFluid, resolveUse, wearClipOf } from '@adatechnology/game-items'
 import type { ItemDef, UseEffectDef } from '@adatechnology/game-items'
 
 import { GOODS_USE_EFFECTS } from './data'
@@ -43,7 +43,9 @@ export const createGoodsItemUse = (options: GoodsItemUseOptions = {}): GoodsItem
     if (item.kind === undefined || !kinds.has(item.kind)) return undefined
     const result = resolveUse(item, effects)
     const { clip: effectClip, ...params } = (result?.params ?? {}) as { readonly clip?: unknown }
-    const clip = typeof effectClip === 'string' ? effectClip : (resolveEntry(kinds, item as UseDefaults & { kind: string }) as UseDefaults).use?.clip
+    // a piece of clothing is put on where it is worn: shoes at the feet, the rest over the head
+    const resolved = typeof effectClip === 'string' ? effectClip : (resolveEntry(kinds, item as UseDefaults & { kind: string }) as UseDefaults).use?.clip
+    const clip = result?.effect === 'wear' || resolved === 'wear' ? wearClipOf(item) : resolved
     if (clip === undefined) return undefined
     if (!result) return { clip, consumes: false }
     const nutrition = result.nutrition ? { satiety: result.nutrition.satiety, hydration: drinkHydrationOf(item, liquids) ?? result.nutrition.hydration } : {}

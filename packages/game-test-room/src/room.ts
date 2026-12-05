@@ -10,7 +10,7 @@ import { blowOfTool, createBodySounds, createStrideCounter, swingLead } from './
 import type { Piece } from '@adatechnology/game-destruction-three'
 import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
 import { canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
-import { aimHandUse, HAND_USES, handUseForSide } from '@adatechnology/game-items'
+import { aimHandUse, HAND_USES, handUseForSide, handUseStoops } from '@adatechnology/game-items'
 import { createUseHands, handsHudUses } from './use-hands'
 import { createTracers } from './tracers'
 import { createEmptyUseHands, createHandItemUse, seatInReachedHand, usedPoseTargets, handUseEffectText, handUsesOf, inEyeFrame, type RoomUsePlayer } from './hand-item-use'
@@ -1715,7 +1715,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const doorHand = doors.handTargets()
     // a thing used in the weapon hand (a drink) moves the arm by its own pose, and so does a use with nothing in the hands (water from the cupped hands)
     const used = useHands.work()
-    const carry = used && !heldPiece && !offHand.piece ? emptyUseHands(used, camera, player.yaw) : used && useHands.inView() ? (heldPiece && heldHands.grip ? usedPoseTargets({ position: useAt.position, turn: useAt.target, grip: heldHands.grip, body: used.body, hand: useHands.hand() }) : null) : heldHands.targets
+    const carry = used && !heldPiece && !offHand.piece ? emptyUseHands(used, useEye(), player.yaw) : used && useHands.inView() ? (heldPiece && heldHands.grip ? usedPoseTargets({ position: useAt.position, turn: useAt.target, grip: heldHands.grip, body: used.body, hand: useHands.hand() }) : null) : heldHands.targets
     // a control worked by hand (a button, a knob, a switch) puts the free hand on it over what the hands do already (CLAUDE.md §18)
     // the hand on a leaf is only the working one: the other keeps the weapon or the thing it holds
     const held = heldPiece ? (twistHand ?? carry) : (carry ?? lent.source?.() ?? null)
@@ -1748,6 +1748,14 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     lastHand.targets = again
     lastHand.triggerFinger = again?.fingers?.index ?? null
     return true
+  }
+  /** What a use is measured from: the camera in first person, the body's own eyes in third (the camera is out on the boom there, and a hand sent by it goes to the sky). */
+  const bodyEyes = new THREE.Object3D()
+  const useEye = (): THREE_NS.Object3D => {
+    if (!thirdActive() || !avatar?.eye) return camera
+    avatar.eye(bodyEyes.position)
+    bodyEyes.updateMatrixWorld(true)
+    return bodyEyes
   }
   /** Moves the camera to the shoulder view for the render that follows, and answers the function that puts it back. */
   const thirdEuler = new THREE.Euler(0, 0, 0, 'YXZ')
@@ -3222,8 +3230,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     let effect: string | undefined
     // the data is the right hand's: the hand that holds the item plays its own version (a left hand, the mirror image)
     const sided = handUseForSide(def, useHands.hand())
-    const aimed = lock ? aimHandUse(sided, inEyeFrame(lock.point, v3(camera.position), player.yaw), useHands.hand()) : sided
-    useItemPlayer = createHandItemUse(aimed, e.so.root, (event) => (effect = toolEffects.act(event.action, e.so.objectId, e.so.root) ?? effect))
+    const aimed = lock ? aimHandUse(sided, inEyeFrame(lock.point, v3(useEye().position), player.yaw), useHands.hand()) : sided
+    useItemPlayer = createHandItemUse(aimed, e.so.root, (event) => {
+      effect = toolEffects.act(event.action, e.so.objectId, e.so.root) ?? effect
+      // a garment pulled on is on the body: it leaves the hand's view while the hand comes back to rest
+      if (event.action === 'dress') e.so.root.visible = false
+    })
     useItemName = def.id
     action('use_item', t('act.use_item', { name: e.name, use: S.text[`use.${def.id}`] ?? def.id }), { objectId: e.so.objectId, itemId: e.so.itemId, data: { use: def.id } })
     handUseEnd = () => {
@@ -3307,8 +3319,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /** Seconds until the next sound of the use in progress. */
   let useSoundIn = 0
 
+  /** The body stoops while a use takes the thing lower than the standing arm reaches (shoes pulled onto the feet). */
+  let stoopedByUse = false
   const updateItemUse = (dt: number): void => {
     toolEffects.update(dt)
+    const stoops = useItemPlayer !== null && !useItemPlayer.done && handUseStoops(useItemPlayer.def)
+    if (stoops !== stoopedByUse) player.stoop((stoopedByUse = stoops))
     if (!useItemPlayer) return
     const e = useHands.entry()
     const c = e?.containerId ? fluids.container(e.containerId) : undefined

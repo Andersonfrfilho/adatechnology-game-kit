@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { ITEM_USES } from '@adatechnology/game-fluids'
-import { HAND_USES } from '@adatechnology/game-items'
+import { HAND_USES, wearClipOf } from '@adatechnology/game-items'
 
 import { GOODS_ITEMS, checkGoodsItems, goodsItemUse } from '../../src'
 
@@ -18,11 +18,12 @@ const READABLE_TAGS = ['mail', 'letter', 'note', 'map', 'book', 'magazine', 'dia
 
 /** O uso que cada tipo pede: undefined quando o tipo aceita qualquer uso, contanto que tenha um. */
 const expectedClip = (item: Row): string | null | undefined => {
-  if (item.kind === 'clothing') return 'wear'
+  // clothing is put on where it is worn: shoes at the feet (`wear_feet`), the rest over the head (`wear`)
+  if (item.kind === 'clothing') return wearClipOf(item)
   if (item.kind === 'book') return 'read'
   if (item.kind === 'collectible' && (item.tags ?? []).some((tag) => READABLE_TAGS.includes(tag))) return 'read'
   // a bag worn on the body is put on; one pushed or pulled (a cart, a suitcase) is not
-  if (item.kind === 'bag') return (item.tags ?? []).includes('worn') ? 'wear' : null
+  if (item.kind === 'bag') return (item.tags ?? []).includes('worn') ? wearClipOf(item) : null
   // a device is switched on by hand; a source of power (a battery, a charger) is plugged, not used in the hand
   if (item.kind === 'electronics') return (item.tags ?? []).includes('power_source') ? null : undefined
   return null
