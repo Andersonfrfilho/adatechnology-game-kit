@@ -1326,6 +1326,11 @@ export class FragmentSystem {
     if (dx * nx + dy * ny + dz * nz >= 0 || Math.hypot(hx - x, hy - y, hz - z) >= length - CROSS_SKIN) return false
     const e = this.m.makeRotationFromQuaternion(f.mesh.quaternion).elements
     const reach = Math.abs(e[0] * nx + e[1] * ny + e[2] * nz) * f.half.x + Math.abs(e[4] * nx + e[5] * ny + e[6] * nz) * f.half.y + Math.abs(e[8] * nx + e[9] * ny + e[10] * nz) * f.half.z
+    // between that face and one across from it that stand closer than its own reach, where it was already: nothing is left to put it out to (two pieces came to rest on one another over it)
+    if (this.wasInGap([nx, ny, nz], reach + CROSS_ROOM)) {
+      this.crush(f)
+      return true
+    }
     const off = this.outOfFace([hx, hy, hz], [nx, ny, nz], reach + CROSS_ROOM)
     const ox = hx + nx * off, oy = hy + ny * off, oz = hz + nz * off
     // out of the face it came through, it is under another or below what holds it: between them with no room, it is crushed, as under a piece (`meetMover`)

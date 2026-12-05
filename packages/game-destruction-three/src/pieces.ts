@@ -13,7 +13,7 @@ import type { EngineImpactsOptions } from './engine-impacts'
 import { EnginePieces } from './engine-pieces'
 import type { RestingLoad } from './engine-load'
 import type { GroundTileInfo } from './types'
-import { KitEnergyLedger } from './kit-energy'
+import { KitEnergyLedger, kineticEnergyOf } from './kit-energy'
 import type { KitEnergyOver, KitRule } from './kit-energy'
 import type { StaticSolid } from './engine-pieces'
 import type { GroundGrid } from './engine-ground'
@@ -764,7 +764,23 @@ export class PieceSystem {
   /** `impulse` given by a rule of the kit on its own, measured by its name (`kitEnergy`). */
   ruleImpulse(rule: KitRule, b: PieceBody, impulse: Vec3, point?: Vec3): void {
     this.kitEnergy.begin(b)
+    const allowance = this.kitEnergy.allowance(rule, b)
+    const before = kineticEnergyOf(b)
+    const velocity = [...b.velocity] as Vec3
+    const spin = [...b.angularVelocity] as Vec3
     this.impulse(b, impulse, point)
+    const given = kineticEnergyOf(b) - before
+    if (given > allowance) {
+      // a push that starts a fall gives no more than the fall: held to what the piece's own weight can release (none, for one already in its lowest pose)
+      b.velocity[0] = velocity[0]
+      b.velocity[1] = velocity[1]
+      b.velocity[2] = velocity[2]
+      b.angularVelocity[0] = spin[0]
+      b.angularVelocity[1] = spin[1]
+      b.angularVelocity[2] = spin[2]
+      const share = Math.sqrt(allowance / given)
+      if (share > 0) this.impulse(b, [impulse[0] * share, impulse[1] * share, impulse[2] * share], point)
+    }
     this.kitEnergy.end(rule, b)
   }
 
