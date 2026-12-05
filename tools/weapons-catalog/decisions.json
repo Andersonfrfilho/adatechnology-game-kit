@@ -1188,6 +1188,25 @@
         "reason": "Calibre do SDK."
       }
     },
+    "steel_ball": {
+      "noise": {
+        "value": 5,
+        "source": "sdk",
+        "reason": "O estilingue solta uma bola de aço de 3,5 g a 65 m/s por elástico: só o estalo do elástico e o impacto, bem abaixo do arco (20). Estimativa do SDK, sem medição publicada."
+      },
+      "propellant": {
+        "value": "none",
+        "source": "sdk",
+        "reason": "Sem pólvora: o estilingue não solta fumaça no tiro."
+      },
+      "sources": {
+        "value": [
+          "sdk"
+        ],
+        "source": "sdk",
+        "reason": "Calibre do SDK."
+      }
+    },
     "crossbow_bolt": {
       "noise": {
         "value": 25,
@@ -7580,6 +7599,192 @@
       },
       "source": "reference: the free Commons photo pinned in packages/game-weapons-three/assets/weapon-references.json",
       "reason": "The gallery drew the Kalashnikovs on the generic receiver (a tall box with a slab on top) with a magazine of three straight segments. The SDK draws the stamped receiver of the photos (kalashnikov): low and long, the dust cover rising to the rear sight block, the selector lever and the trunnion rivets, and the banana magazine as one smooth curved solid with its side ribs."
+    },
+    "kriss_vector": {
+      "value": {
+        "builder": "rifle",
+        "caliber": ".45 ACP",
+        "length": 622,
+        "barrel": 140,
+        "options": {
+          "mag": "box",
+          "magLen": 1.1,
+          "stock": "retract",
+          "stockLen": 0.2,
+          "hR": 0.085,
+          "hg": "rail",
+          "hgFrac": 0.9,
+          "rail": 1,
+          "scope": 1,
+          "rpm": 1100,
+          "eject": "down"
+        }
+      },
+      "source": "game-weapons-three: the ejection side the model's port faces (eject-port.ts), added by hand in the animations fix (dfd7dd2e0)",
+      "reason": "The gallery row (or creation) has no ejection side, and the Kriss Vector throws its cases down. Without it the generator dropped the option and the shell came out of the default side."
+    },
+    "kel_tec_ksg": {
+      "value": {
+        "builder": "bullpup",
+        "caliber": "12 ga",
+        "length": 660,
+        "barrel": 470,
+        "options": {
+          "shot": 1,
+          "eject": "down"
+        }
+      },
+      "source": "game-weapons-three: the ejection side the model's port faces (eject-port.ts), added by hand in the animations fix (dfd7dd2e0)",
+      "reason": "The gallery row (or creation) has no ejection side, and the KSG throws its cases down. Without it the generator dropped the option and the shell came out of the default side."
+    },
+    "m1_garand": {
+      "value": {
+        "builder": "rifle",
+        "caliber": ".30-06",
+        "length": 1100,
+        "barrel": 610,
+        "options": {
+          "wood": 1,
+          "stock": "trad",
+          "mag": "internal",
+          "fore": 0.55,
+          "gas": 1,
+          "charge": 1,
+          "bayo": 1,
+          "eject": "up"
+        },
+        "variantOf": "sks"
+      },
+      "source": "game-weapons-three: the ejection side the model's port faces (eject-port.ts), added by hand in the animations fix (dfd7dd2e0)",
+      "reason": "The gallery row (or creation) has no ejection side, and the Garand pings its clip and cases up. Without it the generator dropped the option and the shell came out of the default side."
+    },
+    "winchester_1887": {
+      "value": {
+        "builder": "rifle",
+        "caliber": "12 ga",
+        "length": 1016,
+        "barrel": 508,
+        "options": {
+          "wood": 1,
+          "stock": "straight",
+          "mag": "none",
+          "tube": 1,
+          "lever": 1,
+          "hR": 0.05,
+          "fore": 0,
+          "bands": 1,
+          "br": 0.012,
+          "m1887": 1,
+          "eject": "up"
+        },
+        "variantOf": "winchester_1894"
+      },
+      "source": "game-weapons-three: the ejection side the model's port faces (eject-port.ts), added by hand in the animations fix (dfd7dd2e0)",
+      "reason": "The gallery row (or creation) has no ejection side, and the lever shotgun throws its cases up. Without it the generator dropped the option and the shell came out of the default side."
+    },
+    "m203": {
+      "value": {
+        "builder": "standaloneLauncher",
+        "caliber": "40×46",
+        "length": 380,
+        "barrel": 305,
+        "options": {
+          "lt": "m203"
+        }
+      },
+      "source": "game-weapons-three: model added by hand to models.json (commits e68b0c885 and 1b25a3de0)",
+      "reason": "The M203 on its own, drawn by the standalone launcher builder at the real size; it is a decision so the generator keeps it."
+    },
+    "gp_25": {
+      "value": {
+        "builder": "standaloneLauncher",
+        "caliber": "40×46",
+        "length": 323,
+        "barrel": 205,
+        "options": {
+          "lt": "gp_25"
+        }
+      },
+      "source": "game-weapons-three: model added by hand to models.json (commits e68b0c885 and 1b25a3de0)",
+      "reason": "The GP-25 on its own, drawn by the standalone launcher builder at the real size; it is a decision so the generator keeps it."
+    },
+    "ag36": {
+      "value": {
+        "builder": "standaloneLauncher",
+        "caliber": "40×46",
+        "length": 350,
+        "barrel": 295,
+        "options": {
+          "lt": "ag36"
+        }
+      },
+      "source": "game-weapons-three: model added by hand to models.json (commits e68b0c885 and 1b25a3de0)",
+      "reason": "The AG36 on its own, drawn by the standalone launcher builder at the real size; it is a decision so the generator keeps it."
+    },
+    "pistol_22": {
+      "value": {
+        "builder": "pistol",
+        "caliber": ".22 LR",
+        "length": 190,
+        "barrel": 100,
+        "options": {
+          "st": "cz",
+          "h": 0.028,
+          "rel": 0.9
+        }
+      },
+      "source": "game-weapons-three: model added by hand to models.json (commits e68b0c885 and 1b25a3de0)",
+      "reason": "A .22 LR pistol on the CZ frame that the Gallery has no row for; it is a decision so the generator keeps it."
+    },
+    "bow_compound": {
+      "value": {
+        "builder": "bow",
+        "caliber": "arrow",
+        "length": 850,
+        "barrel": 700,
+        "options": {
+          "bow": "compound"
+        }
+      },
+      "source": "game-weapons-three: model added by hand to models.json (commits e68b0c885 and 1b25a3de0)",
+      "reason": "The compound bow, which the Gallery has no row for; it is a decision so the generator keeps it."
+    },
+    "recurve_bow": {
+      "value": {
+        "builder": "bow",
+        "caliber": "arrow",
+        "length": 1620,
+        "barrel": 700,
+        "options": {
+          "bow": "recurve"
+        }
+      },
+      "source": "game-weapons-three: model added by hand to models.json (commits e68b0c885 and 1b25a3de0)",
+      "reason": "The recurve bow, which the Gallery has no row for; it is a decision so the generator keeps it."
+    },
+    "crossbow": {
+      "value": {
+        "builder": "bow",
+        "caliber": "crossbow bolt",
+        "length": 800,
+        "barrel": 400,
+        "options": {
+          "bow": "crossbow"
+        }
+      },
+      "source": "game-weapons-three: model added by hand to models.json (commits e68b0c885 and 1b25a3de0)",
+      "reason": "The crossbow, which the Gallery has no row for; it is a decision so the generator keeps it."
+    },
+    "slingshot": {
+      "value": {
+        "builder": "slingshot",
+        "caliber": "steel ball",
+        "length": 150,
+        "barrel": 300,
+        "options": {}
+      },
+      "source": "game-weapons-three: the slingshot model (builder slingshot, models/slingshot.ts)",
+      "reason": "The slingshot has no Gallery row; it fires the steel_ball calibre and is drawn by its own builder, so the generator keeps the model as a decision."
     }
   },
   "weaponTags": {
