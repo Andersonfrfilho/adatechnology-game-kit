@@ -243,12 +243,12 @@
   ]
  },
  "props3d/soaking_tub:high": {
-  "hash": "ef8edd1e",
+  "hash": "4bab4bdf",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 5dd28f17",
-   "0/1 Mesh 2533250a",
-   "0/2 Mesh 9c0856e3",
+   "0/0 Mesh 3cb2436d",
+   "0/1 Mesh dd1f319b",
+   "0/2 Mesh 5f82d231",
    "0/3 Mesh ce5e6f0b"
   ]
  },
@@ -1512,11 +1512,11 @@
   ]
  },
  "props3d/soaking_tub:game": {
-  "hash": "42d87b05",
+  "hash": "f88fc16a",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 6c093aa8",
-   "0/1 Mesh f5a90316"
+   "0/0 Mesh c59aea07",
+   "0/1 Mesh fd930c1a"
   ]
  },
  "props3d/pool:game": {

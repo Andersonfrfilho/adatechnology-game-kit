@@ -105,8 +105,16 @@ export function yardBuilders({ kit, cover }: BuilderContext): Partial<BuilderMap
     K.cyl('metal', -w / 2 + 0.3, 0.05, d / 2 - 0.4, 0.14, 0.55, 0x2a2a2e); for (let i = 0; i < 5; i++) K.cyl('plain', -w / 2 + 0.3 + Math.cos(i * 1.3) * 0.06, 0.6, d / 2 - 0.4 + Math.sin(i * 1.3) * 0.06, 0.04, 0.07, 0x6a6a6a, 0, 0, 'sphere');
     K.box('plain', 0, h - 0.2, -d / 2 + t + 0.02, 0.4, 0.06, 0.04, 0xfff0c8); K.box('emissive', 0, h - 0.19, -d / 2 + t + 0.045, 0.34, 0.01, 0.006, 0xffe0a0); };
   B.soaking_tub = (M, a) => { const K = kit(M, a), { w } = K.dim('soaking_tub'), r = Math.min(0.62, w * 0.48), wood = K.wood(0xa8784a);
-    K.cyl('wood', 0, 0, 0, r, 0.78, wood, 0, 0, 'cyl'); K.cyl('wood', 0, 0.76, 0, r + 0.025, 0.04, shade(wood, 1.15)); for (const y of [0.15, 0.5]) K.cyl('metal', 0, y, 0, r + 0.012, 0.03, 0x2a2a2e);
-    K.cyl('water', 0, 0.74, 0, r - 0.04, 0.01, 0x9ad4e8); for (let i = 0; i < 8; i++) K.box('wood', Math.cos(i * 0.785) * (r + 0.001), 0.02, Math.sin(i * 0.785) * (r + 0.001), 0.012, 0.74, 0.12, shade(wood, 0.7), -i * 0.785 + 0);
+    // a tub of staves round a floor, open on top with water in it (not a solid log): staves 4 cm thick, a rim cap on each, two iron hoops outside
+    const n = 20, wall = 0.04, floor = 0.05, top = 0.78, step = (Math.PI * 2) / n, stave = 2 * Math.PI * (r - wall / 2) / n * 1.01;
+    K.cyl('wood', 0, 0, 0, r - wall + 0.002, floor, shade(wood, 0.85), 0, 0, 'cyl');
+    for (let i = 0; i < n; i++) { const t = i * step, c = Math.cos(t), s = Math.sin(t);
+      K.box('wood', c * (r - wall / 2), 0, s * (r - wall / 2), wall, top, stave, i % 2 ? wood : shade(wood, 0.94), -t);
+      // neighbouring caps and hoop links overlap at their ends: every other one stands 2 mm taller, so no two tops share a plane (§13)
+      const lift = i % 2 ? 0.002 : 0
+      K.box('wood', c * (r - wall / 2), top - lift, s * (r - wall / 2), wall + 0.012, 0.02 + 2 * lift, stave * 1.02, shade(wood, 1.15), -t);
+      for (const y of [0.15, 0.5]) K.box('metal', c * (r + 0.004 + lift), y - lift, s * (r + 0.004 + lift), 0.008, 0.03 + 2 * lift, stave * 1.06, 0x2a2a2e, -t); }
+    K.cyl('water', 0, 0.63, 0, r - wall - 0.004, 0.01, 0x9ad4e8);
     K.box('wood', 0, 0, r + 0.4, 0.5, 0.3, 0.34, shade(wood, 0.9)); K.cyl('wood', 0.2, 0.3, r + 0.4, 0.1, 0.14, shade(wood, 1.1)); K.box('wood', -0.1, 0.34, r + 0.4, 0.3, 0.02, 0.025, shade(wood, 1.1), 0.5); K.box('fabric', -0.1, 0.3, r + 0.42, 0.26, 0.03, 0.2, K.accent(0xf0ece0)); };
   return B
 }
