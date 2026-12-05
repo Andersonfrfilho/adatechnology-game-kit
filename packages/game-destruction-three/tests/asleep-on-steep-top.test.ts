@@ -23,7 +23,7 @@ class TopSweepWorld extends FakeWorld {
   }
 }
 
-const laptopOnTop = (degrees: number, seconds: number, sweptTop = false): number => {
+const laptopOnTop = (degrees: number, seconds: number, sweptTop = false, leaning = 0): number => {
   const scene = new THREE.Scene()
   const a0 = (degrees * Math.PI) / 180
   // the sweep meets the top's board by an edge, facing back up the slope (as the room's did, steeper than a floor): what the piece slides into
@@ -47,6 +47,16 @@ const laptopOnTop = (degrees: number, seconds: number, sweptTop = false): number
   const laptop = add('laptop', LAPTOP, 'aluminium', 2)
   laptop.rotation.set(0, 0, a)
   laptop.position.copy(board.position).addScaledVector(up, BOARD[1] / 2 + LAPTOP[1] / 2 + 0.001)
+  if (leaning > 0) {
+    // turned `leaning` radians about its own two edges: still lying nearly flat on the slope, but touching it by its lowest corner alone
+    laptop.rotateX(leaning)
+    laptop.rotateZ(leaning)
+    laptop.updateMatrixWorld(true)
+    const face = board.position.clone().addScaledVector(up, BOARD[1] / 2)
+    let lowest = Infinity
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) lowest = Math.min(lowest, new THREE.Vector3((sx * LAPTOP[0]) / 2, (sy * LAPTOP[1]) / 2, (sz * LAPTOP[2]) / 2).applyQuaternion(laptop.quaternion).add(laptop.position).sub(face).dot(up))
+    laptop.position.addScaledVector(up, 0.001 - lowest)
+  }
   laptop.updateMatrixWorld(true)
   renderer.makePiece('top').sleeping = true
   renderer.makePiece('laptop').sleeping = true
@@ -66,6 +76,10 @@ describe('what lies asleep on a top steeper than its friction holds slides off',
 
   it('on a top at 12 degrees it stays where it lies', () => {
     expect(laptopOnTop(12, 3)).toBeGreaterThan(0.1)
+  })
+
+  it('one that touches the steep top by a single corner is held by something besides that top, and stays asleep', () => {
+    expect(laptopOnTop(42, 3, false, 0.08)).toBeGreaterThan(0.1)
   })
 })
 

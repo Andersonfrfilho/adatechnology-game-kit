@@ -30,6 +30,7 @@ import type { PartBox, PieceBody, PieceRound, PieceSweepHit } from './internal'
 import type { GroundTileInfo } from './types'
 import { mergeFlushBoxes } from './merge-flush-boxes'
 import { GROUND_ROLLING_DAMPING, PIECE_ROLLING_DAMPING } from './friction'
+import { roundPartsRadius } from './round-parts'
 
 export type { StaticSolid } from './engine-statics'
 
@@ -146,17 +147,6 @@ const TILE_KEY_ORIGIN = 32768
 const MU_STATIC = 0.7
 const ROLLING_RESISTANCE = 0.015
 
-/** The radius a body made only of cylinders rolls on (the widest, as `shapeOf` draws each), or undefined when one of its parts is not round. */
-const roundPartsRadius = (parts: readonly PartBox[] | undefined): number | undefined => {
-  if (!parts || parts.length === 0) return undefined
-  // a plain loop: `topple` asks at every update of every piece awake, and must leave no garbage (§15)
-  let radius = 0
-  for (const part of parts) {
-    if (!part.round || part.hull) return undefined
-    radius = Math.max(radius, (part.half[0] + part.half[2]) / 2)
-  }
-  return radius
-}
 const MU_DYNAMIC = 0.6
 /**
  * The ground where the host says nothing: a hard floor, its rolling resistance and its rolling damping (`GROUND_ROLLING_DAMPING`, as the light solver's and as

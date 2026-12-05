@@ -70,6 +70,8 @@ export interface Live {
   isMortal: boolean
   /** Times it came down balanced on a ridge (`ridgeUnder`): each tries another way off it. */
   ridgeTries: number
+  /** Times the way off a ridge ran into a wall and it was turned to the other side (`tipToFreeSide`), counted apart from the landings that told it a new way. */
+  ridgeFlips: number
   /** The way it slides off the ridge it is balanced on, kept until it lies on something else; null when on none. */
   ridgeWay: { x: number; z: number } | null
 }
@@ -699,6 +701,7 @@ export class FragmentSystem {
       mesh,
       floor: null,
       ridgeTries: 0,
+      ridgeFlips: 0,
       ridgeWay: null,
       home,
       vel: new this.THREE.Vector3(f.velocity[0], f.velocity[1], f.velocity[2]),
@@ -1144,8 +1147,8 @@ export class FragmentSystem {
 
   /** The way off a ridge ran into a wall: the chip goes off the other side of the ridge (turned round in place, a few times at most), or null when it is walled in on both. */
   private tipToFreeSide(f: Live, off: { x: number; z: number }): { x: number; z: number } | null {
-    if (f.ridgeTries >= RIDGE_FLIPS) return null
-    f.ridgeTries++
+    if (f.ridgeFlips >= RIDGE_FLIPS) return null
+    f.ridgeFlips++
     off.x = -off.x
     off.z = -off.z
     return this.leansOnWallMet(off) ? null : off
@@ -1204,7 +1207,10 @@ export class FragmentSystem {
     const was = f.floor
     let floor = this.floorUnder(f)
     // a top higher than its bottom that it came to sideways is the side of what stands there: it meets it as a wall, never steps onto it
-    if (was && floor > was.y + SUPPORT_GAP && mesh.position.y - ext < floor - SUPPORT_GAP) floor = this.meetSide(f, was)
+    if (mesh.position.y - ext < floor - SUPPORT_GAP) {
+      const from = was ?? this.floorWhereItWas(ext, floor)
+      if (from && floor > from.y + SUPPORT_GAP) floor = this.meetSide(f, from)
+    }
     this.pileFloor = floor
     let pile = this.pileUnder(f, mesh.position.y - ext + Math.max(0, -f.vel.y) * dt, this.before)
     // it came sideways into the side of a piece of the pile: it meets it as a wall, back where it was across, as it meets the side of what stands there (`meetSide`)
@@ -1344,6 +1350,18 @@ export class FragmentSystem {
     f.floor = null
     f.box = undefined
     return true
+  }
+
+  /**
+   * What a fragment with no floor of its own (born, or thrown off the one it had) stood over where the step began, when its bottom was already under `top` there: it did not
+   * come down on that top, it came to its side (a splinter flung upright along a roof's edge, its middle over the roof and its foot below it, was set on the roof, half its own
+   * length up in one step). Null when it was above `top`, or over the same height: it lands.
+   */
+  private floorWhereItWas(ext: number, top: number): NonNullable<Live['floor']> | null {
+    const from = this.before
+    if (from.y - ext >= top - SUPPORT_GAP) return null
+    const y = this.o.surfaceAt ? this.o.surfaceAt(from.x, from.y, from.z) : this.o.groundAt(from.x, from.z)
+    return y < top ? { x: from.x, z: from.z, y } : null
   }
 
   /**
