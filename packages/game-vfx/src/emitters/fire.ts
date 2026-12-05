@@ -23,6 +23,8 @@ export interface Fire {
   acc: number
   smoke: number
   smokeAcc: number
+  /** Scales the size of the smoke puffs (1 is the Lab's): a small fire gives a thin plume. */
+  smokeScale: number
   fade: number
   follow: Follow | FireBody | null
   fx: number
@@ -35,11 +37,11 @@ export interface Fire {
   source: string | undefined
 }
 
-export type FireInit = Partial<Pick<Fire, 'x' | 'y' | 'z' | 'r' | 'h' | 'grow' | 'life' | 'rate' | 'smoke' | 'follow' | 'fx' | 'fy' | 'fz' | 'color' | 'source'>> & { startRadius?: number }
+export type FireInit = Partial<Pick<Fire, 'x' | 'y' | 'z' | 'r' | 'h' | 'grow' | 'life' | 'rate' | 'smoke' | 'smokeScale' | 'follow' | 'fx' | 'fy' | 'fz' | 'color' | 'source'>> & { startRadius?: number }
 
 export function createFirePool(capacity: number, placeholder: RandomStream): OrderedPool<Fire> {
   return new OrderedPool<Fire>(capacity, () => ({
-    x: 0, y: 0, z: 0, r: 0.6, h: 0, r0: 0.6, grow: 0, life: 6, t: 0, rate: 22, acc: 0, smoke: 0.6, smokeAcc: 0, fade: 1, follow: null, fx: 0, fy: 0, fz: 0, color: SMOKE_COLORS.black,
+    x: 0, y: 0, z: 0, r: 0.6, h: 0, r0: 0.6, grow: 0, life: 6, t: 0, rate: 22, acc: 0, smoke: 0.6, smokeAcc: 0, smokeScale: 1, fade: 1, follow: null, fx: 0, fy: 0, fz: 0, color: SMOKE_COLORS.black,
     rng: placeholder, handle: 0, source: undefined,
   }))
 }
@@ -59,6 +61,7 @@ export function spawnFire(pool: OrderedPool<Fire>, random: RandomStream, init: F
   fire.acc = 0
   fire.smoke = init.smoke ?? 0.6
   fire.smokeAcc = 0
+  fire.smokeScale = init.smokeScale ?? 1
   fire.fade = 1
   fire.follow = init.follow ?? null
   fire.fx = init.fx ?? 0
@@ -80,6 +83,9 @@ export function addFire(core: VfxCore, random: RandomStream, init: FireInit, han
 /** Flames and smoke grow with the height that burns: a burning bookcase gives off far more than a burning plank lying flat. Per metre of height. */
 const FLAMES_PER_HEIGHT = 1.5
 const SMOKE_PER_HEIGHT = 2
+/** Where a fire's smoke is born above its top: a fixed rise plus a share of its radius (a smoke-only fire is placed by subtracting both). */
+export const SMOKE_RISE_ABOVE_FIRE = 0.6
+export const SMOKE_RISE_PER_RADIUS = 0.3
 
 function positionOf(follow: Follow | FireBody): { x: number; y: number; z: number } {
   return 'position' in follow ? follow.position : follow
@@ -113,8 +119,8 @@ function emitSmoke(core: VfxCore, fire: Fire, radius: number, dt: number): void 
   while (fire.smokeAcc >= 1 && core.layers.smoke) {
     fire.smokeAcc -= 1
     addPuff(core, random, {
-      x: fire.x + random.between(-radius, radius) * 0.5, y: fire.y + fire.h + 0.6 + radius * 0.3, z: fire.z + random.between(-radius, radius) * 0.5,
-      vy: random.between(0.8, 1.5), s0: 0.25, s1: 0.6 + Math.min(radius, 2) * 0.3, sg: 0.3, life: random.between(4, 6.5),
+      x: fire.x + random.between(-radius, radius) * 0.5, y: fire.y + fire.h + SMOKE_RISE_ABOVE_FIRE + radius * SMOKE_RISE_PER_RADIUS, z: fire.z + random.between(-radius, radius) * 0.5,
+      vy: random.between(0.8, 1.5), s0: 0.25 * fire.smokeScale, s1: (0.6 + Math.min(radius, 2) * 0.3) * fire.smokeScale, sg: 0.3 * fire.smokeScale, life: random.between(4, 6.5),
       h0: 0.25, hl: 0.25, drag: 0.6, buoy: 0.55, color: fire.color, kind: 0, source: fire.source,
     })
   }
@@ -122,7 +128,7 @@ function emitSmoke(core: VfxCore, fire: Fire, radius: number, dt: number): void 
 
 function emitEmber(core: VfxCore, fire: Fire, radius: number, dt: number): void {
   const random = fire.rng
-  if (!(random.next() < dt * 6 * fire.fade && core.layers.shrapnel)) return
+  if (fire.rate <= 0 || !(random.next() < dt * 6 * fire.fade && core.layers.shrapnel)) return
   addSpark(core, {
     x: fire.x + random.between(-radius, radius) * 0.6, y: fire.y + 0.4 + heightOf(fire), z: fire.z + random.between(-radius, radius) * 0.6,
     vx: random.between(-0.4, 0.4), vy: random.between(1.5, 3.2), vz: random.between(-0.4, 0.4),

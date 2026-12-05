@@ -5,7 +5,7 @@ import { EXPLOSIONS, EXPLOSION_ALIASES } from './catalog'
 import { hexToLinearRgb } from './color'
 import { DEFAULT_GRAVITY, DEFAULT_WIND } from './constants'
 import type { RandomMode, VfxCore } from './core'
-import { addFire, createFirePool, updateFires } from './emitters/fire'
+import { addFire, createFirePool, SMOKE_RISE_ABOVE_FIRE, SMOKE_RISE_PER_RADIUS, updateFires } from './emitters/fire'
 import type { Fire } from './emitters/fire'
 import { GAME_EFFECTS } from './effects/catalog'
 import { createEffectPlayer } from './effects/player'
@@ -47,6 +47,9 @@ import { WorkshopEngine } from './workshop/engine'
 import type { Vec3Tuple } from './workshop/types'
 import type { AreaCap, ExplosionDef, FireBody, Follow, GroundDebris, LodBands, ScreenState, VfxLayer, VfxProfile, VfxProfileName, VfxSideRequest, VfxStats, Vec3Like } from './types'
 import { VFX_LAYERS } from './types'
+
+/** The effects of the world's fire the host plays by id (`EffectSink.play`): flames with their smoke and embers, and the smoke alone. */
+const VOLUMETRIC_IDS = ['volumetric_fire', 'volumetric_smoke']
 
 export interface VfxOptions {
   readonly seed?: number
@@ -333,17 +336,22 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
   return {
     hostGroundAt: options.groundAt,
     play(id, point, playOptions = {}) {
-      if (id === 'volumetric_fire') {
+      if (id === 'volumetric_fire' || id === 'volumetric_smoke') {
         const values = playOptions.values
         const handle = ++handles.next
+        const radius = values?.radius ?? 0.55
+        // smoke only: no flames and no embers (`rate` 0), and the puffs are born at the point, not above the flames the fire would have
+        const smokeOnly = id === 'volumetric_smoke'
         addFire(core, streamOf(playOptions.seed), {
           x: point[0],
-          y: point[1],
+          y: smokeOnly ? point[1] - SMOKE_RISE_ABOVE_FIRE - radius * SMOKE_RISE_PER_RADIUS : point[1],
           z: point[2],
-          r: values?.radius ?? 0.55,
+          r: radius,
           life: values?.life ?? 24,
-          ...(values?.rate !== undefined ? { rate: values.rate } : {}),
+          ...(values?.height !== undefined ? { h: values.height } : {}),
+          ...(smokeOnly ? { rate: 0 } : values?.rate !== undefined ? { rate: values.rate } : {}),
           ...(values?.smoke !== undefined ? { smoke: values.smoke } : {}),
+          ...(values?.smokeScale !== undefined ? { smokeScale: values.smokeScale } : {}),
           ...(values?.smokeColor !== undefined ? { color: hexToLinearRgb(values.smokeColor) } : {}),
         }, handle)
         return handle
@@ -364,7 +372,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
     sprites: () => spriteSystem,
     workshop,
     peekWorkshop: () => engine,
-    effectIds: () => ('volumetric_fire' in effects ? Object.keys(effects) : [...Object.keys(effects), 'volumetric_fire']),
+    effectIds: () => [...Object.keys(effects), ...VOLUMETRIC_IDS.filter((id) => !(id in effects))],
     explosion(id, point, explosionOptions = {}) {
       const base = definitionOf(id)
       if (!base) return null
