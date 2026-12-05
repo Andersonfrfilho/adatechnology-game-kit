@@ -16,7 +16,7 @@ Defeitos que parecem ser o mesmo, com a causa suspeita de cada grupo. **Confirma
 | A. Mão esquerda e destro/canhoto | §9.1 inteira; §9.2 queijo e "usar o item da outra mão"; §2 calibre 12 (mãos somem, mão esquerda não reengatilha); §1 revólver com a mão errada | **Confirmada:** a peça da mão esquerda é posta sem a pegada da direita (`held-items.ts` `follow()` sem `gripOfItem`/`itemPoseInHand`); HUD e teclas de uso leem só a mão de trabalho; braço do uso só é guiado na mão direita e `hand-uses.json` não é espelhado. Um espelho genérico de pose (destro/canhoto) resolve a classe. |
 | B. Mão e item torcidos na pose | §9.1 mão de cabeça para baixo, remédios por cima da mão, lanterna, espada e itens das mesas; §7 sabonete no dorso, escova atravessa o dorso, mãos para o mesmo lado ao lavar, mão do chuveiro gira ao contrário; §2 martelo e machado fora da mão | **Suspeita:** o braço não alcança o alvo e `limitHandToForearm` (`arm-reach.ts`) gira a mão, enquanto o item segue o alvo e não a mão desenhada; pose de uso sem eixo da palma por item. |
 | C. Ação que o menu não oferece | §8.1 inteira; §9.2 carta, roupas e tênis, controle remoto, arremessar, saco de lixo na lixeira, panela no fogão; §5 pegar item na geladeira; §7 shampoo debaixo do chuveiro; §6 F1 | **Confirmada em parte:** o menu de ações não tem "usar o que está na mão sobre isto" e muitos móveis não declaram usos; o saco de lixo não cabe na lixeira pelo `fitsInVolume`. A matriz de ações da spec 025 é a guarda do grupo. |
-| D. O que fica no ar depois de quebrar | §8.3 inteira; §5 casinha, conteúdo da despensa e do guarda-roupa, base da pia, luminária do poste; §3 marcas de explosão no ar (mesa) e círculos pretos da estante; §9.4 fluidos flutuando | **Suspeita:** quando o apoio quebra, o que estava apoiado ou dentro dele não é reavaliado (conteúdo de contêiner e peças pousadas continuam presos ao lugar), e a marca é projetada na caixa do objeto, não na peça que fica (§12). |
+| D. O que fica no ar depois de quebrar | §8.3 inteira; §5 casinha, conteúdo da despensa e do guarda-roupa, base da pia, luminária do poste; §3 marcas de explosão no ar (mesa) e círculos pretos da estante; §9.4 fluidos flutuando | **Suspeita:** quando o apoio quebra, o que estava apoiado ou dentro dele não é reavaliado (conteúdo de contêiner e peças pousadas continuam presos ao lugar), e a marca é projetada na caixa do objeto, não na peça que fica (§12). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): quadro pendurado ([antes](/home/miyazaki/Documents/personal/bugs-prints/D-quadro-pendurado-antes-3p.png)), solto do apoio, cai e nada fica no ar ([depois](/home/miyazaki/Documents/personal/bugs-prints/D-quadro-depois-de-soltar-do-apoio-3p.png)). |
 | E. Estrago chapado ou que não marca | §5 poste (círculos chapados), máquina de lavar, porta do forno branca, sofá e colchões sem estrago; §8.4 churrasqueira e cesto em polígonos, faixa cinza na mesa de camping, tapete que se despedaça | **Suspeita:** o estrago não segue o material (furo, lasca e rasgo por material); tecido e estofado tratados como rígidos. |
 | F. Peça que quebra e volta | §8.2 espelho de chão e quadros; §5 imagem da TV que não quebra | **Suspeita:** vidro, tela e imagem são uma camada desenhada à parte, que a destruição não remove nem refaz junto com a peça. |
 | G. Destruição que não acontece | §8.4 banheiro externo, poço, fogão a lenha, fogareiro, caixa d'água, mesa e bancada gourmet; §8.2 espelho da penteadeira | **Suspeita:** objeto montado sem o destrutível do SDK (mesma raiz do grupo H). |
@@ -79,16 +79,16 @@ Defeitos que parecem ser o mesmo, com a causa suspeita de cada grupo. **Confirma
 
 - [ ] ⏳ Poste (já "corrigido" em #570, #645, #654, #656, #659, #681, #709 e #724 e ainda errado: só fecha com print da sala de teste no PR): os estragos viram círculos chapados em vez de furo, lasca e concreto exposto; ao ser destruído, a parte de cima com a luminária fica flutuando no ar; marcas de tiro e lascas parecem manchas chapadas; peças (isoladores azuis, vergalhão) soltas no chão; fio pendurado sem ligação.
 - [ ] ⏳ Máquina de lavar: não faz barulho nem animação de lavar.
-- [ ] ⏳ Máquina de lavar: a porta não tem profundidade (aro e vidro chapados, abertura com bordas erradas).
+- [ ] ⏳ Máquina de lavar: a porta não tem profundidade (aro e vidro chapados, abertura com bordas erradas). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): [porta aberta e tambor oco](/home/miyazaki/Documents/personal/bugs-prints/I-maquina-de-lavar-porta-aberta-tambor-vista-de-cima.png).
 
 - [ ] ⏳ Casinha do cachorro destruída: telhado e paredes ficam em pé sobre partes já destruídas em vez de cair.
 - [ ] ⏳ Despensa destruída: os itens que estavam dentro ficam flutuando.
 - [ ] ⏳ Guarda-roupa destruído: roupas, cabides e caixas ficam flutuando sem o móvel.
 - [ ] ⏳ Pia destruída: sobra uma base fina sem apoio de pé segurando a torneira (a torneira só cai depois de destruir essa base).
 - [ ] ⏳ Fogão: tiro na porta do forno deixa a porta toda branca.
-- [ ] ⏳ TV ligada: a imagem é uma camada à frente da tela, que não quebra com tiro.
+- [ ] ⏳ TV ligada: a imagem é uma camada à frente da tela, que não quebra com tiro. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): depois dos tiros a tela da TV está `broken` e os cacos de vidro ficam no chão: [TV, micro-ondas, cesto e caixote baleados](/home/miyazaki/Documents/personal/bugs-prints/E-G-materiais-reais-depois-dos-tiros-3p.png).
 - [ ] ⏳ Máquina de lavar com tiro: não é oca e as marcas não parecem tiros.
-- [ ] ⏳ Geladeira grande: mirando um item lá dentro e apertando U, não aparece a opção de pegar os itens.
+- [ ] ⏳ Geladeira grande: mirando um item lá dentro e apertando U, não aparece a opção de pegar os itens. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): com a porta aberta, a mira no item lá dentro e E tira a insulina (log `take_contents`; o U não foi exercitado): [mira no item dentro](/home/miyazaki/Documents/personal/bugs-prints/C-geladeira-1-mira-no-item-dentro-1p.png).
 
 - [ ] ⏳ Sofá (poltrona) com muitos tiros: sai a espuma amarela (ficou bom), mas o tecido não mostra nenhum estrago na superfície (furo, rasgo, espuma exposta).
 - [ ] ⏳ Colchões da cama com tiros: nenhum estrago na superfície (mesma falha do sofá: estofado/tecido não marca).
@@ -97,7 +97,7 @@ Defeitos que parecem ser o mesmo, com a causa suspeita de cada grupo. **Confirma
 
 ## 6. Comandos
 
-- [ ] ⏳ F1 deve listar todos os botões de ação.
+- [ ] ⏳ F1 deve listar todos os botões de ação. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): [legenda do F1, com Alt+F e os demais usos](/home/miyazaki/Documents/personal/bugs-prints/C-F1-legenda-das-teclas-com-os-usos.png).
 
 ## 6b. Desempenho
 
@@ -121,14 +121,16 @@ Defeitos que parecem ser o mesmo, com a causa suspeita de cada grupo. **Confirma
 
 ## 8. Sala da casa completa (`?area=house_complete`, validação do dono em 2026-12-04)
 
+Provas na sala depois da prova da casa completa (branch `fix/lista-bugs-varredura`, sem PR): [caixa de correio rasgada](/home/miyazaki/Documents/personal/bugs-prints/X-caixa-de-correio-depois-da-prova.png), [persiana rasgada](/home/miyazaki/Documents/personal/bugs-prints/X-persiana-depois-da-prova.png), [poço de pedra com o poço aberto](/home/miyazaki/Documents/personal/bugs-prints/X-poco-depois-da-prova.png), [fonte](/home/miyazaki/Documents/personal/bugs-prints/X-fonte-depois-da-prova.png), [cama quebrada e em repouso](/home/miyazaki/Documents/personal/bugs-prints/X-cama-de-casal-depois-da-prova.png). A prova `house_complete_trials` **falhou** na sala: tiro chegou em 115 de 122 (fora: `fridge_compact`, `oak_like`, `ivy`, três `rose_bush`, `daisy`) e o invariante `kit_energy` (`topple` deu 2,74 J contra 1,91 J da queda).
+
 Pedido do dono: **testes que achem cada classe de defeito no catálogo inteiro**, para não precisar conferir item por item. Cada grupo abaixo fecha com uma guarda de catálogo no CI (não só o item citado) e print da sala.
 
 ### 8.1 Interação que falta (o U/E não oferece a ação)
 - [ ] ⏳ Penteadeira: as gavetas não abrem, nem com U.
 - [ ] ⏳ Escrivaninha: sem interação.
 - [ ] ⏳ Caixa térmica: ao tentar abrir, o personagem vai para a frente e nada acontece.
-- [ ] ⏳ Caixa de correio: abre, mas não deixa pegar as cartas que estão dentro.
-- [ ] ⏳ Roupas e tênis: U não oferece vestir nem trocar de roupa (também na validação de itens na mão).
+- [ ] ⏳ Caixa de correio: abre, mas não deixa pegar as cartas que estão dentro. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): abre a aba, pega a carta (log `take_contents`) e lê com F: [carta na mão](/home/miyazaki/Documents/personal/bugs-prints/C-carta-caixa-de-correio-2-carta-na-mao-1p.png), [lendo](/home/miyazaki/Documents/personal/bugs-prints/C-carta-caixa-de-correio-3-lendo-1p.png).
+- [ ] ⏳ Roupas e tênis: U não oferece vestir nem trocar de roupa (também na validação de itens na mão). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR), camiseta (tênis não filmado): [vestindo 1ª](/home/miyazaki/Documents/personal/bugs-prints/C-vestir-camiseta-2-vestindo-1p.png), [vestindo 3ª](/home/miyazaki/Documents/personal/bugs-prints/C-vestir-camiseta-3-vestindo-3p.png).
 - [ ] ⏳ Fogareiro: não acende.
 - [ ] ⏳ Fonte: sem interação.
 - [ ] ⏳ Mesa e bancada gourmet: não interagem.
@@ -153,7 +155,7 @@ Pedido do dono: **testes que achem cada classe de defeito no catálogo inteiro**
 - [ ] ⏳ Fogareiro: não se destrói.
 - [ ] ⏳ Lareira: se destrói de forma errada; explodida fica horrível (`Screenshot_20261203_235459.png`).
 - [ ] ⏳ Churrasqueira: o tiro gera polígonos grandes com furos pequenos; explodida quebra por completo de uma vez (`Screenshot_20261203_235948.png`).
-- [ ] ⏳ Cesto de roupa: o tiro vira polígonos retangulares e ele não se destrói (`Screenshot_20261204_000238.png`).
+- [ ] ⏳ Cesto de roupa: o tiro vira polígonos retangulares e ele não se destrói (`Screenshot_20261204_000238.png`). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): tiros no cesto saem em ripas de madeira, com furos pequenos: [cesto e caixote baleados](/home/miyazaki/Documents/personal/bugs-prints/E-G-materiais-reais-depois-dos-tiros-3p.png) (o cesto não se destrói com 7 tiros de 9 mm: segue só avariado).
 - [ ] ⏳ Caixa d'água: não se destrói direito (`Screenshot_20261204_000757.png`).
 - [ ] ⏳ Fonte: quebra errado.
 - [ ] ⏳ Tapete: o tiro desfaz o tapete em pedaços (tecido não deveria se despedaçar).
@@ -161,7 +163,7 @@ Pedido do dono: **testes que achem cada classe de defeito no catálogo inteiro**
 - [ ] ⏳ Mesa e bancada gourmet: não quebram.
 
 ### 8.5 Fogo e fumaça fora do SDK
-- [ ] ⏳ Fogueira, lareira e churrasqueira: fogo e fumaça fora do padrão 3D do SDK de efeitos (devem usar o mesmo fogo do `game-vfx`, variando por material).
+- [ ] ⏳ Fogueira, lareira e churrasqueira: fogo e fumaça fora do padrão 3D do SDK de efeitos (devem usar o mesmo fogo do `game-vfx`, variando por material). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR), só a fogueira: [fogueira acesa, fogo do `game-vfx`](/home/miyazaki/Documents/personal/bugs-prints/H-fogo-da-fogueira-vfx-3p.png); lareira e churrasqueira sem print.
 
 ### 8.6 Peça fora do SDK, repetida ou que nem devia estar na sala
 - [ ] ⏳ Carro, carro pequeno e moto da sala feitos fora do SDK de veículos: tirar da sala (o veículo vem do `game-vehicles-fleet`).
@@ -174,10 +176,10 @@ Pedido do dono: **testes que achem cada classe de defeito no catálogo inteiro**
 
 ### 8.7 Modelo errado (forma, profundidade)
 - [ ] ⏳ Piscina totalmente errada (`Screenshot_20261204_000826.png`).
-- [ ] ⏳ Banheira sem profundidade (`Screenshot_20261204_000954.png`).
+- [ ] ⏳ Banheira sem profundidade (`Screenshot_20261204_000954.png`). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): [banheira vista de cima](/home/miyazaki/Documents/personal/bugs-prints/I-banheira-vista-de-cima.png).
 - [ ] ⏳ Escorregador virado para dentro (`Screenshot_20261204_001408.png`).
-- [ ] ⏳ Caixote é uma caixa lisa.
-- [ ] ⏳ Deque horrível.
+- [ ] ⏳ Caixote é uma caixa lisa. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): [caixote ripado e aberto, de cima](/home/miyazaki/Documents/personal/bugs-prints/I-caixote-vista-de-cima.png).
+- [ ] ⏳ Deque horrível. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): [deque de tábuas depois da prova da casa completa](/home/miyazaki/Documents/personal/bugs-prints/X-deque-depois-da-prova.png).
 
 ### 8.8 Log e desempenho (`test-room-log (4).ndjson`)
 - [ ] ⏳ Física criando energia (invariante `kit_energy`): a regra `goOverIfBalanced` deu 0,26 J à churrasqueira (`bbq_136`), cuja queda valia 0,0002 J; a regra `topple` deu 0,068 J a um destroço (`debris#256`), cuja queda valia 0,059 J.
@@ -193,8 +195,8 @@ Pedido do dono: como são várias correções parecidas, **criar testes que varr
 **Requisito geral do dono:** toda animação tem versão destro e canhoto, conforme a escolha do jogador (vale para todas as animações, inclusive as de arma, e para os defeitos de mão abaixo). A guarda de catálogo confere as duas versões.
 
 ### 9.1 Pegada e mão esquerda
-- [ ] ⏳ Ao pegar as coisas, a mão vira de cabeça para baixo.
-- [ ] ⏳ Mão esquerda sempre errada; com as duas mãos ocupadas, a da esquerda segura errado.
+- [ ] ⏳ Ao pegar as coisas, a mão vira de cabeça para baixo. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): copo e garrafa de pé [3ª](/home/miyazaki/Documents/personal/bugs-prints/B-copo-e-garrafa-de-pe-3p.png); panela pelo cabo e taça [1ª](/home/miyazaki/Documents/personal/bugs-prints/B-panela-e-taca-cabo-na-mao-1p.png), [3ª](/home/miyazaki/Documents/personal/bugs-prints/B-panela-e-taca-cabo-na-mao-3p.png); balde pela alça e lata de pé [3ª](/home/miyazaki/Documents/personal/bugs-prints/B-balde-e-lata-de-pe-3p.png).
+- [ ] ⏳ Mão esquerda sempre errada; com as duas mãos ocupadas, a da esquerda segura errado. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): uma coisa em cada mão, destro [1ª](/home/miyazaki/Documents/personal/bugs-prints/A-destro-na-mao-1p.png), [3ª](/home/miyazaki/Documents/personal/bugs-prints/A-destro-na-mao-3p.png) e canhoto [3ª](/home/miyazaki/Documents/personal/bugs-prints/A-canhoto-na-mao-3p.png).
 - [ ] ⏳ Todos os itens das mesas com pegada e animação incorretas (a espada é o pior caso).
 - [ ] ⏳ Lanterna com pegada incorreta.
 - [ ] ⏳ Remédios ficam por cima da mão.
@@ -202,32 +204,32 @@ Pedido do dono: como são várias correções parecidas, **criar testes que varr
 - [ ] ⏳ Atirando com a arma e um prato na mão esquerda, recarreguei e apareceu um terceiro braço.
 
 ### 9.2 Ação ou animação de uso faltando ou errada
-- [ ] ⏳ Queijo não tem animação de comer.
-- [ ] ⏳ Não há botões para usar o item da outra mão.
+- [ ] ⏳ Queijo não tem animação de comer. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): destro, Alt+F com o queijo na mão esquerda: [1ª](/home/miyazaki/Documents/personal/bugs-prints/A-destro-come-queijo-1p.png), [3ª](/home/miyazaki/Documents/personal/bugs-prints/A-destro-come-queijo-3p.png). Canhoto (`?hand=left`): pega com a esquerda ([3ª](/home/miyazaki/Documents/personal/bugs-prints/A-canhoto-na-mao-3p.png)), mas ao comer o queijo não acompanha a mão ([falha 3ª](/home/miyazaki/Documents/personal/bugs-prints/FALHA-A-canhoto-come-queijo-3p-queijo-nao-segue-a-mao.png)): segue aberto.
+- [ ] ⏳ Não há botões para usar o item da outra mão. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): copo na direita, queijo na esquerda, Alt+F come o queijo: [1ª](/home/miyazaki/Documents/personal/bugs-prints/A-destro-come-queijo-1p.png), [3ª](/home/miyazaki/Documents/personal/bugs-prints/A-destro-come-queijo-3p.png); legenda: [F1](/home/miyazaki/Documents/personal/bugs-prints/C-F1-legenda-das-teclas-com-os-usos.png).
 - [ ] ⏳ Sabonete com animação incorreta (o sabonete fica no dorso da mão: ver §7).
 - [ ] ⏳ Papel higiênico com animação incorreta: deveria assoar o nariz ou ir ao banheiro.
 - [ ] ⏳ Desenroscar a garrafa de água: animação incorreta.
 - [ ] ⏳ Despejar: animação incorreta; na taça de vinho o botão despejar não aparece.
 - [ ] ⏳ Lata de tinta tem a função de beber, e ao despejar dela caem gotas.
 - [ ] ⏳ Controle remoto sem funções e sem dizer de qual aparelho é.
-- [ ] ⏳ Carta não tem opção de ler (a caixa de correio, que abre mas não deixa pegar a carta, está na §8.1).
+- [ ] ⏳ Carta não tem opção de ler (a caixa de correio, que abre mas não deixa pegar a carta, está na §8.1). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): [carta lida com F (`use_item: ler`)](/home/miyazaki/Documents/personal/bugs-prints/C-carta-caixa-de-correio-3-lendo-1p.png).
 - [ ] ⏳ Alguns itens deveriam ter a opção de arremessar com o mouse.
 - [ ] ⏳ Saco de lixo: colocar no lixo não deu certo.
-- [ ] ⏳ Com a panela na mão, não há opção de colocar no fogão.
+- [ ] ⏳ Com a panela na mão, não há opção de colocar no fogão. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): U lista "Pôr Frigideira na boca do fogão" e a panela fica na boca: [menu](/home/miyazaki/Documents/personal/bugs-prints/C-panela-fogao-1-menu-poe-na-boca-1p.png), [na boca 1ª](/home/miyazaki/Documents/personal/bugs-prints/C-panela-fogao-2-panela-na-boca-1p.png), [na boca 3ª](/home/miyazaki/Documents/personal/bugs-prints/C-panela-fogao-3-panela-na-boca-3p.png) (a panela assenta inclinada sobre a grelha).
 - [ ] ⏳ Não existe receita de café: o café em pó não é ingrediente de nenhuma receita ("qual a combinação do café").
 
 ### 9.3 Forma do item
-- [ ] ⏳ Taça de vinho com formato de copo.
-- [ ] ⏳ Papel amassado quadrado.
-- [ ] ⏳ Balde sem profundidade.
-- [ ] ⏳ Saco de lixo sem formato de saco de lixo.
-- [ ] ⏳ Caixa de prendedores de roupa não aparece.
-- [ ] ⏳ Sabão em pó não aparece como sabão em pó (a embalagem não diz o que é).
+- [ ] ⏳ Taça de vinho com formato de copo. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): [taça com haste e pé](/home/miyazaki/Documents/personal/bugs-prints/H-itens-novos-modelos-taca-lata-papel-saco-sabao-prendedores.png).
+- [ ] ⏳ Papel amassado quadrado. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): [papel amassado irregular](/home/miyazaki/Documents/personal/bugs-prints/H-itens-novos-modelos-taca-lata-papel-saco-sabao-prendedores.png).
+- [ ] ⏳ Balde sem profundidade. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): [balde aberto, de cima](/home/miyazaki/Documents/personal/bugs-prints/I-balde-vista-de-cima.png).
+- [ ] ⏳ Saco de lixo sem formato de saco de lixo. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): [saco com boca amarrada](/home/miyazaki/Documents/personal/bugs-prints/H-itens-novos-modelos-taca-lata-papel-saco-sabao-prendedores.png).
+- [ ] ⏳ Caixa de prendedores de roupa não aparece. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): [caixa de prendedores](/home/miyazaki/Documents/personal/bugs-prints/H-itens-novos-modelos-taca-lata-papel-saco-sabao-prendedores.png).
+- [ ] ⏳ Sabão em pó não aparece como sabão em pó (a embalagem não diz o que é). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): [caixa de sabão em pó](/home/miyazaki/Documents/personal/bugs-prints/H-itens-novos-modelos-taca-lata-papel-saco-sabao-prendedores.png).
 - [ ] ⏳ Lata de tinta, ao quebrar, estica partes. Pista: `paint_can` não tem modelo próprio e usa a forma genérica de lata.
 
 ### 9.4 Líquidos
-- [ ] ⏳ Tiro na garrafa de água que estava embaixo da mesa: a água saiu de onde a garrafa estava em cima (posição antiga). Mesmo com a garrafa de óleo. Pista (hipótese, não reproduzida): `hostOf` em `packages/game-test-room/src/room.ts` escolhe a peça mais próxima quando a garrafa se parte.
-- [ ] ⏳ A água espalhada fica ridícula (poça enorme, sem forma de líquido). Pista: o `minFilm` de 1 mm em `packages/game-fluids/src/stains.ts` (água real fica com 3 a 5 mm).
+- [ ] ⏳ Tiro na garrafa de água que estava embaixo da mesa: a água saiu de onde a garrafa estava em cima (posição antiga). Mesmo com a garrafa de óleo. Pista (hipótese, não reproduzida): `hostOf` em `packages/game-test-room/src/room.ts` escolhe a peça mais próxima quando a garrafa se parte. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): garrafa jogada, caída e baleada, a água sai ao lado dela (a ~6 cm): [garrafa e poça](/home/miyazaki/Documents/personal/bugs-prints/J-garrafa-baleada-depois-de-cair-o-liquido-onde-ela-esta.png).
+- [ ] ⏳ A água espalhada fica ridícula (poça enorme, sem forma de líquido). Pista: o `minFilm` de 1 mm em `packages/game-fluids/src/stains.ts` (água real fica com 3 a 5 mm). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): [poça pequena junto da garrafa](/home/miyazaki/Documents/personal/bugs-prints/J-garrafa-baleada-depois-de-cair-o-liquido-onde-ela-esta.png).
 - [ ] ⏳ Alguns fluidos têm formato redondo e reto e flutuam no ar.
 
 ### 9.5 Causas já achadas (levantamento de 2026-12-04, main `4d8adef`, nada corrigido)
