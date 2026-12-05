@@ -89,6 +89,12 @@ export interface RoomAvatar {
   armLength?(side: 'R' | 'L'): number
   /** A place on the body that takes a weapon put away (`hip`, `back`): the room answers `ModuleHost.bodySlot` from it. */
   slot?(name: RoomBodySlot): THREE_NS.Object3D
+  /** What the body wears (`PlayerAvatar.outfit` of game-characters-three): a garment is drawn on the parts it covers and rides the bones. */
+  readonly outfit?: {
+    wear(garment: { readonly id: string; readonly slots: readonly ('torso' | 'arms' | 'legs' | 'feet' | 'head' | 'eyes' | 'hands' | 'back')[]; readonly color: number }): void
+    takeOff(id: string): boolean
+    readonly worn: readonly string[]
+  }
   /**
    * Where the body's eyes are after its pose (world space), sampled before `reach`: with it the room draws the body in both views, puts the first-person camera there (pulled back out of
    * walls) and shoots, aims and reaches from there in both views. Without it the room keeps the player's own eye.

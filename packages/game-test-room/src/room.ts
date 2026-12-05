@@ -13,6 +13,7 @@ import { canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, rea
 import { aimHandUse, HAND_USES, handUseForSide, handUseStoops } from '@adatechnology/game-items'
 import { createUseHands, handsHudUses } from './use-hands'
 import { createTracers } from './tracers'
+import { colorOfDrawn, createWornOutfit, type WornGarment } from './worn-outfit'
 import { createEmptyUseHands, createHandItemUse, seatInReachedHand, usedPoseTargets, handUseEffectText, handUsesOf, inEyeFrame, type RoomUsePlayer } from './hand-item-use'
 import { createHandToolEffects } from './hand-tool-use'
 import { createLeafLocks } from './leaf-locks'
@@ -1602,6 +1603,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     action('camera', t('act.camera', { mode: t(`camera.${mode}`) }), { data: { mode, avatar: avatar !== null } })
     fire('camera', mode)
   }
+  const wornOutfit = createWornOutfit(() => avatar, firstPersonArms)
   const setAvatar = (next: RoomAvatar | null): void => {
     if (avatar === next) return
     avatar?.setView?.('third', null)
@@ -1609,6 +1611,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     avatar?.root.removeFromParent()
     avatar = next
     feetPrev = null
+    wornOutfit.redress()
     if (avatar) {
       // the weapon's contact and laser rays leave from the eye, inside the body: they must not stop at the chest
       avatar.root.userData.viewmodel = true
@@ -3270,6 +3273,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /** The entry of a thing that is eaten (its use eats it), or null. */
   const foodOf = (objectId: string | undefined): Entry | null => {
     const entry = objectId ? entryOf(objectId) : undefined
+        wornOutfit.wear({ id: e.so.objectId, itemId: e.so.itemId ?? e.so.objectId, clip: use.clip, color: colorOfDrawn(e.so.root), slots: use.effect.params?.slots as WornGarment['slots'] })
     return entry?.item?.use?.effect?.id === 'consume_nutrition' ? entry : null
   }
 
@@ -4823,6 +4827,18 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       const status = useTool(FIXED_DT, false)
       flush()
       let t0 = 0
+    /** Takes a worn garment off (by its object id or its item id): it leaves the body and lies in front of the player again. False when nothing worn matches. */
+    takeOff(id) {
+      const found = wornOutfit.worn.find((garment) => garment.id === id || garment.itemId === id)
+      if (!found || !wornOutfit.takeOff(found.id)) return false
+      useHands.worn.splice(useHands.worn.indexOf(found.itemId), 1)
+      const [x, , z] = player.position
+      spawn(found.itemId, [x, 0.1, z - 0.7], 0)
+      return true
+    },
+    get worn() {
+      return wornOutfit.worn.map((garment) => garment.itemId)
+    },
       while (t0 < hold) {
         useTool(FIXED_DT, true)
         directStep = true

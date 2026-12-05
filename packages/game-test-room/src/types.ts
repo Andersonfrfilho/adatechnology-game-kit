@@ -228,6 +228,8 @@ export interface RoomFirstPersonArms {
   play?(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): boolean
   /** Where a hand is drawn now, in the space of `root` (the `HandPose` frame): a strike's clip may have it off the tool, and the room seats the tool in it (`HandSeat`). */
   handPose?(side: 'R' | 'L'): { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
+  /** Changes the colours the arms and legs of the view wear (`FirstPersonArms.dress`): a garment put on shows on the sleeve, the trousers, the shoes and the hands. */
+  dress?(colors: { readonly skin?: number | null; readonly sleeve?: number | null; readonly cuff?: number | null; readonly trouser?: number | null; readonly shoe?: number | null }): void
   dispose(): void
 }
 
@@ -556,6 +558,10 @@ export interface TestRoom {
   reload(): void
   /** Play an item use on the held item (`drink`, `pour`...). Returns false when nothing is held or the use does not apply. */
   useItem(useId: string): boolean
+  /** Takes a garment the body wears off (its object id or item id): it comes back as an item lying in front of the player. */
+  takeOff(id: string): boolean
+  /** The item ids of what the body wears, in the order put on. */
+  readonly worn: readonly string[]
   /**
    * Use the current tool once from the camera (tests and scripted demos), as the click does: bare hands punch (or let go of what they hold). `hold` seconds for continuous tools.
    * Answers what the trigger said: `ok` when the tool did something; `drawing` when the draw is not over for the trigger yet (the frame that ends the draw is the trigger's
