@@ -46,8 +46,8 @@ export function installFurnitureTypeTable(K: Kernel, _shared: Shared): void {
     // yard
     mine('bbq_grill', FURNITURE.bbq_grill); mine('clothesline', FURNITURE.clothesline); mine('water_tank', FURNITURE.water_tank); mine('doghouse', FURNITURE.doghouse); mine('gas_cylinder', FURNITURE.gas_cylinder); mine('cooking_gas_cylinder', FURNITURE.cooking_gas_cylinder); mine('gas_shelter', FURNITURE.gas_shelter); mine('gas_hose', FURNITURE.gas_hose); mine('outdoor_bin', FURNITURE.outdoor_bin); mine('outdoor_pot', FURNITURE.outdoor_pot);
     mine('planter_bed', FURNITURE.planter_bed); mine('planter_bed_small', FURNITURE.planter_bed); mine('tree_small', (M, A) => FURNITURE.tree(M, A, {})); mine('tree_large', (M, A) => FURNITURE.tree(M, A, { lowCrown: true })); mine('shrub', (M, A) => FURNITURE.tree(M, A, { shrub: true }));
-    mine('fountain', FURNITURE.fountain); mine('outbuilding', FURNITURE.outbuilding); mine('motorcycle', FURNITURE.motorcycle); mine('dumpster', FURNITURE.dumpster); mine('bicycle', FURNITURE.bicycle); mine('shopping_cart', FURNITURE.cart);
-    alias('car', 'garage_car'); alias('car_small', 'garage_car'); alias('pool_large', 'pool'); alias('pool_small', 'pool'); alias('pool_medium', 'pool');
+    mine('fountain', FURNITURE.fountain); mine('dumpster', FURNITURE.dumpster); mine('shopping_cart', FURNITURE.cart);
+    alias('pool_large', 'pool'); alias('pool_small', 'pool'); alias('pool_medium', 'pool');
     alias('breakfast_bar', 'breakfast_bar'); alias('gourmet_counter_small', 'gourmet_counter'); alias('window_boards', 'window_boards'); alias('closet_wardrobe', 'closet'); T.closet_wardrobe = { f: B.closet || FURNITURE.wardrobe, fountain: 'moveis3d (alias de closet)' };
     extraTypes(T, props);
     return T;

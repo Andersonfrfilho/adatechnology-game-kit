@@ -10,7 +10,7 @@ import { createDestructionRenderer } from '@adatechnology/game-destruction-three
 import { describe, expect, it } from 'vitest'
 
 import { furnitureSpec } from '../../src'
-import { PLAN_FURNITURE_WITHOUT_PIECE } from '../../src/testing'
+import { OTHER_DOMAIN_FURNITURE, PLAN_FURNITURE_WITHOUT_PIECE } from '../../src/testing'
 import { floatingObjects } from '../helpers/broken-checks'
 import { fakeDocument } from '../helpers/fake-document'
 import { physicsOption } from '../setup-physics'
@@ -34,6 +34,7 @@ const breakPart = (world: ReturnType<typeof createDestruction>, id: string, part
 const METALS = /steel|iron|alumin|metal|brass|copper/
 // o que a planta declara sem peça solta (a escada é parte da planta) não entra
 const types = defaultFurnitureCatalog()
+  .filter((entry) => !(((entry as { category?: string }).category ?? '') in OTHER_DOMAIN_FURNITURE))
   .map((entry) => entry.type)
   .filter((type) => !(type in PLAN_FURNITURE_WITHOUT_PIECE))
 

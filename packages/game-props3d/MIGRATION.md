@@ -183,7 +183,6 @@ Group ids (data ids):
 | `escorregador` | `slide` | `quintal` -> `yard` | Escorregador | Slide |
 | `balanco` | `swing` | `quintal` -> `yard` | Balanço | Swing |
 | `churrasqueira_simples` | `bbq_simple` | `quintal` -> `yard` | Churrasqueira simples | Simple barbecue |
-| `carro_garagem` | `garage_car` | `quintal` -> `yard` | Carro | Car |
 | `tabuas_janela` | `window_boards` | `estado` -> `house_state` | Tábuas na janela | Boards on the window |
 | `barricada` | `barricade` | `estado` -> `house_state` | Barricada | Barricade |
 | `sacos_areia` | `sandbags` | `estado` -> `house_state` | Sacos de areia | Sandbags |

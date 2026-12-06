@@ -225,8 +225,6 @@ export function installFurnitureBuilders(K: Kernel, shared: Shared): void {
       const n = o.shrub ? 3 : 4; for (let k = 0; k < n; k++) { const a = k * 2.4, r = o.shrub ? w * 0.18 : w * 0.2; lc('plant', Math.cos(a) * r, th * (o.shrub ? 0.2 : 0.9) + k * (h - th) / n * 0.5, Math.sin(a) * r, w * (o.shrub ? 0.3 : 0.32), (h - th) * (o.shrub ? 1.2 : 0.55), sh(v, 0.8 + rnd() * 0.4), 0, 0, 'sphere'); }
     },
     fountain(M, A) { const { b: lb, c: lc } = kk(M, A), w = M.w; lc('plain', 0, 0, 0, w / 2, 0.45, 0xc8c4b8); lc('water', 0, 0.4, 0, w / 2 - 0.1, 0.04, 0x6ab8d8); lc('plain', 0, 0.4, 0, 0.18, 0.55, 0xc8c4b8); lc('plain', 0, 0.9, 0, 0.45, 0.08, 0xc8c4b8); lc('water', 0, 0.97, 0, 0.4, 0.03, 0x6ab8d8); lc('plain', 0, 0.97, 0, 0.08, M.h - 0.97, 0xc8c4b8); },
-    outbuilding(M, A) { const { b: lb } = kk(M, A), w = M.w, d = M.d, h = M.h, c = paletteColor(M, 'facade', 0xd8d0c0); lb('plain', 0, 0, 0, w, h, d, c); lb('plain', 0, h, 0, w + 0.3, 0.12, d + 0.3, paletteColor(M, 'roof', 0x8a5a44)); lb('wood', 0, 0, d / 2 + 0.01, 0.9, 2.0, 0.04, paletteColor(M, 'wood', 0x6a4a30)); lb('glass', w * 0.28, 1.0, d / 2 + 0.01, 0.8, 0.9, 0.02, 0xffffff); },
-    motorcycle(M, A) { const { b: lb, c: lc } = kk(M, A), d = M.d, color = M.color != null ? M.color : 0xa83a34; for (const s of [-1, 1]) lc('plain', 0, 0.3, s * d * 0.34, 0.3, 0.12, 0x1a1a1a, 0, PE); lb('plain', 0, 0.35, 0, 0.18, 0.28, d * 0.5, color); lb('plain', 0, 0.62, -0.1, 0.22, 0.1, 0.6, 0x222222); lb('metal', 0, 0.7, d * 0.28, 0.5, 0.04, 0.04, 0xb0b4b8); },
     dumpster(M, A) { const { b: lb } = kk(M, A), w = M.w, d = M.d, h = M.h, c = M.color != null ? M.color : 0x3a6a8a; lb('metal', 0, 0.12, 0, w, h - 0.12, d, c); lb('metal', 0, h - 0.04, 0, w - 0.2, 0.05, d - 0.2, sh(c, 0.4)); lb('metal', 0, 0, 0, w - 0.3, 0.12, d - 0.2, 0x2a2a2a); },
     pallet(M, A) { const { b: lb } = kk(M, A), w = M.w, d = M.d; for (let k = 0; k < 3; k++) lb('wood', 0, 0.02, (k - 1) * (d / 2 - 0.05), w, 0.1, 0.1, 0x9a7a52); for (let k = 0; k < 6; k++) lb('wood', 0, 0.12, -d / 2 + 0.06 + k * (d - 0.12) / 5, w, 0.025, 0.1, 0xb08a5a); const h = M.h; if (h > 0.4) { lb('plain', 0, 0.15, 0, w - 0.1, h - 0.15, d - 0.1, 0xc8a878); lb('plain', 0, 0.15 + (h - 0.15) / 2, d / 2 - 0.04, w - 0.12, 0.02, 0.01, 0xa88858); } },
     crates(M, A) { // slatted crates open on top; the Visor's scene keeps the team's solid blocks
@@ -237,7 +235,6 @@ export function installFurnitureBuilders(K: Kernel, shared: Shared): void {
         else lb('plain', x, k * 0.35, z, w / nx - 0.03, 0.34, d / nz - 0.03, color, yaw);
       } }
     },
-    bicycle(M, A) { const { b: lb, c: lc } = kk(M, A), d = M.d; for (const s of [-1, 1]) lc('plain', 0, 0.33, s * d * 0.34, 0.33, 0.03, 0x1a1a1a, 0, PE); lb('metal', 0, 0.5, 0, 0.03, 0.03, d * 0.6, M.color != null ? M.color : 0x2a5a9a, 0, -0.3); lb('metal', 0, 0.9, d * 0.3, 0.4, 0.03, 0.03, 0x2a2a2a); },
     cart(M, A) { const { b: lb } = kk(M, A), w = M.w, d = M.d, h = M.h; lb('metal', 0, 0.3, 0, w, 0.03, d, 0xb0b4b8); for (const s of [-1, 1]) lb('metal', s * w / 2, 0.3, 0, 0.02, h - 0.3, d, 0xb0b4b8); lb('metal', 0, 0.3, -d / 2, w, h - 0.3, 0.02, 0xb0b4b8); lb('metal', 0, h - 0.04, d / 2, w, 0.03, 0.03, 0x3a3a3a); },
   };
   const defined: KernelFurnitureBuilders = { FURNITURE };

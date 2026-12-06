@@ -261,11 +261,6 @@
       "triangles": 1056,
       "materials": 3
     },
-    "props3d/garage_car": {
-      "draws": 6,
-      "triangles": 672,
-      "materials": 3
-    },
     "props3d/window_boards": {
       "draws": 4,
       "triangles": 756,

@@ -44,7 +44,6 @@ export const TYPE_DEFS = [
   T('slide', false, 0.8, 2.6, 1.5, 0, true, 'yard'),
   T('swing', false, 2.2, 1.7, 2.2, 0, true, 'yard'),
   T('bbq_simple', false, 0.9, 0.6, 1.0, 0, true, 'yard'),
-  T('garage_car', false, 1.8, 4.2, 1.45, 0, true, 'yard'),
   T('window_boards', true, 1.2, 0.06, 1.15, 1.0, false, 'house_state'),
   T('barricade', true, 1.5, 0.7, 1.8, 0, true, 'house_state'),
   T('sandbags', false, 1.6, 0.5, 0.6, 0, true, 'house_state'),
