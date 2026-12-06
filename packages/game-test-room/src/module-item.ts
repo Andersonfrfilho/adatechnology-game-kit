@@ -13,7 +13,10 @@ export function roomItemOf(item: TestableItem, group: string): TestRoomItem {
     build: (T) => item.build(T) as THREE_NS.Object3D,
     spec: item.spec as TestRoomItem['spec'],
     movable: item.movable,
-    pushable: item.pushable,
+    // read live: an item that knows it stands free on the floor only once drawn (what fixes a piece is drawn)
+    get pushable() {
+      return item.pushable
+    },
     slow: item.slow,
     fluid: item.fluid,
     seal: item.seal,
