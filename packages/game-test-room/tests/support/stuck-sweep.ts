@@ -71,6 +71,8 @@ export function moveFrom(room: TestRoom, from: Vec3, move: number): { end: Vec3;
   const angle = ((move % WAYS) / WAYS) * Math.PI * 2
   const aside = ASIDE[Math.floor(move / WAYS)] ?? 0
   const at: Vec3 = [from[0] + Math.cos(angle) * aside, from[1], from[2] + Math.sin(angle) * aside]
+  // E at a bed or a chair of the move before sat or laid the body down: the player gets up first (an exit with no room stays seated, and the spot stuck)
+  if (room.seat) room.stand()
   const eye: Vec3 = [at[0], at[1] + 1.7, at[2]]
   room.look(eye, [at[0] + Math.sin(angle) * 10, eye[1], at[2] - Math.cos(angle) * 10])
   for (let i = 0; i < 4; i++) room.update(STEP, { live: true })
@@ -157,8 +159,15 @@ export function sweepRegion(room: TestRoom, physics: LedgeWorld, region: Region,
       while (!freed(i) && (tried[i] as number) < MOVES) {
         const { end, how } = moveFrom(room, spots[i] as Vec3, tried[i] as number)
         tried[i] = (tried[i] as number) + 1
-        const j = spotOf(end)
-        if (j === i || j === -2) continue
+        let j = spotOf(end)
+        if (j === i) continue
+        // ended where the grid has no spot (beside a piece, up on one): a place of its own, swept as the others
+        if (j === -2) {
+          j = spots.push(end) - 1
+          reached.push(new Set<number>())
+          tried.push(0)
+          order.push(j)
+        }
         reached[i]?.add(j)
         by[how]++
       }
