@@ -44,6 +44,8 @@ export function createVehicleClips(model: VehicleModel, vis: VehicleVisuals | nu
     })
   }
   pair('doors', doors, 'door')
+  // each door also opens alone: a clip that moves several parts is one leaf to the hand (a drawer's front, pull and box), and the doors of a car are not
+  for (const [id, pose] of Object.entries(doors)) pair(id, { [id]: pose }, 'door')
   pair('hood', hood, 'hood')
   pair('trunk', lid, 'trunk')
   return clips
