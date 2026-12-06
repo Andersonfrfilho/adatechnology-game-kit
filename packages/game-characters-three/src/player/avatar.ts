@@ -29,6 +29,7 @@ import type { PoseTargets, RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
 import { ARM_REACH, createArmReach, type ReachView } from './arm-reach'
 import { createHandWater, palmFrameOf } from './hand-water'
+import { createFingerWrap, type WrapFinger, type WrapHand } from './finger-wrap'
 import { closeTrunk } from './close-trunk'
 import { createEyeClip } from './eye-clip'
 import { neckBendFor, trunkBowFor } from './gaze-nod'
@@ -273,6 +274,11 @@ export type PlayerAvatar = {
   reach(targets: HandTargets | null, view?: ReachView | null): void
   /** Where the hand is after `update` and `reach` (world space, `HandPose`): on its target, or as far as the arm took it, or where a strike's clip has it; null for a hand the last `reach` asked nothing of. */
   reached(side: 'R' | 'L'): HandPose | null
+  /**
+   * Closes the fingers of a hand `reach` brought to a thing on that thing as drawn (`held`, world space, already put in the hand): each finger until it touches its surface
+   * (`createFingerWrap`). Null, or a hand `reach` asked nothing of, leaves the fingers as `reach` closed them. Call it after the thing was seated in the hand.
+   */
+  grasp(side: 'R' | 'L', held: THREE_NS.Object3D | null): void
   /** The foam bubbles drawn now on each surface (`AvatarUpdate.foam`). */
   foam(): Readonly<Record<BodyFoamSurface, number>>
   /** How full the water drawn now in the cupped hands is, 0..1 (`HandTargets.water` of the last `reach`). */
@@ -406,6 +412,24 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     closeFingers(hand, grip)
     hand.hg.rotation.x = wristX
   }
+
+  /** How far past its open turn a thumb may close round a thing it holds (radians): the grip's own 0.25 at a full closure leaves it standing off a bottle. */
+  const THUMB_WRAP = 1.1
+  /** How far it may open back off a broad thing lying in the palm (a block of cheese), of `THUMB_WRAP`: it lies on the thing's face beside the palm. */
+  const THUMB_OPENS = 2
+  const fingerWrap = createFingerWrap(THREE)
+  const wrapOf = new Map<ThirdPersonHand, WrapHand>()
+  const wrapHandOf = (hand: ThirdPersonHand): WrapHand => {
+    const known = wrapOf.get(hand)
+    if (known) return known
+    const fingers: WrapFinger[] = [0, 1, 2, 3].map((f) => ({ joints: [hand.fingers[f * 2]!, hand.fingers[f * 2 + 1]!], rest: [0, 0], full: [-hand.side * FULL_GRIP * 0.9, -hand.side * FULL_GRIP * 1.1] }))
+    if (hand.th) fingers.push({ joints: [hand.th], rest: [-hand.side * 0.32], full: [-hand.side * (0.32 + THUMB_WRAP)], opens: -THUMB_OPENS })
+    const made = { hand: hand.hg, fingers }
+    wrapOf.set(hand, made)
+    return made
+  }
+  /** The closure `reach` asked of each hand this frame (`HandTargets.grip`), for `grasp`. */
+  const askedGrip: { R: number | null; L: number | null } = { R: null, L: null }
 
   /** The closure `update` gave each hand this frame, which `reach` raises for a hand that holds something. */
   const gripNow = new Map<ThirdPersonHand, number>()
@@ -1122,6 +1146,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       handWater.update(targets?.water)
       asked.R = !!targets?.R
       asked.L = !!targets?.L
+      askedGrip.R = targets?.R ? (targets.grip ?? 1) : null
+      askedGrip.L = targets?.L ? (targets.gripL ?? targets.grip ?? 1) : null
       // a clip that drives the arms (a punch) keeps them; one that leaves them (`body`: a shovel's dig) lets the hands stay on the tool
       if ((run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return
       root.updateMatrixWorld(true)
@@ -1143,6 +1169,12 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         hand.fingers[0]!.rotation.z = -hand.side * k * 0.9
         hand.fingers[1]!.rotation.z = -hand.side * k * 1.1
       }
+    },
+    grasp(side, held) {
+      const grip = askedGrip[side]
+      const hand = hands.find((each) => (each.side < 0 ? 'R' : 'L') === side)
+      if (!held || grip === null || !hand || (run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return
+      fingerWrap.wrap(wrapHandOf(hand), held, grip)
     },
     foam: () => bodyFoam.shown(),
     handWater: () => handWater.shown(),

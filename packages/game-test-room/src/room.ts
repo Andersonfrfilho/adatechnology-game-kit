@@ -1574,9 +1574,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch, foam: roomItems.bodyFoam() })
     // a strike's clip carries the drawn hand (a punch with brass knuckles): the tool goes with it; read after the arms are drawn, never the last frame's hand
     if (lastHand.stance === 'hold') reseat(lastHand.targets, lent.drawnHand(firstPersonArms, 'R'))
-    if (heldHands.hand === 'R' || heldHands.hand === 'L') seatUsedItem(lent.drawnHand(firstPersonArms, heldHands.hand))
-    const drawnOff = offHand.piece && offHand.hand && !useHands.other() ? lent.drawnHand(firstPersonArms, offHand.hand) : null
-    if (drawnOff) offHand.seat(drawnOff)
+    if (heldHands.hand === 'R' || heldHands.hand === 'L') seatUsedItem(lent.drawnHand(firstPersonArms, heldHands.hand), null)
+    seatOff(offHand.piece && offHand.hand && !useHands.other() ? lent.drawnHand(firstPersonArms, offHand.hand) : null, null)
     firstPersonArms.root.traverse((node) => node.layers.set(FIRST_PERSON_LAYER))
   }
   const setCameraMode = (mode: CameraMode): void => {
@@ -1720,20 +1719,21 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     avatar.reach(targets, reachView)
     // in third person the body's hands are the ones seen: the tool rigid in a hand the arm could not bring all the way goes with it, and the hands come to it again
     if (cameraMode === 'third' && avatar.reached && reseat(targets, avatar.reached('R'))) avatar.reach(lastHand.targets, reachView)
-    if ((cameraMode === 'third' || !firstPersonArms) && (heldHands.hand === 'R' || heldHands.hand === 'L')) seatUsedItem(avatar.reached?.(heldHands.hand) ?? null)
-    const reachedOff = (cameraMode === 'third' || !firstPersonArms) && offHand.hand && !useHands.other() ? avatar.reached?.(offHand.hand) : undefined
-    if (reachedOff) offHand.seat(reachedOff)
+    if ((cameraMode === 'third' || !firstPersonArms) && (heldHands.hand === 'R' || heldHands.hand === 'L')) seatUsedItem(avatar.reached?.(heldHands.hand) ?? null, avatar)
+    seatOff((cameraMode === 'third' || !firstPersonArms) && offHand.hand && !useHands.other() ? avatar.reached?.(offHand.hand) : null, avatar)
   }
   /** Tells the module where the drawn right hand is when its tool is what the hands hold, and takes its targets read again when the tool moved with the hand: true when they were. */
   const seated: { R: HandPose | null } = { R: null }
-  /** The thing in the hand (carried or used) rides the hand as drawn, in its grip: the arm may not take the hand where the carry or the use's pose asks. */
+  /** The thing in the hand (carried or used) rides the hand as drawn, in its grip (the arm may not take the hand where the carry or the use's pose asks), and the fingers of the body's hand that drew it (`by`, null for the first-person arms) close on it. */
   const keptLocal = new THREE.Vector3()
-  const seatUsedItem = (reached: HandPose | null): void => {
+  const seatUsedItem = (reached: HandPose | null, by: Pick<RoomAvatar, 'grasp'> | null): void => {
     if (!reached || !heldPiece || !heldHands.grip || twisting) return
     const using = useHands.work() !== null
     if (using ? !useHands.inView() : !heldHands.item) return
     seatInReachedHand(heldPiece.root, keptLocal.copy(heldLocal).multiplyScalar(useHands.work()?.kept ?? 1), reached, heldHands.grip)
+    if (heldHands.hand === 'R' || heldHands.hand === 'L') by?.grasp?.(heldHands.hand, heldPiece.root)
   }
+  const seatOff = (reached: HandPose | null | undefined, by: Pick<RoomAvatar, 'grasp'> | null): void => void (reached && (offHand.seat(reached), offHand.hand && by?.grasp?.(offHand.hand, offHand.piece?.root ?? null)))
   const reseat = (targets: HandTargets | null, right: HandPose | null): boolean => {
     seated.R = right
     const again = !targets || push.active || heldPiece || useItemPlayer || doors.handTargets() ? undefined : lent.reseat(seated)

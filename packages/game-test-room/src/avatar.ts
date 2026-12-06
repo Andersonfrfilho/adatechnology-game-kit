@@ -127,6 +127,11 @@ export interface RoomAvatar {
    * for a hand `reach` was not asked to bring. The room tells the module (`HandSeat`), so the tool rigid in that hand goes with it.
    */
   reached?(side: 'R' | 'L'): HandPose | null
+  /**
+   * Closes the fingers of a hand on the thing the room seated in it (`held`, world space): each finger until it touches the drawn surface. The room calls it after it seats a held
+   * thing in the hand `reached` answered, in both views; null leaves the fingers as `reach` closed them. An avatar without it keeps the closure of `HandTargets.grip`.
+   */
+  grasp?(side: 'R' | 'L', held: THREE_NS.Object3D | null): void
 }
 
 /** The first-person view the body's hands keep to: the camera, and the room's ray (`contact`) so a hand stops before a wall. */
