@@ -57,6 +57,8 @@ const floatingAfterSupportBreaks = (type: string): string => {
   const anchored = new Set(world.anchoredParts(id))
   const supports = parts.filter((part) => anchored.has(part.id) || (part.position?.[1] ?? 0) - halfHeight(part) < 0.03)
   const broken = supports.filter((part) => breakPart(world, id, part))
+  // nada no chão e nada preso à parede: o móvel fica parado no ar só porque nada o tirou do lugar (o ar-condicionado de parede, que saía fixo sem peça presa)
+  if (supports.length === 0) return 'nada o sustenta: nenhuma peça no chão nem presa à parede'
   // aço e ferro aguentam a pancada no mundo real: o que só se apoia em metal fica em pé, e isso não é defeito
   if (broken.length === 0 && supports.every((part) => METALS.test(part.material ?? ''))) return ''
   if (broken.length === 0) return `nada do que o sustenta quebra (${supports.map((part) => `${part.id}:${part.material ?? '?'}`).join(', ') || 'sem apoio'})`
