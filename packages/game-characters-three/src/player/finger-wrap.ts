@@ -50,7 +50,7 @@ const nearestOnSegment = (THREE: Three) => {
 }
 
 /** The capsules of a finger's drawing (its cylinders, axis and radius) and the balls of its tips, in their own node's frame: read once from the geometry. */
-type Capsule = { readonly node: THREE_NS.Object3D; readonly a: THREE_NS.Vector3; readonly b: THREE_NS.Vector3; readonly radius: number }
+type Capsule = { readonly node: THREE_NS.Object3D; readonly a: THREE_NS.Vector3; readonly b: THREE_NS.Vector3; readonly radius: number; readonly joint: number }
 
 const capsulesOf = (THREE: Three, finger: WrapFinger): Capsule[] => {
   const out: Capsule[] = []
@@ -67,10 +67,10 @@ const capsulesOf = (THREE: Three, finger: WrapFinger): Capsule[] => {
         const radius = Math.min(radiusTop, radiusBottom)
         // the root of a finger is in the palm, and the palm lies on the thing: only what the joint swings counts, from a knuckle's breadth past the root
         const root = j === 0 ? Math.min(FINGER_WRAP.root * radius, (box.max.y - box.min.y) / 2) : 0
-        out.push({ node: child, a: new THREE.Vector3(x, box.max.y - root, z), b: new THREE.Vector3(x, box.min.y, z), radius })
+        out.push({ node: child, a: new THREE.Vector3(x, box.max.y - root, z), b: new THREE.Vector3(x, box.min.y, z), radius, joint: j })
       } else if (geometry.type === 'SphereGeometry') {
         const centre = box.getCenter(new THREE.Vector3())
-        out.push({ node: child, a: centre, b: centre.clone(), radius: (geometry as THREE_NS.SphereGeometry).parameters.radius })
+        out.push({ node: child, a: centre, b: centre.clone(), radius: (geometry as THREE_NS.SphereGeometry).parameters.radius, joint: j })
       }
     }
   })
@@ -122,17 +122,19 @@ export function createFingerWrap(THREE: Three): FingerWrap {
   const fromHand = new THREE.Matrix4()
   const relative = new THREE.Matrix4()
   const handInverse = new THREE.Matrix4()
-  type Kept = { held: THREE_NS.Object3D; relative: THREE_NS.Matrix4; closures: number[]; capsules: Capsule[][] }
+  type Kept = { held: THREE_NS.Object3D; relative: THREE_NS.Matrix4; closures: number[][]; capsules: Capsule[][] }
   const kept = new WeakMap<WrapHand, Kept>()
 
-  const set = (finger: WrapFinger, k: number): void => {
+  /** Turns the finger's joints from `first` on to the closure `k`, the ones before it left as they are. */
+  const set = (finger: WrapFinger, k: number, first = 0): void => {
     finger.joints.forEach((joint, i) => {
-      joint.rotation.z = (finger.rest[i] ?? 0) + ((finger.full[i] ?? 0) - (finger.rest[i] ?? 0)) * k
+      if (i >= first) joint.rotation.z = (finger.rest[i] ?? 0) + ((finger.full[i] ?? 0) - (finger.rest[i] ?? 0)) * k
     })
   }
-  /** Whether the finger, as turned now, comes within its skin of a triangle (hand frame). */
-  const touches = (_hand: THREE_NS.Object3D, capsules: Capsule[], triangles: Float32Array): boolean => {
+  /** Whether the finger, as turned now, comes within its skin of a triangle (hand frame): its bones from the joint `first` on. */
+  const touches = (_hand: THREE_NS.Object3D, capsules: Capsule[], triangles: Float32Array, first = 0): boolean => {
     for (const capsule of capsules) {
+      if (capsule.joint < first) continue
       capsule.node.updateWorldMatrix(true, false)
       fromHand.multiplyMatrices(handInverse, capsule.node.matrixWorld)
       const scale = Math.cbrt(Math.abs(fromHand.determinant())) || 1
@@ -163,22 +165,21 @@ export function createFingerWrap(THREE: Three): FingerWrap {
     return false
   }
   /**
-   * How far (0 to 1) the finger closes before it touches: stepped from its most open, then halved between the last free turn and the first touch. A finger that meets nothing, or
-   * is in the thing even at its most open (a thin thing across the hand: no turn of it frees it), closes all the way.
+   * How far (0 to 1) the finger's joints from `first` on close, from `from`, before those bones touch: stepped, then halved between the last free turn and the first touch. A finger
+   * that meets nothing, or is in the thing even at its most open (a thin thing across the hand: no turn of it frees it), closes all the way.
    */
-  const closureOf = (hand: THREE_NS.Object3D, finger: WrapFinger, capsules: Capsule[], triangles: Float32Array): number => {
-    const from = finger.opens ?? 0
-    set(finger, from)
-    if (touches(hand, capsules, triangles)) return 1
+  const closureOf = (hand: THREE_NS.Object3D, finger: WrapFinger, capsules: Capsule[], triangles: Float32Array, first = 0, from = finger.opens ?? 0): number => {
+    set(finger, from, first)
+    if (touches(hand, capsules, triangles, first)) return first === 0 ? 1 : from
     let free: number = from
     for (let k: number = from + FINGER_WRAP.step; free < 1; k = Math.min(1, k + FINGER_WRAP.step)) {
-      set(finger, k)
-      if (touches(hand, capsules, triangles)) {
+      set(finger, k, first)
+      if (touches(hand, capsules, triangles, first)) {
         let hit: number = k
         for (let i = 0; i < FINGER_WRAP.refine; i++) {
           const middle = (free + hit) / 2
-          set(finger, middle)
-          if (touches(hand, capsules, triangles)) hit = middle
+          set(finger, middle, first)
+          if (touches(hand, capsules, triangles, first)) hit = middle
           else free = middle
         }
         return free
@@ -187,6 +188,22 @@ export function createFingerWrap(THREE: Three): FingerWrap {
     }
     return 1
   }
+  /**
+   * Each joint's closure: the whole finger closes until it touches; when what touched is only its first bone (lying on a broad face whose edge it passes), that bone stays and the
+   * bones past it go on closing round the edge until they touch too (checklist §10.8: on the cheese the fingers lay straight on the face and stuck out past its edge).
+   */
+  const closuresOf = (hand: THREE_NS.Object3D, finger: WrapFinger, capsules: Capsule[], triangles: Float32Array): number[] => {
+    const whole = closureOf(hand, finger, capsules, triangles)
+    const all = finger.joints.map(() => whole)
+    if (whole >= 1 || finger.joints.length < 2) return all
+    set(finger, Math.min(1, whole + FINGER_WRAP.step))
+    if (touches(hand, capsules, triangles, 1)) return all
+    set(finger, whole)
+    const rest = closureOf(hand, finger, capsules, triangles, 1, whole)
+    return all.map((k, i) => (i === 0 ? k : rest))
+  }
+  /** Turns each joint of the finger to its closure, scaled by `share`. */
+  const setEach = (finger: WrapFinger, closures: readonly number[], share: number): void => closures.forEach((k, i) => set(finger, share * k, i))
 
   return {
     wrap(hand, held, closure) {
@@ -200,15 +217,15 @@ export function createFingerWrap(THREE: Three): FingerWrap {
       const was = kept.get(hand)
       const sameAs = (other: THREE_NS.Matrix4): boolean => other.elements.every((value, i) => Math.abs(value - relative.elements[i]!) < FINGER_WRAP.moved)
       if (was && was.held === held && sameAs(was.relative)) {
-        hand.fingers.forEach((finger, i) => set(finger, share * was.closures[i]!))
+        hand.fingers.forEach((finger, i) => setEach(finger, was.closures[i]!, share))
         return
       }
       const triangles = trianglesNear(THREE, held, hand.hand)
       const capsules = was?.capsules ?? hand.fingers.map((finger) => capsulesOf(THREE, finger))
       // the solve is of where the thing lies only: each finger is tried up to its full closure, and the frame's share scales it after
-      const closures = hand.fingers.map((finger, i) => closureOf(hand.hand, finger, capsules[i]!, triangles))
+      const closures = hand.fingers.map((finger, i) => closuresOf(hand.hand, finger, capsules[i]!, triangles))
       kept.set(hand, { held, relative: relative.clone(), closures, capsules })
-      hand.fingers.forEach((finger, i) => set(finger, share * closures[i]!))
+      hand.fingers.forEach((finger, i) => setEach(finger, closures[i]!, share))
     },
   }
 }

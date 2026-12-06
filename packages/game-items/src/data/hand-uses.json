@@ -509,9 +509,10 @@
   },
   {
     "id": "apply_dressing",
-    "body": "two_hands",
+    "body": "body",
+    "between": "body",
     "duration": 3.2,
-    "note": "the dressing laid on the other forearm and wound round it twice",
+    "note": "the dressing laid on the other forearm, held out across the front under it (game-player forearmUnder), and wound round it twice; the keys turn the hand from palms together (PALMS_HAND) as lather_body's over the forearm, so the palm and the dressing face the forearm",
     "keys": [
       {
         "t": 0,
@@ -529,69 +530,74 @@
       {
         "t": 0.5,
         "position": [
-          -0.06,
-          -0.12,
-          -0.3
+          0.03,
+          -0.38,
+          -0.1
         ],
         "rotation": [
           0,
-          0,
-          1.2
-        ]
+          0.78,
+          1.57
+        ],
+        "surface": "arms"
       },
       {
         "t": 1.0,
         "position": [
-          -0.1,
-          -0.15,
-          -0.28
+          0.1,
+          -0.37,
+          -0.12
         ],
         "rotation": [
-          0.4,
           0,
-          1.4
+          0.78,
+          1.57
         ],
-        "action": "apply"
+        "action": "apply",
+        "surface": "arms"
       },
       {
         "t": 1.5,
         "position": [
-          -0.02,
-          -0.1,
-          -0.32
+          0.03,
+          -0.38,
+          -0.1
         ],
         "rotation": [
           0,
-          0,
-          1.2
-        ]
+          0.78,
+          1.57
+        ],
+        "surface": "arms"
       },
       {
         "t": 2.0,
         "position": [
-          -0.1,
-          -0.15,
-          -0.28
+          0.1,
+          -0.37,
+          -0.12
         ],
         "rotation": [
-          0.4,
           0,
-          1.4
+          0.78,
+          1.57
         ],
-        "action": "apply"
+        "action": "apply",
+        "surface": "arms"
       },
       {
         "t": 2.6,
         "position": [
-          -0.06,
-          -0.12,
-          -0.3
+          0.03,
+          -0.38,
+          -0.1
         ],
         "rotation": [
           0,
-          0,
-          1.2
-        ]
+          0.78,
+          1.57
+        ],
+        "surface": "arms"
       },
       {
         "t": 3.2,
@@ -2631,7 +2637,7 @@
     "id": "read",
     "body": "two_hands",
     "duration": 4.2,
-    "note": "the paper, the book or the map raised in both hands before the eyes, tipped toward them, read (the eyes go down the page), and lowered",
+    "note": "the paper, the book or the map raised in both hands, held by its two side edges (game-player `edgeGripOf`), up before the eyes and turned to them, read (the eyes go down the page), and lowered",
     "keys": [
       {
         "t": 0,
@@ -2650,11 +2656,11 @@
         "t": 0.6,
         "position": [
           0.0,
-          -0.08,
-          -0.36
+          -0.03,
+          -0.3
         ],
         "rotation": [
-          0.95,
+          1.45,
           0,
           0
         ]
@@ -2663,11 +2669,11 @@
         "t": 1.2,
         "position": [
           0.0,
-          -0.09,
-          -0.36
+          -0.035,
+          -0.3
         ],
         "rotation": [
-          0.95,
+          1.45,
           0,
           0
         ],
@@ -2677,11 +2683,11 @@
         "t": 2.4,
         "position": [
           0.0,
-          -0.12,
-          -0.36
+          -0.05,
+          -0.3
         ],
         "rotation": [
-          0.9,
+          1.4,
           0,
           0
         ]
@@ -2690,11 +2696,11 @@
         "t": 3.4,
         "position": [
           0.0,
-          -0.12,
-          -0.36
+          -0.05,
+          -0.3
         ],
         "rotation": [
-          0.9,
+          1.4,
           0,
           0
         ]

@@ -120,7 +120,7 @@ import { vehicleLeafKey } from './vehicle-leaf-key'
 import { weaponMenuGroups } from './tool-menu-groups'
 import type { BurningStain, Entry, FireZone } from './room-entry'
 import { FIXED_DT, TOOL_MENU_KEY_LABELS, MASS_SYNC_KG, WATER_DENSITY_KG_M3, NO_STATE_PIECE_KG, LITERS_PER_CUBIC_METRE, HOLDER_EDGE, HOLDER_TOP_DROP, LEFT_HAND_KEY, OFF_HAND_SEED, DEFAULT_PARTICLE_LIMIT, BATCH_MIN_MESHES, UNBATCHED_OWNERS, SHOT_REACH, LOAD_EVERY, RESTING_GAP, PLAYER_FOOTPRINT, RESTING_SPEED, GRAVITY_EARTH, SHOVE_SPEED, METRICS_INTERVAL_S, MAX_STRIDE_SPEED } from './room-constants'
-import type { AnimationInfo, ItemSize, ModuleReport, RoomMetricId, ScenarioContext, ScenarioReport, SpawnedObject, TestRoom, TestRoomItem, TestRoomOptions, TestRoomScenario, UseStatus } from './types'
+import type { AnimationInfo, ItemSize, ModuleReport, RoomFirstPersonArms, RoomMetricId, ScenarioContext, ScenarioReport, SpawnedObject, TestRoom, TestRoomItem, TestRoomOptions, TestRoomScenario, UseStatus } from './types'
 
 type Vars = Record<string, string | number>
 
@@ -1624,8 +1624,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch, foam: roomItems.bodyFoam() })
     // a strike's clip carries the drawn hand (a punch with brass knuckles): the tool goes with it; read after the arms are drawn, never the last frame's hand
     if (lastHand.stance === 'hold') reseat(lastHand.targets, lent.drawnHand(firstPersonArms, 'R'))
-    if (heldHands.hand === 'R' || heldHands.hand === 'L') seatUsedItem(lent.drawnHand(firstPersonArms, heldHands.hand), null)
-    seatOff(offHand.piece && offHand.hand && !useHands.other() ? lent.drawnHand(firstPersonArms, offHand.hand) : null, null)
+    if (heldHands.hand === 'R' || heldHands.hand === 'L') seatUsedItem(lent.drawnHand(firstPersonArms, heldHands.hand), firstPersonArms)
+    seatOff(offHand.piece && offHand.hand ? lent.drawnHand(firstPersonArms, offHand.hand) : null, firstPersonArms)
     firstPersonArms.root.traverse((node) => node.layers.set(FIRST_PERSON_LAYER))
   }
   const setCameraMode = (mode: CameraMode): void => {
@@ -1776,20 +1776,20 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // in third person the body's hands are the ones seen: the tool rigid in a hand the arm could not bring all the way goes with it, and the hands come to it again
     if (cameraMode === 'third' && avatar.reached && reseat(targets, avatar.reached('R'))) avatar.reach(lastHand.targets, reachView)
     if ((cameraMode === 'third' || !firstPersonArms) && (heldHands.hand === 'R' || heldHands.hand === 'L')) seatUsedItem(avatar.reached?.(heldHands.hand) ?? null, avatar)
-    seatOff((cameraMode === 'third' || !firstPersonArms) && offHand.hand && !useHands.other() ? avatar.reached?.(offHand.hand) : null, avatar)
+    seatOff((cameraMode === 'third' || !firstPersonArms) && offHand.hand ? avatar.reached?.(offHand.hand) : null, avatar)
   }
   /** Tells the module where the drawn right hand is when its tool is what the hands hold, and takes its targets read again when the tool moved with the hand: true when they were. */
   const seated: { R: HandPose | null } = { R: null }
-  /** The thing in the hand (carried or used) rides the hand as drawn, in its grip (the arm may not take the hand where the carry or the use's pose asks), and the fingers of the body's hand that drew it (`by`, null for the first-person arms) close on it. */
+  /** The thing in the hand (carried or used) rides the hand as drawn, in its grip (the arm may not take the hand where the carry or the use's pose asks), and the fingers of the hand that drew it (`by`, the body or the first-person arms) close on it (both hands' fingers for a thing held by its two edges). */
   const keptLocal = new THREE.Vector3()
-  const seatUsedItem = (reached: HandPose | null, by: Pick<RoomAvatar, 'grasp'> | null): void => {
+  const seatUsedItem = (reached: HandPose | null, by: Pick<RoomAvatar, 'grasp'> | RoomFirstPersonArms | null): void => {
     if (!reached || !heldPiece || !heldHands.grip || twisting) return
     const using = useHands.work() !== null
     if (using ? !useHands.inView() : !heldHands.item) return
     seatInReachedHand(heldPiece.root, keptLocal.copy(heldLocal).multiplyScalar(useHands.work()?.kept ?? 1), reached, heldHands.grip)
-    if (heldHands.hand === 'R' || heldHands.hand === 'L') by?.grasp?.(heldHands.hand, heldPiece.root)
+    for (const side of ['R', 'L'] as const) if (side === heldHands.hand || (useHands.work()?.byEdges && (heldHands.hand === 'R' || heldHands.hand === 'L'))) by?.grasp?.(side, heldPiece.root)
   }
-  const seatOff = (reached: HandPose | null | undefined, by: Pick<RoomAvatar, 'grasp'> | null): void => void (reached && (offHand.seat(reached), offHand.hand && by?.grasp?.(offHand.hand, offHand.piece?.root ?? null)))
+  const seatOff = (reached: HandPose | null | undefined, by: Pick<RoomAvatar, 'grasp'> | RoomFirstPersonArms | null): void => void (reached && (offHand.seat(reached), offHand.hand && by?.grasp?.(offHand.hand, offHand.piece?.root ?? null)))
   const reseat = (targets: HandTargets | null, right: HandPose | null): boolean => {
     seated.R = right
     const again = !targets || push.active || heldPiece || useItemPlayer || doors.handTargets() ? undefined : lent.reseat(seated)
@@ -3029,7 +3029,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     inHand: () => ({ R: toolId, L: offToolId }), fitted: (hand) => toolOf(hand)?.state.attachments ?? [],
     equip: (hand, weapon) => (hand === 'L' ? setOffTool(weapon) : equip(weapon ?? 'hand')),
     handPose: (hand) => lent.source?.()?.[hand] ?? null,
-    instant: () => !avatar?.shoulder,
+    instant: () => !avatar?.shoulder, byEdges: (): boolean => useHands.work()?.byEdges === true,
     carried: { get: () => carriedTool, set: (carried) => (carriedTool = carried), putDown: () => putDownTool() },
     place: (item) => bagHost.placeBack({ ...item, state: {} }),
     report: (e) => {

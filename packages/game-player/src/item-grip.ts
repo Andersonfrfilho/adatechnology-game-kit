@@ -23,6 +23,8 @@ export const ITEM_GRIP = {
   reaching: 0.15,
   /** How much of a thing's end the lips close over (m, about a lip's thickness): the end that goes into the mouth sticks out of the fist (`HAND_FIST.thumbSide`) by this much at least. */
   lips: 0.01,
+  /** A thing is a flat block, its broad face lying on the palm (a wedge of cheese, a bar of chocolate), when its thin side is under this share of its middle one; a bottle's round section is not. */
+  flat: 0.75,
 } as const
 
 export interface ItemGrip {
@@ -104,7 +106,7 @@ export type ItemGripOptions = {
   readonly part?: GripBar | null
   /** It stands on its base: its own +y goes along the thumb (up in the hand), whatever its proportions; the thinner of its other sides goes across the palm. */
   readonly upright?: boolean
-  /** It goes into the mouth (a bite, a sip, game-items `entersTheMouth`): its end on the thumb's side must stand out of the fist for the lips, so a short thing is held toward its base. */
+  /** It goes into the mouth (a bite, a sip, game-items `entersTheMouth`): its end on the thumb's side must stand out of the fist for the lips, so a short thing is held toward its base, and a long flat block lying on the palm by its base end. */
   readonly intoTheMouth?: boolean
   /**
    * What the fist closes on, by the thing's own axis it would run along (x, y, z): its section across the middle of that axis, as wide as the fist (`gripSectionsOf`). A long-handled
@@ -164,8 +166,12 @@ export function gripOfItem(size: readonly number[], hand: BodyHand, options?: It
   const grip = Math.max(ITEM_GRIP.open, Math.min(ITEM_GRIP.closed, ITEM_GRIP.closed - ITEM_GRIP.openPerMetre * Math.max(0, across - ITEM_GRIP.fistAt)))
   // fingers that close on it wrap it ahead of the palm, in the hollow of the fist, where the wrist and the sleeve are not; a thing the hand only lies under keeps the palm's middle
   const wrapped = (grip - ITEM_GRIP.open) / (ITEM_GRIP.closed - ITEM_GRIP.open)
-  // a thing for the mouth shorter than the fist and the lips held by its middle hides its end in the fist: the fist slides toward its base until the end stands clear
-  const towardBase = given.intoTheMouth ? Math.max(0, HAND_FIST.thumbSide + ITEM_GRIP.lips - long.length / 2) : 0
+  // a thing for the mouth shorter than the fist and the lips held by its middle hides its end in the fist: the fist slides toward its base until the end stands clear; a longer
+  // flat block (food lying on the palm, not a drink standing in it nor a round bottle) is held by its base end, the fist's far side on it, so the hand stays back from the lips and
+  // the eye at the bite (a block of cheese held by its middle brought the fist to the face: with the fingers closed on it by touch, the first-person hand filled a third of the view)
+  const flatBlock = given.upright !== true && thin.length < ITEM_GRIP.flat * mid.length
+  const byTheBase = flatBlock ? long.length / 2 - HAND_FIST.thumbSide : 0
+  const towardBase = given.intoTheMouth ? Math.max(0, HAND_FIST.thumbSide + ITEM_GRIP.lips - long.length / 2, byTheBase) : 0
   return { local: { position: [HAND_FIST.along * wrapped + shift[0]!, -Math.max(depth, HAND_FIST.depth * wrapped) + shift[1]!, thumb[2] * towardBase + shift[2]!], quaternion }, grip }
 }
 

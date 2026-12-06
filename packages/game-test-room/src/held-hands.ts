@@ -7,7 +7,7 @@
  */
 import type * as THREE_NS from 'three'
 import type { HandPose, HandTargets, HostEvent } from '@adatechnology/game-contracts'
-import { BACK_SLOT, SLING_SLOT, createTakeTimeline, drawBackOf, gripOfItem, interactionHandsFor, planDrawSequence, planHands, planStow, planTakeSequence } from '@adatechnology/game-player'
+import { BACK_SLOT, SLING_SLOT, createTakeTimeline, drawBackOf, edgeGripOf, gripOfItem, interactionHandsFor, planDrawSequence, planHands, planStow, planTakeSequence } from '@adatechnology/game-player'
 import type { BodyHand, HandsMove, HandsPlan, HandsTiming, ItemGrip, ItemGripOptions, Pose, TakeProgress, TakeTimeline } from '@adatechnology/game-player'
 import { weaponHandsOf } from '@adatechnology/game-weapons'
 import type { Arsenal, FittedAttachment } from '@adatechnology/game-weapons'
@@ -75,6 +75,8 @@ export type HeldHandsHost<TCarried extends { readonly weaponId: string }> = {
   readonly timing?: HandsTiming
   /** True with no body whose hands could be seen (no shoulders): every move then happens at once. */
   instant?(): boolean
+  /** True while the use of the thing taken holds it up in both hands by its side edges (`RoomUsePlayer.byEdges`): `grip` and `gripOn` are then the edge grips (`edgeGripOf`). */
+  byEdges?(): boolean
 }
 
 /** Every move at once: a room with no body has no hands to see moving. */
@@ -152,7 +154,7 @@ const gripOnHand = (take: TakeRequest, hand: 'R' | 'L'): ItemGrip =>
 
 const awayKey = (move: { readonly hand: BodyHand; readonly weapon: string }): string => `${move.hand}:${move.weapon}`
 
-type Taking = { readonly request: TakeRequest; readonly grip: ItemGrip; held: boolean; from: Pose | null }
+type Taking = { readonly request: TakeRequest; readonly grip: ItemGrip; readonly edges: { readonly R: ItemGrip; readonly L: ItemGrip }; held: boolean; from: Pose | null }
 
 export const createHeldHands = <TCarried extends { readonly weaponId: string }>(host: HeldHandsHost<TCarried>): HeldHands => {
   let plan: HandsPlan | null = null
@@ -268,10 +270,12 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
       return taking?.grip.hanging === true
     },
     get grip() {
-      return taking?.grip ?? null
+      if (!taking) return null
+      return host.byEdges?.() ? taking.edges[held.hand === 'L' ? 'L' : 'R'] : taking.grip
     },
     gripOn(hand) {
-      return taking ? gripOnHand(taking.request, hand) : null
+      if (!taking) return null
+      return host.byEdges?.() ? taking.edges[hand] : gripOnHand(taking.request, hand)
     },
     begin(what, take) {
       if (plan) held.end()
@@ -280,7 +284,7 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
       const now = host.inHand()
       const next = planHands({ hands, weapons: { R: weaponOf('R', now.R), L: weaponOf('L', now.L) }, slots: freeOf(held.slots), dominant: host.dominant?.() ?? 'R' })
       plan = next
-      taking = take ? { request: take, grip: gripOnHand(take, next.hand === 'L' ? 'L' : 'R'), held: false, from: null } : null
+      taking = take ? { request: take, grip: gripOnHand(take, next.hand === 'L' ? 'L' : 'R'), edges: { R: edgeGripOf(take.size, 'R'), L: edgeGripOf(take.size, 'L') }, held: false, from: null } : null
       const timing = timingNow()
       timeline = createTakeTimeline(planTakeSequence(next, { ...(timing ? { timing } : {}), take: take !== undefined }))
       progress = null

@@ -8,7 +8,7 @@ import type { HandPose, HandTargets, ModuleItemUse } from '@adatechnology/game-c
 import type { ItemUsePlayer } from '@adatechnology/game-fluids'
 import { createHandUse, entersTheMouth, handUseCatchAt } from '@adatechnology/game-items'
 import type { HandUseBody, HandUseDef, HandUseEvent } from '@adatechnology/game-items'
-import { facingHand, handPoseOnItem, itemPoseInHand, palmsHandTurn } from '@adatechnology/game-player'
+import { edgeHand, facingHand, handPoseOnItem, itemPoseInHand, palmsHandTurn } from '@adatechnology/game-player'
 import type { ItemGrip, Pose } from '@adatechnology/game-player'
 
 import { createBodyUseOther } from './body-use-other'
@@ -24,13 +24,15 @@ const EATEN_SCALE = 0.35
  * thing's end goes (`holdUseByEnd`), and `kept` is the share of its size the food keeps after the bites so far. `palms`: it is worked between both palms (game-items
  * `HandUseDef.between`), its pose turning the hands (`holdBetweenPalms`) and the other hand facing the one that holds it. `againstBody`: worked between the palm and the
  * body (`between: 'body'`), its pose turning the hand that holds it the same way, and `otherHand` says where the other hand goes for the surface the palm works now.
- * `caught`: how full the hands are of the water they catch to drink (game-items `handUseCatchAt`), 0..1.
+ * `caught`: how full the hands are of the water they catch to drink (game-items `handUseCatchAt`), 0..1. `byEdges`: held up in both hands by its side edges.
  */
 export type RoomUsePlayer = ItemUsePlayer & {
   readonly body?: HandUseBody
   readonly intoTheMouth?: boolean
   readonly kept?: number
   readonly palms?: boolean
+  /** It is held up in both hands by its two side edges (a `two_hands` use with nothing between the palms: a sheet read), game-player `edgeGripOf`. */
+  readonly byEdges?: boolean
   readonly againstBody?: boolean
   readonly caught?: number
   otherHand?(params: Omit<BodyUseOtherParams, 'time'>): Pose | null
@@ -47,6 +49,7 @@ export const createHandItemUse = (def: HandUseDef, root: THREE_NS.Object3D, onAc
     body: def.body,
     intoTheMouth: entersTheMouth(def),
     palms: def.between === 'palms',
+    byEdges: def.body === 'two_hands' && def.between === undefined,
     get kept() {
       return root.scale.x / size
     },
@@ -95,9 +98,6 @@ export const handUseEffectText = (use: ModuleItemUse, t: Translate): string => {
 /** How far the fingers of a hand that rubs or scrubs a thing with its palm are closed (0 open, 1 a fist): open, a little curled. */
 const OPEN_PALM = 0.25
 
-/** The other hand beside the one that holds the item, in the item's frame (metres): a sheet held by its two sides, a dressing held on the forearm. */
-const OTHER_HAND: readonly [number, number, number] = [-0.09, 0, 0.02]
-
 /** Where a use sends the hands (`usedPoseTargets`): the place and turn of the thing the use takes (its middle, as the use's pose has it), the grip it is held by, which arms take part and which hand holds it. */
 export type UsedPose = {
   readonly position: { readonly x: number; readonly y: number; readonly z: number }
@@ -115,7 +115,8 @@ export type UsedPose = {
 
 /**
  * Where the hands go for an item being used before the eye: the hand that holds it on the grip that puts the item at the place the use's pose takes it (`handPoseOnItem`), and with
- * `two_hands` the other one beside it, on the other side of the item (the mirror image for a left hand), or, between the palms, facing it across the item.
+ * `two_hands` the other one on the item's other side edge, the mirror image of the holding one (`edgeHand`: `grip` is then the edge grip, `edgeGripOf`), or, between the palms,
+ * facing it across the item.
  */
 export const usedPoseTargets = ({ position, turn, grip, body, hand, palms, other: otherOf }: UsedPose): HandTargets => {
   const item: Pose = { position: [position.x, position.y, position.z], quaternion: [turn.x, turn.y, turn.z, turn.w] }
@@ -132,16 +133,9 @@ export const usedPoseTargets = ({ position, turn, grip, body, hand, palms, other
     const other = { position: [...facing.position] as [number, number, number], quaternion: [...facing.quaternion] as [number, number, number, number] }
     return hand === 'R' ? { R: holdingPose, L: other, grip: grip.grip, gripL: OPEN_PALM } : { L: holdingPose, R: other, gripL: grip.grip, grip: OPEN_PALM }
   }
-  const across = hand === 'R' ? OTHER_HAND[0] : -OTHER_HAND[0]
-  // the other hand's offset turned by the item's turn: q v q* written out, so no three.js object is needed
-  const { x: qx, y: qy, z: qz, w: qw } = turn
-  const [vx, vy, vz] = [across, OTHER_HAND[1], OTHER_HAND[2]]
-  const tx = 2 * (qy * vz - qz * vy)
-  const ty = 2 * (qz * vx - qx * vz)
-  const tz = 2 * (qx * vy - qy * vx)
-  const side: [number, number, number] = [position.x + vx + qw * tx + (qy * tz - qz * ty), position.y + vy + qw * ty + (qz * tx - qx * tz), position.z + vz + qw * tz + (qx * ty - qy * tx)]
-  const other = { position: side, quaternion: holdingPose.quaternion }
-  return hand === 'R' ? { R: holdingPose, L: other, grip: grip.grip, gripL: 0.6 } : { L: holdingPose, R: other, gripL: grip.grip, grip: 0.6 }
+  const edge = edgeHand(holding, item)
+  const other = { position: [...edge.position] as [number, number, number], quaternion: [...edge.quaternion] as [number, number, number, number] }
+  return hand === 'R' ? { R: holdingPose, L: other, grip: grip.grip, gripL: grip.grip } : { L: holdingPose, R: other, gripL: grip.grip, grip: grip.grip }
 }
 
 /** `usedPoseTargets` with the item where it is drawn now (`root`): the off hand's thing, which rides the use's pose itself. */

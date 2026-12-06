@@ -1,5 +1,6 @@
 import { HAND_SHAPE, buildHand } from '../rich/accessories/hands'
 import type { THREE_NS } from '../three'
+import type { WrapHand } from '../player/finger-wrap'
 
 type Three = typeof THREE_NS
 
@@ -14,6 +15,8 @@ const PALM = {
 const WRIST = { radius: HAND_SHAPE.wrist }
 const CURL = { closed: 1.25, near: 0.9, far: 1.1 }
 const THUMB = { open: 0.32, closed: 0.25 }
+/** How far past its open turn the thumb may close round a held thing, and how far it may open back off a broad one (of that): the body's hand's (`avatar.ts`). */
+const THUMB_WRAP = { closes: 1.1, opens: 2 }
 
 export type HandMesh = {
   /** The hand with its origin at the middle of the palm: x to the knuckles, y the back of the hand, z the little-finger side (the thumb at -z). */
@@ -22,6 +25,8 @@ export type HandMesh = {
   setGrip(grip: number): void
   /** Curls the index finger on its own (0 extended, 1 curled); `undefined` gives it back to the grip. */
   setIndex(curl: number | undefined): void
+  /** The fingers and the thumb as the finger wrap closes them on a held thing (`createFingerWrap`), from open to a full closure, as the body's hand (`avatar.ts`). */
+  readonly wrap: WrapHand
   dispose(): void
 }
 
@@ -87,10 +92,13 @@ export const createHandMesh = (THREE: Three, skin: THREE_NS.Material, options: H
     applyIndex()
   }
   setGrip(0)
+  const wrapFingers: WrapHand['fingers'][number][] = [0, 1, 2, 3].map((f) => ({ joints: [built.fingers[f * 2]!, built.fingers[f * 2 + 1]!], rest: [0, 0], full: [CURL.closed * CURL.near, CURL.closed * CURL.far] }))
+  if (built.th) wrapFingers.push({ joints: [built.th], rest: [THUMB.open], full: [THUMB.open + THUMB_WRAP.closes], opens: -THUMB_WRAP.opens })
   return {
     root,
     setGrip,
     setIndex,
+    wrap: { hand: group, fingers: wrapFingers },
     dispose() {
       for (const geometry of geometries) geometry.dispose()
     },

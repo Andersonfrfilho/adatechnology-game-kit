@@ -8,6 +8,7 @@ import preset from '../presets/first-person-arms.json'
 import type { Three, THREE_NS } from '../three'
 import { createFoamClusters } from '../player/body-foam'
 import { createHandWater } from '../player/hand-water'
+import { createFingerWrap } from '../player/finger-wrap'
 import { fitGlove } from '../player/outfit-fit'
 import { HAND_WRIST, createHandMesh } from './hand'
 import type { HandMesh } from './hand'
@@ -259,6 +260,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     { surface: 'arms', anchor: arms.L.anchor, centre: new THREE.Vector3(-FOREARM_FOAM_BACK, 0, 0), spread: FOREARM_FOAM_SPREAD },
   ])
   // the water caught in the cupped hands, as the body draws it on its own: the hand anchors are already the palms' middles, turned as `HandPose`
+  const fingerWrap = createFingerWrap(THREE)
   const water = createHandWater(THREE, { R: { hand: arms.R.anchor }, L: { hand: arms.L.anchor } })
 
   // the right leg, shown only while a kick holds it: a trouser, a knee, a trouser, a shoe
@@ -685,6 +687,12 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     joints(side) {
       const { shoulder, elbow, wrist } = arms[side].joints
       return { shoulder: shoulder.clone(), elbow: elbow.clone(), wrist: wrist.clone() }
+    },
+    grasp(side, held) {
+      const arm = arms[side]
+      if (!held || run) return
+      arm.anchor.updateWorldMatrix(true, true)
+      fingerWrap.wrap(arm.hand.wrap, held, arm.drawn.grip)
     },
     handPose(side) {
       const pose = arms[side].drawn

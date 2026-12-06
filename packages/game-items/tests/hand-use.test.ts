@@ -32,9 +32,9 @@ describe('hand uses', () => {
     expect(player.pose().position).toEqual([0.22, -0.2, -0.4])
   })
 
-  it('takes medicine to the mouth and keeps both hands together for soap and dressings', () => {
+  it('takes medicine to the mouth, keeps both hands together for soap and winds a dressing round the other forearm', () => {
     expect(handUseOf('take_medicine')?.body).toBe('mouth')
-    expect(handUseOf('apply_dressing')?.body).toBe('two_hands')
+    expect(handUseOf('apply_dressing')?.body).toBe('body')
     expect(handUseOf('use_hygiene')?.body).toBe('two_hands')
   })
 
