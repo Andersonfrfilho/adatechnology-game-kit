@@ -3,7 +3,7 @@
  * use's own pose, and with no body it floats in front of the eye. Writes the place of its middle, its turn, and the turn of the wrist that holds it (for the hand on a lid).
  */
 import { HAND_USE_MOUTH } from '@adatechnology/game-items'
-import { itemPoseForLeftUse, itemPoseIntoMouth, mouthNod } from '@adatechnology/game-player'
+import { itemPoseBetweenPalms, itemPoseForLeftUse, itemPoseIntoMouth, mouthNod } from '@adatechnology/game-player'
 import type { ItemGrip, UseTips } from '@adatechnology/game-player'
 import type * as THREE_NS from 'three'
 
@@ -98,6 +98,23 @@ export function holdUseByEnd(
   out.target.copy(frame).multiply(new THREE.Quaternion(made.quaternion[0], made.quaternion[1], made.quaternion[2], made.quaternion[3]))
 }
 
+/**
+ * A use worked between both palms (`RoomUsePlayer.palms`): its pose names where the thing's middle goes and how the pair of hands is turned (game-player `itemPoseBetweenPalms`), the
+ * same for every thing, so `followHeldTarget`'s pose is taken into the eye's frame, made over into the thing's turn as the hand that plays the use holds it, and brought back.
+ */
+export function holdBetweenPalms(
+  params: { readonly THREE: typeof THREE_NS; readonly yaw: number; readonly camera: THREE_NS.Object3D; readonly hand: 'R' | 'L'; readonly grips: { readonly R: ItemGrip; readonly L: ItemGrip } },
+  out: HeldFollowOut,
+): void {
+  const { THREE } = params
+  const frame = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), params.yaw)
+  const inverse = frame.clone().invert()
+  const local = out.position.clone().sub(params.camera.position).applyQuaternion(inverse)
+  const turn = inverse.multiply(out.target)
+  const made = itemPoseBetweenPalms({ played: { position: [local.x, local.y, local.z], quaternion: [turn.x, turn.y, turn.z, turn.w] }, hand: params.hand, grips: params.grips })
+  out.target.copy(frame).multiply(new THREE.Quaternion(made.quaternion[0], made.quaternion[1], made.quaternion[2], made.quaternion[3]))
+}
+
 /** How far the first-person eye looks down (`Player.setNod`) while `use` puts the thing into the mouth: by how near its end is to the mouth (game-player `mouthNod`); 0 otherwise. */
 export function useNod(use: RoomUsePlayer | null, firstPerson: boolean): number {
   if (!firstPerson || !use?.intoTheMouth) return 0
@@ -123,7 +140,8 @@ export type AimHeldUseParams = {
 
 /**
  * Where a use in view sends the thing (and with it the hand: the room sends the hand where its pose takes the thing, and the thing rides the hand as drawn, so it never leaves
- * the palm when the arm or the wrist cannot follow the pose; docs/checklist-ajustes.md §0 grupo B): a use into the mouth puts the thing's end there (`holdUseByEnd`), and any
+ * the palm when the arm or the wrist cannot follow the pose; docs/checklist-ajustes.md §0 grupo B): a use into the mouth puts the thing's end there (`holdUseByEnd`), a use between the
+ * palms turns the hands (`holdBetweenPalms`), and any
  * other use played by the left hand is the right one's mirror image (`holdOnLeftHand`).
  */
 export function aimHeldUse(params: AimHeldUseParams, out: HeldFollowOut): void {
@@ -134,5 +152,6 @@ export function aimHeldUse(params: AimHeldUseParams, out: HeldFollowOut): void {
     const kept = work?.kept ?? 1
     const size = [params.size.x * kept, params.size.y * kept, params.size.z * kept]
     holdUseByEnd({ THREE, yaw, camera, hand: params.hand, grips: { R: grips.R, L: grips.L }, size, tips: params.tips.map(([x, y, z]) => [x * kept, y * kept, z * kept] as const) }, out)
-  } else if (params.hand === 'L' && grips.working && grips.R) holdOnLeftHand({ THREE, yaw, camera, grips: { right: grips.R, left: grips.working } }, out)
+  } else if (work?.palms === true && grips.R && grips.L) holdBetweenPalms({ THREE, yaw, camera, hand: params.hand, grips: { R: grips.R, L: grips.L } }, out)
+  else if (params.hand === 'L' && grips.working && grips.R) holdOnLeftHand({ THREE, yaw, camera, grips: { right: grips.R, left: grips.working } }, out)
 }

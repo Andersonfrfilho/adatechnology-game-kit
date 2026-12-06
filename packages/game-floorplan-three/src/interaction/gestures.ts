@@ -4,7 +4,7 @@
  * door, gate, lid, curtain, drawer and switch is here. An object of the interactables kit inside the house says its own gesture (`Interactable.gesture`); a part of it the kit
  * leaves to the host (a cabinet's door, a drawer) is pulled.
  */
-import type { BodyGesture } from '@adatechnology/game-contracts'
+import type { BodyGesture, KnobTurn } from '@adatechnology/game-contracts'
 
 import type { TargetRef } from '../kernel-types-systems.js'
 
@@ -35,6 +35,8 @@ export function houseGestureOf(type: string | undefined, kitGesture?: BodyGestur
 export interface HouseTargetGesture {
   readonly gesture: BodyGesture
   readonly at: readonly number[]
+  /** How the knob a kit object turns goes now (`Interactable.turn`), house axes. */
+  readonly turn?: KnobTurn
 }
 
 /**
@@ -42,12 +44,13 @@ export interface HouseTargetGesture {
  * the body has none to play. Any host with a body plays it (`createGestureHands` of game-player) and works the house (`interact`) when the hand gets there.
  */
 export function gestureOfHouseTarget(ref: TargetRef): HouseTargetGesture | null {
-  const thing = ref as TargetRef & { handleNames?: unknown; anchor?: readonly number[]; pos?: readonly number[]; item?: { gesture?: BodyGesture } }
+  const thing = ref as TargetRef & { handleNames?: unknown; anchor?: readonly number[]; pos?: readonly number[]; item?: { gesture?: BodyGesture; turn?: KnobTurn } }
   if (thing.handleNames) {
     const at = (thing.pub as { pos?: readonly number[] } | undefined)?.pos
     return at ? { gesture: 'pull', at } : null
   }
   const gesture = houseGestureOf(thing.type, thing.kit ? thing.item?.gesture : undefined)
   const at = thing.kit ? thing.pos : thing.anchor
-  return gesture && at ? { gesture, at } : null
+  const turn = thing.kit ? thing.item?.turn : undefined
+  return gesture && at ? { gesture, at, ...(turn ? { turn } : {}) } : null
 }

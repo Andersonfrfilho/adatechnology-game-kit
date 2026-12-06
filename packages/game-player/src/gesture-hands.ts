@@ -4,7 +4,7 @@
  * thing is worked when the hand gets there. Any host with a body plays it (the test room, a game): it says where the shoulders, the hands at rest and the feet are, and puts
  * the hands where `targets` says. The timing and the pose are `createGestureTimeline` and `gestureHandPose`.
  */
-import type { BodyGesture, HandPose, HandTargets, Vec3 } from '@adatechnology/game-contracts'
+import type { BodyGesture, HandPose, HandTargets, KnobTurn, Vec3 } from '@adatechnology/game-contracts'
 
 import { createGestureTimeline, gestureHandOf, gestureHandPose } from './gesture'
 import type { GestureProgress, GestureTimeline } from './gesture'
@@ -53,6 +53,8 @@ export interface GestureStart {
   at(): Vec3
   /** The hand got there: the thing is worked now. */
   onAct(): void
+  /** How the knob a `turn` works turns (world space, `KnobTurn`), asked once as the gesture starts (the knob's way before it is worked): the hand turns with it. */
+  turn?(): KnobTurn | null
 }
 
 /** Why a gesture did not start: another one goes on, no hand can do it (both hold something, or none holds the thing to put in), or the body has no arm for it. */
@@ -73,7 +75,7 @@ export interface GestureHands {
   cancel(): void
 }
 
-type Going = { readonly start: GestureStart; readonly hand: BodyHand; readonly timeline: GestureTimeline; progress: GestureProgress; walked: number; there: boolean }
+type Going = { readonly start: GestureStart; readonly hand: BodyHand; readonly turn: KnobTurn | null; readonly timeline: GestureTimeline; progress: GestureProgress; walked: number; there: boolean }
 
 /** The body steps up to the point until the arm reaches it (true once there, in the way, or walked too long). */
 function stepUp(body: GestureBody | undefined, now: Going, dt: number): boolean {
@@ -115,7 +117,7 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
       const shoulder = deps.shoulder(hand)
       if (!shoulder || deps.body?.able?.() === false) return { ok: false, reason: 'no_body' }
       const timeline = createGestureTimeline(start.gesture)
-      going = { start, hand, timeline, progress: timeline.advance(0), walked: 0, there: false }
+      going = { start, hand, turn: start.turn?.() ?? null, timeline, progress: timeline.advance(0), walked: 0, there: false }
       // a point under the reach of the arm hanging from the shoulder standing: the body stoops for it
       if (shoulder[1] - start.at()[1] > STOOP_BELOW) deps.body?.stoop?.(true)
       return { ok: true, hand }
@@ -135,11 +137,11 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
     },
     targets(base) {
       if (!going) return base
-      const { hand, start, progress } = going
+      const { hand, start, progress, turn } = going
       const shoulder = deps.shoulder(hand)
       if (!shoulder) return base
       const rest = base?.[hand] ?? deps.restOf(hand)
-      const worked = gestureHandPose({ gesture: start.gesture, hand, phase: progress.phase, progress: progress.progress, shoulder, rest, at: start.at(), yaw: deps.yaw() })
+      const worked = gestureHandPose({ gesture: start.gesture, hand, phase: progress.phase, progress: progress.progress, shoulder, rest, at: start.at(), yaw: deps.yaw(), turn })
       const [x, y, z] = worked.pose.position
       const [qx, qy, qz, qw] = worked.pose.quaternion
       const pose: HandPose = { position: [x, y, z], quaternion: [qx, qy, qz, qw] }

@@ -1,5 +1,5 @@
 import { burnerPlaces, burnerPlaceText, instancePlaces } from './burner-place'
-import type { BodyGesture } from '@adatechnology/game-contracts'
+import type { BodyGesture, KnobTurn } from '@adatechnology/game-contracts'
 import { createBasinDrain } from './basin-drain'
 import type { BasinDrain } from './basin-drain'
 import { GESTURE_OF_ACTION } from './gestures'
@@ -10,6 +10,7 @@ import { format, resolveStrings } from './locale'
 import type { PartDriver, SoftDriver } from './part-physics'
 import { clamp, dist3, localToWorld, rotateAxis, rotY, worldToLocal } from './math'
 import type {
+  Action,
   ActiveEmitter,
   BurnerSpec,
   ColliderOptions,
@@ -1178,6 +1179,34 @@ export function createWorld(options: WorldOptions = {}): World {
     return !!p && targetIsOpen(p)
   }
 
+  /** The knob a toggle turns and the way it goes now (`Interactable.turn`): its axis in the world and the angle from where it is to where the toggle sends it. */
+  function knobTurnOf(o: ObjState, a: Action): KnobTurn | undefined {
+    const turned = (partId: string | undefined, next: (p: PartState) => number): KnobTurn | undefined => {
+      const p = partId ? o.parts.get(partId) : undefined
+      if (!p || p.spec.motion.kind !== 'knob') return undefined
+      const angle = (next(p) - p.target) * (p.spec.motion.angle ?? Math.PI / 2)
+      const [x, y, z] = rotY(p.spec.motion.axis ?? [0, 1, 0], o.public.transform.ry)
+      const length = Math.hypot(x, y, z) || 1
+      return angle === 0 ? undefined : { axis: [x / length, y / length, z / length], angle }
+    }
+    switch (a.do) {
+      case 'toggle_fixture': {
+        const fx = o.fixtures.get(a.fixture)
+        return turned(fx?.spec.part, () => (fx?.on ? 0 : 1))
+      }
+      case 'toggle_burner': {
+        const b = o.burners.get(a.burner)
+        return turned(b?.spec.part, () => (b && (b.on || b.lit) ? 0 : 1))
+      }
+      case 'toggle_fuel':
+        return turned(o.fuels.get(a.fuel)?.spec.valve, (p) => (targetIsOpen(p) ? 0 : 1))
+      default:
+        return undefined
+    }
+  }
+
+  const withTurn = (turn: KnobTurn | undefined): { turn?: KnobTurn } => (turn ? { turn } : {})
+
   function interactablesOf(o: ObjState): Array<{ item: Interactable; spec: InteractionSpec; o: ObjState }> {
     return o.interactions.map((i) => {
       const id = gid(o, i.id)
@@ -1187,6 +1216,7 @@ export function createWorld(options: WorldOptions = {}): World {
         object: o.id,
         kind: i.action.do,
         ...(GESTURE_OF_ACTION[i.action.do] ? { gesture: GESTURE_OF_ACTION[i.action.do] as BodyGesture } : {}),
+        ...withTurn(knobTurnOf(o, i.action)),
         pos: toWorld(o, i.pos),
         radius: i.radius ?? DEFAULT_RADIUS,
         label: p.label,
