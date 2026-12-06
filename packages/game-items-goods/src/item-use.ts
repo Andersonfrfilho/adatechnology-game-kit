@@ -50,7 +50,7 @@ export const createGoodsItemUse = (options: GoodsItemUseOptions = {}): GoodsItem
     if (!result) return { clip, consumes: false }
     const nutrition = result.nutrition ? { satiety: result.nutrition.satiety, hydration: drinkHydrationOf(item, liquids) ?? result.nutrition.hydration } : {}
     // a worn piece says which parts of the body it covers (a uniform: torso, arms and legs), whatever its clip dresses
-    const effectParams = result.effect === 'wear' ? { ...params, slots: wearSlotsOf(item) } : params
+    const effectParams = result.effect === 'wear' ? { ...params, slots: wearSlotsOf(item), sleeves: ((item as { tags?: readonly string[] }).tags ?? []).includes('short_sleeve') ? 'short' : 'long' } : params
     return { clip, consumes: result.consumes, effect: { id: result.effect, ...(Object.keys(effectParams).length > 0 ? { params: effectParams } : {}), ...nutrition } }
   }
 }

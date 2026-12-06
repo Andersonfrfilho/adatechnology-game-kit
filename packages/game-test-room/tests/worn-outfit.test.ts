@@ -1,3 +1,4 @@
+import { createWornOutfit } from '../src/worn-outfit'
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 
@@ -51,12 +52,30 @@ describe('a garment put on is drawn on the body and leaves the hand; taking it o
     expect(room.spawned().filter((entry) => entry.root.visible)).toEqual([])
   })
 
-  it('taking it off removes it from the body and lays the item down again', () => {
+  it('taking it off plays the wear clip backwards: the garment leaves the body in the middle of it, and the item lies down when the hands are back', () => {
     const { room, calls } = dressedRoom()
     expect(room.takeOff('test_coveralls')).toBe(true)
+    // the body is dressed until the clip reaches the place it was put on
+    expect(room.worn).toEqual(['test_coveralls'])
+    expect(room.spawned().filter((entry) => entry.root.visible)).toHaveLength(0)
+    expect(room.takeOff('test_coveralls'), 'no second take-off while one plays').toBe(false)
+    for (let i = 0; i < 2 * 60; i++) room.update(1 / 60)
     expect(calls.at(-1)).toMatch(/^off /)
     expect(room.worn).toEqual([])
+    for (let i = 0; i < 6 * 60; i++) room.update(1 / 60)
     expect(room.spawned().filter((entry) => entry.root.visible)).toHaveLength(1)
     expect(room.takeOff('test_coveralls')).toBe(false)
+  })
+})
+
+describe('the gloved hand of the first person is the glove model, not a skin colour', () => {
+  it('hands the worn glove model to the first-person arms, and takes it off again with the glove', () => {
+    const dressed: Array<{ skin?: number | null; gloves?: THREE.Object3D | null }> = []
+    const outfit = createWornOutfit(() => null, { dress: (colors) => dressed.push(colors) })
+    const glove = new THREE.Object3D()
+    outfit.wear({ id: 'glove_1', itemId: 'item_gloves', clip: 'wear_hands', color: 0x8a5a2b, model: glove })
+    expect(dressed.at(-1)).toMatchObject({ skin: null, gloves: glove })
+    outfit.takeOff('glove_1')
+    expect(dressed.at(-1)).toMatchObject({ skin: null, gloves: null })
   })
 })

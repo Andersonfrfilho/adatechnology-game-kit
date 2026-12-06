@@ -54,6 +54,9 @@ export const createHandItemUse = (def: HandUseDef, root: THREE_NS.Object3D, onAc
   }
 }
 
+/** A use played backwards (a garment put on, taken off): the same hand path from its end to its start, the actions where they were on the way. */
+export const reversedHandUse = (def: HandUseDef): HandUseDef => ({ ...def, keys: [...def.keys].reverse().map((key) => ({ ...key, t: def.duration - key.t })) })
+
 type Translate = (key: string, vars?: Record<string, string | number>) => string
 
 /** What the use gave, in words (`effect.<id>` of the room's strings with the effect's numbers). */

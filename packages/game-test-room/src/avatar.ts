@@ -91,7 +91,7 @@ export interface RoomAvatar {
   slot?(name: RoomBodySlot): THREE_NS.Object3D
   /** What the body wears (`PlayerAvatar.outfit` of game-characters-three): a garment is drawn on the parts it covers and rides the bones. */
   readonly outfit?: {
-    wear(garment: { readonly id: string; readonly slots: readonly ('torso' | 'arms' | 'legs' | 'feet' | 'head' | 'eyes' | 'hands' | 'back')[]; readonly color: number }): void
+    wear(garment: { readonly id: string; readonly slots: readonly ('torso' | 'arms' | 'legs' | 'feet' | 'head' | 'eyes' | 'hands' | 'back')[]; readonly color: number; readonly model?: THREE_NS.Object3D; readonly sleeves?: 'short' | 'long' }): void
     takeOff(id: string): boolean
     readonly worn: readonly string[]
   }

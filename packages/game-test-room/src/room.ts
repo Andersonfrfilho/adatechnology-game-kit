@@ -14,7 +14,7 @@ import { aimHandUse, HAND_USES, handUseForSide, handUseStoops } from '@adatechno
 import { createUseHands, handsHudUses } from './use-hands'
 import { createTracers } from './tracers'
 import { colorOfDrawn, createWornOutfit, type WornGarment } from './worn-outfit'
-import { createEmptyUseHands, createHandItemUse, seatInReachedHand, usedPoseTargets, handUseEffectText, handUsesOf, inEyeFrame, type RoomUsePlayer } from './hand-item-use'
+import { createEmptyUseHands, createHandItemUse, reversedHandUse, seatInReachedHand, usedPoseTargets, handUseEffectText, handUsesOf, inEyeFrame, type RoomUsePlayer } from './hand-item-use'
 import { createHandToolEffects } from './hand-tool-use'
 import { createLeafLocks } from './leaf-locks'
 import { BODY_HEIGHT, KICK_HEIGHT, KICK_MASS, KICK_RESTITUTION, STEP_UP } from './walk-limits'
@@ -3263,6 +3263,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       // a piece of clothing put on leaves the hand for the body: the room keeps what the body wears (`worn`)
       if (use.effect?.id === 'wear') {
         useHands.worn.push(e.so.itemId ?? e.so.objectId)
+        wornOutfit.wear({ id: e.so.objectId, itemId: e.so.itemId ?? e.so.objectId, clip: use.clip, color: colorOfDrawn(e.so.root), slots: use.effect.params?.slots as WornGarment['slots'], model: e.so.root, sleeves: use.effect.params?.sleeves as WornGarment['sleeves'] })
         action('wore', t('act.wore', { name: e.name }), { objectId: e.so.objectId, itemId: e.so.itemId, data: { worn: [...useHands.worn] } })
       }
       if (eaten.consumes) removeEntry((food ?? e).so.objectId)
@@ -3272,7 +3273,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /** The entry of a thing that is eaten (its use eats it), or null. */
   const foodOf = (objectId: string | undefined): Entry | null => {
     const entry = objectId ? entryOf(objectId) : undefined
-        wornOutfit.wear({ id: e.so.objectId, itemId: e.so.itemId ?? e.so.objectId, clip: use.clip, color: colorOfDrawn(e.so.root), slots: use.effect.params?.slots as WornGarment['slots'] })
     return entry?.item?.use?.effect?.id === 'consume_nutrition' ? entry : null
   }
 
@@ -4817,6 +4817,41 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     },
     reload: () => reloadHands(),
     useItem,
+    /**
+     * Takes a worn garment off (by its object id or its item id): the body plays the wear clip backwards, the garment leaves the body where the clip put it on, and the item
+     * lies in front of the player again when the hands are back. False when nothing worn matches or a use is playing.
+     */
+    takeOff(id) {
+      const found = wornOutfit.worn.find((garment) => garment.id === id || garment.itemId === id)
+      if (!found || (useItemPlayer && !useItemPlayer.done)) return false
+      const def = handUseDefs.find((d) => d.id === found.clip)
+      const strip = (): void => {
+        if (!wornOutfit.takeOff(found.id)) return
+        useHands.worn.splice(useHands.worn.indexOf(found.itemId), 1)
+        action('took_off', t('act.took_off', { name: found.itemId }), { itemId: found.itemId, data: { worn: [...useHands.worn] } })
+      }
+      const layDown = (): void => {
+        const [x, , z] = player.position
+        spawn(found.itemId, [x, 0.1, z - 0.7], 0)
+      }
+      if (!def) {
+        strip()
+        layDown()
+        return true
+      }
+      useItemPlayer = createHandItemUse(reversedHandUse(def), new THREE.Object3D(), (event) => {
+        if (event.action === 'dress') strip()
+      })
+      useItemName = def.id
+      handUseEnd = () => {
+        strip()
+        layDown()
+      }
+      return true
+    },
+    get worn() {
+      return wornOutfit.worn.map((garment) => garment.itemId)
+    },
     use(hold = 0) {
       if (tool.def.category === 'hand') {
         const status = handUse()
@@ -4826,18 +4861,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       const status = useTool(FIXED_DT, false)
       flush()
       let t0 = 0
-    /** Takes a worn garment off (by its object id or its item id): it leaves the body and lies in front of the player again. False when nothing worn matches. */
-    takeOff(id) {
-      const found = wornOutfit.worn.find((garment) => garment.id === id || garment.itemId === id)
-      if (!found || !wornOutfit.takeOff(found.id)) return false
-      useHands.worn.splice(useHands.worn.indexOf(found.itemId), 1)
-      const [x, , z] = player.position
-      spawn(found.itemId, [x, 0.1, z - 0.7], 0)
-      return true
-    },
-    get worn() {
-      return wornOutfit.worn.map((garment) => garment.itemId)
-    },
       while (t0 < hold) {
         useTool(FIXED_DT, true)
         directStep = true
