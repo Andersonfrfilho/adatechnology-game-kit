@@ -1705,7 +1705,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const doorHand = doors.handTargets()
     // a thing used in the weapon hand (a drink) moves the arm by its own pose, and so does a use with nothing in the hands (water from the cupped hands)
     const used = useHands.work()
-    const carry = used && !heldPiece && !offHand.piece ? emptyUseHands(used, useEye(), player.yaw) : used && useHands.inView() ? (heldPiece && heldHands.grip ? usedPoseTargets({ position: useAt.position, turn: useAt.target, grip: heldHands.grip, body: used.body, hand: useHands.hand(), palms: used.palms === true }) : null) : heldHands.targets
+    const carry = used && !heldPiece && !offHand.piece ? emptyUseHands(used, useEye(), player.yaw) : used && useHands.inView() ? (heldPiece && heldHands.grip ? usedPoseTargets({ position: useAt.position, turn: useAt.target, grip: heldHands.grip, body: used.body, hand: useHands.hand(), palms: used.palms === true, ...(used.otherHand ? { other: (holding) => used.otherHand?.({ holding, middle: [useAt.position.x, useAt.position.y, useAt.position.z], eye: useEye().position.toArray(), yaw: player.yaw, hand: useHands.hand() }) ?? null } : {}) }) : null) : heldHands.targets
     // a control worked by hand (a button, a knob, a switch) puts the free hand on it over what the hands do already (CLAUDE.md §18)
     // the hand on a leaf is only the working one: the other keeps the weapon or the thing it holds
     const held = heldPiece ? (twistHand ?? carry) : (carry ?? lent.source?.() ?? null)

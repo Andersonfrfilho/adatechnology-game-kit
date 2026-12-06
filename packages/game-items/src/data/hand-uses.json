@@ -1776,8 +1776,9 @@
   {
     "id": "lather_body",
     "body": "body",
+    "between": "body",
     "duration": 6.4,
-    "note": "bar soap rubbed between wet hands, then over the other forearm, the chest and the belly; foam left on each",
+    "note": "bar soap rubbed between wet hands, then over the other forearm held out across the front, the chest and the belly; foam left on each; the keys turn the hand from palms together (PALMS_HAND), so the palm faces what it rubs: the other palm, the forearm under it, the chest and the belly, whose fronts the soap touches (measured on the body from its eye, game-characters-three tests)",
     "keys": [
       {
         "t": 0,
@@ -1803,7 +1804,8 @@
           0,
           0,
           1.5
-        ]
+        ],
+        "surface": "hands"
       },
       {
         "t": 0.7,
@@ -1817,10 +1819,11 @@
           0,
           1.5
         ],
-        "action": "dose"
+        "action": "dose",
+        "surface": "hands"
       },
       {
-        "t": 1.0,
+        "t": 1,
         "position": [
           0.05,
           -0.22,
@@ -1845,32 +1848,34 @@
           0,
           0,
           1.5
-        ]
+        ],
+        "surface": "hands"
       },
       {
         "t": 1.75,
         "position": [
-          -0.2,
-          -0.3,
-          -0.3
+          0.03,
+          -0.38,
+          -0.1
         ],
         "rotation": [
           0,
-          0,
-          1.2
-        ]
+          0.78,
+          1.57
+        ],
+        "surface": "arms"
       },
       {
         "t": 2.2,
         "position": [
-          -0.24,
-          -0.2,
-          -0.26
+          0.1,
+          -0.37,
+          -0.12
         ],
         "rotation": [
           0,
-          0,
-          1.2
+          0.78,
+          1.57
         ],
         "action": "lather",
         "surface": "arms"
@@ -1878,27 +1883,28 @@
       {
         "t": 2.65,
         "position": [
-          -0.2,
-          -0.3,
-          -0.3
+          0.03,
+          -0.38,
+          -0.1
         ],
         "rotation": [
           0,
-          0,
-          1.2
-        ]
+          0.78,
+          1.57
+        ],
+        "surface": "arms"
       },
       {
         "t": 3.1,
         "position": [
-          -0.24,
-          -0.2,
-          -0.26
+          0.1,
+          -0.37,
+          -0.12
         ],
         "rotation": [
           0,
-          0,
-          1.2
+          0.78,
+          1.57
         ],
         "action": "lather",
         "surface": "arms"
@@ -1906,27 +1912,28 @@
       {
         "t": 3.55,
         "position": [
-          0.0,
-          -0.32,
-          -0.24
+          0,
+          -0.34,
+          0.1
         ],
         "rotation": [
           0,
-          0,
-          1.5
-        ]
+          1.57,
+          0
+        ],
+        "surface": "torso"
       },
       {
-        "t": 4.0,
+        "t": 4,
         "position": [
           -0.08,
-          -0.34,
-          -0.24
+          -0.36,
+          0.105
         ],
         "rotation": [
           0,
-          0,
-          1.5
+          1.57,
+          0
         ],
         "action": "lather",
         "surface": "torso"
@@ -1935,39 +1942,41 @@
         "t": 4.45,
         "position": [
           0.06,
-          -0.32,
-          -0.24
+          -0.34,
+          0.1
         ],
         "rotation": [
           0,
-          0,
-          1.5
-        ]
+          1.57,
+          0
+        ],
+        "surface": "torso"
       },
       {
         "t": 4.9,
         "position": [
-          0.0,
+          0,
           -0.5,
-          -0.26
+          0.13
         ],
         "rotation": [
           0,
-          0,
-          1.5
-        ]
+          1.57,
+          0
+        ],
+        "surface": "torso"
       },
       {
         "t": 5.35,
         "position": [
           -0.08,
           -0.52,
-          -0.26
+          0.13
         ],
         "rotation": [
           0,
-          0,
-          1.5
+          1.57,
+          0
         ],
         "action": "lather",
         "surface": "torso"
@@ -1977,13 +1986,14 @@
         "position": [
           0.06,
           -0.5,
-          -0.26
+          0.13
         ],
         "rotation": [
           0,
-          0,
-          1.5
-        ]
+          1.57,
+          0
+        ],
+        "surface": "torso"
       },
       {
         "t": 6.4,

@@ -6,10 +6,13 @@
 import type * as THREE_NS from 'three'
 import type { HandPose, HandTargets, ModuleItemUse } from '@adatechnology/game-contracts'
 import type { ItemUsePlayer } from '@adatechnology/game-fluids'
-import { createHandUse, entersTheMouth } from '@adatechnology/game-items'
+import { createHandUse, entersTheMouth, handUseCatchAt } from '@adatechnology/game-items'
 import type { HandUseBody, HandUseDef, HandUseEvent } from '@adatechnology/game-items'
 import { facingHand, handPoseOnItem, itemPoseInHand, palmsHandTurn } from '@adatechnology/game-player'
 import type { ItemGrip, Pose } from '@adatechnology/game-player'
+
+import { createBodyUseOther } from './body-use-other'
+import type { BodyUseOtherParams } from './body-use-other'
 
 import type { TestRoomItem } from './types'
 
@@ -19,21 +22,36 @@ const EATEN_SCALE = 0.35
 /**
  * A use in the room's slot that also says which arms it takes, and whether it puts the thing into the mouth (game-items `entersTheMouth`): then its pose names where the
  * thing's end goes (`holdUseByEnd`), and `kept` is the share of its size the food keeps after the bites so far. `palms`: it is worked between both palms (game-items
- * `HandUseDef.between`), its pose turning the hands (`holdBetweenPalms`) and the other hand facing the one that holds it.
+ * `HandUseDef.between`), its pose turning the hands (`holdBetweenPalms`) and the other hand facing the one that holds it. `againstBody`: worked between the palm and the
+ * body (`between: 'body'`), its pose turning the hand that holds it the same way, and `otherHand` says where the other hand goes for the surface the palm works now.
+ * `caught`: how full the hands are of the water they catch to drink (game-items `handUseCatchAt`), 0..1.
  */
-export type RoomUsePlayer = ItemUsePlayer & { readonly body?: HandUseBody; readonly intoTheMouth?: boolean; readonly kept?: number; readonly palms?: boolean }
+export type RoomUsePlayer = ItemUsePlayer & {
+  readonly body?: HandUseBody
+  readonly intoTheMouth?: boolean
+  readonly kept?: number
+  readonly palms?: boolean
+  readonly againstBody?: boolean
+  readonly caught?: number
+  otherHand?(params: Omit<BodyUseOtherParams, 'time'>): Pose | null
+}
 
 /** Plays `def` on the item drawn at `root`: the pose for the hand, the food shrinking a little at each bite, and every other action told to `onAction` (a switch, a flame, a key). */
 export const createHandItemUse = (def: HandUseDef, root: THREE_NS.Object3D, onAction?: (event: HandUseEvent) => void): RoomUsePlayer => {
   const hand = createHandUse(def)
   const size = root.scale.x
+  const other = def.between === 'body' ? createBodyUseOther(def) : null
   return {
+    ...(other ? { againstBody: true, otherHand: (params: Omit<BodyUseOtherParams, 'time'>) => other({ ...params, time: hand.time }) } : {}),
     def: { id: def.id, duration: def.duration, keys: def.keys.map((key) => ({ t: key.t, position: [...key.position], rotation: [...key.rotation], action: 'none' })) },
     body: def.body,
     intoTheMouth: entersTheMouth(def),
     palms: def.between === 'palms',
     get kept() {
       return root.scale.x / size
+    },
+    get caught() {
+      return handUseCatchAt(def, hand.time)
     },
     get time() {
       return hand.time
@@ -91,17 +109,24 @@ export type UsedPose = {
   readonly hand: 'R' | 'L'
   /** It is worked between both palms (`RoomUsePlayer.palms`): the other hand faces the one that holds it across the thing (game-player `facingHand`), not beside it. */
   readonly palms?: boolean
+  /** Where the other hand goes from where the holding one goes (world), for a use that is not `two_hands` (`RoomUsePlayer.otherHand`); null leaves it to the body. */
+  readonly other?: (holding: Pose) => Pose | null
 }
 
 /**
  * Where the hands go for an item being used before the eye: the hand that holds it on the grip that puts the item at the place the use's pose takes it (`handPoseOnItem`), and with
  * `two_hands` the other one beside it, on the other side of the item (the mirror image for a left hand), or, between the palms, facing it across the item.
  */
-export const usedPoseTargets = ({ position, turn, grip, body, hand, palms }: UsedPose): HandTargets => {
+export const usedPoseTargets = ({ position, turn, grip, body, hand, palms, other: otherOf }: UsedPose): HandTargets => {
   const item: Pose = { position: [position.x, position.y, position.z], quaternion: [turn.x, turn.y, turn.z, turn.w] }
   const holding = handPoseOnItem(item, grip)
   const holdingPose = { position: [...holding.position] as [number, number, number], quaternion: [...holding.quaternion] as [number, number, number, number] }
-  if (body !== 'two_hands') return hand === 'R' ? { R: holdingPose, grip: grip.grip } : { L: holdingPose, gripL: grip.grip }
+  if (body !== 'two_hands') {
+    const placed = otherOf?.(holding)
+    const otherPose = placed ? { position: [...placed.position] as [number, number, number], quaternion: [...placed.quaternion] as [number, number, number, number] } : null
+    if (otherPose) return hand === 'R' ? { R: holdingPose, L: otherPose, grip: grip.grip, gripL: OPEN_PALM } : { L: holdingPose, R: otherPose, gripL: grip.grip, grip: OPEN_PALM }
+    return hand === 'R' ? { R: holdingPose, grip: grip.grip } : { L: holdingPose, gripL: grip.grip }
+  }
   if (palms) {
     const facing = facingHand(holding, item.position)
     const other = { position: [...facing.position] as [number, number, number], quaternion: [...facing.quaternion] as [number, number, number, number] }
@@ -136,7 +161,8 @@ const PALMS_HALF_GAP = 0.02
  * The hands of a use with nothing in them (water drunk from the cupped hands, the hands washed): where the use's pose would put an item before the eye, the two palms
  * side by side, facing up, the fingers ahead and rising toward the face as the pose lifts; a use worked between the palms (`RoomUsePlayer.palms`, the hands washed with
  * nothing in them) puts them palm to palm instead, turned as its pose turns the hands (game-player `palmsHandTurn`). One hand's frame (`HandPose`: +x to the knuckles, +y the back) serves both,
- * since a left hand is its mirror. With `body` other than `two_hands` the right hand alone. Its objects are its own and reused, frame after frame.
+ * since a left hand is its mirror. With `body` other than `two_hands` the right hand alone. The water the hands caught (`RoomUsePlayer.caught`) goes with them
+ * (`HandTargets.water`), for the body to draw on the palms. Its objects are its own and reused, frame after frame.
  */
 export const createEmptyUseHands = (THREE: typeof THREE_NS): ((use: RoomUsePlayer, eye: THREE_NS.Object3D, yaw: number) => HandTargets) => {
   const middle = new THREE.Vector3()
@@ -169,6 +195,8 @@ export const createEmptyUseHands = (THREE: typeof THREE_NS): ((use: RoomUsePlaye
   }
   return (use, eye, yaw) => {
     const pose = use.pose()
+    both.water = use.caught ?? 0
+    one.water = both.water
     // the pose is in the eye's frame turned by the body's yaw (x to the right, y up, z back toward the eye), as `followHeldTarget` reads it for a held item
     turn.setFromAxisAngle(up, yaw)
     middle.set(pose.position[0], pose.position[1], pose.position[2]).applyQuaternion(turn).add(eye.position)

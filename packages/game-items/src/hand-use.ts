@@ -32,7 +32,7 @@ export interface HandUseKey {
   readonly action?: HandUseAction
   /** The item is at what the use reaches for at this key (a key in its lock): `aimHandUse` moves it there when the host has a target. */
   readonly reach?: boolean
-  /** The surface a `lather`, `rinse`, `spit` or `dry` acts on. */
+  /** The surface a `lather`, `rinse`, `spit` or `dry` acts on; on a key without an action of a use worked against the body (`between: 'body'`), the surface the pose is on. */
   readonly surface?: HandUseSurface
 }
 
@@ -42,9 +42,11 @@ export interface HandUseDef {
   /**
    * `palms`: the thing is worked between both palms (soap rubbed into the hands, a dish held in one hand and scrubbed by the other). The keys then turn the pair of hands
    * from palms together before the chest (`PALMS_HAND` of game-player), whatever the thing's proportions, and the other hand faces the one that holds it across the thing.
+   * `body`: the thing is worked between the palm that holds it and the body (soap over the other forearm, the chest and the belly). The keys turn the hand that holds it
+   * from `PALMS_HAND` as with `palms`, so a key says which way the palm faces, whatever the thing's proportions; each key's `surface` says what the palm works there.
    * Absent: the keys turn the thing itself, and a `two_hands` use lays the other hand beside the holding one (a sheet read, a dressing).
    */
-  readonly between?: 'palms'
+  readonly between?: 'palms' | 'body'
   readonly duration: number
   readonly keys: readonly HandUseKey[]
   readonly note?: string
