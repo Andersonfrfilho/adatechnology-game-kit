@@ -7,10 +7,10 @@
  */
 import type * as THREE_NS from 'three'
 import type { HandPose, HandTargets, HostEvent } from '@adatechnology/game-contracts'
-import { SLING_SLOT, createTakeTimeline, drawBackOf, gripOfItem, interactionHandsFor, planDrawSequence, planHands, planStow, planTakeSequence } from '@adatechnology/game-player'
+import { BACK_SLOT, SLING_SLOT, createTakeTimeline, drawBackOf, gripOfItem, interactionHandsFor, planDrawSequence, planHands, planStow, planTakeSequence } from '@adatechnology/game-player'
 import type { BodyHand, HandsMove, HandsPlan, HandsTiming, ItemGrip, Pose, TakeProgress, TakeTimeline } from '@adatechnology/game-player'
 import { weaponHandsOf } from '@adatechnology/game-weapons'
-import type { Arsenal } from '@adatechnology/game-weapons'
+import type { Arsenal, FittedAttachment } from '@adatechnology/game-weapons'
 
 import { takeMotionOf } from './take-motion'
 import type { TakePhase } from './take-motion'
@@ -18,9 +18,12 @@ import type { TakePhase } from './take-motion'
 /** The slots the body wears when the page names none: a holster at the hip, the belt (a second handgun or knife tucked in it) and the long gun's own sling. */
 export const DEFAULT_BODY_SLOTS: readonly string[] = ['hip', 'belt', 'sling']
 
-/** What the room is told, for the player, the log and the modules that draw weapons on the body. `toss` is the start of a `drop`, seen; `drop` is the weapon on the floor. */
+/**
+ * What the room is told, for the player, the log and the modules that draw weapons on the body. `toss` is the start of a `drop`, seen; `drop` is the weapon on the floor; `gone` a
+ * weapon taken off the body by `clear`, at once.
+ */
 export type HeldHandsReport = {
-  readonly type: 'holster' | 'sling' | 'toss' | 'drop' | 'draw'
+  readonly type: 'holster' | 'sling' | 'toss' | 'drop' | 'draw' | 'gone'
   readonly weapon: string
   readonly hand: BodyHand
   readonly slot?: string
@@ -34,18 +37,23 @@ export type HeldHandsReport = {
 /** The `holster` event a report is for a module that draws the weapons on the body, or null (`drop`: the world item is on the floor now). */
 export const holsterEventOf = (report: HeldHandsReport): HostEvent | null => {
   if (report.type === 'drop') return null
-  const on = report.type !== 'draw'
+  const on = report.type !== 'draw' && report.type !== 'gone'
   const slot = report.type === 'toss' ? 'ground' : (report.slot ?? '')
   return { type: 'holster', weapon: report.weapon, slot, on, ...(report.from ? { from: report.from } : {}), ...(report.seconds === undefined ? {} : { seconds: report.seconds }) }
 }
 
-/** A long gun carries its own sling: wherever the body has places for weapons, it hangs on it; a body with none (`[]`) drops everything. */
+/** A long gun with a sling fitted carries it: wherever the body has places for weapons, it hangs on it; a body with none (`[]`) drops everything. */
 export const withSling = (slots: readonly string[]): readonly string[] => (slots.length > 0 && !slots.includes(SLING_SLOT) ? [...slots, SLING_SLOT] : slots)
+
+/** Put away on purpose, a long gun is slung across the back by its own sling (spec 025 A4): the back is a place of the sling, whatever the body wears; a body with none drops everything. */
+export const withSlingAcrossTheBack = (slots: readonly string[]): readonly string[] => (slots.length > 0 && !slots.includes(BACK_SLOT) ? [...slots, BACK_SLOT] : slots)
 
 export type HeldHandsHost<TCarried extends { readonly weaponId: string }> = {
   /** The player's working hand (`ModuleHost.dominantHand`): the empty hand that takes a thing first. Default 'R'. */
   readonly dominant?: () => BodyHand
-  readonly arsenal: Pick<Arsenal, 'weapons' | 'rules'>
+  readonly arsenal: Pick<Arsenal, 'weapons' | 'rules'> & Partial<Pick<Arsenal, 'attachments'>>
+  /** The accessories on the weapon in `hand` now (`WeaponState.attachments`): a long gun hangs by a sling only when one is fitted (spec 025 A4). None when left out. */
+  fitted?(hand: BodyHand): readonly FittedAttachment[]
   /** The hotbar: a weapon dropped leaves it (it is on the floor now), and comes back when it is picked up. */
   readonly loadout: string[]
   /** The items of the room: the one whose `weapon` is the dropped weapon falls at the feet. */
@@ -111,6 +119,8 @@ export type HeldHands = {
    * to the floor with no place. They stay there until `drawBack`. False with nothing to put away, with the hands taken or a move going on.
    */
   stow(): boolean
+  /** The room is cleared: every move stops, what an interaction holstered is back in hand at once and the weapons left on the body leave it (`gone`), their places free for the next ones. */
+  clear(): void
   /** A take going on: the hands are on their way to the thing. */
   readonly busy: boolean
   /** The weapons on the body now (holstered or slung). */
@@ -226,6 +236,9 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
     for (const step of timeline.sequence.steps) if (step.kind === 'draw' && step.move && away.has(awayKey(step.move))) arrive(step.move)
     timeline = null
   }
+  const weaponOf = (hand: BodyHand, id: string | null) => (id ? { id, ...weaponHandsOf(host.arsenal, id, host.fitted?.(hand)) } : null)
+  /** The places of `slots` no weapon on the body takes now: one weapon each. */
+  const freeOf = (slots: readonly string[]): readonly string[] => slots.filter((slot) => ![...away.values()].some((move) => move.slot === slot))
   const phaseOf = (): { phase: TakePhase; progress: number } | null => {
     if (!taking) return null
     const step = timeline ? progress?.step : null
@@ -263,10 +276,7 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
       finishDraws()
       const hands = typeof what === 'number' ? what : interactionHandsFor({ ...what, handle: !!take?.handle })
       const now = host.inHand()
-      const weaponOf = (id: string | null) => (id ? { id, ...weaponHandsOf(host.arsenal, id) } : null)
-      // a slot already holding a weapon takes no other
-      const free = held.slots.filter((slot) => ![...away.values()].some((move) => move.slot === slot))
-      const next = planHands({ hands, weapons: { R: weaponOf(now.R), L: weaponOf(now.L) }, slots: free, dominant: host.dominant?.() ?? 'R' })
+      const next = planHands({ hands, weapons: { R: weaponOf('R', now.R), L: weaponOf('L', now.L) }, slots: freeOf(held.slots), dominant: host.dominant?.() ?? 'R' })
       plan = next
       taking = take ? { request: take, grip: gripOnHand(take, next.hand === 'L' ? 'L' : 'R'), held: false, from: null } : null
       const timing = timingNow()
@@ -298,15 +308,21 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
     stow() {
       if (plan || timeline) return false
       const now = host.inHand()
-      const weaponOf = (id: string | null) => (id ? { id, ...weaponHandsOf(host.arsenal, id) } : null)
-      const free = held.slots.filter((slot) => ![...away.values()].some((move) => move.slot === slot))
-      const stowing = planStow({ weapons: { R: weaponOf(now.R), L: weaponOf(now.L) }, slots: free })
+      const stowing = planStow({ weapons: { R: weaponOf('R', now.R), L: weaponOf('L', now.L) }, slots: freeOf(withSlingAcrossTheBack(held.slots)) })
       if (stowing.moves.length === 0) return false
       const timing = timingNow()
       timeline = createTakeTimeline(planTakeSequence(stowing, { ...(timing ? { timing } : {}), take: false }))
       progress = null
       advance(0)
       return true
+    },
+    clear() {
+      // what an interaction put away comes back to the hand at once; what stays on the body leaves it
+      held.end()
+      finishDraws()
+      for (const move of away.values()) host.report({ type: 'gone', weapon: move.weapon, hand: move.hand, slot: move.slot ?? '' })
+      away.clear()
+      stashed.clear()
     },
     drawBack() {
       if (plan || away.size === 0) return false

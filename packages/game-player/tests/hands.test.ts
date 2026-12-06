@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { drawBackOf, interactionHandsFor, planHands } from '../src'
+import { drawBackOf, interactionHandsFor, planHands, planStow } from '../src'
 import type { HandWeapon } from '../src'
 
 const pistol: HandWeapon = { id: 'glock_17', hands: 1, slot: 'hip' }
@@ -77,7 +77,7 @@ describe('hands and holster', () => {
 })
 
 describe('the sling (owner, 2026-11-25)', () => {
-  const slungRifle: HandWeapon = { id: 'm4a1', hands: 2, slot: 'sling' }
+  const slungRifle: HandWeapon = { id: 'm4a1', hands: 2, slot: 'sling', sling: true }
 
   it('a rifle on its sling swings onto it for a one-hand pick-up and does not come back by itself', () => {
     const plan = planHands({ hands: 1, weapons: { R: slungRifle }, slots: ['hip', 'sling'] })
@@ -95,6 +95,19 @@ describe('the sling (owner, 2026-11-25)', () => {
     expect(planHands({ hands: 1, weapons: { R: slungRifle }, slots: ['hip'] }).moves[0]?.move).toBe('drop')
   })
 
+  it('a long gun with no sling fitted has nothing to hang by: it drops, whatever slots the body wears (spec 025 A4)', () => {
+    const bare: HandWeapon = { id: 'm4a1', hands: 2, slot: 'sling' }
+    expect(planHands({ hands: 1, weapons: { R: bare }, slots: ['hip', 'sling', 'back'] }).moves).toEqual([{ hand: 'R', weapon: 'm4a1', move: 'drop' }])
+    expect(planStow({ weapons: { R: bare }, slots: ['hip', 'sling', 'back'] }).moves).toEqual([{ hand: 'R', weapon: 'm4a1', move: 'drop' }])
+  })
+
+  it('put away on purpose, a long gun with its sling is slung across the back, and stays there; the chest sling only when the back is taken (spec 025 A4)', () => {
+    const plan = planStow({ weapons: { R: slungRifle }, slots: ['hip', 'sling', 'back'] })
+    expect(plan.moves).toEqual([{ hand: 'R', weapon: 'm4a1', move: 'sling', slot: 'back' }])
+    expect(drawBackOf(plan)).toEqual([])
+    expect(planStow({ weapons: { R: slungRifle }, slots: ['hip', 'sling'] }).moves).toEqual([{ hand: 'R', weapon: 'm4a1', move: 'sling', slot: 'sling' }])
+  })
+
   it('a host can name its own fallbacks', () => {
     const plan = planHands({ hands: 1, weapons: { R: slungRifle }, slots: ['hip'], fallbacks: { sling: ['hip'] } })
     expect(plan.moves[0]).toEqual({ hand: 'R', weapon: 'm4a1', move: 'holster', slot: 'hip' })
@@ -103,7 +116,7 @@ describe('the sling (owner, 2026-11-25)', () => {
 
 describe('a second weapon is tucked in the belt, never thrown away (owner, 2026-11-27)', () => {
   const glock: HandWeapon = { id: 'glock_17', hands: 1, slot: 'hip' }
-  const uzi: HandWeapon = { id: 'uzi', hands: 1, slot: 'sling' }
+  const uzi: HandWeapon = { id: 'uzi', hands: 1, slot: 'sling', sling: true }
 
   it('two pistols and a gas bottle: the first goes to the holster, the second into the belt, and both come back', () => {
     const plan = planHands({ hands: 2, weapons: { R: glock, L: { ...glock, id: 'glock_17b' } }, slots: ['hip', 'belt', 'sling'] })

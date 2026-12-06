@@ -3,7 +3,8 @@
  * `sling` hanging on its sling) for as long as it is away, and hidden once it is back in hand. With `seconds` the move is seen (owner, 2026-11-25): the weapon goes from the hand
  * (`from`) to its place with the right hand on its grip (`handTargets`), and back the same way; `ground` tosses it, the hand letting go on the way down, for the host to drop the
  * weapon's world item where it lands. A long gun on its sling hangs from the chest and swings with the body (`createSlingSwing` of game-weapons). One model per weapon and place, kept
- * for the next time.
+ * for the next time. In first person the eye does not see the hand at the hip (spec 025 A4, owner 2026-12-03: the gun just vanished): the move passes in front of the chest
+ * (`HOLSTER_VIEW`) on its way, so the arm is seen taking the gun out of the view and bringing it back.
  */
 import type * as THREE_NS from 'three'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
@@ -24,6 +25,12 @@ export const GROUND_SLOT = 'ground'
 /** A toss: the weapon falls this far (m) and this far ahead of the hand, turning by `turn` (radians); the hand lets go at `release` of the way. */
 export const HOLSTER_TOSS = { drop: 0.8, ahead: 0.3, turn: 1.3, release: 0.4 } as const
 
+/**
+ * In first person, a weapon going to the body or coming back passes in front of the eye, where it sees the hand that carries it, at `at` of the way: `ahead` metres along the view,
+ * `below` under its line and `side` toward the hand's side (about 25 degrees down and 15 aside: the low corner of the view where a gun at the ready is seen).
+ */
+export const HOLSTER_VIEW = { ahead: 0.4, below: 0.18, side: 0.1, at: 0.4 } as const
+
 /** How the right hand closes on a weapon it moves. */
 const MOVE_GRIP = 0.9
 /** The most acceleration (m/s²) the swing of a slung gun takes from the body in one frame (a respawn moves the body at once). */
@@ -41,6 +48,8 @@ export interface HolsteredWeaponsOptions {
   readonly bodySlot: (slot: string) => HandPose | null
   /** The frame the weapon in the hands is held in (`ModuleHost.holdFrame`): a weapon drawn back goes to where it was taken from in this frame. */
   readonly holdFrame?: (() => HandPose | null) | undefined
+  /** The eye's frame while it is the body's (first person; -z the view, +x its right), null otherwise: a move between the hand and the body then passes where it sees it (`HOLSTER_VIEW`). */
+  readonly eye?: (() => HandPose | null) | undefined
 }
 
 export interface HolsteredWeapons {
@@ -57,7 +66,7 @@ export interface HolsteredWeapons {
 }
 
 type Frame = { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
-type Motion = { readonly kind: 'away' | 'back' | 'toss'; time: number; readonly seconds: number; readonly start: Frame }
+type Motion = { readonly kind: 'away' | 'back' | 'toss'; time: number; readonly seconds: number; readonly start: Frame; readonly seen: boolean }
 type Away = { readonly weapon: string; readonly slot: string; readonly rig: HolsterRig; motion: Motion | null; taken: Frame | null; readonly swing: SlingSwing | null; last: THREE_NS.Vector3 | null; readonly speed: THREE_NS.Vector3; lean: number }
 
 const ease = (t: number): number => {
@@ -112,6 +121,29 @@ export const createHolsteredWeapons = (options: HolsteredWeaponsOptions): Holste
     entry.lean = Math.atan2(up.dot(forward), up.y)
     return { position: frame.position, quaternion: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), forward) }
   }
+  const way = { view: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3(), turn: new THREE.Quaternion() }
+  // the frame of a move this frame, read by `place` at once
+  const now: Frame = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+  /** In front of the eye of the first person, low on the hand's side, where it sees the gun (in `way.view`); null when the eye is not the body's. */
+  const inView = (): THREE_NS.Vector3 | null => {
+    const eye = options.eye?.()
+    return eye ? way.view.set(HOLSTER_VIEW.side, -HOLSTER_VIEW.below, -HOLSTER_VIEW.ahead).applyQuaternion(way.turn.set(...eye.quaternion)).add(way.from.set(...eye.position)) : null
+  }
+  /** The grip of `rig` with its holder at `frame`, in `out`. */
+  const gripAt = (rig: HolsterRig, frame: Frame, out: THREE_NS.Vector3): THREE_NS.Vector3 => out.copy(rig.grip.position).applyQuaternion(frame.quaternion).add(frame.position)
+  /** Where a move is now: from its start to `target`; in first person the grip, with the hand on it, goes through the view on the way. */
+  const along = (entry: Away, motion: Motion, target: Frame): Frame => {
+    const t = motion.time / motion.seconds
+    const quaternion = now.quaternion.copy(motion.start.quaternion).slerp(target.quaternion, ease(t))
+    const via = motion.seen ? inView() : null
+    if (!via) {
+      now.position.copy(motion.start.position).lerp(target.position, ease(t))
+      return now
+    }
+    const grip = t < HOLSTER_VIEW.at ? gripAt(entry.rig, motion.start, way.from).lerp(via, ease(t / HOLSTER_VIEW.at)) : via.lerp(gripAt(entry.rig, target, way.to), ease((t - HOLSTER_VIEW.at) / (1 - HOLSTER_VIEW.at)))
+    now.position.copy(grip).sub(way.to.copy(entry.rig.grip.position).applyQuaternion(quaternion))
+    return now
+  }
   const place = (entry: Away, frame: Frame): void => {
     entry.rig.holder.position.copy(frame.position)
     entry.rig.holder.quaternion.copy(frame.quaternion)
@@ -152,8 +184,7 @@ export const createHolsteredWeapons = (options: HolsteredWeaponsOptions): Holste
       return
     }
     motion.time = Math.min(motion.seconds, motion.time + dt)
-    const k = ease(motion.time / motion.seconds)
-    place(entry, { position: motion.start.position.clone().lerp(target.position, k), quaternion: motion.start.quaternion.clone().slerp(target.quaternion, k) })
+    place(entry, along(entry, motion, target))
     if (motion.time < motion.seconds) return
     if (motion.kind === 'away') {
       entry.motion = null
@@ -185,7 +216,7 @@ export const createHolsteredWeapons = (options: HolsteredWeaponsOptions): Holste
       const start = holderOnHand(rig, frameOf(event.from))
       const base = holdFrame()
       entry.taken = base ? relativeTo(start, base) : null
-      entry.motion = { kind: event.slot === GROUND_SLOT ? 'toss' : 'away', time: 0, seconds, start }
+      entry.motion = { kind: event.slot === GROUND_SLOT ? 'toss' : 'away', time: 0, seconds, start, seen: event.slot !== GROUND_SLOT && (options.eye?.() ?? null) !== null }
     } else if (event.slot === GROUND_SLOT) return
     away.set(event.weapon, entry)
     step(entry, 0)
@@ -197,7 +228,7 @@ export const createHolsteredWeapons = (options: HolsteredWeaponsOptions): Holste
       const entry = away.get(event.weapon)
       // drawn back: seen going to the hand, else gone at once
       if (!entry || seconds <= 0 || !entry.taken || !holdFrame()) return hide(event.weapon)
-      entry.motion = { kind: 'back', time: 0, seconds, start: { position: entry.rig.holder.position.clone(), quaternion: entry.rig.holder.quaternion.clone() } }
+      entry.motion = { kind: 'back', time: 0, seconds, start: { position: entry.rig.holder.position.clone(), quaternion: entry.rig.holder.quaternion.clone() }, seen: (options.eye?.() ?? null) !== null }
       entry.swing?.reset()
       entry.rig.swing.rotation.set(0, 0, 0)
     },

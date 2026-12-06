@@ -303,6 +303,7 @@
     "tests/showcase.test.ts": 6.4,
     "tests/sight-measure-once.test.ts": 0.2,
     "tests/sights-seated.test.ts": 0.5,
+    "tests/stow-first-person.test.ts": 10.6,
     "tests/support-hand.test.ts": 6.9,
     "tests/third-person-hold.test.ts": 7.3,
     "tests/thumbnails.test.ts": 0.1,

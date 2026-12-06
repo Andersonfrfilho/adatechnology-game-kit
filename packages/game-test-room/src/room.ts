@@ -1373,6 +1373,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const clearEverythingNow = (): void => {
     if (entries.held || heldPiece) releaseHeld()
     offHand.release()
+    heldHands.clear()
     carriedTool = null
     bag.releaseHand()
     useItemPlayer = null
@@ -2969,7 +2970,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     arsenal,
     loadout,
     catalog,
-    inHand: () => ({ R: toolId, L: offToolId }),
+    inHand: () => ({ R: toolId, L: offToolId }), fitted: (hand) => toolOf(hand)?.state.attachments ?? [],
     equip: (hand, weapon) => (hand === 'L' ? setOffTool(weapon) : equip(weapon ?? 'hand')),
     handPose: (hand) => lent.source?.()?.[hand] ?? null,
     instant: () => !avatar?.shoulder,
@@ -2978,7 +2979,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     report: (e) => {
       const event = holsterEventOf(e)
       if (event) emitHost(event)
-      if (e.type !== 'toss') action(`hands_${e.type}`, t(`act.hands_${e.type}${e.fell === false ? '_lost' : ''}`, { weapon: toolName(e.weapon), slot: t(`hands.slot.${e.slot ?? ''}`) }), { data: { ...e } })
+      if (e.type !== 'toss' && e.type !== 'gone') action(`hands_${e.type}`, t(`act.hands_${e.type}${e.fell === false ? '_lost' : ''}`, { weapon: toolName(e.weapon), slot: t(`hands.slot.${e.slot ?? ''}`) }), { data: { ...e } })
     },
     slots: options.bodySlots,
   })
@@ -4251,8 +4252,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
   /** The stow key: the weapons in the hands go to the body (their move seen); with the hands bare it draws back what is on the body. */
   function toggleStow(): void {
-    if (heldPiece) return
-    if (heldHands.stow()) return
+    if (heldPiece || heldHands.stow()) return
     if (heldHands.away.length > 0) heldHands.drawBack()
     else say(t('hud.stow_nothing'))
   }
