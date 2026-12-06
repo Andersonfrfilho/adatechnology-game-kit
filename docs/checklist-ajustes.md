@@ -392,3 +392,23 @@ Pedido do dono: como são várias correções parecidas, **criar testes que varr
 - [ ] ⏳ Pendente: dedos da 1ª pessoa no copo (enganchados na borda) e a medida da lata nos testes de pegada. Não começado.
 - [ ] ⏳ Pendente: lista de ids da pegada (`hand-grip-known.json`), 92 → 91: `plate` passou a tocar com esta rodada e saiu da lista (a varredura exige). Os outros 91 não começados. Varrer em pedaços de 30 (`SWEEP_FROM`/`SWEEP_LIMIT`; com 60 o processo do vitest cai, `ERR_IPC_CHANNEL_CLOSED`). Varredura completa (0–330) verde nesta rodada; um `plunger` com folga de 143 mm visto numa corrida no meio de um build não se repetiu.
 - [ ] ⏳ Nota (§15): `room.ts` está em 5213 linhas; cresceu com os commits do agente de roupas nesta rodada, não com estes itens (o iogurte troca 3 linhas por 3). Quem pegar os pendentes acima tira de `room.ts` o que tocar (soltar no fogão sai para `set-down.ts`).
+
+## 10. Revisão do dono em 2026-12-06 (9 prints na conversa do projeto)
+
+- [ ] 10.1 Panela no fogão fica inclinada (diagonal), não assentada na grelha.
+- [ ] 10.2 Garrafa e latinha: na pegada só encostam 3 dedos (indicador, médio e anelar); polegar e mínimo não tocam.
+- [ ] 10.3 Pegada da taça incorreta.
+- [ ] 10.4 Carta (caso da mão esquerda): os dois braços curvados para o mesmo lado e nenhuma das mãos segura a carta.
+- [ ] 10.5 Queijo vai para a testa e atravessa a mão ao comer.
+- [ ] 10.6 Comer o queijo: uma parte fica na mão esquerda e a outra na boca, no ar (item partido ou duplicado).
+- [ ] 10.7 Caixa de correio vista de frente mostra uma elipse azul.
+- [ ] 10.8 Pegada do queijo: os dedos atravessam o queijo (na variante melhor, só o indicador atravessa).
+- [ ] 10.9 Calibre 12 na pegada: parece sobrar (mão ou arma fora do lugar).
+- [ ] 10.10 Martelo e faca em 3ª pessoa seguros de cabeça para baixo.
+- [ ] 10.11 Martelo seguro na horizontal em vez de na vertical.
+- [ ] 10.12 Água ainda se separa em dois fluidos em vez de um só.
+- [ ] 10.13 Cabelo atravessa o capacete.
+- [ ] 10.14 Hastes dos óculos (as pontas que prendem na orelha) atravessam a cabeça.
+- [ ] 10.15 Tênis atravessa a calça.
+- [ ] 10.16 Fogo 3D e fumaça fortes demais em lareira e fogueira: chama, luz e fumaça mais suaves, fumaça leve e translúcida, em todas as fontes, no SDK (responde as perguntas da fumaça).
+- [ ] 10.17 Escorregador ainda com a rampa para dentro (reabre o item corrigido em P-1: varrer todas as salas onde ele aparece).
