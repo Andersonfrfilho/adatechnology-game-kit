@@ -596,7 +596,8 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     setNod(radians) {
       if (radians === nod) return
       nod = radians
-      apply()
+      // turned between the room's steps, right before the held thing is placed against the view: the body's eyes go back at once
+      applyMoved()
     },
     kick(pitchDeg, yawDeg) {
       const before = pitch
