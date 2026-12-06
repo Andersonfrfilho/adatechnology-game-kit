@@ -1,3 +1,5 @@
+import type * as THREE_NS from 'three'
+
 import { rail, vents } from './details'
 import type { RifleContext } from './rifle-context'
 import { buildG36Handguard } from './rifle-g36'
@@ -54,5 +56,27 @@ export function buildForend(context: RifleContext): void {
   } else if (!o.rail || o.carry) {
     box(group, 0.018, 0.014, wR * 0.55, M.dark, sightX, by + 0.008, 0)
     box(group, 0.012, 0.034, 0.008, M.dark, sightX, by + 0.03, 0, -0.25)
-  } else box(group, 0.012, 0.024, 0.012, M.dark, sightX - 0.04, by + hR * 0.4 + 0.012, 0)
+  } else {
+    // a rail gun's post stands on what is under it: the gallery seats it on the handguard's rail; where the handguard has ended before it (a bare barrel, a pump gun's) it was left
+    // at that height in the air, and goes down onto the highest piece under it
+    const postX = sightX - 0.04
+    const seat = by + hR * 0.4
+    const post = box(group, 0.012, 0.024, 0.012, M.dark, postX, Math.min(seat, topUnder(context, postX, 0.006)) + 0.012, 0)
+    context.parts.sights = [...(context.parts.sights ?? []), post]
+  }
+}
+
+/** The top of the highest piece already built that lies under a footprint `halfLength` either side of `x` on the centreline. */
+function topUnder({ kit, group }: RifleContext, x: number, halfLength: number): number {
+  const { THREE } = kit
+  group.updateMatrixWorld(true)
+  const piece = new THREE.Box3()
+  let top = -Infinity
+  group.traverse((node) => {
+    if (!(node as THREE_NS.Mesh).isMesh) return
+    piece.setFromObject(node)
+    if (piece.max.x < x - halfLength || piece.min.x > x + halfLength || piece.min.z > 0 || piece.max.z < 0) return
+    top = Math.max(top, piece.max.y)
+  })
+  return top
 }
