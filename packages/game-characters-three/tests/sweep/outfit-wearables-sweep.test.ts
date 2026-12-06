@@ -9,10 +9,13 @@ import { GOODS_ITEMS, goodsItemUse } from '@adatechnology/game-items-goods'
 import { buildItem } from '@adatechnology/game-items-three'
 
 import { createPlayerAvatar, type OutfitSlot } from '../../src'
+import { drawnGeometryOf } from '../../src/player/outfit-arms'
 
 type Row = (typeof GOODS_ITEMS)[number] & { readonly kind: string; readonly tags?: readonly string[] }
 const WEARABLES = (GOODS_ITEMS as readonly Row[]).filter((item) => item.kind === 'clothing' || (item.kind === 'bag' && (item.tags ?? []).includes('worn')))
 const TOLERANCE = 0.08
+/** A layer other than the body's: the room draws what a hand holds in first person on its own layer (`FIRST_PERSON_LAYER`). */
+const HELD_LAYER = 5
 const BANDS: Record<OutfitSlot, (height: number) => readonly [number, number]> = {
   torso: (h) => [h * 0.4, h * 0.9],
   arms: (h) => [h * 0.35, h * 0.9],
@@ -90,6 +93,27 @@ describe('outfit sweep: every wearable ends worn on its body part, in both camer
     expect(wrong, wrong.join('\n')).toEqual([])
   })
 
+  it('what the hand held (hidden as it goes on, on the first-person hands\' layer) is drawn with the body once worn, so the third person sees it', () => {
+    const wrong: string[] = []
+    for (const item of WEARABLES) {
+      const avatar = createPlayerAvatar(THREE)
+      avatar.update(1 / 60, {})
+      const model = modelOf(item)
+      model.traverse((node) => node.layers.set(HELD_LAYER))
+      // the room hides the item in the hand as the clip pulls it on (`dress`), then gives that same model to the body
+      model.visible = false
+      avatar.outfit.wear({ id: item.id, slots: slotsOfItem(item), color: 0x888888, model })
+      for (const part of avatar.outfit.partsOf(item.id)) {
+        part.object.traverse((node) => {
+          if (!(node as THREE.Mesh).isMesh) return
+          if (node.layers.mask !== part.object.parent!.layers.mask) wrong.push(`${item.id}: ${part.slot} drawn on layers ${node.layers.mask}, the body on ${part.object.parent!.layers.mask}`)
+          for (let up: THREE.Object3D | null = node; up && up !== part.object.parent; up = up.parent) if (!up.visible) wrong.push(`${item.id}: ${part.slot} hidden (${up.name || up.type})`)
+        })
+      }
+    }
+    expect(wrong, wrong.join('\n')).toEqual([])
+  })
+
   it('an item that covers one part of the body is worn as its own catalogue model, not a stand-in', () => {
     const wrong: string[] = []
     const single = WEARABLES.filter((item) => (item.kind === 'bag' || ((item as { protection?: { slots: string[] } }).protection?.slots ?? []).length === 1) && wearSlotsOf(item).some((slot) => ['feet', 'head', 'eyes', 'hands', 'back'].includes(slot)))
@@ -101,8 +125,13 @@ describe('outfit sweep: every wearable ends worn on its body part, in both camer
       model.traverse((object) => (object as THREE.Mesh).isMesh && own.add((object as THREE.Mesh).geometry.uuid))
       avatar.outfit.wear({ id: item.id, slots: slotsOfItem(item), color: 0x888888, model })
       const worn = new Set<string>()
-      for (const part of avatar.outfit.partsOf(item.id)) part.object.traverse((object) => (object as THREE.Mesh).isMesh && worn.add((object as THREE.Mesh).geometry.uuid))
+      // a piece fitted to the body (the arm of glasses bent off the head) is its own geometry bent: it counts as the one it was drawn from
+      for (const part of avatar.outfit.partsOf(item.id)) part.object.traverse((object) => (object as THREE.Mesh).isMesh && worn.add(drawnGeometryOf((object as THREE.Mesh).geometry).uuid))
       for (const geometry of own) if (!worn.has(geometry)) wrong.push(`${item.id}: a piece of its own model is not on the body`)
+      avatar.outfit.takeOff(item.id)
+      const back = new Set<string>()
+      model.traverse((object) => (object as THREE.Mesh).isMesh && back.add((object as THREE.Mesh).geometry.uuid))
+      if ([...own].some((geometry) => !back.has(geometry))) wrong.push(`${item.id}: its own model is not given back as drawn when taken off`)
     }
     expect(single.length).toBeGreaterThan(8)
     expect(wrong, wrong.join('\n')).toEqual([])

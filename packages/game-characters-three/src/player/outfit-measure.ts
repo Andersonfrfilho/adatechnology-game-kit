@@ -4,6 +4,7 @@
 import type * as THREE_NS from 'three'
 
 import type { RichRig } from '../rich/animator'
+import { isHairMesh } from '../rich/best-builder'
 
 export const node = (value: unknown): THREE_NS.Object3D => value as THREE_NS.Object3D
 export const meshesOf = (parent: THREE_NS.Object3D): THREE_NS.Mesh[] => parent.children.filter((child) => (child as THREE_NS.Mesh).isMesh) as THREE_NS.Mesh[]
@@ -15,12 +16,28 @@ export type BodyMeasure = {
   readonly hipMeshes: readonly THREE_NS.Mesh[]
   readonly torso: THREE_NS.Box3
   readonly head: THREE_NS.Box3
+  /** The meshes the head is drawn with (skull, face, ears, hair), before anything is worn on it. */
+  readonly headMeshes: readonly THREE_NS.Mesh[]
+  /** The hair on the scalp: a covering worn on the head tucks it under itself. */
+  readonly hair: readonly THREE_NS.Mesh[]
+  /** The middle of the skull (the largest of the head's meshes, not the jaw or the nose), in the head bone's space: what a covering is fitted round. */
+  readonly headCentre: THREE_NS.Vector3
   /** The bone the head meshes ride (they and the eye socket live in its space). */
   readonly headOwner: THREE_NS.Object3D
   /** Each shoe mesh and its box in the shin's space. */
   readonly shoes: readonly { readonly mesh: THREE_NS.Mesh; readonly box: THREE_NS.Box3 }[]
   readonly handGroups: readonly (THREE_NS.Object3D | undefined)[]
   readonly handBoxes: readonly (THREE_NS.Box3 | null)[]
+}
+
+const skullCentre = (THREE: typeof THREE_NS, meshes: readonly THREE_NS.Mesh[], boxIn: (meshes: readonly THREE_NS.Mesh[]) => THREE_NS.Box3): THREE_NS.Vector3 => {
+  const volume = (box: THREE_NS.Box3): number => {
+    const size = box.getSize(new THREE.Vector3())
+    return size.x * size.y * size.z
+  }
+  const boxes = meshes.map((mesh) => boxIn([mesh]))
+  const largest = boxes.reduce((best, box) => (volume(box) > volume(best) ? box : best), boxes[0] ?? new THREE.Box3())
+  return largest.getCenter(new THREE.Vector3())
 }
 
 export const measureBody = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_NS.Object3D): BodyMeasure => {
@@ -52,6 +69,9 @@ export const measureBody = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_NS
     hipMeshes: meshesOf(node(rig.fig)),
     torso,
     head: boxIn(headOwner, headMeshes),
+    headMeshes,
+    hair: headMeshes.filter(isHairMesh),
+    headCentre: skullCentre(THREE, headMeshes.filter((mesh) => !isHairMesh(mesh)), (meshes) => boxIn(headOwner, meshes)),
     headOwner,
     shoes: rig.legs.flatMap((leg) => {
       const mesh = meshesOf(node(leg.kn)).find(isShoe)

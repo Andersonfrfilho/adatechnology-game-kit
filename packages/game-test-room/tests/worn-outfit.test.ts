@@ -78,4 +78,20 @@ describe('the gloved hand of the first person is the glove model, not a skin col
     outfit.takeOff('glove_1')
     expect(dressed.at(-1)).toMatchObject({ skin: null, gloves: null })
   })
+
+  it('the body is given the item as it is seen, though the hand hid it as the clip pulled it on (a scaled item hides the model inside its root)', () => {
+    const built = new THREE.Group()
+    built.add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshBasicMaterial()))
+    const root = new THREE.Group()
+    root.add(built)
+    // the room's holder of a scaled item answers `visible` for the model it holds
+    Object.defineProperty(root, 'visible', { get: () => built.visible, set: (value: boolean) => void (built.visible = value), configurable: true })
+    root.visible = false
+    const seen: boolean[] = []
+    const avatar = { root: new THREE.Group(), update: () => undefined, outfit: { worn: [], wear: (garment: { model?: THREE.Object3D }) => void seen.push(garment.model!.visible && built.visible), takeOff: () => true } }
+    const outfit = createWornOutfit(() => avatar as never, null)
+    outfit.wear({ id: 'helmet_1', itemId: 'helmet', clip: 'wear_head', color: 0x333333, model: root })
+    expect(seen, 'what the body copies is shown').toEqual([true])
+    expect(root.visible, 'the item in the hand stays hidden').toBe(false)
+  })
 })
