@@ -25,6 +25,8 @@ const SMOKE_PUFF_SIZE = 5
 const SMOKE_PUFF_ALPHA = 1.5
 /** The hiss of the burning canisters: the loop id, its level next to one canister, the metres at which it is half that, and the most it rises with many. */
 export const SMOKE_HISS = { loop: 'smoke_grenade_hiss', volume: 0.7, halfAt: 6, max: 1 } as const
+/** The emitter of game-vfx that lays a rocket's smoke along its path. */
+export const ROCKET_TRAIL = 'smoke_trail'
 /** The motor of a rocket in flight: the loop id, its level next to the rocket, the metres at which it is half that, and the most it rises with many. */
 export const ROCKET_MOTOR = { loop: 'rocket_motor_loop', volume: 0.9, halfAt: 20, max: 1 } as const
 /** The pin pulled from a hand grenade as it is thrown. */
@@ -105,7 +107,7 @@ export type ExplosivesContext = {
   readonly world: Pick<DestructionWorld, 'raycast' | 'explode'>
   readonly renderer: Pick<DestructionRenderer, 'emit' | 'explode'>
   /** The effects world that draws the blast of an explosive by its id; the renderer keeps the shove on pieces and the sound. */
-  readonly effects: Pick<VfxWorld, 'explosion' | 'spawn'>
+  readonly effects: Pick<VfxWorld, 'explosion' | 'spawn' | 'play'>
   readonly arsenal: Pick<Arsenal, 'explosives' | 'rules'>
   /** The roots of the objects a blast can reach (the arena is not one). */
   readonly objects: () => readonly THREE_NS.Object3D[]
@@ -275,7 +277,22 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     return { mesh: custom.model, ...(custom.axis ? { axis: new THREE.Vector3(custom.axis[0], custom.axis[1], custom.axis[2]).normalize() } : {}), ...(custom.body ? { body: custom.body } : {}) }
   }
 
+  /** A rocket's motor lays the world's 3D smoke along its path (`smoke_trail` of game-vfx) while it burns: it stops when the motor does, or the round is gone. */
+  const trailSmoke = (projectile: Projectile): void => {
+    const at: { point: [number, number, number] } = { point: [0, 0, 0] }
+    context.effects.play(ROCKET_TRAIL, [projectile.pos.x, projectile.pos.y, projectile.pos.z], {
+      track: () => {
+        if (!projectile.motor || projectile.body?.done) return null
+        at.point[0] = projectile.pos.x
+        at.point[1] = projectile.pos.y
+        at.point[2] = projectile.pos.z
+        return at
+      },
+    })
+  }
+
   const remove = (projectile: Projectile): void => {
+    projectile.motor = false
     for (const extra of projectile.attached ?? []) {
       const extraAt = meshes.indexOf(extra)
       if (extraAt >= 0) meshes.splice(extraAt, 1)
@@ -312,6 +329,8 @@ export function createExplosives(context: ExplosivesContext): Explosives {
       age: 0,
       ...(use.explosive !== undefined ? { body: explosiveBody, aligned: isRocket, motor: isRocket && arsenal.explosives.get(use.explosive)?.kind === 'shaped_charge' } : {}),
     })
+    const projectile = projectiles.at(-1)!
+    if (projectile.motor) trailSmoke(projectile)
     if (!isRocket && !isMolotov && use.explosive !== undefined) context.audio?.play(GRENADE_PIN_SOUND, { position: use.origin })
     const key = isRocket ? 'act.launch' : isMolotov ? 'act.throw.molotov' : 'act.throw.grenade'
     action(isRocket ? 'launch_projectile' : 'throw_projectile', translate(key, { weapon: context.toolName(), fuse: format(use.fuse, 1), arm: format(use.armDistance ?? 0, 0) }), {
