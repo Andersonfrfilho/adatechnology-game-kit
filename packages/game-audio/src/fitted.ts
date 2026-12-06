@@ -144,7 +144,26 @@ export type FittedBankOptions = {
   readonly aliases?: Readonly<Record<string, string>>
 }
 
-/** The bank: one recipe per take, one set per id (its takes), one loop per loop sound. */
+/** The recipes of one fitted sound: its takes', or its loop. */
+type FittedRecipes = { readonly takes: readonly SoundRecipe[]; readonly loop: LoopRecipe | null }
+/**
+ * The recipes made from each sound of each data set, made once: they are only numbers read from the data, and every engine (one per world, one per
+ * test room) registering its own copy of the whole bank kept tens of megabytes of identical envelopes per world.
+ */
+const recipesByData = new WeakMap<FittedData, WeakMap<FittedSound, FittedRecipes>>()
+
+function recipesOf(sound: FittedSound, data: FittedData): FittedRecipes {
+  let bySound = recipesByData.get(data)
+  if (!bySound) recipesByData.set(data, (bySound = new WeakMap()))
+  let recipes = bySound.get(sound)
+  if (!recipes) {
+    recipes = sound.loop ? { takes: [], loop: fittedLoopRecipe(sound, data) } : { takes: (sound.takes ?? []).map((take, index) => fittedTakeRecipe(sound, take, index + 1, data)), loop: null }
+    bySound.set(sound, recipes)
+  }
+  return recipes
+}
+
+/** The bank: one recipe per take, one set per id (its takes), one loop per loop sound. The recipes are shared by every bank made from the same data. */
 export function fittedSoundBank(options: FittedBankOptions = {}): SoundBank {
   const data = options.data ?? FITTED_SFX
   const sounds: SoundRecipe[] = []
@@ -152,14 +171,14 @@ export function fittedSoundBank(options: FittedBankOptions = {}): SoundBank {
   const loops: LoopRecipe[] = []
   for (const sound of data.sounds) {
     if (options.skip?.(sound)) continue
+    const recipes = recipesOf(sound, data)
     if (sound.loop) {
-      const loop = fittedLoopRecipe(sound, data)
-      if (loop) loops.push(loop)
+      if (recipes.loop) loops.push(recipes.loop)
       continue
     }
     const takes = sound.takes ?? []
     if (takes.length === 0) continue
-    takes.forEach((take, index) => sounds.push(fittedTakeRecipe(sound, take, index + 1, data)))
+    sounds.push(...recipes.takes)
     sets.push({ id: sound.id, variants: takes.map((_, index) => fittedTakeId(sound.id, index + 1)), rate: options.rate ?? [0.97, 1.03] })
   }
   const byId = new Map(sets.map((set) => [set.id, set]))

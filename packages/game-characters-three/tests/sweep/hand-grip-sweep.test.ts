@@ -2,13 +2,13 @@
  * Varredura da pegada (owner, 2026-12-05): todo item do catálogo que se segura é medido no corpo real e na sala real, nas duas mãos, na terceira pessoa:
  * os dedos tocam o sólido do item (folga de poucos milímetros). O que ainda falha fica em `hand-grip-known.json`, que só diminui: item novo que falha
  * reprova, e item da lista que passou a tocar tem de sair dela. A mão esquerda e a direita são medidas à parte e a lista é a união.
- * Rodar em pedaços (memória da sala): `SWEEP_FROM=<n> SWEEP_LIMIT=30 vitest run tests/sweep/hand-grip-sweep.test.ts`.
+ * Medir só uma parte: `SWEEP_FROM=<n> SWEEP_LIMIT=30 vitest run tests/sweep/hand-grip-sweep.test.ts`.
  */
 import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
 import { describe, expect, it } from 'vitest'
 
 import known from './hand-grip-known.json'
-import { distanceToSegment, fingerSegments, handGroupOf, holdingAny, verticesOf } from '../support/hand-measure'
+import { distanceToSegment, fingerSegments, handGroupOf, holdingAny, settle, verticesOf } from '../support/hand-measure'
 import type { Side } from '../support/hand-measure'
 
 /** How far (m) the nearest finger may stay from the thing's surface: the fingers curl onto it. */
@@ -30,13 +30,17 @@ const gapOf = (id: string, side: Side): number | null => {
 }
 
 describe('varredura: todo item que se segura, nas duas mãos', () => {
-  it('os dedos tocam o item; o que não toca está na lista que só diminui', () => {
+  it('os dedos tocam o item; o que não toca está na lista que só diminui', async () => {
     const knownIds = new Set(known.ids)
     const fresh: string[] = []
     const fixed: string[] = []
     let measured = 0
     for (const def of holdable) {
-      const gaps = (['R', 'L'] as const).map((side) => gapOf(def.id, side))
+      const gaps: Array<number | null> = []
+      for (const side of ['R', 'L'] as const) {
+        gaps.push(gapOf(def.id, side))
+        await settle()
+      }
       if (gaps.some((gap) => gap === null)) continue
       measured++
       const worst = Math.max(...(gaps as number[]))
