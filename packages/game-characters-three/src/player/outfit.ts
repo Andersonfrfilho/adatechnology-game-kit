@@ -9,8 +9,10 @@ import type * as THREE_NS from 'three'
 import type { RichRig } from '../rich/animator'
 import { fitBag, fitGlasses, fitGlove, fitHat, fitShoe } from './outfit-fit'
 import { genericBag, genericGlasses, genericGlove, genericHat } from './outfit-generic'
+import { fitArmsToHead } from './outfit-arms'
 import { isShoe, measureBody, meshesOf, node, type BodyMeasure } from './outfit-measure'
 import { OVER_OFFSET, shellOf, shortSleeveKeep } from './outfit-shell'
+import { trianglesIn } from './outfit-surface'
 import { tuckHair } from './outfit-tuck'
 
 export type OutfitSlot = 'torso' | 'arms' | 'legs' | 'feet' | 'head' | 'eyes' | 'hands' | 'back'
@@ -74,11 +76,16 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
   const garments = new Map<string, Garment>()
   const owned = new Map<string, THREE_NS.Material>()
   const order: string[] = []
-  /** What undoes a fit when the item comes off: the hair a covering pressed. */
+  /** What undoes a fit when the item comes off: the hair a covering pressed, the arms of glasses bent off the head. */
   const undos = new Map<string, () => void>()
   const undoOnTakeOff = (id: string, undo: () => void): void => {
     const earlier = undos.get(id)
     undos.set(id, earlier ? () => (earlier(), undo()) : undo)
+  }
+  /** The closed surface of the head (skull, face, ears; the hair is an open shell over it), in the head bone's space. */
+  const headSurface = (): THREE_NS.Triangle[][] => {
+    measure.headOwner.updateWorldMatrix(true, true)
+    return measure.headMeshes.filter((mesh) => !measure.hair.includes(mesh)).map((mesh) => trianglesIn(THREE, mesh, measure.headOwner))
   }
 
   const add = (id: string, slot: OutfitSlot, parent: THREE_NS.Object3D, object: THREE_NS.Object3D): void => {
@@ -145,7 +152,12 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
       undoOnTakeOff(id, tuckHair(THREE, { hair: measure.hair, cover, space: measure.headOwner, centre: measure.headCentre }))
     }
     if (garment.slots.includes('eyes')) {
-      for (const part of single ? [fitGlasses(THREE, model, eye, { spread: EYE_SPREAD, frontOffset: 0.02 })] : genericGlasses(THREE, eye, material)) add(id, 'eyes', measure.headOwner, part)
+      const parts = single ? [fitGlasses(THREE, model, eye, { spread: EYE_SPREAD, frontOffset: 0.02 })] : genericGlasses(THREE, eye, material)
+      const head = headSurface()
+      for (const part of parts) {
+        undoOnTakeOff(id, fitArmsToHead(THREE, part, head, measure.headCentre))
+        add(id, 'eyes', measure.headOwner, part)
+      }
     }
   }
 

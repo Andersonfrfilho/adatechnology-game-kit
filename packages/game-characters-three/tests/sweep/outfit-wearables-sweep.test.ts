@@ -9,6 +9,7 @@ import { GOODS_ITEMS, goodsItemUse } from '@adatechnology/game-items-goods'
 import { buildItem } from '@adatechnology/game-items-three'
 
 import { createPlayerAvatar, type OutfitSlot } from '../../src'
+import { drawnGeometryOf } from '../../src/player/outfit-arms'
 
 type Row = (typeof GOODS_ITEMS)[number] & { readonly kind: string; readonly tags?: readonly string[] }
 const WEARABLES = (GOODS_ITEMS as readonly Row[]).filter((item) => item.kind === 'clothing' || (item.kind === 'bag' && (item.tags ?? []).includes('worn')))
@@ -101,8 +102,13 @@ describe('outfit sweep: every wearable ends worn on its body part, in both camer
       model.traverse((object) => (object as THREE.Mesh).isMesh && own.add((object as THREE.Mesh).geometry.uuid))
       avatar.outfit.wear({ id: item.id, slots: slotsOfItem(item), color: 0x888888, model })
       const worn = new Set<string>()
-      for (const part of avatar.outfit.partsOf(item.id)) part.object.traverse((object) => (object as THREE.Mesh).isMesh && worn.add((object as THREE.Mesh).geometry.uuid))
+      // a piece fitted to the body (the arm of glasses bent off the head) is its own geometry bent: it counts as the one it was drawn from
+      for (const part of avatar.outfit.partsOf(item.id)) part.object.traverse((object) => (object as THREE.Mesh).isMesh && worn.add(drawnGeometryOf((object as THREE.Mesh).geometry).uuid))
       for (const geometry of own) if (!worn.has(geometry)) wrong.push(`${item.id}: a piece of its own model is not on the body`)
+      avatar.outfit.takeOff(item.id)
+      const back = new Set<string>()
+      model.traverse((object) => (object as THREE.Mesh).isMesh && back.add((object as THREE.Mesh).geometry.uuid))
+      if ([...own].some((geometry) => !back.has(geometry))) wrong.push(`${item.id}: its own model is not given back as drawn when taken off`)
     }
     expect(single.length).toBeGreaterThan(8)
     expect(wrong, wrong.join('\n')).toEqual([])

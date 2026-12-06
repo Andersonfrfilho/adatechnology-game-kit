@@ -114,12 +114,21 @@ const lensCentres = (THREE: Three, model: THREE_NS.Object3D, basis: THREE_NS.Mat
   return centres
 }
 
+/** The turn that puts the lenses at the front of the model (+z, toward the gaze): a drawing may lie with its arms toward +z (open glasses) or behind (goggles and their strap). */
+const lensesForward = (THREE: Three, model: THREE_NS.Object3D): THREE_NS.Matrix4 => {
+  const still = new THREE.Matrix4()
+  const centres = lensCentres(THREE, model, still)
+  const lensZ = centres.reduce((sum, centre) => sum + centre.z, 0) / Math.max(1, centres.length)
+  return lensZ < centreOf(THREE, modelBox(THREE, model, still)).z ? new THREE.Matrix4().makeRotationY(Math.PI) : still
+}
+
 /**
- * Glasses lie open with the temples toward +z: turn them to run back from the face and scale them so each lens is centred on its eye (`eye` is the middle of the face's two
- * eyes, `spread` the distance of each from it, both in the head's space); the lens plane stands `frontOffset` in front of the eyes.
+ * Glasses: turned so the lenses face forward and the arms run back from the face, and scaled so each lens is centred on its eye (`eye` is the middle of the face's two
+ * eyes, `spread` the distance of each from it, both in the head's space); the lens plane stands `frontOffset` in front of the eyes. The arms are laid on the head by
+ * `fitArmsToHead`.
  */
 export const fitGlasses = (THREE: Three, model: THREE_NS.Object3D, eye: THREE_NS.Vector3, options: { readonly spread: number; readonly frontOffset: number }): THREE_NS.Object3D => {
-  const basis = new THREE.Matrix4().makeRotationY(Math.PI)
+  const basis = lensesForward(THREE, model)
   const centres = lensCentres(THREE, model, basis)
   const lens = new THREE.Vector3()
   for (const centre of centres) lens.add(centre.clone().divideScalar(centres.length))

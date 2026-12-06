@@ -130,10 +130,17 @@ describe('worn items are their own catalogue models, fitted to the body part', (
     const [glasses] = wear(avatar, 'eyeglasses', ['eyes'])
     const box = worldBox(glasses!)
     expect(size(box).x, 'frame width against the head').toBeLessThanOrEqual(size(head).x + 0.01)
-    const lenses = meshesIn(glasses!).filter((mesh) => (mesh.material as THREE.Material).transparent).map((mesh) => worldBox(mesh).getCenter(new THREE.Vector3())).sort((a, b) => a.x - b.x)
+    const boxes = meshesIn(glasses!).filter((mesh) => (mesh.material as THREE.Material).transparent).map(worldBox).sort((a, b) => a.min.x - b.min.x)
+    const lenses = boxes.map((box) => box.getCenter(new THREE.Vector3()))
     expect(lenses).toHaveLength(2)
-    expect(lenses[0]!.distanceTo(left!.clone().setZ(lenses[0]!.z)), 'left lens off its eye (x, y)').toBeLessThanOrEqual(0.005)
-    expect(lenses[1]!.distanceTo(right!.clone().setZ(lenses[1]!.z)), 'right lens off its eye (x, y)').toBeLessThanOrEqual(0.005)
+    expect(Math.abs(lenses[0]!.x - left!.x), 'left lens off its eye (x)').toBeLessThanOrEqual(0.005)
+    expect(Math.abs(lenses[1]!.x - right!.x), 'right lens off its eye (x)').toBeLessThanOrEqual(0.005)
+    // the frame rests on the nose (a nose drawn up between the eyes lifts it, never lowers it), and the eye still looks through the lens, 4 mm or more inside its rim
+    for (const [index, eye] of [left!, right!].entries()) {
+      expect(lenses[index]!.y - eye.y, 'lens never below its eye').toBeGreaterThanOrEqual(-0.005)
+      expect(boxes[index]!.max.y - eye.y, 'eye inside the lens, under its top').toBeGreaterThanOrEqual(0.004)
+      expect(eye.y - boxes[index]!.min.y, 'eye inside the lens, over its bottom').toBeGreaterThanOrEqual(0.004)
+    }
     expect(lenses[0]!.z - left!.z, 'lens plane in front of the eye').toBeGreaterThan(0)
     expect(lenses[0]!.z - left!.z, 'lens plane in front of the eye').toBeLessThan(0.04)
   })
