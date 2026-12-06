@@ -6,7 +6,7 @@
 import type * as THREE_NS from 'three'
 import type { HandPose, HandTargets, HostGesture, Vec3 } from '@adatechnology/game-contracts'
 import { conjugateQuaternion, edgeGripOf, gripOfItem, itemPoseInHand, multiplyQuaternions } from '@adatechnology/game-player'
-import type { BodyHand, ItemGrip, ItemGripOptions } from '@adatechnology/game-player'
+import type { BodyHand, ItemGrip, ItemGripOptions, Pose } from '@adatechnology/game-player'
 
 import { hangingCarryPose, oneHandCarryPose } from './carry-poses'
 import { aimHeldUse } from './held-follow'
@@ -90,6 +90,16 @@ export function createOffHand(deps: OffHandDeps): OffHand {
   let edges: { R: ItemGrip; L: ItemGrip } | null = null
   const box = new deps.THREE.Box3()
   const middle = new deps.THREE.Vector3()
+  /** The piece's middle in its own frame, as taken: the grip holds the middle, not the origin (a block of cheese stands on its base). */
+  const localMiddle = new deps.THREE.Vector3()
+  const offset = new deps.THREE.Vector3()
+  /** Puts the piece in the hand at `pose` (`itemPoseInHand`: where its middle goes), its origin off by its middle as it is now (scaled down as it is eaten). */
+  const place = (held: OffHandPiece, pose: Pose): void => {
+    held.root.quaternion.set(pose.quaternion[0], pose.quaternion[1], pose.quaternion[2], pose.quaternion[3])
+    offset.copy(localMiddle).multiply(held.root.scale).applyQuaternion(held.root.quaternion)
+    held.root.position.set(pose.position[0] - offset.x, pose.position[1] - offset.y, pose.position[2] - offset.z)
+    held.root.updateMatrixWorld(true)
+  }
   const point: [number, number, number] = [0, 0, 0]
 
   const front = new deps.THREE.Vector3()
@@ -142,6 +152,8 @@ export function createOffHand(deps: OffHandDeps): OffHand {
         onAct: () => {
           piece = next
           hand = side
+          next.root.updateMatrixWorld(true)
+          next.root.worldToLocal(box.setFromObject(next.root).getCenter(localMiddle))
           size = [...deps.sizeOf(next)]
           const options = { ...deps.holdBy?.(next), ...(deps.bars?.(next) ?? {}) }
           grips = { R: gripOfItem(size, 'R', options), L: gripOfItem(size, 'L', options) }
@@ -176,17 +188,10 @@ export function createOffHand(deps: OffHandDeps): OffHand {
       const handPose = piece && hand ? carryPose(hand) : null
       if (!handPose || !piece || !grip) return
       // the piece rides the hand by its grip: the palm under it and its long side along the thumb, as in the working hand (never at the hand's own origin)
-      const pose = itemPoseInHand(handPose, grip)
-      piece.root.position.set(pose.position[0], pose.position[1], pose.position[2])
-      piece.root.quaternion.set(pose.quaternion[0], pose.quaternion[1], pose.quaternion[2], pose.quaternion[3])
-      piece.root.updateMatrixWorld(true)
+      place(piece, itemPoseInHand(handPose, grip))
     },
     seat(reached) {
-      if (!piece || !grip) return
-      const pose = itemPoseInHand(reached, grip)
-      piece.root.position.set(pose.position[0], pose.position[1], pose.position[2])
-      piece.root.quaternion.set(pose.quaternion[0], pose.quaternion[1], pose.quaternion[2], pose.quaternion[3])
-      piece.root.updateMatrixWorld(true)
+      if (piece && grip) place(piece, itemPoseInHand(reached, grip))
     },
     throw(direction, speed) {
       const was = letGo()
