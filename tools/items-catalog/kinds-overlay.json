@@ -1132,7 +1132,11 @@
     ]
   },
   "tshirt": {
-    "kind": "clothing"
+    "kind": "clothing",
+    "tags": [
+      "clothing",
+      "short_sleeve"
+    ]
   },
   "hoodie": {
     "kind": "clothing"
