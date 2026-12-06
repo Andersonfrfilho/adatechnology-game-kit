@@ -6,7 +6,7 @@
 //   node tools/kit-audit/audit.mjs [--check] [--json] [--package game-weather-three]... [--domain vehicles]...
 //   node tools/kit-audit/audit.mjs --check --rule size-blind-motion|own-integrator   (only that motion rule; see motion.mjs)
 //
-// --check also runs the one-assembly rule (assembly.mjs, CLAUDE.md §17) and the every-action-animated rule (actions.mjs, §18).
+// --check also runs the one-assembly rule (assembly.mjs, CLAUDE.md §17), the every-action-animated rule (actions.mjs, §18) and the fire-and-smoke inventory (fire-smoke.mjs).
 // --check exits 1 when a finding is neither allowed nor a known pending one in allowlist.json, an own-frame-clock hit is not in clock-pending.json, or a `mustDrain: true` is not in must-drain-allowed.json (--strict-clocks: also when that list is not empty, the C3 gate). The owners and the words of each domain live in rules.json (see README.md).
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -16,6 +16,7 @@ import { ownFrameClock } from './clock.mjs'
 import { mustDrainMessage, mustDrainViolations } from './must-drain.mjs'
 import { runActions } from './actions.mjs'
 import { runAssembly } from './assembly.mjs'
+import { runFireSmoke } from './fire-smoke.mjs'
 import { checkOwnIntegrator, checkSizeBlind, motionHits, OWN_INTEGRATOR_MESSAGE, SIZE_BLIND_MESSAGE } from './motion.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -198,6 +199,7 @@ if (isMain) {
   }
   const assemblyFailed = quiet(() => runAssembly(true)) !== 0
   const actionsFailed = quiet(() => runActions(true)) !== 0
-  if (args.includes('--check') && (open.length > 0 || clocks.open.length > 0 || drains.length > 0 || sizeBlind.open.length + sizeBlind.stale.length + integrators.open.length + integrators.stale.length > 0 || assemblyFailed || actionsFailed)) process.exit(1)
+  const fireSmokeFailed = quiet(() => runFireSmoke(true)) !== 0
+  if (args.includes('--check') && (open.length > 0 || clocks.open.length > 0 || drains.length > 0 || sizeBlind.open.length + sizeBlind.stale.length + integrators.open.length + integrators.stale.length > 0 || assemblyFailed || actionsFailed || fireSmokeFailed)) process.exit(1)
   if (args.includes('--strict-clocks') && (clocks.open.length > 0 || clocks.pending.length > 0 || clocks.stale.length > 0)) process.exit(1)
 }
