@@ -120,6 +120,22 @@ describe('sitting on the seats an item brings', () => {
     expect(room.playerPosition[2]).toBeCloseTo(-1.6, 1)
   })
 
+  it('with its own exit blocked (that side of the bed against a column) the body gets up at the exit of the other place, never stays down', () => {
+    const bothSides: ItemSeat[] = [
+      { id: 'near', pose: 'lie', pos: [0, SEAT_HEIGHT, 0], ry: 0, exit: [0, 0, 0.9] },
+      { id: 'far', pose: 'lie', pos: [0, SEAT_HEIGHT, 0], ry: 0, exit: [0, 0, -0.9] },
+    ]
+    const { room, objectId } = roomWithBench(0, bothSides)
+    room.spawn('brick_column', [0, 0, -1.1])
+    run(room, 1)
+    room.sit(objectId, 'near')
+    run(room, SEAT_SECONDS.lie + 0.1)
+    expect(room.stand()).toBe(true)
+    run(room, SEAT_SECONDS.lie + 0.1)
+    expect(room.seat).toBeNull()
+    expect(room.playerPosition[2]).toBeCloseTo(-2 - 0.9, 1)
+  })
+
   it('lying down, the view starts up over the feet, within the lie limits', () => {
     const { room, objectId } = roomWithBench(0, BED)
     room.sit(objectId, 'bed')
