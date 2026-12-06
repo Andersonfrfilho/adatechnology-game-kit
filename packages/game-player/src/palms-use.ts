@@ -1,5 +1,5 @@
 /**
- * A use that works a held thing between both palms (game-items `HandUseDef.between: 'palms'`): soap rubbed into the hands, a dish held in one hand and scrubbed by the
+ * A use that works a held thing between both palms (game-items `HandUseDef.between: 'palms'`; with `'body'` the keys turn the hand that holds it the same way, `forearmUnder`): soap rubbed into the hands, a dish held in one hand and scrubbed by the
  * other. Its keys name how the pair of hands is turned, from palms together before the chest, never how the thing itself is turned: turned by the thing's own axes, the hand
  * that holds it came out of each thing's grip another way round (the fingers toward the face and the palm out for a bar of soap), and the other hand, given the same turn,
  * lay beside it with its palm the same way instead of facing it.

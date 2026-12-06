@@ -99,7 +99,7 @@ export function holdUseByEnd(
 }
 
 /**
- * A use worked between both palms (`RoomUsePlayer.palms`): its pose names where the thing's middle goes and how the pair of hands is turned (game-player `itemPoseBetweenPalms`), the
+ * A use worked between both palms (`RoomUsePlayer.palms`) or between the palm and the body (`againstBody`): its pose names where the thing's middle goes and how the pair of hands is turned (game-player `itemPoseBetweenPalms`), the
  * same for every thing, so `followHeldTarget`'s pose is taken into the eye's frame, made over into the thing's turn as the hand that plays the use holds it, and brought back.
  */
 export function holdBetweenPalms(
@@ -152,6 +152,6 @@ export function aimHeldUse(params: AimHeldUseParams, out: HeldFollowOut): void {
     const kept = work?.kept ?? 1
     const size = [params.size.x * kept, params.size.y * kept, params.size.z * kept]
     holdUseByEnd({ THREE, yaw, camera, hand: params.hand, grips: { R: grips.R, L: grips.L }, size, tips: params.tips.map(([x, y, z]) => [x * kept, y * kept, z * kept] as const) }, out)
-  } else if (work?.palms === true && grips.R && grips.L) holdBetweenPalms({ THREE, yaw, camera, hand: params.hand, grips: { R: grips.R, L: grips.L } }, out)
+  } else if ((work?.palms === true || work?.againstBody === true) && grips.R && grips.L) holdBetweenPalms({ THREE, yaw, camera, hand: params.hand, grips: { R: grips.R, L: grips.L } }, out)
   else if (params.hand === 'L' && grips.working && grips.R) holdOnLeftHand({ THREE, yaw, camera, grips: { right: grips.R, left: grips.working } }, out)
 }

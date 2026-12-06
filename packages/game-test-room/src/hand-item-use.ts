@@ -11,6 +11,9 @@ import type { HandUseBody, HandUseDef, HandUseEvent } from '@adatechnology/game-
 import { facingHand, handPoseOnItem, itemPoseInHand, palmsHandTurn } from '@adatechnology/game-player'
 import type { ItemGrip, Pose } from '@adatechnology/game-player'
 
+import { createBodyUseOther } from './body-use-other'
+import type { BodyUseOtherParams } from './body-use-other'
+
 import type { TestRoomItem } from './types'
 
 /** The share of its size food keeps after the last bite, just before it is gone. */
@@ -19,15 +22,25 @@ const EATEN_SCALE = 0.35
 /**
  * A use in the room's slot that also says which arms it takes, and whether it puts the thing into the mouth (game-items `entersTheMouth`): then its pose names where the
  * thing's end goes (`holdUseByEnd`), and `kept` is the share of its size the food keeps after the bites so far. `palms`: it is worked between both palms (game-items
- * `HandUseDef.between`), its pose turning the hands (`holdBetweenPalms`) and the other hand facing the one that holds it.
+ * `HandUseDef.between`), its pose turning the hands (`holdBetweenPalms`) and the other hand facing the one that holds it. `againstBody`: worked between the palm and the
+ * body (`between: 'body'`), its pose turning the hand that holds it the same way, and `otherHand` says where the other hand goes for the surface the palm works now.
  */
-export type RoomUsePlayer = ItemUsePlayer & { readonly body?: HandUseBody; readonly intoTheMouth?: boolean; readonly kept?: number; readonly palms?: boolean }
+export type RoomUsePlayer = ItemUsePlayer & {
+  readonly body?: HandUseBody
+  readonly intoTheMouth?: boolean
+  readonly kept?: number
+  readonly palms?: boolean
+  readonly againstBody?: boolean
+  otherHand?(params: Omit<BodyUseOtherParams, 'time'>): Pose | null
+}
 
 /** Plays `def` on the item drawn at `root`: the pose for the hand, the food shrinking a little at each bite, and every other action told to `onAction` (a switch, a flame, a key). */
 export const createHandItemUse = (def: HandUseDef, root: THREE_NS.Object3D, onAction?: (event: HandUseEvent) => void): RoomUsePlayer => {
   const hand = createHandUse(def)
   const size = root.scale.x
+  const other = def.between === 'body' ? createBodyUseOther(def) : null
   return {
+    ...(other ? { againstBody: true, otherHand: (params: Omit<BodyUseOtherParams, 'time'>) => other({ ...params, time: hand.time }) } : {}),
     def: { id: def.id, duration: def.duration, keys: def.keys.map((key) => ({ t: key.t, position: [...key.position], rotation: [...key.rotation], action: 'none' })) },
     body: def.body,
     intoTheMouth: entersTheMouth(def),
@@ -91,17 +104,24 @@ export type UsedPose = {
   readonly hand: 'R' | 'L'
   /** It is worked between both palms (`RoomUsePlayer.palms`): the other hand faces the one that holds it across the thing (game-player `facingHand`), not beside it. */
   readonly palms?: boolean
+  /** Where the other hand goes from where the holding one goes (world), for a use that is not `two_hands` (`RoomUsePlayer.otherHand`); null leaves it to the body. */
+  readonly other?: (holding: Pose) => Pose | null
 }
 
 /**
  * Where the hands go for an item being used before the eye: the hand that holds it on the grip that puts the item at the place the use's pose takes it (`handPoseOnItem`), and with
  * `two_hands` the other one beside it, on the other side of the item (the mirror image for a left hand), or, between the palms, facing it across the item.
  */
-export const usedPoseTargets = ({ position, turn, grip, body, hand, palms }: UsedPose): HandTargets => {
+export const usedPoseTargets = ({ position, turn, grip, body, hand, palms, other: otherOf }: UsedPose): HandTargets => {
   const item: Pose = { position: [position.x, position.y, position.z], quaternion: [turn.x, turn.y, turn.z, turn.w] }
   const holding = handPoseOnItem(item, grip)
   const holdingPose = { position: [...holding.position] as [number, number, number], quaternion: [...holding.quaternion] as [number, number, number, number] }
-  if (body !== 'two_hands') return hand === 'R' ? { R: holdingPose, grip: grip.grip } : { L: holdingPose, gripL: grip.grip }
+  if (body !== 'two_hands') {
+    const placed = otherOf?.(holding)
+    const otherPose = placed ? { position: [...placed.position] as [number, number, number], quaternion: [...placed.quaternion] as [number, number, number, number] } : null
+    if (otherPose) return hand === 'R' ? { R: holdingPose, L: otherPose, grip: grip.grip, gripL: OPEN_PALM } : { L: holdingPose, R: otherPose, gripL: grip.grip, grip: OPEN_PALM }
+    return hand === 'R' ? { R: holdingPose, grip: grip.grip } : { L: holdingPose, gripL: grip.grip }
+  }
   if (palms) {
     const facing = facingHand(holding, item.position)
     const other = { position: [...facing.position] as [number, number, number], quaternion: [...facing.quaternion] as [number, number, number, number] }
