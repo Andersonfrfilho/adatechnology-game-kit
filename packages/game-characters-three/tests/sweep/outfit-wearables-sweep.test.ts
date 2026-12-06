@@ -14,6 +14,8 @@ import { drawnGeometryOf } from '../../src/player/outfit-arms'
 type Row = (typeof GOODS_ITEMS)[number] & { readonly kind: string; readonly tags?: readonly string[] }
 const WEARABLES = (GOODS_ITEMS as readonly Row[]).filter((item) => item.kind === 'clothing' || (item.kind === 'bag' && (item.tags ?? []).includes('worn')))
 const TOLERANCE = 0.08
+/** A layer other than the body's: the room draws what a hand holds in first person on its own layer (`FIRST_PERSON_LAYER`). */
+const HELD_LAYER = 5
 const BANDS: Record<OutfitSlot, (height: number) => readonly [number, number]> = {
   torso: (h) => [h * 0.4, h * 0.9],
   arms: (h) => [h * 0.35, h * 0.9],
@@ -85,6 +87,27 @@ describe('outfit sweep: every wearable ends worn on its body part, in both camer
           mesh.onAfterRender(null as never, null as never, camera, mesh.geometry, material, null as never)
           if (hiddenNow !== HIDDEN_FROM_THE_EYE.includes(part.slot)) wrong.push(`${item.id}: ${part.slot} ${hiddenNow ? 'hidden' : 'drawn'} from the eye`)
           if (material.colorWrite !== before) wrong.push(`${item.id}: ${part.slot} material not restored after the draw`)
+        })
+      }
+    }
+    expect(wrong, wrong.join('\n')).toEqual([])
+  })
+
+  it('what the hand held (hidden as it goes on, on the first-person hands\' layer) is drawn with the body once worn, so the third person sees it', () => {
+    const wrong: string[] = []
+    for (const item of WEARABLES) {
+      const avatar = createPlayerAvatar(THREE)
+      avatar.update(1 / 60, {})
+      const model = modelOf(item)
+      model.traverse((node) => node.layers.set(HELD_LAYER))
+      // the room hides the item in the hand as the clip pulls it on (`dress`), then gives that same model to the body
+      model.visible = false
+      avatar.outfit.wear({ id: item.id, slots: slotsOfItem(item), color: 0x888888, model })
+      for (const part of avatar.outfit.partsOf(item.id)) {
+        part.object.traverse((node) => {
+          if (!(node as THREE.Mesh).isMesh) return
+          if (node.layers.mask !== part.object.parent!.layers.mask) wrong.push(`${item.id}: ${part.slot} drawn on layers ${node.layers.mask}, the body on ${part.object.parent!.layers.mask}`)
+          for (let up: THREE.Object3D | null = node; up && up !== part.object.parent; up = up.parent) if (!up.visible) wrong.push(`${item.id}: ${part.slot} hidden (${up.name || up.type})`)
         })
       }
     }

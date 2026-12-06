@@ -92,6 +92,10 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
 
   const add = (id: string, slot: OutfitSlot, parent: THREE_NS.Object3D, object: THREE_NS.Object3D): void => {
     object.name = `outfit_${id}_${slot}`
+    // worn, it is drawn where the body is: a model held in first person was on the hands' layer, which the third-person camera does not see
+    object.traverse((node) => {
+      node.layers.mask = parent.layers.mask
+    })
     if ((object as THREE_NS.Mesh).isMesh) object.castShadow = true
     parent.add(object)
     if (slot === 'arms' || slot === 'hands') hiders?.arms(object)

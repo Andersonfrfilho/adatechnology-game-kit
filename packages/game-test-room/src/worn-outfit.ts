@@ -46,7 +46,14 @@ export const createWornOutfit = (getAvatar: () => RoomAvatar | null, firstPerson
       gloves: gloves ?? null,
     })
   }
-  const dressBody = (garment: WornGarment): void => getAvatar()?.outfit?.wear({ id: garment.id, slots: slotsOf(garment), color: garment.color, ...(garment.model ? { model: garment.model } : {}), ...(garment.sleeves ? { sleeves: garment.sleeves } : {}) })
+  const dressBody = (garment: WornGarment): void => {
+    const { model } = garment
+    // the hand hid the item as the clip pulled it on, and a scaled item's root hides the model inside it: the body copies the model as it is seen, so it is shown for the copy
+    const wasHidden = model?.visible === false
+    if (model && wasHidden) model.visible = true
+    getAvatar()?.outfit?.wear({ id: garment.id, slots: slotsOf(garment), color: garment.color, ...(model ? { model } : {}), ...(garment.sleeves ? { sleeves: garment.sleeves } : {}) })
+    if (model && wasHidden) model.visible = false
+  }
   return {
     worn,
     wear(garment: WornGarment): void {
