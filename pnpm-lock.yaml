@@ -1092,6 +1092,9 @@ importers:
       '@adatechnology/game-floorplan-structure':
         specifier: workspace:^
         version: link:../game-floorplan-structure
+      '@adatechnology/game-player':
+        specifier: workspace:^
+        version: link:../game-player
       '@adatechnology/game-props3d':
         specifier: workspace:^
         version: link:../game-props3d

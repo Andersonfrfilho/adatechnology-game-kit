@@ -94,7 +94,7 @@ import { createSeatKey } from './seat-key'
 import { createSeating } from './seating'
 import type { SeatHolder } from './seating'
 import { createRoomDoors, DOOR_REACH } from './door-open'
-import type { RoomLeaf } from './door-open'
+import { createItemLeaves } from './item-leaves'
 import { releaseObject3D } from '@adatechnology/game-shapes-three'
 import { createFootprints, waterLift, type TerrainLoad } from '@adatechnology/game-terrain'
 import { terrainProfileName } from '@adatechnology/game-terrain-three'
@@ -865,6 +865,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     find: seatHolder,
     hasBody: () => !!avatar?.eye,
     groundAt: (x, z) => groundAt(x, z),
+    openWay: (objectId, from, to) => itemLeaves.openWay(objectId, from, to),
     onSit: (seat) => action('sit', t(seat.pose === 'lie' ? 'act.lie' : 'act.sit', { name: nameOf(seat.objectId) }), { objectId: seat.objectId, itemId: entryOf(seat.objectId)?.so.itemId, data: { seat: seat.seatId, pose: seat.pose } }),
     onStand: (seat) => action('stand', t('act.stand', { name: nameOf(seat.objectId) }), { objectId: seat.objectId, itemId: entryOf(seat.objectId)?.so.itemId, data: { seat: seat.seatId } }),
   })
@@ -873,27 +874,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   let pushByKey = false
 
   // ----- doors, lids and drawers worked by hand: a tap of E on a leaf (a part an `open_*` clip of the item moves) opens or closes it
-  const leafCache = new WeakMap<object, RoomLeaf[]>()
-  /** The leaves of an item: each part its `open_*` clips move, with the clip that opens it (a clip of its own wins over one that opens several together). */
-  const leavesOf = (objectId: string): RoomLeaf[] => {
-    const item = entries.get(objectId)?.item
-    if (!item?.animations?.length) return []
-    const cached = leafCache.get(item)
-    if (cached) return cached
-    const byPart = new Map<string, { clip: AnimationClipSpec; n: number }>()
-    for (const clip of item.animations) {
-      if (!clip.id.startsWith('open_')) continue
-      const parts = new Set<string>()
-      for (const k of clip.keys) for (const id of Object.keys(k.parts ?? {})) parts.add(id)
-      for (const part of parts) {
-        const had = byPart.get(part)
-        if (!had || parts.size < had.n) byPart.set(part, { clip, n: parts.size })
-      }
-    }
-    const leaves = [...byPart].map(([part, v]) => ({ part, clip: v.clip }))
-    leafCache.set(item, leaves)
-    return leaves
-  }
+  const itemLeaves = createItemLeaves({ THREE, clipsOf: (objectId) => entries.get(objectId)?.item?.animations, partOf: (objectId, part) => entries.get(objectId)?.so.root.getObjectByName(part) ?? null, opening: (objectId, part) => doors.opening(objectId, part), open: (objectId, part) => doors.useLeaf(objectId, part), busy: () => doors.active })
+  const leavesOf = itemLeaves.of
   /** Locked leaves: `objectId\0part`, or `objectId\0*` for every leaf of the object. */
   const leafLocks = createLeafLocks()
   // the flashlights, lighters, radios and keys used in the hand; a key turns the lock of the leaf in reach
@@ -938,15 +920,17 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     },
     leaves: leavesOf,
     objectOf: (objectId, part) => entries.get(objectId)?.so.root.getObjectByName(part) ?? null,
-    pose: (objectId, part, clip, fraction) => {
+    // every part the leaf's clip moves goes with it (a drawer's front, pull and box)
+    pose: (objectId, leafPart, clip, fraction) => {
       const e = entries.get(objectId)
-      const obj = e?.so.root.getObjectByName(part)
-      if (!e || !obj) return
-      if (!restPose.has(obj)) restPose.set(obj, { p: [obj.position.x, obj.position.y, obj.position.z], r: [obj.rotation.x, obj.rotation.y, obj.rotation.z] })
-      const rest = restPose.get(obj)!
-      const pose = poseAt(clip, part, Math.max(0, Math.min(1, fraction)) * clip.duration)
-      placePart(obj, rest, pose)
-      followPart(e, part, obj, rest)
+      for (const part of leavesOf(objectId).find((leaf) => leaf.part === leafPart)?.parts ?? [leafPart]) {
+        const obj = e?.so.root.getObjectByName(part)
+        if (!e || !obj) continue
+        if (!restPose.has(obj)) restPose.set(obj, { p: [obj.position.x, obj.position.y, obj.position.z], r: [obj.rotation.x, obj.rotation.y, obj.rotation.z] })
+        const rest = restPose.get(obj)!
+        placePart(obj, rest, poseAt(clip, part, Math.max(0, Math.min(1, fraction)) * clip.duration))
+        followPart(e, part, obj, rest)
+      }
     },
     isLocked: leafLocks.isLocked,
     nameOf,
@@ -994,7 +978,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     placeHeld: (point) => placeHeldAt(point),
     decant: (litres) => (entries.held?.containerId ? fluids.decant(entries.held.containerId, litres) : 0),
     play: (objectId, clipId) => playAnimation(clipId, objectId),
-    leafOpening: (objectId, part) => (leavesOf(objectId).some((leaf) => leaf.part === part) ? doors.opening(objectId, part) : null),
+    leafOpening: (objectId, part) => (leavesOf(objectId).some((leaf) => leaf.part === part || leaf.parts?.includes(part)) ? doors.opening(objectId, part) : null),
     objects: () => [...entries.values()].map((e) => [e.so.objectId, e.so.root] as const),
     remove: (objectId) => removeEntry(objectId),
     say: (text) => (say(text), action('control_said', text)), // what an object did on its own time (a wash, a drink ended) goes to the behaviour log too
@@ -2957,6 +2941,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     actionKeys: { sit: seatKeys[0] ?? 'KeyL', grab: 'KeyE', store: 'KeyP', equip: 'KeyH' },
     onOpen: bagHost.onOpen,
     aimed: aimedObject,
+    around: () => roomControls.standingIn(player.position),
     title: nameOf,
     target: (objectId) => {
       const piece = rendererPieces.get(objectId)
@@ -3581,11 +3566,11 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     switch (code) {
       case 'KeyE':
         if (e.repeat) break
-        // E again lets go of the piece pushed; with the hand free E does what the aim allows (what it lands on inside an open piece first), or offers the choice when it allows more than one thing
+        // E again lets go of the piece pushed; E does what the aim allows (what it lands on inside an open piece first), or what the body stands in allows (a held bottle of shampoo under the shower), else takes or lets go
         if (pushByKey) {
           pushByKey = false
           push.end()
-        } else if (heldPiece || !aimedActions.pressE()) grab()
+        } else if (!aimedActions.pressE(Boolean(heldPiece))) grab()
         break
       case 'KeyG':
         throwHeld()
