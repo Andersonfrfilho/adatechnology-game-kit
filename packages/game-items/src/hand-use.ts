@@ -39,6 +39,12 @@ export interface HandUseKey {
 export interface HandUseDef {
   readonly id: string
   readonly body: HandUseBody
+  /**
+   * `palms`: the thing is worked between both palms (soap rubbed into the hands, a dish held in one hand and scrubbed by the other). The keys then turn the pair of hands
+   * from palms together before the chest (`PALMS_HAND` of game-player), whatever the thing's proportions, and the other hand faces the one that holds it across the thing.
+   * Absent: the keys turn the thing itself, and a `two_hands` use lays the other hand beside the holding one (a sheet read, a dressing).
+   */
+  readonly between?: 'palms'
   readonly duration: number
   readonly keys: readonly HandUseKey[]
   readonly note?: string
@@ -89,11 +95,14 @@ export const HAND_USE_MOUTH: readonly [number, number, number] = [0, -0.062, 0.0
 
 /** The actions that put the item into the mouth: a bite, a swallow. */
 const INTO_THE_MOUTH: ReadonlySet<HandUseAction> = new Set(['bite', 'swallow'])
+/** The actions that work the item inside the mouth when their surface is the mouth: a toothbrush scrubbing (`lather`) and the foam spat out round it (`spit`). */
+const IN_THE_MOUTH: ReadonlySet<HandUseAction> = new Set(['lather', 'spit'])
 /**
- * Whether a use puts the item into the mouth: then its keys name where the item's end goes (the end out of the fist on the thumb's side, game-player `useEndOf`), not its
+ * Whether a use puts the item into the mouth (a bite or a swallow, or a thing worked in the mouth: a toothbrush scrubbing the teeth): then its keys name where the item's end goes (the end out of the fist on the thumb's side, game-player `useEndOf`), not its
  * middle, so a long thing and a short one both meet the lips with that end and the fist stays back by the thing's own length.
  */
-export const entersTheMouth = (def: { readonly keys: readonly { readonly action?: string }[] }): boolean => def.keys.some((key) => key.action !== undefined && INTO_THE_MOUTH.has(key.action as HandUseAction))
+export const entersTheMouth = (def: { readonly keys: readonly { readonly action?: string; readonly surface?: string }[] }): boolean =>
+  def.keys.some((key) => key.action !== undefined && (INTO_THE_MOUTH.has(key.action as HandUseAction) || (key.surface === 'mouth' && IN_THE_MOUTH.has(key.action as HandUseAction))))
 
 /** A key seen in the mirror across the eye's middle plane (x = 0): the position's x changes side, and so do the turns about y and z (a turn about x, nodding, stays). */
 /** What a key of any use played by the hand needs to be seen in the mirror: the hand uses here and the liquid uses of game-fluids share this frame. */
