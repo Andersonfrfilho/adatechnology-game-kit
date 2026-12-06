@@ -26,7 +26,8 @@ describe('eye', () => {
     const sit = settle({}, { seat: { pose: 'sit', surface: 0.48 } }).eye()
     expect(sit.y).toBeLessThan(stand.y - 0.15)
     expect(sit.y).toBeGreaterThan(0.48 + 0.5)
-    const lie = settle({}, { seat: { pose: 'lie', surface: 0.6 } }).eye()
+    // lying, the face up at the ceiling: a look toward the feet lifts the head (first-person-lying.test.ts)
+    const lie = settle({}, { seat: { pose: 'lie', surface: 0.6 }, pitch: -Math.PI / 2 }).eye()
     expect(lie.y).toBeLessThan(1.0)
     expect(lie.z).toBeLessThan(stand.z - 0.5)
     const down = settle({}, { down: true }, 2).eye()
@@ -231,7 +232,8 @@ describe('lens', () => {
     ['crouched', { crouch: true }],
     ['down', { down: true }],
     ['seat sit', { seat: { pose: 'sit', surface: 0.48 } }],
-    ['seat lie', { seat: { pose: 'lie', surface: 0.6 } }],
+    // the room's look lying down (`SEAT_LOOK.lie.pitch` of game-test-room, 0.45 rad up)
+    ['seat lie', { seat: { pose: 'lie', surface: 0.6 }, pitch: -0.45 }],
     ['push', { push: { phase: 'push', progress: 1 } }],
     ['armed level', { armed: true, pitch: 0 }],
     ['armed down', { armed: true, pitch: -0.8 }],
