@@ -157,7 +157,7 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   const arena: Arena = createArena(THREE, arenaSize, options.scenery, options.tap)
   const quality = options.quality ?? 'medium'
   let simTime = 0
-  const log = createLog({ exportCancelled: () => t('log.export_cancelled') })
+  const log = createLog({ exportCancelled: () => t('log.export_cancelled'), trimmed: (v) => t('log.trimmed', v) })
   log.setClock(() => simTime)
   const gpuChoice = gpuChoiceOf({ ...(typeof location === 'undefined' ? {} : { search: location.search }), ...(typeof localStorage === 'undefined' ? {} : { storage: localStorage }) })
   const kit = createKitWorldSync<Entry>(THREE, {
