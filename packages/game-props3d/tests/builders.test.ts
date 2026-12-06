@@ -18,7 +18,6 @@ const OVERHANG: Partial<Record<PropType, number>> = {
   blood_stains: 0.6, // splatter and drag marks
   barricade: 0.55, // planks leaning out of the footprint
   open_door: 0.8, // the leaf swings open
-  slide: 0.95, // ladder and rails
   home_office: 0.7, // chair pulled out in front of the desk
   soaking_tub: 0.65, // step beside the tub
   deck: 0.45, // front step

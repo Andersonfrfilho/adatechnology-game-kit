@@ -314,7 +314,7 @@ Inventário (gerado por `node tools/kit-audit/fire-smoke.mjs --table`):
 ### 8.7 Modelo errado (forma, profundidade)
 - [ ] ⏳ Piscina totalmente errada (`Screenshot_20261204_000826.png`).
 - [ ] ⏳ Banheira sem profundidade (`Screenshot_20261204_000954.png`). Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): [banheira vista de cima](/home/miyazaki/Documents/personal/bugs-prints/I-banheira-vista-de-cima.png).
-- [ ] ⏳ Escorregador virado para dentro (`Screenshot_20261204_001408.png`).
+- [x] Escorregador virado para dentro (`Screenshot_20261204_001408.png`). Causa: em `B.slide` (`game-props3d/src/builders/yard.ts`) a rampa saía da plataforma no sentido da escada e descia por dentro dela, 0,95 m para fora da base da peça (a lista `OVERHANG` do teste guardava esse excesso como se fosse de propósito). Correção: a rampa desce para a frente (+z), do lado oposto da escada, termina um degrau acima do chão e a boca apoia em dois pés; a peça cabe na sua base. Teste: `builders.test.ts` > `builder slide > respects M.w x M.d within tolerance` sem a exceção do escorregador (falha no código antigo, passa no novo). Prova na sala (branch `fix/lista-bugs-pecas`, sem PR): [antes e depois](/home/miyazaki/Documents/personal/bugs-prints/P-1-escorregador-antes-depois.png).
 - [ ] ⏳ Caixote é uma caixa lisa. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): [caixote ripado e aberto, de cima](/home/miyazaki/Documents/personal/bugs-prints/I-caixote-vista-de-cima.png).
 - [ ] ⏳ Deque horrível. Prova na sala (branch `fix/lista-bugs-varredura`, sem PR): [deque de tábuas depois da prova da casa completa](/home/miyazaki/Documents/personal/bugs-prints/X-deque-depois-da-prova.png).
 
