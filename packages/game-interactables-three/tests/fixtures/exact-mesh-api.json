@@ -313,11 +313,11 @@
   ]
  },
  "props3d/slide:high": {
-  "hash": "89acf8c2",
+  "hash": "f480e881",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh f2bf2986",
-   "0/1 Mesh d09f03f7"
+   "0/0 Mesh dc661ba7",
+   "0/1 Mesh a7531e4d"
   ]
  },
  "props3d/swing:high": {
@@ -1574,10 +1574,10 @@
   ]
  },
  "props3d/slide:game": {
-  "hash": "a9267251",
+  "hash": "f837631",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh d2e26e73"
+   "0/0 Mesh 4ca9892b"
   ]
  },
  "props3d/swing:game": {

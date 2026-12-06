@@ -594,6 +594,13 @@ function partOpenings(entries: ReadonlyArray<{ readonly name: string; readonly p
   })
 }
 
+/** What a piece weighs, kg: its parts' own masses (the catalogue's real mass, shared), or each part's volume times the density of its material. */
+export const pieceMassKg = (spec: DestructibleSpec): number =>
+  spec.parts.reduce((sum, part) => {
+    const material = MATERIALS.find((m) => m.id === part.material)
+    return sum + (part.mass ?? (material ? partMass(part, material) : 0))
+  }, 0)
+
 /** The catalogue's real mass shared by the parts as their own weight goes (a washing machine is its drum and motor, not the 1 mm steel the drawing shows). */
 function shareMass(parts: PartSpec[], massKg: number): void {
   const own = parts.map((part) => {

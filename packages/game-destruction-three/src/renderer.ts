@@ -4723,7 +4723,7 @@ class Renderer implements DestructionRenderer {
     if (reason === 'melted') {
       this.ground.add('puddle', c.x, c.z, clamp(footprint * 0.55, 0.05, 1), this.partColor(pv, def) ?? fallbackColor(def), objectId)
     } else {
-      this.ground.add('ash', c.x, c.z, clamp(footprint * 0.35, 0.04, 0.5), 0x1d1a18, objectId)
+      // the ash is the flakes that fall from where the part was and lie where they land, not a disc laid on the floor under it
       this.vfx.burst('ash', [c.x, bb.max.y, c.z], [0, 1, 0], 10, 0.8, { source: objectId })
     }
   }

@@ -57,15 +57,17 @@ export function assembleHouseholdType({ household, type, castWith = castWithMemb
   const def = household.types.find((t) => t.id === type)
   // what the type fixes where it is laid standing on the floor (a pole, a mast) is set in the ground: the pieces at its foot are anchored, the rest stands on them
   const planted = def?.fixed === true && def.y <= 0
+  // what the type fixes on the wall, above the floor (a split air conditioner, a wall cabinet): the pieces flush with its back are screwed to the wall, the rest hangs from them
+  const mounted = def?.fixed === true && def.y > 0
   if (planted) layInStretches(recorder.statics)
   const clusters = clusterStatics({ type, statics: recorder.statics, castWith, ...(spec.destruction?.units ? { unit: spec.destruction.units.size } : {}) })
   const unique = createIds()
   const partIds = partIdsOf(spec, unique)
   const pieces = bodyPiecesOf({ type, spec, clusters, statics: recorder.statics, unique })
   const movers = moverPiecesOf({ spec, recorded: recorder.movers, partIds })
-  const parts = partsOf({ type, spec, pieces, all: [...pieces, ...movers], massKg: def?.massKg, planted })
+  const parts = partsOf({ type, spec, pieces, all: [...pieces, ...movers], massKg: def?.massKg, hold: planted ? 'ground' : mounted ? 'wall' : 'none' })
   const joints = jointsOf({ spec, pieces, movers, statics: recorder.statics })
-  const destructible: AssembledDestructible = { name: type, parts, joints, tags: ['furniture', type], ...(planted ? { fixed: true } : {}) }
+  const destructible: AssembledDestructible = { name: type, parts, joints, tags: ['furniture', type], ...(planted || mounted ? { fixed: true } : {}) }
   const animations = buildAnimations({ spec, ids: partIds, present: new Set(movers.map((m) => m.source.id)) })
   const basinPiece = (pieces.find((p) => p.material === 'ceramic') ?? pieces[0])?.id
   const fluid = fluidOf({ type, basin: spec.basins?.[0], parts, basinPiece })

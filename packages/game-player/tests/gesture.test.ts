@@ -53,6 +53,25 @@ describe('the body works a control with the hand (CLAUDE.md §18)', () => {
     expect(2 * Math.acos(Math.min(1, dot))).toBeCloseTo(Math.PI / 2, 3)
   })
 
+  it('the hand round a knob turns with the knob: about its axis, the way it goes on or off', () => {
+    const axis = [0, 0, 1] as const
+    const turned = (angle: number) => {
+      const params = { gesture: 'turn' as const, hand: 'R' as const, shoulder: SHOULDER, rest: REST, at: BUTTON, yaw: 0, turn: { axis, angle } }
+      const begin = gestureHandPose({ ...params, phase: 'act', progress: 0 }).pose.quaternion
+      const end = gestureHandPose({ ...params, phase: 'act', progress: 1 }).pose.quaternion
+      // the turn from the start of the act to its end, as an axis-angle in the world: end = r * begin
+      const [bx, by, bz, bw] = begin
+      const [ex, ey, ez, ew] = end
+      const r = [ew * -bx + ex * bw + ey * -bz - ez * -by, ew * -by - ex * -bz + ey * bw + ez * -bx, ew * -bz + ex * -by - ey * -bx + ez * bw, ew * bw - ex * -bx - ey * -by - ez * -bz]
+      const sign = (r[3] ?? 0) < 0 ? -1 : 1
+      const half = Math.acos(Math.min(1, Math.abs(r[3] ?? 0)))
+      const along = ((r[0] ?? 0) * axis[0] + (r[1] ?? 0) * axis[1] + (r[2] ?? 0) * axis[2]) * sign
+      return Math.sign(along) * 2 * half
+    }
+    expect(turned(0.9)).toBeCloseTo(0.9, 5)
+    expect(turned(-0.9)).toBeCloseTo(-0.9, 5)
+  })
+
   it('a point out of reach is touched at the end of the arm, never with the arm stretched past it', () => {
     const far = [0.2, 1.2, -3] as const
     for (const phase of ['act', 'back'] as const) expect(distance(hand('press', phase, 0).pose.position, SHOULDER)).toBeLessThanOrEqual(GESTURE_ARM_REACH + 1e-6)

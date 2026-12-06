@@ -45,11 +45,15 @@ export interface RoomControls {
   forget(objectId: string): void
   of(objectId: string): ItemControls | undefined
   hostOf(objectId: string): ItemControlsHost
+  /** The object with controls the body stands in (a shower stall around the feet, world metres), whose uses are reached without aiming at it; null when none. */
+  standingIn(feet: Vec3): string | null
   /** Advances every object with controls. */
   update(dt: number): void
 }
 
 const CLIPS = { true: ['on_', 'open_'], false: ['off_', 'close_'] } as const
+/** Metres the feet may stand below an object's floor and still be in it (the tray of a shower stall a step up). */
+const STEP_UP = 0.3
 /** How small a loose thing gets on its way down a drain. */
 const SWALLOW_SCALE = 0.2
 /** m/s the liquid leaves over a rim: out from the front and down. */
@@ -190,6 +194,15 @@ export function createRoomControls(deps: RoomControlsDeps): RoomControls {
     },
     of: (objectId) => controls.get(objectId),
     hostOf,
+    standingIn(feet) {
+      for (const objectId of controls.keys()) {
+        const root = deps.rootOf(objectId)
+        if (!root || box.setFromObject(root).isEmpty()) continue
+        // over its floor plan, from its floor (a tray a step up) to its top
+        if (feet[0] >= box.min.x && feet[0] <= box.max.x && feet[2] >= box.min.z && feet[2] <= box.max.z && feet[1] >= box.min.y - STEP_UP && feet[1] <= box.max.y) return objectId
+      }
+      return null
+    },
     update(dt) {
       for (const [objectId, objectControls] of controls) objectControls.update(dt, hostOf(objectId))
     },

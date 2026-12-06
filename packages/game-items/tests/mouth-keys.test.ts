@@ -21,7 +21,7 @@ describe('every use that goes to the mouth aims at the mouth of the head', () =>
     })
   }
 
-  it('the bite and the swallow put the thing into the mouth (water from the cupped hands too, with no thing held); the radio only goes to the face', () => {
-    expect(HAND_USES.filter(entersTheMouth).map((def) => def.id)).toEqual(['eat_food', 'eat_with_cutlery', 'drink', 'take_medicine', 'drink_cupped_hands'])
+  it('the bite, the swallow and the brushing put the thing into the mouth (water from the cupped hands too, with no thing held); the radio only goes to the face', () => {
+    expect(HAND_USES.filter(entersTheMouth).map((def) => def.id)).toEqual(['eat_food', 'eat_with_cutlery', 'drink', 'take_medicine', 'drink_cupped_hands', 'brush_teeth'])
   })
 })

@@ -103,7 +103,8 @@ describe('createPlayerAvatar', () => {
   it('lies face up on the mattress: the back on its surface, the head behind (-z), and gets up again', () => {
     const avatar = createPlayerAvatar(THREE, { cascade: false })
     const standing = new THREE.Box3().setFromObject(avatar.root)
-    run(avatar, 0.2, { seat: { pose: 'lie', surface: 0.6 } })
+    // the face up at the ceiling: a look toward the feet lifts the head off the bed (first-person-lying.test.ts)
+    run(avatar, 0.2, { seat: { pose: 'lie', surface: 0.6 }, pitch: -Math.PI / 2 })
     const box = new THREE.Box3().setFromObject(avatar.root)
     expect(box.max.y - box.min.y).toBeLessThan(0.5)
     expect(box.min.y).toBeGreaterThan(0.6 - 0.01)

@@ -4,7 +4,7 @@
  * start is said to the player and logged (`hands_refused`), never done behind the body; a body without an arm works the thing at once.
  */
 import type * as THREE_NS from 'three'
-import type { HostGesture, ItemControls, ItemControlsHost, Vec3 } from '@adatechnology/game-contracts'
+import type { HostGesture, ItemControls, ItemControlsHost, KnobTurn, Vec3 } from '@adatechnology/game-contracts'
 import { createGestureHands, freeHandOf, quaternionOfBasis } from '@adatechnology/game-player'
 import type { BodyHand, GestureHands, GestureRefusal } from '@adatechnology/game-player'
 
@@ -109,6 +109,13 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
     return out(root.localToWorld(point))
   }
   const middleOf = (root: THREE_NS.Object3D): Vec3 => out(box.setFromObject(root).getCenter(point))
+  /** A knob's turn told in the object's frame (`ItemControl.turn`), in the world: its axis turned as the object stands. */
+  const worldTurnOf = (objectId: string, turn: KnobTurn): KnobTurn => {
+    const root = deps.rootOf(objectId)
+    const axis = new THREE.Vector3(turn.axis[0], turn.axis[1], turn.axis[2])
+    if (root) axis.applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion())).normalize()
+    return { axis: [axis.x, axis.y, axis.z], angle: turn.angle }
+  }
 
   /** What the player is told when a gesture does not start; null for a body without an arm, which works the thing at once. */
   const refusalText = (reason: GestureRefusal): string | null => (reason === 'hands_full' ? deps.t('act.hands_full') : reason === 'busy' ? deps.t('act.hands_busy') : null)
@@ -148,7 +155,8 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
       const work = (): void => tell(controls.run(id, host))
       const local = listed?.at
       if (!listed?.gesture || !local) return work()
-      play({ gesture: listed.gesture, at: () => worldPointOf(objectId, local), onAct: work }, true)
+      const turn = listed.turn
+      play({ gesture: listed.gesture, at: () => worldPointOf(objectId, local), onAct: work, ...(turn ? { turn: () => worldTurnOf(objectId, turn) } : {}) }, true)
     },
     stowAimed(objectId) {
       const root = deps.rootOf(objectId)

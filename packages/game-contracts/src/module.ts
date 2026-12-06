@@ -5,7 +5,7 @@ import type { BusySink } from './busy'
 import type { ModuleBench, ModuleControl, ModuleLayer, ModuleMetric } from './bench'
 import type { CarryHands, DestructibleSpec, GroundLoss, Vec3 } from './destruction'
 import type { DestructibleImpl } from './impact'
-import type { BodyGesture, ItemControls, ItemTool } from './item-controls'
+import type { BodyGesture, ItemControls, ItemTool, KnobTurn } from './item-controls'
 import type { EnvironmentBus } from './environment'
 import type { HostSolid } from './footprint'
 import type { RainCover } from './rain-cover'
@@ -440,6 +440,8 @@ export interface HostGesture {
   at(): Vec3
   /** The hand got there: the module works the thing now. */
   onAct(): void
+  /** How the knob of a `turn` turns, world space (`KnobTurn`), asked as the gesture starts (the knob's way before it is worked): the hand turns with it. Absent, a quarter turn of the hand. */
+  turn?(): KnobTurn | null
 }
 
 /** A leaf a module moves itself, for the host's hand (`ModuleHost.reachFor`). */

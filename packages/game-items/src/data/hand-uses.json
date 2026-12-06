@@ -611,8 +611,9 @@
   {
     "id": "use_hygiene",
     "body": "two_hands",
+    "between": "palms",
     "duration": 3.0,
-    "note": "soap (or what is rubbed in) between both hands in front of the body, rubbed side to side",
+    "note": "soap (or what is rubbed in) between both hands in front of the body, rubbed side to side; the keys turn the hands from palms together, rolled so one palm rubs over the other",
     "keys": [
       {
         "t": 0,
@@ -1216,8 +1217,9 @@
   {
     "id": "wash_dishes",
     "body": "two_hands",
+    "between": "palms",
     "duration": 3.0,
-    "note": "both hands low in front at the height of a sink basin, the dish tipped toward the body and scrubbed in small circles, three rounds, and back; the scrubbing keys reach under the tap (aimHandUse)",
+    "note": "both hands low in front at the height of a sink basin, the dish tipped toward the body and scrubbed in small circles, three rounds, and back; the scrubbing keys reach under the tap (aimHandUse); the keys turn the hands from palms together, rolled so the hand that holds the dish is under it and the other scrubs or turns it from above",
     "keys": [
       {
         "t": 0,
@@ -1242,7 +1244,7 @@
         "rotation": [
           -0.5,
           0,
-          0
+          -1.5
         ],
         "reach": true
       },
@@ -1256,7 +1258,7 @@
         "rotation": [
           -0.5,
           0,
-          0
+          -1.5
         ],
         "action": "scrub",
         "reach": true
@@ -1271,7 +1273,7 @@
         "rotation": [
           -0.5,
           0,
-          0
+          -1.5
         ],
         "reach": true
       },
@@ -1285,7 +1287,7 @@
         "rotation": [
           -0.5,
           0,
-          0
+          -1.5
         ],
         "reach": true
       },
@@ -1299,7 +1301,7 @@
         "rotation": [
           -0.5,
           0,
-          0
+          -1.5
         ],
         "action": "scrub",
         "reach": true
@@ -1314,7 +1316,7 @@
         "rotation": [
           -0.5,
           0,
-          0
+          -1.5
         ],
         "reach": true
       },
@@ -1328,7 +1330,7 @@
         "rotation": [
           -0.5,
           0,
-          0
+          -1.5
         ],
         "reach": true
       },
@@ -1342,7 +1344,7 @@
         "rotation": [
           -0.5,
           0,
-          0
+          -1.5
         ],
         "action": "scrub",
         "reach": true
@@ -1357,7 +1359,7 @@
         "rotation": [
           -0.5,
           0,
-          0
+          -1.5
         ],
         "reach": true
       },
@@ -1379,8 +1381,9 @@
   {
     "id": "rinse_dish",
     "body": "two_hands",
+    "between": "palms",
     "duration": 3.0,
-    "note": "the scrubbed dish brought under the running tap and turned so the water runs over one face and then the other, the foam and the rest of the dirt going with it, and back; played again while foam is left; the rinsing keys reach under the tap (aimHandUse)",
+    "note": "the scrubbed dish brought under the running tap and turned so the water runs over one face and then the other, the foam and the rest of the dirt going with it, and back; played again while foam is left; the rinsing keys reach under the tap (aimHandUse); the keys turn the hands from palms together, rolled so the hand that holds the dish is under it and the other scrubs or turns it from above",
     "keys": [
       {
         "t": 0,
@@ -1405,7 +1408,7 @@
         "rotation": [
           -0.5,
           0,
-          0
+          -1.5
         ],
         "reach": true
       },
@@ -1419,7 +1422,7 @@
         "rotation": [
           -0.9,
           0,
-          0.25
+          -1.25
         ],
         "reach": true
       },
@@ -1433,7 +1436,7 @@
         "rotation": [
           -0.2,
           0,
-          -0.25
+          -1.75
         ],
         "reach": true,
         "action": "rinse"
@@ -1448,7 +1451,7 @@
         "rotation": [
           -0.9,
           0,
-          0.25
+          -1.25
         ],
         "reach": true
       },
@@ -1462,7 +1465,7 @@
         "rotation": [
           -0.5,
           0,
-          0
+          -1.5
         ],
         "reach": true
       },
@@ -2159,7 +2162,7 @@
     "id": "brush_teeth",
     "body": "mouth",
     "duration": 5.9,
-    "note": "toothpaste squeezed on the brush, the brush scrubbed side to side in the mouth, foam spat into the basin, the brush rinsed under the tap",
+    "note": "toothpaste squeezed on the brush before the chest, the brush end put into the mouth and scrubbed by turns of the wrist, foam spat into the basin, the brush rinsed under the tap; the mouth keys name where the brush end goes and the turn of the hand (as a bite does)",
     "keys": [
       {
         "t": 0,
@@ -2184,7 +2187,7 @@
         "rotation": [
           0,
           0,
-          1.5
+          0
         ]
       },
       {
@@ -2197,47 +2200,47 @@
         "rotation": [
           0,
           0,
-          1.5
+          0
         ],
         "action": "dose"
       },
       {
         "t": 1.4,
         "position": [
-          0.02,
-          -0.07,
-          -0.04
+          0.0,
+          -0.062,
+          0.014
         ],
         "rotation": [
           0,
           0,
-          1.5
+          0
         ]
       },
       {
         "t": 1.7,
         "position": [
           0.0,
-          -0.07,
-          -0.04
+          -0.062,
+          0.014
         ],
         "rotation": [
           0,
-          0,
-          1.5
+          0.25,
+          0
         ]
       },
       {
         "t": 2.0,
         "position": [
-          0.04,
-          -0.07,
-          -0.04
+          0.0,
+          -0.062,
+          0.014
         ],
         "rotation": [
           0,
-          0,
-          1.5
+          -0.25,
+          0
         ],
         "action": "lather",
         "surface": "mouth"
@@ -2246,26 +2249,26 @@
         "t": 2.3,
         "position": [
           0.0,
-          -0.07,
-          -0.04
+          -0.062,
+          0.014
         ],
         "rotation": [
           0,
-          0,
-          1.5
+          0.25,
+          0
         ]
       },
       {
         "t": 2.6,
         "position": [
-          0.04,
-          -0.07,
-          -0.04
+          0.0,
+          -0.062,
+          0.014
         ],
         "rotation": [
           0,
-          0,
-          1.5
+          -0.25,
+          0
         ],
         "action": "lather",
         "surface": "mouth"
@@ -2274,26 +2277,26 @@
         "t": 2.9,
         "position": [
           0.0,
-          -0.07,
-          -0.04
+          -0.062,
+          0.014
         ],
         "rotation": [
           0,
-          0,
-          1.5
+          0.25,
+          0
         ]
       },
       {
         "t": 3.2,
         "position": [
-          0.04,
-          -0.07,
-          -0.04
+          0.0,
+          -0.062,
+          0.014
         ],
         "rotation": [
           0,
-          0,
-          1.5
+          -0.25,
+          0
         ],
         "action": "lather",
         "surface": "mouth"
@@ -2302,26 +2305,26 @@
         "t": 3.5,
         "position": [
           0.0,
-          -0.07,
-          -0.04
+          -0.062,
+          0.014
         ],
         "rotation": [
           0,
-          0,
-          1.5
+          0.25,
+          0
         ]
       },
       {
         "t": 3.8,
         "position": [
-          0.04,
-          -0.07,
-          -0.04
+          0.0,
+          -0.062,
+          0.014
         ],
         "rotation": [
           0,
-          0,
-          1.5
+          -0.25,
+          0
         ],
         "action": "lather",
         "surface": "mouth"
@@ -2329,14 +2332,14 @@
       {
         "t": 4.2,
         "position": [
-          0.02,
-          -0.07,
-          -0.04
+          0.0,
+          -0.062,
+          0.014
         ],
         "rotation": [
           0,
           0,
-          1.5
+          0
         ],
         "action": "spit",
         "surface": "mouth"
@@ -2351,7 +2354,7 @@
         "rotation": [
           0,
           0,
-          1.5
+          0
         ]
       },
       {
@@ -2364,7 +2367,7 @@
         "rotation": [
           0,
           0,
-          1.5
+          0
         ],
         "action": "rinse",
         "surface": "brush"
@@ -2387,8 +2390,9 @@
   {
     "id": "wash_hands",
     "body": "two_hands",
+    "between": "palms",
     "duration": 6.5,
-    "note": "hands wet under the tap, the bar rubbed between them into foam, rinsed under the water and shaken dry",
+    "note": "hands wet under the tap, the bar rubbed between them into foam, rinsed under the water and shaken dry; the keys turn the hands from palms together, rolled so one palm rubs over the other",
     "keys": [
       {
         "t": 0,

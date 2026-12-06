@@ -246,7 +246,7 @@ for (const [name, phase] of Object.entries(PHASES)) {
       room.update(1 / 60)
       // the on-screen memory warning of the room (memory_leak): kept before the log is emptied, so the report says whether the room warned
       window.__memoryWarnings = (window.__memoryWarnings ?? 0) + room.log.entries({ type: 'memory_leak' }).length
-      // the behaviour log is bounded on purpose (its last 5000 lines): emptied here so its filling up does not read as a leak
+      // the behaviour log keeps the whole session (only per-frame performance lines are bounded): emptied here so its growth does not read as a leak
       room.log.clear()
     }, phase)
   // a few real frames after the clear, so what is left was drawn (or freed) by the renderer, then a full GC before counting

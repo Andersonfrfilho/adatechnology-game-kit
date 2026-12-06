@@ -3,7 +3,7 @@ import { lerp } from './math'
 
 interface Spot {
   mesh: THREE_NS.Mesh
-  kind: 'puddle' | 'ash'
+  kind: 'puddle'
   home: string
   x: number
   z: number
@@ -13,7 +13,7 @@ interface Spot {
 
 const MAX_RADIUS = 1.2
 
-/** Flat discs on the ground: puddles of melted material and piles of ash. Nearby ones merge; the oldest go when the cap is reached. */
+/** Flat discs on the ground: puddles of melted material. Nearby ones merge; the oldest go when the cap is reached. */
 export class GroundSpots {
   private readonly spots: Spot[] = []
   private readonly geometry: THREE_NS.CircleGeometry
@@ -33,14 +33,14 @@ export class GroundSpots {
     return this.spots.length
   }
 
-  private material(kind: 'puddle' | 'ash', color: number): THREE_NS.MeshBasicMaterial {
+  private material(kind: 'puddle', color: number): THREE_NS.MeshBasicMaterial {
     const key = `${kind}:${color}`
     let m = this.materials.get(key)
     if (!m) {
       m = new this.THREE.MeshBasicMaterial({
         color,
         transparent: true,
-        opacity: kind === 'puddle' ? 0.88 : 0.95,
+        opacity: 0.88,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -2,
@@ -52,7 +52,7 @@ export class GroundSpots {
   }
 
   /** Add (or grow) a spot at (x, z). `radius` is the radius this addition contributes. */
-  add(kind: 'puddle' | 'ash', x: number, z: number, radius: number, color: number, home: string): void {
+  add(kind: 'puddle', x: number, z: number, radius: number, color: number, home: string): void {
     for (const s of this.spots) {
       if (s.kind !== kind) continue
       const d = Math.hypot(s.x - x, s.z - z)

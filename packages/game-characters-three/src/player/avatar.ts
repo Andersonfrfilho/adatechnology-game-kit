@@ -1004,11 +1004,12 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       const targetWithoutBob = rig.fig.position.y - bob
       if (smooth) animator.cascade(rig, cascadeDt)
       // looking down the head bends forward on the neck, as a person's does to see their own body: on top of the pose, smoothed like the head, taken off again
-      // at the start of the next update so the pose and its smoothing never carry it
-      const nodTarget = neckBend && !down && lay === 0 ? neckBendFor(state.pitch ?? 0) : 0
+      // at the start of the next update so the pose and its smoothing never carry it. Lying face up the face's level is the ceiling: a look toward the feet is that
+      // far below it, and the head lifts off the bed, chin to chest, to see over the chest (the trunk lies on the bed and does not bow)
+      const nodTarget = neckBend && !down ? neckBendFor((state.pitch ?? 0) + (Math.PI / 2) * lay) : 0
       nod = smooth ? stepCascade(nod, nodTarget, dt, 'head') : nodTarget
       bendNeck(nod)
-      const bowTarget = nodTarget > 0 ? trunkBowFor(state.pitch ?? 0) * Math.max(0, 1 - rig.upper.rotation.x / BOW_POSE_LEAN) : 0
+      const bowTarget = nodTarget > 0 && lay === 0 ? trunkBowFor(state.pitch ?? 0) * Math.max(0, 1 - rig.upper.rotation.x / BOW_POSE_LEAN) : 0
       bow = smooth ? stepCascade(bow, bowTarget, dt, 'head') : bowTarget
       rig.upper.rotation.x += bow
       hipWithoutBob = smooth && hipWithoutBob !== null ? stepCascade(hipWithoutBob, targetWithoutBob, cascadeDt, 'hip') : targetWithoutBob

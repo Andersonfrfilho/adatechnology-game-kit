@@ -104,7 +104,7 @@ export { STAGE_EVENT, TOOL_CLIP, checkToolClips, createToolClipPlayer, eulerFrom
 export type { ClipQuat, ClipSample, ToolAnimationStep, ToolAnimator, ToolClipId, ToolClipPlayer, ToolClipPlayerOptions, ToolClipSet, ToolRig } from './tool-animation'
 export { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID, FRAME_PHASES, MUST_DRAIN_QUEUE_IDS, checkDeferredQueue, drainDetached } from './frame'
 export type { DeferredQueue, DeferredQueueOptions, DeferredQueueReport, FramePhase } from './frame'
-export type { BodyGesture, ControlBodyAction, ControlBodyBlock, ControlledBody, ControlledHand, ItemControl, ItemControlResult, ItemControls, ItemControlsHost, ItemDose, ItemTool, LooseThing, ReachedItem } from './item-controls'
+export type { BodyGesture, ControlBodyAction, ControlBodyBlock, ControlledBody, ControlledHand, ItemControl, ItemControlResult, ItemControls, ItemControlsHost, ItemDose, ItemTool, KnobTurn, LooseThing, ReachedItem } from './item-controls'
 export { ITEM_TOOLS, PLUNGE_STROKE_SECONDS } from './item-controls'
 export { BODY_FOAM_SURFACES, BODY_WASH_TARGETS, WASH_SURFACES, bodyFoamOf, isBodyWashTarget, surfacesOfWashTarget } from './washing'
 export type { BodyFoamAmounts, BodyFoamSurface, BodyWashTarget, WashSurface } from './washing'

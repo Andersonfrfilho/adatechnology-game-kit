@@ -1,7 +1,8 @@
 import type { AnimationClipSpec, AnimationPose, DestructibleSpec, TestableItem } from '@adatechnology/game-contracts'
+import { liftCheckFor } from '@adatechnology/game-player'
 
 import { planFurnitureSeats } from '../furniture/plan-uses.js'
-import { furnitureCatalogEntry, furnitureSpec } from '../furniture/spec.js'
+import { furnitureCatalogEntry, furnitureSpec, pieceMassKg } from '../furniture/spec.js'
 import type { FurnitureCatalogEntry, FurnitureOpening, FurnitureSpecOptions } from '../furniture/spec.js'
 import type { Three } from '../kernel-types.js'
 import type * as THREE_NS from 'three'
@@ -34,6 +35,8 @@ export const furnitureItems = (options: FurnitureItemsOptions): TestableItem[] =
     const seats = entry ? planFurnitureSeats(type, entry) : []
     // the drawers, doors and lids the house opens open here too, read the same way (`FurnitureSpecResult.openings`, CLAUDE.md §17): known once the piece is drawn
     let clips: AnimationClipSpec[] = []
+    // a big piece standing free on the floor is leaned on and pushed (a table, a bookcase), as the household's are: known once drawn, since what fixes it is drawn
+    let pushable = false
     return {
     id: `${FURNITURE_ITEM_PREFIX}${type}`,
     name: options.nameOf(type),
@@ -42,9 +45,13 @@ export const furnitureItems = (options: FurnitureItemsOptions): TestableItem[] =
     get animations(): AnimationClipSpec[] {
       return clips
     },
+    get pushable(): boolean {
+      return pushable
+    },
     build: (T: unknown) => {
       const made = furnitureSpec(T as Three, type, { ...(options.catalog ? { catalog: options.catalog } : {}), ...(options.document ? { document: options.document } : {}), ...(options.interactives ? { interactives: options.interactives } : {}), options: { chairs: false } })
       clips = made.animations ?? openingClips(made.openings, made.spec)
+      pushable = isPushedPiece({ fixed: made.fixed, size: made.size, massKg: pieceMassKg(made.spec) })
       const root = made.build(T as Three)
       root.userData.furnitureSpec = made.spec
       return root
@@ -52,6 +59,15 @@ export const furnitureItems = (options: FurnitureItemsOptions): TestableItem[] =
     spec: (root: unknown): DestructibleSpec => JSON.parse(JSON.stringify((root as THREE_NS.Object3D).userData.furnitureSpec)) as DestructibleSpec,
     }
   })
+
+/** What decides whether a piece is pushed: fixed where it is laid, its box (metres) and what it weighs. */
+export type PushedPieceParams = { readonly fixed: boolean; readonly size: { readonly w: number; readonly d: number; readonly h: number }; readonly massKg: number }
+
+/**
+ * Whether a body leans on the piece and pushes it instead of picking it up (`TestableItem.pushable`): it stands free (not fixed to a wall or the ground) and one person
+ * does not lift it, by its real mass and its box (`liftCheckFor` of game-player: a table of 2 m, a bookcase of 60 kg). What goes up in the hands is taken, never pushed.
+ */
+export const isPushedPiece = ({ fixed, size, massKg }: PushedPieceParams): boolean => !fixed && liftCheckFor({ massKg, size: [size.w, size.d, size.h] }).verdict !== 'ok'
 
 /** Seconds a drawer, a door or a lid takes to open. */
 const OPEN_SECONDS = 0.6

@@ -564,6 +564,30 @@ describe('fire, heat and melt', () => {
     expect(renderer.stats().decals).toBe(0)
   })
 
+  it('a part that burns away leaves its ash as flakes that fall, never a flat black disc laid on the floor under it', () => {
+    const vfx = createVfx({ areaCap: false })
+    const burst = vi.spyOn(vfx, 'burst')
+    const { world, renderer, scene } = setup({ vfx })
+    const st = world.addObject('o1', [partState('shelf', 'wood')])
+    // a shelf board 1.2 m up, as in a bookcase: what it leaves is what falls from it
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.02, 0.3))
+    mesh.position.y = 1.2
+    const root = new THREE.Group()
+    root.add(mesh)
+    scene.add(root)
+    root.updateMatrixWorld(true)
+    renderer.bind('o1', root, { parts: { shelf: mesh } })
+    world.emit({ type: 'ignite', object: 'o1', part: 'shelf', point: [0, 1.2, 0] })
+    renderer.update(1 / 60)
+    st.parts[0].char = 1
+    st.parts[0].status = 'ashes'
+    world.emit({ type: 'burnout', object: 'o1', part: 'shelf', point: [0, 1.2, 0] })
+    for (let i = 0; i < 30; i++) renderer.update(1 / 60)
+    expect(mesh.visible).toBe(false)
+    expect(renderer.stats().decals).toBe(0)
+    expect(burst.mock.calls.some(([kind]) => kind === 'ash')).toBe(true)
+  })
+
   it('drips land and leave a puddle', () => {
     const { world, renderer } = setup()
     world.addObject('o1', [partState('bar', 'steel')])
