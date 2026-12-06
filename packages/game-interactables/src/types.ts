@@ -11,7 +11,7 @@
  * (front = +z, origin at the center of the footprint on the floor, meters). `World` converts them with the object's `Transform`.
  */
 
-import type { BodyGesture, CarryHands, ItemTool, Thumbnail } from '@adatechnology/game-contracts'
+import type { BodyGesture, CarryHands, ItemTool, KnobTurn, Thumbnail } from '@adatechnology/game-contracts'
 import type { BasinDrain, BasinDrainSave } from './basin-drain'
 import type { PartPhysics } from './part-physics'
 
@@ -728,6 +728,8 @@ export interface Interactable {
   kind: Action['do']
   /** What the body does to work it (`GESTURE_OF_ACTION`; CLAUDE.md §18): absent when the host does it with a move of its own (a leaf, a seat, a take). */
   gesture?: BodyGesture
+  /** How the knob of a `turn` goes when this is worked now (axis in the world, the angle from where it stands to where the toggle sends it): the hand turns with it. */
+  turn?: KnobTurn
   pos: Vec3
   radius: number
   /** Current localized prompt as one phrase (`verb` + `object`). It never contains a key hint such as "E:"; the host adds its own. */

@@ -5,7 +5,7 @@
  * the TV, the microwave and the radio alike. Pure and clock-free: the host advances it by its own frame's `dt`, says where the shoulder, the hand at rest and the point are,
  * and puts the hand where `gestureHandPose` says.
  */
-import type { BodyGesture } from '@adatechnology/game-contracts'
+import type { BodyGesture, KnobTurn } from '@adatechnology/game-contracts'
 
 import type { BodyHand } from './hands'
 import { blendPoses, easeInOut, multiplyQuaternions, quaternionOfBasis } from './hand-math'
@@ -107,6 +107,8 @@ export interface GestureHandParams {
   readonly at: Vec3Tuple
   /** The body's facing about the vertical (radians, 0 looks down -z): the way the hand goes when the point is right over the shoulder. */
   readonly yaw: number
+  /** The turn the knob makes as it is worked (`KnobTurn` of game-contracts, world space): the hand round it turns with it. Absent, a quarter about the way the hand came. */
+  readonly turn?: KnobTurn | null
 }
 
 export interface GestureHand {
@@ -125,18 +127,18 @@ const axisTurn = (axis: Vec3Tuple, angle: number): QuatTuple => {
 }
 const UP: Vec3Tuple = [0, 1, 0]
 
-type Frame = { readonly at: Vec3Tuple; readonly way: Vec3Tuple; readonly side: Vec3Tuple; readonly q: QuatTuple }
+type Frame = { readonly at: Vec3Tuple; readonly way: Vec3Tuple; readonly side: Vec3Tuple; readonly q: QuatTuple; readonly turn: KnobTurn | null }
 
 /** Where the hand is and how it is turned `k` (0..1) into the act, from the point it works (`at`), the way to it (`way`), the side (`side`) and the hand's turn there (`q`). */
 const actPose = (gesture: BodyGesture, frame: Frame, k: number): Pose => {
-  const { at, way, side, q } = frame
+  const { at, way, side, q, turn } = frame
   switch (gesture) {
     case 'press':
       // the finger goes in onto the button and comes off it
       return { position: add(at, way, -0.06 + 0.05 * Math.sin(Math.PI * k)), quaternion: q }
     case 'turn':
-      // the hand round the knob turns a quarter about the way it came
-      return { position: add(at, way, -0.02), quaternion: multiplyQuaternions(axisTurn(way, -k * Math.PI * 0.5), q) }
+      // the hand round the knob turns with it, about its axis and the way it goes (on or off); a knob that does not say turns a quarter about the way the hand came
+      return { position: add(at, way, -0.02), quaternion: multiplyQuaternions(turn ? axisTurn(turn.axis, k * turn.angle) : axisTurn(way, -k * Math.PI * 0.5), q) }
     case 'flip':
       // the fingers on the rocker push it down
       return { position: add(add(at, way, -0.02), UP, -0.03 * k), quaternion: q }
@@ -189,7 +191,7 @@ function frameOf(params: GestureHandParams): Frame {
   const toward: Vec3Tuple = [params.at[0] - shoulder[0], params.at[1] - shoulder[1], params.at[2] - shoulder[2]]
   const reach = Math.hypot(toward[0], toward[1], toward[2])
   const at = reach > GESTURE_ARM_REACH ? add(shoulder, toward, GESTURE_ARM_REACH / reach) : params.at
-  return { at, way, side, q: quaternionOfBasis(way, side, little) }
+  return { at, way, side, q: quaternionOfBasis(way, side, little), turn: params.turn ?? null }
 }
 
 /** The hand of a gesture now: its pose (world space, HandPose of game-contracts: +x to the knuckles, +z to the little finger) and its fingers. */

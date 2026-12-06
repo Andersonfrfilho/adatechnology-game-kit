@@ -184,6 +184,15 @@ export interface ControlBodyAction {
   readonly seat?: string
 }
 
+/**
+ * How a knob, a valve or a lever turns when a `turn` gesture works it: about `axis` (a unit vector) by `angle` radians, the right-hand rule; closing is the opening angle negated.
+ * The hand round it turns the same way (an `ItemControl`'s axis is object-local, a `HostGesture`'s world space).
+ */
+export interface KnobTurn {
+  readonly axis: Vec3Tuple
+  readonly angle: number
+}
+
 /** One control of an object as the host lists it. */
 export interface ItemControl {
   readonly id: string
@@ -191,6 +200,8 @@ export interface ItemControl {
   readonly gesture?: BodyGesture
   /** Where the hand goes, object-local metres (the button, the knob, the inside of the bin). */
   readonly at?: Vec3Tuple
+  /** How the knob turns as this control works it, object-local axis (`KnobTurn`): the hand turns with it. */
+  readonly turn?: KnobTurn
   /** Localized, the verb first (`Ligar a TV`, `Trocar de canal`). */
   readonly label: string
   /** False when it cannot be used now: the host still lists it, greyed, with `reason`. */

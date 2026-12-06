@@ -110,7 +110,7 @@ export function createObjectControls(options: ObjectControlsOptions): ObjectCont
       // the object stands at the origin of its own world: an interaction's point is object-local, where the hand goes
       const fromWorld: ItemControl[] = interactions().map((i) => {
         const gesture = i.gesture
-        return { id: i.id, label: i.label, available: i.available, ...(i.reason ? { reason: world.t(i.reason) } : {}), ...(gesture ? { gesture, at: [i.pos[0], i.pos[1], i.pos[2]] as const } : {}) }
+        return { id: i.id, label: i.label, available: i.available, ...(i.reason ? { reason: world.t(i.reason) } : {}), ...(gesture ? { gesture, at: [i.pos[0], i.pos[1], i.pos[2]] as const } : {}), ...(i.turn ? { turn: i.turn } : {}) }
       })
       return [...fromWorld, ...uses.list(lent)]
     },

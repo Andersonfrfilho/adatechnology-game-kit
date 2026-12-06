@@ -1,6 +1,6 @@
 import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID } from '@adatechnology/game-contracts'
 import { isLightBudget } from '@adatechnology/game-render-three'
-import type { BenchChange, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ModuleScenario, TestableItem, TestableModule } from '@adatechnology/game-contracts'
+import type { BenchChange, KnobTurn, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, ModuleScenario, TestableItem, TestableModule } from '@adatechnology/game-contracts'
 
 import { create } from '../create.js'
 import { CONSTRUCTION_LEVEL_MAX } from '../construction-stages/apply-level.js'
@@ -339,6 +339,12 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     const at = p.house.group.localToWorld(new (THREE as Three).Vector3(q[0] ?? 0, q[1] ?? 0, q[2] ?? 0))
     return [at.x, at.y, at.z]
   }
+  /** The knob's turn of a kit object of the house (house axes) in the world: its axis turned as the house stands. */
+  const worldTurnOf = (p: Placed, worked: { readonly turn?: KnobTurn }): KnobTurn | null => {
+    if (!worked.turn) return null
+    const axis = new (THREE as Three).Vector3(...worked.turn.axis).transformDirection(p.house.group.matrixWorld)
+    return { axis: [axis.x, axis.y, axis.z], angle: worked.turn.angle }
+  }
   const eyeOf = (p: Placed): Eye => {
     const T = THREE as Three
     const camera = host?.camera as THREE_NS.Camera
@@ -420,7 +426,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
       host.reachFor({ ...reach, onGrip: () => void p.house.toggleDoor(fo as DoorLeaf) })
     } else if (worked && host?.gesture) {
       // the free hand goes to the switch, the latch, the pull or the curtain, and the house works it when the hand is there (CLAUDE.md §18); refused, nothing is worked
-      if (!host.gesture({ gesture: worked.gesture, at: () => worldOf(p, worked.at), onAct: () => void p.house.interact(eye) })) {
+      if (!host.gesture({ gesture: worked.gesture, at: () => worldOf(p, worked.at), onAct: () => void p.house.interact(eye), ...(worked.turn ? { turn: () => worldTurnOf(p, worked) } : {}) })) {
         host.log(fill(text.steps.hands_busy as string, { text: String(target.text) }))
         return
       }
