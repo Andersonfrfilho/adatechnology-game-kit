@@ -633,7 +633,7 @@
     "key": "casaA_3",
     "drawCalls": 124,
     "drawCallsLOD1": 45,
-    "triangles": 61514
+    "triangles": 60842
    }
   },
   {
@@ -642,7 +642,7 @@
     "key": "sobrado_3",
     "drawCalls": 221,
     "drawCallsLOD1": 71,
-    "triangles": 83676
+    "triangles": 83004
    }
   },
   {
@@ -1585,20 +1585,20 @@
  "scenes": {
   "casaA_3/house": {
    "objects": 245,
-   "hash": "90ebbd72",
+   "hash": "7696cdfc",
    "lines": [
     "Group hidden p0,0,0 q0,0,0,1 s1,1,1",
     "Group p0,0,0 q0,0,0,1 s1,1,1",
     "Group p0,0,0 q0,0,0,1 s1,1,1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v528:e6b9431d i792 bbox-1.305,0,-6.16,12.305,1.99,16.5 mat:MeshLambertMaterial:ffffff:1",
-    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v17345:f76a1966 i27432 bbox-1.22,0,-6.1603,12.22,2.68,16.8088 mat:MeshPhongMaterial:ffffff:1",
+    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v17041:26ac1ebe i26856 bbox-1.22,0,-6.1603,12.22,2.68,16.8088 mat:MeshPhongMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v240:bdf42e15 i360 bbox-11.1,0,-6.64,34.5,6.88,16.54 mat:MeshLambertMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v24:8653199d i36 bbox-1.2,0.1,16.495,12.2,1.95,16.505 mat:MeshBasicMaterial:ffffff:0.35",
-    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v11525:d109f96c i20508 bbox-10.975,0,-6.71,34.425,7.5,16.4696 mat:MeshPhongMaterial:ffffff:1",
+    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v10693:a4f6f000 i19140 bbox-10.975,0,-6.71,34.425,7.5,16.4696 mat:MeshPhongMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v144:18e5370d i216 bbox-1.1,0,-6,10.6,0.05,12.7 mat:MeshLambertMaterial:ffffff:1",
-    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v72:6764a439 i108 bbox-0.2968,0.76,-6.112,9.455,1.55,-1.6686 mat:MeshPhongMaterial:dbe6ee:0.24",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v1922:c93e9159 i7812 bbox5.9863,0.1558,-5.8665,8.311,0.5012,-5.1042 mat:MeshLambertMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v216:73ff4ecd i324 bbox-1.2,0.02,-6,12.2,0.03,16.5 mat:MeshLambertMaterial:ffffff:1",
+    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v24:450a2145 i36 bbox9.245,1.35,-6.112,9.455,1.55,-6.1 mat:MeshPhongMaterial:dbe6ee:0.24",
     "Group hidden p8.61,1.085,11.135 q0,0,0,1 s1,1,1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v223:8e808905 i636 bbox-0.0425,0,-0.0425,0.0425,0.026,0.0425 mat:MeshPhongMaterial:ffffff:1",
     "Group hidden p8.61,0.96,11.18 q0,0,0,1 s1,1,1",
@@ -1836,18 +1836,18 @@
   },
   "casaA_3/lot": {
    "objects": 25,
-   "hash": "fc80e14f",
+   "hash": "9662fbc9",
    "lines": [
     "Group p0,0,0 q0,0,0,1 s1,1,1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v528:e6b9431d i792 bbox-1.305,0,-6.16,12.305,1.99,16.5 mat:MeshLambertMaterial:ffffff:1",
-    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v17345:f76a1966 i27432 bbox-1.22,0,-6.1603,12.22,2.68,16.8088 mat:MeshPhongMaterial:ffffff:1",
+    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v17041:26ac1ebe i26856 bbox-1.22,0,-6.1603,12.22,2.68,16.8088 mat:MeshPhongMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v240:bdf42e15 i360 bbox-11.1,0,-6.64,34.5,6.88,16.54 mat:MeshLambertMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v24:8653199d i36 bbox-1.2,0.1,16.495,12.2,1.95,16.505 mat:MeshBasicMaterial:ffffff:0.35",
-    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v11525:d109f96c i20508 bbox-10.975,0,-6.71,34.425,7.5,16.4696 mat:MeshPhongMaterial:ffffff:1",
+    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v10693:a4f6f000 i19140 bbox-10.975,0,-6.71,34.425,7.5,16.4696 mat:MeshPhongMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v144:18e5370d i216 bbox-1.1,0,-6,10.6,0.05,12.7 mat:MeshLambertMaterial:ffffff:1",
-    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v72:6764a439 i108 bbox-0.2968,0.76,-6.112,9.455,1.55,-1.6686 mat:MeshPhongMaterial:dbe6ee:0.24",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v1922:c93e9159 i7812 bbox5.9863,0.1558,-5.8665,8.311,0.5012,-5.1042 mat:MeshLambertMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v216:73ff4ecd i324 bbox-1.2,0.02,-6,12.2,0.03,16.5 mat:MeshLambertMaterial:ffffff:1",
+    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v24:450a2145 i36 bbox9.245,1.35,-6.112,9.455,1.55,-6.1 mat:MeshPhongMaterial:dbe6ee:0.24",
     "Group hidden p8.61,1.085,11.135 q0,0,0,1 s1,1,1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v223:8e808905 i636 bbox-0.0425,0,-0.0425,0.0425,0.026,0.0425 mat:MeshPhongMaterial:ffffff:1",
     "Group hidden p8.61,0.96,11.18 q0,0,0,1 s1,1,1",
@@ -2090,20 +2090,20 @@
   },
   "sobrado_3/house": {
    "objects": 444,
-   "hash": "cfd32e34",
+   "hash": "752b5a98",
    "lines": [
     "Group p60,0,0 q0,0,0,1 s1,1,1",
     "Group p0,0,0 q0,0,0,1 s1,1,1",
     "Group p0,0,0 q0,0,0,1 s1,1,1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v528:a7e1d375 i792 bbox-1.105,0,-6.16,9.105,1.99,17 mat:MeshLambertMaterial:ffffff:1",
-    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v13121:85a36bba i21096 bbox-1.02,0,-6.1603,9.02,2.68,17.3088 mat:MeshPhongMaterial:ffffff:1",
+    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v12817:ec575552 i20520 bbox-1.02,0,-6.1603,9.02,2.68,17.3088 mat:MeshPhongMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v420:ff787b15 i720 bbox-14.3,0,-6.64,31.3,6.88,17.04 mat:MeshLambertMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v24:60d3265d i36 bbox-1,0.1,16.995,9,1.95,17.005 mat:MeshBasicMaterial:ffffff:0.35",
-    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v11949:c1d61785 i21264 bbox-14.175,0,-6.71,31.225,7.5,16.94 mat:MeshPhongMaterial:ffffff:1",
+    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v11117:2fbd9585 i19896 bbox-14.175,0,-6.71,31.225,7.5,16.94 mat:MeshPhongMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v168:78a53df5 i252 bbox3.5,0,-6,8.95,0.05,13.7 mat:MeshLambertMaterial:ffffff:1",
-    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v72:bab373c1 i108 bbox-0.0968,0.76,-6.112,6.555,1.55,-1.6686 mat:MeshPhongMaterial:dbe6ee:0.24",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v2594:843f45fc i8820 bbox-0.6336,0.1558,-5.8665,6.311,0.5989,2.9374 mat:MeshLambertMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v180:4911d5fd i270 bbox-1,0.02,-6,9,0.03,17 mat:MeshLambertMaterial:ffffff:1",
+    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v24:1b5dd1bd i36 bbox6.345,1.35,-6.112,6.555,1.55,-6.1 mat:MeshPhongMaterial:dbe6ee:0.24",
     "Group hidden p5.76,1.085,12.135 q0,0,0,1 s1,1,1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v223:8e808905 i636 bbox-0.0425,0,-0.0425,0.0425,0.026,0.0425 mat:MeshPhongMaterial:ffffff:1",
     "Group hidden p5.76,0.96,12.18 q0,0,0,1 s1,1,1",
@@ -2540,18 +2540,18 @@
   },
   "sobrado_3/lot": {
    "objects": 25,
-   "hash": "999565e6",
+   "hash": "8fbdb0f2",
    "lines": [
     "Group p0,0,0 q0,0,0,1 s1,1,1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v528:a7e1d375 i792 bbox-1.105,0,-6.16,9.105,1.99,17 mat:MeshLambertMaterial:ffffff:1",
-    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v13121:85a36bba i21096 bbox-1.02,0,-6.1603,9.02,2.68,17.3088 mat:MeshPhongMaterial:ffffff:1",
+    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v12817:ec575552 i20520 bbox-1.02,0,-6.1603,9.02,2.68,17.3088 mat:MeshPhongMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v420:ff787b15 i720 bbox-14.3,0,-6.64,31.3,6.88,17.04 mat:MeshLambertMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v24:60d3265d i36 bbox-1,0.1,16.995,9,1.95,17.005 mat:MeshBasicMaterial:ffffff:0.35",
-    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v11949:c1d61785 i21264 bbox-14.175,0,-6.71,31.225,7.5,16.94 mat:MeshPhongMaterial:ffffff:1",
+    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v11117:2fbd9585 i19896 bbox-14.175,0,-6.71,31.225,7.5,16.94 mat:MeshPhongMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v168:78a53df5 i252 bbox3.5,0,-6,8.95,0.05,13.7 mat:MeshLambertMaterial:ffffff:1",
-    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v72:bab373c1 i108 bbox-0.0968,0.76,-6.112,6.555,1.55,-1.6686 mat:MeshPhongMaterial:dbe6ee:0.24",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v2594:843f45fc i8820 bbox-0.6336,0.1558,-5.8665,6.311,0.5989,2.9374 mat:MeshLambertMaterial:ffffff:1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v180:4911d5fd i270 bbox-1,0.02,-6,9,0.03,17 mat:MeshLambertMaterial:ffffff:1",
+    "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v24:1b5dd1bd i36 bbox6.345,1.35,-6.112,6.555,1.55,-6.1 mat:MeshPhongMaterial:dbe6ee:0.24",
     "Group hidden p5.76,1.085,12.135 q0,0,0,1 s1,1,1",
     "Mesh p0,0,0 q0,0,0,1 s1,1,1 geo:BufferGeometry v223:8e808905 i636 bbox-0.0425,0,-0.0425,0.0425,0.026,0.0425 mat:MeshPhongMaterial:ffffff:1",
     "Group hidden p5.76,0.96,12.18 q0,0,0,1 s1,1,1",

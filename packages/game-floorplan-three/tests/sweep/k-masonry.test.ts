@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { furnitureSpec } from '../../src'
-import { PLAN_FURNITURE_WITHOUT_PIECE } from '../../src/testing'
+import { OTHER_DOMAIN_FURNITURE, PLAN_FURNITURE_WITHOUT_PIECE } from '../../src/testing'
 import { fakeDocument } from '../helpers/fake-document'
 import { interactives } from '../helpers/interactives'
 
@@ -41,11 +41,9 @@ const isBrickSized = (box: Box): boolean => sizeOf(box).sort((a, b) => a - b).ev
 const gapBetween = (a: Box, b: Box): number => Math.max(0, ...[0, 1, 2].map((k) => Math.max(a.min[k]! - b.max[k]!, b.min[k]! - a.max[k]!)))
 
 /** Móveis ainda desenhados em tijolo sem fiadas, com o motivo: a lista só diminui (a entrada que passar a assentar tijolo sai dela, ver o último teste). */
-const SLAB_DEBT: Readonly<Record<string, string>> = {
-  outbuilding: 'a caixa da edícula na planta é um volume de tijolo e uma laje de telhado; as edículas da casa são cômodos da estrutura (paredes em unidades), este tipo só marca o lugar',
-}
+const SLAB_DEBT: Readonly<Record<string, string>> = {}
 
-const types = defaultFurnitureCatalog().map((entry) => entry.type).filter((type) => !(type in PLAN_FURNITURE_WITHOUT_PIECE))
+const types = defaultFurnitureCatalog().filter((entry) => !(((entry as { category?: string }).category ?? '') in OTHER_DOMAIN_FURNITURE)).map((entry) => entry.type).filter((type) => !(type in PLAN_FURNITURE_WITHOUT_PIECE))
 
 describe('grupo K: a alvenaria de tijolo dos móveis da planta', () => {
   it('todo móvel de tijolo é assentado com o tijolo padrão, nunca em lajes de várias fiadas', () => {

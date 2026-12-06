@@ -3,22 +3,29 @@
 import type { Props3d } from '@adatechnology/game-props3d';
 import type { FurnitureBuilder, Kernel, KernelFurnitureExtraTypes, Shared, TypeTable } from '../kernel-types.js';
 
+/** The fleet models (ids of game-vehicles-fleet) a two-wheeler of a plan is drawn as: a garage's motorcycle and a bicycle against a wall. */
+export const FLEET_TWO_WHEELERS: Readonly<Record<'motorcycle' | 'bicycle', readonly string[]>> = {
+  motorcycle: ['commuter_motorcycle', 'naked_bike', 'trail_bike', 'step_through_scooter'],
+  bicycle: ['bicycle'],
+};
+
 export function installFurnitureExtraTypes(K: Kernel, _shared: Shared): void {
   const seedKey = (id: unknown): unknown => K.seedKey(id);
   const { CARS, CAR_BY_STYLE, FURNITURE, SEED, STYLE, carModel, ceilingLamp, cursor, floorLamp, kit2, lightStyle, lightSwitch, outdoorLamp, palm_tree, planterModel, potPlant, rngString, sconce, shrubModel, tableLamp, tablePot, treeModel, tuft } = K;
   // ---------- extra types linked to the table ----------
   function extraTypes(T: TypeTable, props: Props3d): void {
-    const origCar = T.garage_car;
-    const car: FurnitureBuilder = (M, A) => {
-      const structure = STYLE(), list = CAR_BY_STYLE[structure] || CAR_BY_STYLE.mid, r = rngString(SEED() + '|' + (seedKey(M.seed) || M.id || '') + '|' + Math.round((M.x || 0) * 10) + '|' + Math.round((M.z || 0) * 10) + '|carro');
+    // every vehicle of a plan (car, motorcycle, bicycle) is a model of the fleet (game-vehicles-fleet), never a drawing of the house; without a fleet there is none
+    const fleetVehicle = (kindsOf: () => readonly string[]): FurnitureBuilder => (M, A) => {
+      const list = kindsOf(), r = rngString(SEED() + '|' + (seedKey(M.seed) || M.id || '') + '|' + Math.round((M.x || 0) * 10) + '|' + Math.round((M.z || 0) * 10) + '|carro');
       const k = list[Math.floor(r() * list.length)], paint = 1 + Math.floor(r() * 8); // seed = paint colour (8 colours per model, so the cache does not grow)
-      if (!carModel(k, paint)) { if (origCar) origCar.f(M, A); return; }
+      if (!k || !carModel(k, paint)) return;
       const K = kit2(M, A, 0), [px, py, pz] = K.W(0, 0, 0);
       CARS.push({ x: px, y: py, z: pz, ry: M.ry, w: M.w || 1.8, d: M.d || 4.2, k, seed: paint, parent: cursor.group });
     };
+    const car = fleetVehicle(() => CAR_BY_STYLE[STYLE()] || CAR_BY_STYLE.mid || []);
     const mine = (type: string, f: FurnitureBuilder, source = 'game'): void => { T[type] = { f, source }; };
     for (const t of ['ceiling_light', 'pendant', 'track_spot', 'chandelier']) mine(t, (M, A) => ceilingLamp(M, A, t === 'ceiling_light' ? lightStyle(M) : t === 'pendant' ? 'pendant' : t === 'chandelier' ? 'chandelier' : 'track'), 'game (lamps)');
-    mine('table_lamp', (M, A) => tableLamp(M, A, M.y || 0)); mine('car', car); mine('car_small', car); mine('garage_car', car); mine('outdoor_lamp', outdoorLamp); mine('floor_lamp', floorLamp); mine('floor_lamp', floorLamp); mine('sconce', sconce); mine('light_switch', lightSwitch);
+    mine('table_lamp', (M, A) => tableLamp(M, A, M.y || 0)); mine('car', car); mine('car_small', car); mine('garage_car', car); mine('motorcycle', fleetVehicle(() => FLEET_TWO_WHEELERS.motorcycle)); mine('bicycle', fleetVehicle(() => FLEET_TWO_WHEELERS.bicycle)); mine('outdoor_lamp', outdoorLamp); mine('floor_lamp', floorLamp); mine('floor_lamp', floorLamp); mine('sconce', sconce); mine('light_switch', lightSwitch);
     mine('mirror', FURNITURE.mirror); mine('curtain', FURNITURE.curtain); mine('shower', FURNITURE.box); mine('shower_large', FURNITURE.box); mine('laundry_tub', FURNITURE.laundry_tub); mine('clothesline', FURNITURE.clothesline); mine('water_tank', FURNITURE.water_tank); mine('mailbox', FURNITURE.mailbox); mine('correio', FURNITURE.mailbox);
     mine('palm_tree', (M, A) => palm_tree(M, A, { coconut: true })); mine('fruit_tree', (M, A) => treeModel(M, A, { fruit: [0xd8332a, 0xf2a22a, 0xf0d030] }));
     mine('tree_small', (M, A) => treeModel(M, A, {})); mine('tree_large', (M, A) => treeModel(M, A, { lowCrown: true })); mine('shrub', (M, A) => shrubModel(M, A, {})); mine('flowering_shrub', (M, A) => shrubModel(M, A, { flower: 0.9 }));

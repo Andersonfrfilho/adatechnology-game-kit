@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { furnitureSpec } from '../../src'
-import { PLAN_FURNITURE_WITHOUT_PIECE } from '../../src/testing'
+import { OTHER_DOMAIN_FURNITURE, PLAN_FURNITURE_WITHOUT_PIECE } from '../../src/testing'
 import { fakeDocument } from '../helpers/fake-document'
 import { interactives } from '../helpers/interactives'
 
@@ -21,7 +21,7 @@ describe('grupo F: nada desenhado fica fora da destruição', () => {
   it('toda malha de todo móvel pertence a uma parte do destrutível', () => {
     const wrong: string[] = []
     for (const entry of catalog) {
-      if (entry.type in PLAN_FURNITURE_WITHOUT_PIECE) continue
+      if (entry.type in PLAN_FURNITURE_WITHOUT_PIECE || ((entry as { category?: string }).category ?? '') in OTHER_DOMAIN_FURNITURE) continue
       const made = furnitureSpec(THREE, entry.type, { catalog, document: fakeDocument, interactives, options: { chairs: false } })
       const root = made.build(THREE)
       const parts = new Set(made.spec.parts.map((part) => part.id))

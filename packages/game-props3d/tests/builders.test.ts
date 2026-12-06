@@ -28,7 +28,7 @@ describe('catalog', () => {
   it('has a builder for every type and a type for every builder', () => {
     expect([...props.names].sort()).toEqual(TYPE_DEFS.map((t) => t.id).sort())
     expect(props.types.map((t) => t.id).sort()).toEqual([...props.names].sort())
-    expect(props.names.length).toBeGreaterThanOrEqual(57)
+    expect(props.names.length).toBeGreaterThanOrEqual(56)
   })
   it('type ids are English snake_case and groups are known', () => {
     for (const t of props.types) {

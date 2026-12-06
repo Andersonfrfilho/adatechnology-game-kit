@@ -5,6 +5,7 @@ import { createDestruction } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '@adatechnology/game-destruction-three'
 
 import { furnitureSpec } from '../src'
+import { OTHER_DOMAIN_FURNITURE } from '../src/testing'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
 import { interactives } from './helpers/interactives'
@@ -15,7 +16,8 @@ const STILL = 0.01
 const catalog = defaultFurnitureCatalog()
 /** The types `furnitureSpec` cannot draw on its own (the flight of stairs is the plan's). */
 const WITHOUT_PIECE = new Set(['stairs'])
-const types = [...new Set(catalog.map((entry) => entry.type))].filter((type) => !WITHOUT_PIECE.has(type))
+// a vehicle or an outbuilding is not furniture: it comes from its own SDK (OTHER_DOMAIN_FURNITURE)
+const types = [...new Set(catalog.filter((entry) => !(((entry as { category?: string }).category ?? '') in OTHER_DOMAIN_FURNITURE)).map((entry) => entry.type))].filter((type) => !WITHOUT_PIECE.has(type))
 
 /** Every part the drawing of `type` has, where it is in the world after `seconds` of the piece laid on the floor as a loose piece, as the test room lays it. */
 function laid(type: string, seconds: number): { moved: Array<[string, number]>; fastest: number } {

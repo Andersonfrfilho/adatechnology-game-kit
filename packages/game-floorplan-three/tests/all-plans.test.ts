@@ -11,6 +11,7 @@ import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
 import { describe, expect, it } from 'vitest'
 
 import { furnitureSpec } from '../src'
+import { OTHER_DOMAIN_FURNITURE } from '../src/testing'
 import { THREE } from './helpers/houses'
 import { fakeDocument } from './helpers/fake-document'
 import { AT_REST_FAILING } from './helpers/at-rest-failing'
@@ -169,6 +170,7 @@ describe('every item a plan places is a piece of the kit with real materials', (
   const unmodelled: string[] = []
   for (const [type, item] of items) {
     if (item.category === 'ground_cover' || type === 'stairs') continue // a floor finish of the lot, the stairs of the structure
+    if (Object.hasOwn(OTHER_DOMAIN_FURNITURE, item.category ?? '')) continue // a vehicle or an outbuilding comes from its own SDK, not a piece of the house
     try {
       const made = furnitureSpec(THREE, type, { catalog: CATALOG, document: fakeDocument, interactives, w: item.w, d: item.d, h: item.h, options: { chairs: false } })
       modelled.push(type)
