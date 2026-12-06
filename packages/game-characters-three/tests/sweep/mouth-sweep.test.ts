@@ -7,11 +7,11 @@ import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
 import { describe, expect, it } from 'vitest'
 
 import known from './mouth-sweep-known.json'
-import { goods, basisOf, distanceToSegment, fingerSegments, frames, handGroupOf, itemOf, middleOf, setup, verticesOf } from '../support/hand-measure'
+import { goods, basisOf, distanceToSegment, fingerSegments, frames, handGroupOf, itemOf, middleOf, nearestSurfacePoint, setup } from '../support/hand-measure'
 import type { Side } from '../support/hand-measure'
 
-/** How close (m) the item's box comes to the mouth point at the bite or the sip. */
-const AT_THE_MOUTH = 0.05
+/** How close (m) the item's drawn surface comes to the mouth point at the bite or the sip. */
+const AT_THE_MOUTH = 0.04
 /** How much nearer one hand may come than the other (m). */
 const MIRROR_TOLERANCE = 0.03
 const FROM = Number(process.env.SWEEP_FROM ?? 0)
@@ -27,7 +27,7 @@ const edibles: Edible[] = GOODS_ITEMS.flatMap((item): Edible[] => {
 
 type Bite = { readonly end: number; readonly cover: number; readonly handFarther: boolean; readonly pointing: number; readonly elongated: boolean }
 
-/** The bite as `hand-bite-real-room.test.ts` measures it: the item's vertex nearest the mouth, the fingers off the lips, the hand farther than the item, the item pointing at the mouth. */
+/** The first bite as `hand-bite-real-room.test.ts` measures it: the item's surface nearest the mouth, the fingers off the lips, the hand farther than the item, the item pointing at the mouth. */
 const biteOf = (edible: Edible, side: Side, mode: 'first' | 'third'): Bite | null => {
   const use = { clip: edible.clip, consumes: true, effect: { id: 'consume_nutrition', satiety: edible.nutrition.satiety ?? 0, hydration: edible.nutrition.hydration ?? 0 } }
   const { room, avatar, body } = setup([itemOf(edible.id, { use })], side)
@@ -48,6 +48,8 @@ const biteOf = (edible: Edible, side: Side, mode: 'first' | 'third'): Bite | nul
   frames(room, 10)
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }))
   window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }))
+  // the first bite: each bite shrinks the food, and the fist comes nearer the lips as it is eaten
+  const whole = room.spawned()[0]?.root.scale.x ?? 1
   const [width, , depth] = [...goods(edible.id).size].sort((a, b) => b - a)
   // a round or squat thing has no end to point with
   const elongated = (width ?? 0) > 1.6 * (depth ?? 1)
@@ -56,10 +58,9 @@ const biteOf = (edible: Edible, side: Side, mode: 'first' | 'third'): Bite | nul
     frames(room, 1)
     const thing = room.spawned()[0]
     const reached = body.reached(side)
-    if (!thing || !reached) break
+    if (!thing || !reached || thing.root.scale.x < whole) break
     const mouth = avatar.mouth()
-    const points = verticesOf(thing.root)
-    const end = points.reduce((nearest, point) => (point.distanceTo(mouth) < nearest.distanceTo(mouth) ? point : nearest), points[0]!)
+    const end = nearestSurfacePoint(thing.root, mouth)!
     const distance = end.distanceTo(mouth)
     if (distance >= best.end) continue
     const grip = basisOf(reached).origin
@@ -74,6 +75,7 @@ const biteOf = (edible: Edible, side: Side, mode: 'first' | 'third'): Bite | nul
 const flaws = (bite: Bite): string[] => [
   ...(bite.end > AT_THE_MOUTH ? [`ponta a ${(bite.end * 100).toFixed(1)} cm da boca`] : []),
   ...(bite.cover < 0 ? [`dedos sobre os lábios (${(bite.cover * 100).toFixed(1)} cm)`] : []),
+  ...(!bite.handFarther ? ['a mão está entre a boca e o item'] : []),
   ...(bite.elongated && bite.pointing < 0.2 ? [`item não aponta para a boca (${bite.pointing.toFixed(2)})`] : []),
 ]
 

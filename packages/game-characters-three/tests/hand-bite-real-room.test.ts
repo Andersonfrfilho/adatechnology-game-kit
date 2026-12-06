@@ -6,28 +6,27 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 
 import type { Side } from './support/hand-measure'
-import { basisOf, distanceToSegment, fingerSegments, frames, handGroupOf, holding, middleOf, verticesOf } from './support/hand-measure'
+import { basisOf, distanceToSegment, fingerSegments, frames, handGroupOf, holding, middleOf, nearestSurfacePoint, verticesOf } from './support/hand-measure'
 
 type Bite = { endToMouth: number; handCover: number; handFarther: boolean; pointing: number; vertical: number }
 
 const measureBite = (side: Side, mode: 'first' | 'third'): Bite => {
-  const { room, avatar, body } = holding('cheese', side, mode)
+  const { room, avatar, body, root } = holding('cheese', side, mode)
+  // the first bite: each bite shrinks the food, and the fist comes nearer the lips as it is eaten
+  const whole = root.scale.x
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }))
   window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }))
   let best: Bite = { endToMouth: Infinity, handCover: 0, handFarther: false, pointing: -1, vertical: 1 }
   for (let i = 0; i < 80; i++) {
     frames(room, 1)
     const cheese = room.spawned()[0]
-    if (!cheese) break
+    if (!cheese || cheese.root.scale.x < whole) break
     const mouth = avatar.mouth()
-    const points = verticesOf(cheese.root)
     const grip = basisOf(body.reached(side)!).origin
     const middle = middleOf(cheese.root)
-    // the long axis of the food: farthest pair along the line from the fist through the middle
-    const outward = middle.clone().sub(grip).normalize()
-    // the bite end: the vertices of the far half, away from the fist, along the way the food runs from it
-    const farHalf = points.filter((point) => point.clone().sub(middle).dot(outward) > 0)
-    const end = farHalf.reduce((nearest, point) => (point.distanceTo(mouth) < nearest.distanceTo(mouth) ? point : nearest), farHalf[0]!)
+    // the bite end: the point of the food's drawn surface nearest the lips (a broad end meets them between its vertices); that it is the end away from the fist, with the
+    // fist back, says the pointing and the hand's distance below
+    const end = nearestSurfacePoint(cheese.root, mouth)!
     const endToMouth = end.distanceTo(mouth)
     if (endToMouth >= best.endToMouth) continue
     let cover = Infinity
@@ -52,38 +51,55 @@ describe('a mordida: a ponta do queijo nos lábios, a mão fora da boca, o queij
   }
 })
 
-/** In first person the bite end is behind the plane of the eye (the lips are 6 cm under it), so it is seen on the way up, never at the bite: while it is in the view the hand must not hide it. */
-describe('a vista da mordida em primeira pessoa: enquanto a ponta do queijo está na tela, a mão não a esconde nem toma a tela', () => {
+/** How much of the food (share of its points) the first-person view shows at the bite, at least; how much of what it shows the hand may hide; how much of the screen the hand may take. */
+const VIEW = { shown: 0.3, hidden: 0.3, screen: 0.25 } as const
+
+/**
+ * In first person the lips are 6 cm under the eye and behind its plane: a view that kept the look showed nothing of the bite and the fist took a third of the screen (old play:
+ * the cheese end at ndc y -2, the fist 33%). At the bite the eyes look down at the food (game-player `mouthNod`): the food is in the view, the hand does not hide it, and the
+ * fist does not take the screen.
+ */
+describe('a vista da mordida em primeira pessoa: o queijo à vista, a mão sem escondê-lo nem tomar a tela', () => {
   for (const side of ['R', 'L'] as const) {
     it(`mão ${side}`, () => {
-      const { room, avatar, arms } = holding('cheese', side, 'first', [], true)
+      const { room, avatar, arms, root } = holding('cheese', side, 'first', [], true)
+      const whole = root.scale.x
       const hand = arms!.root.getObjectByName(`first-person-hand-${side}`)!
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }))
       window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }))
       const camera = room.camera
       const ray = new THREE.Raycaster()
-      let seen = 0
+      const bites: Array<{ shown: number; hidden: number; screen: number }> = []
       for (let i = 0; i < 40; i++) {
         frames(room, 1)
         const cheese = room.spawned()[0]
-        if (!cheese) break
+        if (!cheese || cheese.root.scale.x < whole) break
         camera.updateMatrixWorld(true)
-        const mouth = avatar.mouth()
+        if (nearestSurfacePoint(cheese.root, avatar.mouth())!.distanceTo(avatar.mouth()) > 0.02) continue
         const points = verticesOf(cheese.root)
-        const end = points.reduce((nearest, point) => (point.distanceTo(mouth) < nearest.distanceTo(mouth) ? point : nearest), points[0]!)
-        const ndc = end.clone().project(camera)
-        if (Math.abs(ndc.x) >= 1 || Math.abs(ndc.y) >= 1 || ndc.z >= 1) continue
-        seen++
+        const inView = points.filter((point) => {
+          const ndc = point.clone().project(camera)
+          return Math.abs(ndc.x) < 1 && Math.abs(ndc.y) < 1 && ndc.z < 1
+        })
         const eye = camera.getWorldPosition(new THREE.Vector3())
-        ray.set(eye, end.clone().sub(eye).normalize())
-        ray.far = eye.distanceTo(end)
-        expect(ray.intersectObject(hand, true)).toHaveLength(0)
+        const hidden = inView.filter((point) => {
+          ray.set(eye, point.clone().sub(eye).normalize())
+          ray.far = eye.distanceTo(point) - 0.002
+          return ray.intersectObject(hand, true).length > 0
+        })
         const onScreen = verticesOf(hand).map((point) => point.clone().project(camera)).filter((point) => point.z < 1)
         const xs = onScreen.map((point) => Math.max(-1, Math.min(1, point.x)))
         const ys = onScreen.map((point) => Math.max(-1, Math.min(1, point.y)))
-        expect(((Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys))) / 4).toBeLessThan(0.25)
+        const screen = onScreen.length > 0 ? ((Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys))) / 4 : 0
+        bites.push({ shown: inView.length / points.length, hidden: inView.length > 0 ? hidden.length / inView.length : 1, screen })
       }
-      expect(seen).toBeGreaterThan(10)
+      console.log(`VISTA ${side}: ${bites.map((bite) => `mostra ${(bite.shown * 100).toFixed(0)}% esconde ${(bite.hidden * 100).toFixed(0)}% tela ${(bite.screen * 100).toFixed(0)}%`).join(' | ')}`)
+      expect(bites.length).toBeGreaterThan(2)
+      for (const bite of bites) {
+        expect(bite.shown).toBeGreaterThan(VIEW.shown)
+        expect(bite.hidden).toBeLessThan(VIEW.hidden)
+        expect(bite.screen).toBeLessThan(VIEW.screen)
+      }
     })
   }
 })

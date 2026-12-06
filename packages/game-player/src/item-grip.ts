@@ -172,8 +172,11 @@ export function itemPoseForLeftUse(mirrored: Pose, rightGrip: ItemGrip, leftGrip
   const [x, y, z, w] = mirrored.quaternion
   // the key as the right hand has it: the mirror of the mirror
   const written: Pose = { position: [-mirrored.position[0], mirrored.position[1], mirrored.position[2]], quaternion: [x, -y, -z, w] }
-  const right = handPoseOnItem(written, rightGrip)
+  return itemPoseInHand(mirroredHand(handPoseOnItem(written, rightGrip)), leftGrip)
+}
+
+/** The left hand that is the image of a right hand (`right`, in a frame whose x = 0 is the eye's middle plane: x right, y up) across that plane. */
+export function mirroredHand(right: Pose): Pose {
   const [hx, hy, hz, hw] = right.quaternion
-  const left: Pose = { position: [-right.position[0], right.position[1], right.position[2]], quaternion: multiplyQuaternions([hx, -hy, -hz, hw], HALF_TURN_ABOUT_Y) }
-  return itemPoseInHand(left, leftGrip)
+  return { position: [-right.position[0], right.position[1], right.position[2]], quaternion: multiplyQuaternions([hx, -hy, -hz, hw], HALF_TURN_ABOUT_Y) }
 }

@@ -69,7 +69,7 @@ import { createModuleBlockers } from './module-blockers'
 import { createSceneryBlocking } from './scenery-blocking'
 import { createRoomPush, PUSH_REACH } from './furniture-push'
 import { bodySlotPose, clampCarriedReach, itemPoseOf } from './carry-poses'
-import { followHeldTarget, holdOnLeftHand } from './held-follow'
+import { followHeldTarget, holdOnLeftHand, holdUseByEnd, useNod } from './held-follow'
 import { createContentsRelease } from './contents-release'
 import { createContentsActions, GRAB_REACH } from './contents-take'
 import { createPieceLift, heaviestMaterialOf, liveMassOf, specMassOf } from './piece-lift'
@@ -1742,11 +1742,13 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /** Tells the module where the drawn right hand is when its tool is what the hands hold, and takes its targets read again when the tool moved with the hand: true when they were. */
   const seated: { R: HandPose | null } = { R: null }
   /** The thing in the hand (carried or used) rides the hand as drawn, in its grip: the arm may not take the hand where the carry or the use's pose asks. */
+  const keptLocal = new THREE.Vector3()
   const seatUsedItem = (reached: HandPose | null): void => {
     if (!reached || !heldPiece || !heldHands.grip || twisting) return
     const using = useHands.work() !== null
     if (using ? !useHands.inView() : !heldHands.item) return
-    seatInReachedHand(heldPiece.root, heldLocal, reached, heldHands.grip)
+    // a bitten food is smaller about its root: its middle is nearer the root by as much
+    seatInReachedHand(heldPiece.root, keptLocal.copy(heldLocal).multiplyScalar(useHands.work()?.kept ?? 1), reached, heldHands.grip)
   }
   const reseat = (targets: HandTargets | null, right: HandPose | null): boolean => {
     seated.R = right
@@ -2789,6 +2791,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   let tiltKey = 0
   const heldLocal = new THREE.Vector3()
   const heldSize = new THREE.Vector3(0.2, 0.2, 0.2)
+  /** The held thing's tips as drawn (`PieceLift.tips`): the end a use puts into the mouth. */
+  let heldTips: Array<[number, number, number]> = []
   const heldVel: Vec3 = [0, 0, 0]
   let useItemPlayer: RoomUsePlayer | null = null
   /** What ends a hand use (`useByHand`): the effect told, the item spent. */
@@ -3081,6 +3085,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       return picked
     }
     lift.measure(piece, heldLocal, heldSize)
+    heldTips = lift.tips(piece, heldLocal)
     // a thing with a carry handle (a bucket) is taken by it and hangs from the hand
     const handleBar = lift.bar(piece, heldLocal, CARRY_HANDLE_TAG)
     const handle = handleBar?.center ?? null
@@ -3133,6 +3138,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     twistHand = null
     heldHands.update(dt)
     contentsActions.update(dt)
+    player.setNod(useNod(useHands.work(), cameraMode === 'first'))
     offHand.follow(useHands.other())
     heldHands.carry({ shoulder: (side) => avatar?.shoulder?.(side).getWorldPosition(pocketAt).toArray() ?? null, yaw: player.yaw, tool: () => lent.source?.() ?? null, turn: { yaw: heldYaw, tilt: heldTilt } })
     if (!piece) return
@@ -3153,9 +3159,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       const use = useHands.work()?.pose() ?? null
       // a use moves the hand: where its pose takes the thing is where the hand is sent (`reachAvatar`), and the thing rides the hand as it is drawn, so it never
       // leaves the palm when the arm or the wrist cannot follow the pose (docs/checklist-ajustes.md §0 grupo B)
-      if (using) followHeldTarget({ THREE, hand: null, carried: null, use, isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera: useEye() }, useAt)
+      if (using) followHeldTarget({ THREE, hand: null, carried: null, use, isDrink, byEnd: useHands.work()?.intoTheMouth === true, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera: useEye() }, useAt)
       const leftGrips = using && useHands.hand() === 'L' && heldHands.grip && heldHands.gripOn('R') ? { right: heldHands.gripOn('R')!, left: heldHands.grip } : null
-      if (leftGrips) holdOnLeftHand({ THREE, yaw: player.yaw, camera: useEye(), grips: leftGrips }, useAt)
+      const mouthGrips = using && useHands.work()?.intoTheMouth ? { right: heldHands.gripOn('R'), left: heldHands.gripOn('L') } : null
+      const kept = useHands.work()?.kept ?? 1
+      if (mouthGrips?.right && mouthGrips.left) holdUseByEnd({ THREE, yaw: player.yaw, camera: useEye(), hand: useHands.hand(), grips: { R: mouthGrips.right, L: mouthGrips.left }, size: [heldSize.x * kept, heldSize.y * kept, heldSize.z * kept], tips: heldTips.map(([x, y, z]) => [x * kept, y * kept, z * kept] as const) }, useAt)
+      else if (leftGrips) holdOnLeftHand({ THREE, yaw: player.yaw, camera: useEye(), grips: leftGrips }, useAt)
       if (using && hand && avatar?.reached) {
         tmpV.copy(useAt.position)
         targetQ.copy(useAt.target)
@@ -3169,7 +3178,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const pz = root.position.z
     root.quaternion.slerp(targetQ, placed ? 1 : Math.min(1, k * 0.9))
     // the middle of the carried object follows the target; the offset uses the current rotation so it does not orbit
-    const off2 = tmpV2.copy(heldLocal).applyQuaternion(root.quaternion)
+    const off2 = tmpV2.copy(heldLocal).multiplyScalar(useHands.work()?.kept ?? 1).applyQuaternion(root.quaternion)
     clampCarriedReach({ x: player.position[0], z: player.position[2] }, pos, moduleBlockers, Math.max(0.04, Math.min(heldSize.x, heldSize.z) / 2)) // (it never goes into a wall, nor through one when let go)
     root.position.set(root.position.x + (pos.x - off2.x - root.position.x) * k, root.position.y + (pos.y - off2.y - root.position.y) * k, root.position.z + (pos.z - off2.z - root.position.z) * k)
     if (dt > 0) {

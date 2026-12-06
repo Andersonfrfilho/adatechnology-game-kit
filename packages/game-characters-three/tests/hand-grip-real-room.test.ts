@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 
 import type { Side } from './support/hand-measure'
-import { itemOf, barOf, basisOf, distanceToSegment, fingerSegments, frames, goods, handGroupOf, holding, inHand, middleOf, tagged, verticesOf } from './support/hand-measure'
+import { itemOf, barOf, basisOf, distanceToSegment, fingerSegments, frames, goods, handGroupOf, holding, inHand, middleOf, nearestSurfacePoint, tagged, verticesOf } from './support/hand-measure'
 
 describe('o queijo na boca e na palma, nas duas mãos e nas duas vistas', () => {
   const bite: Record<string, THREE.Vector3> = {}
@@ -22,12 +22,14 @@ describe('o queijo na boca e na palma, nas duas mãos e nas duas vistas', () => 
         let nearest = Infinity
         let offset = new THREE.Vector3()
         let inPalm = new THREE.Vector3()
+        // the first bite, measured by the drawn surface: the cheese's box touches the mouth well before the bite and from any side, so its first touch says nothing of the bite
+        const whole = room.spawned()[0]?.root.scale.x ?? 1
         for (let i = 0; i < 60; i++) {
           frames(room, 1)
           const cheese = room.spawned()[0]
-          if (!cheese) break
+          if (!cheese || cheese.root.scale.x < whole) break
           const mouth = avatar.mouth()
-          const distance = new THREE.Box3().setFromObject(cheese.root).distanceToPoint(mouth)
+          const distance = nearestSurfacePoint(cheese.root, mouth)!.distanceTo(mouth)
           if (distance < nearest) {
             nearest = distance
             offset = middleOf(cheese.root).sub(mouth)
@@ -35,7 +37,7 @@ describe('o queijo na boca e na palma, nas duas mãos e nas duas vistas', () => 
           }
         }
         bite[`${mode}${side}`] = offset
-        // the food touches the lips: its box is within two centimetres of the head's mouth point
+        // the food touches the lips: its surface is within two centimetres of the head's mouth point
         expect(nearest).toBeLessThan(0.02)
         // in the grip volume of the palm: ahead of the wrist's end, off the palm by its half thickness at least, not out of the sides
         for (const held of [hold, inPalm]) {

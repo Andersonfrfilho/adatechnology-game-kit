@@ -33,6 +33,11 @@ export interface PieceLift {
    * is the size of a grip, and only its weight counts.
    */
   verdict(piece: Measured, byHand?: boolean): PieceLiftVerdict
+  /**
+   * The tips of the piece as drawn (game-player `UseTips`): for each way along its own axes (+x, -x, +y, -y, +z, -z), the middle of the points of its model at that far side, from
+   * its middle `centre` in its own frame, unrotated: a wedge's thin edge, a bottle's cap, a box's face.
+   */
+  tips(piece: Measured, centre: THREE_NS.Vector3): Array<[number, number, number]>
   /** The size the last `verdict` measured. */
   readonly size: readonly [number, number, number]
   /** The kilograms the last `verdict` found resting on the piece. */
@@ -81,9 +86,33 @@ export function createPieceLift(THREE: typeof THREE_NS, maxKg: number, loadOf: L
     piece.root.updateMatrixWorld(true)
     return { center: [at.x, at.y, at.z], direction }
   }
+  /** How far (m) under a side's farthest point the points still count as that tip. */
+  const TIP_DEPTH = 0.005
+  const tips: PieceLift['tips'] = (piece, middle) => {
+    const saved = piece.root.quaternion.clone()
+    piece.root.quaternion.identity()
+    piece.root.updateMatrixWorld(true)
+    const points: THREE_NS.Vector3[] = []
+    piece.root.traverse((node) => {
+      const position = (node as THREE_NS.Mesh).isMesh ? (node as THREE_NS.Mesh).geometry.getAttribute('position') : undefined
+      if (!position) return
+      for (let i = 0; i < position.count; i++) points.push(new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(node.matrixWorld).sub(piece.root.position).sub(middle))
+    })
+    piece.root.quaternion.copy(saved)
+    piece.root.updateMatrixWorld(true)
+    return [0, 1, 2].flatMap((axis) =>
+      [1, -1].map((way): [number, number, number] => {
+        const far = Math.max(...points.map((point) => point.getComponent(axis) * way))
+        const at = points.filter((point) => point.getComponent(axis) * way >= far - TIP_DEPTH)
+        const sum = at.reduce((total, point) => total.add(point), new THREE.Vector3())
+        return at.length > 0 ? [sum.x / at.length, sum.y / at.length, sum.z / at.length] : [0, 0, 0]
+      }),
+    )
+  }
   const handle: PieceLift['handle'] = (piece, middle) => bar(piece, middle, CARRY_HANDLE_TAG)?.center ?? null
   return {
     measure,
+    tips,
     handle,
     bar,
     verdict(piece, byHand = false) {

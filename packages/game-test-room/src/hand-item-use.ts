@@ -6,7 +6,7 @@
 import type * as THREE_NS from 'three'
 import type { HandPose, HandTargets, ModuleItemUse } from '@adatechnology/game-contracts'
 import type { ItemUsePlayer } from '@adatechnology/game-fluids'
-import { createHandUse } from '@adatechnology/game-items'
+import { createHandUse, entersTheMouth } from '@adatechnology/game-items'
 import type { HandUseBody, HandUseDef, HandUseEvent } from '@adatechnology/game-items'
 import { handPoseOnItem, itemPoseInHand } from '@adatechnology/game-player'
 import type { ItemGrip, Pose } from '@adatechnology/game-player'
@@ -16,8 +16,11 @@ import type { TestRoomItem } from './types'
 /** The share of its size food keeps after the last bite, just before it is gone. */
 const EATEN_SCALE = 0.35
 
-/** A use in the room's slot that also says which arms it takes. */
-export type RoomUsePlayer = ItemUsePlayer & { readonly body?: HandUseBody }
+/**
+ * A use in the room's slot that also says which arms it takes, and whether it puts the thing into the mouth (game-items `entersTheMouth`): then its pose names where the
+ * thing's end goes (`holdUseByEnd`), and `kept` is the share of its size the food keeps after the bites so far.
+ */
+export type RoomUsePlayer = ItemUsePlayer & { readonly body?: HandUseBody; readonly intoTheMouth?: boolean; readonly kept?: number }
 
 /** Plays `def` on the item drawn at `root`: the pose for the hand, the food shrinking a little at each bite, and every other action told to `onAction` (a switch, a flame, a key). */
 export const createHandItemUse = (def: HandUseDef, root: THREE_NS.Object3D, onAction?: (event: HandUseEvent) => void): RoomUsePlayer => {
@@ -26,6 +29,10 @@ export const createHandItemUse = (def: HandUseDef, root: THREE_NS.Object3D, onAc
   return {
     def: { id: def.id, duration: def.duration, keys: def.keys.map((key) => ({ t: key.t, position: [...key.position], rotation: [...key.rotation], action: 'none' })) },
     body: def.body,
+    intoTheMouth: entersTheMouth(def),
+    get kept() {
+      return root.scale.x / size
+    },
     get time() {
       return hand.time
     },

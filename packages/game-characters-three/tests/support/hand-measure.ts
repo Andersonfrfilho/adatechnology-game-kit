@@ -149,3 +149,31 @@ export const holdingAny = (id: string, dominantHand: Side, mode: 'first' | 'thir
   room.look([0, 1.55, 0.5], [0, 1.55, -5])
   return { ...world, root: room.spawned()[0]!.root }
 }
+
+/**
+ * The point of the drawn surface of `root` nearest `point` (world), over every triangle of its meshes: where a broad end (the face of a box, the cut of a wedge) meets the lips,
+ * which no single vertex is at. `keep` leaves out the points that do not count (the half of the thing in the fist).
+ */
+export const nearestSurfacePoint = (root: THREE.Object3D, point: THREE.Vector3, keep: (candidate: THREE.Vector3) => boolean = () => true): THREE.Vector3 | null => {
+  root.updateWorldMatrix(true, true)
+  const triangle = new THREE.Triangle()
+  const candidate = new THREE.Vector3()
+  let best: THREE.Vector3 | null = null
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh
+    const position = mesh.geometry?.getAttribute?.('position')
+    if (!position || !(mesh as { isMesh?: boolean }).isMesh) return
+    const index = mesh.geometry.getIndex()
+    const count = index ? index.count : position.count
+    const corner = (i: number): THREE.Vector3 => new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(mesh.matrixWorld)
+    for (let i = 0; i + 2 < count; i += 3) {
+      triangle.set(corner(i), corner(i + 1), corner(i + 2))
+      // a lathe's pole leaves triangles with two corners on one point: no surface there, and its nearest point comes out NaN
+      if (triangle.getArea() < 1e-12) continue
+      triangle.closestPointToPoint(point, candidate)
+      if (!keep(candidate)) continue
+      if (!best || candidate.distanceTo(point) < best.distanceTo(point)) best = candidate.clone()
+    }
+  })
+  return best
+}
