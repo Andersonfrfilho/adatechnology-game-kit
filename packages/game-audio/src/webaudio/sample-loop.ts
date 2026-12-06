@@ -1,8 +1,9 @@
 /**
  * A continuous sound played from files (fire, rain, an engine idling): `SampleSound.loop` turns a sample sound into a loop that `engine.loop(id)` plays.
- * The takes are chained without a seam: each one starts `crossfade` seconds before the last one ends, the two crossed with equal-power ramps, and
- * the next take is drawn by the round-robin (never the same twice in a row while there are two or more). A take shorter than two crossfades
- * loops on itself (`AudioBufferSourceNode.loop`). While the files are not decoded the recipe loop of the fallback (or of the same id) plays, and
+ * A loop draws one of the takes when it starts and keeps it: the takes are different recordings (another fire, another rain), and one continuous
+ * sound that crossed into another take would change its character from one second to the next; another loop of the same id draws again. The take is
+ * chained into itself without a seam: each pass starts `crossfade` seconds before the last one ends, the two crossed with equal-power ramps. A take
+ * shorter than two crossfades loops on itself (`AudioBufferSourceNode.loop`). While the files are not decoded the recipe loop of the fallback (or of the same id) plays, and
  * the files take over when they are ready, at the volume the loop has then. A `position` in `set` places the loop (the sound's falloff and pan from
  * the listener), and with `baseFrequency` a `frequency` in `set` glides the rate of every take (an engine following its RPM).
  */
@@ -79,7 +80,8 @@ export function createSampleLoopHandle(sound: SampleSound, host: SampleLoopHost,
   let fallback: AudioLoopHandle | undefined
   let master: GainNode | undefined
   let segments: Segment[] = []
-  let last: number | undefined
+  // the take this loop plays, drawn once
+  let take: number | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let panner: StereoPannerNode | undefined
   let rate = 1
@@ -120,8 +122,7 @@ export function createSampleLoopHandle(sound: SampleSound, host: SampleLoopHost,
 
   const nextTake = (): { readonly buffer: AudioBuffer; readonly ref: SampleRef } | undefined => {
     const takes = sound.close
-    const take = pickTake(takes.length, last, host.random)
-    last = take
+    take ??= pickTake(takes.length, undefined, host.random)
     const ref = takes[take]
     const buffer = ref ? host.buffer(ref.url) : undefined
     return ref && buffer ? { buffer, ref } : undefined

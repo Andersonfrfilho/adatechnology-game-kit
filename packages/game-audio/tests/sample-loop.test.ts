@@ -56,7 +56,7 @@ describe('looping sample sounds', () => {
     for (let step = 0; step <= 10; step++) expect(equalPowerIn(step / 10) ** 2 + equalPowerIn(1 - step / 10) ** 2).toBeCloseTo(1)
   })
 
-  it('plays the recipe loop while the files load, then chains the takes with a crossfade and never the same take twice in a row', async () => {
+  it('plays the recipe loop while the files load, then chains its take into itself with a crossfade', async () => {
     vi.useFakeTimers()
     const { engine, recorder } = engineWithLoop()
     const loop = engine.loop('test_fire')
@@ -75,7 +75,8 @@ describe('looping sample sounds', () => {
     expect(starts.length).toBeGreaterThanOrEqual(3)
     const first = starts[0]?.at ?? 0
     starts.forEach((start, index) => expect(start.at).toBeCloseTo(first + index * 0.4, 5))
-    for (let index = 1; index < starts.length; index++) expect(starts[index]?.buffer).not.toBe(starts[index - 1]?.buffer)
+    // the takes are different recordings: one continuous sound keeps the one it started with, it never changes character midway
+    for (const start of starts) expect(start.buffer).toBe(starts[0]?.buffer)
     // each take after the first comes in on an equal-power ramp and every take goes out on one
     const ramps = entriesOf(recorder).filter((entry) => entry.op === 'param' && entry.method === 'linearRampToValueAtTime')
     expect(ramps.length).toBeGreaterThanOrEqual(CROSSFADE_STEPS * (2 * starts.length - 1))
@@ -88,6 +89,17 @@ describe('looping sample sounds', () => {
     recorder.setTime(5)
     vi.advanceTimersByTime(5000)
     expect(fileStarts(entriesOf(recorder), buffers).length).toBe(before)
+  })
+
+  it('each loop of the same id draws its own take: two fires do not sound alike', async () => {
+    const { engine, recorder } = engineWithLoop()
+    await engine.loadSamples(['test_fire'])
+    const loops = Array.from({ length: 6 }, () => engine.loop('test_fire', { volume: 0.5 }))
+    const buffers = new Set(entriesOf(recorder).filter((entry) => entry.op === 'createBuffer' && (entry as { length?: number }).length === 24000).map((entry) => (entry as { buffer?: string }).buffer))
+    const firsts = fileStarts(entriesOf(recorder), buffers).filter((start) => start.at === 0)
+    expect(firsts).toHaveLength(6)
+    expect(new Set(firsts.map((start) => start.buffer)).size).toBeGreaterThan(1)
+    for (const loop of loops) loop.stop()
   })
 
   it('the files play at the sound\'s own gain, the volume of the handle on top', async () => {

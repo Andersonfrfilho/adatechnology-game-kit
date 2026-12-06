@@ -136,12 +136,13 @@ describe('every launcher in the ground area goes off on every lot (it never stop
         const first = fireAt(from, spot)
         expect(first, `${weapon} on ${surface}`).toMatchObject({ type: 'explosion', cause: 'impact' })
         const [cx, cy, cz] = first!.point
-        // an impact fuze goes off on the water: there is no crater to fire into, and the second round goes off on the water again
+        // water is no hard target: the round goes in and off on what it meets under it (the bed, the weight the area sank there)
         const water = room.terrain.waterAt(cx, cz)
         if (water) {
-          expect(cy, `${weapon} on the water of ${surface}`).toBeCloseTo(water.level, 1)
+          expect(cy, `${weapon} into the water of ${surface}`).toBeLessThan(water.level)
+          // the second goes in too, and off on what it meets under the water (the bed, or what the first blast left on it)
           const again = fireAt(eyeAt(cx + 0.3, cz + 3), [cx, water.level, cz])
-          expect(again!.point[1], `${weapon} on the water of ${surface}`).toBeCloseTo(water.level, 1)
+          expect(again!.point[1], `${weapon} into the water of ${surface}`).toBeLessThan(water.level)
           expect(roundsLeft(room)).toBe(0)
           continue
         }
