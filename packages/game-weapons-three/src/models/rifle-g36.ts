@@ -19,6 +19,8 @@ export function buildG36Receiver(context: RifleContext): void {
 
 // the G36 grip leans back more than the generic one (0.3 rad)
 const GRIP_LEAN = 0.42
+/** How wide each side of the carry handle's front arch is (metres, across the gun). */
+const G36_LEG = 0.008
 
 /** The trigger group under the receiver, one polymer housing from the grip to the magazine well, the well itself, and the grip leaning back as the G36's. */
 export function buildG36Lower(context: RifleContext, gripX: number, magazineX: number): void {
@@ -71,19 +73,23 @@ export function buildG36Handguard(context: RifleContext): void {
 /** On top: the carry handle with its optic and the red dot over it (G36, G36K, `carry`), or the long rail on two risers ending in the front sight (G36C). */
 export function buildG36Top(context: RifleContext): void {
   const { kit, group, options: o, receiverStart: x0, receiverEnd: x1, receiverHeight: hR, receiverWidth: wR } = context
-  const { M, box, cylinderX } = kit
+  const { M, box, cylinderX, tubeX } = kit
   const deck = hR / 2
   if (o.carry) {
     const towerX = x0 + 0.065
-    box(group, 0.07, 0.05, wR * 0.8, M.poly, towerX, deck + 0.025, 0)
-    cylinderX(group, 0.016, 0.074, M.dark, towerX, deck + 0.028, 0, 18)
+    // the handle's optic and the red dot over it are open tubes on the tower: the eye looks through them to the glass
+    box(group, 0.07, 0.012, wR * 0.8, M.poly, towerX, deck + 0.006, 0)
+    box(group, 0.07, 0.006, wR * 0.8, M.poly, towerX, deck + 0.047, 0)
+    tubeX(group, 0.016, 0.074, M.dark, towerX, deck + 0.028, 0, 18)
     for (const end of [-1, 1]) cylinderX(group, 0.013, 0.002, M.lens, towerX + end * 0.038, deck + 0.028, 0, 18)
-    box(group, 0.046, 0.02, 0.028, M.dark, towerX, deck + 0.06, 0)
+    box(group, 0.046, 0.004, 0.028, M.dark, towerX, deck + 0.052, 0)
+    tubeX(group, 0.011, 0.046, M.dark, towerX, deck + 0.062, 0, 14)
     cylinderX(group, 0.009, 0.002, M.lens, towerX + 0.024, deck + 0.062, 0, 14)
     const handleStart = towerX + 0.035
     const handleEnd = x1 + 0.03
     box(group, handleEnd - handleStart, 0.014, wR * 0.55, M.poly, (handleStart + handleEnd) / 2, deck + 0.043, 0)
-    box(group, 0.016, 0.052, wR * 0.55, M.poly, handleEnd, deck + 0.02, 0, 0.35)
+    // the handle's front leg is an arch, the optic looks out under it
+    for (const side of [-1, 1]) box(group, 0.016, 0.052, G36_LEG, M.poly, handleEnd, deck + 0.02, side * (wR * 0.275 - G36_LEG / 2), 0.35)
     return
   }
   const start = x0 + 0.01

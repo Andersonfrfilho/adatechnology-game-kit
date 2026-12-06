@@ -128,6 +128,15 @@ function frontSightTop(THREE: typeof THREE_NS, model: WeaponModel): THREE_NS.Vec
   return new THREE.Vector3((front.min.x + front.max.x) / 2, front.max.y, (front.min.z + front.max.z) / 2)
 }
 
+/** The middle of the rear sight's hole (`ModelParts.aperture`), in the gun's frame, or null. */
+function apertureCentre(THREE: typeof THREE_NS, model: WeaponModel): THREE_NS.Vector3 | null {
+  const aperture = model.parts.aperture
+  if (!aperture?.visible) return null
+  const box = new THREE.Box3()
+  eachVertex(THREE, aperture, (point) => void box.expandByPoint(point), model.root)
+  return box.isEmpty() ? null : box.getCenter(new THREE.Vector3())
+}
+
 /** Every point where the visible meshes under `root` meet the plane z = `across` (the middle plane, or the plane of sights to one side), in the space `root` hangs in: the gun's outline seen from the side, along its sight line. */
 function eachOnPlane(THREE: typeof THREE_NS, root: THREE_NS.Object3D, across: number, visit: (point: THREE_NS.Vector3) => void): void {
   root.updateWorldMatrix(true, true)
@@ -255,15 +264,16 @@ export function sightLineOf(THREE: typeof THREE_NS, model: WeaponModel, eye?: Ey
   const boxes = meshBoxes(THREE, model.root)
   const optic = opticLine(THREE, boxes)
   const named = optic ? null : frontSightTop(THREE, model)
+  const aperture = named && apertureCentre(THREE, model)
   // sights to one side of the bore (a launcher's, left of its tube) are looked along in their own plane
   const profile = topProfile(THREE, model.root, optic?.front.z ?? named?.z ?? 0)
-  const behind = lineFor(THREE, { boxes, optic, named, profile }, -Infinity)
+  const behind = lineFor(THREE, { boxes, optic, named, aperture, profile }, -Infinity)
   if (!eye) return behind
   let rear = Infinity
   for (const box of boxes.values()) rear = Math.min(rear, box.min.x)
   const sightsEnd = eye.relief === undefined ? null : sightsRear(THREE, model, boxes, optic)
   const eyeAt = sightsEnd !== null && eye.relief !== undefined ? sightsEnd - eye.relief : rear + eye.cheek
-  const line = lineFor(THREE, { boxes, optic, named, profile }, eyeAt)
+  const line = lineFor(THREE, { boxes, optic, named, aperture, profile }, eyeAt)
   if (eye.comb !== undefined && (magazineUnderFace(THREE, model, eyeAt) || !hasComb(THREE, model.root, { line, eye: eyeAt, comb: eye.comb }))) return behind
   return { ...line, eye: eyeAt }
 }
@@ -326,14 +336,17 @@ type Measured = {
   readonly boxes: ReadonlyMap<THREE_NS.Mesh, THREE_NS.Box3>
   readonly optic: SightLine | null
   readonly named: THREE_NS.Vector3 | null
+  readonly aperture: THREE_NS.Vector3 | null
   readonly profile: ReadonlyArray<readonly [number, number]>
 }
 
 /** The sight line seen from an eye at model x `eye` (`-Infinity`: behind the whole gun). */
-function lineFor(THREE: typeof THREE_NS, { boxes, optic, named, profile }: Measured, eye: number): SightLine {
+function lineFor(THREE: typeof THREE_NS, { boxes, optic, named, aperture, profile }: Measured, eye: number): SightLine {
   if (optic) return optic
   if (named) {
     const top = blockTop(profile, [named.x, named.y])
+    // through a rear aperture the line runs from its middle onto the front sight, not over its rim
+    if (aperture) return { front: new THREE.Vector3(top[0], top[1], named.z), slope: (aperture.y - top[1]) / (top[0] - aperture.x) }
     return { front: new THREE.Vector3(top[0], top[1], named.z), slope: slopeOver(profile, top, eye) }
   }
   const drawn = drawnFront(THREE, profile, eye)

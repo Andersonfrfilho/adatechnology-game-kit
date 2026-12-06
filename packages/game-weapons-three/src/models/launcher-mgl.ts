@@ -63,14 +63,15 @@ function buildCylinder(kit: ModelKit, group: Parent, parts: ModelParts): void {
 
 /** The frame behind the cylinder, the top rail that carries the collimator sight, the trigger group and the hammer. */
 function buildFrame(kit: ModelKit, group: Parent, parts: ModelParts): void {
-  const { M, box, cylinderX } = kit
+  const { M, box, cylinderX, tubeX } = kit
   box(group, 0.13, 0.092, 0.03, M.metal, 0.305, -0.016, 0)
   box(group, 0.07, 0.03, 0.044, M.dark, 0.28, 0.034, 0)
   box(group, 0.17, 0.027, 0.04, M.metal, 0.413, 0.0415, 0)
   for (let i = 0; i < 7; i++) box(group, 0.008, 0.006, 0.042, M.dark, 0.34 + i * 0.022, 0.056, 0)
   cylinderX(group, 0.011, 0.14, M.steel, 0.392, 0.042, 0, 14)
-  box(group, 0.07, 0.044, 0.038, M.dark, 0.405, 0.085, 0)
-  cylinderX(group, 0.0155, 0.07, M.dark, 0.408, 0.088, 0, 16)
+  // the collimator: an open tube on its base, the eye looks through it to the glass
+  box(group, 0.07, 0.022, 0.038, M.dark, 0.405, 0.0635, 0)
+  tubeX(group, 0.0155, 0.07, M.dark, 0.408, 0.088, 0, 16)
   cylinderX(group, 0.0125, 0.006, M.lens, 0.446, 0.088, 0, 16)
   box(group, 0.014, 0.01, 0.014, M.steel, 0.37, 0.06, 0.016)
   box(group, 0.07, 0.006, 0.016, M.metal, 0.346, -0.075, 0)

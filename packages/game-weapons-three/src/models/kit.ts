@@ -7,9 +7,15 @@ type Material = THREE_NS.Material
 export type Parent = THREE_NS.Object3D
 
 const PI = Math.PI
+/** How thick an open tube's wall is (`tubeX`), metres: an optic's body, a few millimetres of metal around the glass. */
+const TUBE_WALL = 0.0015
+/** How far from each end (metres, at most) an open tube's walls turn into its rims: the strip where the shading rounds the edge. */
+const TUBE_EDGE = 0.0003
 
 /** The glass of an optic (the kit's `lens` and the tinted ones of the night and thermal sights): what the eye looks through when a gun is aimed with one (`sightLineOf`). */
 export const LENS_MATERIALS = new WeakSet<Material>()
+/** The rings of rear apertures (peeps, `peep` of details): the eye looks through their hole, so they stand round the line of sight, not under it. */
+export const APERTURE_GEOMETRIES = new WeakSet<THREE_NS.BufferGeometry>()
 
 const createMaterials = (THREE: Three) => {
   const standard = (color: number, roughness = 0.7, metalness = 0.2, extra: THREE_NS.MeshStandardMaterialParameters = {}): THREE_NS.MeshStandardMaterial =>
@@ -34,7 +40,8 @@ const createMaterials = (THREE: Three) => {
     lead: standard(0x6d6f73, 0.5, 0.5),
     shell: standard(0xa3271c, 0.5, 0.05),
     glass: standard(0x7fa3a8, 0.05, 0.1, { transparent: true, opacity: 0.42 }),
-    lens: standard(0x23465a, 0.05, 0.3, { transparent: true, opacity: 0.9, emissive: 0x061820 }),
+    // coated glass: tinted, but the eye aimed through an optic sees the target through it
+    lens: standard(0x23465a, 0.05, 0.3, { transparent: true, opacity: 0.35, emissive: 0x061820 }),
     rubber: standard(0x151515, 0.85, 0),
     white: standard(0xcfc8b4, 0.8, 0),
     hole: standard(0x080807, 1, 0),
@@ -89,6 +96,11 @@ export interface ModelKit {
   cylinderX(parent: Parent, radius: number, length: number, material: Material, x: number, y: number, z: number, segments?: number, radiusEnd?: number): THREE_NS.Mesh
   cylinderY(parent: Parent, radius: number, height: number, material: Material, x: number, y: number, z: number, segments?: number, radiusEnd?: number): THREE_NS.Mesh
   cylinderZ(parent: Parent, radius: number, length: number, material: Material, x: number, y: number, z: number, segments?: number): THREE_NS.Mesh
+  /**
+   * An open tube along x, as `cylinderX` (`radiusEnd` at its +x end) with a `TUBE_WALL` wall and no ends: the body of an optic or an eyepiece, which the eye looks through to
+   * the glass inside (`LENS_MATERIALS`), not at a solid end.
+   */
+  tubeX(parent: Parent, radius: number, length: number, material: Material, x: number, y: number, z: number, segments?: number, radiusEnd?: number): THREE_NS.Mesh
   sphere(parent: Parent, radius: number, material: Material, x: number, y: number, z: number, detail?: number): THREE_NS.Mesh
   torus(parent: Parent, geometry: THREE_NS.TorusGeometry, material: Material, x: number, y: number, z: number): THREE_NS.Mesh
   mark(parent: Parent, x: number, y: number, z: number): THREE_NS.Object3D
@@ -145,6 +157,26 @@ export function modelKit(host: Three): ModelKit {
     cylinderZ(parent, radius, length, material, x, y, z, segments = 16) {
       const mesh = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, segments), material))
       mesh.rotation.x = PI / 2
+      return place(parent, mesh, x, y, z)
+    },
+    tubeX(parent, radius, length, material, x, y, z, segments = 16, radiusEnd = radius) {
+      const half = length / 2
+      const edge = Math.min(TUBE_EDGE, length / 4)
+      const lean = (radiusEnd - radius) * (edge / length)
+      // the section turned about the axis: bottom rim outward, outer wall up, top rim inward, inner wall down; the short steps keep the walls' shading apart from the rims'
+      const section = [
+        [radius - TUBE_WALL, -half],
+        [radius, -half],
+        [radius + lean, edge - half],
+        [radiusEnd - lean, half - edge],
+        [radiusEnd, half],
+        [radiusEnd - TUBE_WALL, half],
+        [radiusEnd - TUBE_WALL - lean, half - edge],
+        [radius - TUBE_WALL + lean, edge - half],
+        [radius - TUBE_WALL, -half],
+      ].map(([across, along]) => new THREE.Vector2(across, along))
+      const mesh = shadowed(new THREE.Mesh(new THREE.LatheGeometry(section, segments), material))
+      mesh.rotation.z = -PI / 2
       return place(parent, mesh, x, y, z)
     },
     sphere(parent, radius, material, x, y, z, detail = 1) {

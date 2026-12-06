@@ -2528,12 +2528,12 @@
     },
     "weapons/fn_p90": {
       "draws": 50,
-      "triangles": 3236,
+      "triangles": 3452,
       "materials": 7
     },
     "weapons/kriss_vector": {
       "draws": 238,
-      "triangles": 34024,
+      "triangles": 34240,
       "materials": 9
     },
     "weapons/thompson_m1a1": {
@@ -2543,7 +2543,7 @@
     },
     "weapons/cz_scorpion_evo_3": {
       "draws": 250,
-      "triangles": 36060,
+      "triangles": 36276,
       "materials": 8
     },
     "weapons/mac_10": {
@@ -2568,7 +2568,7 @@
     },
     "weapons/benelli_m4": {
       "draws": 178,
-      "triangles": 24568,
+      "triangles": 24784,
       "materials": 8
     },
     "weapons/franchi_spas_12": {
@@ -2613,7 +2613,7 @@
     },
     "weapons/ak_12": {
       "draws": 310,
-      "triangles": 44604,
+      "triangles": 44820,
       "materials": 10
     },
     "weapons/imbel_ia2": {
@@ -2623,12 +2623,12 @@
     },
     "weapons/taurus_t4": {
       "draws": 336,
-      "triangles": 48472,
+      "triangles": 48688,
       "materials": 9
     },
     "weapons/colt_m4a1": {
       "draws": 316,
-      "triangles": 45252,
+      "triangles": 45684,
       "materials": 9
     },
     "weapons/colt_m16a2": {
@@ -2638,12 +2638,12 @@
     },
     "weapons/hk416": {
       "draws": 362,
-      "triangles": 52372,
+      "triangles": 52588,
       "materials": 9
     },
     "weapons/steyr_aug_a1": {
       "draws": 50,
-      "triangles": 4420,
+      "triangles": 4852,
       "materials": 10
     },
     "weapons/fn_fal": {
@@ -2663,52 +2663,52 @@
     },
     "weapons/m14_ebr": {
       "draws": 398,
-      "triangles": 56232,
+      "triangles": 57312,
       "materials": 9
     },
     "weapons/svd_dragunov": {
       "draws": 118,
-      "triangles": 19480,
+      "triangles": 20560,
       "materials": 9
     },
     "weapons/fn_scar_h": {
       "draws": 354,
-      "triangles": 51220,
+      "triangles": 51652,
       "materials": 8
     },
     "weapons/knights_sr_25_mk11": {
       "draws": 470,
-      "triangles": 66828,
+      "triangles": 67908,
       "materials": 9
     },
     "weapons/hk_psg_1": {
       "draws": 146,
-      "triangles": 18236,
+      "triangles": 19316,
       "materials": 9
     },
     "weapons/steyr_ssg_69": {
       "draws": 78,
-      "triangles": 10288,
+      "triangles": 11368,
       "materials": 10
     },
     "weapons/barrett_mrad": {
       "draws": 450,
-      "triangles": 63080,
+      "triangles": 64160,
       "materials": 10
     },
     "weapons/cheytac_m200": {
       "draws": 174,
-      "triangles": 21444,
+      "triangles": 22524,
       "materials": 10
     },
     "weapons/remington_700": {
       "draws": 78,
-      "triangles": 10288,
+      "triangles": 11368,
       "materials": 10
     },
     "weapons/m24_sws": {
       "draws": 88,
-      "triangles": 11536,
+      "triangles": 12616,
       "materials": 10
     },
     "weapons/mosin_nagant_91_30": {
@@ -2718,17 +2718,17 @@
     },
     "weapons/accuracy_awm": {
       "draws": 136,
-      "triangles": 15980,
+      "triangles": 17060,
       "materials": 10
     },
     "weapons/sako_trg_42": {
       "draws": 136,
-      "triangles": 15824,
+      "triangles": 16904,
       "materials": 10
     },
     "weapons/barrett_m82a1": {
       "draws": 166,
-      "triangles": 21228,
+      "triangles": 22308,
       "materials": 9
     },
     "weapons/ruger_10_22": {
@@ -2758,7 +2758,7 @@
     },
     "weapons/hunting_rifle_30_06": {
       "draws": 78,
-      "triangles": 10288,
+      "triangles": 11368,
       "materials": 10
     },
     "weapons/fn_minimi": {
@@ -2777,23 +2777,23 @@
       "materials": 10
     },
     "weapons/rpg_7": {
-      "draws": 52,
-      "triangles": 4308,
+      "draws": 54,
+      "triangles": 4700,
       "materials": 7
     },
     "weapons/m72_law": {
-      "draws": 28,
-      "triangles": 2612,
+      "draws": 32,
+      "triangles": 3436,
       "materials": 7
     },
     "weapons/at4": {
-      "draws": 24,
-      "triangles": 2784,
+      "draws": 26,
+      "triangles": 3040,
       "materials": 5
     },
     "weapons/carl_gustaf_m4": {
-      "draws": 34,
-      "triangles": 3796,
+      "draws": 36,
+      "triangles": 4188,
       "materials": 5
     },
     "weapons/m2_flamethrower": {
@@ -2813,7 +2813,7 @@
     },
     "weapons/remington_700_300wm": {
       "draws": 78,
-      "triangles": 10288,
+      "triangles": 11368,
       "materials": 10
     },
     "weapons/hk_mp5sd3": {
@@ -2828,7 +2828,7 @@
     },
     "weapons/taurus_t4_civil": {
       "draws": 358,
-      "triangles": 51772,
+      "triangles": 51988,
       "materials": 9
     },
     "weapons/taurus_th380": {
@@ -2862,13 +2862,13 @@
       "materials": 8
     },
     "weapons/hk_g36": {
-      "draws": 158,
-      "triangles": 18856,
+      "draws": 164,
+      "triangles": 19896,
       "materials": 11
     },
     "weapons/hk_g36k": {
-      "draws": 150,
-      "triangles": 17656,
+      "draws": 156,
+      "triangles": 18696,
       "materials": 11
     },
     "weapons/hk_g36c": {
@@ -2928,7 +2928,7 @@
     },
     "weapons/fn_scar_l": {
       "draws": 322,
-      "triangles": 46420,
+      "triangles": 46852,
       "materials": 8
     },
     "weapons/m1_garand": {
@@ -2938,7 +2938,7 @@
     },
     "weapons/accuracy_l96a1": {
       "draws": 132,
-      "triangles": 15380,
+      "triangles": 16460,
       "materials": 10
     },
     "weapons/mossberg_590": {
@@ -2972,8 +2972,8 @@
       "materials": 9
     },
     "weapons/fn_ps90": {
-      "draws": 56,
-      "triangles": 4652,
+      "draws": 60,
+      "triangles": 5240,
       "materials": 8
     },
     "weapons/bt_mp9": {
@@ -2993,12 +2993,12 @@
     },
     "weapons/iwi_tavor": {
       "draws": 184,
-      "triangles": 26616,
+      "triangles": 26636,
       "materials": 10
     },
     "weapons/l85a2": {
       "draws": 224,
-      "triangles": 29452,
+      "triangles": 30124,
       "materials": 12
     },
     "weapons/winchester_1887": {
@@ -3033,7 +3033,7 @@
     },
     "weapons/m32_mgl": {
       "draws": 116,
-      "triangles": 12280,
+      "triangles": 12472,
       "materials": 8
     },
     "weapons/m203": {

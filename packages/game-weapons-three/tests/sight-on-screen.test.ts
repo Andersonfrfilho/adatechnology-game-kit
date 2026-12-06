@@ -8,7 +8,7 @@ import type { ModuleHost } from '@adatechnology/game-contracts'
 import { WEAPONS } from '@adatechnology/game-weapons'
 
 import { buildWeaponModelById, createWeaponsTestModule, hasWeaponModel } from '../src'
-import { LENS_MATERIALS } from '../src/models/kit'
+import { APERTURE_GEOMETRIES, LENS_MATERIALS } from '../src/models/kit'
 import { arsenal, stubRenderer } from './support/reload-room'
 import { roomPhysics } from './support/room-physics'
 
@@ -82,6 +82,8 @@ function seenOf(gun: THREE.Mesh[], camera: THREE.Camera): Seen {
     const count = index ? index.count : position.count
     const box = new THREE.Box3()
     const lens = isGlass(mesh)
+    // a rear aperture's ring stands round the line, not over it: the eye looks through its hole
+    const aperture = APERTURE_GEOMETRIES.has(mesh.geometry)
     for (let i = 0; i + 2 < count; i += 3) {
       for (let k = 0; k < 3; k++) {
         corner[k]!.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld).applyMatrix4(toEye)
@@ -89,7 +91,7 @@ function seenOf(gun: THREE.Mesh[], camera: THREE.Camera): Seen {
         far = Math.min(far, corner[k]!.z)
         near = Math.max(near, corner[k]!.z)
       }
-      if (lens) continue
+      if (lens || aperture) continue
       cut(corner[0]!, corner[1]!)
       cut(corner[1]!, corner[2]!)
       cut(corner[2]!, corner[0]!)
@@ -174,7 +176,7 @@ describe('aimed in first person, the sights come to the eye: the front sight at 
     expect(aimed.off, `${id}: the front sight is ${aimed.off.toFixed(1)} px off the middle of the screen`).toBeLessThan(MAX_OFF_CENTRE)
     if (!aimed.optic) expect(aimed.over, `${id}: the gun stands ${aimed.over.toFixed(1)} px over the line of its sights`).toBeLessThan(MAX_OVER_CENTRE)
     expect(aimed.depth, `${id}: the front sight is behind the near plane`).toBeGreaterThan(aimed.near)
-    // an optic is looked into (its tube is drawn closed): the eye's line goes through its glass; iron sights are seen over everything between them and the eye
+    // an optic is looked into (its open tube, through the glass): the eye's line goes through its glass; iron sights are seen over everything between them and the eye
     if (aimed.optic) expect(aimed.throughGlass, `${id}: the eye's line misses the optic's glass`).toBe(true)
     else expect(aimed.hiddenBy, `${id}: something is ${(aimed.hiddenBy * 100).toFixed(1)} cm in front of the front sight`).toBe(0)
   }, 120_000)
