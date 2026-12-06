@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { itemModels } from '@adatechnology/game-items-three'
+import { createArsenal } from '@adatechnology/game-weapons'
+import { BODY_ACTIONS, buildProp, buildWeaponModel, hasWeaponModel, itemModelOfWeapon, weaponProp } from '@adatechnology/game-weapons-three'
 
 import { THREE, thumbnailSubjects } from '../src/catalog'
 import { buildManifest, creditsOf } from '../src/manifest'
@@ -63,6 +66,22 @@ describe('manifest', () => {
     expect(manifest.assets.b).toEqual({ source: 'generated', file: 'generated/b.svg' })
     expect(manifest.assets.c?.source).toBe('generated')
     expect(creditsOf(manifest, { a: source })).toContain('Someone')
+  })
+})
+
+describe('weapons drawn from an item model', () => {
+  // the hotbar showed the hammer, the axe and the cleaver (and every other tool the gallery did not draw) as the counters' low-poly box: the picture follows the model the hands hold
+  const arsenal = createArsenal({ locale: 'en' })
+  const itemWeapons = [...arsenal.weapons.values()].filter((def) => !BODY_ACTIONS.has(def.id) && !hasWeaponModel(def.id) && itemModelOfWeapon(def.id, itemModels) !== undefined)
+
+  it('are the whole family of item-drawn tools', () => {
+    expect(itemWeapons.map((def) => def.id)).toEqual(expect.arrayContaining(['hammer', 'axe', 'meat_cleaver', 'machete', 'baseball_bat']))
+  })
+
+  it.each(itemWeapons.map((def) => [def.id, def] as const))('%s: its thumbnail is the item model, not the low-poly prop', (id, def) => {
+    const prop = silhouetteSvg(THREE, buildProp(THREE, weaponProp(def)), 'top')
+    expect(render(id), id).toBe(silhouetteSvg(THREE, buildWeaponModel(THREE, def, itemModels), 'top'))
+    expect(render(id), id).not.toBe(prop)
   })
 })
 
