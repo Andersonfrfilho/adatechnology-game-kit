@@ -69,7 +69,7 @@ import { createModuleBlockers } from './module-blockers'
 import { createSceneryBlocking } from './scenery-blocking'
 import { createRoomPush, PUSH_REACH } from './furniture-push'
 import { bodySlotPose, clampCarriedReach, itemPoseOf } from './carry-poses'
-import { followHeldTarget, holdOnLeftHand, holdUseByEnd, useNod } from './held-follow'
+import { aimHeldUse, followHeldTarget, useNod } from './held-follow'
 import { createContentsRelease } from './contents-release'
 import { createContentsActions, GRAB_REACH } from './contents-take'
 import { createPieceLift, heaviestMaterialOf, liveMassOf, specMassOf } from './piece-lift'
@@ -1747,7 +1747,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (!reached || !heldPiece || !heldHands.grip || twisting) return
     const using = useHands.work() !== null
     if (using ? !useHands.inView() : !heldHands.item) return
-    // a bitten food is smaller about its root: its middle is nearer the root by as much
     seatInReachedHand(heldPiece.root, keptLocal.copy(heldLocal).multiplyScalar(useHands.work()?.kept ?? 1), reached, heldHands.grip)
   }
   const reseat = (targets: HandTargets | null, right: HandPose | null): boolean => {
@@ -2791,7 +2790,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   let tiltKey = 0
   const heldLocal = new THREE.Vector3()
   const heldSize = new THREE.Vector3(0.2, 0.2, 0.2)
-  /** The held thing's tips as drawn (`PieceLift.tips`): the end a use puts into the mouth. */
   let heldTips: Array<[number, number, number]> = []
   const heldVel: Vec3 = [0, 0, 0]
   let useItemPlayer: RoomUsePlayer | null = null
@@ -3156,20 +3154,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       tmpV.set(placed.position[0], placed.position[1], placed.position[2])
     } else {
       const using = useHands.inView()
-      const use = useHands.work()?.pose() ?? null
-      // a use moves the hand: where its pose takes the thing is where the hand is sent (`reachAvatar`), and the thing rides the hand as it is drawn, so it never
-      // leaves the palm when the arm or the wrist cannot follow the pose (docs/checklist-ajustes.md §0 grupo B)
-      if (using) followHeldTarget({ THREE, hand: null, carried: null, use, isDrink, byEnd: useHands.work()?.intoTheMouth === true, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera: useEye() }, useAt)
-      const leftGrips = using && useHands.hand() === 'L' && heldHands.grip && heldHands.gripOn('R') ? { right: heldHands.gripOn('R')!, left: heldHands.grip } : null
-      const mouthGrips = using && useHands.work()?.intoTheMouth ? { right: heldHands.gripOn('R'), left: heldHands.gripOn('L') } : null
-      const kept = useHands.work()?.kept ?? 1
-      if (mouthGrips?.right && mouthGrips.left) holdUseByEnd({ THREE, yaw: player.yaw, camera: useEye(), hand: useHands.hand(), grips: { R: mouthGrips.right, L: mouthGrips.left }, size: [heldSize.x * kept, heldSize.y * kept, heldSize.z * kept], tips: heldTips.map(([x, y, z]) => [x * kept, y * kept, z * kept] as const) }, useAt)
-      else if (leftGrips) holdOnLeftHand({ THREE, yaw: player.yaw, camera: useEye(), grips: leftGrips }, useAt)
+      if (using) aimHeldUse({ THREE, work: useHands.work(), hand: useHands.hand(), isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera: useEye(), grips: { R: heldHands.gripOn('R'), L: heldHands.gripOn('L'), working: heldHands.grip }, size: heldSize, tips: heldTips }, useAt)
       if (using && hand && avatar?.reached) {
         tmpV.copy(useAt.position)
         targetQ.copy(useAt.target)
         gripQuat.copy(useAt.grip)
-      } else followHeldTarget({ THREE, hand: hand ?? null, carried: using || (heldHands.hand === 'R' && !heldHands.hanging) ? null : (heldHands.item?.position ?? null), use, isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera: useEye() }, { position: tmpV, target: targetQ, grip: gripQuat })
+      } else followHeldTarget({ THREE, hand: hand ?? null, carried: using || (heldHands.hand === 'R' && !heldHands.hanging) ? null : (heldHands.item?.position ?? null), use: useHands.work()?.pose() ?? null, isDrink, yaw: player.yaw, turn: { yaw: heldYaw, tilt: heldTilt }, camera: useEye() }, { position: tmpV, target: targetQ, grip: gripQuat })
     }
     const pos = tmpV
     const k = placed ? 1 : Math.min(1, (useHands.work() ? 30 : 16) * dt)

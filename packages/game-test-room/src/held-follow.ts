@@ -104,3 +104,35 @@ export function useNod(use: RoomUsePlayer | null, firstPerson: boolean): number 
   const [x = 0, y = 0, z = 0] = use.pose().position
   return mouthNod(Math.hypot(x - HAND_USE_MOUTH[0], y - HAND_USE_MOUTH[1], z - HAND_USE_MOUTH[2]))
 }
+
+export type AimHeldUseParams = {
+  readonly THREE: typeof THREE_NS
+  /** The use being played by the working hand. */
+  readonly work: RoomUsePlayer | null
+  readonly hand: 'R' | 'L'
+  readonly isDrink: boolean
+  readonly yaw: number
+  readonly turn: { readonly yaw: number; readonly tilt: number }
+  readonly camera: THREE_NS.Object3D
+  /** How each hand would hold the thing, and how the working hand holds it now. */
+  readonly grips: { readonly R: ItemGrip | null; readonly L: ItemGrip | null; readonly working: ItemGrip | null }
+  /** The thing's box (metres) and its drawn tips (`PieceLift.tips`), as it was taken: a bitten food is scaled by the use's `kept`. */
+  readonly size: { readonly x: number; readonly y: number; readonly z: number }
+  readonly tips: ReadonlyArray<readonly [number, number, number]>
+}
+
+/**
+ * Where a use in view sends the thing (and with it the hand: the room sends the hand where its pose takes the thing, and the thing rides the hand as drawn, so it never leaves
+ * the palm when the arm or the wrist cannot follow the pose; docs/checklist-ajustes.md §0 grupo B): a use into the mouth puts the thing's end there (`holdUseByEnd`), and any
+ * other use played by the left hand is the right one's mirror image (`holdOnLeftHand`).
+ */
+export function aimHeldUse(params: AimHeldUseParams, out: HeldFollowOut): void {
+  const { THREE, work, grips, yaw, camera } = params
+  const byEnd = work?.intoTheMouth === true
+  followHeldTarget({ THREE, hand: null, carried: null, use: work?.pose() ?? null, isDrink: params.isDrink, byEnd, yaw, turn: params.turn, camera }, out)
+  if (byEnd && grips.R && grips.L) {
+    const kept = work?.kept ?? 1
+    const size = [params.size.x * kept, params.size.y * kept, params.size.z * kept]
+    holdUseByEnd({ THREE, yaw, camera, hand: params.hand, grips: { R: grips.R, L: grips.L }, size, tips: params.tips.map(([x, y, z]) => [x * kept, y * kept, z * kept] as const) }, out)
+  } else if (params.hand === 'L' && grips.working && grips.R) holdOnLeftHand({ THREE, yaw, camera, grips: { right: grips.R, left: grips.working } }, out)
+}
