@@ -106,3 +106,27 @@ describe('a thing with a carry handle hangs from the hand', () => {
     expect(gripOfItem([0.07, 0.2, 0.07], 'R').hanging).toBeUndefined()
   })
 })
+
+/** The end on the thumb's side, in the hand's frame: how far it stands from the fist's middle along the thumb's way (z toward the thumb). */
+const thumbEndOut = (size: readonly number[], hand: 'R' | 'L', upright: boolean): number => {
+  const grip = gripOfItem(size, hand, { upright, intoTheMouth: true })
+  const thumb = hand === 'R' ? -1 : 1
+  const along = rotateVector(grip.local.quaternion, upright ? [0, 1, 0] : [1, 0, 0])
+  const half = (upright ? size[1]! : size[0]!) / 2
+  return thumb * (grip.local.position[2] + Math.abs(along[2]) * half * thumb)
+}
+
+describe('o que vai à boca e é mais curto que o punho', () => {
+  for (const hand of ['R', 'L'] as const) {
+    it(`mão ${hand}: um pote curto (iogurte) e uma bala ficam seguros perto da base, a ponta da boca fora do punho pelos lábios`, () => {
+      // o iogurte de 9 cm segurado pelo meio deixava a borda a 4,5 cm do meio do punho, dentro do polegar (4,6 cm): o indicador chegava aos lábios
+      for (const [size, upright] of [[[0.07, 0.09, 0.07], true], [[0.03, 0.015, 0.02], false]] as const) {
+        expect(thumbEndOut(size, hand, upright)).toBeCloseTo(HAND_FIST.thumbSide + ITEM_GRIP.lips, 6)
+      }
+    })
+    it(`mão ${hand}: o que é longo, ou não vai à boca, segue pelo meio`, () => {
+      expect(gripOfItem([0.15, 0.04, 0.1], hand, { intoTheMouth: true }).local.position[2]).toBeCloseTo(0, 9)
+      expect(gripOfItem([0.07, 0.09, 0.07], hand, { upright: true }).local.position[2]).toBeCloseTo(0, 9)
+    })
+  }
+})

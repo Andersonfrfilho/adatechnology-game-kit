@@ -21,6 +21,8 @@ export const ITEM_GRIP = {
   open: 0.35,
   /** The fingers before they close on it, as the hand comes to the thing. */
   reaching: 0.15,
+  /** How much of a thing's end the lips close over (m, about a lip's thickness): the end that goes into the mouth sticks out of the fist (`HAND_FIST.thumbSide`) by this much at least. */
+  lips: 0.01,
 } as const
 
 export interface ItemGrip {
@@ -102,6 +104,8 @@ export type ItemGripOptions = {
   readonly part?: GripBar | null
   /** It stands on its base: its own +y goes along the thumb (up in the hand), whatever its proportions; the thinner of its other sides goes across the palm. */
   readonly upright?: boolean
+  /** It goes into the mouth (a bite, a sip, game-items `entersTheMouth`): its end on the thumb's side must stand out of the fist for the lips, so a short thing is held toward its base. */
+  readonly intoTheMouth?: boolean
 }
 
 /** The order the thing's sides take in the hand: along the thumb, along the fingers, across the palm. */
@@ -144,7 +148,9 @@ export function gripOfItem(size: readonly number[], hand: BodyHand, options?: It
   const grip = Math.max(ITEM_GRIP.open, Math.min(ITEM_GRIP.closed, ITEM_GRIP.closed - ITEM_GRIP.openPerMetre * Math.max(0, across - ITEM_GRIP.fistAt)))
   // fingers that close on it wrap it ahead of the palm, in the hollow of the fist, where the wrist and the sleeve are not; a thing the hand only lies under keeps the palm's middle
   const wrapped = (grip - ITEM_GRIP.open) / (ITEM_GRIP.closed - ITEM_GRIP.open)
-  return { local: { position: [HAND_FIST.along * wrapped, -Math.max(depth, HAND_FIST.depth * wrapped), 0], quaternion }, grip }
+  // a thing for the mouth shorter than the fist and the lips held by its middle hides its end in the fist: the fist slides toward its base until the end stands clear
+  const towardBase = given.intoTheMouth ? Math.max(0, HAND_FIST.thumbSide + ITEM_GRIP.lips - long.length / 2) : 0
+  return { local: { position: [HAND_FIST.along * wrapped, -Math.max(depth, HAND_FIST.depth * wrapped), thumb[2] * towardBase], quaternion }, grip }
 }
 
 const isHandle = (options: ItemGripOptions | readonly number[]): options is readonly number[] => Array.isArray(options)

@@ -40,8 +40,8 @@ export type OffHandDeps = {
   sizeOf(piece: OffHandPiece): readonly number[]
   /** The bar this piece is held by (a bucket's bail, a pan's handle, a glass's stem), in the grip's terms (`ItemGripOptions`), or null: the piece is held by its body. */
   bars?(piece: OffHandPiece): Pick<ItemGripOptions, 'handle' | 'handleDirection' | 'part'> | null
-  /** It stands on its base (a cup, a bottle): carried upright (`TestableItem.upright`). */
-  upright?(piece: OffHandPiece): boolean
+  /** How it is held besides its size: upright when it stands on its base (`TestableItem.upright`), toward its base when it goes into the mouth (`holdOptionsOf`). */
+  holdBy?(piece: OffHandPiece): { readonly upright?: boolean; readonly intoTheMouth?: boolean }
   /** The shoulder of a hand, world space; null for a body without one. */
   shoulder(hand: BodyHand): readonly number[] | null
   yaw(): number
@@ -135,7 +135,7 @@ export function createOffHand(deps: OffHandDeps): OffHand {
         onAct: () => {
           piece = next
           hand = side
-          grip = gripOfItem(deps.sizeOf(next), side, { upright: deps.upright?.(next) === true, ...(deps.bars?.(next) ?? {}) })
+          grip = gripOfItem(deps.sizeOf(next), side, { ...deps.holdBy?.(next), ...(deps.bars?.(next) ?? {}) })
           deps.hold(next, true)
           deps.action('grab', next, { hand: side, massKg: Math.round(next.mass * 10) / 10 })
         },

@@ -15,8 +15,10 @@ export const HAND_PALM = { halfThickness: 0.017, fromWrist: 0.042 } as const
  * The hollow of a hand closed on a bar, metres, in the frame of a `HandPose` (+x along the fingers, -y out of the palm): the middle of the circle the curled fingers draw (measured on
  * the body's own fingers closed to the grip of a held thing, `ITEM_GRIP.closed` of game-player). A bar held in the fist (a bucket's bail, a pan's handle, a glass's stem) lies along z
  * through this point, and a round thing wrapped by the fingers sits that far along them: never in the palm itself, where the forearm and the wrist cut through it.
+ * `thumbSide`: how far the closed fist reaches from its middle along the thumb's way (z toward the thumb), the edge the thumb and the index finger make: a thing whose end must stand clear
+ * of the hand (the rim of a cup at the lips) has to stick out past it.
  */
-export const HAND_FIST = { along: 0.026, depth: 0.033 } as const
+export const HAND_FIST = { along: 0.026, depth: 0.033, thumbSide: 0.046 } as const
 
 export interface HandPose {
   position: Vec3

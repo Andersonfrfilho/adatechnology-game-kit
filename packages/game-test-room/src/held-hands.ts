@@ -84,6 +84,8 @@ export type TakeRequest = {
   readonly part?: { readonly center: readonly number[]; readonly direction: readonly number[] } | null
   /** It stands on its base (`TestableItem.upright`): the hand carries it upright, its +y along the thumb. */
   readonly upright?: boolean
+  /** It goes into the mouth (`holdOptionsOf`): a short one is held toward its base (`ItemGripOptions.intoTheMouth`). */
+  readonly intoTheMouth?: boolean
   readonly taken: () => void
 }
 
@@ -134,7 +136,7 @@ export type HeldHands = {
 }
 
 const gripOnHand = (take: TakeRequest, hand: 'R' | 'L'): ItemGrip =>
-  gripOfItem(take.size, hand, { handle: take.handle ?? null, ...(take.handleDirection !== undefined ? { handleDirection: take.handleDirection } : {}), part: take.part ?? null, upright: take.upright === true })
+  gripOfItem(take.size, hand, { handle: take.handle ?? null, ...(take.handleDirection !== undefined ? { handleDirection: take.handleDirection } : {}), part: take.part ?? null, upright: take.upright === true, intoTheMouth: take.intoTheMouth === true })
 
 const awayKey = (move: { readonly hand: BodyHand; readonly weapon: string }): string => `${move.hand}:${move.weapon}`
 

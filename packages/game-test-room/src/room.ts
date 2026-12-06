@@ -14,7 +14,7 @@ import { aimHandUse, HAND_USES, handUseForSide, handUseStoops } from '@adatechno
 import { createUseHands, handsHudUses } from './use-hands'
 import { createTracers } from './tracers'
 import { colorOfDrawn, createWornOutfit, type WornGarment } from './worn-outfit'
-import { createEmptyUseHands, createHandItemUse, reversedHandUse, seatInReachedHand, usedPoseTargets, handUseEffectText, handUsesOf, inEyeFrame, type RoomUsePlayer } from './hand-item-use'
+import { createEmptyUseHands, createHandItemUse, reversedHandUse, seatInReachedHand, usedPoseTargets, handUseEffectText, handUsesOf, holdOptionsOf, inEyeFrame, type RoomUsePlayer } from './hand-item-use'
 import { createHandToolEffects } from './hand-tool-use'
 import { createLeafLocks } from './leaf-locks'
 import { BODY_HEIGHT, KICK_HEIGHT, KICK_MASS, KICK_RESTITUTION, STEP_UP } from './walk-limits'
@@ -3032,7 +3032,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     presenting: () => useItemName === CUTLERY_CLIP && useItemPlayer !== null,
     aimed: () => (aim(), oneHandPiece(rayWorld([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], GRAB_REACH)?.object)),
     sizeOf: (piece) => (lift.verdict(piece), lift.size),
-    upright: (piece) => entryOf(piece.objectId)?.item?.upright === true,
+    holdBy: (piece) => holdOptionsOf(entryOf(piece.objectId)?.item, handUseDefs),
     bars: (piece) => {
       lift.measure(piece, tmpV, tmpV2)
       const handleBar = lift.bar(piece, tmpV, CARRY_HANDLE_TAG)
@@ -3089,7 +3089,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const handle = handleBar?.center ?? null
     const part = handleBar ? null : lift.bar(piece, heldLocal, HOLD_PART_TAG)
     // the weapons go off the hands, the hand reaches the thing and closes on it: only then is it held
-    heldHands.begin(hands ?? { massKg: kg, size: [heldSize.x, heldSize.y, heldSize.z] }, { size: [heldSize.x, heldSize.y, heldSize.z], handle, ...(handleBar ? { handleDirection: handleBar.direction } : {}), part, upright: entryOf(objectId)?.item?.upright === true, item: () => itemPoseOf(piece.root, heldLocal), taken: () => holdPiece(objectId, piece, point, hands) })
+    heldHands.begin(hands ?? { massKg: kg, size: [heldSize.x, heldSize.y, heldSize.z] }, { size: [heldSize.x, heldSize.y, heldSize.z], handle, ...(handleBar ? { handleDirection: handleBar.direction } : {}), part, ...holdOptionsOf(entryOf(objectId)?.item, handUseDefs), item: () => itemPoseOf(piece.root, heldLocal), taken: () => holdPiece(objectId, piece, point, hands) })
     return true
   }
   const holdPiece = (objectId: string, piece: Piece, point: Vec3, hands?: CarryHands): void => {
