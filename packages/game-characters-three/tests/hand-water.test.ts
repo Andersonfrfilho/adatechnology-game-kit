@@ -49,16 +49,18 @@ const visibleUnder = (object: THREE.Object3D): boolean => {
   return true
 }
 
-/** The pools drawn under `root` and how far each is on the palm's side of the palm it rides (`palmOf`: the palm's middle, world), along that palm's normal. */
-const poolsOn = (root: THREE.Object3D, palmOf: (side: 'R' | 'L') => THREE.Vector3 | null): number[] => {
+/** The palm of a hand as drawn (world, `HandPose`: the back of the hand is +y). */
+type Palm = { readonly position: THREE.Vector3; readonly quaternion: THREE.Quaternion }
+
+/** The pools drawn under `root` and how far each is on the palm's side of the palm it rides (`palmOf`), along that palm's normal. */
+const poolsOn = (root: THREE.Object3D, palmOf: (side: 'R' | 'L') => Palm | null): number[] => {
   const out: number[] = []
   root.traverse((node) => {
     if (!node.name.startsWith('hand_water_') || !visibleUnder(node)) return
     const palm = palmOf(node.name.endsWith('R') ? 'R' : 'L')
     if (!palm) return
-    // a pool is turned as the palm it lies on (`HandPose`: the back of the hand is +y)
-    const normal = new THREE.Vector3(0, -1, 0).applyQuaternion(node.getWorldQuaternion(new THREE.Quaternion()))
-    out.push(node.getWorldPosition(new THREE.Vector3()).sub(palm).dot(normal))
+    const normal = new THREE.Vector3(0, -1, 0).applyQuaternion(palm.quaternion)
+    out.push(node.getWorldPosition(new THREE.Vector3()).sub(palm.position).dot(normal))
   })
   return out
 }
@@ -83,10 +85,11 @@ const drink = (mode: CameraMode): Sample[] => {
     if (room.avatarState().itemUse?.id !== 'drink_cupped_hands') continue
     const seen = mode === 'first' ? arms.root : (avatar.root as unknown as THREE.Object3D)
     seen.updateMatrixWorld(true)
-    const palmOf = (side: 'R' | 'L'): THREE.Vector3 | null => {
-      if (mode === 'first') return arms.root.getObjectByName(`first-person-hand-${side}`)?.getWorldPosition(new THREE.Vector3()) ?? null
-      const reached = avatar.reached(side)
-      return reached ? new THREE.Vector3(...reached.position) : null
+    const palmOf = (side: 'R' | 'L'): Palm | null => {
+      const drawn = mode === 'first' ? arms.root.getObjectByName(`first-person-hand-${side}`) : null
+      if (drawn) return { position: drawn.getWorldPosition(new THREE.Vector3()), quaternion: drawn.getWorldQuaternion(new THREE.Quaternion()) }
+      const reached = mode === 'third' ? avatar.reached(side) : null
+      return reached ? { position: new THREE.Vector3(...reached.position), quaternion: new THREE.Quaternion(...reached.quaternion) } : null
     }
     samples.push({ full: mode === 'first' ? arms.water() : avatar.handWater(), onPalm: poolsOn(seen, palmOf) })
   }
