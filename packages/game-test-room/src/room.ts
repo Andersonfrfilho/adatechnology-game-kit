@@ -1624,8 +1624,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch, foam: roomItems.bodyFoam() })
     // a strike's clip carries the drawn hand (a punch with brass knuckles): the tool goes with it; read after the arms are drawn, never the last frame's hand
     if (lastHand.stance === 'hold') reseat(lastHand.targets, lent.drawnHand(firstPersonArms, 'R'))
-    if (heldHands.hand === 'R' || heldHands.hand === 'L') seatUsedItem(lent.drawnHand(firstPersonArms, heldHands.hand), useHands.work()?.byEdges ? firstPersonArms : null)
-    seatOff(offHand.piece && offHand.hand && !useHands.other() ? lent.drawnHand(firstPersonArms, offHand.hand) : null, null)
+    if (heldHands.hand === 'R' || heldHands.hand === 'L') seatUsedItem(lent.drawnHand(firstPersonArms, heldHands.hand), firstPersonArms)
+    seatOff(offHand.piece && offHand.hand && !useHands.other() ? lent.drawnHand(firstPersonArms, offHand.hand) : null, firstPersonArms)
     firstPersonArms.root.traverse((node) => node.layers.set(FIRST_PERSON_LAYER))
   }
   const setCameraMode = (mode: CameraMode): void => {

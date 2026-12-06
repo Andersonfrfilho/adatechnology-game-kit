@@ -116,7 +116,7 @@ const thumbEndOut = (size: readonly number[], hand: 'R' | 'L', upright: boolean)
   return thumb * (grip.local.position[2] + Math.abs(along[2]) * half * thumb)
 }
 
-describe('o que vai à boca e é mais curto que o punho', () => {
+describe('o que vai à boca: a ponta da boca fora do punho', () => {
   for (const hand of ['R', 'L'] as const) {
     it(`mão ${hand}: um pote curto (iogurte) e uma bala ficam seguros perto da base, a ponta da boca fora do punho pelos lábios`, () => {
       // o iogurte de 9 cm segurado pelo meio deixava a borda a 4,5 cm do meio do punho, dentro do polegar (4,6 cm): o indicador chegava aos lábios
@@ -124,9 +124,15 @@ describe('o que vai à boca e é mais curto que o punho', () => {
         expect(thumbEndOut(size, hand, upright)).toBeCloseTo(HAND_FIST.thumbSide + ITEM_GRIP.lips, 6)
       }
     })
-    it(`mão ${hand}: o que é longo, ou não vai à boca, segue pelo meio`, () => {
-      expect(gripOfItem([0.15, 0.04, 0.1], hand, { intoTheMouth: true }).local.position[2]).toBeCloseTo(0, 9)
+    it(`mão ${hand}: o que não vai à boca, ou é longo e não é um bloco chato (uma bebida em pé, um frasco redondo), segue pelo meio`, () => {
+      expect(gripOfItem([0.07, 0.25, 0.07], hand, { upright: true, intoTheMouth: true }).local.position[2]).toBeCloseTo(0, 9)
+      expect(gripOfItem([0.07, 0.25, 0.07], hand, { intoTheMouth: true }).local.position[2]).toBeCloseTo(0, 9)
       expect(gripOfItem([0.07, 0.09, 0.07], hand, { upright: true }).local.position[2]).toBeCloseTo(0, 9)
+      expect(gripOfItem([0.15, 0.04, 0.1], hand).local.position[2]).toBeCloseTo(0, 9)
+    })
+    it(`mão ${hand}: um bloco longo que vai à boca (queijo de 15 cm) fica seguro pela ponta da base, o lado do punho rente a ela`, () => {
+      // pelo meio, o punho chegava ao rosto na mordida e, com os dedos fechados por contato, a mão de 1ª pessoa tomava um terço da tela (checklist 10.2)
+      expect(thumbEndOut([0.15, 0.04, 0.1], hand, false)).toBeCloseTo(0.15 - HAND_FIST.thumbSide, 6)
     })
   }
 })
