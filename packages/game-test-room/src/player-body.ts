@@ -81,7 +81,8 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
    */
   const restFloorAt = (x: number, z: number, eye: number): number => {
     const ground = footRestHeight(floorAt, x, z, PLAYER_RADIUS + CHARACTER_SKIN)
-    const reach = Math.min(stepHeight, eye - STANDING_EYE_HEIGHT + PUT_DOWN_REACH - ground)
+    // as high as that eye puts the feet, not a step over the ground: an eye put over the top of a wardrobe (the end of a climb) stands on it, not on its lowest shelf
+    const reach = eye - STANDING_EYE_HEIGHT + PUT_DOWN_REACH - ground
     if (reach <= 0) return ground
     const hit = world.rayFirst([x, ground + reach, z], [0, -1, 0], reach, { layers: STAND_LAYERS })
     return hit ? Math.max(ground, ground + reach - hit.distance) : ground

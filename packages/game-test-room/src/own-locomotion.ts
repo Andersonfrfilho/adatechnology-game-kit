@@ -32,7 +32,8 @@ export const createOwnLocomotion = (o: LocomotionContext, start: Vec3): Locomoti
    */
   const restFloor = (eye: number): number => {
     const ground = floorHere()
-    const reach = Math.min(STEP_UP, eye - STANDING_EYE_HEIGHT + PUT_DOWN_REACH - ground)
+    // as high as that eye puts the feet, not a step over the ground (the top of what the body climbed onto)
+    const reach = eye - STANDING_EYE_HEIGHT + PUT_DOWN_REACH - ground
     if (reach <= 0) return ground
     return Math.max(ground, o.footing?.(px.x, px.z, PLAYER_RADIUS * FOOT, ground + reach - STEP_UP).floor ?? -Infinity)
   }

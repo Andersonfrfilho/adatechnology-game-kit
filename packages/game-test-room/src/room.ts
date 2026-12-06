@@ -5,8 +5,8 @@ import { createAudioSink } from '@adatechnology/game-audio'
 import { DEFAULT_GROUND_LAYOUT, GROUND_BURST_MAX, GROUND_ID, createKitWorldSync, createLoading, physicsHostOf, probeOf } from '@adatechnology/game-kit-defaults/world'
 import { MIN_PIECE_MASS_KG, dragSoundKey, impactKey, impactSoundKeys, specFromObject3D } from '@adatechnology/game-destruction-three'
 import { bodyMass, CARRY_HANDLE_TAG, FIRST_PERSON_LAYER, HOLD_PART_TAG, KNOCK_CHEST, KNOCK_DOWN_SPEED, knockOf, surfaceOfMaterial } from '@adatechnology/game-contracts'
-import type { ClipSample, ControlledHand, GaitId, GroundExcavation, GroundLayout, ItemLadder, SurfaceId } from '@adatechnology/game-contracts'
-import { blowOfTool, createBodySounds, createStrideCounter, swingLead } from './body-sounds'
+import type { ClipSample, ControlledHand, GroundExcavation, GroundLayout, ItemLadder } from '@adatechnology/game-contracts'
+import { blowOfTool, createBodySounds, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
 import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
 import { canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
@@ -17,7 +17,7 @@ import { colorOfDrawn, createWornOutfit, type WornGarment } from './worn-outfit'
 import { createEmptyUseHands, createHandItemUse, reversedHandUse, seatInReachedHand, usedPoseTargets, handUseEffectText, handUsesOf, holdOptionsOf, inEyeFrame, type RoomUsePlayer } from './hand-item-use'
 import { createHandToolEffects } from './hand-tool-use'
 import { createLeafLocks } from './leaf-locks'
-import { BODY_HEIGHT, KICK_HEIGHT, KICK_MASS, KICK_RESTITUTION, STEP_UP } from './walk-limits'
+import { KICK_MASS, STEP_UP } from './walk-limits'
 import { openingProgress } from './opening-progress'
 import { createEyePlacement } from './eye-placement'
 import { WATER_ENTRY_SPEED, WATER_SPLASH_SOUND, WAVE_GRIP, WAVE_WAKE, waterEntryAlong } from './water-entry'
@@ -93,6 +93,10 @@ import { createBodyActions } from './body-actions'
 import { createSeatKey } from './seat-key'
 import { createSeating } from './seating'
 import { createLadderClimbing } from './ladder-climbing'
+import { createLedgeProbe } from './ledge-probe'
+import { createFooting } from './player-footing'
+import { createKickLight } from './kick-light'
+import { createFootfalls, createSurfaceUnderFeet } from './footfalls'
 import { layoutWithPits, worldLadders, worldPits } from './item-ground-works'
 import type { SeatHolder } from './seating'
 import { createRoomDoors, DOOR_REACH } from './door-open'
@@ -575,77 +579,15 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     standingColliders.splice(i, 1)
     footprintsWithBody.add(objectId)
   }
-  /**
-   * The footing of the player at (x, z) with the feet at `feet`: what is drawn there and not lighter than `KICK_MASS` (that is kicked, see
-   * `kickLight`) is stepped onto when its top is within `STEP_UP` of the feet and stops the player when it is taller and reaches the body. `bodiless`: only what the physics world has no body for.
-   */
-  const footing = (x: number, z: number, radius: number, feet: number, bodiless = false): { floor: number; blocked: boolean } => {
-    let floor = -Infinity
-    let blocked = false
-    for (const s of renderer.solidsNear(x, z, radius)) {
-      if ((s.piece?.mass ?? s.loose?.mass ?? Infinity) < KICK_MASS || (bodiless && (s.piece || s.loose))) continue
-      // a wall whose follower says where it stops a body (its breach, the piece of it that came loose and stands) is not measured by its whole box
-      if (followerOwns(s.objectId)) continue
-      const dx = Math.max(s.min[0] - x, 0, x - s.max[0])
-      const dz = Math.max(s.min[2] - z, 0, z - s.max[2])
-      if (dx * dx + dz * dz > radius * radius) continue
-      if (s.max[1] <= feet + STEP_UP) floor = Math.max(floor, s.max[1])
-      else if (s.min[1] < feet + BODY_HEIGHT) blocked = true
-    }
-    if (floor === -Infinity && world && Number.isFinite(feet)) {
-      const downRay = world.raycast([x, feet + STEP_UP, z], [0, -1, 0], STEP_UP + 2.5, { skipLoose: true })
-      if (downRay && downRay.point && downRay.point[1] <= feet + STEP_UP) {
-        floor = Math.max(floor, downRay.point[1])
-      }
-    }
-    return { floor, blocked }
-  }
-  /**
-   * Light pieces at the player's feet (a can, a bottle, books, boards) are kicked along. The foot meets one as two bodies colliding, the player's mass against its own along the
-   * line from the player to it: an impulse (1 + e) m M / (m + M) times the speed they close in at (`KICK_RESTITUTION`), so a can leaves at about 1.5 times the walk and rolls on,
-   * a 5 kg box at about 1.4 times; what is already moving away faster is left alone. It does not stop the walk.
-   */
-  const kickFrom = { x: 0, z: 0 }
-  const kickCentre = new THREE.Vector3()
-  const kickLight = (dt: number): void => {
-    const x = player.x
-    const z = player.z
-    // walked by the keys or by a scripted walk: the distance since the last frame
-    const vx = dt > 0 ? (x - kickFrom.x) / dt : 0
-    const vz = dt > 0 ? (z - kickFrom.z) / dt : 0
-    const speed = Math.hypot(vx, vz)
-    kickFrom.x = x
-    kickFrom.z = z
-    if (speed < 0.2 || speed > 20) return
-    const kicked = new Set<object>()
-    for (const s of renderer.solidsNear(x, z, PLAYER_RADIUS)) {
-      const pc = s.piece
-      const body = pc ?? s.loose
-      if (!body || body.mass >= KICK_MASS || kicked.has(body) || s.min[1] > player.feet + KICK_HEIGHT) continue
-      kicked.add(body)
-      const cx = (s.min[0] + s.max[0]) / 2 - x
-      const cz = (s.min[2] + s.max[2]) / 2 - z
-      const d = Math.hypot(cx, cz) || 1
-      if (!pc) {
-        const v = speed * 1.2
-        s.loose?.push((cx / d) * v, (cz / d) * v)
-        continue
-      }
-      // from the player to its centre of mass (the box found may be one of its meshes: a can's lid), and through it: the foot is as wide as the thing and meets it square
-      const centre = kickCentre.set(pc.localCenter[0], pc.localCenter[1], pc.localCenter[2]).applyQuaternion(pc.root.quaternion).add(pc.root.position)
-      const mx = centre.x - x
-      const mz = centre.z - z
-      const md = Math.hypot(mx, mz) || 1
-      const nx = mx / md
-      const nz = mz / md
-      const closing = vx * nx + vz * nz - (pc.velocity[0] * nx + pc.velocity[2] * nz)
-      if (closing <= 0) continue
-      const impulse = ((1 + KICK_RESTITUTION) * pc.mass * playerMass * closing) / (pc.mass + playerMass)
-      renderer.impulse(pc.objectId, [nx * impulse, 0, nz * impulse])
+  const footing = createFooting({ renderer, world: () => world ?? null, followerOwns })
+  // light pieces at the feet are kicked along (`kick-light.ts`)
+  const kickLight = createKickLight({
+    THREE, renderer, feet: () => player, mass: () => playerMass,
+    onKick: (pc, impulse) => {
       const entry = entries.get(pc.objectId)
       if (entry) log.coalesce(`kick:${pc.objectId}`, { channel: 'action', type: 'kick', text: t('act.kick', { name: entry.name, speed: num(impulse / pc.mass, 1) }), objectId: pc.objectId, itemId: entry.so.itemId, data: { massKg: Math.round(pc.mass * 100) / 100, impulseNs: Math.round(impulse * 1000) / 1000 } }, 1)
-    }
-  }
+    },
+  })
   const player = createPlayer(THREE, {
     camera,
     dom,
@@ -905,6 +847,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     },
     onClimb: (ladder) => action('ladder_climb', t('act.ladder_climb'), { data: { ladder: ladder.id } }),
     onTop: (ladder) => action('ladder_top', t('act.ladder_top'), { data: { ladder: ladder.id } }),
+    // a jump in front of an edge takes it when the body's measures say it can (game-player `climbVerdict`)
+    ledges: createLedgeProbe({ THREE, player, physics: () => kit.physics.services?.world ?? null, world, renderer, rootOf: (objectId) => entries.get(objectId)?.so.root, log: (type, data) => action(type, t(`act.${type}`, { reason: String(data.reason) }), { data }) }),
   })
   const bodyActions = createBodyActions({ THREE, player, seating, rootOf: (objectId) => entries.get(objectId)?.so.root, groundAt: (x, z) => groundAt(x, z) })
   /** The player chose to push the piece (E): E again lets it go. */
@@ -1891,31 +1835,17 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const rayWorld = (o: Vec3, d: Vec3, max: number): RayHit | null => withoutHeld(() => world.raycast(o, d, max))
   const debrisShot = createDebrisShot(renderer, (o, d, max) => world.raycast(o, d, max)?.distance ?? null, SHOT_REACH)
 
-  /** What the feet stand on, by its sound: the part right under them (a heap of boards, a car roof) or the ground's top layer (a slab, turf, a crater's soil). */
-  const surfaceUnderFeet = (): SurfaceId => {
-    const [x, feet, z] = player.position
-    const under = rayWorld([x, feet + 0.15, z], [0, -1, 0], 0.5)
-    if (under && under.object !== GROUND_ID) {
-      const material = world.state(under.object)?.parts.find((p) => p.id === under.part)?.material
-      if (material) return surfaceOfMaterial(material)
-    }
-    return surfaceOfMaterial(terrain.columnAt(x, z).material)
-  }
+  const surfaceUnderFeet = createSurfaceUnderFeet({ player, ray: rayWorld, materialOf: (objectId, part) => world.state(objectId)?.parts.find((p) => p.id === part)?.material, groundMaterialAt: (x, z) => terrain.columnAt(x, z).material })
 
-  // footfalls: the body's walk says when a heel is down; with no body (or one that does not say) the room counts strides along the ground walked
-  const strides = createStrideCounter()
-  let feetAt: [number, number] | null = null
-  const stepFeet = (dt: number): void => {
-    const [x, , z] = player.position
-    const moved = feetAt && dt > 0 ? Math.hypot(x - feetAt[0], z - feetAt[1]) : 0
-    feetAt = [x, z]
-    if (dt <= 0 || seating.seat) return
-    const gait: GaitId = player.running ? 'run' : 'walk'
-    const foot = avatar?.footfall ? avatar.footfall() : moved / dt > MAX_STRIDE_SPEED ? null : strides.advance(moved, gait)
-    if (!foot || !player.grounded) return
-    emitHost({ type: 'footfall', foot, surface: surfaceUnderFeet(), gait, position: player.position })
-    fire('footfall', { foot, gait, time: simTime })
-  }
+  const stepFeet = createFootfalls({
+    player,
+    bodyFootfall: () => (avatar?.footfall ? avatar.footfall() : undefined),
+    seated: () => !!seating.seat,
+    onStep: (foot, gait) => {
+      emitHost({ type: 'footfall', foot, surface: surfaceUnderFeet(), gait, position: player.position })
+      fire('footfall', { foot, gait, time: simTime })
+    },
+  })
 
   // ---------------------------------------------------------------------------------------------------------------------------------------
   // Particles helpers and a tiny seeded rng for visuals

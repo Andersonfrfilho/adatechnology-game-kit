@@ -25,7 +25,7 @@ export const fakeDocument = {
   createElement: (tag: string) => {
     if (tag !== 'canvas') return { style: {}, appendChild() {}, setAttribute() {} }
     const context = makeContext()
-    return { width: 0, height: 0, getContext: () => context, style: {}, addEventListener() {}, tagName: 'CANVAS' }
+    return { width: 0, height: 0, getContext: () => context, toDataURL: () => 'data:,', style: {}, addEventListener() {}, tagName: 'CANVAS' }
   },
   createElementNS: () => ({ style: {}, setAttribute() {} }),
 }
