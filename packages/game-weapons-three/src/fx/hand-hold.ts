@@ -1,5 +1,5 @@
 import type * as THREE_NS from 'three'
-import { HAND_PALM } from '@adatechnology/game-contracts'
+import { HAND_FIST, HAND_PALM } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 import type { WeaponModel } from '../models'
 import type { HandWork } from './hand-work'
@@ -272,21 +272,27 @@ function bowHold(THREE: Three, model: WeaponModel, holderScale: number): Hold {
   return { right, left, leftMagazine: null, place: left, scale: holderScale, grip: HAND_HOLD.closed, gripLeft: HAND_HOLD.closed }
 }
 
-/** The generic low-poly props (a handle and a head lying along x): the right hand around the handle, the left under the head of a long gun. */
+/**
+ * The generic low-poly props and the tools drawn from item models (a handle and a head lying along x): the right hand closed round the handle, the left round the shaft of a two-handed
+ * tool or under the head of a long gun. `handle` and `support` mark the middle of the haft where each hand closes (the box's middle, or the cut of an item's haft): the hollow of the fist
+ * (`HAND_FIST`) goes there, so the haft runs through the curled fingers and not through the palm or beside the hand.
+ */
 export function holdOfProp(THREE: Three, group: THREE_NS.Object3D, category: string, scale: number): Hold {
   const handle = group.getObjectByName('handle') ?? group.getObjectByName('body') ?? group
   const head = group.getObjectByName('head')
   const size = (object: THREE_NS.Object3D): THREE_NS.Vector3 => new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3())
   // the handle's long axis is x: the fingers wrap about it, the palm on the right
   const wrap = handFrame(THREE, V(THREE, 0, 1, 0), V(THREE, 0, 0, 1))
-  const handleSize = size(handle)
-  const right: HandAnchor = { part: group, offset: handle.position.clone().add(V(THREE, 0, handleSize.y / 2 + 0.002, 0)), quaternion: wrap }
+  // from the hollow of the fist to the middle of the palm, in the tool's space
+  const palmFromHollow = V(THREE, -HAND_FIST.along, HAND_FIST.depth, 0).applyQuaternion(wrap)
+  const round = (on: THREE_NS.Object3D): THREE_NS.Vector3 => on.position.clone().add(palmFromHollow)
+  const right: HandAnchor = { part: group, offset: round(handle), quaternion: wrap }
   // a long gun's head is its barrel: the left hand under it
   const long = head && ['smg', 'carbine', 'rifle', 'sniper', 'shotgun', 'crossbow', 'flame'].includes(category)
   const headSize = head ? size(head) : null
   const support = group.getObjectByName('support')
   const left: HandAnchor | null = support
-    ? { part: group, offset: support.position.clone().add(V(THREE, 0, handleSize.y / 2 + 0.002, 0)), quaternion: wrap }
+    ? { part: group, offset: round(support), quaternion: wrap }
     : long && head && headSize ? { part: group, offset: head.position.clone().add(V(THREE, -headSize.x * 0.15, -headSize.y / 2 - HAND_HOLD.palm, 0)), quaternion: forendFrame(THREE) } : null
   // a two-handed tool's shaft runs from a hand's width ahead of the right hand, past the left grip, toward the head
   const slideLeft = support && left

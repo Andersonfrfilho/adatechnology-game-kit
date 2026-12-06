@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
+import { HAND_FIST } from '@adatechnology/game-contracts'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar, TestRoom } from '@adatechnology/game-test-room'
 import { createArsenal } from '@adatechnology/game-weapons'
@@ -31,13 +32,16 @@ const handleOf = (room: TestRoom): THREE.Vector3 => {
   return viewmodel.getObjectByName('handle')!.getWorldPosition(new THREE.Vector3())
 }
 
-describe('the melee tools the hands take by their handle: a closed grip, the palm on it', () => {
-  it.each(['kabar', 'katana', 'brass_knuckles', 'machete', 'crowbar'])('%s: the grip of the right hand is closed (0.85 or more) and its palm is within 2 cm of the handle', (weapon) => {
+// the haft runs through the hollow of the closed fist, a fist's depth below the palm and toward the fingers
+const fistHollowOf = (pose: { readonly position: readonly number[]; readonly quaternion: readonly number[] }): THREE.Vector3 =>
+  new THREE.Vector3(HAND_FIST.along, -HAND_FIST.depth, 0).applyQuaternion(new THREE.Quaternion(...pose.quaternion)).add(new THREE.Vector3(...pose.position))
+
+describe('the melee tools the hands take by their handle: a closed grip, the fist round it', () => {
+  it.each(['kabar', 'katana', 'brass_knuckles', 'machete', 'crowbar'])('%s: the grip of the right hand is closed (0.85 or more) and its fist closes within 2 cm of the handle', (weapon) => {
     const room = roomWith(weapon)
     const targets = room.handState().targets!
     expect(targets.grip).toBeGreaterThanOrEqual(0.85)
-    const palm = new THREE.Vector3(...targets.R!.position)
-    expect(palm.distanceTo(handleOf(room))).toBeLessThan(0.02)
+    expect(fistHollowOf(targets.R!).distanceTo(handleOf(room))).toBeLessThan(0.02)
   })
 
   it('the katana is held with both hands: the left closes (0.85 or more) on the second mark of the handle, within 2 cm', () => {
@@ -47,6 +51,6 @@ describe('the melee tools the hands take by their handle: a closed grip, the pal
     expect(targets.gripL).toBeGreaterThanOrEqual(0.85)
     const viewmodel = room.scene.getObjectByName('weapon-in-hand')!
     const support = viewmodel.getObjectByName('support')!.getWorldPosition(new THREE.Vector3())
-    expect(new THREE.Vector3(...targets.L!.position).distanceTo(support)).toBeLessThan(0.02)
+    expect(fistHollowOf(targets.L!).distanceTo(support)).toBeLessThan(0.02)
   })
 })

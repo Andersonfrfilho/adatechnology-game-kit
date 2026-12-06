@@ -93,7 +93,8 @@ const KNIFE_STAB: ToolMotion = {
 }
 
 /**
- * A bat's swing (`bat_swing`), the hands' path with the bat turned about them: drawn back behind the right shoulder, the barrel laid back and down over it; swung level
+ * A bat's swing (`bat_swing`), the hands' path with the bat turned about them (the haft through the fists, `holdOfProp`): drawn back behind the right shoulder, the hands
+ * level with it so the barrel clears the head, the barrel laid back and down over it; swung level
  * through the chest, the bat across the view pointing left where it hits (the clip's impact, 0.3 s of 0.7); carried round and up over the left shoulder (follow-through), and back.
  */
 const BAT_SWING: ToolMotion = {
@@ -101,7 +102,7 @@ const BAT_SWING: ToolMotion = {
   keys: [
     { at: 0, ...HOLD },
     { at: 0.14, offset: [0.14, 0.03, 0.05], turn: [0.7, -0.9, 0] },
-    { at: 0.29, offset: [0.17, 0.04, 0.1], turn: [1.9, -0.85, 0] },
+    { at: 0.29, offset: [0.17, 0, 0.1], turn: [1.9, -0.85, 0] },
     { at: 0.43, offset: [-0.1, 0.04, -0.07], turn: [-0.3, 1.2, 0] },
     { at: 0.64, offset: [-0.28, 0.1, 0], turn: [2, 1, 0] },
     { at: 0.8, offset: [-0.2, 0.06, 0.02], turn: [1.8, 0.8, 0] },

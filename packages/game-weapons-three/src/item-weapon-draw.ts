@@ -78,21 +78,60 @@ function headToPositiveX(context: Context, flip: boolean): void {
   if (reach[0] > reach[1] !== flip) context.root.rotateOnWorldAxis(new context.THREE.Vector3(0, 1, 0), Math.PI)
 }
 
-// origin at the bottom centre, an empty `handle` at the narrow end where the hand closes (and `support` where the other hand does, on a two-handed tool)
+/**
+ * The middle of what the plane across the length at `x` cuts through (the haft, the grip, the hilt), in the space of `group`: the hand closes round this, not round the middle of the
+ * whole item's box (an axe's blade, a cleaver's or a crowbar's hook reach to one side of the haft and pull that middle off it). Null when the plane cuts nothing.
+ */
+export function crossSectionCentre(THREE: typeof THREE_NS, group: THREE_NS.Object3D, x: number): THREE_NS.Vector3 | null {
+  group.updateMatrixWorld(true)
+  const low = new THREE.Vector2(Infinity, Infinity)
+  const high = new THREE.Vector2(-Infinity, -Infinity)
+  const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const
+  const cut = (from: THREE_NS.Vector3, to: THREE_NS.Vector3): void => {
+    if (from.x === to.x || (from.x - x) * (to.x - x) > 0) return
+    const t = (x - from.x) / (to.x - from.x)
+    const y = from.y + (to.y - from.y) * t
+    const z = from.z + (to.z - from.z) * t
+    low.set(Math.min(low.x, y), Math.min(low.y, z))
+    high.set(Math.max(high.x, y), Math.max(high.y, z))
+  }
+  const toGroup = new THREE.Matrix4()
+  const groupInverse = group.matrixWorld.clone().invert()
+  group.traverse((node) => {
+    const mesh = node as THREE_NS.Mesh
+    const position = mesh.isMesh ? mesh.geometry.getAttribute('position') : undefined
+    if (!position) return
+    toGroup.multiplyMatrices(groupInverse, mesh.matrixWorld)
+    const index = mesh.geometry.getIndex()
+    const count = index ? index.count : position.count
+    for (let i = 0; i + 2 < count; i += 3) {
+      corners.forEach((corner, k) => corner.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(toGroup))
+      cut(corners[0], corners[1])
+      cut(corners[1], corners[2])
+      cut(corners[2], corners[0])
+    }
+  })
+  return Number.isFinite(low.x) ? new THREE.Vector3(x, (low.x + high.x) / 2, (low.y + high.y) / 2) : null
+}
+
+// origin at the bottom centre, an empty `handle` on the haft at the narrow end where the hand closes (and `support` where the other hand does, on a two-handed tool)
 function restOnFloor({ THREE, group, root }: Context, grips: WeaponGrips): void {
   group.updateMatrixWorld(true)
   const laid = new THREE.Box3().setFromObject(root)
   const centre = laid.getCenter(new THREE.Vector3())
   root.position.sub(new THREE.Vector3(centre.x, laid.min.y, centre.z))
   const length = laid.max.x - laid.min.x
+  const onHaft = (x: number): THREE_NS.Vector3 => crossSectionCentre(THREE, group, x) ?? new THREE.Vector3(x, 0, 0)
   const handle = new THREE.Object3D()
   handle.name = 'handle'
-  handle.position.set(grips.handleAt ? grips.handleAt[0] : length * grips.handle, grips.handleAt ? grips.handleAt[1] : 0, 0)
+  // the brass knuckles are gripped through their rings, a point the data gives; any other tool round the haft where the hand is
+  if (grips.handleAt) handle.position.set(grips.handleAt[0], grips.handleAt[1], 0)
+  else handle.position.copy(onHaft(length * grips.handle))
   group.add(handle)
   if (grips.support !== undefined) {
     const support = new THREE.Object3D()
     support.name = 'support'
-    support.position.set(length * grips.support, handle.position.y, 0)
+    support.position.copy(onHaft(length * grips.support))
     group.add(support)
   }
   root.traverse((node) => {

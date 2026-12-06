@@ -33,8 +33,8 @@ export const SHIPPED_WEAPON_ITEM_MODELS: ReadonlyArray<readonly [string, WeaponI
   ['screwdriver', { flip: true }],
   // the Itens do Vale Cinzento hammer is a claw hammer: the head and the two-pronged claw
   ['claw_hammer', { item: 'hammer' }],
-  // a shovel is held in both hands: the right on the grip at the end of the shaft, the left 30 cm down the shaft (within the arm's reach from the hold)
-  ['shovel', { grips: { handle: -0.46, support: -0.19 } }],
+  // a shovel is held in both hands: the right on the grip at the end of the shaft, the left 27 cm down the shaft (within the arm's reach from the hold, with the shaft through the fist)
+  ['shovel', { grips: { handle: -0.46, support: -0.22 } }],
   // the blade of the KA-BAR and of the katana is the narrow end of the lying item, so the head is turned to +x; the katana is held with both hands on its long handle (the left 11 cm behind the right: 0.1122 of its 0.98 m); the brass knuckles lie with the ring row across the strike
   ['kabar', { flip: true }],
   ['katana', { flip: true, grips: { handle: -0.35, support: -0.4622 } }],
