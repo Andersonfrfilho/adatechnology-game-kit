@@ -51,3 +51,28 @@ describe('a 40 mm grenade from a launcher', () => {
     expect(played).not.toContain(ROCKET_MOTOR.loop)
   }, 60000)
 })
+
+// every launcher whose round has a motor (a shaped-charge rocket): the motor lays the world's 3D smoke (`smoke_trail` of game-vfx) along the path, aimed up or level.
+// Before the fix the room's round flew bare: 0 puffs in its first 0.1 s of flight
+describe('the smoke trail of a rocket', () => {
+  const room = makeRoom()
+  const rockets = [...room.arsenal.weapons.values()].filter((def) => def.action.kind === 'launcher' && room.arsenal.explosives.get(def.action.projectile)?.kind === 'shaped_charge').map((def) => def.id)
+  room.dispose()
+
+  it('is checked on the whole family', () => {
+    expect(rockets).toEqual(expect.arrayContaining(['rpg_7', 'm72_law', 'at4']))
+  })
+
+  it.each(rockets.flatMap((id) => [[id, 'level', -0.2], [id, 'up', 30]] as const))('%s aimed %s: puffs all down the path', (id, _aim, rise) => {
+    const room = makeRoom()
+    room.setTool(id)
+    run(0.5, (dt) => room.update(dt))
+    room.look([0, 1.7, 5], [0, 1.7 + rise, -60])
+    room.use()
+    // 0.1 s: the round is some 10 m out and has hit nothing yet (the puffs of its blast would count otherwise)
+    run(0.1, (dt) => room.update(dt))
+    const reach = room.vfx.pools().puffs.items.map((puff) => Math.hypot(puff.x, puff.y - 1.7, puff.z - 5))
+    expect(reach.filter((distance) => distance > 3).length).toBeGreaterThan(10)
+    expect(Math.max(...reach)).toBeGreaterThan(6)
+  }, 60000)
+})

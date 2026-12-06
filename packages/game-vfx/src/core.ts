@@ -1,6 +1,7 @@
 import type { DebrisRest } from './rest-pose'
 import type { AreaCapTracker } from './area-cap'
 import type { Fire } from './emitters/fire'
+import type { SmokeTrail } from './emitters/trail'
 import type { Confiner } from './enclosures'
 import type { GroundField } from './ground'
 import type { LightPool } from './lights'
@@ -28,6 +29,8 @@ export interface VfxCore {
   readonly glows: OrderedPool<Glow>
   readonly chunks: OrderedPool<Chunk>
   readonly fires: OrderedPool<Fire>
+  /** Smoke laid along the path of what flies (`smoke_trail`). */
+  readonly trails: OrderedPool<SmokeTrail>
   readonly shocks: OrderedPool<Shock>
   readonly rings: OrderedPool<Ring>
   readonly lights: LightPool

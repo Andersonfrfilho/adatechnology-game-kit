@@ -6,6 +6,7 @@ import { hexToLinearRgb } from './color'
 import { DEFAULT_GRAVITY, DEFAULT_WIND } from './constants'
 import type { RandomMode, VfxCore } from './core'
 import { addFire, createFirePool, SMOKE_RISE_ABOVE_FIRE, SMOKE_RISE_PER_RADIUS, updateFires } from './emitters/fire'
+import { addTrail, createTrailPool, updateTrails } from './emitters/trail'
 import type { Fire } from './emitters/fire'
 import { GAME_EFFECTS } from './effects/catalog'
 import { createEffectPlayer } from './effects/player'
@@ -49,7 +50,7 @@ import type { AreaCap, ExplosionDef, FireBody, Follow, GroundDebris, LodBands, S
 import { VFX_LAYERS } from './types'
 
 /** The effects of the world's fire the host plays by id (`EffectSink.play`): flames with their smoke and embers, and the smoke alone. */
-const VOLUMETRIC_IDS = ['volumetric_fire', 'volumetric_smoke']
+const VOLUMETRIC_IDS = ['volumetric_fire', 'volumetric_smoke', 'smoke_trail']
 
 export interface VfxOptions {
   readonly seed?: number
@@ -216,6 +217,7 @@ export interface VfxWorld {
 }
 
 const FIRE_CAPACITY = 64
+const TRAIL_CAPACITY = 32
 const RING_CAPACITY = 16
 const SHOCK_CAPACITY = 16
 const AUTO_SEED = 0x2545f491
@@ -289,6 +291,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
     glows: createGlowPool(profile.glows),
     chunks: createChunkPool(profile.chunks, sharedRandom),
     fires: createFirePool(FIRE_CAPACITY, sharedRandom),
+    trails: createTrailPool(TRAIL_CAPACITY, sharedRandom),
     shocks: createShockPool(SHOCK_CAPACITY),
     rings: createRingPool(RING_CAPACITY),
     lights: createLightPool(),
@@ -353,6 +356,21 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
   return {
     hostGroundAt: options.groundAt,
     play(id, point, playOptions = {}) {
+      if (id === 'smoke_trail') {
+        // the world's 3D smoke laid along the path of what flies (a rocket's motor): it follows `track` and stops when `track` answers null or `stop(handle)`
+        const values = playOptions.values
+        const handle = ++handles.next
+        const track = playOptions.track
+        addTrail(core, streamOf(playOptions.seed), {
+          follow: track ? () => track()?.point ?? null : () => point,
+          ...(values?.spacing !== undefined ? { spacing: values.spacing } : {}),
+          ...(values?.radius !== undefined ? { radius: values.radius } : {}),
+          ...(values?.life !== undefined ? { life: values.life } : {}),
+          ...(values?.smokeHeat !== undefined ? { heat: values.smokeHeat } : {}),
+          ...(values?.smokeColor !== undefined ? { color: hexToLinearRgb(values.smokeColor) } : {}),
+        }, handle)
+        return handle
+      }
       if (id === 'volumetric_fire' || id === 'volumetric_smoke') {
         const values = playOptions.values
         const handle = ++handles.next
@@ -438,6 +456,8 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
       player?.stop(handle)
       const fires = core.fires
       for (let index = fires.items.length - 1; index >= 0; index--) if (fires.items[index]!.handle === handle) fires.removeAt(index)
+      const trails = core.trails
+      for (let index = trails.items.length - 1; index >= 0; index--) if (trails.items[index]!.handle === handle) trails.removeAt(index)
     },
     clearSource(source) {
       const keep = (record: { source: string | undefined }, gone: string): boolean => record.source !== gone
@@ -446,7 +466,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
         pool.compact(keep, source)
         return before - pool.count
       }
-      return drop(core.fires) + drop(core.puffs) + drop(core.sparks) + drop(core.chunks) + drop(core.glows) + spriteSystem.clearSource(source)
+      return drop(core.fires) + drop(core.trails) + drop(core.puffs) + drop(core.sparks) + drop(core.chunks) + drop(core.glows) + spriteSystem.clearSource(source)
     },
     setLayer(layer, on) {
       layers[layer] = on
@@ -478,6 +498,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
         updateShocks(core.shocks, core.puffs.items, dt)
         updateChunks(core, dt)
         updateFires(core, dt)
+        updateTrails(core)
         updateLights(core.lights, { dt, flashLayer: layers.flash ? 1 : 0, clock: core.clock.time, fires: core.fires.items })
         updateScreen(core.screen, dt)
         spriteSystem.update(dt)
@@ -518,7 +539,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
     time: () => core.clock.time,
     randomState: () => sharedRandom.state,
     clear() {
-      for (const pool of [core.puffs, core.sparks, core.glows, core.chunks, core.fires, core.shocks, core.rings] as OrderedPool<object>[]) pool.clear()
+      for (const pool of [core.puffs, core.sparks, core.glows, core.chunks, core.fires, core.trails, core.shocks, core.rings] as OrderedPool<object>[]) pool.clear()
       core.marks.clear()
       core.schedule.clear()
       core.areaCap?.clear()

@@ -42,12 +42,12 @@ Defeitos que parecem ser o mesmo, com a causa suspeita de cada grupo. **Confirma
 - [ ] ⏳ Armas longas: o mesmo botão leva a arma às costas pela bandoleira, com animação; sem bandoleira, solta a arma.
 - [ ] ⏳ Mira no botão direito em todas as outras armas: a mira da arma não aparece.
 - [ ] ⏳ Calibre 12 (CBC Pump): na recarga as duas mãos somem por um momento.
-- [ ] ⏳ Calibre 12: ponto da mira solto no ar.
+- [x] Calibre 12: ponto da mira solto no ar. Causa: nas armas longas com trilho a massa de mira era posta a uma altura fixa sobre o eixo (`rifle-forend.ts`, `by + hR * 0.4`), sem olhar o que há embaixo; onde o guarda-mão acaba antes dela, ficava no ar sobre o cano nu (CBC Pump: massa a partir de 30,2 mm, cano a 18,8 mm). Agora desce até a peça sob ela. Teste `front-sight-seated.test.ts` em toda arma longa da Galeria (reprovava em cbc_pump_military_3_0, benelli_m4, imbel_ia2 e colt_m4a1); 31 goldens regravados, só desses modelos e derivados. Commit 737964d8d. Prova: [antes e depois, 1ª e 3ª pessoa](/home/miyazaki/Documents/personal/bugs-prints/W-mira-calibre12-antes-depois.png).
 - [ ] ⏳ Calibre 12: na animação, a mão esquerda não reengatilha (a mão da telha não puxa a bomba). Conferir em 1ª e 3ª pessoa.
-- [ ] ⏳ Lança-foguete (e todos os lançadores): o míssil não deixa rastro de fumaça, nem mirando para o céu nem atirando reto.
+- [x] Lança-foguete (e todos os lançadores): o míssil não deixa rastro de fumaça, nem mirando para o céu nem atirando reto. Causa: a sala voa o próprio projétil (o do viewmodel fica desligado) e ele não emitia fumaça; o do viewmodel usava sprites. Novo emissor `smoke_trail` no `game-vfx` (fumaça 3D do mundo, em `VOLUMETRIC_IDS`), tocado pela sala em todo projétil com motor. Testes `smoke-trail.test.ts` e `rocket-motor.test.ts` (rpg_7, m72_law, at4, carl_gustaf_m4, reto e para cima; antes: 0 baforadas). Commit c6f881942. Prova: [antes e depois, 3ª pessoa](/home/miyazaki/Documents/personal/bugs-prints/W-rastro-foguete-antes-depois.png).
 - [ ] ⏳ Martelo com o cabo curvado.
 - [ ] ⏳ Machado com a lâmina no ar, fora da mão; conferir o cutelo também.
-- [ ] ⏳ Faltam ícones de armas na barra (martelo, machado e cutelo aparecem como barra genérica).
+- [x] Faltam ícones de armas na barra (martelo, machado e cutelo aparecem como barra genérica). Causa: o gerador de miniaturas (`tools/weapon-thumbnails`) desenhava o prop de caixa do balcão para toda arma sem modelo da Galeria, em vez do modelo do item que a mão segura; agora segue a mesma ordem da mão (Galeria, item, arremessável, prop). Teste `silhouette.test.ts` (reprovava em todas as ~30 armas de item); 38 SVGs regenerados. Commit a755cef20. Prova: [barra antes e depois e as miniaturas](/home/miyazaki/Documents/personal/bugs-prints/W-icones-barra-antes-depois.png).
 
 ## 3. Explosões, fogo e fumaça
 
