@@ -10,6 +10,7 @@ import type { RichRig } from '../rich/animator'
 import { fitBag, fitGlasses, fitGlove, fitHat, fitShoe } from './outfit-fit'
 import { genericBag, genericGlasses, genericGlove, genericHat } from './outfit-generic'
 import { fitArmsToHead } from './outfit-arms'
+import { createHemFitter } from './outfit-hem'
 import { isShoe, measureBody, meshesOf, node, type BodyMeasure } from './outfit-measure'
 import { OVER_OFFSET, shellOf, shortSleeveKeep } from './outfit-shell'
 import { trianglesIn } from './outfit-surface'
@@ -82,6 +83,7 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
     const earlier = undos.get(id)
     undos.set(id, earlier ? () => (earlier(), undo()) : undo)
   }
+  const hems = createHemFitter(THREE, rig.legs.map((leg) => node(leg.kn)))
   /** The closed surface of the head (skull, face, ears; the hair is an open shell over it), in the head bone's space. */
   const headSurface = (): THREE_NS.Triangle[][] => {
     measure.headOwner.updateWorldMatrix(true, true)
@@ -189,15 +191,21 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
     dressHandsAndBack(garment, material)
   }
 
+  const refitHems = (): void => hems.refit([...builds.values()].flat())
+
   const takeOff = (id: string): boolean => {
     if (!garments.has(id)) return false
     undos.get(id)?.()
     undos.delete(id)
-    for (const { part, parent } of builds.get(id) ?? []) parent.remove(part.object)
+    for (const { part, parent } of builds.get(id) ?? []) {
+      parent.remove(part.object)
+      hems.release(part.object)
+    }
     for (const shoe of hidden.get(id) ?? []) shoe.visible = true
     owned.get(id)?.dispose()
     for (const map of [builds, hidden, garments, owned] as Map<string, unknown>[]) map.delete(id)
     order.splice(order.indexOf(id), 1)
+    refitHems()
     return true
   }
 
@@ -211,6 +219,7 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
       garments.set(garment.id, garment.model && garment.slots.length === 1 && MODEL_SLOTS.includes(garment.slots[0]!) ? garment : plain)
       order.push(garment.id)
       dress(garments.get(garment.id)!)
+      refitHems()
     },
     takeOff,
     get worn() {

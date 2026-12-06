@@ -59,6 +59,9 @@ const verticesOf = (mesh: THREE.Mesh, space: THREE.Object3D): THREE.Vector3[] =>
   const positions = mesh.geometry.getAttribute('position')
   return Array.from({ length: positions.count }, (_, index) => new THREE.Vector3().fromBufferAttribute(positions, index).applyMatrix4(matrix))
 }
+/** Every corner, edge middle and face middle of the triangles. */
+const samplesOf = (triangles: readonly THREE.Triangle[]): THREE.Vector3[] =>
+  triangles.flatMap(({ a, b, c }) => [a, b, c, a.clone().lerp(b, 0.5), b.clone().lerp(c, 0.5), c.clone().lerp(a, 0.5), a.clone().add(b).add(c).divideScalar(3)])
 /** Where a ray crosses the triangles, nearest first (a ray along a seam is nudged so the seam is not missed). */
 const crossings = (origin: THREE.Vector3, direction: THREE.Vector3, triangles: readonly THREE.Triangle[]): number[] => {
   const cast = (along: THREE.Vector3): number[] => {
@@ -143,5 +146,47 @@ describe('the arms of glasses on the head (10.14)', () => {
     }
     expect(counts.length).toBeGreaterThanOrEqual(HEADS.length * 2)
     expect(report(counts), 'glasses points inside the head').toBe('')
+  })
+})
+
+describe('the shoe inside the trouser leg (10.15)', () => {
+  it('no shoe of the catalogue comes out through the leg of any trouser, on either leg', () => {
+    const counts: Count[] = []
+    const trousers = covering('legs')
+    const pairs = covering('feet').flatMap((shoe) => trousers.map((trouser) => ({ shoe, trouser })))
+    for (const { shoe, trouser } of pairs) {
+      const avatar = body({})
+      wear(avatar, trouser)
+      if (shoe.id !== trouser.id) wear(avatar, shoe)
+      // a shoe that covers the legs too (a suit) takes the trousers off: it is measured against its own legs
+      if (!avatar.outfit.worn.includes(trouser.id)) continue
+      for (const [index, leg] of avatar.rig.legs.entries()) {
+        const shin = leg.kn as unknown as THREE.Object3D
+        const shells = avatar.outfit.partsOf(trouser.id).filter((part) => part.slot === 'legs' && part.object.parent === shin && (part.object.userData.source as THREE.Mesh | undefined)?.geometry.type === 'CylinderGeometry')
+        const shoes = avatar.outfit.partsOf(shoe.id).filter((part) => part.slot === 'feet' && part.object.parent === shin)
+        expect(shells, 'the trouser leg over the shin').toHaveLength(1)
+        const shell = shells[0]!.object as THREE.Mesh
+        // the side of the leg (the cylinder's first group): its end caps are inside it
+        const wall = trianglesOf(shell, shell, 0)
+        const top = Math.max(...wall.flatMap((t) => [t.a.y, t.b.y, t.c.y]))
+        let through = 0
+        let deepest = 0
+        let of = 0
+        for (const point of shoes.flatMap((part) => meshesUnder(part.object)).flatMap((mesh) => samplesOf(trianglesOf(mesh, shell)))) {
+          if (point.y >= top) continue
+          const axis = new THREE.Vector3(0, point.y, 0)
+          const out = point.clone().sub(axis)
+          const outer = crossings(axis, out, wall).at(-1)
+          if (outer === undefined) continue
+          of++
+          if (out.length() <= outer + TOLERANCE) continue
+          through++
+          deepest = Math.max(deepest, out.length() - outer)
+        }
+        counts.push({ name: `${shoe.id} in ${trouser.id} (${index === 0 ? 'left' : 'right'})`, through, of, deepest })
+      }
+    }
+    expect(counts.length).toBeGreaterThan(20)
+    expect(report(counts), 'shoe points outside the trouser leg').toBe('')
   })
 })
