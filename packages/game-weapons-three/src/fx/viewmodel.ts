@@ -787,7 +787,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       const held = heldHold()
       if (!session || !held) return null
       hand.updateMatrixWorld(true)
-      const targets = targetsOf(THREE, held, session.model.root.getWorldQuaternion(rootQuaternion), feedHand ? 0 : magazineHand, held.works ? workWeights(held.works, player?.running ?? []) : undefined, feedHand)
+      // the hold of the gun, with no hand away at the body: the span below keeps the supporting hand within reach of the grip, not of a hand fetching a round from the belt
+      const targets = targetsOf(THREE, held, session.model.root.getWorldQuaternion(rootQuaternion), feedHand ? 0 : magazineHand, held.works ? workWeights(held.works, player?.running ?? []) : undefined)
       const trigger = session.model.parts.trigger
       // a gun carried at the hip fires by the thumb on its spade grip: the whole hand, the index too, closes on the handle; any other gun: the index finger of the hand that holds it, on its trigger
       if (session.model.parts.carry === 'hip') targets.fingers = { index: 1 }
@@ -798,7 +799,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       }
       // a drawn bow keeps the string hand at the string, as far from the bow hand as the draw takes it
       const reined = session.model.parts.draw ? targets : limitSupportSpan(targets)
-      // the span only keeps a hand on the gun within reach of the grip: a hand that goes to the body for a magazine goes where the body is
+      // the span only keeps a hand on the gun within reach of the grip: a hand that goes to the body for a magazine or a round goes where the body is, and the other keeps its hold
       const placed = feedHand ? { ...reined, [feedHand.hand]: feedHand.pose } : reined
       return placed
     },

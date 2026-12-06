@@ -118,7 +118,7 @@ export const blendPose = (THREE: Three, a: HandPose, b: HandPose, k: number): Ha
 }
 
 /** The targets of a hold: the right hand, the supporting hand (moved toward the magazine by `magazine` 0..1), the grip and the size of the hands. */
-export const targetsOf = (THREE: Three, hold: Hold, rootQuaternion: THREE_NS.Quaternion, magazine: number, weights?: readonly number[], feed?: FeedHand | null): HandTargets => {
+export const targetsOf = (THREE: Three, hold: Hold, rootQuaternion: THREE_NS.Quaternion, magazine: number, weights?: readonly number[]): HandTargets => {
   let right = hold.right ? poseOf(hold.right, rootQuaternion) : null
   let left: HandPose | null = hold.left ? poseOf(hold.left, rootQuaternion) : null
   // the supporting hand goes to the magazine while it is changed: the left one of a right-handed player, the right one of a left-handed one
@@ -127,15 +127,10 @@ export const targetsOf = (THREE: Three, hold: Hold, rootQuaternion: THREE_NS.Qua
     if (hold.supportHand === 'R') right = right ? blendPose(THREE, right, toMagazine, magazine) : null
     else left = left ? blendPose(THREE, left, toMagazine, magazine) : null
   }
-  if (feed) {
-    if (feed.hand === 'L') left = feed.pose
-    else right = feed.pose
-  }
   // the hand that works a part leaves what it was holding and goes to the part for as long as the clip moves it
   hold.works?.forEach((work, index) => {
     const k = weights?.[index] ?? 0
     if (k <= 0) return
-    if (feed && work.hand === feed.hand && work.id === feed.receiver) return
     const pose = poseOf(work.anchor, rootQuaternion)
     if (work.hand === 'R') right = right ? blendPose(THREE, right, pose, k) : pose
     else left = left ? blendPose(THREE, left, pose, k) : pose
