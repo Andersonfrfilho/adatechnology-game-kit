@@ -59,6 +59,8 @@ export interface HandTargets {
    * carried close (a can, a bottle), where an elbow out to the side would lift it above the shoulder.
    */
   elbows?: 'view' | 'body'
+  /** A handful of water held in the cupped hands, 0 none to 1 full (water drunk from the hands): whoever draws the hands draws it on the palms. Absent, none. */
+  water?: number
 }
 
 /** Read every frame by whoever draws the arms; answers null while nothing is held. */

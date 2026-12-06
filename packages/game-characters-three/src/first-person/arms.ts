@@ -7,6 +7,7 @@ import playerPreset from '../presets/player-avatar.json'
 import preset from '../presets/first-person-arms.json'
 import type { Three, THREE_NS } from '../three'
 import { createFoamClusters } from '../player/body-foam'
+import { createHandWater } from '../player/hand-water'
 import { fitGlove } from '../player/outfit-fit'
 import { HAND_WRIST, createHandMesh } from './hand'
 import type { HandMesh } from './hand'
@@ -257,6 +258,8 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     { surface: 'hands', anchor: arms.L.anchor, centre: new THREE.Vector3(0, 0, 0) },
     { surface: 'arms', anchor: arms.L.anchor, centre: new THREE.Vector3(-FOREARM_FOAM_BACK, 0, 0), spread: FOREARM_FOAM_SPREAD },
   ])
+  // the water caught in the cupped hands, as the body draws it on its own: the hand anchors are already the palms' middles, turned as `HandPose`
+  const water = createHandWater(THREE, { R: { hand: arms.R.anchor }, L: { hand: arms.L.anchor } })
 
   // the right leg, shown only while a kick holds it: a trouser, a knee, a trouser, a shoe
   const leg = new THREE.Group()
@@ -582,6 +585,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     update(dt, state) {
       const { camera } = state
       foam.update(state.foam)
+      water.update(state.targets?.water)
       contact = state.contact
       camera.updateWorldMatrix(true, false)
       camera.matrixWorld.decompose(camPosition, camQuaternion, camScale)
@@ -687,10 +691,12 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
       return { position: pose.p.clone(), quaternion: pose.q.clone(), grip: pose.grip }
     },
     foam: () => foam.shown(),
+    water: () => water.shown(),
     dispose() {
       run = null
       listeners.clear()
       foam.dispose()
+      water.dispose()
       for (const arm of Object.values(arms)) arm.hand.dispose()
       for (const geometry of geometries) geometry.dispose()
       for (const material of Object.values(materials)) material.dispose()

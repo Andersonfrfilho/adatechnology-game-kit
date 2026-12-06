@@ -40,6 +40,7 @@ export { aimHandUse, createHandUse, entersTheMouth, HAND_USE_ARM, HAND_USE_MOUTH
 export type { HandUseAction, HandUseBody, HandUseDef, HandUseEvent, HandUseKey, HandUsePlayer, HandUseSide, HandUseSurface, MirrorableKey } from './hand-use'
 export { handUseSegmentAt, handUseStrokeOf } from './hand-use-segment'
 export type { HandUseSegment } from './hand-use-segment'
+export { handUseCatchAt } from './hand-use-catch'
 export { barScale, consumableLiters, consumableMassKg, consumableOf, consumableProblems, fullConsumable, isSpent, itemFluid, remainingShare, takeDose } from './consumable'
 export type { DoseResult } from './consumable'
 export { FOAM_GONE, FOAM_RINSE_LITRES, addFoam, emptyFoam, foamLeft, rinseFoam } from './foam'

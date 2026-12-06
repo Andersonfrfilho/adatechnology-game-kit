@@ -129,5 +129,7 @@ export type FirstPersonArms = {
   joints(side: 'R' | 'L'): { shoulder: THREE_NS.Vector3; elbow: THREE_NS.Vector3; wrist: THREE_NS.Vector3 }
   /** The foam bubbles drawn now on the arms' hands and forearm (`FirstPersonArmsState.foam`). */
   foam(): Readonly<Record<BodyFoamSurface, number>>
+  /** How full the water drawn now in the arms' cupped hands is, 0..1 (`HandTargets.water` of the targets they follow). */
+  water(): number
   dispose(): void
 }

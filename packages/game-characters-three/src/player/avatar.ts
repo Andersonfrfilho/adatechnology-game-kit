@@ -27,7 +27,8 @@ import { BUILDER_MOUTH, createBestBuilder } from '../rich/best-builder'
 import { createRigAnimator } from '../rich/animator'
 import type { PoseTargets, RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
-import { createArmReach, type ReachView } from './arm-reach'
+import { ARM_REACH, createArmReach, type ReachView } from './arm-reach'
+import { createHandWater, palmFrameOf } from './hand-water'
 import { closeTrunk } from './close-trunk'
 import { createEyeClip } from './eye-clip'
 import { neckBendFor, trunkBowFor } from './gaze-nod'
@@ -274,6 +275,8 @@ export type PlayerAvatar = {
   reached(side: 'R' | 'L'): HandPose | null
   /** The foam bubbles drawn now on each surface (`AvatarUpdate.foam`). */
   foam(): Readonly<Record<BodyFoamSurface, number>>
+  /** How full the water drawn now in the cupped hands is, 0..1 (`HandTargets.water` of the last `reach`). */
+  handWater(): number
   on(type: 'event', listener: (event: AvatarEvent) => void): () => void
   dispose(): void
 }
@@ -432,9 +435,16 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     handR: sockets.R,
     handL: sockets.L,
   })
+  // the water caught in the cupped hands, on frames at the palms' middles as the reach reads the hands
+  const handWater = createHandWater(THREE, {
+    R: { hand: hands.find((hand) => hand.side < 0)!.hg, palm: palmFrameOf(THREE, 'R', ARM_REACH.palm) },
+    L: { hand: hands.find((hand) => hand.side > 0)!.hg, palm: palmFrameOf(THREE, 'L', ARM_REACH.palm) },
+  })
   const headHider = createHeadHider([rig.headG as unknown as THREE_NS.Object3D, ...(rig.neck ? [rig.neck as unknown as THREE_NS.Object3D] : [])])
   // the body's arms, from the shoulders: hidden from the eye when the view draws arms of its own (`AvatarViewOptions.arms`)
   const armsHider = createHeadHider(rig.arms.map((arm) => arm.g as unknown as THREE_NS.Object3D))
+  // the pools join the hands only while there is water, after the hider took the arms: hidden from the eye with them all the same
+  for (const pool of handWater.pools) armsHider.track(pool)
   const outfit = createOutfit(THREE, rig, root, { hiders: { head: headHider.track, arms: armsHider.track }, faceEye: BUILDER_EYE })
   // the whole body below the head: the upper body, the hips drawn on the figure itself and the legs, cut alike so they meet as one body for the eye
   const hips = (rig.fig as unknown as THREE_NS.Object3D).children.filter((child) => (child as THREE_NS.Mesh).isMesh)
@@ -1109,6 +1119,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     reached: (side) => (asked[side] ? armReach.handPose(side) : null),
     armLength: (side) => armReach.length(side),
     reach(targets, view) {
+      handWater.update(targets?.water)
       asked.R = !!targets?.R
       asked.L = !!targets?.L
       // a clip that drives the arms (a punch) keeps them; one that leaves them (`body`: a shovel's dig) lets the hands stay on the tool
@@ -1134,6 +1145,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       }
     },
     foam: () => bodyFoam.shown(),
+    handWater: () => handWater.shown(),
     on(_type, listener) {
       listeners.add(listener)
       return () => void listeners.delete(listener)
@@ -1142,6 +1154,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       run = null
       listeners.clear()
       bodyFoam.dispose()
+      handWater.dispose()
       body.traverse((object) => {
         const mesh = object as THREE_NS.Mesh
         mesh.geometry?.dispose()
