@@ -79,8 +79,8 @@ function buildAt4(kit: ModelKit, group: THREE.Group, parts: ModelParts): void {
   box(group, 0.16, 0.026, 0.05, M.dark, 0.42, 0.058, 0)
   box(group, 0.03, 0.012, 0.016, M.red, 0.47, 0.075, 0)
   parts.trigger = box(group, 0.022, 0.012, 0.018, M.rubber, 0.5, 0.074, 0)
-  box(group, 0.012, 0.07, 0.02, M.dark, 0.35, 0.09, -0.035)
-  box(group, 0.012, 0.05, 0.02, M.dark, 0.71, 0.08, -0.035)
+  // the pop-up sights, on the left of the tube: the rear aperture and the front post the eye looks along (`sightLineOf`)
+  parts.sights = [box(group, 0.012, 0.07, 0.02, M.dark, 0.35, 0.09, -0.035), box(group, 0.012, 0.05, 0.02, M.dark, 0.71, 0.08, -0.035)]
   const grip = kit.pivot(group, 0.68, -0.05, 0)
   grip.rotation.z = -0.15
   parts.grip = grip

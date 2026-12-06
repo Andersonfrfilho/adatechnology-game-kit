@@ -76,8 +76,7 @@ export type ViewHoldPlacement = {
   readonly mirror?: boolean
 }
 
-const scratch = { grip: null as THREE_NS.Vector3 | null, hip: null as THREE_NS.Vector3 | null, aimed: null as THREE_NS.Vector3 | null, tilt: null as THREE_NS.Quaternion | null, pitch: null as THREE_NS.Quaternion | null }
-const X_AXIS = { x: 1, y: 0, z: 0 } as const
+const scratch = { grip: null as THREE_NS.Vector3 | null, hip: null as THREE_NS.Vector3 | null, aimed: null as THREE_NS.Vector3 | null, tilt: null as THREE_NS.Quaternion | null, pitch: null as THREE_NS.Quaternion | null, across: null as THREE_NS.Vector3 | null }
 const ease = (k: number): number => k * k * (3 - 2 * k)
 
 /** Puts the gun in the first-person view (`VIEW_HOLD`): the hand on the camera and turned with it, the holder at the hip pose eased to the sights by `aim`, plus `offset`. */
@@ -111,13 +110,15 @@ export function placeInView(placement: ViewHoldPlacement): void {
     const at = along - hold.sights.distance
     const sight = placement.sightLine
     const lineAtEye = sight ? sight.front.y + sight.slope * (sight.front.x - at) : box.max.y
-    hip.lerp(scratch.aimed.set(0, -lineAtEye, at), k)
+    // the sights to one side of the bore (a launcher's, on the left of its tube) are brought over the eye's middle too: the model's z is the eye's x
+    hip.lerp(scratch.aimed.set(-(sight?.front.z ?? 0), -lineAtEye, at), k)
   }
   holder.position.copy(hip).add(placement.offset)
   // a line that rises toward the rear is levelled: the muzzle comes up about the eye until the front sight is on the middle of the view
   if (k > 0 && placement.sightLine && placement.sightLine.slope > 0) {
     scratch.pitch ??= new THREE.Quaternion()
-    hand.quaternion.multiply(scratch.pitch.setFromAxisAngle(new THREE.Vector3(X_AXIS.x, X_AXIS.y, X_AXIS.z), k * Math.atan(placement.sightLine.slope)))
+    scratch.across ??= new THREE.Vector3(1, 0, 0)
+    hand.quaternion.multiply(scratch.pitch.setFromAxisAngle(scratch.across, k * Math.atan(placement.sightLine.slope)))
   }
   hand.updateMatrixWorld(true)
 }

@@ -16,6 +16,12 @@ const HINGE_Y = 0.046
 const FORE_GRIP_X = 0.615
 const GRIP_X = 0.277
 const GRIP_Y = -0.052
+/** How steeply (radians) the stock's strut drops from the hinge to the butt. */
+const STOCK_DROP = 0.153
+/** The strut's front end over the hinge's axis, and its thickness. */
+const STRUT_OVER_HINGE = 0.016
+const STRUT_THICKNESS = 0.014
+const BUTT_HEIGHT = 0.12
 
 /** The short rifled barrel in its sleeve, the collar where it meets the frame, and the rounded muzzle. */
 function buildBarrel(kit: ModelKit, group: Parent, parts: ModelParts, length: number): void {
@@ -90,13 +96,19 @@ function buildGrips(kit: ModelKit, group: Parent, parts: ModelParts): void {
   cylinderY(group, 0.017, 0.016, M.metal, FORE_GRIP_X, -0.03, 0, 14)
 }
 
-/** The wire stock: the strut from the hinge on the top rail back to the flared butt plate. */
+/**
+ * The wire stock: the strut from the hinge on the top rail down and back to the flared butt plate, whose top meets the strut's end. The strut drops toward the butt (as the
+ * reference's does) so the comb is under the cheek and the whole stock under the collimator's line: aimed, the eye is on that line over the stock, never inside the butt.
+ */
 function buildStock(kit: ModelKit, group: Parent): void {
   const { M, box } = kit
   const run = HINGE_X - 0.012
-  box(group, run, 0.014, 0.028, M.metal, 0.012 + run / 2, 0.062, 0, -0.153)
-  box(group, 0.014, 0.12, 0.06, M.metal, 0.0085, 0.062, 0)
-  box(group, 0.006, 0.1, 0.05, M.rubber, 0.002, 0.062, 0)
+  const drop = Math.sin(STOCK_DROP) * run
+  const strutFront = HINGE_Y + STRUT_OVER_HINGE
+  box(group, run, STRUT_THICKNESS, 0.028, M.metal, 0.012 + run / 2, strutFront - drop / 2, 0, STOCK_DROP)
+  const buttTop = strutFront - drop + STRUT_THICKNESS / 2
+  box(group, 0.014, BUTT_HEIGHT, 0.06, M.metal, 0.0085, buttTop - BUTT_HEIGHT / 2, 0)
+  box(group, 0.006, BUTT_HEIGHT - 0.02, 0.05, M.rubber, 0.002, buttTop - BUTT_HEIGHT / 2, 0)
   box(group, 0.03, 0.034, 0.036, M.dark, HINGE_X - 0.015, HINGE_Y, 0)
 }
 
