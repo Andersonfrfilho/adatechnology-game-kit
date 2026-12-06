@@ -1,0 +1,114 @@
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
+import { buildItem } from '@adatechnology/game-items-three'
+import { wearSlotsOf } from '@adatechnology/game-items'
+
+import { createPlayerAvatar, type OutfitSlot } from '../src'
+
+/**
+ * What is worn never goes through the body or through what else is worn, for the whole catalogue: the hair stays under every head covering, the arms of every pair of
+ * glasses stay off every head, every shoe stays inside every trouser leg. Measured on the drawn triangles: a ray from the middle of the part through each point.
+ */
+
+type Avatar = ReturnType<typeof createPlayerAvatar>
+type Row = (typeof GOODS_ITEMS)[number]
+
+const HAIR = 0x2a1e16
+const HAIR_STYLES = ['short', 'bun', 'long', 'buzz', 'bald', 'afro'] as const
+/** Bodies with different heads: the drawn head width and height come from the seed, and the woman's head is smaller. */
+const HEADS = [{ seed: 4242 }, { seed: 7, fem: true }, { seed: 91 }] as const
+/** How far past a surface a point may be before it counts (m): the float error of the drawn triangles. */
+const TOLERANCE = 0.0005
+
+const covering = (slot: OutfitSlot): Row[] => GOODS_ITEMS.filter((item) => (wearSlotsOf(item as never) as readonly string[]).includes(slot))
+const modelOf = (item: Row): THREE.Object3D => buildItem(THREE, item as never).root
+/** The item as the room puts it on: its own model when it covers one part, the body's shape in its colour otherwise. */
+const wear = (avatar: Avatar, item: Row): void => {
+  const slots = wearSlotsOf(item as never) as readonly OutfitSlot[]
+  avatar.outfit.wear({ id: item.id, slots, color: 0x808080, ...(slots.length === 1 ? { model: modelOf(item) } : {}) })
+  avatar.root.updateMatrixWorld(true)
+}
+const body = (spec: Record<string, unknown>): Avatar => {
+  const avatar = createPlayerAvatar(THREE, { spec: { hair: HAIR.toString(16), ...spec } })
+  avatar.update(1 / 60, {})
+  avatar.root.updateMatrixWorld(true)
+  return avatar
+}
+const headOf = (avatar: Avatar): THREE.Object3D => (avatar.rig.headG as unknown as THREE.Object3D).children[0]!
+
+const meshesUnder = (root: THREE.Object3D): THREE.Mesh[] => {
+  const meshes: THREE.Mesh[] = []
+  root.traverse((object) => (object as THREE.Mesh).isMesh && meshes.push(object as THREE.Mesh))
+  return meshes
+}
+/** The triangles of a mesh in the space of `space`, only those of the geometry group `group` when given. */
+const trianglesOf = (mesh: THREE.Mesh, space: THREE.Object3D, group?: number): THREE.Triangle[] => {
+  const matrix = space.matrixWorld.clone().invert().multiply(mesh.matrixWorld)
+  const positions = mesh.geometry.getAttribute('position')
+  const index = mesh.geometry.index
+  const range = group === undefined ? { start: 0, count: index ? index.count : positions.count } : mesh.geometry.groups[group]!
+  const at = (corner: number): THREE.Vector3 => new THREE.Vector3().fromBufferAttribute(positions, index ? index.getX(corner) : corner).applyMatrix4(matrix)
+  const triangles: THREE.Triangle[] = []
+  for (let corner = range.start; corner + 2 < range.start + range.count; corner += 3) triangles.push(new THREE.Triangle(at(corner), at(corner + 1), at(corner + 2)))
+  return triangles
+}
+/** Every vertex of a mesh, in the space of `space`. */
+const verticesOf = (mesh: THREE.Mesh, space: THREE.Object3D): THREE.Vector3[] => {
+  const matrix = space.matrixWorld.clone().invert().multiply(mesh.matrixWorld)
+  const positions = mesh.geometry.getAttribute('position')
+  return Array.from({ length: positions.count }, (_, index) => new THREE.Vector3().fromBufferAttribute(positions, index).applyMatrix4(matrix))
+}
+/** Where a ray crosses the triangles, nearest first (a ray along a seam is nudged so the seam is not missed). */
+const crossings = (origin: THREE.Vector3, direction: THREE.Vector3, triangles: readonly THREE.Triangle[]): number[] => {
+  const cast = (along: THREE.Vector3): number[] => {
+    const ray = new THREE.Ray(origin, along.clone().normalize())
+    const hit = new THREE.Vector3()
+    return triangles.flatMap((t) => (ray.intersectTriangle(t.a, t.b, t.c, false, hit) ? [hit.distanceTo(origin)] : [])).sort((a, b) => a - b)
+  }
+  // a ray along a seam of the shell (the pole of a turned crown) may slip between its triangles: the nudged ray decides then
+  const hits = cast(direction)
+  const nudged = cast(direction.clone().normalize().add(new THREE.Vector3(1e-4, 1e-4, 1e-4)))
+  return (nudged.at(-1) ?? -Infinity) > (hits.at(-1) ?? -Infinity) ? nudged : hits
+}
+
+type Count = { readonly name: string; readonly through: number; readonly of: number; readonly deepest: number }
+const report = (counts: readonly Count[]): string =>
+  counts.filter((count) => count.through > 0).map((count) => `${count.name}: ${count.through}/${count.of}, ${(count.deepest * 1000).toFixed(1)} mm`).join('\n')
+
+/** The skin of the head (the closed meshes: skull, jaw, ears, nose), not the hair over it nor anything worn. */
+const skinOf = (avatar: Avatar): THREE.Mesh[] =>
+  meshesUnder(headOf(avatar)).filter((mesh) => mesh.parent === headOf(avatar) && (mesh.material as THREE.MeshLambertMaterial).color?.getHex() === 0xb07a52)
+
+describe('hair under a head covering (10.13)', () => {
+  it('no hair of any style comes out through any covering of the catalogue, on any head', () => {
+    const counts: Count[] = []
+    for (const head of HEADS) {
+      for (const style of HAIR_STYLES) {
+        for (const item of covering('head')) {
+          const avatar = body({ ...head, hs: style })
+          const space = headOf(avatar)
+          const hair = meshesUnder(space).filter((mesh) => mesh.parent === space && (mesh.material as THREE.MeshLambertMaterial).color?.getHex() === HAIR && mesh.geometry.type !== 'BoxGeometry')
+          const skull = skinOf(avatar).reduce((largest, mesh) => ((mesh.geometry as THREE.SphereGeometry).parameters?.radius ?? 0) > ((largest.geometry as THREE.SphereGeometry).parameters?.radius ?? 0) ? mesh : largest)
+          const centre = skull.position.clone()
+          wear(avatar, item)
+          const shell = avatar.outfit.partsOf(item.id).filter((part) => part.slot === 'head').flatMap((part) => meshesUnder(part.object)).flatMap((mesh) => trianglesOf(mesh, space))
+          let through = 0
+          let deepest = 0
+          // the hair is measured at its vertices: a pressed hair is split fine enough (3 cm) that between them it follows the covering's curve
+          const points = hair.flatMap((mesh) => verticesOf(mesh, space))
+          for (const point of points) {
+            const out = point.clone().sub(centre)
+            const outer = crossings(centre, out, shell).at(-1)
+            if (outer === undefined || out.length() <= outer + TOLERANCE) continue
+            through++
+            deepest = Math.max(deepest, out.length() - outer)
+          }
+          counts.push({ name: `${style} under ${item.id} (seed ${head.seed})`, through, of: points.length, deepest })
+        }
+      }
+    }
+    expect(counts.length).toBe(HEADS.length * HAIR_STYLES.length * covering('head').length)
+    expect(report(counts), 'hair points outside the covering').toBe('')
+  })
+})

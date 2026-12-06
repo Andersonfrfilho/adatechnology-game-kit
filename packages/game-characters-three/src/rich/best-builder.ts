@@ -22,6 +22,10 @@ type Outfit = { cloth?: number; pants?: number; vest?: number; stripes?: number;
 /** The mouth in the head's own frame (the builder's: the zombie's open mouth and the lips of a living face sit here), where food and drink are taken to. */
 export const BUILDER_MOUTH = [0, 1.69, 0.143] as const
 
+/** The meshes drawn as hair on the scalp (a covering worn later tucks them under it); kept off the scene graph so the drawn bodies stay byte for byte. */
+const HAIR = new WeakSet<THREE_NS.Object3D>()
+export const isHairMesh = (object: THREE_NS.Object3D): boolean => HAIR.has(object)
+
 export type BestLegRig = { g: THREE_NS.Group; kn: THREE_NS.Group; s: number; base: number; kBase: number; lost: boolean | undefined }
 export type BestArmRig = { g: THREE_NS.Group; el: THREE_NS.Group; s: number; base: number; eBase: number }
 export type BestRig = {
@@ -244,16 +248,16 @@ export const createBestBuilder = (host: Three, { types, random = Math.random }: 
       if(!covered&&V.cap){const c=M(V.capC);const o=add(Hd,capGeo(.182),c,0,1.84,0);o.scale.set(1,.78,1.02);add(Hd,geoBox(.28,.022,.17),c,0,1.85,.2,.12,0,0);covered=true}
       const hc=M(hairC);
       if(!cut.blown&&!(d===3&&VR()<.6)){
-        const hairCap=(r: number,len: number,tilt: number)=>{const o=add(Hd,capGeo(r+.008,len),hc,0,1.8,-.004);o.scale.set(.97*V.hx,1.15*V.hy,1.04);o.rotation.x=tilt;return o};
-        const backBand=(t0: number,tl: number)=>{const o=add(Hd,SPH(.172,20,8,PI*.85,PI*1.3,t0,tl),hc,0,1.8,0);o.scale.set(.97*V.hx,1.1*V.hy,1.04);return o};
+        const hairCap=(r: number,len: number,tilt: number)=>{const o=add(Hd,capGeo(r+.008,len),hc,0,1.8,-.004);o.scale.set(.97*V.hx,1.15*V.hy,1.04);o.rotation.x=tilt;HAIR.add(o);return o};
+        const backBand=(t0: number,tl: number)=>{const o=add(Hd,SPH(.172,20,8,PI*.85,PI*1.3,t0,tl),hc,0,1.8,0);o.scale.set(.97*V.hx,1.1*V.hy,1.04);HAIR.add(o);return o};
         const hs=V.hair;
         if(!covered&&(hs==="short"||hs==="bun"||hs==="long"))hairCap(.174,PI/2,-.38);
         if(hs==="short"||hs==="bun"||hs==="long")backBand(PI*.45,PI*.22);
-        if(!covered&&hs==="bun")ball(Hd,.085,hc,0,1.92,-.15);
-        if(hs==="long"){const l=add(Hd,CYL(.15,.12,.42,16,1,false,PI*.6,PI*.8),hc,0,1.66,-.02);l.scale.set(1.05,1,1.1)}
+        if(!covered&&hs==="bun")HAIR.add(ball(Hd,.085,hc,0,1.92,-.15));
+        if(hs==="long"){const l=add(Hd,CYL(.15,.12,.42,16,1,false,PI*.6,PI*.8),hc,0,1.66,-.02);l.scale.set(1.05,1,1.1);HAIR.add(l)}
         if(!covered&&hs==="buzz")hairCap(.17,PI*.45,-.32);
         if(hs==="bald")backBand(PI*.42,PI*.2);
-        if(!covered&&hs==="afro"){const a=add(Hd,SPH(.23,16,12,0,PI*2,0,PI*.62),hc,0,1.93,-.08);a.scale.set(1.08,.85,.95)} // não cobre os olhos
+        if(!covered&&hs==="afro"){const a=add(Hd,SPH(.23,16,12,0,PI*2,0,PI*.62),hc,0,1.93,-.08);a.scale.set(1.08,.85,.95);HAIR.add(a)} // não cobre os olhos
       }
       if(V.beard){const b=add(Hd,SPH(.128,16,12),hc,0,1.7,.035);b.scale.set(1.02*V.jaw,.78,1)}
       if(V.glasses){add(Hd,geoBox(.27,.012,.015),M(0x1a1a1a),0,1.84,.175);[-1,1].forEach(s=>{add(Hd,geoBox(.09,.055,.012),new THREE.MeshLambertMaterial({color:0x8fb0c0,transparent:true,opacity:.3}),s*.06,1.817,.18);add(Hd,geoBox(.012,.012,.17),M(0x1a1a1a),s*.15,1.83,.09)})}

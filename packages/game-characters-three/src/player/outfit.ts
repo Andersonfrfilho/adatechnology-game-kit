@@ -11,6 +11,7 @@ import { fitBag, fitGlasses, fitGlove, fitHat, fitShoe } from './outfit-fit'
 import { genericBag, genericGlasses, genericGlove, genericHat } from './outfit-generic'
 import { isShoe, measureBody, meshesOf, node, type BodyMeasure } from './outfit-measure'
 import { OVER_OFFSET, shellOf, shortSleeveKeep } from './outfit-shell'
+import { tuckHair } from './outfit-tuck'
 
 export type OutfitSlot = 'torso' | 'arms' | 'legs' | 'feet' | 'head' | 'eyes' | 'hands' | 'back'
 
@@ -73,6 +74,12 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
   const garments = new Map<string, Garment>()
   const owned = new Map<string, THREE_NS.Material>()
   const order: string[] = []
+  /** What undoes a fit when the item comes off: the hair a covering pressed. */
+  const undos = new Map<string, () => void>()
+  const undoOnTakeOff = (id: string, undo: () => void): void => {
+    const earlier = undos.get(id)
+    undos.set(id, earlier ? () => (earlier(), undo()) : undo)
+  }
 
   const add = (id: string, slot: OutfitSlot, parent: THREE_NS.Object3D, object: THREE_NS.Object3D): void => {
     object.name = `outfit_${id}_${slot}`
@@ -132,7 +139,10 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
     const socket = measure.headOwner.children.find((child) => child.name === 'eye')
     const eye = options.faceEye ? new THREE.Vector3(...options.faceEye) : socket ? socket.position : measure.head.getCenter(new THREE.Vector3())
     if (garment.slots.includes('head')) {
-      for (const part of single ? [fitHat(THREE, model, measure.head, { lift: 0.012, rim: eye.y + BROW })] : genericHat(THREE, measure.head, material)) add(id, 'head', measure.headOwner, part)
+      const cover = single ? [fitHat(THREE, model, measure.head, { lift: 0.012, rim: eye.y + BROW })] : genericHat(THREE, measure.head, material)
+      for (const part of cover) add(id, 'head', measure.headOwner, part)
+      measure.headOwner.updateWorldMatrix(true, true)
+      undoOnTakeOff(id, tuckHair(THREE, { hair: measure.hair, cover, space: measure.headOwner, centre: measure.headCentre }))
     }
     if (garment.slots.includes('eyes')) {
       for (const part of single ? [fitGlasses(THREE, model, eye, { spread: EYE_SPREAD, frontOffset: 0.02 })] : genericGlasses(THREE, eye, material)) add(id, 'eyes', measure.headOwner, part)
@@ -169,6 +179,8 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
 
   const takeOff = (id: string): boolean => {
     if (!garments.has(id)) return false
+    undos.get(id)?.()
+    undos.delete(id)
     for (const { part, parent } of builds.get(id) ?? []) parent.remove(part.object)
     for (const shoe of hidden.get(id) ?? []) shoe.visible = true
     owned.get(id)?.dispose()
