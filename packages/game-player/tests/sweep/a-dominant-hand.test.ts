@@ -16,7 +16,7 @@ const mirrorPlan = (plan: HandsPlan): HandsPlan => ({
 const WEAPONS: readonly (HandWeapon | null)[] = [
   null,
   { id: 'pistol', hands: 1, slot: 'holster' },
-  { id: 'rifle', hands: 2, slot: 'sling' },
+  { id: 'rifle', hands: 2, slot: 'sling', sling: true },
 ]
 
 describe('grupo A: o plano das mãos segue a mão dominante do jogador', () => {

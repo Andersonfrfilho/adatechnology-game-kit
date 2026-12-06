@@ -11,7 +11,10 @@ const SHOULDERS = { R: [-0.2, 1.4, 0], L: [0.2, 1.4, 0] } as const
 const BOTTLE: HandPose = { position: [0.25, 0.9, -0.6], quaternion: [0, 0, 0, 1] }
 const GUN_HAND: HandPose = { position: [-0.15, 1.25, -0.45], quaternion: [0, 0, 0, 1] }
 
-const setup = (start: { R: string; L?: string | null }, slots: readonly string[]) => {
+/** The sling accessory: a long gun hangs by it only when it is fitted (spec 025 A4). */
+const SLING = [{ id: 'sling', mount: 'sling' as const }]
+
+const setup = (start: { R: string; L?: string | null }, slots: readonly string[], fitted: readonly { readonly id: string; readonly mount: 'sling' }[] = SLING) => {
   const hands = { R: start.R, L: start.L ?? null }
   const reports: HeldHandsReport[] = []
   const placed: string[] = []
@@ -19,13 +22,14 @@ const setup = (start: { R: string; L?: string | null }, slots: readonly string[]
   const held = createHeldHands<{ readonly weaponId: string }>({
     arsenal: createArsenal(),
     loadout,
-    catalog: [{ id: 'item_glock', name: 'Glock', weapon: 'glock_17' }],
+    catalog: [{ id: 'item_glock', name: 'Glock', weapon: 'glock_17' }, { id: 'item_ak', name: 'AK-12', weapon: 'ak_12' }],
     inHand: () => hands,
     equip: (hand, weapon) => {
       if (hand === 'R') hands.R = weapon ?? 'hand'
       else hands.L = weapon
     },
     handPose: (hand) => (hand === 'R' && hands.R !== 'hand' ? GUN_HAND : null),
+    fitted: () => fitted,
     carried: { get: () => null, set: () => undefined, putDown: () => undefined },
     place: (entry) => placed.push(entry.itemId),
     report: (event) => reports.push(event),
@@ -147,6 +151,41 @@ describe('the long gun brings its own sling', () => {
     const { held, reports, take } = setup({ R: 'ak_12' }, ['hip', 'back'])
     held.begin({ massKg: 0.6, size: take.size }, take)
     expect(reports[0]).toMatchObject({ type: 'sling', slot: 'sling' })
+  })
+})
+
+describe('the stow key (spec 025 A4): a long gun with its sling across the back, one without it to the floor', () => {
+  it('with a sling fitted the rifle is slung across the back, seen from the hand, and stays there until drawn', () => {
+    const { held, hands, reports, frame } = setup({ R: 'ak_12' }, ['hip', 'belt', 'sling'])
+    expect(held.stow()).toBe(true)
+    expect(reports[0]).toMatchObject({ type: 'sling', weapon: 'ak_12', slot: 'back', from: GUN_HAND, seconds: HANDS_TIMING.sling })
+    expect(holsterEventOf(reports[0]!)).toMatchObject({ type: 'holster', slot: 'back', on: true })
+    frame(2)
+    expect(hands.R).toBe('hand')
+    expect(held.away).toEqual(['ak_12'])
+  })
+
+  it('with no sling fitted the rifle is tossed and lands on the floor as its world item', () => {
+    const { held, reports, placed, frame } = setup({ R: 'ak_12' }, ['hip', 'belt', 'sling'], [])
+    expect(held.stow()).toBe(true)
+    expect(reports[0]).toMatchObject({ type: 'toss', weapon: 'ak_12' })
+    frame(HANDS_TIMING.drop + 0.02)
+    expect(reports.find((report) => report.type === 'drop')).toMatchObject({ fell: true })
+    expect(held.away).toEqual([])
+    expect(placed).toEqual(['item_ak'])
+  })
+
+  it('clearing the room takes the slung gun off the body: its place is free for the next gun', () => {
+    const { held, hands, reports, frame } = setup({ R: 'ak_12' }, ['hip', 'belt', 'sling'])
+    held.stow()
+    frame(1)
+    held.clear()
+    expect(held.away).toEqual([])
+    expect(reports.at(-1)).toMatchObject({ type: 'gone', weapon: 'ak_12', slot: 'back' })
+    expect(holsterEventOf(reports.at(-1)!)).toMatchObject({ type: 'holster', weapon: 'ak_12', slot: 'back', on: false })
+    hands.R = 'colt_m4a1'
+    held.stow()
+    expect(reports.at(-1)).toMatchObject({ type: 'sling', weapon: 'colt_m4a1', slot: 'back' })
   })
 })
 

@@ -513,7 +513,15 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
       const worldEffects = createWorldEffects({ arsenal })
       // the weapons put away on the body while the hands do something else (`holster` events), where the host's body keeps them
       const bodySlot = lent.bodySlot?.bind(lent)
-      const holstered = bodySlot ? createHolsteredWeapons({ THREE: lent.THREE as typeof THREE_NS, scene: lent.scene as THREE_NS.Scene, arsenal, ...(options.items ? { items: options.items } : {}), bodySlot, holdFrame: () => lent.holdFrame?.('R') ?? null }) : null
+      // the eye's pose while it is the body's (first person), refilled each time it is read
+      const eye = { position: [0, 0, 0] as [number, number, number], quaternion: [0, 0, 0, 1] as [number, number, number, number] }
+      const eyeOfBody = (): typeof eye | null => {
+        if (lent.player().cameraMode !== 'first') return null
+        camera.position.toArray(eye.position)
+        camera.quaternion.toArray(eye.quaternion)
+        return eye
+      }
+      const holstered = bodySlot ? createHolsteredWeapons({ THREE: lent.THREE as typeof THREE_NS, scene: lent.scene as THREE_NS.Scene, arsenal, ...(options.items ? { items: options.items } : {}), bodySlot, holdFrame: () => lent.holdFrame?.('R') ?? null, eye: eyeOfBody }) : null
       const offEvents = lent.on((event) => {
         worldEffects.handle(event, lent.effects)
         if (event.type === 'holster') {

@@ -7,7 +7,7 @@ const kinds = (steps: readonly TakeStep[]): string[] => steps.map((step) => step
 
 describe('taking a thing in steps one can see', () => {
   it('a rifle swings onto its sling before the hand reaches, closes and lifts', () => {
-    const plan = planHands({ hands: 1, weapons: { R: { id: 'm4a1', hands: 2, slot: 'sling' } }, slots: ['hip', 'sling'] })
+    const plan = planHands({ hands: 1, weapons: { R: { id: 'm4a1', hands: 2, slot: 'sling', sling: true } }, slots: ['hip', 'sling'] })
     const sequence = planTakeSequence(plan)
     expect(kinds(sequence.steps)).toEqual(['sling', 'reach', 'close', 'lift'])
     expect(sequence.steps[0]?.move?.weapon).toBe('m4a1')
@@ -27,7 +27,7 @@ describe('taking a thing in steps one can see', () => {
   })
 
   it('the timeline reports each step once, in order, whatever the frame length', () => {
-    const plan = planHands({ hands: 1, weapons: { R: { id: 'm4a1', hands: 2, slot: 'sling' } }, slots: ['sling'] })
+    const plan = planHands({ hands: 1, weapons: { R: { id: 'm4a1', hands: 2, slot: 'sling', sling: true } }, slots: ['sling'] })
     const timeline = createTakeTimeline(planTakeSequence(plan))
     const started: string[] = []
     const ended: string[] = []
