@@ -9,8 +9,12 @@ export const SUSTAINED_SMOKE_EFFECT = 'volumetric_smoke'
 const RADIUS_PER_SIZE = 0.5
 /** Puffs of smoke per second at full intensity. */
 const SMOKE_RATE = 1.2
-/** Grey of a household fire's smoke (`0xRRGGBB`): the SDK's default is soot black, the smoke of a burning part. */
-const DEFAULT_SMOKE_COLOR = 0x9a958f
+/** What makes a smoke: water boiling off (a radiator, a kettle), oil burning (a hurt engine), or a fire (wood, fuel, a burning part). */
+export const SmokeCause = { STEAM: 'steam', OIL: 'oil', FIRE: 'fire' } as const
+export type SmokeCause = (typeof SmokeCause)[keyof typeof SmokeCause]
+
+/** The colour of a smoke by its cause (`0xRRGGBB`), one table for every package that lights a smoke: steam white, oil black, a fire's smoke dark grey. */
+export const SMOKE_COLOR_OF_CAUSE: Readonly<Record<SmokeCause, number>> = { [SmokeCause.STEAM]: 0xe2e6e8, [SmokeCause.OIL]: 0x1b1b1c, [SmokeCause.FIRE]: 0x55595c }
 /** Radius of the plume of smoke, per metre of the source's size, against the radius of the SDK's smallest puff (0.6 m) and what each metre of the fire's radius adds. */
 const PLUME_PER_SIZE = 0.8
 const PUFF_BASE = 0.6
@@ -39,7 +43,9 @@ export interface SustainedSource {
   readonly size: number
   /** 0 to 1: how hard it smokes. */
   readonly intensity: number
-  /** Smoke only: the colour of the puffs, `0xRRGGBB` (default: the household's grey). */
+  /** What makes the smoke (default a fire): its colour is `SMOKE_COLOR_OF_CAUSE` of it, for the plume and for a fire's own smoke. */
+  readonly smokeCause?: SmokeCause
+  /** The colour of the puffs, `0xRRGGBB`, when it is none of the causes' (default: the colour of `smokeCause`). */
   readonly smokeColor?: number
   /** Fire only: puffs of smoke a second the flames give off themselves, with the SDK's soot (default 0: a smoke source of its own gives it). */
   readonly ownSmoke?: number
@@ -112,10 +118,11 @@ export class SustainedFires {
     const size = source.size > 0 ? source.size : FALLBACK_SIZE
     const radius = size * RADIUS_PER_SIZE
     const life = source.life ?? CEILING_SECONDS
-    if (source.kind === 'fire') return { radius, life, smoke: source.ownSmoke ?? 0 }
+    const smokeColor = source.smokeColor ?? SMOKE_COLOR_OF_CAUSE[source.smokeCause ?? SmokeCause.FIRE]
+    if (source.kind === 'fire') return { radius, life, smoke: source.ownSmoke ?? 0, smokeColor }
     // the household's smoke emitter gives the smoke: the fire it burns from gives none of its own
     const plume = ((PLUME_PER_SIZE * size) / (PUFF_BASE + PUFF_PER_RADIUS * radius)) * (source.smokeScale ?? 1)
-    return { radius, life, smoke: SMOKE_RATE * Math.min(1, source.intensity), smokeScale: plume, smokeHeat: 0, smokeColor: source.smokeColor ?? DEFAULT_SMOKE_COLOR }
+    return { radius, life, smoke: SMOKE_RATE * Math.min(1, source.intensity), smokeScale: plume, smokeHeat: 0, smokeColor }
   }
 
   private changed(fire: Lit, source: SustainedSource): boolean {

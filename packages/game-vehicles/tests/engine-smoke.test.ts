@@ -34,11 +34,12 @@ const shootEngine = (d: ReturnType<typeof routedCar>['d'], energy: number): void
 }
 
 describe('engine-bay smoke plume', () => {
-  it('colours the puff by its cause: steam white, oil light grey, black only for a fire', () => {
+  it('colours the puff by its cause: steam white, oil black, a fire\'s smoke dark grey', () => {
     const luminance = (hex: number): number => ((hex >> 16) & 255) * 0.3 + ((hex >> 8) & 255) * 0.59 + (hex & 255) * 0.11
     expect(luminance(SMOKE_LOOKS.steam.color)).toBeGreaterThan(200)
-    expect(luminance(SMOKE_LOOKS.oil.color)).toBeGreaterThan(150)
-    expect(luminance(SMOKE_LOOKS.fire.color)).toBeLessThan(60)
+    expect(luminance(SMOKE_LOOKS.oil.color)).toBeLessThan(40)
+    expect(luminance(SMOKE_LOOKS.fire.color)).toBeGreaterThan(50)
+    expect(luminance(SMOKE_LOOKS.fire.color)).toBeLessThan(115)
     for (const cause of Object.values(SmokeCause)) expect(SMOKE_LOOKS[cause].alpha).toBeLessThan(0.5)
   })
 
