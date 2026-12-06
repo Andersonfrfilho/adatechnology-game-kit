@@ -5,6 +5,7 @@
  */
 import type * as THREE_NS from 'three'
 import type { HostSeatHolder, HostSeating, ItemSeat, Vec3 } from '@adatechnology/game-contracts'
+import type { WayState } from './item-leaves'
 import type { Player } from './player'
 import { SEATED_BOOM_PITCH, SEAT_LOOK, SEAT_SECONDS, STAND_KEYS, ease, lerpAngle, lerpVec } from './seat-motion'
 
@@ -48,6 +49,11 @@ export type SeatingOptions = {
   find(objectId: string): SeatHolder | null
   /** Height of the ground at a point, where the player stands when getting up. */
   groundAt(x: number, z: number): number
+  /**
+   * The leaf of the object that closes the way from a seat's entry to the seat (the door of a sauna), opened by the hand: answers whether it is open enough to go
+   * through yet, or null when nothing closes the way. The body waits on its feet until it is open, then goes in.
+   */
+  openWay?(objectId: string, from: Vec3, to: Vec3): (() => WayState) | null
   onSit?(seat: RoomSeat): void
   onStand?(seat: RoomSeat): void
   /** The room draws a body that sits by its pose: the eye is the body's, the player's own stays at standing height over the floor. */
@@ -97,6 +103,8 @@ type Phase = {
   /** The floor under the seat, where a body's feet stay. */
   floor: number
   onStand?: () => void
+  /** The leaf on the way in is not open yet: the body waits on its feet until it is (`SeatingOptions.openWay`). */
+  door?: () => WayState
 }
 
 export function createSeating(o: SeatingOptions): Seating {
@@ -156,11 +164,20 @@ export function createSeating(o: SeatingOptions): Seating {
     // a seat faces the front of its item (+z); the view looks down -z at yaw 0
     current = { objectId: holder.objectId, seatId: seat.id, pose: seat.pose, hips: toWorld(holder.root, seat.pos), facing: yawOf(holder.root) + seat.ry + Math.PI }
     const entry = seat.entry ? toWorld(holder.root, seat.entry) : undefined
-    phase = { kind: 'in', seconds: 0, end: [player.x, player.feet + STANDING_EYE, player.z], ...(entry ? { via: [entry[0], player.feet + STANDING_EYE, entry[2]] as Vec3 } : {}), fromYaw: player.yaw, fromPitch: player.pitch, floor: player.feet, ...(onStand ? { onStand } : {}) }
+    const door = entry ? o.openWay?.(holder.objectId, entry, current.hips) : null
+    phase = { kind: 'in', seconds: 0, end: [player.x, player.feet + STANDING_EYE, player.z], ...(entry ? { via: [entry[0], player.feet + STANDING_EYE, entry[2]] as Vec3 } : {}), fromYaw: player.yaw, fromPitch: player.pitch, floor: player.feet, ...(onStand ? { onStand } : {}), ...(door ? { door } : {}) }
     if (holder.root !== o.find(holder.objectId)?.root) handed.set(holder.objectId, holder)
-    hold()
+    if (!door) hold()
     o.onSit?.(current)
     return current
+  }
+  /** The leaf on the way in is open: the body goes in from where the hand left it. */
+  const throughDoor = (p: Phase): void => {
+    delete p.door
+    p.end = [player.x, player.feet + STANDING_EYE, player.z]
+    p.fromYaw = player.yaw
+    p.fromPitch = player.pitch
+    hold()
   }
   /** A seat that moves (the seat of a vehicle driven) takes the seated body with it: the hips, the facing, the floor under the feet and the view turn with the holder. */
   const follow = (): void => {
@@ -227,6 +244,11 @@ export function createSeating(o: SeatingOptions): Seating {
         dropOff()
         return
       }
+      const way = phase.door?.()
+      if (way === 'opening') return
+      // the hand let go and the leaf did not open (in the way, locked): the body stays on its feet, outside
+      if (way === 'shut') return dropOff()
+      if (way === 'open') throughDoor(phase)
       phase.seconds += dt
       const k = ease(phase.seconds / SEAT_SECONDS[current.pose])
       if (phase.kind === 'in') {

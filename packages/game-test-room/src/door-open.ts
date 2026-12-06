@@ -48,7 +48,8 @@ const APPROACH_SPEED = 3
 const FLOOR_GAP = 0.03
 
 /** A leaf an item can open: the part, and the clip that opens it (the pose at the end of the clip is the leaf open). */
-export type RoomLeaf = { readonly part: string; readonly clip: AnimationClipSpec }
+/** A leaf the hand opens: the part the hand takes (its front), the clip that opens it, and every part that clip moves with it (a drawer is its front, its pull and its box). */
+export type RoomLeaf = { readonly part: string; readonly clip: AnimationClipSpec; readonly parts?: readonly string[] }
 
 export type RoomDoorOptions = {
   readonly THREE: typeof THREE_NS
@@ -148,6 +149,8 @@ type Using = {
 type PushStand = { readonly goalAt: THREE_NS.Vector3 | null }
 
 const key = (objectId: string, part: string): string => `${objectId}\0${part}`
+/** Whether a part is of a leaf: the part the hand takes or one its clip moves with it. */
+const isOf = (leaf: RoomLeaf, part: string): boolean => leaf.part === part || (leaf.parts?.includes(part) ?? false)
 
 /** Whether a clip slides its part (a drawer) rather than turning it. */
 const slides = (clip: AnimationClipSpec, part: string): boolean => {
@@ -301,7 +304,7 @@ export function createRoomDoors(options: RoomDoorOptions): RoomDoors {
   const leafAt = (objectId: string, part: string, point: Vec3): RoomLeaf | null => {
     const leaves = options.leaves(objectId)
     if (leaves.length === 0) return null
-    const exact = leaves.find((l) => l.part === part)
+    const exact = leaves.find((l) => isOf(l, part))
     if (exact) return exact
     // the ray found the handle, a pane or the frame next to the leaf: the closest leaf to the point, if it is close enough;
     // looking into what an open leaf opened (the shelves of an open fridge), the closest open leaf
@@ -528,10 +531,10 @@ export function createRoomDoors(options: RoomDoorOptions): RoomDoors {
     },
     useLeaf(objectId, part) {
       const leaves = options.leaves(objectId)
-      const leaf = part === undefined ? leaves[0] : leaves.find((l) => l.part === part)
+      const leaf = part === undefined ? leaves[0] : leaves.find((l) => isOf(l, part))
       return leaf ? start(objectId, leaf, null) : false
     },
-    opening: openingOf,
+    opening: (objectId, part) => openingOf(objectId, options.leaves(objectId).find((l) => isOf(l, part))?.part ?? part),
     step(dt) {
       const r = reaching
       if (r) {
