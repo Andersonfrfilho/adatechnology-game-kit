@@ -2,6 +2,7 @@ import type { Rgb } from '../color'
 import { SMOKE_COLORS } from '../constants'
 import type { VfxCore } from '../core'
 import { OrderedPool } from '../pool'
+import type { PuffInit } from '../pools/puffs'
 import type { RandomStream } from '../random'
 import { addPuff, addSpark } from '../spawn'
 import type { FireBody, Follow } from '../types'
@@ -99,6 +100,10 @@ const heightOf = (fire: Fire): number => (fire.h > 0 ? fire.rng.next() * fire.h 
 
 const isBody = (follow: Follow | FireBody): follow is FireBody => 'radius' in follow && 'height' in follow
 
+/** The numbers of one flame and of one puff of smoke, filled in place for every puff a fire gives off: a burning fire makes nothing per frame (`spawnPuff` copies them). */
+const FLAME: PuffInit = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0.1, s1: 0, sg: -0.08, life: 0, h0: 0, hl: 0, drag: 1.5, buoy: 3.2, color: SMOKE_COLORS.black, kind: 0, wind: 0.4, source: undefined }
+const SMOKE: PuffInit = { x: 0, y: 0, z: 0, vy: 0, s0: 0, s1: 0, sg: 0, life: 0, h0: 0, hl: 0, drag: 0.6, buoy: 0.55, color: SMOKE_COLORS.black, kind: 0, source: undefined }
+
 function emitFlames(core: VfxCore, fire: Fire, radius: number, dt: number): void {
   const random = fire.rng
   fire.acc += dt * fire.rate * (0.5 + radius * 0.9) * (1 + fire.h * FLAMES_PER_HEIGHT) * fire.fade * core.clock.lod
@@ -106,13 +111,20 @@ function emitFlames(core: VfxCore, fire: Fire, radius: number, dt: number): void
     fire.acc -= 1
     const angle = random.next() * Math.PI * 2
     const distance = Math.sqrt(random.next()) * radius
-    addPuff(core, random, {
-      x: fire.x + Math.cos(angle) * distance, y: fire.y + 0.05 + heightOf(fire), z: fire.z + Math.sin(angle) * distance,
-      vx: random.between(-0.2, 0.2), vy: random.between(0.6, 1.4), vz: random.between(-0.2, 0.2),
-      s0: 0.1, s1: random.between(0.28, 0.46) * (0.8 + Math.min(radius, 3) * 0.22), sg: -0.08,
-      life: random.between(0.45, 0.85), h0: random.between(1, 1.25), hl: random.between(0.35, 0.6),
-      drag: 1.5, buoy: 3.2, color: fire.color, kind: 0, wind: 0.4, source: fire.source,
-    })
+    // drawn in the order the Lab wrote the flame's numbers, so the stream gives each the same number it did
+    FLAME.x = fire.x + Math.cos(angle) * distance
+    FLAME.y = fire.y + 0.05 + heightOf(fire)
+    FLAME.z = fire.z + Math.sin(angle) * distance
+    FLAME.vx = random.between(-0.2, 0.2)
+    FLAME.vy = random.between(0.6, 1.4)
+    FLAME.vz = random.between(-0.2, 0.2)
+    FLAME.s1 = random.between(0.28, 0.46) * (0.8 + Math.min(radius, 3) * 0.22)
+    FLAME.life = random.between(0.45, 0.85)
+    FLAME.h0 = random.between(1, 1.25)
+    FLAME.hl = random.between(0.35, 0.6)
+    FLAME.color = fire.color
+    FLAME.source = fire.source
+    addPuff(core, random, FLAME)
   }
 }
 
@@ -121,11 +133,19 @@ function emitSmoke(core: VfxCore, fire: Fire, radius: number, dt: number): void 
   fire.smokeAcc += dt * fire.smoke * (1 + radius * 0.8) * (1 + fire.h * SMOKE_PER_HEIGHT) * fire.fade * core.clock.lod
   while (fire.smokeAcc >= 1 && core.layers.smoke) {
     fire.smokeAcc -= 1
-    addPuff(core, random, {
-      x: fire.x + random.between(-radius, radius) * 0.5, y: fire.y + fire.h + SMOKE_RISE_ABOVE_FIRE + radius * SMOKE_RISE_PER_RADIUS, z: fire.z + random.between(-radius, radius) * 0.5,
-      vy: random.between(0.8, 1.5), s0: 0.25 * fire.smokeScale, s1: (0.6 + Math.min(radius, 2) * 0.3) * fire.smokeScale, sg: 0.3 * fire.smokeScale, life: random.between(4, 6.5),
-      h0: fire.smokeHeat, hl: fire.smokeHeat, drag: 0.6, buoy: 0.55, color: fire.color, kind: 0, source: fire.source,
-    })
+    SMOKE.x = fire.x + random.between(-radius, radius) * 0.5
+    SMOKE.y = fire.y + fire.h + SMOKE_RISE_ABOVE_FIRE + radius * SMOKE_RISE_PER_RADIUS
+    SMOKE.z = fire.z + random.between(-radius, radius) * 0.5
+    SMOKE.vy = random.between(0.8, 1.5)
+    SMOKE.s0 = 0.25 * fire.smokeScale
+    SMOKE.s1 = (0.6 + Math.min(radius, 2) * 0.3) * fire.smokeScale
+    SMOKE.sg = 0.3 * fire.smokeScale
+    SMOKE.life = random.between(4, 6.5)
+    SMOKE.h0 = fire.smokeHeat
+    SMOKE.hl = fire.smokeHeat
+    SMOKE.color = fire.color
+    SMOKE.source = fire.source
+    addPuff(core, random, SMOKE)
   }
 }
 
