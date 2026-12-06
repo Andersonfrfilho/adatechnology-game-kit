@@ -416,7 +416,7 @@ export function createItemsTestModule(options: ItemsTestModuleOptions): ItemsTes
     ...usesOf(def),
     ...washOf(def),
     // a cup, a bottle, a jar stands on its base and the hand carries it so (docs/checklist-ajustes.md §0 grupo B)
-    ...(standsUpright({ shape: shapeOf(drawable(def)), ...(itemFluid(def) ? { fluid: itemFluid(def) } : {}) }) ? { upright: true } : {}),
+    ...(standsUpright({ shape: shapeOf(drawable(def)), size: def.size, ...(itemFluid(def) ? { fluid: itemFluid(def) } : {}) }) ? { upright: true } : {}),
     catalogId: def.id,
     // what the item spends at each use (detergent, soap): the room takes its doses and shows what is left
     ...(def.consumable ? { consumable: def.consumable } : {}),

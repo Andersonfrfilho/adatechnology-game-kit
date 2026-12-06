@@ -79,7 +79,8 @@ describe('a vista da mordida em primeira pessoa: o queijo à vista, a mão sem e
         const points = verticesOf(cheese.root)
         const inView = points.filter((point) => {
           const ndc = point.clone().project(camera)
-          return Math.abs(ndc.x) < 1 && Math.abs(ndc.y) < 1 && ndc.z < 1
+          // between the near and the far planes: a point nearer the eye than the near plane is clipped, not drawn
+          return Math.abs(ndc.x) < 1 && Math.abs(ndc.y) < 1 && Math.abs(ndc.z) < 1
         })
         const eye = camera.getWorldPosition(new THREE.Vector3())
         const hidden = inView.filter((point) => {
@@ -87,7 +88,7 @@ describe('a vista da mordida em primeira pessoa: o queijo à vista, a mão sem e
           ray.far = eye.distanceTo(point) - 0.002
           return ray.intersectObject(hand, true).length > 0
         })
-        const onScreen = verticesOf(hand).map((point) => point.clone().project(camera)).filter((point) => point.z < 1)
+        const onScreen = verticesOf(hand).map((point) => point.clone().project(camera)).filter((point) => Math.abs(point.z) < 1)
         const xs = onScreen.map((point) => Math.max(-1, Math.min(1, point.x)))
         const ys = onScreen.map((point) => Math.max(-1, Math.min(1, point.y)))
         const screen = onScreen.length > 0 ? ((Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys))) / 4 : 0

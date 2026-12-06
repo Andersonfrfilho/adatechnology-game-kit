@@ -15,7 +15,9 @@ const UPRIGHT_SHAPES = new Set(['bottle', 'can', 'cup', 'jar', 'dish'])
 const MAX_TILT = (30 * Math.PI) / 180
 
 type GoodsRow = (typeof GOODS_ITEMS)[number] & { readonly shape?: string; readonly fluid?: unknown }
-const upright = (GOODS_ITEMS as readonly GoodsRow[]).filter((item) => item.fluid !== undefined || UPRIGHT_SHAPES.has(item.shape ?? ''))
+/** Seco e muito mais comprido que alto (uma raiz, um peixe, uma barra desenhados como lata) fica deitado; o prato fica sempre de face. */
+const liesOnItsSide = (item: GoodsRow): boolean => item.shape !== 'dish' && Math.max(item.size[0] ?? 0, item.size[2] ?? 0) > 2 * (item.size[1] ?? 0)
+const upright = (GOODS_ITEMS as readonly GoodsRow[]).filter((item) => item.fluid !== undefined || (UPRIGHT_SHAPES.has(item.shape ?? '') && !liesOnItsSide(item)))
 
 describe('grupo B: item de pé é carregado de pé', () => {
   for (const hand of ['R', 'L'] as const) {

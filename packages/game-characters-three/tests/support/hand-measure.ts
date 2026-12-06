@@ -1,7 +1,8 @@
 /** The real body in the real room and the measures of a hand on what it holds (hand-grip-real-room and the grip sweeps). */
 import { defaultCharacterClips } from '@adatechnology/game-kit-defaults'
 import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
-import { buildItem } from '@adatechnology/game-items-three'
+import { itemFluid, standsUpright } from '@adatechnology/game-items'
+import { buildItem, shapeOf } from '@adatechnology/game-items-three'
 import type { DrawableItem } from '@adatechnology/game-items-three'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom, TestRoomItem } from '@adatechnology/game-test-room'
@@ -23,6 +24,9 @@ export const goods = (id: string): DrawableItem & { readonly weight?: number } =
 export const itemOf = (id: string, extra: Partial<TestRoomItem> = {}): TestRoomItem => {
   const def = goods(id)
   const [w, h, d] = def.size
+  // stands on its base as the room's items area says (game-items-three `itemOf`): a bottle is carried upright, a root drawn as a can lies
+  const fluid = itemFluid(def as Parameters<typeof itemFluid>[0])
+  const upright = standsUpright({ shape: shapeOf(def), size: def.size, ...(fluid ? { fluid } : {}) })
   return {
     id,
     name: id,
@@ -30,6 +34,7 @@ export const itemOf = (id: string, extra: Partial<TestRoomItem> = {}): TestRoomI
     build: (T) => buildItem(T, def).root,
     spec: { name: id, parts: [{ id: 'body', material: 'ceramic', mass: 0.3, shape: { kind: 'box', size: [w, h, d] }, position: [0, h / 2, 0] }], joints: [] },
     movable: true,
+    ...(upright ? { upright: true } : {}),
     ...extra,
   }
 }

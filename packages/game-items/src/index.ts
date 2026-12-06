@@ -42,5 +42,5 @@ export { barScale, consumableLiters, consumableMassKg, consumableOf, consumableP
 export type { DoseResult } from './consumable'
 export { FOAM_GONE, FOAM_RINSE_LITRES, addFoam, emptyFoam, foamLeft, rinseFoam } from './foam'
 export type { FoamRinse, FoamState } from './foam'
-export { standsUpright, UPRIGHT_SHAPES } from './upright'
+export { LIES_WHEN_LONGER_THAN, standsUpright, UPRIGHT_SHAPES } from './upright'
 export type { UprightSubject } from './upright'
