@@ -31,7 +31,7 @@ const REACH_SLACK = 0.97
 const ELBOW_VIEW_MARGIN = 0.86
 const ELBOW_VIEW_PASSES = 4
 
-type View = { tanV: number; tanH: number }
+type View = { tanV: number; tanH: number; near: number }
 /** How far behind the plane of the eye (m) a hand target may go and still be reached for in the view: a held gun climbing under sustained fire brings its grip to within 5 cm of that plane (`behindEye`). */
 const BEHIND_EYE = 0.1
 /** The length of a sleeve's cuff, metres. */
@@ -70,6 +70,9 @@ export const FIRST_PERSON_STANCES = preset.stances as unknown as Readonly<Record
 // the hand is the body's: from the palm's middle back to the wrist joint as the body's hand is (`HAND_WRIST`)
 export const FIRST_PERSON_RIG = { ...preset.rig, wrist: HAND_WRIST } as unknown as FirstPersonRig
 export const FIRST_PERSON_BOB = preset.bob as FirstPersonBob
+
+/** How far along a line a plane `a + b·s` (inside below zero) is crossed going out; never, for a line that does not head out through it. */
+const exitAlong = (a: number, b: number): number => (b > 1e-9 ? -a / b : Infinity)
 
 const hexOf = (value: string | number): number => (typeof value === 'string' ? Number.parseInt(value, 16) : value)
 const scaleHex = (hex: number, factor: number): number => {
@@ -379,6 +382,11 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
   const upperLine = new THREE.Vector3()
   const bodyShoulder = new THREE.Vector3()
   const foldAxis = new THREE.Vector3()
+  const sleeveLine = new THREE.Vector3()
+  const sleeveTop = new THREE.Vector3()
+  /** The lens of the camera the arms are drawn for, read each update (null for a camera that is not a perspective one). */
+  let lens: View | null = null
+  const lensOf: View = { tanV: 0, tanH: 0, near: 0 }
 
   /** The hand of the clip's channel, in the camera's space, as a pose. */
   /** `from`: the side the channel was written for (the other one when the hands swap); numbers written for the right hand, or the right's in a mirror, are mirrored onto the left and the other way round. */
@@ -401,7 +409,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     const lens = camera as THREE_NS.PerspectiveCamera
     if (!lens.isPerspectiveCamera) return null
     const tanV = Math.tan((lens.fov * Math.PI) / 360)
-    return { tanV, tanH: tanV * lens.aspect }
+    return { tanV, tanH: tanV * lens.aspect, near: lens.near }
   }
   /** Sets `elbowAt` a forearm from the wrist along `elbowView`, pulled inside the view, and `shoulder` an upper arm behind it toward the body's shoulder; false when the rig has no `elbowView`. */
   const placeElbowInView = (sign: 1 | -1, view: View): boolean => {
@@ -463,6 +471,27 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     shoulder.copy(elbowAt).addScaledVector(upperLine, -rig.upper)
   }
 
+  /**
+   * Where the upper sleeve starts: the shoulder, or, when the shoulder has come into the view (brought toward a far hand, or behind a forearm laid along the hand), the point
+   * past it on the upper arm's line where the line leaves the view, its own thickness further. The sleeve then runs out of the view as the arm runs on to the body, never ending
+   * on screen in its cut. The view's planes go through the eye (camera space, looking down -z); a line from inside leaves it at the nearest plane it heads out through.
+   */
+  const sleeveTopOf = (elbow: THREE_NS.Vector3, out: THREE_NS.Vector3): THREE_NS.Vector3 => {
+    out.copy(shoulder)
+    if (!lens) return out
+    sleeveLine.subVectors(shoulder, elbow)
+    const length = sleeveLine.length()
+    if (length < 1e-6) return out
+    sleeveLine.divideScalar(length)
+    const { x, y, z } = shoulder
+    const { x: dx, y: dy, z: dz } = sleeveLine
+    const { near, tanH, tanV } = lens
+    // each plane as a + b·s along the line, inside below zero: the near plane, then right, left, top and bottom
+    if (z + near >= 0 || x + tanH * z >= 0 || -x + tanH * z >= 0 || y + tanV * z >= 0 || -y + tanV * z >= 0) return out
+    const leave = Math.min(exitAlong(z + near, dz), exitAlong(x + tanH * z, dx + tanH * dz), exitAlong(-x + tanH * z, -dx + tanH * dz), exitAlong(y + tanV * z, dy + tanV * dz), exitAlong(-y + tanV * z, -dy + tanV * dz))
+    return Number.isFinite(leave) ? out.addScaledVector(sleeveLine, leave + rig.radius.shoulder) : out
+  }
+
   /** Puts the hand on the end of the forearm (out of reach, short of the target) and the sleeve on the bones `bone` holds; the hand turns back into the wrist's range where the forearm could not follow it. */
   const finishArm = (arm: Arm, pose: Pose, scale: number): void => {
     limitHandToForearm(THREE, { forearm: forearmLine.subVectors(bone.end, bone.joint), hand: pose.q, side: arm.side }, arm.drawn.q)
@@ -477,7 +506,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     arm.joints.shoulder.copy(shoulder)
     arm.joints.elbow.copy(bone.joint)
     arm.joints.wrist.copy(bone.end)
-    place(arm.upper, shoulder, bone.joint)
+    place(arm.upper, sleeveTopOf(bone.joint, sleeveTop), bone.joint)
     // the sleeve (forearm and cuff) ends `SLEEVE_GAP` short of the wrist joint: the hand bends at the joint, and its heel swings back past it
     const toWrist = new THREE.Vector3().subVectors(bone.end, bone.joint).normalize()
     const sleeveEnd = new THREE.Vector3().copy(bone.end).addScaledVector(toWrist, -SLEEVE_GAP * pose.scale)
@@ -557,6 +586,9 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
       camera.updateWorldMatrix(true, false)
       camera.matrixWorld.decompose(camPosition, camQuaternion, camScale)
       camInverse.copy(camQuaternion).invert()
+      const perspective = camera as THREE_NS.PerspectiveCamera
+      lens = perspective.isPerspectiveCamera ? Object.assign(lensOf, { tanV: Math.tan((perspective.fov * Math.PI) / 360), near: perspective.near }) : null
+      if (lens) lens.tanH = lens.tanV * perspective.aspect
       root.position.copy(camPosition)
       root.quaternion.copy(camQuaternion)
       root.updateMatrixWorld(true)
