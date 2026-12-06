@@ -220,3 +220,71 @@ export const nearestSurfacePoint = (root: THREE.Object3D, point: THREE.Vector3, 
   })
   return best
 }
+
+/** A finger as drawn now: its bones as capsules (axis and radius, world space), from the root of the first bone outward. */
+export type FingerBones = Array<{ a: THREE.Vector3; b: THREE.Vector3; radius: number }>
+/** The five fingers of a drawn hand (`hand`: the group the fingers hang from, the body's `hand_group_*` or the first-person hand's), the thumb first. */
+export const fingersOf = (hand: THREE.Object3D): Record<'thumb' | 'index' | 'middle' | 'ring' | 'little', FingerBones> => {
+  hand.updateWorldMatrix(true, true)
+  const groups = hand.children.filter((child) => (child as THREE.Group).isGroup)
+  const thumb = groups.find((group) => Math.abs(group.position.y + 0.04) < 0.005)!
+  const fingers = groups.filter((group) => Math.abs(group.position.y + 0.078) < 0.005).sort((a, b) => b.position.z - a.position.z)
+  const bones = (group: THREE.Object3D): FingerBones => {
+    const out: FingerBones = []
+    group.traverse((node) => {
+      const geometry = (node as THREE.Mesh).geometry
+      if (!(geometry instanceof THREE.CylinderGeometry)) return
+      geometry.computeBoundingBox()
+      const box = geometry.boundingBox!
+      const scale = new THREE.Vector3().setFromMatrixScale(node.matrixWorld).x
+      out.push({ a: new THREE.Vector3(0, box.max.y, 0).applyMatrix4(node.matrixWorld), b: new THREE.Vector3(0, box.min.y, 0).applyMatrix4(node.matrixWorld), radius: Math.min(geometry.parameters.radiusTop, geometry.parameters.radiusBottom) * Math.abs(scale) })
+    })
+    return out
+  }
+  return { thumb: bones(thumb), index: bones(fingers[0]!), middle: bones(fingers[1]!), ring: bones(fingers[2]!), little: bones(fingers[3]!) }
+}
+/** The group the first-person hand of `side` draws its fingers in. */
+export const firstPersonHandOf = (arms: { root: THREE.Object3D }, side: Side): THREE.Object3D => arms.root.getObjectByName(`first-person-hand-${side}`)!.getObjectByName('first-person-hand')!.children[0]!
+
+const meshesUnder = (root: THREE.Object3D): THREE.Mesh[] => {
+  const out: THREE.Mesh[] = []
+  root.traverse((node) => {
+    if ((node as THREE.Mesh).isMesh) out.push(node as THREE.Mesh)
+  })
+  return out
+}
+/** Whether `point` (world) is inside the drawn thing: an odd number of its faces crossed on a ray out of it. */
+const insideOf = (meshes: readonly THREE.Mesh[], point: THREE.Vector3): boolean => {
+  const ray = new THREE.Raycaster(point, new THREE.Vector3(1, 1.3, 0.7).normalize())
+  let crossed = 0
+  for (const mesh of meshes) {
+    const material = mesh.material as THREE.Material
+    const side = material.side
+    material.side = THREE.DoubleSide
+    crossed += ray.intersectObject(mesh, false).length
+    material.side = side
+  }
+  return crossed % 2 === 1
+}
+/**
+ * How a finger lies on the thing held: `gap`, the smallest distance (m) between its skin and the drawn surface outside it (0 or below: on it), and `depth`, how far (m) its skin goes
+ * into the thing. The root of the first bone, in the palm that rests on the thing, is left out (a knuckle's breadth, 1.5 radii), as the palm is.
+ */
+export const fingerOnThing = (bones: FingerBones, root: THREE.Object3D): { gap: number; depth: number } => {
+  const meshes = meshesUnder(root)
+  let gap = Infinity
+  let depth = 0
+  bones.forEach((bone, j) => {
+    const skip = j === 0 ? Math.min(0.5, (1.5 * bone.radius) / (bone.a.distanceTo(bone.b) || 1)) : 0
+    for (let k = 0; k <= 8; k++) {
+      const point = bone.a.clone().lerp(bone.b, skip + ((1 - skip) * k) / 8)
+      const surface = nearestSurfacePoint(root, point)!.distanceTo(point)
+      if (insideOf(meshes, point)) depth = Math.max(depth, surface + bone.radius)
+      else {
+        gap = Math.min(gap, surface - bone.radius)
+        depth = Math.max(depth, bone.radius - surface)
+      }
+    }
+  })
+  return { gap, depth }
+}

@@ -150,8 +150,10 @@ export const usedItemTargets = (root: THREE_NS.Object3D, grip: ItemGrip, use: { 
 
 /** How far the fingers close with nothing in the hand (0 open, 1 a fist): a cup that holds water. */
 const CUPPED_GRIP = 0.35
-/** Half the gap between the middles of two palms cupped side by side, metres. */
+/** Half the gap between the middles of two palms cupped side by side, metres: the edges of the little fingers meet between them. */
 const CUPPED_HALF_GAP = 0.045
+/** How far each cupped palm leans in toward the other about the line where the little fingers meet (radians): one bowl, the thumbs high at its sides. */
+const CUPPED_ROLL = 0.45
 /** How far the fingertips may rise toward the face as the hands come up to the mouth, radians. */
 const CUPPED_TILT_MAX = 0.7
 /** Half the gap between the middles of two palms rubbed together with nothing between them, metres. */
@@ -173,6 +175,8 @@ export const createEmptyUseHands = (THREE: typeof THREE_NS): ((use: RoomUsePlaye
   const cupped = new THREE.Quaternion()
   // fingers ahead (-z), back of the hand down (-y), little finger inward (-x) at yaw 0
   cupped.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0)))
+  const roll = new THREE.Quaternion()
+  const base = new THREE.Quaternion()
   const up = new THREE.Vector3(0, 1, 0)
   const across = new THREE.Vector3(1, 0, 0)
   const keyTurn = new THREE.Quaternion()
@@ -213,9 +217,12 @@ export const createEmptyUseHands = (THREE: typeof THREE_NS): ((use: RoomUsePlaye
       place(right, middle)
       return one
     }
-    side.set(CUPPED_HALF_GAP, 0, 0).applyQuaternion(turn)
-    place(right, middle.add(side))
-    place(left, middle.sub(side).sub(side))
+    // each hand turns about the line where the little fingers meet (`middle`): the right one's little finger is its +z, the left one's (the mirror) its -z
+    base.copy(palm)
+    palm.copy(base).multiply(roll.setFromAxisAngle(across, -CUPPED_ROLL))
+    place(right, side.set(0, 0, -CUPPED_HALF_GAP).applyQuaternion(palm).add(middle))
+    palm.copy(base).multiply(roll.setFromAxisAngle(across, CUPPED_ROLL))
+    place(left, side.set(0, 0, CUPPED_HALF_GAP).applyQuaternion(palm).add(middle))
     return both
   }
 }

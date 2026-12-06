@@ -32,6 +32,8 @@ export type RoomAvatarLike = {
   reach(targets: HandTargets | null, view?: ReachView | null): void
   /** Where a hand ended after `reach` (`RoomAvatar.reached`): the tool held rigid in it goes there. */
   reached(side: 'R' | 'L'): HandPose | null
+  /** Closes the fingers of a hand on the thing seated in it (`RoomAvatar.grasp`). */
+  grasp(side: 'R' | 'L', held: THREE_NS.Object3D | null): void
   /** Plays a strike on the body (the only source of it, in both views) and answers the seconds to its impact (`RoomAvatar.strike`). */
   strike(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): number | null
   /** The foot the walk put down since the last call (`RoomAvatar.footfall`), or null. */
@@ -172,6 +174,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
     outfit: avatar.outfit,
     reach: (targets, view) => avatar.reach(targets, view),
     reached: (side) => avatar.reached(side),
+    grasp: (side, held) => avatar.grasp(side, held),
     strike: (clipId, strikeOptions) => {
       const clip = strikes.get(clipId)
       if (!clip) return null

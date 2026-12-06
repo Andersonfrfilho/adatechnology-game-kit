@@ -1,0 +1,214 @@
+/**
+ * The fingers of a hand closed on the thing it holds, each one until it touches the drawn surface (owner's review of 2026-12-06: on a bottle and a can only three fingers
+ * touched, the thumb and the little finger stood off; on the cheese the fingers went through it). One closure for every finger cannot do it: a bottle wants the fingers half
+ * closed, a bar a fist, and the little finger, shorter, wants more than the index. Each finger (and the thumb) is turned from open toward its closure at a full grip, and stops
+ * at the first turn its capsule meets a triangle of the thing; a finger that meets nothing on its way closes all the way.
+ *
+ * Engine side only (three.js): the thing is whatever is drawn in the hand, its triangles read in the hand's frame. The answer depends only on where the thing lies in the hand, so
+ * it is kept until that changes (a hand that carries a bottle solves once, not every frame).
+ */
+import type { THREE_NS } from '../three'
+
+type Three = typeof THREE_NS
+
+/** A finger to close: the joints it bends at (`joints`, turned about their z) and how far each turns at a full closure (radians, signed for the hand's side). */
+export type WrapFinger = {
+  readonly joints: readonly THREE_NS.Object3D[]
+  readonly full: readonly number[]
+  readonly rest: readonly number[]
+  /** How far past `rest` the finger may open (of the way from `rest` to `full`, negative): a thumb lies on the thing's side as the hand opens and swings off it first. Default 0. */
+  readonly opens?: number
+}
+
+/** How a hand's fingers are wrapped: its frame (`hand`, the fingers' parent) and its fingers, the thumb among them. */
+export type WrapHand = { readonly hand: THREE_NS.Object3D; readonly fingers: readonly WrapFinger[] }
+
+export const FINGER_WRAP = {
+  /** The step of the closure tried from open (of a full closure), then halved this many times at the first touch. */
+  step: 0.04,
+  refine: 5,
+  /** A finger counts as touching within this of the surface (m): its skin on the thing, not into it. */
+  skin: 0.0015,
+  /** Where the thing lies in the hand changes the wrap only past this (m, and the same for the turn in radians of a metre's lever). */
+  moved: 0.002,
+  /** The closure of a hand that holds on (`ITEM_GRIP.open` of game-player, the loosest grip of a held thing): from it on, every finger goes to the touch. */
+  holding: 0.35,
+  /** How much of a finger's first bone, from its root, the touch leaves out (of the finger's radius): the root lies in the palm, which rests on the thing. */
+  root: 1.5,
+  /** Triangles farther than this from the hand's middle cannot be reached by a finger (m). */
+  reach: 0.16,
+} as const
+
+const nearestOnSegment = (THREE: Three) => {
+  const ab = new THREE.Vector3()
+  const ap = new THREE.Vector3()
+  return (point: THREE_NS.Vector3, a: THREE_NS.Vector3, b: THREE_NS.Vector3, out: THREE_NS.Vector3): THREE_NS.Vector3 => {
+    ab.subVectors(b, a)
+    const k = Math.max(0, Math.min(1, ap.subVectors(point, a).dot(ab) / (ab.lengthSq() || 1)))
+    return out.copy(a).addScaledVector(ab, k)
+  }
+}
+
+/** The capsules of a finger's drawing (its cylinders, axis and radius) and the balls of its tips, in their own node's frame: read once from the geometry. */
+type Capsule = { readonly node: THREE_NS.Object3D; readonly a: THREE_NS.Vector3; readonly b: THREE_NS.Vector3; readonly radius: number }
+
+const capsulesOf = (THREE: Three, finger: WrapFinger): Capsule[] => {
+  const out: Capsule[] = []
+  finger.joints.forEach((joint, j) => {
+    for (const child of joint.children) {
+      const geometry = (child as THREE_NS.Mesh).geometry
+      if (!geometry) continue
+      geometry.computeBoundingBox()
+      const box = geometry.boundingBox!
+      if (geometry.type === 'CylinderGeometry') {
+        const { radiusTop, radiusBottom } = (geometry as THREE_NS.CylinderGeometry).parameters
+        const x = (box.min.x + box.max.x) / 2
+        const z = (box.min.z + box.max.z) / 2
+        const radius = Math.min(radiusTop, radiusBottom)
+        // the root of a finger is in the palm, and the palm lies on the thing: only what the joint swings counts, from a knuckle's breadth past the root
+        const root = j === 0 ? Math.min(FINGER_WRAP.root * radius, (box.max.y - box.min.y) / 2) : 0
+        out.push({ node: child, a: new THREE.Vector3(x, box.max.y - root, z), b: new THREE.Vector3(x, box.min.y, z), radius })
+      } else if (geometry.type === 'SphereGeometry') {
+        const centre = box.getCenter(new THREE.Vector3())
+        out.push({ node: child, a: centre, b: centre.clone(), radius: (geometry as THREE_NS.SphereGeometry).parameters.radius })
+      }
+    }
+  })
+  return out
+}
+
+/** The triangles of everything drawn under `held`, in the frame of `hand`, those within `FINGER_WRAP.reach` of its middle: nine numbers each. */
+const trianglesNear = (THREE: Three, held: THREE_NS.Object3D, hand: THREE_NS.Object3D): Float32Array => {
+  held.updateWorldMatrix(true, true)
+  const toHand = new THREE.Matrix4().copy(hand.matrixWorld).invert()
+  const local = new THREE.Matrix4()
+  const corner = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const
+  const kept: number[] = []
+  const reach = FINGER_WRAP.reach
+  held.traverse((node) => {
+    const mesh = node as THREE_NS.Mesh
+    if (!mesh.isMesh || !mesh.visible) return
+    const position = mesh.geometry?.getAttribute('position')
+    if (!position) return
+    local.multiplyMatrices(toHand, mesh.matrixWorld)
+    const index = mesh.geometry.getIndex()
+    const count = index ? index.count : position.count
+    for (let i = 0; i + 2 < count; i += 3) {
+      for (let k = 0; k < 3; k++) corner[k].fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(local)
+      const [a, b, c] = corner
+      if (Math.min(a.length(), b.length(), c.length()) > reach && a.distanceTo(b) + b.distanceTo(c) < reach) continue
+      kept.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z)
+    }
+  })
+  return Float32Array.from(kept)
+}
+
+export type FingerWrap = {
+  /**
+   * Closes the fingers of `hand` on `held` (the thing as drawn, world space, already seated in the hand), each until it touches or to its full closure; `closure` is how
+   * closed the hand is asked to be this frame (`HandTargets.grip`, 0 open to 1), a hand under `FINGER_WRAP.holding` closing only its share of the way. Null leaves the fingers
+   * as they are. Call after the thing was put in the hand.
+   */
+  wrap(hand: WrapHand, held: THREE_NS.Object3D | null, closure: number): void
+}
+
+export function createFingerWrap(THREE: Three): FingerWrap {
+  const nearest = nearestOnSegment(THREE)
+  const triangle = new THREE.Triangle()
+  const onTriangle = new THREE.Vector3()
+  const onAxis = new THREE.Vector3()
+  const a = new THREE.Vector3()
+  const b = new THREE.Vector3()
+  const fromHand = new THREE.Matrix4()
+  const relative = new THREE.Matrix4()
+  const handInverse = new THREE.Matrix4()
+  type Kept = { held: THREE_NS.Object3D; relative: THREE_NS.Matrix4; closures: number[]; capsules: Capsule[][] }
+  const kept = new WeakMap<WrapHand, Kept>()
+
+  const set = (finger: WrapFinger, k: number): void => {
+    finger.joints.forEach((joint, i) => {
+      joint.rotation.z = (finger.rest[i] ?? 0) + ((finger.full[i] ?? 0) - (finger.rest[i] ?? 0)) * k
+    })
+  }
+  /** Whether the finger, as turned now, comes within its skin of a triangle (hand frame). */
+  const touches = (_hand: THREE_NS.Object3D, capsules: Capsule[], triangles: Float32Array): boolean => {
+    for (const capsule of capsules) {
+      capsule.node.updateWorldMatrix(true, false)
+      fromHand.multiplyMatrices(handInverse, capsule.node.matrixWorld)
+      const scale = Math.cbrt(Math.abs(fromHand.determinant())) || 1
+      a.copy(capsule.a).applyMatrix4(fromHand)
+      b.copy(capsule.b).applyMatrix4(fromHand)
+      const radius = capsule.radius * scale + FINGER_WRAP.skin
+      const span = a.distanceTo(b) / 2 + radius
+      const midX = (a.x + b.x) / 2
+      const midY = (a.y + b.y) / 2
+      const midZ = (a.z + b.z) / 2
+      for (let i = 0; i < triangles.length; i += 9) {
+        // a triangle whose corners all lie beyond the capsule's bounds on one side cannot meet it
+        const t = triangles
+        if (Math.max(t[i]!, t[i + 3]!, t[i + 6]!) < midX - span || Math.min(t[i]!, t[i + 3]!, t[i + 6]!) > midX + span) continue
+        if (Math.max(t[i + 1]!, t[i + 4]!, t[i + 7]!) < midY - span || Math.min(t[i + 1]!, t[i + 4]!, t[i + 7]!) > midY + span) continue
+        if (Math.max(t[i + 2]!, t[i + 5]!, t[i + 8]!) < midZ - span || Math.min(t[i + 2]!, t[i + 5]!, t[i + 8]!) > midZ + span) continue
+        triangle.a.set(t[i]!, t[i + 1]!, t[i + 2]!)
+        triangle.b.set(t[i + 3]!, t[i + 4]!, t[i + 5]!)
+        triangle.c.set(t[i + 6]!, t[i + 7]!, t[i + 8]!)
+        // two passes: the nearest point of the triangle to the axis's nearest point to it
+        nearest(triangle.getMidpoint(onTriangle), a, b, onAxis)
+        triangle.closestPointToPoint(onAxis, onTriangle)
+        nearest(onTriangle, a, b, onAxis)
+        triangle.closestPointToPoint(onAxis, onTriangle)
+        if (onTriangle.distanceToSquared(onAxis) < radius * radius) return true
+      }
+    }
+    return false
+  }
+  /**
+   * How far (0 to 1) the finger closes before it touches: stepped from its most open, then halved between the last free turn and the first touch. A finger that meets nothing, or
+   * is in the thing even at its most open (a thin thing across the hand: no turn of it frees it), closes all the way.
+   */
+  const closureOf = (hand: THREE_NS.Object3D, finger: WrapFinger, capsules: Capsule[], triangles: Float32Array): number => {
+    const from = finger.opens ?? 0
+    set(finger, from)
+    if (touches(hand, capsules, triangles)) return 1
+    let free: number = from
+    for (let k: number = from + FINGER_WRAP.step; free < 1; k = Math.min(1, k + FINGER_WRAP.step)) {
+      set(finger, k)
+      if (touches(hand, capsules, triangles)) {
+        let hit: number = k
+        for (let i = 0; i < FINGER_WRAP.refine; i++) {
+          const middle = (free + hit) / 2
+          set(finger, middle)
+          if (touches(hand, capsules, triangles)) hit = middle
+          else free = middle
+        }
+        return free
+      }
+      free = k
+    }
+    return 1
+  }
+
+  return {
+    wrap(hand, held, closure) {
+      if (!held) return
+      hand.hand.updateWorldMatrix(true, false)
+      held.updateWorldMatrix(true, false)
+      handInverse.copy(hand.hand.matrixWorld).invert()
+      relative.copy(handInverse).multiply(held.matrixWorld)
+      // a hand still coming to the thing closes only its share of the way; from a hand that holds on, every finger goes to the touch
+      const share = Math.max(0, Math.min(1, closure / FINGER_WRAP.holding))
+      const was = kept.get(hand)
+      const sameAs = (other: THREE_NS.Matrix4): boolean => other.elements.every((value, i) => Math.abs(value - relative.elements[i]!) < FINGER_WRAP.moved)
+      if (was && was.held === held && sameAs(was.relative)) {
+        hand.fingers.forEach((finger, i) => set(finger, share * was.closures[i]!))
+        return
+      }
+      const triangles = trianglesNear(THREE, held, hand.hand)
+      const capsules = was?.capsules ?? hand.fingers.map((finger) => capsulesOf(THREE, finger))
+      // the solve is of where the thing lies only: each finger is tried up to its full closure, and the frame's share scales it after
+      const closures = hand.fingers.map((finger, i) => closureOf(hand.hand, finger, capsules[i]!, triangles))
+      kept.set(hand, { held, relative: relative.clone(), closures, capsules })
+      hand.fingers.forEach((finger, i) => set(finger, share * closures[i]!))
+    },
+  }
+}

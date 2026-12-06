@@ -9,7 +9,7 @@ import { conjugateQuaternion, gripOfItem, itemPoseInHand, multiplyQuaternions } 
 import type { BodyHand, ItemGrip, ItemGripOptions } from '@adatechnology/game-player'
 
 import { hangingCarryPose, oneHandCarryPose } from './carry-poses'
-import { followHeldTarget } from './held-follow'
+import { aimHeldUse } from './held-follow'
 import { usedItemTargets } from './hand-item-use'
 import type { RoomUsePlayer } from './hand-item-use'
 
@@ -83,6 +83,9 @@ export function createOffHand(deps: OffHandDeps): OffHand {
   let piece: OffHandPiece | null = null
   let hand: BodyHand | null = null
   let grip: ItemGrip | null = null
+  /** The piece's box as it was taken, and how each hand would hold it: a use played by this hand is aimed as the working hand's is. */
+  let size: readonly number[] = [0, 0, 0]
+  let grips: { R: ItemGrip; L: ItemGrip } | null = null
   const box = new deps.THREE.Box3()
   const middle = new deps.THREE.Vector3()
   const point: [number, number, number] = [0, 0, 0]
@@ -109,6 +112,7 @@ export function createOffHand(deps: OffHandDeps): OffHand {
     piece = null
     hand = null
     grip = null
+    grips = null
     return was
   }
 
@@ -135,7 +139,10 @@ export function createOffHand(deps: OffHandDeps): OffHand {
         onAct: () => {
           piece = next
           hand = side
-          grip = gripOfItem(deps.sizeOf(next), side, { ...deps.holdBy?.(next), ...(deps.bars?.(next) ?? {}) })
+          size = [...deps.sizeOf(next)]
+          const options = { ...deps.holdBy?.(next), ...(deps.bars?.(next) ?? {}) }
+          grips = { R: gripOfItem(size, 'R', options), L: gripOfItem(size, 'L', options) }
+          grip = grips[side]
           deps.hold(next, true)
           deps.action('grab', next, { hand: side, massKg: Math.round(next.mass * 10) / 10 })
         },
@@ -152,9 +159,10 @@ export function createOffHand(deps: OffHandDeps): OffHand {
       return hand === 'L' ? { ...(base ?? {}), L: pose, gripL: CARRY_GRIP, slideL: null } : { ...(base ?? {}), R: pose, grip: CARRY_GRIP }
     },
     follow(use) {
-      if (use && piece) {
-        // the thing being used rides the use's pose before the eye, in the version of the hand that holds it (a left hand plays the mirror image)
-        followHeldTarget({ THREE: deps.THREE, hand: null, carried: null, use: use.pose(), isDrink: false, yaw: deps.yaw(), turn: { yaw: 0, tilt: 0 }, camera: deps.camera }, usedAt)
+      if (use && piece && hand && grips) {
+        // the thing being used rides the use's pose before the eye as the working hand's would (its end at the lips for a bite, the mirror image for a left hand)
+        const [x = 0, y = 0, z = 0] = size
+        aimHeldUse({ THREE: deps.THREE, work: use, hand, isDrink: false, yaw: deps.yaw(), turn: { yaw: 0, tilt: 0 }, camera: deps.camera, grips: { ...grips, working: grips[hand] }, size: { x, y, z }, tips: [] }, usedAt)
         piece.root.position.copy(usePosition)
         piece.root.quaternion.copy(useTarget)
         piece.root.updateMatrixWorld(true)

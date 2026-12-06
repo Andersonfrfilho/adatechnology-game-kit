@@ -43,6 +43,12 @@ export const BODY_HOLD = {
   bowGrip: [-0.32, 0.03, -0.45],
   /** How much of the aim's pitch a tool held low in one hand follows. */
   toolPitch: 0.5,
+  /**
+   * How far (radians, about the frame's x) a tool in one hand at rest is turned up from the aim about its grip: carried head up, as a hammer or a knife is held ready (the first
+   * person carries it point up too, `VIEW_HOLD.tool`). Level on the aim, the fist cannot hold a handle across it with the forearm ahead, and the wrist the arm turned back into its
+   * range hung the tool upside down. A blow is drawn from the level placement its clip was made for.
+   */
+  toolRestTilt: 1.45,
 } as const
 
 export type BodyHoldPlacement = {

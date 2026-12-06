@@ -200,6 +200,17 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     }
     hand.position.add(v.set(at.offset[0], at.offset[1], at.offset[2]).applyQuaternion(frame))
   }
+  /** Turns the tool by `turn` (world) about the grip of the hand that holds it: the grip stays where it is. */
+  const turnAboutGrip = (turn: THREE_NS.Quaternion): void => {
+    const anchor = heldAnchor(heldHold())
+    hand.updateMatrixWorld(true)
+    if (anchor) anchor.part.localToWorld(gripBefore.copy(anchor.offset))
+    else gripBefore.copy(hand.position)
+    hand.quaternion.premultiply(turn)
+    hand.updateMatrixWorld(true)
+    if (anchor) hand.position.add(gripBefore.sub(anchor.part.localToWorld(gripAfter.copy(anchor.offset))))
+    hand.updateMatrixWorld(true)
+  }
   /** On the body a motion never takes the grip farther from the shoulder than the arm reaches, so the hand stays on the tool through the whole blow. */
   const keepInReach = (body: HoldFrame): void => {
     const shoulder = body.position
@@ -481,6 +492,8 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         } else placeOnBody({ THREE, hand, holder: model, frame: options.bodyHold?.() ?? eyeFrame(), rear, lengthMetres, handgun, right: hold?.right ?? null, left: hold?.left ?? null })
         placedFrom.position.copy(hand.position)
         placedFrom.quaternion.copy(hand.quaternion)
+        // a tool in one hand first rests head up (`BODY_HOLD.toolRestTilt`): the hand is asked for it there, and the rest the arm reaches is kept from then on (`restSeat`)
+        if (!restSeat && def && RIGID_IN_HAND.has(def.action.kind) && (isOneHand() || !hold?.left)) turnAboutGrip(q.setFromAxisAngle(v.set(1, 0, 0).applyQuaternion(placedFrom.quaternion), BODY_HOLD.toolRestTilt))
         if (restSeat && def && RIGID_IN_HAND.has(def.action.kind)) {
           // a blow is drawn from the ready placement its clip was made for: the tool leaves the hand's rest for it at the start and comes back at the end
           const rest = 1 - (motion ? blowWeight(motion.elapsed / motion.duration) : 0)
