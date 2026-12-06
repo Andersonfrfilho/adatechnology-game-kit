@@ -3022,7 +3022,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       lift.measure(piece, tmpV, tmpV2)
       const handleBar = lift.bar(piece, tmpV, CARRY_HANDLE_TAG)
       const part = handleBar ? null : lift.bar(piece, tmpV, HOLD_PART_TAG)
-      return handleBar ? { handle: handleBar.center, handleDirection: handleBar.direction } : part ? { part } : null
+      const sections = lift.sections(piece, tmpV)
+      return handleBar ? { handle: handleBar.center, handleDirection: handleBar.direction } : part ? { part } : { sections }
     },
     shoulder: (hand) => avatar?.shoulder?.(hand).getWorldPosition(pocketAt).toArray() ?? null,
     yaw: () => player.yaw,
@@ -3074,7 +3075,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const handle = handleBar?.center ?? null
     const part = handleBar ? null : lift.bar(piece, heldLocal, HOLD_PART_TAG)
     // the weapons go off the hands, the hand reaches the thing and closes on it: only then is it held
-    heldHands.begin(hands ?? { massKg: kg, size: [heldSize.x, heldSize.y, heldSize.z] }, { size: [heldSize.x, heldSize.y, heldSize.z], handle, ...(handleBar ? { handleDirection: handleBar.direction } : {}), part, ...holdOptionsOf(entryOf(objectId)?.item, handUseDefs), item: () => itemPoseOf(piece.root, heldLocal), taken: () => holdPiece(objectId, piece, point, hands) })
+    heldHands.begin(hands ?? { massKg: kg, size: [heldSize.x, heldSize.y, heldSize.z] }, { size: [heldSize.x, heldSize.y, heldSize.z], handle, ...(handleBar ? { handleDirection: handleBar.direction } : {}), part, sections: lift.sections(piece, heldLocal), ...holdOptionsOf(entryOf(objectId)?.item, handUseDefs), item: () => itemPoseOf(piece.root, heldLocal), taken: () => holdPiece(objectId, piece, point, hands) })
     return true
   }
   const holdPiece = (objectId: string, piece: Piece, point: Vec3, hands?: CarryHands): void => {

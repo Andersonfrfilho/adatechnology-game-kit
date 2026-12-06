@@ -106,7 +106,18 @@ export type ItemGripOptions = {
   readonly upright?: boolean
   /** It goes into the mouth (a bite, a sip, game-items `entersTheMouth`): its end on the thumb's side must stand out of the fist for the lips, so a short thing is held toward its base. */
   readonly intoTheMouth?: boolean
+  /**
+   * What the fist closes on, by the thing's own axis it would run along (x, y, z): its section across the middle of that axis, as wide as the fist (`gripSectionsOf`). A long-handled
+   * thing (a plunger, a broom) is as thick as its head in its box, but the fist on the middle of its long side closes on the handle: the fingers close on this section, not on the box.
+   */
+  readonly sections?: ReadonlyArray<GripSection | null> | null
 }
+
+/** The section of a thing across one of its own axes where a fist closes: its middle from the thing's middle and its sides, in the thing's own frame (metres; the side along that axis unused). */
+export type GripSection = { readonly center: readonly number[]; readonly size: readonly number[] }
+
+/** How far a fist on a bar reaches along it each way from its middle (m): what lies in it is what the fingers close on. */
+export const GRIP_SECTION_HALF_WIDTH = HAND_FIST.thumbSide
 
 /** The order the thing's sides take in the hand: along the thumb, along the fingers, across the palm. */
 const sidesInHand = (size: readonly number[], upright: boolean): [number, number, number] => {
@@ -143,14 +154,19 @@ export function gripOfItem(size: readonly number[], hand: BodyHand, options?: It
   const after = columns[next(mid.axis)] as Vec3Tuple
   columns[mid.axis] = cross(after, before)
   const quaternion = quaternionOfBasis(columns[0] as Vec3Tuple, columns[1] as Vec3Tuple, columns[2] as Vec3Tuple)
-  const depth = ITEM_GRIP.palm + thin.length / 2
-  const across = (mid.length + thin.length) / 2
+  // the fingers close on what lies in the fist, not on the thing's box: a handle, where the box is as thick as the head
+  const section = given.sections?.[long.axis] ?? null
+  const midSide = Math.min(mid.length, section?.size[mid.axis] ?? mid.length)
+  const thinSide = Math.min(thin.length, section?.size[thin.axis] ?? thin.length)
+  const shift = [0, 0, 0].map((_, i) => -((columns[mid.axis] as Vec3Tuple)[i]! * (section?.center[mid.axis] ?? 0) + (columns[thin.axis] as Vec3Tuple)[i]! * (section?.center[thin.axis] ?? 0)))
+  const depth = ITEM_GRIP.palm + thinSide / 2
+  const across = (midSide + thinSide) / 2
   const grip = Math.max(ITEM_GRIP.open, Math.min(ITEM_GRIP.closed, ITEM_GRIP.closed - ITEM_GRIP.openPerMetre * Math.max(0, across - ITEM_GRIP.fistAt)))
   // fingers that close on it wrap it ahead of the palm, in the hollow of the fist, where the wrist and the sleeve are not; a thing the hand only lies under keeps the palm's middle
   const wrapped = (grip - ITEM_GRIP.open) / (ITEM_GRIP.closed - ITEM_GRIP.open)
   // a thing for the mouth shorter than the fist and the lips held by its middle hides its end in the fist: the fist slides toward its base until the end stands clear
   const towardBase = given.intoTheMouth ? Math.max(0, HAND_FIST.thumbSide + ITEM_GRIP.lips - long.length / 2) : 0
-  return { local: { position: [HAND_FIST.along * wrapped, -Math.max(depth, HAND_FIST.depth * wrapped), thumb[2] * towardBase], quaternion }, grip }
+  return { local: { position: [HAND_FIST.along * wrapped + shift[0]!, -Math.max(depth, HAND_FIST.depth * wrapped) + shift[1]!, thumb[2] * towardBase + shift[2]!], quaternion }, grip }
 }
 
 const isHandle = (options: ItemGripOptions | readonly number[]): options is readonly number[] => Array.isArray(options)
@@ -185,4 +201,44 @@ export function itemPoseForLeftUse(mirrored: Pose, rightGrip: ItemGrip, leftGrip
 export function mirroredHand(right: Pose): Pose {
   const [hx, hy, hz, hw] = right.quaternion
   return { position: [-right.position[0], right.position[1], right.position[2]], quaternion: multiplyQuaternions([hx, -hy, -hz, hw], HALF_TURN_ABOUT_Y) }
+}
+
+/** The part of a triangle (its corners `a`, `b`, `c`) between two planes across `axis` (from `low` to `high`): Sutherland-Hodgman against each. */
+const clippedToSlab = (corners: Vec3Tuple[], axis: number, low: number, high: number): Vec3Tuple[] => {
+  const clip = (polygon: Vec3Tuple[], keeps: (value: number) => boolean, at: number): Vec3Tuple[] => {
+    const out: Vec3Tuple[] = []
+    polygon.forEach((point, index) => {
+      const next = polygon[(index + 1) % polygon.length]!
+      const inside = keeps(point[axis]!)
+      if (inside) out.push(point)
+      if (inside !== keeps(next[axis]!)) {
+        const k = (at - point[axis]!) / (next[axis]! - point[axis]!)
+        out.push([point[0] + (next[0] - point[0]) * k, point[1] + (next[1] - point[1]) * k, point[2] + (next[2] - point[2]) * k])
+      }
+    })
+    return out
+  }
+  return clip(clip(corners, (value) => value >= low, low), (value) => value <= high, high)
+}
+
+/**
+ * The sections a fist closes on (`ItemGripOptions.sections`): for each of the thing's own axes, the box of what of its drawn surface lies within `GRIP_SECTION_HALF_WIDTH` of its middle
+ * along that axis. `triangles` are the corners of its triangles, three by three, in its own frame from its middle (metres). An axis no triangle crosses there gives null.
+ */
+export function gripSectionsOf(triangles: ArrayLike<number>): Array<GripSection | null> {
+  return [0, 1, 2].map((axis) => {
+    const low = [Infinity, Infinity, Infinity]
+    const high = [-Infinity, -Infinity, -Infinity]
+    for (let i = 0; i + 8 < triangles.length; i += 9) {
+      const corner = (k: number): Vec3Tuple => [triangles[i + k * 3]!, triangles[i + k * 3 + 1]!, triangles[i + k * 3 + 2]!]
+      for (const point of clippedToSlab([corner(0), corner(1), corner(2)], axis, -GRIP_SECTION_HALF_WIDTH, GRIP_SECTION_HALF_WIDTH)) {
+        for (let j = 0; j < 3; j++) {
+          low[j] = Math.min(low[j]!, point[j]!)
+          high[j] = Math.max(high[j]!, point[j]!)
+        }
+      }
+    }
+    if (low[0] > high[0]) return null
+    return { center: low.map((value, j) => (value + high[j]!) / 2), size: low.map((value, j) => high[j]! - value) }
+  })
 }

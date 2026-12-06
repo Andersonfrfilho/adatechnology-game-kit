@@ -5,8 +5,8 @@
 import type * as THREE_NS from 'three'
 import { CARRY_HANDLE_TAG } from '@adatechnology/game-contracts'
 import type { DestructibleSpec } from '@adatechnology/game-contracts'
-import { liftCheckFor } from '@adatechnology/game-player'
-import type { LiftVerdict } from '@adatechnology/game-player'
+import { gripSectionsOf, liftCheckFor } from '@adatechnology/game-player'
+import type { GripSection, LiftVerdict } from '@adatechnology/game-player'
 
 type Measured = { readonly objectId: string; readonly root: THREE_NS.Object3D; readonly mass: number }
 
@@ -38,6 +38,8 @@ export interface PieceLift {
    * its middle `centre` in its own frame, unrotated: a wedge's thin edge, a bottle's cap, a box's face.
    */
   tips(piece: Measured, centre: THREE_NS.Vector3): Array<[number, number, number]>
+  /** What a fist closes on across the middle of each of the piece's own axes (`gripSectionsOf` of game-player), from its middle `centre`, unrotated: a broom's handle, not its head. */
+  sections(piece: Measured, centre: THREE_NS.Vector3): Array<GripSection | null>
   /** The size the last `verdict` measured. */
   readonly size: readonly [number, number, number]
   /** The kilograms the last `verdict` found resting on the piece. */
@@ -109,10 +111,32 @@ export function createPieceLift(THREE: typeof THREE_NS, maxKg: number, loadOf: L
       }),
     )
   }
+  const sections: PieceLift['sections'] = (piece, middle) => {
+    const saved = piece.root.quaternion.clone()
+    piece.root.quaternion.identity()
+    piece.root.updateMatrixWorld(true)
+    const corners: number[] = []
+    const corner = new THREE.Vector3()
+    piece.root.traverse((node) => {
+      const mesh = node as THREE_NS.Mesh
+      const position = mesh.isMesh ? mesh.geometry.getAttribute('position') : undefined
+      if (!position) return
+      const index = mesh.geometry.getIndex()
+      const count = index ? index.count : position.count
+      for (let i = 0; i < count; i++) {
+        corner.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(mesh.matrixWorld).sub(piece.root.position).sub(middle)
+        corners.push(corner.x, corner.y, corner.z)
+      }
+    })
+    piece.root.quaternion.copy(saved)
+    piece.root.updateMatrixWorld(true)
+    return gripSectionsOf(corners)
+  }
   const handle: PieceLift['handle'] = (piece, middle) => bar(piece, middle, CARRY_HANDLE_TAG)?.center ?? null
   return {
     measure,
     tips,
+    sections,
     handle,
     bar,
     verdict(piece, byHand = false) {

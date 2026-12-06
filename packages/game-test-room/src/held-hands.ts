@@ -8,7 +8,7 @@
 import type * as THREE_NS from 'three'
 import type { HandPose, HandTargets, HostEvent } from '@adatechnology/game-contracts'
 import { SLING_SLOT, createTakeTimeline, drawBackOf, gripOfItem, interactionHandsFor, planDrawSequence, planHands, planStow, planTakeSequence } from '@adatechnology/game-player'
-import type { BodyHand, HandsMove, HandsPlan, HandsTiming, ItemGrip, Pose, TakeProgress, TakeTimeline } from '@adatechnology/game-player'
+import type { BodyHand, HandsMove, HandsPlan, HandsTiming, ItemGrip, ItemGripOptions, Pose, TakeProgress, TakeTimeline } from '@adatechnology/game-player'
 import { weaponHandsOf } from '@adatechnology/game-weapons'
 import type { Arsenal } from '@adatechnology/game-weapons'
 
@@ -82,6 +82,8 @@ export type TakeRequest = {
   readonly handleDirection?: readonly number[]
   /** A bar the fist holds it by without it hanging (a pan's handle, a glass's stem). */
   readonly part?: { readonly center: readonly number[]; readonly direction: readonly number[] } | null
+  /** What the fist closes on across the middle of each of its own axes (`PieceLift.sections`): a broom's handle, not its head. */
+  readonly sections?: ItemGripOptions['sections']
   /** It stands on its base (`TestableItem.upright`): the hand carries it upright, its +y along the thumb. */
   readonly upright?: boolean
   /** It goes into the mouth (`holdOptionsOf`): a short one is held toward its base (`ItemGripOptions.intoTheMouth`). */
@@ -136,7 +138,7 @@ export type HeldHands = {
 }
 
 const gripOnHand = (take: TakeRequest, hand: 'R' | 'L'): ItemGrip =>
-  gripOfItem(take.size, hand, { handle: take.handle ?? null, ...(take.handleDirection !== undefined ? { handleDirection: take.handleDirection } : {}), part: take.part ?? null, upright: take.upright === true, intoTheMouth: take.intoTheMouth === true })
+  gripOfItem(take.size, hand, { handle: take.handle ?? null, ...(take.handleDirection !== undefined ? { handleDirection: take.handleDirection } : {}), part: take.part ?? null, sections: take.sections ?? null, upright: take.upright === true, intoTheMouth: take.intoTheMouth === true })
 
 const awayKey = (move: { readonly hand: BodyHand; readonly weapon: string }): string => `${move.hand}:${move.weapon}`
 

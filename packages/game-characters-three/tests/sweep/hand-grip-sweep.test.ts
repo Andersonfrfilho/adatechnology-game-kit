@@ -8,7 +8,7 @@ import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
 import { describe, expect, it } from 'vitest'
 
 import known from './hand-grip-known.json'
-import { distanceToSegment, fingerSegments, handGroupOf, holdingAny, settle, verticesOf } from '../support/hand-measure'
+import { distanceToSegment, fingerSegments, handGroupOf, holdingAny, settle, surfaceGapOf, verticesOf } from '../support/hand-measure'
 import type { Side } from '../support/hand-measure'
 
 /** How far (m) the nearest finger may stay from the thing's surface: the fingers curl onto it. */
@@ -18,12 +18,13 @@ const LIMIT = Number(process.env.SWEEP_LIMIT ?? Infinity)
 
 const holdable = GOODS_ITEMS.filter((item) => (item.size as readonly number[]).every((side) => side > 0)).slice(FROM, FROM + LIMIT)
 
-/** The smallest gap (m) between the fingers and the thing held, null when the room cannot take the thing up. */
+/** The smallest gap (m) between the fingers and the surface of the thing held, null when the room cannot take the thing up. */
 const gapOf = (id: string, side: Side): number | null => {
   const held = holdingAny(id, side, 'third')
   if (!held) return null
   const fingers = fingerSegments(handGroupOf(held.avatar, side))
-  let gap = Infinity
+  // the corners alone are far from a finger closed on the middle of a long face (a cylinder's corners are at its ends): its surface is measured too
+  let gap = surfaceGapOf(held.root, fingers)
   for (const point of verticesOf(held.root)) for (const finger of fingers) gap = Math.min(gap, distanceToSegment(point, finger.a, finger.b) - finger.radius)
   held.room.dispose()
   return gap

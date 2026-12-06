@@ -139,6 +139,39 @@ export const verticesOf = (root: THREE.Object3D): THREE.Vector3[] => {
   return points
 }
 
+/**
+ * The smallest gap (m) between the fingers and the drawn surface of `root`, over its triangles, not its corners: a handle drawn as a long cylinder has corners only at its ends, so
+ * the corner nearest a finger closed on its middle is a hand's length away. Each finger is sampled along its axis; only triangles near the hand are tried.
+ */
+export const surfaceGapOf = (root: THREE.Object3D, fingers: ReadonlyArray<{ a: THREE.Vector3; b: THREE.Vector3; radius: number }>): number => {
+  root.updateWorldMatrix(true, true)
+  const reach = new THREE.Box3()
+  for (const finger of fingers) reach.expandByPoint(finger.a).expandByPoint(finger.b)
+  reach.expandByScalar(0.25)
+  const samples = fingers.flatMap((finger) => [0, 0.25, 0.5, 0.75, 1].map((k) => ({ point: finger.a.clone().lerp(finger.b, k), finger })))
+  const triangle = new THREE.Triangle()
+  const near = new THREE.Box3()
+  const nearest = new THREE.Vector3()
+  let gap = Infinity
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh
+    const position = mesh.geometry?.getAttribute?.('position')
+    if (!position || !(mesh as { isMesh?: boolean }).isMesh) return
+    const index = mesh.geometry.getIndex()
+    const count = index ? index.count : position.count
+    const corner = (i: number): THREE.Vector3 => new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(mesh.matrixWorld)
+    for (let i = 0; i + 2 < count; i += 3) {
+      triangle.set(corner(i), corner(i + 1), corner(i + 2))
+      if (!near.setFromPoints([triangle.a, triangle.b, triangle.c]).intersectsBox(reach) || triangle.getArea() < 1e-12) continue
+      for (const { point, finger } of samples) {
+        triangle.closestPointToPoint(point, nearest)
+        gap = Math.min(gap, distanceToSegment(nearest, finger.a, finger.b) - finger.radius)
+      }
+    }
+  })
+  return gap
+}
+
 /** `holding` for any catalogue item: null when the room cannot take it up (too big or too heavy to lift). */
 export const holdingAny = (id: string, dominantHand: Side, mode: 'first' | 'third') => {
   const world = setup([itemOf(id)], dominantHand)

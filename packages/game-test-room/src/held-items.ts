@@ -39,7 +39,7 @@ export type OffHandDeps = {
   /** The size of the piece (m, as the lift measures it): the hand closes on it by the item's grip (`gripOfItem`), as the working hand does. */
   sizeOf(piece: OffHandPiece): readonly number[]
   /** The bar this piece is held by (a bucket's bail, a pan's handle, a glass's stem), in the grip's terms (`ItemGripOptions`), or null: the piece is held by its body. */
-  bars?(piece: OffHandPiece): Pick<ItemGripOptions, 'handle' | 'handleDirection' | 'part'> | null
+  bars?(piece: OffHandPiece): Pick<ItemGripOptions, 'handle' | 'handleDirection' | 'part' | 'sections'> | null
   /** How it is held besides its size: upright when it stands on its base (`TestableItem.upright`), toward its base when it goes into the mouth (`holdOptionsOf`). */
   holdBy?(piece: OffHandPiece): { readonly upright?: boolean; readonly intoTheMouth?: boolean }
   /** The shoulder of a hand, world space; null for a body without one. */
