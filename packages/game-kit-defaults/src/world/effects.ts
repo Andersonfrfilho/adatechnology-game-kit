@@ -55,6 +55,8 @@ export function createEffects(options: {
       profile: options.quality,
       ...(options.particles ? { sprites: { kinds: patchSpriteKinds(SPRITE_KINDS, options.particles) } } : {}),
       groundAt: options.groundAt,
+      // a scorch lies on the terrain: laid over a table top (the ground the bodies rest on), it stayed in the air, its edges hanging down, after the table broke
+      markGroundAt: (x, z) => terrain.heightAt(x, z),
       marklessAt: (x, z) => terrain.waterAt(x, z) !== null,
       // the dirt crater of the effects only where the ground is loose; rock, asphalt and a slab keep the soot and the bowl the terrain itself dug
       cratersAt: (x, z) => terrain.material(terrain.columnAt(x, z).material).reposeDegrees !== undefined,

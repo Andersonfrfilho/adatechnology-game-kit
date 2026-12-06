@@ -64,6 +64,11 @@ export interface VfxOptions {
   readonly areaCap?: AreaCap | false
   /** Height of the ground for what bounces. Default: the `ground` field, else flat at 0. */
   readonly groundAt?: (x: number, z: number) => number
+  /**
+   * Height of the ground the scorch and dirt marks are laid on: what stays where it is (the terrain, a slab), never what stands on it (a table top, a counter) that
+   * breaks, tips or is carried off and would leave the mark draped in the air over where it stood. Default `groundAt`.
+   */
+  readonly markGroundAt?: (x: number, z: number) => number
   /** A surface that keeps no mark here (water): a blast over it leaves no crater, scorch or rim of rock. */
   readonly marklessAt?: (x: number, z: number) => boolean
   /** Ground a blast opens a dirt crater in (soil, sand, snow). Where it answers false (rock, asphalt, a slab) a blast leaves only soot. Default everywhere. */
@@ -198,7 +203,7 @@ export interface VfxWorld {
   screen(): Readonly<ScreenState>
   stats(): VfxStats
   pools(): VfxPoolsView
-  /** The host's own ground height (`VfxOptions.groundAt`), or undefined when the effects land on the vfx `ground` field: what a renderer lays the scorch and dirt marks on, so they line a crater the host's terrain dug. */
+  /** The host's own ground height for the marks (`VfxOptions.markGroundAt`, else `groundAt`), or undefined when the effects land on the vfx `ground` field: what a renderer lays the scorch and dirt marks on, so they line a crater the host's terrain dug. */
   readonly hostGroundAt: ((x: number, z: number) => number) | undefined
   /** The live lingering fires, oldest first. */
   fires(): readonly Fire[]
@@ -354,7 +359,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
   }
 
   return {
-    hostGroundAt: options.groundAt,
+    hostGroundAt: options.markGroundAt ?? options.groundAt,
     play(id, point, playOptions = {}) {
       if (id === 'smoke_trail') {
         // the world's 3D smoke laid along the path of what flies (a rocket's motor): it follows `track` and stops when `track` answers null or `stop(handle)`
