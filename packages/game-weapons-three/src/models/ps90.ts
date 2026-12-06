@@ -19,7 +19,12 @@ const BODY_OUTLINE: readonly Point[] = [
 ]
 const THUMBHOLE: readonly Point[] = [[0.316, -0.035], [0.3, -0.011], [0.25, -0.003], [0.205, -0.017], [0.19, -0.055], [0.205, -0.089], [0.25, -0.096], [0.3, -0.089], [0.318, -0.06]]
 const TRIGGER_GUARD: readonly Point[] = [[0.342, -0.04], [0.352, -0.013], [0.376, -0.007], [0.4, -0.017], [0.409, -0.045], [0.393, -0.067], [0.36, -0.067]]
-const OPTIC_HOUSING: readonly Point[] = [[0.289, 0.05], [0.289, 0.082], [0.31, 0.09], [0.4, 0.1], [0.435, 0.104], [0.465, 0.104], [0.468, 0.098], [0.468, 0.05]]
+/** The optic's housing over the window the eye looks through (`OPTIC_WINDOW`): its roof, seen from the side. */
+const OPTIC_HOUSING: readonly Point[] = [[0.289, 0.089], [0.31, 0.09], [0.4, 0.1], [0.435, 0.104], [0.465, 0.104], [0.468, 0.098], [0.468, 0.089]]
+/** The housing's open window along the line of sight, from the eyepiece glass to the front, over the magazine that is its floor: x from, x to, y from (down in the magazine), y to (metres). */
+const OPTIC_WINDOW = { from: 0.289, to: 0.468, bottom: 0.045, top: 0.089 } as const
+/** How thick the housing's side walls round the window are, metres. */
+const OPTIC_WALL = 0.003
 
 /** A closed curve through the points (Catmull-Rom), sampled into a polygon: the extrusion takes straight edges. */
 function smoothClosed(points: readonly Point[], samples: number): Point[] {
@@ -79,7 +84,10 @@ function buildTop(kit: ModelKit, group: Parent, parts: ModelParts): void {
   box(magazine, 0.28, 0.028, 0.05, M.glass, 0, 0, 0)
   box(magazine, 0.285, 0.004, 0.052, M.dark, 0, 0.0145, 0)
   for (let i = 0; i < 12; i++) cylinderZ(magazine, 0.0045, 0.04, M.brass, -0.121 + i * 0.022, 0, 0, 8)
+  // the housing is open along the line of sight: roof and side walls round the window, the eye looks through it past the glass
   extrudeProfile(kit, group, OPTIC_HOUSING, [], 0.042, M.dark)
+  const { from, to, bottom, top } = OPTIC_WINDOW
+  for (const side of [-1, 1]) box(group, to - from, top - bottom, OPTIC_WALL, M.dark, (from + to) / 2, (top + bottom) / 2, side * (0.021 - OPTIC_WALL / 2))
   cylinderX(group, 0.017, 0.004, M.lens, 0.288, 0.07, 0, 18)
 }
 

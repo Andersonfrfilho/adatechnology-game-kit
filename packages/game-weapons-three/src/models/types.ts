@@ -162,6 +162,8 @@ export interface ModelParts {
   safety?: THREE_NS.Object3D
   /** The front and rear sight blocks that stand on the weapon's top: each rests on the surface of the part it is a child of (the slide's, the barrel's, the frame's). */
   sights?: THREE_NS.Object3D[]
+  /** The rear sight's hole when it is an aperture (a peep, a pop-up ring): the eye looks through its middle onto the front sight (`sightLineOf`). */
+  aperture?: THREE_NS.Object3D
   muzzle?: THREE_NS.Object3D
   eject?: THREE_NS.Object3D
   /** The side the ejection port faces (default `right`). */

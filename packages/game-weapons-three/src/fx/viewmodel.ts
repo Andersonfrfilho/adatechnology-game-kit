@@ -18,6 +18,8 @@ import type { WeaponModel } from '../models'
 import { fitAttachmentModels } from '../models/attachments/fit'
 import type { AttachmentModelRegistry, LaserRaycast } from '../models/attachments/types'
 import { rigUnderbarrel } from '../models/attachments/rig-underbarrel'
+import { sightLineOf } from '../models/sight-line'
+import type { SightLine } from '../models/sight-line'
 import { rigStock } from '../models/rig-stock'
 import { attachmentsKey } from '../attachments-key'
 import { createSurfaceRaycast, VIEWMODEL_NODE_NAME } from '../laser-raycast'
@@ -30,7 +32,7 @@ import type { VfxRenderer } from '@adatechnology/game-vfx-three'
 import { createEffects } from './effects'
 import { createLayers } from './layers'
 import { createEyeFrame, limitSupportSpan, placeOnBody, placeStowed } from './body-hold'
-import { BOW_ANCHOR, heldOnBody, placeInView, toWorldLens, viewKindOf } from './view-hold'
+import { BOW_ANCHOR, VIEW_HOLD, heldOnBody, placeInView, toWorldLens, viewKindOf } from './view-hold'
 import type { ViewHoldKind } from './view-hold'
 import { createWornPackRig } from './worn-pack-rig'
 import type { WornPackRig } from './worn-pack-rig'
@@ -354,7 +356,6 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const length = modelBox.getSize(new THREE.Vector3()).x
     modelRear = modelBox.min.x
     restBox.copy(modelBox)
-    sightTops = (model.parts.sights ?? []).map((sight) => new THREE.Box3().setFromObject(sight).max.y).filter(Number.isFinite)
     // the new model is drawn on the layer of the view it is in (`setLens` puts it there)
     lens = null
     lensLayer = -1
@@ -385,6 +386,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     }
     session.attachments = fitAttachmentModels(model, fitted, kit, { catalogue: arsenal.attachments, isDrawn: () => layers.attachments, areBeamsOn: () => layers.beams, ...(options.attachmentModels ? { overrides: options.attachmentModels } : {}), ...(options.raycast ? { raycast: options.raycast } : {}), ...(options.lights ? { lights: options.lights } : {}) })
     session.attachmentsSignature = attachmentsKey(onTool?.attachments)
+    sightLine = sightLineOf(THREE, model, VIEW_HOLD[viewKindOf(model.parts, false)].eye)
     const action = def.action
     const reloadFamily = action.kind === 'firearm' || action.kind === 'flame' || action.kind === 'launcher' ? action.family : undefined
     const rpm = action.kind === 'firearm' ? action.rpm : 0
@@ -434,6 +436,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const fitted = fittedOf(tool.attachments)
     if (tool.suppressed === undefined) current.suppressed = hasSuppressor(fitted)
     current.attachments.sync(fitted)
+    // an optic put on or taken off moves the line the gun is aimed along
+    sightLine = sightLineOf(THREE, current.model, VIEW_HOLD[viewKindOf(current.model.parts, false)].eye)
     seatHands(current.model)
   }
 
@@ -443,7 +447,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   // how far the weapon is raised to keep the hands on it in view
   let lift = 0
   const restBox = new THREE.Box3()
-  let sightTops: number[] = []
+  let sightLine: SightLine | undefined
   // first person: where the body holds the gun, before it is brought to the eye
   const bodyAt = new THREE.Vector3()
   const bodyTurn = new THREE.Quaternion()
@@ -591,7 +595,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
         bodyAt.copy(hand.position)
         bodyTurn.copy(hand.quaternion)
         bodyHolder.copy(holder.position)
-        placeInView({ THREE, hand, holder, camera, right: heldAnchor(held), box: restBox, kind, aim: 1, offset: noOffset, ...(sightTops.length > 0 ? { sightTop: Math.min(...sightTops) } : {}), ...(side === 'L' ? { mirror: true } : {}) })
+        placeInView({ THREE, hand, holder, camera, right: heldAnchor(held), box: restBox, kind, aim: 1, offset: noOffset, ...(sightLine === undefined ? {} : { sightLine }), ...(side === 'L' ? { mirror: true } : {}) })
         hand.position.lerpVectors(bodyAt, hand.position, k)
         hand.quaternion.slerpQuaternions(bodyTurn, hand.quaternion.clone(), k)
         holder.position.lerpVectors(bodyHolder, holder.position, k)
@@ -783,7 +787,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       const held = heldHold()
       if (!session || !held) return null
       hand.updateMatrixWorld(true)
-      const targets = targetsOf(THREE, held, session.model.root.getWorldQuaternion(rootQuaternion), feedHand ? 0 : magazineHand, held.works ? workWeights(held.works, player?.running ?? []) : undefined, feedHand)
+      // the hold of the gun, with no hand away at the body: the span below keeps the supporting hand within reach of the grip, not of a hand fetching a round from the belt
+      const targets = targetsOf(THREE, held, session.model.root.getWorldQuaternion(rootQuaternion), feedHand ? 0 : magazineHand, held.works ? workWeights(held.works, player?.running ?? []) : undefined)
       const trigger = session.model.parts.trigger
       // a gun carried at the hip fires by the thumb on its spade grip: the whole hand, the index too, closes on the handle; any other gun: the index finger of the hand that holds it, on its trigger
       if (session.model.parts.carry === 'hip') targets.fingers = { index: 1 }
@@ -794,7 +799,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       }
       // a drawn bow keeps the string hand at the string, as far from the bow hand as the draw takes it
       const reined = session.model.parts.draw ? targets : limitSupportSpan(targets)
-      // the span only keeps a hand on the gun within reach of the grip: a hand that goes to the body for a magazine goes where the body is
+      // the span only keeps a hand on the gun within reach of the grip: a hand that goes to the body for a magazine or a round goes where the body is, and the other keeps its hold
       const placed = feedHand ? { ...reined, [feedHand.hand]: feedHand.pose } : reined
       return placed
     },

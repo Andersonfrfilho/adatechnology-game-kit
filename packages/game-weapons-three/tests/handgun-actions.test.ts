@@ -9,6 +9,7 @@ import { CYLINDER_RATE, cylinderAngleOf, drawRevolver, revolverView } from '../s
 import { feedSourceOf } from '../src/fx/reload-feed'
 import { placeInView } from '../src/fx/view-hold'
 import { MODEL_ENTRIES, buildWeaponModelById } from '../src/models'
+import { sightLineOf } from '../src/models/sight-line'
 import { partRegistry } from '../src/models/part-registry'
 
 const arsenal = createArsenal({ rules: { faults: false } })
@@ -179,16 +180,20 @@ describe('aimed down the sights in first person', () => {
       const camera = new THREE.PerspectiveCamera()
       const box = new THREE.Box3().setFromObject(model.root)
       const sights = model.parts.sights ?? []
-      const sightTop = Math.min(...sights.map((sight) => new THREE.Box3().setFromObject(sight).max.y))
-      placeInView({ THREE, hand, holder, camera, right: null, box, kind: 'handgun', aim: 1, offset: new THREE.Vector3(), ...(Number.isFinite(sightTop) ? { sightTop } : {}) })
+      const sightLine = sightLineOf(THREE, model)
+      placeInView({ THREE, hand, holder, camera, right: null, box, kind: 'handgun', aim: 1, offset: new THREE.Vector3(), sightLine })
       hand.updateMatrixWorld(true)
       const front = sights.map((sight) => new THREE.Box3().setFromObject(sight))
       if (front.length === 0) {
         problems.push(`${def.id}: no sights drawn`)
         continue
       }
-      const top = Math.min(...front.map((sight) => sight.max.y))
-      if (Math.abs(top) > 1e-6) problems.push(`${def.id}: the sights are ${top} m from the line of the eye`)
+      // the line over the sights is the line of the eye: the front sight's top on it, nothing of the sights above it
+      const tip = model.root.localToWorld(sightLine.front.clone())
+      if (Math.abs(tip.y) > 1e-4 || Math.abs(tip.x) > 1e-4) problems.push(`${def.id}: the front sight is (${tip.x}, ${tip.y}) m off the line of the eye`)
+      const top = Math.max(...front.map((sight) => sight.max.y))
+      // the front blade tilts with the line it is aimed along: its flat top rises a fraction of a millimetre over its length
+      if (top > 5e-4) problems.push(`${def.id}: a sight stands ${top} m above the line of the eye`)
       for (const sight of front) if (Math.abs((sight.min.x + sight.max.x) / 2) > 0.003) problems.push(`${def.id}: a sight is off the middle of the screen (${(sight.min.x + sight.max.x) / 2})`)
     }
     expect(problems).toEqual([])

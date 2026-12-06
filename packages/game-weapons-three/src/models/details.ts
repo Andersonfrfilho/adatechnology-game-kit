@@ -1,7 +1,10 @@
 import type * as THREE_NS from 'three'
+import { APERTURE_GEOMETRIES } from './kit'
 import type { ModelKit, Parent } from './kit'
 
 const PI = Math.PI
+/** How thick a peep's ring is around its hole (`peep`), metres. */
+const PEEP_RIM = 0.0025
 
 /** A picatinny rail: a dark base and the cross slots, on a pivot so that it can lie on any side of the handguard. */
 export function rail(kit: ModelKit, parent: Parent, x: number, length: number, y: number, z: number, width: number, rotationX = 0): THREE_NS.Group {
@@ -19,32 +22,41 @@ export function vents(kit: ModelKit, parent: Parent, x: number, length: number, 
   for (let i = 0; i < count; i++) kit.box(parent, (length / count) * 0.45, height, 0.003, kit.M.hole, x + ((i + 0.5) * length) / count, y, z)
 }
 
-/** An optic: 1 red dot, 2 short scope, 3 and 4 long scopes with their rings. */
+/** A rear sight's peep: a ring of `hole` radius across the line of sight at (x, y, z) of `parent`, which the eye looks through (`ModelParts.aperture`). */
+export function peep(kit: ModelKit, parent: Parent, x: number, y: number, z: number, hole: number): THREE_NS.Mesh {
+  const geometry = new kit.THREE.TorusGeometry(hole + PEEP_RIM, PEEP_RIM, 8, 16)
+  APERTURE_GEOMETRIES.add(geometry)
+  const ring = kit.torus(parent, geometry, kit.M.dark, x, y, z)
+  ring.rotation.y = PI / 2
+  return ring
+}
+
+/** An optic: 1 red dot, 2 short scope, 3 and 4 long scopes with their rings. Its body is an open tube (`tubeX`): the eye looks through the eyepiece to the glass, as through a real one. */
 export function scope(kit: ModelKit, parent: Parent, kind: number, cx: number, cy: number, cz = 0): void {
-  const { M, box, cylinderX, cylinderY, cylinderZ, THREE } = kit
+  const { M, box, cylinderX, cylinderY, cylinderZ, tubeX, THREE } = kit
   if (kind === 1) {
     box(parent, 0.044, 0.01, 0.028, M.dark, cx, cy + 0.005, cz)
-    cylinderX(parent, 0.0155, 0.034, M.dark, cx + 0.004, cy + 0.026, cz, 18)
+    tubeX(parent, 0.0155, 0.034, M.dark, cx + 0.004, cy + 0.026, cz, 18)
     cylinderX(parent, 0.0125, 0.002, M.lens, cx + 0.022, cy + 0.026, cz, 18)
     cylinderY(parent, 0.004, 0.006, M.dark, cx + 0.004, cy + 0.044, cz, 10)
     return
   }
   if (kind === 2) {
     box(parent, 0.07, 0.012, 0.026, M.dark, cx, cy + 0.006, cz)
-    cylinderX(parent, 0.016, 0.1, M.dark, cx - 0.01, cy + 0.032, cz, 18)
-    cylinderX(parent, 0.016, 0.035, M.dark, cx + 0.055, cy + 0.032, cz, 18, 0.02)
+    tubeX(parent, 0.016, 0.1, M.dark, cx - 0.01, cy + 0.032, cz, 18)
+    tubeX(parent, 0.016, 0.035, M.dark, cx + 0.055, cy + 0.032, cz, 18, 0.02)
     cylinderX(parent, 0.017, 0.002, M.lens, cx + 0.073, cy + 0.032, cz, 18)
     cylinderY(parent, 0.007, 0.012, M.dark, cx, cy + 0.052, cz, 12)
     box(parent, 0.03, 0.01, 0.012, M.dark, cx - 0.01, cy + 0.054, cz)
     return
   }
   const sleeve = kind === 4 ? 0.2 : 0.32
-  cylinderX(parent, 0.0135, sleeve * 0.55, M.dark, cx, cy + 0.045, cz, 18)
-  cylinderX(parent, 0.0135, sleeve * 0.25, M.dark, cx + sleeve * 0.36, cy + 0.045, cz, 18, 0.026)
-  cylinderX(parent, 0.026, 0.05, M.dark, cx + sleeve * 0.5, cy + 0.045, cz, 18)
+  tubeX(parent, 0.0135, sleeve * 0.55, M.dark, cx, cy + 0.045, cz, 18)
+  tubeX(parent, 0.0135, sleeve * 0.25, M.dark, cx + sleeve * 0.36, cy + 0.045, cz, 18, 0.026)
+  tubeX(parent, 0.026, 0.05, M.dark, cx + sleeve * 0.5, cy + 0.045, cz, 18)
   cylinderX(parent, 0.024, 0.002, M.lens, cx + sleeve * 0.5 + 0.026, cy + 0.045, cz, 18)
-  cylinderX(parent, 0.019, 0.06, M.dark, cx - sleeve * 0.38, cy + 0.045, cz, 18, 0.0135)
-  cylinderX(parent, 0.019, 0.035, M.rubber, cx - sleeve * 0.38 - 0.045, cy + 0.045, cz, 18)
+  tubeX(parent, 0.019, 0.06, M.dark, cx - sleeve * 0.38, cy + 0.045, cz, 18, 0.0135)
+  tubeX(parent, 0.019, 0.035, M.rubber, cx - sleeve * 0.38 - 0.045, cy + 0.045, cz, 18)
   cylinderX(parent, 0.017, 0.002, M.lens, cx - sleeve * 0.38 - 0.063, cy + 0.045, cz, 18)
   cylinderY(parent, 0.01, 0.022, M.dark, cx, cy + 0.066, cz, 14)
   cylinderY(parent, 0.011, 0.004, M.metal, cx, cy + 0.078, cz, 14)

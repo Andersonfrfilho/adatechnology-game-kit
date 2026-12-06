@@ -1,5 +1,6 @@
 import type * as THREE_NS from 'three'
 import { rail, scope } from '../details'
+import { LENS_MATERIALS } from '../kit'
 import type { AttachmentBuildContext, AttachmentModel, AttachmentModelBuilder } from './types'
 
 interface OpticLook {
@@ -27,6 +28,7 @@ const ADAPTER_BACK = 0.05
 const tinted = (context: AttachmentBuildContext, group: THREE_NS.Group, color: number): THREE_NS.Material => {
   const { THREE, M } = context.kit
   const lens = new THREE.MeshStandardMaterial({ color, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.9, emissive: color, emissiveIntensity: 0.6 })
+  LENS_MATERIALS.add(lens)
   group.traverse((node) => {
     const mesh = node as THREE_NS.Mesh
     if (mesh.isMesh && mesh.material === M.lens) mesh.material = lens
