@@ -125,6 +125,8 @@ export type FirstPersonArms = {
   on(type: 'event', listener: (event: FirstPersonEvent) => void): () => void
   /** The camera-space pose the hand is drawn at (for tests and for hosts that attach things to it). */
   handPose(side: 'R' | 'L'): { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion; grip: number }
+  /** Closes the fingers of a hand on the thing seated in it (`held`, drawn in the world), each until it touches it, as far as the hand's grip asks (the body's `grasp`). Call after the thing was seated in the hand; null leaves them. */
+  grasp(side: 'R' | 'L', held: THREE_NS.Object3D | null): void
   /** Where the arm is drawn, in the camera's space: the shoulder, the elbow and the wrist (for tests of the way an arm reaches a hand). */
   joints(side: 'R' | 'L'): { shoulder: THREE_NS.Vector3; elbow: THREE_NS.Vector3; wrist: THREE_NS.Vector3 }
   /** The foam bubbles drawn now on the arms' hands and forearm (`FirstPersonArmsState.foam`). */

@@ -232,6 +232,8 @@ export interface RoomFirstPersonArms {
   play?(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): boolean
   /** Where a hand is drawn now, in the space of `root` (the `HandPose` frame): a strike's clip may have it off the tool, and the room seats the tool in it (`HandSeat`). */
   handPose?(side: 'R' | 'L'): { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
+  /** Closes a hand's fingers on the thing seated in it, each until it touches (`FirstPersonArms.grasp`), as the body's (`RoomAvatar.grasp`). */
+  grasp?(side: 'R' | 'L', held: THREE_NS.Object3D | null): void
   /** Changes the colours the arms and legs of the view wear (`FirstPersonArms.dress`): a garment put on shows on the sleeve, the trousers, the shoes and the hands. */
   dress?(colors: { readonly skin?: number | null; readonly sleeve?: number | null; readonly cuff?: number | null; readonly trouser?: number | null; readonly shoe?: number | null }): void
   dispose(): void
