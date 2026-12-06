@@ -12,6 +12,8 @@ import { SEATED_BOOM_PITCH, SEAT_LOOK, SEAT_SECONDS, STAND_KEYS, ease, lerpAngle
 const SIT_EYE = 0.62
 const LIE_EYE = 0.18
 const STANDING_EYE = 1.7
+/** How far from the seat (m) the spot the body sat down from still counts as a way out: a vehicle seat driven off is not left back where it was boarded. */
+const CAME_FROM_REACH = 2.5
 
 /** Something the player can sit on: where its object is drawn now and the seats it brings. */
 export type SeatHolder = {
@@ -229,8 +231,12 @@ export function createSeating(o: SeatingOptions): Seating {
         dropOff()
         return true
       }
-      const [x, , z] = toWorld(holder.root, seat.exit)
-      if (!player.canStand(x, z)) return false
+      // the seat's own exit; blocked (that side of a bed against the wall), the exits of the item's other seats, then where the body stood to sit down
+      const exits = [seat, ...holder.seats.filter((other) => other !== seat)].map((other) => toWorld(holder.root, other.exit))
+      if (Math.hypot(phase.end[0] - current.hips[0], phase.end[2] - current.hips[2]) < CAME_FROM_REACH) exits.push(phase.end)
+      const exit = exits.find(([x, , z]) => player.canStand(x, z))
+      if (!exit) return false
+      const [x, , z] = exit
       const onStand = phase.onStand
       const floor = o.groundAt(x, z)
       phase = { kind: 'out', seconds: 0, end: [x, floor + STANDING_EYE, z], fromYaw: player.yaw, fromPitch: player.pitch, floor: phase.floor }
