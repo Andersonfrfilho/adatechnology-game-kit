@@ -1,6 +1,6 @@
 import type * as THREE_NS from 'three'
 
-import type { SightLine } from '../models/sight-line'
+import type { EyeRule, SightLine } from '../models/sight-line'
 import type { ModelParts } from '../models/types'
 import type { HandPose } from '@adatechnology/game-contracts'
 
@@ -19,6 +19,8 @@ type Hold = {
   readonly grip: readonly [number, number, number]
   /** Aimed down the sights: how far ahead of the eye the sights sit, and how far back from the rear of the gun they are. */
   readonly sights: { readonly distance: number; readonly fromRear: number }
+  /** Aimed, where the eye is along the gun (`sightLineOf`), in place of `sights`: a gun put to the shoulder has the eye over its comb, not behind its butt. */
+  readonly eye?: EyeRule
   /** Radians the tool is tilted up about the eye's x (a blade carried point up); none for a gun, whose barrel stays on the aim. */
   readonly tilt?: number
 }
@@ -29,9 +31,12 @@ type Hold = {
  * world on a layer of its own with the depth cleared (it never goes into a wall), through the world's own lens: the gun and the arms at their real size.
  */
 export const VIEW_HOLD: Readonly<Record<ViewHoldKind, Hold>> = {
-  long: { grip: [0.2, -0.28, -0.38], sights: { distance: 0.34, fromRear: 0.3 } },
+  // the cheek on the comb: the eye 12 cm ahead of the butt plate (10 to 15 cm on a rifle or a shotgun shouldered), over a comb 2.5 cm under the sights at the least (a shotgun's
+  // drop at the comb is about 3.8 cm); a gun with none, behind it as `sights` puts it
+  long: { grip: [0.2, -0.28, -0.38], sights: { distance: 0.34, fromRear: 0.3 }, eye: { cheek: 0.12, comb: 0.025 } },
   handgun: { grip: [0.13, -0.15, -0.33], sights: { distance: 0.42, fromRear: 0.02 } },
-  launcher: { grip: [0.2, -0.14, -0.3], sights: { distance: 0.18, fromRear: 0.25 } },
+  // the eye behind the sight at its eye relief, the tube on the shoulder beside the head
+  launcher: { grip: [0.2, -0.14, -0.3], sights: { distance: 0.18, fromRear: 0.25 }, eye: { cheek: 0.07, relief: 0.06 } },
   tool: { grip: [0.21, -0.31, -0.36], sights: { distance: 0.3, fromRear: 0.1 }, tilt: 0.3 },
   // the gun at the hip, its rear grip low and to the right, the barrels ahead of the body; it has no sights to bring to the eye
   hip: { grip: [0.34, -0.28, -0.4], sights: { distance: 0.6, fromRear: 0.1 } },
@@ -107,8 +112,8 @@ export function placeInView(placement: ViewHoldPlacement): void {
     const along = box.min.x + hold.sights.fromRear
     scratch.aimed ??= new THREE.Vector3()
     // the eye on the sight line (over the rear sight onto the front one, or through the optic), at the model's x the eye is at; a model with none measured is aimed over its top
-    const at = along - hold.sights.distance
     const sight = placement.sightLine
+    const at = sight?.eye ?? along - hold.sights.distance
     const lineAtEye = sight ? sight.front.y + sight.slope * (sight.front.x - at) : box.max.y
     // the sights to one side of the bore (a launcher's, on the left of its tube) are brought over the eye's middle too: the model's z is the eye's x
     hip.lerp(scratch.aimed.set(-(sight?.front.z ?? 0), -lineAtEye, at), k)

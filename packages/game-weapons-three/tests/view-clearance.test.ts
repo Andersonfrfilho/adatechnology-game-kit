@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { createArsenal } from '@adatechnology/game-weapons'
 import { holdOfModel } from '../src/fx/hand-hold'
 import { sightLineOf } from '../src/models/sight-line'
-import { heldOnBody, placeInView, viewKindOf } from '../src/fx/view-hold'
+import { VIEW_HOLD, heldOnBody, placeInView, viewKindOf } from '../src/fx/view-hold'
 import { createEyeFrame, placeOnBody } from '../src/fx/body-hold'
 import { buildWeaponModelById, hasWeaponModel } from '../src/models'
 
@@ -35,7 +35,7 @@ function measure(weapon: string, aim: number): View | undefined {
   // as the viewmodel takes it: a bow held out by its riser has a hold of its own
   const kind = hold.place ? 'bow' : viewKindOf(model.parts, false)
   // unaimed, where the body holds it (the shoulder under the eye with no body); aimed, the sights at the eye
-  if (aim > 0) placeInView({ THREE, hand, holder, camera, right: hold.place ?? hold.right, box, kind, aim, offset: new THREE.Vector3(), sightLine: sightLineOf(THREE, model) })
+  if (aim > 0) placeInView({ THREE, hand, holder, camera, right: hold.place ?? hold.right, box, kind, aim, offset: new THREE.Vector3(), sightLine: sightLineOf(THREE, model, VIEW_HOLD[kind].eye) })
   else placeOnBody(heldOnBody({ THREE, hand, holder, frame: createEyeFrame(THREE, camera)(), rear: box.min.x, lengthMetres: box.max.x - box.min.x, parts: model.parts, hold, oneHand: false, mirror: false }))
   hand.updateMatrixWorld(true)
   const tall = Math.tan((camera.fov * Math.PI) / 360)
@@ -44,9 +44,11 @@ function measure(weapon: string, aim: number): View | undefined {
     const mesh = node as THREE.Mesh
     if (!mesh.isMesh) return
     const partBox = new THREE.Box3().setFromObject(mesh)
-    if (partBox.isEmpty()) return
+    // what is behind the eye is not drawn: the part's box from the near plane on
+    if (partBox.isEmpty() || partBox.min.z > -NEAR_PLANE) return
+    const nearZ = Math.min(partBox.max.z, -NEAR_PLANE)
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
-    for (const x of [partBox.min.x, partBox.max.x]) for (const y of [partBox.min.y, partBox.max.y]) for (const z of [partBox.min.z, partBox.max.z]) {
+    for (const x of [partBox.min.x, partBox.max.x]) for (const y of [partBox.min.y, partBox.max.y]) for (const z of [partBox.min.z, nearZ]) {
       const depth = Math.max(NEAR_PLANE, -z)
       const ndcX = x / (depth * tall * ASPECT)
       const ndcY = y / (depth * tall)

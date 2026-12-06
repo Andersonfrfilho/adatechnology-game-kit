@@ -32,7 +32,7 @@ import type { VfxRenderer } from '@adatechnology/game-vfx-three'
 import { createEffects } from './effects'
 import { createLayers } from './layers'
 import { createEyeFrame, limitSupportSpan, placeOnBody, placeStowed } from './body-hold'
-import { BOW_ANCHOR, heldOnBody, placeInView, toWorldLens, viewKindOf } from './view-hold'
+import { BOW_ANCHOR, VIEW_HOLD, heldOnBody, placeInView, toWorldLens, viewKindOf } from './view-hold'
 import type { ViewHoldKind } from './view-hold'
 import { createWornPackRig } from './worn-pack-rig'
 import type { WornPackRig } from './worn-pack-rig'
@@ -386,7 +386,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     }
     session.attachments = fitAttachmentModels(model, fitted, kit, { catalogue: arsenal.attachments, isDrawn: () => layers.attachments, areBeamsOn: () => layers.beams, ...(options.attachmentModels ? { overrides: options.attachmentModels } : {}), ...(options.raycast ? { raycast: options.raycast } : {}), ...(options.lights ? { lights: options.lights } : {}) })
     session.attachmentsSignature = attachmentsKey(onTool?.attachments)
-    sightLine = sightLineOf(THREE, model)
+    sightLine = sightLineOf(THREE, model, VIEW_HOLD[viewKindOf(model.parts, false)].eye)
     const action = def.action
     const reloadFamily = action.kind === 'firearm' || action.kind === 'flame' || action.kind === 'launcher' ? action.family : undefined
     const rpm = action.kind === 'firearm' ? action.rpm : 0
@@ -437,7 +437,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     if (tool.suppressed === undefined) current.suppressed = hasSuppressor(fitted)
     current.attachments.sync(fitted)
     // an optic put on or taken off moves the line the gun is aimed along
-    sightLine = sightLineOf(THREE, current.model)
+    sightLine = sightLineOf(THREE, current.model, VIEW_HOLD[viewKindOf(current.model.parts, false)].eye)
     seatHands(current.model)
   }
 
