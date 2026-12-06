@@ -99,6 +99,24 @@ export interface ItemSeat {
   entry?: Vec3
 }
 
+/**
+ * A ladder on an item that a body climbs (the ladder out of a swimming pool, a loft ladder), in the item's own frame. The climber faces the ladder from `foot`, puts the feet
+ * on the rungs in turn and the hands on the rails, and gets off at `exit` on top; the host drives the climb (`createLadderClimb` of game-player).
+ */
+export interface ItemLadder {
+  id: string
+  /** Where the climber's feet stand at the foot of the ladder, facing it (the floor of the pool under the water). */
+  foot: Vec3
+  /** The middle of each rung or tread between the rails, lowest first: the feet go on them in turn. */
+  rungs: readonly Vec3[]
+  /** Half the distance between the rails (the hands take them at this distance either side of the middle). */
+  railHalfWidth: number
+  /** The middle of the top of the rails (the bend over the edge): the highest hold of the hands. */
+  grip: Vec3
+  /** Where the feet stand once off the ladder on top (the deck past the edge). */
+  exit: Vec3
+}
+
 /** A picture of an item for catalogues and inventories: a hand-made `svg`, or `render` to have the host draw the 3D model (camera angles in radians, `wear` 0 new, 1 worn, 2 ruined). */
 export interface Thumbnail {
   svg?: string
@@ -170,6 +188,13 @@ export interface TestableItem {
   pushable?: boolean
   /** Where a body sits or lies on it: the host can seat the player there. */
   seats?: readonly ItemSeat[]
+  /** Ladders on it a body climbs (`ItemLadder`, in the item's frame): the host lets the player climb them. */
+  ladders?: readonly ItemLadder[]
+  /**
+   * The ground the item is set into, in its own frame (a swimming pool dug into the lot): the host's terrain opens each pit under it where it is laid, so nothing of the
+   * floor is drawn over it, and fills it again when the item goes.
+   */
+  pits?: readonly GroundExcavation[]
   /** What it sounds like in the hand (picked up, opened, used) and the sound set of its doors and lids. */
   sounds?: ItemSounds
   /** Building it takes a noticeable time (a vehicle, a district): the host's catalogue shows its loading indicator while it spawns one. `true`, or the text to show. */
@@ -228,6 +253,11 @@ export interface GroundExcavation {
   readonly depth: number
   readonly toDepth?: number
   readonly along?: 'x' | 'z'
+  /**
+   * Water the pit holds (a swimming pool): `level` metres under the untouched surface, of `liquid` (a fluids id, default `water`). The host's ground answers it as water (a body
+   * wades in it, a blow splashes on it); the piece that lines the pit draws it.
+   */
+  readonly water?: { readonly level: number; readonly liquid?: string }
 }
 
 /** What the floor is made of. `surface` is a ground profile id (`lawn`, `road`, `concrete_slab`, `tile_floor`...); a host that does not know it uses its default. */
@@ -657,6 +687,11 @@ export interface ModuleHost {
    * limits the look and gets the player up at the seat's exit, animated. A host without a seated player leaves it out.
    */
   seating?: HostSeating
+  /**
+   * The ladders a module's own objects bring (the ladder of a house's swimming pool), in world space: the host lets the player climb them as it does an item's
+   * (`TestableItem.ladders`). Each call replaces what the module handed before; an empty list takes them away. A host without a climbing body leaves it out.
+   */
+  setLadders?(ladders: readonly ItemLadder[]): void
   /** Lent only to a module that declares controls, layers or metrics. */
   bench?: ModuleBench
   /** The host's shared sound engine; a module that makes sound uses it when lent and stays silent (or brings its own) when not. */

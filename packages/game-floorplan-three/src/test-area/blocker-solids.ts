@@ -18,13 +18,14 @@ const storeyOf = (house: House, floor: number): { readonly base: number; readonl
 
 /**
  * The colliders the walking player is stopped at in a house, as fixed boxes in the world: its walls, closed doors, lot walls and gates (boxes in the house's plane) and its furniture
- * (turned boxes), each on its own floor. An open door has no box, as it has no collider; the walls and gates of the lot only when the lot is drawn (`withLot`): nothing invisible collides.
+ * (turned boxes), each on its own floor, and what the lot's pieces set in the ground hold the body by (a pool's floor and walls). An open door has no box, as it has no collider; the walls and gates of the lot only when the lot is drawn (`withLot`): nothing invisible collides.
  */
 export function houseSolids(THREE: Three, house: House, withLot: boolean): readonly HostSolid[] {
   house.group.updateWorldMatrix(true, false)
   const matrix = house.group.matrixWorld.elements
   const known = made.get(house)
-  const kit = kitSolids(THREE, house)
+  // with the kit objects, what its lot's pieces set in the ground stand on (a pool's floor and walls: `House.groundSolids`, none while the lot is hidden)
+  const kit = [...kitSolids(THREE, house), ...(withLot ? (house.groundSolids?.() ?? []) : [])]
   if (known && known.withLot === withLot && known.matrix.every((v, k) => v === matrix[k]) && known.offs.length === house.colliders.length && house.colliders.every((c, k) => c.off === known.offs[k])) return kit.length ? [...known.list, ...kit] : known.list
   const list = measure(THREE, house, withLot)
   made.set(house, { withLot, matrix: [...matrix], offs: house.colliders.map((c) => c.off), list })

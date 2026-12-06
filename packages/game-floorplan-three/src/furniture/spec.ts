@@ -6,10 +6,11 @@ import { DOOR_ITEM, DRAWER_ITEM, openingMotion, openingPanels } from './openings
 import type { OpeningMotion } from './openings.js'
 import { PLAN_FURNITURE_HAND_PARTS } from './plan-uses.js'
 import { upholster } from './upholstery.js'
+import { furnitureGroundWorks } from './ground-works.js'
 import { householdFurniture, interactiveTypeOf } from './household-furniture.js'
 import type { FurnitureInteractives } from './household-furniture.js'
 import { markKitOrigin } from '@adatechnology/game-contracts'
-import type { AnimationClipSpec, DestructibleSpec, JointSpec, PartSpec } from '@adatechnology/game-contracts'
+import type { AnimationClipSpec, DestructibleSpec, GroundExcavation, ItemLadder, JointSpec, PartSpec } from '@adatechnology/game-contracts'
 
 import { residentialItems } from '@adatechnology/game-floorplan-residential'
 
@@ -79,6 +80,10 @@ export interface FurnitureSpecResult {
   openings: FurnitureOpening[]
   /** The clips of a piece drawn by the household assembly (doors, lids, knobs); the plan's pieces give `openings` instead. */
   animations?: AnimationClipSpec[]
+  /** The pits the piece is set into, in its frame (a swimming pool): whoever lays it opens them in the ground (`furnitureGroundWorks`). Empty for a piece on the ground. */
+  pits?: readonly GroundExcavation[]
+  /** The ladders it brings, in its frame (the ladder out of a pool). */
+  ladders?: readonly ItemLadder[]
 }
 
 /** A drawer or a door of a piece and the parts it moves (the front, its pull, the drawer box behind it). */
@@ -299,6 +304,41 @@ function rendererOf(THREE: Three, document: unknown): HouseRendererInternal {
   return r
 }
 
+/** A water surface the builder drew (`plane('water')`), in the piece's space: a plane, `rotation` in the order YXZ. */
+interface DrawnWater {
+  readonly position: [number, number, number]
+  readonly size: [number, number]
+  readonly rotation: [number, number, number]
+  readonly color: number
+}
+
+/** The part whose box holds the point from under it (the floor of a pool under its water): the water goes with it. */
+function partUnder(point: readonly number[], drawn: readonly Drawn[]): string | null {
+  let best: Drawn | null = null
+  for (const part of drawn) {
+    if (point[0]! < part.min[0] || point[0]! > part.max[0] || point[2]! < part.min[2] || point[2]! > part.max[2] || part.max[1] > point[1]! + 1e-6) continue
+    if (!best || part.max[1] > best.max[1]) best = part
+  }
+  return best?.id ?? null
+}
+
+/**
+ * The surface of the water: see-through, both faces drawn (it is seen from under it too), carried by the part under it. A body goes through it (`destructionPassable`):
+ * measured as a solid of that part it would be a floor at the water line, and the body would walk on the water instead of going in.
+ */
+function waterMesh(T3: Three, water: DrawnWater, part: string | null): THREE_NS.Mesh {
+  const material = new T3.MeshStandardMaterial({ color: water.color, transparent: true, opacity: 0.6, roughness: 0.08, metalness: 0.1, side: T3.DoubleSide, depthWrite: false })
+  const mesh = new T3.Mesh(new T3.PlaneGeometry(water.size[0], water.size[1]), material)
+  mesh.name = 'water_surface'
+  mesh.position.set(...water.position)
+  mesh.rotation.set(water.rotation[0], water.rotation[1], water.rotation[2], 'YXZ')
+  mesh.castShadow = false
+  mesh.receiveShadow = true
+  mesh.userData.destructionPassable = true
+  if (part) mesh.userData.destructionPart = part
+  return mesh
+}
+
 interface RecordOptions {
   /** Destruction material per builder material key, over the defaults. */
   materials: Record<string, string>
@@ -326,6 +366,7 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
     callParts.push(drawn.length > before ? (drawn[drawn.length - 1] as Drawn).id : null)
   }
   const counters = new Map<string, number>()
+  const waters: DrawnWater[] = []
   const q = new THREE.Quaternion()
   const eul = new THREE.Euler()
   const xyz = new THREE.Euler()
@@ -374,7 +415,12 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
       call(M === root ? 'cylinder' : 'leaf', [mat, x, y, z, r, ch, color, rx, rz], () => record(M, mat, { kind: 'cylinder', radius: r, height: ch }, px, M.base + y + (rx || rz ? 0 : ch / 2), pz, rx || 0, M.ry, rz || 0, color))
     },
     leaf(): void {},
-    plane(): void {},
+    plane(M: Frame, mat: string, x: number, y: number, z: number, pw: number, ph: number, color: number, ry = 0, rx = 0, rz = 0): void {
+      // water is no solid, but it is drawn: a pool's surface, laid on what holds it
+      if (mat !== 'water') return
+      const [px, pz] = loc(M, x, z)
+      waters.push({ position: [px - root.x, M.base + y, pz - root.z], size: [pw, ph], rotation: [rx, M.ry + ry, rz], color })
+    },
     light(): void {},
   }
   run(A)
@@ -483,6 +529,7 @@ function recordSpec(THREE: Three, name: string, root: Mount, run: (A: FurnitureA
       mesh.receiveShadow = true
       group.add(mesh)
     }
+    for (const water of waters) group.add(waterMesh(T3, water, partUnder(water.position, drawn)))
     return group
   }
 
@@ -554,7 +601,8 @@ export function furnitureSpec(THREE: Three, type: string, opts: FurnitureSpecOpt
     .map((p): [number, number, number] => [p.pos[0] - root.x, p.pos[1], p.pos[2] - root.z])
   K.PARTS.length = before
   if (entry?.massKg !== undefined) shareMass(made.spec.parts, entry.massKg)
-  return { spec: made.spec, build: made.build, top: made.top, size: { w, d, h }, spouts, fixed: made.fixed, openings }
+  const works = furnitureGroundWorks(type, { w, d })
+  return { spec: made.spec, build: made.build, top: made.top, size: { w, d, h }, spouts, fixed: made.fixed, openings, ...(works.pits.length > 0 ? { pits: works.pits } : {}), ...(works.ladders.length > 0 ? { ladders: works.ladders } : {}) }
 }
 
 type Recorded = Pick<FurnitureSpecResult, 'spec'> & { readonly calls: readonly RecordedCall[]; readonly callParts: ReadonlyArray<string | null> }

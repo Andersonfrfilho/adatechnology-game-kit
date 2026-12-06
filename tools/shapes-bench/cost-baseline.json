@@ -213,7 +213,7 @@
     },
     "props3d/pool": {
       "draws": 8,
-      "triangles": 224,
+      "triangles": 440,
       "materials": 4
     },
     "props3d/deck": {

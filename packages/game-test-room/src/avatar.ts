@@ -41,6 +41,8 @@ export interface RoomAvatarState {
   push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null
   /** On a seat: the pose, the height of what the body rests on above the feet, and how far into the seat it is (0 on its feet, 1 seated). */
   seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null
+  /** On a ladder (`ladder-climbing`): rungs climbed so far, with the fraction of the next, and 0 to 1 of the whole climb. */
+  climb?: { readonly stride: number; readonly progress: number } | null
   /** Using a fixture standing (a toilet peed in standing, a plunger worked): the pose, the seconds since it began and 0 to 1 of its length. */
   fixture?: { readonly pose: 'relieve_stand' | 'plunge'; readonly time: number; readonly progress: number } | null
   /** A hand on a door, lid or drawer: `reach` to the handle, `swing` with it (`pull` toward the body or pushed away), `push` (the leaf going away shoved on once the handle is out of reach), `release`, `rattle` on a locked one; `height` of the hand over the feet, metres. */

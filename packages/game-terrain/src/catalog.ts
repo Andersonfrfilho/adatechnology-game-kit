@@ -289,7 +289,10 @@ export const TERRAIN_MATERIALS: readonly TerrainMaterial[] = [
 ]
 
 /** How far a blow is held back by the water it crosses before it reaches the bed: a round slows fast in water; a blast is pushed down by it. */
-const WATER_BLOW_SHARE: Record<TerrainBlow, number> = { ballistic: 0.5, slash: 0.3, blunt: 0.5, explosive: 1 }
+/** Share of a blow that goes through water to what is under it. */
+export const WATER_BLOW_SHARE: Record<TerrainBlow, number> = { ballistic: 0.5, slash: 0.3, blunt: 0.5, explosive: 1 }
+/** The water a dug pit holds (a swimming pool, `GroundExcavation.water`): as deep as it is, as dragging and as splashing as a pond's. */
+export const PIT_WATER = { drag: 0.4, blowShare: WATER_BLOW_SHARE } as const
 
 export const TERRAIN_PROFILES: readonly TerrainProfile[] = [
   { id: 'lawn', strata: [{ material: 'turf', thickness: 0.05 }, { material: 'soil', thickness: 1.5 }, { material: 'stone', thickness: 0.5 }] },

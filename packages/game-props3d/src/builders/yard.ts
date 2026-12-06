@@ -1,5 +1,6 @@
 import type { BuilderContext, BuilderMap } from '../types'
 import { hex, shade } from '../colors'
+import { poolBuilder } from './pool'
 import { green, pick } from './shared'
 
 /** Where the doorway of a sauna of `w` by `d` metres is on its front (+z): the x of its middle and its width, and the bench the body sits on (its top and the z of its middle). */
@@ -18,13 +19,7 @@ export function yardBuilders({ kit, cover }: BuilderContext): Partial<BuilderMap
     for (let i = 0; i < 3; i++) K.cyl('metal', -w * 0.12, y + h / 2, d / 2 + (V ? 0.02 : 0.027 + i * 0.003), 0.07 + i * 0.043, 0.006, 0x7a7a7e, Math.PI / 2, 0);
     for (let i = 0; i < 6; i++) K.box('plain', w * 0.33, y + 0.06 + i * 0.075, d / 2 + 0.003, 0.14, 0.03, 0.006, 0xc4c4c0);
     K.cyl('metal', w / 2 - 0.05, y + 0.1, -d / 2 - 0.08, 0.012, 0.18, 0xb8733c, Math.PI / 2, 0); K.box('plain', w / 2 - 0.05, y + 0.06, -d / 2 - 0.02, 0.05, 0.12, 0.05, 0xe0e0dc); };
-  B.pool = (M, a) => { const K = kit(M, a), { w, d } = K.dim('pool'), t = 0.32, bo = K.color('exterior_floor', 0xe8e4da);
-    K.box('plain', 0, 0, -d / 2 - t / 2, w + 2 * t, 0.1, t, bo); K.box('plain', 0, 0, d / 2 + t / 2, w + 2 * t, 0.1, t, bo); for (const s of [-1, 1]) K.box('plain', s * (w / 2 + t / 2), 0, 0, t, 0.1, d, bo);
-    cover(a, M, 'pool_tile', { w, d, y: 0.035, size: 1.0 });
-    K.plane('water', 0, 0.075, 0, w, d, 0x8fd4ee, 0, -Math.PI / 2, 0);
-    for (let i = 0; i < 3; i++) K.box('plain', w / 2 - 0.35 + i * 0.0, 0.035 + i * 0.01 - (M.visorScene || i !== 1 ? 0 : 0.002) /* (outside the Visor's scene the middle step's top 2 mm under the water) */, d / 2 - 0.2 - i * 0.28, 0.7 - i * 0.05, 0.03, 0.26, 0xdfeef2);
-    for (const s of [-1, 1]) { K.box('metal', -w / 4 + s * 0.2, M.visorScene ? 0 : 0.002, d / 2 + t * 0.6, 0.03, M.visorScene ? 0.85 : 0.848, 0.03, 0xc8ccd0); /* (outside the Visor's scene the rail's foot inside the border, not on its bottom) */ K.box('metal', -w / 4 + s * 0.2, 0.85, d / 2 + t * 0.6 - 0.1, 0.03, 0.03, 0.22, 0xc8ccd0); K.box('metal', -w / 4 + s * 0.2, 0.0, d / 2 - 0.25, 0.03, 0.88, 0.03, 0xc8ccd0, 0, 0.0); }
-    for (let i = 0; i < 3; i++) K.box('metal', -w / 4, M.visorScene ? 0.02 : 0.04, d / 2 - 0.08 - i * 0.07, 0.4, 0.015, 0.05, 0xc8ccd0); }; // (over the floor's tiles outside the Visor's scene)
+  B.pool = poolBuilder({ kit, cover })
   B.deck = (M, a) => { const K = kit(M, a), { w, d } = K.dim('deck'), wood = K.wood(0x6a4a30);
     // planks on joists on stub posts, as a deck is built: 3.6 cm hardwood boards 1.2 cm apart across five joists, each joist on two posts, a rim board at each end and a two-tread step in front
     const plank = 0.036, joist = 0.094, post = 0.07, top = post + joist + plank, rim = 0.036, gap = 0.012
