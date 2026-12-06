@@ -105,7 +105,17 @@ describe('contract', () => {
 
   it('has open and close clips for the doors, hood and trunk', () => {
     const { d } = make('proto')
-    expect(d.animations().map((c) => c.id)).toEqual(['open_doors', 'close_doors', 'open_hood', 'close_hood', 'open_trunk', 'close_trunk'])
+    const ids = d.animations().map((c) => c.id)
+    const doors = d.describe().parts.filter((p) => p.id.startsWith('door_')).map((p) => p.id)
+    expect(doors.length).toBeGreaterThan(1)
+    expect(ids).toEqual(['open_doors', 'close_doors', ...doors.flatMap((id) => [`open_${id}`, `close_${id}`]), 'open_hood', 'close_hood', 'open_trunk', 'close_trunk'])
+  })
+
+  it('each door opens alone: its own clip moves it and nothing else', () => {
+    const { d } = make('proto')
+    const clips = d.animations()
+    const all = Object.keys(clips.find((c) => c.id === 'open_doors')!.keys.at(-1)!.parts ?? {})
+    for (const id of all) expect(Object.keys(clips.find((c) => c.id === `open_${id}`)!.keys.at(-1)!.parts ?? {}), id).toEqual([id])
   })
 })
 
