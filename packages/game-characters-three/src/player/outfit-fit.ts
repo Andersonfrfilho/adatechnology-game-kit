@@ -82,24 +82,49 @@ export const fitShoe = (THREE: Three, model: THREE_NS.Object3D, foot: THREE_NS.B
   return seatModel(THREE, model, { basis, scale }, (box) => new THREE.Vector3(middle.x - centreOf(THREE, box).x, foot.min.y - box.min.y, middle.z - centreOf(THREE, box).z))
 }
 
-/** A hat stands crown up, its brim to +z: scale its crown to the skull's width and seat the top of the crown on the top of the head. `head` is in the head bone's space. */
+/** How far past the front of the head the tip of a hat's visor reaches. */
+const VISOR_PAST_FACE = 0.04
+/** How much wider than the head the crown is drawn (the hair is inside it). */
+const CROWN_EASE = 0.008
+
+/**
+ * A hat stands crown up, its visor to +z. The crown (measured above the brim) is scaled to the head's width, the visor tip sits `VISOR_PAST_FACE` past the face, the rim of the
+ * brim at `rim` (the top of the brow, so nothing comes down over the eyes) and the top of the crown just over the top of the head. `head` is in the head bone's space.
+ */
 export const fitHat = (THREE: Three, model: THREE_NS.Object3D, head: THREE_NS.Box3, options: { readonly lift: number; readonly rim: number }): THREE_NS.Object3D => {
   const basis = new THREE.Matrix4()
-  const crown = sliceBox(THREE, model, basis, 0.3, 0.6)
-  const across = (sizeOf(THREE, head).x + 0.02) / sizeOf(THREE, crown).x
-  // as wide as the skull, but never so tall that its rim comes down past `rim` (the brow): a head longer than it is wide gets a flatter crown
+  const crown = sliceBox(THREE, model, basis, 0.12, 0.3)
+  const across = (sizeOf(THREE, head).x + CROWN_EASE) / sizeOf(THREE, crown).x
   const tall = Math.min(across, (head.max.y + options.lift - options.rim) / sizeOf(THREE, modelBox(THREE, model, basis)).y)
   const scale = new THREE.Vector3(across, tall, across)
   const middle = centreOf(THREE, head)
-  const crownMiddle = centreOf(THREE, crown).multiply(scale)
-  return seatModel(THREE, model, { basis, scale }, (box) => new THREE.Vector3(middle.x - crownMiddle.x, head.max.y + options.lift - box.max.y, middle.z - crownMiddle.z))
+  return seatModel(THREE, model, { basis, scale }, (box) => new THREE.Vector3(middle.x - centreOf(THREE, box).x, head.max.y + options.lift - box.max.y, head.max.z + VISOR_PAST_FACE - box.max.z))
 }
 
-/** Glasses lie open with the temples toward +z: turn them to run back from the face, scale the frame to the face, put the lenses on the eyes (`eye`, in the head's space). */
-export const fitGlasses = (THREE: Three, model: THREE_NS.Object3D, head: THREE_NS.Box3, eye: THREE_NS.Vector3, frontOffset: number): THREE_NS.Object3D => {
+/** The middle of each lens (the see-through meshes) of the model turned by `basis`. */
+const lensCentres = (THREE: Three, model: THREE_NS.Object3D, basis: THREE_NS.Matrix4): THREE_NS.Vector3[] => {
+  const { wrapper } = wrap(THREE, model)
+  wrapper.matrix.copy(basis)
+  wrapper.updateMatrixWorld(true)
+  const centres: THREE_NS.Vector3[] = []
+  wrapper.traverse((object) => {
+    const mesh = object as THREE_NS.Mesh
+    if (mesh.isMesh && (mesh.material as THREE_NS.Material).transparent) centres.push(new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3()))
+  })
+  return centres
+}
+
+/**
+ * Glasses lie open with the temples toward +z: turn them to run back from the face and scale them so each lens is centred on its eye (`eye` is the middle of the face's two
+ * eyes, `spread` the distance of each from it, both in the head's space); the lens plane stands `frontOffset` in front of the eyes.
+ */
+export const fitGlasses = (THREE: Three, model: THREE_NS.Object3D, eye: THREE_NS.Vector3, options: { readonly spread: number; readonly frontOffset: number }): THREE_NS.Object3D => {
   const basis = new THREE.Matrix4().makeRotationY(Math.PI)
-  const scale = uniform(THREE, (sizeOf(THREE, head).x * 0.82) / sizeOf(THREE, modelBox(THREE, model, basis)).x)
-  return seatModel(THREE, model, { basis, scale }, (box) => new THREE.Vector3(eye.x - centreOf(THREE, box).x, eye.y - centreOf(THREE, box).y, eye.z + frontOffset))
+  const centres = lensCentres(THREE, model, basis)
+  const lens = new THREE.Vector3()
+  for (const centre of centres) lens.add(centre.clone().divideScalar(centres.length))
+  const scale = uniform(THREE, options.spread / Math.max(...centres.map((centre) => Math.abs(centre.x - lens.x))))
+  return seatModel(THREE, model, { basis, scale }, () => new THREE.Vector3(eye.x - lens.x * scale.x, eye.y - lens.y * scale.y, eye.z + options.frontOffset - lens.z * scale.z))
 }
 
 /**

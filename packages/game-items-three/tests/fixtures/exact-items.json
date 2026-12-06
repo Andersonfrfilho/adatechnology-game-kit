@@ -8213,31 +8213,31 @@
   ]
  },
  "model/hard_hat": {
-  "hash": "21ca2c26",
+  "hash": "8f69c53e",
   "nodes": [
    "0 Group 88490bfe",
-   "0/0 Group 7e1deb69",
+   "0/0 Group d58cfec3",
    "0/0/0 Mesh 114a1cac",
    "0/0/1 Mesh 4024a464",
-   "0/0/2 Mesh d2a93883",
-   "0/0/3 Mesh 9a241af",
+   "0/0/2 Mesh e093846d",
+   "0/0/3 Mesh ce7ffebd",
    "0/0/4 Mesh 6575ee4f"
   ]
  },
  "model/hard_hat:merged": {
-  "hash": "1752f632",
+  "hash": "76cc9fff",
   "nodes": [
    "0 Group 88490bfe",
-   "0/0 Mesh ccefa56d",
+   "0/0 Mesh 8976e126",
    "0/1 Mesh f2ef9f7d"
   ]
  },
  "model/hard_hat:lod": {
-  "hash": "944dbe20",
+  "hash": "8eaa3737",
   "nodes": [
    "0 LOD c1dfc8d4",
    "0/0 Group f4a87b9c",
-   "0/0/0 Mesh 403b82e7",
+   "0/0/0 Mesh b5d3e960",
    "0/0/1 Mesh 6f0454bd",
    "0/1 Group 636d19f7",
    "0/1/0 Mesh c0d812d3",

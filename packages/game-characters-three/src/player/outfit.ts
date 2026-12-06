@@ -10,7 +10,7 @@ import type { RichRig } from '../rich/animator'
 import { fitBag, fitGlasses, fitGlove, fitHat, fitShoe } from './outfit-fit'
 import { genericBag, genericGlasses, genericGlove, genericHat } from './outfit-generic'
 import { isShoe, measureBody, meshesOf, node, type BodyMeasure } from './outfit-measure'
-import { OVER_GROWTH, shellOf, shortSleeveKeep } from './outfit-shell'
+import { OVER_OFFSET, shellOf, shortSleeveKeep } from './outfit-shell'
 
 export type OutfitSlot = 'torso' | 'arms' | 'legs' | 'feet' | 'head' | 'eyes' | 'hands' | 'back'
 
@@ -48,7 +48,9 @@ export type OutfitHiders = { readonly head: (object: THREE_NS.Object3D) => void;
 type Build = { readonly part: OutfitPart; readonly parent: THREE_NS.Object3D }
 
 /** How far above the eyes a hat's rim may come down to: the brow, metres. */
-const BROW = 0.04
+const BROW = 0.055
+/** How far each of the face's two eyes is from the middle (the builder draws them at +-0.058). */
+const EYE_SPREAD = 0.058
 
 /** A model is worn as itself only for an item that covers one part of the body. */
 const MODEL_SLOTS: readonly OutfitSlot[] = ['feet', 'head', 'eyes', 'hands', 'back']
@@ -100,7 +102,7 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
       }
     }
     if (wears('legs')) {
-      for (const mesh of measure.hipMeshes) addShell(id, 'legs', mesh, material, { growth: OVER_GROWTH })
+      for (const mesh of measure.hipMeshes) addShell(id, 'legs', mesh, material, { offset: OVER_OFFSET })
       for (const leg of rig.legs) for (const mesh of [...meshesOf(node(leg.g)), ...meshesOf(node(leg.kn)).filter((part) => !isShoe(part))]) addShell(id, 'legs', mesh, material)
     }
   }
@@ -133,7 +135,7 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
       for (const part of single ? [fitHat(THREE, model, measure.head, { lift: 0.012, rim: eye.y + BROW })] : genericHat(THREE, measure.head, material)) add(id, 'head', measure.headOwner, part)
     }
     if (garment.slots.includes('eyes')) {
-      for (const part of single ? [fitGlasses(THREE, model, measure.head, eye.clone().add(new THREE.Vector3(0, 0.008, 0)), 0.02)] : genericGlasses(THREE, eye, material)) add(id, 'eyes', measure.headOwner, part)
+      for (const part of single ? [fitGlasses(THREE, model, eye, { spread: EYE_SPREAD, frontOffset: 0.02 })] : genericGlasses(THREE, eye, material)) add(id, 'eyes', measure.headOwner, part)
     }
   }
 
