@@ -3123,7 +3123,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     twistHand = null
     heldHands.update(dt)
     contentsActions.update(dt)
-    player.setNod(useNod(useHands.work(), cameraMode === 'first'))
+    player.setNod(useNod(useHands.work() ?? useHands.other(), cameraMode === 'first'))
     offHand.follow(useHands.other())
     heldHands.carry({ shoulder: (side) => avatar?.shoulder?.(side).getWorldPosition(pocketAt).toArray() ?? null, yaw: player.yaw, tool: () => lent.source?.() ?? null, turn: { yaw: heldYaw, tilt: heldTilt } })
     if (!piece) return
