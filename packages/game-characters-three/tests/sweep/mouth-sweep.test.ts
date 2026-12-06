@@ -7,7 +7,7 @@ import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
 import { describe, expect, it } from 'vitest'
 
 import known from './mouth-sweep-known.json'
-import { goods, basisOf, distanceToSegment, fingerSegments, frames, handGroupOf, itemOf, middleOf, nearestSurfacePoint, setup } from '../support/hand-measure'
+import { goods, basisOf, distanceToSegment, fingerSegments, frames, handGroupOf, itemOf, middleOf, nearestSurfacePoint, settle, setup } from '../support/hand-measure'
 import type { Side } from '../support/hand-measure'
 
 /** How close (m) the item's drawn surface comes to the mouth point at the bite or the sip. */
@@ -81,12 +81,14 @@ const flaws = (bite: Bite): string[] => [
 
 describe('varredura: tudo o que se come, bebe ou toma chega à boca', () => {
   for (const mode of ['first', 'third'] as const) {
-    it(`${mode}: cada item chega à boca nas duas mãos, e a esquerda espelha a direita`, () => {
+    it(`${mode}: cada item chega à boca nas duas mãos, e a esquerda espelha a direita`, async () => {
       const wrong: string[] = []
       let measured = 0
       for (const edible of edibles) {
         const right = biteOf(edible, 'R', mode)
+        await settle()
         const left = biteOf(edible, 'L', mode)
+        await settle()
         if (right === null || left === null) continue
         measured++
         const found = [...flaws(right).map((flaw) => `direita: ${flaw}`), ...flaws(left).map((flaw) => `esquerda: ${flaw}`)]

@@ -19,6 +19,13 @@ if (typeof window !== 'undefined') {
     windowListeners.push({ type, listener, options })
     add(type, listener, options)
   }) as typeof window.addEventListener
+  // a listener the room took off itself leaves the list too: kept to the end of the test, it held its disposed room (a sweep makes hundreds in one test)
+  const remove = window.removeEventListener.bind(window)
+  window.removeEventListener = ((type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions) => {
+    const at = windowListeners.findIndex((entry) => entry.type === type && entry.listener === listener)
+    if (at >= 0) windowListeners.splice(at, 1)
+    remove(type, listener, options)
+  }) as typeof window.removeEventListener
 }
 
 /** The loop a test room steps on: a new Jolt world per call, like production. Pass it as `physics`. */

@@ -50,6 +50,11 @@ export const setup = (items: TestRoomItem[], dominantHand: Side, withArms = fals
   room.setAvatar(body)
   return { room, avatar, body, arms }
 }
+/**
+ * Lets the event loop run after a room was disposed: what it still had on the way (the log's last post, the fetch of the recordings) settles and lets
+ * the room go. A sweep that makes room after room in one synchronous test never lets it run, and every room it disposed stayed in memory.
+ */
+export const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 export const frames = (room: TestRoom, n: number): void => {
   for (let i = 0; i < n; i++) room.update(1 / 60)
 }
