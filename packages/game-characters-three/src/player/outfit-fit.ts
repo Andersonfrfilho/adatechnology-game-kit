@@ -1,0 +1,123 @@
+/**
+ * Fits the drawn model of an item (the sneaker, the hat, the glasses, the glove, the bag: the item's own catalogue drawing) onto the part of the body it is worn on: turned
+ * from the way it lies on a table to the way it sits on the body, scaled to the part's measure and seated against it. Every fit answers an object to parent on the bone.
+ */
+import type * as THREE_NS from 'three'
+
+type Three = typeof THREE_NS
+
+export const sizeOf = (THREE: Three, box: THREE_NS.Box3): THREE_NS.Vector3 => box.getSize(new THREE.Vector3())
+export const centreOf = (THREE: Three, box: THREE_NS.Box3): THREE_NS.Vector3 => box.getCenter(new THREE.Vector3())
+
+/** A copy of the model wrapped so it can be placed by one matrix: its own placement (where it lay in the world) is dropped, its scale kept. */
+const wrap = (THREE: Three, model: THREE_NS.Object3D): { wrapper: THREE_NS.Group; inner: THREE_NS.Object3D } => {
+  const inner = model.clone(true)
+  inner.position.set(0, 0, 0)
+  inner.quaternion.identity()
+  inner.visible = true
+  const wrapper = new THREE.Group()
+  wrapper.matrixAutoUpdate = false
+  wrapper.add(inner)
+  inner.traverse((object) => {
+    object.castShadow = true
+  })
+  return { wrapper, inner }
+}
+
+const boxUnder = (THREE: Three, wrapper: THREE_NS.Group, matrix: THREE_NS.Matrix4): THREE_NS.Box3 => {
+  wrapper.matrix.copy(matrix)
+  wrapper.updateMatrixWorld(true)
+  return new THREE.Box3().setFromObject(wrapper)
+}
+
+/** The box of the model turned by `basis` (before any scale): its size and where its middle is. */
+export const modelBox = (THREE: Three, model: THREE_NS.Object3D, basis: THREE_NS.Matrix4): THREE_NS.Box3 => boxUnder(THREE, wrap(THREE, model).wrapper, basis)
+
+/** The box of the vertices of the turned model lying between two heights (fractions of its height): the width of a hat's crown without its brim. */
+export const sliceBox = (THREE: Three, model: THREE_NS.Object3D, basis: THREE_NS.Matrix4, from: number, to: number): THREE_NS.Box3 => {
+  const { wrapper } = wrap(THREE, model)
+  const whole = boxUnder(THREE, wrapper, basis)
+  const low = whole.min.y + (whole.max.y - whole.min.y) * from
+  const high = whole.min.y + (whole.max.y - whole.min.y) * to
+  const slice = new THREE.Box3()
+  const point = new THREE.Vector3()
+  wrapper.traverse((object) => {
+    const mesh = object as THREE_NS.Mesh
+    const positions = mesh.isMesh ? mesh.geometry.getAttribute('position') : undefined
+    if (!positions) return
+    for (let index = 0; index < positions.count; index++) {
+      point.fromBufferAttribute(positions, index).applyMatrix4(mesh.matrixWorld)
+      if (point.y >= low && point.y <= high) slice.expandByPoint(point)
+    }
+  })
+  return slice
+}
+
+/**
+ * The model turned by `basis`, scaled by `scale`, moved by what `place` answers for the box it then has, then carried by `host` (the frame of the part it rides, when the
+ * measure was taken in another one).
+ */
+export const seatModel = (
+  THREE: Three,
+  model: THREE_NS.Object3D,
+  frame: { readonly basis: THREE_NS.Matrix4; readonly scale: THREE_NS.Vector3; readonly host?: THREE_NS.Matrix4 },
+  place: (box: THREE_NS.Box3) => THREE_NS.Vector3,
+): THREE_NS.Object3D => {
+  const { wrapper } = wrap(THREE, model)
+  const turned = new THREE.Matrix4().multiplyMatrices(frame.basis, new THREE.Matrix4().makeScale(frame.scale.x, frame.scale.y, frame.scale.z))
+  const move = place(boxUnder(THREE, wrapper, turned))
+  const seated = new THREE.Matrix4().makeTranslation(move.x, move.y, move.z).multiply(turned)
+  wrapper.matrix.copy(frame.host ? new THREE.Matrix4().multiplyMatrices(frame.host, seated) : seated)
+  wrapper.updateMatrixWorld(true)
+  return wrapper
+}
+
+const uniform = (THREE: Three, value: number): THREE_NS.Vector3 => new THREE.Vector3(value, value, value)
+
+/** A shoe lies with its toe at +x and its sole down: turn the toe to +z, scale the length to the foot's, sole on the foot's bottom. `foot` is in the shin's space. */
+export const fitShoe = (THREE: Three, model: THREE_NS.Object3D, foot: THREE_NS.Box3): THREE_NS.Object3D => {
+  const basis = new THREE.Matrix4().makeRotationY(-Math.PI / 2)
+  const scale = uniform(THREE, sizeOf(THREE, foot).z / sizeOf(THREE, modelBox(THREE, model, basis)).z)
+  const middle = centreOf(THREE, foot)
+  return seatModel(THREE, model, { basis, scale }, (box) => new THREE.Vector3(middle.x - centreOf(THREE, box).x, foot.min.y - box.min.y, middle.z - centreOf(THREE, box).z))
+}
+
+/** A hat stands crown up, its brim to +z: scale its crown to the skull's width and seat the top of the crown on the top of the head. `head` is in the head bone's space. */
+export const fitHat = (THREE: Three, model: THREE_NS.Object3D, head: THREE_NS.Box3, options: { readonly lift: number; readonly rim: number }): THREE_NS.Object3D => {
+  const basis = new THREE.Matrix4()
+  const crown = sliceBox(THREE, model, basis, 0.3, 0.6)
+  const across = (sizeOf(THREE, head).x + 0.02) / sizeOf(THREE, crown).x
+  // as wide as the skull, but never so tall that its rim comes down past `rim` (the brow): a head longer than it is wide gets a flatter crown
+  const tall = Math.min(across, (head.max.y + options.lift - options.rim) / sizeOf(THREE, modelBox(THREE, model, basis)).y)
+  const scale = new THREE.Vector3(across, tall, across)
+  const middle = centreOf(THREE, head)
+  const crownMiddle = centreOf(THREE, crown).multiply(scale)
+  return seatModel(THREE, model, { basis, scale }, (box) => new THREE.Vector3(middle.x - crownMiddle.x, head.max.y + options.lift - box.max.y, middle.z - crownMiddle.z))
+}
+
+/** Glasses lie open with the temples toward +z: turn them to run back from the face, scale the frame to the face, put the lenses on the eyes (`eye`, in the head's space). */
+export const fitGlasses = (THREE: Three, model: THREE_NS.Object3D, head: THREE_NS.Box3, eye: THREE_NS.Vector3, frontOffset: number): THREE_NS.Object3D => {
+  const basis = new THREE.Matrix4().makeRotationY(Math.PI)
+  const scale = uniform(THREE, (sizeOf(THREE, head).x * 0.82) / sizeOf(THREE, modelBox(THREE, model, basis)).x)
+  return seatModel(THREE, model, { basis, scale }, (box) => new THREE.Vector3(eye.x - centreOf(THREE, box).x, eye.y - centreOf(THREE, box).y, eye.z + frontOffset))
+}
+
+/**
+ * A glove lies with its fingers to +x, the back of the hand up and the thumb at +z. `hand` is the hand's box in the hand frame (x to the knuckles, y the back of the hand, the
+ * thumb at -z); `host` carries that frame to the bone the glove rides. The glove is stretched to wrap the hand, its fingertips just past it.
+ */
+export const fitGlove = (THREE: Three, model: THREE_NS.Object3D, hand: THREE_NS.Box3, host?: THREE_NS.Matrix4): THREE_NS.Object3D => {
+  const basis = new THREE.Matrix4().makeScale(1, 1, -1)
+  const lying = sizeOf(THREE, modelBox(THREE, model, basis))
+  const around = sizeOf(THREE, hand)
+  const scale = new THREE.Vector3((around.x + 0.05) / lying.x, (around.y + 0.016) / lying.y, (around.z + 0.02) / lying.z)
+  const middle = centreOf(THREE, hand)
+  return seatModel(THREE, model, { basis, scale, ...(host ? { host } : {}) }, (box) => new THREE.Vector3(hand.max.x + 0.008 - box.max.x, middle.y - centreOf(THREE, box).y, middle.z - centreOf(THREE, box).z))
+}
+
+/** A bag stands upright; scale its height to `height` and seat its middle at `at`, its face to the body's back at `backZ` (the bag's front plane is its +z). */
+export const fitBag = (THREE: Three, model: THREE_NS.Object3D, target: { readonly height: number; readonly x: number; readonly top: number; readonly backZ: number }): THREE_NS.Object3D => {
+  const basis = new THREE.Matrix4().makeRotationY(Math.PI)
+  const scale = uniform(THREE, target.height / sizeOf(THREE, modelBox(THREE, model, basis)).y)
+  return seatModel(THREE, model, { basis, scale }, (box) => new THREE.Vector3(target.x - centreOf(THREE, box).x, target.top - box.max.y, target.backZ - box.max.z))
+}

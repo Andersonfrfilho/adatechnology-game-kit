@@ -30,7 +30,7 @@ import type { Three, THREE_NS } from '../three'
 import { createArmReach, type ReachView } from './arm-reach'
 import { closeTrunk } from './close-trunk'
 import { createEyeClip } from './eye-clip'
-import { neckBendFor } from './gaze-nod'
+import { neckBendFor, trunkBowFor } from './gaze-nod'
 import { createHeadHider } from './head-hiding'
 import type { AvatarViewMode } from './head-hiding'
 
@@ -53,6 +53,8 @@ const RUN_LEAN = 0.16
 const RUN_BOB = 0.05
 const REST_ARM_Z = 0.18 // outward carrying angle: clears hips and pelvis comfortably
 const CROUCH = { thigh: -0.95, thighWalk: 0.3, shin: 1.9, lean: 0.25, drop: -0.35 } // :29, :66, :71
+/** A pose that already bends the back this far (a push, a plunge, a run) takes no bow on top. */
+const BOW_POSE_LEAN = 0.3
 const AIMED = { shoulder: -1.42, perAim: 0.85, swing: 0.02, zRight: -0.54, zLeft: 0.36, elbowRight: -0.04, elbowLeft: -0.12 } // :45, :47
 /** Hands together before the pelvis, the head down (peeing standing); bent over the bowl with both hands on a plunger's handle, low enough for its cup to reach the bowl's water, pumping. */
 const RELIEVE = { arm: -0.1, armZ: -0.55, elbow: -0.6, head: 0.32, lean: 0.05 }
@@ -433,7 +435,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const headHider = createHeadHider([rig.headG as unknown as THREE_NS.Object3D, ...(rig.neck ? [rig.neck as unknown as THREE_NS.Object3D] : [])])
   // the body's arms, from the shoulders: hidden from the eye when the view draws arms of its own (`AvatarViewOptions.arms`)
   const armsHider = createHeadHider(rig.arms.map((arm) => arm.g as unknown as THREE_NS.Object3D))
-  const outfit = createOutfit(THREE, rig, root, { head: headHider.track, arms: armsHider.track })
+  const outfit = createOutfit(THREE, rig, root, { hiders: { head: headHider.track, arms: armsHider.track }, faceEye: BUILDER_EYE })
   // the whole body below the head: the upper body, the hips drawn on the figure itself and the legs, cut alike so they meet as one body for the eye
   const hips = (rig.fig as unknown as THREE_NS.Object3D).children.filter((child) => (child as THREE_NS.Mesh).isMesh)
   const eyeClip = createEyeClip(THREE, { roots: [rig.upper as unknown as THREE_NS.Object3D, ...hips, ...rig.legs.map((leg) => leg.g as unknown as THREE_NS.Object3D)], neck: rig.headG as unknown as THREE_NS.Object3D })
@@ -519,6 +521,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const legSide = (index: number): number => (index === 0 ? 1 : -1) // the shader's `legS`: +1 for the leg at -x (legs[0])
   let cycles = 0 // the game's `player.ph`: gait cycles
   let nod = 0 // radians the head is bent forward on top of the pose to look down (`neckBendFor`)
+  let bow = 0 // radians the trunk bows forward on top of the pose to look down (`trunkBowFor`)
   let time = 0
   let fall = 0
   let run: ClipRun | null = null
@@ -945,6 +948,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       armReach.restore()
       bodyFoam.update(state.foam)
       bendNeck(-nod)
+      rig.upper.rotation.x -= bow
       const speed = state.speed ?? 0
       const moving = speed >= 0.05 // the game: `spd < 0.05 ? 0 : walkCad(spd)`
       const down = !!state.down
@@ -1004,6 +1008,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       const nodTarget = neckBend && !down && lay === 0 ? neckBendFor(state.pitch ?? 0) : 0
       nod = smooth ? stepCascade(nod, nodTarget, dt, 'head') : nodTarget
       bendNeck(nod)
+      const bowTarget = nodTarget > 0 ? trunkBowFor(state.pitch ?? 0) * Math.max(0, 1 - rig.upper.rotation.x / BOW_POSE_LEAN) : 0
+      bow = smooth ? stepCascade(bow, bowTarget, dt, 'head') : bowTarget
+      rig.upper.rotation.x += bow
       hipWithoutBob = smooth && hipWithoutBob !== null ? stepCascade(hipWithoutBob, targetWithoutBob, cascadeDt, 'hip') : targetWithoutBob
       bob = rig.fig.position.y - hipWithoutBob
       // the hands close for a punch and open for a shove, whatever the clip is called (a combo has a jab, a cross, a hook, an uppercut); a clip with no impact,

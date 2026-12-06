@@ -7,6 +7,7 @@ import playerPreset from '../presets/player-avatar.json'
 import preset from '../presets/first-person-arms.json'
 import type { Three, THREE_NS } from '../three'
 import { createFoamClusters } from '../player/body-foam'
+import { fitGlove } from '../player/outfit-fit'
 import { HAND_WRIST, createHandMesh } from './hand'
 import type { HandMesh } from './hand'
 import { ARM_JOINT_LIMITS, limitHandToForearm, wristAllowedForearm, wristAnglesOf, wristReachOf } from '../joint-limits'
@@ -229,6 +230,22 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     const elbow = ball(root, rig.radius.elbow * 1.02, materials.sleeve)
     elbow.name = `first-person-elbow-${side}`
     arms[side] = { side, sign, hand, anchor, upper, fore, cuff, elbow, shown: newPose(THREE), from: newPose(THREE), mode: null, blend: 1, drawn: newPose(THREE), joints: { shoulder: new THREE.Vector3(), elbow: new THREE.Vector3(), wrist: new THREE.Vector3() }, away: options.hideWhenIdle ? 1 : 0 }
+  }
+
+  /** The glove model of the worn item on each hand (null takes it off): fitted to the hand in its frame, so the left hand's mirror turns it into a left glove. */
+  const gloveOn: Partial<Record<'R' | 'L', THREE_NS.Object3D>> = {}
+  const wearGloves = (model: THREE_NS.Object3D | null): void => {
+    for (const side of ['R', 'L'] as const) {
+      const hand = arms[side].hand.root
+      const previous = gloveOn[side]
+      if (previous) hand.remove(previous)
+      delete gloveOn[side]
+      if (!model) continue
+      hand.updateWorldMatrix(true, true)
+      const box = new THREE.Box3().setFromObject(hand).applyMatrix4(hand.matrixWorld.clone().invert())
+      gloveOn[side] = fitGlove(THREE, model, box)
+      hand.add(gloveOn[side]!)
+    }
   }
 
   // foam while washing, on the hands and on the left forearm (the arm that does not hold the soap), like the body's: the body's own arms are hidden from the eye
@@ -513,6 +530,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
       run = null
     },
     dress(worn) {
+      if (worn.gloves !== undefined) wearGloves(worn.gloves)
       const tint = (material: THREE_NS.MeshLambertMaterial, color: number): void => {
         material.color.setHex(color)
         material.emissive.setHex(scaleHex(color, FILL))

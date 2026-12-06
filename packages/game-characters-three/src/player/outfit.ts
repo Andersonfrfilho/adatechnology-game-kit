@@ -1,18 +1,31 @@
 /**
  * What the body wears: a garment is drawn on the part of the body it covers (torso, arms, legs, feet, head, eyes, hands, back), fitted to that part's own measure read at rest,
  * and it rides the bone, so it follows every pose and both views (the head's, the hands' and the arms' own hiding takes it with them). Shared by every body made by
- * `createPlayerAvatar`: a host only says which garment (`Garment`) goes on and which comes off.
+ * `createPlayerAvatar`: a host only says which garment (`Garment`) goes on and which comes off. A garment that brings the drawn model of its item (`model`) shows that model
+ * on a part of its own (a shoe, a hat, glasses, gloves, a bag); the trunk, arms and legs always wear the body's own shape in the item's colour.
  */
 import type * as THREE_NS from 'three'
 
 import type { RichRig } from '../rich/animator'
+import { fitBag, fitGlasses, fitGlove, fitHat, fitShoe } from './outfit-fit'
+import { genericBag, genericGlasses, genericGlove, genericHat } from './outfit-generic'
+import { isShoe, measureBody, meshesOf, node, type BodyMeasure } from './outfit-measure'
+import { OVER_GROWTH, shellOf, shortSleeveKeep } from './outfit-shell'
 
 export type OutfitSlot = 'torso' | 'arms' | 'legs' | 'feet' | 'head' | 'eyes' | 'hands' | 'back'
 
-export type Garment = { readonly id: string; readonly slots: readonly OutfitSlot[]; readonly color: number }
+export type Garment = {
+  readonly id: string
+  readonly slots: readonly OutfitSlot[]
+  readonly color: number
+  /** The drawn model of the item (its catalogue drawing, lying as drawn): worn as it is, fitted to the part, when the garment covers one part of the body. */
+  readonly model?: THREE_NS.Object3D
+  /** How far the sleeves go: `short` ends mid upper arm (a T-shirt). Default `long`. */
+  readonly sleeves?: 'short' | 'long'
+}
 
-/** A piece of a garment drawn on the body: the slot it covers and its mesh. */
-export type OutfitPart = { readonly slot: OutfitSlot; readonly mesh: THREE_NS.Mesh }
+/** A piece of a garment drawn on the body: the slot it covers and what is drawn (a shell, or the fitted model of the item). */
+export type OutfitPart = { readonly slot: OutfitSlot; readonly object: THREE_NS.Object3D }
 
 export type Outfit = {
   /** Puts the garment on; whatever is worn on the same slots comes off first. */
@@ -25,173 +38,139 @@ export type Outfit = {
   partsOf(id: string): readonly OutfitPart[]
   /** The colour a worn garment gives to the slot, or undefined when nothing covers it (the first-person arms take it). */
   colorOf(slot: OutfitSlot): number | undefined
+  /** The drawn model a worn garment brought, for the slot (the first-person hands wear the glove model too). */
+  modelOf(slot: OutfitSlot): THREE_NS.Object3D | undefined
 }
-
-/** How far outside the skin a garment stands (m), so it never shares a plane with it. */
-const CLEARANCE = 0.012
-
-/** How much wider a worn garment is than the body part it covers. */
-const SHELL_GROWTH = 1.1
-
-type Build = { readonly part: OutfitPart; readonly parent: THREE_NS.Object3D }
 
 /** What hides a part from the eye in first person: a garment on that part is hidden with it. */
 export type OutfitHiders = { readonly head: (object: THREE_NS.Object3D) => void; readonly arms: (object: THREE_NS.Object3D) => void }
 
-export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_NS.Object3D, hiders?: OutfitHiders): Outfit => {
-  const node = (value: unknown): THREE_NS.Object3D => value as THREE_NS.Object3D
-  const meshesOf = (parent: THREE_NS.Object3D): THREE_NS.Mesh[] => parent.children.filter((child) => (child as THREE_NS.Mesh).isMesh) as THREE_NS.Mesh[]
-  const isShoe = (mesh: THREE_NS.Mesh): boolean => mesh.scale.z > 1.5
-  root.updateWorldMatrix(true, true)
+type Build = { readonly part: OutfitPart; readonly parent: THREE_NS.Object3D }
 
-  /** The box of some meshes, in the local space of `space`, read now (at rest). */
-  const boxIn = (space: THREE_NS.Object3D, meshes: readonly THREE_NS.Mesh[]): THREE_NS.Box3 => {
-    const box = new THREE.Box3()
-    const toSpace = space.matrixWorld.clone().invert()
-    for (const mesh of meshes) {
-      mesh.geometry.computeBoundingBox()
-      const geometryBox = mesh.geometry.boundingBox
-      if (geometryBox) box.union(geometryBox.clone().applyMatrix4(toSpace.clone().multiply(mesh.matrixWorld)))
-    }
-    return box
-  }
-  const skipping = [...rig.arms.map((arm) => node(arm.g)), node(rig.headG)]
-  const torsoMeshes: THREE_NS.Mesh[] = []
-  node(rig.upper).traverse((object) => {
-    if ((object as THREE_NS.Mesh).isMesh) {
-      let owner: THREE_NS.Object3D | null = object
-      while (owner && owner !== node(rig.upper)) {
-        if (skipping.includes(owner)) return
-        owner = owner.parent
-      }
-      torsoMeshes.push(object as THREE_NS.Mesh)
-    }
-  })
-  const headMeshes = meshesOf(node(rig.headG).children[0] ?? node(rig.headG))
-  const torsoBox = boxIn(node(rig.upper), torsoMeshes)
-  torsoBox.max.y = Math.min(torsoBox.max.y, boxIn(node(rig.upper), headMeshes).min.y + 0.03)
-  const measure = {
-    torso: torsoBox,
-    head: boxIn(node(rig.headG).children[0] ?? node(rig.headG), headMeshes),
-  }
-  const handGroups = rig.arms.map((arm) => node(arm.el).children.find((child) => child.name.startsWith('hand_group')) as THREE_NS.Object3D | undefined)
-  const handBoxes = handGroups.map((group) => (group ? new THREE.Box3().setFromObject(group).applyMatrix4(group.matrixWorld.clone().invert()) : null))
+/** How far above the eyes a hat's rim may come down to: the brow, metres. */
+const BROW = 0.04
 
-  const materialOf = (color: number): THREE_NS.MeshLambertMaterial => new THREE.MeshLambertMaterial({ color })
-  const centre = (box: THREE_NS.Box3): THREE_NS.Vector3 => box.getCenter(new THREE.Vector3())
-  const size = (box: THREE_NS.Box3): THREE_NS.Vector3 => box.getSize(new THREE.Vector3())
+/** A model is worn as itself only for an item that covers one part of the body. */
+const MODEL_SLOTS: readonly OutfitSlot[] = ['feet', 'head', 'eyes', 'hands', 'back']
 
-  const ellipsoid = (box: THREE_NS.Box3, material: THREE_NS.Material): THREE_NS.Mesh => {
-    const dimensions = size(box)
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), material)
-    mesh.position.copy(centre(box))
-    mesh.scale.set(dimensions.x / 2 + CLEARANCE, dimensions.y / 2 + CLEARANCE, dimensions.z / 2 + CLEARANCE)
-    return mesh
-  }
+/** The hand frame (x to the knuckles, y the back of the hand, the thumb at -z) in a body hand's own space: the fingers hang along -y; the left hand is the right one mirrored. */
+const handHost = (THREE: typeof THREE_NS, isRight: boolean): THREE_NS.Matrix4 =>
+  new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(isRight ? -1 : 1, 0, 0), new THREE.Vector3(0, 0, -1))
 
+export type OutfitOptions = {
+  readonly hiders?: OutfitHiders
+  /** Where the face draws its eyes, in the head bone's space (the eye socket the camera sits at is lower): glasses sit on them, a hat's rim stays above. */
+  readonly faceEye?: readonly [number, number, number]
+}
+
+export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_NS.Object3D, options: OutfitOptions = {}): Outfit => {
+  const { hiders } = options
+  const measure: BodyMeasure = measureBody(THREE, rig, root)
   const hidden = new Map<string, THREE_NS.Mesh[]>()
   const builds = new Map<string, Build[]>()
   const garments = new Map<string, Garment>()
+  const owned = new Map<string, THREE_NS.Material>()
   const order: string[] = []
 
-  const add = (id: string, slot: OutfitSlot, parent: THREE_NS.Object3D, mesh: THREE_NS.Mesh): void => {
-    mesh.castShadow = true
-    mesh.name = `outfit_${id}_${slot}`
-    parent.add(mesh)
-    if (slot === 'arms' || slot === 'hands') hiders?.arms(mesh)
-    if (slot === 'head' || slot === 'eyes') hiders?.head(mesh)
-    const list = builds.get(id) ?? []
-    list.push({ part: { slot, mesh }, parent })
-    builds.set(id, list)
+  const add = (id: string, slot: OutfitSlot, parent: THREE_NS.Object3D, object: THREE_NS.Object3D): void => {
+    object.name = `outfit_${id}_${slot}`
+    if ((object as THREE_NS.Mesh).isMesh) object.castShadow = true
+    parent.add(object)
+    if (slot === 'arms' || slot === 'hands') hiders?.arms(object)
+    if (slot === 'head' || slot === 'eyes') hiders?.head(object)
+    builds.set(id, [...(builds.get(id) ?? []), { part: { slot, object }, parent }])
+  }
+  const addShell = (id: string, slot: OutfitSlot, source: THREE_NS.Mesh, material: THREE_NS.Material, options?: Parameters<typeof shellOf>[3]): void => {
+    const shell = shellOf(THREE, source, material, options)
+    if (shell && source.parent) add(id, slot, source.parent, shell)
   }
 
-  /** A copy of a body mesh a little wider than it, so the garment has the exact shape of the part it covers (no length change, so the ends stay put). */
-  const addShell = (id: string, slot: OutfitSlot, source: THREE_NS.Mesh, material: THREE_NS.Material): void => {
-    if (!source.parent || source.scale.lengthSq() === 0) return
-    const shell = new THREE.Mesh(source.geometry, material)
-    shell.position.copy(source.position)
-    shell.quaternion.copy(source.quaternion)
-    shell.scale.set(source.scale.x * SHELL_GROWTH, source.scale.y, source.scale.z * SHELL_GROWTH)
-    add(id, slot, source.parent, shell)
+  const dressBody = (garment: Garment, material: THREE_NS.Material): void => {
+    const { id } = garment
+    const wears = (slot: OutfitSlot): boolean => garment.slots.includes(slot)
+    const keepUpperArm = garment.sleeves === 'short' ? shortSleeveKeep : 1
+    if (wears('torso')) {
+      for (const mesh of measure.torsoMeshes) addShell(id, 'torso', mesh, material)
+      for (const mesh of measure.hipMeshes) addShell(id, 'torso', mesh, material)
+    }
+    if (wears('arms')) {
+      for (const arm of rig.arms) {
+        for (const mesh of meshesOf(node(arm.g))) addShell(id, 'arms', mesh, material, { keep: mesh.geometry.type === 'CylinderGeometry' ? keepUpperArm : 1 })
+        if (garment.sleeves !== 'short') for (const mesh of meshesOf(node(arm.el))) addShell(id, 'arms', mesh, material)
+      }
+    }
+    if (wears('legs')) {
+      for (const mesh of measure.hipMeshes) addShell(id, 'legs', mesh, material, { growth: OVER_GROWTH })
+      for (const leg of rig.legs) for (const mesh of [...meshesOf(node(leg.g)), ...meshesOf(node(leg.kn)).filter((part) => !isShoe(part))]) addShell(id, 'legs', mesh, material)
+    }
+  }
+
+  const dressFeet = (garment: Garment, material: THREE_NS.Material): void => {
+    const covered: THREE_NS.Mesh[] = []
+    rig.legs.forEach((leg, index) => {
+      const foot = measure.shoes[index]
+      if (!foot) return
+      if (garment.model && garment.slots.length === 1) add(garment.id, 'feet', node(leg.kn), fitShoe(THREE, garment.model, foot.box))
+      else {
+        const worn = new THREE.Mesh(foot.mesh.geometry, material)
+        worn.position.copy(foot.mesh.position)
+        worn.quaternion.copy(foot.mesh.quaternion)
+        worn.scale.copy(foot.mesh.scale).multiplyScalar(1.14)
+        add(garment.id, 'feet', node(leg.kn), worn)
+      }
+      foot.mesh.visible = false
+      covered.push(foot.mesh)
+    })
+    hidden.set(garment.id, covered)
+  }
+
+  const dressHeadAndFace = (garment: Garment, material: THREE_NS.Material): void => {
+    const { id, model } = garment
+    const single = model !== undefined && garment.slots.length === 1
+    const socket = measure.headOwner.children.find((child) => child.name === 'eye')
+    const eye = options.faceEye ? new THREE.Vector3(...options.faceEye) : socket ? socket.position : measure.head.getCenter(new THREE.Vector3())
+    if (garment.slots.includes('head')) {
+      for (const part of single ? [fitHat(THREE, model, measure.head, { lift: 0.012, rim: eye.y + BROW })] : genericHat(THREE, measure.head, material)) add(id, 'head', measure.headOwner, part)
+    }
+    if (garment.slots.includes('eyes')) {
+      for (const part of single ? [fitGlasses(THREE, model, measure.head, eye.clone().add(new THREE.Vector3(0, 0.008, 0)), 0.02)] : genericGlasses(THREE, eye, material)) add(id, 'eyes', measure.headOwner, part)
+    }
+  }
+
+  const dressHandsAndBack = (garment: Garment, material: THREE_NS.Material): void => {
+    const { id, model } = garment
+    const single = model !== undefined && garment.slots.length === 1
+    if (garment.slots.includes('hands')) {
+      measure.handGroups.forEach((group, index) => {
+        const box = measure.handBoxes[index]
+        if (!group || !box) return
+        const host = handHost(THREE, index === 1)
+        const inHandFrame = box.clone().applyMatrix4(host.clone().invert())
+        add(id, 'hands', group, single ? fitGlove(THREE, model, inHandFrame, host) : genericGlove(THREE, box, material))
+      })
+    }
+    if (garment.slots.includes('back')) {
+      const torso = measure.torso
+      const backZ = torso.min.z - 0.012
+      add(id, 'back', node(rig.upper), single ? fitBag(THREE, model, { height: 0.42, x: (torso.min.x + torso.max.x) / 2, top: torso.max.y - 0.08, backZ }) : genericBag(THREE, torso, material))
+    }
   }
 
   const dress = (garment: Garment): void => {
-    const { id, color } = garment
-    const material = materialOf(color)
-    const wears = (slot: OutfitSlot): boolean => garment.slots.includes(slot)
-    if (wears('torso')) for (const mesh of torsoMeshes) addShell(id, 'torso', mesh, material)
-    if (wears('arms')) {
-      for (const arm of rig.arms) for (const holder of [node(arm.g), node(arm.el)]) for (const mesh of meshesOf(holder)) addShell(id, 'arms', mesh, material)
-    }
-    if (wears('legs')) {
-      for (const leg of rig.legs) for (const mesh of [...meshesOf(node(leg.g)), ...meshesOf(node(leg.kn)).filter((part) => !isShoe(part))]) addShell(id, 'legs', mesh, material)
-    }
-    if (wears('feet')) {
-      const covered: THREE_NS.Mesh[] = []
-      for (const leg of rig.legs) {
-        const shoe = meshesOf(node(leg.kn)).find(isShoe)
-        if (!shoe) continue
-        const worn = new THREE.Mesh(shoe.geometry, material)
-        worn.position.copy(shoe.position)
-        worn.quaternion.copy(shoe.quaternion)
-        worn.scale.copy(shoe.scale).multiplyScalar(1.14)
-        shoe.visible = false
-        covered.push(shoe)
-        add(id, 'feet', node(leg.kn), worn)
-      }
-      hidden.set(id, covered)
-    }
-    if (wears('head')) {
-      const head = measure.head
-      const dimensions = size(head)
-      const radius = dimensions.x / 2 + CLEARANCE
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), material)
-      dome.scale.set(1, 0.8, (dimensions.z * 0.5) / radius)
-      dome.position.set(centre(head).x, head.max.y - radius * 0.8 + 0.01, centre(head).z - dimensions.z * 0.04)
-      const brim = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.4, 0.012, radius * 0.6), material)
-      brim.position.set(centre(head).x, head.max.y - radius * 0.62, centre(head).z + dimensions.z * 0.42)
-      const owner = node(rig.headG).children[0] ?? node(rig.headG)
-      add(id, 'head', owner, dome)
-      add(id, 'head', owner, brim)
-    }
-    if (wears('eyes')) {
-      const owner = node(rig.headG).children[0] ?? node(rig.headG)
-      const eye = owner.children.find((child) => child.name === 'eye')
-      const at = eye ? eye.position : centre(measure.head)
-      const frame = materialOf(color)
-      for (const side of [-1, 1]) {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.005, 6, 14), frame)
-        ring.position.set(at.x + side * 0.05, at.y, at.z + 0.02)
-        add(id, 'eyes', owner, ring)
-      }
-      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.006, 0.006), frame)
-      bridge.position.set(at.x, at.y + 0.008, at.z + 0.02)
-      add(id, 'eyes', owner, bridge)
-    }
-    if (wears('hands')) {
-      handGroups.forEach((group, index) => {
-        const box = handBoxes[index]
-        if (group && box) add(id, 'hands', group, ellipsoid(box, material))
-      })
-    }
-    if (wears('back')) {
-      const torso = measure.torso
-      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.42, 0.15), material)
-      bag.position.set(centre(torso).x, torso.max.y - 0.3, torso.min.z - 0.075 - CLEARANCE)
-      add(id, 'back', node(rig.upper), bag)
-    }
+    const material = new THREE.MeshLambertMaterial({ color: garment.color })
+    owned.set(garment.id, material)
+    dressBody(garment, material)
+    if (garment.slots.includes('feet')) dressFeet(garment, material)
+    dressHeadAndFace(garment, material)
+    dressHandsAndBack(garment, material)
   }
 
   const takeOff = (id: string): boolean => {
     if (!garments.has(id)) return false
-    for (const { part, parent } of builds.get(id) ?? []) {
-      parent.remove(part.mesh)
-      ;(part.mesh.material as THREE_NS.Material).dispose()
-    }
+    for (const { part, parent } of builds.get(id) ?? []) parent.remove(part.object)
     for (const shoe of hidden.get(id) ?? []) shoe.visible = true
-    builds.delete(id)
-    hidden.delete(id)
-    garments.delete(id)
+    owned.get(id)?.dispose()
+    for (const map of [builds, hidden, garments, owned] as Map<string, unknown>[]) map.delete(id)
     order.splice(order.indexOf(id), 1)
     return true
   }
@@ -202,9 +181,10 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
         if (garments.get(other)!.slots.some((slot) => garment.slots.includes(slot))) takeOff(other)
       }
       takeOff(garment.id)
-      garments.set(garment.id, garment)
+      const { model: _model, ...plain } = garment
+      garments.set(garment.id, garment.model && garment.slots.length === 1 && MODEL_SLOTS.includes(garment.slots[0]!) ? garment : plain)
       order.push(garment.id)
-      dress(garment)
+      dress(garments.get(garment.id)!)
     },
     takeOff,
     get worn() {
@@ -213,6 +193,10 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
     partsOf: (id) => (builds.get(id) ?? []).map((build) => build.part),
     colorOf(slot) {
       for (const id of [...order].reverse()) if (garments.get(id)!.slots.includes(slot)) return garments.get(id)!.color
+      return undefined
+    },
+    modelOf(slot) {
+      for (const id of [...order].reverse()) if (garments.get(id)!.slots.includes(slot)) return garments.get(id)!.model
       return undefined
     },
   }

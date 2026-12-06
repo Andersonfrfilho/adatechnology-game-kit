@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { WEAR_CLIP_SLOTS, wearClipOf, wearSlotsOf } from '@adatechnology/game-items'
 import { GOODS_ITEMS, goodsItemUse } from '@adatechnology/game-items-goods'
+import { buildItem } from '@adatechnology/game-items-three'
 
 import { createPlayerAvatar, type OutfitSlot } from '../../src'
 
@@ -22,6 +23,7 @@ const BANDS: Record<OutfitSlot, (height: number) => readonly [number, number]> =
   hands: (h) => [h * 0.3, h * 0.55],
   back: (h) => [h * 0.5, h * 0.9],
 }
+const modelOf = (item: Row): THREE.Object3D => buildItem(THREE, item as never).root
 const HIDDEN_FROM_THE_EYE: readonly OutfitSlot[] = ['arms', 'hands', 'head', 'eyes']
 
 /** What the room dresses when the item is put on: the parts its clip dresses and the parts the item itself says it covers (`effect.params.slots`). */
@@ -44,7 +46,7 @@ describe('outfit sweep: every wearable ends worn on its body part, in both camer
       avatar.root.updateMatrixWorld(true)
       const height = avatar.heightMetres
       const slots = slotsOfItem(item)
-      avatar.outfit.wear({ id: item.id, slots, color: 0x888888 })
+      avatar.outfit.wear({ id: item.id, slots, color: 0x888888, model: modelOf(item) })
       avatar.root.updateMatrixWorld(true)
       const parts = avatar.outfit.partsOf(item.id)
       for (const slot of slots) {
@@ -52,7 +54,7 @@ describe('outfit sweep: every wearable ends worn on its body part, in both camer
         if (ofSlot.length === 0) wrong.push(`${item.id}: nothing drawn on ${slot}`)
         const [low, high] = BANDS[slot](height)
         for (const part of ofSlot) {
-          const box = new THREE.Box3().setFromObject(part.mesh)
+          const box = new THREE.Box3().setFromObject(part.object)
           if (box.min.y < low - TOLERANCE || box.max.y > high + TOLERANCE) wrong.push(`${item.id}: ${slot} mesh at y ${box.min.y.toFixed(2)}..${box.max.y.toFixed(2)}, out of ${low.toFixed(2)}..${high.toFixed(2)}`)
         }
       }
@@ -70,17 +72,39 @@ describe('outfit sweep: every wearable ends worn on its body part, in both camer
       const avatar = createPlayerAvatar(THREE)
       avatar.update(1 / 60, {})
       avatar.setView('first', camera, { arms: true })
-      avatar.outfit.wear({ id: item.id, slots: slotsOfItem(item), color: 0x888888 })
+      avatar.outfit.wear({ id: item.id, slots: slotsOfItem(item), color: 0x888888, model: modelOf(item) })
       for (const part of avatar.outfit.partsOf(item.id)) {
-        const material = part.mesh.material as THREE.Material
-        const before = material.colorWrite
-        part.mesh.onBeforeRender(null as never, null as never, camera, part.mesh.geometry, material, null as never)
-        const hiddenNow = !material.colorWrite
-        part.mesh.onAfterRender(null as never, null as never, camera, part.mesh.geometry, material, null as never)
-        if (hiddenNow !== HIDDEN_FROM_THE_EYE.includes(part.slot)) wrong.push(`${item.id}: ${part.slot} ${hiddenNow ? 'hidden' : 'drawn'} from the eye`)
-        if (material.colorWrite !== before) wrong.push(`${item.id}: ${part.slot} material not restored after the draw`)
+        part.object.traverse((object) => {
+          const mesh = object as THREE.Mesh
+          if (!mesh.isMesh) return
+          const material = mesh.material as THREE.Material
+          const before = material.colorWrite
+          mesh.onBeforeRender(null as never, null as never, camera, mesh.geometry, material, null as never)
+          const hiddenNow = !material.colorWrite
+          mesh.onAfterRender(null as never, null as never, camera, mesh.geometry, material, null as never)
+          if (hiddenNow !== HIDDEN_FROM_THE_EYE.includes(part.slot)) wrong.push(`${item.id}: ${part.slot} ${hiddenNow ? 'hidden' : 'drawn'} from the eye`)
+          if (material.colorWrite !== before) wrong.push(`${item.id}: ${part.slot} material not restored after the draw`)
+        })
       }
     }
+    expect(wrong, wrong.join('\n')).toEqual([])
+  })
+
+  it('an item that covers one part of the body is worn as its own catalogue model, not a stand-in', () => {
+    const wrong: string[] = []
+    const single = WEARABLES.filter((item) => (item.kind === 'bag' || ((item as { protection?: { slots: string[] } }).protection?.slots ?? []).length === 1) && wearSlotsOf(item).some((slot) => ['feet', 'head', 'eyes', 'hands', 'back'].includes(slot)))
+    for (const item of single) {
+      const avatar = createPlayerAvatar(THREE)
+      avatar.update(1 / 60, {})
+      const model = modelOf(item)
+      const own = new Set<string>()
+      model.traverse((object) => (object as THREE.Mesh).isMesh && own.add((object as THREE.Mesh).geometry.uuid))
+      avatar.outfit.wear({ id: item.id, slots: slotsOfItem(item), color: 0x888888, model })
+      const worn = new Set<string>()
+      for (const part of avatar.outfit.partsOf(item.id)) part.object.traverse((object) => (object as THREE.Mesh).isMesh && worn.add((object as THREE.Mesh).geometry.uuid))
+      for (const geometry of own) if (!worn.has(geometry)) wrong.push(`${item.id}: a piece of its own model is not on the body`)
+    }
+    expect(single.length).toBeGreaterThan(8)
     expect(wrong, wrong.join('\n')).toEqual([])
   })
 })
