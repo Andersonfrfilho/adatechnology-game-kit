@@ -32,3 +32,32 @@ describe('the drawing of what the controls show', () => {
     expect(root.getObjectByName('controls-view')).toBeUndefined()
   })
 })
+
+// grupo F (docs/checklist-ajustes.md §0, §5 "TV ligada: a imagem é uma camada à frente da tela, que não quebra com tiro"): a figura de uma tela ligada, a água de
+// uma tigela e o que fica numa bacia são desenhados por cima da peça em que estão; quando a destruição tira essa peça (esconde as malhas dela), o desenho vai junto.
+// No código antigo a figura seguia acesa no ar, na frente da tela quebrada.
+describe('what the controls draw goes with the part it lies on', () => {
+  it('the picture of a screen that is on goes out when its glass is gone, the water of a bowl when the bowl is', () => {
+    const root = new THREE.Group()
+    const box = (name: string, size: [number, number, number], at: [number, number, number]): THREE.Mesh => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshStandardMaterial())
+      mesh.name = name
+      mesh.position.set(...at)
+      root.add(mesh)
+      return mesh
+    }
+    box('cabinet', [1, 0.8, 0.06], [0, 0.4, 0])
+    const glass = box('glass', [0.9, 0.5, 0.004], [0, 0.4, 0.028])
+    const bowl = box('bowl', [0.16, 0.04, 0.16], [0.3, 0.03, 0.5])
+    const view = createControlsView(THREE, { spec: SPEC, root, document: fakeDocument() })
+    const named = (name: string) => root.getObjectByName(name) as THREE.Object3D
+    const lit: ObjectControlsState = { ...IDLE, screens: [{ device: 'tv', channel: 1 }], bowls: { water: 0.4 } }
+    view.update(lit, 0.1)
+    expect([named('screen_tv').visible, named('bowl_water').visible]).toEqual([true, true])
+    glass.visible = false
+    bowl.visible = false
+    view.update(lit, 0.1)
+    expect([named('screen_tv').visible, named('bowl_water').visible]).toEqual([false, false])
+    view.dispose()
+  })
+})

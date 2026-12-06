@@ -38,8 +38,15 @@ const MAX_CONTENTS = 12
 const SWIRL_STREAKS = 3
 const SWIRL_ARC = Math.PI * 0.9
 
+/** How far (m) round the point a drawing lies on the face of its carrier may be from the carrier's box and still lie on it. */
+const ON_FACE = 0.01
+/** How far (m) behind a screen's lit face its carrier (the glass, the panel) is looked for. */
+const BEHIND_FACE = 0.005
+
 interface Drawn {
   readonly object: ThreeNS.Object3D
+  /** The point (object-local) of the face the drawing lies on: the drawing is shown only while what is drawn there is. */
+  readonly on: readonly [number, number, number]
   apply(state: ObjectControlsState, dt: number): void
 }
 
@@ -59,7 +66,8 @@ function screensOf(THREE: ThreeLib, options: ControlsViewOptions, screens: Scree
       if (lit && lit.channel !== screen.channel) screen.setChannel(lit.channel)
       screen.update(dt)
     }
-    return [{ object: plane, apply }]
+    const [x, y, z] = device.display.center
+    return [{ object: plane, on: [x, y, z - BEHIND_FACE], apply }]
   })
 }
 
@@ -76,7 +84,7 @@ function bowlsOf(THREE: ThreeLib, spec: ObjectSpec): Drawn[] {
       fill.scale.set(1, height, 1)
       fill.position.set(bowl.center[0], bowl.center[1] + LIFT + height / 2, bowl.center[2])
     }
-    return { object: fill, apply }
+    return { object: fill, on: [bowl.center[0], bowl.center[1], bowl.center[2]], apply }
   })
 }
 
@@ -101,7 +109,7 @@ function soilsOf(THREE: ThreeLib, spec: ObjectSpec): Drawn[] {
         soil.visible = now !== 'clean'
         lump.visible = now === 'feces'
       }
-      return { object: soil, apply }
+      return { object: soil, on: [x, basin.from[1], z], apply }
     })
 }
 
@@ -184,7 +192,44 @@ function drainOf(THREE: ThreeLib, basin: BasinSpec): Drawn {
       mesh.rotation.set(Math.PI / 2, 0, c.angle)
     }
   }
-  return { object: group, apply }
+  return { object: group, on: [cx, basin.from[1], cz], apply }
+}
+
+/** Whether `node` is drawn: it and everything over it up to `root` visible. */
+const isShown = (node: ThreeNS.Object3D, root: ThreeNS.Object3D): boolean => {
+  for (let at: ThreeNS.Object3D | null = node; at && at !== root; at = at.parent) if (!at.visible) return false
+  return true
+}
+
+/**
+ * The meshes of the drawing (outside `skip`) the point lies on: the smallest whose box, in the space of `root`, holds it. A screen's picture lies on the glass, a
+ * bowl's water on the bowl: when the destruction takes that part away (hides its meshes), what is drawn on it goes too, instead of hanging where the part was.
+ */
+function carrierOf(THREE: ThreeLib, root: ThreeNS.Object3D, skip: ThreeNS.Object3D, point: readonly [number, number, number]): ThreeNS.Mesh[] {
+  root.updateMatrixWorld(true)
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert()
+  const at = new THREE.Vector3(point[0], point[1], point[2])
+  const box = new THREE.Box3()
+  let best: { mesh: ThreeNS.Mesh; volume: number } | null = null
+  root.traverse((node) => {
+    const mesh = node as ThreeNS.Mesh
+    if (!mesh.isMesh || mesh === skip || isUnder(mesh, skip)) return
+    mesh.geometry.computeBoundingBox()
+    const own = mesh.geometry.boundingBox
+    if (!own) return
+    box.copy(own).applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld)).expandByScalar(ON_FACE)
+    if (!box.containsPoint(at)) return
+    const size = box.getSize(new THREE.Vector3())
+    const volume = size.x * size.y * size.z
+    if (!best || volume < best.volume) best = { mesh, volume }
+  })
+  const found = best as { mesh: ThreeNS.Mesh; volume: number } | null
+  return found ? [found.mesh] : []
+}
+
+const isUnder = (node: ThreeNS.Object3D, ancestor: ThreeNS.Object3D): boolean => {
+  for (let at = node.parent; at; at = at.parent) if (at === ancestor) return true
+  return false
 }
 
 export function createControlsView(THREE: ThreeLib, options: ControlsViewOptions): ControlsView {
@@ -196,9 +241,17 @@ export function createControlsView(THREE: ThreeLib, options: ControlsViewOptions
   const drawn = [...screensOf(THREE, options, screens), ...bowlsOf(THREE, options.spec), ...soilsOf(THREE, options.spec), ...drained]
   for (const d of drawn) group.add(d.object)
   let disposed = false
+  // found on the first update, when the drawing is whole: what each drawing lies on
+  let carriers: ThreeNS.Mesh[][] | null = null
   return {
     update(state, dt) {
-      for (const d of drawn) d.apply(state, dt)
+      carriers ??= drawn.map((d) => carrierOf(THREE, options.root, group, d.on))
+      for (let i = 0; i < drawn.length; i++) {
+        const d = drawn[i] as Drawn
+        d.apply(state, dt)
+        const on = carriers[i] as ThreeNS.Mesh[]
+        if (d.object.visible && on.length > 0 && !on.some((mesh) => isShown(mesh, options.root))) d.object.visible = false
+      }
     },
     dispose() {
       if (disposed) return
