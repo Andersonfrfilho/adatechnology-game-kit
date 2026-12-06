@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { createArsenal } from '@adatechnology/game-weapons'
 import { holdOfModel } from '../src/fx/hand-hold'
+import { sightLineOf } from '../src/models/sight-line'
 import { heldOnBody, placeInView, viewKindOf } from '../src/fx/view-hold'
 import { createEyeFrame, placeOnBody } from '../src/fx/body-hold'
 import { buildWeaponModelById, hasWeaponModel } from '../src/models'
@@ -34,7 +35,7 @@ function measure(weapon: string, aim: number): View | undefined {
   // as the viewmodel takes it: a bow held out by its riser has a hold of its own
   const kind = hold.place ? 'bow' : viewKindOf(model.parts, false)
   // unaimed, where the body holds it (the shoulder under the eye with no body); aimed, the sights at the eye
-  if (aim > 0) placeInView({ THREE, hand, holder, camera, right: hold.place ?? hold.right, box, kind, aim, offset: new THREE.Vector3() })
+  if (aim > 0) placeInView({ THREE, hand, holder, camera, right: hold.place ?? hold.right, box, kind, aim, offset: new THREE.Vector3(), sightLine: sightLineOf(THREE, model) })
   else placeOnBody(heldOnBody({ THREE, hand, holder, frame: createEyeFrame(THREE, camera)(), rear: box.min.x, lengthMetres: box.max.x - box.min.x, parts: model.parts, hold, oneHand: false, mirror: false }))
   hand.updateMatrixWorld(true)
   const tall = Math.tan((camera.fov * Math.PI) / 360)

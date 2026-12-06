@@ -18,6 +18,8 @@ import type { WeaponModel } from '../models'
 import { fitAttachmentModels } from '../models/attachments/fit'
 import type { AttachmentModelRegistry, LaserRaycast } from '../models/attachments/types'
 import { rigUnderbarrel } from '../models/attachments/rig-underbarrel'
+import { sightLineOf } from '../models/sight-line'
+import type { SightLine } from '../models/sight-line'
 import { rigStock } from '../models/rig-stock'
 import { attachmentsKey } from '../attachments-key'
 import { createSurfaceRaycast, VIEWMODEL_NODE_NAME } from '../laser-raycast'
@@ -354,7 +356,6 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const length = modelBox.getSize(new THREE.Vector3()).x
     modelRear = modelBox.min.x
     restBox.copy(modelBox)
-    sightTops = (model.parts.sights ?? []).map((sight) => new THREE.Box3().setFromObject(sight).max.y).filter(Number.isFinite)
     // the new model is drawn on the layer of the view it is in (`setLens` puts it there)
     lens = null
     lensLayer = -1
@@ -385,6 +386,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     }
     session.attachments = fitAttachmentModels(model, fitted, kit, { catalogue: arsenal.attachments, isDrawn: () => layers.attachments, areBeamsOn: () => layers.beams, ...(options.attachmentModels ? { overrides: options.attachmentModels } : {}), ...(options.raycast ? { raycast: options.raycast } : {}), ...(options.lights ? { lights: options.lights } : {}) })
     session.attachmentsSignature = attachmentsKey(onTool?.attachments)
+    sightLine = sightLineOf(THREE, model)
     const action = def.action
     const reloadFamily = action.kind === 'firearm' || action.kind === 'flame' || action.kind === 'launcher' ? action.family : undefined
     const rpm = action.kind === 'firearm' ? action.rpm : 0
@@ -434,6 +436,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const fitted = fittedOf(tool.attachments)
     if (tool.suppressed === undefined) current.suppressed = hasSuppressor(fitted)
     current.attachments.sync(fitted)
+    // an optic put on or taken off moves the line the gun is aimed along
+    sightLine = sightLineOf(THREE, current.model)
     seatHands(current.model)
   }
 
@@ -443,7 +447,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   // how far the weapon is raised to keep the hands on it in view
   let lift = 0
   const restBox = new THREE.Box3()
-  let sightTops: number[] = []
+  let sightLine: SightLine | undefined
   // first person: where the body holds the gun, before it is brought to the eye
   const bodyAt = new THREE.Vector3()
   const bodyTurn = new THREE.Quaternion()
@@ -591,7 +595,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
         bodyAt.copy(hand.position)
         bodyTurn.copy(hand.quaternion)
         bodyHolder.copy(holder.position)
-        placeInView({ THREE, hand, holder, camera, right: heldAnchor(held), box: restBox, kind, aim: 1, offset: noOffset, ...(sightTops.length > 0 ? { sightTop: Math.min(...sightTops) } : {}), ...(side === 'L' ? { mirror: true } : {}) })
+        placeInView({ THREE, hand, holder, camera, right: heldAnchor(held), box: restBox, kind, aim: 1, offset: noOffset, ...(sightLine === undefined ? {} : { sightLine }), ...(side === 'L' ? { mirror: true } : {}) })
         hand.position.lerpVectors(bodyAt, hand.position, k)
         hand.quaternion.slerpQuaternions(bodyTurn, hand.quaternion.clone(), k)
         holder.position.lerpVectors(bodyHolder, holder.position, k)

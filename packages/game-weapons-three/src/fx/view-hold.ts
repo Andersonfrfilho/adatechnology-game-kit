@@ -1,5 +1,6 @@
 import type * as THREE_NS from 'three'
 
+import type { SightLine } from '../models/sight-line'
 import type { ModelParts } from '../models/types'
 import type { HandPose } from '@adatechnology/game-contracts'
 
@@ -53,8 +54,6 @@ export const BOW_ANCHOR = [0, -0.08, -0.07] as const
 
 /** A gun with no grip anchor: the rear of its bore, from the eye. */
 const NO_GRIP_REAR = [0.2, -0.24, -0.12] as const
-/** Aimed, the top of a long gun sits this far under the line of the eye (the eye looks over the rear sight onto the front one). */
-const SIGHT_UNDER_EYE = 0.02
 
 export type ViewHoldPlacement = {
   readonly THREE: typeof THREE_NS
@@ -71,13 +70,14 @@ export type ViewHoldPlacement = {
   readonly aim: number
   /** Added to the holder, in the eye's frame: the bob of the step and the sway. */
   readonly offset: THREE_NS.Vector3
-  /** The height of the lowest top of the model's sights, in its own space: a handgun is aimed with that on the line of the eye, so the sights are at the centre of the screen. */
-  readonly sightTop?: number
+  /** The model's sight line in its own space (`sightLineOf`): aimed, that line is the eye's, so the front sight or the optic is at the centre of the screen. */
+  readonly sightLine?: SightLine
   /** The tool in the left hand: the grip is at the mirror of the right hand's, across the middle of the view (`right` is then the anchor the left hand holds). */
   readonly mirror?: boolean
 }
 
-const scratch = { grip: null as THREE_NS.Vector3 | null, hip: null as THREE_NS.Vector3 | null, aimed: null as THREE_NS.Vector3 | null, tilt: null as THREE_NS.Quaternion | null }
+const scratch = { grip: null as THREE_NS.Vector3 | null, hip: null as THREE_NS.Vector3 | null, aimed: null as THREE_NS.Vector3 | null, tilt: null as THREE_NS.Quaternion | null, pitch: null as THREE_NS.Quaternion | null }
+const X_AXIS = { x: 1, y: 0, z: 0 } as const
 const ease = (k: number): number => k * k * (3 - 2 * k)
 
 /** Puts the gun in the first-person view (`VIEW_HOLD`): the hand on the camera and turned with it, the holder at the hip pose eased to the sights by `aim`, plus `offset`. */
@@ -102,16 +102,23 @@ export function placeInView(placement: ViewHoldPlacement): void {
     const grip = hand.worldToLocal(right.part.localToWorld(scratch.grip.copy(right.offset)))
     hip.set(side * hold.grip[0] - grip.x, hold.grip[1] - grip.y, hold.grip[2] - grip.z)
   } else hip.set(side * NO_GRIP_REAR[0], NO_GRIP_REAR[1], NO_GRIP_REAR[2] + box.min.x)
-  // aimed: the top of the gun (its sights) on the line of the eye, `fromRear` along it at `distance` ahead; the holder turns model (x, y, z) to the eye's (z, y, -x)
+  // aimed: the gun's sight line on the line of the eye, `fromRear` along it at `distance` ahead; the holder turns model (x, y, z) to the eye's (z, y, -x)
   const k = ease(Math.max(0, Math.min(1, placement.aim)))
   if (k > 0) {
     const along = box.min.x + hold.sights.fromRear
     scratch.aimed ??= new THREE.Vector3()
-    // a handgun's sights are on the line of the eye (the crosshair is on the front sight); a long gun's top sits under it, for the eye to look over the rear sight
-    const aimedTop = kind === 'handgun' && placement.sightTop !== undefined ? placement.sightTop : box.max.y + SIGHT_UNDER_EYE
-    hip.lerp(scratch.aimed.set(0, -aimedTop, along - hold.sights.distance), k)
+    // the eye on the sight line (over the rear sight onto the front one, or through the optic), at the model's x the eye is at; a model with none measured is aimed over its top
+    const at = along - hold.sights.distance
+    const sight = placement.sightLine
+    const lineAtEye = sight ? sight.front.y + sight.slope * (sight.front.x - at) : box.max.y
+    hip.lerp(scratch.aimed.set(0, -lineAtEye, at), k)
   }
   holder.position.copy(hip).add(placement.offset)
+  // a line that rises toward the rear is levelled: the muzzle comes up about the eye until the front sight is on the middle of the view
+  if (k > 0 && placement.sightLine && placement.sightLine.slope > 0) {
+    scratch.pitch ??= new THREE.Quaternion()
+    hand.quaternion.multiply(scratch.pitch.setFromAxisAngle(new THREE.Vector3(X_AXIS.x, X_AXIS.y, X_AXIS.z), k * Math.atan(placement.sightLine.slope)))
+  }
   hand.updateMatrixWorld(true)
 }
 

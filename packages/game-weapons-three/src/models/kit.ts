@@ -8,6 +8,9 @@ export type Parent = THREE_NS.Object3D
 
 const PI = Math.PI
 
+/** The glass of an optic (the kit's `lens` and the tinted ones of the night and thermal sights): what the eye looks through when a gun is aimed with one (`sightLineOf`). */
+export const LENS_MATERIALS = new WeakSet<Material>()
+
 const createMaterials = (THREE: Three) => {
   const standard = (color: number, roughness = 0.7, metalness = 0.2, extra: THREE_NS.MeshStandardMaterialParameters = {}): THREE_NS.MeshStandardMaterial =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra })
@@ -67,6 +70,7 @@ const createMaterials = (THREE: Three) => {
   }
   // shared by every model of this kit: a model put away (discardObject3D of game-shapes-three) must not free them, or the next one uploads them again
   markShared(...Object.values(materials))
+  LENS_MATERIALS.add(materials.lens)
   return materials
 }
 export type ModelMaterials = ReturnType<typeof createMaterials>
