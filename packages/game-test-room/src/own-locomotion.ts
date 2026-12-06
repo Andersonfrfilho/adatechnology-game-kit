@@ -4,6 +4,7 @@ import type { Vec3 } from '@adatechnology/game-destruction'
 
 import { FOOT, LANDING_MIN_SPEED, PLAYER_RADIUS, SLAM_MIN_SPEED, createBlockedTest, stepOut } from './locomotion'
 import type { Locomotion, LocomotionContext } from './locomotion'
+import { PUT_DOWN_REACH, STANDING_EYE_HEIGHT, STEP_UP } from './walk-limits'
 
 /** The widths of the body, against its full width, that say how deep something has come into it. */
 const JUMP = 4.6
@@ -25,6 +26,16 @@ export const createOwnLocomotion = (o: LocomotionContext, start: Vec3): Locomoti
   const px = { x: start[0], z: start[2] }
   const floorHere = (): number => o.floorAt?.(px.x, px.z) ?? 0
   let floorLevel = 0
+  /**
+   * Where feet put down here with the standing eye at `eye` rest: on the ground, or on the top of what lies on it within a step, up to where that eye puts the feet (the floor of a pool
+   * over its dug pit). A seat over the ground is no floor to an eye put down lower than standing on it.
+   */
+  const restFloor = (eye: number): number => {
+    const ground = floorHere()
+    const reach = Math.min(STEP_UP, eye - STANDING_EYE_HEIGHT + PUT_DOWN_REACH - ground)
+    if (reach <= 0) return ground
+    return Math.max(ground, o.footing?.(px.x, px.z, PLAYER_RADIUS * FOOT, ground + reach - STEP_UP).floor ?? -Infinity)
+  }
   // metres the eye still lags below the feet after a step up: the feet are on the sill at once, the view climbs it over a few frames instead of popping
   let stepLag = 0
   let flying = false
@@ -130,7 +141,7 @@ export const createOwnLocomotion = (o: LocomotionContext, start: Vec3): Locomoti
     place(position: Vec3) {
       px.x = position[0]
       px.z = position[2]
-      floorLevel = floorHere()
+      floorLevel = restFloor(position[1])
       stepLag = 0
       y = 0
       flyY = position[1]

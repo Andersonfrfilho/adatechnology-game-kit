@@ -22,7 +22,7 @@ import { drawnSolidsOf } from './drawn-solids'
 import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-strike'
 import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plate-cut'
 import { severMesh, unsever } from './sever-mesh'
-import { builtSolidsOf, isRoundSolid, takenOverVersionOf } from './built-solids'
+import { builtSolidsOf, isPassable, isRoundSolid, takenOverVersionOf } from './built-solids'
 import { PlaceFires } from './place-fires'
 import { BodyFires } from './body-fires'
 import type { BuiltSolid } from './built-solids'
@@ -2081,7 +2081,7 @@ class Renderer implements DestructionRenderer {
       const material = this.world.part(id, pv.id)?.material ?? pv.material
       const surface = material ? surfaceOf(material, this.world.materials.get(material)) : undefined
       pv.meshes.forEach((mv, k) => {
-        if (mv.loose || !this.visuals.shown(mv)) return
+        if (mv.loose || !this.visuals.shown(mv) || isPassable(mv.mesh)) return
         for (const solid of drawnSolidsOf(this.THREE, this.visuals, mv, `${pv.id}:${k}`, budget)) solids.push(surface ? this.withSurface(solid, surface) : solid)
       })
     }
@@ -2123,7 +2123,7 @@ class Renderer implements DestructionRenderer {
       let taken = 0
       for (const mv of this.meshesOf(b)) {
         if (!mv.loose && this.visuals.shown(mv)) taken += takenOverVersionOf(mv.mesh)
-        if (mv.host || mv.loose || !this.visuals.shown(mv)) continue
+        if (mv.host || mv.loose || !this.visuals.shown(mv) || isPassable(mv.mesh)) continue
         this.visuals.worldBox(mv, box)
         if (box.isEmpty() || box.max.x - box.min.x > STATIC_SPAN || box.max.z - box.min.z > STATIC_SPAN) continue
         this.visuals.fittedBoxes(mv, out)
@@ -2175,7 +2175,7 @@ class Renderer implements DestructionRenderer {
     const b = this.bounds.get(pc.objectId)
     if (b) {
       for (const mv of this.meshesOf(b)) {
-        if (this.visuals.shown(mv)) this.visuals.fittedBoxes(mv, boxes)
+        if (this.visuals.shown(mv) && !isPassable(mv.mesh)) this.visuals.fittedBoxes(mv, boxes)
       }
     }
     this.pieceBoxes.set(pc, { at: this.time, boxes })
@@ -3691,7 +3691,7 @@ class Renderer implements DestructionRenderer {
     if (partId !== undefined && (!pv || pv.gone !== 'none')) return out
     const boxes: number[] = []
     for (const mv of pv ? pv.meshes : this.meshesOf(b)) {
-      if (!this.visuals.shown(mv)) continue
+      if (!this.visuals.shown(mv) || isPassable(mv.mesh)) continue
       // a mesh that says what it was built from stands as those solids (an L of walls is two boards, not the box of the air between them); others as their box
       if (!mv.host && builtSolidsOf(mv.mesh)) {
         boxes.length = 0

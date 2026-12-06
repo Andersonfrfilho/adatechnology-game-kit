@@ -34,6 +34,8 @@ export function roomItemOf(item: TestableItem, group: string): TestRoomItem {
       return item.animations
     },
     seats: item.seats,
+    ...(item.pits ? { pits: item.pits } : {}),
+    ...(item.ladders ? { ladders: item.ladders } : {}),
     sounds: item.sounds,
     thumbnail: item.thumbnail,
     thumbnailCredit: item.thumbnailCredit,

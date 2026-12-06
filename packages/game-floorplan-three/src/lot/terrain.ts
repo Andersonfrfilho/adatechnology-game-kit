@@ -2,6 +2,8 @@
 import type { HouseRecord, Kernel, KernelLotTerrain, Shared } from '../kernel-types.js';
 import { groundWallBoxes } from '../house/footprint.js';
 import { outsideBoxes } from '../house/solids.js';
+import { cutRect } from './cut-covers.js';
+import { lotPitsInPlan } from './plan-pits.js';
 
 /** The protective sidewalk laid along a house's outside walls (`baseboardAndSidewalk`), metres. */
 const HOUSE_SIDEWALK = 0.6;
@@ -18,10 +20,13 @@ export function installLotTerrain(K: Kernel, shared: Shared): void {
     if (shared.ctx.noTerrain) return; // opts.terrain === false: the app already has ground, street and lawn
     const R: HouseRecord = shared.ctx.r, lt = R.lot, C = shared.ctx.colors; cursor.group = 'floor';
     const light = (c: number, f: number): number => { const m = (k: number): number => Math.round(((c >> k) & 255) * (1 - f) + 255 * f); return (m(16) << 16) | (m(8) << 8) | m(0); };
-    bx('grass', -150, -0.5, -150, 170, -0.1, 170, light(C.lawn != null ? C.lawn : 0x7aa84a, 0.72)); // back lawn, subtle texture
+    // the ground is laid round the pits of the lot's pieces (a pool's shell goes down into them), never over them
+    const pits = shared.ctx.visorScene ? [] : lotPitsInPlan(R.items);
+    const ground = (mat: string, rect: [number, number, number, number], y0: number, y1: number, color: number): void => { for (const p of cutRect(rect, pits)) bx(mat, p[0], y0, p[1], p[2], y1, p[3], color); };
+    ground('grass', [-150, -150, 170, 170], -0.5, -0.1, light(C.lawn != null ? C.lawn : 0x7aa84a, 0.72)); // back lawn, subtle texture
     if (lt) {
       const [u0, v0, u1, v1] = lt.rect;
-      bx('sidewalk', u0, -0.09, v0, u1, -0.03, v1, 0xdedad2); // lot base (the floor zones come on top)
+      ground('sidewalk', [u0, v0, u1, v1], -0.09, -0.03, 0xdedad2); // lot base (the floor zones come on top)
       bx('asphalt', u0 - 40, -0.09, v0 - 9, u1 + 40, -0.03, v0 - 1.8, 0x8d9096); // street
       // the public sidewalk; outside the Visor's scene it stops at the walls of a house built on the lot's front line and at the house's own sidewalk round them
       const walls = shared.ctx.visorScene ? [] : groundWallBoxes((shared.ctx.r as HouseRecord).walls, HOUSE_SIDEWALK);

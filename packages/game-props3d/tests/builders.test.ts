@@ -14,7 +14,7 @@ const OVERHANG: Partial<Record<PropType, number>> = {
   fallen_chair: 0.8, // a 0.5 m chair lying on its side
   double_bed_modern: 0.6, // wide headboard and the two bedside tables
   bbq_simple: 0.45, // firewood stacked next to it
-  pool: 0.4, // coping around the water (0.32 m)
+  pool: 0.5, // the coping reaches 0.47 m past the water: over the tile, the wall and 25 cm onto the deck
   blood_stains: 0.6, // splatter and drag marks
   barricade: 0.55, // planks leaning out of the footprint
   open_door: 0.8, // the leaf swings open

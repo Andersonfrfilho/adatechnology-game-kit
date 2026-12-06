@@ -5,7 +5,7 @@ import { createAudioSink } from '@adatechnology/game-audio'
 import { DEFAULT_GROUND_LAYOUT, GROUND_BURST_MAX, GROUND_ID, createKitWorldSync, createLoading, physicsHostOf, probeOf } from '@adatechnology/game-kit-defaults/world'
 import { MIN_PIECE_MASS_KG, dragSoundKey, impactKey, impactSoundKeys, specFromObject3D } from '@adatechnology/game-destruction-three'
 import { bodyMass, CARRY_HANDLE_TAG, FIRST_PERSON_LAYER, HOLD_PART_TAG, KNOCK_CHEST, KNOCK_DOWN_SPEED, knockOf, surfaceOfMaterial } from '@adatechnology/game-contracts'
-import type { ClipSample, ControlledHand, GaitId, SurfaceId } from '@adatechnology/game-contracts'
+import type { ClipSample, ControlledHand, GaitId, GroundExcavation, GroundLayout, ItemLadder, SurfaceId } from '@adatechnology/game-contracts'
 import { blowOfTool, createBodySounds, createStrideCounter, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
 import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
@@ -92,6 +92,8 @@ import { roomItemOf } from './module-item'
 import { createBodyActions } from './body-actions'
 import { createSeatKey } from './seat-key'
 import { createSeating } from './seating'
+import { createLadderClimbing } from './ladder-climbing'
+import { layoutWithPits, worldLadders, worldPits } from './item-ground-works'
 import type { SeatHolder } from './seating'
 import { createRoomDoors, DOOR_REACH } from './door-open'
 import { createItemLeaves } from './item-leaves'
@@ -272,6 +274,26 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   kit.ground.addProvider(() => sceneryTopAt)
   kit.ground.addProvider(() => restingTopAt)
   const defaultGround = options.ground ?? DEFAULT_GROUND_LAYOUT
+  /** How far past a pit's corners the ground is looked at again when it is dug or filled: the terrain's lip round the cut (two of its cells). */
+  const PIT_WAKE_MARGIN = 0.3
+  // the ground the room lays (its own, a module's area, a module's `setGround`), with the pits of the items laid in it dug (a pool)
+  let groundBase: GroundLayout = defaultGround
+  const itemPits = new Map<string, readonly GroundExcavation[]>()
+  /** What lies over a pit dug or filled looks at the ground again, and the engine lays its ground there anew: a pit dug under a body already standing (the pool laid after the area opened) is a hole for it. */
+  const wakePits = (pits: readonly GroundExcavation[]): void => {
+    for (const { rect } of pits) renderer.wakeRegion((rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2, Math.hypot(rect[2] - rect[0], rect[3] - rect[1]) / 2 + PIT_WAKE_MARGIN)
+  }
+  const layGround = (layout: GroundLayout): void => {
+    const before = terrain.layout()?.excavations ?? []
+    groundBase = layout
+    const laid = layoutWithPits(layout, [...itemPits.values()].flat())
+    terrain.setLayout(laid)
+    wakePits([...before, ...(laid.excavations ?? [])])
+  }
+  // the ladders of the items laid (a pool's) and those a module hands the room (`ModuleHost.setLadders`), in the world
+  const itemLadders = new Map<string, readonly ItemLadder[]>()
+  let hostLadders: readonly ItemLadder[] = []
+  const roomLadders = (): ItemLadder[] => [...itemLadders.values()].flat().concat(hostLadders)
 
   // what was spilt on a top goes with it (pushed, tipped over, broken or burnt away); a vessel that breaks and a part that leaks let their liquid fall
   const rootOf = (id: string): THREE_NS.Object3D | undefined => renderer.piece(id)?.root ?? entries.get(id)?.so.root
@@ -869,6 +891,21 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     onSit: (seat) => action('sit', t(seat.pose === 'lie' ? 'act.lie' : 'act.sit', { name: nameOf(seat.objectId) }), { objectId: seat.objectId, itemId: entryOf(seat.objectId)?.so.itemId, data: { seat: seat.seatId, pose: seat.pose } }),
     onStand: (seat) => action('stand', t('act.stand', { name: nameOf(seat.objectId) }), { objectId: seat.objectId, itemId: entryOf(seat.objectId)?.so.itemId, data: { seat: seat.seatId } }),
   })
+  const climbing = createLadderClimbing({
+    THREE,
+    player,
+    ladders: roomLadders,
+    // both hands on the rails, in every area: a carried thing is put down and the weapons go to the body as for a push, and come back on top
+    hands: {
+      free: () => {
+        releaseHeld()
+        heldHands.begin(2)
+      },
+      give: () => heldHands.end(),
+    },
+    onClimb: (ladder) => action('ladder_climb', t('act.ladder_climb'), { data: { ladder: ladder.id } }),
+    onTop: (ladder) => action('ladder_top', t('act.ladder_top'), { data: { ladder: ladder.id } }),
+  })
   const bodyActions = createBodyActions({ THREE, player, seating, rootOf: (objectId) => entries.get(objectId)?.so.root, groundAt: (x, z) => groundAt(x, z) })
   /** The player chose to push the piece (E): E again lets it go. */
   let pushByKey = false
@@ -995,6 +1032,14 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     })
     if (!unbatched && meshes >= BATCH_MIN_MESHES) batchers.set(objectId, createStaticBatcher(THREE, root, { queue: staticBatchQueue }))
   }
+  /** The pits an item is set into are dug where it lies, and its ladders are the room's. */
+  const layItemWorks = (objectId: string, root: THREE_NS.Object3D, item: TestRoomItem | undefined): void => {
+    const at = { x: root.position.x, y: root.position.y, z: root.position.z, ry: root.rotation.y }
+    if (item?.ladders?.length) itemLadders.set(objectId, worldLadders(at, item.ladders, objectId))
+    if (!item?.pits?.length) return
+    itemPits.set(objectId, worldPits(at, item.pits))
+    layGround(groundBase)
+  }
   const registerEntry = (
     objectId: string,
     itemId: string,
@@ -1012,6 +1057,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const e: Entry = { so, item, name, arena: arenaObject, fluidOffset: [0, 0, 0], uses: [], piece: null, last: [root.position.x, root.position.y, root.position.z], velocity: [0, 0, 0] }
     entries.set(objectId, e)
     batchObject(objectId, root)
+    layItemWorks(objectId, root, item)
     if (item?.controls) roomControls.add(objectId, item.controls(root, objectId))
     if (movable) {
       e.piece = renderer.makePiece(objectId, { mass: pieceMassOf(objectId) })
@@ -1252,7 +1298,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     for (const p of b.parts) {
       // what passes over the head (the header rail of a shower door, a shelf high on the wall) is no part of what stands in the way down here
       if (p[1] > player.feet + HEADROOM || !(x > p[0] - r && x < p[3] + r && z > p[2] - r && z < p[5] + r)) continue
-      base = Math.min(base, p[1])
+      // what is set into the ground under the feet (the shell of a pool) stands in the way only from the feet up: its coping is stepped on, its wall is no wall from the deck
+      base = Math.min(base, Math.max(p[1], player.feet))
       top = Math.max(top, p[4])
     }
     return top > base ? { ...b, base, top } : null
@@ -1325,6 +1372,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const removeEntry = (id: string): void => {
     const e = entries.get(id)
     if (!e) return
+    itemLadders.delete(id)
+    if (itemPits.delete(id)) layGround(groundBase)
     toolEffects.forget(id)
     if (entries.held === e) releaseHeld()
     for (let i = playing.length - 1; i >= 0; i--) if (playing[i].entry === e) playing.splice(i, 1)
@@ -1384,7 +1433,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     burningStains.length = 0
     // every fire sound goes with the fires (the renderer's parts are cleared below without their burn_end)
     kit.sound.destruction?.reset()
-    terrain.setLayout(defaultGround)
+    layGround(defaultGround)
     for (const id of [...entries.keys()]) if (!entries.get(id)?.arena) removeEntry(id)
     clearLoose()
     for (const e of entries.values()) {
@@ -1429,6 +1478,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /** Reset the worlds to their seeded start: used by scenarios so that each one is deterministic. */
   const hardReset = (): void => {
     seating.release()
+    climbing.release()
     bodyActions.release()
     pushByKey = false
     push.end()
@@ -1547,7 +1597,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   let camDistance = Infinity
 
   const thirdPose = (dt: number): ThirdPersonPose => {
-    const pose = thirdPersonPose({ x: player.drawnX, z: player.drawnZ, feet: player.drawnFeet, yaw: player.yaw, pitch: seating.boomPitch(player.pitch), crouch: avatarState.crouch }, third, (o, d, max) =>
+    const pose = thirdPersonPose({ x: player.drawnX, z: player.drawnZ, feet: climbing.step?.feet[1] ?? player.drawnFeet, yaw: player.yaw, pitch: seating.boomPitch(player.pitch), crouch: avatarState.crouch }, third, (o, d, max) =>
       withoutHeld(() => world.raycast(o, d, max))?.distance ?? null,
     )
     // a wall pulls the camera in at once, the way back is slow (`view.cd`, line 76559 of the team game)
@@ -1634,8 +1684,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       : heldPiece && heldTilt > 0.01
         ? { id: 'tilt', position: [0.2, -0.1, -0.38], rotation: [-heldTilt, 0, 0] }
         : null
-    avatar.root.position.set(x, player.drawnFeet, z)
-    avatar.root.rotation.set(0, seating.bodyYaw(player.yaw) + Math.PI, 0) // seated, the body keeps the seat's facing while the view turns; the body's front is +z (the three.js way, as the catalogue items), the view looks down -z at yaw 0
+    const climb = climbing.step
+    avatarState.climb = climb && climb.phase !== 'done' ? { stride: climb.stride, progress: climb.progress } : null
+    // on a ladder the body is where the climb has it (the player's own feet stay on the ground under it), facing the ladder
+    if (climb) avatar.root.position.set(climb.feet[0], climb.feet[1], climb.feet[2])
+    else avatar.root.position.set(x, player.drawnFeet, z)
+    avatar.root.rotation.set(0, climbing.bodyYaw(seating.bodyYaw(player.yaw)) + Math.PI, 0) // seated, the body keeps the seat's facing while the view turns; the body's front is +z (the three.js way, as the catalogue items), the view looks down -z at yaw 0
     avatarState.clipRate = scheduler.timeScale
     avatarState.foam = roomItems.bodyFoam()
     avatar.update(dt, avatarState)
@@ -1709,9 +1763,11 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // a control worked by hand (a button, a knob, a switch) puts the free hand on it over what the hands do already (CLAUDE.md §18)
     // the hand on a leaf is only the working one: the other keeps the weapon or the thing it holds
     const held = heldPiece ? (twistHand ?? carry) : (carry ?? lent.source?.() ?? null)
-    const targets = push.active ? null : gestureHands.targets(offHand.targets(doorHand ? { ...(held ?? {}), ...doorHand } : held, useHands.other()))
+    const railHands = push.active ? null : climbing.handTargets()
+    const targets = push.active ? null : railHands ?? gestureHands.targets(offHand.targets(doorHand ? { ...(held ?? {}), ...doorHand } : held, useHands.other()))
     lastHand = {
-      stance: push.active || doorHand || gestureHands.busy ? 'hold' : (handStances[toolId] ?? (targets ? 'hold' : 'relaxed')),
+      // on a ladder the hands follow the rails whatever the empty hands' own stance (fists) would hold them in
+      stance: push.active || doorHand || gestureHands.busy || railHands ? 'hold' : (handStances[toolId] ?? (targets ? 'hold' : 'relaxed')),
       triggerFinger: targets?.fingers?.index ?? null,
       targets: push.handTargets() ?? targets,
     }
@@ -3911,6 +3967,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (!ownsLoop) roomMetrics.frame(dt)
     frameStamp++
     seating.update(dt)
+    if (!seating.seat) climbing.update(dt)
     seatKey.update()
     player.update(dt)
     push.step(isPaused ? 0 : dt)
@@ -4323,7 +4380,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     groundAt,
     // the terrain's material where the floor is the top; a table or a counter answers undefined (the module's default)
     surfaceAt: (x, z) => (Math.max(sceneryTopAt(x, z), restingTopAt(x, z)) > terrain.heightAt(x, z) ? undefined : terrain.columnAt(x, z).material),
-    setGround: (layout) => terrain.setLayout(layout), ...groundHostOf(kit.ground, fluids), ...physicsHostOf({ physics: { services: kit.physics.services && player.ignoringOwnBody(kit.physics.services) } }, options.workers),
+    setGround: (layout) => layGround(layout),
+    setLadders: (ladders) => void (hostLadders = ladders), ...groundHostOf(kit.ground, fluids), ...physicsHostOf({ physics: { services: kit.physics.services && player.ignoringOwnBody(kit.physics.services) } }, options.workers),
     effects: vfx,
     particleLimit: () => options.debris?.particleLimit ?? DEFAULT_PARTICLE_LIMIT,
     lights,
@@ -4642,7 +4700,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   function* openAreaSteps(area: string): Generator<string, SpawnedObject[]> {
     clear()
     const mod = [...modules.values()].find((m) => m.id === area || m.group === area)
-    terrain.setLayout(mod?.ground ?? DEFAULT_GROUND_LAYOUT)
+    hostLadders = []
+    layGround(mod?.ground ?? DEFAULT_GROUND_LAYOUT)
     const label = mod?.group ?? S.groups[area] ?? area
     ui?.showGroup(label)
     activeBench = mod && benches.has(mod.id) ? mod.id : lastBench()
@@ -5153,6 +5212,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       if (directStep) return
       if (!ctx.scripted) return updateInput(ctx.dt, ctx.paused)
       seating.update(ctx.dt)
+      if (!seating.seat) climbing.update(ctx.dt)
       player.update(0)
       push.step(ctx.dt)
       doors.step(ctx.dt)

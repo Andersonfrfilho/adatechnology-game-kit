@@ -197,6 +197,8 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
   }
 
   const updateGround = (): void => {
+    // the ladders out of the lot's pools are climbed by the player (none while the lot is hidden: `House.ladders`)
+    host?.setLadders?.(placed.flatMap((p) => p.house.ladders?.() ?? []))
     if (!host?.setGround) return
     if (placed.length === 0) {
       host.setGround({ surface: 'lawn' })

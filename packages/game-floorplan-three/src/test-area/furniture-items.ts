@@ -3,6 +3,7 @@ import { liftCheckFor } from '@adatechnology/game-player'
 
 import { planFurnitureSeats } from '../furniture/plan-uses.js'
 import { furnitureCatalogEntry, furnitureSpec, pieceMassKg } from '../furniture/spec.js'
+import { furnitureGroundWorks } from '../furniture/ground-works.js'
 import type { FurnitureCatalogEntry, FurnitureOpening, FurnitureSpecOptions } from '../furniture/spec.js'
 import type { Three } from '../kernel-types.js'
 import type * as THREE_NS from 'three'
@@ -33,6 +34,8 @@ export const furnitureItems = (options: FurnitureItemsOptions): TestableItem[] =
     const entry = furnitureCatalogEntry(type, options.catalog)
     // where a body sits or lies on it (a swing, a sun lounger): the host's seating plays it (CLAUDE.md §18)
     const seats = entry ? planFurnitureSeats(type, entry) : []
+    // what it cuts in the ground and the ladders it brings (a pool): the room opens the one and lets the player climb the other, as the house does
+    const works = entry ? furnitureGroundWorks(type, entry) : null
     // the drawers, doors and lids the house opens open here too, read the same way (`FurnitureSpecResult.openings`, CLAUDE.md §17): known once the piece is drawn
     let clips: AnimationClipSpec[] = []
     // a big piece standing free on the floor is leaned on and pushed (a table, a bookcase), as the household's are: known once drawn, since what fixes it is drawn
@@ -42,6 +45,8 @@ export const furnitureItems = (options: FurnitureItemsOptions): TestableItem[] =
     name: options.nameOf(type),
     movable: true,
     ...(seats.length > 0 ? { seats } : {}),
+    ...(works && works.pits.length > 0 ? { pits: works.pits } : {}),
+    ...(works && works.ladders.length > 0 ? { ladders: works.ladders } : {}),
     get animations(): AnimationClipSpec[] {
       return clips
     },

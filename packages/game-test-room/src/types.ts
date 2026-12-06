@@ -23,7 +23,7 @@ import type { GraphicsScreen } from '@adatechnology/game-graphics/screen'
 import type { Arsenal, TriggerResult, WeaponDef, WeaponState } from '@adatechnology/game-weapons'
 import type { SpriteKindDef, VfxWorld } from '@adatechnology/game-vfx'
 import type { Terrain, TerrainBudget } from '@adatechnology/game-terrain'
-import type { EffectSink, GroundLayout, Knock, WorkerCoordinator } from '@adatechnology/game-contracts'
+import type { EffectSink, GroundExcavation, GroundLayout, ItemLadder, Knock, WorkerCoordinator } from '@adatechnology/game-contracts'
 import type { SchedulerStats } from '@adatechnology/game-runtime'
 import type { Material, Rolling, ShapeDesc } from '@adatechnology/game-physics'
 import type { FilmBridge, FluidRenderer } from '@adatechnology/game-fluids-three'
@@ -115,6 +115,10 @@ export interface TestRoomItem {
   controls?: (root: THREE_NS.Object3D, objectId: string) => ItemControls
   /** Where the player can sit or lie on it (see `TestRoom.sit`). */
   seats?: readonly ItemSeat[]
+  /** The pits it is set into, in its own frame (`TestableItem.pits`, a pool): the room digs them into its ground where the item is laid. */
+  pits?: readonly GroundExcavation[]
+  /** Ladders on it, in its own frame (`TestableItem.ladders`): the body climbs them (`ladder-climbing`). */
+  ladders?: readonly ItemLadder[]
   /** What it sounds like in the hand and the sound set of its doors and lids (`TestableItem.sounds`). */
   sounds?: ItemSounds
   /** Picture for the catalogue, the search results and the aimed-item label: an image URL or inline `<svg…>` markup (see `TestableItem.thumbnail`). */

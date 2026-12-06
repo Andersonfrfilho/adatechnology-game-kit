@@ -60,6 +60,8 @@ const AIMED = { shoulder: -1.42, perAim: 0.85, swing: 0.02, zRight: -0.54, zLeft
 /** Hands together before the pelvis, the head down (peeing standing); bent over the bowl with both hands on a plunger's handle, low enough for its cup to reach the bowl's water, pumping. */
 const RELIEVE = { arm: -0.1, armZ: -0.55, elbow: -0.6, head: 0.32, lean: 0.05 }
 const PLUNGE = { arm: -0.72, armStroke: 0.16, armZ: -0.45, elbow: -0.55, elbowStroke: 0.35, lean: 0.55, leanStroke: 0.06, head: 0.3, knee: 0.4, kneeStroke: 0.12, drop: -0.06 }
+/** On a ladder (`climbPose`): the arms raised before the body to the rails, the elbows bent, a stepping leg lifted 0.9 rad at the hip with the knee bent to the next rung, the trunk leaning out over the feet (the eyes stay back from the rails, the hands in their view). */
+const CLIMB = { arm: -2.0, elbow: -0.7, hip: 0.95, knee: 1.5, lean: -0.1 }
 const SIT = { thigh: -1.5, lean: -0.08, arm: -0.45, armZ: 0.12, elbow: -0.75 }
 const LIE = { knee: 0.08, armZ: 0.12, elbow: -0.1 }
 const DOWN = { thighWalk: 0.5, shinSwing: 0.85, shinBend: 1.3, armHigh: -2.8, armLow: -0.35, armWave: 0.3, armZ: 0.5, armZWave: 0.3, tilt: 1.5, roll: 0.3, hipY: 0.16, hipZ: 0.6, hipZFlip: 1.2 } // :29-:47, :74
@@ -95,6 +97,12 @@ export type PlayerAvatarOptions = {
 }
 
 export type AvatarEvent = PoseClipEvent & { clip: string }
+
+/**
+ * A body on a ladder (`AvatarUpdate.climb`): `stride` the rungs climbed with the fraction of the next (the legs take turns by it), `progress` 0 to 1 of the climb
+ * (the body leans out over its feet, the eyes back from the rails, and straightens as it steps off). The hands go to the rails by the host's reach.
+ */
+export type AvatarClimbPose = { readonly stride: number; readonly progress: number }
 
 /** A body using a fixture standing (`AvatarUpdate.fixture`). */
 export type AvatarFixturePose = { readonly pose: 'relieve_stand' | 'plunge'; readonly time: number; readonly progress: number }
@@ -204,6 +212,8 @@ export type AvatarUpdate = {
    * a stroke every `PLUNGE_STROKE_SECONDS`. `time` is the seconds since it began, `progress` 0 to 1 of its length (the body eases in and out of it).
    */
   fixture?: AvatarFixturePose | null
+  /** On a ladder: the legs step up rung by rung, the arms up to the rails, the trunk leaning out over the feet (`AvatarClimbPose`). Over a seat and the gait. */
+  climb?: AvatarClimbPose | null
   /**
    * How fast a clip plays against `dt`: the world's time scale when the body walks in real time but the world is slowed (a strike and the tool it swings stay on one clock, so a
    * shovelful's body and blade move together in slow motion). Default 1.
@@ -651,6 +661,32 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     return { ...pose, headX: 0.25 * into }
   }
 
+  /**
+   * Climbing a ladder (`AvatarUpdate.climb`): each rung one leg lifts with the knee bent to the next rung while the other straightens on the one it stands on, the
+   * arms reach up before the body to the rails, and the trunk leans out over the feet; eased in over the first tenth and out over the last.
+   */
+  const climbPose = (climb: AvatarClimbPose): PoseTargets => {
+    const on = clamp(Math.min(climb.progress * 10, (1 - climb.progress) * 10), 0, 1)
+    // one step a rung: the right leg up on even rungs, the left on odd ones
+    const phase = climb.stride * Math.PI
+    const right = Math.max(0, Math.sin(phase)) * on
+    const left = Math.max(0, -Math.sin(phase)) * on
+    return {
+      armR: CLIMB.arm * on,
+      armL: CLIMB.arm * on,
+      armRz: REST_ARM_Z * (1 - on),
+      armLz: -REST_ARM_Z * (1 - on),
+      elbR: -0.12 + (CLIMB.elbow + 0.12) * on,
+      elbL: -0.12 + (CLIMB.elbow + 0.12) * on,
+      legR: -CLIMB.hip * right,
+      legL: -CLIMB.hip * left,
+      kneeR: CLIMB.knee * right,
+      kneeL: CLIMB.knee * left,
+      lean: CLIMB.lean * on,
+      headX: -0.15 * on,
+    }
+  }
+
   /** A fixture used standing (`AvatarUpdate.fixture`): eased in over the first fifth and out over the last tenth of its length. */
   const fixturePose = (fixture: AvatarFixturePose): PoseTargets => {
     const on = clamp(Math.min(fixture.progress * 5, (1 - fixture.progress) * 10), 0, 1)
@@ -991,7 +1027,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
           animator.setPose(rig, crouchPose(gait))
           bob = rig.fig.position.y - rig.dropBase - CROUCH.drop * heightScale
         }
-        if (state.fixture) animator.setPose(rig, fixturePose(state.fixture))
+        if (state.climb) animator.setPose(rig, climbPose(state.climb))
+        else if (state.fixture) animator.setPose(rig, fixturePose(state.fixture))
         else if (state.push) animator.setPose(rig, pushingPose(state.push))
         else if (state.door) animator.setPose(rig, doorPose(state.door))
         else if (state.armed) animator.setPose(rig, armed(state.pitch ?? 0, gait, state.hip ?? 0))

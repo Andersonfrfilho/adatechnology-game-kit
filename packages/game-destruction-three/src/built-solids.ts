@@ -29,6 +29,12 @@ export const builtSolidsOf = (mesh: { readonly userData: Record<string, unknown>
 }
 
 /**
+ * Whether a body goes through what the mesh draws (`userData.destructionPassable`): the surface of water. It is drawn and bound to its part (it goes when the part breaks),
+ * and it is never a solid: measured as one, a pool's water would be a floor at its surface and nothing would go into it.
+ */
+export const isPassable = (mesh: { readonly userData: Record<string, unknown> }): boolean => mesh.userData.destructionPassable === true
+
+/**
  * Whether a mesh collides as the triangles it draws (`userData.collidesAsDrawn`), not as boxes: a brittle plate broken along its cracks (`cutPlateMesh`) has pieces of every
  * shape gone from it, and only its own triangles hold what is drawn and nothing else. Its `userData.solids` still say roughly where it stands, for what asks that.
  */

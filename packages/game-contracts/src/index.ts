@@ -108,7 +108,7 @@ export type { BodyGesture, ControlBodyAction, ControlBodyBlock, ControlledBody, 
 export { ITEM_TOOLS, PLUNGE_STROKE_SECONDS } from './item-controls'
 export { BODY_FOAM_SURFACES, BODY_WASH_TARGETS, WASH_SURFACES, bodyFoamOf, isBodyWashTarget, surfacesOfWashTarget } from './washing'
 export type { BodyFoamAmounts, BodyFoamSurface, BodyWashTarget, WashSurface } from './washing'
-export type { FrameOptions, AreaPlacement, GroundExcavation, GroundLayout, GroundZone, HostEvent, HostGraphics, HostTool, HostToolAttachment, CornerImage, ModuleArea, ModuleHost, HostMovable, HostShove, ModuleView, ModuleItemFluid, ModuleItemSeal, ModuleItemUse, ModuleItemWash, ModuleItemConsumable, ModuleScenario, PlayerState, ItemSeat, HostSeatHolder, HostSeatState, HostSeating, ItemSounds, TestableItem, TestableModule, Thumbnail, ToolCommand, ToolCommandResult, HostGesture, HostReach, HostTakenItem, HostTap } from './module'
+export type { FrameOptions, AreaPlacement, GroundExcavation, GroundLayout, GroundZone, HostEvent, HostGraphics, HostTool, HostToolAttachment, CornerImage, ModuleArea, ModuleHost, HostMovable, HostShove, ModuleView, ModuleItemFluid, ModuleItemSeal, ModuleItemUse, ModuleItemWash, ModuleItemConsumable, ModuleScenario, PlayerState, ItemLadder, ItemSeat, HostSeatHolder, HostSeatState, HostSeating, ItemSounds, TestableItem, TestableModule, Thumbnail, ToolCommand, ToolCommandResult, HostGesture, HostReach, HostTakenItem, HostTap } from './module'
 export { applyPatches, deepMerge, mergeById, removeIds } from './registry'
 export type { DeepPartial } from './registry'
 import { resetWarnOnce as resetWarnOnceForTests } from './warn'

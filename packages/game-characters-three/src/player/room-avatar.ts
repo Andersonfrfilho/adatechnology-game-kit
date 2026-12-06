@@ -5,7 +5,7 @@ import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import type { ReachView } from './arm-reach'
 import type { Outfit } from './outfit'
-import type { AvatarFixturePose, AvatarItemUsePose, AvatarViewOptions, PlayerAvatar } from './avatar'
+import type { AvatarClimbPose, AvatarFixturePose, AvatarItemUsePose, AvatarViewOptions, PlayerAvatar } from './avatar'
 import type { BodySlotName } from './body-slots'
 import type { AvatarViewMode } from './head-hiding'
 import type { THREE_NS } from '../three'
@@ -14,7 +14,7 @@ import type { BodyFoamAmounts } from './body-foam'
 /** What `@adatechnology/game-test-room` calls a `RoomAvatar`, restated here so this package does not depend on the room. */
 export type RoomAvatarLike = {
   root: THREE_NS.Object3D
-  update(dt: number, state: { speed: number; running: boolean; crouch: boolean; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null; fixture?: AvatarFixturePose | null; clipRate?: number; foam?: BodyFoamAmounts }): void
+  update(dt: number, state: { speed: number; running: boolean; crouch: boolean; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null; fixture?: AvatarFixturePose | null; climb?: AvatarClimbPose | null; clipRate?: number; foam?: BodyFoamAmounts }): void
   hand(side: 'R' | 'L'): THREE_NS.Object3D
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
   armLength(side: 'R' | 'L'): number
@@ -90,7 +90,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
   let lastSpread: number | null = null
   let lastSlope = 0
   const updateFeet = (state: Parameters<RoomAvatarLike['update']>[1]): void => {
-    walking = state.speed >= FOOTFALL_SPEED && !state.down && !state.seat
+    walking = state.speed >= FOOTFALL_SPEED && !state.down && !state.seat && !state.climb
     if (!walking) {
       lastSpread = null
       lastSlope = 0
@@ -152,6 +152,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
         ...(state.push !== undefined ? { push: state.push } : {}),
         ...(state.seat !== undefined ? { seat: state.seat } : {}),
         ...(state.fixture !== undefined ? { fixture: state.fixture } : {}),
+        ...(state.climb !== undefined ? { climb: state.climb } : {}),
         ...(state.door !== undefined ? { door: state.door } : {}),
         ...(state.fallForward !== undefined ? { fallForward: state.fallForward } : {}),
         ...(state.clipRate !== undefined ? { clipRate: state.clipRate } : {}),

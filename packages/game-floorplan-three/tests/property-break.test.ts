@@ -2,6 +2,7 @@ import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
 import type { DamageType } from '@adatechnology/game-contracts'
 import * as THREE from 'three'
 import { createDestruction } from '@adatechnology/game-destruction'
+import { createTerrain } from '@adatechnology/game-terrain'
 import { createDestructionRenderer, type Piece } from '@adatechnology/game-destruction-three'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
@@ -69,7 +70,10 @@ function violationsOf(c: Case): string[] {
   }
   const scene = new THREE.Scene()
   const world = createDestruction()
-  const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })
+  // the ground the piece is laid in: dug where it is set into it (a pool's pit), as every room and house that lays it digs it (`FurnitureSpecResult.pits`)
+  const ground = made.pits?.length ? createTerrain({ bounds: [-20, -20, 20, 20], cellSize: 0.1, layout: { surface: 'lawn', excavations: made.pits } }) : null
+  const dug = ground ? { groundAt: (x: number, z: number) => ground.heightAt(x, z), terrainAt: (x: number, z: number) => ground.heightAt(x, z) } : {}
+  const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world, ...dug })
   const id = world.add(made.spec, { id: c.type })
   const root = made.build(THREE)
   scene.add(root)

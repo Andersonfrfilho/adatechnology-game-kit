@@ -64,3 +64,29 @@ describe('excavation: a construction trench is a real hole in the ground', () =>
     expect(terrain.heightAt(0, 0)).toBeCloseTo(0, 3)
   })
 })
+
+describe('a pit that holds water (a swimming pool)', () => {
+  const pool = { rect: [-3.7, -1.97, 3.7, 1.97] as const, depth: 1.74, water: { level: 0.12 } }
+  const terrain = createTerrain({ bounds: [-10, -10, 10, 10], layout: { surface: 'tile_floor', excavations: [pool] } })
+
+  it('is water inside, 12 cm under the untouched floor, as deep as the pit is under it', () => {
+    const here = terrain.waterAt(0, 0)
+    expect(here).not.toBeNull()
+    expect(here!.liquid).toBe('water')
+    expect(here!.level).toBeCloseTo(-0.12, 6)
+    expect(here!.depth).toBeCloseTo(1.74 - 0.12, 2)
+    expect(terrain.waterAt(5, 5)).toBeNull()
+  })
+
+  it('drags a body that walks in it and splashes a blow on it', () => {
+    expect(terrain.walkFactorAt(0, 0)).toBeLessThan(1)
+    expect(terrain.walkFactorAt(5, 5)).toBe(1)
+    expect(terrain.strike('ballistic', { x: 0.5, z: 0.5, energy: 500 }).water?.level).toBeCloseTo(-0.12, 6)
+  })
+
+  it('is gone once a layout leaves the pit out', () => {
+    const filled = createTerrain({ bounds: [-10, -10, 10, 10], layout: { surface: 'tile_floor', excavations: [pool] } })
+    filled.setLayout({ surface: 'tile_floor' })
+    expect(filled.waterAt(0, 0)).toBeNull()
+  })
+})
