@@ -357,6 +357,13 @@
       "what": "Brasas do fogo 3D"
     },
     {
+      "file": "packages/game-vfx/src/emitters/trail.ts",
+      "emitter": "core:addPuff",
+      "count": 1,
+      "class": "3d",
+      "what": "Rastro de fumaça 3D do míssil (smoke_trail): um puff de fumaça do mundo a cada 25 cm do caminho"
+    },
+    {
       "file": "packages/game-vfx/src/explosion.ts",
       "emitter": "core:addFire",
       "count": 1,
@@ -487,13 +494,7 @@
       "what": "Cortina de chuva"
     }
   ],
-  "missing": [
-    {
-      "path": "packages/game-weapons-three/",
-      "what": "Rastro de fumaça 3D do míssil do lançador",
-      "why": "em andamento na branch fix/lista-bugs-armas: o míssil ainda não deixa rastro"
-    }
-  ],
+  "missing": [],
   "recipes": {
     "block_wall": {
       "class": "defect",
