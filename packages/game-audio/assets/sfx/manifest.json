@@ -3793,26 +3793,6 @@
             "source": "https://freesound.org/people/theoneandtruelybitch/sounds/698209/",
             "author": "theoneandtruelybitch",
             "license": "CC0"
-          },
-          {
-            "file": "explosoes-fogo/fire_loop_03.ogg",
-            "sampleRate": 48000,
-            "channels": 2,
-            "peak": -1.02,
-            "seconds": 24,
-            "source": "https://freesound.org/people/kyles/sounds/454019/",
-            "author": "kyles",
-            "license": "CC0"
-          },
-          {
-            "file": "explosoes-fogo/fire_loop_04.ogg",
-            "sampleRate": 48000,
-            "channels": 2,
-            "peak": -1.21,
-            "seconds": 24,
-            "source": "https://freesound.org/people/SKrafft/sounds/681366/",
-            "author": "SKrafft",
-            "license": "CC0"
           }
         ]
       }

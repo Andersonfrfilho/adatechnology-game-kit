@@ -4,6 +4,7 @@ import { createTestRoom } from '@adatechnology/game-test-room'
 import type { TestRoom } from '@adatechnology/game-test-room'
 import { ATTACK_CLIPS, FIRST_PERSON_CLIPS } from '@adatechnology/game-characters-people'
 import { ARM_JOINT_LIMITS, ARM_REACH, HAND_GROUP_BASIS, createFirstPersonArms, createPlayerAvatar, elbowFlexionOf, toRoomAvatar, wristAnglesOf, wristReachOf } from '@adatechnology/game-characters-three'
+import { HAND_FIST } from '@adatechnology/game-contracts'
 import { MELEE_FAMILIES, meleeFamilyOf } from '@adatechnology/game-weapons'
 
 import { createWeaponsTestModule } from '../src'
@@ -195,8 +196,11 @@ const measure = (camera: Camera, id: string, situation: Situation = LEVEL): Wors
       if (!target || !hand) continue
       let off = hand.palm.distanceTo(new THREE.Vector3(...target.position))
       if (side === 'L' && targets.slideL) {
-        const shaft = new THREE.Line3(new THREE.Vector3(...targets.slideL.from), new THREE.Vector3(...targets.slideL.to))
-        off = Math.min(off, shaft.closestPointToPoint(hand.palm, true, new THREE.Vector3()).distanceTo(hand.palm))
+        // a fist on a shaft may slide along it and close round it at any turn about it: the palm stays at its grip's distance from the shaft's axis, within the slide
+        const toAxis = new THREE.Vector3(HAND_FIST.along, -HAND_FIST.depth, 0).applyQuaternion(new THREE.Quaternion(...target.quaternion))
+        const axis = new THREE.Line3(new THREE.Vector3(...targets.slideL.from).add(toAxis), new THREE.Vector3(...targets.slideL.to).add(toAxis))
+        const radius = axis.closestPointToPoint(new THREE.Vector3(...target.position), false, new THREE.Vector3()).distanceTo(new THREE.Vector3(...target.position))
+        off = Math.min(off, Math.abs(axis.closestPointToPoint(hand.palm, true, new THREE.Vector3()).distanceTo(hand.palm) - radius))
       }
       if (side === 'L') supported = true
       // the tool in the hand, in its own space (x along it): the hand's holder turns it to point ahead

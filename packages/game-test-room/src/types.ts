@@ -90,6 +90,8 @@ export interface TestRoomItem {
   seal?: ModuleItemSeal
   /** It stands on its base (a cup, a bottle, a jar): the hands carry it upright (`TestableItem.upright`). */
   upright?: boolean
+  /** How far along a long bar (m) the support hand closes from the working one (`TestableItem.supportGripDistance`). */
+  supportGripDistance?: number
   /** Used up in the hand without a liquid (eaten, taken, applied, `ModuleItemUse`): F plays its hand use and the effect is applied at the end. */
   use?: ModuleItemUse
   /** How it shows being washed: the food left on it and the foam scrubbed onto it (`TestableItem.wash`). */
@@ -584,6 +586,8 @@ export interface TestRoom {
   readonly playerKnock: Readonly<Knock> | null
   /** Grab what the camera looks at (or drop what is held). */
   grab(): boolean
+  /** How the working hand holds the thing seated in it (`gripOfItem`: where the thing is in the hand's frame), null when nothing is seated in a hand. */
+  heldGrip(): { readonly quaternion: readonly [number, number, number, number]; readonly position: readonly [number, number, number] } | null
   /**
    * Sits the player on a seat an item brings (`TestRoomItem.seats`): on `objectId` (default: what the camera looks at, within 3.2 m), on `seatId` (default: the seat nearest the
    * player). Seated, the keys do not walk and the view stays near the seat's facing; a walk key or a jump gets up. Null when there is no seat there.

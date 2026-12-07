@@ -7,9 +7,10 @@
 import type * as THREE_NS from 'three'
 
 import type { RichRig } from '../rich/animator'
-import { fitBag, fitGlasses, fitGlove, fitHat, fitShoe } from './outfit-fit'
+import { fitBag, fitGlasses, fitGlove, fitHat, fitHelmet, fitShoe } from './outfit-fit'
 import { genericBag, genericGlasses, genericGlove, genericHat } from './outfit-generic'
 import { fitArmsToHead } from './outfit-arms'
+import { encloseHead } from './outfit-enclose'
 import { createHemFitter } from './outfit-hem'
 import { isShoe, measureBody, meshesOf, node, type BodyMeasure } from './outfit-measure'
 import { OVER_OFFSET, shellOf, shortSleeveKeep } from './outfit-shell'
@@ -26,6 +27,8 @@ export type Garment = {
   readonly model?: THREE_NS.Object3D
   /** How far the sleeves go: `short` ends mid upper arm (a T-shirt). Default `long`. */
   readonly sleeves?: 'short' | 'long'
+  /** `helmet`: a closed shell holding the whole head, fitted to every side of it with no brim (a full-face helmet); otherwise a hat stands on the crown. */
+  readonly fit?: 'helmet'
 }
 
 /** A piece of a garment drawn on the body: the slot it covers and what is drawn (a shell, or the fitted model of the item). */
@@ -53,6 +56,25 @@ type Build = { readonly part: OutfitPart; readonly parent: THREE_NS.Object3D }
 
 /** How far above the eyes a hat's rim may come down to: the brow, metres. */
 const BROW = 0.055
+/**
+ * The most hair a hat's crown is sized to hold off the bare head (m): a pressed layer round the sides, and over the top what the box of the drawn short cap stands over the skull
+ * (7.3 cm, so no crown comes down on a short head of hair). A fuller head of hair, an afro, is pressed under the crown and comes out below the rim: it does not size the hat.
+ */
+const HAT_HAIR_SIDE = 0.012
+const HAT_HAIR_TOP = 0.075
+/** Behind the head: what the short cap stands behind the skull (2.7 cm) and a few millimetres more. */
+const HAT_HAIR_BACK = 0.03
+
+/** The head as a hat is fitted to: as drawn, but holding no more hair than `HAT_HAIR_SIDE`/`HAT_HAIR_TOP`/`HAT_HAIR_BACK` off the skin. */
+const hatBox = (head: THREE_NS.Box3, skin: THREE_NS.Box3): THREE_NS.Box3 => {
+  const box = head.clone()
+  box.min.x = Math.max(box.min.x, skin.min.x - HAT_HAIR_SIDE)
+  box.max.x = Math.min(box.max.x, skin.max.x + HAT_HAIR_SIDE)
+  box.max.y = Math.min(box.max.y, skin.max.y + HAT_HAIR_TOP)
+  box.min.z = Math.max(box.min.z, skin.min.z - HAT_HAIR_BACK)
+  return box
+}
+
 /** How far each of the face's two eyes is from the middle (the builder draws them at +-0.058). */
 const EYE_SPREAD = 0.058
 
@@ -152,10 +174,14 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
     const socket = measure.headOwner.children.find((child) => child.name === 'eye')
     const eye = options.faceEye ? new THREE.Vector3(...options.faceEye) : socket ? socket.position : measure.head.getCenter(new THREE.Vector3())
     if (garment.slots.includes('head')) {
-      const cover = single ? [fitHat(THREE, model, measure.head, { lift: 0.012, rim: eye.y + BROW })] : genericHat(THREE, measure.head, material)
+      const fitOne = (piece: THREE_NS.Object3D): THREE_NS.Object3D =>
+        garment.fit === 'helmet' ? fitHelmet(THREE, piece, measure.skin, { lift: 0.012 }) : fitHat(THREE, piece, hatBox(measure.head, measure.skin), { lift: 0.012, rim: eye.y + BROW })
+      const cover = single ? [fitOne(model)] : genericHat(THREE, hatBox(measure.head, measure.skin), material)
       for (const part of cover) add(id, 'head', measure.headOwner, part)
       measure.headOwner.updateWorldMatrix(true, true)
-      undoOnTakeOff(id, tuckHair(THREE, { hair: measure.hair, cover, space: measure.headOwner, centre: measure.headCentre }))
+      const skin = headSurface()
+      for (const part of cover) undoOnTakeOff(id, encloseHead(THREE, part, { skin, space: measure.headOwner, centre: measure.headCentre }))
+      undoOnTakeOff(id, tuckHair(THREE, { hair: measure.hair, cover, space: measure.headOwner, centre: measure.headCentre, isOpen: garment.fit !== 'helmet', skin: skin.flat() }))
     }
     if (garment.slots.includes('eyes')) {
       const parts = single ? [fitGlasses(THREE, model, eye, { spread: EYE_SPREAD, frontOffset: 0.02 })] : genericGlasses(THREE, eye, material)

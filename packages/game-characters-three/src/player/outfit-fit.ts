@@ -4,6 +4,9 @@
  */
 import type * as THREE_NS from 'three'
 
+import { radialCrossings } from './outfit-radial'
+import { subdivided, trianglesIn } from './outfit-surface'
+
 type Three = typeof THREE_NS
 
 export const sizeOf = (THREE: Three, box: THREE_NS.Box3): THREE_NS.Vector3 => box.getSize(new THREE.Vector3())
@@ -87,13 +90,39 @@ const VISOR_PAST_FACE = 0.04
 /** How much wider than the head the crown is drawn (the hair is inside it). */
 const CROWN_EASE = 0.008
 
+/** A low part (a cap's peak, a hard hat's visor) standing out past the middle of the model by more than this share of its width makes the hat's front; the largest such part decides. */
+const PEAK_OFFSET = 0.15
+
+/** The turn that brings a hat's peak (a low part standing out to one side) to +z, the way the face looks; a hat with its brim all round, or the peak already at +z, stays. */
+const peakForward = (THREE: Three, model: THREE_NS.Object3D): THREE_NS.Matrix4 => {
+  const still = new THREE.Matrix4()
+  const whole = modelBox(THREE, model, still)
+  const wide = sizeOf(THREE, whole)
+  const middle = centreOf(THREE, whole)
+  const { wrapper } = wrap(THREE, model)
+  wrapper.updateMatrixWorld(true)
+  let front: { readonly offset: THREE_NS.Vector3; readonly footprint: number } | undefined
+  wrapper.traverse((object) => {
+    const mesh = object as THREE_NS.Mesh
+    if (!mesh.isMesh) return
+    const box = new THREE.Box3().setFromObject(mesh)
+    const offset = centreOf(THREE, box).sub(middle)
+    const size = sizeOf(THREE, box)
+    if (size.y < wide.y * 0.3 && Math.hypot(offset.x, offset.z) > Math.max(wide.x, wide.z) * PEAK_OFFSET && (!front || size.x * size.z > front.footprint)) front = { offset, footprint: size.x * size.z }
+  })
+  if (!front) return still
+  return new THREE.Matrix4().makeRotationY(Math.atan2(-front.offset.x, front.offset.z))
+}
+
 /**
- * A hat stands crown up, its visor to +z. The crown (measured above the brim) is scaled to the head's width, the visor tip sits `VISOR_PAST_FACE` past the face, the rim of the
+ * A hat stands crown up, its visor turned to +z. The crown (measured above the brim) is scaled to the head's width, the visor tip sits `VISOR_PAST_FACE` past the face, the rim of the
  * brim at `rim` (the top of the brow, so nothing comes down over the eyes) and the top of the crown just over the top of the head. `head` is in the head bone's space.
  */
 export const fitHat = (THREE: Three, model: THREE_NS.Object3D, head: THREE_NS.Box3, options: { readonly lift: number; readonly rim: number }): THREE_NS.Object3D => {
-  const basis = new THREE.Matrix4()
-  const crown = sliceBox(THREE, model, basis, 0.12, 0.3)
+  const basis = peakForward(THREE, model)
+  const slice = sliceBox(THREE, model, basis, 0.12, 0.3)
+  // a low crown may have no vertex in the slice: its width is then the width of its lower half
+  const crown = slice.isEmpty() ? sliceBox(THREE, model, basis, 0, 0.6) : slice
   const across = (sizeOf(THREE, head).x + CROWN_EASE) / sizeOf(THREE, crown).x
   const tall = Math.min(across, (head.max.y + options.lift - options.rim) / sizeOf(THREE, modelBox(THREE, model, basis)).y)
   const scale = new THREE.Vector3(across, tall, across)
@@ -101,15 +130,106 @@ export const fitHat = (THREE: Three, model: THREE_NS.Object3D, head: THREE_NS.Bo
   return seatModel(THREE, model, { basis, scale }, (box) => new THREE.Vector3(middle.x - centreOf(THREE, box).x, head.max.y + options.lift - box.max.y, head.max.z + VISOR_PAST_FACE - box.max.z))
 }
 
+/** How far past the head the shell of a helmet is drawn on every side (m): the hair and the skin are inside it. */
+const HELMET_EASE = 0.035
+/** A flange is a part lower than this share of the model and as wide as this share of it: a brim or base plate, which a helmet worn on the head has none of. */
+const FLANGE_HEIGHT = 0.3
+const FLANGE_WIDTH = 0.8
+
+/** The visor of a drawn helmet: the part its material tags as glass (its drawing keeps it opaque, dark). */
+const isGlass = (material: THREE_NS.Material): boolean => material.userData.tag === 'glass' || material.transparent
+
+/** A copy of the model without its flanges: the low parts as wide as the whole (the base plate drawn under a shell). */
+const withoutFlanges = (THREE: Three, model: THREE_NS.Object3D): THREE_NS.Object3D => {
+  const copy = model.clone(true)
+  copy.updateMatrixWorld(true)
+  const whole = new THREE.Box3().setFromObject(copy)
+  const flanges: THREE_NS.Object3D[] = []
+  copy.traverse((object) => {
+    if (!(object as THREE_NS.Mesh).isMesh) return
+    const box = new THREE.Box3().setFromObject(object)
+    const size = sizeOf(THREE, box)
+    const isLow = size.y < sizeOf(THREE, whole).y * FLANGE_HEIGHT && centreOf(THREE, box).y < centreOf(THREE, whole).y
+    if (isLow && size.x > sizeOf(THREE, whole).x * FLANGE_WIDTH) flanges.push(object)
+  })
+  // eslint-disable-next-line kit/no-bare-remove -- the copy was never in a scene and shares its geometry with the catalogue model, which stays
+  for (const flange of flanges) flange.removeFromParent()
+  return copy
+}
+
+/**
+ * A closed helmet: its shell is turned so the visor (the see-through part) faces the gaze, its flanges left off, and stretched on each axis to hold the whole head, from just
+ * under the chin to just over the crown, every side `HELMET_EASE` past it; there is no brim, and what the shell does not hold (the neck) comes out of its opening.
+ */
+export const fitHelmet = (THREE: Three, model: THREE_NS.Object3D, head: THREE_NS.Box3, options: { readonly lift: number }): THREE_NS.Object3D => {
+  const shell = withoutFlanges(THREE, model)
+  const still = new THREE.Matrix4()
+  const lenses = lensCentres(THREE, shell, still, isGlass)
+  const middle = centreOf(THREE, modelBox(THREE, shell, still))
+  const visor = lenses.reduce((sum, lens) => sum.add(lens), new THREE.Vector3()).divideScalar(Math.max(1, lenses.length)).sub(middle)
+  const basis = lenses.length > 0 ? new THREE.Matrix4().makeRotationY(Math.atan2(-visor.x, visor.z)) : still
+  const lying = sizeOf(THREE, modelBox(THREE, shell, basis))
+  const around = sizeOf(THREE, head)
+  const scale = new THREE.Vector3((around.x + 2 * HELMET_EASE) / lying.x, (around.y + HELMET_EASE + options.lift) / lying.y, (around.z + 2 * HELMET_EASE) / lying.z)
+  const centre = centreOf(THREE, head)
+  const seated = seatModel(THREE, shell, { basis, scale }, (box) => new THREE.Vector3(centre.x - centreOf(THREE, box).x, head.min.y - HELMET_EASE / 2 - box.min.y, centre.z - centreOf(THREE, box).z))
+  seatDecals(THREE, seated, centre)
+  return seated
+}
+
+/** A part smaller than this share of the shell's box volume is a decal (a sticker, a badge), not the shell nor its visor. */
+const DECAL_VOLUME = 0.05
+/** How far past the shell's face a decal's inner side stands (m): on it, never in it. */
+const DECAL_LIFT = 0.001
+/** The longest edge of a decal before it is laid (m): fine enough that between its corners it follows the shell's curve. */
+const DECAL_STEP = 0.006
+/** How thick a decal is once laid on the shell (m). */
+const DECAL_THICKNESS = 0.003
+
+/**
+ * The decals of a seated helmet laid on the shell: each corner of a decal goes to the shell's face along the ray from `centre`, its inner side `DECAL_LIFT` past it and its
+ * outer side `DECAL_THICKNESS` further, so a sticker follows the shell's curve and neither cuts it nor floats over it. The decal's geometry is its own copy.
+ */
+const seatDecals = (THREE: Three, seated: THREE_NS.Object3D, centre: THREE_NS.Vector3): void => {
+  const meshes: THREE_NS.Mesh[] = []
+  seated.traverse((object) => (object as THREE_NS.Mesh).isMesh && meshes.push(object as THREE_NS.Mesh))
+  const volumeOf = (mesh: THREE_NS.Mesh): number => {
+    const size = sizeOf(THREE, new THREE.Box3().setFromObject(mesh))
+    return size.x * size.y * size.z
+  }
+  const shell = meshes.reduce((largest, mesh) => (volumeOf(mesh) > volumeOf(largest) ? mesh : largest))
+  const surface = radialCrossings(THREE, centre, trianglesIn(THREE, shell, new THREE.Object3D()))
+  for (const decal of meshes.filter((mesh) => volumeOf(mesh) < volumeOf(shell) * DECAL_VOLUME)) {
+    const geometry = subdivided(THREE, decal.geometry, DECAL_STEP, (a, b) => a.clone().applyMatrix4(decal.matrixWorld).distanceTo(b.clone().applyMatrix4(decal.matrixWorld)))
+    const positions = geometry.getAttribute('position')
+    const toLocal = decal.matrixWorld.clone().invert()
+    const corners = Array.from({ length: positions.count }, (_, index) => new THREE.Vector3().fromBufferAttribute(positions, index).applyMatrix4(decal.matrixWorld).sub(centre))
+    const middle = corners.reduce((sum, corner) => sum + corner.length(), 0) / Math.max(1, corners.length)
+    corners.forEach((out, index) => {
+      const outer = surface(out.clone().normalize()).at(-1)
+      if (outer === undefined) return
+      const radius = outer + DECAL_LIFT + (out.length() > middle ? DECAL_THICKNESS : 0)
+      const laid = centre.clone().addScaledVector(out.normalize(), radius).applyMatrix4(toLocal)
+      positions.setXYZ(index, laid.x, laid.y, laid.z)
+    })
+    positions.needsUpdate = true
+    geometry.computeVertexNormals()
+    geometry.computeBoundingBox()
+    geometry.computeBoundingSphere()
+    decal.geometry = geometry
+  }
+  seated.updateMatrixWorld(true)
+}
+
 /** The middle of each lens (the see-through meshes) of the model turned by `basis`. */
-const lensCentres = (THREE: Three, model: THREE_NS.Object3D, basis: THREE_NS.Matrix4): THREE_NS.Vector3[] => {
+const lensCentres = (THREE: Three, model: THREE_NS.Object3D, basis: THREE_NS.Matrix4, isLens: (material: THREE_NS.Material) => boolean = (material) => material.transparent): THREE_NS.Vector3[] => {
   const { wrapper } = wrap(THREE, model)
   wrapper.matrix.copy(basis)
   wrapper.updateMatrixWorld(true)
   const centres: THREE_NS.Vector3[] = []
   wrapper.traverse((object) => {
     const mesh = object as THREE_NS.Mesh
-    if (mesh.isMesh && (mesh.material as THREE_NS.Material).transparent) centres.push(new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3()))
+    if (mesh.isMesh && isLens(mesh.material as THREE_NS.Material)) centres.push(new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3()))
   })
   return centres
 }

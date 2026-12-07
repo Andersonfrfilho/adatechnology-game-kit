@@ -5,6 +5,7 @@ import { buildItem } from '@adatechnology/game-items-three'
 import { wearSlotsOf } from '@adatechnology/game-items'
 
 import { createPlayerAvatar, type OutfitSlot } from '../src'
+import { TUCK_CLEARANCE } from '../src/player/outfit-tuck'
 
 /**
  * What is worn never goes through the body or through what else is worn, for the whole catalogue: the hair stays under every head covering, the arms of every pair of
@@ -26,7 +27,7 @@ const modelOf = (item: Row): THREE.Object3D => buildItem(THREE, item as never).r
 /** The item as the room puts it on: its own model when it covers one part, the body's shape in its colour otherwise. */
 const wear = (avatar: Avatar, item: Row): void => {
   const slots = wearSlotsOf(item as never) as readonly OutfitSlot[]
-  avatar.outfit.wear({ id: item.id, slots, color: 0x808080, ...(slots.length === 1 ? { model: modelOf(item) } : {}) })
+  avatar.outfit.wear({ id: item.id, slots, color: 0x808080, ...(slots.length === 1 ? { model: modelOf(item) } : {}), ...(item.protection?.fit ? { fit: item.protection.fit } : {}) })
   avatar.root.updateMatrixWorld(true)
 }
 const body = (spec: Record<string, unknown>): Avatar => {
@@ -113,6 +114,142 @@ describe('hair under a head covering (10.13)', () => {
     }
     expect(counts.length).toBe(HEADS.length * HAIR_STYLES.length * covering('head').length)
     expect(report(counts), 'hair points outside the covering').toBe('')
+  }, 240_000)
+})
+
+/**
+ * Hair the crown of an open covering holds stays inside the crown: a ridge or a strap standing on the crown is no room for it. Measured along the ray from the middle of the skull
+ * through each hair point against the crown alone (the largest opaque piece of the covering), at its outer face, where that lies out of the skin; hair
+ * inside another closed piece of the covering (the thickness of the brim) is hidden by it and does not count. Before, the hair under a hard hat was pressed up to the top of the ridge and stood beside it, above the crown.
+ */
+describe('hair beside a piece standing on a covering (10.19a)', () => {
+  it('no hair stands out of the crown of an open covering, beside a ridge or a strap on it', () => {
+    const counts: Count[] = []
+    for (const head of HEADS) {
+      for (const style of ['short', 'bun', 'afro'] as const) {
+        for (const item of covering('head').filter((candidate) => (wearSlotsOf(candidate as never) as readonly string[]).length === 1 && candidate.protection?.fit !== 'helmet')) {
+          const avatar = body({ ...head, hs: style })
+          const space = headOf(avatar)
+          const hair = meshesUnder(space).filter((mesh) => mesh.parent === space && (mesh.material as THREE.MeshLambertMaterial).color?.getHex() === HAIR && mesh.geometry.type !== 'BoxGeometry')
+          const skull = skinOf(avatar).reduce((largest, mesh) => ((mesh.geometry as THREE.SphereGeometry).parameters?.radius ?? 0) > ((largest.geometry as THREE.SphereGeometry).parameters?.radius ?? 0) ? mesh : largest)
+          const centre = skull.position.clone()
+          const skin = skinOf(avatar).map((mesh) => trianglesOf(mesh, space))
+          wear(avatar, item)
+          const opaque = avatar.outfit.partsOf(item.id).filter((part) => part.slot === 'head').flatMap((part) => meshesUnder(part.object)).filter((mesh) => !(mesh.material as THREE.Material).transparent)
+          const volumeOf = (mesh: THREE.Mesh): number => new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).toArray().reduce((product, side) => product * side, 1)
+          const crownMesh = opaque.reduce((largest, mesh) => (volumeOf(mesh) > volumeOf(largest) ? mesh : largest))
+          const crown = trianglesOf(crownMesh, space)
+          const others = opaque.filter((mesh) => mesh !== crownMesh).map((mesh) => trianglesOf(mesh, space))
+          // hair inside another closed piece (the brim's thickness, the ridge) is hidden by it: what stands out of the crown and is seen counts
+          const isHidden = (point: THREE.Vector3): boolean => others.some((piece) => crossings(point, new THREE.Vector3(0.31, 0.83, 0.47), piece).length % 2 === 1)
+          let through = 0
+          let deepest = 0
+          const points = hair.flatMap((mesh) => verticesOf(mesh, space))
+          for (const point of points) {
+            const out = point.clone().sub(centre)
+            const inHead = Math.max(0, ...skin.map((mesh) => crossings(centre, out, mesh).at(-1) ?? 0))
+            const face = crossings(centre, out, crown).at(-1)
+            if (face === undefined || face <= inHead + TUCK_CLEARANCE || out.length() <= face + TOLERANCE || isHidden(point)) continue
+            through++
+            deepest = Math.max(deepest, out.length() - face)
+          }
+          counts.push({ name: `${style} under ${item.id} (seed ${head.seed})`, through, of: points.length, deepest })
+        }
+      }
+    }
+    expect(report(counts), 'hair points out of the crown').toBe('')
+  }, 240_000)
+})
+
+/** The heads a covering is measured on: the three above and seed 1, whose drawn head is the smallest of the defaults. */
+const COVERED_HEADS = [{ seed: 1 }, ...HEADS] as const
+
+/** How deep a point lies inside the closed skin meshes (skull, jaw, ears, nose; they overlap, so inside any one is inside the head): 0 when outside. */
+const depthIn = (point: THREE.Vector3, skin: readonly (readonly THREE.Triangle[])[]): number => {
+  const depths = skin.flatMap((mesh) => {
+    const ahead = crossings(point, new THREE.Vector3(1, 0, 0), mesh)
+    if (ahead.length % 2 === 0) return []
+    return [Math.min(ahead[0]!, crossings(point, new THREE.Vector3(-1, 0, 0), mesh)[0] ?? Infinity)]
+  })
+  return Math.max(0, ...depths)
+}
+
+/** How wide the step between pressed and free hair may be (m, twice the 3 mm the cut is split to): across it the hair passes from under the covering to its drawn place, along the surface. */
+const STEP_RUN = 0.006
+/** How far apart two ends of an edge sit from the middle of the head for the edge to be a step, not a slope (m). */
+const STEP_HEIGHT = 0.002
+
+describe('the edge of the hair at a head covering (10.13)', () => {
+  it('the hair passes from under any covering of the catalogue to its drawn place along a clean cut, on any hair and head', () => {
+    const counts: Count[] = []
+    for (const head of COVERED_HEADS) {
+      for (const style of HAIR_STYLES) {
+        for (const item of covering('head')) {
+          const avatar = body({ ...head, hs: style })
+          const space = headOf(avatar)
+          const hair = meshesUnder(space).filter((mesh) => mesh.parent === space && (mesh.material as THREE.MeshLambertMaterial).color?.getHex() === HAIR && mesh.geometry.type !== 'BoxGeometry')
+          const skull = skinOf(avatar).reduce((largest, mesh) => ((mesh.geometry as THREE.SphereGeometry).parameters?.radius ?? 0) > ((largest.geometry as THREE.SphereGeometry).parameters?.radius ?? 0) ? mesh : largest)
+          const centre = skull.position.clone()
+          const skin = skinOf(avatar).map((mesh) => trianglesOf(mesh, space))
+          wear(avatar, item)
+          const shell = avatar.outfit.partsOf(item.id).filter((part) => part.slot === 'head').flatMap((part) => meshesUnder(part.object)).flatMap((mesh) => trianglesOf(mesh, space))
+          const outerOf = (point: THREE.Vector3): number | undefined => crossings(centre, point.clone().sub(centre), shell).at(-1)
+          // the step that shows is where hair lying at the clearance under the covering meets hair the covering does not reach
+          const isPressed = (point: THREE.Vector3): boolean => Math.abs(point.distanceTo(centre) - ((outerOf(point) ?? Infinity) - TUCK_CLEARANCE)) < 0.0005
+          const isFree = (point: THREE.Vector3): boolean => outerOf(point) === undefined
+          let steps = 0
+          let longest = 0
+          let edges = 0
+          for (const { a, b, c } of hair.flatMap((mesh) => trianglesOf(mesh, space))) {
+            for (const [from, to] of [[a, b], [b, c], [c, a]] as const) {
+              edges++
+              const height = Math.abs(from.distanceTo(centre) - to.distanceTo(centre))
+              const run = Math.sqrt(Math.max(0, from.distanceToSquared(to) - height * height))
+              if (run <= STEP_RUN || height <= STEP_HEIGHT) continue
+              if (!(isPressed(from) && isFree(to)) && !(isPressed(to) && isFree(from))) continue
+              // hair inside the head is never seen
+              if (depthIn(from, skin) > 0 || depthIn(to, skin) > 0) continue
+              steps++
+              longest = Math.max(longest, run)
+            }
+          }
+          counts.push({ name: `${style} at ${item.id} (seed ${head.seed})`, through: steps, of: edges, deepest: longest })
+        }
+      }
+    }
+    expect(report(counts), 'steps in the hair wider than 6 mm along the covering (deepest = the widest step)').toBe('')
+  }, 240_000)
+})
+
+describe('a head covering on the skin (10.19)', () => {
+  it('no skin of any head comes out through any covering of the catalogue, under any hair', () => {
+    const counts: Count[] = []
+    for (const head of COVERED_HEADS) {
+      for (const style of ['short', 'afro'] as const) {
+        for (const item of covering('head')) {
+          const avatar = body({ ...head, hs: style })
+          const space = headOf(avatar)
+          const skin = skinOf(avatar)
+          const skull = skin.reduce((largest, mesh) => ((mesh.geometry as THREE.SphereGeometry).parameters?.radius ?? 0) > ((largest.geometry as THREE.SphereGeometry).parameters?.radius ?? 0) ? mesh : largest)
+          const centre = skull.position.clone()
+          const points = skin.flatMap((mesh) => verticesOf(mesh, space))
+          wear(avatar, item)
+          const shell = avatar.outfit.partsOf(item.id).filter((part) => part.slot === 'head').flatMap((part) => meshesUnder(part.object)).flatMap((mesh) => trianglesOf(mesh, space))
+          let through = 0
+          let deepest = 0
+          for (const point of points) {
+            const out = point.clone().sub(centre)
+            const outer = crossings(centre, out, shell).at(-1)
+            if (outer === undefined || out.length() <= outer + TOLERANCE) continue
+            through++
+            deepest = Math.max(deepest, out.length() - outer)
+          }
+          counts.push({ name: `${item.id} on ${style} (seed ${head.seed})`, through, of: points.length, deepest })
+        }
+      }
+    }
+    expect(counts.length).toBe(COVERED_HEADS.length * 2 * covering('head').length)
+    expect(report(counts), 'skin points outside the covering').toBe('')
   })
 })
 

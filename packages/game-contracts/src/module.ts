@@ -156,6 +156,8 @@ export interface TestableItem {
   fluid?: ModuleItemFluid
   /** The item stands on its base (a cup, a bottle, a jar, a plate; `standsUpright` of game-items): a hand carries it upright, its +y along the thumb. */
   upright?: boolean
+  /** A long bar held in two hands (a broom, a spear): how far along it (m) the support hand closes from the working one (`ItemDef.supportGrip`). */
+  supportGripDistance?: number
   /** The item is a sealed container: it is opened first (with a tool or by hand), and a breach may spoil it (`SealSpec`). */
   seal?: ModuleItemSeal
   /** The item is used up in the hand without a liquid (eaten, taken, applied): the hand use and what it gives. */
