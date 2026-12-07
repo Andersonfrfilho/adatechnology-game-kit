@@ -111,6 +111,15 @@ export type UsedPose = {
   readonly palms?: boolean
   /** Where the other hand goes from where the holding one goes (world), for a use that is not `two_hands` (`RoomUsePlayer.otherHand`); null leaves it to the body. */
   readonly other?: (holding: Pose) => Pose | null
+  /** What the hands do besides the use (the tool the module lends): the hand the use leaves free keeps it. */
+  readonly rest?: HandTargets | null
+}
+
+/** The targets of `side` in `targets` (its pose, its grip and, on the right, the trigger finger), for the hand a one-handed use leaves where it was. */
+const keptBy = (targets: HandTargets | null | undefined, side: 'R' | 'L'): HandTargets => {
+  if (side === 'L') return targets?.L ? { L: targets.L, ...(targets.gripL === undefined ? {} : { gripL: targets.gripL }) } : {}
+  if (!targets?.R) return {}
+  return { R: targets.R, ...(targets.grip === undefined ? {} : { grip: targets.grip }), ...(targets.fingers === undefined ? {} : { fingers: targets.fingers }) }
 }
 
 /**
@@ -118,7 +127,7 @@ export type UsedPose = {
  * `two_hands` the other one on the item's other side edge, the mirror image of the holding one (`edgeHand`: `grip` is then the edge grip, `edgeGripOf`), or, between the palms,
  * facing it across the item.
  */
-export const usedPoseTargets = ({ position, turn, grip, body, hand, palms, other: otherOf }: UsedPose): HandTargets => {
+export const usedPoseTargets = ({ position, turn, grip, body, hand, palms, other: otherOf, rest }: UsedPose): HandTargets => {
   const item: Pose = { position: [position.x, position.y, position.z], quaternion: [turn.x, turn.y, turn.z, turn.w] }
   const holding = handPoseOnItem(item, grip)
   const holdingPose = { position: [...holding.position] as [number, number, number], quaternion: [...holding.quaternion] as [number, number, number, number] }
@@ -126,7 +135,7 @@ export const usedPoseTargets = ({ position, turn, grip, body, hand, palms, other
     const placed = otherOf?.(holding)
     const otherPose = placed ? { position: [...placed.position] as [number, number, number], quaternion: [...placed.quaternion] as [number, number, number, number] } : null
     if (otherPose) return hand === 'R' ? { R: holdingPose, L: otherPose, grip: grip.grip, gripL: OPEN_PALM } : { L: holdingPose, R: otherPose, gripL: grip.grip, grip: OPEN_PALM }
-    return hand === 'R' ? { R: holdingPose, grip: grip.grip } : { L: holdingPose, gripL: grip.grip }
+    return hand === 'R' ? { ...keptBy(rest, 'L'), R: holdingPose, grip: grip.grip } : { ...keptBy(rest, 'R'), L: holdingPose, gripL: grip.grip }
   }
   if (palms) {
     const facing = facingHand(holding, item.position)
