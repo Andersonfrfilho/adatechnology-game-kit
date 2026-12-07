@@ -111,6 +111,8 @@ declare global {
   const GameVegetation: typeof import('@adatechnology/game-vegetation')
   const GameVegetationThree: typeof import('@adatechnology/game-vegetation/three')
   const GameVegetationSpecies: typeof import('@adatechnology/game-vegetation-species')
+  const GameVfx: typeof import('@adatechnology/game-vfx')
+  const GameVfxThree: typeof import('@adatechnology/game-vfx-three')
   const Reflector: typeof import('three/examples/jsm/objects/Reflector.js').Reflector
   const RoomEnvironment: typeof import('three/examples/jsm/environments/RoomEnvironment.js').RoomEnvironment
   /** The recorded sfx the test room page inlines (`examples/test-room/build.mjs`): the manifest and each file as a `data:` url. */

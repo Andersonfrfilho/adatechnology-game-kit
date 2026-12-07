@@ -217,7 +217,7 @@ function failedInvariants(room: Room, objectId: string): string[] {
 }
 
 const MATERIAL_BY_ID = new Map(MATERIALS.map((material) => [material.id as string, material]))
-const BLOW_RULES = { materialOf: (id) => MATERIAL_BY_ID.get(id), damageOf: bluntBlowDamage }
+const BLOW_RULES = { materialOf: (id: string) => MATERIAL_BY_ID.get(id), damageOf: bluntBlowDamage }
 
 function tryBreak(trial: Trial, so: SpawnedObject): boolean {
   const { room, step } = trial
