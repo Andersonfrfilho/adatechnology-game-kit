@@ -29,8 +29,8 @@ export const builtSolidsOf = (mesh: { readonly userData: Record<string, unknown>
 }
 
 /**
- * Whether a body goes through what the mesh draws (`userData.destructionPassable`): the surface of water. It is drawn and bound to its part (it goes when the part breaks),
- * and it is never a solid: measured as one, a pool's water would be a floor at its surface and nothing would go into it.
+ * Whether a body goes through what the mesh draws (`userData.destructionPassable`): the surface of water, a plant's leaves, flowers and spines. It is drawn and bound to its
+ * part (it goes when the part breaks), rays still hit it, and it is never a solid: measured as one, a pool's water would be a floor at its surface and a crown a box of air.
  */
 export const isPassable = (mesh: { readonly userData: Record<string, unknown> }): boolean => mesh.userData.destructionPassable === true
 

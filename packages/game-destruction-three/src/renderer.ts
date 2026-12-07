@@ -2075,7 +2075,8 @@ class Renderer implements DestructionRenderer {
     if (!b) return false
     for (const pv of b.parts.values()) {
       if (pv.gone !== 'none') continue
-      if (pv.meshes.some((mv) => mv.loose || !this.visuals.shown(mv) || this.visuals.drawnElsewhere(mv))) return true
+      // a passable mesh (leaves, water) is hit by rays but is no body: the bodies are not all a ray can hit
+      if (pv.meshes.some((mv) => mv.loose || !this.visuals.shown(mv) || this.visuals.drawnElsewhere(mv) || isPassable(mv.mesh))) return true
     }
     return false
   }
@@ -4176,7 +4177,9 @@ class Renderer implements DestructionRenderer {
     const [cx, cy, cz] = body.localCenter
     const points: Vec3[] = []
     const boxes: PartBox[] = []
-    for (const mv of meshes) {
+    // bodies go through a passable mesh (a crown of leaves): a piece that has anything else stands and is met by that; one that is all leaves keeps its box
+    const solid = meshes.filter((mv) => !isPassable(mv.mesh))
+    for (const mv of solid.length > 0 ? solid : meshes) {
       mv.mesh.updateWorldMatrix(true, false)
       this.visuals.localBox(mv, lb)
       if (lb.isEmpty()) continue

@@ -36,6 +36,9 @@ function drawHanger(ctx: Ctx, { hang, rim, top }: HangerParams): void {
   tube(ctx.wood, [[0, knot - HOOK_HEIGHT * 0.3, 0], [0, knot + HOOK_HEIGHT * 0.7, 0]], { sides: ctx.pick(8, 6, 4), radii: [HOOK_RADIUS, HOOK_RADIUS], color: () => metal, sway: () => 0, end: 'flat', smooth: true })
 }
 
+/** How far up its wall a pot's base stands (m): over twice the game's depth precision, so it never fights the surface the pot stands on. */
+const POT_BASE_LIFT = 0.003
+
 /** Plant in a pot: pot shell, soil disc, then the wrapped plant generated at the same lod / condition / season. */
 export function generatePotted(spec: PottedSpec, ctx: Ctx): ArchResult {
   const pot = spec.pot ?? {}
@@ -72,6 +75,14 @@ export function generatePotted(spec: PottedSpec, ctx: Ctx): ArchResult {
     end: 'none',
     smooth: shape !== 'square',
   })
+  // the pot's base, facing down: a pot is closed under its soil; lifted inside the wall so it never lies on the shelf or cloth the pot stands on
+  const base = prof[0]?.r ?? R
+  const lift = POT_BASE_LIFT
+  for (let i = 0; i < sides; i++) {
+    const a0 = (i / sides) * TAU
+    const a1 = ((i + 1) / sides) * TAU
+    ctx.wood.flatTri([0, lift, 0], [Math.cos(a0) * base, lift, Math.sin(a0) * base], [Math.cos(a1) * base, lift, Math.sin(a1) * base], shade(col, 0.6), shade(col, 0.6), shade(col, 0.6), 0, 0, 0, [0, -1, 0])
+  }
   // soil disc
   ctx.piece('soil', 'soil', 'pot')
   const soilY = h * 0.93

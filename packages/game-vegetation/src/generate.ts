@@ -2,6 +2,7 @@ import type { Condition, GenerateOptions, Lod, PartKind, PieceGeometry, PieceKin
 import { materialKeyForPart, type MaterialKey } from './destruction'
 import { Rng, hashMix, toSeed } from './rng'
 import { MeshBuilder } from './geometry/builder'
+import { separateFaces } from './geometry/separate'
 import type { ArchResult, Ctx, PieceMeta } from './ctx'
 import { generateBroadleafTree } from './archetypes/broadleaf-tree'
 import { generateDeadTree } from './archetypes/dead-tree'
@@ -21,6 +22,9 @@ import { generatePotted } from './archetypes/potted'
 
 // a method, so each archetype keeps its own spec type: `generate` hands it the spec whose archetype names it
 type Gen = { generate(spec: PlantSpec, ctx: Ctx): ArchResult }['generate']
+
+/** Parts whose material draws both sides (`createVegetationMaterials`): a back-to-back pair of them fights too. */
+const DOUBLE_SIDED: ReadonlySet<PartKind> = new Set<PartKind>(['foliage', 'flowers', 'spines'])
 
 /** Registry of archetype generators. Filled in by each archetype module through `GENERATORS`. */
 export const GENERATORS: Record<string, Gen> = {
@@ -135,6 +139,8 @@ export function generate(spec: PlantSpec, opts: GenerateOptions = {}): PlantMesh
       if (pos[i + 1] > height) height = pos[i + 1]
     }
   }
+  // after scaling: the gap is kept in metres of the drawn plant
+  separateFaces(Object.entries(parts).map(([key, mesh]) => ({ positions: mesh.positions, indices: mesh.indices, doubleSided: DOUBLE_SIDED.has(key as PartKind), pieces: builders[key as PartKind].ranges })))
   const pieces = buildPieces(parts, builders, pieceMeta, rootId, condition, scale)
   const collider = res.collider ? { kind: 'cylinder' as const, radius: res.collider.radius * scale, height: res.collider.height * scale } : null
   return {
