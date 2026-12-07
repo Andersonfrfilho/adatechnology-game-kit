@@ -194,7 +194,9 @@ describe('an appliance weighs what the catalogue says, and a TV screen is glass 
 describe('a mirror is a sheet of glass on a thin back, so a shot breaks what holds it (CLAUDE.md §16)', () => {
   const thickness = (part: ReturnType<typeof make>['spec']['parts'][number]): number => (part.shape.kind === 'box' ? Math.min(...part.shape.size) : 0)
   // the wall mirror drawn as a 3 cm slab of aluminium had 1563 hp and kept 120 holes on the wall; the vanity table's was a 1.5 cm steel plate with no glass at all
-  it.each(['mirror', 'vanity_table'])('%s: its glass is a part of its own and no wide panel of it is thicker than a hardboard back', (type) => {
+  // the class (docs/checklist-ajustes.md §8.2): every framed panel, picture or mirror. A picture was a 3 cm box of wood under a cream "glass" (its shards came out
+  // white) and the floor mirror a 5 cm slab of hardwood with 4 594 hp that no shot harmed
+  it.each(['mirror', 'vanity_table', 'floor_mirror', 'picture_small', 'picture_large'])('%s: its glass is a part of its own and no wide panel of it is thicker than a hardboard back', (type) => {
     const { parts } = make(type).spec
     const mirrorParts = parts.filter((part) => part.shape.kind === 'box' && part.shape.size[0] >= 0.3 && part.shape.size[1] >= 0.3 && thickness(part) < 0.1)
     expect(parts.some((part) => part.material === 'glass'), 'glass').toBe(true)

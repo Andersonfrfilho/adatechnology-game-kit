@@ -43,3 +43,5 @@ export type {
 export { mergeByMaterial } from './merge-by-material'
 export { createShapeRecorder } from './shape-recorder'
 export type { RecordedPart, ShapeRecorder, ShapeRecorderApi, ShapeRecorderOptions } from './shape-recorder'
+export { drawFramedPanel, framedPanelPrintZ } from './framed-panel'
+export type { FramedPanelParams, PanelBoxDrawing } from './framed-panel'
