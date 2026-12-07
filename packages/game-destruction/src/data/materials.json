@@ -407,6 +407,7 @@
       }
     },
     "failureMPa": 25,
+    "failureGPa": 3,
     "elastic": {
       "alongGPa": 3.0,
       "shearGPa": 0.8
