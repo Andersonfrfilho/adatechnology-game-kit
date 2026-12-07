@@ -55,13 +55,25 @@ describe('the porthole of the washing machine', () => {
     const door = localPrims(built, 'door')
     const glass = door.filter((p) => materialOf(p) === 'glass')
     const frame = door.filter((p) => materialOf(p) !== 'glass')
-    const far = (p: Primitive): number => (p.kind === 'box' ? p.z + p.d / 2 : p.kind === 'cylinder' ? p.z + p.h / 2 : p.z)
-    const near = (p: Primitive): number => (p.kind === 'box' ? p.z - p.d / 2 : p.kind === 'cylinder' ? p.z - p.h / 2 : p.z)
+    // a glass bowl turned round the door's axis (a lathe laid along +z) runs from its point at the bottom of its profile to its top
+    const along = (p: Extract<Primitive, { kind: 'lathe' }>): number[] => p.points.map((q) => p.z + q[1])
+    const far = (p: Primitive): number => (p.kind === 'box' ? p.z + p.d / 2 : p.kind === 'cylinder' ? p.z + p.h / 2 : p.kind === 'lathe' ? Math.max(...along(p)) : p.z)
+    const near = (p: Primitive): number => (p.kind === 'box' ? p.z - p.d / 2 : p.kind === 'cylinder' ? p.z - p.h / 2 : p.kind === 'lathe' ? Math.min(...along(p)) : p.z)
     const frameFront = Math.max(...frame.map(far))
     const frameBack = Math.min(...frame.map(near))
     const glassFront = Math.max(...glass.map(far))
     const glassBack = Math.min(...glass.map(near))
-    const radiusAt = (z: number): number => Math.max(0, ...glass.filter((p): p is Extract<Primitive, { kind: 'cylinder' }> => p.kind === 'cylinder' && near(p) <= z && far(p) >= z).map((p) => p.r))
+    /** The widest the glass is at `z`: a cylinder's radius, or where the edges of a lathe's profile cross that depth. */
+    const radiusAt = (z: number): number => Math.max(0, ...glass.flatMap((p) => {
+      if (p.kind === 'cylinder') return near(p) <= z && far(p) >= z ? [p.r] : []
+      if (p.kind !== 'lathe') return []
+      const t = z - p.z
+      return p.points.flatMap((a, i) => {
+        const b = p.points[(i + 1) % p.points.length]!
+        if ((a[1] - t) * (b[1] - t) > 0 || a[1] === b[1]) return []
+        return [a[0] + ((b[0] - a[0]) * (t - a[1])) / (b[1] - a[1])]
+      })
+    }))
     expect(frameFront - frameBack, 'depth of the door').toBeGreaterThanOrEqual(0.03)
     expect(frameFront - glassFront, 'glass set in behind the ring face (m)').toBeGreaterThanOrEqual(0.004)
     expect(frameBack - glassBack, 'glass bowl reaching past the back of the door (m)').toBeGreaterThanOrEqual(0.02)

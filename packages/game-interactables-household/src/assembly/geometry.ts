@@ -73,7 +73,7 @@ export function aabbOfBox(center: number[], size: number[], turn: Turn = {}): Bo
 
 /** The box round the solid of revolution, and its volume by Pappus: 2π × the profile's area moment about the axis (shoelace). */
 function latheShape(args: unknown[]): PrimitiveShape {
-  const [, material, x, y, z, points] = args as Parameters<NonNullable<HouseholdApi['lathe']>>
+  const [, material, x, y, z, points, , rx = 0, rz = 0] = args as Parameters<NonNullable<HouseholdApi['lathe']>>
   const radius = Math.max(...points.map((q) => q[0]))
   const heights = points.map((q) => q[1])
   const lo = Math.min(...heights)
@@ -84,7 +84,11 @@ function latheShape(args: unknown[]): PrimitiveShape {
     const [r1, y1] = points[(i + 1) % points.length]
     moment += ((r0 * y1 - r1 * y0) * (r0 + r1)) / 6
   }
-  return { key: material, aabb: [x - radius, y + lo, z - radius, x + radius, y + hi, z + radius], vol: Math.max(1e-6, 2 * Math.PI * Math.abs(moment)) }
+  const vol = Math.max(1e-6, 2 * Math.PI * Math.abs(moment))
+  if (!rx && !rz) return { key: material, aabb: [x - radius, y + lo, z - radius, x + radius, y + hi, z + radius], vol }
+  // tilted about (x, y, z): the box round it turned as the lathe is, about its own middle turned the same way
+  const mid = rotateX(rotateZ([0, (lo + hi) / 2, 0], rz), rx)
+  return { key: material, aabb: aabbOfBox([x + mid[0], y + mid[1], z + mid[2]], [2 * radius, hi - lo, 2 * radius], { rx, rz }), vol }
 }
 
 /** Box, volume and render material key of one primitive call (`args` as the api received them). */

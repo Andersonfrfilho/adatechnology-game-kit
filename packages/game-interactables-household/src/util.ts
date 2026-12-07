@@ -97,7 +97,10 @@ export function cornersOf(p: Primitive): Vec3[] {
     // the box round the solid of revolution: as wide as its widest point, from its lowest to its highest
     const r = Math.max(...p.points.map((q) => q[0]))
     const ys = p.points.map((q) => q[1])
-    for (const sx of [-1, 1]) for (const y of [Math.min(...ys), Math.max(...ys)]) for (const sz of [-1, 1]) out.push([p.x + sx * r, p.y + y, p.z + sz * r])
+    for (const sx of [-1, 1]) for (const y of [Math.min(...ys), Math.max(...ys)]) for (const sz of [-1, 1]) {
+      const l = eulerYXZ([sx * r, y, sz * r], 0, p.rx ?? 0, p.rz ?? 0)
+      out.push([p.x + l[0], p.y + l[1], p.z + l[2]])
+    }
   } else {
     out.push([p.x, p.y, p.z])
   }

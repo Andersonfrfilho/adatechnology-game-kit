@@ -346,12 +346,21 @@ export function washingMachine(c: Ctx): void {
   c.add('uses', { id: 'load', do: 'put_in', container: 'drum', label: 'use.put_in' })
 }
 
-/** Glass of the porthole's bowl, front to back: radius, and how far behind the door's back its back face is (the bowl reaches into the drum's mouth). */
-const BOWL_STEPS: ReadonlyArray<readonly [number, number]> = [[0.178, -0.004], [0.158, 0.026], [0.132, 0.05]]
+/**
+ * The porthole's glass bowl, one shell of glass 4 mm thick turned round the door's axis: `[r, t]`, r from the axis and t toward the door's face from the bowl's deepest
+ * point (50 mm behind the door's back, in the drum's mouth). Its outer face goes out from the axis along the bottom, up the three widening steps and over the flange set
+ * into the ring; its inner face comes back 4 mm inside it. A look through the door crosses the glass twice, into the bowl and out of it, and sees the drum.
+ */
+const BOWL_PROFILE: ReadonlyArray<readonly [number, number]> = [
+  [0, 0], [0.132, 0], [0.158, 0.024], [0.178, 0.054], [0.178, 0.069], [0.212, 0.069], [0.212, 0.081],
+  [0.174, 0.081], [0.174, 0.058], [0.154, 0.028], [0.128, 0.004], [0, 0.004],
+]
+/** How far behind the door's back the bowl's deepest point is. */
+const BOWL_DEPTH = 0.05
 
 /**
  * The round door, hinged on the left of the bezel: a ring 42 mm deep with a chrome trim on its face, and a glass bowl set into it: a flange inside the ring, 6 mm behind
- * its face, then steps that narrow as they reach back past the door into the drum (each starts inside the one before it, so no two faces share a plane).
+ * its face, then a bowl that narrows in steps as it reaches back past the door into the drum.
  */
 function washerDoor(c: Ctx, p: Porthole): void {
   const { cy, opening, zf } = p
@@ -365,13 +374,7 @@ function washerDoor(c: Ctx, p: Porthole): void {
     () => {
       staveRing(c, { x: 0, y: cy, outerRadius: radius, thickness: 0.052, z0: back, length: depth, color: 0xe2e5e6, staves: ROUND_STAVES, material: 'plain', stagger: { back: STAGGER, front: -STAGGER } })
       staveRing(c, { x: 0, y: cy, outerRadius: radius - 0.01, thickness: 0.016, z0: front, length: 0.003, color: 0x9a9ea2, staves: ROUND_STAVES, material: 'metal', stagger: { back: -STAGGER, front: STAGGER } })
-      c.rod('glass', 'z', 0, cy, front - 0.006 - 0.006, radius - 0.048, 0.012, 0x7e98a4)
-      let behind = front - 0.012 + 0.004
-      for (const [r, z] of BOWL_STEPS) {
-        const backFace = back - z
-        c.rod('glass', 'z', 0, cy, (behind + backFace) / 2, r, behind - backFace, 0x7e98a4)
-        behind = backFace + 0.004
-      }
+      c.lathe('glass', 0, cy, back - BOWL_DEPTH, BOWL_PROFILE, 0x7e98a4, Math.PI / 2)
       c.b('plain', radius - 0.012, cy - 0.045, back + 0.004, radius + 0.022, cy + 0.045, front - 0.004, 0xcdd0d2) // handle
       c.b('plain', -radius - 0.004, cy - 0.06, back + 2 * STAGGER, -radius + 0.03, cy + 0.06, back + 0.02, 0xbfc3c6) // hinge block, 2 mm off the staggered ring's back
     },

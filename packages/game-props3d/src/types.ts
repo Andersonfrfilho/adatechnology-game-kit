@@ -119,8 +119,9 @@ export interface PropsApi {
   /**
    * A solid of revolution round the vertical axis through (x, z), its profile `points` (`[r, y]`, r the distance from the axis, y from `y`) closed on itself: a
    * bowl, a ring, a hollow vase (the profile goes up outside and down inside, so both faces show). Optional: a host without it gets a cylinder as wide and tall.
+   * `rx` / `rz` tilt it about (x, y, z) as a cylinder's (Euler YXZ): `rx = PI / 2` lays its axis along +z (a porthole's glass bowl).
    */
-  lathe?(M: PropItem, material: Material, x: number, y: number, z: number, points: readonly LathePoint[], color: number): void
+  lathe?(M: PropItem, material: Material, x: number, y: number, z: number, points: readonly LathePoint[], color: number, rx?: number, rz?: number): void
 }
 
 /** A point of a lathe's profile: distance from the axis, height. */
@@ -237,4 +238,4 @@ export type Primitive =
   | { kind: 'leaf'; M: PropItem; x: number; y: number; z: number; w: number; h: number; color: number; ry: number; rx: number }
   | { kind: 'plane'; M: PropItem; material: Material; x: number; y: number; z: number; w: number; h: number; color: number; ry: number; rx: number; rz: number; uv?: Uv }
   | { kind: 'light'; M: PropItem; x: number; y: number; z: number; color: number; range: number; lightKind: string }
-  | { kind: 'lathe'; M: PropItem; material: Material; x: number; y: number; z: number; points: readonly LathePoint[]; color: number }
+  | { kind: 'lathe'; M: PropItem; material: Material; x: number; y: number; z: number; points: readonly LathePoint[]; color: number; rx?: number; rz?: number }

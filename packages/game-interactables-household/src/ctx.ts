@@ -123,18 +123,30 @@ export class Ctx {
 
   /**
    * A solid of revolution round the vertical axis through (x, z): its closed profile `points` (`[r, y]`, y from `y`) goes up outside and down inside for a hollow
-   * piece (a toilet bowl, a seat ring), so both faces show and what is inside is open. A host without lathes draws the cylinder round it.
+   * piece (a toilet bowl, a seat ring), so both faces show and what is inside is open. A host without lathes draws the cylinder round it. `rx` / `rz` tilt it about
+   * (x, y, z) as a cylinder's: `rx = PI / 2` lays its axis along +z, its profile's y running toward +z.
    */
-  lathe(m: Material, x: number, y: number, z: number, points: readonly LathePoint[], color: number): void {
+  lathe(m: Material, x: number, y: number, z: number, points: readonly LathePoint[], color: number, rx = 0, rz = 0): void {
     const o = this.off
-    this.track({ kind: 'lathe', M: this.M, material: m, x, y, z, points, color })
+    const tilted = rx !== 0 || rz !== 0
+    this.track({ kind: 'lathe', M: this.M, material: m, x, y, z, points, color, ...(tilted ? { rx, rz } : {}) })
     if (this.api.lathe) {
-      this.api.lathe(this.M, m, x - o[0], y - o[1], z - o[2], points, color)
+      if (tilted) this.api.lathe(this.M, m, x - o[0], y - o[1], z - o[2], points, color, rx, rz)
+      else this.api.lathe(this.M, m, x - o[0], y - o[1], z - o[2], points, color)
       return
     }
     const ys = points.map((q) => q[1])
     const lo = Math.min(...ys)
-    this.api.cylinder(this.M, m, x - o[0], y + lo - o[1], z - o[2], Math.max(...points.map((q) => q[0])), Math.max(...ys) - lo, color, 0, 0)
+    const hi = Math.max(...ys)
+    const radius = Math.max(...points.map((q) => q[0]))
+    if (!tilted) {
+      this.api.cylinder(this.M, m, x - o[0], y + lo - o[1], z - o[2], radius, hi - lo, color, 0, 0)
+      return
+    }
+    // a tilted cylinder stands on its centre: the middle of the profile, turned as the lathe is
+    const mid = (lo + hi) / 2
+    const [cx, cy, cz] = [-Math.sin(rz) * mid, Math.cos(rz) * Math.cos(rx) * mid, Math.cos(rz) * Math.sin(rx) * mid]
+    this.api.cylinder(this.M, m, x + cx - o[0], y + cy - o[1], z + cz - o[2], radius, hi - lo, color, rx, rz)
   }
 
   /** Cylinder lying along x (`axis` 'x') or z (`axis` 'z'), centered at (x, y, z), length `len`. */
