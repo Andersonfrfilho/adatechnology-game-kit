@@ -21,6 +21,9 @@ export const stubRenderer = (): THREE.WebGLRenderer => {
 
 export const goods = (id: string): DrawableItem & { readonly weight?: number } => GOODS_ITEMS.find((item) => item.id === id) as unknown as DrawableItem & { readonly weight?: number }
 
+/** How far along the bar the support hand closes, as the item declares it (`ItemDef.supportGrip`). */
+const supportGripOf = (def: object): number | undefined => (def as { readonly supportGrip?: { readonly distance: number } }).supportGrip?.distance
+
 export const itemOf = (id: string, extra: Partial<TestRoomItem> = {}): TestRoomItem => {
   const def = goods(id)
   const [w, h, d] = def.size
@@ -35,7 +38,7 @@ export const itemOf = (id: string, extra: Partial<TestRoomItem> = {}): TestRoomI
     spec: { name: id, parts: [{ id: 'body', material: 'ceramic', mass: 0.3, shape: { kind: 'box', size: [w, h, d] }, position: [0, h / 2, 0] }], joints: [] },
     movable: true,
     ...(upright ? { upright: true } : {}),
-    ...((def as { supportGrip?: { distance: number } }).supportGrip ? { supportGripDistance: (def as { supportGrip: { distance: number } }).supportGrip.distance } : {}),
+    ...(supportGripOf(def) === undefined ? {} : { supportGripDistance: supportGripOf(def) as number }),
     ...extra,
   }
 }
