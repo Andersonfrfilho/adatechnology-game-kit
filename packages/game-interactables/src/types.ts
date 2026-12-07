@@ -163,6 +163,11 @@ export interface SlotSpec {
   part?: string
   /** The item lies on its side, its height along `x` or `z` (a toothbrush or a tube laid on a counter); left out, it stands up. */
   lay?: 'x' | 'z'
+  /**
+   * The destruction parts the stack rests on (the board under it, the drawer it rides in), measured by the object's assembly. The stack stays in the slot only
+   * while one of them is whole and still part of the object; once none is, the host lets it fall as a loose item. Left out, the host measures it from what is drawn.
+   */
+  on?: string[]
 }
 
 export interface ContainerSpec {
