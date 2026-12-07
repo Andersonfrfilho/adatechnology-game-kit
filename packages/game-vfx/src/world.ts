@@ -7,6 +7,8 @@ import { DEFAULT_GRAVITY, DEFAULT_WIND } from './constants'
 import type { RandomMode, VfxCore } from './core'
 import { addFire, createFirePool, SMOKE_RISE_ABOVE_FIRE, SMOKE_RISE_PER_RADIUS, updateFires } from './emitters/fire'
 import { addTrail, createTrailPool, updateTrails } from './emitters/trail'
+import { addTracer, endTracer, updateTracers } from './emitters/tracer'
+import type { Tracer } from './emitters/tracer'
 import type { Fire } from './emitters/fire'
 import { GAME_EFFECTS } from './effects/catalog'
 import { createEffectPlayer } from './effects/player'
@@ -50,7 +52,7 @@ import type { AreaCap, ExplosionDef, FireBody, Follow, GroundDebris, LodBands, S
 import { VFX_LAYERS } from './types'
 
 /** The effects of the world's fire the host plays by id (`EffectSink.play`): flames with their smoke and embers, and the smoke alone. */
-const VOLUMETRIC_IDS = ['volumetric_fire', 'volumetric_smoke', 'smoke_trail']
+const VOLUMETRIC_IDS = ['volumetric_fire', 'volumetric_smoke', 'smoke_trail', 'tracer']
 
 export interface VfxOptions {
   readonly seed?: number
@@ -346,6 +348,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
   }
 
   let engine: WorkshopEngine | undefined
+  const tracers: Tracer[] = []
   let player: EffectPlayer | undefined
   const effects = options.effects ?? GAME_EFFECTS
   const view = { get position(): Vec3Tuple { return [camera.x, camera.y, camera.z] }, forward: (local: readonly number[]): Vec3Tuple => [local[0] ?? 0, local[1] ?? 0, local[2] ?? 0] }
@@ -374,6 +377,20 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
           ...(values?.smokeHeat !== undefined ? { heat: values.smokeHeat } : {}),
           ...(values?.smokeColor !== undefined ? { color: hexToLinearRgb(values.smokeColor) } : {}),
         }, handle)
+        return handle
+      }
+      if (id === 'tracer') {
+        // the bright point of a round's burning tracer: it rides on `track` for `values.life` seconds and goes out when `track` answers null or `stop(handle)`
+        const values = playOptions.values
+        const handle = ++handles.next
+        const track = playOptions.track
+        tracers.push(addTracer(core, workshop().lights, {
+          follow: track ? () => track()?.point ?? null : () => point,
+          ...(values?.life !== undefined ? { life: values.life } : {}),
+          ...(values?.radius !== undefined ? { radius: values.radius } : {}),
+          ...(values?.intensity !== undefined ? { intensity: values.intensity } : {}),
+          ...(values?.color !== undefined ? { color: values.color } : {}),
+        }, handle))
         return handle
       }
       if (id === 'volumetric_fire' || id === 'volumetric_smoke') {
@@ -463,6 +480,11 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
       for (let index = fires.items.length - 1; index >= 0; index--) if (fires.items[index]!.handle === handle) fires.removeAt(index)
       const trails = core.trails
       for (let index = trails.items.length - 1; index >= 0; index--) if (trails.items[index]!.handle === handle) trails.removeAt(index)
+      for (let index = tracers.length - 1; index >= 0; index--) {
+        if (tracers[index]!.handle !== handle) continue
+        endTracer(tracers[index]!)
+        tracers.splice(index, 1)
+      }
     },
     clearSource(source) {
       const keep = (record: { source: string | undefined }, gone: string): boolean => record.source !== gone
@@ -499,7 +521,8 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
       try {
         updatePuffs(core.puffs, dt, wind, enclosures)
         updateSparks(core.sparks, { dt, groundAt })
-        updateGlows(core.glows, dt)
+        updateTracers(tracers)
+        updateGlows(core.glows, dt, camera)
         updateShocks(core.shocks, core.puffs.items, dt)
         updateChunks(core, dt)
         updateFires(core, dt)
@@ -545,6 +568,7 @@ export function createVfx(options: VfxOptions = {}): VfxWorld {
     randomState: () => sharedRandom.state,
     clear() {
       for (const pool of [core.puffs, core.sparks, core.glows, core.chunks, core.fires, core.trails, core.shocks, core.rings] as OrderedPool<object>[]) pool.clear()
+      tracers.length = 0
       core.marks.clear()
       core.schedule.clear()
       core.areaCap?.clear()
