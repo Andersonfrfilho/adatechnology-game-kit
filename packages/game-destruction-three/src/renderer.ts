@@ -18,7 +18,7 @@ import { FragmentSystem } from './fragments'
 import type { MovingSolid } from './fragments'
 import { GroundSpots } from './ground'
 import type { Bound, HostVis, MeshVis, PartBox, PartVis, PieceBody, PieceRound } from './internal'
-import { isTurned } from './internal'
+import { boxCorners, isTurned } from './internal'
 import { drawnSolidsOf } from './drawn-solids'
 import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-strike'
 import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plate-cut'
@@ -159,6 +159,12 @@ const SURFACE_INSIDE = 0.001
 const SURFACE_STEP = 0.15
 /** The least (m) a corner of a loose piece must move in an update for the debris to see it move: less is the engine's jitter of a piece at rest. */
 const MOVER_MIN_MOVE = 0.001
+/**
+ * A loose piece carries the debris on it only as far as its own motion took it in the update: its speed (the larger of the update's start and end, so a landing that stopped it
+ * still counts), its turn times its reach, twice over, plus this (m). A piece put somewhere (back over the ground by the engine's net, lifted out of what it was made in) jumped
+ * there: what lay on it is not thrown with it (a crown put back 6.8 m up flung its splinters 9 km).
+ */
+const MOVER_JUMP_SLACK = 0.05
 /** Rays a moving piece's sweep casts at most to get past what else is on the way to its own parts. */
 const MOVER_RAYS = 4
 const STATIC_SPAN = 3
@@ -734,6 +740,8 @@ class Renderer implements DestructionRenderer {
   private readonly sweepDirection: Vec3 = [0, 0, 0]
   private readonly sweepHit: RayHitInto = { object: '', part: '', point: [0, 0, 0], normal: [0, 0, 0], distance: 0, terrain: false }
   private readonly movers = new WeakMap<Bound, MovingSolid & { box: number[]; delta: number[] }>()
+  /** Each moving piece's speed (m/s) and turn (rad/s) when the movers were last read: what its move in this update can be judged by (`MOVER_JUMP_SLACK`). */
+  private readonly moverMotion = new WeakMap<Bound, { speed: number; turn: number }>()
   private readonly moverFrom: THREE_NS.Matrix4
   private readonly moverTo: THREE_NS.Matrix4
   private readonly moverBox: THREE_NS.Box3
@@ -1576,7 +1584,7 @@ class Renderer implements DestructionRenderer {
     this.measureCost()
     this.updateFading(dt)
     // the scraps ask the world what is under and in front of them: it has the pieces where they are now, and the scraps learn which moved since it last had them
-    this.collectMovers()
+    this.collectMovers(dt)
     this.syncTransforms()
     this.fragments.update(dt)
     // what goes on at a part (fire, leaks, trickling grit) reads where the part is after the bodies moved this frame, not a frame behind
@@ -3995,13 +4003,17 @@ class Renderer implements DestructionRenderer {
    * The loose pieces that moved since the world was last told where they are (`FragmentSystemOptions.movers`), read before it is told: each with the box it took then and
    * takes now, its move, and a ray through its own parts.
    */
-  private collectMovers(): void {
+  private collectMovers(dt: number): void {
     const out = this.moving
     out.length = 0
     for (const b of this.bounds.values()) {
       const piece = b.piece
       const was = b.lastWorld
-      if (!piece || piece.sleeping || !b.sync || !was || !this.world.has(b.id)) continue
+      if (!piece) continue
+      const motion = { speed: Math.hypot(...piece.velocity), turn: Math.hypot(...piece.angularVelocity) }
+      const lastMotion = this.moverMotion.get(b) ?? motion
+      this.moverMotion.set(b, motion)
+      if (piece.sleeping || !b.sync || !was || !this.world.has(b.id)) continue
       b.root.updateWorldMatrix(true, false)
       const now = b.root.matrixWorld.elements
       let same = true
@@ -4021,7 +4033,11 @@ class Renderer implements DestructionRenderer {
       this.drawnBoxOf(b.root, this.moverBox)
       const back = this.moverFrom.fromArray(solid.delta).invert()
       // a piece the engine keeps awake but that moves no corner of what it draws by a millimetre carries nothing and comes at nothing: the debris on it sleeps
-      if (this.farthestCorner(back) < MOVER_MIN_MOVE) continue
+      const move = this.farthestCorner(back)
+      if (move < MOVER_MIN_MOVE) continue
+      const reach = Math.hypot(...piece.halfExtents)
+      const could = (Math.max(motion.speed, lastMotion.speed) + Math.max(motion.turn, lastMotion.turn) * reach) * dt * 2 + MOVER_JUMP_SLACK
+      if (move > could) continue
       this.growBox(box)
       this.growBox(box, back)
       out.push(solid)
@@ -4177,20 +4193,29 @@ class Renderer implements DestructionRenderer {
     const [cx, cy, cz] = body.localCenter
     const points: Vec3[] = []
     const boxes: PartBox[] = []
-    // bodies go through a passable mesh (a crown of leaves): a piece that has anything else stands and is met by that; one that is all leaves keeps its box
-    const solid = meshes.filter((mv) => !isPassable(mv.mesh))
-    for (const mv of solid.length > 0 ? solid : meshes) {
+    // bodies go through a passable mesh (a crown of leaves): a piece that has anything else stands and is met by that; one that is all leaves keeps its box. A passable
+    // mesh that declares its solids (a crown's clump cores) lies on them: a crown that broke off with a fruit rests on its leaves, not rocking on the fruit
+    const solid = meshes.filter((mv) => !isPassable(mv.mesh) || (builtSolidsOf(mv.mesh)?.length ?? 0) > 0)
+    const held = solid.length > 0 ? solid : meshes
+    for (const mv of held) {
       mv.mesh.updateWorldMatrix(true, false)
       this.visuals.localBox(mv, lb)
       if (lb.isEmpty()) continue
       m4.multiplyMatrices(inv, mv.mesh.matrixWorld)
+      const first = boxes.length
       this.partBoxesOf(mv, { lb, m4, from: [cx, cy, cz], fitWhole }, boxes)
+      // leaves held by their solids touch the ground by those, not by the corners of the leaves
+      if (isPassable(mv.mesh) && held === solid) {
+        for (const box of boxes.slice(first)) points.push(...boxCorners(box))
+        continue
+      }
       lb.applyMatrix4(m4)
       for (let i = 0; i < 8; i++) points.push([(i & 1 ? lb.max.x : lb.min.x) - cx, (i & 2 ? lb.max.y : lb.min.y) - cy, (i & 4 ? lb.max.z : lb.min.z) - cz])
     }
     body.contacts = points.length > 0 && meshes.length <= CONTACT_MESHES ? points : undefined
-    // one box turned as drawn (a roof sheet lying askew) is kept too: the box of the piece would be the air around it
-    body.partBoxes = boxes.length > 1 || (boxes.length === 1 && isTurned(boxes[0])) ? boxes : undefined
+    // one box turned as drawn (a roof sheet lying askew) is kept too: the box of the piece would be the air around it; and so is one box of a piece that has meshes a
+    // body goes through (a crown's core once its fruit is gone): the piece's box is the box round the leaves, and the ground would meet the leaves
+    body.partBoxes = boxes.length > 1 || (boxes.length === 1 && (isTurned(boxes[0]) || (held === solid && meshes.some((mv) => isPassable(mv.mesh))))) ? boxes : undefined
     body.massCentre = this.massCentreOf(b, body)
   }
 
