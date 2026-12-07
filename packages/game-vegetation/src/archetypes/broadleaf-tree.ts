@@ -9,7 +9,7 @@ import { clump, clumpLeaves, mergeAnchors, icoShell, octa } from '../geometry/sh
 import { blossom } from '../geometry/flower'
 import { leaf } from '../geometry/leaf'
 import { tube } from '../geometry/tube'
-import { drawTreeWood, splitCrown } from './pieces'
+import { crownPicker, drawTreeWood } from './pieces'
 
 const GOLDEN_ANGLE = 2.399963
 import { inSeason, leafAmount, leafTint } from './shared'
@@ -77,7 +77,7 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
     tree.trunk = { ...tree.trunk, pts: tpts.slice(0, keepN), radii: tree.trunk.radii.slice(0, keepN) }
   }
   // wood
-  const anchors = drawTreeWood(ctx, tree, (br, i) => drawBranch(ctx.wood, br, bark, ctx.lod, i < 0 ? 0 : i * 0.37))
+  const enterCrown = crownPicker(ctx, drawTreeWood(ctx, tree, (br, i) => drawBranch(ctx.wood, br, bark, ctx.lod, i < 0 ? 0 : i * 0.37)))
   ctx.piece('crown', 'crown', 'trunk')
   const colorFor = (tip: Tip): { base: Vec3; accent?: { color: Vec3; amount: number } } => {
     const pc = palette[Math.floor(tip.roll * palette.length) % palette.length]
@@ -95,7 +95,7 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
   let groups: { p: Vec3; r: number; sq?: number }[]
   const squash = shape === 'spreading' ? 0.55 : shape === 'weeping' ? 1.35 : shape === 'columnar' ? 1.05 : 0.78
   if (style) {
-    groups = styledCrown(style, { ctx, spec, tree, vis: visible, H: height, R: crownRadius, clearY: height * trunkFraction * 0.95, colorFor, grow, bark, keep: keepThreshold, bloomOn }) as StyleGroup[]
+    groups = styledCrown(style, { ctx, spec, tree, vis: visible, H: height, R: crownRadius, clearY: height * trunkFraction * 0.95, colorFor, grow, bark, keep: keepThreshold, bloomOn, enterCrown }) as StyleGroup[]
   } else {
   const anchors = visible.map((t) => {
     const r = crownRadius * rK * t.size * grow
@@ -125,6 +125,7 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
     const t0 = g.members[0].tip
     const { base, accent } = colorFor(t0)
     const rMain = ctx.lod === 2 ? g.r : g.members.length > 1 ? g.r * 0.95 : g.r
+    enterCrown(g.p, rMain, squash)
     const leaves = ctx.lod === 0 && !sparse ? { count: Math.round((6 + rMain * 3) * (ctx.condition === 'dry' ? 0.5 : 1)), length: rMain * 0.34, width: rMain * 0.28 } : undefined
     const o = {
       center: g.p,
@@ -177,6 +178,7 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
   if (bloomOn && bloom && ctx.lod === 0) {
     const r2 = new Rng(Math.floor(height * 1000) + 77)
     for (const a of groups) {
+      enterCrown(a.p, a.r, a.sq ?? squash)
       const n = replaces ? 6 : 5
       for (let i = 0; i < n; i++) {
         const ang = r2.range(0, TAU)
@@ -189,8 +191,6 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
       }
     }
   }
-
-  splitCrown(ctx, anchors)
 
   // fruit
   if (spec.fruit && ctx.condition !== 'dry') {

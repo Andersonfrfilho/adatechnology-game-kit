@@ -38,10 +38,11 @@ function adrift(plant: PlantMesh, movable: boolean, touch: boolean): string[] {
 
 /**
  * Species whose drawing still has a part held across the air (seeds of 20 that fail the touch check), when this guard was written (2026-12-07): the leaves of a
- * crown clear of every branch (flamboyant, eucalyptus, pitanga), a mango's stalk under a clump of leaves that was thinned away, two pads of a prickly pear. Their joints
- * still reach the root (the first check has no ledger). This list only shrinks: a species fixed leaves it, a new species never enters it.
+ * crown clear of every branch (flamboyant's umbrella clumps over its branches, pitanga), a mango's stalk under a clump of leaves that was thinned away, two pads of a
+ * prickly pear. Their joints still reach the root (the first check has no ledger). This list only shrinks: a species fixed leaves it, a new species never enters it
+ * (eucalyptus left it and flamboyant went from 12 to 6 when each mass of leaves went whole to the crown of the wood it sits on, `crownPicker`).
  */
-const KNOWN_ADRIFT: Readonly<Record<string, number>> = { mango_tree: 20, flamboyant: 12, pitanga_bush_tree: 2, eucalyptus: 2, prickly_pear: 2 }
+const KNOWN_ADRIFT: Readonly<Record<string, number>> = { mango_tree: 20, flamboyant: 6, pitanga_bush_tree: 2, prickly_pear: 2 }
 
 const pottedLoose = (id: string): boolean => {
   const spec = toSpec(id)

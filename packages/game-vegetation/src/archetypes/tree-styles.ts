@@ -30,6 +30,8 @@ export interface StyleEnv {
   bark: Vec3
   keep: number
   bloomOn: boolean
+  /** hands what is drawn next to the crown of the wood a mass of leaves sits on (see `crownPicker`) */
+  enterCrown: (center: Vec3, radius: number, squash: number) => void
 }
 
 interface Anchor {
@@ -109,6 +111,13 @@ export function styleSkeleton(style: CrownStyle): { shape: 'round' | 'spreading'
   }
 }
 
+/** Radial noise of the shell of a styled clump, a fraction of its radius (see `icoShell`). */
+const clumpNoise = (style: CrownStyle): number => (style === 'lumpy' || style === 'sparse_high' ? 0.2 : 0.13)
+/** How flat the bottom of a styled clump is (see `icoShell`). */
+const clumpFlatBottom = (style: CrownStyle): number => (style === 'umbrella' || style === 'dome' ? 0.75 : 0.5)
+/** The most a clump of radius `r` and squash `sq` can be lifted over the tip it grows on and still hold it: inside its flattened bottom with the noise two deviations in. */
+const tipHold = (style: CrownStyle, r: number, sq: number): number => r * sq * (1 - 0.7 * clumpFlatBottom(style)) * (1 - 2 * clumpNoise(style))
+
 const fakeTip = (r: Rng, level = 1): Tip => ({ p: [0, 0, 0], dir: [0, 1, 0], size: 1, level, seed: r.seed(), keep: r.next(), roll: r.next() })
 
 function pickSpread(tips: Tip[], rad: number, max: number, minY: number): Tip[] {
@@ -185,13 +194,19 @@ function buildAnchors(style: CrownStyle, env: StyleEnv, rng: Rng): Anchor[] {
     case 'lumpy': {
       const r = R * 0.3 * size
       const picks = pickSpread(vis, r * 1.5, 15, env.clearY + 0.05 * H)
-      for (const t of picks) add1(add(t.p, [0, r * 0.45, 0]), r * t.size * rng.range(0.85, 1.15), 0.7, t, rng.range(0.9, 1.1))
+      for (const t of picks) {
+        const rc = r * t.size * rng.range(0.85, 1.15)
+        add1(add(t.p, [0, tipHold(style, rc, 0.7), 0]), rc, 0.7, t, rng.range(0.9, 1.1))
+      }
       break
     }
     case 'sparse_high': {
       const r = R * 0.3 * size
       const picks = pickSpread(vis, r * 0.9, 8, env.clearY)
-      for (const t of picks) add1(add(t.p, [0, r * 0.25, 0]), r * t.size * rng.range(0.75, 1.15), 0.68, t, 1)
+      for (const t of picks) {
+        const rc = r * t.size * rng.range(0.75, 1.15)
+        add1(add(t.p, [0, Math.min(r * 0.25, tipHold(style, rc, 0.68)), 0]), rc, 0.68, t, 1)
+      }
       // irregular fill around the upper trunk
       const yTop = H - r * 0.5
       for (let i = 0; i < 9; i++) {
@@ -205,7 +220,7 @@ function buildAnchors(style: CrownStyle, env: StyleEnv, rng: Rng): Anchor[] {
     case 'willow': {
       const r = R * 0.24 * size
       const picks = pickSpread(vis, r * 1.2, 9, env.clearY)
-      for (const t of picks) add1(add(t.p, [0, r * 0.2, 0]), r * t.size, 0.5, t, 1)
+      for (const t of picks) add1(add(t.p, [0, Math.min(r * 0.2, tipHold(style, r * t.size, 0.5)), 0]), r * t.size, 0.5, t, 1)
       break
     }
     default:
@@ -226,6 +241,7 @@ function hangStrips(env: StyleEnv, rng: Rng, base: Vec3, opts: { perBranch: numb
       const idx = Math.min(br.pts.length - 2, Math.floor(t * (br.pts.length - 1)))
       const u = t * (br.pts.length - 1) - idx
       const p: Vec3 = [lerp(br.pts[idx][0], br.pts[idx + 1][0], u), lerp(br.pts[idx][1], br.pts[idx + 1][1], u), lerp(br.pts[idx][2], br.pts[idx + 1][2], u)]
+      env.enterCrown(p, 0, 1)
       const len = opts.toGround ? Math.max(opts.minLen, (p[1] - 0.2 - rng.range(0, 0.9)) * rng.range(0.85, 1)) : rng.range(opts.minLen, opts.maxLen)
       const out = norm([p[0], 0, p[2]])
       const w = opts.width * (ctx.lod === 2 ? 2.2 : 1) * rng.range(0.8, 1.2)
@@ -256,6 +272,7 @@ export function styledCrown(style: CrownStyle, env: StyleEnv): StyleGroup[] {
     const { base: b0, accent } = env.colorFor(a.tip)
     const base = shade(b0, clamp(a.tone * (0.9 + a.tip.roll * 0.2), 0.7, 1.15))
     const r = a.r * overgrown
+    env.enterCrown(a.p, r, a.sq)
     const detail = (ctx.lod === 0 ? (bigSphere ? 2 : 1) : ctx.lod === 1 ? (bigSphere ? 1 : 0) : 0) as 0 | 1 | 2
     const leaves =
       ctx.lod === 0 && !bigSphere && style !== 'willow' && style !== 'umbrella' && style !== 'sparse_high' ? { count: Math.round((4 + r * 2) * (ctx.condition === 'dry' ? 0.5 : 1)), length: r * 0.4, width: r * 0.32 } : undefined
@@ -270,8 +287,8 @@ export function styledCrown(style: CrownStyle, env: StyleEnv): StyleGroup[] {
       accent,
       leaves,
       swayK: 0.3,
-      noise: bigSphere ? 0.015 : style === 'lumpy' || style === 'sparse_high' ? 0.2 : 0.13,
-      flatBottom: style === 'umbrella' || style === 'dome' ? 0.75 : 0.5,
+      noise: bigSphere ? 0.015 : clumpNoise(style),
+      flatBottom: clumpFlatBottom(style),
       ao: env.bloomOn && env.spec.bloom?.replacesLeaves ? 0.78 : style === 'dome' ? 0.45 : 0.55,
     }
     if (ctx.lod >= 1 && style !== 'willow') {
