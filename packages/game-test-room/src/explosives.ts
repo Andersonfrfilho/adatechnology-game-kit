@@ -27,8 +27,8 @@ const SMOKE_PUFF_ALPHA = 1.5
 export const SMOKE_HISS = { loop: 'smoke_grenade_hiss', volume: 0.7, halfAt: 6, max: 1 } as const
 /** The emitter of game-vfx that lays a rocket's smoke along its path. */
 export const ROCKET_TRAIL = 'smoke_trail'
-/** The motor of a rocket in flight: the loop id, its level next to the rocket, the metres at which it is half that, and the most it rises with many. */
-export const ROCKET_MOTOR = { loop: 'rocket_motor_loop', volume: 0.9, halfAt: 20, max: 1 } as const
+/** The motor of a rocket in flight: the loop placed on each round while its sustainer burns, and its level (game-audio falls it off, muffles it and shifts it by Doppler). */
+export const ROCKET_MOTOR = { loop: 'rocket_motor_loop', volume: 0.9 } as const
 /** The pin pulled from a hand grenade as it is thrown. */
 export const GRENADE_PIN_SOUND = 'grenade_pin_pull'
 
@@ -68,8 +68,6 @@ interface Projectile {
   engine?: BodyId
   /** Points along its velocity (a rocket). */
   aligned?: boolean
-  /** A rocket whose motor burns in flight (a shaped-charge warhead: RPG-7, AT4, M72), not a 40 mm grenade that only flies point first. */
-  motor?: boolean
   /** The axis of the mesh that points along its velocity (default +y). */
   axis?: THREE_NS.Vector3
   /** Set down where it was used: waits for its trigger instead of flying. */
@@ -80,6 +78,8 @@ interface Projectile {
   attached?: THREE_NS.Object3D[]
   /** A dud: the round hit before it armed, so it no longer flies on its explosive; it falls off what it hit and lies there for these seconds, inert. */
   inert?: number
+  /** The roar of its sustainer while it burns (`ROCKET_MOTOR`), riding the round. */
+  roar?: AudioLoopHandle | undefined
 }
 
 /** What a blast did, summed over everything it reached: the share that got to the most sheltered target (0..1), the pressure multiplier, the fragment hits. */
@@ -196,7 +196,6 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     return Number.isFinite(narrowest) ? narrowest / 2 : 0
   }
   let smokeHiss: AudioLoopHandle | null = null
-  let rocketMotor: AudioLoopHandle | null = null
 
   // one loop for every canister burning: its level is the canisters' sum, each fading with its distance to the camera
   const hissSmoke = (): void => {
@@ -216,23 +215,15 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     smokeHiss.set({ volume: Math.min(SMOKE_HISS.max, level) })
   }
 
-  // one loop for every rocket in flight, the same way: its level is the rockets' sum, each fading with its distance to the camera
+  // each burning rocket carries its own loop, so its pitch follows its own motion (Doppler) and it stops the instant its sustainer burns out
   const roarRockets = (): void => {
-    if (!context.audio) return
-    const flying = projectiles.filter((projectile) => projectile.motor && projectile.body && !projectile.body.done && !projectile.placed)
-    if (flying.length === 0) {
-      rocketMotor?.stop()
-      rocketMotor = null
-      return
+    for (const rocket of projectiles) {
+      if (!rocket.roar) continue
+      if (!rocket.body?.motorBurning) {
+        rocket.roar.stop()
+        rocket.roar = undefined
+      } else rocket.roar.set({ volume: ROCKET_MOTOR.volume, position: rocket.body.position, velocity: rocket.body.velocity })
     }
-    const at = camera.position
-    let level = 0
-    for (const rocket of flying) {
-      const distance = Math.hypot(rocket.pos.x - at.x, rocket.pos.y - at.y, rocket.pos.z - at.z)
-      level += ROCKET_MOTOR.volume / (1 + (distance / ROCKET_MOTOR.halfAt) ** 2)
-    }
-    rocketMotor ??= context.audio.loop(ROCKET_MOTOR.loop)
-    rocketMotor.set({ volume: Math.min(ROCKET_MOTOR.max, level) })
   }
 
   // a projectile's mesh is its own (geometry, material, the model the host built for it): freed when it leaves the scene, keeping what the scene still draws
@@ -247,8 +238,7 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     smokeSources.length = 0
     smokeHiss?.stop()
     smokeHiss = null
-    rocketMotor?.stop()
-    rocketMotor = null
+    for (const projectile of projectiles) projectile.roar?.stop()
     for (const projectile of projectiles) if (projectile.engine !== undefined && context.physics) dropThrown(context.physics, projectile.engine)
     projectiles.length = 0
     drop(meshes)
@@ -277,12 +267,12 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     return { mesh: custom.model, ...(custom.axis ? { axis: new THREE.Vector3(custom.axis[0], custom.axis[1], custom.axis[2]).normalize() } : {}), ...(custom.body ? { body: custom.body } : {}) }
   }
 
-  /** A rocket's motor lays the world's 3D smoke along its path (`smoke_trail` of game-vfx) while it burns: it stops when the motor does, or the round is gone. */
+  /** A rocket's sustainer motor lays the world's 3D smoke along its path (`smoke_trail` of game-vfx) from its ignition: it stops when the motor burns out (`ExplosiveBody.motorBurning`), or the round is gone. */
   const trailSmoke = (projectile: Projectile): void => {
     const at: { point: [number, number, number] } = { point: [0, 0, 0] }
     context.effects.play(ROCKET_TRAIL, [projectile.pos.x, projectile.pos.y, projectile.pos.z], {
       track: () => {
-        if (!projectile.motor || projectile.body?.done) return null
+        if (!projectile.body?.motorBurning) return null
         at.point[0] = projectile.pos.x
         at.point[1] = projectile.pos.y
         at.point[2] = projectile.pos.z
@@ -292,7 +282,8 @@ export function createExplosives(context: ExplosivesContext): Explosives {
   }
 
   const remove = (projectile: Projectile): void => {
-    projectile.motor = false
+    projectile.body = undefined
+    projectile.roar?.stop()
     for (const extra of projectile.attached ?? []) {
       const extraAt = meshes.indexOf(extra)
       if (extraAt >= 0) meshes.splice(extraAt, 1)
@@ -327,10 +318,8 @@ export function createExplosives(context: ExplosivesContext): Explosives {
       halfWidth: crossHalfWidth(mesh),
       fire: use.fire,
       age: 0,
-      ...(use.explosive !== undefined ? { body: explosiveBody, aligned: isRocket, motor: isRocket && arsenal.explosives.get(use.explosive)?.kind === 'shaped_charge' } : {}),
+      ...(use.explosive !== undefined ? { body: explosiveBody, aligned: isRocket } : {}),
     })
-    const projectile = projectiles.at(-1)!
-    if (projectile.motor) trailSmoke(projectile)
     if (!isRocket && !isMolotov && use.explosive !== undefined) context.audio?.play(GRENADE_PIN_SOUND, { position: use.origin })
     const key = isRocket ? 'act.launch' : isMolotov ? 'act.throw.molotov' : 'act.throw.grenade'
     action(isRocket ? 'launch_projectile' : 'throw_projectile', translate(key, { weapon: context.toolName(), fuse: format(use.fuse, 1), arm: format(use.armDistance ?? 0, 0) }), {
@@ -614,6 +603,10 @@ export function createExplosives(context: ExplosivesContext): Explosives {
         action('dud', translate('act.dud', { weapon: context.toolName(projectile.weapon), distance: format(body.travelled, 1), arm: format(projectile.armDistance ?? 0, 0) }), { data: { weapon: projectile.weapon, point: event.point } })
         lieInert(projectile, body, event.point)
       } else if (event.type === 'detonate') detonate(projectile, event.detonation)
+      else if (event.type === 'ignite') {
+        trailSmoke(projectile)
+        projectile.roar = context.audio?.loop(ROCKET_MOTOR.loop)
+      }
     }
   }
 
@@ -626,7 +619,6 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     const rebound = speed > 1e-6 ? Math.min(DUD_REBOUND * speed, DUD_MAX_REBOUND) / speed : 0
     projectile.vel.set(-vx * rebound, -vy * rebound, -vz * rebound)
     projectile.body = undefined
-    projectile.motor = false
     projectile.inert = DUD_LIE_SECONDS
     projectile.mesh.position.copy(projectile.pos)
     projectile.mesh.userData.dud = true

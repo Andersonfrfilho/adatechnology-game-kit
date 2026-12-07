@@ -1,7 +1,7 @@
 import { createAudioRecorder } from '@adatechnology/golden-tool'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { CROSSFADE_STEPS, LIBRARY_BANK, createAudioEngine, equalPowerIn, loopCrossfade } from '../src'
+import { CROSSFADE_STEPS, LIBRARY_BANK, SOUND_SPEED, createAudioEngine, dopplerRate, equalPowerIn, loopCrossfade } from '../src'
 import type { SampleSound } from '../src'
 
 // three 0.5 s takes, crossed in 0.1 s; while the files load the library's crowd rumble loop stands in
@@ -33,7 +33,7 @@ const engineWithLoop = (sound: SampleSound = FIRE) => {
   return { engine, recorder }
 }
 
-type Entry = { readonly op: string; readonly node?: string; readonly kind?: string; readonly prop?: string; readonly value?: unknown; readonly args?: readonly unknown[]; readonly method?: string }
+type Entry = { readonly op: string; readonly node?: string; readonly param?: string; readonly kind?: string; readonly prop?: string; readonly value?: unknown; readonly args?: readonly unknown[]; readonly method?: string }
 const entriesOf = (recorder: ReturnType<typeof createAudioRecorder>): Entry[] => recorder.trace().entries as unknown as Entry[]
 // the buffer sources of the files (the fallback loop plays a noise buffer of its own, created before the files load)
 const fileStarts = (entries: Entry[], buffers: ReadonlySet<unknown>) => {
@@ -127,6 +127,52 @@ describe('looping sample sounds', () => {
     const loop = engine.loop('crowd_rumble')
     loop.set({ volume: 0.5 })
     expect(engine.stats().loops).toBe(1)
+    loop.stop()
+  })
+})
+
+// a loop that rides a moving source (a rocket's motor going past): its pitch follows the Doppler shift and the distance muffles it
+describe('a moving loop', () => {
+  it('the Doppler rate is above 1 coming closer, below 1 going away, 1 across the line of sight', () => {
+    const listener: [number, number, number] = [0, 0, 0]
+    const coming = dopplerRate({ source: [0, 0, -100], sourceVelocity: [0, 0, 120], listener })
+    const going = dopplerRate({ source: [0, 0, -100], sourceVelocity: [0, 0, -120], listener })
+    expect(coming).toBeCloseTo(SOUND_SPEED / (SOUND_SPEED - 120), 9)
+    expect(going).toBeCloseTo(SOUND_SPEED / (SOUND_SPEED + 120), 9)
+    expect(dopplerRate({ source: [0, 0, -100], sourceVelocity: [120, 0, 0], listener })).toBeCloseTo(1, 9)
+    // the listener walking towards it raises it too; near the speed of sound it stays within the range
+    expect(dopplerRate({ source: [0, 0, -100], sourceVelocity: [0, 0, 0], listener, listenerVelocity: [0, 0, -5] })).toBeGreaterThan(1)
+    expect(dopplerRate({ source: [0, 0, -100], sourceVelocity: [0, 0, 340], listener })).toBe(2)
+  })
+
+  it('plays its takes at the Doppler rate of the source against the listener, and muffles with the distance', async () => {
+    const { engine, recorder } = engineWithLoop()
+    await engine.loadSamples(['test_fire'])
+    engine.setListener({ position: [0, 0, 0], yaw: 0 })
+    const loop = engine.loop('test_fire')
+    loop.set({ volume: 0.5, position: [0, 0, -50], velocity: [0, 0, 120] })
+    const entries = entriesOf(recorder)
+    const rates = entries.filter((entry) => entry.op === 'param' && entry.param === 'playbackRate' && entry.method === 'value').map((entry) => entry.args?.[0] as number)
+    expect(rates.length).toBeGreaterThan(0)
+    for (const rate of rates) expect(rate).toBeCloseTo(SOUND_SPEED / (SOUND_SPEED - 120), 6)
+    const lowpass = entries.find((entry) => entry.op === 'set' && entry.prop === 'type' && entry.value === 'lowpass')
+    expect(lowpass).toBeDefined()
+    // gone past: it now moves away, and the takes glide down below 1
+    const before = entriesOf(recorder).length
+    loop.set({ position: [0, 0, 50], velocity: [0, 0, 120] })
+    const glides = entriesOf(recorder).slice(before).filter((entry) => entry.op === 'param' && entry.param === 'playbackRate' && entry.method === 'setTargetAtTime').map((entry) => entry.args?.[0] as number)
+    expect(glides.some((value) => Math.abs(value - SOUND_SPEED / (SOUND_SPEED + 120)) < 1e-6)).toBe(true)
+    loop.stop()
+  })
+
+  it('a loop without a velocity keeps the pitch of its files', async () => {
+    const { engine, recorder } = engineWithLoop()
+    await engine.loadSamples(['test_fire'])
+    const loop = engine.loop('test_fire')
+    loop.set({ volume: 0.5, position: [0, 0, -50] })
+    const rates = entriesOf(recorder).filter((entry) => entry.op === 'param' && entry.param === 'playbackRate' && entry.method === 'value').map((entry) => entry.args?.[0] as number)
+    expect(rates.length).toBeGreaterThan(0)
+    for (const rate of rates) expect(rate).toBe(1)
     loop.stop()
   })
 })

@@ -49,6 +49,41 @@ export const KIT_SAMPLE_ALIASES: Readonly<Record<string, string>> = {
   item_pickup_fabric: 'item_pickup_leather',
 }
 
+/** A piece of a recorded sound played as a sound of its own: each take of `from` whose url holds a key of `starts` plays from there for `seconds`. */
+export type SampleCut = {
+  readonly from: string
+  readonly seconds: number
+  /** Take name piece (`'_01.'`) → seconds into its file the cut starts at. A take without a key is left out of the cut. */
+  readonly starts: Readonly<Record<string, number>>
+}
+
+/**
+ * Cut id → the piece of a kit sound it plays. `rocket_launch_blast`: the tube's burst at the start of each `rocket_launch` take (the 50 ms RMS onset
+ * measured with ffmpeg), without the motor's hiss of 1.5 to 3 s after it, which flies with the round only while its sustainer burns; take 05 is
+ * that hiss alone (its lows 30 dB under its highs from the first frame), so it is no burst.
+ */
+export const KIT_SAMPLE_CUTS: Readonly<Record<string, SampleCut>> = {
+  rocket_launch_blast: { from: 'rocket_launch', seconds: 0.5, starts: { '_01.': 0.08, '_02.': 0.42, '_03.': 0.22, '_04.': 0, '_06.': 0 } },
+}
+
+/** The samples with each cut as one more sound (its numbers those of its source, its far takes and tiers left out); a cut whose source or takes are missing, or whose id is taken, adds nothing. */
+export function withCuts(samples: readonly SampleSound[], cuts: Readonly<Record<string, SampleCut>>): SampleSound[] {
+  const byId = new Map(samples.map((sample) => [sample.id, sample]))
+  const extra: SampleSound[] = []
+  for (const [id, cut] of Object.entries(cuts)) {
+    const source = byId.get(cut.from)
+    if (!source || byId.has(id)) continue
+    const close = source.close.flatMap((ref) => {
+      const start = Object.entries(cut.starts).find(([take]) => ref.url.includes(take))?.[1]
+      return start === undefined ? [] : [{ ...ref, offset: start, duration: cut.seconds }]
+    })
+    if (close.length === 0) continue
+    const { far: _far, tiers: _tiers, fallback: _fallback, ...rest } = source
+    extra.push({ ...rest, id, close, sources: [...source.sources, `cut: ${id} ← ${cut.from}`] })
+  }
+  return [...samples, ...extra]
+}
+
 /** The numbers of a sound the files do not say: the bus of its folder, a little pitch spread. */
 export function kitSampleDefaults(sound: { readonly id: string; readonly category: string }): SampleDefaults | undefined {
   const dropped = droppedPartDefaults(sound.id)
@@ -63,6 +98,8 @@ export type KitSampleBankOptions = {
   readonly baseUrl?: string
   /** Recipe id → file id (default `KIT_SAMPLE_ALIASES`); `{}` adds none. */
   readonly aliases?: Readonly<Record<string, string>>
+  /** Cut id → piece of a sound (default `KIT_SAMPLE_CUTS`); `{}` adds none. */
+  readonly cuts?: Readonly<Record<string, SampleCut>>
   readonly id?: string
 }
 
@@ -79,11 +116,12 @@ export function withAliases(manifest: SfxManifest, aliases: Readonly<Record<stri
 
 /** The bank of the kit's files. */
 export function kitSampleBank(manifest: SfxManifest, options: KitSampleBankOptions = {}): SoundBank {
-  return sampleBankFromManifest(withAliases(manifest, options.aliases ?? KIT_SAMPLE_ALIASES), {
+  const bank = sampleBankFromManifest(withAliases(manifest, options.aliases ?? KIT_SAMPLE_ALIASES), {
     id: options.id ?? 'kit_samples',
     baseUrl: options.baseUrl ?? '',
     defaults: kitSampleDefaults,
   })
+  return { ...bank, samples: withCuts(bank.samples ?? [], options.cuts ?? KIT_SAMPLE_CUTS) }
 }
 
 export type LoadKitSamplesOptions = KitSampleBankOptions & {

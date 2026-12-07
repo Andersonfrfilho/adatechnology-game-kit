@@ -12,6 +12,8 @@ import { BURST_IDS, GUNSHOT_IDS, SCENE_NOISE_IDS, SCENE_TONE_IDS, TONE_IDS, clas
 import { computeGunshot, pickTake } from './audio/gunshot'
 import { computeCasingSound, magazineDropId } from './audio/casing-sound'
 import { computeFlyby } from './audio/flyby'
+import { LAUNCH_HALF_AT, ROCKET_BLAST_SAMPLE, ROCKET_TAIL_SAMPLE, TAIL_SYNTH_GAIN, computeRocketLaunch } from './audio/rocket-launch'
+import type { RocketLaunchLayer } from './audio/rocket-launch'
 import type { FlybyInput, FlybyVoice } from './audio/flyby'
 import type { CasingInput, CasingSound, CasingVoice, MagazineDropInput } from './audio/casing-sound'
 import type { Gunshot, GunshotInput, GunshotOptions, GunshotSpace, GunshotVoice } from './audio/gunshot'
@@ -28,6 +30,8 @@ export type { ShotSound, ShotSoundInput, ShotSoundOptions, ShotSoundClass, Sound
 export { computeGunshot, gunshotProfileOf, pickTake, energyOfGunshot, GUNSHOT_PROFILES, GUNSHOT_CALIBER_PROFILES, GUNSHOT_TAKES, SPEED_OF_SOUND } from './audio/gunshot'
 export type { Gunshot, GunshotInput, GunshotOptions, GunshotProfile, GunshotProfileId, GunshotFarClass, GunshotSpace, GunshotGroup, GunshotVoice } from './audio/gunshot'
 export { computeFlyby } from './audio/flyby'
+export { LAUNCH_HALF_AT, ROCKET_BLAST_SAMPLE, ROCKET_TAIL_SAMPLE, TAIL_SYNTH_GAIN, computeRocketLaunch } from './audio/rocket-launch'
+export type { RocketLaunchInput, RocketLaunchLayer } from './audio/rocket-launch'
 export type { FlybyInput, FlybySound, FlybyVoice } from './audio/flyby'
 export { computeCasingSound, casingSurfaceOf, casingKindOf, magazineDropId } from './audio/casing-sound'
 export type { CasingInput, CasingSound, CasingVoice, CasingSurface, CasingKind, MagazineDropInput } from './audio/casing-sound'
@@ -66,6 +70,8 @@ export interface WeaponAudioOptions extends ShotSoundOptions {
   readonly pitchSpread?: number
   /** Told each gunshot played (profile, take, pitch, space, distance), so a host can log what sounded. */
   readonly onGunshot?: (shot: Gunshot, input: GunshotInput, played: GunshotPlayed) => void
+  /** Told each rocket launch: its layers (`computeRocketLaunch`) and what played the burst and the echo (a recording, or synthesized; a burst without a recording is carried by the thump and crack). */
+  readonly onLaunch?: (layers: readonly RocketLaunchLayer[], played: RocketLaunchPlayed) => void
   /** Told each case that lands (floor, case type, sample id). */
   readonly onCasing?: (sound: CasingSound, played: 'sample' | 'fitted' | 'synth') => void
   /** Seed of the noise buffer, of the start point in it and of the casing pitch: same seed, same sound. Default 1. */
@@ -128,8 +134,9 @@ export interface WeaponAudio {
   /** A magazine landing on the floor: the floor material, the speed and which bounce (all optional). */
   thud(input?: MagazineDropInput): void
   /**
-   * A launcher firing: the "thoomp" of a 40 mm grenade leaving the tube (`grenade`) or the roar of a rocket leaving it (`rocket`), at `distance`
-   * metres. The host's recording (`LAUNCH_SOUND_IDS`) once it is loaded; a synthesized thump or whoosh until then, never the blast of an explosion.
+   * A launcher firing at `distance` metres: the "thoomp" of a 40 mm grenade leaving the tube (`grenade`: the host's recording, `LAUNCH_SOUND_IDS`, or a
+   * synthesized thump until it loads), or a rocket (`rocket`) as the layers of `computeRocketLaunch`: tube thump, crack, the recorded burst
+   * (`ROCKET_BLAST_SAMPLE`, else the host's `rocket_launch`) and the field's echo. Never the blast of an explosion; the motor in flight is the round's.
    */
   launch(kind: LaunchKind, volume?: number, distance?: number): void
   /** Master volume, 0 to 1. */
@@ -137,12 +144,13 @@ export interface WeaponAudio {
   dispose(): void
 }
 
+/** What sounded for the burst and the echo of a rocket launch: the id of the recording, or `synth`. */
+export type RocketLaunchPlayed = { readonly blast: string; readonly tail: string }
+
 /** What leaves a launcher: a 40 mm grenade (M79, M32, M203) or a rocket (RPG-7, AT4, Carl Gustaf). */
 export type LaunchKind = 'grenade' | 'rocket'
 /** The recorded sound of each launch (game-audio's sfx manifest, category armas). */
 export const LAUNCH_SOUND_IDS: Readonly<Record<LaunchKind, string>> = { grenade: 'launcher_40mm', rocket: 'rocket_launch' }
-/** Metres at which a launch is heard at half its level. */
-const LAUNCH_HALF_AT = 40
 
 const NOISE_SECONDS = 1.5
 const DEFAULT_SEED = 1
@@ -277,6 +285,44 @@ export function createWeaponAudio(volume = 0.6, options: WeaponAudioOptions = {}
     })
   }
 
+  // a launch layer's recording: in the weapon bank, or registered by the host on its engine (the kit's bank, a local pack), loaded on first ask
+  const hostSamplesAsked = new Set<string>()
+  const layerReady = (id: string): boolean => {
+    if (hostReady(id)) return true
+    if (sampleIds.has(id) || !engine.registry.sample(id)) return false
+    if (engine.sampleStatus(id) === 'ready') return true
+    if (!hostSamplesAsked.has(id)) {
+      hostSamplesAsked.add(id)
+      void engine.loadSamples([id]).catch(() => undefined)
+    }
+    return false
+  }
+
+  // the rocket's layers: the synthesized thump, crack and echo always, the burst from its recording when it is there
+  const launchRocket = (volume: number, distance: number): void => {
+    const layers = computeRocketLaunch({ volume, distance })
+    let blast = 'synth'
+    let tail = 'synth'
+    for (const layer of layers) {
+      if (layer.layer === 'thump') {
+        tone({ at: layer.at, seconds: layer.seconds, gain: layer.gain, frequency: layer.frequency, to: layer.to })
+        burst({ at: layer.at, seconds: layer.seconds * 0.6, gain: layer.gain * 0.6, filter: 'lowpass', frequency: 140 })
+      } else if (layer.layer === 'crack') burst({ at: layer.at, seconds: layer.seconds, gain: layer.gain, filter: 'highpass', frequency: layer.frequency })
+      else if (layer.layer === 'tail') {
+        if (layerReady(ROCKET_TAIL_SAMPLE)) {
+          channel.play(ROCKET_TAIL_SAMPLE, { volume: layer.gain, delay: layer.at })
+          tail = ROCKET_TAIL_SAMPLE
+        } else channel.play(GUNSHOT_IDS.lowpass_wet, { params: { frequency: layer.frequency, q: 0.7, gain: Math.max(TAIL_SYNTH_GAIN * layer.gain, 0.0002), seconds: layer.seconds }, delay: layer.at })
+      } else {
+        const id = layerReady(ROCKET_BLAST_SAMPLE) ? ROCKET_BLAST_SAMPLE : layerReady(LAUNCH_SOUND_IDS.rocket) ? LAUNCH_SOUND_IDS.rocket : undefined
+        if (!id) continue
+        channel.play(id, { volume: layer.gain, ...(layer.at > 0 ? { delay: layer.at } : {}) })
+        blast = id
+      }
+    }
+    options.onLaunch?.(layers, { blast, tail })
+  }
+
   return {
     shot(energyJ, category, extras = {}) {
       if (options.shotModel !== 'game') {
@@ -382,16 +428,19 @@ export function createWeaponAudio(volume = 0.6, options: WeaponAudioOptions = {}
       burst({ seconds: 0.09, gain: 0.35 * (input.speed === undefined ? 1 : Math.min(1, Math.max(0.3, input.speed / 2.5))) * ((input.bounce ?? 0) === 0 ? 1 : 0.5), filter: 'lowpass', frequency: 380 })
     },
     launch(kind, volume = 1, distance = 0) {
+      if (kind === 'rocket') {
+        launchRocket(volume, distance)
+        return
+      }
       const level = Math.min(1, volume / (1 + distance / LAUNCH_HALF_AT))
       const id = LAUNCH_SOUND_IDS[kind]
       if (hostReady(id)) {
         channel.play(id, { volume: level })
         return
       }
-      // a 40 mm grenade: a hollow low pop out of the tube; a rocket: a thump, then the motor's hiss going away
-      burst({ seconds: kind === 'rocket' ? 0.22 : 0.16, gain: 0.7 * level, filter: 'lowpass', frequency: kind === 'rocket' ? 220 : 170 })
+      // a 40 mm grenade: a hollow low pop out of the tube
+      burst({ seconds: 0.16, gain: 0.7 * level, filter: 'lowpass', frequency: 170 })
       burst({ seconds: 0.035, gain: 0.25 * level, filter: 'highpass', frequency: 1800 })
-      if (kind === 'rocket') burst({ seconds: 0.8, gain: 0.3 * level, filter: 'highpass', frequency: 1100, at: 0.04 })
     },
     setVolume(next) {
       const level = Math.max(0, Math.min(1, next))

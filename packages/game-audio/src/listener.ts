@@ -1,7 +1,10 @@
 import type { Vec3 } from '@adatechnology/game-contracts'
 
-/** Where the ears are. `yaw` turns around y like a three.js camera: the right ear points at `(cos yaw, 0, −sin yaw)`. */
-export type Listener = { readonly position: Vec3; readonly yaw: number }
+/**
+ * Where the ears are. `yaw` turns around y like a three.js camera: the right ear points at `(cos yaw, 0, −sin yaw)`. `velocity` (m/s, default still)
+ * is how fast they move, for the Doppler shift of a moving loop (`LoopSet.velocity`).
+ */
+export type Listener = { readonly position: Vec3; readonly yaw: number; readonly velocity?: Vec3 }
 
 export type DistanceMode = 'xz' | '3d'
 

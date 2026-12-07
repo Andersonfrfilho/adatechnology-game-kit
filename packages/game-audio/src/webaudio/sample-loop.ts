@@ -5,14 +5,17 @@
  * chained into itself without a seam: each pass starts `crossfade` seconds before the last one ends, the two crossed with equal-power ramps. A take
  * shorter than two crossfades loops on itself (`AudioBufferSourceNode.loop`). While the files are not decoded the recipe loop of the fallback (or of the same id) plays, and
  * the files take over when they are ready, at the volume the loop has then. A `position` in `set` places the loop (the sound's falloff and pan from
- * the listener), and with `baseFrequency` a `frequency` in `set` glides the rate of every take (an engine following its RPM).
+ * the listener), and with `baseFrequency` a `frequency` in `set` glides the rate of every take (an engine following its RPM). A placed loop is muffled
+ * with the distance as a one-shot of the sound is (`cutoffK`), and a `velocity` with the position shifts its rate by the Doppler effect (a rocket's
+ * motor going past: higher coming, lower going).
  */
 import type { Vec3 } from '@adatechnology/game-contracts'
 
+import { dopplerRate } from '../doppler'
 import { falloffGain } from '../falloff'
 import { listenerDistance, panFor } from '../listener'
 import type { DistanceMode, Listener } from '../listener'
-import { DEFAULT_SAMPLE_FALLOFF, pickTake } from '../sample'
+import { DEFAULT_SAMPLE_CUTOFF_K, DEFAULT_SAMPLE_FALLOFF, OPEN_CUTOFF, pickTake, sampleCutoff } from '../sample'
 import type { BusId, SampleRef, SampleSound } from '../recipe'
 import type { AudioLoopHandle, LoopEntry } from './engine-loop'
 
@@ -84,15 +87,21 @@ export function createSampleLoopHandle(sound: SampleSound, host: SampleLoopHost,
   let take: number | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let panner: StereoPannerNode | undefined
+  let filter: BiquadFilterNode | undefined
+  // the rate of the takes: the frequency's (`baseFrequency`) times the Doppler shift of a moving source
+  let frequencyRate = 1
+  let doppler = 1
   let rate = 1
   let position: Vec3 | undefined
+  let velocity: Vec3 | undefined
+  const cutoffK = sound.cutoffK ?? DEFAULT_SAMPLE_CUTOFF_K
 
   const entry: LoopEntry = {
     get created() {
       return master !== undefined
     },
     rewire() {
-      const out = panner ?? master
+      const out = panner ?? filter ?? master
       out?.disconnect()
       out?.connect(host.output(sound.bus))
     },
@@ -112,6 +121,8 @@ export function createSampleLoopHandle(sound: SampleSound, host: SampleLoopHost,
       segments = []
       master?.disconnect()
       master = undefined
+      filter?.disconnect()
+      filter = undefined
       panner?.disconnect()
       panner = undefined
       fallback?.stop()
@@ -184,8 +195,21 @@ export function createSampleLoopHandle(sound: SampleSound, host: SampleLoopHost,
     return falloffGain(sound.falloff ?? DEFAULT_SAMPLE_FALLOFF, 1, listenerDistance(host.listener(), position, host.distance))
   }
   const fileLevel = (): number => level * (sound.gain ?? 1) * spatial()
+  const cutoff = (): number => (position && host.listener ? sampleCutoff(cutoffK, listenerDistance(host.listener(), position, host.distance)) : OPEN_CUTOFF)
   const place = (context: BaseAudioContext): void => {
     if (panner && position && host.listener) panner.pan.setTargetAtTime(panFor(host.listener(), position), context.currentTime, VOLUME_SMOOTHING)
+    if (filter) filter.frequency.setTargetAtTime(cutoff(), context.currentTime, VOLUME_SMOOTHING)
+  }
+  // the Doppler shift of a placed source that moves, against the listener's own motion (one input object per loop: nothing allocated per frame)
+  const motion: { source: Vec3; sourceVelocity: Vec3; listener: Vec3; listenerVelocity: Vec3 | undefined } = { source: [0, 0, 0], sourceVelocity: [0, 0, 0], listener: [0, 0, 0], listenerVelocity: undefined }
+  const shift = (): number => {
+    if (!position || !velocity || !host.listener) return 1
+    const listener = host.listener()
+    motion.source = position
+    motion.sourceVelocity = velocity
+    motion.listener = listener.position
+    motion.listenerVelocity = listener.velocity
+    return dopplerRate(motion)
   }
 
   const startFiles = (): boolean => {
@@ -194,12 +218,20 @@ export function createSampleLoopHandle(sound: SampleSound, host: SampleLoopHost,
     if (!context) return false
     master = context.createGain()
     master.gain.setValueAtTime(fileLevel(), context.currentTime)
+    let head: AudioNode = master
+    if (position && cutoffK > 0) {
+      filter = context.createBiquadFilter()
+      filter.type = 'lowpass'
+      filter.frequency.value = cutoff()
+      head.connect(filter)
+      head = filter
+    }
     if (sound.pan !== false && position && typeof context.createStereoPanner === 'function') {
       panner = context.createStereoPanner()
       if (host.listener) panner.pan.value = panFor(host.listener(), position)
-      master.connect(panner)
+      head.connect(panner)
       panner.connect(host.output(sound.bus))
-    } else master.connect(host.output(sound.bus))
+    } else head.connect(host.output(sound.bus))
     host.register(entry)
     pump(context, master, context.currentTime, true)
     if (fallback) {
@@ -232,13 +264,17 @@ export function createSampleLoopHandle(sound: SampleSound, host: SampleLoopHost,
       if (stopped) return
       if (next.volume !== undefined) level = host.muted(sound.bus) ? 0 : Math.max(0, next.volume)
       if (next.position) position = next.position
-      if (next.frequency !== undefined && sound.baseFrequency) rate = loopRate(sound, next.frequency)
+      if (next.velocity) velocity = next.velocity
+      if (next.frequency !== undefined && sound.baseFrequency) frequencyRate = loopRate(sound, next.frequency)
+      doppler = shift()
+      const before = rate
+      rate = frequencyRate * doppler
       if (level > 0) ensure()
       const context = host.ready()
       if (master && context) {
         master.gain.setTargetAtTime(fileLevel(), context.currentTime, VOLUME_SMOOTHING)
         place(context)
-        if (next.frequency !== undefined && sound.baseFrequency) for (const segment of segments) segment.source.playbackRate.setTargetAtTime(rate, context.currentTime, RATE_SMOOTHING)
+        if ((next.frequency !== undefined && sound.baseFrequency) || rate !== before) for (const segment of segments) segment.source.playbackRate.setTargetAtTime(rate, context.currentTime, RATE_SMOOTHING)
       }
       fallback?.set(next.volume === undefined ? next : { ...next, volume: level })
     },

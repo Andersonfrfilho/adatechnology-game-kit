@@ -41,6 +41,11 @@ export {
   computeGunshot,
   computeCasingSound,
   computeFlyby,
+  computeRocketLaunch,
+  LAUNCH_HALF_AT,
+  ROCKET_BLAST_SAMPLE,
+  ROCKET_TAIL_SAMPLE,
+  TAIL_SYNTH_GAIN,
   GUNSHOT_PROFILES,
   GUNSHOT_SAMPLE,
   GUNSHOT_SAMPLE_IDS,
@@ -73,6 +78,9 @@ export type {
   CasingSound,
   FlybySound,
   LaunchKind,
+  RocketLaunchInput,
+  RocketLaunchLayer,
+  RocketLaunchPlayed,
   WeaponSampleOptions,
 } from './audio'
 export { buildProp, weaponProp, BODY_ACTIONS } from './props'

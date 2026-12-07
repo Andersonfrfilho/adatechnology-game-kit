@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { KIT_SAMPLE_ALIASES, createSoundRegistry, kitSampleBank, loadKitSamples } from '../src'
+import { KIT_SAMPLE_ALIASES, KIT_SAMPLE_CUTS, createSoundRegistry, kitSampleBank, loadKitSamples, withCuts } from '../src'
 import type { SfxManifest, SoundBank } from '../src'
 
 const manifest = JSON.parse(readFileSync(join(__dirname, '../assets/sfx/manifest.json'), 'utf8')) as SfxManifest
@@ -16,6 +16,25 @@ describe('kit samples', () => {
       expect(['CC0', 'CC-BY']).toContain(file.license)
       expect(file.source).toMatch(/^https:\/\//)
     }
+  })
+
+  it('a cut plays the piece of each named take of its source, and nothing when the source or its takes are missing', () => {
+    const bank = kitSampleBank(manifest, { baseUrl: './sfx/' })
+    const byId = new Map((bank.samples ?? []).map((sound) => [sound.id, sound]))
+    for (const [id, cut] of Object.entries(KIT_SAMPLE_CUTS)) {
+      const sound = byId.get(id)
+      const source = byId.get(cut.from)
+      expect(sound, id).toBeDefined()
+      expect(sound!.bus).toBe(source!.bus)
+      expect(sound!.far).toBeUndefined()
+      expect(sound!.close.map((ref) => [ref.offset, ref.duration])).toEqual(
+        source!.close.flatMap((ref) => Object.entries(cut.starts).filter(([take]) => ref.url.includes(take)).map(([, start]) => [start, cut.seconds])),
+      )
+    }
+    const one = { id: 'a', bus: 'world', close: [{ url: 'a_01.ogg' }], sources: [] } as const
+    expect(withCuts([one], { b: { from: 'missing', seconds: 1, starts: { '_01.': 0 } } }).map((s) => s.id)).toEqual(['a'])
+    expect(withCuts([one], { b: { from: 'a', seconds: 1, starts: { '_02.': 0 } } }).map((s) => s.id)).toEqual(['a'])
+    expect(kitSampleBank(manifest, { cuts: {} }).samples?.some((s) => s.id in KIT_SAMPLE_CUTS)).toBe(false)
   })
 
   it('a recipe id named in the aliases plays the takes of its file id', () => {
