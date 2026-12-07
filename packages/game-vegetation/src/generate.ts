@@ -2,6 +2,7 @@ import type { Condition, GenerateOptions, Lod, PartKind, PieceGeometry, PieceKin
 import { materialKeyForPart, type MaterialKey } from './destruction'
 import { Rng, hashMix, toSeed } from './rng'
 import { MeshBuilder } from './geometry/builder'
+import { separateFaces } from './geometry/separate'
 import type { ArchResult, Ctx, PieceMeta } from './ctx'
 import { generateBroadleafTree } from './archetypes/broadleaf-tree'
 import { generateDeadTree } from './archetypes/dead-tree'
@@ -21,6 +22,9 @@ import { generatePotted } from './archetypes/potted'
 
 // a method, so each archetype keeps its own spec type: `generate` hands it the spec whose archetype names it
 type Gen = { generate(spec: PlantSpec, ctx: Ctx): ArchResult }['generate']
+
+/** Parts whose material draws both sides (`createVegetationMaterials`): a back-to-back pair of them fights too. */
+const DOUBLE_SIDED: ReadonlySet<PartKind> = new Set<PartKind>(['foliage', 'flowers', 'spines'])
 
 /** Registry of archetype generators. Filled in by each archetype module through `GENERATORS`. */
 export const GENERATORS: Record<string, Gen> = {
@@ -135,6 +139,8 @@ export function generate(spec: PlantSpec, opts: GenerateOptions = {}): PlantMesh
       if (pos[i + 1] > height) height = pos[i + 1]
     }
   }
+  // after scaling: the gap is kept in metres of the drawn plant
+  separateFaces(Object.entries(parts).map(([key, mesh]) => ({ positions: mesh.positions, indices: mesh.indices, doubleSided: DOUBLE_SIDED.has(key as PartKind), pieces: builders[key as PartKind].ranges })))
   const pieces = buildPieces(parts, builders, pieceMeta, rootId, condition, scale)
   const collider = res.collider ? { kind: 'cylinder' as const, radius: res.collider.radius * scale, height: res.collider.height * scale } : null
   return {
@@ -295,7 +301,6 @@ function buildPieces(parts: PlantMesh['parts'], builders: Record<PartKind, MeshB
   for (const [tag, box] of tagBox) {
     if (meta.get(tag)?.kind !== 'fruit') continue
     const cx = (box.min[0] + box.max[0]) / 2
-    const cy = (box.min[1] + box.max[1]) / 2
     const cz = (box.min[2] + box.max[2]) / 2
     let parent: string | undefined
     let pbox: { min: Vec3; max: Vec3 } | undefined
@@ -305,7 +310,8 @@ function buildPieces(parts: PlantMesh['parts'], builders: Record<PartKind, MeshB
       const pk = meta.get(ptag)?.kind
       if (pk === undefined || PRIORITY[pk] === undefined) continue
       let d = 0
-      const p = [cx, cy, cz]
+      // measured from the top of the fruit (where its stalk starts): it hangs from what that point is in or nearest to
+      const p = [cx, box.max[1], cz]
       for (let a = 0; a < 3; a++) {
         const o = p[a] < pb.min[a] ? pb.min[a] - p[a] : p[a] > pb.max[a] ? p[a] - pb.max[a] : 0
         d += o * o
@@ -351,6 +357,7 @@ function buildPieces(parts: PlantMesh['parts'], builders: Record<PartKind, MeshB
       let material: MaterialKey = materialKeyForPart(part, mesh.material, condition)
       if (m.kind === 'pot') material = 'pot'
       else if (m.kind === 'soil') material = 'soil'
+      else if (m.kind === 'hanger') material = 'hanger'
       const parentTag = hang ? hang.parent : m.parent
       const parentId = parentTag !== undefined && primary.has(parentTag) ? idOf(parentTag, primary.get(parentTag)!) : undefined
       const geom = WOOD_KINDS.has(m.kind) ? pieceGeometry(tag, m, builders, scale) : undefined
@@ -368,5 +375,37 @@ function buildPieces(parts: PlantMesh['parts'], builders: Record<PartKind, MeshB
       })
     }
   }
+  regraftCrowns(out)
   return out
+}
+
+/** Two pieces closer than this (m) touch. */
+const CROWN_TOUCH = 0.01
+/** Wood a crown can grow on. */
+const CROWN_HOSTS: ReadonlySet<PieceKind> = new Set<PieceKind>(['trunk', 'branch', 'stem', 'arm'])
+
+const boxGap = (a: { min: Vec3; max: Vec3 }, b: { min: Vec3; max: Vec3 }): number => Math.max(...[0, 1, 2].map((k) => Math.max(a.min[k] - b.max[k], b.min[k] - a.max[k])))
+
+/**
+ * A crown hangs from the wood it is on. The leaves are handed to the crown of the nearest branch end, so a crown can lie clear of the piece it was named after
+ * (the willow's top over the end of its trunk, held by a branch beside it): such a crown is moved to the wood piece it does touch, the deepest in it.
+ */
+function regraftCrowns(pieces: PlantPiece[]): void {
+  const byId = new Map(pieces.map((piece) => [piece.id, piece]))
+  for (const piece of pieces) {
+    if (piece.kind !== 'crown' || piece.parent === undefined) continue
+    const parent = byId.get(piece.parent)
+    if (!parent || boxGap(piece.bounds, parent.bounds) <= CROWN_TOUCH) continue
+    let host: PlantPiece | undefined
+    let best = CROWN_TOUCH
+    for (const other of pieces) {
+      if (!CROWN_HOSTS.has(other.kind) || other.id.includes(':')) continue
+      const gap = boxGap(piece.bounds, other.bounds)
+      if (gap <= best) {
+        best = gap
+        host = other
+      }
+    }
+    if (host) piece.parent = host.id
+  }
 }

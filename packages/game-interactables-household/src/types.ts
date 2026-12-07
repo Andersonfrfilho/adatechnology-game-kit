@@ -9,6 +9,11 @@ export type { Vec3, ObjectSpec, Primitive }
  */
 export interface HouseholdApi extends PropsApi {
   part(id: string, pivot: Vec3, ry: number, draw: () => void): void
+  /**
+   * What `draw` draws is a fitting (a drain, a supply pipe): it hangs from what it is fixed to and carries none of it, so it never holds a basin up once the cabinet
+   * under it is gone. A host that draws only calls `draw`.
+   */
+  fitting?(draw: () => void): void
 }
 
 export interface ContentsEntry {

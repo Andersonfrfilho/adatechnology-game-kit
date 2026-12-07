@@ -79,7 +79,7 @@ export function fridge(c: Ctx): void {
   const doorSlots = trayYs.flatMap((y) => c.row(trayX0 + 0.01, trayX1 - 0.01, y + 0.008, zdi - 0.05, 2, [0.14, 0.3, 0.08], 'door_fridge'))
   c.container({ id: 'fridge', access: 'door_fridge', from: [sh.ix0, fy0, sh.iz0], to: [sh.ix1, yd, zdi], slots: [...slotsF, ...doorSlots], loot: 'fridge' })
   c.container({ id: 'freezer', access: 'door_freezer', from: [sh.ix0, zy, sh.iz0], to: [sh.ix1, h - 0.03, zdi], slots: slotsZ, loot: 'freezer' })
-  plugged(c, 'compressor', 'appliance', 150, [hw * 0.4, 0.15, -hd], { on: c.M.on ?? true })
+  plugged(c, 'compressor', 'appliance', 150, [hw * 0.4, 0.15, -hd], { on: c.M.on ?? true, hum: 'fridge_hum' })
 }
 
 export function fridgeCompact(c: Ctx): void {
@@ -119,7 +119,7 @@ export function fridgeCompact(c: Ctx): void {
   ]
   c.container({ id: 'fridge', access: 'door_fridge', from: [sh.ix0, fy0, sh.iz0], to: [sh.ix1, yd, zdi], slots, loot: 'fridge' })
   c.container({ id: 'freezer', access: 'door_freezer', from: [sh.ix0, yd + 0.03, sh.iz0], to: [sh.ix1, h - 0.03, zdi], slots: c.row(sh.ix0 + 0.02, sh.ix1 - 0.02, yd + 0.033, zc, 1, [0.3, 0.14, 0.3]), loot: 'freezer' })
-  plugged(c, 'compressor', 'appliance', 90, [hw * 0.4, 0.12, -hd], { on: c.M.on ?? true })
+  plugged(c, 'compressor', 'appliance', 90, [hw * 0.4, 0.12, -hd], { on: c.M.on ?? true, hum: 'fridge_hum' })
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------

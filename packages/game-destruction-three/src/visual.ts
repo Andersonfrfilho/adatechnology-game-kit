@@ -7,6 +7,8 @@ import { MeshRayProbe } from './mesh-ray-probe'
 import type { Decal, HostVis, MeshVis, PartVis } from './internal'
 import { clamp, createRng, lerp } from './math'
 import { shellDisplacementAt, type ShellSnapshot } from './skin-dent'
+import { punctureDecal, type PunctureLook } from './sheet-puncture'
+import { isFlatLayer } from './flat-layer'
 import { builtSolidsOf, takenOverSolidsOf } from './built-solids'
 import { pushFittedBoxes } from './fitted-boxes'
 import { stairCrackPath, stairCrackStrip } from './stair-crack'
@@ -133,6 +135,12 @@ export function showCollapsedRanges(mesh: THREE_NS.Mesh): void {
 const MIN_DENT_VERTICES = 10
 /** The reach of a dent that had to widen is this many times the distance to the farthest of those vertices, so they all get a falloff above zero. */
 const WIDEN_MARGIN = 1.1
+/**
+ * A dent widens to at most this many times its own radius: enough to push the nearest ring of a coarse can visibly in (61 mm off a 12 mm dent, `NEAREST_MARGIN`), never the far corners of a
+ * cabinet's side drawn as one box, which keeps its shape while the mark shows the blow. Widened to those corners, the 27 mm dish of a 9 mm round sank the whole
+ * side of a washing machine, 32 cm from the hole.
+ */
+const MAX_WIDEN = 8
 /** A skin follows its shell this share of the way in: the two meshes triangulate the dent differently, and a skin left a bit outside never lets the shell through. */
 const SKIN_FOLLOW = 0.85
 /** And stays this many metres outside, so the thin gap of a label (a millimetre) survives the two meshes triangulating the rim differently. */
@@ -640,15 +648,16 @@ export class Visuals {
     if (inside >= MIN_DENT_VERTICES || distances.length < MIN_DENT_VERTICES) return dent.radius
     distances.sort((x, y) => x - y)
     const nearest = Math.sqrt(distances[0]!)
-    return Math.max(dent.radius, Math.sqrt(distances[MIN_DENT_VERTICES - 1]!) * s * WIDEN_MARGIN, nearest * s * NEAREST_MARGIN)
+    return Math.min(dent.radius * MAX_WIDEN, Math.max(dent.radius, Math.sqrt(distances[MIN_DENT_VERTICES - 1]!) * s * WIDEN_MARGIN, nearest * s * NEAREST_MARGIN))
   }
 
   /**
-   * Dent all the meshes of a part. The shells take the dent as `applyDent` gives it; a skin (label, coat: `userData.destructionSkin`) sits a hair above its shell
-   * and moves with the shell's surface instead (see `shellDisplacementAt`), so the shell never shows through it whatever the two meshes' vertex grids are.
+   * Dent all the meshes of a part. The shells take the dent as `applyDent` gives it; a skin (label, coat: `userData.destructionSkin`, or any mesh with no thickness:
+   * a pane, a screen, a dial drawn as a plane on the body, `isFlatLayer`) sits a hair above its shell and moves with the shell's surface instead (see
+   * `shellDisplacementAt`), so the shell never shows through it whatever the two meshes' vertex grids are.
    */
   applyPartDent(meshes: readonly MeshVis[], worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, dent: Dent, reachWorld: number): void {
-    const isSkin = (mv: MeshVis): boolean => mv.mesh.userData.destructionSkin === true && !mv.host
+    const isSkin = (mv: MeshVis): boolean => !mv.host && (mv.mesh.userData.destructionSkin === true || isFlatLayer(mv.origGeometry))
     const shells = meshes.filter((mv) => !isSkin(mv))
     const snapshots: ShellSnapshot[] = []
     for (const mv of shells) {
@@ -1091,6 +1100,13 @@ export class Visuals {
     if (previous) this.disposeDecal(previous)
     const tear = tearDecal(this.THREE, this.kit.tearMaterial(), { look: { ...look, radius: Math.max(0.003, look.radius) / s }, pos, quat, previous: previous?.obj })
     this.addDecal(mv, { obj: tear, geometry: tear.geometry })
+  }
+
+  /** A round through painted sheet metal (`sheet-puncture.ts`): the hole with its petals bent in, the round's wipe and the bare metal out to the chipped paint. */
+  addPuncture(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, look: PunctureLook): void {
+    const { s, pos, quat } = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.0025)
+    const mark = punctureDecal(this.THREE, this.kit.tearMaterial(), { look: { ...look, radius: Math.max(0.002, look.radius) / s }, pos, quat })
+    this.addDecal(mv, { obj: mark, geometry: mark.geometry })
   }
 
   /** A star of jagged lines: `rays` rays up to `length` metres, seeded so the same event always draws the same star. */

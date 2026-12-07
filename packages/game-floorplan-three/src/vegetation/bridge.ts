@@ -4,6 +4,7 @@ import type { LotColliderData } from '@adatechnology/game-vegetation';
 import { isMesh } from '@adatechnology/game-shapes-three';
 import type { HouseItem, Kernel, KernelVegetationBridge, Mount, Shared, VegetationContext } from '../kernel-types.js';
 import { houseVegetationMaps } from './house-species.js';
+import { PLANTER_SOIL_TOP, planterPlants } from '../furniture/planter-box.js';
 
 /** The radius a species' crown is measured at is taken this much larger: the lot's level of detail draws it a little apart from the measured one. */
 const PLANT_RADIUS_MARGIN = 1.08;
@@ -19,17 +20,23 @@ export function installVegetationBridge(K: Kernel, shared: Shared): void {
   function vegItem(m: HouseItem, M: Mount, group: string): boolean {
     const V: VegetationContext | null = shared.ctx.veg; if (!V) return false; const ids = VEG_MAP[m.type], can = VEG_PLANTER[m.type]; if (!ids && !can) return false;
     const rnd = rngString(SEED() + '|' + seedKey(m.id) + '|veg'), pick = (l: string[]): string => l[Math.min(l.length - 1, (rnd() * l.length) | 0)] as string, ok = (id: string): boolean => { if (V.ok.has(id)) return V.ok.get(id) === true; let r = true; try { V.S.toSpec(id); } catch (e) { r = false; } V.ok.set(id, r); return r; };
-    const y = (M.base || 0) + (M.y || 0), key = group + '|' + y.toFixed(3); let G = V.groups.get(key); if (!G) V.groups.set(key, G = { group, y, pl: [] });
     const sd = (rnd() * 1e9) | 0;
+    const lst = (ids ?? []).filter(ok);
+    // a hanging plant hangs from the ceiling by its hook (the species' top); a planter's plants stand on its soil, in its masonry (drawn by the house's builder: false)
+    // a plant given a reach is fitted to it first (scaled down to the room round it), so a hung one still meets the ceiling by its hook
+    const fit = M.reach != null && !can && m.type !== 'hedge' && lst.length > 0 ? fitted(V, lst, pick(lst), sd, M.reach) : undefined;
+    const hung = m.type === 'hanging_plant' && lst.length > 0 ? (fit ? fit.height * fit.scale : speciesSize(V, lst[0] as string, sd).height) : null;
+    const y = (M.base || 0) + (hung !== null ? (M.ceiling ?? (M.y || 0) + (M.h || 0)) - hung : (M.y || 0)) + (can ? PLANTER_SOIL_TOP : 0), key = group + '|' + y.toFixed(3); let G = V.groups.get(key); if (!G) V.groups.set(key, G = { group, y, pl: [] });
     if (can) {
-      const ids2 = can.filter(ok); if (!ids2.length) return false; const sw = Math.abs(Math.sin(M.ry || 0)) > 0.7, w = sw ? M.d : M.w, d = sw ? M.w : M.d;
-      const lst = V.G.scatter({ rect: { x: M.x - w / 2 + 0.06, z: M.z - d / 2 + 0.06, w: w - 0.12, d: d - 0.12 } }, [{ species: ids2, density: 4.5, minDistance: 0.32, scale: [0.85, 1.15], prefer: 'any' }], { seed: SEED() + '|' + m.id });
-      for (const p of lst) G.pl.push(p); return lst.length > 0;
+      const ids2 = can.filter(ok); if (!ids2.length) return false; const ry = M.ry || 0, c = Math.cos(ry), sn = Math.sin(ry);
+      // the planter's own scatter (as a planter laid alone carries), turned and placed with the planter
+      for (const p of planterPlants({ species: ids2, w: M.w, d: M.d, seed: SEED() + '|' + m.id })) G.pl.push({ ...p, x: M.x + p.x * c + p.z * sn, z: M.z - p.x * sn + p.z * c, ry });
+      return false;
     }
-    const lst = ids.filter(ok); if (!lst.length) return false;
+    if (!lst.length) return false;
     if (m.type === 'hedge') { const n = Math.max(1, Math.round((M.w || 1) / 0.55)), c = Math.cos(M.ry || 0), sn = Math.sin(M.ry || 0), id = pick(lst); for (let i = 0; i < n; i++) { const lx = -M.w / 2 + (i + 0.5) * M.w / n; G.pl.push({ species: id, x: M.x + lx * c, z: M.z - lx * sn, ry: M.ry || 0, scale: 1, seed: sd + i }); } return true; }
     if (M.reach != null) { // (a plant with no room for any of its species is left out)
-      const fit = fitted(V, lst, pick(lst), sd, M.reach); if (!fit) return true;
+      if (!fit) return true;
       G.pl.push({ species: fit.species, x: M.x, z: M.z, ry: M.ry || 0, scale: fit.scale, seed: sd });
       const r = fit.radius * fit.scale; shared.ctx.itemBounds?.push({ id: m.id, type: m.type, category: m.category ?? null, room: m.room ?? null, floor: m.floor, by: 'vegetation', box: [M.x - r, y, M.z - r, M.x + r, y + fit.height * fit.scale, M.z + r] });
       return true;

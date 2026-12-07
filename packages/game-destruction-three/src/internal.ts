@@ -33,6 +33,17 @@ export const HINGE_SECONDS = 1.5
 
 export const isTurned = (box: PartBox): boolean => box.rotation !== undefined && rows(box.rotation).some((v) => Math.abs(v) > 1e-6 && Math.abs(Math.abs(v) - 1) > 1e-6)
 
+/** The eight corners of a part box in its piece's frame (about the centre of mass), turned as the box is. */
+export const boxCorners = (box: PartBox): Vec3[] => {
+  const [a = 1, b = 0, c = 0, d = 0, e = 1, f = 0, g = 0, h = 0, i = 1] = box.rotation ? rows(box.rotation) : []
+  const out: Vec3[] = []
+  for (let k = 0; k < 8; k++) {
+    const x = (k & 1 ? 1 : -1) * box.half[0], y = (k & 2 ? 1 : -1) * box.half[1], z = (k & 4 ? 1 : -1) * box.half[2]
+    out.push([box.center[0] + a * x + b * y + c * z, box.center[1] + d * x + e * y + f * z, box.center[2] + g * x + h * y + i * z])
+  }
+  return out
+}
+
 /**
  * The square box around a part box (its frame): what the engine meets in place of a part box turned off the piece's axes. A part not turned is itself.
  */

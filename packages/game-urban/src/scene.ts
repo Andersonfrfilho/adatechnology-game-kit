@@ -22,7 +22,7 @@ export type UrbanBuilderOptions = {
 /**
  * Collects the parts of an urban scene the way the team's page adds them to its root: every helper appends in call order, so a
  * scene drawn with the same seeded random has the same parts, the same instances and the same windows.
- * Heights follow the page: `y` is the base of a box, a cylinder, a cone and a prism, and the centre of a crown.
+ * Heights follow the page: `y` is the base of a box, a cylinder, a cone and a prism.
  */
 export function createUrbanBuilder(random: RandomSource, options: UrbanBuilderOptions = {}) {
   const parts: UrbanPart[] = []
@@ -59,9 +59,6 @@ export function createUrbanBuilder(random: RandomSource, options: UrbanBuilderOp
   }
   const terrain = (grid: TerrainGrid, parent = ROOT): void => {
     parts.push({ shape: 'terrain', parent, grid })
-  }
-  const crown = (x: number, y: number, z: number, radius: number, color: number, parent = ROOT): void => {
-    parts.push({ shape: 'crown', parent, x, y, z, radius, color })
   }
   const line = (points: [number, number, number][], color: number, parent = ROOT): void => {
     parts.push({ shape: 'line', parent, points, color })
@@ -105,7 +102,7 @@ export function createUrbanBuilder(random: RandomSource, options: UrbanBuilderOp
     covers.push(footprint)
   }
   const scene = (): UrbanScene => ({ parts, items, windows })
-  return { random, pick, lights, parts, items, windows, covers, cover, group, box, cylinder, cone, prism, plane, vault, terrain, crown, line, label, light, spot, place, item, fence, add, scene }
+  return { random, pick, lights, parts, items, windows, covers, cover, group, box, cylinder, cone, prism, plane, vault, terrain, line, label, light, spot, place, item, fence, add, scene }
 }
 
 export type UrbanBuilder = ReturnType<typeof createUrbanBuilder>

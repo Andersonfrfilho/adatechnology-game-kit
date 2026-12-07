@@ -19,6 +19,8 @@ import { partsOf } from './parts'
 import type { AssembledPart } from './parts'
 import { bodyPiecesOf, createIds, moverPiecesOf, partIdsOf } from './pieces'
 import type { BodyPiece, MoverPiece } from './pieces'
+import { markSlotSupports, slotSupportsOf } from './supports'
+import type { SlotSupports } from './supports'
 
 /** The seed every room draws a household object with, so the furniture room and the house complete show the same object. */
 const ASSEMBLY_SEED = 1
@@ -42,6 +44,8 @@ export interface HouseholdAssembly {
   fluid: ModuleItemFluid | undefined
   /** The static primitives the pieces were planned on (a member laid in stretches). */
   statics: RecordedPrimitive[]
+  /** What each slot of the containers rests on (also written in the slots of `spec` and of every spec `draw` gives, `SlotSpec.on`). */
+  slotSupports: SlotSupports
 }
 
 interface AssembleParams {
@@ -71,12 +75,14 @@ export function assembleHouseholdType({ household, type, castWith = castWithMemb
   const animations = buildAnimations({ spec, ids: partIds, present: new Set(movers.map((m) => m.source.id)) })
   const basinPiece = (pieces.find((p) => p.material === 'ceramic') ?? pieces[0])?.id
   const fluid = fluidOf({ type, basin: spec.basins?.[0], parts, basinPiece })
-  return { type, spec, pieces, movers, partIds, destructible, animations, fluid, statics: recorder.statics }
+  const slotSupports = slotSupportsOf({ spec, pieces, statics: recorder.statics, partIds })
+  markSlotSupports(spec, slotSupports)
+  return { type, spec, pieces, movers, partIds, destructible, animations, fluid, statics: recorder.statics, slotSupports }
 }
 
 /**
  * Draws an assembled object through `api` (the host's mesh api): the movable parts as the builder draws them, the static body as one `part` group per piece of the
- * assembly, so the drawing and the destruction share the same pieces. Returns the spec the builder gave.
+ * assembly, so the drawing and the destruction share the same pieces. Returns the spec the builder gave, its slots marked with what they rest on (`SlotSpec.on`).
  */
 export function drawHouseholdAssembly(params: { household: Household; assembly: HouseholdAssembly; api: HouseholdApi }): ObjectSpec {
   const { household, assembly, api } = params
@@ -84,6 +90,7 @@ export function drawHouseholdAssembly(params: { household: Household; assembly: 
   const item: HouseholdItem = { seed: ASSEMBLY_SEED }
   const spec = household.build(assembly.type, item, recorder.api)
   recorder.flush(assembly.pieces, assembly.statics)
+  markSlotSupports(spec, assembly.slotSupports)
   return spec
 }
 

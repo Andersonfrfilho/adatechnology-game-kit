@@ -70,7 +70,10 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
     const tpts = tree.trunk.pts
     let keepN = tpts.findIndex((q) => q[1] > yMax)
     if (keepN < 0) keepN = tpts.length
-    keepN = Math.max(3, keepN)
+    // ...but it still reaches every main branch that grows from it: cut under one, that branch stood in the air over the trunk
+    const highestBase = Math.max(-Infinity, ...tree.branches.filter((br) => br.level <= 1).map((br) => br.pts[0]?.[1] ?? -Infinity))
+    const reach = tpts.findIndex((q) => q[1] >= highestBase)
+    keepN = Math.max(3, keepN, reach < 0 ? tpts.length : reach + 1)
     tree.trunk = { ...tree.trunk, pts: tpts.slice(0, keepN), radii: tree.trunk.radii.slice(0, keepN) }
   }
   // wood
@@ -226,7 +229,8 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
         const drop = s * 3.2
         const centre: Vec3 = [top[0], top[1] - drop - s * 0.6, top[2]]
         ctx.fruitItem(() => {
-          tube(ctx.wood, [top, [top[0], top[1] - drop * 0.8, top[2]]], { sides: 3, radii: [0.008, 0.008], color: () => [0.3, 0.4, 0.2], sway: () => 0.5, end: 'none' })
+          // the stalk reaches into the fruit, past the top of its shell whichever way the shell is turned
+          tube(ctx.wood, [top, [top[0], centre[1] + s * 0.6, top[2]]], { sides: 3, radii: [0.008, 0.008], color: () => [0.3, 0.4, 0.2], sway: () => 0.5, end: 'none' })
           if (s < 0.06) octa(ctx.fruit, centre, [s * 0.85, s * 1.2, s * 0.85], (h) => shade(c, 0.7 + h * 0.45), 0.4, i * GOLDEN_ANGLE)
           else icoShell(ctx.fruit, { center: centre, radii: [s * 0.85, s * 1.2, s * 0.85], detail: 0, rng: r2, noise: 0.04, color: (v) => shade(c, 0.7 + v.h * 0.45), sway: () => 0.4 })
         })

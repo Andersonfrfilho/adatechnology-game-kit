@@ -68,6 +68,6 @@ function pumpControl(c: Ctx, radius: number): void {
   c.part('pump_switch', [0, rockerY, faceZ], { kind: 'rocker', axis: [1, 0, 0], angle: 0.25 }, () => {
     c.b('plain', -0.025, rockerY - 0.02, faceZ + 0.003, 0.025, rockerY + 0.02, faceZ + 0.014, 0x8a8e92)
   }, { label: 'prompt.fountain', at: false, noSweep: true, radius: 1.4 })
-  plugged(c, 'pump', 'pump', 150, [BOX_HALF_WIDTH * 0.5, RIM_HEIGHT + 0.02, round3(boxZ0 + BOX_DEPTH / 2)], { part: 'pump_switch', on: c.M.on, fixture: 'jet' })
+  plugged(c, 'pump', 'pump', 150, [BOX_HALF_WIDTH * 0.5, RIM_HEIGHT + 0.02, round3(boxZ0 + BOX_DEPTH / 2)], { part: 'pump_switch', on: c.M.on, fixture: 'jet', hum: 'pump_hum' })
   c.interact('use_pump', [0, round3(rockerY), round3(faceZ + 0.03)], { do: 'toggle_device', device: 'pump' }, 'prompt.fountain', 1.4)
 }

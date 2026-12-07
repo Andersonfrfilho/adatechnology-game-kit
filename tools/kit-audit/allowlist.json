@@ -2,6 +2,81 @@
   "$comment": "`allowed`: findings that are not a piece of another SDK (the word matched something else: a car's roof, a gun barrel, a fluid's container shape), each with its reason. `pending`: real findings already listed in docs/pecas-fora-do-sdk.md, each with the fix; --check fails only on a finding that is in neither list, so a new hand-drawn piece stops CI. Take an entry out of `pending` when it is fixed.",
   "allowed": [
     {
+      "file": "packages/game-characters-three/src/first-person/hand.ts",
+      "domain": "plants",
+      "reason": "the palm of a hand in first person, not a palm tree"
+    },
+    {
+      "file": "packages/game-characters-three/src/player/hand-water.ts",
+      "domain": "plants",
+      "reason": "the palms of the hands holding water, not palm trees"
+    },
+    {
+      "file": "packages/game-characters-three/src/rich/accessories/hands.ts",
+      "domain": "plants",
+      "reason": "the palm of a hand (gloves, rings), not a palm tree"
+    },
+    {
+      "file": "packages/game-characters/src/body/describe.ts",
+      "domain": "plants",
+      "reason": "a body part beside a leaf node of the skeleton tree, not a leaf of a plant"
+    },
+    {
+      "file": "packages/game-crowd/src/engine-doors.ts",
+      "domain": "plants",
+      "reason": "the leaf of a door, not a leaf of a plant"
+    },
+    {
+      "file": "packages/game-floorplan-three/src/furniture/spec.ts",
+      "domain": "plants",
+      "reason": "the recorder of furnitureSpec: `leaf` is the kernel's generic primitive of a hinged leaf (a door, a lid), not a plant"
+    },
+    {
+      "file": "packages/game-floorplan-three/src/kernel-types-systems.ts",
+      "domain": "plants",
+      "reason": "the type of a recorded call: `leaf` is the kernel's generic primitive of a hinged leaf, not a plant"
+    },
+    {
+      "file": "packages/game-floorplan-three/src/kernel/geometry.ts",
+      "domain": "plants",
+      "reason": "the kernel's shared unit geometries (a sphere for any piece), not a plant"
+    },
+    {
+      "file": "packages/game-interactables-household/src/recorder.ts",
+      "domain": "plants",
+      "reason": "the generic primitive recorder of the catalogue: `leaf` is a hinged leaf (a door, a lid), not a plant"
+    },
+    {
+      "file": "packages/game-interactables/src/engine-parts.ts",
+      "domain": "plants",
+      "reason": "the leaf of a hinged part (a door), not a leaf of a plant"
+    },
+    {
+      "file": "packages/game-items-three/src/shapes.ts",
+      "domain": "plants",
+      "reason": "the round shape of the items catalogue (an orange, a ball): a fruit item is owned by game-items, not a plant"
+    },
+    {
+      "file": "packages/game-props3d/src/recorder.ts",
+      "domain": "plants",
+      "reason": "the generic primitive recorder of the props: `leaf` is a hinged leaf (a lid, a door), not a plant"
+    },
+    {
+      "file": "packages/game-props3d/src/types.ts",
+      "domain": "plants",
+      "reason": "the type of a recorded primitive: `leaf` is a hinged leaf, not a plant"
+    },
+    {
+      "file": "packages/game-vehicles/src/fluids.ts",
+      "domain": "plants",
+      "reason": "the crown of a splash of fluid, not the crown of a tree"
+    },
+    {
+      "file": "packages/game-weapons-three/src/fx/feed-runtime.ts",
+      "domain": "plants",
+      "reason": "the palm of the hand that feeds a round, not a palm tree"
+    },
+    {
       "file": "packages/game-vehicles-fleet/src/vehicles/boats-extra.ts",
       "domain": "networks",
       "reason": "the stern light pole of a boat, not a utility pole"

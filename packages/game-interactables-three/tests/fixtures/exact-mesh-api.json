@@ -87,32 +87,6 @@
    "0/1 Mesh 847cad"
   ]
  },
- "props3d/floor_plant:high": {
-  "hash": "390d94a4",
-  "nodes": [
-   "0 Group 99159f93",
-   "0/0 Mesh 7bc636a5",
-   "0/1 Mesh debadda"
-  ]
- },
- "props3d/table_plant:high": {
-  "hash": "5582c68e",
-  "nodes": [
-   "0 Group 99159f93",
-   "0/0 Mesh 7c559e6a",
-   "0/1 Mesh 79eab131"
-  ]
- },
- "props3d/hanging_plant:high": {
-  "hash": "a89ace50",
-  "nodes": [
-   "0 Group 99159f93",
-   "0/0 Mesh f893df9c",
-   "0/1 Mesh d1cce684",
-   "0/2 Mesh 8f8d11b9",
-   "0/3 Mesh 29b9fc8e"
-  ]
- },
  "props3d/tv_stand:high": {
   "hash": "a382c578",
   "nodes": [
@@ -253,13 +227,13 @@
   ]
  },
  "props3d/pool:high": {
-  "hash": "4b286397",
+  "hash": "15666b0c",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 1d9e9239",
-   "0/1 Mesh 60c10eb4",
-   "0/2 Mesh 6fefbf22",
-   "0/3 Mesh c65cdb27"
+   "0/0 Mesh 87e9947",
+   "0/1 Mesh f0a2cf4",
+   "0/2 Mesh 7028cc43",
+   "0/3 Mesh 5c0992d3"
   ]
  },
  "props3d/deck:high": {
@@ -279,37 +253,18 @@
   ]
  },
  "props3d/garden_bed:high": {
-  "hash": "1aee7bb",
+  "hash": "6491b7ba",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh fe33bdd3",
-   "0/1 Mesh 70d8541f",
-   "0/2 Mesh 5f8057fd"
-  ]
- },
- "props3d/fruit_tree:high": {
-  "hash": "5e18076a",
-  "nodes": [
-   "0 Group 99159f93",
-   "0/0 Mesh c3df36c3",
-   "0/1 Mesh c42c2fef",
-   "0/2 Mesh e7179700"
-  ]
- },
- "props3d/palm_tree:high": {
-  "hash": "5c40f29b",
-  "nodes": [
-   "0 Group 99159f93",
-   "0/0 Mesh cc9c438a",
-   "0/1 Mesh 2381fc28"
+   "0/0 Mesh e812169d",
+   "0/1 Mesh fb95222c"
   ]
  },
  "props3d/pergola:high": {
-  "hash": "ca22573d",
+  "hash": "87e7050b",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 591ba5c1",
-   "0/1 Mesh 74fbd107"
+   "0/0 Mesh 591ba5c1"
   ]
  },
  "props3d/slide:high": {
@@ -828,16 +783,17 @@
   ]
  },
  "household/washing_machine:high": {
-  "hash": "cef9ac50",
+  "hash": "fff029a7",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 401fd6a6",
-   "0/1 Mesh f281de63",
+   "0/0 Mesh c6aca004",
+   "0/1 Group a3461b5b",
+   "0/1/0 Mesh 536b82a2",
    "0/2 Group a538f23c",
-   "0/2/0 Mesh 3735ac41",
-   "0/3 Group 9d3a4569",
-   "0/3/0 Mesh 8066c3f",
-   "0/3/1 Mesh 7f87ae0c"
+   "0/2/0 Mesh 5bb7a192",
+   "0/3 Group 54f10d21",
+   "0/3/0 Mesh 8f024c8b",
+   "0/3/1 Mesh 62c727c5"
   ]
  },
  "household/sofa:high": {
@@ -1369,30 +1325,6 @@
    "0/0 Mesh f51fc208"
   ]
  },
- "props3d/floor_plant:game": {
-  "hash": "df8c7d5e",
-  "nodes": [
-   "0 Group 99159f93",
-   "0/0 Mesh 447d58d5",
-   "0/1 Mesh 15d8d6cc"
-  ]
- },
- "props3d/table_plant:game": {
-  "hash": "b708e2aa",
-  "nodes": [
-   "0 Group 99159f93",
-   "0/0 Mesh 4a4f3b0c",
-   "0/1 Mesh 6b585cf9"
-  ]
- },
- "props3d/hanging_plant:game": {
-  "hash": "98f51a7a",
-  "nodes": [
-   "0 Group 99159f93",
-   "0/0 Mesh 26f7fd91",
-   "0/1 Mesh 86a6f530"
-  ]
- },
  "props3d/tv_stand:game": {
   "hash": "3bf54961",
   "nodes": [
@@ -1510,12 +1442,12 @@
   ]
  },
  "props3d/pool:game": {
-  "hash": "9e39f0fd",
+  "hash": "ef82b14e",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 5ab667df",
-   "0/1 Mesh baafc792",
-   "0/2 Mesh 4fe88238"
+   "0/0 Mesh 78a2b481",
+   "0/1 Mesh 957ee2d2",
+   "0/2 Mesh 35998dc3"
   ]
  },
  "props3d/deck:game": {
@@ -1533,35 +1465,17 @@
   ]
  },
  "props3d/garden_bed:game": {
-  "hash": "b63ca39f",
+  "hash": "cce75d76",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 2fc34ae2",
-   "0/1 Mesh 27ef78e0"
-  ]
- },
- "props3d/fruit_tree:game": {
-  "hash": "d0a7336d",
-  "nodes": [
-   "0 Group 99159f93",
-   "0/0 Mesh 65bdab0c",
-   "0/1 Mesh 1f441cd8"
-  ]
- },
- "props3d/palm_tree:game": {
-  "hash": "60fb4de",
-  "nodes": [
-   "0 Group 99159f93",
-   "0/0 Mesh 693e8267",
-   "0/1 Mesh ca8831aa"
+   "0/0 Mesh 7509905c"
   ]
  },
  "props3d/pergola:game": {
-  "hash": "71717d0b",
+  "hash": "5c306341",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 6f4ef8ff",
-   "0/1 Mesh 13b3a1a7"
+   "0/0 Mesh 6f4ef8ff"
   ]
  },
  "props3d/slide:game": {
@@ -1992,15 +1906,17 @@
   ]
  },
  "household/washing_machine:game": {
-  "hash": "e4c72a9d",
+  "hash": "bda558c",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 92899caa",
-   "0/1 Group 4b3be789",
-   "0/1/0 Mesh 3b4a3e5a",
-   "0/2 Group c51a1352",
-   "0/2/0 Mesh ed192576",
-   "0/2/1 Mesh b8aaf449"
+   "0/0 Mesh 1b5751a6",
+   "0/1 Group a3461b5b",
+   "0/1/0 Mesh 97a002ea",
+   "0/2 Group a538f23c",
+   "0/2/0 Mesh 1eade50",
+   "0/3 Group 54f10d21",
+   "0/3/0 Mesh 46b5178d",
+   "0/3/1 Mesh 2815c930"
   ]
  },
  "household/sofa:game": {

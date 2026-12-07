@@ -26,9 +26,12 @@ const tent = (): DestructibleSpec => {
   return { parts, joints }
 }
 
+// a blow wears the joints where it lands: the part is knocked at its foot and at its head, where it is joined
 const cut = (w: DestructionWorld, id: string, spec: DestructibleSpec, part: string): DestructionEvent[] => {
-  const [x, y, z] = spec.parts.find((p) => p.id === part)!.position
-  return w.hit(id, { type: 'blunt', point: [x + 0.02, y, z], direction: [-1, 0, 0], energy: 5000, radius: 0.05 }).events
+  const p = spec.parts.find((q) => q.id === part)!
+  const [x, y, z] = p.position
+  const half = p.shape.kind === 'box' ? p.shape.size[1] / 2 : 0
+  return [y - half, y + half].flatMap((at) => w.hitPart(id, part, { type: 'blunt', point: [x + 0.02, at, z], direction: [-1, 0, 0], energy: 5000, radius: 0.05 }).events)
 }
 const run = (w: DestructionWorld, seconds: number) => {
   const ev: DestructionEvent[] = []

@@ -3,8 +3,11 @@
  * bowl, to its level; what a body left in a basin. Everything is drawn from the spec's data (`DeviceSpec.display`, `BowlSpec`, `BasinSpec.soils`), as children of
  * the object's drawing, a few millimetres off the faces they stand on (CLAUDE.md §13), and released with `discardObject3D` when the object goes.
  */
+import type { AudioSink } from '@adatechnology/game-contracts'
 import type { BasinContent, BasinDrainState, BasinSpec, ObjectControlsState, ObjectSpec } from '@adatechnology/game-interactables'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
+
+import { createDeviceRun } from './device-run'
 
 import { createScreen } from './screen'
 import type { Screen } from './screen'
@@ -16,6 +19,10 @@ export interface ControlsViewOptions {
   readonly root: ThreeNS.Object3D
   /** Where the screens' canvases are made. */
   readonly document: CanvasFactory
+  /** The node of a part of the drawing by its spec id (the drum a running device turns); default the node `finish` names for it (`part:<id>`) under `root`, else the node of that name. */
+  readonly partNode?: (part: string) => ThreeNS.Object3D | undefined
+  /** The host's sound, for the hum of a running device (`DeviceSpec.hum`); asked each frame, so a host lent later is heard. Left out, the devices run silent. */
+  readonly audio?: () => AudioSink | null | undefined
 }
 
 export interface ControlsView {
@@ -240,6 +247,7 @@ export function createControlsView(THREE: ThreeLib, options: ControlsViewOptions
   const drained = (options.spec.basins ?? []).filter((basin) => basin.drain).map((basin) => drainOf(THREE, basin))
   const drawn = [...screensOf(THREE, options, screens), ...bowlsOf(THREE, options.spec), ...soilsOf(THREE, options.spec), ...drained]
   for (const d of drawn) group.add(d.object)
+  const run = createDeviceRun(THREE, { spec: options.spec, root: options.root, partNode: options.partNode ?? ((part) => options.root.getObjectByName(`part:${part}`) ?? options.root.getObjectByName(part)), audio: options.audio ?? (() => null) })
   let disposed = false
   // found on the first update, when the drawing is whole: what each drawing lies on
   let carriers: ThreeNS.Mesh[][] | null = null
@@ -252,10 +260,12 @@ export function createControlsView(THREE: ThreeLib, options: ControlsViewOptions
         const on = carriers[i] as ThreeNS.Mesh[]
         if (d.object.visible && on.length > 0 && !on.some((mesh) => isShown(mesh, options.root))) d.object.visible = false
       }
+      run.update(state, dt)
     },
     dispose() {
       if (disposed) return
       disposed = true
+      run.dispose()
       for (const screen of screens) screen.dispose()
       discardObject3D(group)
     },

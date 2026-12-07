@@ -26,7 +26,8 @@ export interface MeshData {
 }
 
 /** Kind of a separable piece (see `PlantMesh.pieces`). */
-export type PieceKind = 'trunk' | 'branch' | 'crown' | 'pot' | 'soil' | 'fruit' | 'pad' | 'arm' | 'stem'
+/** `hanger`: the cords and hook a hanging pot hangs from (`PotSpec.hang`). */
+export type PieceKind = 'trunk' | 'branch' | 'crown' | 'pot' | 'soil' | 'fruit' | 'pad' | 'arm' | 'stem' | 'hanger'
 
 /**
  * A separable piece of a plant: a contiguous triangle range of one part's MeshData. A logical piece that spans several
@@ -257,6 +258,10 @@ export interface FernSpec {
   frondCount?: number
   frondLength?: number
   color?: Color
+  /** How much the fronds droop, times the archetype's (default 1; a fern trailing over the rim of a hanging pot droops 2 to 3 times as much). */
+  droop?: number
+  /** How steeply the fronds rise from the crown, times the archetype's (default 1). */
+  rise?: number
 }
 export interface RosetteSpec {
   archetype: 'rosette'
@@ -313,6 +318,16 @@ export interface PotSpec {
   shape?: 'terracotta' | 'cylinder' | 'square' | 'cachepot'
   radius?: number
   height?: number
+  color?: Color
+  /** The pot hangs from a ceiling hook by cords from its rim (a hanging planter): the hook stands `drop` m over the rim (piece `hanger`, the root). */
+  hang?: HangSpec
+}
+export interface HangSpec {
+  /** Metres from the rim of the pot up to the hook. */
+  drop: number
+  /** Cords from the rim to the hook (default 3). */
+  cords?: number
+  /** Colour of the cords (default natural cotton rope). */
   color?: Color
 }
 export interface PottedSpec {

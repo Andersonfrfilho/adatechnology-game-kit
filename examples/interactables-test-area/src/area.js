@@ -135,7 +135,10 @@ export function createFurnitureArea({ GameInteractablesHousehold: HHP, GameInter
       }
       const group = /** @type {import('three').Object3D} */ (root)
       // the drawing of the state goes with the piece: released the moment the room lets go of the piece, not a frame later
-      const view = builtWith ? GT.createControlsView(builtWith, { spec: s, root: group, document: globalThis.document }) : null
+      // a running device turns its part (the washer's drum, found by the room's id of it) and hums through the room's sound
+      const view = builtWith
+        ? GT.createControlsView(builtWith, { spec: s, root: group, document: globalThis.document, partNode: (part) => group.getObjectByName(roomPart(part)), audio: () => streams?.audio() })
+        : null
       if (view) streams?.control({ group, state: () => controls.state(), view })
       return {
         list: (host) => controls.list(lend(host)),

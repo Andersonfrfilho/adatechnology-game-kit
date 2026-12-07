@@ -52,7 +52,7 @@ export function installFurnitureYard(K: Kernel, shared: Shared): void {
   }
   FURNITURE.clothesline = function (M, A) {
     const K = kit2(M, A), w = M.w || 3.6, d = M.d || 0.4, h = M.h || 2.0, rnd = rngString(SEED() + '|' + seedKey(M.seed) + '|varal'), ly = h - 0.1, nf = 3, zs = [-0.14, 0, 0.14];
-    for (const s of [-1, 1]) { const x = s * w / 2; K.c('metal', x, 0, 0, 0.032, h, 0x6a6e72); K.c('metal', x, 0, 0, 0.06, M.visorScene ? 0.03 : 0.034, 0x4a4e52); K.b('metal', x, h - 0.03, 0, 0.05, 0.03, d + 0.04, 0x6a6e72); K.e('metal', x, h + 0.01, 0, 0.032, 0.05, 0x6a6e72); }
+    for (const s of [-1, 1]) { const x = s * w / 2; const base = M.visorScene ? 0 : 0.034; K.c('metal', x, base, 0, 0.032, h - base, 0x6a6e72); K.c('metal', x, 0, 0, 0.06, M.visorScene ? 0.03 : 0.034, 0x4a4e52); /* (outside the Visor's scene the post stands on its base plate, not through it to the ground) */ K.b('metal', x, h - 0.03, 0, 0.05, 0.03, d + 0.04, 0x6a6e72); K.e('metal', x, h + 0.01, 0, 0.032, 0.05, 0x6a6e72); }
     for (const z of zs) K.t('metal', [-w / 2, ly, z], [w / 2, ly, z], 0.0045, 0xb0b4b8);
     K.part('laundry', 0, ly, 0, () => {
       const types = ['shirt', 'trousers', 'towel', 'shorts', 'shirt', 'dress', 'sheet', 'sock', 'shirt', 'trousers'];

@@ -1,4 +1,4 @@
-import type { MeshData, PartKind, Vec3, Placement, PlantMesh, PlantSpec, GenerateOptions } from '../types'
+import type { MeshData, PartKind, Vec3, Placement, PlantMesh, PlantPiece, PlantSpec, GenerateOptions } from '../types'
 import type { Lot } from '../lot'
 import { extractPlant, hideLotPlant } from '../lot'
 import { generate } from '../generate'
@@ -87,7 +87,11 @@ export function slicePiece(mesh: MeshData, indexStart: number, indexCount: numbe
   return { positions, normals, colors, sway, indices, triangleCount: indexCount / 3, kind: mesh.kind, material: mesh.material }
 }
 
-/** One Mesh per part. userData: collider, bendable, thorny, species, bounds. */
+/** Whether a body goes through a piece (`userData.destructionPassable` of game-destruction-three): leaves, flowers, spines and a hanging pot's cords; never wood, fruit, pot, soil or a cactus body. */
+export const isPassablePiece = (piece: Pick<PlantPiece, 'part' | 'material' | 'kind'>): boolean =>
+  piece.part === 'flowers' || piece.part === 'spines' || piece.kind === 'hanger' || (piece.part === 'foliage' && piece.material === 'foliage')
+
+/** One Mesh per part (or per piece when `separable`, leaves and flowers passable: `isPassablePiece`). userData: collider, bendable, thorny, species, bounds. */
 export function createPlantObject(THREE: ThreeNS, plant: PlantMesh, materials?: VegetationMaterials, options: PlantObjectOptions = {}): InstanceType<ThreeNS['Group']> {
   const mats = materials ?? createVegetationMaterials(THREE)
   const ids = idsFor(mats, options)
@@ -104,6 +108,8 @@ export function createPlantObject(THREE: ThreeNS, plant: PlantMesh, materials?: 
       const id = ids[pc.material]
       mesh.userData.destructionMaterial = id
       mesh.userData.destructionPart = { id: pc.id, kind: pc.kind, parent: pc.parent, material: id, materialKey: pc.material, ...(pc.radius === undefined ? {} : { radius: pc.radius, length: pc.length, axis: pc.axis, base: pc.base }) }
+      // leaves, flowers and spines are hit by shots and blades but bodies go through them, as through the plant's collider (only trunk, stem and cactus body)
+      if (isPassablePiece(pc)) mesh.userData.destructionPassable = true
       g.add(mesh)
     }
     g.userData = { collider: plant.collider, bendable: plant.bendable, thorny: plant.thorny, species: plant.species, bounds: plant.bounds, pieces: plant.pieces, separable: true }

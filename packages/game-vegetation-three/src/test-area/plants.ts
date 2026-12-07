@@ -1,7 +1,8 @@
 import type * as THREE_NS from 'three'
 import { markKitOrigin } from '@adatechnology/game-contracts'
-import type { AnimationClipSpec, DestructibleSpec, JointSpec, PartSpec, TestableItem } from '@adatechnology/game-contracts'
-import type { Archetype, Condition, PlantMesh, PlantSpec } from '@adatechnology/game-vegetation'
+import type { AnimationClipSpec, DestructibleSpec, TestableItem } from '@adatechnology/game-contracts'
+import { plantDestructibleSpec, plantPartId } from '@adatechnology/game-vegetation'
+import type { Archetype, Condition, PlantMesh, PlantSection, PlantSpec } from '@adatechnology/game-vegetation'
 
 import type { MaterialsLike, SpeciesSdk, VegetationSdk } from './types'
 
@@ -57,12 +58,15 @@ const KIND_OF_ARCHETYPE: Readonly<Record<Archetype, PlantDefKind>> = {
 
 /** The item of a species the Viveiro's 18 do not list, built as its archetype is (a pot is a movable piece, a cactus does not sway). */
 export function plantDefOfSpecies(species: SpeciesSdk, id: string): PlantDef {
-  const kind = KIND_OF_ARCHETYPE[species.toSpec(id).archetype]
-  return { id, kind, sway: kind !== 'cactus', ...(kind === 'pot' ? { movable: true } : {}) }
+  const spec = species.toSpec(id)
+  const kind = KIND_OF_ARCHETYPE[spec.archetype]
+  // a pot set down is carried loose; one hung from its hook hangs there
+  const hung = spec.archetype === 'potted' && spec.pot?.hang !== undefined
+  return { id, kind, sway: kind !== 'cactus', ...(kind === 'pot' && !hung ? { movable: true } : {}) }
 }
 
 /** The id of a mesh or a joint: lower case, runs of other characters turned into one `_` (`crown:flowers` becomes `crown_flowers`). */
-export const sanitize = (s: string): string => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+export const sanitize = plantPartId
 
 /** What `buildObject` records in `userData.veg` of each piece mesh. */
 export type PieceMeta = {
@@ -84,8 +88,6 @@ export type PieceMeta = {
 type Three = typeof THREE_NS
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 
-/** Fraction of the volume of the shape that is solid, by destruction material (what the spec reports as `fill`). */
-const FILL: Record<string, number> = { green_wood: 0.5, wood_soft: 0.5, foliage: 0.035, flowers: 0.03, flesh_fruit: 0.8, ceramic: 0.2, soil: 0.7, cactus: 0.5 }
 /** Radians of sway, by kind of piece. */
 const SWAY_AMPLITUDE: Record<string, number> = { trunk: 0.004, branch: 0.012, crown: 0.03, fruit: 0.04, stem: 0.025, arm: 0, pad: 0, pot: 0, soil: 0 }
 
@@ -160,111 +162,15 @@ export function createPlants(sdk: VegetationSdk, species: SpeciesSdk, materials:
     return root
   }
 
-  // ---- the destruction spec -----------------------------------------------------------------------------------------------------------------
+  // ---- the destruction spec: the SDK's (`plantDestructibleSpec`), each section where the object drew it ----------------------------------------------
   function buildSpec(root: THREE_NS.Object3D, def: PlantDef): DestructibleSpec {
-    const meshes = root.children.filter((c): c is THREE_NS.Mesh => (c as THREE_NS.Mesh).isMesh === true && Boolean(c.userData.veg))
-    const byId: Record<string, THREE_NS.Mesh> = {}
-    for (const m of meshes) byId[(m.userData.veg as PieceMeta).id] = m
-    const parts: Mutable<PartSpec>[] = []
-    for (const m of meshes) {
-      const v = m.userData.veg as PieceMeta
-      const g = m.geometry
-      if (!g.boundingBox) g.computeBoundingBox()
-      const b = g.boundingBox!
-      const mn = [b.min.x + m.position.x, b.min.y + m.position.y, b.min.z + m.position.z]
-      const mx = [b.max.x + m.position.x, b.max.y + m.position.y, b.max.z + m.position.z]
-      const size: [number, number, number] = [Math.max(mx[0]! - mn[0]!, 0.02), Math.max(mx[1]! - mn[1]!, 0.02), Math.max(mx[2]! - mn[2]!, 0.02)]
-      const c: [number, number, number] = [(mn[0]! + mx[0]!) / 2, (mn[1]! + mx[1]!) / 2, (mn[2]! + mx[2]!) / 2]
-      const material = m.userData.destructionMaterial as string
-      const round = v.kind === 'trunk' || v.kind === 'pot'
-      let shape: PartSpec['shape'] = round ? { kind: 'cylinder', radius: Math.max(size[0], size[2]) / 2, height: size[1] } : { kind: 'box', size }
-      // wood pieces: the real thickness of the SDK (2 x radius by the length along the axis) instead of the bounding box, which overstates leaning trunks, flared bases and curved pieces
-      let rotation: [number, number, number] | null = null
-      if (!v.sub && (v.radius ?? 0) > 0 && (v.length ?? 0) > 0 && (v.kind === 'trunk' || v.kind === 'branch' || v.kind === 'arm' || v.kind === 'stem')) {
-        const rr = Math.max(v.radius as number, 0.01)
-        const ll = Math.max(v.length as number, 0.02)
-        shape = v.kind === 'trunk' ? { kind: 'cylinder', radius: rr, height: ll } : { kind: 'box', size: [rr * 2, ll, rr * 2] }
-        if (v.axis) {
-          // the y axis of the shape along the axis of the piece (Euler XYZ: x = atan2(az, ay), z = -asin(ax))
-          const ax = v.axis
-          const tilt = Math.hypot(ax[0], ax[2])
-          if (tilt > 0.02 && ax[1] > -0.99) rotation = [Math.atan2(ax[2], ax[1]), 0, -Math.asin(Math.max(-1, Math.min(1, ax[0])))]
-        }
-      }
-      const tags: string[] = []
-      const p: Mutable<PartSpec> = { id: v.id, material, shape, position: c, tags }
-      if (rotation) p.rotation = rotation
-      p.fill = v.sub === 'spines' ? 0.02 : v.sub === 'flowers' ? 0.01 : v.kind === 'trunk' ? 0.8 : v.kind === 'branch' ? 0.1 : v.kind === 'arm' ? 0.12 : v.kind === 'pad' ? 0.3 : (FILL[material] ?? 0.5)
-      if (v.kind === 'fruit' || v.sub === 'wood') p.mass = 15
-      if (v.kind === 'trunk') {
-        p.grain = 'y'
-        tags.push('trunk')
-      }
-      if (v.kind === 'branch') tags.push('branch')
-      if (material === 'foliage' || v.sub === 'foliage') tags.push('leaf')
-      if (v.sub === 'flowers') tags.push('flower')
-      if (v.sub === 'spines') tags.push('thorns')
-      if (v.kind === 'fruit') tags.push('fruit')
-      if (v.kind === 'arm') tags.push('arm')
-      if (v.kind === 'pad') tags.push('pad')
-      if (v.kind === 'pot') {
-        // explicit hp: a terracotta pot breaks in 1 to 3 shots of 9 mm
-        p.mass = 2.4
-        p.hp = 25
-        tags.push('pot')
-      }
-      if (v.kind === 'soil') {
-        p.mass = 3.2
-        tags.push('soil')
-      }
-      if (def.kind === 'pot' && v.kind === 'stem' && !v.sub) p.mass = 0.4
-      if (def.kind === 'pot' && v.sub) p.mass = 0.05
-      // the root piece is fixed to the ground (a loose pot anchors nothing)
-      const isRoot = !v.parent && !v.sub && (v.kind === 'trunk' || v.kind === 'pad' || (v.kind === 'stem' && def.kind !== 'pot'))
-      if (isRoot && !def.movable) p.anchored = true
-      parts.push(p)
+    const offsets = new Map<number, number>()
+    for (const child of root.children) {
+      const meta = child.userData.veg as PieceMeta | undefined
+      if (meta && !offsets.has(meta.seg)) offsets.set(meta.seg, meta.dx)
     }
-
-    const joints: JointSpec[] = []
-    const seen = new Set<string>()
-    const add = (a: string | null, b: string, kind: JointSpec['kind'], extra?: Partial<JointSpec>): void => {
-      if (!a || !b || a === b || !byId[a] || !byId[b]) return
-      const id = `${a}~${b}`
-      if (seen.has(id)) return
-      seen.add(id)
-      joints.push({ id, a, b, kind, ...extra })
-    }
-    const firstOf = (seg: number, kind: string): string | null => {
-      for (const m of meshes) {
-        const v = m.userData.veg as PieceMeta
-        if (v.seg === seg && v.kind === kind && !v.sub) return v.id
-      }
-      return null
-    }
-    for (const m of meshes) {
-      const v = m.userData.veg as PieceMeta
-      if (v.sub) {
-        add(v.base, v.id, 'tie')
-        continue
-      }
-      if (v.kind === 'soil') {
-        add(v.parent, v.id, 'resting')
-        continue
-      }
-      if (v.parent) {
-        add(v.parent, v.id, 'stem', v.kind === 'arm' ? { strength: 60 } : undefined)
-        continue
-      }
-      if (v.kind === 'fruit') {
-        add(firstOf(v.seg, 'crown') || firstOf(v.seg, 'pad') || firstOf(v.seg, 'stem') || firstOf(v.seg, 'trunk'), v.id, 'stem')
-        continue
-      }
-      if (def.kind === 'pot' && v.kind === 'stem') add(firstOf(v.seg, 'soil'), v.id, 'tie')
-    }
-    // hedge: neighbouring sections held by their stems
-    const segments = def.segments ?? 1
-    if (segments > 1) for (let s = 0; s + 1 < segments; s++) add(`s${s}_stem`, `s${s + 1}_stem`, 'stem')
-    return { name: def.id, parts, joints, tags: ['plant'] }
+    const sections = Array.from({ length: def.segments ?? 1 }, (_, s): PlantSection => ({ plant: plantFor(def, s), offset: [offsets.get(s) ?? 0, 0, 0] }))
+    return plantDestructibleSpec(sections, { name: def.id, movable: !!def.movable })
   }
 
   // ---- the wind -----------------------------------------------------------------------------------------------------------------------------

@@ -7,6 +7,7 @@ import { en, ptBR } from '../src'
 import type * as THREE from 'three'
 import type { House, HouseBoxCollider, HouseFurnitureCollider } from '../src'
 import { houseOf, planOf } from './helpers/houses'
+import { plantSpeciesOf } from '../src/furniture/plant-spec'
 
 // The fourth slice: what the player does in the house (doors, lights, collision, prompts), the furniture map and the bridges that get their
 // packages injected (interactables, vegetation).
@@ -147,10 +148,11 @@ describe('level of detail by distance', () => {
 describe('the furniture map', () => {
   const plan = planOf('sobrado', 3)
 
-  it('has a builder for every type of item the plan places, except the stairs (their own module)', () => {
+  it('has a builder for every type of item the plan places, except the stairs (their own module) and the plants (species of the vegetation SDK)', () => {
     const { renderer } = houseOf(plan)
     const types = new Set<string>(plan.items.map((i) => i.type))
-    expect([...types].filter((t) => !renderer.types[t])).toEqual(['stairs'])
+    expect([...types].filter((t) => !renderer.types[t] && !plantSpeciesOf(t))).toEqual(['stairs'])
+    expect([...types].filter((t) => plantSpeciesOf(t) && renderer.types[t])).toEqual([])
     for (const entry of Object.values(renderer.types)) expect(typeof entry.f).toBe('function')
   })
 
@@ -176,9 +178,12 @@ describe('bridges that get their packages injected', () => {
     expect(warn).toHaveBeenCalledWith(en['warn.interactablesIncomplete'])
   })
 
-  it('draws no vegetation package without one, and the props keep their plants', () => {
+  it('plants the garden with the vegetation SDK even when no package is lent: the house never draws a plant of its own', () => {
     const { house } = houseOf(plan)
-    expect(house.vegetation).toBeNull()
+    expect(house.vegetation!.plants).toBeGreaterThan(5)
+    const meshes: string[] = []
+    house.group.traverse((o) => { if ((o as THREE.Mesh).isMesh && /plant|tree|shrub|palm|hedge/.test(o.name) && !o.name.startsWith('veg/')) meshes.push(o.name) })
+    expect(meshes).toEqual([])
   })
 
   it('plants the garden with the vegetation package it is given, one merged object per group', () => {

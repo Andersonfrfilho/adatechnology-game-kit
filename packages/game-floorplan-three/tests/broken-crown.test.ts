@@ -13,9 +13,9 @@ const STEP = 1 / 60
 const catalog = defaultFurnitureCatalog()
 
 /** The tree laid in a world of its own, its crown (every foliage blob) broken, and what of it is left still and held by nothing some seconds later. */
-function crownBroken(type: string): { floating: string[]; hanging: string[]; crown: number } {
-  // as the furniture room lays it (`furnitureItems`): without the chairs a table draws around it
-  const made = furnitureSpec(THREE, type, { catalog, document: fakeDocument, options: { chairs: false } })
+function crownBroken(type: string, seed: number): { floating: string[]; hanging: string[]; crown: number } {
+  // as the furniture room lays it (`furnitureItems`): a species of the vegetation SDK, picked by the seed
+  const made = furnitureSpec(THREE, type, { catalog, document: fakeDocument, seed })
   const scene = new THREE.Scene()
   const world = createDestruction()
   const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })
@@ -32,7 +32,7 @@ function crownBroken(type: string): { floating: string[]; hanging: string[]; cro
     }
   }
   run(1)
-  const crown = made.spec.parts.filter((part) => part.id.startsWith('plant_'))
+  const crown = made.spec.parts.filter((part) => part.tags?.includes('leaf'))
   for (const part of crown) {
     const at: [number, number, number] = [part.position?.[0] ?? 0, part.position?.[1] ?? 0, part.position?.[2] ?? 0]
     for (let i = 0; i < 12; i++) {
@@ -42,22 +42,25 @@ function crownBroken(type: string): { floating: string[]; hanging: string[]; cro
     }
   }
   run(6)
-  // the fruit that hung on the crown: still a part of the standing tree, with no blob of the crown left to hang on
-  const fruit = made.spec.parts.filter((part) => part.id.startsWith('plain_'))
-  const hanging = fruit.filter((part) => {
-    const state = world.part(id, part.id)
-    // a fruit that came off is a piece of its own (no longer a part of the tree), or fell with its group
-    return state !== null && state !== undefined && (state.status === 'intact' || state.status === 'damaged') && (part.position?.[1] ?? 0) > 0.3
-  })
+  // the fruit that hung among the leaves: still a part of the standing tree with no stalk left to hang on (a fruit hangs by its stalk, `<fruit>_wood`)
+  const fruit = made.spec.parts.filter((part) => part.tags?.includes('fruit'))
+  const standing = (partId: string): boolean => {
+    const state = world.part(id, partId)
+    return state !== null && state !== undefined && (state.status === 'intact' || state.status === 'damaged')
+  }
+  // what a fruit is held by: the parts it is jointed to (its stalk, the twig or the trunk it grows on), and what those are jointed to in turn but the crown
+  const partners = (partId: string): string[] => (made.spec.joints ?? []).flatMap((joint) => (joint.a === partId ? [joint.b] : joint.b === partId ? [joint.a] : []))
+  const crownIds = new Set(crown.map((part) => part.id))
+  const heldByWood = (partId: string): boolean => partners(partId).some((other) => !crownIds.has(other) && standing(other) && (other === `${partId}_wood` ? partners(other).some((next) => next !== partId && !crownIds.has(next) && standing(next)) : true))
+  const hanging = fruit.filter((part) => standing(part.id) && (part.position?.[1] ?? 0) > 0.3 && !heldByWood(part.id))
   return { floating: floatingObjects(world, renderer, scene), hanging: hanging.map((part) => part.id), crown: crown.length }
 }
 
 describe('a tree whose crown is blown away drops the fruit that hung on it (CLAUDE.md §12: nothing broken is left in the air)', () => {
-  for (const type of ['fruit_tree']) {
-    it(`${type}: no fruit is left in the tree once the whole crown is gone, and nothing of it floats`, () => {
-      const { floating, hanging, crown } = crownBroken(type)
-      // the crown is part of the tree in the room too: dropping a table's chairs (each in a frame of its own) dropped the blobs of the crown, drawn each in its own
-      // turned frame, and the fruit hung on the branches 1 m under them, where no blast could take it off
+  // every species the house plants for a fruit tree (mango, avocado, lemon, jabuticaba: one per seed)
+  for (const seed of [0, 1, 2, 3]) {
+    it(`fruit_tree #${seed}: no fruit is left in the air once the whole crown is gone, and nothing of it floats`, () => {
+      const { floating, hanging, crown } = crownBroken('fruit_tree', seed)
       expect(crown).toBeGreaterThan(0)
       expect(hanging).toEqual([])
       expect(floating).toEqual([])

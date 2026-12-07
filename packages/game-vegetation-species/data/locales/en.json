@@ -298,5 +298,9 @@
   "myrtle": {
     "name": "Myrtle",
     "description": "A small evergreen tree with white flowers, kept low."
+  },
+  "hanging_fern": {
+    "name": "Hanging fern",
+    "description": "Boston fern in a cachepot hung from the ceiling by cords."
   }
 }

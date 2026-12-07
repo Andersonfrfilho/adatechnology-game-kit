@@ -116,21 +116,6 @@
       "triangles": 48,
       "materials": 2
     },
-    "props3d/floor_plant": {
-      "draws": 4,
-      "triangles": 188,
-      "materials": 2
-    },
-    "props3d/table_plant": {
-      "draws": 4,
-      "triangles": 124,
-      "materials": 2
-    },
-    "props3d/hanging_plant": {
-      "draws": 8,
-      "triangles": 188,
-      "materials": 4
-    },
     "props3d/tv_stand": {
       "draws": 8,
       "triangles": 204,
@@ -230,16 +215,6 @@
       "draws": 6,
       "triangles": 3700,
       "materials": 3
-    },
-    "props3d/fruit_tree": {
-      "draws": 6,
-      "triangles": 3600,
-      "materials": 3
-    },
-    "props3d/palm_tree": {
-      "draws": 4,
-      "triangles": 1016,
-      "materials": 2
     },
     "props3d/pergola": {
       "draws": 4,

@@ -17,6 +17,7 @@
 //   ?ui=0               hide the panels
 //   ?combo=1            start with the punch combo on (N toggles it: jab, cross, hook, uppercut)
 //   ?cam=third          start in third person (V toggles 1st/3rd person at any time; the player's body is in the room)
+//   ?third=1.2,0.45,1.7 the over-the-shoulder view of third person: distance behind, shoulder, height (the room's `thirdPerson`; default the team game's)
 //   ?bodySlots=hip,back where the body puts a weapon away to free the hands (default hip and the long gun's own sling, which every list but the empty one
 //                       gets: a rifle hangs on it and H brings it back; back takes the axes and long tools; ?bodySlots= none: the weapon drops)
 //   ?arena=40           half size of the arena in metres (default 14): the houses area needs room for a whole lot
@@ -145,6 +146,7 @@ const room = explainingBootErrors(locale, () => createTestRoom({
   // the first-person view draws arms of its own with the tool in the hands (the viewmodel), over the world with the lens of the tool; the body keeps its arms in third person
   firstPersonArms: createFirstPersonArms(THREE, { rig: { elbowView: [null, null] }, hideWhenIdle: true, clips: defaultCharacterClips().firstPersonClips }),
   strikeComboOn: params.get('combo') === '1',
+  ...(params.has('third') ? { thirdPerson: (([back, side, up]) => ({ back, side, up }))((params.get('third') ?? '').split(',').map(Number)) } : {}),
   ...(params.has('bodySlots') ? { bodySlots: (params.get('bodySlots') ?? '').split(',').filter(Boolean) } : {}),
   // the default page has every ground to try, in lots before the wall; a page that asked for something in particular has the plain floor its tests expect
   ...(deferred && !params.get('area') && !items && !params.get('scenario') && !params.get('scene') ? { ground: terrainLotsGround(locale) } : {}),

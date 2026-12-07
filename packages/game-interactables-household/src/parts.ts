@@ -283,7 +283,7 @@ export function plugged(
   kind: 'lamp' | 'appliance' | 'screen' | 'pump' | 'heater',
   watts: number,
   plug: Vec3,
-  o: { on?: boolean; part?: string; channels?: number; fixture?: string; display?: import('@adatechnology/game-interactables').DeviceSpec['display'] } = {},
+  o: Pick<import('@adatechnology/game-interactables').DeviceSpec, 'on' | 'part' | 'channels' | 'fixture' | 'display' | 'turns' | 'hum'> = {},
 ): void {
   const dev: import('@adatechnology/game-interactables').DeviceSpec = { id, kind, watts, socket: 'auto', plug }
   if (o.on) dev.on = true
@@ -291,6 +291,8 @@ export function plugged(
   if (o.channels) dev.channels = o.channels
   if (o.fixture) dev.fixture = o.fixture
   if (o.display) dev.display = o.display
+  if (o.turns) dev.turns = { ...o.turns }
+  if (o.hum) dev.hum = o.hum
   c.add('devices', dev)
   const floor = c.y0 + 0.01
   c.add('wires', {

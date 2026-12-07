@@ -121,7 +121,8 @@
       "conductive"
     ],
     "compressive": 1500000,
-    "failureMPa": 150
+    "failureMPa": 150,
+    "failureGPa": 100
   },
   {
     "id": "aluminium",
@@ -406,6 +407,7 @@
       }
     },
     "failureMPa": 25,
+    "failureGPa": 3,
     "elastic": {
       "alongGPa": 3.0,
       "shearGPa": 0.8
@@ -446,6 +448,7 @@
     ],
     "compressive": 100000,
     "failureMPa": 45,
+    "failureGPa": 70,
     "elastic": {
       "alongGPa": 70,
       "shearGPa": 29
@@ -485,6 +488,7 @@
       "shelter": 3
     },
     "failureMPa": 120,
+    "failureGPa": 70,
     "elastic": {
       "alongGPa": 70,
       "shearGPa": 29
@@ -519,7 +523,8 @@
       "brittle"
     ],
     "compressive": 150000,
-    "failureMPa": 40
+    "failureMPa": 40,
+    "failureGPa": 70
   },
   {
     "id": "concrete",

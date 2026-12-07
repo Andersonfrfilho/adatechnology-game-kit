@@ -354,6 +354,8 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
       }
     }
     if (best) splitOf.set(piece.objectId, best)
+    // a part that came away is no longer under what the object holds: what rested on it goes now, before the rest of the object moves on with the stack
+    if (best) contentsRelease(best.so.objectId)
     handTake.arrived(piece)
   })
   // a module let an object go for good (a house replaced) and the renderer took its pieces out of the world: the room forgets them too
@@ -3036,7 +3038,15 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     holding: () => heldPiece !== null && !heldHands.busy,
     useHeld: (clip) => useItem(clip),
   })
-  const contentsRelease = createContentsRelease({ THREE, rootOf: (objectId) => entries.get(objectId)?.so.root, boxesOf: (objectId) => renderer.shownBoxes(objectId), itemIdOf: (item) => catalogItemOf(item)?.id, spawn: (itemId, position) => void spawn(itemId, position) })
+  const contentsRelease = createContentsRelease({
+    THREE,
+    rootOf: (objectId) => entries.get(objectId)?.so.root,
+    boxesOf: (objectId) => renderer.shownBoxes(objectId),
+    // a part that broke, melted, burnt away or fell with its group carries nothing; one that came away as a piece of its own is no part of the object any more
+    standingPartsOf: (objectId) => new Set((world.state(objectId)?.parts ?? []).filter((part) => part.status === 'intact' || part.status === 'damaged').map((part) => part.id)),
+    itemIdOf: (item) => catalogItemOf(item)?.id,
+    spawn: (itemId, position, rotationY) => void spawn(itemId, position, rotationY),
+  })
   const grabPiece = (objectId: string, piece: Piece, point: Vec3, hands?: CarryHands): boolean => {
     const kg = piece.mass
     const toolWeapon = entryOf(objectId)?.item?.weapon
@@ -3860,6 +3870,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   // the same entry, after the world's step: what reads the room's own objects
   kit.frame.afterWorld((dt) => {
     updateImpacts()
+    // a piece that moves can tip over with no break: what stood on its shelves falls out once it is turned past the tilt a shelf holds
+    for (const e of entries.values()) if (e.piece && !e.piece.sleeping) contentsRelease(e.so.objectId)
     updateWater(dt)
     rockPlayer(dt)
     updateLoads(dt)

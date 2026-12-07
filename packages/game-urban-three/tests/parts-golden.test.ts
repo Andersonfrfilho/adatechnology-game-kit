@@ -15,7 +15,7 @@ const events = golden.events as unknown as Event[]
 
 const round = (list: readonly (readonly unknown[])[]): unknown[][] => list.map((entry) => entry.map((value) => (typeof value === 'number' ? Math.round(value * 1e4) / 1e4 : value)))
 
-/** The 34 cases of the capture (tools/golden/captures/urban-parts.js), each on a fresh builder with the page's rng(7) and a light budget of 99. */
+/** The cases of the capture, less its two trees (tools/golden/captures/urban-parts.js), each on a fresh builder with the page's rng(7) and a light budget of 99. */
 // The team's page draws every part where its builder puts it; `standOut: false` keeps this port identical to it (the 2 mm of CLAUDE.md §13 are checked by exact-golden and z-fighting).
 const kit = createUrban()
 const pole = (id: string, b: UrbanBuilder, o: Parameters<ReturnType<typeof kit.poles.get>['build']>[1]): void => kit.poles.get(id).build(b, o)
@@ -57,8 +57,6 @@ const CASES: Record<string, (b: UrbanBuilder) => void> = {
   fence: (b) => kit.props.fence(b, 0, 0, 9, 4, 1.2, 0x5a4630),
   fence_default_colour: (b) => kit.props.fence(b, -3, 2, 3, 2, 0.9),
   tent: (b) => kit.props.tent(b, 2, 3, 0.4, 6, 8),
-  pine: (b) => kit.props.pine(b, 1, 2, 1.4),
-  tree: (b) => kit.props.tree(b, 1, 2, 1.2),
   container: (b) => kit.props.container(b, 3, 0, 4, 0.2, 0x8a3a2a),
   watchtower_plain: (b) => kit.props.watchtower(b, 0, 0, false),
   watchtower_searchlight: (b) => kit.props.watchtower(b, 2, -3, true),
@@ -109,11 +107,14 @@ const itemRows = (items: readonly { x: number; y: number; z: number; width: numb
   items.map((i) => [i.x, i.y, i.z, i.width, i.height, i.depth, i.color, i.rx, i.ry, i.rz])
 const windowRows = (windows: readonly { x: number; y: number; z: number; ry: number; width: number; height: number }[]) => windows.map((w) => [w.x, w.y, w.z, w.ry, w.width, w.height])
 
+/** The page's cone pine and ball tree: the kit plants species of the vegetation SDK instead and draws no tree of its own (owner, 2026-12-07). */
+const TREES_OF_THE_PAGE: readonly string[] = ['pine', 'tree']
+
 describe('the urban parts against the Galeria do Vale Cinzento', () => {
   const urban = createUrbanThree(THREE, { document: fakeDocument, standOut: false })
 
-  it('covers every case the capture recorded', () => {
-    expect(Object.keys(CASES).sort()).toEqual(Object.keys(golden.scenes).sort())
+  it('covers every case the capture recorded, but the trees the kit no longer draws', () => {
+    expect(Object.keys(CASES).sort()).toEqual(Object.keys(golden.scenes).filter((label) => !TREES_OF_THE_PAGE.includes(label)).sort())
   })
 
   for (const [label, run] of Object.entries(CASES)) {

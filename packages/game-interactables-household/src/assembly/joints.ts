@@ -17,6 +17,15 @@ export interface AssembledJoint {
   a: string
   b: string
   kind: JointKind
+  /** `a` hangs from `b` only while `b` stands (`JointSpec.tears`): a fitting on the body it is fixed to. */
+  tears?: true
+}
+
+/** The joint of two touching body pieces: a fitting is always `a` and hangs from the other (`JointSpec.tears`), never holding it up. */
+function bodyJoint(a: BodyPiece, b: BodyPiece, kind: JointKind): AssembledJoint {
+  if (a.fitting === b.fitting) return { a: a.id, b: b.id, kind }
+  const [hanging, host] = a.fitting ? [a, b] : [b, a]
+  return { a: hanging.id, b: host.id, kind, tears: true }
 }
 
 interface JointsParams {
@@ -70,7 +79,7 @@ export function jointsOf({ spec, pieces, movers, statics }: JointsParams): Assem
     degree.set(e.a.id, (degree.get(e.a.id) ?? 0) + 1)
     degree.set(e.b.id, (degree.get(e.b.id) ?? 0) + 1)
     groups.join(e.a.id, e.b.id)
-    joints.push({ a: e.a.id, b: e.b.id, kind: kindOf(e.a, e.b) })
+    joints.push(bodyJoint(e.a, e.b, kindOf(e.a, e.b)))
   }
   joints.push(...bridgesOf(pieces, groups, kindOf))
   for (const m of movers) {
@@ -93,7 +102,7 @@ function bridgesOf(pieces: readonly BodyPiece[], groups: ReturnType<typeof creat
       }
     if (!best) break
     groups.join(best.a.id, best.b.id)
-    bridges.push({ a: best.a.id, b: best.b.id, kind: kindOf(best.a, best.b) })
+    bridges.push(bodyJoint(best.a, best.b, kindOf(best.a, best.b)))
   }
   return bridges
 }

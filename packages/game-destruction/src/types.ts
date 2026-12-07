@@ -253,6 +253,13 @@ export interface MaterialDef {
    */
   failureMPa?: number
   /**
+   * Modulus of elasticity in GPa of a plate of the material failing under a blast: how far it bends at its failure stress, at most its thickness (`failureWork`); without it the plate
+   * bends through its thickness. Grey cast iron 100 (ASTM A48 class 20 to 30: 69 to 117), vitreous china 70 (porcelain 67 to 150), glass 70, MDF 3 (EN 622-5 1.9 to 2.7, North
+   * American mills 2.7 to 3.5). Masonry has none: elastic flexure is not how a wall holds, and with it a grenade breaks brick panels from 10 m. Its own field, not `elastic`: that one
+   * also makes a frame of the material flex (`assemblyFlex`).
+   */
+  failureGPa?: number
+  /**
    * Load a structural part of this material carries per square metre of cross-section, in kg (game-tuned: concrete 444 000, brick 40 000,
    * softwood 100 000, steel 2 000 000). Default 20 000. See `PartSpec.structure`.
    */

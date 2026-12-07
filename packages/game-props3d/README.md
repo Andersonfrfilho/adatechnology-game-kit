@@ -113,13 +113,14 @@ items without collision (wall, ceiling, floor and decals). Groups:
 
 - **ceiling**: `ceiling_light`, `pendant`, `track_spot`, `chandelier`
 - **wall**: `wall_ac`, `picture_small`, `picture_large`, `mirror`, `curtain`, `blinds`, `flat_tv`
-- **plants**: `floor_plant`, `table_plant`, `hanging_plant`
 - **furniture**: `tv_stand`, `breakfast_bar`, `sofa_l`, `double_bed_modern`, `home_office`, `closet`, `vanity`
 - **floor** (no collision): `lawn`, `tile_floor`, `concrete`, `deck_floor`, `dirt`
-- **yard**: `ac_condenser`, `gourmet_counter`, `sauna`, `soaking_tub`, `pool`, `deck`, `sun_lounger`, `garden_bed`, `fruit_tree`, `palm_tree`,
-  `pergola`, `slide`, `swing`, `bbq_simple`
+- **yard**: `ac_condenser`, `gourmet_counter`, `sauna`, `soaking_tub`, `pool`, `deck`, `sun_lounger`, `garden_bed` (the wooden box and its soil),
+  `pergola` (its wooden frame), `slide`, `swing`, `bbq_simple`
 - **house_state**: `window_boards`, `barricade`, `sandbags`, `barbed_wire`, `razor_wire`, `water_bottle_crates`, `canned_food`, `water_jug`,
   `floor_mattress`, `lantern`, `candles`, `open_suitcases`, `clothes_on_floor`, `fallen_chair`, `blood_stains`, `open_door`
+
+There are no plants here: every plant, tree and leaf comes from the vegetation SDK (`game-vegetation-species` drawn by `game-vegetation-three`).
 
 ## Atlases
 

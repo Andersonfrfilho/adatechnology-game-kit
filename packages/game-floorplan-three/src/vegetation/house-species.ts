@@ -1,3 +1,12 @@
+import { buildLot, generate, scatter } from '@adatechnology/game-vegetation'
+import { createLotObject, createVegetationMaterials } from '@adatechnology/game-vegetation/three'
+import { toSpec } from '@adatechnology/game-vegetation-species'
+
+import type { VegetationLibs } from '../kernel-types-systems.js'
+
+/** The vegetation SDK the house draws its plants with, unless a game hands its own species pack (`cfg.vegetation`). */
+export const HOUSE_VEGETATION: VegetationLibs = { G: { buildLot, generate, scatter, createLotObject, createVegetationMaterials }, S: { toSpec: (species: string) => toSpec(species) } }
+
 // The species of game-vegetation-species a house draws for each plant of its plan: the one table the house's vegetation and the catalogue of the house
 // (`houseCatalogueCases`) read, so a plant type added here reaches both.
 
@@ -17,7 +26,7 @@ export function houseVegetationMaps(): HouseVegetationMaps {
   const VEG_MAP: Record<string, string[]> = {
     tree_small: ['guava_tree', 'lemon_tree', 'pitanga_bush_tree'], tree_large: ['mango_tree', 'oak_like'], fruit_tree: ['mango_tree', 'avocado_tree', 'lemon_tree', 'jabuticaba_tree'], palm_tree: ['coconut_palm'],
     shrub: ['generic_round_shrub'], flowering_shrub: ['hibiscus_shrub', 'azalea', 'croton'], floor_plant_tall: VEG_POT, floor_plant: VEG_POT, outdoor_pot: VEG_POT, floor_plant_low: ['potted_succulents', 'potted_cactus'], table_plant: ['potted_succulents', 'potted_cactus'],
-    clump: ['lawn_tuft'], banana_plant: ['banana_with_bunch'], ipe_tree: ['yellow_ipe', 'pink_ipe'], climber: ['bougainvillea_vine', 'ivy'], hedge: ['boxwood_hedge', 'ixora_hedge'],
+    plant_tall: VEG_POT, plant_short: ['potted_fern', 'potted_succulents'], hanging_plant: ['hanging_fern'], tuft: ['lawn_tuft'], clump: ['lawn_tuft'], banana_plant: ['banana_with_bunch'], ipe_tree: ['yellow_ipe', 'pink_ipe'], climber: ['bougainvillea_vine', 'ivy'], hedge: ['boxwood_hedge', 'ixora_hedge'],
   };
   for (const k of Object.keys(VEG_CACTUS)) VEG_MAP[k] = [VEG_CACTUS[k] as string];
   const VEG_PLANTER: Record<string, string[]> = { planter_bed: ['rose_bush_red', 'rose_bush_pink', 'rose_bush_white', 'marigold', 'periwinkle_pink', 'periwinkle_white', 'daisy'], planter_bed_small: ['rose_bush_red', 'marigold', 'periwinkle_pink', 'daisy'], garden_bed: ['lawn_tuft', 'wild_flowers'] };

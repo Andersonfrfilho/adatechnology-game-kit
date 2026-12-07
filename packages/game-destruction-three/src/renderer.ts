@@ -3,6 +3,7 @@ import type { AssemblyFlex, Crack, DamageType, DebrisKind, DestructionEvent, Fra
 import { breakSoundKeys, impactSoundKeys, ricochetSoundKeys } from './audio/impact-keys'
 import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID, blastShove, drainDetached, warnOnce } from '@adatechnology/game-contracts'
 import { worldAirSolids } from './air-solids'
+import { TEAR_RIM_SHADE } from './cloth-tear'
 import { createVfx, effectForEvent, EVENT_EFFECTS_MAP } from '@adatechnology/game-vfx'
 import type { GameEvent } from '@adatechnology/game-vfx'
 import type { VfxWorld } from '@adatechnology/game-vfx'
@@ -17,7 +18,7 @@ import { FragmentSystem } from './fragments'
 import type { MovingSolid } from './fragments'
 import { GroundSpots } from './ground'
 import type { Bound, HostVis, MeshVis, PartBox, PartVis, PieceBody, PieceRound } from './internal'
-import { isTurned } from './internal'
+import { boxCorners, isTurned } from './internal'
 import { drawnSolidsOf } from './drawn-solids'
 import { brokenPieces, chipOff, piecesFor, type StruckPiece } from './debris-strike'
 import { cutPlateMesh, uncutPlate, type PlateCut, type TakenPiece } from './plate-cut'
@@ -43,7 +44,7 @@ import { HingeBars } from './hinge-bars'
 import { partHintOf, specFrameInverse } from './spec'
 import { surfaceOf } from './friction'
 import { kitOriginOf, markKitOrigin } from '@adatechnology/game-contracts'
-import { debrisColor, debrisLook, fragmentTone } from '@adatechnology/game-destruction'
+import { debrisColor, debrisLook, fragmentTone, TEAR_CALIBERS } from '@adatechnology/game-destruction'
 import { familyPlay, HitPoints } from './debris-events'
 import type { FamilyPlay } from './debris-events'
 import type { DeferredQueue, WarmUpProbes } from '@adatechnology/game-contracts'
@@ -86,13 +87,24 @@ const CRATER_MIN_RADIUS = 0.012
 const CRATER_LIGHTEN = 0.12
 const WOOD_RIM = 1.5
 /**
- * A round through sheet metal (an appliance's shell, a car's body) bends the edge of its hole in and knocks the paint off round it: bare steel shows in a ring a little
- * wider than the hole, the bright dent of the metal family (`DebrisMark` 'dent'). Radius per hole diameter, its least (m), and the colour of bare steel where the
- * material gives none of its own (`visual.innerColor`).
+ * A round through sheet metal (an appliance's shell, a car's body) tears its hole into petals bent in, wipes the lip black and knocks the paint off round it in chips
+ * (`sheet-puncture.ts`, the metal family's `DebrisMark` 'dent'). The hole per round's diameter (its petals tear a little past the round) and its least radius (m), and
+ * the colour of bare steel where the material gives none of its own (`visual.innerColor`).
  */
-const METAL_RIM = 1.6
-const METAL_RIM_MIN = 0.005
+const METAL_HOLE = 1.25
+const METAL_HOLE_MIN = 0.002
 const BARE_STEEL = 0xc4c8cc
+/**
+ * On paint as light as bare steel (a white appliance) the bare ring would not show: the bowl the round pushes in faces away from the light, so its bare metal is drawn
+ * shaded this much. Least luminance step (0..1) between the paint and its bare ring.
+ */
+const METAL_RIM_CONTRAST = 0.2
+const DENT_SHADE = 0.62
+/**
+ * Metres behind a torn cloth part within which what it covers shows in the tear (the padding of a cushion cover, the mattress under a sheet): a cover lies on what it
+ * covers; past this the round only crossed air, and the tear shows the dark inside.
+ */
+const COVER_BACKING_REACH = 0.1
 
 type Ev<T extends DestructionEvent['type']> = Extract<DestructionEvent, { type: T }>
 
@@ -147,6 +159,12 @@ const SURFACE_INSIDE = 0.001
 const SURFACE_STEP = 0.15
 /** The least (m) a corner of a loose piece must move in an update for the debris to see it move: less is the engine's jitter of a piece at rest. */
 const MOVER_MIN_MOVE = 0.001
+/**
+ * A loose piece carries the debris on it only as far as its own motion took it in the update: its speed (the larger of the update's start and end, so a landing that stopped it
+ * still counts), its turn times its reach, twice over, plus this (m). A piece put somewhere (back over the ground by the engine's net, lifted out of what it was made in) jumped
+ * there: what lay on it is not thrown with it (a crown put back 6.8 m up flung its splinters 9 km).
+ */
+const MOVER_JUMP_SLACK = 0.05
 /** Rays a moving piece's sweep casts at most to get past what else is on the way to its own parts. */
 const MOVER_RAYS = 4
 const STATIC_SPAN = 3
@@ -722,6 +740,8 @@ class Renderer implements DestructionRenderer {
   private readonly sweepDirection: Vec3 = [0, 0, 0]
   private readonly sweepHit: RayHitInto = { object: '', part: '', point: [0, 0, 0], normal: [0, 0, 0], distance: 0, terrain: false }
   private readonly movers = new WeakMap<Bound, MovingSolid & { box: number[]; delta: number[] }>()
+  /** Each moving piece's speed (m/s) and turn (rad/s) when the movers were last read: what its move in this update can be judged by (`MOVER_JUMP_SLACK`). */
+  private readonly moverMotion = new WeakMap<Bound, { speed: number; turn: number }>()
   private readonly moverFrom: THREE_NS.Matrix4
   private readonly moverTo: THREE_NS.Matrix4
   private readonly moverBox: THREE_NS.Box3
@@ -1564,7 +1584,7 @@ class Renderer implements DestructionRenderer {
     this.measureCost()
     this.updateFading(dt)
     // the scraps ask the world what is under and in front of them: it has the pieces where they are now, and the scraps learn which moved since it last had them
-    this.collectMovers()
+    this.collectMovers(dt)
     this.syncTransforms()
     this.fragments.update(dt)
     // what goes on at a part (fire, leaks, trickling grit) reads where the part is after the bodies moved this frame, not a frame behind
@@ -2063,7 +2083,8 @@ class Renderer implements DestructionRenderer {
     if (!b) return false
     for (const pv of b.parts.values()) {
       if (pv.gone !== 'none') continue
-      if (pv.meshes.some((mv) => mv.loose || !this.visuals.shown(mv) || this.visuals.drawnElsewhere(mv))) return true
+      // a passable mesh (leaves, water) is hit by rays but is no body: the bodies are not all a ray can hit
+      if (pv.meshes.some((mv) => mv.loose || !this.visuals.shown(mv) || this.visuals.drawnElsewhere(mv) || isPassable(mv.mesh))) return true
     }
     return false
   }
@@ -2600,10 +2621,52 @@ class Renderer implements DestructionRenderer {
     const drawnHere = (mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(pv.id) === true
     const core = look.mark === 'crater' && !def?.hits?.ballistic?.crater && !drawnHere ? def?.visual?.innerColor : undefined
     if (core !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(CRATER_MIN_RADIUS, diameter * CRATER_RADIUS), lighten(core, CRATER_LIGHTEN))
-    // sheet metal shows bare bright steel round the hole, where the paint came off the bent edge
-    if (look.mark === 'dent') this.visuals.addSpall(mv, wp, normal, Math.max(METAL_RIM_MIN, diameter * METAL_RIM), def?.visual?.innerColor ?? BARE_STEEL)
-    // a round through what tears (cloth, foam, paper) leaves a small ragged hole, not a punched disc
-    this.visuals.addHole(mv, wp, normal, diameter, def?.fracture === 'tear' ? hashNumbers(time, point[0], point[1], point[2]) : undefined)
+    // sheet metal tears into petals bent in round the round, wiped black on the lip, with bare metal out to where the paint chipped off
+    if (look.mark === 'dent') {
+      const seed = hashNumbers(time, point[0], point[1], point[2], diameter * 1e4)
+      this.visuals.addPuncture(mv, wp, normal, { radius: Math.max(METAL_HOLE_MIN, diameter * 0.5 * METAL_HOLE), paint: this.partColor(pv, def) ?? fallbackColor(def), bare: this.metalRim(pv, def), seed })
+      return
+    }
+    // a round through what tears (cloth, foam, paper) tears it: the frayed rim a little wider than the round and what lies behind showing in it, as a coat that tears
+    // does (`onSpall`), whether the cloth is a coat of the part or the part itself (a cover drawn as its own part); a coat that tears tears in its own `spall` event
+    const tears = def?.fracture === 'tear'
+    if (tears && !this.world.layers(pv.home, pv.id).some((layer) => this.world.materials.get(layer.material)?.fracture === 'tear')) {
+      const cloth = this.partColor(pv, def) ?? fallbackColor(def)
+      const core = def?.visual?.innerColor ?? this.coverBacking(pv, point, normal) ?? shadeHex(cloth, TEAR_RIM_SHADE * TEAR_RIM_SHADE)
+      this.visuals.addTear(mv, wp, normal, { radius: diameter * TEAR_CALIBERS, cloth, core, seed: hashNumbers(time, point[0], point[1], point[2], diameter * 1e4) })
+    }
+    // the round's own small ragged hole in the middle of it, not a punched disc
+    this.visuals.addHole(mv, wp, normal, diameter, tears ? hashNumbers(time, point[0], point[1], point[2]) : undefined)
+  }
+
+  /** The bare metal round a hole in sheet metal: as it is, or shaded where the paint is as light as it (the bowl of the dent faces away from the light). */
+  private metalRim(pv: PartVis, def: MaterialDef | undefined): number {
+    const bare = def?.visual?.innerColor ?? BARE_STEEL
+    const paint = this.partColor(pv, def)
+    if (paint === null) return bare
+    return Math.abs(hexLuminance(bare) - hexLuminance(paint)) < METAL_RIM_CONTRAST ? shadeHex(bare, DENT_SHADE) : bare
+  }
+
+  /** The colour of what a torn cloth part covers, behind `point` (world) on the face of `normal`: the next part of the same object within `COVER_BACKING_REACH`, else null. */
+  private coverBacking(pv: PartVis, point: Vec3, normal: THREE_NS.Vector3): number | null {
+    if (typeof this.world.raycast !== 'function') return null
+    const d: Vec3 = [-normal.x, -normal.y, -normal.z]
+    let from: Vec3 = point
+    let left = COVER_BACKING_REACH
+    // the ray starts inside the cloth part itself: step through it to what lies behind
+    for (let step = 0; step < 4 && left > 0; step++) {
+      const hit = this.world.raycast(from, d, left)
+      if (!hit || hit.object !== pv.home) return null
+      if (hit.part !== pv.id) {
+        const behind = this.partVis(hit.object, hit.part)
+        const def = behind ? this.world.materials.get(behind.material) : undefined
+        return def?.visual?.innerColor ?? (behind ? this.partColor(behind, def) : null)
+      }
+      const advance = Math.max(hit.distance, 0) + 0.001
+      from = [from[0] + d[0] * advance, from[1] + d[1] * advance, from[2] + d[2] * advance]
+      left -= advance
+    }
+    return null
   }
 
   private onCrack(ev: Ev<'crack'>): void {
@@ -3940,13 +4003,17 @@ class Renderer implements DestructionRenderer {
    * The loose pieces that moved since the world was last told where they are (`FragmentSystemOptions.movers`), read before it is told: each with the box it took then and
    * takes now, its move, and a ray through its own parts.
    */
-  private collectMovers(): void {
+  private collectMovers(dt: number): void {
     const out = this.moving
     out.length = 0
     for (const b of this.bounds.values()) {
       const piece = b.piece
       const was = b.lastWorld
-      if (!piece || piece.sleeping || !b.sync || !was || !this.world.has(b.id)) continue
+      if (!piece) continue
+      const motion = { speed: Math.hypot(...piece.velocity), turn: Math.hypot(...piece.angularVelocity) }
+      const lastMotion = this.moverMotion.get(b) ?? motion
+      this.moverMotion.set(b, motion)
+      if (piece.sleeping || !b.sync || !was || !this.world.has(b.id)) continue
       b.root.updateWorldMatrix(true, false)
       const now = b.root.matrixWorld.elements
       let same = true
@@ -3966,7 +4033,11 @@ class Renderer implements DestructionRenderer {
       this.drawnBoxOf(b.root, this.moverBox)
       const back = this.moverFrom.fromArray(solid.delta).invert()
       // a piece the engine keeps awake but that moves no corner of what it draws by a millimetre carries nothing and comes at nothing: the debris on it sleeps
-      if (this.farthestCorner(back) < MOVER_MIN_MOVE) continue
+      const move = this.farthestCorner(back)
+      if (move < MOVER_MIN_MOVE) continue
+      const reach = Math.hypot(...piece.halfExtents)
+      const could = (Math.max(motion.speed, lastMotion.speed) + Math.max(motion.turn, lastMotion.turn) * reach) * dt * 2 + MOVER_JUMP_SLACK
+      if (move > could) continue
       this.growBox(box)
       this.growBox(box, back)
       out.push(solid)
@@ -4122,18 +4193,29 @@ class Renderer implements DestructionRenderer {
     const [cx, cy, cz] = body.localCenter
     const points: Vec3[] = []
     const boxes: PartBox[] = []
-    for (const mv of meshes) {
+    // bodies go through a passable mesh (a crown of leaves): a piece that has anything else stands and is met by that; one that is all leaves keeps its box. A passable
+    // mesh that declares its solids (a crown's clump cores) lies on them: a crown that broke off with a fruit rests on its leaves, not rocking on the fruit
+    const solid = meshes.filter((mv) => !isPassable(mv.mesh) || (builtSolidsOf(mv.mesh)?.length ?? 0) > 0)
+    const held = solid.length > 0 ? solid : meshes
+    for (const mv of held) {
       mv.mesh.updateWorldMatrix(true, false)
       this.visuals.localBox(mv, lb)
       if (lb.isEmpty()) continue
       m4.multiplyMatrices(inv, mv.mesh.matrixWorld)
+      const first = boxes.length
       this.partBoxesOf(mv, { lb, m4, from: [cx, cy, cz], fitWhole }, boxes)
+      // leaves held by their solids touch the ground by those, not by the corners of the leaves
+      if (isPassable(mv.mesh) && held === solid) {
+        for (const box of boxes.slice(first)) points.push(...boxCorners(box))
+        continue
+      }
       lb.applyMatrix4(m4)
       for (let i = 0; i < 8; i++) points.push([(i & 1 ? lb.max.x : lb.min.x) - cx, (i & 2 ? lb.max.y : lb.min.y) - cy, (i & 4 ? lb.max.z : lb.min.z) - cz])
     }
     body.contacts = points.length > 0 && meshes.length <= CONTACT_MESHES ? points : undefined
-    // one box turned as drawn (a roof sheet lying askew) is kept too: the box of the piece would be the air around it
-    body.partBoxes = boxes.length > 1 || (boxes.length === 1 && isTurned(boxes[0])) ? boxes : undefined
+    // one box turned as drawn (a roof sheet lying askew) is kept too: the box of the piece would be the air around it; and so is one box of a piece that has meshes a
+    // body goes through (a crown's core once its fruit is gone): the piece's box is the box round the leaves, and the ground would meet the leaves
+    body.partBoxes = boxes.length > 1 || (boxes.length === 1 && (isTurned(boxes[0]) || (held === solid && meshes.some((mv) => isPassable(mv.mesh))))) ? boxes : undefined
     body.massCentre = this.massCentreOf(b, body)
   }
 
@@ -5094,6 +5176,17 @@ class Renderer implements DestructionRenderer {
     this.ownVfx?.dispose()
     this.disposed = true
   }
+}
+
+/** `color` (0xRRGGBB) with each channel times `k` (0..1): the same colour in shadow. */
+function shadeHex(color: number, k: number): number {
+  const ch = (shift: number) => Math.round(((color >> shift) & 0xff) * k) << shift
+  return ch(16) | ch(8) | ch(0)
+}
+
+/** Relative luminance (0..1, Rec. 709 weights on the sRGB channels) of `color` (0xRRGGBB). */
+function hexLuminance(color: number): number {
+  return (0.2126 * ((color >> 16) & 0xff) + 0.7152 * ((color >> 8) & 0xff) + 0.0722 * (color & 0xff)) / 255
 }
 
 /** `color` (0xRRGGBB) a share `t` of the way to white. */

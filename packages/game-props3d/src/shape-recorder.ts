@@ -113,8 +113,9 @@ export function createShapeRecorder(options: ShapeRecorderOptions = {}): ShapeRe
           list.push({ kind: 'cylinder', radiusTop: 1, radiusBottom: 1, height: 1, radialSegments: cyl, ...place })
       }
     },
-    lathe(M, material, x, y, z, points, color) {
-      into(M).push({ kind: 'lathe', material, color, position: [x, y, z], points: points.map(([r, py]): [number, number] => [r, py]), segments: cyl })
+    lathe(M, material, x, y, z, points, color, rx = 0, rz = 0) {
+      const tilt = rx || rz ? { rotation: [rx, 0, rz] as Vec3, rotationOrder: 'YXZ' as const } : {}
+      into(M).push({ kind: 'lathe', material, color, position: [x, y, z], points: points.map(([r, py]): [number, number] => [r, py]), segments: cyl, ...tilt })
     },
     leaf(M, x, y, z, w, h, color, ry, rx) {
       into(M).push({ kind: 'mesh', ...LEAF, material: 'plant', color, position: [x, y, z], rotation: [rx, ry, 0], rotationOrder: 'YXZ', scale: [w, h, 1] })

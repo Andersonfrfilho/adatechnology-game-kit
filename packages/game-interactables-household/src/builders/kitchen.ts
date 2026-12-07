@@ -368,10 +368,13 @@ const TAILPIECE_GAP = 0.002
 
 export function pipes(c: Ctx, x: number, bottom: number, z: number): void {
   const wall = -c.hd + 0.002 // into the back panel, past the plinth's back face
-  c.cyl('metal', x, 0.2, z, 0.02, bottom - 0.2 - TAILPIECE_GAP, 0xc8ccd0, 'cyl6')
-  c.rod('plain', 'x', x + 0.06, 0.2, z, 0.02, 0.14, 0xe8e8e8, 'cyl6')
-  c.cyl('plain', x + 0.13, 0.07, z, 0.022, 0.15, 0xe8e8e8, 'cyl6') // trap riser: fatter than the pipes it joins, so their flats never meet
-  c.rod('plain', 'z', x + 0.13, 0.09, (z + wall) / 2, 0.02, z - wall, 0xe8e8e8, 'cyl6')
+  // a drain hangs from the basin and the wall it is screwed to: it holds neither up
+  c.fitting(() => {
+    c.cyl('metal', x, 0.2, z, 0.02, bottom - 0.2 - TAILPIECE_GAP, 0xc8ccd0, 'cyl6')
+    c.rod('plain', 'x', x + 0.06, 0.2, z, 0.02, 0.14, 0xe8e8e8, 'cyl6')
+    c.cyl('plain', x + 0.13, 0.07, z, 0.022, 0.15, 0xe8e8e8, 'cyl6') // trap riser: fatter than the pipes it joins, so their flats never meet
+    c.rod('plain', 'z', x + 0.13, 0.09, (z + wall) / 2, 0.02, z - wall, 0xe8e8e8, 'cyl6')
+  })
 }
 
 export function sinkKitchen(c: Ctx): void {

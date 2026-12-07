@@ -1,8 +1,8 @@
 import type { Aabb } from '../house/solids.js';
 import type { HouseItem } from '../kernel-types.js';
 
-/** Plan item types drawn as a potted plant (by `potPlant` or by a species of the vegetation package) whose crown or leaves spread past the pot. */
-export const POTTED_PLANT_TYPES: ReadonlySet<string> = new Set(['floor_plant', 'floor_plant_tall', 'floor_plant_low', 'plant_tall', 'plant_short', 'outdoor_pot', 'table_plant']);
+/** Plan item types drawn as a potted plant (a species of the vegetation SDK) whose crown or leaves spread past the pot. */
+export const POTTED_PLANT_TYPES: ReadonlySet<string> = new Set(['floor_plant', 'floor_plant_tall', 'floor_plant_low', 'plant_tall', 'plant_short', 'outdoor_pot', 'table_plant', 'hanging_plant']);
 
 /** Metres a plant's crown keeps from a wall or a piece of furniture beside it. */
 export const PLANT_CLEAR = 0.04;
