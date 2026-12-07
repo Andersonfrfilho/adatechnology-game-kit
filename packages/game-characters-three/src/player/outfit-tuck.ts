@@ -105,13 +105,11 @@ const slumpOf = (THREE: Three, params: SlumpParams): ((point: THREE_NS.Vector3) 
 const GATHER_SPAN = 0.6
 /** How far down a face of the covering looks (its normal's downward part) to be the underside of a brim or a peak. */
 const UNDERSIDE = 0.7
-/** An underside this close past a face of the crown is the crown's own lip (a cap's double wall turning at the rim), not a brim the hair is under (m). */
-const CROWN_EDGE = 0.003
+/** The widest a face looking down may be and still be a shell's lip, not a brim (m). */
+const LIP_WIDTH = 0.01
 const GATHER_BULGE = 0.015
 /** The thickest the hair is gathered at the rim (m): a crown standing far off the skull (a hard hat seated by its visor) holds more, but the hair below it is no thicker. */
 const GATHER_RIM_MOST = 0.025
-/** How far below the rim (radians) the hair held past `GATHER_RIM_MOST` comes in. */
-const GATHER_FADE = 0.15
 const GATHER_LEAST = 0.006
 /** The step the ray is turned up by to find the rim above a point (radians), then halved this many times. */
 const GATHER_TURN = 0.05
@@ -147,9 +145,7 @@ const gatheredThickness = (THREE: Three, params: GatherParams, direction: THREE_
   if (held < GATHER_LEAST) return GATHER_LEAST
   const atRim = Math.min(GATHER_RIM_MOST, held)
   const share = hit / GATHER_SPAN
-  // what the crown holds past `GATHER_RIM_MOST` goes in over `GATHER_FADE` below the rim: the hair leaves the crown's edge without a step
-  const beyond = (held - atRim) * Math.max(0, 1 - hit / GATHER_FADE)
-  return Math.max(GATHER_LEAST, GATHER_LEAST + (atRim - GATHER_LEAST) * (1 - share) + GATHER_BULGE * Math.sin(Math.PI * share) + beyond)
+  return Math.max(GATHER_LEAST, GATHER_LEAST + (atRim - GATHER_LEAST) * (1 - share) + GATHER_BULGE * Math.sin(Math.PI * share))
 }
 
 /** Presses the hair under the covering; answers what puts the hair back as drawn (when the covering comes off). */
@@ -162,12 +158,14 @@ export const tuckHair = (THREE: Three, target: TuckTarget): (() => void) => {
   // a face looks out when its normal points away from the middle of the head: the ray leaves the piece there. The crown's outer face is the first the ray leaves by out of the
   // skin (a ridge or a strap standing on the crown is entered and left only past it); a face looking down that the ray enters first is the underside of a brim or a peak
   const isOutward = (triangle: THREE_NS.Triangle): boolean => triangle.getNormal(new THREE.Vector3()).dot(triangle.getMidpoint(new THREE.Vector3()).sub(target.centre)) > 0
-  const undersides = skin === undefined ? undefined : radialCrossings(THREE, target.centre, coverTriangles.filter((triangle) => !isOutward(triangle) && triangle.getNormal(new THREE.Vector3()).y < -UNDERSIDE))
+  // a thin strip looking down is the lip where a shell's two walls meet at its rim, not a brim: hair is not under it
+  const widthOf = (triangle: THREE_NS.Triangle): number => (2 * triangle.getArea()) / Math.max(triangle.a.distanceTo(triangle.b), triangle.b.distanceTo(triangle.c), triangle.c.distanceTo(triangle.a))
+  const undersides = skin === undefined ? undefined : radialCrossings(THREE, target.centre, coverTriangles.filter((triangle) => !isOutward(triangle) && triangle.getNormal(new THREE.Vector3()).y < -UNDERSIDE && widthOf(triangle) > LIP_WIDTH))
   const crowns = skin === undefined ? undefined : radialCrossings(THREE, target.centre, coverTriangles.filter(isOutward))
   const facesOf = (direction: THREE_NS.Vector3): { readonly crown?: number; readonly underside?: number } => {
     const skinAt = skin?.(direction).at(-1) ?? 0
     const underside = (undersides?.(direction) ?? []).find((crossing) => crossing > skinAt)
-    const crown = (crowns?.(direction) ?? []).find((crossing) => crossing > skinAt && crossing < (underside ?? Infinity) + CROWN_EDGE)
+    const crown = (crowns?.(direction) ?? []).find((crossing) => crossing > skinAt && crossing < (underside ?? Infinity))
     return { ...(crown !== undefined ? { crown } : {}), ...(underside !== undefined ? { underside } : {}) }
   }
   const outerOf: Outer = skin === undefined ? (direction) => shell(direction).at(-1) : (direction) => facesOf(direction).crown

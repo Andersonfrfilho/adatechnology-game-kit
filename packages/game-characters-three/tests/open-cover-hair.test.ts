@@ -130,13 +130,16 @@ describe('the hair under an open covering comes out below its rim (10.19a)', () 
 })
 
 /**
- * Hair the covering lets down (the afro, drawn wholly above the rim) is gathered against the head below the rim, never spread out of it as a plate: past the covering (no part of
- * it above the hair), every point stands no farther off the skin than `GATHERED_SHARE` of what the bare afro stands at its thickest, and the faces looking straight down add up to
- * no more than `MOST_FLAT_UNDERSIDE`. Before, the cap left the afro's lower band 14 cm out behind the neck and the hard hat spread it 14 cm along its brim.
+ * Hair the covering lets down (the afro, drawn wholly above the rim) is gathered against the head below the rim, never spread out as a plate: every point more than `UNDER_RIM` below
+ * the rim (under a brim too) stands no farther off the skin than `GATHERED_SHARE` of what the bare afro stands at its thickest, and past the covering (no part of it above the hair) the faces
+ * looking straight down add up to no more than `MOST_FLAT_UNDERSIDE`. Before, the cap left the afro's lower band 14 cm out behind the neck and the hard hat spread it 14 cm along
+ * its brim.
  */
 const GATHERED_SHARE = 0.3
 const MOST_FLAT_UNDERSIDE = 0.001
 const FLAT = 0.9
+/** Below the rim by this much (m): the hair at the rim's own height is what the crown holds at its edge. */
+const UNDER_RIM = 0.005
 
 const skinTriangles = (avatar: ReturnType<typeof createPlayerAvatar>): THREE.Triangle[] => {
   const space = headOf(avatar)
@@ -180,7 +183,7 @@ const isUnder = (point: THREE.Vector3, cover: readonly THREE.Triangle[]): boolea
 }
 
 describe('an afro let down under an open covering is gathered against the head (10.19a)', () => {
-  it('stands close to the head below the rim, past the covering, with no flat underside', () => {
+  it('stands close to the head below the rim, under a brim too, with no flat underside past the covering', () => {
     const wrong: string[] = []
     for (const head of HEADS) {
       const bare = body({ ...head, hs: 'afro' })
@@ -194,8 +197,9 @@ describe('an afro let down under an open covering is gathered against the head (
         const cover = coverTriangles(worn, `${item.id}_1`)
         const rim = Math.min(...cover.flatMap((triangle) => [triangle.a.y, triangle.b.y, triangle.c.y]))
         const skin = skinTriangles(worn)
-        const past = hairTriangles(worn).filter((triangle) => Math.max(triangle.a.y, triangle.b.y, triangle.c.y) < rim && !isUnder(triangle.getMidpoint(new THREE.Vector3()), cover))
-        const farthest = Math.max(0, ...past.flatMap((triangle) => [triangle.a, triangle.b, triangle.c]).map((point) => offSkin(point, skin)))
+        const below = hairTriangles(worn).filter((triangle) => Math.max(triangle.a.y, triangle.b.y, triangle.c.y) < rim - UNDER_RIM)
+        const past = below.filter((triangle) => !isUnder(triangle.getMidpoint(new THREE.Vector3()), cover))
+        const farthest = Math.max(0, ...below.flatMap((triangle) => [triangle.a, triangle.b, triangle.c]).map((point) => offSkin(point, skin)))
         const flat = past.filter((triangle) => Math.abs(triangle.getNormal(new THREE.Vector3()).y) > FLAT).reduce((sum, triangle) => sum + triangle.getArea(), 0)
         const name = `afro under ${item.id} (seed ${head.seed})`
         if (farthest > thickest * GATHERED_SHARE) wrong.push(`${name}: ${(farthest * 100).toFixed(1)} cm off the skin below the rim, most ${(thickest * GATHERED_SHARE * 100).toFixed(1)} cm`)
