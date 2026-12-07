@@ -1717,8 +1717,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (!avatar?.reach) return
     // the camera is the eye here in both views (the shoulder view only moves it for the render): the same reach in both, so switching views moves no hand
     avatar.reach(targets, reachView)
-    // in third person the body's hands are the ones seen: the tool rigid in a hand the arm could not bring all the way goes with it, and the hands come to it again (the right hand's only: the body's reach takes the left arm for the support one, `ARM_REACH.elbowPoleSupport`, and would turn a left-handed tool off its rest)
-    if (cameraMode === 'third' && avatar.reached && (options.dominantHand ?? 'R') === 'R' && reseat(targets, avatar.reached('R'))) avatar.reach(lastHand.targets, reachView)
+    // in third person the body's hands are the ones seen: the tool rigid in the working hand the arm could not bring all the way goes with it, and the hands come to it again
+    if (cameraMode === 'third' && avatar.reached && reseat(targets, avatar.reached(options.dominantHand ?? 'R'))) avatar.reach(lastHand.targets, reachView)
     if ((cameraMode === 'third' || !firstPersonArms) && heldHands.seatHand) seatUsedItem(avatar.reached?.(heldHands.seatHand) ?? null, avatar)
     seatOff((cameraMode === 'third' || !firstPersonArms) && offHand.hand ? avatar.reached?.(offHand.hand) : null, avatar)
   }

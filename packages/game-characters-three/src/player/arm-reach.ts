@@ -48,7 +48,7 @@ export const ARM_REACH = {
   elbowPoleSupport: [0.1, -1, -0.2] as const,
   /** From the wrist joint to the middle of the palm, metres of the body. */
   palm: 0.042,
-  /** In a view the elbow keeps at least this interior bend where a hand is out of reach, right then left (the first-person arms' numbers). */
+  /** In a view the elbow keeps at least this interior bend where a hand is out of reach, the working arm's then the support arm's (the first-person arms' numbers). */
   viewBend: [1.35, 0.95] as const,
   /** In a view a hand stays this far before a surface, metres. */
   contactMargin: 0.005,
@@ -74,7 +74,7 @@ type ReachArm = { readonly g: THREE_NS.Object3D; readonly el: THREE_NS.Object3D;
  */
 export type ReachView = {
   readonly camera: THREE_NS.Object3D
-  /** The least interior bend of the elbow, radians, right then left. Default `ARM_REACH.viewBend`. */
+  /** The least interior bend of the elbow, radians, the working arm's then the support arm's. Default `ARM_REACH.viewBend`. */
   readonly reachBend?: readonly [number, number]
   readonly keepOutside?: {
     /** The distance to the surface from `origin` along `direction` within `maxDistance`, or null. */
@@ -128,6 +128,8 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   const lengthScale = new THREE.Vector3()
   const camera = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), inverse: new THREE.Quaternion(), probe: new THREE.Vector3(), forward: new THREE.Vector3(), fingers: new THREE.Vector3(), hand: new THREE.Quaternion() }
   let bendLimit: readonly [number, number] | null = null
+  /** The arm that supports the tool (`HandTargets.working` the other one): the left of a right-handed hold, the right of a left-handed one. */
+  let support: Side = 'L'
   const yAxis = new THREE.Vector3(0, 1, 0)
 
   const lengthsOf = (arm: ReachArm): { upper: number; fore: number; palm: number } => {
@@ -138,7 +140,7 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   /** The wrist-to-shoulder distance past which the chest and the shoulder blade move: the arm nearly straight, or with the elbow at the view's bend (law of cosines). */
   const limitOf = (side: Side, upperLength: number, fore: number): number => {
     if (!bendLimit) return (upperLength + fore) * ARM_REACH.slack
-    return Math.sqrt(upperLength * upperLength + fore * fore + 2 * upperLength * fore * Math.cos(bendLimit[side === 'R' ? 0 : 1]))
+    return Math.sqrt(upperLength * upperLength + fore * fore + 2 * upperLength * fore * Math.cos(bendLimit[side === support ? 1 : 0]))
   }
 
   /** The wrist joint and the world orientation of the hand group for a hand pose. */
@@ -150,13 +152,14 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
 
   /** Turns the chest so the support shoulder comes toward a hand it cannot reach. */
   const turnChest = (pose: HandPose): void => {
-    const { upper: up, fore, palm } = lengthsOf(arms.L)
-    wristOf('L', pose, palm)
-    const excess = arms.L.g.getWorldPosition(v.shoulder).distanceTo(v.wrist) - limitOf('L', up, fore)
+    const arm = arms[support]
+    const { upper: up, fore, palm } = lengthsOf(arm)
+    wristOf(support, pose, palm)
+    const excess = arm.g.getWorldPosition(v.shoulder).distanceTo(v.wrist) - limitOf(support, up, fore)
     if (excess <= 0) return
-    // the support shoulder is at +x of the chest, the front is +z: a turn of -a about y brings it forward
-    const chestRadius = Math.hypot(arms.L.g.position.x, arms.L.g.position.z) * arms.L.g.getWorldScale(v.a).y
-    upper.rotation.y -= Math.min(ARM_REACH.chestTurn, excess / Math.max(0.05, chestRadius))
+    // the left shoulder is at +x of the chest, the right at -x, the front is +z: a turn of -a about y brings the left one forward, of +a the right one
+    const chestRadius = Math.hypot(arm.g.position.x, arm.g.position.z) * arm.g.getWorldScale(v.a).y
+    upper.rotation.y -= arm.outward * Math.min(ARM_REACH.chestTurn, excess / Math.max(0.05, chestRadius))
     upper.updateMatrixWorld(true)
   }
 
@@ -240,7 +243,7 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     arm.g.getWorldPosition(v.shoulder)
     // the elbow points down and out of the body, whichever way the body faces
     upper.getWorldQuaternion(q.body)
-    const pole = side === 'L' ? ARM_REACH.elbowPoleSupport : ARM_REACH.elbowPole
+    const pole = side === support ? ARM_REACH.elbowPoleSupport : ARM_REACH.elbowPole
     v.pole.set(pole[0] * arm.outward, pole[1], pole[2]).applyQuaternion(q.body)
     // the elbow keeps a little bend: shorten the line to the wrist rather than lock it
     const lockLimit = Math.sqrt(up * up + fore * fore + 2 * up * fore * Math.cos(ARM_REACH.elbowMin))
@@ -302,15 +305,15 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   }
 
   /**
-   * A left grip out of reach on a two-handed tool: the palm slides along the shaft to the point nearest its grip that the arm reaches (with the shoulder blade forward), the
+   * A support grip (the left hand's, the right's in a left-handed hold) out of reach on a two-handed tool: the palm slides along the shaft to the point nearest its grip that the arm reaches (with the shoulder blade forward), the
    * hand keeping its turn on the shaft. With no point in reach, the point of the shaft nearest the shoulder.
    */
   const slideOnShaft = (pose: HandPose, shaft: { readonly from: Vec3Tuple; readonly to: Vec3Tuple }): HandPose => {
-    const arm = arms.L
+    const arm = arms[support]
     const { upper: up, fore, palm } = lengthsOf(arm)
-    wristOf('L', pose, palm)
+    wristOf(support, pose, palm)
     arm.g.getWorldPosition(v.shoulder)
-    const reachable = limitOf('L', up, fore) + ARM_REACH.protraction * ARM_REACH.slideProtraction
+    const reachable = limitOf(support, up, fore) + ARM_REACH.protraction * ARM_REACH.slideProtraction
     if (v.shoulder.distanceTo(v.wrist) <= reachable) return pose
     // the wrist keeps its offset from the palm while the palm moves along the shaft
     const offset = v.a.copy(v.wrist).sub(v.palm)
@@ -389,11 +392,14 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
         if (R) R = keepOutside(R, view.keepOutside)
         if (L) L = keepOutside(L, view.keepOutside)
       }
-      if (L && R) turnChest(L)
-      if (L && targets.slideL) L = slideOnShaft(L, targets.slideL)
+      support = targets.working === 'L' ? 'R' : 'L'
+      if (L && R) turnChest(support === 'L' ? L : R)
+      if (targets.slideL && support === 'L' && L) L = slideOnShaft(L, targets.slideL)
+      if (targets.slideL && support === 'R' && R) R = slideOnShaft(R, targets.slideL)
       if (R) reach('R', R)
       if (L) reach('L', L)
       bendLimit = null
+      support = 'L'
     },
     handPose: (side) => poseOfHand(side),
     restore,

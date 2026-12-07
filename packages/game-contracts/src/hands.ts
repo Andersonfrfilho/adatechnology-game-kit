@@ -40,8 +40,14 @@ export interface HandTargets {
   R?: HandPose | null
   L?: HandPose | null
   /**
-   * The shaft of a two-handed tool (a shovel, an axe, a sledgehammer) the left hand may slide along, world space: a left grip out of the arm's reach is taken at the nearest point of
-   * this segment the hand reaches, the hand still closed on the shaft, as one shortens the grip on a handle. Absent, the left hand goes to `L` or stops short of it.
+   * The hand on the tool's grip, the one that works it; the other one supports it (its elbow under the tool, the chest turned toward it when it is far). Absent, the right: a left-handed
+   * hold (`ModuleHost.dominantHand` 'L') says 'L'.
+   */
+  working?: ToolHand
+  /**
+   * The shaft of a two-handed tool (a shovel, an axe, a sledgehammer) the support hand (the left one, the right one when `working` is 'L') may slide along, world space: a support grip
+   * out of the arm's reach is taken at the nearest point of this segment the hand reaches, the hand still closed on the shaft, as one shortens the grip on a handle. Absent, the support
+   * hand goes to its target or stops short of it.
    */
   slideL?: { readonly from: Vec3; readonly to: Vec3 } | null
   /** How closed the fingers are, 0 open to 1 closed on a grip. Default 1. */

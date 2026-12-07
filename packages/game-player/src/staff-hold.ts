@@ -54,5 +54,5 @@ export function supportHandOf(params: StaffParams): Pose {
 }
 
 export const staffTargets = (working: BodyHand, workingTargets: HandTargets, support: Pose, closure: number): HandTargets =>
-  working === 'R' ? { ...workingTargets, L: { position: [...support.position], quaternion: [...support.quaternion] }, gripL: closure } : { ...workingTargets, R: { position: [...support.position], quaternion: [...support.quaternion] }, grip: closure }
+  working === 'R' ? { ...workingTargets, L: { position: [...support.position], quaternion: [...support.quaternion] }, gripL: closure } : { ...workingTargets, R: { position: [...support.position], quaternion: [...support.quaternion] }, grip: closure, working: 'L' }
 
