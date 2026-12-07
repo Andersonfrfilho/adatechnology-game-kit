@@ -82,14 +82,13 @@ describe('a loose piece that the net puts back over the ground leaves the debris
     renderer.update(STEP)
     physics.setPose(body, [0, SUNK, 0], IDENTITY, true)
     let highest = -Infinity
-    let boardHighest = -Infinity
     for (let t = 0; t < 2; t += STEP) {
       renderer.update(STEP)
       highest = Math.max(highest, splinterY())
-      boardHighest = Math.max(boardHighest, board.position.y)
     }
-    // the net did put it back (the move the splinter must not take)
-    expect(boardHighest).toBeGreaterThan(BOARD[1])
+    // the net did put it back: the board is back on the ground, lying (the move the splinter must not take)
+    expect(board.position.y, 'the board is back on the ground').toBeGreaterThan(BOARD[1] / 2 - 0.02)
+    expect(board.position.y, 'the board is back on the ground').toBeLessThan(BOARD[1] / 2 + 0.02)
     expect(highest - resting, 'the splinter is not thrown up with the board').toBeLessThan(0.02)
   })
 })

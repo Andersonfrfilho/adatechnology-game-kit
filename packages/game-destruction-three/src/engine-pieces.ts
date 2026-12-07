@@ -2040,7 +2040,10 @@ export class EnginePieces {
     const floor = this.o.groundAt(pos[0], pos[2])
     if (pos[1] + reach < floor - 0.05) {
       this.fellThrough++
-      pos[1] = floor + reach
+      // put back lying on the ground, as far up as its box reaches down turned as it is: at its half diagonal it fell again from there, energy the net made
+      const [qx = 0, qy = 0, qz = 0, qw = 1] = [this.pose[3], this.pose[4], this.pose[5], this.pose[6]]
+      const [hx, hy, hz] = b.halfExtents
+      pos[1] = floor + Math.abs(2 * (qx * qy + qw * qz)) * hx + Math.abs(1 - 2 * (qx * qx + qz * qz)) * hy + Math.abs(2 * (qy * qz - qw * qx)) * hz
       v[1] = Math.max(0, v[1])
       moved = true
     }
