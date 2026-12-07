@@ -115,6 +115,8 @@ export interface ItemDef extends BaseItemDef {
   /** Fractions 0..1 per attack, per body slot covered. */
   protection?: {
     slots: readonly BodySlot[]
+    /** How a worn piece of the head sits: `helmet` is a closed shell that holds the whole head (no brim), where a hat stands on top of it. */
+    fit?: 'helmet'
     bite?: number
     scratch?: number
     warmth?: number

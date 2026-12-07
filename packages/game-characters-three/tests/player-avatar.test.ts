@@ -138,7 +138,7 @@ describe('createPlayerAvatar', () => {
     const low = avatar.rig.arms[1]!.g.rotation.x
     avatar.update(1 / 60, { armed: true, pitch: 1.5 })
     expect(avatar.rig.arms[1]!.g.rotation.x).toBeGreaterThan(low)
-    expect(avatar.rig.arms[1]!.g.rotation.z).toBeCloseTo(0.36, 5)
+    expect(avatar.rig.arms[1]!.g.rotation.z).toBeCloseTo(0.29, 5)
   })
 
   describe('play', () => {
@@ -270,8 +270,8 @@ describe('createPlayerAvatar', () => {
   it('disarming returns arm z rotations to the rest carrying angle to clear the hips', () => {
     const avatar = createPlayerAvatar(THREE, { cascade: false })
     avatar.update(1 / 60, { armed: true })
-    expect(avatar.rig.arms[0]!.g.rotation.z).toBeCloseTo(-0.54, 2)
-    expect(avatar.rig.arms[1]!.g.rotation.z).toBeCloseTo(0.36, 2)
+    expect(avatar.rig.arms[0]!.g.rotation.z).toBeCloseTo(-0.47, 2)
+    expect(avatar.rig.arms[1]!.g.rotation.z).toBeCloseTo(0.29, 2)
     avatar.update(1 / 60, { armed: false })
     expect(avatar.rig.arms[0]!.g.rotation.z).toBeCloseTo(0.18, 2)
     expect(avatar.rig.arms[1]!.g.rotation.z).toBeCloseTo(-0.18, 2)

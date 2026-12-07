@@ -3236,7 +3236,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       // a piece of clothing put on leaves the hand for the body: the room keeps what the body wears (`worn`)
       if (use.effect?.id === 'wear') {
         useHands.worn.push(e.so.itemId ?? e.so.objectId)
-        wornOutfit.wear({ id: e.so.objectId, itemId: e.so.itemId ?? e.so.objectId, clip: use.clip, color: colorOfDrawn(e.so.root), slots: use.effect.params?.slots as WornGarment['slots'], model: e.so.root, sleeves: use.effect.params?.sleeves as WornGarment['sleeves'] })
+        wornOutfit.wear({ id: e.so.objectId, itemId: e.so.itemId ?? e.so.objectId, clip: use.clip, color: colorOfDrawn(e.so.root), slots: use.effect.params?.slots as WornGarment['slots'], model: e.so.root, fit: use.effect.params?.fit as WornGarment['fit'], sleeves: use.effect.params?.sleeves as WornGarment['sleeves'] })
         action('wore', t('act.wore', { name: e.name }), { objectId: e.so.objectId, itemId: e.so.itemId, data: { worn: [...useHands.worn] } })
       }
       if (eaten.consumes) removeEntry((food ?? e).so.objectId)
