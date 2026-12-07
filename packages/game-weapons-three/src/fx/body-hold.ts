@@ -71,7 +71,7 @@ export type BodyHoldPlacement = {
   readonly bow?: boolean
   /** Where the held grip goes in the frame, instead of the one of its kind (a gun in each hand: `dualGrip`). */
   readonly grip?: readonly [number, number, number]
-  /** The tool in the left hand, in the frame of the left shoulder: the grip is at the mirror of the right hand's (`right` is then the anchor the left hand holds). */
+  /** The tool in the left hand (a second tool, or a left-handed player's), in the frame of the left shoulder: every grip is at the mirror of the right hand's (`right` is then the anchor the left hand holds). */
   readonly mirror?: boolean
 }
 
@@ -79,6 +79,9 @@ export type BodyHoldPlacement = {
 export const reachScale = (frame: HoldFrame): number => (frame.reach ?? BODY_HOLD.reach) / BODY_HOLD.reach
 
 const scratch = { a: null as THREE_NS.Vector3 | null, b: null as THREE_NS.Vector3 | null, euler: null as THREE_NS.Euler | null }
+
+/** A grip written in the right shoulder's frame, for the side the placement is on: its mirror across the body (x) for the left one. */
+const sideOf = (grip: readonly [number, number, number], mirror: boolean | undefined): [number, number, number] => [mirror ? -grip[0] : grip[0], grip[1], grip[2]]
 
 /** Puts the tool on the body at its real size: a long two-hand gun with its stock in the shoulder pocket, anything else with its grip where a hand holds it ready. */
 export const placeOnBody = (placement: BodyHoldPlacement): void => {
@@ -112,7 +115,7 @@ export const placeOnBody = (placement: BodyHoldPlacement): void => {
   if (!placement.right) return
   // a short gun with a support hand is held like a handgun, in the middle of the chest, not low like a one-hand tool
   const grip = placement.grip ?? (placement.handgun || placement.left ? BODY_HOLD.handgunGrip : BODY_HOLD.toolGrip)
-  const want = scratch.a.set(placement.mirror ? -grip[0] : grip[0], grip[1], grip[2]).multiplyScalar(reachScale(frame)).applyQuaternion(hand.quaternion).add(hand.position)
+  const want = scratch.a.set(...sideOf(grip, placement.mirror)).multiplyScalar(reachScale(frame)).applyQuaternion(hand.quaternion).add(hand.position)
   const now = placement.right.part.localToWorld(scratch.b.copy(placement.right.offset))
   hand.position.add(want.sub(now))
   hand.updateMatrixWorld(true)
@@ -126,7 +129,7 @@ const placeBow = (placement: BodyHoldPlacement): void => {
   holder.position.set(0, 0, 0)
   hand.updateMatrixWorld(true)
   if (!placement.right) return
-  const want = scratch.a.set(...BODY_HOLD.bowGrip).multiplyScalar(reachScale(frame)).applyQuaternion(hand.quaternion).add(hand.position)
+  const want = scratch.a.set(...sideOf(BODY_HOLD.bowGrip, placement.mirror)).multiplyScalar(reachScale(frame)).applyQuaternion(hand.quaternion).add(hand.position)
   const now = placement.right.part.localToWorld(scratch.b.copy(placement.right.offset))
   hand.position.add(want.sub(now))
   hand.updateMatrixWorld(true)
@@ -143,22 +146,24 @@ const placeAtHip = (placement: BodyHoldPlacement, grip: readonly [number, number
   holder.position.set(0, 0, 0)
   hand.updateMatrixWorld(true)
   if (!placement.right) return
-  const want = scratch.a.set(...grip).multiplyScalar(reachScale(frame)).applyQuaternion(hand.quaternion).add(hand.position)
+  const want = scratch.a.set(...sideOf(grip, placement.mirror)).multiplyScalar(reachScale(frame)).applyQuaternion(hand.quaternion).add(hand.position)
   const now = placement.right.part.localToWorld(scratch.b.copy(placement.right.offset))
   hand.position.add(want.sub(now))
   hand.updateMatrixWorld(true)
 }
 
-/** A support hand too far from the grip for two arms (a long rifle's forend) slides back along the gun toward the grip, to `supportSpan`. */
-export const limitSupportSpan = (targets: HandTargets): HandTargets => {
-  const right = targets.R?.position
-  const left = targets.L?.position
-  if (!right || !left || !targets.L) return targets
-  const span = Math.hypot(left[0] - right[0], left[1] - right[1], left[2] - right[2])
+/** A support hand too far from the grip for two arms (a long rifle's forend) slides back along the gun toward the grip, to `supportSpan`. `working`: the hand on the grip (a left-handed player's left). */
+export const limitSupportSpan = (targets: HandTargets, working: 'R' | 'L' = 'R'): HandTargets => {
+  const support = working === 'R' ? 'L' : 'R'
+  const grip = targets[working]?.position
+  const held = targets[support]
+  if (!grip || !held) return targets
+  const at = held.position
+  const span = Math.hypot(at[0] - grip[0], at[1] - grip[1], at[2] - grip[2])
   if (span <= BODY_HOLD.supportSpan) return targets
   const k = BODY_HOLD.supportSpan / span
-  const position: [number, number, number] = [right[0] + (left[0] - right[0]) * k, right[1] + (left[1] - right[1]) * k, right[2] + (left[2] - right[2]) * k]
-  return { ...targets, L: { ...targets.L, position } }
+  const position: [number, number, number] = [grip[0] + (at[0] - grip[0]) * k, grip[1] + (at[1] - grip[1]) * k, grip[2] + (at[2] - grip[2]) * k]
+  return { ...targets, [support]: { ...held, position } }
 }
 
 /** With no body to lend `holdFrame`: the pocket of a body's right shoulder under the camera's eye (`BODY_HOLD.eyeToPocket`, turned by the camera's yaw), the frame turned to the camera's aim. */

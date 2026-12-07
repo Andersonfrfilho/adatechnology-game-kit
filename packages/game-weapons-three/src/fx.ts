@@ -51,11 +51,19 @@ interface HandFx {
   readonly model: ReturnType<typeof createViewmodel>
 }
 
-const createHandFx = (options: WeaponFxOptions, layers: FxLayers, hand: ToolHand, oneHand?: () => boolean): HandFx => {
-  const box = createBoxFx({ ...options, layers, ...(hand === 'L' ? { hand } : {}), ...(oneHand ? { oneHand } : {}) })
+/** A left-handed player's tool is held from the left shoulder: the body's frame there (`ModuleHost.holdFrame('L')`), or none (the eye's frame on the left) with no body. */
+const leftShoulderOptions = (options: WeaponFxOptions): WeaponFxOptions => {
+  const { bodyHold: _right, ...rest } = options
+  return options.leftBodyHold ? { ...rest, bodyHold: options.leftBodyHold } : rest
+}
+
+const createHandFx = (handOptions: WeaponFxOptions, layers: FxLayers, hand: ToolHand, oneHand?: () => boolean): HandFx => {
+  const leftHanded = hand === 'R' && handOptions.leftHanded === true
+  const options = leftHanded ? leftShoulderOptions(handOptions) : handOptions
+  const box = createBoxFx({ ...options, layers, ...(hand === 'L' ? { hand } : {}), ...(leftHanded ? { leftHanded: true } : {}), ...(oneHand ? { oneHand } : {}) })
   const model = createViewmodel({
     ...(hand === 'L' ? { hand } : {}),
-    ...(hand === 'R' && options.leftHanded ? { leftHanded: true } : {}),
+    ...(leftHanded ? { leftHanded: true } : {}),
     ...(oneHand ? { oneHand } : {}),
     layers,
     ...(options.soundDistance ? { soundDistance: options.soundDistance } : {}),

@@ -168,5 +168,8 @@ export const heldOnBody = ({ THREE, hand, holder, frame, rear, lengthMetres, par
     const anchor = hold?.place ?? (mirror ? (hold?.left ?? null) : (hold?.right ?? null))
     return { THREE, hand, holder, frame, rear, lengthMetres, handgun: true, right: anchor, left: null, grip: BODY_HOLD.dualGrip, ...(mirror ? { mirror: true } : {}) }
   }
-  return { THREE, hand, holder, frame, rear, lengthMetres, handgun, hip: parts.carry === 'hip', mounted: parts.carry === 'mounted', right: hold?.place ?? hold?.right ?? null, left: hold?.left ?? null, ...(hold?.place ? { bow: true } : {}) }
+  // a left-handed player's hold (`handedHold`, `mirror`): the left hand on the grip, the right one supporting, every grip at its mirror from the left shoulder
+  const working = (mirror ? hold?.left : hold?.right) ?? null
+  const support = (mirror ? hold?.right : hold?.left) ?? null
+  return { THREE, hand, holder, frame, rear, lengthMetres, handgun, hip: parts.carry === 'hip', mounted: parts.carry === 'mounted', right: hold?.place ?? working, left: support, ...(hold?.place ? { bow: true } : {}), ...(mirror ? { mirror: true } : {}) }
 }

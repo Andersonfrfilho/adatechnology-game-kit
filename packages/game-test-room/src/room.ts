@@ -1567,7 +1567,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (!firstPersonArms || cameraMode !== 'first') return
     firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch, foam: roomItems.bodyFoam() })
     // a strike's clip carries the drawn hand (a punch with brass knuckles): the tool goes with it; read after the arms are drawn, never the last frame's hand
-    if (lastHand.stance === 'hold') reseat(lastHand.targets, lent.drawnHand(firstPersonArms, 'R'))
+    if (lastHand.stance === 'hold') reseat(lastHand.targets, lent.drawnHand(firstPersonArms, options.dominantHand ?? 'R'))
     if (heldHands.hand === 'R' || heldHands.hand === 'L') seatUsedItem(lent.drawnHand(firstPersonArms, heldHands.hand), firstPersonArms)
     seatOff(offHand.piece && offHand.hand ? lent.drawnHand(firstPersonArms, offHand.hand) : null, firstPersonArms)
     firstPersonArms.root.traverse((node) => node.layers.set(FIRST_PERSON_LAYER))
@@ -1717,13 +1717,13 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (!avatar?.reach) return
     // the camera is the eye here in both views (the shoulder view only moves it for the render): the same reach in both, so switching views moves no hand
     avatar.reach(targets, reachView)
-    // in third person the body's hands are the ones seen: the tool rigid in a hand the arm could not bring all the way goes with it, and the hands come to it again
-    if (cameraMode === 'third' && avatar.reached && reseat(targets, avatar.reached('R'))) avatar.reach(lastHand.targets, reachView)
+    // in third person the body's hands are the ones seen: the tool rigid in a hand the arm could not bring all the way goes with it, and the hands come to it again (the right hand's only: the body's reach takes the left arm for the support one, `ARM_REACH.elbowPoleSupport`, and would turn a left-handed tool off its rest)
+    if (cameraMode === 'third' && avatar.reached && (options.dominantHand ?? 'R') === 'R' && reseat(targets, avatar.reached('R'))) avatar.reach(lastHand.targets, reachView)
     if ((cameraMode === 'third' || !firstPersonArms) && heldHands.seatHand) seatUsedItem(avatar.reached?.(heldHands.seatHand) ?? null, avatar)
     seatOff((cameraMode === 'third' || !firstPersonArms) && offHand.hand ? avatar.reached?.(offHand.hand) : null, avatar)
   }
-  /** Tells the module where the drawn right hand is when its tool is what the hands hold, and takes its targets read again when the tool moved with the hand: true when they were. */
-  const seated: { R: HandPose | null } = { R: null }
+  /** Tells the module where the drawn working hand (the dominant one) is when its tool is what the hands hold, and takes its targets read again when the tool moved with the hand: true when they were. */
+  const seated: { R?: HandPose | null; L?: HandPose | null } = {}
   /** The thing in the hand (carried or used) rides the hand as drawn, in its grip (the arm may not take the hand where the carry or the use's pose asks), and the fingers of the hand that drew it (`by`, the body or the first-person arms) close on it (both hands' fingers for a thing held by its two edges). */
   const keptLocal = new THREE.Vector3()
   const seatUsedItem = (reached: HandPose | null, by: Pick<RoomAvatar, 'grasp'> | RoomFirstPersonArms | null): void => {
@@ -1734,8 +1734,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     for (const side of ['R', 'L'] as const) if (side === heldHands.seatHand || heldHands.hand === 'both' || (useHands.work()?.byEdges && heldHands.seatHand)) by?.grasp?.(side, heldPiece.root)
   }
   const seatOff = (reached: HandPose | null | undefined, by: Pick<RoomAvatar, 'grasp'> | RoomFirstPersonArms | null): void => void (reached && (offHand.seat(reached), offHand.hand && by?.grasp?.(offHand.hand, offHand.piece?.root ?? null)))
-  const reseat = (targets: HandTargets | null, right: HandPose | null): boolean => {
-    seated.R = right
+  const reseat = (targets: HandTargets | null, working: HandPose | null): boolean => {
+    seated[options.dominantHand ?? 'R'] = working
     const again = !targets || push.active || heldPiece || useItemPlayer || doors.handTargets() ? undefined : lent.reseat(seated)
     if (again === undefined) return false
     lastHand.targets = again

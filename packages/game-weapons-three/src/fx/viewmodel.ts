@@ -798,7 +798,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
         else targets.fingersL = index
       }
       // a drawn bow keeps the string hand at the string, as far from the bow hand as the draw takes it
-      const reined = session.model.parts.draw ? targets : limitSupportSpan(targets)
+      const reined = session.model.parts.draw ? targets : limitSupportSpan(targets, side)
       // the span only keeps a hand on the gun within reach of the grip: a hand that goes to the body for a magazine or a round goes where the body is, and the other keeps its hold
       const placed = feedHand ? { ...reined, [feedHand.hand]: feedHand.pose } : reined
       return placed
