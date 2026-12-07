@@ -238,14 +238,18 @@ export const createBestBuilder = (host: Three, { types, random = Math.random }: 
       [-1,1].forEach(s=>{const e=ball(Hd,.038,skinM,s*.158,1.79,-.005);e.scale.set(.6,1,.9)});
       const nose=add(Hd,geoBox(.045,.065,.05),skinM,0,1.765,.172);nose.scale.set(V.nose,V.nose,1);if(P.nose)nose.scale.set(1.5,1.4,2.2);
       let covered=false;
+      // the hats are drawn for the average head: widened and raised by this body's own head (`hx`, `hy` about the skull's middle) so the skin stays under them
+      const fitHatsToHead=(from: number)=>{for(const o of Hd.children.slice(from)){o.position.x*=V.hx;o.scale.x*=V.hx;o.position.y=1.8+(o.position.y-1.8)*V.hy;o.scale.y*=V.hy}};
+      const hatsFrom=Hd.children.length;
       if(O.hat){const c=M(O.hatC);covered=true;
         if(O.hat==="cap"){const o=add(Hd,capGeo(.182),c,0,1.84,0);o.scale.set(1,.78,1.02);add(Hd,geoBox(.28,.022,.17),c,0,1.85,.2,.12,0,0)}
         if(O.hat==="helmet"){const o=add(Hd,capGeo(.205,PI*.55),c,0,1.82,-.01);o.scale.set(1,1,1.08)}
         if(O.hat==="hardhat"){const o=add(Hd,capGeo(.198),c,0,1.86,0);o.scale.set(1,1.02,1.08);add(Hd,CYL(.25,.25,.02,24),c,0,1.865,.02)}
         if(O.hat==="fire"){const o=add(Hd,capGeo(.205),c,0,1.86,0);o.scale.set(1,1.02,1.1);const br=add(Hd,CYL(.27,.27,.02,24),c,0,1.86,-.06);br.scale.set(1,1,1.25);add(Hd,geoBox(.09,.08,.02),M(0xd8b040),0,1.96,.205)}
         if(O.hat==="moto"){const o=add(Hd,SPH(.235,20,16),c,0,1.81,-.01);o.scale.set(.98,1.04,1.06);add(Hd,SPH(.226,20,6,PI*.18,PI*.64,PI*.36,PI*.2),new THREE.MeshLambertMaterial({color:0x22303c}),0,1.81,.02)}}
+      fitHatsToHead(hatsFrom);
       if(O.mask)add(Hd,geoBox(.24,.12,.04),M(0xe8eef0),0,1.72,.15);
-      if(!covered&&V.cap){const c=M(V.capC);const o=add(Hd,capGeo(.182),c,0,1.84,0);o.scale.set(1,.78,1.02);add(Hd,geoBox(.28,.022,.17),c,0,1.85,.2,.12,0,0);covered=true}
+      if(!covered&&V.cap){const capFrom=Hd.children.length;const c=M(V.capC);const o=add(Hd,capGeo(.182),c,0,1.84,0);o.scale.set(1,.78,1.02);add(Hd,geoBox(.28,.022,.17),c,0,1.85,.2,.12,0,0);covered=true;fitHatsToHead(capFrom)}
       const hc=M(hairC);
       if(!cut.blown&&!(d===3&&VR()<.6)){
         const hairCap=(r: number,len: number,tilt: number)=>{const o=add(Hd,capGeo(r+.008,len),hc,0,1.8,-.004);o.scale.set(.97*V.hx,1.15*V.hy,1.04);o.rotation.x=tilt;HAIR.add(o);return o};
