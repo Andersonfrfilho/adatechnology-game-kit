@@ -121,7 +121,8 @@
       "conductive"
     ],
     "compressive": 1500000,
-    "failureMPa": 150
+    "failureMPa": 150,
+    "failureGPa": 100
   },
   {
     "id": "aluminium",

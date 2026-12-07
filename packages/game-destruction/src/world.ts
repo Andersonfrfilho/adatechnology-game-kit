@@ -5870,7 +5870,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       const sorted = [...p.dims].sort((a, b) => a - b)
       // a free stick at least four times as long as it is wide spans its length; a plate (or anything held along its length) its short side
       const isBeam = !p.anchored && (sorted[2] ?? 0) >= 4 * Math.max(sorted[1] ?? 0, 1e-6)
-      const fail = failureWork({ failureMPa: mat.failureMPa, ductility: mat.ductility, isGlass: mat.tags?.includes('glass') === true, isBeam, thickness: isBeam ? Math.max(p.thickness, sorted[0] ?? 0) : p.thickness, span: (isBeam ? sorted[2] : sorted[1]) ?? p.thickness, loaded: wave.loaded })
+      const fail = failureWork({ failureMPa: mat.failureMPa, ductility: mat.ductility, isGlass: mat.tags?.includes('glass') === true, isBeam, thickness: isBeam ? Math.max(p.thickness, sorted[0] ?? 0) : p.thickness, span: (isBeam ? sorted[2] : sorted[1]) ?? p.thickness, loaded: wave.loaded, elasticGPa: mat.failureGPa })
       share = wave.pressure < fail.pressure ? 0 : Math.min(1, wave.energy / fail.work)
       if (share === 0) Ein = wave.shock
       else if (share === 1) Ein = Math.max(Ein, p.st.maxHp / DMG_PER_J)
