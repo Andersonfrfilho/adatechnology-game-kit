@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { MATERIALS } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '../src/renderer'
+import type { PunctureData } from '../src/sheet-puncture'
 import { FakeWorld, partState } from './fake-world'
 import { physicsOption } from './setup-physics'
 
@@ -12,6 +13,7 @@ const DIAMETER = 0.009
 
 /** Luminance on the sRGB channels as the eye compares two tones side by side (0..1). */
 const luminance = (hex: number): number => (0.2126 * ((hex >> 16) & 0xff) + 0.7152 * ((hex >> 8) & 0xff) + 0.0722 * (hex & 0xff)) / 255
+const spread = (radii: ArrayLike<number>): number => Math.max(...Array.from(radii)) / Math.min(...Array.from(radii))
 
 /** A panel of sheet steel (an appliance's side) painted `paint`, bound to the part `side`, shot through at its middle. */
 function shootPanel(paint: number): THREE.Mesh {
@@ -32,29 +34,46 @@ function shootPanel(paint: number): THREE.Mesh {
   return panel
 }
 
-const front = (panel: THREE.Mesh): THREE.Mesh[] => (panel.children as THREE.Mesh[]).filter((d) => d.position.z > 0)
-const holeOf = (panel: THREE.Mesh): THREE.Mesh => front(panel).find((d) => d.renderOrder === 2)!
-const rimOf = (panel: THREE.Mesh): THREE.Mesh => front(panel).find((d) => d.renderOrder === 1)!
-const colorOf = (mesh: THREE.Mesh): number => (mesh.material as THREE.MeshBasicMaterial).color.getHex()
+const punctureOf = (panel: THREE.Mesh): THREE.Mesh | undefined => (panel.children as THREE.Mesh[]).find((d) => d.position.z > 0 && d.userData.puncture !== undefined)
 
-describe('a round through painted sheet steel looks like a bullet hole, not a punched dot', () => {
-  it('the hole has the petalled outline of torn sheet, not a perfect circle', () => {
-    const hole = holeOf(shootPanel(WHITE_PAINT))
-    expect(hole).toBeDefined()
-    const p = hole.geometry.getAttribute('position')
-    const radii = Array.from({ length: p.count - 1 }, (_, i) => Math.hypot(p.getX(i + 1), p.getY(i + 1)))
-    expect(Math.max(...radii) / Math.min(...radii)).toBeGreaterThan(1.2)
+describe('a round through painted sheet steel looks like a bullet hole in sheet metal, not a flat disc with a dot', () => {
+  it('one mark: the hole torn into petals bent in, the paint chipped off round it in an irregular edge, nothing else drawn over it', () => {
+    const panel = shootPanel(WHITE_PAINT)
+    const mark = punctureOf(panel)
+    expect(mark, 'a puncture mark on the face the round came in by').toBeDefined()
+    const data = mark!.userData.puncture as PunctureData
+    // petals: the lip reaches well into the hole at their tips and back to the full radius between them
+    expect(spread(data.lip)).toBeGreaterThan(1.8)
+    // the chipped paint has no round edge
+    expect(spread(data.chips)).toBeGreaterThan(1.3)
+    expect(Math.min(...Array.from(data.chips))).toBeGreaterThan(1.2)
+    // no flat round patch nor round disc on the entry face besides it
+    const front = (panel.children as THREE.Mesh[]).filter((d) => d.position.z > 0)
+    expect(front.filter((d) => d.geometry instanceof THREE.CircleGeometry)).toEqual([])
+    expect(front).toHaveLength(1)
+    // as wide as the chipped paint, a few times the round, so it reads from a metre away
+    expect(Math.max(...Array.from(data.chips)) * DIAMETER * 0.5).toBeGreaterThan(DIAMETER)
   })
 
-  it('on white paint the rim round the hole stands out from the paint (the dark wipe of the round)', () => {
-    const rim = rimOf(shootPanel(WHITE_PAINT))
-    expect(rim).toBeDefined()
-    expect(Math.abs(luminance(colorOf(rim)) - luminance(WHITE_PAINT))).toBeGreaterThan(0.2)
+  it('on white paint the bare metal and the hole stand out from the paint', () => {
+    const data = punctureOf(shootPanel(WHITE_PAINT))!.userData.puncture as PunctureData
+    expect(data.paint).toBe(WHITE_PAINT)
+    expect(luminance(data.paint) - luminance(data.bare)).toBeGreaterThan(0.2)
+    expect(luminance(data.hole)).toBeLessThan(0.1)
   })
 
-  it('on dark paint the rim is the bright bare steel the paint came off', () => {
-    const rim = rimOf(shootPanel(DARK_PAINT))
-    expect(colorOf(rim)).toBe(STEEL.visual?.innerColor ?? 0xc4c8cc)
-    expect(luminance(colorOf(rim)) - luminance(DARK_PAINT)).toBeGreaterThan(0.2)
+  it('on dark paint the bare metal is the bright steel the paint came off', () => {
+    const data = punctureOf(shootPanel(DARK_PAINT))!.userData.puncture as PunctureData
+    expect(data.bare).toBe(STEEL.visual?.innerColor ?? 0xc4c8cc)
+    expect(luminance(data.bare) - luminance(DARK_PAINT)).toBeGreaterThan(0.2)
+  })
+
+  it('the mark carries the tones: the hole black in the middle, bent metal on the petals, the paint at its outer edge', () => {
+    const mark = punctureOf(shootPanel(WHITE_PAINT))!
+    const colors = mark.geometry.getAttribute('color')
+    const middle = new THREE.Color(colors.getX(0), colors.getY(0), colors.getZ(0)).getHex()
+    expect(luminance(middle)).toBeLessThan(0.1)
+    const last = colors.count - 1
+    expect(new THREE.Color(colors.getX(last), colors.getY(last), colors.getZ(last)).getHex()).toBe(WHITE_PAINT)
   })
 })

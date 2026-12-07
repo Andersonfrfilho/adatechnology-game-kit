@@ -87,19 +87,19 @@ const CRATER_MIN_RADIUS = 0.012
 const CRATER_LIGHTEN = 0.12
 const WOOD_RIM = 1.5
 /**
- * A round through sheet metal (an appliance's shell, a car's body) bends the edge of its hole in and knocks the paint off round it: bare steel shows in a ring a little
- * wider than the hole, the bright dent of the metal family (`DebrisMark` 'dent'). Radius per hole diameter, its least (m), and the colour of bare steel where the
- * material gives none of its own (`visual.innerColor`).
+ * A round through sheet metal (an appliance's shell, a car's body) tears its hole into petals bent in, wipes the lip black and knocks the paint off round it in chips
+ * (`sheet-puncture.ts`, the metal family's `DebrisMark` 'dent'). The hole per round's diameter (its petals tear a little past the round) and its least radius (m), and
+ * the colour of bare steel where the material gives none of its own (`visual.innerColor`).
  */
-const METAL_RIM = 1.6
-const METAL_RIM_MIN = 0.005
+const METAL_HOLE = 1.25
+const METAL_HOLE_MIN = 0.002
 const BARE_STEEL = 0xc4c8cc
 /**
- * On paint as light as bare steel (a white appliance) the bright ring does not show: the rim takes the dark grey the round wipes off on the edge it pushes in, the
- * mark that tells a bullet hole on a light panel. Least luminance step (0..1) between the paint and its rim, and that grey.
+ * On paint as light as bare steel (a white appliance) the bare ring would not show: the bowl the round pushes in faces away from the light, so its bare metal is drawn
+ * shaded this much. Least luminance step (0..1) between the paint and its bare ring.
  */
 const METAL_RIM_CONTRAST = 0.2
-const BULLET_WIPE = 0x55595e
+const DENT_SHADE = 0.62
 /**
  * Metres behind a torn cloth part within which what it covers shows in the tear (the padding of a cushion cover, the mattress under a sheet): a cover lies on what it
  * covers; past this the round only crossed air, and the tear shows the dark inside.
@@ -2612,8 +2612,12 @@ class Renderer implements DestructionRenderer {
     const drawnHere = (mv.mesh.userData.drawnSpalls as string[] | undefined)?.includes(pv.id) === true
     const core = look.mark === 'crater' && !def?.hits?.ballistic?.crater && !drawnHere ? def?.visual?.innerColor : undefined
     if (core !== undefined) this.visuals.addSpall(mv, wp, normal, Math.max(CRATER_MIN_RADIUS, diameter * CRATER_RADIUS), lighten(core, CRATER_LIGHTEN))
-    // sheet metal shows bare bright steel round the hole, where the paint came off the bent edge
-    if (look.mark === 'dent') this.visuals.addSpall(mv, wp, normal, Math.max(METAL_RIM_MIN, diameter * METAL_RIM), this.metalRim(pv, def))
+    // sheet metal tears into petals bent in round the round, wiped black on the lip, with bare metal out to where the paint chipped off
+    if (look.mark === 'dent') {
+      const seed = hashNumbers(time, point[0], point[1], point[2], diameter * 1e4)
+      this.visuals.addPuncture(mv, wp, normal, { radius: Math.max(METAL_HOLE_MIN, diameter * 0.5 * METAL_HOLE), paint: this.partColor(pv, def) ?? fallbackColor(def), bare: this.metalRim(pv, def), seed })
+      return
+    }
     // a round through what tears (cloth, foam, paper) tears it: the frayed rim a little wider than the round and what lies behind showing in it, as a coat that tears
     // does (`onSpall`), whether the cloth is a coat of the part or the part itself (a cover drawn as its own part); a coat that tears tears in its own `spall` event
     const tears = def?.fracture === 'tear'
@@ -2622,17 +2626,16 @@ class Renderer implements DestructionRenderer {
       const core = def?.visual?.innerColor ?? this.coverBacking(pv, point, normal) ?? shadeHex(cloth, TEAR_RIM_SHADE * TEAR_RIM_SHADE)
       this.visuals.addTear(mv, wp, normal, { radius: diameter * TEAR_CALIBERS, cloth, core, seed: hashNumbers(time, point[0], point[1], point[2], diameter * 1e4) })
     }
-    // the round's own small ragged hole in the middle of it, not a punched disc; sheet metal tears in petals round it too
-    const ragged = tears || look.mark === 'dent'
-    this.visuals.addHole(mv, wp, normal, diameter, ragged ? hashNumbers(time, point[0], point[1], point[2]) : undefined)
+    // the round's own small ragged hole in the middle of it, not a punched disc
+    this.visuals.addHole(mv, wp, normal, diameter, tears ? hashNumbers(time, point[0], point[1], point[2]) : undefined)
   }
 
-  /** The ring round a hole in sheet metal: its bare metal, or the round's dark wipe where the paint is as light as the bare metal. */
+  /** The bare metal round a hole in sheet metal: as it is, or shaded where the paint is as light as it (the bowl of the dent faces away from the light). */
   private metalRim(pv: PartVis, def: MaterialDef | undefined): number {
     const bare = def?.visual?.innerColor ?? BARE_STEEL
     const paint = this.partColor(pv, def)
     if (paint === null) return bare
-    return Math.abs(hexLuminance(bare) - hexLuminance(paint)) < METAL_RIM_CONTRAST ? BULLET_WIPE : bare
+    return Math.abs(hexLuminance(bare) - hexLuminance(paint)) < METAL_RIM_CONTRAST ? shadeHex(bare, DENT_SHADE) : bare
   }
 
   /** The colour of what a torn cloth part covers, behind `point` (world) on the face of `normal`: the next part of the same object within `COVER_BACKING_REACH`, else null. */

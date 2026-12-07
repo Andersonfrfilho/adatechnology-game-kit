@@ -7,6 +7,7 @@ import { MeshRayProbe } from './mesh-ray-probe'
 import type { Decal, HostVis, MeshVis, PartVis } from './internal'
 import { clamp, createRng, lerp } from './math'
 import { shellDisplacementAt, type ShellSnapshot } from './skin-dent'
+import { punctureDecal, type PunctureLook } from './sheet-puncture'
 import { isFlatLayer } from './flat-layer'
 import { builtSolidsOf, takenOverSolidsOf } from './built-solids'
 import { pushFittedBoxes } from './fitted-boxes'
@@ -1099,6 +1100,13 @@ export class Visuals {
     if (previous) this.disposeDecal(previous)
     const tear = tearDecal(this.THREE, this.kit.tearMaterial(), { look: { ...look, radius: Math.max(0.003, look.radius) / s }, pos, quat, previous: previous?.obj })
     this.addDecal(mv, { obj: tear, geometry: tear.geometry })
+  }
+
+  /** A round through painted sheet metal (`sheet-puncture.ts`): the hole with its petals bent in, the round's wipe and the bare metal out to the chipped paint. */
+  addPuncture(mv: MeshVis, worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, look: PunctureLook): void {
+    const { s, pos, quat } = this.decalPose(mv.mesh, worldPoint, worldNormal, 0.0025)
+    const mark = punctureDecal(this.THREE, this.kit.tearMaterial(), { look: { ...look, radius: Math.max(0.002, look.radius) / s }, pos, quat })
+    this.addDecal(mv, { obj: mark, geometry: mark.geometry })
   }
 
   /** A star of jagged lines: `rays` rays up to `length` metres, seeded so the same event always draws the same star. */
