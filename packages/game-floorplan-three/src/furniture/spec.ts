@@ -265,6 +265,8 @@ const BASE_MATERIAL: Record<string, string> = {
   plant: 'foliage',
   picture: 'paper',
   emissive: 'glass',
+  // cast in place (a water tank's stand): drawn plain, never moulded plastic
+  concrete: 'concrete',
 }
 
 // one house renderer per three.js namespace: it makes the type table the builders hang from

@@ -159,6 +159,18 @@ describe('a body painted plain is what the catalogue says it is made of (criteri
     expect(concrete).toBeGreaterThan(0.5 * [...byMaterial.values()].reduce((sum, value) => sum + value, 0))
   })
 
+  // the stand of a water tank stood on four 14 cm pillars of moulded plastic: blown, its slab and pillars flew off as white plastic boards with the tank on them
+  it('water tank: the stand it stands on (four pillars and the slab) is concrete, the tank on it moulded polyethylene', () => {
+    const parts = make('water_tank').spec.parts
+    const height = (part: (typeof parts)[number]): number => part.position[1]
+    const stand = parts.filter((part) => part.shape.kind === 'box' && height(part) < 1.1)
+    expect(stand.length).toBe(5)
+    for (const part of stand) expect(part.material, part.id).toBe('concrete')
+    const tank = parts.filter((part) => part.id.startsWith('plain') && part.shape.kind === 'cylinder' && height(part) > 1.1)
+    expect(tank.length).toBeGreaterThan(0)
+    expect(tank.every((part) => part.material === 'plastic')).toBe(true)
+  })
+
   it('a piece the catalogue says nothing of keeps moulded plastic (a crate whose entry names no material); the catalogue says it for every piece it ships (wood for the crate)', () => {
     const silent = defaultFurnitureCatalog().map((entry) => (entry.type === 'crate' ? { ...entry, material: undefined } : entry))
     expect(make('crate', { catalog: silent }).spec.parts.some((part) => part.material === 'plastic')).toBe(true)
@@ -194,7 +206,9 @@ describe('an appliance weighs what the catalogue says, and a TV screen is glass 
 describe('a mirror is a sheet of glass on a thin back, so a shot breaks what holds it (CLAUDE.md §16)', () => {
   const thickness = (part: ReturnType<typeof make>['spec']['parts'][number]): number => (part.shape.kind === 'box' ? Math.min(...part.shape.size) : 0)
   // the wall mirror drawn as a 3 cm slab of aluminium had 1563 hp and kept 120 holes on the wall; the vanity table's was a 1.5 cm steel plate with no glass at all
-  it.each(['mirror', 'vanity_table'])('%s: its glass is a part of its own and no wide panel of it is thicker than a hardboard back', (type) => {
+  // the class (docs/checklist-ajustes.md §8.2): every framed panel, picture or mirror. A picture was a 3 cm box of wood under a cream "glass" (its shards came out
+  // white) and the floor mirror a 5 cm slab of hardwood with 4 594 hp that no shot harmed
+  it.each(['mirror', 'vanity_table', 'floor_mirror', 'picture_small', 'picture_large'])('%s: its glass is a part of its own and no wide panel of it is thicker than a hardboard back', (type) => {
     const { parts } = make(type).spec
     const mirrorParts = parts.filter((part) => part.shape.kind === 'box' && part.shape.size[0] >= 0.3 && part.shape.size[1] >= 0.3 && thickness(part) < 0.1)
     expect(parts.some((part) => part.material === 'glass'), 'glass').toBe(true)

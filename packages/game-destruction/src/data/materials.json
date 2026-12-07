@@ -708,6 +708,7 @@
   },
   {
     "id": "rubber",
+    "elongation": 5,
     "splitForm": "strips",
     "density": 1100,
     "hpPerKg": 80,
@@ -741,6 +742,7 @@
   },
   {
     "id": "fabric",
+    "elongation": 0.2,
     "splitForm": "strips",
     "density": 400,
     "hpPerKg": 20,
@@ -839,6 +841,7 @@
   },
   {
     "id": "leather",
+    "elongation": 0.4,
     "splitForm": "strips",
     "density": 900,
     "hpPerKg": 50,
@@ -876,6 +879,7 @@
   },
   {
     "id": "paper",
+    "elongation": 0.03,
     "splitForm": "strips",
     "density": 700,
     "hpPerKg": 8,

@@ -65,8 +65,9 @@ export function installFurnitureYard(K: Kernel, shared: Shared): void {
   FURNITURE.water_tank = function (M, A) {
     const K = kit2(M, A), w = M.w || 1, d = M.d || 1, onGround = !M.onSlab && (M.y || 0) < 0.5, color = (M.palette && M.palette.tank_water != null) ? M.palette.tank_water : 0x2f6aa8, r = Math.min(w, d) * 0.46, rc = 0xb4b0a4;
     let y0 = 0;
-    if (onGround) { for (const sx of [-1, 1]) for (const sz of [-1, 1]) K.b('plain', sx * (w / 2 - 0.08), 0, sz * (d / 2 - 0.08), 0.14, 1.0, 0.14, rc); K.b('plain', 0, 1.0, 0, w, 0.12, d, rc); y0 = 1.12; }
-    else { K.b('plain', 0, 0, 0, r * 2 + 0.2, 0.1, r * 2 + 0.2, rc); y0 = 0.1; }
+    // the stand (four pillars and the slab on them) and the pad are cast concrete, the tank on them moulded polyethylene
+    if (onGround) { for (const sx of [-1, 1]) for (const sz of [-1, 1]) K.b('concrete', sx * (w / 2 - 0.08), 0, sz * (d / 2 - 0.08), 0.14, 1.0, 0.14, rc); K.b('concrete', 0, 1.0, 0, w, 0.12, d, rc); y0 = 1.12; }
+    else { K.b('concrete', 0, 0, 0, r * 2 + 0.2, 0.1, r * 2 + 0.2, rc); y0 = 0.1; }
     const H = Math.max(0.7, (M.h || 1.8) - (onGround ? 1.12 : 0.1) - 0.0), th = Math.min(0.95, H * 0.88);
     K.part('water_tank', 0, y0, 0, () => {
       K.c('plain', 0, y0, 0, r, th, color); for (const f of [0.18, 0.5, 0.82]) K.c('plain', 0, y0 + th * f - 0.025, 0, r * 1.028, 0.05, sh(color, 0.88));

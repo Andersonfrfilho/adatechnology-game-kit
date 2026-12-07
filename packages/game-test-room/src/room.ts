@@ -2104,7 +2104,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
 
   // an arrow strikes as a shot of what it meets there, with the energy it has left after its flight
-  const arrows = createArrowFlights({ THREE, scene, projectileModel: options.projectileModel, dragOf: (caliberId) => arsenal.calibers.get(caliberId)?.dragPer100m, probe: (origin, direction, max) => withoutHeld(() => world.raycast(origin, direction, max)), strike: (s, strike) => {
+  const arrows = createArrowFlights({ THREE, scene, projectileModel: options.projectileModel, dragOf: (caliberId) => arsenal.calibers.get(caliberId)?.dragPer100m, probe: (origin, direction, max) => withoutHeld(() => world.raycast(origin, direction, max)), events: (listener) => world.on('*', listener), groundAt, strike: (s, strike) => {
     const pushes = new Map<string, { impulse: Vec3; point: Vec3 }>()
     const energy = s.energyAt(strike.travelled)
     const r0 = withoutHeld(() => landShot({ ...s, origin: strike.from, direction: strike.direction }, world.shoot(strike.from, strike.direction, energy, s.caliber, 'player', shotExtras(s, strike.travelled)), pushes))

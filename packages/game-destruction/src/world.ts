@@ -56,6 +56,11 @@ const THIN_SHEET_DISHING = 0.005
 const LAMINAR_VISCOSITY = 800
 /** Radius of the patch a round tears out of a coat that tears (cloth, paper), in calibres: a ragged hole a little wider than the round. */
 export const TEAR_CALIBERS = 1.1
+/**
+ * Strain at break from which a sheet lets a round through by parting round it (`MaterialDef.elongation`): the measured families sit far apart (paper 1–3 %, woven cloth
+ * 15–30 %, leather 30–60 %, rubber 300–700 %), and any value in that gap splits them the same way.
+ */
+const ROUND_PASS_ELONGATION = 0.1
 /** Share of a thin tube's perimeter the holes of one stretch take before its section yields there: a plastic hinge forms and what stands above leans on it (`wearsShell`). */
 const SHELL_YIELD_SHARE = 0.5
 /** Yield of a steel whose material says none (MPa): mild steel. */
@@ -5469,6 +5474,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * The share of the section of a long part (`severAxis`) a round of `holeWidth` takes where it crosses it: the wood it tears around its track (`SEVER_TRACK` holes wide)
    * over the width of the part across the round, times the share of the depth it got through (`depth`, 1 when it went through). 1 for a part that does not break across.
    */
+  /**
+   * Whether a round tears its exit out of the material (`SEVER_TRACK`, `SEVER_BALLISTIC`): wood splinters along its grain and a brittle board crumbles round the track;
+   * a ductile one (plastic, `ductility` 0.5 or more, no grain) stretches round the round and keeps a clean hole of its own width.
+   */
+  const tearsExit = (mat: MaterialDef): boolean => mat.fracture === 'splinter' || mat.ductility < 0.5
   const roundSection = (o: ObjRT, p: PartRT, d: Vec3, holeWidth: number, depth: number): number => {
     const axis = severAxis(p)
     if (axis < 0) return 1
@@ -5476,7 +5486,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const [a, b] = [0, 1, 2].filter((k) => k !== axis) as [number, number]
     // the round crosses the side it runs along most; the other is the width it holes
     const across = Math.abs(local[a]!) >= Math.abs(local[b]!) ? p.dims[b] : p.dims[a]
-    return Math.min(1, (SEVER_TRACK * holeWidth) / Math.max(across, 1e-6)) * clamp(depth, 0, 1)
+    return Math.min(1, ((tearsExit(p.mat) ? SEVER_TRACK : 1) * holeWidth) / Math.max(across, 1e-6)) * clamp(depth, 0, 1)
   }
 
   const bandOf = (o: ObjRT, p: PartRT, axis: number, origin: Vec3): number => {
@@ -5501,7 +5511,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (axis >= 0 && p.st.hp > 0) {
       const band = bandOf(o, p, axis, origin!)
       const cuts = (p.rt.cuts ??= {})
-      cuts[band] = (cuts[band] ?? 0) + amount * section * (type === 'ballistic' ? SEVER_BALLISTIC : 1)
+      cuts[band] = (cuts[band] ?? 0) + amount * section * (type === 'ballistic' && tearsExit(p.mat) ? SEVER_BALLISTIC : 1)
       if (cuts[band] >= (p.st.maxHp * SEVER_BAND) / p.dims[axis]) {
         p.rt.cutAt = -p.dims[axis] / 2 + (band + 0.5) * SEVER_BAND
         p.st.hp = 0
@@ -5707,7 +5717,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // leaves a hole, it does not shred the box. Brittle, fibrous and layered materials (glass, wood, a solid stack of paper, masonry) take the whole shock, as before.
     const hollowTear = mat.fracture === 'tear' && p.spec.fill !== undefined && p.spec.fill < 0.5
     // a cellular material (foam: `MaterialDef.cellular`) is mostly air, as a hollow shell is: a round crosses a cushion and leaves only what it took to cross it
-    const absorbed = penetrated && ((mat.ductility >= 0.5 && mat.fracture !== 'tear') || hollowTear || mat.cellular === true) ? Math.min(E, thr) : E
+    // a sheet that stretches before it tears (cloth, leather, rubber: `MaterialDef.elongation`) parts round the round and keeps the hole: a rug is holed, never shredded
+    const stretches = (mat.elongation ?? 0) >= ROUND_PASS_ELONGATION
+    const absorbed = penetrated && ((mat.ductility >= 0.5 && mat.fracture !== 'tear') || hollowTear || stretches || mat.cellular === true) ? Math.min(E, thr) : E
     const dmg = applyDamage(o, p, absorbed * DMG_PER_J * scale, 'ballistic', entry, d, absorbed * 0.1, 12, src, weight, roundSection(o, p, d, holeWidth, penetrated ? 1 : ratio))
     // a thin tube holed through and through in one stretch: past half its section it yields there and what it holds leans on what is left; holed all round, nothing holds
     // it up any more and it bends over on the last of the steel (the host lets it go once it has bent flat)

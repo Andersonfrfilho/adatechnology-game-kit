@@ -52,4 +52,23 @@ describe('an arrow flies its arc and stays where it strikes', () => {
     for (let frame = 0; frame < 60; frame++) room.update(1 / 60)
     expect(arrowsIn(room)[0]!.position.distanceTo(at), 'it stays where it struck').toBeLessThan(1e-6)
   }, 60000)
+
+  it('falls when what held it goes: the shelf broken round it lets it go, and it falls to what is under it', () => {
+    const room = makeRoom({ projectileModel: (query) => (query.kind === 'arrow' ? arrowModel() : null), scenery: { table: null, shelf: null } })
+    rooms.push(room)
+    const shelf = room.spawn('shelf', [0, 0, -10], 0)
+    room.look([0, 1.5, 0], [0, 1.5, -10])
+    room.setTool('bow_compound')
+    for (let frame = 0; frame < 60; frame++) room.update(1 / 60)
+    room.use()
+    for (let frame = 0; frame < 60; frame++) room.update(1 / 60)
+    const arrow = arrowsIn(room)[0]!
+    const at = arrow.position.clone()
+    expect(at.y, 'it is in the shelf, over the floor').toBeGreaterThan(1)
+    // a blast at the arrow breaks the board it is in
+    room.world.explode([at.x, at.y, at.z + 0.3], 400000, 3, 'player')
+    expect(room.world.state(shelf.objectId)!.parts.some((part) => part.status === 'broken'), 'the shelf broke').toBe(true)
+    for (let frame = 0; frame < 120; frame++) room.update(1 / 60)
+    expect(at.y - arrow.position.y, 'it fell, not left in the air where the shelf was').toBeGreaterThan(0.5)
+  }, 60000)
 })
