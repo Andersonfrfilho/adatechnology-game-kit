@@ -186,5 +186,43 @@
   ],
   "size": "s",
   "solid": true
+ },
+ {
+  "id": "hanging_fern",
+  "archetype": "potted",
+  "params": {
+   "pot": {
+    "shape": "cachepot",
+    "radius": 0.125,
+    "height": 0.17,
+    "color": "#f0eee8",
+    "hang": {
+     "drop": 0.5,
+     "cords": 3,
+     "color": "#d8ccb0"
+    }
+   },
+   "plant": {
+    "archetype": "fern",
+    "frondCount": 14,
+    "frondLength": 0.5,
+    "droop": 2.6,
+    "rise": 0.55
+   }
+  },
+  "tags": [
+   "potted",
+   "indoor",
+   "fern",
+   "hanging"
+  ],
+  "climate": [
+   "tropical",
+   "subtropical",
+   "temperate",
+   "arid"
+  ],
+  "size": "s",
+  "solid": true
  }
 ]

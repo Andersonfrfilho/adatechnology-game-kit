@@ -13,7 +13,7 @@ const ENUMS: Record<string, readonly string[]> = {
 }
 const POSITIVE = [
   'height', 'trunkRadius', 'crownRadius', 'radius', 'length', 'width', 'frondLength', 'padSize', 'leafSize', 'flowerSize', 'size', 'tiers', 'ribs', 'branchLevels',
-  'clumpSize', 'frondCount', 'leafCount', 'stemCount', 'stems', 'generations', 'count',
+  'clumpSize', 'frondCount', 'leafCount', 'stemCount', 'stems', 'generations', 'count', 'drop', 'droop', 'rise', 'cords',
 ]
 const SEASONS = ['spring', 'summer', 'autumn', 'winter']
 

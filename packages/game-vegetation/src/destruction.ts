@@ -1,7 +1,7 @@
 import type { Condition, DamageMaterial, PartKind } from './types'
 
 /** Keys of the material table. A piece / mesh refers to a key; `MaterialIds` maps it to a destruction SDK material id. */
-export type MaterialKey = 'wood' | 'woodDry' | 'foliage' | 'flowers' | 'fruit' | 'pot' | 'soil' | 'cactus'
+export type MaterialKey = 'wood' | 'woodDry' | 'foliage' | 'flowers' | 'fruit' | 'pot' | 'soil' | 'cactus' | 'hanger'
 export type MaterialIds = Record<MaterialKey, string>
 
 /**
@@ -17,6 +17,7 @@ export const DEFAULT_MATERIAL_IDS: Readonly<MaterialIds> = Object.freeze({
   pot: 'ceramic',
   soil: 'soil',
   cactus: 'cactus',
+  hanger: 'fabric',
 })
 
 export function resolveMaterialIds(overrides?: Partial<MaterialIds>): MaterialIds {

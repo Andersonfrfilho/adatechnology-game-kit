@@ -21,6 +21,9 @@ const WOOD = new Set(['trunk', 'branch', 'stem', 'arm', 'pad'])
 // Owner decision (2026-11-12, CLAUDE.md §13): leaflet cards that shared a plane now roll a degree or two, and leaves sunk under the ground rest 1-5 mm above it, so z-fighting stops.
 // The pieces, their ids and kinds stay the artifact's; only the bounds of the leaf pieces moved by millimetres.
 const Z_FIGHTING_FIXES: ReadonlySet<string> = new Set(['coconut_palm', 'mandacaru', 'prickly_pear', 'potted_fern'])
+// Spec of the plants' destruction (2026-12-07, owner: plants only from the vegetation SDK; CLAUDE.md §12): a fruit hangs from the piece the top of its stalk is in, and a mango's
+// stalk reaches into the fruit (it ended 3 to 4 cm over the fruit's shell). Pieces and ids stay the artifact's; a fruit's parent and the stalk's bounds moved.
+const FRUIT_HANG_FIXES: ReadonlySet<string> = new Set(['mango_tree', 'prickly_pear'])
 const plain = (pieces: PlantPiece[]): unknown => JSON.parse(JSON.stringify(pieces))
 
 describe('team golden: Viveiro piece geometry', () => {
@@ -29,6 +32,11 @@ describe('team golden: Viveiro piece geometry', () => {
     const spec = teamSpecies.toSpec(teamSpecies.getSpecies(id))
     const want = teamEngine.generate(spec, { seed }).pieces
     const got = generate(spec, { seed }).pieces
+    if (FRUIT_HANG_FIXES.has(id)) {
+      const shape = (pieces: PlantPiece[]): unknown => pieces.map((piece) => [piece.id, piece.kind, piece.kind === 'fruit' ? null : piece.parent])
+      expect(shape(got)).toEqual(shape(want))
+      return
+    }
     if (Z_FIGHTING_FIXES.has(id)) {
       expect(got.map((piece) => [piece.id, piece.kind, piece.parent])).toEqual(want.map((piece) => [piece.id, piece.kind, piece.parent]))
       return

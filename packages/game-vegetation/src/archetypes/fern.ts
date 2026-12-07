@@ -16,8 +16,8 @@ export function generateFern(spec: FernSpec, ctx: Ctx): ArchResult {
   for (let i = 0; i < n; i++) {
     const az = (i / n) * TAU + rng.range(-0.3, 0.3)
     const L = L0 * rng.range(0.7, 1.1) * (i % 3 === 0 ? 1.1 : 0.85)
-    const e0 = rng.range(0.5, 1.15) * (i % 2 ? 0.8 : 1.1)
-    const droop = rng.range(0.45, 0.9) * (ctx.condition === 'dry' ? 1.3 : 1)
+    const e0 = rng.range(0.5, 1.15) * (i % 2 ? 0.8 : 1.1) * (spec.rise ?? 1)
+    const droop = rng.range(0.45, 0.9) * (ctx.condition === 'dry' ? 1.3 : 1) * (spec.droop ?? 1)
     const horiz = dirFromAngles(az, 0)
     const pts: Vec3[] = []
     const segs = 6

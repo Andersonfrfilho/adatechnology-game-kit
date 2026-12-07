@@ -95,7 +95,14 @@ describe('team golden: the module of the Viveiro artifact against the TypeScript
     expect(plain(gotRoot.children.map((c) => c.position))).toEqual(plain(wantRoot.children.map((c) => c.position)))
     const wantSpec = (want.spec as (root: unknown) => unknown)(wantRoot)
     const gotSpec = (got.spec as (root: unknown) => unknown)(gotRoot)
-    expect(plain(gotSpec)).toEqual(plain(wantSpec))
+    // spec of the plants' destruction (2026-12-07, CLAUDE.md §12): a mango hangs from its stalk, and the stalk reaches into the fruit (it ended 3 to 4 cm over it); the
+    // rest of the tree stays the artifact's
+    const unhung = (spec: unknown): unknown => {
+      const s = plain(spec) as { parts: { id: string }[]; joints: { a: string; b: string }[] }
+      return { ...s, parts: s.parts.filter((part) => !/^fruit/.test(part.id)), joints: s.joints.filter((joint) => !/^fruit/.test(joint.a) && !/^fruit/.test(joint.b)) }
+    }
+    if (/^mango/.test(id)) expect(unhung(gotSpec)).toEqual(unhung(wantSpec))
+    else expect(plain(gotSpec)).toEqual(plain(wantSpec))
     expect(plain(got.animations)).toEqual(plain(want.animations))
     expect((wantSpec as { parts: unknown[] }).parts.length).toBeGreaterThan(0)
   })
@@ -106,7 +113,10 @@ describe('team golden: the module of the Viveiro artifact against the TypeScript
     expect(want.checks.length).toBeGreaterThan(0)
     expect(want.checks.filter((check) => !check.ok), 'the artifact fails its own check on this room').toEqual([])
     expect(Object.keys(want.lines).length).toBeGreaterThan(id === 'veg_walk_on_grass' ? 0 : 2)
-    expect(got.checks).toEqual(want.checks)
+    // the living mango of the fire scenario hangs its fruit by the stalk now (see above): it warms a degree less, and still does not burn
+    const unwarmed = (checks: readonly { label: string; ok: boolean }[]): unknown => checks.map((check) => ({ ...check, label: check.label.replace(/living burning no, \d+ C/, 'living burning no, _ C') }))
+    if (id === 'veg_dead_burns_faster') expect(unwarmed(got.checks)).toEqual(unwarmed(want.checks))
+    else expect(got.checks).toEqual(want.checks)
     expect(got.lines).toEqual(want.lines)
   })
 })

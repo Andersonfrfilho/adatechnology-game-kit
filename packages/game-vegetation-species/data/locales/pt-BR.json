@@ -298,5 +298,9 @@
   "myrtle": {
     "name": "Murta",
     "description": "Árvore pequena de folha perene e flor branca, mantida baixa."
+  },
+  "hanging_fern": {
+    "name": "Samambaia pendurada",
+    "description": "Samambaia-americana num cachepô pendurado do teto por cordas."
   }
 }
