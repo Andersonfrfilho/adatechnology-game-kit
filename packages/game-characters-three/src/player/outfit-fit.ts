@@ -4,6 +4,9 @@
  */
 import type * as THREE_NS from 'three'
 
+import { radialCrossings } from './outfit-radial'
+import { subdivided, trianglesIn } from './outfit-surface'
+
 type Three = typeof THREE_NS
 
 export const sizeOf = (THREE: Three, box: THREE_NS.Box3): THREE_NS.Vector3 => box.getSize(new THREE.Vector3())
@@ -102,7 +105,7 @@ export const fitHat = (THREE: Three, model: THREE_NS.Object3D, head: THREE_NS.Bo
 }
 
 /** How far past the head the shell of a helmet is drawn on every side (m): the hair and the skin are inside it. */
-const HELMET_EASE = 0.02
+const HELMET_EASE = 0.035
 /** A flange is a part lower than this share of the model and as wide as this share of it: a brim or base plate, which a helmet worn on the head has none of. */
 const FLANGE_HEIGHT = 0.3
 const FLANGE_WIDTH = 0.8
@@ -143,7 +146,53 @@ export const fitHelmet = (THREE: Three, model: THREE_NS.Object3D, head: THREE_NS
   const around = sizeOf(THREE, head)
   const scale = new THREE.Vector3((around.x + 2 * HELMET_EASE) / lying.x, (around.y + HELMET_EASE + options.lift) / lying.y, (around.z + 2 * HELMET_EASE) / lying.z)
   const centre = centreOf(THREE, head)
-  return seatModel(THREE, shell, { basis, scale }, (box) => new THREE.Vector3(centre.x - centreOf(THREE, box).x, head.min.y - HELMET_EASE / 2 - box.min.y, centre.z - centreOf(THREE, box).z))
+  const seated = seatModel(THREE, shell, { basis, scale }, (box) => new THREE.Vector3(centre.x - centreOf(THREE, box).x, head.min.y - HELMET_EASE / 2 - box.min.y, centre.z - centreOf(THREE, box).z))
+  seatDecals(THREE, seated, centre)
+  return seated
+}
+
+/** A part smaller than this share of the shell's box volume is a decal (a sticker, a badge), not the shell nor its visor. */
+const DECAL_VOLUME = 0.05
+/** How far past the shell's face a decal's inner side stands (m): on it, never in it. */
+const DECAL_LIFT = 0.001
+/** The longest edge of a decal before it is laid (m): fine enough that between its corners it follows the shell's curve. */
+const DECAL_STEP = 0.006
+/** How thick a decal is once laid on the shell (m). */
+const DECAL_THICKNESS = 0.003
+
+/**
+ * The decals of a seated helmet laid on the shell: each corner of a decal goes to the shell's face along the ray from `centre`, its inner side `DECAL_LIFT` past it and its
+ * outer side `DECAL_THICKNESS` further, so a sticker follows the shell's curve and neither cuts it nor floats over it. The decal's geometry is its own copy.
+ */
+const seatDecals = (THREE: Three, seated: THREE_NS.Object3D, centre: THREE_NS.Vector3): void => {
+  const meshes: THREE_NS.Mesh[] = []
+  seated.traverse((object) => (object as THREE_NS.Mesh).isMesh && meshes.push(object as THREE_NS.Mesh))
+  const volumeOf = (mesh: THREE_NS.Mesh): number => {
+    const size = sizeOf(THREE, new THREE.Box3().setFromObject(mesh))
+    return size.x * size.y * size.z
+  }
+  const shell = meshes.reduce((largest, mesh) => (volumeOf(mesh) > volumeOf(largest) ? mesh : largest))
+  const surface = radialCrossings(THREE, centre, trianglesIn(THREE, shell, new THREE.Object3D()))
+  for (const decal of meshes.filter((mesh) => volumeOf(mesh) < volumeOf(shell) * DECAL_VOLUME)) {
+    const geometry = subdivided(THREE, decal.geometry, DECAL_STEP, (a, b) => a.clone().applyMatrix4(decal.matrixWorld).distanceTo(b.clone().applyMatrix4(decal.matrixWorld)))
+    const positions = geometry.getAttribute('position')
+    const toLocal = decal.matrixWorld.clone().invert()
+    const corners = Array.from({ length: positions.count }, (_, index) => new THREE.Vector3().fromBufferAttribute(positions, index).applyMatrix4(decal.matrixWorld).sub(centre))
+    const middle = corners.reduce((sum, corner) => sum + corner.length(), 0) / Math.max(1, corners.length)
+    corners.forEach((out, index) => {
+      const outer = surface(out.clone().normalize()).at(-1)
+      if (outer === undefined) return
+      const radius = outer + DECAL_LIFT + (out.length() > middle ? DECAL_THICKNESS : 0)
+      const laid = centre.clone().addScaledVector(out.normalize(), radius).applyMatrix4(toLocal)
+      positions.setXYZ(index, laid.x, laid.y, laid.z)
+    })
+    positions.needsUpdate = true
+    geometry.computeVertexNormals()
+    geometry.computeBoundingBox()
+    geometry.computeBoundingSphere()
+    decal.geometry = geometry
+  }
+  seated.updateMatrixWorld(true)
 }
 
 /** The middle of each lens (the see-through meshes) of the model turned by `basis`. */

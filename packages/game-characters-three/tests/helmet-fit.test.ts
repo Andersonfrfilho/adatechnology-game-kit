@@ -101,6 +101,48 @@ describe('a closed helmet holds the whole head, the way the room wears it', () =
     expect(through.join('\n'), 'hair samples outside the helmet').toBe('')
   }, 600_000)
 
+  it('every part of the head, hair or skin or face, stays inside the shell, and the decals lie on it', () => {
+    const out: string[] = []
+    for (const head of HEADS) {
+      for (const style of HAIR_STYLES) {
+        for (const item of helmets) {
+          const avatar = body({ ...head, hs: style })
+          const space = headOf(avatar)
+          const before = new Set<THREE.Object3D>()
+          space.traverse((object) => before.add(object))
+          const skull = meshesUnder(space).filter((mesh) => mesh.parent === space && (mesh.material as THREE.MeshLambertMaterial).color?.getHex() === 0xb07a52).reduce((largest, mesh) => ((mesh.geometry as THREE.SphereGeometry).parameters?.radius ?? 0) > ((largest.geometry as THREE.SphereGeometry).parameters?.radius ?? 0) ? mesh : largest)
+          const centre = skull.position.clone()
+          wearAsTheRoom(avatar, item)
+          const worn = avatar.outfit.partsOf(`${item.id}_1`).flatMap((part) => meshesUnder(part.object))
+          const solid = worn.filter((mesh) => (mesh.material as THREE.Material).userData.tag !== 'glass')
+          const shell = solid.reduce((largest, mesh) => (new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).lengthSq() > new THREE.Box3().setFromObject(largest).getSize(new THREE.Vector3()).lengthSq() ? mesh : largest))
+          const shellTriangles = trianglesOf(shell, space)
+          const check = (mesh: THREE.Mesh, label: string, direction: 'inside' | 'outside'): void => {
+            let wrong = 0
+            let deepest = 0
+            for (const sample of samplesOf(trianglesOf(mesh, space))) {
+              const offset = sample.clone().sub(centre)
+              const outer = farthestCrossing(centre, offset, shellTriangles)
+              if (outer === undefined) continue
+              const past = direction === 'inside' ? offset.length() - outer : outer - offset.length()
+              if (past <= TOLERANCE) continue
+              wrong += 1
+              deepest = Math.max(deepest, past)
+            }
+            if (wrong > 0) out.push(`${label} of ${style} under ${item.id} (seed ${head.seed}): ${wrong} samples, ${(deepest * 1000).toFixed(1)} mm ${direction === 'inside' ? 'outside' : 'inside'} the shell`)
+          }
+          for (const mesh of meshesUnder(space).filter((candidate) => before.has(candidate))) check(mesh, `head part ${mesh.geometry.type} #${(mesh.material as THREE.MeshLambertMaterial).color?.getHexString()}`, 'inside')
+          const shellVolume = new THREE.Box3().setFromObject(shell).getSize(new THREE.Vector3())
+          for (const mesh of solid.filter((candidate) => candidate !== shell)) {
+            const size = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3())
+            if (size.x * size.y * size.z < shellVolume.x * shellVolume.y * shellVolume.z * 0.05) check(mesh, `decal #${(mesh.material as THREE.MeshLambertMaterial).color?.getHexString()}`, 'outside')
+          }
+        }
+      }
+    }
+    expect(out.join('\n')).toBe('')
+  }, 600_000)
+
   it('has no brim and its visor faces the gaze: nothing of the shell stands out past the head by more than the ease and the push', () => {
     const wide: string[] = []
     for (const head of HEADS) {

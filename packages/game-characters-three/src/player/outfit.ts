@@ -156,7 +156,7 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
     const eye = options.faceEye ? new THREE.Vector3(...options.faceEye) : socket ? socket.position : measure.head.getCenter(new THREE.Vector3())
     if (garment.slots.includes('head')) {
       const fitOne = (piece: THREE_NS.Object3D): THREE_NS.Object3D =>
-        garment.fit === 'helmet' ? fitHelmet(THREE, piece, measure.head, { lift: 0.012 }) : fitHat(THREE, piece, measure.head, { lift: 0.012, rim: eye.y + BROW })
+        garment.fit === 'helmet' ? fitHelmet(THREE, piece, measure.skin, { lift: 0.012 }) : fitHat(THREE, piece, measure.head, { lift: 0.012, rim: eye.y + BROW })
       const cover = single ? [fitOne(model)] : genericHat(THREE, measure.head, material)
       for (const part of cover) add(id, 'head', measure.headOwner, part)
       measure.headOwner.updateWorldMatrix(true, true)
