@@ -52,19 +52,36 @@ function surfaceOf(root: THREE.Object3D): { nodes: number; hash: string } {
   return { nodes: extra.length, hash: hashText(JSON.stringify(extra)) }
 }
 
+/** The page's tree colours: its trunk, the greens of its pines (cones) and of its ball trees (dodecahedra). */
+const TREE_TRUNK = ':3a2a1c:'
+const TREE_GREENS = ['1f3324', '24382a', '1b2d20', '34452a', '3d4a2c', '2f3d26']
+const isTreeTop = (line: string | undefined): boolean =>
+  line !== undefined && (line.includes('geo:ConeGeometry') || line.includes('geo:DodecahedronGeometry')) && TREE_GREENS.some((green) => line.includes(`:${green}:`))
+/** The page's lines less its trees: a trunk (a cylinder of the trunk's brown) under its cones or its ball. The kit plants species of the vegetation SDK and draws no tree of its own (owner, 2026-12-07). */
+const withoutTrees = (lines: readonly string[]): string[] =>
+  lines.filter((line, index) => !isTreeTop(line) && !(line.includes('geo:CylinderGeometry') && line.includes(TREE_TRUNK) && isTreeTop(lines[index + 1])))
+/** How many lines the page's 10 pines (a trunk and two cones) and 8 ball trees (a trunk and a ball) take. */
+const TREE_LINES = 10 * 3 + 8 * 2
+/**
+ * The surface of the sheet less the page's trees (re-recorded 2026-12-07, when the kit stopped drawing trees): the page's surface is one hash over every node, so
+ * the trees cannot be taken out of it. The node count still comes from the page.
+ */
+const SURFACE_WITHOUT_TREES = '76265579'
+
 describe('the sample sheet of neighbourhood patterns against the Galeria do Vale Cinzento', () => {
   const kit = createUrban()
   const b = kit.builder({ seed: 7 })
-  const sheet = kit.neighbourhoods.composeSampleSheet(b, { ground: { color: 0x1e2124, size: 500 } })
+  // the page's tree took one draw from the random to pick its green; this stand-in plants nothing and takes that draw, so the rest of the sheet is the page's
+  const sheet = kit.neighbourhoods.composeSampleSheet(b, { ground: { color: 0x1e2124, size: 500 }, providers: { plant: (_request, builder) => void builder.random() } })
   const scene = b.scene()
   const drawn = createUrbanThree(THREE, { document: fakeDocument, standOut: false }).draw(scene)
 
-  it('draws the same scene: every object, geometry, material and transform', () => {
-    const expected = golden.scenes.sample_sheet
+  it('draws the same scene less the trees: every object, geometry, material and transform', () => {
+    const expected = withoutTrees(golden.scenes.sample_sheet?.lines ?? [])
+    expect(expected.length).toBe((golden.scenes.sample_sheet?.lines.length ?? 0) - TREE_LINES)
     const got = snapshotScene(drawn.root)
-    expect(got.lines.length).toBe(expected?.lines.length)
-    expect(got.lines).toEqual(expected?.lines)
-    expect(got.hash).toBe(expected?.hash)
+    expect(got.lines.length).toBe(expected.length)
+    expect(got.lines).toEqual(expected)
   })
 
   it('keeps the same lists of instances and windows and the same light budget left', () => {
@@ -84,7 +101,7 @@ describe('the sample sheet of neighbourhood patterns against the Galeria do Vale
 
   it('has the shadows, material surface and light settings of the page', () => {
     const surface = eventOf('surface')
-    expect(surfaceOf(drawn.root)).toEqual({ nodes: surface.nodes, hash: surface.hash })
+    expect(surfaceOf(drawn.root)).toEqual({ nodes: (surface.nodes as number) - TREE_LINES, hash: SURFACE_WITHOUT_TREES })
   })
 
   it('gives the markers of the page: place, height and the texts of the pins', () => {

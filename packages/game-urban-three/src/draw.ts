@@ -238,14 +238,6 @@ export function createUrbanThree(THREE: Three, options: UrbanThreeOptions = {}) 
         shadows(mesh, part.style, true, true)
         return [mesh]
       }
-      case 'crown': {
-        const geometry = new THREE.DodecahedronGeometry(part.radius, 0)
-        disposables.push(geometry)
-        const mesh = new THREE.Mesh(geometry, standard(part.color, part.style))
-        mesh.position.set(part.x, part.y, part.z)
-        shadows(mesh, part.style, true, false)
-        return [mesh]
-      }
       case 'terrain': {
         const { grid } = part
         const geometry = new T.PlaneGeometry(grid.size, grid.size, grid.segments, grid.segments)

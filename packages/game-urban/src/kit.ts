@@ -9,7 +9,7 @@ import { createTowerDrawer, DEFAULT_TOWER_PRESETS } from './tower'
 import type { TowerOptions } from './tower'
 import { DEFAULT_POLES, POLE_SHAPES } from './poles'
 import type { PoleDef, PoleOptions, PoleShapeBuilder } from './poles'
-import { drawContainer, drawFence, drawPine, drawSandbags, drawStripLabel, drawTent, drawTree, drawWatchtower, drawWires, DEFAULT_PROP_COLORS } from './props'
+import { drawContainer, drawFence, drawSandbags, drawStripLabel, drawTent, drawWatchtower, drawWires, DEFAULT_PROP_COLORS } from './props'
 import type { PropColors } from './props'
 import { composePattern, patternMarker, SAMPLE_GROUND } from './neighbourhoods/compose'
 import type { Origin, SampleSheetOptions } from './neighbourhoods/compose'
@@ -125,8 +125,6 @@ export function createUrban(options: UrbanOptions = {}) {
     props: {
       fence: drawFence,
       tent: (b: UrbanBuilder, x: number, z: number, ry: number, w: number, d: number, color?: number) => drawTent(b, x, z, ry, w, d, color, propColors),
-      pine: (b: UrbanBuilder, x: number, z: number, scale?: number, y?: number) => drawPine(b, x, z, scale, y, propColors),
-      tree: (b: UrbanBuilder, x: number, z: number, scale?: number) => drawTree(b, x, z, scale, propColors),
       container: drawContainer,
       watchtower: (b: UrbanBuilder, x: number, z: number, searchlight?: boolean) => drawWatchtower(b, x, z, searchlight, propColors),
       sandbags: (b: UrbanBuilder, x: number, z: number, length: number, along: 'x' | 'z', rows?: number) => drawSandbags(b, x, z, length, along, rows, propColors),

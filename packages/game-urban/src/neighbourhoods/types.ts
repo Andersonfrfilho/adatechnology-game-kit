@@ -23,7 +23,7 @@ export type HouseProvider = (typology: string, request: HouseRequest, b: UrbanBu
 /** Draws a vehicle where the pattern parks one. A pattern parks none unless a provider is given. */
 export type VehicleRequest = { x: number; z: number; ry: number; color: number }
 export type VehicleProvider = (request: VehicleRequest, b: UrbanBuilder) => void
-/** Draws a tree where the pattern plants one. The default is the cone pine and the ball tree of the street props. */
+/** Where a pattern plants a tree: the plant provider places a species of the vegetation SDK there (default `createPlantProvider()`). */
 export type PlantRequest = { kind: 'pine' | 'tree'; x: number; z: number; scale: number }
 export type PlantProvider = (request: PlantRequest, b: UrbanBuilder) => void
 
@@ -89,8 +89,6 @@ export interface UrbanKitCore {
   props: {
     fence(b: UrbanBuilder, x0: number, z0: number, x1: number, z1: number, height: number, color?: number): void
     tent(b: UrbanBuilder, x: number, z: number, ry: number, w: number, d: number, color?: number): void
-    pine(b: UrbanBuilder, x: number, z: number, scale?: number, y?: number): void
-    tree(b: UrbanBuilder, x: number, z: number, scale?: number): void
     container(b: UrbanBuilder, x: number, y: number, z: number, ry: number, color: number): void
     watchtower(b: UrbanBuilder, x: number, z: number, searchlight?: boolean): void
     sandbags(b: UrbanBuilder, x: number, z: number, length: number, along: 'x' | 'z', rows?: number): void

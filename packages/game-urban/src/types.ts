@@ -9,7 +9,7 @@ export type PartStyle = {
   /** Metal and paint of the standard material. */
   roughness?: number
   metalness?: number
-  /** Shadows: boxes, cylinders, cones and prisms cast and receive by default, planes only receive, crowns only cast, signs and lines neither. */
+  /** Shadows: boxes, cylinders, cones and prisms cast and receive by default, planes only receive, signs and lines neither. */
   castShadow?: boolean
   receiveShadow?: boolean
 }
@@ -18,10 +18,9 @@ type Styled<TPart> = TPart & { style?: PartStyle }
 /** A part of a failing lamp (its lens and its light): they flicker together on this phase (radians, `flickerPhaseOf`). Absent on everything else. */
 export type Flickering = { flickerPhase?: number }
 
-/** A cone (pointed cap of an iron pole, pine foliage); `y` is the centre. Flat shaded. */
+/** A cone (pointed cap of an iron pole); `y` is the centre. Flat shaded. */
 export type ConePart = { shape: 'cone'; parent: number; x: number; y: number; z: number; radius: number; height: number; color: number; segments: number; style?: PartStyle }
 /** A rough ball of leaves (a dodecahedron of the given radius). Casts shadows only. */
-export type CrownPart = { shape: 'crown'; parent: number; x: number; y: number; z: number; radius: number; color: number; style?: PartStyle }
 /** Half (or any arc) of a cylinder lying down, for a barrel-vault roof. Casts shadows only. `rotation` and `scale` are the mesh's own. */
 export type VaultPart = {
   shape: 'vault'
@@ -101,7 +100,7 @@ export type PlacementPart = {
 }
 
 /** The parts of an urban scene: the silhouette vocabulary of game-floorplan plus what streets and poles need. */
-export type UrbanPart = (Styled<SilhouettePart> & Flickering) | ConePart | CrownPart | PlanePart | VaultPart | TerrainPart | LabelPart | LightPart | PlacementPart
+export type UrbanPart = (Styled<SilhouettePart> & Flickering) | ConePart | PlanePart | VaultPart | TerrainPart | LabelPart | LightPart | PlacementPart
 
 /** One small box drawn as an instance of a single mesh (dashes of a road, sandbags). `y` is the base. */
 export type ItemBox = { x: number; y: number; z: number; width: number; height: number; depth: number; color: number; rx: number; ry: number; rz: number }

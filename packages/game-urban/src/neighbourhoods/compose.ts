@@ -1,5 +1,6 @@
 import type { UrbanBuilder } from '../scene'
 import { createSilhouetteHouses } from './houses'
+import { createPlantProvider } from './providers'
 import type { ComposeContext, ComposeOptions, Composer, Locale, NeighbourhoodPattern, Providers, UrbanKitCore, UrbanPlan } from './types'
 
 const LABEL_OFFSET_Z = 28
@@ -13,6 +14,7 @@ export function composePattern(kit: UrbanKitCore, pattern: NeighbourhoodPattern,
   const locale = options.locale ?? DEFAULT_LOCALE
   const providers: Providers = options.providers ?? {}
   const house = providers.house ?? createSilhouetteHouses()
+  const plant = providers.plant ?? createPlantProvider()
   const plan: UrbanPlan = { id: pattern.id, origin: { ...origin }, houses: [], buildings: [], poles: [], vehicles: [], plants: [] }
   const context: ComposeContext = {
     kit,
@@ -36,9 +38,7 @@ export function composePattern(kit: UrbanKitCore, pattern: NeighbourhoodPattern,
       plan.vehicles.push(request)
     },
     plant: (request) => {
-      if (providers.plant) providers.plant(request, b)
-      else if (request.kind === 'pine') kit.props.pine(b, request.x, request.z, request.scale)
-      else kit.props.tree(b, request.x, request.z, request.scale)
+      plant(request, b)
       plan.plants.push(request)
     },
     building: (x, z, width, depth, height, color, o) => {
