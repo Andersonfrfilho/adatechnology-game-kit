@@ -65,6 +65,42 @@ describe('every head covering of the catalogue is drawn on the head', () => {
   })
 })
 
+/**
+ * How much wider a covering may be drawn on an afro than on short hair (m): a hat is sized to the head and the hair layer its crown holds (a short cap's), the rest of the hair is
+ * pressed under it. As drawn before, the afro made every open covering 13-16 cm wider.
+ */
+const MOST_WIDER_ON_AFRO = 0.03
+
+describe('a head covering is sized to the head, not to the hair (10.19a)', () => {
+  it('is as wide on an afro as on short hair, for every head covering of the catalogue', () => {
+    const wide: string[] = []
+    const widthOn = (item: (typeof GOODS_ITEMS)[number], style: string): number => {
+      const avatar = body({ seed: 4242, hs: style })
+      const slots = wearSlotsOf(item as never) as readonly OutfitSlot[]
+      avatar.outfit.wear({ id: `${item.id}_1`, slots, color: 0x808080, ...(slots.length === 1 ? { model: buildItem(THREE, item as never).root } : {}), ...(item.protection?.fit ? { fit: item.protection.fit } : {}) })
+      avatar.root.updateMatrixWorld(true)
+      const inverse = headOf(avatar).matrixWorld.clone().invert()
+      const box = new THREE.Box3()
+      for (const part of avatar.outfit.partsOf(`${item.id}_1`).filter((candidate) => candidate.slot === 'head')) {
+        part.object.traverse((object) => {
+          const mesh = object as THREE.Mesh
+          if (!mesh.isMesh) return
+          const positions = mesh.geometry.getAttribute('position')
+          const matrix = inverse.clone().multiply(mesh.matrixWorld)
+          for (let index = 0; index < positions.count; index++) box.expandByPoint(new THREE.Vector3().fromBufferAttribute(positions, index).applyMatrix4(matrix))
+        })
+      }
+      return box.max.x - box.min.x
+    }
+    for (const item of GOODS_ITEMS.filter((candidate) => (wearSlotsOf(candidate as never) as readonly string[]).includes('head'))) {
+      const short = widthOn(item, 'short')
+      const afro = widthOn(item, 'afro')
+      if (afro - short > MOST_WIDER_ON_AFRO) wide.push(`${item.id}: ${(short * 100).toFixed(1)} cm on short hair, ${(afro * 100).toFixed(1)} cm on an afro`)
+    }
+    expect(wide.join('\n')).toBe('')
+  })
+})
+
 describe('the hair under an open covering comes out below its rim (10.19a)', () => {
   it('shows the pressed hair below the rim and keeps what was there, for every style under every open covering', () => {
     const low: string[] = []
