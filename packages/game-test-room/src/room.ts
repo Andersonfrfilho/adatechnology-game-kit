@@ -4,8 +4,8 @@ import type { BlastOptions, DestructibleImpl, DestructibleSpec, DestructionEvent
 import { createAudioSink } from '@adatechnology/game-audio'
 import { DEFAULT_GROUND_LAYOUT, GROUND_BURST_MAX, GROUND_ID, createKitWorldSync, createLoading, physicsHostOf, probeOf } from '@adatechnology/game-kit-defaults/world'
 import { MIN_PIECE_MASS_KG, dragSoundKey, impactKey, impactSoundKeys, specFromObject3D } from '@adatechnology/game-destruction-three'
-import { bodyMass, CARRY_HANDLE_TAG, FIRST_PERSON_LAYER, HOLD_PART_TAG, KNOCK_CHEST, KNOCK_DOWN_SPEED, knockOf, surfaceOfMaterial } from '@adatechnology/game-contracts'
-import type { ClipSample, ControlledHand, GroundExcavation, GroundLayout, ItemLadder } from '@adatechnology/game-contracts'
+import { bodyMass, FIRST_PERSON_LAYER, KNOCK_CHEST, KNOCK_DOWN_SPEED, knockOf, surfaceOfMaterial } from '@adatechnology/game-contracts'
+import type { ClipSample, ControlledHand } from '@adatechnology/game-contracts'
 import { blowOfTool, createBodySounds, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
 import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
@@ -13,8 +13,11 @@ import { canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, rea
 import { aimHandUse, HAND_USES, handUseForSide, handUseStoops } from '@adatechnology/game-items'
 import { createUseHands, handsHudUses } from './use-hands'
 import { createTracers } from './tracers'
-import { colorOfDrawn, createWornOutfit, type WornGarment } from './worn-outfit'
-import { createEmptyUseHands, createHandItemUse, reversedHandUse, seatInReachedHand, usedPoseTargets, handUseEffectText, handUsesOf, holdOptionsOf, inEyeFrame, type RoomUsePlayer } from './hand-item-use'
+import { createWornOutfit } from './worn-outfit'
+import { createWardrobe } from './wardrobe'
+import { createHandGrasp } from './hand-grasp'
+import { createBodyFrames } from './body-frames'
+import { createEmptyUseHands, createHandItemUse, reversedHandUse, usedPoseTargets, handUseEffectText, handUsesOf, holdOptionsOf, inEyeFrame, type RoomUsePlayer } from './hand-item-use'
 import { createHandToolEffects } from './hand-tool-use'
 import { createLeafLocks } from './leaf-locks'
 import { KICK_MASS, STEP_UP } from './walk-limits'
@@ -32,7 +35,7 @@ import { createStaticBatcher } from '@adatechnology/game-render-three'
 import type { StaticBatcher } from '@adatechnology/game-render-three'
 import type { FluidRenderer } from '@adatechnology/game-fluids-three'
 import { checkAnimation, checkBench, sampleClip, checkDestructible, checkSpec, createEnvironmentBus, createRainCover, sealBlock, sealOpener, shotExtras, useToHit } from '@adatechnology/game-contracts'
-import type { AnimationClipSpec, HandPose, HandTargets, HoldFrame, MuzzleSource, HostEvent, HostTool, ToolHand, ModuleItemUse, TwistStroke, ModuleBench, HostMovable, ModuleHost, TestableModule, ToolCommand, ToolCommandResult } from '@adatechnology/game-contracts'
+import type { AnimationClipSpec, HandPose, HandTargets, MuzzleSource, HostEvent, HostTool, ToolHand, ModuleItemUse, TwistStroke, ModuleBench, HostMovable, ModuleHost, TestableModule, ToolCommand, ToolCommandResult } from '@adatechnology/game-contracts'
 import { preciseHeapReader, type Scheduler } from '@adatechnology/game-runtime'
 import { createArena } from './arena'
 import { requireRoomPhysics } from './room-physics'
@@ -97,7 +100,7 @@ import { createLedgeProbe } from './ledge-probe'
 import { createFooting } from './player-footing'
 import { createKickLight } from './kick-light'
 import { createFootfalls, createSurfaceUnderFeet } from './footfalls'
-import { layoutWithPits, worldLadders, worldPits } from './item-ground-works'
+import { createRoomGroundWorks } from './room-ground-works'
 import type { SeatHolder } from './seating'
 import { createRoomDoors, DOOR_REACH } from './door-open'
 import { createItemLeaves } from './item-leaves'
@@ -124,7 +127,7 @@ import { vehicleLeafKey } from './vehicle-leaf-key'
 import { weaponMenuGroups } from './tool-menu-groups'
 import type { BurningStain, Entry, FireZone } from './room-entry'
 import { FIXED_DT, TOOL_MENU_KEY_LABELS, MASS_SYNC_KG, WATER_DENSITY_KG_M3, NO_STATE_PIECE_KG, LITERS_PER_CUBIC_METRE, HOLDER_EDGE, HOLDER_TOP_DROP, LEFT_HAND_KEY, OFF_HAND_SEED, DEFAULT_PARTICLE_LIMIT, BATCH_MIN_MESHES, UNBATCHED_OWNERS, SHOT_REACH, LOAD_EVERY, RESTING_GAP, PLAYER_FOOTPRINT, RESTING_SPEED, GRAVITY_EARTH, SHOVE_SPEED, METRICS_INTERVAL_S, MAX_STRIDE_SPEED } from './room-constants'
-import type { AnimationInfo, ItemSize, ModuleReport, RoomFirstPersonArms, RoomMetricId, ScenarioContext, ScenarioReport, SpawnedObject, TestRoom, TestRoomItem, TestRoomOptions, TestRoomScenario, UseStatus } from './types'
+import type { AnimationInfo, ItemSize, ModuleReport, RoomMetricId, ScenarioContext, ScenarioReport, SpawnedObject, TestRoom, TestRoomItem, TestRoomOptions, TestRoomScenario, UseStatus } from './types'
 
 type Vars = Record<string, string | number>
 
@@ -278,26 +281,9 @@ export function createTestRoom(options: TestRoomOptions): TestRoom {
   kit.ground.addProvider(() => sceneryTopAt)
   kit.ground.addProvider(() => restingTopAt)
   const defaultGround = options.ground ?? DEFAULT_GROUND_LAYOUT
-  /** How far past a pit's corners the ground is looked at again when it is dug or filled: the terrain's lip round the cut (two of its cells). */
-  const PIT_WAKE_MARGIN = 0.3
-  // the ground the room lays (its own, a module's area, a module's `setGround`), with the pits of the items laid in it dug (a pool)
-  let groundBase: GroundLayout = defaultGround
-  const itemPits = new Map<string, readonly GroundExcavation[]>()
-  /** What lies over a pit dug or filled looks at the ground again, and the engine lays its ground there anew: a pit dug under a body already standing (the pool laid after the area opened) is a hole for it. */
-  const wakePits = (pits: readonly GroundExcavation[]): void => {
-    for (const { rect } of pits) renderer.wakeRegion((rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2, Math.hypot(rect[2] - rect[0], rect[3] - rect[1]) / 2 + PIT_WAKE_MARGIN)
-  }
-  const layGround = (layout: GroundLayout): void => {
-    const before = terrain.layout()?.excavations ?? []
-    groundBase = layout
-    const laid = layoutWithPits(layout, [...itemPits.values()].flat())
-    terrain.setLayout(laid)
-    wakePits([...before, ...(laid.excavations ?? [])])
-  }
-  // the ladders of the items laid (a pool's) and those a module hands the room (`ModuleHost.setLadders`), in the world
-  const itemLadders = new Map<string, readonly ItemLadder[]>()
-  let hostLadders: readonly ItemLadder[] = []
-  const roomLadders = (): ItemLadder[] => [...itemLadders.values()].flat().concat(hostLadders)
+  // the ground laid with the pits of the items in it dug, and the ladders of the items and of the module (`room-ground-works.ts`)
+  const groundWorks = createRoomGroundWorks({ terrain, wakeRegion: (x, z, radius) => renderer.wakeRegion(x, z, radius), base: defaultGround })
+  const layGround = groundWorks.lay
 
   // what was spilt on a top goes with it (pushed, tipped over, broken or burnt away); a vessel that breaks and a part that leaks let their liquid fall
   const rootOf = (id: string): THREE_NS.Object3D | undefined => renderer.piece(id)?.root ?? entries.get(id)?.so.root
@@ -838,7 +824,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const climbing = createLadderClimbing({
     THREE,
     player,
-    ladders: roomLadders,
+    ladders: groundWorks.ladders,
     // both hands on the rails, in every area: a carried thing is put down and the weapons go to the body as for a push, and come back on top
     hands: {
       free: () => {
@@ -978,14 +964,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     })
     if (!unbatched && meshes >= BATCH_MIN_MESHES) batchers.set(objectId, createStaticBatcher(THREE, root, { queue: staticBatchQueue }))
   }
-  /** The pits an item is set into are dug where it lies, and its ladders are the room's. */
-  const layItemWorks = (objectId: string, root: THREE_NS.Object3D, item: TestRoomItem | undefined): void => {
-    const at = { x: root.position.x, y: root.position.y, z: root.position.z, ry: root.rotation.y }
-    if (item?.ladders?.length) itemLadders.set(objectId, worldLadders(at, item.ladders, objectId))
-    if (!item?.pits?.length) return
-    itemPits.set(objectId, worldPits(at, item.pits))
-    layGround(groundBase)
-  }
   const registerEntry = (
     objectId: string,
     itemId: string,
@@ -1003,7 +981,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const e: Entry = { so, item, name, arena: arenaObject, fluidOffset: [0, 0, 0], uses: [], piece: null, last: [root.position.x, root.position.y, root.position.z], velocity: [0, 0, 0] }
     entries.set(objectId, e)
     batchObject(objectId, root)
-    layItemWorks(objectId, root, item)
+    groundWorks.layItem(objectId, root, item)
     if (item?.controls) roomControls.add(objectId, item.controls(root, objectId))
     if (movable) {
       e.piece = renderer.makePiece(objectId, { mass: pieceMassOf(objectId) })
@@ -1318,8 +1296,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const removeEntry = (id: string): void => {
     const e = entries.get(id)
     if (!e) return
-    itemLadders.delete(id)
-    if (itemPits.delete(id)) layGround(groundBase)
+    groundWorks.forget(id)
     toolEffects.forget(id)
     if (entries.held === e) releaseHeld()
     for (let i = playing.length - 1; i >= 0; i--) if (playing[i].entry === e) playing.splice(i, 1)
@@ -1585,6 +1562,19 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     fire('camera', mode)
   }
   const wornOutfit = createWornOutfit(() => avatar, firstPersonArms)
+  const wardrobe = createWardrobe({
+    outfit: wornOutfit,
+    worn: () => useHands.worn,
+    log: (type, name, { objectId, itemId, data }) => action(type, t(`act.${type}`, { name }), { ...(objectId ? { objectId } : {}), itemId, data }),
+    layDown: (itemId) => void spawn(itemId, [player.position[0], 0.1, player.position[2] - 0.7], 0),
+    busy: () => !!useItemPlayer && !useItemPlayer.done,
+    defOf: (clip) => handUseDefs.find((d) => d.id === clip),
+    playBackwards: (def, onDress, onEnd) => {
+      useItemPlayer = createHandItemUse(reversedHandUse(def), new THREE.Object3D(), (event) => void (event.action === 'dress' && onDress()))
+      useItemName = def.id
+      handUseEnd = onEnd
+    },
+  })
   const setAvatar = (next: RoomAvatar | null): void => {
     if (avatar === next) return
     avatar?.setView?.('third', null)
@@ -1659,25 +1649,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const strikeClips: Readonly<Record<string, string>> = options.strikeClips ?? DEFAULT_STRIKE_CLIPS
   const handStances: Readonly<Record<string, string>> = options.handStances ?? DEFAULT_HAND_STANCES
   /** The body's hands go to the tool the module placed (a carried piece follows the hand instead, a push poses the hands itself, and a door's hand goes to the handle through the same reach). */
-  /** How far inside the right shoulder joint, toward the middle of the chest, the pocket a stock rests in sits (m). */
-  const SHOULDER_POCKET_IN = 0.1
-  const pocketAt = new THREE.Vector3()
-  const aimTurn = new THREE.Quaternion()
-  const aimEuler = new THREE.Euler(0, 0, 0, 'YXZ')
-  /** The pocket of the body's right shoulder, turned to the aim, in both views (`ModuleHost.holdFrame`); null for no body or a body that names no shoulder. */
-  const bodyHoldFrame = (hand: ToolHand = 'R'): HoldFrame | null => {
-    const shoulder = avatar?.shoulder?.(hand)
-    if (!shoulder) return null
-    shoulder.getWorldPosition(pocketAt)
-    // the view's right at this yaw is (cos, 0, -sin): the pocket is that much inside the joint (toward the right of the view for the left shoulder)
-    const inward = hand === 'L' ? -SHOULDER_POCKET_IN : SHOULDER_POCKET_IN
-    pocketAt.x -= Math.cos(player.yaw) * inward
-    pocketAt.z += Math.sin(player.yaw) * inward
-    aimTurn.setFromEuler(aimEuler.set(player.pitch, player.yaw, 0, 'YXZ'))
-    const position: [number, number, number] = [pocketAt.x, pocketAt.y, pocketAt.z]
-    const quaternion: [number, number, number, number] = [aimTurn.x, aimTurn.y, aimTurn.z, aimTurn.w]
-    return avatar?.armLength ? { position, quaternion, reach: avatar.armLength(hand) } : { position, quaternion }
-  }
+  // the shoulder pocket a stock rests in, the shoulders and the eye a use is measured from (`body-frames.ts`)
+  const bodyFrames = createBodyFrames({ THREE, camera, avatar: () => avatar, view: () => player, thirdActive })
+  const useEye = bodyFrames.useEye
   const handWork = createRoomHandWork({
     THREE,
     camera,
@@ -1728,24 +1702,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
   /** Tells the module where the drawn working hand (the dominant one) is when its tool is what the hands hold, and takes its targets read again when the tool moved with the hand: true when they were. */
   const seated: { R?: HandPose | null; L?: HandPose | null } = {}
-  /** The thing in the hand (carried or used) rides the hand as drawn, in its grip (the arm may not take the hand where the carry or the use's pose asks), and the fingers of the hand that drew it (`by`, the body or the first-person arms) close on it (both hands' fingers for a thing held by its two edges). */
-  const keptLocal = new THREE.Vector3()
-  const seatUsedItem = (reached: HandPose | null, by: Pick<RoomAvatar, 'grasp'> | RoomFirstPersonArms | null): void => {
-    if (!reached || !heldPiece || !heldHands.grip || twisting) return
-    const using = useHands.work() !== null
-    if (using ? !useHands.inView() : !heldHands.item) return
-    seatInReachedHand(heldPiece.root, keptLocal.copy(heldLocal).multiplyScalar(useHands.work()?.kept ?? 1), reached, heldHands.grip)
-    for (const side of ['R', 'L'] as const) if (side === heldHands.seatHand || heldHands.hand === 'both' || (useHands.work()?.byEdges && heldHands.seatHand)) by?.grasp?.(side, heldPiece.root)
-  }
-  /** The fingers of each hand the module's targets put on its tool close on it as drawn (`HeldTool`), as on an item in the hand: the thumb of a pistol's grip stops on the frame instead of going through it. */
-  const graspLentTool = (by: Pick<RoomAvatar, 'grasp'> | RoomFirstPersonArms): void => {
-    if (!lastHand.targets || push.active || heldPiece) return
-    for (const side of ['R', 'L'] as const) {
-      const tool = lastHand.targets[side] ? lent.tool(side) : null
-      if (tool) by.grasp?.(side, tool as THREE_NS.Object3D)
-    }
-  }
-  const seatOff = (reached: HandPose | null | undefined, by: Pick<RoomAvatar, 'grasp'> | RoomFirstPersonArms | null): void => void (reached && (offHand.seat(reached), offHand.hand && by?.grasp?.(offHand.hand, offHand.piece?.root ?? null)))
   const reseat = (targets: HandTargets | null, working: HandPose | null): boolean => {
     seated[options.dominantHand ?? 'R'] = working
     const again = !targets || push.active || heldPiece || useItemPlayer || doors.handTargets() ? undefined : lent.reseat(seated)
@@ -1753,14 +1709,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     lastHand.targets = again
     lastHand.triggerFinger = again?.fingers?.index ?? null
     return true
-  }
-  /** What a use is measured from: the camera in first person, the body's own eyes in third (the camera is out on the boom there, and a hand sent by it goes to the sky). */
-  const bodyEyes = new THREE.Object3D()
-  const useEye = (): THREE_NS.Object3D => {
-    if (!thirdActive() || !avatar?.eye) return camera
-    avatar.eye(bodyEyes.position)
-    bodyEyes.updateMatrixWorld(true)
-    return bodyEyes
   }
   /** Moves the camera to the shoulder view for the render that follows, and answers the function that puts it back. */
   const thirdEuler = new THREE.Euler(0, 0, 0, 'YXZ')
@@ -3019,12 +2967,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     holdBy: (piece) => holdOptionsOf(entryOf(piece.objectId)?.item, handUseDefs),
     bars: (piece) => {
       lift.measure(piece, tmpV, tmpV2)
-      const handleBar = lift.bar(piece, tmpV, CARRY_HANDLE_TAG)
-      const part = handleBar ? null : lift.bar(piece, tmpV, HOLD_PART_TAG)
-      const sections = lift.sections(piece, tmpV)
-      return handleBar ? { handle: handleBar.center, handleDirection: handleBar.direction } : part ? { part } : { sections }
+      const { handle, part, sections } = lift.holds(piece, tmpV)
+      return handle ? { handle: handle.center, handleDirection: handle.direction } : part ? { part } : { sections }
     },
-    shoulder: (hand) => avatar?.shoulder?.(hand).getWorldPosition(pocketAt).toArray() ?? null,
+    shoulder: bodyFrames.shoulderAt,
     yaw: () => player.yaw,
     freeHand: () => handWork.freeHand(),
     gesture: (gesture) => (avatar?.shoulder ? handWork.hostGesture(gesture) : (gesture.onAct(), true)), // a body without arms takes it at once
@@ -3078,11 +3024,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     lift.measure(piece, heldLocal, heldSize)
     heldTips = lift.tips(piece, heldLocal)
     // a thing with a carry handle (a bucket) is taken by it and hangs from the hand
-    const handleBar = lift.bar(piece, heldLocal, CARRY_HANDLE_TAG)
+    const { handle: handleBar, part, sections } = lift.holds(piece, heldLocal)
     const handle = handleBar?.center ?? null
-    const part = handleBar ? null : lift.bar(piece, heldLocal, HOLD_PART_TAG)
     // the weapons go off the hands, the hand reaches the thing and closes on it: only then is it held
-    heldHands.begin(hands ?? { massKg: kg, size: [heldSize.x, heldSize.y, heldSize.z] }, { size: [heldSize.x, heldSize.y, heldSize.z], handle, ...(handleBar ? { handleDirection: handleBar.direction } : {}), part, sections: lift.sections(piece, heldLocal), ...holdOptionsOf(entryOf(objectId)?.item, handUseDefs), item: () => itemPoseOf(piece.root, heldLocal), taken: () => holdPiece(objectId, piece, point, hands) })
+    heldHands.begin(hands ?? { massKg: kg, size: [heldSize.x, heldSize.y, heldSize.z] }, { size: [heldSize.x, heldSize.y, heldSize.z], handle, ...(handleBar ? { handleDirection: handleBar.direction } : {}), part, sections, ...holdOptionsOf(entryOf(objectId)?.item, handUseDefs), item: () => itemPoseOf(piece.root, heldLocal), taken: () => holdPiece(objectId, piece, point, hands) })
     return true
   }
   const holdPiece = (objectId: string, piece: Piece, point: Vec3, hands?: CarryHands): void => {
@@ -3124,6 +3069,11 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const useAt = { position: new THREE.Vector3(), target: new THREE.Quaternion(), grip: new THREE.Quaternion() }
   /** A thing being used goes by its use's pose before the eye (to the mouth, under a tap) and the hand follows it, in both views: the camera is the eye here in both (`reachAvatar`). */
   const useHands = createUseHands({ workingHand: () => heldHands.hand, otherHand: () => offHand.hand, workEntry: () => entries.held ?? undefined, otherEntry: () => (offHand.piece ? entryOf(offHand.piece.objectId) : undefined), player: () => useItemPlayer })
+  // the things in the hands ride them as drawn and the fingers close on them (`hand-grasp.ts`)
+  const handGrasp = createHandGrasp({ THREE, heldRoot: () => heldPiece?.root ?? null, heldLocal, heldHands, useHands, offHand, twisting: () => twisting !== null, targets: () => lastHand.targets, pushing: () => push.active, lentTool: (side) => lent.tool(side) })
+  const seatUsedItem = handGrasp.seatUsed
+  const graspLentTool = handGrasp.graspLent
+  const seatOff = handGrasp.seatOff
   const followHeld = (dt: number): void => {
     const piece = heldPiece
     twistHand = null
@@ -3131,7 +3081,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     contentsActions.update(dt)
     player.setNod(useNod(useHands.work() ?? useHands.other(), cameraMode === 'first'))
     offHand.follow(useHands.other())
-    heldHands.carry({ shoulder: (side) => avatar?.shoulder?.(side).getWorldPosition(pocketAt).toArray() ?? null, yaw: player.yaw, tool: () => lent.source?.() ?? null, turn: { yaw: heldYaw, tilt: heldTilt } })
+    heldHands.carry({ shoulder: bodyFrames.shoulderAt, yaw: player.yaw, tool: () => lent.source?.() ?? null, turn: { yaw: heldYaw, tilt: heldTilt } })
     if (!piece) return
     camera.updateMatrixWorld(true)
     const root = piece.root
@@ -3254,11 +3204,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       // the thing spent leaves the hand that held it: the food under the fork, or what the other hand ate (Alt+F)
       if (eaten.consumes && (food || useHands.on === 'other')) offHand.release()
       // a piece of clothing put on leaves the hand for the body: the room keeps what the body wears (`worn`)
-      if (use.effect?.id === 'wear') {
-        useHands.worn.push(e.so.itemId ?? e.so.objectId)
-        wornOutfit.wear({ id: e.so.objectId, itemId: e.so.itemId ?? e.so.objectId, clip: use.clip, color: colorOfDrawn(e.so.root), slots: use.effect.params?.slots as WornGarment['slots'], model: e.so.root, fit: use.effect.params?.fit as WornGarment['fit'], sleeves: use.effect.params?.sleeves as WornGarment['sleeves'] })
-        action('wore', t('act.wore', { name: e.name }), { objectId: e.so.objectId, itemId: e.so.itemId, data: { worn: [...useHands.worn] } })
-      }
+      if (use.effect?.id === 'wear') wardrobe.putOn({ objectId: e.so.objectId, itemId: e.so.itemId, name: e.name, root: e.so.root, use })
       if (eaten.consumes) removeEntry((food ?? e).so.objectId)
     }
     return true
@@ -4333,7 +4279,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // the terrain's material where the floor is the top; a table or a counter answers undefined (the module's default)
     surfaceAt: (x, z) => (Math.max(sceneryTopAt(x, z), restingTopAt(x, z)) > terrain.heightAt(x, z) ? undefined : terrain.columnAt(x, z).material),
     setGround: (layout) => layGround(layout),
-    setLadders: (ladders) => void (hostLadders = ladders), ...groundHostOf(kit.ground, fluids), ...physicsHostOf({ physics: { services: kit.physics.services && player.ignoringOwnBody(kit.physics.services) } }, options.workers),
+    setLadders: groundWorks.setHostLadders, ...groundHostOf(kit.ground, fluids), ...physicsHostOf({ physics: { services: kit.physics.services && player.ignoringOwnBody(kit.physics.services) } }, options.workers),
     effects: vfx,
     particleLimit: () => options.debris?.particleLimit ?? DEFAULT_PARTICLE_LIMIT,
     lights,
@@ -4403,7 +4349,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         remove()
       }
     },
-    holdFrame: (hand) => bodyHoldFrame(hand),
+    holdFrame: (hand) => bodyFrames.holdFrame(hand),
     bodySlot: (slot) => (isRoomBodySlot(slot) ? bodySlotPose(avatar?.slot?.(slot)) : null),
     reachFor: (reach) => void (avatar ? doors.reachFor(reach) : reach.onGrip?.()),
     // a host without a body leaves the gesture out (ModuleHost.gesture): the module then works the thing at once; with a body, false (and the reason said) when nothing was done
@@ -4652,7 +4598,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   function* openAreaSteps(area: string): Generator<string, SpawnedObject[]> {
     clear()
     const mod = [...modules.values()].find((m) => m.id === area || m.group === area)
-    hostLadders = []
+    groundWorks.setHostLadders([])
     layGround(mod?.ground ?? DEFAULT_GROUND_LAYOUT)
     const label = mod?.group ?? S.groups[area] ?? area
     ui?.showGroup(label)
@@ -4814,40 +4760,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     },
     reload: () => reloadHands(),
     useItem,
-    /**
-     * Takes a worn garment off (by its object id or its item id): the body plays the wear clip backwards, the garment leaves the body where the clip put it on, and the item
-     * lies in front of the player again when the hands are back. False when nothing worn matches or a use is playing.
-     */
-    takeOff(id) {
-      const found = wornOutfit.worn.find((garment) => garment.id === id || garment.itemId === id)
-      if (!found || (useItemPlayer && !useItemPlayer.done)) return false
-      const def = handUseDefs.find((d) => d.id === found.clip)
-      const strip = (): void => {
-        if (!wornOutfit.takeOff(found.id)) return
-        useHands.worn.splice(useHands.worn.indexOf(found.itemId), 1)
-        action('took_off', t('act.took_off', { name: found.itemId }), { itemId: found.itemId, data: { worn: [...useHands.worn] } })
-      }
-      const layDown = (): void => {
-        const [x, , z] = player.position
-        spawn(found.itemId, [x, 0.1, z - 0.7], 0)
-      }
-      if (!def) {
-        strip()
-        layDown()
-        return true
-      }
-      useItemPlayer = createHandItemUse(reversedHandUse(def), new THREE.Object3D(), (event) => {
-        if (event.action === 'dress') strip()
-      })
-      useItemName = def.id
-      handUseEnd = () => {
-        strip()
-        layDown()
-      }
-      return true
-    },
+    takeOff: (id) => wardrobe.takeOff(id),
     get worn() {
-      return wornOutfit.worn.map((garment) => garment.itemId)
+      return wardrobe.worn()
     },
     use(hold = 0) {
       if (tool.def.category === 'hand') {

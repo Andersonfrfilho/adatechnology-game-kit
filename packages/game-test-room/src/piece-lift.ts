@@ -3,7 +3,7 @@
  * its size makes it. A sofa is pushed or dragged; a gas bottle goes up. The size is the piece's box in its own space, unrotated.
  */
 import type * as THREE_NS from 'three'
-import { CARRY_HANDLE_TAG } from '@adatechnology/game-contracts'
+import { CARRY_HANDLE_TAG, HOLD_PART_TAG } from '@adatechnology/game-contracts'
 import type { DestructibleSpec } from '@adatechnology/game-contracts'
 import { gripSectionsOf, liftCheckFor } from '@adatechnology/game-player'
 import type { GripSection, LiftVerdict } from '@adatechnology/game-player'
@@ -16,6 +16,9 @@ export type PieceLiftVerdict = LiftVerdict | 'pinned'
 /** The weight resting on a piece now, kg (`DestructionRenderer.loadOn`). */
 export type LoadOf = (objectId: string) => number
 
+/** A bar a hand holds a piece by: its middle and the way it runs, in the piece's own frame. */
+export type PieceBar = { readonly center: [number, number, number]; readonly direction: [number, number, number] }
+
 export interface PieceLift {
   /** Centre (into `centre`, from the root) and unrotated size (into `size`) of the piece's box in its own space, to hold it by its middle or cylindrical side. */
   measure(piece: Measured, centre: THREE_NS.Vector3, size: THREE_NS.Vector3): void
@@ -27,7 +30,7 @@ export interface PieceLift {
   /**
    * The bar a hand holds the piece by: the part its model flags with `tag` (`CARRY_HANDLE_TAG`, `HOLD_PART_TAG`), its middle from the piece's middle `centre` and the way it runs in the piece's own frame (a unit vector, its longest side); null when there is none.
    */
-  bar(piece: Measured, centre: THREE_NS.Vector3, tag: string): { readonly center: [number, number, number]; readonly direction: [number, number, number] } | null
+  bar(piece: Measured, centre: THREE_NS.Vector3, tag: string): PieceBar | null
   /**
    * The verdict of the hands on the piece, with the weight that rests on it: taking a chair from under a wardrobe takes the wardrobe too. A part taken off by hand (`byHand`)
    * is the size of a grip, and only its weight counts.
@@ -40,6 +43,8 @@ export interface PieceLift {
   tips(piece: Measured, centre: THREE_NS.Vector3): Array<[number, number, number]>
   /** What a fist closes on across the middle of each of the piece's own axes (`gripSectionsOf` of game-player), from its middle `centre`, unrotated: a broom's handle, not its head. */
   sections(piece: Measured, centre: THREE_NS.Vector3): Array<GripSection | null>
+  /** What a hand holds the piece by, from its middle `centre`: its carry handle (`CARRY_HANDLE_TAG`), else the part flagged `HOLD_PART_TAG`, and the `sections` a fist closes on. */
+  holds(piece: Measured, centre: THREE_NS.Vector3): { readonly handle: PieceBar | null; readonly part: PieceBar | null; readonly sections: Array<GripSection | null> }
   /** The size the last `verdict` measured. */
   readonly size: readonly [number, number, number]
   /** The kilograms the last `verdict` found resting on the piece. */
@@ -145,6 +150,10 @@ export function createPieceLift(THREE: typeof THREE_NS, maxKg: number, loadOf: L
     sections,
     handle,
     bar,
+    holds(piece, middle) {
+      const handleBar = bar(piece, middle, CARRY_HANDLE_TAG)
+      return { handle: handleBar, part: handleBar ? null : bar(piece, middle, HOLD_PART_TAG), sections: sections(piece, middle) }
+    },
     verdict(piece, byHand = false) {
       load = loadOf(piece.objectId)
       if (byHand) return piece.mass > maxKg ? 'too_heavy' : piece.mass + load > maxKg ? 'pinned' : 'ok'
