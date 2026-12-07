@@ -58,19 +58,34 @@ const runsAlong = (part: THREE_NS.Object3D, extent: THREE_NS.Vector3): [number, 
   return [column[0]! / length, column[1]! / length, column[2]! / length]
 }
 
+/**
+ * Turns the root back to its own frame to measure the piece there; the matrices are composed here, not left to `matrixAutoUpdate`: the root of a piece asleep has its matrix frozen
+ * (`DestructionRenderer`), and turning it back did not move it (a broom lying asleep measured as the box it lay in, and was held flat).
+ */
+const unturn = (root: THREE_NS.Object3D): THREE_NS.Quaternion => {
+  const saved = root.quaternion.clone()
+  root.quaternion.identity()
+  root.updateMatrix()
+  root.updateMatrixWorld(true)
+  return saved
+}
+/** Puts back the turn `unturn` took off, its matrices with it. */
+const turnBack = (root: THREE_NS.Object3D, saved: THREE_NS.Quaternion): void => {
+  root.quaternion.copy(saved)
+  root.updateMatrix()
+  root.updateMatrixWorld(true)
+}
+
 export function createPieceLift(THREE: typeof THREE_NS, maxKg: number, loadOf: LoadOf = () => 0): PieceLift {
   const centre = new THREE.Vector3()
   const size = new THREE.Vector3()
   let load = 0
   const measure: PieceLift['measure'] = (piece, into, sized) => {
-    const saved = piece.root.quaternion.clone()
-    piece.root.quaternion.identity()
-    piece.root.updateMatrixWorld(true)
+    const saved = unturn(piece.root)
     const box = new THREE.Box3().setFromObject(piece.root)
     box.getCenter(into).sub(piece.root.position)
     box.getSize(sized)
-    piece.root.quaternion.copy(saved)
-    piece.root.updateMatrixWorld(true)
+    turnBack(piece.root, saved)
   }
   const bar: PieceLift['bar'] = (piece, middle, tag) => {
     let part: THREE_NS.Object3D | null = null
@@ -78,30 +93,24 @@ export function createPieceLift(THREE: typeof THREE_NS, maxKg: number, loadOf: L
       if (!part && node.userData[tag] === true) part = node
     })
     if (!part) return null
-    const saved = piece.root.quaternion.clone()
-    piece.root.quaternion.identity()
-    piece.root.updateMatrixWorld(true)
+    const saved = unturn(piece.root)
     const box = new THREE.Box3().setFromObject(part)
     const at = box.getCenter(new THREE.Vector3()).sub(piece.root.position).sub(middle)
     const direction = runsAlong(part, box.getSize(new THREE.Vector3()))
-    piece.root.quaternion.copy(saved)
-    piece.root.updateMatrixWorld(true)
+    turnBack(piece.root, saved)
     return { center: [at.x, at.y, at.z], direction }
   }
   /** How far (m) under a side's farthest point the points still count as that tip. */
   const TIP_DEPTH = 0.005
   const tips: PieceLift['tips'] = (piece, middle) => {
-    const saved = piece.root.quaternion.clone()
-    piece.root.quaternion.identity()
-    piece.root.updateMatrixWorld(true)
+    const saved = unturn(piece.root)
     const points: THREE_NS.Vector3[] = []
     piece.root.traverse((node) => {
       const position = (node as THREE_NS.Mesh).isMesh ? (node as THREE_NS.Mesh).geometry.getAttribute('position') : undefined
       if (!position) return
       for (let i = 0; i < position.count; i++) points.push(new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(node.matrixWorld).sub(piece.root.position).sub(middle))
     })
-    piece.root.quaternion.copy(saved)
-    piece.root.updateMatrixWorld(true)
+    turnBack(piece.root, saved)
     return [0, 1, 2].flatMap((axis) =>
       [1, -1].map((way): [number, number, number] => {
         const far = Math.max(...points.map((point) => point.getComponent(axis) * way))
@@ -112,9 +121,7 @@ export function createPieceLift(THREE: typeof THREE_NS, maxKg: number, loadOf: L
     )
   }
   const sections: PieceLift['sections'] = (piece, middle) => {
-    const saved = piece.root.quaternion.clone()
-    piece.root.quaternion.identity()
-    piece.root.updateMatrixWorld(true)
+    const saved = unturn(piece.root)
     const corners: number[] = []
     const corner = new THREE.Vector3()
     piece.root.traverse((node) => {
@@ -128,8 +135,7 @@ export function createPieceLift(THREE: typeof THREE_NS, maxKg: number, loadOf: L
         corners.push(corner.x, corner.y, corner.z)
       }
     })
-    piece.root.quaternion.copy(saved)
-    piece.root.updateMatrixWorld(true)
+    turnBack(piece.root, saved)
     return gripSectionsOf(corners)
   }
   const handle: PieceLift['handle'] = (piece, middle) => bar(piece, middle, CARRY_HANDLE_TAG)?.center ?? null

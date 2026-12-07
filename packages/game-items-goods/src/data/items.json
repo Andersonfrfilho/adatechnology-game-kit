@@ -2814,6 +2814,7 @@
   },
   {
     "id": "crowbar",
+    "supportGrip": { "distance": 0.3 },
     "category": "tools",
     "kind": "tool",
     "size": [
@@ -3116,6 +3117,7 @@
   },
   {
     "id": "shovel",
+    "supportGrip": { "distance": 0.5 },
     "category": "tools",
     "kind": "tool",
     "size": [
@@ -3144,6 +3146,7 @@
   },
   {
     "id": "hoe",
+    "supportGrip": { "distance": 0.5 },
     "category": "tools",
     "kind": "tool",
     "size": [
@@ -3852,6 +3855,7 @@
   },
   {
     "id": "baseball_bat",
+    "supportGrip": { "distance": 0.12 },
     "category": "melee",
     "kind": "melee",
     "size": [
@@ -3895,6 +3899,7 @@
   },
   {
     "id": "nail_bat",
+    "supportGrip": { "distance": 0.12 },
     "category": "melee",
     "kind": "melee",
     "tags": [
@@ -3934,6 +3939,7 @@
   },
   {
     "id": "iron_pipe",
+    "supportGrip": { "distance": 0.3 },
     "category": "melee",
     "kind": "melee",
     "size": [
@@ -3963,6 +3969,7 @@
   },
   {
     "id": "sledgehammer",
+    "supportGrip": { "distance": 0.4 },
     "category": "melee",
     "kind": "melee",
     "size": [
@@ -3991,6 +3998,7 @@
   },
   {
     "id": "pickaxe",
+    "supportGrip": { "distance": 0.4 },
     "category": "melee",
     "kind": "melee",
     "size": [
@@ -4120,6 +4128,7 @@
   },
   {
     "id": "improvised_spear",
+    "supportGrip": { "distance": 0.5 },
     "category": "melee",
     "kind": "melee",
     "tags": [
@@ -5007,6 +5016,7 @@
   },
   {
     "id": "rebar",
+    "supportGrip": { "distance": 0.4 },
     "category": "materials",
     "kind": "material",
     "size": [
@@ -7867,6 +7877,7 @@
   },
   {
     "id": "fishing_rod",
+    "supportGrip": { "distance": 0.4 },
     "category": "outdoors",
     "kind": "tool",
     "size": [
@@ -10119,6 +10130,7 @@
   },
   {
     "id": "broomstick",
+    "supportGrip": { "distance": 0.5 },
     "category": "tools",
     "kind": "tool",
     "tags": [
@@ -10553,6 +10565,7 @@
   },
   {
     "id": "broom",
+    "supportGrip": { "distance": 0.5 },
     "category": "tools",
     "kind": "tool",
     "tags": [
@@ -10943,6 +10956,7 @@
   },
   {
     "id": "katana",
+    "supportGrip": { "distance": 0.1 },
     "category": "melee",
     "kind": "melee",
     "size": [

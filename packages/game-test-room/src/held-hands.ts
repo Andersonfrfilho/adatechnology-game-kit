@@ -7,9 +7,10 @@
  */
 import type * as THREE_NS from 'three'
 import type { HandPose, HandTargets, HostEvent } from '@adatechnology/game-contracts'
-import { BACK_SLOT, SLING_SLOT, createTakeTimeline, drawBackOf, edgeGripOf, gripOfItem, interactionHandsFor, planDrawSequence, planHands, planStow, planTakeSequence } from '@adatechnology/game-player'
+import { BACK_SLOT, SLING_SLOT, createTakeTimeline, drawBackOf, edgeGripOf, gripOfItem, interactionHandsFor, isHeldAsBar, planDrawSequence, planHands, planStow, planTakeSequence } from '@adatechnology/game-player'
 import type { BodyHand, HandsMove, HandsPlan, HandsTiming, ItemGrip, ItemGripOptions, Pose, TakeProgress, TakeTimeline } from '@adatechnology/game-player'
 import { weaponHandsOf } from '@adatechnology/game-weapons'
+
 import type { Arsenal, FittedAttachment } from '@adatechnology/game-weapons'
 
 import { takeMotionOf } from './take-motion'
@@ -96,6 +97,8 @@ export type TakeRequest = {
   readonly sections?: ItemGripOptions['sections']
   /** It stands on its base (`TestableItem.upright`): the hand carries it upright, its +y along the thumb. */
   readonly upright?: boolean
+  /** How far along a long bar (m) the support hand closes from the working one (`ItemDef.supportGrip`). */
+  readonly supportDistance?: number
   /** It goes into the mouth (`holdOptionsOf`): a short one is held toward its base (`ItemGripOptions.intoTheMouth`). */
   readonly intoTheMouth?: boolean
   readonly taken: () => void
@@ -141,6 +144,8 @@ export type HeldHands = {
   readonly item: Pose | null
   /** The thing is held by its carry handle and hangs from the hand (a bucket): it goes where `item` says in either hand, not at the hand's socket. */
   readonly hanging: boolean
+  /** The hand whose grip seats the thing in the drawn hand: the hand of the take, or the working hand when a bar too long for one hand takes both; null with none. */
+  readonly seatHand: BodyHand | null
   /** How the hand holds the thing taken (`gripOfItem` of game-player), or null with none: a use of the thing puts its palm where this puts the thing at the use's place. */
   readonly grip: ItemGrip | null
   /** How `hand` would hold the thing taken, whichever hand does (the mirror image of a use is played by the other hand's grip), or null with none. */
@@ -269,9 +274,14 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
     get hanging() {
       return taking?.grip.hanging === true
     },
+    get seatHand() {
+      if (!plan || !taking) return null
+      if (plan.hand !== 'both') return plan.hand
+      return isHeldAsBar(taking.request.size, taking.request.supportDistance) ? (host.dominant?.() ?? 'R') : null
+    },
     get grip() {
       if (!taking) return null
-      return host.byEdges?.() ? taking.edges[held.hand === 'L' ? 'L' : 'R'] : taking.grip
+      return host.byEdges?.() ? taking.edges[held.seatHand ?? 'R'] : taking.grip
     },
     gripOn(hand) {
       if (!taking) return null
@@ -284,7 +294,8 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
       const now = host.inHand()
       const next = planHands({ hands, weapons: { R: weaponOf('R', now.R), L: weaponOf('L', now.L) }, slots: freeOf(held.slots), dominant: host.dominant?.() ?? 'R' })
       plan = next
-      taking = take ? { request: take, grip: gripOnHand(take, next.hand === 'L' ? 'L' : 'R'), edges: { R: edgeGripOf(take.size, 'R'), L: edgeGripOf(take.size, 'L') }, held: false, from: null } : null
+      const working: BodyHand = next.hand === 'both' ? (host.dominant?.() ?? 'R') : next.hand
+      taking = take ? { request: take, grip: gripOnHand(take, working), edges: { R: edgeGripOf(take.size, 'R'), L: edgeGripOf(take.size, 'L') }, held: false, from: null } : null
       const timing = timingNow()
       timeline = createTakeTimeline(planTakeSequence(next, { ...(timing ? { timing } : {}), take: take !== undefined }))
       progress = null
@@ -342,7 +353,7 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
       const hand = plan?.hand
       if (!phase || !taking || !hand) return null
       const lying = taking.held ? taking.from : taking.request.item()
-      const motion = takeMotionOf({ hand, phase: phase.phase, progress: phase.progress, shoulder: params.shoulder, yaw: params.yaw, size: taking.request.size, item: lying, tool: params.tool(), ...(params.turn ? { turn: params.turn } : {}) }, taking.grip)
+      const motion = takeMotionOf({ hand, phase: phase.phase, progress: phase.progress, shoulder: params.shoulder, yaw: params.yaw, size: taking.request.size, item: lying, tool: params.tool(), ...(params.turn ? { turn: params.turn } : {}), ...(hand === 'both' ? { staff: { working: held.seatHand ?? 'R', support: gripOnHand(taking.request, held.seatHand === 'L' ? 'R' : 'L'), ...(taking.request.supportDistance !== undefined ? { supportDistance: taking.request.supportDistance } : {}) } } : {}) }, taking.grip)
       targets = motion?.targets ?? null
       item = motion?.item ?? null
       return targets

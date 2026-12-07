@@ -123,6 +123,8 @@ export interface ItemDef extends BaseItemDef {
     /** Against projectiles (read by game-characters): `resistance` in penetration units; a stopped projectile does `blunt` of its damage, one that goes through `pass`. */
     ballistic?: { resistance: number; blunt?: number; pass?: number; consumable?: boolean }
   }
+  /** A long bar held in two hands (a broom, a spear, a sword): how far along it (m) the support hand closes from the working one; without it a share of the length (`game-player` `supportDistanceOf`). */
+  supportGrip?: { readonly distance: number }
   carry?: { capacityKg: number; weightReduction: number; quickSlots: number; wheels?: boolean }
   /** Id of the weapon in the arsenal when the item is also one. */
   weapon?: string

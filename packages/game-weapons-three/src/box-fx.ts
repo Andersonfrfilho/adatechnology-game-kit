@@ -15,7 +15,7 @@ import type { AttachmentModelRegistry, LaserRaycast } from './models/attachments
 import { IN_HAND_NODE_NAME } from './laser-raycast'
 import { BODY_HOLD, createEyeFrame, placeOnBody, placeStowed, reachScale } from './fx/body-hold'
 import { placeInView } from './fx/view-hold'
-import { holdOfProp, oneHandHold, targetsOf } from './fx/hand-hold'
+import { handedHold, holdOfProp, oneHandHold, targetsOf } from './fx/hand-hold'
 import type { Hold } from './fx/hand-hold'
 import { TOOL_MOTIONS, sampleToolMotion } from './fx/tool-motion'
 import type { ToolMotion } from './fx/tool-motion'
@@ -228,11 +228,15 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   let reloading = false
   const v = new THREE.Vector3()
   const v2 = new THREE.Vector3()
-  const side: ToolHand = options.hand ?? 'R'
+  // a left-handed player's tool is the mirror image of the right-handed hold, from the left shoulder: the left hand on the grip, the right one supporting (`handedHold`)
+  const leftHanded = options.leftHanded === true
+  const side: ToolHand = leftHanded ? 'L' : (options.hand ?? 'R')
   const eyeFrame = createEyeFrame(THREE, camera, side)
-  const isOneHand = (): boolean => side === 'L' || options.oneHand?.() === true
-  const heldHold = (): Hold | null => (hold && isOneHand() ? oneHandHold(hold, side) : hold)
+  const isOneHand = (): boolean => (side === 'L' && !leftHanded) || options.oneHand?.() === true
+  const heldHold = (): Hold | null => (!hold ? null : isOneHand() ? oneHandHold(hold, side) : leftHanded ? handedHold(hold, 'L') : hold)
   const heldAnchor = (current: Hold | null): Hold['right'] => (side === 'L' ? (current?.left ?? null) : (current?.right ?? null))
+  /** The anchor of the hand that supports, on a two-hand hold. */
+  const supportAnchor = (current: Hold | null): Hold['right'] => (side === 'L' ? (current?.right ?? null) : (current?.left ?? null))
   let rear = 0
   let lengthMetres = 0
   const q = new THREE.Quaternion()
@@ -245,6 +249,10 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const frameTurn = new THREE.Quaternion()
   // where the body placed the tool this frame (its grip ready, the aim's pitch taken partly): the rest is kept against it, not against the shoulder the arms move as they reach
   const placedFrom = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+  // the placement before the rest was turned on it, kept while the carried rest is measured; the carry's support grip (world) and whether it holds this frame
+  const restFrom = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+  let restSupportAt: HandPose | null = null
+  let isCarriedAtRest = false
   const pointForward = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
   // the front end of the prop in its own space (x along it)
   const frontOf = new THREE.Vector3()
@@ -423,7 +431,8 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       const held = heldHold()
       if (!model || !held) return null
       hand.updateMatrixWorld(true)
-      return targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)
+      const targets = targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)
+      return isCarriedAtRest && restSupportAt && !options.firstPerson?.() ? { ...targets, restSupport: restSupportAt } : targets
     },
     seat(reached) {
       const held = heldHold()
@@ -489,11 +498,32 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
           const held = heldHold()
           const grip = def?.action.kind === 'firearm' ? BODY_HOLD.dualGrip : BODY_HOLD.toolGrip
           placeOnBody({ THREE, hand, holder: model, frame: options.bodyHold?.() ?? eyeFrame(), rear, lengthMetres, handgun: true, right: heldAnchor(held), left: null, grip, ...(side === 'L' ? { mirror: true } : {}) })
-        } else placeOnBody({ THREE, hand, holder: model, frame: options.bodyHold?.() ?? eyeFrame(), rear, lengthMetres, handgun, right: hold?.right ?? null, left: hold?.left ?? null })
+        } else {
+          const held = heldHold()
+          // a tool on its handle is held before the chest, not shouldered as a gun (its head went forward and the wrist hung it head down)
+          placeOnBody({ THREE, hand, holder: model, frame: options.bodyHold?.() ?? eyeFrame(), rear, lengthMetres, handgun, right: heldAnchor(held), left: supportAnchor(held), ...(def && RIGID_IN_HAND.has(def.action.kind) ? { handle: true } : {}), ...(side === 'L' ? { mirror: true } : {}) })
+        }
         placedFrom.position.copy(hand.position)
         placedFrom.quaternion.copy(hand.quaternion)
-        // a tool in one hand first rests head up (`BODY_HOLD.toolRestTilt`): the hand is asked for it there, and the rest the arm reaches is kept from then on (`restSeat`)
-        if (!restSeat && def && RIGID_IN_HAND.has(def.action.kind) && (isOneHand() || !hold?.left)) turnAboutGrip(q.setFromAxisAngle(v.set(1, 0, 0).applyQuaternion(placedFrom.quaternion), BODY_HOLD.toolRestTilt))
+        // a tool on its handle, in one hand or in two, first rests head up (`BODY_HOLD.toolRestTilt`), as the first person carries it, and in two hands across the chest toward the
+        // support shoulder (`BODY_HOLD.toolRestCross`): the hand is asked for it there, and the rest the arm reaches is kept from then on (`restSeat`). The support grip of that carry
+        // is where the chest turns toward at rest (`HandTargets.restSupport`), wherever the hands then take the tool
+        const rigid = def !== null && RIGID_IN_HAND.has(def.action.kind)
+        const carried = heldHold()
+        const support = !isOneHand() ? supportAnchor(carried) : null
+        isCarriedAtRest = rigid && support !== null && !motion
+        if (rigid && (!restSeat || isCarriedAtRest)) {
+          restFrom.position.copy(hand.position)
+          restFrom.quaternion.copy(hand.quaternion)
+          turnAboutGrip(q.setFromAxisAngle(v.set(1, 0, 0).applyQuaternion(placedFrom.quaternion), BODY_HOLD.toolRestTilt))
+          if (support) turnAboutGrip(q.setFromAxisAngle(v.set(0, 0, 1).applyQuaternion(placedFrom.quaternion), side === 'L' ? -BODY_HOLD.toolRestCross : BODY_HOLD.toolRestCross))
+          if (support && carried) restSupportAt = targetsOf(THREE, carried, model.getWorldQuaternion(q2), 0)[side === 'L' ? 'R' : 'L'] ?? null
+          if (restSeat) {
+            hand.position.copy(restFrom.position)
+            hand.quaternion.copy(restFrom.quaternion)
+            hand.updateMatrixWorld(true)
+          }
+        }
         if (restSeat && def && RIGID_IN_HAND.has(def.action.kind)) {
           // a blow is drawn from the ready placement its clip was made for: the tool leaves the hand's rest for it at the start and comes back at the end
           const rest = 1 - (motion ? blowWeight(motion.elapsed / motion.duration) : 0)

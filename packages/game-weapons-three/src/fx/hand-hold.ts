@@ -65,7 +65,7 @@ export interface Hold {
   gripLeft: number
   /** The hand that supports and changes the magazine (`leftMagazine` is where it goes): the left one for a right-handed player, the right one for a left-handed one (`handedHold`). Default 'L'. */
   supportHand?: 'R' | 'L'
-  /** The shaft of a two-handed tool the left hand may slide along when its grip is out of reach (`HandTargets.slideL`), in the space of `part`. */
+  /** The shaft of a two-handed tool the support hand (`supportHand`) may slide along when its grip is out of reach (`HandTargets.slideL`), in the space of `part`. */
   slideLeft?: { readonly part: THREE_NS.Object3D; readonly from: THREE_NS.Vector3; readonly to: THREE_NS.Vector3 } | null
   /** Where the weapon is held in place when that is not the right hand: the hand that holds a bow out (the riser), while the right hand draws the string. */
   place?: HandAnchor | null
@@ -135,8 +135,9 @@ export const targetsOf = (THREE: Three, hold: Hold, rootQuaternion: THREE_NS.Qua
     if (work.hand === 'R') right = right ? blendPose(THREE, right, pose, k) : pose
     else left = left ? blendPose(THREE, left, pose, k) : pose
   })
-  const targets: HandTargets = { R: right, L: left, grip: hold.grip, gripL: hold.gripLeft, scale: hold.scale }
-  if (hold.slideLeft && left) {
+  // a left-handed hold works the tool with the left hand: the body's arms take the right one for the support one
+  const targets: HandTargets = { R: right, L: left, grip: hold.grip, gripL: hold.gripLeft, scale: hold.scale, ...(hold.supportHand === 'R' ? { working: 'L' as const } : {}) }
+  if (hold.slideLeft && (hold.supportHand === 'R' ? right : left)) {
     const from = hold.slideLeft.part.localToWorld(hold.slideLeft.from.clone())
     const to = hold.slideLeft.part.localToWorld(hold.slideLeft.to.clone())
     targets.slideL = { from: [from.x, from.y, from.z], to: [to.x, to.y, to.z] }
@@ -323,7 +324,8 @@ export const handedHold = (hold: Hold, side: 'R' | 'L'): Hold => {
     supportHand: 'R',
     grip: hold.gripLeft,
     gripLeft: hold.grip,
-    slideLeft: null,
+    // the shaft the support hand slides along is the same shaft, across the middle plane with the hands
+    slideLeft: hold.slideLeft ? { ...hold.slideLeft, from: hold.slideLeft.from.clone().setZ(-hold.slideLeft.from.z), to: hold.slideLeft.to.clone().setZ(-hold.slideLeft.to.z) } : null,
     place: mirror(hold.place),
     ...(hold.works ? { works: hold.works.map(otherHandWork) } : {}),
   }
