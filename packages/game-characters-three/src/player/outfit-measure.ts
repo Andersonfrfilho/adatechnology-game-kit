@@ -16,6 +16,8 @@ export type BodyMeasure = {
   readonly hipMeshes: readonly THREE_NS.Mesh[]
   readonly torso: THREE_NS.Box3
   readonly head: THREE_NS.Box3
+  /** The box of the head without its hair (skull, face, ears, nose): what a closed helmet is fitted round, the hair going under it. */
+  readonly skin: THREE_NS.Box3
   /** The meshes the head is drawn with (skull, face, ears, hair), before anything is worn on it. */
   readonly headMeshes: readonly THREE_NS.Mesh[]
   /** The hair on the scalp: a covering worn on the head tucks it under itself. */
@@ -69,6 +71,7 @@ export const measureBody = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_NS
     hipMeshes: meshesOf(node(rig.fig)),
     torso,
     head: boxIn(headOwner, headMeshes),
+    skin: boxIn(headOwner, headMeshes.filter((mesh) => !isHairMesh(mesh))),
     headMeshes,
     hair: headMeshes.filter(isHairMesh),
     headCentre: skullCentre(THREE, headMeshes.filter((mesh) => !isHairMesh(mesh)), (meshes) => boxIn(headOwner, meshes)),
