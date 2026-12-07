@@ -107,6 +107,9 @@ const HELMET_EASE = 0.02
 const FLANGE_HEIGHT = 0.3
 const FLANGE_WIDTH = 0.8
 
+/** The visor of a drawn helmet: the part its material tags as glass (its drawing keeps it opaque, dark). */
+const isGlass = (material: THREE_NS.Material): boolean => material.userData.tag === 'glass' || material.transparent
+
 /** A copy of the model without its flanges: the low parts as wide as the whole (the base plate drawn under a shell). */
 const withoutFlanges = (THREE: Three, model: THREE_NS.Object3D): THREE_NS.Object3D => {
   const copy = model.clone(true)
@@ -132,7 +135,7 @@ const withoutFlanges = (THREE: Three, model: THREE_NS.Object3D): THREE_NS.Object
 export const fitHelmet = (THREE: Three, model: THREE_NS.Object3D, head: THREE_NS.Box3, options: { readonly lift: number }): THREE_NS.Object3D => {
   const shell = withoutFlanges(THREE, model)
   const still = new THREE.Matrix4()
-  const lenses = lensCentres(THREE, shell, still)
+  const lenses = lensCentres(THREE, shell, still, isGlass)
   const middle = centreOf(THREE, modelBox(THREE, shell, still))
   const visor = lenses.reduce((sum, lens) => sum.add(lens), new THREE.Vector3()).divideScalar(Math.max(1, lenses.length)).sub(middle)
   const basis = lenses.length > 0 ? new THREE.Matrix4().makeRotationY(Math.atan2(-visor.x, visor.z)) : still
@@ -144,14 +147,14 @@ export const fitHelmet = (THREE: Three, model: THREE_NS.Object3D, head: THREE_NS
 }
 
 /** The middle of each lens (the see-through meshes) of the model turned by `basis`. */
-const lensCentres = (THREE: Three, model: THREE_NS.Object3D, basis: THREE_NS.Matrix4): THREE_NS.Vector3[] => {
+const lensCentres = (THREE: Three, model: THREE_NS.Object3D, basis: THREE_NS.Matrix4, isLens: (material: THREE_NS.Material) => boolean = (material) => material.transparent): THREE_NS.Vector3[] => {
   const { wrapper } = wrap(THREE, model)
   wrapper.matrix.copy(basis)
   wrapper.updateMatrixWorld(true)
   const centres: THREE_NS.Vector3[] = []
   wrapper.traverse((object) => {
     const mesh = object as THREE_NS.Mesh
-    if (mesh.isMesh && (mesh.material as THREE_NS.Material).transparent) centres.push(new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3()))
+    if (mesh.isMesh && isLens(mesh.material as THREE_NS.Material)) centres.push(new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3()))
   })
   return centres
 }

@@ -44,9 +44,15 @@ const outerAlong = (THREE: Three, shell: (direction: THREE_NS.Vector3) => number
   return reaches.length > 0 ? Math.min(...reaches) : undefined
 }
 
+/** The hair is pressed against what is solid: a visor pane floats over the shell, and hair pressed up to it would stand on the step at its edge. */
+const isSolid = (mesh: THREE_NS.Mesh): boolean => {
+  const material = mesh.material as THREE_NS.Material
+  return !material.transparent && material.userData.tag !== 'glass'
+}
+
 /** Presses the hair under the covering; answers what puts the hair back as drawn (when the covering comes off). */
 export const tuckHair = (THREE: Three, target: TuckTarget): (() => void) => {
-  const shell = radialCrossings(THREE, target.centre, target.cover.flatMap((piece) => trianglesIn(THREE, piece, target.space)))
+  const shell = radialCrossings(THREE, target.centre, target.cover.flatMap((piece) => trianglesIn(THREE, piece, target.space, isSolid)))
   const restores: (() => void)[] = []
   for (const mesh of target.hair) {
     const drawn = mesh.geometry

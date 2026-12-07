@@ -68,7 +68,7 @@ describe('a closed helmet holds the whole head, the way the room wears it', () =
     expect(helmets.length).toBeGreaterThan(0)
   })
 
-  it('no hair of any style is outside the shell, on any head', () => {
+  it('no hair of any style is outside the solid shell (not only under the visor pane), on any head', () => {
     const through: string[] = []
     let measured = 0
     for (const head of HEADS) {
@@ -80,7 +80,7 @@ describe('a closed helmet holds the whole head, the way the room wears it', () =
           const skull = meshesUnder(space).filter((mesh) => mesh.parent === space && (mesh.material as THREE.MeshLambertMaterial).color?.getHex() === 0xb07a52).reduce((largest, mesh) => ((mesh.geometry as THREE.SphereGeometry).parameters?.radius ?? 0) > ((largest.geometry as THREE.SphereGeometry).parameters?.radius ?? 0) ? mesh : largest)
           const centre = skull.position.clone()
           wearAsTheRoom(avatar, item)
-          const shell = avatar.outfit.partsOf(`${item.id}_1`).filter((part) => part.slot === 'head').flatMap((part) => meshesUnder(part.object)).flatMap((mesh) => trianglesOf(mesh, space))
+          const shell = avatar.outfit.partsOf(`${item.id}_1`).filter((part) => part.slot === 'head').flatMap((part) => meshesUnder(part.object)).filter((mesh) => (mesh.material as THREE.Material).userData.tag !== 'glass').flatMap((mesh) => trianglesOf(mesh, space))
           expect(shell.length).toBeGreaterThan(0)
           const samples = hair.flatMap((mesh) => samplesOf(trianglesOf(mesh, space)))
           measured += 1
@@ -101,7 +101,7 @@ describe('a closed helmet holds the whole head, the way the room wears it', () =
     expect(through.join('\n'), 'hair samples outside the helmet').toBe('')
   }, 600_000)
 
-  it('has no brim: nothing of the shell stands out past the head by more than the ease and the push', () => {
+  it('has no brim and its visor faces the gaze: nothing of the shell stands out past the head by more than the ease and the push', () => {
     const wide: string[] = []
     for (const head of HEADS) {
       for (const item of helmets) {
@@ -113,7 +113,10 @@ describe('a closed helmet holds the whole head, the way the room wears it', () =
         for (const part of avatar.outfit.partsOf(`${item.id}_1`)) box.expandByObject(part.object)
         const past = Math.max(skin.min.x - box.min.x, box.max.x - skin.max.x, skin.min.z - box.min.z, box.max.z - skin.max.z)
         if (past > MOST_PAST_HEAD) wide.push(`${item.id} (seed ${head.seed}): ${(past * 1000).toFixed(0)} mm past the head`)
-        expect(space).toBeDefined()
+        const visor = avatar.outfit.partsOf(`${item.id}_1`).flatMap((part) => meshesUnder(part.object)).find((mesh) => (mesh.material as THREE.Material).userData.tag === 'glass')
+        const visorAt = new THREE.Box3().setFromObject(visor!).applyMatrix4(space.matrixWorld.clone().invert()).getCenter(new THREE.Vector3())
+        const headAt = new THREE.Box3().setFromObject(avatar.rig.headG as unknown as THREE.Object3D).applyMatrix4(space.matrixWorld.clone().invert()).getCenter(new THREE.Vector3())
+        if (visorAt.z - headAt.z < 0.05 || Math.abs(visorAt.x - headAt.x) > 0.03) wide.push(`${item.id} (seed ${head.seed}): visor not at the face, at ${visorAt.toArray().map((n) => n.toFixed(3)).join(',')}`)
       }
     }
     expect(wide.join('\n')).toBe('')
