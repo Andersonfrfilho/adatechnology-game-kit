@@ -81,6 +81,7 @@ cases.push(['destruction/spall', () => destroyed(({ world, d }) => world.hitPart
 // breach, spall and fracture once more when a chip came to end its step outside every part (it no longer lands inside one): only the chips' own poses change, and one chip the breach crushes between two faces is gone
 // spall and fracture once more when every brittle plate came to break under a blast at its elastic limit (095d93c15, Biggs mu = 1): the fracture's charge breaks more glass and tile (984 -> 980 objects)
 // spall and fracture once more when MDF came to bend to its elastic deflection under a blast (03c4be16d, failureGPa 3): the furniture panels near the charge break as their modulus says; the same objects
+// breach, spall and fracture once more when a shot came to dent sheet metal round its hole, not the whole panel (79e82188f, MAX_WIDEN): the same objects, the dented sheets keep their shape away from the hole
 cases.push(['destruction/fracture', () => destroyed(({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }))])
 // the specimens include rural typologies: their pack is registered when the first specimen is drawn (after the houses)
 let rural = false
