@@ -2,7 +2,7 @@
  * The weapons put away on the body (`HostEvent` `holster`): each is drawn at the place of the body that took it (`ModuleHost.bodySlot`: `hip` a holster, `back` across the back,
  * `sling` hanging on its sling) for as long as it is away, and hidden once it is back in hand. With `seconds` the move is seen (owner, 2026-11-25): the weapon goes from the hand
  * (`from`) to its place with the right hand on its grip (`handTargets`), and back the same way; `ground` tosses it, the hand letting go on the way down, for the host to drop the
- * weapon's world item where it lands. A long gun on its sling hangs from the chest and swings with the body (`createSlingSwing` of game-weapons). One model per weapon and place, kept
+ * weapon's world item where it lands; `thrown` throws it: the hand carries it forward along the aim and lets go at the end, where the host sends its world item on. A long gun on its sling hangs from the chest and swings with the body (`createSlingSwing` of game-weapons). One model per weapon and place, kept
  * for the next time. In first person the eye does not see the hand at the hip (spec 025 A4, owner 2026-12-03: the gun just vanished): the move passes in front of the chest
  * (`HOLSTER_VIEW`) on its way, so the arm is seen taking the gun out of the view and bringing it back.
  */
@@ -21,6 +21,12 @@ export type { HolsterRig } from './holster-rig'
 
 /** The place a tossed weapon goes: down to the floor. */
 export const GROUND_SLOT = 'ground'
+
+/** The place a thrown weapon goes: ahead along the aim, out of the hand. */
+export const THROWN_SLOT = 'thrown'
+
+/** A throw: the hand carries the weapon this far (m) ahead along the aim and this far up, turning it by `turn` (radians), and lets go at the end. */
+export const HOLSTER_THROW = { ahead: 0.55, rise: 0.15, turn: 0.6 } as const
 
 /** A toss: the weapon falls this far (m) and this far ahead of the hand, turning by `turn` (radians); the hand lets go at `release` of the way. */
 export const HOLSTER_TOSS = { drop: 0.8, ahead: 0.3, turn: 1.3, release: 0.4 } as const
@@ -66,8 +72,13 @@ export interface HolsteredWeapons {
 }
 
 type Frame = { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
-type Motion = { readonly kind: 'away' | 'back' | 'toss'; time: number; readonly seconds: number; readonly start: Frame; readonly seen: boolean }
+type Motion = { readonly kind: 'away' | 'back' | 'toss' | 'throw'; time: number; readonly seconds: number; readonly start: Frame; readonly seen: boolean }
 type Away = { readonly weapon: string; readonly slot: string; readonly rig: HolsterRig; motion: Motion | null; taken: Frame | null; readonly swing: SlingSwing | null; last: THREE_NS.Vector3 | null; readonly speed: THREE_NS.Vector3; lean: number }
+
+/** A weapon let go of (tossed or thrown): the host's world item once the move ends, never put back in the hand. */
+const letGo = (motion: Motion | null | undefined): boolean => motion?.kind === 'toss' || motion?.kind === 'throw'
+/** The slots of a weapon let go of, drawn as it lies in the holster of the hip. */
+const LET_GO_SLOTS: readonly string[] = [GROUND_SLOT, THROWN_SLOT]
 
 const ease = (t: number): number => {
   const k = Math.min(1, Math.max(0, t))
@@ -97,6 +108,12 @@ export const createHolsteredWeapons = (options: HolsteredWeaponsOptions): Holste
   }
   /** Where the holder goes now: the place of the body, the floor of a toss, or the hand a weapon goes back to. */
   const goal = (entry: Away): Frame | null => {
+    if (entry.motion?.kind === 'throw') {
+      const start = entry.motion.start
+      const along = new THREE.Vector3(0, 0, -1).applyQuaternion(holdFrame()?.quaternion ?? start.quaternion)
+      const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3().crossVectors(along, new THREE.Vector3(0, 1, 0)).normalize(), -HOLSTER_THROW.turn)
+      return { position: start.position.clone().addScaledVector(along, HOLSTER_THROW.ahead).add(new THREE.Vector3(0, HOLSTER_THROW.rise, 0)), quaternion: turn.multiply(start.quaternion.clone()) }
+    }
     if (entry.motion?.kind === 'toss') {
       const start = entry.motion.start
       const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(holdFrame()?.quaternion ?? start.quaternion).setY(0).normalize()
@@ -190,15 +207,15 @@ export const createHolsteredWeapons = (options: HolsteredWeaponsOptions): Holste
       entry.motion = null
       if (body) body.visible = true
     }
-    // the tossed weapon is the host's world item now; one on its way back stays at the hand until the host puts it in hand (`inHand`)
-    if (motion.kind === 'toss') hide(entry.weapon)
+    // the weapon let go of is the host's world item now; one on its way back stays at the hand until the host puts it in hand (`inHand`)
+    if (letGo(motion)) hide(entry.weapon)
   }
   const rigOf = (weapon: string, slot: string): HolsterRig | undefined => {
     const key = `${weapon}@${slot}`
     const known = rigs.get(key)
     if (known) return known
-    // a tossed weapon is drawn as it lies in the holster of the hip, its side to the hand
-    const rig = buildHolsterRig(THREE, weapon, slot === GROUND_SLOT ? 'hip' : slot, { ...(options.items ? { items: options.items } : {}), strapMaterial })
+    // a weapon let go of is drawn as it lies in the holster of the hip, its side to the hand
+    const rig = buildHolsterRig(THREE, weapon, LET_GO_SLOTS.includes(slot) ? 'hip' : slot, { ...(options.items ? { items: options.items } : {}), strapMaterial })
     if (!rig) return undefined
     options.scene.add(rig.holder)
     rig.holder.visible = false
@@ -216,8 +233,8 @@ export const createHolsteredWeapons = (options: HolsteredWeaponsOptions): Holste
       const start = holderOnHand(rig, frameOf(event.from))
       const base = holdFrame()
       entry.taken = base ? relativeTo(start, base) : null
-      entry.motion = { kind: event.slot === GROUND_SLOT ? 'toss' : 'away', time: 0, seconds, start, seen: event.slot !== GROUND_SLOT && (options.eye?.() ?? null) !== null }
-    } else if (event.slot === GROUND_SLOT) return
+      entry.motion = { kind: event.slot === GROUND_SLOT ? 'toss' : event.slot === THROWN_SLOT ? 'throw' : 'away', time: 0, seconds, start, seen: !LET_GO_SLOTS.includes(event.slot) && (options.eye?.() ?? null) !== null }
+    } else if (LET_GO_SLOTS.includes(event.slot)) return
     away.set(event.weapon, entry)
     step(entry, 0)
   }
@@ -233,7 +250,7 @@ export const createHolsteredWeapons = (options: HolsteredWeaponsOptions): Holste
       entry.rig.swing.rotation.set(0, 0, 0)
     },
     inHand(weapon) {
-      if (away.get(weapon)?.motion?.kind !== 'toss') hide(weapon)
+      if (!letGo(away.get(weapon)?.motion)) hide(weapon)
     },
     update(dt = 0) {
       for (const entry of [...away.values()]) step(entry, dt)
@@ -251,7 +268,7 @@ export const createHolsteredWeapons = (options: HolsteredWeaponsOptions): Holste
       return null
     },
     get drawn() {
-      return [...away.values()].filter((entry) => entry.motion?.kind !== 'toss').map((entry) => entry.weapon)
+      return [...away.values()].filter((entry) => !letGo(entry.motion)).map((entry) => entry.weapon)
     },
     dispose() {
       discardObject3D([...rigs.values()].map((rig) => rig.holder))
