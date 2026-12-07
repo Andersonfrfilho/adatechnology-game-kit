@@ -29,7 +29,7 @@
     "plants": {
       "owners": ["game-vegetation", "game-vegetation-species", "game-vegetation-three"],
       "use": "the species of game-vegetation-species drawn by game-vegetation-three",
-      "words": ["tree", "trees", "arvore", "plant", "planta", "bush", "shrub", "trunk", "tronco"]
+      "words": ["tree", "trees", "arvore", "arvores", "plant", "plants", "planta", "plantas", "bush", "shrub", "shrubs", "arbusto", "trunk", "tronco", "palm", "palms", "palmeira", "coconut", "coqueiro", "pine", "pines", "pinheiro", "hedge", "hedges", "sebe", "foliage", "folhagem", "leaf", "folha", "folhas", "cactus", "cacto", "succulent", "suculenta", "grass", "grama", "capim", "tuft", "tufo", "fern", "samambaia", "crown", "fruit", "fruits", "fruta", "frutas", "flower", "flowers", "flor", "flores", "vine", "trepadeira", "potted", "canteiro"]
     },
     "items": {
       "owners": ["game-items", "game-items-goods", "game-items-three"],
