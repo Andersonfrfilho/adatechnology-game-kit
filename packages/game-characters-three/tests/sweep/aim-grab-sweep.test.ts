@@ -89,17 +89,12 @@ const problemOf = (id: string): string | null => {
 }
 
 describe('varredura: todo item carregado como na página é mirável, pegável e termina na mão', () => {
-  it('cada item largado no chão é acertado pela mira e pego (ou recusado com o motivo), e fica na mão', async () => {
-    const knownIds = new Set(Object.keys(known.ids))
-    const fresh: string[] = []
-    const fixed: string[] = []
-    for (const def of holdable) {
-      const problem = problemOf(def.id)
-      if (problem && !knownIds.has(def.id)) fresh.push(problem)
-      if (!problem && knownIds.has(def.id)) fixed.push(def.id)
-      await settle()
-    }
-    expect(fresh, fresh.join('\n')).toEqual([])
-    expect(fixed, `itens da lista que já se miram e pegam: tire de aim-grab-known.json:\n${fixed.join('\n')}`).toEqual([])
-  }, 3_600_000)
+  const knownIds = new Set(Object.keys(known.ids))
+  // um caso por item (a varredura inteira num caso só segurava o worker além dos 60 s do RPC do vitest)
+  it.each(holdable.map((def) => def.id))('%s largado no chão é acertado pela mira e pego (ou recusado com o motivo), e fica na mão', async (id) => {
+    const problem = problemOf(id)
+    await settle()
+    if (knownIds.has(id)) expect(problem, `${id} da lista já se mira e pega: tire de aim-grab-known.json`).not.toBeNull()
+    else expect(problem).toBeNull()
+  }, 600_000)
 })

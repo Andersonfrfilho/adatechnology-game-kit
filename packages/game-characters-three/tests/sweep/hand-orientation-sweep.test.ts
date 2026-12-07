@@ -53,14 +53,13 @@ const problemsOf = (id: string, size: readonly number[], side: Side): string[] =
 }
 
 describe('varredura: a orientação do item na mão é a da pegada pedida', () => {
-  it('todo item seguro numa mão fica como o gripOfItem manda, nas duas mãos dominantes', async () => {
+  // um caso por item (a varredura inteira num caso só segurava o worker além dos 60 s do RPC do vitest)
+  it.each(holdable.map((def) => [def.id, def.size as readonly number[]] as const))('%s seguro numa mão fica como o gripOfItem manda, nas duas mãos dominantes', async (id, size) => {
     const problems: string[] = []
-    for (const def of holdable) {
-      for (const side of ['R', 'L'] as const) {
-        problems.push(...problemsOf(def.id, def.size as readonly number[], side))
-        await settle()
-      }
+    for (const side of ['R', 'L'] as const) {
+      problems.push(...problemsOf(id, size, side))
+      await settle()
     }
     expect(problems, problems.join('\n')).toEqual([])
-  }, 3_600_000)
+  }, 600_000)
 })

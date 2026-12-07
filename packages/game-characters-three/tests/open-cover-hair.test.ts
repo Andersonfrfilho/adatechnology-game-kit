@@ -14,6 +14,8 @@ import { createPlayerAvatar, type OutfitSlot } from '../src'
 const HAIR = 0x2a1e16
 const STYLES = ['afro', 'bun', 'long', 'short'] as const
 const HEADS = [{ seed: 1 }, { seed: 4242 }, { seed: 7, fem: true }] as const
+/** Every head with every hair style: the cases of the hair-below-the-rim sweep, one `it` each. */
+const HEAD_STYLES = HEADS.flatMap((head) => STYLES.map((style) => ({ head, style })))
 /** How much of the hair is seen below the rim, as a share of the bare hair's whole area, for hair wider than the crown (the afro lies wholly above the rim, so none was seen before). */
 const LEAST_PUSHED_SHARE = 0.05
 /** What every style keeps of the area it already had below the rim. */
@@ -102,31 +104,32 @@ describe('a head covering is sized to the head, not to the hair (10.19a)', () =>
 })
 
 describe('the hair under an open covering comes out below its rim (10.19a)', () => {
-  it('shows the pressed hair below the rim and keeps what was there, for every style under every open covering', () => {
+  // one case per head and hair style (every open covering in each): the whole sweep in one case held the worker past vitest's 60 s RPC timeout
+  it.each(HEAD_STYLES)('shows the pressed hair below the rim and keeps what was there, for every style under every open covering: $style on seed $head.seed', ({ head, style }) => {
     const low: string[] = []
     let measured = 0
-    for (const head of HEADS) {
-      for (const style of STYLES) {
-        for (const item of openCoverings) {
-          const bare = body({ ...head, hs: style })
-          const worn = body({ ...head, hs: style })
-          const slots = wearSlotsOf(item as never) as readonly OutfitSlot[]
-          worn.outfit.wear({ id: `${item.id}_1`, slots, color: 0x808080, ...(slots.length === 1 ? { model: buildItem(THREE, item as never).root } : {}) })
-          worn.root.updateMatrixWorld(true)
-          // the rim is the covering's lowest vertex in the head's space (a box of the covering turned with the head would sit 2 cm under it)
-          const rim = Math.min(...coverTriangles(worn, `${item.id}_1`).flatMap((triangle) => [triangle.a.y, triangle.b.y, triangle.c.y]))
-          measured += 1
-          const bareBelow = areaBelow(hairTriangles(bare), rim)
-          const bareTotal = areaBelow(hairTriangles(bare), Infinity)
-          const wornBelow = areaBelow(hairTriangles(worn), rim)
-          if (wornBelow < bareBelow * LEAST_KEPT_SHARE) low.push(`${style} under ${item.id} (seed ${head.seed}): kept ${((wornBelow / bareBelow) * 100).toFixed(1)}% of what was below the rim`)
-          if (style === 'afro' && wornBelow < bareTotal * LEAST_PUSHED_SHARE) low.push(`${style} under ${item.id} (seed ${head.seed}): ${((wornBelow / bareTotal) * 100).toFixed(1)}% of the hair below the rim`)
-        }
-      }
+    for (const item of openCoverings) {
+      const bare = body({ ...head, hs: style })
+      const worn = body({ ...head, hs: style })
+      const slots = wearSlotsOf(item as never) as readonly OutfitSlot[]
+      worn.outfit.wear({ id: `${item.id}_1`, slots, color: 0x808080, ...(slots.length === 1 ? { model: buildItem(THREE, item as never).root } : {}) })
+      worn.root.updateMatrixWorld(true)
+      // the rim is the covering's lowest vertex in the head's space (a box of the covering turned with the head would sit 2 cm under it)
+      const rim = Math.min(...coverTriangles(worn, `${item.id}_1`).flatMap((triangle) => [triangle.a.y, triangle.b.y, triangle.c.y]))
+      measured += 1
+      const bareBelow = areaBelow(hairTriangles(bare), rim)
+      const bareTotal = areaBelow(hairTriangles(bare), Infinity)
+      const wornBelow = areaBelow(hairTriangles(worn), rim)
+      if (wornBelow < bareBelow * LEAST_KEPT_SHARE) low.push(`${style} under ${item.id} (seed ${head.seed}): kept ${((wornBelow / bareBelow) * 100).toFixed(1)}% of what was below the rim`)
+      if (style === 'afro' && wornBelow < bareTotal * LEAST_PUSHED_SHARE) low.push(`${style} under ${item.id} (seed ${head.seed}): ${((wornBelow / bareTotal) * 100).toFixed(1)}% of the hair below the rim`)
     }
-    expect(measured).toBe(HEADS.length * STYLES.length * openCoverings.length)
+    expect(measured).toBe(openCoverings.length)
     expect(low.join('\n'), 'hair below the rim, share kept').toBe('')
   }, 600_000)
+
+  it('runs on every head and hair style', () => {
+    expect(HEAD_STYLES).toHaveLength(HEADS.length * STYLES.length)
+  })
 })
 
 /**

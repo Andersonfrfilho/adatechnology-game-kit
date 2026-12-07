@@ -5,7 +5,7 @@
  * Medir só uma parte: `SWEEP_FROM=<n> SWEEP_LIMIT=30 vitest run tests/sweep/hand-grip-sweep.test.ts`.
  */
 import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 
 import known from './hand-grip-known.json'
 import { distanceToSegment, fingerSegments, handGroupOf, holdingAny, settle, surfaceGapOf, verticesOf } from '../support/hand-measure'
@@ -31,27 +31,29 @@ const gapOf = (id: string, side: Side): number | null => {
 }
 
 describe('varredura: todo item que se segura, nas duas mãos', () => {
-  it('os dedos tocam o item; o que não toca está na lista que só diminui', async () => {
-    const knownIds = new Set(known.ids)
-    const fresh: string[] = []
-    const fixed: string[] = []
-    let measured = 0
-    for (const def of holdable) {
-      const gaps: Array<number | null> = []
-      for (const side of ['R', 'L'] as const) {
-        gaps.push(gapOf(def.id, side))
-        await settle()
-      }
-      if (gaps.some((gap) => gap === null)) continue
-      measured++
-      const worst = Math.max(...(gaps as number[]))
-      const fails = worst > TOUCH_GAP
-      if (fails && !knownIds.has(def.id)) fresh.push(`${def.id}: folga ${(worst * 1000).toFixed(0)} mm`)
-      if (!fails && knownIds.has(def.id)) fixed.push(def.id)
-      if (fails) console.log(`SWEEPBAD ${def.id} ${(worst * 1000).toFixed(0)}`)
+  const knownIds = new Set(known.ids)
+  let measured = 0
+  let fresh = 0
+  let fixed = 0
+  afterAll(() => console.log(`SWEEP grip: ${measured} medidos, ${fresh} novos, ${fixed} já tocam`))
+  // um caso por item (a varredura inteira num caso só segurava o worker além dos 60 s do RPC do vitest)
+  it.each(holdable.map((def) => def.id))('os dedos tocam %s; o que não toca está na lista que só diminui', async (id) => {
+    const gaps: Array<number | null> = []
+    for (const side of ['R', 'L'] as const) {
+      gaps.push(gapOf(id, side))
+      await settle()
     }
-    console.log(`SWEEP grip: ${measured} medidos, ${fresh.length} novos, ${fixed.length} já tocam`)
-    expect(fresh, `itens novos fora da pegada (os dedos não tocam):\n${fresh.join('\n')}`).toEqual([])
-    expect(fixed, `itens da lista que já tocam: tire de hand-grip-known.json:\n${fixed.join('\n')}`).toEqual([])
-  }, 1_800_000)
+    if (gaps.some((gap) => gap === null)) return
+    measured++
+    const worst = Math.max(...(gaps as number[]))
+    const fails = worst > TOUCH_GAP
+    if (fails) console.log(`SWEEPBAD ${id} ${(worst * 1000).toFixed(0)}`)
+    if (knownIds.has(id)) {
+      if (!fails) fixed++
+      expect(fails, `${id} da lista já toca: tire de hand-grip-known.json`).toBe(true)
+      return
+    }
+    if (fails) fresh++
+    expect(fails, `${id} novo fora da pegada (os dedos não tocam): folga ${(worst * 1000).toFixed(0)} mm`).toBe(false)
+  }, 600_000)
 })
