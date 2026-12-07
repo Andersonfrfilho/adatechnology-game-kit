@@ -212,6 +212,12 @@ export interface MaterialDef {
    */
   cellular?: boolean
   /**
+   * Strain at break in tension (a fraction: 0.2 is 20 %). A sheet that stretches at least `ROUND_PASS_ELONGATION` before it breaks (woven cloth 15–30 %, leather
+   * 30–60 %, rubber 300–700 %) parts its fibres round a bullet, as the cloth of a soft armour does: the round goes through and leaves in it only the work of
+   * crossing it. One that stretches less (paper 1–3 %, ISO 1924-2) bursts and takes the whole shock. Default 0.
+   */
+  elongation?: number
+  /**
    * Thickness of one sheet, in metres, for a material that comes in sheets (paper). A `tear` part much thicker than a sheet is a stack of them (a book,
    * a ream, a magazine) and comes apart as thin loose scraps (`Fragment.inner` for the pages) instead of slabs as thick as the part.
    */
