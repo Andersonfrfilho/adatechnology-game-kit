@@ -57,21 +57,21 @@ describe('a brittle plate under a blast fails at its elastic deflection (Biggs S
     expect(stovePlateBreaks(2)).toBe(false)
   })
 
-  it('a material with no failure modulus, and a ductile one, keep the work through the thickness: a pane, a brick panel, a steel panel', () => {
+  it('a thin pane and a brick panel bend through their thickness at mu = 1; a ductile steel sheet keeps its ductility ratio and no load-mass factor', () => {
     const glass = material('glass')
     const brick = material('brick')
     const steel = material('steel')
-    const pane = { failureMPa: glass.failureMPa!, ductility: glass.ductility, isGlass: true, thickness: 0.004, span: 1, loaded: 1 }
-    const panel = { failureMPa: brick.failureMPa!, ductility: brick.ductility, isGlass: false, thickness: 0.13, span: 3, loaded: 7.5 }
+    const pane = { failureMPa: glass.failureMPa!, ductility: glass.ductility, isGlass: true, thickness: 0.004, span: 1, loaded: 1, elasticGPa: glass.failureGPa }
+    const panel = { failureMPa: brick.failureMPa!, ductility: brick.ductility, isGlass: false, thickness: 0.13, span: 3, loaded: 7.5, elasticGPa: brick.failureGPa }
     const sheet = { failureMPa: steel.failureMPa!, ductility: steel.ductility, isGlass: false, thickness: 0.002, span: 0.5, loaded: 0.25 }
-    for (const plate of [pane, panel, sheet]) {
-      const work = (0.5 + 0.5 * plate.ductility) * failureWork(plate).pressure * plate.loaded * plate.thickness * (1 + 25 * plate.ductility * plate.ductility)
-      expect(failureWork(plate).work).toBeCloseTo(work, 9)
-    }
-    // the ductile sheet bends past its thickness elastically: its modulus changes nothing
+    // the 4 mm pane bends 25 mm elastically, past its thickness; the brick has no modulus: both take x_el = t
+    for (const plate of [pane, panel]) expect(failureWork(plate).work).toBeCloseTo((0.68 * failureWork(plate).pressure * plate.loaded * plate.thickness) / 2, 9)
+    expect(brick.failureGPa).toBeUndefined()
+    const yielding = (0.5 + 0.5 * sheet.ductility) * failureWork(sheet).pressure * sheet.loaded * sheet.thickness * (1 + 25 * sheet.ductility * sheet.ductility)
+    expect(failureWork(sheet).work).toBeCloseTo(yielding, 9)
     expect(failureWork({ ...sheet, elasticGPa: steel.elastic!.alongGPa })).toEqual(failureWork(sheet))
-    // and the pane still fails at about 6 kPa, as windows do (1 to 7 kPa; Glasstone and Dolan 1977)
-    expect(failureWork(pane).pressure).toBeGreaterThan(5000)
-    expect(failureWork(pane).pressure).toBeLessThan(7000)
+    // the pane still fails at 6.3 kPa, inside the window breakage of blast trials (under 3.4 kPa to 14 kPa)
+    expect(failureWork(pane).pressure).toBeGreaterThan(3400)
+    expect(failureWork(pane).pressure).toBeLessThan(14000)
   })
 })

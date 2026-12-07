@@ -3,13 +3,14 @@
  * elástico (Biggs, `mu = 1`): no código antigo ela precisava fletir a própria espessura vezes o multiplicador de ductilidade antes de romper, e o C4 a 0,8 m não
  * quebrava nenhuma das 19 partes do fogão a lenha (a placa de 2 cm pedia 5 010 J e a onda dava 153 J). Toda peça da casa com ferro fundido perde partes de ferro
  * com o C4 a 0,8 m; a 2 m a pressão refletida (529 kPa) fica abaixo da resistência da placa (1 031 kPa) e nada quebra. E nenhuma peça com material frágil
- * (ferro fundido, louça, vidro, pedra, tijolo, concreto) perde parte desse material com uma granada a 5 m.
+ * que não seja vidro (ferro fundido, louça, pedra, tijolo, concreto) perde parte desse material com uma granada a 5 m. O vidro fica fora: a 5 m a granada dá
+ * 28,5 kPa refletidos, acima dos 3,4 a 14 kPa em que vidraças quebram nos ensaios, e o espelho do armário de banheiro quebra.
  */
 import { describe, expect, it } from 'vitest'
 import { makeRoom } from '../helpers'
 import { householdArea, householdItems, runFor } from '../support/household-room'
 
-const BRITTLE = new Set(['cast_iron', 'ceramic', 'glass', 'tempered_glass', 'stone', 'brick', 'concrete', 'plaster', 'mortar', 'cobble', 'paver'])
+const BRITTLE_BUT_GLASS = new Set(['cast_iron', 'ceramic', 'stone', 'brick', 'concrete', 'plaster', 'mortar', 'cobble', 'paver'])
 const CAST_IRON = 'cast_iron'
 
 type Charge = { readonly energy?: number; readonly lethalRadius?: number; readonly injuryRadius?: number; readonly tnt?: number }
@@ -55,11 +56,11 @@ describe('grupo G: placa frágil quebra no limite elástico sob explosão', () =
     }
   }, 600_000)
 
-  it('nenhuma peça com material frágil perde parte dele com uma granada a 5 m', async () => {
+  it('nenhuma peça com material frágil que não seja vidro perde parte dele com uma granada a 5 m', async () => {
     const area = await householdArea()
-    const types = await piecesOf(area, BRITTLE)
-    expect(types.length, 'peças com material frágil').toBeGreaterThanOrEqual(15)
-    const wrong = types.filter((type) => brokenBy(area, type, { charge: 'm67', distance: 5 }, BRITTLE) > 0)
+    const types = await piecesOf(area, BRITTLE_BUT_GLASS)
+    expect(types.length, 'peças com material frágil que não é vidro').toBeGreaterThanOrEqual(12)
+    const wrong = types.filter((type) => brokenBy(area, type, { charge: 'm67', distance: 5 }, BRITTLE_BUT_GLASS) > 0)
     expect(wrong).toEqual([])
   }, 600_000)
 })

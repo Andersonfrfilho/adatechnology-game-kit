@@ -72,25 +72,24 @@ export interface FailureInput {
   readonly span: number
   /** m2: the area the wave loads (`WaveWork.loaded`). */
   readonly loaded: number
-  /** GPa: the material's modulus (`MaterialDef.failureGPa`). With it a brittle part fails at its elastic deflection (Biggs, `mu = 1`); without it the part bends through its thickness. */
+  /** GPa: the material's modulus (`MaterialDef.failureGPa`): how far the part bends at its failure stress, at most its thickness. Without it the part bends through its thickness. */
   readonly elasticGPa?: number | undefined
 }
 
 /**
  * When a part fails under the blast, as a plate (or, long and thin, as a beam): linear plate theory gives the pressure `q = sigma t^2 / (0.287 b^2)` (Roark; large-deflection stiffening of glass x2.5) with `t` the
  * thickness and `b` the short span. Below `q` the part does not fail however long the load lasts (the vertical asymptote of the pressure-impulse diagram). A 4 mm pane 1 m wide fails at
- * 6 kPa, as windows do in the damage tables (1 to 7 kPa; Glasstone and Dolan 1977); a 13 cm brick wall 3 m wide at 2 kPa.
+ * 6.3 kPa, as windows do (under 3.4 kPa to 14 kPa in the blast trials); a 13 cm brick wall 3 m wide at 2 kPa.
  *
- * Above it the part fails when the wave's work (`waveWork`: the kinetic energy `J^2 / 2m` the impulse gives the part as a rigid body) reaches what the part takes to fail. A brittle material
- * with its modulus (`elasticGPa`) is taken through Biggs' equivalent single-degree-of-freedom system (Biggs 1964, ch. 5; UFC 3-340-02 ch. 3): mass `K_M m`, load `K_L F`, stiffness `K_L k`.
- * An impulse `J` gives it `(K_L J)^2 / (2 K_M m)` and it stores `K_L R x_el / 2` when it breaks at its elastic limit (`mu = 1`, `R = q A`); `K_L` falls out and the work is
- * `K_LM R x_el / 2`, `K_LM = K_M / K_L` of the elastic range. `x_el` is the deflection at the failure stress, `0.1545 sigma b^2 / (E t)` for the plate (Roark 11.4 case 10a),
- * `0.208 sigma L^2 / (E t)` for the beam, at most the thickness: past it the plate carries the load as a membrane and small-deflection theory no longer holds (Roark 11.11). A 2 cm
- * cast-iron stove plate 45 cm wide fails at 1.03 MPa and bends 2.35 mm: it takes 167 J, which C4 half a metre away gives it (242 J).
+ * Above it the part fails when the wave's work (`waveWork`: the kinetic energy `J^2 / 2m` the impulse gives the part as a rigid body) reaches what the part takes to fail, through Biggs'
+ * equivalent single-degree-of-freedom system (Biggs 1964, ch. 5; UFC 3-340-02 ch. 3): mass `K_M m`, load `K_L F`, stiffness `K_L k`. An impulse `J` gives it `(K_L J)^2 / (2 K_M m)`.
+ * A brittle material (ductility under 0.3) breaks at its elastic limit, `mu = 1`: it stores `K_L R x_el / 2` (`R = q A`), `K_L` falls out and the work is `K_LM R x_el / 2`, `K_LM = K_M / K_L`
+ * of the elastic range. `x_el` is the deflection at the failure stress, `0.1545 sigma b^2 / (E t)` for the plate (Roark 11.4 case 10a), `0.208 sigma L^2 / (E t)` for the beam, at most the
+ * thickness: past it the plate carries the load as a membrane and small-deflection theory no longer holds (Roark 11.11), so a thin pane and a material with no `elasticGPa` (masonry) take
+ * `x_el = t`. A 2 cm cast-iron stove plate 45 cm wide fails at 1.03 MPa and bends 2.35 mm: it takes 167 J, which C4 half a metre away gives it (242 J).
  *
- * A material with no modulus, and a ductile one, still take `(0.5 + 0.5 ductility) q A t (1 + 25 ductility^2)`: the resistance through the thickness times a ductility ratio, half of
- * it for a brittle plate loading linearly and all of it for a yielding one (a mild steel plate fails only after twenty times its thickness). The windows, the masonry and the steel are
- * calibrated on it: a modulus for brick would break a 13 cm brick panel 3 m wide with a grenade 10 m away (3 J of work against 3.5 J of wave).
+ * A ductile material keeps `(0.5 + 0.5 ductility) q A x_el (1 + 25 ductility^2)`, no load-mass factor: a mild steel plate fails only after twenty times its thickness, and its dents and
+ * the chairs a blast hurts are calibrated on it.
  */
 export function failureWork(input: FailureInput): FailureWork {
   const ratio = input.thickness / Math.max(input.span, input.thickness)
@@ -98,7 +97,7 @@ export function failureWork(input: FailureInput): FailureWork {
   const pressure = (stiffening * input.failureMPa * 1e6 * ratio * ratio) / (input.isBeam ? BEAM_COEFFICIENT : PLATE_COEFFICIENT)
   const span = Math.max(input.span, input.thickness)
   const elastic = input.elasticGPa === undefined ? input.thickness : Math.min(input.thickness, ((input.isBeam ? BEAM_DEFLECTION : PLATE_DEFLECTION) * input.failureMPa * 1e6 * span * span) / (input.elasticGPa * 1e9 * input.thickness))
-  if (input.ductility < BRITTLE_DUCTILITY && input.elasticGPa !== undefined) return { pressure, work: ((input.isBeam ? BEAM_LOAD_MASS_ELASTIC : PLATE_LOAD_MASS_ELASTIC) * pressure * input.loaded * elastic) / 2 }
+  if (input.ductility < BRITTLE_DUCTILITY) return { pressure, work: ((input.isBeam ? BEAM_LOAD_MASS_ELASTIC : PLATE_LOAD_MASS_ELASTIC) * pressure * input.loaded * elastic) / 2 }
   const deflection = elastic * (1 + 25 * input.ductility * input.ductility)
   return { pressure, work: (0.5 + 0.5 * input.ductility) * pressure * input.loaded * deflection }
 }

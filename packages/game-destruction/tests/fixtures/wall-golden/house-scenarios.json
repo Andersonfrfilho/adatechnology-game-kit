@@ -6423,8 +6423,8 @@
     "scenario": "gas_explodes",
     "time": 0.1,
     "part": "window",
-    "amount": 78.7661,
-    "hp": 101.2339,
+    "amount": 119.3302,
+    "hp": 60.6698,
     "damageType": "explosive"
    }
   },

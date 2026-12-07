@@ -90,12 +90,13 @@ const run = (scenarioName: string, chargeName: keyof typeof CHARGES, seed: numbe
 const NEWER_POW = Number(process.versions.node.split('.')[0]) >= 24
 
 // the torn pieces are numbered by each world (`DestructionSnapshot.tears`), not by one counter of the process: the hashes no longer hang on the tests run before
-// recorded again when a blast came to loosen only the joints within the stretch it breaks of a long part, not every joint of it (the roof's rafters lost their far bolts)
+// recorded again when a blast came to loosen only the joints within the stretch it breaks of a long part, not every joint of it (the roof's rafters lost their far bolts), and when a
+// brittle plate came to break at its elastic limit (`failureWork`: the house's panes and tiles)
 const PINNED: Record<string, string> = {
-  'house/m67/3': NEWER_POW ? 'd059d6914c152d93cde24094d013b111c6eb61c82680d11034ac19dec8977c62' : '8cb3fbb98d0a45b3b98b274fff54ad451e6fca38aea53099c85df769ea584d07',
-  'house/m67/11': NEWER_POW ? '1d0cd521f410d2d119d606f378ac7666e284e1a23f6f583cdc4f0941e97fb1d3' : '64d3014cb9a7b2cdc4602758fb63bcba3714fd8dda2c79c1dd4b92f462d97d37',
-  'house/pipe_bomb/3': NEWER_POW ? '6addb3e9e4c50b8179db2a434489322e0ed37b023f907fee2060896d6491bc8a' : '96b65f3f782c6b20ad1c818aaa2703646d1b53428e903848d322e6fc6a0986ea',
-  'house/pipe_bomb/11': NEWER_POW ? '2231ed4871e140c3e32a5406ae9a0da6fd77e02a2ea2613051ed5a366b050038' : '5430569c1a9cd393cb5e93482eb0706b25821842cfc0cd56bfb53ec625150ba1',
+  'house/m67/3': NEWER_POW ? '67e9a30f6833f1d8a8baa5110d4747e3834e3b57e93dbba85f6d0ba5d06534be' : '67e9a30f6833f1d8a8baa5110d4747e3834e3b57e93dbba85f6d0ba5d06534be',
+  'house/m67/11': NEWER_POW ? 'b870ae41b6567bdfd4927e3f8f7f4fa34de318f9ae64454f7e686ea88c221acd' : 'b870ae41b6567bdfd4927e3f8f7f4fa34de318f9ae64454f7e686ea88c221acd',
+  'house/pipe_bomb/3': NEWER_POW ? 'f1f54a132257bdbd2bb5c59f0dffb95e14e52be6060567ecb55c97319d5cbe84' : '673468dd9ba1b9f9fecefb0fbc821278bce44062f1d22a5503d05aeacfab59ac',
+  'house/pipe_bomb/11': NEWER_POW ? '3b335591e6496fa4d3f5c04c1f39361ce4dd6f444afe8cee0826639817ce7924' : 'df44a9f93a1c901b88f168baf6832272d47696ac83fdfaae7b037508aac058f9',
   'longWall/m67/3': 'e19d3a7bdc0ba788575927cc56dbb5eb55043e09e3213fbc5cd04fb5cdb1c930',
   'longWall/m67/11': '66a16d3c25c58f4da791ef0af9facbffc724e5151dc76df4417cbcce6de124e1',
   'longWall/pipe_bomb/3': '4c357c3685ebf25da56927d7d7628c7239e942f959c6c252f06dcb7f290a4485',
