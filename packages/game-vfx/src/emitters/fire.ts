@@ -103,8 +103,6 @@ export const LASTING_FIRE_FULL_RADIUS = 0.6
  * wall through, not the Lab's solid ball of a blast's smoke. The renderer takes another (`VfxRendererOptions.lastingSmokeOpacity`).
  */
 export const LASTING_SMOKE_OPACITY = 0.5
-/** The share of a lasting fire's light reach that does not shrink with it (a candle still lights a little room). */
-const LIGHT_REACH_FLOOR = 0.5
 
 /** Flames and smoke grow with the height that burns: a burning bookcase gives off far more than a burning plank lying flat. Per metre of height. */
 const FLAMES_PER_HEIGHT = 1.5
@@ -129,11 +127,6 @@ const SMOKE: PuffInit = { x: 0, y: 0, z: 0, vy: 0, s0: 0, s1: 0, sg: 0, life: 0,
 /** How big the flames and light of `fire` are against the Lab's at `radius`: 1 for a blast's fire, in proportion to the radius for a lasting fire smaller than the full one. */
 export function glowOf(fire: Pick<Fire, 'lasting'>, radius: number): number {
   return fire.lasting ? Math.min(1, Math.max(0, radius) / LASTING_FIRE_FULL_RADIUS) : 1
-}
-
-/** The reach of a fire's light against the Lab's, for its `glow`. */
-export function lightReachOf(glow: number): number {
-  return LIGHT_REACH_FLOOR + (1 - LIGHT_REACH_FLOOR) * glow
 }
 
 function emitFlames(core: VfxCore, fire: Fire, radius: number, dt: number): void {

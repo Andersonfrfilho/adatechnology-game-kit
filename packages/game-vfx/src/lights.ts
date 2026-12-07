@@ -1,6 +1,13 @@
 import type { Rgb } from './color'
 import { hexToRgb, srgbChannelToLinear } from './color'
-import { lightReachOf } from './emitters/fire'
+
+/** The share of a lasting fire's light reach that does not shrink with it (a candle still lights a little room). */
+const LIGHT_REACH_FLOOR = 0.5
+
+/** The reach of a fire's light against the Lab's, for its `glow`. */
+export function lightReachOf(glow: number): number {
+  return LIGHT_REACH_FLOOR + (1 - LIGHT_REACH_FLOOR) * glow
+}
 
 /** One of the 4 blast lights (L349-365). */
 export interface BlastLight {

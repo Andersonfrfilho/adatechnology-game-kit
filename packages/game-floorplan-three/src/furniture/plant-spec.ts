@@ -11,7 +11,7 @@ import type * as THREE_NS from 'three'
 import type { Three } from '../kernel-types.js'
 import { houseVegetationMaps } from '../vegetation/house-species.js'
 import { PLANTER_SOIL_TOP, planterPlants } from './planter-box.js'
-import type { FurnitureSpecResult } from './spec.js'
+import type { FurnitureSpecResult } from './spec-result.js'
 
 /** The species the house draws for a plan plant type (one is picked by seed), or undefined when the type is not a plant. */
 export function plantSpeciesOf(type: string): readonly string[] | undefined {

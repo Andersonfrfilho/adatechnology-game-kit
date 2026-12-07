@@ -1,7 +1,7 @@
 import type { DebrisRest } from './rest-pose'
 import type { AreaCapTracker } from './area-cap'
 import type { Fire } from './emitters/fire'
-import type { SmokeTrail } from './emitters/trail'
+import type { SmokeTrail } from './emitters/trail-types'
 import type { Confiner } from './enclosures'
 import type { GroundField } from './ground'
 import type { LightPool } from './lights'

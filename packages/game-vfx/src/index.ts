@@ -72,7 +72,8 @@ export type { Chunk } from './pools/chunks'
 export { colorOfChunk } from './pools/chunks'
 export type { Shock } from './pools/shocks'
 export type { Fire } from './emitters/fire'
-export { glowOf, LASTING_FIRE_FULL_RADIUS, LASTING_SMOKE_OPACITY, lightReachOf } from './emitters/fire'
+export { glowOf, LASTING_FIRE_FULL_RADIUS, LASTING_SMOKE_OPACITY } from './emitters/fire'
+export { lightReachOf } from './lights'
 export { VFX_LAYERS } from './types'
 export type {
   AreaCap,

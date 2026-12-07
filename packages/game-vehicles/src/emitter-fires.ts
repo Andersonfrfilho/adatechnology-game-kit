@@ -1,6 +1,5 @@
 import type { EffectPose, SustainedSource } from '@adatechnology/game-contracts'
 
-import type { VehicleEmitter } from './api'
 import { SMOKE_LOOKS, SmokeCause, smokeCauseOfEmitter } from './engine-smoke'
 
 type Vec3 = [number, number, number]
@@ -36,7 +35,10 @@ export function createBurningSource(key: string): BurningSource {
 }
 
 /** What one emitter (`kit.addEmitter`) asks of the SDK's fire: its kind, how hard it smokes (by the damage of its source, 0 to 1, when it is a matter of damage) and for how long it has fuel. */
-export function describeEmitterFire(source: BurningSource, emitter: VehicleEmitter, damage: number | undefined): void {
+/** What `describeEmitterFire` reads of a `VehicleEmitter` (`api.ts`): its size, fuel left, kind and rate; typed here so the fires stay out of the api's import cycle. */
+export type EmitterFireSource = { readonly s: number; readonly left?: number; readonly kind: string; readonly rate: number }
+
+export function describeEmitterFire(source: BurningSource, emitter: EmitterFireSource, damage: number | undefined): void {
   source.size = emitter.s
   if (emitter.left === undefined) delete source.life
   else source.life = emitter.left
