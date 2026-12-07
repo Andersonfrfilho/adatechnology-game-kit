@@ -5474,6 +5474,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
    * The share of the section of a long part (`severAxis`) a round of `holeWidth` takes where it crosses it: the wood it tears around its track (`SEVER_TRACK` holes wide)
    * over the width of the part across the round, times the share of the depth it got through (`depth`, 1 when it went through). 1 for a part that does not break across.
    */
+  /**
+   * Whether a round tears its exit out of the material (`SEVER_TRACK`, `SEVER_BALLISTIC`): wood splinters along its grain and a brittle board crumbles round the track;
+   * a ductile one (plastic, `ductility` 0.5 or more, no grain) stretches round the round and keeps a clean hole of its own width.
+   */
+  const tearsExit = (mat: MaterialDef): boolean => mat.fracture === 'splinter' || mat.ductility < 0.5
   const roundSection = (o: ObjRT, p: PartRT, d: Vec3, holeWidth: number, depth: number): number => {
     const axis = severAxis(p)
     if (axis < 0) return 1
@@ -5481,7 +5486,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const [a, b] = [0, 1, 2].filter((k) => k !== axis) as [number, number]
     // the round crosses the side it runs along most; the other is the width it holes
     const across = Math.abs(local[a]!) >= Math.abs(local[b]!) ? p.dims[b] : p.dims[a]
-    return Math.min(1, (SEVER_TRACK * holeWidth) / Math.max(across, 1e-6)) * clamp(depth, 0, 1)
+    return Math.min(1, ((tearsExit(p.mat) ? SEVER_TRACK : 1) * holeWidth) / Math.max(across, 1e-6)) * clamp(depth, 0, 1)
   }
 
   const bandOf = (o: ObjRT, p: PartRT, axis: number, origin: Vec3): number => {
@@ -5506,7 +5511,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     if (axis >= 0 && p.st.hp > 0) {
       const band = bandOf(o, p, axis, origin!)
       const cuts = (p.rt.cuts ??= {})
-      cuts[band] = (cuts[band] ?? 0) + amount * section * (type === 'ballistic' ? SEVER_BALLISTIC : 1)
+      cuts[band] = (cuts[band] ?? 0) + amount * section * (type === 'ballistic' && tearsExit(p.mat) ? SEVER_BALLISTIC : 1)
       if (cuts[band] >= (p.st.maxHp * SEVER_BAND) / p.dims[axis]) {
         p.rt.cutAt = -p.dims[axis] / 2 + (band + 0.5) * SEVER_BAND
         p.st.hp = 0
