@@ -101,15 +101,60 @@ export const fitHat = (THREE: Three, model: THREE_NS.Object3D, head: THREE_NS.Bo
   return seatModel(THREE, model, { basis, scale }, (box) => new THREE.Vector3(middle.x - centreOf(THREE, box).x, head.max.y + options.lift - box.max.y, head.max.z + VISOR_PAST_FACE - box.max.z))
 }
 
+/** How far past the head the shell of a helmet is drawn on every side (m): the hair and the skin are inside it. */
+const HELMET_EASE = 0.02
+/** A flange is a part lower than this share of the model and as wide as this share of it: a brim or base plate, which a helmet worn on the head has none of. */
+const FLANGE_HEIGHT = 0.3
+const FLANGE_WIDTH = 0.8
+
+/** The visor of a drawn helmet: the part its material tags as glass (its drawing keeps it opaque, dark). */
+const isGlass = (material: THREE_NS.Material): boolean => material.userData.tag === 'glass' || material.transparent
+
+/** A copy of the model without its flanges: the low parts as wide as the whole (the base plate drawn under a shell). */
+const withoutFlanges = (THREE: Three, model: THREE_NS.Object3D): THREE_NS.Object3D => {
+  const copy = model.clone(true)
+  copy.updateMatrixWorld(true)
+  const whole = new THREE.Box3().setFromObject(copy)
+  const flanges: THREE_NS.Object3D[] = []
+  copy.traverse((object) => {
+    if (!(object as THREE_NS.Mesh).isMesh) return
+    const box = new THREE.Box3().setFromObject(object)
+    const size = sizeOf(THREE, box)
+    const isLow = size.y < sizeOf(THREE, whole).y * FLANGE_HEIGHT && centreOf(THREE, box).y < centreOf(THREE, whole).y
+    if (isLow && size.x > sizeOf(THREE, whole).x * FLANGE_WIDTH) flanges.push(object)
+  })
+  // eslint-disable-next-line kit/no-bare-remove -- the copy was never in a scene and shares its geometry with the catalogue model, which stays
+  for (const flange of flanges) flange.removeFromParent()
+  return copy
+}
+
+/**
+ * A closed helmet: its shell is turned so the visor (the see-through part) faces the gaze, its flanges left off, and stretched on each axis to hold the whole head, from just
+ * under the chin to just over the crown, every side `HELMET_EASE` past it; there is no brim, and what the shell does not hold (the neck) comes out of its opening.
+ */
+export const fitHelmet = (THREE: Three, model: THREE_NS.Object3D, head: THREE_NS.Box3, options: { readonly lift: number }): THREE_NS.Object3D => {
+  const shell = withoutFlanges(THREE, model)
+  const still = new THREE.Matrix4()
+  const lenses = lensCentres(THREE, shell, still, isGlass)
+  const middle = centreOf(THREE, modelBox(THREE, shell, still))
+  const visor = lenses.reduce((sum, lens) => sum.add(lens), new THREE.Vector3()).divideScalar(Math.max(1, lenses.length)).sub(middle)
+  const basis = lenses.length > 0 ? new THREE.Matrix4().makeRotationY(Math.atan2(-visor.x, visor.z)) : still
+  const lying = sizeOf(THREE, modelBox(THREE, shell, basis))
+  const around = sizeOf(THREE, head)
+  const scale = new THREE.Vector3((around.x + 2 * HELMET_EASE) / lying.x, (around.y + HELMET_EASE + options.lift) / lying.y, (around.z + 2 * HELMET_EASE) / lying.z)
+  const centre = centreOf(THREE, head)
+  return seatModel(THREE, shell, { basis, scale }, (box) => new THREE.Vector3(centre.x - centreOf(THREE, box).x, head.min.y - HELMET_EASE / 2 - box.min.y, centre.z - centreOf(THREE, box).z))
+}
+
 /** The middle of each lens (the see-through meshes) of the model turned by `basis`. */
-const lensCentres = (THREE: Three, model: THREE_NS.Object3D, basis: THREE_NS.Matrix4): THREE_NS.Vector3[] => {
+const lensCentres = (THREE: Three, model: THREE_NS.Object3D, basis: THREE_NS.Matrix4, isLens: (material: THREE_NS.Material) => boolean = (material) => material.transparent): THREE_NS.Vector3[] => {
   const { wrapper } = wrap(THREE, model)
   wrapper.matrix.copy(basis)
   wrapper.updateMatrixWorld(true)
   const centres: THREE_NS.Vector3[] = []
   wrapper.traverse((object) => {
     const mesh = object as THREE_NS.Mesh
-    if (mesh.isMesh && (mesh.material as THREE_NS.Material).transparent) centres.push(new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3()))
+    if (mesh.isMesh && isLens(mesh.material as THREE_NS.Material)) centres.push(new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3()))
   })
   return centres
 }

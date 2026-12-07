@@ -7,7 +7,7 @@
 import type * as THREE_NS from 'three'
 
 import type { RichRig } from '../rich/animator'
-import { fitBag, fitGlasses, fitGlove, fitHat, fitShoe } from './outfit-fit'
+import { fitBag, fitGlasses, fitGlove, fitHat, fitHelmet, fitShoe } from './outfit-fit'
 import { genericBag, genericGlasses, genericGlove, genericHat } from './outfit-generic'
 import { fitArmsToHead } from './outfit-arms'
 import { encloseHead } from './outfit-enclose'
@@ -27,6 +27,8 @@ export type Garment = {
   readonly model?: THREE_NS.Object3D
   /** How far the sleeves go: `short` ends mid upper arm (a T-shirt). Default `long`. */
   readonly sleeves?: 'short' | 'long'
+  /** `helmet`: a closed shell holding the whole head, fitted to every side of it with no brim (a full-face helmet); otherwise a hat stands on the crown. */
+  readonly fit?: 'helmet'
 }
 
 /** A piece of a garment drawn on the body: the slot it covers and what is drawn (a shell, or the fitted model of the item). */
@@ -153,7 +155,9 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
     const socket = measure.headOwner.children.find((child) => child.name === 'eye')
     const eye = options.faceEye ? new THREE.Vector3(...options.faceEye) : socket ? socket.position : measure.head.getCenter(new THREE.Vector3())
     if (garment.slots.includes('head')) {
-      const cover = single ? [fitHat(THREE, model, measure.head, { lift: 0.012, rim: eye.y + BROW })] : genericHat(THREE, measure.head, material)
+      const fitOne = (piece: THREE_NS.Object3D): THREE_NS.Object3D =>
+        garment.fit === 'helmet' ? fitHelmet(THREE, piece, measure.head, { lift: 0.012 }) : fitHat(THREE, piece, measure.head, { lift: 0.012, rim: eye.y + BROW })
+      const cover = single ? [fitOne(model)] : genericHat(THREE, measure.head, material)
       for (const part of cover) add(id, 'head', measure.headOwner, part)
       measure.headOwner.updateWorldMatrix(true, true)
       const skin = headSurface()

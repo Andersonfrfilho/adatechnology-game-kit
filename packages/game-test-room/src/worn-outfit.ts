@@ -11,7 +11,7 @@ import type { RoomAvatar } from './avatar'
 type OutfitSlot = 'torso' | 'arms' | 'legs' | 'feet' | 'head' | 'eyes' | 'hands' | 'back'
 type FirstPersonDress = { dress?(colors: { skin?: number | null; sleeve?: number | null; cuff?: number | null; trouser?: number | null; shoe?: number | null; gloves?: THREE_NS.Object3D | null }): void }
 
-export type WornGarment = { readonly id: string; readonly itemId: string; readonly clip: string; readonly color: number; readonly slots?: readonly OutfitSlot[]; readonly model?: THREE_NS.Object3D; readonly sleeves?: 'short' | 'long' }
+export type WornGarment = { readonly id: string; readonly itemId: string; readonly clip: string; readonly color: number; readonly slots?: readonly OutfitSlot[]; readonly model?: THREE_NS.Object3D; readonly sleeves?: 'short' | 'long'; readonly fit?: 'helmet' }
 
 /** The colour of the first mesh drawn for an item (its main colour), or a neutral grey. */
 export const colorOfDrawn = (root: THREE_NS.Object3D): number => {
@@ -51,7 +51,7 @@ export const createWornOutfit = (getAvatar: () => RoomAvatar | null, firstPerson
     // the hand hid the item as the clip pulled it on, and a scaled item's root hides the model inside it: the body copies the model as it is seen, so it is shown for the copy
     const wasHidden = model?.visible === false
     if (model && wasHidden) model.visible = true
-    getAvatar()?.outfit?.wear({ id: garment.id, slots: slotsOf(garment), color: garment.color, ...(model ? { model } : {}), ...(garment.sleeves ? { sleeves: garment.sleeves } : {}) })
+    getAvatar()?.outfit?.wear({ id: garment.id, slots: slotsOf(garment), color: garment.color, ...(model ? { model } : {}), ...(garment.sleeves ? { sleeves: garment.sleeves } : {}), ...(garment.fit ? { fit: garment.fit } : {}) })
     if (model && wasHidden) model.visible = false
   }
   return {

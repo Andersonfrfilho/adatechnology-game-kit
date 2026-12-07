@@ -6,13 +6,13 @@ import type * as THREE_NS from 'three'
 
 type Three = typeof THREE_NS
 
-/** The triangles of every mesh under `root`, carried into the space of `space` (both with their world matrices up to date). */
-export const trianglesIn = (THREE: Three, root: THREE_NS.Object3D, space: THREE_NS.Object3D): THREE_NS.Triangle[] => {
+/** The triangles of every mesh under `root` that `isUsed` accepts, carried into the space of `space` (both with their world matrices up to date). */
+export const trianglesIn = (THREE: Three, root: THREE_NS.Object3D, space: THREE_NS.Object3D, isUsed: (mesh: THREE_NS.Mesh) => boolean = () => true): THREE_NS.Triangle[] => {
   const toSpace = space.matrixWorld.clone().invert()
   const triangles: THREE_NS.Triangle[] = []
   root.traverse((object) => {
     const mesh = object as THREE_NS.Mesh
-    if (!mesh.isMesh) return
+    if (!mesh.isMesh || !isUsed(mesh)) return
     const matrix = toSpace.clone().multiply(mesh.matrixWorld)
     const positions = mesh.geometry.getAttribute('position')
     const index = mesh.geometry.index
