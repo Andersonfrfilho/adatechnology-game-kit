@@ -828,19 +828,19 @@
   ]
  },
  "household/washing_machine:high": {
-  "hash": "8ffb3d4b",
+  "hash": "b1abe16c",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 408daf7d",
+   "0/0 Mesh f92f4003",
    "0/1 Group a3461b5b",
-   "0/1/0 Mesh f68b2f07",
+   "0/1/0 Mesh 4b121328",
    "0/1/1 Mesh 85e7fb63",
    "0/2 Group a538f23c",
    "0/2/0 Mesh 3735ac41",
-   "0/3 Group 12819b23",
-   "0/3/0 Mesh 697e88df",
-   "0/3/1 Mesh 9aeb4c69",
-   "0/3/2 Mesh 9f260492"
+   "0/3 Group 54f10d21",
+   "0/3/0 Mesh 4ef8b3c0",
+   "0/3/1 Mesh d5a7702",
+   "0/3/2 Mesh a48e13ca"
   ]
  },
  "household/sofa:high": {
@@ -1995,17 +1995,17 @@
   ]
  },
  "household/washing_machine:game": {
-  "hash": "12318009",
+  "hash": "f85c18cb",
   "nodes": [
    "0 Group 99159f93",
-   "0/0 Mesh 8c102a95",
+   "0/0 Mesh 28b27e53",
    "0/1 Group a3461b5b",
-   "0/1/0 Mesh 677194ed",
+   "0/1/0 Mesh bc0a1bc1",
    "0/2 Group a538f23c",
    "0/2/0 Mesh e3e74cff",
-   "0/3 Group 12819b23",
-   "0/3/0 Mesh 31b48ac7",
-   "0/3/1 Mesh ef8ec52c"
+   "0/3 Group 54f10d21",
+   "0/3/0 Mesh 17ea2620",
+   "0/3/1 Mesh 5a87d73b"
   ]
  },
  "household/sofa:game": {

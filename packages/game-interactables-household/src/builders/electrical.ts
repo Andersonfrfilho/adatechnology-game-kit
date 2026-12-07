@@ -1,6 +1,6 @@
 import type { Vec3 } from '@adatechnology/game-interactables'
 import type { Ctx } from '../ctx'
-import { laundryDrum, staveRing } from './drum'
+import { STAGGER, laundryDrum, staveRing } from './drum'
 import { HANDLE, hingedDoor, plugged, shell } from '../parts'
 import { round3, shade } from '../util'
 
@@ -319,8 +319,8 @@ export function washingMachine(c: Ctx): void {
   portholeFront(c, p, -hw + SHEET, hw - SHEET, base, fascia, body)
   c.b('plain', -hw + SHEET, fascia, zf - 0.003, hw - SHEET, h - SHEET, zf, shade(body, 0.95)) // control fascia
   // the bezel over the cut, 3 mm proud of the front, and the rubber gasket from the opening back to just before the drum's collar (it stands, the drum turns)
-  staveRing(c, { x: 0, y: cy, outerRadius: p.opening + 0.028, thickness: 0.034, z0: zf, length: 0.003, color: 0xd6d9db, staves: ROUND_STAVES, material: 'plain' })
-  staveRing(c, { x: 0, y: cy, outerRadius: p.opening + 0.004, thickness: 0.032, z0: drumFront + 0.001, length: zf - SHEET - drumFront - 0.0015, color: 0x3a3d40, staves: ROUND_STAVES, material: 'plain' })
+  staveRing(c, { x: 0, y: cy, outerRadius: p.opening + 0.028, thickness: 0.034, z0: zf, length: 0.003, color: 0xd6d9db, staves: ROUND_STAVES, material: 'plain', stagger: { back: STAGGER, front: STAGGER } })
+  staveRing(c, { x: 0, y: cy, outerRadius: p.opening + 0.004, thickness: 0.032, z0: drumFront + 0.001, length: zf - SHEET - drumFront - 0.0015, color: 0x3a3d40, staves: ROUND_STAVES, material: 'plain', stagger: { back: STAGGER, front: -STAGGER } })
   // the drum turns round its axis while a program runs (`DeviceSpec.turns`)
   c.part('drum', [0, cy, drumFront], { kind: 'spin', axis: [0, 0, 1] }, () => laundryDrum(c, { x: 0, y: cy, frontZ: drumFront, radius: R, depth: 0.48, color: 0xb4b8bc }), { at: false, noSweep: true })
   // control strip: soap drawer, display and dial
@@ -356,14 +356,15 @@ const BOWL_STEPS: ReadonlyArray<readonly [number, number]> = [[0.178, -0.004], [
 function washerDoor(c: Ctx, p: Porthole): void {
   const { cy, opening, zf } = p
   const radius = opening + 0.03
-  const back = zf + 0.004
-  const depth = 0.042
+  // clear of the bezel's proud boards (zf + 5 mm)
+  const back = zf + 0.007
+  const depth = 0.037
   const front = back + depth
   c.part(
     'door', [-radius, cy, back], { kind: 'hinge', axis: [0, 1, 0], angle: -1.7 },
     () => {
-      staveRing(c, { x: 0, y: cy, outerRadius: radius, thickness: 0.052, z0: back, length: depth, color: 0xe2e5e6, staves: ROUND_STAVES, material: 'plain' })
-      staveRing(c, { x: 0, y: cy, outerRadius: radius - 0.01, thickness: 0.016, z0: front, length: 0.003, color: 0x9a9ea2, staves: ROUND_STAVES, material: 'metal' })
+      staveRing(c, { x: 0, y: cy, outerRadius: radius, thickness: 0.052, z0: back, length: depth, color: 0xe2e5e6, staves: ROUND_STAVES, material: 'plain', stagger: { back: STAGGER, front: -STAGGER } })
+      staveRing(c, { x: 0, y: cy, outerRadius: radius - 0.01, thickness: 0.016, z0: front, length: 0.003, color: 0x9a9ea2, staves: ROUND_STAVES, material: 'metal', stagger: { back: -STAGGER, front: STAGGER } })
       c.rod('glass', 'z', 0, cy, front - 0.006 - 0.006, radius - 0.048, 0.012, 0x7e98a4)
       let behind = front - 0.012 + 0.004
       for (const [r, z] of BOWL_STEPS) {
@@ -372,7 +373,7 @@ function washerDoor(c: Ctx, p: Porthole): void {
         behind = backFace + 0.004
       }
       c.b('plain', radius - 0.012, cy - 0.045, back + 0.004, radius + 0.022, cy + 0.045, front - 0.004, 0xcdd0d2) // handle
-      c.b('plain', -radius - 0.004, cy - 0.06, back + 0.002, -radius + 0.03, cy + 0.06, back + 0.02, 0xbfc3c6) // hinge block, 2 mm off the ring's back
+      c.b('plain', -radius - 0.004, cy - 0.06, back + 2 * STAGGER, -radius + 0.03, cy + 0.06, back + 0.02, 0xbfc3c6) // hinge block, 2 mm off the staggered ring's back
     },
     { label: 'prompt.washing_door', at: [0, cy, front + 0.02], radius: 1.3 },
   )
