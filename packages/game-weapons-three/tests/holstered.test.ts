@@ -4,7 +4,7 @@ import { createPlayerAvatar } from '@adatechnology/game-characters-three'
 import { coincidentFacesOf, describeCoincidentFaces } from '@adatechnology/game-shapes-three'
 import { createArsenal } from '@adatechnology/game-weapons'
 
-import { createHolsteredWeapons } from '../src'
+import { HOLSTER_THROW, THROWN_SLOT, createHolsteredWeapons } from '../src'
 
 const poseOf = (socket: THREE.Object3D) => {
   socket.updateWorldMatrix(true, false)
@@ -144,6 +144,21 @@ describe('a weapon seen going to the body and back (owner, 2026-11-25)', () => {
     for (let i = 0; i < 12; i++) holstered.update(1 / 60)
     expect(holstered.handTargets()).toBeNull()
     for (let i = 0; i < 20; i++) holstered.update(1 / 60)
+    expect(holstered.drawn).toEqual([])
+  })
+  it('thrown, the hand carries the weapon forward and up along the aim, holds it to the end, and it is gone for the world item', () => {
+    const { holstered } = setup()
+    holstered.handle({ weapon: 'glock_17', slot: THROWN_SLOT, on: true, from, seconds: 0.3 })
+    const start = holstered.handTargets()!.R.position
+    for (let i = 0; i < 17; i++) holstered.update(1 / 60)
+    const late = holstered.handTargets()?.R.position
+    expect(late, 'the hand is still on it near the end').toBeTruthy()
+    // the hold frame looks down -z: forward is -z, and the hand rises
+    expect(start[2] - late![2]).toBeGreaterThan(HOLSTER_THROW.ahead * 0.8)
+    expect(late![1] - start[1]).toBeGreaterThan(HOLSTER_THROW.rise * 0.8)
+    holstered.inHand('hand')
+    for (let i = 0; i < 4; i++) holstered.update(1 / 60)
+    expect(holstered.handTargets()).toBeNull()
     expect(holstered.drawn).toEqual([])
   })
 })

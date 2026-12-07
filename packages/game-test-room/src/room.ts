@@ -78,6 +78,7 @@ import { createContentsActions, GRAB_REACH } from './contents-take'
 import { createPieceLift, heaviestMaterialOf, liveMassOf, specMassOf } from './piece-lift'
 import { createHeldHands, holsterEventOf } from './held-hands'
 import { createOffHand, CUTLERY_CLIP, heldWith } from './held-items'
+import { createWeaponThrow, throwImpulse } from './weapon-throw'
 import { slamHitOf } from './slam-hit'
 import { createLentHands } from './hand-seat'
 import { createFirstPersonLayer } from './first-person-layer'
@@ -2788,41 +2789,35 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     toolConditions.set(weaponId, toolConditionOf(saved.spec, saved.state))
     carriedTool = { weaponId, itemId: entry.item.id, name: entry.name, saved }
     removeEntry(objectId)
+    weaponThrow.restore(objectId)
     equip(weaponId)
     action('pickup_tool', t('act.pickup_tool', { name: entry.name, weapon: toolName(weaponId) }), { itemId: entry.item.id, data: { weapon: weaponId, ...toolConditions.get(weaponId) } })
     return true
   }
-  /** An object that was taken out of the world comes back with all its damage: at the feet, or ahead along the aim when `thrown`. */
-  const respawnSaved = (itemId: string, saved: NonNullable<ReturnType<DestructionWorld['serializeObject']>>, thrown: boolean): string => {
-    aim()
-    const x = thrown ? aimO[0] + aimD[0] * 0.5 : player.x - Math.sin(player.yaw) * 0.7
-    const z = thrown ? aimO[2] + aimD[2] * 0.5 : player.z - Math.cos(player.yaw) * 0.7
-    const y = thrown ? aimO[1] - 0.3 + aimD[1] * 0.5 : groundAt(x, z)
-    const { objectId } = spawn(itemId, [x, y, z], player.yaw)
-    const pose = world.state(objectId)!
-    const position: Vec3 = [pose.position[0], pose.position[1], pose.position[2]]
-    const rotation: Quat = [pose.rotation[0], pose.rotation[1], pose.rotation[2], pose.rotation[3]]
-    world.loadObject(saved, objectId)
-    world.setTransform(objectId, position, rotation)
-    renderer.redraw(objectId)
-    return objectId
-  }
-  /** The tool picked up goes back into the world as the object it was (dropped at the feet, or thrown along the aim at `speed`), with the damage it had. */
-  const putDownTool = (speed = 0): void => {
-    const tool = carriedTool
-    if (!tool) return
-    carriedTool = null
-    bag.releaseHand()
-    toolConditions.delete(tool.weaponId)
-    const thrown = speed > 0
-    const objectId = respawnSaved(tool.itemId, tool.saved, thrown)
-    const piece = rendererPieces.get(objectId)
-    if (thrown && piece) {
-      piece.velocity = [0, 0, 0]
-      renderer.impulse(objectId, [aimD[0] * speed * piece.mass, (aimD[1] * speed + 1.2) * piece.mass, aimD[2] * speed * piece.mass])
-      action('throw', t('act.throw', { name: tool.name, speed: num(speed, 1) }), { objectId, itemId: tool.itemId, data: { speedMs: speed, massKg: piece.mass } })
-    } else action('drop', t('act.drop', { name: tool.name }), { objectId, itemId: tool.itemId })
-  }
+  const weaponThrow = createWeaponThrow({
+    world, catalog, loadout, tools,
+    carried: { get: () => carriedTool, set: (carried) => (carriedTool = carried) },
+    hands: () => ({ R: { id: toolId, state: tool }, L: offTool && offToolId ? { id: offToolId, state: offTool } : null }),
+    free: (next) => {
+      const left = offTool
+      if (next !== 'left' || !left || !offToolId) return equip('hand')
+      tools.set(offToolId, left)
+      setTool(offToolId)
+      left.setStance({ dualWield: false })
+    },
+    release: (weaponId) => (bag.releaseHand(), toolConditions.delete(weaponId)),
+    adopt: (snapshot) => void tools.set(snapshot.id, arsenal.restore(snapshot, { seed: 7 })),
+    aim: () => (aim(), { origin: aimO, direction: aimD }),
+    feet: () => ({ x: player.x, z: player.z, yaw: player.yaw }),
+    groundAt, spawn: (itemId, position, yaw) => spawn(itemId, position, yaw).objectId, redraw: (objectId) => renderer.redraw(objectId), pieceOf: (objectId) => rendererPieces.get(objectId), impulse: (objectId, push) => renderer.impulse(objectId, push),
+    handPose: () => lent.source?.()?.R ?? null,
+    instant: () => !avatar?.shoulder,
+    emit: emitHost,
+    sound: (position, volume) => playSound('item_throw', position, volume),
+    report: (type, { objectId, itemId, name }, data) => action(type, type === 'throw' ? t('act.throw', { name, speed: num(Number(data?.speedMs ?? 0), 1) }) : t('act.drop', { name }), { objectId, itemId, ...(data ? { data: { ...data } } : {}) }),
+    say: (key, weapon) => say(t(key, { weapon: weapon ? toolName(weapon) : '' })),
+  })
+  const putDownTool = weaponThrow.putDown
   const bagEnabled = options.inventory !== false
   const bagHost: BagHost = {
     t,
@@ -2854,7 +2849,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     remove: removeEntry,
     heldObject: () => heldPiece?.objectId ?? null,
     placeBack: ({ itemId, name, state }) => {
-      const objectId = state.destruction ? respawnSaved(itemId, state.destruction, false) : spawn(itemId, [player.x - Math.sin(player.yaw) * 0.7, groundAt(player.x, player.z), player.z - Math.cos(player.yaw) * 0.7], player.yaw).objectId
+      const objectId = state.destruction ? weaponThrow.respawn(itemId, state.destruction, false) : spawn(itemId, [player.x - Math.sin(player.yaw) * 0.7, groundAt(player.x, player.z), player.z - Math.cos(player.yaw) * 0.7], player.yaw).objectId
       action('drop', t('act.drop', { name }), { objectId, itemId })
     },
     equipTool: ({ itemId, name, weapon, state }) => {
@@ -3046,18 +3041,14 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
 
   const throwHeld = (speed = 9): boolean => {
-    if (!heldPiece && carriedTool) {
-      putDownTool(speed)
-      return true
-    }
-    if (!heldPiece) return (aim(), offHand.throw([aimD[0], aimD[1], aimD[2]], speed))
+    if (!heldPiece) return (aim(), offHand.throw([aimD[0], aimD[1], aimD[2]], speed)) || weaponThrow.throw(speed)
     const piece = heldPiece
     const name = heldName
     const id = piece.objectId
     aim()
     releaseHeld()
     piece.velocity = [0, 0, 0]
-    renderer.impulse(id, [aimD[0] * speed * piece.mass, (aimD[1] * speed + 1.2) * piece.mass, aimD[2] * speed * piece.mass])
+    renderer.impulse(id, throwImpulse(aimD, speed, piece.mass))
     playSound('item_throw', [piece.root.position.x, piece.root.position.y, piece.root.position.z], Math.min(1, 0.3 + speed * 0.04))
     action('throw', t('act.throw', { name, speed: num(speed, 1) }), { objectId: id, itemId: entryOf(id)?.so.itemId, data: { speedMs: speed, massKg: piece.mass } })
     fire('throw', { objectId: id, speed })
@@ -3078,6 +3069,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const piece = heldPiece
     twistHand = null
     heldHands.update(dt)
+    weaponThrow.update(dt)
     contentsActions.update(dt)
     player.setNod(useNod(useHands.work() ?? useHands.other(), cameraMode === 'first'))
     offHand.follow(useHands.other())
