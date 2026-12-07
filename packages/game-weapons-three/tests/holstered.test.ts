@@ -149,13 +149,14 @@ describe('a weapon seen going to the body and back (owner, 2026-11-25)', () => {
   it('thrown, the hand carries the weapon forward and up along the aim, holds it to the end, and it is gone for the world item', () => {
     const { holstered } = setup()
     holstered.handle({ weapon: 'glock_17', slot: THROWN_SLOT, on: true, from, seconds: 0.3 })
-    const start = holstered.handTargets()!.R.position
+    const start = holstered.handTargets()?.R?.position
+    if (!start) throw new Error('the hand takes the weapon at the start')
     for (let i = 0; i < 17; i++) holstered.update(1 / 60)
-    const late = holstered.handTargets()?.R.position
-    expect(late, 'the hand is still on it near the end').toBeTruthy()
+    const late = holstered.handTargets()?.R?.position
+    if (!late) throw new Error('the hand is still on it near the end')
     // the hold frame looks down -z: forward is -z, and the hand rises
-    expect(start[2] - late![2]).toBeGreaterThan(HOLSTER_THROW.ahead * 0.8)
-    expect(late![1] - start[1]).toBeGreaterThan(HOLSTER_THROW.rise * 0.8)
+    expect(start[2] - late[2]).toBeGreaterThan(HOLSTER_THROW.ahead * 0.8)
+    expect(late[1] - start[1]).toBeGreaterThan(HOLSTER_THROW.rise * 0.8)
     holstered.inHand('hand')
     for (let i = 0; i < 4; i++) holstered.update(1 / 60)
     expect(holstered.handTargets()).toBeNull()
