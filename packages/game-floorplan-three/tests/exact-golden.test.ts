@@ -83,6 +83,7 @@ cases.push(['destruction/spall', () => destroyed(({ world, d }) => world.hitPart
 // spall and fracture once more when MDF came to bend to its elastic deflection under a blast (03c4be16d, failureGPa 3): the furniture panels near the charge break as their modulus says; the same objects
 // breach, spall and fracture once more when a shot came to dent sheet metal round its hole, not the whole panel (79e82188f, MAX_WIDEN): the same objects, the dented sheets keep their shape away from the hole
 // every house recorded again, breach, spall and fracture with them, when the house came to draw its plants only from the vegetation SDK (aca8447d9, owner's decision 2026-12-07): one mesh per plant piece, more objects
+// 22 houses, breach, spall and fracture once more when the flowers came to share the foliage's material (2fa811377): the same objects, one material fewer
 cases.push(['destruction/fracture', () => destroyed(({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }))])
 // the specimens include rural typologies: their pack is registered when the first specimen is drawn (after the houses)
 let rural = false
