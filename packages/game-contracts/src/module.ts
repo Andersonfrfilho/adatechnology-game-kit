@@ -10,7 +10,7 @@ import type { EnvironmentBus } from './environment'
 import type { HostSolid } from './footprint'
 import type { RainCover } from './rain-cover'
 import type { EffectSink } from './effects'
-import type { HandPose, HandSeat, HandTargetSource, HoldFrame, MuzzleSource, ToolHand } from './hands'
+import type { HandPose, HandSeat, HandTargetSource, HeldTool, HoldFrame, MuzzleSource, ToolHand } from './hands'
 import type { GaitId, SurfaceId } from './foley'
 import type { ContainerSpec } from './fluids'
 import type { DeferredQueue, DeferredQueueOptions, FramePhase } from './frame'
@@ -621,9 +621,10 @@ export interface ModuleHost {
   /**
    * Lends the host the place of the hands for the tool in the module's hands (a weapon's grip and handguard): the host that draws the player's arms reads `source` every frame, after the
    * frame hooks have run, and puts the hands there. Pass null (or call the returned function) to let go. A host without arms leaves it out. `seat` is told where the hands ended
-   * (`HandSeat`), so a tool rigid in the hand goes with a hand the arm could not bring all the way; the host then reads `source` again for the other hand.
+   * (`HandSeat`), so a tool rigid in the hand goes with a hand the arm could not bring all the way; the host then reads `source` again for the other hand. `held` answers the tool each hand holds as drawn
+   * (`HeldTool`): the host's hands close their fingers and thumbs on it.
    */
-  setHandTargets?(source: HandTargetSource | null, seat?: HandSeat): () => void
+  setHandTargets?(source: HandTargetSource | null, seat?: HandSeat, held?: HeldTool): () => void
   /**
    * Lends the host the muzzle of the tool the module draws in the hands: the host reads `source` at each shot and puts the tracer (and, unless the module draws one, the flash) there, at the
    * muzzle of the model and not at a guess in front of the eye. Pass null (or call the returned function) to let go. A host that draws no shot effects leaves it out.
