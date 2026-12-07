@@ -291,7 +291,10 @@
     "flight": {
       "mass": 1.8,
       "diameter": 0.084,
-      "drag": 0.34
+      "drag": 0.34,
+      "tracer": {
+        "burn": 2.3
+      }
     },
     "triggers": [
       "impact"

@@ -205,6 +205,13 @@ goes off on the first hit, like the molotov, which leaves fire of 4 m for 9 s) o
 `arsenal.explosiveBody(use)` makes the flying (or waiting) body: `step(dt, probe)` applies gravity and bounces (`rules.explosives`), counts the fuse, arms by distance and
 returns `armed`, `impact`, `dud` and `detonate` events; `trigger('wire' | 'remote' | ...)` sets off what waits. `blastEffect(detonation, point)` says if a point is in
 the lethal or the injury zone (with the cone of a directional charge and the stun of a flashbang) and `backblastEffect(use, point)` the danger behind a tube.
+
+A launched round with `flight` (`ExplosiveFlight`) flies with air drag (`mass`, `diameter`, `drag`) and may carry three optional blocks, each only where a source gives it:
+`motor` (`ignition`, `burn`, `thrust`: the PG-7V's sustainer lights 0.1 s out and burns 1 s; `motorBurning`, `ignite`/`burnout` events), `tracer` (`burn`: the AT4
+round's fin assembly carries a tracer element, US Navy Seabee Combat Handbook on the M136; no source gives its burn, so it burns 2.3 s, the time the round takes to
+reach 550 m, the distance FM 23-25 says the firer sees the M287 trainer's M939 tracer to; `tracerBurning` from the launch, `tracer_out` event) and `selfDestruct`
+(seconds to the fuze's self-destruct in the air: the PG-7V's 4.5 s). The M72 and Carl Gustaf rounds have neither motor nor tracer in the data: the HEAT 551 is
+rocket-assisted (Saab), but no public source gives its motor's numbers.
 The world explosives (`propane_p13`, `fuel_barrel`, `car_fuel_tank`, `fuel_pump`, `fuel_station_tank`) carry `chain`, the delays of the chain reaction `game-destruction` uses.
 A world explosive that is a pressure vessel carries two more optional blocks, as data a host plays (the P13 cylinder has both, from the Laboratório de Explosões `SC.p13`):
 `leak: { fluid, liters, pressurized, igniteDelay, hissSeconds? }` is what it holds (24 l of gas = 13 kg of liquid propane at 0.54 kg/l) and the seconds from the first leak

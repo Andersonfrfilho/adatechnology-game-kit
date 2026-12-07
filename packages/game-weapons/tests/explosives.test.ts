@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backblastEffect, blastEffect, createArsenal, isMotorBurning } from '../src'
+import { backblastEffect, blastEffect, createArsenal, isMotorBurning, isTracerBurning } from '../src'
 import type { Detonation, ExplosiveBody, ExplosiveEvent, SurfaceProbe, Use, Vec3 } from '../src'
 
 const FRAME = 1 / 60
@@ -127,6 +127,37 @@ describe('rocket launcher (Arsenal §13: arming distance 10 m, backblast 5 m, a 
       expect(seen.some((event) => event.type === 'ignite')).toBe(false)
       expect(body.motorBurning).toBe(false)
     }
+  })
+
+  // the AT4's HEAT round carries a tracer in its fin assembly (US Navy Seabee Combat Handbook, M136: "a fin assembly with tracer element"); no source gives its
+  // burn, so it burns as long as the round takes to reach 550 m, the distance the firer sees the M287 trainer's M939 tracer to (FM 23-25)
+  it('tells when the tracer burns: the AT4 round lights it with the launch and it goes out about 550 m down range; no other round has one', () => {
+    const at4 = bodyOf(useOf('at4'))
+    expect(at4.tracerBurning).toBe(true)
+    const events: ExplosiveEvent[] = []
+    let outAt = Number.NaN
+    for (let t = 0; t < 4 && !at4.done; t += FRAME) {
+      events.push(...at4.step(FRAME))
+      if (!at4.tracerBurning && Number.isNaN(outAt)) outAt = at4.travelled
+    }
+    const burn = arsenal.explosives.get('at4_84mm')?.flight?.tracer?.burn ?? 0
+    expect(events.filter((event) => event.type === 'tracer_out')).toEqual([{ type: 'tracer_out', at: burn }])
+    expect(outAt).toBeGreaterThan(540)
+    expect(outAt).toBeLessThan(580)
+    expect(isTracerBurning(arsenal.explosives.get('at4_84mm')?.flight, burn - 0.01)).toBe(true)
+    expect(isTracerBurning(arsenal.explosives.get('at4_84mm')?.flight, burn)).toBe(false)
+    for (const tube of ['rpg_7', 'm72_law', 'carl_gustaf_m4']) {
+      const body = bodyOf({ ...useOf(tube), velocity: [0, 200, 0] } as Use)
+      expect(body.tracerBurning).toBe(false)
+      expect(run(body, undefined, 3).some((event) => event.type === 'tracer_out')).toBe(false)
+    }
+  })
+
+  it('a round that goes off puts its tracer out with it', () => {
+    const at4 = bodyOf(useOf('at4'))
+    run(at4, wallAt(-30), 1)
+    expect(at4.done).toBe(true)
+    expect(at4.tracerBurning).toBe(false)
   })
 
   it('with unarmedImpact dud it is a dud when the ground is closer than the arming distance, armed when farther', () => {
