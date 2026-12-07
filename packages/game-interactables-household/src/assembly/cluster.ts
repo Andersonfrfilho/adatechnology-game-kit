@@ -37,6 +37,9 @@ const SKIN_GAP = 0.001
 const SKIN_COVER = 0.9
 /** Smallest piece of its own (screws, hinges, handles are smaller in every direction and join the nearest piece), metres. */
 const SPECK = 0.02
+/** A board is sawn this many times longer than it is wide and wide than it is thick (a plank of a wall, a slat); thinner than `BOARD_MIN` it is a veneer, a skin. */
+const BOARD_RATIO = 3
+const BOARD_MIN = 0.01
 
 export interface Cluster {
   /** A fitting's piece (`RecordedPrimitive.fitting`): never merged with the body it hangs from. */
@@ -133,6 +136,13 @@ function isUnitBlock(prim: RecordedPrimitive, unit: readonly number[]): boolean 
   return height >= Math.min(...unit) / UNIT_STRETCH && width >= Math.min(...unit) / UNIT_STRETCH
 }
 
+/** Whether the primitive is one sawn board (a plank, a slat): its own piece, nailed to the next, never glued into a lump whose strength is many boards'. */
+function isBoard(prim: RecordedPrimitive): boolean {
+  if (prim.fn !== 'box' || prim.key !== 'wood') return false
+  const [thick, wide, long] = [0, 1, 2].map((k) => prim.aabb[k + 3] - prim.aabb[k]).sort((a, b) => a - b)
+  return thick >= BOARD_MIN && wide >= BOARD_RATIO * thick && long >= BOARD_RATIO * wide
+}
+
 /**
  * Clusters the static primitives into at most the type's count of pieces: skins go with the panel they cover, collars with their stretch, specks with the nearest piece,
  * then the smallest join their neighbours.
@@ -144,6 +154,8 @@ export function clusterStatics({ type, statics, castWith, unit }: ClusterParams)
   const units = unit ? statics.flatMap((p, i) => (isUnitBlock(p, unit) ? [clusterOf(p, i)] : [])) : []
   const laid = new Set(units.map((cluster) => cluster.indices[0]))
   let pieces: Cluster[] = statics.flatMap((p, i) => (laid.has(i) ? [] : [clusterOf(p, i)]))
+  // boards: every plank is a piece of its own, as a brick is; it takes its skins and nails, but is never merged into another, and is not counted against the type's count
+  const boards = new Set(pieces.filter((p) => isBoard(statics[p.indices[0]])))
   const join = (host: Cluster, piece: Cluster) => {
     merge(host, piece)
     pieces = pieces.filter((q) => q !== piece)
@@ -166,15 +178,16 @@ export function clusterStatics({ type, statics, castWith, unit }: ClusterParams)
   if (unit) for (const p of pieces.slice()) if (pieces.length > 1 && p.indices.length === 1 && fitsUnit(statics[p.indices[0]], unit) && isTurned(statics[p.indices[0]])) absorb(p)
   // collars, feet and caps cast with a stretch of a member are that stretch's concrete, never a ring left on the stub
   for (const p of pieces.slice()) {
-    if (p.indices.length !== 1 || statics[p.indices[0]].member !== undefined) continue
+    if (p.indices.length !== 1 || statics[p.indices[0]].member !== undefined || boards.has(p)) continue
     const host = pieces.find((q) => q !== p && q.fitting === p.fitting && q.indices.some((i) => statics[i].member !== undefined) && castWith?.(q.box, p.box))
     if (host) join(host, p)
   }
   for (const p of pieces.slice()) if (sizeOf(p) < SPECK && pieces.length > 1 && !glassy(p)) absorb(p)
-  while (pieces.length > max) {
+  while (pieces.length - boards.size > max) {
     // a fitting joins only a fitting: one with none to join stays a piece of its own
-    const candidates = pieces.filter((p) => (!glassy(p) || pieces.filter(glassy).length > 3) && hostOf(pieces, p) !== undefined)
-    const small = (candidates.length ? candidates : pieces).reduce((m, p) => (boxVolume(p.box) < boxVolume(m.box) ? p : m))
+    const loose = pieces.filter((p) => !boards.has(p))
+    const candidates = loose.filter((p) => (!glassy(p) || pieces.filter(glassy).length > 3) && hostOf(pieces, p) !== undefined)
+    const small = (candidates.length ? candidates : loose).reduce((m, p) => (boxVolume(p.box) < boxVolume(m.box) ? p : m))
     if (!absorb(small)) break
   }
   return [...pieces, ...units].sort((a, b) => boxVolume(b.box) - boxVolume(a.box))
