@@ -5,14 +5,15 @@ import { join } from 'node:path'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { createToolClipPlayer } from '@adatechnology/game-contracts'
-import { createSoundRegistry } from '@adatechnology/game-audio'
+import { KIT_SAMPLE_CUTS, createSoundRegistry, kitSampleBank } from '@adatechnology/game-audio'
 import type { AudioEngine, PlayOptions, SampleStatus, SfxManifest, SoundBank } from '@adatechnology/game-audio'
 import { registerFittedSounds } from '@adatechnology/game-audio/fitted'
 import { createArsenal } from '@adatechnology/game-weapons'
 import type { CaliberDef } from '@adatechnology/game-weapons'
 
 import { buildWeaponModelById, createWeaponFx } from '../src'
-import { CUES_IN_SAMPLE, GUNSHOT_SAMPLE_IDS, LAUNCH_SOUND_IDS, RELOAD_CUE_IDS, RELOAD_SAMPLE_HITS, SPEED_OF_SOUND, createWeaponAudio, weaponSampleBank } from '../src/audio'
+import { CUES_IN_SAMPLE, GUNSHOT_SAMPLE_IDS, LAUNCH_SOUND_IDS, RELOAD_CUE_IDS, RELOAD_SAMPLE_HITS, ROCKET_BLAST_SAMPLE, ROCKET_TAIL_SAMPLE, SPEED_OF_SOUND, computeRocketLaunch, createWeaponAudio, weaponSampleBank } from '../src/audio'
+import type { RocketLaunchLayer } from '../src/audio'
 import { GUNSHOT_IDS } from '../src/audio/recipes'
 import { buildToolClips } from '../src/animation/clip-set'
 
@@ -30,6 +31,7 @@ const fakeEngine = (ready: ReadonlySet<string>) => {
   const plays: Array<{ id: string; options: PlayOptions }> = []
   const banks: SoundBank[] = []
   let loads = 0
+  const asked: string[] = []
   let calls = 0
   const random = () => ((calls = (calls * 9301 + 49297) % 233280), calls / 233280)
   const registry = createSoundRegistry()
@@ -38,14 +40,15 @@ const fakeEngine = (ready: ReadonlySet<string>) => {
     register: (bank: SoundBank) => void (banks.push(bank), registry.register(bank)),
     channel: () => ({ random, play: (id: string, options: PlayOptions = {}) => (plays.push({ id, options }), null), plan: () => null }),
     sampleStatus: (id: string): SampleStatus => (ready.has(id) ? 'ready' : 'none'),
-    loadSamples: async () => {
+    loadSamples: async (ids: readonly string[] = []) => {
+      asked.push(...ids)
       loads++
       return { loaded: [], failed: [] }
     },
     setBus: () => undefined,
     dispose: () => undefined,
   } as unknown as AudioEngine
-  return { engine, plays, banks, loads: () => loads }
+  return { engine, plays, banks, asked, loads: () => loads }
 }
 
 describe('the recorded files of the firearms', () => {
@@ -195,8 +198,93 @@ describe('a launcher firing', () => {
     fake.engine.register({ id: 'game', sets: [{ id: 'launcher_40mm', variants: ['bullet_whiz~1'] }, { id: 'rocket_launch', variants: ['bullet_whiz~1'] }] })
     audio.launch('grenade', 0.6, 0)
     audio.launch('rocket', 0.6, 40)
-    expect(fake.plays.map((play) => play.id)).toEqual(['launcher_40mm', 'rocket_launch'])
-    expect(fake.plays[1]!.options.volume).toBeCloseTo(0.3)
+    // the rocket's synthesized layers (thump, crack, echo) play beside the recording of the host
+    const recorded = fake.plays.filter((play) => ['launcher_40mm', 'rocket_launch', ROCKET_BLAST_SAMPLE].includes(play.id))
+    expect(recorded.map((play) => play.id)).toEqual(['launcher_40mm', 'rocket_launch'])
+    expect(recorded[1]!.options.volume).toBeCloseTo(0.3)
+  })
+})
+
+// a rocket launch is built as layers the engine mixes (tube thump, crack, the recorded burst, the field's echo); the motor in flight rides the round
+describe('a rocket launch in layers', () => {
+  it("times every layer by the sound's travel, the echo after it, darker and a larger share the farther the listener is", () => {
+    const near = computeRocketLaunch({ distance: 0, volume: 1 })
+    const far = computeRocketLaunch({ distance: 343, volume: 1 })
+    const of = (layers: readonly RocketLaunchLayer[], name: RocketLaunchLayer['layer']) => layers.find((layer) => layer.layer === name)!
+    expect(near.map((layer) => layer.layer)).toEqual(['thump', 'crack', 'blast', 'tail'])
+    for (const name of ['thump', 'crack', 'blast'] as const) {
+      expect(of(near, name).at).toBe(0)
+      expect(of(far, name).at).toBeCloseTo(343 / SPEED_OF_SOUND, 9)
+    }
+    expect(of(near, 'tail').at).toBeCloseTo(0.12, 9)
+    expect(of(far, 'tail').at).toBeGreaterThan(of(far, 'blast').at)
+    // the echo's share of what arrives grows with the distance, the crack falls faster than the thump
+    expect(of(far, 'tail').gain / of(far, 'blast').gain).toBeGreaterThan(of(near, 'tail').gain / of(near, 'blast').gain)
+    expect(of(far, 'crack').gain / of(far, 'thump').gain).toBeLessThan(of(near, 'crack').gain / of(near, 'thump').gain)
+    const tailFar = of(far, 'tail')
+    const tailNear = of(near, 'tail')
+    if (tailFar.layer !== 'tail' || tailNear.layer !== 'tail') throw new Error('no tail')
+    expect(tailFar.frequency).toBeLessThan(tailNear.frequency)
+  })
+
+  it("cuts the tube's burst out of the launch takes, without the motor's hiss after it, in the weapon bank and the kit's", () => {
+    const cut = KIT_SAMPLE_CUTS[ROCKET_BLAST_SAMPLE]!
+    for (const bank of [weaponSampleBank({ manifest }), kitSampleBank(manifest)]) {
+      const blast = bank.samples?.find((sample) => sample.id === ROCKET_BLAST_SAMPLE)
+      expect(blast, bank.id).toBeDefined()
+      expect(blast!.close).toHaveLength(Object.keys(cut.starts).length)
+      for (const ref of blast!.close) {
+        const take = Object.keys(cut.starts).find((key) => ref.url.includes(key))
+        expect(take, ref.url).toBeDefined()
+        expect(ref.offset).toBe(cut.starts[take!])
+        expect(ref.duration).toBe(cut.seconds)
+      }
+      expect(blast!.close.some((ref) => ref.url.includes('_05.'))).toBe(false)
+    }
+  })
+
+  it("plays the burst's recording with the synthesized layers and tells the host each layer", () => {
+    const fake = fakeEngine(new Set([ROCKET_BLAST_SAMPLE]))
+    const told: Array<{ layers: readonly RocketLaunchLayer[]; played: { blast: string; tail: string } }> = []
+    const audio = createWeaponAudio(0.6, { engine: fake.engine, samples: { manifest }, onLaunch: (layers, played) => void told.push({ layers, played }) })
+    audio.launch('rocket', 0.6, 0)
+    const ids = fake.plays.map((play) => play.id)
+    expect(ids).toContain(ROCKET_BLAST_SAMPLE)
+    expect(ids).not.toContain('rocket_launch')
+    expect(ids).toContain(GUNSHOT_IDS.lowpass_wet)
+    expect(told).toHaveLength(1)
+    expect(told[0]!.played).toEqual({ blast: ROCKET_BLAST_SAMPLE, tail: 'synth' })
+    expect(told[0]!.layers.map((layer) => layer.layer)).toEqual(['thump', 'crack', 'blast', 'tail'])
+  })
+
+  it('plays a recording of the echo the host registers (rocket_launch_tail) in place of the synthesized one', () => {
+    const fake = fakeEngine(new Set([ROCKET_BLAST_SAMPLE, ROCKET_TAIL_SAMPLE]))
+    fake.engine.register({ id: 'host_pack', samples: [{ id: ROCKET_TAIL_SAMPLE, bus: 'weapons', close: [{ url: 'tail.ogg' }], sources: [] }] })
+    const told: Array<{ blast: string; tail: string }> = []
+    const audio = createWeaponAudio(0.6, { engine: fake.engine, samples: { manifest }, onLaunch: (_layers, played) => void told.push(played) })
+    audio.launch('rocket', 0.6, 100)
+    const tail = fake.plays.find((play) => play.id === ROCKET_TAIL_SAMPLE)
+    expect(tail?.options.delay).toBeCloseTo(100 / SPEED_OF_SOUND + 0.12, 9)
+    expect(fake.plays.some((play) => play.id === GUNSHOT_IDS.lowpass_wet)).toBe(false)
+    expect(told).toEqual([{ blast: ROCKET_BLAST_SAMPLE, tail: ROCKET_TAIL_SAMPLE }])
+  })
+})
+
+describe('a rocket launch on a host engine', () => {
+  it("plays the burst the host's kit bank cuts, asking for its files on the first launch, without a weapon bank of its own", () => {
+    const ready = new Set<string>()
+    const fake = fakeEngine(ready)
+    fake.engine.register(kitSampleBank(manifest))
+    const told: Array<{ blast: string; tail: string }> = []
+    const audio = createWeaponAudio(0.6, { engine: fake.engine, onLaunch: (_layers, played) => void told.push(played) })
+    audio.launch('rocket', 0.6, 0)
+    audio.launch('rocket', 0.6, 0)
+    expect(fake.asked.filter((id) => id === ROCKET_BLAST_SAMPLE)).toHaveLength(1)
+    expect(fake.plays.some((play) => play.id === ROCKET_BLAST_SAMPLE)).toBe(false)
+    ready.add(ROCKET_BLAST_SAMPLE)
+    audio.launch('rocket', 0.6, 0)
+    expect(fake.plays.filter((play) => play.id === ROCKET_BLAST_SAMPLE)).toHaveLength(1)
+    expect(told.map((played) => played.blast)).toEqual(['synth', 'synth', ROCKET_BLAST_SAMPLE])
   })
 })
 
