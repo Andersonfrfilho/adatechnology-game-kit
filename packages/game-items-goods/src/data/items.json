@@ -4224,7 +4224,6 @@
   },
   {
     "id": "recurve_bow",
-    "supportGrip": { "distance": 0.3 },
     "category": "melee",
     "kind": "ranged",
     "size": [
