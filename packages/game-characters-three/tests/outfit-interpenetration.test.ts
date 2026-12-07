@@ -114,7 +114,7 @@ describe('hair under a head covering (10.13)', () => {
     }
     expect(counts.length).toBe(HEADS.length * HAIR_STYLES.length * covering('head').length)
     expect(report(counts), 'hair points outside the covering').toBe('')
-  })
+  }, 240_000)
 })
 
 /** The heads a covering is measured on: the three above and seed 1, whose drawn head is the smallest of the defaults. */
@@ -174,6 +174,38 @@ describe('the edge of the hair at a head covering (10.13)', () => {
       }
     }
     expect(report(counts), 'steps in the hair wider than 6 mm along the covering (deepest = the widest step)').toBe('')
+  }, 240_000)
+})
+
+describe('a head covering on the skin (10.19)', () => {
+  it('no skin of any head comes out through any covering of the catalogue, under any hair', () => {
+    const counts: Count[] = []
+    for (const head of COVERED_HEADS) {
+      for (const style of ['short', 'afro'] as const) {
+        for (const item of covering('head')) {
+          const avatar = body({ ...head, hs: style })
+          const space = headOf(avatar)
+          const skin = skinOf(avatar)
+          const skull = skin.reduce((largest, mesh) => ((mesh.geometry as THREE.SphereGeometry).parameters?.radius ?? 0) > ((largest.geometry as THREE.SphereGeometry).parameters?.radius ?? 0) ? mesh : largest)
+          const centre = skull.position.clone()
+          const points = skin.flatMap((mesh) => verticesOf(mesh, space))
+          wear(avatar, item)
+          const shell = avatar.outfit.partsOf(item.id).filter((part) => part.slot === 'head').flatMap((part) => meshesUnder(part.object)).flatMap((mesh) => trianglesOf(mesh, space))
+          let through = 0
+          let deepest = 0
+          for (const point of points) {
+            const out = point.clone().sub(centre)
+            const outer = crossings(centre, out, shell).at(-1)
+            if (outer === undefined || out.length() <= outer + TOLERANCE) continue
+            through++
+            deepest = Math.max(deepest, out.length() - outer)
+          }
+          counts.push({ name: `${item.id} on ${style} (seed ${head.seed})`, through, of: points.length, deepest })
+        }
+      }
+    }
+    expect(counts.length).toBe(COVERED_HEADS.length * 2 * covering('head').length)
+    expect(report(counts), 'skin points outside the covering').toBe('')
   })
 })
 

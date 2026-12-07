@@ -10,6 +10,7 @@ import type { RichRig } from '../rich/animator'
 import { fitBag, fitGlasses, fitGlove, fitHat, fitShoe } from './outfit-fit'
 import { genericBag, genericGlasses, genericGlove, genericHat } from './outfit-generic'
 import { fitArmsToHead } from './outfit-arms'
+import { encloseHead } from './outfit-enclose'
 import { createHemFitter } from './outfit-hem'
 import { isShoe, measureBody, meshesOf, node, type BodyMeasure } from './outfit-measure'
 import { OVER_OFFSET, shellOf, shortSleeveKeep } from './outfit-shell'
@@ -155,6 +156,8 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
       const cover = single ? [fitHat(THREE, model, measure.head, { lift: 0.012, rim: eye.y + BROW })] : genericHat(THREE, measure.head, material)
       for (const part of cover) add(id, 'head', measure.headOwner, part)
       measure.headOwner.updateWorldMatrix(true, true)
+      const skin = headSurface()
+      for (const part of cover) undoOnTakeOff(id, encloseHead(THREE, part, { skin, space: measure.headOwner, centre: measure.headCentre }))
       undoOnTakeOff(id, tuckHair(THREE, { hair: measure.hair, cover, space: measure.headOwner, centre: measure.headCentre }))
     }
     if (garment.slots.includes('eyes')) {
