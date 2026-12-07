@@ -33,17 +33,20 @@ export type TuckTarget = {
 /** How far the rays that find the covering's outer face lean off the one through the hair point (radians): a point on the very edge of the covering is on it. */
 const EDGE_LEAN = 1e-3
 
-/** How far from the middle of the head the covering's outer face is along `direction`: along the ray itself, or when that misses, along the nearest-reaching of four leaning off it. */
-const outerAlong = (THREE: Three, shell: (direction: THREE_NS.Vector3) => number[], direction: THREE_NS.Vector3): number | undefined => {
+/**
+ * How far from the middle of the head the covering's outer face is along `direction`: along the ray itself, or when that misses, along the nearest-reaching of four leaning off it
+ * (`isStraight` false: the direction passes the covering's very edge).
+ */
+const outerAlong = (THREE: Three, shell: (direction: THREE_NS.Vector3) => number[], direction: THREE_NS.Vector3): { readonly outer: number; readonly isStraight: boolean } | undefined => {
   const along = direction.clone().normalize()
   const straight = shell(along).at(-1)
-  if (straight !== undefined) return straight
+  if (straight !== undefined) return { outer: straight, isStraight: true }
   const side = Math.abs(along.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)
   const first = side.clone().cross(along).normalize().multiplyScalar(EDGE_LEAN)
   const second = first.clone().cross(along).normalize().multiplyScalar(EDGE_LEAN)
   const leans = [along.clone().add(first), along.clone().sub(first), along.clone().add(second), along.clone().sub(second)]
   const reaches = leans.flatMap((lean) => shell(lean).slice(-1))
-  return reaches.length > 0 ? Math.min(...reaches) : undefined
+  return reaches.length > 0 ? { outer: Math.min(...reaches), isStraight: false } : undefined
 }
 
 /** The hair is pressed against what is solid: a visor pane floats over the shell, and hair pressed up to it would stand on the step at its edge. */
@@ -83,15 +86,18 @@ export const tuckHair = (THREE: Three, target: TuckTarget): (() => void) => {
     const scale = Math.max(mesh.scale.x, mesh.scale.y, mesh.scale.z)
     const split = subdivided(THREE, drawn, HAIR_STEP / scale)
     const toMesh = mesh.matrix.clone().invert()
-    const press = (point: THREE_NS.Vector3): { readonly moved: THREE_NS.Vector3; readonly isReached: boolean } => {
+    const press = (point: THREE_NS.Vector3): { readonly moved: THREE_NS.Vector3; readonly isReached: boolean; readonly isOnEdge?: boolean } => {
       const out = point.clone().applyMatrix4(mesh.matrix).sub(target.centre)
-      const outer = outerAlong(THREE, shell, out)
-      if (outer === undefined) return { moved: point, isReached: false }
-      if (out.length() <= outer - TUCK_CLEARANCE) return { moved: point, isReached: true }
+      const reach = outerAlong(THREE, shell, out)
+      if (reach === undefined) return { moved: point, isReached: false }
+      // a point only the leaning rays reach lies on the covering's very edge: pressed to it like the rest, and the cut runs through it
+      const side = { isReached: reach.isStraight, isOnEdge: !reach.isStraight }
+      const { outer } = reach
+      if (out.length() <= outer - TUCK_CLEARANCE) return { moved: point, ...side }
       const excess = out.length() - (outer - TUCK_CLEARANCE)
       const direction = out.clone().normalize()
       const pressed = target.centre.clone().addScaledVector(direction, Math.max(0, outer - TUCK_CLEARANCE))
-      if (!rim) return { moved: pressed.applyMatrix4(toMesh), isReached: true }
+      if (!rim) return { moved: pressed.applyMatrix4(toMesh), ...side }
       // the crown squeezes the hair down and out: it ends below the rim, hanging lower the higher it was
       const high = Math.min(1, Math.max(0, (pressed.y - rim.low) / Math.max(1e-6, rim.top - rim.low)))
       const around = new THREE.Vector2(direction.x, direction.z)
@@ -106,7 +112,7 @@ export const tuckHair = (THREE: Three, target: TuckTarget): (() => void) => {
       const outward = Math.min(1, Math.max(0, (squeeze - belowAt - OUT_DELAY) / Math.max(1e-6, 1 - belowAt - OUT_DELAY)))
       const radius = pressedRadius + (hungRadius - pressedRadius) * outward
       const moved = new THREE.Vector3(target.centre.x + around.x * radius, pressed.y + (hungY - pressed.y) * squeeze, target.centre.z + around.y * radius)
-      return { moved: moved.applyMatrix4(toMesh), isReached: true }
+      return { moved: moved.applyMatrix4(toMesh), ...side }
     }
     const { geometry: pressed, isMoved } = movedAtCut(THREE, split, { moveOf: press, step: CUT_STEP / scale })
     split.dispose()
