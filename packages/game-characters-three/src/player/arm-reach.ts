@@ -1,3 +1,4 @@
+import { HAND_FIST } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import { createTwoBone, solveTwoBone } from '../first-person/ik'
@@ -65,8 +66,11 @@ export const ARM_REACH = {
 type Side = 'R' | 'L'
 /** Radians: a hand turned less than this by the wrist's range is reached in one pass. */
 const WRIST_SETTLED = 0.01
+/** Metres: a palm this near where it is asked is already there. */
+const HELD_STILL = 0.001
 type Vec3Tuple = [number, number, number]
 type ReachArm = { readonly g: THREE_NS.Object3D; readonly el: THREE_NS.Object3D; readonly hand: THREE_NS.Object3D; readonly outward: 1 | -1 }
+type ArmPose = { readonly position: THREE_NS.Vector3; readonly g: THREE_NS.Quaternion; readonly el: THREE_NS.Quaternion; readonly hand: THREE_NS.Quaternion }
 
 /**
  * The eye the hands are seen from, given per call to `apply` (null or none is the body seen from outside: nothing changes). `reachBend` keeps the elbow bent where a hand is out of reach, the hand stopping
@@ -116,10 +120,13 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   const handBasis = { R: basisOf('R'), L: basisOf('L') }
   // and back: the hand group's world turn times this is the HandPose frame
   const handFrame = { R: handBasis.R.clone().invert(), L: handBasis.L.clone().invert() }
+  const armPose = (): ArmPose => ({ position: new THREE.Vector3(), g: new THREE.Quaternion(), el: new THREE.Quaternion(), hand: new THREE.Quaternion() })
   const saved = {
     twist: 0,
-    arms: { R: { position: new THREE.Vector3(), g: new THREE.Quaternion(), el: new THREE.Quaternion(), hand: new THREE.Quaternion() }, L: { position: new THREE.Vector3(), g: new THREE.Quaternion(), el: new THREE.Quaternion(), hand: new THREE.Quaternion() } },
+    arms: { R: armPose(), L: armPose() },
   }
+  // the working arm as its last reach left it, and where it put the hand
+  const landed = { R: { ...armPose(), at: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] } as HandPose, has: false }, L: { ...armPose(), at: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] } as HandPose, has: false } }
   let applied = false
   const bone = createTwoBone(THREE)
   const v = { shoulder: new THREE.Vector3(), elbow: new THREE.Vector3(), wrist: new THREE.Vector3(), palm: new THREE.Vector3(), target: new THREE.Vector3(), pole: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), base: new THREE.Vector3(), axis: new THREE.Vector3() }
@@ -224,8 +231,6 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       arm.hand.quaternion.copy(q.parent.invert().multiply(q.hand))
   }
 
-  /** Where each elbow last went round the line from its shoulder to its wrist (radians): the next frame starts there. */
-  const swivel: Record<Side, number> = { R: 0, L: 0 }
   /** The hand's turn off its grip with the elbow `turn` round from its default side, plus a little per radian of that swivel so the default side wins a tie. */
   const swivelError = (side: Side, arm: ReachArm, up: number, fore: number, turn: number): number => {
     v.pole.copy(v.base).applyAxisAngle(v.axis, turn)
@@ -234,6 +239,10 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     return q.pose.angleTo(q.target.copy(q.wanted).multiply(handFrame[side])) + ARM_REACH.swivelCost * Math.abs(turn)
   }
 
+  /** Where each elbow last went round the line from its shoulder to its wrist (radians): the next frame starts there, unless the hands are asked for a rest. */
+  const swivel: Record<Side, number> = { R: 0, L: 0 }
+  /** The hands are asked for the rest the body carries a tool in (`HandTargets.restSupport`). */
+  let atRest = false
   /** One pass of the reach; answers the hand's turn as the wrist's range left it (the target's own turn when it was inside). */
   const reachOnce = (side: Side, pose: HandPose): THREE_NS.Quaternion => {
     const arm = arms[side]
@@ -257,8 +266,10 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     // the elbow goes round the line from the shoulder to the wrist (the upper arm turning in the shoulder) to where the hand keeps the turn of its grip: the forearm's turn and the wrist's
     // bend are each kept in range, and what they cannot give is taken by the elbow's place, never by turning the hand off its grip
     v.axis.copy(v.target).sub(v.shoulder).normalize()
-    // a few steps down the hand's turn off its grip, from where the elbow was last frame: the elbow moves on smoothly as the hand moves, and a frame costs at most 1 + 2 × steps solves
-    let best = Math.max(-ARM_REACH.elbowSwivel, Math.min(ARM_REACH.elbowSwivel, swivel[side]))
+    // a few steps down the hand's turn off its grip (at most 1 + 2 × steps solves), from where the elbow was last frame, so it moves on smoothly as the hand moves; at rest from the
+    // default side, so the rest is a function of the shoulder, the wrist and the grip: started where the path left it, the elbow settled in whichever hollow that was, and a
+    // left-handed axe rested with its support hand 8 cm off the mirror of the right-handed one
+    let best = atRest ? 0 : Math.max(-ARM_REACH.elbowSwivel, Math.min(ARM_REACH.elbowSwivel, swivel[side]))
     let bestError = swivelError(side, arm, up, fore, best)
     for (let step = ARM_REACH.swivelStep; step >= ARM_REACH.swivelStepMin; step /= 2) {
       const from = best
@@ -279,12 +290,43 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     return q.pose
   }
 
+  /**
+   * A fist closed round a shaft holds it at any turn about the shaft: the support hand the wrist could not turn all the way to its grip is turned about the shaft's line, through the
+   * hollow of the fist (`HAND_FIST`), by the part of the turn it was short of that lies about the shaft, so the shaft stays in the curled fingers and the wrist stays in its range (an
+   * upright axe or katana asked the left wrist 60 to 90 degrees past it, and the drawn fist stood 2 to 5 cm off the haft).
+   */
+  const turnedOnShaft = (pose: HandPose, kept: THREE_NS.Quaternion, shaft: NonNullable<HandTargets['slideL']>): HandPose => {
+    const axis = v.axis.set(shaft.to[0] - shaft.from[0], shaft.to[1] - shaft.from[1], shaft.to[2] - shaft.from[2]).normalize()
+    // the turn from the grip's to the hand's, and its share about the shaft (swing-twist)
+    const short = q.swing.copy(kept).multiply(q.target.set(...pose.quaternion).invert())
+    const along = axis.dot(v.c.set(short.x, short.y, short.z))
+    const turn = q.twist.setFromAxisAngle(axis, 2 * Math.atan2(along, short.w))
+    const hollow = v.a.set(HAND_FIST.along, -HAND_FIST.depth, 0).applyQuaternion(q.target.set(...pose.quaternion)).add(v.palm.set(...pose.position))
+    const palm = v.b.set(...pose.position).sub(hollow).applyQuaternion(turn).add(hollow)
+    const turned = q.target.set(...pose.quaternion).premultiply(turn)
+    return { position: [palm.x, palm.y, palm.z], quaternion: [turned.x, turned.y, turned.z, turned.w] }
+  }
+
+  /** A shaft the hand closes round: in the hand's frame it runs nearest the hollow of the fist (z, across the palm), not the fingers' way (x) nor through the back of the hand (y). */
+  const isAcrossFist = (pose: HandPose, shaft: NonNullable<HandTargets['slideL']>): boolean => {
+    const along = v.c.set(shaft.to[0] - shaft.from[0], shaft.to[1] - shaft.from[1], shaft.to[2] - shaft.from[2]).applyQuaternion(q.target.set(...pose.quaternion).invert())
+    q.target.invert()
+    return Math.abs(along.z) > Math.abs(along.x) && Math.abs(along.z) > Math.abs(along.y)
+  }
+
   /** A hand the wrist could not turn all the way is reached again with the turn it has, so its palm lands on the grip and not a wrist's swing away from it. */
-  const reach = (side: Side, pose: HandPose): void => {
-    const kept = reachOnce(side, pose)
+  const reach = (side: Side, pose: HandPose, shaft?: HandTargets['slideL']): void => {
+    let kept = reachOnce(side, pose)
     q.target.set(...pose.quaternion)
     if (kept.angleTo(q.target) < WRIST_SETTLED) return
-    reachOnce(side, { position: pose.position, quaternion: [kept.x, kept.y, kept.z, kept.w] })
+    let at = pose.position
+    if (shaft && isAcrossFist(pose, shaft)) {
+      const onShaft = turnedOnShaft(pose, kept, shaft)
+      kept = reachOnce(side, onShaft)
+      if (kept.angleTo(q.target.set(...onShaft.quaternion)) < WRIST_SETTLED) return
+      at = onShaft.position
+    }
+    reachOnce(side, { position: at, quaternion: [kept.x, kept.y, kept.z, kept.w] })
   }
 
   /** Pulls a hand back, along the camera's forward, to the surface in front of it minus what the hand reaches forward and a margin; never nearer than `nearest` to the eye. */
@@ -348,38 +390,95 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     return out
   }
 
+  /** Puts one arm back as the pose had it before this frame's reach (or as `from` has it). */
+  const restoreArm = (side: Side, from: ArmPose = saved.arms[side]): void => {
+    const arm = arms[side]
+    arm.g.position.copy(from.position)
+    arm.g.quaternion.copy(from.g)
+    arm.el.quaternion.copy(from.el)
+    arm.hand.quaternion.copy(from.hand)
+    arm.g.updateMatrixWorld(true)
+  }
+
   const restore = (): void => {
     if (!applied) return
     applied = false
     upper.rotation.y = saved.twist
-    for (const side of ['R', 'L'] as const) {
-      const arm = arms[side]
-      const from = saved.arms[side]
-      arm.g.position.copy(from.position)
-      arm.g.quaternion.copy(from.g)
-      arm.el.quaternion.copy(from.el)
-      arm.hand.quaternion.copy(from.hand)
-    }
+    restoreArm('R')
+    restoreArm('L')
+  }
+
+  const saveArm = (side: Side, into: ArmPose): void => {
+    const arm = arms[side]
+    into.position.copy(arm.g.position)
+    into.g.copy(arm.g.quaternion)
+    into.el.copy(arm.el.quaternion)
+    into.hand.copy(arm.hand.quaternion)
   }
 
   const save = (): void => {
     saved.twist = upper.rotation.y
-    for (const side of ['R', 'L'] as const) {
-      const arm = arms[side]
-      const into = saved.arms[side]
-      into.position.copy(arm.g.position)
-      into.g.copy(arm.g.quaternion)
-      into.el.copy(arm.el.quaternion)
-      into.hand.copy(arm.hand.quaternion)
-    }
+    saveArm('R', saved.arms.R)
+    saveArm('L', saved.arms.L)
   }
+
+  /**
+   * The working hand asked for where its last reach put it, from the same shoulder, takes the arm that reach left: the elbow's search from its default side does not land on its own
+   * answer (its cost pulls the elbow back toward that side), so a tool resting where the hand landed (game-weapons-three `seat`) was asked a little elsewhere every frame and crept
+   * frame after frame (an axe 7 degrees in the first frame, 25 after a second and a half, to a rest the path chose). Kept, the rest is the first reach's answer to the grip.
+   */
+  const reachLanded = (side: Side, pose: HandPose): boolean => {
+    const last = landed[side]
+    if (!last.has || !isNear(last.at, inShoulder(side, pose))) return false
+    restoreArm(side, last)
+    return isAt(side, pose)
+  }
+
+  // a hand pose in the frame of the body the arm hangs from (the same object each call, written in place)
+  const shoulderPose: HandPose = { position: [0, 0, 0], quaternion: [0, 0, 0, 1] }
+  const inShoulder = (side: Side, pose: HandPose): HandPose => {
+    const body = arms[side].g.parent
+    if (!body) return pose
+    body.updateWorldMatrix(true, false)
+    body.worldToLocal(v.c.set(...pose.position)).toArray(shoulderPose.position)
+    body.getWorldQuaternion(q.local).invert().multiply(q.rest.set(...pose.quaternion)).toArray(shoulderPose.quaternion)
+    return shoulderPose
+  }
+
+  const keepLanded = (side: Side): void => {
+    const last = landed[side]
+    saveArm(side, last)
+    const at = inShoulder(side, poseOfHand(side))
+    last.at.position.splice(0, 3, ...at.position)
+    last.at.quaternion.splice(0, 4, ...at.quaternion)
+    last.has = true
+  }
+
+  /** Two hand poses the same to the eye: palms within `HELD_STILL` metres, turns within `WRIST_SETTLED`. */
+  const isNear = (a: HandPose, b: HandPose): boolean => {
+    if (Math.hypot(a.position[0] - b.position[0], a.position[1] - b.position[1], a.position[2] - b.position[2]) > HELD_STILL) return false
+    return q.rest.set(...a.quaternion).angleTo(q.target.set(...b.quaternion)) < WRIST_SETTLED
+  }
+
+  /** A hand the last reach left where `pose` asks it. */
+  const isAt = (side: Side, pose: HandPose): boolean => isNear(poseOfHand(side), pose)
 
   return {
     apply(targets, view) {
       if (!targets || (!targets.R && !targets.L)) return
-      // a second reach in the same frame (the tool moved with the hand it could not bring all the way) starts again from the pose, not from the first reach
-      restore()
-      save()
+      const working: Side = targets.working === 'L' ? 'L' : 'R'
+      const asked = targets[working]
+      // a second reach in the same frame (the tool moved with the hand it could not bring all the way) that asks the working hand for where the first one left it keeps that arm and the
+      // chest, and brings only the other hand to the tool where it now is. Started again from the pose, the chest turned anew toward the moved support grip, the working shoulder went
+      // with it, and the hand landed off the place it had just been asked for (a shovel at rest 12 degrees off its grip, an axe 7): reaching what a reach gave changes nothing.
+      const kept = applied && !!asked && isAt(working, asked)
+      support = working === 'L' ? 'R' : 'L'
+      if (kept) restoreArm(support)
+      else {
+        // any other reach starts again from the pose, not from the last one
+        restore()
+        save()
+      }
       applied = true
       upper.updateWorldMatrix(true, true)
       let { R, L } = targets
@@ -392,12 +491,14 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
         if (R) R = keepOutside(R, view.keepOutside)
         if (L) L = keepOutside(L, view.keepOutside)
       }
-      support = targets.working === 'L' ? 'R' : 'L'
-      if (L && R) turnChest(support === 'L' ? L : R)
+      atRest = !!targets.restSupport
+      if (L && R && !kept) turnChest(targets.restSupport ?? (support === 'L' ? L : R))
       if (targets.slideL && support === 'L' && L) L = slideOnShaft(L, targets.slideL)
       if (targets.slideL && support === 'R' && R) R = slideOnShaft(R, targets.slideL)
-      if (R) reach('R', R)
-      if (L) reach('L', L)
+      const stays = !kept && !!asked && reachLanded(working, working === 'R' ? (R ?? asked) : (L ?? asked))
+      if (R && !((kept || stays) && working === 'R')) reach('R', R, support === 'R' ? targets.slideL : null)
+      if (L && !((kept || stays) && working === 'L')) reach('L', L, support === 'L' ? targets.slideL : null)
+      if (!kept && !stays && asked) keepLanded(working)
       bendLimit = null
       support = 'L'
     },
