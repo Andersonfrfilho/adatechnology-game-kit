@@ -13,6 +13,7 @@ import { fakeDocument } from '../helpers/fake-document'
 import { interactives } from '../helpers/interactives'
 
 type Shape = { readonly kind: string; readonly size?: readonly number[]; readonly radius?: number; readonly height?: number }
+type JointLike = { readonly a: string; readonly b: string }
 type PartLike = { readonly id: string; readonly material?: string; readonly anchored?: boolean; readonly shape: Shape; readonly position?: readonly number[]; readonly rotation?: readonly number[] }
 type Bounds = readonly [number, number, number, number, number, number]
 
@@ -63,12 +64,23 @@ const types = defaultFurnitureCatalog()
   .map((entry) => entry.type)
   .filter((type) => !(type in PLAN_FURNITURE_WITHOUT_PIECE))
 
-const partsOf = (type: string, seed: number): readonly PartLike[] | undefined => {
+const specOf = (type: string, seed: number): { readonly parts: readonly PartLike[]; readonly joints: readonly JointLike[] } | undefined => {
   try {
-    return furnitureSpec(THREE, type, { seed, catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } }).spec.parts as readonly PartLike[]
+    const { spec } = furnitureSpec(THREE, type, { seed, catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
+    return { parts: spec.parts as readonly PartLike[], joints: spec.joints as readonly JointLike[] }
   } catch {
     return undefined
   }
+}
+const partsOf = (type: string, seed: number): readonly PartLike[] | undefined => specOf(type, seed)?.parts
+
+/** Whether a point lies inside a leaf blob (an ellipsoid of the blob's radius and half its height). */
+const insideBlob = (point: readonly number[], blob: PartLike): boolean => {
+  const [x = 0, y = 0, z = 0] = point
+  const [bx = 0, by = 0, bz = 0] = blob.position ?? []
+  const r = blob.shape.radius ?? 0
+  const half = (blob.shape.height ?? 0) / 2
+  return r > 0 && half > 0 && ((x - bx) / r) ** 2 + ((y - by) / half) ** 2 + ((z - bz) / r) ** 2 < 1
 }
 
 describe('grupo D: a folhagem se apoia no que a segura, nunca no ar', () => {
@@ -84,5 +96,27 @@ describe('grupo D: a folhagem se apoia no que a segura, nunca no ar', () => {
     }
     const types_ = new Set(wrong.map((line) => line.split(' ')[0]))
     expect(wrong, `${wrong.length} casos em ${types_.size} de ${leafy.length} peças (${[...types_].join(', ')}):\n${wrong.slice(0, 20).join('\n')}`).toEqual([])
+  })
+
+  it('a fruta pende das folhas: à vista (fora das bolhas) e nunca presa a um galho', () => {
+    // a fruta escondida dentro da folhagem some do jogo; presa a um galho, fica na árvore quando as folhas se vão (`broken-crown.test.ts`)
+    const wrong: string[] = []
+    let fruit = 0
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      const spec = specOf('fruit_tree', seed)
+      if (!spec) continue
+      const blobs = spec.parts.filter((part) => part.id.startsWith('plant_'))
+      const material = new Map(spec.parts.map((part) => [part.id, part.material ?? '']))
+      for (const part of spec.parts.filter((p) => p.id.startsWith('plain_'))) {
+        fruit++
+        if (blobs.some((blob) => insideBlob(part.position ?? [], blob))) wrong.push(`semente ${seed}: ${part.id} enterrada na folhagem`)
+      }
+      for (const joint of spec.joints) {
+        const ids = [joint.a, joint.b]
+        if (ids.some((id) => id.startsWith('plain_')) && ids.some((id) => (material.get(id) ?? '').startsWith('wood'))) wrong.push(`semente ${seed}: ${joint.a}–${joint.b} fruta presa a galho`)
+      }
+    }
+    expect(fruit, 'frutas desenhadas').toBeGreaterThanOrEqual(SEEDS * 8)
+    expect(wrong, `${wrong.length} frutas mal postas:\n${wrong.slice(0, 20).join('\n')}`).toEqual([])
   })
 })

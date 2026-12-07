@@ -31,15 +31,19 @@ function restingDrop(plan: readonly { readonly x: number; readonly y: number; re
 const BRANCH_RADIUS = 0.025;
 /** Radius of a fruit on a tree (m). */
 const FRUIT_RADIUS = 0.045;
+/** How much of its radius a fruit's centre stands out of the leaves it hangs on: most of it shows, the rest sits in the leaves. */
+const FRUIT_OUTSIDE = 0.6;
 /** Gap between a fruit and the nearest branch (m): the assembly joins parts closer than 1 cm, and a fruit hangs from the leaves only. */
 const FRUIT_CLEARANCE = 0.01;
 
-/** Distance from point `x` to the segment `p`–`q`. */
-function segmentDistance(x: Vec3, p: Vec3, q: Vec3): number {
-  const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], e = [x[0] - p[0], x[1] - p[1], x[2] - p[2]];
-  const length = d[0]! * d[0]! + d[1]! * d[1]! + d[2]! * d[2]!;
-  const t = length === 0 ? 0 : Math.max(0, Math.min(1, (e[0]! * d[0]! + e[1]! * d[1]! + e[2]! * d[2]!) / length));
-  return Math.hypot(e[0]! - d[0]! * t, e[1]! - d[1]! * t, e[2]! - d[2]! * t);
+/** Gap between the box of a ball (centre `x`, radius `r`) and the box of a branch from `p` to `q`, along the axis where they stand furthest apart (0 or less: the boxes meet). */
+function boxGap(x: Vec3, r: number, p: Vec3, q: Vec3): number {
+  let gap = Number.NEGATIVE_INFINITY;
+  for (let axis = 0; axis < 3; axis++) {
+    const low = Math.min(p[axis]!, q[axis]!) - BRANCH_RADIUS, high = Math.max(p[axis]!, q[axis]!) + BRANCH_RADIUS;
+    gap = Math.max(gap, low - (x[axis]! + r), x[axis]! - r - high);
+  }
+  return gap;
 }
 
 /** How far a ficus's crown of blobs reaches from its stem, in its blobs' cluster radius: three quarters of it out to a blob's centre, and that blob's own radius. */
@@ -127,14 +131,19 @@ export function installFurniturePlants(K: Kernel, shared: Shared): void {
       // (outside the Visor's scene a fruit hangs from a blob of the crown, on its surface under its widest round and on its outer side, away from the branches inside
       // the crown: it hangs from the leaves, not in the air between blobs nor on a branch that would hold it once the leaves are gone)
       const first = Math.min(crown.length - 1, Math.floor(v * crown.length)), out = 0.6 + (u - 0.5) * 0.6, down = Math.sqrt(1 - out * out);
+      // on the blob's surface, pushed out along its normal by most of the fruit's radius: it hangs on the leaves, seen, not buried in them
       const hangOn = (blob: Blob): Vec3 => {
-        const facing = Math.atan2(blob.z, blob.x) + (a / 6.283 - 0.5) * (Math.PI / 2);
-        return [blob.x + Math.cos(facing) * blob.r * out, blob.y - (blob.height / 2) * down, blob.z + Math.sin(facing) * blob.r * out];
+        const facing = Math.atan2(blob.z, blob.x) + (a / 6.283 - 0.5) * (Math.PI / 2), half = blob.height / 2;
+        const surface: Vec3 = [blob.x + Math.cos(facing) * blob.r * out, blob.y - half * down, blob.z + Math.sin(facing) * blob.r * out];
+        const normal = [(surface[0] - blob.x) / (blob.r * blob.r), (surface[1] - blob.y) / (half * half), (surface[2] - blob.z) / (blob.r * blob.r)], length = Math.hypot(normal[0]!, normal[1]!, normal[2]!);
+        return [surface[0] + (normal[0]! / length) * FRUIT_RADIUS * FRUIT_OUTSIDE, surface[1] + (normal[1]! / length) * FRUIT_RADIUS * FRUIT_OUTSIDE, surface[2] + (normal[2]! / length) * FRUIT_RADIUS * FRUIT_OUTSIDE];
       };
-      // the first blob from the drawn one whose fruit no branch reaches (in the crown's order, so the same seed hangs the same fruit)
-      let at = hangOn(crown[first]!);
-      for (let k = 0; k < crown.length && branches.some(([p, q]) => segmentDistance(at, p, q) < BRANCH_RADIUS + FRUIT_RADIUS + FRUIT_CLEARANCE); k++) at = hangOn(crown[(first + k + 1) % crown.length]!);
-      K.e('plain', at[0], at[1], at[2], FRUIT_RADIUS, 0.08, color);
+      const buried = (at: Vec3): boolean => crown.some((b) => ((at[0] - b.x) / b.r) ** 2 + ((at[1] - b.y) / (b.height / 2)) ** 2 + ((at[2] - b.z) / b.r) ** 2 < 1);
+      // (measured box to box, as the assembly joins parts: a tilted branch's box reaches well past the branch)
+      const offBranch = (at: Vec3): boolean => branches.every(([p, q]) => boxGap(at, FRUIT_RADIUS, p, q) >= FRUIT_CLEARANCE);
+      // the first blob from the drawn one whose fruit no branch reaches and no other blob buries (in the crown's order, so the same seed hangs the same fruit); none: no fruit there
+      const at = crown.map((_, k) => hangOn(crown[(first + k) % crown.length]!)).find((spot) => offBranch(spot) && !buried(spot));
+      if (at) K.e('plain', at[0], at[1], at[2], FRUIT_RADIUS, 0.08, color);
     }
   }
   function shrubModel(M: Mount, A: FurnitureApi, o: PlantOptions = {}): void {
