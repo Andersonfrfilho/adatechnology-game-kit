@@ -3,7 +3,7 @@
  * (a coluna da mesa no disco da base) apoia-se nele, não no chão: se ela atravessa o pé e encosta no chão por baixo dele, quebrar o pé não tira nada do lugar, porque a
  * coluna continua no chão. Todo móvel do catálogo: nenhuma parte unida a uma parte mais baixa, as duas no chão, passa por dentro dela até o chão.
  */
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -43,7 +43,7 @@ const types = defaultFurnitureCatalog()
 const passingThrough = (type: string): string[] => {
   let made: ReturnType<typeof furnitureSpec>
   try {
-    made = furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
+    made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
   } catch {
     return []
   }

@@ -7,7 +7,7 @@ import { register as registerRural } from '@adatechnology/game-floorplan-rural'
 import { countViolations, register as registerStructure, slabsOffSupport, toDestructibleSpec, validateSpec, validateStructure } from '@adatechnology/game-floorplan-structure'
 import type { SourceDoor, Structure } from '@adatechnology/game-floorplan-structure'
 import { MATERIALS, createDestruction, getAssembly } from '@adatechnology/game-destruction'
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import { describe, expect, it } from 'vitest'
 
 import { furnitureSpec } from '../src'
@@ -172,7 +172,7 @@ describe('every item a plan places is a piece of the kit with real materials', (
     if (item.category === 'ground_cover' || type === 'stairs') continue // a floor finish of the lot, the stairs of the structure
     if (Object.hasOwn(OTHER_DOMAIN_FURNITURE, item.category ?? '')) continue // a vehicle or an outbuilding comes from its own SDK, not a piece of the house
     try {
-      const made = furnitureSpec(THREE, type, { catalog: CATALOG, document: fakeDocument, interactives, w: item.w, d: item.d, h: item.h, options: { chairs: false } })
+      const made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: CATALOG, document: fakeDocument, interactives, w: item.w, d: item.d, h: item.h, options: { chairs: false } })
       modelled.push(type)
       it(`${type}: every part of a material of the destruction SDK`, () => {
         expect(made.spec.parts.length).toBeGreaterThan(0)

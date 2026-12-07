@@ -21,6 +21,8 @@ export type FurnitureItemsOptions = {
   readonly document?: FurnitureSpecOptions['document']
   /** The interactables kit the house is built with: the types the house draws as its objects are drawn by their assembly. */
   readonly interactives?: FurnitureSpecOptions['interactives']
+  /** The species pack the plants and planters are drawn from (the one lent to the houses, `vegetation` of the house options). */
+  readonly vegetationSpecies?: FurnitureSpecOptions['vegetationSpecies']
   readonly nameOf: (type: string) => string
 }
 
@@ -54,7 +56,7 @@ export const furnitureItems = (options: FurnitureItemsOptions): TestableItem[] =
       return pushable
     },
     build: (T: unknown) => {
-      const made = furnitureSpec(T as Three, type, { ...(options.catalog ? { catalog: options.catalog } : {}), ...(options.document ? { document: options.document } : {}), ...(options.interactives ? { interactives: options.interactives } : {}), options: { chairs: false } })
+      const made = furnitureSpec(T as Three, type, { ...(options.catalog ? { catalog: options.catalog } : {}), ...(options.document ? { document: options.document } : {}), ...(options.interactives ? { interactives: options.interactives } : {}), ...(options.vegetationSpecies ? { vegetationSpecies: options.vegetationSpecies } : {}), options: { chairs: false } })
       clips = made.animations ?? openingClips(made.openings, made.spec)
       pushable = isPushedPiece({ fixed: made.fixed, size: made.size, massKg: pieceMassKg(made.spec) })
       const root = made.build(T as Three)

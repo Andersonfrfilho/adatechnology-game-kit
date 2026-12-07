@@ -1,4 +1,4 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { createDestruction } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '@adatechnology/game-destruction-three'
@@ -36,7 +36,7 @@ const SOFA: Case = {
 /** The case broken part by part as `property-break.test.ts` breaks it, then what of it is still and held by nothing. */
 function floatingAfter(c: Case): string[] {
   const entry = catalog.find((one) => one.type === c.type)!
-  const made = furnitureSpec(THREE, c.type, { catalog, document: fakeDocument, options: { chairs: false }, w: entry.w * c.wide, d: entry.d * c.deep, h: entry.h * c.tall })
+  const made = furnitureSpec(THREE, c.type, { vegetationSpecies: defaultVegetationSpecies(), catalog, document: fakeDocument, options: { chairs: false }, w: entry.w * c.wide, d: entry.d * c.deep, h: entry.h * c.tall })
   const scene = new THREE.Scene()
   const world = createDestruction()
   const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })

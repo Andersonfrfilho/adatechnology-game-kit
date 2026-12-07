@@ -28,6 +28,7 @@ import { addHouseRainCover } from '../rain-cover.js'
 import { houseSolids } from './blocker-solids.js'
 import { createBuriedLeaks } from './buried-leaks.js'
 import type { BuriedLeaks } from './buried-leaks.js'
+import { lentSpeciesOf } from '../vegetation/house-species.js'
 
 export const FLOORPLAN_AREA_ID = 'floorplan_area'
 
@@ -68,6 +69,8 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
   // a template the engine has that no group lists (a pack registered after the groups were written) still gets on the bench
   const unlisted = [...known].filter((id) => !listed.some((g) => g.templates.includes(id)))
   const groups: TemplateGroup[] = [...listed, ...(unlisted.length ? [{ id: 'other', name: { en: 'Other', 'pt-BR': 'Outros' }, templates: unlisted }] : [])].filter((g) => g.templates.length > 0)
+  // the plants and planters of the catalogue are drawn from the species pack lent to the houses
+  const vegetationSpecies = lentSpeciesOf(options.house?.vegetation) ?? undefined
   const states = (options.states ?? engine?.listStates() ?? ['normal']).filter((id) => typeof id === 'string')
   const groupName = (g: TemplateGroup): string => g.name?.[locale] ?? g.name?.en ?? g.id
   const templateName = (id: string): string => (engine?.translate ? engine.translate('templates', id, locale) : id)
@@ -630,7 +633,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
         for (const id of group.templates) {
           await breathe()
           const plan = (engine as NonNullable<typeof engine>).generate(id, { seed: 1, ...shortest(id) })
-          const house = create(THREE ?? (host?.THREE as Three), { locale, ...options.house, destruction: undefined, destructionRenderer: undefined, interactives: undefined, vegetation: undefined, fleet: null }).build(plan, { quality: 'game', terrain: false, noPerimeter: true })
+          const house = create(THREE ?? (host?.THREE as Three), { locale, ...options.house, destruction: undefined, destructionRenderer: undefined, interactives: undefined, fleet: null }).build(plan, { quality: 'game', terrain: false, noPerimeter: true })
           const ok = house.structure.parts.length > 0 && house.floors.length >= 1 && house.colliders.length > 0
           expect(ok, `${groupName(group)}: ${templateName(id)} (${house.structure.parts.length})`)
           house.dispose()
@@ -653,7 +656,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
           if (range && range[0] >= TALL_STOREYS) continue // a tower is checked by its own scenario: its stages are the house's, storey after storey
           await breathe()
           const plan = (engine as NonNullable<typeof engine>).generate(id, { seed: 1 })
-          const house = create(THREE ?? (host?.THREE as Three), { locale, ...options.house, destruction: undefined, destructionRenderer: undefined, interactives: undefined, vegetation: undefined, fleet: null }).build(plan, { quality: 'game', terrain: false, noPerimeter: true, constructionStages: true, constructionLevel: CONSTRUCTION_LEVEL_MAX })
+          const house = create(THREE ?? (host?.THREE as Three), { locale, ...options.house, destruction: undefined, destructionRenderer: undefined, interactives: undefined, fleet: null }).build(plan, { quality: 'game', terrain: false, noPerimeter: true, constructionStages: true, constructionLevel: CONSTRUCTION_LEVEL_MAX })
           const problems = checkConstructionStages(THREE ?? (host?.THREE as Three), house)
           expect(problems.length === 0, `${groupName(group)}: ${templateName(id)}${problems.length ? ` — ${problems.length}: ${problems.slice(0, 3).map((p) => `${p.code} @${p.level} ${p.detail}`).join('; ')}` : ''}`)
           house.dispose()
@@ -680,6 +683,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
         ...(options.furnitureCatalog ? { catalog: options.furnitureCatalog } : {}),
         ...(options.house?.document ? { document: options.house.document } : {}),
         ...(options.house?.interactives ? { interactives: options.house.interactives } : {}),
+        ...(vegetationSpecies ? { vegetationSpecies } : {}),
         nameOf: (type) => text.furniture[type] ?? type,
       }),
     ],

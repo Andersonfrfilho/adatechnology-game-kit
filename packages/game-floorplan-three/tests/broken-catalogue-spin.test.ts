@@ -1,4 +1,4 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { createDestruction } from '@adatechnology/game-destruction'
 import { createDestructionRenderer, type Piece } from '@adatechnology/game-destruction-three'
@@ -65,7 +65,7 @@ function brokenPartByPart(type: string, wide: number, deep: number, tall: number
   const entry = catalog.find((one) => one.type === type)
   let made: ReturnType<typeof furnitureSpec>
   try {
-    made = furnitureSpec(THREE, type, { catalog, document: fakeDocument, interactives, options: { chairs: false }, w: (entry?.w ?? 1) * wide, d: (entry?.d ?? 1) * deep, h: (entry?.h ?? 1) * tall })
+    made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog, document: fakeDocument, interactives, options: { chairs: false }, w: (entry?.w ?? 1) * wide, d: (entry?.d ?? 1) * deep, h: (entry?.h ?? 1) * tall })
   } catch {
     return null
   }

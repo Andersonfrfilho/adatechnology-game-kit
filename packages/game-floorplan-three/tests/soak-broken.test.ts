@@ -1,4 +1,4 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { createDestruction } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '@adatechnology/game-destruction-three'
@@ -103,7 +103,7 @@ class Faults {
 
 /** The furniture `type` in a world of its own, every part broken one after the other from the floor up as the shots do; `step` runs one frame. */
 function breakToTheEnd(type: string, step: (seconds: number) => void, world: ReturnType<typeof createDestruction>, id: string): void {
-  const made = furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
+  const made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
   step(1)
   const parts = [...made.spec.parts].sort((a, b) => (a.position?.[1] ?? 0) - (b.position?.[1] ?? 0))
   for (const part of parts) {
@@ -119,7 +119,7 @@ function breakToTheEnd(type: string, step: (seconds: number) => void, world: Ret
 
 /** What of `type`, broken to the end and then left `SECONDS` s, did wrong: still moving in the last second, climbing after it came down, or through the floor. */
 function soaked(type: string): Faults {
-  const made = furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
+  const made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
   const scene = new THREE.Scene()
   const world = createDestruction()
   const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })
@@ -163,7 +163,7 @@ function soaked(type: string): Faults {
 
 function builds(type: string): boolean {
   try {
-    furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
+    furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
     return true
   } catch {
     return false

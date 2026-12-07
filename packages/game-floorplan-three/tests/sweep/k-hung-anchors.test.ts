@@ -3,7 +3,7 @@
  * Quebram-se as partes que a parede segura (as de trás do que está preso: o resto pende delas pelas juntas); depois disso nada do móvel fica preso a uma parede que
  * pode nem existir: `anchoredParts` vazio, e 5 s depois nada parado no ar.
  */
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { createDestruction } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '@adatechnology/game-destruction-three'
@@ -32,7 +32,7 @@ let checked = 0
 const heldAfterWallBreaks = (type: string): string => {
   let made: ReturnType<typeof furnitureSpec>
   try {
-    made = furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
+    made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
   } catch {
     return ''
   }

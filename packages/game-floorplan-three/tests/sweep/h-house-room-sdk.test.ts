@@ -7,7 +7,7 @@
  * A falha lista cada caso afetado.
  */
 import { kitOriginOf } from '@adatechnology/game-contracts'
-import { defaultFurnitureCatalog, defaultHouseCatalogueContent } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultHouseCatalogueContent, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -57,7 +57,7 @@ describe('grupo H: a sala da casa completa só tem peças do SDK, uma de cada', 
       for (const seed of [1, 2, 3]) {
         let made: ReturnType<typeof furnitureSpec>
         try {
-          made = furnitureSpec(THREE, type, { seed, document: fakeDocument })
+          made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), seed, document: fakeDocument })
         } catch (error) {
           wrong.push(`${type} (semente ${seed}): ${(error as Error).message}`)
           continue

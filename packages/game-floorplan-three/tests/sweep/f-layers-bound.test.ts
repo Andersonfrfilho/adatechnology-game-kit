@@ -4,7 +4,7 @@
  * desenhada pertence a uma parte do destrutível (`userData.destructionPart`), inclusive o reflexo do espelho e a imagem da tela; e toda parte que se
  * vê pela frente (espelho, vidro, tela) é peça de vidro. A falha lista cada móvel e as malhas soltas.
  */
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -22,7 +22,7 @@ describe('grupo F: nada desenhado fica fora da destruição', () => {
     const wrong: string[] = []
     for (const entry of catalog) {
       if (entry.type in PLAN_FURNITURE_WITHOUT_PIECE || ((entry as { category?: string }).category ?? '') in OTHER_DOMAIN_FURNITURE) continue
-      const made = furnitureSpec(THREE, entry.type, { catalog, document: fakeDocument, interactives, options: { chairs: false } })
+      const made = furnitureSpec(THREE, entry.type, { vegetationSpecies: defaultVegetationSpecies(), catalog, document: fakeDocument, interactives, options: { chairs: false } })
       const root = made.build(THREE)
       const parts = new Set(made.spec.parts.map((part) => part.id))
       const loose: string[] = []

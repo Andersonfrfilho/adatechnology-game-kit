@@ -1,4 +1,4 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import { checkSpec } from '@adatechnology/game-contracts'
 import { createDestruction } from '@adatechnology/game-destruction'
 import { describe, expect, it } from 'vitest'
@@ -8,7 +8,7 @@ import { THREE } from './helpers/houses'
 import { fakeDocument } from './helpers/fake-document'
 import { interactives } from './helpers/interactives'
 
-const make = (type: string, o: Parameters<typeof furnitureSpec>[2] = {}) => furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, ...o })
+const make = (type: string, o: Parameters<typeof furnitureSpec>[2] = {}) => furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, ...o })
 
 describe('furnitureSpec', () => {
   it('turns the bookcase into boards, uprights and books at the size of the catalogue', () => {

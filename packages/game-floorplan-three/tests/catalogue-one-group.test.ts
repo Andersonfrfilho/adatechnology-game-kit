@@ -1,4 +1,4 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import { createDestruction } from '@adatechnology/game-destruction'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
@@ -26,7 +26,7 @@ describe('the furniture catalogue in the destruction world', () => {
   it.each(types)('%s: is one group when added (or exactly its known debt)', (type) => {
     let made: ReturnType<typeof furnitureSpec>
     try {
-      made = furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
+      made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
     } catch {
       return
     }

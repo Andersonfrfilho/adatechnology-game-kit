@@ -3,7 +3,7 @@
  * (banheira, tanque, piscina, pia, lixeira, cesto, caixote, máquina de lavar, caixa d'água) é casca com interior: o meio do vão, acima do fundo, não fica
  * dentro de nenhuma parte sólida. Percorre todo o catálogo de móveis; a falha lista cada móvel maciço por dentro e a parte que enche o vão.
  */
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -27,7 +27,7 @@ describe('grupo I: o que guarda coisa dentro é oco', () => {
     const wrong: string[] = []
     const vessels = catalog.filter((entry) => VESSEL.test(entry.type))
     for (const entry of vessels) {
-      const made = furnitureSpec(THREE, entry.type, { catalog, document: fakeDocument, options: { chairs: false } })
+      const made = furnitureSpec(THREE, entry.type, { vegetationSpecies: defaultVegetationSpecies(), catalog, document: fakeDocument, options: { chairs: false } })
       const parts = made.spec.parts as readonly PartLike[]
       const top = Math.max(...parts.map((part) => (part.position?.[1] ?? 0) + (part.shape.size ? part.shape.size[1]! / 2 : (part.shape.height ?? 0) / 2)))
       const bottom = Math.min(...parts.map((part) => (part.position?.[1] ?? 0) - (part.shape.size ? part.shape.size[1]! / 2 : (part.shape.height ?? 0) / 2)))

@@ -3,7 +3,7 @@
  * quebra o que o sustenta (toda parte que toca o chão; no que é pendurado, as partes presas à parede) e, 5 s depois, nada fica parado sem apoio.
  * O teste de catálogo antigo pulava o que pendurava, o que não montava e o que não tinha "pé"; este percorre tudo e lista cada móvel afetado.
  */
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { createDestruction } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '@adatechnology/game-destruction-three'
@@ -42,7 +42,7 @@ const types = defaultFurnitureCatalog()
 const floatingAfterSupportBreaks = (type: string): string => {
   let made: ReturnType<typeof furnitureSpec>
   try {
-    made = furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
+    made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
   } catch (error) {
     return `não monta (${(error as Error).message})`
   }

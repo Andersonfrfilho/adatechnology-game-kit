@@ -1,4 +1,4 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import { createHouseholdAssemblies } from '@adatechnology/game-interactables-household'
 import { createDestruction } from '@adatechnology/game-destruction'
 import { describe, expect, it } from 'vitest'
@@ -11,7 +11,7 @@ import { THREE } from './helpers/houses'
 const catalog = defaultFurnitureCatalog()
 const assemblies = createHouseholdAssemblies()
 /** The destruction spec of a piece: the household assembly for the well (CLAUDE.md §17), the furniture builder for the deck. */
-const specOf = (type: string) => (type === 'well' ? { spec: assemblies.assemble('en', 'well').destructible } : furnitureSpec(THREE, type, { catalog, document: fakeDocument, interactives }))
+const specOf = (type: string) => (type === 'well' ? { spec: assemblies.assemble('en', 'well').destructible } : furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog, document: fakeDocument, interactives }))
 
 type Part = Pick<ReturnType<typeof specOf>['spec']['parts'][number], 'id' | 'material' | 'shape' | 'position' | 'solids'>
 type Solid = { readonly center: readonly number[]; readonly size: readonly number[] }

@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest'
 import type { HouseDestruction } from '../src/destruction/types'
 import { buildSpecimenMeshes, DEFAULT_SPECIMENS, specimenSpec } from '../src/test-area/specimens'
 import { fakeDocument } from './helpers/fake-document'
-import { THREE, TEMPLATES, houseOf, planOf } from './helpers/houses'
+import { HOUSE_VEGETATION, THREE, TEMPLATES, houseOf, planOf } from './helpers/houses'
 import { physicsOption } from './setup-physics'
 
 /**
@@ -87,7 +87,7 @@ cases.push(['destruction/spall', () => destroyed(({ world, d }) => world.hitPart
 cases.push(['destruction/fracture', () => destroyed(({ world, d, centre }) => world.hitPart(d.id!, 'wall_0_0', { type: 'explosive', point: centre('wall_0_0'), energy: 2e6, radius: 2.5, source: 'test' }))])
 // the specimens include rural typologies: their pack is registered when the first specimen is drawn (after the houses)
 let rural = false
-for (const def of DEFAULT_SPECIMENS) cases.push([`specimen/${def.id}`, () => (rural || (registerRural(engine), (rural = true)), buildSpecimenMeshes(THREE, specimenSpec(THREE, engine as never, def, { document: fakeDocument }).spec))])
+for (const def of DEFAULT_SPECIMENS) cases.push([`specimen/${def.id}`, () => (rural || (registerRural(engine), (rural = true)), buildSpecimenMeshes(THREE, specimenSpec(THREE, engine as never, def, { document: fakeDocument, vegetation: HOUSE_VEGETATION }).spec))])
 // last: registering the post-apocalyptic pack also gives the engine a seeded distribution of states for plans drawn without one
 let apocalypse = false
 const postApocalyptic = (state: string): Root => {

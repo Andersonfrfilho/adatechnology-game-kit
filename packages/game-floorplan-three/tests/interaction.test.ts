@@ -3,10 +3,11 @@ import * as GameVegetationThree from '@adatechnology/game-vegetation/three'
 import * as GameVegetationSpecies from '@adatechnology/game-vegetation-species'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { en, ptBR } from '../src'
+import { en, furnitureSpec, MissingVegetationSpeciesError, ptBR } from '../src'
 import type * as THREE from 'three'
 import type { House, HouseBoxCollider, HouseFurnitureCollider } from '../src'
-import { houseOf, planOf } from './helpers/houses'
+import { houseOf, planOf, THREE as T } from './helpers/houses'
+import { fakeDocument } from './helpers/fake-document'
 import { plantSpeciesOf } from '../src/furniture/plant-spec'
 
 // The fourth slice: what the player does in the house (doors, lights, collision, prompts), the furniture map and the bridges that get their
@@ -178,7 +179,33 @@ describe('bridges that get their packages injected', () => {
     expect(warn).toHaveBeenCalledWith(en['warn.interactablesIncomplete'])
   })
 
-  it('plants the garden with the vegetation SDK even when no package is lent: the house never draws a plant of its own', () => {
+  it('fails naming the option when a house with plants is built with no species lent: the house never draws a plant of its own, nor leaves it out', () => {
+    let thrown: unknown
+    try {
+      houseOf(plan, { vegetation: { GameVegetation: { ...GameVegetation, ...GameVegetationThree } } })
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown).toBeInstanceOf(MissingVegetationSpeciesError)
+    expect((thrown as MissingVegetationSpeciesError).option).toBe('vegetation.GameVegetationSpecies')
+    expect((thrown as MissingVegetationSpeciesError).message).toContain('vegetation.GameVegetationSpecies')
+  })
+
+  it('fails naming the option when a plant or a planter is laid alone with no species lent', () => {
+    for (const type of ['tree_small', 'planter_bed']) {
+      let thrown: unknown
+      try {
+        furnitureSpec(T, type, { document: fakeDocument })
+      } catch (error) {
+        thrown = error
+      }
+      expect(thrown, type).toBeInstanceOf(MissingVegetationSpeciesError)
+      expect((thrown as MissingVegetationSpeciesError).option).toBe('vegetationSpecies')
+      expect((thrown as MissingVegetationSpeciesError).plantType).toBe(type)
+    }
+  })
+
+  it('plants the garden with the vegetation SDK when only the species are lent: the house never draws a plant of its own', () => {
     const { house } = houseOf(plan)
     expect(house.vegetation!.plants).toBeGreaterThan(5)
     const meshes: string[] = []

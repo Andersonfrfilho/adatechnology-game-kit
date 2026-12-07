@@ -59,6 +59,7 @@ world.add(shelf.spec, { id: 'shelf', position: [-3.5, 0, 0] })
 scene.add(shelf.build(THREE)) // meshes named by part id
 const table = furnitureSpec(THREE, 'dining_table', { w: 1.6, d: 0.8, h: 0.78, options: { chairs: false } })
 table.top // { part: 'wood_0_b2', y: 0.78, parts: ['wood_0_b0', ...] }: what loose things rest on (a solid wooden top is boards: it breaks board by board where it is hit)
+const tree = furnitureSpec(THREE, 'tree_small', { vegetationSpecies: defaultVegetationSpecies() }) // a plant or a planter needs the species pack (else MissingVegetationSpeciesError)
 ```
 
 `tapSpec(THREE, { kind: 'counter' | 'wall', reach? })` does the same for the team's tap (`counterTap` of the sink, `wallTap` of the laundry tub): the steel parts of the base, column, spout and lever, and `spout`, where the water thread starts (the thread itself is not drawn).
@@ -138,7 +139,7 @@ to `colliderChanged` and a door or gate that opens comes out of `changes()`; a w
 | `reflector` | `THREE.Reflector` for the mirrors |
 | `props` | `game-props3d` (default: the package's dependency) |
 | `interactives` | `{ GameInteractables, GameInteractablesHousehold, GameInteractablesThree, adapter?, adapterOptions? }`: the interactable kit in place of the static furniture. The adapter (plan to kit objects) is `@adatechnology/game-floorplan-interactables` by default; `adapter` injects a game's own (an object with `plan`/`add`/`createWorld`/`blockedOf`, or a factory with `create()`), `adapterOptions` goes to `create()` (registries, `seedKey`, texts). |
-| `vegetation` | `{ GameVegetation: { ...core, ...three }, GameVegetationSpecies }` |
+| `vegetation` | `{ GameVegetation: { ...core, ...three }, GameVegetationSpecies }`. The species pack is required for a plan with plants (`{ GameVegetationSpecies: defaultVegetationSpecies() }` of `game-kit-defaults`); without it the build throws `MissingVegetationSpeciesError` naming the option: the house never draws a plant of its own nor leaves one out. `GameVegetation` defaults to the package's `game-vegetation`. |
 | `textures`, `atlas`, `materials` | the app's replacements |
 | `seedKey` | maps an id of the plan to the key its seeded draws use (to reproduce a scene drawn with other ids) |
 

@@ -1,4 +1,4 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { createDestruction } from '@adatechnology/game-destruction'
 import type { DestructionEvent } from '@adatechnology/game-destruction'
@@ -15,7 +15,7 @@ import { fakeDocument } from './helpers/fake-document'
  */
 const SEATS = ['sofa_3seat', 'sofa_2seat', 'sofa_xl', 'armchair', 'armchair_high']
 const BEDS = ['double_bed', 'single_bed', 'queen_bed', 'king_bed']
-const made = (type: string) => furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
+const made = (type: string) => furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
 const sizeOf = (p: PartSpec): number[] => (p.shape.kind === 'box' ? [...p.shape.size] : [])
 const lo = (p: PartSpec, axis: number): number => p.position[axis]! - sizeOf(p)[axis]! / 2
 const hi = (p: PartSpec, axis: number): number => p.position[axis]! + sizeOf(p)[axis]! / 2

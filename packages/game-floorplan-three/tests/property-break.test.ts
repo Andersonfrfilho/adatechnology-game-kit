@@ -1,4 +1,4 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import type { DamageType } from '@adatechnology/game-contracts'
 import * as THREE from 'three'
 import { createDestruction } from '@adatechnology/game-destruction'
@@ -64,7 +64,7 @@ function violationsOf(c: Case): string[] {
   const entry = catalog.find((one) => one.type === c.type)
   let made: ReturnType<typeof furnitureSpec>
   try {
-    made = furnitureSpec(THREE, c.type, { catalog, document: fakeDocument, interactives, options: { chairs: false }, w: (entry?.w ?? 1) * c.wide, d: (entry?.d ?? 1) * c.deep, h: (entry?.h ?? 1) * c.tall })
+    made = furnitureSpec(THREE, c.type, { vegetationSpecies: defaultVegetationSpecies(), catalog, document: fakeDocument, interactives, options: { chairs: false }, w: (entry?.w ?? 1) * c.wide, d: (entry?.d ?? 1) * c.deep, h: (entry?.h ?? 1) * c.tall })
   } catch {
     return []
   }

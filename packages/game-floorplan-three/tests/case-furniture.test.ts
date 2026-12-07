@@ -1,4 +1,4 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { createDestruction } from '@adatechnology/game-destruction'
 import type { DestructionEvent } from '@adatechnology/game-destruction'
@@ -14,7 +14,7 @@ import { fakeDocument } from './helpers/fake-document'
  * and a drawer box behind each drawer front. A shot breaks the board it hits, where it hits, into thin pieces.
  */
 const CASES = ['dresser', 'nightstand', 'console_table', 'sideboard', 'tv_unit', 'tv_unit_small', 'tv_unit_large', 'china_cabinet', 'pantry', 'laundry_cabinet', 'wardrobe', 'wardrobe_small', 'wardrobe_large', 'kitchen_cabinet']
-const made = (type: string) => furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
+const made = (type: string) => furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
 const sizeOf = (p: PartSpec): number[] => (p.shape.kind === 'box' ? [...p.shape.size] : [])
 const BOARD_MAX = 0.025
 

@@ -3,7 +3,7 @@
  * móveis da casa (`TestableItem.pushable`); a peça presa (na parede, no chão) e a que vai na mão não. Antes, nenhum item de `furnitureItems` era empurrável: a mesa
  * gourmet e as demais mesas "não interagiam" (pesadas demais para a mão e sem empurrão).
  */
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import { liftCheckFor } from '@adatechnology/game-player'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
@@ -22,7 +22,7 @@ const tryBuild = (type: string): { pushable: boolean; fixed: boolean; liftable: 
     const [item] = furnitureItems({ types: [type], catalog, document: fakeDocument as never, nameOf: (name) => name })
     if (!item) return null
     item.build(THREE)
-    const made = furnitureSpec(THREE, type, { catalog, document: fakeDocument as never, options: { chairs: false } })
+    const made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog, document: fakeDocument as never, options: { chairs: false } })
     const massKg = pieceMassKg(made.spec)
     return { pushable: item.pushable === true, fixed: made.fixed, liftable: liftCheckFor({ massKg, size: [made.size.w, made.size.d, made.size.h] }).verdict === 'ok' }
   } catch {

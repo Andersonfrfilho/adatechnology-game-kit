@@ -3,7 +3,7 @@
  * tijolo padrão do SDK de alvenaria (fechamentos são tijolos cortados): nenhuma laje de várias fiadas fundida num tijolo só, fora o que é piso, tampa ou painel (poucas peças,
  * pequena parte da alvenaria); e toda parte de alvenaria chega ao chão por partes que se tocam.
  */
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import { BRICK_SIZE } from '@adatechnology/game-interactables-household'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
@@ -27,7 +27,7 @@ interface Box {
 }
 
 const boxesOf = (type: string): Box[] => {
-  const made = furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
+  const made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
   return made.spec.parts.flatMap((part) => {
     const size = (part.shape as { size?: number[] }).size
     if (!size || !part.position) return []

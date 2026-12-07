@@ -57,8 +57,7 @@
     "@adatechnology/game-render-three": "workspace:^",
     "@adatechnology/game-shapes-three": "workspace:^",
     "@adatechnology/game-urban": "workspace:^",
-    "@adatechnology/game-vegetation": "workspace:^",
-    "@adatechnology/game-vegetation-species": "workspace:^"
+    "@adatechnology/game-vegetation": "workspace:^"
   },
   "peerDependencies": {
     "three": "^0.160.0",

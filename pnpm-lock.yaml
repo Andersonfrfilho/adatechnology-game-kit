@@ -1116,9 +1116,6 @@ importers:
       '@adatechnology/game-vegetation':
         specifier: workspace:^
         version: link:../game-vegetation
-      '@adatechnology/game-vegetation-species':
-        specifier: workspace:^
-        version: link:../game-vegetation-species
     devDependencies:
       '@adatechnology/game-destruction-three':
         specifier: workspace:^
@@ -1159,6 +1156,9 @@ importers:
       '@adatechnology/game-terrain':
         specifier: workspace:^
         version: link:../game-terrain
+      '@adatechnology/game-vegetation-species':
+        specifier: workspace:^
+        version: link:../game-vegetation-species
       '@adatechnology/game-weapons':
         specifier: workspace:^
         version: link:../game-weapons

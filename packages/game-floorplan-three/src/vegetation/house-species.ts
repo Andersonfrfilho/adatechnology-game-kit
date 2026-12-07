@@ -1,13 +1,20 @@
 import { buildLot, generate, scatter } from '@adatechnology/game-vegetation'
 import { createLotObject, createVegetationMaterials } from '@adatechnology/game-vegetation/three'
-import { toSpec } from '@adatechnology/game-vegetation-species'
 
+import type { SpeciesLibrary } from '../adapter-shapes.js'
 import type { VegetationLibs } from '../kernel-types-systems.js'
+import type { HouseVegetationOptions } from '../types.js'
 
-/** The vegetation SDK the house draws its plants with, unless a game hands its own species pack (`cfg.vegetation`). */
-export const HOUSE_VEGETATION: VegetationLibs = { G: { buildLot, generate, scatter, createLotObject, createVegetationMaterials }, S: { toSpec: (species: string) => toSpec(species) } }
+/** The vegetation SDK the house generates its plants with, unless a game hands its own (`cfg.vegetation.GameVegetation`). The species come only by option. */
+export const HOUSE_VEGETATION_GENERATOR: VegetationLibs['G'] = { buildLot, generate, scatter, createLotObject, createVegetationMaterials }
 
-// The species of game-vegetation-species a house draws for each plant of its plan: the one table the house's vegetation and the catalogue of the house
+/** The species pack in the vegetation a game lends the house (`{ GameVegetationSpecies }`, or one object with `toSpec`), or null when it lent none. */
+export function lentSpeciesOf(vegetation: HouseVegetationOptions | null | undefined): SpeciesLibrary | null {
+  const species = vegetation ? (vegetation.GameVegetationSpecies ?? (vegetation.toSpec ? (vegetation as SpeciesLibrary) : null)) : null
+  return species && typeof species.toSpec === 'function' ? species : null
+}
+
+// The species ids (of the pack lent by option, `game-vegetation-species` by the preset) a house draws for each plant of its plan: the one table the house's vegetation and the catalogue of the house
 // (`houseCatalogueCases`) read, so a plant type added here reaches both.
 
 /** The plant tables of the house, as the vegetation bridge puts them on the kernel. */

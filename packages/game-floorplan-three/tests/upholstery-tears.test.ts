@@ -1,4 +1,4 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { createDestruction, MATERIALS, TEAR_CALIBERS } from '@adatechnology/game-destruction'
 import type { Vec3 } from '@adatechnology/game-destruction'
@@ -23,7 +23,7 @@ const STEP = 1 / 60
 
 const made = (type: string) => {
   try {
-    return furnitureSpec(THREE, type, { catalog, document: fakeDocument, options: { chairs: false } })
+    return furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog, document: fakeDocument, options: { chairs: false } })
   } catch {
     return undefined
   }

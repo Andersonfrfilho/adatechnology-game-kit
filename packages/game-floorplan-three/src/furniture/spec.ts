@@ -15,6 +15,7 @@ import type { DestructibleSpec, JointSpec, PartSpec } from '@adatechnology/game-
 import { residentialItems } from '@adatechnology/game-floorplan-residential'
 
 import type { FurnitureOpening, FurnitureSpecResult } from './spec-result.js'
+import type { SpeciesLibrary } from '../adapter-shapes.js'
 
 import { create } from '../create.js'
 import type * as THREE_NS from 'three'
@@ -56,6 +57,8 @@ export interface FurnitureSpecOptions {
   document?: unknown
   /** The interactables kit (`GameInteractablesHousehold`, `GameInteractablesThree`): a type the house draws as an object of it (`INTERACTIVE_FURNITURE_TYPES`) is drawn by that object's assembly and needs it. */
   interactives?: FurnitureInteractives
+  /** The species pack of the vegetation SDK (`defaultVegetationSpecies()` of `game-kit-defaults`, or the game's own): a plant type or a planter is drawn from it, and fails without it (`MissingVegetationSpeciesError`). */
+  vegetationSpecies?: SpeciesLibrary
 }
 
 export type { FurnitureOpening, FurnitureSpecResult } from './spec-result.js'
@@ -535,7 +538,7 @@ export function furnitureSpec(THREE: Three, type: string, opts: FurnitureSpecOpt
   const householdType = interactiveTypeOf(type)
   if (householdType) return { ...householdFurniture({ type, householdType, kit: opts.interactives }), openings: [] }
   // a plant is a species of the vegetation SDK, never a drawing of the house
-  const plant = plantFurnitureSpec(type, Math.round(opts.seed ?? 1))
+  const plant = plantFurnitureSpec({ type, seed: Math.round(opts.seed ?? 1), species: opts.vegetationSpecies })
   if (plant) return plant
   const renderer = rendererOf(THREE, opts.document)
   const ent = renderer.types[type]
@@ -577,7 +580,7 @@ export function furnitureSpec(THREE: Three, type: string, opts: FurnitureSpecOpt
   if (entry?.massKg !== undefined) shareMass(made.spec.parts, entry.massKg)
   const works = furnitureGroundWorks(type, { w, d })
   const result: FurnitureSpecResult = { spec: made.spec, build: made.build, top: made.top, size: { w, d, h }, spouts, fixed: made.fixed, openings, ...(works.pits.length > 0 ? { pits: works.pits } : {}), ...(works.ladders.length > 0 ? { ladders: works.ladders } : {}) }
-  return withPlanterPlants(result, type, seed)
+  return withPlanterPlants(result, { type, seed, species: opts.vegetationSpecies })
 }
 
 type Recorded = Pick<FurnitureSpecResult, 'spec'> & { readonly calls: readonly RecordedCall[]; readonly callParts: ReadonlyArray<string | null> }

@@ -3,7 +3,7 @@
  * ficava solto no ar acima do de baixo (a árvore pequena em toda semente, a grande em 2 de 3), preso só por uma junta através do vão. Toda peça do catálogo com folhagem,
  * em muitas sementes: cada parte de folhagem chega ao chão por partes que se tocam (caixas envolventes, folga de 1 cm), nenhuma fica pendurada no vazio.
  */
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -70,7 +70,7 @@ const types = defaultFurnitureCatalog()
 
 const specOf = (type: string, seed: number): { readonly parts: readonly PartLike[]; readonly joints: readonly JointLike[] } | undefined => {
   try {
-    const { spec } = furnitureSpec(THREE, type, { seed, catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
+    const { spec } = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), seed, catalog: defaultFurnitureCatalog(), document: fakeDocument, interactives, options: { chairs: false } })
     return { parts: spec.parts as readonly PartLike[], joints: spec.joints as readonly JointLike[] }
   } catch {
     return undefined

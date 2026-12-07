@@ -1,4 +1,4 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { createDestruction } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '@adatechnology/game-destruction-three'
@@ -15,7 +15,7 @@ const catalog = defaultFurnitureCatalog()
 /** The tree laid in a world of its own, its crown (every foliage blob) broken, and what of it is left still and held by nothing some seconds later. */
 function crownBroken(type: string, seed: number): { floating: string[]; hanging: string[]; crown: number } {
   // as the furniture room lays it (`furnitureItems`): a species of the vegetation SDK, picked by the seed
-  const made = furnitureSpec(THREE, type, { catalog, document: fakeDocument, seed })
+  const made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog, document: fakeDocument, seed })
   const scene = new THREE.Scene()
   const world = createDestruction()
   const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })

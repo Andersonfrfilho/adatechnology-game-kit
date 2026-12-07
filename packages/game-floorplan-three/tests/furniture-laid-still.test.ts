@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import { createDestruction } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '@adatechnology/game-destruction-three'
 
@@ -21,7 +21,7 @@ const types = [...new Set(catalog.filter((entry) => !(((entry as { category?: st
 
 /** Every part the drawing of `type` has, where it is in the world after `seconds` of the piece laid on the floor as a loose piece, as the test room lays it. */
 function laid(type: string, seconds: number): { moved: Array<[string, number]>; fastest: number } {
-  const made = furnitureSpec(THREE, type, { catalog, document: fakeDocument, interactives, options: { chairs: false } })
+  const made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog, document: fakeDocument, interactives, options: { chairs: false } })
   const scene = new THREE.Scene()
   const world = createDestruction()
   const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })

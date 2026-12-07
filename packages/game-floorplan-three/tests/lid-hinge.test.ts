@@ -1,4 +1,4 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -11,7 +11,7 @@ const HINGE_REACH = 0.02
 describe('a round lid turns about a hinge block drawn on its hinge line', () => {
   for (const type of ['hamper', 'water_tank']) {
     it(`the ${type}'s lid has a hinge: a box of the body that the hinge line goes through`, () => {
-      const made = furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
+      const made = furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } })
       const lid = made.openings.find((opening) => opening.kind === 'lid')
       expect(lid, 'the lid opening').toBeDefined()
       const [px, py, pz] = lid!.pivot

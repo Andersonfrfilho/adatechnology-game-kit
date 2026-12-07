@@ -1,4 +1,4 @@
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import { MATERIALS, partMass } from '@adatechnology/game-destruction'
 import { describe, expect, it } from 'vitest'
 
@@ -9,7 +9,7 @@ import { fakeDocument } from './helpers/fake-document'
 
 const material = new Map(MATERIALS.map((m) => [m.id, m]))
 const massOf = (type: string): number =>
-  furnitureSpec(THREE, type, { catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } }).spec.parts.reduce((sum, part) => {
+  furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog: defaultFurnitureCatalog(), document: fakeDocument, options: { chairs: false } }).spec.parts.reduce((sum, part) => {
     const def = material.get(part.material)
     return sum + (def ? partMass(part, def) : 0)
   }, 0)

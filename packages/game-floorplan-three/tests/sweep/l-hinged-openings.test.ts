@@ -3,7 +3,7 @@
  * por uma parte do corpo (a dobradiça está na borda do próprio móvel, não no ar): a distância do pivô à parte fixa mais próxima é no máximo `HINGE_REACH`.
  * A falha lista cada móvel e a abertura.
  */
-import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
+import { defaultFurnitureCatalog, defaultVegetationSpecies } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -23,7 +23,7 @@ const distanceTo = (part: PartLike, point: readonly number[]): number => {
 
 const tryMake = (type: string): ReturnType<typeof furnitureSpec> | null => {
   try {
-    return furnitureSpec(THREE, type, { catalog, document: fakeDocument, options: { chairs: false } })
+    return furnitureSpec(THREE, type, { vegetationSpecies: defaultVegetationSpecies(), catalog, document: fakeDocument, options: { chairs: false } })
   } catch {
     return null
   }
