@@ -1,14 +1,17 @@
 /**
- * Varredura de mira e pega como na página: todo item do catálogo montado como a página monta (as partes e os colisores tirados das malhas desenhadas, `specFromObject3D`, não uma
- * caixa do tamanho do item), largado no chão à frente e deixado assentar, é mirável (a mira num ponto da superfície desenhada acerta o próprio item) e pegável (`grab` pega, a menos
- * que a sala o recuse por peso ou tamanho, com `grab_refused` no log). Um cabo de vassoura deitado tem 2,4 cm: a mira tem de cair nele, não no centro da caixa (que é chão).
+ * Varredura de mira e pega como na página: todo item do catálogo carregado pelo módulo da área de itens (`createItemsTestModule`, o caminho da página: `roomItemOf` com todos os
+ * campos do item, as partes e os colisores tirados das malhas desenhadas), largado no chão à frente e deixado assentar, é mirável (a mira num ponto da superfície desenhada acerta o
+ * próprio item) e pegável (`grab` pega, a menos que a sala o recuse por peso ou tamanho, com `grab_refused` no log), e o que foi pego termina na mão: uma das mãos desenhadas fica
+ * junto da caixa do item. Montado à mão pelo teste, o item perdia campos que a página tem (a vassoura sem `supportGripDistance`, 2026-12-07): a varredura passava e a página não.
+ * Um cabo de vassoura deitado tem 2,4 cm: a mira tem de cair nele, não no centro da caixa (que é chão).
  * O que ainda falha fica em `aim-grab-known.json` com a causa medida, e a lista só diminui. Medir só uma parte: `SWEEP_IDS=broom,broomstick`, ou `SWEEP_FROM=<n> SWEEP_LIMIT=30`.
  */
-import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
+import { createGoodsItems, GOODS_ITEMS, goodsText } from '@adatechnology/game-items-goods'
+import { createItemsTestModule } from '@adatechnology/game-items-three'
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 
-import { frames, itemOf, settle, setup } from '../support/hand-measure'
+import { frames, settle, setup } from '../support/hand-measure'
 import known from './aim-grab-known.json'
 
 const FROM = Number(process.env.SWEEP_FROM ?? 0)
@@ -19,6 +22,8 @@ const holdable = GOODS_ITEMS.filter((item) => !ONLY || ONLY.includes(item.id)).f
 /** The eye above and behind the point it aims at (m): a player standing over a thing on the floor, looking down at it. */
 const EYE_ABOVE = 1.55
 const EYE_BEHIND = 0.6
+/** A hand on what it holds: the middle of the drawn palm no farther than this (m) from the box of the thing. */
+const IN_HAND = 0.08
 
 /** The points the eye tries on a mesh: its middle, then its corners (the middle of a ring, a roll of tape, is its hole). */
 const aimsOf = (mesh: THREE.Mesh): THREE.Vector3[] => {
@@ -51,29 +56,40 @@ const seenPoint = (root: THREE.Object3D): { eye: THREE.Vector3; point: THREE.Vec
 }
 
 const problemOf = (id: string): string | null => {
-  // as the page: no spec, the room takes the parts from the meshes drawn
-  const { spec: _box, ...asThePage } = itemOf(id)
-  const { room } = setup([asThePage], 'R')
+  // as the page: the items area's module makes the room's item from the catalogue's
+  const { room, body } = setup([], 'R')
   try {
+    room.loadModule(createItemsTestModule({ catalog: createGoodsItems(), translate: goodsText }) as never)
     room.setCameraMode('first')
     frames(room, 10)
     room.look([0, EYE_ABOVE, 0.5], [0, EYE_ABOVE, -5])
-    const spawned = room.spawn(id, [0, 0, -0.5], 0)
+    const spawned = room.spawn(`item_${id}`, [0, 0, -0.5], 0)
     frames(room, 90)
     const seen = seenPoint(spawned.root)
     if (!seen) return `${id}: nada desenhado à vista`
     room.look(seen.eye.toArray(), seen.point.toArray())
     const aimed = room.inspect()
     if (aimed?.objectId !== spawned.objectId) return `${id}: a mira num ponto dele acerta ${aimed?.objectId ?? 'nada'}/${aimed?.partId ?? ''} (${room.spawned().map((other) => other.objectId).join(', ')})`
-    if (room.grab()) return null
-    return room.log.entries({ type: 'grab_refused' }).length > 0 ? null : `${id}: mirado e não pego, sem grab_refused`
+    if (!room.grab()) return room.log.entries({ type: 'grab_refused' }).length > 0 ? null : `${id}: mirado e não pego, sem grab_refused`
+    // a thing that is a tool of the arsenal is equipped: the weapons module draws it in the hand (measured there, `tool-upright-third`, `left-handed-third`)
+    const weapon = (GOODS_ITEMS.find((item) => item.id === id) as { readonly weapon?: string } | undefined)?.weapon
+    if (weapon) return room.tool.def.id === weapon ? null : `${id}: pego, mas a ferramenta na mão é ${room.tool.def.id}, não ${weapon}`
+    // the hand goes to it and brings it in; then the body drawn in third person shows where it is
+    frames(room, 120)
+    room.setCameraMode('third')
+    room.look([0, 1.7, 0.5], [0, 1.7, -11])
+    frames(room, 60)
+    const box = new THREE.Box3().setFromObject(spawned.root)
+    const hands = (['R', 'L'] as const).map((side) => body.reached?.(side)).filter((pose) => pose !== undefined && pose !== null)
+    const nearest = Math.min(...hands.map((pose) => box.distanceToPoint(new THREE.Vector3(...pose.position))))
+    return nearest <= IN_HAND ? null : `${id}: pego, mas a mão desenhada mais perto fica a ${Number.isFinite(nearest) ? (nearest * 100).toFixed(1) : '∞'} cm dele`
   } finally {
     room.dispose()
   }
 }
 
-describe('varredura: todo item montado como na página é mirável e pegável', () => {
-  it('cada item largado no chão é acertado pela mira e pego (ou recusado com o motivo)', async () => {
+describe('varredura: todo item carregado como na página é mirável, pegável e termina na mão', () => {
+  it('cada item largado no chão é acertado pela mira e pego (ou recusado com o motivo), e fica na mão', async () => {
     const knownIds = new Set(Object.keys(known.ids))
     const fresh: string[] = []
     const fixed: string[] = []
