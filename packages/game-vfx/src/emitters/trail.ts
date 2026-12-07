@@ -40,10 +40,10 @@ export interface SmokeTrail {
 
 export type TrailInit = Partial<Pick<SmokeTrail, 'spacing' | 'radius' | 'growTo' | 'life' | 'heat' | 'color' | 'source'>> & { readonly follow: TrailFollow }
 
-/** The motor smoke of a rocket: a puff every 25 cm, 6 cm wide at the nozzle and 6 times that as it cools, lasting about 4 s. */
+/** The motor smoke of a rocket: a puff every 25 cm, 6 cm wide at the nozzle and 6 times that as it cools, lasting 2.4 to 4 s (the owner's 4 s of smoke for a missile). */
 const PUFFS_PER_DOUBLING = 160
 
-export const TRAIL_DEFAULTS = { spacing: 0.25, radius: 0.06, growTo: 6, life: 4, heat: 0.55 } as const
+export const TRAIL_DEFAULTS = { spacing: 0.25, radius: 0.06, growTo: 6, life: 3.2, heat: 0.55 } as const
 
 export function createTrailPool(capacity: number, placeholder: RandomStream): OrderedPool<SmokeTrail> {
   return new OrderedPool<SmokeTrail>(capacity, () => ({
