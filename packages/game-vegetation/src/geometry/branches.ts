@@ -214,7 +214,11 @@ export function fitTree(tree: TreeShape, height: number, reach: number, clumpR: 
   }
   const sx = clamp((reach - clumpR * 0.7) / Math.max(0.1, maxR), 0.35, 1.8)
   const sy = clamp((height - clumpR * 0.55 - clearY) / Math.max(0.1, maxY - clearY), 0.4, 1.6)
+  // a branch's last point is its tip's too (`pushTip`): each point is moved once, or the tip of every branch was pulled back into it
+  const moved = new Set<Vec3>()
   const f = (p: Vec3): void => {
+    if (moved.has(p)) return
+    moved.add(p)
     p[0] *= sx
     p[2] *= sx
     if (p[1] > clearY) p[1] = clearY + (p[1] - clearY) * sy
