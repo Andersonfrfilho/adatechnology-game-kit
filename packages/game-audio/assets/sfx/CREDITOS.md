@@ -352,8 +352,6 @@ Só CC0 e CC-BY entram no SDK; quem usa um som CC-BY credita o autor abaixo. Um 
 | explosoes-fogo/fire_ignite_03.ogg | https://freesound.org/people/RedVulpus/sounds/457209/ | RedVulpus | CC0 |
 | explosoes-fogo/fire_ignite_04.ogg | https://freesound.org/people/GrimGrum/sounds/412558/ | GrimGrum | CC0 |
 | explosoes-fogo/fire_loop_01.ogg | https://freesound.org/people/theoneandtruelybitch/sounds/698209/ | theoneandtruelybitch | CC0 |
-| explosoes-fogo/fire_loop_03.ogg | https://freesound.org/people/kyles/sounds/454019/ | kyles | CC0 |
-| explosoes-fogo/fire_loop_04.ogg | https://freesound.org/people/SKrafft/sounds/681366/ | SKrafft | CC0 |
 | explosoes-fogo/fire_loop_gas_01.ogg | https://freesound.org/people/DarkSidedGenXer/sounds/654360/ | DarkSidedGenXer | CC0 |
 | explosoes-fogo/fire_loop_gas_02.ogg | https://freesound.org/people/Dr.%20Macak/sounds/491300/ | Dr. Macak | CC0 |
 | explosoes-fogo/fire_loop_gas_03.ogg | https://freesound.org/people/SyntaxSeed/sounds/244230/ | SyntaxSeed | CC0 |
