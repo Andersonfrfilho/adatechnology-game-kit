@@ -134,6 +134,12 @@ export function showCollapsedRanges(mesh: THREE_NS.Mesh): void {
 const MIN_DENT_VERTICES = 10
 /** The reach of a dent that had to widen is this many times the distance to the farthest of those vertices, so they all get a falloff above zero. */
 const WIDEN_MARGIN = 1.1
+/**
+ * A dent widens to at most this many times its own radius: enough to push the nearest ring of a coarse can visibly in (61 mm off a 12 mm dent, `NEAREST_MARGIN`), never the far corners of a
+ * cabinet's side drawn as one box, which keeps its shape while the mark shows the blow. Widened to those corners, the 27 mm dish of a 9 mm round sank the whole
+ * side of a washing machine, 32 cm from the hole.
+ */
+const MAX_WIDEN = 8
 /** A skin follows its shell this share of the way in: the two meshes triangulate the dent differently, and a skin left a bit outside never lets the shell through. */
 const SKIN_FOLLOW = 0.85
 /** And stays this many metres outside, so the thin gap of a label (a millimetre) survives the two meshes triangulating the rim differently. */
@@ -641,7 +647,7 @@ export class Visuals {
     if (inside >= MIN_DENT_VERTICES || distances.length < MIN_DENT_VERTICES) return dent.radius
     distances.sort((x, y) => x - y)
     const nearest = Math.sqrt(distances[0]!)
-    return Math.max(dent.radius, Math.sqrt(distances[MIN_DENT_VERTICES - 1]!) * s * WIDEN_MARGIN, nearest * s * NEAREST_MARGIN)
+    return Math.min(dent.radius * MAX_WIDEN, Math.max(dent.radius, Math.sqrt(distances[MIN_DENT_VERTICES - 1]!) * s * WIDEN_MARGIN, nearest * s * NEAREST_MARGIN))
   }
 
   /**
