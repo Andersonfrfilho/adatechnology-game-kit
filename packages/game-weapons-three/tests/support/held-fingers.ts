@@ -134,9 +134,6 @@ export const tipsInsideGun = (camera: Camera, id: string, dominantHand: 'R' | 'L
   return reports
 }
 
-/** The tips still inside a gun, by `camera dominantHand gun`: the belt of the MG42 against the fingers of a left-handed player's left hand aimed in first person (checklist 10.19). Only shrinks. */
-const OPEN_CASES: Readonly<Record<string, number>> = { 'first L mg42': 2 }
-
 /** The test of one camera and one dominant hand: a file for each of the four, so CI deals them to shards. */
 export function describeTipsOutsideGun(camera: Camera, dominantHand: 'R' | 'L'): void {
   const handed = dominantHand === 'R' ? 'right-handed' : 'left-handed'
@@ -144,9 +141,7 @@ export function describeTipsOutsideGun(camera: Camera, dominantHand: 'R' | 'L'):
     it('the catalogue has them', () => expect(ids.length).toBeGreaterThan(120))
     it.each(ids)(`${camera} person, ${handed}, %s`, (id) => {
       const inside = tipsInsideGun(camera, id, dominantHand).filter((tip) => tip.inside)
-      // a case left open counts exactly: it may not grow, and when it shrinks the entry goes
-      expect(inside.map((tip) => `${tip.label} in ${tip.part}`)).toHaveLength(OPEN_CASES[`${camera} ${dominantHand} ${id}`] ?? 0)
-      if (!(`${camera} ${dominantHand} ${id}` in OPEN_CASES)) expect(inside).toEqual([])
+      expect(inside.map((tip) => `${tip.label} in ${tip.part}`)).toEqual([])
     }, 120000)
   })
 }

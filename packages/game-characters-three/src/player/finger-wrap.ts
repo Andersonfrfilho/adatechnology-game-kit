@@ -110,6 +110,9 @@ const trianglesNear = (THREE: Three, held: THREE_NS.Object3D, hand: THREE_NS.Obj
 /** The three rays an inside is judged along, as the indices of the two coordinates across the ray and the one along it: an odd count of crossings along two of three is inside (an open tube is crossed twice across and never along). */
 const INSIDE_RAYS = [[1, 2, 0], [0, 2, 1], [0, 1, 2]] as const
 
+const withinBox = (soup: Soup, at: THREE_NS.Vector3): boolean =>
+  at.x >= soup.min[0] && at.x <= soup.max[0] && at.y >= soup.min[1] && at.y <= soup.max[1] && at.z >= soup.min[2] && at.z <= soup.max[2]
+
 /** Whether the point `at` lies inside the closed surface of `triangles` (nine numbers each, one frame). */
 const isInside = (triangles: Float32Array, at: THREE_NS.Vector3): boolean => {
   const coordinate = [at.x, at.y, at.z] as const
@@ -142,13 +145,16 @@ const isInside = (triangles: Float32Array, at: THREE_NS.Vector3): boolean => {
   return odd >= 2
 }
 
+/** One mesh of the thing as triangles (nine numbers each) in the frame of the hand, with the box round them: a point outside the box is not inside the mesh. */
+type Soup = { readonly triangles: Float32Array; readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] }
+
 /** The triangles of each visible mesh under `held`, in the frame of `hand`, every one: a point is inside the thing when it is inside any of its meshes (parts that overlap would cancel as one soup). */
-const trianglesPerMesh = (THREE: Three, held: THREE_NS.Object3D, hand: THREE_NS.Object3D): Float32Array[] => {
+const trianglesPerMesh = (THREE: Three, held: THREE_NS.Object3D, hand: THREE_NS.Object3D): Soup[] => {
   held.updateWorldMatrix(true, true)
   const toHand = new THREE.Matrix4().copy(hand.matrixWorld).invert()
   const local = new THREE.Matrix4()
   const corner = new THREE.Vector3()
-  const meshes: Float32Array[] = []
+  const meshes: Soup[] = []
   held.traverse((node) => {
     const mesh = node as THREE_NS.Mesh
     if (!mesh.isMesh || !mesh.visible) return
@@ -164,7 +170,14 @@ const trianglesPerMesh = (THREE: Three, held: THREE_NS.Object3D, hand: THREE_NS.
         corner.toArray(triangles, (i / 3) * 9 + k * 3)
       }
     }
-    meshes.push(triangles)
+    const min: [number, number, number] = [Infinity, Infinity, Infinity]
+    const max: [number, number, number] = [-Infinity, -Infinity, -Infinity]
+    for (let i = 0; i < triangles.length; i++) {
+      const axis = i % 3
+      min[axis] = Math.min(min[axis]!, triangles[i]!)
+      max[axis] = Math.max(max[axis]!, triangles[i]!)
+    }
+    meshes.push({ triangles, min, max })
   })
   return meshes
 }
@@ -189,7 +202,7 @@ export function createFingerWrap(THREE: Three): FingerWrap {
   const relative = new THREE.Matrix4()
   const handInverse = new THREE.Matrix4()
   /** Every triangle of the thing being solved, for judging what is inside it: a ray's crossings far from the hand count too. Read only when a finger touches at every turn. */
-  let everything: () => Float32Array[] = () => []
+  let everything: () => Soup[] = () => []
   type Kept = { held: THREE_NS.Object3D; relative: THREE_NS.Matrix4; closures: number[][]; capsules: Capsule[][] }
   const kept = new WeakMap<WrapHand, Kept>()
 
@@ -233,7 +246,7 @@ export function createFingerWrap(THREE: Three): FingerWrap {
     return false
   }
   /** How many sample points along the finger's bones, as turned now, lie inside the thing (hand frame), the tip's ball counting for a whole bone. */
-  const insideCount = (capsules: Capsule[], meshes: Float32Array[], first: number): number => {
+  const insideCount = (capsules: Capsule[], meshes: Soup[], first: number): number => {
     let count = 0
     for (const capsule of capsules) {
       if (capsule.joint < first) continue
@@ -246,7 +259,7 @@ export function createFingerWrap(THREE: Three): FingerWrap {
       const samples = weight > 1 ? 1 : FINGER_WRAP.samples + 1
       for (let i = 0; i < samples; i++) {
         onAxis.lerpVectors(a, b, i / FINGER_WRAP.samples)
-        if (meshes.some((triangles) => isInside(triangles, onAxis))) count += weight
+        if (meshes.some((soup) => withinBox(soup, onAxis) && isInside(soup.triangles, onAxis))) count += weight
       }
     }
     return count
@@ -275,7 +288,8 @@ export function createFingerWrap(THREE: Three): FingerWrap {
    */
   const closureOf = (hand: THREE_NS.Object3D, finger: WrapFinger, capsules: Capsule[], triangles: Float32Array, first = 0, from = finger.opens ?? 0): number => {
     set(finger, from, first)
-    if (touches(hand, capsules, triangles, first)) {
+    // a finger that starts wholly inside the thing touches no face and still must come out: it is treated as touching
+    if (touches(hand, capsules, triangles, first) || (first === 0 && insideCount(capsules, everything(), 0) > 0)) {
       if (first !== 0) return from
       // clear of the thing at some turn (touching nothing and not wholly inside it): it closes on from there; touching or inside at every turn: the one with least of it inside
       for (let k = from + FINGER_WRAP.step; k <= 1; k += FINGER_WRAP.step) {
@@ -334,7 +348,7 @@ export function createFingerWrap(THREE: Three): FingerWrap {
         return
       }
       const triangles = trianglesNear(THREE, held, hand.hand)
-      let whole: Float32Array[] | undefined
+      let whole: Soup[] | undefined
       everything = () => (whole ??= trianglesPerMesh(THREE, held, hand.hand))
       const capsules = was?.capsules ?? hand.fingers.map((finger) => capsulesOf(THREE, finger))
       // the solve is of where the thing lies only: each finger is tried up to its full closure, and the frame's share scales it after
