@@ -264,6 +264,11 @@
     "tnt": 0.45,
     "destructionLevel": 3,
     "noise": 700,
+    "flight": {
+      "mass": 1.0,
+      "diameter": 0.066,
+      "drag": 0.4
+    },
     "triggers": [
       "impact"
     ],
@@ -283,6 +288,11 @@
     "tnt": 0.7,
     "destructionLevel": 3,
     "noise": 750,
+    "flight": {
+      "mass": 1.8,
+      "diameter": 0.084,
+      "drag": 0.34
+    },
     "triggers": [
       "impact"
     ],
@@ -302,6 +312,17 @@
     "tnt": 0.45,
     "destructionLevel": 3,
     "noise": 750,
+    "flight": {
+      "mass": 2.2,
+      "diameter": 0.085,
+      "drag": 0.3,
+      "motor": {
+        "ignition": 0.1,
+        "burn": 1,
+        "thrust": 460
+      },
+      "selfDestruct": 4.5
+    },
     "triggers": [
       "impact"
     ],
@@ -321,6 +342,11 @@
     "tnt": 0.7,
     "destructionLevel": 3,
     "noise": 750,
+    "flight": {
+      "mass": 3.2,
+      "diameter": 0.084,
+      "drag": 0.34
+    },
     "triggers": [
       "impact"
     ],

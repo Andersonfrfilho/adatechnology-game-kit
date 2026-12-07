@@ -87,16 +87,23 @@ describe('rocket launcher (Arsenal §13: arming distance 10 m, backblast 5 m, a 
     expect(body.travelled).toBeGreaterThanOrEqual(10)
   })
 
-  it('drops with gravity (9.8 m/s², jogo.js 68303) and bursts on the ground with the flight time of the speed', () => {
-    const use = useOf('rpg_7')
-    const body = bodyOf(use)
-    const events = run(body, GROUND)
-    const detonation = detonationOf(events)
+  it('drops with gravity (9.8 m/s², jogo.js 68303) and bursts on the ground, slowed by the air (M72: the motor burns out in the tube)', () => {
+    const body = bodyOf(useOf('m72_law'))
+    const detonation = detonationOf(run(body, GROUND))
     const fallTime = Math.sqrt((2 * ORIGIN[1]) / 9.8)
     expect(detonation?.cause).toBe('impact')
     expect(detonation?.at).toBeGreaterThan(fallTime - 2 * FRAME)
     expect(detonation?.at).toBeLessThan(fallTime + 2 * FRAME)
-    expect(detonation?.point[2]).toBeCloseTo(-117 * (detonation?.at ?? 0), 0)
+    // level flight under quadratic drag: x(t) = ln(1 + k·v0·t) / k, k = ½ρ·Cd·A / m of the 66 mm rocket (1 kg, Cd 0.4)
+    const k = (0.5 * 1.225 * 0.4 * Math.PI * 0.033 ** 2) / 1.0
+    const at = detonation?.at ?? 0
+    expect(detonation?.point[2]).toBeCloseTo(-Math.log(1 + k * 145 * at) / k, 0)
+  })
+
+  it('the PG-7V sustainer lights 0.1 s out and carries it further than its 117 m/s launch speed would', () => {
+    const detonation = detonationOf(run(bodyOf(useOf('rpg_7')), GROUND))
+    expect(detonation?.cause).toBe('impact')
+    expect(-(detonation?.point[2] ?? 0)).toBeGreaterThan(117 * (detonation?.at ?? 0))
   })
 
   it('with unarmedImpact dud it is a dud when the ground is closer than the arming distance, armed when farther', () => {

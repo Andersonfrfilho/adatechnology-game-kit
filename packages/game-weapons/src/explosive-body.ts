@@ -6,6 +6,8 @@ const EPS = 1e-9
 /** Steps in a row a launched round must stay still (moving under 5% of `restSpeed`) to count as at rest: one is not enough, a round shot straight up stops for an instant at the top. */
 const STILL_STEPS = 2
 const STILL_SHARE = 0.05
+/** kg/m³ of air at sea level: what slows a round in flight (`ExplosiveFlight`). */
+const AIR_DENSITY = 1.225
 
 /** Everything a host needs to apply a blast: where, how big, in which direction, and what else it does. */
 export interface Detonation {
@@ -90,6 +92,10 @@ export class ExplosiveBody {
   /** Fired with a speed and an impact fuze (a rocket, a 40 mm grenade): it must end in a blast, never lie live on what it hit. */
   private readonly isLaunched: boolean
   private stillSteps = 0
+  /** Seconds of flight at which a launched round goes off by itself: its own self-destruct, none when its flight says it has none, or the rule for a round without flight data. */
+  private readonly selfDestructAt: number
+  /** Drag per kilogram (½ ρ Cd A / m), so the air takes `dragPerMass × speed²` m/s² off it; 0 without flight data. */
+  private readonly dragPerMass: number
 
   constructor(init: ExplosiveBodyInit) {
     this.explosive = init.explosive
@@ -102,6 +108,9 @@ export class ExplosiveBody {
     this.fuseLeft = this.triggers.has('timer') ? init.fuse : undefined
     this.rules = init.rules
     this.isLaunched = this.triggers.has('impact') && this.moves()
+    const flight = init.explosive.flight
+    this.selfDestructAt = flight ? (flight.selfDestruct ?? Number.POSITIVE_INFINITY) : this.rules.selfDestructSeconds
+    this.dragPerMass = flight ? (0.5 * AIR_DENSITY * flight.drag * Math.PI * (flight.diameter / 2) ** 2) / flight.mass : 0
   }
 
   get age(): number {
@@ -135,11 +144,12 @@ export class ExplosiveBody {
     const events: ExplosiveEvent[] = []
     if (this.isDone) return events
     const seconds = Math.max(0, dt)
-    const slice = this.fuseLeft === undefined ? seconds : Math.min(seconds, this.fuseLeft)
+    const fused = this.fuseLeft === undefined ? seconds : Math.min(seconds, this.fuseLeft)
+    const slice = this.isLaunched ? Math.min(fused, Math.max(0, this.selfDestructAt - this.clock)) : fused
     this.fly(slice, probe, events)
     if (this.isDone) return events
     if (this.isLaunched && this.isSpent()) {
-      events.push(this.detonate(this.clock >= this.rules.selfDestructSeconds ? 'timer' : 'impact'))
+      events.push(this.detonate(this.clock >= this.selfDestructAt - EPS ? 'timer' : 'impact'))
       return events
     }
     if (this.fuseLeft !== undefined) {
@@ -162,7 +172,7 @@ export class ExplosiveBody {
 
   /** A launched round that came to rest (stopped, or still for `STILL_STEPS` steps) or flew past its self-destruct time. */
   private isSpent(): boolean {
-    if (this.clock >= this.rules.selfDestructSeconds) return true
+    if (this.clock >= this.selfDestructAt - EPS) return true
     return !this.moves() || this.stillSteps >= STILL_STEPS
   }
 
@@ -172,7 +182,8 @@ export class ExplosiveBody {
       return
     }
     const start = this.position
-    this.velocity = [this.velocity[0], this.velocity[1] - this.rules.gravity * seconds, this.velocity[2]]
+    const push = this.airAndMotor(seconds)
+    this.velocity = [this.velocity[0] + push[0], this.velocity[1] + push[1] - this.rules.gravity * seconds, this.velocity[2] + push[2]]
     const next: Vec3 = [this.position[0] + this.velocity[0] * seconds, this.position[1] + this.velocity[1] * seconds, this.position[2] + this.velocity[2] * seconds]
     const hit = probe?.(this.position, next) ?? null
     const target = hit ? hit.point : next
@@ -186,6 +197,19 @@ export class ExplosiveBody {
     this.stillSteps = distance(start, this.position) < this.rules.restSpeed * STILL_SHARE * seconds ? this.stillSteps + 1 : 0
     this.checkArmed(events)
     if (hit) this.onImpact(hit, hitAt, events)
+  }
+
+  /** What the air and a burning sustainer motor change of the velocity over the next `seconds`: drag against the flight, thrust along it for the part of the step it burns. */
+  private airAndMotor(seconds: number): Vec3 {
+    const speed = length(this.velocity)
+    const flight = this.explosive.flight
+    const motor = flight?.motor
+    const burning = motor ? Math.max(0, Math.min(this.clock + seconds, motor.ignition + motor.burn) - Math.max(this.clock, motor.ignition)) : 0
+    const thrust = flight && motor ? (motor.thrust / flight.mass) * burning : 0
+    const change = thrust - this.dragPerMass * speed * speed * seconds
+    // the air never turns a round back on itself within one step: at most it stops it
+    const along = Math.max(-speed, change) / speed
+    return [this.velocity[0] * along, this.velocity[1] * along, this.velocity[2] * along]
   }
 
   private checkArmed(events: ExplosiveEvent[]): void {

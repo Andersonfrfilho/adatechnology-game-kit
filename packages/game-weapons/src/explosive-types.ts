@@ -52,6 +52,33 @@ export interface ExplosiveSmoke {
   readonly seconds: readonly [number, number]
 }
 
+/** A sustainer motor that fires in flight, after the round left the tube: it pushes along the way the round flies. */
+export interface ExplosiveMotor {
+  /** Seconds after the launch at which it lights. */
+  readonly ignition: number
+  /** Seconds it burns. */
+  readonly burn: number
+  /** Newtons of thrust while it burns. */
+  readonly thrust: number
+}
+
+/**
+ * How a launched round flies through the air (approximate, from the public numbers of each munition): the air slows it (drag of a body `diameter` across, coefficient
+ * `drag`), a sustainer motor may push it for a while, and a fuze may set it off in the air after `selfDestruct` seconds. With it, a round shot up slows, turns and falls back.
+ */
+export interface ExplosiveFlight {
+  /** Kilograms of the round in flight. */
+  readonly mass: number
+  /** Metres across the body: the reference area of the drag. */
+  readonly diameter: number
+  /** Drag coefficient of the body. */
+  readonly drag: number
+  /** Absent: the motor burns out in the tube (or there is none, a recoilless round). */
+  readonly motor?: ExplosiveMotor
+  /** Seconds after the launch at which the fuze's self-destruct sets it off in the air; absent: it has none, it goes off only on what it hits. */
+  readonly selfDestruct?: number
+}
+
 export interface ExplosiveDef {
   readonly id: ExplosiveId
   readonly name?: string
@@ -86,6 +113,8 @@ export interface ExplosiveDef {
    * that unlocks the rotor). Short of it an impact is a dud. Absent: the launcher's `minArmDistance`.
    */
   readonly armRange?: readonly [number, number]
+  /** How it flies once launched (drag, sustainer motor, self-destruct); absent: no drag, and it self-destructs after `rules.explosives.selfDestructSeconds`. */
+  readonly flight?: ExplosiveFlight
   /** Metres of safety fuse; with `burnRate` it gives the fuse in seconds, so a longer fuse builds a delayed trap. */
   readonly fuseLength?: number
   /** Seconds the safety fuse takes to burn one metre (about 131 s/m). */
