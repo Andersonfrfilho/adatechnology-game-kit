@@ -17,7 +17,7 @@ type Draw = (M: Frame, ...a: unknown[]) => void;
 export function installInteractionItems(K: Kernel, shared: Shared): void {
   const { t, LIGHTS, cursor, definePiece, localOf, pieceRecord, registerCollision, togglePiece } = K;
   // ---------- construction of the items (called by houseItems) ----------
-  const LIGHT_TYPES = new Set(['ceiling_light', 'pendant', 'chandelier', 'track_spot', 'hanging_plant']);
+  const LIGHT_TYPES = new Set(['ceiling_light', 'pendant', 'chandelier', 'track_spot']);
   const I = (): InteractiveState => shared.inter;
   function objectName(type: string, drawer?: boolean): string { return drawer ? 'drawer' : PLAN_FURNITURE_HAND_PARTS[type] === 'door' ? 'door' : /^wardrobe/.test(type) ? 'wardrobe' : /fridge|refrig|freezer/.test(type) ? 'fridge' : /pantry/.test(type) ? 'pantry' : 'cabinet'; }
   function recordApi(api: FurnitureApi): { pr: FurnitureApi; calls: RecordedCall[] } { const calls: RecordedCall[] = [], pr: Record<string, unknown> = { light: (MM: Frame, ...a: Tail<FurnitureApi['light']>) => api.light(MM, ...a) }; for (const n of ['box', 'cylinder', 'leaf', 'plane'] as const) pr[n] = (MM: Frame, ...a: unknown[]) => { calls.push([n, a]); }; return { pr: pr as unknown as FurnitureApi, calls }; }

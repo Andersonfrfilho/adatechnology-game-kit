@@ -10,6 +10,7 @@ import { furnitureGroundWorks } from './ground-works.js'
 import { householdFurniture, interactiveTypeOf } from './household-furniture.js'
 import type { FurnitureInteractives } from './household-furniture.js'
 import { markKitOrigin } from '@adatechnology/game-contracts'
+import { plantFurnitureSpec, withPlanterPlants } from './plant-spec.js'
 import type { AnimationClipSpec, DestructibleSpec, GroundExcavation, ItemLadder, JointSpec, PartSpec } from '@adatechnology/game-contracts'
 
 import { residentialItems } from '@adatechnology/game-floorplan-residential'
@@ -272,7 +273,7 @@ function shadeBoard(color: number, board: number): number {
 const FLOOR_TOUCH = 0.005
 const LOOSE = new Set(['paper'])
 /** Never loose in the world: set in the ground by a post or roots (a mailbox, a clothesline, a small tree) or built in masonry on the spot (a brick barbecue). */
-const PLANTED = new Set(['mailbox', 'correio', 'clothesline', 'tree_small', 'fruit_tree', 'bbq_simple'])
+const PLANTED = new Set(['mailbox', 'correio', 'clothesline', 'bbq_simple'])
 /** Installed in the house: plumbed and bolted to the floor or the wall (a toilet, a basin, a shower stall, a laundry tub). Fixed until blows tear it off. */
 const INSTALLED = new Set(['toilet', 'washbasin', 'pedestal_basin', 'shower', 'shower_large', 'laundry_tub'])
 /**
@@ -563,6 +564,9 @@ export const furnitureCatalogEntry = (type: string, catalog?: readonly Furniture
 export function furnitureSpec(THREE: Three, type: string, opts: FurnitureSpecOptions = {}): FurnitureSpecResult {
   const householdType = interactiveTypeOf(type)
   if (householdType) return { ...householdFurniture({ type, householdType, kit: opts.interactives }), openings: [] }
+  // a plant is a species of the vegetation SDK, never a drawing of the house
+  const plant = plantFurnitureSpec(type, Math.round(opts.seed ?? 1))
+  if (plant) return plant
   const renderer = rendererOf(THREE, opts.document)
   const ent = renderer.types[type]
   if (!ent) throw new Error(`game-floorplan-three: no builder for the furniture type "${type}"`)
@@ -602,7 +606,8 @@ export function furnitureSpec(THREE: Three, type: string, opts: FurnitureSpecOpt
   K.PARTS.length = before
   if (entry?.massKg !== undefined) shareMass(made.spec.parts, entry.massKg)
   const works = furnitureGroundWorks(type, { w, d })
-  return { spec: made.spec, build: made.build, top: made.top, size: { w, d, h }, spouts, fixed: made.fixed, openings, ...(works.pits.length > 0 ? { pits: works.pits } : {}), ...(works.ladders.length > 0 ? { ladders: works.ladders } : {}) }
+  const result: FurnitureSpecResult = { spec: made.spec, build: made.build, top: made.top, size: { w, d, h }, spouts, fixed: made.fixed, openings, ...(works.pits.length > 0 ? { pits: works.pits } : {}), ...(works.ladders.length > 0 ? { ladders: works.ladders } : {}) }
+  return withPlanterPlants(result, type, seed)
 }
 
 type Recorded = Pick<FurnitureSpecResult, 'spec'> & { readonly calls: readonly RecordedCall[]; readonly callParts: ReadonlyArray<string | null> }

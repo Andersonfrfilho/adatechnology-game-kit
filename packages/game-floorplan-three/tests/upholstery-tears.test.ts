@@ -96,7 +96,8 @@ describe('a round tears the upholstery of every furniture type where it goes in'
       if (widest < (CALIBER_MM / 1000) * TEAR_CALIBERS * 0.9) wrong.push(`${hit} (${landedPart.material}): ${tears.length} tears, widest ${(widest * 1000).toFixed(1)} mm`)
     }
         // the upholstery the report is about is judged, never skipped
-    if (/sofa|armchair|bed/.test(type)) expect(seen.size, 'cloth and foam parts holed').toBeGreaterThanOrEqual(2)
+    // a planter or garden bed is masonry and plants, no upholstery: only its name says bed
+    if (/sofa|armchair|bed/.test(type) && !/planter|garden/.test(type)) expect(seen.size, 'cloth and foam parts holed').toBeGreaterThanOrEqual(2)
     expect(wrong).toEqual([])
   })
 })

@@ -21,7 +21,7 @@ export function installFurnitureTypeTable(K: Kernel, _shared: Shared): void {
     mine('rug', FURNITURE.rug); mine('rug_small', FURNITURE.rug, 'game (rug)');
     mine('shelf_unit', FURNITURE.shelf); mine('shelf_unit_small', FURNITURE.shelf, 'game (shelf)'); mine('bookcase', FURNITURE.shelf, 'game (shelf)');
     mine('tool_shelf', (M, A) => FURNITURE.shelf(M, A, { iron: true, crates: true })); mine('metal_shelf', (M, A) => FURNITURE.shelf(M, A, { iron: true, crates: true })); mine('laundry_shelf', (M, A) => FURNITURE.shelf(M, A, { crates: true, open: true }));
-    mine('plant_tall', FURNITURE.plant); mine('plant_short', FURNITURE.plant); mine('floor_lamp', FURNITURE.floor_lamp);
+    mine('floor_lamp', FURNITURE.floor_lamp);
     mine('sideboard', (M, A) => FURNITURE.cabinet(M, A, { doors: 2 })); mine('console_table', FURNITURE.dresser); mine('dresser', FURNITURE.dresser); mine('nightstand', FURNITURE.dresser);
     mine('bench', (M, A) => FURNITURE.bench(M, A, {})); mine('stool', (M, A) => FURNITURE.bench(M, A, { stool: true })); mine('garden_bench', (M, A) => FURNITURE.bench(M, A, { backrest: true })); mine('waiting_bench', (M, A) => FURNITURE.bench(M, A, { backrest: true }));
     mine('workbench', FURNITURE.ironBench); mine('floor_mirror', FURNITURE.floorMirror);
@@ -44,8 +44,7 @@ export function installFurnitureTypeTable(K: Kernel, _shared: Shared): void {
     mine('cash_register', FURNITURE.cash_register); mine('baskets', FURNITURE.baskets); mine('wall_shelving', FURNITURE.wall_shelf); mine('scale', FURNITURE.weighingScale);
     mine('pallet', FURNITURE.pallet); mine('boxes', FURNITURE.crates); mine('crate', FURNITURE.crates);
     // yard
-    mine('bbq_grill', FURNITURE.bbq_grill); mine('clothesline', FURNITURE.clothesline); mine('water_tank', FURNITURE.water_tank); mine('doghouse', FURNITURE.doghouse); mine('gas_cylinder', FURNITURE.gas_cylinder); mine('cooking_gas_cylinder', FURNITURE.cooking_gas_cylinder); mine('gas_shelter', FURNITURE.gas_shelter); mine('gas_hose', FURNITURE.gas_hose); mine('outdoor_bin', FURNITURE.outdoor_bin); mine('outdoor_pot', FURNITURE.outdoor_pot);
-    mine('planter_bed', FURNITURE.planter_bed); mine('planter_bed_small', FURNITURE.planter_bed); mine('tree_small', (M, A) => FURNITURE.tree(M, A, {})); mine('tree_large', (M, A) => FURNITURE.tree(M, A, { lowCrown: true })); mine('shrub', (M, A) => FURNITURE.tree(M, A, { shrub: true }));
+    mine('bbq_grill', FURNITURE.bbq_grill); mine('clothesline', FURNITURE.clothesline); mine('water_tank', FURNITURE.water_tank); mine('doghouse', FURNITURE.doghouse); mine('gas_cylinder', FURNITURE.gas_cylinder); mine('cooking_gas_cylinder', FURNITURE.cooking_gas_cylinder); mine('gas_shelter', FURNITURE.gas_shelter); mine('gas_hose', FURNITURE.gas_hose); mine('outdoor_bin', FURNITURE.outdoor_bin);
     mine('fountain', FURNITURE.fountain); mine('dumpster', FURNITURE.dumpster); mine('shopping_cart', FURNITURE.cart);
     alias('pool_large', 'pool'); alias('pool_small', 'pool'); alias('pool_medium', 'pool');
     alias('breakfast_bar', 'breakfast_bar'); alias('gourmet_counter_small', 'gourmet_counter'); alias('window_boards', 'window_boards'); alias('closet_wardrobe', 'closet'); T.closet_wardrobe = { f: B.closet || FURNITURE.wardrobe, fountain: 'moveis3d (alias de closet)' };

@@ -314,11 +314,9 @@ export interface BuilderOptions {
   column?: boolean
   items?: boolean
   low?: boolean
-  lowCrown?: boolean
   noBasin?: boolean
   noOverhead?: boolean
   register?: boolean
-  shrub?: boolean
   stool?: boolean
   [flag: string]: unknown
 }
@@ -397,50 +395,6 @@ export interface KernelBase {
 
 /** The `Reflector` of three's examples: a plane that mirrors the scene. */
 export type ReflectorClass = new (geometry: THREE_NS.BufferGeometry, options: Record<string, unknown>) => THREE_NS.Mesh
-
-/** Variations of a plant builder: flattened blobs, a share of flowers and their colours, coconuts, fruit colours, a low crown, a type. */
-export interface PlantOptions {
-  flatten?: boolean
-  flower?: number
-  flowers?: Hex[]
-  coconut?: boolean
-  fruit?: Hex[]
-  lowCrown?: boolean
-  type?: string
-  /** Blobs of a cluster below (`blobs` returns them): this cluster drops onto them, outside the Visor's scene, until it rests in them instead of hanging over them. */
-  restOn?: readonly Blob[]
-}
-
-/** One blob a cluster laid, in the piece's frame: its centre, radius and height. */
-export interface Blob {
-  readonly x: number
-  readonly y: number
-  readonly z: number
-  readonly r: number
-  readonly height: number
-}
-
-/** A plant drawn with an item kit. */
-export type PlantBuilder = (M: Mount, A: FurnitureApi, o?: PlantOptions) => void
-
-/** What `furniture/plants` puts on the kernel. */
-export interface KernelFurniturePlants {
-  GREENS: Hex[]
-  FLOWERS: Hex[]
-  /** A cluster of rounded blobs; returns the blobs it laid. */
-  blobs(K: Kit, cx: number, cy: number, cz: number, R: number, n: number, green: Hex, rnd: () => number, o?: PlantOptions): readonly Blob[]
-  /** Clay pot; returns the height of its top. */
-  potModel(K: Kit, x: number, y: number, z: number, r: number, h: number, color: Hex, soil?: boolean): number
-  /** Arched leaf; returns its tip. */
-  arcLeaf(K: Kit, bx_: number, by: number, bz: number, az: number, len: number, elev: number, drop: number, wmax: number, color: Hex, serrated: boolean, nSeg?: number): number[]
-  tuft(K: Kit, x: number, y: number, z: number, r: number, n: number, color: Hex, rnd: () => number, phase?: number): void
-  palm_tree: PlantBuilder
-  treeModel: PlantBuilder
-  shrubModel: PlantBuilder
-  potPlant: PlantBuilder
-  tablePot: FurnitureBuilder
-  planterModel: PlantBuilder
-}
 
 /** What `furniture/taps` puts on the kernel: the taps, each a lever part and a hidden water part; they return the tap's id. */
 export interface KernelFurnitureTaps {
@@ -957,7 +911,7 @@ export interface KernelCloseScene {
 }
 
 /** Every module of the kernel, typed; a member no module declares is `unknown`. */
-export interface Kernel extends KernelBase, KernelGeometry, KernelNoise, KernelCloseScene, KernelUtilitiesDrains, KernelFurnitureApi, KernelFurnitureBuilders, KernelLightsFixtures, KernelFurniturePlants, KernelFurnitureTaps, KernelFurnitureYard, KernelFurniturePlaceItems, KernelFurnitureTypeTable, KernelFurnitureExtraTypes, KernelHouseHelpers, KernelHouseFloors, KernelHouseStairs, KernelHouseBaseboard, KernelHouseBuilding, KernelHouseOutbuildings, KernelHouseWindows, KernelHouseWalls, KernelHouseDoors, KernelRoofTiles, KernelRoofRect, KernelRoofGutters, KernelRoofSlabs, KernelRoofRoofs, KernelLotTerrain, KernelLotPerimeter, KernelLotGates, KernelLightsDecor, KernelUtilitiesWater, KernelUtilitiesSolar, KernelUtilitiesElectrical, KernelMaterialsTextures, KernelMaterialsMaterials, KernelAnimationClotheslines, KernelMirrors, KernelCars, KernelVegetationBridge, KernelInteractionState, KernelInteractionCollision, KernelInteractionDoors, KernelInteractionTarget, KernelInteractionItems, KernelInteractionFittings, KernelLightsRoomLight, KernelInteractablesKit, KernelInteractablesBridge, KernelBuildBuild, KernelBuildInstance, KernelDestruction {
+export interface Kernel extends KernelBase, KernelGeometry, KernelNoise, KernelCloseScene, KernelUtilitiesDrains, KernelFurnitureApi, KernelFurnitureBuilders, KernelLightsFixtures, KernelFurnitureTaps, KernelFurnitureYard, KernelFurniturePlaceItems, KernelFurnitureTypeTable, KernelFurnitureExtraTypes, KernelHouseHelpers, KernelHouseFloors, KernelHouseStairs, KernelHouseBaseboard, KernelHouseBuilding, KernelHouseOutbuildings, KernelHouseWindows, KernelHouseWalls, KernelHouseDoors, KernelRoofTiles, KernelRoofRect, KernelRoofGutters, KernelRoofSlabs, KernelRoofRoofs, KernelLotTerrain, KernelLotPerimeter, KernelLotGates, KernelLightsDecor, KernelUtilitiesWater, KernelUtilitiesSolar, KernelUtilitiesElectrical, KernelMaterialsTextures, KernelMaterialsMaterials, KernelAnimationClotheslines, KernelMirrors, KernelCars, KernelVegetationBridge, KernelInteractionState, KernelInteractionCollision, KernelInteractionDoors, KernelInteractionTarget, KernelInteractionItems, KernelInteractionFittings, KernelLightsRoomLight, KernelInteractablesKit, KernelInteractablesBridge, KernelBuildBuild, KernelBuildInstance, KernelDestruction {
   [member: string]: unknown
 }
 

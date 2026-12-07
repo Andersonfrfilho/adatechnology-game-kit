@@ -1,12 +1,5 @@
-import { shade } from '../colors'
 import type { Kit } from '../types'
 
-export const GREENS = [0x3f7a3a, 0x2f6a30, 0x4f8a42, 0x5a9448]
-/** i-th shade of green (from the `plant` palette role or the defaults), alternating darker. */
-export const green = (K: Kit, i: number): number => {
-  const v = K.color('plant', GREENS[i % GREENS.length])
-  return i % 2 ? shade(v, 0.85) : v
-}
 export const pick = <T>(K: Kit, L: T[]): T => L[Math.floor(K.rnd() * L.length) % L.length]
 
 // flat TV: panel, screen, back box and either a stand (two feet) or a wall bracket; returns the panel height

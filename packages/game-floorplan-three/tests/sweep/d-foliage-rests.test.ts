@@ -7,7 +7,11 @@ import { defaultFurnitureCatalog } from '@adatechnology/game-kit-defaults'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
+import { generate, plantDestructibleSpec } from '@adatechnology/game-vegetation'
+import { toSpec } from '@adatechnology/game-vegetation-species'
+
 import { furnitureSpec } from '../../src'
+import { plantSpeciesOf } from '../../src/furniture/plant-spec'
 import { OTHER_DOMAIN_FURNITURE, PLAN_FURNITURE_WITHOUT_PIECE } from '../../src/testing'
 import { fakeDocument } from '../helpers/fake-document'
 import { interactives } from '../helpers/interactives'
@@ -74,14 +78,6 @@ const specOf = (type: string, seed: number): { readonly parts: readonly PartLike
 }
 const partsOf = (type: string, seed: number): readonly PartLike[] | undefined => specOf(type, seed)?.parts
 
-/** Whether a point lies inside a leaf blob (an ellipsoid of the blob's radius and half its height). */
-const insideBlob = (point: readonly number[], blob: PartLike): boolean => {
-  const [x = 0, y = 0, z = 0] = point
-  const [bx = 0, by = 0, bz = 0] = blob.position ?? []
-  const r = blob.shape.radius ?? 0
-  const half = (blob.shape.height ?? 0) / 2
-  return r > 0 && half > 0 && ((x - bx) / r) ** 2 + ((y - by) / half) ** 2 + ((z - bz) / r) ** 2 < 1
-}
 
 describe('grupo D: a folhagem se apoia no que a segura, nunca no ar', () => {
   it('toda peça do catálogo com folhagem, em várias sementes', () => {
@@ -98,25 +94,17 @@ describe('grupo D: a folhagem se apoia no que a segura, nunca no ar', () => {
     expect(wrong, `${wrong.length} casos em ${types_.size} de ${leafy.length} peças (${[...types_].join(', ')}):\n${wrong.slice(0, 20).join('\n')}`).toEqual([])
   })
 
-  it('a fruta pende das folhas: à vista (fora das bolhas) e nunca presa a um galho', () => {
-    // a fruta escondida dentro da folhagem some do jogo; presa a um galho, fica na árvore quando as folhas se vão (`broken-crown.test.ts`)
-    const wrong: string[] = []
+  it('a fruta da árvore frutífera é a da espécie do SDK de plantas, montada pelo SDK (a guarda da fruta no ar mora em game-vegetation-species, destructible.test.ts)', () => {
+    // a fruta escondida na folhagem ou presa através do vão: a espécie e a sua montagem são do SDK, que as testa em todas as espécies e sementes
     let fruit = 0
     for (let seed = 1; seed <= SEEDS; seed++) {
       const spec = specOf('fruit_tree', seed)
-      if (!spec) continue
-      const blobs = spec.parts.filter((part) => part.id.startsWith('plant_'))
-      const material = new Map(spec.parts.map((part) => [part.id, part.material ?? '']))
-      for (const part of spec.parts.filter((p) => p.id.startsWith('plain_'))) {
-        fruit++
-        if (blobs.some((blob) => insideBlob(part.position ?? [], blob))) wrong.push(`semente ${seed}: ${part.id} enterrada na folhagem`)
-      }
-      for (const joint of spec.joints) {
-        const ids = [joint.a, joint.b]
-        if (ids.some((id) => id.startsWith('plain_')) && ids.some((id) => (material.get(id) ?? '').startsWith('wood'))) wrong.push(`semente ${seed}: ${joint.a}–${joint.b} fruta presa a galho`)
-      }
+      expect(spec, `semente ${seed}`).toBeDefined()
+      const species = plantSpeciesOf('fruit_tree')?.[seed % (plantSpeciesOf('fruit_tree')?.length ?? 1)] ?? ''
+      const plant = generate(toSpec(species), { seed, species })
+      expect(spec, `semente ${seed}: ${species}`).toEqual(expect.objectContaining({ parts: plantDestructibleSpec(plant, { name: 'fruit_tree' }).parts }))
+      fruit += (spec?.parts ?? []).filter((part) => (part as { tags?: readonly string[] }).tags?.includes('fruit')).length
     }
-    expect(fruit, 'frutas desenhadas').toBeGreaterThanOrEqual(SEEDS * 8)
-    expect(wrong, `${wrong.length} frutas mal postas:\n${wrong.slice(0, 20).join('\n')}`).toEqual([])
+    expect(fruit, 'frutas desenhadas').toBeGreaterThanOrEqual(SEEDS * 4)
   })
 })

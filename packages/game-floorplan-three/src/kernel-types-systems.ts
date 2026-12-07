@@ -588,7 +588,7 @@ export interface HouseInstance {
 /** What `interactables/kit` puts on the kernel. */
 export interface KernelInteractablesKit {
   IVK: InteractablesRefs | null
-  VEG: VegetationLibs | null
+  VEG: VegetationLibs
   vegMaterials(): VegetationThree.VegetationMaterials
 }
 

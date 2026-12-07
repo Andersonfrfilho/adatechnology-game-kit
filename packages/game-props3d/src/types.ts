@@ -95,8 +95,6 @@ export interface PropItem {
   retracted?: number
   /** Picture art index 0..6. */
   art?: number
-  /** Colour of the fruit. */
-  fruit?: Color
   /** Opening angle of the door (radians), default 1.2. */
   angle?: number
   /** Blood drag marks; default true. */

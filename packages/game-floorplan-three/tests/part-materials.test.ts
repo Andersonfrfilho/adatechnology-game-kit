@@ -155,7 +155,7 @@ describe('every part of the kit objects has a real material, and the right one f
   })
 
   it('vegetation materials', () => {
-    const expected: Readonly<Record<string, DebrisFamily>> = { wood: 'wood', woodDry: 'wood', foliage: 'soft', flowers: 'soft', fruit: 'soft', pot: 'masonry', soil: 'soil', cactus: 'soft' }
+    const expected: Readonly<Record<string, DebrisFamily>> = { wood: 'wood', woodDry: 'wood', foliage: 'soft', flowers: 'soft', fruit: 'soft', pot: 'masonry', soil: 'soil', cactus: 'soft', hanger: 'soft' }
     for (const [key, material] of Object.entries(DEFAULT_MATERIAL_IDS)) {
       expect(BY_ID.has(material), `${key} -> ${material}`).toBe(true)
       expect(familyOf(material), key).toBe(expected[key])

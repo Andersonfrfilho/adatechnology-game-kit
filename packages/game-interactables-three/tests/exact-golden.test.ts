@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { cases } from './catalog-cases'
 
 /**
- * Every bit of what the mesh api builds, for the 56 props and the 51 household objects in both qualities (and a few options): recorded on
+ * Every bit of what the mesh api builds, for the 51 props and the 51 household objects in both qualities (and a few options): recorded on
  * the old path (its own templates and arrays) before the move to game-shapes, so the move cannot change a byte. `UPDATE_EXACT=1` rewrites it.
  */
 const FIXTURE = fileURLToPath(new URL('./fixtures/exact-mesh-api.json', import.meta.url))
