@@ -3,7 +3,7 @@ import type { PlantSpec } from '../src'
 /** One or more representative specs per archetype (no species pack needed). */
 export const SAMPLES: Record<string, PlantSpec> = {
   broadleaf_round: { archetype: 'broadleaf_tree', height: 7, crownShape: 'round' },
-  broadleaf_spreading_fruit: { archetype: 'broadleaf_tree', height: 9, crownShape: 'spreading', crownRadius: 4, fruit: { colors: [0xe8a02a, 0xd4602d], count: 10, radius: 0.12 } },
+  broadleaf_spreading_fruit: { archetype: 'broadleaf_tree', height: 9, crownShape: 'spreading', crownRadius: 4, density: 0.5, fruit: { colors: [0xe8a02a, 0xd4602d], count: 10, radius: 0.12 } },
   broadleaf_weeping: { archetype: 'broadleaf_tree', height: 8, crownShape: 'weeping', deciduous: true },
   broadleaf_bloom: { archetype: 'broadleaf_tree', height: 9, bloom: { colors: [0xf4c81e], replacesLeaves: true, seasons: ['summer'] } },
   broadleaf_trunk_fruit: { archetype: 'broadleaf_tree', height: 4, trunkFraction: 0.2, fruit: { colors: [0x2a1030], count: 60, radius: 0.03, onTrunk: true } },
