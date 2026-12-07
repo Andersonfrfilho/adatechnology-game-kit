@@ -229,9 +229,9 @@ export const handUsesOf = (item: TestRoomItem | undefined, defs: readonly HandUs
 }
 
 /** How the hand holds the item besides its size (game-player `ItemGripOptions`): upright when it stands on its base, toward its base when it goes into the mouth. */
-export const holdOptionsOf = (item: TestRoomItem | undefined, defs: readonly HandUseDef[]): { readonly upright: boolean; readonly intoTheMouth: boolean } => {
+export const holdOptionsOf = (item: TestRoomItem | undefined, defs: readonly HandUseDef[]): { readonly upright: boolean; readonly intoTheMouth: boolean; readonly supportDistance?: number } => {
   const def = defs.find((candidate) => candidate.id === item?.use?.clip)
-  return { upright: item?.upright === true, intoTheMouth: def !== undefined && entersTheMouth(def) }
+  return { upright: item?.upright === true, intoTheMouth: def !== undefined && entersTheMouth(def), ...(item?.supportGripDistance !== undefined ? { supportDistance: item.supportGripDistance } : {}) }
 }
 
 /** Where `point` (world) is in the eye's frame of the hand uses: from `eye`, turned back by the body's `yaw` (x to the right, y up, z back toward the eye). */

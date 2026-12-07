@@ -7,11 +7,10 @@
  */
 import type * as THREE_NS from 'three'
 import type { HandPose, HandTargets, HostEvent } from '@adatechnology/game-contracts'
-import { BACK_SLOT, SLING_SLOT, createTakeTimeline, drawBackOf, edgeGripOf, gripOfItem, interactionHandsFor, planDrawSequence, planHands, planStow, planTakeSequence } from '@adatechnology/game-player'
+import { BACK_SLOT, SLING_SLOT, createTakeTimeline, drawBackOf, edgeGripOf, gripOfItem, interactionHandsFor, isHeldAsBar, planDrawSequence, planHands, planStow, planTakeSequence } from '@adatechnology/game-player'
 import type { BodyHand, HandsMove, HandsPlan, HandsTiming, ItemGrip, ItemGripOptions, Pose, TakeProgress, TakeTimeline } from '@adatechnology/game-player'
 import { weaponHandsOf } from '@adatechnology/game-weapons'
 
-import { isHeldAsBar } from './staff-hold'
 import type { Arsenal, FittedAttachment } from '@adatechnology/game-weapons'
 
 import { takeMotionOf } from './take-motion'
@@ -98,6 +97,8 @@ export type TakeRequest = {
   readonly sections?: ItemGripOptions['sections']
   /** It stands on its base (`TestableItem.upright`): the hand carries it upright, its +y along the thumb. */
   readonly upright?: boolean
+  /** How far along a long bar (m) the support hand closes from the working one (`ItemDef.supportGrip`). */
+  readonly supportDistance?: number
   /** It goes into the mouth (`holdOptionsOf`): a short one is held toward its base (`ItemGripOptions.intoTheMouth`). */
   readonly intoTheMouth?: boolean
   readonly taken: () => void
@@ -276,7 +277,7 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
     get seatHand() {
       if (!plan || !taking) return null
       if (plan.hand !== 'both') return plan.hand
-      return isHeldAsBar(taking.request.size) ? (host.dominant?.() ?? 'R') : null
+      return isHeldAsBar(taking.request.size, taking.request.supportDistance) ? (host.dominant?.() ?? 'R') : null
     },
     get grip() {
       if (!taking) return null
@@ -352,7 +353,7 @@ export const createHeldHands = <TCarried extends { readonly weaponId: string }>(
       const hand = plan?.hand
       if (!phase || !taking || !hand) return null
       const lying = taking.held ? taking.from : taking.request.item()
-      const motion = takeMotionOf({ hand, phase: phase.phase, progress: phase.progress, shoulder: params.shoulder, yaw: params.yaw, size: taking.request.size, item: lying, tool: params.tool(), ...(params.turn ? { turn: params.turn } : {}), ...(hand === 'both' ? { staff: { working: held.seatHand ?? 'R', support: gripOnHand(taking.request, held.seatHand === 'L' ? 'R' : 'L') } } : {}) }, taking.grip)
+      const motion = takeMotionOf({ hand, phase: phase.phase, progress: phase.progress, shoulder: params.shoulder, yaw: params.yaw, size: taking.request.size, item: lying, tool: params.tool(), ...(params.turn ? { turn: params.turn } : {}), ...(hand === 'both' ? { staff: { working: held.seatHand ?? 'R', support: gripOnHand(taking.request, held.seatHand === 'L' ? 'R' : 'L'), ...(taking.request.supportDistance !== undefined ? { supportDistance: taking.request.supportDistance } : {}) } } : {}) }, taking.grip)
       targets = motion?.targets ?? null
       item = motion?.item ?? null
       return targets

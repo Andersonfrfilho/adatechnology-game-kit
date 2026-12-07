@@ -4849,8 +4849,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       releaseTrigger()
       return status
     },
-    grab,
-    heldGrip: () => (heldHands.seatHand ? (heldHands.grip?.local ?? null) : null),
+    grab, heldGrip: () => (heldHands.seatHand ? (heldHands.grip?.local ?? null) : null),
     throwHeld,
     look(position, target) {
       lookAt(position, target)

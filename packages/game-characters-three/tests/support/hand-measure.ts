@@ -35,6 +35,7 @@ export const itemOf = (id: string, extra: Partial<TestRoomItem> = {}): TestRoomI
     spec: { name: id, parts: [{ id: 'body', material: 'ceramic', mass: 0.3, shape: { kind: 'box', size: [w, h, d] }, position: [0, h / 2, 0] }], joints: [] },
     movable: true,
     ...(upright ? { upright: true } : {}),
+    ...((def as { supportGrip?: { distance: number } }).supportGrip ? { supportGripDistance: (def as { supportGrip: { distance: number } }).supportGrip.distance } : {}),
     ...extra,
   }
 }

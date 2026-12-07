@@ -4,10 +4,9 @@
  * game-player, so the thing is always where the palm is; both hands hold a big thing by its sides. Pure: the room says the shoulders and the thing; this says the targets.
  */
 import type { HandPose, HandTargets, ToolHand } from '@adatechnology/game-contracts'
-import { ITEM_GRIP, blendPoses, conjugateQuaternion, handPoseOnItem, itemPoseInHand, multiplyQuaternions } from '@adatechnology/game-player'
+import { ITEM_GRIP, blendPoses, conjugateQuaternion, handPoseOnItem, isHeldAsBar, itemPoseInHand, multiplyQuaternions, staffTargets, supportHandOf } from '@adatechnology/game-player'
 import type { ItemGrip, Pose } from '@adatechnology/game-player'
 
-import { isHeldAsBar, staffTargets, supportHandOf } from './staff-hold'
 import { bothHandsCarry, bothHandsOn, hangingCarryPose, oneHandCarryPose } from './carry-poses'
 
 export type TakePhase = 'reach' | 'close' | 'lift' | 'hold'
@@ -29,7 +28,7 @@ export type TakeMotionParams = {
   /** The turn the player gives the thing held: about the vertical (R key) and tipped forward (pouring). */
   readonly turn?: { readonly yaw: number; readonly tilt: number }
   /** The working hand and the support hand's grip on the thing: a bar too long for one hand is held by the working hand's grip, the support hand further along it. */
-  readonly staff?: { readonly working: 'R' | 'L'; readonly support: ItemGrip }
+  readonly staff?: { readonly working: 'R' | 'L'; readonly support: ItemGrip; readonly supportDistance?: number }
 }
 
 export type TakeMotion = {
@@ -92,12 +91,12 @@ const staffMotion = (params: TakeMotionParams, staff: NonNullable<TakeMotionPara
   const working = oneHand(params, staff.working, grip)
   const item = working?.item ?? params.item
   if (!working || !item) return working
-  const support = supportHandOf({ size: params.size, working: staff.working, grips: { working: grip, support: staff.support }, item })
+  const support = supportHandOf({ size: params.size, ...(staff.supportDistance !== undefined ? { supportDistance: staff.supportDistance } : {}), working: staff.working, grips: { working: grip, support: staff.support }, item })
   return { targets: staffTargets(staff.working, working.targets, support, grip.grip), item: working.item }
 }
 
 /** The hands and the thing now. Null without a body to hold it (no shoulders). */
 export function takeMotionOf(params: TakeMotionParams, grip: ItemGrip): TakeMotion | null {
-  if (params.hand === 'both' && params.staff && isHeldAsBar(params.size)) return staffMotion(params, params.staff, grip)
+  if (params.hand === 'both' && params.staff && isHeldAsBar(params.size, params.staff.supportDistance)) return staffMotion(params, params.staff, grip)
   return params.hand === 'both' ? bothHands(params) : oneHand(params, params.hand, grip)
 }

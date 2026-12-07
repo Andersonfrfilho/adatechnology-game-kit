@@ -1,7 +1,7 @@
 /**
  * Varredura da orientação na mão: todo item do catálogo que se segura fica na mão como a pegada pedida (`gripOfItem`) manda, nas duas mãos dominantes, na terceira pessoa:
- * a rotação do item em relação à mão alcançada é a da pegada (erro ≤ 5°), a palma olha para o item, e um item longo (duas mãos) tem as duas mãos no eixo dele.
- * Medir só uma parte: `SWEEP_FROM=<n> SWEEP_LIMIT=30 vitest run tests/sweep/hand-orientation-sweep.test.ts`.
+ * a rotação do item em relação à mão alcançada é a da pegada (erro ≤ 5°), a palma olha para o item, e um item longo (duas mãos) tem as duas mãos no mesmo cabo (o eixo do cabo passa pelo punho de trabalho: a caixa do item não é o cabo de uma pá ou de um taco).
+ * Medir só uma parte: `SWEEP_IDS=shovel,hoe`, ou `SWEEP_FROM=<n> SWEEP_LIMIT=30 vitest run tests/sweep/hand-orientation-sweep.test.ts`.
  */
 import { HAND_FIST } from '@adatechnology/game-contracts'
 import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
@@ -12,12 +12,13 @@ import { basisOf, holdingAny, middleOf, settle } from '../support/hand-measure'
 import type { Side } from '../support/hand-measure'
 
 const MAX_ERROR_DEGREES = 5
-/** How far (m) the support hand's palm may stay from the long axis of a bar held in two hands. */
+/** How far (m) the support hand's fist may stay from the line of the bar through the working fist, along the thing's long side. */
 const MAX_OFF_AXIS = 0.08
 const FROM = Number(process.env.SWEEP_FROM ?? 0)
 const LIMIT = Number(process.env.SWEEP_LIMIT ?? Infinity)
 
-const holdable = GOODS_ITEMS.filter((item) => (item.size as readonly number[]).every((side) => side > 0)).slice(FROM, FROM + LIMIT)
+const ONLY = process.env.SWEEP_IDS?.split(',')
+const holdable = GOODS_ITEMS.filter((item) => !ONLY || ONLY.includes(item.id)).filter((item) => (item.size as readonly number[]).every((side) => side > 0)).slice(FROM, FROM + LIMIT)
 
 const quaternionOf = (pose: readonly number[]): THREE.Quaternion => new THREE.Quaternion(pose[0], pose[1], pose[2], pose[3])
 
@@ -43,8 +44,8 @@ const problemsOf = (id: string, size: readonly number[], side: Side): string[] =
     const longest = [0, 1, 2].reduce((best, axis) => ((size[axis] ?? 0) > (size[best] ?? 0) ? axis : best), 0)
     const direction = new THREE.Vector3().setFromMatrixColumn(held.root.matrixWorld, longest).normalize()
     if (other && Math.max(...size) > 0.7 && basisOf(other).origin.distanceTo(hand.origin) > 0.1) {
-      const off = distanceToAxis(fistOf(basisOf(other)), middleOf(held.root), direction)
-      if (off > MAX_OFF_AXIS) problems.push(`${id} ${side}: a mão de apoio está a ${(off * 100).toFixed(0)} cm do eixo`)
+      const off = distanceToAxis(fistOf(basisOf(other)), fistOf(hand), direction)
+      if (off > MAX_OFF_AXIS) problems.push(`${id} ${side}: a mão de apoio está a ${(off * 100).toFixed(0)} cm do eixo do cabo`)
     }
   }
   held.room.dispose()

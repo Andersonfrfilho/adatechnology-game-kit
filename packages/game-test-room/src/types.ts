@@ -90,6 +90,8 @@ export interface TestRoomItem {
   seal?: ModuleItemSeal
   /** It stands on its base (a cup, a bottle, a jar): the hands carry it upright (`TestableItem.upright`). */
   upright?: boolean
+  /** How far along a long bar (m) the support hand closes from the working one (`TestableItem.supportGripDistance`). */
+  supportGripDistance?: number
   /** Used up in the hand without a liquid (eaten, taken, applied, `ModuleItemUse`): F plays its hand use and the effect is applied at the end. */
   use?: ModuleItemUse
   /** How it shows being washed: the food left on it and the foam scrubbed onto it (`TestableItem.wash`). */

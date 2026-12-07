@@ -53,6 +53,8 @@ export type { VehicleBoarding, VehicleBoardingEvent, VehicleBoardingPhase, Vehic
 export { createDrivingHands, DRIVING_HANDS_DEFAULTS } from './driving-hands'
 export type { DrivingHand, DrivingHands, DrivingHandsRules } from './driving-hands'
 export { GESTURE_ARM_REACH, GESTURE_TIMING, createGestureTimeline, freeHandOf, gestureHandOf, gestureHandPose } from './gesture'
+export { isHeldAsBar, staffTargets, supportDistanceOf, supportHandOf } from './staff-hold'
+export type { StaffParams } from './staff-hold'
 export { createGestureHands } from './gesture-hands'
 export type { GestureBody, GestureHandDeps, GestureHands, GestureRefusal, GestureStart, GestureStartResult } from './gesture-hands'
 export type { GestureHand, GestureHandChoice, GestureHandParams, GesturePhase, GestureProgress, GestureTimeline, GestureTiming } from './gesture'
