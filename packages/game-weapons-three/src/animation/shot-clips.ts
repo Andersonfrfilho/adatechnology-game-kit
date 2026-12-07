@@ -7,6 +7,9 @@ import type { ClipContext } from './context'
 // how far the slide stays back for each fault, as a fraction of its travel: the page's `k` (stovepipe .35, double feed .6)
 const FAULT_SLIDE_BACK: Record<string, number> = { stovepipe: 0.35, double_feed: 0.6 }
 
+// the blowback stroke of the shot (the page's times): the slide or bolt is all the way back in this long, the case leaves the open port then, and it returns in this long
+export const BLOWBACK_STROKE = { back: 0.025, return: 0.045 } as const
+
 /** The trigger finger: the trigger turns back 0.35 rad and returns (the page's `pull`). */
 const pullTrigger = (context: ClipContext): Tween[] => (context.parts.trigger ? [turn('trigger', 'z', 0, 0.04, 0, 0.35), turn('trigger', 'z', 0.06, 0.08, 0.35, 0)] : [])
 
@@ -43,10 +46,11 @@ function shotClip(id: string, context: ClipContext, locked: boolean, cocked = fa
     const part = blowbackPart(context)
     const travel = strokeOf(parts)
     if (parts[part]) {
-      tweens.push(move(part, 'x', 0, 0.025, 0, travel))
-      if (!locked) tweens.push(move(part, 'x', 0.025, 0.045, travel, 0))
+      tweens.push(move(part, 'x', 0, BLOWBACK_STROKE.back, 0, travel))
+      if (!locked) tweens.push(move(part, 'x', BLOWBACK_STROKE.back, BLOWBACK_STROKE.return, travel, 0))
     }
-    events.push(cue(0.012, 'eject_casing'))
+    // the ejector throws the case out as the slide reaches the back of its stroke, the port wide open
+    events.push(cue(BLOWBACK_STROKE.back, 'eject_casing'))
   } else if (REVOLVING.has(family) && parts.cylinder && parts.hammer) {
     if (turnsInClip(context)) tweens.push(turn('cylinder', 'x', 0, 0.05, 0, Math.PI / 3))
     // the trigger of a double action cocks the hammer and lets it go; a hammer thumbed back first only falls

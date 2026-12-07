@@ -229,7 +229,55 @@ interface Instance {
   time: number
   delay: number
   fired: number
+  /** The clip time the last drawn frame showed (-1 before the first). */
+  shown: number
+  /** The last frame drew a part at a turning point instead of the clip's end: one more frame draws the end. */
+  heldAtTurn: boolean
 }
+
+const TURN_EPSILON = 1e-7
+
+/**
+ * The times at which a part's motion turns back or stops (a key where one of its six numbers was moving and then moves the other way or not at
+ * all): the far end of a slide's stroke, the top of a kick. `partId` undefined is the whole tool.
+ */
+export const turningPointsOf = (clip: AnimationClipSpec, partId: string | undefined): number[] => {
+  const values = clip.keys.map((key) => {
+    const pose = partId === undefined ? key : key.parts?.[partId]
+    return [...(pose?.position ?? ZERO), ...(pose?.rotation ?? ZERO)]
+  })
+  const out: number[] = []
+  for (let i = 1; i < values.length - 1; i++) {
+    const before = values[i - 1]!
+    const at = values[i]!
+    const after = values[i + 1]!
+    const turns = at.some((value, axis) => {
+      const into = value - (before[axis] ?? 0)
+      const onward = (after[axis] ?? 0) - value
+      return Math.abs(into) > TURN_EPSILON && Math.sign(Math.abs(onward) > TURN_EPSILON ? onward : 0) !== Math.sign(into)
+    })
+    if (turns && out[out.length - 1] !== clip.keys[i]!.t) out.push(clip.keys[i]!.t)
+  }
+  return out
+}
+
+const turnsCache = new WeakMap<AnimationClipSpec, Map<string, number[]>>()
+const ROOT_KEY = '\u0000root'
+
+const cachedTurns = (clip: AnimationClipSpec, partId: string | undefined): number[] => {
+  const cache = turnsCache.get(clip) ?? new Map<string, number[]>()
+  turnsCache.set(clip, cache)
+  const key = partId ?? ROOT_KEY
+  const found = cache.get(key)
+  if (found) return found
+  const turns = turningPointsOf(clip, partId)
+  cache.set(key, turns)
+  return turns
+}
+
+/** The first turning point of the part strictly between the last frame drawn and now: a frame longer than the move would otherwise never show it. */
+const skippedTurn = (clip: AnimationClipSpec, partId: string | undefined, shown: number, time: number): number | undefined =>
+  cachedTurns(clip, partId).find((turn) => turn > shown + 1e-9 && turn < time - 1e-9)
 
 export interface ToolClipPlayerOptions {
   clips: ToolClipSet
@@ -280,12 +328,23 @@ export const createToolClipPlayer = (options: ToolClipPlayerOptions): ToolClipPl
     return found ? { name, clip: found } : undefined
   }
 
+  // each part is drawn at the turning point the frame passed over, if any: the clock (events, the clip's end) keeps the frame's time
   const render = (instance: Instance): void => {
-    const time = Math.min(instance.time, instance.clip.duration)
-    const root = sampleClip(instance.clip, undefined, time)
-    if (instance.clip.keys.some((key) => key.position || key.rotation)) rig.setRootPose?.(root)
-    const touched = new Set(instance.clip.keys.flatMap((key) => Object.keys(key.parts ?? {})))
-    for (const id of touched) rig.setPartPose(id, sampleClip(instance.clip, id, time))
+    const { clip } = instance
+    const time = Math.min(instance.time, clip.duration)
+    const from = instance.shown
+    let held = false
+    const at = (partId: string | undefined): number => {
+      const turn = skippedTurn(clip, partId, from, time)
+      if (turn === undefined) return time
+      held = true
+      return turn
+    }
+    if (clip.keys.some((key) => key.position || key.rotation)) rig.setRootPose?.(sampleClip(clip, undefined, at(undefined)))
+    const touched = new Set(clip.keys.flatMap((key) => Object.keys(key.parts ?? {})))
+    for (const id of touched) rig.setPartPose(id, sampleClip(clip, id, at(id)))
+    instance.shown = time
+    instance.heldAtTurn = held && time >= clip.duration
   }
 
   const fireEvents = (instance: Instance, upTo: number): void => {
@@ -320,7 +379,7 @@ export const createToolClipPlayer = (options: ToolClipPlayerOptions): ToolClipPl
       const interval = options.repeatInterval?.() ?? 0.1
       instances = instances.filter((existing) => existing.name !== found.name || existing.delay > 0)
       for (let round = 0; round < (step.repeat ?? 1); round++) {
-        instances.push({ name: found.name, clip, time: 0, delay: round * interval, fired: 0 })
+        instances.push({ name: found.name, clip, time: 0, delay: round * interval, fired: 0, shown: -1, heldAtTurn: false })
       }
     },
     update(dt) {
@@ -334,7 +393,7 @@ export const createToolClipPlayer = (options: ToolClipPlayerOptions): ToolClipPl
         fireEvents(instance, instance.time)
         render(instance)
       }
-      instances = instances.filter((instance) => instance.delay > 0 || instance.time < instance.clip.duration)
+      instances = instances.filter((instance) => instance.delay > 0 || instance.time < instance.clip.duration || instance.heldAtTurn)
     },
     get playing() {
       return instances.map((instance) => instance.name)
