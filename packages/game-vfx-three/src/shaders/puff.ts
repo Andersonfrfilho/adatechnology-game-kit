@@ -90,7 +90,7 @@ void main(){
 }`
 
 export const SOFT_PUFF_FRAGMENT = `${GL_NOISE}
-uniform vec3 uLight;uniform vec3 uSky;uniform vec3 uGround;uniform vec3 uGlowPos;uniform vec3 uGlowCol;uniform float uGlowI;
+uniform vec3 uLight;uniform vec3 uSky;uniform vec3 uGround;uniform vec3 uGlowPos;uniform vec3 uGlowCol;uniform float uGlowI;uniform float uOpacity;
 varying vec4 vK;varying vec4 vK2;varying vec4 vK3;varying vec3 vWP;varying vec3 vL;varying vec4 vD;varying vec3 vC;varying vec3 vN;
 vec3 L(vec3 c){return pow(c,vec3(2.2));}
 vec3 ramp(float h){
@@ -121,7 +121,7 @@ void main(){
   col+=uGlowCol*gi*alb*1.6;
   // seen through: thin where the camera grazes the puff, thicker where the noise is, thinning out with age
   float facing=abs(dot(normalize(vN),V));
-  float alpha=smoothstep(.0,.75,facing)*(.35+.65*smoothstep(.2,.8,n))*(1.-smoothstep(.3,1.,age))*.78;
+  float alpha=smoothstep(.0,.75,facing)*(.35+.65*smoothstep(.2,.8,n))*(1.-smoothstep(.3,1.,age))*.78*uOpacity;
   float h=heat*(.72+.56*n)+heat*(-N.y)*.18;
   if(h>.05){
     vec3 fc=ramp(clamp(h,0.,1.2))*(1.1+3.1*h);

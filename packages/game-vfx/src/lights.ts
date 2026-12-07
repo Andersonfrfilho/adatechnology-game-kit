@@ -1,5 +1,6 @@
 import type { Rgb } from './color'
 import { hexToRgb, srgbChannelToLinear } from './color'
+import { lightReachOf } from './emitters/fire'
 
 /** One of the 4 blast lights (L349-365). */
 export interface BlastLight {
@@ -95,6 +96,8 @@ export interface FireForLight {
   readonly z: number
   readonly r: number
   readonly fade: number
+  /** How big its light is against the Lab's fire's, 0..1 (`Fire.glow`; 1 when left out). */
+  readonly glow?: number
 }
 
 export interface LightStep {
@@ -144,8 +147,9 @@ export function updateLights(pool: LightPool, step: LightStep): void {
     light.x = fire.x
     light.y = fire.y + Math.max(0.8, fire.r * 0.6)
     light.z = fire.z
-    light.intensity = (1.4 + fire.r * 0.6) * (0.75 + 0.25 * Math.sin(step.clock * 17 + index * 3) + 0.1 * Math.sin(step.clock * 41)) * fire.fade
-    light.distance = 10 + fire.r * 4
+    const glow = fire.glow ?? 1
+    light.intensity = (1.4 + fire.r * 0.6) * (0.75 + 0.25 * Math.sin(step.clock * 17 + index * 3) + 0.1 * Math.sin(step.clock * 41)) * fire.fade * glow
+    light.distance = (10 + fire.r * 4) * lightReachOf(glow)
   }
   if (brightest && brightness > 0.05) {
     pool.glow.x = brightest.x

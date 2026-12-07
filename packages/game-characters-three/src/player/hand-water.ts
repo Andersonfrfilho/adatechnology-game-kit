@@ -3,7 +3,12 @@
  * One piece of the body for both views: the body draws it on its hands (`createPlayerAvatar`) and the first-person arms on theirs, each on a frame at the middle of the palm
  * turned as `HandPose` (x to the knuckles, y the back of the hand), so the water sits on the palm's side. The host says how full the hands are (`HandTargets.water`).
  * The pools hang on the hands only while there is water: empty hands carry nothing that a measure of the hand (its size, its fingers' turns) would take for part of it.
+ * The water is the fluid SDK's water (`liquidBodyMaterial` of `game-fluids-three`, the one of a glass or a sink): see-through, glossy, reflecting the scene.
  */
+import { LIQUIDS } from '@adatechnology/game-fluids'
+import type { LiquidDef } from '@adatechnology/game-fluids'
+import { liquidBodyMaterial } from '@adatechnology/game-fluids-three'
+
 import type { THREE_NS } from '../three'
 
 import { HAND_GROUP_BASIS } from './arm-reach'
@@ -33,11 +38,19 @@ const POOL = { across: 0.042, depth: 0.012, along: 0.048 } as const
 const OVER_PALM = 0.016
 /** The smallest share drawn: below it the hands are empty. */
 const EMPTY = 0.02
+/** The liquid the hands catch from a tap. */
+const WATER_ID = 'water'
+
+function waterDef(): LiquidDef {
+  const water = LIQUIDS.find((liquid) => liquid.id === WATER_ID)
+  if (!water) throw new Error(`game-fluids has no liquid '${WATER_ID}'`)
+  return water
+}
 
 /** The water on the palms of `anchors`. */
 export function createHandWater(T: typeof THREE_NS, anchors: HandWaterAnchors): HandWater {
   const geometry = new T.SphereGeometry(1, 16, 8)
-  const material = new T.MeshStandardMaterial({ color: 0xa7d8f0, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.62, depthWrite: false })
+  const material = liquidBodyMaterial(T, waterDef())
   const lift = new T.Vector3()
   const pools = (['R', 'L'] as const).map((side) => {
     const pool = new T.Mesh(geometry, material)
