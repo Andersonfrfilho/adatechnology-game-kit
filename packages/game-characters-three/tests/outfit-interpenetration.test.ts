@@ -27,7 +27,7 @@ const modelOf = (item: Row): THREE.Object3D => buildItem(THREE, item as never).r
 /** The item as the room puts it on: its own model when it covers one part, the body's shape in its colour otherwise. */
 const wear = (avatar: Avatar, item: Row): void => {
   const slots = wearSlotsOf(item as never) as readonly OutfitSlot[]
-  avatar.outfit.wear({ id: item.id, slots, color: 0x808080, ...(slots.length === 1 ? { model: modelOf(item) } : {}) })
+  avatar.outfit.wear({ id: item.id, slots, color: 0x808080, ...(slots.length === 1 ? { model: modelOf(item) } : {}), ...(item.protection?.fit ? { fit: item.protection.fit } : {}) })
   avatar.root.updateMatrixWorld(true)
 }
 const body = (spec: Record<string, unknown>): Avatar => {

@@ -162,7 +162,7 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
       measure.headOwner.updateWorldMatrix(true, true)
       const skin = headSurface()
       for (const part of cover) undoOnTakeOff(id, encloseHead(THREE, part, { skin, space: measure.headOwner, centre: measure.headCentre }))
-      undoOnTakeOff(id, tuckHair(THREE, { hair: measure.hair, cover, space: measure.headOwner, centre: measure.headCentre }))
+      undoOnTakeOff(id, tuckHair(THREE, { hair: measure.hair, cover, space: measure.headOwner, centre: measure.headCentre, isOpen: garment.fit !== 'helmet' }))
     }
     if (garment.slots.includes('eyes')) {
       const parts = single ? [fitGlasses(THREE, model, eye, { spread: EYE_SPREAD, frontOffset: 0.02 })] : genericGlasses(THREE, eye, material)

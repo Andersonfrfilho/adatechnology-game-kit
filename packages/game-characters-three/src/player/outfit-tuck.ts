@@ -26,6 +26,8 @@ export type TuckTarget = {
   /** The bone the head is drawn in: the hair and the middle of the head are in its space. */
   readonly space: THREE_NS.Object3D
   readonly centre: THREE_NS.Vector3
+  /** An open covering (a cap, a hard hat, a hat): the hair its crown presses is pushed down and out under its rim, not flattened into the head. A closed helmet holds it all. */
+  readonly isOpen?: boolean
 }
 
 /** How far the rays that find the covering's outer face lean off the one through the hair point (radians): a point on the very edge of the covering is on it. */
@@ -50,9 +52,30 @@ const isSolid = (mesh: THREE_NS.Mesh): boolean => {
   return !material.transparent && material.userData.tag !== 'glass'
 }
 
+/** How much hair the rim of an open covering can show below it: the drop under the rim (m), the standing out past the crown's skirt (m), and the excess (m) at which it is all pushed. */
+const PUFF_DROP = 0.02
+const PUFF_OUT = 0.012
+const FULL_EXCESS = 0.012
+/** The share of the squeeze that passes below the rim before the hair starts to go out (so it clears the brim's thickness). */
+const OUT_DELAY = 0.05
+/** The vertices of the crown's rim lie this near its lowest edge (m), and a vertex nearer the axis than this is the middle of a brim's disc, not a rim. */
+const RIM_BAND = 0.006
+const MIN_RIM_RADIUS = 0.1
+
+/** The lowest edge of the covering, the highest point of it, and the radius of its crown at the lowest edge, in the head's space. */
+const rimOf = (THREE: Three, triangles: readonly THREE_NS.Triangle[], centre: THREE_NS.Vector3): { readonly low: number; readonly top: number; readonly radius: number } => {
+  const corners = triangles.flatMap((triangle) => [triangle.a, triangle.b, triangle.c])
+  const low = Math.min(...corners.map((corner) => corner.y))
+  const top = Math.max(...corners.map((corner) => corner.y))
+  const radii = corners.filter((corner) => corner.y < low + RIM_BAND).map((corner) => Math.hypot(corner.x - centre.x, corner.z - centre.z)).filter((radius) => radius > MIN_RIM_RADIUS)
+  return { low, top, radius: radii.length > 0 ? Math.min(...radii) : MIN_RIM_RADIUS }
+}
+
 /** Presses the hair under the covering; answers what puts the hair back as drawn (when the covering comes off). */
 export const tuckHair = (THREE: Three, target: TuckTarget): (() => void) => {
-  const shell = radialCrossings(THREE, target.centre, target.cover.flatMap((piece) => trianglesIn(THREE, piece, target.space, isSolid)))
+  const coverTriangles = target.cover.flatMap((piece) => trianglesIn(THREE, piece, target.space, isSolid))
+  const shell = radialCrossings(THREE, target.centre, coverTriangles)
+  const rim = target.isOpen ? rimOf(THREE, coverTriangles, target.centre) : undefined
   const restores: (() => void)[] = []
   for (const mesh of target.hair) {
     const drawn = mesh.geometry
@@ -65,7 +88,25 @@ export const tuckHair = (THREE: Three, target: TuckTarget): (() => void) => {
       const outer = outerAlong(THREE, shell, out)
       if (outer === undefined) return { moved: point, isReached: false }
       if (out.length() <= outer - TUCK_CLEARANCE) return { moved: point, isReached: true }
-      return { moved: target.centre.clone().addScaledVector(out.normalize(), Math.max(0, outer - TUCK_CLEARANCE)).applyMatrix4(toMesh), isReached: true }
+      const excess = out.length() - (outer - TUCK_CLEARANCE)
+      const direction = out.clone().normalize()
+      const pressed = target.centre.clone().addScaledVector(direction, Math.max(0, outer - TUCK_CLEARANCE))
+      if (!rim) return { moved: pressed.applyMatrix4(toMesh), isReached: true }
+      // the crown squeezes the hair down and out: it ends below the rim, hanging lower the higher it was
+      const high = Math.min(1, Math.max(0, (pressed.y - rim.low) / Math.max(1e-6, rim.top - rim.low)))
+      const around = new THREE.Vector2(direction.x, direction.z)
+      if (around.lengthSq() < 1e-8) around.set(0, 1)
+      around.normalize()
+      const hungY = rim.low - PUFF_DROP * (1 + high)
+      const hungRadius = rim.radius + PUFF_OUT * (0.5 + high)
+      const pressedRadius = Math.hypot(pressed.x - target.centre.x, pressed.z - target.centre.z)
+      // first down inside the crown, and only once below its rim out: the hair never crosses the brim on its way
+      const squeeze = Math.min(1, excess / FULL_EXCESS)
+      const belowAt = (pressed.y - rim.low) / Math.max(1e-6, pressed.y - hungY)
+      const outward = Math.min(1, Math.max(0, (squeeze - belowAt - OUT_DELAY) / Math.max(1e-6, 1 - belowAt - OUT_DELAY)))
+      const radius = pressedRadius + (hungRadius - pressedRadius) * outward
+      const moved = new THREE.Vector3(target.centre.x + around.x * radius, pressed.y + (hungY - pressed.y) * squeeze, target.centre.z + around.y * radius)
+      return { moved: moved.applyMatrix4(toMesh), isReached: true }
     }
     const { geometry: pressed, isMoved } = movedAtCut(THREE, split, { moveOf: press, step: CUT_STEP / scale })
     split.dispose()
