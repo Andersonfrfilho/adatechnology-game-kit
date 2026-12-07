@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { sampleClip } from '@adatechnology/game-contracts'
 import { arsenal, disposeRooms, setup, step, keyR } from './support/reload-room'
 import { buildToolClips } from '../src/animation/clip-set'
+import { lockedSlideOf } from '../src/animation/context'
 import { hasWeaponModel, buildWeaponModelById } from '../src/models'
 
 afterEach(disposeRooms)
@@ -22,8 +23,8 @@ describe('the slide of an empty pistol reload', () => {
     expect(stroke).toBeLessThan(-0.02)
     const back = samples.find((entry) => entry.x < stroke * 0.9)!
     const home = samples.find((entry) => entry.t > back.t && entry.x > stroke * 0.1)!
-    // it starts locked back, where the last round left it, stays there while the magazine is swapped, and is let go
-    expect(samples[0]!.x).toBeCloseTo(stroke, 6)
+    // it starts on the slide stop, where the last round left it, stays there while the magazine is swapped, is pulled to the rear and let go
+    expect(samples[0]!.x).toBeCloseTo(lockedSlideOf(model.parts), 6)
     expect(home.t - back.t).toBeGreaterThan(0.1)
     expect(samples.at(-1)!.x).toBe(0)
     const snap = (clip.events ?? []).find((event) => event.type === 'sound' && event.data?.id === 'slide_release')!
