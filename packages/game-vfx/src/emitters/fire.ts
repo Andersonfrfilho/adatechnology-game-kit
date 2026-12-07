@@ -38,14 +38,21 @@ export interface Fire {
   handle: number
   /** The thing that burns (`FireOptions.source`): the fire and what it gave off go with `VfxWorld.clearSource`. */
   source: string | undefined
+  /**
+   * A lasting fire of the world (a hearth, a campfire, a burning part, a car: everything `fire` and `volumetric_fire` light) and not the residual fire of a blast,
+   * which stays the Lab's: its flames and its light are sized by what burns (`LASTING_FIRE`) and its flames and smoke are drawn soft and see-through (`Puff.soft`).
+   */
+  lasting: boolean
+  /** How big the flames and the light of this fire are against the Lab's, 0..1, from its radius now (1 for the Lab's fire). */
+  glow: number
 }
 
-export type FireInit = Partial<Pick<Fire, 'x' | 'y' | 'z' | 'r' | 'h' | 'grow' | 'life' | 'rate' | 'smoke' | 'smokeScale' | 'smokeHeat' | 'follow' | 'fx' | 'fy' | 'fz' | 'color' | 'source'>> & { startRadius?: number }
+export type FireInit = Partial<Pick<Fire, 'x' | 'y' | 'z' | 'r' | 'h' | 'grow' | 'life' | 'rate' | 'smoke' | 'smokeScale' | 'smokeHeat' | 'follow' | 'fx' | 'fy' | 'fz' | 'color' | 'source' | 'lasting'>> & { startRadius?: number }
 
 export function createFirePool(capacity: number, placeholder: RandomStream): OrderedPool<Fire> {
   return new OrderedPool<Fire>(capacity, () => ({
     x: 0, y: 0, z: 0, r: 0.6, h: 0, r0: 0.6, grow: 0, life: 6, t: 0, rate: 22, acc: 0, smoke: 0.6, smokeAcc: 0, smokeScale: 1, smokeHeat: 0.25, fade: 1, follow: null, fx: 0, fy: 0, fz: 0, color: SMOKE_COLORS.black,
-    rng: placeholder, handle: 0, source: undefined,
+    rng: placeholder, handle: 0, source: undefined, lasting: true, glow: 1,
   }))
 }
 
@@ -75,6 +82,8 @@ export function spawnFire(pool: OrderedPool<Fire>, random: RandomStream, init: F
   fire.rng = random
   fire.handle = handle
   fire.source = init.source
+  fire.lasting = init.lasting ?? true
+  fire.glow = 1
   return fire
 }
 
@@ -83,6 +92,19 @@ export function addFire(core: VfxCore, random: RandomStream, init: FireInit, han
   core.trace?.fire?.(fire)
   return fire
 }
+
+/**
+ * A lasting fire this wide (radius, m) or wider burns with the Lab's flames and light; a smaller one gives flames and a light in proportion to its radius: the Lab's flames
+ * (some 0.3 m balls of fire) and its light (1.4 at 10 m) are a blast's burning fuel, and on a hearth 0.4 m wide they stood taller than the hearth and lit the room like a fire.
+ */
+export const LASTING_FIRE_FULL_RADIUS = 0.6
+/**
+ * How much of the smoke of a lasting fire one puff hides behind it, 0..1 (the renderer's default): wood smoke from a hearth or a campfire is a thin veil you see the
+ * wall through, not the Lab's solid ball of a blast's smoke. The renderer takes another (`VfxRendererOptions.lastingSmokeOpacity`).
+ */
+export const LASTING_SMOKE_OPACITY = 0.5
+/** The share of a lasting fire's light reach that does not shrink with it (a candle still lights a little room). */
+const LIGHT_REACH_FLOOR = 0.5
 
 /** Flames and smoke grow with the height that burns: a burning bookcase gives off far more than a burning plank lying flat. Per metre of height. */
 const FLAMES_PER_HEIGHT = 1.5
@@ -101,8 +123,18 @@ const heightOf = (fire: Fire): number => (fire.h > 0 ? fire.rng.next() * fire.h 
 const isBody = (follow: Follow | FireBody): follow is FireBody => 'radius' in follow && 'height' in follow
 
 /** The numbers of one flame and of one puff of smoke, filled in place for every puff a fire gives off: a burning fire makes nothing per frame (`spawnPuff` copies them). */
-const FLAME: PuffInit = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0.1, s1: 0, sg: -0.08, life: 0, h0: 0, hl: 0, drag: 1.5, buoy: 3.2, color: SMOKE_COLORS.black, kind: 0, wind: 0.4, source: undefined }
-const SMOKE: PuffInit = { x: 0, y: 0, z: 0, vy: 0, s0: 0, s1: 0, sg: 0, life: 0, h0: 0, hl: 0, drag: 0.6, buoy: 0.55, color: SMOKE_COLORS.black, kind: 0, source: undefined }
+const FLAME: PuffInit = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0.1, s1: 0, sg: -0.08, life: 0, h0: 0, hl: 0, drag: 1.5, buoy: 3.2, color: SMOKE_COLORS.black, kind: 0, wind: 0.4, source: undefined, soft: false }
+const SMOKE: PuffInit = { x: 0, y: 0, z: 0, vy: 0, s0: 0, s1: 0, sg: 0, life: 0, h0: 0, hl: 0, drag: 0.6, buoy: 0.55, color: SMOKE_COLORS.black, kind: 0, source: undefined, soft: false }
+
+/** How big the flames and light of `fire` are against the Lab's at `radius`: 1 for a blast's fire, in proportion to the radius for a lasting fire smaller than the full one. */
+export function glowOf(fire: Pick<Fire, 'lasting'>, radius: number): number {
+  return fire.lasting ? Math.min(1, Math.max(0, radius) / LASTING_FIRE_FULL_RADIUS) : 1
+}
+
+/** The reach of a fire's light against the Lab's, for its `glow`. */
+export function lightReachOf(glow: number): number {
+  return LIGHT_REACH_FLOOR + (1 - LIGHT_REACH_FLOOR) * glow
+}
 
 function emitFlames(core: VfxCore, fire: Fire, radius: number, dt: number): void {
   const random = fire.rng
@@ -118,12 +150,13 @@ function emitFlames(core: VfxCore, fire: Fire, radius: number, dt: number): void
     FLAME.vx = random.between(-0.2, 0.2)
     FLAME.vy = random.between(0.6, 1.4)
     FLAME.vz = random.between(-0.2, 0.2)
-    FLAME.s1 = random.between(0.28, 0.46) * (0.8 + Math.min(radius, 3) * 0.22)
+    FLAME.s1 = random.between(0.28, 0.46) * (0.8 + Math.min(radius, 3) * 0.22) * fire.glow
     FLAME.life = random.between(0.45, 0.85)
     FLAME.h0 = random.between(1, 1.25)
     FLAME.hl = random.between(0.35, 0.6)
     FLAME.color = fire.color
     FLAME.source = fire.source
+    FLAME.soft = fire.lasting
     addPuff(core, random, FLAME)
   }
 }
@@ -145,6 +178,7 @@ function emitSmoke(core: VfxCore, fire: Fire, radius: number, dt: number): void 
     SMOKE.hl = fire.smokeHeat
     SMOKE.color = fire.color
     SMOKE.source = fire.source
+    SMOKE.soft = fire.lasting
     addPuff(core, random, SMOKE)
   }
 }
@@ -176,6 +210,7 @@ export function updateFires(core: VfxCore, dt: number): void {
       }
     }
     const radius = fire.grow ? lerp(fire.r0, fire.r, Math.min(1, fire.t / fire.grow)) : fire.r
+    fire.glow = glowOf(fire, radius)
     fire.fade = fire.t < fire.life - 1.5 ? Math.min(1, fire.t * 3) : Math.max(0, (fire.life - fire.t) / 1.5)
     if (fire.t >= fire.life) {
       pool.removeAt(index)

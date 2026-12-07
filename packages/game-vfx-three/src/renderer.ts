@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import type { ControlValue } from '@adatechnology/game-contracts'
 import { markKitOrigin } from '@adatechnology/game-contracts'
-import { colorOfChunk, createVfx, hexToLinearRgb } from '@adatechnology/game-vfx'
+import { colorOfChunk, createVfx, hexToLinearRgb, LASTING_SMOKE_OPACITY } from '@adatechnology/game-vfx'
 import type { ScreenState, VfxWorld, WorkshopEngine } from '@adatechnology/game-vfx'
 import { createChunkLayer, createGlowLayer, createPuffLayer, createSparkLayer } from './instanced'
 import type { PuffUniforms } from './instanced'
@@ -73,7 +73,10 @@ export function createVfxRenderer(THREE: ThreeLib, options: VfxRendererOptions):
     uGlowI: { value: 0 },
     uTime: { value: 0 },
   }
-  const puffs = createPuffLayer(THREE, pools.puffs, uniforms, options.puffStyle ?? 'faceted')
+  const style = options.puffStyle ?? 'faceted'
+  // the Lab's solid puffs of a blast, and the soft see-through flames and smoke of the lasting fires (`Puff.soft`) in a layer of their own
+  const puffs = createPuffLayer(THREE, pools.puffs, uniforms, style, { only: style === 'soft' ? 'all' : 'solid' })
+  const softPuffs = style === 'soft' ? null : createPuffLayer(THREE, pools.puffs, uniforms, 'soft', { only: 'soft', smokeOpacity: options.lastingSmokeOpacity ?? LASTING_SMOKE_OPACITY })
   const sparks = createSparkLayer(THREE, pools.sparks)
   const glows = createGlowLayer(THREE, pools.glows)
   const rockGeometry = new THREE.DodecahedronGeometry(0.5, 0)
@@ -83,7 +86,8 @@ export function createVfxRenderer(THREE: ThreeLib, options: VfxRendererOptions):
   const sprites = createSpriteLayer(THREE, world.sprites(), options.pointScale ?? 700)
   const lights = createLightLayer(THREE, pools.lights, options.lightScale ?? Math.PI, options.lights)
   const marks = createMarkLayer(THREE, { ground: pools.ground, ...(world.hostGroundAt ? { heightAt: world.hostGroundAt } : {}), createCanvas: options.createCanvas, rockGeometry, plateGeometry, ...options.markLimits })
-  root.add(puffs.mesh, sparks.mesh, glows.mesh, chunks.rocks, chunks.plates, shocks.group, lights.group, sprites.additive, sprites.normal, marks.group)
+  // the soft puffs go after the Lab's layers, before the marks: the order of the Lab's children is the one its goldens read
+  root.add(puffs.mesh, sparks.mesh, glows.mesh, chunks.rocks, chunks.plates, shocks.group, lights.group, sprites.additive, sprites.normal, ...(softPuffs ? [softPuffs.mesh] : []), marks.group)
   const stopMarks = world.onMarks((event) => marks.handle(event))
   const overlay = options.overlay ? createScreenOverlay(options.overlay) : undefined
   let drawCalls = 0
@@ -91,7 +95,7 @@ export function createVfxRenderer(THREE: ThreeLib, options: VfxRendererOptions):
   let workshopEngine: WorkshopEngine | undefined
   const layerOn = new Map<string, boolean>()
   const layerObjects = (): Record<string, THREE_NS.Object3D[]> => ({
-    puffs: [puffs.mesh],
+    puffs: [puffs.mesh, ...(softPuffs ? [softPuffs.mesh] : [])],
     sparks: [sparks.mesh],
     glows: [glows.mesh],
     debris: [chunks.rocks, chunks.plates],
@@ -103,7 +107,7 @@ export function createVfxRenderer(THREE: ThreeLib, options: VfxRendererOptions):
   }
   const screenNow = (): ScreenState => mergeScreens(world.screen(), world.peekWorkshop()?.screen)
   let clock = 0
-  const lastDrawn = { puffs: 0, sparks: 0, glows: 0, chunks: 0, shocks: 0, sprites: 0 }
+  const lastDrawn = { puffs: 0, softPuffs: 0, sparks: 0, glows: 0, chunks: 0, shocks: 0, sprites: 0 }
 
   function followCamera(): void {
     const position = options.camera.position
@@ -124,6 +128,7 @@ export function createVfxRenderer(THREE: ThreeLib, options: VfxRendererOptions):
 
   function syncAll(): void {
     lastDrawn.puffs = puffs.sync()
+    lastDrawn.softPuffs = softPuffs?.sync() ?? 0
     lastDrawn.sparks = sparks.sync()
     lastDrawn.glows = glows.sync()
     lastDrawn.chunks = chunks.sync()
@@ -136,7 +141,7 @@ export function createVfxRenderer(THREE: ThreeLib, options: VfxRendererOptions):
     uniforms.uGlowPos.value.set(glow.x, glow.y, glow.z)
     uniforms.uGlowCol.value.set(glow.color[0], glow.color[1], glow.color[2])
     uniforms.uGlowI.value = glow.intensity
-    drawCalls = Number(lastDrawn.puffs > 0) + Number(lastDrawn.sparks > 0) + Number(lastDrawn.glows > 0) + Number(chunks.rocks.count > 0) + Number(chunks.plates.count > 0) + Number(sprites.additive.geometry.drawRange.count > 0) + Number(sprites.normal.geometry.drawRange.count > 0) + lastDrawn.shocks * 2 + marks.count() + workshopCalls
+    drawCalls = Number(lastDrawn.puffs > 0) + Number(lastDrawn.softPuffs > 0) + Number(lastDrawn.sparks > 0) + Number(lastDrawn.glows > 0) + Number(chunks.rocks.count > 0) + Number(chunks.plates.count > 0) + Number(sprites.additive.geometry.drawRange.count > 0) + Number(sprites.normal.geometry.drawRange.count > 0) + lastDrawn.shocks * 2 + marks.count() + workshopCalls
   }
 
   return {
@@ -224,6 +229,7 @@ export function createVfxRenderer(THREE: ThreeLib, options: VfxRendererOptions):
       stopMarks()
       overlay?.dispose()
       workshopLayers?.dispose()
+      softPuffs?.dispose()
       for (const layer of [puffs, sparks, glows, chunks, shocks, lights, marks, sprites]) layer.dispose()
       rockGeometry.dispose()
       plateGeometry.dispose()

@@ -460,7 +460,7 @@ function composeAfterEffects(context: Context): void {
     for (const fire of def.residualFires) {
       addFire(core, random, {
         x: x + (fire.dx ?? 0), y: 0, z: z + (fire.dz ?? 0), r: fire.radius, life: fire.life, rate: fire.rate, smoke: fire.smoke, startRadius: fire.startRadius, grow: fire.grow,
-        color: fire.smokeColor !== undefined ? hexToLinearRgb(fire.smokeColor) : undefined,
+        color: fire.smokeColor !== undefined ? hexToLinearRgb(fire.smokeColor) : undefined, lasting: false,
       }, context.call.handle)
     }
   }
