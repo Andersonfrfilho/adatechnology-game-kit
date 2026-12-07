@@ -132,6 +132,7 @@ const restOnNose = (THREE: Three, worn: THREE_NS.Object3D, front: readonly THREE
 /** The catalogue geometry each bent piece was drawn from: the worn piece is still the item's own model, bent. */
 const DRAWN = new WeakMap<THREE_NS.BufferGeometry, THREE_NS.BufferGeometry>()
 export const drawnGeometryOf = (geometry: THREE_NS.BufferGeometry): THREE_NS.BufferGeometry => DRAWN.get(geometry) ?? geometry
+export const recordDrawnGeometry = (bent: THREE_NS.BufferGeometry, drawn: THREE_NS.BufferGeometry): void => void DRAWN.set(bent, drawnGeometryOf(drawn))
 
 /**
  * Lays every piece of the worn model `worn` (placed in the head's space: its world matrices are taken in that space) outside the head drawn by `head` (triangles in the

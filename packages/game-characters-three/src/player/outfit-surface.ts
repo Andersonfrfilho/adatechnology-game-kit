@@ -46,18 +46,32 @@ const hitsOf = (THREE: Three, ray: THREE_NS.Ray, triangles: readonly THREE_NS.Tr
 }
 
 /**
- * The distances at which a ray from `origin` along `direction` crosses the triangles, nearest first. A ray along a seam between two triangles (the pole of a turned crown,
- * the rim of a sphere) can slip between them: three rays a hair apart are cast and the count most of them agree on wins, the farthest reaching of those.
+ * The distances at which a ray from `origin` along `direction` crosses what `hitsOf` finds, nearest first. A ray along a seam between two triangles (the pole of a turned crown,
+ * the rim of a sphere) can slip between them: three rays a hair apart are cast and the count most of them agree on wins; of those, the middle one when all three reach, else the farthest reaching.
  */
-export const crossings = (THREE: Three, origin: THREE_NS.Vector3, direction: THREE_NS.Vector3, triangles: readonly THREE_NS.Triangle[]): number[] => {
+export const votedCrossings = (THREE: Three, origin: THREE_NS.Vector3, direction: THREE_NS.Vector3, hitsFor: (ray: THREE_NS.Ray) => number[]): number[] => {
   const along = direction.clone().normalize()
   const side = Math.abs(along.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)
   const first = side.clone().cross(along).normalize().multiplyScalar(SEAM_OFFSET)
   const second = first.clone().cross(along).normalize().multiplyScalar(SEAM_OFFSET)
-  const casts = [along, along.clone().add(first).normalize(), along.clone().add(second).normalize()].map((way) => hitsOf(THREE, new THREE.Ray(origin, way), triangles))
+  const casts = [along, along.clone().add(first).normalize(), along.clone().add(second).normalize()].map((way) => hitsFor(new THREE.Ray(origin, way)))
   const odd = casts.filter((hits) => hits.length % 2 === 1)
   const agreed = odd.length >= 2 ? odd : casts.filter((hits) => hits.length % 2 === 0)
+  const reaching = agreed.filter((hits) => hits.length > 0).sort((a, b) => (a.at(-1) as number) - (b.at(-1) as number))
+  // a ray that only grazes a far part (the edge of a ridge) reaches farther than the other two: the one in the middle is the surface they all meet
+  if (reaching.length === 3) return reaching[1] as number[]
   return agreed.reduce((best, hits) => ((hits.at(-1) ?? -Infinity) > (best.at(-1) ?? -Infinity) ? hits : best))
+}
+
+export const crossings = (THREE: Three, origin: THREE_NS.Vector3, direction: THREE_NS.Vector3, triangles: readonly THREE_NS.Triangle[]): number[] =>
+  votedCrossings(THREE, origin, direction, (ray) => hitsOf(THREE, ray, triangles))
+
+/** The distance of each triangle the ray crosses, nearest first (the candidates are the only ones tried). */
+export const hitsAmong = (THREE: Three, ray: THREE_NS.Ray, candidates: readonly THREE_NS.Triangle[]): number[] => {
+  const hits: number[] = []
+  const point = new THREE.Vector3()
+  for (const triangle of candidates) if (ray.intersectTriangle(triangle.a, triangle.b, triangle.c, false, point)) hits.push(point.distanceTo(ray.origin))
+  return hits.sort((a, b) => a - b)
 }
 
 /**
