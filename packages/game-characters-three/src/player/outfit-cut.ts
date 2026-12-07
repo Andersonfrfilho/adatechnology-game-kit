@@ -7,13 +7,16 @@ import type * as THREE_NS from 'three'
 type Three = typeof THREE_NS
 
 export type CutRule = {
-  /** Where a point of the surface goes (the point itself when the rule leaves it), and whether the rule reaches it at all: the step is where reached meets unreached. */
-  readonly moveOf: (point: THREE_NS.Vector3) => { readonly moved: THREE_NS.Vector3; readonly isReached: boolean }
+  /**
+   * Where a point of the surface goes (the point itself when the rule leaves it), and whether the rule reaches it at all: the step is where reached meets unreached. A point
+   * `isOnEdge` lies on the line where the rule jumps (it can fall on either side): every edge from it is a step.
+   */
+  readonly moveOf: (point: THREE_NS.Vector3) => { readonly moved: THREE_NS.Vector3; readonly isReached: boolean; readonly isOnEdge?: boolean }
   /** The edge length under which a step is left as it is (m). */
   readonly step: number
 }
 
-type Corner = { readonly point: THREE_NS.Vector3; readonly moved: THREE_NS.Vector3; readonly isReached: boolean }
+type Corner = { readonly point: THREE_NS.Vector3; readonly moved: THREE_NS.Vector3; readonly isReached: boolean; readonly isOnEdge?: boolean }
 type Triangle = readonly [Corner, Corner, Corner]
 
 /** The most times a triangle is halved: an edge of a decimetre down to under 3 mm takes five. */
@@ -33,12 +36,16 @@ export const movedAtCut = (THREE: Three, source: THREE_NS.BufferGeometry, rule: 
     return made
   }
   const pushOf = (corner: Corner): THREE_NS.Vector3 => corner.moved.clone().sub(corner.point)
-  // a step is where the surface is reached on one side only, or where the two ends are moved apart faster than an edge of that length could hold as a slope
+  const halfOf = (a: Corner, b: Corner): Corner => cornerAt(a.point.clone().lerp(b.point, 0.5))
+  // a step is where the surface is reached on one side only or touches the line the rule jumps at, or where the two ends are moved apart faster than an edge of that length could
+  // hold as a slope; and an edge the line crosses and crosses back (its middle on the other side, or moved off the line between its ends) holds a step inside it
   const isStep = (a: Corner, b: Corner): boolean => {
     const length = a.point.distanceTo(b.point)
-    return length > rule.step && (a.isReached !== b.isReached || pushOf(a).distanceTo(pushOf(b)) > SLOPE * length + rule.step)
+    if (length <= rule.step) return false
+    if (a.isReached !== b.isReached || a.isOnEdge === true || b.isOnEdge === true || pushOf(a).distanceTo(pushOf(b)) > SLOPE * length + rule.step) return true
+    const middle = halfOf(a, b)
+    return middle.isReached !== a.isReached || middle.isOnEdge === true || pushOf(middle).distanceTo(pushOf(a).add(pushOf(b)).multiplyScalar(0.5)) > rule.step
   }
-  const halfOf = (a: Corner, b: Corner): Corner => cornerAt(a.point.clone().lerp(b.point, 0.5))
 
   const positions = source.getAttribute('position')
   let triangles: Triangle[] = []

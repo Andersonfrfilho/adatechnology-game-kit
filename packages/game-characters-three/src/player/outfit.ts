@@ -56,6 +56,22 @@ type Build = { readonly part: OutfitPart; readonly parent: THREE_NS.Object3D }
 
 /** How far above the eyes a hat's rim may come down to: the brow, metres. */
 const BROW = 0.055
+/**
+ * The most hair a hat's crown is sized to hold off the bare head (m): a pressed layer round the sides, and over the top what the box of the drawn short cap stands over the skull
+ * (7.3 cm, so no crown comes down on a short head of hair). A fuller head of hair, an afro, is pressed under the crown and comes out below the rim: it does not size the hat.
+ */
+const HAT_HAIR_SIDE = 0.012
+const HAT_HAIR_TOP = 0.075
+
+/** The head as a hat is fitted to: as drawn, but holding no more hair than `HAT_HAIR_SIDE`/`HAT_HAIR_TOP` off the skin. */
+const hatBox = (head: THREE_NS.Box3, skin: THREE_NS.Box3): THREE_NS.Box3 => {
+  const box = head.clone()
+  box.min.x = Math.max(box.min.x, skin.min.x - HAT_HAIR_SIDE)
+  box.max.x = Math.min(box.max.x, skin.max.x + HAT_HAIR_SIDE)
+  box.max.y = Math.min(box.max.y, skin.max.y + HAT_HAIR_TOP)
+  return box
+}
+
 /** How far each of the face's two eyes is from the middle (the builder draws them at +-0.058). */
 const EYE_SPREAD = 0.058
 
@@ -156,13 +172,13 @@ export const createOutfit = (THREE: typeof THREE_NS, rig: RichRig, root: THREE_N
     const eye = options.faceEye ? new THREE.Vector3(...options.faceEye) : socket ? socket.position : measure.head.getCenter(new THREE.Vector3())
     if (garment.slots.includes('head')) {
       const fitOne = (piece: THREE_NS.Object3D): THREE_NS.Object3D =>
-        garment.fit === 'helmet' ? fitHelmet(THREE, piece, measure.skin, { lift: 0.012 }) : fitHat(THREE, piece, measure.head, { lift: 0.012, rim: eye.y + BROW })
-      const cover = single ? [fitOne(model)] : genericHat(THREE, measure.head, material)
+        garment.fit === 'helmet' ? fitHelmet(THREE, piece, measure.skin, { lift: 0.012 }) : fitHat(THREE, piece, hatBox(measure.head, measure.skin), { lift: 0.012, rim: eye.y + BROW })
+      const cover = single ? [fitOne(model)] : genericHat(THREE, hatBox(measure.head, measure.skin), material)
       for (const part of cover) add(id, 'head', measure.headOwner, part)
       measure.headOwner.updateWorldMatrix(true, true)
       const skin = headSurface()
       for (const part of cover) undoOnTakeOff(id, encloseHead(THREE, part, { skin, space: measure.headOwner, centre: measure.headCentre }))
-      undoOnTakeOff(id, tuckHair(THREE, { hair: measure.hair, cover, space: measure.headOwner, centre: measure.headCentre }))
+      undoOnTakeOff(id, tuckHair(THREE, { hair: measure.hair, cover, space: measure.headOwner, centre: measure.headCentre, isOpen: garment.fit !== 'helmet' }))
     }
     if (garment.slots.includes('eyes')) {
       const parts = single ? [fitGlasses(THREE, model, eye, { spread: EYE_SPREAD, frontOffset: 0.02 })] : genericGlasses(THREE, eye, material)
