@@ -55,7 +55,7 @@ const THIN_SHEET_DISHING = 0.005
 /** Viscosity (mPa·s) past which the flow out of a small hole is laminar and falls with the viscosity (Reynolds of a 9 mm jet about 10): honey and shampoo ooze, oil still runs. */
 const LAMINAR_VISCOSITY = 800
 /** Radius of the patch a round tears out of a coat that tears (cloth, paper), in calibres: a ragged hole a little wider than the round. */
-const TEAR_CALIBERS = 1.1
+export const TEAR_CALIBERS = 1.1
 /** Share of a thin tube's perimeter the holes of one stretch take before its section yields there: a plastic hinge forms and what stands above leans on it (`wearsShell`). */
 const SHELL_YIELD_SHARE = 0.5
 /** Yield of a steel whose material says none (MPa): mild steel. */

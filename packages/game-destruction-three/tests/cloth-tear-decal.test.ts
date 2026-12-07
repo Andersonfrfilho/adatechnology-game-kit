@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { MATERIALS } from '@adatechnology/game-destruction'
+import { MATERIALS, TEAR_CALIBERS } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '../src/renderer'
 import { TEAR_SIDES } from '../src/cloth-tear'
 import { FakeWorld, mat, partState } from './fake-world'
@@ -111,5 +111,41 @@ describe('a round tears the cloth cover of a cushion: a ragged tear with the foa
       expect((patch.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xb8693f)
       expect(patch.scale.x).toBeCloseTo(Math.sqrt(0.0113 / Math.PI), 6)
     }
+  })
+})
+
+describe('a round tears a cover drawn as a part of its own as it tears a cover coat', () => {
+  it('a hole in a fabric part with no coat draws the ragged tear of its own cloth, as wide as the round tears, with the round\'s hole in it', () => {
+    const scene = new THREE.Scene()
+    const world = new FakeWorld()
+    world.materials.set('fabric', FABRIC)
+    const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world: world.asWorld() })
+    world.addObject('chair', [partState('cover', 'fabric')])
+    const cover = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.4, 0.01), new THREE.MeshStandardMaterial({ color: CLOTH }))
+    const root = new THREE.Group()
+    root.add(cover)
+    scene.add(root)
+    root.updateMatrixWorld(true)
+    renderer.bind('chair', root, { parts: { cover } })
+    world.emit({ type: 'hole', object: 'chair', part: 'cover', hole: { point: [0.05, 0.02, 0.005], normal: [0, 0, 1], diameter: 0.009, through: true }, worldPoint: [0.05, 0.02, 0.005], exitPoint: [0.05, 0.02, -0.005] })
+    renderer.update(0.016)
+    const tears = cover.children.filter((c) => c.userData.tear !== undefined)
+    // entry and exit
+    expect(tears).toHaveLength(2)
+    for (const tear of tears) {
+      const data = tear.userData.tear as TearData
+      expect(Math.max(...data.radii)).toBeGreaterThanOrEqual(0.009 * TEAR_CALIBERS * 0.9)
+      expect(data.cloth).toBe(CLOTH)
+      expect(luminance(data.rim)).toBeLessThan(0.6 * luminance(CLOTH))
+    }
+    // and the round's own ragged hole over each
+    expect(cover.children.filter((c) => c.userData.tear === undefined)).toHaveLength(2)
+  })
+
+  it('a foam part with a cloth coat tears once, by the coat\'s spall, not again by the hole', () => {
+    const { world, renderer, seat } = setup()
+    world.emit({ type: 'hole', object: 'sofa', part: 'seat', hole: { point: [0.1, 0.15, 0.05], normal: [0, 1, 0], diameter: 0.009, through: false }, worldPoint: [0.1, 0.15, 0.05] })
+    renderer.update(0.016)
+    expect(seat.children.filter((c) => c.userData.tear !== undefined)).toHaveLength(0)
   })
 })
