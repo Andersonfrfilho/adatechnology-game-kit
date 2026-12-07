@@ -450,11 +450,20 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     }
     // the forearm comes to the hand from where the wrist lets it (the hand's own line, bent at most as far as a wrist bends), the elbow a forearm's length behind the wrist and the
     // shoulder, never on screen, following the elbow: the elbow the view or the pole asked for is only the side the forearm leans to
-    if (wristReachOf(wristAnglesOf(THREE, { forearm: forearmLine.subVectors(wristAt, elbowAt), hand: pose.q, side: arm.side })) > 1) {
-      alignForearmToHand(arm, pose)
+    const aligned = wristReachOf(wristAnglesOf(THREE, { forearm: forearmLine.subVectors(wristAt, elbowAt), hand: pose.q, side: arm.side })) > 1
+    if (aligned) alignForearmToHand(arm, pose)
+    if (aligned || inView) {
+      keepShoulderOnBody(arm.sign)
       solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, towards.copy(elbowAt).sub(shoulder).add(elbowAt).sub(wristAt), bone)
-    } else if (inView) solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, towards.copy(elbowAt).sub(shoulder).add(elbowAt).sub(wristAt), bone)
+    }
     finishArm(arm, pose, scale)
+  }
+
+  /** Keeps the drawn shoulder within `reachShift` of the body's: an elbow placed for a hand far out (a table, the ground) never drags the shoulder off the body, the hand stops short instead. */
+  const keepShoulderOnBody = (sign: 1 | -1): void => {
+    shoulderOf(sign, bodyShoulder).add(bobOffset)
+    const away = shoulder.distanceTo(bodyShoulder)
+    if (away > rig.reachShift) shoulder.sub(bodyShoulder).multiplyScalar(rig.reachShift / away).add(bodyShoulder)
   }
 
   /** Puts `elbowAt` a forearm behind the wrist on the nearest line the wrist allows, and `shoulder` an upper arm from it toward the body's shoulder, the elbow folding no more than an elbow does. */
