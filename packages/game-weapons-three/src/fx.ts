@@ -86,6 +86,7 @@ const createHandFx = (handOptions: WeaponFxOptions, layers: FxLayers, hand: Tool
     ...(options.physics ? { physics: options.physics } : {}),
     ...(options.contact ? { contact: options.contact } : {}),
     ...(options.bodyHold ? { bodyHold: options.bodyHold } : {}),
+    ...(options.aimTarget ? { aimTarget: options.aimTarget } : {}),
     ...(options.bodySlot ? { bodySlot: options.bodySlot } : {}),
     ...(options.firstPerson ? { firstPerson: options.firstPerson } : {}),
     ...(options.viewmodelFov ? { viewmodelFov: options.viewmodelFov } : {}),
