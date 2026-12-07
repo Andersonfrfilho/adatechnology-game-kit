@@ -5,14 +5,18 @@
  */
 import type * as THREE_NS from 'three'
 
-import { crossings, smoothNormals, subdivided, trianglesIn } from './outfit-surface'
+import { movedAtCut } from './outfit-cut'
+import { radialCrossings } from './outfit-radial'
+import { smoothNormals, subdivided, trianglesIn } from './outfit-surface'
 
 type Three = typeof THREE_NS
 
 /** How far under the covering's outer surface the pressed hair stays (m): inside the shell, never on its face. */
 export const TUCK_CLEARANCE = 0.004
-/** The longest edge of pressed hair (m): where the hair passes under the rim, the step between pressed and free hair is no longer than this. */
+/** The longest edge of the hair away from the covering's edge (m). */
 const HAIR_STEP = 0.03
+/** The longest edge across the step where the hair passes from under the covering to its drawn place (m): the cut is as fine as this. */
+const CUT_STEP = 0.003
 
 export type TuckTarget = {
   /** The hair meshes, children of `space`. */
@@ -24,39 +28,45 @@ export type TuckTarget = {
   readonly centre: THREE_NS.Vector3
 }
 
+/** How far the rays that find the covering's outer face lean off the one through the hair point (radians): a point on the very edge of the covering is on it. */
+const EDGE_LEAN = 1e-3
+
+/** How far from the middle of the head the covering's outer face is along `direction`: along the ray itself, or when that misses, along the nearest-reaching of four leaning off it. */
+const outerAlong = (THREE: Three, shell: (direction: THREE_NS.Vector3) => number[], direction: THREE_NS.Vector3): number | undefined => {
+  const along = direction.clone().normalize()
+  const straight = shell(along).at(-1)
+  if (straight !== undefined) return straight
+  const side = Math.abs(along.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)
+  const first = side.clone().cross(along).normalize().multiplyScalar(EDGE_LEAN)
+  const second = first.clone().cross(along).normalize().multiplyScalar(EDGE_LEAN)
+  const leans = [along.clone().add(first), along.clone().sub(first), along.clone().add(second), along.clone().sub(second)]
+  const reaches = leans.flatMap((lean) => shell(lean).slice(-1))
+  return reaches.length > 0 ? Math.min(...reaches) : undefined
+}
+
 /** Presses the hair under the covering; answers what puts the hair back as drawn (when the covering comes off). */
 export const tuckHair = (THREE: Three, target: TuckTarget): (() => void) => {
-  const shell = target.cover.flatMap((piece) => trianglesIn(THREE, piece, target.space))
+  const shell = radialCrossings(THREE, target.centre, target.cover.flatMap((piece) => trianglesIn(THREE, piece, target.space)))
   const restores: (() => void)[] = []
   for (const mesh of target.hair) {
     const drawn = mesh.geometry
-    // the hair's own scale applies to its vertices: the step is taken in the head's metres
-    const pressed = subdivided(THREE, drawn, HAIR_STEP / Math.max(mesh.scale.x, mesh.scale.y, mesh.scale.z))
-    const positions = pressed.getAttribute('position')
+    // the hair's own scale applies to its vertices: the steps are taken in the head's metres
+    const scale = Math.max(mesh.scale.x, mesh.scale.y, mesh.scale.z)
+    const split = subdivided(THREE, drawn, HAIR_STEP / scale)
     const toMesh = mesh.matrix.clone().invert()
-    let moved = false
-    // the corners of neighbouring triangles are the same point: pressed once
-    const known = new Map<string, THREE_NS.Vector3 | null>()
-    const press = (point: THREE_NS.Vector3): THREE_NS.Vector3 | null => {
-      const out = point.clone().sub(target.centre)
-      const outer = crossings(THREE, target.centre, out, shell).at(-1)
-      if (outer === undefined || out.length() <= outer - TUCK_CLEARANCE) return null
-      return target.centre.clone().addScaledVector(out.normalize(), Math.max(0, outer - TUCK_CLEARANCE)).applyMatrix4(toMesh)
+    const press = (point: THREE_NS.Vector3): { readonly moved: THREE_NS.Vector3; readonly isReached: boolean } => {
+      const out = point.clone().applyMatrix4(mesh.matrix).sub(target.centre)
+      const outer = outerAlong(THREE, shell, out)
+      if (outer === undefined) return { moved: point, isReached: false }
+      if (out.length() <= outer - TUCK_CLEARANCE) return { moved: point, isReached: true }
+      return { moved: target.centre.clone().addScaledVector(out.normalize(), Math.max(0, outer - TUCK_CLEARANCE)).applyMatrix4(toMesh), isReached: true }
     }
-    for (let index = 0; index < positions.count; index++) {
-      const point = new THREE.Vector3().fromBufferAttribute(positions, index).applyMatrix4(mesh.matrix)
-      const key = `${point.x.toFixed(6)},${point.y.toFixed(6)},${point.z.toFixed(6)}`
-      if (!known.has(key)) known.set(key, press(point))
-      const inside = known.get(key)
-      if (!inside) continue
-      positions.setXYZ(index, inside.x, inside.y, inside.z)
-      moved = true
-    }
-    if (!moved) {
+    const { geometry: pressed, isMoved } = movedAtCut(THREE, split, { moveOf: press, step: CUT_STEP / scale })
+    split.dispose()
+    if (!isMoved) {
       pressed.dispose()
       continue
     }
-    positions.needsUpdate = true
     smoothNormals(THREE, pressed)
     pressed.computeBoundingBox()
     pressed.computeBoundingSphere()
