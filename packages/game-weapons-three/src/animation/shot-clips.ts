@@ -1,7 +1,7 @@
 import type { AnimationClipSpec } from '@adatechnology/game-contracts'
 import { ROOT, composeClip, cue, move, turn } from './clip-builder'
 import type { Tween } from './clip-builder'
-import { BLOWBACK, REVOLVING, blowbackPart, kickOf, strokeOf } from './context'
+import { BLOWBACK, REVOLVING, blowbackPart, kickOf, lockedSlideOf, strokeOf } from './context'
 import type { ClipContext } from './context'
 
 // how far the slide stays back for each fault, as a fraction of its travel: the page's `k` (stovepipe .35, double feed .6)
@@ -47,7 +47,9 @@ function shotClip(id: string, context: ClipContext, locked: boolean, cocked = fa
     const travel = strokeOf(parts)
     if (parts[part]) {
       tweens.push(move(part, 'x', 0, BLOWBACK_STROKE.back, 0, travel))
-      if (!locked) tweens.push(move(part, 'x', BLOWBACK_STROKE.back, BLOWBACK_STROKE.return, travel, 0))
+      // after the last round the slide comes forward only onto the slide stop, which holds it open
+      const rest = locked ? lockedSlideOf(parts) : 0
+      tweens.push(move(part, 'x', BLOWBACK_STROKE.back, locked ? BLOWBACK_STROKE.return * (1 - rest / travel) : BLOWBACK_STROKE.return, travel, rest))
     }
     // the ejector throws the case out as the slide reaches the back of its stroke, the port wide open
     events.push(cue(BLOWBACK_STROKE.back, 'eject_casing'))

@@ -4,7 +4,7 @@ import { sampleClip } from '@adatechnology/game-contracts'
 import { createArsenal } from '@adatechnology/game-weapons'
 import { buildToolClips } from '../src/animation/clip-set'
 import { PISTOL_RELOAD } from '../src/animation/reload-clips'
-import { strokeOf } from '../src/animation/context'
+import { lockedSlideOf, strokeOf } from '../src/animation/context'
 import { CYLINDER_RATE, cylinderAngleOf, drawRevolver, revolverView } from '../src/fx/revolver-cylinder'
 import { feedSourceOf } from '../src/fx/reload-feed'
 import { placeInView } from '../src/fx/view-hold'
@@ -36,21 +36,35 @@ describe('the catalogue has handguns to check', () => {
 })
 
 describe('pistol reload', () => {
-  it('every pistol with a slide racks it on a reload from empty: locked back through the swap, then let go forward, with the sound of it', () => {
+  it('every pistol with a slide racks it on a reload from empty: on the slide stop through the swap, pulled off it to the back of the stroke, then let go forward, with the sound of it', () => {
     const problems: string[] = []
     for (const def of pistols) {
       const { model, clips } = clipsOf(def.id)
       const clip = clips.reload_empty
       if (!model.parts.slide || !clip) continue
       const travel = strokeOf(model.parts)
+      const locked = lockedSlideOf(model.parts)
       const at = (time: number) => sampleClip(clip, 'slide', time).position?.[0] ?? 0
-      if (Math.abs(at(0.3) - travel) > 1e-6) problems.push(`${def.id}: the slide is not back while the magazine is changed (${at(0.3)})`)
+      const { rackAt, pull, release } = PISTOL_RELOAD
+      if (!(locked > travel + 1e-4 && locked < -1e-4)) problems.push(`${def.id}: the slide stop does not hold the slide short of the rear of its stroke (${locked} of ${travel})`)
+      if (Math.abs(at(0.3) - locked) > 1e-6) problems.push(`${def.id}: the slide is not on the slide stop while the magazine is changed (${at(0.3)})`)
+      if (Math.abs(at(rackAt + pull) - travel) > 1e-6) problems.push(`${def.id}: the rack does not pull the slide to the back of its stroke (${at(rackAt + pull)} of ${travel})`)
+      if (!(at(rackAt + pull / 2) < locked - 1e-5)) problems.push(`${def.id}: the slide does not go back while the hand pulls it (${at(rackAt + pull / 2)})`)
       if (Math.abs(at(clip.duration) - 0) > 1e-6) problems.push(`${def.id}: the slide ends the reload at ${at(clip.duration)}, not forward`)
-      const middle = at(PISTOL_RELOAD.rackAt + PISTOL_RELOAD.release / 2)
-      if (!(middle > travel + 1e-6 && middle < -1e-6)) problems.push(`${def.id}: the slide is not moving at the rack (${middle})`)
+      const middle = at(rackAt + pull + release / 2)
+      if (!(middle > travel + 1e-6 && middle < -1e-6)) problems.push(`${def.id}: the slide is not running home after the rack (${middle})`)
       if (!clip.events?.some((event) => event.type === 'sound' && event.data?.id === 'slide_release')) problems.push(`${def.id}: no slide sound`)
     }
     expect(problems).toEqual([])
+  })
+
+  it('the last round leaves the slide on the slide stop, where a pistol picked up empty has it', () => {
+    for (const def of pistols) {
+      const { model, clips } = clipsOf(def.id)
+      const last = clips.shot_last
+      if (!model.parts.slide || !last) continue
+      expect(sampleClip(last, 'slide', last.duration).position?.[0], def.id).toBeCloseTo(lockedSlideOf(model.parts), 6)
+    }
   })
 
   it('a tactical reload does not touch the slide', () => {
