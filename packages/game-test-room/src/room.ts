@@ -20,8 +20,8 @@ import { createLeafLocks } from './leaf-locks'
 import { KICK_MASS, STEP_UP } from './walk-limits'
 import { openingProgress } from './opening-progress'
 import { createEyePlacement } from './eye-placement'
-import { WATER_ENTRY_SPEED, WATER_SPLASH_SOUND, WAVE_GRIP, WAVE_WAKE, waterEntryAlong } from './water-entry'
-import type { WaterEntry } from './water-entry'
+import { WATER_ENTRY_SPEED, WATER_SPLASH_SOUND, WAVE_GRIP, WAVE_WAKE, waterEntryAlong, type WaterEntry } from './water-entry'
+import { setDownRotation } from './set-down'
 import { createRoomHandWork, GESTURE_STEP_GAP } from './hand-work'
 import { partInspectOf } from './part-inspect'
 import type { Detonation, MountKind, Shot, TriggerResult, Use, WeaponState } from '@adatechnology/game-weapons'
@@ -2800,9 +2800,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const placeHeldAt = (point: Vec3): boolean => {
     if (!heldPiece) return false
     heldVel.fill(0)
-    heldPiece.root.position.set(point[0], point[1], point[2])
-    const q = heldPiece.root.quaternion
-    world.setTransform(heldPiece.objectId, point, [q.x, q.y, q.z, q.w])
+    const q = setDownRotation(heldPiece.root.quaternion.toArray() as Quat)
+    heldPiece.root.position.set(point[0], point[1], point[2]); heldPiece.root.quaternion.fromArray(q)
+    world.setTransform(heldPiece.objectId, point, q)
     releaseHeld()
     return true
   }
