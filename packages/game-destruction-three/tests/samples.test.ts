@@ -33,7 +33,9 @@ describe('recorded blasts and fire', () => {
     for (const id of loops) {
       const fire = samples.get(id)!
       expect(fire.loop, id).toBeTruthy()
-      expect(fire.close.length, id).toBeGreaterThanOrEqual(3)
+      // the wood fire keeps only its rumble take: the owner struck the two hissing ones (game-audio tests/fire-loop-takes.test.ts)
+      if (id === 'fire_loop') expect(fire.close.map((take) => take.url), id).toEqual(['explosoes-fogo/fire_loop_01.ogg'])
+      else expect(fire.close.length, id).toBeGreaterThanOrEqual(3)
     }
     // a smoke canister hisses for a minute over two takes of gas, chained the same way
     expect(samples.get('smoke_grenade_hiss')!.loop).toBeTruthy()
