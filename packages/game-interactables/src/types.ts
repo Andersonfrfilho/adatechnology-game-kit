@@ -36,8 +36,10 @@ export interface Transform {
  * - `scale`: scale along `axis` from 1 to `scale` (blinds being raised, curtains bunching).
  * - `rocker`: small rotation like `hinge`, snaps (switches).
  * - `knob`: rotation like `hinge`, for stove knobs and valves.
+ * - `spin`: turns round `axis` through the pivot for as long as a device that names it runs (`DeviceSpec.turns`: a washing machine's drum, a microwave's
+ *   turntable); no hand toggles it and its t stays 0.
  */
-export type MotionKind = 'hinge' | 'slide' | 'scale' | 'rocker' | 'knob'
+export type MotionKind = 'hinge' | 'slide' | 'scale' | 'rocker' | 'knob' | 'spin'
 
 export interface Motion {
   kind: MotionKind
@@ -245,6 +247,10 @@ export interface DeviceSpec {
   fixture?: string
   /** For screens: the lit face, object-local (its centre, width and height; it faces +z), where a host draws the picture of the channel. */
   display?: { center: Vec3; w: number; h: number }
+  /** A `spin` part of the same object that turns while this device runs and is powered (a washing machine's drum), at `rpm` turns a minute. */
+  turns?: { part: string; rpm: number }
+  /** Id of the loop sound heard at the object while this device runs and is powered (`washer_wash`, `fridge_hum`); a host that does not know it stays silent. */
+  hum?: string
 }
 
 export interface FuelSourceSpec {

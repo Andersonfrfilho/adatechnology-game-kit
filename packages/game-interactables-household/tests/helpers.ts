@@ -68,3 +68,22 @@ export function bbox(points: Vec3[]): { min: Vec3; max: Vec3 } {
   }
   return { min, max }
 }
+
+/** Whether `point` lies inside the primitive: a box turned round z (`rz`, a board of a ring) or a cylinder lying along z (`rod`). */
+/** The material a primitive is drawn with (a leaf has none of its own). */
+export const materialOf = (primitive: Primitive): string | undefined => ('material' in primitive ? primitive.material : undefined)
+
+export function holds(primitive: Primitive, point: readonly [number, number, number]): boolean {
+  const [x, y, z] = point
+  if (primitive.kind === 'cylinder') {
+    if (Math.abs(primitive.rx - Math.PI / 2) > 1e-6) return false
+    return (x - primitive.x) ** 2 + (y - primitive.y) ** 2 <= primitive.r ** 2 && Math.abs(z - primitive.z) <= primitive.h / 2
+  }
+  if (primitive.kind !== 'box') return false
+  const centreY = primitive.y + primitive.h / 2
+  const cos = Math.cos(-primitive.rz)
+  const sin = Math.sin(-primitive.rz)
+  const dx = x - primitive.x
+  const dy = y - centreY
+  return Math.abs(dx * cos - dy * sin) <= primitive.w / 2 && Math.abs(dx * sin + dy * cos) <= primitive.h / 2 && Math.abs(z - primitive.z) <= primitive.d / 2
+}

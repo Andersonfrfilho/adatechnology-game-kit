@@ -2,7 +2,7 @@
 // ids of the sound list (`sons/checklist-sons.md` 5.7 and the car doors of 5.6), so a recorded take filed under the same id replaces the recipe without
 // touching the code that plays it. Every recipe draws its numbers from ranges (pitch about ±4 %, timing and level), so no two plays are the same, and
 // falls off faster than a gunshot and loses its highs with distance: a latch is a near sound.
-import type { Falloff, Layer, SoundBank, SoundRecipe } from '../recipe'
+import type { Falloff, Layer, LoopRecipe, SoundBank, SoundRecipe } from '../recipe'
 import { sceneMany as many, sceneNoise as noise, sceneTone as tone } from './scene'
 
 /** Small sounds of the hand: `vol / (1 + d² × 0.02)`, lowpass cutoffs `/ (1 + d × 0.04)`, silent below 0.004 (a latch at 10 m is a third, at 50 m gone). */
@@ -568,10 +568,38 @@ export const ITEM_FOLEY: readonly SoundRecipe[] = [
   foley('flashlight_click', click(2600, 0.3), 'the switch of a flashlight'),
 ]
 
+/** The hum of an appliance heard at it, as quiet as a latch is far: `ApplianceLoop` makes one. */
+type ApplianceLoop = { readonly id: string; readonly note: string; readonly lowpass: number; readonly highpass?: number; readonly beat?: { readonly rate: number; readonly depth: number } }
+
+/** A running appliance's loop: filtered noise, falling off as the hand's foley does; `beat` swells it at that rate (the clothes going round a drum). */
+const applianceLoop = ({ id, note, lowpass, highpass, beat }: ApplianceLoop): LoopRecipe => ({
+  id,
+  bus: 'world',
+  source: { kind: 'noise', loop: true },
+  filters: { mode: 'serial', bank: [{ type: 'lowpass', frequency: { set: lowpass }, q: 0.7 }, ...(highpass ? [{ type: 'highpass' as const, frequency: { set: highpass }, q: 0.6 }] : [])] },
+  ...(beat ? { modulators: [{ target: 'gain' as const, wave: 'sine' as const, rate: beat.rate, depth: beat.depth, base: 1 - beat.depth }] } : {}),
+  falloff: FOLEY_FALLOFF,
+  sources: [`sdk: ${note}`],
+})
+
+/**
+ * The loops of appliances while they run (`DeviceSpec.hum` of game-interactables): the motor and the water of a washing machine's wash, the tumble of its spin-dry, a
+ * microwave's magnetron and fan, a fridge's compressor, a wall air conditioner's fan and a fountain's pump. Each falls off as a latch does: a near sound.
+ */
+export const APPLIANCE_LOOPS: readonly LoopRecipe[] = [
+  applianceLoop({ id: 'washer_wash', note: 'a washing machine washing: water sloshing in the drum and the motor, swelling as the clothes go round', lowpass: 900, highpass: 90, beat: { rate: 0.8, depth: 0.45 } }),
+  applianceLoop({ id: 'dryer_tumble', note: 'a washing machine spin-drying: the dry clothes thumping round the drum over the heater fan', lowpass: 1600, highpass: 120, beat: { rate: 1, depth: 0.35 } }),
+  applianceLoop({ id: 'microwave_hum', note: 'a microwave heating: the magnetron hum and the fan', lowpass: 420, highpass: 60 }),
+  applianceLoop({ id: 'fridge_hum', note: 'a fridge compressor running: a low steady hum', lowpass: 220, highpass: 40 }),
+  applianceLoop({ id: 'ac_hum', note: 'a wall air conditioner: the fan blowing through the louvres', lowpass: 2400, highpass: 200 }),
+  applianceLoop({ id: 'pump_hum', note: 'the small pump of a fountain: a soft electric hum under the water', lowpass: 320, highpass: 50 }),
+]
+
 /** The foley bank: register it in the engine (`engine.register(FOLEY_BANK)`). */
 export const FOLEY_BANK: SoundBank = {
   id: 'foley',
   sounds: [...LEAF_FOLEY, ...ITEM_FOLEY],
+  loops: APPLIANCE_LOOPS,
 }
 
 /** What a picked-up item sounds like, by its heaviest material class. */

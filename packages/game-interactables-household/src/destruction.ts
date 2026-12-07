@@ -68,7 +68,8 @@ export const DESTRUCTION: Record<string, TypeDestruction> = {
   power_meter: { body: { material: 'plastic', joint: 'screw' }, parts: [['door', door('plastic')], ['main_breaker', mainLever]] },
   tv: { body: { material: 'plastic', joint: 'screw' }, parts: [['power', { material: 'plastic', joint: 'clip', piece: 'button' }]] },
   microwave: { body: { material: 'steel', joint: 'screw' }, parts: [['door', door('steel')], ['dial', knob]] },
-  washing_machine: { body: { material: 'steel', joint: 'screw' }, parts: [['dial', knob], ['door', door('tempered_glass')]] },
+  // the drum turns on its bearing, bolted to the tub: a part of its own
+  washing_machine: { body: { material: 'steel', joint: 'screw' }, parts: [['dial', knob], ['door', door('tempered_glass')], ['drum', { material: 'steel', joint: 'bolt', piece: 'drum' }]] },
   sofa: { body: upholstery, parts: [] },
   armchair: { body: upholstery, parts: [] },
   pouf: { body: upholstery, parts: [] },

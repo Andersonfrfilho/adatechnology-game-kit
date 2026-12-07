@@ -25,6 +25,8 @@ export function createFixtureStreams(kit) {
   /** @type {Controlled[]} the pieces with controls: their drawing follows their state, and their fires and smoke are drawn with the water */
   let controlled = []
   let serial = 0
+  /** @type {import('@adatechnology/game-contracts').AudioSink | null} the host's sound, while attached: what the running devices hum through */
+  let audio = null
 
   /**
    * How far a handle part has moved from where it was built, 0 to 1 of its motion.
@@ -79,6 +81,11 @@ export function createFixtureStreams(kit) {
       controlled = controlled.filter((c) => c.group !== group)
     },
 
+    /** The host's sound while attached (the hum of a running device), else null. */
+    audio() {
+      return audio
+    },
+
     /**
      * Draws the running water every frame, in the host's scene.
      * @param {ModuleHost} host
@@ -87,6 +94,7 @@ export function createFixtureStreams(kit) {
     attach(host) {
       const THREE = /** @type {ThreeLib} */ (host.THREE)
       const scene = /** @type {import('three').Object3D} */ (host.scene)
+      audio = host.audio ?? null
       // steam, smoke and sparks of the fixtures go through the host's effects world (game-vfx), as every other effect of the room
       const effects = kit.createEffects(THREE, { scene, camera: /** @type {import('three').PerspectiveCamera} */ (host.camera), document: globalThis.document, effects: () => host.effects })
       const p = new THREE.Vector3()
@@ -147,6 +155,7 @@ export function createFixtureStreams(kit) {
         effects.dispose()
         followed = []
         controlled = []
+        audio = null
       }
     },
   }

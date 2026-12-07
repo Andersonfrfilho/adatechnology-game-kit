@@ -37,6 +37,8 @@ export interface ObjectControlsState extends UsesState {
   readonly screens: ReadonlyArray<{ readonly device: string; readonly channel: number }>
   /** Fires and smoke of its burners, object-local (the water runs from the parts the host moves). */
   readonly emitters: readonly ActiveEmitter[]
+  /** Ids of its devices that are on and powered now (a wash running, a fridge's compressor): what turns and hums while they run. */
+  readonly running?: readonly string[]
 }
 
 export interface ObjectControls extends ItemControls {
@@ -133,7 +135,8 @@ export function createObjectControls(options: ObjectControlsOptions): ObjectCont
         .filter((d) => d.kind === 'screen' && world.power.isOn(CONTROLLED_OBJECT, d.id) && world.power.isPowered(CONTROLLED_OBJECT, d.id))
         .map((d) => ({ device: d.id, channel: world.power.channel(CONTROLLED_OBJECT, d.id) }))
       const emitters = world.emitters().filter((e) => e.object === CONTROLLED_OBJECT && e.kind !== 'water')
-      return { ...uses.state(), screens, emitters }
+      const running = (spec.devices ?? []).filter((d) => world.power.isOn(CONTROLLED_OBJECT, d.id) && world.power.isPowered(CONTROLLED_OBJECT, d.id)).map((d) => d.id)
+      return { ...uses.state(), screens, emitters, running }
     },
     serialize: () => world.serialize(),
     load: (state) => world.load(state),

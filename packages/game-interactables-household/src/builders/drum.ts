@@ -1,3 +1,4 @@
+import type { Material } from '@adatechnology/game-props3d'
 import type { Ctx } from '../ctx'
 import { shade } from '../util'
 
@@ -21,14 +22,31 @@ const PADDLE_WIDTH = 0.03
 /** Each paddle stops short of the drum's two ends, so no face of it lies in the plane of the wall's ends or the back plate's. */
 const PADDLE_END_GAP = 0.012
 
-/** A ring of boards round the z axis, each turned to face it (the middle of the ring is empty). `outerRadius` is the radius of the corners of its outside. */
-function ring(c: Ctx, drum: DrumOptions, outerRadius: number, thickness: number, z0: number, length: number, color: number): void {
-  const middle = outerRadius * Math.cos(Math.PI / STAVES) - thickness / 2
-  const width = 2 * middle * Math.tan(Math.PI / STAVES)
-  for (let k = 0; k < STAVES; k++) {
-    const angle = (2 * Math.PI * k) / STAVES
-    c.box('metal', drum.x + middle * Math.cos(angle), drum.y + middle * Math.sin(angle) - width / 2, z0 + length / 2, thickness, width, length, color, 0, 0, angle)
+/** A ring of boards round an axis along z: where it is, its outer radius (the corners of its outside), how thick and how long it is, and of how many boards. */
+export type StaveRing = {
+  readonly x: number
+  readonly y: number
+  readonly outerRadius: number
+  readonly thickness: number
+  readonly z0: number
+  readonly length: number
+  readonly color: number
+  readonly staves: number
+  readonly material?: Material
+}
+
+/** A ring of boards round the z axis, each turned to face it (the middle of the ring is empty): a drum's wall, the frame of a porthole, the gasket round it. */
+export function staveRing(c: Ctx, o: StaveRing): void {
+  const middle = o.outerRadius * Math.cos(Math.PI / o.staves) - o.thickness / 2
+  const width = 2 * middle * Math.tan(Math.PI / o.staves)
+  for (let k = 0; k < o.staves; k++) {
+    const angle = (2 * Math.PI * k) / o.staves
+    c.box(o.material ?? 'metal', o.x + middle * Math.cos(angle), o.y + middle * Math.sin(angle) - width / 2, o.z0 + o.length / 2, o.thickness, width, o.length, o.color, 0, 0, angle)
   }
+}
+
+function ring(c: Ctx, drum: DrumOptions, outerRadius: number, thickness: number, z0: number, length: number, color: number): void {
+  staveRing(c, { x: drum.x, y: drum.y, outerRadius, thickness, z0, length, color, staves: STAVES })
 }
 
 /**

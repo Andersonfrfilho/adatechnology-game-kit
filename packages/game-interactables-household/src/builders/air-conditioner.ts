@@ -31,6 +31,6 @@ export function wallAirConditioner(c: Ctx): void {
   c.part('power', [buttonX, buttonY, hd], { kind: 'rocker', axis: [1, 0, 0], angle: 0.2 }, () => {
     c.b('plain', buttonX - 0.012, buttonY - 0.012, hd, buttonX + 0.012, buttonY + 0.012, hd + 0.008, 0x3a3c40)
   }, { label: 'prompt.ac_power', at: false, noSweep: true, radius: 1.4 })
-  plugged(c, 'ac', 'appliance', WATTS, [round3(hw * 0.5), round3(y0 + h * 0.5), -hd], { part: 'power', on: c.M.on })
+  plugged(c, 'ac', 'appliance', WATTS, [round3(hw * 0.5), round3(y0 + h * 0.5), -hd], { part: 'power', on: c.M.on, hum: 'ac_hum' })
   c.interact('use_ac', [buttonX, buttonY, round3(hd + 0.03)], { do: 'toggle_device', device: 'ac' }, 'prompt.ac', 1.4)
 }

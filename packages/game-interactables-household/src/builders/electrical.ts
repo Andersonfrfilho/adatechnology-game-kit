@@ -1,6 +1,6 @@
 import type { Vec3 } from '@adatechnology/game-interactables'
 import type { Ctx } from '../ctx'
-import { laundryDrum } from './drum'
+import { laundryDrum, staveRing } from './drum'
 import { HANDLE, hingedDoor, plugged, shell } from '../parts'
 import { round3, shade } from '../util'
 
@@ -254,34 +254,75 @@ export function microwave(c: Ctx): void {
     c.rod('plain', 'z', hw - 0.07, y0 + 0.07, zf + 0.008, 0.016, 0.016, 0x3a3c40)
     c.b('plain', hw - 0.073, y0 + 0.075, zf + 0.012, hw - 0.067, y0 + 0.085, zf + 0.018, 0xe8e8e8)
   }, { label: 'prompt.microwave_dial', at: false, noSweep: true })
-  plugged(c, 'microwave', 'appliance', 1200, [hw * 0.5, y0 + 0.08, -hd], { part: 'dial', on: c.M.on })
+  plugged(c, 'microwave', 'appliance', 1200, [hw * 0.5, y0 + 0.08, -hd], { part: 'dial', on: c.M.on, hum: 'microwave_hum' })
   c.interact('use_microwave', [hw - 0.07, y0 + 0.07, zf + 0.03], { do: 'toggle_device', device: 'microwave' }, 'prompt.microwave', 1.2)
 }
 
 /** Seconds a wash and a spin-dry run (shortened from the real hour, so a player sees one end). */
 const WASH_SECONDS = 90
 const DRY_SECONDS = 60
+/** Turns a minute of the drum: tumbling the wash (45 to 55 on a real machine) and the spin-dry's tumble with the heater on. */
+const WASH_RPM = 50
+const DRY_RPM = 60
+/** Drawn thickness of the cabinet's sheet steel (a real one is 0.6 to 0.8 mm): the cabinet is a box of sheets with the drum inside, not a block. */
+const SHEET = 0.002
+/** Bands the front sheet is cut in round the porthole: each stops at the circle's chord, the bezel over the front covers the steps they leave. */
+const OPENING_BANDS = 24
+/** Boards of the round frames (bezel, gasket, door ring). */
+const ROUND_STAVES = 24
 
+/** The washer's porthole, front view: its centre, the opening in the front sheet, the rubber gasket from that opening back to the drum, the bezel over the cut. */
+type Porthole = { readonly cy: number; readonly opening: number; readonly zf: number }
+
+/**
+ * The front sheet with the round opening of the porthole: full plates above and below it, and between them bands that each stop where the circle crosses their nearer
+ * edge, so no band reaches into the opening (the bezel covers the steps between the bands and the circle).
+ */
+function portholeFront(c: Ctx, p: Porthole, x0: number, x1: number, y0: number, y1: number, color: number): void {
+  const { cy, opening, zf } = p
+  c.b('plain', x0, cy + opening, zf - SHEET, x1, y1, zf, color)
+  c.b('plain', x0, y0, zf - SHEET, x1, cy - opening, zf, color)
+  const band = (2 * opening) / OPENING_BANDS
+  for (let k = 0; k < OPENING_BANDS; k++) {
+    const lo = cy - opening + k * band
+    const hi = lo + band
+    const near = Math.min(Math.abs(lo - cy), Math.abs(hi - cy))
+    const half = Math.sqrt(Math.max(0, opening * opening - near * near))
+    c.b('plain', x0, lo, zf - SHEET, -half, hi, zf, color)
+    c.b('plain', half, lo, zf - SHEET, x1, hi, zf, color)
+  }
+}
+
+/**
+ * Front-loading washing machine: a cabinet of sheet steel (sides, back, top, bottom pan and a front with a round opening) round a drum that turns while a program runs,
+ * a rubber gasket from the opening back to the drum's mouth, a bezel over the cut, and a door with depth: a thick ring with a glass bowl set into it that reaches back into
+ * the drum.
+ */
 export function washingMachine(c: Ctx): void {
   const { hw, hd, h } = c
   const body = c.main(0xf0f2f3)
   const zf = hd - HANDLE
   const cy = 0.4
   const R = 0.2
-  // cabinet: sides, top, back, plinth; the front is four plates around the square porthole opening
-  c.b('plain', -hw, 0.03, -hd, -hw + 0.02, h, zf, body)
-  c.b('plain', hw - 0.02, 0.03, -hd, hw, h, zf, body)
-  c.b('plain', -hw + 0.02, 0.03, -hd, hw - 0.02, h, -hd + 0.015, shade(body, 0.9))
-  c.b('plain', -hw + 0.02, h - 0.02, -hd + 0.015, hw - 0.02, h, zf, shade(body, 0.97))
-  c.b('plain', -hw + 0.02, 0.03, -hd + 0.015, hw - 0.02, 0.05, zf, shade(body, 0.85))
-  c.b('plain', -hw + 0.02, 0, -hd + 0.03, hw - 0.02, 0.03, zf - 0.02, 0x2c2e30)
-  const o = R + 0.03
-  c.b('plain', -hw + 0.02, cy + o, zf - 0.03, hw - 0.02, h - 0.02, zf, body) // above opening (control strip)
-  c.b('plain', -hw + 0.02, 0.05, zf - 0.03, hw - 0.02, cy - o, zf, body)
-  c.b('plain', -hw + 0.02, cy - o, zf - 0.03, -o, cy + o, zf, body)
-  c.b('plain', o, cy - o, zf - 0.03, hw - 0.02, cy + o, zf, body)
-  // drum seen through the opening
-  laundryDrum(c, { x: 0, y: cy, frontZ: zf - 0.025, radius: R, depth: 0.48, color: 0xb4b8bc })
+  const base = 0.03
+  const fascia = h - 0.13
+  // the porthole: the opening in the front just wider than the drum's collar, the gasket closing the gap to the drum's mouth behind it
+  const p: Porthole = { cy, opening: R + 0.03, zf }
+  const drumFront = zf - 0.025
+  // feet, and the cabinet: a bottom pan, the two sides, the back, the top, and the front with its opening under the control fascia
+  for (const [fx, fz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) c.cyl('plain', fx * (hw - 0.05), 0, fz * (hd - 0.06) - (fz > 0 ? HANDLE : 0), 0.02, base, 0x2c2e30, 'cyl6')
+  c.b('plain', -hw + SHEET, base, -hd + SHEET, hw - SHEET, base + SHEET, zf - SHEET, shade(body, 0.85))
+  c.b('plain', -hw, base, -hd, -hw + SHEET, h, zf, body)
+  c.b('plain', hw - SHEET, base, -hd, hw, h, zf, body)
+  c.b('plain', -hw + SHEET, base, -hd, hw - SHEET, h - SHEET, -hd + SHEET, shade(body, 0.9))
+  c.b('plain', -hw + SHEET, h - SHEET, -hd, hw - SHEET, h, zf, shade(body, 0.97))
+  portholeFront(c, p, -hw + SHEET, hw - SHEET, base, fascia, body)
+  c.b('plain', -hw + SHEET, fascia, zf - 0.003, hw - SHEET, h - SHEET, zf, shade(body, 0.95)) // control fascia
+  // the bezel over the cut, 3 mm proud of the front, and the rubber gasket from the opening back to just before the drum's collar (it stands, the drum turns)
+  staveRing(c, { x: 0, y: cy, outerRadius: p.opening + 0.028, thickness: 0.034, z0: zf, length: 0.003, color: 0xd6d9db, staves: ROUND_STAVES, material: 'plain' })
+  staveRing(c, { x: 0, y: cy, outerRadius: p.opening + 0.004, thickness: 0.032, z0: drumFront + 0.001, length: zf - SHEET - drumFront - 0.0015, color: 0x3a3d40, staves: ROUND_STAVES, material: 'plain' })
+  // the drum turns round its axis while a program runs (`DeviceSpec.turns`)
+  c.part('drum', [0, cy, drumFront], { kind: 'spin', axis: [0, 0, 1] }, () => laundryDrum(c, { x: 0, y: cy, frontZ: drumFront, radius: R, depth: 0.48, color: 0xb4b8bc }), { at: false, noSweep: true })
   // control strip: soap drawer, display and dial
   c.b('plain', -hw + 0.04, h - 0.1, zf, -hw + 0.18, h - 0.04, zf + 0.004, 0xdcdfe0)
   c.b('plain', hw - 0.2, h - 0.085, zf, hw - 0.12, h - 0.055, zf + 0.004, 0x0c1a10)
@@ -289,32 +330,52 @@ export function washingMachine(c: Ctx): void {
     c.rod('plain', 'z', 0.04, h - 0.07, zf + 0.008, 0.026, 0.016, 0x3a3c40)
     c.b('plain', 0.037, h - 0.05, zf + 0.012, 0.043, h - 0.035, zf + 0.018, 0xe8e8e8)
   }, { label: 'prompt.washing_dial', at: false, noSweep: true })
-  // round door hinged on the left side of the porthole
-  const dz = zf + 0.004
-  c.part(
-    'door', [-R - 0.03, cy, dz], { kind: 'hinge', axis: [0, 1, 0], angle: -1.7 },
-    () => {
-      // door 36 mm, ring 3 mm proud of it, glass 1.5 mm in front of the ring, latch 3 mm proud; nothing past the old glass front (CLAUDE.md §13)
-      c.rod('plain', 'z', 0, cy, dz + 0.018, R + 0.03, 0.036, 0xe2e5e6)
-      c.rod('plain', 'z', 0, cy, dz + 0.0375, R - 0.02, 0.003, 0x8a8e92)
-      c.rod('glass', 'z', 0, cy, dz + 0.042, R - 0.035, 0.003, 0x7e98a4)
-      c.b('plain', R - 0.0, cy - 0.04, dz + 0.02, R + 0.045, cy + 0.04, dz + 0.039, 0xcdd0d2) // latch
-    },
-    { label: 'prompt.washing_door', at: [0, cy, dz + 0.06], radius: 1.3 },
-  )
+  washerDoor(c, p)
   // water inlet at the back: the hose draws 12 l/min while a cycle runs (the device drives the fixture)
   c.add('fixtures', { id: 'inlet', kind: 'hose', outlet: [round3(-hw * 0.6), 0.2, -hd], dir: [0, 0, -1], flow: 12 })
-  plugged(c, 'washer', 'appliance', 500, [hw * 0.5, 0.15, -hd], { part: 'dial', on: c.M.on, fixture: 'inlet' })
-  // the dryer's heater on the washer's plug and cord: a spin-dry heats and draws no water
-  c.add('devices', { id: 'dryer', kind: 'heater', watts: 2000, socket: 'auto', plug: [hw * 0.5, 0.15, -hd] })
+  plugged(c, 'washer', 'appliance', 500, [hw * 0.5, 0.15, -hd], { part: 'dial', on: c.M.on, fixture: 'inlet', turns: { part: 'drum', rpm: WASH_RPM }, hum: 'washer_wash' })
+  // the dryer's heater on the washer's plug and cord: a spin-dry heats, tumbles the drum and draws no water
+  c.add('devices', { id: 'dryer', kind: 'heater', watts: 2000, socket: 'auto', plug: [hw * 0.5, 0.15, -hd], part: 'dial', turns: { part: 'drum', rpm: DRY_RPM }, hum: 'dryer_tumble' })
   c.interact('use_washer', [0.04, h - 0.07, zf + 0.03], { do: 'toggle_device', device: 'washer' }, 'prompt.washing_machine', 1.2)
   // the drum takes what the hand holds through the open door; a program runs with the door shut
   const drumZ = zf - 0.26
   const inner = R - 0.02
-  c.container({ id: 'drum', access: 'door', from: [-inner, cy - inner, drumZ - 0.22], to: [inner, cy + inner, drumZ + 0.22], slots: [{ pos: [0, round3(cy - inner), round3(drumZ)], max: [round3(inner * 1.4), round3(inner * 1.4), 0.4] }] })
+  c.container({ id: 'drum', access: 'door', from: [-inner, cy - inner, drumZ - 0.22], to: [inner, cy + inner, drumZ + 0.22], slots: [{ pos: [0, round3(cy - inner), round3(drumZ)], max: [round3(inner * 1.4), round3(inner * 1.4), 0.4], part: 'drum' }] })
   c.add('uses', { id: 'wash', do: 'program', device: 'washer', seconds: WASH_SECONDS, label: 'program.wash', access: 'door' })
   c.add('uses', { id: 'dry', do: 'program', device: 'dryer', seconds: DRY_SECONDS, label: 'program.dry', access: 'door' })
   c.add('uses', { id: 'load', do: 'put_in', container: 'drum', label: 'use.put_in' })
+}
+
+/** Glass of the porthole's bowl, front to back: radius, and how far behind the door's back its back face is (the bowl reaches into the drum's mouth). */
+const BOWL_STEPS: ReadonlyArray<readonly [number, number]> = [[0.178, -0.004], [0.158, 0.026], [0.132, 0.05]]
+
+/**
+ * The round door, hinged on the left of the bezel: a ring 42 mm deep with a chrome trim on its face, and a glass bowl set into it: a flange inside the ring, 6 mm behind
+ * its face, then steps that narrow as they reach back past the door into the drum (each starts inside the one before it, so no two faces share a plane).
+ */
+function washerDoor(c: Ctx, p: Porthole): void {
+  const { cy, opening, zf } = p
+  const radius = opening + 0.03
+  const back = zf + 0.004
+  const depth = 0.042
+  const front = back + depth
+  c.part(
+    'door', [-radius, cy, back], { kind: 'hinge', axis: [0, 1, 0], angle: -1.7 },
+    () => {
+      staveRing(c, { x: 0, y: cy, outerRadius: radius, thickness: 0.052, z0: back, length: depth, color: 0xe2e5e6, staves: ROUND_STAVES, material: 'plain' })
+      staveRing(c, { x: 0, y: cy, outerRadius: radius - 0.01, thickness: 0.016, z0: front, length: 0.003, color: 0x9a9ea2, staves: ROUND_STAVES, material: 'metal' })
+      c.rod('glass', 'z', 0, cy, front - 0.006 - 0.006, radius - 0.048, 0.012, 0x7e98a4)
+      let behind = front - 0.012 + 0.004
+      for (const [r, z] of BOWL_STEPS) {
+        const backFace = back - z
+        c.rod('glass', 'z', 0, cy, (behind + backFace) / 2, r, behind - backFace, 0x7e98a4)
+        behind = backFace + 0.004
+      }
+      c.b('plain', radius - 0.012, cy - 0.045, back + 0.004, radius + 0.022, cy + 0.045, front - 0.004, 0xcdd0d2) // handle
+      c.b('plain', -radius - 0.004, cy - 0.06, back + 0.002, -radius + 0.03, cy + 0.06, back + 0.02, 0xbfc3c6) // hinge block, 2 mm off the ring's back
+    },
+    { label: 'prompt.washing_door', at: [0, cy, front + 0.02], radius: 1.3 },
+  )
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------

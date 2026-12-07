@@ -108,7 +108,7 @@ interface AnimationsParams {
 
 /** Open/close every door together, on/off every knob together, and each part on its own when there are few. */
 export function buildAnimations({ spec, ids, present }: AnimationsParams): AssembledClip[] {
-  const movers = (spec.parts ?? []).filter((p) => p.motion.kind !== 'scale' && present.has(p.id))
+  const movers = (spec.parts ?? []).filter((p) => p.motion.kind !== 'scale' && p.motion.kind !== 'spin' && present.has(p.id))
   if (movers.length === 0) return []
   const info: AnimatedPart[] = movers.map((p) => {
     const kind = p.motion.kind
