@@ -2,7 +2,8 @@
  * Varredura dos anéis de tábuas (docs/checklist-ajustes.md §5, a porta da máquina de lavar com "lascas brancas" no aro, na guarnição e na moldura): todo anel feito
  * de caixas viradas para o eixo (aro de escotilha, guarnição, moldura, tambor) é fechado por fora, sem fenda em V entre uma tábua e a vizinha. No código antigo cada
  * tábua tinha a largura da corda no meio da espessura: entre duas tábuas abria uma fenda de `espessura × tan(π/n)` na borda de fora (6,8 mm no aro da porta), que
- * mostrava o que está atrás como uma lasca clara.
+ * mostrava o que está atrás como uma lasca clara. Um anel torneado (um `lathe` deitado ao longo de z: a moldura, a borracha e o aro da máquina desde 2026-12-07) é uma
+ * superfície só, fechada por construção; ele entra na contagem dos anéis e na varredura das aberturas redondas.
  */
 import { describe, expect, it } from 'vitest'
 import type { Primitive } from '@adatechnology/game-props3d'
@@ -11,8 +12,18 @@ import { build, pack } from '../helpers'
 
 type Box = Extract<Primitive, { kind: 'box' }>
 type Ring = { readonly where: string; readonly boards: readonly Box[]; readonly center: readonly [number, number]; readonly middle: number }
+type Lathe = Extract<Primitive, { kind: 'lathe' }>
+/** A turned ring laid along z: its opening (the inside at the flats of the coarsest lathe the mesh api turns, 8 facets) and the depth it spans. */
+type TurnedRing = { readonly where: string; readonly lathe: Lathe; readonly center: readonly [number, number]; readonly inner: number; readonly z0: number; readonly z1: number }
+
+/** The flats of the coarsest lathe stand this much of its corners' radius from the axis. */
+const LATHE_FLAT = Math.cos(Math.PI / 8)
 
 const BOARDS_MIN = 8
+/** The washer's bezel, gasket, door ring and trim at least. */
+const RINGS_MIN = 4
+/** Sheets in the plane of a round opening the sweep must meet (the washer's cut front: four plates round the octagon, a plate on each corner, the fascia). */
+const SHEETS_MIN = 8
 const SAME = 0.001
 /** Boards stacked on one point (the slats of a bed) are no ring. */
 const RADIUS_MIN = 0.02
@@ -77,20 +88,33 @@ function holesOf(ring: Ring): number {
   return holes
 }
 
-/** Every ring of the catalogue, with the other primitives drawn in the same frame (the object's statics, or the part's). */
-function catalogueRings(): { ring: Ring; others: readonly Primitive[] }[] {
-  const out: { ring: Ring; others: readonly Primitive[] }[] = []
+/** Lathes laid along z whose profile never reaches the axis: turned rings. */
+function turnedRingsOf(where: string, prims: readonly Primitive[]): TurnedRing[] {
+  return prims.flatMap((p) => {
+    if (p.kind !== 'lathe' || Math.abs((p.rx ?? 0) - Math.PI / 2) > 1e-6 || (p.rz ?? 0) !== 0) return []
+    const radii = p.points.map((q) => q[0])
+    if (Math.min(...radii) <= RADIUS_MIN) return []
+    const ts = p.points.map((q) => p.z + q[1])
+    return [{ where, lathe: p, center: [p.x, p.y] as const, inner: Math.min(...radii) * LATHE_FLAT, z0: Math.min(...ts), z1: Math.max(...ts) }]
+  })
+}
+
+/** Every ring of the catalogue, of boards or turned, with the other primitives drawn in the same frame (the object's statics, or the part's). */
+function catalogue(): { boards: { ring: Ring; others: readonly Primitive[] }[]; turned: { ring: TurnedRing; others: readonly Primitive[] }[] } {
+  const boards: { ring: Ring; others: readonly Primitive[] }[] = []
+  const turned: { ring: TurnedRing; others: readonly Primitive[] }[] = []
   const add = (where: string, prims: readonly Primitive[]): void => {
     const rings = ringsOf(where, prims)
-    const boards = new Set<Primitive>(rings.flatMap((r) => r.boards))
-    for (const ring of rings) out.push({ ring, others: prims.filter((p) => !boards.has(p)) })
+    const used = new Set<Primitive>(rings.flatMap((r) => r.boards))
+    for (const ring of rings) boards.push({ ring, others: prims.filter((p) => !used.has(p)) })
+    for (const ring of turnedRingsOf(where, prims)) turned.push({ ring, others: prims.filter((p) => p !== ring.lathe) })
   }
   for (const type of pack().types) {
     const built = build(type.id)
     add(type.id, built.rec.primitives)
     for (const [id, part] of Object.entries(built.rec.parts)) add(`${type.id}/${id}`, part.primitives)
   }
-  return out
+  return { boards, turned }
 }
 
 /** The ring's declared band, seen along its axis: from the inner flats of its boards to the corners of its outer polygon. */
@@ -101,12 +125,14 @@ function bandOf(ring: Ring): { inner: number; outer: number } {
   return { inner: apothem - t, outer: apothem / Math.cos(Math.PI / n) }
 }
 
-const radiusOf = (ring: Ring, c: readonly number[]): number => Math.hypot(c[0]! - ring.center[0], c[1]! - ring.center[1])
+const radiusOf = (ring: { readonly center: readonly [number, number] }, c: readonly number[]): number => Math.hypot(c[0]! - ring.center[0], c[1]! - ring.center[1])
 
 describe('todo anel de tábuas do catálogo é fechado por fora', () => {
-  const rings = catalogueRings().map((r) => r.ring)
+  const all = catalogue()
+  const rings = all.boards.map((r) => r.ring)
   it('nenhum ponto da faixa do anel fica entre duas tábuas', () => {
-    expect(rings.length, 'anéis achados').toBeGreaterThanOrEqual(6)
+    // a turned ring has no boards to part: it counts as a ring found, closed by construction
+    expect(rings.length + all.turned.length, 'anéis achados (de tábuas e torneados)').toBeGreaterThanOrEqual(RINGS_MIN)
     const open = rings.map((ring) => ({ ring, holes: holesOf(ring) })).filter((r) => r.holes > 0)
     expect(open.map(({ ring, holes }) => `${ring.where}: anel de ${ring.boards.length} tábuas, raio ${ring.middle.toFixed(3)} m, ${holes} de ${ANGLES * RADII} pontos sem tábua`)).toEqual([])
   })
@@ -118,7 +144,7 @@ const CONTOUR = 0.001
 const SHEET_MAX = 0.005
 
 describe('nenhuma lasca sai de uma abertura redonda (aro, guarnição, moldura, recorte da chapa)', () => {
-  const found = catalogueRings()
+  const { boards: found, turned } = catalogue()
   it('todo canto de tábua fica dentro da faixa declarada do anel, a menos de 1 mm', () => {
     const out: string[] = []
     for (const { ring } of found) {
@@ -136,10 +162,14 @@ describe('nenhuma lasca sai de uma abertura redonda (aro, guarnição, moldura, 
   it('nada desenhado no plano do anel entra no vão dele (a chapa recortada para no contorno)', () => {
     const out: string[] = []
     let checked = 0
-    for (const { ring, others } of found) {
-      const { inner } = bandOf(ring)
-      const zs = ring.boards.flatMap((b) => cornersOf(b).map((c) => c[2]))
-      const [z0, z1] = [Math.min(...zs), Math.max(...zs)]
+    const openings = [
+      ...found.map(({ ring, others }) => {
+        const zs = ring.boards.flatMap((b) => cornersOf(b).map((c) => c[2]))
+        return { ring, others, inner: bandOf(ring).inner, z0: Math.min(...zs), z1: Math.max(...zs) }
+      }),
+      ...turned.map(({ ring, others }) => ({ ring, others, inner: ring.inner, z0: ring.z0, z1: ring.z1 })),
+    ]
+    for (const { ring, others, inner, z0, z1 } of openings) {
       for (const p of others) {
         if (p.kind !== 'box') continue
         const corners = cornersOf(p)
@@ -154,7 +184,7 @@ describe('nenhuma lasca sai de uma abertura redonda (aro, guarnição, moldura, 
         if (inside > 0 && inside < corners.length && Math.max(...radii) < inner * 4) out.push(`${ring.where}: caixa ${p.color.toString(16)} com ${inside} cantos dentro do vão (${(Math.min(...radii) * 1000).toFixed(1)} mm do centro, vão ${(inner * 1000).toFixed(1)} mm)`)
       }
     }
-    expect(checked, 'chapas no plano de um anel (a frente recortada da máquina)').toBeGreaterThanOrEqual(48)
+    expect(checked, 'chapas no plano de um anel (a frente recortada da máquina)').toBeGreaterThanOrEqual(SHEETS_MIN)
     expect([...new Set(out)]).toEqual([])
   })
 })

@@ -1,28 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Primitive } from '@adatechnology/game-props3d'
-import { build, localPrims } from './helpers'
+import { build, holds, localPrims } from './helpers'
 
 /** The clear run (m) a ray needs from the porthole into the drum: the drum is open inside, not a solid cylinder drawn behind the glass. */
 const MIN_CLEAR_RUN = 0.35
 const STEP = 0.005
-
-function holds(primitive: Primitive, point: readonly [number, number, number]): boolean {
-  const [x, y, z] = point
-  if (primitive.kind === 'cylinder') {
-    // a cylinder lying along z (`rod`): its circle is in x and y
-    if (Math.abs(primitive.rx - Math.PI / 2) > 1e-6) return false
-    return (x - primitive.x) ** 2 + (y - primitive.y) ** 2 <= primitive.r ** 2 && Math.abs(z - primitive.z) <= primitive.h / 2
-  }
-  if (primitive.kind !== 'box') return false
-  const centreY = primitive.y + primitive.h / 2
-  const cos = Math.cos(-primitive.rz)
-  const sin = Math.sin(-primitive.rz)
-  const dx = x - primitive.x
-  const dy = y - centreY
-  const localX = dx * cos - dy * sin
-  const localY = dx * sin + dy * cos
-  return Math.abs(localX) <= primitive.w / 2 && Math.abs(localY) <= primitive.h / 2 && Math.abs(z - primitive.z) <= primitive.d / 2
-}
 
 describe('the drum of a washing machine is hollow and deep', () => {
   it('a ray from the open porthole runs into the drum before it meets anything', () => {

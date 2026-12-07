@@ -69,12 +69,36 @@ export function bbox(points: Vec3[]): { min: Vec3; max: Vec3 } {
   return { min, max }
 }
 
-/** Whether `point` lies inside the primitive: a box turned round z (`rz`, a board of a ring) or a cylinder lying along z (`rod`). */
 /** The material a primitive is drawn with (a leaf has none of its own). */
 export const materialOf = (primitive: Primitive): string | undefined => ('material' in primitive ? primitive.material : undefined)
 
+/** Facets of the coarsest lathe the mesh api turns (`game` quality). */
+const LATHE_FACETS = 8
+
+/** Whether `[r, t]` lies inside a closed profile (even-odd crossings). */
+function insideProfile(points: ReadonlyArray<readonly [number, number]>, r: number, t: number): boolean {
+  let inside = false
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [ri, ti] = points[i]!
+    const [rj, tj] = points[j]!
+    if (ti > t !== tj > t && r < ri + ((rj - ri) * (t - ti)) / (tj - ti)) inside = !inside
+  }
+  return inside
+}
+
+/**
+ * Whether `point` lies inside the primitive: a box turned round z (`rz`, a board of a ring), a cylinder lying along z (`rod`) or a lathe laid along z. A lathe is drawn
+ * as a polygon of facets, whose flats stand nearer the axis than its corners: the point is held only if it is inside at every turn, at its radius taken at a corner
+ * and at a flat of the coarsest lathe.
+ */
 export function holds(primitive: Primitive, point: readonly [number, number, number]): boolean {
   const [x, y, z] = point
+  if (primitive.kind === 'lathe') {
+    if (Math.abs((primitive.rx ?? 0) - Math.PI / 2) > 1e-6 || (primitive.rz ?? 0) !== 0) return false
+    const r = Math.hypot(x - primitive.x, y - primitive.y)
+    const t = z - primitive.z
+    return insideProfile(primitive.points, r, t) && insideProfile(primitive.points, r / Math.cos(Math.PI / LATHE_FACETS), t)
+  }
   if (primitive.kind === 'cylinder') {
     if (Math.abs(primitive.rx - Math.PI / 2) > 1e-6) return false
     return (x - primitive.x) ** 2 + (y - primitive.y) ** 2 <= primitive.r ** 2 && Math.abs(z - primitive.z) <= primitive.h / 2

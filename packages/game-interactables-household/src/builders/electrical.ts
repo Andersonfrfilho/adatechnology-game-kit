@@ -1,6 +1,6 @@
 import type { Vec3 } from '@adatechnology/game-interactables'
 import type { Ctx } from '../ctx'
-import { STAGGER, laundryDrum, staveRing } from './drum'
+import { LATHE_FLAT, STAGGER, laundryDrum } from './drum'
 import { HANDLE, hingedDoor, plugged, shell } from '../parts'
 import { round3, shade } from '../util'
 
@@ -266,30 +266,31 @@ const WASH_RPM = 50
 const DRY_RPM = 60
 /** Drawn thickness of the cabinet's sheet steel (a real one is 0.6 to 0.8 mm): the cabinet is a box of sheets with the drum inside, not a block. */
 const SHEET = 0.002
-/** Bands the front sheet is cut in round the porthole: each stops at the circle's chord, the bezel over the front covers the steps they leave. */
-const OPENING_BANDS = 24
-/** Boards of the round frames (bezel, gasket, door ring). */
-const ROUND_STAVES = 24
+/** The corners of the octagon the front sheet's opening is: a square of plates round it and a plate across each corner (the bezel covers the octagon's corners). */
+const OPENING_CORNER = Math.PI / 8
+/** How far the corner plates of the front stand behind the plates round them: a sheet's thickness, so none of their faces lies in a plate's plane (CLAUDE.md §13). */
+const CORNER_BACK = SHEET
 
 /** The washer's porthole, front view: its centre, the opening in the front sheet, the rubber gasket from that opening back to the drum, the bezel over the cut. */
 type Porthole = { readonly cy: number; readonly opening: number; readonly zf: number }
 
 /**
- * The front sheet with the round opening of the porthole: full plates above and below it, and between them bands that each stop where the circle crosses their nearer
- * edge, so no band reaches into the opening (the bezel covers the steps between the bands and the circle).
+ * The front sheet with the porthole's opening, an octagon round the drum's axis whose flats stand `opening` from it: plates above and below, one each side, and a plate
+ * across each corner of the square they leave (a sheet behind them, so their faces never share the plates' planes); the bezel over the front covers the octagon's corners.
  */
 function portholeFront(c: Ctx, p: Porthole, x0: number, x1: number, y0: number, y1: number, color: number): void {
   const { cy, opening, zf } = p
   c.b('plain', x0, cy + opening, zf - SHEET, x1, y1, zf, color)
   c.b('plain', x0, y0, zf - SHEET, x1, cy - opening, zf, color)
-  const band = (2 * opening) / OPENING_BANDS
-  for (let k = 0; k < OPENING_BANDS; k++) {
-    const lo = cy - opening + k * band
-    const hi = lo + band
-    const near = Math.min(Math.abs(lo - cy), Math.abs(hi - cy))
-    const half = Math.sqrt(Math.max(0, opening * opening - near * near))
-    c.b('plain', x0, lo, zf - SHEET, -half, hi, zf, color)
-    c.b('plain', half, lo, zf - SHEET, x1, hi, zf, color)
+  c.b('plain', x0, cy - opening, zf - SHEET, -opening, cy + opening, zf, color)
+  c.b('plain', opening, cy - opening, zf - SHEET, x1, cy + opening, zf, color)
+  // a corner plate: its inner edge on the octagon's flat, as wide as that flat, as deep as the square's corner is past it
+  const width = 2 * opening * Math.tan(OPENING_CORNER)
+  const deep = opening * Math.SQRT2 - opening
+  for (let k = 0; k < 4; k++) {
+    const angle = Math.PI / 4 + (k * Math.PI) / 2
+    const middle = opening + deep / 2
+    c.box('plain', middle * Math.cos(angle), cy + middle * Math.sin(angle) - width / 2, zf - SHEET / 2 - CORNER_BACK, deep, width, SHEET, color, 0, 0, angle)
   }
 }
 
@@ -309,8 +310,8 @@ export function washingMachine(c: Ctx): void {
   // the porthole: the opening in the front just wider than the drum's collar, the gasket closing the gap to the drum's mouth behind it
   const p: Porthole = { cy, opening: R + 0.03, zf }
   const drumFront = zf - 0.025
-  // feet, and the cabinet: a bottom pan, the two sides, the back, the top, and the front with its opening under the control fascia
-  for (const [fx, fz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) c.cyl('plain', fx * (hw - 0.05), 0, fz * (hd - 0.06) - (fz > 0 ? HANDLE : 0), 0.02, base, 0x2c2e30, 'cyl6')
+  // the two skids it stands on, and the cabinet: a bottom pan, the two sides, the back, the top, and the front with its opening under the control fascia
+  for (const fx of [-1, 1]) c.b('plain', fx * (hw - 0.07), 0, -hd + 0.04, fx * (hw - 0.03), base, zf - 0.04, 0x2c2e30)
   c.b('plain', -hw + SHEET, base, -hd + SHEET, hw - SHEET, base + SHEET, zf - SHEET, shade(body, 0.85))
   c.b('plain', -hw, base, -hd, -hw + SHEET, h, zf, body)
   c.b('plain', hw - SHEET, base, -hd, hw, h, zf, body)
@@ -318,16 +319,21 @@ export function washingMachine(c: Ctx): void {
   c.b('plain', -hw + SHEET, h - SHEET, -hd, hw - SHEET, h, zf, shade(body, 0.97))
   portholeFront(c, p, -hw + SHEET, hw - SHEET, base, fascia, body)
   c.b('plain', -hw + SHEET, fascia, zf - 0.003, hw - SHEET, h - SHEET, zf, shade(body, 0.95)) // control fascia
-  // the bezel over the cut, 3 mm proud of the front, and the rubber gasket from the opening back to just before the drum's collar (it stands, the drum turns)
-  staveRing(c, { x: 0, y: cy, outerRadius: p.opening + 0.028, thickness: 0.034, z0: zf, length: 0.003, color: 0xd6d9db, staves: ROUND_STAVES, material: 'plain', stagger: { back: STAGGER, front: STAGGER } })
-  staveRing(c, { x: 0, y: cy, outerRadius: p.opening + 0.004, thickness: 0.032, z0: drumFront + 0.001, length: zf - SHEET - drumFront - 0.0015, color: 0x3a3d40, staves: ROUND_STAVES, material: 'plain', stagger: { back: STAGGER, front: -STAGGER } })
+  // the bezel over the cut: a ring that slopes from 3.5 mm proud at the opening down to the front, half a millimetre off it, its flats past the octagon's corners
+  const bezelOuter = (p.opening / Math.cos(OPENING_CORNER) + 0.003) / LATHE_FLAT
+  const bezelInner = p.opening - 0.006
+  c.lathe('plain', 0, cy, zf + 0.0005, [[bezelInner, 0], [bezelOuter, 0], [bezelInner, 0.0035], [bezelInner, 0]], 0xd6d9db, Math.PI / 2)
+  // the rubber gasket from the sheet back to just before the drum's mouth, narrowing as it goes in (it stands, the drum turns); its flats reach the bezel's inside
+  const gasketOuter = bezelInner / LATHE_FLAT + 0.001
+  const gasketBack = drumFront + 0.001
+  c.lathe('plain', 0, cy, gasketBack, [[R + 0.004, 0], [gasketOuter, 0], [gasketOuter, zf - SHEET / 2 - gasketBack], [R + 0.004, 0]], 0x3a3d40, Math.PI / 2)
   // the drum turns round its axis while a program runs (`DeviceSpec.turns`)
   c.part('drum', [0, cy, drumFront], { kind: 'spin', axis: [0, 0, 1] }, () => laundryDrum(c, { x: 0, y: cy, frontZ: drumFront, radius: R, depth: 0.48, color: 0xb4b8bc }), { at: false, noSweep: true })
   // control strip: soap drawer, display and dial
   c.b('plain', -hw + 0.04, h - 0.1, zf, -hw + 0.18, h - 0.04, zf + 0.004, 0xdcdfe0)
   c.b('plain', hw - 0.2, h - 0.085, zf, hw - 0.12, h - 0.055, zf + 0.004, 0x0c1a10)
   c.part('dial', [hw * 0.0 + 0.04, h - 0.07, zf], { kind: 'knob', axis: [0, 0, 1], angle: 3.0 }, () => {
-    c.rod('plain', 'z', 0.04, h - 0.07, zf + 0.008, 0.026, 0.016, 0x3a3c40)
+    c.rod('plain', 'z', 0.04, h - 0.07, zf + 0.008, 0.026, 0.016, 0x3a3c40, 'cyl6')
     c.b('plain', 0.037, h - 0.05, zf + 0.012, 0.043, h - 0.035, zf + 0.018, 0xe8e8e8)
   }, { label: 'prompt.washing_dial', at: false, noSweep: true })
   washerDoor(c, p)
@@ -352,9 +358,10 @@ export function washingMachine(c: Ctx): void {
  * into the ring; its inner face comes back 4 mm inside it. A look through the door crosses the glass twice, into the bowl and out of it, and sees the drum.
  */
 const BOWL_PROFILE: ReadonlyArray<readonly [number, number]> = [
-  [0, 0], [0.132, 0], [0.158, 0.024], [0.178, 0.054], [0.178, 0.069], [0.212, 0.069], [0.212, 0.081],
-  [0.174, 0.081], [0.174, 0.058], [0.154, 0.028], [0.128, 0.004], [0, 0.004],
+  [0, 0], [0.14, 0], [0.182, 0.07], [0.182, 0.077], [0.176, 0.077], [0.138, 0.004], [0, 0.004],
 ]
+/** The inside of the door's ring: 2 mm inside the bowl's rim, which is set in the ring (no gap between them, and their faces cross, never lie on one plane). */
+const RING_INNER = 0.18
 /** How far behind the door's back the bowl's deepest point is. */
 const BOWL_DEPTH = 0.05
 
@@ -372,8 +379,9 @@ function washerDoor(c: Ctx, p: Porthole): void {
   c.part(
     'door', [-radius, cy, back], { kind: 'hinge', axis: [0, 1, 0], angle: -1.7 },
     () => {
-      staveRing(c, { x: 0, y: cy, outerRadius: radius, thickness: 0.052, z0: back, length: depth, color: 0xe2e5e6, staves: ROUND_STAVES, material: 'plain', stagger: { back: STAGGER, front: -STAGGER } })
-      staveRing(c, { x: 0, y: cy, outerRadius: radius - 0.01, thickness: 0.016, z0: front, length: 0.003, color: 0x9a9ea2, staves: ROUND_STAVES, material: 'metal', stagger: { back: -STAGGER, front: STAGGER } })
+      c.lathe('plain', 0, cy, back, [[RING_INNER, 0], [radius, 0], [radius, depth], [RING_INNER, depth], [RING_INNER, 0]], 0xe2e5e6, Math.PI / 2)
+      // the chrome trim on the ring's face: a bead 3 mm proud, its foot 1 mm in the ring
+      c.lathe('plain', 0, cy, front - 0.001, [[radius - 0.026, 0], [radius - 0.01, 0], [radius - 0.018, 0.004], [radius - 0.026, 0]], 0x9a9ea2, Math.PI / 2)
       c.lathe('glass', 0, cy, back - BOWL_DEPTH, BOWL_PROFILE, 0x7e98a4, Math.PI / 2)
       c.b('plain', radius - 0.012, cy - 0.045, back + 0.004, radius + 0.022, cy + 0.045, front - 0.004, 0xcdd0d2) // handle
       c.b('plain', -radius - 0.004, cy - 0.06, back + 2 * STAGGER, -radius + 0.03, cy + 0.06, back + 0.02, 0xbfc3c6) // hinge block, 2 mm off the staggered ring's back
