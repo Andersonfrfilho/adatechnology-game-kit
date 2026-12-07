@@ -90,13 +90,39 @@ const VISOR_PAST_FACE = 0.04
 /** How much wider than the head the crown is drawn (the hair is inside it). */
 const CROWN_EASE = 0.008
 
+/** A low part (a cap's peak, a hard hat's visor) standing out past the middle of the model by more than this share of its width makes the hat's front; the largest such part decides. */
+const PEAK_OFFSET = 0.15
+
+/** The turn that brings a hat's peak (a low part standing out to one side) to +z, the way the face looks; a hat with its brim all round, or the peak already at +z, stays. */
+const peakForward = (THREE: Three, model: THREE_NS.Object3D): THREE_NS.Matrix4 => {
+  const still = new THREE.Matrix4()
+  const whole = modelBox(THREE, model, still)
+  const wide = sizeOf(THREE, whole)
+  const middle = centreOf(THREE, whole)
+  const { wrapper } = wrap(THREE, model)
+  wrapper.updateMatrixWorld(true)
+  let front: { readonly offset: THREE_NS.Vector3; readonly footprint: number } | undefined
+  wrapper.traverse((object) => {
+    const mesh = object as THREE_NS.Mesh
+    if (!mesh.isMesh) return
+    const box = new THREE.Box3().setFromObject(mesh)
+    const offset = centreOf(THREE, box).sub(middle)
+    const size = sizeOf(THREE, box)
+    if (size.y < wide.y * 0.3 && Math.hypot(offset.x, offset.z) > Math.max(wide.x, wide.z) * PEAK_OFFSET && (!front || size.x * size.z > front.footprint)) front = { offset, footprint: size.x * size.z }
+  })
+  if (!front) return still
+  return new THREE.Matrix4().makeRotationY(Math.atan2(-front.offset.x, front.offset.z))
+}
+
 /**
- * A hat stands crown up, its visor to +z. The crown (measured above the brim) is scaled to the head's width, the visor tip sits `VISOR_PAST_FACE` past the face, the rim of the
+ * A hat stands crown up, its visor turned to +z. The crown (measured above the brim) is scaled to the head's width, the visor tip sits `VISOR_PAST_FACE` past the face, the rim of the
  * brim at `rim` (the top of the brow, so nothing comes down over the eyes) and the top of the crown just over the top of the head. `head` is in the head bone's space.
  */
 export const fitHat = (THREE: Three, model: THREE_NS.Object3D, head: THREE_NS.Box3, options: { readonly lift: number; readonly rim: number }): THREE_NS.Object3D => {
-  const basis = new THREE.Matrix4()
-  const crown = sliceBox(THREE, model, basis, 0.12, 0.3)
+  const basis = peakForward(THREE, model)
+  const slice = sliceBox(THREE, model, basis, 0.12, 0.3)
+  // a low crown may have no vertex in the slice: its width is then the width of its lower half
+  const crown = slice.isEmpty() ? sliceBox(THREE, model, basis, 0, 0.6) : slice
   const across = (sizeOf(THREE, head).x + CROWN_EASE) / sizeOf(THREE, crown).x
   const tall = Math.min(across, (head.max.y + options.lift - options.rim) / sizeOf(THREE, modelBox(THREE, model, basis)).y)
   const scale = new THREE.Vector3(across, tall, across)

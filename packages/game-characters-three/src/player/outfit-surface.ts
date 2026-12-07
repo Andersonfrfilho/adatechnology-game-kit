@@ -54,7 +54,8 @@ export const votedCrossings = (THREE: Three, origin: THREE_NS.Vector3, direction
   const side = Math.abs(along.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)
   const first = side.clone().cross(along).normalize().multiplyScalar(SEAM_OFFSET)
   const second = first.clone().cross(along).normalize().multiplyScalar(SEAM_OFFSET)
-  const casts = [along, along.clone().add(first).normalize(), along.clone().add(second).normalize()].map((way) => hitsFor(new THREE.Ray(origin, way)))
+  // the two others lean both ways at once: a ray along an upright or a level seam (a lathe's own seam lies in an upright plane) is moved off it by both
+  const casts = [along, along.clone().add(first).add(second).normalize(), along.clone().add(first).sub(second).normalize()].map((way) => hitsFor(new THREE.Ray(origin, way)))
   const odd = casts.filter((hits) => hits.length % 2 === 1)
   const agreed = odd.length >= 2 ? odd : casts.filter((hits) => hits.length % 2 === 0)
   const reaching = agreed.filter((hits) => hits.length > 0).sort((a, b) => (a.at(-1) as number) - (b.at(-1) as number))
