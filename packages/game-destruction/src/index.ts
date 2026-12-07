@@ -28,6 +28,8 @@ export {
 export type { FoundationSolve, SoilSpring } from './soil'
 export { EMBEDMENT_DEFAULTS, embedmentResistance, embedmentStrength, postEmbedment } from './embedment'
 export type { EmbedmentParams } from './embedment'
+export { LODGED_RELEASE_SPEED, lodgedRelease } from './lodged-hold'
+export type { LodgedHold } from './lodged-hold'
 export { vec, quat, quatFromEuler, rotateVec, toLocal, toWorld } from './math'
 export { resolveStrings, locales } from './locale'
 export type { DestructionStrings, DestructionLocale } from './locale'
