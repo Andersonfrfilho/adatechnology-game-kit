@@ -9,6 +9,7 @@ import { barkColor } from '../geometry/wood'
 import { leaf } from '../geometry/leaf'
 import { growTree, type Branch, type GrowParams, type Tip, type TreeShape } from '../geometry/branches'
 import { catmull } from '../math'
+import type { EnterCrown, LeafMass } from './pieces'
 
 export interface StyleGroup {
   p: Vec3
@@ -30,8 +31,8 @@ export interface StyleEnv {
   bark: Vec3
   keep: number
   bloomOn: boolean
-  /** hands what is drawn next to the crown of the wood a mass of leaves sits on (see `crownPicker`) */
-  enterCrown: (center: Vec3, radius: number, squash: number) => void
+  /** given the clumps of the crown, hands what is drawn next to the crown of the wood a mass of leaves sits on (see `crownPicker`) */
+  crownsFor: (masses: readonly LeafMass[]) => EnterCrown
 }
 
 interface Anchor {
@@ -230,7 +231,7 @@ function buildAnchors(style: CrownStyle, env: StyleEnv, rng: Rng): Anchor[] {
 }
 
 /** Hanging curtain strips (willow / eucalyptus) from points along the branches. */
-function hangStrips(env: StyleEnv, rng: Rng, base: Vec3, opts: { perBranch: number; minLen: number; maxLen: number; toGround: boolean; width: number; light: Vec3 }): void {
+function hangStrips(env: StyleEnv, enterCrown: EnterCrown, rng: Rng, base: Vec3, opts: { perBranch: number; minLen: number; maxLen: number; toGround: boolean; width: number; light: Vec3 }): void {
   const { ctx, tree } = env
   const lodK = ctx.pick(1, 0.45, 0.18)
   for (const br of tree.branches) {
@@ -241,7 +242,7 @@ function hangStrips(env: StyleEnv, rng: Rng, base: Vec3, opts: { perBranch: numb
       const idx = Math.min(br.pts.length - 2, Math.floor(t * (br.pts.length - 1)))
       const u = t * (br.pts.length - 1) - idx
       const p: Vec3 = [lerp(br.pts[idx][0], br.pts[idx + 1][0], u), lerp(br.pts[idx][1], br.pts[idx + 1][1], u), lerp(br.pts[idx][2], br.pts[idx + 1][2], u)]
-      env.enterCrown(p, 0, 1)
+      enterCrown(p, 0, 1)
       const len = opts.toGround ? Math.max(opts.minLen, (p[1] - 0.2 - rng.range(0, 0.9)) * rng.range(0.85, 1)) : rng.range(opts.minLen, opts.maxLen)
       const out = norm([p[0], 0, p[2]])
       const w = opts.width * (ctx.lod === 2 ? 2.2 : 1) * rng.range(0.8, 1.2)
@@ -268,11 +269,12 @@ export function styledCrown(style: CrownStyle, env: StyleEnv): StyleGroup[] {
   if (ctx.lod === 1 && anchors.length > 6 && style !== 'sphere') anchors = anchors.filter((_, i) => i % 3 !== 2)
   const groups: StyleGroup[] = []
   const bigSphere = false
+  const enterCrown = env.crownsFor(anchors.map((a) => ({ p: a.p, r: a.r * overgrown, sq: a.sq })))
   for (const a of anchors) {
     const { base: b0, accent } = env.colorFor(a.tip)
     const base = shade(b0, clamp(a.tone * (0.9 + a.tip.roll * 0.2), 0.7, 1.15))
     const r = a.r * overgrown
-    env.enterCrown(a.p, r, a.sq)
+    enterCrown(a.p, r, a.sq)
     const detail = (ctx.lod === 0 ? (bigSphere ? 2 : 1) : ctx.lod === 1 ? (bigSphere ? 1 : 0) : 0) as 0 | 1 | 2
     const leaves =
       ctx.lod === 0 && !bigSphere && style !== 'willow' && style !== 'umbrella' && style !== 'sparse_high' ? { count: Math.round((4 + r * 2) * (ctx.condition === 'dry' ? 0.5 : 1)), length: r * 0.4, width: r * 0.32 } : undefined
@@ -318,10 +320,10 @@ export function styledCrown(style: CrownStyle, env: StyleEnv): StyleGroup[] {
   }
   if (style === 'willow' && ctx.lod < 3) {
     const base = env.colorFor(env.vis[0] ?? fakeTip(rng)).base
-    hangStrips(env, rng, base, { perBranch: 7, minLen: 1.2, maxLen: 9, toGround: true, width: env.R * 0.07, light: [0.78, 0.84, 0.4] })
+    hangStrips(env, enterCrown, rng, base, { perBranch: 7, minLen: 1.2, maxLen: 9, toGround: true, width: env.R * 0.07, light: [0.78, 0.84, 0.4] })
   } else if (style === 'sparse_high') {
     const base = env.colorFor(env.vis[0] ?? fakeTip(rng)).base
-    hangStrips(env, rng, base, { perBranch: 2, minLen: env.H * 0.07, maxLen: env.H * 0.13, toGround: false, width: env.R * 0.06, light: [0.7, 0.78, 0.55] })
+    hangStrips(env, enterCrown, rng, base, { perBranch: 2, minLen: env.H * 0.07, maxLen: env.H * 0.13, toGround: false, width: env.R * 0.06, light: [0.7, 0.78, 0.55] })
   }
   void mul
   return groups

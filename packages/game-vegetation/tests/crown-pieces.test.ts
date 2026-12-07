@@ -1,6 +1,7 @@
 // The crown pieces of a broadleaf tree hang on the wood they grow on (CLAUDE.md §12, "nada quebrado fica no ar"): a mass of leaves goes whole to the crown of the
 // branch it sits on (handing each triangle to the nearest branch end cut clumps into slivers held by a branch they did not touch), and a clump borne on a branch
-// tip holds that tip (the lumpy crown sat its clumps on the tips, clear of the branch once the tips were scaled right).
+// tip holds that tip (the lumpy crown sat its clumps on the tips, clear of the branch once the tips were scaled right). The trunk keeps its crown (the scenes of the
+// Viveiro hold the tree by it).
 import { describe, expect, it } from 'vitest'
 
 import { generate, type CrownStyle, type MeshData, type PlantMesh, type PlantPiece } from '../src'
@@ -57,6 +58,12 @@ describe('the crown pieces of a broadleaf tree', () => {
       }
     }
     expect(cut).toEqual([])
+  })
+
+  it.each(STYLES.map((style) => [style ?? 'unstyled', style] as const))('%s: the trunk keeps its own crown, the clump nearest its top', (_, style) => {
+    const bare: number[] = []
+    for (let seed = 1; seed <= SEEDS; seed++) if (!treeOf(style, seed).pieces.some((piece) => piece.id === 'crown' && piece.kind === 'crown')) bare.push(seed)
+    expect(bare).toEqual([])
   })
 
   it.each(TIP_BORNE)('%s: every crown touches the wood it hangs from', (style) => {

@@ -77,7 +77,7 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
     tree.trunk = { ...tree.trunk, pts: tpts.slice(0, keepN), radii: tree.trunk.radii.slice(0, keepN) }
   }
   // wood
-  const enterCrown = crownPicker(ctx, drawTreeWood(ctx, tree, (br, i) => drawBranch(ctx.wood, br, bark, ctx.lod, i < 0 ? 0 : i * 0.37)))
+  const crownsFor = crownPicker(ctx, drawTreeWood(ctx, tree, (br, i) => drawBranch(ctx.wood, br, bark, ctx.lod, i < 0 ? 0 : i * 0.37)))
   ctx.piece('crown', 'crown', 'trunk')
   const colorFor = (tip: Tip): { base: Vec3; accent?: { color: Vec3; amount: number } } => {
     const pc = palette[Math.floor(tip.roll * palette.length) % palette.length]
@@ -95,7 +95,7 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
   let groups: { p: Vec3; r: number; sq?: number }[]
   const squash = shape === 'spreading' ? 0.55 : shape === 'weeping' ? 1.35 : shape === 'columnar' ? 1.05 : 0.78
   if (style) {
-    groups = styledCrown(style, { ctx, spec, tree, vis: visible, H: height, R: crownRadius, clearY: height * trunkFraction * 0.95, colorFor, grow, bark, keep: keepThreshold, bloomOn, enterCrown }) as StyleGroup[]
+    groups = styledCrown(style, { ctx, spec, tree, vis: visible, H: height, R: crownRadius, clearY: height * trunkFraction * 0.95, colorFor, grow, bark, keep: keepThreshold, bloomOn, crownsFor }) as StyleGroup[]
   } else {
   const anchors = visible.map((t) => {
     const r = crownRadius * rK * t.size * grow
@@ -121,6 +121,7 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
   const kGroups = ctx.pick(clamp(Math.round(anchors.length * 0.26), 5, 7), clamp(Math.round(anchors.length * 0.26), 5, 7), 6)
   const lg = (sparse && ctx.lod < 2) || anchors.length <= kGroups ? anchors.map((an) => ({ p: an.p, r: an.r, members: [an] })) : mergeAnchors(anchors, kGroups)
   groups = lg
+  const enterCrown = crownsFor(lg.map((g) => ({ p: g.p, r: g.r, sq: squash })))
   for (const g of lg) {
     const t0 = g.members[0].tip
     const { base, accent } = colorFor(t0)
@@ -177,6 +178,7 @@ export function generateBroadleafTree(spec: BroadleafTreeSpec, ctx: Ctx): ArchRe
   // blossoms scattered on the crown surface (LOD0 only)
   if (bloomOn && bloom && ctx.lod === 0) {
     const r2 = new Rng(Math.floor(height * 1000) + 77)
+    const enterCrown = crownsFor(groups.map((a) => ({ p: a.p, r: a.r, sq: a.sq ?? squash })))
     for (const a of groups) {
       enterCrown(a.p, a.r, a.sq ?? squash)
       const n = replaces ? 6 : 5
