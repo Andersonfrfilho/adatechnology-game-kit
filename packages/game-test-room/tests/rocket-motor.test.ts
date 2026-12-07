@@ -117,3 +117,39 @@ describe('the smoke trail of a rocket', () => {
     expect(Math.max(...times)).toBeLessThan(motor.ignition + motor.burn + 2 / 60)
   }, 60000)
 })
+
+// the AT4 round's tracer (`ExplosiveFlight.tracer`, game-weapons) is a bright point riding on the round (`tracer` of game-vfx) while it burns, 2.3 s from the launch;
+// a round without one shows none. Before the fix an AT4 shot straight up had nothing to show for its 34 s of flight: no halo and no light on it
+describe('the tracer of a round in flight', () => {
+  const lit = (tool: string): { at: number; y: number; light: boolean }[] => {
+    const room = makeRoom()
+    room.setTool(tool)
+    run(0.5, (dt) => room.update(dt))
+    room.look([0, 1.7, 5], [0, 61.7, 4.99])
+    room.use()
+    const seen: { at: number; y: number; light: boolean }[] = []
+    let clock = 0
+    run(3, (dt) => {
+      clock += dt
+      room.update(dt)
+      const halo = room.vfx.pools().glows.items.find((glow) => glow.minAngle > 0 && glow.outIntensity > 0)
+      if (halo) seen.push({ at: clock, y: halo.outY, light: room.vfx.workshop().lights.lights.some((light) => light.intensity > 0 && Math.abs(light.y - halo.outY) < 1e-6) })
+    })
+    room.dispose()
+    return seen
+  }
+
+  it('at4: rides on the round, high up its climb, with its light, from the launch until its 2.3 s burn is over', () => {
+    const seen = lit('at4')
+    expect(seen.length).toBeGreaterThan(100)
+    expect(Math.min(...seen.map((entry) => entry.at))).toBeLessThan(2 / 60)
+    expect(Math.max(...seen.map((entry) => entry.at))).toBeGreaterThan(2.3 - 2 / 60)
+    expect(Math.max(...seen.map((entry) => entry.at))).toBeLessThan(2.3 + 2 / 60)
+    expect(Math.max(...seen.map((entry) => entry.y))).toBeGreaterThan(400)
+    expect(seen.every((entry) => entry.light)).toBe(true)
+  }, 60000)
+
+  it.each(['rpg_7', 'm72_law', 'carl_gustaf_m4'])('%s: its round has no tracer, none rides on it', (tool) => {
+    expect(lit(tool)).toHaveLength(0)
+  }, 60000)
+})
