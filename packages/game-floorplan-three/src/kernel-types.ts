@@ -407,6 +407,17 @@ export interface PlantOptions {
   fruit?: Hex[]
   lowCrown?: boolean
   type?: string
+  /** Blobs of a cluster below (`blobs` returns them): this cluster drops onto them, outside the Visor's scene, until it rests in them instead of hanging over them. */
+  restOn?: readonly Blob[]
+}
+
+/** One blob a cluster laid, in the piece's frame: its centre, radius and height. */
+export interface Blob {
+  readonly x: number
+  readonly y: number
+  readonly z: number
+  readonly r: number
+  readonly height: number
 }
 
 /** A plant drawn with an item kit. */
@@ -416,7 +427,8 @@ export type PlantBuilder = (M: Mount, A: FurnitureApi, o?: PlantOptions) => void
 export interface KernelFurniturePlants {
   GREENS: Hex[]
   FLOWERS: Hex[]
-  blobs(K: Kit, cx: number, cy: number, cz: number, R: number, n: number, green: Hex, rnd: () => number, o?: PlantOptions): void
+  /** A cluster of rounded blobs; returns the blobs it laid. */
+  blobs(K: Kit, cx: number, cy: number, cz: number, R: number, n: number, green: Hex, rnd: () => number, o?: PlantOptions): readonly Blob[]
   /** Clay pot; returns the height of its top. */
   potModel(K: Kit, x: number, y: number, z: number, r: number, h: number, color: Hex, soil?: boolean): number
   /** Arched leaf; returns its tip. */
