@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { weaponHandsOf } from '@adatechnology/game-weapons'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
@@ -7,7 +7,7 @@ import type { TestRoom } from '@adatechnology/game-test-room'
 
 import { createWeaponsTestModule } from '../src'
 import { IN_HAND_NODE_NAME, VIEWMODEL_NODE_NAME } from '../src/laser-raycast'
-import { roomPhysics } from './support/room-physics'
+import { suiteRoomPhysics } from './support/room-physics'
 import { arsenal, stubRenderer } from './support/reload-room'
 
 // A left-handed player (`?hand=left`, `ModuleHost.dominantHand` 'L') holds a long tool picked up as an item (a katana, a spear, a pickaxe) in the mirror image of the right-handed
@@ -22,20 +22,23 @@ const weapons = [...arsenal.weapons.keys()].filter((id) => weaponHandsOf(arsenal
 /** A bow is held out by the hand that does not draw: the right-handed archer's bow hand is the left one. */
 const heldByTheOtherHand = (id: string): boolean => arsenal.weapons.get(id)?.category === 'bow'
 
-// a room per hand and camera, kept for the weapons of one case and disposed after it (rooms left to the end of the file brought the physics down when they went together)
+// a room per hand and camera, kept for the weapons of one camera (on a world that outlives the case, `suiteRoomPhysics`) and disposed when the cases move to the other (rooms
+// left to the end of the file brought the physics down when they went together)
 const rooms = new Map<string, TestRoom>()
-afterEach(() => {
+const disposeRooms = (): void => {
   for (const room of rooms.values()) room.dispose()
   rooms.clear()
   document.body.replaceChildren()
-})
+}
+afterAll(disposeRooms)
 const roomOf = (side: Side, view: View): TestRoom => {
   const key = `${side}-${view}`
   const known = rooms.get(key)
   if (known) return known
+  if ([...rooms.keys()].some((other) => !other.endsWith(`-${view}`))) disposeRooms()
   const container = document.createElement('div')
   document.body.appendChild(container)
-  const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal, dominantHand: side, firstPersonArms: createFirstPersonArms(THREE, {}) })
+  const room = createTestRoom({ physics: suiteRoomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal, dominantHand: side, firstPersonArms: createFirstPersonArms(THREE, {}) })
   expect(room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal })).problems).toEqual([])
   room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { cascade: false })))
   room.setCameraMode(view)
@@ -76,20 +79,18 @@ const settledAcrossView = (weapon: string, side: Side, view: View): number | nul
 
 describe('a left-handed player holds a tool in the mirror image of a right-handed one', () => {
   it('the arsenal has them', () => expect(weapons.length).toBeGreaterThan(100))
-  it.each(['first', 'third'] as const)('%s person: every weapon in the hands is on the side of the hand that works it, the left-handed one mirrored', (view) => {
+  // one case per weapon (the whole arsenal in one case held the worker past vitest's 60 s RPC)
+  it.each((['first', 'third'] as const).flatMap((view) => weapons.map((weapon) => [view, weapon] as const)))('%s person: %s in the hands is on the side of the hand that works it, the left-handed one mirrored', (view, weapon) => {
     const wrong: string[] = []
-    for (const weapon of weapons) {
-      const right = settledAcrossView(weapon, 'R', view)
-      const left = settledAcrossView(weapon, 'L', view)
-      if (right === null || left === null) {
-        wrong.push(`${weapon}: nothing drawn`)
-        continue
-      }
+    const right = settledAcrossView(weapon, 'R', view)
+    const left = settledAcrossView(weapon, 'L', view)
+    if (right === null || left === null) wrong.push(`${weapon}: nothing drawn`)
+    else {
       const cm = (x: number): string => `${(x * 100).toFixed(1)} cm`
       if (Math.abs(left + right) > MIRROR_TOLERANCE) wrong.push(`${weapon}: right-handed ${cm(right)}, left-handed ${cm(left)} (not its mirror)`)
       // a gun on its tripod is worked from behind it, in the middle; anything else is held on the side of the hand on its grip (a bow is held out by the other hand)
       if (Math.abs(right) > IN_THE_MIDDLE && (right > 0) === heldByTheOtherHand(weapon)) wrong.push(`${weapon}: right-handed on the wrong side, ${cm(right)}`)
     }
     expect(wrong, wrong.join('\n')).toEqual([])
-  }, 900_000)
+  }, 600_000)
 })

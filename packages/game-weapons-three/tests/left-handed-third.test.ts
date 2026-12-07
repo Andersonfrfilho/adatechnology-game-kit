@@ -71,16 +71,13 @@ describe('third person: a left-handed player holds a tool by its handle in the m
   it('the arsenal has them', () => {
     expect(tools).toEqual(expect.arrayContaining(['pickaxe', 'katana', 'improvised_spear', 'baseball_bat']))
   })
-  it('each tool: its place, its long axis and the hands on it are the right-handed ones mirrored', () => {
+  // one case per tool (every tool in one case held the worker past vitest's 60 s RPC)
+  it.each(tools)('%s: its place, its long axis and the hands on it are the right-handed ones mirrored', (id) => {
     const wrong: string[] = []
-    for (const id of tools) {
-      const right = heldOnBody(id, 'R')
-      const left = heldOnBody(id, 'L')
-      for (const room of rooms.splice(0)) room.dispose()
-      if (!right || !left) {
-        wrong.push(`${id}: nothing drawn`)
-        continue
-      }
+    const right = heldOnBody(id, 'R')
+    const left = heldOnBody(id, 'L')
+    if (!right || !left) wrong.push(`${id}: nothing drawn`)
+    else {
       if (left.at.distanceTo(mirrored(right.at)) > MIRROR_DISTANCE) wrong.push(`${id}: right-handed at ${cm(right.at)}, left-handed at ${cm(left.at)} cm`)
       // the axis of the tool is a line: either way along it
       const angle = Math.min(left.axis.angleTo(mirrored(right.axis)), left.axis.angleTo(mirrored(right.axis).negate()))
@@ -92,5 +89,5 @@ describe('third person: a left-handed player holds a tool by its handle in the m
       }
     }
     expect(wrong, wrong.join('\n')).toEqual([])
-  }, 1_800_000)
+  }, 600_000)
 })
