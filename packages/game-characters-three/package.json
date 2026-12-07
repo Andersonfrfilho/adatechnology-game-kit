@@ -52,7 +52,6 @@
     "@adatechnology/game-characters-people": "workspace:^",
     "@adatechnology/game-contracts": "workspace:^",
     "@adatechnology/game-fluids": "workspace:^",
-    "@adatechnology/game-fluids-three": "workspace:^",
     "@adatechnology/game-render-three": "workspace:^",
     "@adatechnology/game-shapes-three": "workspace:^"
   },
@@ -61,6 +60,7 @@
   },
   "devDependencies": {
     "@adatechnology/game-characters-undead": "workspace:^",
+    "@adatechnology/game-fluids-three": "workspace:^",
     "@adatechnology/game-items": "workspace:^",
     "@adatechnology/game-items-goods": "workspace:^",
     "@adatechnology/game-items-three": "workspace:^",

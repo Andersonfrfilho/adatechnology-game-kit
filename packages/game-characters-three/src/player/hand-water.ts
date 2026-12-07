@@ -3,11 +3,11 @@
  * One piece of the body for both views: the body draws it on its hands (`createPlayerAvatar`) and the first-person arms on theirs, each on a frame at the middle of the palm
  * turned as `HandPose` (x to the knuckles, y the back of the hand), so the water sits on the palm's side. The host says how full the hands are (`HandTargets.water`).
  * The pools hang on the hands only while there is water: empty hands carry nothing that a measure of the hand (its size, its fingers' turns) would take for part of it.
- * The water is the fluid SDK's water (`liquidBodyMaterial` of `game-fluids-three`, the one of a glass or a sink): see-through, glossy, reflecting the scene.
+ * The water is the fluid SDK's water (`liquidBodyMaterial` of `game-render-three`, the one `game-fluids-three` draws a glass or a sink with): see-through, glossy, reflecting the scene.
  */
 import { LIQUIDS } from '@adatechnology/game-fluids'
 import type { LiquidDef } from '@adatechnology/game-fluids'
-import { liquidBodyMaterial } from '@adatechnology/game-fluids-three'
+import { liquidBodyMaterial } from '@adatechnology/game-render-three'
 
 import type { THREE_NS } from '../three'
 

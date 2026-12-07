@@ -1,5 +1,6 @@
 import type * as THREE_NS from 'three'
 import type { LiquidDef } from '@adatechnology/game-fluids'
+import { liquidBodyMaterial } from '@adatechnology/game-render-three'
 import { clamp } from './util'
 import type { ThreeLib } from './types'
 
@@ -10,27 +11,6 @@ export const stainColorOf = (def: LiquidDef): number => {
   const g = ((def.color >> 8) & 255) * 0.65
   const b = (def.color & 255) * 0.65
   return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b)
-}
-
-/** The three.js the liquid material needs: `MeshStandardMaterial`. */
-export type LiquidMaterialThree = Pick<typeof THREE_NS, 'MeshStandardMaterial'>
-
-/**
- * The material of a volume of `def` (water in a glass, a sink, a pot, a handful in the cupped hands): its colour and opacity, a gloss that reflects the scene's
- * environment (`envMap`, else `scene.environment`). Every body of a liquid the kit draws takes it from here, so water is one material wherever it is.
- */
-export function liquidBodyMaterial(THREE: LiquidMaterialThree, def: LiquidDef, envMap: THREE_NS.Texture | null = null): THREE_NS.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({
-    metalness: 0,
-    color: def.color,
-    opacity: def.opacity,
-    transparent: def.opacity < 0.999,
-    roughness: clamp(1 - def.gloss * 0.9, 0.04, 1),
-    envMapIntensity: 0.5 + def.gloss * 0.9,
-    depthWrite: def.opacity >= 0.999,
-  })
-  if (envMap) material.envMap = envMap
-  return material
 }
 
 /**

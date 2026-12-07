@@ -45,3 +45,6 @@ export type { FramePacer, FramePacerContext, FramePacerOptions } from './frame-p
 
 export { BATCHED_LAYER, createStaticBatcher, createStaticBatchQueue } from './static-batcher'
 export type { StaticBatchQueue, StaticBatchQueueOptions, StaticBatchWork, StaticBatcher, StaticBatcherOptions, StaticBatcherStats } from './static-batcher'
+
+export { liquidBodyMaterial } from './liquid-body'
+export type { LiquidLook, LiquidMaterialThree } from './liquid-body'
