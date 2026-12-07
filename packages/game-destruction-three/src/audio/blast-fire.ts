@@ -225,6 +225,9 @@ export const ROCKET_MOTOR_LOOP: LoopRecipe = {
   source: { kind: 'noise', loop: true },
   filters: { mode: 'serial', bank: [{ type: 'highpass', frequency: { set: 250 }, q: 0.6 }, { type: 'lowpass', frequency: { set: 5200 }, q: 0.5 }] },
   volume: 0,
+  // placed on the round as the recording is: half its level at 20 m, muffled with the distance, on the listener's side
+  falloff: { model: 'inverse_square', k: 0.0025, minGain: 0.002, cutoffK: 0.01 },
+  pan: true,
   sources: ['sdk: the motor of a rocket in flight (a wide hiss with a low body, steady until the warhead goes off)'],
 }
 

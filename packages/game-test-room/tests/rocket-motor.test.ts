@@ -12,7 +12,8 @@ const run = (seconds: number, step: (dt: number) => void): void => {
 describe('the motor of a rocket in flight', () => {
   const spyRoom = (tool: string) => {
     const engine = createAudioEngine({ createContext: () => null })
-    const loops: { at: number; stoppedAt?: number }[] = []
+    type Placed = { at: number; stoppedAt?: number; states: { position?: readonly number[]; velocity?: readonly number[] }[] }
+    const loops: Placed[] = []
     let clock = 0
     const spy = {
       ...engine,
@@ -20,9 +21,9 @@ describe('the motor of a rocket in flight', () => {
       play: () => null,
       loop: (id: string) => {
         if (id !== ROCKET_MOTOR.loop) return { set: () => undefined, stop: () => undefined }
-        const loop: { at: number; stoppedAt?: number } = { at: clock }
+        const loop: Placed = { at: clock, states: [] }
         loops.push(loop)
-        return { set: () => undefined, stop: () => void (loop.stoppedAt ??= clock) }
+        return { set: (state: Placed['states'][number]) => void loop.states.push(state), stop: () => void (loop.stoppedAt ??= clock) }
       },
     } as unknown as typeof engine
     const room = makeRoom({ audio: spy })
@@ -45,6 +46,10 @@ describe('the motor of a rocket in flight', () => {
     expect(loops[0]!.at).toBeLessThan(0.1 + 2 / 60)
     expect(loops[0]!.stoppedAt).toBeGreaterThanOrEqual(1.1 - 1e-9)
     expect(loops[0]!.stoppedAt).toBeLessThan(1.1 + 2 / 60)
+    // it rides the round: placed where it is, with its velocity for the Doppler shift (shot straight up, climbing)
+    const last = loops[0]!.states.at(-1)
+    expect(last?.position?.[1]).toBeGreaterThan(50)
+    expect(last?.velocity?.[1]).toBeGreaterThan(100)
   }, 60000)
 
   it.each(['m72_law', 'at4'])('%s: the motor burnt out in the tube, the round flies without the roar', (tool) => {
