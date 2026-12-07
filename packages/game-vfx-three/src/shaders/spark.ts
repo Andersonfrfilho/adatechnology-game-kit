@@ -1,3 +1,5 @@
+import { KEEP_PAST_FAR } from './past-far'
+
 /** The streak shader of shrapnel, sparks and embers (Lab L255-275), verbatim except for the r160 colour-space chunk. */
 export const SPARK_VERTEX = `
 attribute vec3 aPos;attribute vec3 aVel;attribute vec4 aE;varying vec2 vU;varying vec4 vE;
@@ -9,6 +11,7 @@ void main(){
   vec3 wp=aPos+sd*position.x*aE.y-d*position.y*len;
   vU=position.xy;vE=aE;
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
+  ${KEEP_PAST_FAR}
 }`
 
 export const SPARK_FRAGMENT = `

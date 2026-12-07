@@ -1,6 +1,7 @@
 import { PUFF_REACH } from '@adatechnology/game-vfx'
 
 import { GL_NOISE } from './noise'
+import { KEEP_PAST_FAR } from './past-far'
 
 /** The smallest a puff's surface bulges in, in sizes: with the noise's 0.5 on top it reaches `PUFF_REACH`, the reach the effects cut a puff at a wall by. */
 const PUFF_BASE = (PUFF_REACH - 0.5).toFixed(2)
@@ -23,6 +24,7 @@ void main(){
   vec3 wp=aP.xyz+p*aP.w;
   vWP=wp;vD=aD;vC=aC;vK=aK;vK2=aK2;vK3=aK3;
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.0);
+  ${KEEP_PAST_FAR}
 }`
 
 export const PUFF_FRAGMENT = `${GL_NOISE}
@@ -87,6 +89,7 @@ void main(){
   vec3 wp=aP.xyz+p*aP.w;
   vWP=wp;vD=aD;vC=aC;vK=aK;vK2=aK2;vK3=aK3;
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.0);
+  ${KEEP_PAST_FAR}
 }`
 
 export const SOFT_PUFF_FRAGMENT = `${GL_NOISE}
