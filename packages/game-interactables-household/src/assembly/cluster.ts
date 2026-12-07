@@ -39,6 +39,8 @@ const SKIN_COVER = 0.9
 const SPECK = 0.02
 
 export interface Cluster {
+  /** A fitting's piece (`RecordedPrimitive.fitting`): never merged with the body it hangs from. */
+  fitting: boolean
   indices: number[]
   box: Box6
   vol: number
@@ -66,7 +68,7 @@ export function layInStretches(statics: RecordedPrimitive[]): void {
       const args = prim.args.slice()
       args[3] = y + (h * k) / count
       args[6] = h / count
-      return { fn: prim.fn, args, member: id, ...describePrimitive(prim.fn, args) }
+      return { fn: prim.fn, args, member: id, ...describePrimitive(prim.fn, args), ...(prim.fitting ? { fitting: true as const } : {}) }
     })
     statics.splice(i, 1, ...stretches)
   }
@@ -88,7 +90,7 @@ function hostOf(pieces: readonly Cluster[], small: Cluster): Cluster | undefined
   let best: Cluster | undefined
   let bestScore = Infinity
   for (const q of pieces) {
-    if (q === small || glassy(q) !== glassy(small)) continue
+    if (q === small || glassy(q) !== glassy(small) || q.fitting !== small.fitting) continue
     const score = boxGap(small.box, q.box) * 1000 - Math.log(boxVolume(q.box))
     if (score < bestScore) {
       bestScore = score
@@ -137,7 +139,7 @@ function isUnitBlock(prim: RecordedPrimitive, unit: readonly number[]): boolean 
  */
 export function clusterStatics({ type, statics, castWith, unit }: ClusterParams): Cluster[] {
   const max = MAX_PIECES[type] ?? DEFAULT_MAX_PIECES
-  const clusterOf = (p: RecordedPrimitive, i: number): Cluster => ({ indices: [i], box: p.aabb.slice(), vol: p.vol, keys: new Set([p.key]), area: { [p.key]: p.vol } })
+  const clusterOf = (p: RecordedPrimitive, i: number): Cluster => ({ fitting: p.fitting === true, indices: [i], box: p.aabb.slice(), vol: p.vol, keys: new Set([p.key]), area: { [p.key]: p.vol } })
   // masonry: every brick is a piece of its own, laid as the wall is, never merged into a slab of many
   const units = unit ? statics.flatMap((p, i) => (isUnitBlock(p, unit) ? [clusterOf(p, i)] : [])) : []
   const laid = new Set(units.map((cluster) => cluster.indices[0]))
@@ -157,7 +159,7 @@ export function clusterStatics({ type, statics, castWith, unit }: ClusterParams)
     if (glassy(p) || pieces.length < 2) continue
     const thin = thinnestOf(p.box)
     if (thin > SKIN_MAX) continue
-    const host = pieces.find((q) => q !== p && !glassy(q) && thinnestOf(q.box) > thin && boxGap(p.box, q.box) <= SKIN_GAP && coverOf(p.box, q.box) >= SKIN_COVER)
+    const host = pieces.find((q) => q !== p && !glassy(q) && q.fitting === p.fitting && thinnestOf(q.box) > thin && boxGap(p.box, q.box) <= SKIN_GAP && coverOf(p.box, q.box) >= SKIN_COVER)
     if (host) join(host, p)
   }
   // masonry: a small block turned off the grid is no brick (charcoal in its tray): it is part of what it lies on, never a stone left lying once the tray is gone
@@ -165,12 +167,13 @@ export function clusterStatics({ type, statics, castWith, unit }: ClusterParams)
   // collars, feet and caps cast with a stretch of a member are that stretch's concrete, never a ring left on the stub
   for (const p of pieces.slice()) {
     if (p.indices.length !== 1 || statics[p.indices[0]].member !== undefined) continue
-    const host = pieces.find((q) => q !== p && q.indices.some((i) => statics[i].member !== undefined) && castWith?.(q.box, p.box))
+    const host = pieces.find((q) => q !== p && q.fitting === p.fitting && q.indices.some((i) => statics[i].member !== undefined) && castWith?.(q.box, p.box))
     if (host) join(host, p)
   }
   for (const p of pieces.slice()) if (sizeOf(p) < SPECK && pieces.length > 1 && !glassy(p)) absorb(p)
   while (pieces.length > max) {
-    const candidates = pieces.filter((p) => !glassy(p) || pieces.filter(glassy).length > 3)
+    // a fitting joins only a fitting: one with none to join stays a piece of its own
+    const candidates = pieces.filter((p) => (!glassy(p) || pieces.filter(glassy).length > 3) && hostOf(pieces, p) !== undefined)
     const small = (candidates.length ? candidates : pieces).reduce((m, p) => (boxVolume(p.box) < boxVolume(m.box) ? p : m))
     if (!absorb(small)) break
   }

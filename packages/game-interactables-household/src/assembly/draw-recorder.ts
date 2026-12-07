@@ -28,7 +28,16 @@ export function createDrawRecorder(inner: HouseholdApi): DrawRecorder {
   const statics: RecordedPrimitive[] = []
   const movers = new Map<string, RecordedMover>()
   const stack: string[] = []
+  let fittings = 0
   const api = {
+    fitting(draw: () => void) {
+      fittings++
+      try {
+        draw()
+      } finally {
+        fittings--
+      }
+    },
     light: (...args: Parameters<NonNullable<HouseholdApi['light']>>) => inner.light?.(...args),
     part(id: string, pivot: [number, number, number], ry: number, draw: () => void) {
       stack.push(id)
@@ -39,7 +48,7 @@ export function createDrawRecorder(inner: HouseholdApi): DrawRecorder {
   } as HouseholdApi
   for (const fn of KINDS) {
     ;(api as unknown as Record<PrimitiveKind, AnyCall>)[fn] = (...args: unknown[]) => {
-      const prim: RecordedPrimitive = { fn, args, ...describePrimitive(fn, args) }
+      const prim: RecordedPrimitive = { fn, args, ...describePrimitive(fn, args), ...(fittings > 0 ? { fitting: true as const } : {}) }
       const open = stack[stack.length - 1]
       if (open === undefined) {
         statics.push(prim)

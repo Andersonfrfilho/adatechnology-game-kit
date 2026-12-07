@@ -20,6 +20,8 @@ export interface RecordedPrimitive extends PrimitiveShape {
   fn: PrimitiveKind
   args: unknown[]
   member?: number
+  /** Drawn as a fitting (`HouseholdApi.fitting`): it hangs from the pieces it touches and holds none of them. */
+  fitting?: true
 }
 
 /** The primitives drawn inside one movable part, in the part's frame (relative to `pivot`, turned by `ry`). */

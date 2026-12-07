@@ -21,6 +21,8 @@ export interface BodyPiece extends PieceBase {
   /** The render material key the piece is mostly drawn with. */
   key: string
   mover: false
+  /** A fitting's piece (`HouseholdApi.fitting`): it hangs from the pieces it touches and holds none of them up. */
+  fitting?: true
 }
 
 /** A movable part of the spec (door, drawer, lid, knob), a piece of its own. */
@@ -56,7 +58,7 @@ export function bodyPiecesOf({ type, spec, clusters, statics, unique }: BodyPara
     const dominant = Object.entries(c.area).sort((a, b) => b[1] - a[1])[0][0]
     const material = materialFor({ type, spec, key: dominant })
     const solids = solidsOf(c.indices.map((i) => statics[i]), c.box)
-    return { id: unique(dominant === 'emissive' ? 'screen' : material), indices: c.indices, box: c.box, vol: c.vol, material, key: dominant, mover: false, ...(solids ? { solids } : {}) }
+    return { id: unique(dominant === 'emissive' ? 'screen' : material), indices: c.indices, box: c.box, vol: c.vol, material, key: dominant, mover: false, ...(solids ? { solids } : {}), ...(c.fitting ? { fitting: true as const } : {}) }
   })
   return pieces.length ? pieces : wirePiecesOf({ spec, unique })
 }

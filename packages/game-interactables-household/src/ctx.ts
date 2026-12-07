@@ -96,6 +96,12 @@ export class Ctx {
     if (this.cur) this.cur.push(...cornersOf(p))
   }
 
+  /** Draws a fitting (`HouseholdApi.fitting`): a run of pipe that hangs from what it is fixed to and holds none of it up. */
+  fitting(draw: () => void): void {
+    if (this.api.fitting) this.api.fitting(draw)
+    else draw()
+  }
+
   /** Box given by its two opposite corners. */
   b(m: Material, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: number, ry = 0, rx = 0, rz = 0): void {
     this.box(m, (x0 + x1) / 2, Math.min(y0, y1), (z0 + z1) / 2, Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0), color, ry, rx, rz)
