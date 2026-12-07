@@ -5555,6 +5555,7 @@
       "slots": [
         "head"
       ],
+      "fit": "helmet",
       "bite": 0.9,
       "scratch": 0.95,
       "warmth": 0.2
