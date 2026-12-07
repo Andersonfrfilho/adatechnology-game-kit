@@ -12,6 +12,13 @@ describe('shipped catalog', () => {
     expect(checkArsenal(arsenal)).toEqual([])
   })
 
+  it('refuses a tracer that does not burn', () => {
+    const at4 = arsenal.explosives.get('at4_84mm')
+    const flight = at4?.flight
+    if (!at4 || !flight) throw new Error('no at4 flight')
+    expect(() => createArsenal({ explosives: [{ ...at4, flight: { ...flight, tracer: { burn: 0 } } }] })).toThrow('explosive "at4_84mm" has a tracer that burns 0 s')
+  })
+
   it('has the calibres, explosives and weapons of the team deliveries', () => {
     expect(CALIBERS).toHaveLength(35)
     expect(EXPLOSIVES).toHaveLength(20)

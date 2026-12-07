@@ -41,6 +41,8 @@ restore()
 ```
 
 Pass a `VfxWorld` as `vfx` to share one world between renderers (the test room does): the renderer that owns the loop calls `update`, nobody else.
+The halos, puffs, sparks and sprites hold what lies past the camera's far plane (the world's view distance) just inside it (`KEEP_PAST_FAR`): a burst or a tracer in
+the sky draws however far it is, over the sky dome and behind anything of the world nearer.
 `configure({ lod_band: 'auto' | 'near' | 'middle' | 'far' })` forces the scale, `configure({ quality: 'high' | 'medium' | 'low' })` thins the recipes and `configure({ layer_puffs: false })` hides a layer (`puffs`, `sparks`, `glows`, `debris`, `shock`, `sprites`). In Node (tests) pass `createCanvas` so the marks can draw their textures.
 
 ## Install

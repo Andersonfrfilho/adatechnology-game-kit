@@ -44,11 +44,19 @@ export type ExplosiveEvent =
   | { type: 'ignite'; at: number }
   /** The sustainer motor burnt out (`ignition + burn`): the round flies on silent and clean. */
   | { type: 'burnout'; at: number }
+  /** The tracer, lit with the launch (`ExplosiveTracer`, `tracerBurning` from the first instant), burnt out `burn` seconds later: the round flies on dark. */
+  | { type: 'tracer_out'; at: number }
 
 /** Whether the sustainer motor of a round burns `age` seconds after the launch: from its ignition until it burns out. A round without one (it burns out in the tube, or is recoilless) never does. */
 export function isMotorBurning(flight: ExplosiveFlight | undefined, age: number): boolean {
   const motor = flight?.motor
   return motor !== undefined && age >= motor.ignition && age < motor.ignition + motor.burn
+}
+
+/** Whether the tracer of a round burns `age` seconds after the launch: from the launch until its `burn` is over. A round without one never does. */
+export function isTracerBurning(flight: ExplosiveFlight | undefined, age: number): boolean {
+  const tracer = flight?.tracer
+  return tracer !== undefined && age >= 0 && age < tracer.burn
 }
 
 /** The first surface the segment `from` to `to` crosses: where, its normal and whether it is ground (default: normal pointing up). */
@@ -145,6 +153,10 @@ export class ExplosiveBody {
   get motorBurning(): boolean {
     return !this.isDone && isMotorBurning(this.explosive.flight, this.clock)
   }
+  /** The tracer burns now (`isTracerBurning`), and the round has not gone off. */
+  get tracerBurning(): boolean {
+    return !this.isDone && isTracerBurning(this.explosive.flight, this.clock)
+  }
   /** Seconds until the timer sets it off, or undefined without one. */
   get fuseRemaining(): number | undefined {
     return this.fuseLeft
@@ -183,8 +195,10 @@ export class ExplosiveBody {
     return this.detonate(cause)
   }
 
-  /** The motor's ignition and burnout the step from `before` to now crossed, in order (a long step may cross both). */
+  /** The motor's ignition and burnout, and the tracer's burnout, the step from `before` to now crossed, in order (a long step may cross both). */
   private motorEvents(before: number, events: ExplosiveEvent[]): void {
+    const tracer = this.explosive.flight?.tracer
+    if (tracer && before < tracer.burn && this.clock >= tracer.burn) events.push({ type: 'tracer_out', at: tracer.burn })
     const motor = this.explosive.flight?.motor
     if (!motor) return
     const out = motor.ignition + motor.burn

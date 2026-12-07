@@ -46,11 +46,13 @@ function layPuff(core: VfxCore, trail: SmokeTrail, x: number, y: number, z: numb
   trail.laid++
   if (!core.layers.smoke) return
   const random = trail.rng
-  const spread = trail.radius * 0.4
+  // past every doubling of the spacing the puff is born as much wider, so grown it still reaches the next one: the trail stays a line, never a row of dots
+  const radius = trail.radius * (spacingOf(trail) / trail.spacing)
+  const spread = radius * 0.4
   addPuff(core, random, {
     x: x + random.between(-spread, spread), y: y + random.between(-spread, spread), z: z + random.between(-spread, spread),
     vx: random.between(-0.15, 0.15), vy: random.between(0.1, 0.35), vz: random.between(-0.15, 0.15),
-    s0: trail.radius, s1: trail.radius * trail.growTo * random.between(0.8, 1.2), sg: trail.radius * 2, life: trail.life * random.between(0.75, 1.25),
+    s0: radius, s1: radius * trail.growTo * random.between(0.8, 1.2), sg: radius * 2, life: trail.life * random.between(0.75, 1.25),
     h0: trail.heat, hl: trail.heat * 0.3, drag: 1.2, buoy: 0.25, color: trail.color, kind: 0, wind: 0.6, source: trail.source,
   })
 }

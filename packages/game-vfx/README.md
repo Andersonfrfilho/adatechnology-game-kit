@@ -66,6 +66,10 @@ about the vertical axis `direction` gives) and named numbers (`values`, read wit
 answering where the thing is now, asked every frame) an effect rides on the thing it belongs to: its grouped pieces and its light keep their place on it (a muzzle
 flash stays on the muzzle the view turns), and the smoke it throws stays in the air; `world.follow()` puts them where the thing is after the frame moved it.
 
+Two emitters ride on a round in flight by `track` and stop when it answers `null` or on `stop(handle)`: `smoke_trail` lays the world's 3D smoke along the path (a
+sustainer motor; past every 160 puffs the spacing doubles and the puffs are born as much wider, so the trail stays a line) and `tracer` makes a burning tracer a hot
+point with a steady light for `values.life` seconds (its halo never shrinks under 0.01 rad of the view, `Glow.minAngle`, so it still reads at 1 km).
+
 `vfx.burst(kind, point, normal, count, speed?)` and `vfx.spawn(kind, point, velocity)` are the **sprite kinds** that destruction, fluids and weapons share
 (debris, sparks, ash, steam, drips, leaks...: `data/sprite-kinds.json`, `patchSpriteKinds`), with `onLand(owner, ...)` to hear where a drop touched the ground.
 

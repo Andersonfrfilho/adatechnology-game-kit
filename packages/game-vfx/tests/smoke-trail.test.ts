@@ -48,6 +48,19 @@ describe('smoke_trail: the 3D smoke a flying thing lays along its path', () => {
     expect(vfx.pools().puffs.count).toBeLessThan(900)
   })
 
+  // a rocket's sustainer smoke reads as one thin grey line, not a dotted one: past every doubling of the spacing the puffs are born as much wider, so each still
+  // reaches the next once grown. Before, the puffs kept their 6 cm and 36 cm grown while the spacing went to 1 m and 2 m: a trail of dots 200 m up an RPG's path
+  it('stays unbroken down a long flight: every puff, grown, still reaches the next', () => {
+    const vfx = createVfx({ seed: 3 })
+    let z = 0
+    vfx.play('smoke_trail', [0, 1, 0], { values: { life: 60 }, track: () => ({ point: [0, 1, z] }) })
+    for (let frame = 0; frame < 450; frame++, z += 2) vfx.update(1 / 60)
+    const puffs = [...vfx.pools().puffs.items].sort((a, b) => a.z - b.z)
+    const broken = puffs.slice(1).filter((puff, at) => puff.z - puffs[at]!.z > puff.s1 + puffs[at]!.s1)
+    expect(puffs.at(-1)!.z).toBeGreaterThan(890)
+    expect(broken).toHaveLength(0)
+  })
+
   it('stop(handle) ends the trail', () => {
     const vfx = createVfx({ seed: 3 })
     let z = 0

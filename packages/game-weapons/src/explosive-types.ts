@@ -62,9 +62,16 @@ export interface ExplosiveMotor {
   readonly thrust: number
 }
 
+/** A tracer element in the round's tail (the AT4's fin assembly): it lights with the launch and burns `burn` seconds, a bright point to follow the flight by. */
+export interface ExplosiveTracer {
+  /** Seconds it burns from the launch. */
+  readonly burn: number
+}
+
 /**
  * How a launched round flies through the air (approximate, from the public numbers of each munition): the air slows it (drag of a body `diameter` across, coefficient
- * `drag`), a sustainer motor may push it for a while, and a fuze may set it off in the air after `selfDestruct` seconds. With it, a round shot up slows, turns and falls back.
+ * `drag`), a sustainer motor may push it for a while, a tracer may mark its path, and a fuze may set it off in the air after `selfDestruct` seconds. With it, a round
+ * shot up slows, turns and falls back.
  */
 export interface ExplosiveFlight {
   /** Kilograms of the round in flight. */
@@ -75,6 +82,8 @@ export interface ExplosiveFlight {
   readonly drag: number
   /** Absent: the motor burns out in the tube (or there is none, a recoilless round). */
   readonly motor?: ExplosiveMotor
+  /** Absent: the round carries no tracer (only a munition whose sources name one has it). */
+  readonly tracer?: ExplosiveTracer
   /** Seconds after the launch at which the fuze's self-destruct sets it off in the air; absent: it has none, it goes off only on what it hits. */
   readonly selfDestruct?: number
 }

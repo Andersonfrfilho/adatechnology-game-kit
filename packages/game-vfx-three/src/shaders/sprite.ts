@@ -1,3 +1,5 @@
+import { KEEP_PAST_FAR } from './past-far'
+
 /**
  * The soft round point sprite of the game's sprite kinds (moved verbatim from the destruction renderer's particles), cut at the faces of the walls it
  * reaches (`SpriteKindPool.cuts`): the part of its square behind a face is not drawn, so smoke against a wall flattens on it and shows nothing on the other side.
@@ -29,6 +31,7 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_PointSize = min(size * uScale / max(0.1, -mv.z), 256.0);
   gl_Position = projectionMatrix * mv;
+  ${KEEP_PAST_FAR}
   vSize = gl_PointSize;
   vMiddle = (modelMatrix * vec4(position, 1.0)).xyz;
   // metres one pixel spans at the sprite's depth: the lens's focal length in pixels is projectionMatrix[1][1] times half the drawing height

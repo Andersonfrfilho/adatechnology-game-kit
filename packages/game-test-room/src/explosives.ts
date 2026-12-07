@@ -27,6 +27,8 @@ const SMOKE_PUFF_ALPHA = 1.5
 export const SMOKE_HISS = { loop: 'smoke_grenade_hiss', volume: 0.7, halfAt: 6, max: 1 } as const
 /** The emitter of game-vfx that lays a rocket's smoke along its path. */
 export const ROCKET_TRAIL = 'smoke_trail'
+/** The emitter of game-vfx that makes a burning tracer a bright point riding on its round. */
+export const ROUND_TRACER = 'tracer'
 /** The motor of a rocket in flight: the loop placed on each round while its sustainer burns, and its level (game-audio falls it off, muffles it and shifts it by Doppler). */
 export const ROCKET_MOTOR = { loop: 'rocket_motor_loop', volume: 0.9 } as const
 /** The pin pulled from a hand grenade as it is thrown. */
@@ -267,12 +269,16 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     return { mesh: custom.model, ...(custom.axis ? { axis: new THREE.Vector3(custom.axis[0], custom.axis[1], custom.axis[2]).normalize() } : {}), ...(custom.body ? { body: custom.body } : {}) }
   }
 
-  /** A rocket's sustainer motor lays the world's 3D smoke along its path (`smoke_trail` of game-vfx) from its ignition: it stops when the motor burns out (`ExplosiveBody.motorBurning`), or the round is gone. */
-  const trailSmoke = (projectile: Projectile): void => {
+  /**
+   * Plays a game-vfx emitter on a round for as long as `burns` says (it stops then, or when the round is gone): the sustainer's smoke along its path (`smoke_trail`,
+   * `ExplosiveBody.motorBurning`) from the ignition, the tracer's bright point (`tracer`, `ExplosiveBody.tracerBurning`) from the launch.
+   */
+  const rideOn = (projectile: Projectile, id: string, burns: (body: ExplosiveBody) => boolean, values?: Readonly<Record<string, number>>): void => {
     const at: { point: [number, number, number] } = { point: [0, 0, 0] }
-    context.effects.play(ROCKET_TRAIL, [projectile.pos.x, projectile.pos.y, projectile.pos.z], {
+    context.effects.play(id, [projectile.pos.x, projectile.pos.y, projectile.pos.z], {
+      ...(values ? { values } : {}),
       track: () => {
-        if (!projectile.body?.motorBurning) return null
+        if (!projectile.body || !burns(projectile.body)) return null
         at.point[0] = projectile.pos.x
         at.point[1] = projectile.pos.y
         at.point[2] = projectile.pos.z
@@ -320,6 +326,8 @@ export function createExplosives(context: ExplosivesContext): Explosives {
       age: 0,
       ...(use.explosive !== undefined ? { body: explosiveBody, aligned: isRocket } : {}),
     })
+    const tracer = explosiveBody?.tracerBurning ? explosiveBody.explosive.flight?.tracer : undefined
+    if (tracer) rideOn(projectiles.at(-1)!, ROUND_TRACER, (body) => body.tracerBurning, { life: tracer.burn })
     if (!isRocket && !isMolotov && use.explosive !== undefined) context.audio?.play(GRENADE_PIN_SOUND, { position: use.origin })
     const key = isRocket ? 'act.launch' : isMolotov ? 'act.throw.molotov' : 'act.throw.grenade'
     action(isRocket ? 'launch_projectile' : 'throw_projectile', translate(key, { weapon: context.toolName(), fuse: format(use.fuse, 1), arm: format(use.armDistance ?? 0, 0) }), {
@@ -604,7 +612,7 @@ export function createExplosives(context: ExplosivesContext): Explosives {
         lieInert(projectile, body, event.point)
       } else if (event.type === 'detonate') detonate(projectile, event.detonation)
       else if (event.type === 'ignite') {
-        trailSmoke(projectile)
+        rideOn(projectile, ROCKET_TRAIL, (body) => body.motorBurning)
         projectile.roar = context.audio?.loop(ROCKET_MOTOR.loop)
       }
     }

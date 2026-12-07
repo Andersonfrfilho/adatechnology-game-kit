@@ -70,6 +70,7 @@ const checkExplosiveNumbers = (explosive: ExplosiveDef): string[] => {
   const flight = explosive.flight
   if (flight && !(flight.mass > 0 && flight.diameter > 0 && flight.drag >= 0 && (flight.selfDestruct ?? 1) > 0)) problems.push(`explosive "${explosive.id}" flies as ${flight.mass} kg, ${flight.diameter} m across, drag ${flight.drag}`)
   if (flight?.motor && !(flight.motor.ignition >= 0 && flight.motor.burn > 0 && flight.motor.thrust > 0)) problems.push(`explosive "${explosive.id}" has a motor of ${flight.motor.thrust} N for ${flight.motor.burn} s`)
+  if (flight?.tracer && !(flight.tracer.burn > 0)) problems.push(`explosive "${explosive.id}" has a tracer that burns ${flight.tracer.burn} s`)
   if (explosive.tripwire && !(explosive.tripwire.length > 0)) problems.push(`explosive "${explosive.id}" has a trip wire of ${explosive.tripwire.length} m`)
   return problems
 }
