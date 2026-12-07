@@ -12,9 +12,10 @@ import type { RealizedLoop } from './realize-loop'
 /**
  * What one `set` changes. `volume` and `frequency` glide as in the team loops. `position` places the loop: with a recipe `falloff` the level falls
  * with the distance from the listener (and the cutoff with `cutoffK`), with `pan` it goes to the listener's side. `cutoff` glides the first filter
- * (an engine opening up under load, a skid getting brighter).
+ * (an engine opening up under load, a skid getting brighter). `velocity` (m/s) is how fast a placed source moves: a recorded loop then plays at the
+ * Doppler rate against the listener (`dopplerRate`), higher coming closer and lower going away; a recipe loop keeps its pitch.
  */
-export type LoopSet = { readonly volume?: number; readonly frequency?: number; readonly position?: Vec3; readonly cutoff?: number }
+export type LoopSet = { readonly volume?: number; readonly frequency?: number; readonly position?: Vec3; readonly cutoff?: number; readonly velocity?: Vec3 }
 
 /** A continuous sound: `set` glides the volume and, for an oscillator, the frequency; `stop` tears the nodes down. */
 export type AudioLoopHandle = {
