@@ -104,6 +104,8 @@ export interface BoxFx {
   readonly inHand: string | null
   /** Where the hands take the prop now (world space): the right around its handle, the left under the barrel of a long gun; null with nothing in the hands. */
   handTargets(): HandTargets | null
+  /** The prop as drawn in the hands (the node the hands close their fingers on), or null with nothing in the hands. */
+  heldObject(): THREE_NS.Object3D | null
   /** The hands as the arms really took them (`HandSeat` of game-contracts): a tool rigid in the hand (a blade, a club, a spanner) goes with its hand; an aimed one keeps its aim. */
   seat(reached: Parameters<HandSeat>[0]): boolean
   /** Where the other hand goes to change this tool's magazine with a tool in each hand; the props have no magazine well drawn: null. */
@@ -419,6 +421,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       const along = v2.set(1, 0, 0).applyQuaternion(model.getWorldQuaternion(q2)).normalize()
       return { position: [at.x, at.y, at.z], direction: [along.x, along.y, along.z], drawsFlash: false }
     },
+    heldObject: () => (model ? hand : null),
     handTargets() {
       const held = heldHold()
       if (!model || !held) return null

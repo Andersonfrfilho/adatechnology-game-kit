@@ -555,6 +555,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
       const offHands = lent.setHandTargets?.(
         () => holstered?.handTargets() ?? created.handTargets(),
         (reached) => !holstered?.handTargets() && created.seat(reached),
+        (hand) => created.held(hand),
       )
       const offMuzzle = lent.setMuzzleSource?.((hand) => created.muzzle(hand))
       const offClear = lent.onClear?.(() => created.clearLoose())

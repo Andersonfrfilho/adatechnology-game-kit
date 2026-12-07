@@ -19,6 +19,8 @@ export interface WeaponFx {
   setCondition(condition: string): void
   /** Where the hands take the weapon (world space, read every frame after `update`): the grip and the forend of the model, or the handle of the generic prop; null with nothing in the hands. */
   handTargets(): HandTargets | null
+  /** The weapon a hand holds as drawn (`HeldTool`, a three.js `Object3D`): the left hand's own weapon with one in each hand, else the right one; null with nothing in the hands. The hands close their fingers on it. */
+  held(hand: ToolHand): unknown
   /** Where the arms really took the hands (`HandSeat`): a tool rigid in the hand goes with it; a gun keeps its aim. */
   seat(reached: Parameters<HandSeat>[0]): boolean
   /**
@@ -160,6 +162,10 @@ export function createWeaponFx(options: WeaponFxOptions): WeaponFx {
     setCondition: (condition) => {
       model.setCondition(condition)
       left?.model.setCondition(condition)
+    },
+    held: (hand) => {
+      const pair = hand === 'L' && left && leftHeld() ? left : right
+      return pair.model.heldObject() ?? pair.box.heldObject()
     },
     handTargets: () => {
       const own = model.handTargets() ?? box.handTargets()

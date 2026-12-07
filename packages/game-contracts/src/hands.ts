@@ -63,6 +63,13 @@ export interface HandTargets {
   water?: number
 }
 
+/**
+ * The thing a hand holds, as it is drawn now: its three.js `Object3D` (`unknown` here because the contracts do not depend on three.js), or null when that hand holds nothing of the module's.
+ * The host that draws the hands closes each finger and the thumb on its triangles (`createFingerWrap`), as it does for an item in the hand, instead of by a fixed angle that goes through a
+ * thin grip or stops short of a thick one.
+ */
+export type HeldTool = (hand: ToolHand) => unknown
+
 /** Read every frame by whoever draws the arms; answers null while nothing is held. */
 export type HandTargetSource = () => HandTargets | null
 

@@ -1568,6 +1568,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch, foam: roomItems.bodyFoam() })
     // a strike's clip carries the drawn hand (a punch with brass knuckles): the tool goes with it; read after the arms are drawn, never the last frame's hand
     if (lastHand.stance === 'hold') reseat(lastHand.targets, lent.drawnHand(firstPersonArms, 'R'))
+    graspLentTool(firstPersonArms)
     if (heldHands.hand === 'R' || heldHands.hand === 'L') seatUsedItem(lent.drawnHand(firstPersonArms, heldHands.hand), firstPersonArms)
     seatOff(offHand.piece && offHand.hand ? lent.drawnHand(firstPersonArms, offHand.hand) : null, firstPersonArms)
     firstPersonArms.root.traverse((node) => node.layers.set(FIRST_PERSON_LAYER))
@@ -1721,6 +1722,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (cameraMode === 'third' && avatar.reached && reseat(targets, avatar.reached('R'))) avatar.reach(lastHand.targets, reachView)
     if ((cameraMode === 'third' || !firstPersonArms) && (heldHands.hand === 'R' || heldHands.hand === 'L')) seatUsedItem(avatar.reached?.(heldHands.hand) ?? null, avatar)
     seatOff((cameraMode === 'third' || !firstPersonArms) && offHand.hand ? avatar.reached?.(offHand.hand) : null, avatar)
+    if (cameraMode === 'third' || !firstPersonArms) graspLentTool(avatar)
   }
   /** Tells the module where the drawn right hand is when its tool is what the hands hold, and takes its targets read again when the tool moved with the hand: true when they were. */
   const seated: { R: HandPose | null } = { R: null }
@@ -1732,6 +1734,14 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (using ? !useHands.inView() : !heldHands.item) return
     seatInReachedHand(heldPiece.root, keptLocal.copy(heldLocal).multiplyScalar(useHands.work()?.kept ?? 1), reached, heldHands.grip)
     for (const side of ['R', 'L'] as const) if (side === heldHands.hand || (useHands.work()?.byEdges && (heldHands.hand === 'R' || heldHands.hand === 'L'))) by?.grasp?.(side, heldPiece.root)
+  }
+  /** The fingers of each hand the module's targets put on its tool close on it as drawn (`HeldTool`), as on an item in the hand: the thumb of a pistol's grip stops on the frame instead of going through it. */
+  const graspLentTool = (by: Pick<RoomAvatar, 'grasp'> | RoomFirstPersonArms): void => {
+    if (!lastHand.targets || push.active || heldPiece) return
+    for (const side of ['R', 'L'] as const) {
+      const tool = lastHand.targets[side] ? lent.tool(side) : null
+      if (tool) by.grasp?.(side, tool as THREE_NS.Object3D)
+    }
   }
   const seatOff = (reached: HandPose | null | undefined, by: Pick<RoomAvatar, 'grasp'> | RoomFirstPersonArms | null): void => void (reached && (offHand.seat(reached), offHand.hand && by?.grasp?.(offHand.hand, offHand.piece?.root ?? null)))
   const reseat = (targets: HandTargets | null, right: HandPose | null): boolean => {
@@ -4389,7 +4399,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       return avatar?.shoulder ? handWork.hostGesture : undefined
     },
     takeInHand: (item) => takeInHand(item),
-    setHandTargets: (source, seat) => lent.lend(source, seat),
+    setHandTargets: (source, seat, held) => lent.lend(source, seat, held),
     setViewmodelFov(degrees) {
       viewmodelFov = degrees
     },

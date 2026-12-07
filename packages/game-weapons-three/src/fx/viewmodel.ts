@@ -140,6 +140,8 @@ export interface Viewmodel {
   setCondition(condition: string): void
   /** Where the hands take the weapon now (world space), or null with nothing in the hands. The right hand sits on the grip, the left on the forend, and goes to the magazine while it is changed. */
   handTargets(): HandTargets | null
+  /** The gun as drawn in the hands (the node the hands close their fingers on), or null with nothing in the hands. */
+  heldObject(): THREE_NS.Object3D | null
   /** Where the other hand goes to change this gun's magazine with a tool in each hand (the magazine well, world space), or null. */
   supportTarget(): HandPose | null
   /** The muzzle of the model in the hands now (the gallery's `muzzle` mark, world space) and the way the barrel points; null with nothing in the hands or a model with no muzzle. */
@@ -783,6 +785,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       const kind = session.def.action.kind
       return { position: [at.x, at.y, at.z], direction: [along.x, along.y, along.z], drawsFlash: kind === 'firearm' || kind === 'launcher' }
     },
+    heldObject: () => (session ? hand : null),
     handTargets() {
       const held = heldHold()
       if (!session || !held) return null
