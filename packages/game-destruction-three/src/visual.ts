@@ -7,6 +7,7 @@ import { MeshRayProbe } from './mesh-ray-probe'
 import type { Decal, HostVis, MeshVis, PartVis } from './internal'
 import { clamp, createRng, lerp } from './math'
 import { shellDisplacementAt, type ShellSnapshot } from './skin-dent'
+import { isFlatLayer } from './flat-layer'
 import { builtSolidsOf, takenOverSolidsOf } from './built-solids'
 import { pushFittedBoxes } from './fitted-boxes'
 import { stairCrackPath, stairCrackStrip } from './stair-crack'
@@ -644,11 +645,12 @@ export class Visuals {
   }
 
   /**
-   * Dent all the meshes of a part. The shells take the dent as `applyDent` gives it; a skin (label, coat: `userData.destructionSkin`) sits a hair above its shell
-   * and moves with the shell's surface instead (see `shellDisplacementAt`), so the shell never shows through it whatever the two meshes' vertex grids are.
+   * Dent all the meshes of a part. The shells take the dent as `applyDent` gives it; a skin (label, coat: `userData.destructionSkin`, or any mesh with no thickness:
+   * a pane, a screen, a dial drawn as a plane on the body, `isFlatLayer`) sits a hair above its shell and moves with the shell's surface instead (see
+   * `shellDisplacementAt`), so the shell never shows through it whatever the two meshes' vertex grids are.
    */
   applyPartDent(meshes: readonly MeshVis[], worldPoint: THREE_NS.Vector3, worldNormal: THREE_NS.Vector3, dent: Dent, reachWorld: number): void {
-    const isSkin = (mv: MeshVis): boolean => mv.mesh.userData.destructionSkin === true && !mv.host
+    const isSkin = (mv: MeshVis): boolean => !mv.host && (mv.mesh.userData.destructionSkin === true || isFlatLayer(mv.origGeometry))
     const shells = meshes.filter((mv) => !isSkin(mv))
     const snapshots: ShellSnapshot[] = []
     for (const mv of shells) {
