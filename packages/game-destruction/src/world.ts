@@ -62,6 +62,8 @@ const SHELL_YIELD_SHARE = 0.5
 const STEEL_YIELD_MPA = 250
 /** Rays of a box sweep start this far inside its face, so that a box touching a wall still sees it. */
 const SWEEP_BACK = 0.01
+/** Metres past a joint's contact region at which it takes half of a blunt blow to its part: the blow is taken where it lands, not along the whole part. */
+const BLUNT_JOINT_FALLOFF = 0.5
 
 /** Where the rays of a box sweep leave from: a grid on each face the box moves toward. */
 function sweepOrigins(box: { readonly min: Vec3; readonly max: Vec3 }, d: Vec3, spacing: number): Vec3[] {
@@ -3835,6 +3837,8 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     }
     return Math.sqrt(d2)
   }
+  /** The share of a blunt blow a joint takes at `beyond` m past its contact region: whole at it, a half at `BLUNT_JOINT_FALLOFF`, falling as the square past it. */
+  const bluntShare = (beyond: number): number => 1 / (1 + (beyond / BLUNT_JOINT_FALLOFF) ** 2)
   /** How far from the contact region a blow still counts: half the smallest dimension of the smaller part, at least 6 cm. */
   const jointReachLimit = (o: ObjRT, j: JointRT): number => {
     const pa = o.parts[j.ia], pb = o.parts[j.ib]
@@ -3951,7 +3955,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     return (a.embedded === true && a.spec.hostedIn === b.spec.id && a.st.exposed !== true) || (b.embedded === true && b.spec.hostedIn === a.spec.id && b.st.exposed !== true)
   }
 
-  const wearJoints = (o: ObjRT, p: PartRT, amount: number, near?: Vec3, radius = 0.06, src?: string, split = false, span?: number, blast?: { point: Vec3; reach: number }) => {
+  const wearJoints = (o: ObjRT, p: PartRT, amount: number, near?: Vec3, radius = 0.06, src?: string, split = false, span?: number, blast?: { point: Vec3; reach: number }, blow?: Vec3) => {
     if (amount <= 0) return
     const mine = o.byPart.get(p.spec.id)
     if (!mine) return
@@ -3970,7 +3974,9 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (near && jointReach(o, j, near) > Math.max(radius, jointReachLimit(o, j))) continue
       // a blast shakes loose only the joints near it: the trim fixed on a part (a baseboard, a paving slab) and the ends of a long member alike
       if (blast && jointReach(o, j, blast.point) > Math.max(blast.reach, jointReachLimit(o, j))) continue
-      j.st.hp -= span === undefined ? amount : Math.min(amount, j.st.maxHp) * Math.min(1, span / Math.max(jointLength(o, j), 1e-6))
+      // a blow is taken where it lands: a joint past the contact region takes less of it the farther it is (a knock at the foot of a trunk leaves its crown, 6 m up, on)
+      const shaken = blow ? amount * bluntShare(Math.max(0, jointReach(o, j, blow) - jointReachLimit(o, j))) : amount
+      j.st.hp -= span === undefined ? shaken : Math.min(shaken, j.st.maxHp) * Math.min(1, span / Math.max(jointLength(o, j), 1e-6))
       // the bed of a wall on its foundation holds while most of its length is whole: blasts at a few places along it break those stretches, not the bed
       if (j.st.hp <= 0 && blast && span !== undefined && onFoundation(o, j) && wornShare(o, j, blast.point, span) < JOINT_OPEN_SHARE) j.st.hp = Math.min(j.st.maxHp, 1)
       if (j.st.hp <= 0) {
@@ -5820,7 +5826,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // a blow shakes the joints of the part it lands on, except on the terrain a structure stands on (an anchored part tagged `terrain`): a piece that lands on the
     // ground does not loosen every wall that stands on it
     if (kind === 'blunt') {
-      if (!(p.anchored && p.spec.tags?.includes('terrain'))) wearJoints(o, p, E * 0.3, undefined, 0, src)
+      if (!(p.anchored && p.spec.tags?.includes('terrain'))) wearJoints(o, p, E * 0.3, undefined, 0, src, false, undefined, undefined, point)
     } else wearJoints(o, p, E * 0.3, point, 0.06, src)
     if (kind === 'blunt' && E > 0 && p.layers.length > 0) spallOuter(o, p, point, faceOf(o, p, n), n, Math.max(contactR, 0.05), src)
     const scale = mat.damageScale?.[kind] ?? 1
