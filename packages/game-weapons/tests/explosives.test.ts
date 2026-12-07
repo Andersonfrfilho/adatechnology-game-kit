@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backblastEffect, blastEffect, createArsenal } from '../src'
+import { backblastEffect, blastEffect, createArsenal, isMotorBurning } from '../src'
 import type { Detonation, ExplosiveBody, ExplosiveEvent, SurfaceProbe, Use, Vec3 } from '../src'
 
 const FRAME = 1 / 60
@@ -104,6 +104,29 @@ describe('rocket launcher (Arsenal §13: arming distance 10 m, backblast 5 m, a 
     const detonation = detonationOf(run(bodyOf(useOf('rpg_7')), GROUND))
     expect(detonation?.cause).toBe('impact')
     expect(-(detonation?.point[2] ?? 0)).toBeGreaterThan(117 * (detonation?.at ?? 0))
+  })
+
+  it('tells when the motor burns: the PG-7V lights at 0.1 s and burns out at 1.1 s; the AT4, the M72 and the Carl Gustaf burn out in the tube', () => {
+    const rpg = bodyOf({ ...useOf('rpg_7'), velocity: [0, 117, 0] } as Use)
+    const burning: number[] = []
+    const events: ExplosiveEvent[] = []
+    for (let t = FRAME; t < 3; t += FRAME) {
+      events.push(...rpg.step(FRAME))
+      if (rpg.motorBurning) burning.push(rpg.age)
+    }
+    expect(events.filter((event) => event.type === 'ignite' || event.type === 'burnout')).toEqual([
+      { type: 'ignite', at: 0.1 },
+      { type: 'burnout', at: 1.1 },
+    ])
+    expect(Math.min(...burning)).toBeGreaterThanOrEqual(0.1)
+    expect(Math.max(...burning)).toBeLessThan(1.1)
+    expect(isMotorBurning(arsenal.explosives.get('pg7v')?.flight, 0.6)).toBe(true)
+    for (const tube of ['at4', 'm72_law', 'carl_gustaf_m4']) {
+      const body = bodyOf({ ...useOf(tube), velocity: [0, 200, 0] } as Use)
+      const seen = run(body, undefined, 3)
+      expect(seen.some((event) => event.type === 'ignite')).toBe(false)
+      expect(body.motorBurning).toBe(false)
+    }
   })
 
   it('with unarmedImpact dud it is a dud when the ground is closer than the arming distance, armed when farther', () => {

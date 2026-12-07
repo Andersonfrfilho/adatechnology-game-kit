@@ -68,8 +68,6 @@ interface Projectile {
   engine?: BodyId
   /** Points along its velocity (a rocket). */
   aligned?: boolean
-  /** A rocket whose motor burns in flight (a shaped-charge warhead: RPG-7, AT4, M72), not a 40 mm grenade that only flies point first. */
-  motor?: boolean
   /** The axis of the mesh that points along its velocity (default +y). */
   axis?: THREE_NS.Vector3
   /** Set down where it was used: waits for its trigger instead of flying. */
@@ -219,7 +217,7 @@ export function createExplosives(context: ExplosivesContext): Explosives {
   // one loop for every rocket in flight, the same way: its level is the rockets' sum, each fading with its distance to the camera
   const roarRockets = (): void => {
     if (!context.audio) return
-    const flying = projectiles.filter((projectile) => projectile.motor && projectile.body && !projectile.body.done && !projectile.placed)
+    const flying = projectiles.filter((projectile) => projectile.body?.motorBurning && !projectile.placed)
     if (flying.length === 0) {
       rocketMotor?.stop()
       rocketMotor = null
@@ -277,12 +275,12 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     return { mesh: custom.model, ...(custom.axis ? { axis: new THREE.Vector3(custom.axis[0], custom.axis[1], custom.axis[2]).normalize() } : {}), ...(custom.body ? { body: custom.body } : {}) }
   }
 
-  /** A rocket's motor lays the world's 3D smoke along its path (`smoke_trail` of game-vfx) while it burns: it stops when the motor does, or the round is gone. */
+  /** A rocket's sustainer motor lays the world's 3D smoke along its path (`smoke_trail` of game-vfx) from its ignition: it stops when the motor burns out (`ExplosiveBody.motorBurning`), or the round is gone. */
   const trailSmoke = (projectile: Projectile): void => {
     const at: { point: [number, number, number] } = { point: [0, 0, 0] }
     context.effects.play(ROCKET_TRAIL, [projectile.pos.x, projectile.pos.y, projectile.pos.z], {
       track: () => {
-        if (!projectile.motor || projectile.body?.done) return null
+        if (!projectile.body?.motorBurning) return null
         at.point[0] = projectile.pos.x
         at.point[1] = projectile.pos.y
         at.point[2] = projectile.pos.z
@@ -292,7 +290,7 @@ export function createExplosives(context: ExplosivesContext): Explosives {
   }
 
   const remove = (projectile: Projectile): void => {
-    projectile.motor = false
+    projectile.body = undefined
     for (const extra of projectile.attached ?? []) {
       const extraAt = meshes.indexOf(extra)
       if (extraAt >= 0) meshes.splice(extraAt, 1)
@@ -327,10 +325,8 @@ export function createExplosives(context: ExplosivesContext): Explosives {
       halfWidth: crossHalfWidth(mesh),
       fire: use.fire,
       age: 0,
-      ...(use.explosive !== undefined ? { body: explosiveBody, aligned: isRocket, motor: isRocket && arsenal.explosives.get(use.explosive)?.kind === 'shaped_charge' } : {}),
+      ...(use.explosive !== undefined ? { body: explosiveBody, aligned: isRocket } : {}),
     })
-    const projectile = projectiles.at(-1)!
-    if (projectile.motor) trailSmoke(projectile)
     if (!isRocket && !isMolotov && use.explosive !== undefined) context.audio?.play(GRENADE_PIN_SOUND, { position: use.origin })
     const key = isRocket ? 'act.launch' : isMolotov ? 'act.throw.molotov' : 'act.throw.grenade'
     action(isRocket ? 'launch_projectile' : 'throw_projectile', translate(key, { weapon: context.toolName(), fuse: format(use.fuse, 1), arm: format(use.armDistance ?? 0, 0) }), {
@@ -614,6 +610,7 @@ export function createExplosives(context: ExplosivesContext): Explosives {
         action('dud', translate('act.dud', { weapon: context.toolName(projectile.weapon), distance: format(body.travelled, 1), arm: format(projectile.armDistance ?? 0, 0) }), { data: { weapon: projectile.weapon, point: event.point } })
         lieInert(projectile, body, event.point)
       } else if (event.type === 'detonate') detonate(projectile, event.detonation)
+      else if (event.type === 'ignite') trailSmoke(projectile)
     }
   }
 
@@ -626,7 +623,6 @@ export function createExplosives(context: ExplosivesContext): Explosives {
     const rebound = speed > 1e-6 ? Math.min(DUD_REBOUND * speed, DUD_MAX_REBOUND) / speed : 0
     projectile.vel.set(-vx * rebound, -vy * rebound, -vz * rebound)
     projectile.body = undefined
-    projectile.motor = false
     projectile.inert = DUD_LIE_SECONDS
     projectile.mesh.position.copy(projectile.pos)
     projectile.mesh.userData.dud = true

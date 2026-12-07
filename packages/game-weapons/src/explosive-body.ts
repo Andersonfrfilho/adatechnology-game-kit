@@ -1,4 +1,5 @@
 import { normalize } from './rng'
+import type { ExplosiveFlight } from './explosive-types'
 import type { ExplosiveDef, ExplosiveId, ExplosiveTrigger, Use, Vec3, WeaponRules } from './types'
 import { distance, dot, length } from './vec'
 
@@ -39,6 +40,16 @@ export type ExplosiveEvent =
   /** Hit something before it was armed and `rules.explosives.unarmedImpact` is `dud`: it does not explode. */
   | { type: 'dud'; at: number; point: Vec3 }
   | { type: 'detonate'; at: number; detonation: Detonation }
+  /** The sustainer motor lit (`ExplosiveMotor.ignition`): from here the round smokes and roars. */
+  | { type: 'ignite'; at: number }
+  /** The sustainer motor burnt out (`ignition + burn`): the round flies on silent and clean. */
+  | { type: 'burnout'; at: number }
+
+/** Whether the sustainer motor of a round burns `age` seconds after the launch: from its ignition until it burns out. A round without one (it burns out in the tube, or is recoilless) never does. */
+export function isMotorBurning(flight: ExplosiveFlight | undefined, age: number): boolean {
+  const motor = flight?.motor
+  return motor !== undefined && age >= motor.ignition && age < motor.ignition + motor.burn
+}
 
 /** The first surface the segment `from` to `to` crosses: where, its normal and whether it is ground (default: normal pointing up). */
 export type SurfaceProbe = (from: Vec3, to: Vec3) => { point: Vec3; normal: Vec3; ground?: boolean } | null
@@ -130,6 +141,10 @@ export class ExplosiveBody {
   get dud(): boolean {
     return this.isDud
   }
+  /** The sustainer motor burns now (`isMotorBurning`), and the round has not gone off. */
+  get motorBurning(): boolean {
+    return !this.isDone && isMotorBurning(this.explosive.flight, this.clock)
+  }
   /** Seconds until the timer sets it off, or undefined without one. */
   get fuseRemaining(): number | undefined {
     return this.fuseLeft
@@ -146,8 +161,10 @@ export class ExplosiveBody {
     const seconds = Math.max(0, dt)
     const fused = this.fuseLeft === undefined ? seconds : Math.min(seconds, this.fuseLeft)
     const slice = this.isLaunched ? Math.min(fused, Math.max(0, this.selfDestructAt - this.clock)) : fused
+    const before = this.clock
     this.fly(slice, probe, events)
     if (this.isDone) return events
+    this.motorEvents(before, events)
     if (this.isLaunched && this.isSpent()) {
       events.push(this.detonate(this.clock >= this.selfDestructAt - EPS ? 'timer' : 'impact'))
       return events
@@ -164,6 +181,15 @@ export class ExplosiveBody {
     if (this.isDone || !this.triggers.has(cause)) return undefined
     if (cause === 'impact' && !this.isArmed) return undefined
     return this.detonate(cause)
+  }
+
+  /** The motor's ignition and burnout the step from `before` to now crossed, in order (a long step may cross both). */
+  private motorEvents(before: number, events: ExplosiveEvent[]): void {
+    const motor = this.explosive.flight?.motor
+    if (!motor) return
+    const out = motor.ignition + motor.burn
+    if (before < motor.ignition && this.clock >= motor.ignition) events.push({ type: 'ignite', at: motor.ignition })
+    if (before < out && this.clock >= out) events.push({ type: 'burnout', at: out })
   }
 
   private moves(): boolean {
