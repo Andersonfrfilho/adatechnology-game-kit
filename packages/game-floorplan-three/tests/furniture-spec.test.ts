@@ -159,6 +159,18 @@ describe('a body painted plain is what the catalogue says it is made of (criteri
     expect(concrete).toBeGreaterThan(0.5 * [...byMaterial.values()].reduce((sum, value) => sum + value, 0))
   })
 
+  // the stand of a water tank stood on four 14 cm pillars of moulded plastic: blown, its slab and pillars flew off as white plastic boards with the tank on them
+  it('water tank: the stand it stands on (four pillars and the slab) is concrete, the tank on it moulded polyethylene', () => {
+    const parts = make('water_tank').spec.parts
+    const height = (part: (typeof parts)[number]): number => part.position[1]
+    const stand = parts.filter((part) => part.shape.kind === 'box' && height(part) < 1.1)
+    expect(stand.length).toBe(5)
+    for (const part of stand) expect(part.material, part.id).toBe('concrete')
+    const tank = parts.filter((part) => part.id.startsWith('plain') && part.shape.kind === 'cylinder' && height(part) > 1.1)
+    expect(tank.length).toBeGreaterThan(0)
+    expect(tank.every((part) => part.material === 'plastic')).toBe(true)
+  })
+
   it('a piece the catalogue says nothing of keeps moulded plastic (a crate whose entry names no material); the catalogue says it for every piece it ships (wood for the crate)', () => {
     const silent = defaultFurnitureCatalog().map((entry) => (entry.type === 'crate' ? { ...entry, material: undefined } : entry))
     expect(make('crate', { catalog: silent }).spec.parts.some((part) => part.material === 'plastic')).toBe(true)
