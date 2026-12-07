@@ -314,7 +314,9 @@ export function createWeaponAudio(volume = 0.6, options: WeaponAudioOptions = {}
           tail = ROCKET_TAIL_SAMPLE
         } else channel.play(GUNSHOT_IDS.lowpass_wet, { params: { frequency: layer.frequency, q: 0.7, gain: Math.max(TAIL_SYNTH_GAIN * layer.gain, 0.0002), seconds: layer.seconds }, delay: layer.at })
       } else {
-        const id = layerReady(ROCKET_BLAST_SAMPLE) ? ROCKET_BLAST_SAMPLE : layerReady(LAUNCH_SOUND_IDS.rocket) ? LAUNCH_SOUND_IDS.rocket : undefined
+        // with the burst cut registered the whole take never stands in for it, not even its fitted copy: the take goes on into the motor's hiss
+        const cut = engine.registry.sample(ROCKET_BLAST_SAMPLE) !== undefined
+        const id = layerReady(ROCKET_BLAST_SAMPLE) ? ROCKET_BLAST_SAMPLE : !cut && layerReady(LAUNCH_SOUND_IDS.rocket) ? LAUNCH_SOUND_IDS.rocket : undefined
         if (!id) continue
         channel.play(id, { volume: layer.gain, ...(layer.at > 0 ? { delay: layer.at } : {}) })
         blast = id

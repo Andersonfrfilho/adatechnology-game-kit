@@ -198,10 +198,19 @@ describe('a launcher firing', () => {
     fake.engine.register({ id: 'game', sets: [{ id: 'launcher_40mm', variants: ['bullet_whiz~1'] }, { id: 'rocket_launch', variants: ['bullet_whiz~1'] }] })
     audio.launch('grenade', 0.6, 0)
     audio.launch('rocket', 0.6, 40)
-    // the rocket's synthesized layers (thump, crack, echo) play beside the recording of the host
+    // the weapon bank cuts the burst, so the host's whole take (motor hiss included) never stands in for it while the cut loads
     const recorded = fake.plays.filter((play) => ['launcher_40mm', 'rocket_launch', ROCKET_BLAST_SAMPLE].includes(play.id))
-    expect(recorded.map((play) => play.id)).toEqual(['launcher_40mm', 'rocket_launch'])
-    expect(recorded[1]!.options.volume).toBeCloseTo(0.3)
+    expect(recorded.map((play) => play.id)).toEqual(['launcher_40mm'])
+  })
+
+  it("plays the host's own rocket take, beside the synthesized layers, when no bank cuts a burst out of it", () => {
+    const fake = fakeEngine(new Set())
+    const audio = createWeaponAudio(0.6, { engine: fake.engine })
+    fake.engine.register({ id: 'game', sets: [{ id: 'rocket_launch', variants: ['bullet_whiz~1'] }] })
+    audio.launch('rocket', 0.6, 40)
+    const recorded = fake.plays.filter((play) => ['rocket_launch', ROCKET_BLAST_SAMPLE].includes(play.id))
+    expect(recorded.map((play) => play.id)).toEqual(['rocket_launch'])
+    expect(recorded[0]!.options.volume).toBeCloseTo(0.3)
   })
 })
 
@@ -285,6 +294,23 @@ describe('a rocket launch on a host engine', () => {
     audio.launch('rocket', 0.6, 0)
     expect(fake.plays.filter((play) => play.id === ROCKET_BLAST_SAMPLE)).toHaveLength(1)
     expect(told.map((played) => played.blast)).toEqual(['synth', 'synth', ROCKET_BLAST_SAMPLE])
+  })
+
+  it('never stands the whole take (or its fitted copy, motor hiss included) in for the burst while the cut loads', () => {
+    const ready = new Set<string>()
+    const fake = fakeEngine(ready)
+    fake.engine.register(kitSampleBank(manifest))
+    fake.engine.register({ id: 'fitted', sounds: [{ id: 'rocket_launch_fit_0', bus: 'weapons', layers: [] }], sets: [{ id: 'rocket_launch', variants: ['rocket_launch_fit_0'] }] } as unknown as SoundBank)
+    const told: Array<{ blast: string; tail: string }> = []
+    const audio = createWeaponAudio(0.6, { engine: fake.engine, onLaunch: (_layers, played) => void told.push(played) })
+    audio.launch('rocket', 0.6, 0)
+    ready.add('rocket_launch')
+    audio.launch('rocket', 0.6, 0)
+    expect(fake.plays.some((play) => play.id === 'rocket_launch')).toBe(false)
+    expect(told.map((played) => played.blast)).toEqual(['synth', 'synth'])
+    ready.add(ROCKET_BLAST_SAMPLE)
+    audio.launch('rocket', 0.6, 0)
+    expect(told.at(-1)!.blast).toBe(ROCKET_BLAST_SAMPLE)
   })
 })
 
