@@ -513,6 +513,12 @@ importers:
       '@adatechnology/game-contracts':
         specifier: workspace:^
         version: link:../game-contracts
+      '@adatechnology/game-fluids':
+        specifier: workspace:^
+        version: link:../game-fluids
+      '@adatechnology/game-fluids-three':
+        specifier: workspace:^
+        version: link:../game-fluids-three
       '@adatechnology/game-render-three':
         specifier: workspace:^
         version: link:../game-render-three
