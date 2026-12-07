@@ -79,7 +79,7 @@ export function installFurniturePlants(K: Kernel, shared: Shared): void {
   }
   function treeModel(M: Mount, A: FurnitureApi, o: PlantOptions = {}): void { // tree: trunk with branches and a canopy of clustered blobs (fruit trees carry fruit)
     const K = kit2(M, A), h = M.h || 2.5, w = Math.max(M.w || 1, M.d || 1), rnd = rngString(SEED() + '|' + seedKey(M.seed) + '|arv'), green = (M.palette && M.palette.plant != null) ? M.palette.plant : 0x3f7a3a, th = h * (o.lowCrown ? 0.38 : 0.46);
-    K.c('wood', 0, 0, 0, Math.max(0.05, w * 0.045), th, 0x6a4a30); K.c('wood', 0, 0, 0, Math.max(0.07, w * 0.065), 0.12, 0x5a3e28);
+    const flare = M.visorScene ? 0 : 0.12; K.c('wood', 0, flare, 0, Math.max(0.05, w * 0.045), th - flare, 0x6a4a30); K.c('wood', 0, 0, 0, Math.max(0.07, w * 0.065), 0.12, 0x5a3e28); // (outside the Visor's scene the trunk stands on its root flare, not through it to the ground)
     for (let i = 0; i < 3; i++) { const a = i * 2.1 + rnd(), L = w * 0.25; K.t('wood', [0, th * 0.75, 0], [Math.cos(a) * L, th + 0.15, Math.sin(a) * L], 0.025, 0x6a4a30); }
     const R = w * 0.5, ch = h - th; blobs(K, 0, th - 0.1, 0, R, o.lowCrown ? 12 : 14, green, rnd, { flatten: false });
     blobs(K, 0, th + ch * 0.45, 0, R * 0.72, 8, green, rnd);

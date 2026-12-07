@@ -55,7 +55,7 @@ export function installFurnitureBuilders(K: Kernel, shared: Shared): void {
     },
     table(M, A, o: BuilderOptions = {}) { // table with chairs; o.round, o.chairs
       const { b: lb, c: lc } = kk(M, A), w = M.w, d = M.d, h = M.h || 0.75, wood = o.color != null ? o.color : paletteColor(M, 'wood', 0x7a5434), chairColor = sh(paletteColor(M, 'wood', 0x6a4a30), 0.85);
-      if (o.round) { lc('wood', 0, h - 0.04, 0, w / 2, 0.04, wood); lc('wood', 0, 0, 0, 0.05, h - 0.04, sh(wood, 0.7)); lc('wood', 0, 0, 0, w * 0.3, 0.03, sh(wood, 0.7)); }
+      if (o.round) { const foot = M.visorScene ? 0 : 0.03; lc('wood', 0, h - 0.04, 0, w / 2, 0.04, wood); lc('wood', 0, foot, 0, 0.05, h - 0.04 - foot, sh(wood, 0.7)); lc('wood', 0, 0, 0, w * 0.3, 0.03, sh(wood, 0.7)); } // (outside the Visor's scene the column stands on its foot: through it to the floor, it held the top up with the foot broken)
       else { lb('wood', 0, h - 0.04, 0, w, 0.04, d, wood); for (const sx of [-1, 1]) for (const sz of [-1, 1]) lb('wood', sx * (w / 2 - 0.06), 0, sz * (d / 2 - 0.06), 0.05, h - 0.04, 0.05, sh(wood, 0.75)); }
       if (o.tablecloth) lb('fabric', 0, h, 0, w * 0.7, 0.005, d * 0.95, paletteColor(M, 'fabric_accent', 0xd8c8a8));
       if (o.drawer && !o.round && !M.visorScene) { // (the Visor's scene keeps the team's plain desk) case hung under the top beside the knee space, 15 mm clear of the legs (touching one, a leg and the case pushed each other apart in the solver), its front 1 mm into the case so the two faces never share a plane
