@@ -36,32 +36,55 @@ export type FaceBatch = {
   readonly pieces?: readonly { readonly indexStart: number; readonly indexCount: number }[]
 }
 
+/** Work done by `separateFaces` since the start (tests read it): the pairs of faces it tracks, and the gaps it measured between them over all rounds. */
+export const SEPARATE_WORK = { pairs: 0, gapTests: 0 }
+
 type Face = { batch: number; tri: number; island: number; n: [number, number, number]; offset: number; box: [number, number, number, number, number, number] }
+
+/**
+ * The welded vertex of each vertex of one batch, numbered from `next` in the order each is first met: vertices of one piece whose positions round to the same `WELD` cell
+ * are one. An open-addressed table over the integer cells (a string key per vertex was most of the cost of a lot).
+ */
+function weldBatch(batch: FaceBatch, next: number): Int32Array {
+  const count = batch.positions.length / 3
+  const out = new Int32Array(count)
+  const pieceOf = new Int32Array(count).fill(-1)
+  batch.pieces?.forEach((range, r) => {
+    for (let i = range.indexStart; i < range.indexStart + range.indexCount; i++) pieceOf[batch.indices[i]!] = r
+  })
+  let size = 16
+  while (size < count * 2) size *= 2
+  const mask = size - 1
+  const keys = new Int32Array(size * 4)
+  const slots = new Int32Array(size).fill(-1)
+  for (let v = 0; v < count; v++) {
+    const piece = pieceOf[v]!
+    const x = Math.round(batch.positions[v * 3]! / WELD), y = Math.round(batch.positions[v * 3 + 1]! / WELD), z = Math.round(batch.positions[v * 3 + 2]! / WELD)
+    let slot = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791) ^ Math.imul(piece, 2654435761)) & mask
+    while (slots[slot] !== -1 && (keys[slot * 4] !== piece || keys[slot * 4 + 1] !== x || keys[slot * 4 + 2] !== y || keys[slot * 4 + 3] !== z)) slot = (slot + 1) & mask
+    if (slots[slot] === -1) {
+      slots[slot] = next++
+      keys[slot * 4] = piece
+      keys[slot * 4 + 1] = x
+      keys[slot * 4 + 2] = y
+      keys[slot * 4 + 3] = z
+    }
+    out[v] = slots[slot]!
+  }
+  return out
+}
 
 /** Union-find over the welded vertices of every batch: the island of each vertex. */
 function islandsOf(batches: readonly FaceBatch[]): Int32Array[] {
-  const welded = new Map<string, number>()
   const parent: number[] = []
   const find = (a: number): number => {
     while (parent[a] !== a) a = parent[a] = parent[parent[a]!]!
     return a
   }
-  const ids = batches.map((batch, b) => {
-    const out = new Int32Array(batch.positions.length / 3)
-    const pieceOf = new Int32Array(out.length).fill(-1)
-    batch.pieces?.forEach((range, r) => {
-      for (let i = range.indexStart; i < range.indexStart + range.indexCount; i++) pieceOf[batch.indices[i]!] = r
-    })
-    for (let v = 0; v < out.length; v++) {
-      const key = `${b}:${pieceOf[v]}:${Math.round(batch.positions[v * 3]! / WELD)},${Math.round(batch.positions[v * 3 + 1]! / WELD)},${Math.round(batch.positions[v * 3 + 2]! / WELD)}`
-      let id = welded.get(key)
-      if (id === undefined) {
-        id = parent.length
-        parent.push(id)
-        welded.set(key, id)
-      }
-      out[v] = id
-    }
+  // a batch never welds to another: each numbers its welded vertices after the ones before it
+  const ids = batches.map((batch) => {
+    const out = weldBatch(batch, parent.length)
+    for (let id = parent.length, last = out.reduce((most, value) => Math.max(most, value), parent.length - 1); id <= last; id++) parent.push(id)
     return out
   })
   batches.forEach((batch, b) => {
@@ -223,13 +246,33 @@ function nearPairsOf(batches: readonly FaceBatch[], faces: readonly Face[]): num
     }
   })
   const pairs: number[] = []
+  // the faces' normals, bounds and sides in flat arrays: a crowded cell of a lot tests millions of pairs, and most fail on the normals
+  const normal = new Float64Array(faces.length * 3)
+  const bounds = new Float64Array(faces.length * 6)
+  const twoSided = new Uint8Array(faces.length)
+  faces.forEach((face, index) => {
+    normal.set(face.n, index * 3)
+    bounds.set(face.box, index * 6)
+    twoSided[index] = batches[face.batch]!.doubleSided ? 1 : 0
+  })
   for (const [cell, list] of cells) {
-    for (let x = 0; x < list.length; x++) for (let y = x + 1; y < list.length; y++) {
-      const a = faces[list[x]!]!, b = faces[list[y]!]!
-      if (!facesNear(batches, a, b, NEAR, NEAR_PARALLEL)) continue
-      // a pair met in several cells counts in the cell of its common box corner only
-      if (cell !== keyOf(cellOf(Math.max(a.box[0], b.box[0]) - NEAR), cellOf(Math.max(a.box[1], b.box[1]) - NEAR), cellOf(Math.max(a.box[2], b.box[2]) - NEAR))) continue
-      pairs.push(list[x]!, list[y]!)
+    for (let x = 0; x < list.length; x++) {
+      const ia = list[x]!
+      const an = ia * 3, ab = ia * 6
+      for (let y = x + 1; y < list.length; y++) {
+        const ib = list[y]!
+        const bn = ib * 3, bb = ib * 6
+        // facesNear(a, b, NEAR, NEAR_PARALLEL), over the flat arrays
+        const facing = normal[an]! * normal[bn]! + normal[an + 1]! * normal[bn + 1]! + normal[an + 2]! * normal[bn + 2]!
+        if (Math.abs(facing) < NEAR_PARALLEL) continue
+        if (facing < 0 && !twoSided[ia] && !twoSided[ib]) continue
+        if (bounds[ab]! > bounds[bb + 3]! + NEAR || bounds[bb]! > bounds[ab + 3]! + NEAR) continue
+        if (bounds[ab + 1]! > bounds[bb + 4]! + NEAR || bounds[bb + 1]! > bounds[ab + 4]! + NEAR) continue
+        if (bounds[ab + 2]! > bounds[bb + 5]! + NEAR || bounds[bb + 2]! > bounds[ab + 5]! + NEAR) continue
+        // a pair met in several cells counts in the cell of its common box corner only
+        if (cell !== keyOf(cellOf(Math.max(bounds[ab]!, bounds[bb]!) - NEAR), cellOf(Math.max(bounds[ab + 1]!, bounds[bb + 1]!) - NEAR), cellOf(Math.max(bounds[ab + 2]!, bounds[bb + 2]!) - NEAR))) continue
+        pairs.push(ia, ib)
+      }
     }
   }
   for (const ia of large) for (let ib = 0; ib < faces.length; ib++) if (ib !== ia && (!isLarge[ib] || ib > ia) && facesNear(batches, faces[ia]!, faces[ib]!, NEAR, NEAR_PARALLEL)) pairs.push(ia, ib)
@@ -242,16 +285,36 @@ export function separateFaces(batches: readonly FaceBatch[]): number {
   const islands = islandsOf(batches)
   const faces = facesOf(batches, islands)
   const near = nearPairsOf(batches, faces)
+  SEPARATE_WORK.pairs += near.length / 2
+  // after a push only the faces of a pair that moved are read again, and only their pairs tested again: a pair whose faces stayed keeps its gap (a lot has ~100k faces,
+  // ~100k pairs and a few that move each round)
+  const paired = [...new Set(near)].sort((a, b) => a - b)
+  const faceMoved = new Uint8Array(faces.length)
+  const vertexMoved = batches.map((batch) => new Uint8Array(batch.positions.length / 3))
+  /** The gap of each pair at its last test, NaN when the pair did not fight. */
+  const pairGap = new Float64Array(near.length / 2)
   const moved = new Map<number, Push>()
   let left = 0
   for (let round = 0; round < ROUNDS; round++) {
-    if (round > 0) for (const face of faces) measure(batches, face)
+    if (round > 0) {
+      for (const index of paired) {
+        const face = faces[index]!
+        const batch = batches[face.batch]!, flags = vertexMoved[face.batch]!
+        faceMoved[index] = flags[batch.indices[face.tri]!]! | flags[batch.indices[face.tri + 1]!]! | flags[batch.indices[face.tri + 2]!]!
+        if (faceMoved[index]) measure(batches, face)
+      }
+      for (const flags of vertexMoved) flags.fill(0)
+    }
     const fights: [Face, Face, number][] = []
     for (let i = 0; i < near.length; i += 2) {
       const a = faces[near[i]!]!, b = faces[near[i + 1]!]!
-      if (!facesNear(batches, a, b, FACE_GAP)) continue
-      const gap = gapOf(batches, a, b)
-      if (gap !== null && gap < FACE_GAP) fights.push([a, b, gap])
+      if (round === 0 || faceMoved[near[i]!] || faceMoved[near[i + 1]!]) {
+        SEPARATE_WORK.gapTests++
+        const gap = facesNear(batches, a, b, FACE_GAP) ? gapOf(batches, a, b) : null
+        pairGap[i / 2] = gap !== null && gap < FACE_GAP ? gap : NaN
+      }
+      const gap = pairGap[i / 2]!
+      if (!Number.isNaN(gap)) fights.push([a, b, gap])
     }
     left = fights.length
     if (left === 0) return 0
@@ -291,6 +354,7 @@ export function separateFaces(batches: readonly FaceBatch[]): number {
       for (let v = 0; v < island.length; v++) {
         const push = cornerPush[b]!.get(v) ?? islandPush.get(island[v]!)
         if (!push) continue
+        vertexMoved[b]![v] = 1
         batch.positions[v * 3] = batch.positions[v * 3]! + push[0]
         batch.positions[v * 3 + 1] = batch.positions[v * 3 + 1]! + push[1]
         batch.positions[v * 3 + 2] = batch.positions[v * 3 + 2]! + push[2]
