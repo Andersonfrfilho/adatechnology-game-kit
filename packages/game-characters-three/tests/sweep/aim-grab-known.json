@@ -1,0 +1,8 @@
+{
+  "_note": "Itens que a mira num ponto desenhado não acerta ou que viram outro objeto (medido em 2026-12-07 pela aim-grab-sweep); a lista só diminui.",
+  "ids": {
+    "can_opener": "a mira na malha desenhada acerta obj_1/part_4, não can_opener_1: a peça vira outro objeto na sala",
+    "portable_generator": "a mira na malha desenhada acerta obj_1/part_11, não portable_generator_1: a peça vira outro objeto na sala",
+    "generator_key": "a mira num ponto da malha desenhada (perto da ponta) acerta o chão: o colisor tirado das malhas não cobre esse ponto"
+  }
+}
