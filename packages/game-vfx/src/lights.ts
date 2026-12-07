@@ -122,7 +122,8 @@ function updateBlastLights(pool: LightPool, step: LightStep): BlastLight | null 
   for (const light of pool.blast) {
     light.t += step.dt
     const age = light.t / light.life
-    const level = age < 1 ? light.peak * (light.t < PEAK_HOLD ? 1 : Math.pow(1 - age, 2.2)) * (0.85 + 0.15 * Math.sin(light.t * 60)) : 0
+    // past its peak the flash only fades: the Lab's 0.85 + 0.15 sin(60 t) wobble made the whole scene strobe about 10 times a second
+    const level = age < 1 ? light.peak * (light.t < PEAK_HOLD ? 1 : Math.pow(1 - age, 2.2)) : 0
     light.level = level
     light.intensity = level * step.flashLayer
     if (level > (brightest?.level ?? 0)) brightest = light
