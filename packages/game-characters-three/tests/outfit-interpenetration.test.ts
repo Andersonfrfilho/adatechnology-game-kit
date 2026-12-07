@@ -117,6 +117,50 @@ describe('hair under a head covering (10.13)', () => {
   }, 240_000)
 })
 
+/**
+ * Hair the crown of an open covering holds stays inside the crown: a ridge or a strap standing on the crown is no room for it. Measured along the ray from the middle of the skull
+ * through each hair point against the crown alone (the largest opaque piece of the covering), at its outer face, where that lies out of the skin; hair
+ * inside another closed piece of the covering (the thickness of the brim) is hidden by it and does not count. Before, the hair under a hard hat was pressed up to the top of the ridge and stood beside it, above the crown.
+ */
+describe('hair beside a piece standing on a covering (10.19a)', () => {
+  it('no hair stands out of the crown of an open covering, beside a ridge or a strap on it', () => {
+    const counts: Count[] = []
+    for (const head of HEADS) {
+      for (const style of ['short', 'bun', 'afro'] as const) {
+        for (const item of covering('head').filter((candidate) => (wearSlotsOf(candidate as never) as readonly string[]).length === 1 && candidate.protection?.fit !== 'helmet')) {
+          const avatar = body({ ...head, hs: style })
+          const space = headOf(avatar)
+          const hair = meshesUnder(space).filter((mesh) => mesh.parent === space && (mesh.material as THREE.MeshLambertMaterial).color?.getHex() === HAIR && mesh.geometry.type !== 'BoxGeometry')
+          const skull = skinOf(avatar).reduce((largest, mesh) => ((mesh.geometry as THREE.SphereGeometry).parameters?.radius ?? 0) > ((largest.geometry as THREE.SphereGeometry).parameters?.radius ?? 0) ? mesh : largest)
+          const centre = skull.position.clone()
+          const skin = skinOf(avatar).map((mesh) => trianglesOf(mesh, space))
+          wear(avatar, item)
+          const opaque = avatar.outfit.partsOf(item.id).filter((part) => part.slot === 'head').flatMap((part) => meshesUnder(part.object)).filter((mesh) => !(mesh.material as THREE.Material).transparent)
+          const volumeOf = (mesh: THREE.Mesh): number => new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).toArray().reduce((product, side) => product * side, 1)
+          const crownMesh = opaque.reduce((largest, mesh) => (volumeOf(mesh) > volumeOf(largest) ? mesh : largest))
+          const crown = trianglesOf(crownMesh, space)
+          const others = opaque.filter((mesh) => mesh !== crownMesh).map((mesh) => trianglesOf(mesh, space))
+          // hair inside another closed piece (the brim's thickness, the ridge) is hidden by it: what stands out of the crown and is seen counts
+          const isHidden = (point: THREE.Vector3): boolean => others.some((piece) => crossings(point, new THREE.Vector3(0.31, 0.83, 0.47), piece).length % 2 === 1)
+          let through = 0
+          let deepest = 0
+          const points = hair.flatMap((mesh) => verticesOf(mesh, space))
+          for (const point of points) {
+            const out = point.clone().sub(centre)
+            const inHead = Math.max(0, ...skin.map((mesh) => crossings(centre, out, mesh).at(-1) ?? 0))
+            const face = crossings(centre, out, crown).at(-1)
+            if (face === undefined || face <= inHead + TUCK_CLEARANCE || out.length() <= face + TOLERANCE || isHidden(point)) continue
+            through++
+            deepest = Math.max(deepest, out.length() - face)
+          }
+          counts.push({ name: `${style} under ${item.id} (seed ${head.seed})`, through, of: points.length, deepest })
+        }
+      }
+    }
+    expect(report(counts), 'hair points out of the crown').toBe('')
+  }, 240_000)
+})
+
 /** The heads a covering is measured on: the three above and seed 1, whose drawn head is the smallest of the defaults. */
 const COVERED_HEADS = [{ seed: 1 }, ...HEADS] as const
 

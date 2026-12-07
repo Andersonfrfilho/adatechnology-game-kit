@@ -113,9 +113,8 @@ describe('the hair under an open covering comes out below its rim (10.19a)', () 
           const slots = wearSlotsOf(item as never) as readonly OutfitSlot[]
           worn.outfit.wear({ id: `${item.id}_1`, slots, color: 0x808080, ...(slots.length === 1 ? { model: buildItem(THREE, item as never).root } : {}) })
           worn.root.updateMatrixWorld(true)
-          const parts = worn.outfit.partsOf(`${item.id}_1`).filter((part) => part.slot === 'head')
-          const space = headOf(worn)
-          const rim = Math.min(...parts.flatMap((part) => { const box = new THREE.Box3().setFromObject(part.object).applyMatrix4(space.matrixWorld.clone().invert()); return [box.min.y] }))
+          // the rim is the covering's lowest vertex in the head's space (a box of the covering turned with the head would sit 2 cm under it)
+          const rim = Math.min(...coverTriangles(worn, `${item.id}_1`).flatMap((triangle) => [triangle.a.y, triangle.b.y, triangle.c.y]))
           measured += 1
           const bareBelow = areaBelow(hairTriangles(bare), rim)
           const bareTotal = areaBelow(hairTriangles(bare), Infinity)
@@ -127,5 +126,82 @@ describe('the hair under an open covering comes out below its rim (10.19a)', () 
     }
     expect(measured).toBe(HEADS.length * STYLES.length * openCoverings.length)
     expect(low.join('\n'), 'hair below the rim, share kept').toBe('')
+  }, 600_000)
+})
+
+/**
+ * Hair the covering lets down (the afro, drawn wholly above the rim) is gathered against the head below the rim, never spread out of it as a plate: past the covering (no part of
+ * it above the hair), every point stands no farther off the skin than `GATHERED_SHARE` of what the bare afro stands at its thickest, and the faces looking straight down add up to
+ * no more than `MOST_FLAT_UNDERSIDE`. Before, the cap left the afro's lower band 14 cm out behind the neck and the hard hat spread it 14 cm along its brim.
+ */
+const GATHERED_SHARE = 0.3
+const MOST_FLAT_UNDERSIDE = 0.001
+const FLAT = 0.9
+
+const skinTriangles = (avatar: ReturnType<typeof createPlayerAvatar>): THREE.Triangle[] => {
+  const space = headOf(avatar)
+  const inverse = space.matrixWorld.clone().invert()
+  return space.children.filter((object) => (object as THREE.Mesh).isMesh && ((object as THREE.Mesh).material as THREE.MeshLambertMaterial).color?.getHex() === 0xb07a52).flatMap((object) => {
+    const mesh = object as THREE.Mesh
+    const matrix = inverse.clone().multiply(mesh.matrixWorld)
+    const positions = mesh.geometry.getAttribute('position')
+    const index = mesh.geometry.index
+    const count = index ? index.count : positions.count
+    const at = (corner: number): THREE.Vector3 => new THREE.Vector3().fromBufferAttribute(positions, index ? index.getX(corner) : corner).applyMatrix4(matrix)
+    return Array.from({ length: Math.floor(count / 3) }, (_, triangle) => new THREE.Triangle(at(triangle * 3), at(triangle * 3 + 1), at(triangle * 3 + 2)))
+  })
+}
+const offSkin = (point: THREE.Vector3, skin: readonly THREE.Triangle[]): number => {
+  const nearest = new THREE.Vector3()
+  return Math.min(...skin.map((triangle) => triangle.closestPointToPoint(point, nearest).distanceTo(point)))
+}
+/** The covering's triangles in the head's space, every vertex as drawn (the lowest of them is the real rim, not a box turned with the head). */
+const coverTriangles = (avatar: ReturnType<typeof createPlayerAvatar>, id: string): THREE.Triangle[] => {
+  const inverse = headOf(avatar).matrixWorld.clone().invert()
+  const triangles: THREE.Triangle[] = []
+  for (const part of avatar.outfit.partsOf(id).filter((candidate) => candidate.slot === 'head')) {
+    part.object.traverse((object) => {
+      const mesh = object as THREE.Mesh
+      if (!mesh.isMesh) return
+      const matrix = inverse.clone().multiply(mesh.matrixWorld)
+      const positions = mesh.geometry.getAttribute('position')
+      const index = mesh.geometry.index
+      const count = index ? index.count : positions.count
+      const at = (corner: number): THREE.Vector3 => new THREE.Vector3().fromBufferAttribute(positions, index ? index.getX(corner) : corner).applyMatrix4(matrix)
+      for (let corner = 0; corner + 2 < count; corner += 3) triangles.push(new THREE.Triangle(at(corner), at(corner + 1), at(corner + 2)))
+    })
+  }
+  return triangles
+}
+const isUnder = (point: THREE.Vector3, cover: readonly THREE.Triangle[]): boolean => {
+  const ray = new THREE.Ray(point, new THREE.Vector3(0, 1, 0))
+  const hit = new THREE.Vector3()
+  return cover.some((triangle) => ray.intersectTriangle(triangle.a, triangle.b, triangle.c, false, hit) !== null)
+}
+
+describe('an afro let down under an open covering is gathered against the head (10.19a)', () => {
+  it('stands close to the head below the rim, past the covering, with no flat underside', () => {
+    const wrong: string[] = []
+    for (const head of HEADS) {
+      const bare = body({ ...head, hs: 'afro' })
+      const bareSkin = skinTriangles(bare)
+      const thickest = Math.max(...hairTriangles(bare).flatMap((triangle) => [triangle.a, triangle.b, triangle.c]).map((point) => offSkin(point, bareSkin)))
+      for (const item of openCoverings) {
+        const worn = body({ ...head, hs: 'afro' })
+        const slots = wearSlotsOf(item as never) as readonly OutfitSlot[]
+        worn.outfit.wear({ id: `${item.id}_1`, slots, color: 0x808080, ...(slots.length === 1 ? { model: buildItem(THREE, item as never).root } : {}) })
+        worn.root.updateMatrixWorld(true)
+        const cover = coverTriangles(worn, `${item.id}_1`)
+        const rim = Math.min(...cover.flatMap((triangle) => [triangle.a.y, triangle.b.y, triangle.c.y]))
+        const skin = skinTriangles(worn)
+        const past = hairTriangles(worn).filter((triangle) => Math.max(triangle.a.y, triangle.b.y, triangle.c.y) < rim && !isUnder(triangle.getMidpoint(new THREE.Vector3()), cover))
+        const farthest = Math.max(0, ...past.flatMap((triangle) => [triangle.a, triangle.b, triangle.c]).map((point) => offSkin(point, skin)))
+        const flat = past.filter((triangle) => Math.abs(triangle.getNormal(new THREE.Vector3()).y) > FLAT).reduce((sum, triangle) => sum + triangle.getArea(), 0)
+        const name = `afro under ${item.id} (seed ${head.seed})`
+        if (farthest > thickest * GATHERED_SHARE) wrong.push(`${name}: ${(farthest * 100).toFixed(1)} cm off the skin below the rim, most ${(thickest * GATHERED_SHARE * 100).toFixed(1)} cm`)
+        if (flat > MOST_FLAT_UNDERSIDE) wrong.push(`${name}: ${(flat * 1e4).toFixed(0)} cm2 of flat hair below the rim`)
+      }
+    }
+    expect(wrong.join('\n')).toBe('')
   }, 600_000)
 })
