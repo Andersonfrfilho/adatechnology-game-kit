@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import type { GunshotSpace } from './audio/gunshot'
 import { FIRST_PERSON_LAYER } from '@adatechnology/game-contracts'
-import type { BlowPhases, EffectSink, HandPose, HandSeat, HandTargets, HoldFrame, HostEvent, HostTool, MuzzlePose, ToolHand, Vec3 } from '@adatechnology/game-contracts'
+import type { BlowPhases, EffectSink, HandPose, ReachTrialOf, HandSeat, HandTargets, HoldFrame, HostEvent, HostTool, MuzzlePose, ToolHand, Vec3 } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
 import type { LightBudget, RenderPools } from '@adatechnology/game-render-three'
 import { createRng, meleeGripOf, muzzleEnergy } from '@adatechnology/game-weapons'
@@ -93,7 +93,7 @@ export interface WeaponFxOptions {
    * Where the body's arms would bring each hand for these targets now (`ModuleHost.trialReach`): through a blow of a tool in two hands in the third person, the tool is turned about the
    * working grip by what that wrist and forearm cannot give, before the body reaches. Without it the host's `seat` turns it after the reach.
    */
-  trialReach?: (targets: HandTargets) => Readonly<Partial<Record<ToolHand, HandPose>>> | null
+  trialReach?: (targets: HandTargets, who?: ReachTrialOf) => Readonly<Partial<Record<ToolHand, HandPose>>> | null
   /** The player is left-handed (their choice): the tool in the hands is held by the left hand on the grip and the right supporting, the mirror image of the right-handed hold. Default false. */
   leftHanded?: boolean
   /** Whether the view is the player's own eye: the gallery's guns are then framed in the view (`VIEW_HOLD`) instead of held on the body. */

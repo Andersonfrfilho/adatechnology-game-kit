@@ -285,6 +285,9 @@ export interface ModuleArea {
 /** Seconds from the start of a blow at which its strike starts, its impact lands and its recovery begins: the events of the body clip it plays (`clipPhases` of game-characters-people). */
 export type BlowPhases = { readonly strike: number; readonly impact: number; readonly recover: number }
 
+/** Whose arms a reach is tried on (`ModuleHost.trialReach`): the ones drawn in the view, or the body's. */
+export type ReachTrialOf = 'drawn' | 'body'
+
 export type HostEvent =
   /** The tool is put in hand; `duration` is the seconds the rule takes to ready it (absent: no draw time). */
   | { type: 'tool'; weapon: string; duration?: number; hand?: ToolHand }
@@ -636,9 +639,10 @@ export interface ModuleHost {
    * Where the host's arms would bring each hand for `targets` now (world space, `HandPose`), the arms left as they were: on the target, or short of it or turned from it where the arm
    * stops as a person's does. A module asks it before the host reaches, so the tool it moves asks the hands only for what the arms give (a blow in two hands turns its tool by what
    * the working wrist cannot, instead of being turned by the host's `seat` after it, which swings the far end off the other hand). Null while the host's arms follow their own pose;
-   * a host without arms leaves it out.
+   * a host without arms leaves it out. `who`: `drawn` (default) the arms the player sees (the body's in the third person, the view's own in the first), `body` always the body's
+   * (where a blow lands is decided on the body, so the hit is the same in both views).
    */
-  trialReach?(targets: HandTargets): Readonly<Partial<Record<ToolHand, HandPose>>> | null
+  trialReach?(targets: HandTargets, who?: ReachTrialOf): Readonly<Partial<Record<ToolHand, HandPose>>> | null
   /**
    * Lends the host the muzzle of the tool the module draws in the hands: the host reads `source` at each shot and puts the tracer (and, unless the module draws one, the flash) there, at the
    * muzzle of the model and not at a guess in front of the eye. Pass null (or call the returned function) to let go. A host that draws no shot effects leaves it out.
