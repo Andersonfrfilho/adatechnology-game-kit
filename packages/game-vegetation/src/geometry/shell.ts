@@ -74,7 +74,18 @@ export interface ClumpOptions {
   ao?: number
 }
 
-/** Leaf clump: deformed low poly shell with gradient colors and optional small leaves on the surface. */
+/**
+ * The core of a shell of leaves: the upright box inside it whatever its noise (a vertex is pulled in at most two deviations, and never past half its radius, see
+ * `icoShell`) and its flattened bottom. Half of each radius over sqrt 3 puts the corners of the box on the ellipsoid.
+ */
+export function shellCore(center: Vec3, radii: Vec3, shape: { readonly noise: number; readonly flatBottom: number }): { center: Vec3; half: Vec3 } {
+  const least = Math.max(0.5, 1 - 2 * shape.noise) / Math.sqrt(3)
+  const up = radii[1] * least
+  const down = up * (1 - 0.7 * shape.flatBottom)
+  return { center: [center[0], center[1] + (up - down) / 2, center[2]], half: [radii[0] * least, (up + down) / 2, radii[2] * least] }
+}
+
+/** Leaf clump: deformed low poly shell with gradient colors and optional small leaves on the surface. Its core goes to `b.cores` under the piece it is drawn for. */
 export function clump(b: MeshBuilder, o: ClumpOptions): void {
   const rng = new Rng(o.seed)
   const base = jitter(o.base, rng, 0.015, 0.07, 0.05)
@@ -82,13 +93,17 @@ export function clump(b: MeshBuilder, o: ClumpOptions): void {
   const ao = o.ao ?? 0.5
   const accent = o.accent
   const sq = o.squash ?? 0.78
+  const radii: Vec3 = [o.radius, o.radius * sq, o.radius]
+  const noise = o.noise ?? 0.2
+  const flatBottom = o.flatBottom ?? 0.5
+  b.cores.push({ tag: b.tag, ...shellCore(o.center, radii, { noise, flatBottom }) })
   icoShell(b, {
     center: o.center,
-    radii: [o.radius, o.radius * sq, o.radius],
+    radii,
     detail: o.detail,
     rng,
-    noise: o.noise ?? 0.2,
-    flatBottom: o.flatBottom ?? 0.5,
+    noise,
+    flatBottom,
     color: (v) => {
       const tHeight = smooth(v.h)
       let k = lerp(ao, 1.04, tHeight)
