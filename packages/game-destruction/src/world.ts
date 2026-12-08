@@ -5659,6 +5659,14 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
   /** What a round carries into `ballistic`: a gun's extras, and for a piece of a case its flight (mass, nose, weight). Internal: a registered body never sees `piece`. */
   type FragmentRound = BallisticExtras & { readonly piece?: FragmentFlight }
 
+  /** How much of a part a round meets across the face of normal `n` (world): a solid part's extent along `n`, a shell's wall (`PartRT.thickness`). */
+  const solidDepthAlong = (o: ObjRT, p: PartRT, n: Vec3): number => {
+    if (p.thickness < Math.min(p.dims[0], p.dims[1], p.dims[2]) - 1e-6) return p.thickness
+    const { q } = partXf(o, p)
+    const [x, y, z] = rotateVec([-q[0], -q[1], -q[2], q[3]], n)
+    return Math.max(p.thickness, Math.abs(x) * p.dims[0] + Math.abs(y) * p.dims[1] + Math.abs(z) * p.dims[2])
+  }
+
   const ballistic = (o: ObjRT, p: PartRT, entry: Vec3, n: Vec3, d: Vec3, E: number, caliber: number, pathLen: number, src?: string, round: FragmentRound = {}): BallisticOut => {
     const mat = p.mat
     const piece = round.piece
@@ -5673,7 +5681,10 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     const sin = Math.min(1, Math.abs(vec.dot(d, n)))
     const angle = (Math.asin(sin) * 180) / Math.PI
     const slant = Math.max(sin, 0.3)
-    const effM = p.thickness / slant
+    // a solid part (no shell: its thickness is its smallest side) is as thick as it is across the face the round came in by, as far as the ray runs in it: edge-on into a
+    // board the round meets its whole depth, not the board's thickness; a shell keeps its wall, and a hit that does not know its way in (`hitPart`: its path is the thickness)
+    // the thickness
+    const effM = Math.max(p.thickness / slant, Math.min(solidDepthAlong(o, p, n) / slant, pathLen))
     const face = p.layers.length > 0 ? faceOf(o, p, n) : 1
     const exitLocal = objLocal(o, vec.madd(entry, d, Math.min(pathLen, effM)))
     const coats = p.layers.length > 0 ? layersEnergy(p.layers, p.rt.spalls, face, objLocal(o, entry)) + layersEnergy(p.layers, p.rt.spalls, -face, exitLocal) : 0
@@ -5688,7 +5699,7 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     // M67 through 297 mm. Never more than the linear rule, and only for materials flagged `strength.ndrc` (concrete, which the formula was fitted on): masonry keeps the
     // linear rule (a wall's 2.35 MPa in a concrete formula would make brick stronger than it is against heavy fast pieces)
     const strength = piece && mat.strength?.ndrc ? mat.strength.compressiveMPa : undefined
-    const path = strength === undefined ? 0 : (p.thickness + layersThickness(p.layers, face) + layersThickness(p.layers, -face)) / slant
+    const path = strength === undefined ? 0 : p.layers.length === 0 ? effM : (p.thickness + layersThickness(p.layers, face) + layersThickness(p.layers, -face)) / slant
     const penetrated = Ep > thr && (strength === undefined || !piece || concretePerforation({ mass: piece.mass, caliber: caliber / 1000, speed: Math.sqrt((2 * E) / piece.mass), compressiveMPa: strength, nose: piece.nose }).perforation > path)
     // a thin brittle shell that shatters (a pane, a bottle) is lost to one bullet that a thick block of the same glass shrugs off: the same
     // fragility factor that melee uses for blunt hits (1 for ductile materials and for shells 2 cm or thicker, up to x118 for 3 mm glass)
