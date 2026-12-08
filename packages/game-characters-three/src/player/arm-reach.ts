@@ -562,8 +562,9 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       applied = true
       upper.updateWorldMatrix(true, true)
       let { R, L } = targets
-      // two hands on one shaft (a shovel, an axe) reach out along it as far as the arms go: the view's bend is for a tool held up before the eye
-      bendLimit = view && !targets.slideL ? (view.reachBend ?? ARM_REACH.viewBend) : null
+      // two hands on one shaft (a shovel, an axe) reach out along it as far as the arms go, and a body side-on to the aim holds its bow arm out straight (`HandTargets.sideOn`): the
+      // view's bend is for a tool held up before the eye (kept, the bow arm out of it turned the chest, and the face the string is anchored at with it)
+      bendLimit = view && !targets.slideL && !targets.sideOn ? (view.reachBend ?? ARM_REACH.viewBend) : null
       if (view?.keepOutside) {
         view.camera.updateWorldMatrix(true, false)
         view.camera.matrixWorld.decompose(camera.position, camera.quaternion, v.a)

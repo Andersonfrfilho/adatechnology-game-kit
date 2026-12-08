@@ -8,6 +8,7 @@ import explosiveWeaponsJson from './data/explosive-weapons.json'
 import firearmsJson from './data/firearms.json'
 import launchersJson from './data/launchers.json'
 import { canFit as canFitAttachment } from './attachments'
+import { weaponSpeed } from './fire'
 import meleeWeaponsJson from './data/melee-weapons.json'
 import { checkArsenal, findDuplicateIds } from './check-arsenal'
 import { resolveStrings } from './locale'
@@ -43,7 +44,7 @@ const energyOf = (def: WeaponDef, calibers: ReadonlyMap<CaliberId, CaliberDef>, 
   const action = def.action
   if (action.kind === 'firearm') {
     const caliber = calibers.get(action.caliber)
-    const speed = action.muzzleSpeed ?? (caliber?.muzzleSpeed ?? 0) * (action.barrel ?? 1)
+    const speed = caliber ? weaponSpeed(action, caliber, def.bowDraw) : (action.muzzleSpeed ?? 0)
     return 0.5 * ((caliber?.bulletGrams ?? 0) / 1000) * speed * speed
   }
   if (action.kind === 'launcher') return explosives.get(action.projectile)?.energy ?? 0

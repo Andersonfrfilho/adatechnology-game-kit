@@ -71,7 +71,9 @@ describe.each(BOWS)('%s', (id) => {
   it('holds the bow out by the left hand (the riser) and draws with the right: at arm length apart when drawn', () => {
     const hold = holdOfModel(THREE, model, 1)
     expect(hold.place).toBe(hold.left)
-    expect(hold.right?.part).toBe(parts.holdRight)
+    // the draw hand hooks the string itself (`drawHook`), its crease on the nock
+    expect(parts.drawHook).toBe(true)
+    expect(hold.right?.part).toBe(parts.string)
     parts.draw!(1)
     model.root.updateMatrixWorld(true)
     const apart = world(parts.holdRight!).distanceTo(world(parts.holdLeft!))

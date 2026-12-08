@@ -140,6 +140,12 @@ held away from it, so the back takes its weight times the lever (the horizontal 
 thing held its thinnest side out). `too_heavy` is over the strength; `too_bulky` is too wide for the arms (`maxSpan`) or too heavy that far out. A 45 kg sofa is `too_bulky`
 (pushed or dragged, not picked up); a 16 kg gas bottle goes up.
 
+A bow held drawn tires the arm (`createDrawHold({ seed, strength })`, `DRAW_HOLD_DEFAULTS`, owner 2026-12-08): each `step(dt, heldN)` wears the arm's endurance down by the
+force held (the bow's `bowDraw` through `bowHoldingN` of game-weapons) over the most the archer holds (`archerHoldN(strength)`). The aim is steady for the first
+`steadyHoldSeconds` (about 3 s with a 40 lb recurve, three times that with a let-off compound bow), then the bore wanders (`swayPitch`, `swayYaw`; `turnPitch`, `turnYaw`
+for a view that turns by it) with seeded smooth noise, up to `maxSwayRad` when the arm gives out; past that the string creeps forward (`draw`, down to `minDraw`) and the
+arrow carries less (`bowShotOf(seconds, rule, draw)`). Let down, the arm rests in `recoverySeconds`. Nothing is allocated per step.
+
 A long gun on its sling (owner, 2026-11-25) is not dropped: its slot is `sling` (`move: 'sling'`), it hangs on the body and stays there after the interaction until the player
 brings it back; with no sling worn it goes to the next slot that takes it (`SLOT_FALLBACKS`: the back). Every move is seen: `planTakeSequence(plan)` lays the steps (each weapon
 `stow`, `sling` or `drop`, the off hand first, then `reach`, `close`, `lift`; `HANDS_TIMING` in seconds), `planDrawSequence(moves)` the way back (`draw`), and

@@ -7,12 +7,16 @@
  * on the supporting hand's side (rifle, SMG and machine-gun magazines, grenades); `pouchBelt` the double pistol-magazine pouch (and the speed loaders and shells) on the front of the belt, on the
  * supporting hand's side; `pouchBag` the dump bag at the supporting hip (rockets, ammunition belts, a fuel valve); `quiver` the hip quiver behind the holster on the drawing hand's side, where the
  * arrows are. Each socket is the top of what the pouch holds, where the hand closes on it.
+ *
+ * `anchorR` and `anchorL` are the corners of the mouth (the lips' ends, `BUILDER_LIPS`), on the face and turned with the head: where an archer's draw hand brings the string, on the
+ * drawing hand's side (the anchor at the corner of the mouth).
  */
 import type * as THREE_NS from 'three'
 
 import type { RichRig } from '../rich/animator'
+import { BUILDER_LIPS, BUILDER_MOUTH } from '../rich/best-builder'
 
-export type BodySlotName = 'hip' | 'belt' | 'back' | 'sling' | 'pouchChest' | 'pouchBelt' | 'pouchBag' | 'quiver'
+export type BodySlotName = 'hip' | 'belt' | 'back' | 'sling' | 'pouchChest' | 'pouchBelt' | 'pouchBag' | 'quiver' | 'anchorR' | 'anchorL'
 
 /** How far off the surface (m) a socket sits, so what is drawn there never shares a plane with the cloth. */
 export const BODY_SLOT_CLEARANCE = 0.006
@@ -71,7 +75,18 @@ export const createBodySlots = (THREE: typeof THREE_NS, rig: RichRig, root: THRE
     socket.quaternion.copy(parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(root.getWorldQuaternion(new THREE.Quaternion())))
     return socket
   }
+  // a corner of the mouth, in the head's own frame (the builder's, where the lips are drawn): the right one at -x, the body's right
+  const head = (rig.headG as unknown as THREE_NS.Object3D).children[0]!
+  const corner = (name: BodySlotName, side: -1 | 1): THREE_NS.Object3D => {
+    const socket = new THREE.Object3D()
+    socket.name = `slot_${name}`
+    socket.position.set(BUILDER_MOUTH[0] + (side * BUILDER_LIPS) / 2, BUILDER_MOUTH[1], BUILDER_MOUTH[2])
+    head.add(socket)
+    return socket
+  }
   return {
+    anchorR: corner('anchorR', -1),
+    anchorL: corner('anchorL', 1),
     hip: place('hip', rig.fig as unknown as THREE_NS.Object3D, new THREE.Vector3(-(belt.maxX + BODY_SLOT_CLEARANCE), HIP.y * scale, HIP.z * scale)),
     belt: place('belt', rig.fig as unknown as THREE_NS.Object3D, new THREE.Vector3(belt.maxX + BODY_SLOT_CLEARANCE, HIP.y * scale, HIP.z * scale)),
     back: place('back', rig.upper as unknown as THREE_NS.Object3D, new THREE.Vector3(0, BACK_Y * scale, chest.minZ - BODY_SLOT_CLEARANCE)),

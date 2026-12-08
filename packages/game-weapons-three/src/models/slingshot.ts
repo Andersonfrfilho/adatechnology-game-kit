@@ -25,8 +25,7 @@ export function buildSlingshot(kit: ModelKit): BuiltModel {
   const group = kit.group()
   const parts: ModelParts = { family: 'bow', kick: 0.1, glow: [], drawn: 'aim' }
   const forkBase = HANDLE_LENGTH / 2 - 0.005
-  cylinderY(group, HANDLE_RADIUS, HANDLE_LENGTH, M.beech, 0, 0, 0, 12)
-  sphere(group, HANDLE_RADIUS * 1.15, M.beech, 0, -HANDLE_LENGTH / 2, 0, 1)
+  parts.bowGrip = [cylinderY(group, HANDLE_RADIUS, HANDLE_LENGTH, M.beech, 0, 0, 0, 12), sphere(group, HANDLE_RADIUS * 1.15, M.beech, 0, -HANDLE_LENGTH / 2, 0, 1)]
   box(group, ARM_THICKNESS, 0.02, ARM_WIDTH, M.beech, 0, forkBase + 0.006, 0)
   const armLength = Math.hypot(FORK_RISE, FORK_SPAN)
   const tilt = Math.atan2(FORK_SPAN, FORK_RISE)

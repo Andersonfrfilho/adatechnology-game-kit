@@ -59,10 +59,12 @@ export const VIEW_HOLD: Readonly<Record<ViewHoldKind, Hold>> = {
 export const viewKindOf = (parts: Pick<ModelParts, 'family' | 'carry'>, oneHand: boolean): ViewHoldKind => (oneHand ? 'dual' : parts.carry === 'hip' ? 'hip' : parts.carry === 'mounted' ? 'mounted' : parts.family === 'pistol' || parts.family === 'revolver' ? 'handgun' : parts.family === 'rocket' ? 'launcher' : 'long')
 
 /**
- * A bow drawn, from the eye (x right, y up, -z ahead, metres): the string's nock at the corner of the mouth, under the eye and a little ahead of it, so the arrow on it lies along the line
- * of the eye's aim (an archer's anchor).
+ * A bow drawn, from the eye (x right, y up, -z ahead, metres): the string's nock at the corner of the mouth on the drawing hand's side (the anchor the third person's body takes,
+ * `bodySlot` `anchorR`: half the lips' width, 3.5 cm, to the right of the face's middle), under the eye and a little ahead of it, so the arrow on it lies along the line of the eye's aim.
+ * The view's eye is the face's middle, between the eyes, not the aiming eye: the nock under it put the string, the arrow and the riser in one plane through the eye, drawn as one line,
+ * and 3 cm to its left (the bow's side, taken for the left of the aiming eye) laid the arrow over the sleeve of the bow arm, which comes up to the riser from the lower left.
  */
-export const BOW_ANCHOR = [0, -0.08, -0.07] as const
+export const BOW_ANCHOR = [0.035, -0.08, -0.07] as const
 
 /** A gun with no grip anchor: the rear of its bore, from the eye. */
 const NO_GRIP_REAR = [0.2, -0.24, -0.12] as const

@@ -34,6 +34,7 @@ player.update(dt, { forward, right, run, aim, yaw, bandage, pressed: { crouch, p
 | `createPlayerTestModule(options)` | Módulo `player_area` da sala de testes |
 | `planHands`, `drawBackOf`, `interactionHandsFor`, `HANDS_DEFAULTS` | Mãos e coldre (dono, 2026-11-24): uma mão usa a mão livre e a arma fica; duas mãos guardam a arma no coldre/bandoleira que couber ou a soltam no chão; arma de duas mãos sempre sai; o guardado volta à mão no fim, o que caiu fica. Mãos e lugar de cada arma: `weaponHandsOf` (`game-weapons`) |
 | `liftCheckFor`, `LIFT_DEFAULTS`, `BELT_SLOT` | Levantar com as mãos (dono, 2026-11-27): a massa (do material) contra a força, vezes a alavanca do tamanho (multiplicador horizontal da NIOSH); `too_bulky` empurra ou arrasta (sofá 45 kg), `too_heavy` nem isso. Segunda arma de uma mão vai para o cinto, não cai |
+| `createDrawHold`, `DRAW_HOLD_DEFAULTS`, `archerHoldN`, `steadyHoldSeconds` | Arco segurado puxado cansa o braço (dono, 2026-12-08): força segurada (`bowDraw` da arma, `bowHoldingN`) sobre a força do arqueiro; firme uns 3 s (recurvo 40 lb), depois a mira treme (ruído suave com semente), a corda volta se passar do limite e a flecha sai mais fraca; descansa ao soltar |
 
 ## Compõe com
 `game-crowd` (implementa `PlayerCrowd`; a multidão ouve o `noise`), `game-weather` (`footstepScale` multiplica o raio do `noise`), `game-audio` (`host.audio`

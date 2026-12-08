@@ -44,9 +44,9 @@ export const BODY_HOLD = {
    * grip here in the frame of the shoulder pocket (the left one mirrored).
    */
   stowGrip: [-0.07, -0.5, -0.17],
-  /** A bow held out at arm's length in the left hand: its grip ahead of the left shoulder, in the frame of the right shoulder's pocket (the string hand is drawn to the face by the string itself). */
-  bowGrip: [-0.32, 0.03, -0.45],
-  /** Where a drawn bow's string comes to on the body (the anchor at the jaw, under the eye the arrow is aimed with): up and in from the right shoulder's pocket, in its frame (the first person's `BOW_ANCHOR`). */
+  /** A bow held out at arm's length in the left hand: its grip (the riser in the fist) ahead of the left shoulder, in the frame of the right shoulder's pocket (the string hand is drawn to the face by the string itself). */
+  bowGrip: [-0.32, 0.03, -0.492],
+  /** Where a drawn bow's string comes to on a body that lends no face (`bodySlot` `anchorR`, the corner of the mouth): up and in from the right shoulder's pocket, in its frame. */
   bowAnchor: [-0.13, 0.17, -0.02],
   /** How much of the aim's pitch a tool held low in one hand follows. */
   toolPitch: 0.5,
@@ -130,7 +130,10 @@ export const placeOnBody = (placement: BodyHoldPlacement): void => {
   hand.updateMatrixWorld(true)
 }
 
-/** A bow held out: the riser at the arm's length ahead of the left shoulder, the whole bow turned with the aim (it points where the archer looks). */
+/**
+ * A bow held out: the riser at the arm's length ahead of the left shoulder, the whole bow turned with the aim (it points where the archer looks). The riser itself goes there, not the
+ * hand on it: where the hand sits on the riser is the hold's business (the riser in the hollow of the fist), and moving the hand there moved the bow into the middle of the view.
+ */
 const placeBow = (placement: BodyHoldPlacement): void => {
   const { THREE, hand, holder, frame } = placement
   scratch.a ??= new THREE.Vector3()
@@ -139,7 +142,7 @@ const placeBow = (placement: BodyHoldPlacement): void => {
   hand.updateMatrixWorld(true)
   if (!placement.right) return
   const want = scratch.a.set(...sideOf(BODY_HOLD.bowGrip, placement.mirror)).multiplyScalar(reachScale(frame)).applyQuaternion(hand.quaternion).add(hand.position)
-  const now = placement.right.part.localToWorld(scratch.b.copy(placement.right.offset))
+  const now = placement.right.part.localToWorld(scratch.b.set(0, 0, 0))
   hand.position.add(want.sub(now))
   hand.updateMatrixWorld(true)
 }

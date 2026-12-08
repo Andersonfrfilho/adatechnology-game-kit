@@ -73,6 +73,9 @@ Each cartridge rolls its own fault from a second generator (`seed ^ 0x6a09e667`)
 `condition × faultFactor × (1 + max(0, heat − 350) / 200)` (new 0.3%, used 1.5%, worn 5%, rusty 12%), and reloaded ammunition adds a misfire chance of 8%.
 A revolver or break-action only misfires (the round is spent, no jam); a pump, bolt or lever fails to extract; the rest stovepipe or double feed.
 A bow or crossbow has no cartridge: it adds no heat and never jams.
+A bow's round leaves with the energy its draw stored, not at the calibre's speed (`bowDraw`: peak force, let-off, power stroke `strokeM`, `storage` under the force-draw curve and
+dynamic `efficiency`; `bowLaunchSpeed`): the 25 g arrow leaves a 40 lb recurve at about 56 m/s and a 60 lb compound at about 88 m/s. An arrow in the air (`ArrowFlight`) flies until it
+strikes what the host's probe finds, goes into the ground (`ArrowWorld.groundAt`) or leaves the world (`ArrowWorld.bounds`): no clock ends a flight.
 
 **Barrel heat is physical** (`rules.heat`): a round adds `share × E / (m × c)` °C, with `E` the muzzle energy of the whole round (every pellet of a shell), `c` = 490 J/(kg·K)
 (steel), `share` the fraction of that energy that ends in the barrel (`barrelShare`, by case type: 0.48 rifle, shell and big, 0.3 pistol and tiny) and `m` the barrel mass: its

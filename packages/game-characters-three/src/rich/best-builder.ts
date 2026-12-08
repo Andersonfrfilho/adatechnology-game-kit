@@ -21,6 +21,8 @@ type Outfit = { cloth?: number; pants?: number; vest?: number; stripes?: number;
 /** The rig `pose` and the game move: limbs with their rest angles. */
 /** The mouth in the head's own frame (the builder's: the zombie's open mouth and the lips of a living face sit here), where food and drink are taken to. */
 export const BUILDER_MOUTH = [0, 1.69, 0.143] as const
+/** How wide the lips of a living face are drawn, across the mouth (`BUILDER_MOUTH` is their middle): the corners of the mouth are half this to each side. */
+export const BUILDER_LIPS = 0.07
 
 /** The meshes drawn as hair on the scalp (a covering worn later tucks them under it); kept off the scene graph so the drawn bodies stay byte for byte. */
 const HAIR = new WeakSet<THREE_NS.Object3D>()
@@ -266,7 +268,7 @@ export const createBestBuilder = (host: Three, { types, random = Math.random }: 
       if(V.beard){const b=add(Hd,SPH(.128,16,12),hc,0,1.7,.035);b.scale.set(1.02*V.jaw,.78,1)}
       if(V.glasses){add(Hd,geoBox(.27,.012,.015),M(0x1a1a1a),0,1.84,.175);[-1,1].forEach(s=>{add(Hd,geoBox(.09,.055,.012),new THREE.MeshLambertMaterial({color:0x8fb0c0,transparent:true,opacity:.3}),s*.06,1.817,.18);add(Hd,geoBox(.012,.012,.17),M(0x1a1a1a),s*.15,1.83,.09)})}
       if(P.mouth){const m=add(Hd,geoBox(.1,.09,.03),basic(0x050505),0,1.69,.14)}
-      if(spec.human&&!P.mouth)add(Hd,geoBox(.07,.012,.012),M(0x8a4a42),BUILDER_MOUTH[0],BUILDER_MOUTH[1],BUILDER_MOUTH[2]+.004) // lábios: a boca que o corpo leva à comida
+      if(spec.human&&!P.mouth)add(Hd,geoBox(BUILDER_LIPS,.012,.012),M(0x8a4a42),BUILDER_MOUTH[0],BUILDER_MOUTH[1],BUILDER_MOUTH[2]+.004) // lábios: a boca que o corpo leva à comida
       if(P.gore)splat(Hd,0,1.7,.15,.05,0x8a0a0a,3);
       else if(!spec.human){add(Hd,geoBox(.125,.055,.014),M(0x9a5a52),0,1.69,.143);add(Hd,geoBox(.085,.03,.014),M(0x140303),0,1.69,.151)} // boca aberta: lábio claro em volta da abertura escura
       const moto=O.hat==="moto", eyeZ=moto?.245:.162, dim=spec.eyeDim??(P.dim||moto), eye=spec.eye??z.eye;

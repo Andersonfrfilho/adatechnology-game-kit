@@ -13,7 +13,7 @@ import {
   walkGait,
 } from '@adatechnology/game-characters'
 import type { GaitProfile, PoseClip, PoseClipEvent, PoseClipRegistry } from '@adatechnology/game-characters'
-import { PLUNGE_STROKE_SECONDS } from '@adatechnology/game-contracts'
+import { HAND_HOOK, PLUNGE_STROKE_SECONDS } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import preset from '../presets/player-avatar.json'
@@ -445,6 +445,13 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   }
   /** The closure `reach` asked of each hand this frame (`HandTargets.grip`), for `grasp`. */
   const askedGrip: { R: number | null; L: number | null } = { R: null, L: null }
+  /** Whether `reach` hooked each hand on a bowstring this frame (`HandTargets.fingers.hook`, `fingersL.hook`): its fingers keep the hook, `grasp` closes them on nothing else. */
+  const hooked: { R: boolean; L: boolean } = { R: false, L: false }
+  /**
+   * The turn about the vertical the last `reach` asked the body to stand side-on by (`HandTargets.sideOn`, radians: the supporting shoulder toward the aim), which the next `update`
+   * gives the whole body, and the head's turn back to the aim on top of it, which that update takes off again before it poses the body.
+   */
+  const sideOn = { wanted: 0, head: 0 }
 
   /** The closure `update` gave each hand this frame, which `reach` raises for a hand that holds something. */
   const gripNow = new Map<ThirdPersonHand, number>()
@@ -1022,6 +1029,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     update(dt, state = {}) {
       armReach.restore()
       bodyFoam.update(state.foam)
+      rig.headG.rotation.y -= sideOn.head
       bendNeck(-nod)
       rig.upper.rotation.x -= bow
       const speed = state.speed ?? 0
@@ -1085,6 +1093,10 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       const nodTarget = neckBend && !down ? neckBendFor((state.pitch ?? 0) + (Math.PI / 2) * lay) : 0
       nod = smooth ? stepCascade(nod, nodTarget, dt, 'head') : nodTarget
       bendNeck(nod)
+      // side-on (an archer's stance): the whole body turns about the vertical through the hips, feet and all, and the head turns back to the aim, so the eyes look where they looked
+      sideOn.head = down || seat ? 0 : -sideOn.wanted
+      tilt.rotation.y = -sideOn.head
+      rig.headG.rotation.y += sideOn.head
       const bowTarget = nodTarget > 0 && lay === 0 ? trunkBowFor(state.pitch ?? 0) * Math.max(0, 1 - rig.upper.rotation.x / BOW_POSE_LEAN) : 0
       bow = smooth ? stepCascade(bow, bowTarget, dt, 'head') : bowTarget
       rig.upper.rotation.x += bow
@@ -1191,6 +1203,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     },
     reach(targets, view) {
       handWater.update(targets?.water)
+      // side-on, the supporting hand's shoulder goes toward the aim: the left one (a turn of -pi/2 brings the body's +x round to its front) for a right-handed hold
+      sideOn.wanted = (targets?.working === 'L' ? 1 : -1) * (Math.PI / 2) * Math.min(1, Math.max(0, targets?.sideOn ?? 0))
       asked.R = !!targets?.R
       asked.L = !!targets?.L
       askedGrip.R = targets?.R ? (targets.grip ?? 1) : null
@@ -1216,11 +1230,24 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         hand.fingers[0]!.rotation.z = -hand.side * k * 0.9
         hand.fingers[1]!.rotation.z = -hand.side * k * 1.1
       }
+      // a hand on a bowstring hooks it (`HAND_HOOK`, the left hand's the mirror image): the index, middle and ring fingers hooked, the little finger and the thumb closed out of the way
+      hooked.R = !!targets?.R && targets.fingers?.hook === true
+      hooked.L = !!targets?.L && targets.fingersL?.hook === true
+      for (const hand of hands) {
+        if (!hooked[hand.side < 0 ? 'R' : 'L'] || hand.fingers.length < 8) continue
+        for (let finger = 0; finger < 3; finger++) {
+          hand.fingers[finger * 2]!.rotation.z = -hand.side * HAND_HOOK.near
+          hand.fingers[finger * 2 + 1]!.rotation.z = -hand.side * HAND_HOOK.far
+        }
+        hand.fingers[6]!.rotation.z = -hand.side * FULL_GRIP * 0.9
+        hand.fingers[7]!.rotation.z = -hand.side * FULL_GRIP * 1.1
+        if (hand.th) hand.th.rotation.z = -hand.side * (0.32 + THUMB_WRAP)
+      }
     },
     grasp(side, held) {
       const grip = askedGrip[side]
       const hand = hands.find((each) => (each.side < 0 ? 'R' : 'L') === side)
-      if (!held || grip === null || !hand || (run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return
+      if (!held || grip === null || !hand || (run && (run.clip.channels ?? 'full') !== 'body') || fall > 0 || hooked[side]) return
       fingerWrap.wrap(wrapHandOf(hand), held, grip)
     },
     foam: () => bodyFoam.shown(),

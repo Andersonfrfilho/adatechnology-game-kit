@@ -9,6 +9,8 @@
  * as a thrower knows (one turn of a throwing axe at about 4 m). It bites into what it meets when its edge or point leads and it has the energy to sink deep enough to hold its weight.
  */
 
+import type { BowDraw } from './types'
+
 /** A wind-up: seconds to the full charge, the work at full charge (J) and the share a tap gives. */
 export interface ChargeRule {
   readonly fullSeconds: number
@@ -24,6 +26,12 @@ export const THROW_CHARGE = { fullSeconds: 0.9, flickShare: 0.2, workJ: 200, han
 /** A bow drawn by hand: about a second to full draw at a steady pull; loosed at once it carries a tenth of the full draw's energy. */
 export const BOW_CHARGE = { fullSeconds: 1, flickShare: 0.1 } as const satisfies ChargeRule
 
+/** The force (N) the arm holds back at full draw: the draw weight less what the cams let off; 0 for a weapon without a bow's draw. */
+export const bowHoldingN = (draw: BowDraw | undefined): number => (draw ? draw.peakN * (1 - draw.letOff) : 0)
+
+/** The speed (m/s) a round of `grams` leaves `draw` with at full draw: the energy the draw stored that the round takes (`BowDraw.storage`, `BowDraw.efficiency`). */
+export const bowLaunchSpeed = (draw: BowDraw, grams: number): number => Math.sqrt((2 * draw.peakN * draw.strokeM * draw.storage * draw.efficiency) / (grams / 1000))
+
 /** The share of the full charge (0..1) after holding for `heldSeconds`: `flickShare` at once, growing with the time held, capped at 1. */
 export const chargeShareOf = (heldSeconds: number, rule: ChargeRule): number => {
   const k = Math.max(0, Math.min(1, heldSeconds / rule.fullSeconds))
@@ -36,10 +44,11 @@ export const throwSpeedOf = (massKg: number, heldSeconds: number, rule: typeof T
 
 /**
  * A bow loosed after drawing `heldSeconds`: the share of the full draw's energy the arrow takes and the share of its speed (the square root: the arrow's mass does not change).
- * The string stores the work of the pull, so the energy grows with the time held up to full draw.
+ * The string stores the work of the pull, so the energy grows with the time held up to full draw. A tired arm that let the string creep forward to `kept` of the full draw
+ * loses the energy of the draw it gave back: a limb is a spring, its energy goes with the square of the draw.
  */
-export const bowShotOf = (heldSeconds: number, rule: ChargeRule = BOW_CHARGE): { readonly energy: number; readonly speed: number } => {
-  const energy = chargeShareOf(heldSeconds, rule)
+export const bowShotOf = (heldSeconds: number, rule: ChargeRule = BOW_CHARGE, kept = 1): { readonly energy: number; readonly speed: number } => {
+  const energy = chargeShareOf(heldSeconds, rule) * Math.max(0, Math.min(1, kept)) ** 2
   return { energy, speed: Math.sqrt(energy) }
 }
 

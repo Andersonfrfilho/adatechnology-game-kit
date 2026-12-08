@@ -128,6 +128,8 @@ export interface Player {
   look(position: Vec3, target: Vec3): void
   /** Camera kick in degrees. */
   kick(pitchDeg: number, yawDeg: number): void
+  /** Turns the view by radians that do not come back on their own (a tired arm's sway: the next step turns it back). */
+  turnBy(pitch: number, yaw: number): void
   /** Move the player by a world offset on the floor plane, stopped by the colliders and the arena limit (scripted walks). */
   moveBy(dx: number, dz: number): void
   /** Where the keys ask to go on the floor: a unit `[x, z]`, or `[0, 0]`. */
@@ -605,6 +607,11 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       yaw += (yawDeg * Math.PI) / 180
       recoilDebt.pitch += (pitch - before) * recoilReturn.share
       recoilDebt.yaw += ((yawDeg * Math.PI) / 180) * recoilReturn.share
+      applyMoved()
+    },
+    turnBy(dPitch, dYaw) {
+      pitch = Math.max(-1.5, Math.min(1.5, pitch + dPitch))
+      yaw += dYaw
       applyMoved()
     },
     moveBy(dx, dz) {
