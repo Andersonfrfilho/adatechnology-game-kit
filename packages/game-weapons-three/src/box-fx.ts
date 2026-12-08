@@ -4,7 +4,7 @@ import { FIRST_PERSON_LAYER } from '@adatechnology/game-contracts'
 import type { EffectSink, HandPose, HandSeat, HandTargets, HoldFrame, HostEvent, HostTool, MuzzlePose, ToolHand, Vec3 } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
 import type { LightBudget, RenderPools } from '@adatechnology/game-render-three'
-import { createRng, muzzleEnergy } from '@adatechnology/game-weapons'
+import { createRng, meleeGripOf, muzzleEnergy } from '@adatechnology/game-weapons'
 import type { Arsenal, WeaponDef } from '@adatechnology/game-weapons'
 import type { CuePlayed, WeaponAudio } from './audio'
 import type { SoundProfile } from './audio/reload-sounds'
@@ -14,9 +14,9 @@ import type { FxLayers } from './fx/layers'
 import type { AttachmentModelRegistry, LaserRaycast } from './models/attachments/types'
 import { IN_HAND_NODE_NAME } from './laser-raycast'
 import { BODY_HOLD, createEyeFrame, placeOnBody, placeStowed, reachScale } from './fx/body-hold'
-import { placeInView } from './fx/view-hold'
+import { VIEW_HOLD, placeInView } from './fx/view-hold'
 import { createWindUp } from './fx/wind-up'
-import { handedHold, holdOfProp, oneHandHold, targetsOf } from './fx/hand-hold'
+import { handedHold, holdOfProp, oneHandAtBase, oneHandHold, targetsOf } from './fx/hand-hold'
 import type { Hold } from './fx/hand-hold'
 import { TOOL_MOTIONS, sampleToolMotion } from './fx/tool-motion'
 import type { ToolMotion } from './fx/tool-motion'
@@ -238,7 +238,9 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const side: ToolHand = leftHanded ? 'L' : (options.hand ?? 'R')
   const eyeFrame = createEyeFrame(THREE, camera, side)
   const isOneHand = (): boolean => (side === 'L' && !leftHanded) || options.oneHand?.() === true
-  const heldHold = (): Hold | null => (!hold ? null : isOneHand() ? oneHandHold(hold, side) : leftHanded ? handedHold(hold, 'L') : hold)
+  // a tool made for two hands has its handle mark where the upper hand goes: taken in one, the hand goes to the base; a one-hand tool's handle mark is already its one-hand grip
+  const oneHanded = (held: Hold): Hold => (def && meleeGripOf(def.id)?.hands === 'two' ? oneHandAtBase(held, side) : oneHandHold(held, side))
+  const heldHold = (): Hold | null => (!hold ? null : isOneHand() ? oneHanded(hold) : leftHanded ? handedHold(hold, 'L') : hold)
   const heldAnchor = (current: Hold | null): Hold['right'] => (side === 'L' ? (current?.left ?? null) : (current?.right ?? null))
   /** The anchor of the hand that supports, on a two-hand hold. */
   const supportAnchor = (current: Hold | null): Hold['right'] => (side === 'L' ? (current?.right ?? null) : (current?.left ?? null))
@@ -456,8 +458,9 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       hand.position.sub(v.set(...asked.position)).applyQuaternion(seatTurn).add(v.set(...got.position))
       hand.quaternion.premultiply(seatTurn)
       hand.updateMatrixWorld(true)
-      // at rest the hand's own place is the tool's rest from now on, in the body's frame: the next frames ask the hand for where it already is
-      if (!motion && !options.firstPerson?.()) {
+      // at rest the hand's own place is the tool's rest from now on, in the body's frame: the next frames ask the hand for where it already is. Not while a throw is wound up: the
+      // wind-up is added on top of the rest every frame, and a rest taken from the wound-up hand added it again each frame (the arm went far past the wind-up, behind the head)
+      if (!motion && !options.firstPerson?.() && (options.tool?.().charge ?? 0) <= 0) {
         frameTurn.copy(placedFrom.quaternion).invert()
         restSeat ??= { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
         restSeat.position.copy(hand.position).sub(placedFrom.position).applyQuaternion(frameTurn)
@@ -499,7 +502,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         const rest = def && RIGID_IN_HAND.has(def.action.kind) ? 1 - (motion ? blowWeight(motion.elapsed / motion.duration) : 0) : 0
         placeInView({ THREE, hand, holder: model, camera, right: heldAnchor(held), box: restBox, kind, aim: 0, offset: noMotion, rest, ...(side === 'L' ? { mirror: true } : {}) })
         hand.position.add(v.set(0, -0.12 * dip, 0.05 * kick).applyQuaternion(camera.quaternion))
-        windUp({ hand, frame: camera.quaternion, charge: options.tool?.().charge ?? 0, way: 'view', mirror: side === 'L', turnAboutGrip })
+        windUp({ hand, frame: camera.quaternion, charge: options.tool?.().charge ?? 0, way: 'view', mirror: side === 'L', turnAboutGrip, lean: (VIEW_HOLD.tool.rest?.lean ?? 0) * rest * (side === 'L' ? -1 : 1) })
         applyMotion(camera.quaternion)
         hand.updateMatrixWorld(true)
       } else if (inHand && model) {
@@ -523,14 +526,14 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         const carried = heldHold()
         const support = !isOneHand() ? supportAnchor(carried) : null
         isCarriedAtRest = rigid && support !== null && !motion
+        // the head leans toward the shoulder of the hand nearer it: the upper hand's (the right one on an axe held with the left at the base, the left one on a shovel)
+        const working = heldAnchor(carried)
+        const lean = support ? (side === 'L' ? -1 : 1) * (working && working.offset.x > support.offset.x ? -1 : 1) * BODY_HOLD.toolRestCross : 0
         if (rigid && (!restSeat || isCarriedAtRest)) {
           restFrom.position.copy(hand.position)
           restFrom.quaternion.copy(hand.quaternion)
           turnAboutGrip(q.setFromAxisAngle(v.set(1, 0, 0).applyQuaternion(placedFrom.quaternion), BODY_HOLD.toolRestTilt))
-          // the head leans toward the shoulder of the hand nearer it: the upper hand's (the right one on an axe held with the left at the base, the left one on a shovel)
-          const working = heldAnchor(carried)
-          const lean = (side === 'L' ? -1 : 1) * (working && support && working.offset.x > support.offset.x ? -1 : 1)
-          if (support) turnAboutGrip(q.setFromAxisAngle(v.set(0, 0, 1).applyQuaternion(placedFrom.quaternion), lean * BODY_HOLD.toolRestCross))
+          if (support) turnAboutGrip(q.setFromAxisAngle(v.set(0, 0, 1).applyQuaternion(placedFrom.quaternion), lean))
           if (support && carried) restSupportAt = targetsOf(THREE, carried, model.getWorldQuaternion(q2), 0)[side === 'L' ? 'R' : 'L'] ?? null
           if (restSeat) {
             hand.position.copy(restFrom.position)
@@ -559,7 +562,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         // axes, so a blow aimed high or low keeps the path it was made for about the body instead of swinging with the eye into the head or the legs
         applyMotion(bodyFrame.copy(placedFrom.quaternion), placedFrom.quaternion)
         // the wind-up is in the body's own frame (its facing), not the tool's placement, which the hold turned
-        windUp({ hand, frame: windFrame.fromArray(body.quaternion), charge: options.tool?.().charge ?? 0, way: 'body', mirror: side === 'L', turnAboutGrip })
+        windUp({ hand, frame: windFrame.fromArray(body.quaternion), charge: options.tool?.().charge ?? 0, way: 'body', mirror: side === 'L', turnAboutGrip, ...(rigid && support ? { lean } : {}) })
         if (motion) keepInReach(body)
       }
       stow(dt)

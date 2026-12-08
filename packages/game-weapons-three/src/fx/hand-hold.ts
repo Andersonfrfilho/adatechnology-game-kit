@@ -296,11 +296,12 @@ export function holdOfProp(THREE: Three, group: THREE_NS.Object3D, category: str
   const handle = group.getObjectByName('handle') ?? group.getObjectByName('body') ?? group
   const head = group.getObjectByName('head')
   const size = (object: THREE_NS.Object3D): THREE_NS.Vector3 => new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3())
-  // the handle's long axis is x, the head at +x: each fist closes round it with the thumb and the index toward the head (a hammer grip), the fingers wrapping round its -y side.
-  // The right palm is on its +z side facing -z, the left palm on its -z side facing +z: held upright, the palms face each other across the handle (owner, 2026-12-08). The right hand's
-  // `HandPose` z runs from the thumb to the little finger and the left's from the little finger to the thumb (`HAND_GROUP_BASIS`), so both have z along -x and +x as the frame turns
-  const wrap = handFrame(THREE, V(THREE, 0, -1, 0), V(THREE, 0, 0, 1))
-  const wrapLeft = handFrame(THREE, V(THREE, 0, -1, 0), V(THREE, 0, 0, -1))
+  // the handle's long axis is x, the head at +x, the blade's edge toward +z: each fist closes round it with the thumb and the index toward the head (a hammer grip) and the knuckles
+  // toward the edge, so a blow lands where the knuckles point (a fist whose palm faced the edge hung the arm a quarter turn off, and a two-hand swing threw the tool into the head).
+  // The right palm is on its +y side facing -y, the left palm on its -y side facing +y: the palms face each other across the handle (owner, 2026-12-08). The right hand's `HandPose`
+  // z runs from the thumb to the little finger and the left's from the little finger to the thumb (`HAND_GROUP_BASIS`), so the right has z along -x and the left along +x
+  const wrap = handFrame(THREE, V(THREE, 0, 0, 1), V(THREE, 0, 1, 0))
+  const wrapLeft = handFrame(THREE, V(THREE, 0, 0, 1), V(THREE, 0, -1, 0))
   // from the hollow of the fist to the middle of the palm, in the tool's space
   const round = (on: THREE_NS.Object3D, frame: THREE_NS.Quaternion): THREE_NS.Vector3 => on.position.clone().add(V(THREE, -HAND_FIST.along, HAND_FIST.depth, 0).applyQuaternion(frame))
   const right: HandAnchor = { part: group, offset: round(handle, wrap), quaternion: wrap }
@@ -362,3 +363,18 @@ export const oneHandHold = (hold: Hold, hand: 'R' | 'L'): Hold => {
   if (hand === 'R') return { ...hold, left: null, leftMagazine: null, slideLeft: null, ...(works ? { works } : {}) }
   return { ...hold, right: null, left: hold.right ? mirrorAnchor(hold.right) : null, leftMagazine: null, slideLeft: null, gripLeft: hold.grip, works: [] }
 }
+
+/**
+ * A tool on a haft taken in one hand (the player's choice on a tool held in one or two, `MeleeGrip.hands`): the one fist closes at the base of the handle, where the lower hand of the
+ * two-hand hold was, for the whole length of the haft as its lever (owner, 2026-12-08: a one-hand axe at the base of its handle), with the working hand's own wrap. A hold with no
+ * shaft for a support hand (a gun's forend) keeps its one-hand grip (`oneHandHold`).
+ */
+export const oneHandAtBase = (hold: Hold, hand: 'R' | 'L'): Hold => {
+  const one = oneHandHold(hold, hand)
+  const working = hand === 'R' ? one.right : one.left
+  if (!hold.slideLeft || !hold.left || !working) return one
+  // the palm sits the same way round the haft, moved along it (x) to the base grip
+  const base = { ...working, offset: working.offset.clone().setX(hold.left.offset.x) }
+  return hand === 'R' ? { ...one, right: base } : { ...one, left: base }
+}
+

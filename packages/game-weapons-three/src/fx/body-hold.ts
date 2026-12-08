@@ -46,6 +46,8 @@ export const BODY_HOLD = {
   stowGrip: [-0.07, -0.5, -0.17],
   /** A bow held out at arm's length in the left hand: its grip ahead of the left shoulder, in the frame of the right shoulder's pocket (the string hand is drawn to the face by the string itself). */
   bowGrip: [-0.32, 0.03, -0.45],
+  /** Where a drawn bow's string comes to on the body (the anchor at the jaw, under the eye the arrow is aimed with): up and in from the right shoulder's pocket, in its frame (the first person's `BOW_ANCHOR`). */
+  bowAnchor: [-0.13, 0.17, -0.02],
   /** How much of the aim's pitch a tool held low in one hand follows. */
   toolPitch: 0.5,
   /**

@@ -31,7 +31,7 @@ import { createVfxRenderer } from '@adatechnology/game-vfx-three'
 import type { VfxRenderer } from '@adatechnology/game-vfx-three'
 import { createEffects } from './effects'
 import { createLayers } from './layers'
-import { createEyeFrame, limitSupportSpan, placeOnBody, placeStowed } from './body-hold'
+import { BODY_HOLD, createEyeFrame, limitSupportSpan, placeOnBody, placeStowed, reachScale } from './body-hold'
 import { turnBoreOnto } from './bore-on-target'
 import { BOW_ANCHOR, VIEW_HOLD, heldOnBody, placeInView, toWorldLens, viewKindOf } from './view-hold'
 import type { ViewHoldKind } from './view-hold'
@@ -667,6 +667,16 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     setLens(null)
     hand.scale.set(1, 1, 1)
     placeHeldOnBody()
+    // drawn, the bow comes back with the string until the nock is at the anchor at the jaw, as the first person's comes to its anchor under the eye
+    const bowString = held?.place ? session.model.parts.string : undefined
+    if (bowString && drawAmount > 0) {
+      const body = options.bodyHold?.() ?? eyeFrame()
+      const anchor = BODY_HOLD.bowAnchor
+      hand.updateMatrixWorld(true)
+      const nock = bowString.getWorldPosition(bodyAt)
+      const at = bodyHolder.set(side === 'L' ? -anchor[0] : anchor[0], anchor[1], anchor[2]).multiplyScalar(reachScale(body)).applyQuaternion(windFrame.fromArray(body.quaternion))
+      hand.position.addScaledVector(at.add(up.set(...body.position)).sub(nock), easeAim(drawAmount))
+    }
     // a body holds the gun on itself (its shoulder, its hands): only a gun with no body under it is raised into the eye's view
     lift += ((options.bodyHold?.() ? 0 : liftToKeepInView()) - lift) * Math.min(1, dt * HAND_IN_VIEW.rate)
     if (lift > 1e-4) hand.position.addScaledVector(up.set(0, 1, 0).applyQuaternion(camera.quaternion), lift)

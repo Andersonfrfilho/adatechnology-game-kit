@@ -24,7 +24,7 @@ type Hold = {
   /** Radians the tool is tilted up about the eye's x (a blade carried point up); none for a gun, whose barrel stays on the aim. */
   readonly tilt?: number
   /** Where a tool rests between its blows, in place of `grip` and `tilt`: held upright before the chest, both hands in the view; a blow leaves it for `grip` and `tilt` and comes back. Its grip is in the eye's frame, as the tool is turned up by `tilt`. */
-  readonly rest?: { readonly grip: readonly [number, number, number]; readonly tilt: number }
+  readonly rest?: { readonly grip: readonly [number, number, number]; readonly tilt: number; readonly lean?: number }
 }
 
 /**
@@ -39,9 +39,10 @@ export const VIEW_HOLD: Readonly<Record<ViewHoldKind, Hold>> = {
   handgun: { grip: [0.13, -0.15, -0.33], sights: { distance: 0.42, fromRear: 0.02 } },
   // the eye behind the sight at its eye relief, the tube on the shoulder beside the head
   launcher: { grip: [0.2, -0.14, -0.3], sights: { distance: 0.18, fromRear: 0.25 }, eye: { cheek: 0.07, relief: 0.06 } },
-  // a tool rests upright (owner, 2026-12-08: never lying forward), its handle as far off vertical as the body's carry (`BODY_HOLD.toolRestTilt`), the upper hand low in the view so
-  // the lower one, a forearm down the handle, is seen too; a blow is drawn from the ready hold (`grip`, `tilt`) the clips were made for
-  tool: { grip: [0.21, -0.31, -0.36], sights: { distance: 0.3, fromRear: 0.1 }, tilt: 0.3, rest: { grip: [0.26, -0.28, -0.45], tilt: BODY_HOLD.toolRestTilt } },
+  // a tool rests upright (owner, 2026-12-08: never lying forward), its handle as far off vertical as the body's carry (`BODY_HOLD.toolRestTilt`), at a low ready: leaned across the
+  // view with its head out toward the upper hand's side and held out at a forearm and a half, so both hands are seen on the handle and the head stands at the edge of the view, not
+  // over its right half (straight up before the eye it hid the right of the view and the lower hand was below it); a blow is drawn from the ready hold (`grip`, `tilt`)
+  tool: { grip: [0.21, -0.31, -0.36], sights: { distance: 0.3, fromRear: 0.1 }, tilt: 0.3, rest: { grip: [0.28, -0.2, -0.5], tilt: BODY_HOLD.toolRestTilt, lean: -0.65 } },
   // the gun at the hip, its rear grip low and to the right, the barrels ahead of the body; it has no sights to bring to the eye
   hip: { grip: [0.34, -0.28, -0.4], sights: { distance: 0.6, fromRear: 0.1 } },
   // the lens of the long guns and the tools: a gun beside a blade in the other hand is drawn through the same one
@@ -87,7 +88,7 @@ export type ViewHoldPlacement = {
   readonly rest?: number
 }
 
-const scratch = { rest: null as THREE_NS.Vector3 | null, xAxis: null as THREE_NS.Vector3 | null, grip: null as THREE_NS.Vector3 | null, hip: null as THREE_NS.Vector3 | null, aimed: null as THREE_NS.Vector3 | null, tilt: null as THREE_NS.Quaternion | null, pitch: null as THREE_NS.Quaternion | null, across: null as THREE_NS.Vector3 | null }
+const scratch = { rest: null as THREE_NS.Vector3 | null, xAxis: null as THREE_NS.Vector3 | null, zAxis: null as THREE_NS.Vector3 | null, lean: null as THREE_NS.Quaternion | null, grip: null as THREE_NS.Vector3 | null, hip: null as THREE_NS.Vector3 | null, aimed: null as THREE_NS.Vector3 | null, tilt: null as THREE_NS.Quaternion | null, pitch: null as THREE_NS.Quaternion | null, across: null as THREE_NS.Vector3 | null }
 const ease = (k: number): number => k * k * (3 - 2 * k)
 
 /** Puts the gun in the first-person view (`VIEW_HOLD`): the hand on the camera and turned with it, the holder at the hip pose eased to the sights by `aim`, plus `offset`. */
@@ -99,11 +100,18 @@ export function placeInView(placement: ViewHoldPlacement): void {
   // the grip is set in the hand's frame, which the tilt turned: the rest's grip, given in the eye's frame, is turned back by the rest's tilt
   scratch.rest ??= new THREE.Vector3()
   scratch.xAxis ??= new THREE.Vector3(1, 0, 0)
-  const restGrip = hold.rest ? scratch.rest.set(hold.rest.grip[0], hold.rest.grip[1], hold.rest.grip[2]).applyAxisAngle(scratch.xAxis, -hold.rest.tilt) : null
+  scratch.zAxis ??= new THREE.Vector3(0, 0, 1)
+  // and by its lean across the view, the head toward the upper hand's side (`rest.lean`), turned first
+  const lean = (hold.rest?.lean ?? 0) * resting * (placement.mirror ? -1 : 1)
+  const restGrip = hold.rest ? scratch.rest.set(hold.rest.grip[0], hold.rest.grip[1], hold.rest.grip[2]).applyAxisAngle(scratch.zAxis, -(hold.rest.lean ?? 0)).applyAxisAngle(scratch.xAxis, -hold.rest.tilt) : null
   const gripAt = (axis: 0 | 1 | 2): number => hold.grip[axis] + ((restGrip ? restGrip.getComponent(axis) : hold.grip[axis]) - hold.grip[axis]) * resting
   holder.scale.setScalar(1)
   hand.position.copy(camera.position)
   hand.quaternion.copy(camera.quaternion)
+  if (lean) {
+    scratch.lean ??= new THREE.Quaternion()
+    hand.quaternion.multiply(scratch.lean.setFromAxisAngle(scratch.zAxis, lean))
+  }
   if (tilt) {
     scratch.tilt ??= new THREE.Quaternion()
     hand.quaternion.multiply(scratch.tilt.setFromAxisAngle(new THREE.Vector3(1, 0, 0), tilt))

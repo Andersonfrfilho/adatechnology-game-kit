@@ -19,6 +19,8 @@ export type WindUpPlacement = {
   readonly way: keyof typeof WIND_UP
   /** The left hand throws: out is to the left. */
   readonly mirror?: boolean
+  /** Radians the thing is leaned across the body at rest, about the frame's z (a two-hand tool carried head toward the other shoulder): undone as the arm winds up, so the throw comes from over the throwing shoulder. */
+  readonly lean?: number
   /** Turns the hand about the point where it holds the thing (the grip, not the origin of what it holds); without it the hand turns about its own origin. */
   readonly turnAboutGrip?: (turn: THREE_NS.Quaternion) => void
 }
@@ -30,13 +32,20 @@ export const createWindUp = (THREE: typeof THREE_NS): ((placement: WindUpPlaceme
   const offset = new THREE.Vector3()
   const axis = new THREE.Vector3()
   const turn = new THREE.Quaternion()
-  return ({ hand, frame, charge, way, mirror, turnAboutGrip }) => {
+  const turnBy = (hand: THREE_NS.Object3D, turnAboutGrip: WindUpPlacement['turnAboutGrip']): void => {
+    if (turnAboutGrip) turnAboutGrip(turn)
+    else hand.quaternion.premultiply(turn)
+  }
+  return ({ hand, frame, charge, way, mirror, turnAboutGrip, lean = 0 }) => {
     const k = smooth(Math.max(0, Math.min(1, charge)))
     if (k <= 0) return
     const rule = WIND_UP[way]
     hand.position.add(offset.set((mirror ? -1 : 1) * rule.out * k, rule.up * k, rule.back * k).applyQuaternion(frame))
+    if (lean !== 0) {
+      turn.setFromAxisAngle(axis.set(0, 0, 1).applyQuaternion(frame), -lean * k)
+      turnBy(hand, turnAboutGrip)
+    }
     turn.setFromAxisAngle(axis.set(1, 0, 0).applyQuaternion(frame), rule.tilt * k)
-    if (turnAboutGrip) turnAboutGrip(turn)
-    else hand.quaternion.premultiply(turn)
+    turnBy(hand, turnAboutGrip)
   }
 }

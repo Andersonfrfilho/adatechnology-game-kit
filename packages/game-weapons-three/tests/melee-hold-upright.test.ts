@@ -9,16 +9,34 @@ import { MELEE_GRIPS } from '@adatechnology/game-weapons'
 
 import { createWeaponsTestModule } from '../src'
 import { buildItemWeaponModel } from '../src/weapon-item-model'
-import { holdOfProp } from '../src/fx/hand-hold'
+import { holdOfProp, oneHandAtBase } from '../src/fx/hand-hold'
+import { WIND_UP } from '../src/fx/wind-up'
 import { roomPhysics } from './support/room-physics'
 import { arsenal, stubRenderer } from './support/reload-room'
 
 // How a melee weapon is held (owner, 2026-12-08): upright at rest, never lying forward; in two hands the left low at the base of the handle with its palm toward the right, the right
-// higher up with its palm toward the left, the palms facing each other across the handle and the thumbs toward the head.
+// higher up with its palm toward the left, the palms facing each other across the handle, the knuckles toward the blade and the thumbs toward the head.
 
 const palmOf = (quaternion: THREE.Quaternion): THREE.Vector3 => new THREE.Vector3(0, -1, 0).applyQuaternion(quaternion)
 // `HandPose` z runs away from the thumb on the right hand and toward it on the left
 const thumbOf = (quaternion: THREE.Quaternion, side: 'R' | 'L'): THREE.Vector3 => new THREE.Vector3(0, 0, side === 'R' ? -1 : 1).applyQuaternion(quaternion)
+
+describe('a tool on a haft taken in one hand', () => {
+  const either = Object.entries(MELEE_GRIPS).filter(([, grip]) => grip.hands !== 'one').map(([id]) => id)
+  for (const id of either) {
+    const model = buildItemWeaponModel(THREE, { id }, itemModels)
+    if (!model?.getObjectByName('support')) continue
+    it(`${id}: the one fist closes at the base of the handle, where the lower hand of two was, with its own wrap`, () => {
+      const hold = holdOfProp(THREE, model, 'melee_blade', 1)
+      const one = oneHandAtBase(hold, 'R')
+      expect(one.left, 'no other hand').toBeNull()
+      expect(one.right!.offset.x, 'along the haft, at the base grip').toBeCloseTo(hold.left!.offset.x, 9)
+      expect(one.right!.quaternion.angleTo(hold.right!.quaternion), 'the same wrap as the working hand of two').toBeLessThan(1e-9)
+      const mirrored = oneHandAtBase(hold, 'L')
+      expect(mirrored.left!.offset.x, 'in the left hand too').toBeCloseTo(hold.left!.offset.x, 9)
+    })
+  }
+})
 
 describe('the two-hand grip of a melee weapon', () => {
   const twoHanded = Object.entries(MELEE_GRIPS).filter(([, grip]) => grip.hands !== 'one').map(([id]) => id)
@@ -31,10 +49,19 @@ describe('the two-hand grip of a melee weapon', () => {
       const left = hold.left!
       expect(left.offset.x, 'the left hand is farther from the head than the right').toBeLessThan(right.offset.x)
       expect(palmOf(right.quaternion).dot(palmOf(left.quaternion)), 'the palms face each other').toBeLessThan(-0.95)
-      // each palm faces the handle's axis (y = z = 0 of the model): the fingers wrap round it, not the back of the hand
-      const haft = (name: string, offset: THREE.Vector3): THREE.Vector3 => new THREE.Vector3(0, 0, model.getObjectByName(name)!.position.z - offset.z).normalize()
-      expect(palmOf(right.quaternion).dot(haft('handle', right.offset)), 'the right palm faces the handle').toBeGreaterThan(0.9)
-      expect(palmOf(left.quaternion).dot(haft('support', left.offset)), 'the left palm faces the handle').toBeGreaterThan(0.9)
+      // each palm faces the handle's axis (the line along x through its grip), across the fingers' way (the palm's middle sits back from the hollow along them, `HAND_FIST.along`):
+      // the fingers wrap round it, not the back of the hand
+      const haft = (name: string, offset: THREE.Vector3, quaternion: THREE.Quaternion): THREE.Vector3 => {
+        const on = model.getObjectByName(name)!.position
+        const toAxis = new THREE.Vector3(0, on.y - offset.y, on.z - offset.z)
+        const fingers = new THREE.Vector3(1, 0, 0).applyQuaternion(quaternion)
+        return toAxis.addScaledVector(fingers, -toAxis.dot(fingers)).normalize()
+      }
+      expect(palmOf(right.quaternion).dot(haft('handle', right.offset, right.quaternion)), 'the right palm faces the handle').toBeGreaterThan(0.9)
+      expect(palmOf(left.quaternion).dot(haft('support', left.offset, left.quaternion)), 'the left palm faces the handle').toBeGreaterThan(0.9)
+      // the knuckles toward the edge (+z), so a blow lands where they point
+      expect(new THREE.Vector3(1, 0, 0).applyQuaternion(right.quaternion).z, 'the right knuckles toward the edge').toBeGreaterThan(0.95)
+      expect(new THREE.Vector3(1, 0, 0).applyQuaternion(left.quaternion).z, 'the left knuckles toward the edge').toBeGreaterThan(0.95)
       expect(thumbOf(right.quaternion, 'R').x, 'the right thumb toward the head').toBeGreaterThan(0.95)
       expect(thumbOf(left.quaternion, 'L').x, 'the left thumb toward the head').toBeGreaterThan(0.95)
     })
@@ -96,4 +123,77 @@ describe('a melee weapon at rest', () => {
     room.setTool('knife')
     expect(room.tool.setHands(2), 'a knife stays in one hand').toBe(1)
   }, 60000)
+})
+
+describe('a two-hand tool at rest in the first person, at a low ready', () => {
+  for (const id of ['axe', 'pickaxe', 'sledgehammer', 'katana']) {
+    it(`${id}: both hands are seen on the handle and the head stands at the edge of the view, not over its right half`, () => {
+      const container = document.createElement('div')
+      document.body.appendChild(container)
+      const arms = createFirstPersonArms(THREE, { rig: { elbowView: [null, null] }, clips: FIRST_PERSON_CLIPS })
+      const room = createTestRoom({ physics: roomPhysics(), THREE, container, locale: 'en', catalog: [], renderer: stubRenderer(), ui: false, arsenal, firstPersonArms: arms })
+      rooms.push(room)
+      expect(room.loadModule(createWeaponsTestModule({ locale: 'en', sound: false, arsenal })).problems).toEqual([])
+      room.setAvatar(toRoomAvatar(createPlayerAvatar(THREE, { cascade: false }), { strikeClips: ATTACK_CLIPS }))
+      room.setCameraMode('first')
+      room.look([0, 1.7, 5], [0, 1.6, -11])
+      room.setTool(id)
+      for (let frame = 0; frame < 90; frame++) room.update(1 / 60)
+      room.camera.updateMatrixWorld(true)
+      arms.root.updateMatrixWorld(true)
+      for (const side of ['R', 'L'] as const) {
+        const seen = arms.handPose(side).position.clone().applyMatrix4(arms.root.matrixWorld).project(room.camera)
+        expect(Math.max(Math.abs(seen.x), Math.abs(seen.y)), `${side} hand in the view (${seen.x.toFixed(2)}, ${seen.y.toFixed(2)})`).toBeLessThan(0.95)
+      }
+      // the head: the outer quarter of the tool's length, in its own space
+      const tool = room.scene.getObjectByName('weapon-in-hand')!.getObjectByName(id)!
+      tool.updateWorldMatrix(true, true)
+      const toLocal = tool.matrixWorld.clone().invert()
+      const box = new THREE.Box3()
+      tool.traverse((node) => {
+        const mesh = node as THREE.Mesh
+        if (!mesh.isMesh) return
+        mesh.geometry.computeBoundingBox()
+        box.union(mesh.geometry.boundingBox!.clone().applyMatrix4(toLocal.clone().multiply(mesh.matrixWorld)))
+      })
+      box.min.x = box.max.x - (box.max.x - box.min.x) * 0.25
+      const head = box.getCenter(new THREE.Vector3()).applyMatrix4(tool.matrixWorld).project(room.camera)
+      expect(head.x, `the head toward the edge of the view (${head.x.toFixed(2)}, ${head.y.toFixed(2)})`).toBeGreaterThan(0.6)
+    }, 60000)
+  }
+})
+
+describe('a throw held charged (G held)', () => {
+  /** Where the tool in hand is, in the world: the middle of its box. */
+  const toolCentre = (room: TestRoom, id: string): THREE.Vector3 => {
+    const tool = room.scene.getObjectByName('weapon-in-hand')?.getObjectByName(id)
+    expect(tool, `${id} is in a hand`).toBeTruthy()
+    return new THREE.Box3().setFromObject(tool!).getCenter(new THREE.Vector3())
+  }
+  for (const camera of ['first', 'third'] as const) {
+    it(`axe, ${camera} person: the arm goes back no farther than the wind-up and stays there, the axe in the frame`, () => {
+      const room = setupRoom(camera)
+      room.setTool('axe')
+      for (let frame = 0; frame < 60; frame++) room.update(1 / 60)
+      const rest = new THREE.Vector3(...room.handState().targets!.R!.position)
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG' }))
+      const grips: THREE.Vector3[] = []
+      for (let frame = 0; frame < 150; frame++) {
+        room.update(1 / 60)
+        if (frame === 89 || frame === 149) grips.push(new THREE.Vector3(...room.handState().targets!.R!.position))
+      }
+      // the body looks down -z: back is +z, up is +y; the wind-up's own reach plus the slack of the arm taking it
+      const moved = grips[1]!.clone().sub(rest)
+      const rule = WIND_UP[camera === 'first' ? 'view' : 'body']
+      expect(moved.z, `back ${moved.z.toFixed(3)} m`).toBeLessThan(rule.back + 0.05)
+      expect(moved.length(), 'the arm is drawn back').toBeGreaterThan(0.05)
+      expect(moved.y, `up ${moved.y.toFixed(3)} m`).toBeLessThan(rule.up + 0.05)
+      expect(grips[1]!.distanceTo(grips[0]!), 'held, the wind-up stays where it got to').toBeLessThan(0.01)
+      // the axe stays on the screen
+      const onScreen = toolCentre(room, 'axe').project(room.camera)
+      expect(Math.abs(onScreen.x), `axe on screen x ${onScreen.x.toFixed(2)}`).toBeLessThan(1)
+      expect(Math.abs(onScreen.y), `axe on screen y ${onScreen.y.toFixed(2)}`).toBeLessThan(1)
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyG' }))
+    }, 60000)
+  }
 })
