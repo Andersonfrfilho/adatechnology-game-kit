@@ -3,7 +3,7 @@ import { lodgedRelease } from '@adatechnology/game-destruction'
 import type { DestructionEvent, LodgedHold } from '@adatechnology/game-destruction'
 import { releaseObject3D } from '@adatechnology/game-shapes-three'
 import { ArrowFlight } from '@adatechnology/game-weapons'
-import type { ArrowStrike, Shot } from '@adatechnology/game-weapons'
+import type { ArrowStrike, ArrowWorld, Shot } from '@adatechnology/game-weapons'
 
 import type { ProjectileQuery, Vec3 } from './types'
 
@@ -11,7 +11,9 @@ import type { ProjectileQuery, Vec3 } from './types'
  * The arrows and bolts in the air (`Shot.flies`): each flies its arc (game-weapons `ArrowFlight`), drawn by the host's model of it (`projectileModel`, kind `arrow`) along its path, and
  * where the arc meets something the round strikes there as any shot does (`strike`: the damage and the push of the material it meets, at the point it meets it). The arrow is left in
  * what it struck, its point a little into the surface, held by the part it is in (game-destruction `lodgedRelease`): when that stuff goes (the brick round it knocked out, the
- * part broken or fallen) it falls, an arc of its own with the push of what went, and lies where it lands. The oldest ones are taken away past `ARROW_FLIGHTS.kept`.
+ * part broken or fallen) it falls, an arc of its own with the push of what went, and lies where it lands. The oldest ones are taken away past `ARROW_FLIGHTS.kept`. An arrow in the air
+ * goes into the ground (`groundAt`) where the world's probe has none (past the arena, where the ground's solid ends and the drawn ground goes on), and one that leaves the world (past
+ * the drawn ground, `ground`) is taken away: no clock ends a flight.
  */
 export const ARROW_FLIGHTS = {
   /** How far the point goes into what it struck, metres. */
@@ -32,8 +34,10 @@ export interface ArrowFlightsContext {
   readonly probe: (origin: Vec3, direction: Vec3, maxDistance: number) => { readonly distance: number; readonly object?: string | undefined; readonly part?: string | undefined } | null
   /** Hands every event of the destruction world to `listener`: what lets an arrow go. */
   readonly events?: ((listener: (event: DestructionEvent) => void) => void) | undefined
-  /** Height of the ground under a point: where a falling arrow lies when nothing of the world is under it. */
+  /** Height of the ground under a point: where an arrow goes in or lies when nothing of the world is under it. */
   readonly groundAt?: ((x: number, z: number) => number) | undefined
+  /** The drawn ground: the world ends where it does (an arrow past its sides or under its lowest point is taken away). */
+  readonly ground: THREE_NS.Object3D
   /**
    * The round strikes: what it meets at `strike.point` coming along `strike.direction` takes the shot with the energy it has left after `strike.travelled` metres, met from `strike.from`
    * (`ARROW_FLIGHTS.backOff` back along its path, so the shot starts outside what it struck).
@@ -66,6 +70,20 @@ export const createArrowFlights = (context: ArrowFlightsContext): ArrowFlights =
   let lastHit: { readonly object?: string | undefined; readonly part?: string | undefined } | null = null
   const along = new THREE.Vector3()
   const to = new THREE.Vector3()
+  const extent = new THREE.Box3()
+  const min: [number, number, number] = [-Infinity, -Infinity, -Infinity]
+  const max: [number, number, number] = [Infinity, Infinity, Infinity]
+  const world: ArrowWorld = { bounds: { min, max }, groundAt: context.groundAt }
+  /** The world as far as its ground is drawn (measured at each launch: a dug crater deepens it); before any is drawn, only the ground ends a flight. */
+  const measureWorld = (): void => {
+    extent.setFromObject(context.ground)
+    if (extent.isEmpty()) return
+    min[0] = extent.min.x
+    min[1] = extent.min.y
+    min[2] = extent.min.z
+    max[0] = extent.max.x
+    max[2] = extent.max.z
+  }
 
   const pose = (item: { readonly model: THREE_NS.Object3D; readonly axis: THREE_NS.Vector3 }, at: Vec3, direction: Vec3): void => {
     item.model.position.set(at[0], at[1], at[2])
@@ -118,11 +136,8 @@ export const createArrowFlights = (context: ArrowFlightsContext): ArrowFlights =
   const fall = (seconds: number): void => {
     for (let index = falling.length - 1; index >= 0; index--) {
       const item = falling[index]!
-      const landed = item.flight.step(seconds, probe)
-      const [x, y, z] = item.flight.position
-      const ground = context.groundAt?.(x, z)
+      const landed = item.flight.step(seconds, probe, world)
       if (landed) lie(item, landed.point)
-      else if (ground !== undefined && y <= ground) lie(item, [x, ground, z])
       else {
         pose(item, item.flight.position, item.flight.direction)
         if (!item.flight.done) continue
@@ -138,6 +153,7 @@ export const createArrowFlights = (context: ArrowFlightsContext): ArrowFlights =
       if (!custom) return false
       const axis = custom.axis ? new THREE.Vector3(custom.axis[0], custom.axis[1], custom.axis[2]).normalize() : new THREE.Vector3(1, 0, 0)
       const drag = context.dragOf(shot.caliberId)
+      measureWorld()
       // the eye aims and the arrow leaves the string: it is loosed from the string at what the aim is on
       const [ox, oy, oz] = shot.origin
       const [ax, ay, az] = shot.direction
@@ -155,7 +171,7 @@ export const createArrowFlights = (context: ArrowFlightsContext): ArrowFlights =
       fall(seconds)
       for (let index = flying.length - 1; index >= 0; index--) {
         const item = flying[index]!
-        const strike = item.flight.step(seconds, probe)
+        const strike = item.flight.step(seconds, probe, world)
         if (strike) {
           const [dx, dy, dz] = strike.direction
           context.strike(item.shot, { ...strike, from: [strike.point[0] - dx * ARROW_FLIGHTS.backOff, strike.point[1] - dy * ARROW_FLIGHTS.backOff, strike.point[2] - dz * ARROW_FLIGHTS.backOff] })
