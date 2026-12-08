@@ -71,14 +71,15 @@ const SHOVEL_SWING: ToolMotion = {
 /**
  * A knife's cut (`short_blade` of game-weapons' melee families), turned about the grip: drawn up and back by the right shoulder with the edge laid back, then the hand
  * sweeps down and across the chest with the blade laid flat, point ahead and to the left (the clip's impact, 0.2 s of 0.46): pointed square to the left, the hand's sweep
- * ran along the blade and the edge did not lead the cut. Carried on past the left hip and back.
+ * ran along the blade and the edge did not lead the cut. Rolled 0.45 at the impact so the edge still leads with the body clip mirrored for the left hand. Carried on
+ * past the left hip and back.
  */
 const KNIFE_SLASH: ToolMotion = {
   pivot: 'grip',
   keys: [
     { at: 0, ...HOLD },
     { at: 0.28, offset: [0.07, 0.2, 0.05], turn: [0.5, -0.9, 0] },
-    { at: 0.43, offset: [-0.14, 0.06, 0], turn: [0.1, 0.85, 0] },
+    { at: 0.43, offset: [-0.14, 0.06, 0], turn: [0.45, 0.85, 0] },
     { at: 0.62, offset: [-0.2, -0.08, 0], turn: [-0.2, 1.3, 0] },
     { at: 1, ...HOLD },
   ],
@@ -161,9 +162,9 @@ const TONFA_JAB: ToolMotion = {
   pivot: 'grip',
   keys: [
     { at: 0, ...HOLD },
-    { at: 0.28, offset: [0.03, -0.02, 0.07], turn: [0.15, 0, 0] },
-    { at: 0.43, offset: [-0.06, 0.2, -0.12], turn: [-0.05, 0.12, 0] },
-    { at: 0.6, offset: [-0.06, 0.2, -0.11], turn: [-0.05, 0.12, 0] },
+    { at: 0.28, offset: [0.03, 0.02, 0.05], turn: [0.15, 0, 0] },
+    { at: 0.43, offset: [0, 0.2, -0.12], turn: [0.05, 0.12, 0] },
+    { at: 0.6, offset: [0, 0.2, -0.11], turn: [0.05, 0.12, 0] },
     { at: 1, ...HOLD },
   ],
 }
