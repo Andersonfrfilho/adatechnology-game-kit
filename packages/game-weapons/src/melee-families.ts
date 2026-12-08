@@ -60,6 +60,8 @@ export const MOTION_SWEEPS: Readonly<Record<string, { readonly right: number; re
   chop: { right: -0.15, up: -1 },
   bat_swing: { right: -1, up: 0 },
   swing: { right: -0.95, up: -0.3 },
+  // a tonfa's long arm spun out round its handle sweeps level across the aim, from the outside of the working arm
+  flip_swing: { right: -1, up: 0 },
 }
 
 type Vec3 = readonly [number, number, number]

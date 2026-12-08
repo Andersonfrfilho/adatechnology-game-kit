@@ -12,7 +12,7 @@
     "machete": { "hands": "either", "throwable": true, "contact": { "lead": "edge", "lengthMm": 60, "angleDeg": 20 } },
     "hatchet": { "hands": "either", "throwable": true, "contact": { "lead": "edge", "lengthMm": 35, "angleDeg": 25 } },
     "hammer": { "hands": "either" },
-    "police_baton": { "hands": "either" },
+    "police_baton": { "hands": "one" },
     "knife": { "hands": "one", "throwable": true, "contact": { "lead": "point", "thicknessMm": 2, "angleDeg": 30 } },
     "tactical_knife": { "hands": "one", "throwable": true, "contact": { "lead": "point", "thicknessMm": 4, "angleDeg": 35 } },
     "kabar": { "hands": "one", "throwable": true, "contact": { "lead": "point", "thicknessMm": 4, "angleDeg": 35 } },

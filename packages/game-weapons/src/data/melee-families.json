@@ -25,19 +25,38 @@
     },
     {
       "id": "one_hand_swing",
-      "note": "a short heavy tool or blade in one hand (machete, hatchet, hammer, baton, skillet): chopped down from over the right shoulder, the body turning into it as in the knife's cut",
+      "note": "a short heavy tool or blade in one hand (machete, hatchet, hammer, skillet): chopped down from over the right shoulder, the body turning into it as in the knife's cut",
       "weapons": [
         "machete",
         "hatchet",
         "sickle",
         "hammer",
-        "police_baton",
         "cast_iron_skillet"
       ],
       "blows": [
         {
           "clip": "knife_slash",
           "motion": "chop",
+          "seconds": 0.46
+        }
+      ],
+      "reset": 1.2
+    },
+    {
+      "id": "side_handle",
+      "note": "a side-handle baton (a tonfa) in one hand, the fist on the handle out of the shaft's side and the long arm along the outside of the forearm: a jab driven straight at the aim with the short end ahead of the fist, then the flip-out swing, the long arm spun out round the handle (the fist does not turn with it) and across through the aim, then flicked back along the forearm",
+      "weapons": [
+        "police_baton"
+      ],
+      "blows": [
+        {
+          "clip": "knife_stab",
+          "motion": "jab",
+          "seconds": 0.42
+        },
+        {
+          "clip": "knife_slash",
+          "motion": "flip_swing",
           "seconds": 0.46
         }
       ],
