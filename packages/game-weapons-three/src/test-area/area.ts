@@ -1,5 +1,5 @@
 import type * as THREE_NS from 'three'
-import type { AreaPlacement, BenchChange, DestructibleSpec, HostTool, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
+import type { AreaPlacement, BenchChange, DestructibleSpec, HandTargets, HostTool, ModuleArea, ModuleControl, ModuleHost, ModuleLayer, ModuleMetric, TestableItem, TestableModule, Vec3 } from '@adatechnology/game-contracts'
 import type { EngineSink } from '@adatechnology/game-audio'
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import { createArsenal, genericWeapons, roundsToWarningOf } from '@adatechnology/game-weapons'
@@ -474,6 +474,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
         ...(lent.bodySlot ? { bodySlot: (slot: string) => lent.bodySlot?.(slot) ?? null } : {}),
         ...(lent.aimTarget ? { aimTarget: () => lent.aimTarget?.() ?? null } : {}),
         ...(lent.holdFrame ? { bodyHold: () => lent.holdFrame?.() ?? null, leftBodyHold: () => lent.holdFrame?.('L') ?? null } : {}),
+        ...(lent.trialReach ? { trialReach: (targets: HandTargets) => lent.trialReach?.(targets) ?? null } : {}),
         ...(lent.bodySlot ? { bodySlot: (slot: string) => lent.bodySlot?.(slot) ?? null } : {}),
         firstPerson: () => lent.player().cameraMode === 'first',
         // the lens of the gun in first person, how far it is brought to the eye (the right button) and how the body moves (the bob and the sway follow it)

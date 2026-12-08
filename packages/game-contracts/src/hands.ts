@@ -30,6 +30,8 @@ export interface HandPose {
 export interface HoldFrame extends HandPose {
   /** The length of that arm from the shoulder joint to the middle of the palm, stretched (metres of the world). Absent, a grown body's. */
   readonly reach?: number
+  /** That shoulder's joint, world space: the pocket (`position`) is inside it, and `reach` is measured from here. Absent, the pocket stands in for it. */
+  readonly joint?: Vec3
 }
 
 /**
@@ -47,9 +49,12 @@ export interface HandTargets {
   /**
    * The shaft of a two-handed tool (a shovel, an axe, a sledgehammer) the support hand (the left one, the right one when `working` is 'L') may slide along, world space: a support grip
    * out of the arm's reach is taken at the nearest point of this segment the hand reaches, the hand still closed on the shaft, as one shortens the grip on a handle. Absent, the support
-   * hand goes to its target or stops short of it.
+   * hand goes to its target or stops short of it. `hollow` is where the shaft runs in the closed fist (`HandPose` frame: `along` the fingers from the palm's middle, `depth` out of the
+   * palm), the point a hand turned about the shaft turns about; absent, `HAND_FIST`'s (the bar it was measured on; a thicker haft sits deeper in the palm). `round`: the shaft turns
+   * freely in the closed fist (a bat, a pipe), so the support hand takes on it all the roll its forearm cannot give; absent, a flat or oval grip (a katana's tsuka, an axe's haft)
+   * that the fist cannot spin in, where the forearm's range still binds.
    */
-  slideL?: { readonly from: Vec3; readonly to: Vec3 } | null
+  slideL?: { readonly from: Vec3; readonly to: Vec3; readonly hollow?: { readonly along: number; readonly depth: number }; readonly round?: boolean } | null
   /**
    * The hands rest as the body carries the tool (a two-handed tool at rest), and this is the support grip of that carry, world space. The chest turns its support shoulder toward it
    * when it is far, not toward the support target, and the elbows go round from their default side, not from where the path left them: the rest is a function of the grip and the

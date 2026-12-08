@@ -4,7 +4,7 @@ import { FIRST_PERSON_LAYER } from '@adatechnology/game-contracts'
 import type { EffectSink, HandPose, HandSeat, HandTargets, HoldFrame, HostEvent, HostTool, MuzzlePose, ToolHand, Vec3 } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
 import type { LightBudget, RenderPools } from '@adatechnology/game-render-three'
-import { createRng, muzzleEnergy } from '@adatechnology/game-weapons'
+import { createRng, meleeGripOf, muzzleEnergy } from '@adatechnology/game-weapons'
 import type { Arsenal, WeaponDef } from '@adatechnology/game-weapons'
 import type { CuePlayed, WeaponAudio } from './audio'
 import type { SoundProfile } from './audio/reload-sounds'
@@ -14,9 +14,11 @@ import type { FxLayers } from './fx/layers'
 import type { AttachmentModelRegistry, LaserRaycast } from './models/attachments/types'
 import { IN_HAND_NODE_NAME } from './laser-raycast'
 import { BODY_HOLD, createEyeFrame, placeOnBody, placeStowed, reachScale } from './fx/body-hold'
-import { placeInView } from './fx/view-hold'
-import { handedHold, holdOfProp, oneHandHold, targetsOf } from './fx/hand-hold'
-import type { Hold } from './fx/hand-hold'
+import { VIEW_HOLD, placeInView } from './fx/view-hold'
+import { restOnBody } from './fx/rest-hold'
+import { createWindUp } from './fx/wind-up'
+import { createTargetsScratch, handedHold, holdOfProp, oneHandAtBase, oneHandHold, restedHold, targetsInto, targetsOf } from './fx/hand-hold'
+import type { Hold, RestedHold } from './fx/hand-hold'
 import { TOOL_MOTIONS, sampleToolMotion } from './fx/tool-motion'
 import type { ToolMotion } from './fx/tool-motion'
 import type { ItemModels } from './item-models'
@@ -25,6 +27,10 @@ import { buildWeaponModel } from './weapon-item-model'
 
 /** How far from the shoulder pocket of the body (`bodyHold`) the hand reaches with a tool in a blow, metres of a grown body (scaled by the body's arm reach, `reachScale`). */
 const TOOL_REACH = 0.47
+/** The most rounds of pulling a tool in two hands toward each shoulder in turn (`keepInReach`); they settle in two or three. */
+const REACH_PASSES = 6
+/** Passes of asking the arms for the working grip's turn through a blow in two hands (`askTheArm`): each turn moves the support grip the chest turns toward. */
+const ARM_PASSES = 3
 
 export interface WeaponFxOptions {
   /** The item models of game-items-three (`itemModels` there) that draw the weapons the gallery did not model; default `itemModels` there (deprecated: pass it). */
@@ -71,6 +77,16 @@ export interface WeaponFxOptions {
   aimTarget?: () => Vec3 | null
   /** Where the body holds a tool in the left hand (`ModuleHost.holdFrame('L')`), for the left hand's weapon with a weapon in each hand; without it, a body's left shoulder under the eye. */
   leftBodyHold?: () => HoldFrame | null
+  /**
+   * Where the body's other shoulder is (`ModuleHost.holdFrame` of the support hand: the left for a right-handed hold, the right for a left-handed one), so a blow keeps a tool in two
+   * hands within the support arm's reach too (`keepInReach`). Without it only the working arm's reach is kept.
+   */
+  supportBodyHold?: () => HoldFrame | null
+  /**
+   * Where the body's arms would bring each hand for these targets now (`ModuleHost.trialReach`): through a blow of a tool in two hands in the third person, the tool is turned about the
+   * working grip by what that wrist and forearm cannot give, before the body reaches. Without it the host's `seat` turns it after the reach.
+   */
+  trialReach?: (targets: HandTargets) => Readonly<Partial<Record<ToolHand, HandPose>>> | null
   /** The player is left-handed (their choice): the tool in the hands is held by the left hand on the grip and the right supporting, the mirror image of the right-handed hold. Default false. */
   leftHanded?: boolean
   /** Whether the view is the player's own eye: the gallery's guns are then framed in the view (`VIEW_HOLD`) instead of held on the body. */
@@ -215,18 +231,95 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     if (anchor) hand.position.add(gripBefore.sub(anchor.part.localToWorld(gripAfter.copy(anchor.offset))))
     hand.updateMatrixWorld(true)
   }
-  /** On the body a motion never takes the grip farther from the shoulder than the arm reaches, so the hand stays on the tool through the whole blow. */
-  const keepInReach = (body: HoldFrame): void => {
-    const shoulder = body.position
-    const reach = TOOL_REACH * reachScale(body)
-    const anchor = heldAnchor(heldHold())
-    if (!anchor) return
-    hand.updateMatrixWorld(true)
-    const away = anchor.part.localToWorld(gripAfter.copy(anchor.offset)).sub(gripBefore.set(shoulder[0], shoulder[1], shoulder[2]))
+  /**
+   * A blow of a tool in two hands asks the working grip only for the turns its arm gives (`trialReach`: the forearm's twist and the wrist's bend, each in its range): the tool is turned
+   * about that grip by what the arm falls short of, and kept in both arms' reach again. Seated after the reach instead (`seat`), that turn came after the support hand had been
+   * brought to the shaft and swung the far end off it (58 to 113 degrees through a pickaxe's or an axe's blow, the left palm 3 cm off the haft). A few passes: the turn moves the
+   * support grip, and the chest turns toward it.
+   */
+  const askTheArm = (body: HoldFrame, held: Hold): void => {
+    const ask = options.trialReach
+    if (!ask || !model) return
+    for (let pass = 0; pass < ARM_PASSES; pass++) {
+      hand.updateMatrixWorld(true)
+      const targets = targetsInto(held, model.getWorldQuaternion(q2), askScratch)
+      const asked = targets[side]
+      const gave = ask(targets)?.[side]
+      if (!asked || !gave) return
+      seatTurn.fromArray(gave.quaternion).multiply(seatAsked.fromArray(asked.quaternion).invert())
+      if (2 * Math.acos(Math.min(1, Math.abs(seatTurn.w))) < SEAT_STILL.angle) return
+      turnAboutGrip(seatTurn)
+      keepInReach(body)
+    }
+  }
+  const reachScratch = {
+    point: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3(), grip: new THREE.Vector3(), along: new THREE.Vector3(), haft: new THREE.Vector3(),
+    toShoulder: new THREE.Vector3(), shoulder: new THREE.Vector3(), axis: new THREE.Vector3(), turn: new THREE.Quaternion(), segment: new THREE.Line3(),
+  }
+  /**
+   * Where the support hand may close on the tool nearest `shoulder` (world): the nearest point of the shaft it slides along (`Hold.slideLeft`), or its grip on a tool without one.
+   */
+  const supportPoint = (held: Hold, support: NonNullable<Hold['right']>, shoulder: THREE_NS.Vector3, out: THREE_NS.Vector3): THREE_NS.Vector3 => {
+    const shaft = held.slideLeft
+    if (!shaft) return support.part.localToWorld(out.copy(support.offset))
+    const { segment, from, to } = reachScratch
+    segment.set(shaft.part.localToWorld(from.copy(shaft.from)), shaft.part.localToWorld(to.copy(shaft.to)))
+    return segment.closestPointToPoint(shoulder, true, out)
+  }
+  /** Moves the tool by the least that brings `at` (world, on the tool) within `within` of `from`; answers whether it had to. */
+  const pull = (at: THREE_NS.Vector3, from: THREE_NS.Vector3, within: number): boolean => {
+    const away = at.sub(from)
     const distance = away.length()
-    if (distance <= reach) return
-    hand.position.sub(away.multiplyScalar(1 - reach / distance))
+    if (distance <= within) return false
+    hand.position.sub(away.multiplyScalar(1 - within / distance))
     hand.updateMatrixWorld(true)
+    return true
+  }
+  /**
+   * On the body a motion never takes a grip farther from its shoulder than that arm reaches, so both hands stay on the tool through the whole blow: the working grip from the working
+   * shoulder (`bodyHold`) and, on a tool in two hands, the nearest point of the shaft the support hand slides on from the other one (`supportBodyHold`), each arm's reach scaled by
+   * its length. The tool goes the least way that puts both in reach (alternating, each pull the shortest for its own arm); where they are too far apart for both shoulders at once,
+   * it turns about the working grip just enough to bring the shaft into the support arm's reach. A pickaxe swung on the body put its haft past the left arm's reach and the left
+   * palm 3.4 cm off it.
+   */
+  const keepInReach = (body: HoldFrame): void => {
+    const held = heldHold()
+    const working = heldAnchor(held)
+    if (!held || !working) return
+    const { point, grip, along, haft, toShoulder, shoulder, axis, turn } = reachScratch
+    const reach = TOOL_REACH * reachScale(body)
+    const workingShoulder = shoulder.set(body.position[0], body.position[1], body.position[2])
+    hand.updateMatrixWorld(true)
+    const supportFrame = isOneHand() ? null : (options.supportBodyHold?.() ?? null)
+    const support = supportFrame ? supportAnchor(held) : null
+    if (!support || !supportFrame) {
+      pull(working.part.localToWorld(grip.copy(working.offset)), workingShoulder, reach)
+      return
+    }
+    const supportJoint = supportFrame.joint ?? supportFrame.position
+    const supportShoulder = toShoulder.set(supportJoint[0], supportJoint[1], supportJoint[2])
+    // the support hand slides along the shaft (game-characters-three's arm reach): the shaft is out of its reach only past the stretched arm, from the shoulder's joint
+    const supportReach = supportFrame.reach ?? BODY_HOLD.reach
+    for (let pass = 0; pass < REACH_PASSES; pass++) {
+      const movedWorking = pull(working.part.localToWorld(grip.copy(working.offset)), workingShoulder, reach)
+      const movedSupport = pull(supportPoint(held, support, supportShoulder, point), supportShoulder, supportReach)
+      if (!movedWorking && !movedSupport) return
+    }
+    pull(working.part.localToWorld(grip.copy(working.offset)), workingShoulder, reach)
+    // the shaft still out of the support arm's reach with the working grip in its own: turn the tool about the working grip toward the support shoulder by the least angle that
+    // brings it in (law of cosines on the haft from the working grip to that nearest point, and the line from the working grip to the shoulder)
+    working.part.localToWorld(grip.copy(working.offset))
+    haft.copy(supportPoint(held, support, supportShoulder, point)).sub(grip)
+    axis.copy(supportShoulder).sub(grip)
+    const a = haft.length()
+    const b = axis.length()
+    if (a < 1e-6 || b < 1e-6) return
+    const now = Math.acos(Math.max(-1, Math.min(1, along.copy(haft).normalize().dot(axis.normalize()))))
+    const needed = Math.acos(Math.max(-1, Math.min(1, (a * a + b * b - supportReach * supportReach) / (2 * a * b))))
+    if (now <= needed) return
+    axis.crossVectors(haft, axis)
+    if (axis.lengthSq() < 1e-12) return
+    turnAboutGrip(turn.setFromAxisAngle(axis.normalize(), now - needed))
   }
   let dip = 0
   let reloading = false
@@ -237,7 +330,17 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const side: ToolHand = leftHanded ? 'L' : (options.hand ?? 'R')
   const eyeFrame = createEyeFrame(THREE, camera, side)
   const isOneHand = (): boolean => (side === 'L' && !leftHanded) || options.oneHand?.() === true
-  const heldHold = (): Hold | null => (!hold ? null : isOneHand() ? oneHandHold(hold, side) : leftHanded ? handedHold(hold, 'L') : hold)
+  // a tool made for two hands has its handle mark where the upper hand goes: taken in one, the hand goes to the base; a one-hand tool's handle mark is already its one-hand grip
+  const oneHanded = (held: Hold): Hold => (def && meleeGripOf(def.id)?.hands === 'two' ? oneHandAtBase(held, side) : oneHandHold(held, side))
+  /** How far the tool in hand is carried at rest: 1 between blows, 0 through one (`blowWeight`); the upper hand of two is carried up the haft by as much (`Hold.rightRest`). */
+  let carryShare = 0
+  const rested: RestedHold = { hold: null, right: null }
+  const heldHold = (): Hold | null => {
+    if (!hold) return null
+    if (isOneHand()) return oneHanded(hold)
+    const both = restedHold(hold, carryShare, rested)
+    return leftHanded ? handedHold(both, 'L') : both
+  }
   const heldAnchor = (current: Hold | null): Hold['right'] => (side === 'L' ? (current?.left ?? null) : (current?.right ?? null))
   /** The anchor of the hand that supports, on a two-hand hold. */
   const supportAnchor = (current: Hold | null): Hold['right'] => (side === 'L' ? (current?.right ?? null) : (current?.left ?? null))
@@ -248,6 +351,8 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const q2 = new THREE.Quaternion()
   const seatTurn = new THREE.Quaternion()
   const seatAsked = new THREE.Quaternion()
+  // the targets the blow asks the arms for, written in place on each pass (`askTheArm`)
+  const askScratch = createTargetsScratch(THREE)
   // in third person, a tool rigid in the hand rests where the hand rests: its pose in the body's frame once the arm brought the hand to it (`seat`), null until then
   let restSeat: { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion } | null = null
   const frameTurn = new THREE.Quaternion()
@@ -255,6 +360,8 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const placedFrom = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
   // the placement before the rest was turned on it, kept while the carried rest is measured; the carry's support grip (world) and whether it holds this frame
   const restFrom = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+  const windUp = createWindUp(THREE)
+  const windFrame = new THREE.Quaternion()
   let restSupportAt: HandPose | null = null
   let isCarriedAtRest = false
   const pointForward = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
@@ -453,13 +560,6 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       hand.position.sub(v.set(...asked.position)).applyQuaternion(seatTurn).add(v.set(...got.position))
       hand.quaternion.premultiply(seatTurn)
       hand.updateMatrixWorld(true)
-      // at rest the hand's own place is the tool's rest from now on, in the body's frame: the next frames ask the hand for where it already is
-      if (!motion && !options.firstPerson?.()) {
-        frameTurn.copy(placedFrom.quaternion).invert()
-        restSeat ??= { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
-        restSeat.position.copy(hand.position).sub(placedFrom.position).applyQuaternion(frameTurn)
-        restSeat.quaternion.copy(frameTurn).multiply(hand.quaternion)
-      }
       return true
     },
     handle(event, tool) {
@@ -487,13 +587,17 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         if (motion.elapsed >= motion.duration) motion = null
       }
       dip += ((reloading ? 1 : 0) - dip) * Math.min(1, dt * 8)
+      carryShare = def && RIGID_IN_HAND.has(def.action.kind) ? 1 - (motion ? blowWeight(motion.elapsed / motion.duration) : 0) : 0
       if (inHand && model && options.firstPerson?.()) {
         setLens(true)
         const held = heldHold()
         // a gun held in one hand beside another is held out like one; a blade stays carried point up
         const kind = isOneHand() && def?.action.kind === 'firearm' ? 'dual' : 'tool'
-        placeInView({ THREE, hand, holder: model, camera, right: heldAnchor(held), box: restBox, kind, aim: 0, offset: noMotion, ...(side === 'L' ? { mirror: true } : {}) })
+        // a tool rigid in the fist rests upright and leaves its rest for the ready hold of its blow (`VIEW_HOLD.tool.rest`), as on the body
+        const rest = def && RIGID_IN_HAND.has(def.action.kind) ? 1 - (motion ? blowWeight(motion.elapsed / motion.duration) : 0) : 0
+        placeInView({ THREE, hand, holder: model, camera, right: heldAnchor(held), box: restBox, kind, aim: 0, offset: noMotion, rest, ...(side === 'L' ? { mirror: true } : {}) })
         hand.position.add(v.set(0, -0.12 * dip, 0.05 * kick).applyQuaternion(camera.quaternion))
+        windUp({ hand, frame: camera.quaternion, charge: options.tool?.().charge ?? 0, way: 'view', mirror: side === 'L', turnAboutGrip, lean: (VIEW_HOLD.tool.rest?.lean ?? 0) * rest * (side === 'L' ? -1 : 1) })
         applyMotion(camera.quaternion)
         hand.updateMatrixWorld(true)
       } else if (inHand && model) {
@@ -510,24 +614,27 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         }
         placedFrom.position.copy(hand.position)
         placedFrom.quaternion.copy(hand.quaternion)
-        // a tool on its handle, in one hand or in two, first rests head up (`BODY_HOLD.toolRestTilt`), as the first person carries it, and in two hands across the chest toward the
-        // support shoulder (`BODY_HOLD.toolRestCross`): the hand is asked for it there, and the rest the arm reaches is kept from then on (`restSeat`). The support grip of that carry
-        // is where the chest turns toward at rest (`HandTargets.restSupport`), wherever the hands then take the tool
+        // a tool on its handle rests where the body carries it (`REST_HOLD`), written as the working hand's pose with the wrist straight, so the arm reaches it every frame and a
+        // left-handed body is its exact mirror; a rest taken from where the hand landed drifted along the edge of the wrist's range. The support grip of that carry is where the
+        // chest turns toward at rest (`HandTargets.restSupport`), wherever the hands then take the tool
         const rigid = def !== null && RIGID_IN_HAND.has(def.action.kind)
         const carried = heldHold()
         const support = !isOneHand() ? supportAnchor(carried) : null
         isCarriedAtRest = rigid && support !== null && !motion
-        if (rigid && (!restSeat || isCarriedAtRest)) {
+        const working = heldAnchor(carried)
+        if (rigid && working) {
           restFrom.position.copy(hand.position)
           restFrom.quaternion.copy(hand.quaternion)
-          turnAboutGrip(q.setFromAxisAngle(v.set(1, 0, 0).applyQuaternion(placedFrom.quaternion), BODY_HOLD.toolRestTilt))
-          if (support) turnAboutGrip(q.setFromAxisAngle(v.set(0, 0, 1).applyQuaternion(placedFrom.quaternion), side === 'L' ? -BODY_HOLD.toolRestCross : BODY_HOLD.toolRestCross))
+          const body = options.bodyHold?.() ?? eyeFrame()
+          restOnBody({ THREE, hand, frame: body, anchor: working, twoHands: support !== null, headToWorking: support !== null && working.offset.x > support.offset.x, mirror: side === 'L' })
           if (support && carried) restSupportAt = targetsOf(THREE, carried, model.getWorldQuaternion(q2), 0)[side === 'L' ? 'R' : 'L'] ?? null
-          if (restSeat) {
-            hand.position.copy(restFrom.position)
-            hand.quaternion.copy(restFrom.quaternion)
-            hand.updateMatrixWorld(true)
-          }
+          frameTurn.copy(placedFrom.quaternion).invert()
+          restSeat ??= { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+          restSeat.position.copy(hand.position).sub(placedFrom.position).applyQuaternion(frameTurn)
+          restSeat.quaternion.copy(frameTurn).multiply(hand.quaternion)
+          hand.position.copy(restFrom.position)
+          hand.quaternion.copy(restFrom.quaternion)
+          hand.updateMatrixWorld(true)
         }
         if (restSeat && def && RIGID_IN_HAND.has(def.action.kind)) {
           // a blow is drawn from the ready placement its clip was made for: the tool leaves the hand's rest for it at the start and comes back at the end
@@ -549,7 +656,10 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         // a blow is drawn in the frame the body placed the tool in: its yaw, and the aim's pitch as far as the tool follows it (`BODY_HOLD.toolPitch`), turned about that placement's
         // axes, so a blow aimed high or low keeps the path it was made for about the body instead of swinging with the eye into the head or the legs
         applyMotion(bodyFrame.copy(placedFrom.quaternion), placedFrom.quaternion)
+        // the wind-up is in the body's own frame (its facing), not the tool's placement, which the hold turned
+        windUp({ hand, frame: windFrame.fromArray(body.quaternion), charge: options.tool?.().charge ?? 0, way: 'body', mirror: side === 'L', turnAboutGrip })
         if (motion) keepInReach(body)
+        if (motion && support && carried && !options.firstPerson?.()) askTheArm(body, carried)
       }
       stow(dt)
       for (const body of [...bodies]) {

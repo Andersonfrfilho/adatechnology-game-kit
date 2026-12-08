@@ -17,8 +17,10 @@ export const HAND_HOLD = {
   gripUp: 0.006,
   /** A two-handed tool's shaft, for the left hand to slide along: from this share of the way from the right grip to the left one (a hand's width off the right hand)... */
   slideFrom: 0.35,
-  /** ...to this share, past the left grip toward the head. */
+  /** ...to this share, past the left grip... */
   slideTo: 1.8,
+  /** ...but no nearer the end of the haft than half a hand's width. */
+  slideEnd: 0.045,
   /** How far down the grip the supporting hand of a pistol sits from the middle. */
   supportDown: 0.036,
   /** Where along the handguard (0 the receiver, 1 the end of the forend) the supporting hand closes. */
@@ -58,6 +60,8 @@ export interface HandAnchor {
 /** Where the hands take a model. `leftMagazine` is where the supporting hand goes while the magazine is changed. */
 export interface Hold {
   right: HandAnchor | null
+  /** Where the hand on `right` closes while the tool is carried at rest, when that is farther up the haft (`WeaponGrips.rest`): the carry blends the hand there (`restedHold`). */
+  rightRest?: HandAnchor | null
   left: HandAnchor | null
   leftMagazine: HandAnchor | null
   scale: number
@@ -66,7 +70,7 @@ export interface Hold {
   /** The hand that supports and changes the magazine (`leftMagazine` is where it goes): the left one for a right-handed player, the right one for a left-handed one (`handedHold`). Default 'L'. */
   supportHand?: 'R' | 'L'
   /** The shaft of a two-handed tool the support hand (`supportHand`) may slide along when its grip is out of reach (`HandTargets.slideL`), in the space of `part`. */
-  slideLeft?: { readonly part: THREE_NS.Object3D; readonly from: THREE_NS.Vector3; readonly to: THREE_NS.Vector3 } | null
+  slideLeft?: { readonly part: THREE_NS.Object3D; readonly from: THREE_NS.Vector3; readonly to: THREE_NS.Vector3; readonly hollow?: { readonly along: number; readonly depth: number }; readonly round?: boolean } | null
   /** Where the weapon is held in place when that is not the right hand: the hand that holds a bow out (the riser), while the right hand draws the string. */
   place?: HandAnchor | null
   /** What the hands do to the parts the clips move (`handWorkOf`); empty until the viewmodel adds it. */
@@ -140,8 +144,74 @@ export const targetsOf = (THREE: Three, hold: Hold, rootQuaternion: THREE_NS.Qua
   if (hold.slideLeft && (hold.supportHand === 'R' ? right : left)) {
     const from = hold.slideLeft.part.localToWorld(hold.slideLeft.from.clone())
     const to = hold.slideLeft.part.localToWorld(hold.slideLeft.to.clone())
-    targets.slideL = { from: [from.x, from.y, from.z], to: [to.x, to.y, to.z] }
+    targets.slideL = { from: [from.x, from.y, from.z], to: [to.x, to.y, to.z], ...(hold.slideLeft.hollow ? { hollow: hold.slideLeft.hollow } : {}), ...(hold.slideLeft.round ? { round: true } : {}) }
   }
+  return targets
+}
+
+/** What `targetsInto` writes in place of making objects: the targets, the two poses and the shaft they hold, and the scratch of the sums. */
+export interface TargetsScratch {
+  readonly targets: HandTargets
+  readonly R: HandPose
+  readonly L: HandPose
+  readonly slide: { from: [number, number, number]; to: [number, number, number]; hollow?: { readonly along: number; readonly depth: number } | undefined; round?: boolean }
+  readonly at: THREE_NS.Vector3
+  readonly q: THREE_NS.Quaternion
+  readonly turned: THREE_NS.Quaternion
+  readonly back: THREE_NS.Quaternion
+}
+
+export const createTargetsScratch = (THREE: Three): TargetsScratch => ({
+  targets: {},
+  R: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] },
+  L: { position: [0, 0, 0], quaternion: [0, 0, 0, 1] },
+  slide: { from: [0, 0, 0], to: [0, 0, 0] },
+  at: new THREE.Vector3(),
+  q: new THREE.Quaternion(),
+  turned: new THREE.Quaternion(),
+  back: new THREE.Quaternion(),
+})
+
+/** `poseOf` written into `out`. */
+const poseInto = (anchor: HandAnchor, rootQuaternion: THREE_NS.Quaternion, out: HandPose, s: TargetsScratch): HandPose => {
+  const at = anchor.part.localToWorld(s.at.copy(anchor.offset))
+  const q = s.q.copy(rootQuaternion)
+  if (anchor.restTurn) {
+    anchor.part.getWorldQuaternion(s.turned).normalize()
+    q.multiply(s.back.copy(rootQuaternion).invert().multiply(s.turned).multiply(s.turned.copy(anchor.restTurn).invert()))
+  }
+  q.multiply(anchor.quaternion)
+  out.position[0] = at.x
+  out.position[1] = at.y
+  out.position[2] = at.z
+  out.quaternion[0] = q.x
+  out.quaternion[1] = q.y
+  out.quaternion[2] = q.z
+  out.quaternion[3] = q.w
+  return out
+}
+
+/**
+ * `targetsOf` with no magazine changed and no part worked, written into `s` (the same objects each call): what a tool in the hands asks of the arms several times a frame through a blow
+ * (box-fx `askTheArm`) without making an object per frame (CLAUDE.md §15).
+ */
+export const targetsInto = (hold: Hold, rootQuaternion: THREE_NS.Quaternion, s: TargetsScratch): HandTargets => {
+  const targets = s.targets
+  targets.R = hold.right ? poseInto(hold.right, rootQuaternion, s.R, s) : null
+  targets.L = hold.left ? poseInto(hold.left, rootQuaternion, s.L, s) : null
+  targets.grip = hold.grip
+  targets.gripL = hold.gripLeft
+  targets.scale = hold.scale
+  targets.working = hold.supportHand === 'R' ? 'L' : 'R'
+  const slide = hold.slideLeft
+  if (slide && (hold.supportHand === 'R' ? targets.R : targets.L)) {
+    const into = s.slide
+    slide.part.localToWorld(s.at.copy(slide.from)).toArray(into.from)
+    slide.part.localToWorld(s.at.copy(slide.to)).toArray(into.to)
+    into.hollow = slide.hollow
+    into.round = slide.round === true
+    targets.slideL = into
+  } else targets.slideL = null
   return targets
 }
 
@@ -285,34 +355,109 @@ function bowHold(THREE: Three, model: WeaponModel, holderScale: number): Hold {
   return { right, left, leftMagazine: null, place: left, scale: holderScale, grip: HAND_HOLD.closed, gripLeft: HAND_HOLD.closed }
 }
 
+/** The radius of the bar `HAND_FIST` was measured on: the depth of its hollow less the palm's half thickness (the palm lies on the bar). */
+const FIST_BAR = HAND_FIST.depth - HAND_PALM.halfThickness
+/** How far the hollow moves toward the wrist per metre of a bar thicker than `FIST_BAR`: the finger roots stay over the bar's far side, as on the bar it was measured on. */
+const FIST_SHIFT = 0.6
+
+/**
+ * Where a fist closed on a bar of half thickness `half` has the bar's middle, in the frame of a `HandPose` (`along` the fingers, `depth` out of the palm): the palm lies on the bar and the
+ * finger roots over its far side. `HAND_FIST` is this for the bar it was measured on; a thicker haft (a cartoon axe's, 5 cm) went through the palm and stopped the first bones of the
+ * fingers at once, the fist standing beside it.
+ */
+export const fistRound = (half: number | null): { readonly along: number; readonly depth: number } =>
+  half === null ? HAND_FIST : { along: HAND_FIST.along - (half - FIST_BAR) * FIST_SHIFT, depth: half + HAND_PALM.halfThickness }
+
+/** Half the thickness of the haft drawn through `at` across `across` (both in `group`'s space), from its meshes; null where none is drawn there. */
+export const haftHalf = (THREE: Three, group: THREE_NS.Object3D, at: THREE_NS.Vector3, across: THREE_NS.Vector3): number | null => {
+  group.updateMatrixWorld(true)
+  const caster = new THREE.Raycaster()
+  const ends: number[] = []
+  for (const sign of [1, -1]) {
+    const from = group.localToWorld(at.clone().addScaledVector(across, sign))
+    const to = group.localToWorld(at.clone())
+    caster.set(from, to.sub(from).normalize())
+    const hit = caster.intersectObject(group, true)[0]
+    if (!hit) return null
+    ends.push(group.worldToLocal(hit.point.clone()).sub(at).dot(across))
+  }
+  const half = (ends[0]! - ends[1]!) / 2
+  return half > 0 ? half : null
+}
+
 /**
  * The generic low-poly props and the tools drawn from item models (a handle and a head lying along x): the right hand closed round the handle, the left round the shaft of a two-handed
  * tool or under the head of a long gun. `handle` and `support` mark the middle of the haft where each hand closes (the box's middle, or the cut of an item's haft): the hollow of the fist
  * (`HAND_FIST`) goes there, so the haft runs through the curled fingers and not through the palm or beside the hand.
  */
+/**
+ * The box of `object`'s meshes in the space of `space` (a tool's own: x along it), whatever way it is turned in the world. A box in the world's axes measured a tool already in the hand
+ * across its turn: the bat's tail came out 27 cm up its middle, and the shaft its support hand slides on ran from the grip to there, off the haft.
+ */
+const boxIn = (THREE: Three, space: THREE_NS.Object3D, object: THREE_NS.Object3D): THREE_NS.Box3 => {
+  space.updateWorldMatrix(true, true)
+  const toSpace = new THREE.Matrix4().copy(space.matrixWorld).invert()
+  const box = new THREE.Box3()
+  const part = new THREE.Box3()
+  const matrix = new THREE.Matrix4()
+  object.traverse((node) => {
+    const mesh = node as THREE_NS.Mesh
+    if (!mesh.isMesh) return
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+    if (mesh.geometry.boundingBox) box.union(part.copy(mesh.geometry.boundingBox).applyMatrix4(matrix.multiplyMatrices(toSpace, mesh.matrixWorld)))
+  })
+  return box
+}
+
 export function holdOfProp(THREE: Three, group: THREE_NS.Object3D, category: string, scale: number): Hold {
   const handle = group.getObjectByName('handle') ?? group.getObjectByName('body') ?? group
   const head = group.getObjectByName('head')
-  const size = (object: THREE_NS.Object3D): THREE_NS.Vector3 => new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3())
-  // the handle's long axis is x: the fingers wrap about it, the palm on the right
-  const wrap = handFrame(THREE, V(THREE, 0, 1, 0), V(THREE, 0, 0, 1))
-  // from the hollow of the fist to the middle of the palm, in the tool's space
-  const palmFromHollow = V(THREE, -HAND_FIST.along, HAND_FIST.depth, 0).applyQuaternion(wrap)
-  const round = (on: THREE_NS.Object3D): THREE_NS.Vector3 => on.position.clone().add(palmFromHollow)
-  const right: HandAnchor = { part: group, offset: round(handle), quaternion: wrap }
+  const size = (object: THREE_NS.Object3D): THREE_NS.Vector3 => boxIn(THREE, group, object).getSize(new THREE.Vector3())
+  // the handle's long axis is x, the head at +x, the blade's edge toward +z: each fist closes round it with the thumb and the index toward the head (a hammer grip) and the knuckles
+  // toward the edge, so a blow lands where the knuckles point (a fist whose palm faced the edge hung the arm a quarter turn off, and a two-hand swing threw the tool into the head).
+  // The right palm is on its +y side facing -y, the left palm on its -y side facing +y: the palms face each other across the handle (owner, 2026-12-08). The right hand's `HandPose`
+  // z runs from the thumb to the little finger and the left's from the little finger to the thumb (`HAND_GROUP_BASIS`), so the right has z along -x and the left along +x
+  const wrap = handFrame(THREE, V(THREE, 0, 0, 1), V(THREE, 0, 1, 0))
+  const wrapLeft = handFrame(THREE, V(THREE, 0, 0, 1), V(THREE, 0, -1, 0))
+  // from the middle of the haft to the middle of the palm, in the tool's space: the palm on the haft and the finger roots over its far side, so the fingers close round it
+  const hollowAt = (on: THREE_NS.Object3D): { readonly along: number; readonly depth: number } => fistRound(haftHalf(THREE, group, on.position, V(THREE, 0, 1, 0)))
+  const round = (on: THREE_NS.Object3D, frame: THREE_NS.Quaternion, hollow = hollowAt(on)): THREE_NS.Vector3 =>
+    on.position.clone().add(V(THREE, -hollow.along, hollow.depth, 0).applyQuaternion(frame))
+  const right: HandAnchor = { part: group, offset: round(handle, wrap), quaternion: wrap }
+  const handleRest = group.getObjectByName('handleRest')
+  const rightRest: HandAnchor | null = handleRest ? { part: group, offset: round(handleRest, wrap), quaternion: wrap } : null
   // a long gun's head is its barrel: the left hand under it
   const long = head && ['smg', 'carbine', 'rifle', 'sniper', 'shotgun', 'crossbow', 'flame'].includes(category)
   const headSize = head ? size(head) : null
   const support = group.getObjectByName('support')
-  const left: HandAnchor | null = support
-    ? { part: group, offset: round(support), quaternion: wrap }
+  const supportHollow = support ? hollowAt(support) : null
+  const left: HandAnchor | null = support && supportHollow
+    ? { part: group, offset: round(support, wrapLeft, supportHollow), quaternion: wrapLeft }
     : long && head && headSize ? { part: group, offset: head.position.clone().add(V(THREE, -headSize.x * 0.15, -headSize.y / 2 - HAND_HOLD.palm, 0)), quaternion: forendFrame(THREE) } : null
-  // a two-handed tool's shaft runs from a hand's width ahead of the right hand, past the left grip, toward the head
-  const slideLeft = support && left
-    ? { part: group, from: right.offset.clone().lerp(left.offset, HAND_HOLD.slideFrom), to: right.offset.clone().lerp(left.offset, HAND_HOLD.slideTo) }
+  // a two-handed tool's shaft runs from a hand's width off the right hand, past the left grip, never past the end of the haft
+  const tail = boxIn(THREE, group, group).min.x + HAND_HOLD.slideEnd
+  const slideTo = support && left ? right.offset.clone().lerp(left.offset, HAND_HOLD.slideTo) : null
+  if (slideTo && left && slideTo.x < tail) slideTo.lerp(left.offset, (tail - slideTo.x) / Math.max(1e-6, left.offset.x - slideTo.x))
+  const slideLeft = support && left && slideTo && supportHollow
+    ? { part: group, from: right.offset.clone().lerp(left.offset, HAND_HOLD.slideFrom), to: slideTo, hollow: supportHollow, round: group.getObjectByName('roundHaft') !== undefined }
     : null
   // a hand on a shaft closes around it like the other one; under a long gun's barrel it only cradles it
-  return { right, left, leftMagazine: null, scale, grip: HAND_HOLD.closed, gripLeft: support ? HAND_HOLD.closed : HAND_HOLD.forend, slideLeft }
+  return { right, left, leftMagazine: null, scale, grip: HAND_HOLD.closed, gripLeft: support ? HAND_HOLD.closed : HAND_HOLD.forend, slideLeft, rightRest }
+}
+
+/** What `restedHold` writes into: kept by its caller, so a frame makes no hold of its own. */
+export type RestedHold = { hold: Hold | null; right: HandAnchor | null }
+
+/**
+ * The hold with the upper hand `share` of the way from its blow grip (`right`) to where it is carried at rest (`rightRest`): 1 carried, 0 through a blow. `hold` itself when it has no
+ * rest grip or `share` is 0.
+ */
+export const restedHold = (hold: Hold, share: number, out: RestedHold): Hold => {
+  if (!hold.right || !hold.rightRest || share <= 0) return hold
+  if (!out.right || out.right.part !== hold.right.part) out.right = { ...hold.right, offset: hold.right.offset.clone() }
+  out.right.offset.copy(hold.right.offset).lerp(hold.rightRest.offset, Math.min(1, share))
+  if (!out.hold || out.hold.right !== out.right || out.hold.left !== hold.left) out.hold = { ...hold, right: out.right }
+  return out.hold
 }
 
 /** The same point of the tool for the other hand: across the tool's middle plane (its z = 0), the hand mirrored with it (a left hand is the mirror image of a right one). */
@@ -338,6 +483,7 @@ export const handedHold = (hold: Hold, side: 'R' | 'L'): Hold => {
     right: mirror(hold.left),
     left: mirror(hold.right),
     leftMagazine: mirror(hold.leftMagazine),
+    rightRest: null,
     supportHand: 'R',
     grip: hold.gripLeft,
     gripLeft: hold.grip,
@@ -357,3 +503,18 @@ export const oneHandHold = (hold: Hold, hand: 'R' | 'L'): Hold => {
   if (hand === 'R') return { ...hold, left: null, leftMagazine: null, slideLeft: null, ...(works ? { works } : {}) }
   return { ...hold, right: null, left: hold.right ? mirrorAnchor(hold.right) : null, leftMagazine: null, slideLeft: null, gripLeft: hold.grip, works: [] }
 }
+
+/**
+ * A tool on a haft taken in one hand (the player's choice on a tool held in one or two, `MeleeGrip.hands`): the one fist closes at the base of the handle, where the lower hand of the
+ * two-hand hold was, for the whole length of the haft as its lever (owner, 2026-12-08: a one-hand axe at the base of its handle), with the working hand's own wrap. A hold with no
+ * shaft for a support hand (a gun's forend) keeps its one-hand grip (`oneHandHold`).
+ */
+export const oneHandAtBase = (hold: Hold, hand: 'R' | 'L'): Hold => {
+  const one = oneHandHold(hold, hand)
+  const working = hand === 'R' ? one.right : one.left
+  if (!hold.slideLeft || !hold.left || !working) return one
+  // the palm sits the same way round the haft, moved along it (x) to the base grip
+  const base = { ...working, offset: working.offset.clone().setX(hold.left.offset.x) }
+  return hand === 'R' ? { ...one, right: base } : { ...one, left: base }
+}
+

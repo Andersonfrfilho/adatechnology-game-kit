@@ -8,7 +8,7 @@ import { HAND_FIST } from '@adatechnology/game-contracts'
 import { MELEE_FAMILIES, meleeFamilyOf } from '@adatechnology/game-weapons'
 
 import { createWeaponsTestModule } from '../src'
-import { fistOffHaft } from './support/haft'
+import { fistHollow, fistOffHaft } from './support/haft'
 import { roomPhysics } from './support/room-physics'
 import { arsenal, stubRenderer } from './support/reload-room'
 
@@ -195,16 +195,18 @@ const measure = (camera: Camera, id: string, situation: Situation = LEVEL): Wors
       const hand = target ? drawn(side) : null
       if (!target || !hand) continue
       let off = hand.palm.distanceTo(new THREE.Vector3(...target.position))
+      // the tool in the hand, in its own space (x along it): the hand's holder turns it to point ahead
+      const tool = room.scene.getObjectByName('weapon-in-hand')?.getObjectByName(id)
       if (side === 'L' && targets.slideL) {
         // a fist on a shaft may slide along it and close round it at any turn about it: the palm stays at its grip's distance from the shaft's axis, within the slide
-        const toAxis = new THREE.Vector3(HAND_FIST.along, -HAND_FIST.depth, 0).applyQuaternion(new THREE.Quaternion(...target.quaternion))
+        const palm = new THREE.Vector3(...target.position)
+        const turn = new THREE.Quaternion(...target.quaternion)
+        const toAxis = tool ? fistHollow(tool, palm, turn).sub(palm) : new THREE.Vector3(HAND_FIST.along, -HAND_FIST.depth, 0).applyQuaternion(turn)
         const axis = new THREE.Line3(new THREE.Vector3(...targets.slideL.from).add(toAxis), new THREE.Vector3(...targets.slideL.to).add(toAxis))
         const radius = axis.closestPointToPoint(new THREE.Vector3(...target.position), false, new THREE.Vector3()).distanceTo(new THREE.Vector3(...target.position))
         off = Math.min(off, Math.abs(axis.closestPointToPoint(hand.palm, true, new THREE.Vector3()).distanceTo(hand.palm) - radius))
       }
       if (side === 'L') supported = true
-      // the tool in the hand, in its own space (x along it): the hand's holder turns it to point ahead
-      const tool = room.scene.getObjectByName('weapon-in-hand')?.getObjectByName(id)
       if (tool && !NO_HAFT.has(id)) keep('haft', fistOffHaft(tool, new THREE.Vector3(...target.position), new THREE.Quaternion(...target.quaternion)), frame)
       if (tool && !NO_HAFT.has(id) && frame === 'held') keep('drawnHaft', fistOffHaft(tool, hand.palm, hand.turn), frame)
       keep(side === 'R' ? 'palm' : 'support', off, frame)

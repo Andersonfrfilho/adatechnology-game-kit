@@ -9,7 +9,7 @@ import type { ClipSample, ControlledHand } from '@adatechnology/game-contracts'
 import { blowOfTool, createBodySounds, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
 import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
-import { canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
+import { canChangeMeleeHands, canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
 import { aimHandUse, HAND_USES, handUseForSide, handUseStoops } from '@adatechnology/game-items'
 import { createUseHands, handsHudUses } from './use-hands'
 import { createTracers } from './tracers'
@@ -79,6 +79,9 @@ import { createPieceLift, heaviestMaterialOf, liveMassOf, specMassOf } from './p
 import { createHeldHands, holsterEventOf } from './held-hands'
 import { createOffHand, CUTLERY_CLIP, heldWith } from './held-items'
 import { createWeaponThrow, throwImpulse } from './weapon-throw'
+import { chargedBowShots, chargedThrowSpeed, createChargeHold } from './charge-hold'
+import { createThrownBlades } from './thrown-blades'
+import { hostTool } from './host-tool'
 import { slamHitOf } from './slam-hit'
 import { createLentHands } from './hand-seat'
 import { createFirstPersonLayer } from './first-person-layer'
@@ -535,6 +538,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   // ---------------------------------------------------------------------------------------------------------------------------------------
   let useHeld = false
   let useFirst = false
+  const charge = createChargeHold() // G or the right button held winds up a throw, the left one held draws a bow (`charge-hold.ts`)
+  let loosed: number | undefined // the seconds the bow being loosed was drawn
   /** What modules ask the walking player to stay out of (`ModuleHost.addBlocker`). */
   const blockers = new Set<(x: number, z: number, radius: number) => boolean>()
   const moduleBlockers = new Set<(x: number, z: number, radius: number) => boolean>() // the modules' ones (a house's walls): a carried thing stays out of them too
@@ -600,10 +605,13 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     },
     hooks: {
       primaryDown: () => {
+        if (tool.def.category === 'bow' && !offTool) return charge.begin('bow', simTime)
         useHeld = true
         useFirst = true
       },
       primaryUp: () => {
+        loosed = charge.end('bow', simTime)
+        if (loosed !== undefined) return void (useTool(0, false), (loosed = undefined))
         useHeld = false
         releaseTrigger()
       },
@@ -614,10 +622,11 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
           offFirst = true
           return
         }
-        if (entries.held || carriedTool) throwHeld()
+        if (entries.held || carriedTool) charge.begin('throw', simTime)
         else grab()
       },
       secondaryUp: () => {
+        throwCharged()
         if (!offHeld) return
         offHeld = false
         releaseTrigger('L')
@@ -2590,7 +2599,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
 
   const applyUses = (res: TriggerResult, dt: number, hand: ToolHand = 'R'): void => {
     const id = toolOf(hand)?.id ?? toolId
-    if (res.shots.length) fireShots(res.shots, res.recoil, id, hand)
+    if (res.shots.length) fireShots(loosed === undefined ? res.shots : chargedBowShots(res.shots, loosed), res.recoil, id, hand)
     for (const u of res.uses) {
       switch (u.kind) {
         case 'melee':
@@ -2816,7 +2825,15 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     sound: (position, volume) => playSound('item_throw', position, volume),
     report: (type, { objectId, itemId, name }, data) => action(type, type === 'throw' ? t('act.throw', { name, speed: num(Number(data?.speedMs ?? 0), 1) }) : t('act.drop', { name }), { objectId, itemId, ...(data ? { data: { ...data } } : {}) }),
     say: (key, weapon) => say(t(key, { weapon: weapon ? toolName(weapon) : '' })),
+    launched: (objectId, weapon, flight) => blades.launch(objectId, weapon, flight.direction, flight.speed),
   })
+  const blades = createThrownBlades({
+    piece: (objectId) => rendererPieces.get(objectId),
+    material: (object, part) => ((def) => def && { penetration: def.penetration, slash: def.damageScale?.slash })(world.materials.get(world.part(object, part)?.material ?? heaviestMaterial(object) ?? '')),
+    strike: (hit, blow) => (world.hit(hit.object, { ...useToHit({ kind: 'melee', damage: 'slash', energy: blow.energy, radius: 0.02, reach: 0, origin: hit.point, direction: blow.direction }, hit.point, hit.normal)!, direction: blow.direction, source: 'thrown' }), action('blade_lodged', t('act.blade_lodged', { where: hitWhere({ ...hit, distance: 0 }), energy: num(blow.energy, 0) }), { objectId: hit.object, part: hit.part, data: { energyJ: Math.round(blow.energy) } })),
+    pin: (objectId, point) => { const pose = world.state(objectId); if (pose) world.setTransform(objectId, point, [...pose.rotation] as Quat); rendererPieces.get(objectId)?.root.position.set(point[0], point[1], point[2]) },
+  })
+  world.on('*', blades.event)
   const putDownTool = weaponThrow.putDown
   const bagEnabled = options.inventory !== false
   const bagHost: BagHost = {
@@ -2999,6 +3016,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     spawn: (itemId, position, rotationY) => void spawn(itemId, position, rotationY),
   })
   const grabPiece = (objectId: string, piece: Piece, point: Vec3, hands?: CarryHands): boolean => {
+    blades.forget(objectId)
     const kg = piece.mass
     const toolWeapon = entryOf(objectId)?.item?.weapon
     const verdict = lift.verdict(piece, hands !== undefined)
@@ -3055,6 +3073,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     return true
   }
 
+  /** The wind-up let go: thrown as hard as it was held (`chargedThrowSpeed`). */
+  const throwCharged = (): void => void ((held) => held !== undefined && throwHeld(chargedThrowSpeed(heldPiece?.mass ?? tool.mass, held)))(charge.end('throw', simTime))
   const gripQuat = new THREE.Quaternion()
   /** Where the use in progress sends the hand that holds the thing (its pose before the eye): the hand's target, the thing riding the hand as drawn. */
   const useAt = { position: new THREE.Vector3(), target: new THREE.Quaternion(), grip: new THREE.Quaternion() }
@@ -3070,6 +3090,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     twistHand = null
     heldHands.update(dt)
     weaponThrow.update(dt)
+    blades.update()
+    if (charge.kind) progress = { label: t(`hud.charge_${charge.kind}`), value: charge.share(simTime), at: simTime }
     contentsActions.update(dt)
     player.setNod(useNod(useHands.work() ?? useHands.other(), cameraMode === 'first'))
     offHand.follow(useHands.other())
@@ -3356,6 +3378,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       const origin: Vec3 = [centre.x + dir[0] * (reach + 0.02), centre.y + dir[1] * (reach + 0.02), centre.z + dir[2] * (reach + 0.02)]
       const r = withoutHeld(() => flyingBodyHit(world, origin, dir, speed * FIXED_DT * 2 + 0.06))
       if (!r || r.object === piece.objectId || r.object === GROUND_ID) return
+      // a blade thrown end over end may bite into it instead (`thrown-blades.ts`)
+      if (blades.meet(piece.objectId, { object: r.object, part: r.part, point: r.point, normal: r.normal })) return
       const energy = 0.5 * piece.mass * speed * speed
       lastImpact.set(piece.objectId, simTime)
       world.hitPart(r.object, r.part, { type: 'blunt', point: r.point, direction: dir, energy, radius: 0.08, source: 'thrown' })
@@ -3481,6 +3505,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (!e.ctrlKey && !e.metaKey && seatKey.handleKey(code, down, e.repeat)) return
     if (!down) {
       if (code === 'KeyZ') tiltKey = 0
+      if (code === 'KeyG') throwCharged()
       return
     }
     if (bagEnabled && !e.ctrlKey && !e.metaKey && bag.handleKey(code, { shift: e.shiftKey, repeat: e.repeat })) return
@@ -3519,7 +3544,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         } else if (!aimedActions.pressE(Boolean(heldPiece))) grab()
         break
       case 'KeyG':
-        throwHeld()
+        if (!e.repeat) charge.begin('throw', simTime)
         break
       case 'KeyR':
         if (heldPiece) heldYaw += Math.PI / 8
@@ -4214,6 +4239,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       say(t(`act.dig.mode.${shovelMode}`, { weapon: toolName(slot.id) }))
       return
     }
+    // a melee weapon that may be held either way goes to the other number of hands (Q)
+    if (canChangeMeleeHands(slot.id)) return say(t('hud.melee_hands', { weapon: toolName(slot.id), hands: slot.state.setHands(slot.state.hands === 2 ? 1 : 2) }))
     slot.state.cycleMode()
     flushEvents(slot.id, slot.state, undefined, hand)
     if (offTool) say(`${toolName(slot.id)} (${t(hand === 'L' ? 'hand.left' : 'hand.right')}): ${slot.state.mode}`)
@@ -4239,24 +4266,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         return { ok: false, reason: 'unknown' }
     }
   }
-  const hostToolOf = (id: string, state: WeaponState): HostTool => ({
-    weapon: id,
-    category: state.def.category,
-    ammo: state.ammo,
-    capacity: state.capacity,
-    reserve: state.reserve,
-    reloading: state.reloading,
-    mode: state.mode,
-    ...(state.fault ? { fault: state.fault } : {}),
-    safety: state.safety,
-    heat: state.heatLevel,
-    attachments: state.attachments.map((part) => ({ id: part.id, mount: part.mount, ...(part.integral ? { integral: true } : {}), ...(part.on === undefined ? {} : { on: part.on }) })),
-    stock: state.stock,
-    suppressed: state.suppressed,
-    underbarrelActive: state.underbarrelActive,
-    mass: state.mass,
-    aimSeconds: state.aimSeconds,
-  })
+  const hostToolOf = (id: string, state: WeaponState): HostTool => hostTool(id, state, charge.kind === (state.def.category === 'bow' ? 'bow' : 'throw') ? charge.share(simTime) : undefined)
   const host: ModuleHost = {
     THREE,
     scene,
@@ -4342,6 +4352,8 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       }
     },
     holdFrame: (hand) => bodyFrames.holdFrame(hand),
+    // the reach the room makes after the modules (`reachAvatar`), tried with the same view: a module asks it so it asks the hands only for what the arms give
+    trialReach: (targets) => avatar?.trialReach?.(targets, reachView) ?? null,
     aimTarget: () => bodyFrames.aimTarget(),
     bodySlot: (slot) => (isRoomBodySlot(slot) ? bodySlotPose(avatar?.slot?.(slot)) : null),
     reachFor: (reach) => void (avatar ? doors.reachFor(reach) : reach.onGrip?.()),

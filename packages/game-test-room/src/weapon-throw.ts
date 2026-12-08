@@ -46,6 +46,8 @@ export type WeaponThrowHost = {
   redraw(objectId: string): void
   pieceOf(objectId: string): { readonly mass: number; velocity: Vec3 } | undefined
   impulse(objectId: string, impulse: Vec3): void
+  /** The object left the hand along `direction` at `speed` (a blade thrown turns end over end, `thrown-blades.ts`). */
+  launched?(objectId: string, weapon: string, flight: { readonly direction: Vec3; readonly speed: number }): void
   /** Where the right hand holds its weapon now, for the move to start from it. */
   handPose(): HandPose | null
   /** True with no body whose hands could be seen: the throw is at once. */
@@ -98,7 +100,9 @@ export const createWeaponThrow = (host: WeaponThrowHost): WeaponThrow => {
     const mass = piece?.mass ?? 0
     if (piece) {
       piece.velocity = [0, 0, 0]
-      host.impulse(objectId, throwImpulse(host.aim().direction, flight.speed, mass))
+      const direction = host.aim().direction
+      host.impulse(objectId, throwImpulse(direction, flight.speed, mass))
+      host.launched?.(objectId, flight.weapon, { direction, speed: flight.speed })
     }
     const at = host.world.state(objectId)?.position
     if (at) host.sound([at[0], at[1], at[2]], Math.min(1, 0.3 + flight.speed * 0.04))

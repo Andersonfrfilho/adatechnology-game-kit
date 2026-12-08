@@ -285,6 +285,11 @@ export type PlayerAvatar = {
   /** Where the hand is after `update` and `reach` (world space, `HandPose`): on its target, or as far as the arm took it, or where a strike's clip has it; null for a hand the last `reach` asked nothing of. */
   reached(side: 'R' | 'L'): HandPose | null
   /**
+   * Where `reach(targets, view)` would bring each hand now, the arms put back after (`ArmReach.trial`): a tool asks it before the reach, so it asks the hands only for what the arms give.
+   * Null where `reach` would leave the arms to the pose (a strike playing, the body going down) or after a `reach` not yet undone by `update`.
+   */
+  trialReach(targets: HandTargets, view?: ReachView | null): Readonly<Record<'R' | 'L', HandPose>> | null
+  /**
    * Closes the fingers of a hand `reach` brought to a thing on that thing as drawn (`held`, world space, already put in the hand): each finger until it touches its surface
    * (`createFingerWrap`). Null, or a hand `reach` asked nothing of, leaves the fingers as `reach` closed them. Call it after the thing was seated in the hand.
    */
@@ -1179,6 +1184,11 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     shoulder: (side) => armOf[side].g as unknown as THREE_NS.Object3D,
     reached: (side) => (asked[side] ? armReach.handPose(side) : null),
     armLength: (side) => armReach.length(side),
+    trialReach(targets, view) {
+      if ((run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return null
+      root.updateMatrixWorld(true)
+      return armReach.trial(targets, view)
+    },
     reach(targets, view) {
       handWater.update(targets?.water)
       asked.R = !!targets?.R
