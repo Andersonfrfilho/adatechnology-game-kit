@@ -26,7 +26,9 @@ pegada, e que toda arma ou ferramenta nova desse tipo nasça respeitando isso, c
 - **Escudo e item de apoio:** o escudo (e todo item que se leva na outra mão para defender) tem o mesmo contrato, como item de mão de apoio:
   pegada (alça no antebraço ou punho no centro), a área que cobre, o material (madeira racha e lasca, metal amassa, o escudo de choque aguenta
   tiro de arma leve conforme o material), a pose de guarda, a pancada com o escudo e com que armas de uma mão ele combina. A arma da outra mão
-  segue o contrato dela; nenhuma combinação de escudo e arma ganha código próprio.
+  segue o contrato dela; nenhuma combinação de escudo e arma ganha código próprio. Os **escudos balísticos** são uma categoria própria
+  desse contrato: nível de proteção, visor, peso, as poses de andar, ajoelhar apoiado e atirar pela borda com a arma curta, e o tiro que os atravessa
+  ou não sai da balística do calibre contra o material, sem tabela à parte.
 - **O choque entre armas é física, nos dois lados.** Quando um golpe bate numa guarda ou num escudo, o resultado sai do ponto de contato, da
   velocidade, da massa de cada arma com o braço que a segura, do ângulo e dos materiais do SDK: a arma do atacante quica, desliza ou morde
   (machado que crava na madeira prende e pode puxar o escudo), a de quem defende cede se o golpe for mais pesado, os dois materiais sofrem dano
