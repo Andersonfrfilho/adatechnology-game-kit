@@ -10,7 +10,7 @@ import type { Props3d } from '@adatechnology/game-props3d'
 import type * as Vegetation from '@adatechnology/game-vegetation'
 import type * as VegetationThree from '@adatechnology/game-vegetation/three'
 import type * as Interactables from '@adatechnology/game-interactables'
-import type { InteractablesEffects, InteractablesGfx, InteractablesScreen, SpeciesLibrary } from './adapter-shapes.js'
+import type { ContainedItemModel, CreateContentsView, InteractablesContentsView, InteractablesEffects, InteractablesGfx, InteractablesScreen, SpeciesLibrary } from './adapter-shapes.js'
 import type { AdapterPlan, AddResult, BlockedFn, FloorplanAdapter, HouseholdKit, PlanEntry, WaterNetwork } from '@adatechnology/game-floorplan-interactables'
 import type { LightBudget, LightHandle } from '@adatechnology/game-render-three'
 import type { BuildOptions, Damageable, House, HouseFleetDamageable, HousePart, HouseRenderer, HouseInteractable, LightingOptions } from './types.js'
@@ -409,10 +409,12 @@ export interface KernelLightsRoomLight {
 export interface InteractablesRefs {
   GI: typeof Interactables
   HH: HouseholdKit
-  GT: { createThreeAdapter(THREE: Three, options?: Record<string, unknown>): InteractablesGfx }
+  GT: { createThreeAdapter(THREE: Three, options?: Record<string, unknown>): InteractablesGfx; createContentsView?: CreateContentsView }
   A: FloorplanAdapter
   gfx: InteractablesGfx
   items: boolean
+  /** The real model of a contained stack (`interactives.itemModel`); without it the contents are not drawn. */
+  itemModel: ContainedItemModel | null
   effects: boolean
   effectSink: unknown
   camera: unknown
@@ -472,7 +474,8 @@ export interface InteractablesState {
   anim: Map<string, { object: string; part: string; target: number; t0: number }>
   screens: Map<string, InteractablesScreen>
   efx: InteractablesEffects | null
-  items: THREE_NS.Mesh | null
+  /** The drawn contents of each object whose containers were seen (object id -> view). */
+  contents: Map<string, InteractablesContentsView>
   itemsDirty: boolean
   itemsT: number
   dirty: boolean
@@ -567,8 +570,8 @@ export interface KernelInteractablesBridge {
   ivEvent(h: HouseInstance, e: Interactables.WorldEvent): void
   ivSeat(IV: InteractablesState): KitSeat | null
   ivUpdate(h: HouseInstance, dt: number, time?: number, focus?: { x: number; y: number; z: number } | null): void
-  IV_SHAPE: Record<string, [string, number, number, number, number, number][]>
   ivItems(IV: InteractablesState, h: HouseInstance): void
+  ivContents(IV: InteractablesState, E: KitEntry): InteractablesContentsView | null
   ivTarget(IV: InteractablesState, o: Eye, opt?: KitTargetOptions): KitInteractionTarget | null
   ivRoomLight(IV: InteractablesState, roomId: string, on: boolean): void
   ivParts(IV: InteractablesState, parts: Record<string, unknown>, tagDamage: (type: string) => unknown): void
