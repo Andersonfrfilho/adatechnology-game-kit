@@ -77,3 +77,51 @@ describe('through a blow the first-person shoulders are the body\'s', () => {
     })
   }
 })
+
+describe('the first-person support hand slides on the haft it cannot reach (R3)', () => {
+  const bodyOf = (camera: THREE.Object3D): { shoulder(side: 'R' | 'L'): THREE.Vector3 } => ({
+    shoulder: (side) => new THREE.Vector3(side === 'R' ? 0.19 : -0.19, -0.2, 0.05).applyMatrix4(camera.matrixWorld),
+  })
+  /** The nearest distance from `at` to the segment `from`–`to`. */
+  const offShaft = (at: THREE.Vector3, from: THREE.Vector3, to: THREE.Vector3): number => {
+    const line = to.clone().sub(from)
+    const t = Math.max(0, Math.min(1, at.clone().sub(from).dot(line) / line.lengthSq()))
+    return at.distanceTo(from.clone().addScaledVector(line, t))
+  }
+  for (const working of ['R', 'L'] as const) {
+    it(`${working === 'R' ? 'right' : 'left'}-handed blow: a support grip 0.15 m beyond the arm lands on the shaft within 2 cm`, () => {
+      const camera = lens()
+      const arms = createFirstPersonArms(THREE)
+      const body = bodyOf(camera)
+      const support = working === 'R' ? 'L' : 'R'
+      const sign = working === 'R' ? 1 : -1
+      // the working grip low ahead of its shoulder, the haft running from it across the view and forward, the support grip on it past the support arm's reach
+      const grip = new THREE.Vector3(0.1 * sign, -0.3, -0.45).applyMatrix4(camera.matrixWorld)
+      const away = new THREE.Vector3(-0.75 * sign, 0.25, -0.6).normalize().transformDirection(camera.matrixWorld)
+      const reach = arms.shell(support).far
+      const shoulder = body.shoulder(support)
+      let along = 0.05
+      while (grip.clone().addScaledVector(away, along).distanceTo(shoulder) < reach + 0.15) along += 0.002
+      const supportAt = grip.clone().addScaledVector(away, along)
+      const from = grip.clone().addScaledVector(away, -0.2)
+      const to = grip.clone().addScaledVector(away, along + 0.2)
+      // each hand closed round the haft: the haft runs across the fist (the hand's z), the fingers round it, pointing down
+      const fingers = new THREE.Vector3(0, -1, 0).transformDirection(camera.matrixWorld).projectOnPlane(away).normalize()
+      const turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(fingers, away.clone().cross(fingers), away))
+      const poseAt = (at: THREE.Vector3): HandPose => ({ position: [at.x, at.y, at.z], quaternion: [turn.x, turn.y, turn.z, turn.w] })
+      const targets: HandTargets = {
+        [working]: poseAt(grip),
+        [support]: poseAt(supportAt),
+        working,
+        strike: { weight: 1, commitStep: 0 },
+        slideL: { from: [from.x, from.y, from.z], to: [to.x, to.y, to.z] },
+      }
+      for (let frame = 0; frame < 30; frame++) arms.update(DT, { camera, stance: 'hold', targets, body })
+      const trial = arms.trial(targets, camera)
+      const landed = new THREE.Vector3(...trial[support].position)
+      const off = offShaft(landed, from, to)
+      expect(off, `the support palm ${off.toFixed(3)} m off the shaft`).toBeLessThanOrEqual(0.02)
+      expect(drawn(arms, camera, support).distanceTo(landed), 'the trial is the drawing').toBeLessThanOrEqual(0.001)
+    })
+  }
+})

@@ -14,6 +14,7 @@ import { HAND_WRIST, createHandMesh } from './hand'
 import type { HandMesh } from './hand'
 import { ARM_JOINT_LIMITS, limitHandToForearm, wristAllowedForearm, wristAnglesInto, wristAnglesOf, wristReachOf } from '../joint-limits'
 import { ARM_REACH } from '../player/arm-reach'
+import { createShaftGrip, type Shaft } from '../player/shaft-grip'
 import { createTwoBone, solveTwoBone, TWO_BONE_EPS } from './ik'
 import type {
   FirstPersonArms,
@@ -310,6 +311,36 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     shoulderOf(sign, out).add(bobOffset)
     return strikeShoulders.weight > 0 ? out.lerp(sign === 1 ? strikeShoulders.R : strikeShoulders.L, strikeShoulders.weight) : out
   }
+  /** The shaft the support hand slides on (`HandTargets.slideL`), in the camera's space, and which hand supports; inactive without one. */
+  const slide = { active: false, support: 'L' as 'R' | 'L', shaft: { from: [0, 0, 0] as [number, number, number], to: [0, 0, 0] as [number, number, number], hollow: undefined as Shaft['hollow'], round: undefined as boolean | undefined } }
+  const slideEnd = new THREE.Vector3()
+  const readSlide = (targets: HandTargets | null): void => {
+    const shaft = targets?.slideL
+    slide.active = !!shaft
+    if (!shaft) return
+    slide.support = targets.working === 'L' ? 'R' : 'L'
+    slideEnd.set(...shaft.from).sub(camPosition).applyQuaternion(camInverse).toArray(slide.shaft.from)
+    slideEnd.set(...shaft.to).sub(camPosition).applyQuaternion(camInverse).toArray(slide.shaft.to)
+    slide.shaft.hollow = shaft.hollow
+    slide.shaft.round = shaft.round
+  }
+  const shaftGrip = createShaftGrip(THREE)
+  const slideAsked: HandPose = { position: [0, 0, 0], quaternion: [0, 0, 0, 1] }
+  /**
+   * A support grip past the arm on a two-handed tool slides along the haft to the nearest point the arm reaches, as the body's does (`ShaftGrip.slideOnShaft`): without it the 1p
+   * support hand stopped short in the air, 0.14 m off the haft (first-person-trial.test.ts, R3). `wristAt` is moved with the palm. Only in a blow: out of one the shoulder comes
+   * to the hand (the view's elbow, `reachShift`) and the grip is reached where it is; the view's bent reach slid a held shovel's fists 4 cm off the haft (melee-grip.test.ts).
+   * A blow's arm reaches as far as it straightens (`solveTwoBone`).
+   */
+  const slideSupport = (arm: Arm, pose: Pose, striking: boolean): void => {
+    if (!striking || !slide.active || arm.side !== slide.support) return
+    pose.p.toArray(slideAsked.position)
+    pose.q.toArray(slideAsked.quaternion)
+    slideArm.reachable = rig.upper + rig.fore - TWO_BONE_EPS
+    const slid = shaftGrip.slideOnShaft(slideAsked, slide.shaft, slideArm)
+    if (slid === slideAsked) return
+    wristAt.set(...slid.position).addScaledVector(fingers, -rig.wrist * pose.scale)
+  }
   /** Reads the body's shoulders into the camera's space for a blow's targets (`strikeShoulders`); weight 0 without a blow or a body. */
   const readStrikeShoulders = (targets: HandTargets | null, body: FirstPersonArmsState['body']): void => {
     strikeShoulders.weight = body ? Math.max(0, Math.min(1, targets?.strike?.weight ?? 0)) : 0
@@ -410,6 +441,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
   const foldAxis = new THREE.Vector3()
   const sleeveLine = new THREE.Vector3()
   const sleeveTop = new THREE.Vector3()
+  const slideArm = { shoulder, wrist: wristAt, reachable: 0, steps: ARM_REACH.slideSteps }
   /** The lens of the camera the arms are drawn for, read each update (null for a camera that is not a perspective one). */
   let lens: View | null = null
   const lensOf: View = { tanV: 0, tanH: 0, near: 0 }
@@ -510,6 +542,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     homeShoulderOf(arm.sign, shoulder)
     // a blow is the body's arm thrown out: its elbow is not brought into the view and its shoulder stays the body's
     const striking = strikeShoulders.weight > 0
+    slideSupport(arm, pose, striking)
     const inView = view !== null && !striking && placeElbowInView(arm.sign, view)
     if (!inView) {
       // an arm that cannot reach brings its shoulder forward, toward the hand, up to `reachShift`: the shoulders are never on screen, so a weapon held out at the length of a rifle stays in the
@@ -709,6 +742,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
       const targets = state.targets ?? null
       strikeBody = state.body
       readStrikeShoulders(targets, strikeBody)
+      readSlide(targets)
 
       // where the clip is now
       if (run) {
@@ -805,6 +839,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
       camera.matrixWorld.decompose(camPosition, camQuaternion, camScale)
       camInverse.copy(camQuaternion).invert()
       readStrikeShoulders(targets, strikeBody)
+      readSlide(targets)
       const view = targets.elbows !== 'body' ? viewOf(camera) : null
       for (const side of ['R', 'L'] as const) {
         const arm = arms[side]

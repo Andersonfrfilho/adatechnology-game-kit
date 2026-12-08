@@ -1,10 +1,10 @@
-import { HAND_FIST } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import { createTwoBone, solveTwoBone } from '../first-person/ik'
 import { limitHandToForearm, wristAllowedForearm, wristAnglesInto, wristReachOf } from '../joint-limits'
 import type { RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
+import { createShaftGrip, type Shaft } from './shaft-grip'
 
 /**
  * Limits of the human arm the reach respects, radians and metres. A hand farther than the arm stretches turns the chest (the support shoulder forward, as a shooter blades the body to a long
@@ -70,7 +70,6 @@ const WRIST_SETTLED = 0.01
 const SHAFT_TURNS = 6
 /** Metres: a palm this near where it is asked is already there. */
 const HELD_STILL = 0.001
-type Vec3Tuple = [number, number, number]
 type ReachArm = { readonly g: THREE_NS.Object3D; readonly el: THREE_NS.Object3D; readonly hand: THREE_NS.Object3D; readonly outward: 1 | -1 }
 type ArmPose = { readonly position: THREE_NS.Vector3; readonly g: THREE_NS.Quaternion; readonly el: THREE_NS.Quaternion; readonly hand: THREE_NS.Quaternion }
 
@@ -167,14 +166,12 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   const wristAngles = { flexion: 0, deviation: 0 }
   const wrist: { forearm: THREE_NS.Vector3; hand: THREE_NS.Quaternion; side: Side } = { forearm: v.b, hand: q.pose, side: 'R' }
   const newPose = (): HandPose => ({ position: [0, 0, 0], quaternion: [0, 0, 0, 1] })
-  const shaftPose = newPose()
   const keptPose = newPose()
   const outsidePose = { R: newPose(), L: newPose() }
-  const slidPose = newPose()
-  const slideAt = new THREE.Vector3()
   const contactFrom: [number, number, number] = [0, 0, 0]
   const contactAlong: [number, number, number] = [0, 0, 0]
-  const slideBest = new THREE.Vector3()
+  const shaftGrip = createShaftGrip(THREE)
+  const slideArm = { shoulder: v.shoulder, wrist: v.wrist, reachable: 0, steps: ARM_REACH.slideSteps }
   const writePose = (out: HandPose, position: THREE_NS.Vector3 | readonly number[], quaternion: THREE_NS.Quaternion | readonly number[]): HandPose => {
     if (Array.isArray(position)) for (let index = 0; index < 3; index++) out.position[index] = position[index] ?? 0
     else {
@@ -364,43 +361,18 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     return q.pose
   }
 
-  /**
-   * A fist closed round a shaft holds it at any turn about the shaft: the support hand the wrist could not turn all the way to its grip is turned about the shaft's line, through the
-   * hollow of the fist (the shaft's `hollow`, `HAND_FIST` without one), by the part of the turn it was short of that lies about the shaft, so the shaft stays in the curled fingers and the wrist stays in its range (an
-   * upright axe or katana asked the left wrist 60 to 90 degrees past it, and the drawn fist stood 2 to 5 cm off the haft).
-   */
-  const turnedOnShaft = (pose: HandPose, kept: THREE_NS.Quaternion, shaft: NonNullable<HandTargets['slideL']>): HandPose => {
-    const axis = v.axis.set(shaft.to[0] - shaft.from[0], shaft.to[1] - shaft.from[1], shaft.to[2] - shaft.from[2]).normalize()
-    // the turn from the grip's to the hand's, and its share about the shaft (swing-twist)
-    const short = q.swing.copy(kept).multiply(q.target.fromArray(pose.quaternion).invert())
-    const along = axis.dot(v.c.set(short.x, short.y, short.z))
-    const turn = q.twist.setFromAxisAngle(axis, 2 * Math.atan2(along, short.w))
-    const fist = shaft.hollow ?? HAND_FIST
-    const hollow = v.a.set(fist.along, -fist.depth, 0).applyQuaternion(q.target.fromArray(pose.quaternion)).add(v.palm.fromArray(pose.position))
-    const palm = v.b.fromArray(pose.position).sub(hollow).applyQuaternion(turn).add(hollow)
-    const turned = q.target.fromArray(pose.quaternion).premultiply(turn)
-    return writePose(shaftPose, palm, turned)
-  }
-
-  /** A shaft the hand closes round: in the hand's frame it runs nearest the hollow of the fist (z, across the palm), not the fingers' way (x) nor through the back of the hand (y). */
-  const isAcrossFist = (pose: HandPose, shaft: NonNullable<HandTargets['slideL']>): boolean => {
-    const along = v.c.set(shaft.to[0] - shaft.from[0], shaft.to[1] - shaft.from[1], shaft.to[2] - shaft.from[2]).applyQuaternion(q.target.fromArray(pose.quaternion).invert())
-    q.target.invert()
-    return Math.abs(along.z) > Math.abs(along.x) && Math.abs(along.z) > Math.abs(along.y)
-  }
-
   /** A hand the wrist could not turn all the way is reached again with the turn it has, so its palm lands on the grip and not a wrist's swing away from it. */
   const reach = (side: Side, pose: HandPose, shaft?: HandTargets['slideL']): void => {
     let kept = reachOnce(side, pose)
     q.target.fromArray(pose.quaternion)
     if (kept.angleTo(q.target) < WRIST_SETTLED) return
     let at = pose.position
-    if (shaft?.round && isAcrossFist(pose, shaft)) {
+    if (shaft?.round && shaftGrip.isAcrossFist(pose, shaft)) {
       // a round shaft spins in the fist: the hand turns on it by what it is still short of about it, again until its forearm gives the rest (a bat swung aimed high asked the left
       // forearm 140 degrees); a flat or oval grip (a katana's tsuka, an axe's haft) cannot spin in a closed fist, and there the forearm's range binds
       let onShaft = pose
       for (let turns = 0; turns < SHAFT_TURNS; turns++) {
-        onShaft = turnedOnShaft(onShaft, kept, shaft)
+        onShaft = shaftGrip.turnedOnShaft(onShaft, kept, shaft)
         kept = reachOnce(side, onShaft)
         if (kept.angleTo(q.target.fromArray(onShaft.quaternion)) < WRIST_SETTLED) return
       }
@@ -427,35 +399,16 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
   }
 
   /**
-   * A support grip (the left hand's, the right's in a left-handed hold) out of reach on a two-handed tool: the palm slides along the shaft to the point nearest its grip that the arm reaches (with the shoulder blade forward), the
-   * hand keeping its turn on the shaft. With no point in reach, the point of the shaft nearest the shoulder.
+   * A support grip (the left hand's, the right's in a left-handed hold) out of reach on a two-handed tool: the palm slides along the shaft to the point nearest its grip that the arm
+   * reaches (with the shoulder blade forward), the hand keeping its turn on the shaft (`ShaftGrip.slideOnShaft`).
    */
-  const slideOnShaft = (pose: HandPose, shaft: { readonly from: Vec3Tuple; readonly to: Vec3Tuple }): HandPose => {
+  const slideOnShaft = (pose: HandPose, shaft: Shaft): HandPose => {
     const arm = arms[support]
     const { upper: up, fore, palm } = lengthsOf(arm)
     wristOf(support, pose, palm)
     arm.g.getWorldPosition(v.shoulder)
-    const reachable = limitOf(support, up, fore) + ARM_REACH.protraction * ARM_REACH.slideProtraction
-    if (v.shoulder.distanceTo(v.wrist) <= reachable) return pose
-    // the wrist keeps its offset from the palm while the palm moves along the shaft
-    const offset = v.a.copy(v.wrist).sub(v.palm)
-    const grip = v.b.fromArray(pose.position)
-    let found = false
-    let bestMiss = 0
-    let bestOut = 0
-    for (let k = 0; k <= ARM_REACH.slideSteps; k++) {
-      const t = k / ARM_REACH.slideSteps
-      const at = slideAt.set(shaft.from[0] + (shaft.to[0] - shaft.from[0]) * t, shaft.from[1] + (shaft.to[1] - shaft.from[1]) * t, shaft.from[2] + (shaft.to[2] - shaft.from[2]) * t)
-      const out = Math.max(0, v.c.copy(at).add(offset).distanceTo(v.shoulder) - reachable)
-      const miss = at.distanceTo(grip)
-      if (!found || out < bestOut - 1e-6 || (Math.abs(out - bestOut) <= 1e-6 && miss < bestMiss)) {
-        found = true
-        bestMiss = miss
-        bestOut = out
-        slideBest.copy(at)
-      }
-    }
-    return found ? writePose(slidPose, slideBest, pose.quaternion) : pose
+    slideArm.reachable = limitOf(support, up, fore) + ARM_REACH.protraction * ARM_REACH.slideProtraction
+    return shaftGrip.slideOnShaft(pose, shaft, slideArm)
   }
 
   const toPose = { R: handBasis.R.clone().invert(), L: handBasis.L.clone().invert() }
