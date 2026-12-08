@@ -56,10 +56,8 @@ export const BLADE_BITE = { leadCone: Math.PI / 3, holdDepthMm: 5, cutFrom: 1 } 
 export interface BladeBiteParams {
   /** Metres flown from the hand: the blade has turned `distance / armLength` radians since it left edge first. */
   readonly distance: number
-  /** Joules it meets the surface with. */
-  readonly energy: number
-  /** The material's `penetration` (J per mm, `MaterialDef.penetration` of game-destruction). */
-  readonly penetration: number
+  /** Millimetres its leading point or edge goes into the stuff with the energy it meets it with (`contactDepthMm` of game-destruction, by its `MeleeGrip.contact`). */
+  readonly depthMm: number
   /** How readily a blade cuts it (`MaterialDef.damageScale.slash`); absent: a blade does not cut it. */
   readonly slash?: number | undefined
 }
@@ -70,5 +68,5 @@ export const thrownBladeBites = (params: BladeBiteParams, rule: typeof THROW_CHA
   const off = Math.abs(Math.atan2(Math.sin(turned), Math.cos(turned)))
   const slash = params.slash ?? 0
   if (off > bite.leadCone || slash < bite.cutFrom) return false
-  return (params.energy * slash) / Math.max(1e-6, params.penetration) >= bite.holdDepthMm
+  return params.depthMm >= bite.holdDepthMm
 }

@@ -9,7 +9,7 @@ import type { ClipSample, ControlledHand } from '@adatechnology/game-contracts'
 import { blowOfTool, createBodySounds, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
 import { dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
-import { canChangeMeleeHands, canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, meleeGripOf, realLoadout } from '@adatechnology/game-weapons'
+import { canChangeMeleeHands, canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
 import { aimHandUse, HAND_USES, handUseForSide, handUseStoops } from '@adatechnology/game-items'
 import { createUseHands, handsHudUses } from './use-hands'
 import { createTracers } from './tracers'
@@ -2825,7 +2825,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     sound: (position, volume) => playSound('item_throw', position, volume),
     report: (type, { objectId, itemId, name }, data) => action(type, type === 'throw' ? t('act.throw', { name, speed: num(Number(data?.speedMs ?? 0), 1) }) : t('act.drop', { name }), { objectId, itemId, ...(data ? { data: { ...data } } : {}) }),
     say: (key, weapon) => say(t(key, { weapon: weapon ? toolName(weapon) : '' })),
-    launched: (objectId, weapon, flight) => void (meleeGripOf(weapon)?.throwable && blades.launch(objectId, flight.direction, flight.speed)),
+    launched: (objectId, weapon, flight) => blades.launch(objectId, weapon, flight.direction, flight.speed),
   })
   const blades = createThrownBlades({
     piece: (objectId) => rendererPieces.get(objectId),

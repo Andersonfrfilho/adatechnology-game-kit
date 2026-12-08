@@ -1,12 +1,12 @@
 /**
  * A blade thrown end over end (owner, 2026-12-08: the axe, the hatchet, the knives, the cleaver and the machete thrown with G). It leaves the hand turning with it (`thrownSpinOf`),
- * so how far it flew says whether its edge leads when it meets something; it bites in (it lodges) when the stuff is cut by a blade and it has the energy to sink in deep enough
- * (`thrownBladeBites` of game-weapons), else it turns away and bounces as any thing thrown does (the room's impacts of thrown pieces, which ask `meet` first). Lodged, it is held by the part it is in and by nothing else, as an arrow is (`LodgedHold`,
+ * so how far it flew says whether its edge leads when it meets something; it bites in (it lodges) when the stuff is cut by a blade and its point or edge, the small face it leads with,
+ * goes in deep enough (`contactDepthMm` of game-destruction, `thrownBladeBites` of game-weapons), else it turns away and bounces as any thing thrown does (the room's impacts of thrown pieces, which ask `meet` first). Lodged, it is held by the part it is in and by nothing else, as an arrow is (`LodgedHold`,
  * `lodgedRelease` of game-destruction): when that stuff goes, it falls.
  */
-import { lodgedRelease } from '@adatechnology/game-destruction'
-import type { DestructionEvent, LodgedHold, Vec3 } from '@adatechnology/game-destruction'
-import { thrownBladeBites, thrownSpinOf } from '@adatechnology/game-weapons'
+import { contactDepthMm, lodgedRelease } from '@adatechnology/game-destruction'
+import type { ContactShape, DestructionEvent, LodgedHold, Vec3 } from '@adatechnology/game-destruction'
+import { meleeGripOf, thrownBladeBites, thrownSpinOf } from '@adatechnology/game-weapons'
 
 /** What the blade met: the part, the point, the surface's normal there. */
 export type BladeHit = { readonly object: string; readonly part: string; readonly point: Vec3; readonly normal: Vec3 }
@@ -32,8 +32,8 @@ export type ThrownBladesHost = {
 }
 
 export type ThrownBlades = {
-  /** A blade left the hand along `direction` at `speed`: it turns end over end, top forward, and is watched until it meets something. */
-  launch(objectId: string, direction: Vec3, speed: number): void
+  /** The thing `weapon` left the hand along `direction` at `speed`: a throwable blade (`MeleeGrip.throwable`) turns end over end, top forward, and is watched until it meets something. */
+  launch(objectId: string, weapon: string, direction: Vec3, speed: number): void
   /** A thrown thing met `hit` on its way: true when it is a blade in flight that bit in (it is lodged there now); false and the thing bounces as any thing thrown. */
   meet(objectId: string, hit: BladeHit): boolean
   /** Forgets the blades that stopped flying (fell, were taken, are gone). */
@@ -49,7 +49,7 @@ export type ThrownBlades = {
 export const BLADE_WATCH = { margin: 0.15, restSpeed: 1, sink: 0.02 } as const
 // `margin`: how far behind the point of the bite the blade's centre stays (m), its edge ahead of the centre; `restSpeed`: slower than this (m/s) it has stopped flying; `sink`: how far the edge goes into the stuff (m)
 
-type Flight = { readonly objectId: string; readonly from: Vec3 }
+type Flight = { readonly objectId: string; readonly from: Vec3; readonly contact: ContactShape }
 
 const length = (v: Vec3): number => Math.hypot(v[0], v[1], v[2])
 
@@ -64,7 +64,9 @@ export const createThrownBlades = (host: ThrownBladesHost): ThrownBlades => {
     const energy = 0.5 * piece.mass * speed * speed
     const stuff = host.material(hit.object, hit.part)
     const distance = Math.hypot(hit.point[0] - flight.from[0], hit.point[1] - flight.from[1], hit.point[2] - flight.from[2])
-    if (!stuff || !thrownBladeBites({ distance, energy, penetration: stuff.penetration, slash: stuff.slash })) return false
+    if (!stuff) return false
+    const depthMm = contactDepthMm({ energy, penetration: stuff.penetration, shape: flight.contact, cut: stuff.slash ?? 0 })
+    if (!thrownBladeBites({ distance, depthMm, slash: stuff.slash })) return false
     host.strike(hit, { energy, direction })
     // the edge sinks a little into the stuff; the blade's centre stays out of it, behind the point along the way it came
     const point: Vec3 = [hit.point[0] + direction[0] * BLADE_WATCH.sink, hit.point[1] + direction[1] * BLADE_WATCH.sink, hit.point[2] + direction[2] * BLADE_WATCH.sink]
@@ -77,16 +79,18 @@ export const createThrownBlades = (host: ThrownBladesHost): ThrownBlades => {
   }
 
   return {
-    launch(objectId, direction, speed) {
+    launch(objectId, weapon, direction, speed) {
       const piece = host.piece(objectId)
-      if (!piece) return
+      const grip = meleeGripOf(weapon)
+      const contact = grip?.throwable ? grip.contact : undefined
+      if (!piece || !contact) return
       // turning top forward: the axis across the throw, level (up × direction)
       const across: Vec3 = [direction[2], 0, -direction[0]]
       const run = length(across)
       const spin = thrownSpinOf(speed)
       piece.angularVelocity = run > 1e-6 ? [(across[0] / run) * spin, 0, (across[2] / run) * spin] : [spin, 0, 0]
       holds.delete(objectId)
-      flying.push({ objectId, from: at(piece) })
+      flying.push({ objectId, from: at(piece), contact })
     },
     meet(objectId, hit) {
       const index = flying.findIndex((flight) => flight.objectId === objectId)

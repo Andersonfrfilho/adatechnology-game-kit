@@ -35,6 +35,6 @@ export type { WeaponMenuEntry, WeaponMenuGroup, WeaponMenuGroupDef, WeaponMenuOp
 export { MELEE_FAMILIES, MOTION_SWEEPS, createMeleeBlowCycle, meleeFamilyOf, meleeStrikeClips, sweepOf } from './melee-families'
 export type { MeleeBlow, MeleeBlowCycle, MeleeFamily } from './melee-families'
 export { MELEE_GRIPS, SWING_BODY, canChangeMeleeHands, defaultMeleeHands, meleeGripOf, meleeHandsScale, meleeSwingOf } from './melee-grip'
-export type { MeleeGrip, MeleeGrips, MeleeHands, MeleeSwing, SwingBody } from './melee-grip'
+export type { BladeContact, MeleeGrip, MeleeGrips, MeleeHands, MeleeSwing, SwingBody } from './melee-grip'
 export { BLADE_BITE, BOW_CHARGE, THROW_CHARGE, bowShotOf, chargeShareOf, throwSpeedOf, thrownBladeBites, thrownSpinOf } from './charge'
 export type { BladeBiteParams, ChargeRule } from './charge'

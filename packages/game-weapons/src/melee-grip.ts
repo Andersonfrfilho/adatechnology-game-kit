@@ -18,7 +18,14 @@ export interface MeleeGrip {
   readonly hands: MeleeHands
   /** Thrown end over end (G); it can bite into what it meets (`thrownBladeBites`). */
   readonly throwable?: boolean
+  /**
+   * What of a throwable blade meets the stuff first, and its size: a knife's point (`thicknessMm` of blade, its edges at `angleDeg`), an axe's edge (`lengthMm` of it meeting the
+   * stuff, its bevel at `angleDeg`). How deep it goes is the stuff's (`contactDepthMm` of game-destruction): the energy on that small a face is what sinks it.
+   */
+  readonly contact?: BladeContact
 }
+
+export type BladeContact = { readonly lead: 'point'; readonly thicknessMm: number; readonly angleDeg: number } | { readonly lead: 'edge'; readonly lengthMm: number; readonly angleDeg: number }
 
 export type MeleeGrips = Readonly<Record<string, MeleeGrip>>
 

@@ -9,9 +9,9 @@ import { chargedBowShots, chargedThrowSpeed, createChargeHold } from '../src/cha
 // A blade thrown end over end (owner, 2026-12-08) bites into soft stuff when its edge leads and it has the energy, and is held there by that stuff alone; it bounces off steel.
 
 /** A wall at z = -`at`: a flat board of `material`, the blade thrown straight at it along -z from z = 0. */
-const setup = (material: { penetration: number; slash?: number }, at: number) => {
+const setup = (material: { penetration: number; slash?: number }, at: number, weapon = 'axe', mass = 1.3) => {
   const position = { x: 0, y: 1.5, z: 0 }
-  const piece: BladePiece = { velocity: [0, 0, 0], angularVelocity: [0, 0, 0], held: false, sleeping: false, mass: 1.3, root: { position } }
+  const piece: BladePiece = { velocity: [0, 0, 0], angularVelocity: [0, 0, 0], held: false, sleeping: false, mass, root: { position } }
   const struck: { energy: number }[] = []
   const pinned: Vec3[] = []
   const blades = createThrownBlades({
@@ -23,7 +23,7 @@ const setup = (material: { penetration: number; slash?: number }, at: number) =>
   /** Throws it at `speed`; the physics carries it straight to the wall, where the room's impact of a thrown thing asks the blade first. Whether it bit in. */
   const fly = (speed: number): boolean => {
     piece.velocity = [0, 0, -speed]
-    blades.launch('axe#1', [0, 0, -1], speed)
+    blades.launch('axe#1', weapon, [0, 0, -1], speed)
     position.z = -at + 0.2
     blades.update()
     return blades.meet('axe#1', { object: 'wall', part: 'board', point: [0, 1.5, -at], normal: [0, 0, 1] })
@@ -39,7 +39,7 @@ describe('a blade thrown end over end', () => {
   it('turns top forward as it leaves the hand, about the level axis across the throw', () => {
     const { piece, blades } = setup({ penetration: 9, slash: 1.5 }, 10)
     piece.velocity = [0, 0, -fullSpeed]
-    blades.launch('axe#1', [0, 0, -1], fullSpeed)
+    blades.launch('axe#1', 'axe', [0, 0, -1], fullSpeed)
     // a turn about -x carries the top (+y) toward -z, the way it goes
     expect(piece.angularVelocity[0]).toBeLessThan(0)
     expect(Math.hypot(...piece.angularVelocity)).toBeCloseTo(fullSpeed / THROW_CHARGE.armLength, 6)
@@ -74,6 +74,18 @@ describe('a blade thrown end over end', () => {
     expect(fly(fullSpeed)).toBe(false)
     expect(struck).toEqual([])
     expect(piece.held).toBe(false)
+  })
+
+  it('a kitchen knife thrown point first sticks in soft wood and in hardwood at a full throw, its point concentrating the energy; a weak toss only marks the board', () => {
+    // a kitchen knife of 0.2 kg: a full throw carries about 30 J; on its 2 mm point that goes centimetres in, where on the face of a 9 mm round it would go 5 mm into pine
+    const knife = 0.2
+    expect(setup({ penetration: 9, slash: 1.5 }, oneTurn, 'knife', knife).fly(throwSpeedOf(knife, 1))).toBe(true)
+    expect(setup({ penetration: 14, slash: 1.2 }, oneTurn, 'knife', knife).fly(throwSpeedOf(knife, 1))).toBe(true)
+    expect(setup({ penetration: 9, slash: 1.5 }, oneTurn, 'knife', knife).fly(1.5)).toBe(false)
+  })
+
+  it('a club thrown is no blade: it bounces whatever it meets', () => {
+    expect(setup({ penetration: 9, slash: 1.5 }, oneTurn, 'baseball_bat', 1).fly(fullSpeed)).toBe(false)
   })
 
   it('bounces off steel, which a blade does not cut', () => {

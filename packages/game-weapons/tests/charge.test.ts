@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { BOW_CHARGE, THROW_CHARGE, bowShotOf, chargeShareOf, throwSpeedOf, thrownBladeBites } from '../src'
+import { BLADE_BITE, BOW_CHARGE, MELEE_GRIPS, THROW_CHARGE, bowShotOf, chargeShareOf, throwSpeedOf, thrownBladeBites } from '../src'
 
 describe('hold to charge (owner, 2026-12-08): the longer it is held, the stronger, up to a cap', () => {
   const times = [0, 0.1, 0.2, 0.4, 0.6, 0.8, 0.9, 1, 1.5, 3]
@@ -29,17 +29,21 @@ describe('hold to charge (owner, 2026-12-08): the longer it is held, the stronge
     expect(chargeShareOf(BOW_CHARGE.fullSeconds / 2, BOW_CHARGE)).toBeGreaterThan(BOW_CHARGE.flickShare)
   })
 
-  it('a thrown blade bites wood edge first at one turn (a throwing axe at about 4 m), bounces off steel and off a flat landing', () => {
+  it('a thrown blade bites when its edge leads, the stuff is cut by a blade and it goes in deep enough; bounces off steel, off a flat landing and when it barely marks', () => {
     const turn = 2 * Math.PI * THROW_CHARGE.armLength
-    const axe = 0.5 * 1.6 * throwSpeedOf(1.6, 5) ** 2
-    const softWood = { penetration: 9, slash: 1.5 }
-    expect(thrownBladeBites({ distance: turn, energy: axe, ...softWood })).toBe(true)
+    const softWood = { slash: 1.5 }
+    expect(thrownBladeBites({ distance: turn, depthMm: 20, ...softWood })).toBe(true)
     expect(turn).toBeGreaterThan(3.5)
     expect(turn).toBeLessThan(4.5)
     // half a turn on: the handle leads
-    expect(thrownBladeBites({ distance: turn * 1.5, energy: axe, ...softWood })).toBe(false)
-    expect(thrownBladeBites({ distance: turn, energy: axe, penetration: 110, slash: 0.1 })).toBe(false)
-    // a weak toss does not sink in
-    expect(thrownBladeBites({ distance: turn, energy: 5, ...softWood })).toBe(false)
+    expect(thrownBladeBites({ distance: turn * 1.5, depthMm: 20, ...softWood })).toBe(false)
+    // a blade does not cut steel, however deep the numbers say
+    expect(thrownBladeBites({ distance: turn, depthMm: 20, slash: 0.1 })).toBe(false)
+    // a weak toss only marks it
+    expect(thrownBladeBites({ distance: turn, depthMm: BLADE_BITE.holdDepthMm / 2, ...softWood })).toBe(false)
+  })
+
+  it('every throwable blade says what of it meets the stuff first', () => {
+    for (const [id, grip] of Object.entries(MELEE_GRIPS)) if (grip.throwable) expect(grip.contact, `${id}: a throwable blade has its point or edge`).toBeDefined()
   })
 })
