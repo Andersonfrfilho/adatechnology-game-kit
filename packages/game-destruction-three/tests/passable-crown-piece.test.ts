@@ -59,4 +59,17 @@ describe('a loose crown of leaves is held by the ground', () => {
     expect(highest - before, 'the crown never rises').toBeLessThan(0.02)
     expect(centreY()).toBeLessThan(CORE[1] + 0.1)
   })
+
+  // a crown of a fruit tree lying on its cores with its fruit hanging in the leaves, 1.4 m up (d-floating-after-break, fruit_tree, 2026-12-08): what the piece lies on is
+  // what it stands as, so the ground under the core holds it, and the fruit over it is not left in the air
+  it('stands as the cores it lies on: its shown boxes reach the ground under it', () => {
+    const { renderer } = crownWithFruit()
+    for (let t = 0; t < 3; t += STEP) renderer.update(STEP)
+    const leaves = renderer.shownBoxes('crown', 'leaves')
+    expect(leaves.length, 'the leaves stand as their core').toBeGreaterThan(0)
+    expect(Math.min(...leaves.map((box) => box[1])), 'the bottom of the core, on the ground').toBeLessThan(0.05)
+    // the core (turned any way about the up axis as it settled), never the sphere of leaves round it
+    const across = Math.max(...leaves.map((box) => box[3])) - Math.min(...leaves.map((box) => box[0]))
+    expect(across).toBeLessThan(2 * Math.hypot(CORE[0], CORE[2]) + 0.02)
+  })
 })
