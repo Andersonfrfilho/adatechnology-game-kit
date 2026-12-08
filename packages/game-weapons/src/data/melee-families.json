@@ -9,16 +9,60 @@
         "kabar",
         "meat_cleaver"
       ],
-      "blows": [
+      "attacks": [
         {
+          "id": "slash",
+          "button": "primary",
           "clip": "knife_slash",
-          "motion": "slash",
-          "seconds": 0.46
+          "seconds": 0.46,
+          "with": "edge",
+          "damage": "slash",
+          "stroke": {
+            "path": "arc",
+            "pivot": "shoulder",
+            "sweep": {
+              "right": -0.7,
+              "up": -0.7
+            },
+            "windUpTurn": 1.628,
+            "followTurn": 0.783,
+            "wristLag": 1.285,
+            "extension": 0
+          },
+          "commit": {
+            "hipTurn": 1,
+            "chestTurn": 0.417,
+            "lean": 0.694,
+            "followTurn": 0.333,
+            "step": "when-short"
+          },
+          "afterContact": "stop",
+          "closeWith": "pommel"
         },
         {
+          "id": "stab",
+          "button": "primary",
           "clip": "knife_stab",
-          "motion": "stab",
-          "seconds": 0.42
+          "seconds": 0.42,
+          "with": "point",
+          "damage": "pierce",
+          "stroke": {
+            "path": "thrust",
+            "pivot": "shoulder",
+            "windUpTurn": 0.505,
+            "followTurn": 0.019,
+            "wristLag": 0,
+            "extension": 0
+          },
+          "commit": {
+            "hipTurn": 1,
+            "chestTurn": 0.583,
+            "lean": 0.542,
+            "followTurn": 0,
+            "step": "when-short"
+          },
+          "afterContact": "stop",
+          "closeWith": "pommel"
         }
       ],
       "reset": 1.2
@@ -33,11 +77,35 @@
         "hammer",
         "cast_iron_skillet"
       ],
-      "blows": [
+      "attacks": [
         {
+          "id": "chop",
+          "button": "primary",
           "clip": "knife_slash",
-          "motion": "chop",
-          "seconds": 0.46
+          "seconds": 0.46,
+          "with": "edge",
+          "damage": "slash",
+          "stroke": {
+            "path": "arc",
+            "pivot": "shoulder",
+            "sweep": {
+              "right": -0.15,
+              "up": -1
+            },
+            "windUpTurn": 1.326,
+            "followTurn": 0.605,
+            "wristLag": 1.061,
+            "extension": 0
+          },
+          "commit": {
+            "hipTurn": 1,
+            "chestTurn": 0.417,
+            "lean": 0.694,
+            "followTurn": 0.333,
+            "step": "when-short"
+          },
+          "afterContact": "bite",
+          "closeWith": "haft"
         }
       ],
       "reset": 1.2
@@ -48,16 +116,60 @@
       "weapons": [
         "police_baton"
       ],
-      "blows": [
+      "attacks": [
         {
+          "id": "jab",
+          "button": "primary",
           "clip": "knife_stab",
-          "motion": "jab",
-          "seconds": 0.42
+          "seconds": 0.42,
+          "with": "pommel",
+          "damage": "blunt",
+          "stroke": {
+            "path": "thrust",
+            "pivot": "shoulder",
+            "windUpTurn": 0.472,
+            "followTurn": 0.019,
+            "wristLag": 0,
+            "extension": 0
+          },
+          "commit": {
+            "hipTurn": 1,
+            "chestTurn": 0.583,
+            "lean": 0.542,
+            "followTurn": 0,
+            "step": "when-short"
+          },
+          "afterContact": "rebound",
+          "closeWith": "haft"
         },
         {
+          "id": "flip_swing",
+          "button": "primary",
           "clip": "knife_slash",
-          "motion": "flip_swing",
-          "seconds": 0.46
+          "seconds": 0.46,
+          "with": "head",
+          "damage": "blunt",
+          "stroke": {
+            "path": "arc",
+            "pivot": "shoulder",
+            "sweep": {
+              "right": -1,
+              "up": 0
+            },
+            "windUpTurn": 0.512,
+            "followTurn": 0.247,
+            "wristLag": 0.232,
+            "extension": 0
+          },
+          "commit": {
+            "hipTurn": 1,
+            "chestTurn": 0.417,
+            "lean": 0.694,
+            "followTurn": 0.333,
+            "step": "when-short"
+          },
+          "afterContact": "rebound",
+          "closeWith": "haft"
         }
       ],
       "reset": 1.2
@@ -72,11 +184,35 @@
         "crowbar",
         "sledgehammer"
       ],
-      "blows": [
+      "attacks": [
         {
+          "id": "bat_swing",
+          "button": "primary",
           "clip": "bat_swing",
-          "motion": "bat_swing",
-          "seconds": 0.7
+          "seconds": 0.7,
+          "with": "head",
+          "damage": "blunt",
+          "stroke": {
+            "path": "arc",
+            "pivot": "shoulders",
+            "sweep": {
+              "right": -1,
+              "up": 0
+            },
+            "windUpTurn": 2.737,
+            "followTurn": 1.408,
+            "wristLag": 2.274,
+            "extension": 0
+          },
+          "commit": {
+            "hipTurn": 1,
+            "chestTurn": 0.5,
+            "lean": 0.733,
+            "followTurn": 1,
+            "step": "when-short"
+          },
+          "afterContact": "rebound",
+          "closeWith": "haft"
         }
       ],
       "reset": 1.2,
@@ -90,11 +226,35 @@
         "pickaxe",
         "katana"
       ],
-      "blows": [
+      "attacks": [
         {
+          "id": "swing",
+          "button": "primary",
           "clip": "shovel_swing",
-          "motion": "swing",
-          "seconds": 0.6
+          "seconds": 0.6,
+          "with": "edge",
+          "damage": "slash",
+          "stroke": {
+            "path": "arc",
+            "pivot": "shoulders",
+            "sweep": {
+              "right": -0.95,
+              "up": -0.3
+            },
+            "windUpTurn": 1.984,
+            "followTurn": 1.131,
+            "wristLag": 1.6,
+            "extension": 0
+          },
+          "commit": {
+            "hipTurn": 1,
+            "chestTurn": 0.083,
+            "lean": 0.656,
+            "followTurn": 0.167,
+            "step": "when-short"
+          },
+          "afterContact": "bite",
+          "closeWith": "haft"
         }
       ],
       "reset": 1.2
