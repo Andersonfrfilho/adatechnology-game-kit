@@ -4,7 +4,7 @@ import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import { ATTACK_CLIPS } from '@adatechnology/game-characters-people'
 
-import { RICH_HEIGHT_NORM, createPlayerAvatar, type ReachView } from '../src'
+import { HAND_GROUP_BASIS, RICH_HEIGHT_NORM, createPlayerAvatar, type ReachView } from '../src'
 
 // Hand targets the weapons module of game-weapons-three gives the room (world space), scaled to the normalised 1.80 m body (Spec 012 R1).
 const EYE = new THREE.Vector3(0, 1.7 * RICH_HEIGHT_NORM, 0)
@@ -295,4 +295,50 @@ describe('the third-person reach makes nothing per frame (CLAUDE.md §15)', () =
     reachFrames(30)
     expect(made).toEqual({ vector: 0, quaternion: 0 })
   })
+})
+
+describe('the forearm takes the hand\'s roll, the wrist only bends', () => {
+  const elbowOf = (avatar: ReturnType<typeof createPlayerAvatar>, side: 'R' | 'L'): THREE.Vector3 =>
+    ((side === 'R' ? avatar.rig.arms[1]! : avatar.rig.arms[0]!).el as unknown as THREE.Object3D).getWorldPosition(new THREE.Vector3())
+  /** A hand's `HandPose` axes in its hand group (`HAND_GROUP_BASIS`): the group's world turn is the pose's times the inverse of this. */
+  const poseAxes = (side: 'R' | 'L'): THREE.Quaternion => {
+    const { x, y, z } = HAND_GROUP_BASIS[side]
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...x), new THREE.Vector3(...y), new THREE.Vector3(...z)))
+  }
+  /** The right axe hold, or for the left hand its mirror image across the body's middle plane: the right hand group's turn mirrored, as the left hand is the right one's mirror. */
+  const axeHold = (side: 'R' | 'L'): HandPose => {
+    const right = HOLDS.axe!.R!
+    if (side === 'R') return right
+    const group = new THREE.Quaternion(...right.quaternion).multiply(poseAxes('R').invert())
+    const left = new THREE.Quaternion(group.x, -group.y, -group.z, group.w).multiply(poseAxes('L'))
+    return { position: [-right.position[0], right.position[1], right.position[2]], quaternion: [left.x, left.y, left.z, left.w] }
+  }
+  const reached = (side: 'R' | 'L', pose: HandPose): ReturnType<typeof createPlayerAvatar> => {
+    const avatar = standing()
+    for (let frame = 0; frame < 10; frame++) {
+      avatar.update(1 / 60, { armed: false, pitch: 0 })
+      avatar.reach({ R: side === 'R' ? pose : null, L: side === 'L' ? pose : null, working: side })
+    }
+    avatar.root.updateMatrixWorld(true)
+    return avatar
+  }
+
+  for (const side of ['R', 'L'] as const) {
+    it(`${side}: a grip turned 70 degrees about the forearm (pronation, supination) is reached within 1 cm, the hand turned with it`, () => {
+      const held = axeHold(side)
+      const before = reached(side, held)
+      const axis = handGroup(before, side).getWorldPosition(new THREE.Vector3()).sub(elbowOf(before, side)).normalize()
+      const turned = handGroup(before, side).getWorldQuaternion(new THREE.Quaternion())
+      for (const roll of [70, -70]) {
+        // the mirror image of a turn about the forearm is the opposite turn
+        const about = new THREE.Quaternion().setFromAxisAngle(axis, ((side === 'R' ? roll : -roll) * Math.PI) / 180)
+        const quaternion = new THREE.Quaternion(...held.quaternion).premultiply(about)
+        const pose: HandPose = { position: held.position, quaternion: [quaternion.x, quaternion.y, quaternion.z, quaternion.w] }
+        const after = reached(side, pose)
+        expect(palmMiss(after, side, pose), `palm off the grip rolled ${roll}°`).toBeLessThan(0.01)
+        const wanted = turned.clone().premultiply(about)
+        expect(handGroup(after, side).getWorldQuaternion(new THREE.Quaternion()).angleTo(wanted), `hand off the turn rolled ${roll}°`).toBeLessThan((5 * Math.PI) / 180)
+      }
+    })
+  }
 })
