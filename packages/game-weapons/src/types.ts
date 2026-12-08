@@ -196,6 +196,12 @@ export interface WeaponDimensions {
   readonly barrelMass?: number
 }
 
+/** A bow's draw weight: the most force (N) on the string through the draw, and the share of it the cams of a compound bow take off at full draw (0 for a recurve, a longbow or a slingshot). */
+export interface BowDraw {
+  readonly peakN: number
+  readonly letOff: number
+}
+
 /** What using the item does. Firearms produce ballistic shots; the rest produce one `Use` of their kind. */
 export type WeaponAction =
   | {
@@ -283,6 +289,8 @@ export interface WeaponDef {
   mass: number
   tags?: string[]
   dimensions?: WeaponDimensions
+  /** A bow's draw: what the arm holding the string back works against (`bowHoldingN`). */
+  bowDraw?: BowDraw
   /** Maker of a real-world model, e.g. `Glock`. */
   maker?: string
   /** The generic weapon whose handling numbers (spread, bloom, range, recoil) this model uses. */

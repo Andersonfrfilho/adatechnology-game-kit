@@ -79,7 +79,7 @@ import { createPieceLift, heaviestMaterialOf, liveMassOf, specMassOf } from './p
 import { createHeldHands, holsterEventOf } from './held-hands'
 import { createOffHand, CUTLERY_CLIP, heldWith } from './held-items'
 import { createWeaponThrow, throwImpulse } from './weapon-throw'
-import { chargedBowShots, chargedThrowSpeed, createChargeHold } from './charge-hold'
+import { chargedThrowSpeed, createChargeHold } from './charge-hold'
 import { createThrownBlades } from './thrown-blades'
 import { hostTool } from './host-tool'
 import { slamHitOf } from './slam-hit'
@@ -538,8 +538,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   // ---------------------------------------------------------------------------------------------------------------------------------------
   let useHeld = false
   let useFirst = false
-  const charge = createChargeHold() // G or the right button held winds up a throw, the left one held draws a bow (`charge-hold.ts`)
-  let loosed: number | undefined // the seconds the bow being loosed was drawn
+  const charge = createChargeHold({ turn: (pitch, yaw) => player.turnBy(pitch, yaw) }) // G or the right button held winds up a throw, the left one held draws a bow, a long hold tires the arm (`charge-hold.ts`)
   /** What modules ask the walking player to stay out of (`ModuleHost.addBlocker`). */
   const blockers = new Set<(x: number, z: number, radius: number) => boolean>()
   const moduleBlockers = new Set<(x: number, z: number, radius: number) => boolean>() // the modules' ones (a house's walls): a carried thing stays out of them too
@@ -610,8 +609,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         useFirst = true
       },
       primaryUp: () => {
-        loosed = charge.end('bow', simTime)
-        if (loosed !== undefined) return void (useTool(0, false), (loosed = undefined))
+        if (charge.loose(simTime, () => useTool(0, false))) return
         useHeld = false
         releaseTrigger()
       },
@@ -2599,7 +2597,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
 
   const applyUses = (res: TriggerResult, dt: number, hand: ToolHand = 'R'): void => {
     const id = toolOf(hand)?.id ?? toolId
-    if (res.shots.length) fireShots(loosed === undefined ? res.shots : chargedBowShots(res.shots, loosed), res.recoil, id, hand)
+    if (res.shots.length) fireShots(charge.bowShots(res.shots), res.recoil, id, hand)
     for (const u of res.uses) {
       switch (u.kind) {
         case 'melee':
@@ -3885,6 +3883,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (!seating.seat) climbing.update(dt)
     seatKey.update()
     player.update(dt)
+    charge.step(isPaused ? 0 : dt, tool.def.bowDraw)
     push.step(isPaused ? 0 : dt)
     shoves.step(isPaused ? 0 : dt)
     doors.step(isPaused ? 0 : dt)

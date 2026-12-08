@@ -128,4 +128,29 @@ describe('hold to charge', () => {
     expect(snap.energyAt(10)).toBeCloseTo(8, 9)
     expect(snap.speed).toBeCloseTo(90 * Math.sqrt(0.1), 9)
   })
+
+  it('a bow held drawn too long tires the arm: the view sways after the steady seconds, the draw creeps and the arrow carries less', () => {
+    const shot = { origin: [0, 0, 0], direction: [0, 0, -1], energy: 100, caliber: 9, caliberId: 'arrow', speed: 90, energyAt: () => 80, pellet: 0, weapon: 'recurve_bow' } as Parameters<typeof chargedBowShots>[0][number]
+    const draw = { peakN: 178, letOff: 0 }
+    const run = (seconds: number): { energy: number; turned: number; firstSecond: number } => {
+      let turned = 0
+      let firstSecond = 0
+      let energy = 0
+      const charge = createChargeHold({ turn: (pitch, yaw) => void (turned += Math.hypot(pitch, yaw)), seed: 4 })
+      charge.begin('bow', 0)
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        charge.step(1 / 60, draw)
+        if (t < 1) firstSecond = turned
+      }
+      charge.loose(seconds, () => void (energy = charge.bowShots([shot])[0]!.energy))
+      return { energy, turned, firstSecond }
+    }
+    const steady = run(2)
+    expect(steady.firstSecond).toBe(0)
+    expect(steady.energy).toBeCloseTo(100, 6)
+    const long = run(20)
+    expect(long.turned).toBeGreaterThan(0.01)
+    expect(long.energy).toBeLessThan(80)
+    expect(createChargeHold().bowShots([shot])[0]!.energy, 'no bow being loosed: the shot as it is').toBe(100)
+  })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { BLADE_BITE, BOW_CHARGE, MELEE_GRIPS, THROW_CHARGE, bowShotOf, chargeShareOf, throwSpeedOf, thrownBladeBites } from '../src'
+import { BLADE_BITE, BOW_CHARGE, MELEE_GRIPS, THROW_CHARGE, WEAPONS, bowHoldingN, bowShotOf, chargeShareOf, throwSpeedOf, thrownBladeBites } from '../src'
 
 describe('hold to charge (owner, 2026-12-08): the longer it is held, the stronger, up to a cap', () => {
   const times = [0, 0.1, 0.2, 0.4, 0.6, 0.8, 0.9, 1, 1.5, 3]
@@ -27,6 +27,22 @@ describe('hold to charge (owner, 2026-12-08): the longer it is held, the stronge
     expect(bowShotOf(10).speed).toBe(1)
     expect(bowShotOf(0).energy).toBeCloseTo(BOW_CHARGE.flickShare, 9)
     expect(chargeShareOf(BOW_CHARGE.fullSeconds / 2, BOW_CHARGE)).toBeGreaterThan(BOW_CHARGE.flickShare)
+  })
+
+  it('a bow drawn with a tired arm that let the string creep forward loses the energy of the draw it gave back (a spring: the square of the draw)', () => {
+    expect(bowShotOf(10, BOW_CHARGE, 0.8).energy).toBeCloseTo(0.64, 9)
+    expect(bowShotOf(10, BOW_CHARGE, 0.8).speed).toBeCloseTo(0.8, 9)
+    expect(bowShotOf(10, BOW_CHARGE, 1).energy).toBe(1)
+  })
+
+  it('every bow carries its draw weight, and the arm holds what the cams do not let off', () => {
+    const bows = WEAPONS.filter((weapon) => weapon.category === 'bow')
+    expect(bows.length).toBeGreaterThan(0)
+    for (const bow of bows) expect(bow.bowDraw, bow.id).toBeDefined()
+    const byId = (id: string): number => bowHoldingN(WEAPONS.find((weapon) => weapon.id === id)?.bowDraw)
+    expect(byId('recurve_bow')).toBeCloseTo(178, 6)
+    expect(byId('bow_compound')).toBeLessThan(byId('recurve_bow') / 2)
+    expect(bowHoldingN(undefined)).toBe(0)
   })
 
   it('a thrown blade bites when its edge leads, the stuff is cut by a blade and it goes in deep enough; bounces off steel, off a flat landing and when it barely marks', () => {

@@ -505,6 +505,10 @@
       "range": 60
     },
     "mass": 1.8,
+    "bowDraw": {
+      "peakN": 267,
+      "letOff": 0.75
+    },
     "dimensions": {
       "length": 0.85,
       "barrel": 0.7,
