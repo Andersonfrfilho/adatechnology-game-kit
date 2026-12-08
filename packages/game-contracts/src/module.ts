@@ -478,6 +478,12 @@ export interface HostGesture {
   onAct(): void
   /** How the knob of a `turn` turns, world space (`KnobTurn`), asked as the gesture starts (the knob's way before it is worked): the hand turns with it. Absent, a quarter turn of the hand. */
   turn?(): KnobTurn | null
+  /** World point the other hand is braced on, flat, while this one works (the face an arrow is pulled out of); absent, the other hand keeps what it does. */
+  brace?(): Vec3
+  /** World point the hand carries what it took to once the act is done (the quiver); absent, the hand comes back to rest. */
+  carryTo?(): Vec3
+  /** The hand's pose (world space) from the act's start while it holds the thing, then null once it let go of it where it is kept or the gesture stopped: the thing goes with the hand. */
+  carry?(hand: HandPose | null): void
 }
 
 /** A leaf a module moves itself, for the host's hand (`ModuleHost.reachFor`). */

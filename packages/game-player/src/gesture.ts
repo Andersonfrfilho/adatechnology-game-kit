@@ -16,6 +16,8 @@ export type GesturePhase = 'reach' | 'act' | 'back'
 export interface GestureTiming {
   readonly reach: number
   readonly back: number
+  /** Seconds the hand takes back from the act of a gesture that carries what it took to where it is kept (`carryTo`), there and then to rest. */
+  readonly carry: number
   /** Seconds the act of each gesture takes. */
   readonly act: Readonly<Record<BodyGesture, number>>
 }
@@ -23,7 +25,8 @@ export interface GestureTiming {
 export const GESTURE_TIMING: GestureTiming = {
   reach: 0.32,
   back: 0.3,
-  act: { press: 0.22, turn: 0.4, flip: 0.2, strike: 0.35, pour: 0.7, put_in: 0.3, tip: 0.7, stow: 0.25, read: 1.2, pull: 0.45 },
+  carry: 0.7,
+  act: { press: 0.22, turn: 0.4, flip: 0.2, strike: 0.35, pour: 0.7, put_in: 0.3, tip: 0.7, stow: 0.25, read: 1.2, pull: 0.45, pick_up: 0.35, pull_out: 0.5 },
 }
 
 /** The gestures whose thing reacts as the act begins (the words of a paper are read while it is held up); the others react once the act is done. */
@@ -31,6 +34,8 @@ const ACTS_AT_START: ReadonlySet<BodyGesture> = new Set<BodyGesture>(['read'])
 
 /** How far a hand reaches from its shoulder, metres: a point farther than that is touched at the end of the arm, never with the arm stretched past it. */
 export const GESTURE_ARM_REACH = 0.62
+/** How much farther the hand gets down to a thing low down (`pick_up`, a `pull_out` out of the ground): crouched, the trunk leans forward over the knees and takes the shoulder down and out this far. */
+export const GESTURE_BEND_REACH = 0.4
 
 export interface GestureProgress {
   readonly phase: GesturePhase
@@ -48,10 +53,14 @@ export interface GestureTimeline {
   advance(dt: number): GestureProgress
 }
 
-export function createGestureTimeline(gesture: BodyGesture, timing: GestureTiming = GESTURE_TIMING): GestureTimeline {
+/** Share of the back phase of a gesture that carries (`carryTo`) the hand takes to get there: it lets go there and comes back to rest in the rest of it. */
+export const GESTURE_CARRY_SHARE = 0.6
+
+export function createGestureTimeline(gesture: BodyGesture, timing: GestureTiming = GESTURE_TIMING, carries = false): GestureTimeline {
   const reach = timing.reach
   const act = timing.act[gesture]
-  const duration = reach + act + timing.back
+  const back = carries ? timing.carry : timing.back
+  const duration = reach + act + back
   const actsAt = ACTS_AT_START.has(gesture) ? reach : reach + act
   let time = 0
   let fired = false
@@ -64,7 +73,7 @@ export function createGestureTimeline(gesture: BodyGesture, timing: GestureTimin
       if (acted) fired = true
       const phase: GesturePhase = time < reach ? 'reach' : time < reach + act ? 'act' : 'back'
       const start = phase === 'reach' ? 0 : phase === 'act' ? reach : reach + act
-      const length = phase === 'reach' ? reach : phase === 'act' ? act : timing.back
+      const length = phase === 'reach' ? reach : phase === 'act' ? act : back
       return { phase, progress: easeInOut((time - start) / Math.max(1e-6, length)), acted, done: time >= duration }
     },
   }
@@ -109,6 +118,8 @@ export interface GestureHandParams {
   readonly yaw: number
   /** The turn the knob makes as it is worked (`KnobTurn` of game-contracts, world space): the hand round it turns with it. Absent, a quarter about the way the hand came. */
   readonly turn?: KnobTurn | null
+  /** Where the hand carries what it took once the act is done (the quiver), world space; absent, it comes back to rest with nothing. */
+  readonly carryTo?: Vec3Tuple | null
 }
 
 export interface GestureHand {
@@ -154,6 +165,12 @@ const actPose = (gesture: BodyGesture, frame: Frame, k: number): Pose => {
     case 'pull':
       // the fingers closed on the pull bring it toward the body
       return { position: add(at, way, -0.02 - 0.15 * k), quaternion: q }
+    case 'pick_up':
+      // bent down to the ground, the hand flat over the thing, palm down, closes on it and lifts it a little
+      return { position: add(at, UP, 0.02 + 0.08 * k), quaternion: quaternionOfBasis(way, UP, cross(way, UP)) }
+    case 'pull_out':
+      // the fist round the shaft draws it straight back out of what holds it
+      return { position: add(at, way, -0.3 * k), quaternion: q }
     case 'put_in':
     case 'stow':
       return { position: [at[0], at[1], at[2]], quaternion: q }
@@ -175,6 +192,8 @@ const GRIP: Readonly<Record<BodyGesture, readonly [number, number]>> = {
   stow: [0.2, 0.95],
   read: [0.7, 0.7],
   pull: [0.9, 0.9],
+  pick_up: [0.3, 0.95],
+  pull_out: [0.95, 0.95],
 }
 const OPEN_HAND = 0.2
 
@@ -190,7 +209,8 @@ function frameOf(params: GestureHandParams): Frame {
   const side = cross(little, way)
   const toward: Vec3Tuple = [params.at[0] - shoulder[0], params.at[1] - shoulder[1], params.at[2] - shoulder[2]]
   const reach = Math.hypot(toward[0], toward[1], toward[2])
-  const at = reach > GESTURE_ARM_REACH ? add(shoulder, toward, GESTURE_ARM_REACH / reach) : params.at
+  const arm = GESTURE_ARM_REACH + (params.gesture === 'pick_up' || params.gesture === 'pull_out' ? GESTURE_BEND_REACH : 0)
+  const at = reach > arm ? add(shoulder, toward, arm / reach) : params.at
   return { at, way, side, q: quaternionOfBasis(way, side, little), turn: params.turn ?? null }
 }
 
@@ -202,9 +222,34 @@ export function gestureHandPose(params: GestureHandParams): GestureHand {
   const index = gesture === 'press' ? 0 : gesture === 'flip' ? 0.2 : 1
   if (phase === 'reach') return { pose: blendPoses(rest, actPose(gesture, frame, 0), progress), grip: OPEN_HAND + (gripIn - OPEN_HAND) * progress, index: 1 + (index - 1) * progress }
   if (phase === 'act') return { pose: actPose(gesture, frame, progress), grip: gripIn + (gripOut - gripIn) * progress, index }
+  // a thing taken is carried to where it is kept (the quiver), let go there, and the hand comes back to rest
+  const carryTo = params.carryTo
+  if (carryTo) {
+    const there: Pose = { position: carryTo, quaternion: rest.quaternion }
+    if (progress < GESTURE_CARRY_SHARE) return { pose: blendPoses(actPose(gesture, frame, 1), there, progress / GESTURE_CARRY_SHARE), grip: gripOut, index }
+    const home = (progress - GESTURE_CARRY_SHARE) / (1 - GESTURE_CARRY_SHARE)
+    return { pose: blendPoses(there, rest, home), grip: gripOut + (OPEN_HAND - gripOut) * home, index: index + (1 - index) * home }
+  }
   // a thing stowed goes down to the bag at the hip, closed in the hand, not back to the chest
   const stowed = gesture === 'stow'
   const home: Pose = stowed ? { position: add(rest.position, UP, -0.3), quaternion: rest.quaternion } : rest
   const grip = stowed ? gripOut : gripOut + (OPEN_HAND - gripOut) * progress
   return { pose: blendPoses(actPose(gesture, frame, 1), home, progress), grip, index: index + (1 - index) * progress }
+}
+
+/**
+ * The other hand braced flat on a face while one works (`pull_out`: the palm on the target round the arrow, fingers up), world space: the palm toward the face, seen from the shoulder.
+ */
+export function braceHandPose(params: { readonly shoulder: Vec3Tuple; readonly at: Vec3Tuple; readonly yaw: number }): Pose {
+  const { shoulder, at } = params
+  const flatX = at[0] - shoulder[0]
+  const flatZ = at[2] - shoulder[2]
+  const flat = Math.hypot(flatX, flatZ)
+  const way: Vec3Tuple = flat < 1e-4 ? [-Math.sin(params.yaw), 0, -Math.cos(params.yaw)] : [flatX / flat, 0, flatZ / flat]
+  const toward: Vec3Tuple = [at[0] - shoulder[0], at[1] - shoulder[1], at[2] - shoulder[2]]
+  const reach = Math.hypot(toward[0], toward[1], toward[2])
+  const point: Vec3Tuple = reach > GESTURE_ARM_REACH ? add(shoulder, toward, GESTURE_ARM_REACH / reach) : at
+  // the palm (-y of a HandPose) toward the face, the fingers (+x) up
+  const back: Vec3Tuple = [-way[0], 0, -way[2]]
+  return { position: add(point, way, -0.02), quaternion: quaternionOfBasis(UP, back, cross(UP, back)) }
 }

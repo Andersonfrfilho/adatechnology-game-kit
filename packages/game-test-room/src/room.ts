@@ -130,7 +130,7 @@ import { ammoText, numberFormat } from './hud-format'
 import { vehicleLeafKey } from './vehicle-leaf-key'
 import { weaponMenuGroups } from './tool-menu-groups'
 import type { BurningStain, Entry, FireZone } from './room-entry'
-import { FIXED_DT, TOOL_MENU_KEY_LABELS, MASS_SYNC_KG, WATER_DENSITY_KG_M3, NO_STATE_PIECE_KG, LITERS_PER_CUBIC_METRE, HOLDER_EDGE, HOLDER_TOP_DROP, LEFT_HAND_KEY, OFF_HAND_SEED, DEFAULT_PARTICLE_LIMIT, BATCH_MIN_MESHES, UNBATCHED_OWNERS, SHOT_REACH, LOAD_EVERY, RESTING_GAP, PLAYER_FOOTPRINT, RESTING_SPEED, GRAVITY_EARTH, SHOVE_SPEED, METRICS_INTERVAL_S, MAX_STRIDE_SPEED } from './room-constants'
+import { FIXED_DT, TOOL_MENU_KEY_LABELS, MASS_SYNC_KG, WATER_DENSITY_KG_M3, NO_STATE_PIECE_KG, LITERS_PER_CUBIC_METRE, HOLDER_EDGE, HOLDER_TOP_DROP, LEFT_HAND_KEY, OFF_HAND_SEED, DEFAULT_PARTICLE_LIMIT, BATCH_MIN_MESHES, UNBATCHED_OWNERS, SHOT_REACH, LOAD_EVERY, RESTING_GAP, PLAYER_FOOTPRINT, RESTING_SPEED, GRAVITY_EARTH, SHOVE_SPEED, METRICS_INTERVAL_S, MAX_STRIDE_SPEED, MARK_EVENTS } from './room-constants'
 import type { AnimationInfo, ItemSize, ModuleReport, RoomMetricId, ScenarioContext, ScenarioReport, SpawnedObject, TestRoom, TestRoomItem, TestRoomOptions, TestRoomScenario, UseStatus } from './types'
 
 type Vars = Record<string, string | number>
@@ -142,9 +142,6 @@ const dist3 = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1],
  * Create the test room. See `TestRoomOptions`. The room owns a renderer, scene and camera unless you pass them; with your own renderer you call
  * `room.update(dt)` every frame and render yourself.
  */
-/** The destruction events that already play the impact of a blow (a mark, a break): a blow without any of them plays its contact sound itself. */
-const MARK_EVENTS: ReadonlySet<string> = new Set(['dent', 'hole', 'crack', 'chip', 'stage', 'fracture'])
-
 export function createTestRoom(options: TestRoomOptions): TestRoom {
   const THREE = options.THREE
   const locale = options.locale ?? 'en'
@@ -2111,7 +2108,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
 
   // an arrow strikes as a shot of what it meets there, with the energy it has left after its flight
-  const arrows = createArrowFlights({ THREE, scene, projectileModel: options.projectileModel, dragOf: (caliberId) => arsenal.calibers.get(caliberId)?.dragPer100m, probe: (origin, direction, max) => withoutHeld(() => world.raycast(origin, direction, max)), events: (listener) => world.on('*', listener), groundAt, ground: kit.ground.view.group, strike: (s, strike) => {
+  // what is left of it is the physics of the blow with the stuff it met; whole ones are taken back into the quiver, and the bow or crossbow of that calibre gets the round back
+  const arrows = createArrowFlights({ THREE, scene, projectileModel: options.projectileModel, arrowPieces: options.arrowPieces, dragOf: (caliberId) => arsenal.calibers.get(caliberId)?.dragPer100m, probe: (origin, direction, max) => withoutHeld(() => world.raycast(origin, direction, max)), events: (listener) => world.on('*', listener), groundAt, ground: kit.ground.view.group,
+    materialAt: (object, part, at) => world.materials.get((object && part && object !== GROUND_ID ? world.part(object, part)?.material : undefined) ?? terrain.columnAt(at[0], at[2]).material), softReference: world.materials.get('wood_hard'), rootOf: (object) => entryOf(object)?.so.root, quiverAt: () => bodySlotPose(avatar?.slot?.('quiver'))?.position ?? null,
+    gesture: (gesture) => (avatar?.shoulder ? handWork.hostGesture(gesture) : (gesture.onAct(), true)), recovered: (caliberId, kind) => { const state = kind === 'arrow' ? [tool, offTool].find((one) => one?.caliber?.id === caliberId) : undefined; if (state) state.reserve += 1 }, strike: (s, strike) => {
     const pushes = new Map<string, { impulse: Vec3; point: Vec3 }>()
     const energy = s.energyAt(strike.travelled)
     const r0 = withoutHeld(() => landShot({ ...s, origin: strike.from, direction: strike.direction }, world.shoot(strike.from, strike.direction, energy, s.caliber, 'player', shotExtras(s, strike.travelled)), pushes))
@@ -3539,7 +3539,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         if (pushByKey) {
           pushByKey = false
           push.end()
-        } else if (!aimedActions.pressE(Boolean(heldPiece))) grab()
+        } else if (!(aim(), arrows.takeAimed([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], GRAB_REACH)) && !aimedActions.pressE(Boolean(heldPiece))) grab()
         break
       case 'KeyG':
         if (!e.repeat) charge.begin('throw', simTime)

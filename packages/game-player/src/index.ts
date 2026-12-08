@@ -52,7 +52,7 @@ export type { LadderClimb, LadderClimbParams, LadderClimbPhase, LadderClimbRules
 export type { VehicleBoarding, VehicleBoardingEvent, VehicleBoardingPhase, VehicleBoardingPorts, VehicleBoardingRules, VehicleHandleReach } from './vehicle-boarding'
 export { createDrivingHands, DRIVING_HANDS_DEFAULTS } from './driving-hands'
 export type { DrivingHand, DrivingHands, DrivingHandsRules } from './driving-hands'
-export { GESTURE_ARM_REACH, GESTURE_TIMING, createGestureTimeline, freeHandOf, gestureHandOf, gestureHandPose } from './gesture'
+export { GESTURE_ARM_REACH, GESTURE_BEND_REACH, GESTURE_CARRY_SHARE, GESTURE_TIMING, braceHandPose, createGestureTimeline, freeHandOf, gestureHandOf, gestureHandPose } from './gesture'
 export { isHeldAsBar, staffTargets, supportDistanceOf, supportHandOf } from './staff-hold'
 export type { StaffParams } from './staff-hold'
 export { createGestureHands } from './gesture-hands'

@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest'
+import type { HandPose, HandTargets, Vec3 } from '@adatechnology/game-contracts'
+
+import { createGestureHands } from '../src/gesture-hands'
+
+// Taking an arrow back (CLAUDE.md §18, owner 2026-12-08): off the ground the body bends down and the hand closes on it (`pick_up`); out of a target the other hand braces on the
+// target and the working one draws it out (`pull_out`). Either way the hand carries it to where it is kept (the quiver) and lets go there, then comes back to rest.
+
+const REST = { position: [0.2, 1.1, -0.3] as [number, number, number], quaternion: [0, 0, 0, 1] as [number, number, number, number] }
+const QUIVER: Vec3 = [0.3, 0.95, 0.12]
+
+function setup(holding = { R: false, L: false }) {
+  const stoops: boolean[] = []
+  // crouched, the shoulder sinks as the eye does (the room's CROUCH_DROP)
+  const shoulderY = (): number => (stoops.at(-1) ? 0.9 : 1.45)
+  const hands = createGestureHands({
+    shoulder: (hand) => [hand === 'R' ? 0.2 : -0.2, shoulderY(), 0],
+    restOf: () => REST,
+    holding: () => holding,
+    yaw: () => 0,
+    body: { at: () => [0, 0], moveBy: () => undefined, face: () => undefined, stoop: (on) => void stoops.push(on) },
+  })
+  return { hands, stoops }
+}
+
+const distance = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!)
+
+describe('the hand takes an arrow back to the quiver', () => {
+  it('pick_up: the body stoops for one on the ground, the hand closes on it, carries it to the quiver and lets go there', () => {
+    const { hands, stoops } = setup()
+    const arrow: Vec3 = [0.1, 0.02, -0.5]
+    const carried: (HandPose | null)[] = []
+    let acted = 0
+    expect(hands.start({ gesture: 'pick_up', at: () => arrow, onAct: () => void acted++, carryTo: () => QUIVER, carry: (hand) => void carried.push(hand) }).ok).toBe(true)
+    expect(stoops[0], 'it bends down for it').toBe(true)
+    let nearest = Infinity
+    let grip = 0
+    for (let k = 0; k < 240 && hands.busy; k++) {
+      hands.step(1 / 60)
+      const targets = hands.targets(null)
+      const r = targets?.R?.position
+      if (r) nearest = Math.min(nearest, distance(r, arrow))
+      grip = Math.max(grip, targets?.grip ?? 0)
+    }
+    expect(acted).toBe(1)
+    expect(nearest, 'the hand gets down to it').toBeLessThan(0.1)
+    expect(grip, 'the fingers close on it').toBeGreaterThan(0.9)
+    expect(stoops.at(-1), 'it stands up again').toBe(false)
+    const held = carried.filter((pose): pose is HandPose => pose !== null)
+    expect(held.length).toBeGreaterThan(10)
+    expect(carried.at(-1), 'let go once, at the end of the carry').toBeNull()
+    expect(carried.filter((pose) => pose === null).length).toBe(1)
+    expect(distance(held.at(-1)!.position, QUIVER), 'let go at the quiver').toBeLessThan(0.08)
+  })
+
+  it('pull_out: the other hand is braced on the target round the arrow while the working one draws it straight out', () => {
+    const { hands, stoops } = setup({ R: true, L: false })
+    const shaft: Vec3 = [0, 1.3, -0.55]
+    const face: Vec3 = [0.12, 1.3, -0.6]
+    const bow: HandTargets = { R: { position: [0.2, 1.3, -0.4], quaternion: [0, 0, 0, 1] }, grip: 1 }
+    const carried: (HandPose | null)[] = []
+    hands.start({ gesture: 'pull_out', at: () => shaft, onAct: () => undefined, brace: () => face, carryTo: () => QUIVER, carry: (hand) => void carried.push(hand) })
+    expect(hands.hand, 'the free hand pulls').toBe('L')
+    expect(stoops.length, 'a target at chest height: no bending').toBe(0)
+    let braced = Infinity
+    let drawn = 0
+    for (let k = 0; k < 240 && hands.busy; k++) {
+      hands.step(1 / 60)
+      const targets = hands.targets(bow)
+      if (targets?.R) braced = Math.min(braced, distance(targets.R.position, face))
+      const pulling = carried.at(-1)
+      if (pulling) drawn = Math.max(drawn, shaft[2] < pulling.position[2] ? pulling.position[2] - shaft[2] : 0)
+    }
+    expect(braced, 'the bow hand is on the target').toBeLessThan(0.05)
+    expect(drawn, 'drawn back toward the body').toBeGreaterThan(0.2)
+    expect(carried.at(-1)).toBeNull()
+  })
+
+  it('a gesture stopped while the hand holds the arrow lets it go', () => {
+    const { hands } = setup()
+    const carried: (HandPose | null)[] = []
+    hands.start({ gesture: 'pick_up', at: () => [0.1, 0.02, -0.5], onAct: () => undefined, carryTo: () => QUIVER, carry: (hand) => void carried.push(hand) })
+    for (let k = 0; k < 40; k++) hands.step(1 / 60)
+    expect(carried.length).toBeGreaterThan(0)
+    hands.cancel()
+    expect(carried.at(-1)).toBeNull()
+  })
+})
