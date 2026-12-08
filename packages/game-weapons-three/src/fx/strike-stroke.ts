@@ -1,59 +1,59 @@
 /**
- * The stroke of a melee blow (specs/golpe-na-mira-design.md §2.4): a rigid swing about the pivot (the working shoulder, or the middle of both for a tool in both hands) in a frame
- * anchored at the decided impact point. At the impact the striking part is on the point, the tool lies along the radius from the pivot (turned by the tilt a near blow needs) and
- * its edge (+z of the model) faces the sweep; before it the tool is turned back by the swing angle (`windUpTurn`, the tool's whole turn) and the grip by that less the wrist lag
- * (the share the wrist gives, `wristLag`) on the circle the body's trial accepted; the lag is gone by the impact with no speed, so the striking part's velocity at the impact
- * is the swing's own: the edge leads by construction. A thrust drives the striking part straight along the aim. No eased offset is added anywhere; nothing is allocated after `createStrikeStroke`.
+ * The stroke of a melee blow drawn from its hands' path (specs/golpe-na-mira-design.md §2.4 rev. 3): the table `solveHandPath` (game-weapons) solved in the chest's frame is
+ * read at the blow's time and carried by the chest as it is then, `chest · local(table(u))`, so the trunk's turn moves the hands and the arms' reach, fixed in that frame, bounds
+ * them. Through the strike the hands turn about the arc's axis (fastest at the impact) and the wrist uncocks the tool (gone at the impact with no speed); a thrust drives the grip
+ * along the aim. The edge is laid along the striking part's velocity at the impact, computed from the schedule and the trunk's motion there: it leads by construction. Windup and
+ * recovery run on the table's own samples from and back to the hold's rest. Nothing is allocated after `createStrikeStroke`.
  */
 import type * as THREE_NS from 'three'
+import type { BlowPhases } from '@adatechnology/game-contracts'
+import { handPathSectionStart, HAND_PATH_SAMPLES } from '@adatechnology/game-weapons'
+import type { HandPath, HandPathInput, HandPathSample, HandPathSection } from '@adatechnology/game-weapons'
 
 type V3 = THREE_NS.Vector3
+type Q = THREE_NS.Quaternion
 
-/** What the stroke is built from, all in the world but `strikeLocal` and `gripLocal` (the model's striking point and working grip, in its own space). */
-export interface StrikeAim {
-  readonly pivot: V3
-  readonly point: V3
-  /** The aim's direction (a thrust drives along it). */
-  readonly aim: V3
-  /** The way the weapon sweeps across the target (`sweepInto`); made square to the radius here. */
-  readonly sweep: V3
-  readonly path: 'arc' | 'thrust'
-  /** Radians the tool is turned up from the radius in the swing's plane (a near blow, §2.7). */
-  readonly tilt: number
-  /** An arc: radians at the strike's start. A thrust: metres drawn back. */
-  readonly windUp: number
-  /** The same after the impact. */
-  readonly follow: number
-  /** Radians of the swing at the strike's start the grip does not sweep about the pivot (the wrist's share of the tool's turn, `StrokeShape.wristLag`). */
-  readonly wristLag: number
-  readonly strikeLocal: V3
-  readonly gripLocal: V3
-  /** How the tool's frame (x along it toward what strikes, z its edge) sits in the model (default: the model's own axes); the poses are the model's. */
-  readonly toolBasis?: THREE_NS.Quaternion
-  /**
-   * The turn (world) the working arm gives the tool at the impact beyond the stroke's own: what its wrist and forearm make of the asked orientation (the body's trial). The tool
-   * takes it about the striking point, which stays on `point`, and the swing's axis is then laid so the turned edge leads: across the radius and the edge.
-   */
-  readonly armTurn?: THREE_NS.Quaternion
+/** A pose of the chest (world, or any frame the stroke is carried in). */
+export interface ChestPose {
+  readonly position: V3
+  readonly quaternion: Q
 }
 
-/** A tool pose: where its working grip is and how the model is turned, in the world. */
-export interface ToolPose {
+/** A tool pose: where its working grip is, where the support hand holds it, and how the model is turned. */
+export interface StrokePose {
   readonly grip: V3
-  readonly quaternion: THREE_NS.Quaternion
+  readonly support: V3
+  readonly quaternion: Q
+}
+
+/** What a stroke is built from: the solved table, the blow's timing, the model's own measures, the chest at the impact and just before it. */
+export interface StrokeBuild {
+  readonly input: HandPathInput
+  readonly path: HandPath
+  readonly phases: BlowPhases
+  /** The blow's whole length, seconds. */
+  readonly duration: number
+  /** In the model's own space: the striking point, the working grip and the way the edge faces. */
+  readonly strikeLocal: V3
+  readonly gripLocal: V3
+  readonly edgeLocal: V3
+  /** The chest at the impact and `before` seconds earlier (the body's trials): the trunk's share of the striking part's velocity. */
+  readonly impactChest: ChestPose
+  readonly beforeImpactChest: ChestPose
+  readonly before: number
+  /** The model's turn at rest in the chest's frame (the hold's pose as the blow starts); absent, the windup keeps the stroke's start turn. */
+  readonly rest?: Q | null
 }
 
 export interface StrikeStroke {
-  /** Freezes (or, through the windup, follows) the frame of the stroke. */
-  aimAt(aim: StrikeAim): void
-  /** The tool's pose at swing angle `theta` (an arc: radians, > 0 before the impact, 0 at it, < 0 after; a thrust: metres drawn back) into `out`. */
-  at<T extends ToolPose>(theta: number, out: T): T
-}
-
-/** The swing angle through a window of the blow: `strike` from the strike's start (`share` 0, at rest) to the impact (1, fastest), `follow` from the impact to the recovery. */
-export const swingAngle = (windUp: number, follow: number, window: 'strike' | 'follow', share: number): number => {
-  const k = Math.max(0, Math.min(1, share))
-  return window === 'strike' ? windUp * (1 - k * k) : -follow * (1 - (1 - k) * (1 - k))
+  /** Builds the stroke once per blow: the impact's turn (edge along the impact's velocity) and the windup's ends. */
+  build(build: StrokeBuild): void
+  /** The pose at `time` seconds into the blow in the chest's frame, into `out`. */
+  localAt<T extends StrokePose>(time: number, out: T): T
+  /** The pose at `time` carried by `chest` as it is then (world), into `out`. */
+  at<T extends StrokePose>(time: number, chest: ChestPose, out: T): T
+  /** The striking part's velocity at the impact the edge was laid along, chest-local (m/s). */
+  readonly impactVelocity: V3
 }
 
 /**
@@ -70,64 +70,183 @@ export const sweepInto = (share: { readonly right: number; readonly up: number }
   return out.set(rx * right + ux * share.up, uy * share.up, rz * right + uz * share.up).normalize()
 }
 
-export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
-  const frame = {
-    path: 'arc' as 'arc' | 'thrust',
-    pivot: new THREE.Vector3(),
-    axis: new THREE.Vector3(),
-    gripAtImpact: new THREE.Vector3(),
-    toolAtImpact: new THREE.Quaternion(),
-    aim: new THREE.Vector3(),
-    windUp: 0,
-    wristLag: 0,
+/** What of a sample is interpolated: its radius, cock, slide, offset, or a coordinate of its grip. */
+const FIELD = { radius: 0, cock: 1, slide: 2, offset: 3, gripX: 4, gripY: 5, gripZ: 6 } as const
+type Field = (typeof FIELD)[keyof typeof FIELD]
+
+const valueOf = (sample: Readonly<HandPathSample>, field: Field): number => {
+  switch (field) {
+    case FIELD.radius: return sample.radius
+    case FIELD.cock: return sample.cock
+    case FIELD.slide: return sample.slide
+    case FIELD.offset: return sample.offset
+    case FIELD.gripX: return sample.grip[0]
+    case FIELD.gripY: return sample.grip[1]
+    default: return sample.grip[2]
   }
-  const v = { radial: new THREE.Vector3(), across: new THREE.Vector3(), along: new THREE.Vector3(), up: new THREE.Vector3(), lever: new THREE.Vector3() }
+}
+
+/** The slope at knot `k` of a section's samples (Fritsch–Butland: a monotone cubic never overshoots its samples). */
+const slopeAt = (samples: readonly HandPathSample[], start: number, count: number, k: number, field: Field): number => {
+  const here = valueOf(samples[start + k]!, field)
+  const left = k > 0 ? (here - valueOf(samples[start + k - 1]!, field)) * count : Number.NaN
+  const right = k < count ? (valueOf(samples[start + k + 1]!, field) - here) * count : Number.NaN
+  if (Number.isNaN(left)) return right
+  if (Number.isNaN(right)) return left
+  if (left * right <= 0) return 0
+  return (2 * left * right) / (left + right)
+}
+
+/** A section's `field` at `share` of it, on the monotone cubic through its samples. */
+const interpolate = (samples: readonly HandPathSample[], section: HandPathSection, share: number, field: Field): number => {
+  const count = HAND_PATH_SAMPLES[section]
+  const start = handPathSectionStart(section)
+  const at = Math.max(0, Math.min(1, share)) * count
+  const k = Math.min(count - 1, Math.floor(at))
+  const t = at - k
+  const h = 1 / count
+  const t2 = t * t
+  const t3 = t2 * t
+  return (2 * t3 - 3 * t2 + 1) * valueOf(samples[start + k]!, field) + (t3 - 2 * t2 + t) * h * slopeAt(samples, start, count, k, field)
+    + (-2 * t3 + 3 * t2) * valueOf(samples[start + k + 1]!, field) + (t3 - t2) * h * slopeAt(samples, start, count, k + 1, field)
+}
+
+const smooth = (k: number): number => {
+  const c = Math.max(0, Math.min(1, k))
+  return c * c * (3 - 2 * c)
+}
+
+export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
+  const built = {
+    ready: false, thrust: false, strike: 0, impact: 0, recover: 0, duration: 0, handsTurn: 0, followTurn: 0, input: null as HandPathInput | null, path: null as HandPath | null,
+    hasRest: false,
+  }
+  const local = {
+    centre: new THREE.Vector3(), axis: new THREE.Vector3(), radial: new THREE.Vector3(), aim: new THREE.Vector3(), impactGrip: new THREE.Vector3(), impactTool: new THREE.Vector3(),
+    alongModel: new THREE.Vector3(), restTool: new THREE.Vector3(), startTool: new THREE.Vector3(), followTool: new THREE.Vector3(),
+  }
+  const turn = { impact: new THREE.Quaternion(), rest: new THREE.Quaternion(), start: new THREE.Quaternion(), end: new THREE.Quaternion(), swing: new THREE.Quaternion(), part: new THREE.Quaternion() }
+  const v = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), point: new THREE.Vector3(), edge: new THREE.Vector3(), up: new THREE.Vector3() }
+  const impactVelocity = new THREE.Vector3()
   const basis = new THREE.Matrix4()
-  const turn = new THREE.Quaternion()
+  const modelTurn = new THREE.Quaternion()
+  const scratch = { grip: new THREE.Vector3(), support: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+
+  /** The arc's (or thrust's) grip and turn at a share of the strike or follow-through, chest-local. */
+  const strokeInto = (section: 'strike' | 'follow', share: number, out: StrokePose): void => {
+    const path = built.path!
+    const samples = path.samples
+    const hands = section === 'strike' ? built.handsTurn * (1 - share * share) : -built.followTurn * (1 - (1 - share) * (1 - share))
+    const cock = interpolate(samples, section, share, FIELD.cock)
+    if (built.thrust) {
+      out.grip.copy(local.impactGrip).addScaledVector(local.aim, -interpolate(samples, section, share, FIELD.radius))
+      out.quaternion.copy(turn.impact)
+    } else {
+      v.a.copy(local.radial).applyAxisAngle(local.axis, hands)
+      out.grip.copy(local.centre).addScaledVector(v.a, interpolate(samples, section, share, FIELD.radius)).addScaledVector(local.axis, interpolate(samples, section, share, FIELD.offset))
+      out.quaternion.copy(turn.impact).premultiply(turn.swing.setFromAxisAngle(local.axis, hands + cock))
+    }
+    supportOf(out, interpolate(samples, section, share, FIELD.slide))
+  }
+  /** A windup or recovery: the grip on the table's samples, the model turning between the section's ends. */
+  const betweenInto = (section: 'windup' | 'recover', share: number, out: StrokePose): void => {
+    const samples = built.path!.samples
+    out.grip.set(interpolate(samples, section, share, FIELD.gripX), interpolate(samples, section, share, FIELD.gripY), interpolate(samples, section, share, FIELD.gripZ))
+    out.quaternion.slerpQuaternions(section === 'windup' ? turn.rest : turn.end, section === 'windup' ? turn.start : turn.rest, share)
+    // the tool's length on the great circle the table's samples were solved on (the support's place on the haft is theirs): the turn about it is the slerp's
+    const from = section === 'windup' ? local.restTool : local.followTool
+    const to = section === 'windup' ? local.startTool : local.restTool
+    turn.part.identity().slerp(turn.swing.setFromUnitVectors(from, to), share)
+    v.a.copy(from).applyQuaternion(turn.part)
+    v.b.copy(local.alongModel).applyQuaternion(out.quaternion)
+    out.quaternion.premultiply(turn.swing.setFromUnitVectors(v.b, v.a))
+    supportOf(out, interpolate(samples, section, share, FIELD.slide))
+  }
+  const supportOf = (out: StrokePose, slide: number): void => {
+    v.b.copy(local.alongModel).applyQuaternion(out.quaternion)
+    out.support.copy(out.grip).addScaledVector(v.b, -slide)
+  }
+  /** The model's turn at the impact: its length along the tool's axis there, its edge along the striking part's velocity across that axis. */
+  const impactTurn = (build: StrokeBuild): void => {
+    const { input, path } = build
+    const strikeTime = Math.max(1e-6, build.phases.impact - build.phases.strike)
+    const length = local.alongModel.copy(build.strikeLocal).sub(build.gripLocal).length()
+    local.alongModel.normalize()
+    v.point.copy(local.impactGrip).addScaledVector(local.impactTool, length)
+    // the hands: the turn running down to the impact at its fastest (2·turn per strike), or the thrust's grip driving on along the aim
+    if (built.thrust) impactVelocity.copy(local.aim).multiplyScalar((2 * path.drawBack) / strikeTime)
+    else impactVelocity.copy(v.a.copy(v.point).sub(local.centre)).cross(local.axis).multiplyScalar((2 * path.handsTurn) / strikeTime)
+    // the trunk: the chest's motion just before the impact carries the striking part, read back in the chest's frame at the impact
+    v.b.copy(v.point).applyQuaternion(build.impactChest.quaternion).add(build.impactChest.position)
+    v.c.copy(v.point).applyQuaternion(build.beforeImpactChest.quaternion).add(build.beforeImpactChest.position)
+    v.b.sub(v.c).divideScalar(Math.max(1e-6, build.before)).applyQuaternion(modelTurn.copy(build.impactChest.quaternion).invert())
+    impactVelocity.add(v.b)
+    v.edge.copy(impactVelocity).addScaledVector(local.impactTool, -impactVelocity.dot(local.impactTool))
+    if (v.edge.lengthSq() < 1e-10 * Math.max(1e-12, impactVelocity.lengthSq())) edgeFallback(input)
+    v.edge.normalize()
+    v.up.crossVectors(v.edge, local.impactTool)
+    turn.impact.setFromRotationMatrix(basis.makeBasis(local.impactTool, v.up, v.edge))
+    // the model's own frame: its length (grip → striking point), its edge square to it
+    v.c.copy(build.edgeLocal).addScaledVector(local.alongModel, -build.edgeLocal.dot(local.alongModel))
+    if (v.c.lengthSq() < 1e-10) v.c.set(0, 0, 1).addScaledVector(local.alongModel, -local.alongModel.z)
+    v.c.normalize()
+    v.up.crossVectors(v.c, local.alongModel)
+    modelTurn.setFromRotationMatrix(basis.makeBasis(local.alongModel, v.up, v.c))
+    turn.impact.multiply(modelTurn.invert())
+  }
+  /** A velocity along the tool (a thrust): the edge stands up in the chest, or across the arc's axis when the tool is upright. */
+  const edgeFallback = (input: HandPathInput): void => {
+    v.edge.set(0, 1, 0).addScaledVector(local.impactTool, -local.impactTool.y)
+    if (v.edge.lengthSq() < 1e-8) v.edge.fromArray(input.axis).cross(local.impactTool)
+  }
+
+  const localAt = <T extends StrokePose>(time: number, out: T): T => {
+    if (!built.ready) return out
+    if (time < built.strike) betweenInto('windup', smooth(time / Math.max(1e-6, built.strike)), out)
+    else if (time < built.impact) strokeInto('strike', (time - built.strike) / Math.max(1e-6, built.impact - built.strike), out)
+    else if (time < built.recover) strokeInto('follow', (time - built.impact) / Math.max(1e-6, built.recover - built.impact), out)
+    else betweenInto('recover', smooth((time - built.recover) / Math.max(1e-6, built.duration - built.recover)), out)
+    return out
+  }
+
   return {
-    aimAt(aim) {
-      frame.path = aim.path
-      frame.pivot.copy(aim.pivot)
-      frame.aim.copy(aim.aim).normalize()
-      frame.windUp = aim.windUp
-      frame.wristLag = aim.wristLag
-      v.radial.copy(aim.point).sub(aim.pivot).normalize()
-      if (aim.path === 'thrust') {
-        v.along.copy(frame.aim)
-        // the edge up, or along the sweep when the aim is straight up or down
-        v.up.set(0, 1, 0).addScaledVector(v.along, -v.along.y)
-        if (v.up.lengthSq() < 1e-8) v.up.copy(aim.sweep).addScaledVector(v.along, -aim.sweep.dot(v.along))
-        v.across.copy(v.up).normalize()
-      } else {
-        v.across.copy(aim.sweep).addScaledVector(v.radial, -aim.sweep.dot(v.radial)).normalize()
-        // turning about across × radial by a positive angle carries the radius back against the sweep
-        frame.axis.crossVectors(v.across, v.radial).normalize()
-        v.along.copy(v.radial).applyAxisAngle(frame.axis, aim.tilt)
-        v.across.addScaledVector(v.along, -v.across.dot(v.along)).normalize()
-      }
-      v.up.crossVectors(v.across, v.along)
-      frame.toolAtImpact.setFromRotationMatrix(basis.makeBasis(v.along, v.up, v.across))
-      if (aim.toolBasis) frame.toolAtImpact.multiply(turn.copy(aim.toolBasis).invert())
-      if (aim.armTurn) {
-        frame.toolAtImpact.premultiply(aim.armTurn)
-        // the edge as the arm gives it, square to the radius: the swing about radius × edge moves the striking part along it
-        v.across.applyQuaternion(aim.armTurn)
-        v.up.crossVectors(v.across, v.radial)
-        if (aim.path === 'arc' && v.up.lengthSq() > 1e-8) frame.axis.copy(v.up).normalize()
-      }
-      v.lever.copy(aim.strikeLocal).sub(aim.gripLocal).applyQuaternion(frame.toolAtImpact)
-      frame.gripAtImpact.copy(aim.point).sub(v.lever)
+    impactVelocity,
+    build(build) {
+      const { input, path, phases } = build
+      built.input = input
+      built.path = path
+      built.thrust = input.path === 'thrust'
+      built.strike = phases.strike
+      built.impact = phases.impact
+      built.recover = phases.recover
+      built.duration = build.duration
+      built.handsTurn = path.handsTurn
+      built.followTurn = path.followTurn
+      local.centre.fromArray(input.centre)
+      local.axis.fromArray(input.axis).normalize()
+      local.radial.fromArray(path.radial)
+      local.aim.fromArray(input.aim).normalize()
+      local.impactGrip.fromArray(input.impact.grip)
+      local.impactTool.fromArray(input.impact.tool).normalize()
+      impactTurn(build)
+      built.ready = true
+      // the windup's ends: the rest, and the stroke's start as the table has it
+      strokeInto('strike', 0, scratch)
+      turn.start.copy(scratch.quaternion)
+      strokeInto('follow', 1, scratch)
+      turn.end.copy(scratch.quaternion)
+      turn.rest.copy(build.rest ?? turn.start)
+      // the tool's length at the windup's and the recovery's ends, as the table solved them
+      local.startTool.fromArray(path.samples[handPathSectionStart('strike')]!.tool)
+      local.followTool.fromArray(path.samples[handPathSectionStart('follow') + HAND_PATH_SAMPLES.follow]!.tool)
+      local.restTool.fromArray(input.rest ? input.rest.tool : path.samples[handPathSectionStart('strike')]!.tool).normalize()
     },
-    at(theta, out) {
-      if (frame.path === 'thrust') {
-        out.grip.copy(frame.gripAtImpact).addScaledVector(frame.aim, -theta)
-        out.quaternion.copy(frame.toolAtImpact)
-        return out
-      }
-      // the tool turns through the whole swing angle; the grip sweeps about the pivot all of it but the wrist lag, which the wrist gives back by the impact
-      const share = frame.windUp > 0 ? Math.max(0, theta) / frame.windUp : 0
-      out.grip.copy(frame.gripAtImpact).sub(frame.pivot).applyAxisAngle(frame.axis, theta - frame.wristLag * share * share).add(frame.pivot)
-      out.quaternion.copy(frame.toolAtImpact).premultiply(turn.setFromAxisAngle(frame.axis, theta))
+    localAt,
+    at(time, chest, out) {
+      localAt(time, out)
+      out.grip.applyQuaternion(chest.quaternion).add(chest.position)
+      out.support.applyQuaternion(chest.quaternion).add(chest.position)
+      out.quaternion.premultiply(chest.quaternion)
       return out
     },
   }

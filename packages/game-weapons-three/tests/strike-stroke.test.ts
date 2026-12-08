@@ -1,134 +1,170 @@
 /**
- * The stroke of a blow is a rigid swing (specs/golpe-na-mira-design.md §2.4): from the strike's start to the impact the grip turns about the pivot on a circle the body's trial
- * accepted at the impact, the striking part lands on the decided point exactly with the tool along the radius and its edge across the sweep, and its velocity there is the swing's
- * own (the edge leads, by construction, not by tuning). The wrist lag turns the tool back about the grip before the impact and is gone at it; a thrust drives the striking part
- * straight along the aim. The swing angle starts at rest and is fastest at the impact. Nothing is allocated per frame.
+ * The stroke of a blow is drawn from its hands' path (specs/golpe-na-mira-design.md §2.4 rev. 3, §11 R5): the table solved in the chest's frame, carried by the chest as it is at
+ * each moment. The striking part lands on the decided point; every sample's grips stay in the arms' shells (the synthetic body of the solver's own test); the edge is laid along
+ * the striking part's velocity at the impact, so it leads there, and over the strike's chord by at least a half for every family, blunt ones too; a thrust's point leads along
+ * the aim; the left hand's stroke is the mirror of the right's; nothing is allocated per frame.
  */
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 
-import { MELEE_FAMILIES, sweepOf } from '@adatechnology/game-weapons'
+import { createHandPath, handPathSectionStart, HAND_PATH_SAMPLES, sweepOf, solveHandPath } from '@adatechnology/game-weapons'
+import type { BlowPhases, Vec3 } from '@adatechnology/game-contracts'
+import type { HandPath, HandPathInput, HandPathSection } from '@adatechnology/game-weapons'
 
-import { createStrikeStroke, sweepInto, swingAngle } from '../src/fx/strike-stroke'
-import type { StrikeAim } from '../src/fx/strike-stroke'
+import { createStrikeStroke, sweepInto } from '../src/fx/strike-stroke'
+import type { ChestPose, StrikeStroke, StrokePose } from '../src/fx/strike-stroke'
+import { EXACT, LEFT, RIGHT, cases, fullReach, inputOf } from '../../game-weapons/tests/support/hand-path-body'
+import type { Case } from '../../game-weapons/tests/support/hand-path-body'
 
-const PIVOT = new THREE.Vector3(0.2, 1.4, 0)
-const POINT = new THREE.Vector3(0.1, 1.2, -0.85)
-const AIM = POINT.clone().sub(new THREE.Vector3(0, 1.6, 0)).normalize()
-const SWEEP = new THREE.Vector3(-0.7, -0.7, 0).normalize()
-const STRIKE_LOCAL = new THREE.Vector3(0.6, 0, 0.02)
+const PHASES: BlowPhases = { strike: 0.2, impact: 0.32, recover: 0.5 }
+const DURATION = 0.8
 const GRIP_LOCAL = new THREE.Vector3(0.08, 0, 0)
-const WIND_UP = 1.6
-const FOLLOW = 0.8
+const EDGE_LOCAL = new THREE.Vector3(0, 0, 1)
+/** The trunk turns about the arc's axis, through its centre, by the share of the stroke the synthetic body gives it (`TRUNK_SHARE` of the solver's test). */
+const CHORD_LEAD = 0.5
+const IMPACT_LEAD = 0.99
+const IMPACT_WITHIN = 0.001
+const STEP = 1e-5
 
-const aimOf = (over: Partial<StrikeAim> = {}): StrikeAim => ({
-  pivot: PIVOT, point: POINT, aim: AIM, sweep: SWEEP, path: 'arc', tilt: 0, windUp: WIND_UP, follow: FOLLOW, wristLag: 0, strikeLocal: STRIKE_LOCAL, gripLocal: GRIP_LOCAL, ...over,
+const poseOut = (): StrokePose => ({ grip: new THREE.Vector3(), support: new THREE.Vector3(), quaternion: new THREE.Quaternion() })
+const chestOut = (): { position: THREE.Vector3; quaternion: THREE.Quaternion } => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion() })
+
+interface Built {
+  readonly input: HandPathInput
+  readonly path: HandPath
+  readonly stroke: StrikeStroke
+  readonly strikeLocal: THREE.Vector3
+  /** The chest at `time`: turned about the arc's axis through its centre, wound back by the trunk's turn at the strike's start, square at the impact. */
+  readonly chestAt: (time: number) => ChestPose
+}
+
+const trunkAt = (input: HandPathInput, time: number): number => {
+  if (time < PHASES.strike) return input.turn.trunk
+  if (time < PHASES.impact) {
+    const share = (time - PHASES.strike) / (PHASES.impact - PHASES.strike)
+    return input.turn.trunk * (1 - share * share)
+  }
+  return 0
+}
+
+const build = (input: HandPathInput, strikeOffset = 0): Built => {
+  const path = solveHandPath(input, createHandPath())
+  const strikeLocal = new THREE.Vector3(GRIP_LOCAL.x + input.tool.length, 0, strikeOffset)
+  const axis = new THREE.Vector3().fromArray(input.axis)
+  const centre = new THREE.Vector3().fromArray(input.centre)
+  const chestAt = (time: number): ChestPose => {
+    const quaternion = new THREE.Quaternion().setFromAxisAngle(axis, trunkAt(input, time))
+    return { quaternion, position: centre.clone().sub(centre.clone().applyQuaternion(quaternion)) }
+  }
+  const stroke = createStrikeStroke(THREE)
+  const before = 1e-3
+  stroke.build({
+    input, path, phases: PHASES, duration: DURATION, strikeLocal, gripLocal: GRIP_LOCAL, edgeLocal: EDGE_LOCAL,
+    impactChest: chestAt(PHASES.impact), beforeImpactChest: chestAt(PHASES.impact - before), before,
+  })
+  return { input, path, stroke, strikeLocal, chestAt }
+}
+
+const headOf = (built: Built, pose: StrokePose): THREE.Vector3 => built.strikeLocal.clone().sub(GRIP_LOCAL).applyQuaternion(pose.quaternion).add(pose.grip)
+const worldHeadAt = (built: Built, time: number): THREE.Vector3 => headOf(built, built.stroke.at(time, built.chestAt(time), poseOut()))
+const edgeAt = (built: Built, time: number): THREE.Vector3 => EDGE_LOCAL.clone().applyQuaternion(built.stroke.at(time, built.chestAt(time), poseOut()).quaternion)
+
+/** The model's length axis at a pose (grip → striking point). */
+const alongOf = (built: Built, pose: StrokePose): THREE.Vector3 => built.strikeLocal.clone().sub(GRIP_LOCAL).normalize().applyQuaternion(pose.quaternion)
+
+/** The time of a sample of a section (the windup and the recovery are eased: their share is inverted here). */
+const timeOf = (section: HandPathSection, share: number): number => {
+  const unease = (eased: number): number => {
+    let low = 0
+    let high = 1
+    for (let i = 0; i < 60; i++) {
+      const middle = (low + high) / 2
+      if (middle * middle * (3 - 2 * middle) < eased) low = middle
+      else high = middle
+    }
+    return (low + high) / 2
+  }
+  if (section === 'windup') return unease(share) * PHASES.strike
+  if (section === 'strike') return PHASES.strike + share * (PHASES.impact - PHASES.strike)
+  if (section === 'follow') return PHASES.impact + share * (PHASES.recover - PHASES.impact)
+  return PHASES.recover + unease(share) * (DURATION - PHASES.recover)
+}
+
+const fullReachInput = (each: Case): HandPathInput => inputOf(each, fullReach(each, createHandPath()))
+
+const mirror = (a: readonly number[]): Vec3 => [-a[0]!, a[1]!, a[2]!]
+/** The left hand's blow: the right's reflected across the body's middle (the axis, a turn's, reflects and turns over). */
+const mirrored = (input: HandPathInput): HandPathInput => ({
+  ...input,
+  working: { ...LEFT },
+  support: input.support ? { ...RIGHT } : null,
+  impact: { grip: mirror(input.impact.grip), tool: mirror(input.impact.tool) },
+  centre: mirror(input.centre),
+  axis: [input.axis[0], -input.axis[1], -input.axis[2]],
+  aim: mirror(input.aim),
+  rest: input.rest ? { grip: mirror(input.rest.grip), tool: mirror(input.rest.tool) } : null,
 })
 
-/** Where the striking part is for a tool pose. */
-const headOf = (pose: { grip: THREE.Vector3; quaternion: THREE.Quaternion }): THREE.Vector3 =>
-  STRIKE_LOCAL.clone().sub(GRIP_LOCAL).applyQuaternion(pose.quaternion).add(pose.grip)
-
-const poseOut = () => ({ grip: new THREE.Vector3(), quaternion: new THREE.Quaternion() })
-
-describe('the stroke of a blow', () => {
-  it('lands the striking part on the decided point, the tool along the radius and its edge across the sweep', () => {
-    const stroke = createStrikeStroke(THREE)
-    stroke.aimAt(aimOf())
-    const pose = stroke.at(0, poseOut())
-    expect(headOf(pose).distanceTo(POINT)).toBeLessThan(1e-6)
-    const along = new THREE.Vector3(1, 0, 0).applyQuaternion(pose.quaternion)
-    expect(along.dot(POINT.clone().sub(PIVOT).normalize())).toBeGreaterThan(1 - 1e-6)
-    const edge = new THREE.Vector3(0, 0, 1).applyQuaternion(pose.quaternion)
-    const across = SWEEP.clone().addScaledVector(along, -SWEEP.dot(along)).normalize()
-    expect(edge.dot(across)).toBeGreaterThan(1 - 1e-6)
-  })
-
-  it('swings the grip on the circle the trial accepted: nothing stretches', () => {
-    const stroke = createStrikeStroke(THREE)
-    stroke.aimAt(aimOf({ wristLag: 1.2 }))
-    const radius = stroke.at(0, poseOut()).grip.distanceTo(PIVOT)
-    for (let theta = WIND_UP; theta >= -FOLLOW; theta -= 0.1) expect(stroke.at(theta, poseOut()).grip.distanceTo(PIVOT), `θ ${theta.toFixed(1)}`).toBeCloseTo(radius, 6)
-  })
-
-  it('the edge leads into the impact: the striking part moves along the edge', () => {
-    const stroke = createStrikeStroke(THREE)
-    stroke.aimAt(aimOf({ wristLag: 1.2 }))
-    const step = 1e-4
-    const before = headOf(stroke.at(step, poseOut()))
-    const after = headOf(stroke.at(-step, poseOut()))
-    const velocity = after.sub(before).normalize()
-    const edge = new THREE.Vector3(0, 0, 1).applyQuaternion(stroke.at(0, poseOut()).quaternion)
-    expect(velocity.dot(edge)).toBeGreaterThan(0.99)
-  })
-
-  it('the tool turns through the whole swing angle and the grip through all of it but the wrist lag (the contract measures both so: attack-strokes-measured)', () => {
-    const plain = createStrikeStroke(THREE)
-    plain.aimAt(aimOf())
-    const lagged = createStrikeStroke(THREE)
-    lagged.aimAt(aimOf({ wristLag: 1.2 }))
-    const atImpact = lagged.at(0, poseOut())
-    const start = { plain: plain.at(WIND_UP, poseOut()), lagged: lagged.at(WIND_UP, poseOut()) }
-    expect(start.lagged.quaternion.angleTo(atImpact.quaternion), 'the tool turned the swing angle').toBeCloseTo(WIND_UP, 5)
-    expect(start.lagged.quaternion.angleTo(start.plain.quaternion), 'as the tool with no lag').toBeLessThan(1e-6)
-    const swept = start.lagged.grip.clone().sub(PIVOT).angleTo(atImpact.grip.clone().sub(PIVOT))
-    expect(swept, 'the grip swept the swing angle less the lag').toBeCloseTo(WIND_UP - 1.2, 5)
-    expect(atImpact.quaternion.angleTo(plain.at(0, poseOut()).quaternion)).toBeLessThan(1e-6)
-  })
-
-  it('the edge leads the striking part over the whole strike, from its start to the impact (edge-forward measures that chord), for every arc of the families that cuts with an edge', () => {
-    for (const family of MELEE_FAMILIES) {
-      for (const attack of family.attacks) {
-        // a blunt head has no edge to lead with: at the impact it moves along the swing (the test above); its whole strike may sweep from behind the shoulder
-        if (attack.stroke.path !== 'arc' || attack.with !== 'edge') continue
-        // the grip at a grown arm's reach from the pivot, the striking part from a short blade's to a long haft's length beyond it
-        for (const lever of [0.12, 0.3, 0.6, 0.8]) {
-          const strike = new THREE.Vector3(GRIP_LOCAL.x + lever, 0, 0)
-          const stroke = createStrikeStroke(THREE)
-          stroke.aimAt(aimOf({ windUp: attack.stroke.windUpTurn, follow: attack.stroke.followTurn, wristLag: attack.stroke.wristLag, strikeLocal: strike }))
-          const head = (pose: { grip: THREE.Vector3; quaternion: THREE.Quaternion }): THREE.Vector3 => strike.clone().sub(GRIP_LOCAL).applyQuaternion(pose.quaternion).add(pose.grip)
-          const impact = stroke.at(0, poseOut())
-          const way = head(impact).sub(head(stroke.at(attack.stroke.windUpTurn, poseOut()))).normalize()
-          const edge = new THREE.Vector3(0, 0, 1).applyQuaternion(impact.quaternion)
-          expect(edge.dot(way), `${family.id}/${attack.id}, ${lever} m beyond the grip`).toBeGreaterThan(0.5)
+describe('the stroke of a blow, drawn from its hands\' path', () => {
+  for (const each of cases) {
+    it(`${each.name}: the striking part lands on the point, every sample's grips stay in their shells, the edge leads into the impact`, () => {
+      const input = fullReachInput(each)
+      const built = build(input)
+      const point = new THREE.Vector3().fromArray(input.impact.grip).addScaledVector(new THREE.Vector3().fromArray(input.impact.tool), input.tool.length)
+      expect(worldHeadAt(built, PHASES.impact).distanceTo(point), 'the striking part on the point').toBeLessThan(IMPACT_WITHIN)
+      const working = new THREE.Vector3().fromArray(input.working.joint)
+      const support = input.support ? new THREE.Vector3().fromArray(input.support.joint) : null
+      for (const section of ['windup', 'strike', 'follow', 'recover'] as const) {
+        for (let k = 0; k <= HAND_PATH_SAMPLES[section]; k++) {
+          const sample = built.path.samples[handPathSectionStart(section) + k]!
+          const pose = built.stroke.localAt(timeOf(section, sample.share), poseOut())
+          const label = `${section} ${sample.share.toFixed(2)}`
+          const reach = pose.grip.distanceTo(working)
+          expect(reach, `${label}: working grip in its shell`).toBeGreaterThanOrEqual(input.working.near - EXACT)
+          expect(reach, `${label}: working grip in its shell`).toBeLessThanOrEqual(input.working.far + EXACT)
+          if (!support || !input.support) continue
+          const held = pose.support.distanceTo(support)
+          expect(held, `${label}: support grip in its shell`).toBeGreaterThanOrEqual(input.support.near - EXACT)
+          expect(held, `${label}: support grip in its shell`).toBeLessThanOrEqual(input.support.far + EXACT)
         }
       }
+      const velocity = worldHeadAt(built, PHASES.impact).sub(worldHeadAt(built, PHASES.impact - STEP)).normalize()
+      if (input.path === 'thrust') {
+        const along = alongOf(built, built.stroke.at(PHASES.impact, built.chestAt(PHASES.impact), poseOut()))
+        expect(along.dot(velocity), 'the point leads along the aim').toBeGreaterThanOrEqual(IMPACT_LEAD)
+      } else {
+        expect(edgeAt(built, PHASES.impact).dot(velocity), 'the edge leads at the impact').toBeGreaterThanOrEqual(IMPACT_LEAD)
+        const chord = worldHeadAt(built, PHASES.impact).sub(worldHeadAt(built, PHASES.strike)).normalize()
+        expect(edgeAt(built, PHASES.impact).dot(chord), `the edge leads the strike's chord (turn kept ${built.path.turnEffective.toFixed(2)} of ${input.turn.windUp})`).toBeGreaterThanOrEqual(CHORD_LEAD)
+      }
+    })
+  }
+
+  it('a striking point off the model\'s axis (an edge) still lands on the point, the edge leading', () => {
+    const each = cases.find((one) => one.name === 'short_blade/slash level')!
+    const input = fullReachInput(each)
+    const built = build(input, 0.02)
+    const length = built.strikeLocal.clone().sub(GRIP_LOCAL).length()
+    const point = new THREE.Vector3().fromArray(input.impact.grip).addScaledVector(new THREE.Vector3().fromArray(input.impact.tool), length)
+    expect(worldHeadAt(built, PHASES.impact).distanceTo(point)).toBeLessThan(IMPACT_WITHIN)
+    const velocity = worldHeadAt(built, PHASES.impact).sub(worldHeadAt(built, PHASES.impact - STEP)).normalize()
+    const edge = EDGE_LOCAL.clone().addScaledVector(built.strikeLocal.clone().sub(GRIP_LOCAL).normalize(), -0.02 / length).normalize()
+    expect(edge.applyQuaternion(built.stroke.at(PHASES.impact, built.chestAt(PHASES.impact), poseOut()).quaternion).dot(velocity)).toBeGreaterThanOrEqual(IMPACT_LEAD)
+  })
+
+  it('the left hand\'s stroke is the mirror of the right\'s', () => {
+    for (const each of cases) {
+      const right = fullReachInput(each)
+      const ours = build(right)
+      const theirs = build(mirrored(right))
+      for (let time = 0; time <= DURATION; time += 0.01) {
+        const a = ours.stroke.localAt(time, poseOut())
+        const b = theirs.stroke.localAt(time, poseOut())
+        expect(b.grip.distanceTo(new THREE.Vector3(-a.grip.x, a.grip.y, a.grip.z)), `${each.name} at ${time.toFixed(2)} s`).toBeLessThan(IMPACT_WITHIN)
+        const headA = headOf(ours, a)
+        expect(headOf(theirs, b).distanceTo(new THREE.Vector3(-headA.x, headA.y, headA.z)), `${each.name} striking part at ${time.toFixed(2)} s`).toBeLessThan(IMPACT_WITHIN)
+      }
     }
-  })
-
-  it('takes the turn the arm gives at the impact about the striking point, and swings so the turned edge leads', () => {
-    const stroke = createStrikeStroke(THREE)
-    const armTurn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0.3, 0.8, -0.5).normalize(), 0.7)
-    stroke.aimAt(aimOf({ wristLag: 1.2, armTurn }))
-    const impact = stroke.at(0, poseOut())
-    expect(headOf(impact).distanceTo(POINT), 'the striking part stays on the point').toBeLessThan(1e-6)
-    const plain = createStrikeStroke(THREE)
-    plain.aimAt(aimOf({ wristLag: 1.2 }))
-    expect(impact.quaternion.angleTo(plain.at(0, poseOut()).quaternion.clone().premultiply(armTurn)), 'turned as the arm gives').toBeLessThan(1e-6)
-    const edge = new THREE.Vector3(0, 0, 1).applyQuaternion(impact.quaternion)
-    const radial = POINT.clone().sub(PIVOT).normalize()
-    const velocity = headOf(stroke.at(-1e-4, poseOut())).sub(headOf(stroke.at(1e-4, poseOut()))).normalize()
-    expect(velocity.dot(edge), 'the edge leads as far as it stands across the radius').toBeCloseTo(Math.sqrt(1 - edge.dot(radial) ** 2), 3)
-  })
-
-  it('a thrust drives the striking part straight along the aim', () => {
-    const stroke = createStrikeStroke(THREE)
-    stroke.aimAt(aimOf({ path: 'thrust', windUp: 0.15, follow: 0.03 }))
-    const atImpact = stroke.at(0, poseOut())
-    expect(headOf(atImpact).distanceTo(POINT)).toBeLessThan(1e-6)
-    expect(new THREE.Vector3(1, 0, 0).applyQuaternion(atImpact.quaternion).dot(AIM)).toBeGreaterThan(1 - 1e-6)
-    const drawn = headOf(stroke.at(0.15, poseOut()))
-    expect(drawn.distanceTo(POINT.clone().addScaledVector(AIM, -0.15))).toBeLessThan(1e-6)
-    expect(stroke.at(0.15, poseOut()).quaternion.angleTo(atImpact.quaternion)).toBeLessThan(1e-6)
-  })
-
-  it('the swing starts at rest and is fastest at the impact, then carries on to the follow-through', () => {
-    expect(swingAngle(WIND_UP, FOLLOW, 'strike', 0)).toBe(WIND_UP)
-    expect(swingAngle(WIND_UP, FOLLOW, 'strike', 1)).toBe(0)
-    expect(swingAngle(WIND_UP, FOLLOW, 'follow', 1)).toBe(-FOLLOW)
-    const speed = (at: number): number => Math.abs(swingAngle(WIND_UP, FOLLOW, 'strike', at + 1e-4) - swingAngle(WIND_UP, FOLLOW, 'strike', at)) / 1e-4
-    expect(speed(0)).toBeLessThan(0.01)
-    for (let at = 0.1; at < 0.99; at += 0.1) expect(speed(at + 0.05), `${at.toFixed(1)}`).toBeGreaterThan(speed(at))
   })
 
   it('sweeps across the view the way the family does, mirrored for a left hand, tilted with the aim', () => {
@@ -147,15 +183,19 @@ describe('the stroke of a blow', () => {
     let made = 0
     class CountedVector3 extends THREE.Vector3 { constructor(x?: number, y?: number, z?: number) { super(x, y, z); made++ } }
     class CountedQuaternion extends THREE.Quaternion { constructor(x?: number, y?: number, z?: number, w?: number) { super(x, y, z, w); made++ } }
-    const counted = { ...THREE, Vector3: CountedVector3, Quaternion: CountedQuaternion } as unknown as typeof THREE
+    class CountedMatrix4 extends THREE.Matrix4 { constructor() { super(); made++ } }
+    const counted = { ...THREE, Vector3: CountedVector3, Quaternion: CountedQuaternion, Matrix4: CountedMatrix4 } as unknown as typeof THREE
+    const input = fullReachInput(cases.find((one) => one.name === 'two_hand_swing/swing level')!)
+    const reference = build(input)
     const stroke = createStrikeStroke(counted)
+    const chest = chestOut()
+    stroke.build({
+      input, path: reference.path, phases: PHASES, duration: DURATION, strikeLocal: reference.strikeLocal, gripLocal: GRIP_LOCAL, edgeLocal: EDGE_LOCAL,
+      impactChest: reference.chestAt(PHASES.impact), beforeImpactChest: reference.chestAt(PHASES.impact - 1e-3), before: 1e-3,
+    })
     const out = poseOut()
-    stroke.aimAt(aimOf({ wristLag: 1.2 }))
     made = 0
-    for (let frame = 0; frame < 200; frame++) {
-      stroke.aimAt(aimOf({ wristLag: 1.2 }))
-      stroke.at(swingAngle(WIND_UP, FOLLOW, 'strike', frame / 200), out)
-    }
+    for (let frame = 0; frame < 1000; frame++) stroke.at((frame / 1000) * DURATION, chest, out)
     expect(made).toBe(0)
   })
 })
