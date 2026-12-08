@@ -1609,7 +1609,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
     feetPrev = [x, z]
     avatarState.running = !player.crouching && (player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))
-    avatarState.crouch = crouchForced || player.crouching || push.isBent; avatarState.crouchDepth = crouchForced || push.isBent ? 1 : player.crouchDepth; avatarState.rise = player.rise
+    avatarState.crouch = crouchForced || player.crouching || push.isBent; avatarState.squat = player.squat; avatarState.rise = player.rise
     avatarState.down = downForced || Boolean(player.knocked?.down || (player.knocked?.lying ?? 0) > 0.5)
     // a blast falls the body the way it pushed it; a module's own knock-down keeps the avatar's pick
     avatarState.fallForward = downForced ? undefined : player.knockedForward
@@ -3288,7 +3288,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const updateItemUse = (dt: number): void => {
     toolEffects.update(dt)
     const stoops = useItemPlayer !== null && !useItemPlayer.done && handUseStoops(useItemPlayer.def)
-    if (stoops !== stoopedByUse) player.posture((stoopedByUse = stoops) === true ? 1 : 0, 0)
+    if (stoops !== stoopedByUse) handWork.stoopForUse((stoopedByUse = stoops))
     if (!useItemPlayer) return
     const e = useHands.entry()
     const c = e?.containerId ? fluids.container(e.containerId) : undefined

@@ -1,4 +1,5 @@
 import type * as THREE_NS from 'three'
+import { squatShoulder } from '@adatechnology/game-contracts'
 import type { Knock } from '@adatechnology/game-contracts'
 import type { Vec3 } from '@adatechnology/game-destruction'
 import type { BodyId, PhysicsServices } from '@adatechnology/game-physics'
@@ -116,15 +117,15 @@ export interface Player {
   readonly engine: boolean
   toggleFly(): boolean
   setFly(enabled: boolean): void
-  /** Whether the player is crouched (a crouch key tapped or held, or the body stoops to work something low): the eye sinks and the walk slows. */
+  /** Whether the player is crouched (a crouch key tapped or held): the eye sinks and the walk slows. */
   readonly crouching: boolean
   /**
-   * The body's posture for a hand that reaches (`planReach` of game-player): crouched `crouch` deep (0 standing to 1 the deepest, a squat for the floor) and risen `rise` metres on its
-   * toes; (0, 0) stands it up. The eye follows, eased.
+   * The body's posture for a hand that reaches (`createReachBody` of game-player, already eased at a body's pace): squatted `squat` deep (0 standing to 1 the deepest, the
+   * shoulder `squatShoulder` down) and risen `rise` metres on its toes; (0, 0) stands it up. The eye goes down and up with the shoulder.
    */
-  posture(crouch: number, rise: number): void
-  /** How deep the body is crouched now, 0..1, eased (a crouch key is the whole of it). */
-  readonly crouchDepth: number
+  posture(squat: number, rise: number): void
+  /** How deep the body is squatted now for a reach, 0..1. */
+  readonly squat: number
   /** How far the body is risen on its toes now, metres. */
   readonly rise: number
   /** Held keys, by `KeyboardEvent.code`. */
@@ -226,9 +227,10 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   const isCrouchHeld = (): boolean => crouchKeys.some((code) => keys.has(code))
   let crouchLatched = false
   let crouchPress: { held: number; latched: boolean } | null = null
-  let stoopDepth = 0
+  let squatNow = 0
+  const squatMove: [number, number] = [0, 0]
   let riseNow = 0
-  const isCrouched = (): boolean => crouchLatched || isCrouchHeld() || stoopDepth > 0
+  const isCrouched = (): boolean => crouchLatched || isCrouchHeld()
   const pressCrouch = (code: string): void => {
     if (crouchKeys.includes(code) && !isCrouchHeld()) crouchPress = { held: 0, latched: crouchLatched }
   }
@@ -260,7 +262,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     const swayRoll = STUN_ROLL * sway * Math.sin(stunPhase * 0.9 + 1)
     euler.set(pitch - nod * (1 - fallen) + ((knockedForward ? LYING_PITCH_FACE_DOWN : LYING_PITCH) - pitch) * fallen + swayPitch, yaw, LYING_ROLL * rollSide * fallen + swayRoll, 'YXZ')
     cam.quaternion.setFromEuler(euler)
-    const standing = eye - CROUCH_DROP * crouch - bend + riseNow
+    const standing = eye - CROUCH_DROP * crouch - squatShoulder(squatNow, squatMove)[0] - bend + riseNow
     const posY = locomotion.flying ? locomotion.drawnFeet + standing : locomotion.drawnFeet + standing + (LYING_EYE - standing) * fallen
     cam.position.set(locomotion.drawnX, posY, locomotion.drawnZ)
     cam.updateMatrixWorld(true)
@@ -516,9 +518,9 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     get crouching() {
       return isCrouched()
     },
-    posture: (depth, rise) => ((stoopDepth = Math.min(1, Math.max(0, depth))), (riseNow = Math.max(0, rise))),
-    get crouchDepth() {
-      return crouch
+    posture: (squat, rise) => ((squatNow = Math.min(1, Math.max(0, squat))), (riseNow = Math.max(0, rise))),
+    get squat() {
+      return squatNow
     },
     get rise() {
       return riseNow
@@ -567,10 +569,8 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       }
       if (crouchPress) crouchPress.held += dt
       const crouched = isCrouched() || locomotion.mustCrouch
-      // a crouch key is the whole crouch; a reach's posture is as deep as it asks
-      const crouchTo = crouchLatched || isCrouchHeld() || locomotion.mustCrouch ? 1 : stoopDepth
-      crouch += (crouchTo - crouch) * Math.min(1, dt * CROUCH_RATE)
-      if (crouchTo === 0 && crouch < 1e-3) crouch = 0
+      crouch += ((crouched ? 1 : 0) - crouch) * Math.min(1, dt * CROUCH_RATE)
+      if (!crouched && crouch < 1e-3) crouch = 0
       bend += (bendTarget - bend) * Math.min(1, dt * BEND_RATE)
       const [walkX, walkZ] = walkKeys()
       if (locomotion.flying) {

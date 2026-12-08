@@ -21,14 +21,14 @@ const board = (height: number): DestructibleSpec => ({
   joints: [],
 })
 
-/** A room with a body whose shoulders stand where a standing person's do, and a bottle on the floor or on a board at `height`, 0.8 m before the player. */
+/** A room with a body whose shoulders stand where the avatar's do (1.3 m), and a bottle on the floor or on a board at `height`, 0.8 m before the player. */
 const roomWith = (mode: 'first' | 'third', height: number): TestRoom => {
   const room = makeRoom({ scenery: { table: null, shelf: null, ...(height > 0 ? { board: { spec: board(height), position: [0, 0, -0.8] } } : {}) } })
   rooms.push(room)
   const body = new THREE.Group()
   const shoulders = { R: new THREE.Object3D(), L: new THREE.Object3D() }
-  shoulders.R.position.set(0.2, 1.45, 0)
-  shoulders.L.position.set(-0.2, 1.45, 0)
+  shoulders.R.position.set(0.2, 1.3, 0)
+  shoulders.L.position.set(-0.2, 1.3, 0)
   body.add(shoulders.R, shoulders.L)
   room.setAvatar({ root: body, update: () => undefined, hand: () => new THREE.Object3D(), shoulder: (side) => shoulders[side], setView: () => undefined })
   room.spawn('glass_bottle', [0, height + 0.01, -0.8], 0)
@@ -47,7 +47,7 @@ const take = (room: TestRoom, mode: 'first' | 'third'): { taken: boolean; crouch
   const rise: number[] = []
   for (let k = 0; k < 150; k++) {
     room.update(1 / 60)
-    crouch.push(room.avatarState().crouchDepth ?? 0)
+    crouch.push(room.avatarState().squat ?? 0)
     rise.push(room.avatarState().rise ?? 0)
   }
   return { taken, crouch, rise }
@@ -68,8 +68,8 @@ describe.each(['first', 'third'] as const)('the body reaches for a thing it take
     expect(Math.max(...crouch)).toBe(0)
   })
 
-  it('off a shelf at 1.9 m: up on its toes', () => {
-    const { taken, rise } = take(roomWith(mode, 1.9), mode)
+  it('a thing 1.9 m up (a bottle on a board at 1.75 m): up on its toes', () => {
+    const { taken, rise } = take(roomWith(mode, 1.75), mode)
     expect(taken).toBe(true)
     expect(Math.max(...rise)).toBeGreaterThan(0.05)
     expect(rise.at(-1)).toBeLessThan(0.01)

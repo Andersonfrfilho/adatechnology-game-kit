@@ -13,7 +13,7 @@ import {
   walkGait,
 } from '@adatechnology/game-characters'
 import type { GaitProfile, PoseClip, PoseClipEvent, PoseClipRegistry } from '@adatechnology/game-characters'
-import { HAND_HOOK, PLUNGE_STROKE_SECONDS } from '@adatechnology/game-contracts'
+import { BODY_SQUAT, HAND_HOOK, PLUNGE_STROKE_SECONDS, squatHipDrop } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import preset from '../presets/player-avatar.json'
@@ -55,6 +55,8 @@ const RUN_LEAN = 0.16
 const RUN_BOB = 0.05
 const REST_ARM_Z = 0.18 // outward carrying angle: clears hips and pelvis comfortably
 const CROUCH = { thigh: -0.95, thighWalk: 0.3, shin: 1.9, lean: 0.25, drop: -0.35 } // :29, :66, :71
+/** The free arms in the deepest squat: forward over the knees and bent, off the floor (the working one is put on its point by the reach). */
+const SQUAT_ARMS = { arm: -0.7, elbow: -1.0 }
 /** Up on the toes: the rise the shoe's tip is laid for (m) and how far the shoe tips toe down at it (rad): its 13 cm half-length dips its toe that far. */
 const TIPTOE_RISE = 0.1
 const TIPTOE_SHOE = 0.9
@@ -179,8 +181,8 @@ export type AvatarUpdate = {
   /** Accepted for the game's state; the gait depends on the speed alone, as in the team game. */
   running?: boolean
   crouch?: boolean
-  /** How deep the crouch is, 0..1 (a hand's reach crouches only as deep as the point asks, `planReach` of game-player, and eases in and out); with `crouch` and this left out, the whole crouch. */
-  crouchDepth?: number
+  /** How deep the body squats to get a hand down to a low point, 0 standing to 1 the deepest (`planReach` of game-player: the shoulder goes `REACH.squat` down and forward at 1). */
+  squat?: number
   /** How far the body is risen on its toes, metres (a hand reaching above the head): the body goes up, the heels off the floor. */
   rise?: number
   down?: boolean
@@ -885,28 +887,32 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     }
   }
 
-  /** Up on its toes by `rise` metres (a hand reaching above the head): the body goes up and each shoe tips toe down, the heel off the floor, the toe where it was. */
-  const riseOnToes = (rise: number): void => {
+  /**
+   * The feet of a reach: up on the toes by `rise` metres (a hand reaching above the head: the body goes up, each shoe tips toe down, the heel off the floor) or flat on the
+   * floor in a squat `squat` deep (the shin leans back over the foot, so the shoe turns back by as much and stays flat).
+   */
+  const placeFeet = (rise: number, squat: number): void => {
     const share = Math.min(1, Math.max(0, rise / TIPTOE_RISE))
     rig.fig.position.y += rise * heightScale
-    for (const shoe of shoes) shoe.rotation.x = TIPTOE_SHOE * share
+    for (const shoe of shoes) shoe.rotation.x = TIPTOE_SHOE * share - BODY_SQUAT.thigh * squat
   }
 
-  /** The crouch `depth` of the way down from the pose the gait left (a reach's graded crouch). */
-  const partCrouchPose = (gait: number, depth: number): PoseTargets => {
-    const full = crouchPose(gait)
+  /** The squat of a hand reaching low, `depth` deep (`BODY_SQUAT` of game-contracts, the geometry the reach plans with): thighs forward, knees bent twice as far, the trunk over them. */
+  const squatPose = (depth: number): PoseTargets => {
     const legL = rig.legs[0]!
     const legR = rig.legs[1]!
-    const part = (from: number, to: number | undefined): number => from + ((to ?? from) - from) * depth
+    const thigh = BODY_SQUAT.thigh * depth
     return {
-      legL: part(legL.g.rotation.x, full.legL),
-      legR: part(legR.g.rotation.x, full.legR),
-      kneeL: part(legL.kn.rotation.x, full.kneeL),
-      kneeR: part(legR.kn.rotation.x, full.kneeR),
-      lean: part(rig.upper.rotation.x, full.lean),
-      drop: part(rig.fig.position.y - rig.dropBase, full.drop),
+      legL: legL.base * (1 - depth) - thigh,
+      legR: legR.base * (1 - depth) - thigh,
+      kneeL: legL.kBase * (1 - depth) + 2 * thigh,
+      kneeR: legR.kBase * (1 - depth) + 2 * thigh,
+      lean: BODY_SQUAT.lean * depth,
+      drop: -squatHipDrop(depth) * heightScale,
     }
   }
+  /** The free arms of a squat `depth` deep: forward over the knees, bent, off the floor. */
+  const squatArms = (depth: number): PoseTargets => ({ armR: SQUAT_ARMS.arm * depth, armL: SQUAT_ARMS.arm * depth, elbR: SQUAT_ARMS.elbow * depth, elbL: SQUAT_ARMS.elbow * depth })
 
   /** The knocked-down limbs (`:26-:31`, `:40-:43`, `:47`) with the stride at 1, as the game pushes it while down. */
   const downPose = (): PoseTargets => {
@@ -1093,10 +1099,13 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
           animator.setPose(rig, runningPose(gait, Boolean(state.armed || state.holding || state.itemUse)))
           bob = rig.fig.position.y - rig.dropBase
         }
+        const squat = Math.min(1, Math.max(0, state.squat ?? 0))
         if (state.crouch) {
-          const depth = Math.min(1, Math.max(0, state.crouchDepth ?? 1))
-          animator.setPose(rig, depth >= 1 ? crouchPose(gait) : partCrouchPose(gait, depth))
-          bob = rig.fig.position.y - rig.dropBase - CROUCH.drop * heightScale * depth
+          animator.setPose(rig, crouchPose(gait))
+          bob = rig.fig.position.y - rig.dropBase - CROUCH.drop * heightScale
+        } else if (squat > 0) {
+          animator.setPose(rig, squatPose(squat))
+          bob = rig.fig.position.y - rig.dropBase + squatHipDrop(squat) * heightScale
         }
         if (state.climb) animator.setPose(rig, climbPose(state.climb))
         else if (state.fixture) animator.setPose(rig, fixturePose(state.fixture))
@@ -1112,11 +1121,13 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
             elbL: -0.12,
           })
         }
+        // arms that work nothing do not hang through the floor in a deep squat
+        if (squat > 0 && !state.climb && !state.fixture && !state.push && !state.door && !state.armed && !state.holding && !state.itemUse) animator.setPose(rig, squatArms(squat))
       }
       const lay = seat?.pose === 'lie' ? clamp((seat.progress ?? 1) * 2 - 1, 0, 1) : 0
       if (seat && lay > 0) layBody(seat.surface, lay)
       else placeBody(fall, state.fallForward)
-      riseOnToes(down || seat ? 0 : (state.rise ?? 0))
+      placeFeet(down || seat ? 0 : (state.rise ?? 0), down || seat || state.crouch ? 0 : Math.min(1, Math.max(0, state.squat ?? 0)))
       const clipDt = dt * (state.clipRate ?? 1)
       stepClip(clipDt, down, Boolean(state.crouch || seat))
       const cascadeDt = run && !run.clip.loop ? clipDt * clipCascade : dt

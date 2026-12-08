@@ -4,11 +4,13 @@
  * start is said to the player and logged (`hands_refused`), never done behind the body; a body without an arm works the thing at once.
  */
 import type * as THREE_NS from 'three'
+import { squatForDrop } from '@adatechnology/game-contracts'
 import type { HostGesture, ItemControls, ItemControlsHost, KnobTurn, Vec3 } from '@adatechnology/game-contracts'
-import { createGestureHands, createReachPosture, freeHandOf, planReach, quaternionOfBasis } from '@adatechnology/game-player'
-import type { BodyHand, GestureHands, GestureRefusal, ReachPlan } from '@adatechnology/game-player'
+import { createGestureHands, createReachBody, createReachPosture, freeHandOf, quaternionOfBasis } from '@adatechnology/game-player'
+import type { BodyHand, GestureHands, GestureRefusal } from '@adatechnology/game-player'
 
 import type { RoomAvatar } from './avatar'
+import { CROUCH_DROP } from './player'
 import type { Player } from './player'
 
 /** The gap a step up to a point keeps from what stands in front (m): more than the walk's push looks ahead of a step, so nothing is shoved. */
@@ -61,6 +63,8 @@ export interface HandWork {
     begin(at: Vec3): boolean
     follow(take: { readonly phase: string; readonly progress: number } | null, dt: number): number
   }
+  /** The body stoops for an item used low down (a hand use whose keys are below the standing reach, `handUseStoops`), at a body's pace, and stands up after. */
+  stoopForUse(on: boolean): void
 }
 
 /** Whether each hand holds something: a weapon or a thing carried keeps its hand, and the other one works a leaf or a control. */
@@ -77,6 +81,29 @@ function carryingOf(hands: ReturnType<HandWorkDeps['hands']>): BodyHand | null {
 export function createRoomHandWork(deps: HandWorkDeps): HandWork {
   const { THREE, camera, player } = deps
   const rest = new THREE.Vector3()
+  // the body on the floor every reach moves, a gesture's or a take's (game-player `createReachBody`, one path)
+  const port = {
+    able: () => !deps.down(),
+    at: (): readonly [number, number] => [player.x, player.z],
+    // a step that would walk into what stands there is not taken: the hand reaches from here (a person stops at the table's edge, never shoves it)
+    moveBy: (dx: number, dz: number) => void (deps.blocked(player.x + dx, player.z + dz) || player.moveBy(dx, dz)),
+    posture: (squat: number, rise: number) => posed(squat, rise),
+    face: (point: readonly [number, number, number], k: number) => {
+      const yaw = Math.atan2(-(point[0] - player.x), -(point[2] - player.z))
+      const turn = Math.atan2(Math.sin(yaw - player.yaw), Math.cos(yaw - player.yaw))
+      camera.updateMatrixWorld(true)
+      player.setPose([player.x, camera.getWorldPosition(rest).y, player.z], player.yaw + turn * k, player.pitch)
+    },
+  }
+  // the posture told to the player: the deepest of a reach's and an item use's stoop
+  let reachSquat = 0
+  let reachRise = 0
+  const useStoop = createReachPosture()
+  const posed = (squat: number, rise: number): void => {
+    reachSquat = squat
+    reachRise = rise
+    player.posture(Math.max(reachSquat, useStoop.crouch), reachRise)
+  }
   const gestures = createGestureHands({
     shoulder: (hand) => deps.avatar()?.shoulder?.(hand).getWorldPosition(rest).toArray() ?? null,
     restOf: (hand) => {
@@ -88,19 +115,7 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
     holding: () => holdingOf(deps.hands()),
     carrying: () => carryingOf(deps.hands()),
     yaw: () => player.yaw,
-    body: {
-      able: () => !deps.down(),
-      at: () => [player.x, player.z],
-      // a step that would walk into what stands there is not taken: the hand reaches from here (a person stops at the table's edge, never shoves it)
-      moveBy: (dx, dz) => void (deps.blocked(player.x + dx, player.z + dz) || player.moveBy(dx, dz)),
-      posture: (crouch, rise) => player.posture(crouch, rise),
-      face: (point, k) => {
-        const yaw = Math.atan2(-(point[0] - player.x), -(point[2] - player.z))
-        const turn = Math.atan2(Math.sin(yaw - player.yaw), Math.cos(yaw - player.yaw))
-        camera.updateMatrixWorld(true)
-        player.setPose([player.x, camera.getWorldPosition(rest).y, player.z], player.yaw + turn * k, player.pitch)
-      },
-    },
+    body: port,
   })
   // the point a gesture's hand goes to, asked every frame: written into one tuple, one vector and one box, never new ones a frame (CLAUDE.md §15)
   const point = new THREE.Vector3()
@@ -144,36 +159,53 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
     return false
   }
 
-  // the body of a take: one plan and one posture at a time, eased at a body's pace (the stand-up after the lift is its own phase)
-  const takePosture = createReachPosture()
-  let takePlan: ReachPlan | null = null
+  // the body of a take: the same reach as a gesture's (walked up to, squatted or risen at a body's pace; the stand-up after the lift is its own phase)
+  const takeBody = createReachBody(port)
+  const takeAt: [number, number, number] = [0, 0, 0]
+  let taking = false
+  const shoulderR = (): [number, number, number] | null => {
+    const shoulder = deps.avatar()?.shoulder?.('R').getWorldPosition(rest)
+    return shoulder ? [shoulder.x, shoulder.y, shoulder.z] : null
+  }
   const takeReach: HandWork['takeReach'] = {
     begin(at) {
-      const shoulder = deps.avatar()?.shoulder?.('R').getWorldPosition(rest)
+      const shoulder = shoulderR()
       if (!shoulder) return true
-      const plan = planReach({ shoulder: [shoulder.x, shoulder.y, shoulder.z], at: [at[0], at[1], at[2]] })
+      takeAt[0] = at[0]
+      takeAt[1] = at[1]
+      takeAt[2] = at[2]
+      const plan = takeBody.plan(shoulder, takeAt)
       if (!plan.ok) {
         refuse('too_high', deps.t('act.too_high'))
         return false
       }
-      takePlan = plan
+      taking = true
       return true
     },
     follow(take, dt) {
-      const weight = !take ? 0 : take.phase === 'lift' ? 1 - take.progress : take.phase === 'hold' ? 0 : 1
-      if (!take || take.phase === 'hold') takePlan = null
-      takePosture.aim(takePlan, weight)
-      if (!takePosture.settled) {
-        takePosture.step(dt)
-        player.posture(takePosture.crouch, takePosture.rise)
+      if (!take || take.phase === 'hold') {
+        if (taking) takeBody.release()
+        taking = false
       }
-      return take?.phase === 'reach' && take.progress > TAKE_HOLD_AT && !takePosture.settled ? 0 : dt
+      // the take waits while the body steps up to the thing
+      const walking = taking && take?.phase === 'reach' && !takeBody.there && !takeBody.approach(dt, takeAt, shoulderR())
+      takeBody.aim(!take || walking ? 0 : take.phase === 'lift' ? 1 - take.progress : 1)
+      takeBody.step(dt)
+      if (!useStoop.settled) {
+        useStoop.step(dt)
+        posed(reachSquat, reachRise)
+      }
+      if (walking) return 0
+      return take?.phase === 'reach' && take.progress > TAKE_HOLD_AT && !takeBody.settled ? 0 : dt
     },
   }
 
+  // an item used low down: the squat that takes the eye as low as a crouch did
+  const USE_STOOP = { ok: true, reason: null, crouch: squatForDrop(CROUCH_DROP), rise: 0 } as const
   return {
     gestures,
     takeReach,
+    stoopForUse: (on) => useStoop.aim(USE_STOOP, on ? 1 : 0),
     freeHand: () => {
       const free = freeHandOf(holdingOf(deps.hands()))
       if (free === null) refuse('hands_full', deps.t('act.hands_full'))

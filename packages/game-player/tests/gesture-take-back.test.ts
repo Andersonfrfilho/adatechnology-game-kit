@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { squatShoulder } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets, Vec3 } from '@adatechnology/game-contracts'
 
 import { createGestureHands } from '../src/gesture-hands'
@@ -11,10 +12,10 @@ const QUIVER: Vec3 = [0.3, 0.95, 0.12]
 
 function setup(holding = { R: false, L: false }) {
   const crouches: number[] = []
-  // crouched, the shoulder sinks as the eye does (the room's CROUCH_DROP)
-  const shoulderY = (): number => 1.45 - 0.55 * (crouches.at(-1) ?? 0)
+  // squatted, the shoulder goes down and forward as the avatar draws it (`squatShoulder`)
+  const squat = (): number => crouches.at(-1) ?? 0
   const hands = createGestureHands({
-    shoulder: (hand) => [hand === 'R' ? 0.2 : -0.2, shoulderY(), 0],
+    shoulder: (hand) => [hand === 'R' ? 0.2 : -0.2, 1.3 - squatShoulder(squat())[0], -squatShoulder(squat())[1]],
     restOf: () => REST,
     holding: () => holding,
     yaw: () => 0,
@@ -28,7 +29,7 @@ const distance = (a: readonly number[], b: readonly number[]): number => Math.hy
 describe('the hand takes an arrow back to the quiver', () => {
   it('pick_up: the body stoops for one on the ground, the hand closes on it, carries it to the quiver and lets go there', () => {
     const { hands, crouches } = setup()
-    const arrow: Vec3 = [0.1, 0.02, -0.5]
+    const arrow: Vec3 = [0.2, 0.02, -0.35]
     const carried: (HandPose | null)[] = []
     let acted = 0
     expect(hands.start({ gesture: 'pick_up', at: () => arrow, onAct: () => void acted++, carryTo: () => QUIVER, carry: (hand) => void carried.push(hand) }).ok).toBe(true)
@@ -42,9 +43,9 @@ describe('the hand takes an arrow back to the quiver', () => {
       grip = Math.max(grip, targets?.grip ?? 0)
     }
     expect(acted).toBe(1)
-    expect(nearest, 'the hand gets down to it').toBeLessThan(0.1)
+    expect(nearest, 'the hand gets down to it').toBeLessThan(0.03)
     expect(grip, 'the fingers close on it').toBeGreaterThan(0.9)
-    expect(Math.max(...crouches), 'it crouches all the way down for it').toBeGreaterThan(0.9)
+    expect(Math.max(...crouches), 'it squats all the way down for it').toBeGreaterThan(0.85)
     for (let k = 0; k < 120; k++) hands.step(1 / 60)
     expect(crouches.at(-1), 'it stands up again').toBe(0)
     const held = carried.filter((pose): pose is HandPose => pose !== null)

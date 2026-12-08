@@ -104,6 +104,8 @@ describe('the room plays the gesture of a control with the free hand (CLAUDE.md 
     const { hands, crouches, state } = setup()
     let acted = false
     hands.start({ gesture: 'turn', at: () => [0.2, 0.81, -0.45], onAct: () => void (acted = true) })
+    // knocked down once it is on its way down to the knob (it steps up to it first)
+    for (let k = 0; k < 60 && crouches.length === 0; k++) hands.step(1 / 60)
     hands.step(1 / 60)
     state.able = false
     hands.step(1 / 60)

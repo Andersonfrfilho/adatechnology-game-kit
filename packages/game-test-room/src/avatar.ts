@@ -26,8 +26,8 @@ export interface RoomAvatarState {
   /** Shift held. */
   running: boolean
   crouch: boolean
-  /** How deep the crouch is now, 0..1 (eased; a hand's reach crouches as deep as the point asks); left out, the whole crouch. */
-  crouchDepth?: number
+  /** How deep the body squats for a hand reaching low, 0 standing to 1 the deepest (`REACH.squat` of game-player). */
+  squat?: number
   /** How far the body is risen on its toes, metres (a hand reaching above the head). */
   rise?: number
   down: boolean

@@ -1,26 +1,25 @@
 /**
  * How the body gets a hand to a point (owner, 2026-12-08; CLAUDE.md §17: one path for every hand interaction, a control worked, a drawer pulled, a thing taken off a shelf or
- * the floor, an arrow picked up): from where the point is against the reach of the arm from the shoulder standing. Far, the body steps up to it (`REACH.standOff`, walked by
- * the gesture); low, it bends and crouches as deep as the point needs (nothing for a thing at table height, a bend at the knee, a full squat for the floor); high, the arm
- * stretches and the body rises on its toes; out of reach even so (far above the head) the hand does not go and the player is told why.
+ * the floor, an arrow picked up): from where the point is against the reach of the arm from the shoulder standing. Far, the body steps up until the point is an arm's bend
+ * before the working shoulder (beside the front foot for a thing on the floor); low, it squats as deep as the point needs, the hips down and the trunk over the knees, which
+ * takes the shoulder down and forward (`squatShoulder` of game-contracts; nothing for a thing at table height, a bend at the knee, the deepest squat for the floor); high, it rises on its toes;
+ * out of reach even so (far above the head) the hand does not go and the player is told why.
  *
- * `planReach` decides once, from the shoulder standing; `createReachPosture` carries the body there and back at a body's own pace, so the stand-up after a low take is a phase
- * of its own and never a snap.
+ * `planReach` decides once, from the shoulder standing; `createReachBody` walks the body there, and `createReachPosture` carries it down and up at a body's own pace, so the
+ * stand-up after a low take is a phase of its own and never a snap. The body that draws the squat (the avatar of game-characters-three) turns its joints by the same
+ * `BODY_SQUAT`, and its test measures the shoulder where `squatShoulder` puts it: the hand the plan sends to the point gets there.
  */
-import { GESTURE_ARM_REACH } from './gesture'
+import { squatShoulder } from '@adatechnology/game-contracts'
+
 import type { Vec3Tuple } from './hand-math'
 
 export const REACH = {
-  /** Shoulder to the middle of the closed hand, metres (the gesture's arm, `GESTURE_ARM_REACH`). */
-  arm: GESTURE_ARM_REACH,
-  /** How far the body's middle stands from the point on the floor once it stepped up to it: an arm out before the chest, not against the thing. */
-  standOff: 0.5,
+  /** Shoulder to the middle of the palm, metres, as far as the body's arm goes: the avatar's upper arm and forearm short of straight (`ARM_REACH.slack`) and the palm. */
+  arm: 0.57,
+  /** How far before the working shoulder, on the floor, the point is once the body stepped up to it: an arm's bend, beside the front foot for a thing on the floor. */
+  standOff: 0.35,
   /** The same for a point above the shoulder: the body stands close under a high shelf, the arm up rather than out. */
-  standOffHigh: 0.3,
-  /** How much farther a hand gets down without crouching, metres: the trunk leans a little over a table. */
-  lean: 0.15,
-  /** How much farther the hand gets down at the deepest crouch, metres (the shoulder goes down and the trunk over the knees: a full squat, a knee on the floor). */
-  crouch: 0.8,
+  standOffHigh: 0.25,
   /** How far the body rises on its toes, metres (a heel raise). */
   tiptoe: 0.1,
 } as const
@@ -31,10 +30,8 @@ export type ReachRefusal = 'too_high'
 export interface ReachPlan {
   readonly ok: boolean
   readonly reason: ReachRefusal | null
-  /** How deep the body crouches for it, 0 standing to 1 the deepest. */
+  /** How deep the body squats for it, 0 standing to 1 the deepest. */
   readonly crouch: number
-  /** How much of the lean over a thing below the arm it takes, 0..1 (`REACH.lean`). */
-  readonly lean: number
   /** How far the body rises on its toes for it, metres. */
   readonly rise: number
 }
@@ -46,32 +43,50 @@ export interface ReachInput {
   readonly at: Vec3Tuple
 }
 
-const clamp01 = (value: number): number => Math.min(1, Math.max(0, value))
-
-/** How far the body's middle stands from a point on the floor to work it: closer under one above the shoulder. */
+/** How far before the working shoulder, on the floor, the point is once the body stepped up to it: closer under one above the shoulder. */
 export const reachStandOff = (shoulderY: number, pointY: number): number => (pointY > shoulderY ? REACH.standOffHigh : REACH.standOff)
 
-/** The body for a point: how deep it crouches, how far it leans or rises, or why the hand cannot get there. */
+const shoulderMove: [number, number] = [0, 0]
+/** How far the hand is short of the point with the body squatted `crouch` deep, the point `flat` ahead of the standing shoulder and `up` above it, metres. */
+const shortAt = (flat: number, up: number, crouch: number): number => {
+  const [down, forward] = squatShoulder(crouch, shoulderMove)
+  return Math.hypot(flat - forward, up + down) - REACH.arm
+}
+
+/** The shallowest squat that gets the hand to the point (bisection over the depths that get it nearer; the deepest when none gets it all the way). */
+function squatFor(flat: number, up: number): number {
+  if (shortAt(flat, up, 1) > 0) return 1
+  let low = 0
+  let high = 1
+  for (let k = 0; k < 24; k++) {
+    const middle = (low + high) / 2
+    if (shortAt(flat, up, middle) > 0) low = middle
+    else high = middle
+  }
+  return high
+}
+
+/** The body for a point: how deep it squats or how far it rises, or why the hand cannot get there. */
 export function planReach(input: ReachInput): ReachPlan {
   const { shoulder, at } = input
-  // the body steps up to a far point: the shoulder ends no farther from it on the floor than the body stands
+  // the body steps up to a far point: the point ends no farther before the shoulder on the floor than the body stands from it
   const flat = Math.min(Math.hypot(at[0] - shoulder[0], at[2] - shoulder[2]), reachStandOff(shoulder[1], at[1]))
   const up = at[1] - shoulder[1]
   const short = Math.hypot(flat, up) - REACH.arm
-  if (short <= 0) return { ok: true, reason: null, crouch: 0, lean: 0, rise: 0 }
-  if (up > 0) return short > REACH.tiptoe ? { ok: false, reason: 'too_high', crouch: 0, lean: 0, rise: 0 } : { ok: true, reason: null, crouch: 0, lean: 0, rise: REACH.tiptoe }
-  return { ok: true, reason: null, crouch: clamp01((short - REACH.lean) / REACH.crouch), lean: clamp01(short / REACH.lean), rise: 0 }
+  if (short <= 0) return { ok: true, reason: null, crouch: 0, rise: 0 }
+  if (up > 0) return short > REACH.tiptoe ? { ok: false, reason: 'too_high', crouch: 0, rise: 0 } : { ok: true, reason: null, crouch: 0, rise: REACH.tiptoe }
+  return { ok: true, reason: null, crouch: squatFor(flat, up), rise: 0 }
 }
 
-/** Seconds a body takes down to its deepest crouch, and back up from it: getting up is slower than going down. */
+/** Seconds a body takes down to its deepest squat, and back up from it: getting up is slower than going down. */
 export const REACH_POSTURE_SECONDS = { down: 0.4, up: 0.55 } as const
 
 export interface ReachPosture {
-  /** How deep the body is crouched now, 0..1. */
+  /** How deep the body is squatted now, 0..1. */
   readonly crouch: number
   /** How far it is risen on its toes now, metres. */
   readonly rise: number
-  /** Where the body goes: the plan's crouch and rise at `weight` (0 standing, 1 the whole plan). */
+  /** Where the body goes: the plan's squat and rise at `weight` (0 standing, 1 the whole plan). */
   aim(plan: ReachPlan | null, weight: number): void
   /** Moves the body toward where it goes, no faster than a body does (`REACH_POSTURE_SECONDS`), easing in and out. */
   step(dt: number): void
@@ -79,7 +94,7 @@ export interface ReachPosture {
   readonly settled: boolean
 }
 
-/** The body going to and from the posture a reach asks for, at its own pace: a crouch eases down, and the stand-up after is a phase of its own. */
+/** The body going to and from the posture a reach asks for, at its own pace: a squat eases down, and the stand-up after is a phase of its own. */
 export function createReachPosture(): ReachPosture {
   let crouch = 0
   let rise = 0
@@ -109,6 +124,111 @@ export function createReachPosture(): ReachPosture {
     step(dt) {
       crouch = toward(crouch, crouchTo, 1 / (crouchTo > crouch ? REACH_POSTURE_SECONDS.down : REACH_POSTURE_SECONDS.up), dt)
       rise = toward(rise, riseTo, REACH.tiptoe / (riseTo > rise ? REACH_POSTURE_SECONDS.down : REACH_POSTURE_SECONDS.up), dt)
+    },
+  }
+}
+
+/** The body a reach moves: where it stands, a step, a turn and its posture. */
+export interface ReachBodyPort {
+  /** Where the body's middle stands, metres on the floor (x, z). */
+  at(): readonly [number, number]
+  /** Steps by (dx, dz) metres, stopped by what is in the way. */
+  moveBy(dx: number, dz: number): void
+  /** Turns the head and the body a share `k` (0..1) of the way toward the point. */
+  face(point: Vec3Tuple, k: number): void
+  /** The body's posture, every step while it changes: how deep it squats (0 standing to 1 the deepest) and how far it is risen on its toes (metres). */
+  posture?(crouch: number, rise: number): void
+}
+
+export interface ReachBody {
+  /** Plans a reach from the working shoulder as it is now (a body still squatted from the last one is measured as it will stand); starts the walk up to the point. */
+  plan(shoulder: Vec3Tuple, at: Vec3Tuple): ReachPlan
+  /** Steps the body up to the point until it is `REACH.standOff` before the working shoulder, turning it so the point is ahead of that shoulder; true once there (or in the way, or walked too long). */
+  approach(dt: number, at: Vec3Tuple, shoulder: Vec3Tuple | null): boolean
+  /** The body has stepped up to the point. */
+  readonly there: boolean
+  /** How much of the plan's posture the body takes now (0 standing, 1 all of it). */
+  aim(weight: number): void
+  /** Moves the posture on, at a body's pace, and tells the body. */
+  step(dt: number): void
+  /** The posture is where it goes. */
+  readonly settled: boolean
+  /** The reach is over: the body stands back up at its own pace (`step` goes on moving it). */
+  release(): void
+  readonly crouch: number
+  readonly rise: number
+}
+
+/** How fast the body steps up to a point, m/s; the longest walk, seconds; how fast it turns to it, per second. */
+const STEP_SPEED = 2.5
+const MAX_WALK_SECONDS = 1.5
+const TURN_RATE = 8
+
+/** The body of a reach (every hand interaction, CLAUDE.md §17): the steps up to the point, the turn to it, and the squat or the tiptoe, at a body's pace. */
+export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
+  const posture = createReachPosture()
+  let plan: ReachPlan | null = null
+  let standOff: number = REACH.standOff
+  let walked = 0
+  let there = false
+  const facing: [number, number, number] = [0, 0, 0]
+  return {
+    plan(shoulder, at) {
+      const standing: Vec3Tuple = [shoulder[0], shoulder[1] + squatShoulder(posture.crouch, shoulderMove)[0] - posture.rise, shoulder[2]]
+      const next = planReach({ shoulder: standing, at })
+      plan = next.ok ? next : null
+      standOff = reachStandOff(standing[1], at[1])
+      walked = 0
+      there = !port
+      return next
+    },
+    approach(dt, at, shoulder) {
+      if (there || !port) return (there = true)
+      const [x, z] = port.at()
+      // the body turns so the point is ahead of the working shoulder, not of its middle: the hand goes straight to it, beside the front foot
+      const sx = shoulder ? shoulder[0] - x : 0
+      const sz = shoulder ? shoulder[2] - z : 0
+      facing[0] = at[0] - sx
+      facing[1] = at[1]
+      facing[2] = at[2] - sz
+      port.face(facing, Math.min(1, dt * TURN_RATE))
+      const dx = at[0] - (x + sx)
+      const dz = at[2] - (z + sz)
+      const d = Math.hypot(dx, dz)
+      if (d <= standOff + 0.03 || walked > MAX_WALK_SECONDS) return (there = true)
+      const go = Math.min(d - standOff, STEP_SPEED * dt)
+      if (go < 1e-4) return false
+      port.moveBy((dx / d) * go, (dz / d) * go)
+      const [x1, z1] = port.at()
+      walked += dt
+      // something in the way (the step slid along it and got no nearer): the hand goes from here
+      if (d - Math.hypot(at[0] - (x1 + sx), at[2] - (z1 + sz)) < go * 0.2) there = true
+      return there
+    },
+    get there() {
+      return there
+    },
+    aim(weight) {
+      posture.aim(plan, weight)
+    },
+    step(dt) {
+      if (posture.settled) return
+      posture.step(dt)
+      port?.posture?.(posture.crouch, posture.rise)
+    },
+    get settled() {
+      return posture.settled
+    },
+    release() {
+      plan = null
+      there = false
+      posture.aim(null, 0)
+    },
+    get crouch() {
+      return posture.crouch
+    },
+    get rise() {
+      return posture.rise
     },
   }
 }

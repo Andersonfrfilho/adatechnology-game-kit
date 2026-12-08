@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { squatShoulder } from '@adatechnology/game-contracts'
 import type { Vec3 } from '@adatechnology/game-contracts'
 
 import { createGestureHands } from '../src/gesture-hands'
@@ -7,35 +8,34 @@ import { REACH, REACH_POSTURE_SECONDS, createReachPosture, planReach } from '../
 // One rule for every hand interaction (owner, 2026-12-08; CLAUDE.md §17): the body steps up to a far point, crouches as deep as a low one needs (nothing at table height, a
 // bend at the knee, a full squat at the floor), rises on its toes for a high one, and refuses one above what the arm reaches on tiptoe; it stands back up at its own pace.
 
-const SHOULDER_Y = 1.45
-/** The middle of a bottle standing on a shelf whose board is 1.9 m up. */
-const SHELF_THING = 2.05
-/** The working shoulder 0.45 m back from the point, where the body stands to work it. */
+/** The shoulder of the body standing (the avatar of game-characters-three: a body about 1.55 m tall). */
+const SHOULDER_Y = 1.3
+/** The working shoulder 0.45 m back from the point (the body steps up to it). */
 const planAt = (height: number) => planReach({ shoulder: [0.2, SHOULDER_Y, 0], at: [0.2, height, -0.45] })
 
 describe('the body for a point: crouch, tiptoe or out of reach', () => {
-  it('no crouch at table height, a bend at the knee, the deepest crouch at the floor', () => {
+  it('no squat at table height, a bend at the knee, the deepest squat at the floor', () => {
     expect(planAt(0.9)).toMatchObject({ ok: true, reason: null, crouch: 0, rise: 0 })
     const knee = planAt(0.4)
     expect(knee.crouch).toBeGreaterThan(0.4)
-    expect(knee.crouch).toBeLessThan(0.7)
-    expect(planAt(0).crouch).toBeGreaterThan(0.9)
+    expect(knee.crouch).toBeLessThan(0.75)
+    expect(planAt(0).crouch).toBeGreaterThan(0.85)
   })
 
-  it('a thing on a shelf at 1.9 m (its middle 2.05 m up) is reached on tiptoe, one at 2.4 m is out of reach', () => {
-    expect(planAt(SHELF_THING)).toMatchObject({ ok: true, reason: null, crouch: 0, rise: REACH.tiptoe })
-    expect(planAt(1.9)).toMatchObject({ ok: true, reason: null, crouch: 0, rise: 0 })
+  it('a thing 1.9 m up is reached on tiptoe, one at 2.4 m is out of reach', () => {
+    expect(planAt(1.9)).toMatchObject({ ok: true, reason: null, crouch: 0, rise: REACH.tiptoe })
+    expect(planAt(1.7)).toMatchObject({ ok: true, reason: null, crouch: 0, rise: 0 })
     expect(planAt(2.4)).toMatchObject({ ok: false, reason: 'too_high', crouch: 0, rise: 0 })
   })
 })
 
-/** A body whose shoulder goes down as it crouches (the room's eye drop) and up as it rises, its hand at rest by the chest. */
+/** A body whose shoulder goes down and forward as it squats (`squatShoulder`, what the avatar draws) and up as it rises, facing -z, its hand at rest by the chest. */
 function bodyAt(start: [number, number] = [0, 0]) {
   const feet: [number, number] = [...start]
   const postures: { crouch: number; rise: number }[] = []
   const now = { crouch: 0, rise: 0 }
   const hands = createGestureHands({
-    shoulder: (hand) => [feet[0] + (hand === 'R' ? 0.2 : -0.2), SHOULDER_Y - 0.55 * now.crouch + now.rise, feet[1]],
+    shoulder: (hand) => [feet[0] + (hand === 'R' ? 0.2 : -0.2), SHOULDER_Y - squatShoulder(now.crouch)[0] + now.rise, feet[1] - squatShoulder(now.crouch)[1]],
     restOf: () => ({ position: [feet[0] + 0.2, 1.1, feet[1] - 0.3], quaternion: [0, 0, 0, 1] }),
     holding: () => ({ R: false, L: true }),
     yaw: () => 0,
@@ -71,24 +71,24 @@ function play(point: Vec3, start?: [number, number]) {
 }
 
 describe('every hand interaction reaches through the body', () => {
-  it('the hand gets to things on the floor, at the knee and on a table, with the crouch each needs', () => {
+  it('the hand gets to things on the floor, at the knee and on a table (within 3 cm), with the squat each needs', () => {
     const floor = play([0.2, 0, -0.5])
     const knee = play([0.2, 0.4, -0.5])
     const table = play([0.2, 0.9, -0.5])
     for (const [name, run] of [['floor', floor], ['knee', knee], ['table', table]] as const) {
       expect(run.started.ok, name).toBe(true)
-      expect(run.nearest, `${name}: the hand gets there`).toBeLessThan(0.1)
+      expect(run.nearest, `${name}: the hand gets there`).toBeLessThan(0.03)
     }
-    expect(floor.acted!.crouch, 'down on its heels for the floor').toBeGreaterThan(0.9)
+    expect(floor.acted!.crouch, 'down on its heels for the floor').toBeGreaterThan(0.85)
     expect(knee.acted!.crouch, 'a bend for the knee').toBeGreaterThan(0.4)
-    expect(knee.acted!.crouch).toBeLessThan(0.7)
+    expect(knee.acted!.crouch).toBeLessThan(0.75)
     expect(table.postures.every((posture) => posture.crouch === 0), 'no crouch for the table').toBe(true)
   })
 
-  it('a thing on a shelf at 1.9 m: up on its toes; one at 2.4 m: refused, too high, and nothing is worked', () => {
-    const shelf = play([0.2, SHELF_THING, -0.5])
+  it('a thing 1.9 m up: up on its toes; one at 2.4 m: refused, too high, and nothing is worked', () => {
+    const shelf = play([0.2, 1.9, -0.5])
     expect(shelf.acted!.rise).toBeCloseTo(REACH.tiptoe, 5)
-    expect(shelf.nearest).toBeLessThan(0.1)
+    expect(shelf.nearest).toBeLessThan(0.03)
     expect(shelf.postures.at(-1), 'down off its toes after').toEqual({ crouch: 0, rise: 0 })
     const high = play([0.2, 2.4, -0.5])
     expect(high.started).toEqual({ ok: false, reason: 'too_high' })
@@ -98,7 +98,7 @@ describe('every hand interaction reaches through the body', () => {
   it('a drawer 1.5 m away: the body steps up to it first', () => {
     const drawer = play([0.2, 0.6, -1.5])
     expect(drawer.feet[1], 'it walked up to the drawer').toBeLessThan(-0.9)
-    expect(drawer.nearest).toBeLessThan(0.1)
+    expect(drawer.nearest).toBeLessThan(0.03)
     expect(drawer.acted).not.toBeNull()
   })
 
@@ -120,7 +120,7 @@ describe('every hand interaction reaches through the body', () => {
 describe('the posture eases at a body pace', () => {
   it('goes down and comes back with no jump, and settles', () => {
     const posture = createReachPosture()
-    posture.aim({ ok: true, reason: null, crouch: 1, lean: 1, rise: 0 }, 1)
+    posture.aim({ ok: true, reason: null, crouch: 1, rise: 0 }, 1)
     let last = 0
     for (let k = 0; k < 60; k++) {
       posture.step(1 / 60)
