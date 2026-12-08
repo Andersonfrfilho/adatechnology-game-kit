@@ -56,7 +56,7 @@ export interface GestureStart {
 }
 
 /** Why a gesture did not start: another one goes on, no hand can do it (both hold something, or none holds the thing to put in), the body has no arm for it, or the point is above what the arm reaches on tiptoe. */
-export type GestureRefusal = 'busy' | 'hands_full' | 'no_body' | 'too_high'
+export type GestureRefusal = 'busy' | 'hands_full' | 'no_body' | 'too_high' | 'no_room'
 export type GestureStartResult = { readonly ok: true; readonly hand: BodyHand } | { readonly ok: false; readonly reason: GestureRefusal }
 
 export interface GestureHands {
@@ -133,7 +133,7 @@ export function createGestureHands(deps: GestureHandDeps): GestureHands {
       if (!shoulder || deps.body?.able?.() === false) return { ok: false, reason: 'no_body' }
       const at = start.at()
       const reach = body.plan([shoulder[0], shoulder[1], shoulder[2]], [at[0], at[1], at[2]])
-      if (!reach.ok) return { ok: false, reason: 'too_high' }
+      if (!reach.ok) return { ok: false, reason: reach.reason ?? 'too_high' }
       const timeline = createGestureTimeline(start.gesture, undefined, start.carryTo !== undefined)
       going = { start, hand, turn: start.turn?.() ?? null, timeline, reach, progress: timeline.advance(0), elapsed: 0, held: false }
       return { ok: true, hand }

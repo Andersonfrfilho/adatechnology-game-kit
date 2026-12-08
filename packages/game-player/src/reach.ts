@@ -12,6 +12,8 @@
 import { squatShoulder } from '@adatechnology/game-contracts'
 
 import type { Vec3Tuple } from './hand-math'
+import { standWithRoom } from './reach-room'
+import type { ReachRoom, ReachStand } from './reach-room'
 
 export const REACH = {
   /** Shoulder to the middle of the palm, metres, as far as the body's arm goes: the avatar's upper arm and forearm short of straight (`ARM_REACH.slack`) and the palm. */
@@ -20,12 +22,17 @@ export const REACH = {
   standOff: 0.35,
   /** The same for a point above the shoulder: the body stands close under a high shelf, the arm up rather than out. */
   standOffHigh: 0.25,
+  /**
+   * How far before the shoulder squatted, on the floor, a low point stays: a squat carries the shoulder (and the eyes) forward, and measured from the standing one the point
+   * would end under the chest and behind the eyes, where the eye cannot see the hand take it.
+   */
+  standOffSquatted: 0.2,
   /** How far the body rises on its toes, metres (a heel raise). */
   tiptoe: 0.1,
 } as const
 
-/** Why the hand does not go: the point is above what the arm reaches stretched on tiptoe. */
-export type ReachRefusal = 'too_high'
+/** Why the hand does not go: the point is above what the arm reaches stretched on tiptoe, or no stand round it leaves the squatting body room (`reach-room.ts`). */
+export type ReachRefusal = 'too_high' | 'no_room'
 
 export interface ReachPlan {
   readonly ok: boolean
@@ -43,10 +50,24 @@ export interface ReachInput {
   readonly at: Vec3Tuple
 }
 
-/** How far before the working shoulder, on the floor, the point is once the body stepped up to it: closer under one above the shoulder. */
-export const reachStandOff = (shoulderY: number, pointY: number): number => (pointY > shoulderY ? REACH.standOffHigh : REACH.standOff)
-
 const shoulderMove: [number, number] = [0, 0]
+
+/**
+ * How far before the working shoulder standing, on the floor, the point is once the body stepped up to it: closer under one above the shoulder; for one the body squats to, far
+ * enough that it is still `standOffSquatted` before the shoulder the squat carries forward (the squat for that distance, found by a few rounds of the plan).
+ */
+export function reachStandOff(shoulderY: number, pointY: number): number {
+  if (pointY > shoulderY) return REACH.standOffHigh
+  let standOff: number = REACH.standOff
+  for (let round = 0; round < 4; round++) {
+    const up = pointY - shoulderY
+    // no squat for a point the arm gets to standing (`planReach`)
+    const ahead = Math.hypot(standOff, up) <= REACH.arm ? 0 : squatShoulder(squatFor(standOff, up), shoulderMove)[1]
+    standOff = Math.max(REACH.standOff, REACH.standOffSquatted + ahead)
+  }
+  return standOff
+}
+
 /** How far the hand is short of the point with the body squatted `crouch` deep, the point `flat` ahead of the standing shoulder and `up` above it, metres. */
 const shortAt = (flat: number, up: number, crouch: number): number => {
   const [down, forward] = squatShoulder(crouch, shoulderMove)
@@ -136,8 +157,17 @@ export interface ReachBodyPort {
   moveBy(dx: number, dz: number): void
   /** Turns the head and the body a share `k` (0..1) of the way toward the point. */
   face(point: Vec3Tuple, k: number): void
+  /**
+   * Nods the head a share `k` of the way to the point, up or down only (the body keeps its facing): the eye on the hand at work. Null, back to where it looked before; true while
+   * the head is still on its way back. Without it the head keeps its pitch.
+   */
+  look?(point: Vec3Tuple | null, k: number): boolean
   /** The body's posture, every step while it changes: how deep it squats (0 standing to 1 the deepest) and how far it is risen on its toes (metres). */
   posture?(crouch: number, rise: number): void
+  /** Which way the body faces now (facing (-sin, -cos)); with `room`, the reach keeps the squatting body out of what is solid. */
+  yaw?(): number
+  /** What is solid round the body (walls, fixed pieces), or null where nothing is known. */
+  room?(): ReachRoom | null
 }
 
 export interface ReachBody {
@@ -172,18 +202,56 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
   let walked = 0
   let there = false
   const facing: [number, number, number] = [0, 0, 0]
+  // the point itself, for the head's nod (`facing` is the one ahead of the working shoulder, for the turn)
+  const aimed: [number, number, number] = [0, 0, 0]
+  let looked = false
+  // the stand the body walks to when the plain one leaves the squat no room (side-on to a wall): null, straight at the point
+  let stand: ReachStand | null = null
+  const roomy = (shoulder: Vec3Tuple, at: Vec3Tuple, next: ReachPlan): ReachStand | null | 'none' => {
+    const room = next.ok && next.crouch > 0 && port?.yaw ? port.room?.() : null
+    if (!room || !port?.yaw) return null
+    const [x, z] = port.at()
+    return standWithRoom({ room, at, shoulder, from: { x, z, yaw: port.yaw() }, standOff, crouch: next.crouch, arm: REACH.arm })
+  }
+  /** Steps to the stand that leaves the body room and turns to its facing; true once there (or in the way, or walked too long). */
+  const toStand = (dt: number, body: ReachBodyPort, to: ReachStand): boolean => {
+    const [x, z] = body.at()
+    facing[0] = x - Math.sin(to.yaw) * 4
+    facing[1] = aimed[1]
+    facing[2] = z - Math.cos(to.yaw) * 4
+    body.face(facing, Math.min(1, dt * TURN_RATE))
+    const dx = to.x - x
+    const dz = to.z - z
+    const d = Math.hypot(dx, dz)
+    const turned = Math.abs(Math.atan2(Math.sin(to.yaw - (body.yaw?.() ?? to.yaw)), Math.cos(to.yaw - (body.yaw?.() ?? to.yaw)))) < 0.05
+    if ((d <= 0.03 && turned) || walked > MAX_WALK_SECONDS) return (there = true)
+    walked += dt
+    if (d <= 0.03) return false
+    const go = Math.min(d, STEP_SPEED * dt)
+    body.moveBy((dx / d) * go, (dz / d) * go)
+    const [x1, z1] = body.at()
+    if (d - Math.hypot(to.x - x1, to.z - z1) < go * 0.2) there = true
+    return there
+  }
   return {
     plan(shoulder, at) {
       const standing: Vec3Tuple = [shoulder[0], shoulder[1] + squatShoulder(posture.crouch, shoulderMove)[0] - posture.rise, shoulder[2]]
-      const next = planReach({ shoulder: standing, at })
-      plan = next.ok ? next : null
+      let next = planReach({ shoulder: standing, at })
       standOff = reachStandOff(standing[1], at[1])
+      const found = roomy(standing, at, next)
+      if (found === 'none') next = { ok: false, reason: 'no_room', crouch: 0, rise: 0 }
+      stand = found === 'none' ? null : found
+      plan = next.ok ? next : null
       walked = 0
       there = !port
       return next
     },
     approach(dt, at, shoulder) {
+      aimed[0] = at[0]
+      aimed[1] = at[1]
+      aimed[2] = at[2]
       if (there || !port) return (there = true)
+      if (stand) return toStand(dt, port, stand)
       const [x, z] = port.at()
       // the body turns so the point is ahead of the working shoulder, not of its middle: the hand goes straight to it, beside the front foot
       const sx = shoulder ? shoulder[0] - x : 0
@@ -212,6 +280,10 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
       posture.aim(plan, weight)
     },
     step(dt) {
+      // the head nods to the point while the body is at it (squatted over a thing on the floor, the eye sees the hand take it), and back up as the body stands
+      const at = plan && there
+      if (at) looked = true
+      if (looked && !port?.look?.(at ? aimed : null, Math.min(1, dt * TURN_RATE)) && !at) looked = false
       if (posture.settled) return
       posture.step(dt)
       port?.posture?.(posture.crouch, posture.rise)
@@ -221,6 +293,7 @@ export function createReachBody(port: ReachBodyPort | undefined): ReachBody {
     },
     release() {
       plan = null
+      stand = null
       there = false
       posture.aim(null, 0)
     },

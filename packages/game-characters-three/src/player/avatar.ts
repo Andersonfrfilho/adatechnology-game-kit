@@ -280,7 +280,10 @@ export type PlayerAvatar = {
   slot(name: BodySlotName): THREE_NS.Object3D
   /** What the body wears (`Outfit`): garments drawn on the parts they cover, riding the bones in both views. */
   readonly outfit: Outfit
-  /** The joint of a shoulder ('R' the weapon side, at -x): where a long gun's stock rests, just inside it. */
+  /**
+   * The joint of a shoulder ('R' the weapon side, at -x): where a long gun's stock rests, just inside it. Where `update` posed it, not where a reach slid it toward a far hand: a reach
+   * planned from the slid shoulder of a bow's drawing arm stood the body 15 cm too near the thing to take, under the eye.
+   */
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
   /** That arm's length from the shoulder joint to the middle of the palm, stretched, metres of the world: a shorter body (or arm) reaches less far. */
   armLength(side: 'R' | 'L'): number
@@ -389,6 +392,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const sockets = { R: new THREE.Object3D(), L: new THREE.Object3D() }
   // arms[0] is at +x (the puppet's left), arms[1] at -x: the weapon hand of the game (`playerHand`: shoulder at -x)
   const armOf = { R: rig.arms[1]!, L: rig.arms[0]! }
+  // the shoulders as `update` posed them, kept as a reach moves them (`shoulder`): world space, on objects of their own
+  const posedShoulder = { R: new THREE.Object3D(), L: new THREE.Object3D() }
+  let shouldersReached = false
   for (const side of ['R', 'L'] as const) {
     sockets[side].name = `hand_${side}`
     sockets[side].position.set(HAND_OFFSET.x, HAND_OFFSET.y, HAND_OFFSET.z)
@@ -1067,6 +1073,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     },
     update(dt, state = {}) {
       armReach.restore()
+      shouldersReached = false
       bodyFoam.update(state.foam)
       rig.headG.rotation.y -= sideOn.head
       bendNeck(-nod)
@@ -1239,7 +1246,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     hand: (side) => sockets[side],
     slot: (name) => slots[name],
     outfit,
-    shoulder: (side) => armOf[side].g as unknown as THREE_NS.Object3D,
+    shoulder: (side) => (shouldersReached ? posedShoulder[side] : (armOf[side].g as unknown as THREE_NS.Object3D)),
     reached: (side) => (asked[side] ? armReach.handPose(side) : null),
     armLength: (side) => armReach.length(side),
     trialReach(targets, view) {
@@ -1258,6 +1265,12 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       // a clip that drives the arms (a punch) keeps them; one that leaves them (`body`: a shovel's dig) lets the hands stay on the tool
       if ((run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return
       root.updateMatrixWorld(true)
+      // a second reach in the frame keeps the shoulders the first one found: they are the posed ones
+      if (!shouldersReached) {
+        ;(armOf.R.g as unknown as THREE_NS.Object3D).getWorldPosition(posedShoulder.R.position)
+        ;(armOf.L.g as unknown as THREE_NS.Object3D).getWorldPosition(posedShoulder.L.position)
+      }
+      shouldersReached = true
       armReach.apply(targets, view)
       // a hand a tool asks for closes around it, whatever the tool is: a knife, a sword or a bar has no firearm pose to close the fingers for it
       for (const hand of hands) {

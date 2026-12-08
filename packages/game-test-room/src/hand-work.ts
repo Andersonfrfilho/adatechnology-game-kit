@@ -7,7 +7,7 @@ import type * as THREE_NS from 'three'
 import { squatForDrop } from '@adatechnology/game-contracts'
 import type { HandTargets, HostGesture, ItemControls, ItemControlsHost, KnobTurn, Vec3 } from '@adatechnology/game-contracts'
 import { createGestureHands, createReachBody, createReachPosture, freeHandOf, quaternionOfBasis } from '@adatechnology/game-player'
-import type { BodyHand, GestureHands, GestureRefusal } from '@adatechnology/game-player'
+import type { BodyHand, GestureHands, GestureRefusal, ReachRoom } from '@adatechnology/game-player'
 
 import type { RoomAvatar } from './avatar'
 import { CROUCH_DROP } from './player'
@@ -26,6 +26,8 @@ export interface HandWorkDeps {
   readonly camera: THREE_NS.Object3D
   readonly player: Player
   avatar(): RoomAvatar | null
+  /** What is solid round the body (`reach-room.ts`): a reach keeps the squatting body out of it. */
+  room?(): ReachRoom | null
   /** The body is down (knocked, dead): a gesture going on stops. */
   down(): boolean
   /**
@@ -87,9 +89,24 @@ function carryingOf(hands: ReturnType<HandWorkDeps['hands']>): BodyHand | null {
   return hands.held === 'L' ? 'L' : 'R'
 }
 
+/** How far down the head nods to look at a hand at work (the player's own pitch stops at 1.5). */
+const LOOK_PITCH = 1.45
+
+/** What is solid round the room's body, for a reach (`reach-room.ts`). */
+export { reachRoomOf } from './reach-room'
+
 export function createRoomHandWork(deps: HandWorkDeps): HandWork {
   const { THREE, camera, player } = deps
   const rest = new THREE.Vector3()
+  // the pitch the head had before it nodded to a reach, to go back to
+  let lookedFrom: number | null = null
+  // the body's eyes as they are posed now (a squat carries them forward and down); the camera is put there only after the hands' frame
+  const eyeAt = (): THREE_NS.Vector3 => {
+    const eye = deps.avatar()?.eye
+    if (eye) return eye(rest)
+    camera.updateMatrixWorld(true)
+    return camera.getWorldPosition(rest)
+  }
   // the body on the floor every reach moves, a gesture's or a take's (game-player `createReachBody`, one path)
   const port = {
     able: () => !deps.down(),
@@ -97,10 +114,27 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
     // a step that would walk into what stands there is not taken: the hand reaches from here (a person stops at the table's edge, never shoves it)
     moveBy: (dx: number, dz: number) => void (deps.blocked(player.x + dx, player.z + dz) || player.moveBy(dx, dz)),
     posture: (squat: number, rise: number) => posed(squat, rise),
+    yaw: () => player.yaw,
+    room: () => deps.room?.() ?? null,
     // only the turn: the eye stays the body's own (the camera's height is the shoulder view's in the third person, and a squat's lowered eye in the first)
     face: (point: readonly [number, number, number], k: number) => {
       const yaw = Math.atan2(-(point[0] - player.x), -(point[2] - player.z))
       player.turnBy(0, Math.atan2(Math.sin(yaw - player.yaw), Math.cos(yaw - player.yaw)) * k)
+    },
+    // the nod in the plane of the facing, from the eyes, down to a point lower than the eye looked: a point under or behind the eye is looked at as far down as a head goes
+    look: (point: readonly [number, number, number] | null, k: number) => {
+      let pitch = lookedFrom ?? player.pitch
+      if (point) {
+        lookedFrom ??= player.pitch
+        const eye = eyeAt()
+        const along = -(point[0] - eye.x) * Math.sin(player.yaw) - (point[2] - eye.z) * Math.cos(player.yaw)
+        // down only: a look up bows the trunk back (`gaze-nod`), and the arm planned from the shoulder as it stood would end short of a thing up on a board
+        pitch = Math.max(-LOOK_PITCH, Math.min(lookedFrom, Math.atan2(point[1] - eye.y, along)))
+      }
+      player.turnBy((pitch - player.pitch) * k, 0)
+      if (point || Math.abs(pitch - player.pitch) > 1e-3) return true
+      lookedFrom = null
+      return false
     },
   }
   // the posture told to the player: the deepest of a reach's and an item use's stoop
@@ -152,7 +186,7 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
   }
 
   /** What the player is told when a gesture does not start; null for a body without an arm, which works the thing at once. */
-  const refusalText = (reason: GestureRefusal): string | null => (reason === 'hands_full' ? deps.t('act.hands_full') : reason === 'busy' ? deps.t('act.hands_busy') : reason === 'too_high' ? deps.t('act.too_high') : null)
+  const refusalText = (reason: GestureRefusal): string | null => (reason === 'hands_full' ? deps.t('act.hands_full') : reason === 'busy' ? deps.t('act.hands_busy') : reason === 'too_high' ? deps.t('act.too_high') : reason === 'no_room' ? deps.t('act.no_room') : null)
   const refuse = (reason: GestureRefusal, text: string): void => {
     deps.action('hands_refused', text, { data: { reason } })
     deps.say(text)
@@ -184,7 +218,8 @@ export function createRoomHandWork(deps: HandWorkDeps): HandWork {
       takeAt[2] = at[2]
       const plan = takeBody.plan(shoulder, takeAt)
       if (!plan.ok) {
-        refuse('too_high', deps.t('act.too_high'))
+        const reason = plan.reason ?? 'too_high'
+        refuse(reason, refusalText(reason) ?? '')
         return false
       }
       taking = true

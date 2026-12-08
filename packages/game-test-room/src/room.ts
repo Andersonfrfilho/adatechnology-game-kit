@@ -25,7 +25,7 @@ import { openingProgress } from './opening-progress'
 import { createEyePlacement } from './eye-placement'
 import { WATER_ENTRY_SPEED, WATER_SPLASH_SOUND, WAVE_GRIP, WAVE_WAKE, waterEntryAlong, type WaterEntry } from './water-entry'
 import { setDownRotation } from './set-down'
-import { createRoomHandWork, GESTURE_STEP_GAP, weaponHandOf } from './hand-work'
+import { createRoomHandWork, GESTURE_STEP_GAP, reachRoomOf, weaponHandOf } from './hand-work'
 import { partInspectOf } from './part-inspect'
 import type { Detonation, MountKind, Shot, TriggerResult, Use, WeaponState } from '@adatechnology/game-weapons'
 import { createItemUse, ITEM_USES, LIQUIDS, resolveStrings as resolveFluidStrings } from '@adatechnology/game-fluids'
@@ -1661,7 +1661,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     THREE,
     camera,
     player,
-    avatar: () => avatar,
+    avatar: () => avatar, room: () => reachRoomOf({ physics: kit.physics.services?.world ?? null, renderer, own: player.shadowBody() }),
     down: () => Boolean(player.knocked) || avatarState.down,
     hands: () => ({ weapon: toolId !== 'hand', weaponIn: toolId === 'hand' ? undefined : weaponHandOf(lent.source?.() ?? null), offTool: offToolId !== null, held: heldWith(heldHands.hand, offHand.hand), piece: heldPiece !== null }),
     controlsOf: (objectId) => {
