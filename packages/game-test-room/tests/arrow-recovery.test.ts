@@ -99,6 +99,42 @@ describe('arrows are taken back into the quiver', () => {
     expect(rounds(room)).toBe(before + 1)
   }, 60000)
 
+  it('a bolt bent on the ground lies with its kink drawn, the shaft turned at the cut, and is picked up', () => {
+    const piece = (name: string, length: number): { model: THREE.Object3D; length: number } => {
+      const model = new THREE.Group()
+      model.name = name
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(length, 0.008, 0.008), new THREE.MeshBasicMaterial())
+      shaft.position.x = -length / 2
+      model.add(shaft)
+      return { model, length }
+    }
+    const arrows = counted()
+    const room = makeRoom({
+      projectileModel: (query) => (query.kind === 'arrow' ? arrows.model() : null),
+      arrowPieces: (_model, at) => ({ front: piece('bolt-front', 0.7 * at), back: piece('bolt-back', 0.7 * (1 - at)), point: null }),
+      scenery: { table: null, shelf: null },
+    })
+    rooms.push(room)
+    room.setTool('crossbow')
+    run(room, 60)
+    room.look([0, 1.5, 0], [0, 0, -8])
+    room.use()
+    run(room, 200)
+    const bent = room.scene.children.find((child) => child.name === 'arrow-bent')
+    expect(bent, 'it lies bent').toBeTruthy()
+    expect(arrowsIn(room).length, 'the straight one it was drawn from is gone').toBe(0)
+    const back = bent!.children.find((child) => child.name === 'bolt-back')!
+    expect((back.rotation.z * 180) / Math.PI, 'the kink shows').toBeGreaterThan(2)
+    expect(back.position.x, 'turned about the cut behind the front piece').toBeCloseTo(-0.7 * 0.3, 6)
+    const before = rounds(room)
+    const middle = new THREE.Vector3(-0.2, 0, 0).applyQuaternion(bent!.quaternion).add(bent!.position)
+    room.look([middle.x, 1.5, middle.z + 1.2], [middle.x, middle.y, middle.z])
+    press('KeyE')
+    run(room, 150)
+    expect(room.scene.children.some((child) => child.name === 'arrow-bent'), 'it was taken back').toBe(false)
+    expect(rounds(room)).toBe(before + 1)
+  }, 60000)
+
   it('E with no arrow in the aim takes nothing back', () => {
     const arrows = counted()
     const room = bowRoom(arrows)

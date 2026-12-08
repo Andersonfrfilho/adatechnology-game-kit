@@ -32,6 +32,8 @@ export const ARROW_FLIGHTS = {
   aimReach: 80,
   /** How far off the face a piece that leaves it starts its fall, metres: out of the face's solid. */
   clear: 0.02,
+  /** Where a bent shaft kinks, share of its length from the point: the front third, behind the point's seat, takes the blow. */
+  bendAt: 0.3,
 } as const
 
 export type ArrowPiecesOf = (model: THREE_NS.Object3D, breakAt: number, pointOff: boolean) => {
@@ -182,8 +184,23 @@ export const createArrowFlights = (context: ArrowFlightsContext): ArrowFlights =
     const impact = arrowImpact({ shaft, mass: (item.shot.mass ?? 25) / 1000, speed: strike.speed, direction: strike.direction, normal, resistance })
     if (impact.outcome === 'lodged') return lodge(item, strike, impact.depth)
     const base = { axis: item.axis, caliberId: item.shot.caliberId, hold: undefined, lying: false, follow: null }
+    if (impact.outcome === 'bent') return drop({ ...base, ...bent(item, impact.kink), kind: 'arrow', spreadDeg: impact.spreadDeg }, strike.point, impact.rebound, normal)
     if (impact.outcome !== 'broken') return drop({ ...base, model: item.model, length: item.length, kind: 'arrow', spreadDeg: impact.spreadDeg }, strike.point, impact.rebound, normal)
     breakUp(item, strike, impact, normal, base)
+  }
+
+  /** A bent arrow drawn with its kink: the shaft cut at `bendAt` and its back turned by the kink about the cut (the same cut as a broken one's pieces); drawn straight without pieces. */
+  const bent = (item: InFlight, kink: number): { model: THREE_NS.Object3D; length: number } => {
+    const pieces = context.arrowPieces?.(item.model, ARROW_FLIGHTS.bendAt, false)
+    if (!pieces) return { model: item.model, length: item.length }
+    discardObject3D(item.model)
+    const model = new THREE.Group()
+    model.name = 'arrow-bent'
+    pieces.back.model.position.x = -pieces.front.length
+    pieces.back.model.rotation.z = kink
+    model.add(pieces.front.model, pieces.back.model)
+    scene.add(model)
+    return { model, length: pieces.front.length + pieces.back.length * Math.cos(kink) }
   }
 
   /** A broken arrow: its front and back fall off the face, and the point when it came off; without pieces it lies whole, not taken back. */
