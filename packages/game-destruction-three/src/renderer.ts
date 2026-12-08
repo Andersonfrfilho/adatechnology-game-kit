@@ -3763,7 +3763,8 @@ class Renderer implements DestructionRenderer {
     if (partId !== undefined && (!pv || pv.gone !== 'none')) return out
     const boxes: number[] = []
     for (const mv of pv ? pv.meshes : this.meshesOf(b)) {
-      if (!this.visuals.shown(mv) || isPassable(mv.mesh)) continue
+      // bodies go through a passable mesh, so it stands as nothing; one that declares its solids (a crown's clump cores) lies on them, as the piece does (`setContacts`)
+      if (!this.visuals.shown(mv) || (isPassable(mv.mesh) && !builtSolidsOf(mv.mesh))) continue
       // a mesh that says what it was built from stands as those solids (an L of walls is two boards, not the box of the air between them); others as their box
       if (!mv.host && builtSolidsOf(mv.mesh)) {
         boxes.length = 0
