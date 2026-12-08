@@ -27,6 +27,9 @@ export const BUILDER_LIPS = 0.07
 /** The meshes drawn as hair on the scalp (a covering worn later tucks them under it); kept off the scene graph so the drawn bodies stay byte for byte. */
 const HAIR = new WeakSet<THREE_NS.Object3D>()
 export const isHairMesh = (object: THREE_NS.Object3D): boolean => HAIR.has(object)
+/** The shoes (a body up on its toes tips them toe down), kept out of the rig so the built body stays byte for byte what it was. */
+const SHOES = new WeakSet<THREE_NS.Object3D>()
+export const isShoeMesh = (object: THREE_NS.Object3D): boolean => SHOES.has(object)
 
 export type BestLegRig = { g: THREE_NS.Group; kn: THREE_NS.Group; s: number; base: number; kBase: number; lost: boolean | undefined }
 export type BestArmRig = { g: THREE_NS.Group; el: THREE_NS.Group; s: number; base: number; eBase: number }
@@ -186,7 +189,7 @@ export const createBestBuilder = (host: Three, { types, random = Math.random }: 
       ball(kn,.078,pantsM);
       const lost=P.noLegs||cut.legs;
       if(lost){stump(kn,.08,-.01);drip(kn,0,-.05,0,null,1);g.rotation.x=1.45}
-      else{add(kn,cylDown(.077,.056,.38),pantsM);const sh=ball(kn,.075,shoeM,0,-.43,.06);sh.scale.set(.95,.7,1.75);
+      else{add(kn,cylDown(.077,.056,.38),pantsM);const sh=ball(kn,.075,shoeM,0,-.43,.06);sh.scale.set(.95,.7,1.75);SHOES.add(sh);
         g.rotation.x=r;kn.rotation.x=kr}
       legs.push({g,kn,s,base:g.rotation.x,kBase:kn.rotation.x,lost});
     });

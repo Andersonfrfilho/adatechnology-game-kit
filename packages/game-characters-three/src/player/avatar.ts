@@ -23,7 +23,7 @@ import { createOutfit, type Outfit } from './outfit'
 import { createBodySlots } from './body-slots'
 import type { BodySlotName } from './body-slots'
 import { buildHand, buildPalm } from '../rich/accessories/hands'
-import { BUILDER_MOUTH, createBestBuilder } from '../rich/best-builder'
+import { BUILDER_MOUTH, createBestBuilder, isShoeMesh } from '../rich/best-builder'
 import { createRigAnimator } from '../rich/animator'
 import type { PoseTargets, RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
@@ -55,6 +55,9 @@ const RUN_LEAN = 0.16
 const RUN_BOB = 0.05
 const REST_ARM_Z = 0.18 // outward carrying angle: clears hips and pelvis comfortably
 const CROUCH = { thigh: -0.95, thighWalk: 0.3, shin: 1.9, lean: 0.25, drop: -0.35 } // :29, :66, :71
+/** Up on the toes: the rise the shoe's tip is laid for (m) and how far the shoe tips toe down at it (rad): its 13 cm half-length dips its toe that far. */
+const TIPTOE_RISE = 0.1
+const TIPTOE_SHOE = 0.9
 /** A pose that already bends the back this far (a push, a plunge, a run) takes no bow on top. */
 const BOW_POSE_LEAN = 0.3
 const AIMED = { shoulder: -1.42, perAim: 0.85, swing: 0.02, zRight: -0.47, zLeft: 0.29, elbowRight: -0.04, elbowLeft: -0.12 } // :45, :47
@@ -176,6 +179,10 @@ export type AvatarUpdate = {
   /** Accepted for the game's state; the gait depends on the speed alone, as in the team game. */
   running?: boolean
   crouch?: boolean
+  /** How deep the crouch is, 0..1 (a hand's reach crouches only as deep as the point asks, `planReach` of game-player, and eases in and out); with `crouch` and this left out, the whole crouch. */
+  crouchDepth?: number
+  /** How far the body is risen on its toes, metres (a hand reaching above the head): the body goes up, the heels off the floor. */
+  rise?: number
   down?: boolean
   /**
    * Which way a body going `down` falls: true face down (pushed from behind, tripped), false on its back (pushed from the front, a blast it faced).
@@ -345,6 +352,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const body = best.build(spec) as THREE_NS.Object3D
   best.topM()?.color.setHex(options.shirtColor ?? hexOf(preset.shirtColor)) // set by the build above
   const rig = body.userData.rig as RichRig
+  /** The shoes of the legs it has (a tiptoe tips them). */
+  const shoes: THREE_NS.Object3D[] = []
+  body.traverse((object) => void (isShoeMesh(object) && shoes.push(object)))
 
   // walk: the profile follows the speed (arm swing and bob are the shader's numbers times the stride)
   const profile: { -readonly [K in keyof GaitProfile]: GaitProfile[K] } = { f: 1.1, a: 0.28, k: 0.35, arm: WALK_ARM, bob: WALK_BOB }
@@ -875,6 +885,29 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     }
   }
 
+  /** Up on its toes by `rise` metres (a hand reaching above the head): the body goes up and each shoe tips toe down, the heel off the floor, the toe where it was. */
+  const riseOnToes = (rise: number): void => {
+    const share = Math.min(1, Math.max(0, rise / TIPTOE_RISE))
+    rig.fig.position.y += rise * heightScale
+    for (const shoe of shoes) shoe.rotation.x = TIPTOE_SHOE * share
+  }
+
+  /** The crouch `depth` of the way down from the pose the gait left (a reach's graded crouch). */
+  const partCrouchPose = (gait: number, depth: number): PoseTargets => {
+    const full = crouchPose(gait)
+    const legL = rig.legs[0]!
+    const legR = rig.legs[1]!
+    const part = (from: number, to: number | undefined): number => from + ((to ?? from) - from) * depth
+    return {
+      legL: part(legL.g.rotation.x, full.legL),
+      legR: part(legR.g.rotation.x, full.legR),
+      kneeL: part(legL.kn.rotation.x, full.kneeL),
+      kneeR: part(legR.kn.rotation.x, full.kneeR),
+      lean: part(rig.upper.rotation.x, full.lean),
+      drop: part(rig.fig.position.y - rig.dropBase, full.drop),
+    }
+  }
+
   /** The knocked-down limbs (`:26-:31`, `:40-:43`, `:47`) with the stride at 1, as the game pushes it while down. */
   const downPose = (): PoseTargets => {
     const ph = cycles * TWO_PI
@@ -1061,8 +1094,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
           bob = rig.fig.position.y - rig.dropBase
         }
         if (state.crouch) {
-          animator.setPose(rig, crouchPose(gait))
-          bob = rig.fig.position.y - rig.dropBase - CROUCH.drop * heightScale
+          const depth = Math.min(1, Math.max(0, state.crouchDepth ?? 1))
+          animator.setPose(rig, depth >= 1 ? crouchPose(gait) : partCrouchPose(gait, depth))
+          bob = rig.fig.position.y - rig.dropBase - CROUCH.drop * heightScale * depth
         }
         if (state.climb) animator.setPose(rig, climbPose(state.climb))
         else if (state.fixture) animator.setPose(rig, fixturePose(state.fixture))
@@ -1082,6 +1116,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       const lay = seat?.pose === 'lie' ? clamp((seat.progress ?? 1) * 2 - 1, 0, 1) : 0
       if (seat && lay > 0) layBody(seat.surface, lay)
       else placeBody(fall, state.fallForward)
+      riseOnToes(down || seat ? 0 : (state.rise ?? 0))
       const clipDt = dt * (state.clipRate ?? 1)
       stepClip(clipDt, down, Boolean(state.crouch || seat))
       const cascadeDt = run && !run.clip.loop ? clipDt * clipCascade : dt

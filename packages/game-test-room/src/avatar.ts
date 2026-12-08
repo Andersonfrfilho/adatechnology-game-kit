@@ -26,6 +26,10 @@ export interface RoomAvatarState {
   /** Shift held. */
   running: boolean
   crouch: boolean
+  /** How deep the crouch is now, 0..1 (eased; a hand's reach crouches as deep as the point asks); left out, the whole crouch. */
+  crouchDepth?: number
+  /** How far the body is risen on its toes, metres (a hand reaching above the head). */
+  rise?: number
   down: boolean
   /** Which way the body falls while `down`: true face down, false on its back; left out, the avatar picks. A blast falls it the way it pushed. */
   fallForward?: boolean

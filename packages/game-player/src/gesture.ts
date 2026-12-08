@@ -34,7 +34,7 @@ const ACTS_AT_START: ReadonlySet<BodyGesture> = new Set<BodyGesture>(['read'])
 
 /** How far a hand reaches from its shoulder, metres: a point farther than that is touched at the end of the arm, never with the arm stretched past it. */
 export const GESTURE_ARM_REACH = 0.62
-/** How much farther the hand gets down to a thing low down (`pick_up`, a `pull_out` out of the ground): crouched, the trunk leans forward over the knees and takes the shoulder down and out this far. */
+/** How much farther the hand gets down to a thing low down at the deepest crouch (`planReach`): the trunk leans forward over the knees and takes the shoulder down and out this far. */
 export const GESTURE_BEND_REACH = 0.4
 
 export interface GestureProgress {
@@ -119,7 +119,8 @@ export interface GestureHandParams {
   /** The turn the knob makes as it is worked (`KnobTurn` of game-contracts, world space): the hand round it turns with it. Absent, a quarter about the way the hand came. */
   readonly turn?: KnobTurn | null
   /** Where the hand carries what it took once the act is done (the quiver), world space; absent, it comes back to rest with nothing. */
-  readonly carryTo?: Vec3Tuple | null
+  readonly carryTo?: Vec3Tuple | null  /** How much farther than the arm the hand gets, metres: the body leans or crouches toward a low point (`planReach`). */
+  readonly stretch?: number
 }
 
 export interface GestureHand {
@@ -209,7 +210,7 @@ function frameOf(params: GestureHandParams): Frame {
   const side = cross(little, way)
   const toward: Vec3Tuple = [params.at[0] - shoulder[0], params.at[1] - shoulder[1], params.at[2] - shoulder[2]]
   const reach = Math.hypot(toward[0], toward[1], toward[2])
-  const arm = GESTURE_ARM_REACH + (params.gesture === 'pick_up' || params.gesture === 'pull_out' ? GESTURE_BEND_REACH : 0)
+  const arm = GESTURE_ARM_REACH + (params.stretch ?? 0)
   const at = reach > arm ? add(shoulder, toward, arm / reach) : params.at
   return { at, way, side, q: quaternionOfBasis(way, side, little), turn: params.turn ?? null }
 }

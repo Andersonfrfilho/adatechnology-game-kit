@@ -57,6 +57,8 @@ export { isHeldAsBar, staffTargets, supportDistanceOf, supportHandOf } from './s
 export type { StaffParams } from './staff-hold'
 export { createGestureHands } from './gesture-hands'
 export type { GestureBody, GestureHandDeps, GestureHands, GestureRefusal, GestureStart, GestureStartResult } from './gesture-hands'
+export { REACH, REACH_POSTURE_SECONDS, createReachPosture, planReach } from './reach'
+export type { ReachInput, ReachPlan, ReachPosture, ReachRefusal } from './reach'
 export type { GestureHand, GestureHandChoice, GestureHandParams, GesturePhase, GestureProgress, GestureTimeline, GestureTiming } from './gesture'
 export { DRAW_HOLD_DEFAULTS, archerHoldN, createDrawHold, steadyHoldSeconds } from './draw-hold'
 export type { DrawHold, DrawHoldOptions, DrawHoldRules } from './draw-hold'
