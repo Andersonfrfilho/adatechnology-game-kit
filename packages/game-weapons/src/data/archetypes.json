@@ -507,7 +507,10 @@
     "mass": 1.8,
     "bowDraw": {
       "peakN": 267,
-      "letOff": 0.75
+      "letOff": 0.75,
+      "strokeM": 0.52,
+      "storage": 0.8,
+      "efficiency": 0.87
     },
     "dimensions": {
       "length": 0.85,

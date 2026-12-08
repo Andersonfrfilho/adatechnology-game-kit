@@ -1,5 +1,6 @@
 import type { AttachmentDef, AttachmentInstall, FittedAttachment, MountDef, MountKind } from './attachment-types'
 import type { CaliberDef, WeaponDef } from './types'
+import { weaponSpeed } from './fire'
 
 export type FitRefusal = 'no_mount' | 'interface' | 'caliber' | 'category' | 'occupied' | 'blocked' | 'rejected'
 
@@ -20,7 +21,7 @@ const INSTALL_RANK: Readonly<Record<AttachmentInstall, number>> = { field: 0, to
 export const canInstallWith = (available: AttachmentInstall, needed: AttachmentInstall): boolean => INSTALL_RANK[available] >= INSTALL_RANK[needed]
 
 const muzzleEnergyOf = (def: WeaponDef, caliber: CaliberDef): number => {
-  const speed = def.action.kind === 'firearm' ? def.action.muzzleSpeed ?? caliber.muzzleSpeed * (def.action.barrel ?? 1) : caliber.muzzleSpeed
+  const speed = def.action.kind === 'firearm' ? weaponSpeed(def.action, caliber, def.bowDraw) : caliber.muzzleSpeed
   return 0.5 * (caliber.bulletGrams / 1000) * speed * speed
 }
 

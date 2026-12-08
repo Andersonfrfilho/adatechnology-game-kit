@@ -116,7 +116,7 @@ export abstract class WeaponFirearm extends WeaponAttachments {
     const isFirstRound = res.shots.length === 0
     // the load in the weapon: a round of the table may weigh and leave at other numbers than the calibre's own
     const load = this.ammoTable ? resolveLoad(cal, this.ammoTable, this._ammoKind) : null
-    const speed = load && load.speed !== cal.muzzleSpeed ? weaponSpeed(a, cal) * (load.speed / cal.muzzleSpeed) : weaponSpeed(a, cal)
+    const speed = load && load.speed !== cal.muzzleSpeed ? weaponSpeed(a, cal, this.def.bowDraw) * (load.speed / cal.muzzleSpeed) : weaponSpeed(a, cal, this.def.bowDraw)
     const grams = load ? load.grams : cal.bulletGrams
     const energy = 0.5 * (grams / 1000) * speed * speed
     const drag = cal.dragPer100m ?? 0.1

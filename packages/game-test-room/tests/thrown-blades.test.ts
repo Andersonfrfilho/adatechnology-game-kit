@@ -131,7 +131,7 @@ describe('hold to charge', () => {
 
   it('a bow held drawn too long tires the arm: the view sways after the steady seconds, the draw creeps and the arrow carries less', () => {
     const shot = { origin: [0, 0, 0], direction: [0, 0, -1], energy: 100, caliber: 9, caliberId: 'arrow', speed: 90, energyAt: () => 80, pellet: 0, weapon: 'recurve_bow' } as Parameters<typeof chargedBowShots>[0][number]
-    const draw = { peakN: 178, letOff: 0 }
+    const draw = { peakN: 178, letOff: 0, strokeM: 0.52, storage: 0.53, efficiency: 0.8 }
     const run = (seconds: number): { energy: number; turned: number; firstSecond: number } => {
       let turned = 0
       let firstSecond = 0

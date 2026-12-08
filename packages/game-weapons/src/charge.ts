@@ -29,6 +29,9 @@ export const BOW_CHARGE = { fullSeconds: 1, flickShare: 0.1 } as const satisfies
 /** The force (N) the arm holds back at full draw: the draw weight less what the cams let off; 0 for a weapon without a bow's draw. */
 export const bowHoldingN = (draw: BowDraw | undefined): number => (draw ? draw.peakN * (1 - draw.letOff) : 0)
 
+/** The speed (m/s) a round of `grams` leaves `draw` with at full draw: the energy the draw stored that the round takes (`BowDraw.storage`, `BowDraw.efficiency`). */
+export const bowLaunchSpeed = (draw: BowDraw, grams: number): number => Math.sqrt((2 * draw.peakN * draw.strokeM * draw.storage * draw.efficiency) / (grams / 1000))
+
 /** The share of the full charge (0..1) after holding for `heldSeconds`: `flickShare` at once, growing with the time held, capped at 1. */
 export const chargeShareOf = (heldSeconds: number, rule: ChargeRule): number => {
   const k = Math.max(0, Math.min(1, heldSeconds / rule.fullSeconds))
