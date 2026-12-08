@@ -446,6 +446,27 @@ describe('one body in both views', () => {
     expect(room.camera.position.z).toBeCloseTo(z - 0.2, 5)
   })
 
+  it.each(['first', 'third'] as const)('%s person: a body that stood behind a scripted view stays put while a blow moves its head', (mode) => {
+    const eyes: [number, number, number] = [0, 1.6, 0.2]
+    const avatar = fakeAvatar(undefined, eyes)
+    const room = makeRoom({ scenery: { table: null, shelf: null } })
+    room.setAvatar(avatar)
+    room.setCameraMode(mode)
+    room.look([0, 1.7, 3], [0, 1.7, -5])
+    run(room, 0.5)
+    const [x, , z] = room.playerPosition
+    room.use()
+    // the trunk turns and leans through the blow: the head goes 12 cm aside and 10 cm forward and back
+    for (let frame = 1; frame <= 30; frame++) {
+      const share = frame / 30
+      eyes[0] = 0.12 * Math.sin(Math.PI * share)
+      eyes[2] = 0.2 + 0.1 * Math.sin(2 * Math.PI * share)
+      room.update(1 / 60)
+      expect(Math.hypot(room.playerPosition[0] - x, room.playerPosition[2] - z), `frame ${frame}: the body moved with no walk`).toBeLessThan(0.001)
+      expect(room.camera.position.z).toBeCloseTo(3, 5)
+    }
+  })
+
   it('pulls the eyes back toward the player out of a wall between them', () => {
     const avatar = fakeAvatar(undefined, [0, 1.6, 0.6])
     const room = makeRoom({ scenery: { table: null, shelf: null } })
