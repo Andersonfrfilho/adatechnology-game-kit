@@ -5,7 +5,7 @@
 // Run: node build.mjs && node hygiene-test.mjs [url] [first|third|-] [area=house_complete]   (default dist/test-room.html, both views, the shower and the washbasin on
 // their own). The room draws on the machine's GPU, as the browser suites of tools/gpu do (§9: never in CI).
 import { createRequire } from 'node:module'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -54,17 +54,24 @@ for (const mode of modes) {
     const s = window.__testRoom.spawned().find((x) => x.itemId === t)
     if (!s) return null
     const box = new window.__THREE.Box3().setFromObject(s.root)
-    return { id: s.objectId, at: /** @type {[number, number, number]} */ ([s.root.position.x, s.root.position.y, s.root.position.z]), ry: s.root.rotation.y, top: box.max.y }
+    /** @type {Vec3} */
+    const at = [s.root.position.x, s.root.position.y, s.root.position.z]
+    return { id: s.objectId, at, ry: s.root.rotation.y, top: box.max.y }
   }, type)
   /** Stands in front of the fixture, `back` metres out, and looks at `height` over it (the shelf, the bowl). */
-  const face = async (/** @type {{ at: [number, number, number]; ry: number }} */ f, /** @type {number} */ height, back = 0.75) => {
+  const face = async (/** @type {{ at: Vec3; ry: number }} */ f, /** @type {number} */ height, back = 0.75) => {
     const [x, , z] = f.at
-    const front = [Math.sin(f.ry), Math.cos(f.ry)]
-    /** @type {[[number, number, number], [number, number, number]]} */
-    const view = [[x + front[0] * back, 1.6, z + front[1] * back], [x, height, z - 0.05]]
-    await page.evaluate(([eye, target]) => window.__testRoom.look(eye, target), view)
+    /** @type {[Vec3, Vec3]} */
+    const sight = [[x + Math.sin(f.ry) * back, 1.6, z + Math.cos(f.ry) * back], [x, height, z - 0.05]]
+    await page.evaluate(([eye, target]) => window.__testRoom.look(eye, target), sight)
     await page.waitForTimeout(400)
   }
+  /** Aims through the eye (the menu offers what the aim rests on: the bowl, not the cabinet door under it), then goes back to this view. */
+  const faceThroughEye = async (/** @type {{ at: Vec3; ry: number }} */ f, /** @type {number} */ height, back = 0.75) => {
+    await page.evaluate(() => window.__testRoom.setCameraMode('first'))
+    await face(f, height, back)
+  }
+  const backToView = () => page.evaluate((m) => window.__testRoom.setCameraMode(m), mode)
   const menu = async () => {
     await page.keyboard.press('KeyU')
     await page.waitForTimeout(300)
@@ -78,39 +85,109 @@ for (const mode of modes) {
   }, label)
   const logSize = () => page.evaluate(() => window.__testRoom.log.entries().length)
   const heardSince = (/** @type {number} */ from, /** @type {RegExp} */ text, timeout = 90000) =>
-    page.waitForFunction(([n, src]) => window.__testRoom.log.entries().slice(n).some((e) => new RegExp(src).test(e.text ?? '')), /** @type {[number, string]} */ ([from, text.source]), { timeout }).then(() => true, () => false)
+    page.waitForFunction((/** @type {{ n: number; src: string }} */ arg) => window.__testRoom.log.entries().slice(arg.n).some((e) => new RegExp(arg.src).test(e.text ?? '')), { n: from, src: text.source }, { timeout }).then(() => true, () => false)
   const said = () => page.evaluate(() => window.__testRoom.log.entries().slice(-4).map((e) => e.text))
-  /** The foam the room gives the body now on each place (`RoomAvatarState.foam`, what the avatar draws as bubbles). */
+  /** The foam on each place of the body now, 0..1 (what the room gives the body to draw: `RoomAvatarState.foam`). */
   const foam = () => page.evaluate(() => window.__testRoom.avatarState().foam ?? null)
-  /** The most foam each place showed while `seconds` pass. */
-  const foamPeak = async (/** @type {number} */ seconds) => {
+  /** The drawn size of the items of an id (a bar of soap shrinks as it is used). */
+  const sizeOf = (/** @type {string} */ itemId) => page.evaluate((id) => {
+    const THREE = window.__THREE
+    /** @type {Vec3[]} */
+    const out = []
+    if (!THREE) return out
+    const measure = (/** @type {import('three').Object3D} */ n) => {
+      const size = new THREE.Box3().setFromObject(n).getSize(new THREE.Vector3())
+      out.push([+size.x.toFixed(4), +size.y.toFixed(4), +size.z.toFixed(4)])
+    }
+    // still drawn as a shelf's contents, or taken into the world by its first use
+    window.__testRoom.scene.traverse((n) => n.userData.contents?.item === id && n.visible && measure(n))
+    for (const s of window.__testRoom.spawned()) if (s.itemId === id || s.itemId.endsWith(`_${id}`)) measure(s.root)
+    return out
+  }, itemId)
+  /** Waits until the menu offers `label` (the water starts to run on the next steps), up to `seconds`. */
+  const offeredWithin = async (/** @type {string} */ label, seconds = 6) => {
+    for (let t = 0; t < seconds; t += 0.5) {
+      const entry = (await menu()).find((e) => e.text.includes(label))
+      await closeMenu()
+      if (entry && !entry.disabled) return true
+      await page.waitForTimeout(500)
+    }
+    return false
+  }
+  /**
+   * The body seen from before it and from each side, a little ahead (third person only: the follow camera looks at its back). The room's camera stays its own:
+   * each view is drawn once by a renderer of the page's three.js with a camera of its own, over the same scene, leaving out of that drawing only the furniture
+   * that stands between the camera and the chest (the shower's walls), so the foam on the body shows.
+   */
+  const frontShot = async (/** @type {string} */ name) => {
+    if (mode !== 'third') return
+    for (const view of /** @type {const} */ (['front', 'left', 'right'])) {
+      const png = await page.evaluate((v) => {
+        const THREE = window.__THREE
+        const room = window.__testRoom
+        const body = room.avatar?.root
+        if (!THREE || !body) return null
+        body.updateMatrixWorld(true)
+        const at = body.getWorldPosition(new THREE.Vector3())
+        const turn = body.getWorldQuaternion(new THREE.Quaternion())
+        // the body's front is its +z, its side its x
+        const ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(turn).setY(0).normalize()
+        const side = new THREE.Vector3(1, 0, 0).applyQuaternion(turn).setY(0).normalize()
+        const away = v === 'front' ? ahead.clone().multiplyScalar(1.5) : side.clone().multiplyScalar(v === 'left' ? 1.3 : -1.3).addScaledVector(ahead, 0.55)
+        const camera = new THREE.PerspectiveCamera(55, 1280 / 720, 0.05, 200)
+        camera.position.set(at.x + away.x, at.y + 1.45, at.z + away.z)
+        camera.lookAt(at.x, at.y + 1.2, at.z)
+        // a piece of furniture between this camera and the chest (the shower's own walls) is left out of this one drawing
+        const chest = new THREE.Vector3(at.x, at.y + 1.2, at.z)
+        const sight = new THREE.Ray(camera.position.clone(), chest.clone().sub(camera.position).normalize())
+        const reach = camera.position.distanceTo(chest)
+        const hit = new THREE.Vector3()
+        /** @type {import('three').Object3D[]} */
+        const hidden = []
+        for (const spawned of room.spawned()) {
+          if (!spawned.root.visible) continue
+          const box = new THREE.Box3().setFromObject(spawned.root)
+          if (box.containsPoint(chest) && !box.containsPoint(camera.position) ? sight.intersectBox(box, hit) !== null : sight.intersectBox(box, hit) !== null && camera.position.distanceTo(hit) < reach) {
+            spawned.root.visible = false
+            hidden.push(spawned.root)
+          }
+        }
+        const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+        renderer.setSize(1280, 720, false)
+        renderer.toneMapping = THREE.ACESFilmicToneMapping
+        renderer.render(room.scene, camera)
+        for (const root of hidden) root.visible = true
+        const url = renderer.domElement.toDataURL('image/png')
+        renderer.dispose()
+        renderer.forceContextLoss()
+        return url
+      }, view)
+      if (png) writeFileSync(join(shots, `hygiene-${roomName}-${mode}-${name}-${view}.png`), Buffer.from(png.split(',')[1] ?? '', 'base64'))
+    }
+  }
+  /** Waits, up to `seconds`, until the most foam on `surfaces` reaches `share` (the foam grows over the scrub): answers the peak of every place. */
+  const foamUntil = async (/** @type {readonly string[]} */ surfaces, share = 0.8, seconds = 15) => {
     /** @type {Record<string, number>} */
     const peak = {}
-    for (let t = 0; t < seconds; t += 0.25) {
+    for (let t = 0; t < seconds; t += 0.2) {
       for (const [k, v] of Object.entries((await foam()) ?? {})) peak[k] = Math.max(peak[k] ?? 0, v)
-      await page.waitForTimeout(250)
+      if (surfaces.some((surface) => (peak[surface] ?? 0) >= share)) break
+      await page.waitForTimeout(200)
     }
     return peak
   }
-  /** The drawn size of the items of an id (a bar of soap shrinks as it is used). */
-  const sizeOf = (/** @type {string} */ itemId) => page.evaluate((id) => {
-    /** @type {number[][]} */
-    const out = []
-    window.__testRoom.scene.traverse((n) => {
-      const tag = n.userData.contents?.item ?? n.userData.item?.id
-      if (tag === id && n.visible) out.push(new window.__THREE.Box3().setFromObject(n).getSize(new window.__THREE.Vector3()).toArray().map((v) => +v.toFixed(4)))
-    })
-    return out
-  }, itemId)
   /** Runs a menu action and waits for its end; answers the menu, the foam peak and whether it ended washed. */
-  const wash = async (/** @type {string} */ label, /** @type {string} */ shotName, /** @type {number} */ foamAfter) => {
+  const wash = async (/** @type {string} */ label, /** @type {string} */ shotName, /** @type {readonly string[]} */ surfaces) => {
     const entries = await menu()
     const offered = entries.find((e) => e.text.includes(label))
+    console.log(`${mode}: menu`, JSON.stringify(entries))
     check(offered && !offered.disabled, `${mode}: "${label}" offered (${JSON.stringify(offered)})`)
     const from = await logSize()
-    check(await choose(label), `${mode}: "${label}" chosen`)
-    const peak = await foamPeak(foamAfter)
+    if (offered && !offered.disabled) check(await choose(label), `${mode}: "${label}" chosen`)
+    else await closeMenu()
+    const peak = await foamUntil(surfaces)
     await shot(shotName)
+    await frontShot(shotName)
     const done = await heardSince(from, /Lavado e enxaguado/)
     console.log(`${mode}: ${label}: foam peak ${JSON.stringify(peak)}; log ${JSON.stringify(await said())}`)
     return { peak, done }
@@ -124,19 +201,31 @@ for (const mode of modes) {
   if (shower) {
     await face(shower, 0.9, 1.1)
     await shot('shower-shelf')
+    // the washing uses are listed once the room lends a body to play them: wait for it
+    for (let t = 0; t < 30 && !(await menu()).some((e) => e.text.includes('Ensaboar-se')); t++) {
+      await closeMenu()
+      await page.waitForTimeout(1000)
+    }
+    await closeMenu()
     const off = await menu()
     console.log(`${mode}: shower menu, water off`, JSON.stringify(off))
     check(off.some((e) => e.text.includes('Ensaboar-se') && e.disabled), `${mode}: soaping waits for the running shower`)
     await shot('shower-menu-off')
+    check(await choose('Abrir / fechar'), `${mode}: shower door opened, to step in under the water`)
+    await page.waitForTimeout(1500)
+    // the open door stands where the aim was: the valve and the shelf are past it
+    await closeMenu()
+    await face(shower, 0.9, 1.1)
+    console.log(`${mode}: shower menu, door open`, JSON.stringify(await menu()))
     check(await choose('Ligar o chuveiro'), `${mode}: shower turned on`)
-    await page.waitForTimeout(800)
+    check(await offeredWithin('Ensaboar-se'), `${mode}: soaping offered once the shower runs`)
     const soapBefore = await sizeOf('soap')
-    const body = await wash('Ensaboar-se', 'lather-body-foam', 3.5)
+    const body = await wash('Ensaboar-se', 'lather-body-foam', ['arms', 'torso'])
     check((body.peak.arms ?? 0) > 0 && (body.peak.torso ?? 0) > 0, `${mode}: soaping leaves foam on the forearm and the torso (${JSON.stringify(body.peak)})`)
     check(body.done, `${mode}: soaped and rinsed under the shower`)
     console.log(`${mode}: soap sizes before ${JSON.stringify(soapBefore)}, after ${JSON.stringify(await sizeOf('soap'))}`)
     await face(shower, 0.9, 1.1)
-    const hair = await wash('Passar shampoo', 'shampoo-hair-foam', 3)
+    const hair = await wash('Passar shampoo', 'shampoo-hair-foam', ['hair'])
     check((hair.peak.hair ?? 0) > 0, `${mode}: shampoo leaves foam on the hair (${JSON.stringify(hair.peak)})`)
     check(hair.done, `${mode}: hair shampooed and rinsed`)
 
@@ -157,19 +246,25 @@ for (const mode of modes) {
   const basin = await fixtureOf('sink_bathroom')
   check(basin, `${mode}: washbasin in the room`)
   if (basin) {
-    await face(basin, basin.top - 0.1)
+    await faceThroughEye(basin, basin.top - 0.1)
+    await backToView()
     await shot('washbasin-counter')
-    const hands = await wash('Lavar as mãos', 'wash-hands-foam', 3)
+    await faceThroughEye(basin, basin.top - 0.1)
+    const hands = await wash('Lavar as mãos', 'wash-hands-foam', ['hands'])
     check((hands.peak.hands ?? 0) > 0, `${mode}: washing the hands leaves foam on them (${JSON.stringify(hands.peak)})`)
     check(hands.done, `${mode}: hands washed and rinsed`)
-    await face(basin, basin.top - 0.1)
-    const teeth = await wash('Escovar os dentes', 'brush-teeth-foam', 3.2)
+    await backToView()
+    await faceThroughEye(basin, basin.top - 0.1)
+    const teeth = await wash('Escovar os dentes', 'brush-teeth-foam', ['mouth'])
+    await backToView()
     check((teeth.peak.mouth ?? 0) > 0, `${mode}: brushing leaves foam at the mouth (${JSON.stringify(teeth.peak)})`)
     check(teeth.done, `${mode}: teeth brushed`)
     await page.evaluate((w) => window.__testRoom.equip(w), WEAPON)
     await page.waitForTimeout(1200)
-    await face(basin, basin.top - 0.1)
+    await faceThroughEye(basin, basin.top - 0.1)
     const armed = await menu()
+    await backToView()
+    console.log(`${mode}: washbasin menu, armed`, JSON.stringify(armed))
     check(armed.some((e) => e.text.includes('Lavar as mãos') && e.disabled), `${mode}: no washing the hands with a pistol in the hand`)
     await shot('armed-washbasin-menu')
     await closeMenu()
