@@ -81,4 +81,43 @@ describe('the body commits to a blow', () => {
       expect(Math.abs(fig(body).rotation.y - restHipYaw), 'the hips face ahead again').toBeLessThan(1e-6)
     })
   }
+  // R1 (§2.6 rev. 3): the stroke rides the chest through the whole blow, so a trial asked at any moment of it is the body then, not the impact's body
+  // the chest at every moment; the hands where a stroke is decided (the strike's start and the impact): between them the elbow's swivel search starts from the last frame's
+  // (`ArmReach`, smooth by design), so a hand tried from the strike's start lands up to 13 mm off the live one mid-swing; the stroke's path does not read the trial's hands there
+  it('a trial at the blow\'s time is the body at that time: the chest within 1 mm always, each hand at the strike and the impact', () => {
+    const phases = clipPhases(CLIP)!
+    const onFrame = (seconds: number): number => Math.round(seconds / DT) * DT
+    const moments = [onFrame(phases.strike), onFrame((phases.strike + phases.impact) / 2), onFrame(phases.impact)]
+    for (const side of ['R', 'L'] as const) {
+      const body = standing()
+      const targets = targetsOf(body, side, 1)
+      body.play(ATTACK_CLIPS.find((each) => each.id === CLIP)!)
+      const tried = new Map<number, { hand: HandPose; chest: HandPose | undefined }>()
+      for (let frame = 0; frame < 120; frame++) {
+        const time = (frame + 1) * DT
+        body.update(DT, { armed: false, pitch: 0 })
+        if (tried.size === 0 && time >= phases.strike - DT / 2) {
+          for (const at of moments) {
+            const trial = body.trialReach({ ...targets, strike: { ...targets.strike!, at } }, null)!
+            const chest = trial.chest ? { position: [...trial.chest.position] as HandPose['position'], quaternion: [...trial.chest.quaternion] as HandPose['quaternion'] } : undefined
+            tried.set(at, { hand: { position: [...trial[side].position], quaternion: [...trial[side].quaternion] }, chest })
+          }
+        }
+        body.reach(targets, null)
+        body.root.updateMatrixWorld(true)
+        const at = moments.find((moment) => Math.abs(time - moment) < DT / 2)
+        if (at === undefined) continue
+        const promised = tried.get(at)!
+        const got = body.reached(side)!
+        const handMiss = Math.hypot(got.position[0] - promised.hand.position[0], got.position[1] - promised.hand.position[1], got.position[2] - promised.hand.position[2])
+        if (at !== moments[1]) expect(handMiss, `${side} hand at ${at.toFixed(3)} s`).toBeLessThanOrEqual(0.001)
+        expect(promised.chest, 'the trial lends the chest').toBeDefined()
+        const chestAt = upper(body).getWorldPosition(new THREE.Vector3())
+        const chestMiss = chestAt.distanceTo(new THREE.Vector3(...promised.chest!.position))
+        expect(chestMiss, `chest at ${at.toFixed(3)} s`).toBeLessThanOrEqual(0.001)
+        const turn = upper(body).getWorldQuaternion(new THREE.Quaternion())
+        expect(turn.angleTo(new THREE.Quaternion(...promised.chest!.quaternion)), `chest turn at ${at.toFixed(3)} s`).toBeLessThanOrEqual(0.002)
+      }
+    }
+  })
 })

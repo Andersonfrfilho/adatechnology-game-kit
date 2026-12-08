@@ -5,7 +5,7 @@ import type { BlowPhases, HandPose, HandTargets } from '@adatechnology/game-cont
 
 import type { ReachEnvelope, ReachEnvelopeQuery, ReachView } from './arm-reach'
 import type { Outfit } from './outfit'
-import type { AvatarClimbPose, AvatarFixturePose, AvatarItemUsePose, AvatarViewOptions, PlayerAvatar } from './avatar'
+import type { AvatarClimbPose, AvatarFixturePose, AvatarItemUsePose, AvatarViewOptions, PlayerAvatar, TrialPoses } from './avatar'
 import type { BodySlotName } from './body-slots'
 import type { AvatarViewMode } from './head-hiding'
 import type { THREE_NS } from '../three'
@@ -17,6 +17,8 @@ export type RoomAvatarLike = {
   update(dt: number, state: { speed: number; running: boolean; crouch: boolean; down: boolean; fallForward?: boolean; armed: boolean; pitch: number; push?: { readonly phase: 'grip' | 'push' | 'strain'; readonly progress: number } | null; door?: { readonly phase: 'reach' | 'swing' | 'push' | 'release' | 'rattle'; readonly progress: number; readonly height: number; readonly pull: boolean } | null; holding?: boolean; itemUse?: AvatarItemUsePose | null; seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null; fixture?: AvatarFixturePose | null; climb?: AvatarClimbPose | null; clipRate?: number; foam?: BodyFoamAmounts }): void
   hand(side: 'R' | 'L'): THREE_NS.Object3D
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
+  /** The chest the shoulders hang from (`PlayerAvatar.chest`). */
+  chest(): THREE_NS.Object3D
   armLength(side: 'R' | 'L'): number
   /** How near and how far from the shoulder joint that arm delivers the palm (`PlayerAvatar.reachEnvelope`). */
   reachEnvelope(side: 'R' | 'L', query?: ReachEnvelopeQuery): ReachEnvelope
@@ -35,7 +37,7 @@ export type RoomAvatarLike = {
   /** Where a hand ended after `reach` (`RoomAvatar.reached`): the tool held rigid in it goes there. */
   reached(side: 'R' | 'L'): HandPose | null
   /** Where `reach` would bring each hand now, the arms put back after (`RoomAvatar.trialReach`). */
-  trialReach(targets: HandTargets, view?: ReachView | null): Readonly<Record<'R' | 'L', HandPose>> | null
+  trialReach(targets: HandTargets, view?: ReachView | null): TrialPoses | null
   /** Closes the fingers of a hand on the thing seated in it (`RoomAvatar.grasp`). */
   grasp(side: 'R' | 'L', held: THREE_NS.Object3D | null): void
   /** Plays a strike on the body (the only source of it, in both views) and answers the seconds to its impact (`RoomAvatar.strike`). */
@@ -175,6 +177,7 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
     },
     hand: (side) => avatar.hand(side),
     shoulder: (side) => avatar.shoulder(side),
+    chest: () => avatar.chest(),
     armLength: (side) => avatar.armLength(side),
     reachEnvelope: (side, query) => avatar.reachEnvelope(side, query),
     slot: (name) => avatar.slot(name),

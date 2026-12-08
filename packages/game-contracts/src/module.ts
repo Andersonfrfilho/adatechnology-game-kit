@@ -288,6 +288,13 @@ export type BlowPhases = { readonly strike: number; readonly impact: number; rea
 /** Whose arms a reach is tried on (`ModuleHost.trialReach`): the ones drawn in the view, or the body's. */
 export type ReachTrialOf = 'drawn' | 'body'
 
+/** Where a tried reach brings each hand (`ModuleHost.trialReach`), and, from a body, where its shoulder joints are in that pose (world space): a blow tried at its impact swings about them. */
+export type ReachTrial = Readonly<Partial<Record<ToolHand, HandPose>>> & {
+  readonly shoulders?: Readonly<Partial<Record<ToolHand, Vec3>>>
+  /** The chest in that pose, world space (`HoldFrame.chest`): a blow tried at a moment of it (`HandStrike.at`) lends the frame its hands ride then. */
+  readonly chest?: HandPose
+}
+
 export type HostEvent =
   /** The tool is put in hand; `duration` is the seconds the rule takes to ready it (absent: no draw time). */
   | { type: 'tool'; weapon: string; duration?: number; hand?: ToolHand }
@@ -642,7 +649,7 @@ export interface ModuleHost {
    * a host without arms leaves it out. `who`: `drawn` (default) the arms the player sees (the body's in the third person, the view's own in the first), `body` always the body's
    * (where a blow lands is decided on the body, so the hit is the same in both views).
    */
-  trialReach?(targets: HandTargets, who?: ReachTrialOf): Readonly<Partial<Record<ToolHand, HandPose>>> | null
+  trialReach?(targets: HandTargets, who?: ReachTrialOf): ReachTrial | null
   /**
    * Lends the host the muzzle of the tool the module draws in the hands: the host reads `source` at each shot and puts the tracer (and, unless the module draws one, the flash) there, at the
    * muzzle of the model and not at a guess in front of the eye. Pass null (or call the returned function) to let go. A host that draws no shot effects leaves it out.

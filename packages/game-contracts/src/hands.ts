@@ -34,9 +34,14 @@ export interface HoldFrame extends HandPose {
   readonly joint?: Vec3
   /**
    * How near and how far from `joint` this arm delivers the middle of the palm in a blow (`HandTargets.strike`), metres of the world: exactly where the body's reach stops the hand.
-   * A tool decides where its blow lands inside it. Absent, a body that does not say.
+   * A tool decides where its blow lands inside it; `step`: the most the hips step in toward a blow, metres. Absent, a body that does not say.
    */
-  readonly strike?: { readonly near: number; readonly far: number }
+  readonly strike?: { readonly near: number; readonly far: number; readonly step?: number }
+  /**
+   * The chest the shoulders hang from, world space, as the body is now (specs/golpe-na-mira-design.md §2.6 rev. 3): a blow's hands travel on a path in this frame, so the trunk's
+   * turn carries them and the arms' reach, fixed in it, bounds them. Absent, a body that does not say.
+   */
+  readonly chest?: HandPose
 }
 
 /**
@@ -48,6 +53,11 @@ export interface HandStrike {
   readonly commitStep: number
   /** How much of each of the body's ranges the blow commits at its impact (shares, 0 to 1; `followTurn` the turn carried on past it): absent, the body commits nothing. */
   readonly commit?: StrikeCommitShares | null
+  /**
+   * For a trial only (`ModuleHost.trialReach`): the moment of the blow's clip to try, seconds from its start. The body is posed as the clip and the commit have it then, so a stroke
+   * decided on trials at the strike, at the impact and just before it rides the body it will have. Absent, the impact (the commit at `weight`).
+   */
+  readonly at?: number
 }
 
 /** Shares of the body's own ranges a blow turns, bends and carries through (the hips' turn, the chest's turn, the trunk's lean, the turn past the impact): never metres. */

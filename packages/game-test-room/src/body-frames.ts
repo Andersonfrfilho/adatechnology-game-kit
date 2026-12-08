@@ -16,7 +16,7 @@ const AIM_REACH = 200
 export type BodyFramesDeps = {
   readonly THREE: typeof THREE_NS
   readonly camera: THREE_NS.Object3D
-  readonly avatar: () => Pick<RoomAvatar, 'shoulder' | 'armLength' | 'eye' | 'reachEnvelope'> | null
+  readonly avatar: () => Pick<RoomAvatar, 'shoulder' | 'chest' | 'armLength' | 'eye' | 'reachEnvelope'> | null
   /** The view's turn: yaw and pitch, radians. */
   readonly view: () => { readonly yaw: number; readonly pitch: number }
   /** The third-person view is on with a body in it. */
@@ -44,6 +44,7 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
   const bodyEyes = new THREE.Object3D()
   const shoulderR = new THREE.Vector3()
   const shoulderL = new THREE.Vector3()
+  const chestTurn = new THREE.Quaternion()
   return {
     /** The pocket of the body's shoulder, turned to the aim, in both views; null for no body or a body that names no shoulder. */
     holdFrame(hand: ToolHand = 'R'): HoldFrame | null {
@@ -61,8 +62,10 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
       const position: [number, number, number] = [pocketAt.x, pocketAt.y, pocketAt.z]
       const quaternion: [number, number, number, number] = [aimTurn.x, aimTurn.y, aimTurn.z, aimTurn.w]
       const strike = body?.reachEnvelope?.(hand, STRIKE_QUERY)
-      const frame = body?.armLength ? { position, quaternion, joint, reach: body.armLength(hand) } : { position, quaternion, joint }
-      return strike ? { ...frame, strike: { near: strike.near, far: strike.far } } : frame
+      const chestBone = body?.chest?.()
+      const chest = chestBone ? { position: chestBone.getWorldPosition(pocketAt).toArray() as Vec3, quaternion: chestBone.getWorldQuaternion(chestTurn).toArray() as [number, number, number, number] } : null
+      const frame = { position, quaternion, joint, ...(body?.armLength ? { reach: body.armLength(hand) } : {}), ...(chest ? { chest } : {}) }
+      return strike ? { ...frame, strike: { near: strike.near, far: strike.far, ...(strike.step !== undefined ? { step: strike.step } : {}) } } : frame
     },
     /** Where the crosshair's ray meets the world (`ModuleHost.aimTarget`), or the point `AIM_REACH` along it. */
     aimTarget(): Vec3 {
