@@ -20,6 +20,15 @@ export const HAND_PALM = { halfThickness: 0.017, fromWrist: 0.042 } as const
  */
 export const HAND_FIST = { along: 0.026, depth: 0.033, thumbSide: 0.046 } as const
 
+/**
+ * A bowstring in a Mediterranean draw (`HandTargets.fingers.hook`), in the frame of a `HandPose` of the right hand: the index, middle and ring fingers hooked, the near joint a little
+ * bent and the far one turned down (`near`, `far`: radians toward the palm, the far one from the near bone's line), the thumb and the little finger closed out of the way. The
+ * string lies in the corner of the hook, under the first bones and behind the bent far ones (`along` the fingers from the palm's middle, `depth` out of the palm, metres), so it pulls
+ * on the inside of the far bones; the nock is between the index and the middle finger (`nockZ`, toward the thumb), the index above the arrow and the two others under it. Measured on
+ * the body's own fingers (game-characters-three's hand: knuckles 3.6 cm from the palm's middle, first bones 3.4 to 3.8 cm, 1.05 cm thick, the fingers 1.8 cm apart).
+ */
+export const HAND_HOOK = { near: 0.3, far: 1.25, along: 0.056, depth: 0.02, nockZ: -0.018 } as const
+
 export interface HandPose {
   position: Vec3
   /** Unit quaternion `[x, y, z, w]`, hand-local to world. */
@@ -68,8 +77,11 @@ export interface HandTargets {
   gripL?: number
   /** The size of the hands against life size (a tool drawn smaller than real takes smaller hands). Default 1. */
   scale?: number
-  /** Fingers of the right hand that curl by themselves, 0 extended to 1 fully curled (the index finger of a trigger hand); the others follow `grip`. */
-  fingers?: { index?: number }
+  /**
+   * Fingers of the right hand that curl by themselves, 0 extended to 1 fully curled (the index finger of a trigger hand); the others follow `grip`. `hook`: the hand hooks a string
+   * (a bow's draw hand, `HAND_HOOK`): its fingers take that shape and close on nothing else.
+   */
+  fingers?: { index?: number; hook?: boolean }
   /** The same for the left hand (its index on the trigger of a tool of its own, with a tool in each hand); absent, the left hand's fingers all follow `gripL`. */
   fingersL?: { index?: number }
   /**

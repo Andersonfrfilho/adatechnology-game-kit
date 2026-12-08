@@ -665,7 +665,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       // a bow comes up when its string is drawn, the riser at arm's length where a full draw brings the nock to the anchor under the eye: the arrow lies along the eye's aim, and
       // only the string and the draw hand come back (a bow moved with the draw brought the riser to the face, and the creep of a tired arm pushed it out again)
       const string = kind === 'bow' ? session.model.parts.string : undefined
-      if (string && bowRaise > 0) hand.position.addScaledVector(camera.localToWorld(bodyHolder.set(...BOW_ANCHOR)).sub(fullDrawNock(current, string)), easeAim(bowRaise))
+      if (string && bowRaise > 0) hand.position.addScaledVector(camera.localToWorld(bodyHolder.set(side === 'L' ? -BOW_ANCHOR[0] : BOW_ANCHOR[0], BOW_ANCHOR[1], BOW_ANCHOR[2])).sub(fullDrawNock(current, string)), easeAim(bowRaise))
       // the step's bob and the sway behind the turn of the view, in the eye's frame
       hand.position.add(motionOffset.applyQuaternion(camera.quaternion))
       if (!session.model.parts.draw) windUp({ hand, frame: camera.quaternion, charge: options.tool?.().charge ?? 0, way: 'view', mirror: side === 'L' })
@@ -868,6 +868,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
         if (side === 'R') targets.fingers = index
         else targets.fingersL = index
       }
+      // a bow's draw hand hooks its string (a Mediterranean draw): the fingers take the hook, not a fist closed round whatever is in the hand
+      if (session.model.parts.drawHook && side === 'R') targets.fingers = { hook: true }
       // a drawn bow keeps the string hand at the string, as far from the bow hand as the draw takes it
       const reined = session.model.parts.draw ? targets : limitSupportSpan(targets, side)
       // the span only keeps a hand on the gun within reach of the grip: a hand that goes to the body for a magazine or a round goes where the body is, and the other keeps its hold

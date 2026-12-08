@@ -1,7 +1,8 @@
 // A bow held drawn too long tires the arm (owner, 2026-12-08): steady for the first seconds, then the aim wanders, more the longer it is held, and the string creeps
 // forward past what the arm gives. The left button is held down on a recurve in the real room, first and third person; each frame carries the path the crosshair
 // pointed along over the last two seconds (yellow, drawn on the frame from the view directions recorded every frame), and the strip of frames is saved.
-// Prints the measured sway and saves `<out>/bow-hold-<mode>-<seconds>s.png` and `<out>/bow-hold-<mode>-strip.png`.
+// Prints the measured sway and saves `<out>/bow-hold-<mode>-<seconds>s.png` and `<out>/bow-hold-<mode>-strip.png`. In the third person each frame is also taken from the front and to
+// the left of the archer (`third-quarter`), where the body does not hide the hands: the bow hand round the riser, the draw hand's hook on the string, the arrow along the riser.
 // Run: node build.mjs && node bow-hold-test.mjs <url> [out] [weapon]   (outside CI, CLAUDE.md §9)
 import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
@@ -112,7 +113,9 @@ await page.mouse.click(480, 270)
 await page.waitForTimeout(800)
 
 /** @type {Record<string, string[]>} */
-const shots = { first: [], third: [] }
+const shots = { first: [], third: [], 'third-quarter': [] }
+/** The third person seen from the front and to the left of the archer at [0, 1.65, 3] facing -z, looking at the hands. */
+const QUARTER = { position: [-1.05, 1.8, 1.75], target: [-0.05, 1.5, 2.65], fov: 38 }
 for (const mode of /** @type {const} */ (['first', 'third'])) {
   console.log(`--- ${weapon}, ${mode} person`)
   await room('r.clear(); r.setSlowMotion(false); r.setDebugCamera(null); r.setCameraMode(a.mode); r.look([0, 1.65, 3], [0, 1.5, -6]); r.setTool(a.weapon)', { mode, weapon })
@@ -130,6 +133,14 @@ for (const mode of /** @type {const} */ (['first', 'third'])) {
     const path = join(out, `bow-hold-${mode}-${String(second).padStart(2, '0')}s.png`)
     await page.screenshot({ path })
     shots[mode].push(path)
+    if (mode === 'third') {
+      await room('r.setDebugCamera(a)', QUARTER)
+      await page.waitForTimeout(120)
+      const quarter = join(out, `bow-hold-third-quarter-${String(second).padStart(2, '0')}s.png`)
+      await page.screenshot({ path: quarter })
+      shots['third-quarter'].push(quarter)
+      await room('r.setDebugCamera(null)')
+    }
     console.log(`${second}s held: the crosshair wandered ${spread.toFixed(3)} deg over the last 2 s`)
   }
   await page.evaluate(() => window.__clearTrail())
@@ -139,7 +150,7 @@ for (const mode of /** @type {const} */ (['first', 'third'])) {
 }
 
 // the strips: the frames side by side, the time held under each
-for (const mode of /** @type {const} */ (['first', 'third'])) {
+for (const mode of /** @type {const} */ (['first', 'third', 'third-quarter'])) {
   const files = shots[mode].map((file) => `data:image/png;base64,${require('node:fs').readFileSync(file).toString('base64')}`)
   const strip = await browser.newPage({ viewport: { width: 4 * 480, height: 2 * 290 } })
   await strip.setContent(

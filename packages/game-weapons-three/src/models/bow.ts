@@ -122,6 +122,7 @@ function buildStandingBow(kit: ModelKit, options: ModelOptions): BuiltModel {
   parts.string = string
   parts.arrow = buildArrow(kit, string, ARROW_LENGTH)
   parts.holdRight = kit.mark(string, 0, -0.012, 0)
+  parts.drawHook = true
   parts.holdLeft = kit.mark(group, -0.006, -0.01, 0)
   parts.muzzle = kit.mark(string, ARROW_LENGTH + ARROW_POINT, 0, 0)
   parts.draw = (amount) => {

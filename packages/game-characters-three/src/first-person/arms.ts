@@ -379,6 +379,8 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
   const dropped = newPose(THREE)
   // the index finger of each hand that holds a trigger (`HandTargets.fingers` for the right, `fingersL` for the left)
   const indexCurl: { R: number | undefined; L: number | undefined } = { R: undefined, L: undefined }
+  // the right hand hooks a bowstring (`HandTargets.fingers.hook`): its fingers keep the hook and close on nothing else
+  const hooked: { R: boolean; L: boolean } = { R: false, L: false }
   const bone = createTwoBone(THREE)
   const shoulder = new THREE.Vector3()
   const wristAt = new THREE.Vector3()
@@ -520,6 +522,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     arm.anchor.scale.setScalar(scale)
     arm.hand.setGrip(pose.grip)
     arm.hand.setIndex(indexCurl[arm.side])
+    if (hooked[arm.side]) arm.hand.setHook()
     arm.joints.shoulder.copy(shoulder)
     arm.joints.elbow.copy(bone.joint)
     arm.joints.wrist.copy(bone.end)
@@ -650,6 +653,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
         }
         modeOf(mode, arm)
         indexCurl[side] = mode === 'target' ? (side === 'R' ? targets?.fingers?.index : targets?.fingersL?.index) : undefined
+        hooked[side] = mode === 'target' && side === 'R' && targets?.fingers?.hook === true
         arm.blend = blendSeconds <= 0 ? 1 : Math.min(1, arm.blend + dt / blendSeconds)
         if (arm.blend >= 1) copyPose(arm.shown, desired)
         else mixPose(THREE, arm.shown, arm.from, desired, ease(arm.blend))
@@ -702,7 +706,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     },
     grasp(side, held) {
       const arm = arms[side]
-      if (!held || run) return
+      if (!held || run || hooked[side]) return
       arm.anchor.updateWorldMatrix(true, true)
       fingerWrap.wrap(arm.hand.wrap, held, arm.drawn.grip)
     },

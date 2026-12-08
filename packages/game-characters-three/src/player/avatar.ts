@@ -13,7 +13,7 @@ import {
   walkGait,
 } from '@adatechnology/game-characters'
 import type { GaitProfile, PoseClip, PoseClipEvent, PoseClipRegistry } from '@adatechnology/game-characters'
-import { PLUNGE_STROKE_SECONDS } from '@adatechnology/game-contracts'
+import { HAND_HOOK, PLUNGE_STROKE_SECONDS } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import preset from '../presets/player-avatar.json'
@@ -445,6 +445,8 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   }
   /** The closure `reach` asked of each hand this frame (`HandTargets.grip`), for `grasp`. */
   const askedGrip: { R: number | null; L: number | null } = { R: null, L: null }
+  /** Whether `reach` hooked the right hand on a bowstring this frame (`HandTargets.fingers.hook`): its fingers keep the hook, `grasp` closes them on nothing else. */
+  let hookedR = false
 
   /** The closure `update` gave each hand this frame, which `reach` raises for a hand that holds something. */
   const gripNow = new Map<ThirdPersonHand, number>()
@@ -1216,11 +1218,23 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         hand.fingers[0]!.rotation.z = -hand.side * k * 0.9
         hand.fingers[1]!.rotation.z = -hand.side * k * 1.1
       }
+      // the right hand on a bowstring hooks it (`HAND_HOOK`): the index, middle and ring fingers hooked, the little finger and the thumb closed out of the way
+      hookedR = !!targets?.R && targets.fingers?.hook === true
+      const right = hands.find((hand) => hand.side < 0)
+      if (hookedR && right && right.fingers.length >= 8) {
+        for (let finger = 0; finger < 3; finger++) {
+          right.fingers[finger * 2]!.rotation.z = -right.side * HAND_HOOK.near
+          right.fingers[finger * 2 + 1]!.rotation.z = -right.side * HAND_HOOK.far
+        }
+        right.fingers[6]!.rotation.z = -right.side * FULL_GRIP * 0.9
+        right.fingers[7]!.rotation.z = -right.side * FULL_GRIP * 1.1
+        if (right.th) right.th.rotation.z = -right.side * (0.32 + THUMB_WRAP)
+      }
     },
     grasp(side, held) {
       const grip = askedGrip[side]
       const hand = hands.find((each) => (each.side < 0 ? 'R' : 'L') === side)
-      if (!held || grip === null || !hand || (run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return
+      if (!held || grip === null || !hand || (run && (run.clip.channels ?? 'full') !== 'body') || fall > 0 || (side === 'R' && hookedR)) return
       fingerWrap.wrap(wrapHandOf(hand), held, grip)
     },
     foam: () => bodyFoam.shown(),

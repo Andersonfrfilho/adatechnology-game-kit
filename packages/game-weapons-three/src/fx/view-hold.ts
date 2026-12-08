@@ -60,9 +60,10 @@ export const viewKindOf = (parts: Pick<ModelParts, 'family' | 'carry'>, oneHand:
 
 /**
  * A bow drawn, from the eye (x right, y up, -z ahead, metres): the string's nock at the corner of the mouth, under the eye and a little ahead of it, so the arrow on it lies along the line
- * of the eye's aim (an archer's anchor).
+ * of the eye's aim (an archer's anchor). The string touches the middle of the chin and the nose, 3 cm left of the aiming (right) eye: with the nock straight under the eye the string,
+ * the arrow and the riser all lay in one plane through the eye and were drawn as one line down the middle of the view.
  */
-export const BOW_ANCHOR = [0, -0.08, -0.07] as const
+export const BOW_ANCHOR = [-0.03, -0.08, -0.07] as const
 
 /** A gun with no grip anchor: the rear of its bore, from the eye. */
 const NO_GRIP_REAR = [0.2, -0.24, -0.12] as const

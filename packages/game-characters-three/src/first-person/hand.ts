@@ -1,3 +1,4 @@
+import { HAND_HOOK } from '@adatechnology/game-contracts'
 import { HAND_SHAPE, buildHand } from '../rich/accessories/hands'
 import type { THREE_NS } from '../three'
 import type { WrapHand } from '../player/finger-wrap'
@@ -25,6 +26,8 @@ export type HandMesh = {
   setGrip(grip: number): void
   /** Curls the index finger on its own (0 extended, 1 curled); `undefined` gives it back to the grip. */
   setIndex(curl: number | undefined): void
+  /** Hooks the fingers on a bowstring (`HAND_HOOK`): the index, middle and ring fingers hooked, the little finger and the thumb closed. Call after `setGrip` and `setIndex`. */
+  setHook(): void
   /** The fingers and the thumb as the finger wrap closes them on a held thing (`createFingerWrap`), from open to a full closure, as the body's hand (`avatar.ts`). */
   readonly wrap: WrapHand
   dispose(): void
@@ -91,6 +94,14 @@ export const createHandMesh = (THREE: Three, skin: THREE_NS.Material, options: H
     indexCurl = value
     applyIndex()
   }
+  const setHook = (): void => {
+    for (let finger = 0; finger < 3; finger++) {
+      built.fingers[finger * 2]!.rotation.z = HAND_HOOK.near
+      built.fingers[finger * 2 + 1]!.rotation.z = HAND_HOOK.far
+    }
+    curlFinger(3, 1)
+    if (built.th) built.th.rotation.z = THUMB.open + THUMB.closed
+  }
   setGrip(0)
   const wrapFingers: WrapHand['fingers'][number][] = [0, 1, 2, 3].map((f) => ({ joints: [built.fingers[f * 2]!, built.fingers[f * 2 + 1]!], rest: [0, 0], full: [CURL.closed * CURL.near, CURL.closed * CURL.far] }))
   if (built.th) wrapFingers.push({ joints: [built.th], rest: [THUMB.open], full: [THUMB.open + THUMB_WRAP.closes], opens: -THUMB_WRAP.opens })
@@ -98,6 +109,7 @@ export const createHandMesh = (THREE: Three, skin: THREE_NS.Material, options: H
     root,
     setGrip,
     setIndex,
+    setHook,
     wrap: { hand: group, fingers: wrapFingers },
     dispose() {
       for (const geometry of geometries) geometry.dispose()
