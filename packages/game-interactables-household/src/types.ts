@@ -24,6 +24,11 @@ export interface HouseholdApi extends PropsApi {
    * shows it, so a wall that breaks shows the bricks inside it.
    */
   hidden?(part: string, revealedBy: readonly string[]): void
+  /**
+   * What `draw` draws fills the joints round the primitive drawn just before it (the mortar round a brick): it is drawn with that primitive, in its piece, and is
+   * nothing of its own (no piece, no solid, no mass). A host that only draws calls `draw`.
+   */
+  filler?(draw: () => void): void
 }
 
 export interface ContentsEntry {

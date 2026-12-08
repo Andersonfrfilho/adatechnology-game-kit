@@ -24,6 +24,8 @@ export interface RecordedPrimitive extends PrimitiveShape {
   fitting?: true
   /** Drawn enclosed (`HouseholdApi.enclosed`): every face against the masonry around it; drawn hidden until that opens. */
   enclosed?: true
+  /** What fills the joints round it (`HouseholdApi.filler`), drawn with it: no primitive of the pieces, so it changes none of them. */
+  fillers?: Array<{ fn: PrimitiveKind; args: unknown[] }>
 }
 
 /** The primitives drawn inside one movable part, in the part's frame (relative to `pivot`, turned by `ry`). */

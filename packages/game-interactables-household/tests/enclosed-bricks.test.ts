@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { createHouseholdAssemblies, createRecorder, type HouseholdApi } from '../src'
+import { MORTAR } from '../src/builders/mortar'
 import { pack } from './helpers'
 
 const assemblies = createHouseholdAssemblies()
@@ -48,8 +49,8 @@ describe('the bricks inside the masonry are drawn hidden but stay pieces', () =>
     const host = hidingHost()
     assemblies.draw('pt-BR', type, host.api)
     expect(host.hidden.size).toBe(enclosed.length)
-    // a hidden brick is still drawn (in its own part, hidden), so it can be shown when the wall opens
-    for (const piece of enclosed) expect(host.boxes.get(piece.id), piece.id).toBe(1)
+    // a hidden brick is still drawn (in its own part, hidden), with its mortar (`HouseholdApi.filler`), so it can be shown when the wall opens
+    for (const piece of enclosed) expect(host.boxes.get(piece.id), piece.id).toBe(2)
   })
 
   it.each(MASONRY)('%s: its physics is unchanged: the same pieces, joints and solids', (type) => {
@@ -64,6 +65,7 @@ describe('the bricks inside the masonry are drawn hidden but stay pieces', () =>
     pack('br', 'pt-BR').build(type, { seed: 1 }, recorder.api)
     const enclosed = assemblies.assemble('pt-BR', type).pieces.filter((piece) => piece.revealedBy).length
     const all = assemblies.assemble('pt-BR', type).statics.filter((prim) => prim.fn === 'box').length
-    expect(recorder.primitives.filter((prim) => prim.kind === 'box').length).toBeLessThanOrEqual(all - enclosed)
+    // the mortar round each brick it draws is drawn too (`MORTAR`), never a block of the pieces
+    expect(recorder.primitives.filter((prim) => prim.kind === 'box' && prim.color !== MORTAR).length).toBeLessThanOrEqual(all - enclosed)
   })
 })

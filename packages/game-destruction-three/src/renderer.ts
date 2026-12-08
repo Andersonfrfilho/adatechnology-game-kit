@@ -202,7 +202,7 @@ const PREFIT_SLICE_MS = 1
 
 /** Most meshes a loose piece of furniture touches the ground by, each by its own corners (`setContacts`); one with more stands on its box. */
 const CONTACT_MESHES = 12
-/** Most meshes of a loose piece other pieces land on one by one (`partBoxes`: a shelf's boards, not the box around the shelf; the shelf unit of the catalogue has 65); one with more is landed on by its box. */
+/** Most meshes of a loose piece other pieces land on one by one (`partBoxes`: a shelf's boards, not the box around the shelf; the shelf unit of the catalogue has 65), not counting passable meshes with no solids; one with more is landed on by its box. */
 const PART_BOX_MESHES = 600
 /** Points of the drawing looked at to tell a round piece (per mesh), how alike its two other sides must be (share of the larger) and how far past their circle a point may be. */
 const ROUND_SAMPLES = 400
@@ -4191,7 +4191,8 @@ class Renderer implements DestructionRenderer {
    * on its parts.
    */
   private setContacts(b: Bound, body: PieceBody, meshes: MeshVis[], fitWhole = false): void {
-    if (meshes.length > PART_BOX_MESHES) {
+    // a passable mesh that declares no solids (the mortar of a brick, a leaf) gives no box of its own: it does not count towards the part boxes
+    if (meshes.filter((mv) => !isPassable(mv.mesh) || (builtSolidsOf(mv.mesh)?.length ?? 0) > 0).length > PART_BOX_MESHES) {
       body.contacts = undefined
       body.partBoxes = undefined
       return

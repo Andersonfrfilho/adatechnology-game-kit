@@ -68,7 +68,8 @@ cylinder.type // 'CylinderGeometry'
 Common fields: `name` (named range in `ranges`), `part` (a movable part: its transform is the pivot, relative to the root; its children are baked
 in the part's space), `material` (id, inherited), `color` (`0xRRGGBB` or `'#rrggbb'`, inherited), `uv` (atlas cell `{ u0, v0, u1, v1 }`),
 `position` / `rotation` / `rotationOrder` / `scale` (three's `Object3D` composition, order `XYZ` by default), or `heading` + `position` (a rotation
-about +y built as a rotation matrix), or `matrix` (16 numbers, column-major), `instances` (draw the node once per entry), `minDetail` (LOD), `tags`.
+about +y built as a rotation matrix), or `matrix` (16 numbers, column-major), `instances` (draw the node once per entry), `minDetail` (LOD), `tags`,
+`solid: false` (a primitive drawn that holds nothing, the mortar in a joint: baked apart, in a batch of its own with `batch.passable` and no solid).
 
 | Kind | Parameters (defaults are three's) |
 |---|---|

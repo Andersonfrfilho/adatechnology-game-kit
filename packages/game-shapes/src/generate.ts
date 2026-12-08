@@ -97,6 +97,7 @@ class Accumulator {
   constructor(
     readonly material: string,
     readonly part: string | null,
+    readonly passable: boolean,
   ) {}
 }
 
@@ -341,6 +342,7 @@ function finish(acc: Accumulator, indexed: boolean, withColors: boolean, withSol
     ranges: acc.ranges,
     bounds: boundsOf(positions),
     ...(withSolids ? { solids: acc.solids } : {}),
+    ...(acc.passable ? { passable: true as const } : {}),
   }
 }
 
@@ -399,11 +401,13 @@ function runLevel(schema: ShapeSchema, settings: Settings, level: LevelSpec): Le
     if (settings.materials && !settings.materials.has(out)) out = settings.fallback ?? out
     return settings.alias?.[out] ?? out
   }
-  const accOf = (target: Target, material: string): Accumulator => {
-    let acc = target.accs.get(material)
+  // what holds nothing (`solid: false`) is baked apart, in a batch of its own of the same material
+  const accOf = (target: Target, material: string, passable = false): Accumulator => {
+    const key = passable ? `${material}\u0000passable` : material
+    let acc = target.accs.get(key)
     if (!acc) {
-      acc = new Accumulator(material, target.part)
-      target.accs.set(material, acc)
+      acc = new Accumulator(material, target.part, passable)
+      target.accs.set(key, acc)
     }
     return acc
   }
@@ -509,10 +513,10 @@ function runLevel(schema: ShapeSchema, settings: Settings, level: LevelSpec): Le
           return
         }
       }
-      const acc = accOf(target, next.material)
+      const acc = accOf(target, next.material, node.solid === false)
       const first = acc.vertices
       bake(acc, template, m, rgbOf(next.color), next.uv, settings.indexed)
-      if (settings.solids) acc.solids.push(...solidsOf(node.kind, template, m, first, acc.vertices - first))
+      if (settings.solids && !acc.passable) acc.solids.push(...solidsOf(node.kind, template, m, first, acc.vertices - first))
     }
 
     if (snapshot) {

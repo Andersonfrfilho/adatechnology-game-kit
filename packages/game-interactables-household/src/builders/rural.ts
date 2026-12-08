@@ -2,10 +2,11 @@ import type { Vec3 } from '@adatechnology/game-interactables'
 import type { Ctx } from '../ctx'
 import { HANDLE } from '../parts'
 import { mix, round3, shade } from '../util'
+import { MORTAR } from './mortar'
 import { bricks } from './outdoor'
 
 /** Irregular stone masonry between two corners: courses of blocks of random width, a mortar core behind them. Deterministic per seed. */
-export function stones(c: Ctx, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: number, mortar = 0x9c968a): void {
+export function stones(c: Ctx, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: number, mortar = MORTAR): void {
   c.b('plain', x0 + 0.01, y0, z0 + 0.01, x1 - 0.01, y1, z1 - 0.01, mortar)
   const ch = 0.11
   const n = Math.max(1, Math.round((y1 - y0) / ch))

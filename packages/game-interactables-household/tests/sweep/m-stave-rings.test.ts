@@ -50,6 +50,8 @@ function ringsOf(where: string, prims: readonly Primitive[]): Ring[] {
     const distances = centers.map((c) => Math.hypot(c[0] - center[0], c[1] - center[1]))
     const middle = distances.reduce((s, d) => s + d, 0) / distances.length
     if (middle < RADIUS_MIN || distances.some((d) => Math.abs(d - middle) > SAME)) continue
+    // boards round a circle face as many ways as there are boards: a few rows of the same block mirrored about a middle (the mortar of two piers) are no ring
+    if (new Set(centers.map((c) => Math.round(Math.atan2(c[1] - center[1], c[0] - center[0]) * 1000))).size < boards.length) continue
     const facing = boards.every((b, i) => Math.abs(Math.sin(b.rz - Math.atan2(centers[i]![1] - center[1], centers[i]![0] - center[0]))) < 1e-3)
     if (facing) rings.push({ where, boards, center, middle })
   }

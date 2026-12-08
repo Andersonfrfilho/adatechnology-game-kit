@@ -162,7 +162,9 @@ export function createMeshApi(THREE: ThreeLib, options: MeshApiOptions = {}): Me
       if (id !== null) mesh.userData.part = id
       mesh.userData.material = key
       // what the builder drew, primitive by primitive, in the mesh's own space: what a physics engine holds the mesh by, with no vertex read back (spec 019)
-      if (batch.solids) mesh.userData.solids = batch.solids
+      if (batch.solids && !batch.passable) mesh.userData.solids = batch.solids
+      // what fills the joints (`HouseholdApi.filler`): drawn and bound to its part, never a solid (`isPassable` of game-destruction-three)
+      if (batch.passable) mesh.userData.destructionPassable = true
       mesh.castShadow = shadows
       mesh.receiveShadow = shadows
       into.add(mesh)

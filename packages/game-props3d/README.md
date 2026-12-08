@@ -71,7 +71,8 @@ const buffers = generate(recorder.schema()) // one batch per material, parts, li
 ```
 
 Each primitive sits under its item frame (`heading` = `M.ry` at `M.x, 0, M.z`) as a unit template placed by position, YXZ rotation and
-scale; `recorder.api.part(id, pivot, ry, draw)` draws into a part node and `light` becomes a point with `data: { light, color, range, kind }`.
+scale; `recorder.api.part(id, pivot, ry, draw)` draws into a part node, `recorder.api.filler(draw)` marks what `draw` draws `solid: false` (it fills a
+joint and holds nothing) and `light` becomes a point with `data: { light, color, range, kind }`.
 `mergeByMaterial(THREE, root, space)` is the one of `@adatechnology/game-shapes-three`, re-exported here.
 
 ## The item `M`

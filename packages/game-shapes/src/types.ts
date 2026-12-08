@@ -53,6 +53,11 @@ export interface NodeCommon extends Transform {
   readonly minDetail?: number
   /** Free strings carried to the node's `ranges`. */
   readonly tags?: readonly string[]
+  /**
+   * `false`: the primitive is drawn but holds nothing (the mortar filling a joint): it is baked apart, in a batch of its own (`ShapeBatch.passable`) with no solid. Read on
+   * the primitive itself, never inherited.
+   */
+  readonly solid?: boolean
 }
 
 export interface GroupNode extends NodeCommon {
@@ -310,6 +315,8 @@ export interface ShapeBatch {
   readonly bounds: Bounds
   /** One per primitive baked in, in the order they were (`GenerateOptions.solids`); absent without the option. */
   readonly solids?: readonly ShapeSolid[]
+  /** Baked from primitives that hold nothing (`solid: false`): drawn, never a solid, so its `solids` are empty. */
+  readonly passable?: true
 }
 
 /** A node drawn many times: its geometry once (in the node's space) and one matrix per copy (in the part's space). */

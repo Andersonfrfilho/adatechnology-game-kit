@@ -65,6 +65,7 @@ const COMMON: Record<string, Check> = {
   instances: list(INSTANCE),
   minDetail: range(0, 1, true),
   tags: list(str),
+  solid: bool,
 }
 const vec2 = tuple(2)
 const BEVEL: Check = (v) => (v === false ? null : object({ thickness: num, size: num, offset: num, segments: int(1) })(v))

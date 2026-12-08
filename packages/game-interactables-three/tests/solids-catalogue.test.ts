@@ -22,6 +22,8 @@ const meshesOf = (root: THREE.Object3D): THREE.Mesh[] => {
  * the drawn wall, so a vertex on the wall may stand that far (`ringSag`, from the boxes' own size) outside the box that is nearest it.
  */
 const faultsOf = (mesh: THREE.Mesh): string[] => {
+  // what fills the joints (the mortar round the bricks) is drawn apart and holds nothing: a body goes through it, so it carries no solid
+  if (mesh.userData.destructionPassable === true) return mesh.userData.solids === undefined ? [] : [`${mesh.name}: a passable mesh with solids`]
   const solids = mesh.userData.solids as readonly ShapeSolid[] | undefined
   const positions = mesh.geometry.getAttribute('position')
   if (!solids) return [`${mesh.name}: no solids`]

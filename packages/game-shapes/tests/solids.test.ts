@@ -54,6 +54,18 @@ describe('the solids of a batch (spec 019)', () => {
     expect([...solids[1]!.half].map((h) => +h.toFixed(6))).toEqual([0.1, 0.1, 0.1])
   })
 
+  it('a primitive marked solid: false (mortar in a joint) is drawn apart, in a passable batch with no solid: the rest keep their solids and vertices', () => {
+    const generated = generate(shape({ kind: 'group', children: [{ kind: 'box', size: [1, 1, 1] }, { kind: 'box', size: [1.2, 0.2, 1.2], solid: false }, { kind: 'box', size: [0.5, 0.5, 0.5], position: [2, 0, 0] }] }), { solids: true })
+    const [held, passable] = generated.levels[0]!.batches
+    expect(held!.passable).toBeUndefined()
+    expect(held!.positions.length / 3).toBe(48)
+    expect(held!.solids?.map((solid) => [solid.vertexStart, solid.vertexCount, solid.center[0]])).toEqual([
+      [0, 24, 0],
+      [24, 24, 2],
+    ])
+    expect([passable!.passable, passable!.material, passable!.positions.length / 3, passable!.solids]).toEqual([true, held!.material, 24, []])
+  })
+
   it('boards round the air are the boards: the air between them is in none of the solids', () => {
     const board = (size: [number, number, number], position: [number, number, number]): ShapeNode => ({ kind: 'box', size, position })
     const solids = solidsOf({ kind: 'group', children: [board([0.7, 0.03, 0.7], [0, 0.015, 0]), board([0.03, 0.54, 0.64], [-0.335, 0.3, 0]), board([0.03, 0.54, 0.64], [0.335, 0.3, 0]), board([0.7, 0.54, 0.03], [0, 0.3, -0.335])] })

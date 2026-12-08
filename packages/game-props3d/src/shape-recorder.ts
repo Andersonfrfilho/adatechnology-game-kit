@@ -24,6 +24,8 @@ export interface RecordedPart {
 export interface ShapeRecorderApi extends PropsApi {
   light(M: PropItem, x: number, y: number, z: number, color: number, range: number, kind: string): void
   part(id: string, pivot: Vec3, ry: number, draw: () => void): void
+  /** What `draw` draws fills a joint (the mortar between bricks): drawn, but no solid of the batch (`solid: false` of game-shapes). */
+  filler(draw: () => void): void
 }
 
 export interface ShapeRecorder {
@@ -76,6 +78,7 @@ export function createShapeRecorder(options: ShapeRecorderOptions = {}): ShapeRe
   let current = root
   // consecutive primitives of the same item frame share one frame group (one matrix, the same products)
   let lastFrame: { list: ShapeNode[]; group: GroupNode & { children: ShapeNode[] }; x: number; z: number; ry: number } | null = null
+  let fillers = 0
 
   const into = (M: PropItem | undefined): ShapeNode[] => {
     const x = M?.x ?? 0
@@ -88,40 +91,40 @@ export function createShapeRecorder(options: ShapeRecorderOptions = {}): ShapeRe
     lastFrame = { list: current, group, x, z, ry }
     return group.children
   }
+  const add = (M: PropItem | undefined, node: ShapeNode): void => void into(M).push(fillers > 0 ? { ...node, solid: false } : node)
 
   const api: ShapeRecorderApi = {
     box(M, material, x, y, z, w, h, d, color, ry, rx, rz) {
-      into(M).push({ kind: 'box', material, color, position: [x, y + h / 2, z], rotation: [rx, ry, rz], rotationOrder: 'YXZ', scale: [w, h, d] })
+      add(M, { kind: 'box', material, color, position: [x, y + h / 2, z], rotation: [rx, ry, rz], rotationOrder: 'YXZ', scale: [w, h, d] })
     },
     cylinder(M, material, x, y, z, r, h, color, rx, rz, shape?: CylinderShape) {
       const tilted = rx !== 0 || rz !== 0
       const cy = shape === 'sphere' ? y + h / 2 : tilted ? y : y + h / 2
       const sy = shape === 'sphere' ? h / 2 : h
       const place = { material, color, position: [x, cy, z] as Vec3, rotation: [rx, 0, rz] as Vec3, rotationOrder: 'YXZ' as const, scale: [r, sy, r] as Vec3 }
-      const list = into(M)
       switch (shape) {
         case 'cyl6':
-          list.push({ kind: 'cylinder', radiusTop: 1, radiusBottom: 1, height: 1, radialSegments: hex, ...place })
+          add(M, { kind: 'cylinder', radiusTop: 1, radiusBottom: 1, height: 1, radialSegments: hex, ...place })
           break
         case 'cone':
-          list.push({ kind: 'cylinder', radiusTop: 0, radiusBottom: 1, height: 1, radialSegments: cyl, ...place })
+          add(M, { kind: 'cylinder', radiusTop: 0, radiusBottom: 1, height: 1, radialSegments: cyl, ...place })
           break
         case 'sphere':
-          list.push({ kind: 'sphere', radius: 1, widthSegments: sphereW, heightSegments: sphereH, ...place })
+          add(M, { kind: 'sphere', radius: 1, widthSegments: sphereW, heightSegments: sphereH, ...place })
           break
         default:
-          list.push({ kind: 'cylinder', radiusTop: 1, radiusBottom: 1, height: 1, radialSegments: cyl, ...place })
+          add(M, { kind: 'cylinder', radiusTop: 1, radiusBottom: 1, height: 1, radialSegments: cyl, ...place })
       }
     },
     lathe(M, material, x, y, z, points, color, rx = 0, rz = 0) {
       const tilt = rx || rz ? { rotation: [rx, 0, rz] as Vec3, rotationOrder: 'YXZ' as const } : {}
-      into(M).push({ kind: 'lathe', material, color, position: [x, y, z], points: points.map(([r, py]): [number, number] => [r, py]), segments: cyl, ...tilt })
+      add(M, { kind: 'lathe', material, color, position: [x, y, z], points: points.map(([r, py]): [number, number] => [r, py]), segments: cyl, ...tilt })
     },
     leaf(M, x, y, z, w, h, color, ry, rx) {
-      into(M).push({ kind: 'mesh', ...LEAF, material: 'plant', color, position: [x, y, z], rotation: [rx, ry, 0], rotationOrder: 'YXZ', scale: [w, h, 1] })
+      add(M, { kind: 'mesh', ...LEAF, material: 'plant', color, position: [x, y, z], rotation: [rx, ry, 0], rotationOrder: 'YXZ', scale: [w, h, 1] })
     },
     plane(M, material, x, y, z, w, h, color, ry, rx, rz, uv?: Uv) {
-      into(M).push({
+      add(M, {
         kind: 'plane',
         width: 1,
         height: 1,
@@ -151,6 +154,14 @@ export function createShapeRecorder(options: ShapeRecorderOptions = {}): ShapeRe
         draw()
       } finally {
         current = outer
+      }
+    },
+    filler(draw) {
+      fillers++
+      try {
+        draw()
+      } finally {
+        fillers--
       }
     },
   }
