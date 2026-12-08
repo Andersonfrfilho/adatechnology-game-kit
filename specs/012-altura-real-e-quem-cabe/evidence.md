@@ -6,7 +6,7 @@ Worktree: `../adatechnology-game-kit-wt/spec-012` · Branch: `spec/012-altura-re
 
 | Task | Commit | Comandos e códigos de saída | Números medidos / Prints |
 |---|---|---|---|
-| T0.1 | _(a preencher após commit)_ | `pnpm --filter @adatechnology/game-characters-three... --filter @adatechnology/game-vehicles-fleet... --filter @adatechnology/game-vehicles-three... build` (exit 0); `node tools/measure-body-and-cabin.mjs` (exit 0); `pnpm check:layers` (exit 0); `node tools/kit-audit/audit.mjs` (exit 0); `pnpm lint` (exit 0) | Ver tabelas abaixo (14 tipos Bestiário, 10 casos Sobreviventes, 6 casos Instanciado, 13 Assados, 69 veículos da frota). Sem prints (task de medição em Node). |
+| T0.1 | `8ede37c71` | `pnpm --filter @adatechnology/game-characters-three... --filter @adatechnology/game-vehicles-fleet... --filter @adatechnology/game-vehicles-three... build` (exit 0); `node tools/measure-body-and-cabin.mjs` (exit 0); `pnpm check:layers` (exit 0); `node tools/kit-audit/audit.mjs` (exit 0); `pnpm lint` (exit 0) | Ver tabelas abaixo (14 tipos Bestiário, 10 casos Sobreviventes, 6 casos Instanciado, 13 Assados, 69 veículos da frota). Sem prints (task de medição em Node). |
 
 ---
 
@@ -152,3 +152,98 @@ Medição por 5 raios verticais a partir do topo da almofada (`offset ±0.06 m` 
 | `turbine_helicopter` | air | heli | 3 | 1.050 | 0.920 | 0.301 | 0.480 | — |
 | `police_helicopter` | air | heli | 8 | 1.110 | 1.162 | 0.348 | 0.500 | — |
 | 12 motos/quad (`bicycle`, `scooter`, `commuter_motorcycle`, `trail_bike`, `adventure_bike`, `highway_police_bike`, `quad_bike`, `step_through_scooter`, `naked_bike`, `sport_bike`, `cruiser`, `delivery_bike`) | motorcycles | bike/quad | 0 | — | — | — | — | — |
+
+---
+
+## Proposta de desenho — T0.2 🧠 (aguardando aprovação antes de implementar)
+
+### 1. Contratos em `packages/game-contracts/src/body-measures.ts`
+
+Somente tipos (sem código de runtime, sem dependência de three.js), reexportados em `packages/game-contracts/src/index.ts`:
+
+```ts
+import type { Vec3 } from './destruction'
+
+/** Anthropometric measures of a person in metres, derived from height and build. */
+export interface BodyMeasures {
+  readonly heightMetres: number
+  readonly build: number
+  /** Sitting height from seat surface (hip/ischium) to top of skull, metres. */
+  readonly sittingHeight: number
+  /** Seated eye height above the seat surface, metres. */
+  readonly seatedEyeHeight: number
+  /** Shoulder width (bideltoid), metres. */
+  readonly shoulderWidth: number
+  /** Thigh length (hip pivot to knee pivot), metres. */
+  readonly thighLength: number
+  /** Shin length (knee pivot to sole of foot), metres. */
+  readonly shinLength: number
+}
+
+/** Clear interior space of a single vehicle seat, in the vehicle's local frame (metres). */
+export interface SeatSpace {
+  /** Seat identifier within the vehicle (e.g. 'driver', 'front_passenger', 'rear_left', 'row_2_seat_1'). */
+  readonly id: string
+  /** Hip reference point (centre of cushion top) in vehicle local space [x, y, z], metres. */
+  readonly hipPoint: Vec3
+  /** Clear vertical distance from hipPoint to the lowest surface above (5-ray minimum), metres. Infinity for open/bike seats. */
+  readonly headroom: number
+  /** Clear forward horizontal distance from hipPoint to the first obstacle at knee height, metres. Infinity when unobstructed. */
+  readonly legroom: number
+  /** Usable seat width for one occupant (total bench width divided by places `n`), metres. */
+  readonly width: number
+  /** Optional door id used to access this seat (undefined for open vehicles, bikes and quads). */
+  readonly doorId?: string
+}
+
+/** Clear opening of a vehicle door or hatch, metres. */
+export interface DoorOpening {
+  readonly id: string
+  /** Clear horizontal width of the opening, metres. */
+  readonly width: number
+  /** Clear vertical height of the opening, metres. */
+  readonly height: number
+}
+
+/** Reason a body does not fit a vehicle seat/door (D2). */
+export type FitReason = 'head' | 'legs' | 'shoulders' | 'door'
+
+/** Binary fit decision with reason (D2, R7). */
+export type FitResult =
+  | { readonly fits: true }
+  | { readonly fits: false; readonly reason: FitReason }
+```
+
+### 2. Onde mora `fits` (fronteira de camadas — §3 e `check:layers`)
+
+- `@adatechnology/game-contracts`: apenas os tipos acima (`BodyMeasures`, `SeatSpace`, `DoorOpening`, `FitReason`, `FitResult`).
+- `@adatechnology/game-characters`: `bodyMeasures({ heightMetres, build }): BodyMeasures` em `src/body/measures.ts`, lendo razões antropométricas de `src/data/body.json` (com fonte citada: ANSUR II / NASA-STD-3001).
+  - Para `heightMetres = 1.80, build = 1.0`: `sittingHeight = 0.936 m` (`0.52 × H`), `seatedEyeHeight = 0.792 m` (`0.44 × H`), `thighLength = 0.441 m` (`0.245 × H`), `shinLength = 0.443 m` (`0.246 × H`), `shoulderWidth` alinhado com `guide.shoulderWidthMetres` (`0.46–0.50 m` bideltoide real ou razão sobre `H × build`).
+  - Para `heightMetres = 2.05`: `sittingHeight = 1.066 m` (não cabe em carro de 0,95 m → `head`, cabe em van de 1,19 m).
+  - Para `heightMetres = 1.55`: `sittingHeight = 0.806 m` (cabe em todos os carros).
+- `@adatechnology/game-vehicles`: `fits({ body, seat, door? }): FitResult` em `src/fit.ts` (função pura, sem three.js). Importa apenas tipos de `@adatechnology/game-contracts`, sem nenhuma dependência de `game-characters`. Compatível com `.dependency-cruiser.cjs` e §3.
+
+### 3. Tabela de cabine por categoria (`packages/game-vehicles/src/data/cabin.json`, R6)
+
+| Categoria | `minHeadroom` (m) | `minLegroom` (m) | `minSeatWidth` (m) | Situação atual na frota (medida em T0.1) |
+|---|---:|---:|---:|---|
+| `car` | `0.95` | `0.58` | `0.44` | 15 carros hoje entre `0.519` e `0.802 m` (mediana `0.646 m`) e legroom `0.430 m` (`beetle` `0.291 m`). Todos ajustados na T3.2 sem alterar medidas externas. |
+| `suv` | `0.98` | `0.60` | `0.46` | 4 SUVs hoje entre `0.713` e `0.840 m`; ajustados na T3.2. |
+| `pickup` | `0.98` | `0.60` | `0.46` | 4 pickups hoje entre `0.771` e `0.878 m`; ajustadas na T3.2. |
+| `van` | `1.10` | `0.60` | `0.48` | 2 vans já com `1.128–1.196 m` de altura; revisar legroom (`0.430–0.550 m`). |
+| `truck` | `0.98` | `0.58` | `0.48` | `box_truck` (`0.820 m`) e `tanker_truck` (`0.960 m`) abaixo; ajustados na T3.3. |
+| `bus` | `1.10` | `0.58` | `0.42` | `school_bus` (`1.540 m`) e `city_bus` (`2.090 m`) já cumprem altura. |
+| `tractor` | `1.05` | `0.58` | `0.46` | `tractor` (`1.105 m`) já cumpre altura; legroom hoje `0.562 m`. |
+| `military_light` (`light_4x4`, `troop_truck`, `apc_6x6`) | `0.95` | `0.55` | `0.42` | `light_4x4` hoje `0.858 m` (ajustado na T3.3). |
+| `military_armored` (`battle_tank`, `armored_car_6x6`) | **decisão pendente** (`0.90` ou `0.95`) | `0.55` | `0.42` | Hoje `battle_tank` `0.435 m` e `armored_car_6x6` `0.335 m`. |
+| `boat` (cabinado) | `1.05` | `0.58` | `0.42` | `fishing_boat` (`1.268 m`) e `patrol_boat` (`1.130 m`) já cumprem. |
+| `boat_open` / `bike` / `quad` | `Infinity` | `Infinity` | `0.30` | 5 barcos abertos já dão `inf`; 12 motos/quad ganham assento na T3.1. |
+| `plane` | `0.95` | `0.58` | `0.44` | `crop_duster` (`seat.y = -0.030`, `0.416 m`) e `tandem_trainer` (`seat.y = -0.090`, `0.492 m`) têm assento fora da coordenada da fuselagem; `single_engine_plane` `0.900 m`. |
+| `heli` | `0.95` | `0.55` | `0.44` | `trainer_helicopter` (`0.738 m`), `attack_helicopter` (`0.747 m`), `piston_helicopter` (`0.844 m`), `turbine_helicopter` (`0.920 m`) abaixo de `0.95 m`. |
+
+### 4. Pontos para aprovação antes de seguir para T0.2
+
+1. **Contratos (`BodyMeasures`, `SeatSpace`, `DoorOpening`, `FitReason`, `FitResult`)** e fronteira (`fits` em `game-vehicles` recebendo `BodyMeasures` de `game-contracts`): aprovados nesse formato?
+2. **`legroom` nos carros e fórmula de comparação:** confirmamos medir `legroom` do `hipPoint` até o primeiro obstáculo à frente na altura do joelho (e ajustar o espaço banco-painel de ~0,43 m para ~0,58–0,60 m nos carros na T3.2 para que `thighLength` de 1,80 m caiba), sem alterar medidas externas do veículo?
+3. **Blindados (`battle_tank`, `armored_car_6x6`) e aviões (`crop_duster`, `tandem_trainer`):** manter `minHeadroom = 0.95 m` também para blindados/aeronaves (ajustando piso/assento internamente) ou usar categoria separada `military_armored` com mínimo menor (ex.: `0.90 m`, reprovando pessoas muito altas como na vida real)?
+4. **Largura de ombros (`shoulderWidth`):** usar largura bideltoide real (~`0.259 × H × build`, ou seja `~0.466 m` para 1,80 m, compatível com bancos de `0.50–0.52 m`) em vez do `guide.shoulderWidthMetres = 0.61 m` (que inclui braços abertos do modelo e reprovaria 1,80 m em todo banco de 0,52 m)?
