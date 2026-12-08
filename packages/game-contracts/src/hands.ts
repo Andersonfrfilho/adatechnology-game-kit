@@ -98,9 +98,16 @@ export interface HandTargets {
    * hand goes to its target or stops short of it. `hollow` is where the shaft runs in the closed fist (`HandPose` frame: `along` the fingers from the palm's middle, `depth` out of the
    * palm), the point a hand turned about the shaft turns about; absent, `HAND_FIST`'s (the bar it was measured on; a thicker haft sits deeper in the palm). `round`: the shaft turns
    * freely in the closed fist (a bat, a pipe), so the support hand takes on it all the roll its forearm cannot give; absent, a flat or oval grip (a katana's tsuka, an axe's haft)
-   * that the fist cannot spin in, where the forearm's range still binds.
+   * that the fist cannot spin in, where the forearm's range still binds. `heldUp`: a tool held up before the eye on its shaft (a gun's forend or pump): the arms keep the view's bend
+   * (`ReachView.reachBend`), which two hands reaching out along a haft (a shovel, an axe) do not.
    */
-  slideL?: { readonly from: Vec3; readonly to: Vec3; readonly hollow?: { readonly along: number; readonly depth: number }; readonly round?: boolean } | null
+  slideL?: {
+    readonly from: Vec3
+    readonly to: Vec3
+    readonly hollow?: { readonly along: number; readonly depth: number }
+    readonly round?: boolean
+    readonly heldUp?: boolean
+  } | null
   /**
    * The hands rest as the body carries the tool (a two-handed tool at rest), and this is the support grip of that carry, world space. The chest turns its support shoulder toward it
    * when it is far, not toward the support target, and the elbows go round from their default side, not from where the path left them: the rest is a function of the grip and the
