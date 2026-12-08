@@ -27,6 +27,11 @@ pegada, e que toda arma ou ferramenta nova desse tipo nasça respeitando isso, c
   pegada (alça no antebraço ou punho no centro), a área que cobre, o material (madeira racha e lasca, metal amassa, o escudo de choque aguenta
   tiro de arma leve conforme o material), a pose de guarda, a pancada com o escudo e com que armas de uma mão ele combina. A arma da outra mão
   segue o contrato dela; nenhuma combinação de escudo e arma ganha código próprio.
+- **O choque entre armas é física, nos dois lados.** Quando um golpe bate numa guarda ou num escudo, o resultado sai do ponto de contato, da
+  velocidade, da massa de cada arma com o braço que a segura, do ângulo e dos materiais do SDK: a arma do atacante quica, desliza ou morde
+  (machado que crava na madeira prende e pode puxar o escudo), a de quem defende cede se o golpe for mais pesado, os dois materiais sofrem dano
+  no ponto (lâmina dentada, cabo rachado, escudo lascado ou amassado) e os dois braços sentem o recuo. O contrato da arma declara as partes e as
+  massas; o comportamento não tem número por par de armas.
 - **Os números vêm da física e dos dados da arma:** massa, comprimento, material, força do arco. Nada de número mágico por arma (§16).
 - **O contrato é aberto para crescer.** Um ataque novo (um golpe de cabo, uma rasteira, um ataque de canhoto) entra como uma entrada nova na lista de
   ataques da arma ou da família, com a sua animação, sem mexer nos ataques que já existem nem no código das outras armas.
