@@ -1,0 +1,103 @@
+/**
+ * The hands' path of a blow is solved in the chest's frame, inside the arms' shells (specs/golpe-na-mira-design.md §2.4 rev. 3, §10.2): the working grip swings about the arc's
+ * centre while the support hand slides on the haft, so neither grip ever leaves its arm's reach; the tool clears the head and the trunk; the impact is the decided pose; the turn
+ * the hands and the wrist add to the trunk's never passes the stroke's; a view (the first person's) keeps the hands of the windup in it. Its allocation: strike-hand-path-alloc.test.ts.
+ * The body here is synthetic: two sphere shells 0.34 m apart, a head sphere and a torso capsule, chest-local (x right, y up, -z forward).
+ */
+import { describe, expect, it } from 'vitest'
+
+import type { ArmShell, Vec3 } from '@adatechnology/game-contracts'
+
+import { createHandPath, handPathPointsInto, solveHandPath } from '../src'
+import type { HandPathPlane } from '../src'
+import { EXACT, HALF_WIDTH, HEAD, LEFT, RIGHT, SLIDE, TORSO, cases, dot, fullReach, inputOf, length, minus, plus, unit } from './support/hand-path-body'
+
+/** The impact to a millimetre. */
+const IMPACT_WITHIN = 0.001
+
+const segmentPoint = (from: Vec3, to: Vec3, point: Vec3): number => {
+  const way = minus(to, from)
+  const k = Math.max(0, Math.min(1, dot(minus(point, from), way) / dot(way, way)))
+  return length(minus(point, plus(from, way, k)))
+}
+const segmentSegment = (a0: Vec3, a1: Vec3, b0: Vec3, b1: Vec3): number => {
+  let best = Infinity
+  // dense enough for a check: the closest pair of two short segments to a tenth of a millimetre
+  for (let i = 0; i <= 400; i++) best = Math.min(best, segmentPoint(b0, b1, plus(a0, minus(a1, a0), i / 400)))
+  return best
+}
+
+const points = { grip: [0, 0, 0] as Vec3, support: [0, 0, 0] as Vec3, tool: [0, 0, 0] as Vec3 }
+
+const inShell = (grip: Vec3, shell: ArmShell): boolean => {
+  const distance = length(minus(grip, shell.joint))
+  return distance >= shell.near - EXACT && distance <= shell.far + EXACT
+}
+
+describe('the hands of a blow travel inside the arms', () => {
+  it('reaches: every family at level, high and low has a full-reach impact both arms land', () => {
+    const path = createHandPath()
+    for (const each of cases) expect(fullReach(each, path), each.name).toBeGreaterThan(0.3)
+  })
+
+  for (const each of cases) {
+    it(`${each.name}: every sample's grips are in their shells, the tool clears the head and the trunk, the impact is the decided pose, the turn never passes the stroke's`, () => {
+      const path = createHandPath()
+      const rho = fullReach(each, path)
+      const input = inputOf(each, rho)
+      solveHandPath(input, path)
+      expect(path.reached).toBe(true)
+      expect(path.samples.length).toBeGreaterThan(20)
+      for (const sample of path.samples) {
+        handPathPointsInto(sample, points)
+        const label = `${sample.section} ${sample.share.toFixed(2)}`
+        expect(inShell(points.grip, RIGHT), `${label}: working grip ${length(minus(points.grip, RIGHT.joint)).toFixed(4)} m from its shoulder`).toBe(true)
+        if (each.twoHands) {
+          expect(inShell(points.support, LEFT), `${label}: support grip ${length(minus(points.support, LEFT.joint)).toFixed(4)} m from its shoulder`).toBe(true)
+          expect(sample.slide, `${label}: support on the haft`).toBeGreaterThanOrEqual(SLIDE.min - EXACT)
+          expect(sample.slide).toBeLessThanOrEqual(SLIDE.max + EXACT)
+        }
+        const butt = plus(points.grip, points.tool, -0.05)
+        const tip = plus(points.grip, points.tool, each.toolLength)
+        expect(segmentPoint(butt, tip, HEAD.centre) - HEAD.radius - HALF_WIDTH, `${label}: tool clear of the head`).toBeGreaterThan(-1e-4)
+        expect(segmentSegment(butt, tip, TORSO.from, TORSO.to) - TORSO.radius - HALF_WIDTH, `${label}: tool clear of the trunk`).toBeGreaterThan(-1e-4)
+      }
+      const impact = path.samples.find((sample) => sample.section === 'strike' && sample.share === 1)
+      expect(impact, 'an impact sample').toBeDefined()
+      handPathPointsInto(impact!, points)
+      expect(length(minus(points.grip, input.impact.grip)), 'impact grip').toBeLessThan(IMPACT_WITHIN)
+      expect(length(minus(points.tool, input.impact.tool)), 'impact tool').toBeLessThan(IMPACT_WITHIN)
+      expect(path.turnEffective).toBeLessThanOrEqual(input.turn.windUp + EXACT)
+      expect(path.turnEffective).toBeGreaterThanOrEqual(0)
+    })
+  }
+
+  it('with a view (the first person), every windup sample keeps the working hand in it', () => {
+    // a view straight ahead from between the eyes: ±35° each way, not behind the face
+    const half = 0.6
+    const view: HandPathPlane[] = [
+      { normal: [Math.cos(half), 0, -Math.sin(half)], offset: 0 },
+      { normal: [-Math.cos(half), 0, -Math.sin(half)], offset: 0 },
+      { normal: [0, Math.cos(half), -Math.sin(half)], offset: -0.25 * Math.cos(half) },
+      { normal: [0, -Math.cos(half), -Math.sin(half)], offset: 0.25 * Math.cos(half) },
+    ]
+    const inside = (point: Vec3): boolean => view.every((plane) => dot(plane.normal, point) + plane.offset >= -EXACT)
+    const path = createHandPath()
+    let checked = 0
+    for (const each of cases) {
+      const rho = fullReach(each, path)
+      const input = { ...inputOf(each, rho, view), rest: { grip: [0.12, 0, -0.45] as Vec3, tool: unit([0, 0.7, -0.7]) } }
+      // the impact is the decision's, the same in both cameras: a blow aimed below the view lands out of it, and only its windup is the solver's to keep in
+      if (!inside(input.impact.grip)) continue
+      checked++
+      solveHandPath(input, path)
+      for (const sample of path.samples) {
+        if (sample.section !== 'windup') continue
+        handPathPointsInto(sample, points)
+        expect(inside(points.grip), `${each.name} windup ${sample.share.toFixed(2)}: hand at ${points.grip.map((x) => x.toFixed(3)).join(',')}`).toBe(true)
+      }
+    }
+    expect(checked, 'level and high blows of every family land in the view').toBeGreaterThanOrEqual(14)
+  })
+
+})

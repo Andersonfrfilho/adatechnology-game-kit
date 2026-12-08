@@ -41,3 +41,5 @@ export { MELEE_GRIPS, SWING_BODY, canChangeMeleeHands, defaultMeleeHands, meleeG
 export type { BladeContact, MeleeGrip, MeleeGrips, MeleeHands, MeleeSwing, SwingBody } from './melee-grip'
 export { BLADE_BITE, BOW_CHARGE, THROW_CHARGE, bowShotOf, chargeShareOf, throwSpeedOf, thrownBladeBites, thrownSpinOf } from './charge'
 export type { BladeBiteParams, ChargeRule } from './charge'
+export { CHORD_LEAD, HAND_PATH_SAMPLES, createHandPath, handPathPointsInto, handPathSectionStart, solveHandPath } from './strike-hand-path'
+export type { HandPath, HandPathCapsule, HandPathInput, HandPathPlane, HandPathSample, HandPathSection, HandPathSphere, HandPathTurn } from './strike-hand-path'
