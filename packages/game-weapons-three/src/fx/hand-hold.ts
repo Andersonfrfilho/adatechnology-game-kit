@@ -140,22 +140,31 @@ export const targetsOf = (THREE: Three, hold: Hold, rootQuaternion: THREE_NS.Qua
   }
   // the hand that works a part leaves what it was holding and goes to the part for as long as the clip moves it
   const supportSide = hold.supportHand === 'R' ? 'R' : 'L'
-  let supportAway = Boolean(hold.leftMagazine) && magazine > 0
+  const supportGrip = hold.supportHand === 'R' ? (hold.right ? poseOf(hold.right, rootQuaternion) : null) : hold.left ? poseOf(hold.left, rootQuaternion) : null
+  // how much of the support hand's grip is left in its target (the rest is the way to the magazine and the parts it works)
+  let gripKept = supportGrip && hold.leftMagazine && magazine > 0 ? 1 - Math.min(1, magazine) : 1
   hold.works?.forEach((work, index) => {
     const k = weights?.[index] ?? 0
     if (k <= 0) return
-    if (work.hand === supportSide) supportAway = true
     const pose = poseOf(work.anchor, rootQuaternion)
+    if (work.hand === supportSide) gripKept = (work.hand === 'R' ? right : left) ? gripKept * (1 - Math.min(1, k)) : 0
     if (work.hand === 'R') right = right ? blendPose(THREE, right, pose, k) : pose
     else left = left ? blendPose(THREE, left, pose, k) : pose
   })
   // a left-handed hold works the tool with the left hand: the body's arms take the right one for the support one
   const targets: HandTargets = { R: right, L: left, grip: hold.grip, gripL: hold.gripLeft, scale: hold.scale, ...(hold.supportHand === 'R' ? { working: 'L' as const } : {}) }
-  // the support hand slides along its shaft (or forend) only while it holds there: on its way to a magazine or a part it works, it goes where that is
-  if (hold.slideLeft && !supportAway && (hold.supportHand === 'R' ? right : left)) {
+  // the support hand slides along its shaft (or forend) while it holds there; on its way to a magazine or a part it works, the way starts from where it slid to (`slideL.away`)
+  if (hold.slideLeft && supportGrip && gripKept > 0 && (hold.supportHand === 'R' ? right : left)) {
     const from = hold.slideLeft.part.localToWorld(hold.slideLeft.from.clone())
     const to = hold.slideLeft.part.localToWorld(hold.slideLeft.to.clone())
-    targets.slideL = { from: [from.x, from.y, from.z], to: [to.x, to.y, to.z], ...(hold.slideLeft.hollow ? { hollow: hold.slideLeft.hollow } : {}), ...(hold.slideLeft.round ? { round: true } : {}), ...(hold.slideLeft.heldUp ? { heldUp: true } : {}) }
+    targets.slideL = {
+      from: [from.x, from.y, from.z],
+      to: [to.x, to.y, to.z],
+      ...(hold.slideLeft.hollow ? { hollow: hold.slideLeft.hollow } : {}),
+      ...(hold.slideLeft.round ? { round: true } : {}),
+      ...(hold.slideLeft.heldUp ? { heldUp: true } : {}),
+      ...(gripKept < 1 ? { away: { weight: 1 - gripKept, from: supportGrip } } : {}),
+    }
   }
   return targets
 }
@@ -302,7 +311,7 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
     const under = parts.pump.worldToLocal(V(THREE, center.x, box.min.y - HAND_HOLD.palm, center.z))
     left = { part: parts.pump, offset: under, quaternion: forendFrame(THREE) }
     // the pump is the forend of a pump gun: the hand cradles it anywhere along it, and slides back along it to the nearest point the arm reaches (moving with it as it is racked)
-    slideLeft = { part: parts.pump, from: parts.pump.worldToLocal(V(THREE, box.min.x, box.min.y - HAND_HOLD.palm, center.z)), to: parts.pump.worldToLocal(V(THREE, box.max.x, box.min.y - HAND_HOLD.palm, center.z)), heldUp: true }
+    slideLeft = { part: parts.pump, from: parts.pump.worldToLocal(V(THREE, box.min.x, box.min.y - HAND_HOLD.palm, center.z)), to: parts.pump.worldToLocal(V(THREE, box.max.x, box.min.y - HAND_HOLD.palm, center.z)) , heldUp: true }
   } else if (frames) {
     const handguardHeight = frames.receiverHeight * 0.8
     const x = frames.receiverEnd + (frames.handguardEnd - frames.receiverEnd) * HAND_HOLD.forendAt

@@ -410,6 +410,21 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     slideArm.reachable = limitOf(support, up, fore) + ARM_REACH.protraction * ARM_REACH.slideProtraction
     return shaftGrip.slideOnShaft(pose, shaft, slideArm)
   }
+  const awayPose = newPose()
+  const awayShift = new THREE.Vector3()
+  /**
+   * The support hand on the shaft, or on its way off it (`HandTargets.slideL.away`): the way starts from the point of the shaft its grip slides to, so the target given (the mix from
+   * the grip as asked) is moved by what is left of the way times the slide.
+   */
+  const supportOnShaft = (pose: HandPose, shaft: Shaft): HandPose => {
+    const away = shaft.away
+    if (!away) return slideOnShaft(pose, shaft)
+    const onShaft = slideOnShaft(away.from, shaft)
+    if (onShaft === away.from) return pose
+    const rest = 1 - Math.max(0, Math.min(1, away.weight))
+    awayShift.fromArray(onShaft.position).sub(v.a.fromArray(away.from.position)).multiplyScalar(rest).add(v.a.fromArray(pose.position))
+    return writePose(awayPose, awayShift, pose.quaternion)
+  }
 
   const toPose = { R: handBasis.R.clone().invert(), L: handBasis.L.clone().invert() }
   // read every frame: one pose per hand, written in place
@@ -555,8 +570,8 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       }
       atRest = !!targets.restSupport
       if (L && R && !kept) turnChest(targets.restSupport ?? (support === 'L' ? L : R))
-      if (targets.slideL && support === 'L' && L) L = slideOnShaft(L, targets.slideL)
-      if (targets.slideL && support === 'R' && R) R = slideOnShaft(R, targets.slideL)
+      if (targets.slideL && support === 'L' && L) L = supportOnShaft(L, targets.slideL)
+      if (targets.slideL && support === 'R' && R) R = supportOnShaft(R, targets.slideL)
       const stays = !kept && !!asked && reachLanded(working, working === 'R' ? (R ?? asked) : (L ?? asked))
       if (R && !((kept || stays) && working === 'R')) reach('R', R, support === 'R' ? targets.slideL : null)
       if (L && !((kept || stays) && working === 'L')) reach('L', L, support === 'L' ? targets.slideL : null)

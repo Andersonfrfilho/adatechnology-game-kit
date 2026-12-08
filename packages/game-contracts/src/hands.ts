@@ -98,14 +98,17 @@ export interface HandTargets {
    * hand goes to its target or stops short of it. `hollow` is where the shaft runs in the closed fist (`HandPose` frame: `along` the fingers from the palm's middle, `depth` out of the
    * palm), the point a hand turned about the shaft turns about; absent, `HAND_FIST`'s (the bar it was measured on; a thicker haft sits deeper in the palm). `round`: the shaft turns
    * freely in the closed fist (a bat, a pipe), so the support hand takes on it all the roll its forearm cannot give; absent, a flat or oval grip (a katana's tsuka, an axe's haft)
-   * that the fist cannot spin in, where the forearm's range still binds. `heldUp`: a tool held up before the eye on its shaft (a gun's forend or pump): the arms keep the view's bend
-   * (`ReachView.reachBend`), which two hands reaching out along a haft (a shovel, an axe) do not.
+   * that the fist cannot spin in, where the forearm's range still binds. `away`: the support hand is on its way from its grip on the shaft (`from`, the pose it holds there) to the pose
+   * it is given (a magazine, a part it works), `weight` of the way (0..1); the target given is that mix from the grip as asked, and the way starts instead from the point of the shaft
+   * the arm reaches, where the hand is (a hand moves from where it is, not from where its grip was authored). `heldUp`: a tool held up before the eye on its shaft (a gun's forend or
+   * pump): the arms keep the view's bend (`ReachView.reachBend`), which two hands reaching out along a haft (a shovel, an axe) do not.
    */
   slideL?: {
     readonly from: Vec3
     readonly to: Vec3
     readonly hollow?: { readonly along: number; readonly depth: number }
     readonly round?: boolean
+    readonly away?: { readonly weight: number; readonly from: HandPose } | null
     readonly heldUp?: boolean
   } | null
   /**
