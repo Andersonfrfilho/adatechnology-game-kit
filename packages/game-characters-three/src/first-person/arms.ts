@@ -29,6 +29,8 @@ const DEFAULT_BLEND = 0.18
 const ELBOW_SEGMENTS = 8
 /** An arm is stretched to this fraction of its length before the shoulder moves toward the target. */
 const REACH_SLACK = 0.97
+/** How many `reachShift`s the drawn shoulder may stand off the body's at most: a two-handed swing (a bat, a sledgehammer) takes it 0.72 m off, a hand left out at a table took it 1.2 m. */
+const SHOULDER_LEASH = 2
 /** An elbow put in the view stays this fraction inside its edges, and is pulled in this many times (each pull keeps the forearm's length). */
 const ELBOW_VIEW_MARGIN = 0.86
 const ELBOW_VIEW_PASSES = 4
@@ -450,11 +452,21 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     }
     // the forearm comes to the hand from where the wrist lets it (the hand's own line, bent at most as far as a wrist bends), the elbow a forearm's length behind the wrist and the
     // shoulder, never on screen, following the elbow: the elbow the view or the pole asked for is only the side the forearm leans to
-    if (wristReachOf(wristAnglesOf(THREE, { forearm: forearmLine.subVectors(wristAt, elbowAt), hand: pose.q, side: arm.side })) > 1) {
-      alignForearmToHand(arm, pose)
+    const aligned = wristReachOf(wristAnglesOf(THREE, { forearm: forearmLine.subVectors(wristAt, elbowAt), hand: pose.q, side: arm.side })) > 1
+    if (aligned) alignForearmToHand(arm, pose)
+    if (aligned || inView) {
+      keepShoulderOnBody(arm.sign)
       solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, towards.copy(elbowAt).sub(shoulder).add(elbowAt).sub(wristAt), bone)
-    } else if (inView) solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, towards.copy(elbowAt).sub(shoulder).add(elbowAt).sub(wristAt), bone)
+    }
     finishArm(arm, pose, scale)
+  }
+
+  /** Keeps the drawn shoulder within `SHOULDER_LEASH` reach shifts of the body's: an elbow placed for a hand far out (a table, the ground) never drags the shoulder off the body, the hand stops short instead. */
+  const keepShoulderOnBody = (sign: 1 | -1): void => {
+    shoulderOf(sign, bodyShoulder).add(bobOffset)
+    const away = shoulder.distanceTo(bodyShoulder)
+    const most = rig.reachShift * SHOULDER_LEASH
+    if (away > most) shoulder.sub(bodyShoulder).multiplyScalar(most / away).add(bodyShoulder)
   }
 
   /** Puts `elbowAt` a forearm behind the wrist on the nearest line the wrist allows, and `shoulder` an upper arm from it toward the body's shoulder, the elbow folding no more than an elbow does. */

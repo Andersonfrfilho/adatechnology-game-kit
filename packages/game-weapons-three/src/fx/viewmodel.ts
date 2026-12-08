@@ -7,7 +7,7 @@ import { createRng, muzzleEnergy } from '@adatechnology/game-weapons'
 import type { Arsenal, CaliberDef, FittedAttachment, MountKind, WeaponDef } from '@adatechnology/game-weapons'
 import { ease } from '../animation/clip-builder'
 import { buildToolClips } from '../animation/clip-set'
-import { strokeOf } from '../animation/context'
+import { lockedSlideOf } from '../animation/context'
 import type { CuePlayed, WeaponAudio } from '../audio'
 import type { GunshotSpace } from '../audio/gunshot'
 import { weaponEventOf } from '../audio/host-events'
@@ -417,7 +417,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       stockFolded = true
     }
     // a pistol picked up empty has its slide locked back, as the last round leaves it (`shot_last`)
-    if (model.parts.family === 'pistol' && model.parts.slide && onTool?.ammo === 0) rig.setPartPose('slide', { position: [strokeOf(model.parts), 0, 0] })
+    if (model.parts.family === 'pistol' && model.parts.slide && onTool?.ammo === 0) rig.setPartPose('slide', { position: [lockedSlideOf(model.parts), 0, 0] })
     applyCondition(kit, model, condition)
     lastAmmo = options.tool?.().ammo ?? 0
     // the recorded shots and reload steps load as the weapon comes to the hands, so the first shot already plays its recording
