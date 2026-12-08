@@ -67,6 +67,7 @@ export function installDestructionWorld(K: Kernel, shared: Shared): void {
             case 'stage': breach.stage(e); break;
             case 'chip': breach.chip(e); break;
             case 'spall': breach.spall(e); break;
+            case 'hole': breach.hole(e); break;
             case 'collapse': for (const id of e.parts) { breach.drop(id); if (!R && structure.meshesOf(id).length) D.dropPiece(id); } break;
             case 'leak': if (e.part === 'water_tank') { flow += e.rate; if (water.leak) water.leak(flow); } break;
             default: break;
@@ -102,6 +103,7 @@ export function installDestructionWorld(K: Kernel, shared: Shared): void {
               case 'stage': breach.stage(e); break;
               case 'chip': breach.chip(e); break;
               case 'spall': breach.spall(e); break;
+              case 'hole': breach.hole(e); break;
               case 'fracture': breach.drop(e.part); break;
               case 'collapse': for (const p of e.parts) breach.drop(p); break;
               default: break;

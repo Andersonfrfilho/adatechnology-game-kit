@@ -56,6 +56,9 @@ const MASK_TEXEL = 0.02
 const SPALL_MIN = 0.025, SPALL_RAGGED = 0.045
 /** Depth of the plaster over the units: what is seen inside the edge of a hole is the units this far behind the face. */
 const COVER = 0.015
+/** A round in concrete (or brick) under plaster leaves a crater this many calibres wide (a 9 mm one about 4 cm), and never less than `HOLE_CRATER_MIN` m. */
+const HOLE_CRATER_CALIBRES = 4.5
+const HOLE_CRATER_MIN = 0.03
 /** Patches of plaster off a wall a view keeps (the oldest goes). */
 const MAX_FLAKES = 64
 
@@ -537,6 +540,16 @@ export function installDestructionBreach(K: Kernel, _shared: Shared): void {
       chip(event: any): boolean {
         if (event.torn) return false
         return draw(event.part, { chip: { center: event.center, size: event.size ?? [0, 0, 0], rotation: event.rotation ?? [0, 0, 0, 1] } })
+      },
+      /**
+       * Handles a `hole` (a round that stopped in or went through a part): a part the house draws inside a wall (the bond beam behind the wall's plaster)
+       * has no mesh of its own for the renderer to mark, so the hole is drawn here as a crater at the hit, a few calibres wide, through the plaster and
+       * into the concrete. Returns true when it was drawn.
+       */
+      hole(event: any): boolean {
+        if (!event.worldPoint || structure.meshesOf(event.part).some((it: { mesh?: unknown }) => it.mesh)) return false
+        const size = Math.max(HOLE_CRATER_MIN, (event.hole?.diameter ?? 0.009) * HOLE_CRATER_CALIBRES)
+        return draw(event.part, { chip: { center: event.worldPoint, size: [size, size, size], rotation: [0, 0, 0, 1] } })
       },
       /** The part broke or fell: its damage goes (the plain range stays collapsed, the renderer hides the part). */
       drop(partId: string): void {
