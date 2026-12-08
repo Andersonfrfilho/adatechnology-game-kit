@@ -189,8 +189,10 @@ describe('a throw held charged (G held)', () => {
       expect(moved.length(), 'the arm is drawn back').toBeGreaterThan(0.05)
       expect(moved.y, `up ${moved.y.toFixed(3)} m`).toBeLessThan(rule.up + 0.05)
       expect(grips[1]!.distanceTo(grips[0]!), 'held, the wind-up stays where it got to').toBeLessThan(0.01)
-      // the axe stays on the screen
+      // the axe stays on the screen the room renders: in third person the camera over the shoulder (`applyCamera`), not the eye
+      const back = room.applyCamera()
       const onScreen = toolCentre(room, 'axe').project(room.camera)
+      back()
       expect(Math.abs(onScreen.x), `axe on screen x ${onScreen.x.toFixed(2)}`).toBeLessThan(1)
       expect(Math.abs(onScreen.y), `axe on screen y ${onScreen.y.toFixed(2)}`).toBeLessThan(1)
       window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyG' }))

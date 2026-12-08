@@ -292,7 +292,7 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
 
   /**
    * A fist closed round a shaft holds it at any turn about the shaft: the support hand the wrist could not turn all the way to its grip is turned about the shaft's line, through the
-   * hollow of the fist (`HAND_FIST`), by the part of the turn it was short of that lies about the shaft, so the shaft stays in the curled fingers and the wrist stays in its range (an
+   * hollow of the fist (the shaft's `hollow`, `HAND_FIST` without one), by the part of the turn it was short of that lies about the shaft, so the shaft stays in the curled fingers and the wrist stays in its range (an
    * upright axe or katana asked the left wrist 60 to 90 degrees past it, and the drawn fist stood 2 to 5 cm off the haft).
    */
   const turnedOnShaft = (pose: HandPose, kept: THREE_NS.Quaternion, shaft: NonNullable<HandTargets['slideL']>): HandPose => {
@@ -301,7 +301,8 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     const short = q.swing.copy(kept).multiply(q.target.set(...pose.quaternion).invert())
     const along = axis.dot(v.c.set(short.x, short.y, short.z))
     const turn = q.twist.setFromAxisAngle(axis, 2 * Math.atan2(along, short.w))
-    const hollow = v.a.set(HAND_FIST.along, -HAND_FIST.depth, 0).applyQuaternion(q.target.set(...pose.quaternion)).add(v.palm.set(...pose.position))
+    const fist = shaft.hollow ?? HAND_FIST
+    const hollow = v.a.set(fist.along, -fist.depth, 0).applyQuaternion(q.target.set(...pose.quaternion)).add(v.palm.set(...pose.position))
     const palm = v.b.set(...pose.position).sub(hollow).applyQuaternion(turn).add(hollow)
     const turned = q.target.set(...pose.quaternion).premultiply(turn)
     return { position: [palm.x, palm.y, palm.z], quaternion: [turned.x, turned.y, turned.z, turned.w] }

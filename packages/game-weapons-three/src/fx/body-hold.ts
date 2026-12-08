@@ -56,12 +56,6 @@ export const BODY_HOLD = {
    * range hung the tool upside down. A blow is drawn from the level placement its clip was made for.
    */
   toolRestTilt: 1.45,
-  /**
-   * How far (radians, about the aim) a tool in two hands at rest is turned on from `toolRestTilt`, its head toward the support shoulder: carried across the chest. Straight up before
-   * the face, the working wrist was asked past its range; the hand landed a little off its rest every frame and the rest it was asked next followed it, so an axe or a katana tipped
-   * from head up toward level in seconds (axe 27 degrees in six seconds).
-   */
-  toolRestCross: 0.5,
 } as const
 
 export type BodyHoldPlacement = {
