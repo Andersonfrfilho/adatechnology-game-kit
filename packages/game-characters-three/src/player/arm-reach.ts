@@ -1,7 +1,7 @@
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import { createTwoBone, solveTwoBone } from '../first-person/ik'
-import { limitHandToForearm, wristAllowedForearm, wristAnglesInto, wristReachOf } from '../joint-limits'
+import { ARM_JOINT_LIMITS, limitHandToForearm, wristAllowedForearm, wristAnglesInto, wristReachOf } from '../joint-limits'
 import type { RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
 import { createShaftGrip, type Shaft } from './shaft-grip'
@@ -115,7 +115,7 @@ export type ArmReach = {
    * The arm's shell in a blow (`ArmShell`, specs/golpe-na-mira-design.md §2.4 rev. 3): the shoulder joint in the chest's frame (position and turn, no scale), `near` the palm with the
    * elbow folded all the way, `far` where `apply` stops it (`envelope` with `strike`). Written in place.
    */
-  shell(side: Side, out: { joint: [number, number, number]; near: number; far: number }): { joint: [number, number, number]; near: number; far: number }
+  shell(side: Side, out: { joint: [number, number, number]; near: number; far: number; cock: number }): { joint: [number, number, number]; near: number; far: number; cock: number }
 }
 
 /** What the reach is asked with: a view (`ReachView`: its bend holds), the arm supporting (its own bend), a blow (`HandTargets.strike`: no view bend). */
@@ -625,6 +625,8 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       out.joint[2] = v.b.z
       out.near = near + palm
       out.far = far
+      // a tool in the fist is cocked in its swing's plane by the wrist's bend toward the thumb and the little finger
+      out.cock = ARM_JOINT_LIMITS.wristRadial + ARM_JOINT_LIMITS.wristUlnar
       return out
     },
     length(side) {

@@ -68,7 +68,7 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
       const chest = chestBone ? { position: chestBone.getWorldPosition(pocketAt).toArray() as Vec3, quaternion: chestBone.getWorldQuaternion(chestTurn).toArray() as [number, number, number, number] } : null
       const bodyShell = body?.armShell?.(hand)
       const first = firstShell?.(hand)
-      const shell = bodyShell ? { joint: [...bodyShell.joint] as Vec3, near: Math.max(bodyShell.near, first?.near ?? 0), far: Math.min(bodyShell.far, first?.far ?? Infinity) } : null
+      const shell = bodyShell ? { joint: [...bodyShell.joint] as Vec3, near: Math.max(bodyShell.near, first?.near ?? 0), far: Math.min(bodyShell.far, first?.far ?? Infinity), ...(bodyShell.cock !== undefined ? { cock: bodyShell.cock } : {}) } : null
       const frame = { position, quaternion, joint, ...(body?.armLength ? { reach: body.armLength(hand) } : {}), ...(chest ? { chest } : {}), ...(shell ? { shell } : {}) }
       return strike ? { ...frame, strike: { near: strike.near, far: strike.far, ...(strike.step !== undefined ? { step: strike.step } : {}) } } : frame
     },

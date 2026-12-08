@@ -34,6 +34,8 @@ export interface ArmShell {
   readonly joint: Vec3
   readonly near: number
   readonly far: number
+  /** The most the wrist turns the hand across the forearm in a blow's swing, radians (its bend toward the thumb and toward the little finger together). Absent, a body that does not say. */
+  readonly cock?: number
 }
 
 /** Where a body holds a tool (`ModuleHost.holdFrame`): the pocket of a shoulder turned to the aim, and how far that arm reaches. */

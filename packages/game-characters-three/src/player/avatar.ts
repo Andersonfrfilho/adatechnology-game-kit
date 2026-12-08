@@ -391,7 +391,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   // arms[0] is at +x (the puppet's left), arms[1] at -x: the weapon hand of the game (`playerHand`: shoulder at -x)
   const armOf = { R: rig.arms[1]!, L: rig.arms[0]! }
   const trialJoint = new THREE.Vector3()
-  const shells = { R: { joint: [0, 0, 0] as [number, number, number], near: 0, far: 0 }, L: { joint: [0, 0, 0] as [number, number, number], near: 0, far: 0 } }
+  const shells = { R: { joint: [0, 0, 0] as [number, number, number], near: 0, far: 0, cock: 0 }, L: { joint: [0, 0, 0] as [number, number, number], near: 0, far: 0, cock: 0 } }
   const trialChest = { at: new THREE.Vector3(), turn: new THREE.Quaternion() }
   const atTrial: CommitWeights = { turn: 0, step: 0 }
   for (const side of ['R', 'L'] as const) {
