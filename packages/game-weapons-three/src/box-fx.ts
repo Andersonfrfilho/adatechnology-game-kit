@@ -18,8 +18,8 @@ import { VIEW_HOLD, placeInView } from './fx/view-hold'
 import { restOnBody } from './fx/rest-hold'
 import { createWindUp } from './fx/wind-up'
 import { createTargetsScratch, handedHold, holdOfProp, oneHandAtBase, oneHandHold, restedHold, targetsInto, targetsOf } from './fx/hand-hold'
-import type { Hold, RestedHold } from './fx/hand-hold'
-import { TOOL_MOTIONS, edgeLeadRoll, mirrorToolMotion, sampleToolMotion } from './fx/tool-motion'
+import type { HandAnchor, Hold, RestedHold } from './fx/hand-hold'
+import { TOOL_MOTIONS, edgeLeadRoll, mirrorToolMotion, sampleToolMotion, sampleToolSpin } from './fx/tool-motion'
 import type { ToolMotion } from './fx/tool-motion'
 import type { ItemModels } from './item-models'
 import { BODY_ACTIONS } from './props'
@@ -409,13 +409,48 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   /** How far the tool in hand is carried at rest: 1 between blows, 0 through one (`blowWeight`); the upper hand of two is carried up the haft by as much (`Hold.rightRest`). */
   let carryShare = 0
   const rested: RestedHold = { hold: null, right: null }
+  const heldAnchor = (current: Hold | null): Hold['right'] => (side === 'L' ? (current?.left ?? null) : (current?.right ?? null))
+  /**
+   * The hold with the working fist where it was before the tool spun about its side handle (`applySpin`): the anchor turned back about the handle by the spin, so the hand stays and
+   * the shaft turns in it. Written into `spun`; a new hold only when the one it comes from changes.
+   */
+  const spunHold = (held: Hold): Hold => {
+    const working = heldAnchor(held)
+    if (!working) return held
+    spun.anchor ??= { part: working.part, offset: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
+    spun.anchor.part = working.part
+    spinTurn.setFromAxisAngle(handleAxis, -spinNow)
+    spun.anchor.offset.copy(working.offset).sub(handleAt).applyQuaternion(spinTurn).add(handleAt)
+    spun.anchor.quaternion.copy(spinTurn).multiply(working.quaternion)
+    if (spun.from !== held || !spun.hold) {
+      spun.from = held
+      spun.hold = side === 'L' ? { ...held, left: spun.anchor } : { ...held, right: spun.anchor }
+    }
+    return spun.hold
+  }
   const heldHold = (): Hold | null => {
     if (!hold) return null
-    if (isOneHand()) return oneHanded(hold)
-    const both = restedHold(hold, carryShare, rested)
-    return leftHanded ? handedHold(both, 'L') : both
+    const one = isOneHand() ? oneHanded(hold) : null
+    const both = one ?? restedHold(hold, carryShare, rested)
+    const held = one ?? (leftHanded ? handedHold(both, 'L') : both)
+    return spinNow !== 0 ? spunHold(held) : held
   }
-  const heldAnchor = (current: Hold | null): Hold['right'] => (side === 'L' ? (current?.left ?? null) : (current?.right ?? null))
+  /**
+   * Spins a tool on a side handle about that handle as its motion says (`sampleToolSpin`), the handle's axis staying where it is: the model turns in the hand group, and the working
+   * fist keeps its place (`spunHold`). Nothing for any other tool or with no motion.
+   */
+  const applySpin = (): void => {
+    spinNow = 0
+    if (!motion || !model || !sideHandled) return
+    const turn = sampleToolSpin(motion.clip, motion.elapsed / motion.duration)
+    if (turn === 0) return
+    // the model's own transform times the turn about the handle's axis through `handleAt`: its position moves by base·p - base·S·p
+    spinTurn.setFromAxisAngle(handleAxis, turn)
+    model.position.add(v.copy(handleAt).applyQuaternion(model.quaternion)).sub(v2.copy(handleAt).applyQuaternion(spinTurn).applyQuaternion(model.quaternion))
+    model.quaternion.multiply(spinTurn)
+    hand.updateMatrixWorld(true)
+    spinNow = turn
+  }
   /** The anchor of the hand that supports, on a two-hand hold. */
   const supportAnchor = (current: Hold | null): Hold['right'] => (side === 'L' ? (current?.right ?? null) : (current?.left ?? null))
   let rear = 0
@@ -442,6 +477,21 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   let restSupportAt: HandPose | null = null
   let isCarriedAtRest = false
   const pointForward = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
+  /**
+   * A tool on a side handle (a tonfa, the `sideHandle` mark: its handle along x, the knuckles and its shaft along z) is held in guard: the shaft down the aim with the short end ahead
+   * (-z) and the long arm back along the forearm, the handle up (y) and the back of the hand out to the side (x). Its blows are drawn from there.
+   */
+  const guardForward = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1)))
+  /** The turn the model takes in the hand group before any blow: `pointForward`, or `guardForward` for a tool on a side handle. */
+  const baseTurn = new THREE.Quaternion()
+  let sideHandled = false
+  /** Where the side handle's middle is in the model, the point the tool spins about (`ToolMotionKey.spin`). */
+  const handleAt = new THREE.Vector3()
+  const handleAxis = new THREE.Vector3(1, 0, 0)
+  const spinTurn = new THREE.Quaternion()
+  /** How far the tool is spun about its side handle this frame (0 until `applySpin`), and the hold whose working fist does not follow it (`spunHold`). */
+  let spinNow = 0
+  const spun: { from: Hold | null; hold: Hold | null; anchor: HandAnchor | null } = { from: null, hold: null, anchor: null }
   const alongTool = new THREE.Vector3(0, 0, 1)
   /**
    * The roll that has a blade's edge lead a motion (`edgeLeadRoll`); 0 for a tool with no edge. The head is taken at the middle of its outer quarter, from the grip; a motion not turned
@@ -490,14 +540,27 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     const length = new THREE.Box3().setFromObject(model).getSize(v).x
     rear = new THREE.Box3().setFromObject(model).min.x
     lengthMetres = length
-    frontOf.copy(new THREE.Box3().setFromObject(model).getCenter(v)).setX(rear + length)
+    sideHandled = model.getObjectByName('sideHandle') !== undefined
+    const box = new THREE.Box3().setFromObject(model)
+    frontOf.copy(box.getCenter(v)).setX(rear + length)
     backOf.copy(frontOf).setX(rear)
-    const size = new THREE.Box3().setFromObject(model).getSize(v)
+    const size = box.getSize(v)
     toolRadius = Math.min(TOOL_RADIUS_MAX, Math.max(size.y, size.z) / 2)
     const end = farQuarterOf(THREE, model, rear + length * 0.75)
     end.getCenter(endOf)
     endRadius = Math.max(end.getSize(v).y, v.z) / 2
-    model.quaternion.copy(pointForward)
+    if (sideHandled) {
+      // the length of a tool on a side handle is its shaft, along z through the handle's root: the long arm (-z) is its far end, as thick as the shaft
+      handleAt.copy(model.getObjectByName('handle')?.position ?? v.set(0, 0, 0))
+      frontOf.copy(box.getCenter(v)).setZ(box.max.z)
+      backOf.copy(frontOf).setZ(box.min.z)
+      toolRadius = Math.min(TOOL_RADIUS_MAX, size.y / 2)
+      endOf.copy(backOf)
+      endRadius = size.y / 2
+    }
+    baseTurn.copy(sideHandled ? guardForward : pointForward)
+    model.quaternion.copy(baseTurn)
+    spinNow = 0
     restSeat = null
     hand.add(model)
     inHand = def.id
@@ -693,17 +756,21 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       }
       dip += ((reloading ? 1 : 0) - dip) * Math.min(1, dt * 8)
       carryShare = def && RIGID_IN_HAND.has(def.action.kind) ? 1 - (motion ? blowWeight(motion.elapsed / motion.duration) : 0) : 0
+      // the spin about a side handle is taken again this frame, after the placement
+      if (model && sideHandled) model.quaternion.copy(baseTurn)
+      spinNow = 0
       if (inHand && model && options.firstPerson?.()) {
         setLens(true)
         const held = heldHold()
         // a gun held in one hand beside another is held out like one; a blade stays carried point up
-        const kind = isOneHand() && def?.action.kind === 'firearm' ? 'dual' : 'tool'
+        const kind = isOneHand() && def?.action.kind === 'firearm' ? 'dual' : sideHandled ? 'guard' : 'tool'
         // a tool rigid in the fist rests upright and leaves its rest for the ready hold of its blow (`VIEW_HOLD.tool.rest`), as on the body
         const rest = def && RIGID_IN_HAND.has(def.action.kind) ? 1 - (motion ? blowWeight(motion.elapsed / motion.duration) : 0) : 0
         placeInView({ THREE, hand, holder: model, camera, right: heldAnchor(held), box: restBox, kind, aim: 0, offset: noMotion, rest, edged: model.getObjectByName('bladeEdge') !== undefined, ...(side === 'L' ? { mirror: true } : {}) })
         hand.position.add(v.set(0, -0.12 * dip, 0.05 * kick).applyQuaternion(camera.quaternion))
-        windUp({ hand, frame: camera.quaternion, charge: options.tool?.().charge ?? 0, way: 'view', mirror: side === 'L', turnAboutGrip, lean: (VIEW_HOLD.tool.rest?.lean ?? 0) * rest * (side === 'L' ? -1 : 1) })
+        windUp({ hand, frame: camera.quaternion, charge: options.tool?.().charge ?? 0, way: 'view', mirror: side === 'L', turnAboutGrip, lean: (VIEW_HOLD[kind].rest?.lean ?? 0) * rest * (side === 'L' ? -1 : 1) })
         applyMotion(camera.quaternion)
+        applySpin()
         hand.updateMatrixWorld(true)
       } else if (inHand && model) {
         if (inLens) setLens(false)
@@ -731,7 +798,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
           restFrom.position.copy(hand.position)
           restFrom.quaternion.copy(hand.quaternion)
           const body = options.bodyHold?.() ?? eyeFrame()
-          restOnBody({ THREE, hand, frame: body, anchor: working, twoHands: support !== null, headToWorking: support !== null && working.offset.x > support.offset.x, mirror: side === 'L', ...(carried?.mirrorPlane ? { mirrorPlane: carried.mirrorPlane } : {}) })
+          restOnBody({ THREE, hand, frame: body, anchor: working, twoHands: support !== null, headToWorking: support !== null && working.offset.x > support.offset.x, mirror: side === 'L', sideHandle: sideHandled, ...(carried?.mirrorPlane ? { mirrorPlane: carried.mirrorPlane } : {}) })
           if (support && carried) restSupportAt = targetsOf(THREE, carried, model.getWorldQuaternion(q2), 0)[side === 'L' ? 'R' : 'L'] ?? null
           frameTurn.copy(placedFrom.quaternion).invert()
           restSeat ??= { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
@@ -763,6 +830,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         applyMotion(bodyFrame.copy(placedFrom.quaternion), placedFrom.quaternion)
         // the wind-up is in the body's own frame (its facing), not the tool's placement, which the hold turned
         windUp({ hand, frame: windFrame.fromArray(body.quaternion), charge: options.tool?.().charge ?? 0, way: 'body', mirror: side === 'L', turnAboutGrip })
+        applySpin()
         if (rigid) clearOfHead(body)
         if (motion) keepInReach(body)
         if (rigid) clearOfHead(body)

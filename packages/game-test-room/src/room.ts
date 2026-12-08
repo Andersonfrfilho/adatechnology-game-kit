@@ -2326,7 +2326,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const leg = id === 'kick' ? (kickLeg === 'alternate' ? nextLeg : kickLeg) : undefined
     // a punch tool held in one hand (brass knuckles) punches with that hand: alternating, or the right first, threw the bare hand for a left-handed player
     const held = lastHand.targets?.R && !lastHand.targets.L ? 'right' : lastHand.targets?.L && !lastHand.targets.R ? 'left' : undefined
-    const hand = side ? side.hand : step ? step.hand : punchTools.has(id) ? (held ?? (punchHand === 'alternate' ? nextHand : punchHand)) : undefined
+    const hand = side ? side.hand : step ? step.hand : punchTools.has(id) ? (held ?? (punchHand === 'alternate' ? nextHand : punchHand)) : familyBlow && options.dominantHand === 'L' ? 'left' : undefined
     const limb = leg ? { leg } : hand ? { hand } : undefined
     const seconds = clip === undefined ? null : (avatar?.strike?.(clip, limb) ?? null)
     // the first-person arms play the same blow (their clip of that id, same length and impact), so the fist, the push and the foot are seen in the view too

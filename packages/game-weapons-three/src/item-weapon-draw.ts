@@ -1,5 +1,5 @@
 import type * as THREE_NS from 'three'
-import { markKitOrigin } from '@adatechnology/game-contracts'
+import { HOLD_PART_TAG, markKitOrigin } from '@adatechnology/game-contracts'
 import type { WeaponDef } from '@adatechnology/game-weapons'
 
 import { DEFAULT_ITEM_MODELS } from './item-models'
@@ -201,9 +201,70 @@ export function crossSectionCentre(THREE: typeof THREE_NS, group: THREE_NS.Objec
   return Number.isFinite(low.x) ? new THREE.Vector3(x, (low.x + high.x) / 2, (low.y + high.y) / 2) : null
 }
 
+/** The axis (0 x, 1 y, 2 z) a box is longest along. */
+const longestAxis = (size: THREE_NS.Vector3): 0 | 1 | 2 => (size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2)
+
+/** The part the item model marks as the bar the fist closes on (`HOLD_PART_TAG` of game-contracts, `holdPart` of game-items-three), if it marks one. */
+const holdPartOf = (root: THREE_NS.Object3D): THREE_NS.Object3D | undefined => {
+  let found: THREE_NS.Object3D | undefined
+  root.traverse((node) => {
+    if (!found && node.userData[HOLD_PART_TAG] === true) found = node
+  })
+  return found
+}
+
+/**
+ * The handle the model marks (`holdPart`) when it stands out of the side of the item's length (a tonfa's, a side-handle baton's) rather than running along it (a pan's, a skillet's):
+ * the fist closes round that handle and the length lies along the forearm. Undefined for any other item.
+ */
+function sideHandleOf({ THREE, group, root }: Context): THREE_NS.Object3D | undefined {
+  const part = holdPartOf(root)
+  if (!part) return undefined
+  group.updateMatrixWorld(true)
+  const length = longestAxis(new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()))
+  return longestAxis(new THREE.Box3().setFromObject(part).getSize(new THREE.Vector3())) === length ? undefined : part
+}
+
+/**
+ * A tool held by a handle out of the side of its shaft (a tonfa), laid as every tool of the kit is held: the bar the fist closes on along x, its free end (the knob, by the thumb) at +x,
+ * so the hands close on it as on any haft (`holdOfProp`: the knuckles toward +z, the palm on +y); the shaft along z, the way the knuckles and the forearm point, its long arm to -z (back
+ * along the forearm to the elbow) and its short end to +z (ahead of the fist). Measured on the model: the shaft's axis from its cut at the far end of the long arm, the long arm the
+ * longer side of the shaft from the handle, the handle's way out from that axis to the handle's middle.
+ */
+function laySideHandle(context: Context, part: THREE_NS.Object3D): void {
+  const { THREE, group, root } = context
+  group.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(root)
+  const partBox = new THREE.Box3().setFromObject(part)
+  const along = longestAxis(box.getSize(new THREE.Vector3()))
+  const out = longestAxis(partBox.getSize(new THREE.Vector3()))
+  const partMiddle = partBox.getCenter(new THREE.Vector3())
+  // the long arm: the side of the shaft from the handle that reaches farther
+  const toMax = box.max.getComponent(along) - partMiddle.getComponent(along)
+  const toMin = partMiddle.getComponent(along) - box.min.getComponent(along)
+  const longArm = new THREE.Vector3().setComponent(along, toMax >= toMin ? 1 : -1)
+  // the shaft's axis, where the plane across it near the end of the long arm cuts it; the handle goes out from there
+  const turnToX = new THREE.Quaternion().setFromUnitVectors(longArm, new THREE.Vector3(1, 0, 0))
+  root.quaternion.premultiply(turnToX)
+  group.updateMatrixWorld(true)
+  const laid = new THREE.Box3().setFromObject(root)
+  const shaft = crossSectionCentre(THREE, group, laid.max.x - (laid.max.x - laid.min.x) * 0.1) ?? new THREE.Vector3()
+  const middle = new THREE.Box3().setFromObject(part).getCenter(new THREE.Vector3())
+  const outward = new THREE.Vector3().setComponent(out, 1).applyQuaternion(turnToX)
+  outward.multiplyScalar(Math.sign(outward.dot(middle.sub(shaft))) || 1)
+  // the handle's way out to +x, the long arm (now +x) to -z, the third way (out × long arm) to +y
+  const third = new THREE.Vector3().crossVectors(outward, new THREE.Vector3(1, 0, 0))
+  const toFrame = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(outward, third, new THREE.Vector3(-1, 0, 0))).invert()
+  root.quaternion.premultiply(toFrame)
+  // an empty `sideHandle`: the fist is on a handle out of the shaft's side, and the shaft lies along the forearm (the view and the body carry it in guard, the length is z)
+  const marker = new THREE.Object3D()
+  marker.name = 'sideHandle'
+  group.add(marker)
+}
+
 // origin at the bottom centre, an empty `handle` on the haft at the narrow end where the hand closes (and `support` where the other hand does, on a two-handed tool, and
 // `handleRest` where the upper hand is carried at rest when that is elsewhere, and `roundHaft` when the haft turns freely in the fist)
-function restOnFloor({ THREE, group, root }: Context, grips: WeaponGrips): void {
+function restOnFloor({ THREE, group, root }: Context, grips: WeaponGrips, handlePart?: THREE_NS.Object3D): void {
   group.updateMatrixWorld(true)
   const laid = new THREE.Box3().setFromObject(root)
   const centre = laid.getCenter(new THREE.Vector3())
@@ -214,7 +275,11 @@ function restOnFloor({ THREE, group, root }: Context, grips: WeaponGrips): void 
   handle.name = 'handle'
   // the brass knuckles are gripped through their rings, a point the data gives; any other tool round the haft where the hand is
   if (grips.handleAt) handle.position.set(grips.handleAt[0], grips.handleAt[1], 0)
-  else handle.position.copy(onHaft(length * grips.handle))
+  // a handle the model marks out of the shaft's side: the fist closes round its middle
+  else if (handlePart) {
+    group.updateMatrixWorld(true)
+    group.worldToLocal(new THREE.Box3().setFromObject(handlePart).getCenter(handle.position))
+  } else handle.position.copy(onHaft(length * grips.handle))
   group.add(handle)
   if (grips.support !== undefined) {
     const support = new THREE.Object3D()
@@ -247,6 +312,12 @@ export function drawItemWeapon({ THREE, def, items, itemId, turn, roll, flip, ed
   group.name = def.id
   group.add(root)
   const context: Context = { THREE, group, root }
+  const sideHandle = sideHandleOf(context)
+  if (sideHandle) {
+    laySideHandle(context, sideHandle)
+    restOnFloor(context, ONE_HAND_GRIP, sideHandle)
+    return group
+  }
   layFlat(context, turn, roll)
   headToPositiveX(context, flip)
   edgeToPositiveZ(context, edge)

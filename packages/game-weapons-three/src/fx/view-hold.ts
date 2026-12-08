@@ -12,7 +12,7 @@ import type { HandAnchor, Hold as HandHold } from './hand-hold'
  * How a tool is held in the first-person view: a pistol or a revolver, a rocket launcher, a long gun, a tool in one hand (a blade, a bat, a grenade, a lighter), a gun carried
  * at the hip (a hand-held rotary gun), or a gun in one hand with another in the other hand (`dual`, held out to its side; the left one is its mirror).
  */
-export type ViewHoldKind = 'handgun' | 'launcher' | 'long' | 'tool' | 'hip' | 'dual' | 'bow' | 'mounted'
+export type ViewHoldKind = 'handgun' | 'launcher' | 'long' | 'tool' | 'guard' | 'hip' | 'dual' | 'bow' | 'mounted'
 
 type Hold = {
   /** The right hand's grip at the hip, from the eye (x right, y up, -z ahead, metres). */
@@ -46,6 +46,10 @@ export const VIEW_HOLD: Readonly<Record<ViewHoldKind, Hold>> = {
   // (owner, 2026-12-08: both hands clearly in view); a blow is drawn from the ready hold (`grip`, `tilt`). The upper fist 35 cm out: with the edge turned ahead (`edgeToPositiveZ`) an
   // axe's bit stands ahead of its haft, nearer the eye's line, and at 30 cm it drew the head in from the edge of the view
   tool: { grip: [0.21, -0.31, -0.36], sights: { distance: 0.3, fromRear: 0.1 }, tilt: 0.3, rest: { grip: [0.35, -0.14, -0.58], tilt: BODY_HOLD.toolRestTilt, lean: -0.7 } },
+  // a tool on a side handle (a tonfa, the `sideHandle` mark) is laid with its shaft along the forearm (`BoxFx`): carried in guard, the fist low and to the right with the short end
+  // ahead of it tipped up and the long arm running back down along the forearm toward the elbow, the handle leaned in a little as a fist raised before the body turns; its blows are
+  // drawn from the guard a little lower and nearer (`grip`, `tilt`)
+  guard: { grip: [0.2, -0.3, -0.38], sights: { distance: 0.3, fromRear: 0.1 }, tilt: 0.15, rest: { grip: [0.22, -0.22, -0.46], tilt: 0.8, lean: 0.15 } },
   // the gun at the hip, its rear grip low and to the right, the barrels ahead of the body; it has no sights to bring to the eye
   hip: { grip: [0.34, -0.28, -0.4], sights: { distance: 0.6, fromRear: 0.1 } },
   // the lens of the long guns and the tools: a gun beside a blade in the other hand is drawn through the same one

@@ -66,7 +66,7 @@ export const SHIPPED_WEAPON_ITEM_MODELS: ReadonlyArray<readonly [string, WeaponI
   ['machete', { edge: 'convex', grips: { handle: -0.27, support: -0.42 } }],
   ['hatchet', { edge: [0, 0, -1], grips: { handle: -0.14, support: -0.39 } }],
   ['hammer', { grips: { handle: -0.14, support: -0.38 } }],
-  ['police_baton', { grips: { handle: -0.25, support: -0.42 } }],
+  // the police baton is a side-handle baton (a tonfa): its model marks the handle the fist closes on (`holdPart`), and the drawing lays it by that handle (`laySideHandle`), no grip here
   // a spear is thrust with both hands on the shaft, a forearm apart
   ['improvised_spear', { grips: { handle: -0.35, support: -0.12 } }],
 ]

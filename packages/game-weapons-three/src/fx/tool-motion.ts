@@ -12,6 +12,11 @@ export interface ToolMotionKey {
   readonly at: number
   readonly offset: readonly [number, number, number]
   readonly turn: readonly [number, number, number]
+  /**
+   * The turn (radians) of a tool on a side handle (a tonfa, the `sideHandle` mark) about that handle, which the fist round it does not follow: the shaft spins in the loosened grip
+   * (positive swings the long arm out to the working hand's side). 0 when absent.
+   */
+  readonly spin?: number
 }
 
 /**
@@ -147,12 +152,46 @@ const TWO_HAND_CHOP: ToolMotion = {
   ],
 }
 
+/**
+ * A tonfa's jab (`side_handle`), in its guard (the shaft along the forearm, the short end ahead of the fist, the handle up: `BoxFx` lays a side-handled tool so), turned about the grip:
+ * the fist drawn back to the ribs with the short end tipped up, then driven straight out at chest height at the aim with the short end leading (the clip's impact, 0.18 s of 0.42),
+ * held a moment and drawn back into the guard.
+ */
+const TONFA_JAB: ToolMotion = {
+  pivot: 'grip',
+  keys: [
+    { at: 0, ...HOLD },
+    { at: 0.28, offset: [0.03, -0.02, 0.07], turn: [0.15, 0, 0] },
+    { at: 0.43, offset: [-0.06, 0.2, -0.12], turn: [-0.05, 0.12, 0] },
+    { at: 0.6, offset: [-0.06, 0.2, -0.11], turn: [-0.05, 0.12, 0] },
+    { at: 1, ...HOLD },
+  ],
+}
+
+/**
+ * A tonfa's flip-out swing (`side_handle`), from its guard: the fist drawn back to the working side as the long arm starts to spin out round the handle (`spin`, the fist does not
+ * turn with it), then the fist swept in across the chest while the long arm comes round ahead through the aim, its far end leading (the clip's impact, 0.2 s of 0.46), carried on
+ * across and flicked back to lie along the forearm.
+ */
+const TONFA_FLIP: ToolMotion = {
+  pivot: 'grip',
+  keys: [
+    { at: 0, ...HOLD },
+    { at: 0.28, offset: [0.07, 0.05, 0.05], turn: [0, -0.3, 0], spin: 0.9 },
+    { at: 0.43, offset: [-0.05, 0.08, -0.12], turn: [0, 0.25, 0], spin: 2.9 },
+    { at: 0.62, offset: [-0.15, 0.04, -0.06], turn: [0, 0.5, 0], spin: 3.5 },
+    { at: 0.8, offset: [-0.06, 0, 0], turn: [0, 0.2, 0], spin: 1.6 },
+    { at: 1, ...HOLD },
+  ],
+}
+
 /** The motions of each family of melee blows (`MELEE_FAMILIES` of game-weapons), by the motion names of its blows. */
 export const FAMILY_MOTIONS: ReadonlyMap<string, ReadonlyMap<string, ToolMotion>> = new Map([
   ['short_blade', new Map([['slash', KNIFE_SLASH], ['stab', KNIFE_STAB]])],
   ['one_hand_swing', new Map([['chop', ONE_HAND_CHOP]])],
   ['bat_swing', new Map([['bat_swing', BAT_SWING]])],
   ['two_hand_swing', new Map([['swing', TWO_HAND_CHOP]])],
+  ['side_handle', new Map([['jab', TONFA_JAB], ['flip_swing', TONFA_FLIP]])],
 ])
 
 /** The motions of each tool by weapon id, then by motion name: the shovel's own, and every weapon of a melee family moves as its family. A game adds its own tools' motions to this map. */
@@ -177,10 +216,26 @@ const MIRRORED = new WeakMap<ToolMotion, ToolMotion>()
 export function mirrorToolMotion(motion: ToolMotion): ToolMotion {
   const known = MIRRORED.get(motion)
   if (known) return known
-  const keys = motion.keys.map((key) => ({ at: key.at, offset: [-key.offset[0], key.offset[1], key.offset[2]] as const, turn: [key.turn[0], -key.turn[1], -key.turn[2]] as const }))
+  const keys = motion.keys.map((key) => ({
+    at: key.at,
+    offset: [-key.offset[0], key.offset[1], key.offset[2]] as const,
+    turn: [key.turn[0], -key.turn[1], -key.turn[2]] as const,
+    ...(key.spin ? { spin: -key.spin } : {}),
+  }))
   const mirrored: ToolMotion = { ...motion, keys }
   MIRRORED.set(motion, mirrored)
   return mirrored
+}
+
+/** The turn of a side-handled tool about its handle at a share of a motion's time (`ToolMotionKey.spin`), eased between the keys as `sampleToolMotion` eases the rest. */
+export function sampleToolSpin(motion: ToolMotion, at: number): number {
+  const keys = motion.keys
+  const t = Math.min(1, Math.max(0, at))
+  let k = 0
+  while (k + 1 < keys.length - 1 && keys[k + 1]!.at <= t) k++
+  const a = keys[k]!, b = keys[Math.min(k + 1, keys.length - 1)]!
+  const s = b.at > a.at ? ease((t - a.at) / (b.at - a.at)) : 1
+  return (a.spin ?? 0) + ((b.spin ?? 0) - (a.spin ?? 0)) * s
 }
 
 /** Smooth in and out between two keys. */

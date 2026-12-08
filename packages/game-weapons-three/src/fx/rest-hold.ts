@@ -34,10 +34,22 @@ export const REST_HOLD = {
     radial: -0.05,
     across: 0.38,
   },
+  /**
+   * A tool on a side handle (a tonfa, the `sideHandle` mark) carried in guard in one hand: the forearm a little below level, the wrist straight (the shaft lies along the forearm, so
+   * any bend of the wrist takes it off the forearm), and the forearm turned in toward the body's middle (`inward`, radians about the vertical) as the arm hangs it from an elbow out
+   * at the side.
+   */
+  guard: {
+    grip: [0.1, -0.36, -0.3],
+    forearmDown: 0.3,
+    radial: 0,
+    across: 0,
+    inward: 0.35,
+  },
 } as const
 
 /** A rest written as the working hand's grip and the forearm's way: one hand's as it is, two hands' from the arm that holds it there (`armRest`). */
-type Rest = { readonly grip: readonly [number, number, number]; readonly forearmDown: number; readonly radial: number; readonly across: number }
+type Rest = { readonly grip: readonly [number, number, number]; readonly forearmDown: number; readonly radial: number; readonly across: number; readonly inward?: number }
 
 /**
  * The working hand's grip and its forearm's way from an arm bent as `REST_HOLD.two` says: the upper arm and the forearm (to the middle of the palm) each half of the arm's reach
@@ -51,7 +63,7 @@ const armRest = ({ upperArm, elbow, radial, across }: (typeof REST_HOLD)['two'])
   return { grip: [0, -down, -ahead], forearmDown: Math.PI / 2 - forearm, radial, across }
 }
 
-const RESTS: Readonly<Record<'one' | 'two', Rest>> = { one: REST_HOLD.one, two: armRest(REST_HOLD.two) }
+const RESTS: Readonly<Record<'one' | 'two' | 'guard', Rest>> = { one: REST_HOLD.one, two: armRest(REST_HOLD.two), guard: REST_HOLD.guard }
 
 export type RestOnBody = {
   readonly THREE: typeof THREE_NS
@@ -68,6 +80,8 @@ export type RestOnBody = {
   readonly mirror: boolean
   /** The tool's own middle plane its left-hand hold is mirrored across (`Hold.mirrorPlane`; z when absent). */
   readonly mirrorPlane?: MirrorPlane
+  /** A tool on a side handle (the `sideHandle` mark): carried in guard (`REST_HOLD.guard`). */
+  readonly sideHandle?: boolean
 }
 
 const scratch = {
@@ -89,6 +103,11 @@ const restAxes = (rest: Rest, lean: number, out: THREE_NS.Vector3[]): void => {
   // the back of the right hand faces out (+x); leaning the handle across the body turns it about the edge
   side.crossVectors(edge, axis)
   axis.multiplyScalar(Math.cos(lean)).addScaledVector(side, Math.sin(lean)).normalize()
+  // the forearm turned in toward the body's middle: the right one's way swings to the left (about +y)
+  if (rest.inward) {
+    edge.set(-Math.sin(rest.inward) * Math.cos(toward), -Math.sin(toward), -Math.cos(rest.inward) * Math.cos(toward))
+    axis.set(-Math.sin(rest.inward) * Math.sin(toward), Math.cos(toward), -Math.cos(rest.inward) * Math.sin(toward))
+  }
 }
 
 /** Puts the tool where the body carries it at rest (`REST_HOLD`): its working grip at the grip of its kind, turned so the working wrist is straight. */
@@ -101,7 +120,7 @@ export const restOnBody = (placement: RestOnBody): void => {
   scratch.now ??= new THREE.Quaternion()
   scratch.vectors ??= Array.from({ length: 5 }, () => new THREE.Vector3())
   const [axis, edge, side, grip, now] = scratch.vectors as [THREE_NS.Vector3, THREE_NS.Vector3, THREE_NS.Vector3, THREE_NS.Vector3, THREE_NS.Vector3]
-  const rest = placement.twoHands ? RESTS.two : RESTS.one
+  const rest = placement.sideHandle ? RESTS.guard : placement.twoHands ? RESTS.two : RESTS.one
   restAxes(rest, placement.twoHands ? (placement.headToWorking ? rest.across : -rest.across) : 0, scratch.vectors)
   // a left hand is the mirror of a right one, and so is its tool: across the body's middle plane, with the tool's middle plane its anchors were mirrored across (`mirrorPlane`) the
   // other way. Across its flat middle (y) a blade keeps its edge ahead; across z the edge went back
