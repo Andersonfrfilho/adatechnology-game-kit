@@ -490,6 +490,9 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   }
   /** The closure `reach` asked of each hand this frame (`HandTargets.grip`), for `grasp`. */
   const askedGrip: { R: number | null; L: number | null } = { R: null, L: null }
+  /** The way of the shaft the support hand slides along (`HandTargets.slideL`, world), for its wrap; null on a hand that does not slide. */
+  const askedSlide: { R: [number, number, number] | null; L: [number, number, number] | null } = { R: null, L: null }
+  const slideWays = { R: [0, 0, 0] as [number, number, number], L: [0, 0, 0] as [number, number, number] }
 
   /** The closure `update` gave each hand this frame, which `reach` raises for a hand that holds something. */
   const gripNow = new Map<ThirdPersonHand, number>()
@@ -1300,6 +1303,14 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       asked.L = !!targets?.L
       askedGrip.R = targets?.R ? (targets.grip ?? 1) : null
       askedGrip.L = targets?.L ? (targets.gripL ?? targets.grip ?? 1) : null
+      const slideSide = targets?.working === 'L' ? 'R' : 'L'
+      askedSlide.R = null
+      askedSlide.L = null
+      if (targets?.slideL) {
+        const way = slideWays[slideSide]
+        for (let i = 0; i < 3; i++) way[i] = targets.slideL.to[i]! - targets.slideL.from[i]!
+        askedSlide[slideSide] = way
+      }
       // a clip that drives the arms (a punch) keeps them; one that leaves them (`body`: a shovel's dig) lets the hands stay on the tool
       if ((run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return
       root.updateMatrixWorld(true)
@@ -1326,7 +1337,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       const grip = askedGrip[side]
       const hand = hands.find((each) => (each.side < 0 ? 'R' : 'L') === side)
       if (!held || grip === null || !hand || (run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return
-      fingerWrap.wrap(wrapHandOf(hand), held, grip)
+      fingerWrap.wrap(wrapHandOf(hand), held, grip, askedSlide[side])
     },
     foam: () => bodyFoam.shown(),
     handWater: () => handWater.shown(),

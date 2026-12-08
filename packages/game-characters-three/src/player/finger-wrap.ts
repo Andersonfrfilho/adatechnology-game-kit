@@ -307,9 +307,10 @@ export type FingerWrap = {
   /**
    * Closes the fingers of `hand` on `held` (the thing as drawn, world space, already seated in the hand), each until it touches or to its full closure; `closure` is how
    * closed the hand is asked to be this frame (`HandTargets.grip`, 0 open to 1), a hand under `FINGER_WRAP.holding` closing only its share of the way. Null leaves the fingers
-   * as they are. Call after the thing was put in the hand.
+   * as they are. Call after the thing was put in the hand. `slide`: the way (world, any length) of the shaft or forend the hand slides along (`HandTargets.slideL`): a move of the
+   * hand along it carries the last wrap over to where the hand is, as on a haft one shifts the grip without opening the fist; a turn or a move off it is solved again.
    */
-  wrap(hand: WrapHand, held: THREE_NS.Object3D | null, closure: number): void
+  wrap(hand: WrapHand, held: THREE_NS.Object3D | null, closure: number, slide?: readonly [number, number, number] | null): void
 }
 
 export function createFingerWrap(THREE: Three): FingerWrap {
@@ -324,6 +325,19 @@ export function createFingerWrap(THREE: Three): FingerWrap {
   const fromHand = new THREE.Matrix4()
   const relative = new THREE.Matrix4()
   const handInverse = new THREE.Matrix4()
+  /** The way the hand slides along the thing, in the hand's frame (unit), while `sliding`. */
+  const slideAxis = new THREE.Vector3()
+  const offAxis = new THREE.Vector3()
+  let sliding = false
+  /** `other` and where the thing lies now are within `within` of each other, element by element, a move along the slide left out. */
+  const sameAs = (other: THREE_NS.Matrix4, within: number): boolean => {
+    const o = other.elements
+    const r = relative.elements
+    for (let i = 0; i < 12; i++) if (Math.abs(o[i]! - r[i]!) >= within) return false
+    offAxis.set(o[12]! - r[12]!, o[13]! - r[13]!, o[14]! - r[14]!)
+    if (sliding) offAxis.addScaledVector(slideAxis, -offAxis.dot(slideAxis))
+    return Math.abs(offAxis.x) < within && Math.abs(offAxis.y) < within && Math.abs(offAxis.z) < within
+  }
   /** From where the hand lies now to where it lay at a search's pose (the thing's frame held still), for `touches` while `shifted`. */
   const shift = new THREE.Matrix4()
   let shifted = false
@@ -360,7 +374,16 @@ export function createFingerWrap(THREE: Three): FingerWrap {
   /** A search of a finger's closures: it pauses after each look at the thing (`yield`), and its value is the closure of each joint. */
   type Search = Generator<void, number[], void>
   /** Where the thing lies in the hand, to `FINGER_WRAP.moved`: two poses with one key wrap the same. */
-  const keyOf = (matrix: THREE_NS.Matrix4): string => matrix.elements.map((value) => Math.round(value / FINGER_WRAP.moved)).join(',')
+  const keyOf = (matrix: THREE_NS.Matrix4): string => {
+    if (!sliding) return matrix.elements.map((value) => Math.round(value / FINGER_WRAP.moved)).join(',')
+    // a hand sliding keys its searches by where the thing lies in it off the slide (its point along it left out)
+    const e = matrix.elements
+    offAxis.set(e[12]!, e[13]!, e[14]!)
+    offAxis.addScaledVector(slideAxis, -offAxis.dot(slideAxis))
+    let key = 's'
+    for (let i = 0; i < 12; i++) key += `,${Math.round(e[i]! / FINGER_WRAP.moved)}`
+    return `${key},${Math.round(offAxis.x / FINGER_WRAP.moved)},${Math.round(offAxis.y / FINGER_WRAP.moved)},${Math.round(offAxis.z / FINGER_WRAP.moved)}`
+  }
 
   /** Turns the finger's joints from `first` on to the closure `k`, the ones before it left as they are. */
   const set = (finger: WrapFinger, k: number, first = 0): void => {
@@ -601,7 +624,7 @@ export function createFingerWrap(THREE: Three): FingerWrap {
       const pose = state.solvedAt[i]
       const closures = state.closures[i]
       const tip = handKept.tips[i]!
-      if (!pose || !closures || !state.clear[i] || pose.relative.elements.every((value, k) => Math.abs(value - relative.elements[k]!) < FINGER_WRAP.moved)) return
+      if (!pose || !closures || !state.clear[i] || sameAs(pose.relative, FINGER_WRAP.moved)) return
       const pieces = pose.pieces ?? (now ??= piecesOf(THREE, held, hand.hand))
       shift.copy(relative).invert().premultiply(pose.relative)
       shifted = pose.pieces !== undefined
@@ -655,16 +678,16 @@ export function createFingerWrap(THREE: Three): FingerWrap {
   }
 
   return {
-    wrap(hand, held, closure) {
+    wrap(hand, held, closure, slide) {
       if (!held || hand.fingers.length === 0) return
       hand.hand.updateWorldMatrix(true, false)
       held.updateWorldMatrix(true, false)
       handNode = hand.hand
       handInverse.copy(hand.hand.matrixWorld).invert()
       relative.copy(handInverse).multiply(held.matrixWorld)
+      sliding = !!slide && slideAxis.set(slide[0], slide[1], slide[2]).transformDirection(handInverse).lengthSq() > 0
       // a hand still coming to the thing closes only its share of the way; from a hand that holds on, every finger goes to the touch
       const share = Math.max(0, Math.min(1, closure / FINGER_WRAP.holding))
-      const sameAs = (other: THREE_NS.Matrix4, within: number): boolean => other.elements.every((value, i) => Math.abs(value - relative.elements[i]!) < within)
       let handKept = kept.get(hand)
       if (!handKept) {
         const capsules = hand.fingers.map((finger) => capsulesOf(THREE, finger))

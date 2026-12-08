@@ -314,6 +314,8 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
   /** The shaft the support hand slides on (`HandTargets.slideL`), in the camera's space, and which hand supports; inactive without one. */
   const slide = { active: false, support: 'L' as 'R' | 'L', shaft: { from: [0, 0, 0] as [number, number, number], to: [0, 0, 0] as [number, number, number], hollow: undefined as Shaft['hollow'], round: undefined as boolean | undefined } }
   const slideEnd = new THREE.Vector3()
+  const slideWay: [number, number, number] = [0, 0, 0]
+  let slideWayOf: 'R' | 'L' | null = null
   const readSlide = (targets: HandTargets | null): void => {
     const shaft = targets?.slideL
     slide.active = !!shaft
@@ -743,6 +745,11 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
       strikeBody = state.body
       readStrikeShoulders(targets, strikeBody)
       readSlide(targets)
+      // the way of the shaft the support hand slides along, world, for its wrap (`grasp`): only in a blow, where it slides (`slideSupport`)
+      if (targets?.slideL && strikeShoulders.weight > 0) {
+        for (let i = 0; i < 3; i++) slideWay[i] = targets.slideL.to[i]! - targets.slideL.from[i]!
+        slideWayOf = targets.working === 'L' ? 'R' : 'L'
+      } else slideWayOf = null
 
       // where the clip is now
       if (run) {
@@ -832,7 +839,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
       const arm = arms[side]
       if (!held || run) return
       arm.anchor.updateWorldMatrix(true, true)
-      fingerWrap.wrap(arm.hand.wrap, held, arm.drawn.grip)
+      fingerWrap.wrap(arm.hand.wrap, held, arm.drawn.grip, slideWayOf === side ? slideWay : null)
     },
     trial(targets, camera) {
       camera.updateWorldMatrix(true, false)
