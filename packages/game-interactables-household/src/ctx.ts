@@ -121,6 +121,12 @@ export class Ctx {
     }
   }
 
+  /** Draws what `drawn` draws in place of what `planned` draws, which is what the piece is (`HouseholdApi.laid`). */
+  laid(planned: () => void, drawn: () => void): void {
+    if (this.api.laid) this.api.laid(planned, drawn)
+    else drawn()
+  }
+
   /** Box given by its two opposite corners. */
   b(m: Material, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: number, ry = 0, rx = 0, rz = 0): void {
     this.box(m, (x0 + x1) / 2, Math.min(y0, y1), (z0 + z1) / 2, Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0), color, ry, rx, rz)

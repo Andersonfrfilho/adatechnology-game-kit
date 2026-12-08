@@ -1,5 +1,5 @@
 import { markKitOrigin } from '@adatechnology/game-contracts'
-import { LIGHT_PRIORITY } from '@adatechnology/game-render-three'
+import { LIGHT_PRIORITY, withMasonryJoints } from '@adatechnology/game-render-three'
 import type { LightBudget, SourceHandle } from '@adatechnology/game-render-three'
 import type { ObjectSpec } from '@adatechnology/game-interactables'
 import { createShapeRecorder } from '@adatechnology/game-props3d'
@@ -68,6 +68,9 @@ export interface MeshApi {
   materials: Record<MaterialKey, ThreeNS.Material>
 }
 
+/** The mortar the brick material draws on the edges of each brick: half of the 6 mm joint `bricks()` of game-interactables-household lays the bricks in. */
+export const MASONRY_JOINTS = { color: 0x9c968a, half: 0.003 } as const
+
 /** Default materials: vertex colors everywhere (in `game` quality plain, metal, wood, fabric and foam are one shared Lambert material), glass and water transparent, emissive unlit. */
 export function createDefaultMaterials(THREE: ThreeLib, quality: Quality = 'high'): Record<MaterialKey, ThreeNS.Material> {
   // three warns about every parameter that is present but undefined: only pass the ones that are set
@@ -95,6 +98,8 @@ export function createDefaultMaterials(THREE: ThreeLib, quality: Quality = 'high
     emissive: new THREE.MeshBasicMaterial({ vertexColors: true }),
     atlas_picture: std({ roughness: 0.9 }),
     atlas_floor: std({ roughness: 1 }),
+    // its own instance, also in `game` quality: the joints are its own program
+    brick: withMasonryJoints(THREE, std({ roughness: 0.9 }) as ThreeNS.MeshStandardMaterial | ThreeNS.MeshLambertMaterial, MASONRY_JOINTS),
   }
 }
 

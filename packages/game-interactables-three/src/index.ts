@@ -1,6 +1,6 @@
 export { createThreeAdapter } from './adapter'
 export type { ThreeAdapter, ThreeAdapterOptions } from './adapter'
-export { createMeshApi, createDefaultMaterials } from './mesh'
+export { MASONRY_JOINTS, createMeshApi, createDefaultMaterials } from './mesh'
 export type { FinishOptions, MaterialMap, MeshApi, MeshApiOptions, MeshResult } from './mesh'
 export { standOutCoincidentBoxes } from './stand-out'
 export { mergeParts } from './merge'

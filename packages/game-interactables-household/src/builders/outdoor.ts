@@ -3,6 +3,7 @@ import type { Ctx } from '../ctx'
 import { HANDLE, hingedDoor } from '../parts'
 import { drawPieces, garment, pegs, type GarmentKind } from '../garments'
 import { BRICK_SIZE } from '../destruction'
+import { drawnBrickOf, laidMasonryOf, type MasonryBox } from './masonry'
 import { mix, round3, shade } from '../util'
 
 /** Gap between two bricks, metres: the mortar joint the drawing leaves between the faces (half of it on each brick). */
@@ -30,6 +31,8 @@ function layout(length: number, pitch: number, first: number): Array<[number, nu
 /**
  * The standard brick (`BRICK_SIZE`) laid between two corners in running bond: courses of one brick's height, bricks one length long along the longer side and one width
  * across it, a half brick offsetting every other course (`startsWithHalf` begins on the offset one, to bond a wall laid over another), closers cut at the ends. Each brick is its own block, so the object's pieces are bricks.
+ * Each brick is drawn over half of every joint round it (`drawnBrickOf`) in the brick material, which draws the mortar of those joints on its edges: the joints are
+ * full, so no line of sight crosses the masonry between its bricks, and the piece is still the brick (`Ctx.laid`).
  */
 export function bricks(c: Ctx, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: number, startsWithHalf = false): void {
   const [length, courseHeight, width] = BRICK_SIZE
@@ -39,6 +42,10 @@ export function bricks(c: Ctx, x0: number, y0: number, z0: number, x1: number, y
   const [a0, a1, b0, b1] = alongX ? [x0, x1, z0, z1] : [z0, z1, x0, x1]
   const across = layout(b1 - b0, width, width)
   const half = JOINT / 2
+  const box: MasonryBox = [x0, y0, z0, x1, y1, z1]
+  const laid = laidMasonryOf(c)
+  const before = laid.slice()
+  laid.push(box)
   for (let course = 0; course < courses; course++) {
     const lengthwise = layout(a1 - a0, length, (course + Number(startsWithHalf)) % 2 ? length / 2 : length)
     across.forEach(([bAt, bSize], acrossIndex) => {
@@ -47,7 +54,14 @@ export function bricks(c: Ctx, x0: number, y0: number, z0: number, x1: number, y
         const ya = y0 + course * rise + half
         const yb = y0 + (course + 1) * rise - half
         const [pa0, pa1, pb0, pb1] = [a0 + aAt + half, a0 + aAt + aSize - half, b0 + bAt + half, b0 + bAt + bSize - half]
-        const lay = (): void => (alongX ? c.b('plain', pa0, ya, pb0, pa1, yb, pb1, shadeOf) : c.b('plain', pb0, ya, pa0, pb1, yb, pa1, shadeOf))
+        const [ca0, ca1, cb0, cb1] = [a0 + aAt, a0 + aAt + aSize, b0 + bAt, b0 + bAt + bSize]
+        const [cy0, cy1] = [y0 + course * rise, y0 + (course + 1) * rise]
+        const drawn = drawnBrickOf({ box, cell: alongX ? [ca0, cy0, cb0, ca1, cy1, cb1] : [cb0, cy0, ca0, cb1, cy1, ca1], half, laid: before })
+        const lay = (): void =>
+          c.laid(
+            () => (alongX ? c.b('plain', pa0, ya, pb0, pa1, yb, pb1, shadeOf) : c.b('plain', pb0, ya, pa0, pb1, yb, pa1, shadeOf)),
+            () => c.b('brick', ...drawn, shadeOf),
+          )
         // a brick with a brick of this box on every side (a course under and over it, a brick before, after, in front and behind) is never seen while they stand
         const inside = course > 0 && course < courses - 1 && acrossIndex > 0 && acrossIndex < across.length - 1 && alongIndex > 0 && alongIndex < lengthwise.length - 1
         if (inside) c.enclosed(lay)

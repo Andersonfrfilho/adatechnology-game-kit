@@ -13,7 +13,7 @@ import type * as VegetationThree from '@adatechnology/game-vegetation/three'
 import type * as Interactables from '@adatechnology/game-interactables'
 import type { ContainedItemModel, CreateContentsView, InteractablesContentsView, InteractablesEffects, InteractablesGfx, InteractablesScreen, SpeciesLibrary } from './adapter-shapes.js'
 import type { AdapterPlan, AddResult, BlockedFn, FloorplanAdapter, HouseholdKit, PlanEntry, WaterNetwork } from '@adatechnology/game-floorplan-interactables'
-import type { LightBudget, LightHandle } from '@adatechnology/game-render-three'
+import type { LightBudget, LightHandle, MasonryJoints } from '@adatechnology/game-render-three'
 import type { BuildOptions, Damageable, House, HouseFleetDamageable, HousePart, HouseRenderer, HouseInteractable, LightingOptions } from './types.js'
 import type { BreachView, BreachViewOptions, DestructionCollider, HouseDestruction, HouseStructure } from './destruction/types.js'
 import type { DeferredQueue, ItemSeat } from '@adatechnology/game-contracts'
@@ -444,7 +444,7 @@ export interface KernelLightsRoomLight {
 export interface InteractablesRefs {
   GI: typeof Interactables
   HH: HouseholdKit
-  GT: { createThreeAdapter(THREE: Three, options?: Record<string, unknown>): InteractablesGfx; createContentsView?: CreateContentsView }
+  GT: { createThreeAdapter(THREE: Three, options?: Record<string, unknown>): InteractablesGfx; createContentsView?: CreateContentsView; MASONRY_JOINTS?: MasonryJoints }
   A: FloorplanAdapter
   gfx: InteractablesGfx
   items: boolean

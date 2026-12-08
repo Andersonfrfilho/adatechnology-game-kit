@@ -20,6 +20,11 @@ export interface HouseholdApi extends PropsApi {
    */
   enclosed?(draw: () => void): void
   /**
+   * What `planned` draws is what the piece is (its blocks, its mass, how it breaks); what `drawn` draws, one primitive for each of those, is drawn in their place (a
+   * brick drawn over half of each joint round it). A host that draws only calls `drawn`.
+   */
+  laid?(planned: () => void, drawn: () => void): void
+  /**
    * Draws the static piece `part` (just drawn through `part`) hidden, until one of `revealedBy` (the pieces around it) leaves its place or is broken: then the host
    * shows it, so a wall that breaks shows the bricks inside it.
    */

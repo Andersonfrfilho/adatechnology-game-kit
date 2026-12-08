@@ -104,7 +104,7 @@ Colors are `0xRRGGBB` numbers or `'#rrggbb'` strings.
 | `plane(M, material, x, y, z, w, h, color, ry, rx, rz, uv?)` | `w` x `h` quad centered at `y`, normal +z (use `rx = -PI/2` to lay it flat); `uv = { u0, v0, u1, v1 }` is the atlas cell |
 | `light?(M, x, y, z, color, range, kind)` | A real light (optional; at most one per room). Without it, `emit('light', data)` is called |
 
-`material` is one of `plain`, `metal`, `wood`, `glass`, `fabric`, `plant`, `water`, `emissive`, `atlas_picture`, `atlas_floor`.
+`material` is one of `plain`, `metal`, `wood`, `glass`, `fabric`, `plant`, `water`, `emissive`, `atlas_picture`, `atlas_floor`, `brick` (a brick drawn over half of its joints: the host draws the mortar on its edges).
 
 ## Types
 

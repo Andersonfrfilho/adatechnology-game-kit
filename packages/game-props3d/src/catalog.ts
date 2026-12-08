@@ -61,4 +61,4 @@ export type PropType = (typeof TYPE_DEFS)[number]['id']
 
 export const DEFS = Object.fromEntries(TYPE_DEFS.map((t) => [t.id, t])) as Record<PropType, (typeof TYPE_DEFS)[number]>
 
-export const MATERIALS = ['plain', 'metal', 'wood', 'glass', 'fabric', 'foam', 'plant', 'water', 'emissive', 'atlas_picture', 'atlas_floor'] as const
+export const MATERIALS = ['plain', 'metal', 'wood', 'glass', 'fabric', 'foam', 'plant', 'water', 'emissive', 'atlas_picture', 'atlas_floor', 'brick'] as const

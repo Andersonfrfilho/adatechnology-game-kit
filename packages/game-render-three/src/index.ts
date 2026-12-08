@@ -48,3 +48,6 @@ export type { StaticBatchQueue, StaticBatchQueueOptions, StaticBatchWork, Static
 
 export { liquidBodyMaterial } from './liquid-body'
 export type { LiquidLook, LiquidMaterialThree } from './liquid-body'
+
+export { hasMasonryJoints, withMasonryJoints } from './masonry-joints'
+export type { MasonryJoints, MasonryMaterialThree } from './masonry-joints'

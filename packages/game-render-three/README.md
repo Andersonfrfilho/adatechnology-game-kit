@@ -19,6 +19,9 @@ numbers fixed after boot.
 - `createFog(THREE, scene, { stable: true })`: `clear()` leaves a neutral linear fog (near 6.0e4, far 6.4e4) instead of `null`.
 - `liquidBodyMaterial(THREE, { color, opacity, gloss }, envMap?)`: the one material of a body of liquid (a glass, a sink, the water in the cupped hands);
   `game-fluids-three` draws its liquids with it and `game-characters-three` the water on the palms, so water is one material wherever it is.
+- `withMasonryJoints(THREE, material, { color, half })`: makes a Lambert, Phong or Standard material draw masonry: a band `half` metres wide along every
+  edge of each face, in the mortar's colour (the face's uv and the screen derivatives give the metres), so bricks drawn over half of their joints meet with
+  no gap and still show them. Chained after the patches the material has; its clones keep them all. `hasMasonryJoints(material)` tells it apart.
 - `createGeometryPool()` / `createMaterialPool()`: keys, use counts, `retain`/`register`, `own` for per-frame materials, `trim` at load
   points, and a development warning when a pooled resource is disposed directly.
 - `createStaticBatcher(THREE, root, options)`: draws the still meshes of an object as one batch per material. The merge copies typed arrays

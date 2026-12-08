@@ -54,7 +54,9 @@ ones this api made with its own templates before the move (`tests/exact-golden.t
 
 - Implements `box`, `cylinder` (shapes `cyl`, `cyl6`, `cone`, `sphere`), `leaf`, `plane` (with atlas `uv`), `light` and `part`.
 - Static primitives are baked (vertex colors) into **one `BufferGeometry` per material**: the draw calls of the static body are the number
-  of materials in use (`plain`, `metal`, `wood`, `glass`, `fabric`, `foam`, `plant`, `water`, `emissive`, `atlas_picture`, `atlas_floor`).
+  of materials in use (`plain`, `metal`, `wood`, `glass`, `fabric`, `foam`, `plant`, `water`, `emissive`, `atlas_picture`, `atlas_floor`, `brick`).
+  `brick` draws masonry (`withMasonryJoints` of game-render-three): each brick is drawn over half of every joint round it, and the material draws
+  that half of the joint in mortar (`MASONRY_JOINTS`, light grey) along the edges of its faces, so the bricks meet with no gap and still show their joints.
 - `part(id, pivot, ry, draw)` routes everything drawn inside `draw` into a group of its own, merged per material as well. The group origin is
   the pivot and it is turned by `ry`, so a hinge or slide axis is expressed in the part frame. Names are `part:<id>` and `userData.part = id`
   on the group **and** its meshes, so `raycaster.intersectObject(group, true)[0].object.userData.part` gives the part that was hit.
