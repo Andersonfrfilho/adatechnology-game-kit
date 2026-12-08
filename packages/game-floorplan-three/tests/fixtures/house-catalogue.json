@@ -1,0 +1,3135 @@
+{
+ "$comment": "Written by packages/game-floorplan-three/tests/house-catalogue-listing.test.ts (UPDATE_CATALOGUE_LISTING=1); read by tools/kit-audit/catalog.mjs. Do not edit by hand.",
+ "rows": [
+  {
+   "id": "household:fridge",
+   "source": "household",
+   "type": "fridge",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Geladeira"
+  },
+  {
+   "id": "household:fridge_compact",
+   "source": "household",
+   "type": "fridge_compact",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Frigobar"
+  },
+  {
+   "id": "household:kitchen_cabinet_base",
+   "source": "household",
+   "type": "kitchen_cabinet_base",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Armário de cozinha (balcão)"
+  },
+  {
+   "id": "household:kitchen_cabinet_wall",
+   "source": "household",
+   "type": "kitchen_cabinet_wall",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Armário aéreo de cozinha"
+  },
+  {
+   "id": "household:pantry",
+   "source": "household",
+   "type": "pantry",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Despensa"
+  },
+  {
+   "id": "household:wardrobe",
+   "source": "household",
+   "type": "wardrobe",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Guarda-roupa"
+  },
+  {
+   "id": "household:dresser",
+   "source": "household",
+   "type": "dresser",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Cômoda"
+  },
+  {
+   "id": "household:nightstand",
+   "source": "household",
+   "type": "nightstand",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Criado-mudo"
+  },
+  {
+   "id": "household:bathroom_cabinet",
+   "source": "household",
+   "type": "bathroom_cabinet",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Armário de banheiro"
+  },
+  {
+   "id": "household:stove",
+   "source": "household",
+   "type": "stove",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Fogão a gás"
+  },
+  {
+   "id": "household:gas_bottle",
+   "source": "household",
+   "type": "gas_bottle",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Botijão de gás"
+  },
+  {
+   "id": "household:sink_kitchen",
+   "source": "household",
+   "type": "sink_kitchen",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Pia de cozinha"
+  },
+  {
+   "id": "household:sink_bathroom",
+   "source": "household",
+   "type": "sink_bathroom",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Pia de banheiro"
+  },
+  {
+   "id": "household:shower",
+   "source": "household",
+   "type": "shower",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Chuveiro"
+  },
+  {
+   "id": "household:toilet",
+   "source": "household",
+   "type": "toilet",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Vaso sanitário"
+  },
+  {
+   "id": "household:utility_sink",
+   "source": "household",
+   "type": "utility_sink",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Tanque de lavar roupa"
+  },
+  {
+   "id": "household:wall_socket",
+   "source": "household",
+   "type": "wall_socket",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Tomada"
+  },
+  {
+   "id": "household:wall_switch",
+   "source": "household",
+   "type": "wall_switch",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Interruptor"
+  },
+  {
+   "id": "household:service_entrance",
+   "source": "household",
+   "type": "service_entrance",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Poste de entrada de energia"
+  },
+  {
+   "id": "household:service_mast",
+   "source": "household",
+   "type": "service_mast",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Pontalete de entrada de energia"
+  },
+  {
+   "id": "household:electrical_panel",
+   "source": "household",
+   "type": "electrical_panel",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Quadro de disjuntores"
+  },
+  {
+   "id": "household:power_meter",
+   "source": "household",
+   "type": "power_meter",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Medidor de energia"
+  },
+  {
+   "id": "household:conduit_run",
+   "source": "household",
+   "type": "conduit_run",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Eletroduto"
+  },
+  {
+   "id": "household:tv",
+   "source": "household",
+   "type": "tv",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Televisão"
+  },
+  {
+   "id": "household:microwave",
+   "source": "household",
+   "type": "microwave",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Micro-ondas"
+  },
+  {
+   "id": "household:washing_machine",
+   "source": "household",
+   "type": "washing_machine",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Máquina de lavar"
+  },
+  {
+   "id": "household:sofa",
+   "source": "household",
+   "type": "sofa",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Sofá"
+  },
+  {
+   "id": "household:armchair",
+   "source": "household",
+   "type": "armchair",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Poltrona"
+  },
+  {
+   "id": "household:pouf",
+   "source": "household",
+   "type": "pouf",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Pufe"
+  },
+  {
+   "id": "household:dining_chair",
+   "source": "household",
+   "type": "dining_chair",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Cadeira"
+  },
+  {
+   "id": "household:upholstered_chair",
+   "source": "household",
+   "type": "upholstered_chair",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Cadeira estofada"
+  },
+  {
+   "id": "household:bed_double",
+   "source": "household",
+   "type": "bed_double",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Cama de casal"
+  },
+  {
+   "id": "household:bed_single",
+   "source": "household",
+   "type": "bed_single",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Cama de solteiro"
+  },
+  {
+   "id": "household:box_bed",
+   "source": "household",
+   "type": "box_bed",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Cama box"
+  },
+  {
+   "id": "household:bench",
+   "source": "household",
+   "type": "bench",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Banco"
+  },
+  {
+   "id": "household:blinds",
+   "source": "household",
+   "type": "blinds",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Persiana"
+  },
+  {
+   "id": "household:curtain",
+   "source": "household",
+   "type": "curtain",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Cortina"
+  },
+  {
+   "id": "household:trash_bin",
+   "source": "household",
+   "type": "trash_bin",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Lixeira"
+  },
+  {
+   "id": "household:wheelie_bin",
+   "source": "household",
+   "type": "wheelie_bin",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Lixeira com rodas"
+  },
+  {
+   "id": "household:mailbox",
+   "source": "household",
+   "type": "mailbox",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Caixa de correio"
+  },
+  {
+   "id": "household:dog_house",
+   "source": "household",
+   "type": "dog_house",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Casinha de cachorro"
+  },
+  {
+   "id": "household:bbq",
+   "source": "household",
+   "type": "bbq",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Churrasqueira"
+  },
+  {
+   "id": "household:clothesline",
+   "source": "household",
+   "type": "clothesline",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Varal"
+  },
+  {
+   "id": "household:bunk_bed",
+   "source": "household",
+   "type": "bunk_bed",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Beliche"
+  },
+  {
+   "id": "household:wood_stove",
+   "source": "household",
+   "type": "wood_stove",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Fogão a lenha"
+  },
+  {
+   "id": "household:fireplace",
+   "source": "household",
+   "type": "fireplace",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Lareira"
+  },
+  {
+   "id": "household:outhouse",
+   "source": "household",
+   "type": "outhouse",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Privada de fora"
+  },
+  {
+   "id": "household:well",
+   "source": "household",
+   "type": "well",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Poço"
+  },
+  {
+   "id": "household:cooler",
+   "source": "household",
+   "type": "cooler",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Caixa térmica"
+  },
+  {
+   "id": "household:campfire",
+   "source": "household",
+   "type": "campfire",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Fogueira"
+  },
+  {
+   "id": "household:camp_stove",
+   "source": "household",
+   "type": "camp_stove",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Fogareiro"
+  },
+  {
+   "id": "household:gas_canister",
+   "source": "household",
+   "type": "gas_canister",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Botijão pequeno"
+  },
+  {
+   "id": "household:lantern_lamp",
+   "source": "household",
+   "type": "lantern_lamp",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Lampião"
+  },
+  {
+   "id": "household:camp_chair",
+   "source": "household",
+   "type": "camp_chair",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Cadeira de camping"
+  },
+  {
+   "id": "household:camp_table",
+   "source": "household",
+   "type": "camp_table",
+   "path": "household-assembly",
+   "inRoom": true,
+   "name": "Mesa de camping"
+  },
+  {
+   "id": "furniture:sofa_3seat@plan",
+   "source": "furniture",
+   "type": "sofa_3seat",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Sofá (3 lugares)",
+   "category": "sofa"
+  },
+  {
+   "id": "furniture:sofa_3seat@household-assembly",
+   "source": "furniture",
+   "type": "sofa_3seat",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Sofá (3 lugares)",
+   "category": "sofa"
+  },
+  {
+   "id": "furniture:sofa_2seat@plan",
+   "source": "furniture",
+   "type": "sofa_2seat",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Sofá (2 lugares)",
+   "category": "sofa"
+  },
+  {
+   "id": "furniture:sofa_2seat@household-assembly",
+   "source": "furniture",
+   "type": "sofa_2seat",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Sofá (2 lugares)",
+   "category": "sofa"
+  },
+  {
+   "id": "furniture:sofa_l@plan",
+   "source": "furniture",
+   "type": "sofa_l",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Sofá em L",
+   "category": "sofa"
+  },
+  {
+   "id": "furniture:sofa_l@household-assembly",
+   "source": "furniture",
+   "type": "sofa_l",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Sofá em L",
+   "category": "sofa"
+  },
+  {
+   "id": "furniture:tv_unit@plan",
+   "source": "furniture",
+   "type": "tv_unit",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Rack da TV",
+   "category": "tv_unit"
+  },
+  {
+   "id": "furniture:tv_unit@household-assembly",
+   "source": "furniture",
+   "type": "tv_unit",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Rack da TV",
+   "category": "tv_unit"
+  },
+  {
+   "id": "furniture:tv_unit_small@plan",
+   "source": "furniture",
+   "type": "tv_unit_small",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Rack da TV pequeno",
+   "category": "tv_unit"
+  },
+  {
+   "id": "furniture:tv_unit_small@household-assembly",
+   "source": "furniture",
+   "type": "tv_unit_small",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Rack da TV pequeno",
+   "category": "tv_unit"
+  },
+  {
+   "id": "furniture:tv_unit_large@plan",
+   "source": "furniture",
+   "type": "tv_unit_large",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Rack da TV grande",
+   "category": "tv_unit"
+  },
+  {
+   "id": "furniture:tv_unit_large@household-assembly",
+   "source": "furniture",
+   "type": "tv_unit_large",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Rack da TV grande",
+   "category": "tv_unit"
+  },
+  {
+   "id": "furniture:tv@plan",
+   "source": "furniture",
+   "type": "tv",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Televisão",
+   "category": "tv"
+  },
+  {
+   "id": "furniture:tv@household-assembly",
+   "source": "furniture",
+   "type": "tv",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Televisão",
+   "category": "tv"
+  },
+  {
+   "id": "furniture:tv_large@plan",
+   "source": "furniture",
+   "type": "tv_large",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Televisão grande",
+   "category": "tv"
+  },
+  {
+   "id": "furniture:tv_large@household-assembly",
+   "source": "furniture",
+   "type": "tv_large",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Televisão grande",
+   "category": "tv"
+  },
+  {
+   "id": "furniture:coffee_table@plan",
+   "source": "furniture",
+   "type": "coffee_table",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Mesa de centro",
+   "category": "coffee_table"
+  },
+  {
+   "id": "furniture:coffee_table_round@plan",
+   "source": "furniture",
+   "type": "coffee_table_round",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Mesa de centro redonda",
+   "category": "coffee_table"
+  },
+  {
+   "id": "furniture:rug@plan",
+   "source": "furniture",
+   "type": "rug",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Tapete",
+   "category": "rug"
+  },
+  {
+   "id": "furniture:rug_small@plan",
+   "source": "furniture",
+   "type": "rug_small",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Tapete pequeno",
+   "category": "rug"
+  },
+  {
+   "id": "furniture:armchair@plan",
+   "source": "furniture",
+   "type": "armchair",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Poltrona",
+   "category": "armchair"
+  },
+  {
+   "id": "furniture:armchair@household-assembly",
+   "source": "furniture",
+   "type": "armchair",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Poltrona",
+   "category": "armchair"
+  },
+  {
+   "id": "furniture:armchair_high@plan",
+   "source": "furniture",
+   "type": "armchair_high",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Poltrona de encosto alto",
+   "category": "armchair"
+  },
+  {
+   "id": "furniture:armchair_high@household-assembly",
+   "source": "furniture",
+   "type": "armchair_high",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Poltrona de encosto alto",
+   "category": "armchair"
+  },
+  {
+   "id": "furniture:shelf_unit@plan",
+   "source": "furniture",
+   "type": "shelf_unit",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Estante",
+   "category": "shelf_unit"
+  },
+  {
+   "id": "furniture:shelf_unit_small@plan",
+   "source": "furniture",
+   "type": "shelf_unit_small",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Estante pequena",
+   "category": "shelf_unit"
+  },
+  {
+   "id": "furniture:floor_lamp@plan",
+   "source": "furniture",
+   "type": "floor_lamp",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Luminária de chão / Abajur",
+   "category": "lamp"
+  },
+  {
+   "id": "furniture:floor_lamp@household-assembly",
+   "source": "furniture",
+   "type": "floor_lamp",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Luminária de chão / Abajur",
+   "category": "lamp"
+  },
+  {
+   "id": "furniture:sideboard@plan",
+   "source": "furniture",
+   "type": "sideboard",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Aparador",
+   "category": "sideboard"
+  },
+  {
+   "id": "furniture:sideboard@household-assembly",
+   "source": "furniture",
+   "type": "sideboard",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Aparador",
+   "category": "sideboard"
+  },
+  {
+   "id": "furniture:console_table@plan",
+   "source": "furniture",
+   "type": "console_table",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Aparador estreito",
+   "category": "console_table"
+  },
+  {
+   "id": "furniture:console_table@household-assembly",
+   "source": "furniture",
+   "type": "console_table",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Aparador estreito",
+   "category": "console_table"
+  },
+  {
+   "id": "furniture:bench@plan",
+   "source": "furniture",
+   "type": "bench",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Banco",
+   "category": "bench"
+  },
+  {
+   "id": "furniture:bench@household-assembly",
+   "source": "furniture",
+   "type": "bench",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Banco",
+   "category": "bench"
+  },
+  {
+   "id": "furniture:workbench@plan",
+   "source": "furniture",
+   "type": "workbench",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Bancada de trabalho",
+   "category": "workbench"
+  },
+  {
+   "id": "furniture:workbench@household-assembly",
+   "source": "furniture",
+   "type": "workbench",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Bancada de trabalho",
+   "category": "workbench"
+  },
+  {
+   "id": "furniture:floor_mirror@plan",
+   "source": "furniture",
+   "type": "floor_mirror",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Espelho de chão",
+   "category": "mirror"
+  },
+  {
+   "id": "furniture:fridge@plan",
+   "source": "furniture",
+   "type": "fridge",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Geladeira",
+   "category": "fridge"
+  },
+  {
+   "id": "furniture:fridge@household-assembly",
+   "source": "furniture",
+   "type": "fridge",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Geladeira",
+   "category": "fridge"
+  },
+  {
+   "id": "furniture:fridge_large@plan",
+   "source": "furniture",
+   "type": "fridge_large",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Geladeira grande",
+   "category": "fridge"
+  },
+  {
+   "id": "furniture:fridge_large@household-assembly",
+   "source": "furniture",
+   "type": "fridge_large",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Geladeira grande",
+   "category": "fridge"
+  },
+  {
+   "id": "furniture:stove@plan",
+   "source": "furniture",
+   "type": "stove",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Fogão",
+   "category": "stove"
+  },
+  {
+   "id": "furniture:stove@household-assembly",
+   "source": "furniture",
+   "type": "stove",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Fogão",
+   "category": "stove"
+  },
+  {
+   "id": "furniture:stove_4burner@plan",
+   "source": "furniture",
+   "type": "stove_4burner",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Fogão (4 bocas)",
+   "category": "stove"
+  },
+  {
+   "id": "furniture:stove_4burner@household-assembly",
+   "source": "furniture",
+   "type": "stove_4burner",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Fogão (4 bocas)",
+   "category": "stove"
+  },
+  {
+   "id": "furniture:kitchen_cabinet@plan",
+   "source": "furniture",
+   "type": "kitchen_cabinet",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Armário de cozinha",
+   "category": "kitchen_cabinet"
+  },
+  {
+   "id": "furniture:kitchen_cabinet@household-assembly",
+   "source": "furniture",
+   "type": "kitchen_cabinet",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Armário de cozinha",
+   "category": "kitchen_cabinet"
+  },
+  {
+   "id": "furniture:kitchen_cabinet_large@plan",
+   "source": "furniture",
+   "type": "kitchen_cabinet_large",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Armário de cozinha grande",
+   "category": "kitchen_cabinet"
+  },
+  {
+   "id": "furniture:kitchen_cabinet_large@household-assembly",
+   "source": "furniture",
+   "type": "kitchen_cabinet_large",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Armário de cozinha grande",
+   "category": "kitchen_cabinet"
+  },
+  {
+   "id": "furniture:kitchen_cabinet_small@plan",
+   "source": "furniture",
+   "type": "kitchen_cabinet_small",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Armário de cozinha pequeno",
+   "category": "kitchen_cabinet"
+  },
+  {
+   "id": "furniture:kitchen_cabinet_small@household-assembly",
+   "source": "furniture",
+   "type": "kitchen_cabinet_small",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Armário de cozinha pequeno",
+   "category": "kitchen_cabinet"
+  },
+  {
+   "id": "furniture:dining_table@plan",
+   "source": "furniture",
+   "type": "dining_table",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Mesa de jantar",
+   "category": "dining_table"
+  },
+  {
+   "id": "furniture:dining_table_small@plan",
+   "source": "furniture",
+   "type": "dining_table_small",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Mesa de jantar pequena",
+   "category": "dining_table"
+  },
+  {
+   "id": "furniture:dining_table_round@plan",
+   "source": "furniture",
+   "type": "dining_table_round",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Mesa de jantar redonda",
+   "category": "dining_table"
+  },
+  {
+   "id": "furniture:microwave@plan",
+   "source": "furniture",
+   "type": "microwave",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Micro-ondas",
+   "category": "appliance"
+  },
+  {
+   "id": "furniture:microwave@household-assembly",
+   "source": "furniture",
+   "type": "microwave",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Micro-ondas",
+   "category": "appliance"
+  },
+  {
+   "id": "furniture:trash_bin@plan",
+   "source": "furniture",
+   "type": "trash_bin",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Lixeira",
+   "category": "trash_bin"
+  },
+  {
+   "id": "furniture:trash_bin@household-assembly",
+   "source": "furniture",
+   "type": "trash_bin",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Lixeira",
+   "category": "trash_bin"
+  },
+  {
+   "id": "furniture:pantry@plan",
+   "source": "furniture",
+   "type": "pantry",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Despensa",
+   "category": "pantry"
+  },
+  {
+   "id": "furniture:pantry@household-assembly",
+   "source": "furniture",
+   "type": "pantry",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Despensa",
+   "category": "pantry"
+  },
+  {
+   "id": "furniture:double_bed@plan",
+   "source": "furniture",
+   "type": "double_bed",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Cama de casal",
+   "category": "bed"
+  },
+  {
+   "id": "furniture:double_bed@household-assembly",
+   "source": "furniture",
+   "type": "double_bed",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Cama de casal",
+   "category": "bed"
+  },
+  {
+   "id": "furniture:queen_bed@plan",
+   "source": "furniture",
+   "type": "queen_bed",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Cama queen",
+   "category": "bed"
+  },
+  {
+   "id": "furniture:queen_bed@household-assembly",
+   "source": "furniture",
+   "type": "queen_bed",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Cama queen",
+   "category": "bed"
+  },
+  {
+   "id": "furniture:single_bed@plan",
+   "source": "furniture",
+   "type": "single_bed",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Cama de solteiro",
+   "category": "bed"
+  },
+  {
+   "id": "furniture:single_bed@household-assembly",
+   "source": "furniture",
+   "type": "single_bed",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Cama de solteiro",
+   "category": "bed"
+  },
+  {
+   "id": "furniture:king_bed@plan",
+   "source": "furniture",
+   "type": "king_bed",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Cama king",
+   "category": "bed_king"
+  },
+  {
+   "id": "furniture:king_bed@household-assembly",
+   "source": "furniture",
+   "type": "king_bed",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Cama king",
+   "category": "bed_king"
+  },
+  {
+   "id": "furniture:nightstand@plan",
+   "source": "furniture",
+   "type": "nightstand",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Criado-mudo",
+   "category": "nightstand"
+  },
+  {
+   "id": "furniture:nightstand@household-assembly",
+   "source": "furniture",
+   "type": "nightstand",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Criado-mudo",
+   "category": "nightstand"
+  },
+  {
+   "id": "furniture:wardrobe@plan",
+   "source": "furniture",
+   "type": "wardrobe",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Guarda-roupa",
+   "category": "wardrobe"
+  },
+  {
+   "id": "furniture:wardrobe@household-assembly",
+   "source": "furniture",
+   "type": "wardrobe",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Guarda-roupa",
+   "category": "wardrobe"
+  },
+  {
+   "id": "furniture:wardrobe_small@plan",
+   "source": "furniture",
+   "type": "wardrobe_small",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Guarda-roupa pequeno",
+   "category": "wardrobe"
+  },
+  {
+   "id": "furniture:wardrobe_small@household-assembly",
+   "source": "furniture",
+   "type": "wardrobe_small",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Guarda-roupa pequeno",
+   "category": "wardrobe"
+  },
+  {
+   "id": "furniture:wardrobe_large@plan",
+   "source": "furniture",
+   "type": "wardrobe_large",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Guarda-roupa grande",
+   "category": "wardrobe_large"
+  },
+  {
+   "id": "furniture:wardrobe_large@household-assembly",
+   "source": "furniture",
+   "type": "wardrobe_large",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Guarda-roupa grande",
+   "category": "wardrobe_large"
+  },
+  {
+   "id": "furniture:dresser@plan",
+   "source": "furniture",
+   "type": "dresser",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Cômoda",
+   "category": "dresser"
+  },
+  {
+   "id": "furniture:dresser@household-assembly",
+   "source": "furniture",
+   "type": "dresser",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Cômoda",
+   "category": "dresser"
+  },
+  {
+   "id": "furniture:desk@plan",
+   "source": "furniture",
+   "type": "desk",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Escrivaninha",
+   "category": "desk"
+  },
+  {
+   "id": "furniture:vanity_table@plan",
+   "source": "furniture",
+   "type": "vanity_table",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Penteadeira",
+   "category": "vanity_table"
+  },
+  {
+   "id": "furniture:toilet@plan",
+   "source": "furniture",
+   "type": "toilet",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Vaso sanitário",
+   "category": "toilet"
+  },
+  {
+   "id": "furniture:toilet@household-assembly",
+   "source": "furniture",
+   "type": "toilet",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Vaso sanitário",
+   "category": "toilet"
+  },
+  {
+   "id": "furniture:washbasin@plan",
+   "source": "furniture",
+   "type": "washbasin",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Lavatório / Pia de banheiro",
+   "category": "washbasin"
+  },
+  {
+   "id": "furniture:washbasin@household-assembly",
+   "source": "furniture",
+   "type": "washbasin",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Lavatório / Pia de banheiro",
+   "category": "washbasin"
+  },
+  {
+   "id": "furniture:pedestal_basin@plan",
+   "source": "furniture",
+   "type": "pedestal_basin",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Lavatório de coluna",
+   "category": "washbasin"
+  },
+  {
+   "id": "furniture:pedestal_basin@household-assembly",
+   "source": "furniture",
+   "type": "pedestal_basin",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Lavatório de coluna",
+   "category": "washbasin"
+  },
+  {
+   "id": "furniture:shower@plan",
+   "source": "furniture",
+   "type": "shower",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Chuveiro",
+   "category": "shower"
+  },
+  {
+   "id": "furniture:shower@household-assembly",
+   "source": "furniture",
+   "type": "shower",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Chuveiro",
+   "category": "shower"
+  },
+  {
+   "id": "furniture:shower_large@plan",
+   "source": "furniture",
+   "type": "shower_large",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Box grande",
+   "category": "shower"
+  },
+  {
+   "id": "furniture:shower_large@household-assembly",
+   "source": "furniture",
+   "type": "shower_large",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Box grande",
+   "category": "shower"
+  },
+  {
+   "id": "furniture:hamper@plan",
+   "source": "furniture",
+   "type": "hamper",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Cesto de roupa",
+   "category": "hamper"
+  },
+  {
+   "id": "furniture:laundry_tub@plan",
+   "source": "furniture",
+   "type": "laundry_tub",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Tanque",
+   "category": "laundry_tub"
+  },
+  {
+   "id": "furniture:laundry_tub@household-assembly",
+   "source": "furniture",
+   "type": "laundry_tub",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Tanque",
+   "category": "laundry_tub"
+  },
+  {
+   "id": "furniture:washing_machine@plan",
+   "source": "furniture",
+   "type": "washing_machine",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Máquina de lavar",
+   "category": "washing_machine"
+  },
+  {
+   "id": "furniture:washing_machine@household-assembly",
+   "source": "furniture",
+   "type": "washing_machine",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Máquina de lavar",
+   "category": "washing_machine"
+  },
+  {
+   "id": "furniture:laundry_cabinet@plan",
+   "source": "furniture",
+   "type": "laundry_cabinet",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Armário da lavanderia",
+   "category": "laundry_cabinet"
+  },
+  {
+   "id": "furniture:laundry_cabinet@household-assembly",
+   "source": "furniture",
+   "type": "laundry_cabinet",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Armário da lavanderia",
+   "category": "laundry_cabinet"
+  },
+  {
+   "id": "furniture:laundry_shelf@plan",
+   "source": "furniture",
+   "type": "laundry_shelf",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Prateleira da lavanderia",
+   "category": "laundry_shelf"
+  },
+  {
+   "id": "furniture:tool_shelf@plan",
+   "source": "furniture",
+   "type": "tool_shelf",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Prateleira de ferramentas",
+   "category": "tool_shelf"
+  },
+  {
+   "id": "furniture:tool_shelf@household-assembly",
+   "source": "furniture",
+   "type": "tool_shelf",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Prateleira de ferramentas",
+   "category": "tool_shelf"
+  },
+  {
+   "id": "furniture:crate@plan",
+   "source": "furniture",
+   "type": "crate",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Caixote",
+   "category": "crate"
+  },
+  {
+   "id": "furniture:office_desk@plan",
+   "source": "furniture",
+   "type": "office_desk",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Mesa de escritório",
+   "category": "office_desk"
+  },
+  {
+   "id": "furniture:office_desk_large@plan",
+   "source": "furniture",
+   "type": "office_desk_large",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Mesa de escritório grande",
+   "category": "office_desk"
+  },
+  {
+   "id": "furniture:bookcase@plan",
+   "source": "furniture",
+   "type": "bookcase",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Estante de livros",
+   "category": "bookcase"
+  },
+  {
+   "id": "furniture:filing_cabinet@plan",
+   "source": "furniture",
+   "type": "filing_cabinet",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Arquivo de gavetas",
+   "category": "filing_cabinet"
+  },
+  {
+   "id": "furniture:filing_cabinet@household-assembly",
+   "source": "furniture",
+   "type": "filing_cabinet",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Arquivo de gavetas",
+   "category": "filing_cabinet"
+  },
+  {
+   "id": "furniture:dining_table_large@plan",
+   "source": "furniture",
+   "type": "dining_table_large",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Mesa de jantar grande",
+   "category": "dining_table_large"
+  },
+  {
+   "id": "furniture:buffet@plan",
+   "source": "furniture",
+   "type": "buffet",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Bufê",
+   "category": "buffet"
+  },
+  {
+   "id": "furniture:buffet@household-assembly",
+   "source": "furniture",
+   "type": "buffet",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Bufê",
+   "category": "buffet"
+  },
+  {
+   "id": "furniture:china_cabinet@plan",
+   "source": "furniture",
+   "type": "china_cabinet",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Cristaleira",
+   "category": "china_cabinet"
+  },
+  {
+   "id": "furniture:china_cabinet@household-assembly",
+   "source": "furniture",
+   "type": "china_cabinet",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Cristaleira",
+   "category": "china_cabinet"
+  },
+  {
+   "id": "furniture:planter_bed@plan",
+   "source": "furniture",
+   "type": "planter_bed",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Floreira",
+   "category": "planter_bed"
+  },
+  {
+   "id": "furniture:planter_bed_small@plan",
+   "source": "furniture",
+   "type": "planter_bed_small",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Floreira pequena",
+   "category": "planter_bed"
+  },
+  {
+   "id": "furniture:tree_small@plan",
+   "source": "furniture",
+   "type": "tree_small",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Árvore pequena",
+   "category": "tree"
+  },
+  {
+   "id": "furniture:tree_large@plan",
+   "source": "furniture",
+   "type": "tree_large",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Árvore grande",
+   "category": "tree_large"
+  },
+  {
+   "id": "furniture:shrub@plan",
+   "source": "furniture",
+   "type": "shrub",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Arbusto",
+   "category": "shrub"
+  },
+  {
+   "id": "furniture:outdoor_pot@plan",
+   "source": "furniture",
+   "type": "outdoor_pot",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Vaso externo",
+   "category": "outdoor_pot"
+  },
+  {
+   "id": "furniture:fountain@plan",
+   "source": "furniture",
+   "type": "fountain",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Fonte",
+   "category": "fountain"
+  },
+  {
+   "id": "furniture:garden_bench@plan",
+   "source": "furniture",
+   "type": "garden_bench",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Banco de jardim",
+   "category": "garden_bench"
+  },
+  {
+   "id": "furniture:garden_bench@household-assembly",
+   "source": "furniture",
+   "type": "garden_bench",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Banco de jardim",
+   "category": "garden_bench"
+  },
+  {
+   "id": "furniture:clothesline@plan",
+   "source": "furniture",
+   "type": "clothesline",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Varal",
+   "category": "clothesline"
+  },
+  {
+   "id": "furniture:clothesline@household-assembly",
+   "source": "furniture",
+   "type": "clothesline",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Varal",
+   "category": "clothesline"
+  },
+  {
+   "id": "furniture:doghouse@plan",
+   "source": "furniture",
+   "type": "doghouse",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Casinha de cachorro",
+   "category": "doghouse"
+  },
+  {
+   "id": "furniture:doghouse@household-assembly",
+   "source": "furniture",
+   "type": "doghouse",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Casinha de cachorro",
+   "category": "doghouse"
+  },
+  {
+   "id": "furniture:water_tank@plan",
+   "source": "furniture",
+   "type": "water_tank",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Caixa d'água",
+   "category": "water_tank"
+  },
+  {
+   "id": "furniture:pool@plan",
+   "source": "furniture",
+   "type": "pool",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Piscina",
+   "category": "pool"
+  },
+  {
+   "id": "furniture:pool_large@plan",
+   "source": "furniture",
+   "type": "pool_large",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Piscina grande",
+   "category": "pool"
+  },
+  {
+   "id": "furniture:sun_lounger@plan",
+   "source": "furniture",
+   "type": "sun_lounger",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Espreguiçadeira",
+   "category": "sun_lounger"
+  },
+  {
+   "id": "furniture:outdoor_table@plan",
+   "source": "furniture",
+   "type": "outdoor_table",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Mesa externa",
+   "category": "outdoor_table"
+  },
+  {
+   "id": "furniture:gas_cylinder@plan",
+   "source": "furniture",
+   "type": "gas_cylinder",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Botijão de gás",
+   "category": "gas_cylinder"
+  },
+  {
+   "id": "furniture:gas_cylinder@household-assembly",
+   "source": "furniture",
+   "type": "gas_cylinder",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Botijão de gás",
+   "category": "gas_cylinder"
+  },
+  {
+   "id": "furniture:ceiling_light@plan",
+   "source": "furniture",
+   "type": "ceiling_light",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Luminária de teto",
+   "category": "ceiling_light"
+  },
+  {
+   "id": "furniture:ceiling_light@household-assembly",
+   "source": "furniture",
+   "type": "ceiling_light",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Luminária de teto",
+   "category": "ceiling_light"
+  },
+  {
+   "id": "furniture:pendant@plan",
+   "source": "furniture",
+   "type": "pendant",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Pendente",
+   "category": "ceiling_light"
+  },
+  {
+   "id": "furniture:pendant@household-assembly",
+   "source": "furniture",
+   "type": "pendant",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Pendente",
+   "category": "ceiling_light"
+  },
+  {
+   "id": "furniture:track_spot@plan",
+   "source": "furniture",
+   "type": "track_spot",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Trilho de spots",
+   "category": "ceiling_light"
+  },
+  {
+   "id": "furniture:track_spot@household-assembly",
+   "source": "furniture",
+   "type": "track_spot",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Trilho de spots",
+   "category": "ceiling_light"
+  },
+  {
+   "id": "furniture:chandelier@plan",
+   "source": "furniture",
+   "type": "chandelier",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Lustre",
+   "category": "ceiling_light"
+  },
+  {
+   "id": "furniture:chandelier@household-assembly",
+   "source": "furniture",
+   "type": "chandelier",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Lustre",
+   "category": "ceiling_light"
+  },
+  {
+   "id": "furniture:wall_ac@plan",
+   "source": "furniture",
+   "type": "wall_ac",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Ar-condicionado de parede",
+   "category": "air_conditioner"
+  },
+  {
+   "id": "furniture:ac_condenser@plan",
+   "source": "furniture",
+   "type": "ac_condenser",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Condensadora do ar-condicionado",
+   "category": "ac_condenser"
+  },
+  {
+   "id": "furniture:picture_small@plan",
+   "source": "furniture",
+   "type": "picture_small",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Quadro pequeno",
+   "category": "picture"
+  },
+  {
+   "id": "furniture:picture_large@plan",
+   "source": "furniture",
+   "type": "picture_large",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Quadro grande",
+   "category": "picture"
+  },
+  {
+   "id": "furniture:mirror@plan",
+   "source": "furniture",
+   "type": "mirror",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Espelho",
+   "category": "picture"
+  },
+  {
+   "id": "furniture:floor_plant@plan",
+   "source": "furniture",
+   "type": "floor_plant",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Planta de chão",
+   "category": "plant"
+  },
+  {
+   "id": "furniture:table_plant@plan",
+   "source": "furniture",
+   "type": "table_plant",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Planta de mesa",
+   "category": "plant"
+  },
+  {
+   "id": "furniture:mailbox@plan",
+   "source": "furniture",
+   "type": "mailbox",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Caixa de correio",
+   "category": "mailbox"
+  },
+  {
+   "id": "furniture:mailbox@household-assembly",
+   "source": "furniture",
+   "type": "mailbox",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Caixa de correio",
+   "category": "mailbox"
+  },
+  {
+   "id": "furniture:table_lamp@plan",
+   "source": "furniture",
+   "type": "table_lamp",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Abajur de mesa",
+   "category": "table_light"
+  },
+  {
+   "id": "furniture:table_lamp@household-assembly",
+   "source": "furniture",
+   "type": "table_lamp",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Abajur de mesa",
+   "category": "table_light"
+  },
+  {
+   "id": "furniture:hanging_plant@plan",
+   "source": "furniture",
+   "type": "hanging_plant",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Planta pendente",
+   "category": "plant"
+  },
+  {
+   "id": "furniture:curtain@plan",
+   "source": "furniture",
+   "type": "curtain",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Cortina",
+   "category": "curtain"
+  },
+  {
+   "id": "furniture:curtain@household-assembly",
+   "source": "furniture",
+   "type": "curtain",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Cortina",
+   "category": "curtain"
+  },
+  {
+   "id": "furniture:blinds@plan",
+   "source": "furniture",
+   "type": "blinds",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Persiana",
+   "category": "curtain"
+  },
+  {
+   "id": "furniture:blinds@household-assembly",
+   "source": "furniture",
+   "type": "blinds",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Persiana",
+   "category": "curtain"
+  },
+  {
+   "id": "furniture:breakfast_bar@plan",
+   "source": "furniture",
+   "type": "breakfast_bar",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Balcão de café",
+   "category": "breakfast_bar"
+  },
+  {
+   "id": "furniture:sauna@plan",
+   "source": "furniture",
+   "type": "sauna",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Sauna",
+   "category": "sauna"
+  },
+  {
+   "id": "furniture:soaking_tub@plan",
+   "source": "furniture",
+   "type": "soaking_tub",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Banheira",
+   "category": "soaking_tub"
+  },
+  {
+   "id": "furniture:closet_wardrobe@plan",
+   "source": "furniture",
+   "type": "closet_wardrobe",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Armário de closet",
+   "category": "wardrobe_large"
+  },
+  {
+   "id": "furniture:closet_wardrobe@household-assembly",
+   "source": "furniture",
+   "type": "closet_wardrobe",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Armário de closet",
+   "category": "wardrobe_large"
+  },
+  {
+   "id": "furniture:sofa_xl@plan",
+   "source": "furniture",
+   "type": "sofa_xl",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Sofá grande",
+   "category": "sofa"
+  },
+  {
+   "id": "furniture:sofa_xl@household-assembly",
+   "source": "furniture",
+   "type": "sofa_xl",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Sofá grande",
+   "category": "sofa"
+  },
+  {
+   "id": "furniture:gourmet_counter@plan",
+   "source": "furniture",
+   "type": "gourmet_counter",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Bancada gourmet",
+   "category": "gourmet"
+  },
+  {
+   "id": "furniture:gourmet_counter_small@plan",
+   "source": "furniture",
+   "type": "gourmet_counter_small",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Bancada gourmet pequena",
+   "category": "gourmet"
+  },
+  {
+   "id": "furniture:gourmet_table@plan",
+   "source": "furniture",
+   "type": "gourmet_table",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Mesa gourmet",
+   "category": "gourmet"
+  },
+  {
+   "id": "furniture:gourmet_table_small@plan",
+   "source": "furniture",
+   "type": "gourmet_table_small",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Mesa gourmet pequena",
+   "category": "gourmet"
+  },
+  {
+   "id": "furniture:pool_small@plan",
+   "source": "furniture",
+   "type": "pool_small",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Piscina pequena",
+   "category": "pool"
+  },
+  {
+   "id": "furniture:pool_medium@plan",
+   "source": "furniture",
+   "type": "pool_medium",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Piscina média",
+   "category": "pool"
+  },
+  {
+   "id": "furniture:deck@plan",
+   "source": "furniture",
+   "type": "deck",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Deque",
+   "category": "deck"
+  },
+  {
+   "id": "furniture:garden_bed@plan",
+   "source": "furniture",
+   "type": "garden_bed",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Canteiro",
+   "category": "garden_bed"
+  },
+  {
+   "id": "furniture:fruit_tree@plan",
+   "source": "furniture",
+   "type": "fruit_tree",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Árvore frutífera",
+   "category": "tree"
+  },
+  {
+   "id": "furniture:palm_tree@plan",
+   "source": "furniture",
+   "type": "palm_tree",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Palmeira",
+   "category": "tree"
+  },
+  {
+   "id": "furniture:pergola@plan",
+   "source": "furniture",
+   "type": "pergola",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Pergolado",
+   "category": "pergola"
+  },
+  {
+   "id": "furniture:bbq_simple@plan",
+   "source": "furniture",
+   "type": "bbq_simple",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Churrasqueira simples",
+   "category": "bbq_simple"
+  },
+  {
+   "id": "furniture:bbq_simple@household-assembly",
+   "source": "furniture",
+   "type": "bbq_simple",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Churrasqueira simples",
+   "category": "bbq_simple"
+  },
+  {
+   "id": "furniture:slide@plan",
+   "source": "furniture",
+   "type": "slide",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Escorregador",
+   "category": "playground"
+  },
+  {
+   "id": "furniture:swing@plan",
+   "source": "furniture",
+   "type": "swing",
+   "path": "plan",
+   "inRoom": true,
+   "name": "Balanço",
+   "category": "playground"
+  },
+  {
+   "id": "furniture:stool@plan",
+   "source": "furniture",
+   "type": "stool",
+   "path": "plan",
+   "inRoom": false,
+   "name": "Banqueta",
+   "category": "stool"
+  },
+  {
+   "id": "furniture:stool@household-assembly",
+   "source": "furniture",
+   "type": "stool",
+   "path": "household-assembly",
+   "inRoom": false,
+   "name": "Banqueta",
+   "category": "stool"
+  },
+  {
+   "id": "vegetation:guava_tree",
+   "source": "vegetation",
+   "type": "guava_tree",
+   "path": "species",
+   "inRoom": false,
+   "name": "guava_tree"
+  },
+  {
+   "id": "vegetation:lemon_tree",
+   "source": "vegetation",
+   "type": "lemon_tree",
+   "path": "species",
+   "inRoom": false,
+   "name": "lemon_tree"
+  },
+  {
+   "id": "vegetation:pitanga_bush_tree",
+   "source": "vegetation",
+   "type": "pitanga_bush_tree",
+   "path": "species",
+   "inRoom": false,
+   "name": "pitanga_bush_tree"
+  },
+  {
+   "id": "vegetation:mango_tree",
+   "source": "vegetation",
+   "type": "mango_tree",
+   "path": "species",
+   "inRoom": false,
+   "name": "mango_tree"
+  },
+  {
+   "id": "vegetation:oak_like",
+   "source": "vegetation",
+   "type": "oak_like",
+   "path": "species",
+   "inRoom": false,
+   "name": "oak_like"
+  },
+  {
+   "id": "vegetation:avocado_tree",
+   "source": "vegetation",
+   "type": "avocado_tree",
+   "path": "species",
+   "inRoom": false,
+   "name": "avocado_tree"
+  },
+  {
+   "id": "vegetation:jabuticaba_tree",
+   "source": "vegetation",
+   "type": "jabuticaba_tree",
+   "path": "species",
+   "inRoom": false,
+   "name": "jabuticaba_tree"
+  },
+  {
+   "id": "vegetation:coconut_palm",
+   "source": "vegetation",
+   "type": "coconut_palm",
+   "path": "species",
+   "inRoom": false,
+   "name": "coconut_palm"
+  },
+  {
+   "id": "vegetation:generic_round_shrub",
+   "source": "vegetation",
+   "type": "generic_round_shrub",
+   "path": "species",
+   "inRoom": false,
+   "name": "generic_round_shrub"
+  },
+  {
+   "id": "vegetation:hibiscus_shrub",
+   "source": "vegetation",
+   "type": "hibiscus_shrub",
+   "path": "species",
+   "inRoom": false,
+   "name": "hibiscus_shrub"
+  },
+  {
+   "id": "vegetation:azalea",
+   "source": "vegetation",
+   "type": "azalea",
+   "path": "species",
+   "inRoom": false,
+   "name": "azalea"
+  },
+  {
+   "id": "vegetation:croton",
+   "source": "vegetation",
+   "type": "croton",
+   "path": "species",
+   "inRoom": false,
+   "name": "croton"
+  },
+  {
+   "id": "vegetation:potted_areca",
+   "source": "vegetation",
+   "type": "potted_areca",
+   "path": "species",
+   "inRoom": false,
+   "name": "potted_areca"
+  },
+  {
+   "id": "vegetation:potted_snake_plant",
+   "source": "vegetation",
+   "type": "potted_snake_plant",
+   "path": "species",
+   "inRoom": false,
+   "name": "potted_snake_plant"
+  },
+  {
+   "id": "vegetation:potted_fern",
+   "source": "vegetation",
+   "type": "potted_fern",
+   "path": "species",
+   "inRoom": false,
+   "name": "potted_fern"
+  },
+  {
+   "id": "vegetation:potted_succulents",
+   "source": "vegetation",
+   "type": "potted_succulents",
+   "path": "species",
+   "inRoom": false,
+   "name": "potted_succulents"
+  },
+  {
+   "id": "vegetation:potted_cactus",
+   "source": "vegetation",
+   "type": "potted_cactus",
+   "path": "species",
+   "inRoom": false,
+   "name": "potted_cactus"
+  },
+  {
+   "id": "vegetation:lawn_tuft",
+   "source": "vegetation",
+   "type": "lawn_tuft",
+   "path": "species",
+   "inRoom": false,
+   "name": "lawn_tuft"
+  },
+  {
+   "id": "vegetation:banana_with_bunch",
+   "source": "vegetation",
+   "type": "banana_with_bunch",
+   "path": "species",
+   "inRoom": false,
+   "name": "banana_with_bunch"
+  },
+  {
+   "id": "vegetation:yellow_ipe",
+   "source": "vegetation",
+   "type": "yellow_ipe",
+   "path": "species",
+   "inRoom": false,
+   "name": "yellow_ipe"
+  },
+  {
+   "id": "vegetation:pink_ipe",
+   "source": "vegetation",
+   "type": "pink_ipe",
+   "path": "species",
+   "inRoom": false,
+   "name": "pink_ipe"
+  },
+  {
+   "id": "vegetation:bougainvillea_vine",
+   "source": "vegetation",
+   "type": "bougainvillea_vine",
+   "path": "species",
+   "inRoom": false,
+   "name": "bougainvillea_vine"
+  },
+  {
+   "id": "vegetation:ivy",
+   "source": "vegetation",
+   "type": "ivy",
+   "path": "species",
+   "inRoom": false,
+   "name": "ivy"
+  },
+  {
+   "id": "vegetation:boxwood_hedge",
+   "source": "vegetation",
+   "type": "boxwood_hedge",
+   "path": "species",
+   "inRoom": false,
+   "name": "boxwood_hedge"
+  },
+  {
+   "id": "vegetation:ixora_hedge",
+   "source": "vegetation",
+   "type": "ixora_hedge",
+   "path": "species",
+   "inRoom": false,
+   "name": "ixora_hedge"
+  },
+  {
+   "id": "vegetation:mandacaru",
+   "source": "vegetation",
+   "type": "mandacaru",
+   "path": "species",
+   "inRoom": false,
+   "name": "mandacaru"
+  },
+  {
+   "id": "vegetation:prickly_pear",
+   "source": "vegetation",
+   "type": "prickly_pear",
+   "path": "species",
+   "inRoom": false,
+   "name": "prickly_pear"
+  },
+  {
+   "id": "vegetation:crown_cactus",
+   "source": "vegetation",
+   "type": "crown_cactus",
+   "path": "species",
+   "inRoom": false,
+   "name": "crown_cactus"
+  },
+  {
+   "id": "vegetation:xique_xique",
+   "source": "vegetation",
+   "type": "xique_xique",
+   "path": "species",
+   "inRoom": false,
+   "name": "xique_xique"
+  },
+  {
+   "id": "vegetation:rose_bush_red",
+   "source": "vegetation",
+   "type": "rose_bush_red",
+   "path": "species",
+   "inRoom": false,
+   "name": "rose_bush_red"
+  },
+  {
+   "id": "vegetation:rose_bush_pink",
+   "source": "vegetation",
+   "type": "rose_bush_pink",
+   "path": "species",
+   "inRoom": false,
+   "name": "rose_bush_pink"
+  },
+  {
+   "id": "vegetation:rose_bush_white",
+   "source": "vegetation",
+   "type": "rose_bush_white",
+   "path": "species",
+   "inRoom": false,
+   "name": "rose_bush_white"
+  },
+  {
+   "id": "vegetation:marigold",
+   "source": "vegetation",
+   "type": "marigold",
+   "path": "species",
+   "inRoom": false,
+   "name": "marigold"
+  },
+  {
+   "id": "vegetation:periwinkle_pink",
+   "source": "vegetation",
+   "type": "periwinkle_pink",
+   "path": "species",
+   "inRoom": false,
+   "name": "periwinkle_pink"
+  },
+  {
+   "id": "vegetation:periwinkle_white",
+   "source": "vegetation",
+   "type": "periwinkle_white",
+   "path": "species",
+   "inRoom": false,
+   "name": "periwinkle_white"
+  },
+  {
+   "id": "vegetation:daisy",
+   "source": "vegetation",
+   "type": "daisy",
+   "path": "species",
+   "inRoom": false,
+   "name": "daisy"
+  },
+  {
+   "id": "vegetation:wild_flowers",
+   "source": "vegetation",
+   "type": "wild_flowers",
+   "path": "species",
+   "inRoom": false,
+   "name": "wild_flowers"
+  },
+  {
+   "id": "goods:water_bottle",
+   "source": "goods",
+   "type": "water_bottle",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Água mineral (500 ml)"
+  },
+  {
+   "id": "goods:milk_carton",
+   "source": "goods",
+   "type": "milk_carton",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Leite longa vida (1 L)"
+  },
+  {
+   "id": "goods:eggs",
+   "source": "goods",
+   "type": "eggs",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Dúzia de ovos"
+  },
+  {
+   "id": "goods:raw_beef",
+   "source": "goods",
+   "type": "raw_beef",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Carne bovina crua (1 kg)"
+  },
+  {
+   "id": "goods:apple",
+   "source": "goods",
+   "type": "apple",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Maçã"
+  },
+  {
+   "id": "goods:yogurt",
+   "source": "goods",
+   "type": "yogurt",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Iogurte"
+  },
+  {
+   "id": "goods:soda_can",
+   "source": "goods",
+   "type": "soda_can",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Refrigerante (lata)"
+  },
+  {
+   "id": "goods:cheese",
+   "source": "goods",
+   "type": "cheese",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Queijo minas"
+  },
+  {
+   "id": "goods:insulin",
+   "source": "goods",
+   "type": "insulin",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Insulina"
+  },
+  {
+   "id": "goods:leftover_meal",
+   "source": "goods",
+   "type": "leftover_meal",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Sobra de refeição"
+  },
+  {
+   "id": "goods:ice_cream",
+   "source": "goods",
+   "type": "ice_cream",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Sorvete"
+  },
+  {
+   "id": "goods:pot",
+   "source": "goods",
+   "type": "pot",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Panela"
+  },
+  {
+   "id": "goods:knife",
+   "source": "goods",
+   "type": "knife",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Faca de cozinha"
+  },
+  {
+   "id": "goods:detergent",
+   "source": "goods",
+   "type": "detergent",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Detergente"
+  },
+  {
+   "id": "goods:sponge",
+   "source": "goods",
+   "type": "sponge",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Esponja"
+  },
+  {
+   "id": "goods:rice",
+   "source": "goods",
+   "type": "rice",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Arroz (1 kg)"
+  },
+  {
+   "id": "goods:beans",
+   "source": "goods",
+   "type": "beans",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Feijão seco (1 kg)"
+  },
+  {
+   "id": "goods:pasta",
+   "source": "goods",
+   "type": "pasta",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Macarrão (500 g)"
+  },
+  {
+   "id": "goods:cooking_oil",
+   "source": "goods",
+   "type": "cooking_oil",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Óleo de cozinha (900 ml)"
+  },
+  {
+   "id": "goods:canned_food",
+   "source": "goods",
+   "type": "canned_food",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Comida enlatada"
+  },
+  {
+   "id": "goods:disinfectant",
+   "source": "goods",
+   "type": "disinfectant",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Desinfetante"
+  },
+  {
+   "id": "goods:trash_bag",
+   "source": "goods",
+   "type": "trash_bag",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Saco de lixo"
+  },
+  {
+   "id": "goods:cutlery",
+   "source": "goods",
+   "type": "cutlery",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Talheres"
+  },
+  {
+   "id": "goods:plate",
+   "source": "goods",
+   "type": "plate",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Prato"
+  },
+  {
+   "id": "goods:cup",
+   "source": "goods",
+   "type": "cup",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Copo"
+  },
+  {
+   "id": "goods:coffee",
+   "source": "goods",
+   "type": "coffee",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Café em pó (500 g)"
+  },
+  {
+   "id": "goods:canned_corn_and_peas",
+   "source": "goods",
+   "type": "canned_corn_and_peas",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Milho e ervilha em lata"
+  },
+  {
+   "id": "goods:seasoning",
+   "source": "goods",
+   "type": "seasoning",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Tempero"
+  },
+  {
+   "id": "goods:painkillers",
+   "source": "goods",
+   "type": "painkillers",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Analgésico (dipirona, 10 comp.)"
+  },
+  {
+   "id": "goods:adhesive_bandages",
+   "source": "goods",
+   "type": "adhesive_bandages",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Curativo adesivo (caixa)"
+  },
+  {
+   "id": "goods:soap",
+   "source": "goods",
+   "type": "soap",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Sabonete"
+  },
+  {
+   "id": "goods:toilet_paper",
+   "source": "goods",
+   "type": "toilet_paper",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Papel higiênico"
+  },
+  {
+   "id": "goods:shampoo",
+   "source": "goods",
+   "type": "shampoo",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Shampoo"
+  },
+  {
+   "id": "goods:toothbrush",
+   "source": "goods",
+   "type": "toothbrush",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Escova de dente"
+  },
+  {
+   "id": "goods:scissors",
+   "source": "goods",
+   "type": "scissors",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Tesoura"
+  },
+  {
+   "id": "goods:alcohol_70",
+   "source": "goods",
+   "type": "alcohol_70",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Álcool 70% (500 ml)"
+  },
+  {
+   "id": "goods:tshirt",
+   "source": "goods",
+   "type": "tshirt",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Camiseta"
+  },
+  {
+   "id": "goods:jeans",
+   "source": "goods",
+   "type": "jeans",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Calça jeans"
+  },
+  {
+   "id": "goods:jacket",
+   "source": "goods",
+   "type": "jacket",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Jaqueta"
+  },
+  {
+   "id": "goods:sneakers",
+   "source": "goods",
+   "type": "sneakers",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Tênis de corrida"
+  },
+  {
+   "id": "goods:blanket",
+   "source": "goods",
+   "type": "blanket",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Cobertor"
+  },
+  {
+   "id": "goods:backpack",
+   "source": "goods",
+   "type": "backpack",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Mochila escolar"
+  },
+  {
+   "id": "goods:katana",
+   "source": "goods",
+   "type": "katana",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Katana"
+  },
+  {
+   "id": "goods:brass_knuckles",
+   "source": "goods",
+   "type": "brass_knuckles",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Soco inglês"
+  },
+  {
+   "id": "goods:underwear",
+   "source": "goods",
+   "type": "underwear",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Roupa íntima"
+  },
+  {
+   "id": "goods:socks",
+   "source": "goods",
+   "type": "socks",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Meias"
+  },
+  {
+   "id": "goods:documents",
+   "source": "goods",
+   "type": "documents",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Documentos"
+  },
+  {
+   "id": "goods:flashlight",
+   "source": "goods",
+   "type": "flashlight",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Lanterna (2 pilhas AA)"
+  },
+  {
+   "id": "goods:batteries",
+   "source": "goods",
+   "type": "batteries",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Pilhas AA (par)"
+  },
+  {
+   "id": "goods:kabar",
+   "source": "goods",
+   "type": "kabar",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Faca KA-BAR"
+  },
+  {
+   "id": "goods:maintenance_medication",
+   "source": "goods",
+   "type": "maintenance_medication",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Remédio de uso contínuo"
+  },
+  {
+   "id": "goods:book",
+   "source": "goods",
+   "type": "book",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Livro"
+  },
+  {
+   "id": "goods:phone_charger",
+   "source": "goods",
+   "type": "phone_charger",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Carregador de celular"
+  },
+  {
+   "id": "goods:eyeglasses",
+   "source": "goods",
+   "type": "eyeglasses",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Óculos"
+  },
+  {
+   "id": "goods:pen",
+   "source": "goods",
+   "type": "pen",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Caneta"
+  },
+  {
+   "id": "goods:house_key",
+   "source": "goods",
+   "type": "house_key",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Chave de casa"
+  },
+  {
+   "id": "goods:stapler",
+   "source": "goods",
+   "type": "stapler",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Grampeador"
+  },
+  {
+   "id": "goods:water_jug_5l",
+   "source": "goods",
+   "type": "water_jug_5l",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Galão de água (5 L)"
+  },
+  {
+   "id": "goods:flour",
+   "source": "goods",
+   "type": "flour",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Farinha"
+  },
+  {
+   "id": "goods:sugar",
+   "source": "goods",
+   "type": "sugar",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Açúcar (1 kg)"
+  },
+  {
+   "id": "goods:biscuits",
+   "source": "goods",
+   "type": "biscuits",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Biscoito de água e sal"
+  },
+  {
+   "id": "goods:remote_control",
+   "source": "goods",
+   "type": "remote_control",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Controle remoto"
+  },
+  {
+   "id": "goods:dvd",
+   "source": "goods",
+   "type": "dvd",
+   "path": "goods",
+   "inRoom": true,
+   "name": "DVD"
+  },
+  {
+   "id": "goods:cable_bundle",
+   "source": "goods",
+   "type": "cable_bundle",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Feixe de cabos"
+  },
+  {
+   "id": "goods:flip_flops",
+   "source": "goods",
+   "type": "flip_flops",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Chinelo de dedo"
+  },
+  {
+   "id": "goods:shoe_polish",
+   "source": "goods",
+   "type": "shoe_polish",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Graxa de sapato"
+  },
+  {
+   "id": "goods:laundry_powder",
+   "source": "goods",
+   "type": "laundry_powder",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Sabão em pó"
+  },
+  {
+   "id": "goods:bleach",
+   "source": "goods",
+   "type": "bleach",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Água sanitária"
+  },
+  {
+   "id": "goods:bucket",
+   "source": "goods",
+   "type": "bucket",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Balde"
+  },
+  {
+   "id": "goods:broom",
+   "source": "goods",
+   "type": "broom",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Vassoura"
+  },
+  {
+   "id": "goods:rubber_gloves",
+   "source": "goods",
+   "type": "rubber_gloves",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Luvas de borracha"
+  },
+  {
+   "id": "goods:fabric_softener",
+   "source": "goods",
+   "type": "fabric_softener",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Amaciante"
+  },
+  {
+   "id": "goods:clothespins",
+   "source": "goods",
+   "type": "clothespins",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Prendedores de roupa"
+  },
+  {
+   "id": "goods:hammer",
+   "source": "goods",
+   "type": "hammer",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Martelo"
+  },
+  {
+   "id": "goods:screwdriver",
+   "source": "goods",
+   "type": "screwdriver",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Chave de fenda"
+  },
+  {
+   "id": "goods:pliers",
+   "source": "goods",
+   "type": "pliers",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Alicate"
+  },
+  {
+   "id": "goods:electrical_tape",
+   "source": "goods",
+   "type": "electrical_tape",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Fita isolante"
+  },
+  {
+   "id": "goods:screws",
+   "source": "goods",
+   "type": "screws",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Parafusos (caixa de 50)"
+  },
+  {
+   "id": "goods:handsaw",
+   "source": "goods",
+   "type": "handsaw",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Serrote"
+  },
+  {
+   "id": "goods:paint_can",
+   "source": "goods",
+   "type": "paint_can",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Lata de tinta"
+  },
+  {
+   "id": "goods:rope",
+   "source": "goods",
+   "type": "rope",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Corda (15 m)"
+  },
+  {
+   "id": "goods:nails",
+   "source": "goods",
+   "type": "nails",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Pregos (caixa de 100)"
+  },
+  {
+   "id": "goods:letter",
+   "source": "goods",
+   "type": "letter",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Carta"
+  },
+  {
+   "id": "goods:bill",
+   "source": "goods",
+   "type": "bill",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Conta de luz"
+  },
+  {
+   "id": "goods:flyer",
+   "source": "goods",
+   "type": "flyer",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Panfleto"
+  },
+  {
+   "id": "goods:full_trash_bag",
+   "source": "goods",
+   "type": "full_trash_bag",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Saco de lixo cheio"
+  },
+  {
+   "id": "goods:food_packaging",
+   "source": "goods",
+   "type": "food_packaging",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Embalagem de comida"
+  },
+  {
+   "id": "goods:empty_can",
+   "source": "goods",
+   "type": "empty_can",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Lata vazia"
+  },
+  {
+   "id": "goods:crumpled_paper",
+   "source": "goods",
+   "type": "crumpled_paper",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Papel amassado"
+  },
+  {
+   "id": "goods:wine_glass",
+   "source": "goods",
+   "type": "wine_glass",
+   "path": "goods",
+   "inRoom": true,
+   "name": "Taça de vinho"
+  },
+  {
+   "id": "furniture:car@other-domain",
+   "source": "furniture",
+   "type": "car",
+   "path": "other-domain",
+   "inRoom": false,
+   "name": "Carro",
+   "category": "car"
+  },
+  {
+   "id": "furniture:car_small@other-domain",
+   "source": "furniture",
+   "type": "car_small",
+   "path": "other-domain",
+   "inRoom": false,
+   "name": "Carro pequeno",
+   "category": "car"
+  },
+  {
+   "id": "furniture:motorcycle@other-domain",
+   "source": "furniture",
+   "type": "motorcycle",
+   "path": "other-domain",
+   "inRoom": false,
+   "name": "Moto",
+   "category": "motorcycle"
+  },
+  {
+   "id": "furniture:stairs@without-piece",
+   "source": "furniture",
+   "type": "stairs",
+   "path": "without-piece",
+   "inRoom": false,
+   "name": "Escada",
+   "category": "stairs"
+  },
+  {
+   "id": "furniture:bbq_grill@without-piece",
+   "source": "furniture",
+   "type": "bbq_grill",
+   "path": "without-piece",
+   "inRoom": false,
+   "name": "Churrasqueira com grelha",
+   "category": "bbq_grill"
+  },
+  {
+   "id": "furniture:outbuilding@other-domain",
+   "source": "furniture",
+   "type": "outbuilding",
+   "path": "other-domain",
+   "inRoom": false,
+   "name": "Edícula",
+   "category": "outbuilding"
+  },
+  {
+   "id": "furniture:bicycle@other-domain",
+   "source": "furniture",
+   "type": "bicycle",
+   "path": "other-domain",
+   "inRoom": false,
+   "name": "Bicicleta",
+   "category": "bicycle"
+  }
+ ]
+}
