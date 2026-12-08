@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 import type { GunshotSpace } from './audio/gunshot'
 import { FIRST_PERSON_LAYER } from '@adatechnology/game-contracts'
-import type { EffectSink, HandPose, HandSeat, HandTargets, HoldFrame, HostEvent, HostTool, MuzzlePose, ToolHand, Vec3 } from '@adatechnology/game-contracts'
+import type { BlowPhases, EffectSink, HandPose, HandSeat, HandTargets, HoldFrame, HostEvent, HostTool, MuzzlePose, ToolHand, Vec3 } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
 import type { LightBudget, RenderPools } from '@adatechnology/game-render-three'
 import { createRng, meleeGripOf, muzzleEnergy } from '@adatechnology/game-weapons'
@@ -222,7 +222,8 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   let kick = 0
   // the motion the tool is making (a shovel's shovelful), and how far through it
   // `roll`: the turn about the tool's length that has a blade's edge lead the blow (`edgeLeadRoll`), taken in as the blow leaves the rest (`blowWeight`)
-  let motion: { readonly clip: ToolMotion; elapsed: number; readonly duration: number; readonly roll: number } | null = null
+  // `phases`: the body clip's strike, impact and recover seconds the host sent with the blow (`HostEvent` `motion`), null for a motion without a body clip (a shovelful)
+  let motion: { readonly clip: ToolMotion; elapsed: number; readonly duration: number; readonly roll: number; readonly phases: BlowPhases | null } | null = null
   /**
    * Puts the tool where its motion has it now, from where it is held: the offset in `frame` (the view in first person; the body's own yaw frame in third,
    * so down is down whatever the camera looks at), the turn about the grip.
@@ -740,7 +741,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         const written = TOOL_MOTIONS.get(event.weapon)?.get(event.motion)
         // a left hand makes the mirror image of the motion written for the right
         const clip = written && side === 'L' ? mirrorToolMotion(written) : written
-        if (clip && event.duration > 0) motion = { clip, elapsed: 0, duration: event.duration, roll: edgeRollOf(clip) }
+        if (clip && event.duration > 0) motion = { clip, elapsed: 0, duration: event.duration, roll: edgeRollOf(clip), phases: event.phases ?? null }
       }
       if (event.type === 'shot') onShot(weapon)
       else if (event.type === 'empty') audio?.click()

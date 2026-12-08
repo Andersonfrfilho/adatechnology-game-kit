@@ -1,7 +1,7 @@
-import { ATTACK_CLIPS } from '@adatechnology/game-characters-people'
+import { ATTACK_CLIPS, phasesOfClip } from '@adatechnology/game-characters-people'
 import { mirrorPoseClip } from '@adatechnology/game-characters'
 import type { PoseClip } from '@adatechnology/game-characters'
-import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
+import type { BlowPhases, HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import type { ReachView } from './arm-reach'
 import type { Outfit } from './outfit'
@@ -38,6 +38,8 @@ export type RoomAvatarLike = {
   grasp(side: 'R' | 'L', held: THREE_NS.Object3D | null): void
   /** Plays a strike on the body (the only source of it, in both views) and answers the seconds to its impact (`RoomAvatar.strike`). */
   strike(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): number | null
+  /** The strike, impact and recover seconds of a strike clip `strike` plays, from its own events (`RoomAvatar.strikePhases`); null for an unknown clip or one without them. */
+  strikePhases(clipId: string): BlowPhases | null
   /** The foot the walk put down since the last call (`RoomAvatar.footfall`), or null. */
   footfall(): 'left' | 'right' | null
   /** The avatar it wraps. */
@@ -188,6 +190,10 @@ export const toRoomAvatar = (avatar: PlayerAvatar, options: ToRoomAvatarOptions 
       guardLeft = punch ? guardHold : 0
       guarding = false
       return impactOf(clip)
+    },
+    strikePhases: (clipId) => {
+      const clip = strikes.get(clipId)
+      return clip ? phasesOfClip(clip) : null
     },
   }
 }

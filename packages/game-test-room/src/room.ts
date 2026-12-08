@@ -2318,7 +2318,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     const familyBlow = side || options.strikeClips?.[id] ? undefined : meleeBlows.next(id, simTime)
     // a tool with motions of its own (a shovel's swing) moves through it while the body swings
     if (!side && digsWith(arsenal.weapons.get(id))) emitHost({ type: 'motion', weapon: id, motion: 'swing', duration: SHOVEL.swingSeconds })
-    else if (familyBlow) emitHost({ type: 'motion', weapon: id, motion: familyBlow.motion, duration: familyBlow.seconds })
+    else if (familyBlow) emitHost({ type: 'motion', weapon: id, motion: familyBlow.motion, duration: familyBlow.seconds, phases: avatar?.strikePhases?.(familyBlow.clip) ?? undefined })
     const stepIndex = comboOn && combo?.tools.includes(id) && combo.steps.length > 0 ? (simTime - comboAt > combo.reset ? 0 : comboNext) : null
     const step = stepIndex === null ? undefined : combo!.steps[stepIndex]
     const clip = step ? step.clip : (familyBlow?.clip ?? strikeClips[id])

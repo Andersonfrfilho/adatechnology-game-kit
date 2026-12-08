@@ -282,6 +282,9 @@ export interface ModuleArea {
  * left; absent is the right, the hand of a tool held alone. A `tool` event with `hand: 'L'` puts the left hand's tool in it, and one with an empty `weapon` lets the left hand go. Hosts emit what they support; modules ignore what they do not need. The
  * names are of a tool's cycle, not of a firearm: a nail gun, a chainsaw or a hose has modes, faults and a safety too.
  */
+/** Seconds from the start of a blow at which its strike starts, its impact lands and its recovery begins: the events of the body clip it plays (`clipPhases` of game-characters-people). */
+export type BlowPhases = { readonly strike: number; readonly impact: number; readonly recover: number }
+
 export type HostEvent =
   /** The tool is put in hand; `duration` is the seconds the rule takes to ready it (absent: no draw time). */
   | { type: 'tool'; weapon: string; duration?: number; hand?: ToolHand }
@@ -317,9 +320,9 @@ export type HostEvent =
   | { type: 'cycle'; weapon: string; phase: 'start' | 'end'; duration?: number; hand?: ToolHand }
   /**
    * The tool in hand makes one of its motions (a shovel's `dig` or `swing`, an axe's chop): the module that draws it moves it through it for `duration`
-   * seconds, the hands on it following, in the first-person view and on the body alike.
+   * seconds, the hands on it following, in the first-person view and on the body alike. A blow played with a body clip carries that clip's `phases`, so the tool strikes on the body's beat.
    */
-  | { type: 'motion'; weapon: string; motion: string; duration: number; hand?: ToolHand }
+  | { type: 'motion'; weapon: string; motion: string; duration: number; hand?: ToolHand; phases?: BlowPhases }
   /** A step of a longer phase (a reload's magazine out, magazine in, charge), at the moment the rule reaches it. */
   | { type: 'stage'; weapon: string; stage: string; hand?: ToolHand }
   /** One more round went into the tool while it loads round by round. */

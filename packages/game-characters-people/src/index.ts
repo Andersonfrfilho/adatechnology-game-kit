@@ -18,6 +18,8 @@ import ptBR from './locales/pt-BR.json'
 import type { Accessory, AgePreset, AppearancePools, LocaleId, NamePools, PeopleLocale, Profession, SheetRuleset } from './types'
 
 export type * from './types'
+export { clipPhases, phasesOfClip } from './clip-phases'
+export type { ClipPhases } from './clip-phases'
 
 export const PROFESSIONS = professionsData as unknown as readonly Profession[]
 export const AGE_PRESETS = agesData as unknown as readonly AgePreset[]
