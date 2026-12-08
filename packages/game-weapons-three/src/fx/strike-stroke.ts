@@ -30,6 +30,11 @@ export interface StrikeAim {
   readonly gripLocal: V3
   /** How the tool's frame (x along it toward what strikes, z its edge) sits in the model (default: the model's own axes); the poses are the model's. */
   readonly toolBasis?: THREE_NS.Quaternion
+  /**
+   * The turn (world) the working arm gives the tool at the impact beyond the stroke's own: what its wrist and forearm make of the asked orientation (the body's trial). The tool
+   * takes it about the striking point, which stays on `point`, and the swing's axis is then laid so the turned edge leads: across the radius and the edge.
+   */
+  readonly armTurn?: THREE_NS.Quaternion
 }
 
 /** A tool pose: where its working grip is and how the model is turned, in the world. */
@@ -103,6 +108,13 @@ export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
       v.up.crossVectors(v.across, v.along)
       frame.toolAtImpact.setFromRotationMatrix(basis.makeBasis(v.along, v.up, v.across))
       if (aim.toolBasis) frame.toolAtImpact.multiply(turn.copy(aim.toolBasis).invert())
+      if (aim.armTurn) {
+        frame.toolAtImpact.premultiply(aim.armTurn)
+        // the edge as the arm gives it, square to the radius: the swing about radius × edge moves the striking part along it
+        v.across.applyQuaternion(aim.armTurn)
+        v.up.crossVectors(v.across, v.radial)
+        if (aim.path === 'arc' && v.up.lengthSq() > 1e-8) frame.axis.copy(v.up).normalize()
+      }
       v.lever.copy(aim.strikeLocal).sub(aim.gripLocal).applyQuaternion(frame.toolAtImpact)
       frame.gripAtImpact.copy(aim.point).sub(v.lever)
     },

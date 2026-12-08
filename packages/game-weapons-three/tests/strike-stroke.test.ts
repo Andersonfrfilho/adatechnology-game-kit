@@ -96,6 +96,21 @@ describe('the stroke of a blow', () => {
     }
   })
 
+  it('takes the turn the arm gives at the impact about the striking point, and swings so the turned edge leads', () => {
+    const stroke = createStrikeStroke(THREE)
+    const armTurn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0.3, 0.8, -0.5).normalize(), 0.7)
+    stroke.aimAt(aimOf({ wristLag: 1.2, armTurn }))
+    const impact = stroke.at(0, poseOut())
+    expect(headOf(impact).distanceTo(POINT), 'the striking part stays on the point').toBeLessThan(1e-6)
+    const plain = createStrikeStroke(THREE)
+    plain.aimAt(aimOf({ wristLag: 1.2 }))
+    expect(impact.quaternion.angleTo(plain.at(0, poseOut()).quaternion.clone().premultiply(armTurn)), 'turned as the arm gives').toBeLessThan(1e-6)
+    const edge = new THREE.Vector3(0, 0, 1).applyQuaternion(impact.quaternion)
+    const radial = POINT.clone().sub(PIVOT).normalize()
+    const velocity = headOf(stroke.at(-1e-4, poseOut())).sub(headOf(stroke.at(1e-4, poseOut()))).normalize()
+    expect(velocity.dot(edge), 'the edge leads as far as it stands across the radius').toBeCloseTo(Math.sqrt(1 - edge.dot(radial) ** 2), 3)
+  })
+
   it('a thrust drives the striking part straight along the aim', () => {
     const stroke = createStrikeStroke(THREE)
     stroke.aimAt(aimOf({ path: 'thrust', windUp: 0.15, follow: 0.03 }))
