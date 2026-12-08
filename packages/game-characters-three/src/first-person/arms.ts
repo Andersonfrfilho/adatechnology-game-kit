@@ -12,8 +12,9 @@ import { createFingerWrap } from '../player/finger-wrap'
 import { fitGlove } from '../player/outfit-fit'
 import { HAND_WRIST, createHandMesh } from './hand'
 import type { HandMesh } from './hand'
-import { ARM_JOINT_LIMITS, limitHandToForearm, wristAllowedForearm, wristAnglesOf, wristReachOf } from '../joint-limits'
-import { createTwoBone, solveTwoBone } from './ik'
+import { ARM_JOINT_LIMITS, limitHandToForearm, wristAllowedForearm, wristAnglesInto, wristAnglesOf, wristReachOf } from '../joint-limits'
+import { ARM_REACH } from '../player/arm-reach'
+import { createTwoBone, solveTwoBone, TWO_BONE_EPS } from './ik'
 import type {
   FirstPersonArms,
   FirstPersonArmsOptions,
@@ -452,6 +453,50 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     shoulder.sub(elbowAt).setLength(rig.upper).add(elbowAt)
     return true
   }
+  const swivel = { pole: new THREE.Vector3(), base: new THREE.Vector3(), axis: new THREE.Vector3(), angles: { flexion: 0, deviation: 0 } }
+  const swivelWrist: { forearm: THREE_NS.Vector3; hand: THREE_NS.Quaternion; side: 'R' | 'L' } = { forearm: forearmLine, hand: new THREE.Quaternion(), side: 'R' }
+  /** How far outside the wrist's range the hand of `pose` is with the elbow turned `turn` about the shoulder-to-wrist line (0 inside), plus the turn's cost: `bone` is left so. */
+  const swivelError = (turn: number): number => {
+    swivel.pole.copy(swivel.base).applyAxisAngle(swivel.axis, turn)
+    solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, swivel.pole, bone)
+    forearmLine.subVectors(bone.end, bone.joint)
+    const reach = wristReachOf(wristAnglesInto(THREE, swivelWrist, swivel.angles))
+    return Math.max(0, reach - 1) + ARM_REACH.swivelCost * Math.abs(turn)
+  }
+  /**
+   * In a blow the elbow goes round the line from the shoulder to the wrist to where the wrist keeps the hand's turn, as the body's arm does (`ArmReach`, the same search and range):
+   * with its pole fixed the hand was turned back into the wrist's range and the palm landed up to 14 mm off a grip the arm reaches (arm-shell.test.ts, R2). Searched afresh
+   * each time (no swivel kept from the last frame), so a trial is the drawing.
+   */
+  const swivelForWrist = (arm: Arm, pose: Pose): void => {
+    swivel.base.copy(poleOf(arm.sign))
+    swivel.axis.subVectors(wristAt, shoulder).normalize()
+    swivelWrist.hand.copy(pose.q)
+    swivelWrist.side = arm.side
+    let best = 0
+    let bestError = swivelError(best)
+    // the whole range at the first step, then halving about the best: a search down from the pole's side alone stopped in a hollow 1.7 mm off
+    for (let turn = -ARM_REACH.elbowSwivel; turn <= ARM_REACH.elbowSwivel; turn += ARM_REACH.swivelStep) {
+      const error = swivelError(turn)
+      if (error < bestError - 1e-9) {
+        bestError = error
+        best = turn
+      }
+    }
+    for (let step = ARM_REACH.swivelStep / 2; step >= ARM_REACH.swivelStepMin; step /= 2) {
+      const from = best
+      for (let sign = -1; sign <= 1; sign += 2) {
+        const turn = from + sign * step
+        if (Math.abs(turn) > ARM_REACH.elbowSwivel) continue
+        const error = swivelError(turn)
+        if (error < bestError - 1e-9) {
+          bestError = error
+          best = turn
+        }
+      }
+    }
+    swivelError(best)
+  }
   /**
    * Solves the arm for a hand pose (camera space): `shoulder`, `elbowAt` and `bone` are left as the arm will be drawn, and `out` the hand where it lands (short of `pose` out of reach,
    * turned back into the wrist's range). Draws nothing: `drawArm` draws what this solves, `trial` only reads it.
@@ -471,7 +516,8 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
       // hands, with the elbow still bent by `reachBend`
       const excess = shoulder.distanceTo(wristAt) - reachOf(arm.sign)
       if (excess > 0 && rig.reachShift > 0 && !striking) shoulder.addScaledVector(towards.subVectors(wristAt, shoulder).normalize(), Math.min(excess, rig.reachShift))
-      solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, poleOf(arm.sign), bone)
+      if (striking) swivelForWrist(arm, pose)
+      else solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, poleOf(arm.sign), bone)
       elbowAt.copy(bone.joint)
     }
     // the forearm comes to the hand from where the wrist lets it (the hand's own line, bent at most as far as a wrist bends), the elbow a forearm's length behind the wrist and the
@@ -492,6 +538,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
   let strikeBody: FirstPersonArmsState['body']
   // what `trial` asks and finds, written in place
   const trialAsked = newPose(THREE)
+  const shells = { R: { near: 0, far: 0 }, L: { near: 0, far: 0 } }
   const trialLanded = newPose(THREE)
   const trialAt = new THREE.Vector3()
   const trialTurn = new THREE.Quaternion()
@@ -735,6 +782,13 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     on(_type, listener) {
       listeners.add(listener)
       return () => void listeners.delete(listener)
+    },
+    shell(side) {
+      // the two bones fold to their difference and stretch to their sum (`solveTwoBone`), the palm a wrist's length further along the fingers
+      const out = shells[side]
+      out.near = Math.abs(rig.upper - rig.fore) + TWO_BONE_EPS + rig.wrist
+      out.far = rig.upper + rig.fore - TWO_BONE_EPS + rig.wrist
+      return out
     },
     joints(side) {
       const { shoulder, elbow, wrist } = arms[side].joints

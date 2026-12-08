@@ -14,7 +14,7 @@ import {
 } from '@adatechnology/game-characters'
 import type { GaitProfile, PoseClip, PoseClipEvent, PoseClipRegistry } from '@adatechnology/game-characters'
 import { PLUNGE_STROKE_SECONDS } from '@adatechnology/game-contracts'
-import type { BlowPhases, HandPose, HandStrike, HandTargets, StrikeCommitShares, Vec3 } from '@adatechnology/game-contracts'
+import type { ArmShell, BlowPhases, HandPose, HandStrike, HandTargets, StrikeCommitShares, Vec3 } from '@adatechnology/game-contracts'
 import { phasesOfClip } from '@adatechnology/game-characters-people'
 
 import preset from '../presets/player-avatar.json'
@@ -282,6 +282,8 @@ export type PlayerAvatar = {
   shoulder(side: 'R' | 'L'): THREE_NS.Object3D
   /** The chest the shoulders hang from (the bone a blow's commit turns and leans): a blow's hands ride its frame (`HoldFrame.chest`). */
   chest(): THREE_NS.Object3D
+  /** Where that arm delivers the palm in a blow, about its shoulder in the chest's frame (`ArmShell`, `ArmReach.shell`): the same object per side, written in place. */
+  armShell(side: 'R' | 'L'): ArmShell
   /** That arm's length from the shoulder joint to the middle of the palm, stretched, metres of the world: a shorter body (or arm) reaches less far. */
   armLength(side: 'R' | 'L'): number
   /** How near and how far from its shoulder joint that arm delivers the palm (`ArmReach.envelope`): exactly where `reach` stops the hand. */
@@ -389,6 +391,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   // arms[0] is at +x (the puppet's left), arms[1] at -x: the weapon hand of the game (`playerHand`: shoulder at -x)
   const armOf = { R: rig.arms[1]!, L: rig.arms[0]! }
   const trialJoint = new THREE.Vector3()
+  const shells = { R: { joint: [0, 0, 0] as [number, number, number], near: 0, far: 0 }, L: { joint: [0, 0, 0] as [number, number, number], near: 0, far: 0 } }
   const trialChest = { at: new THREE.Vector3(), turn: new THREE.Quaternion() }
   const atTrial: CommitWeights = { turn: 0, step: 0 }
   for (const side of ['R', 'L'] as const) {
@@ -1236,6 +1239,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     outfit,
     shoulder: (side) => armOf[side].g as unknown as THREE_NS.Object3D,
     chest: () => rig.upper as unknown as THREE_NS.Object3D,
+    armShell: (side) => armReach.shell(side, shells[side]),
     reached: (side) => (asked[side] ? armReach.handPose(side) : null),
     armLength: (side) => armReach.length(side),
     reachEnvelope(side, query) {

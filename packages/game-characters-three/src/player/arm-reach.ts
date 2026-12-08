@@ -112,6 +112,11 @@ export type ArmReach = {
    * asked for nearer than `far` lands and one past it stops short.
    */
   envelope(side: Side, query?: ReachEnvelopeQuery): ReachEnvelope
+  /**
+   * The arm's shell in a blow (`ArmShell`, specs/golpe-na-mira-design.md §2.4 rev. 3): the shoulder joint in the chest's frame (position and turn, no scale), `near` the palm with the
+   * elbow folded all the way, `far` where `apply` stops it (`envelope` with `strike`). Written in place.
+   */
+  shell(side: Side, out: { joint: [number, number, number]; near: number; far: number }): { joint: [number, number, number]; near: number; far: number }
 }
 
 /** What the reach is asked with: a view (`ReachView`: its bend holds), the arm supporting (its own bend), a blow (`HandTargets.strike`: no view bend). */
@@ -229,8 +234,13 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     upper.updateMatrixWorld(true)
   }
 
-  /** Slides the shoulder blade toward a hand still out of reach. */
-  const protract = (arm: ReachArm, limit: number): void => {
+  /**
+   * Slides the shoulder blade toward a hand still out of reach, from where the pose has it: a reach that takes a second pass (the wrist turned back into its range) slid it again from
+   * where the first left it, and a hand 5 cm past the arm's `far` landed (specs/golpe-na-mira-design.md R2, arm-shell.test.ts).
+   */
+  const protract = (side: Side, arm: ReachArm, limit: number): void => {
+    arm.g.position.copy(saved.arms[side].position)
+    arm.g.updateMatrixWorld(true)
     const excess = arm.g.getWorldPosition(v.shoulder).distanceTo(v.wrist) - limit
     if (excess <= 0) return
     const parent = arm.g.parent!
@@ -313,7 +323,7 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     const arm = arms[side]
     const { upper: up, fore, palm } = lengthsOf(arm)
     wristOf(side, pose, palm)
-    protract(arm, limitOf(side, up, fore))
+    protract(side, arm, limitOf(side, up, fore))
     arm.g.getWorldPosition(v.shoulder)
     // the elbow points down and out of the body, whichever way the body faces
     upper.getWorldQuaternion(q.body)
@@ -634,6 +644,19 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
       envelopeOut.near = least
       envelopeOut.far = cap + ARM_REACH.protraction + palm
       return envelopeOut
+    },
+    shell(side, out) {
+      const { near, far } = armReach.envelope(side, { strike: true })
+      const palm = lengthsOf(arms[side]).palm
+      upper.getWorldPosition(v.a)
+      upper.getWorldQuaternion(q.local).invert()
+      arms[side].g.getWorldPosition(v.b).sub(v.a).applyQuaternion(q.local)
+      out.joint[0] = v.b.x
+      out.joint[1] = v.b.y
+      out.joint[2] = v.b.z
+      out.near = near + palm
+      out.far = far
+      return out
     },
     length(side) {
       // asked every frame by the host's hold frame: the same sum as `lengthsOf`, with no object made

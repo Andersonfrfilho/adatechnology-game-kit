@@ -26,6 +26,16 @@ export interface HandPose {
   quaternion: [number, number, number, number]
 }
 
+/**
+ * Where an arm delivers the middle of the palm in a blow (specs/golpe-na-mira-design.md §2.4 rev. 3): a grip is reachable iff its distance from `joint` is within `[near, far]`,
+ * metres of the world, whatever the hand's turn. `joint` is the shoulder joint in the chest's frame (`HoldFrame.chest`, position and turn only), so the shell rides the trunk.
+ */
+export interface ArmShell {
+  readonly joint: Vec3
+  readonly near: number
+  readonly far: number
+}
+
 /** Where a body holds a tool (`ModuleHost.holdFrame`): the pocket of a shoulder turned to the aim, and how far that arm reaches. */
 export interface HoldFrame extends HandPose {
   /** The length of that arm from the shoulder joint to the middle of the palm, stretched (metres of the world). Absent, a grown body's. */
@@ -42,6 +52,8 @@ export interface HoldFrame extends HandPose {
    * turn carries them and the arms' reach, fixed in it, bounds them. Absent, a body that does not say.
    */
   readonly chest?: HandPose
+  /** Where this arm delivers the palm in a blow, about its shoulder in `chest`'s frame (`ArmShell`): in the first person, the body's and the view's arms' together. Absent, a body that does not say. */
+  readonly shell?: ArmShell
 }
 
 /**

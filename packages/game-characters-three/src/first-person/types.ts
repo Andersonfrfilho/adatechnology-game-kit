@@ -140,6 +140,11 @@ export type FirstPersonArms = {
   grasp(side: 'R' | 'L', held: THREE_NS.Object3D | null): void
   /** Where the arm is drawn, in the camera's space: the shoulder, the elbow and the wrist (for tests of the way an arm reaches a hand). */
   joints(side: 'R' | 'L'): { shoulder: THREE_NS.Vector3; elbow: THREE_NS.Vector3; wrist: THREE_NS.Vector3 }
+  /**
+   * How near and how far from its shoulder this arm delivers the middle of the palm in a blow, metres (`ArmShell`): in a blow the shoulder is the body's (`FirstPersonArmsState.body`),
+   * so the host intersects this with the body's shell about the same joint. The same object per side, written in place.
+   */
+  shell(side: 'R' | 'L'): { near: number; far: number }
   /** The foam bubbles drawn now on the arms' hands and forearm (`FirstPersonArmsState.foam`). */
   foam(): Readonly<Record<BodyFoamSurface, number>>
   /** How full the water drawn now in the arms' cupped hands is, 0..1 (`HandTargets.water` of the targets they follow). */

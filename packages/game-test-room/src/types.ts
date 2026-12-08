@@ -235,6 +235,8 @@ export interface RoomFirstPersonArms {
    * (`ModuleHost.trialReach(targets, 'drawn')` in the first person).
    */
   trial?(targets: HandTargets, camera: THREE_NS.Object3D): Readonly<Record<'R' | 'L', HandPose>>
+  /** How near and how far from its shoulder (the body's, in a blow) this arm delivers the palm (`FirstPersonArms.shell`): the room intersects it with the body's (`HoldFrame.shell`). */
+  shell?(side: 'R' | 'L'): { readonly near: number; readonly far: number }
   /** Plays a strike of the arms in the view (a punch, a shove, a kick's foot: `createFirstPersonArms` with `clips`), the same id the body plays; false when it has none of that id. */
   play?(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): boolean
   /** Where a hand is drawn now, in the space of `root` (the `HandPose` frame): a strike's clip may have it off the tool, and the room seats the tool in it (`HandSeat`). */

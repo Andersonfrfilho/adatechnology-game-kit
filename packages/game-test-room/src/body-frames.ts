@@ -16,7 +16,9 @@ const AIM_REACH = 200
 export type BodyFramesDeps = {
   readonly THREE: typeof THREE_NS
   readonly camera: THREE_NS.Object3D
-  readonly avatar: () => Pick<RoomAvatar, 'shoulder' | 'chest' | 'armLength' | 'eye' | 'reachEnvelope'> | null
+  readonly avatar: () => Pick<RoomAvatar, 'shoulder' | 'chest' | 'armShell' | 'armLength' | 'eye' | 'reachEnvelope'> | null
+  /** The first-person arms' shell of a side while they are drawn (`RoomFirstPersonArms.shell`), null in the third person. */
+  readonly firstShell?: (side: ToolHand) => { readonly near: number; readonly far: number } | null
   /** The view's turn: yaw and pitch, radians. */
   readonly view: () => { readonly yaw: number; readonly pitch: number }
   /** The third-person view is on with a body in it. */
@@ -32,7 +34,7 @@ export type BodyFramesDeps = {
 /** A blow is reached with the room's view, which gives way to the blow (no view bend: `HandTargets.strike`). */
 const STRIKE_QUERY = { view: true, strike: true } as const
 
-export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thirdRay, ray, now }: BodyFramesDeps) {
+export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thirdRay, ray, now, firstShell }: BodyFramesDeps) {
   const pocketAt = new THREE.Vector3()
   // the crosshair's point is asked by each tool in the hands every frame: one ray per frame and per look
   const eyeAt = new THREE.Vector3()
@@ -64,7 +66,10 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
       const strike = body?.reachEnvelope?.(hand, STRIKE_QUERY)
       const chestBone = body?.chest?.()
       const chest = chestBone ? { position: chestBone.getWorldPosition(pocketAt).toArray() as Vec3, quaternion: chestBone.getWorldQuaternion(chestTurn).toArray() as [number, number, number, number] } : null
-      const frame = { position, quaternion, joint, ...(body?.armLength ? { reach: body.armLength(hand) } : {}), ...(chest ? { chest } : {}) }
+      const bodyShell = body?.armShell?.(hand)
+      const first = firstShell?.(hand)
+      const shell = bodyShell ? { joint: [...bodyShell.joint] as Vec3, near: Math.max(bodyShell.near, first?.near ?? 0), far: Math.min(bodyShell.far, first?.far ?? Infinity) } : null
+      const frame = { position, quaternion, joint, ...(body?.armLength ? { reach: body.armLength(hand) } : {}), ...(chest ? { chest } : {}), ...(shell ? { shell } : {}) }
       return strike ? { ...frame, strike: { near: strike.near, far: strike.far, ...(strike.step !== undefined ? { step: strike.step } : {}) } } : frame
     },
     /** Where the crosshair's ray meets the world (`ModuleHost.aimTarget`), or the point `AIM_REACH` along it. */

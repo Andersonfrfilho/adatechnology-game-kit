@@ -4,7 +4,7 @@
  */
 import type * as THREE_NS from 'three'
 import type { Vec3 } from '@adatechnology/game-destruction'
-import type { BlowPhases, BodyFoamAmounts, HandPose, HandTargets, ReachTrial } from '@adatechnology/game-contracts'
+import type { ArmShell, BlowPhases, BodyFoamAmounts, HandPose, HandTargets, ReachTrial } from '@adatechnology/game-contracts'
 import { meleeStrikeClips } from '@adatechnology/game-weapons'
 
 export interface RoomAvatarItemUse {
@@ -89,6 +89,8 @@ export interface RoomAvatar {
   shoulder?(side: 'R' | 'L'): THREE_NS.Object3D
   /** The chest the shoulders hang from: the room lends it with `holdFrame` (`HoldFrame.chest`), the frame a blow's hands ride. */
   chest?(): THREE_NS.Object3D
+  /** Where that arm delivers the palm in a blow, about its shoulder in the chest's frame (`ArmShell`): the room lends it with `holdFrame` (`HoldFrame.shell`). */
+  armShell?(side: 'R' | 'L'): ArmShell
   /** That arm's length from the shoulder joint to the middle of the palm, stretched (world metres): the room lends it with `holdFrame` so a tool is held where this body's hand gets to. */
   armLength?(side: 'R' | 'L'): number
   /** How near and how far from the shoulder joint that arm delivers the palm in a blow (`HoldFrame.strike`): exactly where its reach stops the hand. */
