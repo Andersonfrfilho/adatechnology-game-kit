@@ -22,6 +22,11 @@ export type Quality = 'high' | 'game'
  */
 export interface HouseholdApi extends PropsApi {
   part(id: string, pivot: Vec3, ry: number, draw: () => void): void
+  /**
+   * The part `part` is enclosed (a brick inside a solid pier): its meshes are drawn hidden, with `userData.revealedBy` naming the parts round it, and the destruction
+   * renderer shows them once one of those leaves or breaks.
+   */
+  hidden?(part: string, revealedBy: readonly string[]): void
 }
 
 /** Anything that can create a canvas (the global `document`, or a fake in tests). */

@@ -142,6 +142,7 @@ export function createMeshApi(THREE: ThreeLib, options: MeshApiOptions = {}): Me
     if (first !== k) materialAlias[k] = first
   }
 
+  const hiddenParts = new Map<string, readonly string[]>()
   const lightsOut: ThreeNS.Light[] = []
   const sourcesOut: SourceHandle[] = []
 
@@ -185,7 +186,7 @@ export function createMeshApi(THREE: ThreeLib, options: MeshApiOptions = {}): Me
   }
 
   return {
-    api: recorder.api,
+    api: { ...recorder.api, hidden: (part, revealedBy) => void hiddenParts.set(part, [...revealedBy]) },
     materials,
     finish(spec, finishOptions) {
       const materialFor = finishOptions?.materialFor ?? options.materialFor
@@ -216,6 +217,8 @@ export function createMeshApi(THREE: ThreeLib, options: MeshApiOptions = {}): Me
         g.updateMatrix()
         const drawn = of(part.id)
         build(drawn.batches, drawn.points, part.id, g, materialFor)
+        const revealedBy = hiddenParts.get(part.id)
+        if (revealedBy) hide(g, revealedBy)
         rememberRest(g)
         group.add(g)
         parts[part.id] = g
@@ -224,6 +227,15 @@ export function createMeshApi(THREE: ThreeLib, options: MeshApiOptions = {}): Me
       if (spec) tagDestruction(group, parts, spec)
       return { group, parts, lights: lightsOut, sources: sourcesOut }
     },
+  }
+}
+
+/** Draws the meshes of an enclosed part hidden, naming the parts whose leaving shows them (`HouseholdApi.hidden`). */
+function hide(group: ThreeNS.Group, revealedBy: readonly string[]): void {
+  for (const child of group.children) {
+    if (!(child as ThreeNS.Mesh).isMesh) continue
+    child.visible = false
+    child.userData.revealedBy = revealedBy
   }
 }
 

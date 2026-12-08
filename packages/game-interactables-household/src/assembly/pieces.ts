@@ -23,6 +23,8 @@ export interface BodyPiece extends PieceBase {
   mover: false
   /** A fitting's piece (`HouseholdApi.fitting`): it hangs from the pieces it touches and holds none of them up. */
   fitting?: true
+  /** Drawn enclosed: the pieces round it, any of which leaving shows it (`HouseholdApi.hidden`). Its mass, solids and joints are those of any piece. */
+  revealedBy?: string[]
 }
 
 /** A movable part of the spec (door, drawer, lid, knob), a piece of its own. */
