@@ -116,52 +116,53 @@ The decision is published: new `ModuleHost.setStrikeSource(source)` (same patter
 rays `eye → point` with max distance `distance + contact tolerance` instead of `u.reach` (C3, drawn = hit). A tool with no source (shovel, guns,
 bare hands, hosts without the module) keeps today's `u.reach`.
 
-### 2.4 How the stroke path is built — `StrikeFrame` + rigid swing
-New `game-weapons-three/src/fx/strike-stroke.ts` (replaces wip `carryOntoAim`/`strikeOnCarried`/`swingIn`/`gripInReachInto`; reuses wip `fx/strike-point.ts`).
+### 2.4 (rev. 3) How the stroke is built — the hands' path in the chest's frame, the tool from the wrist
 
-**Measured once at equip** (already in wip, keep): `strikePointOf(model, part)` (edge: middle of the far quarter on the `bladeEdge` side;
-head: middle of the far quarter; point: far tip), the working and support grip points (`Hold` anchors), the edge normal in model space (+z with
-`bladeEdge`, the `edge` of `WeaponItemModel`).
+Replaces the rigid arc about a world pivot (rev. 1–2). Why the old construction cannot be held (§10.1): it moves the working grip on a circle of the impact radius about the shoulders' midpoint (`strike-stroke.ts:121-131`, `grip = pivot + Rot(θ − λ)·(gripAtImpact − pivot)`), a circle no body constraint bounds, and only the impact is ever asked of the body (`strike-blow.ts:166-197`, `stroke.at(0, …)`).
 
-**Frame at decision** (frozen at strike start; provisional during windup):
-- `pivot` = the live shoulder joint of the working arm (`holdFrame().joint`) for `pivot: 'shoulder'`, the midpoint of both joints for `'shoulders'`.
-- `P = ray.origin + distance·ray.direction`; `r̂ = (P − pivot)/|P − pivot|`, `R = |P − pivot|`.
-- `ĉ` = the sweep direction at impact: the attack's `stroke.sweep` (`{right, up}` in the striker's view, today's `MOTION_SWEEPS` in
-  `melee-families.ts`) turned into world with the body's yaw and the aim's pitch, made ⟂ `r̂`. Mirrored for a left hand (right → −right).
-- `n̂ = r̂ × ĉ` (swing axis).
-- Tool orientation at impact `Q_imp`: model length axis (+x) → `r̂` turned by the tilt `α` about `n̂` (2.7, 0 by default); model edge axis (+z) → `ĉ`;
-  `y = z × x`. For `with: 'point'` (thrust) the length axis → `ray.direction` and the edge axis → world up made ⟂.
+**Model.** In a swing with one or two hands, the hands travel together on a path near the body. The trunk (hips, then chest) delivers most of the arc; the arms extend into the impact; the wrists uncock to turn the tool. The striking part reaches far because of the tool's length, not because the hands do. So the hands' path is the controlled quantity, built inside what the arms reach; the tool's orientation follows from the uncock; the striking point on `P` at impact is what the decision solves.
 
-**Stroke at swing angle θ** (θ > 0 before impact, 0 at impact, < 0 after):
-- arc (revised in task 11): the tool turns `Rot(θ)·Q_imp` — `θ` is the tool's **whole** turn (`windUpTurn` is measured as the tool's turn between the clip's
-  strike and impact shares, `attack-strokes-measured.test.ts`) — and the grip sweeps about the pivot by `θ − λ(θ)` only, `λ(θ) = wristLag·(θ/θw)²`
-  (`wristLag` is measured as the part of that turn the grip's arc does not make): `grip(θ) = pivot + Rot(θ − λ(θ))·(gripAtImpact − pivot)`. `λ` is 0 at
-  impact with zero derivative, so the velocity there is `ω × r` and the edge (`ĉ`) leads exactly. The first build turned the tool by `θ + λ` and the
-  grip by `θ` (the lag counted twice): an axe's head started 3.6 rad back about the grip, near the pivot's far side, and the chord the edge must lead
-  (edge-forward, strike start → impact) ran almost radial (lead 0.1–0.4). With the lag counted once the chord stays within 60° of the edge for every
-  edged arc of the families (`strike-stroke.test.ts`); a blunt arc (the bat's 2.7 rad) is only held to lead at the impact.
-- thrust: `strikePoint(s) = P − ray.direction·s`, `s: sw → 0 → −sf` (`stroke.windUpTurn` read as a share of the arm's extension range from the envelope).
-- `θ(t)`: from `θw = stroke.windUpTurn` at strike start to 0 at impact, accelerating (`θ = θw·(1 − u)²`, `u` = share of strike→impact), then
-  decelerating to `−θf` at the end of the follow-through.
-- Optional radial unfold `R(θ) = R − e·(θ/θw)²` (`stroke.extension`, a share of the elbow range, not metres): `dR/dθ = 0` at impact, so the
-  velocity there stays exactly `ω × r`.
+**Frames.**
+- `C(t)`: chest's world transform at time `t` of the blow (bone the shoulders hang from, `upper`, which `strike-commit.ts:76-78` turns and leans). Hosts lend it as `HoldFrame.chest` (world position + quaternion). The body's trial gives it at any moment with `HandStrike.at` (seconds: clip posed at that time, commit weights `commitWeightsInto(phases, at)`).
+- Everything below is chest-local. World pose = `C(t) · local(t)`. Shoulders are fixed in this frame (except the solver's own protraction), so a path inside the arms' reach here stays inside it however the trunk turns.
+- `P` is frozen at decision in the **figure's** frame (player root: walks and yaws with the player). Strike source published live as `C(t_impact)·G_imp + …` (drawn = hit while walking).
 
-**Why the edge leads by construction:** in the strike window the tool is rigidly attached to a rotation about `n̂` through the pivot, plus the
-pivot's own motion (2.6). Velocity of the striking part = `θ̇ n̂ × r + pivot'`; with `λ = 0, α = 0` the edge normal is `ĉ = n̂ × r̂` rotated with the
-tool, so `edge · velocity/|velocity| = ωR / √((ωR)² + |pivot'⊥|²)` ≥ 0.99 for ωR ≈ 10–15 m/s and a body commit of ≤ 1 m/s. With a choke tilt α
-the lead is `cos α`: α is capped at 60° (2.7) so R5's 0.5 holds. No eased term exists between strike start and follow-through.
+**Arm shells** (`ArmShell`, per arm holding the tool, from the body that owns the arm, never a constant here): `{ joint: Vec3 (chest-local), near, far }`; grip `g` reachable iff `near ≤ |g − joint| ≤ far`. `far` = `wristCap` + palm (§2.5). `near` = wrist distance at the elbow's flexion limit (`elbowMin`) + palm. In 1p the shell is the **intersection** of the body's and the 1p rig's (`FirstPersonArms.shell`).
 
-**Why "beyond reach swings at full reach":** `R` is the decided distance from the pivot; the arc keeps the striking part at `R` from the
-(moving) pivot, the grip at `R − L_tool`, which the trial accepted at impact. Nothing stretches; the far target is simply not reached.
+**Tool on the hands.** `û` = tool length axis (grip → striking part). Working grip `g_w`; support `g_s = g_w − σ·û`, `σ ∈ [σ_min, σ_max]` = haft slide range measured from the model (`Hold.slideLeft` segment; `σ_min` = fist width `HAND_FIST`); authored spacing `σ_0`. One-hand tools: no `g_s`, no σ.
 
-**Pivot motion:** `pivot(t)` is read live from `holdFrame()` every frame (the body commit moves it, 2.6). The commit is a pure function of the
-decision and the phase, applied identically in the trial and the live body, so at `impact` the live pivot equals the one the trial used and the
-striking part lands on `P` exactly (R1, R2).
+**Path parameters per sample `k`** (K samples, decided once per blow, monotone cubic per frame, no allocation per frame):
+- `φ_k`: angle of the hands about arc axis `n̂_h` through arc centre `O` (shoulders' midpoint for two hands, working shoulder for one, chest-local). `n̂_h = r̂_imp × ĉ_imp` as in rev. 2 (`ĉ` = family sweep `sweepInto`, relaid after `armTurn`, kept from ac97905c1).
+- `ρ_k`: hands' distance from `O` along `d̂(φ_k)`.
+- `δ_k`: arc-plane offset along `n̂_h` (clearance).
+- `β_k`: wrist cock: `û_k = Rot(n̂_h, β_k)·d̂(φ_k)`.
+- `σ_k`: support place on the haft.
 
-**What happens to `TOOL_MOTIONS`:** the four family motions (`KNIFE_SLASH`, `KNIFE_STAB`, `ONE_HAND_CHOP`, `BAT_SWING`, `TWO_HAND_CHOP`) stop
-driving the strike; they keep driving the windup shape (the stroke start pose is blended from their key at the clip's strike share) so the
-artistic wind-up is kept. `edgeLeadRoll` is no longer used for families (roll comes from `Q_imp`); it stays for the shovel. The shovel's
-`dig/fill/swing` are untouched (no `strike` in its data).
+**Turn budget (no new numbers).** `Θ = stroke.windUpTurn`, split:
+1. Trunk `Θ_T` = angle about `n̂_h` of `C(t_imp)·C(t_strike)⁻¹`, read from two body trials (`at = strike`, `at = impact`), not estimated.
+2. Wrist `β_w = min(stroke.wristLag, wristRange)`; `wristRange` = radial–ulnar range the arm solver already clamps (from `arm-reach.ts`; name it in `ARM_REACH` if it's inline).
+3. Hands `φ_w = max(0, Θ − Θ_T − β_w)`.
+4. If `φ_w` doesn't fit, `Θ_eff < Θ`: windup shortens; edge still leads (§10.3); never out of reach.
+Schedule over the strike window, `u` = share strike start → impact: `φ(u) = φ_w·(1 − u)²`, `β(u) = β_w·(1 − u)²` (uncock ends at impact). Follow-through mirrors with `followTurn` and `commit.followTurn`.
+
+**Solving each sample.** For given `(φ_k, β_k, δ_k)`, `ρ_k` = value nearest wanted `ρ*` such that (a) `|g_w − joint_w| ∈ [near_w, far_w]`; (b) some `σ ∈ [σ_min, σ_max]` puts `g_s` in the support shell (nearest `σ_0` wins). `ρ*` = impact radius `ρ_imp = |g_w,imp − O|`. (a) is two quadratic bounds on ρ; (b) segment-vs-shell intersection, closed form per σ end, 1-D bisection on ρ (≤ 12 steps, 1 mm) for the rest. If no ρ satisfies both, step that sample's φ back toward impact (shortens `φ_w` → `Θ_eff`). This is why the support's sideways miss can't recur: where the hands come round toward the working side the support shell bounds ρ from above and σ slides the support down the haft.
+
+**Windup and recovery from the same path.** First sample = rest grip as the hold poses it at blow start, in `C(t_use)`. Windup runs from it to stroke start in **parameter space** (φ, ρ, β, σ, δ), each sample solved as above. Recovery from follow-through end back to rest the same way. Delete the world-space `smooth(time/strike)` blend (`strike-blow.ts:264,315`); authored `TOOL_MOTIONS` keep only the rest/ready pose.
+
+**Impact (the solved quantity).** Decision (2.3, kept) bisects distance `d` along the aim. Per probe: 1) `P(d)`: lay `û_imp` (tool along `P − O`, tilted by α of 2.7) and `g_w,imp = P − L(choke)·û_imp`. 2) Ask the body at `at = impact` (rev. 2 settle of pivot and `armTurn` kept, now with `at`). 3) Run the path solver on K samples. `fits` = impact lands (≤ 2 cm per hand) **and** solver finds a path with `Θ_eff ≥ stroke.minTurnShare·Θ` (`minTurnShare` per family in the contract, measured from clips; default 0 if no measured source). Reach = farthest `P` the body can both land and swing into. 4) Trials ≤ 8 probes × (impact settle + 1 trial at strike start); path solve is arithmetic.
+
+**Head and trunk clearance as a stroke constraint.** Clearance shapes chest-local from the body at decision: head sphere (`clearOfHead` geometry), torso capsule, leg capsules at `at = strike` and `at = impact` (same shapes `melee-grip.test.ts` measures). For every sample, the tool segment (haft end below hands → tip), thickened by the model's half-width, must clear them. If not: bisect `δ` from 0 up to the shells' allowance; then reduce `β_k` at that sample; then shrink `Θ_eff`. `δ` decided once per blow (one value), slope zero at impact (impact velocity unchanged).
+
+**Edge orientation (lead by construction).** Striking part velocity at impact `v_imp` computed analytically from the schedule's derivatives at `u = 1`: trunk `Ċ` (finite difference from a trial at `impact − ε`), `φ̇ n̂_h × (g − O)`, and `ρ̇ d̂` (zero there). Edge axis laid along `v_imp`'s component across `û`; roll about the tool axis is free (pronation; settle loop's `armTurn` takes what the wrist gives). Lead at impact `|v⊥|/|v|` ≥ 0.99 for arcs. Across the window (edge-forward's chord strike start → impact) unit test asserts ≥ 0.5 for every family; if a family fails, cap its `Θ_eff` at the largest value for which the chord passes (decided once).
+
+**Thrusts (`path: 'thrust'`).** Working grip on a straight line in the chest frame: `g_w(u) = g_w,imp − s(u)·â`, `â` = aim in `C(t_imp)`, `s(u) = s_w·(1 − u)²`, `s_w = windUpTurn ×` shell range along `â`. Each sample solved into the shells (two-hand thrusts slide the support). `û = â` throughout. Trunk turn rate zero at impact (commit weights' derivative zero; asserted in `strike-commit.test.ts`).
+
+**One-hand tools.** Same solver, one shell, no σ, arc centre = working shoulder; changes are the chest frame, parameter-space windup, clearance, 1p view cap.
+
+**1p view cap (old task 14, now in the solve).** At decision, the view frustum in the chest frame (aim pitch frozen), shrunk by the 1p rig's bob amplitude (`first-person-arms.json`). Each windup/follow/recovery sample whose working hand (and the tool's grip end) leaves it: step φ toward impact, give the angle to `β` up to its range. Only in 1p; the hit `P` is the same in both cameras.
+
+**Kept from rev. 1–2:** `strikePointOf`, `edgeDirectionOf`, tool basis (`setBasis`), settle loop of pivot and `armTurn` (`strike-blow.ts:166-233`, now with `at`), `decideStrike` and its bisection, "lag counted once" (now the wrist budget β).
+**Retired:** world-pivot arc; `wristLag` as grip-arc lag (becomes wrist budget; same data, same measuring test); world-space windup/recover blend.
 
 ### 2.5 Reach: one source of truth per body
 **3p body (`game-characters-three/src/player/arm-reach.ts`)** — owner of the arm.
@@ -192,22 +193,13 @@ artistic wind-up is kept. `edgeLeadRoll` is no longer used for families (roll co
 (`room.ts:4358`). `askTheArm` (`box-fx.ts:268-282, 769`) then also runs in 1p with `'drawn'`, so the 1p support hand is turned onto the haft by
 what the 1p wrist gives (C2).
 
-### 2.6 3p body commit (and its 1p counterpart)
-Owner of the animation: `game-characters-three` (`player/avatar.ts`), §18.
-- New `applyCommit(state, rig)` in `player/strike-commit.ts`, pure over the rig with saved/restored channels (like `turnChest`): hips yaw and
-  chest yaw toward the working side through the strike (`commit.hipTurn`, `commit.chestTurn` as shares of the body's ranges `ARM_REACH.chestTurn`
-  and a new `BODY_COMMIT.hipTurn` measured from the rig's joint limits), chest pitch toward `P` (`commit.lean` share of the spine range; for a low
-  aim this is the bend `room.ts bodyReach` fakes today), pelvis forward along the horizontal aim by `commitStep` (0 … `BODY_COMMIT.stepRange`,
-  the stride from the rig's leg lengths, not a guess), and the follow-through: the turn carries on past impact to `followTurn` share, back to
-  neutral in `recover`.
-- Weight `w(t)`: 0 at windup start, rises through windup (loading: hips turned *away*, the clip already does part of it), 1 at impact, follows
-  the follow-through, 0 at recover end — from `phases` only.
-- `avatar.update` applies it before `armReach.apply`; `trialReach` applies it at `w = 1` with the decision's `commitStep` → the trial sees the
-  exact body the frame at impact will have (C3's "lunge optimistic" cannot recur: there is no separate estimate).
-- Driven by `HandTargets.strike` (the module already sends targets every frame); `commit` amounts by attack come from the contract (2.8) via
-  the `motion` event → the room → `avatar.strike(clip, { commit, commitStep })`.
-- 1p: the camera does not step (owner decision pending, §6); the 1p shoulders already follow the body's (2.5), so the 1p reach equals the 3p reach
-  and the hit is camera-independent.
+### 2.6 (rev. 3) Body commit, and the chest frame the stroke rides on
+
+`strike-commit.ts` (task 4, green) stays. Changes:
+1. **Trial takes the blow's time.** `HandStrike.at?: number` (s). Avatar's trial poses the **clip** at `at` and applies `commitWeightsInto(phases, duration, at, …)`, not strike-start pose + `w = 1`.
+2. **Chest frame lent.** `HoldFrame.chest: { position: Vec3; quaternion: Quat }` (world) from `body-frames.ts`; `ReachTrial` gains `chest`. Per-frame use reads it live; decision reads it from trials at `at = use, strike, impact, impact − ε`.
+3. Follow-through and recovery are the commit's own; the stroke rides `C(t)`.
+4. **1p:** camera does not step (supersedes the earlier §6 default "1p camera follows the step a little" only if R11 prints show the step is needed — keep the existing EYE_FOLLOWS_COMMIT behaviour unless it breaks the 1p view cap; report). 1p shoulders are the body's through the blow (task 6), 1p hands follow the same chest-local path; reach and hit same as 3p; only the 1p view cap can shorten the 1p windup.
 
 ### 2.7 Too near: choke, tilt, haft — and never through
 When the surface is nearer than the arc's natural `R` (the `fits` probe says `too-near`: the grip would land behind the elbow's flexion limit or
@@ -312,6 +304,8 @@ Browser/GPU (§9, not CI): `pnpm check:weapons` + 4280 prints per §5 — 1p/3p,
 
 ## 5. Ordered task list (sonnet-sized; each starts with its failing test)
 
+> Rev. 3 (2026-12-08): tasks 1–10 stay done; tasks 11–15 are superseded by §11.
+
 1. **Phases from the clip.** `clipPhases` (characters-people) + `HostEvent.motion.phases` (contracts) + room fills it. Test: `clip-phases.test.ts`
    and a box-fx unit receiving `phases` equal to the clip's. Remove wip `strike` timings (they never land on this branch).
 2. **One reach cap (3p).** `wristCap` in `arm-reach.ts`, used at all five call sites; behaviour identical (goldens untouched). Test:
@@ -372,3 +366,41 @@ Keep: `fx/strike-point.ts`, `workingOf` in `hand-hold.ts`, no-alloc `sampleToolM
 (rework assertions to R1/R2 with the strike source). Drop: `carryOntoAim`, `strikeOnCarried`, `swingIn`, `gripInReachInto`, `workingReachInto`,
 `ARM_SHORT`, `AIM_FAR`, `HandTargets.lunge`, `HoldFrame.lunge`, `armReach.lunge`/`commitTo`, `SHOULDER_LEASH` lunge in `arms.ts`, the
 `strike` timings in `melee-families.json`.
+
+## 10. Round 3 (2026-12-08): why the fixed arc cannot be held
+
+### 10.1 Measured
+`/home/miyazaki/.cache/gk-bugs-tmp/golpe/r3/NOTES.md`, baseline `wip/golpe-na-mira-t11-r2` @ 65c250a4c: 135/409 failing (edge-forward 4, melee-grip 56, melee-hands-first 15, aim-strike 59). 1p bat: support target 0.9 m from body's L shoulder at frames 15–16, 0.3–0.4 m off in frames 8–13 and 27–37. Attempt A (trunk frame + lag cap, probed): 0.39–0.41 m at θw/2 for every lag share. Attempt B (radial pull per sample): 1p strike window ≤ 2 cm, windup 0.05–0.24, follow 0.03–0.20; 3p bat worse (0.30–0.46).
+
+### 10.2 Root cause
+Grip path was a circle about a point at the impact radius (`strike-stroke.ts:129`). Two-hand reach is the intersection of two shells about shoulders ~0.34 m apart: a lens of radius ~`√(far² − b²)` straight ahead but only ~`far − b` toward either shoulder. A circle at the impact radius leaves the lens sideways as soon as it swings toward the working side; a radial pull or lag cap keeps the centre and changes one scalar, and the working arm's elbow-flexion bound closes first on that side. Only a per-sample path inside both shells with the support sliding satisfies both. The world-space windup/recover blend blends two reachable poses through unreachable ones (frames 0–13, 22–40). 1p can't slide its support: `first-person/arms.ts` has no `slideL` path; 3p slides at `arm-reach.ts:594-595` with `slideOnShaft` `:423-450`.
+
+### 10.3 Why the edge still leads
+Edge laid along the computed impact velocity; the chord test is a construction-time cap on `Θ_eff`, not a correction.
+
+### 10.4 Open, measured first (R1)
+5–7 cm aim-line misses in `aim-strike` (axe/katana/pickaxe, both cameras) unexplained. Hypothesis: impact posed on the body at strike start + commit `w = 1` (`strike-blow.ts:181-184`) while the live body at impact also carries the clip's motion. R1 measures chest at decision vs at impact first. 3p knife "in front of the eye 0.13–0.19 < 0.2" may share it; measure before acting (§16).
+
+### 10.5 Trade-offs
+A (rev. 3, chosen): reach of both arms at every sample by construction; support slide as 3p; trunk turn measured; clearance and 1p view as constraints; walking carried by the frame. Cost: K-sample table, two extra trials per blow; long tools/narrow 1p view may shorten windup (`Θ_eff < Θ`). B (fixed arc + per-sample IK slide): attempt B shows it fails. C (authored per-family chest-frame hand paths): leaves the lens when aim pitch/distance change; rev. 3 can take C's path as `ρ*(φ)` later if the owner finds the solved path mechanical. Remaining tension: two-hand tools aimed past reach decide a shorter `d` than rev. 2; the owner sees it in the prints.
+
+## 11. Ordered tasks after round 3 (replace §5 tasks 11–15; tasks 1–10 stay done on `feat/golpe-na-mira`)
+
+Each task starts with its test, which must fail on `feat/golpe-na-mira` @ ac97905c1 (or on the previous task) before the change. Rebuild the integration from `feat`, not from `wip/golpe-na-mira-t11-r2`; cherry-pick only `strike-point.ts`, the contract/host plumbing in 65c250a4c (`HandStrike`, `trialReach(…, who)`, `BlowPhases`), `aim-strike.test.ts` unchanged, and `strike-blow.ts` as the start for R6's rewrite.
+Models: opus for R4–R6; sonnet for R1–R3 and R7–R11.
+
+- **R1. Trial at the blow's time + chest frame** (contracts, characters-three, test-room). `HandStrike.at?`; avatar trial poses the clip at `at` + `commitWeightsInto` at `at`; `HoldFrame.chest`, `ReachTrial.chest`. Test: `strike-commit.test.ts` adds "trial at `at = impact` == apply at impact, ≤ 1 mm per hand and chest" (fails today). Log the chest delta strike→impact for aim-strike level cases (§10.4).
+- **R2. Arm shells** (characters-three). `ArmReach.shell(side)` (chest-local joint, near from `elbowMin`, far from `wristCap` + palm); `FirstPersonArms.shell(side)`; host exposes the per-camera intersection (`HoldFrame.shell`). Test: new `arm-shell.test.ts`: 3p and 1p, both sides, 64 random chest-local targets; trial lands ≤ 1 mm iff inside `[near, far]`, misses > 1 cm at `far + 2 cm` and `near − 2 cm`.
+- **R3. 1p support slides on the haft** (characters-three). Extract `slideOnShaft`/`turnedOnShaft`/`isAcrossFist` (`arm-reach.ts:362-450`) into `player/shaft-grip.ts`; 3p uses it unchanged (goldens identical); `first-person/arms.ts` `solveArmInto` uses it when `targets.slideL` is set. Test: `first-person-trial.test.ts` adds "support grip 0.15 m beyond the 1p arm with `slideL` lands on the shaft ≤ 2 cm". Byte-identical: `melee-hold-upright`, `arm-joints-third`, `exact-golden`.
+- **R4. Hand-path solver** 🧠 (game-weapons, new `src/strike-hand-path.ts`, pure, Vec3 tuples). Inputs: shells, haft slide range + spacing, impact working grip and `û_imp` (chest-local), arc axis and centre, budgets (`Θ`, `Θ_T`, β range, `minTurnShare`), clearance shapes, optional frustum, rest grip at use. Output: K-sample table `{u, φ, ρ, β, σ, δ}` + `Θ_eff` into caller scratch. Test: new `strike-hand-path.test.ts`, synthetic body (two sphere shells 0.34 m apart, head sphere, torso capsule), every family's stroke at level/high/low and full reach: every sample both grips in shells (exact); tool clears head and torso; impact sample = impact pose ≤ 1 mm; `Θ_eff ≤ Θ`; with a frustum every windup sample's hand inside it; no allocation over 1000 solves.
+- **R5. Stroke from the table** 🧠 (`strike-stroke.ts`). `at(time, chest, out)` composes `chest · local(table(u))` with uncock; edge along analytic `v_imp`. Rewrite `strike-stroke.test.ts`: keep impact on `P` ≤ 1 mm, L/R mirror, no allocation; replace "grip about the pivot by θ − λ"; new: every sample's grips in the shells (synthetic body of R4), `edge·v̂ ≥ 0.99` at impact, chord lead ≥ 0.5 every family incl. blunt, thrust point lead ≥ 0.99. `attack-strokes-measured.test.ts` unchanged.
+- **R6. Integration** 🧠 (`strike-blow.ts`, `box-fx.ts`). Decide with trials at `at = strike, impact, impact − ε` and the solver as `fits`; build the table once; `place` reads `HoldFrame.chest` live; windup/recovery from the table (delete the world blend); `P` and landing in the figure frame; `askTheArm` with `'drawn'` in both cameras. Gate (room tests, unchanged files): `melee-hands-first` all green; `melee-grip` "left palm leaves the shaft" green; `edge-forward` green; `aim-strike` two-hand level green.
+- **R7. Clearance in the room.** Feed the solver the avatar's real head sphere, torso and leg capsules. Gate: `melee-grip` "tool into the head" and "through the trunk or a leg" (0.015–0.118 m today) green.
+- **R8. Thrusts.** Chest-frame line, two-hand slide. Gate: `aim-strike` stab/jab (0.05–0.11 m off today) green; `strike-commit.test.ts` "commit turn rate 0 at impact".
+- **R9. 1p view cap.** Frustum + bob margin into the solver in 1p. Gate: 1p in-view assertion of `melee-grip` (knives/machete/cleaver/skillet, standing and walking). If walking still fails, measure the 1p bob vs the chest before changing anything (§16).
+- **R10. Near target, contact, hit = drawn, cleanup.** choke/tilt/haft in `fits`; `afterContact`; `land()` reads the live strike source. Delete `TOOL_REACH`, per-call `{...frame, strike}` in `body-frames.ts`, the `AIM_STRIKE_NEAR` env gate. Tests: `aim-strike` surface parts, `strike-no-clip.test.ts`, `strike-hit.test.ts`.
+- **R11. §5 validation.** Prints on own port (not 4280): both cameras, R/L, 1/2 hands, high/level/low, standing/walking, one weapon per family, air and wall. Report per item the cause and where (§16), and `Θ_eff/Θ` per family.
+
+**Must stay unchanged** (never loosened): `edge-forward`, `melee-grip`, `melee-hands-first`, `melee-hold*`, `left-handed-third`, `hand-targets`, `arm-joints-first/third`, `exact-golden`, `attack-strokes-measured`, `clip-phases`, `melee-attack-contract`, `strike-decision`, `arm-reach-envelope`, `first-person-trial` (rest part), `aim-strike` (thresholds stay). Only `strike-stroke.test.ts` is rewritten (R5).
+
+Uncertain: R1 hypothesis unmeasured; the wrist radial–ulnar range may not be a named constant; `minTurnShare` needs a measured source or stays 0.
