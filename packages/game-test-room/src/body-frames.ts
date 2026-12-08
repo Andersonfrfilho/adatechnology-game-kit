@@ -42,6 +42,8 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
   const aimTurn = new THREE.Quaternion()
   const aimEuler = new THREE.Euler(0, 0, 0, 'YXZ')
   const bodyEyes = new THREE.Object3D()
+  const shoulderR = new THREE.Vector3()
+  const shoulderL = new THREE.Vector3()
   return {
     /** The pocket of the body's shoulder, turned to the aim, in both views; null for no body or a body that names no shoulder. */
     holdFrame(hand: ToolHand = 'R'): HoldFrame | null {
@@ -83,6 +85,14 @@ export function createBodyFrames({ THREE, camera, avatar, view, thirdActive, thi
       aimed.target[1] = eyeAt.y
       aimed.target[2] = eyeAt.z
       return aimed.target
+    },
+    /** The body's shoulder joints in the world, for the first-person arms through a blow (`FirstPersonArmsState.body`): the same vector per side, written in place. */
+    bodyShoulders: {
+      shoulder: (side: 'R' | 'L'): THREE_NS.Vector3 => {
+        const at = side === 'R' ? shoulderR : shoulderL
+        const joint = avatar()?.shoulder?.(side)
+        return joint ? joint.getWorldPosition(at) : at
+      },
     },
     /** The shoulder joint of `side` in the world, or null with no body or one that names no shoulder. */
     shoulderAt: (side: 'R' | 'L') => avatar()?.shoulder?.(side).getWorldPosition(pocketAt).toArray() ?? null,

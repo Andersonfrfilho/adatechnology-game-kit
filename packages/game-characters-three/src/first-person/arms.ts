@@ -1,7 +1,7 @@
 import { clipEventsBetween, sampleFirstPersonClip } from '@adatechnology/game-characters'
 import type { FirstPersonClip, FirstPersonSampleChannel } from '@adatechnology/game-characters'
 import { markKitOrigin } from '@adatechnology/game-contracts'
-import type { HandPose } from '@adatechnology/game-contracts'
+import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import playerPreset from '../presets/player-avatar.json'
 import preset from '../presets/first-person-arms.json'
@@ -17,6 +17,7 @@ import { createTwoBone, solveTwoBone } from './ik'
 import type {
   FirstPersonArms,
   FirstPersonArmsOptions,
+  FirstPersonArmsState,
   FirstPersonBob,
   FirstPersonColors,
   FirstPersonEvent,
@@ -292,11 +293,28 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
   const kneePole = new THREE.Vector3(...rig.kneePole)
   /** The shoulder-to-wrist distance past which the shoulder comes forward: the arm with its elbow at `reachBend` (law of cosines), else nearly straight. */
   const reachOf = (sign: 1 | -1): number => {
-    const bend = rig.reachBend?.[sign === 1 ? 0 : 1]
+    const bend = bendOf(sign)
     if (bend === undefined) return (rig.upper + rig.fore) * REACH_SLACK
     return Math.sqrt(rig.upper * rig.upper + rig.fore * rig.fore + 2 * rig.upper * rig.fore * Math.cos(bend))
   }
   const hip = new THREE.Vector3(...rig.hip)
+  /**
+   * Through a blow (`HandTargets.strike`) the arms are the body's: each shoulder goes toward the body's own joint (`FirstPersonArmsState.body`, in the camera's space) by the blow's
+   * weight, and the elbow loses the view's `reachBend`, so the hands reach where the body's arms do and the hit is the same in both views. At rest nothing changes.
+   */
+  const strikeShoulders = { weight: 0, R: new THREE.Vector3(), L: new THREE.Vector3() }
+  const bendOf = (sign: 1 | -1): number | undefined => (strikeShoulders.weight > 0 ? undefined : rig.reachBend?.[sign === 1 ? 0 : 1])
+  /** The arm's shoulder as drawn: the rig's, bobbing with the step, taken toward the body's through a blow. */
+  const homeShoulderOf = (sign: 1 | -1, out: THREE_NS.Vector3): THREE_NS.Vector3 => {
+    shoulderOf(sign, out).add(bobOffset)
+    return strikeShoulders.weight > 0 ? out.lerp(sign === 1 ? strikeShoulders.R : strikeShoulders.L, strikeShoulders.weight) : out
+  }
+  /** Reads the body's shoulders into the camera's space for a blow's targets (`strikeShoulders`); weight 0 without a blow or a body. */
+  const readStrikeShoulders = (targets: HandTargets | null, body: FirstPersonArmsState['body']): void => {
+    strikeShoulders.weight = body ? Math.max(0, Math.min(1, targets?.strike?.weight ?? 0)) : 0
+    if (strikeShoulders.weight <= 0 || !body) return
+    for (const side of ['R', 'L'] as const) strikeShoulders[side].copy(body.shoulder(side)).sub(camPosition).applyQuaternion(camInverse)
+  }
 
   const euler = new THREE.Euler(0, 0, 0, 'YZX')
   const quaternionOf = (r: readonly [number, number, number]): THREE_NS.Quaternion => new THREE.Quaternion().setFromEuler(euler.set(r[0], r[1], r[2], 'YZX'))
@@ -444,13 +462,15 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     // the wrist is where the forearm ends: behind the palm along the fingers
     fingers.set(1, 0, 0).applyQuaternion(pose.q)
     wristAt.copy(pose.p).addScaledVector(fingers, -rig.wrist * scale)
-    shoulderOf(arm.sign, shoulder).add(bobOffset)
-    const inView = view !== null && placeElbowInView(arm.sign, view)
+    homeShoulderOf(arm.sign, shoulder)
+    // a blow is the body's arm thrown out: its elbow is not brought into the view and its shoulder stays the body's
+    const striking = strikeShoulders.weight > 0
+    const inView = view !== null && !striking && placeElbowInView(arm.sign, view)
     if (!inView) {
       // an arm that cannot reach brings its shoulder forward, toward the hand, up to `reachShift`: the shoulders are never on screen, so a weapon held out at the length of a rifle stays in the
       // hands, with the elbow still bent by `reachBend`
       const excess = shoulder.distanceTo(wristAt) - reachOf(arm.sign)
-      if (excess > 0 && rig.reachShift > 0) shoulder.addScaledVector(towards.subVectors(wristAt, shoulder).normalize(), Math.min(excess, rig.reachShift))
+      if (excess > 0 && rig.reachShift > 0 && !striking) shoulder.addScaledVector(towards.subVectors(wristAt, shoulder).normalize(), Math.min(excess, rig.reachShift))
       solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, poleOf(arm.sign), bone)
       elbowAt.copy(bone.joint)
     }
@@ -459,7 +479,8 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     const aligned = wristReachOf(wristAnglesOf(THREE, { forearm: forearmLine.subVectors(wristAt, elbowAt), hand: pose.q, side: arm.side })) > 1
     if (aligned) alignForearmToHand(arm, pose)
     if (aligned || inView) {
-      keepShoulderOnBody(arm.sign)
+      if (striking) homeShoulderOf(arm.sign, shoulder)
+      else keepShoulderOnBody(arm.sign)
       solveTwoBone(shoulder, wristAt, rig.upper, rig.fore, towards.copy(elbowAt).sub(shoulder).add(elbowAt).sub(wristAt), bone)
     }
     limitHandToForearm(THREE, { forearm: forearmLine.subVectors(bone.end, bone.joint), hand: pose.q, side: arm.side }, out.q)
@@ -467,6 +488,8 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
     out.p.copy(bone.end).addScaledVector(fingers, rig.wrist * scale)
     return out
   }
+  // the body the last update was given, for a trial between updates
+  let strikeBody: FirstPersonArmsState['body']
   // what `trial` asks and finds, written in place
   const trialAsked = newPose(THREE)
   const trialLanded = newPose(THREE)
@@ -480,7 +503,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
 
   /** Keeps the drawn shoulder within `SHOULDER_LEASH` reach shifts of the body's: an elbow placed for a hand far out (a table, the ground) never drags the shoulder off the body, the hand stops short instead. */
   const keepShoulderOnBody = (sign: 1 | -1): void => {
-    shoulderOf(sign, bodyShoulder).add(bobOffset)
+    homeShoulderOf(sign, bodyShoulder)
     const away = shoulder.distanceTo(bodyShoulder)
     const most = rig.reachShift * SHOULDER_LEASH
     if (away > most) shoulder.sub(bodyShoulder).multiplyScalar(most / away).add(bodyShoulder)
@@ -490,12 +513,12 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
   const alignForearmToHand = (arm: Arm, pose: Pose): void => {
     wristAllowedForearm(THREE, { forearm: forearmLine.subVectors(wristAt, elbowAt), hand: pose.q, side: arm.side }, forearmLine)
     elbowAt.copy(wristAt).addScaledVector(forearmLine, -rig.fore)
-    shoulderOf(arm.sign, bodyShoulder).add(bobOffset)
+    homeShoulderOf(arm.sign, bodyShoulder)
     upperLine.subVectors(elbowAt, bodyShoulder).normalize()
     // the elbow folds at least as the rig's `reachBend` (a held tool is never at the end of a straight arm) and at most as an elbow does: the upper arm turns, in the plane of the
     // two, away from or toward the forearm's line
     const fold = upperLine.angleTo(forearmLine)
-    const least = Math.min(rig.reachBend?.[arm.sign === 1 ? 0 : 1] ?? 0, ARM_JOINT_LIMITS.elbowFlexion)
+    const least = Math.min(bendOf(arm.sign) ?? 0, ARM_JOINT_LIMITS.elbowFlexion)
     const wanted = Math.min(ARM_JOINT_LIMITS.elbowFlexion, Math.max(least, fold))
     if (wanted !== fold) {
       foldAxis.crossVectors(upperLine, forearmLine)
@@ -637,6 +660,8 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
       stanceId = state.stance ?? 'relaxed'
       const stance = stances[stanceId] ?? stances.relaxed
       const targets = state.targets ?? null
+      strikeBody = state.body
+      readStrikeShoulders(targets, strikeBody)
 
       // where the clip is now
       if (run) {
@@ -725,6 +750,7 @@ export function createFirstPersonArms(THREE: Three, options: FirstPersonArmsOpti
       camera.updateWorldMatrix(true, false)
       camera.matrixWorld.decompose(camPosition, camQuaternion, camScale)
       camInverse.copy(camQuaternion).invert()
+      readStrikeShoulders(targets, strikeBody)
       const view = targets.elbows !== 'body' ? viewOf(camera) : null
       for (const side of ['R', 'L'] as const) {
         const arm = arms[side]

@@ -54,3 +54,26 @@ describe('the first-person arms trial is where update draws the hands', () => {
     })
   }
 })
+
+describe('through a blow the first-person shoulders are the body\'s', () => {
+  /** The body's shoulder joints, in the world: lower and further back than the arms' own rig, as the third-person body has them. */
+  const bodyOf = (camera: THREE.Object3D): { shoulder(side: 'R' | 'L'): THREE.Vector3 } => ({
+    shoulder: (side) => new THREE.Vector3(side === 'R' ? 0.19 : -0.19, -0.2, 0.05).applyMatrix4(camera.matrixWorld),
+  })
+  for (const side of ['R', 'L'] as const) {
+    it(`${side === 'R' ? 'right' : 'left'} hand in a blow: drawn from the body's shoulder, and the trial is the drawing`, () => {
+      const camera = lens()
+      const arms = createFirstPersonArms(THREE)
+      const body = bodyOf(camera)
+      const sign = side === 'R' ? 1 : -1
+      const pose = inWorld(camera, 0.12 * sign, -0.15, -0.5, 0, -1.4 * sign)
+      const targets: HandTargets = { [side]: pose, working: side, strike: { weight: 1, commitStep: 0 } }
+      for (let frame = 0; frame < 30; frame++) arms.update(DT, { camera, stance: 'hold', targets, body })
+      const joint = arms.joints(side).shoulder.applyMatrix4(camera.matrixWorld)
+      const off = joint.distanceTo(body.shoulder(side))
+      expect(off, `the drawn shoulder ${off.toFixed(4)} m off the body's`).toBeLessThanOrEqual(0.01)
+      const trial = arms.trial(targets, camera)
+      expect(drawn(arms, camera, side).distanceTo(new THREE.Vector3(...trial[side].position))).toBeLessThanOrEqual(0.001)
+    })
+  }
+})

@@ -1554,7 +1554,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /** The first-person arms take the hands of the tool, on the first-person layer, every frame the eye is the view. */
   const updateFirstPersonArms = (dt: number): void => {
     if (!firstPersonArms || cameraMode !== 'first') return
-    firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch, foam: roomItems.bodyFoam() })
+    firstPersonArms.update(scheduler.paused ? 0 : dt * scheduler.timeScale, { camera, targets: lastHand.targets, stance: lastHand.stance, speed: player.speed, running: avatarState.running, crouch: avatarState.crouch, foam: roomItems.bodyFoam(), body: bodyFrames.bodyShoulders })
     // a strike's clip carries the drawn hand (a punch with brass knuckles): the tool goes with it; read after the arms are drawn, never the last frame's hand
     if (lastHand.stance === 'hold') reseat(lastHand.targets, lent.drawnHand(firstPersonArms, options.dominantHand ?? 'R'))
     graspLentTool(firstPersonArms)

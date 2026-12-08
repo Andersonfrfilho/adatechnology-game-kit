@@ -91,6 +91,11 @@ export type FirstPersonArmsOptions = {
 export type FirstPersonArmsState = {
   /** The player's eye. The arms are drawn in its space, so they cannot leave the view. */
   camera: THREE_NS.Object3D
+  /**
+   * The body the eye belongs to: its shoulder joints in the world. Through a blow (`HandTargets.strike`) the drawn shoulders go to the body's, so the hands reach as far as the
+   * body's arms and no farther. Absent, the arms keep their own shoulders.
+   */
+  body?: { shoulder(side: 'R' | 'L'): THREE_NS.Vector3 } | null
   /** Where the tool in the hands asks them to be (world space), as `ModuleHost.setHandTargets` lends it. */
   targets?: HandTargets | null
   /** `hold` follows the targets; any other stance is a rest pose. Default `relaxed`. */

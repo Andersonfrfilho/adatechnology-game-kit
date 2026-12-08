@@ -59,6 +59,8 @@ const REST_ARM_Z = 0.18 // outward carrying angle: clears hips and pelvis comfor
 const CROUCH = { thigh: -0.95, thighWalk: 0.3, shin: 1.9, lean: 0.25, drop: -0.35 } // :29, :66, :71
 /** A pose that already bends the back this far (a push, a plunge, a run) takes no bow on top. */
 const BOW_POSE_LEAN = 0.3
+/** The share of the body's commit to a blow (its step, turn and lean) the eye goes with: the first-person view follows the step a little (owner's choice, 2026-12-08). */
+const EYE_FOLLOWS_COMMIT = 0.35
 const AIMED = { shoulder: -1.42, perAim: 0.85, swing: 0.02, zRight: -0.47, zLeft: 0.29, elbowRight: -0.04, elbowLeft: -0.12 } // :45, :47
 /** Hands together before the pelvis, the head down (peeing standing); bent over the bowl with both hands on a plunger's handle, low enough for its cup to reach the bowl's water, pumping. */
 const RELIEVE = { arm: -0.1, armZ: -0.55, elbow: -0.6, head: 0.32, lean: 0.05 }
@@ -426,6 +428,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   const strikeCommit = createStrikeCommit(THREE, rig)
   const committed: { ask: { strike: HandStrikeKept; working: 'R' | 'L' } | null; weights: CommitWeights; live: boolean } = { ask: null, weights: { turn: 0, step: 0 }, live: false }
   const atImpact: CommitWeights = { turn: 1, step: 1 }
+  const eyeUncommitted = new THREE.Vector3()
   const phasesByClip = new Map<string, BlowPhases | null>()
   const keepStrike = (strike: HandStrike, working: 'R' | 'L'): void => {
     committed.ask ??= { strike: { weight: 0, commitStep: 0, commit: null }, working }
@@ -1152,6 +1155,15 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       })
       root.updateMatrixWorld(true)
       root.worldToLocal(eyeSocket.getWorldPosition(eyeLocal))
+      // the eye goes with the body's commit to a blow only by `EYE_FOLLOWS_COMMIT` (owner, 2026-12-08: the view follows the step a little, it does not lurch)
+      if (committed.live && committed.ask) {
+        strikeCommit.restore()
+        root.updateMatrixWorld(true)
+        root.worldToLocal(eyeSocket.getWorldPosition(eyeUncommitted))
+        eyeLocal.lerp(eyeUncommitted, 1 - EYE_FOLLOWS_COMMIT)
+        strikeCommit.apply(committed.ask as StrikeCommitAsk, committed.weights)
+        root.updateMatrixWorld(true)
+      }
       eyeLocal.y -= (1 - eyeBob) * bob
       // what `eyeWithin` draws the eye back along: the base of the neck and the axis it bends about, in the body's frame
       if (neckBend) {
