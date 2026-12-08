@@ -14,7 +14,8 @@ import {
 } from '@adatechnology/game-characters'
 import type { GaitProfile, PoseClip, PoseClipEvent, PoseClipRegistry } from '@adatechnology/game-characters'
 import { PLUNGE_STROKE_SECONDS } from '@adatechnology/game-contracts'
-import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
+import type { BlowPhases, HandPose, HandStrike, HandTargets, StrikeCommitShares } from '@adatechnology/game-contracts'
+import { phasesOfClip } from '@adatechnology/game-characters-people'
 
 import preset from '../presets/player-avatar.json'
 import { createBodyFoam } from './body-foam'
@@ -28,6 +29,7 @@ import { createRigAnimator } from '../rich/animator'
 import type { PoseTargets, RichRig } from '../rich/animator'
 import type { Three, THREE_NS } from '../three'
 import { ARM_REACH, createArmReach, type ReachEnvelope, type ReachEnvelopeQuery, type ReachView } from './arm-reach'
+import { commitWeightsInto, createStrikeCommit, type CommitWeights, type StrikeCommitAsk } from './strike-commit'
 import { createHandWater, palmFrameOf } from './hand-water'
 import { createFingerWrap, type WrapFinger, type WrapHand } from './finger-wrap'
 import { closeTrunk } from './close-trunk'
@@ -419,6 +421,34 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
   // the hands the last `reach` asked for: only those hold a tool to seat
   const asked = { R: false, L: false }
   const armReach = createArmReach(THREE, rig, { R: hands.find((hand) => hand.side < 0)!.hg, L: hands.find((hand) => hand.side > 0)!.hg })
+  type HandStrikeKept = { weight: number; commitStep: number; commit: StrikeCommitShares | null }
+  // the blow's commit (`HandTargets.strike`): the last one the hands were asked with, kept for the blow's clip, and its weights now
+  const strikeCommit = createStrikeCommit(THREE, rig)
+  const committed: { ask: { strike: HandStrikeKept; working: 'R' | 'L' } | null; weights: CommitWeights; live: boolean } = { ask: null, weights: { turn: 0, step: 0 }, live: false }
+  const atImpact: CommitWeights = { turn: 1, step: 1 }
+  const phasesByClip = new Map<string, BlowPhases | null>()
+  const keepStrike = (strike: HandStrike, working: 'R' | 'L'): void => {
+    committed.ask ??= { strike: { weight: 0, commitStep: 0, commit: null }, working }
+    committed.ask.working = working
+    committed.ask.strike.weight = strike.weight
+    committed.ask.strike.commitStep = strike.commitStep
+    committed.ask.strike.commit = strike.commit ?? null
+  }
+  /** The commit of the blow the body is playing, at the clip's time (`commitWeightsInto`), over the pose `update` left. */
+  const commitLive = (): void => {
+    committed.live = false
+    const ask = committed.ask
+    if (!run || !ask?.strike.commit) {
+      committed.ask = run ? committed.ask : null
+      return
+    }
+    let phases = phasesByClip.get(run.clip.id)
+    if (phases === undefined) phasesByClip.set(run.clip.id, (phases = phasesOfClip(run.clip)))
+    if (!phases) return
+    commitWeightsInto(phases, run.clip.duration, run.time, ask.strike.commit.followTurn, committed.weights)
+    strikeCommit.apply(ask as StrikeCommitAsk, committed.weights)
+    committed.live = true
+  }
   const closeFingers = (hand: ThirdPersonHand, grip: number): void => {
     hand.fingers.forEach((finger, j) => {
       finger.rotation.z = -hand.side * grip * (j % 2 ? 1.1 : 0.9)
@@ -1023,6 +1053,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     },
     update(dt, state = {}) {
       armReach.restore()
+      strikeCommit.restore()
       bodyFoam.update(state.foam)
       bendNeck(-nod)
       rig.upper.rotation.x -= bow
@@ -1078,6 +1109,7 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
       else placeBody(fall, state.fallForward)
       const clipDt = dt * (state.clipRate ?? 1)
       stepClip(clipDt, down, Boolean(state.crouch || seat))
+      if (!down) commitLive()
       const cascadeDt = run && !run.clip.loop ? clipDt * clipCascade : dt
       const targetWithoutBob = rig.fig.position.y - bob
       if (smooth) animator.cascade(rig, cascadeDt)
@@ -1186,13 +1218,42 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
     shoulder: (side) => armOf[side].g as unknown as THREE_NS.Object3D,
     reached: (side) => (asked[side] ? armReach.handPose(side) : null),
     armLength: (side) => armReach.length(side),
-    reachEnvelope: (side, query) => armReach.envelope(side, query),
+    reachEnvelope(side, query) {
+      const arm = armReach.envelope(side, query)
+      return query?.strike ? { near: arm.near, far: arm.far, step: strikeCommit.stepRange() } : arm
+    },
     trialReach(targets, view) {
       if ((run && (run.clip.channels ?? 'full') !== 'body') || fall > 0) return null
+      // a blow is tried on the body it will have: committed by the weight asked (1: as at its impact), then put back as it is now
+      const strike = targets.strike
+      const tried = strike?.commit && strike.weight > 0
+      // and on the clip's own pose at that impact: its trunk turns and bends between now and then too (read and put back once per blow, not per frame)
+      if (tried) strikeCommit.restore()
+      const phases = tried && run ? phasesOfClip(run.clip) : null
+      const before = phases && run ? readPose() : null
+      if (tried) {
+        if (before && phases && run) {
+          const sampled = filterPoseChannels(samplePoseClip(run.clip, phases.impact), run.clip.channels ?? 'full')
+          const blended: Record<string, number> = {}
+          for (const [name, value] of Object.entries(sampled)) if (name in before) blended[name] = before[name]! + (value - before[name]!) * run.weight
+          animator.setPose(rig, blended as PoseTargets)
+        }
+        atImpact.turn = strike.weight
+        atImpact.step = strike.weight
+        strikeCommit.apply({ strike, working: targets.working === 'L' ? 'L' : 'R' }, atImpact)
+      }
       root.updateMatrixWorld(true)
-      return armReach.trial(targets, view)
+      const poses = armReach.trial(targets, view)
+      if (tried) {
+        strikeCommit.restore()
+        if (before) animator.setPose(rig, before as PoseTargets)
+        if (committed.live && committed.ask) strikeCommit.apply(committed.ask as StrikeCommitAsk, committed.weights)
+        root.updateMatrixWorld(true)
+      }
+      return poses
     },
     reach(targets, view) {
+      if (targets?.strike && targets.strike.weight > 0) keepStrike(targets.strike, targets.working === 'L' ? 'L' : 'R')
       handWater.update(targets?.water)
       asked.R = !!targets?.R
       asked.L = !!targets?.L

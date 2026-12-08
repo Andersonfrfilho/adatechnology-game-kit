@@ -46,6 +46,16 @@ export interface HoldFrame extends HandPose {
 export interface HandStrike {
   readonly weight: number
   readonly commitStep: number
+  /** How much of each of the body's ranges the blow commits at its impact (shares, 0 to 1; `followTurn` the turn carried on past it): absent, the body commits nothing. */
+  readonly commit?: StrikeCommitShares | null
+}
+
+/** Shares of the body's own ranges a blow turns, bends and carries through (the hips' turn, the chest's turn, the trunk's lean, the turn past the impact): never metres. */
+export interface StrikeCommitShares {
+  readonly hipTurn: number
+  readonly chestTurn: number
+  readonly lean: number
+  readonly followTurn: number
 }
 
 /**

@@ -116,8 +116,8 @@ export type ArmReach = {
 
 /** What the reach is asked with: a view (`ReachView`: its bend holds), the arm supporting (its own bend), a blow (`HandTargets.strike`: no view bend). */
 export type ReachEnvelopeQuery = { readonly view?: boolean; readonly support?: boolean; readonly strike?: boolean }
-/** Metres from the shoulder joint to the middle of the palm, the nearest and the farthest the arm delivers (`ArmReach.envelope`). */
-export type ReachEnvelope = { readonly near: number; readonly far: number }
+/** Metres from the shoulder joint to the middle of the palm, the nearest and the farthest the arm delivers (`ArmReach.envelope`); in a blow, the most the hips step toward it (`step`). */
+export type ReachEnvelope = { readonly near: number; readonly far: number; readonly step?: number }
 
 /**
  * Three-joint reach of the rich body: shoulder (ball), elbow (hinge) and wrist (bend and twist), each kept inside its human range. The hand frame is the one of `HandPose`
