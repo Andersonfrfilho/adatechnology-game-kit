@@ -84,7 +84,7 @@ describe('the body commits to a blow', () => {
   // R1 (§2.6 rev. 3): the stroke rides the chest through the whole blow, so a trial asked at any moment of it is the body then, not the impact's body
   // the chest at every moment; the hands where a stroke is decided (the strike's start and the impact): between them the elbow's swivel search starts from the last frame's
   // (`ArmReach`, smooth by design), so a hand tried from the strike's start lands up to 13 mm off the live one mid-swing; the stroke's path does not read the trial's hands there
-  it('a trial at the blow\'s time is the body at that time: the chest within 1 mm always, each hand at the strike and the impact', () => {
+  it.each([['at the strike', 'strike'], ['as the blow starts, its clip still coming in', 'start']] as const)('a trial at the blow\'s time, tried %s, is the body at that time: the chest within 1 mm always, each hand at the strike and the impact', (_name, when) => {
     const phases = clipPhases(CLIP)!
     const onFrame = (seconds: number): number => Math.round(seconds / DT) * DT
     const moments = [onFrame(phases.strike), onFrame((phases.strike + phases.impact) / 2), onFrame(phases.impact)]
@@ -96,7 +96,7 @@ describe('the body commits to a blow', () => {
       for (let frame = 0; frame < 120; frame++) {
         const time = (frame + 1) * DT
         body.update(DT, { armed: false, pitch: 0 })
-        if (tried.size === 0 && time >= phases.strike - DT / 2) {
+        if (tried.size === 0 && time >= (when === 'strike' ? phases.strike : DT) - DT / 2) {
           for (const at of moments) {
             const trial = body.trialReach({ ...targets, strike: { ...targets.strike!, at } }, null)!
             const chest = trial.chest ? { position: [...trial.chest.position] as HandPose['position'], quaternion: [...trial.chest.quaternion] as HandPose['quaternion'] } : undefined
@@ -110,7 +110,8 @@ describe('the body commits to a blow', () => {
         const promised = tried.get(at)!
         const got = body.reached(side)!
         const handMiss = Math.hypot(got.position[0] - promised.hand.position[0], got.position[1] - promised.hand.position[1], got.position[2] - promised.hand.position[2])
-        if (at !== moments[1]) expect(handMiss, `${side} hand at ${at.toFixed(3)} s`).toBeLessThanOrEqual(0.001)
+        // tried as the blow starts only the chest is promised: the arm's swivel is carried from frame to frame, and a reach made far ahead starts from another (3 to 14 mm on the left)
+        if (at !== moments[1] && when === 'strike') expect(handMiss, `${side} hand at ${at.toFixed(3)} s`).toBeLessThanOrEqual(0.001)
         expect(promised.chest, 'the trial lends the chest').toBeDefined()
         const chestAt = upper(body).getWorldPosition(new THREE.Vector3())
         const chestMiss = chestAt.distanceTo(new THREE.Vector3(...promised.chest!.position))

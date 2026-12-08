@@ -1264,7 +1264,15 @@ export const createPlayerAvatar = (THREE: Three, options: PlayerAvatarOptions = 
         if (before && phases && run && at !== undefined) {
           const sampled = filterPoseChannels(samplePoseClip(run.clip, at), run.clip.channels ?? 'full')
           const blended: Record<string, number> = {}
-          for (const [name, value] of Object.entries(sampled)) if (name in before) blended[name] = before[name]! + (value - before[name]!) * run.weight
+          // the clip's weight as it will be then (`stepClip` takes it in by the clip's own time): a blow tried as it starts has its clip still coming in. It goes over the pose
+          // under the clip, which the pose now holds with the clip in at its weight now
+          const weight = run.blend <= 0 ? run.target : clamp(run.weight + ((run.target ? 1 : -1) * (at - run.time)) / run.blend, 0, 1)
+          const now = run.weight > 0 && run.weight < 1 ? filterPoseChannels(samplePoseClip(run.clip, run.time), run.clip.channels ?? 'full') : null
+          for (const [name, value] of Object.entries(sampled)) {
+            if (!(name in before)) continue
+            const under = now && name in now ? (before[name]! - now[name]! * run.weight) / (1 - run.weight) : before[name]!
+            blended[name] = under + (value - under) * weight
+          }
           animator.setPose(rig, blended as PoseTargets)
         }
         // the commit as the live blow has it then (`commitLive`), or the impact's at the weight asked
