@@ -159,6 +159,21 @@ const gripFrame = (THREE: Three, up: THREE_NS.Vector3, side: 1 | -1): THREE_NS.Q
 /** The palm under a forend (palm up, back of the hand down), the fingers going to the right and closing up its right side, the thumb forward along its left. `tilt` raises the fingers, so the wrist is below and to the left: the forearm comes from under the gun. */
 const forendFrame = (THREE: Three, tilt = 0): THREE_NS.Quaternion => handFrame(THREE, V(THREE, 0, Math.sin(tilt), Math.cos(tilt)), V(THREE, 0, -Math.cos(tilt), Math.sin(tilt)))
 
+/** How far each side of a drawn grip stands off the gun's middle plane (m, in the frame of `root`): never less than the usual grip's half width. */
+function gripHalfWidthOf(THREE: Three, root: THREE_NS.Object3D, grip: THREE_NS.Object3D): { right: number; left: number } {
+  const toRoot = root.matrixWorld.clone().invert()
+  const box = new THREE.Box3()
+  const meshBox = new THREE.Box3()
+  grip.traverse((node) => {
+    const mesh = node as THREE_NS.Mesh
+    if (!mesh.isMesh) return
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+    if (mesh.geometry.boundingBox) box.union(meshBox.copy(mesh.geometry.boundingBox).applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld)))
+  })
+  if (box.isEmpty()) return { right: HAND_HOLD.gripHalfWidth, left: HAND_HOLD.gripHalfWidth }
+  return { right: Math.max(HAND_HOLD.gripHalfWidth, box.max.z), left: Math.max(HAND_HOLD.gripHalfWidth, -box.min.z) }
+}
+
 /** The hold of a gallery model: the right hand on the pistol grip, the left on the forend (or wrapped under the right on a handgun), on the pump of a pump gun, on the magazine while it is changed. */
 export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: number): Hold {
   const { root, inner, parts } = model
@@ -180,7 +195,9 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
     gripAt = toRoot(frames?.gripX ?? 0.07, -receiverHeight / 2 - HAND_HOLD.strapUnder, 0)
     up = V(THREE, Math.sin(0.3), Math.cos(0.3), 0)
   }
-  const side = HAND_HOLD.gripHalfWidth + HAND_HOLD.palm
+  // a handgun's palms lie on the sides of its own grip: a grip wider than the usual one (a revolver's, a Desert Eagle's) put them inside it, and fingers that start in it stay straight
+  const halfWidth = handgun && parts.grip ? gripHalfWidthOf(THREE, root, parts.grip) : { right: HAND_HOLD.gripHalfWidth, left: HAND_HOLD.gripHalfWidth }
+  const side = halfWidth.right + HAND_HOLD.palm
   const right: HandAnchor = {
     part: root,
     offset: gripAt.clone().addScaledVector(up, HAND_HOLD.gripUp).add(V(THREE, 0, 0, side)),
@@ -191,7 +208,7 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
   let leftMagazine: HandAnchor | null = null
   if (handgun) {
     // both hands on a handgun: the left wraps the grip from its side, under the fingers of the right
-    left = { part: root, offset: gripAt.clone().addScaledVector(up, -HAND_HOLD.supportDown).add(V(THREE, 0, 0, -side)), quaternion: gripFrame(THREE, up, -1) }
+    left = { part: root, offset: gripAt.clone().addScaledVector(up, -HAND_HOLD.supportDown).add(V(THREE, 0, 0, -(halfWidth.left + HAND_HOLD.palm))), quaternion: gripFrame(THREE, up, -1) }
   } else if (parts.foreGrip) {
     const foreUp = V(THREE, 0, 1, 0).applyQuaternion(parts.foreGrip.quaternion)
     const foreAt = toRoot(parts.foreGrip.position.x, parts.foreGrip.position.y, parts.foreGrip.position.z)
