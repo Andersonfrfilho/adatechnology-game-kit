@@ -12,6 +12,7 @@ import type { PartGrid } from './part-grid'
 import { faceAxis, faceOfNormal, layersEnergy, layersThickness, MAX_SPALLS, outerLayer, resolveLayer, thinAxisOf, thinSidesOf, tornPatchAt } from './layers'
 import type { LayerRT, TornPatch } from './layers'
 import { bendBar, clipBarsToBox, clipBarsToDisc, clipBarsToVolume, isMember, memberStirrups, REBAR_COVER, rebarBars, rebarMass, tearBarsByDisc, TORN_BAR_CURL } from './rebar'
+import { bondBreaks, impactDuration, sharedFaceArea, stopDeceleration } from './bond-impact'
 import {
   GRAVITY, bendGeometry, blastImpulse, isReinforced, isSlender, elasticEnergy, impulseEnergy, isFlexural, lineLoad, momentOfEnergy, resolveFlexure, resolveMasonry, sectionMoments, sectionWidth,
   spanMoment, spanOf, tensionSteel,
@@ -3994,6 +3995,35 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
     }
   }
 
+  /**
+   * A blow that stops the object's own motion (`stopMotion`: a loose piece landing, a piece thrown into a wall) stops every unit of its laid masonry with it: each
+   * mortar joint takes the inertia of the unit it holds and lets go when that passes its bond (`bond-impact.ts`). A body of brick laid on mortar does not land as one
+   * slab: it comes apart at its joints into bricks and the clumps whose joints held. An object still anchored is not moving as a whole and is left as it is.
+   */
+  const stopOwnMotion = (o: ObjRT, energy: number, direction: Vec3, src?: string) => {
+    const kept = o.parts.filter((p) => !isLost(p))
+    if (energy <= 0 || kept.some((p) => p.anchored)) return
+    const mass = kept.reduce((sum, p) => sum + p.st.mass, 0)
+    const boxes = new Map(kept.map((p) => [p, partWorldAabb(o, p)]))
+    let length = 0
+    for (let k = 0; k < 3; k++) length += (Math.max(...kept.map((p) => boxes.get(p)!.max[k])) - Math.min(...kept.map((p) => boxes.get(p)!.min[k]))) * Math.abs(direction[k])
+    const opened: JointRT[] = []
+    for (const j of o.joints) {
+      if (j.st.open || j.spec.kind !== 'mortar') continue
+      const a = o.parts[j.ia], b = o.parts[j.ib]
+      if (!boxes.has(a) || !boxes.has(b) || !isLaidMasonry(a) || !isLaidMasonry(b)) continue
+      const bond = a.mat.strength?.tensileMPa !== undefined && (b.mat.strength?.tensileMPa ?? Infinity) >= a.mat.strength.tensileMPa ? a.mat : b.mat
+      if (bond.strength?.tensileMPa === undefined || bond.strength.elasticGPa === undefined) continue
+      const deceleration = stopDeceleration(energy, mass, impactDuration(Math.max(length, 1e-3), bond.strength.elasticGPa, bond.density))
+      if (!bondBreaks(Math.min(a.st.mass, b.st.mass), deceleration, sharedFaceArea(boxes.get(a)!, boxes.get(b)!), bond.strength.tensileMPa)) continue
+      j.st.hp = 0
+      j.st.open = true
+      j.st.openedBy = 'break'
+      opened.push(j)
+    }
+    if (opened.length > 0) loosened(o, opened, 'break', src)
+  }
+
   // -------------------------------------------------------------------------------------------------------------------------------------------
   // Damage stages: spall, breach, reinforcement cage
   // -------------------------------------------------------------------------------------------------------------------------------------------
@@ -7436,6 +7466,11 @@ export const createDestruction = (options: DestructionOptions = {}): Destruction
       if (im) return whole(() => (h.type === 'explosive' ? blastImpl(im, h) : implHit(im, h)))
       const o = getObj(objectId)
       return whole(() => doHit(o, h))
+    },
+    stopMotion(objectId, energy, direction, source) {
+      const o = objects.get(objectId)
+      if (!o) return []
+      return run(() => stopOwnMotion(o, energy, vec.normalize(direction, [0, -1, 0]), source)).events
     },
     hitPart(objectId, partId, h) {
       const im = impls.get(objectId)

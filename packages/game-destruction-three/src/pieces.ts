@@ -9,6 +9,7 @@ import { boxesApartAlongGround, levelBoxesApart, shapeContact } from './piece-co
 import type { ContactShape, ShapeContact } from './piece-contacts'
 import type { BlastQuery, BodyId, PhysicsLoop } from '@adatechnology/game-physics'
 import { createEngineImpacts } from './engine-impacts'
+import { createEngineLandings } from './engine-landings'
 import type { EngineImpactsOptions } from './engine-impacts'
 import { EnginePieces } from './engine-pieces'
 import type { RestingLoad } from './engine-load'
@@ -395,6 +396,14 @@ export class PieceSystem {
   /** Contact blows on the fixed parts become `blunt` hits of `destruction` (`engine-impacts.ts`). Returns the way to stop it. */
   contactHits(destruction: DestructionWorld, options?: EngineImpactsOptions): () => void {
     return createEngineImpacts(this.loop, this.engine.statics, destruction, options, (body) => this.engine.pieceOfBody(body)?.debris === true)
+  }
+
+  /** The blows that stop a loose piece (not debris) where it meets something become `stopMotion` of `destruction` (`engine-landings.ts`). Returns the way to stop it. */
+  landings(destruction: DestructionWorld): () => void {
+    return createEngineLandings(this.loop, destruction, (body) => {
+      const piece = this.engine.pieceOfBody(body)
+      return piece && !piece.debris ? piece.objectId : undefined
+    })
   }
 
   /**

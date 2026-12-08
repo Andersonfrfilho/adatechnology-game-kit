@@ -720,6 +720,13 @@ export interface DestructionWorld {
   /** Apply a hit to a known part (e.g. after the host's own raycast). */
   hitPart(objectId: string, partId: string, hit: Hit): HitResult
   /**
+   * The object's own motion was stopped by a blow of `energy` J along `direction` (a loose piece landing, a piece thrown into a wall: the host's contact with what it met).
+   * Every part is stopped with it, so each joint carries the inertia of the part it holds: laid masonry (units on `mortar`) lets go where that passes the bond of the
+   * mortar (`strength.tensileMPa` of the masonry over the face the units share), and brickwork that lands hard comes apart into bricks and clumps. Nothing else is
+   * damaged here (the blow on the part it landed on is a `hit`). An object still anchored, or unknown, is left as it is. Returns the events.
+   */
+  stopMotion(objectId: string, energy: number, direction: Vec3, source?: string): DestructionEvent[]
+  /**
    * A blast in world space against every object in range. With `options` (else `DestructionOptions.blast`) the blast can be sheltered by what
    * stands in the way, throw the fragments of what it breaks and gain pressure in an enclosed volume; each `HitResult.blast` says what it did to
    * that target, and a `blast` event sums it up.

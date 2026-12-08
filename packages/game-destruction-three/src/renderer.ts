@@ -732,6 +732,7 @@ class Renderer implements DestructionRenderer {
   private scanTimer = 0
   private disposed = false
   private stopContactHits: (() => void) | null = null
+  private readonly stopLandings: () => void
   private readonly box: THREE_NS.Box3
   private readonly tmpQ: THREE_NS.Quaternion
   /** The pieces that moved this update, as the fragments see them (`collectMovers`), and the record kept per piece. */
@@ -885,6 +886,8 @@ class Renderer implements DestructionRenderer {
     if (o.rayBroadPhase) this.world.setRayBroadPhase(this.pieceSys.rayBroadPhase())
     // a shot lands where the part is drawn (a round post, a bent pipe), not on the box the world knows it by
     this.world.setSurfaceTracer((query) => this.traceSurface(query))
+    // the blow that stops a loose piece pulls its laid masonry apart at the mortar (`stopMotion`): brickwork that lands hard does not lie as one slab
+    this.stopLandings = this.pieceSys.landings(this.world)
     if (o.contactHits) this.stopContactHits = this.pieceSys.contactHits(this.world, o.contactHits === true ? undefined : o.contactHits)
     this.unsubscribe = this.world.on('*', (ev) => {
       if (ev.type === 'explode') this.coverWhenWentOff.set(ev, this.coverAround(ev))
@@ -5191,6 +5194,7 @@ class Renderer implements DestructionRenderer {
     if (this.o.rayBroadPhase) this.world.setRayBroadPhase(null)
     this.world.setSurfaceTracer(null)
     this.stopContactHits?.()
+    this.stopLandings()
     this.clear()
     for (const id of [...this.bounds.keys()]) this.unbind(id)
     this.fragments.dispose()
