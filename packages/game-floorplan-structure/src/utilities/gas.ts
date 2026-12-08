@@ -165,21 +165,68 @@ function valveOf(stove: ResultItem): GasValve {
   return { id: `${stove.id}.gas_valve`, x: round2(stove.x - (stove.frontU ?? 0) * back), z: round2(stove.z - (stove.frontV ?? 1) * back), y: VALVE_HEIGHT }
 }
 
-/** The copper line from the shelter's outlet, through the wall and along its inner face at the height of the valve, to the stove's valve: points of plan (x, z) and height. */
-function copperLine(spot: Spot, valve: GasValve): [number, number, number][] {
+/** Height of a doorway the copper line keeps out of, and how far past the wall's faces its frame and swinging leaf reach (metres). */
+const DOORWAY = { height: 2.1, reach: 0.15 } as const
+/** The line runs this far over the doorways it has to pass, metres. */
+const OVER_DOOR = 0.15
+
+type Point3 = [number, number, number]
+
+/** The segment from `p` to `q` (plan x, z and height) runs through the box `[x0, z0, y0, x1, z1, y1]`. */
+function crosses(p: Point3, q: Point3, box: readonly number[]): boolean {
+  let t0 = 0
+  let t1 = 1
+  const order = [0, 1, 2]
+  for (const k of order) {
+    const lo = box[k]!
+    const hi = box[k + 3]!
+    const d = q[k]! - p[k]!
+    if (Math.abs(d) < 1e-9) {
+      if (p[k]! <= lo || p[k]! >= hi) return false
+      continue
+    }
+    const a = (lo - p[k]!) / d
+    const b = (hi - p[k]!) / d
+    t0 = Math.max(t0, Math.min(a, b))
+    t1 = Math.min(t1, Math.max(a, b))
+    if (t0 >= t1) return false
+  }
+  return true
+}
+
+/** The doorways of a storey as boxes `[x0, z0, y0, x1, z1, y1]`: the opening, its frame and the leaf's swing either side of the wall. */
+const doorwaysOf = (plan: Plan, floor: number): number[][] =>
+  plan.doors.filter((d) => d.floor === floor).map((d) => {
+    const half = HALF_WALL + DOORWAY.reach
+    return d.axis === 'u' ? [d.at - d.width / 2, d.pos - half, 0, d.at + d.width / 2, d.pos + half, DOORWAY.height] : [d.pos - half, d.at - d.width / 2, 0, d.pos + half, d.at + d.width / 2, DOORWAY.height]
+  })
+
+/**
+ * The copper line from the shelter's outlet, through the wall and along its inner face at the height of the valve, to the stove's valve: points of plan (x, z) and height.
+ * A doorway on the way is never crossed: the line then runs along the face over the doors' heads and comes down at the valve.
+ */
+function copperLine(plan: Plan, spot: Spot, valve: GasValve, floor: number): Point3[] {
   const wall = spot.wall!
   const inward = outwardOf(wall).map((component) => -component)
   const face = HALF_WALL + PIPE_CLEARANCE
-  const outlet: [number, number, number] = [round2(spot.x), round2(spot.z), CYLINDER.h]
-  if (wall.axis === 'u') {
-    const faceZ = round2(wall.v0 + inward[1]! * face)
-    return [outlet, [round2(spot.x), wall.v0, PIPE_WALL_HEIGHT], [round2(spot.x), faceZ, PIPE_WALL_HEIGHT], [valve.x, faceZ, PIPE_WALL_HEIGHT], [valve.x, valve.z, valve.y]]
+  const outlet: Point3 = [round2(spot.x), round2(spot.z), CYLINDER.h]
+  const at = (height: number): Point3[] => {
+    if (wall.axis === 'u') {
+      const faceZ = round2(wall.v0 + inward[1]! * face)
+      const low: Point3[] = [outlet, [round2(spot.x), wall.v0, PIPE_WALL_HEIGHT], [round2(spot.x), faceZ, PIPE_WALL_HEIGHT]]
+      return height === PIPE_WALL_HEIGHT ? low.concat([[valve.x, faceZ, height], [valve.x, valve.z, valve.y]]) : low.concat([[round2(spot.x), faceZ, height], [valve.x, faceZ, height], [valve.x, valve.z, height], [valve.x, valve.z, valve.y]])
+    }
+    const faceX = round2(wall.u0 + inward[0]! * face)
+    const low: Point3[] = [outlet, [wall.u0, round2(spot.z), PIPE_WALL_HEIGHT], [faceX, round2(spot.z), PIPE_WALL_HEIGHT]]
+    return height === PIPE_WALL_HEIGHT ? low.concat([[faceX, valve.z, height], [valve.x, valve.z, valve.y]]) : low.concat([[faceX, round2(spot.z), height], [faceX, valve.z, height], [valve.x, valve.z, height], [valve.x, valve.z, valve.y]])
   }
-  const faceX = round2(wall.u0 + inward[0]! * face)
-  return [outlet, [wall.u0, round2(spot.z), PIPE_WALL_HEIGHT], [faceX, round2(spot.z), PIPE_WALL_HEIGHT], [faceX, valve.z, PIPE_WALL_HEIGHT], [valve.x, valve.z, valve.y]]
+  const doorways = doorwaysOf(plan, floor)
+  const clear = (route: Point3[]): boolean => !route.slice(1).some((q, i) => doorways.some((box) => crosses([route[i]![0], route[i]![1], route[i]![2]], q, box)))
+  const low = at(PIPE_WALL_HEIGHT)
+  return clear(low) ? low : at(round2(DOORWAY.height + OVER_DOOR))
 }
 
-function cylinderItem(stove: ResultItem, spot: Spot): ResultItem {
+function cylinderItem(plan: Plan, stove: ResultItem, spot: Spot): ResultItem {
   const item: ResultItem = {
     id: `${stove.room}.${CYLINDER_TYPE}`, type: CYLINDER_TYPE, category: CYLINDER_TYPE, x: round2(spot.x), z: round2(spot.z), ry: 0, w: CYLINDER.w, d: CYLINDER.d, h: CYLINDER.h, y: 0,
     frontU: -(stove.frontU ?? 0), frontV: -(stove.frontV ?? 1), room: stove.room, floor: stove.floor, outdoor: !!spot.outdoor, slot: 'cylinder', on: null, mode: null, clearance: 0, flat: false, low: false,
@@ -193,7 +240,7 @@ function cylinderItem(stove: ResultItem, spot: Spot): ResultItem {
     const valve = valveOf(stove)
     item.placement = OUTDOOR_SHELTER_PLACEMENT
     item.shelter = { standard: SHELTER_STANDARD, ventilated: true, ventilation: { low: true, high: true }, aabb: spot.shelter, h: SHELTER.h }
-    item.pipe = { material: 'copper', diameterMm: PIPE_DIAMETER_MM, route: copperLine(spot, valve), valve: valve.id }
+    item.pipe = { material: 'copper', diameterMm: PIPE_DIAMETER_MM, route: copperLine(plan, spot, valve, stove.floor), valve: valve.id }
     item.valve = valve
     item.hose = [[valve.x, valve.z, valve.y], [stove.x, stove.z, 0.5]]
     stove.gasValve = valve
@@ -248,7 +295,7 @@ export function planGas(context: Context): Gas | null {
       stove.gasMeter = 'gas.meter'
       continue
     }
-    const cylinder = cylinderItem(stove, spot)
+    const cylinder = cylinderItem(plan, stove, spot)
     items.push(cylinder)
     stove.cylinder = cylinder.id
   }
