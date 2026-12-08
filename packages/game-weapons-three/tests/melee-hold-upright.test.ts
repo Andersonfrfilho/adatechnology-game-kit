@@ -5,6 +5,7 @@ import type { TestRoom } from '@adatechnology/game-test-room'
 import { ATTACK_CLIPS, FIRST_PERSON_CLIPS } from '@adatechnology/game-characters-people'
 import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatechnology/game-characters-three'
 import { itemModels } from '@adatechnology/game-items-three'
+import { HAND_FIST } from '@adatechnology/game-contracts'
 import { MELEE_GRIPS } from '@adatechnology/game-weapons'
 
 import { createWeaponsTestModule } from '../src'
@@ -159,6 +160,34 @@ describe('a two-hand tool at rest in the first person, at a low ready', () => {
       box.min.x = box.max.x - (box.max.x - box.min.x) * 0.25
       const head = box.getCenter(new THREE.Vector3()).applyMatrix4(tool.matrixWorld).project(room.camera)
       expect(head.x, `the head toward the edge of the view (${head.x.toFixed(2)}, ${head.y.toFixed(2)})`).toBeGreaterThan(0.6)
+    }, 60000)
+  }
+})
+
+/**
+ * Two fists on a haft with the haft seen between them: each fist reaches about `HAND_FIST.thumbSide` from its middle along the haft (toward the thumb and toward the little finger),
+ * and 2 cm of haft shows between them. Fists that touch (a bat's 9.4 cm, a sledgehammer's 9.9) read as one fist at the end of the handle.
+ */
+const TWO_FISTS = 2 * HAND_FIST.thumbSide + 0.02
+
+describe('a tool made for two hands carried at rest in the third person', () => {
+  const twoHanded = Object.entries(MELEE_GRIPS).filter(([, grip]) => grip.hands === 'two').map(([id]) => id)
+  for (const id of twoHanded) {
+    if (!buildItemWeaponModel(THREE, { id }, itemModels)?.getObjectByName('support')) continue
+    it(`${id}: the right hand closes up the haft from the left, two fists apart (owner, 2026-12-08: not one fist at the end of the handle)`, () => {
+      const room = setupRoom('third')
+      room.setTool(id)
+      for (let frame = 0; frame < 60; frame++) room.update(1 / 60)
+      const targets = room.handState().targets!
+      const right = new THREE.Vector3(...targets.R!.position)
+      const left = new THREE.Vector3(...targets.L!.position)
+      // along the haft toward the head: the model's own x
+      const between = right.sub(left)
+      const apart = between.dot(handleAxis(room, id))
+      expect(apart, `${id}: the right fist ${(apart * 100).toFixed(1)} cm up the haft from the left`).toBeGreaterThanOrEqual(TWO_FISTS)
+      // seen from the working side (the body looks down -z, its right is +x), the near fist does not hide the far one: they stand two fists apart across the view
+      const seen = Math.hypot(between.y, between.z)
+      expect(seen, `${id}: from the right side the fists ${(seen * 100).toFixed(1)} cm apart`).toBeGreaterThanOrEqual(TWO_FISTS)
     }, 60000)
   }
 })

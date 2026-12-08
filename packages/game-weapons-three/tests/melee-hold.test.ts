@@ -26,10 +26,11 @@ const roomWith = (tool: string): TestRoom => {
   return room
 }
 
+// carried between blows the upper hand holds where the tool is carried (`handleRest`, owner 2026-12-08), on the handle where it has none
 const handleOf = (room: TestRoom): THREE.Vector3 => {
   const viewmodel = room.scene.getObjectByName('weapon-in-hand')!
   viewmodel.updateWorldMatrix(true, true)
-  return viewmodel.getObjectByName('handle')!.getWorldPosition(new THREE.Vector3())
+  return (viewmodel.getObjectByName('handleRest') ?? viewmodel.getObjectByName('handle')!).getWorldPosition(new THREE.Vector3())
 }
 
 // the haft runs through the hollow of the closed fist, a fist's depth below the palm and toward the fingers

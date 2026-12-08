@@ -60,6 +60,8 @@ export interface HandAnchor {
 /** Where the hands take a model. `leftMagazine` is where the supporting hand goes while the magazine is changed. */
 export interface Hold {
   right: HandAnchor | null
+  /** Where the hand on `right` closes while the tool is carried at rest, when that is farther up the haft (`WeaponGrips.rest`): the carry blends the hand there (`restedHold`). */
+  rightRest?: HandAnchor | null
   left: HandAnchor | null
   leftMagazine: HandAnchor | null
   scale: number
@@ -337,6 +339,8 @@ export function holdOfProp(THREE: Three, group: THREE_NS.Object3D, category: str
   const round = (on: THREE_NS.Object3D, frame: THREE_NS.Quaternion, hollow = hollowAt(on)): THREE_NS.Vector3 =>
     on.position.clone().add(V(THREE, -hollow.along, hollow.depth, 0).applyQuaternion(frame))
   const right: HandAnchor = { part: group, offset: round(handle, wrap), quaternion: wrap }
+  const handleRest = group.getObjectByName('handleRest')
+  const rightRest: HandAnchor | null = handleRest ? { part: group, offset: round(handleRest, wrap), quaternion: wrap } : null
   // a long gun's head is its barrel: the left hand under it
   const long = head && ['smg', 'carbine', 'rifle', 'sniper', 'shotgun', 'crossbow', 'flame'].includes(category)
   const headSize = head ? size(head) : null
@@ -351,7 +355,22 @@ export function holdOfProp(THREE: Three, group: THREE_NS.Object3D, category: str
   if (slideTo && left && slideTo.x < tail) slideTo.lerp(left.offset, (tail - slideTo.x) / Math.max(1e-6, left.offset.x - slideTo.x))
   const slideLeft = support && left && slideTo && supportHollow ? { part: group, from: right.offset.clone().lerp(left.offset, HAND_HOLD.slideFrom), to: slideTo, hollow: supportHollow } : null
   // a hand on a shaft closes around it like the other one; under a long gun's barrel it only cradles it
-  return { right, left, leftMagazine: null, scale, grip: HAND_HOLD.closed, gripLeft: support ? HAND_HOLD.closed : HAND_HOLD.forend, slideLeft }
+  return { right, left, leftMagazine: null, scale, grip: HAND_HOLD.closed, gripLeft: support ? HAND_HOLD.closed : HAND_HOLD.forend, slideLeft, rightRest }
+}
+
+/** What `restedHold` writes into: kept by its caller, so a frame makes no hold of its own. */
+export type RestedHold = { hold: Hold | null; right: HandAnchor | null }
+
+/**
+ * The hold with the upper hand `share` of the way from its blow grip (`right`) to where it is carried at rest (`rightRest`): 1 carried, 0 through a blow. `hold` itself when it has no
+ * rest grip or `share` is 0.
+ */
+export const restedHold = (hold: Hold, share: number, out: RestedHold): Hold => {
+  if (!hold.right || !hold.rightRest || share <= 0) return hold
+  if (!out.right || out.right.part !== hold.right.part) out.right = { ...hold.right, offset: hold.right.offset.clone() }
+  out.right.offset.copy(hold.right.offset).lerp(hold.rightRest.offset, Math.min(1, share))
+  if (!out.hold || out.hold.right !== out.right || out.hold.left !== hold.left) out.hold = { ...hold, right: out.right }
+  return out.hold
 }
 
 /** The same point of the tool for the other hand: across the tool's middle plane (its z = 0), the hand mirrored with it (a left hand is the mirror image of a right one). */
@@ -377,6 +396,7 @@ export const handedHold = (hold: Hold, side: 'R' | 'L'): Hold => {
     right: mirror(hold.left),
     left: mirror(hold.right),
     leftMagazine: mirror(hold.leftMagazine),
+    rightRest: null,
     supportHand: 'R',
     grip: hold.gripLeft,
     gripLeft: hold.grip,

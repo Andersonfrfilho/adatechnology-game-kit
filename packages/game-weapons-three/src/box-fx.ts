@@ -17,8 +17,8 @@ import { BODY_HOLD, createEyeFrame, placeOnBody, placeStowed, reachScale } from 
 import { VIEW_HOLD, placeInView } from './fx/view-hold'
 import { restOnBody } from './fx/rest-hold'
 import { createWindUp } from './fx/wind-up'
-import { handedHold, holdOfProp, oneHandAtBase, oneHandHold, targetsOf } from './fx/hand-hold'
-import type { Hold } from './fx/hand-hold'
+import { handedHold, holdOfProp, oneHandAtBase, oneHandHold, restedHold, targetsOf } from './fx/hand-hold'
+import type { Hold, RestedHold } from './fx/hand-hold'
 import { TOOL_MOTIONS, sampleToolMotion } from './fx/tool-motion'
 import type { ToolMotion } from './fx/tool-motion'
 import type { ItemModels } from './item-models'
@@ -241,7 +241,15 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const isOneHand = (): boolean => (side === 'L' && !leftHanded) || options.oneHand?.() === true
   // a tool made for two hands has its handle mark where the upper hand goes: taken in one, the hand goes to the base; a one-hand tool's handle mark is already its one-hand grip
   const oneHanded = (held: Hold): Hold => (def && meleeGripOf(def.id)?.hands === 'two' ? oneHandAtBase(held, side) : oneHandHold(held, side))
-  const heldHold = (): Hold | null => (!hold ? null : isOneHand() ? oneHanded(hold) : leftHanded ? handedHold(hold, 'L') : hold)
+  /** How far the tool in hand is carried at rest: 1 between blows, 0 through one (`blowWeight`); the upper hand of two is carried up the haft by as much (`Hold.rightRest`). */
+  let carryShare = 0
+  const rested: RestedHold = { hold: null, right: null }
+  const heldHold = (): Hold | null => {
+    if (!hold) return null
+    if (isOneHand()) return oneHanded(hold)
+    const both = restedHold(hold, carryShare, rested)
+    return leftHanded ? handedHold(both, 'L') : both
+  }
   const heldAnchor = (current: Hold | null): Hold['right'] => (side === 'L' ? (current?.left ?? null) : (current?.right ?? null))
   /** The anchor of the hand that supports, on a two-hand hold. */
   const supportAnchor = (current: Hold | null): Hold['right'] => (side === 'L' ? (current?.right ?? null) : (current?.left ?? null))
@@ -486,6 +494,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         if (motion.elapsed >= motion.duration) motion = null
       }
       dip += ((reloading ? 1 : 0) - dip) * Math.min(1, dt * 8)
+      carryShare = def && RIGID_IN_HAND.has(def.action.kind) ? 1 - (motion ? blowWeight(motion.elapsed / motion.duration) : 0) : 0
       if (inHand && model && options.firstPerson?.()) {
         setLens(true)
         const held = heldHold()

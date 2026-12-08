@@ -35,17 +35,18 @@ export const SHIPPED_WEAPON_ITEM_MODELS: ReadonlyArray<readonly [string, WeaponI
   ['claw_hammer', { item: 'hammer' }],
   // a shovel is held in both hands: the right on the grip at the end of the shaft, the left 27 cm down the shaft (within the arm's reach from the hold, with the shaft through the fist)
   ['shovel', { grips: { handle: -0.46, support: -0.22 } }],
-  // the blade of the KA-BAR and of the katana is the narrow end of the lying item, so the head is turned to +x; the katana is held with both hands on its long handle (the left 11 cm behind the right: 0.1122 of its 0.98 m); the brass knuckles lie with the ring row across the strike
+  // the blade of the KA-BAR and of the katana is the narrow end of the lying item, so the head is turned to +x; the katana is held with both hands on its long handle (the left 11 cm behind the right: 0.1122 of its 0.98 m; carried 15 cm apart, still under the guard); the brass knuckles lie with the ring row across the strike
   ['kabar', { flip: true }],
-  ['katana', { flip: true, grips: { handle: -0.35, support: -0.4622 } }],
+  ['katana', { flip: true, grips: { handle: -0.35, support: -0.4622, rest: -0.31 } }],
   ['brass_knuckles', { turn: 1, roll: 1, grips: { handle: -0.35, handleAt: [-0.045, 0.03] } }],
   // a club is swung with both hands at the knob end as a batter holds it: the left hand below at the knob, the right just above it. A sledgehammer swung level is held the same way:
-  // with the right hand 20 cm up the haft, the 20 cm below it went through the hips on the backswing
-  ['baseball_bat', { grips: { handle: -0.3, support: -0.41 } }],
-  ['nail_bat', { grips: { handle: -0.3, support: -0.41 } }],
-  ['iron_pipe', { grips: { handle: -0.29, support: -0.41 } }],
-  ['crowbar', { grips: { handle: -0.3, support: -0.42 } }],
-  ['sledgehammer', { grips: { handle: -0.31, support: -0.42 } }],
+  // with the right hand 20 cm up the haft, the 20 cm below it went through the hips on the backswing. Carried between blows the right hand is up the haft (`rest`), two fists
+  // apart, as one carries a bat or a sledgehammer (owner, 2026-12-08): 25 cm on a bat or a pipe (0.29 of 0.86 m), 26 cm on a sledgehammer (0.29 of 0.9 m: farther up, the right arm no longer reaches it at rest), 20 cm on a crowbar
+  ['baseball_bat', { grips: { handle: -0.3, support: -0.41, rest: -0.12 } }],
+  ['nail_bat', { grips: { handle: -0.3, support: -0.41, rest: -0.12 } }],
+  ['iron_pipe', { grips: { handle: -0.29, support: -0.41, rest: -0.1 } }],
+  ['crowbar', { grips: { handle: -0.3, support: -0.42, rest: -0.15 } }],
+  ['sledgehammer', { grips: { handle: -0.31, support: -0.42, rest: -0.13 } }],
   // an axe and a pickaxe held upright in both hands (owner, 2026-12-08): the left low at the base of the haft, the right a forearm higher up it
   ['axe', { grips: { handle: -0.2, support: -0.44 } }],
   ['pickaxe', { grips: { handle: -0.22, support: -0.44 } }],

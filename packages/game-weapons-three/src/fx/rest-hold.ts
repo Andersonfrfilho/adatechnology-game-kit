@@ -23,13 +23,14 @@ export const REST_HOLD = {
   /**
    * In two hands, a low ready: both forearms ahead, the fists before the belly and the lower chest, the handle diagonal across the body, the head before the working shoulder and no
    * higher than it, clear of the face. `grip` is the working (upper) hand's, straight ahead of its own shoulder and a little out, so the forearm reaching it points ahead as the rest's
-   * axes have it (a fist before the belly was reached with the forearm across the body, and the straight wrist asked bent to 0.8 of its range).
+   * axes have it (a fist before the belly was reached with the forearm across the body, and the straight wrist asked bent to 0.8 of its range). The handle leans across the body
+   * only so far (`across`): leaned more, it ran toward the side a third-person camera on the right looks from, and the near fist hid the far one (owner, 2026-12-08).
    */
   two: {
     grip: [0.06, -0.3, -0.34],
     forearmDown: 0.55,
     radial: 0.2,
-    across: 0.6,
+    across: 0.3,
   },
 } as const
 
