@@ -66,6 +66,8 @@ export const ARM_REACH = {
 type Side = 'R' | 'L'
 /** Radians: a hand turned less than this by the wrist's range is reached in one pass. */
 const WRIST_SETTLED = 0.01
+/** The most turns a support hand takes on a round shaft (`HandTargets.slideL.round`) to give up the roll its forearm cannot: each takes what is left about the shaft. */
+const SHAFT_TURNS = 6
 /** Metres: a palm this near where it is asked is already there. */
 const HELD_STILL = 0.001
 type Vec3Tuple = [number, number, number]
@@ -321,10 +323,15 @@ export const createArmReach = (THREE: Three, rig: RichRig, hands: Readonly<Recor
     q.target.set(...pose.quaternion)
     if (kept.angleTo(q.target) < WRIST_SETTLED) return
     let at = pose.position
-    if (shaft && isAcrossFist(pose, shaft)) {
-      const onShaft = turnedOnShaft(pose, kept, shaft)
-      kept = reachOnce(side, onShaft)
-      if (kept.angleTo(q.target.set(...onShaft.quaternion)) < WRIST_SETTLED) return
+    if (shaft?.round && isAcrossFist(pose, shaft)) {
+      // a round shaft spins in the fist: the hand turns on it by what it is still short of about it, again until its forearm gives the rest (a bat swung aimed high asked the left
+      // forearm 140 degrees); a flat or oval grip (a katana's tsuka, an axe's haft) cannot spin in a closed fist, and there the forearm's range binds
+      let onShaft = pose
+      for (let turns = 0; turns < SHAFT_TURNS; turns++) {
+        onShaft = turnedOnShaft(onShaft, kept, shaft)
+        kept = reachOnce(side, onShaft)
+        if (kept.angleTo(q.target.set(...onShaft.quaternion)) < WRIST_SETTLED) return
+      }
       at = onShaft.position
     }
     reachOnce(side, { position: at, quaternion: [kept.x, kept.y, kept.z, kept.w] })

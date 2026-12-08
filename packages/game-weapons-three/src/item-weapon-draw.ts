@@ -28,6 +28,8 @@ export interface WeaponGrips {
    * with them apart (owner, 2026-12-08: two distinct fists, the upper one clearly up the handle). The hand slides down to `handle` as a blow starts. `handle` when absent.
    */
   readonly rest?: number
+  /** The haft is round where the hands close, so it turns freely in a closed fist (a bat, a pipe): the support hand takes on it the roll its forearm cannot (`HandTargets.slideL.round`). */
+  readonly round?: boolean
   /** Where the right hand closes when a fraction of the length is not enough: metres along the weapon from its centre and above its underside (the brass knuckles gripped through their rings). */
   readonly handleAt?: readonly [number, number]
 }
@@ -120,7 +122,7 @@ export function crossSectionCentre(THREE: typeof THREE_NS, group: THREE_NS.Objec
 }
 
 // origin at the bottom centre, an empty `handle` on the haft at the narrow end where the hand closes (and `support` where the other hand does, on a two-handed tool, and
-// `handleRest` where the upper hand is carried at rest when that is elsewhere)
+// `handleRest` where the upper hand is carried at rest when that is elsewhere, and `roundHaft` when the haft turns freely in the fist)
 function restOnFloor({ THREE, group, root }: Context, grips: WeaponGrips): void {
   group.updateMatrixWorld(true)
   const laid = new THREE.Box3().setFromObject(root)
@@ -139,6 +141,11 @@ function restOnFloor({ THREE, group, root }: Context, grips: WeaponGrips): void 
     support.name = 'support'
     support.position.copy(onHaft(length * grips.support))
     group.add(support)
+  }
+  if (grips.round) {
+    const round = new THREE.Object3D()
+    round.name = 'roundHaft'
+    group.add(round)
   }
   if (grips.rest !== undefined) {
     const rest = new THREE.Object3D()

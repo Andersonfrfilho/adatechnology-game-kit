@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
+import { HAND_FIST } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 
 import { ATTACK_CLIPS } from '@adatechnology/game-characters-people'
@@ -341,4 +342,55 @@ describe('the forearm takes the hand\'s roll, the wrist only bends', () => {
       }
     })
   }
+})
+
+describe('a support fist on a round shaft lets it turn inside: the roll its forearm cannot give', () => {
+  // the left hand on a shaft across its fist (its HandPose z); the grip turned 140 degrees about the shaft, far past the forearm's 92
+  const ROLL = (140 * Math.PI) / 180
+  const grip: HandPose = { position: [-0.12 * RICH_HEIGHT_NORM, 1.3 * RICH_HEIGHT_NORM, -0.3 * RICH_HEIGHT_NORM], quaternion: [0.7071, 0.7071, 0, 0] }
+  const turn = new THREE.Quaternion(...grip.quaternion)
+  const along = new THREE.Vector3(0, 0, 1).applyQuaternion(turn)
+  const palm = new THREE.Vector3(...grip.position)
+  /** Where the shaft runs in a closed fist with this palm and turn (`HAND_FIST`). */
+  const hollowOf = (at: THREE.Vector3, turned: THREE.Quaternion): THREE.Vector3 => new THREE.Vector3(HAND_FIST.along, -HAND_FIST.depth, 0).applyQuaternion(turned).add(at)
+  const axis = new THREE.Line3(hollowOf(palm, turn).addScaledVector(along, -1), hollowOf(palm, turn).addScaledVector(along, 1))
+  const about = new THREE.Quaternion().setFromAxisAngle(along, ROLL)
+  const hollow = hollowOf(palm, turn)
+  const rolledPalm = palm.clone().sub(hollow).applyQuaternion(about).add(hollow)
+  const rolledTurn = turn.clone().premultiply(about)
+  const rolled: HandPose = { position: [rolledPalm.x, rolledPalm.y, rolledPalm.z], quaternion: [rolledTurn.x, rolledTurn.y, rolledTurn.z, rolledTurn.w] }
+  const shaft = (round: boolean): NonNullable<HandTargets['slideL']> => {
+    const from = rolledPalm.clone().addScaledVector(along, 0.12)
+    const to = rolledPalm.clone().addScaledVector(along, -0.12)
+    return { from: [from.x, from.y, from.z], to: [to.x, to.y, to.z], ...(round ? { round: true } : {}) }
+  }
+  const { x, y, z } = HAND_GROUP_BASIS.L
+  const groupToPose = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...x), new THREE.Vector3(...y), new THREE.Vector3(...z)))
+  /** The drawn left fist: how far the shaft's axis is from its hollow (0 with the shaft through the curled fingers), and how far its turn is from the one asked (radians). */
+  const drawnFist = (round: boolean): { offShaft: number; offTurn: number; offGrip: number } => {
+    const avatar = standing()
+    for (let frame = 0; frame < 10; frame++) {
+      avatar.update(1 / 60, { armed: false, pitch: 0 })
+      avatar.reach({ R: null, L: rolled, slideL: shaft(round) })
+    }
+    avatar.root.updateMatrixWorld(true)
+    const group = handGroup(avatar, 'L')
+    const turned = group.getWorldQuaternion(new THREE.Quaternion()).multiply(groupToPose)
+    const fist = hollowOf(group.localToWorld(new THREE.Vector3(0, -0.042, 0)), turned)
+    const drawnPalm = group.localToWorld(new THREE.Vector3(0, -0.042, 0))
+    return { offShaft: axis.closestPointToPoint(fist, false, new THREE.Vector3()).distanceTo(fist), offTurn: turned.angleTo(rolledTurn), offGrip: drawnPalm.distanceTo(rolledPalm) }
+  }
+
+  it('round: the fist turns on the shaft by all the forearm cannot give, the shaft through its hollow within 1 cm', () => {
+    const fist = drawnFist(true)
+    expect(fist.offShaft).toBeLessThan(0.01)
+    // it went round the shaft by the whole shortfall: one turn by what lay about the shaft of the first one moved the palm 1.5 cm round it, all of it 4 cm
+    expect(fist.offGrip).toBeGreaterThan(0.03)
+  })
+
+  it('flat or oval: the fist cannot spin in it, the forearm\'s range binds and the hand stays turned short of its grip', () => {
+    const fist = drawnFist(false)
+    expect(fist.offGrip, 'the palm went round the grip').toBeLessThan(0.005)
+    expect(fist.offTurn).toBeGreaterThan((20 * Math.PI) / 180)
+  })
 })
