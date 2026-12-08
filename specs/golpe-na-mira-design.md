@@ -133,9 +133,13 @@ head: middle of the far quarter; point: far tip), the working and support grip p
   `y = z × x`. For `with: 'point'` (thrust) the length axis → `ray.direction` and the edge axis → world up made ⟂.
 
 **Stroke at swing angle θ** (θ > 0 before impact, 0 at impact, < 0 after):
-- arc: `Rot(θ) = rotation about n̂ by θ`; `strikePoint(θ) = pivot(t) + Rot(θ)·(R·r̂)`; tool orientation `Rot(θ)·Rot_n(λ(θ))·Q_imp` where `λ` is the
-  wrist lag (`stroke.wristLag·(θ/θw)²`, 0 at impact with zero derivative there). The grip follows from the orientation:
-  `grip = strikePoint − tool·(strikeLocal − gripLocal)`. The hand group is placed so its anchor is there (`turnAboutGrip`-style, scratch only).
+- arc (revised in task 11): the tool turns `Rot(θ)·Q_imp` — `θ` is the tool's **whole** turn (`windUpTurn` is measured as the tool's turn between the clip's
+  strike and impact shares, `attack-strokes-measured.test.ts`) — and the grip sweeps about the pivot by `θ − λ(θ)` only, `λ(θ) = wristLag·(θ/θw)²`
+  (`wristLag` is measured as the part of that turn the grip's arc does not make): `grip(θ) = pivot + Rot(θ − λ(θ))·(gripAtImpact − pivot)`. `λ` is 0 at
+  impact with zero derivative, so the velocity there is `ω × r` and the edge (`ĉ`) leads exactly. The first build turned the tool by `θ + λ` and the
+  grip by `θ` (the lag counted twice): an axe's head started 3.6 rad back about the grip, near the pivot's far side, and the chord the edge must lead
+  (edge-forward, strike start → impact) ran almost radial (lead 0.1–0.4). With the lag counted once the chord stays within 60° of the edge for every
+  edged arc of the families (`strike-stroke.test.ts`); a blunt arc (the bat's 2.7 rad) is only held to lead at the impact.
 - thrust: `strikePoint(s) = P − ray.direction·s`, `s: sw → 0 → −sf` (`stroke.windUpTurn` read as a share of the arm's extension range from the envelope).
 - `θ(t)`: from `θw = stroke.windUpTurn` at strike start to 0 at impact, accelerating (`θ = θw·(1 − u)²`, `u` = share of strike→impact), then
   decelerating to `−θf` at the end of the follow-through.

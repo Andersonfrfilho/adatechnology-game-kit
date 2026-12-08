@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 
-import { sweepOf } from '@adatechnology/game-weapons'
+import { MELEE_FAMILIES, sweepOf } from '@adatechnology/game-weapons'
 
 import { createStrikeStroke, sweepInto, swingAngle } from '../src/fx/strike-stroke'
 import type { StrikeAim } from '../src/fx/strike-stroke'
@@ -62,15 +62,38 @@ describe('the stroke of a blow', () => {
     expect(velocity.dot(edge)).toBeGreaterThan(0.99)
   })
 
-  it('the wrist lag turns the tool back about the grip before the impact and is gone at it', () => {
+  it('the tool turns through the whole swing angle and the grip through all of it but the wrist lag (the contract measures both so: attack-strokes-measured)', () => {
     const plain = createStrikeStroke(THREE)
     plain.aimAt(aimOf())
     const lagged = createStrikeStroke(THREE)
     lagged.aimAt(aimOf({ wristLag: 1.2 }))
+    const atImpact = lagged.at(0, poseOut())
     const start = { plain: plain.at(WIND_UP, poseOut()), lagged: lagged.at(WIND_UP, poseOut()) }
-    expect(start.lagged.grip.distanceTo(start.plain.grip)).toBeLessThan(1e-6)
-    expect(start.lagged.quaternion.angleTo(start.plain.quaternion)).toBeCloseTo(1.2, 5)
-    expect(lagged.at(0, poseOut()).quaternion.angleTo(plain.at(0, poseOut()).quaternion)).toBeLessThan(1e-6)
+    expect(start.lagged.quaternion.angleTo(atImpact.quaternion), 'the tool turned the swing angle').toBeCloseTo(WIND_UP, 5)
+    expect(start.lagged.quaternion.angleTo(start.plain.quaternion), 'as the tool with no lag').toBeLessThan(1e-6)
+    const swept = start.lagged.grip.clone().sub(PIVOT).angleTo(atImpact.grip.clone().sub(PIVOT))
+    expect(swept, 'the grip swept the swing angle less the lag').toBeCloseTo(WIND_UP - 1.2, 5)
+    expect(atImpact.quaternion.angleTo(plain.at(0, poseOut()).quaternion)).toBeLessThan(1e-6)
+  })
+
+  it('the edge leads the striking part over the whole strike, from its start to the impact (edge-forward measures that chord), for every arc of the families that cuts with an edge', () => {
+    for (const family of MELEE_FAMILIES) {
+      for (const attack of family.attacks) {
+        // a blunt head has no edge to lead with: at the impact it moves along the swing (the test above); its whole strike may sweep from behind the shoulder
+        if (attack.stroke.path !== 'arc' || attack.with !== 'edge') continue
+        // the grip at a grown arm's reach from the pivot, the striking part from a short blade's to a long haft's length beyond it
+        for (const lever of [0.12, 0.3, 0.6, 0.8]) {
+          const strike = new THREE.Vector3(GRIP_LOCAL.x + lever, 0, 0)
+          const stroke = createStrikeStroke(THREE)
+          stroke.aimAt(aimOf({ windUp: attack.stroke.windUpTurn, follow: attack.stroke.followTurn, wristLag: attack.stroke.wristLag, strikeLocal: strike }))
+          const head = (pose: { grip: THREE.Vector3; quaternion: THREE.Quaternion }): THREE.Vector3 => strike.clone().sub(GRIP_LOCAL).applyQuaternion(pose.quaternion).add(pose.grip)
+          const impact = stroke.at(0, poseOut())
+          const way = head(impact).sub(head(stroke.at(attack.stroke.windUpTurn, poseOut()))).normalize()
+          const edge = new THREE.Vector3(0, 0, 1).applyQuaternion(impact.quaternion)
+          expect(edge.dot(way), `${family.id}/${attack.id}, ${lever} m beyond the grip`).toBeGreaterThan(0.5)
+        }
+      }
+    }
   })
 
   it('a thrust drives the striking part straight along the aim', () => {

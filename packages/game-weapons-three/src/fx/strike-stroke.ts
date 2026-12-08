@@ -1,9 +1,9 @@
 /**
  * The stroke of a melee blow (specs/golpe-na-mira-design.md §2.4): a rigid swing about the pivot (the working shoulder, or the middle of both for a tool in both hands) in a frame
  * anchored at the decided impact point. At the impact the striking part is on the point, the tool lies along the radius from the pivot (turned by the tilt a near blow needs) and
- * its edge (+z of the model) faces the sweep; before it the grip turns back about the pivot by the swing angle on the circle the body's trial accepted, the wrist lag turning the
- * tool on back about the grip and gone by the impact with no speed, so the striking part's velocity at the impact is the swing's own: the edge leads by construction. A thrust
- * drives the striking part straight along the aim. No eased offset is added anywhere; nothing is allocated after `createStrikeStroke`.
+ * its edge (+z of the model) faces the sweep; before it the tool is turned back by the swing angle (`windUpTurn`, the tool's whole turn) and the grip by that less the wrist lag
+ * (the share the wrist gives, `wristLag`) on the circle the body's trial accepted; the lag is gone by the impact with no speed, so the striking part's velocity at the impact
+ * is the swing's own: the edge leads by construction. A thrust drives the striking part straight along the aim. No eased offset is added anywhere; nothing is allocated after `createStrikeStroke`.
  */
 import type * as THREE_NS from 'three'
 
@@ -24,10 +24,12 @@ export interface StrikeAim {
   readonly windUp: number
   /** The same after the impact. */
   readonly follow: number
-  /** Radians the tool trails about the grip at the strike's start. */
+  /** Radians of the swing at the strike's start the grip does not sweep about the pivot (the wrist's share of the tool's turn, `StrokeShape.wristLag`). */
   readonly wristLag: number
   readonly strikeLocal: V3
   readonly gripLocal: V3
+  /** How the tool's frame (x along it toward what strikes, z its edge) sits in the model (default: the model's own axes); the poses are the model's. */
+  readonly toolBasis?: THREE_NS.Quaternion
 }
 
 /** A tool pose: where its working grip is and how the model is turned, in the world. */
@@ -100,6 +102,7 @@ export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
       }
       v.up.crossVectors(v.across, v.along)
       frame.toolAtImpact.setFromRotationMatrix(basis.makeBasis(v.along, v.up, v.across))
+      if (aim.toolBasis) frame.toolAtImpact.multiply(turn.copy(aim.toolBasis).invert())
       v.lever.copy(aim.strikeLocal).sub(aim.gripLocal).applyQuaternion(frame.toolAtImpact)
       frame.gripAtImpact.copy(aim.point).sub(v.lever)
     },
@@ -109,9 +112,10 @@ export const createStrikeStroke = (THREE: typeof THREE_NS): StrikeStroke => {
         out.quaternion.copy(frame.toolAtImpact)
         return out
       }
-      out.grip.copy(frame.gripAtImpact).sub(frame.pivot).applyAxisAngle(frame.axis, theta).add(frame.pivot)
+      // the tool turns through the whole swing angle; the grip sweeps about the pivot all of it but the wrist lag, which the wrist gives back by the impact
       const share = frame.windUp > 0 ? Math.max(0, theta) / frame.windUp : 0
-      out.quaternion.copy(frame.toolAtImpact).premultiply(turn.setFromAxisAngle(frame.axis, theta + frame.wristLag * share * share))
+      out.grip.copy(frame.gripAtImpact).sub(frame.pivot).applyAxisAngle(frame.axis, theta - frame.wristLag * share * share).add(frame.pivot)
+      out.quaternion.copy(frame.toolAtImpact).premultiply(turn.setFromAxisAngle(frame.axis, theta))
       return out
     },
   }
