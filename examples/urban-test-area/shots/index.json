@@ -10,9 +10,9 @@
     "nightFactor": 0
   },
   "catalogue": {
-    "count": 17,
+    "count": 18,
     "source": "packages/game-urban-three (poles and neighbourhoods of defaultUrbanProviders of game-kit-defaults), the items of the area",
-    "covered": 17
+    "covered": 18
   },
   "sheets": [
     {
@@ -37,14 +37,16 @@
         "pole_concrete_arm",
         "pole_cast_iron",
         "pole_wood_crossarm",
-        "pole_flood_tower"
+        "pole_flood_tower",
+        "pole_concrete_distribution"
       ],
       "labels": [
         "pole_led_double",
         "pole_concrete_arm",
         "pole_cast_iron",
         "pole_wood_crossarm",
-        "pole_flood_tower"
+        "pole_flood_tower",
+        "pole_concrete_distribution"
       ]
     },
     {

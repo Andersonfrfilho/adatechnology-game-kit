@@ -1,0 +1,302 @@
+{
+ "label": "daily",
+ "gpu": "GPU: Mesa Intel(R) Graphics (ARL) (integrada), WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+ "errors": [],
+ "peak": {
+  "frames": 145,
+  "fps": 58,
+  "meanMs": 18.7,
+  "p95Ms": 20,
+  "maxMs": 302.8
+ },
+ "long": {
+  "frames": 1500,
+  "fps": 60,
+  "meanMs": 16.7,
+  "p95Ms": 19.1,
+  "maxMs": 25.1
+ },
+ "before": {
+  "frames": 167,
+  "fps": 55.7,
+  "meanMs": 16.7,
+  "p95Ms": 19.3,
+  "maxMs": 20.1
+ },
+ "secs": [
+  {
+   "dt": -2.85,
+   "fps": 60,
+   "avgMs": 8.4,
+   "p95Ms": 10.1,
+   "particles": 124,
+   "fires": 5
+  },
+  {
+   "dt": -1.85,
+   "fps": 60,
+   "avgMs": 8.6,
+   "p95Ms": 9.6,
+   "particles": 138,
+   "fires": 6
+  },
+  {
+   "dt": -0.83,
+   "fps": 60,
+   "avgMs": 8.2,
+   "p95Ms": 10,
+   "particles": 155,
+   "fires": 6
+  },
+  {
+   "dt": 0,
+   "fps": 45,
+   "avgMs": 14.5,
+   "p95Ms": 10.2,
+   "particles": 990,
+   "fires": 8
+  },
+  {
+   "dt": 1.05,
+   "fps": 59,
+   "avgMs": 13,
+   "p95Ms": 18.4,
+   "particles": 1025,
+   "fires": 12
+  },
+  {
+   "dt": 2.05,
+   "fps": 60,
+   "avgMs": 11.3,
+   "p95Ms": 15.3,
+   "particles": 758,
+   "fires": 12
+  },
+  {
+   "dt": 3.05,
+   "fps": 60,
+   "avgMs": 10.5,
+   "p95Ms": 14.5,
+   "particles": 585,
+   "fires": 11
+  },
+  {
+   "dt": 4.05,
+   "fps": 60,
+   "avgMs": 9.2,
+   "p95Ms": 11.1,
+   "particles": 478,
+   "fires": 11
+  },
+  {
+   "dt": 5.07,
+   "fps": 60,
+   "avgMs": 10.8,
+   "p95Ms": 12.4,
+   "particles": 487,
+   "fires": 11
+  },
+  {
+   "dt": 6.07,
+   "fps": 60,
+   "avgMs": 9.6,
+   "p95Ms": 12.4,
+   "particles": 485,
+   "fires": 11
+  },
+  {
+   "dt": 7.08,
+   "fps": 60,
+   "avgMs": 10.9,
+   "p95Ms": 13.5,
+   "particles": 428,
+   "fires": 11
+  },
+  {
+   "dt": 8.1,
+   "fps": 60,
+   "avgMs": 10.7,
+   "p95Ms": 12.6,
+   "particles": 369,
+   "fires": 9
+  },
+  {
+   "dt": 9.12,
+   "fps": 60,
+   "avgMs": 10,
+   "p95Ms": 10.9,
+   "particles": 281,
+   "fires": 9
+  },
+  {
+   "dt": 10.13,
+   "fps": 60,
+   "avgMs": 10.1,
+   "p95Ms": 11.4,
+   "particles": 276,
+   "fires": 9
+  },
+  {
+   "dt": 11.13,
+   "fps": 60,
+   "avgMs": 10.2,
+   "p95Ms": 11.9,
+   "particles": 255,
+   "fires": 8
+  },
+  {
+   "dt": 12.13,
+   "fps": 60,
+   "avgMs": 9.8,
+   "p95Ms": 11.3,
+   "particles": 243,
+   "fires": 8
+  },
+  {
+   "dt": 13.15,
+   "fps": 60,
+   "avgMs": 9.1,
+   "p95Ms": 11.1,
+   "particles": 235,
+   "fires": 8
+  },
+  {
+   "dt": 14.15,
+   "fps": 60,
+   "avgMs": 9,
+   "p95Ms": 12.8,
+   "particles": 232,
+   "fires": 8
+  },
+  {
+   "dt": 15.15,
+   "fps": 60,
+   "avgMs": 11.5,
+   "p95Ms": 14.4,
+   "particles": 225,
+   "fires": 8
+  },
+  {
+   "dt": 16.17,
+   "fps": 60,
+   "avgMs": 10.5,
+   "p95Ms": 14.2,
+   "particles": 214,
+   "fires": 8
+  },
+  {
+   "dt": 17.17,
+   "fps": 60,
+   "avgMs": 10.3,
+   "p95Ms": 12,
+   "particles": 212,
+   "fires": 7
+  },
+  {
+   "dt": 18.18,
+   "fps": 60,
+   "avgMs": 10.9,
+   "p95Ms": 12.8,
+   "particles": 199,
+   "fires": 7
+  },
+  {
+   "dt": 19.18,
+   "fps": 60,
+   "avgMs": 10.8,
+   "p95Ms": 12.6,
+   "particles": 191,
+   "fires": 6
+  },
+  {
+   "dt": 20.2,
+   "fps": 60,
+   "avgMs": 10.4,
+   "p95Ms": 11.2,
+   "particles": 172,
+   "fires": 6
+  },
+  {
+   "dt": 21.2,
+   "fps": 60,
+   "avgMs": 10.4,
+   "p95Ms": 12.4,
+   "particles": 163,
+   "fires": 6
+  },
+  {
+   "dt": 22.22,
+   "fps": 60,
+   "avgMs": 10.1,
+   "p95Ms": 11.5,
+   "particles": 167,
+   "fires": 5
+  },
+  {
+   "dt": 23.22,
+   "fps": 60,
+   "avgMs": 10,
+   "p95Ms": 12.1,
+   "particles": 149,
+   "fires": 5
+  },
+  {
+   "dt": 24.23,
+   "fps": 60,
+   "avgMs": 10,
+   "p95Ms": 11.4,
+   "particles": 108,
+   "fires": 2
+  },
+  {
+   "dt": 25.23,
+   "fps": 60,
+   "avgMs": 9.9,
+   "p95Ms": 11,
+   "particles": 121,
+   "fires": 2
+  },
+  {
+   "dt": 26.25,
+   "fps": 60,
+   "avgMs": 9.9,
+   "p95Ms": 11.3,
+   "particles": 104,
+   "fires": 1
+  },
+  {
+   "dt": 27.25,
+   "fps": 60,
+   "avgMs": 10.1,
+   "p95Ms": 11.9,
+   "particles": 92,
+   "fires": 1
+  }
+ ],
+ "slow": [
+  {
+   "dt": 0,
+   "work": 293.4,
+   "phases": {
+    "input": 0.20000004768371582,
+    "fixedSimulate": 233.60000002384186,
+    "lateSimulate": 4.699999928474426,
+    "present": 0.20000004768371582,
+    "render": 54.699999928474426,
+    "idle": 0
+   }
+  },
+  {
+   "dt": 0.05,
+   "work": 18.7,
+   "phases": {
+    "input": 0.3999999761581421,
+    "fixedSimulate": 8.199999928474426,
+    "lateSimulate": 3.600000023841858,
+    "present": 0.30000007152557373,
+    "render": 6.099999904632568,
+    "idle": 0
+   }
+  }
+ ]
+}
